@@ -226,15 +226,31 @@ try {
   $null = Cdp-Eval @'
 T.lumOf = p => 0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2];
 // read every number back from the pixels: inside its text box there are strokes that stand apart from the plate's own colour
+// (only plates with their whole face showing: in a pack a number may be partly hidden by design)
 T.unread = d => {
-  const out = [];
-  for (const x of d) {
+  const out = [], vis = T.shows(d);
+  for (const x of d.filter((x, i) => vis[i] > 0.999)) {
     const g = T.cv().getContext('2d'), w = Math.round(x.textW), h = Math.round(x.font * 0.72);
     const px = g.getImageData(Math.round(x.x - w / 2), Math.round(x.y - h / 2), w, h).data, bg = T.lumOf(T.px([x.x, x.y - x.hh + 4]));
     let n = 0; for (let i = 0; i < px.length; i += 4) if (Math.abs(T.lumOf([px[i], px[i + 1], px[i + 2]]) - bg) > 70) n++;
     if (n < 25) out.push(x.num + ':' + n);
   }
   return out;
+};
+// Map.drawn is in drawing order (last = on top). How much of each plate's face the plates drawn after it leave showing, worked
+// out here from the drawn boxes (not trusting the map's own figure)
+T.faceHit = (a, b) => { const ox = Math.min(a.x + a.faceW / 2, b.x + b.faceW / 2) - Math.max(a.x - a.faceW / 2, b.x - b.faceW / 2), oy = Math.min(a.y + a.faceH / 2, b.y + b.faceH / 2) - Math.max(a.y - a.faceH / 2, b.y - b.faceH / 2); return ox > 0 && oy > 0 ? ox * oy : 0; };
+T.shows = d => d.map((a, i) => { let hid = 0; for (let j = i + 1; j < d.length; j++) hid += T.faceHit(a, d[j]); return Math.max(0, 1 - hid / (a.faceW * a.faceH)); });
+// the pack rule: within the cap of the true place; leader lines 40 px or less, none on an unmoved plate; at least a third of every
+// face showing; and two plates overlap only when their true places are too close for the cap to part them
+T.packRule = (tag, d) => {
+  const cap = d.length ? d[0].cap : 0, vis = T.shows(d), bad = [];
+  T.ok(tag + 'every plate within 1.5 plates (' + Math.round(cap) + ' px) of its true place', d.every(x => x.moved <= cap + 0.5), d.filter(x => x.moved > cap + 0.5).map(x => x.num + ':' + Math.round(x.moved)).join(' '));
+  T.ok(tag + 'leader lines 40 px or less, only on moved plates', d.every(x => x.tail <= 40 && (x.moved >= 1 || x.tail === 0)), d.map(x => Math.round(x.tail)).join(','));
+  T.ok(tag + 'every plate shows at least a third of its face (least ' + Math.round(Math.min.apply(null, vis) * 100) + ' %)', vis.every(v => v >= 1 / 3 - 1e-6), d.filter((x, i) => vis[i] < 1 / 3).map(x => x.num).join(' '));
+  for (let i = 0; i < d.length; i++) for (let j = i + 1; j < d.length; j++) if (T.faceHit(d[i], d[j]) > 0 && Math.hypot(d[i].bx - d[j].bx, d[i].by - d[j].by) > 2 * cap + (d[i].faceW + d[j].faceW) / 2) bad.push(d[i].num + '/' + d[j].num);
+  T.ok(tag + 'plates overlap only where the cap cannot part them', !bad.length, bad.join(' '));
+  return vis;
 };
 T.css = name => getComputedStyle(document.documentElement).getPropertyValue('--' + name).trim();
 // a design token as [r, g, b], or the map's built-in default while design.css does not have it yet
@@ -285,17 +301,20 @@ T.sectors = [0, 0.1679, 0.4423, 0.7871];
   T.ok('9. 24 cars in, 24 numbered dots drawn', d.length === 24, d.length);
   T.ok('9. every car number is on the map exactly once', field.every(c => d.filter(x => x.num === c.num).length === 1), field.filter(c => !by(c.num)).map(c => c.num).join(' '));
   // read every number back from the pixels: inside its text box there are strokes that stand apart from the dot's own colour
-  const unread = T.unread(d);
-  T.ok('9. every number reads back from the pixels (digit strokes against the dot)', !unread.length, unread.join(' '));
+  const unread = T.unread(d), nFull = T.shows(d).filter(v => v > 0.999).length;
+  T.ok('9. every uncovered number reads back from the pixels (' + nFull + ' of 24 uncovered)', !unread.length && nFull >= 18, unread.join(' '));
+  const top = T.shows(d), idx = n => d.findIndex(x => x.num === n);
+  T.ok('9. Peter and the cars either side of him are never covered', ['64', '37', '18'].every(n => top[idx(n)] > 0.999), ['64', '37', '18'].map(n => Math.round(top[idx(n)] * 100)).join(','));
   T.ok('9. the field digits are 24 px, Peter\'s bigger', d.filter(x => !x.me).every(x => x.font === 24) && by('64').font > 24, d.map(x => x.font).join(','));
   T.ok('9. field dots are 34 px, Peter\'s 44 px', d.filter(x => !x.me).every(x => Math.round(x.hh * 2) === 34) && Math.round(by('64').hh * 2) === 44);
   T.ok('9. every number fits inside its dot (three digits make a pill)', d.every(x => x.textW <= x.hw * 2 - 4) && by('118').hw * 2 > 34, d.filter(x => x.textW > x.hw * 2 - 4).map(x => x.num).join(' '));
-  let clash = [];
-  for (let i = 0; i < d.length; i++) for (let j = i + 1; j < d.length; j++) { const a = d[i], b = d[j]; if (Math.abs(a.x - b.x) < a.hw + b.hw && Math.abs(a.y - b.y) < a.hh + b.hh) clash.push(a.num + '/' + b.num); }
-  T.ok('9. no two dots (so no two numbers) overlap', !clash.length, clash.join(' '));
+  T.packRule('9. ', d);
   T.ok('9. nothing is clipped by the edge', d.every(x => x.x - x.hw >= 0 && x.x + x.hw <= 912 && x.y - x.hh >= 0 && x.y + x.hh <= 336), d.filter(x => x.x - x.hw < 0 || x.x + x.hw > 912 || x.y - x.hh < 0 || x.y + x.hh > 336).map(x => x.num).join(' '));
   const pack = ['8', '14', '33', '9', '11', '46', '17'].map(by), moved = pack.filter(x => Math.hypot(x.x - x.bx, x.y - x.by) > 3);
-  T.ok('9. the pack of seven fans out (' + moved.length + ' moved off their true spot) and stays near it (within 5 dots)', moved.length >= 3 && pack.every(x => Math.hypot(x.x - x.bx, x.y - x.by) < 5 * 34), pack.map(x => Math.round(Math.hypot(x.x - x.bx, x.y - x.by))).join(','));
+  T.ok('9. the pack of seven fans out (' + moved.length + ' moved off their true spot) within the cap', moved.length >= 3 && pack.every(x => x.moved <= x.cap + 0.5), pack.map(x => Math.round(x.moved)).join(','));
+  const pv = T.shows(d).filter((v, i) => pack.includes(d[i]));
+  T.ok('9. ... each pack plate shows at least a third (' + pv.map(v => Math.round(v * 100)).join(',') + ' %)', pv.every(v => v >= 1 / 3 - 1e-6));
+  T.ok('9. in the pack the car nearest Peter is on top (#8 over #17)', d.indexOf(by('8')) > d.indexOf(by('17')), d.indexOf(by('8')) + ' ' + d.indexOf(by('17')));
   const me = by('64'), mp = T.px([me.x, me.y - me.hh + 5]);
   T.ok('9. Peter is gold, on his true spot', T.near(mp, T.col('gold'), 30) && Math.hypot(me.x - me.bx, me.y - me.by) < 1, mp.slice(0, 3).join(','));
   const isInk = p => T.lumOf(p) > 140, ah = by('37'), bh = by('18'), plain = by('27');
@@ -327,13 +346,6 @@ T.sectors = [0, 0.1679, 0.4423, 0.7871];
   Section '10. no pit lane, small and big boxes'
   Run-Js @'
 (async () => {
-  const ok = (tag, w, h) => {
-    const d = TrackMap.drawn; let clash = 0;
-    for (let i = 0; i < d.length; i++) for (let j = i + 1; j < d.length; j++) if (Math.abs(d[i].x - d[j].x) < d[i].hw + d[j].hw && Math.abs(d[i].y - d[j].y) < d[i].hh + d[j].hh) clash++;
-    const inside = d.every(x => x.x - x.hw >= 0 && x.x + x.hw <= w && x.y - x.hh >= 0 && x.y + x.hh <= h);
-    T.ok('10. ' + tag + ': 24 numbers, none overlapping, none clipped', d.length === 24 && !clash && inside, d.length + ' ' + clash + ' ' + inside);
-    return d;
-  };
   TrackMap.unmount();
   TrackMap.mount(document.getElementById('r'), { key: 't298-snetterton-200', id: 298, size: { w: 912, h: 336 }, pad: 20 });
   for (let i = 0; i < 40 && TrackMap.status !== 'ready'; i++) await T.wait(50);
@@ -344,7 +356,8 @@ T.sectors = [0, 0.1679, 0.4423, 0.7871];
   T.ok('10. single class: every plate is --raise with --ink digits, never white', sc.every(x => x.fill === raise && x.digit === T.css('ink')), sc.filter(x => x.fill !== raise).map(x => x.num + ':' + x.fill).join(' '));
   T.ok('10. ... and no white on the plates (pixels)', sc.filter(x => !x.pit).every(x => T.lumOf(T.px([x.x, x.y - x.hh + 4])) < 60));
   const un = T.unread(TrackMap.drawn);
-  T.ok('10. ... every number still reads back from the pixels', !un.length, un.join(' '));
+  T.ok('10. ... every uncovered number still reads back from the pixels', !un.length, un.join(' '));
+  T.packRule('10. single class: ', TrackMap.drawn);
   return T.done();
 })()
 '@
@@ -352,12 +365,16 @@ T.sectors = [0, 0.1679, 0.4423, 0.7871];
   Run-Js @'
 (async () => {
   const ok = (tag, w, h) => {
-    const d = TrackMap.drawn; let clash = 0;
-    for (let i = 0; i < d.length; i++) for (let j = i + 1; j < d.length; j++) if (Math.abs(d[i].x - d[j].x) < d[i].hw + d[j].hw && Math.abs(d[i].y - d[j].y) < d[i].hh + d[j].hh) clash++;
+    const d = TrackMap.drawn;
     const inside = d.every(x => x.x - x.hw >= 0 && x.x + x.hw <= w && x.y - x.hh >= 0 && x.y + x.hh <= h);
-    T.ok('10. ' + tag + ': 24 numbers, none overlapping, none clipped', d.length === 24 && !clash && inside, d.length + ' ' + clash + ' ' + inside);
+    T.ok('10. ' + tag + ': 24 numbers, none clipped', d.length === 24 && inside, d.length + ' ' + inside);
+    T.packRule('10. ' + tag + ': ', d);
     return d;
   };
+  // room to part them: two cars on the same spot and nothing near never overlap (fanned across the track)
+  TrackMap.cars([{ p: 0.3, num: '7', color: '#33CEFF' }, { p: 0.3005, num: '12', color: '#FFDA59' }, { p: 0.7, num: '64', me: true }]); await T.frame(); await T.frame();
+  const two = TrackMap.drawn.filter(x => !x.me);
+  T.ok('10. two cars side by side with room around them do not overlap', T.faceHit(two[0], two[1]) === 0 && two.every(x => x.moved <= x.cap + 0.5), two.map(x => Math.round(x.moved)).join(','));
   TrackMap.cars(T.field()); await T.frame(); await T.frame();          // multiclass again: a dimmed coloured plate is measurable
   const d = ok('Snetterton 912 x 336', 912, 336), p = d.find(x => x.num === '118'), q = TrackMap.where(0.975);
   T.ok('10. a pit car goes on the racing line there, dimmed', !p.onPit && Math.hypot(p.bx - q[0], p.by - q[1]) < 1 && T.lumOf(T.px([p.x, p.y - p.hh + 4])) < T.lumOf(T.rgbOf(p.fill)) * 0.7);

@@ -20,9 +20,11 @@
                                        single class = --raise with --ink digits, never white; me --gold with --gold-ink digits, 44 px;
                                        near "ahead"/"behind" a 2 px --ink-2 ring; pit on the dashed pit lane (else the racing line), the
                                        plate at 50 %; off a 3 px --chip-off outline; lap +1/-1 (iRacing's F3 rule) a --lap-ahead/
-                                       --lap-behind outline, never the fill; overlapping plates fan out across the track, with a thin
-                                       line back to where the car really is. A car with no num is a small plain dot (REVIEW's race
-                                       story), as before.
+                                       --lap-behind outline, never the fill; overlapping plates fan out across the track, then stagger
+                                       along it, never more than 1.5 plates from the car's true place (with a line of at most 40 px
+                                       back to it); past that a pack overlaps, the car nearest Peter on top, every plate showing at
+                                       least a third of its face as long as the pack fits round it. A car with no num is a small plain
+                                       dot (REVIEW's race story), as before.
      Map.unmount()
      Map.drawn                         (tests) the dots of the last frame: { num, x, y, hw, hh, bx, by, me, near, pit, onPit, off, lap }
    The v2 copy keeps the race pages' live behaviour (retries, cars from telemetry); this one draws whatever it is given. */
@@ -222,38 +224,46 @@ function layout(g, list) {
     const edge = c.off ? col['chip-off'] : c.lap === 1 ? col['lap-ahead'] : c.lap === -1 ? col['lap-behind'] : single && !me ? col['ink-3'] : null;
     items.push({ c, num, me, w, h: d, hw: w / 2 + ring, hh: d / 2 + ring, font, cell, tw, fill: css(fill), digit, edge, bx: pl.b[0], by: pl.b[1], n: pl.n, onPit: pl.onPit });
   }
-  const rank = it => it.me ? 0 : it.c.near === 'ahead' ? 1 : it.c.near === 'behind' ? 2 : 3;
-  const order = items.slice().sort((a, b) => rank(a) - rank(b) || (fin(a.c.pos) ? a.c.pos : 999) - (fin(b.c.pos) ? b.c.pos : 999) || a.c.p - b.c.p);
-  const placed = [], W = st.w, H = st.h, cx = W / 2, cy = H / 2;
+  // placed top first: Peter, then by distance round the lap from him (the car nearest him is drawn on top of a pack); without
+  // Peter, by position. A plate placed later lies under every earlier one, so its own visible face is known when it is placed.
+  const meIt = items.find(it => it.me), gapTo = it => { if (!meIt) return fin(it.c.pos) ? it.c.pos : 999; const d = Math.abs(it.c.p - meIt.c.p) % 1; return Math.min(d, 1 - d); };
+  const order = items.slice().sort((a, b) => (b.me - a.me) || gapTo(a) - gapTo(b) || (fin(a.c.pos) ? a.c.pos : 999) - (fin(b.c.pos) ? b.c.pos : 999) || a.c.p - b.c.p);
+  const placed = [], W = st.w, H = st.h, cx = W / 2, cy = H / 2, cap = 1.5 * D;
   const free = (it, x, y) => {
-    if (x - it.hw < 0 || x + it.hw > W || y - it.hh < 0 || y + it.hh > H) return false;
     for (const o of placed) if (Math.abs(o.x - x) < o.hw + it.hw + gap && Math.abs(o.y - y) < o.hh + it.hh + gap) return false;
     return true;
+  };
+  // how much of a plate's face the plates above it leave showing (0..1)
+  const shows = (it, x, y) => {
+    let hid = 0;
+    for (const o of placed) {
+      const ox = Math.min(x + it.w / 2, o.x + o.w / 2) - Math.max(x - it.w / 2, o.x - o.w / 2), oy = Math.min(y + it.h / 2, o.y + o.h / 2) - Math.max(y - it.h / 2, o.y - o.h / 2);
+      if (ox > 0 && oy > 0) hid += ox * oy;
+    }
+    return Math.max(0, 1 - hid / (it.w * it.h));
   };
   for (const it of order) {
     const bx = clamp(it.bx, it.hw, W - it.hw), by = clamp(it.by, it.hh, H - it.hh);
     let n = it.n;
     if (n[0] * (it.bx - cx) + n[1] * (it.by - cy) < 0) n = [-n[0], -n[1]];   // outside of the track first
-    let spot = null;
-    const step = D * 0.5;
-    for (let s = 0; s <= 16 && !spot; s++) {
-      for (const sg of s ? [1, -1] : [1]) {
-        const x = bx + n[0] * step * s * sg, y = by + n[1] * step * s * sg;
-        if (free(it, x, y)) { spot = [x, y]; break; }
-      }
+    const t = [n[1], -n[0]], step = D * 0.5, cand = [];
+    // across the track first (0, out, in, further out ...), then staggered along it, never further than the cap
+    for (let s = 0; s <= 3; s++) for (const sg of s ? [1, -1] : [1]) cand.push([0, s * sg]);
+    for (let a = 1; a <= 3; a++) for (const ag of [1, -1]) for (let s = 0; s <= 3; s++) for (const sg of s ? [1, -1] : [1]) if (Math.hypot(a, s) * step <= cap + 0.01) cand.push([a * ag, s * sg]);
+    let spot = null, best = null;
+    for (const [a, s] of cand) {
+      const x = clamp(bx + (n[0] * s + t[0] * a) * step, it.hw, W - it.hw), y = clamp(by + (n[1] * s + t[1] * a) * step, it.hh, H - it.hh);
+      if (free(it, x, y)) { spot = [x, y]; break; }
+      const v = shows(it, x, y);
+      if (!best || v > best.v + 1e-6) best = { v, x, y };
     }
-    // no room across the track: the nearest free spot round the car (rings of half a dot, 24 directions)
-    for (let r = 1; r <= 40 && !spot; r++) {
-      for (let a = 0; a < 24; a++) {
-        const x = bx + Math.cos(a * Math.PI / 12) * step * r, y = by + Math.sin(a * Math.PI / 12) * step * r;
-        if (free(it, x, y)) { spot = [x, y]; break; }
-      }
-    }
-    if (!spot) spot = [bx, by];                                                // a field too big for the box: overlap rather than vanish
-    it.x = spot[0]; it.y = spot[1];
+    // the cap is reached: overlap, at the place within the cap that shows most of this plate
+    if (!spot) spot = [best.x, best.y];
+    it.x = spot[0]; it.y = spot[1]; it.vis = shows(it, it.x, it.y); it.moved = Math.hypot(it.x - bx, it.y - by);
     placed.push(it);
   }
-  return items;
+  st.cap = cap;
+  return order;                                                                // top first
 }
 
 function drawCars(g) {
@@ -268,18 +278,23 @@ function drawCars(g) {
   }
   st.drawnList = [];
   if (!numbered.length) return;
-  const items = layout(g, numbered);
-  // a thin line from a fanned-out dot back to where the car really is
+  const items = layout(g, numbered).reverse();                                // bottom first: the car nearest Peter ends on top
+  // a moved plate: a short line (at most 40 px) from its edge back to where the car really is
   for (const it of items) {
-    if (Math.hypot(it.x - it.bx, it.y - it.by) < it.h * 0.45) continue;
+    const dx = it.bx - it.x, dy = it.by - it.y, dist = Math.hypot(dx, dy);
+    it.tail = 0;
+    if (dist < 1) continue;
+    const ux = dx / dist, uy = dy / dist, edge = Math.min(Math.abs(ux) > 1e-6 ? (it.w / 2) / Math.abs(ux) : Infinity, Math.abs(uy) > 1e-6 ? (it.h / 2) / Math.abs(uy) : Infinity);
+    const len = Math.min(40, dist - edge);
+    if (len < 2) continue;
+    it.tail = len;
+    const sx = it.x + ux * edge, sy = it.y + uy * edge;
     g.globalAlpha = it.c.pit ? 0.5 : 0.9;
-    g.beginPath(); g.moveTo(it.bx, it.by); g.lineTo(it.x, it.y); g.lineWidth = 2 * dk; g.strokeStyle = col['ink-3']; g.stroke();
-    g.beginPath(); g.arc(it.bx, it.by, 3.5 * dk, 0, Math.PI * 2); g.fillStyle = it.me ? col.gold : col.ink; g.fill();
+    g.beginPath(); g.moveTo(sx, sy); g.lineTo(sx + ux * len, sy + uy * len); g.lineWidth = 2 * dk; g.strokeStyle = col['ink-3']; g.stroke();
+    if (dist - edge <= 40) { g.beginPath(); g.arc(it.bx, it.by, 3 * dk, 0, Math.PI * 2); g.fillStyle = it.me ? col.gold : col['ink-2']; g.fill(); }
     g.globalAlpha = 1;
   }
-  // the field under the cars either side of him, Peter on top
-  const z = it => it.me ? 3 : it.c.near ? 2 : it.c.pit ? 0 : 1;
-  for (const it of items.slice().sort((a, b) => z(a) - z(b))) {
+  for (const it of items) {
     const c = it.c, x = it.x, y = it.y, r = it.h / 2, hw = it.w / 2 - r;
     const pill = () => { g.beginPath(); if (hw > 0.5) { g.arc(x - hw, y, r, Math.PI / 2, Math.PI * 1.5); g.arc(x + hw, y, r, -Math.PI / 2, Math.PI / 2); g.closePath(); } else g.arc(x, y, r, 0, Math.PI * 2); };
     const ringPath = e => { g.beginPath(); if (hw > 0.5) { g.arc(x - hw, y, r + e, Math.PI / 2, Math.PI * 1.5); g.arc(x + hw, y, r + e, -Math.PI / 2, Math.PI / 2); g.closePath(); } else g.arc(x, y, r + e, 0, Math.PI * 2); };
@@ -299,7 +314,8 @@ function drawCars(g) {
     for (let q = 0; q < it.num.length; q++) g.fillText(it.num[q], x - it.tw / 2 + it.cell * (q + 0.5), y + (asc - dsc) / 2);
     g.globalAlpha = 1;
     st.drawnList.push({ num: it.num, x, y, hw: it.w / 2, hh: r, bx: it.bx, by: it.by, me: it.me, near: c.near || null, pit: !!c.pit, onPit: it.onPit,
-      off: !!c.off, lap: c.lap || 0, lead: !!c.lead, font: it.font, fill: it.fill, digit: it.digit, edge: it.edge, cell: it.cell, textW: it.tw });
+      off: !!c.off, lap: c.lap || 0, lead: !!c.lead, font: it.font, fill: it.fill, digit: it.digit, edge: it.edge, cell: it.cell, textW: it.tw,
+      faceW: it.w, faceH: it.h, vis: it.vis, moved: it.moved, tail: it.tail, cap: st.cap });
   }
 }
 
