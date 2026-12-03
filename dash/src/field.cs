@@ -57,6 +57,10 @@ namespace IRDash
         public string Src { get { return Sim > 0 ? "sim" : !double.IsNaN(Dur) ? (GreenStart ? "green" : "derived") : ""; } }
     }
 
+    // 1000x R1: the live view of the field log (RaceField.LiveView): per car what the race screen's board needs
+    sealed class RfLive { public int Idx, Done; public double Last = -1, Best = -1; public bool OnPit, Finished, Out; public double[] Line; }
+    sealed class RfLiveView { public int SessNum; public bool Race; public double T; public RfLive[] Cars = new RfLive[64]; }
+
     sealed class RfPit { public int InLap, OutLap; public double TIn, TOut = double.NaN, Stall; }
     sealed class RfPass { public double T, Pct; public int Lap, By, Over; public string Where = ""; }
 
@@ -486,6 +490,11 @@ namespace IRDash
 
         // ---------------- the loop ----------------
         static Live cur; static DateTime discSince = DateTime.MinValue; static int errors;
+        // 1000x R1: the session being logged, as the race screen reads it (racelive.cs); null when nothing is logged
+        public static volatile RfLiveView LiveView;
+        // racelive-test only: one frame through the sampler, as the loop hands it over (no thread, no test hook)
+        internal static void TestTick(Frame f) { Tick(f, true); }
+        internal static void TestReset() { cur = null; LiveView = null; active = false; subVer = -1; idleVer = -1; }
         static void Run()
         {
             long lastSeq = -1;
@@ -558,7 +567,7 @@ namespace IRDash
 
         static void Finish()
         {
-            Live l = cur; cur = null; active = false; discSince = DateTime.MinValue;
+            Live l = cur; cur = null; active = false; discSince = DateTime.MinValue; LiveView = null;
             if (l == null) return;
             try { if (l.PendVer >= 0 && l.PendVer != l.Ver) l.Refresh(l.PendVer, l.PendYaml); } catch (Exception ex) { Log.W("field: last session text: " + ex.Message); }       // the results as they stood at the end
             try { RfData d = l.Snapshot(true); if (l.AnyLap) { Write(d); finals++; } }
@@ -681,6 +690,8 @@ namespace IRDash
             public bool SeenPit, PrevPit, PrevOff; public RfPit CurPit; public List<RfPit> Pits = new List<RfPit>();
             public double LastOffT = -100, OffS; public List<int> OffLaps = new List<int>();
             public double GoneSince = double.NaN; public int Pos, CPos, Errors;
+            public double BestDerived = -1; public bool PitThisLap;               // 1000x R1: the quickest timed racing lap (no pit road, not a race's lap 1) for the live board
+            public double[] Line = new double[0];                                 // 1000x R1: line-crossing time by lap number (NaN = not seen), remade at each crossing (the live view shares it)
         }
 
         sealed class Live
@@ -784,6 +795,27 @@ namespace IRDash
                 foreach (LCar c in Order) c.PUn = c.Un;
                 LastT = t; D.Samples++; D.EndT = t; D.EndMs = startRealMs + (long)((t - firstT) * 1000);
                 if (maxDone > maxDoneSeen) maxDoneSeen = maxDone;
+                try { LiveView = View(t); } catch (Exception ex) { if (passErrors++ < 3) Log.W("field: live view: " + ex.Message); }
+            }
+
+            // 1000x R1: what the race screen needs from this log, as it stands after this sample (racelive.cs reads it from another
+            // thread: a new object each time, never changed after, so no lock)
+            RfLiveView View(double t)
+            {
+                RfLiveView v = new RfLiveView(); v.SessNum = SessNum; v.T = t; v.Race = D.IsRace;
+                foreach (LCar c in Order)
+                {
+                    if (!c.Seen || c.Idx < 0 || c.Idx >= v.Cars.Length) continue;
+                    RfLive r = new RfLive(); r.Idx = c.Idx; r.Done = c.Done; r.Line = c.Line; r.OnPit = c.OnPit; r.Finished = c.Finished;
+                    LX e = c.LastEv;
+                    if (e != null) r.Last = e.Sim > 0 ? e.Sim : (e.Lap >= 1 && e.Lap - 1 < c.Line.Length && !double.IsNaN(e.T) && !double.IsNaN(c.Line[e.Lap - 1]) && e.T - c.Line[e.Lap - 1] > 15 ? e.T - c.Line[e.Lap - 1] : -1);
+                    r.Best = c.BestSim > 0 ? c.BestSim : c.BestDerived;
+                    // the out-lap: it left pit road during the lap it is on now
+                    RfPit lp = c.Pits.Count > 0 ? c.Pits[c.Pits.Count - 1] : null;
+                    r.Out = !c.OnPit && lp != null && !double.IsNaN(lp.TOut) && lp.OutLap == c.Done + 1;
+                    v.Cars[c.Idx] = r;
+                }
+                return v;
             }
 
             void ClearPairs() { for (int i = 0; i < 64; i++) for (int j = 0; j < 64; j++) pairD[i, j] = double.NaN; }
@@ -865,7 +897,7 @@ namespace IRDash
                     else if (c.PrevPit && !pit && c.CurPit != null) { c.CurPit.TOut = t; c.CurPit.OutLap = c.Done + 1; c.CurPit = null; }
                 }
                 if (pit && surf == 1 && c.CurPit != null) c.CurPit.Stall += dtc;
-                c.PrevPit = pit; c.SeenPit = true; c.OnPit = pit;
+                c.PrevPit = pit; c.SeenPit = true; c.OnPit = pit; if (pit) c.PitThisLap = true;
                 // ---- off track: one excursion = surface 0 for a while (flicker within a second is the same excursion) ----
                 if (surf == 0)
                 {
@@ -895,6 +927,19 @@ namespace IRDash
                     if (sessLaps > 0 && lapNo >= sessLaps) fin = true;
                     if (!double.IsNaN(finishRef) && x >= finishRef - 0.25) fin = true;
                     if (fin) { e.Finish = true; c.Finished = true; c.FinishT = t; if (double.IsNaN(finishRef)) finishRef = x; }
+                }
+                // 1000x R1: the lap just closed, timed by its two crossings, for the live board's best lap (field.cs stays the one source of lap times)
+                if (!double.IsNaN(x) && lapNo >= 1 && lapNo - 1 < c.Line.Length && !double.IsNaN(c.Line[lapNo - 1]))
+                {
+                    double dur = x - c.Line[lapNo - 1];
+                    if (dur > 15 && !c.PitThisLap && !(race && lapNo == 1) && (c.BestDerived < 0 || dur < c.BestDerived)) c.BestDerived = dur;
+                }
+                c.PitThisLap = c.OnPit;
+                if (lapNo >= 0 && lapNo < 10000)
+                {
+                    double[] ln = new double[Math.Max(c.Line.Length, lapNo + 1)];
+                    for (int q = 0; q < ln.Length; q++) ln[q] = q < c.Line.Length ? c.Line[q] : double.NaN;
+                    ln[lapNo] = x; c.Line = ln;
                 }
                 c.Xs.Add(e); c.Done = lapNo; c.PendX = double.NaN; c.PendLC = -1; c.PendXAge = 0; c.PendLCAge = 0; c.LastEv = e; c.LastEvT = t;
                 AnyLap = true;
