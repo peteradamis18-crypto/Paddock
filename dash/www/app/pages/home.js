@@ -278,9 +278,10 @@ const H = {
     else if (doc && doc.ask) { say = '<span data-copy="doctor">' + esc(doc.ask) + '</span>'; bad = true; }          // only he can do this one: the sentence, no FIX IT
     else {
       const worst = doc && (doc.items || []).find(i => i.state && i.state !== 'ok' && i.state !== 'warn');
-      const offApp = ['deck', 'cc', 'overlays'].map(k => apps[k]).find(x => x && x.state !== 'ok');
+      // G1: the flag lights (SimHub), the wheel and the ButtKicker apps count too: no "Rig ready" while one is down
+      const offApp = ['deck', 'cc', 'overlays', 'simhub', 'wheel', 'bk'].map(k => apps[k]).find(x => x && x.state !== 'ok');
       if (worst) { say = '<span data-copy="doctor">' + esc(worst.detail || worst.name) + '</span>'; bad = true; canFix = true; }      // the Doctor's own words (the copy lint lets them be)
-      else if (offApp) { say = esc(offApp.name) + DOT + 'off'; bad = true; canFix = true; }
+      else if (offApp) { say = esc(offApp.name) + DOT + (offApp.state === 'profile' ? 'profile' : 'off'); bad = true; canFix = offApp.state !== 'profile'; }
     }
     if (!say) {
       const words = [['ui', 'iRacing'], ['deck', 'deck'], ['cc', 'spotter'], ['overlays', 'overlays']].filter(w => apps[w[0]]).map(w => w[1]);

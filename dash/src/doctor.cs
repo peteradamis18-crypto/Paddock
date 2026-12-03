@@ -119,6 +119,11 @@ namespace IRDash
                     Reg("overlays_visible", "Overlays app visible", CheckOverlaysVisible);
                     Reg("overlays_running", "Overlays running", CheckOverlaysRunning);
                     Reg("crewchief", "Spotter (CrewChief)", CheckCrewChief);
+                    // G1: the flag lights, the wheel software and the ButtKicker software (rigapps.cs)
+                    Reg("simhub", "Flag lights (SimHub)", delegate { return CheckRigApp("simhub"); });
+                    Reg("simhub_profile", "Flag profile", CheckFlagProfile);
+                    Reg("wheel", "Wheel (Simucube Tuner)", delegate { return CheckRigApp("wheel"); });
+                    Reg("bk", "ButtKicker (HaptiConnect)", delegate { return CheckRigApp("bk"); });
                     Reg("streamdeck", "Stream Deck", CheckStreamDeck);
                     Reg("irdash", "Paddock program", CheckIrdash);
                     Reg("screens", "Race screens", CheckScreens);
@@ -153,6 +158,10 @@ namespace IRDash
             fixes["crewchief"] = new Fix { Id = "crewchief", Do = FixCrewChief, Giveup = "Spotter would not start: ask Claude" };
             fixes["streamdeck"] = new Fix { Id = "streamdeck", Do = FixStreamDeck, GapMin = 60, Giveup = "Stream Deck would not start: ask Claude" };
             fixes["onedrive"] = new Fix { Id = "onedrive", Do = FixOneDrive, Giveup = "" };
+            // G1: started from their known exe when installed and not running, nothing more (rigapps.cs StartIfDown); the flag profile has no fix
+            fixes["simhub"] = new Fix { Id = "simhub", Do = delegate { return RigApps.StartIfDown("simhub", 25); }, Giveup = "Flag lights would not start: ask Claude" };
+            fixes["wheel"] = new Fix { Id = "wheel", Do = delegate { return RigApps.StartIfDown("wheel", 20); }, Giveup = "Wheel app would not start: ask Claude" };
+            fixes["bk"] = new Fix { Id = "bk", Do = delegate { return RigApps.StartIfDown("bk", 20); }, Giveup = "ButtKicker app would not start: ask Claude" };
         }
 
         // no sim session and not driving (the sim program itself may be sitting idle: the iRacing UI keeps it warm)
@@ -349,6 +358,28 @@ namespace IRDash
             string own = g("own_cc_name");
             if (own != "" && cur != (own == "-" ? "" : own)) return "off";
             return null;
+        }
+
+        // G1: a device app, by its process (rigapps.cs). Detail is the 2-4 word reason RIG and HOME may show.
+        static readonly Dictionary<string, string[]> RigAppWords = new Dictionary<string, string[]> {
+            { "simhub", new[] { "Flag lights (SimHub)", "SimHub" } }, { "wheel", new[] { "Wheel (Simucube Tuner)", "Simucube Tuner" } }, { "bk", new[] { "ButtKicker (HaptiConnect)", "HaptiConnect" } } };
+        public static string[] CheckRigAppForTest(string id) { Item i = CheckRigApp(id); return new[] { i.Id, i.Name, i.State, i.Detail, i.Fix }; }
+        public static string[] CheckFlagProfileForTest() { Item i = CheckFlagProfile(); return new[] { i.Id, i.Name, i.State, i.Detail, i.Fix }; }
+        static Item CheckRigApp(string id)
+        {
+            RigApps.App a = RigApps.Find(id); string[] w = RigAppWords[id];
+            RigApps.Look l = RigApps.Of(a, 0);
+            if (!l.Installed) return Mk(id, w[0], "warn", w[1] + " not installed", "Ask Claude");
+            if (!l.Up) return Mk(id, w[0], "bad", w[1] + " not running", "Press RIG ON");
+            return Mk(id, w[0], "ok", w[1] + " running", "");
+        }
+        // what SimHub last saved for the DF-8's matrix (it writes on close; not a live reading). Never changed here: Peter picks it in SimHub.
+        static Item CheckFlagProfile()
+        {
+            string name; string p = RigApps.FlagProfileState(out name);
+            if (p == "ok") return Mk("simhub_profile", "Flag profile", "ok", "Flags Only profile", "");
+            if (p == "other") return Mk("simhub_profile", "Flag profile", "bad", "Wrong flag profile", "Pick Flags Only in SimHub");
+            return Mk("simhub_profile", "Flag profile", "warn", "Flag profile unread", "Ask Claude");
         }
 
         static Item CheckCrewChief()

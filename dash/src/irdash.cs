@@ -1782,6 +1782,8 @@ namespace IRDash
             // always listed when installed, so overlays that failed to start show up as "off"
             if (Cached("irdashies") || Directory.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "irdashies")))
                 app("overlays", "Overlays", Cached("irdashies") ? "ok" : "off");
+            // G1: the flag lights (SimHub and its DF-8 profile), the wheel software and the ButtKicker software, when installed (rigapps.cs)
+            try { RigApps.HealthJson(sb); } catch (Exception ex) { Log.W("health: rig apps: " + ex.Message); }
             sb.Append("],\"events\":[");
             lock (gate)
             {

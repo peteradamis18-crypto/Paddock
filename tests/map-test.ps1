@@ -4,6 +4,12 @@
 #   1. the outline from the fixture answer, one fetch and no polling   2. colour(): gains green, losses red, zero ink (pixels)
 #   3. marks 1-3 at the right places   4. the cursor moves   5. cars, Peter in gold   6. no outline: one retry after 5 s, then
 #   "Map not available", nothing after that   7. unmount   8. idle: nothing drawn, no polling
+#   9. (1000x R3) the race screen's 912 x 336 map at Okayama with a 24-car field: sector ticks, a number on every dot (read back from
+#      the pixels and from Map.drawn), no two overlapping, nothing clipped, Peter gold 44 px, ahead/behind rings, off-track yellow
+#      outline, lap outline (red up / blue down, class fill kept), tabular digits, pit cars on the pit lane and dimmed
+#      (picture map-numbers.png)
+#   10. Snetterton single class (--raise plates, --ink digits, picture map-single.png; no pit lane: pit cars on the racing line,
+#       dimmed), sectors() after mount, 480 x 240 and 1600 x 900 boxes
 # Pictures: tests\shots\rework\map-<state>.png. Nothing reaches irdash.
 #   powershell -ExecutionPolicy Bypass -File tests\map-test.ps1
 . (Join-Path $PSScriptRoot 'guard.ps1')
@@ -22,17 +28,24 @@ New-Item -ItemType Directory -Force $tmp | Out-Null
 function Url([string]$p) { 'file:///' + ($p -replace '\\', '/') }
 
 $outline = Join-Path $root 'dash\maps\t127-roadatlanta-full.json'
+# 1000x R3: Okayama (the library's outline with a 234-point pit lane) for the 24-car field, Snetterton (no pit lane) for the fallback
+$okayama = Join-Path $root 'dash\maps\t166-okayama-full.json'
+$snetterton = Join-Path $root 'dash\maps\t298-snetterton-200.json'
 $html = @"
 <!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="$(Url "$app\design.css")">
-<style>#m{position:absolute;left:40px;top:40px;width:1000px;height:1000px;background:var(--bg)} #side{position:absolute;left:1100px;top:60px;font-size:var(--t-read)}</style></head>
-<body><div id="m"></div><div id="side"></div>
+<style>body{background:var(--bg);margin:0} #m{position:absolute;left:40px;top:40px;width:1000px;height:1000px;background:var(--bg)} #side{position:absolute;left:1100px;top:60px;font-size:var(--t-read)}
+#r{position:absolute;left:24px;top:24px;width:912px;height:336px;background:var(--panel)}</style></head>
+<body><div id="m"></div><div id="side"></div><div id="r"></div>
 <script>
 // the pretend irdash: /trackmap answers with the fixture outline (mode ok) or 404 (mode none); every request is counted
 window.__req = []; window.__mode = 'ok';
-window.__outline = new Promise(res => { const x = new XMLHttpRequest(); x.open('GET', '$(Url $outline)'); x.onload = () => res(x.responseText); x.send(); });
+const get = u => new Promise(res => { const x = new XMLHttpRequest(); x.open('GET', u); x.onload = () => res(x.responseText); x.send(); });
+window.__outline = get('$(Url $outline)');
+window.__outlines = { 't166-okayama-full': get('$(Url $okayama)'), 't298-snetterton-200': get('$(Url $snetterton)') };
 window.fetch = async (url) => {
   window.__req.push(String(url));
-  if (window.__mode === 'ok' && /^\/trackmap\?/.test(url)) { const t = await window.__outline; return new Response(t, { status: 200, headers: { 'Content-Type': 'application/json' } }); }
+  const key = (/key=([^&]+)/.exec(url) || [])[1];
+  if (window.__mode === 'ok' && /^\/trackmap\?/.test(url)) { const t = await (window.__outlines[key] || window.__outline); return new Response(t, { status: 200, headers: { 'Content-Type': 'application/json' } }); }
   return new Response('{"error":"no outline"}', { status: 404 });
 };
 </script>
@@ -72,7 +85,7 @@ function Cdp($method, $params) {
   }
 }
 function Cdp-Eval($expr) { $r = Cdp 'Runtime.evaluate' @{ expression = $expr; awaitPromise = $true; returnByValue = $true }; if ($r.result.exceptionDetails) { return "FAIL js error: " + $r.result.exceptionDetails.exception.description }; return $r.result.result.value }
-function Cdp-Shot($path) { $s = Cdp 'Page.captureScreenshot' @{ format = 'png' }; [IO.File]::WriteAllBytes($path, [Convert]::FromBase64String($s.result.data)) }
+function Cdp-Shot($path, $clip) { $p = @{ format = 'png' }; if ($clip) { $p.clip = $clip }; $s = Cdp 'Page.captureScreenshot' $p; [IO.File]::WriteAllBytes($path, [Convert]::FromBase64String($s.result.data)) }
 function Cdp-Close() {
   $c = $script:cdp; if (-not $c) { return }; $script:cdp = $null
   try { $c.ws.Dispose() } catch { }
@@ -85,12 +98,12 @@ function Run-Js([string]$js) {
   $v = Cdp-Eval $js
   foreach ($l in @($v)) { $s = [string]$l; if ($s -match '^ok ') { $script:pass++; "  ok    " + $s.Substring(3) } else { $script:fail++; "  FAIL  " + ($s -replace '^FAIL ', '') } }
 }
-function Shot([string]$name) { $png = Join-Path $shots "map-$name.png"; Cdp-Shot $png; if (Test-Path $png) { $script:pass++; "  ok    picture: $png" } else { $script:fail++; "  FAIL  no picture $name" } }
+function Shot([string]$name, $clip) { $png = Join-Path $shots "map-$name.png"; Cdp-Shot $png $clip;if (Test-Path $png) { $script:pass++; "  ok    picture: $png" } else { $script:fail++; "  FAIL  no picture $name" } }
 
 $H = @'
 window.T = {
   out: [], ok(name, cond, why) { this.out.push((cond ? 'ok ' : 'FAIL ') + name + (cond || why == null ? '' : ' (' + why + ')')); },
-  cv() { return document.querySelector('#m canvas'); },
+  cv() { return document.querySelector('#m canvas, #r canvas'); },
   px(p) { const d = this.cv().getContext('2d').getImageData(Math.round(p[0]), Math.round(p[1]), 1, 1).data; return [d[0], d[1], d[2], d[3]]; },
   col(name) { const s = getComputedStyle(document.documentElement).getPropertyValue('--' + name).trim(); return [1, 3, 5].map(i => parseInt(s.substr(i, 2), 16)); },
   near(p, c, tol) { return Math.abs(p[0] - c[0]) <= tol && Math.abs(p[1] - c[1]) <= tol && Math.abs(p[2] - c[2]) <= tol; },
@@ -208,6 +221,181 @@ try {
 })()
 '@
   Shot 'missing'
+
+  # ---- 1000x R3: the race screen's map, 912 x 336, a 24-car field with numbers ----
+  $null = Cdp-Eval @'
+T.lumOf = p => 0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2];
+// read every number back from the pixels: inside its text box there are strokes that stand apart from the plate's own colour
+// (only plates with their whole face showing: in a pack a number may be partly hidden by design)
+T.unread = d => {
+  const out = [], vis = T.shows(d);
+  for (const x of d.filter((x, i) => vis[i] > 0.999)) {
+    const g = T.cv().getContext('2d'), w = Math.round(x.textW), h = Math.round(x.font * 0.72);
+    const px = g.getImageData(Math.round(x.x - w / 2), Math.round(x.y - h / 2), w, h).data, bg = T.lumOf(T.px([x.x, x.y - x.hh + 4]));
+    let n = 0; for (let i = 0; i < px.length; i += 4) if (Math.abs(T.lumOf([px[i], px[i + 1], px[i + 2]]) - bg) > 70) n++;
+    if (n < 25) out.push(x.num + ':' + n);
+  }
+  return out;
+};
+// Map.drawn is in drawing order (last = on top). How much of each plate's face the plates drawn after it leave showing, worked
+// out here from the drawn boxes (not trusting the map's own figure)
+T.faceHit = (a, b) => { const ox = Math.min(a.x + a.faceW / 2, b.x + b.faceW / 2) - Math.max(a.x - a.faceW / 2, b.x - b.faceW / 2), oy = Math.min(a.y + a.faceH / 2, b.y + b.faceH / 2) - Math.max(a.y - a.faceH / 2, b.y - b.faceH / 2); return ox > 0 && oy > 0 ? ox * oy : 0; };
+T.shows = d => d.map((a, i) => { let hid = 0; for (let j = i + 1; j < d.length; j++) hid += T.faceHit(a, d[j]); return Math.max(0, 1 - hid / (a.faceW * a.faceH)); });
+// the pack rule: within the cap of the true place; leader lines 40 px or less, none on an unmoved plate; at least a third of every
+// face showing; and two plates overlap only when their true places are too close for the cap to part them
+T.packRule = (tag, d) => {
+  const cap = d.length ? d[0].cap : 0, vis = T.shows(d), bad = [];
+  T.ok(tag + 'every plate within 1.5 plates (' + Math.round(cap) + ' px) of its true place', d.every(x => x.moved <= cap + 0.5), d.filter(x => x.moved > cap + 0.5).map(x => x.num + ':' + Math.round(x.moved)).join(' '));
+  T.ok(tag + 'leader lines 40 px or less, only on moved plates', d.every(x => x.tail <= 40 && (x.moved >= 1 || x.tail === 0)), d.map(x => Math.round(x.tail)).join(','));
+  T.ok(tag + 'every plate shows at least a third of its face (least ' + Math.round(Math.min.apply(null, vis) * 100) + ' %)', vis.every(v => v >= 1 / 3 - 1e-6), d.filter((x, i) => vis[i] < 1 / 3).map(x => x.num).join(' '));
+  for (let i = 0; i < d.length; i++) for (let j = i + 1; j < d.length; j++) if (T.faceHit(d[i], d[j]) > 0 && Math.hypot(d[i].bx - d[j].bx, d[i].by - d[j].by) > 2 * cap + (d[i].faceW + d[j].faceW) / 2) bad.push(d[i].num + '/' + d[j].num);
+  T.ok(tag + 'plates overlap only where the cap cannot part them', !bad.length, bad.join(' '));
+  return vis;
+};
+T.css = name => getComputedStyle(document.documentElement).getPropertyValue('--' + name).trim();
+// a design token as [r, g, b], or the map's built-in default while design.css does not have it yet
+T.tok = (name, def) => { const s = T.css(name) || def; return [1, 3, 5].map(i => parseInt(s.substr(i, 2), 16)); };
+T.rgbOf = s => (/rgb\(([^)]+)\)/.exec(s) || [0, '0,0,0'])[1].split(',').map(Number);
+T.ring = (x, y, rad, fn) => { let n = 0; for (let a = 0; a < 48; a++) if (fn(T.px([x + Math.cos(a * Math.PI / 24) * rad, y + Math.sin(a * Math.PI / 24) * rad]))) n++; return n / 48; };
+// a three-class field of 24 as race.js will hand it over (PLAN 1000x section 3): Peter P11 #64, the car ahead and behind close by,
+// a pack of seven nose to tail, two in the pits, one off, one a lap up, two a lap down, three-digit numbers
+T.field = () => {
+  const A = '#EDEDED', B = '#7AD3FF', C = '#C58CFF', L = [];
+  const add = (p, num, pos, color, x) => L.push(Object.assign({ p, num, pos, color, me: false, lead: false, near: null, pit: false, off: false, lap: 0 }, x || {}));
+  add(0.400, '64', 11, A, { me: true });
+  add(0.4075, '37', 10, A, { near: 'ahead' });
+  add(0.3930, '18', 12, A, { near: 'behind' });
+  ['8', '14', '33', '9', '11', '46', '17'].forEach((n, i) => add(0.600 + i * 0.0022, n, i + 1, i < 3 ? A : B, i === 0 ? { lead: true } : null));
+  add(0.975, '118', 13, B, { pit: true });
+  add(0.020, '5', 14, C, { pit: true });
+  add(0.750, '22', 15, B, { off: true });
+  add(0.420, '3', 16, C, { lap: 1 });
+  add(0.380, '101', 17, C, { lap: -1 });
+  add(0.300, '77', 18, C, { lap: -1 });
+  ['4', '12', '27', '50', '88', '91', '2', '44'].forEach((n, i) => add(0.08 + i * 0.105, n, 19 + i, i % 2 ? B : C));
+  return L;
+};
+T.sectors = [0, 0.1679, 0.4423, 0.7871];
+'@
+  Section '9. numbered dots, 24 cars (Okayama, 912 x 336)'
+  Run-Js @'
+(async () => {
+  TrackMap.unmount(); __mode = 'ok'; __req.length = 0;
+  document.getElementById('m').style.display = 'none'; document.getElementById('side').textContent = '';
+  TrackMap.mount(document.getElementById('r'), { key: 't166-okayama-full', id: 166, size: { w: 912, h: 336 }, pad: 20, sectors: T.sectors });
+  for (let i = 0; i < 40 && TrackMap.status !== 'ready'; i++) await T.wait(50);
+  await T.frame(); await T.frame();
+  T.ok('9. Okayama is in, one fetch', TrackMap.status === 'ready' && __req.length === 1, TrackMap.status + ' ' + __req.length);
+  T.ok('9. the canvas is 912 x 336', T.cv().width === 912 && T.cv().height === 336, T.cv().width + 'x' + T.cv().height);
+  T.ok('9. the outline has a pit lane to put pit cars on', TrackMap.pitLane === true);
+  // sector ticks, before any car covers them: at 9.5 road-widths-units out from the centre line the casing is dark, a tick is light
+  const k = Math.max(0.7, Math.min(1.9, 336 / 440)), lit = (p) => { const q = TrackMap.where(p), n = TrackMap.normal(p);
+    return [1, -1].some(s => T.lumOf(T.px([q[0] + n[0] * 9.8 * k * s, q[1] + n[1] * 9.8 * k * s])) > 60); };
+  const tk = T.sectors.slice(1).map(lit), off = T.sectors.slice(1).map(s => lit(s + 0.03));
+  T.ok('9. a tick across the road at each sector line (' + T.sectors.slice(1).join(', ') + ')', tk.every(Boolean), tk.join(','));
+  T.ok('9. ... and not between them', !off.some(Boolean), off.join(','));
+  T.ok('9. the start/finish tick', lit(0));
+  const field = T.field();
+  TrackMap.cars(field); await T.frame(); await T.frame();
+  const d = TrackMap.drawn, by = n => d.find(x => x.num === n);
+  T.ok('9. 24 cars in, 24 numbered dots drawn', d.length === 24, d.length);
+  T.ok('9. every car number is on the map exactly once', field.every(c => d.filter(x => x.num === c.num).length === 1), field.filter(c => !by(c.num)).map(c => c.num).join(' '));
+  // read every number back from the pixels: inside its text box there are strokes that stand apart from the dot's own colour
+  const unread = T.unread(d), nFull = T.shows(d).filter(v => v > 0.999).length;
+  T.ok('9. every uncovered number reads back from the pixels (' + nFull + ' of 24 uncovered)', !unread.length && nFull >= 18, unread.join(' '));
+  const top = T.shows(d), idx = n => d.findIndex(x => x.num === n);
+  T.ok('9. Peter and the cars either side of him are never covered', ['64', '37', '18'].every(n => top[idx(n)] > 0.999), ['64', '37', '18'].map(n => Math.round(top[idx(n)] * 100)).join(','));
+  T.ok('9. the field digits are 24 px, Peter\'s bigger', d.filter(x => !x.me).every(x => x.font === 24) && by('64').font > 24, d.map(x => x.font).join(','));
+  T.ok('9. field dots are 34 px, Peter\'s 44 px', d.filter(x => !x.me).every(x => Math.round(x.hh * 2) === 34) && Math.round(by('64').hh * 2) === 44);
+  T.ok('9. every number fits inside its dot (three digits make a pill)', d.every(x => x.textW <= x.hw * 2 - 4) && by('118').hw * 2 > 34, d.filter(x => x.textW > x.hw * 2 - 4).map(x => x.num).join(' '));
+  T.packRule('9. ', d);
+  T.ok('9. nothing is clipped by the edge', d.every(x => x.x - x.hw >= 0 && x.x + x.hw <= 912 && x.y - x.hh >= 0 && x.y + x.hh <= 336), d.filter(x => x.x - x.hw < 0 || x.x + x.hw > 912 || x.y - x.hh < 0 || x.y + x.hh > 336).map(x => x.num).join(' '));
+  const pack = ['8', '14', '33', '9', '11', '46', '17'].map(by), moved = pack.filter(x => Math.hypot(x.x - x.bx, x.y - x.by) > 3);
+  T.ok('9. the pack of seven fans out (' + moved.length + ' moved off their true spot) within the cap', moved.length >= 3 && pack.every(x => x.moved <= x.cap + 0.5), pack.map(x => Math.round(x.moved)).join(','));
+  const pv = T.shows(d).filter((v, i) => pack.includes(d[i]));
+  T.ok('9. ... each pack plate shows at least a third (' + pv.map(v => Math.round(v * 100)).join(',') + ' %)', pv.every(v => v >= 1 / 3 - 1e-6));
+  T.ok('9. in the pack the car nearest Peter is on top (#8 over #17)', d.indexOf(by('8')) > d.indexOf(by('17')), d.indexOf(by('8')) + ' ' + d.indexOf(by('17')));
+  const me = by('64'), mp = T.px([me.x, me.y - me.hh + 5]);
+  T.ok('9. Peter is gold, on his true spot', T.near(mp, T.col('gold'), 30) && Math.hypot(me.x - me.bx, me.y - me.by) < 1, mp.slice(0, 3).join(','));
+  const isInk = p => T.lumOf(p) > 140, ah = by('37'), bh = by('18'), plain = by('27');
+  const rA = T.ring(ah.x, ah.y, ah.hh + 5.5, isInk), rB = T.ring(bh.x, bh.y, bh.hh + 5.5, isInk), rP = T.ring(plain.x, plain.y, plain.hh + 5.5, isInk);
+  T.ok('9. the car ahead (#37) and the car behind (#18) are ringed (' + Math.round(rA * 100) + ' %, ' + Math.round(rB * 100) + ' % of the ring light)', rA > 0.5 && rB > 0.5);
+  T.ok('9. ... a car not next to him is not (#27, ' + Math.round(rP * 100) + ' %)', rP < 0.4);
+  const isYellow = p => p[0] > 180 && p[1] > 160 && p[2] < 90, of = by('22'), ry = T.ring(of.x, of.y, of.hh + 1.5, isYellow);
+  T.ok('9. the off-track car (#22) has a yellow outline (' + Math.round(ry * 100) + ' %)', ry > 0.6 && T.ring(plain.x, plain.y, plain.hh + 1.5, isYellow) < 0.1);
+  const u3 = by('3'), d1 = by('101'), isRed = p => p[0] > 180 && p[0] > p[2] + 50, isBlue = p => p[2] > 180 && p[2] > p[0] + 50;
+  const rU = T.ring(u3.x, u3.y, u3.hh + 1.5, isRed), rD = T.ring(d1.x, d1.y, d1.hh + 1.5, isBlue);
+  T.ok('9. a car a lap up has a red outline (' + Math.round(rU * 100) + ' %), a lap down a blue one (' + Math.round(rD * 100) + ' %)', rU > 0.5 && rD > 0.4);
+  T.ok('9. ... and both keep their class colour as the fill', u3.fill === 'rgb(197,140,255)' && d1.fill === 'rgb(197,140,255)', u3.fill + ' ' + d1.fill);
+  T.ok('9. multiclass: plates are the class colours, light ones with black digits', by('27').fill === 'rgb(197,140,255)' && by('14').fill === 'rgb(237,237,237)' && by('14').digit === T.css('gold-ink'), by('14').fill + ' ' + by('14').digit);
+  T.ok('9. tabular digits: 11 and 50 take the same width, one 0 per digit', by('11').textW === by('50').textW && Math.abs(by('118').textW - 3 * by('118').cell) < 0.01, by('11').textW + ' ' + by('50').textW);
+  const ink2 = T.tok('ink-2', '#B9B4AA'), rI = T.ring(ah.x, ah.y, ah.hh + 5.5, p => T.near(p, ink2, 45));
+  T.ok('9. the ahead/behind rings are --ink-2 (' + Math.round(rI * 100) + ' %)', rI > 0.5);
+  const p1 = by('118'), p2 = by('5'), onLine = x => { let best = 1e9; for (let i = 0; i < 400; i++) { const q = TrackMap.where(i / 400); best = Math.min(best, Math.hypot(q[0] - x.bx, q[1] - x.by)); } return best; };
+  T.ok('9. pit cars sit on the pit lane, not the racing line (' + Math.round(onLine(p1)) + ' px, ' + Math.round(onLine(p2)) + ' px off it)', p1.onPit && p2.onPit && (onLine(p1) > 4 || onLine(p2) > 4));
+  const dimL = T.lumOf(T.px([p1.x, p1.y - p1.hh + 4])), full = T.lumOf(T.rgbOf(p1.fill));
+  T.ok('9. pit cars are dimmed (' + Math.round(dimL) + ' against ' + Math.round(full) + ')', dimL < full * 0.7);
+  T.ok('9. the leader is still marked', by('8').lead === true);
+  T.ok('9. the cars never ask irdash (still one request)', __req.length === 1);
+  T.ok('9. no page errors', !window.__errs.length, window.__errs.join(' | '));
+  return T.done();
+})()
+'@
+  Shot 'numbers' @{ x = 24; y = 24; width = 912; height = 336; scale = 1 }
+
+  Section '10. no pit lane, small and big boxes'
+  Run-Js @'
+(async () => {
+  TrackMap.unmount();
+  TrackMap.mount(document.getElementById('r'), { key: 't298-snetterton-200', id: 298, size: { w: 912, h: 336 }, pad: 20 });
+  for (let i = 0; i < 40 && TrackMap.status !== 'ready'; i++) await T.wait(50);
+  // a single-class race (iRacing sends #FFFFFF for every car): no white plates
+  TrackMap.cars(T.field().map(c => Object.assign(c, { color: '#FFFFFF' }))); await T.frame(); await T.frame();
+  T.ok('10. Snetterton has no pit lane', TrackMap.pitLane === false);
+  const raise = 'rgb(' + T.tok('raise', '#1A1A1A').join(',') + ')', sc = TrackMap.drawn.filter(x => !x.me);
+  T.ok('10. single class: every plate is --raise with --ink digits, never white', sc.every(x => x.fill === raise && x.digit === T.css('ink')), sc.filter(x => x.fill !== raise).map(x => x.num + ':' + x.fill).join(' '));
+  T.ok('10. ... and no white on the plates (pixels)', sc.filter(x => !x.pit).every(x => T.lumOf(T.px([x.x, x.y - x.hh + 4])) < 60));
+  const un = T.unread(TrackMap.drawn);
+  T.ok('10. ... every uncovered number still reads back from the pixels', !un.length, un.join(' '));
+  T.packRule('10. single class: ', TrackMap.drawn);
+  return T.done();
+})()
+'@
+  Shot 'single' @{ x = 24; y = 24; width = 912; height = 336; scale = 1 }
+  Run-Js @'
+(async () => {
+  const ok = (tag, w, h) => {
+    const d = TrackMap.drawn;
+    const inside = d.every(x => x.x - x.hw >= 0 && x.x + x.hw <= w && x.y - x.hh >= 0 && x.y + x.hh <= h);
+    T.ok('10. ' + tag + ': 24 numbers, none clipped', d.length === 24 && inside, d.length + ' ' + inside);
+    T.packRule('10. ' + tag + ': ', d);
+    return d;
+  };
+  // room to part them: two cars on the same spot and nothing near never overlap (fanned across the track)
+  TrackMap.cars([{ p: 0.3, num: '7', color: '#33CEFF' }, { p: 0.3005, num: '12', color: '#FFDA59' }, { p: 0.7, num: '64', me: true }]); await T.frame(); await T.frame();
+  const two = TrackMap.drawn.filter(x => !x.me);
+  T.ok('10. two cars side by side with room around them do not overlap', T.faceHit(two[0], two[1]) === 0 && two.every(x => x.moved <= x.cap + 0.5), two.map(x => Math.round(x.moved)).join(','));
+  TrackMap.cars(T.field()); await T.frame(); await T.frame();          // multiclass again: a dimmed coloured plate is measurable
+  const d = ok('Snetterton 912 x 336', 912, 336), p = d.find(x => x.num === '118'), q = TrackMap.where(0.975);
+  T.ok('10. a pit car goes on the racing line there, dimmed', !p.onPit && Math.hypot(p.bx - q[0], p.by - q[1]) < 1 && T.lumOf(T.px([p.x, p.y - p.hh + 4])) < T.lumOf(T.rgbOf(p.fill)) * 0.7);
+  TrackMap.sectors(T.sectors); const f0 = TrackMap.frames; await T.frame(); await T.frame();
+  T.ok('10. sectors() after mount redraws once', TrackMap.frames === f0 + 1, TrackMap.frames - f0);
+  TrackMap.sectors(T.sectors.slice()); await T.frame(); await T.frame();
+  T.ok('10. the same sectors again draw nothing', TrackMap.frames === f0 + 1);
+  for (const [w, h] of [[480, 240], [1600, 900]]) {
+    TrackMap.unmount(); document.getElementById('r').style.width = w + 'px'; document.getElementById('r').style.height = h + 'px';
+    TrackMap.mount(document.getElementById('r'), { key: 't166-okayama-full', id: 166, size: { w, h }, pad: 20, sectors: T.sectors });
+    for (let i = 0; i < 40 && TrackMap.status !== 'ready'; i++) await T.wait(50);
+    TrackMap.cars(T.field()); await T.frame(); await T.frame();
+    const dd = ok('Okayama ' + w + ' x ' + h, w, h), f = dd.find(x => !x.me).font;
+    T.ok('10. ' + w + ' x ' + h + ': digits scale with the box but stay readable (' + f + ' px)', f >= 19 && f <= 32);
+  }
+  TrackMap.unmount();
+  document.getElementById('r').style.width = '912px'; document.getElementById('r').style.height = '336px';
+  T.ok('10. no page errors', !window.__errs.length, window.__errs.join(' | '));
+  return T.done();
+})()
+'@
 } finally { Cdp-Close }
 
 Section 'source'

@@ -302,6 +302,14 @@ window.__run = async () => {
   ok('4. the races list changed (onList): /api/library once', window.__req.join(' ') === '/api/library', window.__req.join(' '));
   window.__req.length = 0; window.data.state.health.apps[0].state = 'down'; push({ health: true }); await sleep(50);
   ok('4. a state push redraws without asking anything (Stream Deck off: its name, "· off", FIX IT)', window.__req.length === 0 && /^Stream Deck · off/.test(txt('.rig .line')) && vis(q('.rig .fix')), txt('.rig .line'));
+  // G1: the device apps count for "Rig ready" too (irdash rigapps.cs); a wrong flag profile has no FIX IT (the Doctor never changes SimHub)
+  window.data.state.health.apps[0].state = 'ok'; window.data.state.health.apps.push({ id: 'bk', name: 'ButtKicker', state: 'off', why: 'not running' }); push({ health: true }); await sleep(50);
+  ok('4. G1: the ButtKicker app off: "ButtKicker · off" with FIX IT, no "Rig ready"', /^ButtKicker · off/.test(txt('.rig .line')) && !/Rig ready/.test(txt('.rig .line')) && vis(q('.rig .fix')), txt('.rig .line'));
+  window.data.state.health.apps.pop(); window.data.state.health.apps.push({ id: 'simhub', name: 'Flag lights', state: 'profile', why: 'wrong profile' }); push({ health: true }); await sleep(50);
+  ok('4. G1: a wrong flag profile: "Flag lights · profile", no FIX IT', /^Flag lights · profile/.test(txt('.rig .line')) && !vis(q('.rig .fix')), txt('.rig .line'));
+  window.data.state.health.apps.pop(); window.data.state.health.apps.push({ id: 'simhub', name: 'Flag lights', state: 'ok', why: 'running' }); push({ health: true }); await sleep(50);
+  ok('4. G1: the flag lights up again: "Rig ready"', /^Rig ready/.test(txt('.rig .line')), txt('.rig .line'));
+  window.data.state.health.apps.pop(); window.data.state.health.apps[0].state = 'down'; push({ health: true }); await sleep(50);
   window.__unmount();
   const left = Object.keys(window.__ls).filter(k => k !== 'state').reduce((s, k) => s + window.__ls[k].length, 0);
   ok('4. unmount: no listeners left (online, onList; one state watcher stays for the drive edge), the second timer stopped, the clock unmounted', left === 0 && (window.__ls.state || []).length <= 2 && H.tick === 0 && window.__clockCalls().slice(-1)[0][0] === 'unmount', left + ' ' + (window.__ls.state || []).length + ' ' + H.tick);
