@@ -30,21 +30,24 @@
    The v2 copy keeps the race pages' live behaviour (retries, cars from telemetry); this one draws whatever it is given. */
 
 const RETRY_MS = 5000;
-const DEF = {  // when design.css lacks a token (the 1000x tokens may land after this file)
-  bg: '#050505', panel: '#0E0E0E', raise: '#1A1A1A', ink: '#F2EEE4', 'ink-2': '#B9B4AA', 'ink-3': '#8F8A82',
-  muted: 'rgba(242, 238, 228, .55)', dim: 'rgba(242, 238, 228, .30)',
-  gold: '#C9A24B', 'gold-ink': '#0A0A0A', gain: '#4CD07D', loss: '#FF6B5E',
-  'timing-purple': '#B36BFF', 'timing-green': '#3DDC84', 'lap-ahead': '#FF8A8A', 'lap-behind': '#6FA8FF', 'lap-pit': '#8F8A82',
-  'chip-off': '#FFD400', 'chip-pit': '#FFA630',
+// every colour is a design.css token (design-lint rule 1: no colour literal outside design.css); when a token is missing, the next
+// token on its line stands in for it
+const TOKENS = {
+  bg: [], panel: ['bg'], raise: ['panel', 'bg'], ink: [], 'ink-2': ['ink'], 'ink-3': ['muted', 'ink'], muted: ['ink'], dim: ['muted', 'ink'],
+  gold: [], 'gold-ink': ['bg'], gain: ['ink'], loss: ['ink'],
+  'timing-purple': ['purple', 'gold'], 'timing-green': ['gain', 'ink'], 'lap-ahead': ['loss', 'ink'], 'lap-behind': ['cyan', 'ink'],
+  'lap-pit': ['ink-3', 'muted', 'ink'], 'chip-off': ['amber', 'gold'], 'chip-pit': ['amber', 'gold'],
 };
 let st = null;
 
 function tok(name) { return getComputedStyle(document.documentElement).getPropertyValue('--' + name).trim(); }
+function tokOr(name) { for (const n of [name].concat(TOKENS[name] || [])) { const v = tok(n); if (v) return v; } return ''; }
 function fin(v) { return typeof v === 'number' && isFinite(v); }
 function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
 
-// colours as [r, g, b] (hex or rgb()), for the digit contrast and the lap tint
-function rgb(s) {
+// colours as [r, g, b] (a token's hex or functional value), for the digit contrast; a value it cannot read is mid grey
+function toRGB(s) { return parseColour(s) || [128, 128, 128]; }
+function parseColour(s) {
   s = String(s || '').trim();
   let m = /^#([0-9a-f]{3})$/i.exec(s);
   if (m) return m[1].split('').map(c => parseInt(c + c, 16));
@@ -54,7 +57,7 @@ function rgb(s) {
   if (m) return m[1].split(',').slice(0, 3).map(x => parseFloat(x) || 0);
   return null;
 }
-function css(c) { return 'rgb(' + c.map(v => Math.round(v)).join(',') + ')'; }
+function css(c) { return '#' + c.map(v => clamp(Math.round(v), 0, 255).toString(16).padStart(2, '0')).join(''); }
 function mix(a, b, t) { return [0, 1, 2].map(i => a[i] + (b[i] - a[i]) * t); }
 function lum(c) { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); }
 
@@ -207,7 +210,7 @@ function layout(g, list) {
   const col = st.col, dk = st.dk, D = 34 * dk, gap = 2, items = [];
   const fs = Math.round(24 * dk), fsMe = Math.round(30 * dk);
   // single class (every car the same class colour, or none): no class colour at all, every plate --raise with --ink digits
-  const kinds = new Set(list.filter(c => !c.me).map(c => (rgb(c.color) || []).join()));
+  const kinds = new Set(list.filter(c => !c.me).map(c => (parseColour(c.color) || []).join()));
   const single = kinds.size <= 1;
   for (const c of list) {
     const me = !!c.me, d = me ? 44 * dk : D, num = String(c.num), font = me ? fsMe : fs;
@@ -216,9 +219,9 @@ function layout(g, list) {
     const ring = c.near === 'ahead' || c.near === 'behind' || c.lead ? 7 * dk : 3 * dk;
     const pl = place(c);
     // fill: gold for Peter; the class colour (iRacing's own) in a multiclass race; --raise in a single-class race
-    const fill = me ? rgb(col.gold) : !single && rgb(c.color) ? rgb(c.color) : rgb(col.raise);
+    const fill = me ? toRGB(col.gold) : !single && parseColour(c.color) ? parseColour(c.color) : toRGB(col.raise);
     // digits against what the eye sees: a pit car's plate is drawn at half strength over the dark map
-    const seen = !me && c.pit ? mix(rgb(col.bg), fill, 0.5) : fill;
+    const seen = !me && c.pit ? mix(toRGB(col.bg), fill, 0.5) : fill;
     const digit = me ? col['gold-ink'] : lum(seen) > 0.3 ? col['gold-ink'] : col.ink;
     // the F3 lap relationship goes on the outline, so the class colour stays readable; off track (yellow) wins over it
     const edge = c.off ? col['chip-off'] : c.lap === 1 ? col['lap-ahead'] : c.lap === -1 ? col['lap-behind'] : single && !me ? col['ink-3'] : null;
@@ -394,7 +397,7 @@ const TrackMapView = {
     st = { el, cv, word, key: o.key || '', id: o.id != null ? String(o.id) : '', size: o.size, pad: o.pad, pts: null, pit: null, pitScr: null, source: '', view: null,
       layer: document.createElement('canvas'), paint: document.createElement('canvas'), layerDirty: true, paintDirty: true, sectorList: sectorList(o.sectors),
       gain: null, markList: [], carList: [], drawnList: [], cur: NaN, raf: 0, timer: 0, tries: 0, status: 'loading', frames: 0, token: {}, col: {}, dk: 1 };
-    for (const k of Object.keys(DEF)) st.col[k] = tok(k) || DEF[k];
+    for (const k of Object.keys(TOKENS)) st.col[k] = tokOr(k);
     st.col.font = tok('font') || 'sans-serif';
     [st.w, st.h] = size();
     st.dk = dotScale(st.w, st.h);
