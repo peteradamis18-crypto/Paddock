@@ -8,43 +8,41 @@
 <link rel="stylesheet" href="race.css">
 </head>
 <body>
-<!-- THE RACE SCREEN (W2-2, docs/rework/PLAN.md 4.2; W2-5 after Peter's first real race on it): the one in-car layout on the top screen.
-     HOME (index.html) shows it full-screen while he drives. Five zones on a 24 px margin: A the strip, B gaps, C the map with one fuel
-     line, D the split, E standings. Numbers and single words only (tests\copy-lint-test.ps1).
-     Everything is drawn by app/pages/race.js from the one stream (the race channel set) and irdash's state push. -->
+<!-- THE RACE SCREEN, version 3 (docs/rework/1000x/PLAN.md section 2): the one in-car layout on the top screen, drawn to the broadcast
+     timing standard (thousandths, P and lap counters always, F3 lap colours, status chips, numbered map dots).
+     A the strip, B the relative (three ahead, YOU, three behind), C the map, D the delta with sectors, E the standings.
+     Everything is drawn by app/pages/race.js from the one stream (the race set) and irdash's state push (the race part's board, rel,
+     sectors, fastest, grid, gained, rejoin and lap). Numbers and labels only (tests\copy-lint-test.ps1). -->
 <div id="race" class="race nodata">
   <header id="zA" class="zone strip">
-    <div class="a-pos"><b id="aPos">&ndash;</b><span id="aOf"></span><span id="aCls" class="a-cls"></span></div>
-    <div class="a-mid" id="aMid">&ndash;</div>
+    <div class="a-pos"><b id="aPos">&ndash;</b><span id="aOf"></span></div>
+    <div class="a-cls" id="aCls" hidden></div>
+    <div class="a-lap" id="aLap">&ndash;</div>
+    <div class="a-gain" id="aGain" hidden></div>
+    <div class="a-lim" id="aLim" hidden></div>
+    <div class="a-fill"></div>
+    <div class="a-stale" id="aStale" hidden></div>
     <div class="a-inc" id="aInc"><span id="aIncN">&ndash;</span></div>
-    <div class="a-clock" id="aClock">&ndash;</div>
+    <div class="a-fuel" id="aFuel">FUEL</div>
   </header>
 
-  <section id="zB" class="zone gaps">
-    <div class="gap" id="bAhead"><label>Ahead</label><div class="g-row"><b class="g-n">&ndash;</b><i class="g-t"></i></div><div class="g-who">&nbsp;</div></div>
-    <div class="gap" id="bBehind"><label>Behind</label><div class="g-row"><b class="g-n">&ndash;</b><i class="g-t"></i></div><div class="g-who">&nbsp;</div></div>
-    <div class="b-one" id="bOne" hidden><label id="bOneL">To leader</label><b id="bOneN">&ndash;</b><div class="b-sub" id="bOneS">&nbsp;</div></div>
-  </section>
+  <section id="zB" class="zone rel"><div id="bRows"></div></section>
 
-  <section id="zC" class="zone mapz">
-    <div class="c-map" id="cMap"></div>
-    <div class="c-fuel" id="cFuel">FUEL</div>
-  </section>
+  <section id="zC" class="zone mapz"><div class="c-map" id="cMap"></div></section>
 
   <section id="zD" class="zone split">
     <div class="d-top">
-      <div class="d-delta" id="dDelta"><label>Split</label><b id="dNum">&ndash;</b></div>
+      <div class="d-delta" id="dDelta"><b id="dNum">&ndash;</b><label id="dRef">Best</label></div>
       <div class="d-times">
         <div class="d-t"><label>Last</label><b id="dLast">&ndash;</b></div>
         <div class="d-t"><label>Best</label><b id="dBest">&ndash;</b></div>
       </div>
     </div>
     <div class="d-bar" id="dBar"><i id="dFill"></i><em></em></div>
+    <div class="d-sec" id="dSec"></div>
   </section>
 
-  <section id="zE" class="zone stand">
-    <div id="eRows"></div>
-  </section>
+  <section id="zE" class="zone stand"><div id="eRows"></div></section>
 </div>
 
 <script src="../app/lib/data.js"></script><!-- the one connection (inside HOME it borrows HOME's stream) -->
