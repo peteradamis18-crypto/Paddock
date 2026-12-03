@@ -90,7 +90,7 @@
   // press an opener key on your own page
   M.pressOpener = function (which) { const k = keysOf('main').find(x => x.action.endsWith('.' + which) || x.ctx === 'k-' + which); deliver(ev('keyDown', k)); };
   // press a key of the profile that is showing
-  M.pressTile = function (col, row) { const k = keysOf(M.cur).find(x => x.col === col && x.row === row); deliver(ev('keyDown', k)); };
+  M.pressTile = function (col, row) { const k = keysOf(M.cur).find(x => x.col === col && x.row === row); if (!k) return; deliver(ev('keyDown', k)); };   // an empty key: a real deck sends nothing (D1 moved SLEEP, so the doubled press of 2026-12-02 lands on an empty cell of the confirm screen)
   M.tileCtx = (col, row) => 'T-' + M.cur + '-' + col + '-' + row;
 
   // press the opener key and time everything up to the last of the 32 keys getting its picture
