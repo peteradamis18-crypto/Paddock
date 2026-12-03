@@ -43,8 +43,8 @@ $sm = [regex]::Match($plug, 'const SCREENS = \{([^}]*)\}'); $screens = @([regex]
 $acts = @([regex]::Matches($inst, 'UUID = "\$uuid\.(\w+)"') | ForEach-Object { $_.Groups[1].Value })
 $bad = @($keys | Where-Object { $_.a.screen -and ($screens -notcontains $_.a.screen -or $acts -notcontains $_.a.screen -or @($L.screens) -notcontains $_.a.screen -and $_.a.screen -ne 'rig') })
 Check "every screen key opens a screen the add-on has (SCREENS: $($screens -join ', ')) and install.ps1 declares" ($bad.Count -eq 0) (($bad | ForEach-Object { "$($_.name)=$($_.a.screen)" }) -join '; ')
-$bad = @($keys | Where-Object { $_.a.plugin -and ($_.a.plugin -ne 'confirm' -or @('shutdown', 'sleep') -notcontains $_.a.what -or $acts -notcontains 'confirm') })
-Check 'the plugin keys are the CONFIRM action with what = shutdown or sleep (the add-on knows both)' ($bad.Count -eq 0 -and $plug -match "shutdown: \{ key:" -and $plug -match "sleep: \{ key:")
+$bad = @($keys | Where-Object { $_.a.plugin -and ($_.a.plugin -ne 'confirm' -or @('shutdown', 'sleep', 'lock') -notcontains $_.a.what -or $acts -notcontains 'confirm') })
+Check 'the plugin keys are the CONFIRM action with what = shutdown, sleep or lock (the add-on knows all three)' ($bad.Count -eq 0 -and $plug -match "shutdown: \{ key:" -and $plug -match "sleep: \{ key:" -and $plug -match "lock: \{ key: \['LOCK'\]")
 Check 'the page keys are next / previous' (@($keys | Where-Object { $_.a.page -and @('next', 'previous') -notcontains $_.a.page }).Count -eq 0)
 foreach ($p in $L.pageOrder) {
   $sig = @($keys | Where-Object page -eq $p | ForEach-Object { $a = $_.a; if ($a.exe) { 'exe:' + $a.exe } elseif ($a.screen) { 'screen:' + $a.screen } elseif ($a.plugin) { 'plugin:' + $a.plugin + ':' + $a.what } else { 'page:' + $a.page } })
@@ -62,8 +62,9 @@ Section '3. safety: no PC-ending key without CONFIRM; EXIT at 7,3 on every scree
 $ends = '^(power\s+(off|sleep|restart|shutdown)|shutdown|sleep)\b'
 Check 'no key exe turns the PC off, sleeps or restarts it' (@($exeKeys | Where-Object { $_.a.args -match $ends }).Count -eq 0)
 $pc = @($keys | Where-Object { $_.a.plugin -eq 'confirm' })
-Check 'SHUT DOWN PC and SLEEP PC open the CONFIRM screen, and only on LEAVE' ($pc.Count -eq 2 -and @($pc | Where-Object page -ne 'LEAVE').Count -eq 0 -and @($pc | Where-Object { $_.a.what -eq 'shutdown' }).Count -eq 1 -and @($pc | Where-Object { $_.a.what -eq 'sleep' }).Count -eq 1)
-Check 'no PC-ending key on MAIN or MORE at all (LOCK only locks Windows)' (@($keys | Where-Object { $_.page -ne 'LEAVE' -and ($_.name -match 'SHUT|SLEEP' -or $_.a.plugin -eq 'confirm') }).Count -eq 0)
+$pcEnd = @($pc | Where-Object { $_.a.what -ne 'lock' })
+Check 'SHUT DOWN PC and SLEEP PC open the CONFIRM screen, and only on LEAVE' ($pcEnd.Count -eq 2 -and @($pcEnd | Where-Object page -ne 'LEAVE').Count -eq 0 -and @($pcEnd | Where-Object { $_.a.what -eq 'shutdown' }).Count -eq 1 -and @($pcEnd | Where-Object { $_.a.what -eq 'sleep' }).Count -eq 1)
+Check 'no PC-ending key on MAIN or MORE at all (LOCK only locks Windows, and asks first)' (@($keys | Where-Object { $_.page -ne 'LEAVE' -and ($_.name -match 'SHUT|SLEEP' -or ($_.a.plugin -eq 'confirm' -and $_.a.what -ne 'lock')) }).Count -eq 0)
 Check 'layout.json says EXIT is at 7,3 and the add-on takes it from there (EXIT_AT, exitRegion)' ((($L.exitAt) -join ',') -eq '7,3' -and $plug -match 'const EXIT_AT = KEYART\.exitAt\(DECK\);' -and $plug -match 'function exitRegion\(\) \{ return \{ c: EXIT_AT\[0\], r: EXIT_AT\[1\]')
 # every screen a deck key opens: its class has the one EXIT (exitRegion) and no EXIT / exit / BACK-that-leaves key of its own
 $cls = @{ friends = 'Friends'; overlays = 'Overlays'; mydrive = 'MyDrive'; replay = 'Replay'; sound = 'Sound'; ac = 'Ac'; races = 'Races'; confirm = 'Confirm' }
@@ -82,22 +83,22 @@ $minus = [string][char]0x2212
 $plan = [ordered]@{
   '0,0' = 'HOME'; '1,0' = 'DRIVE'; '2,0' = 'AI RACE'; '3,0' = 'OFFICIAL'; '4,0' = 'FRIENDS'; '5,0' = 'KIDS'; '6,0' = 'AC'; '7,0' = 'MORE'
   '0,1' = 'GET OUT'; '1,1' = 'RESET CAR'; '2,1' = 'RESTART'; '3,1' = 'TO THE RACE'; '4,1' = 'PAUSE'; '5,1' = 'SAVE SPOT'; '6,1' = 'BACK TO SPOT'; '7,1' = 'LEAVE'
-  '0,2' = 'FUEL TO FINISH'; '1,2' = 'TIRES'; '2,2' = 'FAST REPAIR'; '3,2' = 'CLEAR PIT'; '4,2' = 'BEST LAP CAR'; '5,2' = 'REPLAY'
+  '0,2' = 'FUEL TO FINISH'; '1,2' = 'TIRES'; '2,2' = 'FAST REPAIR'; '3,2' = 'SKIP'; '4,2' = 'BEST LAP CAR'; '5,2' = 'REPLAY'; '6,2' = 'CLEAR PIT'
   '0,3' = "VOL $minus"; '1,3' = 'VOL +'; '2,3' = 'SPOTTER'; '3,3' = 'SOUND'; '4,3' = 'OVERLAYS'; '5,3' = 'RACES'; '6,3' = 'REVIEW'; '7,3' = 'RIG' }
 $main = @($keys | Where-Object page -eq 'MAIN'); $bad = @()
 foreach ($pos in $plan.Keys) { $c, $r = $pos.Split(',') | ForEach-Object { [int]$_ }; $k = $main | Where-Object { $_.c -eq $c -and $_.r -eq $r }; if (-not $k) { $bad += "$pos missing" } elseif ($k.name -ne $plan[$pos]) { $bad += "$pos is '$($k.name)', the plan says '$($plan[$pos])'" } }
-foreach ($k in $main) { if (-not $plan.Contains("$($k.c),$($k.r)")) { $bad += "$($k.c),$($k.r) '$($k.name)' is not in the plan (6,2 and 7,2 are the spares)" } }
-Check 'MAIN rows 0-3 are PLAN 4.6 cell by cell (two spares in row 2)' ($bad.Count -eq 0) ($bad -join '; ')
+foreach ($k in $main) { if (-not $plan.Contains("$($k.c),$($k.r)")) { $bad += "$($k.c),$($k.r) '$($k.name)' is not in the plan (7,2 is the spare)" } }
+Check 'MAIN rows 0-3 are PLAN 4.6 cell by cell (D1: SKIP back at 3,2 under TO THE RACE, CLEAR PIT moved to 6,2; one spare in row 2)' ($bad.Count -eq 0) ($bad -join '; ')
 function K($name) { $keys | Where-Object { $_.page -eq 'MAIN' -and $_.name -eq $name } | Select-Object -First 1 }
 Check 'the doors: HOME is rig-on, RACES opens the RACES screen, REVIEW is the debrief door, RIG opens the top screen''s RIG page' ((K 'HOME').a.args -eq 'rigon' -and (K 'RACES').a.screen -eq 'races' -and (K 'REVIEW').a.args -eq 'dash debrief' -and (K 'RIG').a.screen -eq 'rig' -and $plug -match "sendCmd\('/api/nav\?to=rig'\)")
 Check 'DRIVE is GET IN (smart); AI RACE opens the one AI RACE screen (car / track / level / START)' ((K 'DRIVE').a.args -eq 'smart' -and (K 'AI RACE').a.screen -eq 'mydrive')
-Check 'TO THE RACE is there (to-the-race); NEXT SESSION and RACE NOW are gone' ((K 'TO THE RACE').a.args -eq 'to-the-race' -and @($keys | Where-Object { $_.a.args -match '^(skip|racenow)$' -or $_.name -match 'NEXT SESSION|RACE NOW' }).Count -eq 0)
+Check 'TO THE RACE is there (to-the-race) and SKIP is back (skip-session = skip, D1: SKIP goes to the next session, TO THE RACE jumps to the race); RACE NOW and the NEXT SESSION name are gone' ((K 'TO THE RACE').a.args -eq 'to-the-race' -and (K 'SKIP').a.exe -eq 'skip-session' -and (K 'SKIP').a.args -eq 'skip' -and @($keys | Where-Object { $_.a.args -match '^racenow$' -or $_.name -match 'NEXT SESSION|RACE NOW' }).Count -eq 0 -and @($keys | Where-Object { $_.a.args -eq 'skip' }).Count -eq 1)
 Check 'SPOTTER is one key: a tap mutes / unmutes (spotter-tap); SPOTTER - / + are gone (the level is on SOUND)' ((K 'SPOTTER').a.args -eq 'spotter-tap' -and @($keys | Where-Object { $_.a.args -match '^appvol (spotter|mute)' }).Count -eq 0)
 $gone = @($keys | Where-Object { $_.a.args -match '^key --sim f\d+' -or $_.name -match '^(SORRY|GOOD RACE|SEAT|MUTE|SHOWCASE|VAULT|ANALYSIS|WIPE|AI LEVEL|CAR TRACK|GHOST|LAST DRIVE|KIDS MODE|MY DRIVE)' -or $_.a.args -match '^(media mute|showcase|dash vault|pittoggle ws)' -or $_.a.screen -match 'analysis|ailevel' })
 Check 'nothing from the gone list: the sim F-keys, SORRY / GOOD RACE, SEAT, MUTE, SHOWCASE, VAULT, ANALYSIS, WIPE, AI LEVEL, CAR TRACK' ($gone.Count -eq 0) (($gone | ForEach-Object { "$($_.page) $($_.name)" }) -join '; ')
 $more = @($keys | Where-Object page -eq 'MORE' | ForEach-Object { $_.name }); $leave = @($keys | Where-Object page -eq 'LEAVE' | ForEach-Object { $_.name })
-Check "MORE is BACK, THANKS, AC COOLER, AC WARMER, LOCK ($($more -join ', '))" ((($more | Sort-Object) -join ',') -eq 'AC COOLER,AC WARMER,BACK,LOCK,THANKS')
-Check "LEAVE is BACK, QUIT TO MENU (two cells), SHUT DOWN PC, SLEEP PC ($($leave -join ', '))" ((($leave | Sort-Object) -join ',') -eq 'BACK,QUIT TO MENU,QUIT TO MENU,SHUT DOWN PC,SLEEP PC')
+Check "MORE is EXIT, THANKS, AC COOLER, AC WARMER, LOCK ($($more -join ', '))" ((($more | Sort-Object) -join ',') -eq 'AC COOLER,AC WARMER,EXIT,LOCK,THANKS')
+Check "LEAVE is EXIT, QUIT TO MENU (two cells), SHUT DOWN PC, SLEEP PC ($($leave -join ', '))" ((($leave | Sort-Object) -join ',') -eq 'EXIT,QUIT TO MENU,QUIT TO MENU,SHUT DOWN PC,SLEEP PC')
 Check 'install.ps1: the RigAiLevel profile is gone; the rig action is there; the ailevel action stays for one release, hidden, and opens the AI RACE screen (W3-4 review: a deck not rebuilt yet has no dead key)' ($inst -notmatch "Name = 'RigAiLevel'" -and $inst -notmatch "Build-Profile 'RigAiLevel'" -and $acts -contains 'rig' -and $inst -match '(?s)UUID = "\$uuid\.ailevel".{0,400}VisibleInActionsList = \$false' -and $plug -match "e\.action === UUID \+ '\.ailevel' \? MyDrive : null" -and $plug -notmatch "switchTo\('RigAiLevel'\)")
 Check 'the ANALYSIS screen is gone from the add-on and the installer (W3-4 review)' ($plug -notmatch 'const Analysis = new class' -and $inst -notmatch '\$uuid\.analysis' -and $inst -notmatch "RigAnalysis")
 function G($page, $name) { ($keys | Where-Object { $_.page -eq $page -and $_.name -eq $name } | Select-Object -First 1).glyph }
@@ -108,10 +109,10 @@ Check 'QUIT TO MENU reads as one wide key: the picture on the left cell, the wor
 # so MORE 7,0 must not end anything; MAIN's LEAVE key sits at 7,1, so LEAVE 7,1 must be empty.
 $main70 = $keys | Where-Object { $_.page -eq 'MAIN' -and $_.a.page -eq 'next' }; $main71 = $keys | Where-Object { $_.page -eq 'MAIN' -and $_.a.page -eq 'previous' }
 $under = @($keys | Where-Object { ($_.page -eq 'MORE' -and $_.c -eq $main70.c -and $_.r -eq $main70.r) -or ($_.page -eq 'LEAVE' -and $_.c -eq $main71.c -and $_.r -eq $main71.r) })
-Check "the key under MAIN's MORE / LEAVE keys on the next page is empty (a doubled press there hits nothing; LOCK moved to MORE 7,3)" ($under.Count -eq 0 -and ($keys | Where-Object { $_.page -eq 'MORE' -and $_.name -eq 'LOCK' }).c -eq 7 -and ($keys | Where-Object { $_.page -eq 'MORE' -and $_.name -eq 'LOCK' }).r -eq 3) (($under | ForEach-Object { "$($_.page) $($_.name)" }) -join ', ')
+Check "the key under MAIN's MORE / LEAVE keys on the next page is empty (a doubled press there hits nothing; LOCK at MORE 3,3 since D1)" ($under.Count -eq 0 -and ($keys | Where-Object { $_.page -eq 'MORE' -and $_.name -eq 'LOCK' }).c -eq 3 -and ($keys | Where-Object { $_.page -eq 'MORE' -and $_.name -eq 'LOCK' }).r -eq 3) (($under | ForEach-Object { "$($_.page) $($_.name)" }) -join ', ')
 $homeKey = $keys | Where-Object { $_.page -eq 'MAIN' -and $_.a.args -eq 'rigon' }; $backs = @($keys | Where-Object { $_.page -ne 'MAIN' -and $_.a.page })
 $underBack = @($backs | ForEach-Object { $b = $_; $keys | Where-Object { $_.page -eq 'MAIN' -and $_.c -eq $b.c -and $_.r -eq $b.r } })
-Check "BACK on MORE and LEAVE is bottom-left (0,3): a doubled BACK lands on MAIN's $(($underBack | ForEach-Object { $_.name }) -join ' / '), never on HOME (rig-on brings the iRacing app forward)" ($backs.Count -eq 2 -and @($backs | Where-Object { $_.c -ne 0 -or $_.r -ne 3 }).Count -eq 0 -and @($underBack | Where-Object { $_.a.args -eq 'rigon' }).Count -eq 0 -and $homeKey)
+Check "EXIT on MORE and LEAVE is at exitAt (7,3, D1): a doubled EXIT lands on MAIN's $(($underBack | ForEach-Object { $_.name }) -join ' / '), never on HOME (rig-on brings the iRacing app forward)" ($backs.Count -eq 2 -and @($backs | Where-Object { $_.c -ne $L.exitAt[0] -or $_.r -ne $L.exitAt[1] }).Count -eq 0 -and @($underBack | Where-Object { $_.a.args -eq 'rigon' }).Count -eq 0 -and $homeKey)
 Check 'the add-on ignores presses for 0.8 s after the deck changes page (screens and opener keys), and AI RACE START leaves only after that' ($plug -match 'const SWITCH_DEAF_MS = 800;' -and $plug -match 'switchTo\(profile\) \{ switchedAt = performance\.now\(\);' -and $plug -match 'if \(deafNow\(\)\) \{ log\(this\.name' -and $plug -match 'if \(keyScreen && deafNow\(\)\)' -and $plug -match 'await sleep\(SWITCH_DEAF_MS\);\s*this\.exit\(\); return;')
 
 Section '5. build-deck.ps1 -Preview reads this file'
@@ -130,11 +131,35 @@ $wantMap = @(@($exeKeys | ForEach-Object { "$($_.a.exe)=$($_.a.args)" }) + $phon
 Check "keys.map is one line per key exe plus the $($phoneOnly.Count) the phone still offers ($($map.Count)): to-the-race and spotter-tap in, race-now / spot-up / spot-down / mute-spotter / quit-main2 out" ($map.Count -eq $wantMap.Count -and @($wantMap | Where-Object { $map -notcontains $_ }).Count -eq 0 -and ($map -contains 'to-the-race=to-the-race') -and ($map -contains 'spotter-tap=spotter-tap') -and @($map | Where-Object { $_ -match '^(race-now|spot-up|spot-down|mute-spotter|quit-main2)=' }).Count -eq 0)
 $pages = @($L.pageOrder)
 function Lands($p, $dirn) { $i = [array]::IndexOf($pages, $p); if ($dirn -eq 'next') { $i++ } else { $i-- }; if ($i -ge 0 -and $i -lt $pages.Count) { $pages[$i] } else { '(none)' } }
-$want = @{ 'MAIN|MORE' = 'MORE'; 'MAIN|LEAVE' = 'LEAVE'; 'LEAVE|BACK' = 'MAIN'; 'MORE|BACK' = 'MAIN' }
+$want = @{ 'MAIN|MORE' = 'MORE'; 'MAIN|LEAVE' = 'LEAVE'; 'LEAVE|EXIT' = 'MAIN'; 'MORE|EXIT' = 'MAIN' }
 foreach ($k in @($keys | Where-Object { $_.a.page })) { $id = "$($k.page)|$($k.name)"; Check "$($k.page) $($k.name) ($($k.a.page) page) lands on $(Lands $k.page $k.a.page)" ($want.ContainsKey($id) -and (Lands $k.page $k.a.page) -eq $want[$id]) }
 Check 'all four page keys are there' (@($keys | Where-Object { $_.a.page }).Count -eq 4)
 $bd = ReadText 'build-deck.ps1'
 Check 'build-deck.ps1 draws nothing itself (no System.Drawing) and packages deck\keys\<page>\<c>,<r>.png' ($bd -notmatch 'System\.Drawing|Drawing\.Bitmap' -and $bd -match 'keys\\\$name\\\$pos\.png' -and $bd -match "tools\\deck-render\.ps1")
 if ($dir -and (Test-Path $dir)) { Remove-Item -Recurse -Force $dir -ErrorAction SilentlyContinue }
+
+# D1 (2026-12-02): Peter "skip session was removed from my Stream Deck"; the audit's corner trap (top-20 #2) and names (#15)
+Section '6. D1: SKIP on MAIN, one safe way-back key at exitAt, LOCK asks first, one word per thing'
+$sk = K 'SKIP'; $ttrK = K 'TO THE RACE'; $rsK = K 'RESTART'
+Check "SKIP is on MAIN ($($sk.c),$($sk.r)) and runs skip-session = skip (NEXT SESSION; TO THE RACE is a different job)" ($sk -and $sk.a.exe -eq 'skip-session' -and $sk.a.args -eq 'skip' -and $sk.glyph -eq 'skip' -and $glyphs -contains 'skip')
+Check "SKIP sits next to TO THE RACE / RESTART (touching cells)" ($sk -and (([Math]::Abs($sk.c - $ttrK.c) -le 1 -and [Math]::Abs($sk.r - $ttrK.r) -le 1) -or ([Math]::Abs($sk.c - $rsK.c) -le 1 -and [Math]::Abs($sk.r - $rsK.r) -le 1)))
+Check 'skip-session is no longer phone-only, and keys.map has it once' (@($L.phoneOnly | Where-Object { $_.exe -eq 'skip-session' }).Count -eq 0 -and @($map | Where-Object { $_ -eq 'skip-session=skip' }).Count -eq 1)
+$skipBody = $ir.Substring($ir.IndexOf('static int CmdSkip()'), 3500)
+Check 'the skip command still waits for a rolling car (WaitCarStopped), clicks Next only with iRacing in front and confirms the sim''s dialogs' ($skipBody -match 'WaitCarStopped\("skip"' -and $skipBody -match 'ClickPrevNext\(1, "skip"\)' -and $skipBody -match 'ConfirmDialogs\(advanced, 8000, "skip"\)' -and $ir -match 'case "skip": return CmdSkip\(\);')
+$ex = $L.exitAt; $art2 = [regex]::Match($art, "var EXIT = \{ label: \['(\w+)'\], glyph: '(\w+)', role: '(\w+)'")
+foreach ($p in @('MORE', 'LEAVE')) {
+  $at = $keys | Where-Object { $_.page -eq $p -and $_.c -eq $ex[0] -and $_.r -eq $ex[1] }
+  Check "$p ${ex}: the way back to MAIN, the same key as every screen's EXIT ($($at.name), $($at.glyph), $($at.role) = keyart EXIT $($art2.Groups[1].Value), $($art2.Groups[2].Value), $($art2.Groups[3].Value))" ($at -and $at.a.page -and $at.name -eq $art2.Groups[1].Value -and $at.glyph -eq $art2.Groups[2].Value -and $at.role -eq $art2.Groups[3].Value)
+}
+$m73 = $keys | Where-Object { $_.page -eq 'MAIN' -and $_.c -eq $ex[0] -and $_.r -eq $ex[1] }
+Check "MAIN ${ex} (where a doubled EXIT lands) is a safe key: $($m73.name) only opens a top-screen page" ($m73 -and $m73.a.screen -eq 'rig' -and $m73.role -ne 'red')
+$bad73 = @($keys | Where-Object { $_.c -eq $ex[0] -and $_.r -eq $ex[1] -and ($_.a.plugin -or $_.a.args -match '^(power|quitmain|getout|kids|tow|restartrace|skip|to-the-race|pit)' -or ($_.role -eq 'red' -and -not $_.a.page)) })
+Check 'no destructive key at exitAt on any page (no CONFIRM opener, no power / quit / get out / kids / tow / restart / skip, nothing red but EXIT)' ($bad73.Count -eq 0) (($bad73 | ForEach-Object { "$($_.page) $($_.name)" }) -join ', ')
+$lk = $keys | Where-Object { $_.name -eq 'LOCK' }
+Check "LOCK ($(@($lk).Count) key, $($lk.page) $($lk.c),$($lk.r)) asks first: the CONFIRM screen with what = lock, never a one-press lock key on the deck" (@($lk).Count -eq 1 -and $lk.a.plugin -eq 'confirm' -and $lk.a.what -eq 'lock' -and @($exeKeys | Where-Object { $_.a.args -match '^power ' }).Count -eq 0)
+$dg = ReadText 'src\deckguard.cs'; $dashS = ReadText 'dash\src\irdash.cs'
+Check 'the add-on asks LOCK THE PC? with YES, LOCK; irdash arms and takes lock like sleep and starts "power lock --confirmed"' ($plug -match "lock: \{ key: \['LOCK'\], ask: 'LOCK THE PC\?', yes: 'YES, LOCK'" -and $dg -match 'IsPowerCommand\(string c\) \{ return c == "shutdown" \|\| c == "sleep" \|\| c == "lock"; \}' -and $dashS -match 'dc == "lock" \? "power lock --confirmed"')
+$say = ReadText 'src\keymsg.cs'
+Check 'one word per thing: the keys say RESTART, SKIP, TO THE RACE, EXIT; the top screen says "Session restarted", no "Race restarted", no sentence about QUIT TO MENU' ($rsK.name -eq 'RESTART' -and $sk.name -eq 'SKIP' -and $ttrK.name -eq 'TO THE RACE' -and $plug -match "text: 'EXIT'" -and $say -match '"Session restarted"' -and $say -notmatch 'Race restarted' -and $say -notmatch 'QUIT TO MENU is on LEAVE')
 "$pass passed, $fail failed"
 if ($fail -gt 0) { exit 1 }

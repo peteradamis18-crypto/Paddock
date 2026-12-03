@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 
 namespace IRDeck
 {
-    // Deck v2: every Stream Deck press says what happened on the top screen for 4 s (irdash /api/keymsg, dash\src\keymsg.cs,
+    // Deck v2: every Stream Deck press says what happened on the top screen for 4 s, a refusal in red for 8 s (irdash /api/keymsg, dash\src\keymsg.cs,
     // shown by dash\www\v2\keymsg.js). Before this, a refused or waiting key only beeped and Peter could not tell why.
     // The words come from the last thing the command logged, put into plain language below; a key that logs nothing new
     // falls back to its result code. Fire and forget: it never throws and never holds a key up.
@@ -14,6 +14,22 @@ namespace IRDeck
         static bool KeyMsgSent;            // something was already said for this press (a waiting message, or kids mode)
         static string LastLog = "";        // the last result line this press logged
         static IAsyncResult sayPending; static DateTime sayAt;
+        static bool RefusalSaid;           // a refusal already said why (Refuse / SayNo): SayResult adds nothing after it
+
+        // D1 (2026-12-02): a key that does not do its job says why at once, in 3-6 plain words, in red (irdash keeps a "no" line on
+        // the top screen for 8 s). Before this, RESTART refused at 22:42:55 with "iRacing is not in front" only in irdeck.log and
+        // Peter said "restart session doesn't even work".
+        const string NotInFrontWords = "iRacing not in front, press again";
+        const string MovingWords = "Car still moving, press again";
+        static int Refuse(string logLine, string words) { Log(logLine); SayNo(words); return 3; }
+        static void SayNo(string words) { Say("no", words); RefusalSaid = true; }
+        static string GoFailWords() { return "Could not get in the car"; }
+        // true when the SayTable has its own words for this log line
+        static bool KeySaysSomething(string line)
+        {
+            foreach (string[] r in SayTable) if (Regex.IsMatch(line ?? "", r[0], RegexOptions.IgnoreCase)) return true;
+            return false;
+        }
 
         static void Say(string kind, string text)
         {
@@ -41,25 +57,28 @@ namespace IRDeck
         static readonly string[][] SayTable = new string[][] {
             new[] { @"already in the car", "ok", "Already in the car" },
             new[] { @"restart: test drive - back in the car", "ok", "Back in the pits, in the car" },
-            new[] { @"restart: back in the car", "ok", "Race restarted" },
+            new[] { @"restart: back in the car", "ok", "Session restarted" },   // D1: RESTART says what it did (it restarts the session, practice or race)
+            new[] { @"restart: NOT in the car yet", "ok", "Session restarted, press DRIVE" },
             new[] { @"tow: back in the car", "ok", "Car reset to the pits" },
             new[] { @"airace wait: IsOnTrack ready", "ok", "In the car" },
             new[] { @"go: in the car|smart: in the car|START -> in the car|back in the car in the pits", "ok", "In the car" },
             new[] { @"getout: held Esc", "ok", "Out of the car" },
             new[] { @"you are not in the car", "ok", "Already out of the car" },
+            new[] { @"could not bring the sim to the front|iRacing is not in front", "no", "iRacing not in front, press again" },   // D1: was only logged (RESTART 22:42:55)
             new[] { @"refused: the car is moving", "no", "Stop the car first" },
             new[] { @"did not stop|never stopped|still moving", "no", "The car did not stop" },
             new[] { @"skip: now in session \d+ \((.+)\)", "ok", "Next session: $1" },
-            new[] { @"racenow: only an AI race", "no", "Only AI races can jump to the race" },
+            new[] { @"racenow: only an AI race", "no", "Only AI races jump ahead" },
             new[] { @"racenow: (in the race, in the car|already in the race|the race session is up)", "ok", "Race starting" },
             new[] { @"racenow: still in", "no", "Could not reach the race" },
             new[] { @"Test Drive has no next session", "ok", "Test drive ended" },
-            new[] { @"official sessions cannot be skipped", "no", "Official races cannot be skipped" },
-            new[] { @"the session did not advance", "no", "The session did not skip" },
-            new[] { @"the session started over", "ok", "Race restarted" },
+            new[] { @"official sessions cannot be skipped", "no", "Official races cannot skip" },
+            new[] { @"the session did not advance", "no", "Session did not skip" },
+            new[] { @"the session did not start over", "no", "Restart did not happen" },
+            new[] { @"the session started over", "ok", "Session restarted" },
             new[] { @"only AI races can be restarted", "no", "Only AI races restart" },
             new[] { @"quitmain: back on the main screen|the sim has left the session", "ok", "Back at the menu" },
-            new[] { @"no sim session running|no session is running|no session running", "no", "No race running" },
+            new[] { @"no sim session running|no session is running|no session running", "no", "No session running" },
             new[] { @"chat say sent", "ok", "Sent" },
             new[] { @"chat say: .*repeat", "ok", "Sent" },
             new[] { @"pit clear sent", "ok", "Pit stop cleared" },
@@ -88,6 +107,7 @@ namespace IRDeck
             new[] { @"power \w+: cancelled", "no", "Stopped: iRacing did not quit" },
             new[] { @"^power off$", "ok", "PC turning off in 5 seconds" },
             new[] { @"^power sleep$", "ok", "PC going to sleep" },
+            new[] { @"^power lock$", "ok", "PC locked" },
             new[] { @"^ac: (AC did not answer.*|AC not connected.*|AC is not answering|AC control is not installed)$", "no", "$1" },
             new[] { @"^ac: (AC (on|off).*)$", "ok", "$1" },
             new[] { @"mydrive: START|starting your last drive", "wait", "Starting your last drive" },
@@ -96,7 +116,7 @@ namespace IRDeck
             new[] { @"iRacing asks to download a big update first \((.+?)\)", "no", "iRacing wants a big update first ($1). Ask Claude." },   // 2026-11-15: the AI race's launch waits on iRacing's content check; small ones (under 50 MB) the key accepts (Peter), big ones need his yes
             new[] { @"iRacing's own download failed \((.+?)\)", "no", "iRacing's download failed ($1). Ask Claude." },   // journey run 8: iRacing's updater said "Download failed"
             new[] { @"iRacing did not start the race after its update", "no", "iRacing updated but did not start. Press AI RACE again." },
-            new[] { @"to-the-race refused: a Test Drive has no race", "no", "A Test Drive has no race. QUIT TO MENU is on LEAVE." },   // before "has no " below (deck-v2-live 2026-11-14: the car rule won and the screen said "could not find that car")
+            new[] { @"to-the-race refused: a Test Drive has no race", "no", "Test Drive has no race" },   // before "has no " below (deck-v2-live 2026-11-14: the car rule won and the screen said "could not find that car")
             new[] { @"is not in the list|has no ", "no", "iRacing could not find that car" },
             new[] { @"pressed \[\w+\] (.+)", "ok", "Opened $1" },
             new[] { @"not found: (.+?) \(", "no", "Could not find $1" },
@@ -105,6 +125,7 @@ namespace IRDeck
         static void SayResult(int rc)
         {
             if (KeyId.Length == 0) return;
+            if (RefusalSaid) return;    // the refusal's own words stay up (a table row for the same line would only repeat or blur them)
             string line = LastLog ?? "";
             foreach (string[] r in SayTable)
             {

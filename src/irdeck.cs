@@ -293,6 +293,7 @@ namespace IRDeck
             // Its lines start with "[" so the top-screen message still says what the key itself did.
             if (rc == 0 && a.Length > 0 && Array.IndexOf(SpotterVerbs, a[0].ToLowerInvariant()) >= 0) { string keep = LastLog; EnsureSpotter(); LastLog = keep; }
             if (tag.Length > 0 && rc != 4) { SayResult(rc); SayFlush(); }
+            else if (tag.Length > 0 && RefusalSaid) SayFlush();   // D1: a give-up (rc 4) that said why still gets its words out before the exe ends
             if (rc == 4) return 0;   // tow gave up, or a second press while one is already waiting: already logged, no beep
 #if !CLI
             if (rc != 0) { try { Beep(rc == 3 ? 500u : 300u, 180); } catch { } }   // short beep = the key was received but did nothing
@@ -605,23 +606,25 @@ namespace IRDeck
             {
                 int grc = CmdGo();
                 Log(grc == 0 ? "smart: in the car" : "smart: could not get in the car (see the lines above)");
+                if (grc != 0) SayNo(GoFailWords());
                 return grc;
             }
             if (plan == "wait-load")
             {
                 Log("smart: iRacing is still loading the session - waiting for it"); Say("wait", "iRacing is loading - getting in when ready");
                 for (int i = 0; i < 300 && !SessionActive(); i++) Thread.Sleep(500);
-                if (!SessionActive()) { Log("smart: the session did not load - look at the iRacing screen"); return 1; }
+                if (!SessionActive()) { Log("smart: the session did not load - look at the iRacing screen"); SayNo("Session did not load"); return 1; }
                 Thread.Sleep(3000);
                 int wrc = CmdGo();
                 Log(wrc == 0 ? "smart: in the car" : "smart: could not get in the car (see the lines above)");
+                if (wrc != 0) SayNo(GoFailWords());
                 return wrc;
             }
             if (plan == "open-then-start")
             {
                 Log("smart: the iRacing app is not open - opening the rig first"); Say("wait", "Opening iRacing first");
                 int orc = CmdRigOn(new string[0]);
-                if (orc != 0) { Log("smart: the rig did not come up - stopped"); return orc; }
+                if (orc != 0) { Log("smart: the rig did not come up - stopped"); SayNo("iRacing did not open"); return orc; }
                 if (SessionActive()) return SmartGetIn();   // a session came up by itself meanwhile
             }
             MdCombo c = MdChosen();
@@ -636,7 +639,10 @@ namespace IRDeck
                 Log("smart: no car and track chosen in MY DRIVE - starting the Test Drive from iRacing's 'Last settings'");
                 rc = CmdStartLast(new string[] { "td" });
             }
+            // a failed start keeps the start's own reason for the top screen (an iRacing download, no car chosen): this summary line must not hide it
+            string why = LastLog;
             Log(rc == 0 ? "smart: in the car" : "smart: the drive did not start (see the lines above)");
+            if (rc != 0) { LastLog = why; if (!KeySaysSomething(why)) SayNo("Drive did not start"); }
             return rc;
         }
 
@@ -681,6 +687,21 @@ namespace IRDeck
             Native.AttachThreadInput(me, fg, true); Native.BringWindowToTop(h); Native.SetForegroundWindow(h); Native.AttachThreadInput(me, fg, false);
             Thread.Sleep(150);
             return Native.GetForegroundWindow() == h;
+        }
+
+        // Windows refuses the foreground to a background process while Peter types in another window (RESTART, 2026-12-02 22:42:55).
+        // Ask again for up to ms (3 s), never harder than FocusWindow already does: the window he is typing in is his.
+        const int FocusRetryMs = 3000;
+        static bool FocusSimFor(int ms)
+        {
+            Stopwatch sw = Stopwatch.StartNew();
+            while (true)
+            {
+                IntPtr h = SimWindow();
+                if (h != IntPtr.Zero && FocusWindow(h)) return true;
+                if (sw.ElapsedMilliseconds >= ms) return false;
+                Thread.Sleep(250);
+            }
         }
 
         // The middle race screen, found by position (Windows renumbers monitors after reboots, and the
@@ -1089,18 +1110,19 @@ namespace IRDeck
         static int CmdTowBody()
         {
             Tele t = Tele.Open();
-            if (t == null) { Log("tow: no sim session running"); return 3; }
+            if (t == null) return Refuse("tow: no sim session running", "No session running");
             bool inCar; double speed;
             using (t) { inCar = t.Bool("IsOnTrack"); speed = t.Num("Speed"); }
             if (inCar && speed > 1.0)
             {
                 int w = TowWaitLive(ref inCar, ref speed);
+                if (w == 4 && inCar && speed > 1.0) SayNo(MovingWords);   // D1: gave up on a car still rolling after 20 s - say so (rc 4 has no beep)
                 if (w != 0) return w;
             }
             if (inCar)
             {
-                if (speed > 1.0) { Log(string.Format(CultureInfo.InvariantCulture, "tow refused: the car is moving ({0:0.0} m/s)", speed)); return 3; }
-                if (!FocusWindow(SimWindow())) { Log("tow: could not bring the sim to the front"); return 3; }
+                if (speed > 1.0) return Refuse(string.Format(CultureInfo.InvariantCulture, "tow refused: the car is moving ({0:0.0} m/s)", speed), "Stop the car first");
+                if (!FocusSimFor(FocusRetryMs)) return Refuse("tow: could not bring the sim to the front", NotInFrontWords);
                 SendCombo("esc", 1800);
                 for (int i = 0; i < 40 && OnTrack(); i++) Thread.Sleep(250);
                 Thread.Sleep(1500);
@@ -1145,9 +1167,9 @@ namespace IRDeck
             {
                 // wait for a rolling car to stop (15 s) instead of refusing: one press has to finish the job
                 int w = WaitCarStopped(tag, DeckRules.StopWaitMs, ref inCar, ref speed);
-                if (w != 0) { Log(tag + " refused: the car is still moving"); return 3; }
+                if (w != 0) return Refuse(tag + " refused: the car is still moving", MovingWords);
             }
-            if (!FocusWindow(SimWindow())) { Log(tag + ": could not bring the sim to the front"); return 3; }
+            if (!FocusSimFor(FocusRetryMs)) return Refuse(tag + ": could not bring the sim to the front", NotInFrontWords);
             if (inCar) { SendCombo("esc", 1800); for (int i = 0; i < 40 && OnTrack(); i++) Thread.Sleep(250); }
             if (inCar) Thread.Sleep(1200);   // the bar slides in
             int cx, cy; double s; bool green;
@@ -1158,7 +1180,8 @@ namespace IRDeck
             ShotSim(tag + "-bar");
             SaveSimArea("last-" + tag + "-bar");   // always: what the screen showed at the click (2026-10-24: two RESTARTs failed and nothing showed why)
             // never click unless iRacing really is in front (a click at the bar's place on any other window does nothing, or worse)
-            if (Native.GetForegroundWindow() != SimWindow() && !FocusWindow(SimWindow())) { Log(tag + ": iRacing is not in front - not clicking"); return 3; }
+            // 2026-12-02 22:42:55: Windows refused the focus while Peter typed in another window and RESTART only logged it. Ask again for 3 s, then say so.
+            if (Native.GetForegroundWindow() != SimWindow() && !FocusSimFor(FocusRetryMs)) return Refuse(tag + ": iRacing is not in front - not clicking", NotInFrontWords);
             Click(cx + (int)Math.Round(dx * s), cy + (int)Math.Round(dy * s));
             Log(tag + ": clicked " + (which < 0 ? "Prev" : "Next") + (green ? "" : " (bar found by its fixed place" + (fixedPlace ? ")" : ": no coloured button showing)")));
             return 0;
@@ -1176,7 +1199,7 @@ namespace IRDeck
 
         static int CmdRestartRaceBody()
         {
-            if (!SessionActive()) { Log("restartrace: no session is running - nothing to restart (GET IN starts one)"); return 3; }
+            if (!SessionActive()) return Refuse("restartrace: no session is running - nothing to restart (GET IN starts one)", "No session running");
             string info;
             bool ai = IsAiSession(out info);
             if (System.Text.RegularExpressions.Regex.IsMatch(info, @"EventType:\s*Test"))
@@ -1188,7 +1211,7 @@ namespace IRDeck
                 if (trc == 0) Log(OnTrack() ? "restart: test drive - back in the car in the pits" : "restart: NOT in the car yet");   // own words: the top screen says "Back in the pits", not "Race restarted"
                 return trc;
             }
-            if (!ai) { Log("restartrace: only AI races can be restarted - use RESET CAR"); return 3; }
+            if (!ai) return Refuse("restartrace: only AI races can be restarted - use RESET CAR", "Only AI races restart");
             // a rolling car is waited for (up to 15 s), the same as GET OUT
             bool inCar = false; double speed = 0;
             Tele t0 = Tele.Open();
@@ -1196,7 +1219,7 @@ namespace IRDeck
             if (inCar && speed > 1.0)
             {
                 int w = WaitCarStopped("restartrace", DeckRules.StopWaitMs, ref inCar, ref speed);
-                if (w != 0) { Log("restartrace refused: the car is still moving - slow down and press again"); return 3; }
+                if (w != 0) return Refuse("restartrace refused: the car is still moving - slow down and press again", MovingWords);
             }
             int rc;
             if (PrevNext() != null)
@@ -1218,7 +1241,7 @@ namespace IRDeck
                 }
                 if (seen > 0) ConfirmDialogs(restarted, 4000, "restartrace");   // a second question (which session) can follow the first
                 for (int i = 0; i < 40 && !restarted(); i++) Thread.Sleep(500);
-                if (!restarted()) { Log("restartrace: the session did not start over (screen saved to " + SaveSimArea("fail-restartrace") + ")"); return 1; }
+                if (!restarted()) { Log("restartrace: the session did not start over (screen saved to " + SaveSimArea("fail-restartrace") + ")"); SayNo("Restart did not happen"); return 1; }
                 Log("restartrace: the session started over");
                 Thread.Sleep(2500);
                 rc = CmdGo();
@@ -1236,15 +1259,15 @@ namespace IRDeck
         // use the admin command. Done when the sim is really in the next session (SessionNum moved on) or has left the event.
         static int CmdSkip()
         {
-            if (!SessionActive()) { Log("skip: no session is running"); return 3; }
+            if (!SessionActive()) return Refuse("skip: no session is running", "No session running");
             SessSnap s0 = Snap();
             bool testSession = System.Text.RegularExpressions.Regex.IsMatch(s0.Info, @"EventType:\s*Test");
-            if (!s0.Ai && !testSession) { Log("skip refused: official sessions cannot be skipped"); return 3; }
+            if (!s0.Ai && !testSession) return Refuse("skip refused: official sessions cannot be skipped", "Official races cannot skip");
             if (s0.OnTrack && s0.Speed > 1.0)
             {
                 // wait for a rolling car (15 s) like GET OUT, instead of refusing (NEXT SESSION was the last key that still refused)
                 bool inCar = s0.OnTrack; double speed = s0.Speed;
-                if (WaitCarStopped("skip", DeckRules.StopWaitMs, ref inCar, ref speed) != 0) { Log("skip refused: the car is still moving - slow down and press again"); return 3; }
+                if (WaitCarStopped("skip", DeckRules.StopWaitMs, ref inCar, ref speed) != 0) return Refuse("skip refused: the car is still moving - slow down and press again", MovingWords);
                 s0 = Snap();
             }
             // A Test Drive is ONE session: the Prev / Next buttons on its screen pick the DRIVER (replay camera), so the old click did
@@ -1264,7 +1287,7 @@ namespace IRDeck
                 clicks = 1; sinceClick.Reset(); sinceClick.Start();
                 dialogsSeen = ConfirmDialogs(advanced, 8000, "skip");
             }
-            else { Log("skip refused: no verified next-session control"); return 3; }
+            else return Refuse("skip refused: no verified next-session control", "SKIP not set up yet");
             DateTime end = DateTime.Now.AddSeconds(40);
             while (DateTime.Now < end)
             {
@@ -1284,6 +1307,7 @@ namespace IRDeck
                 Thread.Sleep(500);
             }
             Log("skip: the session did not advance after " + clicks + " Next click" + (clicks == 1 ? "" : "s") + " (screen saved to " + SaveSimArea("fail-skip") + ")");
+            SayNo("Session did not skip");
             return 1;
         }
 
@@ -1310,11 +1334,11 @@ namespace IRDeck
                 return 0;
             }
             bool dry = Array.IndexOf(a, "--dry") >= 0;
-            if (!SessionActive()) { Log("to-the-race: no session is running"); return 3; }
+            if (!SessionActive()) return Refuse("to-the-race: no session is running", "No session running");
             SessSnap s = Snap();
             bool test = System.Text.RegularExpressions.Regex.IsMatch(s.Info, @"EventType:\s*Test");
             string plan = DeckRules.ToTheRacePlan(s.Ai, DeckRules.RaceAhead(s.Sessions.ToArray(), s.Num), test);
-            if (plan == "none") { Log("to-the-race refused: a Test Drive has no race (QUIT TO MENU is on LEAVE)"); Say("no", "A Test Drive has no race. QUIT TO MENU is on LEAVE."); return 3; }
+            if (plan == "none") return Refuse("to-the-race refused: a Test Drive has no race (QUIT TO MENU is on LEAVE)", "Test Drive has no race");
             Log("to-the-race" + (dry ? " --dry" : "") + ": " + (s.Type.Length > 0 ? s.Type : "this session") + " -> " + (plan == "racenow" ? "RACE NOW" : "NEXT SESSION"));
             if (dry) return 0;
             return plan == "racenow" ? CmdRaceNow() : CmdSkip();
@@ -1329,15 +1353,15 @@ namespace IRDeck
 
         static int CmdRaceNowBody()
         {
-            if (!SessionActive()) { Log("racenow: no session is running"); return 3; }
+            if (!SessionActive()) return Refuse("racenow: no session is running", "No session running");
             SessSnap s = Snap();
-            if (!s.Ai) { Log("racenow: only an AI race can be fast-forwarded to its race (a Test Drive has no race, official sessions cannot be skipped)"); return 3; }
+            if (!s.Ai) return Refuse("racenow: only an AI race can be fast-forwarded to its race (a Test Drive has no race, official sessions cannot be skipped)", "Only AI races jump ahead");
             if (!DeckRules.IsRaceType(s.Type))
             {
                 if (s.OnTrack && s.Speed > 1.0)
                 {
                     bool inCar = s.OnTrack; double speed = s.Speed;
-                    if (WaitCarStopped("racenow", DeckRules.StopWaitMs, ref inCar, ref speed) != 0) { Log("racenow refused: the car is still moving - slow down and press again"); return 3; }
+                    if (WaitCarStopped("racenow", DeckRules.StopWaitMs, ref inCar, ref speed) != 0) return Refuse("racenow refused: the car is still moving - slow down and press again", MovingWords);
                 }
                 for (int hop = 1; hop <= DeckRules.RaceHopsMax && !DeckRules.IsRaceType(s.Type); hop++)
                 {
@@ -1347,7 +1371,7 @@ namespace IRDeck
                     s = Snap();
                     if (!s.Live) { Log("racenow: the event is over, the sim left"); return 0; }
                 }
-                if (!DeckRules.IsRaceType(s.Type)) { Log("racenow: still in " + (s.Type.Length > 0 ? s.Type : "an unknown session") + " after " + DeckRules.RaceHopsMax + " skips - stopped"); return 1; }
+                if (!DeckRules.IsRaceType(s.Type)) { Log("racenow: still in " + (s.Type.Length > 0 ? s.Type : "an unknown session") + " after " + DeckRules.RaceHopsMax + " skips - stopped"); SayNo("Could not reach the race"); return 1; }
                 Thread.Sleep(2500);
             }
             else Log("racenow: already in the race session");

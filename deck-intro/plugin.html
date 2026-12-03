@@ -1596,7 +1596,8 @@ const Races = new class extends Screen {
   }
 };
 
-// ---------------- Confirm screen (SHUT DOWN PC / SLEEP PC on the LEAVE page, W0-1) ----------------
+// ---------------- Confirm screen (SHUT DOWN PC / SLEEP PC on the LEAVE page, W0-1; LOCK on MORE, D1 2026-12-02) ----------------
+// D1: LOCK sat at 7,3 on MORE, where EXIT / BACK live, with no question (audit top-20 #2). It now asks here like SLEEP PC.
 // The LEAVE page used to turn the PC off in one press, and Stream Deck could reopen on that page after a wake (audit 11,
 // top finding 1). Now the key only opens this screen: one big gold YES with 5-4-3-2-1 on it, and EXIT at 7,3. Only YES
 // sends the command (irdash /api/do?c=shutdown or sleep -> irdeck power off / sleep). Nothing pressed for 5 s: the
@@ -1604,6 +1605,7 @@ const Races = new class extends Screen {
 const CONFIRM_WHAT = {
   shutdown: { key: ['SHUT DOWN', 'PC'], ask: 'TURN THE PC OFF?', yes: 'YES, SHUT DOWN', doing: 'SHUTTING DOWN', cmd: 'shutdown' },
   sleep: { key: ['SLEEP', 'PC'], ask: 'PUT THE PC TO SLEEP?', yes: 'YES, SLEEP', doing: 'GOING TO SLEEP', cmd: 'sleep' },
+  lock: { key: ['LOCK'], ask: 'LOCK THE PC?', yes: 'YES, LOCK', doing: 'LOCKING', cmd: 'lock', sub: '' },
 };
 const Confirm = new class extends Screen {
   constructor() {
@@ -1651,7 +1653,7 @@ const Confirm = new class extends Screen {
   }
 
   async act(r) {
-    // SLEEP PC sits at 7,3 where EXIT is: a doubled opener press (29 ms - 1 s later) would land on EXIT or YES. The first second is deaf.
+    // a doubled opener press (29 ms - 1 s later) must not land on EXIT or YES: the first second is deaf. (D1: no opener sits at 7,3 any more.)
     if (performance.now() - (this.openedAt || 0) < 1000) return;
     if (r.act === 'exit') { this.exit(); return; }
     if (r.act !== 'yes' || this.sentAt || !this.until || performance.now() >= this.until) return;
@@ -1670,7 +1672,7 @@ const Confirm = new class extends Screen {
       return R;
     }
     if (this.sentAt) {
-      add(0, 0, 8, 3, w.doing, 'iRacing is closed first if it is open', null, 'amber', { wrap: 2, size: 44, noflash: true });
+      add(0, 0, 8, 3, w.doing, w.sub != null ? w.sub : 'iRacing is closed first if it is open', null, 'amber', { wrap: 2, size: 44, noflash: true });
       return R;
     }
     // the question big on the top row; the rule small on the bottom row (two lines of runs on one row read out of order)

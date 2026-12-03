@@ -56,6 +56,7 @@ var KEYART = (function () {
     exit: function (g) { P(g, [-6, -36, -36, -36, -36, 36, -6, 36]); S(g); P(g, [-14, 0, 30, 0]); S(g); P(g, [16, -16, 34, 0, 16, 16]); S(g); },
     restart: function (g) { g.beginPath(); g.arc(0, 4, 32, -Math.PI * 0.35, Math.PI * 1.45); S(g); P(g, [4, -44, 26, -28, 4, -14], true); F(g); },
     flag: function (g) { P(g, [-34, 40, -34, -40]); S(g); for (var r = 0; r < 3; r++) for (var q = 0; q < 4; q++) if ((r + q) % 2 === 0) g.fillRect(-30 + q * 16, -38 + r * 16, 16, 16); g.strokeRect(-30, -38, 64, 48); },
+    skip: function (g) { P(g, [-30, -34, -30, 34, 18, 0], true); F(g); g.fillRect(22, -34, 12, 68); },   // SKIP: next session (play + bar, not REPLAY's two triangles)
     pause: function (g) { g.fillRect(-26, -34, 18, 68); g.fillRect(8, -34, 18, 68); },
     pin: function (g) { g.beginPath(); g.arc(0, -10, 24, Math.PI * 0.8, Math.PI * 2.2); g.lineTo(0, 40); g.closePath(); S(g); circle(g, 0, -10, 8); F(g); },
     back: function (g) { g.beginPath(); g.arc(4, 4, 26, -Math.PI / 2, Math.PI / 2); S(g); P(g, [4, -22, -30, -22]); S(g); P(g, [-16, -38, -32, -22, -16, -6]); S(g); P(g, [4, 30, -10, 30]); S(g); },

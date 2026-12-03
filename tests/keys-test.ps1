@@ -110,7 +110,7 @@ Check 'every key sits inside the 8 x 4 grid, one key per cell' (@($deck | Where-
 $approved = [ordered]@{
   '0,0' = 'HOME'; '1,0' = 'DRIVE'; '2,0' = 'AI RACE'; '3,0' = 'OFFICIAL'; '4,0' = 'FRIENDS'; '5,0' = 'KIDS'; '6,0' = 'AC'; '7,0' = 'MORE'
   '0,1' = 'GET OUT'; '1,1' = 'RESET CAR'; '2,1' = 'RESTART'; '3,1' = 'TO THE RACE'; '4,1' = 'PAUSE'; '5,1' = 'SAVE SPOT'; '6,1' = 'BACK TO SPOT'; '7,1' = 'LEAVE'
-  '0,2' = 'FUEL TO FINISH'; '1,2' = 'TIRES'; '2,2' = 'FAST REPAIR'; '3,2' = 'CLEAR PIT'; '4,2' = 'BEST LAP CAR'; '5,2' = 'REPLAY'
+  '0,2' = 'FUEL TO FINISH'; '1,2' = 'TIRES'; '2,2' = 'FAST REPAIR'; '3,2' = 'SKIP'; '4,2' = 'BEST LAP CAR'; '5,2' = 'REPLAY'; '6,2' = 'CLEAR PIT'
   '0,3' = 'VOL -'; '1,3' = 'VOL +'; '2,3' = 'SPOTTER'; '3,3' = 'SOUND'; '4,3' = 'OVERLAYS'; '5,3' = 'RACES'; '6,3' = 'REVIEW'; '7,3' = 'RIG' }
 $bad = @()
 foreach ($pos in $approved.Keys) {
@@ -122,8 +122,8 @@ foreach ($pos in $approved.Keys) {
   if ($got -ne $want) { $bad += "$pos is '$got', approved '$want'" }
 }
 foreach ($k in $main) { if (-not $approved.Contains("$($k.col),$($k.row)")) { $bad += "$($k.col),$($k.row) '$($k.label)' is not in the approved grid" } }
-Check 'MAIN is PLAN 4.6''s map, cell by cell (6,2 and 7,2 are the two spares)' ($bad.Count -eq 0) ($bad -join '; ')
-$moreWant = [ordered]@{ '0,3' = 'BACK'; '1,0' = 'THANKS'; '3,0' = 'AC COOLER'; '4,0' = 'AC WARMER'; '7,3' = 'LOCK' }   # LOCK off 7,0: a doubled MORE press lands there (W3-4 review)   # W3-4: the rest went (PLAN 4.6)
+Check 'MAIN is PLAN 4.6''s map, cell by cell (D1: SKIP at 3,2 under TO THE RACE, CLEAR PIT at 6,2; 7,2 is the spare)' ($bad.Count -eq 0) ($bad -join '; ')
+$moreWant = [ordered]@{ '7,3' = 'EXIT'; '1,0' = 'THANKS'; '3,0' = 'AC COOLER'; '4,0' = 'AC WARMER'; '3,3' = 'LOCK' }   # D1: EXIT at 7,3 like every screen; LOCK off the corner, behind CONFIRM
 $bad = @()
 foreach ($pos in $moreWant.Keys) {
   $c, $r = $pos.Split(',') | ForEach-Object { [int]$_ }
@@ -132,10 +132,10 @@ foreach ($pos in $moreWant.Keys) {
   if ($k.label -ne $moreWant[$pos]) { $bad += "$pos is '$($k.label)', wanted '$($moreWant[$pos])'" }
 }
 foreach ($k in $more) { if (-not $moreWant.Contains("$($k.col),$($k.row)")) { $bad += "$($k.col),$($k.row) '$($k.label)' is not on the MORE plan" } }
-Check 'MORE is the planned page, cell by cell (BACK, THANKS, AC COOLER, AC WARMER, LOCK)' ($bad.Count -eq 0) ($bad -join '; ')
+Check 'MORE is the planned page, cell by cell (EXIT, THANKS, AC COOLER, AC WARMER, LOCK)' ($bad.Count -eq 0) ($bad -join '; ')
 
 # LEAVE: the page before MAIN. Opening it is the check, so the keys that end things are one press here.
-$leaveWant = [ordered]@{ '0,3' = 'BACK'; '3,1' = 'QUIT TO MENU'; '4,1' = 'QUIT TO MENU'; '6,3' = 'SHUT DOWN PC'; '7,3' = 'SLEEP PC' }
+$leaveWant = [ordered]@{ '7,3' = 'EXIT'; '3,1' = 'QUIT TO MENU'; '4,1' = 'QUIT TO MENU'; '3,3' = 'SHUT DOWN PC'; '4,3' = 'SLEEP PC' }   # D1: EXIT at 7,3; the PC keys off the corner
 $bad = @()
 foreach ($pos in $leaveWant.Keys) {
   $c, $r = $pos.Split(',') | ForEach-Object { [int]$_ }
@@ -144,10 +144,12 @@ foreach ($pos in $leaveWant.Keys) {
   if ($k.label -ne $leaveWant[$pos]) { $bad += "$pos is '$($k.label)', wanted '$($leaveWant[$pos])'" }
 }
 foreach ($k in $leave) { if (-not $leaveWant.Contains("$($k.col),$($k.row)")) { $bad += "$($k.col),$($k.row) '$($k.label)' is not on the LEAVE plan" } }
-Check 'LEAVE is the planned page, cell by cell (BACK, QUIT TO MENU twice as wide, SHUT DOWN PC, SLEEP PC)' ($bad.Count -eq 0) ($bad -join '; ')
+Check 'LEAVE is the planned page, cell by cell (EXIT, QUIT TO MENU twice as wide, SHUT DOWN PC, SLEEP PC)' ($bad.Count -eq 0) ($bad -join '; ')
 function Leave-At($c, $r) { $leave | Where-Object { $_.col -eq $c -and $_.row -eq $r } | Select-Object -First 1 }
-Check 'LEAVE: BACK at 0,3 is "next page" (back to MAIN; a doubled press lands on VOL -, not HOME); QUIT TO MENU at 3,1 and 4,1 is ONE exe (quit-main); SLEEP PC at 7,3 opens the Confirm screen (W0-1)' ((Leave-At 0 3).kind -eq 'page' -and (Leave-At 0 3).what -eq 'next' -and (Leave-At 3 1).what -eq 'quit-main=quitmain' -and (Leave-At 4 1).what -eq 'quit-main=quitmain' -and (Leave-At 7 3).kind -eq 'plugin' -and (Leave-At 7 3).what -eq 'com.peter.rigintro.confirm')
-Check 'MAIN has a MORE key (next page) and a LEAVE key (previous page); MORE has a BACK key (previous page)' (@($main | Where-Object { $_.kind -eq 'page' -and $_.what -eq 'next' -and $_.label -eq 'MORE' }).Count -eq 1 -and @($main | Where-Object { $_.kind -eq 'page' -and $_.what -eq 'previous' -and $_.label -eq 'LEAVE' }).Count -eq 1 -and @($more | Where-Object { $_.kind -eq 'page' -and $_.what -eq 'previous' }).Count -eq 1)
+Check 'LEAVE: EXIT at 7,3 is "next page" (back to MAIN; a doubled press lands on RIG, not HOME); QUIT TO MENU at 3,1 and 4,1 is ONE exe (quit-main); SHUT DOWN PC 3,3 and SLEEP PC 4,3 open the Confirm screen (W0-1, D1)' ((Leave-At 7 3).kind -eq 'page' -and (Leave-At 7 3).what -eq 'next' -and (Leave-At 3 1).what -eq 'quit-main=quitmain' -and (Leave-At 4 1).what -eq 'quit-main=quitmain' -and (Leave-At 3 3).kind -eq 'plugin' -and (Leave-At 3 3).what -eq 'com.peter.rigintro.confirm' -and (Leave-At 4 3).kind -eq 'plugin' -and (Leave-At 4 3).what -eq 'com.peter.rigintro.confirm')
+$moreLock = $more | Where-Object { $_.col -eq 3 -and $_.row -eq 3 } | Select-Object -First 1
+Check 'MORE: LOCK at 3,3 opens the Confirm screen (D1: no one-press lock, and nothing at the EXIT corner)' ($moreLock.kind -eq 'plugin' -and $moreLock.what -eq 'com.peter.rigintro.confirm')
+Check 'MAIN has a MORE key (next page) and a LEAVE key (previous page); MORE has an EXIT key (previous page)' (@($main | Where-Object { $_.kind -eq 'page' -and $_.what -eq 'next' -and $_.label -eq 'MORE' }).Count -eq 1 -and @($main | Where-Object { $_.kind -eq 'page' -and $_.what -eq 'previous' -and $_.label -eq 'LEAVE' }).Count -eq 1 -and @($more | Where-Object { $_.kind -eq 'page' -and $_.what -eq 'previous' }).Count -eq 1)
 Check 'every key on the device is drawn on MAIN.png / MORE.png / LEAVE.png' ((Test-Path "$prev\MAIN.png") -and (Test-Path "$prev\MORE.png") -and (Test-Path "$prev\LEAVE.png") -and (Get-Item "$prev\MAIN.png").LastWriteTime -ge $t0.AddSeconds(-2))
 # page order in the profile: LEAVE, MAIN, MORE (a page key moves one step; the profile opens on MAIN)
 $bp = (ReadText 'build-deck.ps1')
@@ -384,7 +386,7 @@ foreach ($k in $deckKeys) {
   foreach ($e in $ends) { if ($c -match "(^|\s)$e(\s|$)" -and $k.page -eq 'MAIN') { $bad += "$($k.label) ends a session or the PC and sits on MAIN" } }
 }
 Check 'no key uses confirm or is marked x2, and no key that ends a session or the PC (quitmain, power sleep, power lock) is on MAIN' ($bad.Count -eq 0) ($bad -join '; ')
-Check 'quitmain is on LEAVE twice, SHUT DOWN / SLEEP are the Confirm screen on LEAVE (no power off / sleep key exe), power lock is on MORE' (@($deckKeys | Where-Object { $_.page -eq 'LEAVE' -and $_.what -match '=quitmain$' }).Count -eq 2 -and @($deck | Where-Object { $_.page -eq 'LEAVE' -and $_.what -eq 'com.peter.rigintro.confirm' }).Count -eq 2 -and @($deckKeys | Where-Object { $_.what -match '=power (off|sleep)$' }).Count -eq 0 -and @($deckKeys | Where-Object { $_.page -eq 'MORE' -and $_.what -match '=power lock$' }).Count -eq 1)
+Check 'quitmain is on LEAVE twice, SHUT DOWN / SLEEP are the Confirm screen on LEAVE (no power off / sleep key exe), LOCK on MORE is the Confirm screen too (D1: no one-press power lock key)' (@($deckKeys | Where-Object { $_.page -eq 'LEAVE' -and $_.what -match '=quitmain$' }).Count -eq 2 -and @($deck | Where-Object { $_.page -eq 'LEAVE' -and $_.what -eq 'com.peter.rigintro.confirm' }).Count -eq 2 -and @($deckKeys | Where-Object { $_.what -match '=power (off|sleep|lock)$' }).Count -eq 0 -and @($deck | Where-Object { $_.page -eq 'MORE' -and $_.label -eq 'LOCK' -and $_.what -eq 'com.peter.rigintro.confirm' }).Count -eq 1)
 $names = @($plan.Keys); $dupNames = @($names | Group-Object | Where-Object { $_.Count -gt 1 })
 Check 'every key has its own exe name' ($dupNames.Count -eq 0)
 

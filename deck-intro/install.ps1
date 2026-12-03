@@ -95,7 +95,7 @@ $manifest = [ordered]@{
                  States = @(@{ Image = 'img/tile'; ShowTitle = $false }); VisibleInActionsList = $false; SupportedInMultiActions = $false; Controllers = @('Keypad') },
               @{ UUID = "$uuid.rig"; Name = 'Rig'; Icon = 'img/plugin'; Tooltip = 'Opens the RIG page on the top screen; the dot is the last rig check'
                  States = @(@{ Image = 'img/tile'; ShowTitle = $false }); VisibleInActionsList = $true; SupportedInMultiActions = $false; Controllers = @('Keypad') },
-              @{ UUID = "$uuid.confirm"; Name = 'Confirm'; Icon = 'img/plugin'; Tooltip = 'SHUT DOWN PC or SLEEP PC (the key settings say which): opens a screen with one YES key that must be pressed within 5 seconds'
+              @{ UUID = "$uuid.confirm"; Name = 'Confirm'; Icon = 'img/plugin'; Tooltip = 'SHUT DOWN PC, SLEEP PC or LOCK (the key settings say which): opens a screen with one YES key that must be pressed within 5 seconds'
                  States = @(@{ Image = 'img/tile'; ShowTitle = $false }); VisibleInActionsList = $true; SupportedInMultiActions = $false; Controllers = @('Keypad') })
 }
 ($manifest | ConvertTo-Json -Depth 8) | Set-Content -LiteralPath "$build\manifest.json" -Encoding UTF8

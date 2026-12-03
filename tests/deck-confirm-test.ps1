@@ -6,8 +6,9 @@
 #   3. EXIT sends nothing and goes back to your own keys
 #   4. nothing pressed: the count runs 5-4-3-2-1, after 6 s the screen is closed and nothing was sent
 #   5. SLEEP PC opens the same screen saying YES, SLEEP and sends /api/do?c=sleep
-#   6. a doubled SLEEP PC press (the same cell 7,3 again 300 ms later = EXIT) does not close the screen; YES in the first second is ignored
+#   6. a doubled SLEEP PC press (the same cell 300 ms later, then EXIT) does not close the screen; YES in the first second is ignored
 #   7. irdash says kids: the screen says KIDS MODE IS ON (not SHUTTING DOWN)
+#   8. D1: LOCK asks the same way (LOCK THE PC? / YES, LOCK -> one /api/do?c=lock; nothing pressed -> nothing locked)
 # Every confirmarm / shutdown / sleep request carries X-Paddock: 1, and opening the screen arms irdash (confirmarm).
 # Pictures: tests\shots\rework\confirm-*.png
 #   powershell -ExecutionPolicy Bypass -File tests\deck-confirm-test.ps1
@@ -98,9 +99,10 @@ try {
   Assert-RigFree -Where '6. doubled opener'
   ''; '6. a doubled SLEEP PC press'
   ClearApis
-  # the opener is at 7,3 of your own page; after the switch the same cell is EXIT. The doubled press arrives 300 ms later.
-  $null = Invoke-DeckJs $page "(async () => { __sd.pressOpener('sleep'); await __sd.sleep(300); __sd.pressTile(7, 3); await __sd.sleep(100); __sd.pressTile(3, 1); await __sd.sleep(400); return 1; })()"
-  Check 'the second press (on EXIT, 300 ms later) does not close the screen' ((Cur) -eq 'RigConfirm') (Cur)
+  # D1: the opener is at 4,3 of LEAVE now (EXIT's 7,3 holds EXIT on every page); the doubled press lands on the same cell 300 ms later,
+  # and a press on EXIT in that first second is ignored as well
+  $null = Invoke-DeckJs $page "(async () => { __sd.pressOpener('sleep'); await __sd.sleep(300); __sd.pressTile(4, 3); await __sd.sleep(50); __sd.pressTile(7, 3); await __sd.sleep(100); __sd.pressTile(3, 1); await __sd.sleep(400); return 1; })()"
+  Check 'the second press (the same cell, then EXIT, within 450 ms) does not close the screen' ((Cur) -eq 'RigConfirm') (Cur)
   Check 'a YES in the first second is ignored too (nothing sent but the arm)' ((Sent 'c=sleep$') -eq 0 -and -not (Invoke-DeckJs $page 'Confirm.sentAt'))
   Start-Sleep -Milliseconds 700
   Press 3 1 500
@@ -116,6 +118,19 @@ try {
   Start-Sleep -Milliseconds 2800
   Check '... and goes back to your own keys by itself' ((Cur) -eq 'main')
   $null = Invoke-DeckJs $page "(() => { __sd.apiReply = null; return 1; })()"
+
+  Assert-RigFree -Where '8. lock'
+  ''; '8. LOCK asks first (D1: it was a one-press key at 7,3 on MORE, where EXIT lives)'
+  ClearApis; Open 'lock'
+  Check 'LOCK opens the same screen asking LOCK THE PC? with YES, LOCK' ((Cur) -eq 'RigConfirm' -and (Reg 3 1).t -eq 'YES, LOCK' -and (Reg 0 0).t -eq 'LOCK THE PC?' -and (Reg 7 3).t -eq 'EXIT') "$(Cur) / $((Reg 3 1).t) / $((Reg 0 0).t)"
+  Check 'opening it arms irdash for lock only (confirmarm a=lock), nothing locked yet' ((Sent '^/api/do\?c=confirmarm&a=lock$') -eq 1 -and (Sent 'c=lock$') -eq 0) ((Apis) -join ', ')
+  $null = Sheet 'confirm-lock-open'
+  Press 3 1 500
+  Check 'YES sends exactly one /api/do?c=lock' ((Sent '^/api/do\?c=lock$') -eq 1 -and (Sent '.') -eq 2) ((Apis) -join ', ')
+  Check 'the screen says LOCKING (not "iRacing is closed first")' ((Reg 0 0).t -eq 'LOCKING')
+  Start-Sleep -Milliseconds 2800
+  ClearApis; Open 'lock'; Start-Sleep -Milliseconds 5500
+  Check 'LOCK not confirmed in 5 s: closed, nothing but the arm sent' ((Cur) -eq 'main' -and (Sent 'c=lock$') -eq 0) ((Apis) -join ', ')
 }
 finally { Stop-DeckBrowser $b }
 "$pass passed, $fail failed"
