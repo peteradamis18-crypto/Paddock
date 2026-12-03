@@ -255,7 +255,7 @@ T.packRule = (tag, d) => {
 T.css = name => getComputedStyle(document.documentElement).getPropertyValue('--' + name).trim();
 // a design token as [r, g, b], or the map's built-in default while design.css does not have it yet
 T.tok = (name, def) => { const s = T.css(name) || def; return [1, 3, 5].map(i => parseInt(s.substr(i, 2), 16)); };
-T.rgbOf = s => (/rgb\(([^)]+)\)/.exec(s) || [0, '0,0,0'])[1].split(',').map(Number);
+T.rgbOf = s => { s = String(s); const h = /^#([0-9a-f]{6})/i.exec(s); return h ? [0, 2, 4].map(i => parseInt(h[1].substr(i, 2), 16)) : [0, 0, 0]; };   // map.js hands out fills as #rrggbb
 T.ring = (x, y, rad, fn) => { let n = 0; for (let a = 0; a < 48; a++) if (fn(T.px([x + Math.cos(a * Math.PI / 24) * rad, y + Math.sin(a * Math.PI / 24) * rad]))) n++; return n / 48; };
 // a three-class field of 24 as race.js will hand it over (PLAN 1000x section 3): Peter P11 #64, the car ahead and behind close by,
 // a pack of seven nose to tail, two in the pits, one off, one a lap up, two a lap down, three-digit numbers
@@ -326,8 +326,8 @@ T.sectors = [0, 0.1679, 0.4423, 0.7871];
   const u3 = by('3'), d1 = by('101'), isRed = p => p[0] > 180 && p[0] > p[2] + 50, isBlue = p => p[2] > 180 && p[2] > p[0] + 50;
   const rU = T.ring(u3.x, u3.y, u3.hh + 1.5, isRed), rD = T.ring(d1.x, d1.y, d1.hh + 1.5, isBlue);
   T.ok('9. a car a lap up has a red outline (' + Math.round(rU * 100) + ' %), a lap down a blue one (' + Math.round(rD * 100) + ' %)', rU > 0.5 && rD > 0.4);
-  T.ok('9. ... and both keep their class colour as the fill', u3.fill === 'rgb(197,140,255)' && d1.fill === 'rgb(197,140,255)', u3.fill + ' ' + d1.fill);
-  T.ok('9. multiclass: plates are the class colours, light ones with black digits', by('27').fill === 'rgb(197,140,255)' && by('14').fill === 'rgb(237,237,237)' && by('14').digit === T.css('gold-ink'), by('14').fill + ' ' + by('14').digit);
+  T.ok('9. ... and both keep their class colour as the fill', u3.fill === '#c58cff' && d1.fill === '#c58cff', u3.fill + ' ' + d1.fill);
+  T.ok('9. multiclass: plates are the class colours, light ones with black digits', by('27').fill === '#c58cff' && by('14').fill === '#ededed' && by('14').digit === T.css('gold-ink'), by('14').fill + ' ' + by('14').digit);
   T.ok('9. tabular digits: 11 and 50 take the same width, one 0 per digit', by('11').textW === by('50').textW && Math.abs(by('118').textW - 3 * by('118').cell) < 0.01, by('11').textW + ' ' + by('50').textW);
   const ink2 = T.tok('ink-2', '#B9B4AA'), rI = T.ring(ah.x, ah.y, ah.hh + 5.5, p => T.near(p, ink2, 45));
   T.ok('9. the ahead/behind rings are --ink-2 (' + Math.round(rI * 100) + ' %)', rI > 0.5);
@@ -352,7 +352,7 @@ T.sectors = [0, 0.1679, 0.4423, 0.7871];
   // a single-class race (iRacing sends #FFFFFF for every car): no white plates
   TrackMap.cars(T.field().map(c => Object.assign(c, { color: '#FFFFFF' }))); await T.frame(); await T.frame();
   T.ok('10. Snetterton has no pit lane', TrackMap.pitLane === false);
-  const raise = 'rgb(' + T.tok('raise', '#1A1A1A').join(',') + ')', sc = TrackMap.drawn.filter(x => !x.me);
+  const raise = '#' + T.tok('raise', '#1A1A1A').map(v => v.toString(16).padStart(2, '0')).join(''), sc = TrackMap.drawn.filter(x => !x.me);
   T.ok('10. single class: every plate is --raise with --ink digits, never white', sc.every(x => x.fill === raise && x.digit === T.css('ink')), sc.filter(x => x.fill !== raise).map(x => x.num + ':' + x.fill).join(' '));
   T.ok('10. ... and no white on the plates (pixels)', sc.filter(x => !x.pit).every(x => T.lumOf(T.px([x.x, x.y - x.hh + 4])) < 60));
   const un = T.unread(TrackMap.drawn);
