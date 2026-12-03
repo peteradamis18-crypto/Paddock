@@ -19,6 +19,17 @@ function Cdp($method, $params) {
 }
 function Cdp-Open($url, $w = 1920, $h = 1080, $Port = 9391, [string[]]$Extra = @()) {
   if (-not $script:chromeExe) { throw 'Chrome not found' }
+  # 2026-12-02: two tests on one DevTools port (two agents running shell-test at once) shared ONE page: the second Chrome could not
+  # take the port, so its /json below listed the first test's page and both drove it (false FAILs, "Shell is not defined").
+  # Wait (up to 10 min) until nobody answers on the port, then start; never attach to a Chrome this call did not start.
+  $busyUntil = (Get-Date).AddMinutes(10); $said = $false
+  while ($true) {
+    $taken = $false; try { $null = Invoke-RestMethod "http://127.0.0.1:$Port/json/version" -TimeoutSec 2; $taken = $true } catch { }
+    if (-not $taken) { break }
+    if ((Get-Date) -ge $busyUntil) { throw "DevTools port $Port is still taken by another Chrome after 10 minutes (another test running, or a leftover headless Chrome)" }
+    if (-not $said) { Write-Host "  waiting: DevTools port $Port is in use by another test's Chrome"; $said = $true }
+    Start-Sleep -Seconds 3
+  }
   $prof = Join-Path $env:TEMP ('cdp-lib-chrome-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
   $p = Start-Process -FilePath $script:chromeExe -ArgumentList (@('--headless=new', '--disable-gpu', '--no-first-run', "--user-data-dir=$prof", "--remote-debugging-port=$Port", "--window-size=$w,$h", '--hide-scrollbars') + $Extra + @('about:blank')) -PassThru -WindowStyle Hidden
   try { $p.PriorityClass = 'BelowNormal' } catch { }
