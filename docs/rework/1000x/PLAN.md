@@ -134,3 +134,24 @@ Peter's next race; iterate on what he says. Then the next cards from `audit-ever
   end, not in a loop. The lead runs the guarded suite when the rig is free.
 - Paths with backslashes get mangled by the Bash tool: use forward slashes or the Read/Edit tools.
 - Report with evidence: test ok/FAIL counts, picture paths, and anything you could not do. Never say it works without a test.
+
+## 6. Cards added 2026-12-02 23:20 from `audit-everything-else.md` (builders in parallel worktrees)
+
+**D1. Deck: SKIP back, every refusal speaks, the corner trap.** SKIP SESSION returns to MAIN (it left in f62b0da, replaced by
+TO THE RACE, which is a different thing); restart / skip / to-the-race / smart refusals say the reason (3-6 words) and show it
+red for 8 s on the top screen instead of "Done" (tonight's 22:42:55 refusal "iRacing is not in front" told Peter nothing);
+the back position 7,3 is the same safe key on every page, LOCK and SLEEP PC move and LOCK gets a confirm; names unified.
+Lead runs build-irdeck, build-deck and the add-on install when the sim is off.
+
+**H1. Results where Peter looks.** RACES cards show the result (P of N, places gained, incidents, best lap vs PB, iRating
+change), not file sizes; HOME shows a result tile after a race and "your best here" before one; HOME's DRIVE button shows its
+step in two words, names a failure, and becomes RETRY.
+
+**G1. RIG tells the truth.** SimHub (and its flag profile when readable), Simucube True Drive and the ButtKicker software join
+the health list and Rig Doctor; RIG says ready only when what driving needs is up.
+
+Deferred until R1 merges (same files): **F1** one timing formatter in JS and C# with a lint, and the 1:60.000 carry bug
+(`cuts.cs`, `refs.cs`, `deltabar.cs`, `core.js`); **P1** pit-service state on the TIRES / FAST REPAIR / PAUSE keys and a pit
+chip (needs `PitSvFlags` in a stream set). Needs the rig free and the lead at the controls: **A1** AI RACE one press and the
+download step. After `design-system.md` lands: **D2** apply the tokens in `design.css` and retire the second design system in
+the old frames.
