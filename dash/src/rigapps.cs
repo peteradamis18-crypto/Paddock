@@ -1,0 +1,137 @@
+// G1 (docs/rework/1000x/PLAN.md): the rig's own device apps, so RIG and Rig Doctor never say "ready" while one is dead.
+//   SimHub (SimHubWPF)        drives the DF-8 flag box with the profile "SSG 8x8 Matrix - Flags Only"
+//   Simucube Tuner (sc-tuner) the wheelbase software (the base's "True Drive" successor on this PC)
+//   HaptiConnect (bk-connect) the ButtKicker software: it turns the sim's telemetry into the ButtKicker's signal
+// The same paths and arguments irdeck rigon starts them with (src/irdeck.cs). Only read here: process lists and SimHub's saved
+// device settings. Starting one is Rig Doctor's fix (doctor.cs), the way it starts CrewChief: known exe, not running, nothing else.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace IRDash
+{
+    static class RigApps
+    {
+        public sealed class App { public string Id, Name, Proc, Exe, Args; }
+        public static readonly App[] List = {
+            new App { Id = "simhub", Name = "Flag lights", Proc = "SimHubWPF", Exe = @"C:\Program Files (x86)\SimHub\SimHubWPF.exe", Args = "" },
+            new App { Id = "wheel", Name = "Wheel", Proc = "sc-tuner", Exe = @"C:\Program Files\SimucubeTuner\sc-tuner.exe", Args = "--tray" },
+            new App { Id = "bk", Name = "ButtKicker", Proc = "bk-connect", Exe = @"C:\Program Files\ButtKicker\connect\bk-connect.exe", Args = "--minimized" },
+        };
+        public const string FlagProfile = "SSG 8x8 Matrix - Flags Only";
+
+        // seams for tests/rig-apps-test.ps1 (a stub never starts or stops a real app): is it running (maxAge 0 = look now), is it installed,
+        // and where SimHub keeps its device settings
+        public static Func<string, double, bool> Running = delegate (string proc, double maxAge)
+        { return maxAge <= 0 ? Proc.Running(proc) : Proc.RunningCached(proc, maxAge); };
+        public static Func<string, bool> Installed = File.Exists;
+        public static string SimHubDevices = @"C:\Program Files (x86)\SimHub\PluginsData\Common\Devices";
+
+        public static Action<string, string> Launch = delegate (string exe, string args)
+        {
+            ProcessStartInfo psi = new ProcessStartInfo(exe, args ?? ""); psi.UseShellExecute = true; psi.WorkingDirectory = Path.GetDirectoryName(exe);
+            using (Process p = Process.Start(psi)) { }
+        };
+
+        public static App Find(string id) { foreach (App a in List) if (a.Id == id) return a; return null; }
+
+        // Rig Doctor's fix (doctor.cs), the CrewChief way: start it from its known exe only when it is installed and not running, with the
+        // arguments rigon uses; never installs, downloads or changes a setting. Returns what it did, or null.
+        public static string StartIfDown(string id, int waitSec)
+        {
+            App a = Find(id);
+            if (a == null || Running(a.Proc, 0) || !Installed(a.Exe)) return null;
+            Log.W("rig apps: starting " + a.Proc + " (Rig Doctor)");
+            Launch(a.Exe, a.Args);
+            for (int i = 0; i < waitSec * 4 && !Running(a.Proc, 0); i++) System.Threading.Thread.Sleep(250);
+            return Running(a.Proc, 0) ? "started " + a.Proc : null;
+        }
+
+        // what one app is doing: State ok | off | profile (SimHub up but another flag profile saved); Why = 2-3 words for the screen
+        public sealed class Look { public string Id, Name, State, Why, Profile; public bool Installed, Up; }
+        public static Look Of(App a, double maxAge)
+        {
+            Look l = new Look(); l.Id = a.Id; l.Name = a.Name; l.Profile = "";
+            l.Up = Running(a.Proc, maxAge); l.Installed = l.Up || Installed(a.Exe);
+            if (!l.Installed) { l.State = "off"; l.Why = "not installed"; return l; }
+            if (!l.Up) { l.State = "off"; l.Why = "not running"; return l; }
+            l.State = "ok"; l.Why = "running";
+            if (a.Id == "simhub")
+            {
+                string name; string p = FlagProfileState(out name); l.Profile = p;
+                if (p == "other") { l.State = "profile"; l.Why = "wrong profile"; }
+            }
+            return l;
+        }
+
+        // The DF-8's matrix profile as SimHub last saved it (it writes its settings when it closes, so this is the saved choice, not a
+        // live reading; SimHub's web server on :8888 has no call for it). ok = "SSG 8x8 Matrix - Flags Only"; other = another profile
+        // (name says which); unknown = no DF-8 settings file, or it could not be read. Cached by the file's write time.
+        static string cacheKey = "", cacheState = "unknown", cacheName = "", dfFile;
+        public static string FlagProfileState(out string name)
+        {
+            name = "";
+            try
+            {
+                string file; lock (typeof(RigApps)) file = dfFile;
+                if (file == null || !file.StartsWith(SimHubDevices, StringComparison.OrdinalIgnoreCase) || !File.Exists(file))
+                {
+                    file = null;      // found once, then only its write time is looked at
+                    if (Directory.Exists(SimHubDevices))
+                        foreach (string dir in Directory.GetDirectories(SimHubDevices))
+                        {
+                            if (Path.GetFileName(dir).StartsWith("_")) continue;      // _Backups
+                            string f = Path.Combine(dir, "settings.json");
+                            if (File.Exists(f) && ReadShared(f).IndexOf("\"SSG Racing DF-8\"", StringComparison.Ordinal) >= 0) { file = f; break; }
+                        }
+                    lock (typeof(RigApps)) dfFile = file;
+                }
+                if (file == null) return "unknown";
+                string key = file + "|" + File.GetLastWriteTimeUtc(file).Ticks;
+                lock (typeof(RigApps)) if (key == cacheKey) { name = cacheName; return cacheState; }
+                string st = ProfileIn(ReadShared(file), out name);
+                lock (typeof(RigApps)) { cacheKey = key; cacheState = st; cacheName = name; }
+                return st;
+            }
+            catch (Exception ex) { Log.W("rig apps: SimHub settings: " + ex.Message); return "unknown"; }
+        }
+
+        // the "matrix" block's activeProfileId, and the profile of that id's name (JSON by hand: the two regexes, nothing more)
+        public static string ProfileIn(string json, out string name)
+        {
+            name = "";
+            int m = json.IndexOf("\"matrix\"", StringComparison.Ordinal);
+            if (m < 0) return "unknown";
+            Match id = Regex.Match(json.Substring(m), "\"activeProfileId\"\\s*:\\s*\"([0-9a-fA-F-]{36})\"");
+            if (!id.Success || id.Groups[1].Value.Trim('0', '-').Length == 0) return "unknown";
+            Match n = Regex.Match(json.Substring(m), "\"Name\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"\\s*,\\s*\"ProfileId\"\\s*:\\s*\"" + Regex.Escape(id.Groups[1].Value) + "\"");
+            if (!n.Success) return "unknown";
+            name = Regex.Unescape(n.Groups[1].Value);
+            return name == FlagProfile ? "ok" : "other";
+        }
+
+        static string ReadShared(string path)
+        {
+            using (FileStream fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            using (StreamReader r = new StreamReader(fs, Encoding.UTF8)) return r.ReadToEnd();
+        }
+
+        // the health list's entries (irdash.cs Watch.Json): listed only when installed, like CrewChief and the overlays
+        public static void HealthJson(StringBuilder sb)
+        {
+            foreach (App a in List)
+            {
+                Look l = Of(a, 5);
+                if (!l.Installed) continue;
+                if (sb[sb.Length - 1] == '}') sb.Append(',');
+                sb.Append("{\"id\":").Append(Json_.S(a.Id)).Append(",\"name\":").Append(Json_.S(a.Name)).Append(",\"state\":").Append(Json_.S(l.State))
+                  .Append(",\"why\":").Append(Json_.S(l.Why));
+                if (a.Id == "simhub") sb.Append(",\"profile\":").Append(Json_.S(l.Up ? l.Profile : ""));
+                sb.Append('}');
+            }
+        }
+    }
+}

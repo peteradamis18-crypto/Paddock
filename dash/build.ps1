@@ -22,6 +22,7 @@ $src += @("$d\src\sdkreader.cs", "$d\src\fuel.cs", "$d\src\pitloss.cs")   # W2: 
 $src += @("$d\src\nightlyrules.cs", "$d\src\nightly.cs")   # W5-4: the nightly self-check started by irdash's own clock
 $src += @("$d\src\review.cs", "$d\src\placerule.cs")   # W4-1: the Review engine behind one API (/api/review, traces, corners, progress)
 $src += @("$d\src\quietpc.cs")   # W5-2: Quiet PC (Windows Update, search and OneDrive paused while a session is on)
+$src += @("$d\src\rigapps.cs")   # G1: SimHub (+ its DF-8 flag profile), Simucube Tuner and the ButtKicker app in health and Rig Doctor
 & $csc /nologo /target:winexe /optimize+ /platform:anycpu "/out:$tmp\irdash.exe" `
   /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Management.dll /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.Security.dll `
   @src
