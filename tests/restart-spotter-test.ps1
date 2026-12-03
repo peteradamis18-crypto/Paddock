@@ -18,7 +18,7 @@ Check 'it waits 4 s for "Restart Session?" and clicks Prev again when the sim di
 Check 'the second click measures the bar from the screen''s fixed place' ($rs -match 'ClickPrevNext\(-1, "restartrace", k == 2\)' -and $pn -match 'if \(fixedPlace && green\) \{ s = LoadScale\(\)')
 Check 'a click that brought up the question is never repeated (seen > 0 stops the loop)' ($rs -match 'seen == 0 &&')
 Check 'a second question (which session) after the first is still answered' ($rs -match 'if \(seen > 0\) ConfirmDialogs\(restarted, 4000')
-Check 'Prev / Next are clicked only while iRacing is in front, otherwise it says so' ($pn -match 'GetForegroundWindow\(\) != SimWindow\(\) && !FocusWindow\(SimWindow\(\)\)\) \{ Log\(tag \+ ": iRacing is not in front - not clicking"\); return 3; \}' -and $pn.IndexOf('iRacing is not in front') -lt $pn.IndexOf('Click(cx'))
+Check 'Prev / Next are clicked only while iRacing is in front (asked again for up to 3 s, D1), otherwise it says so on the top screen' ($pn -match 'GetForegroundWindow\(\) != SimWindow\(\) && !FocusSimFor\(FocusRetryMs\)\) return Refuse\(tag \+ ": iRacing is not in front - not clicking", NotInFrontWords\);' -and $pn.IndexOf('iRacing is not in front') -lt $pn.IndexOf('Click(cx'))
 Check 'the screen at every Prev / Next click is kept (last-restartrace-bar.png, last-skip-bar.png)' ($pn -match 'SaveSimArea\("last-" \+ tag \+ "-bar"\)')
 
 ''; '2. on/off keys ignore a press that arrives twice'

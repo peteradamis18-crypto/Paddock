@@ -82,12 +82,22 @@ $cases = [ordered]@{
   'tow refused: the car is moving (4.2 m/s)' = 'no|Stop the car first'
   'quitmain refused: the car is still moving - slow down and press again' = 'no|The car did not stop'
   'skip: now in session 2 (Race) - the first Next did it' = 'ok|Next session: Race'
-  'restart: back in the car' = 'ok|Race restarted'
+  'restart: back in the car' = 'ok|Session restarted'
+  'restart: NOT in the car yet' = 'ok|Session restarted, press DRIVE'
+  'restartrace: the session started over' = 'ok|Session restarted'
+  'restartrace: the session did not start over (screen saved to x.png)' = 'no|Restart did not happen'
   'restart: test drive - back in the car in the pits' = 'ok|Back in the pits, in the car'
+  'restartrace: iRacing is not in front - not clicking' = 'no|iRacing not in front, press again'
+  'skip: could not bring the sim to the front' = 'no|iRacing not in front, press again'
+  'tow: could not bring the sim to the front' = 'no|iRacing not in front, press again'
+  'skip refused: official sessions cannot be skipped' = 'no|Official races cannot skip'
+  'skip: the session did not advance after 2 Next clicks (screen saved to x.png)' = 'no|Session did not skip'
+  'to-the-race refused: a Test Drive has no race (QUIT TO MENU is on LEAVE)' = 'no|Test Drive has no race'
   'racenow: in the race, in the car' = 'ok|Race starting'
-  'racenow: only an AI race can be fast-forwarded to its race (a Test Drive has no race, official sessions cannot be skipped)' = 'no|Only AI races can jump to the race'
+  'racenow: only an AI race can be fast-forwarded to its race (a Test Drive has no race, official sessions cannot be skipped)' = 'no|Only AI races jump ahead'
   'racenow: still in Practice after 4 skips - stopped' = 'no|Could not reach the race'
-  'racenow: no session is running' = 'no|No race running'
+  'racenow: no session is running' = 'no|No session running'
+  'power lock' = 'ok|PC locked'
   'appvol game: 40% (3 session(s))' = 'ok|Game volume 40 %'
   'appvol spotter: 35% (1 session(s))' = 'ok|Spotter volume 35 %'
   'appvol mute: CrewChiefV4 muted (1 session(s))' = 'ok|Spotter muted'
@@ -104,6 +114,29 @@ $cases = [ordered]@{
 }
 foreach ($k in $cases.Keys) { $w = Words $k; Check "'$k' -> '$($cases[$k])'" ($w -eq $cases[$k]) }
 Check 'a line nobody planned for falls through to the result code (no row matches it)' ((Words 'zz unrelated text 123') -eq '')
+
+# ---------------------------------------------------------------- 2c. D1: every refusal of RESTART / SKIP / TO THE RACE / DRIVE says why
+# 2026-12-02 22:42:55 RESTART refused ("iRacing is not in front - not clicking") and only logged it; Peter: "restart session doesn't even work".
+Section '2c. refusals say why (D1)'
+$irs = [IO.File]::ReadAllText((Join-Path $root 'src\irdeck.cs'))
+function BodyOf($src, $sig) { $i = $src.IndexOf($sig); if ($i -lt 0) { return '' }; $o = $src.IndexOf('{', $i); $d = 0; for ($j = $o; $j -lt $src.Length; $j++) { if ($src[$j] -eq '{') { $d++ } elseif ($src[$j] -eq '}') { $d--; if ($d -eq 0) { return $src.Substring($i, $j - $i + 1) } } }; return '' }
+$bodies = [ordered]@{ restart = 'static int CmdRestartRaceBody()'; skip = 'static int CmdSkip()'; 'to-the-race' = 'static int CmdToTheRace(string[] a)'; racenow = 'static int CmdRaceNowBody()'; 'prev/next click' = 'static int ClickPrevNext('; smart = 'static int SmartGetIn()'; tow = 'static int CmdTowBody()' }
+foreach ($n in $bodies.Keys) {
+  $b = BodyOf $irs $bodies[$n]
+  # a bare "Log(...); return 3;" is a refusal nobody sees; every one goes through Refuse(log, words) now
+  $silent = @([regex]::Matches($b, 'Log\([^;]*\);\s*return 3;') | ForEach-Object { $_.Value.Substring(0, [Math]::Min(80, $_.Value.Length)) })
+  Check "${n}: found, and no refusal is only logged ($($silent.Count) silent)" ($b.Length -gt 100 -and $silent.Count -eq 0) ($silent -join ' | ')
+}
+$words = @([regex]::Matches($irs, 'Refuse\("[^"]*",\s*"([^"]+)"\)') | ForEach-Object { $_.Groups[1].Value }) + @([regex]::Matches($irs, 'SayNo\("([^"]+)"\)') | ForEach-Object { $_.Groups[1].Value })
+$consts = [regex]::Matches($say, 'const string (\w+Words) = "([^"]+)";'); foreach ($m in $consts) { $words += $m.Groups[2].Value }
+$long = @($words | Where-Object { $n = @($_ -split '\s+' | Where-Object { $_ }).Count; $n -lt 3 -or $n -gt 6 })
+Check "every refusal says 3-6 plain words ($($words.Count) reasons: $(($words | Select-Object -Unique) -join ' / '))" ($words.Count -ge 12 -and $long.Count -eq 0) ($long -join ' | ')
+Check 'Refuse / SayNo say it in red (kind no) and SayResult then adds nothing over it' ($say -match 'static int Refuse\(string logLine, string words\) \{ Log\(logLine\); SayNo\(words\); return 3; \}' -and $say -match 'static void SayNo\(string words\) \{ Say\("no", words\); RefusalSaid = true; \}' -and $say -match '(?s)static void SayResult\(int rc\)\s*\{[^}]*if \(RefusalSaid\) return;')
+$cpn = BodyOf $irs 'static int ClickPrevNext('
+Check 'not in front: FocusSimFor retries up to 3 s (FocusRetryMs = 3000) before saying "iRacing not in front, press again"' ($irs -match 'const int FocusRetryMs = 3000;' -and $irs -match '(?s)static bool FocusSimFor\(int ms\).{0,400}FocusWindow\(h\).{0,200}Thread\.Sleep\(250\)' -and $cpn -match 'FocusSimFor\(FocusRetryMs\)\) return Refuse\(tag \+ ": iRacing is not in front - not clicking", NotInFrontWords\)' -and $say -match 'NotInFrontWords = "iRacing not in front, press again"')
+Check 'a successful RESTART says "Session restarted" (and "Session restarted, press DRIVE" when not in the car yet)' ((Words 'restart: back in the car') -eq 'ok|Session restarted' -and (Words 'restartrace: the session started over') -eq 'ok|Session restarted' -and (Words 'restart: NOT in the car yet') -eq 'ok|Session restarted, press DRIVE')
+$sm = BodyOf $irs 'static int SmartGetIn()'
+Check 'DRIVE: a failed start keeps the start''s own reason (an iRacing download, no car chosen), else says "Drive did not start"' ($sm -match 'string why = LastLog;' -and $sm -match 'LastLog = why; if \(!KeySaysSomething\(why\)\) SayNo\("Drive did not start"\)')
 
 # ---------------------------------------------------------------- 3. the page, in headless Chrome
 Section '3. the page in headless Chrome (irdash mocked)'

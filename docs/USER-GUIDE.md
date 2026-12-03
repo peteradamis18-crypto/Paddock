@@ -25,7 +25,7 @@ Every screen that opens on the deck has its red **EXIT** in the same place: bott
 |---|---|
 | **GET OUT** | Gets you out of the car. If the car is still rolling, it waits for it to stop (up to 15 seconds), then gets out. |
 | **RESET CAR** | If the car is still moving, waits until it stops, then tows you to the pits and back into the car. Instant in practice. In a race, iRacing adds its tow time. |
-| **RESTART** | Restarts the AI race and puts you back in the car. In a Test Drive it takes you back to the pits instead. Official sessions cannot be restarted. |
+| **RESTART** | Restarts the AI session and puts you back in the car; the top screen says **Session restarted**. In a Test Drive it takes you back to the pits instead. Official sessions cannot be restarted. If iRacing is not in front (you were typing in another window), it tries for 3 seconds, then the top screen says **iRacing not in front, press again** in red. |
 | **TO THE RACE** | One press to the race. In an AI race weekend (practice or qualifying) it goes straight to the race session and puts you in the car; in the race itself it just gets you in. A Test Drive has no race: the key says so and the drive goes on (to finish it, use QUIT TO MENU on the LEAVE page). Official sessions cannot be skipped, and it says so. |
 | **PAUSE** | Freezes an AI race or a Test Drive. Press again to carry on. The top screen says Paused or Running again. iRacing does not allow it online, and the key says so. |
 | **SAVE SPOT** | Test Drive practice loop. Remembers exactly where the car is: speed, gear, fuel, tyres (iRacing's Active Reset). Press it just before the corner you want to work on. |
@@ -38,10 +38,13 @@ Every screen that opens on the deck has its red **EXIT** in the same place: bott
 | **FUEL TO FINISH** | Asks iRacing for enough fuel to finish. |
 | **TIRES** | Switches the four-tyre change at your next stop on or off. The key does not show which; the pit screen in iRacing does. |
 | **FAST REPAIR** | Switches a fast repair at your next stop on or off. |
-| **CLEAR PIT** | Clears everything from your pit stop request. |
+| **SKIP** | Goes to the next session (practice to qualifying, qualifying to the race), right under TO THE RACE. A rolling car is waited for first. In a Test Drive it ends the drive and goes back to the menu. Official sessions cannot be skipped. |
 | **BEST LAP CAR** | Shows or hides iRacing's reference car (your best lap) on the track. |
 | **REPLAY** | Opens the replay screen on the deck. |
-The last two keys of this row are empty on purpose.
+| **CLEAR PIT** | Clears everything from your pit stop request. |
+The last key of this row is empty on purpose.
+
+When a key cannot do its job, the top screen says why in red for 8 seconds (for example **Car still moving, press again**).
 
 ## Main page, row 4 — sound, and the screens after a drive
 | Key | What it does |
@@ -57,7 +60,7 @@ The last two keys of this row are empty on purpose.
 ## The LEAVE page (one step left of the main page)
 | Key | What it does |
 |---|---|
-| **BACK** (bottom left) | Back to the main page. |
+| **EXIT** (bottom right) | Back to the main page. Bottom right is EXIT on every page and screen. |
 | **QUIT TO MENU** | Leaves the whole session and takes you back to the iRacing app's home page. It is two keys wide so it is easy to hit. One press does it. |
 | **SHUT DOWN PC** | Asks once: a big gold **YES, SHUT DOWN** key counts 5-4-3-2-1. Press YES within 5 seconds and the PC turns off (it leaves iRacing first, and it refuses if the car is moving). Press nothing and the question goes away by itself; EXIT (bottom right) leaves at once. Kids mode blocks it. After it, the deck starts on the main page. |
 | **SLEEP PC** | Asks once, the same way: press **YES, SLEEP** within 5 seconds. It leaves iRacing first, and it refuses if the car is moving. When the PC wakes up, the deck is on the main page. |
@@ -65,10 +68,10 @@ The last two keys of this row are empty on purpose.
 ## Second page (MORE)
 | Key | What it does |
 |---|---|
-| **BACK** (bottom left) | Back to the main page. |
+| **EXIT** (bottom right) | Back to the main page. |
 | **THANKS** | Sends "Thanks!" in the race chat. |
 | **AC COOLER** / **AC WARMER** | Sets the AC about 1 °F cooler or warmer at once, without opening the screen. If the AC is off it comes on, cooling. |
-| **LOCK** | Locks the PC (Windows sign-in screen). It does not stop iRacing. |
+| **LOCK** | Asks once, like SLEEP PC: press **YES, LOCK** within 5 seconds and the PC locks (Windows sign-in screen). It does not stop iRacing. |
 
 ## The AI RACE screen (the AI RACE key on the main page)
 Everything for an AI race on one page. Nothing starts until you press **START**.

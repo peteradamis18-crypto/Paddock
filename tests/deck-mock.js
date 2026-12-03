@@ -27,7 +27,8 @@
   const TILE = { RigFriends: 'friends', RigOverlays: 'overlays', RigMyDrive: 'mydrive', RigIntro: 'intro' };
   // W0-1: the LEAVE page's SHUT DOWN PC / SLEEP PC keys open the CONFIRM screen; their settings say which (a separate line, so tests that
   // edit the two lines above by text keep working)
-  OPEN.push(['k-shutdown', 'com.peter.rigintro.confirm', 6, 3, { what: 'shutdown' }], ['k-sleep', 'com.peter.rigintro.confirm', 7, 3, { what: 'sleep' }]); TILE.RigConfirm = 'confirm';
+  // D1 (2026-12-02): SHUT DOWN PC 3,3 and SLEEP PC 4,3 on LEAVE, LOCK on MORE (here 2,3: this pretend deck has one page); nothing at 7,3 (EXIT's place)
+  OPEN.push(['k-shutdown', 'com.peter.rigintro.confirm', 3, 3, { what: 'shutdown' }], ['k-sleep', 'com.peter.rigintro.confirm', 4, 3, { what: 'sleep' }], ['k-lock', 'com.peter.rigintro.confirm', 2, 3, { what: 'lock' }]); TILE.RigConfirm = 'confirm';
   function keysOf(profile) {
     if (profile === 'main') return OPEN.map(k => ({ ctx: k[0], action: k[1], col: k[2], row: k[3], settings: k[4] || {} }));
     const a = [];

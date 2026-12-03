@@ -230,6 +230,19 @@ try {
   Push 'keymsg' ('{"seq":902,"key":"fuel","text":"An old message","kind":"ok","at":' + $at + '}')
   Start-Sleep -Milliseconds 500
   ok 'a key message older than 4 s never shows' ((Cdp-Eval 'document.getElementById("banner").hidden') -eq $true)
+  # D1 (2026-12-02): a refusal (kind no) says why in red for 8 s, not 4 (RESTART's "not in front" was never seen)
+  $at = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+  Push 'keymsg' ('{"seq":903,"key":"restart-race","text":"iRacing not in front, press again","kind":"no","at":' + $at + ',"ageMs":0,"showMs":8000}')
+  ok 'a refusal shows its reason in red (key-no)' (Wait-Until "$kind === 'key-no' && document.getElementById('banner').textContent === 'iRacing not in front, press again' && /\bkey-no\b/.test(document.getElementById('banner').className)" 3)
+  $red = Cdp-Eval "(() => { const b = getComputedStyle(document.getElementById('banner')), d = getComputedStyle(document.documentElement).getPropertyValue('--danger').trim(); const t = document.createElement('i'); t.style.color = d; document.body.appendChild(t); const c = getComputedStyle(t).color; t.remove(); return b.color === c && b.borderTopColor === c; })()"
+  ok 'the refusal''s words and border are the design''s danger red' ($red -eq $true)
+  Start-Sleep -Milliseconds 5500
+  ok 'the refusal is still there after 5.5 s (a plain message is gone at 4 s)' ((Cdp-Eval "$kind === 'key-no' && !document.getElementById('banner').hidden") -eq $true)
+  ok 'the refusal goes by about 8 s' (Wait-Until 'document.getElementById("banner").hidden' 4)
+  $at = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - 5000
+  Push 'keymsg' ('{"seq":904,"key":"skip-session","text":"Car still moving, press again","kind":"no","at":' + $at + '}')
+  ok 'a refusal 5 s old from an irdash without showMs still shows (8 s for kind no)' (Wait-Until "$kind === 'key-no' && document.getElementById('banner').textContent === 'Car still moving, press again'" 2)
+  ok 'and goes at its 8 s' (Wait-Until 'document.getElementById("banner").hidden' 5)
   # the page's own line: RACES when its list will not load while irdash answers
   $null = Get-J "http://localhost:$CTL/__fault?mode=500&route=/api/library"
   Door 'races'

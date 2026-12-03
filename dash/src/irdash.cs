@@ -527,7 +527,7 @@ namespace IRDash
                         {
                             string why = PowerGate.Check(dc, xpOk, here, KidsLockOn(), DateTime.UtcNow.Ticks);
                             if (why == "ok" && dc == "shutdown") Jobs.Drain(5000);      // W0-3: the saves still waiting for the grace period are written first
-                            bool pk = why == "ok" && StartIrdeck(dc == "shutdown" ? "power off --confirmed" : "power sleep --confirmed");
+                            bool pk = why == "ok" && StartIrdeck(dc == "lock" ? "power lock --confirmed" : dc == "shutdown" ? "power off --confirmed" : "power sleep --confirmed");   // D1: LOCK through CONFIRM too
                             if (why != "ok") Log.W("api/do: " + dc + " refused (" + why + ")");
                             Send(s, pk ? 200 : 409, "text/plain; charset=utf-8", Encoding.UTF8.GetBytes(pk ? "ok" : why == "kids" ? "kids" : "Not done: the PC is turned off or put to sleep only from the CONFIRM screen on the deck (" + why + ")."), "Access-Control-Allow-Origin: *\r\n"); return;
                         }

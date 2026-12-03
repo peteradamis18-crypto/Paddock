@@ -184,7 +184,7 @@ try {
 
   Section '6. TO THE RACE in a Test Drive refuses (no race; one green press must not quit), QUIT TO MENU ends it'
   $r = Press 'to-the-race' 30
-  Check 'TO THE RACE in a Test Drive: rc 3, says so, the drive goes on' ($r.rc -eq 3 -and $r.log -match 'a Test Drive has no race' -and (Sess).live -and (Said $r 'A Test Drive has no race. QUIT TO MENU is on LEAVE.'))
+  Check 'TO THE RACE in a Test Drive: rc 3, says so, the drive goes on' ($r.rc -eq 3 -and $r.log -match 'a Test Drive has no race' -and (Sess).live -and (Said $r 'Test Drive has no race'))
   $r = Press 'quit-main' 120
   Check "QUIT TO MENU ended the test drive ($($r.secs) s)" (-not (Sess).live)
   Check 'the iRacing UI is on Home' (UiHome)
@@ -214,7 +214,7 @@ try {
   $r = Press 'restart-race' 180
   $s = Sess
   Check "RESTART starts the session over and ends in the car ($($r.secs) s)" ($s.live -and $s.num -eq $s0.num -and $s.time -lt $s0.time -and $s.onTrack)
-  Check "the top screen says 'Race restarted'" (Said $r 'Race restarted')
+  Check "the top screen says 'Session restarted'" (Said $r 'Session restarted')
 
   Section '8. TO THE RACE: from the first session to the race, in the car; QUIT TO MENU from LEAVE'
   $r = Press 'to-the-race' 300

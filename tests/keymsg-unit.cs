@@ -64,6 +64,12 @@ namespace IRDash
             Check("kind is case-insensitive (no)", (string)Cur()["kind"] == "no");
             KeyMsg.Set("x", "hello", "wait");
             Check("kind wait is kept", (string)Cur()["kind"] == "wait");
+            Check("a plain or waiting message is shown 4 s (showMs 4000)", Convert.ToInt64(Cur()["showMs"]) == 4000);
+            KeyMsg.Set("restart-race", "iRacing not in front, press again", "no");
+            d = Cur();
+            Check("D1: a refusal (kind no) is shown 8 s, in red (showMs 8000)", (string)d["kind"] == "no" && Convert.ToInt64(d["showMs"]) == 8000 && (string)d["text"] == "iRacing not in front, press again");
+            KeyMsg.Set("x", "Session restarted", "ok");
+            Check("D1: a success after it is back to 4 s", Convert.ToInt64(Cur()["showMs"]) == 4000);
 
             KeyMsg.Set("Bad Key!\"", "hello", "ok");
             Check("a key that is not letters, digits, - or _ is dropped", (string)Cur()["key"] == "");

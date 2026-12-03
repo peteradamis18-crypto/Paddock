@@ -7,7 +7,7 @@
 //     is not a replay, no page is mounted and the race screen covers everything; 5 s after any of that fails, the page the deck
 //     asked for meanwhile opens, else HOME. A guest drive (Friends mode) also closes the pages, but shows Friends mode's own view;
 //   - Friends mode: v2/guest.html (the old guest.js) in the #guestHost layer while a guest is on;
-//   - the one banner: offline, kids mode, tow wait, a key message (4 s) - the shell's alone - then the page's own line
+//   - the one banner: offline, kids mode, tow wait, a key message (4 s; a refusal in red 8 s) - the shell's alone - then the page's own line
 //     (ctx.banner, for page-only lines), in that order, one at a time;
 //   - the flag (app/lib/flags.js, the light box's table) and its edge glow; the start-up (W3-2's Startup.init plays in #startup).
 // Page modules: app/pages/<name>.js export default { name, title, mount(el, ctx), unmount(), onState(state, changed) }, with
@@ -26,7 +26,9 @@ const DOORS = ['home', 'races', 'review', 'rig'];
 // what irdash's page requests say -> the door (old names from the deck keys still work)
 const NAV_TO = { home: 'home', races: 'races', review: 'review', rig: 'rig', sessions: 'review', coach: 'review', vault: 'races', perf: 'rig' };
 const NAV_PARTS = ['nav', 'vaultNav', 'perfNav'];
-const STALE_MS = 3000, OFF_WAIT_MS = 5000, KEYMSG_MS = 4000, BOOT_GRACE_MS = 3000, ECHO_MS = 3000;
+const STALE_MS = 3000, OFF_WAIT_MS = 5000, KEYMSG_MS = 4000, KEYMSG_NO_MS = 8000, BOOT_GRACE_MS = 3000, ECHO_MS = 3000;
+// how long a key message stays: irdash's showMs when it sends one (1-20 s), else 8 s for a refusal and 4 s for the rest
+function keyShowMs(m) { const v = +m.showMs; return v >= 1000 && v <= 20000 ? v : m.kind === 'no' ? KEYMSG_NO_MS : KEYMSG_MS; }
 const OFFLINE_TEXT = 'Paddock is not running. Press HOME on the deck.';
 const TOW_TEXT = 'Reset car · waiting for the car to stop';
 const KIDS_TEXT = 'KIDS MODE  -  keyboard and deck locked  -  to unlock press KIDS, then HOME';
@@ -358,18 +360,21 @@ const Banner = {
     if (ch.keymsg) this.takeKey(st.keymsg, st.now);
     if (ch.kids || ch.tow || ch.keymsg) this.draw();
   },
-  // a NEW key message shows for 4 s; one older than that (irdash says its age; this page's clock is not trusted) never shows
+  // a NEW key message shows for 4 s, a refusal (kind no, red) for 8 s (D1: irdash says showMs; RESTART's "not in front" went unseen);
+  // one older than that (irdash says its age; this page's clock is not trusted) never shows
   takeKey(m, now) {
     if (!m) return;
     const s = +m.seq || 0;
     if (s === this.keySeen) return;
     this.keySeen = s;
     if (!s || !m.text) return;
+    const kind = m.kind === 'wait' || m.kind === 'no' ? m.kind : 'ok';
+    const show = keyShowMs(m);
     const age = m.ageMs != null ? +m.ageMs : (+now && +m.at ? Math.max(0, +now - +m.at) : 0);
-    if (age >= KEYMSG_MS) return;
-    this.key = { text: String(m.text).slice(0, 80), kind: m.kind === 'wait' || m.kind === 'no' ? m.kind : 'ok' };
+    if (age >= show) return;
+    this.key = { text: String(m.text).slice(0, 80), kind };
     clearTimeout(this.keyTimer);
-    this.keyTimer = setTimeout(() => { this.key = null; this.draw(); }, Math.max(600, KEYMSG_MS - age));
+    this.keyTimer = setTimeout(() => { this.key = null; this.draw(); }, Math.max(600, show - age));
   },
   draw() {
     let kind = '', text = '';

@@ -77,7 +77,7 @@ namespace IRDeck
         // the kids lock off, and within ArmMs of an arm for the same thing. The arm is used up by the first YES.
         public const int ArmMs = 5500;   // the screen gives Peter 5 s from opening; half a second for the requests themselves
 
-        public static bool IsPowerCommand(string c) { return c == "shutdown" || c == "sleep"; }
+        public static bool IsPowerCommand(string c) { return c == "shutdown" || c == "sleep" || c == "lock"; }   // D1: LOCK asks on the CONFIRM screen too
 
         // Kids mode (W3-4 review): the deck keys a child could press that START a drive through the iRacing UI. irdash refuses them while
         // the kids lock is on (the key exes already obey DeckRules.KidsAllows; these come through /api/do from the add-on's screens).
