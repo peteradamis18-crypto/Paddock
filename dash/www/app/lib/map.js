@@ -15,22 +15,25 @@
      Map.cursor(p)                     the one cursor dot (the chart's cursor, as a lap fraction)
      Map.cars([{ p, num, pos, color, me, lead, near, pit, off, lap }])
                                        the race screen (PLAN 1000x section 3): one dot per car carrying its car number (24 px digits on a
-                                       34 px dot at the race screen's size, a pill when the number is wider), class colour fill with dark
-                                       or light digits by contrast; me gold and larger (44 px); near "ahead"/"behind" ringed; pit on the
-                                       dashed pit lane (else the racing line) and dimmed; off with a yellow outline; lap -1/+1 tinted
-                                       toward --lap-behind/--lap-ahead (iRacing's F3 rule); overlapping dots fan out across the track,
-                                       with a thin line back to where the car really is. A car with no num is a small plain dot (REVIEW's
-                                       race story), as before.
+                                       34 px plate at the race screen's size, a pill when the number is wider; tabular digits). Plates
+                                       (design-system.md): multiclass = iRacing's class colour with black or --ink digits by contrast;
+                                       single class = --raise with --ink digits, never white; me --gold with --gold-ink digits, 44 px;
+                                       near "ahead"/"behind" a 2 px --ink-2 ring; pit on the dashed pit lane (else the racing line), the
+                                       plate at 50 %; off a 3 px --chip-off outline; lap +1/-1 (iRacing's F3 rule) a --lap-ahead/
+                                       --lap-behind outline, never the fill; overlapping plates fan out across the track, with a thin
+                                       line back to where the car really is. A car with no num is a small plain dot (REVIEW's race
+                                       story), as before.
      Map.unmount()
      Map.drawn                         (tests) the dots of the last frame: { num, x, y, hw, hh, bx, by, me, near, pit, onPit, off, lap }
    The v2 copy keeps the race pages' live behaviour (retries, cars from telemetry); this one draws whatever it is given. */
 
 const RETRY_MS = 5000;
 const DEF = {  // when design.css lacks a token (the 1000x tokens may land after this file)
-  bg: '#050505', panel: '#0E0E0E', ink: '#F2EEE4', muted: 'rgba(242, 238, 228, .55)', dim: 'rgba(242, 238, 228, .30)',
+  bg: '#050505', panel: '#0E0E0E', raise: '#1A1A1A', ink: '#F2EEE4', 'ink-2': '#B9B4AA', 'ink-3': '#8F8A82',
+  muted: 'rgba(242, 238, 228, .55)', dim: 'rgba(242, 238, 228, .30)',
   gold: '#C9A24B', 'gold-ink': '#0A0A0A', gain: '#4CD07D', loss: '#FF6B5E',
-  'timing-purple': '#B36BFF', 'timing-green': '#4CD07D', 'lap-ahead': '#FF5A4D', 'lap-behind': '#3C8CFF', 'lap-pit': '#8A8A8A',
-  'chip-off': '#FFD400',
+  'timing-purple': '#B36BFF', 'timing-green': '#3DDC84', 'lap-ahead': '#FF8A8A', 'lap-behind': '#6FA8FF', 'lap-pit': '#8F8A82',
+  'chip-off': '#FFD400', 'chip-pit': '#FFA630',
 };
 let st = null;
 
@@ -201,21 +204,23 @@ function place(c) {
 function layout(g, list) {
   const col = st.col, dk = st.dk, D = 34 * dk, gap = 2, items = [];
   const fs = Math.round(24 * dk), fsMe = Math.round(30 * dk);
+  // single class (every car the same class colour, or none): no class colour at all, every plate --raise with --ink digits
+  const kinds = new Set(list.filter(c => !c.me).map(c => (rgb(c.color) || []).join()));
+  const single = kinds.size <= 1;
   for (const c of list) {
-    const me = !!c.me, d = me ? 44 * dk : D, num = String(c.num);
-    g.font = '700 ' + (me ? fsMe : fs) + 'px ' + col.font;
-    const tw = g.measureText(num).width, w = Math.max(d, tw + 12 * dk);
-    const ring = c.near === 'ahead' || c.near === 'behind' || c.lead ? 7 * dk : c.off ? 3 * dk : 1.5 * dk;
+    const me = !!c.me, d = me ? 44 * dk : D, num = String(c.num), font = me ? fsMe : fs;
+    g.font = '700 ' + font + 'px ' + col.font;
+    const cell = g.measureText('0').width, tw = cell * num.length, w = Math.max(d, tw + 12 * dk);  // tabular: one '0' wide per digit
+    const ring = c.near === 'ahead' || c.near === 'behind' || c.lead ? 7 * dk : 3 * dk;
     const pl = place(c);
-    // fill: gold for Peter, else the class colour, tinted toward the F3 lap colour, greyed in the pits
-    let fill = me ? rgb(col.gold) : rgb(c.color) || mix(rgb(col.ink), rgb(col.bg), 0.35);
-    if (!me && c.lap === 1) fill = mix(fill, rgb(col['lap-ahead']), 0.6);
-    if (!me && c.lap === -1) fill = mix(fill, rgb(col['lap-behind']), 0.6);
-    if (!me && c.pit) fill = mix(fill, rgb(col['lap-pit']), 0.5);
-    // digits against what the eye sees: a pit car's dot is drawn at half strength over the dark map
+    // fill: gold for Peter; the class colour (iRacing's own) in a multiclass race; --raise in a single-class race
+    const fill = me ? rgb(col.gold) : !single && rgb(c.color) ? rgb(c.color) : rgb(col.raise);
+    // digits against what the eye sees: a pit car's plate is drawn at half strength over the dark map
     const seen = !me && c.pit ? mix(rgb(col.bg), fill, 0.5) : fill;
     const digit = me ? col['gold-ink'] : lum(seen) > 0.3 ? col['gold-ink'] : col.ink;
-    items.push({ c, num, me, w, h: d, hw: w / 2 + ring, hh: d / 2 + ring, font: me ? fsMe : fs, fill: css(fill), digit, bx: pl.b[0], by: pl.b[1], n: pl.n, onPit: pl.onPit });
+    // the F3 lap relationship goes on the outline, so the class colour stays readable; off track (yellow) wins over it
+    const edge = c.off ? col['chip-off'] : c.lap === 1 ? col['lap-ahead'] : c.lap === -1 ? col['lap-behind'] : single && !me ? col['ink-3'] : null;
+    items.push({ c, num, me, w, h: d, hw: w / 2 + ring, hh: d / 2 + ring, font, cell, tw, fill: css(fill), digit, edge, bx: pl.b[0], by: pl.b[1], n: pl.n, onPit: pl.onPit });
   }
   const rank = it => it.me ? 0 : it.c.near === 'ahead' ? 1 : it.c.near === 'behind' ? 2 : 3;
   const order = items.slice().sort((a, b) => rank(a) - rank(b) || (fin(a.c.pos) ? a.c.pos : 999) - (fin(b.c.pos) ? b.c.pos : 999) || a.c.p - b.c.p);
@@ -268,7 +273,7 @@ function drawCars(g) {
   for (const it of items) {
     if (Math.hypot(it.x - it.bx, it.y - it.by) < it.h * 0.45) continue;
     g.globalAlpha = it.c.pit ? 0.5 : 0.9;
-    g.beginPath(); g.moveTo(it.bx, it.by); g.lineTo(it.x, it.y); g.lineWidth = 2 * dk; g.strokeStyle = col.muted; g.stroke();
+    g.beginPath(); g.moveTo(it.bx, it.by); g.lineTo(it.x, it.y); g.lineWidth = 2 * dk; g.strokeStyle = col['ink-3']; g.stroke();
     g.beginPath(); g.arc(it.bx, it.by, 3.5 * dk, 0, Math.PI * 2); g.fillStyle = it.me ? col.gold : col.ink; g.fill();
     g.globalAlpha = 1;
   }
@@ -281,16 +286,20 @@ function drawCars(g) {
     const a = c.pit && !it.me ? 0.5 : 1;
     ringPath(2 * dk); g.fillStyle = col.bg; g.globalAlpha = a; g.fill();       // a dark edge so a dot reads against the road and its neighbours
     pill(); g.fillStyle = it.fill; g.fill();
-    if (c.off) { ringPath(1.5 * dk); g.lineWidth = 3 * dk; g.strokeStyle = col['chip-off']; g.globalAlpha = 1; g.stroke(); }
-    if (c.near === 'ahead' || c.near === 'behind') { ringPath(5.5 * dk); g.lineWidth = 3 * dk; g.strokeStyle = col.ink; g.globalAlpha = 1; g.stroke(); }
-    else if (c.lead) { ringPath(5.5 * dk); g.lineWidth = 2 * dk; g.setLineDash([4 * dk, 3 * dk]); g.strokeStyle = col.ink; g.globalAlpha = a; g.stroke(); g.setLineDash([]); }
-    g.globalAlpha = c.pit && !it.me ? 0.85 : 1;                               // the dot dims, the number stays readable
+    // the outline: off track 3 px yellow; a lap up / down 3 px red / blue; a single-class plate a quiet 1.5 px edge so its shape reads
+    if (it.edge) { const wd = it.edge === col['ink-3'] ? 1.5 * dk : 3 * dk; ringPath(wd / 2); g.lineWidth = wd; g.strokeStyle = it.edge; g.stroke(); }
+    if (c.near === 'ahead' || c.near === 'behind') { ringPath(5.5 * dk); g.lineWidth = 2 * dk; g.strokeStyle = col['ink-2']; g.globalAlpha = 1; g.stroke(); }
+    else if (c.lead) { ringPath(5.5 * dk); g.lineWidth = 2 * dk; g.setLineDash([4 * dk, 3 * dk]); g.strokeStyle = col['ink-2']; g.stroke(); g.setLineDash([]); }
+    g.globalAlpha = c.pit && !it.me ? 0.85 : 1;                               // the plate dims, the number stays readable
+    // tabular digits: canvas has no font-variant-numeric and Bahnschrift's digits are proportional, so each digit sits centred
+    // in a cell one '0' wide (a 1 and an 8 take the same room, numbers never jiggle)
     g.font = '700 ' + it.font + 'px ' + col.font; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
-    const m = g.measureText(it.num), asc = m.actualBoundingBoxAscent || it.font * 0.7, dsc = m.actualBoundingBoxDescent || 0;
-    g.fillStyle = it.digit; g.fillText(it.num, x, y + (asc - dsc) / 2);
+    const m = g.measureText('0'), asc = m.actualBoundingBoxAscent || it.font * 0.7, dsc = m.actualBoundingBoxDescent || 0;
+    g.fillStyle = it.digit;
+    for (let q = 0; q < it.num.length; q++) g.fillText(it.num[q], x - it.tw / 2 + it.cell * (q + 0.5), y + (asc - dsc) / 2);
     g.globalAlpha = 1;
     st.drawnList.push({ num: it.num, x, y, hw: it.w / 2, hh: r, bx: it.bx, by: it.by, me: it.me, near: c.near || null, pit: !!c.pit, onPit: it.onPit,
-      off: !!c.off, lap: c.lap || 0, lead: !!c.lead, font: it.font, fill: it.fill, digit: it.digit, textW: m.width });
+      off: !!c.off, lap: c.lap || 0, lead: !!c.lead, font: it.font, fill: it.fill, digit: it.digit, edge: it.edge, cell: it.cell, textW: it.tw });
   }
 }
 

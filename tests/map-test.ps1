@@ -6,8 +6,10 @@
 #   "Map not available", nothing after that   7. unmount   8. idle: nothing drawn, no polling
 #   9. (1000x R3) the race screen's 912 x 336 map at Okayama with a 24-car field: sector ticks, a number on every dot (read back from
 #      the pixels and from Map.drawn), no two overlapping, nothing clipped, Peter gold 44 px, ahead/behind rings, off-track yellow
-#      outline, lap tint, pit cars on the pit lane and dimmed (picture map-numbers.png)
-#   10. Snetterton (no pit lane: pit cars on the racing line, dimmed), sectors() after mount, 480 x 240 and 1600 x 900 boxes
+#      outline, lap outline (red up / blue down, class fill kept), tabular digits, pit cars on the pit lane and dimmed
+#      (picture map-numbers.png)
+#   10. Snetterton single class (--raise plates, --ink digits, picture map-single.png; no pit lane: pit cars on the racing line,
+#       dimmed), sectors() after mount, 480 x 240 and 1600 x 900 boxes
 # Pictures: tests\shots\rework\map-<state>.png. Nothing reaches irdash.
 #   powershell -ExecutionPolicy Bypass -File tests\map-test.ps1
 . (Join-Path $PSScriptRoot 'guard.ps1')
@@ -223,6 +225,20 @@ try {
   # ---- 1000x R3: the race screen's map, 912 x 336, a 24-car field with numbers ----
   $null = Cdp-Eval @'
 T.lumOf = p => 0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2];
+// read every number back from the pixels: inside its text box there are strokes that stand apart from the plate's own colour
+T.unread = d => {
+  const out = [];
+  for (const x of d) {
+    const g = T.cv().getContext('2d'), w = Math.round(x.textW), h = Math.round(x.font * 0.72);
+    const px = g.getImageData(Math.round(x.x - w / 2), Math.round(x.y - h / 2), w, h).data, bg = T.lumOf(T.px([x.x, x.y - x.hh + 4]));
+    let n = 0; for (let i = 0; i < px.length; i += 4) if (Math.abs(T.lumOf([px[i], px[i + 1], px[i + 2]]) - bg) > 70) n++;
+    if (n < 25) out.push(x.num + ':' + n);
+  }
+  return out;
+};
+T.css = name => getComputedStyle(document.documentElement).getPropertyValue('--' + name).trim();
+// a design token as [r, g, b], or the map's built-in default while design.css does not have it yet
+T.tok = (name, def) => { const s = T.css(name) || def; return [1, 3, 5].map(i => parseInt(s.substr(i, 2), 16)); };
 T.rgbOf = s => (/rgb\(([^)]+)\)/.exec(s) || [0, '0,0,0'])[1].split(',').map(Number);
 T.ring = (x, y, rad, fn) => { let n = 0; for (let a = 0; a < 48; a++) if (fn(T.px([x + Math.cos(a * Math.PI / 24) * rad, y + Math.sin(a * Math.PI / 24) * rad]))) n++; return n / 48; };
 // a three-class field of 24 as race.js will hand it over (PLAN 1000x section 3): Peter P11 #64, the car ahead and behind close by,
@@ -269,13 +285,7 @@ T.sectors = [0, 0.1679, 0.4423, 0.7871];
   T.ok('9. 24 cars in, 24 numbered dots drawn', d.length === 24, d.length);
   T.ok('9. every car number is on the map exactly once', field.every(c => d.filter(x => x.num === c.num).length === 1), field.filter(c => !by(c.num)).map(c => c.num).join(' '));
   // read every number back from the pixels: inside its text box there are strokes that stand apart from the dot's own colour
-  const unread = [];
-  for (const x of d) {
-    const g = T.cv().getContext('2d'), w = Math.round(x.textW), h = Math.round(x.font * 0.72);
-    const px = g.getImageData(Math.round(x.x - w / 2), Math.round(x.y - h / 2), w, h).data, bg = T.lumOf(T.px([x.x, x.y - x.hh + 4]));
-    let n = 0; for (let i = 0; i < px.length; i += 4) if (Math.abs(T.lumOf([px[i], px[i + 1], px[i + 2]]) - bg) > 70) n++;
-    if (n < 25) unread.push(x.num + ':' + n);
-  }
+  const unread = T.unread(d);
   T.ok('9. every number reads back from the pixels (digit strokes against the dot)', !unread.length, unread.join(' '));
   T.ok('9. the field digits are 24 px, Peter\'s bigger', d.filter(x => !x.me).every(x => x.font === 24) && by('64').font > 24, d.map(x => x.font).join(','));
   T.ok('9. field dots are 34 px, Peter\'s 44 px', d.filter(x => !x.me).every(x => Math.round(x.hh * 2) === 34) && Math.round(by('64').hh * 2) === 44);
@@ -288,14 +298,20 @@ T.sectors = [0, 0.1679, 0.4423, 0.7871];
   T.ok('9. the pack of seven fans out (' + moved.length + ' moved off their true spot) and stays near it (within 5 dots)', moved.length >= 3 && pack.every(x => Math.hypot(x.x - x.bx, x.y - x.by) < 5 * 34), pack.map(x => Math.round(Math.hypot(x.x - x.bx, x.y - x.by))).join(','));
   const me = by('64'), mp = T.px([me.x, me.y - me.hh + 5]);
   T.ok('9. Peter is gold, on his true spot', T.near(mp, T.col('gold'), 30) && Math.hypot(me.x - me.bx, me.y - me.by) < 1, mp.slice(0, 3).join(','));
-  const isInk = p => T.lumOf(p) > 170, ah = by('37'), bh = by('18'), plain = by('27');
+  const isInk = p => T.lumOf(p) > 140, ah = by('37'), bh = by('18'), plain = by('27');
   const rA = T.ring(ah.x, ah.y, ah.hh + 5.5, isInk), rB = T.ring(bh.x, bh.y, bh.hh + 5.5, isInk), rP = T.ring(plain.x, plain.y, plain.hh + 5.5, isInk);
-  T.ok('9. the car ahead (#37) and the car behind (#18) are ringed (' + Math.round(rA * 100) + ' %, ' + Math.round(rB * 100) + ' % of the ring light)', rA > 0.75 && rB > 0.75);
+  T.ok('9. the car ahead (#37) and the car behind (#18) are ringed (' + Math.round(rA * 100) + ' %, ' + Math.round(rB * 100) + ' % of the ring light)', rA > 0.5 && rB > 0.5);
   T.ok('9. ... a car not next to him is not (#27, ' + Math.round(rP * 100) + ' %)', rP < 0.4);
   const isYellow = p => p[0] > 180 && p[1] > 160 && p[2] < 90, of = by('22'), ry = T.ring(of.x, of.y, of.hh + 1.5, isYellow);
   T.ok('9. the off-track car (#22) has a yellow outline (' + Math.round(ry * 100) + ' %)', ry > 0.6 && T.ring(plain.x, plain.y, plain.hh + 1.5, isYellow) < 0.1);
-  const up = T.rgbOf(by('3').fill), down = T.rgbOf(by('101').fill);
-  T.ok('9. a car a lap up is tinted red (' + up + '), a lap down blue (' + down + ')', up[0] > up[2] + 60 && down[2] > down[0] + 60);
+  const u3 = by('3'), d1 = by('101'), isRed = p => p[0] > 180 && p[0] > p[2] + 50, isBlue = p => p[2] > 180 && p[2] > p[0] + 50;
+  const rU = T.ring(u3.x, u3.y, u3.hh + 1.5, isRed), rD = T.ring(d1.x, d1.y, d1.hh + 1.5, isBlue);
+  T.ok('9. a car a lap up has a red outline (' + Math.round(rU * 100) + ' %), a lap down a blue one (' + Math.round(rD * 100) + ' %)', rU > 0.5 && rD > 0.4);
+  T.ok('9. ... and both keep their class colour as the fill', u3.fill === 'rgb(197,140,255)' && d1.fill === 'rgb(197,140,255)', u3.fill + ' ' + d1.fill);
+  T.ok('9. multiclass: plates are the class colours, light ones with black digits', by('27').fill === 'rgb(197,140,255)' && by('14').fill === 'rgb(237,237,237)' && by('14').digit === T.css('gold-ink'), by('14').fill + ' ' + by('14').digit);
+  T.ok('9. tabular digits: 11 and 50 take the same width, one 0 per digit', by('11').textW === by('50').textW && Math.abs(by('118').textW - 3 * by('118').cell) < 0.01, by('11').textW + ' ' + by('50').textW);
+  const ink2 = T.tok('ink-2', '#B9B4AA'), rI = T.ring(ah.x, ah.y, ah.hh + 5.5, p => T.near(p, ink2, 45));
+  T.ok('9. the ahead/behind rings are --ink-2 (' + Math.round(rI * 100) + ' %)', rI > 0.5);
   const p1 = by('118'), p2 = by('5'), onLine = x => { let best = 1e9; for (let i = 0; i < 400; i++) { const q = TrackMap.where(i / 400); best = Math.min(best, Math.hypot(q[0] - x.bx, q[1] - x.by)); } return best; };
   T.ok('9. pit cars sit on the pit lane, not the racing line (' + Math.round(onLine(p1)) + ' px, ' + Math.round(onLine(p2)) + ' px off it)', p1.onPit && p2.onPit && (onLine(p1) > 4 || onLine(p2) > 4));
   const dimL = T.lumOf(T.px([p1.x, p1.y - p1.hh + 4])), full = T.lumOf(T.rgbOf(p1.fill));
@@ -321,8 +337,28 @@ T.sectors = [0, 0.1679, 0.4423, 0.7871];
   TrackMap.unmount();
   TrackMap.mount(document.getElementById('r'), { key: 't298-snetterton-200', id: 298, size: { w: 912, h: 336 }, pad: 20 });
   for (let i = 0; i < 40 && TrackMap.status !== 'ready'; i++) await T.wait(50);
-  TrackMap.cars(T.field()); await T.frame(); await T.frame();
+  // a single-class race (iRacing sends #FFFFFF for every car): no white plates
+  TrackMap.cars(T.field().map(c => Object.assign(c, { color: '#FFFFFF' }))); await T.frame(); await T.frame();
   T.ok('10. Snetterton has no pit lane', TrackMap.pitLane === false);
+  const raise = 'rgb(' + T.tok('raise', '#1A1A1A').join(',') + ')', sc = TrackMap.drawn.filter(x => !x.me);
+  T.ok('10. single class: every plate is --raise with --ink digits, never white', sc.every(x => x.fill === raise && x.digit === T.css('ink')), sc.filter(x => x.fill !== raise).map(x => x.num + ':' + x.fill).join(' '));
+  T.ok('10. ... and no white on the plates (pixels)', sc.filter(x => !x.pit).every(x => T.lumOf(T.px([x.x, x.y - x.hh + 4])) < 60));
+  const un = T.unread(TrackMap.drawn);
+  T.ok('10. ... every number still reads back from the pixels', !un.length, un.join(' '));
+  return T.done();
+})()
+'@
+  Shot 'single' @{ x = 24; y = 24; width = 912; height = 336; scale = 1 }
+  Run-Js @'
+(async () => {
+  const ok = (tag, w, h) => {
+    const d = TrackMap.drawn; let clash = 0;
+    for (let i = 0; i < d.length; i++) for (let j = i + 1; j < d.length; j++) if (Math.abs(d[i].x - d[j].x) < d[i].hw + d[j].hw && Math.abs(d[i].y - d[j].y) < d[i].hh + d[j].hh) clash++;
+    const inside = d.every(x => x.x - x.hw >= 0 && x.x + x.hw <= w && x.y - x.hh >= 0 && x.y + x.hh <= h);
+    T.ok('10. ' + tag + ': 24 numbers, none overlapping, none clipped', d.length === 24 && !clash && inside, d.length + ' ' + clash + ' ' + inside);
+    return d;
+  };
+  TrackMap.cars(T.field()); await T.frame(); await T.frame();          // multiclass again: a dimmed coloured plate is measurable
   const d = ok('Snetterton 912 x 336', 912, 336), p = d.find(x => x.num === '118'), q = TrackMap.where(0.975);
   T.ok('10. a pit car goes on the racing line there, dimmed', !p.onPit && Math.hypot(p.bx - q[0], p.by - q[1]) < 1 && T.lumOf(T.px([p.x, p.y - p.hh + 4])) < T.lumOf(T.rgbOf(p.fill)) * 0.7);
   TrackMap.sectors(T.sectors); const f0 = TrackMap.frames; await T.frame(); await T.frame();
