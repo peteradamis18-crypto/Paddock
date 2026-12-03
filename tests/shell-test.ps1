@@ -102,8 +102,8 @@ try {
   Key
   ok "Esc on REVIEW goes HOME (moves: $(Cdp-Eval 'Shell.log.slice(-2).join(" | ")'))" (Wait-Until 'Shell.cur === "home" && Shell.log.slice(-1)[0] === "home:press:esc"' 3)
   Door 'rig'
-  # W5-1: RIG is its own page (the ready line, four rows); its MORE hosts the old Performance page in the shell's frame
-  ok "RIG: its own page (W5-1: the ready line and four rows), one page" (Wait-Until "Shell.cur === 'rig' && $one && document.querySelectorAll('#page .rig .rg-row').length === 4 && !document.querySelector('#page iframe')" 10) "(moves: $(Cdp-Eval 'Shell.log.join(" ")'))"
+  # W5-1: RIG is its own page (the ready line, seven rows since G1: iRacing, Stream Deck, Spotter, Overlays, Flag lights, Wheel, ButtKicker); its MORE hosts the old Performance page in the shell's frame
+  ok "RIG: its own page (W5-1: the ready line and seven rows), one page" (Wait-Until "Shell.cur === 'rig' && $one && document.querySelectorAll('#page .rig .rg-row').length === 7 && !document.querySelector('#page iframe')" 10) "(moves: $(Cdp-Eval 'Shell.log.join(" ")'))"
   Start-Sleep -Milliseconds 800
   Cdp-Shot (Join-Path $shots 'shell-rig.png')
   RigMore
@@ -389,7 +389,8 @@ try {
   Push 'rig' '{"driving":true,"sessionOn":true,"simRunning":true,"online":true}'
   ok "he gets in the car: the start-up stops at once, lights, dial and tones ($(Cdp-Eval 'Shell.log.slice(-3).join(" | ")'))" (Wait-Until "ShellRace.on && !ShellStartup.running && document.getElementById('startup').hidden && document.getElementById('startup').children.length === 0 && Shell.log.includes('startup stopped')" 4)
   Start-Sleep -Milliseconds 300
-  ok "its tones are stopped too ($(Cdp-Eval 'window.__acs.map(c => c.state).join()') AudioContext)" ((Cdp-Eval 'window.__acs.length >= 1 && window.__acs.every(c => c.state === "closed")') -eq $true)
+  # startup.js makes no AudioContext at all in quiet hours (23:00-07:00 local): then the check is that none was made (2026-12-02 23:14: a false FAIL every night after 23:00)
+  ok "its tones are stopped too ($(Cdp-Eval 'window.__acs.map(c => c.state).join()') AudioContext; quiet hours = none made)" ((Cdp-Eval '(() => { const h = new Date().getHours(); const quiet = h >= 23 || h < 7; return quiet ? window.__acs.length === 0 : (window.__acs.length >= 1 && window.__acs.every(c => c.state === "closed")); })()') -eq $true)
   $null = Cdp-Eval 'clearInterval(window.__fr); 1'
   Push 'rig' '{"driving":false,"sessionOn":false,"simRunning":false,"online":true}'
   Cdp-Close
