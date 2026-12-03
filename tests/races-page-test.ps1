@@ -32,18 +32,20 @@ $jpg = "$tmp\thumbs\grey.jpg"; $bmp.Save($jpg, [Drawing.Imaging.ImageFormat]::Jp
 
 $now = [DateTimeOffset]::Now.ToUnixTimeMilliseconds(); $h = 3600000; $d = 86400000
 $mk = '[{"sec":0,"kind":"start","label":"Start"},{"sec":412.5,"kind":"incident","label":"Incident +2x"},{"sec":655,"kind":"pit","label":"Pit (lap 6)"},{"sec":780.1,"kind":"best","label":"Best lap 1:33.832 (lap 9)"},{"sec":1248,"kind":"finish","label":"Finish"}]'
-function Race($id, $ms, $state, [switch]$kept, [switch]$thumb, $best = 93.832, $type = 'Race', $track = 'Road Atlanta', $car = 'Toyota GR86', $markers = '[]') {
+function Race($id, $ms, $state, [switch]$kept, [switch]$thumb, $best = 93.832, $type = 'Race', $track = 'Road Atlanta', $car = 'Toyota GR86', $markers = '[]', $res = '') {
   $isRace = if ($type -match 'race' -and $type -notmatch 'qual|prac') { 'true' } else { 'false' }
   '{"id":"' + $id + '","track":"' + $track + '","config":"Full Course","car":"' + $car + '","type":"' + $type + '","isRace":' + $isRace + ',"startMs":' + $ms +
   ',"sec":1268,"laps":10,"counted":7,"best":' + $best + ',"bestLap":9,"mb":1101,"kept":' + ($(if ($kept) { 'true' } else { 'false' })) + ',"thumb":' + ($(if ($thumb) { 'true' } else { 'false' })) +
-  ',"state":' + $state + ',"markers":' + $markers + '}'
+  ',"state":' + $state + ',"markers":' + $markers + $res + '}'
 }
 foreach ($id in 'r1', 'r3', 'r4', 'r5', 'r6', 'p1') { Copy-Item $jpg "$tmp\thumbs\$id.jpg" }
+# H1: the results irdash sends (library.cs RaceFacts): r1 every field (P4 of 22 from P9, 2x, iR +18, 1:50.819 against PB 1:49.991),
+# r2 a new PB, r3 no result yet (no place, incidents not kept), r4 lost three places; the others send none of them (an old irdash)
 $races = @(
-  (Race 'r1' ($now - $h) '{"kind":"none"}' -kept -thumb -markers $mk),
-  (Race 'r2' ($now - $d - $h) '{"kind":"queued","pct":0}' -track 'Watkins Glen International'),
-  (Race 'r3' ($now - 2 * $d) '{"kind":"sharing","pct":41}' -thumb -track 'Road America' -car 'Porsche 718 Cayman GT4 Clubsport MR'),
-  (Race 'r4' ($now - 3 * $d) '{"kind":"shared","pct":100,"privacy":"private","url":"https://youtu.be/abc123"}' -thumb -markers $mk),
+  (Race 'r1' ($now - $h) '{"kind":"none"}' -kept -thumb -markers $mk -best 110.819 -res ',"start":9,"finish":4,"field":22,"inc":2,"pb":109.991,"pbNew":false,"ir":18'),
+  (Race 'r2' ($now - $d - $h) '{"kind":"queued","pct":0}' -track 'Watkins Glen International' -best 104.25 -res ',"start":3,"finish":3,"field":18,"inc":0,"pb":104.25,"pbNew":true,"ir":-7'),
+  (Race 'r3' ($now - 2 * $d) '{"kind":"sharing","pct":41}' -thumb -track 'Road America' -car 'Porsche 718 Cayman GT4 Clubsport MR' -res ',"start":0,"finish":0,"field":0,"inc":null,"pb":92.5,"pbNew":false,"ir":null'),
+  (Race 'r4' ($now - 3 * $d) '{"kind":"shared","pct":100,"privacy":"private","url":"https://youtu.be/abc123"}' -thumb -markers $mk -res ',"start":5,"finish":8,"field":20,"inc":6,"pb":93.832,"pbNew":true,"ir":null'),
   (Race 'r5' ($now - 4 * $d) '{"kind":"shared","pct":100,"privacy":"public","url":"https://youtu.be/def456"}' -thumb -track 'Lime Rock Park'),
   (Race 'r6' ($now - 5 * $d) ('{"kind":"queued","pct":0,"error":"YouTube''s daily limit is reached. Trying again after 9 in the morning"}') -thumb),
   (Race 'r7' ($now - 6 * $d) '{"kind":"signin","error":"Sign in to YouTube again"}' -track 'Okayama'),
@@ -123,7 +125,26 @@ $run = @'
   ok('1. pressing it sends ytsignin', cmds().join(' ') === '/api/do?c=ytsignin', cmds().join(' '));
   ok('1. a Kept race has the Kept tag, others not', !!card('r1').querySelector('.tag') && !card('r2').querySelector('.tag'));
   ok('1. best 0 says "no clean lap"', /no clean lap/.test(facts('r9')) && !/no clean lap/.test(facts('r1')));
-  ok('1. the facts line: car, minutes, laps, best, size', facts('r1') === 'Toyota GR86 · 21 min · 10 laps · best 1:33.832 · 1.1 GB', facts('r1'));
+  // H1: the result first, the best lap against the PB, no file size
+  const res = id => { const c = card(id), g = s => { const e = c.querySelector('.res ' + s); return e ? e.textContent : '(none)'; }; return c.querySelector('.res') ? [g('.pos'), g('.of'), g('.gain'), g('.inc'), g('.ir')].join(' | ') : '(no result line)'; };
+  const has = (id, s, cls) => { const e = card(id).querySelector(s); return !!e && e.classList.contains(cls); };
+  const colour = v => { const p = document.createElement('i'); p.style.color = 'var(' + v + ')'; document.body.appendChild(p); const c = getComputedStyle(p).color; p.remove(); return c; };
+  ok('1. H1 a finished race: P4 | of 22 | +5 | 2x | iR+18', res('r1') === 'P4 | of 22 | +5 | 2x | iR+18', res('r1'));
+  ok('1. H1 places gained and iR up are green', has('r1', '.gain', 'up') && has('r1', '.ir', 'up') && getComputedStyle(card('r1').querySelector('.gain')).color === colour('--gain'));
+  ok('1. H1 P is the biggest number on the card (48 px), tabular digits', getComputedStyle(card('r1').querySelector('.pos')).fontSize === '48px' && getComputedStyle(card('r1').querySelector('.res')).fontVariantNumeric === 'tabular-nums');
+  ok('1. H1 the facts line: the best lap against the PB, then the car', facts('r1') === '1:50.819PB 1:49.991 · Toyota GR86' && !has('r1', '.best', 'pb'), facts('r1'));
+  ok('1. H1 no file size and no file name on any card', cards().every(id => !/\d\s?(GB|MB)\b|\.mp4|\.ibt/.test(card(id).textContent)), cards().map(id => card(id).textContent).join(' / '));
+  ok('1. H1 a new PB: the best lap green with PB; iR down red (−7); same place as the start (0)', has('r2', '.best', 'pb') && card('r2').querySelector('.pbtag').textContent === 'PB' && !card('r2').querySelector('.pbref') &&
+    getComputedStyle(card('r2').querySelector('.best')).color === colour('--gain') && res('r2') === 'P3 | of 18 | 0 | 0x | iR−7' && has('r2', '.ir', 'down') && getComputedStyle(card('r2').querySelector('.ir')).color === colour('--loss'), res('r2') + ' / ' + facts('r2'));
+  ok('1. H1 no result yet: P– and nothing made up (no field, places, incidents or iR)', res('r3') === 'P– | (none) | (none) | (none) | (none)', res('r3'));
+  ok('1. H1 lost places: −3 in red', res('r4') === 'P8 | of 20 | −3 | 6x | (none)' && has('r4', '.gain', 'down'), res('r4'));
+  ok('1. H1 an older irdash that sends no result: P– only', res('r5') === 'P– | (none) | (none) | (none) | (none)', res('r5'));
+  click(document.querySelector('.tab[data-tab="all"]')); await sleep(50);
+  ok('1. H1 practice and qualifying: no result line; the laps instead', res('p1') === '(no result line)' && facts('p1') === '1:33.832 · 10 laps · Toyota GR86', facts('p1'));
+  click(document.querySelector('.tab[data-tab="races"]')); await sleep(50);
+  ok('1. H1 every card fits: the bottom block stays below the date row', cards().every(id => card(id).querySelector('.info').getBoundingClientRect().top >= card(id).querySelector('.top').getBoundingClientRect().bottom), cards().map(id => Math.round(card(id).querySelector('.info').getBoundingClientRect().top - card(id).querySelector('.top').getBoundingClientRect().bottom)).join(','));
+  ok('1. H1 Fmt: place, gained, inc, change', Fmt.place(4, 22) === 'P4 of 22' && Fmt.place(4) === 'P4' && Fmt.place(0, 22) === '–' && Fmt.gained(9, 4) === '+5' && Fmt.gained(2, 5) === '−3' && Fmt.gained(4, 4) === '0' && Fmt.gained(0, 5) === '–' &&
+    Fmt.inc(2) === '2x' && Fmt.inc(0) === '0x' && Fmt.inc(null) === '–' && Fmt.change(18) === '+18' && Fmt.change(-7) === '−7' && Fmt.change(null) === '–' && Fmt.change(undefined) === '–');
   ok('1. the date: Today (gold) / Yesterday', /^Today, \d\d:\d\d$/.test(card('r1').querySelector('.when').textContent) && /^Yesterday, /.test(card('r2').querySelector('.when').textContent));
   ok('1. every card has one OPEN and one tick box', cards().every(id => card(id).querySelectorAll('[data-act="open"]').length === 1 && card(id).querySelectorAll('.tick').length === 1));
   ok('1. a picture when thumb is true, the track name when not', !!card('r1').querySelector('img.pic') && !card('r2').querySelector('img') && card('r2').classList.contains('nothumb'));
@@ -219,6 +240,8 @@ $run = @'
   click(card('r1').querySelector('[data-act="open"]')); await sleep(80);
   const o = $('open');
   ok('4. OPEN shows the race over the grid', vis(o) && /Road Atlanta/.test(o.querySelector('.o-track').textContent));
+  ok('4. H1 the open card leads with the same result and the best lap against the PB; no file size', !!o.querySelector('.o-facts .res') && o.querySelector('.o-facts .res .pos').textContent === 'P4' &&
+    /Best lap 1:50\.819PB 1:49\.991 · lap 9/.test(o.textContent) && !/\d\s?(GB|MB)\b/.test(o.querySelector('.o-facts').textContent), o.querySelector('.o-facts').textContent);
   const keys = [...o.querySelectorAll('.o-keys .btn')].map(b => b.textContent);
   ok('4. five keys in one row: Watch, Share to YouTube, Talk over it, Review, Delete', keys.join('|') === 'Watch|Share to YouTube|Talk over it|Review|Delete', keys.join('|'));
   const kb = [...o.querySelectorAll('.o-keys .btn')], tops = kb.map(b => b.getBoundingClientRect().top);

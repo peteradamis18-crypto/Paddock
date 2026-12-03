@@ -122,6 +122,7 @@ namespace IRDash
                 if (want(8)) Review();
                 if (want(9)) ShareChain();
                 if (want(10)) Positions();
+                if (want(11)) Results();
             }
             catch (Exception ex) { Ok("the harness ran without an exception", false, ex.ToString()); }
             Console.WriteLine("DONE");
@@ -478,6 +479,42 @@ namespace IRDash
             RecSess ro = Recorder.LibFind("r-old");
             string so = (string)typeof(Recorder).GetMethod("SessJson", Any).Invoke(null, new object[] { ro });
             Ok("10. an old one is written with 0 (unknown), never a made-up place", so.Contains("\"start\":0,\"finish\":0,\"field\":0"));
+        }
+
+        // H1: the RACES card leads with the result: incidents, the PB of the car at the track (and whether this race set it), the vault's
+        // place and iRating change for a race whose session info gave none
+        static void Results()
+        {
+            Console.WriteLine("-- 11. the result on the card (H1)");
+            Clean();
+            double t0 = now - 5 * Day;
+            Fix(Sess, "h-old", "Practice", t0, 900, 1000, false, Lap(1, 5, 100, false, false) + "," + Lap(2, 105, 93.0, true, false), "", t0);
+            Fix(Sess, "h-race", "Race", t0 + Day, 1500, 1000, false, RaceLaps(), "{\"offset\":150.000,\"count\":2},{\"offset\":420.000,\"count\":1}", t0 + Day);
+            Fix(Sess, "h-pb", "Race", t0 + 2 * Day, 1500, 1000, false, Lap(1, 10, 100, false, false) + "," + Lap(2, 110, 92.5, true, false), "", t0 + 2 * Day);
+            Fix(Sess, "h-noinc", "Race", t0 + 3 * Day, 1500, 1000, false, RaceLaps(), "", t0 + 3 * Day);
+            Patch(Sess, "h-noinc", ",\"incidents\":[]", "");
+            // the vault's reading of h-pb's telemetry file (it starts 4 min after the video): P4 of 22, an official race worth +18.4
+            List<VSession> vs = (List<VSession>)typeof(Vault).GetField("sessions", Any).GetValue(null);
+            VSession v = new VSession(); v.Name = "h-pb.ibt"; v.Track = "Road Atlanta"; v.Type = "Race"; v.StartMs = (long)(t0 + 2 * Day + 240000);
+            v.Finished = true; v.Pos = 4; v.Field = 22; v.Official = true; v.IrDelta = 18.4;
+            lock (typeof(Vault).GetField("gate", Any).GetValue(null)) vs.Add(v);
+            Reload();
+            Dictionary<string, object> d = Parse(Library.Json());
+            Dictionary<string, Dictionary<string, object>> by = new Dictionary<string, Dictionary<string, object>>();
+            foreach (object x in (object[])d["races"]) { Dictionary<string, object> xx = x as Dictionary<string, object>; by[(string)xx["id"]] = xx; }
+            Func<string, string, string> J = delegate (string id, string k) { object o; return by.ContainsKey(id) && by[id].TryGetValue(k, out o) ? (o == null ? "null" : Convert.ToString(o, Inv)) : "(missing)"; };
+            Ok("11. incidents are the points of the race (2x + 1x = 3)", J("h-race", "inc") == "3", J("h-race", "inc"));
+            Ok("11. a race with no incident says 0", J("h-pb", "inc") == "0", J("h-pb", "inc"));
+            Ok("11. a sidecar from before incidents were kept says null (not 0)", J("h-noinc", "inc") == "null", J("h-noinc", "inc"));
+            Ok("11. the PB of the car at the track is the quickest lap of all its sessions (92.500)", J("h-race", "pb") == "92.500" && J("h-old", "pb") == "92.500", J("h-race", "pb") + " / " + J("h-old", "pb"));
+            Ok("11. a race slower than an earlier session did not set a PB", J("h-race", "pbNew") == "False", J("h-race", "pbNew"));
+            Ok("11. the race with 92.500 set a new PB", J("h-pb", "pbNew") == "True", J("h-pb", "pbNew"));
+            Ok("11. the first session of the combo set a PB too", J("h-old", "pbNew") == "True", J("h-old", "pbNew"));
+            Ok("11. the vault fills the place the session info lacked: P4 of 22", J("h-pb", "finish") == "4" && J("h-pb", "field") == "22", J("h-pb", "finish") + " of " + J("h-pb", "field"));
+            Ok("11. and the iRating change, rounded (+18)", J("h-pb", "ir") == "18", J("h-pb", "ir"));
+            Ok("11. no vault row: no iRating change (null), no place", J("h-race", "ir") == "null" && J("h-race", "finish") == "0", J("h-race", "ir") + " " + J("h-race", "finish"));
+            Ok("11. a practice never gets an iRating change", J("h-old", "ir") == "null", J("h-old", "ir"));
+            lock (typeof(Vault).GetField("gate", Any).GetValue(null)) vs.Remove(v);
         }
 
         static void Thumbnails()

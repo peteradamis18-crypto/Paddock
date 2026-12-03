@@ -21,6 +21,26 @@ namespace IRDash
     {
         sealed class Pb { public string Track = "", Config = "", Car = "", File = ""; public double Best; public DateTime When, Latest; public int Sessions; }
 
+        // H1 (RACES card, best lap against the PB): every timed session of this car at this track and layout in the career cache,
+        // {start unix ms, best lap s}. The same per car AND track rule as the PBs above (W0-6).
+        internal static List<double[]> BestsOf(string car, string track, string config)
+        {
+            List<double[]> res = new List<double[]>();
+            if (string.IsNullOrEmpty(car) || string.IsNullOrEmpty(track)) return res;
+            DateTime epoch = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            lock (gate)
+            {
+                Load();
+                foreach (Rec r in recs.Values)
+                {
+                    if (r.Best <= 0 || !string.Equals(r.Car, car, StringComparison.OrdinalIgnoreCase) || !string.Equals(r.Track, track, StringComparison.OrdinalIgnoreCase)
+                        || !string.Equals(r.Config ?? "", config ?? "", StringComparison.OrdinalIgnoreCase)) continue;
+                    res.Add(new double[] { (r.Date.ToUniversalTime() - epoch).TotalMilliseconds, r.Best });
+                }
+            }
+            return res;
+        }
+
         public static string HomeJson() { return HomeJson(true); }
 
         // full = false leaves out the hero picture and the phone block (tests\home-test.ps1 runs this over a pretend cache, with no server around)

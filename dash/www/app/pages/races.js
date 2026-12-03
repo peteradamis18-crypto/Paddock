@@ -103,16 +103,32 @@ function stateHtml(s) {
   return s.act ? '<button type="button" class="state key" data-act="signin">' + esc(s.text) + '</button>' : '<div class="state ' + s.cls + '">' + esc(s.text) + '</div>';
 }
 
-// "Toyota GR86 · 21 min · 10 laps · best 1:33.832 · 1.1 GB" (best 0 = no lap iRacing counted)
+// H1 (1000x audit, top-20 #8): a race card leads with the result, as iRacing's results and Garage61 do: "P4 of 22  +5  2x  iR +18".
+// irdash sends finish/field/start (session info, else the vault's reading of the telemetry file), inc (null = not known) and ir
+// (null = not an official rated race). Nothing known yet: "P–" and whatever else is known. Practice and qualifying have no result line.
+function resultHtml(r) {
+  if (!r.isRace) return '';
+  const gain = r.start > 0 && r.finish > 0 ? r.start - r.finish : null;
+  const bits = ['<b class="pos">' + (r.finish > 0 ? Fmt.place(r.finish) : 'P' + Fmt.none) + '</b>' + (r.finish > 0 && r.field > 0 ? '<span class="of">of ' + r.field + '</span>' : '')];
+  if (gain != null) bits.push('<span class="gain' + (gain > 0 ? ' up' : gain < 0 ? ' down' : '') + '">' + Fmt.gained(r.start, r.finish) + '</span>');
+  if (r.inc != null) bits.push('<span class="inc">' + Fmt.inc(r.inc) + '</span>');
+  if (r.ir != null) bits.push('<span class="ir' + (r.ir > 0 ? ' up' : r.ir < 0 ? ' down' : '') + '"><i>iR</i>' + Fmt.change(r.ir) + '</span>');
+  return '<div class="res">' + bits.join('') + '</div>';
+}
+// the best lap against the personal best of that car at that track: "1:50.819  PB 1:49.991"; green with a PB tag when this session set it
+// (best 0 = no lap iRacing counted)
+function lapHtml(r) {
+  if (!(r.best > 0)) return '<span class="best none">no clean lap</span>';
+  const same = r.pb > 0 && Math.abs(r.pb - r.best) < 0.0005;
+  return '<span class="best' + (r.pbNew ? ' pb' : '') + '">' + Fmt.lap(r.best) + '</span>' +
+    (r.pbNew && (same || !(r.pb > 0)) ? '<span class="pbtag">PB</span>' : r.pb > 0 && !same ? '<span class="pbref">PB ' + Fmt.lap(r.pb) + '</span>' : '');
+}
+// the card's second line: best vs PB, then the car (a practice adds its laps); no file size (housekeeping, not a racing fact)
 function facts(r) {
-  const f = [];
-  if (r.car) f.push(esc(r.car));
-  if (r.sec > 0) f.push(Fmt.dur(r.sec));
-  if (r.laps) f.push(plural(r.laps, 'lap'));
-  f.push(r.best > 0 ? 'best ' + Fmt.lap(r.best) : 'no clean lap');
-  f.push(Fmt.size((r.mb || 0) * 1048576));
-  // a fact never breaks inside itself ("1.1 GB" on one line); the line wraps only between facts
-  return f.map(x => x.replace(/ /g, '&nbsp;')).join(' · ');
+  const f = [lapHtml(r)];
+  if (!r.isRace && r.laps) f.push(plural(r.laps, 'lap').replace(/ /g, '&nbsp;'));
+  if (r.car) f.push('<span class="car">' + esc(r.car) + '</span>');
+  return f.join(' · ');
 }
 const thumbUrl = r => THUMBS ? THUMBS + encodeURIComponent(r.id) + '.jpg' : '/api/library/thumb?id=' + encodeURIComponent(r.id) + '&w=600';
 
@@ -277,6 +293,7 @@ const Races = {
         '<button type="button" class="btn gold open" data-act="open">Open</button>' +
         '<div class="info">' +
         '<div class="track">' + esc(r.track) + '</div>' +
+        resultHtml(r) +
         '<div class="facts">' + facts(r) + '</div>' +
         stateHtml(stateLine(r, false)) + '</div>' +
         '</article>' + hlCard(r);
@@ -338,8 +355,9 @@ const Races = {
           '<div class="o-track">' + esc(r.track) + '</div>' +
           (r.config ? '<div class="o-config">' + esc(r.config) + '</div>' : '') +
           '<div class="o-car">' + esc(r.car) + '</div>' +
+          resultHtml(r) +
           '<div class="o-line">' + Fmt.dur(r.sec) + ' · ' + plural(r.laps || 0, 'lap') + (r.counted ? ' · ' + r.counted + ' counted' : '') + '</div>' +
-          '<div class="o-line">' + (r.best > 0 ? 'Best lap <b>' + Fmt.lap(r.best) + '</b>' + (r.bestLap ? ' (lap ' + r.bestLap + ')' : '') : 'No clean lap') + ' · ' + Fmt.size((r.mb || 0) * 1048576) + '</div>' +
+          '<div class="o-line">' + (r.best > 0 ? 'Best lap ' + lapHtml(r) + (r.bestLap ? ' · lap ' + r.bestLap : '') : 'No clean lap') + '</div>' +
           stateHtml(s) +
           (url ? '<div class="o-link"><input id="linkField" readonly value="' + esc(url) + '" aria-label="YouTube link"><button type="button" class="btn" data-act="copy">Copy link</button></div>' : '') +
           (tl ? '<div class="o-talk"><div class="state ' + tl.cls + '">' + esc(tl.text) + '</div>' +

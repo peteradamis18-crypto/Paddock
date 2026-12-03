@@ -544,6 +544,26 @@ namespace IRDash
             return left > 0;
         }
 
+        // H1 (RACES card): the result the vault read from the telemetry file of a recorded race: the race row at the same track whose file
+        // starts nearest the video's start (the video can start up to 15 min before the file: grid and pre-race). Places and field are his
+        // class's (VaultIbt.Result); ir = the estimated iRating change, NaN unless an official race with a rated field. false = no such row.
+        public static bool RaceResult(long startMs, string track, out int pos, out int field, out double ir)
+        {
+            pos = 0; field = 0; ir = double.NaN;
+            if (startMs <= 0) return false;
+            VSession hit = null; long bestD = 900001;
+            lock (gate) foreach (VSession s in sessions)
+            {
+                if (!s.IsRace || s.StartMs <= 0 || !string.Equals(s.Track, track ?? "", StringComparison.OrdinalIgnoreCase)) continue;
+                long d = Math.Abs(s.StartMs - startMs);
+                if (d < bestD) { bestD = d; hit = s; }
+            }
+            if (hit == null || !hit.Finished) return false;
+            pos = hit.Pos; field = hit.Field;
+            if (hit.Official) ir = hit.IrDelta;
+            return true;
+        }
+
         // His incident count at the end of the race that a field log (start time startMs) belongs to, read from the telemetry file (last record) - for logs from before
         // the log kept it itself. The file is the one whose first record is nearest the log start (within 90 s); -1 = no file / not a race at its end / still being written.
         static readonly Dictionary<string, int> incCache = new Dictionary<string, int>();
