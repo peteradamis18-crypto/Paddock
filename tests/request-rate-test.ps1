@@ -2,13 +2,14 @@
 # irdash (/__stats counts every request; ports 8299 and 8297, never 8199) with the real pages in headless Chrome, 30 s each:
 #   1. HOME idle (sim off)                        ceiling 2 / s
 #   2. HOME with rig.driving true and live frames ceiling 1 / s besides the stream (and the stream asks for the race set at 15 Hz)
-#   3. Analysis open over HOME                    ceiling 2 / s (and it uses HOME's one stream)
+#   3. Analysis open over HOME                    ceiling 2 / s (and no stream of its own: one for the whole screen)
 #   4. the deck add-on idle on MAIN               ceiling 0.3 / s
 #   5. a state push reaches the page within 300 ms (pretend /__push -> the page's data.on('state') -> /__ack, both on the pretend's clock)
 # Before W0-5 (audit 10 and 11): HOME idle about 15.7 / s, driving 11.4 / s, Analysis 19-20 / s, the add-on 2.9 / s.
 #   powershell -ExecutionPolicy Bypass -File tests\request-rate-test.ps1
 . (Join-Path $PSScriptRoot 'guard.ps1')
 Assert-RigFree
+Enter-TestLock 'request-rate-test' 15 'Global\PaddockRequestRateTest'   # one at a time: its pretend ports and DevTools port are fixed
 try { [Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'BelowNormal' } catch { }
 $root = Split-Path -Parent $PSScriptRoot
 $tools = Join-Path $root 'tests\tools'
@@ -130,7 +131,10 @@ try {
     $null = Cdp-Eval ("(() => { document.querySelector('#sessHost iframe').src = 'workbench.html?id=" + [uri]::EscapeDataString($id) + "&lap=7'; return 1; })()")
     $wb = Wait-Until '(() => { try { const w = document.querySelector("#sessHost iframe").contentWindow; return !!(w.WB && w.WB.ready); } catch (e) { return false; } })()' 30
     ok 'Analysis (workbench.html) is open over HOME with its lap drawn' $wb
-    ok 'Analysis uses HOME''s connection (data is borrowed: one stream for the whole screen)' ((Cdp-Eval '(() => { const w = document.querySelector("#sessHost iframe").contentWindow; return !!(w.data && w.data.__borrowed); })()') -eq $true)
+    # W4-5 (607beb9, 2026-11-14) took app/lib/data.js out of workbench.html on purpose: nothing inside Analysis talks to irdash any more
+    # (REVIEW's review-more.js hands it the deck's commands), so there is no data object to borrow. The rule stays "no connection of
+    # its own": either no data at all or HOME's borrowed one, and no EventSource in the frame (the stream count below checks the rest).
+    ok 'Analysis opens no connection of its own (W4-5: no data.js in it, or HOME''s borrowed one)' ((Cdp-Eval '(() => { const w = document.querySelector("#sessHost iframe").contentWindow; return (!w.data || !!w.data.__borrowed) && !(w.data && w.data.es); })()') -eq $true)
     Start-Sleep -Seconds 6
     $m = Measure-Rate 8299
     $rates['Analysis open'] = $m.rate
@@ -202,8 +206,11 @@ try {
 } finally {
   Cdp-Close
   if ($pret) { Stop-Process -Id $pret.Id -Force -ErrorAction SilentlyContinue }
-  Get-Process pretend-irdash -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe } | Stop-Process -Force -ErrorAction SilentlyContinue
+  # only the pretends THIS run started (their command line names this run's own fixtures folder): matching on the exe path alone
+  # also killed shell-test's pretend when the two ran one after the other (2026-12-02: shell-test's sections 5-7 all failed)
+  Get-CimInstance Win32_Process -Filter "Name='pretend-irdash.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -and $_.CommandLine.Contains($fx) } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
   Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+  Exit-TestLock
 }
 ''
 'measured: ' + (($rates.Keys | ForEach-Object { "$_ $($rates[$_]) / s" }) -join ', ')

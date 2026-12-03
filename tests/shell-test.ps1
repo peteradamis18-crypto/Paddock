@@ -14,6 +14,9 @@
 #   powershell -ExecutionPolicy Bypass -File tests\shell-test.ps1
 . (Join-Path $PSScriptRoot 'guard.ps1')
 Assert-RigFree
+# one shell test at a time on this PC (2026-12-02: the lead's run on main and a fixer's run in a worktree overlapped on the same
+# pretend port 8341 and DevTools port 9441 and drove one page between them: Esc in RIG's nested frame and the listener count failed)
+Enter-TestLock 'shell-test' 15 'Global\PaddockShellTest'
 try { [Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'BelowNormal' } catch { }
 # a stop before the checks' own try (the pretend irdash not built or its port taken) still ends with a count line (the 2026-11-14 suite got none)
 trap { "  FAIL  the test stopped: $($_.Exception.Message)"; "shell-test: $($script:pass) ok, $($script:fail + 1) FAIL"; exit 1 }
@@ -107,7 +110,10 @@ try {
   Start-Sleep -Milliseconds 800
   Cdp-Shot (Join-Path $shots 'shell-rig.png')
   RigMore
-  ok "RIG's MORE: the Performance page in its frame (v2/perf.html?embed=1)" (Wait-Until "Shell.cur === 'rig' && $one && /v2\/perf\.html\?embed=1/.test((document.querySelector('#page iframe') || {}).src || '') && document.querySelector('#page iframe').contentDocument.readyState === 'complete'" 15) "(moves: $(Cdp-Eval 'Shell.log.join(" ")'))"
+  # the frame's DOCUMENT must be perf.html, not only its src: a new frame first holds an about:blank document that is already
+  # "complete". Under load (another test's build beside this one) the check below used to pass on that blank document, the nested
+  # frame went into it, perf.html then replaced it, and Esc and the listener count failed (2026-12-02, reproduced; no page bug)
+  ok "RIG's MORE: the Performance page in its frame (v2/perf.html?embed=1)" (Wait-Until "Shell.cur === 'rig' && $one && /v2\/perf\.html\?embed=1/.test((document.querySelector('#page iframe') || {}).src || '') && /\/v2\/perf\.html\?embed=1/.test(document.querySelector('#page iframe').contentDocument.URL) && document.querySelector('#page iframe').contentDocument.readyState === 'complete'" 15) "(moves: $(Cdp-Eval 'Shell.log.join(" ")'))"
   # inside a frame in the frame (Sessions' nested Analysis is one): Esc still reaches the shell
   $null = Cdp-Eval '(() => { Shell.msgs.length = 0; const d = document.querySelector("#page iframe").contentDocument; const n = d.createElement("iframe"); n.id = "nested"; n.srcdoc = "<p>nested</p>"; d.body.appendChild(n); return 1; })()'
   $null = Wait-Until '(() => { const n = document.querySelector("#page iframe").contentDocument.getElementById("nested"); return !!(n && n.contentDocument && n.contentDocument.readyState === "complete" && n.contentDocument.__paddockEsc); })()' 5
@@ -160,7 +166,7 @@ try {
 
   # a stale close: a frame that is not the page up now (a page that has gone, anything else) is not believed
   Door 'rig'; $null = Wait-Until "Shell.cur === 'rig' && !!document.querySelector('#page .rig .more')" 10
-  RigMore; $null = Wait-Until "Shell.cur === 'rig' && !!document.querySelector('#page iframe') && document.querySelector('#page iframe').contentDocument.readyState === 'complete'" 15
+  RigMore; $null = Wait-Until "Shell.cur === 'rig' && !!document.querySelector('#page iframe') && /\/v2\/perf\.html/.test(document.querySelector('#page iframe').contentDocument.URL) && document.querySelector('#page iframe').contentDocument.readyState === 'complete'" 15
   $null = Cdp-Eval '(() => { const s = document.createElement("iframe"); s.id = "stale"; s.srcdoc = "<script>parent.postMessage({ irdash: \"sessions-close\" }, \"*\"); parent.postMessage({ paddock: \"esc\", token: \"h-old\" }, \"*\");<\/script>"; document.body.appendChild(s); return 1; })()'
   Start-Sleep -Milliseconds 700
   ok "a stale sessions-close and an Esc with an old token are ignored: RIG stays ($(Cdp-Eval 'Shell.log.slice(-2).join(" | ")'))" ((Cdp-Eval "Shell.cur === 'rig' && Shell.log.slice(-2).join('|') === 'ignored sessions-close (not the page up now)|ignored esc (not the page up now)'") -eq $true)
@@ -400,6 +406,7 @@ try {
   Cdp-Close
   if ($pret) { Stop-Process -Id $pret.Id -Force -ErrorAction SilentlyContinue }
   Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+  Exit-TestLock
 }
 foreach ($s in 'home', 'races', 'review', 'rig', 'offline', 'kids', 'tow', 'keymsg', 'driving', 'race-forced', 'guest', 'guest-drive', 'startup') { ok "picture tests\shots\rework\shell-$s.png" (Test-Path (Join-Path $shots "shell-$s.png")) }
 "shell-test: $($script:pass) ok, $($script:fail) FAIL"
