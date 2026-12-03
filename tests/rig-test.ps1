@@ -5,6 +5,8 @@
 #   1. the ready line and the four rows: ready, one fault (deck down: the sentence + FIX), two faults (the first wins), iRacing closed or
 #      open is not a fault, a session (FIX greyed "Not while driving"), not installed (grey), the Doctor running ("Checking the rig…"),
 #      FIX asks /api/doctor/run?quiet=1 once
+#  1b. G1: Flag lights (SimHub), Wheel (Simucube Tuner), ButtKicker (HaptiConnect): each down = no "Rig ready" and its label with FIX;
+#      a wrong flag profile = a fault without FIX; all three down; deck first; not installed = grey; back = ready; labels, not sentences
 #   2. LAST RACE: the 12 Nov race (114 · 23.7 fps · lap 9, start/finish, the verdict exactly once), a smooth race (the slowest place),
 #      "still being processed" in the numbers' place, /perf failing
 #   3. QUIET PC absent / setup:false / on with four items; the nightly line present and absent
@@ -88,23 +90,24 @@ window.__run = async () => {
   // ---------------- 1. the ready line and the rows ----------------
   await use('ready');
   ok('1. ready: "Rig ready" in gold, no FIX', txt('.rg-ready .say') === 'Rig ready' && getComputedStyle(q('.rg-ready .say')).color === GOLD && q('.fix').hidden, txt('.rg-ready'));
-  ok('1. ready: the four rows in order, each a name, a dot and a word', qa('.rg-row').map(r => r.dataset.id).join() === 'iracing,deck,spotter,overlays' && qa('.rg-row').every(r => r.querySelector('.nm') && r.querySelector('.dot') && r.querySelector('.wd')), qa('.rg-row').map(r => txt(r)).join(' | '));
-  ok('1. ready: iRacing "closed" grey (not red), the other three "running" green', rowWord('iracing') === 'closed' && rowDot('iracing') === 'off' && getComputedStyle(row('iracing').querySelector('.dot')).backgroundColor !== RED &&
-    ['deck', 'spotter', 'overlays'].every(id => rowWord(id) === 'running' && getComputedStyle(row(id).querySelector('.dot')).backgroundColor === GREEN), qa('.rg-row').map(r => txt(r)).join(' | '));
+  ok('1. ready: the seven rows in order (G1: flag lights, wheel, ButtKicker after the four), each a name, a dot and a word', qa('.rg-row').map(r => r.dataset.id).join() === 'iracing,deck,spotter,overlays,flags,wheel,bk' && qa('.rg-row').every(r => r.querySelector('.nm') && r.querySelector('.dot') && r.querySelector('.wd')), qa('.rg-row').map(r => txt(r)).join(' | '));
+  ok('1. ready: iRacing "closed" grey (not red), the other six "running" green', rowWord('iracing') === 'closed' && rowDot('iracing') === 'off' && getComputedStyle(row('iracing').querySelector('.dot')).backgroundColor !== RED &&
+    ['deck', 'spotter', 'overlays', 'flags', 'wheel', 'bk'].every(id => rowWord(id) === 'running' && getComputedStyle(row(id).querySelector('.dot')).backgroundColor === GREEN), qa('.rg-row').map(r => txt(r)).join(' | '));
+  ok('1. ready: the new rows are named "Flag lights", "Wheel", "ButtKicker"', ['flags', 'wheel', 'bk'].map(id => txt(row(id).querySelector('.nm'))).join() === 'Flag lights,Wheel,ButtKicker', ['flags', 'wheel', 'bk'].map(id => txt(row(id).querySelector('.nm'))).join());
   ok('1. ready: no nightly line when the part is absent', q('.rg-night').hidden);
   look('ready', false);
   await use('deck-down');
-  ok('1. one fault: "Stream Deck is not running" with FIX (gold, pressable)', txt('.rg-ready .say') === 'Stream Deck is not running' && !q('.fix').hidden && !q('.fix').disabled && txt('.fix') === 'Fix' && getComputedStyle(q('.fix')).backgroundColor === GOLD, txt('.rg-ready'));
+  ok('1. one fault: "Stream Deck · not running" (a label, not a sentence) with FIX (gold, pressable)', txt('.rg-ready .say') === 'Stream Deck · not running' && !q('.fix').hidden && !q('.fix').disabled && txt('.fix') === 'Fix' && getComputedStyle(q('.fix')).backgroundColor === GOLD, txt('.rg-ready'));
   ok('1. one fault: the Stream Deck row says "not running" in red', rowWord('deck') === 'not running' && getComputedStyle(row('deck').querySelector('.dot')).backgroundColor === RED);
   look('one fault', true);
   q('.fix').click(); q('.fix').click(); await sleep(150);
   ok('1. FIX asks the Doctor once (/api/doctor/run?quiet=1), then the line says "Checking the rig…"', doReq().join() === '/api/doctor/run?quiet=1' && txt('.rg-ready .say') === 'Checking the rig…' && q('.fix').hidden, doReq().join(' ') + ' / ' + txt('.rg-ready'));
   await use('two-faults');
-  ok('1. two faults (Spotter and Overlays off): the first one wins, one sentence', txt('.rg-ready .say') === 'The spotter is not running' && rowWord('spotter') === 'off' && rowWord('overlays') === 'off' && qa('.fix').length === 1, txt('.rg-ready'));
+  ok('1. two faults (Spotter and Overlays off): the first one wins, one label', txt('.rg-ready .say') === 'Spotter · off' && rowWord('spotter') === 'off' && rowWord('overlays') === 'off' && qa('.fix').length === 1, txt('.rg-ready'));
   await use('iracing-open');
   ok('1. iRacing open: "open" green and still "Rig ready"', rowWord('iracing') === 'open' && rowDot('iracing') === 'ok' && txt('.rg-ready .say') === 'Rig ready');
   await use('in-session');
-  ok('1. in a session: iRacing "in a session"; the overlays fault shows, FIX greyed "Not while driving"', rowWord('iracing') === 'in a session' && txt('.rg-ready .say') === 'The overlays are not running' && q('.fix').disabled && txt('.fix') === 'Not while driving', txt('.rg-ready'));
+  ok('1. in a session: iRacing "in a session"; the overlays fault shows, FIX greyed "Not while driving"', rowWord('iracing') === 'in a session' && txt('.rg-ready .say') === 'Overlays · off' && q('.fix').disabled && txt('.fix') === 'Not while driving', txt('.rg-ready'));
   q('.fix').click(); await sleep(100);
   ok('1. in a session: pressing the greyed FIX asks nothing', doReq().length === 0, doReq().join(' '));
   await use('not-installed');
@@ -114,6 +117,32 @@ window.__run = async () => {
   // the line follows the push: deck back -> ready
   window.__push({ doctor: { running: false }, health: window.__states.ready.health }); await sleep(50);
   ok('1. a push with the deck back turns the line into "Rig ready"', txt('.rg-ready .say') === 'Rig ready');
+
+  // ---------------- 1b. G1: flag lights (SimHub), wheel (Simucube Tuner), ButtKicker (HaptiConnect) ----------------
+  const label = s => s.split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w)).length <= 4 && !/\.(?!\d)|\byou\b|\bis\b|\bare\b/i.test(s);
+  const dev = [['flags-off', 'flags', 'Flag lights · not running', 'not running', true], ['flags-profile', 'flags', 'Flag lights · wrong profile', 'wrong profile', false],
+    ['wheel-off', 'wheel', 'Wheel · not running', 'not running', true], ['bk-off', 'bk', 'ButtKicker · not running', 'not running', true]];
+  for (const [st, id, say, word, fix] of dev) {
+    await use(st);
+    ok('1b. ' + st + ': no "Rig ready"; the line is "' + say + '" (a label)', txt('.rg-ready .say') === say && q('.rg-ready').classList.contains('fault') && label(txt('.rg-ready .say')) && !/Rig ready/.test(txt('.rig')), txt('.rg-ready'));
+    ok('1b. ' + st + ': the ' + id + ' row says "' + word + '" in red, the other device rows green', rowWord(id) === word && getComputedStyle(row(id).querySelector('.dot')).backgroundColor === RED &&
+      ['flags', 'wheel', 'bk'].filter(x => x !== id).every(x => rowDot(x) === 'ok'), qa('.rg-row').map(r => txt(r)).join(' | '));
+    ok('1b. ' + st + ': ' + (fix ? 'FIX shown (the Doctor starts the app)' : 'no FIX (the Doctor never changes SimHub\'s settings)'), fix ? !q('.fix').hidden && !q('.fix').disabled : q('.fix').hidden, txt('.rg-ready'));
+    look(st, fix);
+  }
+  await use('flags-off'); q('.fix').click(); await sleep(150);
+  ok('1b. flags-off: FIX asks the Doctor once (/api/doctor/run?quiet=1), nothing else', doReq().join() === '/api/doctor/run?quiet=1', doReq().join(' '));
+  await use('devices-off');
+  ok('1b. all three device apps down: the flag lights come first ("Flag lights · not running"), all three rows red', txt('.rg-ready .say') === 'Flag lights · not running' && ['flags', 'wheel', 'bk'].every(x => rowDot(x) === 'bad'), txt('.rg-ready') + ' / ' + qa('.rg-row').map(r => txt(r)).join(' | '));
+  look('devices-off', true);
+  await use('deck-and-bk');
+  ok('1b. deck down and the ButtKicker app off: the deck wins', txt('.rg-ready .say') === 'Stream Deck · not running' && rowDot('bk') === 'bad');
+  await use('devices-absent');
+  ok('1b. the device apps not installed: grey "not installed", not a fault, "Rig ready"', ['flags', 'wheel', 'bk'].every(x => rowWord(x) === 'not installed' && rowDot(x) === 'off') && txt('.rg-ready .say') === 'Rig ready', qa('.rg-row').map(r => txt(r)).join(' | '));
+  await use('bk-off');
+  window.__push({ health: window.__states.ready.health }); await sleep(50);
+  ok('1b. a push with the ButtKicker app back turns the line into "Rig ready"', txt('.rg-ready .say') === 'Rig ready' && rowDot('bk') === 'ok');
+  ok('1b. every row word on every state is a label (no sentence)', qa('.rg-row .wd').every(e => label(txt(e))), qa('.rg-row .wd').map(txt).join(' | '));
 
   // ---------------- 2. LAST RACE ----------------
   await use('ready', 'perf-12nov');
@@ -205,7 +234,10 @@ window.__run = async () => {
   ok('8. nextMode / nextFan follow the deck\'s order and wrap', M.nextMode(2) === 'auto' && M.nextMode(4) === 'cool' && M.nextFan(102) === 'low' && M.nextFan(80) === 'auto');
   ok('8. verdict: a named cause becomes its own short line "Likely: Coach Dave Delta"', (() => { const v = M.verdict({ worst: 23.7, freeze: { lap: 9, pct: 0.986, secs: 4 }, text: 'Lap 9, start/finish: the picture froze for 4 s (worst second 23.7 fps). Likely cause: Coach Dave Delta (3× its usual CPU).' }); return v.head === 'FROZE 4 s · lap 9 · start/finish · 23.7 fps' && v.cause === 'Likely: Coach Dave Delta'; })());
   ok('8. verdict: the processor the limit = "CPU LIMIT · CPU 91 %"; nothing known = no line', M.verdict({ verdict: 'cpu', gpu: 60, cpu: 91 }).head === 'CPU LIMIT · CPU 91 %' && M.verdict({ verdict: 'close' }) === null);
-  ok('8. ready: deck down wins over spotter off', M.ready({ apps: [{ id: 'deck', state: 'down' }, { id: 'cc', state: 'off' }] }).text === 'Stream Deck is not running');
+  ok('8. ready: deck down wins over spotter off', M.ready({ apps: [{ id: 'deck', state: 'down' }, { id: 'cc', state: 'off' }] }).text === 'Stream Deck · not running');
+  ok('8. ready (G1): the ButtKicker app off alone is a fault "ButtKicker · not running" with FIX', (() => { const r = M.ready({ apps: [{ id: 'deck', state: 'ok' }, { id: 'bk', name: 'ButtKicker', state: 'off', why: 'not running' }] }); return r.kind === 'fault' && r.text === 'ButtKicker · not running' && r.fix === true; })());
+  ok('8. ready (G1): a wrong flag profile is a fault without FIX', (() => { const r = M.ready({ apps: [{ id: 'deck', state: 'ok' }, { id: 'simhub', state: 'profile', why: 'wrong profile' }] }); return r.kind === 'fault' && r.text === 'Flag lights · wrong profile' && r.fix === false; })());
+  ok('8. ready (G1): the device apps not installed (irdash leaves them out) is not a fault', M.ready({ apps: [{ id: 'deck', state: 'ok' }] }).kind === 'ready');
   out.push('DONE');
   const o = document.getElementById('out'); o.textContent = out.join('\n'); o.hidden = false;
 };
@@ -251,7 +283,13 @@ $shotsList = @(
   @('ac-off', "window.__setup = { state: 'ac-off', perf: 'perf-12nov', online: true, opts: {} };"),
   @('offline', "window.__setup = { state: 'deck-down', perf: 'perf-12nov', online: false, opts: {} };"),
   @('offline-stale', "window.__setup = { state: 'ready', perf: 'perf-12nov', online: true, opts: {}, stale: true };"),
-  @('more', "window.__setup = { state: 'ready', perf: 'perf-12nov', online: true, opts: { screen: 'more' } };"))
+  @('more', "window.__setup = { state: 'ready', perf: 'perf-12nov', online: true, opts: { screen: 'more' } };"),
+  @('flags-off', "window.__setup = { state: 'flags-off', perf: 'perf-12nov', online: true, opts: {} };"),
+  @('flags-profile', "window.__setup = { state: 'flags-profile', perf: 'perf-12nov', online: true, opts: {} };"),
+  @('wheel-off', "window.__setup = { state: 'wheel-off', perf: 'perf-12nov', online: true, opts: {} };"),
+  @('bk-off', "window.__setup = { state: 'bk-off', perf: 'perf-12nov', online: true, opts: {} };"),
+  @('devices-off', "window.__setup = { state: 'devices-off', perf: 'perf-12nov', online: true, opts: {} };"),
+  @('devices-absent', "window.__setup = { state: 'devices-absent', perf: 'perf-12nov', online: true, opts: {} };"))
 Add-Type -AssemblyName System.Drawing
 foreach ($s in $shotsList) {
   $png = Join-Path $shots ('rig-' + $s[0] + '.png'); Remove-Item $png -ErrorAction SilentlyContinue
@@ -262,6 +300,23 @@ foreach ($s in $shotsList) {
     if ($w -eq 1920 -and $h -eq 1080) { $pass++; "  ok    picture ($w x $h): $png" } else { $fail++; "  FAIL  picture $png is $w x $h, not 1920 x 1080" }
   } else { $fail++; "  FAIL  no picture for $($s[0])" }
 }
+# G1 contact sheet: ready and the device-app states side by side, each labelled with its state (tests\shots\rework\rig-g1-sheet.png)
+$sheetNames = @('ready', 'flags-off', 'flags-profile', 'wheel-off', 'bk-off', 'devices-off', 'devices-absent', 'one-fault')
+$sheet = Join-Path $shots 'rig-g1-sheet.png'; Remove-Item $sheet -ErrorAction SilentlyContinue
+try {
+  $tw = 960; $th = 540; $cols = 2; $rowsN = [Math]::Ceiling($sheetNames.Count / $cols)
+  $bmp = New-Object Drawing.Bitmap ($tw * $cols), (($th + 40) * $rowsN)
+  $g = [Drawing.Graphics]::FromImage($bmp); $g.Clear([Drawing.Color]::Black); $g.InterpolationMode = 'HighQualityBicubic'
+  $font = New-Object Drawing.Font 'Segoe UI', 18; $brush = [Drawing.Brushes]::White
+  for ($i = 0; $i -lt $sheetNames.Count; $i++) {
+    $f = Join-Path $shots ('rig-' + $sheetNames[$i] + '.png'); if (-not (Test-Path $f)) { continue }
+    $x = ($i % $cols) * $tw; $y = [Math]::Floor($i / $cols) * ($th + 40)
+    $img = [Drawing.Image]::FromFile($f); $g.DrawImage($img, $x, $y + 40, $tw, $th); $img.Dispose()
+    $g.DrawString($sheetNames[$i], $font, $brush, $x + 8, $y + 6)
+  }
+  $g.Dispose(); $bmp.Save($sheet); $bmp.Dispose()
+} catch { }
+if (Test-Path $sheet) { $pass++; "  ok    G1 contact sheet: $sheet" } else { $fail++; "  FAIL  no G1 contact sheet" }
 Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
 "$pass passed, $fail failed."
 if ($fail -gt 0 -or $pass -eq 0) { exit 1 }

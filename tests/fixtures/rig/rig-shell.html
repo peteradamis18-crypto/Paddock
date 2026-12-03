@@ -6,8 +6,12 @@
 <script>
 window.__fx = { /*FX*/ };
 // the state parts, as irdash pushes them (names and shapes from evidence 17 and the card's contracts)
-const H = (deck, cc, ov, ui, sim) => ({ apps: [{ id: 'deck', name: 'Stream Deck', state: deck }, { id: 'ui', name: 'iRacing UI', state: ui || 'off' }, { id: 'sim', name: 'Sim', state: sim || 'off' }]
-  .concat(cc ? [{ id: 'cc', name: 'CrewChief', state: cc }] : []).concat(ov ? [{ id: 'overlays', name: 'Overlays', state: ov }] : []), events: [] });
+// G1: the device apps as irdash's rigapps.cs lists them ({ id, name, state: ok|off|profile, why }); dev = { simhub: [state, why], ... },
+// null = the app is not installed (irdash leaves it out). Absent dev = all three running.
+const DEVN = { simhub: 'Flag lights', wheel: 'Wheel', bk: 'ButtKicker' };
+const DEV = d => ['simhub', 'wheel', 'bk'].filter(k => !d || d[k] !== null).map(k => { const v = (d && d[k]) || ['ok', 'running']; return Object.assign({ id: k, name: DEVN[k], state: v[0], why: v[1] }, k === 'simhub' ? { profile: v[0] === 'profile' ? 'other' : 'ok' } : {}); });
+const H = (deck, cc, ov, ui, sim, dev) => ({ apps: [{ id: 'deck', name: 'Stream Deck', state: deck }, { id: 'ui', name: 'iRacing UI', state: ui || 'off' }, { id: 'sim', name: 'Sim', state: sim || 'off' }]
+  .concat(cc ? [{ id: 'cc', name: 'CrewChief', state: cc }] : []).concat(ov ? [{ id: 'overlays', name: 'Overlays', state: ov }] : []).concat(DEV(dev)), events: [] });
 const SET = { startupSound: true, mic: '', mics: [{ name: 'Headset (Arctis 7P+)', default: true }, { name: 'Microphone (Realtek USB2.0 Audio)', default: false }] };
 const AC = { connected: true, read: true, on: true, mode: 2, fan: 102, target_c: 22, target_f: 72, room_f: 75, auto: true, paused: false, on_above_f: 76, off_below_f: 72, busy: false, age: 3 };
 const QUIET = { setup: true, on: true, since: 1794590000000, say: 'Quiet while you race: Windows Update, search and OneDrive paused.',
@@ -23,6 +27,14 @@ window.__states = {
   'quiet-on': { health: H('ok', 'ok', 'ok'), doctor: { running: false }, rig: {}, settings: SET, ac: AC, quiet: QUIET, nightly: { at: '2026-11-14T03:00:00', text: 'Rig check 03:00: all good', ok: true } },
   'quiet-off': { health: H('ok', 'ok', 'ok'), doctor: { running: false }, rig: {}, settings: SET, ac: AC, quiet: { setup: false } },
   'ac-off': { health: H('ok', 'ok', 'ok'), doctor: { running: false }, rig: {}, settings: SET, ac: { connected: false } },
+  // G1: the device apps
+  'flags-off': { health: H('ok', 'ok', 'ok', 'ok', 'off', { simhub: ['off', 'not running'] }), doctor: { running: false }, rig: {}, settings: SET, ac: AC },
+  'flags-profile': { health: H('ok', 'ok', 'ok', 'ok', 'off', { simhub: ['profile', 'wrong profile'] }), doctor: { running: false }, rig: {}, settings: SET, ac: AC },
+  'wheel-off': { health: H('ok', 'ok', 'ok', 'ok', 'off', { wheel: ['off', 'not running'] }), doctor: { running: false }, rig: {}, settings: SET, ac: AC },
+  'bk-off': { health: H('ok', 'ok', 'ok', 'ok', 'off', { bk: ['off', 'not running'] }), doctor: { running: false }, rig: {}, settings: SET, ac: AC },
+  'devices-off': { health: H('ok', 'ok', 'ok', 'ok', 'off', { simhub: ['off', 'not running'], wheel: ['off', 'not running'], bk: ['off', 'not running'] }), doctor: { running: false }, rig: {}, settings: SET, ac: AC },
+  'deck-and-bk': { health: H('down', 'ok', 'ok', 'ok', 'off', { bk: ['off', 'not running'] }), doctor: { running: false }, rig: {}, settings: SET, ac: AC },
+  'devices-absent': { health: H('ok', 'ok', 'ok', 'ok', 'off', { simhub: null, wheel: null, bk: null }), doctor: { running: false }, rig: {}, settings: SET, ac: AC },
 };
 window.__setup = { state: 'ready', perf: 'perf-12nov', online: true, opts: {} };
 /*SETUP*/

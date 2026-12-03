@@ -1,7 +1,8 @@
 /* RIG (W5-1, docs/rework/PLAN.md 4.5): a car's single warning line, not a console. One screen in the shell:
-     1. the ready line: "Rig ready" (gold) or ONE sentence for the first fault (Stream Deck, then Spotter, then Overlays) with FIX
+     1. the ready line: "Rig ready" (gold) or ONE label for the first fault ("Flag lights · not running", order in DRIVE) with FIX
         (the Doctor's own fix, /api/doctor/run?quiet=1); "Checking the rig…" while the Doctor runs (its part says running)
-     2. four rows: iRacing (closed is never a fault), Stream Deck, Spotter, Overlays (the "health" part = /health's apps)
+     2. seven rows: iRacing (closed is never a fault), Stream Deck, Spotter, Overlays, and (G1) Flag lights, Wheel, ButtKicker
+        (the "health" part = /health's apps)
         and, small under them, last night's self-check (the "nightly" part, W5-4; nothing when it is absent)
      3. LAST RACE in three numbers from /perf: average fps, the worst second with its lap and place, the verdict sentence ONCE
      4. QUIET PC (the "quiet" part, W5-2), 5. the AC (the "ac" part, the deck's same /api/do?c=ac* presses),
@@ -40,16 +41,30 @@ export function rows(h) {
   out.push(one('deck', 'deck', 'Stream Deck', 'running', 'not running'));
   out.push(one('spotter', 'cc', 'Spotter', 'running', 'off'));
   out.push(one('overlays', 'overlays', 'Overlays', 'running', 'off'));
+  // G1: the device apps (irdash rigapps.cs): SimHub drives the DF-8 flag lights ("profile" = SimHub up but another flag profile saved),
+  // Simucube Tuner the wheel, HaptiConnect the ButtKicker. irdash's own 2-3 words ("why") are the row's word.
+  const dev = (id, key, name) => {
+    const a = app(h, key), r = one(id, key, name, 'running', 'not running');
+    if (a && a.state !== 'ok' && a.why) r.word = a.why;
+    return r;
+  };
+  out.push(dev('flags', 'simhub', 'Flag lights'));
+  out.push(dev('wheel', 'wheel', 'Wheel'));
+  out.push(dev('bk', 'bk', 'ButtKicker'));
   return out;
 }
 
-// the ready line: { kind: ready|fault|checking|wait, text }; the first fault wins (Stream Deck, Spotter, Overlays)
+// the ready line: { kind: ready|fault|checking|wait, text, id, fix }; labels, not sentences: "Stream Deck · not running".
+// "Rig ready" only when every row that matters for driving is up; the first fault wins (deck, spotter, overlays, flags, wheel,
+// ButtKicker). A wrong flag profile has no FIX: the Doctor never changes SimHub's settings (Peter picks it in SimHub).
+const DRIVE = ['deck', 'spotter', 'overlays', 'flags', 'wheel', 'bk'];
 export function ready(h, doctor) {
   if (doctor && doctor.running) return { kind: 'checking', text: 'Checking the rig…' };
   if (!h || !h.apps) return { kind: 'wait', text: 'Looking at the rig…' };
-  const words = { deck: 'Stream Deck is not running', spotter: 'The spotter is not running', overlays: 'The overlays are not running' };
-  const bad = rows(h).find(r => r.dot === 'bad' && words[r.id]);
-  return bad ? { kind: 'fault', text: words[bad.id], id: bad.id } : { kind: 'ready', text: 'Rig ready' };
+  const all = rows(h), bad = DRIVE.map(id => all.find(r => r.id === id)).find(r => r && r.dot === 'bad');
+  if (!bad) return { kind: 'ready', text: 'Rig ready' };
+  const a = app(h, bad.id === 'flags' ? 'simhub' : bad.id);
+  return { kind: 'fault', text: bad.name + DOT + bad.word, id: bad.id, fix: !(a && a.state === 'profile') };
 }
 
 // where on the lap a fraction is, in the black box's words (blackbox.cs Place, without the corner list)
@@ -198,7 +213,7 @@ const R = {
     const r = ready(R.st.health, R.st.doctor), box = R.$('.rg-ready'), b = R.$('.fix'), rig = R.st.rig || {};
     box.className = 'rg-ready ' + r.kind; box.dataset.fault = r.id || '';
     R.$('.rg-ready .say').textContent = r.text;
-    b.hidden = r.kind !== 'fault';
+    b.hidden = r.kind !== 'fault' || r.fix === false;
     const why = rig.driving || rig.sessionOn ? 'Not while driving' : '';      // the Doctor refuses for the whole session (doctor.cs Run)
     b.textContent = why || 'Fix';
     b.disabled = !!why || R.stale || !!R.inFlight.fix;
