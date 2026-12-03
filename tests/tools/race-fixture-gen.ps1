@@ -84,7 +84,7 @@ function Build($o) {
     $g = 0.0
     for ($k = 0; $k -lt $list.Count; $k++) {
       $car = $list[$k]; $car.cp = $k + 1
-      if ($k -gt 0) { $g += 0.31 + (Rnd) * 2.3 }
+      if ($k -gt 0) { $g += (0.31 + (Rnd) * 2.3) * $(if ($o.spread) { [double]$o.spread } else { 1.0 }) }
       $car.g = $g
     }
     if ($c -eq $myCls -and $o.lapped) {
@@ -193,10 +193,10 @@ function Build($o) {
 # ---------------- the fixtures ----------------
 $single = @{ '4083' = 30.62 }
 $specs = [ordered]@{
-  'race-green'       = @{ sess = 'session-single'; mode = 'race'; lead = $single; mePos = 4; lapped = @{ 18 = -0.512; 19 = 0.873 }; lastIsBest = $true; delta = -0.342; grid = 7; seed = 11 }
-  'race-short'       = @{ sess = 'session-single'; mode = 'race'; lead = $single; mePos = 4; lapped = @{ 18 = -0.512; 19 = 0.873 }; lastIsBest = $false; delta = 0.187; grid = 4; seed = 11 }
-  'race-save'        = @{ sess = 'session-single'; mode = 'race'; lead = $single; mePos = 4; lapped = @{ 18 = -0.512; 19 = 0.873 }; lastIsBest = $false; delta = -0.064; grid = 3; seed = 11 }
-  'race-restale'     = @{ sess = 'session-single'; mode = 'race'; lead = $single; mePos = 4; lapped = @{ 18 = -0.512; 19 = 0.873 }; lastIsBest = $false; delta = 0.951; grid = 5; seed = 11 }
+  'race-green'       = @{ sess = 'session-single'; mode = 'race'; lead = $single; mePos = 4; spread = 2; lapped = @{ 18 = -0.512; 19 = 0.873 }; lastIsBest = $true; delta = -0.342; grid = 7; seed = 11 }
+  'race-short'       = @{ sess = 'session-single'; mode = 'race'; lead = $single; mePos = 4; spread = 2; lapped = @{ 18 = -0.512; 19 = 0.873 }; lastIsBest = $false; delta = 0.187; grid = 4; seed = 11 }
+  'race-save'        = @{ sess = 'session-single'; mode = 'race'; lead = $single; mePos = 4; spread = 2; lapped = @{ 18 = -0.512; 19 = 0.873 }; lastIsBest = $false; delta = -0.064; grid = 3; seed = 11 }
+  'race-restale'     = @{ sess = 'session-single'; mode = 'race'; lead = $single; mePos = 4; spread = 2; lapped = @{ 18 = -0.512; 19 = 0.873 }; lastIsBest = $false; delta = 0.951; grid = 5; seed = 11 }
   'race-measuring'   = @{ sess = 'session-single'; mode = 'race'; lead = @{ '4083' = 1.68 }; mePos = 6; lastIsBest = $true; delta = 0.084; grid = 6; seed = 23 }
   'race-caution'     = @{ sess = 'session-single'; mode = 'race'; lead = @{ '4083' = 32.55 }; mePos = 4; chips = @{ 3 = 'PIT'; 7 = 'PIT' }; lastIsBest = $false; delta = $null; grid = 7; seed = 31 }
   'race-pit'         = @{ sess = 'session-single'; mode = 'race'; lead = @{ '4083' = 33.58 }; mePos = 4; meChip = 'PIT'; lastIsBest = $false; delta = $null; grid = 7; seed = 41 }
@@ -206,7 +206,7 @@ $specs = [ordered]@{
   'race-timed'       = @{ sess = 'session-single'; mode = 'race'; lead = @{ '4083' = 11.66 }; mePos = 4; lastIsBest = $false; pb = 0.214; delta = -0.126; grid = 9; seed = 53 }
   'race-practice'    = @{ sess = 'session-single'; mode = 'practice'; lead = @{ '4083' = 8.9 }; mePos = 6; lastIsBest = $false; delta = 0.233; grid = $null; seed = 61 }
   'race-qualifying'  = @{ sess = 'session-single'; mode = 'practice'; lead = @{ '4083' = 1.9 }; mePos = 3; lastIsBest = $true; delta = -0.051; grid = $null; seed = 67 }
-  'race-multiclass'  = @{ sess = 'session-multi3'; mode = 'race'; lead = @{ '4074' = 33.31; '2523' = 31.98; '4083' = 30.62 }; mePos = 5; lapped = @{ 11 = -1.204; 12 = 2.331 }; align = @{ '4074' = @(2, 1.642); '2523' = @(4, -2.118) }; meFastest = $true; lastIsBest = $true; pb = 0.318; delta = -0.207; grid = 7; seed = 71 }
+  'race-multiclass'  = @{ sess = 'session-multi3'; mode = 'race'; lead = @{ '4074' = 33.31; '2523' = 31.98; '4083' = 30.62 }; mePos = 5; lapped = @{ 11 = -1.204; 12 = 2.331 }; align = @{ '4074' = @(2, 1.642); '2523' = @(4, -2.118) }; spread = 3.2; meFastest = $true; lastIsBest = $true; pb = 0.318; delta = -0.207; grid = 7; seed = 71 }
   'race-pit-rejoin-multi' = @{ sess = 'session-multi'; mode = 'race'; lead = @{ '4083' = 33.58; '4084' = 32.71 }; mePos = 9; meChip = 'PIT'; lastIsBest = $false; delta = $null; grid = 10; rejoin = 10; seed = 79 }
   'race-unknown'     = @{ sess = 'session-single'; mode = 'unknown'; lead = @{ '4083' = 0.31 }; mePos = 7; lastIsBest = $true; delta = $null; grid = 7; seed = 83; base = 'race-measuring' }
   'race-chips'       = @{ sess = 'session-single'; mode = 'race'; lead = @{ '4083' = 30.62 }; mePos = 8; chips = @{ 6 = 'OUT'; 7 = 'OFF'; 9 = 'PIT'; 11 = 'TOW'; 16 = 'DC' }; lapped = @{ 19 = -1.87 }; lastIsBest = $false; delta = 0.415; grid = 8; seed = 89; base = 'race-green' }
