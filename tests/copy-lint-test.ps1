@@ -8,7 +8,7 @@
 # Every visible text node on the page is collected while it runs, and:
 #   1. no text node has more than 3 words, except a driver's or a class's name (a word = a token with a letter or a digit)
 #   2. no full stop (a "." not followed by a digit: 1:33.832 is a number), no "you", "your", "will" or "please" outside a name
-#   3. the fuel line is one of: FUEL 12.3 L · 8.1 LAPS · +1.8 | FUEL 2/3 LAPS | PIT · 12.3 L | PIT NOW · 24 L · HAVE 22 L
+#   3. the fuel chip in the strip (1000x, PLAN 2 zone A) is one of: FUEL 22.5 L · 8.1 LAPS | FUEL 22.5 L | FUEL | PIT · 24 L
 #      (GAL in place of L when his iRacing is set to imperial)
 #   4. the lint bites: the old sentences are caught
 # Every word the page showed is written to tests\last\race-words.txt.
@@ -39,7 +39,8 @@ $lint = @'
 (function () {
   window.__seen = {}; window.__fuel = {};
   // a name may be longer than 3 words or end in "." (iRacing's names; shortName cuts a long one with "."): car rows, the gap cells, the class header
-  var isName = function (el) { return !!(el.closest('.row:not(.ghost):not(.empty-row):not(.lapr):not(.head):not(.cut) .nm') || el.closest('.g-who') || el.closest('#bOneS') || el.closest('.row.head .p')); };
+  // (1000x: the standings rows, the relative rows, the class header)
+  var isName = function (el) { return !!(el.closest('.row:not(.ghost):not(.empty-row):not(.head):not(.gap) .nm') || el.closest('.rr .nm') || el.closest('.row.head .p')); };
   window.__words = function (t) { return t.split(/\s+/).filter(function (w) { return /[A-Za-z0-9]/.test(w); }); };
   window.__bad = function (t, name) {
     var why = [];
@@ -59,7 +60,7 @@ $lint = @'
       var name = isName(el), key = (name ? 'name:' : '') + t;
       if (!__seen[key]) __seen[key] = { t: t, name: name, why: __bad(t, name), where: (el.id || el.className || el.tagName) };
     }
-    var f = document.getElementById('cFuel'); if (f && vis(f)) __fuel[f.innerText.replace(/\s+/g, ' ').trim()] = 1;
+    var f = document.getElementById('aFuel'); if (f && vis(f)) __fuel[f.innerText.replace(/\s+/g, ' ').trim()] = 1;
   }, 100);
 })();
 '@
@@ -70,24 +71,18 @@ try {
 
   Section 'A. every fixture state, every flag, no data, frozen'
   $null = Cdp 'Page.navigate' @{ url = $page }
-  $up = $false; for ($i = 0; $i -lt 40; $i++) { Start-Sleep -Milliseconds 150; if ((Cdp-Eval '!!(window.RacePage && RacePage.slots.length && window.__seen)') -eq $true) { $up = $true; break } }
+  $up = $false; for ($i = 0; $i -lt 40; $i++) { Start-Sleep -Milliseconds 150; if ((Cdp-Eval '!!(window.RacePage && RacePage.eSlots.length && window.__seen)') -eq $true) { $up = $true; break } }
   ok 'race.html started with the stand-in data.js and the collector' $up
   Start-Sleep -Milliseconds 600                      # no data first
-  $states = @(
-    "__push({ session: __fx['session-single'], race: __fx['race-green'] }); __run({ mePos: 4 });",
-    "__push({ race: __fx['race-short'] });", "__push({ race: __fx['race-save'] });", "__push({ race: __fx['race-measuring'] });", "__push({ race: __fx['race-restale'] });",
-    "__push({ race: __fx['race-caution'] }); __run({ mePos: 4, lap: 33, pit: [3, 6] });",
-    "__push({ race: __fx['race-pit'] }); __run({ mePos: 4, lap: 34, pit: [2] });",
-    "__push({ race: __fx['race-pit-rejoin'] }); __run({ mePos: 4, lap: 34, pit: [2] });",
-    "__push({ race: __fx['race-pit-rejoin-far'] }); __run({ mePos: 15, lap: 34, pit: [2] });",
-    "__push({ race: __fx['race-gallons'] }); __run({ mePos: 4, lap: 34, pit: [2] });",
-    "__run({ mePos: 6, lap: 10, lc: 9, sessNum: 0, timeRemain: 1214.5 }); __push({ race: __fx['race-practice'] }); RacePage.laps = [];",
-    "RacePage.laps = [{n:5,t:94.863,dirty:false},{n:6,t:93.919,dirty:false},{n:7,t:94.933,dirty:true}];",
-    "__run({ mePos: 3, lap: 2, lc: 1, sessNum: 1, timeRemain: 252 }); __push({ race: __fx['race-qualifying'] }); RacePage.laps = [{n:1,t:93.512,dirty:false}];",
-    "__push({ race: __fx['race-timed'] }); __run({ mePos: 4, lap: 12, timeRemain: 1330 });",
-    "__push({ session: __fx['session-multi'], race: __fx['race-multiclass'] }); __run({ mePos: 18, multi: true });",
-    "__push({ race: __fx['race-pit-rejoin-multi'] }); __run({ mePos: 18, multi: true, pit: [2] });",
-    "__push({ session: __fx['session-single'], race: __fx['race-green'] }); __run({ mePos: 1 });")
+  # every fixture (1000x: the frames come from the pushed race part's board and _track, tests\tools\race-stub.js)
+  $states = @("__push({ session: __fx['session-single'], race: __fx['race-green'] }); __run({});")
+  foreach ($n in 'short', 'save', 'measuring', 'restale', 'caution', 'pit', 'pit-rejoin', 'pit-rejoin-far', 'gallons', 'unknown', 'chips') { $states += "__push({ race: __fx['race-$n'] }); __run({});" }
+  $states += "__push({ race: __fx['race-practice'] }); __run({ sessNum: 0, timeRemain: 1214.5 });"
+  $states += "__push({ race: __fx['race-qualifying'] }); __run({ sessNum: 1, timeRemain: 252 });"
+  $states += "__push({ race: __fx['race-timed'] }); __run({ timeRemain: 1330 });"
+  $states += "__push({ session: __fx['session-multi3'], race: __fx['race-multiclass'] }); __run({});"
+  $states += "__push({ session: __fx['session-multi'], race: __fx['race-pit-rejoin-multi'] }); __run({});"
+  $states += "__push({ session: __fx['session-single'] }); __live('race-green', { wobble: 0.6, rate: 20 }); __run({ wobble: 0.4, rate: 20, move: true });"
   foreach ($s in $states) { $null = Cdp-Eval ($s + ' 1'); Start-Sleep -Milliseconds 700 }
   foreach ($fl in 'black', 'orange', 'warning', 'checkered', 'red', 'yellow', 'blue', 'white', 'green') {
     $null = Cdp-Eval "window.__flag = '$fl'; 1"; Start-Sleep -Milliseconds 450; $null = Cdp-Eval "window.__flag = ''; 1"; Start-Sleep -Milliseconds 300
@@ -120,7 +115,8 @@ try {
   $seen = Cdp-Json 'Object.keys(__seen).map(k => __seen[k])'
   $bad = @($seen | Where-Object { @($_.why).Count -gt 0 })
   ok "1-2. no sentence: nothing over 3 words outside a name, no full stop, no you / your / will / please ($(@($seen).Count) texts)" ($bad.Count -eq 0) (($bad | ForEach-Object { "'$($_.t)' [$($_.where)]: $(@($_.why) -join ', ')" }) -join '; ')
-  $fuelRx = '^FUEL( \d+(\.\d)? (L|GAL))?( · \d+(\.\d)? LAPS)?( · [+−]\d+(\.\d)?)?$|^FUEL \d/3 LAPS$|^PIT · \d+(\.\d)? (L|GAL)$|^PIT NOW · \d+ (L|GAL) · HAVE \d+ (L|GAL)$'
+  # 1000x: the fuel chip in the strip: FUEL 22.5 L · 8.1 LAPS | FUEL 22.5 L (measuring) | FUEL (nothing yet) | PIT · 24 L (stop now: litres to add)
+  $fuelRx = '^FUEL( \d+\.\d (L|GAL))?( · \d+\.\d LAPS)?$|^PIT · \d+ (L|GAL)$'
   $fuel = @((Cdp-Json 'Object.keys(__fuel)'))
   $badF = @($fuel | Where-Object { $_ -cnotmatch $fuelRx })
   $shapes = @($fuel | ForEach-Object { $_ -replace '\d+(\.\d)?', 'n' } | Select-Object -Unique)
@@ -135,7 +131,11 @@ try {
   $caught = Cdp-Json ("(" + ($old | ConvertTo-Json -Compress) + ").map(t => __bad(t, false).length > 0)")
   ok "the old sentences are caught ($(@($caught | Where-Object { $_ }).Count) of $($old.Count))" (@($caught | Where-Object { $_ }).Count -eq $old.Count)
   ok 'a driver name and a lap time pass (Mcgillivray, 1:33.832, 4x / 17)' ((Cdp-Eval "__bad('Mcgillivray', true).length + __bad('1:33.832', false).length + __bad('4x / 17', false).length") -eq 0)
-  ok 'the fuel rule catches the old fuel words' ('23.8 laps of fuel · ~14 to go' -cnotmatch $fuelRx -and 'FUEL 55.0 L · 23.8 LAPS · +2.8' -cmatch $fuelRx)
+  ok 'the fuel rule catches the old fuel words and shapes' ('23.8 laps of fuel · ~14 to go' -cnotmatch $fuelRx -and 'PIT NOW · 24 L · HAVE 22 L' -cnotmatch $fuelRx -and 'FUEL 55.0 L · 23.8 LAPS · +2.8' -cnotmatch $fuelRx -and 'FUEL 55.0 L · 23.8 LAPS' -cmatch $fuelRx -and 'PIT · 24 L' -cmatch $fuelRx)
+  # the 1000x labels (PLAN 2): each passes the 3-word / no-full-stop rule
+  $new = @('LAP', '/52', '~6 TO GO', 'CLASS P5', 'LIMITER OFF', 'Rejoin P7', 'No data 12s', 'Last', 'Gap', 'Int', 'Best', 'PB', 'S1', '+1L', ([string][char]0x25B2 + '2'), '+12.407', ([string][char]0x2212 + '0.842'), '1:50.819', '23.412', '1:12.4', ([string][char]0xB1 + '0'), 'GT3 · 12')
+  $passN = Cdp-Json ("(" + ($new | ConvertTo-Json -Compress) + ").filter(t => __bad(t, false).length > 0)")
+  ok "the new labels and number shapes pass ($($new.Count))" (@($passN).Count -eq 0) (@($passN) -join ', ')
 } catch {
   $script:fail++; "  FAIL  the test stopped: $($_.Exception.Message) ($($_.InvocationInfo.PositionMessage))"
 } finally { Cdp-Close }

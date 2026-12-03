@@ -1,15 +1,16 @@
-﻿# race-page-test.ps1 - offline: THE RACE SCREEN (W2-2; dash\www\v2\race.html, race.css, dash\www\app\pages\race.js) and the switch
-# that puts it over every page (W3-1: the shell's driving guard, dash\www\app\shell.js; it was v2\ui.js RaceSwitch). Headless Chrome only; the pretend irdash on 8311 (never 8199; 8299 is often busy with other builders' tests).
-#   1. every state from fixtures (tests\fixtures\race\*.json, the W2-1 contract): one picture each in tests\shots\rework\race-<state>.png;
-#      nothing under 24 px on screen, the zones where PLAN 4.2 puts them, nothing outside 1920 x 1080
-#   2. no flicker: a gap or interval changes at most 4 times a second and only when its tenth changes (DOM text changes counted)
-#   3. the standings: the order is the stream's CarIdxClassPosition at three moments; YOU is the gold row; the class leader is
-#      pinned when YOU is far down; PIT chips follow CarIdxOnPitRoad; class header only in a multiclass race
-#   4. the fuel line for fuel.state measuring / ok / short / save, stale, caution, pit road, gallons (W2-5: zone C is the map with
-#      one line of fuel numbers; the pit-window bar and its words went; the map's one /trackmap is the only fetch)
+﻿# race-page-test.ps1 - offline: THE RACE SCREEN, version 3 (docs\rework\1000x\PLAN.md section 2; dash\www\v2\race.html, race.css,
+# dash\www\app\pages\race.js, dash\www\app\lib\format.js) and the switch that puts it over every page (dash\www\app\shell.js).
+# Headless Chrome only; the pretend irdash on 8311 (never 8199).
+#   1. every state from fixtures (tests\fixtures\race\*.json, the PLAN 3 contract, written by tests\tools\race-fixture-gen.ps1): one picture
+#      each in tests\shots\rework\race-<state>.png; nothing under 24 px, nothing outside 1920 x 1080, no text cut or out of its zone,
+#      tabular digits on every number; the zones where PLAN 2 puts them
+#   2. cadence: with every gap, interval and the delta moving 20x faster than real, every digit may change on a draw, but no text changes
+#      more than 4 times in a second and never twice inside one draw (no flicker between two values)
+#   3. the standings columns (P, number, name, chip, LAST, GAP, INT), purple/green, +1L, class headers; the relative's seven rows and F3
+#      colours; the sectors row; the strip's lap counter and TO GO; the fuel chip's states; places gained; the window round YOU in a big
+#      field; the ▲/▼ mark after a move; chips as black letters on a fill; plates plain in one class, class colours in multiclass
 #   5. on the 12 Nov replay through the pretend irdash at 20x: requests besides the stream at most 1 a second
-#   6. the switch: rig.driving true -> the race screen covers HOME (the stream asks for the race set); 5 s after it ends HOME is back;
-#      ?race=1 shows it directly
+#   6. the switch: rig.driving true -> the race screen covers HOME; 5 s after it ends HOME is back; ?race=1 shows it directly
 #   powershell -ExecutionPolicy Bypass -File tests\race-page-test.ps1
 . (Join-Path $PSScriptRoot 'guard.ps1')
 Assert-RigFree
@@ -23,269 +24,317 @@ function Section($t) { Assert-RigFree -Where $t; $t }
 $shots = Join-Path $root 'tests\shots\rework'; New-Item -ItemType Directory -Force $shots | Out-Null
 $fxDir = Join-Path $root 'tests\fixtures\race'
 $page = 'file:///' + ((Join-Path $root 'dash\www\v2\race.html') -replace '\\', '/')
-'RACE SCREEN test (W2-2)'
+'RACE SCREEN test (1000x, version 3)'
 
-# ---------------- the stand-in for data.js and a pretend field of 22 cars ----------------
 $fx = @{}
 foreach ($f in Get-ChildItem $fxDir -Filter *.json) { $fx[$f.BaseName] = [IO.File]::ReadAllText($f.FullName) }
 $fxJs = '{' + (($fx.Keys | Sort-Object | ForEach-Object { '"' + $_ + '":' + $fx[$_] }) -join ',') + '}'
-# the stand-in for data.js and a pretend field of 19 cars: tests/tools/race-stub.js (tests/copy-lint-test.ps1 uses it too)
 $stub = [IO.File]::ReadAllText((Join-Path $tools 'race-stub.js'), [Text.Encoding]::UTF8)
 $stub = $stub.Replace('__FX__', $fxJs).Replace('__OUTLINE__', ('file:///' + ((Join-Path $root 'dash\maps\t127-roadatlanta-full.json') -replace '\\', '/')))
 
-function Open-Fixture() {
-  # a fresh page with the stand-in data.js, before any of the page's own scripts
+function Open-Page() {
   $null = Cdp 'Page.navigate' @{ url = 'about:blank' }; Start-Sleep -Milliseconds 200
   $null = Cdp 'Page.navigate' @{ url = $page }
-  for ($i = 0; $i -lt 40; $i++) { Start-Sleep -Milliseconds 100; if ((Cdp-Eval '!!(window.RacePage && RacePage.slots.length === 12)') -eq $true) { return } }
+  for ($i = 0; $i -lt 40; $i++) { Start-Sleep -Milliseconds 100; if ((Cdp-Eval '!!(window.RacePage && RacePage.eSlots.length > 30 && RacePage.bSlots.length === 7)') -eq $true) { return } }
   throw 'race.html did not start'
 }
-function Look() { return Cdp-Json '__look()' }
+function Show($name, $sess = 'session-single', $run = '{}') {
+  Open-Page
+  $null = Cdp-Eval "__push({ session: __fx['$sess'], race: __fx['race-$name'], rig: { driving: true } }); __run($run); 1"
+  Start-Sleep -Milliseconds 1100
+  return Cdp-Json '__look()'
+}
 function Shot($state) { $p = Join-Path $shots "race-$state.png"; Cdp-Shot $p; ok "picture tests\shots\rework\race-$state.png" (Test-Path $p) }
 function Common($state, $l) {
   ok "$state : nothing on screen under 24 px" ($l.small.Count -eq 0) ($l.small -join '; ')
-  ok "$state : nothing outside 1920 x 1080" ($l.out.Count -eq 0) ($l.out -join '; ')
+  ok "$state : nothing outside 1920 x 1080, nothing cut or out of its zone" ($l.out.Count -eq 0 -and $l.clip.Count -eq 0) (($l.out + $l.clip) -join '; ')
+  ok "$state : every number in tabular digits" ($l.prop.Count -eq 0) ($l.prop -join '; ')
 }
+function Fx($name) { return ($fx[$name] | ConvertFrom-Json) }
+$M = [string][char]0x2212; $dash = [string][char]0x2013
+function G([double]$s) { $a = [math]::Round([math]::Abs($s), 3); if ($a -eq 0) { return '0.000' }; return $(if ($s -lt 0) { $M } else { '+' }) + $a.ToString('0.000', [Globalization.CultureInfo]::InvariantCulture) }
+function T([double]$s) { $m = [math]::Floor($s / 60); $r = $s - 60 * $m; if ($m -eq 0) { return $r.ToString('0.000', [Globalization.CultureInfo]::InvariantCulture) }; return "$m`:" + $r.ToString('00.000', [Globalization.CultureInfo]::InvariantCulture) }
 
 $pret = $null
 function Get-J($u) { try { Invoke-RestMethod -Uri $u -TimeoutSec 5 } catch { $null } }
 function Push-Part($part, $json) { $null = Get-J ("http://localhost:8312/__push?part=$part&json=" + [uri]::EscapeDataString($json)) }
 $driveOn = '{"driving":true,"sessionOn":true,"simRunning":true,"online":true}'; $driveOff = '{"driving":false,"sessionOn":true,"simRunning":true,"online":true}'
-$dash = [string][char]0x2013
 try {
   Cdp-Open 'about:blank' -Extra @('--allow-file-access-from-files')      # the map is an ES module (lib/map.js): file:// needs this
   $null = Cdp 'Page.addScriptToEvaluateOnNewDocument' @{ source = $stub }
 
-  # ------------------------------------------------------------------ 1 + 4. every state from fixtures
-  Section '1. every state from the fixtures (with 4. the fuel zone)'
-  Open-Fixture
-  $null = Cdp-Eval "__push({ session: __fx['session-single'], race: __fx['race-green'], rig: { driving: true } }); __run({ mePos: 4 }); 1"
-  Start-Sleep -Milliseconds 1500
-  $l = Look
+  # ------------------------------------------------------------------ 1 + 3. every state from fixtures
+  Section '1. every state from the fixtures, with 3. what each zone says'
+  $l = Show 'green'
+  $g = Fx 'race-green'
   Common 'green' $l
-  ok 'green: the zones sit where PLAN 4.2 puts them (A 24,24,1872,96 / B 24,136,912,288 / C 24,440,912,360 / D 24,816,912,240 / E 952,136,944,920)' `
-    ($l.boxes.A -eq '24,24,1872,96' -and $l.boxes.B -eq '24,136,912,288' -and $l.boxes.C -eq '24,440,912,360' -and $l.boxes.D -eq '24,816,912,240' -and $l.boxes.E -eq '952,136,944,920') ($l.boxes | ConvertTo-Json -Compress)
-  ok "green: the strip says P4 of 19, lap 31/52, 4x / 17 ($($l.A.pos) $($l.A.of) | $($l.A.mid) | $($l.A.inc))" ($l.A.pos -eq 'P4' -and $l.A.of -eq 'of 19' -and $l.A.mid -eq 'Lap 31/52' -and $l.A.inc -eq '4x / 17' -and -not $l.A.incNear -and $l.A.cls -eq '')
-  ok "green: the strip's P4 is YOU's row ($(@($l.rows | Where-Object { $_.cls -match '\bme\b' })[0].p))" (@($l.rows | Where-Object { $_.cls -match '\bme\b' })[0].p -eq '4')
-  ok "green: the session clock ($($l.A.clock))" ($l.A.clock -eq '1:02:33')
-  ok "green: AHEAD and BEHIND with the gap, number and name ($($l.B.ahead) | $($l.B.behind))" ($l.B.ahead -match '^Ahead\s*−1\.4.*#19\s*Okafor' -and $l.B.behind -match '^Behind\s*\+1\.4.*#22\s*Lindqvist')
-  ok "4. fuel ok (W2-5): one line, the tank, laps of fuel and irdash's spare in green ($($l.C.fuel))" ($l.C.fuel -eq 'FUEL 55.0 L · 23.8 LAPS · +2.8' -and $l.C.lastColor -eq $l.tok.gain)
-  ok "green (W2-5): the map with every car on it, his gold, the leader ringed ($($l.C.map), $($l.C.cars) cars, me $($l.C.me), lead $($l.C.lead))" ($l.C.map -eq 'ready' -and $l.C.canvas -and $l.C.cars -eq 19 -and $l.C.me -eq 1 -and $l.C.lead -eq 1)
-  ok "green: last lap, best, the delta bar and the split -0.21 in green ($($l.D.last) / $($l.D.best) / $($l.D.num))" ($l.D.last -eq '1:33.832' -and $l.D.best -eq '1:33.412' -and $l.D.bar -and $l.D.num -eq '−0.21' -and $l.D.numColor -eq $l.tok.gain -and $l.D.lastColor -eq $l.tok.ink)
-  ok "green: the key message's place (x 540-1380, y 1012-1070, keymsg.css) covers no text for its 4 s ($($l.km -join ', '))" ($l.km.Count -eq 0)
-  ok 'green: ten rows, no class header in a one-class race' ($l.rows.Count -eq 10 -and @($l.rows | Where-Object { $_.cls -match 'head' }).Count -eq 0) ($l.rows.Count)
+  ok "green: the zones sit where PLAN 2 puts them (A 24,24,1872,96 / B 24,136,912,312 / C 24,464,912,336 / D 24,816,912,240 / E 952,136,944,920)" `
+    ($l.boxes.A -eq '24,24,1872,96' -and $l.boxes.B -eq '24,136,912,312' -and $l.boxes.C -eq '24,464,912,336' -and $l.boxes.D -eq '24,816,912,240' -and $l.boxes.E -eq '952,136,944,920') ($l.boxes | ConvertTo-Json -Compress)
+  ok "3. strip: P4 in gold, of 19, no class in one class ($($l.A.pos) $($l.A.of) '$($l.A.cls)')" ($l.A.pos -eq 'P4' -and $l.A.posColor -eq $l.tok.gold -and $l.A.of -eq 'of 19' -and $l.A.cls -eq '')
+  ok "3. strip: the lap counter LAP 31/52 with the lap number at 56 px ($($l.A.lap), $($l.A.lapNumFs) px)" ($l.A.lap -eq 'LAP 31/52' -and $l.A.lapNumFs -eq 56)
+  ok "3. strip: places gained since the start (grid 7, P4: +3 in green) ($($l.A.gain))" ($l.A.gain -eq '+3' -and $l.A.gainColor -eq $l.tok.gain)
+  ok "3. strip: incidents 4x / 17, not amber ($($l.A.inc))" ($l.A.inc -eq '4x / 17' -and -not $l.A.incNear)
+  ok "3. fuel chip: FUEL 55.0 L · 23.8 LAPS, plain when enough ($($l.A.fuel))" ($l.A.fuel -eq 'FUEL 55.0 L · 23.8 LAPS' -and $l.A.fuelLastColor -eq $l.tok.ink)
+  ok "3. strip: no elapsed clock any more ($($l.texts.Substring(0, [math]::Min(160, $l.texts.Length))))" ($l.texts -notmatch '1:02:33')
+  # B: the relative
+  $vis = @($l.B | Where-Object { -not $_.hidden })
+  ok "3. relative: seven rows of 44 px, YOU gold in the middle one ($(($vis | ForEach-Object { $_.p + ' ' + $_.pl }) -join ' | '))" ($vis.Count -eq 7 -and @($vis | Where-Object { $_.h -eq 44 }).Count -eq 7 -and $l.B[3].cls -match '\bme\b' -and $l.B[3].pColor -eq $l.tok.gold -and $l.B[3].nmColor -eq $l.tok.gold)
+  $rel = @($g.rel)
+  $relOk = $true; for ($i = 0; $i -lt 7; $i++) { $want = $rel[$i]; $got = $l.B[$i]; if ($got.p -ne ('P' + $want.p) -or $got.pl -ne ('#' + $want.num) -or $got.nm -ne $want.name -or $got.lt -ne (T $want.last) -or ($i -ne 3 -and $got.gp -ne (G $want.gap))) { $relOk = $false } }
+  ok "3. relative: P, number, name, LAST m:ss.mmm and the live signed gap in thousandths, from irdash's rel ($(($l.B | ForEach-Object { $_.gp }) -join ' '))" $relOk
+  ok "3. relative: negative ahead, positive behind" ($l.B[0].gp.StartsWith($M) -and $l.B[2].gp.StartsWith($M) -and $l.B[4].gp.StartsWith('+'))
+  $blue = @($l.B | Where-Object { $_.cls -match 'behind' })
+  ok "3. relative F3: the cars a lap down on him in blue (position, number, name), their gap digits plain ($(($blue | ForEach-Object { $_.pl }) -join ' '))" ($blue.Count -eq 2 -and $blue[0].pColor -eq $l.tok.behind -and $blue[0].nmColor -eq $l.tok.behind -and $blue[0].plColor -eq $l.tok.behind -and $blue[0].gpColor -eq $l.tok.ink)
+  ok "3. relative F3: same-lap cars plain ink / ink-2 ($($l.B[0].pColor) $($l.B[0].nmColor))" ($l.B[0].pColor -eq $l.tok.ink -and $l.B[0].nmColor -eq $l.tok.ink2)
+  # C: the map gets one object per car
+  ok "C: the map has every car, each with its number, YOU once, the class leader once ($($l.C.cars) cars, $($l.C.numbered) numbered)" ($l.C.map -eq 'ready' -and $l.C.canvas -and $l.C.cars -eq 19 -and $l.C.numbered -eq 19 -and $l.C.me -eq 1 -and $l.C.lead -eq 1)
+  ok "C: the car ahead and the car behind on track (the relative's neighbours) marked for their rings (ahead #$($l.C.ahead), behind #$($l.C.behind))" (($l.C.ahead -join ',') -eq $rel[2].num -and ($l.C.behind -join ',') -eq $rel[4].num)
+  ok "C: lap tint from the relative (a lap down: #$($l.C.lapDown -join ' #'))" (($l.C.lapDown | Sort-Object) -join ',') -eq '61,64'
+  ok "C: the map box is 912 x 336 ($($l.C.w) x $($l.C.h))" ($l.C.w -eq 912 -and $l.C.h -eq 336)
+  # D: delta, LAST/BEST, sectors, lap clock
+  ok "3. D: the delta to the session best in thousandths, 96 px, green ($($l.D.num) $($l.D.ref), $($l.D.numFs) px)" ($l.D.num -eq ($M + '0.342') -and $l.D.ref -eq 'Best' -and $l.D.numFs -eq 96 -and $l.D.numColor -eq $l.tok.gain -and $l.D.bar)
+  ok "3. D: LAST and BEST m:ss.mmm; the last lap is his best: green ($($l.D.last) / $($l.D.best))" ($l.D.last -eq (T $g.lap.last) -and $l.D.best -eq (T $g.lap.best) -and $l.D.lastColor -eq $l.tok.green)
+  $sec = @($l.D.sec)
+  ok "3. D: the sectors row S1-S4: S1 purple (class best), S2 green (his best), S3 S4 still to come; last lap's under them ($(($sec | ForEach-Object { $_.l + ' ' + $_.v + ' (' + $_.last + ')' }) -join '  '))" `
+    ($sec.Count -eq 4 -and $sec[0].l -eq 'S1' -and $sec[0].v -eq (T $g.sectors.cur[0]) -and $sec[0].vColor -eq $l.tok.purple -and $sec[1].vColor -eq $l.tok.green -and $sec[2].v -eq $dash -and $sec[3].v -eq $dash -and $sec[2].last -eq (T $g.sectors.last[2]))
+  ok "3. D: the running lap clock m:ss.m ($($l.D.clk))" ($l.D.clk -match '^\d:\d\d\.\d$')
+  # E: the standings
+  $cars = @($l.rows | Where-Object { $_.cls -match '^row( me)?' -and $_.cls -notmatch 'head|gap|ghost|empty' })
+  $head = @($l.rows | Where-Object { $_.cls -match '\bhead\b' })
+  ok "3. E: every car (19) under one header with the column labels, no cut in a field of 24 or fewer ($($head[0].p) | $($head[0].lt) $($head[0].gp) $($head[0].iv))" ($cars.Count -eq 19 -and $head.Count -eq 1 -and $head[0].p -eq 'GT3 · 19' -and $head[0].lt -eq 'Last' -and @($l.rows | Where-Object { $_.cls -match '\bgap\b' }).Count -eq 0)
+  $bOk = $true; $bad = ''
+  for ($i = 0; $i -lt 19; $i++) {
+    $b = $g.board[$i]; $c = $cars[$i]
+    $gp = $(if ($b.cp -eq 1) { $dash } elseif ($b.down -ge 1) { '+' + $b.down + 'L' } else { G $b.gap })
+    $iv = $(if ($b.cp -eq 1) { $dash } elseif ($i -gt 0 -and $b.down -gt $g.board[$i - 1].down) { '+' + ($b.down - $g.board[$i - 1].down) + 'L' } else { G $b.int })
+    if ($c.p -ne [string]$b.cp -or $c.pl -ne ('#' + $b.num) -or $c.nm -ne $b.name -or $c.lt -ne (T $b.last) -or $c.gp -ne $gp -or $c.iv -ne $iv) { $bOk = $false; $bad += "[$i $($c.p) $($c.pl) $($c.nm) $($c.lt) $($c.gp) $($c.iv) want $gp $iv] " }
+  }
+  ok "3. E: the columns P, number, name, LAST, GAP to the class leader (+12.407 / +1L), INT to the car ahead, from irdash's board" $bOk $bad
+  $pu = @($cars | Where-Object { $_.ltColor -eq $l.tok.purple }); $fast = @($g.board | Where-Object { $_.fast })[0]
+  ok "3. E: purple on the class fastest lap only (#$($fast.num) $($fast.last)) ($(($pu | ForEach-Object { $_.pl }) -join ' '))" ($pu.Count -eq 1 -and $pu[0].pl -eq ('#' + $fast.num))
+  $grWant = @($g.board | Where-Object { -not $_.fast -and $_.last -eq $_.best } | ForEach-Object { '#' + $_.num }) | Sort-Object
+  $grGot = @($cars | Where-Object { $_.ltColor -eq $l.tok.green } | ForEach-Object { $_.pl }) | Sort-Object
+  ok "3. E: green on a car's own best, plain ink otherwise ($($grGot -join ' '))" ((($grWant -join ',') -eq ($grGot -join ',')) -and @($cars | Where-Object { $_.ltColor -ne $l.tok.purple -and $_.ltColor -ne $l.tok.green -and $_.ltColor -ne $l.tok.ink }).Count -eq 0)
+  $me = @($cars | Where-Object { $_.cls -match '\bme\b' })
+  ok "3. E: YOU is the one gold row, at P4 like the strip ($($me.Count), P$($me[0].p))" ($me.Count -eq 1 -and $me[0].p -eq '4' -and $me[0].pColor -eq $l.tok.gold -and $me[0].nmColor -eq $l.tok.gold)
+  ok "3. E: one class: plain number plates (--raise, ink digits), no class colour ($($cars[0].plBg) $($cars[0].plColor))" ($cars[0].plBg -eq $l.tok.raise -and $cars[0].plColor -eq $l.tok.ink)
+  ok "3. E: rows fill the zone (19 cars: 46 px each), nothing past the bottom ($($cars[0].h) px, last row ends at $($l.rows[-1].bottom))" ($cars[0].h -ge 40 -and $cars[0].h -le 72 -and $l.rows[-1].bottom -le 1056)
+  # PLAN 2 puts D and E down to y 1056 (every car of a 24-car field with no cut), so the key message's place is no longer kept clear
+  "  info the key message's place (x 540-1380, y 1012-1070) has under it: $($l.km -join ', ')"
   ok "green: the page asked irdash for nothing but the map's one /trackmap ($($l.req) other, $($l.mapReq) map)" ($l.req -eq 0 -and $l.mapReq -eq 1)
   ok "green: its own connection would ask for the race set ('$($l.set)')" ($l.set -eq 'race')
   Shot 'green'
 
-  # the fuel states (4): W2-5 made zone C the map with ONE fuel line (Peter: "fuel is way too much text"); the pit-window bar and its
-  # words went (no room in a 24 px line beside the numbers); the spare's colour says short / save / enough
-  foreach ($fs in 'short', 'save', 'measuring', 'restale') {
-    $null = Cdp-Eval "__push({ race: __fx['race-$fs'] }); 1"; Start-Sleep -Milliseconds 700
-    $l = Look; Common "fuel $fs" $l
+  # fuel states
+  foreach ($fs in 'short', 'save', 'restale') {
+    $l = Show $fs; Common "fuel $fs" $l
     switch ($fs) {
-      'short' {
-        ok "4. fuel short: the spare −11.3 in red ($($l.C.fuel))" ($l.C.fuel -eq 'FUEL 22.4 L · 9.7 LAPS · −11.3' -and $l.C.lastColor -eq $l.tok.loss)
-        Shot 'fuel-short'
-      }
-      'save' {
-        ok "4. fuel save (within a lap): the spare +0.6 in amber ($($l.C.fuel))" ($l.C.fuel -eq 'FUEL 49.9 L · 21.6 LAPS · +0.6' -and $l.C.lastColor -eq $l.tok.amber)
-        Shot 'fuel-save'
-      }
-      'measuring' {
-        ok "4. fuel measuring: 'FUEL 2/3 LAPS' ($($l.C.fuel))" ($l.C.fuel -eq 'FUEL 2/3 LAPS')
-        ok "measuring: the last lap is purple when it is the best ($($l.D.last))" ($l.D.lastColor -eq $l.tok.purple)
-        Shot 'fuel-measuring'
-      }
-      'restale' {
-        ok "4. after a refuel (fuel.stale): the old numbers, greyed ($($l.C.fuel))" ($l.C.fuel -eq 'FUEL 55.0 L · 23.8 LAPS · +2.8' -and $l.C.cls -match 'restale' -and $l.C.lastColor -eq $l.tok.dim)
-        Shot 'fuel-remeasuring'
-      }
+      'short' { ok "3. fuel short (the window not open yet): the laps of fuel in red ($($l.A.fuel))" ($l.A.fuel -eq 'FUEL 22.4 L · 9.7 LAPS' -and $l.A.fuelLastColor -eq $l.tok.loss)
+        ok "3. short: a delta behind is red digits, never a filled block ($($l.D.num))" ($l.D.num -eq '+0.187' -and $l.D.numColor -eq $l.tok.loss)
+        ok "3. short: last lap not his best: plain ink ($($l.D.last))" ($l.D.lastColor -eq $l.tok.ink) }
+      'save' { ok "3. fuel save (within a lap): the laps of fuel in amber ($($l.A.fuel))" ($l.A.fuel -eq 'FUEL 49.9 L · 21.6 LAPS' -and $l.A.fuelLastColor -eq $l.tok.amber) }
+      'restale' { ok "3. after a refuel (fuel.stale): the old numbers, greyed ($($l.A.fuel))" ($l.A.fuel -eq 'FUEL 55.0 L · 23.8 LAPS' -and $l.A.fuelCls -match 'restale' -and $l.A.fuelLastColor -eq $l.tok.ink3) }
     }
+    Shot "fuel-$fs"
   }
+  $l = Show 'measuring'; Common 'measuring' $l
+  ok "3. fuel measuring: FUEL and the litres only ($($l.A.fuel))" ($l.A.fuel -eq 'FUEL 60.1 L')
+  ok "3. measuring: lap 2, held the grid place: ±0 ($($l.A.lap) $($l.A.gain))" ($l.A.lap -eq 'LAP 2/52' -and $l.A.gain -eq ([string][char]0xB1 + '0') -and $l.A.gainColor -eq $l.tok.ink2)
+  Shot 'fuel-measuring'
 
   # caution
-  $null = Cdp-Eval "__push({ race: __fx['race-caution'] }); __run({ mePos: 4, lap: 33, pit: [3, 6] }); 1"; Start-Sleep -Milliseconds 900
-  $l = Look; Common 'caution' $l
-  ok "caution: CAUTION in amber in the strip ($($l.A.mid))" ($l.A.mid -match '^Caution · Lap 33/52$' -and $l.raceCls -match 'caution')
+  $l = Show 'caution'; Common 'caution' $l
+  ok "caution: CAUTION in amber before the lap counter ($($l.A.lap))" ($l.A.lap -eq 'Caution · LAP 33/52' -and $l.raceCls -match 'caution')
   ok "caution: the incident chip turns amber within 3 of the limit ($($l.A.inc))" ($l.A.inc -eq '15x / 17' -and $l.A.incNear)
-  ok "caution: B is the gap to the leader ($($l.B.one))" ($l.B.one -match '^To leader\s*\+4\.1' -and -not $l.B.aVis)
-  ok "caution: C says PIT NOW with the litres still to go in and the litres in ($($l.C.fuel))" ($l.C.fuel -eq 'PIT NOW · 24 L · HAVE 22 L' -and $l.C.firstColor -eq $l.tok.amber)
-  ok "caution: D fades ($($l.D.op))" ([double]$l.D.op -lt 0.5)
-  $ivs = @($l.rows | Select-Object -Skip 1 | ForEach-Object { $_.iv })
-  ok "caution: E shows the gap to the leader ($($ivs -join ' '))" ($ivs[0] -eq '+1.4' -and $ivs[1] -eq '+2.7' -and $ivs[3] -eq '+5.5')
-  $pits = @($l.rows | Where-Object { $_.pit } | ForEach-Object { $_.n })
-  ok "caution: PIT chips on the cars on pit road ($($pits -join ' '))" (($pits -join ',') -eq '#19,#28')
+  ok "3. fuel chip under caution when short: PIT and the litres to add, amber ($($l.A.fuel))" ($l.A.fuel -eq 'PIT · 24 L' -and $l.A.fuelCls -match '\bnow\b' -and $l.A.fuelLastColor -eq $l.tok.amber)
+  ok "caution: D fades, its delta is the dash (caution laps have none) ($($l.D.op) $($l.D.num))" ([double]$l.D.op -lt 0.5 -and $l.D.num -eq $dash)
+  $pits = @($l.rows | Where-Object { $_.ch -eq 'PIT' } | ForEach-Object { $_.pl })
+  ok "caution: PIT chips on the cars on pit road, black letters on amber ($($pits -join ' '))" ($pits.Count -eq 2 -and @($l.rows | Where-Object { $_.ch -eq 'PIT' })[0].chBg -eq $l.tok.chips.PIT -and @($l.rows | Where-Object { $_.ch -eq 'PIT' })[0].chColor -eq $l.tok.chipInk)
   Shot 'caution'
 
-  # on pit road: B says PIT ROAD and the limiter (race part), D folds away, C's line is PIT and the tank; the rejoin ghost; gallons
-  $pitCases = [ordered]@{
-    'pit' = @("__push({ race: __fx['race-pit'] }); __run({ mePos: 4, lap: 34, pit: [2] });", 'Limiter on')
-    'pit-rejoin' = @("__push({ race: __fx['race-pit-rejoin'] }); __run({ mePos: 4, lap: 34, pit: [2] });", 'Limiter off')
-    'pit-rejoin-far' = @("__push({ race: __fx['race-pit-rejoin-far'] }); __run({ mePos: 15, lap: 34, pit: [2] });", 'Limiter on')
-    'gallons' = @("__push({ race: __fx['race-gallons'] }); __run({ mePos: 4, lap: 34, pit: [2] });", 'Limiter on')
-  }
-  foreach ($ps in $pitCases.Keys) {
-    $null = Cdp-Eval ($pitCases[$ps][0] + ' 1'); Start-Sleep -Milliseconds 900
-    $l = Look; Common $ps $l
-    ok "$ps : B says pit road and the limiter, D folds away ($($l.B.one))" ($l.B.one -match ('^Pit road\s*' + $pitCases[$ps][1] + '$') -and -not $l.B.aVis -and -not $l.D.vis)
-    $tankWant = if ($ps -eq 'gallons') { 'PIT · 5.9 GAL' } else { 'PIT · 22.4 L' }
-    ok "$ps : C's line is the fuel in the tank ($($l.C.fuel))" ($l.C.fuel -eq $tankWant)
-    $ghost = @($l.rows | Where-Object { $_.cls -match 'ghost' })
-    $flags = @($l.rows | ForEach-Object { $_.cls -match 'ghost' }); $i = [array]::IndexOf($flags, $true)
-    $ps2 = @($l.rows | ForEach-Object { $_.p }) -join ' '
+  # pit road: the limiter in the strip, PIT and the litres to add, the rejoin row
+  foreach ($ps in 'pit', 'pit-rejoin', 'pit-rejoin-far', 'gallons') {
+    $l = Show $ps; Common $ps $l
+    $f = Fx "race-$ps"
+    $lim = $(if ($f.pit.limiter) { 'LIMITER' } else { 'LIMITER OFF' })
+    ok "$ps : the strip says the limiter ($($l.A.lim)) and PIT with the litres to add ($($l.A.fuel))" ($l.A.lim -eq $lim -and $l.A.fuel -eq $(if ($ps -eq 'gallons') { 'PIT · 6 GAL' } else { 'PIT · 21 L' }))
+    $ghost = @($l.rows | Where-Object { $_.cls -match 'ghost' }); $flags = @($l.rows | ForEach-Object { $_.cls -match 'ghost' }); $i = [array]::IndexOf($flags, $true)
+    $order = @($l.rows | ForEach-Object { if ($_.cls -match 'ghost') { 'R' } elseif ($_.cls -match 'head') { 'H' } else { $_.p } }) -join ' '
     switch ($ps) {
-      'pit' { ok 'pit: no ghost row before the pit loss is measured (rejoin null)' ($ghost.Count -eq 0) }
-      'gallons' { ok 'gallons (units imperial): GAL with one decimal' ($ghost.Count -eq 0); Shot 'gallons' }
-      'pit-rejoin' { ok "pit-rejoin: the ghost row 'Rejoin P7' sits between P6 and P7 ($ps2)" ($ghost.Count -eq 1 -and $ghost[0].nm -eq 'Rejoin P7' -and $ghost[0].p -eq '' -and $l.rows[$i + 1].p -eq '7' -and $l.rows[$i - 1].p -eq '6') }
-      'pit-rejoin-far' { ok "pit-rejoin-far: the window centres on P17 (leader, cut, P12..P16, ghost, P17..P19) and keeps the ghost ($ps2)" ($ghost.Count -eq 1 -and $l.rows[$i + 1].p -eq '17' -and $l.rows[$l.rows.Count - 1].p -eq '19' -and $l.rows[1].cls -match 'cut' -and $l.rows[2].p -eq '12'); Shot 'pit-rejoin-far' }
+      'pit' { ok 'pit: no rejoin row before the pit loss is measured (rejoin null)' ($ghost.Count -eq 0) }
+      'gallons' { ok 'gallons (units imperial): GAL' ($ghost.Count -eq 0) }
+      'pit-rejoin' { ok "pit-rejoin: 'Rejoin P7' sits between P6 and P7 ($order)" ($ghost.Count -eq 1 -and $ghost[0].nm -eq 'Rejoin P7' -and $l.rows[$i + 1].p -eq '7' -and $l.rows[$i - 1].p -eq '6') }
+      'pit-rejoin-far' { ok "pit-rejoin-far: all 19 cars and the rejoin row before P17 ($order)" ($ghost.Count -eq 1 -and $l.rows[$i + 1].p -eq '17' -and @($l.rows | Where-Object { $_.cls -notmatch 'head|ghost' }).Count -eq 19) }
     }
-    if ($ps -ne 'pit-rejoin-far') { ok "$ps : his own row is grey with a PIT chip" (@($l.rows | Where-Object { $_.cls -match '\bme\b' -and $_.cls -match 'pit' -and $_.pit }).Count -eq 1) }
-    if ($ps -eq 'pit' -or $ps -eq 'pit-rejoin') { Shot $ps }
+    ok "$ps : his own rows carry the PIT chip (relative and standings)" (@($l.rows | Where-Object { $_.cls -match '\bme\b' -and $_.ch -eq 'PIT' }).Count -eq 1 -and $l.B[3].ch -eq 'PIT')
+    Shot $ps
   }
 
-  # practice and qualifying: the layout from the session type (the server fills toGo and spare there too), the lap list, the time left
-  foreach ($pq in 'practice', 'qualifying') {
-    $laps = if ($pq -eq 'practice') { '[{n:5,t:94.863,dirty:false},{n:6,t:93.919,dirty:false},{n:7,t:94.933,dirty:true},{n:8,t:93.832,dirty:false},{n:9,t:93.920,dirty:false}]' } else { '[{n:1,t:93.512,dirty:false}]' }
-    $run = if ($pq -eq 'practice') { '__run({ mePos: 6, lap: 10, lc: 9, sessNum: 0, timeRemain: 1214.5 })' } else { '__run({ mePos: 3, lap: 2, lc: 1, sessNum: 1, timeRemain: 252 })' }
-    $null = Cdp-Eval "$run; __push({ race: __fx['race-$pq'] }); RacePage.laps = $laps; 1"; Start-Sleep -Milliseconds 900
-    $l = Look; Common $pq $l
-    $lr = @($l.rows | Where-Object { $_.cls -match 'lapr' -and $_.cls -notmatch 'thead' })
-    if ($pq -eq 'practice') {
-      ok "practice: B is his best only, no optimal ($($l.B.one))" ($l.B.one -match '^Best\s*1:33\.832$')
-      ok "practice: E is the lap list, newest first, with the gap to the best ($(($lr | ForEach-Object { $_.p + ' ' + $_.n + ' ' + $_.nm }) -join ' / '))" ($lr.Count -eq 5 -and $lr[0].p -eq 'Lap 9' -and $lr[0].nm -eq '+0.088' -and $lr[1].nm -eq 'Best' -and $lr[1].cls -match 'best')
-      ok "practice: the strip says the time left from SessionTimeRemain ($($l.A.mid))" ($l.A.mid -eq 'Practice · 20:14 left')
-      ok "practice: the fuel line has no spare (nothing to finish) even with spare and toGo filled ($($l.C.fuel))" ($l.C.fuel -eq 'FUEL 52.4 L · 22.7 LAPS')
-    } else {
-      ok "qualifying: B is the best ($($l.B.one))" ($l.B.one -match '^Best\s*1:33\.512$')
-      ok 'qualifying: one lap in the list, purple as the best' ($lr.Count -eq 1 -and $lr[0].cls -match 'best')
-      ok "qualifying: the strip shows the time left ($($l.A.mid); P$($l.A.pos))" ($l.A.mid -eq 'Qualifying · 4:12 left' -and $l.A.pos -eq 'P3')
-    }
-    Shot $pq
-  }
-  # a new session (SessionNum) clears this session's laps
-  $null = Cdp-Eval "__run({ mePos: 3, lap: 1, lc: 0, sessNum: 2, timeRemain: 252 }); 1"; Start-Sleep -Milliseconds 700
-  $l = Look
-  ok "3. a session change (SessionNum 1 -> 2) clears the lap list ($(@($l.rows | ForEach-Object { $_.nm }) -join ' | '))" ((Cdp-Eval 'RacePage.laps.length') -eq 0 -and @($l.rows | Where-Object { $_.cls -match 'lapr' -and $_.cls -notmatch 'thead' }).Count -eq 0)
+  # practice and qualifying: the same layout; the strip says the session and the time left
+  $l = Show 'practice' 'session-single' '{ sessNum: 0, timeRemain: 1214.5 }'; Common 'practice' $l
+  ok "practice: the strip says PRACTICE and the time left ($($l.A.lap)), no places chip ($($l.A.gain))" ($l.A.lap -eq 'PRACTICE · 20:14' -and $l.A.gain -eq '')
+  ok "practice: the fuel chip has the laps of fuel, plain ($($l.A.fuel))" ($l.A.fuel -eq 'FUEL 52.4 L · 22.7 LAPS' -and $l.A.fuelLastColor -eq $l.tok.ink)
+  ok "practice: the standings by best lap, gaps in thousandths ($(@($l.rows)[2].gp))" (@($l.rows)[2].gp -match '^\+\d+\.\d{3}$')
+  Shot 'practice'
+  $l = Show 'qualifying' 'session-single' '{ sessNum: 1, timeRemain: 252 }'; Common 'qualifying' $l
+  ok "qualifying: the strip shows the time left ($($l.A.lap); $($l.A.pos))" ($l.A.lap -eq 'QUALIFYING · 4:12' -and $l.A.pos -eq 'P3')
+  Shot 'qualifying'
 
-  # a timed race: the clock in the strip; the fuel line's spare is against the fuel module's laps to go
-  $null = Cdp-Eval "__push({ race: __fx['race-timed'] }); __run({ mePos: 4, lap: 12, timeRemain: 1330 }); 1"; Start-Sleep -Milliseconds 900
-  $l = Look; Common 'timed' $l
-  ok "timed race: the strip says the time left, not a lap count ($($l.A.mid))" ($l.A.mid -eq 'Lap 12 · 22:10 left')
-  ok "timed race: the fuel line ($($l.C.fuel))" ($l.C.fuel -eq 'FUEL 42.0 L · 18.2 LAPS · +4.2')
+  # a timed race: LAP 12 · 22:10 · ~41 TO GO; the PB delta
+  $l = Show 'timed' 'session-single' '{ timeRemain: 1330 }'; Common 'timed' $l
+  $tf = Fx 'race-timed'
+  ok "3. timed race: LAP 12 · the time left · ~n TO GO from irdash's toGo ($($l.A.lap))" ($l.A.lap -eq ('LAP 12 · 22:10 · ~' + $tf.toGo + ' TO GO'))
+  ok "3. D: an all-time PB exists: the label says PB and the delta is to it ($($l.D.num) $($l.D.ref))" ($l.D.ref -eq 'PB' -and $l.D.num -eq (G $tf.lap.deltaPb))
   Shot 'timed'
 
-  # multiclass, Peter far down his class: a class header; 10 cars fit
-  Open-Fixture
-  $null = Cdp-Eval "__push({ session: __fx['session-multi'], race: __fx['race-multiclass'] }); __run({ mePos: 18, multi: true }); 1"; Start-Sleep -Milliseconds 1200
-  $l = Look; Common 'multiclass' $l
-  ok "multiclass: one class header row ($(@($l.rows | Where-Object { $_.cls -match 'head' })[0].p))" (@($l.rows | Where-Object { $_.cls -match 'head' }).Count -eq 1 -and $l.rows[0].p -eq 'GT3 · 10 cars')
-  $cars = @($l.rows | Where-Object { $_.cls -match '^row( me)?( pit)?$' })
-  ok "multiclass: only his class, 10 cars fit, so no cut: P1..P10 with YOU at P9 ($(($cars | ForEach-Object { $_.p }) -join ' '))" ($cars[0].p -eq '1' -and @($l.rows | Where-Object { $_.cls -match 'cut' }).Count -eq 0 -and (($cars | ForEach-Object { $_.p }) -join ' ') -eq '1 2 3 4 5 6 7 8 9 10')
-  ok "multiclass: the strip shows the class position, and YOU's row agrees ($($l.A.pos) $($l.A.cls))" ($l.A.cls -eq 'Class P9/10' -and $l.A.pos -eq 'P18' -and @($l.rows | Where-Object { $_.cls -match '\bme\b' })[0].p -eq '9')
+  # positions unknown (grid, formation, early lap 1): P from the distance order, never the dash
+  $l = Show 'unknown'; Common 'unknown' $l
+  ok "3. positions not posted: the strip's P comes from irdash's distance order ($($l.A.pos))" ($l.A.pos -eq 'P7')
+  $cars = @($l.rows | Where-Object { $_.cls -notmatch 'head' })
+  ok "3. positions not posted: every row numbered 1-19, gaps the dash ($((@($cars | ForEach-Object { $_.p })) -join ' '))" ((@($cars | ForEach-Object { $_.p }) -join ',') -eq ((1..19) -join ',') -and @($cars | Where-Object { $_.gp -ne $dash }).Count -eq 0)
+  ok "3. positions not posted: the relative still has live gaps from the track ($($l.B[2].gp))" ($l.B[2].gp -match "^$M\d\.\d{3}$" -and $l.B[3].p -eq 'P7')
+  ok "3. no lap yet: LAST, BEST, the delta and every sector the dash" ($l.D.last -eq $dash -and $l.D.best -eq $dash -and $l.D.num -eq $dash -and @($l.D.sec | Where-Object { $_.v -ne $dash }).Count -eq 0)
+  Shot 'unknown'
+
+  # every status chip
+  $l = Show 'chips'; Common 'chips' $l
+  $want = @{ OUT = '#28'; OFF = '#31'; PIT = '#34'; TOW = '#40'; DC = '#55' }
+  $chOk = $true; $why = ''
+  foreach ($k in $want.Keys) { $r = @($l.rows | Where-Object { $_.ch -eq $k }); if ($r.Count -ne 1 -or $r[0].pl -ne $want[$k] -or $r[0].chBg -ne $l.tok.chips.$k -or $r[0].chColor -ne $l.tok.chipInk) { $chOk = $false; $why += "$k " } }
+  ok "3. chips: PIT OUT TOW OFF DC each on its car, black letters on its own fill" $chOk $why
+  ok "3. chips in the relative: OUT, OFF, PIT, TOW; the car in the pit lane grey (F3) ($(($l.B | ForEach-Object { $_.ch }) -join ','))" ((($l.B | ForEach-Object { $_.ch }) -join ',') -eq 'OUT,,OFF,,PIT,,TOW' -and $l.B[4].pColor -eq $l.tok.lpit -and $l.B[4].cls -match 'inpit')
+  ok "C: the map marks the pit-lane car and the off-track car, and leaves the gone car off (pit $($l.C.pit -join ','), off $($l.C.off -join ','), $($l.C.cars) cars)" (($l.C.pit -join ',') -eq '34' -and ($l.C.off -join ',') -eq '31' -and $l.C.cars -eq 18)
+  Shot 'chips'
+
+  # multiclass: 3 classes, 24 cars
+  $l = Show 'multiclass' 'session-multi3'; Common 'multiclass' $l
+  $mf = Fx 'race-multiclass'
+  $heads = @($l.rows | Where-Object { $_.cls -match '\bhead\b' } | ForEach-Object { $_.p })
+  $cars = @($l.rows | Where-Object { $_.cls -notmatch 'head' })
+  ok "3. multiclass: three class headers, every car of the 24, no cut ($($heads -join ' | '))" (($heads -join '|') -eq 'GTP · 6|LMP2 · 6|GT3 · 12' -and $cars.Count -eq 24 -and @($l.rows | Where-Object { $_.cls -match '\bgap\b' }).Count -eq 0)
+  ok "3. multiclass: rows of at least 34 px, all inside the zone ($($cars[0].h) px, ends $($l.rows[-1].bottom))" ($cars[0].h -ge 34 -and $l.rows[-1].bottom -le 1056)
+  ok "3. multiclass: the strip shows P overall and CLASS P ($($l.A.pos) $($l.A.of) $($l.A.cls)), places gained in his class ($($l.A.gain))" ($l.A.pos -eq ('P' + $mf.pos) -and $l.A.of -eq 'of 24' -and $l.A.cls -eq ('CLASS P' + $mf.classPos) -and $l.A.gain -eq '+2')
+  ok "3. multiclass: number plates in the class colour (GTP plate $($cars[0].plBg))" ($cars[0].plBg -eq 'rgb(255, 218, 89)' -and $cars[0].plColor -eq $l.tok.chipInk)
+  ok "3. multiclass: YOU hold the class fastest lap: LAST and BEST purple in D, purple on the board ($($l.D.last) $($l.D.lastColor))" ($l.D.lastColor -eq $l.tok.purple -and $l.D.bestColor -eq $l.tok.purple -and @($cars | Where-Object { $_.cls -match '\bme\b' })[0].ltColor -eq $l.tok.purple)
+  ok "3. multiclass: each class has its own purple ($(@($cars | Where-Object { $_.ltColor -eq $l.tok.purple }).Count))" (@($cars | Where-Object { $_.ltColor -eq $l.tok.purple }).Count -eq 3)
+  $red = @($l.B | Where-Object { $_.cls -match '\bahead\b' }); $blue = @($l.B | Where-Object { $_.cls -match '\bbehind\b' })
+  ok "3. relative F3 in multiclass: faster classes a lap up in red ($(($red | ForEach-Object { $_.pl }) -join ' ')), a lapped GT3 in blue ($(($blue | ForEach-Object { $_.pl }) -join ' '))" ($red.Count -ge 2 -and $red[0].pColor -eq $l.tok.ahead -and $red[0].nmColor -eq $l.tok.ahead -and $blue.Count -ge 1)
+  ok "3. multiclass: the PB delta ($($l.D.num) $($l.D.ref))" ($l.D.ref -eq 'PB' -and $l.D.num -eq (G $mf.lap.deltaPb))
+  ok "C: red / blue tint for the map from the relative (up $($l.C.lapUp -join ','), down $($l.C.lapDown -join ','))" ($l.C.lapUp.Count -ge 2 -and $l.C.lapDown.Count -ge 1)
   Shot 'multiclass'
-  $null = Cdp-Eval "__push({ race: __fx['race-pit-rejoin-multi'] }); __run({ mePos: 18, multi: true, pit: [2] }); 1"; Start-Sleep -Milliseconds 900
-  $l = Look; Common 'pit-rejoin-multi' $l
+  $l = Show 'pit-rejoin-multi' 'session-multi'; Common 'pit-rejoin-multi' $l
   $flags = @($l.rows | ForEach-Object { $_.cls -match 'ghost' }); $i = [array]::IndexOf($flags, $true)
-  ok "multiclass on pit road: header, leader, cut, P3..P9, the ghost before P10, nothing dropped ($(@($l.rows | ForEach-Object { if ($_.cls -match 'ghost') { 'GHOST' } else { $_.p } }) -join ' '))" ($i -gt 0 -and $l.rows[$i + 1].p -eq '10' -and $l.rows[0].cls -match 'head' -and $l.rows[2].cls -match 'cut' -and $l.rows.Count -eq 12)
+  ok "multiclass on pit road: two headers, the rejoin row before class P10 in his class ($(@($l.rows | ForEach-Object { if ($_.cls -match 'ghost') { 'R' } elseif ($_.cls -match 'head') { 'H' } else { $_.p } }) -join ' '))" ($i -gt 0 -and $l.rows[$i + 1].p -eq '10' -and @($l.rows | Where-Object { $_.cls -match '\bhead\b' }).Count -eq 2)
+  ok "multiclass on pit road: fewer relative rows when nobody is there (3 ahead, YOU, 1 behind) ($(@($l.B | Where-Object { -not $_.hidden }).Count))" (@($l.B | Where-Object { -not $_.hidden }).Count -eq 5 -and $l.B[3].cls -match '\bme\b')
   Shot 'pit-rejoin-multi'
 
-  # 3. standings order at three moments, YOU gold, pinned leader, PIT chips
-  Section '3. standings'
-  Open-Fixture
-  $null = Cdp-Eval "__push({ session: __fx['session-single'], race: __fx['race-green'] }); 1"
-  $moments = @(@{ order = '__order(4)'; pit = '[]' }, @{ order = '[3,1,2,0,8,4,5,6,7,9,10,11,12,13,14,15,16,17,18]'; pit = '[0, 5]' }, @{ order = '__order(15)'; pit = '[14]' })
-  $mi = 0
-  foreach ($m in $moments) {
-    $mi++
-    $null = Cdp-Eval "__run({ order: $($m.order), pit: $($m.pit) }); 1"; Start-Sleep -Milliseconds 800
-    $l = Look
-    $want = Cdp-Json "(() => { const v = __field({ order: $($m.order) }), o = []; for (let i = 0; i < 19; i++) o.push(i); o.sort((a, b) => v.CarIdxClassPosition[a] - v.CarIdxClassPosition[b]); return o.map(i => __fx['session-single'].DriverInfo.Drivers[i].CarNumber); })()"
-    $cars = @($l.rows | Where-Object { $_.cls -match '^row( me)?( pit)?$' })
-    $shown = @($cars | ForEach-Object { $_.n.TrimStart('#') })
-    $pos = @($cars | ForEach-Object { [int]$_.p })
-    $exp = @($pos | ForEach-Object { $want[$_ - 1] })
-    ok "3. moment $mi : the rows are the stream's CarIdxClassPosition order ($($pos -join ' ') = $($shown -join ' '))" (($shown -join ',') -eq ($exp -join ',') -and $shown.Count -eq 10)
-    $me = @($cars | Where-Object { $_.cls -match '\bme\b' })
-    ok "3. moment $mi : YOU is the one gold row, 1.3x tall ($($me.Count), $($me[0].h) px, $($me[0].color))" ($me.Count -eq 1 -and $me[0].n -eq '#3' -and $me[0].color -eq $l.tok.gold -and $me[0].h -eq 104)
-    $pitWant = Cdp-Json "(() => $($m.pit).map(i => '#' + __fx['session-single'].DriverInfo.Drivers[i].CarNumber))()"
-    $pitGot = @($cars | Where-Object { $_.pit } | ForEach-Object { $_.n })
-    $pitShown = @($pitWant | Where-Object { $shown -contains $_.TrimStart('#') })
-    ok "3. moment $mi : PIT chips follow CarIdxOnPitRoad ($($pitGot -join ' '))" (($pitGot -join ',') -eq ($pitShown -join ','))
-    if ($mi -eq 3) {
-      ok "3. YOU in P15: the leader pinned on top, a visible cut ('$($l.rows[1].p)'), then P11..P19 ($($pos -join ' '))" ($pos[0] -eq 1 -and $l.rows[1].cls -match 'cut' -and $l.rows[1].p -eq '···' -and (($pos | Select-Object -Skip 1) -join ' ') -eq '11 12 13 14 15 16 17 18 19')
-      ok "3. iRacing's duplicate-name digits are dropped ('Sam Whitaker11' shows as '$(($cars | Select-Object -Last 1).nm)')" (($cars | Select-Object -Last 1).nm -eq 'Whitaker')
-      Shot 'far'
-    }
-  }
-  # two cars swap: each row's interval follows its car in the same pass
-  $ordA = '[0,1,5,2,3,4,6,7,8,9,10,11,12,13,14,15,16,17,18]'; $ordB = '[0,1,5,2,4,3,6,7,8,9,10,11,12,13,14,15,16,17,18]'
-  $null = Cdp-Eval "__run({ order: $ordA, f2: { 3: 5.48, 4: 6.0 } }); 1"; Start-Sleep -Milliseconds 1200
-  $null = Cdp-Eval "__run({ order: $ordB, f2: { 4: 5.0, 3: 6.9 } }); 1"; Start-Sleep -Milliseconds 330
-  $l = Look
-  $ok5 = @($l.rows | Where-Object { $_.nm -eq 'Lindqvist' })[0]; $ok6 = @($l.rows | Where-Object { $_.nm -eq 'Okafor' })[0]
-  ok "3. two cars swap: one draw later each row shows its own car's interval (P$($ok5.p) Lindqvist $($ok5.iv), P$($ok6.p) Okafor $($ok6.iv))" ($ok5.p -eq '5' -and $ok5.iv -eq '+0.9' -and $ok6.p -eq '6' -and $ok6.iv -eq '+1.9')
+  # a field too big for the zone: 40 cars in one class, YOU P30: the leader pinned, an 8 px gap, a window round YOU at 40 px
+  Section '3. a big field, a move'
+  Open-Page
+  $null = Cdp-Eval @'
+(() => { const s = JSON.parse(JSON.stringify(__fx['session-single'])), r = JSON.parse(JSON.stringify(__fx['race-green'])), d = s.DriverInfo.Drivers, b = [];
+  for (let i = 19; i < 40; i++) d.splice(i, 0, Object.assign({}, d[0], { CarIdx: String(i + 1), UserName: 'Driver Number' + i, CarNumber: String(100 + i) }));
+  d.forEach(x => { if (x.CarIsPaceCar === '1') x.CarIdx = '63'; });
+  for (let k = 0; k < 40; k++) { const idx = k === 29 ? 2 : k < 2 ? k : k + 1; b.push({ idx: idx, p: k + 1, cp: k + 1, num: String(idx === 2 ? 3 : 100 + k), name: idx === 2 ? 'Adamis' : 'Car' + k, cls: 4083, chip: null, down: 0, gap: k * 1.234, int: k ? 1.234 : null, last: 111.1 + k / 100, best: 110.9, fast: k === 0, me: idx === 2 }); }
+  r.board = b; r.pos = 30; r.of = 40; r.classPos = 30; r.classOf = 40;
+  __push({ session: s, race: r }); __run({}); return 1; })()
+'@
+  Start-Sleep -Milliseconds 900
+  $l = Cdp-Json '__look()'; Common 'big field' $l
+  $cars = @($l.rows | Where-Object { $_.cls -notmatch 'head|gap' })
+  $ps = @($cars | ForEach-Object { $_.p }) -join ' '
+  ok "3. 40 cars: P1 pinned, an 8 px gap (no '···'), then a window round YOU P30 at 40 px ($ps)" ($cars[0].p -eq '1' -and $l.rows[2].cls -match '\bgap\b' -and $l.rows[2].h -eq 8 -and ($cars | Where-Object { $_.cls -match '\bme\b' }).p -eq '30' -and $cars[1].h -eq 40 -and $l.texts -notmatch [regex]::Escape('···') -and $l.rows[-1].bottom -le 1056)
+  Shot 'big-field'
+  # a move: two cars swap; the one that gained shows ▲1 in green for 3 s, the other ▼1 in red; no sliding
+  # P31 and P32 (in the window round YOU) swap
+  $null = Cdp-Eval "(() => { const r = JSON.parse(JSON.stringify(data.state.race)); const a = r.board[30], b = r.board[31]; a.cp = 32; a.p = 32; b.cp = 31; b.p = 31; r.board[30] = b; r.board[31] = a; __push({ race: r }); return 1; })()"
+  Start-Sleep -Milliseconds 600
+  $l = Cdp-Json '__look()'
+  $up = @($l.rows | Where-Object { $_.mk -eq ([string][char]0x25B2 + '1') }); $dn = @($l.rows | Where-Object { $_.mk -eq ([string][char]0x25BC + '1') })
+  ok "3. a swap: the car that gained shows ▲1 in green at P31, the other ▼1 in red at P32, the rows already in their new order" ($up.Count -eq 1 -and $up[0].p -eq '31' -and $up[0].nm -eq 'Car31' -and $up[0].mkColor -eq $l.tok.gain -and $dn.Count -eq 1 -and $dn[0].p -eq '32' -and $dn[0].mkColor -eq $l.tok.loss)
+  Start-Sleep -Milliseconds 3000
+  $l = Cdp-Json '__look()'
+  ok '3. the marks go after 3 s' (@($l.rows | Where-Object { $_.mk }).Count -eq 0)
 
   # flag flash (caught mid-flash), a flag already out when the screen comes up, no data, feed frozen
   Section '1. flag flash, no data, feed frozen'
-  $null = Cdp-Eval "__run({ mePos: 4 }); 1"; Start-Sleep -Milliseconds 600
+  $l = Show 'green'
   $null = Cdp-Eval "window.__flag = 'blue'; 1"; Start-Sleep -Milliseconds 700
-  $l = Look; Common 'flag' $l
-  ok "flag: a new flag gives the strip its colour and its name (blue = cyan, '$($l.A.mid)')" ($l.stripCls -match 'flash f-blue' -and $l.stripBg -eq $l.tok.cyan -and $l.A.mid -eq 'Blue flag')
+  $l = Cdp-Json '__look()'; Common 'flag' $l
+  ok "flag: a new flag gives the strip its colour and its name (blue = cyan, '$($l.A.lap)')" ($l.stripCls -match 'flash f-blue' -and $l.stripBg -eq $l.tok.cyan -and $l.A.lap -eq 'Blue flag')
   Shot 'flag'
   Start-Sleep -Milliseconds 1700
-  $l = Look
+  $l = Cdp-Json '__look()'
   ok "flag: 2 s later the strip is back to normal while the flag is still out ($($l.stripCls))" ($l.stripCls -eq 'zone strip')
   $null = Cdp-Eval "window.__shown = false; RacePage.shownFrom = () => window.__shown; window.__flag = 'yellow'; 1"; Start-Sleep -Milliseconds 700
   $null = Cdp-Eval "window.__shown = true; 1"; Start-Sleep -Milliseconds 700
-  $l = Look
+  $l = Cdp-Json '__look()'
   ok "flag: a flag already out when the screen comes up does not flash ($($l.stripCls))" ($l.stripCls -eq 'zone strip')
   $null = Cdp-Eval "RacePage.shownFrom = null; window.__flag = ''; 1"
 
-  Open-Fixture
+  Open-Page
   Start-Sleep -Milliseconds 700
-  $l = Look; Common 'nodata' $l
-  ok "no data: every zone shows the dash in its place, never blank; the strip says 'Waiting' ($($l.texts))" ($l.A.pos -eq $dash -and $l.A.mid -eq 'Waiting' -and $l.B.ahead -match $dash -and $l.B.behind -match $dash -and $l.C.fuel -eq 'FUEL' -and $l.D.last -eq $dash -and $l.D.best -eq $dash -and $l.raceCls -match 'nodata')
+  $l = Cdp-Json '__look()'; Common 'nodata' $l
+  ok "no data: every zone shows the dash in its place; the strip says 'Waiting' ($($l.A.pos) | $($l.A.lap) | $($l.D.num))" ($l.A.pos -eq $dash -and $l.A.lap -eq 'Waiting' -and $l.A.fuel -eq 'FUEL' -and $l.D.last -eq $dash -and $l.D.num -eq $dash -and $l.raceCls -match 'nodata')
   ok "no data: E says so in its place ($(@($l.rows).Count) row)" (@($l.rows).Count -ge 1 -and $l.rows[0].nm -eq $dash)
   Shot 'nodata'
 
-  $null = Cdp-Eval "__push({ session: __fx['session-single'], race: __fx['race-green'] }); __run({ mePos: 4 }); 1"; Start-Sleep -Milliseconds 1000
+  $null = Cdp-Eval "__push({ session: __fx['session-single'], race: __fx['race-green'] }); __run({}); 1"; Start-Sleep -Milliseconds 1000
   $null = Cdp-Eval "__stop(); RacePage.frameAt = performance.now() - 11500; 1"; Start-Sleep -Milliseconds 600
-  $l = Look; Common 'frozen' $l
-  ok "frozen: the screen stays, greyed, and says 'No data 12s' ($($l.A.clock))" ($l.raceCls -match 'stale' -and $l.A.clock -eq 'No data 12s' -and $l.A.pos -eq 'P4' -and @($l.rows).Count -eq 10)
+  $l = Cdp-Json '__look()'; Common 'frozen' $l
+  ok "frozen: the screen stays, greyed, and says 'No data 12s' ($($l.A.stale))" ($l.raceCls -match 'stale' -and $l.A.stale -eq 'No data 12s' -and $l.A.pos -eq 'P4' -and @($l.rows).Count -eq 20)
   Shot 'frozen'
 
-  # ------------------------------------------------------------------ 2. no flicker
-  Section '2. no flicker (10 s, gaps moving 20x)'
-  Open-Fixture
-  $null = Cdp-Eval "__push({ session: __fx['session-single'], race: __fx['race-green'] }); __run({ mePos: 4, wobble: 0.6, rate: 20 }); 1"
+  # ------------------------------------------------------------------ 2. cadence
+  Section '2. cadence (10 s, every gap and the delta moving 20x)'
+  Open-Page
+  $null = Cdp-Eval "__push({ session: __fx['session-single'] }); __live('race-green', { wobble: 0.6, rate: 20 }); __run({ wobble: 0.4, rate: 20, move: true }); 1"
   Start-Sleep -Milliseconds 800
   $null = Cdp-Eval @'
-(() => { window.__mut = {}; const watch = (key, el) => { window.__mut[key] = []; let last = el.textContent;
-  new MutationObserver(() => { const t = el.textContent; if (t !== last) { window.__mut[key].push({ at: performance.now(), from: last, to: t }); last = t; } }).observe(el, { childList: true, characterData: true, subtree: true }); };
-  watch('ahead', document.querySelector('#bAhead .g-n')); watch('behind', document.querySelector('#bBehind .g-n'));
-  document.querySelectorAll('#eRows .row .iv').forEach((el, i) => watch('iv' + i, el));
-  window.__tenths = 0; const t0 = performance.now(); let prev = null;
-  window.__probe = setInterval(() => { const v = __field(Object.assign({ t: (performance.now() - t0) / 1000 }, window.__o)); const g = (v.CarIdxF2Time[2] - v.CarIdxF2Time[window.__order(4)[2]]).toFixed(1); if (g !== prev) window.__tenths++; prev = g; }, 66);
+(() => { window.__mut = {}; window.__draws = []; let d0 = RacePage.drawn;
+  const watch = (key, el) => { window.__mut[key] = []; let last = el.textContent;
+    new MutationObserver(() => { const t = el.textContent; if (t !== last) { window.__mut[key].push({ at: performance.now(), from: last, to: t, draw: RacePage.drawn }); last = t; } }).observe(el, { childList: true, characterData: true, subtree: true }); };
+  watch('delta', document.getElementById('dNum')); watch('clock', document.querySelector('#dSec .clk'));
+  document.querySelectorAll('#bRows .rr .gp').forEach((el, i) => watch('rel' + i, el));
+  document.querySelectorAll('#eRows .row .gp').forEach((el, i) => watch('gap' + i, el));
+  document.querySelectorAll('#eRows .row .iv').forEach((el, i) => watch('int' + i, el));
   return 1; })()
 '@
   Start-Sleep -Seconds 10
-  $mut = Cdp-Json "(() => { clearInterval(window.__probe); return { m: window.__mut, tenths: window.__tenths }; })()"
-  $worst = 0; $badTenth = 0; $total = 0; $keys = 0
-  foreach ($p in $mut.m.PSObject.Properties) {
+  $mut = Cdp-Json "(() => { __stop(); return window.__mut; })()"
+  $worst = 0; $twice = 0; $total = 0; $keys = 0; $thou = 0; $back = 0
+  foreach ($p in $mut.PSObject.Properties) {
     $ev = @($p.Value); if (-not $ev.Count) { continue }; $keys++; $total += $ev.Count
     for ($i = 0; $i -lt $ev.Count; $i++) {
       $n = 1; for ($j = $i + 1; $j -lt $ev.Count -and ($ev[$j].at - $ev[$i].at) -lt 1000; $j++) { $n++ }
       if ($n -gt $worst) { $worst = $n }
+      if ($i -gt 0 -and $ev[$i].draw -eq $ev[$i - 1].draw) { $twice++ }
+      if ($i -gt 0 -and $ev[$i].to -eq $ev[$i - 1].from -and ($ev[$i].at - $ev[$i - 1].at) -lt 200) { $back++ }
       $a = $ev[$i].from -replace '[^\d.]', ''; $b = $ev[$i].to -replace '[^\d.]', ''
-      if ($a -ne '' -and $b -ne '' -and $a -eq $b) { $badTenth++ }
+      if ($a -match '^\d+\.\d{3}$' -and $b -match '^\d+\.\d{3}$' -and $a.Substring(0, $a.Length - 1) -eq $b.Substring(0, $b.Length - 1)) { $thou++ }
     }
   }
-  "  info $total text changes over $keys gap and interval cells in 10 s; the frames changed the tenth of one gap $($mut.tenths) times"
-  ok "2. no gap or interval changed more than 4 times in any second (worst $worst)" ($worst -le 4 -and $total -gt 20)
-  ok "2. none changed without its tenth changing ($badTenth)" ($badTenth -eq 0)
-  ok "2. the screen held back: the frames moved the tenth $($mut.tenths) times in 10 s, the ahead gap was written $(@($mut.m.ahead).Count) times" (@($mut.m.ahead).Count -le 40 -and $mut.tenths -gt @($mut.m.ahead).Count)
+  "  info $total text changes over $keys cells in 10 s; $thou of them only in the thousandth"
+  ok "2. every digit may change: $total changes in 10 s, $thou of them in the thousandth alone (the old tenths rule held those back)" ($total -gt 200 -and $thou -gt 10)
+  ok "2. no text changed more than 4 times in any second (worst $worst)" ($worst -le 4)
+  ok "2. never twice inside one draw ($twice) and never A-B-A inside 200 ms ($back): no flicker" ($twice -eq 0 -and $back -eq 0)
+  ok "2. the relative and the delta were written on most draws (delta $(@($mut.delta).Count), the first relative gap $(@($mut.rel0).Count) in 10 s)" (@($mut.delta).Count -ge 20 -and @($mut.rel0).Count -ge 20)
   Cdp-Close
+
+  # contact sheets: the state pictures four to a 1920 x 1080 sheet (half size), so all of them can be looked at together
+  Add-Type -AssemblyName System.Drawing
+  $pics = @('green', 'multiclass', 'chips', 'unknown', 'timed', 'caution', 'pit-rejoin', 'pit-rejoin-far', 'pit-rejoin-multi', 'practice', 'qualifying', 'big-field',
+    'fuel-short', 'fuel-save', 'fuel-restale', 'fuel-measuring', 'pit', 'gallons', 'flag', 'nodata', 'frozen') | ForEach-Object { Join-Path $shots "race-$_.png" } | Where-Object { Test-Path $_ }
+  $n = 0
+  for ($s = 0; $s -lt $pics.Count; $s += 4) {
+    $n++; $bmp = New-Object Drawing.Bitmap 1920, 1080; $gr = [Drawing.Graphics]::FromImage($bmp); $gr.Clear([Drawing.Color]::Black)
+    for ($k = 0; $k -lt 4 -and $s + $k -lt $pics.Count; $k++) {
+      $im = [Drawing.Image]::FromFile($pics[$s + $k]); $gr.DrawImage($im, ($k % 2) * 960, [math]::Floor($k / 2) * 540, 960, 540); $im.Dispose()
+      $gr.DrawString([IO.Path]::GetFileNameWithoutExtension($pics[$s + $k]), (New-Object Drawing.Font 'Segoe UI', 14), [Drawing.Brushes]::Magenta, ($k % 2) * 960 + 6, [math]::Floor($k / 2) * 540 + 4)
+    }
+    $gr.Dispose(); $bmp.Save((Join-Path $shots "race-v3-sheet-$n.png")); $bmp.Dispose()
+  }
+  ok "contact sheets of the $($pics.Count) state pictures: tests\shots\rework\race-v3-sheet-1..$n.png" ($n -ge 5)
 
   # ------------------------------------------------------------------ 5 + 6. the pretend irdash: the replay and the switch
   Section '5-6. the 12 Nov replay through the pretend irdash'
@@ -309,7 +358,7 @@ try {
     ok "6. the one stream now asks for the race set ($(Cdp-Eval 'data.url'))" (Wait-Until '/[?&]set=race/.test(data.url) && data.set === "race"' 5)
     ok '6. the race page gets the race set''s frames through HOME (CarIdxClassPosition and SessionNum in, Speed not; the .ibt has no IsReplayPlaying)' (Wait-Until '(() => { const v = document.getElementById("raceFrame").contentWindow.RacePage.v; return !!(v && "CarIdxClassPosition" in v && "SessionNum" in v && !("Speed" in v)); })()' 6)
     Start-Sleep -Seconds 3
-    $null = Cdp-Eval '(() => { const w = document.getElementById("raceFrame").contentWindow; w.__mut = {}; w.document.querySelectorAll("#race b, #race span, #race .iv, #race .g-n").forEach((el, i) => { let last = el.textContent; w.__mut[i] = []; new w.MutationObserver(() => { if (el.textContent !== last) { last = el.textContent; w.__mut[i].push(performance.now()); } }).observe(el, { childList: true, characterData: true, subtree: true }); }); return 1; })()'
+    $null = Cdp-Eval '(() => { const w = document.getElementById("raceFrame").contentWindow; w.__mut = {}; w.document.querySelectorAll("#race b, #race span").forEach((el, i) => { let last = el.textContent; w.__mut[i] = []; new w.MutationObserver(() => { if (el.textContent !== last) { last = el.textContent; w.__mut[i].push(performance.now()); } }).observe(el, { childList: true, characterData: true, subtree: true }); }); return 1; })()'
     $null = Get-J 'http://localhost:8312/__reset'
     Start-Sleep -Seconds 20
     $s = Get-J 'http://localhost:8312/__stats'
@@ -321,10 +370,9 @@ try {
     $worst = Cdp-Eval '(() => { const w = document.getElementById("raceFrame").contentWindow; let worst = 0; for (const k in w.__mut) { const a = w.__mut[k]; for (let i = 0; i < a.length; i++) { let n = 1; for (let j = i + 1; j < a.length && a[j] - a[i] < 1000; j++) n++; if (n > worst) worst = n; } } return worst; })()'
     ok "2. on the 20x replay no text on the race screen changed more than 4 times in a second (worst $worst)" ([int]$worst -le 4)
     Cdp-Shot (Join-Path $shots 'race-replay.png'); ok 'picture tests\shots\rework\race-replay.png' $true
-    $rp = Cdp-Json '(() => { const d = document.getElementById("raceFrame").contentDocument; return { pos: d.getElementById("aPos").textContent, of: d.getElementById("aOf").textContent, ahead: d.querySelector("#bAhead .g-n").textContent }; })()'
-    ok "the replay (only his own car in the file's arrays): his position and the entry list, never 'Leading' ($($rp.pos) $($rp.of), ahead '$($rp.ahead)')" ($rp.of -eq 'of 19' -and $rp.ahead -ne 'Leading')
+    $rp = Cdp-Json '(() => { const d = document.getElementById("raceFrame").contentDocument; return { pos: d.getElementById("aPos").textContent, of: d.getElementById("aOf").textContent, lap: d.getElementById("aLap").textContent }; })()'
+    ok "the replay (only his own car in the file's arrays, an older irdash race part): his position, the entry list and the lap counter ($($rp.pos) $($rp.of) | $($rp.lap))" ($rp.of -eq 'of 19' -and $rp.pos -match '^P\d+$' -and $rp.lap -match '^LAP')
 
-    # 1 (review): the screen needs a fresh frame, irdash answering and no replay, not only rig.driving
     $null = Cdp-Eval 'window.__realOnFrame = ShellRace.frame; ShellRace.frame = function () { }; 1'          # frames stop reaching the shell (a hung sim)
     ok '6. a stale frame (hung sim) with rig.driving still true: HOME is back (3 s stale + 5 s)' (Wait-Until $atHome 12)
     $null = Cdp-Eval 'ShellRace.frame = window.__realOnFrame; 1'
@@ -344,11 +392,9 @@ try {
     ok '6. about 5 s after it ends HOME is back' (Wait-Until $atHome 4)
     ok "6. and the stream asks for the shell's four channels again ($(Cdp-Eval 'data.set + "|" + (data.vars || []).join()'))" (Wait-Until 'data.set === "" && (data.vars || []).join() === "SessionFlags,IsReplayPlaying,IsOnTrack,SessionNum"' 5)
     Cdp-Close
-    # ?race=1: straight to the race screen (tests, previews) whatever the rig says
     Cdp-Open 'http://localhost:8311/app/index.html?intro=0&race=1' -Port 9394
     ok '6. ?race=1 shows the race screen with rig.driving false' (Wait-Until 'window.ShellRace && ShellRace.on && !document.getElementById("raceHost").hidden' 8)
     Cdp-Close
-    # 12 (review): irdash already says driving when the page starts: idle stream, then straight to the race set (two opens, not three)
     Push-Part 'rig' $driveOn
     $null = Get-J 'http://localhost:8312/__reset'
     Cdp-Open 'http://localhost:8311/app/index.html?intro=0' -Port 9396
@@ -358,7 +404,6 @@ try {
     $opens = $(if ($s.routes.'/stream') { $s.routes.'/stream'.count } else { 0 })
     ok "6. driving at the first frame: the stream opened $opens times (idle, then the race set; no HOME-variables stream in between) ($(Cdp-Eval 'data.url'))" ($opens -eq 2 -and (Cdp-Eval 'data.set') -eq 'race')
     Cdp-Close
-    # a guest drive keeps Friends mode's own view
     Push-Part 'guest' '{"active":true}'
     Cdp-Open 'http://localhost:8311/app/index.html?intro=0' -Port 9395
     Start-Sleep -Seconds 4

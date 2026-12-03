@@ -67,7 +67,43 @@
     if (bytes >= 1048576) return Math.round(bytes / 1048576) + ' MB';
     return Math.max(1, Math.round(bytes / 1024)) + ' KB';
   }
-  const api = { none: none, lap: lap, delta: delta, dur: dur, when: when, whenRel: whenRel, sessionName: sessionName, size: size };
+  /* ---- the timing standard (docs/rework/1000x/PLAN.md section 1): thousandths everywhere, the real minus sign ---- */
+  const MINUS = '−';
+  // a gap, interval, relative or delta in thousandths, always signed: +1.234 / −0.842 / +12.407; exactly level is 0.000
+  function gap(s) {
+    if (!num(s)) return none;
+    const a = Math.round(Math.abs(s) * 1000) / 1000;
+    return a === 0 ? '0.000' : (s < 0 ? MINUS : '+') + a.toFixed(3);
+  }
+  // laps behind: +1L, +2L (under a lap: none)
+  function lapsDown(n) { return num(n) && n >= 1 ? '+' + Math.floor(n) + 'L' : none; }
+  // a lap or sector time: 1:50.819; under a minute 23.412 (never 0:23.412); unknown none
+  function time(s) {
+    if (!num(s) || s <= 0) return none;
+    const r = Math.round(s * 1000) / 1000;
+    return r < 60 ? r.toFixed(3) : lap(r);
+  }
+  // a running lap clock to the tenth, cut (never rounded up): 1:12.4, 8.7
+  function lapClock(s) {
+    if (!num(s) || s < 0) return none;
+    const t = Math.floor(s * 10 + 1e-6) / 10, m = Math.floor(t / 60), r = t - m * 60;
+    return m ? m + ':' + (r < 10 ? '0' : '') + r.toFixed(1) : r.toFixed(1);
+  }
+  // a clock in whole seconds, cut: 9:03, 1:02:33
+  function clock(s) {
+    if (!num(s) || s < 0) return none;
+    s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60;
+    return h ? h + ':' + pad2(m) + ':' + pad2(x) : m + ':' + pad2(x);
+  }
+  // one decimal (fuel litres, laps of fuel); d decimals when asked
+  function fixed(x, d) { return num(x) ? x.toFixed(d == null ? 1 : d) : none; }
+  // places gained (+2), lost (−1), held (±0)
+  function places(n) { return !num(n) ? none : n > 0 ? '+' + n : n < 0 ? MINUS + (-n) : '±0'; }
+  // a car's status chip: PIT (in the pit lane), OUT (out-lap), TOW, OFF (off track), DC (gone); anything else none of them
+  const CHIPS = { PIT: 1, OUT: 1, TOW: 1, OFF: 1, DC: 1 };
+  function chip(c) { const k = String(c == null ? '' : c).toUpperCase(); return CHIPS[k] ? k : ''; }
+  const api = { none: none, lap: lap, delta: delta, dur: dur, when: when, whenRel: whenRel, sessionName: sessionName, size: size,
+    MINUS: MINUS, gap: gap, lapsDown: lapsDown, time: time, lapClock: lapClock, clock: clock, fixed: fixed, places: places, chip: chip };
   root.Fmt = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
