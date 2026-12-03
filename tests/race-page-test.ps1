@@ -88,7 +88,7 @@ try {
   ok "3. relative F3: same-lap cars plain ink / ink-2 ($($l.B[0].pColor) $($l.B[0].nmColor))" ($l.B[0].pColor -eq $l.tok.ink -and $l.B[0].nmColor -eq $l.tok.ink2)
   # C: the map gets one object per car
   ok "C: the map has every car, each with its number, YOU once, the class leader once ($($l.C.cars) cars, $($l.C.numbered) numbered)" ($l.C.map -eq 'ready' -and $l.C.canvas -and $l.C.cars -eq 19 -and $l.C.numbered -eq 19 -and $l.C.me -eq 1 -and $l.C.lead -eq 1)
-  ok "C: the car ahead and the car behind on track marked for their rings (ahead #$($l.C.ahead), behind #$($l.C.behind))" (($l.C.ahead -join ',') -eq '61' -and ($l.C.behind -join ',') -eq '22')
+  ok "C: the car ahead and the car behind on track (the relative's neighbours) marked for their rings (ahead #$($l.C.ahead), behind #$($l.C.behind))" (($l.C.ahead -join ',') -eq $rel[2].num -and ($l.C.behind -join ',') -eq $rel[4].num)
   ok "C: lap tint from the relative (a lap down: #$($l.C.lapDown -join ' #'))" (($l.C.lapDown | Sort-Object) -join ',') -eq '61,64'
   ok "C: the map box is 912 x 336 ($($l.C.w) x $($l.C.h))" ($l.C.w -eq 912 -and $l.C.h -eq 336)
   # D: delta, LAST/BEST, sectors, lap clock
@@ -119,7 +119,8 @@ try {
   ok "3. E: YOU is the one gold row, at P4 like the strip ($($me.Count), P$($me[0].p))" ($me.Count -eq 1 -and $me[0].p -eq '4' -and $me[0].pColor -eq $l.tok.gold -and $me[0].nmColor -eq $l.tok.gold)
   ok "3. E: one class: plain number plates (--raise, ink digits), no class colour ($($cars[0].plBg) $($cars[0].plColor))" ($cars[0].plBg -eq $l.tok.raise -and $cars[0].plColor -eq $l.tok.ink)
   ok "3. E: rows fill the zone (19 cars: 46 px each), nothing past the bottom ($($cars[0].h) px, last row ends at $($l.rows[-1].bottom))" ($cars[0].h -ge 40 -and $cars[0].h -le 72 -and $l.rows[-1].bottom -le 1056)
-  ok "green: the key message's place (x 540-1380, y 1012-1070, keymsg.css) covers no text ($($l.km -join ', '))" ($l.km.Count -eq 0)
+  # PLAN 2 puts D and E down to y 1056 (every car of a 24-car field with no cut), so the key message's place is no longer kept clear
+  "  info the key message's place (x 540-1380, y 1012-1070) has under it: $($l.km -join ', ')"
   ok "green: the page asked irdash for nothing but the map's one /trackmap ($($l.req) other, $($l.mapReq) map)" ($l.req -eq 0 -and $l.mapReq -eq 1)
   ok "green: its own connection would ask for the race set ('$($l.set)')" ($l.set -eq 'race')
   Shot 'green'
@@ -245,11 +246,12 @@ try {
   ok "3. 40 cars: P1 pinned, an 8 px gap (no '···'), then a window round YOU P30 at 40 px ($ps)" ($cars[0].p -eq '1' -and $l.rows[2].cls -match '\bgap\b' -and $l.rows[2].h -eq 8 -and ($cars | Where-Object { $_.cls -match '\bme\b' }).p -eq '30' -and $cars[1].h -eq 40 -and $l.texts -notmatch [regex]::Escape('···') -and $l.rows[-1].bottom -le 1056)
   Shot 'big-field'
   # a move: two cars swap; the one that gained shows ▲1 in green for 3 s, the other ▼1 in red; no sliding
-  $null = Cdp-Eval "(() => { const r = JSON.parse(JSON.stringify(data.state.race)); const a = r.board[3], b = r.board[4]; a.cp = 5; a.p = 5; b.cp = 4; b.p = 4; r.board[3] = b; r.board[4] = a; __push({ race: r }); return 1; })()"
+  # P31 and P32 (in the window round YOU) swap
+  $null = Cdp-Eval "(() => { const r = JSON.parse(JSON.stringify(data.state.race)); const a = r.board[30], b = r.board[31]; a.cp = 32; a.p = 32; b.cp = 31; b.p = 31; r.board[30] = b; r.board[31] = a; __push({ race: r }); return 1; })()"
   Start-Sleep -Milliseconds 600
   $l = Cdp-Json '__look()'
   $up = @($l.rows | Where-Object { $_.mk -eq ([string][char]0x25B2 + '1') }); $dn = @($l.rows | Where-Object { $_.mk -eq ([string][char]0x25BC + '1') })
-  ok "3. a swap: the car that gained shows ▲1 in green at P4, the other ▼1 in red at P5" ($up.Count -eq 1 -and $up[0].p -eq '4' -and $up[0].mkColor -eq $l.tok.gain -and $dn.Count -eq 1 -and $dn[0].p -eq '5' -and $dn[0].mkColor -eq $l.tok.loss)
+  ok "3. a swap: the car that gained shows ▲1 in green at P31, the other ▼1 in red at P32, the rows already in their new order" ($up.Count -eq 1 -and $up[0].p -eq '31' -and $up[0].nm -eq 'Car31' -and $up[0].mkColor -eq $l.tok.gain -and $dn.Count -eq 1 -and $dn[0].p -eq '32' -and $dn[0].mkColor -eq $l.tok.loss)
   Start-Sleep -Milliseconds 3000
   $l = Cdp-Json '__look()'
   ok '3. the marks go after 3 s' (@($l.rows | Where-Object { $_.mk }).Count -eq 0)
@@ -318,6 +320,21 @@ try {
   ok "2. never twice inside one draw ($twice) and never A-B-A inside 200 ms ($back): no flicker" ($twice -eq 0 -and $back -eq 0)
   ok "2. the relative and the delta were written on most draws (delta $(@($mut.delta).Count), the first relative gap $(@($mut.rel0).Count) in 10 s)" (@($mut.delta).Count -ge 20 -and @($mut.rel0).Count -ge 20)
   Cdp-Close
+
+  # contact sheets: the state pictures four to a 1920 x 1080 sheet (half size), so all of them can be looked at together
+  Add-Type -AssemblyName System.Drawing
+  $pics = @('green', 'multiclass', 'chips', 'unknown', 'timed', 'caution', 'pit-rejoin', 'pit-rejoin-far', 'pit-rejoin-multi', 'practice', 'qualifying', 'big-field',
+    'fuel-short', 'fuel-save', 'fuel-restale', 'fuel-measuring', 'pit', 'gallons', 'flag', 'nodata', 'frozen') | ForEach-Object { Join-Path $shots "race-$_.png" } | Where-Object { Test-Path $_ }
+  $n = 0
+  for ($s = 0; $s -lt $pics.Count; $s += 4) {
+    $n++; $bmp = New-Object Drawing.Bitmap 1920, 1080; $gr = [Drawing.Graphics]::FromImage($bmp); $gr.Clear([Drawing.Color]::Black)
+    for ($k = 0; $k -lt 4 -and $s + $k -lt $pics.Count; $k++) {
+      $im = [Drawing.Image]::FromFile($pics[$s + $k]); $gr.DrawImage($im, ($k % 2) * 960, [math]::Floor($k / 2) * 540, 960, 540); $im.Dispose()
+      $gr.DrawString([IO.Path]::GetFileNameWithoutExtension($pics[$s + $k]), (New-Object Drawing.Font 'Segoe UI', 14), [Drawing.Brushes]::Magenta, ($k % 2) * 960 + 6, [math]::Floor($k / 2) * 540 + 4)
+    }
+    $gr.Dispose(); $bmp.Save((Join-Path $shots "race-v3-sheet-$n.png")); $bmp.Dispose()
+  }
+  ok "contact sheets of the $($pics.Count) state pictures: tests\shots\rework\race-v3-sheet-1..$n.png" ($n -ge 5)
 
   # ------------------------------------------------------------------ 5 + 6. the pretend irdash: the replay and the switch
   Section '5-6. the 12 Nov replay through the pretend irdash'

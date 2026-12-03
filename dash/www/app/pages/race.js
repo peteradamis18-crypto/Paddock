@@ -160,14 +160,14 @@
       if (any) {
         if (race) {
           var laps = r && num(r.laps) && r.laps > 0 ? r.laps : 0, tl = R.timeLeft(r, fresh);
-          h = '<span class="k">LAP</span><b>' + (num(ln) && ln > 0 ? ln : NONE) + '</b>' + (laps ? '<span class="of">/' + laps + '</span>' : '');
+          h = '<span class="k">LAP</span> <b>' + (num(ln) && ln > 0 ? ln : NONE) + '</b>' + (laps ? '<span class="of">/' + laps + '</span>' : '');
           if (!laps) {
-            if (tl !== null) h += '<span class="sep">·</span><span>' + F.clock(tl) + '</span>';
-            if (r && num(r.toGo) && r.toGo >= 0) h += '<span class="sep">·</span><span>~' + Math.round(r.toGo) + ' TO GO</span>';
+            if (tl !== null) h += '<span class="sep"> · </span><span>' + F.clock(tl) + '</span>';
+            if (r && num(r.toGo) && r.toGo >= 0) h += '<span class="sep"> · </span><span>~' + Math.round(r.toGo) + ' TO GO</span>';
           }
         } else {
           var t2 = R.timeLeft(r, fresh);
-          h = '<span class="k">' + esc(F.sessionName(R.sessType(r)).toUpperCase()) + '</span>' + (t2 !== null ? '<span class="sep">·</span><span>' + F.clock(t2) + '</span>' : '');
+          h = '<span class="k">' + esc(F.sessionName(R.sessType(r)).toUpperCase()) + '</span>' + (t2 !== null ? '<span class="sep"> · </span><span>' + F.clock(t2) + '</span>' : '');
         }
       }
       // a new flag: the strip takes its colour and its name for 2 s (the light box and the edge glow carry it after that)
@@ -179,7 +179,7 @@
       put($('zA'), 'zone strip' + (flash ? ' flash f-' + R.flashName : ''), 'className');
       if (flash) h = '<span class="word">' + esc(R.flagWords(R.flashName)) + '</span>';
       else if (!any) h = '<span class="word">Waiting</span>';
-      else if (caution) h = '<span class="word">Caution</span><span class="sep">·</span>' + h;
+      else if (caution) h = '<span class="word">Caution</span><span class="sep"> · </span>' + h;
       put($('aLap'), h, 'innerHTML');
       // places gained since the start, once the grid is known
       var g = race && r && num(r.gained) && num(r.grid) ? r.gained : null;
@@ -231,7 +231,7 @@
       var rel = arr(r && r.rel), k = -1;
       for (var i = 0; i < rel.length; i++) if (rel[i] && rel[i].me) { k = i; break; }
       var bmap = R.boardMap(r), multi = R.multi(r), meI = R.meIdx();
-      if (k < 0 && any) { var m = R.meRow(r) || { idx: meI, me: true }; rel = [m]; k = 0; }
+      if (k < 0 && any) { var m = R.meRow(r) || { idx: meI, me: true, p: r && r.pos }; rel = [m]; k = 0; }
       for (var s = 0; s < REL_ROWS; s++) {
         var slot = R.bSlots[s], row = k < 0 ? null : rel[s - 3 + k];
         if (!row) { slot.el.hidden = true; slot.car = -1; continue; }

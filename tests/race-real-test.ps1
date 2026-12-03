@@ -90,10 +90,10 @@ try {
     var walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     while (walk.nextNode()) { var n = walk.currentNode, el = n.parentElement; if (!n.nodeValue.trim() || !vis(el)) continue; var r = el.getBoundingClientRect(); if (r.left < 0 || r.top < 0 || r.right > 1920.5 || r.bottom > 1080.5) out.push(n.nodeValue.trim()); }
     var rows = [].slice.call(document.querySelectorAll('#eRows .row')).filter(function (r) { return !r.hidden; }).map(function (r) {
-      return { cls: r.className, p: r.children[0].textContent, n: r.children[1].textContent, nm: r.children[2].textContent, iv: r.children[3].textContent }; });
+      return { cls: r.className, p: r.querySelector('.p').textContent, n: r.querySelector('.pl').textContent, nm: r.querySelector('.nm').textContent, iv: r.querySelector('.iv').textContent, gp: r.querySelector('.gp').textContent }; });
     var M = window.RacePage && window.RacePage.map;
     return { t: window.__cur.t, race: window.__cur.race, A: txt('zA'), B: txt('zB'), C: txt('zC'), D: txt('zD'), rows: rows, out: out,
-      fuel: txt('cFuel'), split: txt('dNum'), splitVis: vis(document.getElementById('dNum')),
+      fuel: txt('aFuel'), split: txt('dNum'), splitVis: vis(document.getElementById('dNum')),
       map: M ? { status: M.status, cars: (window.RacePage.mapCars || []).length, inWorld: window.__cur.v.CarIdxLapDistPct.filter(function (p) { return p >= 0; }).length } : null };
   };
 })();
@@ -104,7 +104,7 @@ try {
   Cdp-Open 'about:blank' -Port 9397 -Extra @('--allow-file-access-from-files')
   $null = Cdp 'Page.addScriptToEvaluateOnNewDocument' @{ source = $stub }
   $null = Cdp 'Page.navigate' @{ url = $page }
-  $up = $false; for ($i = 0; $i -lt 40; $i++) { Start-Sleep -Milliseconds 150; if ((Cdp-Eval '!!(window.RacePage && RacePage.slots.length)') -eq $true) { $up = $true; break } }
+  $up = $false; for ($i = 0; $i -lt 40; $i++) { Start-Sleep -Milliseconds 150; if ((Cdp-Eval '!!(window.RacePage && RacePage.eSlots.length)') -eq $true) { $up = $true; break } }
   ok 'race.html started with the stand-in data.js' $up
   $null = Cdp-Eval ("(() => { const s = document.createElement('script'); s.src = '" + ('file:///' + ($tl -replace '\\', '/')) + "'; document.head.appendChild(s); return 1; })()")
   ok 'the feed is loaded into the page' (Wait-Until '!!window.__tl' 20)
@@ -145,28 +145,28 @@ try {
   "  info $n contact sheets: tests\shots\rework\race-real$Tag-sheet-1..$n.png"
 
   if (-not $NoChecks) {
-    Section '2. what the screen showed (the W2-5 layout)'
-    $fuelRx = '^FUEL( \d+(\.\d)? L)?( · \d+(\.\d)? LAPS)?( · [+−]\d+(\.\d)?)?$|^FUEL \d/3 LAPS$|^PIT · \d+(\.\d)? L$'
+    # 1000x (version 3): tests\tools\race-real-timeline.cs builds the race part irdash sent on 14 Nov, before the board, rel and sectors
+    # (PLAN 3) existed. With those keys missing the page must show the dash in their place and keep everything else.
+    Section '2. what the screen showed (version 3, fed the older race part: no board, rel or sectors)'
+    $fuelRx = '^FUEL( \d+\.\d (L|GAL))?( · \d+\.\d LAPS)?$|^PIT · \d+ (L|GAL)$'
+    $M = [string][char]0x2212; $dash = [string][char]0x2013
     $racing = @($looks.Keys | Where-Object { $_ -ne 'formation' -and $_ -ne 'flag' })
     $bad = @(); $badD = @(); $badF = @(); $badM = @(); $badO = @()
     foreach ($k in $racing) {
-      $l = $looks[$k]; $cars = @($l.rows | Where-Object { $_.cls -match '^row( me)?( pit)?$' })
-      $me = @($cars | Where-Object { $_.cls -match '\bme\b' })
-      $named = @($cars | Where-Object { $_.nm -match '\w' -and $_.n -match '^#\d+$' })
-      $ivs = @($cars | Select-Object -Skip 1 | Where-Object { $_.iv -match '^\+\d+\.\d$|^\+\d+ laps?$' })
-      if ($cars.Count -lt 10 -or $me.Count -ne 1 -or $named.Count -ne $cars.Count -or $ivs.Count -lt $cars.Count - 2 -or ($l.race.pos -and $me[0].p -ne [string]$l.race.pos)) { $bad += "$k ($($cars.Count) cars, me P$($me[0].p) vs race P$($l.race.pos), $($ivs.Count) intervals)" }
-      if (-not $l.splitVis -or $l.split -notmatch '^[+−]\d+\.\d\d$') { $badD += "$k ('$($l.split)')" }
+      $l = $looks[$k]
+      if (@($l.rows).Count -ne 1 -or $l.rows[0].nm -ne $dash -or $l.A -notmatch '^P\d+ of \d+ LAP \d+') { $bad += "$k ($(@($l.rows).Count) rows '$($l.rows[0].nm)', A '$($l.A)')" }
+      if (-not $l.splitVis -or $l.split -notmatch "^([+$M]\d+\.\d{3}|0\.000|$dash)$") { $badD += "$k ('$($l.split)')" }
       if ($l.fuel -cnotmatch $fuelRx) { $badF += "$k ('$($l.fuel)')" }
       if (-not $l.map -or $l.map.status -ne 'ready' -or $l.map.cars -ne $l.map.inWorld) { $badM += "$k ($($l.map | ConvertTo-Json -Compress))" }
       if (@($l.out).Count) { $badO += "$k ($(@($l.out) -join ', '))" }
     }
-    ok "E: at every race minute the standings show 10+ cars with number, name and interval, YOU's row at the race part's position" ($bad.Count -eq 0) ($bad -join '; ')
-    ok "D: the split (delta to his best) is the big number at every race minute" ($badD.Count -eq 0) ($badD -join '; ')
-    ok "C: the fuel line is one line of numbers at every race minute ($(($racing | ForEach-Object { $looks[$_].fuel } | Select-Object -Unique) -join ' / '))" ($badF.Count -eq 0) ($badF -join '; ')
+    ok "A and E: at every race minute the strip has P, of N and the lap; E shows the dash in its place (no board in this older feed)" ($bad.Count -eq 0) ($bad -join '; ')
+    ok "D: the delta is the big number in thousandths, or the dash, at every race minute" ($badD.Count -eq 0) ($badD -join '; ')
+    ok "A: the fuel chip is one of its shapes at every race minute ($(($racing | ForEach-Object { $looks[$_].fuel } | Select-Object -Unique) -join ' / '))" ($badF.Count -eq 0) ($badF -join '; ')
     ok 'C: the map is drawn with every car in the world on it' ($badM.Count -eq 0) ($badM -join '; ')
     ok 'nothing outside 1920 x 1080' ($badO.Count -eq 0) ($badO -join '; ')
     $f = $looks['formation']
-    ok "formation lap: the map and the field are up before the green ($(@($f.rows).Count) rows, map $($f.map.status))" (@($f.rows).Count -ge 10 -and $f.map.status -eq 'ready')
+    ok "formation lap: the map is up before the green (map $($f.map.status))" ($f.map.status -eq 'ready')
     ok "the map's outline came from one /trackmap fetch, nothing else was asked for ($(Cdp-Eval 'window.__req.join(" ")'))" ((Cdp-Eval 'window.__req.length === 1 && /^\/trackmap\?key=t127-roadatlanta-full&id=127$/.test(window.__req[0])') -eq $true)
   }
 } catch {
