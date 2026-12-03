@@ -20,8 +20,8 @@
 .rg-ready.wait .say, .rg-ready.checking .say { color: var(--muted); }
 .rg-ready .fix { min-width: 220px; }
 
-/* 2. the four rows */
-.rg-rows { flex: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px; }
+/* 2. the rows: the four apps, then (G1) the three device apps under them */
+.rg-rows { flex: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px 24px; }
 .rg-row { display: flex; flex-direction: column; gap: 4px; padding: 12px 24px; border: 2px solid var(--line); border-radius: 6px; background: var(--panel); min-width: 0; }
 .rg-row .nm { font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; color: var(--muted); white-space: nowrap; }
 .rg-row .st { display: flex; align-items: center; gap: 16px; }
