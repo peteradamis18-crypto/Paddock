@@ -41,8 +41,8 @@
 .home .after .tb .pbref { margin-left: 16px; font-size: var(--t-body); color: var(--muted); }
 .home .after .tb .pbtag { margin-left: 14px; font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); color: var(--gain); }
 .home .after .tl ~ .btn { margin-top: 20px; }
-.home .after .up, .home .after .best.pb { color: var(--gain); }
-.home .after .down { color: var(--loss); }
+.home .after .tp .up, .home .after .tc .up, .home .after .best.pb { color: var(--gain); }
+.home .after .tp .down, .home .after .tc .down { color: var(--loss); }
 .home .nx .pb b { color: var(--ink); font-weight: 400; font-variant-numeric: tabular-nums; }
 .home .mine .last { align-self: flex-start; margin-top: auto; }
 

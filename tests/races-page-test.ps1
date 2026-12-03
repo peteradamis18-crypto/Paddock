@@ -44,7 +44,7 @@ foreach ($id in 'r1', 'r3', 'r4', 'r5', 'r6', 'p1') { Copy-Item $jpg "$tmp\thumb
 $races = @(
   (Race 'r1' ($now - $h) '{"kind":"none"}' -kept -thumb -markers $mk -best 110.819 -res ',"start":9,"finish":4,"field":22,"inc":2,"pb":109.991,"pbNew":false,"ir":18'),
   (Race 'r2' ($now - $d - $h) '{"kind":"queued","pct":0}' -track 'Watkins Glen International' -best 104.25 -res ',"start":3,"finish":3,"field":18,"inc":0,"pb":104.25,"pbNew":true,"ir":-7'),
-  (Race 'r3' ($now - 2 * $d) '{"kind":"sharing","pct":41}' -thumb -track 'Road America' -car 'Porsche 718 Cayman GT4 Clubsport MR' -res ',"start":0,"finish":0,"field":0,"inc":null,"pb":135.5,"pbNew":false,"ir":null'),
+  (Race 'r3' ($now - 2 * $d) '{"kind":"sharing","pct":41}' -thumb -track 'Road America' -car 'Porsche 718 Cayman GT4 Clubsport MR' -res ',"start":0,"finish":0,"field":0,"inc":null,"pb":92.5,"pbNew":false,"ir":null'),
   (Race 'r4' ($now - 3 * $d) '{"kind":"shared","pct":100,"privacy":"private","url":"https://youtu.be/abc123"}' -thumb -markers $mk -res ',"start":5,"finish":8,"field":20,"inc":6,"pb":93.832,"pbNew":true,"ir":null'),
   (Race 'r5' ($now - 4 * $d) '{"kind":"shared","pct":100,"privacy":"public","url":"https://youtu.be/def456"}' -thumb -track 'Lime Rock Park'),
   (Race 'r6' ($now - 5 * $d) ('{"kind":"queued","pct":0,"error":"YouTube''s daily limit is reached. Trying again after 9 in the morning"}') -thumb),
