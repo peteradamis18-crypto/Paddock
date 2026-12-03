@@ -71,3 +71,19 @@
   root.Fmt = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
+
+// ---- H1 (RACES cards, HOME result tile): a finishing place, places gained, incidents, a whole-number change (iRating). Kept apart
+// from the timing helpers above (builder R2 extends those). Unknown is the one "no value" mark, never 0x or P0.
+(function (root) {
+  const F = root.Fmt, none = F.none;
+  const int = x => (typeof x === 'number' && isFinite(x)) ? Math.round(x) : NaN;
+  const signed = n => n === 0 ? '0' : (n < 0 ? '−' : '+') + Math.abs(n);       // the real minus sign (U+2212), as Fmt.delta
+  // 4, 22 -> P4 of 22; 4 -> P4; 0 or unknown -> –
+  F.place = (finish, field) => { const p = int(finish), n = int(field); return p > 0 ? 'P' + p + (n > 0 ? ' of ' + n : '') : none; };
+  // places gained from the start: 9 -> 4 is +5, 2 -> 5 is −3; either unknown -> –
+  F.gained = (start, finish) => { const s = int(start), f = int(finish); return s > 0 && f > 0 ? signed(s - f) : none; };
+  // incident points: 2 -> 2x; unknown (null) -> –
+  F.inc = n => { const v = int(n); return v >= 0 ? v + 'x' : none; };
+  // a whole-number change: 18 -> +18, -7 -> −7; unknown -> –
+  F.change = n => { const v = int(n); return isNaN(v) ? none : signed(v); };
+})(typeof window !== 'undefined' ? window : globalThis);

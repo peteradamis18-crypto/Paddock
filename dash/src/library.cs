@@ -28,6 +28,11 @@ namespace IRDash
         public double StartMs, Sec, Best, DeletedMs, Created;
         public int Laps, Counted, BestLap;
         public int Start, Finish, Field;  // W3-3: grid place, finishing place, cars in the results (0 = not known)
+        // H1 (the RACES card leads with the result): incident points (-1 = not known), the personal best of this car at this track and
+        // layout (0 = none), whether this session set it, and the estimated iRating change (NaN = not known: not an official rated race)
+        public int Inc = -1;
+        public double Pb, Ir = double.NaN;
+        public bool PbNew;
         public long Bytes;
         public List<RaceMarker> Markers = new List<RaceMarker>();
         public string From = "";        // trash only: "sessions" or "saved", where UNDO puts it back
@@ -84,6 +89,7 @@ namespace IRDash
                 all.Add(From(s, light));
             }
             all.Sort(delegate (RaceInfo a, RaceInfo b) { return b.StartMs.CompareTo(a.StartMs); });
+            if (!light) Pbs(all);
             lock (cacheGate) { cache = all; cacheKey = key; cacheLight = light; cacheAt = Library.Now; }
             return new List<RaceInfo>(all);
         }
@@ -109,8 +115,56 @@ namespace IRDash
             Recorder.RaceLaps(s, !light, out laps, out counted, out best, out bestN);
             r.Laps = laps; r.Counted = counted; r.Best = best; r.BestLap = bestN;
             r.Start = s.StartPos; r.Finish = s.FinishPos; r.Field = s.FieldSize;
-            if (!light) r.Markers = Markers(s, best, bestN);
+            if (s.IncKnown) { double inc = 0; foreach (double[] x in s.Incidents) if (x.Length >= 2 && !double.IsNaN(x[1])) inc += x[1]; r.Inc = (int)Math.Round(inc); }
+            if (!light)
+            {
+                r.Markers = Markers(s, best, bestN);
+                // H1: the vault's reading of the race's telemetry file fills a place the session info never gave, and adds the iRating change
+                if (r.IsRace)
+                {
+                    try
+                    {
+                        int vp, vf; double vir;
+                        if (Vault.RaceResult((long)r.StartMs, r.Track, out vp, out vf, out vir))
+                        {
+                            if (r.Finish <= 0 && vp > 0) { r.Finish = vp; if (r.Field <= 0) r.Field = vf; }
+                            r.Ir = vir;
+                        }
+                    }
+                    catch { }
+                }
+            }
             return r;
+        }
+
+        // H1: the personal best of each session's car at its track and layout, from the career cache (every telemetry file) and this list
+        // (a race just finished is here before the career scan reads its file). PbNew = no session before it had a quicker lap
+        // (the same lap within a millisecond is this one, read twice).
+        internal static void Pbs(List<RaceInfo> all)
+        {
+            Dictionary<string, List<double[]>> byCombo = new Dictionary<string, List<double[]>>(StringComparer.OrdinalIgnoreCase);
+            foreach (RaceInfo r in all)
+            {
+                string k = r.Car + "|" + r.Track + "|" + r.Config;
+                List<double[]> l;
+                if (!byCombo.TryGetValue(k, out l))
+                {
+                    try { l = Career.BestsOf(r.Car, r.Track, r.Config); } catch { l = new List<double[]>(); }
+                    byCombo[k] = l;
+                }
+                if (r.Best > 0) l.Add(new double[] { r.StartMs, r.Best });
+            }
+            foreach (RaceInfo r in all)
+            {
+                List<double[]> l = byCombo[r.Car + "|" + r.Track + "|" + r.Config];
+                double pb = 0; bool beaten = false;
+                foreach (double[] x in l)
+                {
+                    if (pb <= 0 || x[1] < pb) pb = x[1];
+                    if (r.Best > 0 && x[0] < r.StartMs - 60000 && x[1] < r.Best - 0.0005) beaten = true;
+                }
+                r.Pb = pb; r.PbNew = r.Best > 0 && !beaten;
+            }
         }
 
         // the moments of a race for the OPEN card's timeline and the YouTube chapters, from the sidecar (offsets in seconds into the video)
@@ -674,6 +728,8 @@ namespace IRDash
                    ",\"isRace\":" + B(r.IsRace) + ",\"startMs\":" + N(r.StartMs, "0") + ",\"sec\":" + N(Math.Round(r.Sec), "0") + ",\"laps\":" + r.Laps + ",\"counted\":" + r.Counted +
                    ",\"best\":" + (r.Best > 0 ? N(r.Best, "0.000") : "0") + ",\"bestLap\":" + r.BestLap + ",\"mb\":" + N(Math.Round(r.MB), "0") + ",\"kept\":" + B(r.Kept) +
                    ",\"start\":" + r.Start + ",\"finish\":" + r.Finish + ",\"field\":" + r.Field +
+                   ",\"inc\":" + (r.Inc >= 0 ? r.Inc.ToString(Inv) : "null") + ",\"pb\":" + (r.Pb > 0 ? N(r.Pb, "0.000") : "0") + ",\"pbNew\":" + B(r.PbNew) +
+                   ",\"ir\":" + (double.IsNaN(r.Ir) ? "null" : N(Math.Round(r.Ir), "0")) +
                    ",\"thumb\":" + B(HasThumb(r.Id)) + ",\"state\":" + StateJson(r.Id) + ",\"talk\":" + Commentary.StateJson(r.Id) + ",\"hl\":" + HlJson(r);
         }
 

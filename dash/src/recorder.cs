@@ -186,6 +186,7 @@ namespace IRDash
         public List<double[]> LapRows = new List<double[]>();        // once written: {n, offset s, time, clean, pb, start wall ms (NaN if unknown)}
         public List<double[]> Incidents = new List<double[]>();     // {wall ms, points added} while open; {offset s, points} once written
         public int IncSeen = -1;
+        public bool IncKnown = true;    // H1: false for a sidecar written before incidents were kept (the RACES card shows - then, never a made-up 0x)
         public string File = "";
         // schema 2: holes where recorded segments went missing ({from, to} wall ms), how the length was measured, and a SAVE that could not happen yet
         public List<double[]> Gaps = new List<double[]>();
@@ -1783,6 +1784,7 @@ namespace IRDash
                 System.Collections.IList laps = d.ContainsKey("laps") ? d["laps"] as System.Collections.IList : null;
                 if (laps != null) foreach (object o in laps) { Dictionary<string, object> r = o as Dictionary<string, object>; if (r == null) continue; s.LapRows.Add(new double[] { DD(r, "n"), DN(r, "offset"), DD(r, "time"), DB(r, "clean") ? 1 : 0, DB(r, "pb") ? 1 : 0, DN(r, "startMs"), r.ContainsKey("counted") ? 1 : 0, r.ContainsKey("pit") ? (DB(r, "pit") ? 1 : 0) : -1 }); }      // [6]: the live judge decided "counted" (a sidecar from before W0-6 has only "clean"); [7]: a pit lap, -1 = a sidecar from before W1-1 (not known)
                 System.Collections.IList inc = d.ContainsKey("incidents") ? d["incidents"] as System.Collections.IList : null;
+                s.IncKnown = inc != null;
                 if (inc != null) foreach (object o in inc) { Dictionary<string, object> r = o as Dictionary<string, object>; if (r == null) continue; s.Incidents.Add(new double[] { DN(r, "offset"), DD(r, "count") }); }
                 System.Collections.IList gaps = d.ContainsKey("gaps") ? d["gaps"] as System.Collections.IList : null;
                 if (gaps != null) foreach (object o in gaps) { Dictionary<string, object> r = o as Dictionary<string, object>; if (r == null) continue; s.Gaps.Add(new double[] { DD(r, "fromMs"), DD(r, "toMs") }); }

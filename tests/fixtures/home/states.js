@@ -4,6 +4,17 @@
 // (14:15); the Mazda Cup (13:10) is a car he has driven but not his series and must never show.
 const seedMem = o => { try { sessionStorage.setItem('paddock.home', JSON.stringify(Object.assign({ seen: true, driving: false, driveEnd: 0, newestId: '', newestAt: 0, sessionOn: false, sessionSince: 0 }, o))); } catch (e) { } };
 const nextT = fx => Date.parse(fx.official.next.t);
+// H1: press DRIVE (his last car), MY DRIVE says it is chosen, then the given phases arrive on the state push 150 ms apart
+window.__drive = phases => setTimeout(async () => {
+  const st = window.data.state, ch = { has: true, car: 'Toyota GR86', track: 'Road Atlanta' };
+  st.mydrive = { choice: ch, busy: '', phase: '', msg: '' };
+  document.querySelector('#page .rig .one').click();
+  for (const p of phases) {
+    await new Promise(r => setTimeout(r, 150));
+    st.mydrive = { choice: ch, busy: p === 'failed' ? '' : 'start', phase: p, msg: p === 'failed' ? 'The session did not load' : '' };
+    window.__emit('state', st, { mydrive: true });
+  }
+}, 700);
 window.__setups = {
   'rig-off': fx => { fx.state.health.apps.find(a => a.id === 'ui').state = 'off'; },
   'rig-on-idle': fx => { },
@@ -22,14 +33,34 @@ window.__setups = {
     seedMem({ newestId: fx.library.races[0].id, driveEnd: window.__now - 300000 });
     fx.library.races.unshift({ id: '20261114-1200-road-atlanta', track: 'Road Atlanta', config: 'Full Course', car: 'Toyota GR86', type: 'Race', isRace: true,
       startMs: window.__now - 1800000, sec: 1500, laps: 12, counted: 11, best: 93.512, bestLap: 8, mb: 1100, kept: true, start: 9, finish: 3, field: 19,
-      thumb: false, state: { kind: 'none' }, markers: [] });
+      inc: 2, pb: 93.012, pbNew: false, ir: 18, thumb: false, state: { kind: 'none' }, markers: [] });
+  },
+  'after-race-pb': fx => {                              // H1: a race that set a new PB: P4 of 22 from P2 (-2), clean, no iRating (an AI race)
+    seedMem({ newestId: fx.library.races[0].id, driveEnd: window.__now - 300000 });
+    fx.library.races.unshift({ id: '20261114-1200-pb', track: 'Road Atlanta', config: 'Full Course', car: 'Toyota GR86', type: 'Race', isRace: true,
+      startMs: window.__now - 1800000, sec: 1500, laps: 12, counted: 11, best: 92.875, bestLap: 9, mb: 1100, kept: false, start: 2, finish: 4, field: 22,
+      inc: 0, pb: 92.875, pbNew: true, ir: null, thumb: false, state: { kind: 'none' }, markers: [] });
+  },
+  'after-race-noresult': fx => {                        // H1: a race whose result is not known yet (no place, no incidents kept)
+    seedMem({ newestId: fx.library.races[0].id, driveEnd: window.__now - 300000 });
+    fx.library.races.unshift({ id: '20261114-1200-nores', track: 'Road Atlanta', config: 'Full Course', car: 'Toyota GR86', type: 'Race', isRace: true,
+      startMs: window.__now - 1800000, sec: 1500, laps: 12, counted: 11, best: 93.9, bestLap: 9, mb: 1100, kept: false, start: 0, finish: 0, field: 0,
+      inc: null, pb: 93.012, pbNew: false, ir: null, thumb: false, state: { kind: 'none' }, markers: [] });
   },
   'after-practice': fx => {
     seedMem({ newestId: fx.library.races[0].id, driveEnd: window.__now - 300000 });
     fx.library.races.unshift({ id: '20261114-1200-practice', track: 'Road Atlanta', config: 'Full Course', car: 'Toyota GR86', type: 'Practice', isRace: false,
       startMs: window.__now - 1800000, sec: 1500, laps: 14, counted: 12, best: 93.8, bestLap: 8, mb: 900, kept: false, start: 0, finish: 0, field: 0,
-      thumb: false, state: { kind: 'none' }, markers: [] });
+      inc: 1, pb: 93.012, pbNew: false, ir: null, thumb: false, state: { kind: 'none' }, markers: [] });
   },
+  'pb-here': fx => {                                    // H1: his PB in the next race's car at its track ("your best here")
+    const n = fx.official.next;
+    fx.home.pbs = [{ track: 'Lime Rock Park', config: '', car: n.car, best: 55.5 }, { track: n.track, config: n.layout || '', car: 'Mazda MX-5 Cup', best: 80.1 },
+      { track: n.track, config: n.layout || '', car: n.car, best: 101.234 }];
+  },
+  // H1 the DRIVE button mid-way and after a failure (pictures): press it, then MY DRIVE's pushed phases
+  'drive-loading': fx => { window.__drive(['loading']); },
+  'drive-failed': fx => { window.__drive(['setup', 'loading', 'failed']); },
   'rig-problem': fx => {                                // the doctor found something a fix can mend: one sentence and FIX IT
     fx.state.health.apps.find(a => a.id === 'overlays').state = 'off';
     fx.state.doctor.items = fx.state.doctor.items.filter(i => i.id !== 'overlays_running');

@@ -6,7 +6,8 @@
    rows irdash marks "his"); MY RACES right (his last three drives: /api/library) and LAST RACE; the RIG band at the bottom
    (the doctor's cached result and the apps, never a fresh check from the page) with the one button: RIG ON, DRIVE (in the
    session, or his last car and track) or START.
-   Nothing here polls: three answers at mount, then only when irdash says something changed (the state push, onList).
+   Nothing here polls: three answers at mount, then only when irdash says something changed (the state push, onList); DRIVE
+   follows MY DRIVE's phase in the state push (H1), never by asking /mydrive.
    The offline and kids banners are the shell's (W3-1); HOME only greys its button then.
    The clock is local time. Never shown: the real-world TV schedule, developer text, phone pairing, statistics tiles. */
 const DOT = ' · ';
@@ -46,6 +47,19 @@ export function place(r, from) {
 const FILLER = new Set('circuit circuito raceway racing race international speedway motorsport motorsports motor park the at of de du des la le and road course full grand prix gp track national ring autodromo autodrome oval layout config short long north south east west club'.split(' '));
 const placeWords = s => new Set(String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length >= 4 && !FILLER.has(w)));
 export function sameTrack(a, b) { const B = placeWords(b); for (const w of placeWords(a)) if (B.has(w)) return true; return false; }
+// H1 "your best here": his PB (irdash's /home pbs, per car AND track) for a race or session. The car must be the same car (a PB in
+// another car is no reference); the layout decides between two layouts of one track. null = no PB here.
+const lc = s => String(s || '').trim().toLowerCase();
+export function bestHere(pbs, car, track, layout) {
+  if (!Array.isArray(pbs) || !car || !track) return null;
+  const sameCar = p => lc(p.car) === lc(car) || (lc(p.car).length > 3 && lc(car).length > 3 && (lc(p.car).indexOf(lc(car)) >= 0 || lc(car).indexOf(lc(p.car)) >= 0));
+  const hits = pbs.filter(p => p && p.best > 0 && sameCar(p) && sameTrack(p.track + ' ' + (p.config || ''), track + ' ' + (layout || '')));
+  if (!hits.length) return null;
+  return hits.find(p => layout && lc(p.config) === lc(layout)) || (hits.length === 1 || !layout ? hits[0] : null);
+}
+// H1 the DRIVE button's steps (MY DRIVE's phases, pushed in the state's mydrive part): two words each, and the same word names a failure
+const STEP = { pick: 'Choosing car', start: 'Opening iRacing', setup: 'Opening iRacing', loading: 'Loading', joining: 'In the car' };
+const STEP_MS = { pick: 10000, start: 20000, setup: 150000, loading: 240000, joining: 90000 };    // no word from irdash this long: that step failed
 
 // ---------------------------------------------------------------- what HOME remembers across mounts and a page reload
 // (sessionStorage: the 10 minutes of the after-drive card, when the session began; a page reload in those minutes keeps them)
@@ -80,7 +94,8 @@ function observe(st) {
 const H = {
   el: null, ctx: null, offs: [], tick: 0, wake: 0, st: {}, online: true,
   off: null, lib: null, home: null,          // /official, /api/library, /home
-  act: null, busyUntil: 0, failUntil: 0, failMsg: '', busyWord: '', dry: false, sent: [],
+  act: null, busyUntil: 0, failUntil: 0, failStep: '', busyWord: '', dry: false, sent: [],
+  run: null, runTimer: 0,                    // H1: DRIVE (his last car) in progress: { car, track, step, stale, ran }; one watchdog per step
   shownReadout: undefined, shownRing: undefined, offAsked: 0, fixAt: 0,
 
   now() { if (Clock && Clock.now) { const v = Clock.now(); return v instanceof Date ? v.getTime() : +v; } return Date.now(); },
@@ -101,7 +116,7 @@ const H = {
       '<section class="zone mine" aria-label="My races"><h2 class="lbl">My races</h2><div class="after" hidden></div><div class="rows"></div>' +
       '<button type="button" class="btn last" hidden>Last race</button></section>' +
       '<section class="zone rig" aria-label="Rig"><span class="dot"></span><p class="line"></p>' +
-      '<button type="button" class="btn fix" hidden>Fix it</button><button type="button" class="btn gold one" hidden></button></section>' +
+      '<button type="button" class="btn fix" hidden>Fix it</button><span class="fail" hidden></span><button type="button" class="btn gold one" hidden></button></section>' +
       '</div>';
     H.$('.last').addEventListener('click', () => ctx.go('review'));
     H.$('.fix').addEventListener('click', () => H.fix());
@@ -119,7 +134,7 @@ const H = {
   },
 
   unmount() {
-    clearInterval(H.tick); clearTimeout(H.wake); H.tick = 0;
+    clearInterval(H.tick); clearTimeout(H.wake); clearTimeout(H.runTimer); H.tick = 0; H.run = null;
     H.offs.forEach(f => { try { if (typeof f === 'function') f(); } catch (e) { } }); H.offs = [];
     if (Clock && Clock.unmount) { try { Clock.unmount(); } catch (e) { } }
     H.el = null;
@@ -127,6 +142,7 @@ const H = {
 
   onState(st, ch) {
     H.st = st || {}; observe(H.st);
+    if (H.run && (!ch || ch.mydrive || ch.rig)) H.follow();
     if (!ch || ch.health || ch.doctor || ch.rig || ch.kids || ch.session || ch.mydrive) H.draw();
   },
 
@@ -174,9 +190,10 @@ const H = {
       lbl.textContent = 'Now';
       const wi = s.WeekendInfo, di = s.DriverInfo || {}, me = (di.Drivers || []).find(x => String(x.CarIdx) === String(di.DriverCarIdx)) || {};
       const track = wi.TrackDisplayName || wi.TrackName || '', series = H.sessionSeries(track);
+      const pb = bestHere(H.home && H.home.pbs, me.CarScreenName, track, wi.TrackConfigName);
       box.innerHTML = '<div class="nx big"><div class="t">' + esc(H.ctx.Fmt.sessionName(wi.EventType || '')) + '</div>' +
         (series ? '<div class="s">' + esc(series) + '</div>' : '') + '<div class="s">' + esc(track) + '</div>' +
-        '<div class="d">' + esc(me.CarScreenName || '') + '</div>' +
+        '<div class="d">' + esc(me.CarScreenName || '') + '</div>' + H.pbLine(pb) +
         (mem.sessionSince ? '<div class="d since">Loaded at ' + esc(localTime(mem.sessionSince)) + '</div>' : '') + '</div>';
       return;
     }
@@ -190,9 +207,12 @@ const H = {
         '<div class="t">' + esc(localTime(t)) + (big ? '' : DOT + esc(r.tiny || r.series)) + '</div>' +
         (big ? '<div class="s">' + esc(r.series) + '</div>' : '') +
         // a smaller row on another day says which day ("Tomorrow · Road Atlanta"): a bare 19:15 would read as today
-        '<div class="d">' + (!big && localDay(t, now) !== 'Today' ? esc(localDay(t, now)) + DOT : '') + esc(r.trackShort || r.track) + (big && r.carShort ? DOT + esc(r.carShort) : '') + '</div></div>';
+        '<div class="d">' + (!big && localDay(t, now) !== 'Today' ? esc(localDay(t, now)) + DOT : '') + esc(r.trackShort || r.track) + (big && r.carShort ? DOT + esc(r.carShort) : '') + '</div>' +
+        (big ? H.pbLine(bestHere(H.home && H.home.pbs, r.car, r.track, r.layout)) : '') + '</div>';
     }).join('');
   },
+  // H1 "your best here" under the next race (and the session he is in): "PB 1:33.512"; nothing when he has no lap in that car there
+  pbLine(pb) { return pb ? '<div class="d pb">PB <b>' + esc(H.ctx.Fmt.lap(pb.best)) + '</b></div>' : ''; },
 
   // ---- MY RACES and the after-drive card ----
   // the card's ten minutes start at the later of "he stopped driving" and "the drive first appeared in the library"
@@ -210,12 +230,8 @@ const H = {
     const z = H.$('.mine'); if (!z) return;
     const F = H.ctx.Fmt, races = (H.lib && H.lib.races) || [], box = z.querySelector('.rows'), card = z.querySelector('.after'), now = H.now();
     const a = H.afterDrive();
-    if (a) {
-      const p = place(a, true), laps = (a.laps || 0) + ' laps' + (a.best > 0 ? DOT + 'best ' + F.lap(a.best) : '');
-      const say = (a.isRace ? 'Race' : F.sessionName(a.type)) + DOT + (a.isRace ? p || laps : laps);      // W5-6: a label and numbers
-      card.innerHTML = '<div class="s">' + esc(say) + '</div><button type="button" class="btn">Review</button>';
-      card.hidden = false;
-    } else { card.hidden = true; card.innerHTML = ''; }
+    if (a) { card.innerHTML = H.tile(a); card.hidden = false; }
+    else { card.hidden = true; card.innerHTML = ''; }
     const list = a ? races.slice(1, 3) : races.slice(0, 3);       // the card is the newest drive: not twice
     if (!races.length) box.innerHTML = '<div class="none">No drives recorded yet</div>';
     else box.innerHTML = list.map(r => {
@@ -223,6 +239,30 @@ const H = {
       return '<div class="mr" data-id="' + esc(r.id) + '"><div class="s">' + esc(r.track) + '</div><div class="d">' + esc(localDay(r.startMs, now)) + DOT + '<span class="res">' + esc(what) + '</span></div></div>';
     }).join('');
     H.$('.last').hidden = !races.length || !!a;
+  },
+  // H1 the result tile after a drive (1000x audit top-20 #10), labels and numbers only: the kind; the finish large with places gained;
+  // incidents and the iRating change when known; the best lap against his PB in that car there (green with PB when this drive set it).
+  // A practice or qualifying: its laps instead of a finish. Unknown values are left out, a race with no result yet shows P–.
+  tile(a) {
+    const F = H.ctx.Fmt, kind = a.isRace ? 'Race' : F.sessionName(a.type);
+    let h = '<div class="tl">' + esc(kind) + '</div>';
+    if (a.isRace) {
+      const gain = a.start > 0 && a.finish > 0 ? a.start - a.finish : null;
+      h += '<div class="tp"><b class="pos">' + (a.finish > 0 ? F.place(a.finish) : 'P' + F.none) + '</b>' +
+        (a.finish > 0 && a.field > 0 ? '<span class="of">of ' + a.field + '</span>' : '') +
+        (gain != null ? '<span class="gain' + (gain > 0 ? ' up' : gain < 0 ? ' down' : '') + '">' + F.gained(a.start, a.finish) + '</span>' : '') + '</div>';
+    }
+    const chips = [];
+    if (!a.isRace) chips.push('<span>' + (a.laps || 0) + ' laps</span>');
+    if (a.inc != null) chips.push('<span class="inc">' + F.inc(a.inc) + '</span>');
+    if (a.ir != null) chips.push('<span class="ir' + (a.ir > 0 ? ' up' : a.ir < 0 ? ' down' : '') + '"><i>iR</i>' + F.change(a.ir) + '</span>');
+    if (chips.length) h += '<div class="tc">' + chips.join('') + '</div>';
+    if (a.best > 0) {
+      const same = a.pb > 0 && Math.abs(a.pb - a.best) < 0.0005;
+      h += '<div class="tb"><span class="best' + (a.pbNew ? ' pb' : '') + '">' + F.lap(a.best) + '</span>' +
+        (a.pbNew && (same || !(a.pb > 0)) ? '<span class="pbtag">PB</span>' : a.pb > 0 && !same ? '<span class="pbref">PB ' + F.lap(a.pb) + '</span>' : '') + '</div>';
+    }
+    return h + '<button type="button" class="btn">Review</button>';
   },
 
   // ---- the RIG band: one line from the doctor's cached result and the apps ----
@@ -259,38 +299,43 @@ const H = {
     setTimeout(() => { if (H.el) H.drawRig(); }, 5000);
   },
 
-  // ---- the one button. Carried over from v2/home.js next()/go() unchanged in behaviour: RIG ON when the iRacing UI is off; DRIVE
-  // (the deck's GO) once a session is loaded; else DRIVE his last car and track (through MY DRIVE: choose, check, start);
-  // else START (test drive the last one). Its plain-words failure goes on the button. ----
+  // ---- the one button: RIG ON when the iRacing UI is off; DRIVE (the deck's GO) once a session is loaded; else DRIVE his last car and
+  // track (through MY DRIVE: choose, check, start); else START (test drive the last one). H1 (1000x audit top-20 #6): no polling and
+  // no sentence. While DRIVE runs, the button says the step it is on in two words (CHOOSING CAR, OPENING IRACING, LOADING, IN THE CAR),
+  // read from MY DRIVE's phase in the state push; a failure names that step in red beside the same gold button, which says RETRY. ----
   short(car) { return String(car || '').replace(/^Chevrolet /, ''); },
   pick() {
     const apps = H.apps(), rig = H.rig(), l = H.home && H.home.last;
-    if (!H.online) return { key: 'rig-on', label: 'Rig on', off: 'Paddock is not running' };
+    if (!H.online) return { key: 'rig-on', label: 'Rig on', off: 'Paddock off' };
     if (!H.st.health) return null;
     let act;
     if (apps.ui && apps.ui.state !== 'ok') act = { key: 'rig-on', label: 'Rig on', busy: 'Turning on' };
     else if ((apps.sim && apps.sim.state === 'live') || rig.sessionOn) act = { key: 'go', label: 'Drive', busy: 'Getting in' };
     // the old HOME said "Last drive"; the deck's key for it is DRIVE (PLAN 4.6), and LAST RACE (REVIEW) sits on this screen too
-    else if (l && l.car && l.track) act = { label: 'Drive', car: l.car, track: l.track, sub: H.short(l.car) + DOT + l.track, busy: 'Choosing car and track' };
-    else act = { key: 'test-drive-last', label: 'Start', busy: 'Loading the session' };
-    if (H.ctx.kidsOn()) act.off = 'Kids mode is on';
+    else if (l && l.car && l.track) act = { label: 'Drive', car: l.car, track: l.track, sub: H.short(l.car) + DOT + l.track, busy: STEP.pick };
+    else act = { key: 'test-drive-last', label: 'Start', busy: 'Loading' };
+    if (H.ctx.kidsOn()) act.off = 'Kids mode on';
     return act;
   },
   drawButton() {
-    const b = H.$('.one'); if (!b) return;
+    const b = H.$('.one'), f = H.$('.rig .fail'); if (!b) return;
     const act = H.pick(); H.act = act;
-    if (!act) { b.hidden = true; return; }
+    if (!act) { b.hidden = true; if (f) f.hidden = true; return; }
     b.homeAct = act;
-    const now = Date.now(), busy = now < H.busyUntil, failed = !busy && now < H.failUntil;
+    const now = Date.now(), busy = !!H.run || now < H.busyUntil, failed = !busy && !act.off && now < H.failUntil;
     // offline or kids mode: flat grey, saying why, so it never looks half pressable
     b.hidden = false; b.className = 'btn gold one' + (act.off ? ' off' : busy ? ' busy' : failed ? ' failed' : '');
     b.disabled = !!act.off || busy;
     b.setAttribute('data-car', act.car || ''); b.setAttribute('data-track', act.track || '');
-    const sub = act.off ? act.off : busy ? '' : failed ? (H.failMsg || 'Could not get going') : (act.sub || '');
-    b.innerHTML = esc(busy && !act.off ? (H.busyWord || act.busy || '') : act.label) + (sub ? '<span>' + esc(sub) + '</span>' : '');
+    b.setAttribute('data-step', H.run ? H.run.step : '');
+    const word = H.run ? STEP[H.run.step] : (H.busyWord || act.busy || '');
+    const label = act.off ? act.label : busy ? word : failed ? 'Retry' : act.label;
+    const sub = act.off ? act.off : busy ? '' : (act.sub || '');
+    b.innerHTML = esc(label) + (sub ? '<span>' + esc(sub) + '</span>' : '');
+    if (f) { f.hidden = !failed; f.textContent = failed ? 'Failed' + DOT + H.failStep : ''; }
     // the label changes back by itself when the busy or failed time is over (no timer while nothing happens)
     clearTimeout(H.wake);
-    const until = busy ? H.busyUntil : failed ? H.failUntil : 0;
+    const until = H.run ? 0 : busy ? H.busyUntil : failed ? H.failUntil : 0;
     if (until) H.wake = setTimeout(() => { if (H.el) H.drawButton(); }, until - now + 20);
   },
 
@@ -306,40 +351,53 @@ const H = {
     for (let i = 0; i < s.length; i++) { x ^= s.charCodeAt(i); x = Math.imul(x, 16777619) >>> 0; }
     return kind + ('00000000' + (x >>> 0).toString(16)).slice(-8);
   },
-  async mydrive() { return (await fetch('/mydrive', { cache: 'no-store' })).json(); },
-  busy(word) { H.busyWord = word; H.drawButton(); },
-  fail(msg, ms) { H.busyUntil = 0; H.failMsg = msg; H.failUntil = Date.now() + ms; H.drawButton(); },
 
   async go(pressedAct) {
     const act = pressedAct || H.act;
-    if (!act || act.off || H.ctx.kidsOn() || Date.now() < H.busyUntil) return;
-    H.busyUntil = Date.now() + 25000; H.busy(act.busy);
-    if (!act.car) { await H.send('key', act.key); return; }
-    // DRIVE his last car and track: choose that exact car and track, make sure MY DRIVE has them chosen, only then start
-    const id = H.fnv('r', act.car + '|' + act.track);
-    await H.send('mdpick', id);
-    let chosen = H.dry;
-    for (let i = 0; i < 24 && !chosen; i++) {
-      await new Promise(r => setTimeout(r, 250));
-      try { const m = await H.mydrive(); chosen = !!(m.choice && m.choice.has && m.choice.car === act.car && m.choice.track === act.track); } catch (e) { }
+    if (!act || act.off || H.ctx.kidsOn() || H.run || Date.now() < H.busyUntil) return;
+    H.failUntil = 0; H.failStep = '';
+    if (!act.car) { H.busyUntil = Date.now() + 25000; H.busyWord = act.busy; H.drawButton(); await H.send('key', act.key); return; }
+    // DRIVE his last car and track: choose that exact car and track; MY DRIVE's pushed state says when it is chosen, then START
+    H.run = { car: act.car, track: act.track, step: '', stale: null, ran: false };
+    H.step('pick');
+    await H.send('mdpick', H.fnv('r', act.car + '|' + act.track));
+    H.follow();                                // already chosen: start at once; otherwise the next mydrive push does it
+  },
+  // one step: its word on the button and its own watchdog (one timer, reset by every step; a step irdash never leaves has failed)
+  step(s) {
+    if (!H.run) return;
+    H.run.step = s; clearTimeout(H.runTimer);
+    H.runTimer = setTimeout(() => H.runFail(), STEP_MS[s] || 60000);
+    H.drawButton();
+  },
+  // every mydrive (or rig) push while DRIVE runs
+  follow() {
+    const r = H.run; if (!r) return;
+    const m = H.st.mydrive || {}, rig = H.rig();
+    if (r.step === 'pick') {
+      const c = m.choice || {};
+      if (!(c.has && c.car === r.car && c.track === r.track)) return;
+      r.stale = m.phase === 'failed' ? (m.msg || '') : null;   // an old failure still on show must not count as this press's result
+      H.step('start'); H.send('mdstart', '');
+      return;
     }
-    if (!chosen) { H.fail("Couldn't pick that car and track. Pick it in MY DRIVE.", 8000); return; }
-    // an old "failed" from a few seconds ago must not count as this press's result
-    let stale = null;
-    if (!H.dry) { try { const m0 = await H.mydrive(); if (m0.phase === 'failed') stale = m0.msg || ''; } catch (e) { } }
-    H.busy('Loading the session');
-    await H.send('mdstart', '');
-    if (H.dry) return;
-    // Peter cannot see the log: when START fails, MY DRIVE's own plain-words reason ("iRacing's list has no ...") goes on the button
-    let ran = false;
-    for (let i = 0; i < 300; i++) {
-      await new Promise(r => setTimeout(r, 1000));
-      let m; try { m = await H.mydrive(); } catch (e) { continue; }
-      if (m.driving || m.phase === 'joining' && !m.busy) break;
-      if (m.busy === 'start' || m.phase === 'setup' || m.phase === 'loading' || m.phase === 'joining') ran = true;
-      if (m.phase === 'failed' && m.msg && (ran || m.msg !== stale)) { H.fail(m.msg, 12000); return; }
-      if (ran && !m.busy && m.phase !== 'failed') break;   // finished without a failure
+    if (m.driving || rig.driving) return H.runDone();
+    if (m.phase === 'failed' && (r.ran || (m.msg || '') !== r.stale)) return H.runFail();
+    if (/^(setup|loading|joining)$/.test(m.phase || '')) {
+      r.ran = true;
+      if (m.phase !== r.step) H.step(m.phase);
+      if (m.phase === 'joining' && !m.busy) H.runDone();
+      return;
     }
+    if (m.busy === 'start') { r.ran = true; return; }
+    if (r.ran && !m.busy && m.phase !== 'failed') H.runDone();          // finished without a failure
+  },
+  runDone() { clearTimeout(H.runTimer); H.run = null; H.busyUntil = 0; H.drawButton(); },
+  runFail() {
+    const s = H.run ? H.run.step : 'start';
+    clearTimeout(H.runTimer); H.run = null; H.busyUntil = 0;
+    H.failStep = STEP[s] || STEP.start; H.failUntil = Date.now() + 60000;
+    H.drawButton();
   },
 
   // ---- drawing ----

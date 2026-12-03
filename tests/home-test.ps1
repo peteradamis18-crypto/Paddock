@@ -7,7 +7,10 @@
 #      problem): one gold fill at most (none when the button cannot be pressed), no text under 24 px, the zones where PLAN 4.1 puts
 #      them and not overlapping, never a banner from HOME (the shell owns them), his series only
 #   2. countdown maths against a fixed clock: the 24 h boundary, the 30-minute ring, local time
-#   3. the one button: RIG ON / DRIVE / START; the DRIVE-his-last-car flow's requests in order and its failure sentence
+#   3. the one button: RIG ON / DRIVE / START; the DRIVE-his-last-car flow (H1): mdpick, then MY DRIVE's pushed phases as two-word steps
+#      on the button (no /mydrive poll), a failure names its step in red and the button says RETRY; each step's watchdog
+#   H1 also: the result tile after a race (finish, places gained, incidents, iR, best lap vs PB; a new PB; no result yet) and "PB" under
+#      the next race (his best in that car at that track)
 #   4. the after-drive card's ten minutes, the session's "loaded at", request rate idle <= 2/s, onList, unmount
 #   5. source: no real-world block anywhere, no banner calls, no New York clock
 # Pictures: tests\shots\rework\home-<state>.png (look at every one).
@@ -92,8 +95,9 @@ window.__run = async () => {
   const clock = await import('./lib/clock.js'); window.__clockCalls = () => clock.Clock.calls;
 
   // ---------------- 1. the states ----------------
-  for (const st of ['rig-off', 'rig-on-idle', 'race-soon', 'session-garage', 'offline', 'kids', 'after-drive', 'after-practice', 'rig-problem']) {
+  for (const st of ['rig-off', 'rig-on-idle', 'race-soon', 'session-garage', 'offline', 'kids', 'after-drive', 'after-race-pb', 'after-race-noresult', 'after-practice', 'rig-problem', 'pb-here', 'drive-loading', 'drive-failed']) {
     await use(st);
+    if (/^drive-/.test(st)) await sleep(1500);        // the press and MY DRIVE's pushes (states.js __drive)
     const g = golds(), pressable = !['offline', 'kids'].includes(st);
     ok('1. ' + st + ': ' + (pressable ? 'exactly one gold fill (the one button)' : 'no gold fill (the button cannot be pressed)'), pressable ? g.length === 1 && g[0] === one() : g.length === 0, g.map(e => e.className).join(','));
     const sm = small(); ok('1. ' + st + ': no text under 24 px', sm.length === 0, sm.join('; '));
@@ -143,7 +147,7 @@ window.__run = async () => {
       ok('1. "loaded at" does not move with the next state push', txt('.now .since') === was, txt('.now .since'));
     }
     if (st === 'offline') {
-      ok('1. offline: RIG ON, flat grey, not pressable, saying "Paddock is not running"', /^Rig on/.test(one().textContent) && one().disabled && one().classList.contains('off') && /Paddock is not running/.test(one().textContent) && getComputedStyle(one()).opacity === '1', one().textContent);
+      ok('1. offline: RIG ON, flat grey, not pressable, labelled "Paddock off"', /^Rig on/.test(one().textContent) && one().disabled && one().classList.contains('off') && /Paddock off/.test(one().textContent) && getComputedStyle(one()).opacity === '1', one().textContent);
       window.__req.length = 0; one().click(); await sleep(50);
       ok('1. offline: pressing it sends nothing', sends().length === 0);
       window.data.online = true; window.__emit('online', true); await sleep(1000);
@@ -151,13 +155,17 @@ window.__run = async () => {
       ok('1. back online: the gold button is back and pressable', !one().disabled && !one().classList.contains('off') && getComputedStyle(one()).backgroundColor === GOLD, one().className + ' ' + one().disabled + ' ' + getComputedStyle(one()).backgroundColor + ' vs ' + GOLD);
     }
     if (st === 'kids') {
-      ok('1. kids mode: the button is grey, not pressable, says "Kids mode is on"', one().disabled && one().classList.contains('off') && /Kids mode is on/.test(one().textContent));
+      ok('1. kids mode: the button is grey, not pressable, labelled "Kids mode on"', one().disabled && one().classList.contains('off') && /Kids mode on/.test(one().textContent));
       window.__req.length = 0; one().click(); await sleep(50);
       ok('1. kids mode: pressing it sends nothing', sends().length === 0);
     }
     if (st === 'after-drive') {
       const a = window.__fx.library.races[0];
-      ok('1. after a drive: "Race · ' + M.place(a, true) + '" with REVIEW', vis(q('.after')) && txt('.after .s') === 'Race · ' + M.place(a, true) && /review/i.test(txt('.after button')), txt('.after'));
+      const tile = 'kind ' + txt('.after .tl') + ' | ' + txt('.after .pos') + ' ' + txt('.after .of') + ' ' + txt('.after .gain') + ' | ' + txt('.after .inc') + ' ' + txt('.after .ir') + ' | ' + txt('.after .best') + ' ' + txt('.after .pbref');
+      ok('1. after a race: the result tile: RACE, P3 of 19, +6 (green), 2x, iR +18 (green), 1:33.512 against PB 1:33.012, REVIEW (' + tile + ')',
+        vis(q('.after')) && tile === 'kind Race | P3 of 19 +6 | 2x iR+18 | 1:33.512 PB 1:33.012' && q('.after .gain').classList.contains('up') && q('.after .ir').classList.contains('up') && !q('.after .best').classList.contains('pb') && /review/i.test(txt('.after button')), tile);
+      ok('1. after a race: the finish is the 96 px number, the rest 36 px or 24 px', getComputedStyle(q('.after .pos')).fontSize === '96px' && getComputedStyle(q('.after .gain')).fontSize === '36px' && getComputedStyle(q('.after .best')).fontSize === '36px', getComputedStyle(q('.after .pos')).fontSize);
+      ok('1. after a race: no sentence and no file size in the tile', !/\bGB\b|\bMB\b|\.\s/.test(txt('.after')) && txt('.after').split(/\s+/).length <= 14, txt('.after'));
       ok('1. after a drive: LAST RACE steps aside; MY RACES does not repeat the card\'s race (two rows, the older ones)', !vis(q('.last')) && [...document.querySelectorAll('#page .mine .mr')].map(r => r.dataset.id).join() === window.__fx.library.races.slice(1, 3).map(r => r.id).join());
       q('.after button').click();
       ok('1. REVIEW opens REVIEW', window.__go.join() === 'review', window.__go.join());
@@ -167,7 +175,24 @@ window.__run = async () => {
       window.__now += 11 * 60000; await sleep(1100);
       ok('1. ten minutes later the card goes by itself', !vis(q('.after')) && vis(q('.last')));
     }
-    if (st === 'after-practice') { const a = window.__fx.library.races[0]; ok('1. after a practice: "Practice · 14 laps · best ' + F.lap(a.best) + '"', txt('.after .s') === 'Practice · ' + a.laps + ' laps · best ' + F.lap(a.best), txt('.after .s')); }
+    if (st === 'after-practice') { const a = window.__fx.library.races[0]; ok('1. after a practice: PRACTICE, 14 laps, 1x, ' + F.lap(a.best) + ' against PB 1:33.012, no finish', txt('.after .tl') === 'Practice' && txt('.after .tc') === '14 laps1x' && txt('.after .best') === F.lap(a.best) && txt('.after .pbref') === 'PB 1:33.012' && !q('.after .pos'), txt('.after')); }
+    if (st === 'after-race-pb') {
+      ok('1. a race that set a new PB: P4 of 22, −2 in red, 0x, no iR, 1:32.875 in green with PB', txt('.after .pos') === 'P4' && txt('.after .of') === 'of 22' && txt('.after .gain') === '−2' && q('.after .gain').classList.contains('down') && txt('.after .inc') === '0x' && !q('.after .ir') && txt('.after .best') === '1:32.875' && q('.after .best').classList.contains('pb') && txt('.after .pbtag') === 'PB' && !q('.after .pbref'), txt('.after'));
+      ok('1. the new PB is green (the gain colour), the old best is not', getComputedStyle(q('.after .best')).color === (() => { const p = document.createElement('i'); p.style.color = 'var(--gain)'; document.body.appendChild(p); const c = getComputedStyle(p).color; p.remove(); return c; })());
+    }
+    if (st === 'after-race-noresult') ok('1. a race with no result yet: P– and nothing made up (no places gained, no incidents, no iR); the lap against the PB', txt('.after .pos') === 'P–' && !q('.after .of') && !q('.after .gain') && !q('.after .inc') && !q('.after .ir') && txt('.after .best') === '1:33.900' && txt('.after .pbref') === 'PB 1:33.012', txt('.after'));
+    if (st === 'pb-here') {
+      const n = window.__fx.official.next;
+      ok('1. your best here: the next race shows his PB in that car at that track (PB 1:41.234), not another car\'s or another track\'s', txt('.now .nx.big .pb') === 'PB 1:41.234', txt('.now .nx.big') + ' / ' + n.car + ' @ ' + n.track);
+      ok('1. only the next race carries it (one PB line)', document.querySelectorAll('#page .now .pb').length === 1);
+      ok('1. bestHere: same car and track only; two layouts need the layout', M.bestHere([{ car: 'A', track: 'Road Atlanta', config: 'Full', best: 90 }], 'A', 'Michelin Raceway Road Atlanta', 'Full').best === 90 &&
+        M.bestHere([{ car: 'B', track: 'Road Atlanta', config: 'Full', best: 90 }], 'A', 'Road Atlanta', 'Full') === null &&
+        M.bestHere([{ car: 'A', track: 'Road Atlanta', config: 'Full', best: 90 }, { car: 'A', track: 'Road Atlanta', config: 'Short', best: 60 }], 'A', 'Road Atlanta', 'Short').best === 60 &&
+        M.bestHere([], 'A', 'Road Atlanta', '') === null);
+    }
+    if (st === 'rig-on-idle') ok('1. no PB for the next race\'s car there: no PB line', !q('.now .pb'));
+    if (st === 'drive-loading') ok('1. DRIVE mid-way: the gold button says LOADING, cannot be pressed, no failure line', txt('.rig .one') === 'Loading' && one().disabled && !vis(q('.rig .fail')), txt('.rig'));
+    if (st === 'drive-failed') ok('1. DRIVE failed while loading: FAILED · LOADING beside the button, which says RETRY and can be pressed', txt('.rig .fail') === 'Failed' + DOT + 'Loading' && vis(q('.rig .fail')) && /^Retry/.test(one().textContent) && !one().disabled, txt('.rig'));
     if (st === 'rig-problem') {
       ok('1. a rig problem: the doctor\'s sentence, a red dot and FIX IT (outlined, not gold)', txt('.rig .line') === window.data.state.doctor.items.find(i => i.state === 'bad').detail && q('.rig .dot').className === 'dot bad' && vis(q('.rig .fix')) && getComputedStyle(q('.rig .fix')).backgroundColor !== GOLD, txt('.rig .line'));
       window.__req.length = 0; q('.rig .fix').click(); await sleep(50); q('.rig .fix').click(); await sleep(50);
@@ -204,20 +229,44 @@ window.__run = async () => {
   window.__req.length = 0; one().click(); await sleep(50);
   ok('3. START sends key test-drive-last', sends().join(' ') === '/api/do?c=key&a=test-drive-last', sends().join(' '));
 
-  // DRIVE his last car: choose, check it is chosen, then start; MY DRIVE's own failure sentence lands on the button
+  // H1 DRIVE his last car: mdpick, then MY DRIVE's pushed state (the state's mydrive part) moves the button; the page never asks /mydrive
+  const PICK = '/api/do?c=mdpick&a=' + window.__rid, START = '/api/do?c=mdstart';
+  const label = () => [...one().childNodes].filter(x => x.nodeType === 3).map(x => x.textContent).join('').trim();
+  const RED = (() => { const p = document.createElement('i'); p.style.color = 'var(--danger)'; document.body.appendChild(p); const c = getComputedStyle(p).color; p.remove(); return c; })();
+  const md = o => { window.data.state.mydrive = Object.assign({ choice: { has: true, car: 'Toyota GR86', track: 'Road Atlanta' }, busy: '', phase: '', msg: '' }, o); push({ mydrive: true }); };
   await use('rig-on-idle');
-  let n = 0; const want = { choice: { has: true, car: 'Toyota GR86', track: 'Road Atlanta' } };
-  window.__mydrive = () => { n++; return n === 1 ? { choice: { has: false } } : n === 2 ? want : n === 3 ? { choice: want.choice, phase: 'idle' } : n === 4 ? { choice: want.choice, busy: 'start', phase: 'setup' } : { choice: want.choice, phase: 'failed', msg: "iRacing's list has no Road Atlanta - Full Course" }; };
+  window.data.state.mydrive = { choice: { has: false } };
   window.__req.length = 0; one().click(); await sleep(100);
-  ok('3. DRIVE (last car): while busy it says what it is doing and cannot be pressed twice', /Choosing car and track/.test(one().textContent) && one().disabled, one().textContent);
-  await sleep(4000);
-  const seq = sends().join(' ');
-  ok('3. DRIVE (last car): the requests in order: mdpick (his car and track), MY DRIVE until chosen, one more look, mdstart, MY DRIVE until it answers', seq === '/api/do?c=mdpick&a=' + window.__rid + ' /mydrive /mydrive /mydrive /api/do?c=mdstart /mydrive /mydrive', seq);
-  ok('3. DRIVE (last car): MY DRIVE\'s failure sentence is on the button', one().textContent.indexOf("iRacing's list has no Road Atlanta - Full Course") > 0 && !one().disabled, one().textContent);
-  ok('3. the failure stays 12 s, then the button is DRIVE again', (await sleep(12500), /^Drive/.test(one().textContent) && one().textContent.indexOf('iRacing') < 0), one().textContent);
-  await use('rig-on-idle'); window.__mydrive = () => ({ choice: { has: false } }); window.__req.length = 0; one().click(); await sleep(7000);
-  ok('3. DRIVE (last car) when MY DRIVE never has it chosen: 24 looks, no mdstart, and the sentence that says what to do', sends().filter(u => u === '/mydrive').length === 24 && sends().indexOf('/api/do?c=mdstart') < 0 && /Couldn't pick that car and track\. Pick it in MY DRIVE\./.test(one().textContent), sends().length + ' / ' + one().textContent);
-  window.__mydrive = () => ({ choice: { has: false }, phase: '' });
+  ok('3. DRIVE (last car): CHOOSING CAR on the button, not pressable; mdpick for his car and track, once', label() === 'Choosing car' && one().disabled && sends().join(' ') === PICK, label() + ' / ' + sends().join(' '));
+  push({ mydrive: true }); await sleep(50);
+  ok('3. not chosen yet: no START', sends().join(' ') === PICK, sends().join(' '));
+  md({}); await sleep(50);
+  ok('3. the push says it is chosen: mdstart once, OPENING IRACING', sends().join(' ') === PICK + ' ' + START && label() === 'Opening iRacing', sends().join(' ') + ' / ' + label());
+  md({}); await sleep(50);
+  ok('3. the same push again sends nothing more', sends().join(' ') === PICK + ' ' + START, sends().join(' '));
+  const seen = [];
+  for (const ph of ['setup', 'loading', 'joining']) { md({ busy: 'start', phase: ph }); await sleep(50); seen.push(label() + (one().disabled ? '' : ' (pressable!)')); }
+  ok('3. the steps on the button: OPENING IRACING, LOADING, IN THE CAR, never pressable', seen.join(' | ') === 'Opening iRacing | Loading | In the car', seen.join(' | '));
+  ok('3. every step is two words or fewer and no sentence', ['Choosing car', 'Opening iRacing', 'Loading', 'In the car'].every(w => w.split(' ').length <= 3 && !/\./.test(w)));
+  md({ phase: 'failed', msg: "Loaded, but couldn't get in the car." }); await sleep(50);
+  ok('3. a failure names the step in red beside the button: FAILED · IN THE CAR', vis(q('.rig .fail')) && txt('.rig .fail') === 'Failed' + DOT + 'In the car' && getComputedStyle(q('.rig .fail')).color === RED, txt('.rig .fail') + ' ' + getComputedStyle(q('.rig .fail')).color);
+  one().style.transition = 'none';
+  ok('3. the same gold button says RETRY and can be pressed; MY DRIVE\'s sentence is not shown', label() === 'Retry' && !one().disabled && getComputedStyle(one()).backgroundColor === GOLD && txt('.rig').indexOf("couldn't") < 0, label() + ' / ' + txt('.rig'));
+  window.data.state.mydrive = { choice: { has: false } };
+  window.__req.length = 0; one().click(); await sleep(100);
+  ok('3. RETRY starts again (mdpick, CHOOSING CAR) and the failure line goes', sends().join(' ') === PICK && label() === 'Choosing car' && !vis(q('.rig .fail')), sends().join(' ') + ' / ' + label());
+  md({ phase: 'failed', msg: 'an older failure' }); await sleep(50);
+  ok('3. an old failure still on show when it is chosen does not count: OPENING IRACING', label() === 'Opening iRacing' && !vis(q('.rig .fail')), label());
+  md({ busy: 'start', phase: 'setup' }); await sleep(50); md({ busy: '', phase: 'joining' }); await sleep(50);
+  ok('3. in the car (MY DRIVE finished): the button is done, DRIVE again', /^Drive/.test(label()) && !one().disabled && !vis(q('.rig .fail')), label());
+  ok('3. the page never asked /mydrive (no poll)', window.__req.indexOf('/mydrive') < 0, window.__req.join(' '));
+  await use('rig-on-idle'); window.data.state.mydrive = { choice: { has: false } }; window.__req.length = 0; one().click(); await sleep(10500);
+  ok('3. MY DRIVE never has it chosen: after 10 s FAILED · CHOOSING CAR and RETRY, no START, no poll', txt('.rig .fail') === 'Failed' + DOT + 'Choosing car' && label() === 'Retry' && sends().join(' ') === PICK && window.__req.indexOf('/mydrive') < 0, txt('.rig') + ' / ' + sends().join(' '));
+  ok('3. the failure stays a minute, then the button is DRIVE again', (await sleep(60500), /^Drive/.test(label()) && !vis(q('.rig .fail'))), label());
+  await use('rig-on-idle'); window.data.state.mydrive = { choice: { has: true, car: 'Toyota GR86', track: 'Road Atlanta' } }; window.__req.length = 0; one().click(); await sleep(100);
+  ok('3. already chosen: START at once, no wait for a push', sends().join(' ') === PICK + ' ' + START && label() === 'Opening iRacing', sends().join(' '));
+  await sleep(20500);
+  ok('3. START never answered (no phase in 20 s): FAILED · OPENING IRACING', txt('.rig .fail') === 'Failed' + DOT + 'Opening iRacing' && label() === 'Retry', txt('.rig'));
 
   // ---------------- 4. the card's ten minutes, the session edge, requests, clean-up ----------------
   await use('rig-on-idle');
@@ -225,7 +274,7 @@ window.__run = async () => {
   window.data.state.rig.driving = true; push(); window.data.state.rig.driving = false; push();
   ok('4. the drive ending is remembered (driving -> not driving at ' + M.localTime(window.__now) + ')', mem().driveEnd === window.__now, JSON.stringify(mem()));
   window.__now += 15 * 60000; window.__fx.library.races.unshift(newRace('late-1')); window.__emit('list:races'); await sleep(200);
-  ok('4. a race that reaches the library 15 minutes after the drive still gets its card ("P6 of 22": no grid known)', vis(q('.after')) && txt('.after .s') === 'Race · P6 of 22', txt('.after'));
+  ok('4. a race that reaches the library 15 minutes after the drive still gets its card ("P6 of 22", no places gained: no grid known)', vis(q('.after')) && txt('.after .pos') === 'P6' && txt('.after .of') === 'of 22' && !q('.after .gain'), txt('.after'));
   window.__now += 9 * 60000; await sleep(1100);
   ok('4. its ten minutes run from when it appeared (still there 9 minutes later)', vis(q('.after')));
   window.__now += 2 * 60000; await sleep(1100);
@@ -268,7 +317,7 @@ $run = $run.Replace('window.__rid', "'$rid'")
 
 Section '1-4. the page'
 $url = Page 't' '' $run
-$p = Start-Process -FilePath $chrome -ArgumentList ($common + @('--virtual-time-budget=240000', '--dump-dom', $url)) -NoNewWindow -PassThru -RedirectStandardOutput "$tmp\out.txt" -RedirectStandardError "$tmp\err.txt" -Wait
+$p = Start-Process -FilePath $chrome -ArgumentList ($common + @('--virtual-time-budget=400000', '--dump-dom', $url)) -NoNewWindow -PassThru -RedirectStandardOutput "$tmp\out.txt" -RedirectStandardError "$tmp\err.txt" -Wait
 $dom = Get-Content "$tmp\out.txt" -Raw -Encoding UTF8 -ErrorAction SilentlyContinue
 $m = [regex]::Match([string]$dom, '(?s)<pre id="out"[^>]*>(.*?)</pre>')
 $text = [Net.WebUtility]::HtmlDecode($m.Groups[1].Value)
@@ -288,13 +337,14 @@ Src 'home.js has no real-world block, no phone pairing, no New York clock, no st
 Src 'home.js never calls ctx.banner (the shell owns the offline and kids banners)' ($js -notmatch 'banner\(')
 Src 'home.js trusts only the server''s "his" flag for his series (not "mine", the car-familiarity flag)' ($js -match 'r\.his' -and $js -notmatch 'r\.mine\b')
 Src 'home.js has one timer (the second of the countdown), asks nothing on it and uses only data.json / onList / on / fetch' (([regex]::Matches($js, 'setInterval\(')).Count -eq 1 -and $js -notmatch 'EventSource')
+Src 'H1: DRIVE never polls (no /mydrive request, no raw fetch, no wait loop of setTimeout promises)' ($js -notmatch "/mydrive'" -and $js -notmatch '[^.]\bfetch\(' -and $js -notmatch 'new Promise\(r => setTimeout')
 Src 'FIX IT is doctorcheck: Doctor.Run(false), which does not put the old list on screen' ($js.Contains("'doctorcheck'") -and $ov.Contains('case "doctorcheck": Doctor.Run(false)'))
 Src 'irdash no longer routes /realworld or starts the real-world fetch; the old HOME (v2) no longer asks for it' (-not $ir.Contains('path == "/realworld"') -and -not $ir.Contains('RealWorld.Init(') -and $v2 -notmatch 'realworld|drawWatch')
 Src 'the one button keeps the old HOME''s commands: key rig-on / go / test-drive-last, mdpick, mdstart' ($js.Contains("'rig-on'") -and $js.Contains("'go'") -and $js.Contains("'test-drive-last'") -and $js.Contains("'mdpick'") -and $js.Contains("'mdstart'"))
 
 # ---------------- one picture per state ----------------
 Section 'pictures'
-foreach ($s in 'rig-off', 'rig-on-idle', 'race-soon', 'session-garage', 'offline', 'kids', 'after-drive', 'after-practice', 'rig-problem') {
+foreach ($s in 'rig-off', 'rig-on-idle', 'race-soon', 'session-garage', 'offline', 'kids', 'after-drive', 'after-race-pb', 'after-race-noresult', 'after-practice', 'rig-problem', 'pb-here', 'drive-loading', 'drive-failed') {
   $png = Join-Path $shots "home-$s.png"; Remove-Item $png -ErrorAction SilentlyContinue
   $u = Page "s-$s" $s ''
   $p = Start-Process -FilePath $chrome -ArgumentList ($common + @('--virtual-time-budget=3000', "--screenshot=$png", $u)) -NoNewWindow -PassThru -Wait -RedirectStandardError "$tmp\err-$s.txt" -RedirectStandardOutput "$tmp\so-$s.txt"
