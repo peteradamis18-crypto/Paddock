@@ -37,6 +37,7 @@ namespace IRDash
             // W2-1: after the frame is out, so a new YAML never holds a frame back; Sdk.Session follows one frame late at a version change
             ParseSession(f);
             FeedFuel(f);
+            try { RaceLive.Feed(f, Session); } catch (Exception ex) { RigState.LogOnce("sdk racelive", "sdk: race live: " + ex.Message); }      // 1000x R1: sectors and lap profiles, every frame
             return true;
         }
 
@@ -66,13 +67,15 @@ namespace IRDash
             }
         }
 
-        // ---- W2-1: the race screen's one channel set (PLAN 4.2, zones A-E, + 4 from the race page review = 28): /stream?set=race sends exactly these, at 15 Hz ----
+        // ---- W2-1: the race screen's one channel set (PLAN 4.2, zones A-E, + 4 from the race page review, + 7 for 1000x R1 = 35): /stream?set=race sends exactly these, at 15 Hz ----
         public static readonly string[] RaceSet = {
             "CarIdxPosition", "CarIdxClassPosition", "CarIdxF2Time", "CarIdxLapDistPct", "CarIdxEstTime", "CarIdxOnPitRoad", "CarIdxClass",
             "CarIdxLap", "Lap", "LapCompleted", "SessionLapsRemainEx", "SessionTimeRemain", "SessionTime", "PlayerCarMyIncidentCount",
             "SessionFlags", "FuelLevel", "FuelUsePerHour", "LapLastLapTime", "LapBestLapTime", "LapDeltaToBestLap", "LapDeltaToBestLap_OK",
             "OnPitRoad", "PlayerCarIdx", "IsOnTrack",
-            "IsReplayPlaying", "SessionNum", "DisplayUnits", "EngineWarnings" };      // the race page review: replay gate, session, units, pit limiter
+            "IsReplayPlaying", "SessionNum", "DisplayUnits", "EngineWarnings",      // the race page review: replay gate, session, units, pit limiter
+            "CarIdxLastLapTime", "CarIdxBestLapTime", "CarIdxLapCompleted", "CarIdxTrackSurface",      // 1000x R1 (PLAN section 3): last/best per car, laps
+            "LapCurrentLapTime", "LapDeltaToSessionBestLap", "LapDeltaToSessionBestLap_OK" };          // down, status chips, the running lap clock, the split
         // the names a stream asked for: ?set=race wins over ?vars= (exactly the 24, nothing else); null = unknown set
         public static string[] SetNames(string set) { return set == "race" ? RaceSet : null; }
 
@@ -440,8 +443,13 @@ namespace IRDash
     sealed class SdkDriver
     {
         public int Idx, ClassId; public string Num = "", ShortName = "", UserName = "", ClassShort = "", ClassColor = ""; public bool IsPaceCar, IsSpectator;
+        public double ClassEstLap, ClassRelSpeed;                 // 1000x R1: CarClassEstLapTime (the EstTime fallback of the relative), CarClassRelSpeed (class order)
     }
-    sealed class SdkSessionRow { public int Num = -1, Laps; public double TimeSec; public string Type = "", Name = ""; }
+    sealed class SdkSessionRow
+    {
+        public int Num = -1, Laps; public double TimeSec; public string Type = "", Name = "";
+        public Dictionary<int, int[]> Results = new Dictionary<int, int[]>();      // 1000x R1: ResultsPositions by CarIdx: { Position (1-based), ClassPosition (0-based, as iRacing writes it) }
+    }
 
     sealed class SdkSession
     {
@@ -456,6 +464,12 @@ namespace IRDash
         public double FuelMaxL, EstLap;          // the tank in litres (DriverCarFuelMaxLtr x DriverCarMaxFuelPct), DriverCarEstLapTime
         public SdkDriver[] Drivers = new SdkDriver[64];     // by CarIdx; null = empty slot (the pace car sits at 64, so it can be longer)
         public readonly List<SdkSessionRow> Sessions = new List<SdkSessionRow>();
+        // 1000x R1: SplitTimeInfo's sector starts (sorted, the first is 0; empty when the YAML has none), the track length in metres,
+        // and the starting grid by CarIdx { overall, class } 1-based, from QualifyResultsInfo (0-based in the YAML) or else the
+        // qualifying session's ResultsPositions
+        public double[] SectorStarts = new double[0];
+        public double TrackM;
+        public readonly Dictionary<int, int[]> Grid = new Dictionary<int, int[]>();
 
         public SdkDriver Driver(int idx) { return idx >= 0 && idx < Drivers.Length ? Drivers[idx] : null; }
         public SdkSessionRow For(int num) { foreach (SdkSessionRow r in Sessions) if (r.Num == num) return r; return null; }
@@ -515,6 +529,14 @@ namespace IRDash
                     string num = Str(r, "SessionNum"); sr.Num = num.Length > 0 ? Int(num) : -1;
                     sr.Type = Str(r, "SessionType"); sr.Name = Str(r, "SessionName");
                     sr.Laps = Int(Str(r, "SessionLaps")); sr.TimeSec = Lead(Str(r, "SessionTime"));
+                    List<object> res = List(r, "ResultsPositions");
+                    if (res != null)
+                        foreach (object ro in res)
+                        {
+                            Dictionary<string, object> rr = ro as Dictionary<string, object>; if (rr == null) continue;
+                            string ci = Str(rr, "CarIdx"); if (ci.Length == 0) continue;
+                            sr.Results[Int(ci)] = new[] { Int(Str(rr, "Position")), Int(Str(rr, "ClassPosition")) };
+                        }
                     s.Sessions.Add(sr);
                 }
             string cur = Str(si, "CurrentSessionNum");
@@ -539,11 +561,40 @@ namespace IRDash
                     d.ShortName = Surname(d.UserName);
                     d.ClassId = Int(Str(r, "CarClassID")); d.ClassShort = Str(r, "CarClassShortName"); d.ClassColor = Colour(Str(r, "CarClassColor"));
                     d.IsPaceCar = Str(r, "CarIsPaceCar") == "1"; d.IsSpectator = Str(r, "IsSpectator") == "1";
+                    d.ClassEstLap = Lead(Str(r, "CarClassEstLapTime")); d.ClassRelSpeed = Lead(Str(r, "CarClassRelSpeed"));
                     if (d.Idx >= s.Drivers.Length) Array.Resize(ref s.Drivers, d.Idx + 1);
                     s.Drivers[d.Idx] = d;
                     if (!d.IsPaceCar && !d.IsSpectator) seenClass.Add(d.ClassId);
                 }
             s.Multiclass = classes > 1 || seenClass.Count > 1;
+
+            // 1000x R1: sectors, track length, the grid
+            List<double> starts = new List<double>();
+            List<object> secs = List(Map(y, "SplitTimeInfo"), "Sectors");
+            if (secs != null)
+                foreach (object o in secs)
+                {
+                    Dictionary<string, object> r = o as Dictionary<string, object>; if (r == null) continue;
+                    string sp = Str(r, "SectorStartPct"); if (sp.Length == 0) continue;
+                    double v = Lead(sp); if (v >= 0 && v < 1) starts.Add(v);
+                }
+            starts.Sort();
+            if (starts.Count > 0 && starts[0] > 1e-6) starts.Insert(0, 0);
+            s.SectorStarts = starts.Count > 1 ? starts.ToArray() : new double[0];
+            string tl = Str(wi, "TrackLength");
+            s.TrackM = Lead(tl) * (tl.IndexOf("mi", StringComparison.OrdinalIgnoreCase) >= 0 ? 1609.344 : 1000);
+            List<object> qr = List(Map(y, "QualifyResultsInfo"), "Results");
+            if (qr != null)
+                foreach (object o in qr)
+                {
+                    Dictionary<string, object> r = o as Dictionary<string, object>; if (r == null) continue;
+                    string ci = Str(r, "CarIdx"), po = Str(r, "Position"); if (ci.Length == 0 || po.Length == 0) continue;
+                    s.Grid[Int(ci)] = new[] { Int(po) + 1, Int(Str(r, "ClassPosition")) + 1 };
+                }
+            if (s.Grid.Count == 0)      // no QualifyResultsInfo: the last qualifying session's results (Position is 1-based there, ClassPosition 0-based)
+                for (int k = s.Sessions.Count - 1; k >= 0 && s.Grid.Count == 0; k--)
+                    if (s.Sessions[k].Type.IndexOf("Qualify", StringComparison.OrdinalIgnoreCase) >= 0)
+                        foreach (KeyValuePair<int, int[]> kv in s.Sessions[k].Results) if (kv.Value[0] > 0) s.Grid[kv.Key] = new[] { kv.Value[0], kv.Value[1] + 1 };
             return s;
         }
 

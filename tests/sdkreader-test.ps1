@@ -1,5 +1,5 @@
 # sdkreader-test.ps1 (W2-1) - the SDK reader on its own (dash\src\sdkreader.cs): the session YAML parsed once per SessionVersion into
-# Sdk.Session, the race channel set on /stream?set=race (exactly 24 keys, 15 Hz), ?vars= unchanged, and the race state part
+# Sdk.Session, the race channel set on /stream?set=race (exactly 35 keys since 1000x R1, 15 Hz), ?vars= unchanged, and the race state part
 # (statebuilder.cs RacePart: every contract name, null out of a session, at most 4 changes a second at 20x).
 # OFFLINE: a throw-away exe built from dash\src (the build.ps1 list) + tests\sdkreader-main.cs runs irdash's real Sdk pretend-session pump,
 # IbtReplay and Server on port 8291 (never 8199) and plays tests\fixtures\race-12nov.ibt (cut from the old 12 Nov file when missing).

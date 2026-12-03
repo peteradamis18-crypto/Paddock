@@ -2,7 +2,7 @@
 // It runs irdash's real Sdk pretend-session pump, IbtReplay and Server on a test port (never 8199) over a throw-away www folder:
 //   1. the session YAML is parsed once per SessionVersion (200 frames, then a version bump), and what one parse costs
 //   2. Sdk.Session from the 12 Nov YAML: drivers by CarIdx, Peter's row, the pace car, the incident limit, the tank
-//   3. /stream?set=race: exactly the 24 keys, arrays, 15 frames a second; ?vars= as before
+//   3. /stream?set=race: exactly the 35 keys (28 + 7 for 1000x R1), arrays, 15 frames a second; ?vars= as before
 //   4. the race state part: null out of a session, every contract name, at most 4 changes a second at 20x
 // Nothing here starts the SDK reader (no shared memory), touches iRacing, the deck or the live irdash.
 //   sdkreader.exe <port> <www dir> <race-12nov.ibt>
@@ -185,11 +185,11 @@ namespace IRDash
             List<string> missing = new List<string>(), extra = new List<string>();
             foreach (string n in Sdk.RaceSet) if (!keys.Contains(n)) missing.Add(n);
             foreach (string k in keys) if (Array.IndexOf(Sdk.RaceSet, k) < 0) extra.Add(k);
-            Ok("exactly the 28 keys on the wire (" + keys.Count + "; a channel the file lacks is null): missing [" + string.Join(" ", missing.ToArray()) + "], extra [" + string.Join(" ", extra.ToArray()) + "]", keys.Count == 28 && missing.Count == 0 && extra.Count == 0 && Sdk.RaceSet.Length == 28, "");
+            Ok("exactly the 35 keys on the wire (" + keys.Count + "; a channel the file lacks is null): missing [" + string.Join(" ", missing.ToArray()) + "], extra [" + string.Join(" ", extra.ToArray()) + "]", keys.Count == 35 && missing.Count == 0 && extra.Count == 0 && Sdk.RaceSet.Length == 35, "");
             bool arrays = true; string badArr = "";
             foreach (string n in Sdk.RaceSet)
                 if (n.StartsWith("CarIdx")) { object[] arr = vals != null && vals.ContainsKey(n) ? vals[n] as object[] : null; if (arr == null || arr.Length != 64) { arrays = false; badArr += n + " "; } }
-            Ok("the 8 CarIdx channels are 64-slot arrays", arrays, badArr);
+            Ok("the 12 CarIdx channels (4 more for 1000x R1: last, best, laps completed, surface) are 64-slot arrays", arrays, badArr);
             int pi = vals != null && vals["PlayerCarIdx"] != null ? Convert.ToInt32(vals["PlayerCarIdx"], Inv) : -1;
             object[] lapPct = vals != null ? vals["CarIdxLapDistPct"] as object[] : null;
             Ok("Peter's slot (" + pi + ") has his lap fraction; his class id is in CarIdxClass", pi == 2 && lapPct != null && Convert.ToDouble(lapPct[2], Inv) > 0 && Convert.ToInt32(((object[])vals["CarIdxClass"])[2], Inv) == 4012, "");
@@ -201,7 +201,7 @@ namespace IRDash
             Ok("?vars= as before: only the asked names that exist (no null for a missing one), and the raw YAML event once", ov != null && ov.Count == 3 && ov.ContainsKey("Speed") && !ov.ContainsKey("NoSuchVar") && old.FindAll(delegate (string[] e) { return e[1] == "session"; }).Count == 1, ov == null ? "none" : string.Join(",", new List<string>(ov.Keys).ToArray()));
             List<string[]> both = Listen("/stream?set=race&vars=Speed", 800);
             Dictionary<string, object> bv = both.FindAll(delegate (string[] e) { return e[1] == "message"; }).Count > 0 ? Sub(Obj(both.FindAll(delegate (string[] e) { return e[1] == "message"; })[0][2]), "v") : null;
-            Ok("set=race wins over vars= (still exactly the 28)", bv != null && bv.Count == 28 && !bv.ContainsKey("Speed"), "");
+            Ok("set=race wins over vars= (still exactly the 35)", bv != null && bv.Count == 35 && !bv.ContainsKey("Speed"), "");
 
             Console.WriteLine("Section 3b. the stream's beat after a stall (no frames for 1.5 s)");
             Thread stall = new Thread(delegate () { Thread.Sleep(1000); Sdk.FakePumpMs = 1500; Thread.Sleep(1300); Sdk.FakePumpMs = 16; });
@@ -220,16 +220,17 @@ namespace IRDash
             Dictionary<string, object> st = Obj(Get("/state"));
             Dictionary<string, object> race = Sub(st, "race");
             Ok("GET /state carries the race part during a session", race != null, "");
-            string[] top = { "on", "type", "multiclass", "me", "pos", "of", "classPos", "classOf", "lapNum", "laps", "toGo", "timeLeft", "clock", "inc", "flags", "pit", "units", "fuel", "lap" };
+            string[] top = { "on", "type", "multiclass", "me", "pos", "of", "classPos", "classOf", "lapNum", "laps", "toGo", "timeLeft", "clock", "inc", "flags", "pit", "units", "fuel", "lap",
+                             "board", "rel", "sectors", "fastest", "grid", "gained", "rejoin" };      // 1000x R1 (PLAN section 3)
             string[][] subs = { new[] { "me", "idx", "num", "name", "classId", "classColor" }, new[] { "inc", "n", "limit" }, new[] { "flags", "caution", "green", "raw" },
                                 new[] { "pit", "onRoad", "limiter", "loss", "rejoin" }, new[] { "fuel", "state", "measured", "stale", "level", "burn", "burnLong", "lapsOfFuel", "toEnd", "spare", "margin", "save", "stops", "window" },
-                                new[] { "lap", "last", "best", "lastIsBest", "delta", "deltaOk" } };
+                                new[] { "lap", "last", "best", "lastIsBest", "delta", "deltaOk", "pb", "cur", "deltaPb" } };
             List<string> miss = new List<string>();
             Dictionary<string, object> ro = Obj(rj);
             foreach (string k in top) if (ro == null || !ro.ContainsKey(k)) miss.Add(k);
             foreach (string[] s in subs) { Dictionary<string, object> so = Sub(ro, s[0]); for (int i = 1; i < s.Length; i++) if (so == null || !so.ContainsKey(s[i])) miss.Add(s[0] + "." + s[i]); }
             Ok("every contract name is there: missing [" + string.Join(" ", miss.ToArray()) + "]", miss.Count == 0, "");
-            int lapKeys = 0; for (int at = rj.IndexOf("\"lap\":", StringComparison.Ordinal); at >= 0; at = rj.IndexOf("\"lap\":", at + 1, StringComparison.Ordinal)) lapKeys++;
+            int lapKeys = 0; for (int at = rj.IndexOf("\"lap\":{", StringComparison.Ordinal); at >= 0; at = rj.IndexOf("\"lap\":{", at + 1, StringComparison.Ordinal)) lapKeys++;      // "lap":{ (a relative row has a number "lap" of its own since 1000x R1)
             Ok("the lap number is \"lapNum\", \"lap\" is the times object, written once (no duplicate key); units " + Convert.ToString(ro["units"], Inv) + " (the file has no DisplayUnits: metric)", lapKeys == 1 && ro["lap"] is Dictionary<string, object> && ro["lapNum"] is int && (string)ro["units"] == "metric" && Sub(ro, "pit")["limiter"] is bool, "");
             Dictionary<string, object> rme = Sub(ro, "me");
             Ok("me = Peter (idx 2, number 3, Adamis), type Race, one class, 1 car in the world (a disk replay has only his own slot), lap 1, a position, timed: laps null, timeLeft and toGo set, incident limit 17",
@@ -237,6 +238,18 @@ namespace IRDash
                 && Convert.ToInt32(ro["of"], Inv) == 1 && Convert.ToInt32(ro["classOf"], Inv) == 1 && Convert.ToInt32(ro["lapNum"], Inv) == 1 && ro["pos"] != null
                 && ro["laps"] == null && ro["timeLeft"] != null && ro["toGo"] != null && Convert.ToInt32(Sub(ro, "inc")["limit"], Inv) == 17, "");
             Ok("pit.loss and pit.rejoin stay null (W2-3's hook is not wired here)", Sub(ro, "pit")["loss"] == null && Sub(ro, "pit")["rejoin"] == null, "");
+            // 1000x R1: a disk replay has only his own car in the world: the board lists the session's 19 cars, his row first with
+            // iRacing's position, the others out of the world (no gap, no chip: never seen); the relative is him alone; sectors from the YAML
+            object[] rb = ro != null ? ro["board"] as object[] : null, rr = ro != null ? ro["rel"] as object[] : null;
+            Dictionary<string, object> rb0 = rb != null && rb.Length > 0 ? rb[0] as Dictionary<string, object> : null;
+            Dictionary<string, object> rsec = Sub(ro, "sectors");
+            bool othersQuiet = rb != null; if (rb != null) for (int i = 1; i < rb.Length; i++) { Dictionary<string, object> x = rb[i] as Dictionary<string, object>; if (x["gap"] != null || x["chip"] != null || (bool)x["me"]) othersQuiet = false; }
+            Ok("1000x R1: board = 19 rows, his first (idx 2, me, p = iRacing's position " + (rb0 == null ? "?" : Convert.ToString(rb0["p"], Inv)) + ", gap 0), the rest out of the world (no gap, no chip); rel = him alone; sectors from SplitTimeInfo (" + (rsec == null ? "null" : J.Serialize(rsec["starts"])) + "); rejoin null; the lap clock " + Convert.ToString(Sub(ro, "lap")["cur"], Inv),
+                rb != null && rb.Length == 19 && rb0 != null && Convert.ToInt32(rb0["idx"], Inv) == 2 && (bool)rb0["me"] && ro["pos"] != null && Convert.ToInt32(rb0["p"], Inv) == Convert.ToInt32(ro["pos"], Inv) && othersQuiet
+                && rr != null && rr.Length == 1 && rsec != null && ((object[])rsec["starts"]).Length >= 2 && ro["rejoin"] == null, J.Serialize(rb0) + " " + J.Serialize(rr));
+            Ok("1000x R1: grid " + Convert.ToString(ro["grid"], Inv) + " (QualifyResultsInfo) and gained " + Convert.ToString(ro["gained"], Inv) + " = grid - his position",
+                ro["grid"] != null && ro["gained"] != null && Convert.ToInt32(ro["gained"], Inv) == Convert.ToInt32(ro["grid"], Inv) - Convert.ToInt32(ro["pos"], Inv), "");
+            Info("race part size at 1x (one car): " + Encoding.UTF8.GetByteCount(rj) + " bytes");
             IbtReplay.Stop(); Thread.Sleep(300);
 
             // 20x: the part changes at most 4 times a second (the builder's tick), however fast the frames come

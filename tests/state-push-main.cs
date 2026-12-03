@@ -277,6 +277,17 @@ namespace IRDash
                 Dictionary<string, object> d0 = drivers == null ? null : drivers[0] as Dictionary<string, object>;
                 Ok("a driver row has the fields the page reads (CarIdx, UserName, CarNumber, CarClassID, IRating, LicString)", d0 != null && d0.ContainsKey("CarIdx") && d0.ContainsKey("UserName") && d0.ContainsKey("CarNumber") && d0.ContainsKey("CarClassID") && d0.ContainsKey("IRating") && d0.ContainsKey("LicString"), J.Serialize(d0));
                 Ok("the parsed session is smaller than the YAML (" + sj.Length + " < " + yaml.Length + ")", sj.Length < yaml.Length, "");
+                // 1000x R1 (PLAN section 3): the session part keeps SplitTimeInfo.Sectors and ResultsPositions and adds QualifyResultsInfo (the grid)
+                Dictionary<string, object> qi = so != null && so.ContainsKey("QualifyResultsInfo") ? so["QualifyResultsInfo"] as Dictionary<string, object> : null;
+                object[] qr = qi == null ? null : qi["Results"] as object[];
+                Dictionary<string, object> qr0 = qr != null && qr.Length > 0 ? qr[0] as Dictionary<string, object> : null;
+                bool wantQ = yaml.Contains("\nQualifyResultsInfo:");
+                Ok("1000x R1: QualifyResultsInfo is in the session part" + (wantQ ? " (" + (qr == null ? 0 : qr.Length) + " rows of Position, ClassPosition, CarIdx, FastestLap, FastestTime)" : " only when the YAML has it (this one has not)"),
+                   wantQ ? (qr0 != null && qr0.ContainsKey("Position") && qr0.ContainsKey("ClassPosition") && qr0.ContainsKey("CarIdx") && qr0.ContainsKey("FastestTime")) : qi == null, J.Serialize(qr0));
+                Dictionary<string, object> sti = so != null && so.ContainsKey("SplitTimeInfo") ? so["SplitTimeInfo"] as Dictionary<string, object> : null;
+                object[] s0r = sess != null && sess.Length > 0 ? ((Dictionary<string, object>)sess[sess.Length - 1])["ResultsPositions"] as object[] : null;
+                Ok("1000x R1: SplitTimeInfo.Sectors and SessionInfo ResultsPositions stay (" + (sti == null ? 0 : ((object[])sti["Sectors"]).Length) + " sectors)",
+                   sti != null && ((object[])sti["Sectors"]).Length >= 2 && s0r != null, "");
                 Ok("the same YAML gives the same answer (cached by version)", StateBuilder.SessionPart(true, 9, yaml) == StateBuilder.SessionPart(true, 9, yaml) && StateBuilder.SessionPart(false, 9, yaml) == "null", "");
             }
             else Info("no session YAML file given: the parsed-session checks are skipped");

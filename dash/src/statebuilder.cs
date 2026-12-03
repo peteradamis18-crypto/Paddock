@@ -352,11 +352,11 @@ namespace IRDash
             }
             return n;
         }
-        public static string RacePart()
+        public static string RacePart() { return RacePart(Sdk.Latest, Sdk.Session, Driving()); }
+        // 1000x R1: the frame and session handed in, so tests/racelive-test.ps1 can make the part from a replayed race without the reader
+        public static string RacePart(Frame f, SdkSession s, bool driving)
         {
-            Frame f = Sdk.Latest;
-            SdkSession s = Sdk.Session;
-            if (f == null || !f.Connected || s == null || !Driving() || f.Num("IsReplayPlaying") != 0) return "null";      // a replay is not driving
+            if (f == null || !f.Connected || s == null || !driving || f.Num("IsReplayPlaying") != 0) return "null";      // a replay is not driving
             int me = Sdk.Has(f, "PlayerCarIdx") ? (int)f.Num("PlayerCarIdx") : s.PlayerIdx;
             SdkDriver d = s.Driver(me);
             int sessNum = (int)f.Num("SessionNum");
@@ -369,8 +369,12 @@ namespace IRDash
             uint raw = unchecked((uint)(long)f.Num("SessionFlags"));
             bool caution = Fuel.Caution(raw), green = (raw & (Fuel.NotGreenMask | 0x1)) == 0;
             double last = f.Num("LapLastLapTime"), best = f.Num("LapBestLapTime");
-            string loss = "null";
-            if (Fuel.PitLossFor != null) { try { double? pl = Fuel.PitLossFor(s.Track); if (pl.HasValue) loss = R(pl.Value, "0.0"); } catch { } }
+            string loss = "null"; double? lossS = null;
+            if (Fuel.PitLossFor != null) { try { double? pl = Fuel.PitLossFor(s.Track); if (pl.HasValue) { loss = R(pl.Value, "0.0"); lossS = pl; } } catch { } }
+            // 1000x R1: board, rel, sectors, fastest, grid, gained, rejoin (racelive.cs); a failure there must not take the rest of the part with it
+            string live, rejoin = "null";
+            try { live = RaceLive.Json(f, s, me, lossS, out rejoin); }
+            catch (Exception ex) { RigState.LogOnce("race live", "state: race live: " + ex.Message); live = ",\"board\":[],\"rel\":[],\"sectors\":null,\"fastest\":null,\"grid\":null,\"gained\":null,\"rejoin\":null"; rejoin = "null"; }
             string lapNo = ((int)f.Num("Lap")).ToString(CultureInfo.InvariantCulture);
             StringBuilder sb = new StringBuilder(700);
             sb.Append("{\"on\":true,\"type\":").Append(IRDash.Json.Str(type)).Append(",\"multiclass\":").Append(s.Multiclass ? "true" : "false");
@@ -385,13 +389,22 @@ namespace IRDash
             sb.Append(",\"inc\":{\"n\":").Append((int)f.Num("PlayerCarMyIncidentCount")).Append(",\"limit\":").Append(s.IncidentLimit > 0 ? s.IncidentLimit.ToString(CultureInfo.InvariantCulture) : "null").Append('}');
             sb.Append(",\"flags\":{\"caution\":").Append(caution ? "true" : "false").Append(",\"green\":").Append(green ? "true" : "false").Append(",\"raw\":").Append(raw).Append('}');
             sb.Append(",\"pit\":{\"onRoad\":").Append(f.Num("OnPitRoad") != 0 ? "true" : "false").Append(",\"limiter\":").Append(((long)f.Num("EngineWarnings") & 0x10) != 0 ? "true" : "false")
-              .Append(",\"loss\":").Append(loss).Append(",\"rejoin\":null}");
+              .Append(",\"loss\":").Append(loss).Append(",\"rejoin\":").Append(rejoin).Append('}');
             sb.Append(",\"units\":").Append(!Sdk.Has(f, "DisplayUnits") || f.Num("DisplayUnits") != 0 ? "\"metric\"" : "\"imperial\"");
             if (Sdk.Has(f, "DisplayUnits")) LiveUnits = f.Num("DisplayUnits") != 0 ? "metric" : "imperial";      // iRacing: 1 = metric (a file without it: litres as they are); the page converts
             sb.Append(",\"fuel\":").Append(fv.Json());
             sb.Append(",\"lap\":{\"last\":").Append(last > 0 ? R(last, "0.000") : "null").Append(",\"best\":").Append(best > 0 ? R(best, "0.000") : "null")
               .Append(",\"lastIsBest\":").Append(last > 0 && best > 0 && Math.Abs(last - best) < 0.0005 ? "true" : "false")
-              .Append(",\"delta\":").Append(R(f.Num("LapDeltaToBestLap"), "0.00")).Append(",\"deltaOk\":").Append(f.Num("LapDeltaToBestLap_OK") != 0 ? "true" : "false").Append('}');
+              // 1000x R1: delta against the session best lap (LapDeltaToSessionBestLap, null while iRacing says it is not valid), the running
+              // lap clock, and the all-time personal best with the native delta bar's own delta to it (refs.cs PbRef)
+              .Append(",\"delta\":").Append(f.Num("LapDeltaToSessionBestLap_OK") != 0 ? R(f.Num("LapDeltaToSessionBestLap"), "0.000") : "null")
+              .Append(",\"deltaOk\":").Append(f.Num("LapDeltaToSessionBestLap_OK") != 0 ? "true" : "false");
+            double cur = f.Num("LapCurrentLapTime"); RefData pb = null; bool pbOk = false; double pbD = 0;
+            try { pb = PbRef.Current; pbOk = PbRef.Ok; pbD = PbRef.Delta; } catch { }
+            sb.Append(",\"cur\":").Append(Sdk.Has(f, "LapCurrentLapTime") && cur > 0 ? R(cur, "0.000") : "null")
+              .Append(",\"pb\":").Append(pb != null && pb.Time > 0 ? R(pb.Time, "0.000") : "null")
+              .Append(",\"deltaPb\":").Append(pb != null && pbOk ? R(pbD, "0.000") : "null").Append('}');
+            sb.Append(live);
             return sb.Append('}').ToString();
         }
 
@@ -442,6 +455,9 @@ namespace IRDash
             if (si != null) { sb.Append(",\"SessionInfo\":{\"Sessions\":"); Rows(sb, List(si, "Sessions"), SessionKeys, "ResultsPositions", ResultKeys); sb.Append('}'); }
             Dictionary<string, object> st = Map(y, "SplitTimeInfo");
             if (st != null) { sb.Append(",\"SplitTimeInfo\":{\"Sectors\":"); Rows(sb, List(st, "Sectors"), new[] { "SectorNum", "SectorStartPct" }, null, null); sb.Append('}'); }
+            // 1000x R1: the starting grid (iRacing writes Position and ClassPosition 0-based here)
+            Dictionary<string, object> qi = Map(y, "QualifyResultsInfo");
+            if (qi != null) { sb.Append(",\"QualifyResultsInfo\":{\"Results\":"); Rows(sb, List(qi, "Results"), new[] { "Position", "ClassPosition", "CarIdx", "FastestLap", "FastestTime" }, null, null); sb.Append('}'); }
             return sb.Append('}').ToString();
         }
 

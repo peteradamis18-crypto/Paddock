@@ -8,19 +8,18 @@
    RULES (tests\design-lint-test.ps1 enforces them): 1. no colour literal (#hex, rgb, hsl) outside this file;
    2. seat pages never go under --t-body (24 px), lean-in pages never under --t-label (20 px). */
 :root {
-  --bg: #050505; --panel: #0E0E0E; --raise: #1A1A1A; --line: rgba(242, 238, 228, .16); --rule: rgba(242, 238, 228, .08);
-  /* text tiers (solid, so text over a row wash keeps its colour): ink = data that matters, ink-2 = other drivers, ink-3 = labels and
-     the no-data dash, ink-4 = decoration only, never data. muted / dim stay as aliases for older pages. */
-  --ink: #F2EEE4; --ink-2: #B9B4AA; --ink-3: #8F8A82; --ink-4: #5E5B56; --muted: var(--ink-3); --dim: var(--ink-4);
-  --gold: #C9A24B; --gold-ink: #0A0A0A; --gold-wash: rgba(201, 162, 75, .14); --gold-dim: rgba(201, 162, 75, .50);
-  --gain: #3DDC84; --loss: #FF6B5E; --amber: #FFA630; --cyan: #3CCBEA;
-  --danger: #FF5A4D; --focus: #FFFFFF;
-  /* the timing standard (docs/rework/1000x/PLAN.md 1, design-system.md 1.4-1.6): purple = class fastest, green = that car's own best,
-     any other lap plain ink (no yellow); F3 lap relationship tints the position, number and name of a relative row only;
-     status chips are the only filled colour blocks: black letters (chip-ink) on the fill */
-  --timing-purple: #B36BFF; --timing-green: #3DDC84; --timing-invalid: #8F8A82; --purple: var(--timing-purple);
+  --bg: #050505; --panel: #0E0E0E; --line: rgba(242, 238, 228, .16);
+  --ink: #F2EEE4; --muted: rgba(242, 238, 228, .55); --dim: rgba(242, 238, 228, .30);
+  --gold: #C9A24B; --gold-ink: #0A0A0A; --gold-dim: rgba(201, 162, 75, .50);
+  --gain: #4CD07D; --loss: #FF6B5E; --purple: #B36BFF; --amber: #FFA630; --cyan: #3CCBEA;
+  /* 1000x design system (docs/rework/1000x/design-system.md): surfaces and text tiers, timing colours, the F3 lap rule, status chips.
+     Rules: deltas are coloured digits on black; chips are black letters on a colour block; class colours are plate fills only. */
+  --raise: #1A1A1A; --rule: rgba(242, 238, 228, .08); --ink-2: #B9B4AA; --ink-3: #8F8A82; --ink-4: #5E5B56;
+  --gold-wash: rgba(201, 162, 75, .14);
+  --timing-purple: #B36BFF; --timing-green: #3DDC84; --timing-invalid: #8F8A82;
   --lap-ahead: #FF8A8A; --lap-behind: #6FA8FF; --lap-pit: #8F8A82;
   --chip-pit: #FFA630; --chip-out: #22C55E; --chip-tow: #FF7A1A; --chip-off: #FFD400; --chip-dc: #E5484D; --chip-ink: #0A0A0A;
+  --danger: #FF5A4D; --focus: #FFFFFF;
 
   --t-hero: 240px; --t-display: 96px; --t-title: 56px; --t-banner: 48px; --t-read: 36px; --t-body: 24px; --t-label: 20px;   /* banner: the one line (PLAN 4.1) */
   --font: Bahnschrift, "Segoe UI Variable Display", "Segoe UI", sans-serif;
