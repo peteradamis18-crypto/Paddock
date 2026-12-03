@@ -234,7 +234,7 @@ namespace IRDash
             bool race = IsRace(f, s);
             RfLiveView fv = RaceField.LiveView;
             if (fv != null && fv.SessNum != (int)f.Num("SessionNum")) fv = null;
-            bool hasLc = Sdk.Has(f, "CarIdxLapCompleted"), hasF2 = Sdk.Has(f, "CarIdxF2Time"), hasSurf = Sdk.Has(f, "CarIdxTrackSurface");
+            bool hasLc = Sdk.Has(f, "CarIdxLapCompleted"), hasF2 = Sdk.Has(f, "CarIdxF2Time"), hasSurf = Sdk.Has(f, "CarIdxTrackSurface"), hasPct = Sdk.Has(f, "CarIdxLapDistPct");
 
             // ---- every car ----
             List<Row> rows = new List<Row>(); Row mine = null;
@@ -245,7 +245,7 @@ namespace IRDash
                     SdkDriver d = s.Drivers[i];
                     if (d == null || d.IsPaceCar || d.IsSpectator) continue;
                     Row r = new Row(); r.Idx = i; r.D = d; r.Cls = d.ClassId;
-                    r.Pct = At(f, "CarIdxLapDistPct", i);
+                    r.Pct = hasPct ? At(f, "CarIdxLapDistPct", i) : -1;          // NumAt says 0 for a channel the frame lacks: that is "not known", not the line
                     int surf = hasSurf ? (int)At(f, "CarIdxTrackSurface", i) : (r.Pct >= 0 ? 3 : -1);
                     r.In = r.Pct >= 0 && surf != -1; r.Pit = At(f, "CarIdxOnPitRoad", i) != 0;
                     r.Pos = (int)At(f, "CarIdxPosition", i); r.CPos = (int)At(f, "CarIdxClassPosition", i);
@@ -278,7 +278,8 @@ namespace IRDash
                 int q = ba.CompareTo(bb); return q != 0 ? q : a.Idx.CompareTo(b.Idx);
             };
             List<Row> all = new List<Row>(rows); all.Sort(inClass);
-            for (int i = 0; i < all.Count; i++) all[i].P = i + 1;
+            // iRacing's position once posted; the distance (or best-lap) order numbers the rest (PLAN 1.4: never a dash once cars move)
+            for (int i = 0; i < all.Count; i++) all[i].P = all[i].Pos > 0 ? all[i].Pos : i + 1;
             // classes: the class whose leader is highest overall first (one class: just the one)
             List<int> order = new List<int>(); Dictionary<int, List<Row>> byCls = new Dictionary<int, List<Row>>();
             foreach (Row r in all) { List<Row> l; if (!byCls.TryGetValue(r.Cls, out l)) { l = new List<Row>(); byCls[r.Cls] = l; order.Add(r.Cls); } l.Add(r); }
@@ -291,7 +292,7 @@ namespace IRDash
                 double fastest = -1; foreach (Row r in g) if (r.Best > 0 && (fastest < 0 || r.Best < fastest)) fastest = r.Best;
                 for (int i = 0; i < g.Count; i++)
                 {
-                    Row r = g[i]; r.Cp = i + 1; r.Fast = fastest > 0 && r.Best > 0 && Math.Abs(r.Best - fastest) < 1e-9;
+                    Row r = g[i]; r.Cp = r.CPos > 0 ? r.CPos : i + 1; r.Fast = fastest > 0 && r.Best > 0 && Math.Abs(r.Best - fastest) < 1e-9;
                     if (race)
                     {
                         if (r != lead) r.Down = lead.Prog >= 0 && r.Prog >= 0 ? Math.Max(0, (int)Math.Floor(lead.Prog - r.Prog)) : 0;

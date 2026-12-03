@@ -48,6 +48,9 @@ try {
     try { $h = New-Object byte[] 144; [void]$fs.Read($h, 0, 144); $len = [BitConverter]::ToInt32($h, 16); $off = [BitConverter]::ToInt32($h, 20); $buf = New-Object byte[] $len; $fs.Position = $off; [void]$fs.Read($buf, 0, $len) } finally { $fs.Dispose() }
     $z = [Array]::IndexOf($buf, [byte]0); if ($z -lt 0) { $z = $len }
     $yaml = Join-Path $tmp 'session.yaml'; [IO.File]::WriteAllBytes($yaml, $buf[0..($z - 1)])
+  } elseif (Test-Path (Join-Path $root 'tests\fixtures\race-14nov-sessioninfo.yaml')) {
+    # 1000x R1: the 14 Nov race's session text (in git) when the cut .ibt is not here (a fresh worktree)
+    $yaml = Join-Path $root 'tests\fixtures\race-14nov-sessioninfo.yaml'; '  info tests\fixtures\race-12nov.ibt is not here: the session YAML checks use race-14nov-sessioninfo.yaml'
   } else { '  skip tests\fixtures\race-12nov.ibt is not here (tests\tools-test.ps1 builds it): no session YAML checks' }
 
   if (Test-Path $exe) {
