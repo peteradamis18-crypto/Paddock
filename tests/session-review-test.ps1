@@ -535,7 +535,7 @@ try {
   Note "map: $($mp.seg) segments (green $($mp.g), red $($mp.r), grey $($mp.n)), $($mp.circles) corner rings"
   Check 'the map is coloured by time gained (green) and lost (red) along the whole lap' ($mp.seg -gt 900 -and $mp.g -gt 40 -and $mp.r -gt 40 -and $mp.n -gt 20)
   $top3 = @($mA.corners | Where-Object { [math]::Abs([double]$_.dTime) -ge 0.05 } | Sort-Object { [math]::Abs([double]$_.dTime) } -Descending | Select-Object -First 3)
-  $labsOk = $mp.circles -eq 14; foreach ($t in $top3) { $want = $(if ([double]$t.dTime -lt 0) { '−' } else { '+' }) + ([math]::Abs([double]$t.dTime)).ToString('0.00', $inv) + ' s'; if ($mp.labels -notcontains $want) { $labsOk = $false; Note "missing map label $want" } }
+  $labsOk = $mp.circles -eq 14; foreach ($t in $top3) { $want = $(if ([double]$t.dTime -lt 0) { '−' } else { '+' }) + ([math]::Abs([double]$t.dTime)).ToString('0.000', $inv) + ' s'; if ($mp.labels -notcontains $want) { $labsOk = $false; Note "missing map label $want" } }
   Check '14 corners are marked and the three biggest differences carry their time (T10a, T10b, T5)' ($labsOk -and $top3.Count -eq 3 -and $top3[0].label -eq 'T10a')
   $onTrack = Cdp-Json '(function(){var s=document.querySelector(".mapbox"),pl=s.querySelector("polyline").getAttribute("points").trim().split(" ").map(function(p){var q=p.split(",");return [+q[0],+q[1]]}),bad=[];s.querySelectorAll("text").forEach(function(t){if(+t.getAttribute("font-size")<14)return;var b=t.getBBox();if(pl.some(function(p){return p[0]>b.x-4&&p[0]<b.x+b.width+4&&p[1]>b.y-4&&p[1]<b.y+b.height+4}))bad.push(t.textContent)});return bad})()'
   Check 'no map label (the three times, S/F) sits on the track line' (@($onTrack).Count -eq 0)
@@ -559,7 +559,7 @@ try {
   $ready = Nav-Page ((FileUrl (Join-Path $www 'sessionreview.html')) + '?data=' + (FileUrl $runA6.path) + '&map=' + (FileUrl $mapA6.path))
   $txtB = Cdp-Eval 'document.querySelector(".sr").innerText'
   $nb = Cdp-Json '(function(){return Array.prototype.map.call(document.querySelectorAll(".sr .notes .n"),function(n){return {label:n.children[0].textContent,t:n.children[1].textContent,tc:n.children[1].className,fact:n.children[2].textContent}})})()'
-  Check 'the note is on screen: T1, -0.06 s in green (time gained), "braking starts 12 m later"' ($ready -and @($nb).Count -eq 1 -and $nb[0].label -eq 'T1' -and $nb[0].t -eq '−0.06 s' -and $nb[0].tc -eq 'gain' -and $nb[0].fact -eq 'braking starts 12 m later')
+  Check 'the note is on screen: T1, -0.06 s in thousandths (Fmt.gap) in green (time gained), "braking starts 12 m later"' ($ready -and @($nb).Count -eq 1 -and $nb[0].label -eq 'T1' -and $nb[0].t -match ('^' + [char]0x2212 + '0\.0(5[5-9]|6[0-4]) s$') -and $nb[0].tc -eq 'gain' -and $nb[0].fact -eq 'braking starts 12 m later')
   Check 'its title says which lap and against what: LAP 6 AGAINST PREVIOUS BEST; the map label says LAP 6' ($txtB -match 'Lap 6 against previous best' -and $txtB -match 'LAP 6 1:19\.931 VS PREVIOUS BEST 1:19\.575')
   $ovA6 = Cdp-Json 'SessionReview.overlaps(document.querySelector(".sr"))'
   if ($ovA6.bad.Count) { Note ('overlapping: ' + ($ovA6.bad -join '; ')) }

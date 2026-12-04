@@ -28,13 +28,8 @@ export function cornerName(c) {
 }
 // 0.31 -> "0.31 s"
 export function secs(x) { return num(x) ? Math.abs(x).toFixed(2) + ' s' : ''; }
-// a race pace to the tenth, as people say it: 94.1 -> "1:34.1"
-export function lap1(s) {
-  if (!num(s) || s <= 0) return '';
-  let m = Math.floor(s / 60), r = Math.round((s - m * 60) * 10) / 10;
-  if (r >= 60) { m += 1; r = 0; }
-  return m + ':' + (r < 10 ? '0' : '') + r.toFixed(1);
-}
+// a race pace in thousandths (1000x F1: one decimal is not how racing is): 94.1 -> "1:34.100"; none -> ''
+export function lap1(s) { return num(s) && s > 0 ? window.Fmt.lap(s) : ''; }
 // local day, as the shell's header writes it: "Thu 13 Nov" (long) or "6 Nov" (short)
 export function day(ms, long) {
   if (!num(ms)) return '';

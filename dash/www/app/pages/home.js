@@ -25,8 +25,7 @@ export function countdown(startMs, nowMs) {
   if (!num(startMs) || !num(nowMs)) return { secs: null, readout: null, ring: null };
   const secs = Math.floor((startMs - nowMs) / 1000);
   if (secs <= 0 || secs > 86400) return { secs: secs, readout: null, ring: null };
-  const h = Math.floor(secs / 3600), m = Math.floor(secs % 3600 / 60), s = secs % 60;
-  return { secs: secs, readout: 'NEXT GREEN FLAG ' + h + ':' + pad(m) + ':' + pad(s), ring: secs <= 1800 ? 1 - secs / 1800 : null };
+  return { secs: secs, readout: 'NEXT GREEN FLAG ' + window.Fmt.hms(secs), ring: secs <= 1800 ? 1 - secs / 1800 : null };
 }
 // local wall time and day: 18:15 / Today, Tomorrow, Sat 15 Nov (the old HOME showed New York time; PLAN: local)
 export function localTime(ms) { const d = new Date(ms); return pad(d.getHours()) + ':' + pad(d.getMinutes()); }

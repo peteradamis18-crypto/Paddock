@@ -368,12 +368,8 @@ namespace IRDash
             }
         }
 
-        static string LapStr(double t)
-        {
-            if (t < 0) t = 0;
-            int ms = (int)Math.Round(t * 1000); int m = ms / 60000, s = (ms / 1000) % 60, r = ms % 1000;
-            return m + ":" + (s < 10 ? "0" : "") + s + "." + (r < 10 ? "00" : r < 100 ? "0" : "") + r;
-        }
+        // the one formatter (timefmt.cs); the clip's clock starts at 0:00.000 rather than the no-value mark
+        static string LapStr(double t) { return t > 0 ? TimeFmt.Lap(t) : "0:00.000"; }
         static string GearStr(int g) { return g < 0 ? "R" : g == 0 ? "N" : g.ToString(CultureInfo.InvariantCulture); }
 
         // BGRA bytes of the strip for lap time t (negative before the line, beyond the lap time after it)

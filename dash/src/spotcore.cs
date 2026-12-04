@@ -130,19 +130,16 @@ namespace IRDash
             return r;
         }
 
-        public static string Secs(double s)
-        {
-            if (s >= 60) { int m = (int)(s / 60); return m + ":" + (s - m * 60).ToString("00.00", System.Globalization.CultureInfo.InvariantCulture); }
-            return s.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
-        }
+        // the one formatter (timefmt.cs): thousandths, and 59.9996 carries to 1:00.000
+        public static string Secs(double s) { return TimeFmt.Time(s); }
 
         // the line for the top screen
         public static string Say(SpotResult r)
         {
             string t = "Try " + r.N + ": " + Secs(r.Seconds) + " s";
             if (double.IsNaN(r.BestBefore)) return t + " - the one to beat";
-            if (r.NewBest) return t + " - best yet (" + (r.Delta).ToString("+0.00;-0.00", System.Globalization.CultureInfo.InvariantCulture) + ")";
-            return t + " - best " + Secs(r.Best) + " (" + r.Delta.ToString("+0.00;-0.00", System.Globalization.CultureInfo.InvariantCulture) + ")";
+            if (r.NewBest) return t + " - best yet (" + TimeFmt.Gap(r.Delta) + ")";
+            return t + " - best " + Secs(r.Best) + " (" + TimeFmt.Gap(r.Delta) + ")";
         }
     }
 }

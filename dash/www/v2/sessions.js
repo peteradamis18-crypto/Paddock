@@ -16,7 +16,7 @@ const SX = {
 };
 
 const $$ = sel => document.querySelector(sel);
-const secsTxt = s => s < 90 ? Math.round(s) + ' s' : s < 3600 ? Math.round(s / 60) + ' min' : Math.floor(s / 3600) + ' h ' + String(Math.round((s % 3600) / 60)).padStart(2, '0');
+const secsTxt = s => Fmt.dur(s);     // 45 s, 12 min, 1 h 02 (../app/lib/format.js)
 // New York time, 12-hour, "Sun 18 Oct" / "5:24 PM": the same style HOME uses (these were en-GB 24-hour in the PC's own zone).
 const NY = { timeZone: 'America/New_York' };
 const dayTxt = ts => { const d = new Date(ts); return d.toLocaleDateString('en-US', Object.assign({ weekday: 'short' }, NY)) + ' ' + d.toLocaleDateString('en-US', Object.assign({ day: 'numeric' }, NY)) + ' ' + d.toLocaleDateString('en-US', Object.assign({ month: 'short' }, NY)); };

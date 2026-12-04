@@ -19,7 +19,7 @@ const pfClock = ts => new Date(ts).toLocaleTimeString('en-US', { hour: 'numeric'
 const pfFieldClass = f => f <= 1.5 ? 0 : f <= 8 ? 1 : f <= 20 ? 2 : 3;
 const pfFieldWord = c => ['Driving alone', 'A few cars', 'A normal grid', 'A big field'][c];
 const pfTypeTxt = t => /offline testing/i.test(t || '') ? 'Test' : /open qualify/i.test(t || '') ? 'Qualify' : (t || '');
-const pfSecs = s => s < 90 ? Math.round(s) + ' s' : s < 3600 ? Math.round(s / 60) + ' min' : Math.floor(s / 3600) + ' h ' + String(Math.round((s % 3600) / 60)).padStart(2, '0') + ' min';
+const pfSecs = s => Fmt.dur(s);      // 45 s, 12 min, 1 h 02 (../app/lib/format.js: minutes rounded once, so never "1 h 60")
 const pfR = v => Math.round(v);
 
 /* ---------------- loading ---------------- */

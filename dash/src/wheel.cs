@@ -28,17 +28,10 @@ namespace IRDash
         public const int TeachMs = 10000;     // /api/do?c=wheelteach waits this long for one press
         public const int DefaultMs = 60000;   // KEEP ALL if he does nothing; a test may arm a shorter wait
 
-        // 79.8 -> "1:19.8". One decimal, as the review sentence says it.
-        public static string Short(double t)
-        {
-            if (t <= 0) return "0:00.0";
-            int m = (int)(t / 60.0);
-            double s = t - m * 60.0;
-            if (s < 0) s = 0;
-            return m.ToString(Inv) + ":" + s.ToString("00.0", Inv);
-        }
+        // 79.812 -> "1:19.812": the one formatter (timefmt.cs), thousandths (one decimal is not how racing is), 59.9996 -> 1:00.000
+        public static string Short(double t) { return TimeFmt.Lap(t); }
 
-        // "3 laps saved - lap 14 1:19.8 (PB), lap 9 1:20.4 (top 6%) ..." (past four laps, three are named and the rest is in the list)
+        // "3 laps saved - lap 14 1:19.812 (PB), lap 9 1:20.433 (top 6%) ..." (past four laps, three are named and the rest is in the list)
         public static string Sentence(List<WLap> laps)
         {
             if (laps == null || laps.Count == 0) return "";

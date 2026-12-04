@@ -54,7 +54,7 @@ const MARKUP =
   '<div id="rcToast" class="toast" role="status" hidden></div>';
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
-const mmss = s => { s = Math.max(0, Math.round(s || 0)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60; return (h ? h + ':' + (m < 10 ? '0' : '') : '') + m + ':' + (x < 10 ? '0' : '') + x; };
+const mmss = s => Fmt.clock(Math.max(0, Math.round(s || 0)));      // 2:41, 1:02:33 (lib/format.js)
 const TOAST_MS = 8000;
 
 // a failure or a wait in a few words for the card (the open card shows the server's whole sentence)
