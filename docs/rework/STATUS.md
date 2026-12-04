@@ -266,3 +266,10 @@ next dashboard reload, irdash / irdeck / the add-on 1.10.0 / the deck pages are 
 keys 96/2 ran before the guard: keys-test's two old-name checks updated for D3's QUIT and live keys). A watcher waits for sim off;
 then: the guarded set, dash\build.ps1, build-irdeck, tools\addon-update.ps1, tools\deck-refresh.ps1, live pictures. Peter's
 standing order at 20:34: never done; a finder-builder loop runs from here (two finders started 20:36: the logs, the next wave).
+
+20:45-20:55 Wave 3 started while Peter drives: the finders' lists are in polish/findings-next.md (17 issues, 11 ideas) and
+findings-logs.md (RESTART's early click, the CPU climb, the vault churn, the blips, the AC run every 2 min); cards R6 (phases,
+penalty chips, marks, strip, fixtures), S1 (shell: RESTARTING not "press HOME", banners as labels, the night check on HOME, lints
+over every screen, 72 px targets, one chip look, a contract test against the old irdash), D4 (REVIEW deck screen, RIG press fixes,
+RACES one key per race, DRIVE countdown, add-on 1.11.0), F2 (phone and Friends to the standard), O1 (operations from the logs)
+in PLAN section 8; five builders in worktrees from 20:55. Still waiting for the sim to go off to deploy wave 2.
