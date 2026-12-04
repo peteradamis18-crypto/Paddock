@@ -276,3 +276,19 @@ climb over a long race (what grows: measure with the perf sampler's own data, re
 
 Queued after R6 merges: **N-cards** N1 (gap trend, laps to catch), N2 (pit call, SAVE), N5 (TO BEAT), N7 (last five laps), N11
 (last stop), N6 (ghost dot outside races), N9, N10; **P1** (pit keys with state, PitSvFlags in the race set) after D4.
+
+## 9. Wave 4 (2026-12-03 21:35, from polish/findings-live-2.md: the deployed pages with real data)
+
+**R7. Race screen with real fields** (`race.js`, `race.css`, `lib/map.js`, fixtures): findings-live-2 items 5 (rows grow to 72 px
+for small fields), 6 (the map: his class numbered, other classes plain dots, overlap demotion by rank, grid numbers only around
+him), 11 (FINISHED once), 12 (lap colour on position, plate and name only, relative and standings alike), 13 (the grid's zone D
+shows BEST HERE), 15 (`P4 /19`), 21 (the GRID column in result colours). Then, in the same worktree once those are green, the
+N-cards that live in race.js and racelive.cs: N5 (TO BEAT outside races), N7 (the last five laps as deltas in zone D's clock
+slot), N2 (PIT LAP n / NO STOP / +1 STOP and SAVE from fuel.cs's window), N11 (the last-stop mark in long races), N1 (gap trend
+and laps to catch on the relative's ±1 rows). Every new irdash field optional.
+
+**P2. Pages with real data** (`format.js`, `clock.js`, `home.js`, `races.js`, `review*.js`, `rig.js`, their css, `shell.css`,
+`dash/src` for `fastest` beside `best` in library rows and the 30 s reel floor in highlights.cs): items 1 (abandoned restarts as
+DNF · LAP 1, filtered from MY RACES), 3 (`14 MIN`), 4, 7 (`NOT CLEAN` fastest lap), 8 (PROGRESS: why zero, and placed under the
+cards), 9, 10, 14 (`Fmt.lap = Fmt.time`), 16 (`Fmt.whenShort` everywhere), 17 (scrim 78 %, the foot band), 18, 19 (the ring
+points at the start minute; seconds hand and hub in ink), 20, 22, 23. Starts after S1 merges (same files).
