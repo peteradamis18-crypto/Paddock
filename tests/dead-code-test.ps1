@@ -19,10 +19,16 @@ $gone = @(
   'dash\www\v2\races.html', 'dash\www\v2\races.js', 'dash\www\v2\races.css',
   # W4-5: REVIEW > MORE DATA keeps the DRIVER / BRAKING / SPLITS / RACE tabs only; PRO, CAREER, VIDEO and the Vault detail view are gone
   'dash\www\v2\workbench-pro.js', 'dash\www\v2\workbench-pro.css', 'dash\www\v2\workbench-career.js', 'dash\www\v2\workbench-video.js',
-  'dash\www\v2\vault.html', 'dash\www\v2\vault.js', 'dash\www\v2\vault.css', 'dash\www\v2\vaultlive.js', 'tests\video-page-test.ps1')
+  'dash\www\v2\vault.html', 'dash\www\v2\vault.js', 'dash\www\v2\vault.css', 'dash\www\v2\vaultlive.js', 'tests\video-page-test.ps1',
+  # D2 (2026-12-03, audit item 17): the old HOME (v2\index.html, its ?demo=1 race, every file only it loaded), Sessions, Session Review and the Coach
+  'dash\www\v2\index.html', 'dash\www\v2\sessions.html', 'dash\www\v2\sessionreview.html', 'dash\www\v2\coach.html', 'dash\www\v2\theme.css',
+  'dash\www\v2\style.css', 'dash\www\v2\intro.css', 'dash\www\v2\debrief-v4.css', 'dash\www\v2\rig.css', 'dash\www\v2\data.css', 'dash\www\v2\mydrive.css',
+  'dash\www\v2\home.css', 'dash\www\v2\keymsg.css', 'dash\www\v2\sessions.css', 'dash\www\v2\bench.css', 'dash\www\v2\sessionreview.css', 'dash\www\v2\coach.css',
+  'dash\www\v2\demo.js', 'dash\www\v2\ui.js', 'dash\www\v2\home.js', 'dash\www\v2\debrief-v4.js', 'dash\www\v2\rig.js', 'dash\www\v2\pagehost.js', 'dash\www\v2\nav.js',
+  'dash\www\v2\brief.js', 'dash\www\v2\flaglow.js', 'dash\www\v2\perflive.js', 'dash\www\v2\mydrive.js', 'dash\www\v2\intro.js', 'dash\www\v2\keymsg.js',
+  'dash\www\v2\sessions.js', 'dash\www\v2\bench.js', 'dash\www\v2\sessionreview.js', 'dash\www\v2\coach.js',
+  'tests\home-v3-test.ps1', 'tests\pagehost-test.ps1', 'tests\pagehost-harness.html', 'tests\dash-perf-test.ps1')
 foreach ($g in $gone) { Check "$g does not exist" (-not (Test-Path (Join-Path $root $g))) }
-Check 'dash\www\v2\sessionreview.html still exists (Coach''s ALL LAPS opens it)' (Test-Path (Join-Path $root 'dash\www\v2\sessionreview.html'))
-Check 'dash\www\v2\sessionreview.js and .css still exist (that page uses them)' ((Test-Path (Join-Path $root 'dash\www\v2\sessionreview.js')) -and (Test-Path (Join-Path $root 'dash\www\v2\sessionreview.css')))
 
 '2. no page under dash\www points at a missing file or a deleted one'
 $deletedNames = @('official.js', 'official.css', 'idle.js', 'cars.js', 'debrief.js', 'debrief.css', 'tv.js', 'tv.css', 'sr-demo.json', 'preview.png', 'drive.js', 'drive.css', 'workbench-pro.js', 'workbench-pro.css', 'workbench-career.js', 'workbench-video.js', 'vault.html', 'vault.js', 'vault.css', 'vaultlive.js')
@@ -39,20 +45,14 @@ foreach ($h in Get-ChildItem (Join-Path $root 'dash\www') -Recurse -Include *.ht
   }
 }
 Check "$n script/style/picture tags in html all point at files that exist" ($bad.Count -eq 0) ($bad -join '; ')
-$idx = Get-Content (Join-Path $root 'dash\www\v2\index.html') -Raw
-Check 'index.html loads demo.js only through the ?demo=1 loader' ($idx -match 'demo=1' -and $idx -notmatch '(?m)^<script src="demo\.js">')
-Check 'index.html no longer mounts the old debrief or session review' ($idx -notmatch 'sessionreview\.(js|css)' -and $idx -notmatch 'debrief\.(js|css)')
-$sess = Get-Content (Join-Path $root 'dash\www\v2\sessions.html') -Raw
-Check 'sessions.html no longer loads map.js' ($sess -notmatch 'src="map\.js"')
+$idx = ''   # D2: v2\index.html is deleted (the checks that read it went with it; section 6 holds the line)
 $wwwJs = (Get-ChildItem (Join-Path $root 'dash\www') -Recurse -Include *.js | Get-Content -Raw) -join "`n"
-Check 'index.html no longer loads drive.js, drive.css or the old race.js, and has no in-car grid (W2-2)' ($idx -notmatch 'src="(drive|race)\.js"' -and $idx -notmatch 'href="drive\.css"' -and $idx -notmatch 'id="(strip|pStand|drive)"')
 Check 'no page script calls Drive v1, the old grid or the SoF header (W2-2)' ($wwwJs -notmatch '\bDrive\.(tick|onFrame|frame|shown|showRec)' -and $wwwJs -notmatch 'RaceExtras' -and $wwwJs -notmatch "\`$\('(sofBox|standings|rpmbar|dRows)'\)")
 Check 'no page script calls the deleted debrief, tv or idle objects' ($wwwJs -notmatch 'Debrief\.(frame|show|hide)' -and $wwwJs -notmatch 'Tv\.(frame|on|poll)\b' -and $wwwJs -notmatch 'linkDebrief')
 $delRx = '(workbench-(pro|career|video)|vaultlive|vault)\.(html|js|css)'
 $hits = @(); foreach ($h in Get-ChildItem (Join-Path $root 'dash\www') -Recurse -Include *.js,*.html,*.css) { $tx = Get-Content -LiteralPath $h.FullName -Raw; foreach ($m in [regex]::Matches($tx, $delRx)) { $pre = $tx.Substring([Math]::Max(0, $m.Index - 1), 1); if ($pre -notmatch '[A-Za-z0-9_-]') { $hits += $h.Name + ': ' + $m.Value } } }
 Check 'no .js, .html or .css under dash\www names a deleted workbench / Vault detail file (W4-5)' ($hits.Count -eq 0) (($hits | Select-Object -Unique) -join '; ')
 Check 'no page script loads or calls the deleted workbench / Vault detail files (W4-5)' ($wwwJs -notmatch 'workbench-(pro|career|video)\.js' -and $idx -notmatch 'vaultlive\.js' -and (Get-Content (Join-Path $root 'dash\www\v2\workbench.html') -Raw) -notmatch 'workbench-(pro|career|video)')
-Check 'the dead idle rules are gone from style.css' ((Get-Content (Join-Path $root 'dash\www\v2\style.css') -Raw) -notmatch '\.idle-(glow|mark|mid|line)\b')
 
 '2b. the shell (W3-1) loads only its own files'
 $app = Get-Content (Join-Path $root 'dash\www\app\index.html') -Raw
@@ -100,6 +100,24 @@ $sbSrc = Get-Content -LiteralPath (Join-Path $root 'dash\src\statebuilder.cs') -
 Check 'irdash still serves the deck command for the page: the state part "workbench", GET /workbench/cmd, and /api/do wb-* through Workbench' ($irSrc2.Contains('StateBuilder.Add("workbench"') -and $irSrc2.Contains('path == "/workbench/cmd"') -and $irSrc2.Contains('Workbench.Handles(dc) ? Workbench.Do(dc, da)'))
 Check '/workbench/cmd no longer takes a report from the page (it only answers with the last command)' (-not ($irSrc2 -match 'path == "/workbench/cmd"\) \{[^\r\n]*ParseQuery'))
 Check 'the deck summary has no workbench name (the add-on has none to read)' ($sbSrc -notmatch 'new\[\] \{ "workbench"')
+
+
+'6. the old HOME, Sessions, Session Review and the Coach stay deleted (D2, audit item 17)'
+$d2Rx = '(?<![\w-])(index\.html|sessions\.(html|js|css)|sessionreview\.(html|js|css)|coach\.(html|js|css)|theme\.css|style\.css|intro\.(js|css)|debrief-v4\.(js|css)|(?<!pages/)rig\.(js|css)|data\.css|mydrive\.(js|css)|(?<!pages/)home\.(js|css)|keymsg\.(js|css)|bench\.(js|css)|demo\.js|ui\.js|pagehost\.js|nav\.js|brief\.js|flaglow\.js|perflive\.js)\b'
+$d2Hits = @()
+foreach ($h in Get-ChildItem (Join-Path $root 'dash\www\v2') -File -Include *.html, *.js -Recurse) {
+  $tx = [regex]::Replace([IO.File]::ReadAllText($h.FullName), '(?s)/\*.*?\*/|<!--.*?-->|(?m)//[^\r\n]*$', '')   # code, not the comments that say where something came from
+  foreach ($m in [regex]::Matches($tx, '(?:src|href)\s*=\s*["'']([^"'']+)|location\.href\s*=\s*''([^'']+)|\.src\s*=\s*''([^'']+)')) { $u = ($m.Groups[1].Value + $m.Groups[2].Value + $m.Groups[3].Value); if ($u -match $d2Rx -and $u -notmatch '^\.\./app/') { $d2Hits += $h.Name + ': ' + $u } }
+}
+Check "no live v2 page loads or opens a deleted file (D2)" ($d2Hits.Count -eq 0) ($d2Hits -join '; ')
+$v2Html = @(Get-ChildItem (Join-Path $root 'dash\www\v2') -Filter *.html | ForEach-Object { $_.Name } | Sort-Object)
+Check "the v2 pages left are the live frames only: $($v2Html -join ', ')" (($v2Html -join ',') -eq 'guest.html,perf.html,player.html,race.html,rawdata.html,workbench.html')
+$perfJs = [IO.File]::ReadAllText((Join-Path $root 'dash\www\v2\perf.js')); $perfHtml = [IO.File]::ReadAllText((Join-Path $root 'dash\www\v2\perf.html'))
+Check 'RIG > MORE has no SESSIONS button into the old library (perf.html sessBtn, perf.js sessions.html)' ($perfHtml -notmatch 'sessBtn' -and $perfJs -notmatch 'sessions\.html|sessBtn')
+$irD2 = [IO.File]::ReadAllText((Join-Path $root 'dash\src\irdash.cs'))
+Check 'irdash has no ?demo= route and no "Open demo" tray item; every page= under v2 opens the shell' (-not $irD2.Contains('"?demo=') -and -not $irD2.Contains('Open demo') -and $irD2.Contains('v.StartsWith("v2", StringComparison.OrdinalIgnoreCase)) ? "app/"'))
+$ra6 = Get-Content (Join-Path $root 'tests\run-all.ps1') -Raw
+Check 'run-all.ps1 does not list the deleted tests (home-v3, pagehost, dash-perf)' ($ra6 -notmatch "f = '(home-v3|pagehost|dash-perf)-test\.ps1'")
 
 "$pass passed, $fail failed"
 if ($fail -gt 0) { exit 1 }

@@ -1217,10 +1217,15 @@ namespace IRDash
         }
 
         // WATCH: the race in Windows' own video player (never while he drives)
-        static bool RaceWatch(string id)
+        static bool RaceWatch(string id) { return RaceWatch(id, false); }
+        // V2: HIGHLIGHTS in the open RACES card plays the race's highlights clip (a=<id>:h), the file Pack made beside the video
+        static bool RaceWatch(string id, bool highlights)
         {
             if (Program.IsDriving) return false;
-            string f = Recorder.FileOf(id); if (f == null) return false;
+            string f = null;
+            if (highlights) { RaceInfo r = SessionIndex.Get(id); if (r != null) { try { string p = Pack.HlPath(r); if (File.Exists(p)) f = p; } catch { } } }
+            else f = Recorder.FileOf(id);
+            if (f == null) return false;
             try { Process.Start(new ProcessStartInfo(f) { UseShellExecute = true }); return true; } catch (Exception ex) { Log.W("races: watch: " + ex.Message); return false; }
         }
         static readonly HashSet<string> Commands = new HashSet<string> { "vkkeep", "vkclip", "vkopen", "vkclose", "vkdelete", "vkkeepall", "vkchoose", "wheelteach", "recsave", "racedelete", "raceexport", "racewatch", "db-save", "db-share", "db-cosworth", "db-deepdive" };
@@ -1257,7 +1262,7 @@ namespace IRDash
                 // the RACES screen on the deck (2026-11-06). The deck asks twice before DELETE; these only check the id.
                 case "racedelete": return RaceIdOk(a) && Library.TrashOne(a) == "DELETED";      // W1-1: into the trash (14 days), the same path as racetrash
                 case "raceexport": return RaceIdOk(a) && RaceExport(a);
-                case "racewatch": return RaceIdOk(a) && RaceWatch(a);   // the key lights only for a real save, not SAVED FULL / SAVE FAILED / NOTHING
+                case "racewatch": { bool hl = a != null && a.EndsWith(":h", StringComparison.Ordinal); string id = hl ? a.Substring(0, a.Length - 2) : a; return RaceIdOk(id) && RaceWatch(id, hl); }   // the key lights only for a real save, not SAVED FULL / SAVE FAILED / NOTHING
                 case "wheelteach": return Wheel.Teach(10000).Length > 0;
                 case "vkdelete":
                     {

@@ -1,5 +1,5 @@
 # design-lint-test.ps1 - offline, a few seconds: the design rules, checked by reading the files.
-#   1. no colour literal (#hex, rgb(), rgba(), hsl()) outside dash\www\app\design.css, in dash\www\app and on the converted list
+#   1. no colour literal (#hex, rgb(), rgba(), hsl()) outside dash\www\app\design.css, in dash\www\app, every css / html under dash\www\v2 (D2) and on the converted list
 #   2. no font-size under 24 px on a seat page or under 20 px on a lean-in page (px / rem / em; 1 rem = 16 px; var(--t-*) is looked up)
 #   3. no second :root block in dash\www\app or on the converted list
 # Its sibling for the WORDS on a screen: tests\copy-lint-test.ps1 (W2-5: no sentences on the race screen, read from what the page shows).
@@ -21,7 +21,17 @@ $seat += @('dash/www/app/pages/review.css')   # W4-3: REVIEW's card
 $seat += @('dash/www/app/pages/rig.css')   # W5-1: RIG
 $seat += @('dash/www/app/pages/review-laps.js', 'dash/www/app/pages/review-laps.css')   # W4-4: REVIEW screen 2
 $leanIn = @('dash/www/app/pages/review-more.js', 'dash/www/app/pages/review-more.css')   # W4-5: REVIEW > MORE DATA (the workbench inside its frame has its own css, held to 20 px by tests\review-more-test.ps1)
+# page css scoped to its page's root class (1000x decision 11: an unscoped rule in a page's css restyles the shell and the other pages;
+# RIG's ".dot" turned the shell header's separator into a grey disc). Each page joins the day its css is scoped: path = root class.
+$scoped = [ordered]@{ 'dash/www/app/pages/rig.css' = '.rig' }   # G2
 # ------------------------------------------------------------------------------
+# D2 (2026-12-03): ONE design system. Every stylesheet and page under dash\www\v2 (Friends mode, MORE DATA / workbench, ALL THE DATA,
+# RIG > MORE / perf, the player, the race screen) is held to rules 1 and 3 like dash\www\app, and its css to the lean-in floor (20 px);
+# race.css stays on the seat list (24 px). A new v2 file is checked the day it appears: nothing to add here.
+$v2Root = Join-Path $root 'dash\www\v2'
+$v2Files = @(Get-ChildItem $v2Root -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -in '.css', '.html' } | ForEach-Object { 'dash/www/v2/' + $_.Name })
+$converted += $v2Files
+$leanIn += @($v2Files | Where-Object { $_ -like '*.css' -and $seat -notcontains $_ })
 $designCss = 'dash/www/app/design.css'
 
 function Strip-Comments([string]$t, [string]$ext) {
@@ -49,6 +59,7 @@ foreach ($m in [regex]::Matches((Read-Rel $designCss), '--(t-[a-z]+)\s*:\s*([\d.
 'design lint test'
 Assert-RigFree -Where '1. colours'
 Ok ("design.css gives " + $tok.Count + " type sizes, checking " + $files.Count + " files")
+if ($v2Files.Count -ge 10) { Ok ("the v2 frames are on the list too (D2): " + ($v2Files -join ', ')) } else { Bad ("only " + $v2Files.Count + " v2 files found to lint (D2 expects every css and html under dash\www\v2)") }
 $colorRx = '(?i)(#[0-9a-f]{3,8}\b|\brgba?\s*\(|\bhsla?\s*\()'
 foreach ($rel in ($files.Keys | Sort-Object)) {
   $path = Join-Path $root ($rel -replace '/', '\')
@@ -96,6 +107,20 @@ foreach ($rel in $leanIn) {
 }
 
 
+Assert-RigFree -Where '2b. page css scoped'
+function Unscoped([string]$css, [string]$rootClass) {
+  $css = [regex]::Replace($css, '(?s)/\*.*?\*/', '')
+  $css = [regex]::Replace($css, '(?s)@(keyframes|font-face)[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}', '')      # keyframe steps are not selectors
+  $rx = '^' + [regex]::Escape($rootClass) + '(?![\w-])'
+  $bad = @()
+  foreach ($m in [regex]::Matches($css, '(?s)([^{}@]+)\{[^{}]*\}')) { foreach ($s in $m.Groups[1].Value.Split(',')) { $t = $s.Trim(); if ($t -and $t -notmatch $rx) { $bad += $t } } }
+  return $bad
+}
+foreach ($rel in $scoped.Keys) {
+  $b = @(Unscoped (Read-Rel $rel) $scoped[$rel])
+  if ($b.Count) { Bad "$rel has selectors outside $($scoped[$rel]): $($b -join ' | ')" } else { Ok "${rel}: every selector starts with $($scoped[$rel])" }
+}
+
 Assert-RigFree -Where '3. one :root'
 foreach ($rel in ($files.Keys | Sort-Object)) {
   $t = Strip-Comments (Read-Rel $rel) ([IO.Path]::GetExtension($rel).ToLower())
@@ -107,10 +132,64 @@ $plain = [regex]::Matches($dc, '(?m)(^|[\s,}]):root\s*\{').Count
 if ($plain -eq 1) { Ok 'design.css has exactly one plain :root block (plus the data-gold override)' } else { Bad "design.css has $plain plain :root blocks" }
 if ($fail -eq 0) { Ok 'no other file has a :root' }
 
+# 5. (1000x decision 11, critique-pages 0.1) every selector of a page's own css starts with that page's root class: one document holds
+#    every page and the shell, so an unscoped ".dot" on RIG restyled the shell's header and REVIEW's ".card" landed on RACES' cards.
+#    A leading body / html state (body.page-bar .rc ...) is allowed before the root; @media / @supports blocks are read through;
+#    @keyframes steps and @font-face are not selectors.
+# 6. (decision 11) gold fills per page: at most 3 (gold is the P, YOU and the one primary button, design-system 1.3)
+$pageRoot = [ordered]@{ 'home' = 'home'; 'races' = 'rc'; 'rig' = 'rig'; 'review' = 'rv'; 'review-laps' = 'rl'; 'review-more' = 'rm'; 'review-progress' = 'rprog' }
+# pages whose card in the 1000x polish wave scopes them (G2 rig, W2 review*): reported, not failed, until that card lands. Take a page
+# off this list the day its card merges; a page on it that is already clean fails, so the list cannot go stale.
+$scopePending = @{ 'review' = 'W2'; 'review-laps' = 'W2'; 'review-more' = 'W2' }   # rig.css scoped by G2 (merged)
+function Unscoped([string]$css, [string]$root) {
+  $t = [regex]::Replace($css, '(?s)/\*.*?\*/', ' ')
+  $bad = @()
+  foreach ($m in [regex]::Matches($t, '(?s)([^{};]+)\{')) {
+    $pre = $m.Groups[1].Value.Trim()
+    if (-not $pre -or $pre.StartsWith('@') -or $pre -match '^(from|to|[\d.]+%)(\s*,\s*(from|to|[\d.]+%))*$') { continue }
+    foreach ($sel in ($pre -split ',')) {
+      $s = $sel.Trim()
+      if ($s -notmatch ('^((html|body)([.:\[][^\s>+~]*)?\s*[>\s]\s*)?\.' + [regex]::Escape($root) + '(?![\w-])')) { $bad += $s }
+    }
+  }
+  return $bad
+}
+Assert-RigFree -Where '5. page css scoped to its root'
+foreach ($p in $pageRoot.Keys) {
+  $rel = "dash/www/app/pages/$p.css"
+  if (-not (Test-Path (Join-Path $root ($rel -replace '/', '\')))) { continue }
+  $u = @(Unscoped (Read-Rel $rel) $pageRoot[$p])
+  if ($scopePending.ContainsKey($p)) {
+    if ($u.Count -eq 0) { Bad "$rel is scoped now: take '$p' off `$scopePending" } else { Ok ("$rel scope pending card " + $scopePending[$p] + " - $($u.Count) selectors not under .$($pageRoot[$p]) (first: " + (($u | Select-Object -First 3) -join ' | ') + ')') }
+  } elseif ($u.Count) { Bad ("$rel has selectors outside its root .$($pageRoot[$p]): " + (($u | Select-Object -First 6) -join ' | ')) }
+  else { Ok "${rel}: every selector starts with .$($pageRoot[$p])" }
+}
+foreach ($f in Get-ChildItem (Join-Path $root 'dash\www\app\pages') -Filter *.css) { if (-not $pageRoot.Contains($f.BaseName)) { Bad "pages/$($f.Name) has no root class in the lint's `$pageRoot (add it)" } }
+
+Assert-RigFree -Where '6. gold fills per page'
+# the things a page fills with gold, read from its files: each css rule with a gold background, each distinct gold button class
+# in its js ("btn gold one" written twice is one button)
+function Gold-Fills([string]$page) {
+  $set = @{}
+  $css = Join-Path $root "dash\www\app\pages\$page.css"; $js = Join-Path $root "dash\www\app\pages\$page.js"
+  if (Test-Path $css) { foreach ($m in [regex]::Matches((Strip-Comments ([IO.File]::ReadAllText($css)) '.css'), '(?is)([^{};]+)\{[^}]*background(-color)?\s*:\s*var\(--gold\)')) { $set['css ' + $m.Groups[1].Value.Trim()] = 1 } }
+  if (Test-Path $js) { foreach ($m in [regex]::Matches((Strip-Comments ([IO.File]::ReadAllText($js)) '.js'), '(?i)\bbtn gold\b[^"''<>]*')) { $set['js ' + $m.Value.Trim()] = 1 } }
+  return $set.Count
+}
+$goldPending = @{ }     # RACES' gold fills went with card V2 (merged); nothing pending
+foreach ($p in $pageRoot.Keys) {
+  $g = Gold-Fills $p
+  if ($g -le 3) { if ($goldPending.ContainsKey($p)) { Bad "pages/$p is at $g gold fills now: take it off `$goldPending" } else { Ok "pages/$p has $g gold fills (at most 3)" } }
+  elseif ($goldPending.ContainsKey($p)) { Ok "pages/$p gold fills pending card $($goldPending[$p]) - $g now (at most 3)" }
+  else { Bad "pages/$p has $g gold fills (at most 3)" }
+}
+
 # the lint must actually bite: feed it bad text and see it complain
 Assert-RigFree -Where '4. the lint bites'
+if (@(Unscoped '.rig .dot { } .dot { } body.x .rig a, .rigx b { } @media (x) { .rig q { } p { } } @keyframes k { from { } 50% { } }' 'rig').Count -eq 3) { Ok 'scope lint catches .dot, .rigx b and p inside @media; lets .rig ..., body.x .rig and keyframe steps be' } else { Bad ('scope lint sample: ' + ((Unscoped '.rig .dot { } .dot { } body.x .rig a, .rigx b { } @media (x) { .rig q { } p { } } @keyframes k { from { } 50% { } }' 'rig') -join ' | ')) }
 $sample = 'p { color: #abc; font-size: 18px; } q { background: rgba(1,2,3,.5); }'
 if ([regex]::Matches($sample, $colorRx).Count -ge 2) { Ok 'sample with #abc and rgba( is caught' } else { Bad 'colour lint missed the sample' }
+if ((Unscoped '.rig .a { x: 1 } .dot, .rig .b { y: 2 } .rigx { z: 3 }' 'rig').Count -eq 2) { Ok 'an unscoped selector (.dot, .rigx) in a scoped page css is caught' } else { Bad 'scope lint missed the sample' }
 if ((Min-Px $sample 24 'x').Count -eq 1 -and (Min-Px 'a { font-size: 1.25rem }' 24 'x').Count -eq 1 -and (Min-Px 'a { font-size: var(--t-label) }' 24 'x').Count -eq 1 -and (Min-Px 'a { font-size: var(--t-body) }' 24 'x').Count -eq 0) { Ok 'small sizes in px, rem and tokens are caught' } else { Bad 'size lint missed a case' }
 
 "$pass passed, $fail failed."

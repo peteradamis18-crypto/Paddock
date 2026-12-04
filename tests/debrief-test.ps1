@@ -355,117 +355,8 @@ try {
   Start-Sleep -Milliseconds 300
 
   # =====================================================================================================
-  Section '8. debrief-v4 screen (D-03): a real fixture, the 3a bands, no overlaps, copy clean'
-  # Two real /debrief replies: the race (result, position by lap, pace) and the PB lap's three worst corners
-  # (D-02). Merged into one fixture because no single fixture session has both a race log AND recorder clips.
-  $fx = J "/debrief?id=$raceId"
-  $fc = J "/debrief?id=$(Q $pbName)&lap=8"
-  Check "the race fixture has result/positionByLap/pace ($(@($fx.positionByLap).Count) laps) and the corner fixture has three corners" ($fx.race -eq $true -and $null -ne $fx.result -and $null -ne $fx.pace -and @($fx.positionByLap).Count -ge 5 -and @($fc.corners).Count -eq 3)
-  $fx.corners = $fc.corners
-  $fxFile = Join-Path $www 'db4-fixture.json'
-  ($fx | ConvertTo-Json -Depth 12 -Compress) | Set-Content -LiteralPath $fxFile -Encoding UTF8
-  Cdp-Open "$api/v2/index.html?debrief4=$([uri]::EscapeDataString('/v2/db4-fixture.json'))"
-  $okS = Cdp-Wait "typeof Debrief4 !== 'undefined' && !!document.querySelector('#debrief4.on')" 30
-  Check 'the screen is up from the fixture (no press, no JavaScript error)' ($okS -and $script:cdp.errors.Count -eq 0)
-  if ($script:cdp.errors.Count) { Note ('JavaScript: ' + ($script:cdp.errors -join ' / ')) }
-  # the 3a bands: header 0-110, the three columns 110-410, WHERE THE TIME WENT 410-850, the action band 940-1080
-  function Band($b, $id, $t, $bt) { if (-not $b.$id) { return $false }; return (Near $b.$id.t $t 20) -and (Near $b.$id.b $bt 20) }
-  $bb = Cdp-Json 'Debrief4.bands()'
-  Check "header band y 0-110 (top $([math]::Round($bb.db4Head.t)) bottom $([math]::Round($bb.db4Head.b)))" (Band $bb 'db4Head' 0 110)
-  Check "three columns y 110-410 (top $([math]::Round($bb.db4Cols.t)) bottom $([math]::Round($bb.db4Cols.b)))" (Band $bb 'db4Cols' 110 410)
-  Check "WHERE THE TIME WENT y 410-850 (top $([math]::Round($bb.db4Corners.t)) bottom $([math]::Round($bb.db4Corners.b)))" (Band $bb 'db4Corners' 410 850)
-  Check "the action band is reserved y 940-1080 (top $([math]::Round($bb.db4Actions.t)) bottom $([math]::Round($bb.db4Actions.b)))" (Band $bb 'db4Actions' 940 1080)
-  Check "the columns sit between the 96 px margins (result left $([math]::Round($bb.db4Result.l)), pace right $([math]::Round($bb.db4Pace.r)))" ((Near $bb.db4Result.l 96 20) -and (Near $bb.db4Pace.r 1824 20))
-  $ov = Cdp-Json 'Debrief4.overlaps(document.getElementById("debrief4"))'
-  Check "no text overlaps on the screen ($($ov.boxes) text boxes measured)" ($ov.bad.Count -eq 0 -and $ov.boxes -gt 20) ($ov.bad -join '; ')
-  $t8 = Cdp-Eval "document.getElementById('debrief4').innerText"
-  Check "the fixture values are on screen (class best 1:22.289, P9, corner $($fc.corners[0].label))" (($t8 -match '1:22\.289') -and ($t8 -match 'P9') -and ($t8 -match [regex]::Escape([string]$fc.corners[0].label)))
-  $banned8 = @('\b(you|your|yours|you''re|you''ve|you''ll)\b', 'good (morning|afternoon|evening)', 'ready when', 'when you are', 'welcome', '\b(just|simply|quietly|automatically|insight|journey|story)\b', 'by itself', 'let''s', 'here''s', '!', '\u2014', '\s\u2013\s', '\w - \w', 'outline from', 'from your own', 'sampled', 'explains', 'is the mean', 'worked out from', 'last time here')
-  $hit8 = @($banned8 | Where-Object { ([string]$t8) -match "(?i)$_" })
-  Check "copy-audit 0 on the rendered screen ($((([string]$t8) -split '\s+').Count) words)" ($hit8.Count -eq 0) ($hit8 -join ' | ')
-  Start-Sleep -Milliseconds 800      # the screen fades in over 0.5 s; the picture is taken when it is fully opaque
-  Cdp-Shot (Join-Path $shots 'db-screen.png')
-  Check 'picture tests\shots\db-screen.png written' ((Test-Path (Join-Path $shots 'db-screen.png')) -and (Get-Item (Join-Path $shots 'db-screen.png')).Length -gt 15000)
-  Cdp-Close
-
-  # =====================================================================================================
-  Section '9. the after-session trigger: the screen comes up within 60 s, no press'
-  Cdp-Open "$api/v2/index.html"
-  $up9 = Cdp-Wait "typeof Debrief4 !== 'undefined'" 25
-  $null = Cdp-Eval "window.__debrief4Src = '/v2/db4-fixture.json'; true"
-  $sw9 = [Diagnostics.Stopwatch]::StartNew()
-  # Drive the production poller through a live-to-ended transition. The callback is never invoked directly.
-  $null = Cdp-Eval "window.__db4Live = true; UI.live = function(){ return window.__db4Live; }; 1"
-  Start-Sleep -Milliseconds 1300
-  $null = Cdp-Eval "window.__db4Live = false; 1"
-  $on9 = Cdp-Wait "!!document.querySelector('#debrief4.on')" 60
-  $secs9 = $sw9.Elapsed.TotalSeconds
-  Check "the real UI.live poll detected live-to-ended and showed the screen in $([math]::Round($secs9,1)) s (<= 60, no callback call)" ($up9 -and $on9 -and $secs9 -le 60)
-  Check 'identity is omitted when the response has no driver, number, or team fields' ((Cdp-Eval "!document.querySelector('#db4Head .db4-id')") -eq $true)
-  Check 'the old debrief.js no longer puts a summary up by itself' ((Cdp-Eval "!document.getElementById('debrief')") -eq $true)
-  Cdp-Close
-
-  # PX-03: the screen is for the session that just ended. A reply about another session (a stale "last") is refused and
-  # asked again; the matching one goes up; no completed lap = no review; getting back in the car cancels the wait.
-  Section '9b. the after-session screen refuses a stale session and waits for the right one'
-  $fw = $r2.obj | ConvertTo-Json -Depth 12 | ConvertFrom-Json; $fw | Add-Member -Force -NotePropertyName session -NotePropertyValue ([pscustomobject]@{ uniqueId = 7; sessionNum = 1; lap = 5 })
-  ($fw | ConvertTo-Json -Depth 12 -Compress) | Set-Content -LiteralPath (Join-Path $www 'db4-wrong.json') -Encoding UTF8
-  $fw.session.sessionNum = 2
-  ($fw | ConvertTo-Json -Depth 12 -Compress) | Set-Content -LiteralPath (Join-Path $www 'db4-right.json') -Encoding UTF8
-  Cdp-Open "$api/v2/index.html"
-  $null = Cdp-Wait "typeof Debrief4 !== 'undefined'" 25
-  $null = Cdp-Eval "window.__debrief4Src = '/v2/db4-wrong.json'; window.__db4Live = true; UI.live = function(){ return window.__db4Live; }; L.v = Object.assign(L.v || {}, { SessionUniqueID: 7, SessionNum: 2, LapCompleted: 3 }); 1"
-  Start-Sleep -Milliseconds 1500
-  $null = Cdp-Eval "window.__db4Live = false; 1"
-  Start-Sleep -Seconds 7
-  Check 'a reply about another session (SessionNum 1, he drove 2) is not shown; it keeps asking' ((Cdp-Eval "!document.querySelector('#debrief4.on') && Debrief4.waiting()") -eq $true)
-  $null = Cdp-Eval "window.__debrief4Src = '/v2/db4-right.json'; 1"
-  $onR = Cdp-Wait "!!document.querySelector('#debrief4.on')" 12
-  Check 'once the right session answers, its review goes up by itself' ($onR -and (Cdp-Eval "!Debrief4.waiting()") -eq $true)
-  $cf = Cdp-Eval "(function(){ var f = document.querySelector('#debrief4 iframe'); return f ? f.getAttribute('src') : ''; })()"
-  Check "the after-session screen is the session coach for that telemetry file ('$cf')" ($cf -match '^coach\.html\?id=.+\.ibt' -and (Cdp-Eval "!!document.querySelector('#debrief4 .pg-close')") -eq $true)
-  $null = Cdp-Eval "Debrief4.hide(); window.__debrief4Src = '/v2/db4-right.json'; window.__db4Live = true; L.v.LapCompleted = 0; 1"
-  Start-Sleep -Milliseconds 1500
-  $null = Cdp-Eval "window.__db4Live = false; 1"
-  Start-Sleep -Seconds 5
-  # 2026-10-18 (Peter: 'with not a full lap it doesnt show me any data'): a drive with no completed lap is not refused any more, the screen goes up (the coach, with the drive's summary and ALL THE DATA behind it)
-  Check 'no completed lap (left in the pits): the screen still goes up, nothing is refused, and it is not waiting' ((Cdp-Eval "!!document.querySelector('#debrief4.on') && !Debrief4.waiting()") -eq $true)
-  $null = Cdp-Eval "Debrief4.hide(); 1"; Start-Sleep -Milliseconds 800
-  $null = Cdp-Eval "window.__debrief4Src = '/v2/db4-wrong.json'; window.__db4Live = true; L.v.LapCompleted = 4; 1"
-  Start-Sleep -Milliseconds 1500
-  $null = Cdp-Eval "window.__db4Live = false; 1"
-  Start-Sleep -Seconds 2
-  $null = Cdp-Eval "window.__db4Live = true; 1"
-  Start-Sleep -Seconds 2
-  Check 'getting back in the car cancels the wait (no review pops up over the drive)' ((Cdp-Eval "!document.querySelector('#debrief4.on') && !Debrief4.waiting()") -eq $true)
-  Cdp-Close
-  Remove-Item (Join-Path $www 'db4-wrong.json'), (Join-Path $www 'db4-right.json') -Force -ErrorAction SilentlyContinue
-
-  # =====================================================================================================
-  Section '10. a practice session: the PACE block, no RESULT column'
-  Remove-Item (Join-Path $fd '*.json') -Force -ErrorAction SilentlyContinue     # no race log overlaps this file (same as section 4)
-  $fp = (Db $pracName).obj
-  Check "the practice fixture is a pace story (race=$($fp.race), practice present $($null -ne $fp.practice), no result $($null -eq $fp.result))" ($fp.race -eq $false -and $null -ne $fp.practice -and $null -eq $fp.result)
-  ($fp | ConvertTo-Json -Depth 12 -Compress) | Set-Content -LiteralPath (Join-Path $www 'db4-practice.json') -Encoding UTF8
-  Cdp-Open "$api/v2/index.html?debrief4=$([uri]::EscapeDataString('/v2/db4-practice.json'))"
-  $on10 = Cdp-Wait "!!document.querySelector('#debrief4.on #db4Pace')" 30
-  $ov10 = Cdp-Json 'Debrief4.overlaps(document.getElementById("debrief4"))'
-  Check 'practice: the PACE block is drawn, there is no RESULT column, and no text overlaps' ($on10 -and (Cdp-Eval "!document.getElementById('db4Result')") -eq $true -and $ov10.bad.Count -eq 0)
-  Start-Sleep -Milliseconds 800
-  Cdp-Shot (Join-Path $shots 'db-practice.png')
-  Check 'picture tests\shots\db-practice.png written' ((Test-Path (Join-Path $shots 'db-practice.png')) -and (Get-Item (Join-Path $shots 'db-practice.png')).Length -gt 15000)
-  Check 'no JavaScript error on the practice screen' ($script:cdp.errors.Count -eq 0)
-  Cdp-Close
-
-  # =====================================================================================================
-  Section '11. copy-audit (source strings) passes for the new file'
-  $caOut = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'tests\copy-audit-test.ps1') -SourceOnly 2>&1 | Out-String
-  # W4-9: the audit covers every served page, so its exit code also carries hits in OTHER files (player.js, W1-6; deck-intro\plugin.html,
-  # W0-1: wording for the lead, listed below). This check is scoped to the file it names: no hit may be in debrief-v4.js.
-  $hitsFile = Join-Path $root 'tests\last\copy-audit-source-hits.txt'
-  $hits = if (Test-Path $hitsFile) { @(Get-Content $hitsFile) } else { @() }
-  foreach ($h in $hits) { Note ('copy-audit hit elsewhere: ' + $h) }
-  Check 'tests\copy-audit-test.ps1 -SourceOnly ran and debrief-v4.js has no banned strings' (($caOut -match 'source hits: \d+') -and (@($hits | Where-Object { $_ -like 'debrief-v4*' }).Count -eq 0)) (($hits | Where-Object { $_ -like 'debrief-v4*' }) -join ' | ')
+  # (8 to 11, the debrief-v4 screen and its after-session trigger, went with D2: they lived on the old HOME, v2\index.html + debrief-v4.js + coach.html,
+  #  all deleted. The engine sections above and below stay: /debrief is still served.)
 
   # =====================================================================================================
   Section '12. incidents (D-04): lap/corner from the recorder sidecar and a playable clip'
@@ -529,48 +420,7 @@ try {
   }
 
   # =====================================================================================================
-  Section '13. the one-press bar (D-04): SAVE, SHARE, COSWORTH, DEEP DIVE'
-  ($ri2.obj | ConvertTo-Json -Depth 12 -Compress) | Set-Content -LiteralPath (Join-Path $www 'db4-actions.json') -Encoding UTF8
-  # a stand-in for the network: records every call and answers /vault/list (not installed), /api/rec/save (SAVED), /share/make (queued)
-  $init = "window.__calls=[];window.__of=window.fetch.bind(window);window.fetch=function(u,o){window.__calls.push(String(u));var p=String(u);if(p.indexOf('/vault/list')>=0)return Promise.resolve({ok:true,json:function(){return Promise.resolve({cosworth:{installed:false}})}});if(p.indexOf('/api/rec/save')>=0)return Promise.resolve({ok:true,json:function(){return Promise.resolve({state:'SAVED'})}});if(p.indexOf('/share/make')>=0){if(p.indexOf('&ref=&stripe=0')<0)return Promise.resolve({ok:false,status:400,json:function(){return Promise.resolve({error:'missing parameters'})}});return Promise.resolve({ok:true,json:function(){return Promise.resolve({state:'queued',pct:0,queue:0})}});}return window.__of(u,o);};"
-  Cdp-Open "$api/v2/index.html?debrief4=$([uri]::EscapeDataString('/v2/db4-actions.json'))" 1920 1080 $init
-  $on13 = Cdp-Wait "typeof Debrief4 !== 'undefined' && !!document.querySelector('#debrief4.on')" 30
-  Check 'the debrief screen is up from the fixture (no JavaScript error)' ($on13 -and $script:cdp.errors.Count -eq 0)
-  Check "the INCIDENTS block shows all three incidents with lap data ($((Cdp-Eval 'Debrief4.incidents().length')))" ((Cdp-Eval 'Debrief4.incidents().length') -eq 3)
-  Check 'each incident row carries a play button' ((Cdp-Eval "document.querySelectorAll('#db4Incidents .db4-iplay').length") -eq 3)
-  $vid = @($inc2)[0].videoId
-  $null = Cdp-Eval "Debrief4.playIncident('$vid'); true"
-  Check "play opens the incident clip (/debrief/video?id=$vid)" ((Cdp-Eval 'Debrief4.playerSrc()') -eq "/debrief/video?id=$vid")
-  $null = Cdp-Eval 'Debrief4.closePlayer(); true'
-  # SAVE: only SAVED when the reply says SAVED; a second press still SAVED with the same id
-  Check 'SAVE is wired to the recorder session id' ((Cdp-Eval "document.getElementById('db4Save').getAttribute('data-id')") -eq $recId)
-  Check 'first SAVE answers SAVED and the button shows SAVED' (((Cdp-Eval 'Debrief4.save()') -eq 'SAVED') -and ((Cdp-Eval "document.getElementById('db4Save').textContent") -eq 'SAVED'))
-  Check 'second SAVE is idempotent (still SAVED, same id)' (((Cdp-Eval 'Debrief4.save()') -eq 'SAVED') -and ((Cdp-Eval "window.__calls.filter(function(u){return u.indexOf('/api/rec/save')>=0}).length") -eq 2) -and ((Cdp-Eval "window.__calls.filter(function(u){return u.indexOf('/api/rec/save?id=$recId')>=0}).length") -eq 2))
-  $null = Cdp-Eval "window.fetch=function(u,o){var p=String(u);window.__calls.push(p);if(p.indexOf('/api/rec/save')>=0)return Promise.resolve({ok:true,json:function(){return Promise.resolve({state:'error'})}});if(p.indexOf('/share/make')>=0&&p.indexOf('&ref=&stripe=0')>=0)return Promise.resolve({ok:true,json:function(){return Promise.resolve({state:'queued',pct:0,queue:0})}});return window.__of(u,o);}; true"
-  Check 'SAVE response state other than SAVED leaves the button at SAVE' (((Cdp-Eval 'Debrief4.save()') -eq 'SAVE') -and ((Cdp-Eval "document.getElementById('db4Save').textContent") -eq 'SAVE'))
-  # SHARE: queues /share/make on the analysed lap's clip and shows only the queue state
-  $shareId = @($ri2.obj.bar.shareId)[0]
-  Check 'first SHARE queues /share/make and shows the queue state' (((Cdp-Eval 'Debrief4.share()') -eq 'queued') -and ((Cdp-Eval "document.getElementById('db4Share').textContent") -eq 'QUEUED'))
-  Check "the SHARE call names the analysed lap's clip and supplies explicit optional defaults ($shareId)" ((Cdp-Eval "window.__calls.some(function(u){return u.indexOf('/share/make?id=$shareId&ref=&stripe=0')>=0})") -eq $true)
-  $null = Cdp-Eval "window.fetch=function(u,o){var p=String(u);if(p.indexOf('/share/make')>=0)return Promise.resolve({ok:false,status:500,json:function(){return Promise.resolve({})}});return window.__of(u,o);}; true"
-  Check 'SHARE on an HTTP error shows no success (button back to SHARE)' (((Cdp-Eval 'Debrief4.share()') -eq 'error') -and ((Cdp-Eval "document.getElementById('db4Share').textContent") -eq 'SHARE'))
-  # COSWORTH shows only when /vault/list says Pi Toolbox is installed
-  Check 'COSWORTH stays hidden while /vault/list says it is not installed' ((Cdp-Eval "document.getElementById('db4Cos').hidden") -eq $true)
-  Check 'the page read the install flag from /vault/list' ((Cdp-Eval "window.__calls.some(function(u){return u.indexOf('/vault/list')>=0})") -eq $true)
-  $null = Cdp-Eval 'Debrief4.applyVaultList({cosworth:{installed:true}}); true'
-  Check 'COSWORTH appears when /vault/list says it is installed' ((Cdp-Eval "document.getElementById('db4Cos').hidden") -eq $false)
-  $null = Cdp-Eval 'Debrief4.applyVaultList({cosworth:{installed:false}}); true'
-  Check 'and hides again when it is not' ((Cdp-Eval "document.getElementById('db4Cos').hidden") -eq $true)
-  Start-Sleep -Milliseconds 600
-  Cdp-Shot (Join-Path $shots 'db-bar.png')
-  Check 'picture tests\shots\db-bar.png written (the incidents and the one-press bar)' ((Test-Path (Join-Path $shots 'db-bar.png')) -and (Get-Item (Join-Path $shots 'db-bar.png')).Length -gt 15000)
-  # DEEP DIVE builds the workbench URL on the worst corner and opens it over the screen
-  $ddUrl = 'workbench.html?id=' + [uri]::EscapeDataString($pbName) + '&lap=8&page=driver&corner=' + $ri2.obj.bar.deepDive.cornerN
-  Check "DEEP DIVE builds the Workbench URL on the worst corner" ((Cdp-Eval 'Debrief4.deepDiveUrl(window.__deb4Last)') -eq $ddUrl)
-  $null = Cdp-Eval "document.getElementById('db4Deep').click(); true"
-  Start-Sleep -Milliseconds 400
-  Check 'DEEP DIVE opens the Workbench in an iframe at that URL' ((Cdp-Eval "document.querySelector('#db4WbHost iframe') ? document.querySelector('#db4WbHost iframe').getAttribute('src') : ''") -eq $ddUrl)
-  Cdp-Close
+  # (13, the one-press bar on the debrief-v4 screen, went with D2: that screen lived on the old HOME, v2\index.html + debrief-v4.js, both deleted)
 
   # =====================================================================================================
   Section '14. Workbench seeks to an explicitly requested corner, even when it is not its own worst'

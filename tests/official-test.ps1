@@ -41,8 +41,9 @@ Check 'both new irdash files are in dash\build.ps1, the new irdeck file is in bu
 $of = Get-Content "$root\src\official.cs" -Raw
 Check 'irdeck official.cs never clicks, types or invokes anything itself (only the verified Test Drive helpers and the sidebar nav)' ($of -notmatch '\bClick(El)?\(|\.Invoke\(|SendCombo|TypeText|SendKeys|InvokePattern')
 Check 'irdeck official.cs has no register / join / withdraw action: "Register" only appears in text it looks for or says' (([regex]::Matches($of, 'Register|Withdraw') | Measure-Object).Count -gt 0 -and $of -notmatch 'CmdUi\(')
-$html = Get-Content "$root\dash\www\v2\index.html" -Raw
-Check 'index.html has no official.js, official.css or idleOfficial container any more (the panel is gone)' ($html -notmatch 'official.(js|css)' -and $html -notmatch 'id="idleOfficial"')
+# D2 deleted the old HOME (v2\index.html) that once held the panel: no page under dash\www may bring it back
+$html = (Get-ChildItem "$root\dash\www" -Recurse -Include *.html, *.js | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join ' '
+Check 'no page loads official.js or official.css or has the idleOfficial container (the panel is gone)' ($html -notmatch 'official\.(js|css)' -and $html -notmatch 'id="idleOfficial"')
 
 # ================= 2. unit =================
 '2. unit (PDF, patterns, owned filter, eligibility)'

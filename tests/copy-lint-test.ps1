@@ -115,8 +115,8 @@ try {
   $seen = Cdp-Json 'Object.keys(__seen).map(k => __seen[k])'
   $bad = @($seen | Where-Object { @($_.why).Count -gt 0 })
   ok "1-2. no sentence: nothing over 3 words outside a name, no full stop, no you / your / will / please ($(@($seen).Count) texts)" ($bad.Count -eq 0) (($bad | ForEach-Object { "'$($_.t)' [$($_.where)]: $(@($_.why) -join ', ')" }) -join '; ')
-  # 1000x: the fuel chip in the strip: FUEL 22.5 L · 8.1 LAPS | FUEL 22.5 L (measuring) | FUEL (nothing yet) | PIT · 24 L (stop now: litres to add)
-  $fuelRx = '^FUEL( \d+\.\d (L|GAL))?( · \d+\.\d LAPS)?$|^PIT · \d+ (L|GAL)$'
+  # 1000x: the fuel chip in the strip: FUEL 22.5 L · 8.1 / 21 LAPS (in a race: laps of fuel / laps to go, polish R4) | FUEL 22.5 L · 8.1 LAPS | FUEL 22.5 L (measuring) | FUEL (nothing yet) | PIT · 24 L (stop now: litres to add)
+  $fuelRx = '^FUEL( \d+\.\d (L|GAL))?( · \d+\.\d( / \d+)? LAPS)?$|^PIT · \d+ (L|GAL)$'
   $fuel = @((Cdp-Json 'Object.keys(__fuel)'))
   $badF = @($fuel | Where-Object { $_ -cnotmatch $fuelRx })
   $shapes = @($fuel | ForEach-Object { $_ -replace '\d+(\.\d)?', 'n' } | Select-Object -Unique)
@@ -131,9 +131,9 @@ try {
   $caught = Cdp-Json ("(" + ($old | ConvertTo-Json -Compress) + ").map(t => __bad(t, false).length > 0)")
   ok "the old sentences are caught ($(@($caught | Where-Object { $_ }).Count) of $($old.Count))" (@($caught | Where-Object { $_ }).Count -eq $old.Count)
   ok 'a driver name and a lap time pass (Mcgillivray, 1:33.832, 4x / 17)' ((Cdp-Eval "__bad('Mcgillivray', true).length + __bad('1:33.832', false).length + __bad('4x / 17', false).length") -eq 0)
-  ok 'the fuel rule catches the old fuel words and shapes' ('23.8 laps of fuel · ~14 to go' -cnotmatch $fuelRx -and 'PIT NOW · 24 L · HAVE 22 L' -cnotmatch $fuelRx -and 'FUEL 55.0 L · 23.8 LAPS · +2.8' -cnotmatch $fuelRx -and 'FUEL 55.0 L · 23.8 LAPS' -cmatch $fuelRx -and 'PIT · 24 L' -cmatch $fuelRx)
+  ok 'the fuel rule catches the old fuel words and shapes' ('23.8 laps of fuel · ~14 to go' -cnotmatch $fuelRx -and 'PIT NOW · 24 L · HAVE 22 L' -cnotmatch $fuelRx -and 'FUEL 55.0 L · 23.8 LAPS · +2.8' -cnotmatch $fuelRx -and 'FUEL 55.0 L · 23.8 LAPS' -cmatch $fuelRx -and 'FUEL 22.4 L · 9.7 / 21 LAPS' -cmatch $fuelRx -and 'PIT · 24 L' -cmatch $fuelRx)
   # the 1000x labels (PLAN 2): each passes the 3-word / no-full-stop rule
-  $new = @('LAP', '/52', '~6 TO GO', 'CLASS P5', 'LIMITER OFF', 'Rejoin P7', 'No data 12s', 'Last', 'Gap', 'Int', 'Best', 'PB', 'S1', '+1L', ([string][char]0x25B2 + '2'), '+12.407', ([string][char]0x2212 + '0.842'), '1:50.819', '23.412', '1:12.4', ([string][char]0xB1 + '0'), 'GT3 · 12')
+  $new = @('LAP', '/52', '~6 TO GO', 'CLASS P5', 'LIMITER OFF', 'Rejoin P7', 'No data 12s', 'Last', 'Gap', 'Int', 'Best', 'PB', 'S1', '+1L', ([string][char]0x25B2 + '2'), '+12.407', ([string][char]0x2212 + '0.842'), '1:50.819', '23.412', '1:12.4', ([string][char]0xB1 + '0'), 'GT3 · 12', 'INC', '4x / 17', 'OVERALL', 'GT3', 'CLASS 2', 'FL', 'L31', '=', ([string][char]0x25BC + '1'), ([string][char]0xB1 + '0.000'), '/ 21', 'LAPS')
   $passN = Cdp-Json ("(" + ($new | ConvertTo-Json -Compress) + ").filter(t => __bad(t, false).length > 0)")
   ok "the new labels and number shapes pass ($($new.Count))" (@($passN).Count -eq 0) (@($passN) -join ', ')
 } catch {

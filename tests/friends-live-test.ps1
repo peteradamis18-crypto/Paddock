@@ -220,7 +220,7 @@ try {
   $gj = Guest
   Check 'the wheel step is still a name, and light feels like 8 Nm' ($gj.wheel -eq 'light' -and $gj.wheelFeel -ne $null -and [math]::Abs([double]$gj.wheelFeel - 8) -lt 0.01)
 
-  Cdp-Open "$api/v2/"
+  Cdp-Open "$api/v2/guest.html"   # D2: Friends mode's own page (the shell hosts it; the old HOME is deleted)
   $up = Wait-Until 25 { (Ev "(typeof TrackMap!=='undefined' && TrackMap.pts && TrackMap.pts.length>100 && document.querySelector('#guest.drive .gd-mapc')) ? 1 : 0") -eq 1 }
   Check 'the pretend session shows the friends drive view and a track outline' $up
   if (-not $up) {

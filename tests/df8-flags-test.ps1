@@ -94,8 +94,9 @@ if ($m.Success) {
   $wantSpans = 'dark@153.3 green@170.1 blue@182.5 green@185.5 dark@214.2 white@817.3 checkered@908.8 warning@1029.3 checkered@1033.0'
   Check "his real race: green 44 s, the 1.8 s blue held 3 s, white for the last lap, then chequered" ($r.realSpans -eq $wantSpans) "got:  $($r.realSpans)`n        want: $wantSpans"
 }
-$fg = [IO.File]::ReadAllText((Join-Path $root 'dash\www\v2\flaglow.js'))
-Check 'the top screen glow shows the very flag the panel shows' ($fg -match 'UI\.flagName' -and $fg -notmatch 'SessionFlags >>>|greenUntil')
+# D2: the glow is the shell's Glow (app\shell.js; v2\flaglow.js is deleted)
+$fg = [regex]::Match([IO.File]::ReadAllText((Join-Path $root 'dash\www\app\shell.js')), '(?s)const Glow = \{.*?\n\};').Value
+Check 'the top screen glow shows the very flag the panel shows' ($fg -match 'Flags\.flagName' -and $fg -notmatch 'SessionFlags >>>|greenUntil')
 Start-Sleep -Milliseconds 500; Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue
 "$pass passed, $fail failed."
 if ($fail -gt 0) { exit 1 }

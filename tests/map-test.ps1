@@ -133,11 +133,11 @@ try {
   T.ok('1. the canvas takes the element size (1000 x 1000)', cv.width === 1000 && cv.height === 1000 && cv.clientWidth === 1000);
   const pts = [0.1, 0.3, 0.5, 0.7, 0.9].map(p => TrackMap.where(p));
   T.ok('1. every point on the lap is inside the picture', pts.every(q => q[0] > 20 && q[0] < 980 && q[1] > 20 && q[1] < 980));
-  const panel = T.col('panel'), road = pts.map(q => T.px(q));
-  T.ok('1. the road is drawn under every point (dark surface)', road.every(p => p[3] === 255 && T.near(p, panel, 6)), road.map(p => p.slice(0, 3).join(',')).join(' '));
-  // the light edge either side of the road
+  const road4 = T.col('ink-4'), road = pts.map(q => T.px(q));
+  T.ok('1. the road is one solid --ink-4 stroke under every point (polish R4)', road.every(p => p[3] === 255 && T.near(p, road4, 6)), road.map(p => p.slice(0, 3).join(',')).join(' '));
+  // no casing and no light edge any more (critique-race 2: two 1 px hairlines that vanished at 1 m)
   const q = TrackMap.where(0.3), edge = T.around(q, 14, p => p[0] > 150 && p[1] > 150 && p[2] > 140);
-  T.ok('1. the road has its light edge (' + edge + ' edge pixels near 30 %)', edge > 10);
+  T.ok('1. no light edge either side of the road (' + edge + ' light pixels near 30 %)', edge === 0);
   const blank = T.px([5, 5]);
   T.ok('1. outside the road nothing is drawn', blank[3] === 0);
   T.ok('1. no page errors', !window.__errs.length, window.__errs.join(' | '));
@@ -158,7 +158,7 @@ try {
   T.ok('2. a loss paints the road red (' + l.slice(0, 3) + ')', l[0] > l[1] + 60 && l[0] > 110);
   T.ok('2. zero is a quiet ink line (' + z.slice(0, 3) + ')', Math.abs(z[0] - z[1]) < 16 && Math.abs(z[1] - z[2]) < 20 && z[0] > 60 && z[0] < 200);
   T.ok('2. a stronger gain is a stronger green', T.px(TrackMap.where(0.19))[1] > T.px(TrackMap.where(0.105))[1]);
-  T.ok('2. colour(null) takes the colours off', (TrackMap.colour(null), await T.frame(), await T.frame(), T.near(T.px(TrackMap.where(0.55)), T.col('panel'), 6)));
+  T.ok('2. colour(null) takes the colours off', (TrackMap.colour(null), await T.frame(), await T.frame(), T.near(T.px(TrackMap.where(0.55)), T.col('ink-4'), 6)));
   TrackMap.colour(gain);
   TrackMap.marks([{ n: 1, p: 0.555 }, { n: 2, p: 0.15 }, { n: 3, p: 0.82 }]); await T.frame(); await T.frame();
   const gold = T.col('gold'), isGold = p => T.near(p, gold, 40);
@@ -229,7 +229,7 @@ T.lumOf = p => 0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2];
 // (only plates with their whole face showing: in a pack a number may be partly hidden by design)
 T.unread = d => {
   const out = [], vis = T.shows(d);
-  for (const x of d.filter((x, i) => vis[i] > 0.999)) {
+  for (const x of d.filter((x, i) => vis[i] > 0.999 && !x.plain)) {
     const g = T.cv().getContext('2d'), w = Math.round(x.textW), h = Math.round(x.font * 0.72);
     const px = g.getImageData(Math.round(x.x - w / 2), Math.round(x.y - h / 2), w, h).data, bg = T.lumOf(T.px([x.x, x.y - x.hh + 4]));
     let n = 0; for (let i = 0; i < px.length; i += 4) if (Math.abs(T.lumOf([px[i], px[i + 1], px[i + 2]]) - bg) > 70) n++;
@@ -240,14 +240,16 @@ T.unread = d => {
 // Map.drawn is in drawing order (last = on top). How much of each plate's face the plates drawn after it leave showing, worked
 // out here from the drawn boxes (not trusting the map's own figure)
 T.faceHit = (a, b) => { const ox = Math.min(a.x + a.faceW / 2, b.x + b.faceW / 2) - Math.max(a.x - a.faceW / 2, b.x - b.faceW / 2), oy = Math.min(a.y + a.faceH / 2, b.y + b.faceH / 2) - Math.max(a.y - a.faceH / 2, b.y - b.faceH / 2); return ox > 0 && oy > 0 ? ox * oy : 0; };
-T.shows = d => d.map((a, i) => { let hid = 0; for (let j = i + 1; j < d.length; j++) hid += T.faceHit(a, d[j]); return Math.max(0, 1 - hid / (a.faceW * a.faceH)); });
-// the pack rule: within the cap of the true place; leader lines 40 px or less, none on an unmoved plate; at least a third of every
-// face showing; and two plates overlap only when their true places are too close for the cap to part them
-T.packRule = (tag, d) => {
-  const cap = d.length ? d[0].cap : 0, vis = T.shows(d), bad = [];
+T.shows = d => d.map((a, i) => { if (a.plain) return 1; let hid = 0; for (let j = i + 1; j < d.length; j++) if (!d[j].plain) hid += T.faceHit(a, d[j]); return Math.max(0, 1 - hid / (a.faceW * a.faceH)); });
+// the pack rule (polish R4, critique-race 3): within the cap of the true place; leader lines 40 px or less, none on an unmoved plate;
+// at least 85 % of every numbered face showing, a car that cannot have that a plain 14 px dot; two plates overlap only when their true
+// places are too close for the cap to part them
+T.packRule = (tag, d0) => {
+  const d = d0.filter(x => !x.plain), cap = d.length ? d[0].cap : 0, vis = T.shows(d), bad = [];
+  T.ok(tag + 'a car that is not numbered is a plain 14 px dot (' + d0.filter(x => x.plain).length + ' of ' + d0.length + ')', d0.filter(x => x.plain).every(x => Math.round(x.faceW) === Math.round(14 * (d0.find(y => !y.plain) || { font: 24 }).font / 24)));
   T.ok(tag + 'every plate within 1.5 plates (' + Math.round(cap) + ' px) of its true place', d.every(x => x.moved <= cap + 0.5), d.filter(x => x.moved > cap + 0.5).map(x => x.num + ':' + Math.round(x.moved)).join(' '));
   T.ok(tag + 'leader lines 40 px or less, only on moved plates', d.every(x => x.tail <= 40 && (x.moved >= 1 || x.tail === 0)), d.map(x => Math.round(x.tail)).join(','));
-  T.ok(tag + 'every plate shows at least a third of its face (least ' + Math.round(Math.min.apply(null, vis) * 100) + ' %)', vis.every(v => v >= 1 / 3 - 1e-6), d.filter((x, i) => vis[i] < 1 / 3).map(x => x.num).join(' '));
+  T.ok(tag + 'every numbered plate shows at least 85 % of its face (least ' + Math.round(Math.min.apply(null, vis) * 100) + ' %)', vis.every(v => v >= 0.85 - 1e-6), d.filter((x, i) => vis[i] < 0.85).map(x => x.num).join(' '));
   for (let i = 0; i < d.length; i++) for (let j = i + 1; j < d.length; j++) if (T.faceHit(d[i], d[j]) > 0 && Math.hypot(d[i].bx - d[j].bx, d[i].by - d[j].by) > 2 * cap + (d[i].faceW + d[j].faceW) / 2) bad.push(d[i].num + '/' + d[j].num);
   T.ok(tag + 'plates overlap only where the cap cannot part them', !bad.length, bad.join(' '));
   return vis;
@@ -299,27 +301,28 @@ T.sectors = [0, 0.1679, 0.4423, 0.7871];
   TrackMap.cars(field); await T.frame(); await T.frame();
   const d = TrackMap.drawn, by = n => d.find(x => x.num === n);
   T.ok('9. 24 cars in, 24 numbered dots drawn', d.length === 24, d.length);
-  T.ok('9. every car number is on the map exactly once', field.every(c => d.filter(x => x.num === c.num).length === 1), field.filter(c => !by(c.num)).map(c => c.num).join(' '));
+  T.ok('9. every car is on the map exactly once, numbered or (no room for 85 % of its plate) a plain dot', field.every(c => d.filter(x => x.num === c.num).length === 1), field.filter(c => !by(c.num)).map(c => c.num).join(' '));
   // read every number back from the pixels: inside its text box there are strokes that stand apart from the dot's own colour
   const unread = T.unread(d), nFull = T.shows(d).filter(v => v > 0.999).length;
   T.ok('9. every uncovered number reads back from the pixels (' + nFull + ' of 24 uncovered)', !unread.length && nFull >= 18, unread.join(' '));
   const top = T.shows(d), idx = n => d.findIndex(x => x.num === n);
   T.ok('9. Peter and the cars either side of him are never covered', ['64', '37', '18'].every(n => top[idx(n)] > 0.999), ['64', '37', '18'].map(n => Math.round(top[idx(n)] * 100)).join(','));
-  T.ok('9. the field digits are 24 px, Peter\'s bigger', d.filter(x => !x.me).every(x => x.font === 24) && by('64').font > 24, d.map(x => x.font).join(','));
-  T.ok('9. field dots are 34 px, Peter\'s 44 px', d.filter(x => !x.me).every(x => Math.round(x.hh * 2) === 34) && Math.round(by('64').hh * 2) === 44);
-  T.ok('9. every number fits inside its dot (three digits make a pill)', d.every(x => x.textW <= x.hw * 2 - 4) && by('118').hw * 2 > 34, d.filter(x => x.textW > x.hw * 2 - 4).map(x => x.num).join(' '));
+  const dn = d.filter(x => !x.plain);
+  T.ok('9. the field digits are 24 px, Peter\'s bigger', dn.filter(x => !x.me).every(x => x.font === 24) && by('64').font > 24, dn.map(x => x.font).join(','));
+  T.ok('9. field dots are 34 px, Peter\'s 44 px', dn.filter(x => !x.me).every(x => Math.round(x.hh * 2) === 34) && Math.round(by('64').hh * 2) === 44);
+  T.ok('9. every number fits inside its dot (three digits make a pill)', dn.every(x => x.textW <= x.hw * 2 - 4) && (by('118').plain || by('118').hw * 2 > 34), dn.filter(x => x.textW > x.hw * 2 - 4).map(x => x.num).join(' '));
   T.packRule('9. ', d);
   T.ok('9. nothing is clipped by the edge', d.every(x => x.x - x.hw >= 0 && x.x + x.hw <= 912 && x.y - x.hh >= 0 && x.y + x.hh <= 336), d.filter(x => x.x - x.hw < 0 || x.x + x.hw > 912 || x.y - x.hh < 0 || x.y + x.hh > 336).map(x => x.num).join(' '));
-  const pack = ['8', '14', '33', '9', '11', '46', '17'].map(by), moved = pack.filter(x => Math.hypot(x.x - x.bx, x.y - x.by) > 3);
-  T.ok('9. the pack of seven fans out (' + moved.length + ' moved off their true spot) within the cap', moved.length >= 3 && pack.every(x => x.moved <= x.cap + 0.5), pack.map(x => Math.round(x.moved)).join(','));
-  const pv = T.shows(d).filter((v, i) => pack.includes(d[i]));
-  T.ok('9. ... each pack plate shows at least a third (' + pv.map(v => Math.round(v * 100)).join(',') + ' %)', pv.every(v => v >= 1 / 3 - 1e-6));
+  const pack = ['8', '14', '33', '9', '11', '46', '17'].map(by), moved = pack.filter(x => x.plain || Math.hypot(x.x - x.bx, x.y - x.by) > 3);
+  T.ok('9. the pack of seven fans out or drops to plain dots (' + moved.length + ' moved or plain, ' + pack.filter(x => x.plain).length + ' plain) within the cap', moved.length >= 3 && pack.every(x => x.moved <= x.cap + 0.5), pack.map(x => x.plain ? 'dot' : Math.round(x.moved)).join(','));
+  const pv = T.shows(d).filter((v, i) => pack.includes(d[i]) && !d[i].plain);
+  T.ok('9. ... each numbered pack plate shows at least 85 % (' + pv.map(v => Math.round(v * 100)).join(',') + ' %)', pv.every(v => v >= 0.85 - 1e-6));
   T.ok('9. in the pack the car nearest Peter is on top (#8 over #17)', d.indexOf(by('8')) > d.indexOf(by('17')), d.indexOf(by('8')) + ' ' + d.indexOf(by('17')));
   const me = by('64'), mp = T.px([me.x, me.y - me.hh + 5]);
   T.ok('9. Peter is gold, on his true spot', T.near(mp, T.col('gold'), 30) && Math.hypot(me.x - me.bx, me.y - me.by) < 1, mp.slice(0, 3).join(','));
   const isInk = p => T.lumOf(p) > 140, ah = by('37'), bh = by('18'), plain = by('27');
   const rA = T.ring(ah.x, ah.y, ah.hh + 5.5, isInk), rB = T.ring(bh.x, bh.y, bh.hh + 5.5, isInk), rP = T.ring(plain.x, plain.y, plain.hh + 5.5, isInk);
-  T.ok('9. the car ahead (#37) and the car behind (#18) are ringed (' + Math.round(rA * 100) + ' %, ' + Math.round(rB * 100) + ' % of the ring light)', rA > 0.5 && rB > 0.5);
+  T.ok('9. the car ahead (#37) and the car behind (#18) wear one solid 3 px ring (' + Math.round(rA * 100) + ' %, ' + Math.round(rB * 100) + ' % of the ring light)', rA > 0.5 && rB > 0.5);
   T.ok('9. ... a car not next to him is not (#27, ' + Math.round(rP * 100) + ' %)', rP < 0.4);
   const isYellow = p => p[0] > 180 && p[1] > 160 && p[2] < 90, of = by('22'), ry = T.ring(of.x, of.y, of.hh + 1.5, isYellow);
   T.ok('9. the off-track car (#22) has a yellow outline (' + Math.round(ry * 100) + ' %)', ry > 0.6 && T.ring(plain.x, plain.y, plain.hh + 1.5, isYellow) < 0.1);
@@ -329,8 +332,9 @@ T.sectors = [0, 0.1679, 0.4423, 0.7871];
   T.ok('9. ... and both keep their class colour as the fill', u3.fill === '#c58cff' && d1.fill === '#c58cff', u3.fill + ' ' + d1.fill);
   T.ok('9. multiclass: plates are the class colours, light ones with black digits', by('27').fill === '#c58cff' && by('14').fill === '#ededed' && by('14').digit === T.css('gold-ink'), by('14').fill + ' ' + by('14').digit);
   T.ok('9. tabular digits: 11 and 50 take the same width, one 0 per digit', by('11').textW === by('50').textW && Math.abs(by('118').textW - 3 * by('118').cell) < 0.01, by('11').textW + ' ' + by('50').textW);
-  const ink2 = T.tok('ink-2', '#B9B4AA'), rI = T.ring(ah.x, ah.y, ah.hh + 5.5, p => T.near(p, ink2, 45));
-  T.ok('9. the ahead/behind rings are --ink-2 (' + Math.round(rI * 100) + ' %)', rI > 0.5);
+  const inkC = T.tok('ink', '#F2EEE4'), rI = T.ring(ah.x, ah.y, ah.hh + 5.5, p => T.near(p, inkC, 45));
+  T.ok('9. the ahead/behind rings are --ink (polish R4, critique-race 14) (' + Math.round(rI * 100) + ' %)', rI > 0.5);
+  T.ok('9. one ring at most: no dashed leader ring, the leader marked only in the data', !d.some(x => x.lead && x.ringOut));
   const p1 = by('118'), p2 = by('5'), onLine = x => { let best = 1e9; for (let i = 0; i < 400; i++) { const q = TrackMap.where(i / 400); best = Math.min(best, Math.hypot(q[0] - x.bx, q[1] - x.by)); } return best; };
   T.ok('9. pit cars sit on the pit lane, not the racing line (' + Math.round(onLine(p1)) + ' px, ' + Math.round(onLine(p2)) + ' px off it)', p1.onPit && p2.onPit && (onLine(p1) > 4 || onLine(p2) > 4));
   const dimL = T.lumOf(T.px([p1.x, p1.y - p1.hh + 4])), full = T.lumOf(T.rgbOf(p1.fill));
@@ -352,7 +356,7 @@ T.sectors = [0, 0.1679, 0.4423, 0.7871];
   // a single-class race (iRacing sends #FFFFFF for every car): no white plates
   TrackMap.cars(T.field().map(c => Object.assign(c, { color: '#FFFFFF' }))); await T.frame(); await T.frame();
   T.ok('10. Snetterton has no pit lane', TrackMap.pitLane === false);
-  const raise = '#' + T.tok('raise', '#1A1A1A').map(v => v.toString(16).padStart(2, '0')).join(''), sc = TrackMap.drawn.filter(x => !x.me);
+  const raise = '#' + T.tok('raise', '#1A1A1A').map(v => v.toString(16).padStart(2, '0')).join(''), sc = TrackMap.drawn.filter(x => !x.me && !x.plain);   // plates (a plain dot is --ink-3 in one class)
   T.ok('10. single class: every plate is --raise with --ink digits, never white', sc.every(x => x.fill === raise && x.digit === T.css('ink')), sc.filter(x => x.fill !== raise).map(x => x.num + ':' + x.fill).join(' '));
   T.ok('10. ... and no white on the plates (pixels)', sc.filter(x => !x.pit).every(x => T.lumOf(T.px([x.x, x.y - x.hh + 4])) < 60));
   const un = T.unread(TrackMap.drawn);
@@ -387,7 +391,7 @@ T.sectors = [0, 0.1679, 0.4423, 0.7871];
     TrackMap.mount(document.getElementById('r'), { key: 't166-okayama-full', id: 166, size: { w, h }, pad: 20, sectors: T.sectors });
     for (let i = 0; i < 40 && TrackMap.status !== 'ready'; i++) await T.wait(50);
     TrackMap.cars(T.field()); await T.frame(); await T.frame();
-    const dd = ok('Okayama ' + w + ' x ' + h, w, h), f = dd.find(x => !x.me).font;
+    const dd = ok('Okayama ' + w + ' x ' + h, w, h), f = dd.find(x => !x.me && !x.plain).font;
     T.ok('10. ' + w + ' x ' + h + ': digits scale with the box but stay readable (' + f + ' px)', f >= 19 && f <= 32);
   }
   TrackMap.unmount();

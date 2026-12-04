@@ -67,6 +67,9 @@ namespace IRDeck
             return st;
         }
 
+        // true while DRIVE (the smart key, or irdash's mddrive through "mydrive pick|set ... --drive") applies its own pick
+        static bool MdByDrive;
+
         // read, change, write - one writer at a time (a pick can arrive while a start is updating its progress)
         static void MdUpdate(Action<Dictionary<string, string>> change)
         {
@@ -74,7 +77,13 @@ namespace IRDeck
             try { mx.WaitOne(5000); } catch (AbandonedMutexException) { }
             try
             {
-                var st = MdState(); change(st);
+                var st = MdState();
+                string was = Sv(st, "car", "") + "|" + Sv(st, "track", "");
+                change(st);
+                // H2: when HE picked this car and track (the AI RACE screen), so DRIVE knows whether his pick is newer than his last drive.
+                // A choice made by DRIVE itself (MdByDrive) is not his pick and leaves the time alone.
+                string now = Sv(st, "car", "") + "|" + Sv(st, "track", "");
+                if (now != was && !MdByDrive) st["pickedAt"] = Sv(st, "car", "").Length > 0 && Sv(st, "track", "").Length > 0 ? DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture) : "";
                 StringBuilder sb = new StringBuilder();
                 foreach (KeyValuePair<string, string> kv in st) sb.Append(kv.Key).Append('=').Append((kv.Value ?? "").Replace('\r', ' ').Replace('\n', ' ')).Append("\r\n");
                 MdWrite("state.ini", sb.ToString());
@@ -203,6 +212,7 @@ namespace IRDeck
         static int CmdMyDrive(string[] a)
         {
             if (a.Length == 0) { Log("mydrive: need show|pick|set|star|damage|find|clear|start"); return 1; }
+            if (Array.IndexOf(a, "--drive") > 0) { MdByDrive = true; a = Array.FindAll(a, delegate (string x) { return x != "--drive"; }); }
             Directory.CreateDirectory(MdDir);
             string sub = a[0].ToLowerInvariant();
             switch (sub)

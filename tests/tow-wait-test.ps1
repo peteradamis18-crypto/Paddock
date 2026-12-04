@@ -93,11 +93,11 @@ finally {
 }
 
 Section '3. the top screen line, not a race-screen popup'
-$ui = Get-Content (Join-Path $root 'dash\www\v2\ui.js') -Raw
-$css = Get-Content (Join-Path $root 'dash\www\v2\style.css') -Raw
+$ui = Get-Content (Join-Path $root 'dash\www\app\shell.js') -Raw   # D2: the shell's one banner (v2\ui.js and style.css are deleted)
+$css = Get-Content (Join-Path $root 'dash\www\app\shell.css') -Raw
 $guestCss = Get-Content (Join-Path $root 'dash\www\v2\guest.css') -Raw
 Check 'the dashboard says it is waiting for the car to stop' ($ui -match 'Reset car .{1,4} waiting for the car to stop')
-Check 'that line is one bar above the Friends view' ($css -match '#towWait' -and $css -match 'z-index:\s*955' -and $guestCss -match 'z-index:\s*930')
+Check 'that line is one bar above the Friends view' ($css -match '\.shell-banner \{[^}]*z-index:\s*990' -and $css -match '#guestHost \{[^}]*z-index:\s*930')
 Check 'the race-screen delta bar does not say it' ((Get-Content (Join-Path $root 'dash\src\deltabar.cs') -Raw) -notmatch 'waiting for the car to stop')
 Check 'the deck add-on was not changed for this' ((Get-Content (Join-Path $root 'deck-intro\plugin.html') -Raw) -notmatch 'waiting for the car to stop')
 $dash = Get-Content (Join-Path $root 'dash\src\irdash.cs') -Raw
@@ -106,7 +106,7 @@ $idle = $null; $page = $null; $httpErr = ''
 for ($try = 0; $try -lt 8; $try++) {
   try {
     $idle = Invoke-RestMethod 'http://localhost:8199/api/tow-wait' -TimeoutSec 3
-    $page = (Invoke-WebRequest 'http://localhost:8199/v2/ui.js' -UseBasicParsing -TimeoutSec 3).Content
+    $page = (Invoke-WebRequest 'http://localhost:8199/app/shell.js' -UseBasicParsing -TimeoutSec 3).Content
     $httpErr = ''; break
   } catch { $httpErr = $_.Exception.Message; Start-Sleep -Seconds 1 }
 }

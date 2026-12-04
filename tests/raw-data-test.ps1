@@ -114,7 +114,7 @@ else {
     $row = @($ss.sessions | Where-Object { $_.file -eq $name })
     Check "GET /sessions lists it ($(@($ss.sessions).Count) sessions, short=$($row[0].short))" ($row.Count -eq 1)
     Add-Type -AssemblyName System.Drawing
-    foreach ($pg in @(@("rawdata.html?id=$q", 'raw-viewer-0836.png'), @("rawdata.html?id=$q&from=176&to=200", 'raw-viewer-0836-zoom.png'), @("coach.html?id=$q", 'raw-coach-0836.png'), @("workbench.html?id=$q&lap=1&ref=pb", 'raw-workbench-lap1.png'))) {
+    foreach ($pg in @(@("rawdata.html?id=$q", 'raw-viewer-0836.png'), @("rawdata.html?id=$q&from=176&to=200", 'raw-viewer-0836-zoom.png'), @("workbench.html?id=$q&lap=1&ref=pb", 'raw-workbench-lap1.png'))) {
       $out = Join-Path $PSScriptRoot "shots\$($pg[1])"
       $null = powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'shot.ps1') -Url "$api/v2/$($pg[0])" -Out $out -Wait 12000
       $ok = Test-Path $out; $lit = 0

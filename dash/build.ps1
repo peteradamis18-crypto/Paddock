@@ -14,6 +14,7 @@ $src += @("$d\src\blackbox.cs", "$d\src\simsettings.cs")   # W0-9: the black box
 $src += @("$d\src\nvml.cs", "$d\src\perfdelta.cs")   # W5-3: the graphics card from its driver; the Coach Dave Delta comparison
 $src += @("$d\src\rigstate.cs", "$d\src\log.cs")   # W0-2: the one rig state and the session guards; the log queue and the crash handler
 $src += @("$d\src\jobs.cs", "$d\src\proc.cs", "$d\src\pending.cs", "$d\src\zorder.cs")       # W0-3: heavy work waits for the session to end; the counted process lookups
+$src += @("$d\src\drivepick.cs")   # 1000x H2: what DRIVE starts, one decision for HOME and the deck (decision 7)
 $src += @("$d\src\statebuilder.cs")   # W0-5: the one state push (/state, /stream?state=1, /deck/summary)
 $src += @("$d\src\racelive.cs")   # 1000x R1: the race screen's board, relative, sectors, fastest, grid, rejoin
 $src += @("$d\src\library.cs", "$d\src\youtube.cs", "$d\src\cuts.cs")   # W1: the RACES library, YouTube sign-in + upload, the trim/chapters/titles rules

@@ -140,8 +140,7 @@ function Gold($p) { return ($p[0] -gt 200 -and $p[1] -gt 150 -and $p[1] -lt 230 
 try {
   New-Item -ItemType Directory -Force $work | Out-Null
 Section '1. copies of two old sessions (the vault''s own copies)'
-$sessionJs = Get-Content -LiteralPath (Join-Path $root 'dash\www\v2\sessions.js') -Raw
-Check 'Sessions keeps its session rows and no longer declares the old trace view or render helpers' ($sessionJs -match 'data-file=' -and $sessionJs -notmatch 'function\s+(showTraces|getTrace|drawMap|renderRight|pointer|stepCompare)\s*\(' -and $sessionJs -notmatch 'id="plotBox"|id="anRight"|/ibt/lap\?file=')
+# (D2: the old Sessions page, v2\sessions.js, is deleted)
   $newestDoc = $null
   $docTel = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'iRacing\telemetry'
   if (Test-Path -LiteralPath $docTel) { $newestDoc = Get-ChildItem -LiteralPath $docTel -Filter '*.ibt' | Sort-Object LastWriteTime -Descending | Select-Object -First 1 }
@@ -729,19 +728,7 @@ Check 'Sessions keeps its session rows and no longer declares the old trace view
   Cdp-Goto ($fxBase + '&page=driver&deep=' + (FxUrl (Join-Path $work 'does-not-exist.json')))
   Check 'an engine reply that cannot be read leaves no BRAKING tab and no error on screen' ((@(Cdp-List 'WB.pages()') -join ',') -eq 'driver' -and -not (Cdp-Eval 'WB.error || ""'))
 
-Section '4j. Session Review ANALYSIS sends the selected lap, not the session best, to Workbench'
-  $reviewFx = 'file:///' + ($root -replace '\\', '/') + '/dash/www/v2/sessionreview.html?data=' + [uri]::EscapeDataString((FxUrl $se.path)) + '&map=' + [uri]::EscapeDataString((FxUrl $wf.path))
-  $null = Cdp 'Page.navigate' @{ url = $reviewFx }
-  $reviewReady = $false; for ($i = 0; $i -lt 80 -and -not $reviewReady; $i++) { Start-Sleep -Milliseconds 250; $reviewReady = (Cdp-Eval 'document.getElementById("srAnalysis") && !document.getElementById("srAnalysis").hidden') -eq $true }
-  Note "Session Review fixture ready: $reviewReady; error: $(Cdp-Eval 'window.SessionReview && SessionReview.error ? SessionReview.error : ""')"
-  if ($reviewReady) { $null = Cdp-Eval ('SessionReview.openAnalysis({file:' + (ConvertTo-Json $pbName -Compress) + ',shown:{lap:5,time:80.125}},null)') }
-  $reviewSrc = [string](Cdp-Eval 'document.querySelector("#wbHost iframe") ? document.querySelector("#wbHost iframe").src : ""')
-  Note "Session Review first URL: $reviewSrc"
-  Check 'ANALYSIS opens workbench.html with the real review file and selected lap 5 when best is lap 7' ($reviewReady -and $reviewSrc -match ('workbench\.html\?id=' + [regex]::Escape([uri]::EscapeDataString($pbName)) + '&lap=5'))
-  $distinct = Cdp-Eval ('(function(){var h=document.getElementById("wbHost");if(h)h.remove();SessionReview.openAnalysis({file:' + (ConvertTo-Json $pbName -Compress) + ',shown:{lap:5,time:80.125}},"review-id-distinct-from-file");return true})()')
-  $distinctSrc = [string](Cdp-Eval 'document.querySelector("#wbHost iframe") ? document.querySelector("#wbHost iframe").src : ""')
-  Note "Session Review explicit URL: $distinctSrc"
-  Check 'Review preserves an explicit ID distinct from the telemetry filename and keeps selected lap 5' ($distinct -eq $true -and $distinctSrc -match 'workbench\.html\?id=review-id-distinct-from-file&lap=5')
+# (4j, the old Session Review's ANALYSIS button, went with D2: v2\sessionreview.html is deleted)
 
   Section '4k. six real lap overlays, eight channels, cursor readout and headless frame rate'
   $multiUrl = 'file:///' + ($root -replace '\\', '/') + '/dash/www/v2/workbench.html?data=' + (FxUrl $wMultiPage.path)
@@ -850,24 +837,8 @@ Section '4j. Session Review ANALYSIS sends the selected lap, not the session bes
     $rmJs = [IO.File]::ReadAllText((Join-Path $root 'dash\www\app\pages\review-more.js'))
     Check 'review-more.js follows the state part and calls WB.cmd (the deck path into the page)' ($rmJs -match "ctx\.data\.on\('state'" -and $rmJs -match 'WB\.cmd')
 
-    Section '5b. real Sessions selections open the same Workbench with their lap'
-    $liveSessions = (Invoke-WebRequest -UseBasicParsing 'http://localhost:8199/sessions' -TimeoutSec 10).Content | ConvertFrom-Json
-    $sessionRow = $liveSessions.sessions | Where-Object { $_.best -ne $null -and -not $_.gone } | Select-Object -First 1
-    $lapReply = (Invoke-WebRequest -UseBasicParsing ('http://localhost:8199/ibt/laps?file=' + [uri]::EscapeDataString($sessionRow.file)) -TimeoutSec 20).Content | ConvertFrom-Json
-    Cdp-Open ('http://localhost:8199/v2/workbench.html?id=' + [uri]::EscapeDataString($sessionRow.file) + '&lap=' + $lapReply.best)
-    $null = Cdp 'Page.navigate' @{ url = 'http://localhost:8199/v2/sessions.html' }
-    $rowReady = $false; for ($i = 0; $i -lt 40 -and -not $rowReady; $i++) { Start-Sleep -Milliseconds 250; $rowReady = (Cdp-Eval ('[].some.call(document.querySelectorAll(".row[data-file]"),function(r){return r.dataset.file===' + (ConvertTo-Json $sessionRow.file -Compress) + '})')) -eq $true }
-    $clicked = $false; if ($rowReady) { $clicked = (Cdp-Eval ('(function(){var r=[].filter.call(document.querySelectorAll(".row[data-file]"),function(x){return x.dataset.file===' + (ConvertTo-Json $sessionRow.file -Compress) + '})[0];if(!r)return false;r.click();return true})()')) -eq $true }
-    $src = ''; for ($i = 0; $i -lt 60 -and -not $src; $i++) { Start-Sleep -Milliseconds 250; $src = [string](Cdp-Eval 'document.querySelector("#wbHost iframe") ? document.querySelector("#wbHost iframe").src : ""') }
-    Check 'clicking the real Sessions row opens workbench.html on that file and its best lap' ($clicked -and $src -match ('workbench\.html\?id=' + [regex]::Escape([uri]::EscapeDataString($sessionRow.file)) + '&lap=' + [int]$lapReply.best))
-
-    $reviewData = (Invoke-WebRequest -UseBasicParsing ('http://localhost:8199/analysis/session?id=' + [uri]::EscapeDataString($sessionRow.file)) -TimeoutSec 30).Content | ConvertFrom-Json
-    $null = Cdp 'Page.navigate' @{ url = 'http://localhost:8199/v2/sessionreview.html?id=' + [uri]::EscapeDataString($sessionRow.file) }
-    $reviewReady = $false; for ($i = 0; $i -lt 100 -and -not $reviewReady; $i++) { Start-Sleep -Milliseconds 250; $reviewReady = (Cdp-Eval 'document.getElementById("srAnalysis") && !document.getElementById("srAnalysis").hidden') -eq $true }
-    if ($reviewReady) { $null = Cdp-Eval 'document.getElementById("srAnalysis").click()' }
-    $rsrc = ''; for ($i = 0; $i -lt 60 -and -not $rsrc; $i++) { Start-Sleep -Milliseconds 250; $rsrc = [string](Cdp-Eval 'document.querySelector("#wbHost iframe") ? document.querySelector("#wbHost iframe").src : ""') }
-    $reviewLap = [int]$reviewData.shown.lap
-    Check 'ANALYSIS on the real Session Review opens the same file and its shown best lap in Workbench' ($reviewReady -and $rsrc -match ('workbench\.html\?id=' + [regex]::Escape([uri]::EscapeDataString($sessionRow.file)) + '&lap=' + $reviewLap))
+    # (5b, the old Sessions page and Session Review opening the Workbench, went with D2: v2\sessions.html and sessionreview.html are deleted;
+    #  REVIEW > MORE DATA opens it now, tests\review-more-test.ps1)
 
     # 5c (six laps on eight traces, readout, frame rate) is section 4k: it ran on whatever page 5b left open (Session Review)
     # and stopped the test with an error before section 6, so its checks never ran here.

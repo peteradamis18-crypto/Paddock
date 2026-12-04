@@ -58,8 +58,9 @@ try {
   # ------------------------------------------------------------------ 1. HOME idle
   Section '1. HOME idle (sim off)'
   $pret = Start-Pretend 8299 @()
-  Cdp-Open 'http://localhost:8299/v2/index.html'
-  ok 'HOME is up and has the state from the stream (data.online, a seq)' (Wait-Until 'typeof data !== "undefined" && data.online && data.seq >= 1 && !!document.getElementById("homeNext")' 12)
+  # D2: HOME is the shell's page (app/index.html); the old HOME, v2/index.html, is deleted
+  Cdp-Open 'http://localhost:8299/app/index.html?intro=0'
+  ok 'HOME is up and has the state from the stream (data.online, a seq)' (Wait-Until 'typeof data !== "undefined" && data.online && data.seq >= 1 && window.Shell && Shell.cur === "home" && document.getElementById("page").children.length > 0' 12)
   Start-Sleep -Seconds 6           # the page's own load (fixtures, pictures) is not the idle rate
   $m = Measure-Rate 8299
   $rates['HOME idle'] = $m.rate
@@ -83,12 +84,12 @@ try {
     if ($ack -and $p) { $got++; $worst = [math]::Max($worst, $ack.at - $p.at) }
     Start-Sleep -Milliseconds 300
   }
-  $shown = Cdp-Eval '(() => { const e = document.getElementById("keyMsg"); return e && e.textContent + "|" + e.className; })()'
+  $shown = Cdp-Eval '(() => { const e = document.getElementById("banner"); return e && e.textContent + "|" + (e.hidden ? "hidden" : "on"); })()'   # D2: the shell's one banner (the old HOME's #keyMsg is deleted)
   "  info 5 pushes: the page had each one $worst ms (worst) after the push, on the pretend's clock; the message line shows '$shown'"
   ok "every push reached the page, the slowest in $worst ms (ceiling 300)" ($got -eq 5 -and $worst -le 300) "$got of 5"
-  ok 'the pushed key message is on the top screen' ($shown -like 'push 5|*on*')
+  ok 'the pushed key message is on the top screen' ($shown -like 'push 5|on')
   $null = Get-Json ('http://localhost:8300/__push?part=kids&json=' + [uri]::EscapeDataString('{"on":true,"text":"KIDS MODE  -  test"}'))
-  ok 'a pushed kids lock shows its banner (no /api/kids request)' (Wait-Until '!document.getElementById("kidsMode").hidden' 3)
+  ok 'a pushed kids lock shows its banner (no /api/kids request)' (Wait-Until 'document.getElementById("banner").dataset.kind === "kids" && !document.getElementById("banner").hidden' 3)
   $null = Get-Json ('http://localhost:8300/__push?part=kids&json=' + [uri]::EscapeDataString('{"on":false,"text":""}'))
 
   # ------------------------------------------------------------------ 6. the stream comes back by itself
@@ -105,7 +106,7 @@ try {
   $took = [math]::Round(((Get-Date) - $t0).TotalSeconds, 1)
   ok "data.js opened it again by itself ($took s after irdash answered again)" $back
   $null = Get-Json ('http://localhost:8300/__push?part=keymsg&json=' + [uri]::EscapeDataString('{"seq":2001,"key":"w05","text":"after the gap","kind":"ok","at":' + [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() + '}'))
-  ok 'and pushes reach the page again' (Wait-Until '(document.getElementById("keyMsg").textContent || "") === "after the gap"' 5)
+  ok 'and pushes reach the page again' (Wait-Until '(document.getElementById("banner").textContent || "") === "after the gap"' 5)
   # ------------------------------------------------------------------ 3. Analysis open over HOME
   Section '3. Analysis open over HOME'
   $vaultIbt = 'C:\Users\peter\iRacingDeck\vault\telemetry\chevrolet-corvette-z06-gt3-r\road-atlanta-full-course\2026-10-10 00-13-18.ibt'
@@ -126,9 +127,8 @@ try {
     }
   }
   if (Test-Path $bin) {
-    $null = Cdp-Eval "(() => { PageHost.open('sessions', false); return 1; })()"
-    Start-Sleep -Seconds 2
-    $null = Cdp-Eval ("(() => { document.querySelector('#sessHost iframe').src = 'workbench.html?id=" + [uri]::EscapeDataString($id) + "&lap=7'; return 1; })()")
+    # D2: the old HOME's page host (pagehost.js) is deleted; a frame over the shell stands in for REVIEW > MORE DATA's (review-more-test checks that one)
+    $null = Cdp-Eval ("(() => { const h = document.createElement('div'); h.id = 'sessHost'; h.style.cssText = 'position:fixed;inset:88px 0 0 0;z-index:900'; const f = document.createElement('iframe'); f.style.cssText = 'width:100%;height:100%;border:0'; f.src = '/v2/workbench.html?id=" + [uri]::EscapeDataString($id) + "&lap=7'; h.appendChild(f); document.body.appendChild(h); return 1; })()")
     $wb = Wait-Until '(() => { try { const w = document.querySelector("#sessHost iframe").contentWindow; return !!(w.WB && w.WB.ready); } catch (e) { return false; } })()' 30
     ok 'Analysis (workbench.html) is open over HOME with its lap drawn' $wb
     # W4-5 (607beb9, 2026-11-14) took app/lib/data.js out of workbench.html on purpose: nothing inside Analysis talks to irdash any more
@@ -159,8 +159,8 @@ try {
   if (Test-Path $race) {
     $pret = Start-Pretend 8297 @('--ibt', "`"$race`"", '--speed', '1', '--loop')
     $null = Get-Json ('http://localhost:8298/__push?part=rig&json=' + [uri]::EscapeDataString('{"driving":true,"sessionOn":true,"simRunning":true,"online":true}'))
-    Cdp-Open 'http://localhost:8297/v2/index.html'
-    ok 'the in-car layout is live (frames on the stream, the session from the state)' (Wait-Until 'typeof UI !== "undefined" && UI.live() && S.drivers.size > 1 && data.rig.driving' 15)
+    Cdp-Open 'http://localhost:8297/app/index.html?intro=0'   # D2: the shell (the old HOME, v2/index.html, is deleted)
+    ok 'the race screen is up over the shell (frames on the stream, rig.driving)' (Wait-Until 'window.ShellRace && ShellRace.on && data.rig.driving' 15)
     # W2-2: in the car the race screen shows and the stream carries its named set (set=race, 24 channels)
     ok 'the stream asks for the race screen''s set at 15 Hz (data.mode live, set=race)' (Wait-Until '(data.mode + "|" + data.hz + "|" + data.set) === "live|15|race" && /[?&]set=race/.test(data.url)' 8) (Cdp-Eval 'data.mode + "|" + data.hz + "|" + data.set')
     Start-Sleep -Seconds 6

@@ -20,7 +20,7 @@ function style() {
   if (document.getElementById('cpicStyle')) return;
   var s = document.createElement('style'); s.id = 'cpicStyle';
   s.textContent =
-    '.cpic{position:relative;display:inline-block;flex:none;vertical-align:middle;overflow:hidden;background:#0c0c0e;box-shadow:0 0 0 1px rgba(244,241,234,.16)}' +
+    '.cpic{position:relative;display:inline-block;flex:none;vertical-align:middle;overflow:hidden;background:var(--panel);box-shadow:0 0 0 1px var(--line)}' +   /* design.css tokens (D2) */
     '.cpic img{position:absolute;left:-2.08%;top:-48.4%;width:104.17%;height:auto;display:block;max-width:none;user-select:none;-webkit-user-drag:none}';
   (document.head || document.documentElement).appendChild(s);
 }

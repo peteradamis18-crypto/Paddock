@@ -266,13 +266,13 @@ window.fetch = (url) => { url = String(url); window.__req.push(url);
   const sleep = ms => new Promise(r => setTimeout(r, ms)), $ = id => document.getElementById(id);
   const click = el => el.dispatchEvent(new MouseEvent('click', { bubbles: true }));
   const cmds = () => window.__req.filter(u => u.indexOf('/api/do') === 0).map(u => decodeURIComponent(u));
-  const open = id => click(document.querySelector('.card[data-id="' + id + '"] [data-act="open"]'));
+  const open = id => click(document.querySelector('.rc .card[data-id="' + id + '"]'));   // V2: the whole card opens the race
   await sleep(500);
   open('r1'); await sleep(100);
   const tk = document.querySelector('#open [data-act="talk"]');
   ok('4. TALK OVER IT is a live key on the open card (not greyed)', tk && !tk.disabled && tk.textContent === 'Talk over it' && !/Comes with/.test($('open').textContent));
   window.__req.length = 0; click(tk); await sleep(150);
-  ok('4. it sends racetalk a=r1 and the bar says "Getting the race ready…" with STOP', cmds().join(' ') === '/api/do?c=racetalk&a=r1' && /Getting the race ready/.test($('open').textContent) && !!document.querySelector('#open .talkbar [data-act="talkstop"]'), cmds().join(' '));
+  ok('4. it sends racetalk a=r1 and the bar says GETTING READY with STOP', cmds().join(' ') === '/api/do?c=racetalk&a=r1' && /Getting ready/.test($('open').textContent) && !!document.querySelector('#open .talkbar [data-act="talkstop"]'), cmds().join(' '));
   click(document.querySelector('[data-act="close"]')); await sleep(50);
   open('r2'); await sleep(100);
   const c1 = $('talkClock').textContent;
@@ -280,22 +280,22 @@ window.fetch = (url) => { url = String(url); window.__req.push(url);
   await sleep(2100);
   ok('4. the counter runs on the page (no request)', $('talkClock').textContent !== c1 && window.__req.filter(u => u === '/api/library').length <= 1, c1 + ' -> ' + $('talkClock').textContent);
   window.__req.length = 0; click(document.querySelector('#open [data-act="talkstop"]')); await sleep(150);
-  ok('4. STOP sends racetalkstop a=r2 and the bar says "Mixing your commentary…"', cmds().join(' ') === '/api/do?c=racetalkstop&a=r2' && /Mixing your commentary/.test($('open').textContent), cmds().join(' '));
+  ok('4. STOP sends racetalkstop a=r2 and the bar says MIXING', cmds().join(' ') === '/api/do?c=racetalkstop&a=r2' && /Mixing/.test($('open').textContent), cmds().join(' '));
   click(document.querySelector('[data-act="close"]')); await sleep(50);
   open('r3'); await sleep(100);
   const sh = document.querySelector('#open [data-act="sharetalk"]');
-  ok('4. ready: the second line "With commentary: ready" with SHARE WITH COMMENTARY', /With commentary: ready/.test($('open').textContent) && sh && sh.textContent === 'Share with commentary');
+  ok('4. ready: the TALK row says READY with SHARE TALK (V2: labels, not sentences)', /TALK\s+READY/.test($('open').innerText) && sh && sh.textContent === 'Share talk', $('open').innerText);
   const inside = () => [...document.querySelectorAll('#open .btn, #open .keylabel, #open .state')].filter(e => { const b = e.getBoundingClientRect(); return b.width > 0 && (b.left < 0 || b.right > innerWidth + 0.5 || b.bottom > innerHeight + 0.5); }).map(e => e.textContent);
   ok('4. every key and line of the open card lies inside the screen (ready)', inside().length === 0, inside().join(' | '));
   window.__req.length = 0; click(sh); await sleep(150);
-  ok('4. that SHARE sends raceshare a=r3:c (the second video), and the line says waiting', cmds().join(' ') === '/api/do?c=raceshare&a=r3:c' && /With commentary: waiting to share/.test($('open').textContent), cmds().join(' '));
+  ok('4. that SHARE sends raceshare a=r3:c (the second video), and the TALK row says WAITING', cmds().join(' ') === '/api/do?c=raceshare&a=r3:c' && /TALK\s+WAITING/.test($('open').innerText), cmds().join(' '));
   click(document.querySelector('[data-act="close"]')); await sleep(50);
   open('r5'); await sleep(100);
-  ok('4. on YouTube with commentary: TALK OVER IT gives way to a label "With commentary: on YouTube"', !document.querySelector('#open [data-act="talk"]') && /With commentary: on YouTube/.test(document.querySelector('#open .o-keys').textContent));
+  ok('4. on YouTube with commentary: TALK OVER IT gives way to a label TALK ON YOUTUBE', !document.querySelector('#open [data-act="talk"]') && /Talk on YouTube/.test(document.querySelector('#open .o-keys').textContent));
   ok('4. every key and line of the open card lies inside the screen (shared)', inside().length === 0, inside().join(' | '));
   click(document.querySelector('[data-act="close"]')); await sleep(50);
   open('r6'); await sleep(100);
-  ok('4. a stall over 0.5 s: "With commentary: ready (sync may be off by 1.4 s)"', /With commentary: ready \(sync may be off by 1\.4 s\)/.test($('open').textContent), $('open').textContent);
+  ok('4. a stall over 0.5 s: TALK READY, the sync figure is not on the screen (V2: it goes to the log)', /TALK\s+READY/.test($('open').innerText) && !/sync|1\.4 s/.test($('open').textContent), $('open').innerText);
   ok('4. every key and line of the open card lies inside the screen (sync note)', inside().length === 0, inside().join(' | '));
   out.push('DONE'); $('out').textContent = out.join('\n');
 })();
@@ -321,7 +321,7 @@ window.fetch = (url) => { url = String(url); window.__req.push(url);
     # one picture per state: the open card of a race in that state
     foreach ($s in @('preparing', 'talking', 'silent', 'mixing', 'session', 'ready', 'stall', 'sharing', 'shared', 'failed')) {
       $one = '{"storage":{"usedGb":412,"freeGb":280,"trashGb":0,"moreRaces":38,"lowSpace":false},"youtube":{"signedIn":true,"privacy":"private","template":1},"titles":[],"races":[' + (Race 'x1' ($now - $h) $T[$s] $(if ($s -eq 'shared') { '{"kind":"shared","pct":100,"privacy":"private","url":"https://youtu.be/abc123"}' } else { '{"kind":"none"}' })) + '],"trash":[]}'
-      $u = Page "s-$s" "window.__fx = $one;" "<script>setTimeout(() => document.querySelector('.card [data-act=""open""]').dispatchEvent(new MouseEvent('click', { bubbles: true })), 500);</script>"
+      $u = Page "s-$s" "window.__fx = $one;" "<script>setTimeout(() => document.querySelector('.rc .card').dispatchEvent(new MouseEvent('click', { bubbles: true })), 500);</script>"
       $png = Join-Path $shots "talk-page-$s.png"; Remove-Item $png -ErrorAction SilentlyContinue
       $null = Start-Process -FilePath $chrome -ArgumentList ($common + @('--virtual-time-budget=2500', "--screenshot=$png", $u)) -NoNewWindow -Wait -RedirectStandardError "$tmp\e-$s.txt" -RedirectStandardOutput "$tmp\o-$s.txt"
       ok "picture: $png" (Test-Path $png)

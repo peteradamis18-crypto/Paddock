@@ -71,10 +71,10 @@ ok 'coach.cs: the reference is LapStore.Best' ($all['coach.cs'] -match 'LapRec t
 ok 'deepdive.cs: a stint best is a counted lap' ($all['deepdive.cs'] -match 'if \(Counted\(lp\) && \(double\.IsNaN\(cur\.Best\)')
 ok 'build.ps1 compiles ibtfile.cs and lapstore.cs' ((Get-Content (Join-Path $root 'dash\build.ps1') -Raw) -match 'ibtfile\.cs' -and (Get-Content (Join-Path $root 'dash\build.ps1') -Raw) -match 'lapstore\.cs')
 # pages: none works out a best lap itself (grep for Math.min over lap times in the pages that show a best)
-$js = @{}; foreach ($n in 'sessions.js', 'races.js', 'home.js', 'coach.js') { $p = if ($n -eq 'races.js') { Join-Path $root 'dash\www\app\pages\races.js' } else { Join-Path $www $n }; $js[$n] = [IO.File]::ReadAllText($p) }   # W3-1: RACES moved into the shell
+$js = @{}; foreach ($n in 'races.js', 'home.js', 'review.js') { $js[$n] = [IO.File]::ReadAllText((Join-Path $root ('dash\www\app\pages\' + $n))) }   # W3-1: RACES, HOME and REVIEW are the shell's pages; D2 deleted v2 sessions.js, home.js and coach.js
 $sums = @(); foreach ($n in $js.Keys) { foreach ($m in [regex]::Matches($js[$n], '[^\r\n]*Math\.min\([^)]*\.time[^\r\n]*')) { $sums += "$n : $($m.Value.Trim())" } }
-ok 'no page computes a best lap itself (Math.min over lap times in sessions/races/home/coach.js)' ($sums.Count -eq 0) ($sums -join ' | ')
-ok 'races.js says "no clean lap" when nothing counted' ($js['races.js'] -match "'no clean lap'")
+ok 'no page computes a best lap itself (Math.min over lap times in the shell''s races/home/review.js)' ($sums.Count -eq 0) ($sums -join ' | ')
+ok 'races.js says BEST and the no-value mark when nothing counted (V2: a label, not a sentence)' ($js['races.js'].Contains("'<span class=""lbl"">Best</span><span class=""best none"">' + Fmt.none") -and $js['races.js'] -match 'if \(!\(r\.best > 0\)\)')
 
 "`n$($script:pass) ok, $($script:fail) FAIL"
 if ($script:fail -gt 0) { exit 1 }
