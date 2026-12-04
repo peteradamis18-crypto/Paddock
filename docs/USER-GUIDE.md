@@ -185,14 +185,14 @@ Home never shows while you drive. It no longer shows the real-world TV schedule,
 
 After every drive, **REVIEW** (the door, the deck key, or REVIEW on HOME's card) shows one screen: what to change next time.
 
-- **At the top:** the track, your car, the kind of session and the day. After a race, how it went: **P4 from P7 · +41 iRating (estimate)** (or **P4 of 19** when the iRating change is not known).
-- **On the left: the track map.** Red where you lost time, green where you gained, against the lap named at the bottom. The numbers 1, 2, 3 on it are the cards on the right.
-- **On the right: up to three cards**, the corner where you lost the most time first. Each card: the corner (**Turn 5**), what happened as a label and a number (**BRAKED 14 m EARLY**), the time it cost, big and gold (**0.31 s**), how often (**in 6 of 8 clean laps**), and one thing to try in three words (**Try Brake at 100 m**). Press a card to see that corner on the laps screen.
-- With fewer than 3 clean laps there is one card with the numbers and no advice: too few laps to be sure. It says so.
-- **After a race** the right side tells the race instead: your place lap by lap, your average lap against the field's (**Your average 1:34.1 · the field 1:34.8 · 19 cars**), the three corners that cost you most, each with **WATCH**, and at most one card from a lap in clean air (**MIN SPEED 3 mph SLOWER · best lap 11**).
-- **At the bottom:** the plan for next time in one line (**NEXT TIME · Turn 5 · brake 100 m · 0.31 s**), which lap everything is compared with (**vs lap 9 · 1:33.832**, or **vs best here** with the day, track temperature and fuel when this drive had too few clean laps), and three buttons: **MORE DATA** (the numbers behind the review: your laps and what the drive recorded), **SHOW ME** (the laps screen, at the first card's corner) and **WATCH** (your own video of that corner, 10 seconds; **no clip** when this drive was not recorded). Esc or the video's own **CLOSE** puts it away (if the video cannot be found it says **No video of this corner**).
-- **No full lap yet:** it says so (**Corners show after one full lap**), with **MORE DATA** for what the drive did record.
-- While Paddock reads your laps (a minute or so after a long session) it says **Reading laps…** and fills in by itself. When Paddock is not running, the last review shows greyed out.
+- **At the top:** the track, your car, the kind of session and the day. After a race, how it went, first and biggest on the right, the same line RACES shows: **P4 /19 ▲3 3x iR +41** (your place, the field, places gained in green or lost in red, incidents, the iRating change).
+- **On the left: the track map.** Red where you lost time, green where you gained, against the lap named at the bottom; the key under it says so (**GAIN**, **LOSS**, **S/F** for the start/finish line). The numbers 1, 2, 3 on it are the cards on the right.
+- **On the right, under TIME LOST: up to three cards**, the corner where you lost the most time first. Each card: the corner (**Turn 5**), what happened as a label and a number (**BRAKE 14 M EARLY**, **MIN SPEED −4 MPH**), one thing to try (**TRY BRAKE AT 100 M**), the time it cost to the thousandth (**0.312**) and how often (**6 OF 8 LAPS**). Press a card to see that corner on the laps screen.
+- With fewer than 3 clean laps there is one card with the numbers and no advice: too few laps to be sure. It says so (**2 CLEAN LAPS**).
+- **After a race** the right side tells the race instead: **POSITION**, your place lap by lap from your grid slot (**START**); your average lap against the field's (**AVG 1:34.112 · FIELD 1:33.703 · +0.409**); **TIME LOST**, the three corners that cost you most, each with **WATCH** when that lap was recorded; and at most one card from a lap in clean air (**CLEAN AIR**, **MIN SPEED −3 MPH**, **LAP 12**).
+- **At the bottom:** the plan for next time (**NEXT TIME · TURN 5 · BRAKE AT 100 M · 0.312**), which lap everything is compared with (**VS LAP 9 · 1:33.832**, or **VS BEST HERE** with the day, track temperature and fuel when this drive had too few clean laps), and the buttons, all about that same corner: **LAPS** (the laps screen, the whole lap), **SHOW TURN 5** in gold (the laps screen at that corner) and **WATCH** (your own video of that corner, 10 seconds; no WATCH button when that lap was not recorded). After a race the plan is the clean-air card's corner. Esc or the video's own **BACK** puts it away (if the video cannot be found it says **NO VIDEO**).
+- **No full lap yet:** it says **NO FULL LAP** (**CORNERS AFTER 1 LAP**); there is nothing to press.
+- While Paddock reads your laps (a minute or so after a long session) it says **READING LAPS** and fills in by itself. When Paddock is not running, the last review shows greyed out.
 
 **Sessions & laps.** Every session you have driven: date, car, track, how long, best lap. Filter by car or track. Tap a session to see the laps, then one lap against another: speed, throttle, brake, and where time went. Your best at each car and track is listed, with the same comparison against the field and real IMSA times.
 
@@ -200,16 +200,16 @@ After every drive, **REVIEW** (the door, the deck key, or REVIEW on HOME's card)
 
 ### REVIEW: the laps
 
-One lap against another, the way the pros look at it. **SHOW ME** on a review card opens it at that corner.
+One lap against another, the way the pros look at it. **SHOW TURN n** on a review card opens it at that corner, **LAPS** at the whole lap.
 
 - **Top left: the track map.** A dot shows where you are looking. Green is where this lap was quicker than the reference, red where it was slower.
-- **Two rows of laps.** **THIS LAP** is the lap you look at, **REFERENCE** the lap you compare it with. Press a lap to change it. Laps that count are bright; the others are dim and say why (out lap, in lap, off track). Your best lap's time is purple. With fewer than 3 clean laps there is also **Your best here**: your best ever with this car at this track.
-- **Under the laps:** this lap against the reference ("Lap 8 1:34.020 against lap 9 1:33.832 · +0.188 s"), and your **theoretical best**: your best bits joined into one lap, with the laps and days they came from.
+- **Two rows of laps.** **THIS LAP** is the lap you look at, **REFERENCE** the lap you compare it with. Press a lap to change it. Laps that count are bright; the others are dim and say why (**OUT LAP**, **IN LAP**, **OFF TRACK**). Your best lap's time is purple. With fewer than 3 clean laps there is also **BEST HERE**: your best ever with this car at this track.
+- **Under the laps:** this lap against the reference (**LAP 8 1:34.020 · VS LAP 9 1:33.832 · +0.188**), and **OPTIMAL**, your theoretical best: your best bits joined into one lap, with the laps and days they came from (**OPTIMAL 1:33.412 · LAPS 3, 7, 9 · 6 NOV – 13 NOV**).
 - **The traces**, one above the other on the same stretch of track: the **delta** in gold (going up = losing time: that is where to look), speed, throttle and brake, steering, gear. The column on the right always shows both laps' numbers at the line, big. Scroll the mouse wheel on the traces to zoom in.
 - **The corner table** under the traces: for every corner, this lap, the reference and the difference (green = quicker, red = slower) for the brake point, the minimum speed, where you were back on the throttle, and the time through the corner. What each one means is written once underneath. Press a corner to zoom to it.
 - **The deck's REVIEW arrows** go to the next or previous corner, zoom in, and back to the whole lap.
 
-If no lap is finished yet it says **No full lap yet**. While Paddock reads a new session it says **Reading your laps…**. Nothing needs typing.
+If no lap is finished yet it says **NO FULL LAP**. While Paddock reads a new session it says **READING LAPS**. Nothing needs typing.
 
 ### RIG
 
@@ -257,7 +257,7 @@ When iRacing is not running, both side screens show the same photo. The photo ch
 
 ## REVIEW: more data
 
-On the REVIEW screen, **MORE DATA** opens every number of one lap, in four tabs along the top. (The deck's REVIEW key and **SHOW ME** lead to it; press **Esc** or **CLOSE** to go back. Esc first undoes a zoom, then goes HOME.)
+MORE DATA shows every number of one lap, in four tabs along the top. It is put away for now: the REVIEW card's button is **LAPS** (the laps screen above) until this page is rebuilt in the new look. When it is open, **Esc** or **CLOSE** goes back (Esc first undoes a zoom, then goes HOME), and with no lap open it says **NO LAP OPEN**.
 
 - **DRIVER**: the track map coloured by where you gain or lose, and speed, throttle, brake and steering over the lap, against the reference lap. **+ CHANNEL** adds any other channel the car records (tyres, suspension, grip, ride height and the rest) as one more line on the same picture.
 - **BRAKING**: where you brake, how hard, how long you hold it, and any lock-ups, corner by corner.
