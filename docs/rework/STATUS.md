@@ -373,3 +373,9 @@ in that file's section 4.
 be away 11 minutes, then runs mydrive-test and friends-live-test and the lead's own presses of the real keys (keys\smart.exe,
 restart-race.exe, to-the-race.exe, quit-main.exe) with irdeck.log read after each: the live proof J1 and O1 owe (RESTART on one
 press with "the bar was ready after N ms", RACE from a Test Drive starting the AI race).
+
+22:38-22:45 Live, Peter away 11 min: mydrive-test 52/2 (the search and pick sections passed this time; the two fails are the
+AI RACE screen's second-press toggle, with D5), friends-live-test's live part PENDING: its away check ran right after
+mydrive-test's own clicks in iRacing, and irdeck's SendInput resets Windows' idle clock, so the guard thought Peter was back
+("0.4 min idle") and my RESTART check stood down for the same reason. Lesson: measure "away" once before a batch of UI automation,
+never between its steps. The key batch (DRIVE, RESTART, RACE, QUIT TO MENU on the real keys) is re-armed with that rule.
