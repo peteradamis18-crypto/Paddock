@@ -415,3 +415,11 @@ nothing (rerun alone). R8 still finishing; the deploy follows it.
 
 23:20 deck-races-test's silence was a parse error from a missing UTF-8 marker after D5's edits (93/0 with it); tests/bom-lint-test.ps1
 now fails any script holding non-ASCII text without the marker (244 ok). Waiting for R8, then the deploy.
+
+00:04 (2026-12-04) WAVE 5 DEPLOYED: R8 merged (8b89418; on main after it: format 45/0, timefmt 20/0, bom-lint 244/0, racelive
+60/0, sdkreader 50/0, map 131/0, race-page 381/0, review-card 209/0, home 295/0, design-lint 98/0, copy-lint 18/0, shell
+118/0), then dash\build.ps1 00:03:55 (health all ok), build-irdeck (22 of 22 key copies; uiwait.cs), add-on 1.12.0 installed
+and running 00:04:12, deck-refresh 00:04:22 (QUIT 5, MAIN 31, MORE 5; "deck is whole"). Live at 00:05
+(docs/rework/1000x/live-review-2026-12-04-0005.png): REVIEW opens on the Lime Rock race (P11 /20 ▲9 8x, the position line
+from P20, Uphill +0.412, the bar NEXT TIME · UPHILL · MORE MIN SPEED · +0.417), not the abandoned restart. Finder pass 4 started
+00:06; wave 6 follows it at two or three builders.
