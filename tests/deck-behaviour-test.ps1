@@ -46,6 +46,7 @@ class Driver {
       case "race": Console.WriteLine(DeckRules.IsRaceType(S(a[1]))); break;
       case "ahead": Console.WriteLine(DeckRules.RaceAhead(S(a[1]).Length == 0 ? new string[0] : a[1].Split('|'), int.Parse(a[2]))); break;
       case "totherace": Console.WriteLine(DeckRules.ToTheRacePlan(B(a[1]), B(a[2]), a.Length > 3 && B(a[3]))); break;
+      case "chain": { int h; string p = DeckRules.ChainPlan(a[1].Split('|'), int.Parse(a[2]), B(a[3]), out h); Console.WriteLine(p + " " + h); break; }
       case "bar": Console.WriteLine(DeckRules.BarReady(B(a[1]), B(a[2]), B(a[3]), int.Parse(a[4]), int.Parse(a[5]))); break;
       case "drive": Console.WriteLine(DeckRules.DriveReady(int.Parse(a[1]), int.Parse(a[2]), int.Parse(a[3]))); break;
     }
@@ -122,6 +123,14 @@ Check 'TO THE RACE: a Test Drive (no race in the event) -> airace: the AI race w
 Check 'TO THE RACE: an AI race weekend is never treated as a Test Drive' ((Rule totherace 1 1 1) -eq 'racenow')
 Check 'TO THE RACE: an official race is not an AI weekend -> next session, which refuses it in plain words' ((Rule totherace 0 1) -eq 'skip')
 Check 'TO THE RACE: no session list at all -> next session' ((Rule ahead '<empty>' 0) -eq 'False')
+# W8-D: AI RACE's START from the practice car (DeckRules.ChainPlan): sessions, the one now, PRACTICE FIRST
+Check 'START chain: 0 hops - the event starts with its race (already the race car)' ((Rule chain '0:Race' 0 0) -eq 'race 0')
+Check 'START chain: 1 hop - practice then race' ((Rule chain '0:Practice|1:Race' 0 0) -eq 'skip 1')
+Check 'START chain: 2 hops - practice, qualify, race' ((Rule chain '1:Practice|2:Lone Qualify|3:Race' 1 0) -eq 'skip 2')
+Check 'START chain: 3 hops - practice, practice, qualify, race (RaceHopsMax)' ((Rule chain '0:Practice|1:Practice|2:Open Qualify|3:Race' 0 0) -eq 'skip 3')
+Check 'START chain: 4 hops is further than the RACE key goes -> stays (far)' ((Rule chain '0:Practice|1:Practice|2:Warmup|3:Open Qualify|4:Race' 0 0) -eq 'far 4')
+Check 'START chain: no race in the event -> stays (none)' ((Rule chain '0:Practice|1:Open Qualify' 0 0) -eq 'none 0')
+Check 'START chain: PRACTICE FIRST on -> stays in practice whatever comes' ((Rule chain '0:Practice|1:Race' 0 1) -eq 'practice 0')
 # O1: RESTART / SKIP click the session bar only when it is ready (args: coloured barVisible glyphLit stableMs waitedMs)
 Check 'O1 bar: the coloured button showing -> click at once' ((Rule bar 1 0 0 0 0) -eq 'click')
 Check 'O1 bar: the bar up, the Prev glyph lit and steady for 1 s -> click (the log: 47 of 47 clicks found no coloured button)' ((Rule bar 0 1 1 1000 1200) -eq 'click')
@@ -180,7 +189,8 @@ Check 'SKIP in a Test Drive makes the AI race with the same car and track, like 
 Check 'NEXT SESSION still refuses official sessions, and waits for a rolling car instead of refusing it' ($sk -match 'official sessions cannot be skipped' -and $sk -match 'WaitCarStopped\("skip"' -and $sk -notmatch 'skip refused: the car is moving"')
 $qm = [IO.File]::ReadAllText((Join-Path $root 'src\actions.cs')); $qm = $qm.Substring($qm.IndexOf('static int CmdQuitMain()'), 1500)
 Check 'QUIT TO MENU waits for a rolling car (15 s) instead of refusing at once' ($qm -match 'WaitCarStopped\("quitmain"' -and $qm -notmatch 'quitmain refused: the car is moving"')
-$rn = Body $ir 'static int CmdRaceNowBody()'
+$rn = Body $ir 'static int CmdRaceNowBody(int chainHops)'   # W8-D: the RACE key calls it with 0 (static int CmdRaceNowBody() { return CmdRaceNowBody(0); })
+Check 'W8-D: the RACE key''s own press is the body with no chain' ($ir -match 'static int CmdRaceNowBody\(\) \{ return CmdRaceNowBody\(0\); \}')
 Check 'racenow is a command' ($ir -match 'case "racenow": return CmdRaceNow\(\)')
 Check 'racenow: skips until the session is the race (at most DeckRules.RaceHopsMax = 3), then CmdGo' ($rn -match 'hop <= DeckRules\.RaceHopsMax' -and $rn -match 'CmdSkip\(\)' -and $rn -match 'DeckRules\.IsRaceType\(s\.Type\)' -and $rn -match 'CmdGo\(\)' -and $rules -match 'RaceHopsMax = 3')
 Check 'racenow: refuses test drives and official sessions in plain words; waits for a rolling car' ($rn -match '!s\.Ai' -and $rn -match 'Test Drive has no race' -and $rn -match 'WaitCarStopped\("racenow"')
@@ -247,6 +257,15 @@ $r = Ir airace cap Download 49.5 MB; Check 'airace cap: 49.5 MB -> download' ($r
 $r = Ir airace cap Download 50.1 MB; Check 'airace cap: 50.1 MB -> stop' ($r.out -match '= 50\.1 MB -> stop')
 $r = Ir airace cap Download 1.2 GB;  Check 'airace cap: 1.2 GB -> stop' ($r.out -match '= 1228\.8 MB -> stop')
 $r = Ir airace cap Download;         Check 'airace cap: no size -> stop (nothing is downloaded blind)' ($r.out -match '= no size -> stop')
+# W8-D: START's way from the practice car to the race car, from given facts (no sim): 0, 1, 3 hops and the event ending on the way
+$r = Ir airace chain --fake '0:Race' 0 0
+Check 'START chain (fake) 0 hops: the race already - done in the race car, nothing skipped' ($r.rc -eq 0 -and $r.out -match 'already the race' -and $r.out -match 'phase done in the race car' -and $r.out -notmatch 'TO THE RACE') $r.out
+$r = Ir airace chain --fake '0:Practice,1:Race' 0 0
+Check 'START chain (fake) 1 hop: TO THE RACE 1/1, then the race car' ($r.rc -eq 0 -and $r.out -match '1 skip, then the race car' -and $r.out -match 'TO THE RACE 1/1' -and $r.out -match 'phase joining, then done in the race car') $r.out
+$r = Ir airace chain --fake '0:Practice,1:Practice,2:Open Qualify,3:Race' 0 0
+Check 'START chain (fake) 3 hops: TO THE RACE 1/3, 2/3, 3/3, then the race car' ($r.rc -eq 0 -and $r.out -match '3 skips' -and $r.out -match 'TO THE RACE 1/3' -and $r.out -match 'TO THE RACE 2/3' -and $r.out -match 'TO THE RACE 3/3' -and $r.out -match 'done in the race car') $r.out
+$r = Ir airace chain --fake '0:Practice,1:Open Qualify,2:Race' 0 0 2
+Check 'START chain (fake) event over on the way (GET OUT / QUIT, the sim left after skip 2): done, no word' ($r.rc -eq 0 -and $r.out -match 'TO THE RACE 2/2' -and $r.out -match 'the event ended before the race - phase done, no word' -and $r.out -notmatch 'done in the race car') $r.out
 Check 'the rig is free (state shows sim=False)' ($state -match 'sim=False') $state
 if ($state -match 'sim=False') {
   Assert-RigFree -Where 'offline CLI'

@@ -1,4 +1,4 @@
-# deck-airace-test.ps1 (W3-4): the AI RACE screen - MY DRIVE's car / track lists and AI LEVEL folded into one screen (profile RigMyDrive).
+﻿# deck-airace-test.ps1 (W3-4): the AI RACE screen - MY DRIVE's car / track lists and AI LEVEL folded into one screen (profile RigMyDrive).
 # OFFLINE: the real add-on page (deck-intro\plugin.html with deck\keyart.js and deck\layout.json) in headless Chrome with the pretend
 # Stream Deck app (tests\deck-mock.js) and pretend irdash answers; anything without a pretend answer gets {} (never the real irdash).
 #   1. car / track / level / START on one page, EXIT at 7,3 (the only key that leaves), all 32 keys drawn
@@ -166,8 +166,8 @@ try {
 
   Section '6b. D6: a start irdeck backed out of says FAILED on START for at least 6 s'
   # irdeck's AiStop writes ai-status.txt (the code) and MdPhase("failed", its words); irdash's /mydrive shows that phase for 20 s
-  $fw = Invoke-DeckJs $page "[aiFailWord('UI CHANGED', 'AI race stopped: Summary did not show the chosen car and track'), aiFailWord('CAR NOT FOUND', 'Car not in the list'), aiFailWord('TRACK NOT FOUND', 'x'), aiFailWord('UPDATE NEEDED', 'iRacing needs an update (1.2 GB)'), aiFailWord('UI CHANGED', 'AI race stopped: the wizard closed'), aiFailWord('', 'The Test Drive did not close'), aiFailWord('UI CHANGED', 'AI race stopped: Single Race is unavailable')]"
-  Check "the reason in two words: $(@($fw) -join ' / ')" ((@($fw) -join '|') -eq 'SUMMARY|NO CAR|NO TRACK|UPDATE|WIZARD CLOSED|TEST DRIVE|SINGLE RACE')
+  $fw = Invoke-DeckJs $page "[aiFailWord('UI CHANGED', 'AI race stopped: Summary did not show the chosen car and track'), aiFailWord('CAR NOT FOUND', 'Car not in the list'), aiFailWord('TRACK NOT FOUND', 'x'), aiFailWord('UPDATE NEEDED', 'iRacing needs an update (1.2 GB)'), aiFailWord('UI CHANGED', 'AI race stopped: the wizard closed'), aiFailWord('', 'The Test Drive did not close'), aiFailWord('UI CHANGED', 'AI race stopped: Single Race is unavailable'), aiFailWord('', 'In practice, not at the race'), aiFailWord('', 'In qualifying, not at the race')]"
+  Check "the reason in two words: $(@($fw) -join ' / ')" ((@($fw) -join '|') -eq 'SUMMARY|NO CAR|NO TRACK|UPDATE|WIZARD CLOSED|TEST DRIVE|SINGLE RACE|PRACTICE|QUALIFYING')
   Deaf; Js "__sd.pressOpener('mydrive')" 1500
   Fx '/mydrive' "m.phase = 'failed'; m.aiStatus = 'UI CHANGED'; m.msg = 'AI race stopped: Summary did not show the chosen car and track'" 1600
   $f = Reg 4 1
@@ -185,6 +185,55 @@ try {
   $k = Invoke-DeckJs $page "(() => { MyDrive.failSkip = null; MyDrive.fail = null; MyDrive.m = Object.assign({}, MyDrive.m, { phase: 'failed', aiStatus: 'UI CHANGED', msg: 'AI race stopped: Summary did not show the chosen car and track' }); MyDrive.keyIcon(true); const a = { shown: MyDrive.keyShown, same: __sd.images['k-mydrive'] === KEYART.keyPng(Object.assign({}, MyDrive.openerSpec('k-mydrive'), { note: 'FAILED', noteColor: '' })) }; MyDrive.m = Object.assign({}, MyDrive.m, { phase: '' }); MyDrive.fail.at = Date.now() - 7000; MyDrive.keyIcon(false); a.after = MyDrive.keyShown; return a; })()"
   Check "the AI RACE key on MAIN (where the deck is when the start fails) says FAILED too, in the key's ink ($($k.shown)), then plain ($($k.after))" ($k.shown -eq 'fSUMMARY' -and $k.same -eq $true -and $k.after -eq 'ok') ($k | ConvertTo-Json -Compress)
   Fx '/mydrive' "m.phase = ''; m.aiStatus = ''; m.msg = ''" 300
+
+  Section '6c. W8-D: START to the race car - PRACTICE FIRST, the step under START and on AI RACE, DAMAGE ?'
+  Deaf; Js "MyDrive.local = {}; __sd.pressOpener('mydrive')" 1500
+  $pf = Reg 4 3
+  Check "PRACTICE FIRST at 4,3, off by default: PRACTICE / OFF, dark (the screen's switch look), a flip (mdpractice) ($($pf.t) / $($pf.s), $($pf.st))" ($pf.t -eq 'PRACTICE' -and $pf.s -eq 'OFF' -and $pf.st -eq 'off' -and $pf.a -eq 'mdpractice' -and $pf.w -eq 1 -and $pf.h -eq 1)
+  Check 'the switch look is the same as DAMAGE (style on / off)' ((Reg 3 1).st -in 'on', 'off')
+  ClearApis; Press 4 3 150; Press 4 3 400
+  $pf = Reg 4 3
+  Check "a press turns it on at once, white: PRACTICE / FIRST; a doubled press is one request ($($pf.s), $($pf.st))" ($pf.s -eq 'FIRST' -and $pf.st -eq 'on' -and @(Apis | Where-Object { $_ -match 'c=mdpractice' }).Count -eq 1 -and (Starts).Count -eq 0) ((Apis) -join ' ')
+  $null = Sheet 'practice-on'
+  Fx '/mydrive' "m.practice = true" 300
+  Js "MyDrive.local = {}; MyDrive.relayout()" 1200
+  Check 'irdash says practice: true -> PRACTICE / FIRST, white' ((Reg 4 3).s -eq 'FIRST' -and (Reg 4 3).st -eq 'on')
+  Fx '/mydrive' "m.practice = false" 300
+  Js "MyDrive.local = {}; MyDrive.relayout()" 1200
+  Check 'irdash says practice: false (or nothing, an older irdash) -> PRACTICE / OFF' ((Reg 4 3).s -eq 'OFF' -and (Reg 4 3).st -eq 'off')
+  # the step of a running START, from irdash's mydrive.run (the phase irdeck wrote and when)
+  $steps = @()
+  foreach ($ph in 'setup', 'loading', 'skipping', 'joining') {
+    Fx '/mydrive' "m.run = { phase: '$ph', msg: '', at: Date.now() - 1000 }" 300
+    Js "MyDrive.relayout()" 900
+    $s = Reg 4 1; $steps += "$($s.t) $($s.s) $($s.st) $(if ($s.a) { 'pressable' } else { 'held' })"
+    if ($ph -eq 'skipping') { $null = Sheet 'to-the-race' }
+  }
+  Check "while START runs: START over OPENING, LOADING, TO THE RACE, IN THE CAR, grey, not pressable ($($steps -join ' | '))" (($steps -join '|') -eq 'START OPENING grey held|START LOADING grey held|START TO THE RACE grey held|START IN THE CAR grey held')
+  Check 'while START runs there is no gold key on the screen (gold again when done)' ((Invoke-DeckJs $page "MyDrive.regions.filter(r => r.style === 'primary').length") -eq 0)
+  ClearApis; Press 4 1 400
+  Check 'a press on the running START sends nothing (no second start)' ((Starts).Count -eq 0) ((Apis) -join ' ')
+  Fx '/mydrive' "m.run = { phase: 'done', msg: '', at: Date.now() - 500 }" 300
+  Js "MyDrive.relayout()" 900
+  Check 'done (in the race car): START gold again and pressable' ((Reg 4 1).t -eq 'START' -and (Reg 4 1).s -eq 'AI RACE' -and (Reg 4 1).st -eq 'primary' -and (Reg 4 1).a -eq 'aistart')
+  Fx '/mydrive' "m.run = { phase: 'loading', msg: '', at: Date.now() - 241000 }" 300
+  Js "MyDrive.relayout()" 900
+  Check 'a step older than its time (LOADING 241 s ago) is not shown: START gold' ((Reg 4 1).st -eq 'primary' -and (Reg 4 1).s -eq 'AI RACE')
+  Fx '/mydrive' "m.run = { phase: 'failed', msg: 'In practice, not at the race', at: Date.now() - 500 }; m.phase = 'failed'; m.aiStatus = ''; m.msg = 'In practice, not at the race'" 300
+  Js "MyDrive.failSkip = null; MyDrive.fail = null; MyDrive.relayout()" 900
+  Check "a skip that stopped: START reads FAILED · PRACTICE in amber, a press tries again ($((Reg 4 1).t) $((Reg 4 1).s))" ((Reg 4 1).t -eq 'FAILED' -and (Reg 4 1).s -eq 'PRACTICE' -and (Reg 4 1).st -eq 'amber' -and (Reg 4 1).a -eq 'aistart')
+  $null = Sheet 'failed-practice'
+  Fx '/mydrive' "m.run = null; m.phase = ''; m.msg = ''; m.choice.damage = 'off'; m.choice.damageSeen = '?'" 300
+  Js "MyDrive.fail = null; MyDrive.failSkip = null; MyDrive.local = {}; MyDrive.relayout()" 900
+  Check "item 3: iRacing's damage switch could not be set at the last start -> DAMAGE / OFF ? (never a state that was not set) ($((Reg 3 1).s))" ((Reg 3 1).t -eq 'DAMAGE' -and (Reg 3 1).s -eq 'OFF ?')
+  $null = Sheet 'damage-unsure'
+  ClearApis; Press 3 1 400
+  Check 'a DAMAGE press is a new choice: ON, no question mark (it has not been tried yet)' ((Reg 3 1).s -eq 'ON')
+  Fx '/mydrive' "m.choice.damage = 'on'; m.choice.damageSeen = ''" 300
+  Press 7 3 700
+  # MAIN's AI RACE key (the deck is on MAIN while START runs): grey, the step under its icon; plain again when done
+  $k = Invoke-DeckJs $page "(() => { MyDrive.fail = null; MyDrive.m = Object.assign({}, MyDrive.m, { phase: '', msg: '', run: { phase: 'skipping', msg: 'TO THE RACE 1/2', at: Date.now() - 1000 } }); MyDrive.keyIcon(true); const a = { shown: MyDrive.keyShown, same: __sd.images['k-mydrive'] === KEYART.keyPng(Object.assign({}, MyDrive.openerSpec('k-mydrive'), { note: 'TO THE RACE', noteColor: 'soft' }, { role: 'grey' })) }; MyDrive.m = Object.assign({}, MyDrive.m, { run: { phase: 'done', msg: '', at: Date.now() } }); MyDrive.keyIcon(false); a.after = MyDrive.keyShown; return a; })()"
+  Check "MAIN's AI RACE key while START runs: grey with the step under its icon ($($k.shown)), plain again when done ($($k.after))" ($k.shown -eq 'sTO THE RACE' -and $k.same -eq $true -and $k.after -eq 'ok') ($k | ConvertTo-Json -Compress)
 
   Section '7. irdash not answering'
   Js "__sd.cfg.fakeFetch = false; window.fetch = (u, o) => new Promise((res, rej) => { if (o && o.signal) o.signal.addEventListener('abort', () => rej(new Error('aborted'))); })" 100

@@ -95,8 +95,10 @@ export function officialSoon(race, nowMs) {
   return { secs: secs, left: window.Fmt.left(secs).text, id: race.id || '' };
 }
 // H1 the DRIVE button's steps (MY DRIVE's phases, pushed in the state's mydrive part): two words each, and the same word names a failure
-const STEP = { pick: 'Choosing car', start: 'Opening iRacing', setup: 'Opening iRacing', loading: 'Loading', joining: 'In the car' };
-const STEP_MS = { pick: 10000, start: 20000, setup: 150000, loading: 240000, joining: 90000 };    // no word from irdash this long: that step failed
+// W8-D: skipping = AI RACE's START on its way from the practice car to the race car (TO THE RACE)
+const STEP = { pick: 'Choosing car', start: 'Opening iRacing', setup: 'Opening iRacing', loading: 'Loading', skipping: 'To the race', joining: 'In the car' };
+const STEP_MS = { pick: 10000, start: 20000, setup: 150000, loading: 240000, skipping: 120000, joining: 90000 };    // no word from irdash this long: that step failed
+const RUN_STEPS = ['setup', 'loading', 'skipping', 'joining'];    // the phases irdeck writes (pick and start are HOME's own)
 
 // ---------------------------------------------------------------- what HOME remembers across mounts and a page reload
 // (sessionStorage: the 10 minutes of the after-drive card, when the session began; a page reload in those minutes keeps them)
@@ -393,6 +395,23 @@ const H = {
   },
   pick() {
     const apps = H.apps(), rig = H.rig(), p = (H.st.mydrive || {}).pick;
+    // W8-D: a run HOME did not start (the deck's START, DRIVE, RACE in a Test Drive): MY DRIVE's own last phase (irdash's mydrive.run,
+    // with when irdeck wrote it) is the busy word while it is newer than its step time; a failure names its step in red for a minute;
+    // an older phase is ignored. HOME's own run (H.run) is follow()'s, as before. Without mydrive.run (an older irdash) nothing changes.
+    const run = (H.st.mydrive || {}).run, now = Date.now();
+    if (run && num(run.at)) {
+      if (H.run) H.failAt = run.at;                       // a failure in HOME's own run is follow()'s, never counted twice
+      else if (RUN_STEPS.includes(run.phase) && now - run.at < STEP_MS[run.phase] && !(H.st.mydrive.driving || rig.driving)) {
+        H.busyUntil = run.at + STEP_MS[run.phase]; H.busyWord = STEP[run.phase]; H.deckAt = run.at; H.deckStep = run.phase;
+      } else {
+        if (H.deckAt) { H.busyUntil = 0; H.deckAt = 0; }
+        if (run.phase === 'failed' && now - run.at < 60000 && run.at !== H.failAt) {
+          const m = String(run.msg || ''), guess = /race/i.test(m) ? 'skipping' : /car/i.test(m) ? 'joining' : /load/i.test(m) ? 'loading' : 'setup';
+          H.failAt = run.at; H.failStep = STEP[H.deckStep || guess]; H.failUntil = run.at + 60000;
+        }
+        H.deckStep = '';
+      }
+    }
     if (!H.online) return { key: 'rig-on', label: 'Rig on', off: 'Paddock off' };
     if (!H.st.health) return null;
     let act;
@@ -472,12 +491,13 @@ const H = {
     H.drawButton();
   },
   // every mydrive (or rig) push while DRIVE runs
+  // (a run HOME did not start has no H.run: pick() follows it from mydrive.run, W8-D)
   follow() {
     const r = H.run; if (!r) return;
     const m = H.st.mydrive || {}, rig = H.rig();
     if (m.driving || rig.driving) return H.runDone();
     if (m.phase === 'failed' && (r.ran || (m.msg || '') !== r.stale)) return H.runFail();
-    if (/^(setup|loading|joining)$/.test(m.phase || '')) {
+    if (/^(setup|loading|skipping|joining)$/.test(m.phase || '')) {
       r.ran = true;
       if (m.phase !== r.step) H.step(m.phase);
       if (m.phase === 'joining' && !m.busy) H.runDone();

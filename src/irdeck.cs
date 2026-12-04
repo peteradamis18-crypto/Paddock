@@ -1570,7 +1570,10 @@ namespace IRDeck
             return AppMuteToggle("spotter", Array.IndexOf(a, "--dry") >= 0);
         }
 
-        static int CmdRaceNowBody()
+        static int CmdRaceNowBody() { return CmdRaceNowBody(0); }
+        // chainHops > 0: AI RACE's START chains this after the practice car (W8-D, src\testdrive.cs AiToTheRace): each skip says
+        // TO THE RACE n/N and keeps MY DRIVE's phase on "skipping", and "joining" before the race car. 0 = the RACE key's own press, unchanged.
+        static int CmdRaceNowBody(int chainHops)
         {
             if (!SessionActive()) return Refuse("racenow: no session is running", "No session running");
             SessSnap s = Snap();
@@ -1584,7 +1587,9 @@ namespace IRDeck
                 }
                 for (int hop = 1; hop <= DeckRules.RaceHopsMax && !DeckRules.IsRaceType(s.Type); hop++)
                 {
-                    Log("racenow: " + (s.Type.Length > 0 ? s.Type : "this session") + " - skipping to the next session (" + hop + " of up to " + DeckRules.RaceHopsMax + ")"); if (hop == 1) Say("wait", "Skipping to the race");
+                    Log("racenow: " + (s.Type.Length > 0 ? s.Type : "this session") + " - skipping to the next session (" + hop + " of up to " + DeckRules.RaceHopsMax + ")");
+                    if (chainHops > 0) { string hw = DeckRules.ChainHopWords(hop, chainHops); Say("wait", hw, 20000); MdPhase("skipping", hw); }
+                    else if (hop == 1) Say("wait", "Skipping to the race");
                     int rc = CmdSkip();
                     if (rc != 0) { Log("racenow: the skip did not work - stopped"); return rc; }
                     s = Snap();
@@ -1594,6 +1599,7 @@ namespace IRDeck
                 Thread.Sleep(2500);
             }
             else Log("racenow: already in the race session");
+            if (chainHops > 0) MdPhase("joining", "Getting in the race car");   // the deck and HOME say IN THE CAR; the key line says it once he is in
             int grc = CmdGo();
             if (grc == 0) Log(OnTrack() ? "racenow: in the race, in the car" : "racenow: the race session is up but you are NOT in the car yet");
             return grc;

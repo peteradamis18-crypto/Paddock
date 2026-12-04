@@ -23,7 +23,7 @@ namespace IRDash
         static string rootDir;
         static readonly HashSet<string> Commands = new HashSet<string> {
             "mdopen", "mdclose", "mddraft", "mdpick", "mdstar", "mddamage", "mdclear", "mdfindcar", "mdfindtrack", "mdfindlayout",
-            "mdstart", "mdcancel", "mdgetout", "mdtow", "mdspeedtest", "mddrive" };
+            "mdstart", "mdcancel", "mdgetout", "mdtow", "mdspeedtest", "mddrive", "mdpractice" };
 
         public static void Init(string d)
         {
@@ -118,6 +118,8 @@ namespace IRDash
                 case "mdstar": fast.Add("mydrive star", "star"); return true;
                 case "mddamage":
                     lock (startGate) { if (slow.Has("start")) return false; fast.Add("mydrive damage", "damage"); return true; }
+                case "mdpractice":   // W8-D: PRACTICE FIRST on the AI RACE screen (a flip; AI RACE's START stops in practice when on)
+                    fast.Add("mydrive practice", "practice"); return true;
                 case "mdclear": fast.Add("mydrive clear", "clear"); return true;
                 case "mdfindcar": case "mdfindtrack":
                     if (!TextRx.IsMatch(a) || Program.IsDriving) return false;
@@ -588,10 +590,16 @@ namespace IRDash
                 long.TryParse(Sv(st, "phaseAt"), out pt);
                 bool showPhase = busy == "start" || ((phase == "failed") && pt > 0 && (DateTime.UtcNow - new DateTime(pt, DateTimeKind.Utc)).TotalSeconds < 20);
                 sb.Append(",\"phase\":").Append(Json_.S(showPhase ? phase : "")).Append(",\"msg\":").Append(Json_.S(showPhase ? msg : ""));
+                // W8-D: the phase irdeck wrote last and when (ms since 1970), whoever started it (the deck's START, DRIVE, HOME): HOME and the
+                // deck show a step while it is newer than its step time (home.js STEP_MS), so a run HOME did not start is followed too
+                if (pt > 0) sb.Append(",\"run\":{\"phase\":").Append(Json_.S(phase)).Append(",\"msg\":").Append(Json_.S(msg))
+                              .Append(",\"at\":").Append(((pt - 621355968000000000L) / TimeSpan.TicksPerMillisecond).ToString(inv)).Append("}");
+                sb.Append(",\"practice\":").Append(Sv(st, "practice") == "1" ? "true" : "false");   // W8-D: PRACTICE FIRST (off unless set)
                 sb.Append(",\"choice\":{\"has\":").Append(has ? "true" : "false")
                   .Append(",\"car\":").Append(Json_.S(ch.Car)).Append(",\"carShort\":").Append(Json_.S(ShortCar(ch.Car)))
                   .Append(",\"track\":").Append(Json_.S(ch.Track)).Append(",\"trackShort\":").Append(Json_.S(ch.Track.Length == 0 ? "CHOOSE" : ShortTrack(ch.Track)))
                   .Append(",\"layout\":").Append(Json_.S(ch.Layout)).Append(",\"damage\":").Append(Json_.S(Sv(st, "damage") == "off" ? "off" : "on"))
+                  .Append(",\"damageSeen\":").Append(Json_.S(Sv(st, "damageSeen")))   // W8-D: "?" = iRacing's switch could not be set to it at the last start
                   .Append(",\"fav\":").Append(isFav ? "true" : "false").Append("}");
                 var rs = new List<string>();
                 foreach (Combo r in recents) rs.Add(ComboJson(r, false, ",\"ago\":" + Json_.S(Ago(r.When)) + ",\"chosen\":" + (has && Same(r, ch, false) ? "true" : "false")));

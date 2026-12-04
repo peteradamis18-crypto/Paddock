@@ -79,6 +79,52 @@ Check 'chooser valid without Last Settings' (Prod 'AiChooserValid' @($false, $tr
 Check 'chooser invalid without New Race' (-not (Prod 'AiChooserValid' @($true, $false, $true)))
 Check 'chooser invalid without Close or Back' (-not (Prod 'AiChooserValid' @($true, $true, $false)))
 
+Section '8. W8-D: START goes on from the practice car to the race car (airace chain --fake, no sim)'
+$env:PADDOCK_TEST = '1'; $env:PADDOCK_KEYMSG_OFF = '1'
+function Chain { $o = & $assemblyPath airace chain --fake @args 2>&1 | ForEach-Object { "$_" }; [pscustomobject]@{ rc = $LASTEXITCODE; out = ($o -join "`n") } }
+$r = Chain '1:practice,2:qualify,3:race' 1 0
+Check 'practice, qualify, race from practice: 2 skips (TO THE RACE 1/2, 2/2), then the race car' ($r.rc -eq 0 -and $r.out -match '2 skips, then the race car' -and $r.out -match 'phase skipping, says To the race' -and $r.out -match 'TO THE RACE 1/2' -and $r.out -match 'TO THE RACE 2/2' -and $r.out -notmatch 'TO THE RACE 3/' -and $r.out -match 'phase joining, then done in the race car')
+$r = Chain '1:practice,2:qualify,3:race' 1 1
+Check 'PRACTICE FIRST on (practice=1): no chain, START stays in practice (phase done there)' ($r.rc -eq 0 -and $r.out -match 'PRACTICE FIRST: stays in practice' -and $r.out -match 'phase done in this car' -and $r.out -notmatch 'TO THE RACE')
+$r = Chain '1:practice,2:qualify,3:race' 2 0
+Check 'from qualifying: 1 skip (TO THE RACE 1/1)' ($r.out -match '1 skip, then the race car' -and $r.out -match 'TO THE RACE 1/1')
+$r = Chain '1:practice,2:qualify,3:race' 1 0 1
+Check 'the sim left after the first skip (GET OUT / QUIT mid-way): done, no word' ($r.out -match 'TO THE RACE 1/2' -and $r.out -match 'the event ended before the race - phase done, no word' -and $r.out -notmatch '2/2')
+$src = Get-Content (Join-Path $PSScriptRoot '..\src\testdrive.cs') -Raw
+$ird = Get-Content (Join-Path $PSScriptRoot '..\src\irdeck.cs') -Raw
+$km = Get-Content (Join-Path $PSScriptRoot '..\src\keymsg.cs') -Raw
+$mdc = Get-Content (Join-Path $PSScriptRoot '..\src\mydrive.cs') -Raw
+Check 'START chains only after the practice car (after CmdGo and IsOnTrack), PRACTICE FIRST first' ($src -match '(?s)WaitFor\(delegate \{ return OnTrack\(\); \}, 120000.*?if \(MdPracticeFirst\(\)\) \{ MdPhase\("done", ""\);.*?return AiToTheRace\(\);')
+Check 'the chain is the RACE key''s body under its lock, with the skip words, no beep' ($src -match 'MdPhase\("skipping", "To the race"\); Say\("wait", "To the race", 20000\);' -and $src -match 'WithNamedLock\("Local\\\\irdeck-racenow", "racenow", delegate \{ return CmdRaceNowBody\(hops\); \}\)' -and $src -match 'NoBeep = true' -and $km -match 'if \(NoBeep && kind == "no"\) kind = "wait";')
+Check 'done only in the race car; a stopped skip leaves him in practice with failed "In practice, not at the race" (amber)' ($src -match '(?s)MdPhase\("done", ""\);\s*Log\("airace start: in the race car"\);' -and $src -match 'MdPhase\("failed", "In " \+ where \+ ", not at the race"\)' -and $km -match 'airace start: in the race car", "ok", "In the car"' -and $km -match 'not at the race", "wait", "In \$1, not at the race"')
+Check 'the RACE key''s own press is unchanged (CmdRaceNow calls the body with no chain: Skipping to the race)' ($ird -match 'static int CmdRaceNowBody\(\) \{ return CmdRaceNowBody\(0\); \}' -and $ird -match 'return WithNamedLock\("Local\\\\irdeck-racenow", "racenow", delegate \{ return CmdRaceNowBody\(\); \}\);' -and $ird -match 'else if \(hop == 1\) Say\("wait", "Skipping to the race"\);')
+Check 'PRACTICE FIRST lives in mydrive\state.ini as practice=1 (off when missing), flipped by mydrive practice' ($mdc -match 'static bool MdPracticeFirst\(\) \{ return Sv\(MdState\(\), "practice", "0"\) == "1"; \}' -and $mdc -match 'case "practice":')
+
+$dmd = Get-Content (Join-Path $PSScriptRoot '..\dash\src\mydrive.cs') -Raw
+Check 'irdash /mydrive carries run {phase, msg, at (ms)} whoever started it, practice and damageSeen (all optional for the pages)' ($dmd -match 'if \(pt > 0\) sb\.Append\(",\\"run\\":\{\\"phase\\":"\)' -and $dmd -match '\(pt - 621355968000000000L\) / TimeSpan\.TicksPerMillisecond' -and $dmd -match '",\\"practice\\":"\)\.Append\(Sv\(st, "practice"\) == "1"' -and $dmd -match '",\\"damageSeen\\":"\)')
+Check 'irdash takes mdpractice (a flip through irdeck mydrive practice), not a guarded command' ($dmd -match '"mddrive", "mdpractice" \}' -and $dmd -match 'case "mdpractice":[^\r\n]*\r?\n\s*fast\.Add\("mydrive practice", "practice"\); return true;' -and (Get-Content (Join-Path $PSScriptRoot '..\dash\src\rigstate.cs') -Raw) -notmatch '"mdpractice"')
+
+Section '9. W8-D item 3: the damage switch on fixtures'
+$wiz = [string](Get-Content (Join-Path $fx 'ai-newrace-elements-090429.txt') -Raw)
+$r = Prod 'TdFixtureDamage' @("Text|Disable Car Damage||900,500,150,21`nGroup||toggle-switch-abc|1070,502,37,19")
+Check "the October form: found by its toggle-switch id ($r)" ($r -eq 'id 1070,502')
+# the real 2026-11 wizard dump with the ids taken away and one label renamed: the switch beside the label that names damage
+$relabel = $wiz.Replace('toggle-switch', 'tg').Replace('Enable Heat Racing', 'Disable Car Damage')
+$r = Prod 'TdFixtureDamage' @($relabel)
+Check "no toggle-switch id (the live 'not found'): found beside its label, the nearest switch on that row ($r)" ($r -eq "label 'Disable Car Damage' 1692,345")
+$r = Prod 'TdFixtureDamage' @("Text|Car Damage||900,500,100,21`nCheckBox|Disable Car Damage|cb1|1100,502,40,20")
+Check "a switch named for damage (a CheckBox) is the switch ($r)" ($r -eq 'name 1100,502')
+$r = Prod 'TdFixtureDamage' @("Text|Disable Car Damage||900,500,150,21`nGroup||tg1|1070,600,37,19`nGroup||tg2|2000,502,37,19")
+Check "a switch on another row, or far away, is not taken ($r)" ($r -like 'none:*')
+$r = Prod 'TdFixtureDamage' @($wiz.Replace('toggle-switch', 'tg'))
+Check "nothing names damage: none, and the candidates line lists each switch with its label for the log ($($r.Substring(0, [Math]::Min(90, $r.Length))))" ($r -like 'none:*' -and $r -match "Group \[1692,345 36x19\] beside 'Enable Heat Racing'" -and $r -match "beside 'Practice'" -and $r -match '\(\d+ elements\)')
+$r = Prod 'TdFixtureDamage' @("Text|Disable Car Damage||900,500,150,21`nText|Search||10,10,50,20")
+Check "a damage label with no switch beside it: none, and the label is a candidate ($r)" ($r -like "none:*Text 'Disable Car Damage'*")
+$blk = [regex]::Match($src, '(?s)// 3\. damage off / on.*?// 4\. track and layout').Value
+Check 'unread or not taken: DAMAGE ? once on the key line, damageSeen=?, and damage= (his choice) is never written by tdsetup' ($blk.Length -gt 0 -and $blk -notmatch 'st\["damage"\]' -and $blk -match 'TdDamageUnread\(noDamage\)' -and $blk -match 'else TdDamageUnread\(wantDisabled\)' -and $src -match 'Say\("wait", "DAMAGE \?", 15000\)' -and $src -match 'st\["damageSeen"\] = seen')
+Check 'the candidates go to the log once, in one line, only when nothing was found' ($blk -match 'if \(sw == null\) Log\("tdsetup: damage switch candidates: " \+ TdDamageCandidates\(rows\)\);' -and ([regex]::Matches($blk, 'TdDamageCandidates')).Count -eq 1)
+Check 'a new DAMAGE choice clears the question mark (not tried on iRacing''s switch yet)' ($mdc -match 'st\["damageSeen"\] = "";')
+
 Section '6. live UI (lead only)'
 '  live: lead runs airace start with Assert-RigFree -NeedAway; this test performs no clicks'
 "SUMMARY: $pass ok, $fail FAIL"

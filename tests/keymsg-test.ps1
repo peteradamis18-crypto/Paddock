@@ -77,6 +77,13 @@ $cases = [ordered]@{
   'restart: back in the car' = 'ok|Restarted · in the car'
   'restart: NOT in the car yet' = 'wait|Restarted · press DRIVE'   # J1: amber, the key to press; never "That did not work"
   'airace start: loaded, NOT in the car yet' = 'wait|AI race loaded · press DRIVE'
+  # W8-D: START from the practice car to the race car (the two new rows), and what its other last lines say
+  'airace start: in the race car' = 'ok|In the car'
+  'airace start: in the race car (the event starts with its race)' = 'ok|In the car'
+  'airace start: in practice, not at the race - RACE finishes it (rc 1)' = 'wait|In practice, not at the race'
+  'airace start: in qualifying, not at the race - RACE finishes it (rc 1)' = 'wait|In qualifying, not at the race'
+  'airace start: loaded, NOT in the car yet (the race session is up)' = 'wait|AI race loaded · press DRIVE'
+  'airace start: START -> in the car (PRACTICE FIRST: stays in practice)' = 'ok|In the car'
   'to-the-race: finish - back at the menu, REVIEW open' = 'ok|Race over · REVIEW open'
   'rigon: a session is running - not moving the iRacing UI over the sim' = 'wait|Not during a session'
   'pause: ok - Paused' = 'ok|Paused · PAUSE to carry on'
@@ -111,13 +118,16 @@ $cases = [ordered]@{
 }
 foreach ($k in $cases.Keys) { $w = Words $k; Check "'$k' -> '$($cases[$k])'" ($w -eq $cases[$k]) }
 Check 'a line nobody planned for falls through to the result code (no row matches it)' ((Words 'zz unrelated text 123') -eq '')
+# W8-D failure c: the sim left on the way to the race (GET OUT / QUIT): no word at all; the in-practice line on the way says nothing either
+Check 'W8-D: "the event ended before the race" and "in the Practice car - 2 skips" match no row (silent)' ((Words 'airace start: the event ended before the race - nothing more to do') -eq '' -and (Words 'airace start: in the Practice car - 2 skips, then the race car') -eq '' -and (Words 'airace start: the RACE key is already taking him to the race - left to it') -eq '')
+Check 'W8-D: during the chain a skip''s refusal is amber, never red (NoBeep turns kind no into wait)' ($say -match 'if \(NoBeep && kind == "no"\) kind = "wait";')
 
 # ---------------------------------------------------------------- 2c. D1: every refusal of RESTART / SKIP / TO THE RACE / DRIVE says why
 # 2026-12-02 22:42:55 RESTART refused ("iRacing is not in front - not clicking") and only logged it; Peter: "restart session doesn't even work".
 Section '2c. refusals say why (D1)'
 $irs = [IO.File]::ReadAllText((Join-Path $root 'src\irdeck.cs'))
 function BodyOf($src, $sig) { $i = $src.IndexOf($sig); if ($i -lt 0) { return '' }; $o = $src.IndexOf('{', $i); $d = 0; for ($j = $o; $j -lt $src.Length; $j++) { if ($src[$j] -eq '{') { $d++ } elseif ($src[$j] -eq '}') { $d--; if ($d -eq 0) { return $src.Substring($i, $j - $i + 1) } } }; return '' }
-$bodies = [ordered]@{ restart = 'static int CmdRestartRaceBody()'; skip = 'static int CmdSkip()'; 'to-the-race' = 'static int CmdToTheRace(string[] a)'; racenow = 'static int CmdRaceNowBody()'; 'prev/next click' = 'static int ClickPrevNext('; smart = 'static int SmartGetIn()'; tow = 'static int CmdTowBody()' }
+$bodies = [ordered]@{ restart = 'static int CmdRestartRaceBody()'; skip = 'static int CmdSkip()'; 'to-the-race' = 'static int CmdToTheRace(string[] a)'; racenow = 'static int CmdRaceNowBody(int chainHops)'; 'prev/next click' = 'static int ClickPrevNext('; smart = 'static int SmartGetIn()'; tow = 'static int CmdTowBody()' }
 foreach ($n in $bodies.Keys) {
   $b = BodyOf $irs $bodies[$n]
   # a bare "Log(...); return 3;" is a refusal nobody sees; every one goes through Refuse(log, words) now

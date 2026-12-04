@@ -7,6 +7,7 @@
 //   mydrive set "<car>" "<track>" ["<layout>"]   choose by name
 //   mydrive star                           add / remove the star: the combo you are driving now, else the chosen one
 //   mydrive damage [on|off]                car damage for the next start (no word = flip)
+//   mydrive practice [on|off]              PRACTICE FIRST: AI RACE's START stops in practice (off = on to the race car; no word = flip)
 //   mydrive find car|track "<text>"        look it up in iRacing's Test Drive lists -> results.json
 //   mydrive find layout                    the layouts iRacing offers for the chosen track -> results.json
 //   mydrive clear                          forget the last search
@@ -95,6 +96,9 @@ namespace IRDeck
         {
             MdUpdate(delegate (Dictionary<string, string> st) { st["phase"] = phase; st["msg"] = msg; st["phaseAt"] = DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture); });
         }
+
+        // W8-D: PRACTICE FIRST, mydrive\state.ini practice=1 (off when missing): AI RACE's START stops in the practice car
+        static bool MdPracticeFirst() { return Sv(MdState(), "practice", "0") == "1"; }
 
         static MdCombo MdChosen()
         {
@@ -211,7 +215,7 @@ namespace IRDeck
         // ---- the command ----
         static int CmdMyDrive(string[] a)
         {
-            if (a.Length == 0) { Log("mydrive: need show|pick|set|star|damage|find|clear|start"); return 1; }
+            if (a.Length == 0) { Log("mydrive: need show|pick|set|star|damage|practice|find|clear|start"); return 1; }
             if (Array.IndexOf(a, "--drive") > 0) { MdByDrive = true; a = Array.FindAll(a, delegate (string x) { return x != "--drive"; }); }
             Directory.CreateDirectory(MdDir);
             string sub = a[0].ToLowerInvariant();
@@ -233,7 +237,20 @@ namespace IRDeck
                         {
                             bool on = Sv(st, "damage", "on") == "on";
                             st["damage"] = want == "on" ? "on" : want == "off" ? "off" : on ? "off" : "on";
+                            if (st["damage"] != (on ? "on" : "off")) st["damageSeen"] = "";   // a new choice: not tried on iRacing's switch yet
                             Log("mydrive: car damage " + st["damage"]);
+                        });
+                        return 0;
+                    }
+                case "practice":
+                    {
+                        // W8-D: PRACTICE FIRST (the AI RACE screen's switch, off by default): on = AI RACE's START stops in practice as before
+                        string want = a.Length > 1 ? a[1].ToLowerInvariant() : "";
+                        MdUpdate(delegate (Dictionary<string, string> st)
+                        {
+                            bool on = Sv(st, "practice", "0") == "1";
+                            st["practice"] = want == "on" ? "1" : want == "off" ? "0" : on ? "0" : "1";
+                            Log("mydrive: practice first " + (st["practice"] == "1" ? "on" : "off"));
                         });
                         return 0;
                     }

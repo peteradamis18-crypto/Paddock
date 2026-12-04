@@ -153,5 +153,40 @@ namespace IRDeck
             return ai && raceAhead ? "racenow" : "skip";
         }
         public static bool RaceOver(string sessionType, int sessionState) { return IsRaceType(sessionType) && (sessionState == 5 || sessionState == 6); }
+
+        // W8-D (findings-pass-6 idea D): AI RACE's START, once he is in the practice car, goes on to the race car (the RACE key's body).
+        // sessions = the event's sessions as "num:type", curNum = the session now, practiceFirst = MY DRIVE's PRACTICE FIRST switch.
+        //   practice  PRACTICE FIRST is on: START stops in practice as before (RACE or SKIP continue)
+        //   race      this session is the race already: nothing to skip (0 hops)
+        //   skip      hops = the sessions to leave before the race (1:practice,2:qualify,3:race from 1 = 2)
+        //   far       the race is more than RaceHopsMax skips away: START stops in practice (the RACE key would stop there too)
+        //   none      no race in this event: nothing to skip to
+        public static string ChainPlan(string[] sessions, int curNum, bool practiceFirst, out int hops)
+        {
+            hops = 0;
+            if (practiceFirst) return "practice";
+            int raceNum = -1; string curType = "";
+            if (sessions != null)
+                foreach (string s in sessions)
+                {
+                    if (string.IsNullOrEmpty(s)) continue;
+                    int c = s.IndexOf(':'); if (c <= 0) continue;
+                    int n; if (!int.TryParse(s.Substring(0, c), NumberStyles.Integer, CultureInfo.InvariantCulture, out n)) continue;
+                    if (n == curNum) curType = s.Substring(c + 1);
+                    if (n >= curNum && IsRaceType(s.Substring(c + 1)) && (raceNum < 0 || n < raceNum)) raceNum = n;
+                }
+            if (IsRaceType(curType)) return "race";
+            if (raceNum < 0) return "none";
+            foreach (string s in sessions)
+            {
+                int c = s == null ? -1 : s.IndexOf(':'); if (c <= 0) continue;
+                int n; if (!int.TryParse(s.Substring(0, c), NumberStyles.Integer, CultureInfo.InvariantCulture, out n)) continue;
+                if (n >= curNum && n < raceNum) hops++;
+            }
+            if (hops < 1) hops = 1;
+            return hops > RaceHopsMax ? "far" : "skip";
+        }
+        // the key line per skip: TO THE RACE 1/2, then 2/2 (a race further than planned shows the hop it is on)
+        public static string ChainHopWords(int hop, int hops) { return "TO THE RACE " + hop + "/" + Math.Max(hop, hops); }
     }
 }
