@@ -240,3 +240,39 @@ your best compares to itself and reads `±0.000` (R4): the race set needs a prev
 stops against the 7 ergonomics.md allows (G2): the AC rows could become a sub-screen. The phone app still formats times by hand
 (F1). Pre-existing test failures on main the builders met: coach-test 7/3, keys-test 115/1 (J1 looks), review-laps-test 12/1,
 deck-races-test 76/1 (request rate), commentary-test deck part 48/2.
+
+## 8. Wave 3 (2026-12-03 20:45, from polish/findings-next.md and findings-logs.md; Peter's standing order: never done)
+
+Rules of section 5 apply, plus: a www change that needs a new irdash field must detect the field and keep the old look without
+it (the pages are live before the deploy); PADDOCK_TEST=1 in every runner; nothing acts on the PC.
+
+**R6. Race screen: phases, penalties, marks, strip, fixtures** (`racelive.cs`/`statebuilder.cs`, `race.js`, `race.css`,
+`lib/flags.js`, fixtures, race-page-test). I2 (penalty chips that stay: BLACK · PIT, REPAIR · PIT, DQ), I3 (`phase`: grid,
+formation, green, final, finished; one word per phase; the lap capped; the board frozen and zone D the finish line after the flag),
+I4 (marks after the leader's lap 1 only, not for pit moves, within ±3 places, the arrow in ink), I16 (FUEL / LAPS pairs, NO DATA
+3 S), I17's fixtures (grid, formation, lap 1, white flag, chequered, black flag, 3 cars, 60 cars in 4 classes), and the ideas that
+ride on the phase: N3 (GREEN 0:42 on the grid, FORMATION), N4 (the finish card). Pictures of every new fixture.
+
+**S1. Shell and consistency** (`shell.js`, `shell.css`, `races.js`, `home.js`, `design.css`, `review-laps.*`, the lints,
+`dash/src/irdash.cs` for the goodbye, `nightlyrules.cs` if a field is missing). I5 (RESTARTING for 30 s, then OFFLINE · PRESS
+HOME; the deck's word is for D4), I6 (the key line over the tow line; labels), I7 (an unfixed night finding is a fault on HOME),
+I13 (copy-lint over RACES, the banners, Friends, the phone; a guide-lint), I14 (`.btn` 72 px, the 56 px override gone; RIG's tab
+stops: the AC rows become a sub-screen reached by one button), I15 (one chip look, token aliases, design-lint refuses the old
+names), I17's contract test (each page against the last deployed irdash's recorded answers keeps the old look), and the small
+ones (review.js secs, review-progress, the 37 toFixed in the v2 frames, `.empty`, the guide's AC line).
+
+**D4. Deck: REVIEW screen, RIG fixes, RACES one key, DRIVE countdown** (`plugin.html`, `layout.json`, `review.js` for the actions,
+`install.ps1` version 1.11.0, deck tests). I8, I9, N8, the PADDOCK / RESTARTING words of I5.
+
+**F2. Phone and Friends to the standard** (`dash/www/phone/*`, `dash/src/phone.cs`, `dash/www/v2/guest.*`, the guest endpoint,
+phone and friends tests). I11, I12 (guest laps recorded by irdash).
+
+**O1. Operations from the logs** (`dash/src/vault.cs`, `recorder.cs`, the AC auto code, `nightlyrules.cs`, `doctor.cs`,
+`src/irdeck.cs` for RESTART). RESTART waits for the sim's button to be lit before it clicks (with a ceiling), so one press does
+it; blips (under 90 s, no lap) are dropped before the video join; the vault prune does not churn (a budget that fits the keepers,
+one log line only when something goes); the AC auto backs off to 10 minutes with no session and in quiet hours; the nightly check
+also checks the recorder and the deck's start page; no Rig Doctor alarm in the minute after the sim closes; a first look at the CPU
+climb over a long race (what grows: measure with the perf sampler's own data, report, fix if it is ours).
+
+Queued after R6 merges: **N-cards** N1 (gap trend, laps to catch), N2 (pit call, SAVE), N5 (TO BEAT), N7 (last five laps), N11
+(last stop), N6 (ghost dot outside races), N9, N10; **P1** (pit keys with state, PitSvFlags in the race set) after D4.
