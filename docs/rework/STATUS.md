@@ -292,3 +292,8 @@ read as mojibake: races-page 117/7) re-saved with it: races-page 124/0, timefmt 
 marks, strip, eight fixtures; race-page 313/0 on its tree) and O1 merged (e912897: RESTART waits for the lit bar, blips dropped
 and trashed, the vault prune fixed, the AC auto backed off, the night check wider, no Doctor alarm after the sim closes, the CPU
 climb narrowed to the top-screen browser). S1, D4 and F2 still building.
+
+21:22 R6 and O1 deployed: dash\build.ps1 21:22:28 (health: deck ui cc overlays simhub wheel bk ok, sim off), build-irdeck
+21:22:38 (40 of 40). On main after O1: ops-o1 37/0, library 207/0, rigstate 55/0, nightly 79/0, deck-behaviour 166/0, keymsg
+90/0, journeys 46/0, deckguard 39/0, ac-test 52/1 (the live status line's wording; O1 looks); after R6: racelive 53/0, sdkreader
+50/0, race-page running. The add-on stays 1.10.0 (D4 brings 1.11.0).
