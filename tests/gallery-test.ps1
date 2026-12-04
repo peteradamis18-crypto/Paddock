@@ -5,9 +5,10 @@
 # gallery is hidden and while it fades. Pictures of both side screens go to tests\shots\g-*.png.
 #   powershell -ExecutionPolicy Bypass -File tests\gallery-test.ps1               all of it (the window part needs Peter away 10 min, or -PeterIsAway when the lead says so)
 #   powershell -ExecutionPolicy Bypass -File tests\gallery-test.ps1 -StaticOnly   only the pictures, credits and the JSON route
+#   powershell -ExecutionPolicy Bypass -File tests\gallery-test.ps1 -SettleOnly   only part 0 (offline: no irdash, no window)
 # The window part opens full-screen pictures on his two side screens (that is the feature) and plays the start-up intro
 # once on the top screen, so it follows guard.ps1 -NeedAway: nothing on a race day, nothing while he is at the PC.
-param([switch]$StaticOnly, [switch]$PeterIsAway)   # -PeterIsAway: the lead says he is away, so skip the "10 minutes without input" check (other programs, e.g. the replay test, also move the mouse and keys)
+param([switch]$StaticOnly, [switch]$PeterIsAway, [switch]$SettleOnly)   # -PeterIsAway: the lead says he is away, so skip the "10 minutes without input" check (other programs, e.g. the replay test, also move the mouse and keys)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 $shots = Join-Path $root 'tests\shots'; New-Item -ItemType Directory -Force $shots | Out-Null
@@ -105,6 +106,46 @@ public static class GalT {
 Assert-RigFree
 function Section($title) { Assert-RigFree -Where $title; $title }
 'Paddock gallery test'
+
+# ---------------------------------------------------------------------------------------------------------------
+Section '0. a screen layout change is acted on only after 3 s the same (W12-D; offline, pretend clock and layouts)'
+# The ScreenSettle part of gallery.cs is compiled on its own with tests\gallery-settle-main.cs; nothing is moved or looked at.
+$galSrc = [IO.File]::ReadAllText((Join-Path $root 'dash\src\gallery.cs'))
+$irSrc = [IO.File]::ReadAllText((Join-Path $root 'dash\src\irdash.cs'))
+$m = [regex]::Match($galSrc, '(?s)// ---- ScreenSettle \(W12-D\) begin.*?// ---- ScreenSettle end ----')
+Check 'gallery.cs holds the one ScreenSettle class between its markers' $m.Success
+if ($m.Success) {
+  $tmp = Join-Path $env:TEMP ('paddock-settle-' + [Guid]::NewGuid().ToString('N').Substring(0, 8)); New-Item -ItemType Directory -Force $tmp | Out-Null
+  $part = "using System;`r`nusing System.Collections.Generic;`r`nusing System.Drawing;`r`nusing System.Windows.Forms;`r`nnamespace IRDash`r`n{`r`n" + $m.Value + "`r`n}`r`n"
+  [IO.File]::WriteAllText((Join-Path $tmp 'settle.cs'), $part)
+  $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+  $cOut = & $csc /nologo /target:exe "/out:$tmp\settle.exe" /r:System.Drawing.dll /r:System.Windows.Forms.dll (Join-Path $tmp 'settle.cs') (Join-Path $PSScriptRoot 'gallery-settle-main.cs') 2>&1
+  Check 'the settle part and its driver compile on their own' ($LASTEXITCODE -eq 0)
+  if ($LASTEXITCODE -ne 0) { $cOut | ForEach-Object { "        $_" } }
+  else {
+    $o = @{}; foreach ($ln in (& "$tmp\settle.exe")) { $kv = $ln -split '=', 2; $o[$kv[0]] = $kv[1] }
+    Check 'the first layout ever is acted on at once (no 3 s wait at startup), the same layout again too' ($o.first -eq 'True' -and $o.same -eq 'True' -and $o.dashfirst -eq 'True')
+    Check 'the order Windows lists the screens in does not matter' ($o.order -eq 'True')
+    Check "a new layout waits: not at once, not at 2.9 s, yes at 3.0 s ($($o.new0), $($o.new29), $($o.new30))" ($o.new0 -eq 'False' -and $o.new29 -eq 'False' -and $o.new30 -eq 'True')
+    Check "a layout that changes again before 3 s starts the count afresh ($($o.restart))" ($o.restart -eq 'False,True')
+    Check "one screen alone never lets the dashboard move, however long ($($o.dashone))" ($o.dashone -eq 'False,False')
+    Check "gallery: one screen for 2 s, no stop and no start ($($o.gal_flip2) = stops,starts,first start at s)" ($o.gal_flip2 -eq '0,0,0.0')
+    Check "gallery: one screen for 4 s, one stop and one start ($($o.gal_hold4))" ($o.gal_hold4 -eq '1,1,0.0')
+    Check "gallery: a layout the same all along starts at once and never stops ($($o.gal_steady))" ($o.gal_steady -eq '0,0,0.0')
+    Check "dashboard: one screen for 2 s, no move ($($o.dash_flip2) = moves,first move at s,where)" ($o.dash_flip2 -eq '0,-1.0,320,-1080')
+    Check "dashboard: one screen for 4 s, no move ($($o.dash_hold4))" ($o.dash_hold4 -eq '0,-1.0,320,-1080')
+    Check "dashboard: one screen for 20 s, still no move ($($o.dash_hold20))" ($o.dash_hold20 -eq '0,-1.0,320,-1080')
+    Check "dashboard: its monitor somewhere else for 2 s, no move ($($o.dash_moved2))" ($o.dash_moved2 -eq '0,-1.0,320,-1080')
+    Check "dashboard: its monitor somewhere else for 8 s, moved there after 3 s and back after the same wait ($($o.dash_moved8))" ($o.dash_moved8 -eq '2,14.0,320,-1080')
+  }
+  Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+}
+# both callers ask the one rule; no second copy of the 3 s
+Check 'the gallery asks ScreenSettle before it judges the screens (WhyNot)' ($galSrc -match 'settle\.Steady\(ScreenSettle\.Key\(' -and $galSrc -match 'if \(!steady\) \{ text = whyText; return why; \}')
+Check 'KeepDash asks ScreenSettle first (DashMayMove)' ($irSrc -match '(?s)static void KeepDash\(SynchronizationContext ui\)\s*\{\s*if \(!dashSettle\.DashMayMove\(ScreenSettle\.Screens\(\), DateTime\.Now\)\) return;')
+Check 'only one ScreenSettle class and no second 3 s rule' (([regex]::Matches($galSrc + $irSrc, 'class ScreenSettle')).Count -eq 1 -and ([regex]::Matches($galSrc + $irSrc, 'Seconds = 3\.0')).Count -eq 1)
+Check 'the dashboard move reads plainly: moved dashboard to X,Y WxH (no .NET rectangle text)' ($irSrc -match 'Log\.W\("moved dashboard to " \+ b\.X \+ "," \+ b\.Y \+ " " \+ b\.Width \+ "x" \+ b\.Height\);' -and $irSrc -notmatch 'moved dashboard back to " \+ b\)')
+if ($SettleOnly) { "settle part done: $pass ok, $fail FAIL, $pend pending"; if ($fail) { exit 1 } else { exit 0 } }
 
 # ---------------------------------------------------------------------------------------------------------------
 Section '1. the pictures: real 2560x1440 JPEGs with complete credits; the blurred ones are set aside, not deleted'
