@@ -1,8 +1,9 @@
 /* REVIEW screen 2: THE LAPS (W4-4, docs/rework/PLAN.md 4.4 "Screen 2"). One trace page in place of three (Sessions' lap view,
    Session Review, the workbench's DRIVER page). Copied from the Delta / MoTeC / Garage 61 stack (evidence 02): the track map top-left
-   with the cursor dot, two rows of lap buttons (.lap-btn: THIS LAP, REFERENCE; S1/I15: a chip is a status, these are buttons), the traces on one distance axis (delta-T in gold first, then
+   with the cursor dot, two rows of lap buttons (.lap-btn: THIS LAP, REFERENCE; S1/I15: a chip is a status, these are buttons), the traces on one distance axis (delta-T first, then
    speed, throttle + brake, steering, gear), the readout column always showing both laps at the cursor (no mouse-only tooltips),
-   the corner table under it with its four definitions once, and the theoretical best with its date spread.
+   the corner table under it (the unit once in each header), and the theoretical best. P3 (findings-pass-3 item 7): gold is the one
+   button only (this lap ink, the reference ink-2, the delta gain / loss), no definition sentences, feet when his units are imperial.
    Hosted by REVIEW's card screen (W4-3): mount(el, ctx, opts) / unmount() / onDeck(cmd). opts = { id, corner, lap, ref }.
    Requests: /api/review once (data.json), then per lap pair /api/review/traces (PWB1, binary) and /api/review/corners. Nothing on a
    timer and nothing posted: the deck's REVIEW arrows arrive as the "workbench" state part (irdash keeps the last wb-* command and
@@ -13,8 +14,6 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&am
 const num = x => typeof x === 'number' && isFinite(x);
 const Fmt = () => window.Fmt;
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-// the server's own words first (/api/review/corners "defs"); these are the same words, for an answer without them
-const DEFS = { brakeM: 'brake over 10 %', pickupM: 'throttle over 90 % after the apex', minSpeed: 'the slowest point', time: 'turn-in to exit' };
 const NAMES = { brakeM: 'BRAKE POINT', minSpeed: 'MIN SPEED', pickupM: 'THROTTLE ON', time: 'TIME' };
 // a lap the store did not count: ONE short word on its chip. The review API sends the store's code (whyCode: lapstore.cs LapRules) and
 // its sentence (why: LapRules.Words); ten chips only fit the row with short words (live 2026-11-14 the sentences overflowed and were
@@ -23,21 +22,24 @@ const WHY = { lap0: 'out lap', out: 'out lap', 'in': 'in lap', pit: 'pit', off: 
   'no-time': 'no time', short: 'part lap', partial: 'part lap', cut: 'part lap', 'file-end': 'cut short',
   'formation or out lap': 'out lap', 'went through the pits': 'pit', 'iracing gave it no time': 'no time', 'not a full lap': 'part lap',
   'incident in the lap': 'incident', 'iracing did not count it': 'not counted', 'the recording stopped before iracing gave its time': 'cut short' };
+// P3 (item 7): a lap iRacing gave no time has no time on its chip or in the line under it (the computed one is not his lap time)
+export const noTime = l => !!l && !l.counted && /^no-time$|gave it no time/i.test(String(l.whyCode || l.why || ''));
+// a flying lap: past lap 1, not an out lap or a cut one, with a time of iRacing's
+export const isFlying = l => !!l && l.n > 1 && num(l.time) && l.time > 0 && !noTime(l) && !/^(lap0|out|file-end|partial|short|cut)$/i.test(String(l.whyCode || ''));
+// P3: feet when his units are imperial (the corner table's distances come in metres)
+export const FT = 3.28084;
+export const distUnit = speedU => speedU === 'mph' ? 'ft' : 'm';
+export const dist = (v, speedU) => num(v) && speedU === 'mph' ? v * FT : v;
 export const whyWord = (w, code) => { const c = String(code || '').toLowerCase().trim(), k = String(w || '').toLowerCase().trim(); return WHY[c] || WHY[k] || 'not counted'; };
 
 // ---------------------------------------------------------------- pure helpers (the test imports them)
 // "6 Nov" (local day), "6 Nov – 13 Nov" for a spread, one day once
 export function dayWord(ms) { const d = new Date(ms); return isNaN(d.getTime()) ? '' : d.getDate() + ' ' + MON[d.getMonth()]; }
-// the theoretical best as stat pairs (W2: labels and numbers): [['OPTIMAL','1:33.412'],['LAPS','3, 9'],['','6 NOV – 14 NOV']]
+// the theoretical best as one stat pair: [['OPTIMAL','1:33.412']]. P3 (findings-pass-3 item 7): the number alone (the laps and days
+// it came from put a list where a number belongs)
 export function optimalPairs(opt) {
   if (!opt || !num(opt.time)) return [];
-  const from = Array.isArray(opt.from) ? opt.from : [];
-  const laps = [...new Set(from.map(f => f.lap).filter(num))].sort((a, b) => a - b);
-  const days = from.map(f => f.date).filter(num).sort((a, b) => a - b);
-  const out = [['OPTIMAL', Fmt().lap(opt.time)]];
-  if (laps.length) out.push([laps.length > 1 ? 'LAPS' : 'LAP', laps.join(', ')]);
-  if (days.length) { const a = dayWord(days[0]), b = dayWord(days[days.length - 1]); out.push(['', (a === b ? a : a + ' – ' + b).toUpperCase()]); }
-  return out;
+  return [['OPTIMAL', Fmt().lap(opt.time)]];
 }
 export function optimalLine(opt) { return optimalPairs(opt).map(p => (p[0] ? p[0] + ' ' : '') + p[1]).join(DOT); }
 const pairHtml = (k, v, cls) => '<span class="sp' + (cls ? ' ' + cls : '') + '">' + (k ? '<span class="k">' + esc(k) + '</span> ' : '') + '<span class="v">' + esc(v) + '</span></span> ';
@@ -83,7 +85,7 @@ export function diff(k, a, b) {
 // ---------------------------------------------------------------- the page
 const P = {
   el: null, ctx: null, opts: {}, offs: [], live: false, token: 0,
-  rv: null, err: false, sel: { lap: null, ref: null }, tr: null, rows: [], unit: 'mph', defs: DEFS,
+  rv: null, err: false, sel: { lap: null, ref: null }, tr: null, rows: [], unit: 'mph',
   chart: null, map: null, C: null, M: null, cursorM: 0, range: null, active: null, deckSeq: null, libs: null,
   $(s) { return P.el ? P.el.querySelector(s) : null; },
 
@@ -101,7 +103,7 @@ const P = {
       '<section class="rl-map" aria-label="Track map"></section>' +
       '<section class="rl-top"><div class="rl-pick" aria-label="Laps"></div><div class="rl-sum"><span class="rl-vs"></span><span class="rl-opt"></span></div></section>' +
       '<section class="rl-stack" aria-label="Traces"><div class="rl-chart"></div><div class="rl-readout" aria-live="off"></div><p class="rl-noref" hidden>NO REFERENCE</p></section>' +
-      '<section class="rl-corners" aria-label="Corners"><div class="rl-tblbox"><table class="tbl rl-tbl"></table></div><p class="rl-defs"></p></section>' +
+      '<section class="rl-corners" aria-label="Corners"><div class="rl-tblbox"><table class="tbl rl-tbl"></table></div></section>' +
       '<div class="rl-msg" hidden></div>' +
       '</div>';
     P.$('.rl-pick').addEventListener('click', e => { const b = e.target.closest('button[data-lap]'); if (b && !b.disabled) P.pick(b.dataset.row, b.dataset.lap); });
@@ -160,7 +162,9 @@ const P = {
     else if (ref && num(ref.lap)) refSel = String(ref.lap);
     let lap = laps.find(l => l.n === want) || null;
     if (!lap) { const c = laps.filter(l => l.counted && String(l.n) !== refSel); lap = c.length ? c[c.length - 1] : null; }
-    if (!lap) { const b = P.session().best; lap = (b && laps.find(l => l.n === b.lap)) || laps.filter(l => l.counted).pop() || laps[laps.length - 1]; }
+    if (!lap) { const b = P.session().best; lap = (b && laps.find(l => l.n === b.lap)) || laps.filter(l => l.counted).pop() || null; }
+    // P3 (findings-pass-3 item 1): never lap 1 or an out lap when a flying lap exists: the quickest flying lap, else the last lap
+    if (!lap) { const fly = laps.filter(isFlying).sort((x, y) => x.time - y.time); lap = fly[0] || laps[laps.length - 1]; }
     if (refSel === String(lap.n)) refSel = null;
     return { lap: lap.n, ref: refSel };
   },
@@ -196,7 +200,6 @@ const P = {
     try { P.tr = P.traces(readPwb(buf), s); } catch (e) { P.tr = null; P.msgStack('TRACES NOT READ'); return; }
     P.unit = speedUnit(P.rv, cj);
     P.rows = cornerRows(cj);
-    P.defs = Object.assign({}, DEFS, (cj && cj.defs) || {});
     P.drawStack(libs); P.drawMap(libs); P.drawTable(); P.drawSum();
     // SHOW ME from the card: that corner, once
     if (!P.zoomedAtMount && num(+P.opts.corner) && P.opts.corner !== '' && P.opts.corner != null) { P.zoomedAtMount = true; P.toCorner(+P.opts.corner); }
@@ -223,18 +226,20 @@ const P = {
     const map = (arr, f) => { if (!arr) return null; const o = new Float32Array(arr.length); for (let i = 0; i < arr.length; i++) o[i] = f(arr[i]); return o; };
     const pct = v => v <= 1.001 ? v * 100 : v, deg = v => v * 57.29578;
     const steerDeg = cW && /deg/i.test(cW.unit || '') ? (v => v) : deg;
-    const lbl = { lap: 'LAP ' + s.lap, ref: s.ref === 'ever' ? 'BEST HERE' : 'LAP ' + s.ref };
-    const two = f => [{ label: lbl.lap, color: 'gold', data: f(A) }].concat(R ? [{ label: lbl.ref, color: 'ink', data: f(R) }] : []);
+    // P3 (item 7): gold is the one button only: this lap in --ink, the reference in --ink-2, the delta's shading gain / loss; the
+    // readout's key fits its column (BEST, not BEST HERE)
+    const lbl = { lap: 'LAP ' + s.lap, ref: s.ref === 'ever' ? 'BEST' : 'LAP ' + s.ref };
+    const two = f => [{ label: lbl.lap, color: 'ink', data: f(A) }].concat(R ? [{ label: lbl.ref, color: 'ink-2', data: f(R) }] : []);
     let delta = null;
     if (R) { delta = new Float32Array(n); for (let i = 0; i < n; i++) delta[i] = A.t[i] - R.t[i]; }
     const rows = [
-      { key: 'delta', label: 'DELTA', unit: 's', kind: 'line', series: delta ? [{ label: lbl.lap + ' VS ' + lbl.ref, color: 'gold', data: delta }] : [], note: delta ? '' : 'NO REFERENCE' },
+      { key: 'delta', label: 'DELTA', unit: 's', kind: 'line', series: delta ? [{ label: lbl.lap + ' VS ' + lbl.ref, color: 'ink', data: delta }] : [], note: delta ? '' : 'NO REFERENCE' },
       { key: 'speed', label: 'SPEED', unit: unit, series: two(l => map(l.speed, toU)) },
       // the library's pedals row: two values a line, this lap then the reference: [throttle, throttle ref, brake, brake ref]
       { key: 'pedals', label: 'THROTTLE + BRAKE', unit: '%', series: [{ label: 'THROTTLE ' + lbl.lap, color: 'gain', data: map(A.thr, pct) }]
-        .concat(R ? [{ label: 'THROTTLE ' + lbl.ref, color: 'ink', data: map(R.thr, pct) }] : [])
+        .concat(R ? [{ label: 'THROTTLE ' + lbl.ref, color: 'ink-2', data: map(R.thr, pct) }] : [])
         .concat([{ label: 'BRAKE ' + lbl.lap, color: 'loss', data: map(A.brk, pct) }])
-        .concat(R ? [{ label: 'BRAKE ' + lbl.ref, color: 'ink', data: map(R.brk, pct) }] : []) },
+        .concat(R ? [{ label: 'BRAKE ' + lbl.ref, color: 'ink-2', data: map(R.brk, pct) }] : []) },
       { key: 'steer', label: 'STEERING', unit: 'deg', series: two(l => map(l.steer, steerDeg)) },
       { key: 'gear', label: 'GEAR', unit: '', kind: 'step', series: two(l => l.gear) },
     ].map(r => { r.series = r.series.filter(x => x.data); return r; });
@@ -252,6 +257,13 @@ const P = {
     P.cursorM = Math.max(0, Math.min(P.tr.L, m));
     try { if (P.M && P.M.cursor) P.M.cursor(P.cursorM / P.tr.L); } catch (e) { }
     const c = P.cornerAt(P.cursorM); P.mark(c ? c.n : null);
+    P.deltaTone();
+  },
+  // P3: the delta at the cursor in gain (ahead) or loss (behind), never a colour of its own
+  deltaTone() {
+    const tr = P.tr, v = P.$('.rl-readout .chro-row[data-key="delta"] .chro-v'); if (!v || !tr || !tr.delta) return;
+    const d = tr.delta[Math.max(0, Math.min(tr.n - 1, Math.round(P.cursorM / tr.step)))];
+    v.style.color = d > 0.0005 ? 'var(--loss)' : d < -0.0005 ? 'var(--gain)' : 'var(--ink)';
   },
   cursor(m) { if (!P.tr) return; P.cursorM = Math.max(0, Math.min(P.tr.L, m)); try { if (P.C && P.C.setCursor) P.C.setCursor(P.cursorM); } catch (e) { } P.follow(P.cursorM); },
   toCorner(n) {
@@ -346,7 +358,7 @@ const P = {
     const chip = (row, v, l, on, off, ever) => {
       const cls = ['lap-btn', l.counted ? 'counted' : 'dim', l.n === bestN && l.counted ? 'best' : '', on ? 'on' : '', ever ? 'ever' : ''].filter(Boolean).join(' ');
       const top = ever ? 'BEST HERE' : 'LAP ' + l.n;
-      const bot = ever ? F.lap(l.time) : l.counted ? F.lap(l.time) : whyWord(l.why, l.whyCode).toUpperCase();
+      const bot = ever ? F.lap(l.time) : l.counted ? F.lap(l.time) : noTime(l) ? 'NO TIME' : whyWord(l.why, l.whyCode).toUpperCase();
       return '<button type="button" class="' + cls + '" data-row="' + row + '" data-lap="' + esc(v) + '"' + (off ? ' disabled' : '') + ' aria-pressed="' + (on ? 'true' : 'false') + '">' +
         '<span class="c-n">' + esc(top) + '</span><span class="c-t">' + esc(bot) + '</span></button>';
     };
@@ -363,11 +375,14 @@ const P = {
     const F = Fmt(), laps = P.laps(), a = laps.find(l => l.n === P.sel.lap), ref = P.refInfo();
     const r = P.sel.ref === 'ever' ? { n: 0, time: ref && ref.time, ever: true } : laps.find(l => String(l.n) === P.sel.ref);
     let h = '';
-    if (a) {
-      h = pairHtml('LAP ' + a.n, F.lap(a.time));
+    // P3 (item 7): the line says what the chip says: NO TIME for a lap iRacing gave no time (no number, no delta); a lap that did not
+    // count carries the chip's word beside its time
+    if (a && noTime(a)) h = pairHtml('LAP ' + a.n, 'NO TIME');
+    else if (a) {
+      h = pairHtml('LAP ' + a.n, F.lap(a.time)) + (a.counted ? '' : pairHtml('', whyWord(a.why, a.whyCode).toUpperCase(), 'why'));
       if (r) {
-        h += pairHtml(r.ever ? 'VS BEST' + (ref && num(ref.date) ? ' ' + dayWord(ref.date).toUpperCase() : '') : 'VS LAP ' + r.n, F.lap(r.time));
-        if (num(a.time) && num(r.time)) { const d = a.time - r.time; h += '<b class="' + (d > 0.0005 ? 'loss' : d < -0.0005 ? 'gain' : '') + '">' + esc(F.delta(d)) + '</b>'; }
+        h += pairHtml(r.ever ? 'VS BEST' + (ref && num(ref.date) ? ' ' + dayWord(ref.date).toUpperCase() : '') : 'VS LAP ' + r.n, noTime(r) ? 'NO TIME' : F.lap(r.time));
+        if (num(a.time) && num(r.time) && !noTime(r)) { const d = a.time - r.time; h += '<b class="' + (d > 0.0005 ? 'loss' : d < -0.0005 ? 'gain' : '') + '">' + esc(F.delta(d)) + '</b>'; }
       } else h += '<span class="k">NO REFERENCE</span>';
     }
     vs.innerHTML = h;
@@ -416,19 +431,20 @@ const P = {
     return g;
   },
   drawTable() {
-    const t = P.$('.rl-tbl'), defs = P.$('.rl-defs'); if (!t) return;
-    const hasRef = !!P.sel.ref, u = P.unit;
-    const fd = (k, d) => { if (!num(d)) return ''; if (k === 'time') return Fmt().delta(d); const r = Math.round(d); return (r > 0 ? '+' : r < 0 ? '−' : '') + Math.abs(r) + (k === 'minSpeed' ? '' : ' m'); };
+    const t = P.$('.rl-tbl'); if (!t) return;
+    const hasRef = !!P.sel.ref, u = P.unit, du = distUnit(u);
+    // P3 (item 7): the unit once, in the column's header (feet when his units are imperial); the rows carry numbers only, and the four
+    // definitions live in the guide, not under the table
+    const fd = (k, d) => { if (!num(d)) return ''; if (k === 'time') return Fmt().delta(d); const r = Math.round(d); return (r > 0 ? '+' : r < 0 ? '−' : '') + Math.abs(r); };
     const keys = ['brakeM', 'minSpeed', 'pickupM', 'time'];
-    const head1 = '<tr><th rowspan="2">CORNER</th>' + keys.map(k => '<th colspan="' + (hasRef ? 3 : 1) + '" class="grp">' + esc(NAMES[k]) + (k === 'minSpeed' ? ' (' + esc(u.toUpperCase()) + ')' : k === 'time' ? '' : ' (M)') + '</th>').join('') + '</tr>';
+    const head1 = '<tr><th rowspan="2">CORNER</th>' + keys.map(k => '<th colspan="' + (hasRef ? 3 : 1) + '" class="grp">' + esc(NAMES[k]) + (k === 'minSpeed' ? ' (' + esc(u.toUpperCase()) + ')' : k === 'time' ? '' : ' (' + du.toUpperCase() + ')') + '</th>').join('') + '</tr>';
     const head2 = '<tr>' + keys.map(() => hasRef ? '<th class="num">THIS</th><th class="num">REF</th><th class="num">±</th>' : '<th class="num">THIS</th>').join('') + '</tr>';
     const body = P.rows.map(r => '<tr data-n="' + r.n + '"><td class="cn">' + esc(r.label) + (r.detected ? ' <span class="det">DETECTED</span>' : '') + '</td>' +
       keys.map(k => {
-        const a = r.lap[k], b = r.ref[k], df = diff(k, a, b), plain = k === 'time' ? v => Fmt().time(v) : v => num(v) ? String(Math.round(v)) : Fmt().none;
+        const isD = k === 'brakeM' || k === 'pickupM', a = isD ? dist(r.lap[k], u) : r.lap[k], b = isD ? dist(r.ref[k], u) : r.ref[k], df = diff(k, a, b), plain = k === 'time' ? v => Fmt().time(v) : v => num(v) ? String(Math.round(v)) : Fmt().none;
         return '<td class="num">' + plain(a) + '</td>' + (hasRef ? '<td class="num ref">' + plain(b) + '</td><td class="num d ' + df.cls + '">' + fd(k, df.d) + '</td>' : '');
       }).join('') + '</tr>').join('');
     t.innerHTML = '<thead>' + head1 + head2 + '</thead><tbody>' + (body || '<tr><td colspan="13" class="none">NO CORNER MAP</td></tr>') + '</tbody>';
-    defs.innerHTML = keys.map(k => '<span><b>' + esc(NAMES[k]) + '</b> = ' + esc(P.defs[k] || DEFS[k]) + '</span>').join('');
     P.mark(P.active);
   },
   mark(n) {

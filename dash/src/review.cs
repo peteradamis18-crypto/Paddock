@@ -128,21 +128,40 @@ namespace IRDash
         }
         static DateTime Stamp(FileInfo fi) { DateTime d = IbtFile.StartFromName(fi.Name); return d == DateTime.MinValue ? fi.LastWriteTimeUtc : d; }
 
-        // ONE "last session" picker: the newest finished file with at least one full lap in the lap store. A newer finished file the lap
-        // store has not worked out yet = pending (the "review last" job works it out first: nothing heavy on a request thread).
+        // ONE "last session" picker (REVIEW's id=last, the deck's REVIEW screen): the newest finished file worth a review. A newer finished
+        // file the lap store has not worked out yet = pending (the "review last" job works it out first: nothing heavy on a request thread).
+        // P3 (findings-pass-3 item 1): an abandoned restart (one lap or none, no timed lap past lap 1: the shape Fmt.abandoned flags on
+        // RACES) is passed over, and a drive of 3 laps or more from the 24 h before the newest one wins over a shorter newer one (a
+        // 2-lap try after the race does not hide the race). Nothing worth it at all: the newest file with a lap, as before.
+        public const int LastMinLaps = 3;
         public static string Last(out bool pending)
         {
             pending = false;
             int looked = 0;
+            string first = null, shortNewest = null; DateTime newestStart = DateTime.MinValue;
             foreach (FileInfo fi in NewestFirst())
             {
                 if (++looked > 60) break;
                 if (Writing(fi) || Career.OnlineOnly(fi)) continue;
+                if (shortNewest != null && Stamp(fi) < newestStart.AddHours(-24)) break;
                 FileLaps fl = LapStore.Peek(fi.FullName);
-                if (fl == null) { pending = true; return null; }
-                if (fl.Laps.Count > 0) return fi.FullName;
+                if (fl == null) { if (shortNewest != null) break; pending = true; return null; }
+                if (fl.Laps.Count == 0) continue;
+                if (first == null) first = fi.FullName;
+                if (Abandoned(fl)) continue;
+                if (fl.Laps.Count >= LastMinLaps) return fi.FullName;
+                if (shortNewest == null) { shortNewest = fi.FullName; newestStart = Stamp(fi); }
             }
-            return null;
+            return shortNewest ?? first;
+        }
+
+        // the lap-store side of Fmt.abandoned (format.js): no lap past lap 1 with a time of iRacing's, and one lap at most
+        public static bool Abandoned(FileLaps fl)
+        {
+            if (fl == null) return true;
+            if (fl.Laps.Count > 1) return false;
+            foreach (LapRec l in fl.Laps) if (l.N > 1 && l.Time > 0 && l.Why != "no-time") return false;
+            return true;
         }
 
         // ================================================================================ the cache
@@ -206,16 +225,18 @@ namespace IRDash
                 int looked = 0;
                 foreach (FileInfo fi in NewestFirst())
                 {
-                    if (++looked > 8) break;
+                    if (++looked > 30) break;            // P3: a race behind a dozen short restarts (3 Dec: 12 files)
                     if (Writing(fi)) { LookAgainLater(); continue; }
                     if (Career.OnlineOnly(fi)) continue;
                     Check();
                     FileLaps fl = LapStore.ForFile(fi.FullName);
                     Check();
-                    if (fl == null || fl.Laps.Count == 0) continue;
-                    if (Cached(fi.FullName) == null) BuildNow(fi.FullName);
-                    break;
+                    if (fl == null || fl.Laps.Count == 0 || Abandoned(fl)) continue;
+                    if (fl.Laps.Count >= LastMinLaps) break;      // P3: Last() can stop here; shorter newer files are worked out above
                 }
+                // the one Last() picks (an abandoned restart passed over, a race preferred over a shorter newer try)
+                bool p; string pick = Last(out p);
+                if (pick != null && Cached(pick) == null) { Check(); BuildNow(pick); }
                 Bump();
             }
             catch (JobYield) { Jobs.Again("review last", LastJob); }
@@ -866,7 +887,14 @@ namespace IRDash
                 foreach (LapTrace lt in countedTr) if (!SameLap(lt, rf)) compare.Add(lt);
                 if (compare.Count == 0 && counted == 0)
                 {
-                    LapTrace q = null; foreach (LapTrace lt in traces) if ((lt.Clean || lt.Skip == "off") && (q == null || lt.Time < q.Time)) q = lt;
+                    // P3 (item 1): lap 1 (a standing start, an out-lap) is the subject only when no flying lap has a trace
+                    LapTrace q = null; bool qFly = false;
+                    foreach (LapTrace lt in traces)
+                    {
+                        if (!(lt.Clean || lt.Skip == "off")) continue;
+                        bool fly = lt.Lap > 1;
+                        if (q == null || (fly && !qFly) || (fly == qFly && lt.Time < q.Time)) { q = lt; qFly = fly; }
+                    }
                     if (q != null && !SameLap(q, rf)) compare.Add(q);
                 }
             }
@@ -1042,7 +1070,8 @@ namespace IRDash
         {
             StringBuilder sb = new StringBuilder(8000);
             sb.Append("{\"sig\":").Append(Json_.S(sig)).Append(",\"units\":").Append(Json_.S(imperial ? "mph" : "km/h")).Append(",\"best\":").Append(best != null ? best.N.ToString(Inv) : "null");
-            sb.Append(",\"defs\":{\"brakeM\":\"brake over 10 %, metres from the line\",\"minSpeed\":\"the lowest speed in the corner\",\"pickupM\":\"throttle over 90 % after the apex, metres from the line\",\"time\":\"seconds from the corner's start to its end\"}");
+            // P3 (findings-pass-3 item 7): the column labels, never sentences (the guide holds the definitions; copy-lint scans these)
+            sb.Append(",\"defs\":{\"brakeM\":\"BRAKE POINT\",\"minSpeed\":\"MIN SPEED\",\"pickupM\":\"THROTTLE ON\",\"time\":\"TIME\"}");
             sb.Append(",\"laps\":[");
             bool first = true;
             foreach (LapTrace lt in traces)

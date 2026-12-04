@@ -13,8 +13,14 @@
 .rc .tab { min-height: 72px; padding: 0 28px; background: none; border: 2px solid var(--line); border-radius: 36px; font-size: var(--t-body); color: var(--ink-2);
   font-weight: 600; letter-spacing: var(--track); text-transform: uppercase;
   transition: background var(--fast) var(--ease), color var(--fast) var(--ease), border-color var(--fast) var(--ease); }
-.rc .tab:hover, .rc .tab:focus-visible { border-color: var(--ink); color: var(--ink); }
-.rc .tab.on { background: var(--raise); border-color: var(--ink); color: var(--ink); }
+/* P3 (findings-pass-3 item 17): selected = an ink fill with black text; focus = the frame (a 3 px ink ring outside the pill), so
+   the two never look alike */
+.rc .tab:hover { border-color: var(--ink); color: var(--ink); }
+.rc .tab:focus-visible { outline: 3px solid var(--ink); outline-offset: 4px; color: var(--ink); }
+.rc .tab.on { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+/* ON YOUTUBE on a card: an --ink-2 word with a green dot (the filled green block is the OUT chip's look) */
+.rc .c-top .share.yt { display: inline-flex; align-items: center; gap: 10px; color: var(--ink-2); }
+.rc .c-top .share.yt .ydot { flex: none; width: 16px; height: 16px; border-radius: 50%; background: var(--gain); }
 .rc .bar .btn { font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; }
 .rc #selBtn { margin-left: auto; min-width: 168px; }
 .rc .sel .count { min-width: 200px; font-size: var(--t-read); font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; color: var(--ink); }

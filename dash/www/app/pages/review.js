@@ -34,8 +34,9 @@ export function cornerName(c) {
   const base = m ? 'Turn ' + m[1] + m[2].toLowerCase() : label || (c.n ? 'Turn ' + c.n : name);
   return base + (name && name.toLowerCase() !== base.toLowerCase() ? DOT + name : '');
 }
-// seconds lost, in thousandths (the label says TIME LOST, so no unit): 0.31 -> "0.310"
-export function secs(x) { return num(x) ? window.Fmt.gap(Math.abs(x)).replace(/^\+/, '') : ''; }      // Fmt's thousandths, no sign (S1)
+// seconds lost, in thousandths with the loss's sign: 0.31 -> "+0.310". P3 (findings-pass-3 item 8): the same +0.374 in --loss on
+// the card, the race corners, the bar and WATCH's caption (the deck's rvSecs follows in D5)
+export function secs(x) { return num(x) ? '+' + window.Fmt.gap(Math.abs(x)).replace(/^[+−-]/, '') : ''; }      // Fmt's thousandths (S1)
 // a race pace in thousandths (1000x F1: one decimal is not how racing is): 94.1 -> "1:34.100"; none -> ''
 export function lap1(s) { return num(s) && s > 0 ? window.Fmt.lap(s) : ''; }
 // local day, as the shell's header writes it: "Thu 13 Nov" (long) or "6 Nov" (short)
@@ -239,7 +240,7 @@ const R = {
       '<div class="rv-main"><section class="rv-map" aria-label="Track map"><div class="map-host"></div>' + R.mapKey(j, noLap) + '</section>' +
       '<section class="rv-right">' + (noLap ? R.noLap() : race ? R.story(race, s.result, subjN) : R.cardsHtml(cards, j, subjN)) + '</section></div>' +
       (noLap ? '' :
-        '<footer class="rv-bottom"><div class="plan-box">' + (plan.length ? '<p class="plan">' + plan.map((t, i) => '<span class="' + (i === 0 ? 'pl-k' : i === plan.length - 1 && /^\d/.test(t) ? 'pl-v' : 'pl-t') + '">' + esc(t) + '</span>').join(' ') + '</p>' : '') +
+        '<footer class="rv-bottom"><div class="plan-box">' + (plan.length ? '<p class="plan">' + plan.map((t, i) => '<span class="' + (i === 0 ? 'pl-k' : i === plan.length - 1 && /^\+?\d/.test(t) ? 'pl-v' : 'pl-t') + '">' + esc(t) + '</span>').join(' ') + '</p>' : '') +
         '<p class="ref">' + esc(refLine(s.ref, F)) + '</p></div><div class="acts">' +
         '<button type="button" class="btn laps">Laps</button>' +
         (subjN != null ? '<button type="button" class="btn gold show" data-n="' + esc(subjN) + '">Show ' + esc(cornerName({ label: subj.corner.label, n: subjN })) + '</button>' : '') +

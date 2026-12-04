@@ -193,7 +193,7 @@ namespace IRDash
             Ok("5. and the reference's rows", rrows.Length == rows.Length);
             { StringBuilder rb = new StringBuilder(); foreach (object r in rows) rb.Append(S(G(r, "label"))).Append("=").Append(S(G(r, "brakeM"))).Append(" "); Console.WriteLine("info lap 9 brake points (m from the line): " + rb); }
             Dictionary<string, object> defs = G(ct, "defs") as Dictionary<string, object>;
-            Ok("5. the four definitions, once", defs != null && defs.Count == 4 && S(G(defs, "brakeM")).StartsWith("brake over 10 %"));
+            Ok("5. the four column labels (P3: labels, never sentences)", defs != null && defs.Count == 4 && S(G(defs, "brakeM")) == "BRAKE POINT" && S(G(defs, "time")) == "TIME");
             string cj8 = Route("/api/review/corners", "id=" + Uri.EscapeDataString(Path.GetFileName(f12)) + "&lap=8&ref=9", out code);
             Ok("5. lap 8 against lap 9 of the same session", code == 200 && I(G(G(Obj(cj8), "lap"), "n")) == 8 && I(G(G(Obj(cj8), "ref"), "n")) == 9, Short(cj8));
             string labels12 = ""; foreach (object c in cards) { int n = I(G(G(c, "corner"), "n")); foreach (object r in rows) if (I(G(r, "n")) == n && S(G(r, "label")) != S(G(G(c, "corner"), "label"))) labels12 = "card " + n + " label differs"; }

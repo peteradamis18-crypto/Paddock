@@ -154,7 +154,10 @@ window.__run = async () => {
     if (st === 'race-owned' || st === 'race-notowned') {
       const n = window.__fx.official.next, nt = Date.parse(n.t);
       ok('1. H2/P2 ' + st + ': 55 minutes before: GREEN FLAG IN 55 MIN, TODAY ' + M.localTime(nt) + ' under it; the clock keeps the ring off (over 30 min) and has no readout', txt('.now .lbl') === 'Green flag in' && txt('.now .nx.big .v') === '55MIN' && txt('.now .nx.big .when') === 'TODAY ' + M.localTime(nt) && lastSet().readout === null && lastSet().ring === null, txt('.now') + ' ' + JSON.stringify(lastSet()));
-      if (st === 'race-owned') ok('1. H2 a race he owns: the button is DRIVE with the race\'s car and track short under it (' + F.carShort(n.car) + DOT + F.trackShort(n.track) + '), 28 characters at most', label() === 'Drive' && txt('.rig .one span') === F.carShort(n.car) + DOT + F.trackShort(n.track) && txt('.rig .one span').length <= 28 && one().dataset.mode === 'race' && one().dataset.car === n.car, one().textContent);
+      if (st === 'race-owned') {
+        ok('1. H2/P3 a race he owns: the button is DRIVE and its line says it will practise: PRACTICE · ' + F.carShort(n.car) + DOT + F.trackShort(n.track) + ' (car and track 28 characters at most)', label() === 'Drive' && txt('.rig .one span') === 'Practice' + DOT + F.carShort(n.car) + DOT + F.trackShort(n.track) && txt('.rig .one span').length <= 28 + ('Practice' + DOT).length && one().dataset.mode === 'race' && one().dataset.car === n.car, one().textContent);
+        { const sp = q('.rig .one span'); ok('1. P3 the DRIVE line fits the button on one line (nothing cut)', !!sp && sp.scrollWidth <= sp.clientWidth + 1 && sp.getBoundingClientRect().right <= one().getBoundingClientRect().right && sp.getClientRects().length === 1, sp && sp.scrollWidth + '/' + sp.clientWidth); }
+      }
       else ok('1. H2 a race he does not own: the button is DRIVE AGAIN with his last car and track (GR86 · Road Atlanta)', label() === 'Drive again' && txt('.rig .one span') === 'GR86' + DOT + 'Road Atlanta' && one().dataset.mode === 'again', one().textContent);
       window.__req.length = 0; one().click(); await sleep(50);
       ok('1. H2 ' + st + ': the press is one call, mddrive (irdash decides; the deck\'s DRIVE key asks the same pick)', sends().join(' ') === '/api/do?c=mddrive', sends().join(' '));

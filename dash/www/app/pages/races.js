@@ -128,7 +128,8 @@ function cardHtml(r, on, selecting) {
     (selecting ? ' aria-pressed="' + on + '"' : '') + '>' + picHtml(r) +
     (selecting ? '<i class="tick"></i>' : '') +
     '<span class="c-top"><span class="when">' + esc(whenLabel(r.startMs)) + (r.kept ? DOT + 'Kept' : '') + '</span>' +
-      (sl ? '<span class="share ' + chipCls(sl.cls) + ' ' + sl.cls + '">' + esc(sl.t) + '</span>' : '') + '</span>' +
+      // P3 (findings-pass-3 item 17): ON YOUTUBE is a quiet word with a green dot, not the OUT chip's filled block
+      (sl ? (isShared(r) ? '<span class="share yt"><i class="ydot"></i>' + esc(sl.t) + '</span>' : '<span class="share ' + chipCls(sl.cls) + ' ' + sl.cls + '">' + esc(sl.t) + '</span>') : '') + '</span>' +
     resultHtml(r) +
     '<span class="lap">' + lapHtml(r) + '</span>' +
     '<span class="c-foot"><span class="where">' + esc(Fmt.trackShort(r.track)) + (r.car ? DOT + esc(carShort(r.car)) : '') + '</span>' +
