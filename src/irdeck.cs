@@ -850,6 +850,22 @@ namespace IRDeck
             return GoUi();
         }
 
+        // O1: instead of a fixed sleep before GO looks for the Drive button: look every 250 ms and go on as soon as the button has been seen
+        // on two looks in a row (DeckRules.DriveReady; never before 1 s, at most maxMs). Never clicks: CmdGo does the press.
+        static void WaitDriveButton(string tag, int maxMs)
+        {
+            Stopwatch sw = Stopwatch.StartNew(); int inRow = 0;
+            while (true)
+            {
+                int ms = (int)sw.ElapsedMilliseconds;
+                if (DeckRules.DriveReady(ms, inRow, maxMs)) { if (ms < maxMs) Log(tag + ": the Drive button showed after " + ms + " ms"); return; }
+                Thread.Sleep(250);
+                int gx, gy, bw; bool g = false;
+                try { g = FindGreen(out gx, out gy, out bw); } catch { }
+                inRow = g ? inRow + 1 : 0;
+            }
+        }
+
         // The UI half of GO: launch an open Test Drive dialog, or press a join/start button if one is showing.
         static int GoUi()
         {
@@ -866,7 +882,7 @@ namespace IRDeck
                 // a race is launching: wait for the sim, then get in the car
                 for (int i = 0; i < 480 && !SessionActive(); i++) Thread.Sleep(500);
                 if (!SessionActive()) { Log("go: the session didn't load - check the iRacing UI for an error"); return 1; }
-                Thread.Sleep(3000);
+                WaitDriveButton("go", 3000);   // O1: was a fixed 3 s sleep
                 return CmdGo();
             }
             // setup wizards (AI race and others): Continue steps forward; press DRIVE again on the last step
@@ -1258,6 +1274,8 @@ namespace IRDeck
             if (fixedPlace && green) { s = LoadScale(); green = false; System.Drawing.Rectangle sa = SimArea(); cy = sa.Y + (int)Math.Round(48 * s); }
             int dx = which < 0 ? o[0] : o[2], dy = which < 0 ? o[1] : o[3];
             EnsureBar(cx, cy, s);
+            // O1: wait for the bar to be ready (its button lit) before clicking - a click in the first seconds after the car stops did not land
+            if (!fixedPlace) WaitBarReady(tag, ref cx, ref cy, ref s, ref green, cx + (int)Math.Round(dx * s), cy + (int)Math.Round(dy * s));
             ShotSim(tag + "-bar");
             SaveSimArea("last-" + tag + "-bar");   // always: what the screen showed at the click (2026-10-24: two RESTARTs failed and nothing showed why)
             // never click unless iRacing really is in front (a click at the bar's place on any other window does nothing, or worse)
@@ -1352,7 +1370,7 @@ namespace IRDeck
                 // 2026-10-24 20:44 and 20:49: Prev was clicked but the sim never asked "Restart Session?" - the click did not land, so there
                 // was no second press to make. A click the sim did not answer cannot restart anything, so it is safe to click again:
                 // up to 3 clicks, the second measured from the screen's fixed place. A click that brought up the question is never repeated.
-                int seen = ConfirmDialogs(restarted, 4000, "restartrace");
+                int seen = ConfirmDialogs(restarted, DeckRules.ConfirmWaitMs, "restartrace");
                 for (int k = 2; k <= 3 && seen == 0 && !restarted(); k++)
                 {
                     Log("restartrace: the sim never asked to confirm - the click did not land - clicking Prev again (" + k + " of 3)");
@@ -1365,7 +1383,7 @@ namespace IRDeck
                 if (!restarted()) { Log("restartrace: the session did not start over (screen saved to " + SaveSimArea("fail-restartrace") + ")"); SayNo("Restart did not happen"); return 1; }
                 Log("restartrace: the session started over");
                 Say("ok", "Session restarted");   // J1: at once, before getting in (which can take 40 s)
-                Thread.Sleep(2500);
+                WaitDriveButton("restartrace", 2500);   // O1: was a fixed 2.5 s sleep
                 rc = CmdGo();
             }
             else

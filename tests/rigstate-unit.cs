@@ -112,6 +112,22 @@ namespace IRDash
             Tick(61); RigState.Refuse("mdfindcar");
             Check("a minute later: one more", Log.Lines.Count == 2);
 
+            Console.WriteLine("5. O1: the minute after the sim closes is quiet (Rig Doctor makes no alarm then)");
+            Set(true, true, false, true, null);
+            Check("driving: not 'just closed'", !RigState.JustClosed);
+            Set(false, false, false, true, null);          // iRacing disconnected (Set moves the clock 3 s)
+            Check("3 s after the session ended: just closed", RigState.JustClosed);
+            Set(false, false, false, false, null);         // the sim program went
+            Tick(50);
+            Check("56 s after the session ended, 53 s after the sim went: still just closed", RigState.JustClosed);
+            Tick(10);
+            Check("63 s after the sim went: no longer (the Doctor looks again)", !RigState.JustClosed);
+            DateTime t0 = new DateTime(2026, 12, 2, 20, 11, 20, DateTimeKind.Utc);
+            Check("the rule: the session ended 1 s ago (2026-12-02 20:11:21, the false alarm) -> closed within 60 s", RigState.ClosedWithin(t0.AddSeconds(1), false, t0, true, DateTime.MinValue, 60));
+            Check("the rule: the sim went 59 s ago -> yes; 60 s ago -> no", RigState.ClosedWithin(t0.AddSeconds(59), false, DateTime.MinValue, false, t0, 60) && !RigState.ClosedWithin(t0.AddSeconds(60), false, DateTime.MinValue, false, t0, 60));
+            Check("the rule: never connected and never a sim (irdash just started) -> not closed", !RigState.ClosedWithin(t0, false, DateTime.MinValue, false, DateTime.MinValue, 60));
+            Check("the rule: a session that came ON 5 s ago is not a close", !RigState.ClosedWithin(t0.AddSeconds(5), true, t0, true, t0, 60));
+
             Console.WriteLine(pass + " passed, " + fail + " failed.");
             return fail == 0 ? 0 : 1;
         }

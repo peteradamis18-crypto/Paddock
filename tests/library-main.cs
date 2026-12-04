@@ -123,6 +123,7 @@ namespace IRDash
                 if (want(9)) ShareChain();
                 if (want(10)) Positions();
                 if (want(11)) Results();
+                if (want(12)) OldBlips();
             }
             catch (Exception ex) { Ok("the harness ran without an exception", false, ex.ToString()); }
             Console.WriteLine("DONE");
@@ -272,6 +273,28 @@ namespace IRDash
             Ok("3. floor: then the oldest unkept practice goes (pOld), and it stops at 50 GB (pNewer stays)", Gone("pOld") && In(Sess, "pNewer"));
             Ok("3. floor: a race is never removed", In(Sess, "rOld"));
             DiskFrom(500, 1000, true);
+        }
+
+        // O1 (live 2026-12-03 21:00: "SESSION 0 LAPS · 20:37" on HOME, "P12 /12 = 0x BEST –" on RACES): the blips already in the library
+        // go to the trash at start-up; a session with a counted lap keeps its card even with no result
+        static void OldBlips()
+        {
+            Console.WriteLine("-- 12. old blips to the trash at start-up (O1)");
+            Clean(); DiskFrom(500, 1000, true);
+            Fix(Sess, "blip-race", "Race", now - 30 * 60000, 55, 1000, false, Lap(1, 5, 50, false, false), "", now - 2 * 60000);        // the start lap, not counted: P12 /12 = 0x
+            Fix(Sess, "blip-plain", "Practice", now - 25 * 60000, 40, 1000, false, "", "", now - 2 * 60000);                           // SESSION 0 LAPS
+            Fix(Sess, "short-lap", "Practice", now - 20 * 60000, 80, 1000, false, Lap(1, 2, 75.5, true, false), "", now - 2 * 60000);   // one counted lap, no result
+            Fix(Sess, "real", "Race", now - 10 * 60000, 900, (long)(1 * Gb), false, RaceLaps(), "", now - 2 * 60000);
+            Fix(Saved, "blip-kept", "Practice", now - 40 * 60000, 30, 1000, true, "", "", now - 2 * 60000);                          // kept by hand: never touched
+            Reload();
+            int n = Library.PurgeBlips();
+            Ok("12. two blips moved (returns 2)", n == 2, "" + n);
+            Ok("12. the 55 s race with only its uncounted start lap and the 40 s practice with no lap are in the trash (14 days to bring back)", In(Trash, "blip-race") && In(Trash, "blip-plain") && !File.Exists(Path.Combine(Sess, "blip-race.mp4")));
+            Ok("12. an 80 s session with one counted lap keeps its card", In(Sess, "short-lap"));
+            Ok("12. the real race stays, and a kept blip stays", In(Sess, "real") && In(Saved, "blip-kept"));
+            bool listed = false; foreach (RaceInfo r in SessionIndex.All()) if (r.Id == "blip-race" || r.Id == "blip-plain") listed = true;
+            Ok("12. neither page's list (the index) shows them any more", !listed);
+            Ok("12. a second start-up finds nothing more", Library.PurgeBlips() == 0);
         }
 
         static void FreeUp()

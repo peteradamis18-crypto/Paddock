@@ -113,6 +113,48 @@ namespace IRDeck
             return ok >= 5;
         }
 
+        // O1: the Prev / Next glyph at (gx, gy): how many bright pixels (the white arrow) and a coarse picture of it (to see it stop changing).
+        static void GlyphLook(int gx, int gy, double s, out int bright, out long sig)
+        {
+            bright = 0; sig = 0;
+            int r = Math.Max(8, (int)Math.Round(16 * s));
+            using (Bitmap bmp = new Bitmap(r * 2, r * 2, PixelFormat.Format32bppArgb))
+            {
+                using (Graphics g = Graphics.FromImage(bmp)) g.CopyFromScreen(gx - r, gy - r, 0, 0, new Size(r * 2, r * 2));
+                for (int y = 0; y < r * 2; y += 2) for (int x = 0; x < r * 2; x += 2)
+                {
+                    Color c = bmp.GetPixel(x, y); int l = (c.R * 3 + c.G * 6 + c.B) / 10;
+                    if (l > 170) bright++;
+                    sig = sig * 31 + (l >> 5);
+                }
+            }
+        }
+
+        // O1: wait (250 ms looks, at most DeckRules.BarReadyMaxMs) until the session bar is ready: its coloured button shows, or the bar is on
+        // screen with the Prev / Next glyph lit and unchanged for 1 s. Never clicks; the mouse stays where EnsureBar left it.
+        static void WaitBarReady(string tag, ref int cx, ref int cy, ref double s, ref bool coloured, int gx, int gy)
+        {
+            Stopwatch sw = Stopwatch.StartNew(); long lastSig = 0; int stableMs = 0, lastMs = 0;
+            while (true)
+            {
+                int bright; long sig;
+                try { GlyphLook(gx, gy, s, out bright, out sig); } catch { bright = 0; sig = 0; }
+                int now = (int)sw.ElapsedMilliseconds;
+                stableMs = sig != 0 && sig == lastSig ? stableMs + (now - lastMs) : 0;
+                lastSig = sig; lastMs = now;
+                bool vis = false; try { vis = BarVisible(cx, cy, s); } catch { }
+                string d = DeckRules.BarReady(coloured, vis, bright >= 12, stableMs, now);
+                if (d == "click") { Log(tag + ": the bar was ready after " + now + " ms (" + (coloured ? "coloured button" : "button lit, steady 1 s") + ")"); return; }
+                if (d == "late") { Log(tag + ": the bar was not ready after " + (now / 1000) + " s (glyph " + bright + " bright, bar " + (vis ? "on screen" : "not seen") + ") - clicking anyway"); return; }
+                // the bar hides itself when the mouse stays still for a few seconds: a 4 px wiggle over its middle keeps it up (as EnsureBar)
+                Native.SetCursorPos(cx + ((now / 250) % 2 == 0 ? 0 : 4), cy + 10);
+                Thread.Sleep(250);
+                int ax, ay; double asc; bool col;
+                BarAnchor(out ax, out ay, out asc, out col);
+                if (col) { cx = ax; cy = ay; s = asc; coloured = true; }
+            }
+        }
+
         // Moves the mouse over the bar until it shows (or 3 s pass). Never clicks.
         static void EnsureBar(int cx, int cy, double s)
         {

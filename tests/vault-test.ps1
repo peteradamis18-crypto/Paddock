@@ -352,16 +352,20 @@ $st = J '/vault'
 Check 'the status counts the clip and its size, and says the NVIDIA settings were only read (Instant Replay is off on this PC today)' ($st.withVideo -ge 1 -and $st.clipBytes -gt 10000 -and $st.nvidia.hotkey -eq 'Alt+F10' -and $st.nvidia.found -eq $true)
 
 Section '8. the budget'
-$st = J '/vault'; $keepersBefore = $st.keepers; $vsize = $st.usedBytes
+$st = J '/vault'; $keepersBefore = $st.keepers
 $null = J "/vault/edit?id=$($cm2[0].id)&star=0"
+# O1: the budget counts only what may go (not keepers): a little under that is "a little over the budget"
+$vsize = (J '/vault').removableBytes
 $null = J "/vault/test/prune?bytes=$($vsize - 1000)"
 $l10 = J '/vault/list'
 Check 'a little over the budget: the oldest unstarred clip goes first (its video file too); recent laps, the starred clip and all keepers stay' (@($l10.moments | Where-Object { $_.id -eq $cm2[0].id }).Count -eq 0 -and @($l10.moments | Where-Object { $_.id -eq $cid }).Count -eq 1 -and @($l10.moments | Where-Object { $_.keeper }).Count -eq $keepersBefore -and @($l10.moments | Where-Object { -not $_.keeper -and $_.kind -ne 'clip' }).Count -ge 1)
 Check 'the removed clip''s file is gone from vault\clips' (-not (Test-Path (Join-Path $l10.root $cm2[0].video)))
 $pr = J '/vault/test/prune?bytes=1'
 $l9 = J '/vault/list'
-Check 'over a tiny budget every unstarred item goes and every keeper stays (keepers are never deleted)' (@($l9.moments | Where-Object { $_.keeper }).Count -eq $keepersBefore -and @($l9.moments | Where-Object { -not $_.keeper }).Count -eq 0)
-Check 'the message says the keepers alone are over the budget' ($pr.message -match 'keepers alone')
+Check 'over a tiny budget every unstarred item that holds a file goes and every keeper stays (keepers are never deleted; O1: an item with no file frees nothing, so it stays)' (@($l9.moments | Where-Object { $_.keeper }).Count -eq $keepersBefore -and @($l9.moments | Where-Object { -not $_.keeper -and ($_.video -or $_.thumb) }).Count -eq 0)
+Check 'O1: the message says the keepers are outside the budget, and nothing removable is left' ($pr.message -match 'keepers are outside the budget' -and [long]$pr.removable -le 1)
+$pr2 = J '/vault/test/prune?bytes=1'
+Check 'O1: a second pass with nothing left to remove removes nothing and says so (no log line, no save)' ($pr2.message -eq 'within the budget' -or $pr2.message -eq 'nothing could go')
 Check 'the starred clip survived the prune (a starred item is a keeper)' (@($l9.moments | Where-Object { $_.id -eq $cid }).Count -eq 1)
 $null = J '/vault/test/prune'
 
