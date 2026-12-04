@@ -348,3 +348,10 @@ best, the 30 s reel floor, °F in review.cs; health all ok). Live pictures 22:20
 replay 156/32 (drift from the new add-on screens, with the fixer), mydrive 46/8 (the AI RACE screen's search and pick: the fixer
 looks whether it is drift or a real bug before Peter meets it), phone 266/1 (F2's sound commands, drift). Finder pass 3 started
 22:20 on the deployed product.
+
+22:30 Wave 4's tests on main: timefmt, clock, design-lint, guide-lint, racelive, map 127/0, race-page 358/0, home 294/0,
+races-page 138/0, review-card 208/0, review-progress 48/0, rig 297/0 (copy-lint-offtrack and library finishing). The fixer merged
+(006fd0a): replay, commentary and phone were drift from the new add-on screens (commentary 146/0, replay part 2 73/0);
+mydrive-test section 3 (iRacing's own Test Drive search through `irdeck mydrive find`) is NOT drift: four live checks failed
+on the rig, so DRIVE's pick of the next race's car may stop at CHOOSING CAR; it is first on the away-time live list with
+friends-live, replay part 1, phone-test and a scripted RESTART.
