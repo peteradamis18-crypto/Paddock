@@ -668,7 +668,7 @@ try {
   $null = Cdp-Eval @'
 (() => {
   const race = { ok: true, race: true, id: 's20261012-120000-1',
-    meta: { track: 'Road Atlanta', config: 'Full Course', type: 'Race', startMs: 1674300000000 },
+    meta: { track: 'Lime Rock Park', trackName: 'LIMEROCK 2019 GP', config: 'Grand Prix', type: 'Race', startMs: 1674300000000 },
     result: { finishPosition: 3, startPosition: 7, classPosition: 3, iratingChange: 12, gapToWinner: 4.2, incidents: 2, cleanLaps: 8, totalLaps: 10 },
     positionByLap: [{ lap: 1, position: 7 }, { lap: 2, position: 6 }, { lap: 3, position: 5 }, { lap: 4, position: 4 }, { lap: 5, position: 3 }],
     pace: { hisBest: 83.328, classBest: 82.289, hisMedian: 84.275, classMedian: 85.949, top5: 82.700, n: 20 },
@@ -703,6 +703,16 @@ try {
   Start-Sleep -Milliseconds 300
   $txt = [string](Cdp-Eval "document.getElementById('main').innerText")
   Check 'the same result, pace, position-by-lap, corner and incident numbers as the top screen are on the phone' ($txt -match 'P3' -and $txt -match '1:23\.328' -and $txt -match 'Position by lap' -and $txt -match 'Lap 1\s+P7' -and $txt -match 'Lap 2\s+P6' -and $txt -match 'Lap 5\s+P3' -and $txt -match 'T10a' -and $txt -match 'Lap 8' -and $txt -match '2x')
+  # W8-P (findings-pass-6 item 4): the race card reads as one thing
+  $lbls = Cdp-Json "Array.from(document.querySelectorAll('#main .card > .lbl')).map(e => e.textContent.trim().toUpperCase())"
+  $big = [string](Cdp-Eval "document.querySelector('#main .big2').textContent.trim()")
+  Check "W8-P the track is named as REVIEW names it, not by iRacing's raw id ('$big')" ($big -eq ('Lime Rock Park ' + [char]0xB7 + ' Grand Prix') -and $big -notmatch 'LIMEROCK')
+  $cfgIn = Cdp-Eval "(() => { const m = { track: 'Lime Rock Park GP', config: 'GP', type: 'Race' }; PhoneApp.db.data.meta = m; PhoneApp.render(); const t = document.querySelector('#main .big2').textContent.trim(); PhoneApp.db.data.meta = { track: 'Lime Rock Park', trackName: 'LIMEROCK 2019 GP', config: 'Grand Prix', type: 'Race', startMs: 1674300000000 }; PhoneApp.render(); return t; })()"
+  Check "W8-P a layout the track name already holds is not repeated ('$cfgIn')" ($cfgIn -eq 'Lime Rock Park GP')
+  Check "W8-P no label is used twice in a row, and none is the word RACE twice ($($lbls -join ','))" (@(0..($lbls.Count - 2) | Where-Object { $lbls[$_] -eq $lbls[$_ + 1] }).Count -eq 0 -and @($lbls | Where-Object { $_ -eq 'RACE' }).Count -le 1)
+  Check 'W8-P CLASS P3 is dropped when it only repeats the result P3 (one class), GAP TO P1 and CLEAN LAPS stay' ($txt -notmatch 'CLASS\s*P3' -and $txt -match 'GAP TO P1' -and $txt -match 'CLEAN LAPS')
+  $multi = [string](Cdp-Eval "(() => { PhoneApp.db.data.result.classPosition = 1; PhoneApp.render(); const t = document.getElementById('main').innerText; PhoneApp.db.data.result.classPosition = 3; PhoneApp.render(); return t; })()")
+  Check 'W8-P a multiclass race (class P1, overall P3) keeps its CLASS row' ($multi -match 'CLASS\s*P1')
   Check 'the phone omits redundant Actions and unhelpful No debrief copy' ($txt -notmatch 'Actions|No debrief')
   $btns = Cdp-Json "Array.from(document.querySelectorAll('#main [data-db]')).map(b => ({ db: b.dataset.db, id: b.dataset.dbid, label: b.textContent.trim() }))"
   Check 'P5 (findings-pass-5 item 7): two one-press buttons, SAVE and SHARE (no COSWORTH, no DEEP DIVE on the phone)' ($btns.Count -eq 2 -and (($btns | ForEach-Object { $_.db }) -join ',') -eq 'save,share' -and (($btns | ForEach-Object { $_.label }) -join ',') -eq 'SAVE,SHARE') (($btns | ForEach-Object { $_.label }) -join ',')

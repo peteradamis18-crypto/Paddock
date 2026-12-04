@@ -239,6 +239,28 @@ window.__run = async () => {
     }
   }
 
+  // ---------------- W8-P (findings-pass-6 idea 2): an AI weekend's one line under the gold button ----------------
+  {
+    const realPick = H.pick;
+    // the pick as W8-D's AGAIN gives it (mode aiagain, car and track, no line of its own); until it lands pick() cannot make one
+    const aiPick = () => ({ drive: true, mode: 'aiagain', label: 'Again', car: 'Toyota GR86', track: 'Lime Rock Park', busy: 'Choosing car' });
+    const lineNow = async () => { H.drawButton(); await sleep(300); return txt('.rig .one span'); };
+    await use('ai-again'); H.pick = aiPick; H.aiAsk = 0; H.ai = null; H.aiKey = '';
+    let l = await lineNow();
+    ok('W8-P an AI weekend: GR86 · Lime Rock · Low · 12 Cars · 15 Laps (the pick, the saved level, the pick\'s cars and laps), in that order', l === 'GR86' + DOT + 'Lime Rock' + DOT + 'low' + DOT + '12 cars' + DOT + '15 laps', l);
+    ok('W8-P the line is in capitals on screen and fits the button', getComputedStyle(q('.rig .one span')).textTransform === 'uppercase' && q('.rig .one span').scrollWidth <= q('.rig .one').clientWidth, q('.rig .one span').scrollWidth + '/' + q('.rig .one').clientWidth);
+    ok('W8-P the line takes one /ailevel read, not one per redraw', window.__req.filter(u => u === '/ailevel').length === 1, window.__req.filter(u => u === '/ailevel').length);
+    await use('ai-again', fx => { delete fx.state.mydrive.pick.cars; delete fx.state.mydrive.pick.laps; fx.ailevel = { ready: true, mode: 'range', level: 'low', min: 25, max: 50 }; }); H.pick = aiPick; H.aiAsk = 0; H.ai = null; H.aiKey = '';
+    l = await lineNow();
+    ok('W8-P a pick without cars or laps, a skill range: they are left out, the range stands in for the level (GR86 · Lime Rock · 25-50)', l === 'GR86' + DOT + 'Lime Rock' + DOT + '25-50', l);
+    await use('ai-again', fx => { delete fx.state.mydrive.pick.cars; delete fx.state.mydrive.pick.laps; delete fx.ailevel; }); H.pick = aiPick; H.aiAsk = 0; H.ai = null; H.aiKey = '';
+    l = await lineNow();
+    ok('W8-P no /ailevel answer: car and track only, nothing guessed', l === 'GR86' + DOT + 'Lime Rock', l);
+    H.pick = realPick; H.aiAsk = 0;
+    await use('rig-on-idle');
+    ok('W8-P the ordinary DRIVE AGAIN keeps its own line and never asks /ailevel', txt('.rig .one span') === 'GR86' + DOT + 'Road Atlanta' && !window.__req.includes('/ailevel'), txt('.rig .one span'));
+  }
+
   // ---------------- P2 (findings-live-2 items 1, 4, 16): MY RACES with real data ----------------
   const blipAt = window.__now0 - 1200000, abAt = window.__now0 - 600000, pAt = window.__now0 - 2400000;
   await use('rig-on-idle', fx => {
@@ -516,9 +538,11 @@ Src 'P2: MY RACES filters with Fmt.abandoned and laps >= 1, and writes every tim
 
 # ---------------- one picture per state ----------------
 Section 'pictures'
-foreach ($s in 'rig-off', 'rig-on-idle', 'race-soon', 'session-garage', 'offline', 'kids', 'after-drive', 'after-race-pb', 'after-race-noresult', 'after-practice', 'rig-problem', 'pb-here', 'drive-loading', 'drive-failed', 'race-owned', 'race-notowned', 'flag-lights-off', 'night-found') {
+foreach ($s in 'rig-off', 'rig-on-idle', 'race-soon', 'session-garage', 'offline', 'kids', 'after-drive', 'after-race-pb', 'after-race-noresult', 'after-practice', 'rig-problem', 'pb-here', 'drive-loading', 'drive-failed', 'race-owned', 'race-notowned', 'flag-lights-off', 'night-found', 'ai-again') {
   $png = Join-Path $shots "home-$s.png"; Remove-Item $png -ErrorAction SilentlyContinue
-  $u = Page "s-$s" $s ''
+  # W8-P: the AI weekend's button is drawn with the pick W8-D's AGAIN will make (pick() here cannot make one yet)
+  $aiRun = if ($s -eq 'ai-again') { "<script type=`"module`">setTimeout(() => { const H = window.__M.Home; H.pick = () => ({ drive: true, mode: 'aiagain', label: 'Again', car: 'Toyota GR86', track: 'Lime Rock Park', busy: 'Choosing car' }); H.drawButton(); }, 1200);</script>" } else { '' }
+  $u = Page "s-$s" $s $aiRun
   $p = Start-Process -FilePath $chrome -ArgumentList ($common + @('--virtual-time-budget=3000', "--screenshot=$png", $u)) -NoNewWindow -PassThru -Wait -RedirectStandardError "$tmp\err-$s.txt" -RedirectStandardOutput "$tmp\so-$s.txt"
   if (Test-Path $png) { $pass++; "  ok    picture: $png" } else { $fail++; "  FAIL  no picture for $s" }
 }

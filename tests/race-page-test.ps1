@@ -623,6 +623,25 @@ try {
   $l = & $edit "r.rel[4].trend = -0.38; r.rel[4].catch = 99"
   ok "R8 5. a car behind that would only close after the flag (99 laps, 34 to go): no CAUGHT ('$((& $cxOf 4).t)')" ((& $cxOf 4).t -eq '')
   $l = Show 'pitcall'
+  # W8-P (findings-pass-6 idea 1): a triangle after the gap to the car right ahead and right behind: up = closing, down = opening; green when
+  # that is good for him (closing on the car ahead, the car behind falling back), red when not; nothing under 0.05 s a lap; no column moves
+  $tri = { param($i) Cdp-Json "(() => { const row = document.querySelectorAll('#bRows .rr')[$i], g = row.querySelector('.gp'), a = getComputedStyle(g, '::after'), r = g.getBoundingClientRect(), rr = row.getBoundingClientRect(); return { c: g.className, shown: a.content !== 'none' && a.content !== 'normal', bb: a.borderBottomColor, bt: a.borderTopColor, gl: r.left, gr: r.right, tx: g.textContent, out: r.right + 2 + 16 - rr.right }; })()" }
+  $t2 = & $tri 2; $t4 = & $tri 4; $t1 = & $tri 1
+  ok "W8-P gap trend: both gaps closing (-0.214, -0.380 s a lap): an up triangle after each, green on the car ahead (he catches it), red on the car behind (it catches him) ('$($t2.c)' / '$($t4.c)')" ($t2.c -match '\btup\b' -and $t2.shown -and $t2.bb -eq $l.tok.gain -and $t4.c -match '\btup\b' -and $t4.shown -and $t4.bb -eq $l.tok.loss)
+  ok "W8-P gap trend: only the two rows beside him carry one ('$($t1.c)'), and the triangle sits inside the row ($([math]::Round($t2.out, 1)) px spare)" ($t1.c -notmatch 'tup|tdn' -and -not $t1.shown -and $t2.out -le 0 -and $t4.out -le 0)
+  $l = & $edit "r.rel[2].trend = 0.2; r.rel[2].catch = null; r.rel[4].trend = 0.2; r.rel[4].catch = null"
+  $d2 = & $tri 2; $d4 = & $tri 4
+  ok "W8-P gap trend: both gaps opening: a down triangle, red on the car ahead (it pulls away), green on the car behind ('$($d2.c)' / '$($d4.c)')" ($d2.c -match '\btdn\b' -and $d2.bt -eq $l.tok.loss -and $d4.c -match '\btdn\b' -and $d4.bt -eq $l.tok.gain)
+  ok "W8-P gap trend: no column moves (the gap cell keeps its left and right edges, the number its place): $($t2.gl)-$($t2.gr) / $($d2.gl)-$($d2.gr)" ([math]::Abs($t2.gl - $d2.gl) -lt 0.5 -and [math]::Abs($t2.gr - $d2.gr) -lt 0.5 -and $t2.tx -eq $d2.tx -and [math]::Abs($t4.gl - $d4.gl) -lt 0.5)
+  $l = & $edit "r.rel[2].trend = 0.03; r.rel[4].trend = -0.04"
+  $q2 = & $tri 2; $q4 = & $tri 4
+  ok "W8-P gap trend: a change under 0.05 s a lap draws nothing ('$($q2.c)' / '$($q4.c)')" ($q2.c -notmatch 'tup|tdn' -and -not $q2.shown -and $q4.c -notmatch 'tup|tdn' -and -not $q4.shown)
+  $l = & $edit "delete r.rel[2].trend; delete r.rel[4].trend"
+  $q2 = & $tri 2
+  ok "W8-P gap trend: an irdash without a trend: nothing drawn ('$($q2.c)')" ($q2.c -notmatch 'tup|tdn' -and -not $q2.shown)
+  $l = & $edit "r.rel[2].trend = -0.3; r.rel[4].trend = 0.3"
+  Shot 'gap-trend'
+  $l = Show 'pitcall'
   # card R8 (item 15): the last five laps on their own line under the sectors, 30 px, 16 px gaps, oldest on the left
   $five = Cdp-Json "[].map.call(document.querySelectorAll('#dSec .clk.five .lv'), e => { const r = e.getBoundingClientRect(); return { t: e.textContent, c: getComputedStyle(e).color, fs: parseFloat(getComputedStyle(e).fontSize), l: r.left, r: r.right, top: r.top, b: r.bottom }; })"; $five = @($five | ForEach-Object { $_ })
   $secB = [double](Cdp-Eval "Math.max(...[].map.call(document.querySelectorAll('#dSec .sc:not(.clk)'), e => e.getBoundingClientRect().bottom))")

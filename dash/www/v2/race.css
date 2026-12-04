@@ -111,7 +111,15 @@ body { background: var(--bg); }
 .rr .nm { color: var(--ink-2); }
 .rr .lt { text-align: right; color: var(--ink); }
 /* the live gap on the lap time's baseline, a step bigger, not a shout (overlays.md, relative) */
-.rr .gp { text-align: right; font-size: 32px; font-weight: 600; color: var(--ink); }
+.rr .gp { text-align: right; font-size: 32px; font-weight: 600; color: var(--ink); position: relative; }
+/* W8-P gap trend: a triangle just right of the gap, drawn in the row's right padding so no column and no number moves; up = the gap
+   closes, down = it opens; green when that is good for him (closing on the car ahead, the car behind falling back), red when not */
+.rr .gp.tup::after, .rr .gp.tdn::after { content: ""; position: absolute; left: 100%; top: 50%; margin: -9px 0 0 2px; width: 0; height: 0;
+  border-left: 8px solid transparent; border-right: 8px solid transparent; }
+.rr .gp.tup::after { border-bottom: 14px solid var(--gain); }
+.rr .gp.tdn::after { border-top: 14px solid var(--gain); }
+.rr .gp.tup.bad::after { border-bottom-color: var(--loss); }
+.rr .gp.tdn.bad::after { border-top-color: var(--loss); }
 .rr.me { background: var(--gold-wash); box-shadow: inset 4px 0 0 var(--gold); }
 .rr.me .p, .rr.me .nm { color: var(--gold); font-weight: 600; }
 /* F3 on the position, the plate and the name only (card R7, findings-live-2 item 12: the times keep their timing colours), red a lap
