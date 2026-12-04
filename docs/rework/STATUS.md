@@ -273,3 +273,12 @@ penalty chips, marks, strip, fixtures), S1 (shell: RESTARTING not "press HOME", 
 over every screen, 72 px targets, one chip look, a contract test against the old irdash), D4 (REVIEW deck screen, RIG press fixes,
 RACES one key per race, DRIVE countdown, add-on 1.11.0), F2 (phone and Friends to the standard), O1 (operations from the logs)
 in PLAN section 8; five builders in worktrees from 20:55. Still waiting for the sim to go off to deploy wave 2.
+
+20:59-21:01 WAVE 2 DEPLOYED (Peter: "keep going, don't stop, I'm done on the sim"): dash\build.ps1 20:59:13 (irdash built and
+restarted, /health ok), build-irdeck 20:59:23 (40 of 40 key copies), add-on 1.10.0 installed and running 20:59:36, deck-refresh
+20:59:45 (QUIT 5, MAIN 31, MORE 5 keys; pages kept whole 3 of 3; "deck is whole"). Live pictures at 21:00 from the server
+(docs/rework/1000x/live-home/-review/-rig-2026-12-03-2100.png): HOME shows GREEN FLAG IN 14:17 for the 21:15 GR86 race at Road
+America and DRIVE · GR86 · Road America (the one pick works live), MY RACES with results, RIG READY 7/7; RIG with the switches,
+NIGHT CHECK 03:00 · OK, DISK and YOUTUBE rows; RACES nine cards with real thumbnails. Two live defects sent to the wave-3
+builders: REVIEW shows a named corner twice ("Left Hook · Left Hook", to S1) and the pages list blip sessions ("SESSION 0 LAPS",
+"P12 /12 = 0x BEST –", to O1). The guarded test set runs on the deployed main (started 21:00).
