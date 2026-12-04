@@ -364,3 +364,9 @@ through an optional state field), the Doctor and the phone's "last" use Review.L
 key moves, the deck tests): items 4 and 10, MORE gone (THANKS on MAIN (7,2), LOCK on the QUIT page), pass-4 leftovers 11 (the
 track name on one key, no blank third) and 6 (OFFICIAL's face in HOME's form), the SHOW number drawn from the region the test
 reads with the picture part of the check. USER-GUIDE line 6 follows.
+
+**Follow-ups found during wave 7 (not yet carded):** `build-irdeck.ps1 -NoDeploy` writes `%TEMP%\ird` from every checkout and
+worktree, and five tests load it (airace, deck-behaviour, deck-screens, deckguard, deckpower): a per-checkout build folder
+(`<repo>\.build\ird`, ignored) with those tests following. A1's live rehearsal (`irdeck-cli airace start --rehearse`, then
+`--rehearse --car "Toyota GR86" --track "Lime Rock Park" --layout "Grand Prix"` for the wizard path) waits for a moment with the
+display on and Peter away ten minutes: with the screens off iRacing's web UI ignores most presses.
