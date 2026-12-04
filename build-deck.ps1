@@ -1,9 +1,9 @@
-# Builds the "iRacing GT3" Stream Deck XL profile from deck\layout.json (W3-4: the ONE layout; PLAN 4.6): the pages LEAVE, MAIN and
+# Builds the "iRacing GT3" Stream Deck XL profile from deck\layout.json (W3-4: the ONE layout; PLAN 4.6): the pages QUIT, MAIN and
 # MORE, one small exe per command key in .\keys (each looks up its command in keys\keys.map), and the key pictures made by
 # tools\deck-render.ps1 (deck\render.html, the same drawing as the add-on: deck\keyart.js). Nothing is drawn here any more.
 #   powershell -ExecutionPolicy Bypass -File build-deck.ps1             (Stream Deck must be closed; the lead runs tools\deck-refresh.ps1)
 #   powershell -ExecutionPolicy Bypass -File build-deck.ps1 -Preview    (renders the pictures into deck\ and writes %TEMP%\PaddockPreview-*:
-#                                                                         MAIN.png, MORE.png, LEAVE.png, layout.tsv, keys.map; touches nothing else)
+#                                                                         MAIN.png, MORE.png, QUIT.png, layout.tsv, keys.map; touches nothing else)
 # A key whose add-on action is not in the INSTALLED add-on is left off the real deck (a key for an action that is not installed is
 # dead, and Stream Deck may drop a page with one): run tools\addon-update.ps1 first, then this.
 param([switch]$Preview, [switch]$NoRender)
@@ -59,7 +59,7 @@ if (-not $Preview) {
   $dev = (Get-Content "$profDir\manifest.json" -Raw | ConvertFrom-Json).Device
   $oldPages = @(Get-ChildItem "$profDir\Profiles" -Directory -ErrorAction SilentlyContinue)   # removed only after the new pages are written
 }
-$ids = @{ MAIN = G; MORE = G; LEAVE = G }
+$ids = @{}; foreach ($p in $L.pageOrder) { $ids[$p] = G }   # one id per page of layout.json (D3: the LEAVE page is QUIT now)
 # One line per key, written next to the pictures in -Preview: page, col, row, line 1, line 2, kind, what it does.
 # tests\keys-test.ps1 and tests\deck-layout-test.ps1 read it.
 $layout = New-Object Collections.Generic.List[string]
@@ -89,7 +89,7 @@ function Write-Page($name) {
         Plugin = [ordered]@{ Name = 'Paddock'; UUID = $uuid; Version = $plugVer }
         Resources = $null; Settings = $settings; State = 0; States = @($state); UUID = $what }
     } elseif ($a.page) {
-      # Stream Deck's built-in page switching (the pages are LEAVE, MAIN, MORE: MORE = next, LEAVE = previous)
+      # Stream Deck's built-in page switching (the pages are QUIT, MAIN, MORE: MORE = next, QUIT = previous)
       $what = $a.page; $kind = 'page'
       $pn = if ($a.page -eq 'next') { 'Next Page' } else { 'Previous Page' }
       $act = [ordered]@{ ActionID = (G); LinkedTitle = $true; Name = $pn; Resources = $null; Settings = [ordered]@{}; State = 0; States = @($state); UUID = "com.elgato.streamdeck.page.$($a.page)" }
@@ -108,7 +108,7 @@ foreach ($x in @($L.phoneOnly)) { if ($x.exe) { $null = Lnk $x.exe $x.args } }
 if ($Preview) {
   [IO.File]::WriteAllLines((Join-Path $previewRun 'layout.tsv'), [string[]]$layout, $u8)
   [IO.File]::WriteAllLines((Join-Path $previewRun 'keys.map'), [string[]]($keyMap.Keys | ForEach-Object { "$_=$($keyMap[$_])" }), $u8)
-  "preview written to $previewRun (pictures: deck\preview-MAIN.png, deck\preview-MORE.png, deck\preview-LEAVE.png)"; return
+  "preview written to $previewRun (pictures: deck\preview-MAIN.png, deck\preview-MORE.png, deck\preview-QUIT.png)"; return
 }
 [IO.File]::WriteAllLines((Join-Path $keys 'keys.map'), [string[]]($keyMap.Keys | ForEach-Object { "$_=$($keyMap[$_])" }), $u8)
 # remove key exes from older layouts that no longer have a key

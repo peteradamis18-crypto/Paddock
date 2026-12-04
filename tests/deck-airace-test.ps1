@@ -4,7 +4,7 @@
 #   1. car / track / level / START on one page, EXIT at 7,3 (the only key that leaves), all 32 keys drawn
 #   2. nothing is sent until START: opening, the level keys and the picks never start a drive; START sends one ailevel start
 #   3. the level: LOW / MEDIUM / HIGH lit from /ailevel, a press lights at once and a doubled press is one request; a range shows as RANGE
-#   4. kids mode: KIDS MODE IS ON, nothing sent; irdash refuses START while the kids lock is on (W3-4 review)
+#   4. kids mode: KIDS MODE ON, nothing sent; irdash refuses START while the kids lock is on (W3-4 review)
 #   5. a doubled press right after the deck changes page lands on nothing (SOUND, OVERLAYS, FRIENDS, START, the opener itself)
 #   6. in a session: the driving keys, EXIT still at 7,3; irdash not answering
 #   5. words on the 3 x 2 START tile (and every multi-key tile) sit inside one key each
@@ -113,7 +113,7 @@ try {
   Fx '/ailevel' "m.kids = true"
   ClearApis
   Deaf; Js "MyDrive.lvlAt = 0; __sd.pressOpener('mydrive')" 1500
-  Check 'kids lock on: the screen says KIDS MODE IS ON, the only key is EXIT' ((Reg 0 0).t -eq 'KIDS MODE IS ON' -and (Invoke-DeckJs $page "MyDrive.regions.filter(r => r.act && r.act !== 'exit').length") -eq 0)
+  Check 'kids lock on: the screen says KIDS MODE ON, the only key is EXIT' ((Reg 0 0).t -eq 'KIDS MODE ON' -and (Invoke-DeckJs $page "MyDrive.regions.filter(r => r.act && r.act !== 'exit').length") -eq 0)
   $null = Sheet 'kids'
   Press 4 1 300; Press 1 2 300
   Check 'pressing where START and LOW were sends nothing' ((Starts).Count -eq 0 -and @(Apis | Where-Object { $_ -match 'c=ailevel' }).Count -eq 0) ((Apis) -join ' ')
@@ -122,7 +122,7 @@ try {
   $null = Invoke-DeckJs $page "(() => { __sd.apiReply = p => /c=ailevel&a=start/.test(p) ? 'kids' : 'ok'; return 1; })()"
   Deaf; Js "MyDrive.lvlAt = 0; __sd.pressOpener('mydrive')" 1500
   ClearApis; Press 4 1 1000
-  Check 'kids turned on after the screen opened: irdash answers kids to START, the screen stays and says KIDS MODE IS ON' ((Cur) -eq 'RigMyDrive' -and (Reg 0 0).t -eq 'KIDS MODE IS ON')
+  Check 'kids turned on after the screen opened: irdash answers kids to START, the screen stays and says KIDS MODE ON' ((Cur) -eq 'RigMyDrive' -and (Reg 0 0).t -eq 'KIDS MODE ON')
   $null = Invoke-DeckJs $page "(() => { __sd.apiReply = null; return 1; })()"
   Press 7 3 700
   $dg = [IO.File]::ReadAllText((Join-Path $root 'src\deckguard.cs')); $ird = [IO.File]::ReadAllText((Join-Path $root 'dash\src\irdash.cs'))
@@ -166,7 +166,7 @@ try {
   Section '7. irdash not answering'
   Js "__sd.cfg.fakeFetch = false; window.fetch = (u, o) => new Promise((res, rej) => { if (o && o.signal) o.signal.addEventListener('abort', () => rej(new Error('aborted'))); })" 100
   Deaf; Js "__sd.pressOpener('mydrive')" 3500
-  Check 'a hung irdash: DASHBOARD NOT ANSWERING on the keys, EXIT at 7,3 still leaves' ((Invoke-DeckJs $page 'MyDrive.offline') -eq $true)
+  Check 'a hung irdash: DASH OFFLINE on the keys, EXIT at 7,3 still leaves' ((Invoke-DeckJs $page 'MyDrive.offline') -eq $true)
   Start-Sleep -Milliseconds 300
   Press 7 3 700
   Check '... and EXIT took the deck back to your own keys' ((Cur) -eq 'main')

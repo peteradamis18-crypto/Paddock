@@ -83,7 +83,7 @@ try {
   }
   Check 'five columns (game, spotter, music, speakers, buttkicker): + / - step 10, MUTE flips that one' ($bad.Count -eq 0)
   $x = (Reg 'Sound' 0 0).x | ConvertFrom-Json; Check 'the top key of GAME carries its name and level (70 %, not muted)' ($x[0] -eq 'GAME' -and $x[1] -eq $true -and $x[2] -eq 70 -and $x[3] -eq $false)
-  $r = Reg 'Sound' 5 0; Check 'the banner says which device is in use (Realtek USB2.0 Audio), not the Windows default' ($r.t -eq 'SOUND' -and $r.s -eq 'PLAYING ON REALTEK USB2.0 AUDIO')
+  $r = Reg 'Sound' 5 0; Check 'the banner says which device is in use (Realtek USB2.0 Audio), not the Windows default' ($r.t -eq 'SOUND' -and $r.s -eq 'ON REALTEK USB2.0 AUDIO')
   $r = Reg 'Sound' 5 2; Check 'the Windows default device (the ButtKicker here) is shown, never changed' ($r.t -eq 'WINDOWS DEFAULT' -and $r.s -eq 'BUTTKICKER PRO' -and -not $r.a)
   $r1 = Reg 'Sound' 5 1; $r2 = Reg 'Sound' 6 1; $r3 = Reg 'Sound' 7 1; Check 'presets RACE / CRUISE / NIGHT, none gold when the levels match none' ($r1.t -eq 'RACE' -and $r1.g -eq 'race' -and $r2.t -eq 'CRUISE' -and $r3.t -eq 'NIGHT' -and $r3.g -eq 'night' -and $r1.st -eq '' -and $r2.st -eq '' -and $r3.st -eq '')
   $acts = (Invoke-DeckJs $page "Array.from(new Set(Sound.regions.map(r => r.act).filter(Boolean))).sort().join(',')")
@@ -303,9 +303,9 @@ if (Test-Path "$tdir\t.exe") {
 ''; '6. the two keys-test warnings are gone'
 $plug = [IO.File]::ReadAllText((Join-Path $root 'deck-intro\plugin.html'))
 Check 'MY DRIVE no longer has the dim AI RACE / coming later tile (W3-4: AI RACE is the folded screen itself now; its START key says AI RACE)' (-not ($plug -match "add\(\d+, \d+, \d+, \d+, 'AI RACE'") -and -not ($plug -match 'coming later'))
-Check 'the PHOTO key''s long line is short now' (-not $plug.Contains('SWITCH ON IN IRACING SETTINGS') -and $plug.Contains("'PHOTO', 'TURN ON IN IRACING'"))
+Check 'the PHOTO key''s long line is short now' (-not $plug.Contains('SWITCH ON IN IRACING SETTINGS') -and $plug.Contains("'PHOTO', 'OFF IN IRACING'"))
 $inst = [IO.File]::ReadAllText((Join-Path $root 'deck-intro\install.ps1'))
-Check 'install.ps1 has a higher version than 1.6.1.0 and bundles the RigSound profile with its action; the ANALYSIS screen is gone (W3-4 review)' ($inst -match "\`$ver = '1\.([7-9]|\d\d)\.\d+\.\d+'" -and -not $inst.Contains("Build-Profile 'RigAnalysis'") -and -not $inst.Contains('$uuid.analysis') -and $inst.Contains("Build-Profile 'RigSound' 'sound'") -and $inst.Contains('$uuid.sound'))
+Check 'install.ps1 has a higher version than 1.6.1.0 (three parts like 1.10.0 or four like 1.9.5.1) and bundles the RigSound profile with its action; the ANALYSIS screen is gone (W3-4 review)' ($inst -match "\`$ver = '1\.([7-9]|\d\d)\.\d+(\.\d+)?'" -and -not $inst.Contains("Build-Profile 'RigAnalysis'") -and -not $inst.Contains('$uuid.analysis') -and $inst.Contains("Build-Profile 'RigSound' 'sound'") -and $inst.Contains('$uuid.sound'))
 
 ''
 "$pass passed, $fail failed. Pictures in $shots"

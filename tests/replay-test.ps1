@@ -329,11 +329,11 @@ try {
   Check 'it asked for the RigReplay profile' ((Invoke-DeckJs $page '__sd.cur') -eq 'RigReplay')
   $r = Reg 7 0; Check 'LIVE says BACK TO NOW (green, pressable) while replaying' ($r.t -eq 'LIVE' -and $r.s -eq 'BACK TO NOW' -and $r.a -eq 'rplive' -and $r.st -eq 'go')
   $r = Reg 3 1; Check 'PLAY / PAUSE says PAUSE while playing' ($r.t -eq 'PAUSE' -and $r.a -eq 'rpplay')
-  $r = Reg 2 1; Check 'REWIND says what a tap does (x1 back)' ($r.t -eq 'REWIND' -and $r.s -match 'TAP FOR' -and $r.a -eq 'rprew')
-  $r = Reg 4 1; Check 'FAST says what a tap does (x2)' ($r.t -eq 'FAST' -and $r.s -match 'TAP FOR' -and $r.a -eq 'rpfast')
+  $r = Reg 2 1; Check 'REWIND says what a tap does (x1 back)' ($r.t -eq 'REWIND' -and $r.s -match '^\S+ .1 BACK$' -and $r.a -eq 'rprew')
+  $r = Reg 4 1; Check 'FAST says what a tap does (x2)' ($r.t -eq 'FAST' -and $r.s -match '^\S+ .2$' -and $r.a -eq 'rpfast')
   $r = Reg 3 3; Check 'COCKPIT exists and is not chosen; TV is gold (the camera is TV1)' ($r.st -eq '' -and (Reg 2 3).st -eq 'sel')
-  $r = Reg 0 3; Check 'the camera keys show the camera name TV1 and "VIEW 3 OF 11"' ($r.t -eq 'TV1' -and $r.s -eq 'VIEW 3 OF 11' -and $r.a -eq 'cam')
-  $r = Reg 6 0; Check 'SESSION says what a tap does (PRACTICE next)' ($r.t -eq 'SESSION' -and $r.s -eq 'TAP FOR PRACTICE')
+  $r = Reg 0 3; Check 'the camera keys show the camera name TV1 and "VIEW 3/11" (D3)' ($r.t -eq 'TV1' -and $r.s -eq 'VIEW 3/11' -and $r.a -eq 'cam')
+  $r = Reg 6 0; Check 'SESSION says what a tap does (PRACTICE next)' ($r.t -eq 'SESSION' -and $r.s -eq 'TO PRACTICE')
   $r = Reg 7 2; Check 'MY LAST INCIDENT is there' ($r.t -eq 'MY LAST INCIDENT' -and $r.a -eq 'rpmyinc')
   Check 'the strip (timeline) is five keys wide and pressable' ((Invoke-DeckJs $page "Replay.regions.some(r => r.c === 1 && r.r === 0 && r.w === 5 && r.act === 'rpjump')") -eq $true)
   Check 'opening REPLAY wrote a timing line' (@((Invoke-DeckJs $page '__sd.perfLines()') | Where-Object { $_ -match 'perf replay open' }).Count -ge 1)
@@ -372,12 +372,12 @@ try {
   $null = Sheet 'rp-deck-paused'
   Req 3 1 'c=rpplay' 'PLAY (paused)'
   Use 'fast'
-  $r = Reg 4 1; Check 'x4 fast forward: FAST is gold and says what a tap does (x8)' ($r.st -eq 'sel' -and $r.s -match 'TAP FOR .8')
+  $r = Reg 4 1; Check 'x4 fast forward: FAST is gold and says what a tap does (x8)' ($r.st -eq 'sel' -and $r.s -match '^\S+ .8$')
   $null = Sheet 'rp-deck-fast'
   Use 'rew'
-  $r = Reg 2 1; Check 'x2 rewind: REWIND is gold and says what a tap does (x4 back)' ($r.st -eq 'sel' -and $r.s -match 'TAP FOR .4 BACK')
+  $r = Reg 2 1; Check 'x2 rewind: REWIND is gold and says what a tap does (x4 back)' ($r.st -eq 'sel' -and $r.s -match '^\S+ .4 BACK$')
   Use 'slow'
-  $r = Reg 6 1; Check 'quarter speed: SLOW MO is gold and says what a tap does (the next step, not NORMAL yet)' ($r.st -eq 'sel' -and $r.s -match 'TAP FOR' -and $r.s -notmatch 'NORMAL')
+  $r = Reg 6 1; Check 'quarter speed: SLOW MO is gold and says what a tap does (the next step, not NORMAL yet)' ($r.st -eq 'sel' -and $r.s -match '^\S+ ' -and $r.s -notmatch 'NORMAL')
   $null = Sheet 'rp-deck-slow'
   Use 'live'
   $r = Reg 7 0; Check 'live: LIVE is gold and does nothing' ($r.st -eq 'sel' -and $null -eq $r.a)

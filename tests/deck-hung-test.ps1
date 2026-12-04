@@ -3,8 +3,8 @@
 # OFFLINE: a pretend irdash (a PowerShell HttpListener in a background job on a spare port, never 8199) that holds every request
 # open without an answer, until the test tells it to answer normally. The real add-on page runs in headless Chrome with the
 # pretend Stream Deck app (tests\deck-mock.js), pointed at that port. Nothing reaches the real irdash or Stream Deck.
-#   4. every add-on screen (all nine) says DASHBOARD NOT ANSWERING within 3 s, with EXIT at 7,3 (and EXIT works)
-#   2. the opener keys are normal before 3 failed ticks and grey after 3
+#   4. every add-on screen (all nine) says DASH OFFLINE within 3 s, with EXIT at 7,3 (and EXIT works)
+#   2. the opener keys are normal before 2 failed ticks and grey after 2 (D3: was 3)
 #   3. one good answer: the opener keys are back to normal
 # Pictures: tests\shots\rework\hung-*.png
 #   powershell -ExecutionPolicy Bypass -File tests\deck-hung-test.ps1
@@ -57,10 +57,10 @@ try {
   $null = Invoke-DeckJs $page "(() => { __sd.cfg.fakeFetch = false; __sd.connect(); return 1; })()"
   Start-Sleep -Milliseconds 800
   # the opener key's edge: gold = normal, grey = irdash not answering
-  # W3-4: an opener key is drawn by keyart.js from deck\layout.json; greyed = exactly the add-on's own grey picture of that key (NOT ANSWERING)
+  # W3-4: an opener key is drawn by keyart.js from deck\layout.json; greyed = exactly the add-on's own grey picture of that key (OFFLINE, D3)
   $edge = @'
 (async (ctx) => { const u = __sd.images[ctx]; if (!u) return 'none'; const s = Object.values(SCREENS).find(x => x.keys.has(ctx)); if (!s) return 'no screen';
-  return u === Health.greyPic(s.greyWord(ctx), 'NOT ANSWERING', s.openerSpec(ctx)) ? 'grey' : 'live'; })
+  return u === Health.greyPic(s.greyWord(ctx), 'OFFLINE', s.openerSpec(ctx)) ? 'grey' : 'live'; })
 '@
   function Edge($ctx) { Invoke-DeckJs $page "$edge('$ctx')" }
   function Cur { Invoke-DeckJs $page '__sd.cur' }
@@ -68,13 +68,13 @@ try {
   Assert-RigFree -Where '2. grey'
   ''; '2. opener keys after failed ticks'
   $waited = 0
-  while ((Invoke-DeckJs $page 'Health.failed') -lt 2 -and $waited -lt 30) { Start-Sleep -Milliseconds 250; $waited += 0.25 }
+  while ((Invoke-DeckJs $page 'Health.failed') -lt 1 -and $waited -lt 30) { Start-Sleep -Milliseconds 250; $waited += 0.25 }
   $f2 = Invoke-DeckJs $page 'Health.failed'
-  Check "after $f2 failed ticks the opener keys are not grey yet" ($f2 -ge 1 -and $f2 -lt 3 -and (Invoke-DeckJs $page 'Health.grey') -eq $false -and (Edge 'k-overlays') -ne 'grey') "edge $(Edge 'k-overlays')"
+  Check "after $f2 failed ticks the opener keys are not grey yet" ($f2 -ge 1 -and $f2 -lt 2 -and (Invoke-DeckJs $page 'Health.grey') -eq $false -and (Edge 'k-overlays') -ne 'grey') "edge $(Edge 'k-overlays')"
   while ((Invoke-DeckJs $page 'Health.grey') -ne $true -and $waited -lt 40) { Start-Sleep -Milliseconds 250; $waited += 0.25 }
   Start-Sleep -Milliseconds 300
   $f3 = Invoke-DeckJs $page 'Health.failed'
-  Check "after 3 failed ticks every opener key is grey (failed=$f3; OVERLAYS $(Edge 'k-overlays'), FRIENDS $(Edge 'k-friends'), SHUT DOWN $(Edge 'k-shutdown'))" ($f3 -eq 3 -and (Edge 'k-overlays') -eq 'grey' -and (Edge 'k-friends') -eq 'grey' -and (Edge 'k-mydrive') -eq 'grey' -and (Edge 'k-shutdown') -eq 'grey')
+  Check "after 2 failed ticks every opener key is grey (failed=$f3; OVERLAYS $(Edge 'k-overlays'), FRIENDS $(Edge 'k-friends'), SHUT DOWN $(Edge 'k-shutdown'))" ($f3 -eq 2 -and (Edge 'k-overlays') -eq 'grey' -and (Edge 'k-friends') -eq 'grey' -and (Edge 'k-mydrive') -eq 'grey' -and (Edge 'k-shutdown') -eq 'grey')
   $u = Invoke-DeckJs $page "__sd.images['k-overlays']"; if ($u) { Save-DataUrlPng $u (Join-Path $shots 'hung-opener-grey.png') }
 
   Assert-RigFree -Where '3. back'
@@ -102,7 +102,7 @@ try {
     while (((Get-Date) - $t0).TotalSeconds -lt 7) { if ((Invoke-DeckJs $page "$obj.offline") -eq $true) { $shownMs = [int]((Get-Date) - $t0).TotalMilliseconds; break }; Start-Sleep -Milliseconds 100 }
     Start-Sleep -Milliseconds 400
     $all = (Invoke-DeckJs $page "Object.keys($obj.tiles).length === 32 && Object.keys($obj.tiles).every(p => $obj.shown[p] === 'offline')") -eq $true
-    Check "$($key.ToUpper()) says DASHBOARD NOT ANSWERING on all 32 keys within 3 s of the press (took $shownMs ms)" ($shownMs -gt 0 -and $shownMs -le 3000 -and $all)
+    Check "$($key.ToUpper()) says DASH OFFLINE on all 32 keys within 3 s of the press (took $shownMs ms)" ($shownMs -gt 0 -and $shownMs -le 3000 -and $all)
     if ($key -eq 'sound') { $null = Save-DeckSheet $page (Join-Path $shots 'hung-screen-offline.png') }
     $null = Invoke-DeckJs $page "(async () => { __sd.pressTile(7, 3); await __sd.sleep(700); return 1; })()"
     Check "... and EXIT at 7,3 leaves it" ((Cur) -eq 'main') (Cur)

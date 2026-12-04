@@ -1,0 +1,195 @@
+# deck-polish-test.ps1 (D3, 2026-12-03): the add-on's finesse, in headless Chrome with the pretend Stream Deck app and a pretend irdash
+# (tests\deck-harness.ps1, tests\deck-mock.js). OFFLINE: nothing reaches the running irdash, Stream Deck or Windows.
+#   1. the type floor (deck.md 3.1): every word drawn on every add-on screen, from fixtures, is 16 px or more
+#   2. no sentences on the screens: the words are labels (upper case, a few words, no full stop), the offline screen too
+#   3. the toggle look (deck.md rule 8): ON = gold fill + a lit mark, OFF = a dark key with an outline; the toggles use it
+#   4. REPLAY: the two step keys have their own pictures (two triangles = a speed, a bar and a triangle = one frame)
+#   5. the startup animation is 3.5 s at most and the spaced "G R E E N" is gone
+#   6. lap times: Fmt's rule (thousandths, the rounding carries: 59.9996 is 1:00.000), from irdash's format.js when it loads, the same by hand
+#   7. the live keys VOL -, VOL +, SPOTTER: the level on the key, a press shows at once and sends the SOUND screen's command, a doubled press
+#      is one, a dead key (game not running) looks dead and answers on the top screen instead, irdash away = grey
+# Pictures: tests\shots\rework\d3-test-*.png
+#   powershell -ExecutionPolicy Bypass -File tests\deck-polish-test.ps1
+$ErrorActionPreference = 'Continue'
+$root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
+. (Join-Path $root 'tests\deck-harness.ps1')
+. (Join-Path $root 'tests\deck-fixtures.ps1')
+. (Join-Path $PSScriptRoot 'guard.ps1')
+Assert-RigFree
+try { [Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'BelowNormal' } catch { }
+$shots = Join-Path $root 'tests\shots\rework'; New-Item -ItemType Directory -Force $shots | Out-Null
+$pass = 0; $fail = 0
+function Check($what, $ok, $why) { if ($ok) { $script:pass++; "  ok    $what" } else { $script:fail++; "  FAIL  $what$(if ($why) { ' -> ' + $why })" } }
+'deck polish test (D3)'
+
+$snd = New-SoundFixture
+$md = New-MyDriveFixture; $md.choice.layout = 'Full Course'
+$fx = @{ '/guest' = @{}; '/overlays' = @{}; '/replay' = @{ ready = $false }; '/doctor' = @{}; '/showcase' = @{ seq = 0; play = $false; driving = $false }; '/mydrive' = @{ ready = $false }; '/sound' = $snd; '/ac' = @{ connected = $false } }
+$html = Join-Path $env:TEMP 'deck-polish-test-harness.html'
+$url = Build-DeckHarness (Join-Path $root 'deck-intro\plugin.html') $html
+# the live keys on the pretend main page (VOL -, VOL +, SPOTTER, as on MAIN); nothing reaches the real irdash
+$h = [IO.File]::ReadAllText($html).Replace("TILE.RigConfirm = 'confirm';", "TILE.RigConfirm = 'confirm'; OPEN.push(['k-voldown', 'com.peter.rigintro.live', 0, 0, { what: 'vol-down' }], ['k-volup', 'com.peter.rigintro.live', 1, 0, { what: 'vol-up' }], ['k-spotter', 'com.peter.rigintro.live', 2, 0, { what: 'spotter' }]);").Replace("return realFetch(url, opt);", "return Promise.resolve(new Response('{}', { headers: { 'Content-Type': 'application/json' } }));")
+Check 'the pretend deck has the three live keys and cannot reach the real irdash' ($h.Contains("'k-volup', 'com.peter.rigintro.live'") -and -not $h.Contains('return realFetch(url, opt);'))
+[IO.File]::WriteAllText($html, $h, (New-Object Text.UTF8Encoding($false)))
+$fmtFile = 'file:///' + ((Join-Path $root 'dash\www\app\lib\format.js') -replace '\\', '/')
+$sndJ = $snd | ConvertTo-Json -Depth 8 -Compress
+$mdJ = $md | ConvertTo-Json -Depth 8 -Compress
+
+$b = Start-DeckBrowser 10331
+try {
+  $page = New-DeckPage $b $url
+  Start-Sleep -Milliseconds 600
+  Start-DeckAddon $page $fx
+  Start-Sleep -Seconds 3
+  $null = Invoke-DeckJs $page @"
+(async () => {
+  try { await document.fonts.load('600 30px Bahnschrift'); } catch (e) { }
+  window.__apis = []; __sd.onApi = p => window.__apis.push(p);
+  const now = Date.now();
+  // every text drawn: its size, weight and words (canvas fillText / strokeText), while window.__rec is on
+  window.__texts = []; window.__rec = false;
+  for (const fn of ['fillText', 'strokeText']) { const o = CanvasRenderingContext2D.prototype[fn]; CanvasRenderingContext2D.prototype[fn] = function (t) { if (window.__rec && String(t).trim()) { const m = /(\d+)px/.exec(this.font); window.__texts.push({ t: String(t), px: m ? +m[1] : 0, f: this.font }); } return o.apply(this, arguments); }; }
+  window.__fx = {
+    friends: { drivers: ['PETER', 'SAM', 'ALEX'], driverId: 'peter', driver: 'Peter', car: { key: 'gt3', name: 'BMW M4 GT3' }, track: { key: 'rbr', name: 'Red Bull Ring' },
+      carList: [{ key: 'gt3', name: 'BMW M4 GT3', aids: 'abs tc' }, { key: 'mx5', name: 'MX-5 CUP', aids: '' }], trackList: [{ key: 'rbr', name: 'Red Bull Ring' }, { key: 'lag', name: 'Laguna Seca' }],
+      wheel: 'medium', line: true, coach: false, board: true, session: false, driving: false },
+    overlays: { widgets: [{ id: 'standings', name: 'STANDINGS', on: true, known: true }, { id: 'fuel', name: 'FUEL', on: false, known: true }, { id: 'radar', name: 'RADAR', on: false, known: false }],
+      presets: [{ id: 'race', name: 'RACE', match: true, exists: true }, { id: 'practice', name: 'PRACTICE', match: false, exists: true }], saveTo: 'race', running: true, onCount: 1,
+      delta: { on: true, ref: 'best' }, editing: false, driving: false, msg: '', msgAge: null },
+    mydrive: $mdJ,
+    replay: { ready: true, inSession: true, driving: false, live: false, mode: 'paused', raw: 0, session: { name: 'RACE', lap: 5, laps: 20, frac: 0.4, fromLive: 95, time: 600 },
+      watch: { idx: 3, pos: 4, num: '44', name: 'PETER' }, me: { idx: 3, num: '44' }, leader: { idx: 1, num: '7', name: 'SMITH' }, ahead: { pos: 3, num: '12' }, behind: { pos: 5, num: '9' },
+      nextSession: { name: 'QUALIFY' }, cars: [{ idx: 1, pos: 1, num: '7', name: 'SMITH' }, { idx: 3, pos: 4, num: '44', name: 'PETER', me: true }], multiClass: false,
+      camera: { group: 1, name: 'TV1', count: 3, camera: 1, tv: true, cockpit: true, chase: true, onTv: true, autoTv: true, uiHidden: false }, photo: { state: 'idle', capture: 1 } },
+    sound: $sndJ,
+    ac: { connected: true, read: true, on: true, room_f: 74, target_f: 72, mode: 2, fan: 60, auto: true, paused: false, off_below_f: 70, on_above_f: 76, busy: false },
+    races: { races: [ { id: 'a', track: 'Road Atlanta', car: 'BMW M4 GT3', startMs: now - 3600e3, sec: 2400, type: 'Race', isRace: true, laps: 20, best: 59.9996, state: { kind: 'none' }, thumb: false },
+      { id: 'b', track: 'Sebring International', car: 'BMW M4 GT3', startMs: now - 86400e3, sec: 1800, type: 'Race', isRace: true, laps: 14, best: 119.9996, state: { kind: 'failed', error: 'quota' }, thumb: false } ],
+      storage: { freeGb: 280 } }
+  };
+  // every screen state the test draws: [name, set-up]
+  window.__states = [
+    ['friends', () => { Friends.g = __fx.friends; Friends.kb = null; return Friends; }],
+    ['friends-session', () => { Friends.g = Object.assign({}, __fx.friends, { session: true, driving: true }); return Friends; }],
+    ['friends-keyboard', () => { Friends.g = __fx.friends; Friends.kb = 'SA'; return Friends; }],
+    ['overlays', () => { Overlays.o = __fx.overlays; return Overlays; }],
+    ['overlays-waiting', () => { Overlays.o = Object.assign({}, __fx.overlays, { waiting: true }); return Overlays; }],
+    ['mydrive', () => { MyDrive.m = __fx.mydrive; MyDrive.lvl = { ready: true, level: 'medium', mode: 'fixed', kids: false }; MyDrive.view = 'home'; return MyDrive; }],
+    ['mydrive-kids', () => { MyDrive.m = __fx.mydrive; MyDrive.lvl = { ready: true, level: 'medium', mode: 'fixed', kids: true }; MyDrive.view = 'home'; return MyDrive; }],
+    ['mydrive-starting', () => { MyDrive.m = Object.assign({}, __fx.mydrive, { busy: 'start', msg: 'LOADING' }); return MyDrive; }],
+    ['mydrive-session', () => { MyDrive.m = Object.assign({}, __fx.mydrive, { session: true, driving: true, current: { carShort: 'CORVETTE GT3', trackShort: 'ROAD ATLANTA', layout: 'Full Course', fav: false } }); return MyDrive; }],
+    ['replay-paused', () => { Replay.r = __fx.replay; Replay.pick = null; return Replay; }],
+    ['replay-playing', () => { Replay.r = Object.assign({}, __fx.replay, { mode: 'play', raw: 1 }); Replay.pick = null; return Replay; }],
+    ['replay-rewind', () => { Replay.r = Object.assign({}, __fx.replay, { mode: 'rewind', raw: -2 }); Replay.pick = null; return Replay; }],
+    ['replay-driving', () => { Replay.r = Object.assign({}, __fx.replay, { driving: true }); Replay.pick = null; return Replay; }],
+    ['replay-pick', () => { Replay.r = __fx.replay; Replay.pick = { page: 0 }; return Replay; }],
+    ['replay-saved', () => { Replay.r = Object.assign({}, __fx.replay, { inSession: false, replays: { count: 0, items: [] } }); Replay.pick = null; return Replay; }],
+    ['replay-photo-off', () => { Replay.r = Object.assign({}, __fx.replay, { photo: { state: 'idle', capture: 0 } }); Replay.pick = null; return Replay; }],
+    ['sound', () => { Sound.s = __fx.sound; Sound.local = {}; return Sound; }],
+    ['sound-notready', () => { Sound.s = { ready: false, off: true }; return Sound; }],
+    ['ac', () => { Ac.s = __fx.ac; return Ac; }],
+    ['ac-offline', () => { Ac.s = { connected: false, offline: true }; return Ac; }],
+    ['ac-notconnected', () => { Ac.s = { connected: false }; return Ac; }],
+    ['races', () => { Races.s = __fx.races; Races.sel = null; Races.ticks.clear(); Races.msg = null; return Races; }],
+    ['races-one', () => { Races.s = __fx.races; Races.sel = 'a'; return Races; }],
+    ['races-offline', () => { Races.s = { offline: true, races: [] }; Races.sel = null; return Races; }],
+    ['confirm', () => { Confirm.what = 'shutdown'; Confirm.sentAt = 0; Confirm.answer = ''; return Confirm; }],
+    ['confirm-kids', () => { Confirm.what = 'sleep'; Confirm.sentAt = performance.now(); Confirm.answer = 'kids'; return Confirm; }],
+    ['confirm-sent', () => { Confirm.what = 'lock'; Confirm.sentAt = performance.now(); Confirm.answer = ''; return Confirm; }],
+  ];
+  window.__draw = s => { s.regions = s.build(); s.dirty = true; s.drawCanvas(); for (const r of s.regions) if (r.key) KEYART.drawKey(s.tileCv.getContext('2d'), 0, 0, PX, r.key); return s.regions; };
+  return 1;
+})()
+"@
+
+  Assert-RigFree -Where '1. floor'
+  ''; '1. the type floor: 16 px or more for every word on every screen'
+  $r = Invoke-DeckJs $page "(() => { const out = []; for (const [n, f] of __states) { window.__texts = []; window.__rec = true; __draw(f()); window.__rec = false; const small = __texts.filter(x => x.px < 16).map(x => x.t + '@' + x.px); out.push({ n, count: __texts.length, small, words: [] }); } return out; })()"
+  foreach ($s in $r) { Check "$($s.n): $($s.count) words drawn, none under 16 px" ($s.count -gt 0 -and @($s.small).Count -eq 0 -and @($s.words).Count -eq 0) ((@($s.small) + @($s.words)) -join ', ') }
+  $off = Invoke-DeckJs $page "(() => { window.__texts = []; window.__rec = true; const s = Sound; s.tiles = { '0,0': 'X' }; s.shown = {}; s.showOffline(); window.__rec = false; s.tiles = {}; s.shown = {}; return __texts.map(x => x.t + '@' + x.px); })()"
+  Check "the offline screen: words only, 16 px or more ($(@($off) -join ', '))" (@($off).Count -ge 2 -and @($off | Where-Object { [int]($_ -split '@')[1] -lt 16 }).Count -eq 0 -and (@($off) -join ' ') -match 'OFFLINE')
+
+  Assert-RigFree -Where '2. sentences'
+  ''; '2. no sentences on the screens'
+  $w = Invoke-DeckJs $page "(() => { const out = []; for (const [n, f] of __states) { const R = __draw(f()); for (const r of R) for (const t of [r.text, r.sub]) if (t != null && String(t).trim()) out.push({ n, t: String(t) }); } return out; })()"
+  $allow = '^youtu\.be/'
+  $sent = @($w | Where-Object { $_.t -notmatch $allow -and ($_.t -cmatch '\b[a-z]{2,}\b' -or $_.t -match '[a-z]\.\s*$' -or ($_.t.Trim() -split '\s+').Count -gt 5) } | ForEach-Object { "$($_.n): $($_.t)" })
+  Check "every word on $(@($w).Count) keys is a label (upper case, five words at most, no full stop)" ($sent.Count -eq 0) ($sent -join ' | ')
+  $pl = [IO.File]::ReadAllText((Join-Path $root 'deck-intro\plugin.html'))
+  $gone = @('Wait a moment', 'Please wait', 'Unlock first', 'car must be stopped', 'One moment', 'Run Connect AC', 'Save one in the sim', "Open it from the sim", 'TAP TO RETRY', 'TURN ON IN IRACING', 'Press YES within', 'The dashboard did not take it', 'iRacing is closed first', 'up to date', 'for the car to stop', 'no output device found', 'LENGTH UNKNOWN') | Where-Object { $pl.Contains($_) }
+  Check 'the old sentences are gone from plugin.html' (@($gone).Count -eq 0) ($gone -join ' | ')
+
+  Assert-RigFree -Where '3. toggles'
+  ''; '3. the toggle look'
+  $t = Invoke-DeckJs $page "(() => ({ on: KEYART.STYLE.on, sel: KEYART.STYLE.sel, off: KEYART.STYLE.off, gold: KEYART.C.gold, ink: KEYART.C.goldInk }))()"
+  Check 'ON is a gold fill with dark words (it was gold words on a dark key); OFF is a dark key' ($t.on[0] -eq $t.gold -and $t.on[1] -eq $t.ink -and $t.off[0] -ne $t.gold)
+  $px = Invoke-DeckJs $page "(() => { const c = document.createElement('canvas'); c.width = c.height = 96; const g = c.getContext('2d'); const at = (x, y) => Array.from(g.getImageData(x, y, 1, 1).data.slice(0, 3)).join(','); const out = {}; for (const st of ['on', 'off', 'sel']) { g.fillStyle = '#000'; g.fillRect(0, 0, 96, 96); KEYART.drawRegion(g, { c: 0, r: 0, w: 1, h: 1, text: 'LINE', sub: 'ON', style: st }, 3, 3, 90, 90, false); out[st] = { mark: at(81, 15), edge: at(4, 48), mid: at(10, 48) }; } return out; })()"
+  Check "ON has a lit mark top-right ($($px.on.mark)) that the chosen look (sel) has not ($($px.sel.mark)); OFF has an outline ($($px.off.edge)) on a dark key ($($px.off.mid))" ($px.on.mark -ne $px.sel.mark -and $px.off.edge -ne $px.off.mid)
+  $tg = Invoke-DeckJs $page "(() => { const st = (s, c, r) => { const x = s.regions.find(q => c >= q.c && c < q.c + q.w && r >= q.r && r < q.r + q.h); return x ? x.style : ''; }; Overlays.o = __fx.overlays; __draw(Overlays); const ov = [st(Overlays, 0, 0), st(Overlays, 1, 0), st(Overlays, 2, 3)]; Friends.g = __fx.friends; Friends.kb = null; __draw(Friends); const fr = [st(Friends, 7, 0)]; Replay.r = __fx.replay; Replay.pick = null; __draw(Replay); const rp = [st(Replay, 5, 3), st(Replay, 6, 3)]; return { ov, fr, rp }; })()"
+  Check "the toggles use it: OVERLAYS on/off ($($tg.ov -join ', ')), FRIENDS LINE ($($tg.fr -join ', ')), REPLAY AUTO TV / HIDE UI ($($tg.rp -join ', '))" ((($tg.ov) -join ',') -eq 'on,off,on' -and (($tg.fr) -join ',') -eq 'on' -and (($tg.rp) -join ',') -eq 'on,off')
+
+  Assert-RigFree -Where '4. replay'
+  ''; '4. REPLAY: the step keys have their own pictures'
+  $st = Invoke-DeckJs $page "(() => { const pic = (s, c, r) => { const reg = s.regions.find(q => q.c === c && q.r === r); return { t: reg.text, s: reg.sub, x: reg.extra || '', png: s.encode(c + ',' + r) }; }; const out = {}; for (const [m, raw] of [['play', 1], ['paused', 0]]) { Replay.r = Object.assign({}, __fx.replay, { mode: m, raw }); Replay.pick = null; __draw(Replay); out[m] = [pic(Replay, 2, 1), pic(Replay, 4, 1)]; } return out; })()"
+  Check "playing: REWIND and FAST with a speed picture ($($st.play[0].x), $($st.play[1].x))" ($st.play[0].t -eq 'REWIND' -and $st.play[1].t -eq 'FAST' -and $st.play[0].x -match '^steprewind' -and $st.play[1].x -match '^stepfast')
+  Check "paused: one-frame steps with a frame picture ($($st.paused[0].x), $($st.paused[1].x))" ($st.paused[0].t -eq 'FRAME' -and $st.paused[1].t -eq 'FRAME' -and $st.paused[0].x -match '^stepframeback' -and $st.paused[1].x -match '^stepframeon')
+  Check 'the same key looks different (not only another word) when it changes job: 2,1 and 4,1 differ playing vs paused, and back vs on' ($st.play[0].png -ne $st.paused[0].png -and $st.play[1].png -ne $st.paused[1].png -and $st.paused[0].png -ne $st.paused[1].png -and $st.play[0].png -ne $st.play[1].png)
+  Check 'every step key still says what a tap does: REWIND / FAST name the next speed' ($st.play[0].s -match 'BACK' -and $st.play[1].s -match '2')
+
+  Assert-RigFree -Where '5. intro'
+  ''; '5. the startup animation'
+  $intro = Invoke-DeckJs $page "(() => { const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); window.__texts = []; window.__rec = true; for (let t = 0; t <= INTRO_S + 0.001; t += 0.05) draw(g, t); window.__rec = false; draw(g, INTRO_S - 0.01); const d = g.getImageData(0, 0, W, H).data; let lit = 0; for (let i = 0; i < d.length; i += 16) if (d[i] + d[i + 1] + d[i + 2] > 60) lit++; return { len: INTRO_S, words: [...new Set(__texts.map(x => x.t))], litEnd: lit / (d.length / 16) }; })()"
+  Check "the sequence is $($intro.len) s (3.5 at most; it was 7.2), and play() runs for INTRO_S" ($intro.len -le 3.5 -and $intro.len -gt 2 -and $pl -match 'const start = performance\.now\(\), length = INTRO_S;')
+  Check "no spaced G R E E N on the flag; the words drawn are $(@($intro.words) -join ', ')" (@($intro.words | Where-Object { $_ -match 'G R E E N' }).Count -eq 0 -and @($intro.words) -contains 'PETER')
+  Check "the last frame has faded to black ($([math]::Round($intro.litEnd * 100, 1)) % of the keys lit)" ($intro.litEnd -lt 0.05)
+  $f = @(); foreach ($tt in 0.3, 0.9, 1.5, 2.1, 2.7, 3.3) { $f += $tt }
+  $null = Invoke-DeckJs $page "(() => { const ts = [$($f -join ',')]; const cv = document.createElement('canvas'); cv.width = 3 * 778; cv.height = 2 * 394; const g = cv.getContext('2d'); g.fillStyle = '#333'; g.fillRect(0, 0, cv.width, cv.height); const fr = document.createElement('canvas'); fr.width = W; fr.height = H; ts.forEach((t, i) => { draw(fr.getContext('2d'), t); g.drawImage(fr, (i % 3) * 778 + 5, Math.floor(i / 3) * 394 + 5); }); window.__introPng = cv.toDataURL('image/png'); return 1; })()"
+  Save-DataUrlPng (Invoke-DeckJs $page 'window.__introPng') (Join-Path $shots 'd3-test-intro.png')
+
+  Assert-RigFree -Where '6. laps'
+  ''; '6. lap times'
+  $hand = Invoke-DeckJs $page "[59.9996, 119.9996, 93.8326, 23.4124, 0, -1, NaN].map(v => lapTimeHand(v))"
+  Check "by hand (irdash away): $(@($hand) -join ' ')" ((@($hand) -join ' ') -eq "1:00.000 2:00.000 1:33.833 0:23.412 $([char]0x2013) $([char]0x2013) $([char]0x2013)")
+  Check 'raceLap and fmtTime are gone; RACES BEST LAP and the record flash use lapTime' ($pl -notmatch 'const raceLap = ' -and $pl -notmatch 'const fmtTime = ' -and $pl -match 'lapTime\(race\.best\)' -and $pl -match "lapTime\(f\.time\)")
+  $sl = Invoke-DeckJs $page '__sd.scriptLog'
+  Check "once irdash answered, the add-on asked irdash for format.js ($(@($sl) -join ', ')); it failed here (irdash away) and the fallback holds" (@($sl | Where-Object { $_ -eq 'http://localhost:8199/app/lib/format.js' }).Count -ge 1 -and (Invoke-DeckJs $page '!window.Fmt') -eq $true)
+  $fm = Invoke-DeckJs $page "(async () => { __sd.fmtSrc = '$fmtFile'; fmtLoad.at = -1e9; fmtLoad.state = 'none'; loadFmt(); for (let i = 0; i < 40 && !(window.Fmt && Fmt.lap); i++) await __sd.sleep(50); const vs = [59.9996, 119.9996, 93.8326, 23.4124, 0, 3599.9999]; return { ok: !!(window.Fmt && Fmt.lap), same: vs.every(v => lapTime(v) === Fmt.lap(v) && lapTimeHand(v) === Fmt.lap(v)), state: fmtLoad.state }; })()"
+  Check "with irdash's format.js loaded, lapTime is Fmt.lap, and the hand-made fallback gives the same text for every case (state $($fm.state))" ($fm.ok -and $fm.same -and $fm.state -eq 'ok')
+  $rl = Invoke-DeckJs $page "(() => { Races.s = __fx.races; Races.sel = 'a'; const R = __draw(Races); const r = R.find(q => q.c === 7 && q.r === 0); return r.text; })()"
+  Check "the RACES card's best lap of 59.9996 s reads $rl (never 0:60.000)" ($rl -eq '1:00.000')
+
+  Assert-RigFree -Where '7. live keys'
+  ''; '7. the live keys VOL -, VOL +, SPOTTER'
+  $null = Invoke-DeckJs $page "(async () => { Live.take(JSON.parse(JSON.stringify(__fx.sound))); Live.held = {}; Live.shown = {}; Live.paint(true); return 1; })()"
+  $sp = Invoke-DeckJs $page "(() => ({ dn: Live.spec('vol-down'), up: Live.spec('vol-up'), sp: Live.spec('spotter'), keys: [...Live.keys.values()] }))()"
+  Check "the three keys are known to the add-on ($($sp.keys -join ', '))" ((($sp.keys | Sort-Object) -join ',') -eq 'spotter,vol-down,vol-up')
+  Check "VOL - and VOL + show the game's level ($($sp.dn.note) / $($sp.up.note)), their own words and glyphs from layout.json" ($sp.dn.note -eq '70' -and $sp.up.note -eq '70' -and ($sp.up.label -join ' ') -eq 'VOL +' -and $sp.up.glyph -eq 'volup' -and $sp.dn.role -eq 'grey')
+  Check "SPOTTER shows its level while on ($($sp.sp.note), $($sp.sp.role))" ($sp.sp.note -eq 'ON 90' -and $sp.sp.role -eq 'grey')
+  Check 'each key got its own picture' ((Invoke-DeckJs $page "!!(__sd.images['k-voldown'] && __sd.images['k-volup'] && __sd.images['k-spotter'])") -eq $true)
+  $null = Invoke-DeckJs $page "(async () => { window.__apis.length = 0; await __sd.sleep(900); __sd.pressOpener('volup'); await __sd.sleep(30); __sd.pressOpener('volup'); await __sd.sleep(60); return 1; })()"
+  $up = Invoke-DeckJs $page "(() => ({ note: Live.spec('vol-up').note, dn: Live.spec('vol-down').note, apis: window.__apis.slice(), hdr: __sd.fetchLog.filter(f => /c=sndvol/.test(f.u)).map(f => (f.h && f.h['X-Paddock']) || '') }))()"
+  Check "VOL + pressed (twice within 30 ms): the key shows 75 at once on both VOL keys ($($up.note) / $($up.dn))" ($up.note -eq '75' -and $up.dn -eq '75')
+  Check "one press reached irdash: /api/do?c=sndvol&a=sim:+5 with X-Paddock ($(@($up.apis) -join ', '))" (@($up.apis | Where-Object { $_ -eq '/api/do?c=sndvol&a=sim%3A%2B5' }).Count -eq 1 -and @($up.apis).Count -eq 1 -and @($up.hdr) -contains '1')
+  $null = Invoke-DeckJs $page "(async () => { await __sd.sleep(200); window.__apis.length = 0; __sd.pressOpener('voldown'); await __sd.sleep(200); __sd.pressOpener('voldown'); await __sd.sleep(100); return 1; })()"
+  $dn = Invoke-DeckJs $page "(() => ({ note: Live.spec('vol-down').note, apis: window.__apis.slice() }))()"
+  Check "VOL - tapped twice on purpose (200 ms apart): two steps down, 75 -> 65 ($($dn.note); $(@($dn.apis) -join ', '))" ($dn.note -eq '65' -and @($dn.apis | Where-Object { $_ -eq '/api/do?c=sndvol&a=sim%3A-5' }).Count -eq 2)
+  $null = Invoke-DeckJs $page "(async () => { window.__apis.length = 0; __sd.pressOpener('spotter'); await __sd.sleep(300); __sd.pressOpener('spotter'); await __sd.sleep(100); return 1; })()"
+  $so = Invoke-DeckJs $page "(() => ({ s: Live.spec('spotter'), apis: window.__apis.slice() }))()"
+  Check "SPOTTER pressed (doubled 0.3 s later): OFF on an amber key at once, one sndmute spotter, and the top screen line says so ($($so.s.note), $($so.s.role); $(@($so.apis) -join ', '))" ($so.s.note -eq 'OFF' -and $so.s.role -eq 'amber' -and @($so.apis | Where-Object { $_ -eq '/api/do?c=sndmute&a=spotter' }).Count -eq 1 -and @($so.apis | Where-Object { $_ -match '^/api/keymsg\?key=spotter-tap&text=Spotter%20off&kind=ok$' }).Count -eq 1)
+
+  $null = Invoke-DeckJs $page "(async () => { const cv = document.createElement('canvas'); cv.width = 3 * 150; cv.height = 150; const g = cv.getContext('2d'); g.fillStyle = '#333'; g.fillRect(0, 0, cv.width, cv.height); let i = 0; for (const k of ['k-voldown', 'k-volup', 'k-spotter']) { await new Promise(res => { const im = new Image(); im.onload = () => { g.drawImage(im, i * 150 + 6, 6, 138, 138); res(); }; im.src = __sd.images[k]; }); i++; } window.__livePng = cv.toDataURL('image/png'); return 1; })()"
+  Save-DataUrlPng (Invoke-DeckJs $page 'window.__livePng') (Join-Path $shots 'd3-test-live-keys.png')
+  # the game is not running (a fresh state says so): the VOL keys look dead and a press answers on the top screen instead
+  $null = Invoke-DeckJs $page "(async () => { await __sd.sleep(3600); const s = JSON.parse(JSON.stringify(__fx.sound)); s.items[0].live = false; s.age = 1; Live.held = {}; Live.take(s); window.__apis.length = 0; __sd.pressOpener('volup'); await __sd.sleep(150); return 1; })()"
+  $dd = Invoke-DeckJs $page "(() => ({ s: Live.spec('vol-up'), apis: window.__apis.slice() }))()"
+  Check "the game not running: VOL + is dead ($($dd.s.role)), a press sends no volume step but a refusal line ($(@($dd.apis) -join ', '))" ($dd.s.role -eq 'dead' -and @($dd.apis | Where-Object { $_ -match 'sndvol' }).Count -eq 0 -and @($dd.apis | Where-Object { $_ -match '^/api/keymsg\?key=vol-up&text=Game%20not%20running&kind=no$' }).Count -eq 1)
+  $null = Invoke-DeckJs $page "(() => { const s = JSON.parse(JSON.stringify(__fx.sound)); s.items[0].live = false; s.age = 600; Live.take(s); return 1; })()"
+  Check 'an old state (10 minutes) cannot say the game is off: the key is not dimmed by it' ((Invoke-DeckJs $page "Live.spec('vol-up').role") -ne 'dead')
+  $null = Invoke-DeckJs $page "(() => { Health.grey = false; Health.failed = 0; Health.tick(false); Health.tick(false); return 1; })()"
+  $gr = Invoke-DeckJs $page "(() => ({ grey: Health.grey, same: __sd.images['k-volup'] === Health.greyPic('vol-up', 'OFFLINE', Live.base('vol-up')) }))()"
+  Check "irdash away for 2 ticks (D3: was 3): the live keys go grey with OFFLINE ($($gr.grey), $($gr.same))" ($gr.grey -eq $true -and $gr.same -eq $true)
+  $null = Invoke-DeckJs $page "(() => { Health.tick(true); return 1; })()"
+}
+finally { Stop-DeckBrowser $b }
+"$pass passed, $fail failed"
+if ($fail -gt 0) { exit 1 }
