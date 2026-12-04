@@ -503,3 +503,54 @@ transform, the badge stays); a copy-lint rule that RIG's labels are caps. Sonnet
 a cell is at most 120 words, and `docs/USER-GUIDE.md` line 81's START cell becomes a short row plus a list under the table; new
 `tests/live-shots.ps1`: dot-sources guard.ps1, Assert-RigFree, shoots home, races, review, rig and ?race from http://localhost:8199 over
 CDP (tests/tools/cdp-lib.ps1, ports 9499+) into tests/shots/live/, prints the sizes, never presses anything). Sonnet.
+
+## 16. Wave 11 (2026-12-04 15:58, from findings-pass-9.md)
+
+Lead decisions (Peter's rules applied; the finder's text is in `polish/findings-pass-9.md`):
+- Finding 1: ignore `/dash/player-profile/` (a headless Chrome profile, 65 MB), the whole of `/dash/data/` (caches irdash rebuilds) and rolled logs `*.log.*`. The six new `dash/maps/*.json` and `overlays/presets/race.json` (the app's own 2026-11-29 upgrade of the preset, widget layout only) are committed by the lead with this section.
+- Finding 3: the TIME LOST rows say `10 OF 10 CLEAN` (the laps counted are the clean ones; LAPS alone contradicted the LAP 16 axis).
+- Finding 4: the gap axis keeps two ticks but each carries its unit and sign, `+6.3 S` / `+12.7 S`; the end label stays `+12.653` (a time, three decimals). Ticks are gridlines, not times.
+- Optimal lap: /api/review already carries `optimal {time 57.694 …}`; it is drawn on the race card next to the best lap (`BEST 58.xxx · OPTIMAL 57.694`), nowhere else.
+- Finding 7: `8x` stays everywhere, it is iRacing's own word and Peter reads it daily. What is new is WHERE: one small gold tick per incident lap on the position line. No `8 INC`.
+- Gap to the car ahead: a second thin line in the dim tone on the gap chart, its end labelled `AHEAD +0.812`; the leader line keeps its `+12.653`. No hover, the top screen has no mouse.
+- Finding 8: a `LAST 5 RACES 108 · 76` line under LAST RACE on RIG (same two figures: AVG FPS and LOW FPS, averaged over the last five races in the black box). No `2 TO CHECK` chip: a count of unnamed things makes him think.
+- Finding 9: the WAITING race screen shows the car and track he is about to drive (from /mydrive's pick, or the session when iRacing already knows it) in the top panel. No other words.
+- RACES pace vs field: `FIELD +0.026` where the PB chip sits, only on cards that have no PB (PB wins). Same sign as REVIEW's pair (plus = slower than the field average).
+- Pages-lint rules: no full stop at the end of a text node; no node over six words unless on the test's allowlist; the one dash `–` (U+2013); `·` the only separator; a lap time has exactly three decimals; label nodes have no lowercase except an allowlist (`x` on incidents, `iR`).
+- Not now: the pit rejoin line (no race with a pit yet), fuel per lap from the .ibt (a new .ibt read), the best-lap rank in the field (data unverified), any pruning of the two unnamed recordings (W11-A reports what the housekeeping rule is; nothing is deleted by code).
+
+Cards (each in a worktree cut from main; builders never act on Peter's PC, GET only on the live irdash, `-NoDeploy` builds, PADDOCK_TEST=1 and PADDOCK_KEYMSG_OFF=1 in every runner, never keys-test, never commit exes):
+
+### W11-A (Sonnet, S): hygiene, the doctor's deck lock, the phone flake
+Files: `.gitignore`, `dash/src/doctor.cs`, `tests/doctor-test.ps1` (+ a `tests/doctor-main.cs` harness in the pattern of the other `*-main.cs` if none exists), `tests/bom-lint-test.ps1` or a new `tests/ignore-test.ps1`, `tests/phone-test.ps1`.
+1. `.gitignore`: `/dash/player-profile/`, `/dash/data/`, `*.log.*` (the `/dash/data/laps/` line becomes redundant; keep or drop). Test: `git check-ignore -q` says ignored for `dash/player-profile/Default/x`, `dash/data/review/x.json`, `irdeck.log.1`, `dash/irdash.log.1`, and NOT ignored for `dash/maps/t1-roadatlanta.json`, `overlays/presets/race.json`, `dash/www/app/pages/home.js`.
+2. `doctor.cs`: `FixStreamDeck` and the "gone" counting for the Stream Deck honour `dash\deck-build.lock` exactly as deckwatch/irdash.cs do (reuse that helper; no copy of the age rule). While the lock is fresh: no start, no gone count, one log line at most. Test: fresh lock → nothing started and nothing counted; stale lock → the old behaviour.
+3. `tests/phone-test.ps1` section 9: stop the page's own poll timer before installing the mock, print `PhoneApp.db` and `.page` on failure; run the section five times in a row and report the five results.
+4. Report only (no code): which housekeeping rule covers `recovered-20261204-013748` (957 MB, no track/car) and the 4-min 0-lap Virginia recording in /api/rec/races, and whether it will ever prune them.
+Done: ignore test, doctor test, phone section 9 ×5, bom-lint, names, dead-code green; irdash compiles with `-NoDeploy`.
+
+### W11-B (Sonnet, M): one dash, and a lint over the four door pages
+Files: `dash/www/app/pages/home.js` (driveLine uses `F.none`; the em dashes in comments go too), new `tests/pages-lint-test.ps1`. Do NOT edit `review.js`, `rig.js`, `race.js`, `races.js` or their css (other cards own them): when the lint finds a violation there, allowlist it with a `// W11-B: carry to the owner` note and list it in the final report.
+The lint renders HOME, RACES, REVIEW and RIG with the fixtures/pretend irdash the existing page tests use (ports 9400+, never 8298/8299), reads every visible text node through `tests/tools/cdp-lib.ps1`, and applies the rules in the decisions above. A source-level rule over `dash/www/app/**/*.js` and `*.css`: no U+2014 anywhere. Bite check: a copy of a fixture with a sentence injected makes the lint fail on exactly that node. Add the suite to the test list the lead's run-suites uses (see how `copy-lint` is registered in `tests/`).
+Done: pages-lint green on main's pages (with the allowlist listed), bite check proves it bites, home 373/0, copy-lint, design-lint, names, bom-lint green.
+
+### W11-C (Opus, L): REVIEW finesse — CLEAN, the axis unit, OPTIMAL, incident ticks, the AHEAD line
+Files: `dash/src/review.cs` (AppendRace; `Review.Version` 5), `dash/src/debrief.cs` (a public accessor for the incidents if needed, nothing else), `dash/src/field.cs` read (the join), `dash/www/app/pages/review.js` + css, `tests/review-card-test.ps1`, `tests/review-main.cs`, `tests/fixtures/review/card-race.json`.
+1. Rows: `n OF m CLEAN`.
+2. Gap axis ticks: `+6.3 S` / `+12.7 S`.
+3. `BEST 58.xxx · OPTIMAL 57.694` from the `optimal` the answer already has, placed with the pace pair (check first that nothing on the race card draws it already; a v4 answer without it draws nothing).
+4. `race.incidents` = [{lap, corner}] from the recorder sidecar debrief.cs reads (lines ~778-791): one small gold tick per incident lap on the position line; several in one lap = one tick. If this race's sidecar has none, the fixture gets two.
+5. `race.ahead` = per lap the gap to the car directly ahead at his crossing, from the field file (`vault\field\f*.json`, joined to the race the way field.cs names them); a second thin line in the dim tone on the gap chart, end label `AHEAD +0.812`. When the field file is missing the line is simply not drawn.
+Pictures: `review-card-race.png`, `review-card-race-from-back.png`, `review-card-race-limerock.png` regenerated, plus one with the AHEAD line and ticks. The lead looks at them before merging.
+Done: review, review-card, design-lint, copy-lint, names, bom-lint green; irdash compiles `-NoDeploy`; the live answer shape documented in a comment at AppendRace.
+
+### W11-D (Opus, M): RIG's last five races, and the WAITING race screen names the drive
+Files: `dash/www/app/pages/rig.js` + `rig.css`, `dash/src/perf.cs` (only if the five-race figures are not already in an answer), the race page files under `dash/www/app/pages/` (race.js + css, nothing in review/races/home/rig beyond rig), `tests/rig-test.ps1`, `tests/race-page-test.ps1`, their fixtures.
+1. RIG: under `LAST RACE 114 AVG FPS · 79 LOW FPS` one more line `LAST 5 RACES 108 · 76` in the dim tone (the same two figures averaged over the last five races the black box holds; fewer than five → `LAST n RACES`; none → no line). No chip, no count of things to check.
+2. Race screen WAITING state: the top panel carries the car and track names (short forms) from /mydrive's pick, or the session when iRacing already knows them. Nothing else changes; the empty panels stay empty.
+Pictures: `rig-last5.png`, `race-waiting.png`. Done: rig 329+/0, race-page green (it takes ~5 min), design-lint, copy-lint, names, bom-lint green; irdash compiles `-NoDeploy`.
+
+### W11-E (Sonnet, M): RACES cards say how he paced against the field
+Files: the C# file that answers `/api/rec/races` (grep for the route; NOT `review.cs`, W11-C owns it: read the review cache files under `dash/data/review/` with a small helper in the route's own file), `dash/www/app/pages/races.js` + css, `tests/races-page-test.ps1`, its fixtures.
+Each race in the answer gains `pace {mine, field}` when a review cache matches it (join by start time within two minutes; no match → no key). The card shows `FIELD +0.026` where the PB chip sits, only when the card has no PB chip; three decimals, sign as REVIEW (plus = slower). Fixture: one card with PB (chip unchanged), one with pace only, one with neither.
+Picture: `races-field.png`. Done: races-page green, design-lint, copy-lint, names, bom-lint green; irdash compiles `-NoDeploy`.
