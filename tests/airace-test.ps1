@@ -198,13 +198,13 @@ Check 'unreadable words: no clock (treated as live), the --dry line says no cloc
 $r = Clock
 Check 'airace clock without --fake or --fixture refuses (START reads the app itself)' ($r.rc -eq 1)
 $noon = [DateTime]::Today.AddHours(12).AddSeconds(5)
-Check 'AiClockBehindSec: 12:00:00 PM at 12:00:05 = 5; 13:00 style or words = -1' ((Prod 'AiClockBehindSec' @('12:00:00 PM', $noon)) -eq 5 -and (Prod 'AiClockBehindSec' @('13:00:00 PM', $noon)) -eq -1 -and (Prod 'AiClockBehindSec' @('soon', $noon)) -eq -1)
+Check 'UiClockBehindSec: 12:00:00 PM at 12:00:05 = 5; 13:00 style or words = -1' ((Prod 'UiClockBehindSec' @('12:00:00 PM', $noon)) -eq 5 -and (Prod 'UiClockBehindSec' @('13:00:00 PM', $noon)) -eq -1 -and (Prod 'UiClockBehindSec' @('soon', $noon)) -eq -1)
 # the elements dumps: the 2026-11 wizard page and the 2026-12-04 chooser carry the app clock (Group + Text); the modal-only car dump does not
 $wizDump = [string](Get-Content (Join-Path $fx 'ai-newrace-elements-090429.txt') -Raw)
 $carDump = [string](Get-Content (Join-Path $fx 'ai-newrace-elements-090429-car.txt') -Raw)
-Check "AiClockText finds the clock in the wizard page dump ($(Prod 'AiFixtureClock' @($wizDump)))" ((Prod 'AiFixtureClock' @($wizDump)) -eq '9:04:35 AM')
-Check "AiClockText finds the clock in the chooser dump ($(Prod 'AiFixtureClock' @($cho)))" ((Prod 'AiFixtureClock' @($cho)) -eq '3:19:37 AM')
-Check 'AiClockText finds no clock in the car-step dump (the wizard alone, no top bar)' ($null -eq (Prod 'AiFixtureClock' @($carDump)))
+Check "UiClockText finds the clock in the wizard page dump ($(Prod 'UiFixtureClock' @($wizDump)))" ((Prod 'UiFixtureClock' @($wizDump)) -eq '9:04:35 AM')
+Check "UiClockText finds the clock in the chooser dump ($(Prod 'UiFixtureClock' @($cho)))" ((Prod 'UiFixtureClock' @($cho)) -eq '3:19:37 AM')
+Check 'UiClockText finds no clock in the car-step dump (the wizard alone, no top bar)' ($null -eq (Prod 'UiFixtureClock' @($carDump)))
 $r = Clock --fixture (Join-Path $fx 'ai-newrace-elements-090429-car.txt') --now '10:01:22 AM'
 Check 'a dump with no clock: no clock element, treated as live' ($r.out -match 'no clock element' -and $r.out -match 'app tree: no clock')
 $r = Clock --fixture (Join-Path $fx 'ai-chooser-20261204.txt') --now '3:27:37 AM'
@@ -215,14 +215,14 @@ $startB = [regex]::Match($src, '(?s)static int CmdAiraceStart\(bool dry\).*?\r?\
 $againB = [regex]::Match($src, '(?s)static int CmdAiraceAgain\(bool dry\).*?\r?\n        \}').Value
 Check 'START: the live check right after the window is found, before the Update window''s Close or any other press; stale -> AiStop APP PAUSED' ($startB -match '(?s)AutomationElement window = FindUiWindow\(\);.*?if \(!AiAwaitLive\(window, out pausedWhy\)\) return AiStop\("APP PAUSED", pausedWhy, window\);\s*(//[^\r\n]*)?\s*if \(AiDismissUpdater\(window\)\)')
 Check 'AGAIN: the same live check before its first press' ($againB -match '(?s)AutomationElement window = FindUiWindow\(\);.*?if \(!AiAwaitLive\(window, out pausedWhy\)\) return AiStop\("APP PAUSED", pausedWhy, window\);\s*(//[^\r\n]*)?\s*if \(AiDismissUpdater\(window\)\)')
-Check 'the stale tree gets 10 s, polled every 500 ms' ($src -match 'const int AiClockWaitMs = 10000;' -and $src -match 'WaitFor\(delegate \{ return AiTreeLive\(window, out w\); \}, AiClockWaitMs, 500, "APP PAUSED", "app clock"\)' -and $src -match 'const int AiClockLiveSec = 5;')
-Check 'no clock in the tree is logged once and is not a stop' ($src -match 'if \(!aiNoClockLogged\) \{ aiNoClockLogged = true; Log\("airace: no app clock in the tree"\); \}' -and $src -match 'why = "the iRacing app is paused: its clock is " \+ behind \+ " s behind";')
+Check 'the stale tree gets 10 s, polled every 500 ms' ($src -match 'const int UiClockWaitMs = 10000;' -and $src -match 'while \(!live && DateTime\.UtcNow < end\) \{ Thread\.Sleep\(500\); live = UiTreeLive\(window, out w\); \}' -and $src -match 'static bool AiAwaitLive\(AutomationElement window, out string why\) \{ return UiAwaitLive\(window, "airace", out why\); \}' -and $src -match 'const int UiClockLiveSec = 5;')
+Check 'no clock in the tree is logged once and is not a stop' ($src -match 'if \(!aiNoClockLogged\) \{ aiNoClockLogged = true; Log\("ui: no app clock in the tree"\); \}' -and $src -match 'why = "the iRacing app is paused: its clock is " \+ behind \+ " s behind";')
 $waits = @('AI Single Player page did not appear', 'Single Race choices did not appear', 'Single Race choices did not appear after Back', 'Last Settings showed no Summary', 'AI Racing wizard changed', 'Continue missing', 'Summary did not show the chosen car and track')
 $plain = @($waits | Where-Object { $src -match ('AiStop\("UI CHANGED", "' + [regex]::Escape($_) + '"') })
 Check "the chooser, Summary, wizard and Single Race waits check the app first (AiStopWaited: a stale tree is APP PAUSED, never UI CHANGED); still plain: $($plain -join '; ')" ($plain.Count -eq 0 -and ([regex]::Matches($src, 'return AiStopWaited\(')).Count -ge 9 -and $src -match 'if \(!AiTreeLive\(window, out why\)\) return AiStop\("APP PAUSED", why')
 $clean = [regex]::Match($src, '(?s)static void AiCleanup\(AutomationElement window\)\s*\{.*?AiCloseErrorDialog\(window\);').Value
 Check 'cleanup presses nothing in a paused app (checked before its first press)' ($clean -match 'if \(!AiTreeLive\(window, out paused\)\) \{ Log\("airace: cleanup skipped, the app is paused"\); return; \}')
-Check 'start --dry prints the app tree line (read only)' ($startB -match '(?s)if \(dry\)\s*\{.*?AiTreeLine\(AiClockText\(AiElements\(dw\)\), DateTime\.Now\).*?return 0;')
+Check 'start --dry prints the app tree line (read only)' ($startB -match '(?s)if \(dry\)\s*\{.*?UiTreeLine\(UiClockNow\(dw\), DateTime\.Now\).*?return 0;')
 # item 3: the stop word file is cleared when START or AGAIN begins (not --dry, not --rehearse) and when the weekend reaches its car
 $aiSt = Join-Path (Split-Path -Parent $assemblyPath) 'mydrive\ai-status.txt'
 function Plant { $null = New-Item -ItemType Directory -Force (Split-Path -Parent $aiSt); [IO.File]::WriteAllText($aiSt, 'UI CHANGED') }
@@ -245,6 +245,32 @@ $tr = [regex]::Match($src, '(?s)static int AiToTheRace\(MdCombo combo\).*?\r?\n 
 $ce = [regex]::Match($src, '(?s)static void AiChainEnd\(.*?\r?\n        \}').Value
 Check 'AiToTheRace: none and far go to AiChainEnd (record, failed words, SayNo with no beep), never AiDone alone' ($tr -match 'if \(plan == "none" \|\| plan == "far"\) \{ AiChainEnd\(combo, plan, hops\); return 0; \}' -and $ce -match '(?s)AiDone\(combo\);.*?MdPhase\("failed", end\);.*?NoBeep = true; try \{ SayNo\(end\); \}')
 NoRecord; if (Test-Path $aiSt) { Remove-Item $aiSt -Force }
+
+Section '12. W9-A follow-up: the paused-app rule for EVERY press into the iRacing app (Press, AiPress, TdClick, tdfind / tdsetup / quitmain, ui / uilist)'
+$t = [DateTime]::Today.AddHours(10).AddMinutes(1).AddSeconds(22)   # 10:01:22 AM
+$g = Prod 'UiPressGate' @('9:53:23 AM', $t)
+Check "the shared gate refuses a press on a stale clock, with the log line ($g)" ($g -eq 'press refused: the iRacing app is paused (clock 479 s behind)')
+Check 'the shared gate lets a live clock (4 s) and no clock (a login page) through' ($null -eq (Prod 'UiPressGate' @('10:01:18 AM', $t)) -and $null -eq (Prod 'UiPressGate' @($null, $t)) -and $null -eq (Prod 'UiPressGate' @('Loading', $t)))
+Check 'the shared pure functions carry the shared names (UiClockText, UiClockBehindSec, UiClockVerdict, UiTreeLine)' ((Prod 'UiClockBehindSec' @('10:01:18 AM', $t)) -eq 4 -and (Prod 'UiTreeLine' @('9:53:23 AM', $t)) -eq 'app tree: stale (clock 9:53:23 AM, 479 s behind)' -and (Prod 'UiFixtureClock' @($cho)) -eq '3:19:37 AM')
+$ir = Get-Content (Join-Path $PSScriptRoot '..\src\irdeck.cs') -Raw
+$act = Get-Content (Join-Path $PSScriptRoot '..\src\actions.cs') -Raw
+$mdc = Get-Content (Join-Path $PSScriptRoot '..\src\mydrive.cs') -Raw
+$km = Get-Content (Join-Path $PSScriptRoot '..\src\keymsg.cs') -Raw
+$press = [regex]::Match($ir, '(?s)static bool Press\(Cand c\)\s*\{.*?TryGetCurrentPattern').Value
+Check 'irdeck Press(Cand): the gate before any invoke, select or click; a refusal returns false like a missing control' ($press -match 'if \(UiPressRefused\(c\.El\)\) return false;')
+$gate = [regex]::Match($src, '(?s)static bool UiPressRefused\(AutomationElement el\).*?\r?\n        \}').Value
+$wp = [regex]::Match($src, '(?s)static bool UiWindowPaused\(AutomationElement window\).*?\r?\n        \}').Value
+Check 'the gate only judges elements of the iRacing app (iRacingUI) and says why in TdWhy and the log' ($gate -match 'el\.Current\.ProcessId' -and $gate -match 'GetProcessesByName\("iRacingUI"\)' -and $wp -match 'UiPressGate\(clock, DateTime\.Now\)' -and $wp -match 'TdWhy = UiPausedWhy; Log\(line\);' -and $src -match 'const string UiPausedWhy = "The iRacing app is paused\.";' -and $src -match 'const string UiPausedWords = "IRACING APP PAUSED";')
+$tdc = [regex]::Match($src, '(?s)static bool TdClick\(int x, int y\).*?Click\(x, y\);').Value
+Check 'TdClick (and ClickEl through it): the gate before the click' ($tdc -match 'if \(UiWindowPaused\(tw\)\) return false;' -and $src -match 'static bool ClickEl\(UEl u\) \{ return TdClick\(')
+$ap = [regex]::Match($src, '(?s)static bool AiPress\(UEl u\).*?\r?\n        \}').Value
+Check 'AiPress and tdsetup''s own invokes (damage switch, layout) pass the gate first' ($ap -match '(?s)if \(UiPressRefused\(u\.E\)\) return false;.*?Invoke\(\)' -and $src -match 'if \(UiPressRefused\(sw\.E\)\) return 1;' -and $src -match 'if \(UiPressRefused\(item\.E\)\) return 1;')
+Check 'tdfind (search and layouts) and tdsetup wait for a live tree before their first press, else TdWhy "The iRacing app is paused."' (([regex]::Matches($src, 'if \(!TdAppLive\(root, "tdfind"\)\) return null;')).Count -eq 2 -and $src -match 'if \(!TdAppLive\(root, "tdsetup"\)\) return 3;' -and $src -match '(?s)static bool TdAppLive\(.*?UiAwaitLive\(root, tag, out why\).*?TdWhy = UiPausedWhy;')
+$lth = [regex]::Match($act, '(?s)static int LeaveToHome\(string tag, int settleSecs\).*?PlaceOnCentre\(ui\)').Value
+Check 'quitmain (LeaveToHome): the wait before the window move and the first press; still stale -> refused with IRACING APP PAUSED' ($lth -match 'if \(root != null && !UiAwaitLive\(root, tag, out paused\)\) return Refuse\(tag \+ ": " \+ paused \+ " - stopped, nothing pressed", UiPausedWords\);')
+Check 'MY DRIVE START: HOME''s failed phase says IRACING APP PAUSED, the key too' ($mdc -match 'MdPhase\("failed", TdWhy == UiPausedWhy \? UiPausedWords :' -and $mdc -match 'if \(TdWhy == UiPausedWhy\) SayNo\(UiPausedWords\);')
+Check 'the key message row: any "the iRacing app is paused" line says IRACING APP PAUSED (red), before the other rows' ($km -match '(?s)SayTable = new string\[\]\[\] \{\s*new\[\] \{ @"already in the car"[^\r\n]*\r?\n[^\r\n]*\r?\n\s*new\[\] \{ @"the iRacing app is paused", "no", "IRACING APP PAUSED" \},')
+Check 'ui / uilist: the app tree line first in the log and in the dump' ($ir -match '(?s)static int CmdUi\(.*?string treeLine = UiTreeLine\(UiClockNow\(root\), DateTime\.Now\);.*?Log\(treeLine\);.*?dump\.Add\(treeLine\);')
 
 Section '6. live UI (lead only)'
 '  live: lead runs airace start with Assert-RigFree -NeedAway; this test performs no clicks'

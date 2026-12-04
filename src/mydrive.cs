@@ -510,7 +510,7 @@ namespace IRDeck
                 args.Add(damageOn ? "--damage-on" : "--damage-off");
                 args.Add("--launch");
                 int rc = CmdTdSetup(args.ToArray());
-                if (rc != 0) { MdPhase("failed", TdWhy.Length > 0 ? TdWhy : "iRacing didn't take it."); return rc; }
+                if (rc != 0) { MdPhase("failed", TdWhy == UiPausedWhy ? UiPausedWords : TdWhy.Length > 0 ? TdWhy : "iRacing didn't take it."); if (TdWhy == UiPausedWhy) SayNo(UiPausedWords); return rc; }   // W9-A: HOME's failed phase in the J1 words
                 MdPhase("loading", "iRacing is loading the session");
                 for (int i = 0; i < 480 && !SessionActive(); i++) Thread.Sleep(500);   // the sim can take a few minutes to load
                 if (!SessionActive()) { MdPhase("failed", "The session didn't load - look at the iRacing screen."); Log("mydrive: the session did not load"); return 1; }

@@ -48,26 +48,26 @@ namespace IRDeck
         // 2026-12-04 09:50 and 09:53 (findings-pass-7 section 0): the app (Electron) was paused: renderer idle, screen frozen, and its UI
         // Automation tree a stale snapshot that never changed, so Single Race was pressed into nothing and the stop said UI CHANGED. The app
         // draws its own clock in its top bar (Text "9:53:23 AM" in a Group of the same name): the tree is live only while that clock keeps up.
-        const int AiClockLiveSec = 5;          // live: the app clock within this many seconds of the wall clock
-        const int AiClockWaitMs = 10000;       // a stale tree gets this long to come alive before START or AGAIN stops
-        static readonly Regex AiClockRx = new Regex(@"^(\d{1,2}):(\d\d):(\d\d)[\s  ]*(AM|PM)$", RegexOptions.IgnoreCase);
+        const int UiClockLiveSec = 5;          // live: the app clock within this many seconds of the wall clock
+        const int UiClockWaitMs = 10000;       // a stale tree gets this long to come alive before START or AGAIN stops
+        static readonly Regex UiClockRx = new Regex(@"^(\d{1,2}):(\d\d):(\d\d)[\s  ]*(AM|PM)$", RegexOptions.IgnoreCase);
         static bool aiNoClockLogged;           // "no app clock in the tree" is logged once per run
         // the app clock's words in the tree (the first Text or Group named like "9:53:23 AM"), else null
-        static string AiClockText(List<UEl> all)
+        static string UiClockText(List<UEl> all)
         {
             if (all == null) return null;
             foreach (UEl u in all)
             {
                 if (u == null || (u.Type != ControlType.Text && u.Type != ControlType.Group)) continue;
                 string n = (u.Name ?? "").Trim();
-                if (AiClockRx.IsMatch(n)) return n;
+                if (UiClockRx.IsMatch(n)) return n;
             }
             return null;
         }
         // seconds the app clock is behind the wall clock (12-hour local time; across midnight too); a clock ahead reads 0; -1 = unreadable
-        static int AiClockBehindSec(string clockText, DateTime now)
+        static int UiClockBehindSec(string clockText, DateTime now)
         {
-            Match m = AiClockRx.Match((clockText ?? "").Trim());
+            Match m = UiClockRx.Match((clockText ?? "").Trim());
             if (!m.Success) return -1;
             int h = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture), mi = int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture), s = int.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture);
             if (h < 1 || h > 12 || mi > 59 || s > 59) return -1;
@@ -78,44 +78,101 @@ namespace IRDeck
             return d < 0 ? 0 : d;
         }
         // live | stale | none (no readable clock: a login page; treated as live)
-        static string AiClockVerdict(string clockText, DateTime now, out int behind)
+        static string UiClockVerdict(string clockText, DateTime now, out int behind)
         {
-            behind = clockText == null ? -1 : AiClockBehindSec(clockText, now);
+            behind = clockText == null ? -1 : UiClockBehindSec(clockText, now);
             if (behind < 0) return "none";
-            return behind <= AiClockLiveSec ? "live" : "stale";
+            return behind <= UiClockLiveSec ? "live" : "stale";
         }
         // the one line airace start --dry prints
-        static string AiTreeLine(string clockText, DateTime now)
+        static string UiTreeLine(string clockText, DateTime now)
         {
-            int behind; string v = AiClockVerdict(clockText, now, out behind);
+            int behind; string v = UiClockVerdict(clockText, now, out behind);
             if (v == "none") return "app tree: no clock";
             return "app tree: " + v + " (clock " + clockText + (v == "stale" ? ", " + behind + " s behind" : "") + ")";
         }
+        // ---- W9-A follow-up: the same rule for EVERY press into the iRacing app (10:16-10:19 the mydrive test pressed Test Drive four
+        // times and Home twice into the paused app): irdeck Press(Cand), AiPress, TdClick / ClickEl, tdsetup's own invokes, and the entry
+        // points tdfind / tdsetup / quitmain, which wait for a live tree like START does.
+        const string UiPausedWhy = "The iRacing app is paused.";    // TdWhy: MY DRIVE's search line and the key message
+        const string UiPausedWords = "IRACING APP PAUSED";          // HOME's failed phase and the key (AiStopWords says the same)
+        // the app clock's words, read cheaply: one cached FindAll of the Text and Group elements (null = none, or the tree did not answer in 5 s)
+        static string UiClockNow(AutomationElement window)
+        {
+            if (window == null) return null;
+            List<UEl> found = null;
+            RunWithTimeout(delegate
+            {
+                var l = new List<UEl>();
+                try
+                {
+                    CacheRequest cr = new CacheRequest(); cr.Add(AutomationElement.NameProperty); cr.Add(AutomationElement.ControlTypeProperty);
+                    using (cr.Activate())
+                    {
+                        AutomationElementCollection col = window.FindAll(TreeScope.Descendants, new OrCondition(new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text), new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Group)));
+                        foreach (AutomationElement e in col) { try { l.Add(new UEl { Name = Clean(e.Cached.Name), Type = e.Cached.ControlType }); } catch { } }
+                    }
+                }
+                catch { }
+                found = l;
+            }, 5000);
+            List<UEl> got = found;
+            return got == null ? null : UiClockText(got);
+        }
+        // a press is allowed (null) or refused (the log line) for this app clock now: refused only when the clock is stale
+        static string UiPressGate(string clockText, DateTime now)
+        {
+            int behind; string v = UiClockVerdict(clockText, now, out behind);
+            return v == "stale" ? "press refused: the iRacing app is paused (clock " + behind + " s behind)" : null;
+        }
+        // "no app clock in the tree" is logged once per run (a login page has none; that is not a stop)
+        static void UiNoClockOnce() { if (!aiNoClockLogged) { aiNoClockLogged = true; Log("ui: no app clock in the tree"); } }
         // true unless the tree is a stale snapshot; why = the log's reason when it is
-        static bool AiTreeLive(AutomationElement window, out string why)
+        static bool UiTreeLive(AutomationElement window, out string why)
         {
             why = "";
             if (window == null) return true;
-            string clock = AiClockText(AiElements(window));
-            int behind; string v = AiClockVerdict(clock, DateTime.Now, out behind);
-            if (v == "none")
-            {
-                if (!aiNoClockLogged) { aiNoClockLogged = true; Log("airace: no app clock in the tree"); }
-                return true;
-            }
+            string clock = UiClockNow(window);
+            int behind; string v = UiClockVerdict(clock, DateTime.Now, out behind);
+            if (v == "none") { UiNoClockOnce(); return true; }
             if (v == "live") return true;
             why = "the iRacing app is paused: its clock is " + behind + " s behind";
             return false;
         }
-        // before the first press: a stale tree gets AiClockWaitMs to come alive (polled every 500 ms)
-        static bool AiAwaitLive(AutomationElement window, out string why)
+        static bool AiTreeLive(AutomationElement window, out string why) { return UiTreeLive(window, out why); }
+        // before the first press: a stale tree gets UiClockWaitMs to come alive (polled every 500 ms); tag names the command in the log
+        static bool UiAwaitLive(AutomationElement window, string tag, out string why)
         {
             string w;
-            if (AiTreeLive(window, out w)) { why = ""; return true; }
-            Log("airace: " + w + " - waiting up to " + (AiClockWaitMs / 1000) + " s");
-            bool live = WaitFor(delegate { return AiTreeLive(window, out w); }, AiClockWaitMs, 500, "APP PAUSED", "app clock");
+            if (UiTreeLive(window, out w)) { why = ""; return true; }
+            Log(tag + ": " + w + " - waiting up to " + (UiClockWaitMs / 1000) + " s");
+            DateTime end = DateTime.UtcNow.AddMilliseconds(UiClockWaitMs); bool live = false;
+            while (!live && DateTime.UtcNow < end) { Thread.Sleep(500); live = UiTreeLive(window, out w); }
+            Log(tag + ": app clock " + (live ? "live again" : "still stale after " + (UiClockWaitMs / 1000) + " s - nothing pressed"));
             why = live ? "" : w;
             return live;
+        }
+        static bool AiAwaitLive(AutomationElement window, out string why) { return UiAwaitLive(window, "airace", out why); }
+        // the one gate every press calls with the element it is about to press: refused (true) only for an element of the iRacing app while its
+        // tree is stale; TdWhy then says so, and the caller fails as it would for a missing control
+        static bool UiPressRefused(AutomationElement el)
+        {
+            int pid = 0;
+            try { if (el != null) pid = el.Current.ProcessId; } catch { }
+            bool ui = false;
+            foreach (Process p in Process.GetProcessesByName("iRacingUI")) if (p.Id == pid) ui = true;
+            if (!ui) return false;   // another app's window (or an element that no longer answers): not this rule
+            return UiWindowPaused(FindUiWindow());
+        }
+        // the same for a press by place (TdClick): the iRacing window itself
+        static bool UiWindowPaused(AutomationElement window)
+        {
+            if (window == null) return false;
+            string clock = UiClockNow(window);
+            string line = UiPressGate(clock, DateTime.Now);
+            if (line == null) { if (clock == null) UiNoClockOnce(); return false; }
+            TdWhy = UiPausedWhy; Log(line);
+            return true;
         }
         // a wait for the page failed: a paused app (stale tree) is the reason, never UI CHANGED
         static int AiStopWaited(string code, string reason, AutomationElement window)
@@ -137,7 +194,7 @@ namespace IRDeck
             if (fixture != null)
             {
                 if (!File.Exists(fixture)) { Log("airace clock: no fixture " + fixture); return 1; }
-                clock = AiFixtureClock(File.ReadAllText(fixture)); given = true;
+                clock = UiFixtureClock(File.ReadAllText(fixture)); given = true;
                 Log("airace clock (fixture): " + (clock == null ? "no clock element" : "clock element '" + clock + "'"));
             }
             if (!given) { Log("airace clock: only with --fake \"<clock>\" or --fixture <dump> (START reads the app itself)"); return 1; }
@@ -147,12 +204,12 @@ namespace IRDeck
                 if (!DateTime.TryParseExact(nowText.Trim(), new[] { "h:mm:ss tt", "hh:mm:ss tt" }, CultureInfo.InvariantCulture, DateTimeStyles.None, out parsed)) { Log("airace clock: --now must read like 10:01:22 AM"); return 1; }
                 now = DateTime.Today.Add(parsed.TimeOfDay);
             }
-            int behind; string v = AiClockVerdict(clock, now, out behind);
+            int behind; string v = UiClockVerdict(clock, now, out behind);
             Log("airace clock (fake): " + (behind < 0 ? "unreadable" : behind + " s behind") + " - " + (v == "none" ? "no clock (treated as live)" : v));
-            Log("airace clock (fake): " + AiTreeLine(clock, now));
+            Log("airace clock (fake): " + UiTreeLine(clock, now));
             return 0;
         }
-        // an elements dump (Type|Name|Id|...) as UEls, enough for AiClockText
+        // an elements dump (Type|Name|Id|...) as UEls, enough for UiClockText
         static List<UEl> AiFixtureElements(string dump)
         {
             var list = new List<UEl>();
@@ -165,7 +222,7 @@ namespace IRDeck
             }
             return list;
         }
-        static string AiFixtureClock(string dump) { return AiClockText(AiFixtureElements(dump)); }
+        static string UiFixtureClock(string dump) { return UiClockText(AiFixtureElements(dump)); }
 
         static readonly string[] AiSteps = { "race-sessions", "car", "track", "track-options", "time-of-day", "weather", "race-options", "track-conditions", "ai" };
         static bool AiContains(AutomationElement root, string name)
@@ -446,6 +503,7 @@ namespace IRDeck
         {
             if (u == null || !AiPressAllowed(u.Id, u.Name)) return false;
             if (Process.GetProcessesByName("iRacingSim64DX11").Length != 0) { Log("airace survey: sim=True immediately before UI press; stopped"); return false; }
+            if (UiPressRefused(u.E)) return false;   // W9-A: never into a paused app
             Log("airace press: " + u.Name + (u.Id.Length > 0 ? " [" + u.Id + "]" : ""));
             try { object p; if (u.E.TryGetCurrentPattern(InvokePattern.Pattern, out p)) { ((InvokePattern)p).Invoke(); return true; } } catch { }
             return ClickEl(u);
@@ -961,7 +1019,7 @@ namespace IRDeck
             {
                 // W9-A: what START would see in the app's tree (read only, nothing pressed)
                 AutomationElement dw = FindUiWindow();
-                Log(dw == null ? "app tree: no iRacing app" : AiTreeLine(AiClockText(AiElements(dw)), DateTime.Now));
+                Log(dw == null ? "app tree: no iRacing app" : UiTreeLine(UiClockNow(dw), DateTime.Now));
                 return 0;
             }
             if (!aiRehearse) MdClearAiStatus();   // W9-A: a stop word from an earlier START is never kept (a new failure writes its own)
@@ -1492,6 +1550,8 @@ namespace IRDeck
         static bool TdClick(int x, int y)
         {
             if (Process.GetProcessesByName("iRacingSim64DX11").Length != 0) { TdWhy = "A sim session is running."; Log("UI click stopped: sim=True immediately before click"); return false; }
+            AutomationElement tw = null; try { tw = tdUi != IntPtr.Zero ? AutomationElement.FromHandle(tdUi) : FindUiWindow(); } catch { }
+            if (UiWindowPaused(tw)) return false;   // W9-A: never into a paused iRacing app (TdWhy says so)
             if (tdUi != IntPtr.Zero && !UiOwnsPoint(tdUi, x, y))
             {
                 FocusWindow(tdUi); Thread.Sleep(300);
@@ -1948,6 +2008,7 @@ namespace IRDeck
             if (SessionActive()) { TdWhy = "A session is running. Get out of it first."; Log("tdfind: a session is running - stopped"); return null; }
             AutomationElement root = FindUiWindow();
             if (root == null) { TdWhy = "The iRacing screen isn't open (press HOME)."; Log("tdfind: iRacing UI is not running"); return null; }
+            if (!TdAppLive(root, "tdfind")) return null;   // W9-A: before the first press
             List<UEl> els = TdOpenDialog(root, "tdfind"); if (els == null) return null;
             els = EnsurePanel(root, kind == "car"); if (els == null) return null;
             // D5 (2026-12-03 22:12, "no search box" under load): look again every 300 ms for up to 6 s before giving up, the wait logged
@@ -1998,6 +2059,7 @@ namespace IRDeck
             if (SessionActive()) { TdWhy = "A session is running. Get out of it first."; Log("tdfind: a session is running - stopped"); return null; }
             AutomationElement root = FindUiWindow();
             if (root == null) { TdWhy = "The iRacing screen isn't open (press HOME)."; Log("tdfind: iRacing UI is not running"); return null; }
+            if (!TdAppLive(root, "tdfind")) return null;   // W9-A: before the first press
             List<UEl> els = TdOpenDialog(root, "tdfind"); if (els == null) return null;
             if (EnsurePanel(root, false) == null) return null;
             UEl tsel = PickRow(root, track, track + " button", 20, rs => BestTrackRow(rs, u => u.Name, track));
@@ -2039,6 +2101,15 @@ namespace IRDeck
             return items;
         }
 
+        // W9-A: tdfind / tdsetup wait up to 10 s for a live tree before their first press; still stale = TdWhy "The iRacing app is paused."
+        static bool TdAppLive(AutomationElement root, string tag)
+        {
+            string why;
+            if (UiAwaitLive(root, tag, out why)) return true;
+            TdWhy = UiPausedWhy; Log(tag + ": " + why + " - stopped, nothing pressed");
+            return false;
+        }
+
         // tdfind car|track "<text>" | tdfind layout "<track>": list what iRacing shows (to get names exactly right)
         static int CmdTdFind(string[] a)
         {
@@ -2061,6 +2132,7 @@ namespace IRDeck
             if (SessionActive()) { TdWhy = "A session is already running."; Log("tdsetup: a session is running - leave it first"); return 3; }
             AutomationElement root = FindUiWindow();
             if (root == null) { TdWhy = "The iRacing screen isn't open (press HOME)."; Log("tdsetup: iRacing UI is not running (press HOME)"); return 2; }
+            if (!TdAppLive(root, "tdsetup")) return 3;   // W9-A: before the first press (and before the focus change)
             IntPtr uh = new IntPtr(root.Current.NativeWindowHandle);
             tdUi = uh;
             if (Native.IsIconic(uh)) Native.ShowWindow(uh, 9);
@@ -2128,6 +2200,7 @@ namespace IRDeck
                     bool wantDisabled = noDamage;
                     if (on != null && on != wantDisabled)
                     {
+                        if (UiPressRefused(sw.E)) return 1;   // W9-A: never into a paused app (TdWhy says so)
                         try { ((InvokePattern)sw.E.GetCurrentPattern(InvokePattern.Pattern)).Invoke(); }
                         catch { try { ((TogglePattern)sw.E.GetCurrentPattern(TogglePattern.Pattern)).Toggle(); } catch { ClickEl(sw); } }
                         Thread.Sleep(500);
@@ -2201,6 +2274,7 @@ namespace IRDeck
                 {
                     if (layout != "" && !Same(item.Name, layout)) Log("tdsetup: layout '" + layout + "' taken as '" + item.Name + "'");
                     TdPickedLayout = item.Name;
+                    if (UiPressRefused(item.E)) return 1;   // W9-A: never into a paused app (TdWhy says so)
                     try { ((InvokePattern)item.E.GetCurrentPattern(InvokePattern.Pattern)).Invoke(); } catch { ClickEl(item); }
                     Thread.Sleep(900);
                 }
