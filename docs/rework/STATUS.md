@@ -641,3 +641,24 @@ Uphill 0.412 10/10 and Big Bend 0.204 9/10 and pace mine 59.420 / field 59.394; 
 in the big 7:25; RIG the seven named dots all green and WINDOWS DEFAULT. Not carded (PLAN 15): a PAUSED word on RIG/HOME. Owed live:
 the gallery hour line (about 14:37) and the ac auto daily line; the add-on update path at the next install; the W9 list (one START to the
 race car, one AGAIN, QUIT after a session) for a moment with the screens on and Peter away. Finder pass 9 timed for about 15:45.
+
+**2026-12-04 16:35 — WAVE 11 DEPLOYED AND CLOSED (finder pass 9 at 15:50, polish/findings-pass-9.md; cards in PLAN section 16).** Merged
+--no-ff on main: W11-A 7dab305 (gitignore for dash\player-profile, dash\data, *.log.*; the Rig Doctor honours deck-build.lock through
+the one age rule DeckWatch.LockFresh; phone section 9 gated; housekeeping answer: nothing prunes the two unnamed recordings, only Peter),
+W11-E 3a99f80 (RACES cards: FIELD +0.026 in the PB-reference slot when no PB; Library.PaceJson joins the review cache by start time;
+live 11 of 54 races), W11-D ba73ca0 (/perf recent {n, avg, low}; RIG LAST 5 RACES; the WAITING race screen names the drive),
+W11-B 4ddd21d (home.js one dash; tests\pages-lint-test.ps1 over HOME/RACES/REVIEW/RIG with a bite check), lead 5cf1b36 (six-word rule
+counted per dot segment, 0 allowlist cases; review-last check 9 reads this.counts(x)), W11-C d9733e1 (n OF m CLEAN, +6.3 S axis,
+BEST · OPTIMAL, incident ticks, dashed AHEAD line, Review.Version 5, the under-30-min in-memory rule). Suites on main after the merges:
+ignore 10/0, doctor-deck 15/0, deckwatch 42/0, keys 113/0, races-page 146/0, rig 349/0, review-last 34/0, pages-lint 46/0, home 374/0,
+review 103/0, review-card 305/0, copy-lint-offtrack 92/0, deck-review 81/0, deck-render 39/0, design-lint 98/0, copy-lint 23/0,
+names 14/0, bom-lint 253/0, dead-code 114/0. Deployed 16:29:51-16:29:54 with sim=False, irdash only (no add-on install, no
+deck-refresh, no irdeck): add-on stayed connected, review job 16:30:19, doctor 17 fine 16:31:37. Seen live (tests\shots\live\*.png
+16:32): /api/review v5 with 5 incidents (laps 1, 6, 14, 15, 16), 16 ahead gaps, optimal 57.694; REVIEW draws AHEAD +5.176 with the dashed
+line, five gold ticks, +6.3 S / +12.7 S, BEST 58.571 · OPTIMAL 57.694, 10 OF 10 CLEAN and 9 OF 10 CLEAN; RIG draws LAST 5 RACES 122 · 97
+under SMOOTH (the last race, 114 · 79, was below the five-race mean: the line already says something); /api/library 11 races with pace
+(Lime Rock mine 59.420 field 59.394); /perf recent n 5. Owed live: the Rig Doctor's "not starting it" line at the next deck rebuild;
+the W9 list (one START to the race car, one AGAIN, QUIT after a session) for a moment with the screens on and Peter away. For finder
+pass 10: the AHEAD line runs close to the position line when he sits near P10 (readable, busy); title-case buttons (Drive again, Copy
+link) pass the pages lint because the dump-dom shell cannot see CSS caps; the two unnamed recordings (957 MB + 279 MB) need Peter's
+click. Meter 49 % / 56 %. Finder pass 10 timed for about 18:35.
