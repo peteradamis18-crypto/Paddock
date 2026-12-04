@@ -665,6 +665,12 @@ try {
   Assert-RigFreeIf
   Cdp-Open "$api/phone/index.html?asphone=1" 393 852 (10900 + (Get-Random -Maximum 90))
   $null = Wait-Until "typeof PhoneApp !== 'undefined' && !!(PhoneApp || {}).show" 15
+  # W11-A: the page's own 2 s timer (setInterval(() => this.poll())) has no handle, so it is gated instead: poll() does nothing until the
+  # mock and the reset below are in place, and a real /phone/state poll still in flight is waited out first (it set st / wasConnected
+  # from the real server in the middle of the reset: the section's one flake). The gate opens after the mock, then the page's own timer
+  # drives the retries exactly as before.
+  $null = Cdp-Eval "(() => { if (!window.__poll0) window.__poll0 = PhoneApp.poll; window.__pollGate = false; PhoneApp.poll = function () { return window.__pollGate ? window.__poll0.apply(PhoneApp, arguments) : Promise.resolve(); }; return true; })()"
+  $null = Wait-Until "!PhoneApp.polling" 15
   $null = Cdp-Eval @'
 (() => {
   const race = { ok: true, race: true, id: 's20261012-120000-1',
@@ -694,9 +700,10 @@ try {
 })()
 '@
   $sw9 = [Diagnostics.Stopwatch]::StartNew()
-  $null = Cdp-Eval "(async () => { await PhoneApp.poll(); return 1; })()"
+  $null = Cdp-Eval "(async () => { window.__pollGate = true; await PhoneApp.poll(); return 1; })()"
   $shown = Wait-Until "PhoneApp.db && PhoneApp.db.data && PhoneApp.db.data.ok === true" 60
   $secs9 = $sw9.Elapsed.TotalSeconds
+  if (-not $shown) { Write-Output ("  DIAG  PhoneApp.db = " + [string](Cdp-Eval "JSON.stringify(PhoneApp.db)") + " | PhoneApp.page = " + [string](Cdp-Eval "PhoneApp.page") + " | sessionReads = " + [string](Cdp-Eval "window.__dbSessionReads") + " | wasConnected = " + [string](Cdp-Eval "PhoneApp.wasConnected")) }
   Check "opening the phone after the session ended discovers and retries the newest session within 60 s ($([math]::Round($secs9,1)) s; $((Cdp-Eval 'window.__dbSessionReads')) session reads)" ($shown -and $secs9 -le 60 -and (Cdp-Eval 'window.__dbSessionReads') -ge 2 -and -not (Cdp-Eval 'PhoneApp.wasConnected'))
   Check 'it opens in the LAPS tab' ((Cdp-Eval 'PhoneApp.page') -eq 'laps')
   $null = Cdp-Eval "PhoneApp.render(); true"

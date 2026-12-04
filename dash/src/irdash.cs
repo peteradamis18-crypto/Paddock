@@ -1608,11 +1608,10 @@ namespace IRDash
             // ...except while build-deck / tools\deck-refresh.ps1 rewrite the profile (dash\deck-build.lock, fresh for 5 min): a restart
             // in the middle read a half-written MAIN page ("import_profile ERROR ... failbit"), and Stream Deck then deleted MAIN
             // (2026-10-23 13:39, 13:40, 15:16 - the "deck sometimes loses MAIN" bug).
-            string deckBuild = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "deck-build.lock");
             bool deckUp = Running("StreamDeck");
             DeckExitWatch(deckUp, now);
             if (deckUp) deckMissingSince = DateTime.MinValue;
-            else if (File.Exists(deckBuild) && (now - File.GetLastWriteTime(deckBuild)).TotalMinutes < 5) deckMissingSince = now;
+            else if (DeckWatch.Building()) deckMissingSince = now;
             else
             {
                 if (deckMissingSince == DateTime.MinValue) deckMissingSince = now;
@@ -1753,8 +1752,7 @@ namespace IRDash
 
         static bool DeckBuilding()
         {
-            string lk = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "deck-build.lock");
-            return File.Exists(lk) && (DateTime.Now - File.GetLastWriteTime(lk)).TotalMinutes < 5;
+            return DeckWatch.Building();   // W11-A: the one age rule lives in deckwatch.cs (the Rig Doctor asks the same)
         }
 
         // W0-1: before the watchdog starts Stream Deck, its profile's saved page goes back to MAIN (src\deckprofile.cs; refuses while it runs)

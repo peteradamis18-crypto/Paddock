@@ -188,7 +188,8 @@ namespace IRDash
             string irdRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "irdashies");
             if (gone("overlays_running", Directory.Exists(irdRoot) && !Running("irdashies") && !Overlays.Busy)) go = true;
             if (gone("crewchief", File.Exists(SpotterGuard.Exe) && !Running("CrewChiefV4"))) go = true;
-            if (gone("streamdeck", File.Exists(StreamDeckExe) && !Running("StreamDeck"))) go = true;
+            // W11-A: while dash\deck-build.lock is fresh (build-deck, deck-refresh, the add-on install) the app is down on purpose: not "gone", nothing counted
+            if (gone("streamdeck", File.Exists(StreamDeckExe) && !Running("StreamDeck") && !DeckWatch.Building())) go = true;
             return go;
         }
 
@@ -206,6 +207,13 @@ namespace IRDash
                 bool hourly = fx.GapMin > 0 && t.N > 0 && (DateTime.Now - t.Last).TotalMinutes < fx.GapMin;
                 if (!can || spent || hourly || (t.N > 0 && (DateTime.Now - t.Last).TotalSeconds < 60))
                 { if (spent && fx.Giveup.Length > 0) it.Ask = fx.Giveup; continue; }
+                // W11-A: same lock, same rule as the watchdog (DeckWatch.Building): no start, no try used, one log line per lock
+                if (it.Id == "streamdeck")
+                {
+                    bool say; bool hold = DeckWatch.DoctorHold(DeckWatch.Building(), ref deckLockLogged, out say);
+                    if (say) Log.W("doctor: Stream Deck is being rebuilt or updated (deck-build.lock) - not starting it");
+                    if (hold) continue;
+                }
                 // Starting irdashies while Squirrel is replacing it (or the exe is locked) is what leaves the
                 // Explorer error box. Skip without using up a try, and look again on the next check.
                 if (it.Id == "overlays_running" && Overlays.StartWouldFail())
@@ -242,9 +250,11 @@ namespace IRDash
             Process.Start(psi);
         }
 
+        static bool deckLockLogged;   // W11-A: the "not starting it" line is said once per lock, not every check
+
         static string FixStreamDeck()
         {
-            if (Running("StreamDeck") || !File.Exists(StreamDeckExe)) return null;
+            if (Running("StreamDeck") || !File.Exists(StreamDeckExe) || DeckWatch.Building()) return null;
             StartProgram(StreamDeckExe, "--runinbk");
             return WaitRunning("StreamDeck", 20) ? "started the Stream Deck app" : null;
         }

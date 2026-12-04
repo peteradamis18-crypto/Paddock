@@ -118,6 +118,11 @@ __pycache__/
 dash/yt/
 /dash/data/laps/
 
+# W11-A: irdash's headless-Chrome profile (65 MB), every cache irdash rebuilds, and rolled logs (irdeck.log.1, irdash.log.1)
+/dash/player-profile/
+/dash/data/
+*.log.*
+
 # W3-4: key pictures made by tools\deck-render.ps1 from deck\layout.json (build-deck.ps1 makes them again every build)
 /deck/keys/
 /deck/preview-*.png
