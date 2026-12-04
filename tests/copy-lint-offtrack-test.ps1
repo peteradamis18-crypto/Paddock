@@ -179,6 +179,22 @@ foreach ($s in 'four', 'two', 'first', 'none', 'fail') {
   Lint 'REVIEW PROGRESS' $s $f
 }
 
+Section '2b4. REVIEW: the words irdash sends (P3)'
+# findings-pass-3 item 7: four definition sentences came from irdash (review.cs "defs") and no page lint saw them. The strings irdash sends
+# for REVIEW to show are read from the source: the corner table's column labels (defs) are caps labels of 3 words at most, and the REVIEW
+# pages never print irdash's own sentences (the card's happened / tryThis, the note, the working say, the defs): they draw labels from
+# the structured fields instead.
+$rcs = [IO.File]::ReadAllText((Join-Path $root 'dash\src\review.cs'))
+$dm = [regex]::Match($rcs, '\\"defs\\":\{(.*?)\}"\)')
+$defs = @([regex]::Matches($dm.Groups[1].Value, '\\"(\w+)\\":\\"([^\\]*)\\"') | ForEach-Object { @{ k = $_.Groups[1].Value; v = $_.Groups[2].Value } })
+$badDefs = @($defs | Where-Object { $_.v -cnotmatch '^[A-Z][A-Z\- ]*$' -or ($_.v -split '\s+').Count -gt 3 })
+if ($dm.Success -and $defs.Count -eq 4 -and $badDefs.Count -eq 0) { $pass++; "  ok    REVIEW irdash's corner-table labels (defs) are caps labels of 3 words at most: " + (($defs | ForEach-Object { $_.v }) -join ' | ') }
+else { $fail++; "  FAIL  REVIEW irdash's defs: " + $(if (-not $dm.Success) { 'not found in review.cs' } else { (($badDefs | ForEach-Object { $_.k + '="' + $_.v + '"' }) -join ' | ') + " ($($defs.Count) found)" }) }
+$pagesSrc = (Get-ChildItem (Join-Path $app 'pages') -Filter 'review*.js' | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join "`n"
+$prints = @([regex]::Matches($pagesSrc, '\.(happened|tryThis|say|note|defs)\b') | ForEach-Object { $_.Value } | Select-Object -Unique)
+if ($prints.Count -eq 0) { $pass++; '  ok    REVIEW pages never print irdash''s sentences (no .happened / .tryThis / .say / .note / .defs read in review*.js)' }
+else { $fail++; '  FAIL  REVIEW pages read irdash''s sentences: ' + ($prints -join ', ') }
+
 Section '2c. HOME'
 $fix = Join-Path $root 'tests\fixtures\home'
 $d = "$tmp\home"; New-Item -ItemType Directory -Force $d | Out-Null; Copy-Item -Recurse $app "$d\app"

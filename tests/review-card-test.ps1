@@ -64,7 +64,7 @@ window.__run = async () => {
   const q = s => document.querySelector('#page ' + s), qa = s => [...document.querySelectorAll('#page ' + s)];
   const txt = e => (typeof e === 'string' ? q(e) : e) ? (typeof e === 'string' ? q(e) : e).textContent.replace(/\s+/g, ' ').trim() : '';
   const vis = e => !!e && !e.closest('[hidden]') && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
-  const probe = document.createElement('div'); probe.style.background = 'var(--gold)'; document.body.appendChild(probe); const GOLD = getComputedStyle(probe).backgroundColor; probe.remove();
+  const probe = document.createElement('div'); probe.style.background = 'var(--gold)'; document.body.appendChild(probe); const GOLD = getComputedStyle(probe).backgroundColor; probe.style.background = 'var(--loss)'; const LOSS = getComputedStyle(probe).backgroundColor; probe.remove();
   const inPage = () => [...document.querySelectorAll('#page *')].filter(vis);
   const golds = () => inPage().filter(e => getComputedStyle(e).backgroundColor === GOLD);
   const ownText = e => [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim());
@@ -141,15 +141,15 @@ window.__run = async () => {
   const WHAT = ['BRAKE 14 M EARLY', 'MIN SPEED −4 MPH', 'THROTTLE 9 M LATE'], TIP = ['BRAKE AT 100 M', 'MORE MIN SPEED', 'THROTTLE EARLIER'], SAMPLE = ['6 OF 8 LAPS', '5 OF 8 LAPS', '4 OF 8 LAPS'];
   j.cards.forEach((c, i) => {
     const e = cards[i];
-    ok('1. card ' + (i + 1) + ': the lines as caps labels from the engine\'s fields (corner, "' + WHAT[i] + '", TRY "' + TIP[i] + '", the seconds ' + c.lost.toFixed(3) + ', "' + SAMPLE[i] + '")',
-      txt(e.querySelector('.c-name')) === 'Turn ' + c.corner.n && txt(e.querySelector('.c-what')) === WHAT[i] && txt(e.querySelector('.lost')) === c.lost.toFixed(3) &&
+    ok('1. card ' + (i + 1) + ': the lines as caps labels from the engine\'s fields (corner, "' + WHAT[i] + '", TRY "' + TIP[i] + '", the seconds +' + c.lost.toFixed(3) + ', "' + SAMPLE[i] + '")',
+      txt(e.querySelector('.c-name')) === 'Turn ' + c.corner.n && txt(e.querySelector('.c-what')) === WHAT[i] && txt(e.querySelector('.lost')) === '+' + c.lost.toFixed(3) &&
       txt(e.querySelector('.c-try .try')) === 'TRY' && txt(e.querySelector('.c-try .tip')) === TIP[i] && txt(e.querySelector('.c-sample')) === SAMPLE[i], txt(e));
     ok('1. card ' + (i + 1) + ': its number (' + txt(e.querySelector('.mk')) + ') is the map mark', txt(e.querySelector('.mk')) === String(c.rank));
   });
   ok('1. card 3 (a corner found by Paddock, not Lovely\'s list) says DETECTED; the others do not', txt(cards[2].querySelector('.c-tag')) === 'DETECTED' && !cards[0].querySelector('.c-tag'));
-  ok('1. the seconds are 36 px in ink, not 56 px gold (3.3)', getComputedStyle(cards[0].querySelector('.lost')).fontSize === '36px' && getComputedStyle(cards[0].querySelector('.lost')).color !== GOLD);
+  ok('1. the seconds are 36 px; P3: +0.374 in --loss (time lost), never gold', getComputedStyle(cards[0].querySelector('.lost')).fontSize === '36px' && getComputedStyle(cards[0].querySelector('.lost')).color === LOSS && /^\+\d\.\d{3}$/.test(txt(cards[0].querySelector('.lost'))), getComputedStyle(cards[0].querySelector('.lost')).color + ' ' + txt(cards[0].querySelector('.lost')));
   ok('1. the cards sit under a TIME LOST label', txt(q('.rv-right .lbl')) === 'TIME LOST');
-  ok('1. the plan bar as labels and numbers: NEXT TIME | Turn 5 | BRAKE AT 100 M | 0.312', qa('.plan span').map(txt).join('|') === 'NEXT TIME|Turn 5|BRAKE AT 100 M|0.312', qa('.plan span').map(txt).join('|'));
+  ok('1. the plan bar as labels and numbers: NEXT TIME | Turn 5 | BRAKE AT 100 M | +0.312 (P3: in --loss)', qa('.plan span').map(txt).join('|') === 'NEXT TIME|Turn 5|BRAKE AT 100 M|+0.312' && getComputedStyle(q('.plan .pl-v')).color === LOSS, qa('.plan span').map(txt).join('|'));
   oneSubject('practice', 5, j.cards[0].clip.id);
   ok('1. the reference line: "VS LAP 9 · 1:33.832"', txt('.ref') === 'VS LAP 9 · 1:33.832', txt('.ref'));
   ok('1. the top line: the track, its config in caps, car, Practice, the day; no result', txt('.rv-top .trk') === 'Road Atlanta' && txt('.rv-top .cfg') === 'FULL COURSE' && txt('.rv-top .sub') === 'Toyota GR86 · PRACTICE · ' + Fmt.whenShort(j.session.date) && (!q('.rv-top .res') || /^\d+ LAPS?$/.test(txt('.rv-top .res'))), txt('.rv-top'));
@@ -173,9 +173,9 @@ window.__run = async () => {
   // practice with 2 laps: one card, numbers, no advice, the note
   await use('card-practice-2'); j = FX['card-practice-2'];
   checkLook('practice, 2 laps', '.show');
-  ok('1. 2 laps: one card with its numbers ("BRAKE 19 M EARLY", 0.418, 2 OF 2 LAPS) and no TRY', qa('.card').length === 1 && !q('.c-try') && txt('.c-what') === 'BRAKE 19 M EARLY' && txt('.lost') === '0.418' && txt('.c-sample') === '2 OF 2 LAPS', txt('.rv-right'));
+  ok('1. 2 laps: one card with its numbers ("BRAKE 19 M EARLY", +0.418, 2 OF 2 LAPS) and no TRY', qa('.card').length === 1 && !q('.c-try') && txt('.c-what') === 'BRAKE 19 M EARLY' && txt('.lost') === '+0.418' && txt('.c-sample') === '2 OF 2 LAPS', txt('.rv-right'));
   ok('1. 2 laps: the note as its label from noteCode ("2 CLEAN LAPS"), not the engine\'s sentence', txt('.note') === '2 CLEAN LAPS', txt('.note'));
-  ok('1. 2 laps: the bar still names the one card (no advice: no tip): NEXT TIME | Turn 5 | 0.418', qa('.plan span').map(txt).join('|') === 'NEXT TIME|Turn 5|0.418', qa('.plan span').map(txt).join('|'));
+  ok('1. 2 laps: the bar still names the one card (no advice: no tip): NEXT TIME | Turn 5 | +0.418', qa('.plan span').map(txt).join('|') === 'NEXT TIME|Turn 5|+0.418', qa('.plan span').map(txt).join('|'));
   oneSubject('2 laps', 5, j.cards[0].clip.id);
   ok('1. P2 2 laps: "VS 1:33.412 · ' + M.day(j.session.ref.date).toUpperCase() + ' · TRACK 31°C · 42 L FUEL" (his best here: the time first; the unit with the degrees)', txt('.ref') === 'VS 1:33.412 · ' + M.day(j.session.ref.date).toUpperCase() + ' · TRACK 31°C · 42 L FUEL', txt('.ref'));
 
@@ -203,14 +203,14 @@ window.__run = async () => {
     Math.abs((box(qa('.pos-x span')[0]).l + box(qa('.pos-x span')[0]).r) / 2 - (box(qa('.pos .pt')[0]).l + box(qa('.pos .pt')[0]).r) / 2) < 2, qa('.pos-x span').map(txt).join('|') + ' / ' + qa('.pos-wrap .yl').map(txt).join(' '));
   ok('2. race story: the pace as stat pairs, AVG 1:34.112 · FIELD 1:33.703 and +0.409 in red (3.4)', qa('.pace .sp').map(e => txt(e.querySelector('.k')) + ' ' + txt(e.querySelector('.v'))).join('|') === 'AVG 1:34.112|FIELD 1:33.703' && txt('.pace .pd') === '+0.409' && q('.pace .pd').classList.contains('loss'), txt('.pace'));
   const crs = qa('.cr');
-  ok('2. race story: TIME LOST, the three costliest corners in thousandths, each with a WATCH that has its clip', txt(q('.costly .lbl')) === 'TIME LOST' && crs.length === 3 && crs.map(c => c.dataset.n).join() === '1,5,12' && crs.every((c, i) => { const b = c.querySelector('.cr-watch'); return b && !b.disabled && b.dataset.clip === j.race.corners[i].clip.id && +b.dataset.at === j.race.corners[i].clip.at; }) && txt(crs[0].querySelector('.cr-lost')) === '0.624', crs.map(txt).join(' | '));
+  ok('2. race story: TIME LOST, the three costliest corners in thousandths, each with a WATCH that has its clip', txt(q('.costly .lbl')) === 'TIME LOST' && crs.length === 3 && crs.map(c => c.dataset.n).join() === '1,5,12' && crs.every((c, i) => { const b = c.querySelector('.cr-watch'); return b && !b.disabled && b.dataset.clip === j.race.corners[i].clip.id && +b.dataset.at === j.race.corners[i].clip.at; }) && txt(crs[0].querySelector('.cr-lost')) === '+0.624' && getComputedStyle(crs[0].querySelector('.cr-lost')).color === LOSS, crs.map(txt).join(' | '));
   ok('2. race story: one corner card, tag CLEAN AIR, no rank number, "MIN SPEED −3 MPH", TRY "MORE MIN SPEED", LAP 12', qa('.card').length === 1 && txt('.card .c-tag') === 'CLEAN AIR' && !vis(q('.card .mk')) && txt('.card .c-what') === 'MIN SPEED −3 MPH' && txt('.card .c-try .tip') === 'MORE MIN SPEED' && txt('.card .c-sample') === 'LAP 12', txt('.card'));
-  ok('2. race story: the bar NEXT TIME | Turn 1 | MORE MIN SPEED | 0.183 (the clean-air card)', qa('.plan span').map(txt).join('|') === 'NEXT TIME|Turn 1|MORE MIN SPEED|0.183', qa('.plan span').map(txt).join('|'));
+  ok('2. race story: the bar NEXT TIME | Turn 1 | MORE MIN SPEED | +0.183 (the clean-air card)', qa('.plan span').map(txt).join('|') === 'NEXT TIME|Turn 1|MORE MIN SPEED|+0.183', qa('.plan span').map(txt).join('|'));
   oneSubject('race', 1, j.race.cleanAir.clip.id);
   window.__req.length = 0;
   crs[1].querySelector('.cr-watch').click(); await sleep(100);
   const vsrc = () => (M.Review.vid || {}).src || '', want = '/vault/video?id=' + encodeURIComponent(j.race.corners[1].clip.id) + '#t=' + j.race.corners[1].clip.at.toFixed(2);
-  ok('2. WATCH on Turn 5 opens the one-lap clip (/vault/video) at its second in that clip (' + want + ')', !!q('.rv-watch') && vsrc() === want && txt('.rv-watch .w-cap') === 'Turn 5 · 0.409', vsrc() + ' ' + txt('.rv-watch .w-cap'));
+  ok('2. WATCH on Turn 5 opens the one-lap clip (/vault/video) at its second in that clip (' + want + ')', !!q('.rv-watch') && vsrc() === want && txt('.rv-watch .w-cap') === 'Turn 5 · +0.409', vsrc() + ' ' + txt('.rv-watch .w-cap'));
   await until(() => q('.rv-watch .w-none'), 2000);
   ok('2. a clip that will not play (none here: file://) says NO VIDEO, REPLAY greyed', txt('.rv-watch .w-none') === 'NO VIDEO' && !q('.rv-watch video') && q('.rv-watch .replay').disabled, txt('.rv-watch'));
   const wg = golds().filter(e => e.closest('.rv-watch')), wb = box('.rv-watch');
@@ -231,7 +231,7 @@ window.__run = async () => {
   ok('3. race: SHOW TURN 1 opens screen 2 at the clean-air corner (Turn 1)', JSON.stringify(window.__go.slice(-1)[0]) === JSON.stringify(['review', { screen: 'laps', corner: 1, id: j.session.id, at: j.session.id }]), JSON.stringify(window.__go.slice(-1)[0]));
   // 3.1, the live bug: a race whose first card (T9a) is not the clean-air corner (T12b): the bar, SHOW and WATCH all follow the clean-air card
   await use('card-race', {}, () => { const r = window.__fx['card-race'] = JSON.parse(RACE0); r.cards = JSON.parse(JSON.stringify(FX['card-practice-8'].cards)); r.cards[0].corner = { n: 9, label: 'T9a', name: '', detected: false, p0: 0.5, pa: 0.52, p1: 0.55 }; r.race.cleanAir.corner = { n: 12, label: 'T12b', name: '', detected: false, p0: 0.9, pa: 0.93, p1: 0.95 }; r.race.cleanAir.lost = 0.06; });
-  ok('3.1 the live race (first card T9a, clean air T12b): the bar reads NEXT TIME | Turn 12b | MORE MIN SPEED | 0.060', qa('.plan span').map(txt).join('|') === 'NEXT TIME|Turn 12b|MORE MIN SPEED|0.060', qa('.plan span').map(txt).join('|'));
+  ok('3.1 the live race (first card T9a, clean air T12b): the bar reads NEXT TIME | Turn 12b | MORE MIN SPEED | +0.060', qa('.plan span').map(txt).join('|') === 'NEXT TIME|Turn 12b|MORE MIN SPEED|+0.060', qa('.plan span').map(txt).join('|'));
   ok('3.1 ... SHOW TURN 12B opens corner 12, WATCH plays the clean-air clip', +q('.show').dataset.n === 12 && txt('.show') === 'Show Turn 12b' && q('.acts .watch').dataset.clip === 'clip-20261113-202708-lap12' && (q('.show').click(), window.__go.slice(-1)[0][1].corner === 12), txt('.show'));
   // a race with no clips: no WATCH anywhere, the numbers still in one column (the empty 200 px slot)
   await use('card-race', {}, () => { const r = window.__fx['card-race'] = JSON.parse(RACE0); r.race.corners.forEach(c => { c.clip = null; }); r.race.cleanAir.clip = null; });
@@ -382,7 +382,7 @@ window.__run = async () => {
 
   // ---------------- the helpers ----------------
   ok('4. lint: a percentage, "mistake", "you should", 15 words fail; the fixture lines pass', M.lint('Pace 96.5 %') && M.lint('A mistake at Turn 5') && M.lint('You should brake later') && M.lint('one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen') && !M.lint(FX['card-practice-8'].plan));
-  ok('4. secs: thousandths, no unit: 0.31 = 0.310, −0.0604 = 0.060, 1.2345 = 1.235 (3.8)', M.secs(0.31) === '0.310' && M.secs(-0.0604) === '0.060' && M.secs(1.2345) === '1.235' && M.secs(null) === '');
+  ok('4. secs (P3): thousandths with the loss sign, no unit: 0.31 = +0.310, −0.0604 = +0.060, 1.2345 = +1.235', M.secs(0.31) === '+0.310' && M.secs(-0.0604) === '+0.060' && M.secs(1.2345) === '+1.235' && M.secs(null) === '', [M.secs(0.31), M.secs(-0.0604), M.secs(1.2345)].join());
   ok('4. cornerName, one form: T5 = Turn 5, T9a = Turn 9a, T12B = Turn 12b; a named one = Turn 10 · Esses; a free label stays (3.5)', M.cornerName({ label: 'T5' }) === 'Turn 5' && M.cornerName({ label: 'T9a' }) === 'Turn 9a' && M.cornerName({ label: 'T12B' }) === 'Turn 12b' && M.cornerName({ label: 'T10', name: 'Esses' }) === 'Turn 10 · Esses' && M.cornerName({ label: 'Hairpin' }) === 'Hairpin');
   // S1 (live 2026-12-03 21:00): a corner whose label is its name showed "Left Hook · Left Hook"; a named corner shows its name once
   ok('4. cornerName: a named corner once (label Left Hook, name Left Hook = Left Hook); a numbered one Turn 9a; no label = Turn n · name', M.cornerName({ label: 'Left Hook', name: 'Left Hook' }) === 'Left Hook' && M.cornerName({ label: 'Left Hook', name: 'left hook' }) === 'Left Hook' && M.cornerName({ label: 'T9a', name: '' }) === 'Turn 9a' && M.cornerName({ n: 4, name: 'Left Hook' }) === 'Turn 4 · Left Hook', M.cornerName({ label: 'Left Hook', name: 'Left Hook' }));

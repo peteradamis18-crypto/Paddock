@@ -117,6 +117,12 @@
 .rig .rg-titles .pick .tt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rig .rg-titles .pick .use { font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); color: var(--ink-3); }
 
-/* the AC's own screen (S1/I14): AC and BACK at the top, then its five rows at RIG's row size (the right column's width) */
-.rig .rg-acview { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 24px; max-width: 1096px; }
-.rig .rg-acview .thead { display: flex; align-items: center; justify-content: space-between; }
+/* the AC's own screen (S1/I14): AC and BACK at the top, then its rows at RIG's row size (the right column's width).
+   P3 (findings-pass-3 item 12): the title row is the screen's title (AC in the ready band's size, its status once beside it) with BACK
+   at that row's right margin; RIG READY steps aside while it is open; the rows keep their width under it. */
+.rig.on-ac .rg-ready { display: none; }
+.rig .rg-acview { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 24px; }
+.rig .rg-acview .thead { display: flex; align-items: center; gap: 40px; min-height: 80px; }
+.rig .rg-acview .thead .ttl { font-size: var(--t-title); font-weight: 600; letter-spacing: var(--track); line-height: 1.1; color: var(--ink); }
+.rig .rg-acview .thead .btn { margin-left: auto; }
+.rig .rg-acview .rg-ac { max-width: 1096px; }

@@ -3,7 +3,7 @@
    the trace stack across the middle with its readout column on the right, the corner table and its four definitions at the bottom.
    Every selector starts with .rl, the screen's root (PLAN 7 decision 11). */
 .rl { position: absolute; inset: 0; padding: 16px 48px 16px; display: grid; grid-template-columns: 280px minmax(0, 1fr);
-  grid-template-rows: 204px 372px minmax(0, 1fr); gap: 16px 32px; }
+  grid-template-rows: 204px 430px minmax(0, 1fr); gap: 16px 32px; }      /* P3: 430 (was 372): the five rows fit, GEAR is not clipped; the definitions under the table went */
 .rl.only-msg > section { visibility: hidden; }
 .rl.stale > section { opacity: .45; filter: grayscale(1); }
 
@@ -22,9 +22,9 @@
 .rl .lap-btn.dim { color: var(--ink-3); border-color: transparent; background: none; }
 .rl .lap-btn.dim .c-t { color: var(--ink-3); }
 .rl .lap-btn.best .c-t { color: var(--timing-purple); }
-.rl .lap-btn.on { border-color: var(--gold); box-shadow: inset 0 0 0 2px var(--gold); }
+/* P3 (findings-pass-3 item 7): the chosen chip in a 3 px --ink frame (gold is the one button only) */
+.rl .lap-btn.on { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
 .rl .lap-btn:hover:not(:disabled), .rl .lap-btn:focus-visible { border-color: var(--ink); }
-.rl .lap-btn.on:hover { border-color: var(--gold); }
 .rl .lap-btn:disabled { opacity: .3; cursor: default; }
 
 /* the lap against its reference and the theoretical best, as stat pairs (a caps label, then its number) */
@@ -33,17 +33,21 @@
 .rl .rl-sum .sp { display: inline-flex; align-items: baseline; gap: 10px; }
 .rl .rl-sum .k { font-weight: 600; letter-spacing: var(--track); color: var(--ink-3); }
 .rl .rl-sum .v { color: var(--ink); }
+.rl .rl-sum .sp.why .v { font-weight: 600; letter-spacing: var(--track); color: var(--ink-3); }
 .rl .rl-vs b { font-weight: 600; color: var(--ink); }
 .rl .rl-vs b.gain { color: var(--gain); } .rl .rl-vs b.loss { color: var(--loss); }
 
 /* the stack: W4-2's Chart draws the rows; the readout column beside it always shows both laps at the cursor */
-/* the stack keeps its 372 px row: the chart's canvas is 100 % of its box and the readout copies the chart's height, so a box that
+/* the stack keeps its fixed row (430 px): the chart's canvas is 100 % of its box and the readout copies the chart's height, so a box that
    could grow fed itself and the stack spread over the corner table (W2: seen on SHOW from the card, a few seconds after the zoom) */
 .rl .rl-stack { grid-column: 1 / -1; grid-row: 2; position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 380px; grid-template-rows: minmax(0, 1fr);
   min-height: 0; overflow: hidden; gap: 24px; border-top: 2px solid var(--line); padding-top: 12px; transition: opacity var(--fast) var(--ease); }
 .rl .rl-stack.busy { opacity: .5; }
 .rl .rl-chart { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
 .rl .rl-readout { min-width: 0; min-height: 0; overflow: hidden; font-size: var(--t-read); line-height: 1.15; }
+/* P3 (item 7): the readout's key (LAP 7 / BEST) is condensed, never cut; the short GEAR row shows its whole line */
+.rl .rl-readout .chro-k { overflow: visible; text-overflow: clip; letter-spacing: 0; }
+.rl .rl-readout .chro-row[data-key="gear"] { overflow: visible; }
 .rl .rl-noref { position: absolute; left: 50%; top: 56px; transform: translateX(-50%); margin: 0; font-size: var(--t-body); letter-spacing: var(--track); color: var(--ink-3); pointer-events: none; }
 .rl .rl-chartmsg { margin: 0; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: var(--t-body); letter-spacing: var(--track); color: var(--ink-3); }
 
@@ -57,14 +61,12 @@
 .rl .rl-tbl tbody tr { cursor: pointer; }
 .rl .rl-tbl tbody tr:hover td { background: var(--panel); }
 .rl .rl-tbl tr.on td { background: var(--panel); }
-.rl .rl-tbl tr.on .cn { color: var(--gold); }
+.rl .rl-tbl tr.on .cn { color: var(--ink); }
 .rl .rl-tbl .cn { font-weight: 600; white-space: nowrap; }
 .rl .rl-tbl .det { font-weight: 600; letter-spacing: var(--track); color: var(--ink-3); }
 .rl .rl-tbl .ref { color: var(--ink-3); }
 .rl .rl-tbl .d.gain { color: var(--gain); } .rl .rl-tbl .d.loss { color: var(--loss); }
 .rl .rl-tbl .none { color: var(--ink-3); letter-spacing: var(--track); }
-.rl .rl-defs { margin: 8px 0 0; display: grid; grid-template-columns: 1fr 1fr; gap: 0 48px; font-size: var(--t-body); line-height: 1.3; color: var(--ink-3); }
-.rl .rl-defs b { color: var(--ink); font-weight: 600; letter-spacing: var(--track); }
 
 /* one label when there is nothing to draw: working, no full lap, Paddock not running */
 .rl .rl-msg { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; text-align: center; }

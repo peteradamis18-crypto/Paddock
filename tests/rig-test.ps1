@@ -218,20 +218,29 @@ window.__run = async () => {
   ok('4. main screen: the AC row says "COOL · FAN AUTO" with one AC button; POWER / TARGET / AUTO-COOL / PRESET not on it', txt(setRow('ac').querySelector('.val')) === 'COOL · FAN AUTO' && qa('.rg-acrow button').map(txt).join() === 'AC' && !qa('.rg-ac .rg-set').some(vis) && q('.rg-acview').hidden, txt(q('.rg-acrow')));
   look('ready', false);
   q('.acopen').click(); await sleep(60);
-  ok('4. AC pressed: the AC screen (AC, BACK), RIG\'s main screen hidden, nothing sent, the first control focused', !q('.rg-acview').hidden && q('.rg-main').hidden && txt(q('.rg-acview .thead .k')) === 'AC' && txt(q('.rg-acview .thead .btn')) === 'BACK' && doReq().length === 0 && document.activeElement === q('.rg-ac .sw .seg.on'), txt(q('.rg-acview .thead')));
+  ok('4. AC pressed: the AC screen (AC, BACK), RIG\'s main screen hidden, nothing sent, the first control focused', !q('.rg-acview').hidden && q('.rg-main').hidden && txt(q('.rg-acview .thead .ttl')) === 'AC' && txt(q('.rg-acview .thead .btn')) === 'BACK' && doReq().length === 0 && document.activeElement === q('.rg-ac .sw .seg.on'), txt(q('.rg-acview .thead')));
   look('AC screen', false);
-  ok('4. AC screen: 8 tab stops, BACK then the AC\'s own seven', stops().map(txt).join(',') === 'BACK,ON,−,+,ON,MAX COOL,COMFORT,QUIET', stops().map(txt).join(','));
-  ok('4. AC: the rows AC, POWER, TARGET, AUTO-COOL, PRESET in that order', qa('.rg-ac .rg-set').map(r => r.dataset.row).join() === 'ac,power,target,auto,preset' && qa('.rg-ac .rg-set .k').map(txt).join() === 'AC,POWER,TARGET,AUTO-COOL,PRESET', qa('.rg-ac .rg-set .k').map(txt).join());
-  ok('4. AC is a STATUS "COOL · FAN AUTO" (not a button); no cycling MODE or FAN button on the page', txt(setRow('ac').querySelector('.val')) === 'COOL · FAN AUTO' && !setRow('ac').querySelector('button') && !q('button[data-c="acmode"]') && !q('button[data-c="acfan"]'), txt(setRow('ac')));
+  // P3 (findings-pass-3 item 12): the title row is AC (the screen's title, RIG READY steps aside) with BACK at that row's right margin
+  { const th = q('.rg-acview .thead').getBoundingClientRect(), bk = q('.rg-acview .thead .btn').getBoundingClientRect(), tt = q('.rg-acview .thead .ttl');
+    ok('4. P3 AC screen: the title is AC (title size), RIG READY is not shown, BACK sits at the right margin of the title row (1856 px)',
+      !vis(q('.rg-ready')) && getComputedStyle(tt).fontSize === getComputedStyle(q('.rg-ready .say')).fontSize && Math.abs(bk.right - 1856) <= 2 && bk.top >= th.top - 1 && bk.bottom <= th.bottom + 1,
+      'ready ' + vis(q('.rg-ready')) + ' back ' + Math.round(bk.left) + '-' + Math.round(bk.right) + ' title ' + getComputedStyle(tt).fontSize); }
+  ok('4. AC screen: 7 tab stops, BACK then the AC\'s own six (PRESET is one switch: its current side)', stops().map(txt).join(',') === 'BACK,ON,−,+,ON,COMFORT', stops().map(txt).join(','));
+  ok('4. P3 AC: the rows POWER, TARGET, AUTO-COOL, PRESET in that order; the label AC is said once (the title), not again as a row', qa('.rg-ac .rg-set').map(r => r.dataset.row).join() === 'power,target,auto,preset' && qa('.rg-ac .rg-set .k').map(txt).join() === 'POWER,TARGET,AUTO-COOL,PRESET' && qa('.rg-acview *').filter(e => vis(e) && txt(e) === 'AC').length === 1, qa('.rg-ac .rg-set .k').map(txt).join());
+  ok('4. AC is a STATUS "COOL · FAN AUTO" beside the title (not a button); no cycling MODE or FAN button on the page', txt(q('.rg-acview .thead .acst')) === 'COOL · FAN AUTO' && txt(setRow('ac').querySelector('.val')) === 'COOL · FAN AUTO' && !q('.rg-acview .thead .acst button') && !q('button[data-c="acmode"]') && !q('button[data-c="acfan"]'), txt(q('.rg-acview .thead')));
   ok('4. POWER and AUTO-COOL are switches, ON lit (ink fill, dark text), OFF not', ['power', 'auto'].every(id => { const s = setRow(id).querySelector('.sw'), on = s.querySelector('.seg.on'); return s && on && txt(on) === 'ON' && getComputedStyle(on).backgroundColor === INK && [...s.children].map(txt).join('|') === 'ON|OFF'; }), txt(setRow('power')) + ' / ' + txt(setRow('auto')));
   ok('4. TARGET is a stepper: [−] 72°F [+] with ROOM 75°F', qa('.rg-set[data-row="target"] .btn').map(txt).join() === '−,+' && txt(setRow('target').querySelector('.temp')) === '72°F' && txt(setRow('target').querySelector('.room')) === 'ROOM 75°F', txt(setRow('target')));
-  ok('4. PRESET: three actions MAX COOL, COMFORT, QUIET', qa('.rg-set[data-row="preset"] .btn.act').map(txt).join() === 'MAX COOL,COMFORT,QUIET');
+  ok('4. P3 PRESET: one switch MAX COOL | COMFORT | QUIET, the one the AC is on (cool, 72°F, fan auto = COMFORT) drawn selected in the SWITCH look',
+    [...setRow('preset').querySelectorAll('.sw .seg')].map(txt).join() === 'MAX COOL,COMFORT,QUIET' && txt(setRow('preset').querySelector('.seg.on')) === 'COMFORT' && getComputedStyle(setRow('preset').querySelector('.seg.on')).backgroundColor === INK && !setRow('preset').querySelector('.btn.act'), txt(setRow('preset')));
+  ok('4. P3 acPreset: MAX COOL 64°F fan high, COMFORT 72°F fan auto, QUIET 72°F fan low; anything else (or off, or not cool) is none',
+    M.acPreset({ on: true, mode: 2, target_f: 64, fan: 80 }) === 'max' && M.acPreset({ on: true, mode: 2, target_f: 73, fan: 102 }) === 'comfort' && M.acPreset({ on: true, mode: 2, target_c: 22.5, fan: 40 }) === 'quiet' &&
+    M.acPreset({ on: true, mode: 2, target_f: 70, fan: 102 }) === '' && M.acPreset({ on: true, mode: 2, target_f: 72, fan: 60 }) === '' && M.acPreset({ on: false, mode: 2, target_f: 72, fan: 102 }) === '' && M.acPreset({ on: true, mode: 1, target_f: 72, fan: 102 }) === '' && M.acPreset(null) === '');
   const seg = (row, label) => [...setRow(row).querySelectorAll('.seg')].find(b => txt(b) === label);
-  seg('power', 'ON').click(); seg('auto', 'ON').click(); await sleep(80);
-  ok('4. pressing the side a switch is already on sends nothing', doReq().length === 0, doReq().join(' '));
-  const presses = [() => seg('power', 'OFF'), () => qa('.rg-set[data-row="target"] .btn')[0], () => qa('.rg-set[data-row="target"] .btn')[1], () => seg('auto', 'OFF')].concat([0, 1, 2].map(i => () => qa('.rg-set[data-row="preset"] .btn')[i]));
+  seg('power', 'ON').click(); seg('auto', 'ON').click(); seg('preset', 'COMFORT').click(); await sleep(80);
+  ok('4. pressing the side a switch is already on sends nothing (COMFORT, the preset it is on, included)', doReq().length === 0, doReq().join(' '));
+  const presses = [() => seg('power', 'OFF'), () => qa('.rg-set[data-row="target"] .btn')[0], () => qa('.rg-set[data-row="target"] .btn')[1], () => seg('auto', 'OFF'), () => seg('preset', 'MAX COOL'), () => seg('preset', 'QUIET')];
   for (const p of presses) { const b = p(); b.click(); b.click(); await sleep(80); }
-  const want = ['/api/do?c=acpower', '/api/do?c=actemp&a=-1', '/api/do?c=actemp&a=%2B1', '/api/do?c=acauto', '/api/do?c=acpreset&a=max', '/api/do?c=acpreset&a=comfort', '/api/do?c=acpreset&a=quiet'];
+  const want = ['/api/do?c=acpower', '/api/do?c=actemp&a=-1', '/api/do?c=actemp&a=%2B1', '/api/do?c=acauto', '/api/do?c=acpreset&a=max', '/api/do?c=acpreset&a=quiet'];
   ok('4. every AC control sends its own command once, the deck\'s /api/do (a double press is one)', JSON.stringify(doReq()) === JSON.stringify(want), doReq().join(' '));
   ok('4. the answer: the AC status says "SENT"', txt(setRow('ac').querySelector('.val')) === 'SENT', txt(setRow('ac')));
   window.__push({ ac: Object.assign({}, window.__states.ready.ac, { busy: true }) }); await sleep(50);
@@ -246,7 +255,7 @@ window.__run = async () => {
   q('.acopen').click(); await sleep(50); q('.rg-acview .thead .btn').click(); await sleep(50);
   ok('4. BACK on the AC screen: RIG\'s main screen, the AC button focused, nothing sent', q('.rg-acview').hidden && !q('.rg-main').hidden && document.activeElement === q('.acopen'), doReq().join(' '));
   await use('ac-off');
-  ok('4. AC not connected: one status "NOT CONNECTED" in grey, no POWER / TARGET / AUTO-COOL / PRESET, no button (no AC button either)', txt(setRow('ac').querySelector('.val')) === 'NOT CONNECTED' && qa('.rg-ac .rg-set').length === 1 && !q('.rg-ac button') && !q('.acopen'), txt(q('.rg-ac')));
+  ok('4. AC not connected: one status "NOT CONNECTED" in grey, no POWER / TARGET / AUTO-COOL / PRESET, no button (no AC button either)', txt(setRow('ac').querySelector('.val')) === 'NOT CONNECTED' && qa('.rg-ac .rg-set').length === 0 && !q('.rg-ac button') && !q('.acopen'), txt(q('.rg-ac')));
   look('AC not connected', false);
 
   // ---------------- 5. START-UP SOUND, MIC, DISK, YOUTUBE ----------------

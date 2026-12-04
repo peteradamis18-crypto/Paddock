@@ -187,7 +187,18 @@ export function disk(st) {
 }
 export const nextMode = m => { const i = MODES.findIndex(x => x[0] === m); return MODES[(i + 1) % MODES.length][1]; };
 export const nextFan = f => { const i = FANS.findIndex(x => x[0] === f); return FANS[(i + 1) % FANS.length][1]; };
-const modeWord = m => (MODES.find(x => x[0] === m) || [0, '', '–'])[2];
+// P3 (findings-pass-3 item 12): which preset the AC is on now, or '' (irdash's ac.cs: MAX COOL = cool 18 °C / 64 °F fan high,
+// COMFORT = cool 22.5 °C / 72 °F fan auto, QUIET = cool 22.5 °C fan low); a degree either way (the unit's own rounding)
+export function acPreset(a) {
+  if (!a || !a.on || a.mode !== 2) return '';
+  const f = num(a.target_f) ? a.target_f : num(a.target_c) ? a.target_c * 9 / 5 + 32 : NaN;
+  if (!num(f)) return '';
+  if (Math.abs(f - 64.4) <= 1.5 && a.fan === 80) return 'max';
+  if (Math.abs(f - 72.5) <= 1.5 && a.fan === 102) return 'comfort';
+  if (Math.abs(f - 72.5) <= 1.5 && a.fan === 40) return 'quiet';
+  return '';
+}
+const modeWord = m =>(MODES.find(x => x[0] === m) || [0, '', '–'])[2];
 const fanWord = f => (FANS.find(x => x[0] === f) || [0, '', '–'])[2];
 
 // ---------------------------------------------------------------- the three looks
@@ -225,7 +236,8 @@ const R = {
       '<div class="rg-main"><div class="rg-left"><section class="rg-rows"></section><section class="rg-night" hidden></section>' +
       '<section class="rg-quiet" hidden></section><section class="rg-last"></section></div>' +
       '<div class="rg-right"><section class="rg-acrow"></section><section class="rg-sw"></section><section class="rg-disk"></section><section class="rg-yt"></section></div></div>' +
-      '<section class="rg-acview" hidden><div class="thead"><span class="k">AC</span>' + act('BACK', { act: 'back' }) + '</div><section class="rg-ac"></section></section>' +
+      // P3 (findings-pass-3 item 12): the AC screen's title row is AC, its status, and BACK at the row's right margin (RIG READY goes)
+      '<section class="rg-acview" hidden><div class="thead"><span class="ttl">AC</span><span class="acst"></span>' + act('BACK', { act: 'back' }) + '</div><section class="rg-ac"></section></section>' +
       '<section class="rg-titles" hidden></section></div>';
     // the AC and TITLES screens use Esc themselves: back to RIG's main screen (the shell's Esc goes HOME only from there)
     R.onKey = e => { if (e.key === 'Escape' && !e.defaultPrevented && R.el && R.view !== 'main') { e.preventDefault(); R.back(); } };
@@ -239,7 +251,9 @@ const R = {
     // a switch is one stop for the keys: the arrows pick the other side (the ARIA radio group)
     R.$('.rig').addEventListener('keydown', e => {
       const b = e.target.closest && e.target.closest('.sw .seg'); if (!b || !/^Arrow(Left|Right|Up|Down)$/.test(e.key)) return;
-      const other = [...b.parentNode.children].find(x => x !== b); if (other && !other.disabled) { e.preventDefault(); other.focus(); R.press(other); }
+      // the next segment (Right / Down) or the one before (Left / Up), round the ends: two sides or the three presets alike
+      const segs = [...b.parentNode.children], i = segs.indexOf(b), step = /Right|Down/.test(e.key) ? 1 : -1;
+      const other = segs[(i + step + segs.length) % segs.length]; if (other && other !== b && !other.disabled) { e.preventDefault(); other.focus(); R.press(other); }
     });
     const d = ctx.data;
     R.stale = d.online === false;
@@ -356,21 +370,25 @@ const R = {
     if (!a || !a.connected || !a.read) {
       const w = !a || !a.connected ? 'NOT CONNECTED' : 'READING';
       row.innerHTML = setRow('ac', 'AC', '<span class="val off">' + w + '</span>');
-      box.innerHTML = setRow('ac', 'AC', '<span class="val off">' + w + '</span>');
+      box.innerHTML = ''; R.acStatus(w, ' off');
       if (R.view === 'ac' && w === 'NOT CONNECTED') { R.view = 'main'; R.drawView(); }
       return;
     }
     const status = a.busy ? 'SENDING' : R.answer.ac || (a.on ? up(modeWord(a.mode)) + DOT + 'FAN ' + up(fanWord(a.fan)) : 'OFF');
     const tone = a.busy || !R.answer.ac ? '' : R.answer.ac === 'SENT' ? '' : ' bad';
     row.innerHTML = setRow('ac', 'AC', '<span class="val' + tone + '">' + esc(status) + '</span>' + act('AC', { act: 'ac', cls: 'acopen' }));
+    R.acStatus(status, tone);
+    const pre = acPreset(a);
     box.innerHTML =
-      setRow('ac', 'AC', '<span class="val' + tone + '">' + esc(status) + '</span>') +
       setRow('power', 'POWER', sw('POWER', [['ON', 'acpower', '', !!a.on], ['OFF', 'acpower', '', !a.on]])) +
       setRow('target', 'TARGET', act('−', { c: 'actemp', a: '-1', cls: 'pm' }) + '<b class="temp">' + (num(a.target_f) ? a.target_f + '°F' : '–') + '</b>' +
         act('+', { c: 'actemp', a: '+1', cls: 'pm' }) + '<span class="room">ROOM ' + (num(a.room_f) ? a.room_f + '°F' : '–') + '</span>') +
       setRow('auto', 'AUTO-COOL', sw('AUTO-COOL', [['ON', 'acauto', '', !!a.auto], ['OFF', 'acauto', '', !a.auto]])) +
-      setRow('preset', 'PRESET', act('MAX COOL', { c: 'acpreset', a: 'max' }) + act('COMFORT', { c: 'acpreset', a: 'comfort' }) + act('QUIET', { c: 'acpreset', a: 'quiet' }));
+      // P3 (item 12): the preset the AC is on drawn selected (the SWITCH look), or none
+      setRow('preset', 'PRESET', sw('PRESET', [['MAX COOL', 'acpreset', 'max', pre === 'max'], ['COMFORT', 'acpreset', 'comfort', pre === 'comfort'], ['QUIET', 'acpreset', 'quiet', pre === 'quiet']]));
   },
+  // the AC screen's title row: AC, then its status (COOL · FAN AUTO, OFF, SENDING, NOT CONNECTED) once
+  acStatus(text, tone) { const s = R.$('.rg-acview .acst'); if (s) { s.className = 'acst val' + (tone || ''); s.textContent = text; } },
 
   drawSw() {
     const s = R.st.settings, box = R.$('.rg-sw'), snd = s ? s.startupSound !== false : null, mic = micText(s);
@@ -408,6 +426,7 @@ const R = {
   drawView() {
     if (!R.$('.rig')) return;
     R.$('.rg-main').hidden = R.view !== 'main'; R.$('.rg-acview').hidden = R.view !== 'ac';
+    R.$('.rig').classList.toggle('on-ac', R.view === 'ac');      // P3 (item 12): the AC screen's title is AC, not RIG READY
     R.drawTitles(); R.greyIfStale();
   },
   drawTitles() {

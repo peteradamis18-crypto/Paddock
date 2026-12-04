@@ -45,7 +45,7 @@ window.__run = async () => {
   const P = window.__P, q = s => document.querySelector('#host ' + s), qa = s => [...document.querySelectorAll('#host ' + s)];
   const txt = s => { const e = q(s); return e ? e.textContent.replace(/\s+/g, ' ').trim() : ''; };
   const probe = c => { const p = document.createElement('div'); p.style.background = 'var(--' + c + ')'; p.style.color = 'var(--' + c + ')'; document.body.appendChild(p); const v = getComputedStyle(p).backgroundColor; p.remove(); return v; };
-  const GOLD = probe('gold'), GAIN = probe('gain'), LOSS = probe('loss'), INK = probe('ink'), GOLDDIM = probe('gold-dim');
+  const GOLD = probe('gold'), GAIN = probe('gain'), LOSS = probe('loss'), INK = probe('ink'), GOLDDIM = probe('gold-dim'), INK3 = probe('ink-3');
   const vis = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
   const golds = () => [...document.querySelectorAll('#host *')].filter(e => vis(e) && getComputedStyle(e).backgroundColor === GOLD);
   const small = () => [...document.querySelectorAll('#host *')].filter(e => vis(e) && [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 24)
@@ -63,10 +63,15 @@ window.__run = async () => {
   ok('1. dots sit on a time axis (6, 9, 12, 13 Nov: the gaps are 3 : 3 : 1 days)', Math.abs((xs[1] - xs[0]) / (xs[3] - xs[2]) - 3.0) < 0.35 * 3 && (xs[3] - xs[2]) > 20, xs.join(','));
   ok('1. a faster lap sits higher (the 12 Nov 1:33.832 dot is the highest best dot)', (() => { const ys = best.map(c => +c.getAttribute('cy')); return ys[2] === Math.min.apply(null, ys); })());
   const lb = qa('circle.best.latest'), la = qa('circle.avg.latest');
-  ok('1. exactly one latest dot per series, the newest session, bright (gold / ink) while the others are dim', lb.length === 1 && la.length === 1 && +lb[0].dataset.d === 1794605220000 && getComputedStyle(lb[0]).fill === GOLD && getComputedStyle(best[0]).fill === GOLDDIM && getComputedStyle(la[0]).fill === INK, lb.length + ' ' + (lb[0] && getComputedStyle(lb[0]).fill));
+  ok('1. P3: exactly one latest dot per series, the newest session; the best line and its dots in --ink, the average in --ink-3; no gold anywhere in the band',
+    lb.length === 1 && la.length === 1 && +lb[0].dataset.d === 1794605220000 && getComputedStyle(lb[0]).fill === INK && getComputedStyle(best[0]).fill === INK && getComputedStyle(la[0]).fill === INK3 &&
+    getComputedStyle(q('polyline.best')).stroke === INK && getComputedStyle(q('polyline.avg')).stroke === INK3 &&
+    ![...document.querySelectorAll('#host *')].some(e => [getComputedStyle(e).fill, getComputedStyle(e).stroke, getComputedStyle(e).color, getComputedStyle(e).backgroundColor].some(c => c === GOLD || c === GOLDDIM)), lb.length + ' ' + (lb[0] && getComputedStyle(lb[0]).fill));
   ok('1. the latest dot is bigger than the others', +lb[0].getAttribute('r') > +best[0].getAttribute('r'));
   const xl = qa('.xlab').map(e => e.textContent);
-  ok('1. dates under the axis: first and last ("6 Nov", "13 Nov"), none on top of each other', xl[0] === '6 Nov' && xl[xl.length - 1] === '13 Nov' && xl.length >= 3, xl.join(','));
+  ok('1. P3 (findings-live-2 item 16): dates under the axis in the label form, first and last ("6 NOV", "13 NOV"), none on top of each other', xl[0] === '6 NOV' && xl[xl.length - 1] === '13 NOV' && xl.length >= 3, xl.join(','));
+  { const svg = q('svg.dots').getBoundingClientRect(), lx = qa('.xlab').pop().getBoundingClientRect();
+    ok('1. P3: the last date is whole inside the drawing (it ends at the edge, never cut)', lx.right <= svg.right + 0.5 && lx.left >= svg.left, Math.round(lx.right) + ' / ' + Math.round(svg.right)); }
   ok('1. the lap times at the left are real laps (1:33 .. 1:36)', qa('.ylab').every(e => /^1:3[3-6]\.\d{3}$/.test(e.textContent)), qa('.ylab').map(e => e.textContent).join(','));
   ok('1. the summary as stat pairs (W2): BEST 1:35.106, −0.798 (thousandths, no unit), SINCE 6 NOV', /BEST 1:35\.106/.test(txt('.rp-sum')) && txt('.rp-sum').indexOf(String.fromCharCode(0x2212) + '0.798') > 0 && !/ s\b/.test(txt('.rp-sum')) && /SINCE 6 NOV/.test(txt('.rp-sum')), txt('.rp-sum'));
   ok('1. the title is one label, PROGRESS (the car and the track are on REVIEW\'s top line)', txt('.rp-title') === 'PROGRESS', txt('.rp-title'));
@@ -100,8 +105,8 @@ window.__run = async () => {
   // 3b / 4. fewer races, fewer sessions
   window.__mount('two'); await sleep(300);
   ok('3. one race in the log: no iRating line at all', q('.irating') === null && !/\biR\b/.test(document.getElementById('host').textContent), txt('.rp-side'));
-  ok('2. a corner with one value shows its one number, and TREND NEXT SESSION', /^Turn 5 0.220$/.test(trendLines()[0]) && /TREND NEXT SESSION/.test(txt('.rp-side')), trendLines().join('|') + ' / ' + txt('.rp-side'));
-  ok('2. a corner the data has nothing on (Turn 8, Turn 1) is not made up', trendLines().length === 1, trendLines().join('|'));
+  ok('2. P3: a corner with one session only repeats the card above: no TIME LOST block, no TREND NEXT SESSION, no placeholder (Turn 8 and Turn 1 are not made up)',
+    trendLines().length === 0 && !/TIME LOST|TREND NEXT SESSION|NO CORNER TREND/.test(txt('.rp-side')), trendLines().join('|') + ' / ' + txt('.rp-side'));
   ok('1. two sessions: two dots each, a line joins them', qa('circle.best').length === 2 && qa('circle.avg').length === 2 && qa('polyline.best').length === 1);
   window.__mount('first'); await sleep(300);
   ok('4. one session: one label, FIRST SESSION HERE, no chart', txt('.rp-empty') === 'FIRST SESSION HERE' && q('svg') === null, txt('.rp-empty'));

@@ -386,7 +386,8 @@ const H = {
     if (apps.ui && apps.ui.state !== 'ok') act = { key: 'rig-on', label: 'Rig on', busy: 'Turning on' };
     else if ((apps.sim && apps.sim.state === 'live') || rig.sessionOn) act = { key: 'go', label: 'Drive', busy: 'Getting in' };
     else if (p && (p.mode === 'race' || p.mode === 'again') && p.car && p.track)
-      act = { drive: true, mode: p.mode, label: p.mode === 'race' ? 'Drive' : 'Drive again', car: p.car, track: p.track, sub: H.sub(p.car, p.track), busy: STEP.pick };
+      // P3 (findings-pass-3 item 16): inside the race hour DRIVE practises the race's car there, and its line says so first
+      act = { drive: true, mode: p.mode, label: p.mode === 'race' ? 'Drive' : 'Drive again', car: p.car, track: p.track, pre: p.mode === 'race' ? 'Practice' : '', sub: H.sub(p.car, p.track), busy: STEP.pick };
     else act = { key: 'test-drive-last', label: 'Start', busy: 'Loading' };
     if (H.ctx.kidsOn()) act.off = 'Kids mode on';
     return act;
@@ -405,7 +406,9 @@ const H = {
     const word = H.run ? STEP[H.run.step] : (H.busyWord || act.busy || '');
     const label = act.off ? act.label : busy ? word : failed ? 'Retry' : act.label;
     const sub = act.off ? act.off : busy ? '' : (act.sub || '');
-    b.innerHTML = esc(label) + (sub ? '<span>' + esc(sub) + '</span>' : '');
+    // P3: the race hour's PRACTICE is its own word ahead of the car and track (a label, then the names)
+    const pre = !act.off && !busy && act.pre ? '<b class="pre">' + esc(act.pre) + '</b>' + DOT : '';
+    b.innerHTML = esc(label) + (sub ? '<span>' + pre + esc(sub) + '</span>' : '');
     if (f) { f.hidden = !failed; f.textContent = failed ? 'Failed' + DOT + H.failStep : ''; }
     // the label changes back by itself when the busy or failed time is over (no timer while nothing happens)
     clearTimeout(H.wake);

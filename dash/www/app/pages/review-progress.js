@@ -111,7 +111,10 @@ function dotsSvg(sessions) {
     if (i > 0 && x - lastX < 120) return;
     if (!edge && W - PADR - x < 120) return;
     lastX = x;
-    s += '<text class="xlab" x="' + x.toFixed(1) + '" y="' + (H - 10) + '" text-anchor="middle">' + esc(dayLabel(q.date)) + '</text>';
+    // P3 (findings-live-2 item 16): the label form, 25 NOV
+    // the last one ends at the drawing's right edge when centring it would cut it (the caps are wider)
+    const lastOne = i === sessions.length - 1 && i > 0, lx = lastOne ? Math.min(x + 44, W - 2) : x;
+    s += '<text class="xlab" x="' + lx.toFixed(1) + '" y="' + (H - 10) + '" text-anchor="' + (lastOne ? 'end' : 'middle') + '">' + esc(dayLabel(q.date).toUpperCase()) + '</text>';
   });
   // the average of the best five (a thin line joins its dots), then the best lap
   const a5 = sessions.filter(q => q.avg5 != null);
@@ -167,10 +170,10 @@ function draw(p, opts) {
       '<p class="rp-sum">' + pair('BEST', lap(last.best)) + '<span class="chg ' + (diff < -0.0005 ? 'gain' : diff > 0.0005 ? 'loss' : 'flat') + '">' +
       esc(window.Fmt.gap(diff)) + '</span> ' + pair('SINCE', dayLabel(first.date).toUpperCase()) + '</p><div class="rp-trend">';
     const row = (t, dir) => '<p class="trend ' + dir + '"><span class="cn">' + esc(t.name) + '</span> <span class="nums">' + esc(t.nums) + '</span></p>';
-    if (tr.length) h += '<p class="rp-lbl">TIME LOST</p>';
-    if (tr.some(t => t.n >= 2)) h += tr.map(t => row(t, t.dir)).join('');
-    else if (tr.length) h += tr.map(t => row(t, 'flat')).join('') + '<p class="rp-empty">TREND NEXT SESSION</p>';
-    else h += '<p class="rp-empty">NO CORNER TREND</p>';
+    // P3 (findings-pass-3 item 8): the trend only when it is one (two sessions or more); one session's loss repeats the card above,
+    // so the block goes, and so does the TREND NEXT SESSION placeholder
+    const moving = tr.filter(t => t.n >= 2);
+    if (moving.length) h += '<p class="rp-lbl">TIME LOST</p>' + moving.map(t => row(t, t.dir)).join('');
     h += '</div>';
     const ir = iratingRows(p);
     if (ir.length) h += iratingHtml(ir);

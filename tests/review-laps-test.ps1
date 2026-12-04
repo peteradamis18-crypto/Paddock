@@ -87,8 +87,8 @@ window.__run = async () => {
   ok('1. this lap = the newest counted lap that is not the reference (8); the reference = the session best (9); the same lap cannot be both',
     lapChips[7].classList.contains('on') && refChips[8].classList.contains('on') && refChips[7].disabled && refChips.length === 10, lapChips.findIndex(c => c.classList.contains('on')) + ' ' + refChips.findIndex(c => c.classList.contains('on')));
   const mnt = last(C.calls, 'mount');
-  ok('1. the stack: one Chart with the rows delta, speed, throttle + brake, steering, gear on one 4088 m axis, the delta gold, the 12 corners',
-    mnt && mnt[1].rows.join() === 'delta,speed,pedals,steer,gear' && mnt[1].len === 4088 && mnt[1].corners === 12 && mnt[1].series[0].join() === 'gold' && mnt[1].series[1].join() === 'gold,ink', JSON.stringify(mnt && mnt[1]) + ' calls=' + C.calls.map(c => c[0]).join() + ' chart="' + txt('.rl-chart') + '" msg=' + msgText() + ' errs=' + window.__errs.join(' // '));
+  ok('1. the stack: one Chart with the rows delta, speed, throttle + brake, steering, gear on one 4088 m axis; P3: this lap ink, the reference ink-2, no gold; the 12 corners',
+    mnt && mnt[1].rows.join() === 'delta,speed,pedals,steer,gear' && mnt[1].len === 4088 && mnt[1].corners === 12 && mnt[1].series[0].join() === 'ink' && mnt[1].series[1].join() === 'ink,ink-2' && !mnt[1].series.some(s => s.includes('gold')), JSON.stringify(mnt && mnt[1]) + ' calls=' + C.calls.map(c => c[0]).join() + ' chart="' + txt('.rl-chart') + '" msg=' + msgText() + ' errs=' + window.__errs.join(' // '));
   ok('1. the readout column is the page\'s .rl-readout, on the right of the stack, always visible, at 36 px (--t-read)',
     mnt && mnt[1].readout === q('.rl-readout') && vis(q('.rl-readout')) && box('.rl-readout').l > 1400 && getComputedStyle(q('.rl-readout')).fontSize === '36px', mnt && box('.rl-readout').l);
   await at(1165);
@@ -99,9 +99,9 @@ window.__run = async () => {
     spRow && spRow.textContent.indexOf('mph') > 0 && vals('speed').join() === sp(A, 1165) + ',' + sp(R, 1165) &&
     /^[+−]\d\.\d{3}$/.test(vals('delta')[0]), spRow && spRow.textContent + ' ' + vals('speed').join() + ' m=' + txt('.chro-m') + ' cur=' + P.cursorM + ' errs=' + window.__errs.join('//'));
   const pi = i => String(Math.round(Math.min(100, Math.max(0, i))));
-  ok('1. the pedals row reads two values a line in the key\'s columns: [throttle this lap, throttle reference, brake this lap, brake reference] (4 values, 2 columns; colours gain, ink, loss, ink)',
-    vals('pedals').length === 4 && qa('.rl-readout [data-key="pedals"] .chro-v').map(e => e.style.color).join() === ['gain', 'ink', 'loss', 'ink'].map(n => 'var(--' + n + ')').join() && qa('.rl-readout [data-key="pedals"] .chro-vals').length === 1 &&
-    window.__chart.calls.filter(c => c[0] === 'mount').pop()[1].series[2].join() === 'gain,ink,loss,ink', vals('pedals').join() + ' ' + JSON.stringify(window.__chart.calls.filter(c => c[0] === 'mount').pop()[1].series[2]));
+  ok('1. the pedals row reads two values a line in the key\'s columns: [throttle this lap, throttle reference, brake this lap, brake reference] (4 values, 2 columns; colours gain, ink-2, loss, ink-2)',
+    vals('pedals').length === 4 && qa('.rl-readout [data-key="pedals"] .chro-v').map(e => e.style.color).join() === ['gain', 'ink-2', 'loss', 'ink-2'].map(n => 'var(--' + n + ')').join() && qa('.rl-readout [data-key="pedals"] .chro-vals').length === 1 &&
+    window.__chart.calls.filter(c => c[0] === 'mount').pop()[1].series[2].join() === 'gain,ink-2,loss,ink-2', vals('pedals').join() + ' ' + JSON.stringify(window.__chart.calls.filter(c => c[0] === 'mount').pop()[1].series[2]));
   await at(2500);
   const pv = vals('pedals'), pa = Math.round(A.Throttle[2500] * (A.Throttle[2500] <= 1.001 ? 100 : 1)), pb = Math.round(R.Throttle[2500] * (R.Throttle[2500] <= 1.001 ? 100 : 1));
   ok('1. pedals at 2500 m: column 1 is this lap, column 2 the reference (throttle ' + pa + ' / ' + pb + ')', pv[0] === String(pa) && pv[1] === String(pb), pv.join());
@@ -122,8 +122,18 @@ window.__run = async () => {
   await at(1165);
   ok('1. the line above the stack as stat pairs: "LAP 8 1:34.020 VS LAP 9 1:33.832 +0.188" with the difference red (W2)',
     txt('.rl-vs') === 'LAP 8 ' + F.lap(94.02) + ' VS LAP 9 ' + F.lap(93.832) + ' +0.188' && getComputedStyle(q('.rl-vs b')).color === LOSS, txt('.rl-vs'));
-  ok('1. theoretical best as stat pairs with its laps and the date spread: "OPTIMAL 1:33.412 LAPS 3, 7, 9 6 NOV – 13 NOV" (W2)',
-    txt('.rl-opt') === 'OPTIMAL ' + F.lap(93.412) + ' LAPS 3, 7, 9 6 NOV – 13 NOV', txt('.rl-opt'));
+  ok('1. P3: the theoretical best is the number alone: "OPTIMAL 1:33.412" (no list of laps, no dates)',
+    txt('.rl-opt') === 'OPTIMAL ' + F.lap(93.412), txt('.rl-opt'));
+  // P3 (findings-pass-3 item 7): gold is the one button; this lap ink, the reference ink-2, the delta at the cursor in gain / loss
+  { const keyC = qa('.rl-readout .chro-k').map(e => getComputedStyle(e).color), dv = q('.rl-readout [data-key="delta"] .chro-v');
+    const goldIn = qa('*').filter(e => vis(e) && [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()) && getComputedStyle(e).color === GOLD).map(e => e.className + ':' + e.textContent.trim());
+    ok('1. P3: no gold text on the LAPS screen; the readout key LAP 8 in ink, LAP 9 in ink-2; the delta at T5 (+, behind) in loss',
+      goldIn.length === 0 && keyC[0] === INK && keyC[1] === tok('ink-2') && dv && getComputedStyle(dv).color === LOSS, goldIn.join(',') + ' key ' + keyC.join('/') + ' delta ' + (dv && getComputedStyle(dv).color));
+    const ks = qa('.rl-readout .chro-k');
+    ok('1. P3: the readout key is never cut (no ellipsis, the whole label in its box)', ks.length === 2 && ks.every(e => e.scrollWidth <= e.clientWidth + 1 || getComputedStyle(e).overflow === 'visible') && ks.every(e => getComputedStyle(e).textOverflow !== 'ellipsis'), ks.map(e => e.textContent + ':' + e.scrollWidth + '/' + e.clientWidth).join(' '));
+    const gr = q('.rl-readout [data-key="gear"]'), gl = gr && gr.querySelector('.chro-l'), ro = q('.rl-readout').getBoundingClientRect(), stk = q('.rl-stack').getBoundingClientRect();
+    ok('1. P3: GEAR is not clipped: its row and its name sit inside the readout and the stack', !!gl && gl.getBoundingClientRect().bottom <= Math.min(ro.bottom, stk.bottom) + 1 && gr.getBoundingClientRect().bottom <= ro.bottom + 1,
+      gr && JSON.stringify([gr.getBoundingClientRect().top, gr.getBoundingClientRect().bottom, ro.bottom, stk.bottom])); }
   ok('1. the map: mounted once with the review\'s key and id, coloured by this lap against the reference (100 parts)',
     Mp.calls.filter(c => c[0] === 'mount').length === 1 && last(Mp.calls, 'mount')[1].key === 'roadatlanta-full' && last(Mp.calls, 'mount')[1].id === 127 && last(Mp.calls, 'colour')[1] === 100);
   const g = P.gain(); const t5 = g.slice(26, 31).reduce((a, b) => a + b, 0);
@@ -187,11 +197,12 @@ window.__run = async () => {
   ok('1. this lap only: lap 2 with no reference (traces asked without ref)', window.__req.includes(tr(2, null)) && !window.__req.some(u => /ref=/.test(u)), window.__req.join(' | '));
   const m1 = last(C.calls, 'mount');
   ok('1. this lap only: the delta row is empty and says NO REFERENCE; the other rows have this lap alone',
-    m1 && m1[1].series[0].length === 0 && m1[1].series[1].join() === 'gold' && vis(q('.rl-noref')) && txt('.rl-noref') === 'NO REFERENCE' && txt('.rl-vs') === 'LAP 2 ' + F.lap(94.611) + ' NO REFERENCE' &&
+    m1 && m1[1].series[0].length === 0 && m1[1].series[1].join() === 'ink' && vis(q('.rl-noref')) && txt('.rl-noref') === 'NO REFERENCE' && txt('.rl-vs') === 'LAP 2 ' + F.lap(94.611) + ' NO REFERENCE' &&
     vals('delta').length === 0 && vals('speed').length === 1, JSON.stringify(m1 && m1[1].series) + ' ' + txt('.rl-vs'));
   ok('1. this lap only: the out lap is dim ("out lap"), lap 2 bright; no theoretical best without one', qa('.rl-pick .row:nth-child(1) .lap-btn')[0].textContent.indexOf('OUT LAP') > 0 && txt('.rl-opt') === '');
   { const d0 = qa('.rl-pick .lap-btn.dim')[0], cs = getComputedStyle(d0);
-    ok('1. a dim chip has no edge (only the chosen chip is outlined, in gold)', cs.borderTopColor === 'rgba(0, 0, 0, 0)' && qa('.lap-btn.on').every(c => getComputedStyle(c).borderTopColor === GOLD),
+    ok('1. a dim chip has no edge; P3: the chosen chip is framed 3 px in ink (2 px border + 1 px inset), never gold', cs.borderTopColor === 'rgba(0, 0, 0, 0)' &&
+      qa('.lap-btn.on').every(c => getComputedStyle(c).borderTopColor === INK && getComputedStyle(c).borderTopWidth === '2px' && /0px 0px 0px 1px inset/.test(getComputedStyle(c).boxShadow) && getComputedStyle(c).boxShadow.indexOf(INK) >= 0),
       cs.borderTopColor + ' hover=' + d0.matches(':hover') + ' focus=' + d0.matches(':focus') + ' cls=' + d0.className); }
   ok('1. this lap only: the corner table has one column per measure (no reference, no difference)', qa('.rl-tbl tbody tr:first-child td').length === 5 && qa('.rl-tbl thead tr:nth-child(2) th').length === 4);
   sm = small(); ok('1. this lap only: no text under 24 px', sm.length === 0, sm.join('; '));
@@ -223,16 +234,16 @@ window.__run = async () => {
   const rows = qa('.rl-tbl tbody tr');
   ok('2. one row per corner (12), each with the corner and three columns (this, reference, difference) per measure',
     rows.length === 12 && rows.every(r => r.querySelectorAll('td').length === 13) && rows[4].querySelector('.cn').textContent === 'T5', rows.length + ' ' + (rows[0] && rows[0].querySelectorAll('td').length));
-  ok('2. the headings: BRAKE POINT (M), MIN SPEED (MPH), THROTTLE ON (M), TIME', qa('.rl-tbl th.grp').map(e => e.textContent).join('|') === 'BRAKE POINT (M)|MIN SPEED (MPH)|THROTTLE ON (M)|TIME', qa('.rl-tbl th.grp').map(e => e.textContent).join('|'));
+  ok('2. P3: the headings carry the unit once, feet as his units are imperial: BRAKE POINT (FT), MIN SPEED (MPH), THROTTLE ON (FT), TIME', qa('.rl-tbl th.grp').map(e => e.textContent).join('|') === 'BRAKE POINT (FT)|MIN SPEED (MPH)|THROTTLE ON (FT)|TIME', qa('.rl-tbl th.grp').map(e => e.textContent).join('|'));
   const t5c = [...rows[4].querySelectorAll('td')].map(td => td.textContent);
-  ok('2. T5: brake 1044 vs 1058 (−14 m, red: earlier), minimum 67 vs 70 (−3, red), throttle-on 1190 vs 1178 (+12 m, red: later), time 4.918 vs 4.608 (+0.310, red)',
-    t5c.slice(1).join('|') === '1044|1058|−14 m|67|70|−3|1190|1178|+12 m|4.918|4.608|+0.310' && [...rows[4].querySelectorAll('td.d')].every(td => getComputedStyle(td).color === LOSS), t5c.join('|'));
+  ok('2. T5 in feet: brake 3425 vs 3471 (−46, red: earlier), minimum 67 vs 70 (−3, red), throttle-on 3904 vs 3865 (+39, red: later), time 4.918 vs 4.608 (+0.310, red); no unit in a row',
+    t5c.slice(1).join('|') === '3425|3471|−46|67|70|−3|3904|3865|+39|4.918|4.608|+0.310' && [...rows[4].querySelectorAll('td.d')].every(td => getComputedStyle(td).color === LOSS) && !/\d (m|ft)\b/.test(txt('.rl-tbl tbody')), t5c.join('|'));
+  ok('3. dist / distUnit: feet under mph, metres under km/h', M.distUnit('mph') === 'ft' && M.distUnit('km/h') === 'm' && Math.round(M.dist(100, 'mph')) === 328 && M.dist(100, 'km/h') === 100 && M.dist(null, 'mph') === null);
   const t6d = [...rows[5].querySelectorAll('td.d')];
   ok('2. T6 is quicker: its time difference (−0.013) is green; a corner with no braking shows the dash', getComputedStyle(t6d[3]).color === GAIN && t6d[3].textContent === '−0.013' && rows[1].querySelectorAll('td')[1].textContent === F.none, t6d.map(t => t.textContent).join('|'));
   ok('2. a corner not on Lovely\'s list says DETECTED', rows[7].querySelector('.det') && rows[7].querySelector('.det').textContent === 'DETECTED' && !rows[4].querySelector('.det'));
-  const page = document.getElementById('page').textContent, defs = ['BRAKE POINT = brake over 10 %', 'THROTTLE ON = throttle over 90 % after the apex', 'MIN SPEED = the slowest point', 'TIME = turn-in to exit'];
-  const cnt = s => page.split(s).length - 1;
-  ok('2. the four definitions, each exactly once, under the table', defs.every(d => cnt(d) === 1) && box('.rl-defs').t >= box('.rl-tblbox').b - 1, defs.map(cnt).join(','));
+  const page = document.getElementById('page').textContent;
+  ok('2. P3: no definition sentences under the table (the column headers carry the unit; the guide holds the definitions)', !q('.rl-defs') && !/brake over|throttle over|slowest point|turn-in to exit|metres from|seconds from/i.test(page), page.slice(-200));
   ok('2. at least four corner rows show without scrolling', rows.filter(r => { const b = r.getBoundingClientRect(), z = q('.rl-tblbox').getBoundingClientRect(); return b.top >= z.top - 1 && b.bottom <= z.bottom + 1; }).length >= 4, rows.map(r => Math.round(r.getBoundingClientRect().top) + '-' + Math.round(r.getBoundingClientRect().bottom)).slice(0, 6).join(',') + ' win ' + innerWidth + 'x' + innerHeight + ' box ' + JSON.stringify(q('.rl-tblbox').getBoundingClientRect()));
   C.calls.length = 0; Mp.calls.length = 0;
   rows[6].click(); await sleep(100);
@@ -279,7 +290,30 @@ window.__run = async () => {
   ok('3. cornerRows reads the one engine shape (lap.rows / ref.rows, flat rows; a null ref gives dashes; the label is the name as given)', cr.length === 1 && cr[0].label === 'The Esses' && cr[0].lap.brakeM === 5 && cr[0].ref.time === 3 && M.cornerRows({ lap: { rows: [{ n: 1, time: 2 }] }, ref: null })[0].ref.time === null && M.cornerRows({ state: 'working' }).length === 0); }
   ok('3. speedUnit switches on exactly what review.cs writes: review "units" imperial / metric, corners "units" mph / km/h (nothing else, default mph)',
     M.speedUnit({ units: 'metric' }) === 'km/h' && M.speedUnit({ units: 'imperial' }) === 'mph' && M.speedUnit({ units: 'imperial' }, { units: 'km/h' }) === 'km/h' && M.speedUnit({ units: 'metric' }, { units: 'mph' }) === 'mph' && M.speedUnit({ session: { speedUnit: 'km/h' } }) === 'mph' && M.speedUnit(null) === 'mph');
-  ok('3. optimalLine: one day once, one lap singular', M.optimalLine({ time: 93.4, from: [{ lap: 9, date: Date.parse('2026-11-13T15:00:00Z') }] }) === 'OPTIMAL ' + F.lap(93.4) + ' · LAP 9 · 13 NOV', M.optimalLine({ time: 93.4, from: [{ lap: 9, date: Date.parse('2026-11-13T15:00:00Z') }] }));
+  ok('3. P3 optimalLine: the number alone, whatever it was built from', M.optimalLine({ time: 93.4, from: [{ lap: 9, date: Date.parse('2026-11-13T15:00:00Z') }, { lap: 3, date: 1 }] }) === 'OPTIMAL ' + F.lap(93.4) && M.optimalPairs(null).length === 0, M.optimalLine({ time: 93.4, from: [{ lap: 9, date: Date.parse('2026-11-13T15:00:00Z') }] }));
+  ok('3. P3 noTime / isFlying: a no-time lap is not timed; lap 1, an out lap and a cut lap are not flying laps; lap 4 with an incident is',
+    M.noTime({ n: 1, counted: false, whyCode: 'no-time' }) && M.noTime({ n: 1, counted: false, why: 'iRacing gave it no time' }) && !M.noTime({ n: 2, counted: true, whyCode: '' }) &&
+    !M.isFlying({ n: 1, time: 99, whyCode: 'lap0' }) && !M.isFlying({ n: 3, time: 99, whyCode: 'lap0' }) && !M.isFlying({ n: 3, time: 99, whyCode: 'file-end' }) && M.isFlying({ n: 4, time: 96.8, whyCode: 'incident' }));
+
+  // ---------------- P3 (findings-pass-3 items 1 and 7): the subject, and the chip and the line under it agree ----------------
+  window.__fx.notime = JSON.parse(JSON.stringify(window.__fx.two)); Object.assign(window.__fx.notime.laps[0], { whyCode: 'no-time', why: 'iRacing gave it no time' });
+  await use('notime', { lap: 1 });
+  { const c0 = qa('.rl-pick .row:nth-child(1) .lap-btn')[0];
+    ok('P3. lap 1 iRacing gave no time: the chip says NO TIME and the line under it says LAP 1 NO TIME (no time, no difference)',
+      /NO TIME/.test(c0.textContent) && c0.classList.contains('on') && txt('.rl-vs') === 'LAP 1 NO TIME' && !q('.rl-vs b'), c0.textContent + ' / ' + txt('.rl-vs')); }
+  await use('two', { lap: 4 });
+  ok('P3. a lap that did not count: the line carries the chip\'s word beside its time (LAP 4 1:36.870 INCIDENT VS LAP 9 ...)',
+    txt('.rl-vs').indexOf('LAP 4 ' + F.lap(96.87) + ' INCIDENT VS LAP 9') === 0 && /INCIDENT/.test(qa('.rl-pick .row:nth-child(1) .lap-btn')[3].textContent), txt('.rl-vs'));
+  window.__fx.nocount = JSON.parse(JSON.stringify(window.__fx.two));
+  window.__fx.nocount.laps.forEach(l => { if (l.counted) { l.counted = false; l.whyCode = 'incident'; l.why = 'incident in the lap'; } });
+  window.__fx.nocount.session.best = null; window.__fx.nocount.session.ref = null;
+  await use('nocount');
+  ok('P3. no counted lap but flying laps: THIS LAP is the quickest flying lap (9), never lap 1 (the out lap) or lap 10 (cut short)',
+    P.sel.lap === 9 && qa('.rl-pick .row:nth-child(1) .lap-btn.on')[0] === qa('.rl-pick .row:nth-child(1) .lap-btn')[8], 'lap ' + P.sel.lap);
+  window.__fx.onlyone = JSON.parse(JSON.stringify(window.__fx.two)); window.__fx.onlyone.laps = [Object.assign({}, window.__fx.notime.laps[0])];
+  window.__fx.onlyone.session.best = null; window.__fx.onlyone.session.ref = null;
+  await use('onlyone');
+  ok('P3. a one-lap restart (lap 1, no time): lap 1 is all there is, and it says NO TIME on the chip and the line', P.sel.lap === 1 && txt('.rl-vs') === 'LAP 1 NO TIME', 'lap ' + P.sel.lap + ' ' + txt('.rl-vs'));
 
   out.push('DONE');
   const o = document.getElementById('out'); o.textContent = out.join('\n'); o.hidden = false;

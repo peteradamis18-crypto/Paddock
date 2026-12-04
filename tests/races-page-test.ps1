@@ -84,8 +84,12 @@ $run = @'
   for (const id in want) ok('1. ' + id + ' share state: ' + want[id], part(id, '.share') === want[id], part(id, '.share'));
   // S1/I15: the share state is the one status chip (the race screen's look: black capitals on a colour block)
   const sc = (id, bg, ink) => { const e = card(id).querySelector('.share'); return e.classList.contains('status-chip') && getComputedStyle(e).backgroundColor === fill(bg) && getComputedStyle(e).color === colour(ink); };
-  ok('1. state chips: ON YOUTUBE black on --chip-out, SHARING / WAITING ink on --raise, SHARE FAILED black on --chip-dc; 24 px caps top right', sc('r1', '--chip-out', '--chip-ink') && sc('r2', '--raise', '--ink') && sc('r3', '--raise', '--ink') && sc('r4', '--chip-dc', '--chip-ink') && px(card('r1').querySelector('.share')) === '24px' &&
+  ok('1. state chips: SHARING / WAITING ink on --raise, SHARE FAILED black on --chip-dc; 24 px caps top right', sc('r2', '--raise', '--ink') && sc('r3', '--raise', '--ink') && sc('r4', '--chip-dc', '--chip-ink') && px(card('r1').querySelector('.share')) === '24px' &&
     card('r1').querySelector('.share').getBoundingClientRect().right > card('r1').getBoundingClientRect().right - 40);
+  // P3 (findings-pass-3 item 17): ON YOUTUBE is an --ink-2 word with a green dot, not the OUT chip's filled green block
+  { const yt = card('r1').querySelector('.share'), dot = yt.querySelector('.ydot'), bg = getComputedStyle(yt).backgroundColor;
+    ok('1. P3 ON YOUTUBE: an --ink-2 word with a green (--gain) dot, no fill, not a status chip (r1 and r7)', ['r1', 'r7'].every(id => { const e = card(id).querySelector('.share'); return !e.classList.contains('status-chip') && getComputedStyle(e).color === colour('--ink-2') && (getComputedStyle(e).backgroundColor === 'rgba(0, 0, 0, 0)'); }) &&
+      !!dot && getComputedStyle(dot).backgroundColor === fill('--gain') && Math.round(dot.getBoundingClientRect().width) === 16, bg + ' ' + getComputedStyle(yt).color + ' ' + (dot && getComputedStyle(dot).backgroundColor)); }
   ok('1. not shared says nothing; "private" never on a card', !card('r5').querySelector('.share') && cards().every(id => !/private/i.test(card(id).textContent)));
   ok('1. the foot: short track · short car, HIGHLIGHTS 2:28 at the right', part('r1', '.c-foot .where') === 'Virginia ' + DOT + ' MX-5 Cup' && part('r1', '.c-foot .hl') === 'HIGHLIGHTS 2:28' && part('r3', '.where') === 'Sebring ' + DOT + ' 718 Cayman GT4' && part('r2', '.where') === 'Road America ' + DOT + ' GR86', part('r1', '.c-foot') + ' / ' + part('r3', '.where'));
   ok('1. no clip: no HIGHLIGHTS on the card; never a separate highlights card', !card('r2').querySelector('.hl') && !document.querySelector('.rc .card.hl') && cards().length === new Set(cards()).size);
@@ -109,8 +113,12 @@ $run = @'
   ok('2. PRACTICE shows the practice only', cards().join(',') === 'p1' && tabOn() === 'pq', cards().join(','));
   click(document.querySelector('.tab[data-tab="all"]')); await sleep(400);
   ok('2. ALL shows all nine, newest first', cards().length === 9 && cards()[0] === 'r1' && cards()[1] === 'p1' && tabOn() === 'all', cards().join(','));
-  ok('2. the tab on is a --raise fill with an --ink border (never gold)', getComputedStyle(document.querySelector('.tab.on')).backgroundColor === fill('--raise') && getComputedStyle(document.querySelector('.tab.on')).borderTopColor === colour('--ink'),
-    getComputedStyle(document.querySelector('.tab.on')).backgroundColor + ' / ' + fill('--raise') + ' / ' + getComputedStyle(document.querySelector('.tab.on')).borderTopColor + ' / ' + colour('--ink'));
+  ok('2. P3 the tab on is an ink fill with black text (never gold, never the focus frame)', getComputedStyle(document.querySelector('.tab.on')).backgroundColor === fill('--ink') && getComputedStyle(document.querySelector('.tab.on')).color === colour('--bg'),
+    getComputedStyle(document.querySelector('.tab.on')).backgroundColor + ' / ' + fill('--ink') + ' / ' + getComputedStyle(document.querySelector('.tab.on')).color + ' / ' + colour('--bg'));
+  { const t = document.querySelector('.tab[data-tab="pq"]'); t.focus(); await sleep(30); const cs = getComputedStyle(t);
+    ok('2. P3 focus is the frame: a focused tab that is not on keeps its plain look inside a 3 px ink ring (so focus and selected never look alike)',
+      t.matches(':focus-visible') && cs.outlineStyle === 'solid' && cs.outlineWidth === '3px' && cs.outlineColor === colour('--ink') && cs.backgroundColor !== fill('--ink'), cs.outlineStyle + ' ' + cs.outlineWidth + ' ' + cs.outlineColor + ' ' + cs.backgroundColor + ' fv=' + t.matches(':focus-visible'));
+    t.blur(); }
   click(document.querySelector('.tab[data-tab="races"]')); await sleep(50);
 
   // 3. gold
