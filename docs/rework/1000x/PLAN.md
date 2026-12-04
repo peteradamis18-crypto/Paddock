@@ -133,6 +133,11 @@ Peter's next race; iterate on what he says. Then the next cards from `audit-ever
   cores (`[Diagnostics.Process]::GetCurrentProcess().ProcessorAffinity = 3`), and run the headless-Chrome tests once at the
   end, not in a loop. The lead runs the guarded suite when the rig is free.
 - Paths with backslashes get mangled by the Bash tool: use forward slashes or the Read/Edit tools.
+- Never act on Peter's PC from a builder: no irdeck / irdeck-cli command that presses, clicks, restarts, starts, kills, locks,
+  sleeps or shuts anything down (power, sleep, lock, restart, tow, any key exe without --dry), no Stream Deck or app restart,
+  no shutdown.exe. 2026-12-03 20:04 a builder ran `irdeck-cli power off --confirmed` while debugging: the Stream Deck app died
+  and a Windows shutdown was scheduled (cancelled 5 s later). Set PADDOCK_TEST=1 in every runner; irdeck refuses power commands
+  outside the live checkout or under PADDOCK_TEST (card J1).
 - Report with evidence: test ok/FAIL counts, picture paths, and anything you could not do. Never say it works without a test.
 
 ## 6. Cards added 2026-12-02 23:20 from `audit-everything-else.md` (builders in parallel worktrees)

@@ -238,3 +238,11 @@ deltas. 20:14, the grid of the race: the page had reloaded on the session change
 map, one solid road, INC and FUEL as labels, the class header "TOYOTA GR86"): irdash serves dash/www from the repo, so a merge
 to main is a deploy for the pages the moment the dashboard reloads (it postpones that while he drives, but not across a session
 change). Lesson for the ledger: merge only green work; C# still needs dash\build.ps1 to go live.
+
+20:04 INCIDENT (reported by the J1 builder in its 20:35 report): while debugging it ran `irdeck-cli power off --confirmed` from a
+scratch folder without the dry-run setting. The Stream Deck app was killed at 20:04:04 and a Windows shutdown was set for 5 s
+later; the builder cancelled it with `shutdown /a` (a second check found no shutdown pending) and restarted Stream Deck through
+explorer.exe at 20:04:16, so the deck was down about 12 s; Peter started iRacing at 20:04:34. Nothing else was touched. Fixes:
+PLAN section 5 now forbids every PC-acting command from a builder and requires PADDOCK_TEST=1 in runners; J1 adds the code
+guard (irdeck's power, sleep, lock and app-restart commands act only from the live checkout and never under PADDOCK_TEST) with
+a test before it merges. Peter must hear this from the lead, not from a log.
