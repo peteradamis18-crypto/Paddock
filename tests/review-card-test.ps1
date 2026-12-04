@@ -204,6 +204,24 @@ window.__run = async () => {
   ok('2. race story: START under the first point, LAP 15 under the last, a P label at every place (P4 P5 P6 P7)', qa('.pos-x span').map(txt).join('|') === 'START|LAP 15' && qa('.pos-wrap .yl').map(txt).join(' ') === 'P4 P5 P6 P7' &&
     Math.abs((box(qa('.pos-x span')[1]).l + box(qa('.pos-x span')[1]).r) / 2 - (box(qa('.pos .pt').pop()).l + box(qa('.pos .pt').pop()).r) / 2) < 2 &&
     Math.abs((box(qa('.pos-x span')[0]).l + box(qa('.pos-x span')[0]).r) / 2 - (box(qa('.pos .pt')[0]).l + box(qa('.pos .pt')[0]).r) / 2) < 2, qa('.pos-x span').map(txt).join('|') + ' / ' + qa('.pos-wrap .yl').map(txt).join(' '));
+  // W9-B (findings-pass-7 idea 1): the gap to the leader by lap, a fainter line under the places, its seconds on the right, the pit lap marked
+  {
+    const gp = q('.pos .gp'), ln = q('.pos .ln'), pts = gp ? gp.getAttribute('points').trim().split(/\s+/) : [], dots = qa('.pos .pt');
+    const sameX = pts.length === 15 && pts.every((p, i) => Math.abs(+p.split(',')[0] - +dots[i + 1].getAttribute('cx')) < 0.2);
+    ok('2. W9-B race story: the gap line, one point per lap (15) under each lap\'s place, drawn before (behind) the places line, fainter (--ink-3, 2 px)', !!gp && sameX && gp.compareDocumentPosition(ln) === Node.DOCUMENT_POSITION_FOLLOWING &&
+      getComputedStyle(gp).stroke !== getComputedStyle(ln).stroke && parseFloat(getComputedStyle(gp).strokeWidth) < parseFloat(getComputedStyle(ln).strokeWidth), pts.length + ' ' + (gp && getComputedStyle(gp).stroke));
+    const ys = pts.map(p => +p.split(',')[1]);
+    ok('2. W9-B the gap line: 0 at the top like P1, the largest gap (8.4, lap 15) at the foot', Math.abs(ys[14] - (124 - 16)) < 0.2 && ys[0] < ys[14], ys.join(' '));
+    ok('2. W9-B the right-hand axis in seconds, one decimal: 0 / 4.2 / 8.4, 24 px --ink-3, at the right edge', qa('.pos-wrap .gl').map(txt).join(' / ') === '0 / 4.2 / 8.4' && qa('.pos-wrap .gl').every(e => getComputedStyle(e).fontSize === '24px') && Math.abs(box(qa('.pos-wrap .gl')[0]).r - box('.pos-wrap').r) < 1.5, qa('.pos-wrap .gl').map(txt).join(' / '));
+    const pit = q('.pos line.pit'), pl = q('.pos-x .pit');
+    ok('2. W9-B the pit lap (7) marked: a short tick at its lap and PIT under it', !!pit && pit.dataset.lap === '7' && Math.abs(+pit.getAttribute('x1') - +dots[7].getAttribute('cx')) < 0.2 && txt(pl) === 'PIT' &&
+      Math.abs((box(pl).l + box(pl).r) / 2 - (box(dots[7]).l + box(dots[7]).r) / 2) < 2 && qa('.pos-x span').map(txt).join('|') === 'START|LAP 15', txt(pl));
+    ok('2. W9-B the label says what the faint line is: POSITION · GAP TO P1', txt('.st-pos .lbl') === 'POSITION · GAP TO P1', txt('.st-pos .lbl'));
+    ok('2. W9-B gapSeries (pure): the debrief form (positionByLap with gapToLeader / pitStop) is read the same; 2 laps or all missing = nothing',
+      JSON.stringify(M.gapSeries({ positionByLap: [{ lap: 1, gapToLeader: 1.5, pitStop: false }, { lap: 2, gapToLeader: 2, pitStop: true }, { lap: 3, gapToLeader: null }, { lap: 4, gapToLeader: 3.25 }] })) === JSON.stringify({ gaps: [{ lap: 1, g: 1.5 }, { lap: 2, g: 2 }, { lap: 4, g: 3.25 }], pits: [2] }) &&
+      M.gapSeries({ gaps: [1, 2], pits: [1] }).gaps.length === 0 && M.gapSeries({ gaps: [null, null, null, null] }).gaps.length === 0 && M.gapSeries({ positions: [3, 2, 1] }).gaps.length === 0 &&
+      JSON.stringify(M.gapAxis([{ g: 0 }, { g: 8.4 }]).labels) === '["0","4.2","8.4"]');
+  }
   ok('2. race story: the pace as stat pairs, AVG 1:34.112 · FIELD 1:33.703 and +0.409 in red (3.4)', qa('.pace .sp').map(e => txt(e.querySelector('.k')) + ' ' + txt(e.querySelector('.v'))).join('|') === 'AVG 1:34.112|FIELD 1:33.703' && txt('.pace .pd') === '+0.409' && q('.pace .pd').classList.contains('loss'), txt('.pace'));
   const crs = qa('.cr');
   ok('2. race story: TIME LOST, the three costliest corners in thousandths, each with a WATCH that has its clip', txt(q('.costly .lbl')) === 'TIME LOST' && crs.length === 3 && crs.map(c => c.dataset.n).join() === '1,5,12' && crs.every((c, i) => { const b = c.querySelector('.cr-watch'); return b && !b.disabled && b.dataset.clip === j.race.corners[i].clip.id && +b.dataset.at === j.race.corners[i].clip.at; }) && txt(crs[0].querySelector('.cr-lost')) === '+0.624' && getComputedStyle(crs[0].querySelector('.cr-lost')).color === LOSS, crs.map(txt).join(' | '));
@@ -254,6 +272,16 @@ window.__run = async () => {
   await use('card-race', {}, () => { window.__fx['card-race'].session.result.irating = -12; });
   ok('1. race with a loss: P4 /19 ▲3 3x iR −12', qa('.rv-top .res span').map(txt).join(' ') === 'P4 /19 ▲3 3x iR −12', qa('.rv-top .res span').map(txt).join(' '));
   window.__fx['card-race'].session.result.irating = 41;
+  // W9-B (findings-pass-7 item 5): started last of 19 (START skips qualifying) is P4 · FROM P19, not ▲15; started P7 keeps ▲3 (above)
+  await use('card-race', {}, () => { window.__fx['card-race'].session.result.start = 19; });
+  ok('1. W9-B race from the back of the grid: P4 · FROM P19 3x iR +41, no triangle, no /19, FROM in the result\'s green', qa('.rv-top .res span').map(txt).join(' ') === 'P4 · FROM P19 3x iR +41' && !/▲/.test(txt('.rv-top .res')) && getComputedStyle(q('.res .from')).color === getComputedStyle(q('.res .r-up')).color && q('.res .from').classList.contains('r-up'), qa('.rv-top .res span').map(txt).join(' '));
+  window.__fx['card-race'] = JSON.parse(RACE0);
+  // W9-B: fewer than 3 laps with a gap, or none at all: no gap line, no axis, the label is POSITION
+  await use('card-race', {}, () => { const r = window.__fx['card-race'] = JSON.parse(RACE0); r.race.gaps = [null, 2.1, null, null, 3.0]; });
+  ok('2. W9-B only 2 laps with a gap: no gap line, no right axis, no PIT, the label POSITION', !q('.pos .gp') && qa('.pos-wrap .gl').length === 0 && !q('.pos .pit') && txt('.st-pos .lbl') === 'POSITION', txt('.st-pos .lbl'));
+  await use('card-race', {}, () => { const r = window.__fx['card-race'] = JSON.parse(RACE0); delete r.race.gaps; delete r.race.pits; });
+  ok('2. W9-B no gaps at all (today\'s review.cs answer): the chart as before', !q('.pos .gp') && qa('.pos-wrap .gl').length === 0 && txt('.st-pos .lbl') === 'POSITION' && qa('.pos .pt').length === 16, txt('.st-pos .lbl'));
+  window.__fx['card-race'] = JSON.parse(RACE0);
 
   // no complete lap
   await use('card-nolap'); j = FX['card-nolap'];
@@ -500,6 +528,7 @@ $shotsList = @(
   @('practice-8', "window.__setup = { fx: 'card-practice-8', online: true, opts: {} };"),
   @('practice-2', "window.__setup = { fx: 'card-practice-2', online: true, opts: {} };"),
   @('race', "window.__setup = { fx: 'card-race', online: true, opts: {} };"),
+  @('race-from-back', "window.__setup = { fx: 'card-race', online: true, opts: {} }; window.__fx['card-race'].session.result.start = 19;"),
   @('race-watch', "window.__setup = { fx: 'card-race', online: true, opts: {}, watch: '.cr-watch' };"),
   @('nolap', "window.__setup = { fx: 'card-nolap', online: true, opts: {} };"),
   @('working', "window.__setup = { fx: 'card-working', online: true, opts: {} };"),

@@ -116,6 +116,17 @@ window.__run = async () => {
   // ---------------- 1. the ready band and the rows ----------------
   await use('ready');
   ok('1. ready: "RIG READY" in ink (not gold) with a green dot, no FIX', txt('.rg-ready .say') === 'RIG READY' && getComputedStyle(q('.rg-ready .say')).color === INK && getComputedStyle(q('.rg-ready .dot')).backgroundColor === GREEN && q('.fix').hidden, txt('.rg-ready') + ' ' + getComputedStyle(q('.rg-ready .say')).color);
+  // W9-B (findings-pass-7 item 9): the title reads RIG READY n/n like HOME, from HOME's own count (home.js rigCount over the same apps)
+  {
+    const HM = await import('./pages/home.js');
+    ok('1. W9-B ready with the iRacing UI closed (HOME says RIG OFF then): RIG READY with no part count', txt('.rg-ready .say') === 'RIG READY' && txt('.rg-ready .also') === '', txt('.rg-ready'));
+    await use('iracing-open');
+    const apps = {}; (window.data.state.health.apps || []).forEach(a => { apps[a.id] = a; });
+    const want = HM.rigCount(apps);
+    ok('1. W9-B ready, iRacing open: RIG READY ' + want + ', HOME\'s own count (home.js rigCount), --ink-3 beside the title', /^(\d+)\/\1$/.test(want) && txt('.rg-ready .also') === want && txt('.rg-ready .say') + ' ' + txt('.rg-ready .also') === 'RIG READY ' + want && getComputedStyle(q('.rg-ready .also')).color !== INK, txt('.rg-ready') + ' / ' + want);
+    ok('1. W9-B ready() carries the count (pure)', M.ready({ apps: [{ id: 'deck', state: 'ok' }, { id: 'ui', state: 'ok' }, { id: 'cc', state: 'ok' }] }).count === '3/3' && M.ready({ apps: [{ id: 'deck', state: 'ok' }, { id: 'ui', state: 'off' }] }).count === '');
+    await use('ready');
+  }
   // P4 (findings-pass-4 item 14): all well = RIG READY and nothing under it (seven green dots said RIG READY seven more times)
   ok('1. P4 ready: no rows under RIG READY (no green dots, no iRacing grey dot), the rows box hidden', qa('.rg-row').length === 0 && q('.rg-rows').hidden && qa('.rg-main .dot').length === 0, qa('.rg-row').map(r => txt(r)).join(' | '));
   ok('1. P4 ready: LAST RACE sits right under the band (nothing in between)', q('.rg-last').getBoundingClientRect().top - q('.rg-ready').getBoundingClientRect().bottom < 80, q('.rg-last').getBoundingClientRect().top + ' ' + q('.rg-ready').getBoundingClientRect().bottom);

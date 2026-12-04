@@ -77,6 +77,11 @@
 .rv .pos-wrap .yl { position: absolute; left: 0; font-size: var(--t-body); line-height: 32px; color: var(--ink-3); }
 .rv .pos-x { position: relative; width: 872px; height: 32px; font-size: var(--t-body); line-height: 32px; letter-spacing: var(--track); color: var(--ink-3); }
 .rv .pos-x span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
+/* W9-B (findings-pass-7 idea 1): the gap to the leader, fainter than the places, its seconds on the right; the pit lap a tick and PIT */
+.rv .pos .gp { fill: none; stroke: var(--ink-3); stroke-width: 2; stroke-linejoin: round; opacity: .7; }
+.rv .pos .pit { stroke: var(--ink-3); stroke-width: 3; }
+.rv .pos-wrap .gl { position: absolute; right: 0; font-size: var(--t-body); line-height: 32px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.rv .pos-x .pit { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; font-style: normal; }
 /* stat pairs (3.4): a caps label, then its number */
 .rv .pace { margin: 0; display: flex; align-items: baseline; gap: 40px; }
 .rv .sp { display: inline-flex; align-items: baseline; gap: 12px; }

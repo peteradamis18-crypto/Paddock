@@ -301,11 +301,15 @@ window.__run = async () => {
   ok('2. H2 4:55 ahead: "4:55" (minutes and seconds, no hour)', M.countdown(T0 + 295000, T0).hero === '4:55');
   ok('2. the ring: 30:01 null, 30:00 = 0, 15:00 = 0.5, 0:01 near 1', M.countdown(T0 + 1801000, T0).ring === null && M.countdown(T0 + 1800000, T0).ring === 0 && M.countdown(T0 + 900000, T0).ring === 0.5 && M.countdown(T0 + 1000, T0).ring > 0.999);
   ok('2. started or past: no hero, no ring', M.countdown(T0, T0).hero === null && M.countdown(T0 - 5000, T0).ring === null);
+  ok('2. W9-B Fmt.result from the back of the grid (start = field): P8 · FROM P12 3x iR +18 (no triangle, no /12); last from last P12 · FROM P12; a field of one keeps the old form',
+    F.resultText({ finish: 8, field: 12, start: 12, inc: 3, ir: 18 }) === 'P8 · FROM P12 3x iR +18' && F.result({ finish: 8, field: 12, start: 12 }).map(p => p.k).join() === 'pos,up from' &&
+    F.resultText({ finish: 12, field: 12, start: 12 }) === 'P12 · FROM P12' && F.result({ finish: 12, field: 12, start: 12 })[1].k === 'same from' && F.resultText({ finish: 1, field: 1, start: 1 }) === 'P1 /1 =',
+    F.resultText({ finish: 8, field: 12, start: 12, inc: 3, ir: 18 }));
   ok('2. a part second rounds down (4:55.9 = 4:55; 12:34.9 = 12 MIN)', M.countdown(T0 + 295900, T0).hero === '4:55' && M.countdown(T0 + 754900, T0).hero === '12');
   ok('2. H2 Fmt.result: P8 /12 ▲4 3x iR +18; held =; lost ▼2; unknown finish P– and nothing else about the place; unknown incidents and iR left out',
-    F.resultText({ finish: 8, field: 12, start: 12, inc: 3, ir: 18 }) === 'P8 /12 ▲4 3x iR +18' && F.resultText({ finish: 5, field: 9, start: 5 }) === 'P5 /9 =' && F.resultText({ finish: 7, start: 5, inc: 0, ir: -7 }) === 'P7 ▼2 0x iR −7' && F.resultText({ finish: 0, field: 12, start: 3, inc: 1 }) === 'P– 1x' && F.resultText({ finish: 2, field: 0, start: 0, inc: null, ir: null }) === 'P2',
-    [F.resultText({ finish: 8, field: 12, start: 12, inc: 3, ir: 18 }), F.resultText({ finish: 5, field: 9, start: 5 }), F.resultText({ finish: 7, start: 5, inc: 0, ir: -7 }), F.resultText({ finish: 0, field: 12, start: 3, inc: 1 })].join(' | '));
-  ok('2. H2 Fmt.result parts carry their kinds (pos, of, up / down / same, inc, ir up)', JSON.stringify(F.result({ finish: 8, field: 12, start: 12, inc: 3, ir: 18 }).map(p => p.k)) === '["pos","of","up","inc","ir up"]');
+    F.resultText({ finish: 8, field: 13, start: 12, inc: 3, ir: 18 }) === 'P8 /13 ▲4 3x iR +18' && F.resultText({ finish: 5, field: 9, start: 5 }) === 'P5 /9 =' && F.resultText({ finish: 7, start: 5, inc: 0, ir: -7 }) === 'P7 ▼2 0x iR −7' && F.resultText({ finish: 0, field: 12, start: 3, inc: 1 }) === 'P– 1x' && F.resultText({ finish: 2, field: 0, start: 0, inc: null, ir: null }) === 'P2',
+    [F.resultText({ finish: 8, field: 13, start: 12, inc: 3, ir: 18 }), F.resultText({ finish: 5, field: 9, start: 5 }), F.resultText({ finish: 7, start: 5, inc: 0, ir: -7 }), F.resultText({ finish: 0, field: 12, start: 3, inc: 1 })].join(' | '));
+  ok('2. H2 Fmt.result parts carry their kinds (pos, of, up / down / same, inc, ir up)', JSON.stringify(F.result({ finish: 8, field: 13, start: 12, inc: 3, ir: 18 }).map(p => p.k)) === '["pos","of","up","inc","ir up"]');
   const shorts = ['Virginia International Raceway', 'Road America', 'Sebring International Raceway', 'Michelin Raceway Road Atlanta', 'Lime Rock Park - Full Course', 'Okayama International Circuit', 'Circuit de Spa-Francorchamps', 'Daytona International Speedway', 'Brands Hatch Circuit', 'Watkins Glen International'].map(F.trackShort);
   ok('2. H2 Fmt.trackShort: ' + shorts.join(', '), shorts.join('|') === 'Virginia|Road America|Sebring|Road Atlanta|Lime Rock|Okayama|Spa|Daytona|Brands Hatch|Watkins Glen');
   ok('2. H2 Fmt.carShort / seriesShort / gained: GR86, 911 GT3 Cup, MX-5 Cup; Porsche Cup; ▲5 ▼3 =', F.carShort('Toyota GR86') === 'GR86' && F.carShort('Porsche 911 GT3 Cup (992.1)') === '911 GT3 Cup' && F.carShort('Global Mazda MX-5 Cup') === 'MX-5 Cup' && F.seriesShort('Porsche Cup by Fanatec') === 'Porsche Cup' && F.gained(9, 4) === '▲5' && F.gained(2, 5) === '▼3' && F.gained(4, 4) === '=' && F.gained(0, 4) === F.none);
@@ -430,6 +434,51 @@ window.__run = async () => {
   ok('3. W8-D a failure over a minute old is ignored', !vis(q('.rig .fail')) && label() === 'Drive again', txt('.rig'));
   await use('rig-on-idle'); window.__req.length = 0; one().click(); await sleep(50); mdr('loading', 1000); await sleep(50);
   ok('3. W8-D HOME\'s own DRIVE (H.run) still follows its own steps (the deck\'s run code leaves it alone)', !!H.run && label() === 'Choosing car', label());
+  // W9-B (findings-pass-7 item 4): the deck's START skips in the practice car, so driving is true while the run says SKIPPING
+  await use('rig-on-idle'); window.data.state.rig.driving = true; window.data.state.mydrive.driving = true; mdr('skipping', 2000); await sleep(50);
+  ok('3. W9-B driving true and a run on SKIPPING: the button stays grey with SKIPPING, not pressable', label() === 'Skipping' && one().disabled && one().classList.contains('busy') && getComputedStyle(one()).textTransform === 'uppercase', label() + ' / ' + one().className);
+  mdr('skipping', 121000); await sleep(50);
+  ok('3. W9-B ... until its step time is over (121 s): the pick again', label() === 'Drive again' && !one().disabled, label());
+  await use('rig-on-idle'); window.data.state.rig.driving = true; window.data.state.mydrive.driving = true; push({ mydrive: true, rig: true }); await sleep(50);
+  ok('3. W9-B driving true with no run: today\'s button (DRIVE AGAIN, no busy word)', label() === 'Drive again' && !one().classList.contains('busy'), label() + ' / ' + one().className);
+  window.data.state.rig.driving = false; window.data.state.mydrive.driving = false; push({ mydrive: true, rig: true });
+
+  // W9-B (findings-pass-7 idea 2): PB · OPT · FIND under the gold button, for the pick's own car and track only
+  {
+    const GAIN = { id: 'r1', car: 'Toyota GR86', carShort: 'GR86', track: 'Road Atlanta', trackShort: 'Road Atlanta', layout: 'Full Course', chosen: true, pb: 128.346, theoretical: 127.498, gap: 0.848 };
+    const gl = () => vis(q('.rig .gain')) ? txt('.rig .gain') : '';
+    const INK3 = (() => { const p = document.createElement('i'); p.style.color = 'var(--ink-3)'; document.body.appendChild(p); const c = getComputedStyle(p).color; p.remove(); return c; })();
+    await use('rig-on-idle', fx => { fx.state.mydrive.gain = Object.assign({}, GAIN); });
+    const gb = q('.rig .gain') && q('.rig .gain').getBoundingClientRect(), ob = one().getBoundingClientRect();
+    ok('3. W9-B the pick has the numbers: one grey line under the button, PB 2:08.346 · OPT 2:07.498 · FIND 0.848 (24 px caps, --ink-3, flush with the button\'s right edge, inside the 96 px margin, on screen)',
+      gl() === 'PB 2:08.346' + DOT + 'OPT 2:07.498' + DOT + 'FIND 0.848' && getComputedStyle(q('.rig .gain')).fontSize === '24px' && getComputedStyle(q('.rig .gain')).color === INK3 &&
+      getComputedStyle(q('.rig .gain')).textTransform === 'uppercase' && gb.top >= ob.bottom && Math.abs(gb.right - ob.right) < 1.5 && gb.right <= 1824 + 1 && gb.bottom <= 1080 && gb.left >= 96,
+      gl() + ' / ' + JSON.stringify([gb && gb.top, gb && gb.bottom, ob.bottom]));
+    ok('3. W9-B the line is not gold and adds no gold', getComputedStyle(q('.rig .gain')).color !== GOLD && golds().length === 1);
+    await use('rig-on-idle', fx => { delete fx.state.mydrive.gain; });
+    ok('3. W9-B no gain numbers: no line', gl() === '' && !!q('.rig .gain') && q('.rig .gain').hidden, gl());
+    await use('rig-on-idle', fx => { fx.state.mydrive.gain = Object.assign({}, GAIN, { car: 'Porsche 911 Cup (992.2)', carShort: '911 CUP', track: 'Road America' }); });
+    ok('3. W9-B the gain is another car and track (the global best): no line', gl() === '', gl());
+    await use('rig-on-idle', fx => { fx.state.mydrive.gain = Object.assign({}, GAIN); });
+    mdr('loading', 1000); await sleep(50);
+    ok('3. W9-B a run step word on the button: no line', label() === 'Loading' && gl() === '', label() + ' / ' + gl());
+    await use('ai-again', fx => { fx.state.mydrive.gain = Object.assign({}, GAIN, { track: 'Lime Rock Park', layout: '' }); }); H.aiAsk = 0; H.ai = null; H.aiKey = ''; H.drawButton(); await sleep(300);
+    ok('3. W9-B the AI line is under AGAIN: no PB line', label() === 'Again' && gl() === '', label() + ' / ' + gl());
+    H.ai = null; H.aiKey = '';          // the saved level this fixture read stays out of the sections below
+    // W9-B (findings-pass-7 item 5): an AI weekend started from the back of the grid (start = field) is P4 · FROM P19, not ▲15
+    const GREEN = (() => { const p = document.createElement('i'); p.style.color = 'var(--gain)'; document.body.appendChild(p); const c = getComputedStyle(p).color; p.remove(); return c; })();
+    const rres = e => e.querySelector('.res').textContent.replace(/\s+/g, ' ').trim();
+    await use('rig-on-idle', fx => { fx.library.races[0].start = fx.library.races[0].field; });
+    let mr9 = [...document.querySelectorAll('#page .mine .mr')];
+    ok('5. W9-B MY DRIVES: started last of 19, finished P4: P4 · FROM P19 in the result\'s green, no triangle, no /19', rres(mr9[0]) === 'P4· FROM P19' && !/▲/.test(rres(mr9[0])) && getComputedStyle(mr9[0].querySelector('.from')).color === GREEN && !mr9[0].querySelector('.of'), rres(mr9[0]));
+    await use('rig-on-idle');
+    mr9 = [...document.querySelectorAll('#page .mine .mr')];
+    ok('5. W9-B MY DRIVES: started P7 of 19 (not the back): the triangle as before, P4 /19 ▲3', rres(mr9[0]) === 'P4/19▲3' && !mr9[0].querySelector('.from'), rres(mr9[0]));
+    ok('3. W9-B gainLine (pure): the pick\'s layout must match when both name one; no gap, no line',
+      M.gainLine(F, GAIN, { car: 'Toyota GR86', track: 'Road Atlanta', layout: 'Full Course' }) === 'PB 2:08.346' + DOT + 'OPT 2:07.498' + DOT + 'FIND 0.848' &&
+      M.gainLine(F, GAIN, { car: 'Toyota GR86', track: 'Road Atlanta', layout: 'Short' }) === '' && M.gainLine(F, Object.assign({}, GAIN, { gap: 0 }), { car: 'Toyota GR86', track: 'Road Atlanta' }) === '' &&
+      M.gainLine(F, null, { car: 'Toyota GR86', track: 'Road Atlanta' }) === '');
+  }
 
   // W8-E (findings-pass-6 idea E): AGAIN after a quit. irdash's mydrive.ai = the AI weekend irdeck last saw to the car (at: ms).
   {
@@ -579,7 +628,7 @@ Src 'P2: MY RACES filters with Fmt.abandoned and laps >= 1, and writes every tim
 
 # ---------------- one picture per state ----------------
 Section 'pictures'
-foreach ($s in 'rig-off', 'rig-on-idle', 'race-soon', 'session-garage', 'offline', 'kids', 'after-drive', 'after-race-pb', 'after-race-noresult', 'after-practice', 'rig-problem', 'pb-here', 'drive-loading', 'drive-failed', 'race-owned', 'race-notowned', 'flag-lights-off', 'night-found', 'ai-again') {
+foreach ($s in 'rig-off', 'rig-on-idle', 'race-soon', 'session-garage', 'offline', 'kids', 'after-drive', 'after-race-pb', 'after-race-noresult', 'after-practice', 'rig-problem', 'pb-here', 'drive-loading', 'drive-failed', 'race-owned', 'race-notowned', 'flag-lights-off', 'night-found', 'ai-again', 'gain-from') {
   $png = Join-Path $shots "home-$s.png"; Remove-Item $png -ErrorAction SilentlyContinue
   # W8-E: the AI weekend's AGAIN is pick()'s own now (the fixture's mydrive.ai), with W8-P's line under it
   $u = Page "s-$s" $s ''

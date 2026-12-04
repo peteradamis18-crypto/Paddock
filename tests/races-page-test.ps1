@@ -69,7 +69,8 @@ $run = @'
   ok('1. the four lines sit top to bottom inside the card, none overlapping', cards().every(id => { const t = tops(id), c = card(id).getBoundingClientRect(); return t.every((b, i) => b.top >= c.top && b.bottom <= c.bottom + 0.5 && (i === 0 || b.top >= t[i - 1].bottom - 0.5)); }));
   ok('1. P leads at 96 px (600), the rest of the result 36 px, tabular digits', px(card('r1').querySelector('.pos')) === '96px' && getComputedStyle(card('r1').querySelector('.pos')).fontWeight === '600' && px(card('r1').querySelector('.res')) === '36px' && getComputedStyle(card('r1').querySelector('.res')).fontVariantNumeric === 'tabular-nums');
   ok('1. P is the biggest text on the card', cards().every(id => [...card(id).querySelectorAll('*')].every(e => parseFloat(px(e)) <= 96)));
-  ok('1. the result line r1: P8 /12 ▲4 3x iR +18', part('r1', '.res') === 'P8 /12 ▲4 3x iR +18', part('r1', '.res'));
+  // W9-B (findings-pass-7 item 5): r1 started P12 of 12, the back of the grid (an AI weekend's START skips qualifying): FROM P12, no ▲4
+  ok('1. W9-B the result line r1 (started last of 12): P8 · FROM P12 3x iR +18, no triangle, FROM in the result\'s green', part('r1', '.res') === 'P8 · FROM P12 3x iR +18' && getComputedStyle(card('r1').querySelector('.res .from')).color === colour('--gain'), part('r1', '.res'));
   ok('1. lost places ▼2 (no iR when not official): P7 /20 ▼2 6x', part('r3', '.res') === 'P7 /20 ▼2 6x', part('r3', '.res'));
   ok('1. held the place: = in --ink-3; iR with the real minus: P4 /22 ▲5 2x iR −7 / P3 /18 = 0x iR +4', part('r2', '.res') === 'P4 /22 ▲5 2x iR −7' && part('r4', '.res') === 'P3 /18 = 0x iR +4' && getComputedStyle(card('r4').querySelector('.res .same')).color === colour('--ink-3'), part('r2', '.res') + ' / ' + part('r4', '.res'));
   ok('1. ▲ green, ▼ red', getComputedStyle(card('r1').querySelector('.res .up')).color === colour('--gain') && getComputedStyle(card('r3').querySelector('.res .down')).color === colour('--loss'));
@@ -97,7 +98,7 @@ $run = @'
   ok('1. no file size, no file name, no sentence on a card', cards().every(id => !/\d\s?(GB|MB)\b|\.mp4|\.ibt|Not shared|not shared/.test(card(id).textContent)));
   ok('1. a picture under one flat scrim (no gradient) when thumb is true; none when not', !!card('r1').querySelector('img.pic') && /r1\.jpg$/.test(card('r1').querySelector('img.pic').getAttribute('src')) &&
     getComputedStyle(card('r1').querySelector('.scrim')).backgroundImage === 'none' && !card('r6').querySelector('img') && card('r6').classList.contains('nothumb'));
-  ok('1. Fmt.result and Fmt.trackShort (decision 12)', Fmt.resultText({ finish: 8, field: 12, start: 12, inc: 3, ir: 18 }) === 'P8 /12 ▲4 3x iR +18' && Fmt.resultText({ finish: 2, field: 9, start: 2, inc: 0, ir: 0 }) === 'P2 /9 = 0x iR 0' &&
+  ok('1. Fmt.result and Fmt.trackShort (decision 12)', Fmt.resultText({ finish: 8, field: 13, start: 12, inc: 3, ir: 18 }) === 'P8 /13 ▲4 3x iR +18' && Fmt.resultText({ finish: 2, field: 9, start: 2, inc: 0, ir: 0 }) === 'P2 /9 = 0x iR 0' &&
     Fmt.resultText({ finish: 0, inc: null, ir: null }) === 'P–' && Fmt.trackShort('Virginia International Raceway') === 'Virginia' && Fmt.trackShort('Road America') === 'Road America' && Fmt.trackShort('Lime Rock Park') === 'Lime Rock' &&
     Fmt.trackShort('Circuit de Spa-Francorchamps') === 'Spa' && Fmt.trackShort('Watkins Glen International') === 'Watkins Glen' && Fmt.trackShort('Circuit') === 'Circuit');
   click(document.querySelector('.tab[data-tab="all"]')); await sleep(60);
@@ -206,7 +207,7 @@ $run = @'
   const kb = [...o.querySelectorAll('.o-keys .btn')], kt = kb.map(b => b.getBoundingClientRect().top);
   ok('5. the keys are 72 px and on one row', kb.length === 6 && kb.every(b => b.offsetHeight === 72) && kt.every(t => Math.abs(t - kt[0]) < 1), kb.map(b => b.offsetHeight).join(','));
   ok('5. SHARE is the one gold on the open card', golds().join('|') === 'Share', golds().join('|'));
-  ok('5. BACK (one word), the full track name, the same result line, BEST 1:37.385 PB LAP 3', txt(o.querySelector('[data-act="close"]')) === 'BACK' && txt(o.querySelector('.res')) === 'P8 /12 ▲4 3x iR +18' && txt(o.querySelector('.o-best')) === 'BEST 1:37.385 PB LAP 3' &&
+  ok('5. BACK (one word), the full track name, the same result line, BEST 1:37.385 PB LAP 3', txt(o.querySelector('[data-act="close"]')) === 'BACK' && txt(o.querySelector('.res')) === 'P8 · FROM P12 3x iR +18' && txt(o.querySelector('.o-best')) === 'BEST 1:37.385 PB LAP 3' &&
     px(o.querySelector('.res .pos')) === '96px', txt(o.querySelector('.o-best')));
   const srows = () => [...o.querySelectorAll('.srow')].map(txt).join(' | ');
   ok('5. the state rows: RACE ON YOUTUBE · PRIVATE | HIGHLIGHTS NOT SHARED', srows() === 'RACE ON YOUTUBE ' + DOT + ' PRIVATE | HIGHLIGHTS NOT SHARED', srows());

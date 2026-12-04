@@ -102,6 +102,30 @@ export function planParts(s) {
   if (!s) return [];
   return ['NEXT TIME', cornerName(s.corner || s), tipShort(s), secs(s.lost)].filter(Boolean);
 }
+// W9-B (findings-pass-7 idea 1): the gap to the leader lap by lap, from the race story's positionByLap (debrief.cs: {lap, gapToLeader,
+// pitStop}) or its flat form (gaps[] per lap from lap 1, pits[] as lap numbers). { gaps: [{lap, g}], pits: [lap] }; both empty when
+// fewer than 3 laps have a gap (nothing is drawn then)
+export function gapSeries(r) {
+  const gaps = [], pits = [];
+  if (!r) return { gaps, pits };
+  if (Array.isArray(r.positionByLap)) r.positionByLap.forEach((x, i) => {
+    if (!x) return;
+    const lap = x.lap > 0 ? x.lap : i + 1;
+    if (num(x.gapToLeader) && x.gapToLeader >= 0) gaps.push({ lap, g: x.gapToLeader });
+    if (x.pitStop) pits.push(lap);
+  });
+  else {
+    (r.gaps || []).forEach((g, i) => { if (num(g) && g >= 0) gaps.push({ lap: i + 1, g }); });
+    (r.pits || []).forEach(l => { if (num(l) && l > 0) pits.push(l); });
+  }
+  return gaps.length >= 3 ? { gaps, pits } : { gaps: [], pits: [] };
+}
+// the gap axis: 0 at the top (the leader, as P1 is), the largest gap rounded up to a tenth at the bottom, the middle between:
+// ['0', '4.2', '8.4']; top = that largest value
+export function gapAxis(gaps) {
+  const hi = Math.max.apply(null, gaps.map(x => x.g)), top = Math.max(0.2, Math.ceil(hi * 10 - 1e-9) / 10);
+  return { top, labels: ['0', (top / 2).toFixed(1), top.toFixed(1)] };
+}
 // the race's pace against the field as stat pairs: [['AVG','1:38.112'],['FIELD','1:37.703']] and the difference (+0.409)
 export function pacePairs(p, F) {
   if (!p || !num(p.mine)) return null;
@@ -330,8 +354,9 @@ const R = {
     const pos = (r.positions || []).filter(p => p > 0), F = R.ctx.Fmt;
     const grid = result && result.start > 0 ? result.start : null;
     const corners = (r.corners || []).slice(0, 3), pace = pacePairs(r.pace, F);
+    const gs = gapSeries(r), gap = gs.gaps.some(x => x.lap <= pos.length) ? gs : null;     // W9-B: the gap line only under a drawn chart
     return '<div class="story">' +
-      (pos.length ? '<div class="st-pos"><span class="lbl">POSITION</span>' + R.posChart(pos, grid) + '</div>' : '') +
+      (pos.length ? '<div class="st-pos"><span class="lbl">POSITION' + (gap ? DOT + 'GAP TO P1' : '') + '</span>' + R.posChart(pos, grid, gap) + '</div>' : '') +
       (pace ? '<p class="pace">' + pace.pairs.map(p => pair(p[0], p[1])).join('') +
         (pace.d != null ? '<span class="pd ' + (pace.d > 0.0005 ? 'loss' : pace.d < -0.0005 ? 'gain' : '') + '">' + esc(F.delta(pace.d)) + '</span>' : '') + '</p>' : '') +
       (corners.length ? '<div class="costly"><span class="lbl">TIME LOST</span>' + corners.map((c, i) =>
@@ -341,7 +366,7 @@ const R = {
       '</div>';
   },
   // plain SVG, no library: P1 at the top; point 0 is the grid slot (START), then one point per lap; a label at every distinct place
-  posChart(laps, grid) {
+  posChart(laps, grid, gap) {
     const pos = grid ? [grid].concat(laps) : laps.slice();
     const W = 872, H = 124, padL = 72, padR = 72, padT = 16, padB = 16;
     const lo = Math.min.apply(null, pos), hi = Math.max.apply(null, pos), span = Math.max(1, hi - lo);
@@ -353,11 +378,24 @@ const R = {
     let lastY = -1e9; const ys = [];
     places.forEach((p, i) => { const yy = y(p); if (yy - lastY >= 26 || i === places.length - 1 && !ys.length) { ys.push(p); lastY = yy; } });
     if (ys.indexOf(hi) < 0 && ys.length) { ys[ys.length - 1] = hi; }
-    return '<div class="pos-wrap"><svg class="pos" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" aria-label="Position by lap">' +
+    // W9-B (findings-pass-7 idea 1): the gap to the leader, a fainter line drawn behind the places, seconds on a small right-hand axis
+    // (0 at the top, as P1 is), the pit lap a short tick at the foot with PIT under it
+    let gl = '', ga = '', gp = '', pl = '';
+    if (gap) {
+      const ax = gapAxis(gap.gaps), xl = n => x(grid ? n : n - 1), gy = g => padT + Math.min(1, g / ax.top) * (H - padT - padB);
+      const on = gap.gaps.filter(v => v.lap <= laps.length);
+      gl = '<polyline class="gp" points="' + on.map(v => xl(v.lap).toFixed(1) + ',' + gy(v.g).toFixed(1)).join(' ') + '"/>';
+      ga = ax.labels.map((t, i) => '<span class="gl" style="top:' + ((i === 0 ? padT : i === 1 ? (padT + H - padB) / 2 : H - padB) - 16).toFixed(0) + 'px">' + t + '</span>').join('');
+      const pits = gap.pits.filter(n => n >= 1 && n <= laps.length), ends = [x(0), x(pos.length - 1)];
+      gp = pits.map(n => '<line class="pit" data-lap="' + n + '" x1="' + xl(n).toFixed(1) + '" x2="' + xl(n).toFixed(1) + '" y1="' + (H - padB + 4) + '" y2="' + H + '"/>').join('');
+      // PIT under its tick, unless START or the last LAP label is already there
+      pl = pits.filter(n => ends.every(e => Math.abs(xl(n) - e) >= 80)).map(n => '<i class="pit" style="left:' + xl(n).toFixed(0) + 'px">PIT</i>').join('');
+    }
+    return '<div class="pos-wrap"><svg class="pos" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" aria-label="Position by lap">' + gl + gp +
       '<polyline class="ln" points="' + pts + '"/>' + pos.map((p, i) => '<circle class="pt' + (grid && i === 0 ? ' grid' : '') + '" data-lap="' + (grid ? i : i + 1) + '" data-p="' + p + '" cx="' + x(i).toFixed(1) + '" cy="' + y(p).toFixed(1) + '" r="6"/>').join('') +
-      '</svg>' + ys.map(p => '<span class="yl" style="top:' + (y(p) - 16).toFixed(0) + 'px">P' + p + '</span>').join('') + '</div>' +
+      '</svg>' + ys.map(p => '<span class="yl" style="top:' + (y(p) - 16).toFixed(0) + 'px">P' + p + '</span>').join('') + ga + '</div>' +
       '<div class="pos-x"><span style="left:' + x(0).toFixed(0) + 'px">' + (grid ? 'START' : 'LAP 1') + '</span>' +
-      (pos.length > 1 ? '<span style="left:' + x(pos.length - 1).toFixed(0) + 'px">LAP ' + laps.length + '</span>' : '') + '</div>';
+      (pos.length > 1 ? '<span style="left:' + x(pos.length - 1).toFixed(0) + 'px">LAP ' + laps.length + '</span>' : '') + pl + '</div>';
   },
 
   showMe(n) {

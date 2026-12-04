@@ -4,7 +4,7 @@
   "result":{"finish":4,"start":7,"field":19,"inc":3,"irating":41}},
  "cards":[],
  "plan":"Next time: Turn 1, ease off the brake earlier into the turn",
- "race":{"positions":[7,6,6,5,5,5,6,5,4,4,4,4,4,4,4],"pace":{"mine":94.112,"field":93.703,"cars":19},
+ "race":{"positions":[7,6,6,5,5,5,6,5,4,4,4,4,4,4,4],"gaps":[3.1,4.0,4.6,5.2,5.9,6.3,7.9,7.2,6.8,6.5,6.9,7.4,7.8,8.1,8.4],"pits":[7],"pace":{"mine":94.112,"field":93.703,"cars":19},
   "corners":[{"n":1,"label":"T1","lost":0.624,"clip":{"id":"clip-20261113-202708-lap3","at":5.2}},
              {"n":5,"label":"T5","lost":0.409,"clip":{"id":"clip-20261113-202708-lap7","at":32.6}},
              {"n":12,"label":"T12","lost":0.271,"clip":{"id":"clip-20261113-202708-lap9","at":88.9}}],
