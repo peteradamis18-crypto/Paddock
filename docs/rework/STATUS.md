@@ -423,3 +423,8 @@ and running 00:04:12, deck-refresh 00:04:22 (QUIT 5, MAIN 31, MORE 5; "deck is w
 (docs/rework/1000x/live-review-2026-12-04-0005.png): REVIEW opens on the Lime Rock race (P11 /20 ▲9 8x, the position line
 from P20, Uphill +0.412, the bar NEXT TIME · UPHILL · MORE MIN SPEED · +0.417), not the abandoned restart. Finder pass 4 started
 00:06; wave 6 follows it at two or three builders.
+
+00:15 (2026-12-04) Finder pass 4 (polish/findings-pass-4.md, 14 items; pass 3 landed except RIG's "last", two LAPS details and
+the deck's START / WATCH colours). Wave 6 carded (PLAN section 11: R9 race, P4 pages and perf, D6 deck; the decision that
+from ten minutes before his official race the gold button and the OFFICIAL key lead to the race) and three builders started
+00:18. A1 (the AI race wizard's last step) stays with the lead for a quiet moment at the rig.
