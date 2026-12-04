@@ -1,6 +1,6 @@
-/* map.js (W4-2, 1000x R3): the ONE track map, as a module. The drawing is v2/map.js's TrackMap (fit with a 90 degree turn when
-   that makes it bigger, the layered road: dark casing, thin light edge, dark surface, the start/finish tick, the pit lane dashed),
-   built once into an offscreen layer; here it takes its colours from design.css and adds what REVIEW and the race screen need on top.
+/* map.js (W4-2, 1000x R3, polish R4): the ONE track map, as a module. The outline is fitted as big as the box allows (a quarter
+   turn, then up to 30 degrees either way, each kept only when 8 % bigger), drawn once into an offscreen layer as one solid road
+   stroke with the sector and start/finish ticks and the pit lane dashed; colours from design.css; REVIEW and the race screen draw on top.
      Map.mount(el, { key, id, size, pad, sectors })
                                        key like "t127-roadatlanta-full", id the track id; size = px (square) or { w, h }, else el's size;
                                        pad = the margin round the track (46 px; the race screen's short box uses less, never less than
@@ -13,27 +13,34 @@
      Map.colour(gain)                  gain[] spread over the lap (index = lap fraction * length): + gains green, - losses red, 0 ink
      Map.marks([{ n, p }])             the numbered gold marks 1, 2, 3 at lap fractions p
      Map.cursor(p)                     the one cursor dot (the chart's cursor, as a lap fraction)
-     Map.cars([{ p, num, pos, color, me, lead, near, pit, off, lap }])
-                                       the race screen (PLAN 1000x section 3): one dot per car carrying its car number (24 px digits on a
-                                       34 px plate at the race screen's size, a pill when the number is wider; tabular digits). Plates
-                                       (design-system.md): multiclass = iRacing's class colour with black or --ink digits by contrast;
-                                       single class = --raise with --ink digits, never white; me --gold with --gold-ink digits, 44 px;
-                                       near "ahead"/"behind" a 2 px --ink-2 ring; pit on the dashed pit lane (else the racing line), the
-                                       plate at 50 %; off a 3 px --chip-off outline; lap +1/-1 (iRacing's F3 rule) a --lap-ahead/
-                                       --lap-behind outline, never the fill; overlapping plates fan out across the track, then stagger
-                                       along it, never more than 1.5 plates from the car's true place (with a line of at most 40 px
-                                       back to it); past that a pack overlaps, the car nearest Peter on top, every plate showing at
-                                       least a third of its face as long as the pack fits round it. A car with no num is a small plain
-                                       dot (REVIEW's race story), as before.
+     Map.cars([{ id, p, num, pos, color, me, lead, near, pit, off, lap }])
+                                       the race screen (PLAN 1000x section 3; polish R4): one dot per car carrying the label it is given
+                                       (the race page gives the POSITION, PLAN 7 decision 1; 24 px digits on a 34 px plate, a pill when
+                                       wider; tabular digits). Plates (design-system.md): multiclass = iRacing's class colour with black or
+                                       --ink digits by contrast; single class = --raise with --ink digits and a quiet 1.5 px --ink-4 edge;
+                                       me --gold with --gold-ink digits, 44 px. ONE ring at most (critique-race 14, overlays "one ring
+                                       max"): off track --chip-off, else a lap up / down --lap-ahead / --lap-behind (F3), else the car
+                                       ahead / behind a solid 3 px --ink; the ahead/behind car wears it outside the plate, the others as
+                                       the plate's 3 px outline. Pit cars on the dashed pit lane (else the racing line), at half strength.
+                                       Packs: placed by rank (me, the cars ahead/behind, cars within 3 places in his class, the class
+                                       leader, then the rest by distance from him); a plate fans out across the track, then along it,
+                                       never more than 1.5 plates from its true place (with a line of at most 40 px back to it); a car
+                                       whose plate cannot show 85 % of its face there becomes a plain 14 px dot (no number) under the
+                                       plates: a half-hidden number is worse than none (critique-race 3). A car with an id glides: its
+                                       lap fraction is interpolated on every animation frame between two calls (the gap between the last
+                                       two calls, at most 250 ms; PLAN 7 decision 5), the labels change only when the page calls.
+                                       A car with no num is a small plain dot (REVIEW's race story; 14 px for a race car with an id).
      Map.unmount()
-     Map.drawn                         (tests) the dots of the last frame: { num, x, y, hw, hh, bx, by, me, near, pit, onPit, off, lap }
+     Map.drawn                         (tests) the dots of the last frame: { id, p, num, x, y, hw, hh, bx, by, me, near, pit, onPit, off, lap,
+                                       plain, ring, vis ... }
+     Map.view                          (tests) how the outline was fitted: { ang (degrees), gain (scale over the unturned fit), fill [w, h] }
    The v2 copy keeps the race pages' live behaviour (retries, cars from telemetry); this one draws whatever it is given. */
 
 const RETRY_MS = 5000;
 // every colour is a design.css token (design-lint rule 1: no colour literal outside design.css); when a token is missing, the next
 // token on its line stands in for it
 const TOKENS = {
-  bg: [], panel: ['bg'], raise: ['panel', 'bg'], ink: [], 'ink-2': ['ink'], 'ink-3': ['muted', 'ink'], muted: ['ink'], dim: ['muted', 'ink'],
+  bg: [], panel: ['bg'], raise: ['panel', 'bg'], ink: [], 'ink-2': ['ink'], 'ink-3': ['muted', 'ink'], 'ink-4': ['dim', 'muted', 'ink'], muted: ['ink'], dim: ['muted', 'ink'],
   gold: [], 'gold-ink': ['bg'], gain: ['ink'], loss: ['ink'],
   'timing-purple': ['purple', 'gold'], 'timing-green': ['gain', 'ink'], 'lap-ahead': ['loss', 'ink'], 'lap-behind': ['cyan', 'ink'],
   'lap-pit': ['ink-3', 'muted', 'ink'], 'chip-off': ['amber', 'gold'], 'chip-pit': ['amber', 'gold'],
@@ -66,20 +73,31 @@ function at(pct) {
   const a = P[i], b = P[(i + 1) % N];
   return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 }
-function fit(w, h) {
+// the outline turned by ang (radians; y up in the outline, down on screen): its scale in a w x h box and the centre of its bounds
+function fitAt(w, h, pad, ang) {
+  const c = Math.cos(ang), s = Math.sin(ang);
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-  for (const p of st.pts) { if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; }
+  for (const p of st.pts) {
+    const x = p[0] * c + p[1] * s, y = p[0] * s - p[1] * c;
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+  }
+  const tw = x1 - x0 || 1, th = y1 - y0 || 1, sc = Math.min((w - 2 * pad) / tw, (h - 2 * pad) / th);
+  return { ang, c, s, sc, mx: (x0 + x1) / 2, my: (y0 + y1) / 2, fill: [tw * sc / w, th * sc / h] };
+}
+// the biggest picture: unturned, or a quarter turn when that is 8 % bigger (as before); then every 5 degrees within 30 of that, so the
+// track still looks the way he knows it, kept only when it is 8 % bigger again (critique-race 2: the box's empty edges)
+function fit(w, h) {
   // never less than half a numbered dot, so a car on the outermost corner is not cut by the edge
-  const pad = Math.max(fin(st.pad) ? st.pad : 46, Math.round(19 * st.dk)), tw = x1 - x0 || 1, th = y1 - y0 || 1;
-  const sA = Math.min((w - 2 * pad) / tw, (h - 2 * pad) / th), sB = Math.min((w - 2 * pad) / th, (h - 2 * pad) / tw);
-  const rot = sB > sA * 1.08;
-  return { w, h, s: rot ? sB : sA, rot, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 };
+  const pad = Math.max(fin(st.pad) ? st.pad : 46, Math.round(19 * st.dk));
+  const a0 = fitAt(w, h, pad, 0), a90 = fitAt(w, h, pad, Math.PI / 2), base = a90.sc > a0.sc * 1.08 ? a90 : a0;
+  let best = base;
+  for (let d = -30; d <= 30; d += 5) { if (!d) continue; const b = fitAt(w, h, pad, base.ang + d * Math.PI / 180); if (b.sc > best.sc) best = b; }
+  const v = best.sc >= base.sc * 1.08 ? best : base;
+  return { w, h, s: v.sc, c: v.c, sn: v.s, mx: v.mx, my: v.my, ang: v.ang, rot: v.ang !== 0, gain: v.sc / a0.sc, fill: v.fill };
 }
 function toScreen(p) {
   const vw = st.view;
-  let x = (p[0] - vw.cx) * vw.s, y = -(p[1] - vw.cy) * vw.s;
-  if (vw.rot) { const t = x; x = -y; y = t; }
-  return [vw.w / 2 + x, vw.h / 2 + y];
+  return [vw.w / 2 + (p[0] * vw.c + p[1] * vw.sn - vw.mx) * vw.s, vw.h / 2 + (p[0] * vw.sn - p[1] * vw.c - vw.my) * vw.s];
 }
 function where(p) { return toScreen(at(p)); }
 // the unit normal to the road at a lap fraction, in canvas space
@@ -131,24 +149,23 @@ function pitPieces(s) {
   return out.filter(p => p.length > 1);
 }
 
-// the road, once (v2/map.js buildLayer, in design.css colours), with the sector ticks
+// the road, once, with the sector ticks. One solid stroke (critique-race 2: the old casing + edge + surface left two 1 px hairlines
+// that vanish at 1 m). At the race screen's box (k = 0.76): road 7 px --ink-4, pit lane 3 px dashed 6/6 at 60 %, sector ticks 3 px
+// --ink-3 12 px each side, the start/finish 4 px --ink 16 px each side.
 function buildOutline() {
   const g = canvasFor(st.layer), k = sc(), col = st.col;
   st.scr = st.pts.map(toScreen);
   st.pitScr = null;
   if (st.pit) {
     st.pitScr = pitPath();
-    g.setLineDash([5, 6]); g.strokeStyle = col.dim; g.lineWidth = 3 * k;
+    g.setLineDash([8 * k, 8 * k]); g.strokeStyle = col['ink-4']; g.globalAlpha = 0.6; g.lineWidth = 4 * k;
     for (const piece of pitPieces(st.pitScr.map(q => q.s))) { line(g, piece, false); g.stroke(); }
-    g.setLineDash([]);
+    g.setLineDash([]); g.globalAlpha = 1;
   }
-  line(g, st.scr, true); g.strokeStyle = col.bg; g.lineWidth = 24 * k; g.stroke();
-  line(g, st.scr, true); g.globalAlpha = 0.8; g.strokeStyle = col.ink; g.lineWidth = 14 * k; g.stroke();
-  g.globalAlpha = 1; line(g, st.scr, true); g.strokeStyle = col.panel; g.lineWidth = 11.4 * k; g.stroke();
-  // sector lines: thinner, quieter ticks across the road (SplitTimeInfo's fractions; 0 is the start/finish)
-  for (const s of st.sectorList) if (s > 0.0005 && s < 0.9995) tick(g, s, 13 * k, 3 * k, col.ink, 0.6);
-  // start / finish: a short white bar across the road
-  tick(g, 0, 15 * k, 4 * k, col.ink, 1);
+  line(g, st.scr, true); g.strokeStyle = col['ink-4']; g.lineWidth = 9 * k; g.stroke();
+  // sector lines (SplitTimeInfo's fractions; 0 is the start/finish)
+  for (const s of st.sectorList) if (s > 0.0005 && s < 0.9995) tick(g, s, 16 * k, 4 * k, col['ink-3'], 1);
+  tick(g, 0, 21 * k, 5.2 * k, col.ink, 1);
 }
 
 // the gain colours along the road: + green, - red, 0 ink; stronger the bigger the number (four steps, so a few strokes do it)
@@ -203,35 +220,42 @@ function place(c) {
   return { b: where(c.p), n: normal(c.p), onPit: false };
 }
 
-// the numbered dots: size, colours, then a place for each where no two touch. Peter first, then the cars either side of him, then
-// the field by position, each on its true spot when that is free, else fanned across the track (outside first), else the nearest
-// free spot round it. Deterministic, so a frame that changes nothing moves nothing.
+// the numbered dots: size, colours, then a place for each where no two touch, by rank (critique-race 3): Peter, the cars either
+// side of him, the cars within 3 places of him in his class, the class leader, then the rest by distance from him round the lap.
+// Each goes on its true spot when that is free, else the spot it had last frame, else fanned across the track (outside first), then
+// along it, within the cap; else the spot within the cap that shows most of it, if that is 85 % of its face; else it is a plain dot.
 function layout(g, list) {
   const col = st.col, dk = st.dk, D = 34 * dk, gap = 2, items = [];
   const fs = Math.round(24 * dk), fsMe = Math.round(30 * dk);
   // single class (every car the same class colour, or none): no class colour at all, every plate --raise with --ink digits
   const kinds = new Set(list.filter(c => !c.me).map(c => (parseColour(c.color) || []).join()));
   const single = kinds.size <= 1;
+  const meC = list.find(c => c.me);
   for (const c of list) {
     const me = !!c.me, d = me ? 44 * dk : D, num = String(c.num), font = me ? fsMe : fs;
     g.font = '700 ' + font + 'px ' + col.font;
     const cell = g.measureText('0').width, tw = cell * num.length, w = Math.max(d, tw + 12 * dk);  // tabular: one '0' wide per digit
-    const ring = c.near === 'ahead' || c.near === 'behind' || c.lead ? 7 * dk : 3 * dk;
+    const near = c.near === 'ahead' || c.near === 'behind';
+    // one ring at most: off track yellow, else the F3 lap colour (the class fill stays readable), else ahead/behind ink
+    const ring = c.off ? col['chip-off'] : c.lap === 1 ? col['lap-ahead'] : c.lap === -1 ? col['lap-behind'] : near ? col.ink : null;
+    const room = near ? 7 * dk : 3 * dk;
     const pl = place(c);
     // fill: gold for Peter; the class colour (iRacing's own) in a multiclass race; --raise in a single-class race
     const fill = me ? toRGB(col.gold) : !single && parseColour(c.color) ? parseColour(c.color) : toRGB(col.raise);
     // digits against what the eye sees: a pit car's plate is drawn at half strength over the dark map
     const seen = !me && c.pit ? mix(toRGB(col.bg), fill, 0.5) : fill;
     const digit = me ? col['gold-ink'] : lum(seen) > 0.3 ? col['gold-ink'] : col.ink;
-    // the F3 lap relationship goes on the outline, so the class colour stays readable; off track (yellow) wins over it
-    const edge = c.off ? col['chip-off'] : c.lap === 1 ? col['lap-ahead'] : c.lap === -1 ? col['lap-behind'] : single && !me ? col['ink-3'] : null;
-    items.push({ c, num, me, w, h: d, hw: w / 2 + ring, hh: d / 2 + ring, font, cell, tw, fill: css(fill), digit, edge, bx: pl.b[0], by: pl.b[1], n: pl.n, onPit: pl.onPit });
+    const edge = !ring && single && !me ? col['ink-4'] : null;
+    const sameCls = meC && String(c.color || '') === String(meC.color || '');
+    const rank = me ? 0 : near ? 1 : meC && sameCls && fin(c.pos) && fin(meC.pos) && Math.abs(c.pos - meC.pos) <= 3 ? 2 : c.lead ? 3 : 4;
+    // the plain dot it becomes when it cannot be numbered: its class colour, or --ink-3 in one class (a --raise dot would vanish)
+    const dotFill = !single && parseColour(c.color) ? css(parseColour(c.color)) : col['ink-3'];
+    items.push({ c, num, me, w, h: d, hw: w / 2 + room, hh: d / 2 + room, font, cell, tw, fill: css(fill), digit, ring, ringOut: near && !!ring,
+      edge, rank, dotFill, key: c.id != null ? 'i' + c.id : 'n' + num, bx: pl.b[0], by: pl.b[1], n: pl.n, onPit: pl.onPit });
   }
-  // placed top first: Peter, then by distance round the lap from him (the car nearest him is drawn on top of a pack); without
-  // Peter, by position. A plate placed later lies under every earlier one, so its own visible face is known when it is placed.
-  const meIt = items.find(it => it.me), gapTo = it => { if (!meIt) return fin(it.c.pos) ? it.c.pos : 999; const d = Math.abs(it.c.p - meIt.c.p) % 1; return Math.min(d, 1 - d); };
-  const order = items.slice().sort((a, b) => (b.me - a.me) || gapTo(a) - gapTo(b) || (fin(a.c.pos) ? a.c.pos : 999) - (fin(b.c.pos) ? b.c.pos : 999) || a.c.p - b.c.p);
-  const placed = [], W = st.w, H = st.h, cx = W / 2, cy = H / 2, cap = 1.5 * D;
+  const gapTo = it => { if (!meC) return fin(it.c.pos) ? it.c.pos : 999; const d = Math.abs(it.c.p - meC.p) % 1; return Math.min(d, 1 - d); };
+  const order = items.slice().sort((a, b) => a.rank - b.rank || gapTo(a) - gapTo(b) || (fin(a.c.pos) ? a.c.pos : 999) - (fin(b.c.pos) ? b.c.pos : 999) || a.c.p - b.c.p);
+  const placed = [], W = st.w, H = st.h, cx = W / 2, cy = H / 2, cap = 1.5 * D, spots = {};
   const free = (it, x, y) => {
     for (const o of placed) if (Math.abs(o.x - x) < o.hw + it.hw + gap && Math.abs(o.y - y) < o.hh + it.hh + gap) return false;
     return true;
@@ -253,35 +277,57 @@ function layout(g, list) {
     // across the track first (0, out, in, further out ...), then staggered along it, never further than the cap
     for (let s = 0; s <= 3; s++) for (const sg of s ? [1, -1] : [1]) cand.push([0, s * sg]);
     for (let a = 1; a <= 3; a++) for (const ag of [1, -1]) for (let s = 0; s <= 3; s++) for (const sg of s ? [1, -1] : [1]) if (Math.hypot(a, s) * step <= cap + 0.01) cand.push([a * ag, s * sg]);
+    // last frame's spot second (after the true spot), so a pack does not reshuffle while it glides round
+    const prev = st.spots && st.spots[it.key];
+    if (prev && (prev[0] || prev[1])) cand.splice(1, 0, prev);
     let spot = null, best = null;
     for (const [a, s] of cand) {
       const x = clamp(bx + (n[0] * s + t[0] * a) * step, it.hw, W - it.hw), y = clamp(by + (n[1] * s + t[1] * a) * step, it.hh, H - it.hh);
-      if (free(it, x, y)) { spot = [x, y]; break; }
+      if (free(it, x, y)) { spot = [x, y, a, s]; break; }
       const v = shows(it, x, y);
-      if (!best || v > best.v + 1e-6) best = { v, x, y };
+      if (!best || v > best.v + 1e-6) best = { v, x, y, a, s };
     }
-    // the cap is reached: overlap, at the place within the cap that shows most of this plate
-    if (!spot) spot = [best.x, best.y];
+    if (!spot && best.v >= 0.85 - 1e-9) spot = [best.x, best.y, best.a, best.s];
+    if (!spot) {
+      // no room: a plain dot on its true spot, under every plate, no number (never a plate over another plate's digits)
+      it.plain = true; it.x = it.bx; it.y = it.by; it.vis = 1; it.moved = 0;
+      continue;
+    }
     it.x = spot[0]; it.y = spot[1]; it.vis = shows(it, it.x, it.y); it.moved = Math.hypot(it.x - bx, it.y - by);
+    spots[it.key] = [spot[2], spot[3]];
     placed.push(it);
   }
+  st.spots = spots;
   st.cap = cap;
   return order;                                                                // top first
 }
 
-function drawCars(g) {
+function drawCars(g, list) {
   const col = st.col, k = sc(), dk = st.dk;
-  const plain = st.carList.filter(c => c.num == null || c.num === ''), numbered = st.carList.filter(c => !(c.num == null || c.num === ''));
-  // REVIEW's race story: small plain dots, Peter in gold on top
+  const plain = list.filter(c => c.num == null || c.num === ''), numbered = list.filter(c => !(c.num == null || c.num === ''));
+  // REVIEW's race story: small plain dots, Peter in gold on top. A race car with no label (position not known): a 14 px dot
   for (const c of plain.slice().sort((a, b) => (!!a.me) - (!!b.me))) {
-    const [x, y] = where(c.p), r = (c.me ? 13 : 9) * Math.max(1, k * 0.8);
-    g.beginPath(); g.arc(x, y, r + 3, 0, Math.PI * 2); g.fillStyle = col.bg; g.fill();
-    g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fillStyle = c.me ? col.gold : c.color || col.muted; g.fill();
-    if (c.lead) { g.beginPath(); g.arc(x, y, r + 7, 0, Math.PI * 2); g.lineWidth = 3; g.strokeStyle = col.ink; g.stroke(); }
+    const race = c.id != null, [x, y] = race ? place(c).b : where(c.p), r = race ? (c.me ? 11 : 7) * dk : (c.me ? 13 : 9) * Math.max(1, k * 0.8);
+    g.globalAlpha = race && c.pit && !c.me ? 0.5 : 1;
+    g.beginPath(); g.arc(x, y, r + (race ? 2 * dk : 3), 0, Math.PI * 2); g.fillStyle = col.bg; g.fill();
+    g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fillStyle = c.me ? col.gold : race ? (c.color || col['ink-3']) : c.color || col.muted; g.fill();
+    g.globalAlpha = 1;
+    if (c.lead && !race) { g.beginPath(); g.arc(x, y, r + 7, 0, Math.PI * 2); g.lineWidth = 3; g.strokeStyle = col.ink; g.stroke(); }
   }
   st.drawnList = [];
   if (!numbered.length) return;
-  const items = layout(g, numbered).reverse();                                // bottom first: the car nearest Peter ends on top
+  const all = layout(g, numbered).reverse();                                  // bottom first: the higher rank ends on top
+  const dots = all.filter(it => it.plain), items = all.filter(it => !it.plain);
+  // the cars that could not be numbered: plain 14 px dots in their fill colour with a 2 px dark keyline, under the plates
+  for (const it of dots) {
+    const r = 7 * dk;
+    g.globalAlpha = it.c.pit && !it.me ? 0.5 : 1;
+    g.beginPath(); g.arc(it.x, it.y, r + 2 * dk, 0, Math.PI * 2); g.fillStyle = col.bg; g.fill();
+    g.beginPath(); g.arc(it.x, it.y, r, 0, Math.PI * 2); g.fillStyle = it.dotFill; g.fill();
+    g.globalAlpha = 1;
+    st.drawnList.push({ id: it.c.id, p: it.c.p, num: it.num, plain: true, x: it.x, y: it.y, hw: r, hh: r, bx: it.bx, by: it.by, me: it.me, near: it.c.near || null, pit: !!it.c.pit,
+      onPit: it.onPit, off: !!it.c.off, lap: it.c.lap || 0, lead: !!it.c.lead, fill: it.dotFill, faceW: 2 * r, faceH: 2 * r, vis: 1, moved: 0, tail: 0, cap: st.cap, rank: it.rank });
+  }
   // a moved plate: a short line (at most 40 px) from its edge back to where the car really is
   for (const it of items) {
     const dx = it.bx - it.x, dy = it.by - it.y, dist = Math.hypot(dx, dy);
@@ -304,10 +350,11 @@ function drawCars(g) {
     const a = c.pit && !it.me ? 0.5 : 1;
     ringPath(2 * dk); g.fillStyle = col.bg; g.globalAlpha = a; g.fill();       // a dark edge so a dot reads against the road and its neighbours
     pill(); g.fillStyle = it.fill; g.fill();
-    // the outline: off track 3 px yellow; a lap up / down 3 px red / blue; a single-class plate a quiet 1.5 px edge so its shape reads
-    if (it.edge) { const wd = it.edge === col['ink-3'] ? 1.5 * dk : 3 * dk; ringPath(wd / 2); g.lineWidth = wd; g.strokeStyle = it.edge; g.stroke(); }
-    if (c.near === 'ahead' || c.near === 'behind') { ringPath(5.5 * dk); g.lineWidth = 2 * dk; g.strokeStyle = col['ink-2']; g.globalAlpha = 1; g.stroke(); }
-    else if (c.lead) { ringPath(5.5 * dk); g.lineWidth = 2 * dk; g.setLineDash([4 * dk, 3 * dk]); g.strokeStyle = col['ink-2']; g.stroke(); g.setLineDash([]); }
+    // the one ring: the car ahead / behind wears it 3 px outside the plate (in its lap or off colour when it has one), every other
+    // ringed car as its 3 px outline; a single-class plate with none a quiet 1.5 px --ink-4 edge so its shape reads
+    if (it.ring && it.ringOut) { ringPath(5.5 * dk); g.lineWidth = 3 * dk; g.strokeStyle = it.ring; g.globalAlpha = 1; g.stroke(); }
+    else if (it.ring) { ringPath(1.5 * dk); g.lineWidth = 3 * dk; g.strokeStyle = it.ring; g.stroke(); }
+    else if (it.edge) { ringPath(0.75 * dk); g.lineWidth = 1.5 * dk; g.strokeStyle = it.edge; g.stroke(); }
     g.globalAlpha = c.pit && !it.me ? 0.85 : 1;                               // the plate dims, the number stays readable
     // tabular digits: canvas has no font-variant-numeric and Bahnschrift's digits are proportional, so each digit sits centred
     // in a cell one '0' wide (a 1 and an 8 take the same room, numbers never jiggle)
@@ -316,10 +363,43 @@ function drawCars(g) {
     g.fillStyle = it.digit;
     for (let q = 0; q < it.num.length; q++) g.fillText(it.num[q], x - it.tw / 2 + it.cell * (q + 0.5), y + (asc - dsc) / 2);
     g.globalAlpha = 1;
-    st.drawnList.push({ num: it.num, x, y, hw: it.w / 2, hh: r, bx: it.bx, by: it.by, me: it.me, near: c.near || null, pit: !!c.pit, onPit: it.onPit,
-      off: !!c.off, lap: c.lap || 0, lead: !!c.lead, font: it.font, fill: it.fill, digit: it.digit, edge: it.edge, cell: it.cell, textW: it.tw,
-      faceW: it.w, faceH: it.h, vis: it.vis, moved: it.moved, tail: it.tail, cap: st.cap });
+    st.drawnList.push({ id: c.id, p: c.p, num: it.num, plain: false, x, y, hw: it.w / 2, hh: r, bx: it.bx, by: it.by, me: it.me, near: c.near || null, pit: !!c.pit, onPit: it.onPit,
+      off: !!c.off, lap: c.lap || 0, lead: !!c.lead, font: it.font, fill: it.fill, digit: it.digit, edge: it.edge, ring: it.ring, ringOut: it.ringOut, cell: it.cell, textW: it.tw,
+      faceW: it.w, faceH: it.h, vis: it.vis, moved: it.moved, tail: it.tail, cap: st.cap, rank: it.rank });
   }
+}
+
+// the glide (PLAN 7 decision 5): each car with an id moves from where it was drawn to its new lap fraction over the time between the
+// page's last two calls (16 to 250 ms), the shortest way round the lap; a jump of more than 5 % of a lap (a tow, a reset) or into or
+// out of the pit lane is not glided
+const GLIDE_MAX = 250, GLIDE_SNAP = 0.05;
+function glideP(a, now) { return a.dur ? a.from + (a.to - a.from) * clamp((now - a.t0) / a.dur, 0, 1) : a.to; }
+function glideIn(list) {
+  const now = performance.now(), seen = new Set();
+  for (const c of list) {
+    if (c.id == null) continue;
+    seen.add(c.id);
+    const a = st.glide.get(c.id), pit = !!c.pit;
+    if (!a) { st.glide.set(c.id, { from: c.p, to: c.p, t0: now, dur: 0, at: now, pit }); continue; }
+    const cur = glideP(a, now);
+    let d = c.p - cur; d -= Math.round(d);
+    if (Math.abs(d) > GLIDE_SNAP || pit !== a.pit) { a.from = a.to = c.p; a.dur = 0; }
+    else { a.from = cur; a.to = cur + d; a.dur = clamp(now - a.at, 16, GLIDE_MAX); }
+    a.t0 = now; a.at = now; a.pit = pit;
+  }
+  for (const id of Array.from(st.glide.keys())) if (!seen.has(id)) st.glide.delete(id);
+}
+// the cars as they stand at this frame, and whether any is still gliding
+function glideNow(now) {
+  let moving = false;
+  const list = st.carList.map(c => {
+    const a = c.id != null ? st.glide.get(c.id) : null;
+    if (!a) return c;
+    if (a.dur && now < a.t0 + a.dur) moving = true;
+    const p = glideP(a, now);
+    return Object.assign({}, c, { p: ((p % 1) + 1) % 1 });
+  });
+  return { list, moving };
 }
 
 function draw() {
@@ -337,7 +417,9 @@ function draw() {
   g.drawImage(st.layer, 0, 0); g.drawImage(st.paint, 0, 0);
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   const col = st.col, k = sc();
-  drawCars(g);
+  const gl = glideNow(performance.now());
+  drawCars(g, gl.list);
+  if (gl.moving) schedule();                                                 // still gliding: the next animation frame draws again
   // the numbered marks: a gold ring round a dark centre, the number in gold, big enough from the seat
   const R = Math.round(20 * Math.max(1, k * 0.85));
   for (const m of st.markList) {
@@ -396,7 +478,7 @@ const TrackMapView = {
     el.append(cv, word);
     st = { el, cv, word, key: o.key || '', id: o.id != null ? String(o.id) : '', size: o.size, pad: o.pad, pts: null, pit: null, pitScr: null, source: '', view: null,
       layer: document.createElement('canvas'), paint: document.createElement('canvas'), layerDirty: true, paintDirty: true, sectorList: sectorList(o.sectors),
-      gain: null, markList: [], carList: [], drawnList: [], cur: NaN, raf: 0, timer: 0, tries: 0, status: 'loading', frames: 0, token: {}, col: {}, dk: 1 };
+      gain: null, markList: [], carList: [], drawnList: [], glide: new Map(), spots: {}, cur: NaN, raf: 0, timer: 0, tries: 0, status: 'loading', frames: 0, token: {}, col: {}, dk: 1 };
     for (const k of Object.keys(TOKENS)) st.col[k] = tokOr(k);
     st.col.font = tok('font') || 'sans-serif';
     [st.w, st.h] = size();
@@ -416,7 +498,7 @@ const TrackMapView = {
   colour(gain) { if (!st) return; st.gain = gain ? Array.from(gain) : null; st.paintDirty = true; schedule(); },
   marks(list) { if (!st) return; st.markList = (list || []).filter(m => m && fin(m.p)); schedule(); },
   cursor(p) { if (!st || p === st.cur) return; st.cur = p; schedule(); },
-  cars(list) { if (!st) return; st.carList = (list || []).filter(c => c && fin(c.p)); schedule(); },
+  cars(list) { if (!st) return; st.carList = (list || []).filter(c => c && fin(c.p)); glideIn(st.carList); schedule(); },
   unmount() {
     if (!st) return;
     clearTimeout(st.timer); if (st.raf) cancelAnimationFrame(st.raf);
@@ -429,6 +511,7 @@ const TrackMapView = {
   normal(p) { return st && st.pts ? normal(p) : null; },
   get drawn() { return st ? st.drawnList.map(d => Object.assign({}, d)) : []; },
   get pitLane() { return !!(st && st.pitScr); },
+  get view() { const v = st && st.view; return v ? { ang: Math.round(v.ang * 180 / Math.PI), gain: v.gain, fill: v.fill.slice() } : null; },
   get status() { return st ? st.status : ''; },
   get frames() { return st ? st.frames : 0; },
 };

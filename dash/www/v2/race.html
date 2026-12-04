@@ -9,20 +9,19 @@
 </head>
 <body>
 <!-- THE RACE SCREEN, version 3 (docs/rework/1000x/PLAN.md section 2): the one in-car layout on the top screen, drawn to the broadcast
-     timing standard (thousandths, P and lap counters always, F3 lap colours, status chips, numbered map dots).
+     timing standard (thousandths, P and lap counters always, F3 lap colours, status chips, map dots labelled with the position).
      A the strip, B the relative (three ahead, YOU, three behind), C the map, D the delta with sectors, E the standings.
      Everything is drawn by app/pages/race.js from the one stream (the race set) and irdash's state push (the race part's board, rel,
      sectors, fastest, grid, gained, rejoin and lap). Numbers and labels only (tests\copy-lint-test.ps1). -->
 <div id="race" class="race nodata">
   <header id="zA" class="zone strip">
-    <div class="a-pos"><b id="aPos">&ndash;</b><span id="aOf"></span></div>
-    <div class="a-cls" id="aCls" hidden></div>
+    <div class="a-pos"><b id="aPos">&ndash;</b><span id="aOf"></span><span class="a-gain" id="aGain" hidden></span></div>
+    <div class="a-cls" id="aCls" hidden><span class="pl cl" id="aClsPl"></span><span class="k">Overall</span><b id="aOvr"></b></div>
     <div class="a-lap" id="aLap">&ndash;</div>
-    <div class="a-gain" id="aGain" hidden></div>
     <div class="a-lim" id="aLim" hidden></div>
     <div class="a-fill"></div>
     <div class="a-stale" id="aStale" hidden></div>
-    <div class="a-inc" id="aInc"><span id="aIncN">&ndash;</span></div>
+    <div class="a-inc" id="aInc"><span class="k">INC</span> <span id="aIncN">&ndash;</span></div>
     <div class="a-fuel" id="aFuel">FUEL</div>
   </header>
 
@@ -35,7 +34,7 @@
       <div class="d-delta" id="dDelta"><b id="dNum">&ndash;</b><label id="dRef">Best</label></div>
       <div class="d-times">
         <div class="d-t"><label>Last</label><b id="dLast">&ndash;</b></div>
-        <div class="d-t"><label>Best</label><b id="dBest">&ndash;</b></div>
+        <div class="d-t"><label id="dBestK">Best</label><b id="dBest">&ndash;</b></div>
       </div>
     </div>
     <div class="d-bar" id="dBar"><i id="dFill"></i><em></em></div>

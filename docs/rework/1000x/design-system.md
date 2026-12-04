@@ -187,7 +187,9 @@ Rules:
   bold-when-best): it moves the layout. State is colour only.
 - Bright text on black blooms: above 56 px use 500 to 600, not 700. Below 32 px never use 300.
 - Signs: always show `+` / `−` (U+2212, not a hyphen), in a fixed sign slot so the digits do not shift.
-- Fixed decimals per field (gap 1 dp, interval 1 dp, split 2 dp, lap 3 dp) so decimal points line up.
+- Fixed decimals per field so decimal points line up: gaps, intervals, deltas and sector times 3 dp (thousandths), lap times
+  `m:ss.mmm`; only the running lap clock stays at tenths (PLAN.md section 1.2 and section 7 decision 2 overrule the earlier
+  "gap 1 dp, interval 1 dp, split 2 dp" line). Exactly level keeps its sign slot: `±0.000`.
 - Never: italics (irdashies' broadcast tower, F1's 2025 "varsity" position font), outlined or shadowed text,
   letter-spaced numbers, all-caps names in a table, a second font for "style".
 
