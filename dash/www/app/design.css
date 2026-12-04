@@ -1,7 +1,7 @@
 /* PADDOCK design system: the ONE place that owns colours, sizes and the shared parts.
    Colours: bg (page), panel (cards), line (hairline on a panel), ink (text), muted/dim (ink at 55 % / 30 %),
    gold (the one accent) + gold-ink (text ON gold) + gold-dim (gold borders), gain/loss (better/worse than a
-   reference), purple (session best), amber, cyan, danger (delete / cannot undo), focus (keyboard ring).
+   reference; loss is also delete / cannot undo), timing-purple (session best), amber (wait, pit), cyan, focus (keyboard ring).
    Flag colours are not tokens: they show only when a real flag shows, in the edge glow at the end of this file (W3-1 moved it here
    from v2/data.css so no other file holds a colour).
    Two golds: the default is the broadcast gold (Peter picked it, 2026-11-13); <html data-gold="bright"> brings back the old bright one for comparison.
@@ -11,15 +11,22 @@
   --bg: #050505; --panel: #0E0E0E; --line: rgba(242, 238, 228, .16);
   --ink: #F2EEE4; --muted: rgba(242, 238, 228, .55); --dim: rgba(242, 238, 228, .30);
   --gold: #C9A24B; --gold-ink: #0A0A0A; --gold-dim: rgba(201, 162, 75, .50);
-  --gain: #3DDC84; --loss: #FF6B5E;  /* --gain merged with --timing-green: one green that means "better" (polish R4, critique-race 11) */ --purple: #B36BFF; --amber: #FFA630; --cyan: #3CCBEA;
+  --gain: #3DDC84; --loss: #FF6B5E;  /* --gain merged with --timing-green: one green that means "better" (polish R4, critique-race 11) */ --amber: #FFA630; --cyan: #3CCBEA;
   /* 1000x design system (docs/rework/1000x/design-system.md): surfaces and text tiers, timing colours, the F3 lap rule, status chips.
      Rules: deltas are coloured digits on black; chips are black letters on a colour block; class colours are plate fills only. */
   --raise: #1A1A1A; --rule: rgba(242, 238, 228, .08); --ink-2: #B9B4AA; --ink-3: #8F8A82; --ink-4: #5E5B56;
   --gold-wash: rgba(201, 162, 75, .14);
   --timing-purple: #B36BFF; --timing-green: #3DDC84; --timing-invalid: #8F8A82;
   --lap-ahead: #FF8A8A; --lap-behind: #6FA8FF; --lap-pit: #8F8A82;
-  --chip-pit: #FFA630; --chip-out: #22C55E; --chip-tow: #FF7A1A; --chip-off: #FFD400; --chip-dc: #E5484D; --chip-ink: #0A0A0A;
-  --danger: #FF5A4D; --focus: #FFFFFF;
+  --chip-out: #22C55E; --chip-tow: #FF7A1A; --chip-off: #FFD400; --chip-dc: #E5484D; --chip-ink: #0A0A0A;
+  --focus: #FFFFFF;
+  /* S1/I15: one name per colour. The reds, and why there are two: --loss is every red word, number and border (time lost, a fault,
+     "cannot undo"); --chip-dc is the red FILL under black letters (a chip), darker so black on it reads 5.1:1. (--lap-ahead is pink,
+     not a red: a car lapping him.) The flag's red is the glow's, not a token.
+     Old names, still defined so an older page draws, but tests\design-lint-test.ps1 refuses them in pages: --purple (use
+     --timing-purple), --chip-pit (use --amber: the pit chip is the amber fill), --danger (use --loss: it was #FF5A4D, a second red
+     nobody could tell from --loss). */
+  --purple: var(--timing-purple); --chip-pit: var(--amber); --danger: var(--loss);
   /* a class iRacing gives no colour: its palette slot by class speed (polish R4, critique-race 15) */
   --cls-1: #FFDA59; --cls-2: #33CEFF; --cls-3: #FF5888; --cls-4: #AE6BFF;
 
@@ -49,8 +56,10 @@ b, strong { font-weight: 600; }
 .t-label { font-size: var(--t-label); line-height: 1.2; letter-spacing: var(--track); text-transform: uppercase; font-weight: 600; }
 .muted { color: var(--muted); } .dim { color: var(--dim); } .gold { color: var(--gold); }
 
-/* the one button: at least 64 px tall; it flashes on press and fades back over 0.7 s */
-.btn { min-height: 64px; padding: 0 28px; border-radius: 6px; border: 2px solid var(--line); background: transparent; color: var(--ink);
+/* the one button: at least 72 px tall (S1/I14, ergonomics.md rule 23: a target from the seat, 22 mm on 27 in) and 16 px from the next
+   one (.btns); design-lint refuses a smaller .btn anywhere. It flashes on press and fades back over 0.7 s */
+.btns { display: flex; flex-wrap: wrap; gap: 16px; }
+.btn { min-height: 72px; padding: 0 28px; border-radius: 6px; border: 2px solid var(--line); background: transparent; color: var(--ink);
   font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; white-space: nowrap;
   transition: background var(--press) var(--ease), color var(--press) var(--ease), border-color var(--fast) var(--ease); }
 .btn:hover, .btn:focus-visible { border-color: var(--ink); }
@@ -58,9 +67,20 @@ b, strong { font-weight: 600; }
 .btn.gold { background: var(--gold); border-color: var(--gold); color: var(--gold-ink); }
 .btn.gold:hover, .btn.gold:focus-visible { background: color-mix(in srgb, var(--gold) 82%, white); border-color: color-mix(in srgb, var(--gold) 82%, white); }
 .btn.gold:active { background: var(--ink); border-color: var(--ink); color: var(--gold-ink); }
-.btn.danger { border-color: var(--danger); color: var(--danger); }
-.btn.danger:hover, .btn.danger:focus-visible { background: color-mix(in srgb, var(--danger) 18%, transparent); }
-.btn.danger.armed { background: var(--danger); border-color: var(--danger); color: var(--bg); }
+.btn.danger { border-color: var(--loss); color: var(--loss); }
+.btn.danger:hover, .btn.danger:focus-visible { background: color-mix(in srgb, var(--loss) 18%, transparent); }
+.btn.danger.armed { background: var(--loss); border-color: var(--loss); color: var(--bg); }
+
+/* the one chip, .status-chip (S1/I15; the v2 frames keep .chip for their filter buttons): a status is the race screen's look everywhere - black capitals on a colour block, 40 px, never a dot with
+   words, never a button. ok green, wait/pit amber, bad red (the chip red), tow orange, off yellow; plain = --raise with ink letters. */
+.status-chip { display: inline-flex; align-items: center; height: 40px; padding: 0 12px; border-radius: 4px; flex: none; white-space: nowrap;
+  font-size: var(--t-body); font-weight: 700; letter-spacing: .04em; text-transform: uppercase; line-height: 1;
+  background: var(--raise); color: var(--ink); }
+.status-chip.c-ok { background: var(--chip-out); color: var(--chip-ink); }
+.status-chip.c-wait { background: var(--amber); color: var(--chip-ink); }
+.status-chip.c-bad { background: var(--chip-dc); color: var(--chip-ink); }
+.status-chip.c-tow { background: var(--chip-tow); color: var(--chip-ink); }
+.status-chip.c-off { background: var(--chip-off); color: var(--chip-ink); }
 .btn:disabled { opacity: .45; cursor: default; }
 
 /* the one header: title left, clock or state right, one CLOSE */
@@ -74,12 +94,12 @@ b, strong { font-weight: 600; }
 .tbl td { padding: 14px 12px; border-bottom: 2px solid var(--line); }
 .tbl .num { text-align: right; }
 
-/* the one empty state: one sentence, one action */
+/* the one empty state: one label (NO DRIVES YET), at most one action; no sentence (Peter 2026-11-14) */
 .empty { padding: 56px 0; display: flex; flex-direction: column; align-items: flex-start; gap: 24px; font-size: var(--t-read); color: var(--muted); }
 
 /* the one banner line: offline, kids, key message */
 .banner { padding: 16px 24px; border-radius: 6px; background: var(--panel); border: 2px solid var(--gold-dim); font-size: var(--t-body); color: var(--ink); }
-.banner.bad { border-color: var(--danger); }
+.banner.bad { border-color: var(--loss); }
 
 /* entrance: fades in and rises 16 px (never more than 24) */
 @keyframes enter { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }

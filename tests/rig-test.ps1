@@ -77,7 +77,8 @@ window.__run = async () => {
   const overRow = () => qa('.rg-row, .rg-set').filter(vis).filter(r => { const b = r.getBoundingClientRect(); return [...r.querySelectorAll('*')].filter(vis).some(c => { const x = c.getBoundingClientRect(); return x.width && (x.right > b.right + 1 || x.left < b.left - 1); }); }).map(r => r.dataset.id || r.dataset.row);
   const row = id => q('.rg-row[data-id="' + id + '"]');
   const rowWord = id => txt(row(id).querySelector('.wd')), rowDot = id => row(id).querySelector('.dot').className.replace('dot ', '');
-  const setRow = id => q('.rg-set[data-row="' + id + '"]');
+  // S1: the AC row is on the main screen and on the AC's own screen: the one in sight
+  const setRow = id => qa('.rg-set[data-row="' + id + '"]').find(vis) || q('.rg-set[data-row="' + id + '"]');
   const doReq = () => window.__req.filter(u => u.indexOf('/api/do') === 0 || u.indexOf('/api/doctor') === 0);
   // tab stops: what Tab can land on, in the page's order
   const stops = () => inPage().filter(e => e.tabIndex >= 0 && !e.disabled && /^(BUTTON|A|INPUT|SELECT)$/.test(e.tagName));
@@ -211,6 +212,13 @@ window.__run = async () => {
 
   // ---------------- 4. the AC ----------------
   await use('ready');
+  // S1/I14: on the main screen the AC is one row: its status and one AC button; its controls are the AC's own screen
+  ok('4. main screen: the AC row says "COOL · FAN AUTO" with one AC button; POWER / TARGET / AUTO-COOL / PRESET not on it', txt(setRow('ac').querySelector('.val')) === 'COOL · FAN AUTO' && qa('.rg-acrow button').map(txt).join() === 'AC' && !qa('.rg-ac .rg-set').some(vis) && q('.rg-acview').hidden, txt(q('.rg-acrow')));
+  look('ready', false);
+  q('.acopen').click(); await sleep(60);
+  ok('4. AC pressed: the AC screen (AC, BACK), RIG\'s main screen hidden, nothing sent, the first control focused', !q('.rg-acview').hidden && q('.rg-main').hidden && txt(q('.rg-acview .thead .k')) === 'AC' && txt(q('.rg-acview .thead .btn')) === 'BACK' && doReq().length === 0 && document.activeElement === q('.rg-ac .sw .seg.on'), txt(q('.rg-acview .thead')));
+  look('AC screen', false);
+  ok('4. AC screen: 8 tab stops, BACK then the AC\'s own seven', stops().map(txt).join(',') === 'BACK,ON,−,+,ON,MAX COOL,COMFORT,QUIET', stops().map(txt).join(','));
   ok('4. AC: the rows AC, POWER, TARGET, AUTO-COOL, PRESET in that order', qa('.rg-ac .rg-set').map(r => r.dataset.row).join() === 'ac,power,target,auto,preset' && qa('.rg-ac .rg-set .k').map(txt).join() === 'AC,POWER,TARGET,AUTO-COOL,PRESET', qa('.rg-ac .rg-set .k').map(txt).join());
   ok('4. AC is a STATUS "COOL · FAN AUTO" (not a button); no cycling MODE or FAN button on the page', txt(setRow('ac').querySelector('.val')) === 'COOL · FAN AUTO' && !setRow('ac').querySelector('button') && !q('button[data-c="acmode"]') && !q('button[data-c="acfan"]'), txt(setRow('ac')));
   ok('4. POWER and AUTO-COOL are switches, ON lit (ink fill, dark text), OFF not', ['power', 'auto'].every(id => { const s = setRow(id).querySelector('.sw'), on = s.querySelector('.seg.on'); return s && on && txt(on) === 'ON' && getComputedStyle(on).backgroundColor === INK && [...s.children].map(txt).join('|') === 'ON|OFF'; }), txt(setRow('power')) + ' / ' + txt(setRow('auto')));
@@ -230,8 +238,13 @@ window.__run = async () => {
   ok('4. then the AC\'s own state: off reads "OFF", POWER and AUTO-COOL switch to OFF', txt(setRow('ac').querySelector('.val')) === 'OFF' && txt(setRow('power').querySelector('.seg.on')) === 'OFF' && txt(setRow('auto').querySelector('.seg.on')) === 'OFF', txt(q('.rg-ac')));
   window.__push({ ac: Object.assign({}, window.__states.ready.ac, { mode: 1 }) }); await sleep(50);
   ok('4. on in auto mode: "AUTO · FAN AUTO"', txt(setRow('ac').querySelector('.val')) === 'AUTO · FAN AUTO');
+  { const e = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }); document.dispatchEvent(e);
+    await sleep(50);
+    ok('4. Esc on the AC screen: back to RIG\'s main screen, the AC button focused; the shell\'s Esc is stopped (the page used it)', q('.rg-acview').hidden && !q('.rg-main').hidden && e.defaultPrevented && document.activeElement === q('.acopen'), String(e.defaultPrevented)); }
+  q('.acopen').click(); await sleep(50); q('.rg-acview .thead .btn').click(); await sleep(50);
+  ok('4. BACK on the AC screen: RIG\'s main screen, the AC button focused, nothing sent', q('.rg-acview').hidden && !q('.rg-main').hidden && document.activeElement === q('.acopen'), doReq().join(' '));
   await use('ac-off');
-  ok('4. AC not connected: one status "NOT CONNECTED" in grey, no POWER / TARGET / AUTO-COOL / PRESET, no button', txt(setRow('ac').querySelector('.val')) === 'NOT CONNECTED' && qa('.rg-ac .rg-set').length === 1 && !q('.rg-ac button'), txt(q('.rg-ac')));
+  ok('4. AC not connected: one status "NOT CONNECTED" in grey, no POWER / TARGET / AUTO-COOL / PRESET, no button (no AC button either)', txt(setRow('ac').querySelector('.val')) === 'NOT CONNECTED' && qa('.rg-ac .rg-set').length === 1 && !q('.rg-ac button') && !q('.acopen'), txt(q('.rg-ac')));
   look('AC not connected', false);
 
   // ---------------- 5. START-UP SOUND, MIC, DISK, YOUTUBE ----------------
@@ -287,11 +300,12 @@ window.__run = async () => {
   // ---------------- 6. tab stops (ergonomics rule 24: at most 7; RIG holds more, see the card's report) ----------------
   await use('ready');
   const names = stops().map(b => txt(b));
-  ok('6. all good: 13 tab stops, in reading order (left column, then the right column top to bottom); each switch is one stop', names.join(',') === 'PC DETAIL,ON,−,+,ON,MAX COOL,COMFORT,QUIET,ON,NEXT MIC,EMPTY TRASH,PRIVATE,TITLES', names.length + ': ' + names.join(','));
+  ok('6. all good: 7 tab stops (S1/I14: the AC controls are their own screen), in reading order (left column, then the right column top to bottom); each switch is one stop', names.join(',') === 'PC DETAIL,AC,ON,NEXT MIC,EMPTY TRASH,PRIVATE,TITLES', names.length + ': ' + names.join(','));
   await use('deck-down');
   ok('6. one fault: FIX is the first tab stop', stops()[0] === q('.fix'), stops().map(b => txt(b)).join(','));
   // the arrows move a switch (the ARIA radio group), one press
   await use('ready'); window.__req.length = 0;
+  q('.acopen').click(); await sleep(50);
   const pOn = seg('power', 'ON'); pOn.focus(); pOn.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); await sleep(120);
   ok('6. an arrow on a switch picks the other side (one /api/do?c=acpower)', doReq().join() === '/api/do?c=acpower', doReq().join(' '));
 
