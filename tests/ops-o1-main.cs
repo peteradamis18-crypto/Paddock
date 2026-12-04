@@ -148,6 +148,13 @@ namespace IRDash
             Ok("3. a session ended 5 minutes ago and still joining is not a fault yet", nj.Contains("\"verdict\":\"ok\"") && nj.Contains("\"waiting\":0"), nj);
             Finishing().Clear();
 
+            // ---------------- 4. the drive's Paddock share, split (the CPU climb was the dashboard browser: which part of it) ----------------
+            Ok("4. Chrome's programs by kind: renderer = page, gpu-process = gpu, utility, none = main", PerfSampler.BrowserKind("chrome.exe --type=renderer --user-data-dir=x") == "page" && PerfSampler.BrowserKind("chrome.exe --type=gpu-process") == "gpu" && PerfSampler.BrowserKind("chrome.exe --type=utility --utility-sub-type=network") == "utility" && PerfSampler.BrowserKind("chrome.exe --kiosk --user-data-dir=x") == "main" && PerfSampler.BrowserKind(null) == "main", "");
+            Dictionary<string, double> sp = new Dictionary<string, double>(); sp["page"] = 218 * 14.2; sp["gpu"] = 218 * 3.9; sp["main"] = 218 * 0.7;
+            string w = PerfSampler.SplitWords(5.69, sp, 218);
+            Ok("4. the drive-over line ends with the split, biggest first: " + w, w == " (Paddock program 6 %, top screen: page 14 %, gpu 4 %, main 1 %)", w);
+            Ok("4. no samples: nothing added", PerfSampler.SplitWords(5, sp, 0) == "", "");
+
             Console.WriteLine("DONE");
             return fails > 0 ? 1 : 0;
         }
