@@ -76,6 +76,7 @@ namespace IRDash
         }
 
         static int me, raceSess = 2; static double greenT, flagT, est = 91.2545; static string yaml;
+        static readonly Dictionary<int, double> bestOv = new Dictionary<int, double>(), lastOv = new Dictionary<int, double>();
         static double[][] ibtCh; static double[] ibtT;
         static double Ibt(int k, double t)
         {
@@ -110,6 +111,7 @@ namespace IRDash
                 if (green && nl >= 1 && lead != null && c != lead) { double ec = TimeAt(c, nl + 1), el = TimeAt(lead, nl + 1); if (!double.IsNaN(ec) && !double.IsNaN(el)) f2a[i] = ec - el; }
                 double sm; if (n >= 1 && c.Sim.TryGetValue(n, out sm)) last[i] = sm;
                 foreach (KeyValuePair<int, double> kv in c.Sim) if (kv.Key <= n && kv.Value > 15 && (best[i] < 0 || kv.Value < best[i])) best[i] = kv.Value;
+                double ov; if (bestOv.TryGetValue(i, out ov)) best[i] = ov; if (lastOv.TryGetValue(i, out ov)) last[i] = ov;     // card R5's thrown-out lap
             }
             if (!double.IsNaN(f2Override)) for (int i = 0; i < 64; i++) f2a[i] = f2Override;
             if (raceSess != 2)      // practice and qualifying: iRacing's positions are by best lap (none until a lap is timed)
@@ -202,6 +204,7 @@ namespace IRDash
                 RaceField.TestReset(); RaceLive.Reset();
                 System.Diagnostics.Stopwatch feedW = new System.Diagnostics.Stopwatch(); long feeds = 0;
                 int bi = 0, skipped = 0; double maxGapErr = 0, maxIntErr = 0; int rowsChecked = 0, badRows = 0; string firstBad = "";
+                int secLap = 0, newBest = 0, prevBad = 0, prevSeen = 0; string prevWhy = "";
                 for (double t = t0; t <= tEnd; t += 0.05)
                 {
                     Frame f = Make(t, withF2, double.NaN, null);
@@ -265,7 +268,26 @@ namespace IRDash
                     // sectors: 2 s after he crosses the line on lap 5
                     Car mc = ByIdx(me); double e5;
                     if (secPart == null && mc.E.TryGetValue(5, out e5) && t >= e5 + 2) { secPart = Part(f, s); secAt = t; CheckSectors(secPart, mc, 5, t); }
+                    // card R5: 2 s after every line he crosses, each sector of the lap just done against prev (his best before it):
+                    // best = the smaller of prev and that lap's sector (prev itself on a pit lap); a new best counted
+                    int ln = 0; foreach (KeyValuePair<int, double> kv in mc.E) if (kv.Value + 2 <= t) ln = kv.Key;
+                    if (ln > secLap)
+                    {
+                        secLap = ln;
+                        Dictionary<string, object> sp = D(Part(f, s)["sectors"]);
+                        object[] la = sp == null ? null : (object[])sp["last"], be = sp == null ? null : (object[])sp["best"], pv = sp != null && sp.ContainsKey("prev") ? sp["prev"] as object[] : null;
+                        if (pv == null || la == null) { prevBad++; if (prevWhy.Length == 0) prevWhy = "no prev at lap " + ln; }
+                        else for (int k = 0; k < la.Length; k++)
+                        {
+                            if (la[k] == null || be[k] == null) continue;
+                            double L = Dn(la[k]), B = Dn(be[k]), P = pv[k] == null ? double.NaN : Dn(pv[k]); prevSeen++;
+                            bool okk = double.IsNaN(P) ? B <= L + 0.0011 : B <= P + 0.0011 && (Math.Abs(B - P) < 0.0011 || Math.Abs(B - L) < 0.0011);
+                            if (!okk) { prevBad++; if (prevWhy.Length == 0) prevWhy = "lap " + ln + " S" + (k + 1) + " last " + F3(L) + " best " + F3(B) + " prev " + F3(P); }
+                            if (!double.IsNaN(P) && L < P - 0.0011 && Math.Abs(B - L) < 0.0011) newBest++;
+                        }
+                    }
                 }
+                if (withF2) Ok("R5 sectors: after each of his " + secLap + " laps, best = the smaller of prev (his best before the lap) and the lap's sector in all " + prevSeen + " (" + newBest + " new bests, where the page now reads the gain instead of ±0.000)", secLap >= 8 && prevBad == 0 && newBest >= 1 && prevSeen >= 30, prevWhy);
                 if (withF2) { System.Diagnostics.Stopwatch pw = System.Diagnostics.Stopwatch.StartNew(); Frame fz = Make(tEnd, true, double.NaN, null); pw.Reset(); pw.Start(); for (int k = 0; k < 200; k++) StateBuilder.RacePart(fz, s, true); pw.Stop(); Info("cost: RaceLive.Feed " + (feedW.Elapsed.TotalMilliseconds * 1000 / Math.Max(1, feeds)).ToString("0.0", Inv) + " us a frame (19 cars; 60 frames a second = " + (feedW.Elapsed.TotalMilliseconds * 60 / Math.Max(1, feeds) / 10).ToString("0.00", Inv) + " % of a core); RacePart " + (pw.Elapsed.TotalMilliseconds / 200).ToString("0.00", Inv) + " ms (4 a second)"); }
                 string tag = withF2 ? "with CarIdxF2Time (iRacing's timing-line gap)" : "without CarIdxF2Time (field.cs's line crossings)";
                 Ok("board " + tag + ": " + rowsChecked + " rows at three moments (" + skipped + " skipped: not racing in the replay at their last crossing), gap and int within 3 ms of the field log (worst gap " + F3(maxGapErr) + ", worst int " + F3(maxIntErr) + ")", rowsChecked >= 30 && badRows == 0, firstBad);
@@ -373,6 +395,39 @@ namespace IRDash
                 if (board != null) foreach (object ro in board) { Dictionary<string, object> r = D(ro); if (r["best"] != null) { if (Dn(r["best"]) < prev) byBest = false; prev = Dn(r["best"]); } if (Int(r["down"]) != 0) lapsZero = false; }
                 if (rel != null) foreach (object ro in rel) if (Int(D(ro)["lap"]) != 0) lapsZero = false;
                 Ok(nm + ", 19 cars running: board in best-lap order (iRacing's positions here are by lap), down 0, rel lap 0, grid null", board != null && board.Length == 19 && byBest && lapsZero && po["grid"] == null && rel != null && rel.Length == 7, "");
+                // (c) card R5 (the live picture: P12 1:02.162 above P13 59.488, INT -2.674): field.cs's live view running too, and one car
+                // whose iRacing best is 3 s off the leader's (its quick laps thrown out) while its last lap beats the leader's best.
+                // The order is iRacing's position (by ITS best), the no-lap cars last; BEST, GAP and INT from that same best, never negative.
+                RaceField.TestReset(); RaceLive.Reset();
+                for (double t = boardAt[0] - 200; t <= boardAt[0]; t += 0.05) { f = Make(t, true, double.NaN, null); RaceField.TestTick(f); RaceLive.Feed(f, s); }
+                // iRacing's best for every car = the log's best (the replay's log has no sim lap times this early), positions from it
+                RfLiveView lv = RaceField.LiveView;
+                if (lv != null) for (int i = 0; i < lv.Cars.Length; i++) if (lv.Cars[i] != null && lv.Cars[i].Best > 0) bestOv[i] = lv.Cars[i].Best;
+                object[] b0 = Arr(Part(Make(boardAt[0], true, double.NaN, null), s), "board"); Dictionary<string, object> lr = null, pick = null; int seenT = 0;
+                foreach (object ro in b0) { Dictionary<string, object> r = D(ro); if (r["best"] == null) continue; seenT++; if (seenT == 1) lr = r; else if (seenT >= 3 && pick == null && !(bool)r["me"]) pick = r; }
+                if (lr == null || pick == null) { bestOv.Clear(); Ok(nm + ", R5: a board with timed cars to work on", false, J.Serialize(b0)); continue; }
+                int pi = Int(pick["idx"]); double lb = Dn(lr["best"]);
+                double flBest = lv != null && pi < lv.Cars.Length && lv.Cars[pi] != null ? lv.Cars[pi].Best : -1;
+                bestOv[pi] = lb + 3.0; lastOv[pi] = lb - 0.5;
+                Frame fo = Make(boardAt[0], true, double.NaN, null); bestOv.Clear(); lastOv.Clear();
+                object[] bo = Arr(Part(fo, s), "board");
+                bool ord = true, signs = true, untimedLast = true, seenNone = false; double pb = -1; int expP = 1; Dictionary<string, object> pr = null; List<string> d5 = new List<string>();
+                foreach (object ro in bo)
+                {
+                    Dictionary<string, object> r = D(ro);
+                    if (Int(r["p"]) != expP++) ord = false;
+                    if (r["best"] == null) seenNone = true;
+                    else { if (seenNone) untimedLast = false; double bb = Dn(r["best"]); if (bb < pb - 1e-6) ord = false; pb = bb; }
+                    if ((r["gap"] != null && Dn(r["gap"]) < 0) || (r["int"] != null && Dn(r["int"]) < 0)) signs = false;
+                    if (Int(r["idx"]) == pi) pr = r;
+                    d5.Add(r["p"] + ":#" + r["idx"] + " " + r["best"] + " " + r["gap"] + "/" + r["int"]);
+                }
+                Info(nm + " R5 frame: #" + pi + " CarIdxPosition " + Sdk.NumAt(fo, "CarIdxPosition", pi) + " CarIdxBestLapTime " + F3(Sdk.NumAt(fo, "CarIdxBestLapTime", pi)) + ", #" + lr["idx"] + " position " + Sdk.NumAt(fo, "CarIdxPosition", Int(lr["idx"])) + "; b0 first rows " + J.Serialize(new object[] { b0[0], b0[1], b0[2] }));
+                Info(nm + " R5 board (p:#idx best gap/int): " + string.Join(", ", d5.ToArray()) + "; car #" + pi + ": the log's best " + F3(flBest) + ", iRacing's best " + F3(lb + 3.0) + ", last " + F3(lb - 0.5));
+                Ok(nm + ", R5: a car whose last lap (" + F3(lb - 0.5) + ") beats its iRacing best (" + F3(lb + 3.0) + "): order by that best, positions 1..n, no-lap cars last", ord && untimedLast && bo.Length == 19, "");
+                Ok(nm + ", R5: that car's BEST is iRacing's (" + (pr == null ? "?" : pr["best"]) + ", the log's " + F3(flBest) + "), GAP = that best - the leader's best (" + (pr == null ? "?" : pr["gap"]) + ")",
+                    pr != null && Math.Abs(Dn(pr["best"]) - (lb + 3.0)) < 0.002 && Math.Abs(Dn(pr["gap"]) - 3.0) < 0.003, "");
+                Ok(nm + ", R5: no GAP or INT below zero on the board", signs, "");
             }
             raceSess = 2;
 
