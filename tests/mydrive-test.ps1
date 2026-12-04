@@ -114,6 +114,7 @@ try {
   $lines = @(Get-Content $favFile | Where-Object { $_ -notmatch '^\s*[;#]' -and $_.Trim() })
   Check 'favourites.ini holds it as: car | track | layout' ((-not $m.choice.fav) -or (@($lines | Where-Object { $_ -match [regex]::Escape($gr86.car) + ' \| ' + [regex]::Escape($gr86.track) + ' \| ' }).Count -eq 1))
   if ($m.choice.fav) { Check 'it is on the favourites row with its id' (@($m.favs | Where-Object { $_.car -eq $gr86.car -and $_.track -eq $gr86.track -and $_.chosen -and $_.id -match '^f[0-9a-f]{8}$' }).Count -eq 1) }
+  Start-Sleep -Milliseconds 800   # D5: irdash drops the same command + argument within 0.7 s (W0-1 repeat guard): a second press must come later
   $null = Api 'mdstar' ''
   $m = WaitMd { param($x) [bool]$x.choice.fav -eq $wasFav }
   Check 'a second press takes it away again' ([bool]$m.choice.fav -eq $wasFav)
@@ -122,6 +123,7 @@ try {
   $d0 = $m.choice.damage; $null = Api 'mddamage' ''
   $m = WaitMd { param($x) $x.choice.damage -ne $d0 }
   Check 'DAMAGE flips between on and off' ($m.choice.damage -ne $d0)
+  Start-Sleep -Milliseconds 800   # (the 0.7 s repeat guard, as above)
   $null = Api 'mddamage' ''
   $m = WaitMd { param($x) $x.choice.damage -eq $d0 }
   Check '... and back' ($m.choice.damage -eq $d0)

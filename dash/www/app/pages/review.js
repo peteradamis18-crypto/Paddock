@@ -263,8 +263,11 @@ const R = {
     if (!w) return false;
     const fresh = R.deckSeq !== null && w.seq !== R.deckSeq;
     R.deckSeq = w.seq;
-    if (!fresh || !/^rv-(subject|show|watch)$/.test(w.cmd || '') || !R.ctx || R.stale) return false;
+    if (!fresh || !/^rv-(subject|show|watch|laps|drive)$/.test(w.cmd || '') || !R.ctx || R.stale) return false;
     const n = String(w.arg || ''), o = R.ctx.opts || {}, id = (R.j && R.j.session && R.j.session.id) || o.id || (typeof o.at === 'string' ? o.at : '') || '';
+    // D5: the deck's DRIVE keys open another of the last ten drives (arg = its start, as RACES opens one); LAPS = this page's LAPS button
+    if (w.cmd === 'rv-drive') { const at = +n; if (!(at > 0)) return false; R.ctx.go('review', { at }); return true; }
+    if (w.cmd === 'rv-laps') { R.ctx.go('review', { screen: 'laps', id: id || undefined, at: id || o.at }); return true; }
     if (R.screen !== 'card') {
       if (w.cmd === 'rv-show') R.ctx.go('review', { screen: 'laps', corner: +n, id, at: id });
       else R.ctx.go('review', { id: id || undefined, at: id || o.at, subject: n, watch: w.cmd === 'rv-watch' });

@@ -67,7 +67,7 @@ try {
   Check "the question is the key's words: '$($q.t)' across the top row, nothing under it" ($q.t -eq 'SHUT DOWN?' -and $q.s -eq '' -and $q.w -eq 8 -and $q.h -eq 1 -and -not $q.a)
   Check "a red YES, 3 x 2 keys at 1,1 ($($y.t), $($y.st), $($y.w) x $($y.h) at $($y.c),$($y.r))" ($y.t -eq 'YES' -and $y.st -eq 'stop' -and $y.a -eq 'yes' -and $y.w -eq 3 -and $y.h -eq 2 -and $y.c -eq 1 -and $y.r -eq 1) ($y | ConvertTo-Json -Compress)
   Check "a grey CANCEL beside it, the same size ($($n.t), $($n.st), $($n.w) x $($n.h) at $($n.c),$($n.r))" ($n.t -eq 'CANCEL' -and $n.st -eq 'grey' -and $n.a -eq 'cancel' -and $n.w -eq $y.w -and $n.h -eq $y.h -and $n.c -eq ($y.c + $y.w) -and $n.r -eq $y.r)
-  Check 'red EXIT at 7,3' ((Reg 7 3).a -eq 'exit' -and (Reg 7 3).st -eq 'stop' -and (Reg 7 3).t -eq 'EXIT')
+  Check 'EXIT at 7,3, grey (D5: red only for YES here)' ((Reg 7 3).a -eq 'exit' -and (Reg 7 3).st -eq 'grey' -and (Reg 7 3).t -eq 'EXIT')
   $row3 = @(0..6 | Where-Object { Reg $_ 3 })
   Check 'row 3 left of EXIT is empty: a doubled opener press (SHUT DOWN 3,3, SLEEP 5,3, LOCK 3,3) lands on nothing' ($row3.Count -eq 0) ($row3 -join ',')
   Check 'opening it only arms irdash: one /api/do?c=confirmarm&a=shutdown, with X-Paddock: 1' ((Sent '.') -eq 1 -and (Sent '^/api/do\?c=confirmarm&a=shutdown$') -eq 1 -and @(Hdr 'c=confirmarm' | Where-Object { $_ -ne '1' }).Count -eq 0) ((Apis) -join ', ')

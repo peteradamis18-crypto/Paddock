@@ -83,8 +83,8 @@ try {
   }
   Check 'five columns (game, spotter, music, speakers, buttkicker): + / - step 10, MUTE flips that one' ($bad.Count -eq 0)
   $x = (Reg 'Sound' 0 0).x | ConvertFrom-Json; Check 'the top key of GAME carries its name and level (70 %, not muted)' ($x[0] -eq 'GAME' -and $x[1] -eq $true -and $x[2] -eq 70 -and $x[3] -eq $false)
-  $r = Reg 'Sound' 5 0; Check 'the banner says which device is in use (Realtek USB2.0 Audio), not the Windows default' ($r.t -eq 'SOUND' -and $r.s -eq 'ON REALTEK USB2.0 AUDIO')
-  $r = Reg 'Sound' 5 2; Check 'the Windows default device (the ButtKicker here) is shown, never changed' ($r.t -eq 'WINDOWS DEFAULT' -and $r.s -eq 'BUTTKICKER PRO' -and -not $r.a)
+  $r = Reg 'Sound' 5 0; Check "D5 (item 14): one key, SOUND over SPEAKERS or HEADSET, no device name ($($r.t) / $($r.s), $($r.w) key)" ($r.t -eq 'SOUND' -and $r.s -eq 'SPEAKERS' -and $r.w -eq 1 -and $null -eq (Reg 'Sound' 6 0) -and (Invoke-DeckJs $page "sndOut('Headphones (Arctis Nova 7P)')") -eq 'HEADSET')
+  $r = Reg 'Sound' 5 2; Check 'D5: no WINDOWS DEFAULT key (dimmed jargon); Windows is never changed' ($null -eq $r)
   $r1 = Reg 'Sound' 5 1; $r2 = Reg 'Sound' 6 1; $r3 = Reg 'Sound' 7 1; Check 'presets RACE / CRUISE / NIGHT, none gold when the levels match none' ($r1.t -eq 'RACE' -and $r1.g -eq 'race' -and $r2.t -eq 'CRUISE' -and $r3.t -eq 'NIGHT' -and $r3.g -eq 'night' -and $r1.st -eq '' -and $r2.st -eq '' -and $r3.st -eq '')
   $acts = (Invoke-DeckJs $page "Array.from(new Set(Sound.regions.map(r => r.act).filter(Boolean))).sort().join(',')")
   Check 'nothing of Windows is changed: the only things this screen can send are a level step, a mute and a preset (and EXIT)' ($acts -eq 'exit,sndmute,sndpreset,sndvol')
@@ -103,8 +103,10 @@ try {
   Js "Sound.local = {}" 100
   'the real state: muted, not playing, a preset on'
   Fx '/sound' "m.items[0].mute = true; m.items[1].live = false; m.items[1].vol = 0; m.preset = 'race'"
-  $r = Reg 'Sound' 0 3; Check 'a muted sound: the key says MUTED in red, no subtitle' ($r.t -eq 'MUTED' -and $r.st -eq 'stop' -and $r.s -eq '')
+  $r = Reg 'Sound' 0 3; Check 'a muted sound: the key says MUTED in amber (D5: red only ends things), no subtitle' ($r.t -eq 'MUTED' -and $r.st -eq 'amber' -and $r.s -eq '')
   $x = (Reg 'Sound' 0 0).x | ConvertFrom-Json; Check 'and its top key shows muted' ($x[3] -eq $true)
+  $dp = Invoke-DeckJs $page "(() => { const s0 = Sound.s, s = JSON.parse(JSON.stringify(s0)); s.items.forEach(i => { if (/sim|spotter|music/.test(i.id)) i.live = false; }); Sound.s = s; const R = Sound.build(); Sound.s = s0; const has = a => !!R.find(r => r.act === 'sndpreset' && r.arg === a); return { race: has('race'), cruise: has('cruise'), night: has('night') }; })()"
+  Check "D5: a preset none of whose sounds plays is hidden, not dimmed (game, spotter, music off: RACE $($dp.race), CRUISE $($dp.cruise), NIGHT $($dp.night) for the ButtKicker)" (-not $dp.race -and -not $dp.cruise -and $dp.night)
   $p = Reg 'Sound' 1 1; $mu = Reg 'Sound' 1 3; $x = (Reg 'Sound' 1 0).x | ConvertFrom-Json
   Check 'a sound that is not playing (the spotter): its keys are dim with nothing to press, and the top key says so' (-not $p.a -and $p.st -eq 'dim' -and -not $mu.a -and $x[1] -eq $false)
   NoReq 1 1 'the dim SPOTTER +'

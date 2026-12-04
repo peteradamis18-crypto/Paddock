@@ -18,8 +18,8 @@ door; leaving the session is always the three words QUIT TO MENU.
 |---|---|---|
 | **HOME** | Wakes the rig and shows HOME on the top screen | RIG ON |
 | **DRIVE** | The gold key: in the car in his last car and track, one press. | SMART |
-| **AI RACE** | The AI race screen: car, track, AI level, START. D4: within 60 minutes of his race its note line reads RACE and the time to the start (RACE 14:00, counting down; RACE 14 MIN in the car); DRIVE then practises that car at that track | MY DRIVE, My Drive, CAR TRACK, AI LEVEL, LAST DRIVE |
-| **OFFICIAL** | Opens iRacing's official race list for his series | |
+| **AI RACE** | The AI race screen: car, track, AI level, START. (D5: the race countdown moved to OFFICIAL; this key is plain again.) DRIVE practises the picked race's car at its track inside the race hour | MY DRIVE, My Drive, CAR TRACK, AI LEVEL, LAST DRIVE |
+| **OFFICIAL** | Opens iRacing's official race list for his series. D5: within 60 minutes of his race its note line counts down to the start, HOME's way: 14 MIN above ten minutes, then 4:55; whole minutes in the car | RACE 14:00 (on AI RACE, D4) |
 | **FRIENDS** | The screen where a friend drives (name, car, track, wheel strength) | GUEST |
 | **KIDS** | Locks keyboard, mouse and deck (the state is called Kids mode; KIDS then HOME unlocks) | KIDS MODE (as a key) |
 | **AC** | The air-conditioner screen | |
@@ -45,9 +45,9 @@ door; leaving the session is always the three words QUIT TO MENU.
 | **SOUND** | The sound screen | |
 | **OVERLAYS** | The overlays screen | |
 | **RACES** | His recorded races (videos and results); on the deck one key per race opens it | VAULT, SESSIONS |
-| **REVIEW** | Where the time went on the last drive; D4: the key opens the page and the REVIEW deck screen that drives it | DEBRIEF, ANALYSIS |
+| **REVIEW** | Where the time went on the last drive; D4: the key opens the page and the REVIEW deck screen that drives it. D5: for 3 hours after a race the key shows the costliest corner's time (+0.312), and a press opens REVIEW on that corner | DEBRIEF, ANALYSIS |
 | **RIG** | The rig's health and settings; D4: a press while its dot is amber or red also runs the fix (the key says FIXING…) | |
-| **EXIT** | Out of a screen or page, back to the keys; always bottom right (7,3) | CLOSE, Close, DONE (as a way out), GO BACK, EXIT MY DRIVE |
+| **EXIT** | Out of a screen or page, back to the keys; always bottom right (7,3); grey (D5: red is only for SHUT DOWN, GET OUT, QUIT TO MENU and YES) | CLOSE, Close, DONE (as a way out), GO BACK, EXIT MY DRIVE |
 | **BACK** | Inside a screen only: one step back to its list; says where (BACK · ALL RACES, BACK · TO CONTROLS) | Close (on a card) |
 | **THANKS** | Says thanks in the iRacing chat | |
 | **AC COOLER** | The AC a step cooler | |
@@ -62,7 +62,7 @@ D4 (2026-12-03): the words of the add-on's REVIEW and RACES screens and the offl
 
 | Canonical name | What it is | Replaces |
 |---|---|---|
-| **SHOW** | REVIEW deck screen (gold): the subject corner on the laps screen, as the page's SHOW button | |
+| **SHOW** | REVIEW deck screen (gold, the screen's one primary key): the subject corner on the laps screen, as the page's SHOW button. D5: a corner is named as on the top screen (LEFT HOOK), else TURN 5 | |
 | **WATCH** | REVIEW deck screen (green, only when there is a clip): plays his video of the subject corner on the page | |
 | **PREV CORNER** | REVIEW deck screen: the subject one corner back (the three cards and the page's own subject) | |
 | **NEXT CORNER** | REVIEW deck screen: the subject one corner on | |
@@ -70,5 +70,8 @@ D4 (2026-12-03): the words of the add-on's REVIEW and RACES screens and the offl
 | **CANCEL** | Ends RACES' select mode with nothing done; on the confirm screen, does not shut down, sleep or lock | DONE |
 | **SHARE LAST RACE** | RACES deck screen, the first key right after a race (gold): shares that race on YouTube, as the page's SHARE | |
 | **FIXING…** | The RIG key's line while the fix it started runs | |
+| **LAPS** | REVIEW deck screen (D5, at 5,3): the page's LAPS button, the laps screen at the whole lap | |
+| **◀ DRIVE / DRIVE ▶** | REVIEW deck screen (D5, top right): the drive one older / one newer, through his last ten drives (restarts he abandoned on lap 1 are skipped); the top screen follows | |
+| **SPEAKERS / HEADSET** | SOUND deck screen (D5): the line under SOUND saying where the sound goes, never the device's own name | ON REALTEK USB2.0 AUDIO, WINDOWS DEFAULT |
 | **RESTARTING** | Paddock is coming back (the first 30 s after it went away); nothing to press | DASH OFFLINE |
 | **OFFLINE** | Paddock has been away 30 s or more; an open deck screen adds PRESS HOME | DASH OFFLINE |

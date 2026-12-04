@@ -58,6 +58,13 @@ $roleOf = @{}; foreach ($p in $L.pageOrder) { foreach ($k in $L.pages.$p) { $rol
 $wrong = @(); foreach ($kv in $roleOf.GetEnumerator()) { $pp = $kv.Key.Split(' '); $c = Px $pp[0] $pp[1]; $hex = Tok $(if ($kv.Value -eq 'white') { 'key' } else { $kv.Value }); if (-not (Near $c $hex)) { $wrong += $kv.Key } }
 Check "every key's fill is its role colour from keyart.js ($($roleOf.Count) keys)" ($wrong.Count -eq 0) ($wrong -join ', ')
 Check 'only one gold key on MAIN (the one thing he most likely wants now: DRIVE)' (@($L.pages.MAIN | Where-Object { $_.role -eq 'gold' }).Count -eq 1)
+# D5 (findings-pass-3 item 10): EXIT is grey (--raise, ink icon and word) on MORE, QUIT and every add-on screen; red is only for what ends something
+$ex1 = Px 'MORE' '7,3'; $ex2 = Px 'QUIT' '7,3'; $exA = $null
+$e96 = Join-Path $deck 'keys\exit-96.png'; if (Test-Path $e96) { $bm = New-Object Drawing.Bitmap $e96; $exA = $bm.GetPixel(10, 10); $bm.Dispose() }
+Check "EXIT is grey ($(Tok 'grey')) on MORE (rgb $($ex1.R),$($ex1.G),$($ex1.B)), QUIT (rgb $($ex2.R),$($ex2.G),$($ex2.B)) and the add-on screens (exit-96.png, rgb $($exA.R),$($exA.G),$($exA.B)), not red" ((Near $ex1 (Tok 'grey')) -and (Near $ex2 (Tok 'grey')) -and $exA -and (Near $exA (Tok 'grey')))
+$redHex = Tok 'red'; $redKeys = @(); foreach ($p in $L.pageOrder) { foreach ($k in $L.pages.$p) { if (Near (Px $p "$($k.c),$($k.r)") $redHex) { $redKeys += (@($k.label) -join ' ') } } }
+$redKeys = @($redKeys | Sort-Object -Unique)
+Check "the red keys on the pictures are only SHUT DOWN, GET OUT, QUIT TO MENU ($($redKeys -join ', ')); YES is the add-on's" ($redKeys.Count -eq 3 -and @($redKeys | Where-Object { @('SHUT DOWN', 'GET OUT', 'QUIT TO MENU') -notcontains $_ }).Count -eq 0) ($redKeys -join ', ')
 
 Section '3. labels: 20 px or more on the key, and they fit'
 $m = [IO.File]::ReadAllText((Join-Path $deck 'keys\measure.json')) | ConvertFrom-Json
@@ -96,6 +103,9 @@ try {
   $ref = [Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $deck 'keys\exit-96.png')))
   Check 'the RACES screen is open and its EXIT key (7,3) has a picture' ((Invoke-DeckJs $page '__sd.cur') -eq 'RigRaces' -and $exitUrl)
   Check 'that EXIT key is byte-equal to the EXIT render.html draws from the same spec (one drawing function)' ($exitUrl -and $exitUrl.Substring($exitUrl.IndexOf(',') + 1) -eq $ref)
+  $plS = [IO.File]::ReadAllText((Join-Path $root 'deck-intro\plugin.html'))
+  $stops = @([regex]::Matches($plS, "'stop'") | ForEach-Object { $plS.Substring([Math]::Max(0, $_.Index - 40), 50) -replace '\s+', ' ' })
+  Check "D5: the add-on's only red key is the CONFIRM screen's YES; its EXIT region is grey ($($stops.Count) red: $($stops -join ' | '))" ($stops.Count -eq 1 -and $stops[0] -match "'YES'" -and $plS -match "act: 'exit', arg: null, style: 'grey', wrap: 0, key: KEYART\.EXIT")
   Check 'plugin.html names no colour of its own (every colour comes from keyart.js)' (-not ([IO.File]::ReadAllText((Join-Path $root 'deck-intro\plugin.html')) -match "#[0-9a-fA-F]{6}\b|'#[0-9a-fA-F]{3}'"))
   Check 'and has no copied colour tables left (FCOLORS ... SNDCOLORS)' (-not ([IO.File]::ReadAllText((Join-Path $root 'deck-intro\plugin.html')) -match '[A-Z]+COLORS'))
 }

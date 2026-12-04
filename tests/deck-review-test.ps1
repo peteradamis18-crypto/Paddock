@@ -1,4 +1,4 @@
-# deck-review-test.ps1 (card D4): the deck's REVIEW screen, the RIG key's fix press, the race countdown on the AI RACE key and the offline words.
+﻿# deck-review-test.ps1 (card D4): the deck's REVIEW screen, the RIG key's fix press, the race countdown on the AI RACE key and the offline words.
 # OFFLINE: the real add-on page (deck-intro\plugin.html with deck\keyart.js and deck\layout.json) in headless Chrome with the pretend Stream
 # Deck app (tests\deck-mock.js, tests\deck-d4-lib.ps1). Every irdash answer is a pretend one; the review answers are the page test's own
 # fixtures (tests\fixtures\review\card-practice-8.json, card-race.json). Nothing reaches the real irdash, Stream Deck or Windows.
@@ -9,8 +9,10 @@
 #   5. no lap, reading, irdash away: words only, EXIT still at 7,3 and still leaves
 #   6. RIG: a press with a red or amber dot runs the fix (/api/doctor/run?quiet=1, the page's FIX) and says FIXING...; green does not;
 #      not while driving; a doubled press is one fix; FIXING ends when the check has run again
-#   7. AI RACE: RACE m:ss on its note line within 60 min of the picked race (whole minutes while driving), plain outside it; DRIVE stays the key exe;
-#      a press still opens the AI RACE screen; nothing is sent without a press
+#   7. D5: OFFICIAL shows the race countdown within 60 min of the picked race (14 MIN, then 9:30; whole minutes while driving), plain outside
+#      it; a press runs the official key exe; AI RACE plain, a press still opens its screen; DRIVE stays the key exe; nothing sent without a press
+#   7b. D5: corner names (LEFT HOOK) and +0.374, LAPS at 5,3, ◀ DRIVE / DRIVE ▶ through the last ten drives (abandoned skipped), the REVIEW
+#      key's +0.624 after a race and its press opening that corner
 #   8. the offline words: PADDOCK RESTARTING for 30 s, then OFFLINE (PRESS HOME on a screen); never DASH
 # Pictures: tests\shots\rework\deck-review-*.png
 #   powershell -ExecutionPolicy Bypass -File tests\deck-review-test.ps1
@@ -29,6 +31,8 @@ function Section($t) { Assert-RigFree -Where $t; $t }
 
 $html = Join-Path $env:TEMP 'deck-review-test-harness.html'
 $url = Build-D4Harness (Join-Path $root 'deck-intro\plugin.html') $html
+# D5: the OFFICIAL key (an add-on key now: it paints the race countdown)
+[IO.File]::WriteAllText($html, ([IO.File]::ReadAllText($html)).Replace("['k-rig', 'com.peter.rigintro.rig', 4, 0]", "['k-rig', 'com.peter.rigintro.rig', 4, 0], ['k-official', 'com.peter.rigintro.official', 3, 0]"), (New-Object Text.UTF8Encoding($false)))
 Check 'the pretend page has the REVIEW, RACES, RIG and AI RACE keys and cannot reach the real irdash' (([IO.File]::ReadAllText($html)).Contains("'k-review'") -and -not ([IO.File]::ReadAllText($html)).Contains('return realFetch(url, opt);'))
 $plug = [IO.File]::ReadAllText((Join-Path $root 'deck-intro\plugin.html'))
 $wbSrc = [IO.File]::ReadAllText((Join-Path $root 'dash\src\workbench.cs'))
@@ -71,10 +75,10 @@ try {
   $DOT = [string][char]0xB7
   Check 'row 0: the track over four keys (ROAD | ATLANTA)' ((Reg 0 0).t -eq 'ROAD ATLANTA' -and (Reg 0 0).w -eq 4 -and $null -eq (Reg 0 0).a)
   $c1 = Reg 0 1; $c2 = Reg 2 1; $c3 = Reg 4 1
-  Check "the three cards in rank order with their time, two keys each: $($c1.t) / $($c2.t) / $($c3.t)" ($c1.t -eq "TURN 5 $DOT 0.312" -and $c2.t -eq "TURN 1 $DOT 0.221" -and $c3.t -eq "TURN 12 $DOT 0.138" -and $c1.w -eq 2 -and $c1.a -eq 'subject' -and $c1.g -eq '5')
-  Check 'the subject (card 1, as the page) is marked: dark gold with a frame; the others plain' ($c1.st -eq 'stepOn' -and $c1.x -eq 'on' -and $c2.st -eq 'card' -and $c3.st -eq 'card')
+  Check "the three cards in rank order with their time, two keys each: $($c1.t) / $($c2.t) / $($c3.t)" ($c1.t -eq "TURN 5 $DOT +0.312" -and $c2.t -eq "TURN 1 $DOT +0.221" -and $c3.t -eq "TURN 12 $DOT +0.138" -and $c1.w -eq 2 -and $c1.a -eq 'subject' -and $c1.g -eq '5')
+  Check 'the subject (card 1, as the page) is marked: an ink fill (D5: selected = ink); the others plain' ($c1.st -eq 'stepOn' -and $c1.x -eq 'on' -and $c2.st -eq 'card' -and $c3.st -eq 'card')
   $sh = Reg 0 2; $wa = Reg 3 2
-  Check "SHOW is the one gold key, three keys wide, on the subject: $($sh.t)" ($sh.t -eq 'SHOW TURN 5' -and $sh.st -eq 'sel' -and $sh.w -eq 3 -and $sh.a -eq 'show' -and $sh.g -eq '5' -and (Invoke-DeckJs $page "Review.regions.filter(x => x.style === 'sel').length") -eq 1)
+  Check "SHOW is the one gold key, three keys wide, on the subject: $($sh.t)" ($sh.t -eq 'SHOW TURN 5' -and $sh.st -eq 'primary' -and $sh.w -eq 3 -and $sh.a -eq 'show' -and $sh.g -eq '5' -and (Invoke-DeckJs $page "Review.regions.filter(x => x.style === 'primary' || x.style === 'sel').length") -eq 1)
   Check 'WATCH (green) is there: the subject has a clip' ($wa.t -eq 'WATCH TURN 5' -and $wa.st -eq 'go' -and $wa.a -eq 'watch' -and $wa.g -eq '5')
   Check 'PREV CORNER and NEXT CORNER on row 3 (two keys each), EXIT at 7,3' ((Reg 0 3).a -eq 'step' -and (Reg 0 3).g -eq -1 -and (Reg 2 3).a -eq 'step' -and (Reg 2 3).g -eq 1 -and (Reg 7 3).t -eq 'EXIT' -and (Reg 7 3).a -eq 'exit')
   Check 'no sentence and no word under the floor: every key text is 3 words at most' ((Invoke-DeckJs $page "Review.regions.every(r => String(r.text).split(/\s+/).filter(w => /[A-Z]/i.test(w)).length <= 3)") -eq $true)
@@ -163,33 +167,74 @@ try {
   $null = Invoke-DeckJs $page "(async () => { Rig.driving = false; Rig.fixAt = performance.now() - 31000; Rig.fixFrom = '2026-12-03T21:00:00'; Rig.keyIcon(false); return 1; })()"
   Check 'FIXING... never stays: 30 s at most' ((Invoke-DeckJs $page 'Rig.keyShown') -notmatch 'FIXING')
 
-  # ================= 7. the race countdown on the AI RACE key (N8; DRIVE stays the key exe) =================
-  Section '7. AI RACE: the race countdown'
+  # ================= 7. the race countdown on the OFFICIAL key (D5: it was on AI RACE; DRIVE stays the key exe) =================
+  Section '7. OFFICIAL: the race countdown (D5)'
   $L = Get-Content (Join-Path $root 'deck\layout.json') -Raw | ConvertFrom-Json
   $drv = $L.pages.MAIN | Where-Object { $_.label[0] -eq 'DRIVE' }
   Check 'DRIVE is the plain key exe it was (smart): it works while irdash restarts' ($drv.action.exe -eq 'smart' -and $drv.action.args -eq 'smart' -and -not $drv.action.plugin -and @($L.phoneOnly | Where-Object { $_.exe -eq 'smart' }).Count -eq 0)
-  function Note($js) { Invoke-DeckJs $page "(() => { $js; MyDrive.keyIcon(true); return { note: MyDrive.raceNote(), shown: MyDrive.keyShown, same: __sd.images['k-mydrive'] === KEYART.keyPng(Object.assign({}, MyDrive.openerSpec('k-mydrive'), { note: MyDrive.raceNote(), noteColor: '' })) }; })()" }
-  $n = Note "MyDrive.m = MyDrive.m || { ready: true }; MyDrive.m.aiStatus = ''; MyDrive.pick = { mode: 'race', raceAt: '$raceAt' }; MyDrive.driving = false"
-  Check "within the hour: the AI RACE key's note line reads RACE m:ss ($($n.note)), the key otherwise the AI RACE key" ($n.note -match '^RACE 1[34]:\d\d$' -and $n.same -eq $true)
-  $t0 = Invoke-DeckJs $page 'performance.now()'; $t1 = (Note '1').note; Start-Sleep -Milliseconds 2300; $t2 = (Note '1').note
-  $img = (Invoke-DeckJs $page "__sd.imgLog.filter(x => x.ctx === 'k-mydrive' && x.t >= $t0).length") -ge 3
-  Check "it counts down by itself, once a second ($t1 -> $t2), and the key follows" ($t1 -ne $t2 -and $img -eq $true)
-  $null = Save-D4Keys $page @('k-mydrive') @('RACE IN 14 MIN') (Join-Path $shots 'deck-review-airace-race.png')
-  Check 'while he drives: whole minutes (RACE 14 MIN), no seconds ticking on a key in the car' ((Note 'MyDrive.driving = true').note -match '^RACE 1[45] MIN$')
-  Check '61 minutes away: the plain AI RACE (no note)' ((Note "MyDrive.driving = false; MyDrive.pick = { mode: 'race', raceAt: new Date(Date.now() + 61 * 60000).toISOString() }").note -eq '')
-  Check 'a race that has started: the plain AI RACE' ((Note "MyDrive.pick = { mode: 'race', raceAt: new Date(Date.now() - 60000).toISOString() }").note -eq '')
-  Check 'DRIVE AGAIN (no race in the hour): the plain AI RACE' ((Note "MyDrive.pick = { mode: 'again', car: 'Toyota GR86', track: 'Road America', raceAt: '' }").note -eq '')
-  Check 'an older irdash without the pick: the plain AI RACE' ((Note 'MyDrive.pick = null').note -eq '')
-  $c = Note "MyDrive.pick = { mode: 'race', raceAt: '$raceAt' }; MyDrive.m.aiStatus = 'NO CHOICE'; MyDrive.m.choice = { has: false }"
-  Check 'NO CHOICE still wins the note line (CHOOSE ONE: the thing to do now)' ($c.shown -eq 'nc')
-  $null = Invoke-DeckJs $page "(() => { MyDrive.m.aiStatus = ''; return 1; })()"
-  $sum = Invoke-DeckJs $page "(async () => { const s = await (await fetch('http://localhost:8199/deck/summary')).json(); await MyDrive.keyTick(s); return MyDrive.pick; })()"
+  function Note($js) { Invoke-DeckJs $page "(() => { $js; Official.keyIcon(true); return { note: Official.note(), shown: Official.keyShown, same: __sd.images['k-official'] === KEYART.keyPng(Object.assign({}, Official.openerSpec('k-official'), { note: Official.note(), noteColor: '' })) }; })()" }
+  $n = Note "Official.pick = { mode: 'race', raceAt: '$raceAt' }; Official.driving = false"
+  Check "within the hour: the OFFICIAL key's note reads whole minutes above ten ($($n.note)), the key otherwise the OFFICIAL key" ($n.note -match '^1[34] MIN$' -and $n.same -eq $true)
+  $u = Note "Official.pick = { mode: 'race', raceAt: new Date(Date.now() + 9 * 60000 + 30500).toISOString() }"
+  $t0 = Invoke-DeckJs $page 'performance.now()'; $t1 = $u.note; Start-Sleep -Milliseconds 2300; $t2 = (Note '1').note
+  $img = (Invoke-DeckJs $page "__sd.imgLog.filter(x => x.ctx === 'k-official' && x.t >= $t0).length") -ge 2
+  Check "under ten minutes m:ss ($t1), counting down by itself once a second ($t1 -> $t2), the key follows" ($t1 -match '^9:[23]\d$' -and $t1 -ne $t2 -and $img -eq $true)
+  $null = Save-D4Keys $page @('k-official') @('RACE IN 9 MIN') (Join-Path $shots 'deck-review-official-race.png')
+  Check 'while he drives: whole minutes (9 MIN), no seconds ticking on a key in the car' ((Note 'Official.driving = true').note -eq '9 MIN')
+  Check '61 minutes away: the plain OFFICIAL (no note)' ((Note "Official.driving = false; Official.pick = { mode: 'race', raceAt: new Date(Date.now() + 61 * 60000).toISOString() }").note -eq '')
+  Check 'a race that has started: the plain OFFICIAL' ((Note "Official.pick = { mode: 'race', raceAt: new Date(Date.now() - 60000).toISOString() }").note -eq '')
+  Check 'DRIVE AGAIN (no race in the hour): the plain OFFICIAL' ((Note "Official.pick = { mode: 'again', car: 'Toyota GR86', track: 'Road America', raceAt: '' }").note -eq '')
+  Check 'an older irdash without the pick: the plain OFFICIAL' ((Note 'Official.pick = null').note -eq '')
+  $ai = Invoke-DeckJs $page "(() => { MyDrive.m = MyDrive.m || { ready: true }; MyDrive.m.aiStatus = ''; MyDrive.keyIcon(true); return { shown: MyDrive.keyShown, same: __sd.images['k-mydrive'] === KEYART.keyPng(Object.assign({}, MyDrive.openerSpec('k-mydrive'), { note: '', noteColor: '' })) }; })()"
+  Check 'AI RACE is the plain key again (no countdown)' ($ai.shown -eq 'ok' -and $ai.same)
+  $sum = Invoke-DeckJs $page "(async () => { const s = await (await fetch('http://localhost:8199/deck/summary')).json(); await Official.keyTick(s); return Official.pick; })()"
   Check 'the pick comes from /deck/summary (mydrive.pick: mode race, raceAt)' ($sum.mode -eq 'race' -and $sum.raceAt -eq $raceAt)
   ClearApis; Start-Sleep -Milliseconds 3000
   Check 'nothing is sent without a press (nothing starts by itself)' (@(Apis | Where-Object { $_ -match 'c=key|mdstart|mddrive|ailevel' }).Count -eq 0) ((Apis) -join ' ')
+  ClearApis; $null = Invoke-DeckJs $page "(async () => { Official.openedAt = 0; __sd.pressOpener('official'); await __sd.sleep(800); return 1; })()"
+  Check 'an OFFICIAL press opens iRacing''s Official page as before (the official key exe, through irdash) and the deck stays on MAIN' ((Cur) -eq 'main' -and @(Apis | Where-Object { $_ -eq '/api/do?c=key&a=official' }).Count -eq 1) ((Cur) + ' ' + ((Apis) -join ' '))
   ClearApis; $null = Invoke-DeckJs $page "(async () => { __sd.pressOpener('mydrive'); await __sd.sleep(800); return 1; })()"
-  Check 'a press still opens the AI RACE screen and starts nothing' ((Cur) -eq 'RigMyDrive' -and @(Apis | Where-Object { $_ -match 'mdstart|mddrive|c=key' }).Count -eq 0) ((Cur) + ' ' + ((Apis) -join ' '))
+  Check 'an AI RACE press still opens the AI RACE screen and starts nothing' ((Cur) -eq 'RigMyDrive' -and @(Apis | Where-Object { $_ -match 'mdstart|mddrive|c=key' }).Count -eq 0) ((Cur) + ' ' + ((Apis) -join ' '))
   $null = Invoke-DeckJs $page "(async () => { MyDrive.exit(); await __sd.sleep(1500); return 1; })()"
+
+  # ================= 7b. D5: corner names, LAPS, the drives, the key's note after a race =================
+  Section '7b. D5: corner names, LAPS, ◀ DRIVE / DRIVE ▶, the REVIEW key after a race'
+  $nm = Invoke-DeckJs $page "[rvCorner({ n: 5, label: 'T5', name: 'Left Hook' }), rvCorner({ n: 5, label: 'T5', name: '' }), rvCorner({ n: 9, label: 'T9a' }), rvCorner({ n: 3 }), rvSecs(0.374), rvSecs(-0.12)]"
+  Check "a corner with a name is named (review.js cornerName): $($nm[0]); else the number: $($nm[1]), $($nm[2]), $($nm[3]); a loss reads $($nm[4])" ($nm[0] -eq 'LEFT HOOK' -and $nm[1] -eq 'TURN 5' -and $nm[2] -eq 'TURN 9A' -and $nm[3] -eq 'TURN 3' -and $nm[4] -eq '+0.374' -and $nm[5] -eq '+0.120')
+  # the library: 12 drives, the 3rd newest an abandoned restart (race, no lap time, 1 lap), the 5th has no lap at all
+  $now = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds(); $rows = @()
+  for ($i = 0; $i -lt 12; $i++) { $rows += @{ id = "d$i"; track = 'Lime Rock Park'; type = 'Race'; isRace = $true; startMs = $now - 3600000 * ($i + 1); laps = $(if ($i -eq 2) { 1 } elseif ($i -eq 4) { 0 } else { 14 }); best = $(if ($i -eq 2 -or $i -eq 4) { 0 } else { 61.2 }); thumb = $false; state = @{ kind = 'none' } } }
+  $libJ = (@{ races = $rows; storage = @{ freeGb = 280 } } | ConvertTo-Json -Depth 6 -Compress)
+  $dr = Invoke-DeckJs $page "rvDrives($libJ.races).map(x => x.id)"
+  Check "the drives: the last ten, newest first, without the abandoned restart (d2) or the drive with no lap (d4): $($dr -join ' ')" ((@($dr) -join ' ') -eq 'd0 d1 d3 d5 d6 d7 d8 d9 d10 d11')
+  Js "__sd.fx['/api/library'] = $libJ; window.__rv = window.__rv8; __sd.fx['/api/review'] = () => window.__rv" 50
+  ClearApis; $null = Invoke-DeckJs $page "(async () => { await __sd.sleep(900); Review.lastLoss = null; Review.lossAt = performance.now(); __sd.pressOpener('review'); await __sd.sleep(2200); return 1; })()"
+  Check "the REVIEW screen asks for the drive list (/api/library): $((Invoke-DeckJs $page 'Review.drives.length')) drives" ((Cur) -eq 'RigReview' -and (Invoke-DeckJs $page 'Review.drives.length') -eq 10)
+  $lp = Reg 5 3; $o = Reg 6 0; $nw = Reg 7 0; $day = Reg 4 0
+  Check "LAPS at 5,3 ($($lp.t), $($lp.st)), ◀ DRIVE at 6,0 ($($o.t), live) and DRIVE ▶ at 7,0 ($($nw.t), dead on the newest); the day at 4,0 ($($day.t) $($day.s))" ($lp.t -eq 'LAPS' -and $lp.a -eq 'laps' -and $lp.st -eq 'grey' -and $o.a -eq 'drive' -and $o.g -eq 1 -and $nw.st -eq 'dim' -and -not $nw.a -and $day.t -match '^(TODAY|MON|TUE|WED|THU|FRI|SAT|SUN|\d+ [A-Z]{3})$')
+  ClearApis; Press 5 3
+  Check 'LAPS sends the page''s LAPS (wb-rv-laps with the drive)' (@(Apis | Where-Object { $_ -match '^/api/do\?c=wb-rv-laps&a=.+' }).Count -eq 1) ((Apis) -join ' ')
+  ClearApis; Press 6 0 900
+  $a = @(Apis); $rq = @(Invoke-DeckJs $page "__sd.fetchLog.map(f => f.u)" | Where-Object { $_ -like '/api/review?at=*' })
+  Check "◀ DRIVE: the next older drive (d1); the page follows (wb-rv-drive) and the screen reads that drive (/api/review?at=)" (@($a | Where-Object { $_ -eq "/api/do?c=wb-rv-drive&a=$($rows[1].startMs)" }).Count -eq 1 -and @($rq | Where-Object { $_ -eq "/api/review?at=$($rows[1].startMs)" }).Count -ge 1 -and (Invoke-DeckJs $page 'Review.drive') -eq 1) (($a + $rq) -join ' ')
+  ClearApis; Press 6 0 900
+  Check 'again: it skips the abandoned restart (d2) and goes to d3' (@(Apis | Where-Object { $_ -eq "/api/do?c=wb-rv-drive&a=$($rows[3].startMs)" }).Count -eq 1) ((Apis) -join ' ')
+  ClearApis; Press 7 0 900
+  Check 'DRIVE ▶ goes back to the newer one (d1)' (@(Apis | Where-Object { $_ -eq "/api/do?c=wb-rv-drive&a=$($rows[1].startMs)" }).Count -eq 1) ((Apis) -join ' ')
+  $null = Sheet 'd5-drives'
+  $wb = [IO.File]::ReadAllText((Join-Path $root 'dash\src\workbench.cs')); $rjs = [IO.File]::ReadAllText((Join-Path $root 'dash\www\app\pages\review.js'))
+  Check 'irdash lets rv-laps and rv-drive through, and the REVIEW page follows both (review.js deck())' ($wb -match '"rv-laps", "rv-drive"' -and $rjs -match 'rv-\(subject\|show\|watch\|laps\|drive\)' -and $rjs -match "w\.cmd === 'rv-drive'" -and $rjs -match "w\.cmd === 'rv-laps'")
+  Press 7 3 1500
+  # idea C: after a race (3 h) the REVIEW key shows the costliest corner's loss; one press opens REVIEW on it
+  $rr = Invoke-DeckJs $page "(() => { const j = JSON.parse(JSON.stringify(window.__rvRace)); j.session.date = Date.now() - 20 * 60000; window.__rvRaceNow = j; return 1; })()"
+  $k = Invoke-DeckJs $page "(async () => { window.__rv = window.__rvRaceNow; await Review.keyTick({ showcase: { driving: false } }, true); return { l: Review.lastLoss, shown: Review.keyShown, same: __sd.images['k-review'] === KEYART.keyPng(Object.assign({}, Review.openerSpec('k-review'), { note: '+0.624', noteColor: 'redSoft' })) }; })()"
+  Check "20 minutes after a race the REVIEW key reads $($k.shown.Substring(1)) (the costliest corner, TURN 1), in the loss colour" ($k.l.n -eq '1' -and $k.shown -eq 'k+0.624' -and $k.same) ($k | ConvertTo-Json -Compress)
+  $null = Save-D4Keys $page @('k-review') @('REVIEW AFTER A RACE') (Join-Path $shots 'deck-review-key-after-race.png')
+  ClearApis; $null = Invoke-DeckJs $page "(async () => { await __sd.sleep(900); __sd.pressOpener('review'); await __sd.sleep(2300); return 1; })()"
+  Check 'one press opens REVIEW on that corner: the screen''s subject is TURN 1 and the page hears it (wb-rv-subject a=1)' ((Invoke-DeckJs $page 'Review.cur() && Review.cur().n') -eq '1' -and @(Apis | Where-Object { $_ -match 'c=wb-rv-subject&a=1$' }).Count -eq 1) ((Apis) -join ' ')
+  Press 7 3 1500
+  $k2 = Invoke-DeckJs $page "(async () => { const j = JSON.parse(JSON.stringify(window.__rvRaceNow)); j.session.date = Date.now() - 4 * 3600000; window.__rv = j; await Review.keyTick({ showcase: { driving: false } }, true); const a = Review.keyShown; window.__rv = window.__rv8; await Review.keyTick({ showcase: { driving: false } }, true); const b = Review.keyShown; Review.lossAt = -1e9; window.__rv = window.__rvRaceNow; await Review.keyTick({ showcase: { driving: true } }); return { a, b, c: Review.keyShown }; })()"
+  Check "four hours later, or after a practice, the plain REVIEW key ($($k2.a) / $($k2.b)); while driving it asks nothing" ($k2.a -eq 'k' -and $k2.b -eq 'k' -and $k2.c -eq 'k')
 
   # ================= 8. the offline words on the opener keys =================
   Section '8. the opener keys while irdash is away'
