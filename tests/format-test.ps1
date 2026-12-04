@@ -47,7 +47,7 @@ eq('timeOfDay 24-hour local', F.timeOfDay(L(2026, 10, 12, 18, 5)), '18:05');
 eq('timeOfDay takes a Date', F.timeOfDay(new Date(2026, 10, 12, 7, 0)), '07:00');
 eq('timeOfDay bad input', F.timeOfDay('nonsense'), F.none);
 eq('date short', F.date(L(2026, 10, 6, 12, 0)), '6 Nov');
-eq('date long (the shell header)', F.date(L(2026, 10, 13, 12, 0), true), 'Thu 13 Nov');
+eq('date long (the shell header)', F.date(L(2026, 10, 12, 12, 0), true), 'Thu 12 Nov');
 eq('date takes ISO text', F.date(new Date(2026, 0, 2, 12, 0).toISOString(), true), 'Fri 2 Jan');
 eq('date bad input', F.date(undefined), F.none);eq('session Practice', F.sessionName('Practice'), 'Practice');
 eq('session warmup is practice', F.sessionName('Warmup'), 'Practice');
