@@ -27,6 +27,9 @@
 //   card R8 (findings-pass-3 item 11), optional for the page:
 //   q        on a board row on the grid and in the parade: the car's qualifying time (QualifyResultsInfo, else its best lap in this
 //            event's other sessions: sdkreader.cs Qual); absent = none, and absent once the race is green (the part stays small)
+//   card R9 (findings-pass-4 item 12), optional for the page, sent only while true:
+//   towS     the seconds of his tow still to go (PlayerCarTowTime) in a race before his flag
+//   out      the lap he left the race on: his car left the world after being in it (a retirement), or iRacing disqualified him
 // Fed every frame from the SDK reader's thread (Feed: sectors and lap profiles need every frame); read on the state builder's
 // thread (Json). One lock. Nothing here touches iRacing or a file.
 using System;
@@ -55,6 +58,7 @@ namespace IRDash
                                                        // so a sector that just became his best reads -0.087, not ±0.000 against itself)
             public Prof Active, Ref;                   // the lap being recorded; the car's best clean lap
             public bool PPit; public int StopLap;      // R7 N11: on pit road at the last frame; the lap of its last stop (0 = none)
+            public int LapIn;                          // R9: CarIdxLap at the last frame the car was in the world (0 = never)
         }
 
         static Car[] cars = new Car[64];
@@ -106,6 +110,7 @@ namespace IRDash
                     if (pct < 0 || surf == -1) { c.PP = -1; c.Active = null; c.Sec = -1; c.SecOk = false; c.Tow = false; continue; }
                     if (pct >= 1) pct -= Math.Floor(pct);
                     c.EverIn = true;
+                    { int ln = (int)At(f, "CarIdxLap", i); if (ln > 0) c.LapIn = ln; }      // R9: the lap he goes out on, if he does
                     // TOW: in the pit stall without having driven in (irdashies 2.7); over when it leaves the stall
                     if (surf == 1 && race && c.PSurf >= 0 && c.PSurf != 1 && c.PSurf != 2) c.Tow = true;
                     if (surf != 1) c.Tow = false;
@@ -425,7 +430,25 @@ namespace IRDash
             string penFrom; string pen = Penalty(f, me, out penFrom);
             sb.Append(",\"phase\":").Append(phase == null ? "null" : Json_.S(phase)).Append(",\"pen\":").Append(pen == null ? "null" : Json_.S(pen))
               .Append(",\"penFrom\":").Append(Json_.S(penFrom));
+            // R9 (findings-pass-4 item 12): his tow and his retirement, only while they are true (the part stays small)
+            double tow = Sdk.Has(f, "PlayerCarTowTime") ? f.Num("PlayerCarTowTime") : 0;
+            if (race && !done && tow > 0) sb.Append(",\"towS\":").Append(tow.ToString("0.0", Inv));
+            int outLap = race && !done && mine != null ? OutLap(mine, pen) : 0;
+            if (outLap > 0) sb.Append(",\"out\":").Append(outLap);
             return sb.ToString();
+        }
+
+        // R9: he is out of the race when his car has left the world after being in it (a retirement: the board's DC for him) or iRacing
+        // disqualified him; the lap he was on when it happened (his last lap in the world), 0 = still racing
+        static int OutLap(Row mine, string pen)
+        {
+            lock (gate)
+            {
+                Car c = mine.Idx >= 0 && mine.Idx < cars.Length ? cars[mine.Idx] : null;
+                if (c == null || !c.EverIn) return 0;
+                if (mine.In && pen != "dq") return 0;
+                return c.LapIn > 0 ? c.LapIn : 0;
+            }
         }
 
         // ---------------- card R6: the race's phase and his penalty flags ----------------

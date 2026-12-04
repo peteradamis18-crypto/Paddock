@@ -257,7 +257,11 @@ T.shows = d => d.map((a, i) => { if (a.plain) return 1; let hid = 0; for (let j 
 // places are too close for the cap to part them
 T.packRule = (tag, d0) => {
   const d = d0.filter(x => !x.plain), cap = d.length ? d[0].cap : 0, vis = T.shows(d), bad = [];
-  T.ok(tag + 'a car that is not numbered is a plain 14 px dot (' + d0.filter(x => x.plain).length + ' of ' + d0.length + ')', d0.filter(x => x.plain).every(x => Math.round(x.faceW) === Math.round(14 * (d0.find(y => !y.plain) || { font: 24 }).font / 24)));
+  const k24 = (d0.find(y => !y.plain) || { font: 24 }).font / 24;
+  T.ok(tag + 'a car that is not numbered is a plain 14 px dot, 10 px when it is far from him in one class (R9) (' + d0.filter(x => x.plain).length + ' of ' + d0.length + ')', d0.filter(x => x.plain).every(x => Math.round(x.faceW) === Math.round((x.why === 'far' ? 10 : 14) * k24)));
+  // card R9 (findings-pass-4 item 13): no two numbered discs closer than 36 px, and none touching
+  let tight = []; for (let i = 0; i < d.length; i++) for (let j = i + 1; j < d.length; j++) if (Math.hypot(d[i].x - d[j].x, d[i].y - d[j].y) < 36 * k24 - 0.01 || T.faceHit(d[i], d[j]) > 0) tight.push(d[i].num + '/' + d[j].num);
+  T.ok(tag + 'R9: no two numbered discs closer than 36 px or touching', !tight.length, tight.join(' '));
   T.ok(tag + 'every plate within 1.5 plates (' + Math.round(cap) + ' px) of its true place', d.every(x => x.moved <= cap + 0.5), d.filter(x => x.moved > cap + 0.5).map(x => x.num + ':' + Math.round(x.moved)).join(' '));
   T.ok(tag + 'leader lines 40 px or less, only on moved plates', d.every(x => x.tail <= 40 && (x.moved >= 1 || x.tail === 0)), d.map(x => Math.round(x.tail)).join(','));
   T.ok(tag + 'every numbered plate shows at least 85 % of its face (least ' + Math.round(Math.min.apply(null, vis) * 100) + ' %)', vis.every(v => v >= 0.85 - 1e-6), d.filter((x, i) => vis[i] < 0.85).map(x => x.num).join(' '));
@@ -451,7 +455,9 @@ T.sectors = [0, 0.1679, 0.4423, 0.7871];
   TrackMap.cars(L); await T.frame(); await T.frame();
   d = TrackMap.drawn.filter(x => !x.plain);
   let worst = 0; for (const a of d) for (const b of d) if (a !== b) worst = Math.max(worst, T.faceHit(a, b) / (b.faceW * b.faceH));
-  T.ok('11b. a pack of 14 with pills: no numbered plate covers more than 15 % of another (worst ' + Math.round(worst * 1000) / 10 + ' %), ' + TrackMap.drawn.filter(x => x.plain).length + ' plain by overlap', worst <= 0.15 + 1e-6 && TrackMap.drawn.filter(x => x.plain).every(x => x.why === 'overlap'));
+  // R9: one class, so only the cars within 3 places of him (P12-P14) may carry numbers; the rest of the pack is 10 px far dots
+  T.ok('11b. a pack of 14 with pills: no numbered plate covers more than 15 % of another (worst ' + Math.round(worst * 1000) / 10 + ' %), ' + TrackMap.drawn.filter(x => x.plain && x.why === 'overlap').length + ' plain by overlap, ' + TrackMap.drawn.filter(x => x.why === 'far').length + ' far (R9)',
+    worst <= 0.15 + 1e-6 && TrackMap.drawn.filter(x => x.plain).every(x => x.why === 'overlap' || x.why === 'far') && TrackMap.drawn.filter(x => !x.plain && !x.me).every(x => x.id <= 12) && TrackMap.drawn.filter(x => x.id > 12).every(x => x.why === 'far'));
   T.packRule('11b. ', TrackMap.drawn);
   // 11c. the grid: only YOU and the cars directly ahead and behind are numbered
   TrackMap.cars(field.map(c => Object.assign({}, c, { color: '#FFFFFF', lap: 0 })), { start: true }); await T.frame(); await T.frame();
@@ -461,12 +467,54 @@ T.sectors = [0, 0.1679, 0.4423, 0.7871];
   const off = d.find(x => x.num === '22');
   T.ok('11c. a plain dot off track keeps its yellow ring', off.plain && off.ring === T.css('chip-off'), off.ring);
   TrackMap.cars(field.map(c => Object.assign({}, c, { color: '#FFFFFF' }))); await T.frame(); await T.frame();
-  T.ok('11c. without start (racing) every car can carry a number again (' + TrackMap.drawn.filter(x => !x.plain).length + ' numbered)', TrackMap.drawn.filter(x => x.plain && x.why !== 'overlap').length === 0 && TrackMap.drawn.filter(x => !x.plain).length >= 18);
+  // card R9 (findings-pass-4 item 13): racing in one class, numbers on YOU, the cars either side, the cars within 3 places and the leader;
+  // the rest 10 px far dots (he is P11 in T.field; #8 the leader)
+  const fp = field.map(c => Object.assign({}, c, { color: '#FFFFFF' })), meP = 11;
+  d = TrackMap.drawn;
+  const want = fp.filter(c => c.me || c.lead || c.near === 'ahead' || c.near === 'behind' || Math.abs(c.pos - meP) <= 3).map(c => c.num);
+  const wrong = d.filter(x => !x.plain && !want.includes(x.num)).map(x => x.num).concat(d.filter(x => x.plain && x.why !== 'overlap' && want.includes(x.num)).map(x => '!' + x.num));
+  T.ok('11c. racing in one class (R9): numbers only on YOU, ahead/behind, within 3 places and the leader (' + d.filter(x => !x.plain).map(x => x.num).join(' ') + '), the other ' + d.filter(x => x.why === 'far').length + ' 10 px far dots',
+    !wrong.length && d.filter(x => x.plain && !want.includes(x.num)).every(x => x.why === 'far' && Math.round(x.faceW) === 10) && d.filter(x => x.why === 'far').length >= 10, wrong.join(' '));
   T.ok('11. no page errors', !window.__errs.length, window.__errs.join(' | '));
   return T.done();
 })()
 '@
   Shot 'r7-rules' @{ x = 24; y = 24; width = 912; height = 336; scale = 1 }
+
+  Section '12. card R9 (findings-pass-4 item 13): the race fixtures timed and black in one class (Road Atlanta, 912 x 336)'
+  foreach ($fxName in 'race-timed', 'race-black') {
+    $fxJson = [IO.File]::ReadAllText((Join-Path $root "tests\fixtures\race\$fxName.json"))
+    Run-Js (@'
+(async () => {
+  const F = __FIX__, tag = '12. __NAME__: ';
+  TrackMap.unmount();
+  TrackMap.mount(document.getElementById('r'), { key: 't127-roadatlanta-full', id: 127, size: { w: 912, h: 336 }, pad: 24 });
+  for (let i = 0; i < 40 && TrackMap.status !== 'ready'; i++) await T.wait(50);
+  // the cars as race.js hands them over: the position as the label, the leader of his class, ahead/behind from the relative
+  const pct = {}; F._track.forEach(t => { pct[t[0]] = t[2]; });
+  const rel = F.rel, k = rel.findIndex(x => x.me), near = {}, lap = {};
+  if (k > 0) near[rel[k - 1].idx] = 'ahead'; if (k >= 0 && rel[k + 1]) near[rel[k + 1].idx] = 'behind';
+  rel.forEach(x => { if (!x.me) lap[x.idx] = x.lap; });
+  const cars = F.board.filter(b => b.idx in pct).map(b => ({ id: b.idx, p: pct[b.idx], num: String(b.p), pos: b.p, color: '', me: !!b.me, lead: b.cp === 1, near: near[b.idx] || null,
+    pit: b.chip === 'PIT', off: b.chip === 'OFF', lap: b.me ? 0 : lap[b.idx] || 0 }));
+  TrackMap.cars(cars); await T.frame(); await T.frame();
+  const d = TrackMap.drawn, me = cars.find(c => c.me), n = d.filter(x => !x.plain);
+  const ok = c => c.me || c.lead || c.near || Math.abs(c.pos - me.pos) <= 3;
+  const extra = n.filter(x => !ok(cars.find(c => c.id === x.id))).map(x => x.num);
+  T.ok(tag + 'numbers only on him (P' + me.pos + '), the cars either side, within 3 places and the leader (' + n.map(x => x.num).join(' ') + ')', !extra.length && n.some(x => x.me) && n.some(x => x.lead), extra.join(' '));
+  const far = d.filter(x => x.why === 'far');
+  T.ok(tag + 'the rest are 10 px dots (' + far.length + ')', far.length >= cars.length - 9 && far.every(x => Math.round(x.faceW) === 10));
+  let hit = []; for (let i = 0; i < n.length; i++) for (let j = i + 1; j < n.length; j++) if (T.faceHit(n[i], n[j]) > 0) hit.push(n[i].num + '/' + n[j].num);
+  let tight = []; for (let i = 0; i < n.length; i++) for (let j = i + 1; j < n.length; j++) if (Math.hypot(n[i].x - n[j].x, n[i].y - n[j].y) < 36) tight.push(n[i].num + '/' + n[j].num);
+  T.ok(tag + 'no two numbered discs overlap', !hit.length, hit.join(' '));
+  T.ok(tag + 'no two numbered discs closer than 36 px', !tight.length, tight.join(' '));
+  T.ok(tag + 'every car on the map once (' + d.length + ' of ' + cars.length + ')', d.length === cars.length);
+  T.ok(tag + 'no page errors', !window.__errs.length, window.__errs.join(' | '));
+  return T.done();
+})()
+'@).Replace('__FIX__', $fxJson).Replace('__NAME__', $fxName)
+    Shot ('r9-' + $fxName) @{ x = 24; y = 24; width = 912; height = 336; scale = 1 }
+  }
 } finally { Cdp-Close }
 
 Section 'source'

@@ -2,7 +2,7 @@
 // It runs irdash's real Sdk pretend-session pump, IbtReplay and Server on a test port (never 8199) over a throw-away www folder:
 //   1. the session YAML is parsed once per SessionVersion (200 frames, then a version bump), and what one parse costs
 //   2. Sdk.Session from the 12 Nov YAML: drivers by CarIdx, Peter's row, the pace car, the incident limit, the tank
-//   3. /stream?set=race: exactly the 35 keys (28 + 7 for 1000x R1), arrays, 15 frames a second; ?vars= as before
+//   3. /stream?set=race: exactly the 36 keys (28 + 7 for 1000x R1 + PlayerCarTowTime for R9), arrays, 15 frames a second; ?vars= as before
 //   4. the race state part: null out of a session, every contract name, at most 4 changes a second at 20x
 // Nothing here starts the SDK reader (no shared memory), touches iRacing, the deck or the live irdash.
 //   sdkreader.exe <port> <www dir> <race-12nov.ibt>
@@ -185,7 +185,7 @@ namespace IRDash
             List<string> missing = new List<string>(), extra = new List<string>();
             foreach (string n in Sdk.RaceSet) if (!keys.Contains(n)) missing.Add(n);
             foreach (string k in keys) if (Array.IndexOf(Sdk.RaceSet, k) < 0) extra.Add(k);
-            Ok("exactly the 35 keys on the wire (" + keys.Count + "; a channel the file lacks is null): missing [" + string.Join(" ", missing.ToArray()) + "], extra [" + string.Join(" ", extra.ToArray()) + "]", keys.Count == 35 && missing.Count == 0 && extra.Count == 0 && Sdk.RaceSet.Length == 35, "");
+            Ok("exactly the 36 keys on the wire (" + keys.Count + "; a channel the file lacks is null): missing [" + string.Join(" ", missing.ToArray()) + "], extra [" + string.Join(" ", extra.ToArray()) + "]", keys.Count == 36 && missing.Count == 0 && extra.Count == 0 && Sdk.RaceSet.Length == 36, "");
             bool arrays = true; string badArr = "";
             foreach (string n in Sdk.RaceSet)
                 if (n.StartsWith("CarIdx")) { object[] arr = vals != null && vals.ContainsKey(n) ? vals[n] as object[] : null; if (arr == null || arr.Length != 64) { arrays = false; badArr += n + " "; } }
@@ -201,7 +201,7 @@ namespace IRDash
             Ok("?vars= as before: only the asked names that exist (no null for a missing one), and the raw YAML event once", ov != null && ov.Count == 3 && ov.ContainsKey("Speed") && !ov.ContainsKey("NoSuchVar") && old.FindAll(delegate (string[] e) { return e[1] == "session"; }).Count == 1, ov == null ? "none" : string.Join(",", new List<string>(ov.Keys).ToArray()));
             List<string[]> both = Listen("/stream?set=race&vars=Speed", 800);
             Dictionary<string, object> bv = both.FindAll(delegate (string[] e) { return e[1] == "message"; }).Count > 0 ? Sub(Obj(both.FindAll(delegate (string[] e) { return e[1] == "message"; })[0][2]), "v") : null;
-            Ok("set=race wins over vars= (still exactly the 35)", bv != null && bv.Count == 35 && !bv.ContainsKey("Speed"), "");
+            Ok("set=race wins over vars= (still exactly the 36)", bv != null && bv.Count == 36 && !bv.ContainsKey("Speed"), "");
 
             Console.WriteLine("Section 3b. the stream's beat after a stall (no frames for 1.5 s)");
             Thread stall = new Thread(delegate () { Thread.Sleep(1000); Sdk.FakePumpMs = 1500; Thread.Sleep(1300); Sdk.FakePumpMs = 16; });

@@ -67,7 +67,7 @@ namespace IRDash
             }
         }
 
-        // ---- W2-1: the race screen's one channel set (PLAN 4.2, zones A-E, + 4 from the race page review, + 7 for 1000x R1 = 35): /stream?set=race sends exactly these, at 15 Hz ----
+        // ---- W2-1: the race screen's one channel set (PLAN 4.2, zones A-E, + 4 from the race page review, + 7 for 1000x R1, + 1 for R9 = 36): /stream?set=race sends exactly these, at 15 Hz ----
         public static readonly string[] RaceSet = {
             "CarIdxPosition", "CarIdxClassPosition", "CarIdxF2Time", "CarIdxLapDistPct", "CarIdxEstTime", "CarIdxOnPitRoad", "CarIdxClass",
             "CarIdxLap", "Lap", "LapCompleted", "SessionLapsRemainEx", "SessionTimeRemain", "SessionTime", "PlayerCarMyIncidentCount",
@@ -75,7 +75,8 @@ namespace IRDash
             "OnPitRoad", "PlayerCarIdx", "IsOnTrack",
             "IsReplayPlaying", "SessionNum", "DisplayUnits", "EngineWarnings",      // the race page review: replay gate, session, units, pit limiter
             "CarIdxLastLapTime", "CarIdxBestLapTime", "CarIdxLapCompleted", "CarIdxTrackSurface",      // 1000x R1 (PLAN section 3): last/best per car, laps
-            "LapCurrentLapTime", "LapDeltaToSessionBestLap", "LapDeltaToSessionBestLap_OK" };          // down, status chips, the running lap clock, the split
+            "LapCurrentLapTime", "LapDeltaToSessionBestLap", "LapDeltaToSessionBestLap_OK",            // down, status chips, the running lap clock, the split
+            "PlayerCarTowTime" };                                                                     // R9 (findings-pass-4 item 12): TOW 1:12 counting down
         // the names a stream asked for: ?set=race wins over ?vars= (exactly the 24, nothing else); null = unknown set
         public static string[] SetNames(string set) { return set == "race" ? RaceSet : null; }
 
