@@ -1,4 +1,4 @@
-# units-source-test.ps1 - offline: ONE units source (C1, audit item 14). irdash's DisplayUnits (statebuilder.cs) decides
+﻿# units-source-test.ps1 - offline: ONE units source (C1, audit item 14). irdash's DisplayUnits (statebuilder.cs) decides
 # mph/km/h, °F/°C, gallons/litres, miles/km: iRacing's own DisplayUnits once the sim has said it, else irdash.ini units=,
 # default imperial (Peter). Checks the rule itself (compiled with Windows' csc) and that every place that picks units reads it.
 #   powershell -ExecutionPolicy Bypass -File tests\units-source-test.ps1
@@ -60,7 +60,7 @@ Check 'v2 core.js: the state push''s health.units sets Units' ($core -match "st\
 Check 'data.js keeps this browser''s copy of health.units' ((Src 'dash\www\app\lib\data.js') -match "m\.health\.units === 'metric' \? 'true' : 'false'")
 $wb = Src 'dash\www\v2\workbench.js'
 Check 'workbench: mph unless metric is known; temperatures follow it' ($wb -match "localStorage\.getItem\('irdash-units'\)\) !== true" -and $wb -notmatch "toFixed\(0\) \+ ' °C'\);")
-Check 'coach.js: distance, top speed and fuel follow the coach''s units' ((Src 'dash\www\v2\coach.js') -match "C\.units === 'metric'")
+Check 'coach.js is gone (D2 deleted the coach page; its units rule went with it)' (-not (Test-Path (Join-Path $root 'dash\www\v2\coach.js')))
 
 Section '4. the race screen keeps its gallons and litres from state.race.units'
 $rj = Src 'dash\www\app\pages\race.js'
