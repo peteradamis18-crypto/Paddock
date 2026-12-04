@@ -7,7 +7,9 @@
 #      problem): one gold fill at most (none when the button cannot be pressed), no text under 24 px, the zones where PLAN 4.1 puts
 #      them and not overlapping, never a banner from HOME (the shell owns them), his series only
 #   2. countdown maths against a fixed clock: the 24 h boundary, the 30-minute ring, local time
-#   3. the one button: RIG ON / DRIVE / START; the DRIVE-his-last-car flow (H1): mdpick, then MY DRIVE's pushed phases as two-word steps
+#   H2 (1000x polish): the countdown hero inside the hour, DRIVE (his race's car) or DRIVE AGAIN from irdash's pick (state.mydrive.pick),
+#      MY RACES rows that lead with Fmt.result and open REVIEW for their race, no LAST RACE, RIG READY n/n or the fault in words
+#   3. the one button: RIG ON / DRIVE / DRIVE AGAIN / START; the DRIVE flow: one mddrive (H2), then MY DRIVE's pushed phases as two-word steps
 #      on the button (no /mydrive poll), a failure names its step in red and the button says RETRY; each step's watchdog
 #   H1 also: the result tile after a race (finish, places gained, incidents, iR, best lap vs PB; a new PB; no result yet) and "PB" under
 #      the next race (his best in that car at that track)
@@ -55,10 +57,6 @@ function Page([string]$name, [string]$state, [string]$run) {
   return 'file:///' + ("$tmp\app\$name.html" -replace '\\', '/')
 }
 
-# the id MY DRIVE gives a recent drive: FNV-1a of the lower-case "car|track", prefixed r (computed here, not by the page)
-$x = [uint32]2166136261
-foreach ($c in 'toyota gr86|road atlanta'.ToCharArray()) { $x = $x -bxor [uint32][int]$c; $x = [uint32](([uint64]$x * 16777619) % 4294967296) }
-$rid = 'r' + $x.ToString('x8')
 
 # ---------------- the behaviour test (one page; every state is a fresh mount, as the shell does it) ----------------
 $run = @'
@@ -78,10 +76,13 @@ window.__run = async () => {
   const spill = s => { const z = q(s).getBoundingClientRect(); return [...q(s).querySelectorAll('*')].filter(e => vis(e)).filter(e => { const r = e.getBoundingClientRect(); return r.left < z.left - 1 || r.right > z.right + 1 || r.top < z.top - 1 || r.bottom > z.bottom + 1; }).map(e => e.className || e.tagName); };
   const sends = () => window.__req.filter(u => u.indexOf('/api/do') === 0 || u === '/mydrive');
   const one = () => q('.rig .one');
+  const label = () => [...one().childNodes].filter(x => x.nodeType === 3).map(x => x.textContent).join('').trim();
+  const LOSS = (() => { const p = document.createElement('i'); p.style.color = 'var(--loss)'; document.body.appendChild(p); const c = getComputedStyle(p).color; p.remove(); return c; })();
   const lastSet = () => { const c = window.__clockCalls().filter(x => x[0] === 'set'); return c.length ? c[c.length - 1][1] : null; };
   const allRows = () => [window.__fx.official.next].concat(...window.__fx.official.days.map(d => d.rows));
   const hisOf = series => allRows().some(r => r.series === series && r.his);
-  const shownSeries = () => [...document.querySelectorAll('#page .now .nx')].map(e => (allRows().find(r => String(Date.parse(r.t)) === e.dataset.t && (e.textContent.indexOf(r.series) >= 0 || (r.tiny && e.textContent.indexOf(r.tiny) >= 0))) || {}).series || '?');
+  // H2: the hero shows the series without its sponsor, and a later start of the same series at the same track only its time
+  const shownSeries = () => [...document.querySelectorAll('#page .now .nx')].map(e => (allRows().find(r => String(Date.parse(r.t)) === e.dataset.t && (e.classList.contains('rep') || e.textContent.indexOf(F.seriesShort(r.series)) >= 0 || (r.tiny && e.textContent.indexOf(r.tiny) >= 0))) || {}).series || '?');
   const mem = () => JSON.parse(sessionStorage.getItem('paddock.home') || '{}');
   const push = (parts) => window.__emit('state', window.data.state, parts || { rig: true });
   const use = async (name, extra) => {
@@ -95,12 +96,16 @@ window.__run = async () => {
   const clock = await import('./lib/clock.js'); window.__clockCalls = () => clock.Clock.calls;
 
   // ---------------- 1. the states ----------------
-  for (const st of ['rig-off', 'rig-on-idle', 'race-soon', 'session-garage', 'offline', 'kids', 'after-drive', 'after-race-pb', 'after-race-noresult', 'after-practice', 'rig-problem', 'pb-here', 'drive-loading', 'drive-failed']) {
+  for (const st of ['rig-off', 'rig-on-idle', 'race-soon', 'session-garage', 'offline', 'kids', 'after-drive', 'after-race-pb', 'after-race-noresult', 'after-practice', 'rig-problem', 'pb-here', 'drive-loading', 'drive-failed', 'race-owned', 'race-notowned', 'flag-lights-off']) {
     await use(st);
     if (/^drive-/.test(st)) await sleep(1500);        // the press and MY DRIVE's pushes (states.js __drive)
     const g = golds(), pressable = !['offline', 'kids'].includes(st);
     ok('1. ' + st + ': ' + (pressable ? 'exactly one gold fill (the one button)' : 'no gold fill (the button cannot be pressed)'), pressable ? g.length === 1 && g[0] === one() : g.length === 0, g.map(e => e.className).join(','));
     const sm = small(); ok('1. ' + st + ': no text under 24 px', sm.length === 0, sm.join('; '));
+    // H2 copy: numbers and labels, never sentences (the Doctor's own words, data-copy="doctor", are its lint's business)
+    const words = [...document.querySelectorAll('#page *')].filter(e => vis(e) && !e.closest('[data-copy]')).flatMap(e => [...e.childNodes].filter(n => n.nodeType === 3 && n.textContent.trim()).map(n => n.textContent.trim()));
+    const prose = words.filter(w => /[a-z]\.(\s|$)|\b(you|your|please|will|press)\b/i.test(w) || w.split(/\s+/).filter(x => /[A-Za-z0-9]/.test(x)).length > 5);
+    ok('1. ' + st + ': no sentence on HOME (no full stop, no "you / please / press", nothing over 5 words)', prose.length === 0, prose.join(' | '));
     const Z = { now: box('.now'), dial: box('.dial'), mine: box('.mine'), rig: box('.rig') }, names = Object.keys(Z);
     const hits = []; for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) if (meet(Z[names[i]], Z[names[j]])) hits.push(names[i] + '/' + names[j]);
     ok('1. ' + st + ': the four zones do not overlap', hits.length === 0, hits.join(','));
@@ -109,36 +114,52 @@ window.__run = async () => {
     ok('1. ' + st + ': the Mazda Cup (a car he has driven, not his series) is never shown', !/Mazda/.test(txt('.now')));
     if (st === 'rig-on-idle') {
       ok('1. zones at PLAN 4.1: clock 600-1320 x 120-840, NOW 96-560, MY RACES 1360-1824, RIG 96-1824 x 900-1000', JSON.stringify(Z) === JSON.stringify({ now: { l: 96, t: 120, r: 560, b: 840 }, dial: { l: 600, t: 120, r: 1320, b: 840 }, mine: { l: 1360, t: 120, r: 1824, b: 840 }, rig: { l: 96, t: 900, r: 1824, b: 1000 } }), JSON.stringify(Z));
-      const last = window.__fx.home.last;
-      ok('1. rig on, idle: the button is DRIVE with his last car and track under it, pressable', /^Drive/.test(one().textContent) && one().textContent.indexOf(last.car) > 0 && one().textContent.indexOf(last.track) > 0 && !one().disabled, one().textContent);
-      ok('1. rig on, idle: "Rig ready" in green with the four things it checked; green dot', /^Rig ready/.test(txt('.rig .line')) && ['iRacing', 'deck', 'spotter', 'overlays'].every(w => txt('.rig .line').indexOf(w) > 0) && q('.rig .dot').className === 'dot' && getComputedStyle(q('.rig .line .ok')).color !== getComputedStyle(q('.rig .line .w')).color, txt('.rig .line'));
+      const pk = window.__fx.state.mydrive.pick;
+      ok('1. H2 rig on, idle (no race within the hour): DRIVE AGAIN with irdash\'s pick (his last car and track) short under it: GR86 · Road Atlanta', /^Drive again/.test(one().textContent) && txt('.rig .one span') === 'GR86' + DOT + 'Road Atlanta' && one().dataset.car === pk.car && one().dataset.mode === 'again' && !one().disabled, one().textContent);
+      ok('1. H2 rig on, idle: RIG READY and how many it checked (4/4 here), no app list; green dot; the words in --ink', txt('.rig .line') === 'Rig ready 4/4' && q('.rig .dot').className === 'dot' && getComputedStyle(q('.rig .line .ok')).color === getComputedStyle(document.body).color && getComputedStyle(q('.rig .line .ok')).textTransform === 'uppercase', txt('.rig .line'));
       ok('1. a doctor warning (frame rate) does not nag on HOME; no FIX IT', !vis(q('.rig .fix')));
       ok('1. the clock is mounted at 720 px in the centre zone', window.__clockCalls().some(c => c[0] === 'mount' && c[1].size === 720) && q('.dial canvas') !== null);
       const nt = Date.parse(window.__fx.official.next.t);
-      ok('1. NEXT RACE: the server\'s next race large, at its local start time; the readout is its countdown; no ring yet', txt('.now .nx.big .s') === window.__fx.official.next.series && txt('.now .nx.big .t') === M.localTime(nt) && lastSet() && lastSet().readout === M.countdown(nt, window.__now).readout && lastSet().readout !== null && lastSet().ring === null, txt('.now .nx.big') + ' / ' + JSON.stringify(lastSet()));
+      ok('1. H2 NEXT: one label line (NEXT · TODAY); the server\'s next race large at its local start time, its series without the sponsor; no countdown hero (90 min away), the clock has no readout and no ring', txt('.now .lbl') === 'Next' + DOT + 'Today' && txt('.now .nx.big .s') === F.seriesShort(window.__fx.official.next.series) && !/ by /.test(txt('.now')) && txt('.now .nx.big .t') === M.localTime(nt) && !q('.now .nx.big.cd') && lastSet() && lastSet().readout === null && lastSet().ring === null, txt('.now .lbl') + ' / ' + txt('.now .nx.big') + ' / ' + JSON.stringify(lastSet()));
       const rows = [...document.querySelectorAll('#page .now .nx')], ts = rows.map(r => +r.dataset.t), ser = shownSeries();
       ok('1. NEXT RACE: at most 4 rows, in time order, every one a series irdash marks "his" (' + ser.join(', ') + ')', rows.length >= 2 && rows.length <= 4 && ts.every((t, i) => !i || ts[i - 1] <= t) && ser.every(hisOf), ser.join(', '));
       ok('1. the next one is 96 px, the others 36 px', getComputedStyle(q('.now .nx.big .t')).fontSize === '96px' && rows.filter(r => !r.classList.contains('big')).every(r => getComputedStyle(r.querySelector('.t')).fontSize === '36px'));
       const mr = [...document.querySelectorAll('#page .mine .mr')], lib = window.__fx.library.races;
       ok('1. MY RACES: his last three drives, newest first', mr.length === 3 && mr.map(r => r.dataset.id).join() === lib.slice(0, 3).map(r => r.id).join(), mr.map(r => r.dataset.id).join());
-      ok('1. MY RACES: a race with a known finish shows it (' + M.place(lib[0]) + '), a practice says so with its laps, an unknown result says Race', mr[0].textContent.indexOf(M.place(lib[0])) > 0 && mr[1].textContent.indexOf(F.sessionName(lib[1].type)) > 0 && mr[1].textContent.indexOf(lib[1].laps + ' laps') > 0 && /Race$/.test(mr[2].textContent.trim()), mr.map(r => r.textContent).join(' | '));
-      ok('1. MY RACES rows are 36 px (track) and 24 px (date and result)', getComputedStyle(mr[0].querySelector('.s')).fontSize === '36px' && getComputedStyle(mr[0].querySelector('.d')).fontSize === '24px');
-      ok('1. LAST RACE is a 64 px button, not gold, and opens REVIEW', vis(q('.last')) && q('.last').offsetHeight === 64 && getComputedStyle(q('.last')).backgroundColor !== GOLD && (q('.last').click(), window.__go.join() === 'review'), q('.last').offsetHeight + ' ' + window.__go.join());
+      const res = e => e.querySelector('.res').textContent.replace(/\s+/g, ' ').trim();
+      ok('1. H2 MY RACES: the result leads (Fmt.result: ' + F.resultText({ finish: lib[0].finish, field: lib[0].field, start: lib[0].start }) + '), a practice says PRACTICE and its laps, an unknown result says RACE', res(mr[0]) === 'P4/19▲3' && res(mr[1]) === 'Practice' + lib[1].laps + ' laps' && res(mr[2]) === 'Race', mr.map(res).join(' | '));
+      ok('1. H2 MY RACES: P 56 px --ink, /19 36 px --ink-2, ▲3 36 px --gain; the short track and the time 24 px under it', getComputedStyle(mr[0].querySelector('.pos')).fontSize === '56px' && getComputedStyle(mr[0].querySelector('.of')).fontSize === '36px' && getComputedStyle(mr[0].querySelector('.up')).fontSize === '36px' && getComputedStyle(mr[0].querySelector('.d')).fontSize === '24px' && txt('.mine .mr .d') === F.trackShort(lib[0].track) + DOT + M.localDay(lib[0].startMs, window.__now).split(' ')[0] + ' ' + M.localTime(lib[0].startMs), txt('.mine .mr .d'));
+      ok('1. H2 MY RACES rows are buttons at least 112 px tall, 16 px apart, no gold', mr.every(r => r.tagName === 'BUTTON' && r.offsetHeight >= 112 && getComputedStyle(r).backgroundColor !== GOLD) && Math.round(mr[1].getBoundingClientRect().top - mr[0].getBoundingClientRect().bottom) === 16, mr.map(r => r.offsetHeight).join(','));
+      ok('1. H2 no LAST RACE button any more', !q('.last') && ![...document.querySelectorAll('#page button')].some(b => /last race/i.test(b.textContent)));
+      window.__go.length = 0; mr[1].click(); mr[0].click();
+      ok('1. H2 a row opens REVIEW for that race (its start time, as RACES does)', window.__go.join() === 'review@' + lib[1].startMs + ',review@' + lib[0].startMs, window.__go.join());
       ok('1. the one button is 240 x 96 or wider, gold', one().offsetHeight === 96 && one().offsetWidth >= 240 && getComputedStyle(one()).backgroundColor === GOLD, one().offsetWidth + 'x' + one().offsetHeight);
     }
-    if (st === 'rig-off') ok('1. rig off: RIG ON, a red dot, and the line points at it', /^Rig on/.test(one().textContent) && /RIG ON/.test(txt('.rig .line')) && q('.rig .dot').className === 'dot bad', one().textContent + ' / ' + txt('.rig .line'));
+    if (st === 'rig-off') ok('1. rig off: RIG ON, a red dot, and RIG OFF on the line', /^Rig on/.test(one().textContent) && txt('.rig .line') === 'Rig off' && q('.rig .dot').className === 'dot bad', one().textContent + ' / ' + txt('.rig .line'));
     if (st === 'race-soon') {
       const nt = Date.parse(window.__fx.official.next.t), s = lastSet();
-      ok('1. race within 30 min: the ring closes (754 s left = 0.581) and the centre readout counts', s && Math.abs(s.ring - (1 - 754 / 1800)) < 0.002 && s.readout === M.countdown(nt, window.__now).readout, JSON.stringify(s));
-      ok('1. race within 30 min: the countdown shows once (centre); the left row keeps the start time', txt('.now .nx.big .t') === M.localTime(nt) && !/\bin \d|\d:\d\d:\d\d/.test(txt('.now')), txt('.now .nx.big .t'));
+      ok('1. race within 30 min: the ring closes (754 s left = 0.581); the dial has no readout (H2)', s && Math.abs(s.ring - (1 - 754 / 1800)) < 0.002 && s.readout === null, JSON.stringify(s));
+      ok('1. H2 race within the hour: the left hero is the countdown (GREEN FLAG IN, 12:34 at 96 px, 600); its start time a label line under it', txt('.now .lbl') === 'Green flag in' && txt('.now .nx.big .v') === '12:34' && getComputedStyle(q('.now .nx.big .v')).fontSize === '96px' && getComputedStyle(q('.now .nx.big .v')).fontWeight === '600' && txt('.now .nx.big .when') === 'Today ' + M.localTime(nt) && !/\d:\d\d:\d\d/.test(txt('.now')), txt('.now .lbl') + ' / ' + txt('.now .nx.big'));
       window.__now += 4000; await sleep(1100);
-      ok('1. a second later the readout moves with the clock', lastSet().readout === M.countdown(nt, window.__now).readout, JSON.stringify(lastSet()));
+      ok('1. a second later the hero moves with the clock (12:30), nothing redrawn but its number', txt('.now .nx.big .v') === M.countdown(nt, window.__now).hero && txt('.now .nx.big .v') === '12:30', txt('.now .nx.big .v'));
       window.__now += 760000; await sleep(1100);
       const up = allRows().filter(r => r.his && Date.parse(r.t) > window.__now).sort((a, b) => Date.parse(a.t) - Date.parse(b.t))[0];
-      ok('1. once it has started its row fades and the next of his races takes over (row, readout)', q('.now .nx[data-t="' + nt + '"]').classList.contains('past') && txt('.now .nx.big .s') === up.series && lastSet().readout === M.countdown(Date.parse(up.t), window.__now).readout, txt('.now .nx.big') + ' ' + JSON.stringify(lastSet()));
+      ok('1. once it has started its row fades and the next of his races takes over (row, countdown hero)', q('.now .nx[data-t="' + nt + '"]').classList.contains('past') && txt('.now .nx.big .s') === F.seriesShort(up.series) && txt('.now .nx.big .v') === M.countdown(Date.parse(up.t), window.__now).hero, txt('.now .nx.big') + ' ' + JSON.stringify(lastSet()));
+    }
+    if (st === 'race-owned' || st === 'race-notowned') {
+      const n = window.__fx.official.next, nt = Date.parse(n.t);
+      ok('1. H2 ' + st + ': 55 minutes before: GREEN FLAG IN 55:00, TODAY ' + M.localTime(nt) + ' under it; the clock keeps the ring off (over 30 min) and has no readout', txt('.now .lbl') === 'Green flag in' && txt('.now .nx.big .v') === '55:00' && txt('.now .nx.big .when') === 'Today ' + M.localTime(nt) && lastSet().readout === null && lastSet().ring === null, txt('.now') + ' ' + JSON.stringify(lastSet()));
+      if (st === 'race-owned') ok('1. H2 a race he owns: the button is DRIVE with the race\'s car and track short under it (' + F.carShort(n.car) + DOT + F.trackShort(n.track) + '), 28 characters at most', label() === 'Drive' && txt('.rig .one span') === F.carShort(n.car) + DOT + F.trackShort(n.track) && txt('.rig .one span').length <= 28 && one().dataset.mode === 'race' && one().dataset.car === n.car, one().textContent);
+      else ok('1. H2 a race he does not own: the button is DRIVE AGAIN with his last car and track (GR86 · Road Atlanta)', label() === 'Drive again' && txt('.rig .one span') === 'GR86' + DOT + 'Road Atlanta' && one().dataset.mode === 'again', one().textContent);
+      window.__req.length = 0; one().click(); await sleep(50);
+      ok('1. H2 ' + st + ': the press is one call, mddrive (irdash decides; the deck\'s DRIVE key asks the same pick)', sends().join(' ') === '/api/do?c=mddrive', sends().join(' '));
+      ok('1. H2 the hero\'s second line: the short track, and the car only where the series does not name it', txt('.now .nx.big .d') === F.trackShort(n.track) + DOT + F.carShort(n.car), txt('.now .nx.big .d'));
+    }
+    if (st === 'flag-lights-off') {
+      ok('1. H2 a fault: FLAG LIGHTS OFF in the loss colour (caps), a red dot, FIX IT 72 px, outlined, not gold', txt('.rig .line') === 'Flag lights off' && getComputedStyle(q('.rig .line .bad')).color === LOSS && getComputedStyle(q('.rig .line .bad')).textTransform === 'uppercase' && q('.rig .dot').className === 'dot bad' && vis(q('.rig .fix')) && q('.rig .fix').offsetHeight >= 72 && getComputedStyle(q('.rig .fix')).backgroundColor !== GOLD, txt('.rig .line'));
     }
     if (st === 'session-garage') {
-      ok('1. session loaded: NOW with the session type, the track and his car', txt('.now .lbl') === 'Now' && txt('.now .nx .t') === F.sessionName('Race') && /Road Atlanta/.test(txt('.now')) && /Toyota GR86/.test(txt('.now')), txt('.now'));
+      ok('1. session loaded: NOW with the session type, the track and his car (short)', txt('.now .lbl') === 'Now' && txt('.now .nx .t') === F.sessionName('Race') && /Road Atlanta/.test(txt('.now')) && /GR86/.test(txt('.now')), txt('.now'));
       ok('1. session loaded: the series only because one of his races (the GR Cup) starts at this track within the hour', /Toyota GR Cup/.test(txt('.now')), txt('.now'));
       ok('1. session loaded: "loaded at" the moment the session was loaded (14:00 UTC, local ' + M.localTime(Date.parse('2026-11-14T14:00:00Z')) + ')', txt('.now .since').indexOf(M.localTime(Date.parse('2026-11-14T14:00:00Z'))) > 0, txt('.now .since'));
       ok('1. session loaded: no NEXT GREEN FLAG and no ring on the clock', lastSet() && lastSet().readout === null && lastSet().ring === null, JSON.stringify(lastSet()));
@@ -161,27 +182,27 @@ window.__run = async () => {
     }
     if (st === 'after-drive') {
       const a = window.__fx.library.races[0];
-      const tile = 'kind ' + txt('.after .tl') + ' | ' + txt('.after .pos') + ' ' + txt('.after .of') + ' ' + txt('.after .gain') + ' | ' + txt('.after .inc') + ' ' + txt('.after .ir') + ' | ' + txt('.after .best') + ' ' + txt('.after .pbref');
-      ok('1. after a race: the result tile: RACE, P3 of 19, +6 (green), 2x, iR +18 (green), 1:33.512 against PB 1:33.012, REVIEW (' + tile + ')',
-        vis(q('.after')) && tile === 'kind Race | P3 of 19 +6 | 2x iR+18 | 1:33.512 PB 1:33.012' && q('.after .gain').classList.contains('up') && q('.after .ir').classList.contains('up') && !q('.after .best').classList.contains('pb') && /review/i.test(txt('.after button')), tile);
-      ok('1. after a race: the finish is the 96 px number, the rest 36 px or 24 px', getComputedStyle(q('.after .pos')).fontSize === '96px' && getComputedStyle(q('.after .gain')).fontSize === '36px' && getComputedStyle(q('.after .best')).fontSize === '36px', getComputedStyle(q('.after .pos')).fontSize);
+      const tile = 'kind ' + txt('.after .tl') + ' | ' + txt('.after .pos') + ' ' + txt('.after .tp .of') + ' ' + txt('.after .tp .up') + ' | ' + txt('.after .inc') + ' ' + txt('.after .ir') + ' | ' + txt('.after .best') + ' ' + txt('.after .pbref');
+      ok('1. after a race: the result tile in Fmt.result\'s form: RACE, P3 /19 ▲6 (green), 2x, iR +18 (green), 1:33.512 against PB 1:33.012, REVIEW (' + tile + ')',
+        vis(q('.after')) && tile === 'kind Race | P3 /19 ▲6 | 2x iR+18 | 1:33.512 PB 1:33.012' && q('.after .ir').classList.contains('up') && !q('.after .best').classList.contains('pb') && /review/i.test(txt('.after button')), tile);
+      ok('1. after a race: the finish is the 96 px number, the rest 36 px or 24 px', getComputedStyle(q('.after .pos')).fontSize === '96px' && getComputedStyle(q('.after .tp .up')).fontSize === '36px' && getComputedStyle(q('.after .best')).fontSize === '36px', getComputedStyle(q('.after .pos')).fontSize);
       ok('1. after a race: no sentence and no file size in the tile', !/\bGB\b|\bMB\b|\.\s/.test(txt('.after')) && txt('.after').split(/\s+/).length <= 14, txt('.after'));
-      ok('1. after a drive: LAST RACE steps aside; MY RACES does not repeat the card\'s race (two rows, the older ones)', !vis(q('.last')) && [...document.querySelectorAll('#page .mine .mr')].map(r => r.dataset.id).join() === window.__fx.library.races.slice(1, 3).map(r => r.id).join());
+      ok('1. after a drive: MY RACES does not repeat the card\'s race (two rows, the older ones)', [...document.querySelectorAll('#page .mine .mr')].map(r => r.dataset.id).join() === window.__fx.library.races.slice(1, 3).map(r => r.id).join());
       q('.after button').click();
-      ok('1. REVIEW opens REVIEW', window.__go.join() === 'review', window.__go.join());
+      ok('1. REVIEW opens REVIEW for this race (its start time)', window.__go.join() === 'review@' + a.startMs, window.__go.join());
       ok('1. the card\'s start is kept in sessionStorage (the drive appeared now)', mem().newestId === a.id && mem().newestAt === window.__now, JSON.stringify(mem()));
       window.__unmount(); M.Mem.reset(); window.__mount(); await sleep(300);
       ok('1. a reload (unmount, mount from sessionStorage) keeps the card', vis(q('.after')));
       window.__now += 11 * 60000; await sleep(1100);
-      ok('1. ten minutes later the card goes by itself', !vis(q('.after')) && vis(q('.last')));
+      ok('1. ten minutes later the card goes by itself (three rows again)', !vis(q('.after')) && document.querySelectorAll('#page .mine .mr').length === 3);
     }
     if (st === 'after-practice') { const a = window.__fx.library.races[0]; ok('1. after a practice: PRACTICE, 14 laps, 1x, ' + F.lap(a.best) + ' against PB 1:33.012, no finish', txt('.after .tl') === 'Practice' && txt('.after .tc') === '14 laps1x' && txt('.after .best') === F.lap(a.best) && txt('.after .pbref') === 'PB 1:33.012' && !q('.after .pos'), txt('.after')); }
     if (st === 'after-race-pb') {
-      ok('1. a race that set a new PB: P4 of 22, −2 in red, 0x, no iR, 1:32.875 in green with PB', txt('.after .pos') === 'P4' && txt('.after .of') === 'of 22' && txt('.after .gain') === '−2' && q('.after .gain').classList.contains('down') && txt('.after .inc') === '0x' && !q('.after .ir') && txt('.after .best') === '1:32.875' && q('.after .best').classList.contains('pb') && txt('.after .pbtag') === 'PB' && !q('.after .pbref'), txt('.after'));
-      ok('1. places lost are drawn red (the loss colour)', getComputedStyle(q('.after .gain')).color === (() => { const p = document.createElement('i'); p.style.color = 'var(--loss)'; document.body.appendChild(p); const c = getComputedStyle(p).color; p.remove(); return c; })(), getComputedStyle(q('.after .gain')).color);
+      ok('1. a race that set a new PB: P4 /22, ▼2 in red, 0x, no iR, 1:32.875 in green with PB', txt('.after .pos') === 'P4' && txt('.after .tp .of') === '/22' && txt('.after .tp .down') === '▼2' && txt('.after .inc') === '0x' && !q('.after .ir') && txt('.after .best') === '1:32.875' && q('.after .best').classList.contains('pb') && txt('.after .pbtag') === 'PB' && !q('.after .pbref'), txt('.after'));
+      ok('1. places lost are drawn red (the loss colour)', getComputedStyle(q('.after .tp .down')).color === LOSS, getComputedStyle(q('.after .tp .down')).color);
       ok('1. the new PB is green (the gain colour), the old best is not', getComputedStyle(q('.after .best')).color === (() => { const p = document.createElement('i'); p.style.color = 'var(--gain)'; document.body.appendChild(p); const c = getComputedStyle(p).color; p.remove(); return c; })());
     }
-    if (st === 'after-race-noresult') ok('1. a race with no result yet: P– and nothing made up (no places gained, no incidents, no iR); the lap against the PB', txt('.after .pos') === 'P–' && !q('.after .of') && !q('.after .gain') && !q('.after .inc') && !q('.after .ir') && txt('.after .best') === '1:33.900' && txt('.after .pbref') === 'PB 1:33.012', txt('.after'));
+    if (st === 'after-race-noresult') ok('1. a race with no result yet: P– and nothing made up (no places gained, no incidents, no iR); the lap against the PB', txt('.after .pos') === 'P–' && !q('.after .tp .of') && !q('.after .tp .up, .after .tp .down, .after .tp .same') && !q('.after .inc') && !q('.after .ir') && txt('.after .best') === '1:33.900' && txt('.after .pbref') === 'PB 1:33.012', txt('.after'));
     if (st === 'pb-here') {
       const n = window.__fx.official.next;
       ok('1. your best here: the next race shows his PB in that car at that track (PB 1:41.234), not another car\'s or another track\'s', txt('.now .nx.big .pb') === 'PB 1:41.234', txt('.now .nx.big') + ' / ' + n.car + ' @ ' + n.track);
@@ -195,11 +216,14 @@ window.__run = async () => {
     if (st === 'drive-loading') ok('1. DRIVE mid-way: the gold button says LOADING, cannot be pressed, no failure line', txt('.rig .one') === 'Loading' && one().disabled && !vis(q('.rig .fail')), txt('.rig'));
     if (st === 'drive-failed') ok('1. DRIVE failed while loading: FAILED · LOADING beside the button, which says RETRY and can be pressed', txt('.rig .fail') === 'Failed' + DOT + 'Loading' && vis(q('.rig .fail')) && /^Retry/.test(one().textContent) && !one().disabled, txt('.rig'));
     if (st === 'rig-problem') {
-      ok('1. a rig problem: the doctor\'s sentence, a red dot and FIX IT (outlined, not gold)', txt('.rig .line') === window.data.state.doctor.items.find(i => i.state === 'bad').detail && q('.rig .dot').className === 'dot bad' && vis(q('.rig .fix')) && getComputedStyle(q('.rig .fix')).backgroundColor !== GOLD, txt('.rig .line'));
+      ok('1. a rig problem: its name and the state in words (OVERLAYS OFF, no sentence), a red dot and FIX IT (outlined, not gold)', txt('.rig .line') === 'Overlays off' && q('.rig .dot').className === 'dot bad' && vis(q('.rig .fix')) && getComputedStyle(q('.rig .fix')).backgroundColor !== GOLD, txt('.rig .line'));
+      window.data.state.health.apps.find(a => a.id === 'overlays').state = 'ok'; push({ health: true }); await sleep(50);
+      ok('1. H2 a fault only the Doctor sees: its name in words, FIX IT', txt('.rig .line') === window.data.state.doctor.items.find(i => i.state === 'bad').name && vis(q('.rig .fix')), txt('.rig .line'));
+      window.data.state.health.apps.find(a => a.id === 'overlays').state = 'off';
       window.__req.length = 0; q('.rig .fix').click(); await sleep(50); q('.rig .fix').click(); await sleep(50);
       ok('1. FIX IT asks the doctor once, the way that does not put the old list on screen (doctorcheck)', sends().join(' ') === '/api/do?c=doctorcheck', sends().join(' '));
       window.data.state.doctor.running = true; push({ doctor: true }); await sleep(50);
-      ok('1. while the doctor runs: "Checking the rig", FIX IT shown but not pressable', /^Checking the rig/.test(txt('.rig .line')) && vis(q('.rig .fix')) && q('.rig .fix').disabled, txt('.rig .line'));
+      ok('1. while the doctor runs: CHECKING, FIX IT shown but not pressable', /^Checking$/.test(txt('.rig .line')) && vis(q('.rig .fix')) && q('.rig .fix').disabled, txt('.rig .line'));
       window.data.state.doctor.running = false; window.data.state.doctor.items = window.data.state.doctor.items.filter(i => i.state !== 'bad');
       window.data.state.health.apps.find(a => a.id === 'overlays').state = 'ok'; window.data.state.doctor.ask = 'Overlays would not start: ask Claude'; push({ doctor: true, health: true }); await sleep(50);
       ok('1. something only he can do (the doctor\'s ask): the sentence, and no FIX IT', txt('.rig .line') === window.data.state.doctor.ask && !vis(q('.rig .fix')), txt('.rig .line'));
@@ -208,12 +232,20 @@ window.__run = async () => {
 
   // ---------------- 2. countdown maths ----------------
   const T0 = Date.parse('2026-11-14T12:00:00Z');
-  ok('2. 24 h ahead exactly: the readout shows (NEXT GREEN FLAG 24:00:00), no ring', M.countdown(T0 + 86400000, T0).readout === 'NEXT GREEN FLAG 24:00:00' && M.countdown(T0 + 86400000, T0).ring === null, JSON.stringify(M.countdown(T0 + 86400000, T0)));
-  ok('2. one second more than 24 h: nothing', M.countdown(T0 + 86401000, T0).readout === null);
-  ok('2. 1:42:09 ahead: "NEXT GREEN FLAG 1:42:09"', M.countdown(T0 + 6129000, T0).readout === 'NEXT GREEN FLAG 1:42:09');
+  ok('2. H2 one hour ahead exactly: the hero shows 1:00:00 (Fmt.clock), no ring', M.countdown(T0 + 3600000, T0).hero === '1:00:00' && M.countdown(T0 + 3600000, T0).ring === null, JSON.stringify(M.countdown(T0 + 3600000, T0)));
+  ok('2. H2 one second more than an hour: no hero (the start time leads)', M.countdown(T0 + 3601000, T0).hero === null && M.countdown(T0 + 6129000, T0).hero === null);
+  ok('2. H2 4:55 ahead: "4:55" (minutes and seconds, no hour)', M.countdown(T0 + 295000, T0).hero === '4:55');
   ok('2. the ring: 30:01 null, 30:00 = 0, 15:00 = 0.5, 0:01 near 1', M.countdown(T0 + 1801000, T0).ring === null && M.countdown(T0 + 1800000, T0).ring === 0 && M.countdown(T0 + 900000, T0).ring === 0.5 && M.countdown(T0 + 1000, T0).ring > 0.999);
-  ok('2. started or past: no readout, no ring', M.countdown(T0, T0).readout === null && M.countdown(T0 - 5000, T0).ring === null);
-  ok('2. a part second rounds down (12:34.9 = 0:12:34)', M.countdown(T0 + 754900, T0).readout === 'NEXT GREEN FLAG 0:12:34');
+  ok('2. started or past: no hero, no ring', M.countdown(T0, T0).hero === null && M.countdown(T0 - 5000, T0).ring === null);
+  ok('2. a part second rounds down (12:34.9 = 12:34)', M.countdown(T0 + 754900, T0).hero === '12:34');
+  ok('2. H2 Fmt.result: P8 /12 ▲4 3x iR +18; held =; lost ▼2; unknown finish P– and nothing else about the place; unknown incidents and iR left out',
+    F.resultText({ finish: 8, field: 12, start: 12, inc: 3, ir: 18 }) === 'P8 /12 ▲4 3x iR +18' && F.resultText({ finish: 5, field: 9, start: 5 }) === 'P5 /9 =' && F.resultText({ finish: 7, start: 5, inc: 0, ir: -7 }) === 'P7 ▼2 0x iR −7' && F.resultText({ finish: 0, field: 12, start: 3, inc: 1 }) === 'P– 1x' && F.resultText({ finish: 2, field: 0, start: 0, inc: null, ir: null }) === 'P2',
+    [F.resultText({ finish: 8, field: 12, start: 12, inc: 3, ir: 18 }), F.resultText({ finish: 5, field: 9, start: 5 }), F.resultText({ finish: 7, start: 5, inc: 0, ir: -7 }), F.resultText({ finish: 0, field: 12, start: 3, inc: 1 })].join(' | '));
+  ok('2. H2 Fmt.result parts carry their kinds (pos, of, up / down / same, inc, ir up)', JSON.stringify(F.result({ finish: 8, field: 12, start: 12, inc: 3, ir: 18 }).map(p => p.k)) === '["pos","of","up","inc","ir up"]');
+  const shorts = ['Virginia International Raceway', 'Road America', 'Sebring International Raceway', 'Michelin Raceway Road Atlanta', 'Lime Rock Park - Full Course', 'Okayama International Circuit', 'Circuit de Spa-Francorchamps', 'Daytona International Speedway', 'Brands Hatch Circuit', 'Watkins Glen International'].map(F.trackShort);
+  ok('2. H2 Fmt.trackShort: ' + shorts.join(', '), shorts.join('|') === 'Virginia|Road America|Sebring|Road Atlanta|Lime Rock|Okayama|Spa|Daytona|Brands Hatch|Watkins Glen');
+  ok('2. H2 Fmt.carShort / seriesShort / gained: GR86, 911 GT3 Cup, MX-5 Cup; Porsche Cup; ▲5 ▼3 =', F.carShort('Toyota GR86') === 'GR86' && F.carShort('Porsche 911 GT3 Cup (992.1)') === '911 GT3 Cup' && F.carShort('Global Mazda MX-5 Cup') === 'MX-5 Cup' && F.seriesShort('Porsche Cup by Fanatec') === 'Porsche Cup' && F.gained(9, 4) === '▲5' && F.gained(2, 5) === '▼3' && F.gained(4, 4) === '=' && F.gained(0, 4) === F.none);
+  ok('2. H2 the button\'s second line is 28 characters at most, the car giving way first', H.sub('Porsche 911 GT3 Cup (992.1) Clubsport Edition', 'Hockenheimring Baden-Württemberg').length <= 28 && H.sub('Toyota GR86', 'Road America') === 'GR86' + DOT + 'Road America', H.sub('Porsche 911 GT3 Cup (992.1) Clubsport Edition', 'Hockenheimring Baden-Württemberg'));
   const d = new Date(T0 + 4500000);
   ok('2. local time: 13:15 UTC shows as this PC\'s own clock (' + M.localTime(T0 + 4500000) + ')', M.localTime(T0 + 4500000) === String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'));
   ok('2. local days: Today / Tomorrow / Yesterday / a date', M.localDay(T0, T0) === 'Today' && M.localDay(T0 + 86400000, T0) === 'Tomorrow' && M.localDay(T0 - 86400000, T0) === 'Yesterday' && /^[A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2}$/.test(M.localDay(T0 + 4 * 86400000, T0)), M.localDay(T0 + 4 * 86400000, T0));
@@ -225,26 +257,25 @@ window.__run = async () => {
   ok('3. RIG ON sends key rig-on once (a second press while busy is ignored) and says what it is doing', sends().join(' ') === '/api/do?c=key&a=rig-on' && /Turning on/.test(one().textContent) && one().disabled, sends().join(' ') + ' / ' + one().textContent);
   await use('session-garage'); window.__req.length = 0; one().click(); await sleep(50);
   ok('3. DRIVE in a session sends key go (the deck\'s GO)', sends().join(' ') === '/api/do?c=key&a=go' && /Getting in/.test(one().textContent), sends().join(' '));
-  await use('rig-on-idle', fx => { fx.home = { last: null }; });
-  ok('3. rig on, no last drive: START (test drive the last one)', /^Start/.test(one().textContent), one().textContent);
+  await use('no-pick');
+  ok('3. rig on, irdash\'s pick knows no car (no drives, nothing chosen): START (test drive the last one)', /^Start/.test(one().textContent), one().textContent);
   window.__req.length = 0; one().click(); await sleep(50);
   ok('3. START sends key test-drive-last', sends().join(' ') === '/api/do?c=key&a=test-drive-last', sends().join(' '));
 
-  // H1 DRIVE his last car: mdpick, then MY DRIVE's pushed state (the state's mydrive part) moves the button; the page never asks /mydrive
-  const PICK = '/api/do?c=mdpick&a=' + window.__rid, START = '/api/do?c=mdstart';
-  const label = () => [...one().childNodes].filter(x => x.nodeType === 3).map(x => x.textContent).join('').trim();
+  // H2 DRIVE / DRIVE AGAIN: one call (mddrive: irdash's MY DRIVE pick chooses and starts, the deck's DRIVE key the same); MY DRIVE's
+  // pushed state (the state's mydrive part) moves the button; the page never asks /mydrive and never picks the car itself
+  const PRESS = '/api/do?c=mddrive';
   const RED = (() => { const p = document.createElement('i'); p.style.color = 'var(--danger)'; document.body.appendChild(p); const c = getComputedStyle(p).color; p.remove(); return c; })();
-  const md = o => { window.data.state.mydrive = Object.assign({ choice: { has: true, car: 'Toyota GR86', track: 'Road Atlanta' }, busy: '', phase: '', msg: '' }, o); push({ mydrive: true }); };
+  const md = o => { const pick = window.data.state.mydrive && window.data.state.mydrive.pick; window.data.state.mydrive = Object.assign({ choice: { has: true, car: 'Toyota GR86', track: 'Road Atlanta' }, busy: '', phase: '', msg: '', pick: pick }, o); push({ mydrive: true }); };
   await use('rig-on-idle');
-  window.data.state.mydrive = { choice: { has: false } };
   window.__req.length = 0; one().click(); await sleep(100);
-  ok('3. DRIVE (last car): CHOOSING CAR on the button, not pressable; mdpick for his car and track, once', label() === 'Choosing car' && one().disabled && sends().join(' ') === PICK, label() + ' / ' + sends().join(' '));
+  ok('3. DRIVE AGAIN: CHOOSING CAR on the button, not pressable; one mddrive, nothing else (no mdpick, no mdstart from the page)', label() === 'Choosing car' && one().disabled && sends().join(' ') === PRESS, label() + ' / ' + sends().join(' '));
   push({ mydrive: true }); await sleep(50);
-  ok('3. not chosen yet: no START', sends().join(' ') === PICK, sends().join(' '));
-  md({}); await sleep(50);
-  ok('3. the push says it is chosen: mdstart once, OPENING IRACING', sends().join(' ') === PICK + ' ' + START && label() === 'Opening iRacing', sends().join(' ') + ' / ' + label());
-  md({}); await sleep(50);
-  ok('3. the same push again sends nothing more', sends().join(' ') === PICK + ' ' + START, sends().join(' '));
+  ok('3. nothing from irdash yet: still CHOOSING CAR, nothing more sent', sends().join(' ') === PRESS && label() === 'Choosing car', sends().join(' '));
+  md({ busy: 'start' }); await sleep(50);
+  ok('3. irdash has taken it (its START lane busy): OPENING IRACING, still one call', sends().join(' ') === PRESS && label() === 'Opening iRacing', sends().join(' ') + ' / ' + label());
+  md({ busy: 'start' }); await sleep(50);
+  ok('3. the same push again sends nothing more', sends().join(' ') === PRESS, sends().join(' '));
   const seen = [];
   for (const ph of ['setup', 'loading', 'joining']) { md({ busy: 'start', phase: ph }); await sleep(50); seen.push(label() + (one().disabled ? '' : ' (pressable!)')); }
   ok('3. the steps on the button: OPENING IRACING, LOADING, IN THE CAR, never pressable', seen.join(' | ') === 'Opening iRacing | Loading | In the car', seen.join(' | '));
@@ -253,20 +284,21 @@ window.__run = async () => {
   ok('3. a failure names the step in red beside the button: FAILED · IN THE CAR', vis(q('.rig .fail')) && txt('.rig .fail') === 'Failed' + DOT + 'In the car' && getComputedStyle(q('.rig .fail')).color === RED, txt('.rig .fail') + ' ' + getComputedStyle(q('.rig .fail')).color);
   one().style.transition = 'none';
   ok('3. the same gold button says RETRY and can be pressed; MY DRIVE\'s sentence is not shown', label() === 'Retry' && !one().disabled && getComputedStyle(one()).backgroundColor === GOLD && txt('.rig').indexOf("couldn't") < 0, label() + ' / ' + txt('.rig'));
-  window.data.state.mydrive = { choice: { has: false } };
   window.__req.length = 0; one().click(); await sleep(100);
-  ok('3. RETRY starts again (mdpick, CHOOSING CAR) and the failure line goes', sends().join(' ') === PICK && label() === 'Choosing car' && !vis(q('.rig .fail')), sends().join(' ') + ' / ' + label());
-  md({ phase: 'failed', msg: 'an older failure' }); await sleep(50);
-  ok('3. an old failure still on show when it is chosen does not count: OPENING IRACING', label() === 'Opening iRacing' && !vis(q('.rig .fail')), label());
+  ok('3. RETRY starts again (mddrive, CHOOSING CAR) and the failure line goes', sends().join(' ') === PRESS && label() === 'Choosing car' && !vis(q('.rig .fail')), sends().join(' ') + ' / ' + label());
+  md({ phase: 'failed', msg: "Loaded, but couldn't get in the car." }); await sleep(50);
+  ok('3. the old failure still on show (MY DRIVE keeps it 20 s) does not count as this press\'s result', label() === 'Choosing car' && !vis(q('.rig .fail')), label());
+  md({ busy: 'start' }); await sleep(50);
+  ok('3. then irdash takes it: OPENING IRACING', label() === 'Opening iRacing' && !vis(q('.rig .fail')), label());
   md({ busy: 'start', phase: 'setup' }); await sleep(50); md({ busy: '', phase: 'joining' }); await sleep(50);
-  ok('3. in the car (MY DRIVE finished): the button is done, DRIVE again', /^Drive/.test(label()) && !one().disabled && !vis(q('.rig .fail')), label());
+  ok('3. in the car (MY DRIVE finished): the button is done, DRIVE AGAIN', label() === 'Drive again' && !one().disabled && !vis(q('.rig .fail')), label());
   ok('3. the page never asked /mydrive (no poll)', window.__req.indexOf('/mydrive') < 0, window.__req.join(' '));
-  await use('rig-on-idle'); window.data.state.mydrive = { choice: { has: false } }; window.__req.length = 0; one().click(); await sleep(10500);
-  ok('3. MY DRIVE never has it chosen: after 10 s FAILED · CHOOSING CAR and RETRY, no START, no poll', txt('.rig .fail') === 'Failed' + DOT + 'Choosing car' && label() === 'Retry' && sends().join(' ') === PICK && window.__req.indexOf('/mydrive') < 0, txt('.rig') + ' / ' + sends().join(' '));
-  ok('3. the failure stays a minute, then the button is DRIVE again', (await sleep(60500), /^Drive/.test(label()) && !vis(q('.rig .fail'))), label());
-  await use('rig-on-idle'); window.data.state.mydrive = { choice: { has: true, car: 'Toyota GR86', track: 'Road Atlanta' } }; window.__req.length = 0; one().click(); await sleep(100);
-  ok('3. already chosen: START at once, no wait for a push', sends().join(' ') === PICK + ' ' + START && label() === 'Opening iRacing', sends().join(' '));
-  await sleep(20500);
+  await use('rig-on-idle'); window.__req.length = 0; one().click(); await sleep(10500);
+  ok('3. irdash never takes it: after 10 s FAILED · CHOOSING CAR and RETRY, one call, no poll', txt('.rig .fail') === 'Failed' + DOT + 'Choosing car' && label() === 'Retry' && sends().join(' ') === PRESS && window.__req.indexOf('/mydrive') < 0, txt('.rig') + ' / ' + sends().join(' '));
+  ok('3. the failure stays a minute, then the button is DRIVE AGAIN', (await sleep(60500), label() === 'Drive again' && !vis(q('.rig .fail'))), label());
+  await use('race-owned'); window.__req.length = 0; one().click(); await sleep(100);
+  ok('3. H2 DRIVE before his race is the same one call (irdash knows which car)', sends().join(' ') === PRESS && label() === 'Choosing car', sends().join(' '));
+  md({ busy: 'start' }); await sleep(20500);
   ok('3. START never answered (no phase in 20 s): FAILED · OPENING IRACING', txt('.rig .fail') === 'Failed' + DOT + 'Opening iRacing' && label() === 'Retry', txt('.rig'));
 
   // ---------------- 4. the card's ten minutes, the session edge, requests, clean-up ----------------
@@ -275,7 +307,7 @@ window.__run = async () => {
   window.data.state.rig.driving = true; push(); window.data.state.rig.driving = false; push();
   ok('4. the drive ending is remembered (driving -> not driving at ' + M.localTime(window.__now) + ')', mem().driveEnd === window.__now, JSON.stringify(mem()));
   window.__now += 15 * 60000; window.__fx.library.races.unshift(newRace('late-1')); window.__emit('list:races'); await sleep(200);
-  ok('4. a race that reaches the library 15 minutes after the drive still gets its card ("P6 of 22", no places gained: no grid known)', vis(q('.after')) && txt('.after .pos') === 'P6' && txt('.after .of') === 'of 22' && !q('.after .gain'), txt('.after'));
+  ok('4. a race that reaches the library 15 minutes after the drive still gets its card ("P6 /22", no places gained: no grid known)', vis(q('.after')) && txt('.after .pos') === 'P6' && txt('.after .tp .of') === '/22' && !q('.after .tp .up, .after .tp .down, .after .tp .same'), txt('.after'));
   window.__now += 9 * 60000; await sleep(1100);
   ok('4. its ten minutes run from when it appeared (still there 9 minutes later)', vis(q('.after')));
   window.__now += 2 * 60000; await sleep(1100);
@@ -302,14 +334,14 @@ window.__run = async () => {
   window.__req.length = 0; window.__emit('list:races'); await sleep(100);
   ok('4. the races list changed (onList): /api/library once', window.__req.join(' ') === '/api/library', window.__req.join(' '));
   window.__req.length = 0; window.data.state.health.apps[0].state = 'down'; push({ health: true }); await sleep(50);
-  ok('4. a state push redraws without asking anything (Stream Deck off: its name, "· off", FIX IT)', window.__req.length === 0 && /^Stream Deck · off/.test(txt('.rig .line')) && vis(q('.rig .fix')), txt('.rig .line'));
+  ok('4. a state push redraws without asking anything (STREAM DECK OFF, FIX IT)', window.__req.length === 0 && txt('.rig .line') === 'Stream Deck off' && vis(q('.rig .fix')), txt('.rig .line'));
   // G1: the device apps count for "Rig ready" too (irdash rigapps.cs); a wrong flag profile has no FIX IT (the Doctor never changes SimHub)
   window.data.state.health.apps[0].state = 'ok'; window.data.state.health.apps.push({ id: 'bk', name: 'ButtKicker', state: 'off', why: 'not running' }); push({ health: true }); await sleep(50);
-  ok('4. G1: the ButtKicker app off: "ButtKicker · off" with FIX IT, no "Rig ready"', /^ButtKicker · off/.test(txt('.rig .line')) && !/Rig ready/.test(txt('.rig .line')) && vis(q('.rig .fix')), txt('.rig .line'));
+  ok('4. G1: the ButtKicker app off: BUTTKICKER OFF with FIX IT, no RIG READY', txt('.rig .line') === 'ButtKicker off' && !/Rig ready/.test(txt('.rig .line')) && vis(q('.rig .fix')), txt('.rig .line'));
   window.data.state.health.apps.pop(); window.data.state.health.apps.push({ id: 'simhub', name: 'Flag lights', state: 'profile', why: 'wrong profile' }); push({ health: true }); await sleep(50);
-  ok('4. G1: a wrong flag profile: "Flag lights · profile", no FIX IT', /^Flag lights · profile/.test(txt('.rig .line')) && !vis(q('.rig .fix')), txt('.rig .line'));
+  ok('4. G1: a wrong flag profile: FLAG LIGHTS PROFILE, no FIX IT', txt('.rig .line') === 'Flag lights profile' && !vis(q('.rig .fix')), txt('.rig .line'));
   window.data.state.health.apps.pop(); window.data.state.health.apps.push({ id: 'simhub', name: 'Flag lights', state: 'ok', why: 'running' }); push({ health: true }); await sleep(50);
-  ok('4. G1: the flag lights up again: "Rig ready"', /^Rig ready/.test(txt('.rig .line')), txt('.rig .line'));
+  ok('4. G1: the flag lights up again: RIG READY 5/5 (the flag lights counted)', txt('.rig .line') === 'Rig ready 5/5', txt('.rig .line'));
   window.data.state.health.apps.pop(); window.data.state.health.apps[0].state = 'down'; push({ health: true }); await sleep(50);
   window.__unmount();
   const left = Object.keys(window.__ls).filter(k => k !== 'state').reduce((s, k) => s + window.__ls[k].length, 0);
@@ -322,7 +354,6 @@ window.__run = async () => {
 };
 </script>
 '@
-$run = $run.Replace('window.__rid', "'$rid'")
 
 Section '1-4. the page'
 $url = Page 't' '' $run
@@ -349,11 +380,13 @@ Src 'home.js has one timer (the second of the countdown), asks nothing on it and
 Src 'H1: DRIVE never polls (no /mydrive request, no raw fetch, no wait loop of setTimeout promises)' ($js -notmatch "/mydrive'" -and $js -notmatch '[^.]\bfetch\(' -and $js -notmatch 'new Promise\(r => setTimeout')
 Src 'FIX IT is doctorcheck: Doctor.Run(false), which does not put the old list on screen' ($js.Contains("'doctorcheck'") -and $ov.Contains('case "doctorcheck": Doctor.Run(false)'))
 Src 'irdash no longer routes /realworld or starts the real-world fetch; the old HOME (v2) no longer asks for it' (-not $ir.Contains('path == "/realworld"') -and -not $ir.Contains('RealWorld.Init(') -and $v2 -notmatch 'realworld|drawWatch')
-Src 'the one button keeps the old HOME''s commands: key rig-on / go / test-drive-last, mdpick, mdstart' ($js.Contains("'rig-on'") -and $js.Contains("'go'") -and $js.Contains("'test-drive-last'") -and $js.Contains("'mdpick'") -and $js.Contains("'mdstart'"))
+Src 'the one button: key rig-on / go / test-drive-last, and mddrive (H2: what DRIVE starts is irdash''s pick, not the page''s; no mdpick / mdstart here)' ($js.Contains("'rig-on'") -and $js.Contains("'go'") -and $js.Contains("'test-drive-last'") -and $js.Contains("'mddrive'") -and -not $js.Contains("'mdpick'") -and -not $js.Contains("'mdstart'"))
+Src 'H2: no LAST RACE button and no clock readout from HOME' ($js -notmatch 'btn last|>Last race<|''\.last''' -and $js -notmatch 'NEXT GREEN FLAG' -and $js -match 'readout: null')
+Src 'H2: the result line, short tracks and cars come from Fmt (format.js), not from HOME' ($js -match 'Fmt\.result\(' -and $js -match 'F\.trackShort\(' -and $js -match 'F\.carShort\(' -and $js -notmatch 'const FILLER')
 
 # ---------------- one picture per state ----------------
 Section 'pictures'
-foreach ($s in 'rig-off', 'rig-on-idle', 'race-soon', 'session-garage', 'offline', 'kids', 'after-drive', 'after-race-pb', 'after-race-noresult', 'after-practice', 'rig-problem', 'pb-here', 'drive-loading', 'drive-failed') {
+foreach ($s in 'rig-off', 'rig-on-idle', 'race-soon', 'session-garage', 'offline', 'kids', 'after-drive', 'after-race-pb', 'after-race-noresult', 'after-practice', 'rig-problem', 'pb-here', 'drive-loading', 'drive-failed', 'race-owned', 'race-notowned', 'flag-lights-off') {
   $png = Join-Path $shots "home-$s.png"; Remove-Item $png -ErrorAction SilentlyContinue
   $u = Page "s-$s" $s ''
   $p = Start-Process -FilePath $chrome -ArgumentList ($common + @('--virtual-time-budget=3000', "--screenshot=$png", $u)) -NoNewWindow -PassThru -Wait -RedirectStandardError "$tmp\err-$s.txt" -RedirectStandardOutput "$tmp\so-$s.txt"

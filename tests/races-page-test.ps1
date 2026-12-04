@@ -1,4 +1,4 @@
-﻿# races-page-test.ps1 - offline: the RACES page on the top screen (W1-4; a page module of the shell since W3-1; card V2 of the 1000x polish
+# races-page-test.ps1 - offline: the RACES page on the top screen (W1-4; a page module of the shell since W3-1; card V2 of the 1000x polish
 # wave: one card per race, critique-pages.md section 2). A copy of the shell (app\index.html?page=races) runs in headless Chrome with a
 # pretend irdash (tests\tools\races-v2-fixture.ps1): fetch answers /api/library from a fixture and the /api/do commands the way
 # library.cs does, every request is recorded, and window.data is a stand-in whose rig state the test flips.
@@ -94,7 +94,7 @@ $run = @'
     getComputedStyle(card('r1').querySelector('.scrim')).backgroundImage === 'none' && !card('r6').querySelector('img') && card('r6').classList.contains('nothumb'));
   ok('1. Fmt.result and Fmt.trackShort (decision 12)', Fmt.resultText({ finish: 8, field: 12, start: 12, inc: 3, ir: 18 }) === 'P8 /12 ▲4 3x iR +18' && Fmt.resultText({ finish: 2, field: 9, start: 2, inc: 0, ir: 0 }) === 'P2 /9 = 0x iR ±0' &&
     Fmt.resultText({ finish: 0, inc: null, ir: null }) === 'P–' && Fmt.trackShort('Virginia International Raceway') === 'Virginia' && Fmt.trackShort('Road America') === 'Road America' && Fmt.trackShort('Lime Rock Park') === 'Lime Rock' &&
-    Fmt.trackShort('Circuit de Spa-Francorchamps') === 'Spa-Francorchamps' && Fmt.trackShort('Watkins Glen International') === 'Watkins Glen' && Fmt.trackShort('Circuit') === 'Circuit');
+    Fmt.trackShort('Circuit de Spa-Francorchamps') === 'Spa' && Fmt.trackShort('Watkins Glen International') === 'Watkins Glen' && Fmt.trackShort('Circuit') === 'Circuit');
   click(document.querySelector('.tab[data-tab="all"]')); await sleep(60);
   ok('1. practice: PRACTICE and 14 LAPS where P goes, the best lap, no result', part('p1', '.res') === 'PRACTICE 14 LAPS' && !card('p1').querySelector('.pos') && part('p1', '.lap') === '1:37.712', part('p1', '.res'));
   const inView = cards().filter(id => { const b = card(id).getBoundingClientRect(); return b.top >= 88 && b.bottom <= 1080; });   // the page area is y 88 to 1080

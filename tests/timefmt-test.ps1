@@ -136,7 +136,6 @@ try {
     @{ f = 'dash/src/officialcore.cs'; m = 'p\.Minutes\[i\]\.ToString\("00"'; why = 'minutes past the hour in a race schedule ("every hour at :15"), not a time of a lap' },
     @{ f = 'dash/src/rawdata.cs'; m = '/ 3600\.0 \* dt'; why = 'mph times hours = miles (distance), not a time as text' },
     @{ f = 'dash/www/app/lib/map.js'; m = 'toString\(16\)\.padStart'; why = 'a colour as hex (#rrggbb), not a time' },
-    @{ f = 'dash/www/app/pages/home.js'; m = '^const pad = '; why = 'the wall clock (18:15, local time of day from a Date), not a lap or a gap' },
     @{ f = 'dash/www/v2/debrief-v4.js'; m = 'function clock\(ms\)'; why = 'the wall clock of the race start (a Date), not a lap or a gap' },
     @{ f = 'dash/www/v2/home.js'; m = 'const eta = '; why = 'a countdown in words ("in 12 min", "in 1 h 05"), cut to whole minutes; not a timing figure' },
     @{ f = 'dash/www/v2/sessions.js'; m = '\(secs / 3600\)\.toFixed\(1\)'; why = 'hours driven this week as a decimal (3.4 h), not a clock' },

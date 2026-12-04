@@ -24,7 +24,7 @@ window.fetch = (u) => { u = String(u); window.__req.push(u); const j = o => Prom
 <div id="banner" hidden></div><main id="page"></main><pre id="out" hidden></pre>
 <script type="module">
 import home, * as M from './pages/home.js';
-const ctx = { data: window.data, Fmt: window.Fmt, go: n => window.__go.push(n), close() { }, kidsOn: () => !!(window.data.state.kids && window.data.state.kids.on),
+const ctx = { data: window.data, Fmt: window.Fmt, go: (n, o) => window.__go.push(n + (o && o.at ? '@' + o.at : '')), close() { }, kidsOn: () => !!(window.data.state.kids && window.data.state.kids.on),
   driving: () => window.data.rig.driving, banner: t => { window.__banners.push(t); const b = document.getElementById('banner'); b.hidden = !t; b.textContent = t || ''; } };
 window.__mount = () => { home.mount(document.getElementById('page'), ctx); };
 window.__unmount = () => { home.unmount(); document.getElementById('page').innerHTML = ''; };
