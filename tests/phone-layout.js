@@ -138,6 +138,8 @@
     const trs = textRects(); const lines = [];
     trs.forEach(x => {
       res.texts.push(x.t);
+      // F2: the phone's own size scale starts at 16 px (app.css --p-label): nothing smaller is ever drawn
+      const fpx = parseFloat(getComputedStyle(x.p).fontSize); if (fpx < 15.5) err('text under 16 px', x.t.slice(0, 30) + ' ' + fpx + 'px');
       const bx = boxOf(x.p), rb = R(bx);
       x.rs.forEach(r => {
         if (r.left < -0.5 || r.right > vw + 0.5) err('text off the screen', x.t.slice(0, 30) + ' ' + Math.round(r.left) + '..' + Math.round(r.right));
@@ -235,7 +237,7 @@
     // phones: Forget asks again first, the second press does it
     await window.__setScreen('home-session'); await sleep(300);
     const fg = $('[data-forget]'); if (!fg) { r.missingForget = true; return r; } mockLog.length = 0; fg.click(); await sleep(80);
-    r.forgetArms = fg.classList.contains('again') && fg.querySelector('em').textContent.trim() === 'Again?' && !mockLog.some(u => u.indexOf('/phone/revoke') === 0);
+    r.forgetArms = fg.classList.contains('again') && fg.querySelector('em').textContent.trim() === 'AGAIN' && !mockLog.some(u => u.indexOf('/phone/revoke') === 0);
     await sleep(800); fg.click(); await sleep(200);
     r.forgetDoes = mockLog.some(u => u.indexOf('/phone/revoke?id=d1') === 0);
     // setup: the fragment filters on the phone itself - a redraw keeps the box, its text and focus, typing sends nothing, a tap picks
@@ -261,11 +263,11 @@
     await window.__setScreen('drive-keys'); r.driveSegs = $$('.seg button').length === 3;
     $('[data-seg=replay]').click(); await sleep(400); r.replayShown = $$('#main [data-c^=rp]').length === 18 && $$('#main [data-c^=rp]').every(b => !b.disabled);
     $('[data-seg=overlays]').click(); await sleep(400); r.overlaysShown = $$('#main [data-c=ovpreset]').length === 5 && $$('#main [data-c=ovtoggle]').length >= 4;
-    await window.__setScreen('drive-replay-driving'); r.replayDim = $$('#main [data-c^=rp]').length === 18 && $$('#main [data-c^=rp]').every(b => b.disabled) && /Get out of the car first/.test($('#main').textContent);
+    await window.__setScreen('drive-replay-driving'); r.replayDim = $$('#main [data-c^=rp]').length === 18 && $$('#main [data-c^=rp]').every(b => b.disabled) && /IN CAR/.test($('#main').textContent);
     await window.__setScreen('drive-keys-driving'); r.drivingKeys = !$('#main [data-a=rig-on]') && !$('#main [data-a=lock]') && !!$('#main [data-a=tow]');
     // clip: the share button asks the PC, the card follows its answer
     await window.__setScreen('clip'); const mk = $('#shareBox [data-share-make]'); mockLog.length = 0; mk.click(); await sleep(400);
-    r.shareAsks = mockLog.some(u => u.indexOf('/share/make?id=clip1') === 0) && /In line|Making/.test($('#shareBox').textContent);
+    r.shareAsks = mockLog.some(u => u.indexOf('/share/make?id=clip1') === 0) && /IN LINE|MAKING/.test($('#shareBox').textContent);
     // a message appears above the dock and the tab bar, inside the screen, and goes away
     await window.__setScreen('setup'); await sleep(300); A.toast('Saved to Files'); await sleep(60);
     const tr = $('#toast').getBoundingClientRect(), sr = sc.getBoundingClientRect();
@@ -276,8 +278,8 @@
     r.tabs = names.every(x => x) && $$('#tabs button').length === 5;
     // an x2 key arms, shows Again?, the bar runs, the second press sends, and it disarms after 3 s
     await window.__setScreen('drive-keys'); const q = $('[data-a=quit-main]'); A.sent = []; q.click(); await sleep(60);
-    r.x2Arms = q.classList.contains('again') && q.querySelector('b').textContent === 'Again?' && A.sent.length === 1;
-    await sleep(3200); r.x2Disarms = !q.classList.contains('again') && q.querySelector('b').textContent === 'Quit';
+    r.x2Arms = q.classList.contains('again') && q.querySelector('b').textContent === 'AGAIN' && A.sent.length === 1;
+    await sleep(3200); r.x2Disarms = !q.classList.contains('again') && q.querySelector('b').textContent === 'QUIT TO MENU';
     return r;
     } catch (e) { r.error = e && e.stack ? e.stack : String(e); return r; }
   };

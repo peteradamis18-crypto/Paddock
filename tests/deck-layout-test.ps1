@@ -48,7 +48,9 @@ Check 'the CONFIRM keys are the confirm action with what = shutdown, sleep or lo
 # D3: the live keys (VOL -, VOL +, SPOTTER) are the add-on's live action; the add-on knows each what and sends the SOUND screen's own commands
 $live = @($keys | Where-Object { $_.a.plugin -eq 'live' })
 Check "the live keys ($(($live | ForEach-Object { $_.name + '=' + $_.a.what }) -join ', ')) are VOL -, VOL + and SPOTTER on MAIN, the live action in install.ps1 and LIVE_WHAT in the add-on" ($live.Count -eq 3 -and @($live | Where-Object page -ne 'MAIN').Count -eq 0 -and ((@($live | ForEach-Object { $_.a.what }) | Sort-Object) -join ',') -eq 'spotter,vol-down,vol-up' -and $acts -contains 'live' -and $plug -match "'vol-down': \{ item: 'sim', cmd: 'sndvol', arg: 'sim:-5'" -and $plug -match "'vol-up': \{ item: 'sim', cmd: 'sndvol', arg: 'sim:\+5'" -and $plug -match "spotter: \{ item: 'spotter', cmd: 'sndmute', arg: 'spotter'")
-Check 'the old VOL and SPOTTER key exes stay in keys.map for the phone (phoneOnly)' (@($L.phoneOnly | Where-Object { @('vol-down=appvol game -5', 'vol-up=appvol game +5', 'spotter-tap=spotter-tap') -contains ($_.exe + '=' + $_.args) }).Count -eq 3)
+# F2: the phone's VOL and SPOTTER keys send sndvol / sndmute like the deck, so the phone-only list is LOCK alone
+$phApp = [IO.File]::ReadAllText((Join-Path $root 'dash\www\phone\app.js'))
+Check 'phone-only key exes: LOCK alone (F2); the phone''s VOL and SPOTTER keys send the live keys'' commands' ((@($L.phoneOnly | ForEach-Object { $_.exe + '=' + $_.args }) -join ',') -eq 'lock=power lock' -and $phApp -match "\['sndvol', 'sim:-5', 'VOL −'\], \['sndvol', 'sim:\+5', 'VOL \+'\], \['sndmute', 'spotter', 'SPOTTER'\]")
 Check 'the page keys are next / previous' (@($keys | Where-Object { $_.a.page -and @('next', 'previous') -notcontains $_.a.page }).Count -eq 0)
 foreach ($p in $L.pageOrder) {
   $sig = @($keys | Where-Object page -eq $p | ForEach-Object { $a = $_.a; if ($a.exe) { 'exe:' + $a.exe } elseif ($a.screen) { 'screen:' + $a.screen } elseif ($a.plugin) { 'plugin:' + $a.plugin + ':' + $a.what } else { 'page:' + $a.page } })
@@ -132,7 +134,7 @@ Check "layout.tsv has every key of layout.json ($($tsv.Count) of $($keys.Count))
 $map = if ($m.Success) { @(Get-Content (Join-Path $dir 'keys.map')) } else { @() }
 $phoneOnly = @($L.phoneOnly | ForEach-Object { "$($_.exe)=$($_.args)" })
 $wantMap = @(@($exeKeys | ForEach-Object { "$($_.a.exe)=$($_.a.args)" }) + $phoneOnly | Select-Object -Unique)
-Check "keys.map is one line per key exe plus the $($phoneOnly.Count) the phone still offers ($($map.Count)): to-the-race and spotter-tap in, race-now / spot-up / spot-down / mute-spotter / quit-main2 out" ($map.Count -eq $wantMap.Count -and @($wantMap | Where-Object { $map -notcontains $_ }).Count -eq 0 -and ($map -contains 'to-the-race=to-the-race') -and ($map -contains 'spotter-tap=spotter-tap') -and @($map | Where-Object { $_ -match '^(race-now|spot-up|spot-down|mute-spotter|quit-main2)=' }).Count -eq 0)
+Check "keys.map is one line per key exe plus the $($phoneOnly.Count) the phone still offers ($($map.Count)): to-the-race and lock in; race-now / spot-up / spot-down / mute-spotter / quit-main2 out, and (F2) the phone's old exes (spotter-tap, vol-up, bb-f5, showcase) out" ($map.Count -eq $wantMap.Count -and @($wantMap | Where-Object { $map -notcontains $_ }).Count -eq 0 -and ($map -contains 'to-the-race=to-the-race') -and ($map -contains 'lock=power lock') -and @($map | Where-Object { $_ -match '^(race-now|spot-up|spot-down|mute-spotter|quit-main2|spotter-tap|vol-up|bb-f5|showcase)=' }).Count -eq 0)
 $pages = @($L.pageOrder)
 function Lands($p, $dirn) { $i = [array]::IndexOf($pages, $p); if ($dirn -eq 'next') { $i++ } else { $i-- }; if ($i -ge 0 -and $i -lt $pages.Count) { $pages[$i] } else { '(none)' } }
 $want = @{ 'MAIN|MORE' = 'MORE'; 'MAIN|QUIT' = 'QUIT'; 'QUIT|EXIT' = 'MAIN'; 'MORE|EXIT' = 'MAIN' }

@@ -68,10 +68,12 @@ namespace IRDash
             Check("a note or tag on a Vault moment is fine (only star=1 copies 78 MB)", Route("/vault/edit", D("id", "x", "note", "hi"), ran) == "200" && Route("/vault/edit", D("id", "x", "star", "0"), ran) == "200");
             Check("Stream Deck restart in Watch is not one of the guarded commands (it stays allowed)", !Gate.IsGuardedDo("deckrestart", null));
 
-            Console.WriteLine("2. the phone while a session is on: only sound, pit, chat, spotter, black boxes and in-car helpers");
-            string[] refusedKeys = { "shutdown", "quit-main", "quit-main2", "restart-race", "skip-session", "race-now", "ai-race", "pause", "kids", "rig-on", "sleep", "lock", "showcase", "smart", "official", "mute-spotter", "spot-up" };
+            Console.WriteLine("2. the phone while a session is on: only sound, pit, chat and in-car helpers");
+            // F2: the phone-only exes (black boxes, wipe, seat, sorry / GG, mute PC, the old volume exes) left the phone, so they are refused too
+            string[] refusedKeys = { "shutdown", "quit-main", "quit-main2", "restart-race", "skip-session", "race-now", "ai-race", "pause", "kids", "rig-on", "sleep", "lock", "showcase", "smart", "official", "mute-spotter", "spot-up",
+                "mute", "vol-up", "vol-down", "pit-ws", "say-gg", "say-sorry", "bb-f3", "seat-up" };
             foreach (string k in refusedKeys) Check("phone key " + k + " mid-session -> refused", ApiDo("key", k, true, ran).StartsWith("409 "));
-            string[] okKeys = { "mute", "vol-up", "vol-down", "fuel-finish", "pit-tires", "pit-clear", "pit-fr", "pit-ws", "say-gg", "say-sorry", "say-thanks", "bb-f3", "tow", "get-out", "spot-save", "spot-back" };
+            string[] okKeys = { "fuel-finish", "pit-tires", "pit-clear", "pit-fr", "say-thanks", "tow", "get-out", "spot-save", "spot-back" };
             foreach (string k in okKeys) Check("phone key " + k + " mid-session -> allowed", ApiDo("key", k, true, ran) == "200 ok");
             Check("phone sound page (sndmute, sndvol, sndpreset) mid-session -> allowed", ApiDo("sndmute", "game", true, ran) == "200 ok" && ApiDo("sndvol", "game:+10", true, ran) == "200 ok" && ApiDo("sndpreset", "race", true, ran) == "200 ok");
             Check("phone REPLAY tab mid-session -> allowed (SDK replay messages only)", ApiDo("rpplay", null, true, ran) == "200 ok");

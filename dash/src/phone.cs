@@ -208,10 +208,13 @@ namespace IRDash
             try { return IPAddress.IsLoopback(((IPEndPoint)c.Client.RemoteEndPoint).Address); } catch { return false; }
         }
 
-        // what a phone may fetch before it is paired: the app itself and the pairing call
+        // what a phone may fetch before it is paired: the app itself, the pairing call, and (F2) the two shared files the app is drawn with:
+        // the top screen's palette (dash\www\app\design.css) and its one formatter (dash\www\app\lib\format.js). Both are static, hold no data,
+        // and are also on Gate's phone route list (rigstate.cs), so a paired phone gets them too. Nothing else under /app is open.
+        public static readonly string[] SharedFiles = { "/app/design.css", "/app/lib/format.js" };
         public static bool Open(string path)
         {
-            return path == "/phone" || path == "/phone/" || path == "/phone/pair" ||
+            return path == "/phone" || path == "/phone/" || path == "/phone/pair" || Array.IndexOf(SharedFiles, path) >= 0 ||
                    Regex.IsMatch(path, "^/phone/(index\\.html|app\\.css|app\\.js|icon\\.png|manifest\\.webmanifest)$");
         }
 
