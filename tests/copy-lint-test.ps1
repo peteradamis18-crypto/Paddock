@@ -181,6 +181,25 @@ try {
   $new = @('LAP', '/52', 'CLASS P5', 'LIMITER OFF', 'Rejoin P7', 'NO DATA', '12 S', 'GRID', 'FORMATION', 'GREEN', '0:42', 'FINAL LAP', 'FINISHED', ('BLACK ' + [char]0xB7 + ' PIT'), ('REPAIR ' + [char]0xB7 + ' PIT'), 'DQ', 'Gap to winner', 'Winner', 'Grid', 'Last', 'Gap', 'Int', 'Best', 'PB', 'S1', '+1L', ([string][char]0x25B2 + '2'), '+12.407', ([string][char]0x2212 + '0.842'), '1:50.819', '23.412', '1:12.4', ([string][char]0xB1 + '0'), 'GT3 · 12', 'INC', '4x / 17', 'OVERALL', 'GT3', 'CLASS 2', 'FL', '=', ([string][char]0x25BC + '1'), ([string][char]0xB1 + '0.000'), '/ 21', 'LAPS', '/19', 'Best here', 'To beat', 'CATCH', '9 L', 'CAUGHT', '6 L', 'PIT LAP', '+1 STOP', 'SAVE', '0.12', 'NO STOP', 'PIT 14', 'LAP 18', '20', 'MIN', '13', 'LAPS', '4:55', 'Qual', 'TEST CAR')
   $passN = Cdp-Json ("(" + ($new | ConvertTo-Json -Compress) + ").filter(t => __bad(t, false).length > 0)")
   ok "the new labels and number shapes pass ($($new.Count))" (@($passN).Count -eq 0) (@($passN) -join ', ')
+
+  # W10-E (findings-pass-8 item 7): RIG's labels are caps. Read from rig.js: the words handed to setRow (the row label), act (a button),
+  # a switch's segments and the seven app words. Data (a track name, a mic name, a drive's time) never passes through these, so it is
+  # not flagged; the mic's device name is caps by CSS text-transform (rig.css .mic).
+  Section 'C. RIG labels are caps (W10-E)'
+  $rigJs = [IO.File]::ReadAllText((Join-Path $root 'dash\www\app\pages\rig.js'), [Text.Encoding]::UTF8)
+  $rigCss = [IO.File]::ReadAllText((Join-Path $root 'dash\www\app\pages\rig.css'), [Text.Encoding]::UTF8)
+  $rigCode = [regex]::Replace($rigJs, '(?m)^\s*//.*$|(?s)/\*.*?\*/', '')
+  $labels = @()
+  $labels += @([regex]::Matches($rigCode, "setRow\('[^']*',\s*'([^']+)'") | ForEach-Object { $_.Groups[1].Value })
+  $labels += @([regex]::Matches($rigCode, "\bact\('([^'<]+)'") | ForEach-Object { $_.Groups[1].Value })
+  $labels += @([regex]::Matches($rigCode, "\['([A-Z][^']*)',\s*'(?:ac|startup|ytprivacy)[a-z]*'") | ForEach-Object { $_.Groups[1].Value })
+  $labels += @([regex]::Matches($rigCode, "SEVEN = \[(.*?)\];") | ForEach-Object { [regex]::Matches($_.Groups[1].Value, "'[a-z]+',\s*'([^']+)'") | ForEach-Object { $_.Groups[1].Value } })
+  $labels = @($labels | Sort-Object -Unique)
+  $lowL = @($labels | Where-Object { $_ -cne $_.ToUpper() })
+  ok "C. every RIG label written in rig.js is caps ($($labels.Count) labels: $($labels -join ', '))" ($labels.Count -ge 20 -and $lowL.Count -eq 0) ($lowL -join ', ')
+  ok 'C. the seven apps are named UI DECK CREWCHIEF OVERLAYS LIGHTS WHEEL BUTTKICKER' (($labels -contains 'CREWCHIEF') -and ($labels -contains 'BUTTKICKER') -and ($labels -contains 'LIGHTS') -and ($labels -contains 'UI'))
+  ok 'C. the mic device name is caps by CSS (text-transform on .mic), its DEFAULT badge stays' ($rigCss -match '\.rig \.rg-set \.mic \{[^}]*text-transform:\s*uppercase' -and $rigCode.Contains('>DEFAULT</span>'))
+  ok 'C. the rule bites: a mixed-case label is caught, a track name is not a label' ((@('Stream Deck', 'Mic') | Where-Object { $_ -cne $_.ToUpper() }).Count -eq 2 -and 'ROAD ATLANTA' -ceq 'ROAD ATLANTA'.ToUpper())
 } catch {
   $script:fail++; "  FAIL  the test stopped: $($_.Exception.Message) ($($_.InvocationInfo.PositionMessage))"
 } finally { Cdp-Close }

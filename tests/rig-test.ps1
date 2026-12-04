@@ -135,6 +135,45 @@ window.__run = async () => {
   const hdot = document.querySelector('.shell-top .dot');
   ok('1. the shell header\'s separator is untouched by rig.css (no disc: no background, not 20 px wide)', !!document.querySelector('link[data-page="rig"]') && getComputedStyle(hdot).backgroundColor === 'rgba(0, 0, 0, 0)' && Math.round(hdot.getBoundingClientRect().width) !== 20, getComputedStyle(hdot).backgroundColor + ' ' + hdot.getBoundingClientRect().width);
   look('ready', false);
+  // ---- W10-E (findings-pass-8 item 7): the seven apps named in one row under RIG READY ----
+  {
+    const sv = id => q('.rg-seven .sv[data-id="' + id + '"]'), words = () => qa('.rg-seven .sv').map(e => txt(e)).join(' ');
+    const dotC = id => getComputedStyle(sv(id).querySelector('.dot')).backgroundColor, wordC = id => getComputedStyle(sv(id)).color;
+    const WANT = 'UI DECK CREWCHIEF OVERLAYS LIGHTS WHEEL BUTTKICKER';
+    await use('iracing-open');
+    ok('1. W10-E all ok: the row reads ' + WANT + ', each with its own dot, all green', words() === WANT && qa('.rg-seven .sv .dot').length === 7 && ['ui', 'deck', 'cc', 'overlays', 'simhub', 'wheel', 'bk'].every(i => dotC(i) === GREEN), words());
+    ok('1. W10-E all ok: the words are the small grey label (24 px, not ink), on one line, under the title', ['ui', 'bk'].every(i => wordC(i) !== INK && wordC(i) !== RED && wordC(i) !== AMBER && getComputedStyle(sv(i)).fontSize === '24px') &&
+      q('.rg-seven').getBoundingClientRect().top >= q('.rg-ready').getBoundingClientRect().top + 40 && q('.rg-seven').getBoundingClientRect().height < 40 && sv('ui').getBoundingClientRect().top === sv('bk').getBoundingClientRect().top, q('.rg-seven').getBoundingClientRect().height);
+    ok('1. W10-E the row sits above NIGHT CHECK and LAST RACE and below nothing of theirs (no overlap)', q('.rg-seven').getBoundingClientRect().bottom <= q('.rg-main').getBoundingClientRect().top + 1 && q('.rg-seven').getBoundingClientRect().bottom <= q('.rg-last').getBoundingClientRect().top, q('.rg-seven').getBoundingClientRect().bottom + ' ' + q('.rg-last').getBoundingClientRect().top);
+    ok('1. W10-E the row is a status: no buttons, no tab stops in it', qa('.rg-seven button, .rg-seven a').length === 0);
+    await use('flags-profile');
+    ok('1. W10-E one amber (a wrong flag profile): LIGHTS and its dot amber, the other six green', dotC('simhub') === AMBER && wordC('simhub') === AMBER && ['ui', 'deck', 'cc', 'overlays', 'wheel', 'bk'].every(i => dotC(i) === GREEN && wordC(i) !== AMBER && wordC(i) !== RED), words());
+    await use('bk-off');
+    ok('1. W10-E one off (the ButtKicker app): BUTTKICKER and its dot red, the other six green', dotC('bk') === RED && wordC('bk') === RED && ['ui', 'deck', 'cc', 'overlays', 'simhub', 'wheel'].every(i => dotC(i) === GREEN && wordC(i) !== RED), words());
+    await use('deck-down');
+    ok('1. W10-E deck down: DECK red; iRacing UI closed: UI red too', dotC('deck') === RED && wordC('deck') === RED && dotC('ui') === RED);
+    await use('devices-absent');
+    ok('1. W10-E apps not installed: their words stay, grey dots (not red, not amber)', words() === WANT && ['simhub', 'wheel', 'bk'].every(i => dotC(i) !== RED && dotC(i) !== GREEN && dotC(i) !== AMBER));
+    ok('1. W10-E seven() is pure: no health = seven grey words; amber for a state that is neither ok nor off', M.seven(null).length === 7 && M.seven(null).every(s => s.tone === 'none') && M.seven({ apps: [{ id: 'simhub', state: 'profile' }, { id: 'bk', state: 'off' }, { id: 'ui', state: 'ok' }] }).map(s => s.tone).join() === 'ok,none,none,none,amber,none,bad');
+    // the mic's device name in caps by CSS (the text keeps its case; the badge stays)
+    await use('iracing-open');
+    const mic = setRow('mic').querySelector('.mic');
+    ok('1. W10-E the mic device name is drawn in caps (text-transform), the DEFAULT badge stays', getComputedStyle(mic).textTransform === 'uppercase' && txt(mic) === 'Arctis 7P+' && txt(setRow('mic').querySelector('.tag')) === 'DEFAULT', getComputedStyle(mic).textTransform);
+    const mt = M.micText({ mics: [{ name: 'Headset (Arctis 7P+)', default: true }], mic: '' });
+    ok('1. W10-E the badge is still there when the name is Windows\' default', mt.isDefault === true);
+    // every label on RIG is caps as drawn (its text, or its text-transform); data (a track name, a drive's time) is not a label
+    const labelSel = '.k, .sv, .btn, .seg, .tag, .say, .nm, .wd, .ttl, .acst, .val, .mic, .it, .n span, .verdict .word, .cause, .room, .names, .use, .line';
+    for (const st of ['iracing-open', 'seven', 'deck-down', 'quiet-on', 'night-fixed']) {
+      await use(st);
+      const low = inPage().filter(e => e.matches(labelSel) && !e.matches('.where, .tt') && ownText(e)).filter(e => {
+        const t = [...e.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim();
+        const eff = getComputedStyle(e).textTransform === 'uppercase' ? t.toUpperCase() : t;
+        return eff !== eff.toUpperCase();
+      }).map(e => e.className + ':' + txt(e));
+      ok('1. W10-E copy: every RIG label is caps as drawn on ' + st, low.length === 0, low.join(' | '));
+    }
+    await use('iracing-open'); look('seven ok', false);
+  }
   await use('deck-down');
   ok('1. one fault: "STREAM DECK OFF" in red with a red dot, FIX gold and pressable', txt('.rg-ready .say') === 'STREAM DECK OFF' && getComputedStyle(q('.rg-ready .say')).color === RED && getComputedStyle(q('.rg-ready .dot')).backgroundColor === RED &&
     !q('.fix').hidden && !q('.fix').disabled && txt('.fix') === 'FIX' && getComputedStyle(q('.fix')).backgroundColor === GOLD, txt('.rg-ready'));
@@ -417,6 +456,7 @@ Src 'no .filled look left in rig.js / rig.css (a state is a switch side, never a
 Section 'pictures'
 $shotsList = @(
   @('ready', "window.__setup = { state: 'ready', perf: 'perf-12nov', online: true, opts: {} };"),
+  @('seven', "window.__setup = { state: 'seven', perf: 'perf-12nov', online: true, opts: {} };"),
   @('one-fault', "window.__setup = { state: 'deck-down', perf: 'perf-12nov', online: true, opts: {} };"),
   @('two-faults', "window.__setup = { state: 'two-faults', perf: 'perf-12nov', online: true, opts: {} };"),
   @('in-session', "window.__setup = { state: 'in-session', perf: 'perf-12nov', online: true, opts: {} };"),

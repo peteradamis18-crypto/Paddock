@@ -31,6 +31,17 @@
 .rig .rg-ready .also { flex: 1; font-size: var(--t-read); color: var(--ink-3); }
 .rig .rg-ready .fix { min-width: 240px; }
 
+/* W10-E: the seven apps by name under the title, small grey caps with a dot each; a word that is not fine takes its dot's colour.
+   The negative top margin keeps LAST RACE close under the band (the row adds 32 px, not 56). */
+.rig .rg-seven { flex: none; display: flex; flex-wrap: nowrap; align-items: center; gap: 0 40px; min-height: 32px; margin-top: -8px; padding: 0 16px; }
+.rig .rg-seven .sv { display: inline-flex; align-items: center; gap: 12px; font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); color: var(--ink-3); white-space: nowrap; }
+.rig .rg-seven .sv .dot { width: 16px; height: 16px; }
+.rig .rg-seven .sv.bad { color: var(--loss); }
+.rig .rg-seven .sv.amber { color: var(--amber); }
+.rig.on-ac .rg-seven { display: none; }
+/* W10-E: the mic's device name in caps (the text itself keeps its own case; the DEFAULT badge is already caps) */
+.rig .rg-set .mic { text-transform: uppercase; }
+
 /* P2 (findings-live-2 item 10): minmax(0, 1fr), so a long value can never push the right column past the 64 px margin (it ran to 1900) */
 .rig .rg-main { flex: 1; min-height: 0; display: grid; grid-template-columns: 760px minmax(0, 1fr); gap: 64px; }
 .rig .rg-left { min-height: 0; display: flex; flex-direction: column; gap: 24px; }
