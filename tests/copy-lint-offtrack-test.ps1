@@ -64,6 +64,22 @@ function Lint([string]$page, [string]$state, [string]$file) {
   if ($bad.Count -eq 0) { $script:pass++; "  ok    $page $state ($n lines of text, none a sentence)" }
   else { $script:fail++; "  FAIL  $page $state`: " + ($bad -join ' | ') }
 }
+# W2: pages that load modules on demand (REVIEW's laps screen and MORE DATA) are read on the clock through DevTools: under
+# --virtual-time-budget their dynamic imports stalled and the page never drew. Same lint, same verdict lines.
+. (Join-Path $PSScriptRoot 'tools\cdp-lib.ps1')
+function LintCdp([string]$page, [string]$state, [string]$file) {
+  $text = ''
+  try {
+    Cdp-Open ('file:///' + ($file -replace '\\', '/')) 1920 1080 -Port 10135 -Extra @('--allow-file-access-from-files')
+    $null = Wait-Until "/DONE/.test((document.getElementById('out') || {}).textContent || '')" 60
+    $text = [string](Cdp-Eval "(document.getElementById('out') || {}).textContent || ''")
+  } finally { Cdp-Close }
+  if ($text -notmatch 'DONE') { $script:fail++; "  FAIL  $page $state`: the page did not finish drawing"; return }
+  $bad = @($text -split [char]10 | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notmatch '^(LINT \d+|DONE)$' })
+  $n = [regex]::Match($text, 'LINT (\d+)').Groups[1].Value
+  if ($bad.Count -eq 0) { $script:pass++; "  ok    $page $state ($n lines of text, none a sentence)" }
+  else { $script:fail++; "  FAIL  $page $state`: " + ($bad -join ' | ') }
+}
 
 Section '0. the lint itself'
 # the old words must fail it, the Doctor's own words must not
@@ -128,7 +144,7 @@ $rvStates = [ordered]@{
 foreach ($s in $rvStates.Keys) {
   $f = "$d\app\lint-$s.html"
   [IO.File]::WriteAllText($f, $shell.Replace('/*FX*/', $fx).Replace('/*SETUP*/', $rvStates[$s]).Replace('<!--RUN-->', $lint), $utf8)
-  Lint 'REVIEW' $s $f
+  if ($s -like 'more-*') { LintCdp 'REVIEW' $s $f } else { Lint 'REVIEW' $s $f }
 }
 
 Section '2b2. REVIEW: the laps screen (W2)'
@@ -145,7 +161,7 @@ $lapStates = [ordered]@{ 'two-laps' = "window.__state = 'two';"; 'show-turn-5' =
 foreach ($s in $lapStates.Keys) {
   $f = "$d\app\lint-$s.html"
   [IO.File]::WriteAllText($f, $shell.Replace('/*FX*/', $fx).Replace('/*SETUP*/', $lapStates[$s]).Replace('<!--RUN-->', $lint), $utf8)
-  Lint 'REVIEW LAPS' $s $f
+  LintCdp 'REVIEW LAPS' $s $f
 }
 
 Section '2b3. REVIEW: the progress band (W2)'
