@@ -543,6 +543,7 @@ namespace IRDash
                         return;
                     }
                     if (method == "GET" && path == "/mydrive") { Send(s, 200, "application/json", Encoding.UTF8.GetBytes(MyDrive.Json()), "Access-Control-Allow-Origin: *\r\n"); return; }
+                    if (method == "GET" && path == "/mydrive/pick") { Send(s, 200, "text/plain; charset=utf-8", Encoding.UTF8.GetBytes(MyDrive.PickLine()), ""); return; }   // H2: the deck's DRIVE asks what to start
                     if (method == "GET" && path == "/mydrive/lists") { Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(MyDrive.ListsJson()), "Access-Control-Allow-Origin: *\r\n"); return; }
                     if (method == "GET" && path == "/replay") { Send(s, 200, "application/json", Encoding.UTF8.GetBytes(Replay.Json()), "Access-Control-Allow-Origin: *\r\n"); return; }
                     if (method == "GET" && path == "/api/test/replaylog")

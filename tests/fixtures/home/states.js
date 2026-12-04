@@ -6,12 +6,12 @@ const seedMem = o => { try { sessionStorage.setItem('paddock.home', JSON.stringi
 const nextT = fx => Date.parse(fx.official.next.t);
 // H1: press DRIVE (his last car), MY DRIVE says it is chosen, then the given phases arrive on the state push 150 ms apart
 window.__drive = phases => setTimeout(async () => {
-  const st = window.data.state, ch = { has: true, car: 'Toyota GR86', track: 'Road Atlanta' };
-  st.mydrive = { choice: ch, busy: '', phase: '', msg: '' };
+  const st = window.data.state, ch = { has: true, car: 'Toyota GR86', track: 'Road Atlanta' }, pick = st.mydrive && st.mydrive.pick;
+  st.mydrive = { choice: ch, busy: '', phase: '', msg: '', pick: pick };
   document.querySelector('#page .rig .one').click();
   for (const p of phases) {
     await new Promise(r => setTimeout(r, 150));
-    st.mydrive = { choice: ch, busy: p === 'failed' ? '' : 'start', phase: p, msg: p === 'failed' ? 'The session did not load' : '' };
+    st.mydrive = { choice: ch, busy: p === 'failed' ? '' : 'start', phase: p, msg: p === 'failed' ? 'The session did not load' : '', pick: pick };
     window.__emit('state', st, { mydrive: true });
   }
 }, 700);
@@ -61,6 +61,14 @@ window.__setups = {
   // H1 the DRIVE button mid-way and after a failure (pictures): press it, then MY DRIVE's pushed phases
   'drive-loading': fx => { window.__drive(['loading']); },
   'drive-failed': fx => { window.__drive(['setup', 'loading', 'failed']); },
+  // H2 (decision 7): irdash's MY DRIVE pick says what DRIVE starts; 55 minutes before the Porsche Cup (09:00 local in the pictures)
+  'race-owned': fx => {                                 // he owns the race's car and track: DRIVE, the race's car there, the countdown hero
+    window.__now = nextT(fx) - 55 * 60000; const n = fx.official.next;
+    fx.state.mydrive.pick = { mode: 'race', car: n.car, track: n.track, layout: n.layout || '', series: n.series, raceAt: n.t };
+  },
+  'race-notowned': fx => { window.__now = nextT(fx) - 55 * 60000; },          // not his car there: DRIVE AGAIN (his last), the countdown hero
+  'flag-lights-off': fx => { fx.state.health.apps.push({ id: 'simhub', name: 'Flag lights', state: 'off', why: 'not running' }); },
+  'no-pick': fx => { fx.state.mydrive.pick = { mode: 'none', car: '', track: '' }; },
   'rig-problem': fx => {                                // the doctor found something a fix can mend: one sentence and FIX IT
     fx.state.health.apps.find(a => a.id === 'overlays').state = 'off';
     fx.state.doctor.items = fx.state.doctor.items.filter(i => i.id !== 'overlays_running');

@@ -610,6 +610,24 @@ namespace IRDeck
             return DeckRules.GetInPlan(ui, simProc, session, session && OnTrack(), simProc && !session && StartedRecently(4));
         }
 
+        // irdash's answer to "what does DRIVE start" (GET /mydrive/pick: mode, id, car, track, layout, tab separated); null = no answer
+        static string[] DrivePickFromDash()
+        {
+            try
+            {
+                string baseUrl = Environment.GetEnvironmentVariable("IRDECK_DASH"); if (string.IsNullOrEmpty(baseUrl)) baseUrl = "http://127.0.0.1:8199";
+                System.Net.HttpWebRequest rq = (System.Net.HttpWebRequest)System.Net.WebRequest.Create(baseUrl + "/mydrive/pick");
+                rq.Proxy = null; rq.Timeout = 3000; rq.ReadWriteTimeout = 3000; rq.Headers["X-Paddock"] = "1";
+                using (System.Net.WebResponse rs = rq.GetResponse())
+                using (StreamReader sr = new StreamReader(rs.GetResponseStream(), Encoding.UTF8))
+                {
+                    string[] p = sr.ReadToEnd().Trim('\r', '\n').Split('\t');
+                    return p.Length >= 5 ? p : null;
+                }
+            }
+            catch (Exception ex) { Log("smart: irdash did not say what DRIVE starts (" + ex.Message + ") - MY DRIVE's choice"); return null; }
+        }
+
         static int SmartGetIn()
         {
             string plan = SmartPlan();
@@ -639,6 +657,21 @@ namespace IRDeck
                 int orc = CmdRigOn(new string[0]);
                 if (orc != 0) { Log("smart: the rig did not come up - stopped"); SayNo("iRacing did not open"); return orc; }
                 if (SessionActive()) return SmartGetIn();   // a session came up by itself meanwhile
+            }
+            // what to start is irdash's decision (H2, decision 7: the same as HOME's one button): his next race's car within the hour,
+            // else his last car and track. irdash not answering: MY DRIVE's choice, as before.
+            string[] pick = DrivePickFromDash();
+            if (pick != null && (pick[0] == "race" || pick[0] == "again"))
+            {
+                MdByDrive = true;                          // DRIVE's own choice is not his pick (it keeps his pick time as it was)
+                int prc = pick[1].Length > 0 ? MdPick(pick[1]) : 1;
+                if (prc != 0 && pick[2].Length > 0 && pick[3].Length > 0)
+                {
+                    string pc = pick[2], pt = pick[3], pl = pick[4];
+                    MdUpdate(delegate (Dictionary<string, string> st) { st["car"] = pc; st["track"] = pt; st["layout"] = pl; });
+                    MdClearResults(); MdClearAiStatus();
+                }
+                Log("smart: DRIVE (" + pick[0] + ") " + pick[2] + " at " + pick[3] + (pick[4].Length > 0 ? " (" + pick[4] + ")" : ""));
             }
             MdCombo c = MdChosen();
             int rc;

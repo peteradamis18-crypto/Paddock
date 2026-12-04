@@ -228,3 +228,13 @@ irdash itself is not deployed yet.
 track, event=AI): the guard stopped the main-branch test batches (exit 3, as designed), nothing is deployed, the builders go on
 at BelowNormal on two cores. The race screen v3 deployed last night is on his top screen for the first time; the watcher from
 00:31 takes two pictures of it during this session.
+
+20:09 and 20:14 THE RACE SCREEN SEEN LIVE (docs/rework/1000x/live-race-screen-2026-12-03-2009-practice.png and
+-2014-grid-r4.png): Toyota GR86 at Lime Rock, an AI weekend, 20 cars. 20:09, practice, last night's version: relative, map, standings
+and thousandths all right; wrong were the lap-relationship rings on the map in a practice (blue and red mean nothing there), the
+▲7 / ▼1 marks on every row as the practice order reshuffled, a GAP/INT computed from LAST laps while the order followed BEST (an
+INT of −2.674), and a "CLASS · 20" header for the one class. Card R5 (builder started 20:12) fixes all four and the ±0.000 sector
+deltas. 20:14, the grid of the race: the page had reloaded on the session change and already showed R4 (position numbers on the
+map, one solid road, INC and FUEL as labels, the class header "TOYOTA GR86"): irdash serves dash/www from the repo, so a merge
+to main is a deploy for the pages the moment the dashboard reloads (it postpones that while he drives, but not across a session
+change). Lesson for the ledger: merge only green work; C# still needs dash\build.ps1 to go live.
