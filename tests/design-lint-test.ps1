@@ -21,6 +21,9 @@ $seat += @('dash/www/app/pages/review.css')   # W4-3: REVIEW's card
 $seat += @('dash/www/app/pages/rig.css')   # W5-1: RIG
 $seat += @('dash/www/app/pages/review-laps.js', 'dash/www/app/pages/review-laps.css')   # W4-4: REVIEW screen 2
 $leanIn = @('dash/www/app/pages/review-more.js', 'dash/www/app/pages/review-more.css')   # W4-5: REVIEW > MORE DATA (the workbench inside its frame has its own css, held to 20 px by tests\review-more-test.ps1)
+# page css scoped to its page's root class (1000x decision 11: an unscoped rule in a page's css restyles the shell and the other pages;
+# RIG's ".dot" turned the shell header's separator into a grey disc). Each page joins the day its css is scoped: path = root class.
+$scoped = [ordered]@{ 'dash/www/app/pages/rig.css' = '.rig' }   # G2
 # ------------------------------------------------------------------------------
 $designCss = 'dash/www/app/design.css'
 
@@ -96,6 +99,20 @@ foreach ($rel in $leanIn) {
 }
 
 
+Assert-RigFree -Where '2b. page css scoped'
+function Unscoped([string]$css, [string]$rootClass) {
+  $css = [regex]::Replace($css, '(?s)/\*.*?\*/', '')
+  $css = [regex]::Replace($css, '(?s)@(keyframes|font-face)[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}', '')      # keyframe steps are not selectors
+  $rx = '^' + [regex]::Escape($rootClass) + '(?![\w-])'
+  $bad = @()
+  foreach ($m in [regex]::Matches($css, '(?s)([^{}@]+)\{[^{}]*\}')) { foreach ($s in $m.Groups[1].Value.Split(',')) { $t = $s.Trim(); if ($t -and $t -notmatch $rx) { $bad += $t } } }
+  return $bad
+}
+foreach ($rel in $scoped.Keys) {
+  $b = @(Unscoped (Read-Rel $rel) $scoped[$rel])
+  if ($b.Count) { Bad "$rel has selectors outside $($scoped[$rel]): $($b -join ' | ')" } else { Ok "${rel}: every selector starts with $($scoped[$rel])" }
+}
+
 Assert-RigFree -Where '3. one :root'
 foreach ($rel in ($files.Keys | Sort-Object)) {
   $t = Strip-Comments (Read-Rel $rel) ([IO.Path]::GetExtension($rel).ToLower())
@@ -111,6 +128,7 @@ if ($fail -eq 0) { Ok 'no other file has a :root' }
 Assert-RigFree -Where '4. the lint bites'
 $sample = 'p { color: #abc; font-size: 18px; } q { background: rgba(1,2,3,.5); }'
 if ([regex]::Matches($sample, $colorRx).Count -ge 2) { Ok 'sample with #abc and rgba( is caught' } else { Bad 'colour lint missed the sample' }
+if ((Unscoped '.rig .a { x: 1 } .dot, .rig .b { y: 2 } .rigx { z: 3 }' '.rig').Count -eq 2) { Ok 'an unscoped selector (.dot, .rigx) in a scoped page css is caught' } else { Bad 'scope lint missed the sample' }
 if ((Min-Px $sample 24 'x').Count -eq 1 -and (Min-Px 'a { font-size: 1.25rem }' 24 'x').Count -eq 1 -and (Min-Px 'a { font-size: var(--t-label) }' 24 'x').Count -eq 1 -and (Min-Px 'a { font-size: var(--t-body) }' 24 'x').Count -eq 0) { Ok 'small sizes in px, rem and tokens are caught' } else { Bad 'size lint missed a case' }
 
 "$pass passed, $fail failed."

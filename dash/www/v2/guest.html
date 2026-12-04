@@ -14,6 +14,7 @@
      stream for core.js's variables while a guest is on (they are handed over below). Retires when Friends mode is rebuilt. -->
 <script src="../app/lib/data.js"></script>
 <script>var RaceSwitch = { on: true };   // core.js's reload rule reads it: this frame never reloads itself (the shell does)</script>
+<script src="../app/lib/format.js"></script><!-- the one timing formatter (Fmt); core.js and the pages use it -->
 <script src="core.js"></script>
 <script src="map.js"></script>
 <script>var UI = { live: function () { return L.connected && performance.now() - L.lastFrameAt < 3000; } };</script>

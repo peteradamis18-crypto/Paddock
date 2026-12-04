@@ -1,7 +1,8 @@
-# races-hl-test.ps1 - offline: the HIGHLIGHTS card on RACES (W1-11, dash\www\app\pages\races.js + races.css). Same harness as
+# races-hl-test.ps1 - offline: the highlights on RACES (W1-11; since card V2 a line inside the race card and a key in the open card,
+# dash\www\app\pages\races.js + races.css). Same harness as
 # tests\races-page-test.ps1: a copy of the shell in headless Chrome, a pretend irdash answering /api/library from a fixture and /api/do.
-#   the card follows its race, says "HIGHLIGHTS · 2:41" and nothing more, has its own SHARE (raceshare a=<id>:h), a label once it is on
-#   its way, never a tick or OPEN, opens its race when pressed; no card for a race without highlights or for practice.
+#   one card per race (no highlights card); HIGHLIGHTS 2:41 inside it; the open card's HIGHLIGHTS key plays the clip (racewatch a=<id>:h);
+#   SHARE > HIGHLIGHTS sends raceshare a=<id>:h; its state row; none for practice.
 # Picture: tests\shots\rework\races-highlights.png. Nothing reaches the real irdash.
 #   powershell -ExecutionPolicy Bypass -File tests\races-hl-test.ps1
 . (Join-Path $PSScriptRoot 'guard.ps1')
@@ -12,7 +13,7 @@ $www = Join-Path $root 'dash\www\app'
 $shots = Join-Path $root 'tests\shots\rework'; New-Item -ItemType Directory -Force $shots | Out-Null
 $chrome = @("$env:ProgramFiles\Google\Chrome\Application\chrome.exe", "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $chrome) { '  FAIL  Chrome not found'; exit 1 }
-'RACES highlights card test (W1-11)'
+'RACES highlights test (W1-11, V2)'
 $pass = 0; $fail = 0
 $tmp = Join-Path $env:TEMP ('races-hl-test-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
 New-Item -ItemType Directory -Force "$tmp\thumbs" | Out-Null
@@ -59,32 +60,34 @@ $run = @'
 (async () => {
   const out = [], ok = (what, cond, why) => out.push((cond ? 'ok ' : 'FAIL ') + what + (cond || why == null ? '' : ' -> ' + why));
   const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const hl = id => document.querySelector('.card.hl[data-id="' + id + '"]');
-  const race = id => document.querySelector('.card:not(.hl)[data-id="' + id + '"]');
-  const order = () => [...document.querySelectorAll('#grid .card')].map(c => c.dataset.id + (c.dataset.hl ? ':h' : ''));
+  const card = id => document.querySelector('.rc .card[data-id="' + id + '"]');
+  const order = () => [...document.querySelectorAll('#grid .card')].map(c => c.dataset.id);
   const cmds = () => window.__req.filter(u => u.indexOf('/api/do') === 0).map(u => decodeURIComponent(u));
   const click = el => el.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  const txt = el => el ? el.innerText.replace(/\s+/g, ' ').trim() : '(none)';
+  const o = () => document.getElementById('open');
+  const keys = () => [...o().querySelectorAll('.o-keys > *')].map(k => k.classList.contains('slot') ? '(slot)' : txt(k));
   await sleep(600);
-  ok('the highlights card comes right after its race; none for a race without highlights', order().join(',') === 'r1,r1:h,r2,r2:h,r3', order().join(','));
-  const DOT = String.fromCharCode(183), words = el => el.textContent.replace(/\s+/g, ' ').trim();
-  ok('it says HIGHLIGHTS, the dot, 2:41 (161 s)', hl('r1').querySelector('.hlname').textContent === 'HIGHLIGHTS ' + DOT + ' 2:41', hl('r1').querySelector('.hlname').textContent);
-  ok('nothing more on it: the label and one SHARE key', words(hl('r1')) === 'HIGHLIGHTS ' + DOT + ' 2:41Share' || words(hl('r1')) === 'HIGHLIGHTS ' + DOT + ' 2:41 Share', words(hl('r1')));
-  ok('no tick box and no OPEN on it', !hl('r1').querySelector('.tick') && !hl('r1').querySelector('[data-act="open"]'));
-  ok('the race picture on it', !!hl('r1').querySelector('img.pic'));
-  ok('on YouTube already: a label, not a key', !hl('r2').querySelector('button') && /On YouTube/i.test(hl('r2').textContent));
-  ok('the label reads 36 px (the state size), gold', getComputedStyle(hl('r1').querySelector('.hlname')).fontSize === '36px');
-  window.__req.length = 0; click(hl('r1').querySelector('[data-act="sharehl"]')); await sleep(200);
-  ok('SHARE sends raceshare a=r1:h, nothing else', cmds().join(' ') === '/api/do?c=raceshare&a=r1:h', cmds().join(' '));
-  ok('then a label in its place (Waiting), no second key', !hl('r1').querySelector('button') && /Waiting/i.test(hl('r1').textContent), hl('r1').innerHTML);
-  ok('the race card itself is not touched (Not shared)', /Not shared/i.test(race('r1').querySelector('.state').textContent));
-  window.__req.length = 0; click(hl('r2')); await sleep(100);
-  ok('pressing the card opens its race', !document.getElementById('open').hidden && /Spa/.test(document.getElementById('open').textContent) && cmds().length === 0);
-  click(document.querySelector('#open [data-act="close"]')); await sleep(50);
-  click(race('r3').querySelector('.tick')); await sleep(50);
-  click(hl('r2')); await sleep(50);
-  ok('while ticking, pressing it does nothing (it is never ticked)', document.getElementById('open').hidden && !hl('r2').classList.contains('on'));
+  ok('one card per race: no highlights card between the races (V2)', order().join(',') === 'r1,r2,r3' && !document.querySelector('.card.hl'), order().join(','));
+  ok('the highlights are a line inside the race card: HIGHLIGHTS 2:41 (161 s)', txt(card('r1').querySelector('.hl')) === 'HIGHLIGHTS 2:41', txt(card('r1').querySelector('.hl')));
+  ok('a race without highlights has no such line', !card('r3').querySelector('.hl'));
+  ok('the card has no SHARE of its own (gold is SHARE in the open card)', !card('r1').querySelector('button') && !card('r1').querySelector('[data-act="sharehl"]'));
+  click(card('r1')); await sleep(80);
+  ok('the open card has a HIGHLIGHTS key (it plays the clip) and its state row', keys()[1] === 'HIGHLIGHTS' && /HIGHLIGHTS NOT SHARED/.test(txt(o().querySelector('.o-state'))), keys().join('|'));
+  window.__req.length = 0; click(o().querySelector('[data-act="watchhl"]')); await sleep(150);
+  ok('HIGHLIGHTS sends racewatch a=r1:h', cmds().join(' ') === '/api/do?c=racewatch&a=r1:h', cmds().join(' '));
+  click(o().querySelector('[data-act="share"]')); await sleep(60);
+  window.__req.length = 0; click(o().querySelector('[data-act="sharehl"]')); await sleep(200);
+  ok('SHARE > HIGHLIGHTS sends raceshare a=r1:h, nothing else', cmds().join(' ') === '/api/do?c=raceshare&a=r1:h', cmds().join(' '));
+  ok('then its row says WAITING; the race row is not touched (NOT SHARED)', /HIGHLIGHTS WAITING/.test(txt(o().querySelector('.o-state'))) && /RACE NOT SHARED/.test(txt(o().querySelector('.o-state'))), txt(o().querySelector('.o-state')));
+  click(o().querySelector('[data-act="close"]')); await sleep(50);
+  click(card('r2')); await sleep(80);
+  ok('highlights already on YouTube: the row says so', /HIGHLIGHTS ON YOUTUBE/.test(txt(o().querySelector('.o-state'))), txt(o().querySelector('.o-state')));
+  click(o().querySelector('[data-act="close"]')); await sleep(50);
   click(document.querySelector('.tab[data-tab="pq"]')); await sleep(50);
-  ok('practice: no highlights card', !document.querySelector('.card.hl'));
+  ok('practice: no highlights line (only races have them)', !document.querySelector('.rc .card .hl'));
+  click(card('p1')); await sleep(80);
+  ok('practice open: an empty slot, no HIGHLIGHTS key', keys()[1] === '(slot)', keys().join('|'));
   out.push('DONE');
   document.getElementById('out').textContent = out.join('\n');
 })();

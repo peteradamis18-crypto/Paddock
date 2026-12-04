@@ -28,19 +28,12 @@ export function cornerName(c) {
 }
 // 0.31 -> "0.31 s"
 export function secs(x) { return num(x) ? Math.abs(x).toFixed(2) + ' s' : ''; }
-// a race pace to the tenth, as people say it: 94.1 -> "1:34.1"
-export function lap1(s) {
-  if (!num(s) || s <= 0) return '';
-  let m = Math.floor(s / 60), r = Math.round((s - m * 60) * 10) / 10;
-  if (r >= 60) { m += 1; r = 0; }
-  return m + ':' + (r < 10 ? '0' : '') + r.toFixed(1);
-}
+// a race pace in thousandths (1000x F1: one decimal is not how racing is): 94.1 -> "1:34.100"; none -> ''
+export function lap1(s) { return num(s) && s > 0 ? window.Fmt.lap(s) : ''; }
 // local day, as the shell's header writes it: "Thu 13 Nov" (long) or "6 Nov" (short)
 export function day(ms, long) {
   if (!num(ms)) return '';
-  const d = new Date(ms);
-  return long ? d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '')
-    : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  return window.Fmt.date(ms, long);
 }
 // the top line's result: "P4 from P7 · +41 iRating (estimate)" when the iRating change is known, else "P4 of 19"
 export function resultLine(r) {
@@ -325,7 +318,7 @@ const R = {
     const at = +b.dataset.at || 0, src = '/vault/video?id=' + encodeURIComponent(b.dataset.clip) + '#t=' + at.toFixed(2);
     const w = document.createElement('div'); w.className = 'rv-watch';
     w.innerHTML = '<div class="w-cap">' + esc(b.dataset.what || '') + '</div><video muted playsinline preload="auto"></video>' +
-      '<div class="w-acts"><button type="button" class="btn replay">Replay</button><button type="button" class="btn close">Close</button></div>';
+      '<div class="w-acts"><button type="button" class="btn replay">Replay</button><button type="button" class="btn close">Back</button></div>';
     R.el.querySelector('.rv').appendChild(w);
     const v = w.querySelector('video');
     const play = () => { try { v.currentTime = at; } catch (e) { } const p = v.play(); if (p && p.catch) p.catch(() => { }); };

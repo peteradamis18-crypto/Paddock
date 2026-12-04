@@ -1,20 +1,23 @@
-﻿# rig-test.ps1 - offline (W5-1): the RIG page (dash\www\app\pages\rig.js + rig.css) in headless Chrome inside a fixture shell
+﻿# rig-test.ps1 - offline (W5-1, G2 finesse): the RIG page (dash\www\app\pages\rig.js + rig.css) in headless Chrome inside a fixture shell
 # (tests\fixtures\rig\rig-shell.html: the shell's header and page box, the W3-1 page contract, a pretend irdash behind fetch, a stand-in
-# for data.js whose state parts the test pushes). The /perf answers are tests\fixtures\rig\perf-*.json (PerfJson.Overview's keys).
-# Nothing reaches the real irdash.
-#   1. the ready line and the four rows: ready, one fault (deck down: the sentence + FIX), two faults (the first wins), iRacing closed or
-#      open is not a fault, a session (FIX greyed "Not while driving"), not installed (grey), the Doctor running ("Checking the rig…"),
-#      FIX asks /api/doctor/run?quiet=1 once
-#  1b. G1: Flag lights (SimHub), Wheel (Simucube Tuner), ButtKicker (HaptiConnect): each down = no "Rig ready" and its label with FIX;
-#      a wrong flag profile = a fault without FIX; all three down; deck first; not installed = grey; back = ready; labels, not sentences
-#   2. LAST RACE: the 12 Nov race (114 · 23.7 fps · lap 9, start/finish, the verdict exactly once), a smooth race (the slowest place),
-#      "still being processed" in the numbers' place, /perf failing
-#   3. QUIET PC absent / setup:false / on with four items; the nightly line present and absent
-#   4. the AC: every control sends its command once (the deck's /api/do?c=ac*), a double press is one, the answer line; not connected
-#   5. the switches: START-UP SOUND on/off and MIC NEXT through /api/do, read back, NEXT wraps round
-#   6. offline (greyed, nothing asked, nothing pressed), MORE hosts v2/perf.html?embed=1, no timers, unmount leaves nothing
-#   7. on every state: nothing under 24 px, nothing spills out of 1920 x 992, the only gold fill is FIX, the only gold words "Rig ready"
-#   8. source: a page module, no setInterval, no own fetch, no colour literal
+# for data.js whose state parts the test pushes). The /perf answers are tests\fixtures\rig\perf-*.json (PerfJson.Overview's keys); the
+# /api/library answers (DISK, YOUTUBE) are in the fixture shell. Nothing reaches the real irdash.
+#   1. the ready band and the seven rows: RIG READY in ink with a green dot (never gold), one fault in red + gold FIX, two faults (the
+#      first wins, +1), iRacing closed or open is not a fault, a session (FIX greyed NOT WHILE DRIVING, not gold), not installed, the
+#      Doctor running (CHECKING), FIX asks /api/doctor/run?quiet=1 once; the compact 2 x 4 list (fine rows show no word, a fault row
+#      is filled with its word in red); the shell header's separator is not restyled (decision 11)
+#  1b. G1: Flag lights, Wheel, ButtKicker down / wrong profile / not installed
+#   2. LAST RACE: AVG FPS and LOW FPS, the verdict as a label (FROZE 4 S red, SMOOTH green) with its numbers, PC DETAIL under it
+#   3. NIGHT CHECK from the structured part (03:00 · OK / 2 FIXED / 1 FOUND / SKIPPED from an older irdash's line); QUIET PC only when set up
+#   4. the AC in the three looks: AC status, POWER switch, TARGET stepper, AUTO-COOL switch, PRESET actions; no cycling MODE / FAN buttons;
+#      each press once; the switch's current side sends nothing; not connected = one status
+#   5. START-UP SOUND switch, MIC (name + DEFAULT, NEXT MIC), DISK (free + trash, EMPTY TRASH asks once with EMPTY 6 GB / CANCEL),
+#      YOUTUBE (PRIVATE│PUBLIC switch, TITLES picks one of the looks), the same /api/do presses RACES sends
+#   6. the control model on every state: every control is a switch segment, an outlined action or FIX; nothing else filled; the
+#      tab stops (counted, in reading order)
+#   7. offline, PC DETAIL hosts v2/perf.html?embed=1, no timers, unmount leaves nothing
+#   8. on every state: nothing under 24 px, nothing spills out of 1920 x 992, no gold except FIX on a fault
+#   9. source: a page module, no timers, no own fetch, no colour literal, every rig.css selector starts with .rig
 # Pictures: tests\shots\rework\rig-<state>.png, 1920 x 1080 (look at every one).
 #   powershell -ExecutionPolicy Bypass -File tests\rig-test.ps1
 . (Join-Path $PSScriptRoot 'guard.ps1')
@@ -26,7 +29,7 @@ $fix = Join-Path $root 'tests\fixtures\rig'
 $shots = Join-Path $root 'tests\shots\rework'; New-Item -ItemType Directory -Force $shots | Out-Null
 $chrome = @("$env:ProgramFiles\Google\Chrome\Application\chrome.exe", "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $chrome) { '  FAIL  Chrome not found'; exit 1 }
-'RIG page test (W5-1)'
+'RIG page test (W5-1, G2)'
 $pass = 0; $fail = 0
 function Section($t) { Assert-RigFree -Where $t; $t }
 
@@ -34,7 +37,7 @@ $tmp = Join-Path $env:TEMP ('rig-test-' + [guid]::NewGuid().ToString('N').Substr
 New-Item -ItemType Directory -Force $tmp | Out-Null
 Copy-Item -Recurse $app "$tmp\app"
 Copy-Item -Recurse (Join-Path $root 'dash\www\v2') "$tmp\v2"
-# MORE's frame: the old Performance page asks the fixture's pretend irdash (its parent's fetch) for /perf
+# PC DETAIL's frame: the old Performance page asks the fixture's pretend irdash (its parent's fetch) for /perf
 $ph = [IO.File]::ReadAllText("$tmp\v2\perf.html")
 $ph = $ph.Replace('<head>', '<head><script>try { window.fetch = parent.__fetch || window.fetch; } catch (e) { }</script>')
 $utf8 = New-Object Text.UTF8Encoding($false)
@@ -53,14 +56,16 @@ $run = @'
 <script>
 window.__run = async () => {
   const out = [], ok = (what, cond, why) => out.push((cond ? 'ok ' : 'FAIL ') + what + (cond || why == null ? '' : ' -> ' + why));
+  // a check that throws ends the run: say where, with the checks so far
+  window.addEventListener('unhandledrejection', e => { const o = document.getElementById('out'); o.textContent = out.concat(['FAIL the run stopped after "' + (out[out.length - 1] || '') + '": ' + (e.reason && e.reason.stack || e.reason)]).join('\n'); o.hidden = false; });
   const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const M = window.__M, FX = window.__fx;
+  const M = window.__M;
   const q = s => document.querySelector('#page ' + s), qa = s => [...document.querySelectorAll('#page ' + s)];
   const txt = e => { e = typeof e === 'string' ? q(e) : e; return e ? e.textContent.replace(/\s+/g, ' ').trim() : ''; };
   const vis = e => !!e && !e.closest('[hidden]') && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
-  const probe = document.createElement('div'); probe.style.background = 'var(--gold)'; document.body.appendChild(probe); const GOLD = getComputedStyle(probe).backgroundColor;
-  probe.style.background = 'var(--loss)'; const RED = getComputedStyle(probe).backgroundColor; probe.style.background = 'var(--gain)'; const GREEN = getComputedStyle(probe).backgroundColor;
-  probe.style.background = 'var(--ink)'; const INK = getComputedStyle(probe).backgroundColor; probe.remove();
+  const probe = document.createElement('div'); document.body.appendChild(probe);
+  const col = v => { probe.style.background = 'var(' + v + ')'; return getComputedStyle(probe).backgroundColor; };
+  const GOLD = col('--gold'), RED = col('--loss'), GREEN = col('--gain'), INK = col('--ink'), AMBER = col('--amber'), RAISE = col('--raise'); probe.remove();
   const inPage = () => [...document.querySelectorAll('#page *')].filter(vis);
   const ownText = e => [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim());
   const golds = () => inPage().filter(e => getComputedStyle(e).backgroundColor === GOLD);
@@ -68,186 +73,274 @@ window.__run = async () => {
   const small = () => inPage().filter(e => ownText(e) && parseFloat(getComputedStyle(e).fontSize) < 24).map(e => e.className + ' ' + getComputedStyle(e).fontSize);
   const PAGE = { l: 0, t: 88, r: 1920, b: 1080 };
   const spill = () => inPage().filter(e => { const r = e.getBoundingClientRect(); return r.width && (r.left < PAGE.l - 1 || r.right > PAGE.r + 1 || r.top < PAGE.t - 1 || r.bottom > PAGE.b + 1); }).map(e => e.className || e.tagName);
+  // a box spilling out of its own row (the compact list, the right column's rows)
+  const overRow = () => qa('.rg-row, .rg-set').filter(vis).filter(r => { const b = r.getBoundingClientRect(); return [...r.querySelectorAll('*')].filter(vis).some(c => { const x = c.getBoundingClientRect(); return x.width && (x.right > b.right + 1 || x.left < b.left - 1); }); }).map(r => r.dataset.id || r.dataset.row);
   const row = id => q('.rg-row[data-id="' + id + '"]');
   const rowWord = id => txt(row(id).querySelector('.wd')), rowDot = id => row(id).querySelector('.dot').className.replace('dot ', '');
-  const doReq = () => window.__req.filter(u => u.indexOf('/api/') === 0);
-  const use = async (state, perf, opts, extra) => {
+  const setRow = id => q('.rg-set[data-row="' + id + '"]');
+  const doReq = () => window.__req.filter(u => u.indexOf('/api/do') === 0 || u.indexOf('/api/doctor') === 0);
+  // tab stops: what Tab can land on, in the page's order
+  const stops = () => inPage().filter(e => e.tabIndex >= 0 && !e.disabled && /^(BUTTON|A|INPUT|SELECT)$/.test(e.tagName));
+  const use = async (state, perf, opts, extra, lib) => {
     window.__unmount();
-    window.__setup.perf = perf || 'perf-12nov'; window.__fail = false; window.data.online = true;
+    window.__libs = JSON.parse(window.__libs0);
+    window.__setup.perf = perf || 'perf-12nov'; window.__setup.lib = lib || 'normal'; window.__fail = false; window.data.online = true;
     window.__use(state); window.__req.length = 0; window.__go.length = 0; window.__timers.length = 0;
     if (extra) extra();
     window.__mount(opts || {}); await sleep(250);
   };
   const look = (st, wantFix) => {
     const g = golds();
-    ok('7. ' + st + ': ' + (wantFix ? 'the only gold fill is FIX' : 'no gold fill'), wantFix ? g.length === 1 && g[0].matches('.fix') : g.length === 0, g.map(e => e.className).join(','));
-    const gw = goldWords(); ok('7. ' + st + ': the only gold words are "Rig ready"', gw.every(e => txt(e) === 'Rig ready'), gw.map(e => txt(e)).join(','));
-    const sm = small(); ok('7. ' + st + ': no text under 24 px', sm.length === 0, sm.join('; '));
-    const sp = spill(); ok('7. ' + st + ': nothing spills out of the page area (1920 x 992 under the header)', sp.length === 0, sp.join(','));
+    ok('8. ' + st + ': ' + (wantFix ? 'the only gold fill is FIX' : 'no gold fill (all is well, or FIX cannot be pressed)'), wantFix ? g.length === 1 && g[0].matches('.fix') : g.length === 0, g.map(e => e.className).join(','));
+    const gw = goldWords(); ok('8. ' + st + ': no gold words', gw.length === 0, gw.map(e => txt(e)).join(','));
+    const sm = small(); ok('8. ' + st + ': no text under 24 px', sm.length === 0, sm.join('; '));
+    const sp = spill(); ok('8. ' + st + ': nothing spills out of the page area (1920 x 992 under the header)', sp.length === 0, sp.join(','));
+    const ov = overRow(); ok('8. ' + st + ': nothing spills out of its row', ov.length === 0, ov.join(','));
+    // 6. the control model: every control is a switch segment, an outlined action, a title pick or FIX; nothing but a switch's current side is filled in ink
+    const ctl = qa('button').filter(vis);
+    const odd = ctl.filter(b => !(b.matches('.sw > .seg') || b.matches('.btn.act') || b.matches('.fix') || b.matches('.pick')));
+    ok('6. ' + st + ': every control is one of the three looks (switch segment, outlined action, FIX)', odd.length === 0, odd.map(b => b.className + ':' + txt(b)).join(','));
+    const inkFill = inPage().filter(e => getComputedStyle(e).backgroundColor === INK && !e.matches('.sw > .seg.on'));
+    ok('6. ' + st + ': nothing is filled in ink but a switch\'s current side (no lone filled button)', inkFill.length === 0, inkFill.map(e => e.className).join(','));
+    const acts = qa('.btn.act').filter(vis).filter(b => !b.matches('.danger'));
+    ok('6. ' + st + ': every action is an outline (no fill)', acts.every(b => /rgba\(0, 0, 0, 0\)|transparent/.test(getComputedStyle(b).backgroundColor)), acts.map(b => getComputedStyle(b).backgroundColor).join(','));
+    const sws = qa('.sw').filter(vis);
+    ok('6. ' + st + ': every switch is one pill with at most one side on and one tab stop', sws.every(s => s.querySelectorAll('.seg.on').length <= 1 && [...s.children].filter(b => b.tabIndex >= 0).length === 1 && s.getAttribute('role') === 'radiogroup'), sws.map(s => txt(s)).join(','));
+    const tg = ctl.filter(b => b.getBoundingClientRect().height < 68);
+    ok('6. ' + st + ': every target is at least 68 px tall (72 for buttons, 68 inside the switch pill)', tg.length === 0, tg.map(b => txt(b) + ' ' + b.getBoundingClientRect().height).join(','));
   };
 
   ok('0. the page is the top screen\'s size (1920 x 1080; ' + innerWidth + ' x ' + innerHeight + ')', innerWidth === 1920 && innerHeight === 1080);
-  // ---------------- 1. the ready line and the rows ----------------
+  // ---------------- 1. the ready band and the rows ----------------
   await use('ready');
-  ok('1. ready: "Rig ready" in gold, no FIX', txt('.rg-ready .say') === 'Rig ready' && getComputedStyle(q('.rg-ready .say')).color === GOLD && q('.fix').hidden, txt('.rg-ready'));
-  ok('1. ready: the seven rows in order (G1: flag lights, wheel, ButtKicker after the four), each a name, a dot and a word', qa('.rg-row').map(r => r.dataset.id).join() === 'iracing,deck,spotter,overlays,flags,wheel,bk' && qa('.rg-row').every(r => r.querySelector('.nm') && r.querySelector('.dot') && r.querySelector('.wd')), qa('.rg-row').map(r => txt(r)).join(' | '));
-  ok('1. ready: iRacing "closed" grey (not red), the other six "running" green', rowWord('iracing') === 'closed' && rowDot('iracing') === 'off' && getComputedStyle(row('iracing').querySelector('.dot')).backgroundColor !== RED &&
-    ['deck', 'spotter', 'overlays', 'flags', 'wheel', 'bk'].every(id => rowWord(id) === 'running' && getComputedStyle(row(id).querySelector('.dot')).backgroundColor === GREEN), qa('.rg-row').map(r => txt(r)).join(' | '));
-  ok('1. ready: the new rows are named "Flag lights", "Wheel", "ButtKicker"', ['flags', 'wheel', 'bk'].map(id => txt(row(id).querySelector('.nm'))).join() === 'Flag lights,Wheel,ButtKicker', ['flags', 'wheel', 'bk'].map(id => txt(row(id).querySelector('.nm'))).join());
-  ok('1. ready: no nightly line when the part is absent', q('.rg-night').hidden);
+  ok('1. ready: "RIG READY" in ink (not gold) with a green dot, no FIX', txt('.rg-ready .say') === 'RIG READY' && getComputedStyle(q('.rg-ready .say')).color === INK && getComputedStyle(q('.rg-ready .dot')).backgroundColor === GREEN && q('.fix').hidden, txt('.rg-ready') + ' ' + getComputedStyle(q('.rg-ready .say')).color);
+  ok('1. ready: the seven rows in order, each a dot and a name in caps', qa('.rg-row').map(r => r.dataset.id).join() === 'iracing,deck,spotter,overlays,flags,wheel,bk' && qa('.rg-row .nm').map(txt).join() === 'IRACING,STREAM DECK,SPOTTER,OVERLAYS,FLAG LIGHTS,WHEEL,BUTTKICKER' && qa('.rg-row').every(r => r.querySelector('.dot')), qa('.rg-row').map(r => txt(r)).join(' | '));
+  ok('1. ready: the list is compact, 2 columns x 4 rows, no boxes (no border, no fill on a fine row), rows 52 px', (() => { const rs = qa('.rg-row'), xs = new Set(rs.map(r => Math.round(r.getBoundingClientRect().left))); const ys = new Set(rs.map(r => Math.round(r.getBoundingClientRect().top)));
+    return xs.size === 2 && ys.size === 4 && rs.every(r => getComputedStyle(r).borderTopWidth === '0px' && getComputedStyle(r).backgroundColor !== RAISE && Math.round(r.getBoundingClientRect().height) === 52); })(), qa('.rg-row').map(r => JSON.stringify(r.getBoundingClientRect())).join(' '));
+  ok('1. ready: fine rows show no word (a green dot says it); iRacing closed is a grey dot, no word', qa('.rg-row .wd').length === 0 && rowDot('iracing') === 'off' && getComputedStyle(row('iracing').querySelector('.dot')).backgroundColor !== RED &&
+    ['deck', 'spotter', 'overlays', 'flags', 'wheel', 'bk'].every(id => getComputedStyle(row(id).querySelector('.dot')).backgroundColor === GREEN), qa('.rg-row').map(r => txt(r)).join(' | '));
+  ok('1. ready: no night check when the part is absent, no Quiet PC when it is absent', q('.rg-night').hidden && q('.rg-quiet').hidden);
+  // decision 11: rig.css no longer restyles the shell header's "·" separator (it was a 20 px grey disc)
+  const hdot = document.querySelector('.shell-top .dot');
+  ok('1. the shell header\'s separator is untouched by rig.css (no disc: no background, not 20 px wide)', !!document.querySelector('link[data-page="rig"]') && getComputedStyle(hdot).backgroundColor === 'rgba(0, 0, 0, 0)' && Math.round(hdot.getBoundingClientRect().width) !== 20, getComputedStyle(hdot).backgroundColor + ' ' + hdot.getBoundingClientRect().width);
   look('ready', false);
   await use('deck-down');
-  ok('1. one fault: "Stream Deck · not running" (a label, not a sentence) with FIX (gold, pressable)', txt('.rg-ready .say') === 'Stream Deck · not running' && !q('.fix').hidden && !q('.fix').disabled && txt('.fix') === 'Fix' && getComputedStyle(q('.fix')).backgroundColor === GOLD, txt('.rg-ready'));
-  ok('1. one fault: the Stream Deck row says "not running" in red', rowWord('deck') === 'not running' && getComputedStyle(row('deck').querySelector('.dot')).backgroundColor === RED);
+  ok('1. one fault: "STREAM DECK OFF" in red with a red dot, FIX gold and pressable', txt('.rg-ready .say') === 'STREAM DECK OFF' && getComputedStyle(q('.rg-ready .say')).color === RED && getComputedStyle(q('.rg-ready .dot')).backgroundColor === RED &&
+    !q('.fix').hidden && !q('.fix').disabled && txt('.fix') === 'FIX' && getComputedStyle(q('.fix')).backgroundColor === GOLD, txt('.rg-ready'));
+  ok('1. one fault: the Stream Deck row is filled (--raise), its name in ink, "NOT RUNNING" in red, across both columns', rowWord('deck') === 'NOT RUNNING' && getComputedStyle(row('deck').querySelector('.wd')).color === RED &&
+    getComputedStyle(row('deck')).backgroundColor === RAISE && getComputedStyle(row('deck').querySelector('.nm')).color === INK && row('deck').getBoundingClientRect().width > 700, txt(row('deck')));
   look('one fault', true);
   q('.fix').click(); q('.fix').click(); await sleep(150);
-  ok('1. FIX asks the Doctor once (/api/doctor/run?quiet=1), then the line says "Checking the rig…"', doReq().join() === '/api/doctor/run?quiet=1' && txt('.rg-ready .say') === 'Checking the rig…' && q('.fix').hidden, doReq().join(' ') + ' / ' + txt('.rg-ready'));
+  ok('1. FIX asks the Doctor once (/api/doctor/run?quiet=1), then the band says "CHECKING"', doReq().join() === '/api/doctor/run?quiet=1' && txt('.rg-ready .say') === 'CHECKING' && q('.fix').hidden, doReq().join(' ') + ' / ' + txt('.rg-ready'));
   await use('two-faults');
-  ok('1. two faults (Spotter and Overlays off): the first one wins, one label', txt('.rg-ready .say') === 'Spotter · off' && rowWord('spotter') === 'off' && rowWord('overlays') === 'off' && qa('.fix').length === 1, txt('.rg-ready'));
+  ok('1. two faults (Spotter and Overlays off): the first one wins with "+1", one FIX', txt('.rg-ready .say') === 'SPOTTER OFF' && txt('.rg-ready .also') === '+1' && rowWord('spotter') === 'OFF' && rowWord('overlays') === 'OFF' && qa('.fix').length === 1, txt('.rg-ready'));
+  look('two faults', true);
   await use('iracing-open');
-  ok('1. iRacing open: "open" green and still "Rig ready"', rowWord('iracing') === 'open' && rowDot('iracing') === 'ok' && txt('.rg-ready .say') === 'Rig ready');
+  ok('1. iRacing open: a green dot and still "RIG READY"', rowDot('iracing') === 'ok' && txt('.rg-ready .say') === 'RIG READY');
   await use('in-session');
-  ok('1. in a session: iRacing "in a session"; the overlays fault shows, FIX greyed "Not while driving"', rowWord('iracing') === 'in a session' && txt('.rg-ready .say') === 'Overlays · off' && q('.fix').disabled && txt('.fix') === 'Not while driving', txt('.rg-ready'));
+  ok('1. in a session: the overlays fault shows; FIX greyed "NOT WHILE DRIVING", not gold', txt('.rg-ready .say') === 'OVERLAYS OFF' && q('.fix').disabled && txt('.fix') === 'NOT WHILE DRIVING' && getComputedStyle(q('.fix')).backgroundColor !== GOLD, txt('.rg-ready') + ' ' + getComputedStyle(q('.fix')).backgroundColor);
+  look('in a session', false);
   q('.fix').click(); await sleep(100);
   ok('1. in a session: pressing the greyed FIX asks nothing', doReq().length === 0, doReq().join(' '));
+  ok('1. in a session: EMPTY TRASH is greyed too (irdash refuses it in a session)', q('.rg-disk button[data-act="empty"]').disabled);
   await use('not-installed');
-  ok('1. Spotter and Overlays not installed: grey "not installed", not a fault', rowWord('spotter') === 'not installed' && rowDot('spotter') === 'off' && rowWord('overlays') === 'not installed' && txt('.rg-ready .say') === 'Rig ready');
+  ok('1. Spotter and Overlays not installed: grey "NOT INSTALLED", not a fault', rowWord('spotter') === 'NOT INSTALLED' && rowDot('spotter') === 'off' && rowWord('overlays') === 'NOT INSTALLED' && txt('.rg-ready .say') === 'RIG READY');
   await use('checking');
-  ok('1. the Doctor running: "Checking the rig…", no FIX', txt('.rg-ready .say') === 'Checking the rig…' && q('.fix').hidden);
-  // the line follows the push: deck back -> ready
+  ok('1. the Doctor running: "CHECKING" in grey, no FIX', txt('.rg-ready .say') === 'CHECKING' && q('.fix').hidden);
   window.__push({ doctor: { running: false }, health: window.__states.ready.health }); await sleep(50);
-  ok('1. a push with the deck back turns the line into "Rig ready"', txt('.rg-ready .say') === 'Rig ready');
+  ok('1. a push with the deck back turns the band into "RIG READY"', txt('.rg-ready .say') === 'RIG READY');
 
   // ---------------- 1b. G1: flag lights (SimHub), wheel (Simucube Tuner), ButtKicker (HaptiConnect) ----------------
   const label = s => s.split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w)).length <= 4 && !/\.(?!\d)|\byou\b|\bis\b|\bare\b/i.test(s);
-  const dev = [['flags-off', 'flags', 'Flag lights · not running', 'not running', true], ['flags-profile', 'flags', 'Flag lights · wrong profile', 'wrong profile', false],
-    ['wheel-off', 'wheel', 'Wheel · not running', 'not running', true], ['bk-off', 'bk', 'ButtKicker · not running', 'not running', true]];
-  for (const [st, id, say, word, fix] of dev) {
+  const dev = [['flags-off', 'flags', 'FLAG LIGHTS OFF', 'NOT RUNNING', true], ['flags-profile', 'flags', 'FLAG LIGHTS WRONG PROFILE', 'WRONG PROFILE', false],
+    ['wheel-off', 'wheel', 'WHEEL OFF', 'NOT RUNNING', true], ['bk-off', 'bk', 'BUTTKICKER OFF', 'NOT RUNNING', true]];
+  for (const [st, id, say, word, fx] of dev) {
     await use(st);
-    ok('1b. ' + st + ': no "Rig ready"; the line is "' + say + '" (a label)', txt('.rg-ready .say') === say && q('.rg-ready').classList.contains('fault') && label(txt('.rg-ready .say')) && !/Rig ready/.test(txt('.rig')), txt('.rg-ready'));
+    ok('1b. ' + st + ': no "RIG READY"; the band is "' + say + '" (a label)', txt('.rg-ready .say') === say && q('.rg-ready').classList.contains('fault') && label(txt('.rg-ready .say')) && !/RIG READY/.test(txt('.rig')), txt('.rg-ready'));
     ok('1b. ' + st + ': the ' + id + ' row says "' + word + '" in red, the other device rows green', rowWord(id) === word && getComputedStyle(row(id).querySelector('.dot')).backgroundColor === RED &&
       ['flags', 'wheel', 'bk'].filter(x => x !== id).every(x => rowDot(x) === 'ok'), qa('.rg-row').map(r => txt(r)).join(' | '));
-    ok('1b. ' + st + ': ' + (fix ? 'FIX shown (the Doctor starts the app)' : 'no FIX (the Doctor never changes SimHub\'s settings)'), fix ? !q('.fix').hidden && !q('.fix').disabled : q('.fix').hidden, txt('.rg-ready'));
-    look(st, fix);
+    ok('1b. ' + st + ': ' + (fx ? 'FIX shown (the Doctor starts the app)' : 'no FIX (the Doctor never changes SimHub\'s settings)'), fx ? !q('.fix').hidden && !q('.fix').disabled : q('.fix').hidden, txt('.rg-ready'));
+    look(st, fx);
   }
   await use('flags-off'); q('.fix').click(); await sleep(150);
   ok('1b. flags-off: FIX asks the Doctor once (/api/doctor/run?quiet=1), nothing else', doReq().join() === '/api/doctor/run?quiet=1', doReq().join(' '));
   await use('devices-off');
-  ok('1b. all three device apps down: the flag lights come first ("Flag lights · not running"), all three rows red', txt('.rg-ready .say') === 'Flag lights · not running' && ['flags', 'wheel', 'bk'].every(x => rowDot(x) === 'bad'), txt('.rg-ready') + ' / ' + qa('.rg-row').map(r => txt(r)).join(' | '));
+  ok('1b. all three device apps down: the flag lights come first, "+2", all three rows red', txt('.rg-ready .say') === 'FLAG LIGHTS OFF' && txt('.rg-ready .also') === '+2' && ['flags', 'wheel', 'bk'].every(x => rowDot(x) === 'bad'), txt('.rg-ready') + ' / ' + qa('.rg-row').map(r => txt(r)).join(' | '));
   look('devices-off', true);
   await use('deck-and-bk');
-  ok('1b. deck down and the ButtKicker app off: the deck wins', txt('.rg-ready .say') === 'Stream Deck · not running' && rowDot('bk') === 'bad');
+  ok('1b. deck down and the ButtKicker app off: the deck wins', txt('.rg-ready .say') === 'STREAM DECK OFF' && rowDot('bk') === 'bad');
   await use('devices-absent');
-  ok('1b. the device apps not installed: grey "not installed", not a fault, "Rig ready"', ['flags', 'wheel', 'bk'].every(x => rowWord(x) === 'not installed' && rowDot(x) === 'off') && txt('.rg-ready .say') === 'Rig ready', qa('.rg-row').map(r => txt(r)).join(' | '));
+  ok('1b. the device apps not installed: grey "NOT INSTALLED", not a fault, "RIG READY"', ['flags', 'wheel', 'bk'].every(x => rowWord(x) === 'NOT INSTALLED' && rowDot(x) === 'off') && txt('.rg-ready .say') === 'RIG READY', qa('.rg-row').map(r => txt(r)).join(' | '));
   await use('bk-off');
   window.__push({ health: window.__states.ready.health }); await sleep(50);
-  ok('1b. a push with the ButtKicker app back turns the line into "Rig ready"', txt('.rg-ready .say') === 'Rig ready' && rowDot('bk') === 'ok');
-  ok('1b. every row word on every state is a label (no sentence)', qa('.rg-row .wd').every(e => label(txt(e))), qa('.rg-row .wd').map(txt).join(' | '));
+  ok('1b. a push with the ButtKicker app back turns the band into "RIG READY"', txt('.rg-ready .say') === 'RIG READY' && rowDot('bk') === 'ok');
 
   // ---------------- 2. LAST RACE ----------------
   await use('ready', 'perf-12nov');
-  const all = txt('.rig');
-  ok('2. 12 Nov: the average (114) and "Average fps"', txt('.rg-last .avg b') === '114' && /Average fps/.test(txt('.rg-last .avg')), txt('.rg-last'));
-  ok('2. 12 Nov: the worst second "23.7 fps · lap 9, start/finish"', txt('.rg-last .worst b') === '23.7 fps' && txt('.rg-last .worst span') === 'Worst second · lap 9, start/finish', txt('.rg-last .worst'));
-  ok('2. 12 Nov: the verdict in labels and numbers "FROZE 4 s · lap 9 · start/finish · 23.7 fps", no cause line (none recorded)', txt('.rg-last .verdict') === 'FROZE 4 s · lap 9 · start/finish · 23.7 fps' && !q('.rg-last .cause'), txt('.rg-last .verdict'));
-  ok('2. 12 Nov: the verdict appears exactly once on the page (no second copy from the summary, no sentence)', (all.match(/FROZE/g) || []).length === 1 && !/thing to look at|the picture froze/.test(all), (all.match(/FROZE/g) || []).length);
-  ok('2. 12 Nov: the track and day beside LAST RACE', /Last race\s*Road Atlanta · 12 Nov/i.test(txt('.rg-last .lbl')), txt('.rg-last .lbl'));
-  ok('2. one request at mount: /perf', window.__req.join() === '/perf', window.__req.join(' '));
+  ok('2. 12 Nov: AVG FPS 114 and LOW FPS 24 (both whole numbers)', txt('.rg-last .avg b') === '114' && txt('.rg-last .avg span') === 'AVG FPS' && txt('.rg-last .low b') === '24' && txt('.rg-last .low span') === 'LOW FPS', txt('.rg-last'));
+  ok('2. 12 Nov: the verdict as a label "FROZE 4 S" in red, then "LAP 9 · START/FINISH"; no cause line (none recorded)', txt('.rg-last .verdict .word') === 'FROZE 4 S' && getComputedStyle(q('.rg-last .verdict .word')).color === RED && txt('.rg-last .verdict .detail') === 'LAP 9 · START/FINISH' && !q('.rg-last .cause'), txt('.rg-last .verdict'));
+  ok('2. 12 Nov: the verdict once on the page, no sentence', (txt('.rig').match(/FROZE/g) || []).length === 1 && !/thing to look at|the picture froze|Worst second|Average fps/.test(txt('.rig')));
+  ok('2. 12 Nov: the short track and day beside LAST RACE', q('.rg-last .k').firstChild.textContent === 'LAST RACE' && txt('.rg-last .k .where') === 'ROAD ATLANTA · 12 NOV', txt('.rg-last .k'));
+  ok('2. PC DETAIL is LAST RACE\'s own action, right under it (no MORE at the page foot)', !!q('.rg-last .foot .btn.more') && txt('.rg-last .btn.more') === 'PC DETAIL' && q('.rg-last .btn.more').getBoundingClientRect().top - q('.rg-last .verdict').getBoundingClientRect().bottom < 60 && !/\bMORE\b/.test(txt('.rig')), txt('.rg-last'));
+  ok('2. at mount: /perf and /api/library, once each', window.__req.slice().sort().join() === '/api/library,/perf', window.__req.join(' '));
   window.__req.length = 0; window.__setup.perf = 'perf-smooth'; window.__emit('list:perf'); await sleep(150);
-  ok('2. the perf list changed: /perf asked again and the smooth race shows (71.4 fps, the place unsaid without a freeze)', window.__req.join() === '/perf' && txt('.rg-last .worst b') === '71.4 fps' && txt('.rg-last .worst span') === 'Worst second' && txt('.rg-last .verdict') === 'SMOOTH · GPU 50 % · CPU 37 %', txt('.rg-last'));
+  ok('2. the perf list changed: /perf asked again; the smooth race: LOW 71, "SMOOTH" green, "GPU 50%  CPU 37%"', window.__req.join() === '/perf' && txt('.rg-last .low b') === '71' && txt('.rg-last .verdict .word') === 'SMOOTH' && getComputedStyle(q('.rg-last .verdict .word')).color === GREEN && q('.rg-last .verdict .detail').textContent === 'GPU 50%  CPU 37%', txt('.rg-last'));
   look('smooth race', false);
   await use('ready', 'perf-processing');
-  ok('2. "still being processed": "LAST RACE · reading…" alone (no numbers, no older verdict, no sentence)', txt('.rg-last .where') === 'reading…' && q('.rg-last').children.length === 1 && !q('.rg-last .nums') && !/older verdict|processed/.test(txt('.rig')), txt('.rg-last'));
+  ok('2. "still being processed": "READING", no numbers, no older verdict', txt('.rg-last .line') === 'READING' && !q('.rg-last .nums') && !/processed/.test(txt('.rig')), txt('.rg-last'));
   await use('ready', 'fail');
-  ok('2. /perf failing: one plain line', txt('.rg-last .line') === 'Could not read', txt('.rg-last'));
+  ok('2. /perf failing: "NOT READ"', txt('.rg-last .line') === 'NOT READ', txt('.rg-last'));
 
-  // ---------------- 3. QUIET PC and the nightly line ----------------
-  await use('ready');
-  ok('3. quiet part absent: "Quiet PC · not set up" in grey, no button', txt('.rg-quiet .line') === 'Quiet PC · not set up' && q('.rg-quiet .line').classList.contains('off') && !q('.rg-quiet button'), txt('.rg-quiet'));
-  await use('quiet-off');
-  ok('3. quiet setup:false: "Quiet PC · not set up"', txt('.rg-quiet .line') === 'Quiet PC · not set up');
+  // ---------------- 3. NIGHT CHECK and QUIET PC ----------------
   await use('quiet-on');
-  ok('3. quiet on: no sentence (the items say it), four items, each a green dot, "on" beside the label', !q('.rg-quiet .line') && qa('.rg-quiet .it').length === 4 &&
-    qa('.rg-quiet .it .dot').every(d => getComputedStyle(d).backgroundColor === GREEN) && /on$/.test(txt('.rg-quiet .lbl')), txt('.rg-quiet'));
-  ok('3. quiet on: the items read "Windows Update paused … Sim priority on"', qa('.rg-quiet .it').map(txt).join(' | ') === 'Windows Update paused | Search indexing paused | OneDrive paused | Sim priority on', qa('.rg-quiet .it').map(txt).join(' | '));
-  ok('3. the nightly line under the rows: "Rig check 03:00: all good"', !q('.rg-night').hidden && txt('.rg-night') === 'Rig check 03:00: all good' && q('.rg-night').getBoundingClientRect().top >= q('.rg-rows').getBoundingClientRect().bottom - 1);
+  ok('3. night check ok: "NIGHT CHECK" + "03:00 · OK" in green (no sentence)', txt('.rg-night .k') === 'NIGHT CHECK' && txt('.rg-night .val') === '03:00 · OK' && getComputedStyle(q('.rg-night .val')).color === GREEN && !/Rig check|all good/.test(txt('.rig')), txt('.rg-night'));
+  ok('3. quiet on: "QUIET PC ● ON" and four items with green dots, no words', txt('.rg-quiet .qhead .k') === 'QUIET PC' && txt('.rg-quiet .qhead .val') === 'ON' && getComputedStyle(q('.rg-quiet .qhead .dot')).backgroundColor === GREEN && qa('.rg-quiet .it').length === 4 && qa('.rg-quiet .it .dot').every(d => getComputedStyle(d).backgroundColor === GREEN) && qa('.rg-quiet em').length === 0, txt('.rg-quiet'));
+  ok('3. quiet on: the items read "WINDOWS UPDATE | SEARCH INDEXING | ONEDRIVE | SIM PRIORITY"', qa('.rg-quiet .it').map(txt).join(' | ') === 'WINDOWS UPDATE | SEARCH INDEXING | ONEDRIVE | SIM PRIORITY', qa('.rg-quiet .it').map(txt).join(' | '));
+  ok('3. Quiet PC is a status, never a switch (irdash switches it by itself)', !q('.rg-quiet button') && !q('.rg-quiet .sw'));
   look('quiet on', false);
   window.__push({ quiet: Object.assign({}, window.__states['quiet-on'].quiet, { items: [{ id: 'update', name: 'Windows Update', state: 'running' }] }), nightly: null }); await sleep(50);
-  ok('3. quiet on but Windows Update running: an amber dot; the nightly part gone: no line', getComputedStyle(q('.rg-quiet .it .dot')).backgroundColor !== GREEN && q('.rg-quiet .it .dot').classList.contains('amber') && q('.rg-night').hidden);
+  ok('3. quiet on but Windows Update running: an amber dot and "RUNNING"; the nightly part gone: no night check', q('.rg-quiet .it .dot').classList.contains('amber') && txt('.rg-quiet .it em') === 'RUNNING' && q('.rg-night').hidden);
+  await use('quiet-off');
+  ok('3. quiet setup:false: nothing at all (no "not set up" note)', q('.rg-quiet').hidden && !/not set up/i.test(txt('.rig')));
+  await use('night-fixed');
+  ok('3. night check found 2 and fixed 2: "03:00 · 2 FIXED" in amber, the names "STREAM DECK · SPOTTER"', txt('.rg-night .val') === '03:00 · 2 FIXED' && getComputedStyle(q('.rg-night .val')).color === AMBER && txt('.rg-night .names') === 'STREAM DECK · SPOTTER', txt('.rg-night'));
+  await use('night-found');
+  ok('3. night check found 1 it could not fix: "03:00 · 1 FOUND" in red, "DISK"', txt('.rg-night .val') === '03:00 · 1 FOUND' && getComputedStyle(q('.rg-night .val')).color === RED && txt('.rg-night .names') === 'DISK', txt('.rg-night'));
+  await use('night-old');
+  ok('3. an older irdash (the line only): "03:00 · SKIPPED" read from it', txt('.rg-night .val') === '03:00 · SKIPPED', txt('.rg-night'));
 
   // ---------------- 4. the AC ----------------
   await use('ready');
-  const acBtns = qa('.rg-ac button');
-  ok('4. AC connected: power, − and +, auto-cool, mode, fan and the three presets (9 buttons); target 72°F and room 75°F', acBtns.length === 9 && txt('.rg-ac .temp b') === '72°F' && txt('.rg-ac .temp span') === 'room 75°F', acBtns.map(txt).join(' | ') + ' / ' + txt('.rg-ac .temp'));
-  const want = ['/api/do?c=acpower', '/api/do?c=actemp&a=-1', '/api/do?c=actemp&a=%2B1', '/api/do?c=acauto', '/api/do?c=acmode&a=auto', '/api/do?c=acfan&a=low', '/api/do?c=acpreset&a=max', '/api/do?c=acpreset&a=comfort', '/api/do?c=acpreset&a=quiet'];
-  for (let i = 0; i < 9; i++) { const b = qa('.rg-ac button')[i]; b.click(); b.click(); await sleep(80); }
+  ok('4. AC: the rows AC, POWER, TARGET, AUTO-COOL, PRESET in that order', qa('.rg-ac .rg-set').map(r => r.dataset.row).join() === 'ac,power,target,auto,preset' && qa('.rg-ac .rg-set .k').map(txt).join() === 'AC,POWER,TARGET,AUTO-COOL,PRESET', qa('.rg-ac .rg-set .k').map(txt).join());
+  ok('4. AC is a STATUS "COOL · FAN AUTO" (not a button); no cycling MODE or FAN button on the page', txt(setRow('ac').querySelector('.val')) === 'COOL · FAN AUTO' && !setRow('ac').querySelector('button') && !q('button[data-c="acmode"]') && !q('button[data-c="acfan"]'), txt(setRow('ac')));
+  ok('4. POWER and AUTO-COOL are switches, ON lit (ink fill, dark text), OFF not', ['power', 'auto'].every(id => { const s = setRow(id).querySelector('.sw'), on = s.querySelector('.seg.on'); return s && on && txt(on) === 'ON' && getComputedStyle(on).backgroundColor === INK && [...s.children].map(txt).join('|') === 'ON|OFF'; }), txt(setRow('power')) + ' / ' + txt(setRow('auto')));
+  ok('4. TARGET is a stepper: [−] 72°F [+] with ROOM 75°F', qa('.rg-set[data-row="target"] .btn').map(txt).join() === '−,+' && txt(setRow('target').querySelector('.temp')) === '72°F' && txt(setRow('target').querySelector('.room')) === 'ROOM 75°F', txt(setRow('target')));
+  ok('4. PRESET: three actions MAX COOL, COMFORT, QUIET', qa('.rg-set[data-row="preset"] .btn.act').map(txt).join() === 'MAX COOL,COMFORT,QUIET');
+  const seg = (row, label) => [...setRow(row).querySelectorAll('.seg')].find(b => txt(b) === label);
+  seg('power', 'ON').click(); seg('auto', 'ON').click(); await sleep(80);
+  ok('4. pressing the side a switch is already on sends nothing', doReq().length === 0, doReq().join(' '));
+  const presses = [() => seg('power', 'OFF'), () => qa('.rg-set[data-row="target"] .btn')[0], () => qa('.rg-set[data-row="target"] .btn')[1], () => seg('auto', 'OFF')].concat([0, 1, 2].map(i => () => qa('.rg-set[data-row="preset"] .btn')[i]));
+  for (const p of presses) { const b = p(); b.click(); b.click(); await sleep(80); }
+  const want = ['/api/do?c=acpower', '/api/do?c=actemp&a=-1', '/api/do?c=actemp&a=%2B1', '/api/do?c=acauto', '/api/do?c=acpreset&a=max', '/api/do?c=acpreset&a=comfort', '/api/do?c=acpreset&a=quiet'];
   ok('4. every AC control sends its own command once, the deck\'s /api/do (a double press is one)', JSON.stringify(doReq()) === JSON.stringify(want), doReq().join(' '));
-  ok('4. the answer on the page: "Sent to the AC"', /Sent to the AC/.test(txt('.rg-ac .lbl')), txt('.rg-ac .lbl'));
+  ok('4. the answer: the AC status says "SENT"', txt(setRow('ac').querySelector('.val')) === 'SENT', txt(setRow('ac')));
   window.__push({ ac: Object.assign({}, window.__states.ready.ac, { busy: true }) }); await sleep(50);
-  ok('4. the AC part says busy: "Sending to the AC…"', /Sending to the AC…/.test(txt('.rg-ac .lbl')));
-  window.__push({ ac: Object.assign({}, window.__states.ready.ac, { busy: false, mode: 1 }) }); await sleep(50);
-  ok('4. then the AC\'s own state: "Auto · fan auto", MODE now goes to Dry', /Auto · fan auto/.test(txt('.rg-ac .lbl')) && q('.rg-ac button[data-c="acmode"]').dataset.a === 'dry', txt('.rg-ac'));
+  ok('4. the AC part says busy: "SENDING"', txt(setRow('ac').querySelector('.val')) === 'SENDING');
+  window.__push({ ac: Object.assign({}, window.__states.ready.ac, { busy: false, mode: 1, on: false, auto: false }) }); await sleep(50);
+  ok('4. then the AC\'s own state: off reads "OFF", POWER and AUTO-COOL switch to OFF', txt(setRow('ac').querySelector('.val')) === 'OFF' && txt(setRow('power').querySelector('.seg.on')) === 'OFF' && txt(setRow('auto').querySelector('.seg.on')) === 'OFF', txt(q('.rg-ac')));
+  window.__push({ ac: Object.assign({}, window.__states.ready.ac, { mode: 1 }) }); await sleep(50);
+  ok('4. on in auto mode: "AUTO · FAN AUTO"', txt(setRow('ac').querySelector('.val')) === 'AUTO · FAN AUTO');
   await use('ac-off');
-  ok('4. AC not connected: one grey line, no buttons', txt('.rg-ac .line') === 'AC not connected' && q('.rg-ac .line').classList.contains('off') && !q('.rg-ac button'), txt('.rg-ac'));
+  ok('4. AC not connected: one status "NOT CONNECTED" in grey, no POWER / TARGET / AUTO-COOL / PRESET, no button', txt(setRow('ac').querySelector('.val')) === 'NOT CONNECTED' && qa('.rg-ac .rg-set').length === 1 && !q('.rg-ac button'), txt(q('.rg-ac')));
   look('AC not connected', false);
 
-  // ---------------- 5. the switches ----------------
+  // ---------------- 5. START-UP SOUND, MIC, DISK, YOUTUBE ----------------
   await use('ready');
-  const swOn = () => q('.rg-sw button[data-c="startupsound"][data-a="on"]'), swOff = () => q('.rg-sw button[data-c="startupsound"][data-a="off"]');
-  ok('5. START-UP SOUND: ON filled (ink), OFF outlined', swOn().classList.contains('filled') && getComputedStyle(swOn()).backgroundColor === INK && !swOff().classList.contains('filled'));
-  const micDot = () => !!q('.rg-sw .mic .dot.ok');
-  ok('5. MIC: the default mic\'s name only, with a green dot for Windows\' default, NEXT beside it', txt('.rg-sw .mic') === 'Headset (Arctis 7P+)' && micDot() && !/default/i.test(txt('.rg-sw .mic')) && q('.rg-sw button[data-c="mic"]'), txt('.rg-sw .mic'));
-  swOff().click(); await sleep(150);
-  ok('5. OFF: /api/do?c=startupsound&a=off once; read back: OFF filled, "Start-up sound off"', doReq().join() === '/api/do?c=startupsound&a=off' && swOff().classList.contains('filled') && !swOn().classList.contains('filled') && txt('.rg-sw .answer') === 'Start-up sound off', doReq().join(' ') + ' / ' + txt('.rg-sw'));
-  const next = async () => { q('.rg-sw button[data-c="mic"]').click(); await sleep(150); return txt('.rg-sw .mic') + (micDot() ? ' (dot)' : ''); };
+  const sOn = () => seg('sound', 'ON'), sOff = () => seg('sound', 'OFF');
+  ok('5. START-UP SOUND: a switch, ON lit (ink), OFF not', sOn().classList.contains('on') && getComputedStyle(sOn()).backgroundColor === INK && !sOff().classList.contains('on') && sOn().getAttribute('aria-checked') === 'true');
+  ok('5. MIC: the device name, then "DEFAULT" as a grey label (no dot), NEXT MIC beside it', txt(setRow('mic').querySelector('.mic')) === 'Headset (Arctis 7P+)' && txt(setRow('mic').querySelector('.tag')) === 'DEFAULT' && !setRow('mic').querySelector('.dot') && txt(setRow('mic').querySelector('.btn')) === 'NEXT MIC', txt(setRow('mic')));
+  sOff().click(); await sleep(150);
+  ok('5. OFF: /api/do?c=startupsound&a=off once; read back: OFF lit, no sentence', doReq().join() === '/api/do?c=startupsound&a=off' && sOff().classList.contains('on') && !sOn().classList.contains('on') && !/Start-up sound off/.test(txt('.rig')), doReq().join(' ') + ' / ' + txt(setRow('sound')));
+  const next = async () => { setRow('mic').querySelector('.btn').click(); await sleep(150); return txt(setRow('mic').querySelector('.mic')) + (setRow('mic').querySelector('.tag') ? ' ' + txt(setRow('mic').querySelector('.tag')) : ''); };
   const m1 = await next(), m2 = await next(), m3 = await next();
-  ok('5. MIC NEXT: Headset, then the Realtek mic, then round to Windows\' default', m1 === 'Headset (Arctis 7P+)' && m2 === 'Microphone (Realtek USB2.0 Audio)' && m3 === 'Headset (Arctis 7P+) (dot)', [m1, m2, m3].join(' | '));
-  ok('5. each NEXT is one /api/do?c=mic&a=next', doReq().filter(u => u === '/api/do?c=mic&a=next').length === 3, doReq().join(' '));
+  ok('5. NEXT MIC: Headset, then the Realtek mic, then round to Windows\' default', m1 === 'Headset (Arctis 7P+)' && m2 === 'Microphone (Realtek USB2.0 Audio)' && m3 === 'Headset (Arctis 7P+) DEFAULT', [m1, m2, m3].join(' | '));
+  ok('5. each NEXT MIC is one /api/do?c=mic&a=next', doReq().filter(u => u === '/api/do?c=mic&a=next').length === 3, doReq().join(' '));
   window.__push({ settings: Object.assign({}, window.__server.settings, { mic: 'Old USB mic' }) }); await sleep(50);
-  ok('5. a chosen mic that is not plugged in says so', txt('.rg-sw .mic') === 'Old USB mic · not plugged in', txt('.rg-sw .mic'));
+  ok('5. a chosen mic that is not plugged in says so in red', txt(setRow('mic').querySelector('.mic')) === 'Old USB mic' && txt(setRow('mic').querySelector('.tag.bad')) === 'NOT PLUGGED IN', txt(setRow('mic')));
 
-  // ---------------- 6. offline, MORE, timers, unmount ----------------
+  // DISK (decision 8: moved from RACES)
+  await use('ready');
+  ok('5. DISK: a status "236 GB FREE · 6 GB TRASH" and the action EMPTY TRASH', txt(setRow('disk').querySelector('.val')) === '236 GB FREE · 6 GB TRASH' && txt(setRow('disk').querySelector('.btn')) === 'EMPTY TRASH', txt(setRow('disk')));
+  setRow('disk').querySelector('.btn').click(); await sleep(50);
+  ok('5. EMPTY TRASH asks once: "EMPTY 6 GB" (red outline) and CANCEL, CANCEL focused, nothing asked yet', qa('.rg-set[data-row="disk"] .btn').map(txt).join() === 'EMPTY 6 GB,CANCEL' && q('.rg-disk .danger') && document.activeElement === q('.rg-disk .cancel') && doReq().length === 0, qa('.rg-set[data-row="disk"] .btn').map(txt).join() + ' ' + doReq().join(' '));
+  q('.rg-disk .cancel').click(); await sleep(50);
+  ok('5. CANCEL: back to EMPTY TRASH, nothing sent', txt(setRow('disk').querySelector('.btn')) === 'EMPTY TRASH' && doReq().length === 0);
+  window.__req.length = 0;
+  setRow('disk').querySelector('.btn').click(); await sleep(50); q('.rg-disk .danger').click(); q('.rg-disk .danger') && q('.rg-disk .danger').click(); await sleep(200);
+  ok('5. EMPTY 6 GB: /api/do?c=raceempty once (RACES\' own press), then /api/library read again: "243 GB FREE", no EMPTY TRASH, "EMPTYING"', doReq().join() === '/api/do?c=raceempty' && window.__req.filter(u => u === '/api/library').length === 1 &&
+    txt(setRow('disk').querySelector('.val')) === '243 GB FREE' && !setRow('disk').querySelector('.btn') && txt(setRow('disk').querySelector('.tag')) === 'EMPTYING', window.__req.join(' ') + ' / ' + txt(setRow('disk')));
+  await use('ready', null, null, null, 'low');
+  ok('5. low disk: the free figure in red, no trash: no EMPTY TRASH', txt(setRow('disk').querySelector('.val')) === '7 GB FREE' && getComputedStyle(setRow('disk').querySelector('.val')).color === RED && !setRow('disk').querySelector('.btn'), txt(setRow('disk')));
+  await use('ready', null, null, null, 'fail');
+  ok('5. /api/library failing: DISK "–", the YOUTUBE switch greyed with neither side lit, TITLES greyed', txt(setRow('disk').querySelector('.val')) === '–' && qa('.rg-set[data-row="youtube"] .seg').every(b => b.disabled && !b.classList.contains('on')) && setRow('youtube').querySelector('.btn').disabled, txt(setRow('youtube')));
+
+  // YOUTUBE (decision 8: moved from RACES)
+  await use('ready');
+  ok('5. YOUTUBE: a switch PRIVATE│PUBLIC with PRIVATE lit, and TITLES', [...setRow('youtube').querySelector('.sw').children].map(txt).join('|') === 'PRIVATE|PUBLIC' && txt(setRow('youtube').querySelector('.seg.on')) === 'PRIVATE' && txt(setRow('youtube').querySelector('.btn.act')) === 'TITLES', txt(setRow('youtube')));
+  window.__req.length = 0;
+  seg('youtube', 'PRIVATE').click(); await sleep(50);
+  ok('5. YOUTUBE: pressing PRIVATE (already on) sends nothing', doReq().length === 0);
+  seg('youtube', 'PUBLIC').click(); seg('youtube', 'PUBLIC').click(); await sleep(200);
+  ok('5. PUBLIC: /api/do?c=ytprivacy&a=public once (RACES\' own press), PUBLIC lit, /api/library read again', doReq().join() === '/api/do?c=ytprivacy&a=public' && txt(setRow('youtube').querySelector('.seg.on')) === 'PUBLIC' && window.__req.includes('/api/library'), window.__req.join(' '));
+  setRow('youtube').querySelector('.btn.act').click(); await sleep(50);
+  ok('5. TITLES: the titles screen, five looks, the one in use marked IN USE, BACK; the main screen hidden', !q('.rg-titles').hidden && q('.rg-main').hidden && qa('.rg-titles .pick').length === 5 && txt(q('.rg-titles .pick.on .use')) === 'IN USE' && /^Road Atlanta · Toyota GR86 · P8/.test(txt(q('.rg-titles .pick.on'))) && txt(q('.rg-titles .btn')) === 'BACK', txt(q('.rg-titles')));
+  look('titles', false);
+  ok('6. titles: at most 7 tab stops (5 looks + BACK)', stops().length === 6, stops().length);
+  window.__req.length = 0;
+  qa('.rg-titles .pick')[2].click(); await sleep(200);
+  ok('5. a look pressed: /api/do?c=yttemplate&a=3 once, back on the main screen', doReq().join() === '/api/do?c=yttemplate&a=3' && q('.rg-titles').hidden && !q('.rg-main').hidden, doReq().join(' '));
+  setRow('youtube').querySelector('.btn.act').click(); await sleep(50);
+  ok('5. TITLES again: the third look is now IN USE; BACK returns without a press', /Toyota GR86 at Road Atlanta/.test(txt(q('.rg-titles .pick.on'))), txt(q('.rg-titles .pick.on')));
+  window.__req.length = 0; q('.rg-titles .btn').click(); await sleep(50);
+  ok('5. BACK: the main screen, nothing sent', q('.rg-titles').hidden && doReq().length === 0);
+
+  // ---------------- 6. tab stops (ergonomics rule 24: at most 7; RIG holds more, see the card's report) ----------------
+  await use('ready');
+  const names = stops().map(b => txt(b));
+  ok('6. all good: 13 tab stops, in reading order (left column, then the right column top to bottom); each switch is one stop', names.join(',') === 'PC DETAIL,ON,−,+,ON,MAX COOL,COMFORT,QUIET,ON,NEXT MIC,EMPTY TRASH,PRIVATE,TITLES', names.length + ': ' + names.join(','));
+  await use('deck-down');
+  ok('6. one fault: FIX is the first tab stop', stops()[0] === q('.fix'), stops().map(b => txt(b)).join(','));
+  // the arrows move a switch (the ARIA radio group), one press
+  await use('ready'); window.__req.length = 0;
+  const pOn = seg('power', 'ON'); pOn.focus(); pOn.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); await sleep(120);
+  ok('6. an arrow on a switch picks the other side (one /api/do?c=acpower)', doReq().join() === '/api/do?c=acpower', doReq().join(' '));
+
+  // ---------------- 7. offline, PC DETAIL, timers, unmount ----------------
   window.__unmount(); window.__use('deck-down'); window.__req.length = 0; window.data.online = false; window.__mount({}); await sleep(200);
-  ok('6. offline at mount: greyed, every button off, nothing asked', q('.rig').classList.contains('stale') && qa('button').every(b => b.disabled) && window.__req.length === 0, window.__req.join(' '));
+  ok('7. offline at mount: greyed, every button off, nothing asked', q('.rig').classList.contains('stale') && qa('button').every(b => b.disabled) && window.__req.length === 0, window.__req.join(' '));
   qa('button').forEach(b => b.click()); q('.fix').disabled = false; q('.fix').click(); await sleep(100);
-  ok('6. offline: presses send nothing', window.__req.length === 0, window.__req.join(' '));
+  ok('7. offline: presses send nothing', window.__req.length === 0, window.__req.join(' '));
   window.data.online = true; window.__emit('online', true); await sleep(150);
-  ok('6. Paddock back: no longer greyed, /perf asked', !q('.rig').classList.contains('stale') && window.__req.join() === '/perf' && !q('.more').disabled, window.__req.join(' '));
+  ok('7. Paddock back: no longer greyed, /perf and /api/library asked', !q('.rig').classList.contains('stale') && window.__req.slice().sort().join() === '/api/library,/perf' && !q('.more').disabled, window.__req.join(' '));
   window.data.online = false; window.__emit('online', false); await sleep(50);
-  ok('6. offline after: what was on screen stays, greyed (the 12 Nov numbers still there)', q('.rig').classList.contains('stale') && txt('.rg-last .worst b') === '23.7 fps' && qa('.rig button').every(b => b.disabled));
+  ok('7. offline after: what was on screen stays, greyed (the 12 Nov numbers, the disk still there)', q('.rig').classList.contains('stale') && txt('.rg-last .low b') === '24' && /236 GB FREE/.test(txt(q('.rg-disk'))) && qa('.rig button').every(b => b.disabled));
   await use('ready');
   q('.more').click();
-  ok('6. MORE: the shell is asked for RIG\'s screen "more"', JSON.stringify(window.__go) === '[["rig",{"screen":"more"}]]', JSON.stringify(window.__go));
+  ok('7. PC DETAIL: the shell is asked for RIG\'s screen "more"', JSON.stringify(window.__go) === '[["rig",{"screen":"more"}]]', JSON.stringify(window.__go));
   window.__unmount(); window.__mount({ screen: 'more' }); await sleep(100);
   const f = q('iframe.host');
-  ok('6. MORE hosts the old Performance page in the shell\'s frame (v2/perf.html?embed=1)', !!f && f.getAttribute('src') === '../v2/perf.html?embed=1' && !!f.dataset.token, f ? f.getAttribute('src') : 'no frame');
+  ok('7. PC DETAIL hosts the old Performance page in the shell\'s frame (v2/perf.html?embed=1)', !!f && f.getAttribute('src') === '../v2/perf.html?embed=1' && !!f.dataset.token, f ? f.getAttribute('src') : 'no frame');
   await use('ready'); await sleep(100);
-  ok('6. no timers started by rig.js', window.__timers.length === 0, window.__timers.join(','));
+  ok('7. no timers started by rig.js', window.__timers.length === 0, window.__timers.join(','));
   window.__unmount();
   const left = Object.keys(window.__ls).reduce((s, k) => s + window.__ls[k].length, 0);
-  ok('6. unmount: no listener left (state, online, the perf list)', left === 0, JSON.stringify(Object.keys(window.__ls).map(k => k + ':' + window.__ls[k].length)));
-  window.__req.length = 0; window.__emit('list:perf'); window.__emit('online', true); await sleep(150);
-  ok('6. after unmount nothing is asked', window.__req.length === 0, window.__req.join(' '));
+  ok('7. unmount: no listener left (state, online, the perf and races lists)', left === 0, JSON.stringify(Object.keys(window.__ls).map(k => k + ':' + window.__ls[k].length)));
+  window.__req.length = 0; window.__emit('list:perf'); window.__emit('list:races'); window.__emit('online', true); await sleep(150);
+  ok('7. after unmount nothing is asked', window.__req.length === 0, window.__req.join(' '));
 
-  // ---------------- the helpers ----------------
-  ok('8. place: 0.986 = start/finish, 0.5 = 50 % round the lap', M.place(0.986) === 'start/finish' && M.place(0.5) === '50 % round the lap');
-  ok('8. nextMode / nextFan follow the deck\'s order and wrap', M.nextMode(2) === 'auto' && M.nextMode(4) === 'cool' && M.nextFan(102) === 'low' && M.nextFan(80) === 'auto');
-  ok('8. verdict: a named cause becomes its own short line "Likely: Coach Dave Delta"', (() => { const v = M.verdict({ worst: 23.7, freeze: { lap: 9, pct: 0.986, secs: 4 }, text: 'Lap 9, start/finish: the picture froze for 4 s (worst second 23.7 fps). Likely cause: Coach Dave Delta (3× its usual CPU).' }); return v.head === 'FROZE 4 s · lap 9 · start/finish · 23.7 fps' && v.cause === 'Likely: Coach Dave Delta'; })());
-  ok('8. verdict: the processor the limit = "CPU LIMIT · CPU 91 %"; nothing known = no line', M.verdict({ verdict: 'cpu', gpu: 60, cpu: 91 }).head === 'CPU LIMIT · CPU 91 %' && M.verdict({ verdict: 'close' }) === null);
-  ok('8. ready: deck down wins over spotter off', M.ready({ apps: [{ id: 'deck', state: 'down' }, { id: 'cc', state: 'off' }] }).text === 'Stream Deck · not running');
-  ok('8. ready (G1): the ButtKicker app off alone is a fault "ButtKicker · not running" with FIX', (() => { const r = M.ready({ apps: [{ id: 'deck', state: 'ok' }, { id: 'bk', name: 'ButtKicker', state: 'off', why: 'not running' }] }); return r.kind === 'fault' && r.text === 'ButtKicker · not running' && r.fix === true; })());
-  ok('8. ready (G1): a wrong flag profile is a fault without FIX', (() => { const r = M.ready({ apps: [{ id: 'deck', state: 'ok' }, { id: 'simhub', state: 'profile', why: 'wrong profile' }] }); return r.kind === 'fault' && r.text === 'Flag lights · wrong profile' && r.fix === false; })());
-  ok('8. ready (G1): the device apps not installed (irdash leaves them out) is not a fault', M.ready({ apps: [{ id: 'deck', state: 'ok' }] }).kind === 'ready');
+  // ---------------- 9. the helpers ----------------
+  ok('9. place: 0.986 = start/finish, 0.5 = 50 % round the lap', M.place(0.986) === 'start/finish' && M.place(0.5) === '50 % round the lap');
+  ok('9. nextMode / nextFan follow the deck\'s order and wrap', M.nextMode(2) === 'auto' && M.nextMode(4) === 'cool' && M.nextFan(102) === 'low' && M.nextFan(80) === 'auto');
+  ok('9. verdict: a named cause "LIKELY: COACH DAVE DELTA"', (() => { const v = M.verdict({ worst: 23.7, freeze: { lap: 9, pct: 0.986, secs: 4 }, text: 'Lap 9, start/finish: the picture froze for 4 s (worst second 23.7 fps). Likely cause: Coach Dave Delta (3× its usual CPU).' }); return v.word === 'FROZE 4 S' && v.detail === 'LAP 9 · START/FINISH' && v.cause === 'LIKELY: COACH DAVE DELTA'; })());
+  ok('9. verdict: the processor the limit = "CPU LIMIT" amber with "CPU 91%"; nothing known = null', (() => { const v = M.verdict({ verdict: 'cpu', gpu: 60, cpu: 91 }); return v.word === 'CPU LIMIT' && v.tone === 'amber' && v.detail === 'CPU 91%'; })() && M.verdict({ verdict: 'close' }) === null);
+  ok('9. ready: deck down wins over spotter off, "+1"', (() => { const r = M.ready({ apps: [{ id: 'deck', state: 'down' }, { id: 'cc', state: 'off' }] }); return r.text === 'STREAM DECK OFF' && r.more === 1; })());
+  ok('9. ready (G1): a wrong flag profile is a fault without FIX; the device apps left out are not a fault', (() => { const r = M.ready({ apps: [{ id: 'deck', state: 'ok' }, { id: 'simhub', state: 'profile', why: 'wrong profile' }] }); return r.kind === 'fault' && r.text === 'FLAG LIGHTS WRONG PROFILE' && r.fix === false; })() && M.ready({ apps: [{ id: 'deck', state: 'ok' }] }).kind === 'ready');
+  ok('9. night: ok / fixed / found / skipped / failed / the line only', M.night({ at: '2026-11-15T03:00', ok: true, time: '03:00', found: 0, fixed: 0 }).value === '03:00 · OK' &&
+    M.night({ at: 'x', ok: false, time: '03:04', found: 2, fixed: 2, names: ['a', 'b'] }).value === '03:04 · 2 FIXED' && M.night({ ok: false, time: '03:00', found: 2, fixed: 1, names: [] }).value === '03:00 · 2 FOUND' &&
+    M.night({ ok: false, time: '03:00', found: 0, fixed: 0, skipped: true }).tone === 'off' && M.night({ ok: false, time: '03:00', found: 0, fixed: 0, failed: true }).value === '03:00 · NOT DONE' &&
+    M.night({ at: '2026-11-15T03:00', ok: false, text: 'Rig check 03:00: 2 things: Stream Deck, spotter' }).value === '03:00 · 2 FOUND' && M.night(null) === null);
+  ok('9. disk: "236 GB FREE · 6 GB TRASH"; under 1 GB of trash it is not said', M.disk({ freeGb: 236.4, trashGb: 6.2 }).value === '236 GB FREE · 6 GB TRASH' && M.disk({ freeGb: 236.4, trashGb: 0.3 }).value === '236 GB FREE' && M.disk(null) === null);
+  ok('9. trackShort: "Virginia International Raceway" -> "Virginia", "Road America" stays', M.trackShort('Virginia International Raceway') === 'Virginia' && M.trackShort('Road America') === 'Road America');
   out.push('DONE');
   const o = document.getElementById('out'); o.textContent = out.join('\n'); o.hidden = false;
 };
 </script>
 '@
 
-Section '1-7. the page'
+Section '1-8. the page'
 $url = Page 't' '' $run
 # headless Chrome's window has a 16 x 95 px frame: this window size gives the page the top screen's 1920 x 1080 (checked in 0.)
-$null = Start-Process -FilePath $chrome -ArgumentList (($common -replace '^--window-size=.*', '--window-size=1936,1175') + @('--virtual-time-budget=60000', '--dump-dom', $url)) -NoNewWindow -PassThru -RedirectStandardOutput "$tmp\out.txt" -RedirectStandardError "$tmp\err.txt" -Wait
+$null = Start-Process -FilePath $chrome -ArgumentList (($common -replace '^--window-size=.*', '--window-size=1936,1175') + @('--virtual-time-budget=90000', '--dump-dom', $url)) -NoNewWindow -PassThru -RedirectStandardOutput "$tmp\out.txt" -RedirectStandardError "$tmp\err.txt" -Wait
 $dom = Get-Content "$tmp\out.txt" -Raw -Encoding UTF8 -ErrorAction SilentlyContinue
 $m = [regex]::Match([string]$dom, '(?s)<pre id="out"[^>]*>(.*?)</pre>')
 $text = [Net.WebUtility]::HtmlDecode($m.Groups[1].Value)
@@ -256,16 +349,23 @@ $lines | ForEach-Object { '  ' + $_ }
 $pass += @($lines | Where-Object { $_ -match '^ok' }).Count; $fail += @($lines | Where-Object { $_ -match '^FAIL' }).Count
 if ($text -notmatch 'DONE') { '  FAIL  the page test did not finish'; $fail++; Get-Content "$tmp\err.txt" -ErrorAction SilentlyContinue | Select-Object -Last 8 }
 
-Section '8. source'
-function Src($what, $cond) { if ($cond) { $script:pass++; "  ok    8. $what" } else { $script:fail++; "  FAIL  8. $what" } }
+Section '9. source'
+function Src($what, $cond) { if ($cond) { $script:pass++; "  ok    9. $what" } else { $script:fail++; "  FAIL  9. $what" } }
 $js = [IO.File]::ReadAllText((Join-Path $app 'pages\rig.js'))
 $cs = [IO.File]::ReadAllText((Join-Path $app 'pages\rig.css'))
 $code = [regex]::Replace($js, '(?m)//.*$|(?s)/\*.*?\*/', '')
 Src 'rig.js is a page module (export default with name, title, mount, unmount)' ($js -match "export default \{\s*name: 'rig', title: 'RIG'" -and $js -match 'mount\(el, ctx\)' -and $js -match 'unmount\(\)')
 Src 'no timers in rig.js (setInterval, setTimeout), no EventSource, no own fetch: data.json / data.fetch only' ($code -notmatch 'setInterval|setTimeout|EventSource' -and $code -notmatch '(?<![.\w])fetch\(' -and $code -match 'data\.json\(' -and $code -match 'data\.fetch\(')
 Src 'every state part through data.on(''state''): health, doctor, rig, quiet, nightly, ac, settings' ($code -match "d\.on\('state'" -and $code -match "\['health', 'doctor', 'rig', 'quiet', 'nightly', 'ac', 'settings'\]")
+Src 'DISK and YOUTUBE use RACES'' endpoints unchanged: /api/library, raceempty, ytprivacy, yttemplate' ($code.Contains("'/api/library'") -and $code.Contains("'raceempty'") -and $code.Contains("'ytprivacy'") -and $code.Contains("'yttemplate'"))
 Src 'no colour literal in rig.js or rig.css' (($js + $cs) -notmatch '(?i)#[0-9a-f]{3,8}\b(?![\w-])\s*[;,)]|\brgba?\(|\bhsla?\(')
-Src 'MORE uses the shell''s host frame (lib/host.js) on v2/perf.html?embed=1' ($js.Contains("from '../lib/host.js'") -and $js.Contains("'../v2/perf.html?embed=1'"))
+Src 'PC DETAIL uses the shell''s host frame (lib/host.js) on v2/perf.html?embed=1' ($js.Contains("from '../lib/host.js'") -and $js.Contains("'../v2/perf.html?embed=1'"))
+# decision 11: every selector in rig.css starts with the page's root class (the unscoped .dot rule restyled the shell header)
+$css = [regex]::Replace($cs, '(?s)/\*.*?\*/', '')
+$sels = @(); foreach ($mm in [regex]::Matches($css, '(?s)([^{}]+)\{[^{}]*\}')) { foreach ($s in $mm.Groups[1].Value.Split(',')) { $t = $s.Trim(); if ($t) { $sels += $t } } }
+$bad = @($sels | Where-Object { $_ -notmatch '^\.rig(?![\w-])' })
+Src "every selector in rig.css starts with .rig ($($sels.Count) selectors$(if ($bad.Count) { '; not: ' + ($bad -join ' | ') }))" ($sels.Count -gt 20 -and $bad.Count -eq 0)
+Src 'no .filled look left in rig.js / rig.css (a state is a switch side, never a lone filled button)' (($js + $cs) -notmatch '\.filled|''filled''|" filled"')
 
 # ---------------- one picture per state ----------------
 Section 'pictures'
@@ -280,7 +380,9 @@ $shotsList = @(
   @('last-processing', "window.__setup = { state: 'ready', perf: 'perf-processing', online: true, opts: {} };"),
   @('quiet-on', "window.__setup = { state: 'quiet-on', perf: 'perf-12nov', online: true, opts: {} };"),
   @('quiet-off', "window.__setup = { state: 'quiet-off', perf: 'perf-12nov', online: true, opts: {} };"),
+  @('night-fixed', "window.__setup = { state: 'night-fixed', perf: 'perf-12nov', online: true, opts: {} };"),
   @('ac-off', "window.__setup = { state: 'ac-off', perf: 'perf-12nov', online: true, opts: {} };"),
+  @('low-disk', "window.__setup = { state: 'ready', perf: 'perf-smooth', online: true, opts: {}, lib: 'low' };"),
   @('offline', "window.__setup = { state: 'deck-down', perf: 'perf-12nov', online: false, opts: {} };"),
   @('offline-stale', "window.__setup = { state: 'ready', perf: 'perf-12nov', online: true, opts: {}, stale: true };"),
   @('more', "window.__setup = { state: 'ready', perf: 'perf-12nov', online: true, opts: { screen: 'more' } };"),

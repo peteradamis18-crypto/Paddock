@@ -14,8 +14,7 @@ const Debrief4 = (function () {
 
   const isN = x => typeof x === 'number' && isFinite(x);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  function fmt(t) { if (!isN(t)) return '–'; const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(3); }
-  function sec(t, d) { return isN(t) ? t.toFixed(d == null ? 1 : d) : ''; }
+  const fmt = t => Fmt.lap(t);                                   // the one timing formatter (../app/lib/format.js)
   function sgn(x, d) { d = d == null ? 0 : d; const s = Math.abs(x).toFixed(d); return (parseFloat(s) === 0 ? '' : x > 0 ? '+' : '−') + s; }
   function word(ms) { if (!ms) return ''; const dt = new Date(ms); if (isNaN(dt)) return ''; return DAYS[dt.getDay()] + ' ' + dt.getDate() + ' ' + MONTHS[dt.getMonth()]; }
   function clock(ms) { if (!ms) return ''; const dt = new Date(ms); if (isNaN(dt)) return ''; const h = dt.getHours(), m = dt.getMinutes(); return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m; }
@@ -45,7 +44,7 @@ const Debrief4 = (function () {
       out.push('<div class="r-big">' + SP('P' + r.finishPosition) + '<span class="r-sub">' + esc(sub) + '</span></div>');
     }
     if (isN(r.iratingChange)) out.push(row('iRating', sgn(r.iratingChange)));
-    if (isN(r.gapToWinner)) out.push(row('gap to winner', sec(r.gapToWinner) + ' s'));
+    if (isN(r.gapToWinner)) out.push(row('gap to winner', Fmt.gap(r.gapToWinner) + ' s'));
     if (isN(r.incidents)) out.push(row('incidents', r.incidents + 'x'));
     if (isN(r.cleanLaps) && isN(r.totalLaps)) out.push(row('clean laps', r.cleanLaps + ' / ' + r.totalLaps));
     if (!out.length) return '';
@@ -104,7 +103,7 @@ const Debrief4 = (function () {
   // ---- WHERE THE TIME WENT (410-850): the three greatest losses, with looping video pairs ----
   function cornerCard(c) {
     return '<div class="db4-card">' +
-      '<div class="c-head">' + SP(c.label || ('T' + c.n)) + '<span class="c-loss">−' + sec(c.loss, 2) + ' s</span></div>' +
+      '<div class="c-head">' + SP(c.label || ('T' + c.n)) + '<span class="c-loss">' + Fmt.gap(-Math.abs(c.loss)) + ' s</span></div>' +
       '</div>';
   }
   function cornersBand(j) {

@@ -86,7 +86,7 @@ try {
   ok "the hash follows (#/races), the RACES door is gold, CLOSE shows, HOME's placeholder is gone" ($h.hash -eq '#/races' -and $h.on -eq 'races' -and $h.close -eq 'visible' -and -not $h.home)
   ok "irdash is told: $($h.told)" ($h.told -eq '/api/nav?to=races')
   Cdp-Shot (Join-Path $shots 'shell-races.png')
-  $null = Cdp-Eval '(() => { document.querySelector("#page .card [data-act=open]").click(); return 1; })()'
+  $null = Cdp-Eval '(() => { document.querySelector("#page .rc .card").click(); return 1; })()'
   ok 'a race opened on RACES' (Wait-Until '!document.getElementById("open").hidden' 3)
   Key
   ok 'Esc first closes the open race (the page used it): still RACES' (Wait-Until 'document.getElementById("open").hidden && Shell.cur === "races"' 3)

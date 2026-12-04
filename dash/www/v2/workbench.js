@@ -24,7 +24,8 @@ var WHEELS = ['LF', 'RF', 'LR', 'RR'];
 
 // speed in the units iRacing last reported to the dashboard (same rule as the Vault and Sessions pages). The channel key stays
 // 'kmh' (saved layouts and maths channels name it); only its numbers and labels follow the unit.
-var SPD_MPH = (function () { try { return JSON.parse(localStorage.getItem('irdash-units')) === false; } catch (e) { return false; } })();
+// C1: the one source is irdash's DisplayUnits (data.js keeps this browser's copy); mph unless it says metric
+var SPD_MPH = (function () { try { return JSON.parse(localStorage.getItem('irdash-units')) !== true; } catch (e) { return true; } })();
 var SPD_F = SPD_MPH ? 2.236936 : 3.6, SPD_U = SPD_MPH ? 'mph' : 'km/h', SPD_LO = SPD_MPH ? 40 : 60, SPD_HI = SPD_MPH ? 170 : 270;
 
 // what each channel is called on screen, its unit and how many decimals (plain English, DESIGN-workbench 2.10)
@@ -51,7 +52,7 @@ var X = window.WBX = { pages: {}, ticks: [], before: [], after: [], head: [], ke
   add: function (p) { PAGES.push({ id: p.id, name: p.name }); X.pages[p.id] = p; } };
 
 // ---------- small helpers ----------
-function fmt(t) { if (t == null || !isFinite(t)) return '–'; var m = Math.floor(t / 60), s = t - m * 60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(3); }
+function fmt(t) { return Fmt.lap(t); }     // the one timing formatter (../app/lib/format.js): 1:19.549, 59.9996 -> 1:00.000
 function num(x, d) { if (x == null || !isFinite(x)) return '–'; var s = x.toFixed(d); return s === (-0).toFixed(d) || /^-0\.?0*$/.test(s) ? Math.abs(x).toFixed(d) : s; }   // never "-0.0"
 function sgn(x, d) { d = d == null ? 3 : d; var s = Math.abs(x).toFixed(d), zero = parseFloat(s) === 0; return (zero ? '±' : x > 0 ? '+' : '−') + s; }
 function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
@@ -386,7 +387,7 @@ Traces.prototype.drawOverlay = function () {
   var y = this.top;
   this.rows.forEach(function (r) {
     var dec = r.d || 0;
-    if (r.kind === 'gap' && D.gap) { var gv = gapAt(ci) - (S.refCur != null ? gapAt(Math.round(S.refCur)) : 0); self.text(g, self.tbO, isFinite(gv) ? sgn(gv, 2) : '–', 0, y + 36, 18, gv > 0 ? C.loss : C.gain, 'left'); }
+    if (r.kind === 'gap' && D.gap) { var gv = gapAt(ci) - (S.refCur != null ? gapAt(Math.round(S.refCur)) : 0); self.text(g, self.tbO, isFinite(gv) ? Fmt.gap(gv) : '–', 0, y + 36, 18, gv > 0 ? C.loss : C.gain, 'left'); }
     else {
       var aArr = A.c[r.key], rArr = R && r.ref !== false ? R.c[r.key] : null;
       if (aArr) { var av = aArr[ci]; if (S.refCur != null) av -= aArr[Math.round(S.refCur)]; self.text(g, self.tbO, S.refCur != null ? sgn(av, dec) : num(av, dec), 0, y + 36, 18, r.col || C.gold, 'left'); }
@@ -672,16 +673,16 @@ function SplitsTable(box) {
   t.innerHTML = head + '</tr>';
   rows.forEach(function (l) {
     var tr = el('tr', (d.best && l === d.best ? 'bestrow' : '') + (l.n === D.head.lap.lap ? ' on' : '')), h = '<td class="' + (l.valid ? '' : 'mute') + '">' + l.n + '</td><td class="tm ' + (l.valid ? '' : 'mute') + '">' + (l.time != null ? fmt(l.time) : '–') + (l.flag ? ' <i>' + l.flag + '</i>' : '') + '</td>';
-    for (var k = 0; k < d.ns; k++) h += '<td class="' + (l.sectors && l.sectors.length === d.ns ? secClass(l, k, d) : 'sg') + '">' + (l.sectors && l.sectors.length === d.ns ? l.sectors[k].toFixed(3) : '') + '</td>';
-    if (hasT) { h += '<td class="gapc"></td>'; for (var q = 0; q < d.nt; q++) { var ct = l.valid && l.cornerT && l.cornerT.length === d.nt ? l.cornerT[q] : null; h += ct == null || d.colMin[q] == null ? '<td class="hc"></td>' : '<td class="hc" style="background:' + heatColour(ct - d.colMin[q]) + '">' + (ct - d.colMin[q] < 0.005 ? 'best' : '+' + (ct - d.colMin[q]).toFixed(2)) + '</td>'; } }
+    for (var k = 0; k < d.ns; k++) h += '<td class="' + (l.sectors && l.sectors.length === d.ns ? secClass(l, k, d) : 'sg') + '">' + (l.sectors && l.sectors.length === d.ns ? Fmt.time(l.sectors[k]) : '') + '</td>';
+    if (hasT) { h += '<td class="gapc"></td>'; for (var q = 0; q < d.nt; q++) { var ct = l.valid && l.cornerT && l.cornerT.length === d.nt ? l.cornerT[q] : null; h += ct == null || d.colMin[q] == null ? '<td class="hc"></td>' : '<td class="hc" style="background:' + heatColour(ct - d.colMin[q]) + '">' + (ct - d.colMin[q] < 0.005 ? 'best' : Fmt.gap(ct - d.colMin[q])) + '</td>'; } }
     tr.innerHTML = h; if (l.valid && l.n !== D.head.lap.lap) tr.addEventListener('click', function () { openLap(l.n); }); t.appendChild(tr);
   });
   // best sectors joined = the theoretical lap; the corner columns show the best time through each corner and how much it varies
   // the BEST row: the best of every sector and the time those joined make (the theoretical lap); under the corners, the best time through each
   var optT = ss.optimal != null ? ss.optimal : null, fr = '<td class="lab">BEST</td><td class="tm">' + (optT != null ? fmt(optT) : '') + '</td>';
   var bestRow = { valid: true, sectors: d.bs };            // coloured by the same rule as the laps above: purple when it is also the best ever, else green
-  for (k = 0; k < d.ns; k++) fr += '<td class="' + secClass(bestRow, k, d) + '">' + (isFinite(d.bs[k]) ? d.bs[k].toFixed(3) : '') + '</td>';      // no counted lap without an off-track record: nothing to join
-  if (hasT) { fr += '<td class="gapc"></td>'; for (var q2 = 0; q2 < d.nt; q2++) fr += '<td class="hc mute">' + (d.colMin[q2] != null ? d.colMin[q2].toFixed(2) : '') + '</td>'; }
+  for (k = 0; k < d.ns; k++) fr += '<td class="' + secClass(bestRow, k, d) + '">' + (isFinite(d.bs[k]) ? Fmt.time(d.bs[k]) : '') + '</td>';      // no counted lap without an off-track record: nothing to join
+  if (hasT) { fr += '<td class="gapc"></td>'; for (var q2 = 0; q2 < d.nt; q2++) fr += '<td class="hc mute">' + (d.colMin[q2] != null ? Fmt.time(d.colMin[q2]) : '') + '</td>'; }
   var f1 = el('tr', 'foot'); f1.innerHTML = fr; t.appendChild(f1);
   if (hasT) {
     var sr = '<td class="lab" colspan="' + (2 + d.ns) + '">SPREAD ± s</td><td class="gapc"></td>';
@@ -697,7 +698,7 @@ function SplitNumbers(box, d) {
   var ss = D.sess, tile = function (lab, val, sub, cls) { return '<div class="nt"><div class="nl">' + lab + '</div><div class="nv ' + (cls || '') + '">' + val + '</div><div class="ns">' + sub + '</div></div>'; };
   var best = d.best, opt = ss.optimal, cons = ss.consistency, html = '';
   html += tile('BEST LAP', best ? fmt(best.time) : '–', best ? 'lap ' + best.n : '', 'gold');
-  if (opt != null && best) html += tile('THEORETICAL BEST', fmt(opt), '<b class="gain">' + sgn(opt - best.time) + ' s</b>', 'purple');
+  if (opt != null && best) html += tile('THEORETICAL BEST', fmt(opt), '<b class="gain">' + Fmt.gap(opt - best.time) + ' s</b>', 'purple');
   if (d.roll) html += tile('ROLLING BEST', fmt(d.roll.t), 'laps ' + d.roll.lap + ' to ' + (d.roll.lap + 1) + ' · from ' + (d.roll.s / 24 * D.L / 1000).toFixed(2) + ' km', '');
   if (cons) html += tile('BEST ' + cons.n + ' AVERAGE', fmt(cons.avg), 'spread <b>±' + cons.sd.toFixed(3) + ' s</b>', '');
   var nc = {}; ss.laps.forEach(function (l) { if (!l.valid) { var w = l.flag || '–'; nc[w] = (nc[w] || 0) + 1; } });     // the flag words on the rows above, counted
@@ -908,12 +909,12 @@ function header() {
     // a part-lap: say what it covers, its time for that stretch and the reference's time for the same metres; ALL THE DATA one press away
     var pg = D.part.refTime != null ? D.part.time - D.part.refTime : null, pw = D.part.skip === 'out' ? 'OUT-LAP' : D.part.skip === 'in' ? 'IN-LAP' : 'PART LAP ' + A.lap;
     document.getElementById('vs').innerHTML = '<span><i class="sw"></i>' + pw + ' · ' + Math.round(D.part.from * 100) + '–' + Math.round(D.part.to * 100) + ' % OF THE LAP <b class="gold">' + fmt(D.part.time) + '</b></span>' +
-      (R ? '<span><i class="sw r"></i>SAME STRETCH · ' + dateWord(R.date) + ' LAP ' + R.lap + ' <b class="ref">' + fmt(D.part.refTime) + '</b></span><span>GAP <b class="' + (pg < 0 ? 'gain' : 'loss') + '">' + sgn(pg) + '</b></span>' : '<span class="mute">no reference yet</span>') +
+      (R ? '<span><i class="sw r"></i>SAME STRETCH · ' + dateWord(R.date) + ' LAP ' + R.lap + ' <b class="ref">' + fmt(D.part.refTime) + '</b></span><span>GAP <b class="' + (pg < 0 ? 'gain' : 'loss') + '">' + Fmt.gap(pg) + '</b></span>' : '<span class="mute">no reference yet</span>') +
       '<span class="addch" id="rawlink" style="cursor:pointer">ALL THE DATA</span>';
     var rl = document.getElementById('rawlink'); if (rl) rl.onclick = function () { location.href = 'rawdata.html?id=' + encodeURIComponent(P.get('id') || A.file) + '&lap=' + A.lap; };
   } else
   document.getElementById('vs').innerHTML = '<span><i class="sw"></i>LAP ' + A.lap + ' · ' + dateWord(A.date) + ' <b class="gold">' + fmt(A.time) + '</b></span>' +
-    (R ? '<span><i class="sw r"></i>' + dateWord(R.date) + ' LAP ' + R.lap + ' <b class="ref">' + fmt(R.time) + '</b></span><span>GAP <b class="' + (gap < 0 ? 'gain' : 'loss') + '">' + sgn(gap) + '</b></span>' : D.M && D.M.length ? '<span class="mute">' + (D.M.length + 1) + ' LAPS</span>' : '<span class="mute">no reference yet</span>');
+    (R ? '<span><i class="sw r"></i>' + dateWord(R.date) + ' LAP ' + R.lap + ' <b class="ref">' + fmt(R.time) + '</b></span><span>GAP <b class="' + (gap < 0 ? 'gain' : 'loss') + '">' + Fmt.gap(gap) + '</b></span>' : D.M && D.M.length ? '<span class="mute">' + (D.M.length + 1) + ' LAPS</span>' : '<span class="mute">no reference yet</span>');
   var nav = document.getElementById('nav'); nav.innerHTML = '';
   // Every lap is shown the way SPLITS and the Session Review show it once the session reply is in: a lap that does not count is dim
   // and carries the same flag word (OUT, IN, PIT, OFF, INVALID). Before that reply (or without it) the lap store's own clean flag decides.
@@ -952,16 +953,16 @@ function reloadSelectedLaps() {
 function modeLine() {
   var m = [];
   var c = D.head.conditions || {}, parts = [];
-  if (c.airC != null) parts.push('Air ' + Number(c.airC).toFixed(0) + ' °C');
-  if (c.trackC != null) parts.push('Track ' + Number(c.trackC).toFixed(0) + ' °C');
-  // Why words: "Skies 1 · Wet 1" are iRacing's raw codes; Peter reads "Partly cloudy · Dry". Wind follows his speed unit.
+  var degC = function (x) { x = Number(x); return SPD_MPH ? (x * 9 / 5 + 32).toFixed(0) + ' °F' : x.toFixed(0) + ' °C'; };     // C1: his units (the one source)
+  if (c.airC != null) parts.push('Air ' + degC(c.airC));
+  if (c.trackC != null) parts.push('Track ' + degC(c.trackC));
   if (c.windMs != null) parts.push('Wind ' + (SPD_MPH ? (Number(c.windMs) * 2.236936).toFixed(0) + ' mph' : Number(c.windMs).toFixed(1) + ' m/s') + (c.windDirDeg != null ? ' ' + Math.round(Number(c.windDirDeg)) + '°' : ''));
   var SKY = ['Clear', 'Partly cloudy', 'Mostly cloudy', 'Overcast'], WET = [null, 'Dry', 'Mostly dry', 'Very lightly wet', 'Lightly wet', 'Moderately wet', 'Very wet', 'Soaked'];
   if (c.skies != null && SKY[c.skies]) parts.push(SKY[c.skies]);
   if (c.wetness != null && WET[c.wetness]) parts.push(WET[c.wetness]);
   if (parts.length) m.push(parts.join(' · '));
   if (S.playing) m.push('PLAY <b>' + S.speed + '×</b>'); if (S.tile) m.push('TILE'); if (S.axis === 'time') m.push('TIME AXIS');
-  if (D.R) m.push((S.offsetMode ? '<b>OFFSET MODE</b> · ' : '') + 'OFFSET <button class="offbtn" data-off="-1" aria-label="Offset minus one metre">−</button> <b>' + sgn(S.offsetM, 0) + ' m · ' + sgn(S.offsetS, 2) + ' s</b> <button class="offbtn" data-off="1" aria-label="Offset plus one metre">+</button>' + (S.autoResult === 'unavailable' ? ' · AUTO UNAVAILABLE' : ''));
+  if (D.R) m.push((S.offsetMode ? '<b>OFFSET MODE</b> · ' : '') + 'OFFSET <button class="offbtn" data-off="-1" aria-label="Offset minus one metre">−</button> <b>' + sgn(S.offsetM, 0) + ' m · ' + Fmt.gap(S.offsetS) + ' s</b> <button class="offbtn" data-off="1" aria-label="Offset plus one metre">+</button>' + (S.autoResult === 'unavailable' ? ' · AUTO UNAVAILABLE' : ''));
   if (S.refCur != null) m.push('R CURSOR'); if (zoomed()) m.push('ZOOM <b>' + ((S.z1 - S.z0) * D.step / 1000).toFixed(2) + ' km</b>');
   document.getElementById('mode').innerHTML = m.join(' · ');
   Array.prototype.forEach.call(document.querySelectorAll('.offbtn'), function (b) { b.onclick = function () { WB.cmd('offset', b.getAttribute('data-off')); }; b.style.cssText = 'background:#121214;border:1px solid #5a4a14;color:#C9A24B;font:inherit;font-size:20px;line-height:22px;width:36px;height:30px;padding:0;vertical-align:middle;cursor:pointer'; });

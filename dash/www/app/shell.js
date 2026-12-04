@@ -394,7 +394,7 @@ const Banner = {
 const Dates = {
   draw() {
     const d = new Date();
-    $('shellDate').textContent = d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+    $('shellDate').textContent = window.Fmt.date(d, true);
     const next = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 0, 0, 5);
     setTimeout(() => this.draw(), Math.max(1000, next - d));
   },

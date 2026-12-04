@@ -19,8 +19,8 @@ var CAP = 24;                                   // rows the tower shows (more ca
 function cap() { return RS.lay ? Math.max(12, Math.min(CAP, Math.floor(RS.lay.towerH / 26))) : CAP; }
 
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
-function tfmt(t) { if (t == null || !isFinite(t)) return '–'; if (t >= 3600) { var h = Math.floor(t / 3600), r = t - h * 3600, m = Math.floor(r / 60), s = r - m * 60; return h + ':' + (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s.toFixed(3); } return fmt(t); }
-function plus(t) { if (t == null || !isFinite(t)) return '–'; if (t >= 60) { var m = Math.floor(t / 60), s = t - m * 60; return '+' + m + ':' + (s < 10 ? '0' : '') + s.toFixed(3); } return '+' + t.toFixed(3); }
+function tfmt(t) { return Fmt.total(t); }     // a race total: 47:12.345, 1:02:03.456 (../app/lib/format.js)
+function plus(t) { return Fmt.delta(t); }     // +0.873, +1:02.500
 function lapsWord(n) { return '+' + n + ' LAP' + (n === 1 ? '' : 'S'); }
 function lum(hex) { var m = /^#([0-9a-f]{6})$/i.exec(hex || ''); if (!m) return 0.8; var v = parseInt(m[1], 16); return (0.299 * (v >> 16) + 0.587 * ((v >> 8) & 255) + 0.114 * (v & 255)) / 255; }
 function plateHtml(c) { var col = c.col || '#d8d4ca'; return '<span class="plate" style="background:' + col + ';color:' + (lum(col) > 0.55 ? '#101010' : '#f4f1ea') + '">' + esc(c.num) + '</span>'; }
@@ -136,7 +136,7 @@ Tower.prototype.cell = function (k, r, c) {
       if (r.cpos === 1) return '<span class="mute">–</span>';
       return r.aheadLaps > 0 ? lapsWord(r.aheadLaps) : plus(r.ahead);
     case 'best': return r.best != null ? '<span class="' + (r.fastest ? 'gain' : '') + '">' + fmt(r.best) + '</span>' : '–';
-    case 'pits': return r.pits > 0 ? r.pits + ' · ' + (r.pitLane != null ? r.pitLane.toFixed(1) : '–') + ' s' : '<span class="mute">–</span>';
+    case 'pits': return r.pits > 0 ? r.pits + ' · ' + (r.pitLane != null ? Fmt.time(r.pitLane) : '–') + ' s' : '<span class="mute">–</span>';
     case 'inc': return r.inc > 0 ? r.inc : '<span class="mute">0</span>';
   }
   return '';
@@ -216,7 +216,7 @@ Chart.prototype.drawOverlay = function () {
   if (RS.hover == null) return;
   var lap = RS.hover, x = Math.round(G.X(lap)) + 0.5; g.strokeStyle = 'rgba(201, 162, 75,.55)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x, G.t); g.lineTo(x, G.t + G.H); g.stroke();
   var me = s.trace.filter(function (r) { return r.i === RS.me; })[0], v = me ? this.value(me, lap) : null;
-  var txt = 'LAP ' + lap + (v == null ? '' : this.k === 'trace' ? ' · ' + (v === 0 ? 'LEADING' : '+' + v.toFixed(3) + ' s') : ' · P' + v);
+  var txt = 'LAP ' + lap + (v == null ? '' : this.k === 'trace' ? ' · ' + (v === 0 ? 'LEADING' : Fmt.gap(v) + ' s') : ' · P' + v);
   g.font = '20px ' + FONT; var w = g.measureText(txt).width + 16, bx = G.l + 10, by = G.t + 4;
   g.fillStyle = 'rgba(11,11,12,.92)'; g.fillRect(bx, by, w, 28); this.text(g, this.tbO, txt, bx + 8, by + 21, 20, C.gold, 'left');
   if (me && v != null) { g.fillStyle = C.gold; g.beginPath(); g.arc(G.X(lap), G.Y(v), 4.5, 0, 6.2832); g.fill(); }
@@ -263,7 +263,7 @@ Compare.prototype.render = function () {
   b.innerHTML = h;
 };
 function dcls(d) { return Math.abs(d) < 0.02 ? 'mute' : d > 0 ? 'gain' : 'loss'; }       // inside the +-0.02 s the data is good to, a difference is grey: no claim
-function dtxt(d) { return Math.abs(d) < 0.005 ? '±0.00' : (d > 0 ? '+' : '−') + Math.abs(d).toFixed(Math.abs(d) >= 10 ? 1 : 2); }
+function dtxt(d) { return Fmt.gap(d); }      // +0.412, −1.204, level 0.000
 
 // ---------- passes on track ----------
 function Passes(box) {
@@ -274,8 +274,8 @@ function Passes(box) {
   this.ph.innerHTML = 'Passes on track · <b>Peter ' + mine.filter(function (p) { return p.by === me; }).length + ' made, ' + mine.filter(function (p) { return p.over === me; }).length + ' lost</b>' + (other ? ' · ' + other + ' between other cars' : '');
   var h = '', most = box.rows || 5;       // build() says how many rows fit above the comparison
   mine.slice(0, most).forEach(function (p) {
-    var made = p.by === me, oth = made ? p.over : p.by, t = Math.max(0, p.t - t0), mm = Math.floor(t / 60), ss = Math.floor(t - mm * 60);
-    h += '<div class="pz" data-i="' + oth + '"><span class="lp">LAP ' + p.lap + '</span><span class="wh">' + esc(p.where) + '</span><span class="tag ' + (made ? 'gain' : 'loss') + '">' + (made ? 'PASSED' : 'PASSED BY') + '</span><span class="who">' + who(oth) + '</span><span class="at">' + mm + ':' + (ss < 10 ? '0' : '') + ss + '</span></div>';
+    var made = p.by === me, oth = made ? p.over : p.by, t = Math.max(0, p.t - t0);
+    h += '<div class="pz" data-i="' + oth + '"><span class="lp">LAP ' + p.lap + '</span><span class="wh">' + esc(p.where) + '</span><span class="tag ' + (made ? 'gain' : 'loss') + '">' + (made ? 'PASSED' : 'PASSED BY') + '</span><span class="who">' + who(oth) + '</span><span class="at">' + Fmt.clock(t) + '</span></div>';
   });
   if (!mine.length) h = '<div class="tnote">' + (s.race ? 'No passes' : 'No passes') + '</div>';
   else if (mine.length > most) h += '<div class="tnote">+ ' + (mine.length - most) + ' more</div>';

@@ -25,7 +25,7 @@ const Home = {
   // W2-2: HOME also shows in the garage (the old grid is gone); it hides only while the race screen covers it
   shown() { const ov = $('overlay'); return !!(ov && ov.classList.contains('show')); },
 
-  lap(t) { if (!(t > 0)) return DASH; const m = Math.floor(t / 60), s = t - m * 60; return (m ? m + ':' : '') + (m && s < 10 ? '0' : '') + s.toFixed(3); },
+  lap(t) { return t > 0 ? Fmt.time(t) : DASH; },     // the one timing formatter (../app/lib/format.js)
   short(car) { return String(car || '').replace(/^Chevrolet /, ''); },
 
   // one clock everywhere: New York, 12-hour; the zone named once, on the clock and the race start
@@ -98,7 +98,7 @@ const Home = {
       if (!r.enabled) rows.push(['Recording', 'Off in settings', 'mute']);
       else if (r.gaveUp || st === 'failed' || st === 'stalled') { rows.push(['Recording', 'Failed' + (gb ? DOT + gb : ''), 'fail']); bad.unshift('Recording failed'); worst = 'fail'; }
       else if (st === 'paused-disk' || (r.freeGb != null && r.minFreeGb != null && r.freeGb < r.minFreeGb)) { rows.push(['Recording', 'Disk low' + (gb ? DOT + gb : ''), 'warn']); bad.push('Disk low'); if (worst === 'ok') worst = 'warn'; }
-      else if (st === 'recording') { const s = Math.round(r.capture.secs || 0), mute = r.capture.audio === 'failed'; rows.push(['Recording', 'On ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') + (mute ? DOT + 'no sound' : '') + (r.freeGb != null ? DOT + Math.round(r.freeGb) + ' GB' : ''), mute ? 'warn' : 'ok']); if (mute) { bad.push('Recording has no sound'); if (worst === 'ok') worst = 'warn'; } }
+      else if (st === 'recording') { const s = Math.round(r.capture.secs || 0), mute = r.capture.audio === 'failed'; rows.push(['Recording', 'On ' + Fmt.clock(s) + (mute ? DOT + 'no sound' : '') + (r.freeGb != null ? DOT + Math.round(r.freeGb) + ' GB' : ''), mute ? 'warn' : 'ok']); if (mute) { bad.push('Recording has no sound'); if (worst === 'ok') worst = 'warn'; } }
       else rows.push(['Recording', 'Ready' + (gb ? DOT + gb : ''), '']);
     }
     const p = this.phoneInfo;
