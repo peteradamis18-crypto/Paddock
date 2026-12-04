@@ -19,7 +19,8 @@ namespace IRDash
     // the few irdash types official.cs leans on
     static class Log { public static void W(string m) { Console.WriteLine("        [log] " + m); } }
     static class Json_ { public static string S(string s) { s = s ?? ""; StringBuilder sb = new StringBuilder("\""); foreach (char c in s) { if (c == '"') sb.Append("\\\""); else if (c == '\\') sb.Append("\\\\"); else if (c < 32) sb.Append(' '); else sb.Append(c); } return sb.Append('"').ToString(); } }
-    class Frame { public bool Connected; }
+    class Frame { public bool Connected; public string SessionYaml; }
+    static class TrackMaps { public static string YamlValue(string y, string k) { return ""; } }      // D6: official.cs InTestDrive reads EventType
     static class Sdk { public static bool FakeConnected; public static string FakeBusy; public static Frame Latest { get { Frame f = new Frame(); f.Connected = FakeConnected; return f; } } public static string RealBusy() { return FakeBusy; } }
     static class Program { public static bool Driving; public static bool IsDriving { get { return Driving; } } }
 static class RigState { public static bool SessionOn { get { return Sdk.FakeConnected || Program.Driving; } } }      // W0-2: official.cs asks the one rig state
