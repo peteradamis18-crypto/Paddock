@@ -179,7 +179,9 @@ try {
   # Esc inside REVIEW with a clip open (W4-3's WATCH): the page uses it (the clip goes); only the next Esc goes HOME
   Door 'review'; $null = Wait-Until "Shell.cur === 'review' && !!document.querySelector('#page .rv .watch')" 10
   $null = Cdp-Eval '(() => { document.querySelector("#page .rv .watch").click(); return 1; })()'
-  ok 'a clip opened inside REVIEW' (Wait-Until '!!document.querySelector("#page .rv-watch video")' 5)
+  # the pretend irdash has no video file: its 404 can swap the video for REVIEW's NO VIDEO line before the first look (P5: a timing race,
+  # 3 of 5 runs); the panel open with either is the clip opened
+  ok 'a clip opened inside REVIEW' (Wait-Until '!!document.querySelector("#page .rv-watch video, #page .rv-watch .w-none")' 5)
   Key
   Start-Sleep -Milliseconds 600
   ok "Esc with the clip open closes it and stays on REVIEW, not HOME ($(Cdp-Eval 'Shell.cur + " / " + Shell.log.slice(-1)[0]'))" ((Cdp-Eval "Shell.cur === 'review' && !document.querySelector('#page .rv-watch')") -eq $true)
@@ -426,6 +428,58 @@ try {
   $null = Cdp-Eval 'clearInterval(window.__fr); 1'
   Push 'rig' '{"driving":false,"sessionOn":false,"simRunning":false,"online":true}'
   Cdp-Close
+
+  # ------------------------------------------------------------------ 8. P5: the idle return (findings-pass-5 item 6, PLAN 12)
+  Section '8. P5: back to HOME after 30 minutes without a press, and at T-10 before his official race; never while he drives or a guest is on'
+  Push 'rig' '{"driving":false,"sessionOn":false,"simRunning":false,"online":true}'
+  Push 'guest' '{"active":false}'
+  # his official race 10 minutes and 6 seconds away (/official as official.cs sends it: loaded, next, nextMine)
+  $raceAt = [DateTimeOffset]::UtcNow.AddSeconds(606).ToString('yyyy-MM-ddTHH:mm:ssZ')
+  [IO.File]::WriteAllText((Join-Path $fx 'official.json'), '{"loaded":true,"nextMine":true,"next":{"t":"' + $raceAt + '","series":"GR86 Cup","track":"Lime Rock Park","id":"o12345678","his":true},"days":[]}', (New-Object Text.UTF8Encoding($false)))
+  Cdp-Open "http://localhost:$PORT/app/index.html?intro=0&page=review" -Port ($CDP + 6)
+  $null = Wait-Until "window.Shell && Shell.cur === 'review' && data.online" 10
+  ok "the shell read his next official race from /official ($(Cdp-Eval 'new Date(ShellIdle.race).toISOString()'))" (Wait-Until "ShellIdle.race === Date.parse('$raceAt')" 6)
+  # 30 minutes made 3 s for the test; the race moved out of the way first
+  $null = Cdp-Eval '(() => { ShellIdle.race = 0; ShellIdle.ms = 3000; ShellIdle.press(); return 1; })()'
+  Start-Sleep -Milliseconds 1800
+  $null = Cdp-Eval '(() => { document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); return 1; })()'     # a touch: the time starts again
+  Start-Sleep -Milliseconds 2000
+  ok "a touch 1.8 s in starts the time again: still REVIEW 3.8 s after the last door ($(Cdp-Eval 'Shell.cur'))" ((Cdp-Eval "Shell.cur === 'review'") -eq $true)
+  ok "no press for the whole time: HOME by itself, irdash told ($(Cdp-Eval 'Shell.log.slice(-1)[0] + " / " + Shell.told.slice(-1)[0]'))" (Wait-Until "Shell.cur === 'home' && Shell.log.slice(-1)[0] === 'home:idle:idle' && Shell.told.slice(-1)[0] === '/api/nav?to=home'" 4)
+  # a page in a frame (RIG's MORE: the old Performance page): a touch in there counts too (lib/host.js posts it)
+  Door 'review'; $null = Wait-Until "Shell.cur === 'review'" 5
+  $null = Cdp-Eval '(() => { ShellIdle.at = performance.now() - 2500; ShellIdle.arm(); window.postMessage({ paddock: "press" }, location.origin); return 1; })()'
+  Start-Sleep -Milliseconds 1500
+  ok "a press message from a page's frame starts the time again too ($(Cdp-Eval 'Shell.cur'))" ((Cdp-Eval "Shell.cur === 'review'") -eq $true)
+  # driving: never
+  $null = Cdp-Eval $frame
+  Push 'rig' '{"driving":true,"sessionOn":true,"simRunning":true,"online":true}'
+  $null = Wait-Until 'Shell.block' 5
+  $null = Cdp-Eval '(() => { ShellIdle.at = performance.now() - 60000; ShellIdle.fire(); return 1; })()'
+  ok "while he drives the idle return holds (the race screen stays; $(Cdp-Eval 'Shell.log.slice(-1)[0]'))" ((Cdp-Eval "Shell.block && ShellRace.on && Shell.cur === '' && Shell.log.slice(-1)[0] === 'idle:held'") -eq $true)
+  $null = Cdp-Eval 'clearInterval(window.__fr); 1'
+  Push 'rig' '{"driving":false,"sessionOn":false,"simRunning":false,"online":true}'
+  $null = Wait-Until "Shell.cur === 'home' && !Shell.block" 10
+  # a guest on: never
+  Door 'races'; $null = Wait-Until "Shell.cur === 'races'" 5
+  Push 'guest' $g
+  $null = Wait-Until "ShellGuests.active" 5
+  $null = Cdp-Eval '(() => { ShellIdle.at = performance.now() - 60000; ShellIdle.fire(); return 1; })()'
+  ok "while a guest is on the idle return holds ($(Cdp-Eval 'Shell.cur + " / " + Shell.log.slice(-1)[0]'))" ((Cdp-Eval "Shell.cur === 'races' && Shell.log.slice(-1)[0] === 'idle:held'") -eq $true)
+  Push 'guest' '{"active":false}'
+  $null = Wait-Until "!ShellGuests.active" 5
+  # T-10: a page opened before it goes HOME at once; a page opened after it stays
+  $null = Cdp-Eval '(() => { ShellIdle.ms = 3600000; return 1; })()'
+  Door 'review'; $null = Wait-Until "Shell.cur === 'review'" 5
+  $null = Cdp-Eval '(() => { ShellIdle.race = Date.now() + 600000 + 1500; ShellIdle.arm(); return 1; })()'
+  ok "T-10: the page he left open goes HOME at the ten-minute mark ($(Cdp-Eval 'Shell.log.slice(-1)[0]'))" (Wait-Until "Shell.cur === 'home' && Shell.log.slice(-1)[0] === 'home:idle:official'" 5)
+  Start-Sleep -Milliseconds 300
+  Cdp-Shot (Join-Path $shots 'shell-idle-home.png')
+  Door 'review'; $null = Wait-Until "Shell.cur === 'review'" 5
+  Start-Sleep -Milliseconds 2500
+  ok "a page he opens after T-10 stays ($(Cdp-Eval 'Shell.cur'))" ((Cdp-Eval "Shell.cur === 'review'") -eq $true)
+  Cdp-Close
+  Remove-Item (Join-Path $fx 'official.json') -ErrorAction SilentlyContinue
 } catch {
   $script:fail++; "  FAIL  the test stopped: $($_.Exception.Message) ($($_.InvocationInfo.PositionMessage))"
 } finally {
@@ -434,6 +488,6 @@ try {
   Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
   Exit-TestLock
 }
-foreach ($s in 'home', 'races', 'review', 'rig', 'restarting', 'offline', 'kids', 'tow', 'keymsg', 'driving', 'race-forced', 'guest', 'guest-drive', 'startup') { ok "picture tests\shots\rework\shell-$s.png" (Test-Path (Join-Path $shots "shell-$s.png")) }
+foreach ($s in 'home', 'races', 'review', 'rig', 'restarting', 'offline', 'kids', 'tow', 'keymsg', 'driving', 'race-forced', 'guest', 'guest-drive', 'startup', 'idle-home') { ok "picture tests\shots\rework\shell-$s.png" (Test-Path (Join-Path $shots "shell-$s.png")) }
 "shell-test: $($script:pass) ok, $($script:fail) FAIL"
 if ($script:fail -gt 0 -or $script:pass -eq 0) { exit 1 }

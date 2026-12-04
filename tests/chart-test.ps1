@@ -228,6 +228,16 @@ try {
   T.ok('4. each readout block lines up with its row', rr.every((r, i) => Math.abs((r.top - cr.top) - B[i].y0) < 1.5));
   T.ok('4. no title attributes (no mouse-only tooltips)', !document.querySelector('#c [title], #r [title]'));
   T.ok('4. no page errors', !window.__errs.length, window.__errs.join(' | '));
+  // P5 (findings-pass-5 item 12): the distance axis says its unit once, on the last label; in feet a whole lap is every 1000 ft
+  const ax = Chart.axis || [];
+  T.ok('4. P5 metres: the unit once, on the last label (' + ax.join(' | ') + ')', ax.length >= 3 && / m$/.test(ax[ax.length - 1]) && ax.slice(0, -1).every(t => /^\d+$/.test(t)), ax.join(' | '));
+  Chart.mount(document.getElementById('c'), { x: { len: rows.x.len, unit: 'ft' }, rows, corners: rows.corners, readout: document.getElementById('r') });
+  Chart.setCursor(880); Chart.flush(); await T.frame();
+  const af = Chart.axis || [], fv = af.map(t => parseInt(t, 10));
+  T.ok('4. P5 feet: every 1000 ft over the 6562 ft lap, ft once on the last label (' + af.join(' | ') + ')', af.length >= 5 && / ft$/.test(af[af.length - 1]) && af.filter(t => / ft$/.test(t)).length === 1 &&
+    fv.every((v, i) => !i || v - fv[i - 1] === 1000) && af.slice(0, -1).every(t => /^\d+$/.test(t)), af.join(' | '));
+  Chart.mount(document.getElementById('c'), { x: rows.x, rows, corners: rows.corners, readout: document.getElementById('r') });
+  Chart.setCursor(880); Chart.flush(); await T.frame();
   return T.done();
 })()
 '@

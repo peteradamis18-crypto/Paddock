@@ -15,7 +15,7 @@
                                        --ink with --bg digits (card R8, findings-live-2 item 23: the card's look)
      Map.markLook                      (tests) the marks of the last frame: { n, p, x, y, r, sel, ring, ringW, fill, digit }
      Map.cursor(p)                     the one cursor dot (the chart's cursor, as a lap fraction)
-     Map.cars([{ id, p, num, pos, color, me, lead, near, pit, off, lap }], { race, start })
+     Map.cars([{ id, p, num, pos, color, me, lead, near, pit, off, lap }], { race, start, me })   me: { pos, color } when his car is not on the map
                                        Card R7 (findings-live-2 item 6): in multiclass only his class carries numbers, the other classes
                                        are 14 px plain dots in their class colour (2 px --bg keyline); { start: true } (the grid and the
                                        formation lap) numbers only YOU and the cars ahead and behind; a plate may not cover more than 15 %
@@ -344,7 +344,9 @@ function drawCars(g, list) {
   // card R7 (findings-live-2 item 6, the live grid picture): numbers only where he needs them. In multiclass only his class carries
   // numbers (the other classes are 14 px plain dots in their class colour); on the grid and in the formation lap only YOU and the cars
   // directly ahead and behind. Everyone else is a plain dot under the plates, never a half-hidden number.
-  const meC = numbered.find(c => c.me), mine = meC ? key(meC) : null;
+  // P5 (findings-pass-5 item 9, pass-4 item 13): retired, his car has no dot; the page names his place ({ me: { pos, color } }) so the
+  // numbers still thin out round it as in the race (not all 18)
+  const meOn = numbered.find(c => c.me), meC = meOn || (st.meOff && fin(st.meOff.pos) ? { pos: st.meOff.pos, color: st.meOff.color || '' } : null), mine = meC ? key(meC) : null;
   // card R9 (findings-pass-4 item 13): a single-class pack piled its numbers up; there only YOU, the cars either side of him, the cars
   // within 3 places of him and the leader carry numbers, every other car is a 10 px dot ('far')
   const focus = single && meC && fin(meC.pos);
@@ -545,7 +547,7 @@ const TrackMapView = {
   colour(gain) { if (!st) return; st.gain = gain ? Array.from(gain) : null; st.paintDirty = true; schedule(); },
   marks(list) { if (!st) return; st.markList = (list || []).filter(m => m && fin(m.p)); schedule(); },
   cursor(p) { if (!st || p === st.cur) return; st.cur = p; schedule(); },
-  cars(list, o) { if (!st) return; st.lapOn = !(o && o.race === false); st.start = !!(o && o.start); st.carList = (list || []).filter(c => c && fin(c.p)); glideIn(st.carList); schedule(); },
+  cars(list, o) { if (!st) return; st.lapOn = !(o && o.race === false); st.start = !!(o && o.start); st.meOff = (o && o.me) || null; st.carList = (list || []).filter(c => c && fin(c.p)); glideIn(st.carList); schedule(); },
   unmount() {
     if (!st) return;
     clearTimeout(st.timer); if (st.raf) cancelAnimationFrame(st.raf);

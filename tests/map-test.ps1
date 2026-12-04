@@ -392,6 +392,15 @@ T.sectors = [0, 0.1679, 0.4423, 0.7871];
   const un = T.unread(TrackMap.drawn);
   T.ok('10. ... every uncovered number still reads back from the pixels', !un.length, un.join(' '));
   T.packRule('10. single class: ', TrackMap.drawn);
+  // P5 (findings-pass-5 item 9, pass-4 item 13): retired, his car has no dot; the page names his place ({ me: { pos } }) and the numbers
+  // thin out round it as in the race (the cars within 3 places and the leader), not every car
+  const sf = T.field().map(c => Object.assign(c, { color: '#FFFFFF', near: null })), mine = sf.find(c => c.me), rest = sf.filter(c => !c.me);
+  TrackMap.cars(rest); await T.frame(); await T.frame();
+  const all = TrackMap.drawn.filter(x => !x.plain).length;
+  TrackMap.cars(rest, { me: { pos: mine.pos, color: '#FFFFFF' } }); await T.frame(); await T.frame();
+  const kept = TrackMap.drawn.filter(x => !x.plain), far = TrackMap.drawn.filter(x => x.plain && x.why === 'far'), car = x => rest.find(c => c.num === x.num) || {};
+  T.ok('10. P5 his car off the map (retired, P' + mine.pos + '): only the cars within 3 places and the leader keep numbers (' + kept.map(x => car(x).pos).join(' ') + '; ' + all + ' before)',
+    kept.length < all && far.length >= 10 && kept.every(x => car(x).lead || Math.abs(car(x).pos - mine.pos) <= 3), kept.map(x => car(x).pos).join(' '));
   return T.done();
 })()
 '@

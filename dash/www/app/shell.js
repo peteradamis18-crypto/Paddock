@@ -17,8 +17,12 @@
 // Page modules: app/pages/<name>.js export default { name, title, mount(el, ctx), unmount(), onState(state, changed) }, with
 // ctx = { data, Fmt, go, close, banner, kidsOn(), driving(), opts }. ctx.data is the one connection with the page's own
 // subscriptions counted, so unmounting removes every one of them. Pages never poll.
+//   - P5 (findings-pass-5 item 6, PLAN 12): back to HOME by itself after 30 minutes without a press (a door, a touch, a key, the deck's page
+//     request), and at once at T-10 before his next official race (/official, the race HOME counts down to; only a page opened before
+//     T-10 goes, so a page he opens after it stays); never while he drives or a guest is on (the drive's end goes HOME or to the deck's page).
 // Timers here: none while nothing happens. One-shot only: the 5 s wait after driving, the stale-frame look (only while frames
-// come), the key message's 4 s, the 3 s grace before "not running" at load, the date at midnight, a celebration's end.
+// come), the key message's 4 s, the 3 s grace before "not running" at load, the date at midnight, a celebration's end, the idle
+// return (one timer for the next of: 30 min after the last press, T-10).
 // Tests: ?page=<door> opens that door first, ?race=1 shows the race screen whatever the rig says, ?intro=0 never plays the start-up.
 // Shell.log says what moved the screen and why ("home:nav:nav#52", "home:press:esc", "home:press:sessions-close").
 import { Flags } from './lib/flags.js';
@@ -63,6 +67,7 @@ const Shell = {
     if (!DOORS.includes(name)) name = 'home';
     if (this.block) { this.note('refused ' + name + ':' + (opts.from || '') + (opts.why ? ':' + opts.why : '')); return false; }
     this.note(name + ':' + (opts.from || '') + (opts.why ? ':' + opts.why : ''));
+    if (opts.from !== 'idle') Idle.at = performance.now();     // a door, Esc, the deck's request, the drive's end: the 30 minutes start again
     // the page already up with the same options stays; other options (SHOW ME's screen 2, the REVIEW door back to the card) mount it again
     const key = pageKey(opts);
     if (name === this.cur && key === this.curKey) return true;
@@ -73,7 +78,7 @@ const Shell = {
     document.body.classList.toggle('at-home', name === 'home');
     this.doors(name);
     if (location.hash !== '#/' + name) { try { history.replaceState(null, '', '#/' + name); } catch (e) { location.hash = '#/' + name; } }
-    if (opts.from === 'press') {
+    if (opts.from === 'press' || opts.from === 'idle') {
       this.tell('/api/nav?to=' + name, name);
       // the old Vault and Performance requests have their own flags in irdash: close them too when their page goes
       if (from && from !== name) {
@@ -81,6 +86,7 @@ const Shell = {
         if (this.navTo.perfNav && NAV_TO[this.navTo.perfNav] === from) this.tell('/api/do?c=perfclose');
       }
     }
+    Idle.opened(opts.from);
     this.mount(name, opts);
     return true;
   },
@@ -196,6 +202,7 @@ const Shell = {
     window.addEventListener('message', e => {
       if (e.origin !== location.origin || !e.data) return;
       const m = e.data, what = m.paddock || m.irdash || '';
+      if (what === 'press') { Idle.press(); return; }              // a touch or a key inside a page's frame (lib/host.js)
       this.msgs.push(what); if (this.msgs.length > 40) this.msgs.shift();
       if (!this.cur || this.cur === 'home') return;
       const f = $('page').querySelector('iframe.host');
@@ -207,6 +214,8 @@ const Shell = {
         else this.note('ignored ' + m.irdash + ' (not the page up now)');
       }
     });
+    // any touch, click, wheel or key on the top screen is a press (capture: a page that stops one still counts)
+    ['pointerdown', 'keydown', 'wheel'].forEach(n => window.addEventListener(n, () => Idle.press(), { capture: true, passive: true }));
     window.addEventListener('hashchange', () => { const n = (/^#\/([a-z]+)/.exec(location.hash) || [])[1]; if (n && n !== this.cur) this.go(n, { from: 'press', why: 'hash' }); });
     data.on('state', (st, ch) => {
       Guests.state(st, ch);
@@ -224,7 +233,55 @@ const Shell = {
     setTimeout(() => Banner.draw(), BOOT_GRACE_MS + 50);
     const first = QS.get('page') || (/^#\/([a-z]+)/.exec(location.hash) || [])[1] || 'home';
     if (!this.block) this.go(first, { from: 'boot' });
+    Idle.loadRace();
     Startup.init();
+  },
+};
+
+/* ---------------- P5: back to HOME after 30 minutes without a press, and at T-10 before his official race ---------------- */
+const IDLE_MS = 30 * 60000, OFFICIAL_MS = 10 * 60000;
+const Idle = {
+  at: performance.now(), timer: 0, race: 0, pageAt: 0, asked: 0, ms: IDLE_MS,      // ms: the tests shorten it; race: its start (epoch ms)
+  press() { this.at = performance.now(); this.arm(); },
+  // a page went up (pageAt: when, on the wall clock, for the T-10 rule); the idle return itself is not a press
+  opened(from) { this.pageAt = Date.now(); if (from !== 'idle') this.at = performance.now(); this.arm(); },
+  // the T-10 moment is still to come for the page up now (it was opened before T-10)
+  t10For(now) { return !!this.race && this.pageAt < this.race - OFFICIAL_MS && now < this.race; },
+  // the race HOME counts down to: /official's next race, and his series' rows when irdash marks the next one his (home.js races())
+  async loadRace() {
+    this.asked = Date.now();
+    try {
+      const o = await data.json('/official', 60000), now = Date.now();
+      let best = 0;
+      if (o && o.loaded) {
+        const rows = [o.next];
+        if (o.nextMine) (o.days || []).forEach(d => (d.rows || []).forEach(r => { if (r && r.his) rows.push(r); }));
+        rows.forEach(r => { const t = r && r.t ? Date.parse(r.t) : NaN; if (isFinite(t) && t > now && (!best || t < best)) best = t; });
+      }
+      this.race = best;
+    } catch (e) { }
+    this.arm();
+  },
+  // one timer: the next of "30 minutes after the last press" and T-10 (only while a page other than HOME is up)
+  arm() {
+    clearTimeout(this.timer); this.timer = 0;
+    if (!Shell.cur || Shell.cur === 'home') return;
+    // a schedule older than 15 minutes is asked again (data.json's cache keeps it to one request; loadRace arms again when it answers)
+    if (Date.now() - this.asked > 15 * 60000) { this.loadRace(); return; }
+    let wait = this.ms - (performance.now() - this.at);
+    if (this.t10For(Date.now())) wait = Math.min(wait, this.race - OFFICIAL_MS - Date.now());
+    this.timer = setTimeout(() => this.fire(), Math.max(20, wait + 20));
+  },
+  fire() {
+    this.timer = 0;
+    const now = Date.now(), idle = performance.now() - this.at >= this.ms - 5;
+    const t10 = this.t10For(now) && now >= this.race - OFFICIAL_MS;
+    // never while he drives or a guest is on: the drive's end goes HOME (or to the deck's page) by itself
+    if (Shell.block || Race.on || Guests.active) { Shell.note('idle:held'); return; }
+    if ((idle || t10) && Shell.cur && Shell.cur !== 'home') Shell.go('home', { from: 'idle', why: t10 ? 'official' : 'idle' });
+    // the schedule moves on (a race that has started): ask again, at most once a minute
+    if (!this.race || now >= this.race - OFFICIAL_MS) { if (now - this.asked > 60000) { this.loadRace(); return; } }
+    this.arm();
   },
 };
 
@@ -307,7 +364,7 @@ const Guests = {
     if (a === this.active) return;
     this.active = a;
     Shell.note('guest:' + (a ? 'on' : 'off'));
-    if (a) this.show(); else this.maybeHide();
+    if (a) this.show(); else { this.maybeHide(); Idle.arm(); }       // the guest gone: the 30 minutes count again
     Race.syncSet();
   },
   show() {
@@ -449,5 +506,5 @@ const Startup = {
 // the race page in its frame reads these (shown or not, the flag and its words), as it read v2/ui.js before
 window.RaceSwitch = { get on() { return Race.on; } };
 window.UI = { get flagName() { return Flags.flagName; }, get flagText() { return Flags.flagText; }, live: () => Race.fresh() };
-window.Shell = Shell; window.ShellRace = Race; window.ShellBanner = Banner; window.ShellGuests = Guests; window.ShellStartup = StartupMod; window.Flags = Flags;
+window.Shell = Shell; window.ShellIdle = Idle; window.ShellRace = Race; window.ShellBanner = Banner; window.ShellGuests = Guests; window.ShellStartup = StartupMod; window.Flags = Flags;
 Shell.init();

@@ -84,13 +84,15 @@ export function nightFault(n, doc) {
   return { name: (names && names[0]) || 'Night check', more: Math.max(0, open - 1) };
 }
 // P4 (findings-pass-4 item 6, PLAN 11's decision): from ten minutes before his official race the gold button leads to the race.
-// null outside the window; else { secs, left: "7 min" (whole minutes, cut; the last minute 0:45), id: the series id irdash sends }
+// null outside the window; else { secs, left, id: the series id irdash sends }. P5 (findings-pass-5 item 6 of section 1, PLAN 12): ONE
+// countdown source: left is the hero's own text (Fmt.left of the same whole seconds, countdown() above), so the hero and the button say
+// the same words and flip in the same second: 10:00, 9:59 ... 4:55 (above ten minutes Fmt.left's 14 MIN, where there is no button yet)
 const OFFICIAL_S = 600;
 export function officialSoon(race, nowMs) {
   if (!race || !race.t || !num(nowMs)) return null;
   const secs = Math.floor((Date.parse(race.t) - nowMs) / 1000);
   if (!(secs > 0 && secs <= OFFICIAL_S)) return null;
-  return { secs: secs, left: secs >= 60 ? Math.floor(secs / 60) + ' min' : window.Fmt.clock(secs), id: race.id || '' };
+  return { secs: secs, left: window.Fmt.left(secs).text, id: race.id || '' };
 }
 // H1 the DRIVE button's steps (MY DRIVE's phases, pushed in the state's mydrive part): two words each, and the same word names a failure
 const STEP = { pick: 'Choosing car', start: 'Opening iRacing', setup: 'Opening iRacing', loading: 'Loading', joining: 'In the car' };

@@ -245,9 +245,10 @@ const R = {
     const plan = planParts(subj);
     // P2 (item 9 / 16): the sub line ends with the kind and the one short time: Mazda MX-5 Cup · RACE · TODAY 20:54
     const when = num(s.date) ? (F.whenShort ? F.whenShort(s.date) : day(s.date, true)) : '';
+    // P5 (findings-pass-4 item 4, pass-5 1.4): the title in caps like every label on REVIEW: LIME ROCK PARK, TOYOTA GR86 · RACE · TODAY 20:54
     box.innerHTML =
-      '<header class="rv-top"><div class="what"><span class="trk">' + esc(s.track) + '</span>' + (s.config ? '<span class="cfg">' + esc(String(s.config).toUpperCase()) + '</span>' : '') +
-      '<span class="sub">' + esc([s.car, F.sessionName(s.type).toUpperCase(), when].filter(Boolean).join(DOT)) + '</span></div>' +
+      '<header class="rv-top"><div class="what"><span class="trk">' + esc(String(s.track || '').toUpperCase()) + '</span>' + (s.config ? '<span class="cfg">' + esc(String(s.config).toUpperCase()) + '</span>' : '') +
+      '<span class="sub">' + esc([s.car, F.sessionName(s.type), when].filter(Boolean).join(DOT).toUpperCase()) + '</span></div>' +
       (res.length ? '<div class="res">' + res.map(x => '<span class="r-' + esc(x.k) + (x.cls ? ' ' + esc(x.cls) : '') + '">' + esc(x.t) + '</span>').join('') + '</div>' : '') + '</header>' +
       '<div class="rv-main"><section class="rv-map" aria-label="Track map"><div class="map-host"></div>' + R.mapKey(j, noLap) + '</section>' +
       '<section class="rv-right">' + (noLap ? R.noLap() : race ? R.story(race, s.result, subjN) : R.cardsHtml(cards, j, subjN)) + '</section></div>' +

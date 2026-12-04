@@ -204,17 +204,24 @@ function renderLayer() {
   const ft = st.unit === 'ft', k = ft ? FT_PER_M : 1, span_ = (st.b - st.a) * k;
   const steps = ft ? [25, 50, 100, 250, 500, 1000, 2000, 5000, 10000] : [10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000];
   let stepU = steps[steps.length - 1];
-  for (const s of steps) if (s / span_ * (st.x1 - st.x0) >= (ft ? 90 : 160)) { stepU = s; break; }
+  // P5 (findings-pass-5 item 12): feet at least 160 px apart too (a whole lap was 15 ticks of 500 ft; now every 1000 ft), and the unit
+  // said once, on the last label (3000 ... 8000 ft), not on every tick
+  for (const s of steps) if (s / span_ * (st.x1 - st.x0) >= 160) { stepU = s; break; }
   g.globalAlpha = 1; g.font = '24px ' + font; g.fillStyle = st.col.dim;
-  let lastR = -1e9;
+  const labels = [];
   for (let u = Math.ceil(st.a * k / stepU) * stepU; u <= st.b * k + 1e-6; u += stepU) {
     const m = u / k, xc = Math.round(X(m));
     rect(Math.min(xc, PW - 1), Math.min(xc, PW - 1) + Math.max(1, Math.round(dpr)), full0, full1, C.line, C.line[3], full0, full1);
-    const x = xOf(m), text = u + (ft ? ' ft' : ' m'), tw = g.measureText(text).width;
-    const align = x < st.x0 + 60 ? 'left' : x > st.x1 - 60 ? 'right' : 'center', l = align === 'left' ? x : align === 'right' ? x - tw : x - tw / 2;
-    if (l < lastR + 12) continue;
-    g.textAlign = align; g.fillText(text, x, bottom + AXIS_H / 2 + 2); lastR = l + tw;
+    labels.push({ u, x: xOf(m) });
   }
+  const place = (lb, text) => { const tw = g.measureText(text).width, align = lb.x < st.x0 + 60 ? 'left' : lb.x > st.x1 - 60 ? 'right' : 'center'; return { text, align, l: align === 'left' ? lb.x : align === 'right' ? lb.x - tw : lb.x - tw / 2, tw }; };
+  const shown = labels.map((lb, i) => place(lb, String(lb.u) + (i === labels.length - 1 ? (ft ? ' ft' : ' m') : '')));
+  // the last label (with the unit) first, then the others left to right, each kept only clear of the ones kept before it
+  const keep = new Array(shown.length).fill(false), clear = (a, b) => a.l + a.tw + 12 <= b.l || b.l + b.tw + 12 <= a.l;
+  if (shown.length) keep[shown.length - 1] = true;
+  for (let i = 0; i < shown.length - 1; i++) keep[i] = shown.every((o, j) => !keep[j] || j === i || clear(shown[i], o));
+  st.axisLabels = shown.filter((o, i) => keep[i]).map(o => o.text);           // tests read what the axis says
+  shown.forEach((o, i) => { if (!keep[i]) return; g.textAlign = o.align; g.fillText(o.text, labels[i].x, bottom + AXIS_H / 2 + 2); });
 
   st.rows.forEach((r, k) => {
     const b = st.box[k], yr = st.yr[k];
@@ -485,6 +492,7 @@ export const Chart = {
   rowsBox() { return st ? st.box.map(b => ({ key: b.key, y0: b.y0, y1: b.y1 })) : []; },
   get range() { return st ? [st.a, st.b] : null; },
   get cursor() { return st ? st.cursor : NaN; },
+  get axis() { return st && st.axisLabels ? st.axisLabels.slice() : null; },      // (tests) the distance labels drawn last frame
   get stats() { return st ? { frames: st.frames, layers: st.layers, frameMs: st.frameMs, layerMs: st.layerMs } : null; },
 
   // The PWB1 reply of /analysis/channels (and /api/review/traces): "PWB1", int32 header length (padding included), the JSON header,

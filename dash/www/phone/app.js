@@ -1,4 +1,4 @@
-'use strict';
+﻿'use strict';
 // Paddock on the iPhone. Five tabs, one fixed shell (index.html): status strip, ONE scroll area (#scroll), the page's main button (#dock), tab bar.
 // Every rig action is the same irdash call the Stream Deck makes (/api/do, phone.cs for the MAIN/MORE keys: c=key&a=<key name> runs keys\<name>.exe),
 // so the phone can never do what the deck cannot, and while he is in the car it offers only what the deck offers then.
@@ -327,12 +327,12 @@ const PhoneApp = {
       h += '<h2>Session</h2><div class="grid">' + this.keyTiles(['get-out']) + '</div>';
     }
     h += '<div class="card" style="margin-top:' + (inCar ? 24 : 0) + 'px"><span class="lbl">Rig</span><div class="sys">' + (s.health && s.health.apps || []).map(a => '<div class="' + e(a.state) + '"><i></i><b>' + e(a.name) + '</b><em>' + ({ ok: 'On', live: 'Live', off: 'Off', down: 'Down', stuck: 'Stuck' }[a.state] || e(a.state)) + '</em></div>').join('') + '</div></div>';
-    // S2: the race REVIEW opens (irdash's /sessions "last" = Review.Last); an irdash without it: the newest with a lap, as before
-    const last = !inCar && this.sessions && ((this.lastFile && this.sessions.find(x => x.file === this.lastFile)) || this.sessions.filter(x => x.laps > 0)[0]);
+    // S2 + P5: the race REVIEW opens (irdash's /sessions "last" = Review.Last); an irdash without it: the first drive that counts() (no abandoned restart, no session without a clean lap)
+    const last = !inCar && this.sessions && ((this.lastFile && this.sessions.find(x => x.file === this.lastFile)) || this.sessions.filter(x => this.counts(x))[0]);
     if (last) h += '<h2>Last session</h2><button type="button" class="row' + (last.pb ? ' pb' : '') + '" data-pick="' + e(last.file) + '" data-local="1"><div><b>' + e(this.track(last.track)) + '</b><span>' + e(this.car(last.car)) + ' · ' + e(this.kind(last.type)) + ' · ' + e(this.when(last.ts)) + '</span></div><em>' + (last.best ? this.lap(last.best) : '') + '</em></button>';
     const n = s.phone && s.phone.paired != null ? s.phone.paired : '';
-    h += '<h2>Phones</h2><button type="button" class="row" data-phones="1" data-local="1"><div><b>Paired phones</b></div><em>' + (this.phonesOpen ? 'Hide' : n) + '</em></button>';
-    if (this.phonesOpen) h += '<div class="list" style="margin-top:8px">' + (this.phones ? this.phones.map(x => '<button type="button" class="row" data-forget="' + e(x.id) + '" data-local="1"><div><b>' + e(x.name) + '</b><span>' + e(x.since) + ' · ' + e(String(x.seen).replace(/^\w+ now$/, 'now')) + '</span></div><em class="arm">Forget</em></button>').join('') : this.skeleton([64])) + '</div>';
+    h += '<h2>Phones</h2><button type="button" class="row" data-phones="1" data-local="1"><div><b>PAIRED</b></div><em>' + (this.phonesOpen ? 'HIDE' : n) + '</em></button>';
+    if (this.phonesOpen) h += '<div class="list" style="margin-top:8px">' + (this.phones ? this.phones.map(x => '<button type="button" class="row" data-forget="' + e(x.id) + '" data-local="1"><div><b>' + e(x.name) + '</b><span>' + e(x.since) + ' · ' + e(String(x.seen).replace(/^\w+ now$/, 'now')) + '</span></div><em class="arm">FORGET</em></button>').join('') : this.skeleton([64])) + '</div>';
     this.part('hBody', h);
     this.setDock(this.big('key', act[0], busy ? 'STARTING' : act[1], { cls: busy ? 'busy' : '', busy: !inCar, next: !busy }));
   },
@@ -533,14 +533,14 @@ const PhoneApp = {
   renderLists() {
     const d = this.md, e = x => this.esc(x);
     const rows = l => (l || []).map(r => { const t = e(r.carShort || r.car) + ' · ' + e(r.trackShort || r.track), full = e(r.car) + ' · ' + e(r.track);
-      return '<button type="button" class="row' + (r.chosen ? ' sel' : '') + '" data-c="mdpick" data-a="' + e(r.id) + '"><div><b>' + t + '</b>' + (full !== t ? '<span>' + full + '</span>' : '') + '</div><em>' + e(r.ago || '') + '</em></button>'; }).join('');
+      return '<button type="button" class="row' + (r.chosen ? ' sel' : '') + '" data-c="mdpick" data-a="' + e(r.id) + '"><div><b>' + t + '</b>' + (full !== t ? '<span>' + full + '</span>' : '') + '</div><em class="ago">' + e(r.ago || '') + '</em></button>'; }).join('');
     const favs = (d.favs || []).filter(r => this.startable(r)), recent = (d.recent || []).filter(r => this.startable(r));
     let l = '';
     if (favs.length) l += '<h2>Favourites</h2><div class="list">' + rows(favs) + '</div>';
     if (recent.length) l += '<h2>Recent</h2><div class="list">' + rows(recent) + '</div>';
     // the drive with the most time left in it: PB, the best sectors joined (OPTIMAL) and what lies between, as stat pairs (no sentence)
     if (d.gain && d.gain.pb) l += '<h2>Most to gain</h2><div class="card"><b class="big2">' + e(d.gain.carShort) + ' · ' + e(d.gain.trackShort) + '</b>' +
-      '<div class="stats"><div><b>' + this.lap(d.gain.pb) + '</b><span>PB</span></div><div><b>' + this.lap(d.gain.theoretical) + '</b><span>Optimal</span></div><div><b>' + this.secs(d.gain.gap) + '</b><span>To find</span></div></div></div>';
+      '<div class="stats"><div><b>' + this.lap(d.gain.pb) + '</b><span>PB</span></div><div><b>' + this.lap(d.gain.theoretical) + '</b><span>OPTIMAL</span></div><div><b>' + this.secs(d.gain.gap) + '</b><span>TO FIND</span></div></div></div>';
     this.part('uLists', l);
   },
 
@@ -575,7 +575,7 @@ const PhoneApp = {
     const d = this.db; if (!d) return;
     try {
       if (!this.sessions || Date.now() - this.sessionsAt > 8000) { const sj = await this.json('/sessions'); this.sessions = sj.sessions || []; this.lastFile = sj.last || ''; this.sessionsAt = Date.now(); }
-      const newest = (this.sessions || []).filter(s => s.laps > 0)[0];
+      const newest = (this.lastFile && (this.sessions || []).find(s => s.file === this.lastFile)) || (this.sessions || []).filter(s => this.counts(s))[0];
       if (newest) {
         const j = await this.json('/debrief?id=' + encodeURIComponent(newest.file));
         if (j && j.ok) {
@@ -601,45 +601,46 @@ const PhoneApp = {
       const r = j.result, rows = [];
       // the one result line (PLAN 7 decision 12): P8 /12 \u25b24 3x iR +18, drawn from Fmt.result's parts
       if (r.finishPosition > 0) h += '<div class="card"><span class="lbl">Result</span>' + this.resultHtml({ finish: r.finishPosition, field: r.fieldSize || r.field, start: r.startPosition, inc: r.incidents, ir: r.iratingChange }) + '</div>';
-      if (r.classPosition > 0) rows.push(['Class', 'P' + r.classPosition]);
-      if (typeof r.gapToWinner === 'number') rows.push(['Gap to P1', this.gap(r.gapToWinner)]);
-      if (typeof r.cleanLaps === 'number') rows.push(['Clean laps', r.cleanLaps + ' /' + r.totalLaps]);
+      if (r.classPosition > 0) rows.push(['CLASS', 'P' + r.classPosition]);
+      if (typeof r.gapToWinner === 'number') rows.push(['GAP TO P1', this.gap(r.gapToWinner)]);
+      if (typeof r.cleanLaps === 'number') rows.push(['CLEAN LAPS', r.cleanLaps + ' /' + r.totalLaps]);
       if (rows.length) h += '<div class="card"><span class="lbl">Race</span><div class="list" style="margin-top:6px">' + rows.map(x => this.dbRow(x[0], x[1])).join('') + '</div></div>';
       const positions = (j.positionByLap || []).filter(x => x && x.lap > 0 && x.position > 0);
-      if (positions.length) h += '<div class="card"><span class="lbl">Position by lap</span><div class="list" style="margin-top:6px">' + positions.map(x => this.dbRow('Lap ' + x.lap, 'P' + x.position)).join('') + '</div></div>';
+      if (positions.length) h += '<div class="card"><span class="lbl">Position by lap</span><div class="list" style="margin-top:6px">' + positions.map(x => this.dbRow('LAP ' + x.lap, 'P' + x.position)).join('') + '</div></div>';
     } else if (j.practice) {
       const p = j.practice, rows = [];
-      if (typeof p.best === 'number') rows.push(['Best lap', this.lap(p.best)]);
-      if (typeof p.pb === 'number') rows.push(['Personal best', this.lap(p.pb)]);
-      if (typeof p.optimal === 'number') rows.push(['Optimal', this.lap(p.optimal)]);
-      if (typeof p.median === 'number') rows.push(['Median', this.lap(p.median)]);
-      if (typeof p.n === 'number') rows.push(['Laps', String(p.n)]);
+      if (typeof p.best === 'number') rows.push(['BEST', this.lap(p.best)]);
+      if (typeof p.pb === 'number') rows.push(['PB', this.lap(p.pb)]);
+      if (typeof p.optimal === 'number') rows.push(['OPTIMAL', this.lap(p.optimal)]);
+      if (typeof p.median === 'number') rows.push(['MEDIAN', this.lap(p.median)]);
+      if (typeof p.n === 'number') rows.push(['LAPS', String(p.n)]);
       if (rows.length) h += '<div class="card"><span class="lbl">Pace</span><div class="list" style="margin-top:6px">' + rows.map(x => this.dbRow(x[0], x[1])).join('') + '</div></div>';
     }
     const p = j.pace;
     if (p) {
       const rows = [];
-      if (typeof p.hisBest === 'number') rows.push(['His best', this.lap(p.hisBest)]);
-      if (typeof p.classBest === 'number') rows.push(['Class best', this.lap(p.classBest)]);
-      if (typeof p.hisMedian === 'number') rows.push(['His median', this.lap(p.hisMedian)]);
-      if (typeof p.classMedian === 'number') rows.push(['Field median', this.lap(p.classMedian)]);
-      if (typeof p.top5 === 'number') rows.push(['Top 5 %', this.lap(p.top5)]);
+      if (typeof p.hisBest === 'number') rows.push(['BEST', this.lap(p.hisBest)]);
+      if (typeof p.classBest === 'number') rows.push(['CLASS BEST', this.lap(p.classBest)]);
+      if (typeof p.hisMedian === 'number') rows.push(['MEDIAN', this.lap(p.hisMedian)]);
+      if (typeof p.classMedian === 'number') rows.push(['FIELD MEDIAN', this.lap(p.classMedian)]);
+      if (typeof p.top5 === 'number') rows.push(['TOP 5 %', this.lap(p.top5)]);
       if (rows.length) h += '<div class="card"><span class="lbl">Pace vs field</span><div class="list" style="margin-top:6px">' + rows.map(x => this.dbRow(x[0], x[1])).join('') + '</div></div>';
     }
     const cs = j.corners || [];
     // time lost in a corner is +0.310 (slower, in the loss colour), gained is \u22120.120: thousandths, no unit
     if (cs.length) h += '<div class="card"><span class="lbl">Where time went</span><div class="list" style="margin-top:6px">' + cs.map(c => this.dbRow(c.label || ('T' + c.n), typeof c.loss === 'number' ? this.gap(c.loss) : '', typeof c.loss === 'number' ? (c.loss > 0 ? 'loss' : c.loss < 0 ? 'gain' : '') : '')).join('') + '</div></div>';
     const inc = (j.incidents || []).filter(r => r.lap > 0);
-    if (inc.length) h += '<div class="card"><span class="lbl">Incidents</span><div class="list" style="margin-top:6px">' + inc.map(r => this.dbRow([r.lap ? 'Lap ' + r.lap : '', r.corner, r.type].filter(Boolean).join(' \u00b7 '), '')).join('') + '</div></div>';
+    if (inc.length) h += '<div class="card"><span class="lbl">Incidents</span><div class="list" style="margin-top:6px">' + inc.map(r => this.dbRow([r.lap ? 'LAP ' + r.lap : '', r.corner, r.type].filter(Boolean).join(' \u00b7 '), '')).join('') + '</div></div>';
     return h + this.debriefBar(j, d);
   },
   debriefBar(j, d) {
     const b = j.bar || {}, dd = b.deepDive || {}, id = j.id || d.file || '', e = x => this.esc(x);
-    const canSave = !!b.recId, canShare = !!b.shareId, canCos = !!d.cw && !!dd.id, canDeep = !!dd.id && dd.cornerN > 0;
+    // P5 (findings-pass-5 item 7): SAVE and SHARE only; COSWORTH and DEEP DIVE open things on the PC's screens, not on the phone
+    const canSave = !!b.recId, canShare = !!b.shareId;
     const btn = (what, label, on) => on ? '<button type="button" class="btn" data-db="' + what + '" data-dbid="' + e(id) + '" data-local="1">' + label + '</button>' : '';
-    const any = canSave || canShare || canCos || canDeep;
+    const any = canSave || canShare;
     if (!any) return '';
-    return '<div class="card"><div class="row2">' + btn('save', b.saved ? 'SAVED' : 'SAVE', canSave) + btn('share', 'SHARE', canShare) + btn('cosworth', 'COSWORTH', canCos) + btn('deepdive', 'DEEP DIVE', canDeep) + '</div></div>';
+    return '<div class="card"><div class="row2">' + btn('save', b.saved ? 'SAVED' : 'SAVE', canSave) + btn('share', 'SHARE', canShare) + '</div></div>';
   },
   async dbAct(what, id, el) {
     const c = { save: 'db-save', share: 'db-share', cosworth: 'db-cosworth', deepdive: 'db-deepdive' }[what];
@@ -670,9 +671,9 @@ const PhoneApp = {
   },
   sessionsHtml() {
     if (!this.sessions) return this.skeleton([68, 68, 68, 68, 68, 68]);
-    const l = this.sessions.filter(s => s.laps > 0).slice(0, 25), e = x => this.esc(x);
+    const l = this.sessions.filter(s => this.counts(s)).slice(0, 25), e = x => this.esc(x);
     if (!l.length) return '<div class="empty">No sessions</div>';
-    return '<div class="list">' + l.map(s => '<button type="button" class="row' + (s.pb ? ' pb' : '') + '" data-pick="' + e(s.file) + '" data-local="1"><div><b>' + e(this.track(s.track)) + '</b><span>' + e(this.car(s.car)) + ' · ' + e(this.kind(s.type)) + ' · ' + e(this.when(s.ts)) + ' · ' + s.laps + ' laps</span></div><em>' + (s.best ? this.lap(s.best) : '') + '</em></button>').join('') + '</div>';
+    return '<div class="list">' + l.map(s => '<button type="button" class="row' + (s.pb ? ' pb' : '') + '" data-pick="' + e(s.file) + '" data-local="1"><div><b>' + e(this.track(s.track)) + '</b><span>' + e(this.car(s.car)) + ' · ' + e(this.kind(s.type)) + ' · ' + e(this.when(s.ts)) + ' · ' + s.laps + ' LAPS</span></div><em>' + (s.best ? this.lap(s.best) : '') + '</em></button>').join('') + '</div>';
   },
   async openDetail(file) {
     const sc = document.getElementById('scroll');
@@ -854,7 +855,15 @@ const PhoneApp = {
   dur(s) { return this.fmt('dur', Number(s)); },             // 11 h 23
   size(b) { return this.fmt('size', Number(b)); },           // 85 MB
   inc(n) { return n == null ? this.none() : this.fmt('inc', Number(n)); },   // 3x
-  when(ms) { return ms ? this.fmt('whenRel', Number(ms)) : ''; },            // Today, 21:05 / Wed 12 Nov, 09:28 (the PC's clock, as the top screen)
+  when(ms) { return ms ? this.fmt('whenShort', Number(ms)) : ''; },          // TODAY 21:05 / YESTERDAY 22:50 / WED 12 NOV 09:28 (P5: the top screen's one short form)
+  // P5 (findings-pass-5 item 7): a drive the phone offers as LAST SESSION and lists under LAPS: the way HOME's MY DRIVES and RACES count
+  // (Fmt.abandoned: a race restart filed last after one lap with no lap time is not one), and a session with a clean lap or a best lap
+  counts(s) {
+    if (!s || !(s.laps > 0)) return false;
+    const race = /race/i.test(String(s.type || '')), F = window.Fmt;
+    if (race && F && F.abandoned && F.abandoned({ isRace: true, best: s.best, laps: s.laps })) return false;
+    return race || s.best > 0 || s.counted > 0;
+  },
   kind(t) { return this.fmt('sessionName', t || ''); },      // Practice / Qualifying / Race / AI race / Test drive
   track(n) { return n ? this.fmt('trackShort', n) : ''; },   // Road Atlanta, Nordschleife (full names on a session's own card)
   car(n) { return n ? this.fmt('carShort', n) : ''; },       // Corvette Z06 GT3.R
