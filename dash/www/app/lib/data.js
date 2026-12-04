@@ -128,6 +128,9 @@
         var changed = {};
         for (var k in m) { if (k === 'full') continue; api.state[k] = m[k]; if (k !== 'seq' && k !== 'now') { changed[k] = true; api.partAt[k] = Date.now(); } }
         api.state.recvAt = Date.now(); api.seq = m.seq;
+        // C1: the one units source is irdash's DisplayUnits (state.health.units); pages that start before a push (workbench)
+        // read this browser's copy of it, 'irdash-units' = true for metric
+        if (m.health && m.health.units) { try { localStorage.setItem('irdash-units', m.health.units === 'metric' ? 'true' : 'false'); } catch (err) { } }
         if (!api.online) { api.online = true; api.emit('online', true); }
         api.emit('state', api.state, m.full ? allParts() : changed);
       });
