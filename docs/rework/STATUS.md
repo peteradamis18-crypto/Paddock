@@ -491,3 +491,16 @@ The watchdog's new lines were seen live during the restarts ("the Stream Deck ap
 0407.png): HOME counts down to the 04:15 GR86 Cup race with the gold button OFFICIAL · 8 MIN (the hero still says 8:12: P5's item),
 RIG READY with LAST RACE LIME ROCK · YESTERDAY 20:13. P5 (pages and phone) still building; its merge, a second irdash build if it
 touched C#, and pictures follow.
+
+04:40 (2026-12-04) WAVE 7 ALL ON MAIN. P5 merged (bbf904d: the top screen returns to HOME after 30 min without a press and at T-10
+before his official race, never while driving or with a guest on; HOME's hero and button share one countdown and flip in the same
+second; unrun sectors show his best there in grey with nothing beneath; a retirement reads RETIRED · LAP 23 with the relative and
+the map kept; the timed header LAP 12 · 22:10 · ~14 TO GO; the grid relative shows his own QUAL; REVIEW's title in caps; the
+distance axis names its unit once; the phone on the design system, skipping abandoned restarts; one phone/app.js conflict with S2
+resolved so irdash's "last" wins and P5's filter is the fallback). On main: home 311/0, race-page 407/0, shell 132/0, map 152/0,
+review-card 214/0, review-laps 106/0, chart 74/0, design-lint 98/0, copy-lint 19/0, names 14/0, format 45/0, bom-lint 246/0,
+guide-lint 108/0; phone 263/5 (the setup screen's last element under the bar at 375x667) and copy-lint-offtrack 91/1 (the phone's
+laps-sessions row over eight words): both sent back to P5, which is fixing them on its branch. The pages are live from the repo (no
+C# in P5). Pictures 04:38: live HOME with the hero and the gold button both at 6:33 (live-home-2026-12-04-0438.png); the timed and
+retired fixtures (preview-timed / preview-retired-2026-12-04-0438.png). Next: P5's two fixes, then the finder's sixth pass at about
+06:20 (timer armed) and wave 8 (ideas D and E: RACE does the whole AI weekend; AGAIN after a quit).
