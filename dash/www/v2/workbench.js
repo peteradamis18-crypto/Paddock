@@ -24,7 +24,8 @@ var WHEELS = ['LF', 'RF', 'LR', 'RR'];
 
 // speed in the units iRacing last reported to the dashboard (same rule as the Vault and Sessions pages). The channel key stays
 // 'kmh' (saved layouts and maths channels name it); only its numbers and labels follow the unit.
-var SPD_MPH = (function () { try { return JSON.parse(localStorage.getItem('irdash-units')) === false; } catch (e) { return false; } })();
+// C1: the one source is irdash's DisplayUnits (data.js keeps this browser's copy); mph unless it says metric
+var SPD_MPH = (function () { try { return JSON.parse(localStorage.getItem('irdash-units')) !== true; } catch (e) { return true; } })();
 var SPD_F = SPD_MPH ? 2.236936 : 3.6, SPD_U = SPD_MPH ? 'mph' : 'km/h', SPD_LO = SPD_MPH ? 40 : 60, SPD_HI = SPD_MPH ? 170 : 270;
 
 // what each channel is called on screen, its unit and how many decimals (plain English, DESIGN-workbench 2.10)
@@ -952,9 +953,9 @@ function reloadSelectedLaps() {
 function modeLine() {
   var m = [];
   var c = D.head.conditions || {}, parts = [];
-  if (c.airC != null) parts.push('Air ' + Number(c.airC).toFixed(0) + ' °C');
-  if (c.trackC != null) parts.push('Track ' + Number(c.trackC).toFixed(0) + ' °C');
-  // Why words: "Skies 1 · Wet 1" are iRacing's raw codes; Peter reads "Partly cloudy · Dry". Wind follows his speed unit.
+  var degC = function (x) { x = Number(x); return SPD_MPH ? (x * 9 / 5 + 32).toFixed(0) + ' °F' : x.toFixed(0) + ' °C'; };     // C1: his units (the one source)
+  if (c.airC != null) parts.push('Air ' + degC(c.airC));
+  if (c.trackC != null) parts.push('Track ' + degC(c.trackC));
   if (c.windMs != null) parts.push('Wind ' + (SPD_MPH ? (Number(c.windMs) * 2.236936).toFixed(0) + ' mph' : Number(c.windMs).toFixed(1) + ' m/s') + (c.windDirDeg != null ? ' ' + Math.round(Number(c.windDirDeg)) + '°' : ''));
   var SKY = ['Clear', 'Partly cloudy', 'Mostly cloudy', 'Overcast'], WET = [null, 'Dry', 'Mostly dry', 'Very lightly wet', 'Lightly wet', 'Moderately wet', 'Very wet', 'Soaked'];
   if (c.skies != null && SKY[c.skies]) parts.push(SKY[c.skies]);

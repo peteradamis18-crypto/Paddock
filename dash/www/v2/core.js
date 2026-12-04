@@ -41,7 +41,8 @@ function hexColor(c, fallback) {
 }
 
 const Units = {
-  metric: store.get('irdash-units') !== false,    // last units iRacing reported (kept in this browser), until a frame says
+  // C1: the one source is irdash's DisplayUnits (state.health.units; data.js keeps this browser's copy); imperial until it says
+  metric: store.get('irdash-units') === true,
   speed(ms) { return this.metric ? ms * 3.6 : ms * 2.236936; },
   speedUnit() { return this.metric ? 'km/h' : 'mph'; },
   fuel(l, d) { if (!isNum(l)) return '–'; return this.metric ? l.toFixed(d == null ? 1 : d) + ' L' : (l / 3.785412).toFixed(d == null ? 2 : d + 1) + ' gal'; },
@@ -460,7 +461,7 @@ const Conn = {
     data.on('frame', v => { onFrame(v); this.status = 'live'; });
     data.on('status', () => { L.connected = false; this.status = 'nosim'; });
     data.on('online', ok => { if (!ok) { L.connected = false; this.status = 'noserver'; } else if (this.status === 'noserver') this.status = 'connecting'; });
-    data.on('state', (st, ch) => { if (ch.session) setSessionData(st.session); });
+    data.on('state', (st, ch) => { if (ch.session) setSessionData(st.session); if (ch.health && st.health && st.health.units) Units.metric = st.health.units === 'metric'; });
     // reload the page when the dashboard is updated - but never while you are driving: the new version waits until
     // you are out of the car, so helpers can keep working on the files during a race without a flicker on this screen.
     // Only a FRESH frame counts: the last frame of a session (or of a test's pretend race) keeps IsOnTrack set forever.

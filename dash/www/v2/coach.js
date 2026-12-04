@@ -40,11 +40,12 @@
     const s = C.summary; if (!s) return '';
     const L = s.laps || {}, rest = [];
     if (L.out) rest.push(L.out + (L.out === 1 ? ' out-lap' : ' out-laps')); if (L.in) rest.push(L.in + (L.in === 1 ? ' in-lap' : ' in-laps')); if (L.partial) rest.push(L.partial + (L.partial === 1 ? ' part lap' : ' part laps')); if (L.pit) rest.push(L.pit + ' through the pits');
+    const met = C.units === 'metric';     // C1: the one units source (irdash's DisplayUnits, sent with the coach's answer)
     const all = [
-      ['On track', mmss(s.onTrackSec), s.miles != null ? s.miles.toFixed(1) + ' miles' : ''],
+      ['On track', mmss(s.onTrackSec), s.miles != null ? (met ? (s.miles * 1.609344).toFixed(1) + ' km' : s.miles.toFixed(1) + ' miles') : ''],
       ['Full laps', String(L.full || 0), rest.join(', ') || (L.best ? 'best ' + lap(L.best) : '')],
-      ['Top speed', s.topMph != null ? Math.round(s.topMph) + ' mph' : DASH, s.topAt != null ? 'at ' + mmss(s.topAt) + ' into the drive' : ''],
-      ['Fuel used', s.fuelUsedGal != null ? s.fuelUsedGal.toFixed(2) + ' gal' : DASH, s.fuelUsedL != null ? s.fuelUsedL.toFixed(1) + ' litres' : ''],
+      ['Top speed', s.topMph != null ? (met ? Math.round(s.topMph * 1.609344) + ' km/h' : Math.round(s.topMph) + ' mph') : DASH, s.topAt != null ? 'at ' + mmss(s.topAt) + ' into the drive' : ''],
+      ['Fuel used', met ? (s.fuelUsedL != null ? s.fuelUsedL.toFixed(1) + ' L' : DASH) : (s.fuelUsedGal != null ? s.fuelUsedGal.toFixed(2) + ' gal' : DASH), met ? '' : (s.fuelUsedL != null ? s.fuelUsedL.toFixed(1) + ' litres' : '')],
       ['Pit lane', mmss(s.pitSec), 'time in the pit lane'],
       ['Incidents', s.incidents != null ? String(s.incidents) : DASH, s.offTracks != null ? s.offTracks + (s.offTracks === 1 ? ' time off track' : ' times off track') : ''],
       ['Most grip', s.maxLatG != null ? s.maxLatG.toFixed(2) + ' g' : DASH, s.maxBrakeG != null ? 'cornering · ' + s.maxBrakeG.toFixed(2) + ' g braking' : 'cornering'],
