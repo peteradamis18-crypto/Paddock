@@ -222,3 +222,9 @@ RACES). On main, guarded: format 45/0, names 12/0, units-source 15/0, timefmt 20
 87/0, rig 267/0, design-lint 54/0, nightly 59/0, copy-lint-offtrack 37/0; the RACES tests and shell-test are running. build-irdeck
 on main at 19:49 wrote the new irdeck exes and key copies in place (C1's wording and units; not a session, Peter at the PC);
 irdash itself is not deployed yet.
+
+20:05-20:12 R4 merged (d75e9a8: the race screen finesse, all 23 critique items; the builder's run on the same tree: race-page
+208/0, map 110/0, design-lint 54/0, copy-lint 11/0, shell 111/0). Peter started an AI race at about 20:03 (state: sim on, on
+track, event=AI): the guard stopped the main-branch test batches (exit 3, as designed), nothing is deployed, the builders go on
+at BelowNormal on two cores. The race screen v3 deployed last night is on his top screen for the first time; the watcher from
+00:31 takes two pictures of it during this session.

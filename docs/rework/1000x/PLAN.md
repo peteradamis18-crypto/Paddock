@@ -26,7 +26,7 @@ gap) or does not draw it (numbers on the map, laps, last/best per car). The rest
    iRacing's F3 rule: gold you, white same lap, red a lap ahead of you, blue a lap behind you, grey in the pit lane.
 7. Car status is a 3-4 letter chip, never a sentence: `PIT` amber, `OUT` green (out-lap), `TOW` orange, `OFF` yellow (off
    track), `DC` red (gone). On the map: pit-lane cars on the pit lane, dimmed; off-track cars with a yellow outline.
-8. Tabular digits everywhere; numbers right-aligned, names left-aligned; body text 24 px or more, rows 40-72 px, headline
+8. Tabular digits everywhere; numbers right-aligned, names left-aligned; body text 24 px or more, rows 34-72 px, headline
    facts 48-96 px (design-lint stays as it is).
 9. Redraw 4 times a second; every digit may change on a redraw. The old "only when the tenth changes" rule is gone.
 10. Unchanged rules: numbers and labels, no sentences (copy-lint); nothing to configure; one in-car layout; no tyres, no
@@ -52,8 +52,8 @@ Zones (x, y, w, h). Fonts: display 96, title 56, read 36, body 24-28 (tabular).
   turns `PB` when an all-time personal best for this track and car exists (irdash already keeps it for its delta bar);
   the sector row `S1 23.412  S2 41.880  S3 –  S4 –` (as many as the track has) filling in during the lap in purple/green/white,
   last lap's sectors dim underneath; `LAST 1:50.819  BEST 1:49.991` 36 px; a running lap clock `1:12.4`.
-- **E. Standings** 952,136,944x920: every car, grouped by class with a class header, rows 40-72 px (auto to fit, window
-  around YOU with the leaders pinned only when the field does not fit at 40 px). Columns: P (bright), `#` on the class band,
+- **E. Standings** 952,136,944x920: every car, grouped by class with a class header, rows 34-72 px (auto to fit; R4: 44 px to 20 cars, 36 px above, 34 px for 24 cars in three classes; window
+  around YOU with the leaders pinned only when the field does not fit at 34 px). Columns: P (bright), `#` on the class band,
   surname, chip, LAST (purple = class fastest, green = own best), GAP to class leader `+12.407` / `+1L`, INT to the car ahead
   `+0.812`. YOU gold. No `···` in a field of 24 or fewer.
 
@@ -171,7 +171,7 @@ research files; the critique's fix is the spec unless a decision below says othe
 2. Gaps, intervals, deltas and sectors are thousandths everywhere (PLAN 1); design-system.md section 2's "1 dp" line is overruled
    (the race builder corrects that line). The running lap clock alone stays at tenths.
 3. Sector and lap colours stay purple / green / white / grey; no yellow or red steps.
-4. Standings never scroll: row pitch 44 px up to 20 rows, 36 px (30 px digits) above that, so 24 cars fit.
+4. Standings never scroll: row pitch 44 px up to 20 rows, 36 px (30 px digits) above that, so 24 cars fit (34 px when three class headers must fit too).
 5. Map dots move smoothly: positions interpolate on requestAnimationFrame between pushes (at most 250 ms behind); numbers still
    change four times a second; nothing else on the race screen animates except the 3 s position-change cue (static ▲n / ▼n).
 6. Multiclass leads with the class position; the relative shows class positions on class-coloured plates.
@@ -229,3 +229,9 @@ rather than "did not work"; one stronger bring-iRacing-forward step shared by ev
 again" is never the answer; a doubled EXIT on MORE or QUIT never lands on RIG (deckguard covers page changes); no message names a
 key that does not exist or says "Ask Claude"; TO THE RACE in a Test Drive starts the AI race with the same car and track instead
 of refusing (the pick of what DRIVE starts stays in H2's one place). Tests for each with the pretend sim; the guide corrected.
+
+**Follow-ups found by the builders (not yet carded):** irdash's best sectors include the current lap, so a sector that just became
+your best compares to itself and reads `±0.000` (R4): the race set needs a previous-best per sector (`racelive.cs`). RIG has 13 tab
+stops against the 7 ergonomics.md allows (G2): the AC rows could become a sub-screen. The phone app still formats times by hand
+(F1). Pre-existing test failures on main the builders met: coach-test 7/3, keys-test 115/1 (J1 looks), review-laps-test 12/1,
+deck-races-test 76/1 (request rate), commentary-test deck part 48/2.
