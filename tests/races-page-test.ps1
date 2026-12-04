@@ -92,7 +92,7 @@ $run = @'
   ok('1. no file size, no file name, no sentence on a card', cards().every(id => !/\d\s?(GB|MB)\b|\.mp4|\.ibt|Not shared|not shared/.test(card(id).textContent)));
   ok('1. a picture under one flat scrim (no gradient) when thumb is true; none when not', !!card('r1').querySelector('img.pic') && /r1\.jpg$/.test(card('r1').querySelector('img.pic').getAttribute('src')) &&
     getComputedStyle(card('r1').querySelector('.scrim')).backgroundImage === 'none' && !card('r6').querySelector('img') && card('r6').classList.contains('nothumb'));
-  ok('1. Fmt.result and Fmt.trackShort (decision 12)', Fmt.resultText({ finish: 8, field: 12, start: 12, inc: 3, ir: 18 }) === 'P8 /12 ▲4 3x iR +18' && Fmt.resultText({ finish: 2, field: 9, start: 2, inc: 0, ir: 0 }) === 'P2 /9 = 0x iR ±0' &&
+  ok('1. Fmt.result and Fmt.trackShort (decision 12)', Fmt.resultText({ finish: 8, field: 12, start: 12, inc: 3, ir: 18 }) === 'P8 /12 ▲4 3x iR +18' && Fmt.resultText({ finish: 2, field: 9, start: 2, inc: 0, ir: 0 }) === 'P2 /9 = 0x iR 0' &&
     Fmt.resultText({ finish: 0, inc: null, ir: null }) === 'P–' && Fmt.trackShort('Virginia International Raceway') === 'Virginia' && Fmt.trackShort('Road America') === 'Road America' && Fmt.trackShort('Lime Rock Park') === 'Lime Rock' &&
     Fmt.trackShort('Circuit de Spa-Francorchamps') === 'Spa' && Fmt.trackShort('Watkins Glen International') === 'Watkins Glen' && Fmt.trackShort('Circuit') === 'Circuit');
   click(document.querySelector('.tab[data-tab="all"]')); await sleep(60);

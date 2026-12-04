@@ -181,7 +181,7 @@ Assert-RigFree -Where '4. the lint bites'
 if (@(Unscoped '.rig .dot { } .dot { } body.x .rig a, .rigx b { } @media (x) { .rig q { } p { } } @keyframes k { from { } 50% { } }' 'rig').Count -eq 3) { Ok 'scope lint catches .dot, .rigx b and p inside @media; lets .rig ..., body.x .rig and keyframe steps be' } else { Bad ('scope lint sample: ' + ((Unscoped '.rig .dot { } .dot { } body.x .rig a, .rigx b { } @media (x) { .rig q { } p { } } @keyframes k { from { } 50% { } }' 'rig') -join ' | ')) }
 $sample = 'p { color: #abc; font-size: 18px; } q { background: rgba(1,2,3,.5); }'
 if ([regex]::Matches($sample, $colorRx).Count -ge 2) { Ok 'sample with #abc and rgba( is caught' } else { Bad 'colour lint missed the sample' }
-if ((Unscoped '.rig .a { x: 1 } .dot, .rig .b { y: 2 } .rigx { z: 3 }' '.rig').Count -eq 2) { Ok 'an unscoped selector (.dot, .rigx) in a scoped page css is caught' } else { Bad 'scope lint missed the sample' }
+if ((Unscoped '.rig .a { x: 1 } .dot, .rig .b { y: 2 } .rigx { z: 3 }' 'rig').Count -eq 2) { Ok 'an unscoped selector (.dot, .rigx) in a scoped page css is caught' } else { Bad 'scope lint missed the sample' }
 if ((Min-Px $sample 24 'x').Count -eq 1 -and (Min-Px 'a { font-size: 1.25rem }' 24 'x').Count -eq 1 -and (Min-Px 'a { font-size: var(--t-label) }' 24 'x').Count -eq 1 -and (Min-Px 'a { font-size: var(--t-body) }' 24 'x').Count -eq 0) { Ok 'small sizes in px, rem and tokens are caught' } else { Bad 'size lint missed a case' }
 
 "$pass passed, $fail failed."
