@@ -4,9 +4,9 @@
      SWITCH  one connected pill, pick one of two; the current segment is filled in ink: POWER, AUTO-COOL, START-UP SOUND, YOUTUBE
      ACTION  an outlined button that does something once: the presets, NEXT MIC, EMPTY TRASH, TITLES, PC DETAIL; the stepper is an
              action pair around a status ([−] 72°F [+]). Gold only for FIX when something is wrong (the page's one primary).
-   Layout (1920 x 992 under the header): the ready band (dot + RIG READY, or the first fault in red + gold FIX); left column: the seven
-   apps as a compact 2 x 4 list (fine rows show no word), NIGHT CHECK, QUIET PC (only when set up), LAST RACE with PC DETAIL; right
-   column, one row of 88 px each with a 240 px label: AC (its status and one AC button), START-UP SOUND, MIC, DISK, YOUTUBE. The AC
+   Layout (1920 x 992 under the header): the ready band (dot + RIG READY, or the first fault in red + gold FIX); left column: only the
+   apps that are wrong (P4: none when all is well), NIGHT CHECK, QUIET PC (only when set up), LAST RACE with PC DETAIL; right
+   column, one row of 88 px each with a 240 px label: AC (its status and one CHANGE button), START-UP SOUND, MIC, DISK, YOUTUBE. The AC
    button opens the AC's own screen (S1/I14: POWER, TARGET, AUTO-COOL, PRESET there, BACK or Esc back), so the main screen has at
    most 7 tab stops when all is well (FIX makes 8 while something is wrong: it is the primary, focused first).
    DISK and YOUTUBE moved here from RACES (decision 8): the same /api/library facts and the same /api/do presses RACES used
@@ -321,8 +321,12 @@ const R = {
     b.classList.toggle('gold', !b.disabled);                    // gold is "press this one": a key that cannot be pressed is not gold
   },
 
+  // P4 (findings-pass-4 item 14): only what is wrong under RIG READY (a fault red, a stuck iRacing amber); all well = no rows at all
+  // (seven green dots said RIG READY seven more times)
   drawRows() {
-    R.$('.rg-rows').innerHTML = rows(R.st.health).map(r => {
+    const bad = rows(R.st.health).filter(r => r.dot === 'bad' || r.dot === 'amber'), box = R.$('.rg-rows');
+    box.hidden = !bad.length;
+    box.innerHTML = bad.map(r => {
       const w = rowWord(r);
       return '<div class="rg-row ' + r.dot + '" data-id="' + r.id + '">' + dotI(r.dot) + '<span class="nm">' + esc(up(r.name)) + '</span>' +
         (w ? '<span class="wd ' + r.dot + '">' + esc(w) + '</span>' : '') + '</div>';
@@ -376,7 +380,7 @@ const R = {
     }
     const status = a.busy ? 'SENDING' : R.answer.ac || (a.on ? up(modeWord(a.mode)) + DOT + 'FAN ' + up(fanWord(a.fan)) : 'OFF');
     const tone = a.busy || !R.answer.ac ? '' : R.answer.ac === 'SENT' ? '' : ' bad';
-    row.innerHTML = setRow('ac', 'AC', '<span class="val' + tone + '">' + esc(status) + '</span>' + act('AC', { act: 'ac', cls: 'acopen' }));
+    row.innerHTML = setRow('ac', 'AC', '<span class="val' + tone + '">' + esc(status) + '</span>' + act('CHANGE', { act: 'ac', cls: 'acopen' }));     // P4 (findings-pass-4 item 14): the button says what it does
     R.acStatus(status, tone);
     const pre = acPreset(a);
     box.innerHTML =

@@ -128,7 +128,8 @@ window.__run = async () => {
       const mr = [...document.querySelectorAll('#page .mine .mr')], lib = window.__fx.library.races;
       ok('1. MY RACES: his last three drives, newest first', mr.length === 3 && mr.map(r => r.dataset.id).join() === lib.slice(0, 3).map(r => r.id).join(), mr.map(r => r.dataset.id).join());
       const res = e => e.querySelector('.res').textContent.replace(/\s+/g, ' ').trim();
-      ok('1. H2 MY RACES: the result leads (Fmt.result: ' + F.resultText({ finish: lib[0].finish, field: lib[0].field, start: lib[0].start }) + '), a practice says PRACTICE and its laps, an unknown result says RACE', res(mr[0]) === 'P4/19▲3' && res(mr[1]) === 'Practice' + lib[1].laps + ' laps' && res(mr[2]) === 'Race', mr.map(res).join(' | '));
+      ok('1. H2 MY RACES: the result leads (Fmt.result: ' + F.resultText({ finish: lib[0].finish, field: lib[0].field, start: lib[0].start }) + '), a practice leads with its best lap then PRACTICE · its laps (P4), an unknown result says RACE', res(mr[0]) === 'P4/19▲3' && res(mr[1]) === F.lap(lib[1].best) + 'Practice' + DOT + lib[1].laps + ' laps' && res(mr[2]) === 'Race', mr.map(res).join(' | '));
+      ok('1. P4 (item 10) the zone\'s header reads MY DRIVES (practice rows are drives, not races)', txt('.mine .lbl') === 'My drives' && getComputedStyle(q('.mine .lbl')).textTransform === 'uppercase', txt('.mine .lbl'));
       ok('1. H2 MY RACES: P 56 px --ink, /19 36 px --ink-2, ▲3 36 px --gain; the short track and the time 24 px under it', getComputedStyle(mr[0].querySelector('.pos')).fontSize === '56px' && getComputedStyle(mr[0].querySelector('.of')).fontSize === '36px' && getComputedStyle(mr[0].querySelector('.up')).fontSize === '36px' && getComputedStyle(mr[0].querySelector('.d')).fontSize === '24px' && txt('.mine .mr .d') === F.trackShort(lib[0].track) + DOT + F.whenShort(lib[0].startMs, window.__now), txt('.mine .mr .d'));
       ok('1. H2 MY RACES rows are buttons at least 112 px tall, 16 px apart, no gold', mr.every(r => r.tagName === 'BUTTON' && r.offsetHeight >= 112 && getComputedStyle(r).backgroundColor !== GOLD) && Math.round(mr[1].getBoundingClientRect().top - mr[0].getBoundingClientRect().bottom) === 16, mr.map(r => r.offsetHeight).join(','));
       ok('1. H2 no LAST RACE button any more', !q('.last') && ![...document.querySelectorAll('#page button')].some(b => /last race/i.test(b.textContent)));
@@ -253,8 +254,11 @@ window.__run = async () => {
     const mr = [...document.querySelectorAll('#page .mine .mr')], res = e => e.querySelector('.res').textContent.replace(/\s+/g, ' ').trim();
     ok('P2 (item 1) MY RACES leaves out the abandoned restarts (one lap, no lap time, filed P12 /12) and (item 4) the 0-lap session: practice, P6, P4', mr.map(r => r.dataset.id).join() === 'pq,r6,old', mr.map(r => r.dataset.id).join());
     ok('P2 Fmt.abandoned: laps 1 + no best + a race = yes; a practice, a race with a lap time, a 12-lap race = no', F.abandoned({ isRace: true, laps: 1, best: 0 }) && F.abandoned({ isRace: true, laps: 0, best: null }) && !F.abandoned({ isRace: false, laps: 1, best: 0 }) && !F.abandoned({ isRace: true, laps: 1, best: 97.1 }) && !F.abandoned({ isRace: true, laps: 12, best: 0 }));
-    const pk = mr[0] && mr[0].querySelector('.kind'), pl = mr[0] && mr[0].querySelector('.laps');
-    ok('P2 (item 4) a practice row leads PRACTICE 56 px --ink-2 + 14 LAPS 36 px', res(mr[0]) === 'Practice14 laps' && getComputedStyle(pk).fontSize === '56px' && getComputedStyle(pk).color === colour('--ink-2') && getComputedStyle(pl).fontSize === '36px' && getComputedStyle(pl).textTransform === 'uppercase', mr[0] ? res(mr[0]) : '');
+    // P4 (findings-pass-4 item 10): a practice row leads with its best clean lap, as a race leads with its place
+    const pk = mr[0] && mr[0].querySelector('.lapt'), pl = mr[0] && mr[0].querySelector('.pl');
+    ok('P4 (item 10) a practice row: the best clean lap 1:37.712 at 56 px --ink, PRACTICE · 14 LAPS beside it at 24 px caps --ink-3', !!pk && !!pl && pk.textContent.trim() === F.lap(97.712) && getComputedStyle(pk).fontSize === '56px' && getComputedStyle(pk).color === colour('--ink') &&
+      pl.textContent.trim() === 'Practice' + DOT + '14 laps' && getComputedStyle(pl).fontSize === '24px' && getComputedStyle(pl).color === colour('--ink-3') && getComputedStyle(pl).textTransform === 'uppercase' && Math.round(pl.getBoundingClientRect().right) <= 1824, mr[0] ? res(mr[0]) + ' ' + (pl && pl.getBoundingClientRect().right) : '');
+    ok('P4 (item 10) the practice row\'s time sits where a race row\'s place sits (same left, same size)', !!pk && Math.abs(pk.getBoundingClientRect().left - mr[1].querySelector('.pos').getBoundingClientRect().left) < 1 && getComputedStyle(pk).fontSize === getComputedStyle(mr[1].querySelector('.pos')).fontSize);
     const ds = mr.map(r => r.querySelector('.d').textContent);
     ok('P2 (items 4, 16) every row\'s line is the short track · Fmt.whenShort (TODAY 12:30 / YESTERDAY / SAT 9 NOV): no orphan separator', ds.every(d => !/^\s*·|·\s*$/.test(d) && /(TODAY|YESTERDAY|[A-Z]{3} \d{1,2} [A-Z]{3}) \d\d:\d\d$/.test(d)) && ds[0] === 'Virginia' + DOT + F.whenShort(pAt, window.__now), ds.join(' | '));
   }
@@ -295,6 +299,37 @@ window.__run = async () => {
   ok('3. RIG ON sends key rig-on once (a second press while busy is ignored) and says what it is doing', sends().join(' ') === '/api/do?c=key&a=rig-on' && /Turning on/.test(one().textContent) && one().disabled, sends().join(' ') + ' / ' + one().textContent);
   await use('session-garage'); window.__req.length = 0; one().click(); await sleep(50);
   ok('3. DRIVE in a session sends key go (the deck\'s GO)', sends().join(' ') === '/api/do?c=key&a=go' && /Getting in/.test(one().textContent), sends().join(' '));
+
+  // P4 (findings-pass-4 item 6, PLAN 11's decision): from ten minutes before his official race the gold button leads to the race
+  {
+    const at = fx => Date.parse(fx.official.next.t);
+    await use('race-owned', fx => { window.__now = at(fx) - 7 * 60000; });
+    const n = H.upcoming(), sp = q('.rig .one span');
+    ok('P4 (item 6) 7 minutes before his race: the gold button reads OFFICIAL · 7 MIN over the series and track (caps), pressable', label() === 'Official' + DOT + '7 min' && txt('.rig .one span') === F.seriesShort(n.series) + DOT + F.trackShort(n.track) &&
+      getComputedStyle(one()).textTransform === 'uppercase' && !!sp && getComputedStyle(sp).textTransform === 'uppercase' && !one().disabled && golds().length === 1 && golds()[0] === one(), one().textContent);
+    window.__req.length = 0; one().click(); await sleep(50);
+    ok('P4 the press opens iRacing\'s Official page on that series: ofdry with the series id (irdeck official register --dry finds it, never registers); OPENING IRACING', /^o[0-9a-f]{8}$/.test(n.id || '') && sends().join(' ') === '/api/do?c=ofdry&a=' + n.id && /Opening iRacing/.test(one().textContent), sends().join(' ') + ' / ' + n.id);
+    H.busyUntil = 0; window.__now = at(window.__fx) - 6 * 60000 - 30000; await sleep(1100);
+    ok('P4 the button counts down a minute at a time: OFFICIAL · 6 MIN at 6:30', label() === 'Official' + DOT + '6 min', label());
+    window.__now = at(window.__fx) - 45000; await sleep(1100);
+    ok('P4 the last minute in seconds: OFFICIAL · 0:45', label() === 'Official' + DOT + '0:45', label());
+    window.__now = at(window.__fx) + 5000; await sleep(1100);
+    ok('P4 once the start has passed the practice pick returns (DRIVE · PRACTICE ...)', label() === 'Drive' && /^Practice/.test(txt('.rig .one span')), one().textContent);
+    await use('race-owned', fx => { window.__now = at(fx) - 11 * 60000; });
+    ok('P4 eleven minutes before: still DRIVE (the window is ten minutes)', label() === 'Drive', one().textContent);
+    await use('race-owned', fx => { window.__now = at(fx) - 7 * 60000; fx.official.next.id = ''; });
+    window.__req.length = 0; one().click(); await sleep(50);
+    ok('P4 no series id from irdash: the press is the OFFICIAL key\'s own (key official: the Official page)', sends().join(' ') === '/api/do?c=key&a=official', sends().join(' '));
+    // in a session: a Test Drive (WeekendInfo.Official 0) inside the ten minutes greys DRIVE; the official session keeps it
+    await use('session-garage', fx => { fx.state.session.WeekendInfo.Official = 0; });
+    ok('P4 in a Test Drive 10 minutes before his race: DRIVE goes grey (OFFICIAL · 10 MIN under it), not gold, not pressable', label() === 'Drive' && one().disabled && one().classList.contains('off') && txt('.rig .one span') === 'Official' + DOT + '10 min' && golds().length === 0, one().textContent);
+    window.__req.length = 0; one().click(); await sleep(50);
+    ok('P4 ... a press on the grey DRIVE sends nothing', sends().length === 0, sends().join(' '));
+    await use('session-garage', fx => { fx.state.session.WeekendInfo.Official = 1; });
+    ok('P4 in the official session itself: DRIVE stays gold and pressable', label() === 'Drive' && !one().disabled && golds().length === 1, one().textContent);
+    ok('P4 officialSoon (pure): 600 s in, 601 s out, 0 out; whole minutes, the last minute in seconds', !!M.officialSoon({ t: new Date(1e12 + 600000).toISOString() }, 1e12) && !M.officialSoon({ t: new Date(1e12 + 601000).toISOString() }, 1e12) && !M.officialSoon({ t: new Date(1e12).toISOString() }, 1e12) &&
+      M.officialSoon({ t: new Date(1e12 + 419000).toISOString() }, 1e12).left === '6 min' && M.officialSoon({ t: new Date(1e12 + 45000).toISOString() }, 1e12).left === '0:45');
+  }
   await use('no-pick');
   ok('3. rig on, irdash\'s pick knows no car (no drives, nothing chosen): START (test drive the last one)', /^Start/.test(one().textContent), one().textContent);
   window.__req.length = 0; one().click(); await sleep(50);

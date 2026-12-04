@@ -32,7 +32,8 @@ export function cornerName(c) {
   const label = String(c.label || '').trim(), name = String(c.name || '').trim();
   const m = /^T(\d+)([a-z]?)$/i.exec(label);
   const base = m ? 'Turn ' + m[1] + m[2].toLowerCase() : label || (c.n ? 'Turn ' + c.n : name);
-  return base + (name && name.toLowerCase() !== base.toLowerCase() ? DOT + name : '');
+  // P4 (findings-pass-4 item 4): caps everywhere on REVIEW (the bar's caps said UPHILL beside the card's Uphill): TURN 5 · UPHILL
+  return (base + (name && name.toLowerCase() !== base.toLowerCase() ? DOT + name : '')).toUpperCase();
 }
 // seconds lost, in thousandths with the loss's sign: 0.31 -> "+0.310". P3 (findings-pass-3 item 8): the same +0.374 in --loss on
 // the card, the race corners, the bar and WATCH's caption (the deck's rvSecs follows in D5)
@@ -113,9 +114,20 @@ export function noteLabel(code, clean) {
 }
 // the subject of the bottom bar, SHOW and WATCH (3.1: one object for all three): a race's clean-air card, else the first card,
 // else the race's costliest corner
+// P4 (findings-pass-4 item 4): one corner, one number. The race's TIME LOST rows are the three it shows; when the clean-air card's corner
+// is one of them the card is not drawn (cleanAirShown) and the bar takes TIME LOST's number for it (asRaced), not the one lap's.
+export const raceTop = race => ((race && race.corners) || []).slice(0, 3);
+export function cleanAirShown(race) {
+  const ca = race && race.cleanAir; if (!ca || !ca.corner) return false;
+  return !raceTop(race).some(c => String(c.n) === String(ca.corner.n));
+}
+function asRaced(race) {
+  const ca = race.cleanAir, rc = raceTop(race).find(c => String(c.n) === String(ca.corner.n));
+  return rc ? Object.assign({}, ca, { lost: rc.lost, clip: ca.clip || rc.clip || null }) : ca;
+}
 export function subject(j) {
   const race = j && j.race, cards = ((j && j.cards) || []).slice().sort((a, b) => (a.rank || 0) - (b.rank || 0));
-  if (race && race.cleanAir) return race.cleanAir;
+  if (race && race.cleanAir) return asRaced(race);
   if (cards[0]) return cards[0];
   if (race && race.corners && race.corners[0]) { const c = race.corners[0]; return { corner: { n: c.n, label: c.label, name: c.name || '' }, lost: c.lost, clip: c.clip || null }; }
   return null;
@@ -124,7 +136,7 @@ export function subject(j) {
 export function subjectFor(j, n) {
   if (n == null || n === '') return subject(j);
   const race = j && j.race, same = c => c && String(c.n) === String(n);
-  if (race && race.cleanAir && same(race.cleanAir.corner)) return race.cleanAir;
+  if (race && race.cleanAir && same(race.cleanAir.corner)) return asRaced(race);
   const card = ((j && j.cards) || []).find(c => same(c.corner)); if (card) return card;
   const rc = ((race && race.corners) || []).find(same);
   if (rc) return { corner: { n: rc.n, label: rc.label, name: rc.name || '' }, lost: rc.lost, clip: rc.clip || null };
@@ -324,7 +336,7 @@ const R = {
       (corners.length ? '<div class="costly"><span class="lbl">TIME LOST</span>' + corners.map((c, i) =>
         '<div class="cr' + (subjN != null && String(c.n) === String(subjN) ? ' sel' : '') + '" data-n="' + esc(c.n) + '"><span class="mk">' + (i + 1) + '</span><span class="c-name">' + esc(cornerName(c)) + '</span>' +
         '<span class="cr-lost">' + esc(secs(c.lost)) + '</span><span class="cr-slot">' + R.watchBtn('cr-watch', c.clip, cornerName(c) + DOT + secs(c.lost)) + '</span></div>').join('') + '</div>' : '') +
-      (r.cleanAir ? '<div class="cards">' + R.card(Object.assign({}, r.cleanAir, { rank: '' }), 'CLEAN AIR') + '</div>' : '') +
+      (cleanAirShown(r) ? '<div class="cards">' + R.card(Object.assign({}, r.cleanAir, { rank: '' }), 'CLEAN AIR') + '</div>' : '') +
       '</div>';
   },
   // plain SVG, no library: P1 at the top; point 0 is the grid slot (START), then one point per lap; a label at every distinct place

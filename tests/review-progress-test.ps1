@@ -78,13 +78,13 @@ window.__run = async () => {
 
   // 2. the corner trend
   const tl = trendLines();
-  ok('2. only the three corners of this review, in the card order (T10b is not one of them)', tl.length === 3 && /^Turn 5 /.test(tl[0]) && /^Turn 8 /.test(tl[1]) && /^Turn 1 /.test(tl[2]), tl.join(' | '));
-  ok('2. "Turn 5 0.310 -> 0.220 -> 0.120": the corner, then its seconds lost per session in thousandths (W2: no sentence)', tl[0] === 'Turn 5 0.310' + ARROW + '0.220' + ARROW + '0.120', tl[0]);
+  ok('2. only the three corners of this review, in the card order (T10b is not one of them)', tl.length === 3 && /^TURN 5 /.test(tl[0]) && /^TURN 8 /.test(tl[1]) && /^TURN 1 /.test(tl[2]), tl.join(' | '));
+  ok('2. "TURN 5 0.310 -> 0.220 -> 0.120": the corner, then its seconds lost per session in thousandths (W2: no sentence)', tl[0] === 'TURN 5 0.310' + ARROW + '0.220' + ARROW + '0.120', tl[0]);
   const t = qa('.trend');
   ok('2. a corner that falls is gain-coloured, one that rises is loss-coloured, a flat one is plain', getComputedStyle(t[0]).color === GAIN && getComputedStyle(t[1]).color === LOSS && getComputedStyle(t[2]).color === INK, [0, 1, 2].map(i => getComputedStyle(t[i]).color).join(' '));
   ok('2. the pure helper agrees (falls = gain, rises = loss, flat; a mis-ordered fixture is sorted by date)', P.trend({ label: 'T5', lost: [0.12, 0.31, 0.22], dates: [3, 1, 2] }).values.join() === '0.31,0.22,0.12' && P.trend({ label: 'T5', lost: [0.3, 0.1], dates: [1, 2] }).dir === 'gain' && P.trend({ label: 'T5', lost: [0.1, 0.3], dates: [1, 2] }).dir === 'loss' && P.trend({ label: 'T5', lost: [0.1011, 0.1014], dates: [1, 2] }).dir === 'flat' && P.trend({ label: 'T5', lost: [0.101, 0.104], dates: [1, 2] }).dir === 'loss');
-  ok('2. the names: T5 is "Turn 5", T10a is "Turn 10a", The Esses stays', P.cornerName({ label: 'T5' }) === 'Turn 5' && P.cornerName({ label: 'T10a' }) === 'Turn 10a' && P.cornerName({ label: 'The Esses' }) === 'The Esses');
-  ok('2. at most the last five sessions', P.trend({ label: 'T1', lost: [.9, .8, .7, .6, .5, .4, .3], dates: [1, 2, 3, 4, 5, 6, 7] }).values.length === 5 && P.trend({ label: 'T1', lost: [.9, .8, .7, .6, .5, .4, .3], dates: [1, 2, 3, 4, 5, 6, 7] }).text === 'Turn 1 · 0.700 → 0.600 → 0.500 → 0.400 → 0.300');
+  ok('2. the names in caps (P4: caps everywhere on REVIEW): T5 is "TURN 5", T10a is "TURN 10A", The Esses is "THE ESSES"', P.cornerName({ label: 'T5' }) === 'TURN 5' && P.cornerName({ label: 'T10a' }) === 'TURN 10A' && P.cornerName({ label: 'The Esses' }) === 'THE ESSES');
+  ok('2. at most the last five sessions', P.trend({ label: 'T1', lost: [.9, .8, .7, .6, .5, .4, .3], dates: [1, 2, 3, 4, 5, 6, 7] }).values.length === 5 && P.trend({ label: 'T1', lost: [.9, .8, .7, .6, .5, .4, .3], dates: [1, 2, 3, 4, 5, 6, 7] }).text === 'TURN 1 · 0.700 → 0.600 → 0.500 → 0.400 → 0.300');
 
   // 3. the iRating line
   ok('3. the iRating line as labels and numbers: "iR EST 1,871 +59 3 RACES" from his own race log', txt('.irating') === 'iR EST 1,871 +59 3 RACES', txt('.irating'));

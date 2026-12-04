@@ -55,7 +55,11 @@ window.__run = async () => {
   window.__show = show;     // the shell shows what ran so far if a check throws
   const ok = (what, cond, why) => { out.push((cond ? 'ok ' : 'FAIL ') + what + (cond || why == null ? '' : ' -> ' + why)); show(); };
   const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const at = async m => { P.cursor(m); for (let i = 0; i < 60 && txt('.chro-m') !== Math.round(m) + ' m'; i++) await sleep(50); };   // the real chart writes its readout on its next animation frame
+  // P4 (item 9): the readout's distance is in feet when his units are imperial (mph)
+  const dWord = m => P.unit === 'km/h' ? Math.round(m) + ' m' : Math.round(m * 3.28084) + ' ft';
+  const at = async m => { P.cursor(m); for (let i = 0; i < 60 && txt('.chro-m') !== dWord(m); i++) await sleep(50); };   // the real chart writes its readout on its next animation frame
+  // P4 (item 8): THIS LAP's chips by lap number (8 at most, with ◀ / ▶ ranges); REFERENCE is one chip
+  const chip = n => q('.rl-pick .row:nth-child(1) .lap-btn[data-lap="' + n + '"]'), refChip = () => q('.rl-pick .row:nth-child(2) .lap-btn');
   const M = window.__M, P = M.Laps, F = window.Fmt, C = window.__chart, Mp = window.__map;
   const q = s => document.querySelector('#page ' + s), qa = s => [...document.querySelectorAll('#page ' + s)];
   const txt = s => { const e = q(s); return e ? e.textContent.replace(/\s+/g, ' ').trim() : ''; };
@@ -71,24 +75,26 @@ window.__run = async () => {
     window.__req.length = 0; C.calls.length = 0; Mp.calls.length = 0; window.__mount(); await sleep(500);
   };
   const tr = (lap, ref) => '/api/review/traces?id=' + encodeURIComponent(window.__fx[window.__state].session.id) + '&lap=' + lap + (ref ? '&ref=' + ref : '');
-  const GOLD = tok('gold'), PURPLE = tok('purple'), GAIN = tok('gain'), LOSS = tok('loss'), INK = tok('ink');
+  const GOLD = tok('gold'), PURPLE = tok('purple'), TGREEN = tok('timing-green'), GAIN = tok('gain'), LOSS = tok('loss'), INK = tok('ink');
 
   // ---------------- 1. the states ----------------
   await use('two');
   const S = window.__fx.two.session;
   ok('1. two laps: three requests at mount, in order (the review, the traces of lap 8 against lap 9, the corners)',
     window.__req.length === 3 && window.__req[0] === '/api/review?id=last' && window.__req.includes(tr(8, 9)) && window.__req.some(u => u.indexOf('/api/review/corners?') === 0 && /lap=8&ref=9/.test(u)), window.__req.join(' | '));
-  const lapChips = qa('.rl-pick .row:nth-child(1) .lap-btn'), refChips = qa('.rl-pick .row:nth-child(2) .lap-btn');
-  ok('1. THIS LAP: one chip per lap (10), with the lap and its time', lapChips.length === 10 && lapChips[8].textContent.indexOf('LAP 9') >= 0 && lapChips[8].textContent.indexOf(F.lap(93.832)) > 0, lapChips.map(c => c.textContent).join('|'));
-  ok('1. counted laps are bright, the others dim with their reason (out lap, incident, cut short: one word from the store\'s code, never its sentence)',
-    lapChips.filter(c => c.classList.contains('counted')).length === 7 && ['OUT LAP', 'INCIDENT', 'CUT SHORT'].every((w, i) => lapChips[[0, 3, 9][i]].classList.contains('dim') && lapChips[[0, 3, 9][i]].textContent.indexOf(w) > 0) &&
-    getComputedStyle(lapChips[0].querySelector('.c-t')).color !== getComputedStyle(lapChips[1].querySelector('.c-t')).color, lapChips.map(c => c.className + ':' + c.textContent).join('|'));
-  ok('1. the best lap (9) is purple', getComputedStyle(lapChips[8].querySelector('.c-t')).color === PURPLE && lapChips.filter(c => c.classList.contains('best')).length === 1);
-  ok('1. this lap = the newest counted lap that is not the reference (8); the reference = the session best (9); the same lap cannot be both',
-    lapChips[7].classList.contains('on') && refChips[8].classList.contains('on') && refChips[7].disabled && refChips.length === 10, lapChips.findIndex(c => c.classList.contains('on')) + ' ' + refChips.findIndex(c => c.classList.contains('on')));
+  const lapChips = qa('.rl-pick .row:nth-child(1) .lap-btn[data-lap]');
+  ok('1. P4 THIS LAP: 8 chips at most (10 laps: 3-10 around lap 8, the best 9 inside), ◀ 1-2 at the start, nothing after the last', lapChips.length === 8 && lapChips.map(c => c.dataset.lap).join() === '3,4,5,6,7,8,9,10' &&
+    txt('.rl-pick .pg.lo') === '◀ 1-2' && !q('.rl-pick .pg.hi') && chip(9).textContent.indexOf('LAP 9') >= 0 && chip(9).textContent.indexOf(F.lap(93.832)) > 0, txt('.rl-pick .row:nth-child(1)'));
+  ok('1. counted laps are bright, the others dim with their reason (incident, cut short: one word from the store\'s code, never its sentence)',
+    lapChips.filter(c => c.classList.contains('counted')).length === 6 && ['INCIDENT', 'CUT SHORT'].every((w, i) => chip([4, 10][i]).classList.contains('dim') && chip([4, 10][i]).textContent.indexOf(w) > 0) &&
+    getComputedStyle(chip(4).querySelector('.c-t')).color !== getComputedStyle(chip(3).querySelector('.c-t')).color, lapChips.map(c => c.className + ':' + c.textContent).join('|'));
+  ok('1. P4 (item 9) the best lap (9) is --timing-green (his own best; purple is the fastest of anyone)', getComputedStyle(chip(9).querySelector('.c-t')).color === TGREEN && TGREEN !== PURPLE && lapChips.filter(c => c.classList.contains('best')).length === 1);
+  ok('1. this lap = the newest counted lap that is not the reference (8); P4 REFERENCE is one chip, VS LAP 9 1:33.832 BEST (the session best)',
+    chip(8).classList.contains('on') && qa('.rl-pick .row:nth-child(2) .lap-btn').length === 1 && txt('.rl-pick .row:nth-child(2) .c-n') === 'VS LAP 9' && txt('.rl-pick .row:nth-child(2) .c-t') === F.lap(93.832) && txt('.rl-pick .row:nth-child(2) .c-m') === 'BEST', txt('.rl-pick .row:nth-child(2)'));
   const mnt = last(C.calls, 'mount');
   ok('1. the stack: one Chart with the rows delta, speed, throttle + brake, steering, gear on one 4088 m axis; P3: this lap ink, the reference ink-2, no gold; the 12 corners',
     mnt && mnt[1].rows.join() === 'delta,speed,pedals,steer,gear' && mnt[1].len === 4088 && mnt[1].corners === 12 && mnt[1].series[0].join() === 'ink' && mnt[1].series[1].join() === 'ink,ink-2' && !mnt[1].series.some(s => s.includes('gold')), JSON.stringify(mnt && mnt[1]) + ' calls=' + C.calls.map(c => c[0]).join() + ' chart="' + txt('.rl-chart') + '" msg=' + msgText() + ' errs=' + window.__errs.join(' // '));
+  ok('1. P4 (item 9) imperial: the chart\'s axis in feet (x.unit ft); the readout\'s distance in feet', mnt && mnt[1].unit === 'ft' && / ft$/.test(txt('.chro-m')), (mnt && mnt[1].unit) + ' ' + txt('.chro-m'));
   ok('1. the readout column is the page\'s .rl-readout, on the right of the stack, always visible, at 36 px (--t-read)',
     mnt && mnt[1].readout === q('.rl-readout') && vis(q('.rl-readout')) && box('.rl-readout').l > 1400 && getComputedStyle(q('.rl-readout')).fontSize === '36px', mnt && box('.rl-readout').l);
   await at(1165);
@@ -145,7 +151,7 @@ window.__run = async () => {
   ok('1. the map is top-left, the zones do not overlap and all sit under the header inside 1920 x 1080',
     hits.length === 0 && Z.map.l === 48 && Z.map.t >= 88 && Z.map.l < Z.top.l && Object.values(Z).every(z => z.l >= 0 && z.r <= 1920 && z.b <= 1080), JSON.stringify(Z) + ' ' + hits.join());
   const chipsRight = Math.max(...qa('.lap-btn').map(c => c.getBoundingClientRect().right));
-  ok('1. the chips stay inside the screen (ten laps fit)', chipsRight <= 1872 && qa('.rl-pick .row:nth-child(1) .lap-btn').every(vis), chipsRight);
+  ok('1. the chips stay inside the screen (the 8 chips and the arrow fit)', chipsRight <= 1872 && qa('.rl-pick .row:nth-child(1) .lap-btn').every(vis), chipsRight);
   // live 2026-11-14: the API's why is the store's sentence ("iRacing did not count it"); ten of those overflowed the row and were cut mid-word
   ok('1. a dim chip shows one short word from the store\'s code or sentence, never the sentence itself',
     qa('.lap-btn.dim').every(c => !/did not count|recording|formation|through the pits|iracing/i.test(c.textContent)) && M.whyWord('iRacing did not count it') === 'not counted' &&
@@ -153,19 +159,24 @@ window.__run = async () => {
     qa('.lap-btn.dim').map(c => c.textContent.replace(/\s+/g, ' ').trim()).join(' | '));
   // a chip press
   window.__req.length = 0; const nm = C.calls.length;
-  lapChips[6].click(); await sleep(300);
+  chip(7).click(); await sleep(300);
   ok('1. pressing THIS LAP 7 asks for lap 7 against 9 (traces + corners, nothing else) and the stack redraws with it',
     window.__req.length === 2 && window.__req.includes(tr(7, 9)) && /lap=7&ref=9/.test(window.__req.find(u => u.indexOf('/corners') > 0) || '') && C.calls.slice(nm).some(c => c[0] === 'update' || c[0] === 'mount') && txt('.rl-vs').indexOf('LAP 7') === 0, window.__req.join(' | '));
-  ok('1. lap 7 is now the chosen chip; REFERENCE 7 is greyed', q('.rl-pick .row:nth-child(1) .lap-btn:nth-child(7)').classList.contains('on') && q('.rl-pick .row:nth-child(2) .lap-btn:nth-child(7)').disabled);
-  window.__req.length = 0; q('.rl-pick .row:nth-child(2) .lap-btn:nth-child(3)').click(); await sleep(300);
-  ok('1. pressing REFERENCE 3 asks for lap 7 against 3', window.__req.includes(tr(7, 3)) && txt('.rl-vs').indexOf('VS LAP 3') > 0, window.__req.join(' | '));
-  window.__req.length = 0; q('.rl-pick .row:nth-child(1) .lap-btn:nth-child(3)').click(); await sleep(300);
-  ok('1. pressing THIS LAP 3 while 3 is the reference drops the reference (no lap against itself)', window.__req.includes(tr(3, null)) && vis(q('.rl-noref')), window.__req.join(' | '));
+  ok('1. lap 7 is now the chosen chip; the reference stays BEST (VS LAP 9)', chip(7).classList.contains('on') && txt('.rl-pick .row:nth-child(2) .c-n') === 'VS LAP 9' && txt('.rl-pick .row:nth-child(2) .c-m') === 'BEST', txt('.rl-pick .row:nth-child(2)'));
+  // P4 (item 8): the REFERENCE chip cycles BEST / PREV (/ FIELD when irdash sends one)
+  window.__req.length = 0; refChip().click(); await sleep(300);
+  ok('1. P4 pressing REFERENCE: PREV, lap 7 against 6 (the flying lap before it): VS LAP 6 1:34.250 PREV', window.__req.includes(tr(7, 6)) && txt('.rl-vs').indexOf('VS LAP 6') > 0 && txt('.rl-pick .row:nth-child(2) .c-n') === 'VS LAP 6' && txt('.rl-pick .row:nth-child(2) .c-m') === 'PREV', window.__req.join(' | ') + ' / ' + txt('.rl-pick .row:nth-child(2)'));
+  window.__req.length = 0; chip(6).click(); await sleep(300);
+  ok('1. P4 PREV follows the lap: THIS LAP 6 is against 5', window.__req.includes(tr(6, 5)) && txt('.rl-pick .row:nth-child(2) .c-n') === 'VS LAP 5', window.__req.join(' | '));
+  window.__req.length = 0; refChip().click(); await sleep(300);
+  ok('1. P4 pressing REFERENCE again: back to BEST (no field lap sent): lap 6 against 9', window.__req.includes(tr(6, 9)) && txt('.rl-pick .row:nth-child(2) .c-m') === 'BEST', window.__req.join(' | '));
+  window.__req.length = 0; chip(9).click(); await sleep(300);
+  ok('1. P4 pressing THIS LAP 9 (the best) while BEST is the reference: never a lap against itself, PREV 8 instead', window.__req.includes(tr(9, 8)) && !window.__req.includes(tr(9, 9)) && txt('.rl-pick .row:nth-child(2) .c-m') === 'PREV', window.__req.join(' | '));
 
   // a lap pair the engine has not built: 202 {"state":"working"} on traces and corners (dash/src/review.cs), then onList('review')
   await use('two');
   window.__pairWorking = true; window.__req.length = 0; C.calls.length = 0;
-  q('.rl-pick .row:nth-child(1) .lap-btn:nth-child(6)').click(); await sleep(300);
+  chip(6).click(); await sleep(300);
   ok('1. a 202 "working" answer is not an error: one label "READING LAPS" where the stack is, no chart, no "NOT READ", no spinner',
     txt('.rl-chart') === 'READING LAPS' && qa('.rl-chart canvas').length === 0 && qa('.rl-readout *').length === 0 && last(C.calls, 'unmount') !== null && !/NOT READ/.test(document.getElementById('page').textContent) && qa('.rl-chart svg, .rl-chart .spin').length === 0 && window.__req.length === 2,
     txt('.rl-chart') + ' | ' + window.__req.join(' | '));
@@ -179,16 +190,16 @@ window.__run = async () => {
   ok('1. a list change with nothing waiting asks for nothing', window.__req.length === 0, window.__req.join(' | '));
   // the one fallback: no event, one more ask after 10 s, and that ask does not arm another
   window.__pairWorking = true; window.__req.length = 0;
-  q('.rl-pick .row:nth-child(1) .lap-btn:nth-child(5)').click(); await sleep(300);
+  chip(5).click(); await sleep(300);
   window.__req.length = 0; window.__pairWorking = false; await sleep(10600);
   ok('1. fallback: with no event, one single re-ask after 10 s, and the stack draws', window.__req.length === 2 && window.__req.includes(tr(5, 9)) && qa('.rl-chart canvas').length === 1, window.__req.join(' | '));
-  window.__pairWorking = true; q('.rl-pick .row:nth-child(1) .lap-btn:nth-child(4)').click(); await sleep(300);
+  window.__pairWorking = true; chip(4).click(); await sleep(300);
   window.__req.length = 0; await sleep(10600);
   const fb = window.__req.length; window.__req.length = 0; await sleep(10600);
   ok('1. fallback: a re-ask that is told "working" again waits for the event; it does not ask a third time', fb === 2 && window.__req.length === 0 && txt('.rl-chart') === 'READING LAPS', fb + ' then ' + window.__req.join(' | '));
   window.__pairWorking = false; window.__emit('list:review'); await sleep(400);
   ok('1. ... and the event still redraws it', qa('.rl-chart canvas').length === 1);
-  window.__pairWorking = true; q('.rl-pick .row:nth-child(1) .lap-btn:nth-child(7)').click(); await sleep(300);
+  window.__pairWorking = true; chip(7).click(); await sleep(300);
   window.__unmount(); window.__req.length = 0; window.__pairWorking = false; window.__emit('list:review'); await sleep(10600);
   ok('1. unmounted while waiting: the event and the fallback timer do nothing', window.__req.length === 0 && Object.keys(window.__ls).every(k => window.__ls[k].length === 0), window.__req.join(' | '));
   window.__pairWorking = false;
@@ -221,13 +232,13 @@ window.__run = async () => {
   await use('working');
   ok('1. working: one label READING LAPS, nothing else asked', msgText() === 'READING LAPS' && window.__req.length === 1 && qa('.lap-btn').length === 0, msgText());
   window.__state = 'two'; window.__req.length = 0; window.__emit('list:review'); await sleep(400);
-  ok('1. working: when irdash says the review list changed, it asks again and the laps show', window.__req[0] === '/api/review?id=last' && qa('.lap-btn').length === 20 && !vis(q('.rl-msg')), window.__req.join(' | '));
+  ok('1. working: when irdash says the review list changed, it asks again and the laps show', window.__req[0] === '/api/review?id=last' && qa('.lap-btn[data-lap]').length === 8 && !vis(q('.rl-msg')), window.__req.join(' | '));
 
   await use('two', {}, true);
   ok('1. offline: one label (the shell banner says what to press); no chips', msgText() === 'PADDOCK NOT RUNNING' && qa('.lap-btn').length === 0, msgText());
   sm = small(); ok('1. offline: no text under 24 px', sm.length === 0, sm.join('; '));
   window.__offline = false; window.__req.length = 0; window.__emit('online', true); await sleep(400);
-  ok('1. offline: back online it loads by itself', qa('.lap-btn').length === 20 && window.__req.length === 3, window.__req.join(' | '));
+  ok('1. offline: back online it loads by itself', qa('.lap-btn[data-lap]').length === 8 && window.__req.length === 3, window.__req.join(' | '));
 
   // ---------------- 2. the corner table ----------------
   await use('two');
@@ -303,17 +314,47 @@ window.__run = async () => {
       /NO TIME/.test(c0.textContent) && c0.classList.contains('on') && txt('.rl-vs') === 'LAP 1 NO TIME' && !q('.rl-vs b'), c0.textContent + ' / ' + txt('.rl-vs')); }
   await use('two', { lap: 4 });
   ok('P3. a lap that did not count: the line carries the chip\'s word beside its time (LAP 4 1:36.870 INCIDENT VS LAP 9 ...)',
-    txt('.rl-vs').indexOf('LAP 4 ' + F.lap(96.87) + ' INCIDENT VS LAP 9') === 0 && /INCIDENT/.test(qa('.rl-pick .row:nth-child(1) .lap-btn')[3].textContent), txt('.rl-vs'));
+    txt('.rl-vs').indexOf('LAP 4 ' + F.lap(96.87) + ' INCIDENT VS LAP 9') === 0 && /INCIDENT/.test(chip(4).textContent), txt('.rl-vs'));
   window.__fx.nocount = JSON.parse(JSON.stringify(window.__fx.two));
   window.__fx.nocount.laps.forEach(l => { if (l.counted) { l.counted = false; l.whyCode = 'incident'; l.why = 'incident in the lap'; } });
   window.__fx.nocount.session.best = null; window.__fx.nocount.session.ref = null;
   await use('nocount');
   ok('P3. no counted lap but flying laps: THIS LAP is the quickest flying lap (9), never lap 1 (the out lap) or lap 10 (cut short)',
-    P.sel.lap === 9 && qa('.rl-pick .row:nth-child(1) .lap-btn.on')[0] === qa('.rl-pick .row:nth-child(1) .lap-btn')[8], 'lap ' + P.sel.lap);
+    P.sel.lap === 9 && qa('.rl-pick .row:nth-child(1) .lap-btn.on')[0] === chip(9), 'lap ' + P.sel.lap);
   window.__fx.onlyone = JSON.parse(JSON.stringify(window.__fx.two)); window.__fx.onlyone.laps = [Object.assign({}, window.__fx.notime.laps[0])];
   window.__fx.onlyone.session.best = null; window.__fx.onlyone.session.ref = null;
   await use('onlyone');
   ok('P3. a one-lap restart (lap 1, no time): lap 1 is all there is, and it says NO TIME on the chip and the line', P.sel.lap === 1 && txt('.rl-vs') === 'LAP 1 NO TIME', 'lap ' + P.sel.lap + ' ' + txt('.rl-vs'));
+
+  // ---------------- P4 (findings-pass-4 items 8 and 9): the strip at 16 and 40 laps, PIT, FIELD ----------------
+  const grow = (name, n, pits) => { const r = JSON.parse(JSON.stringify(window.__fx.two)), base = r.laps.slice(1);
+    for (let k = r.laps.length + 1; k <= n; k++) { const b = JSON.parse(JSON.stringify(base[(k - 2) % base.length])); b.n = k; b.time = +(94 + ((k * 37) % 23) / 10).toFixed(3); b.counted = true; b.why = ''; b.whyCode = ''; r.laps.push(b); }
+    pits.forEach(p => { const l = r.laps[p - 1]; l.counted = false; l.whyCode = p % 2 ? 'in' : 'pit'; l.why = 'went through the pits'; }); r.session.laps = n; window.__fx[name] = r; };
+  grow('sixteen', 16, [13]); grow('forty', 40, [14, 29]);
+  await use('sixteen', { lap: 12 });
+  { const ns = qa('.rl-pick .row:nth-child(1) .lap-btn[data-lap]').map(c => c.dataset.lap).join();
+    ok('P4. 16 laps, lap 12: 8 chips (the best 9, laps 9-16 around 12), ◀ 1-8 at the start, no ▶', ns === '9,10,11,12,13,14,15,16' && txt('.rl-pick .pg.lo') === '◀ 1-8' && !q('.rl-pick .pg.hi'), ns + ' / ' + txt('.rl-pick .row:nth-child(1)')); }
+  ok('P4. a pit lap says PIT on its chip (lap 13, an in lap)', /PIT/.test(chip(13).textContent) && !/IN LAP|NOT COUNTED/.test(chip(13).textContent), chip(13).textContent);
+  window.__req.length = 0; q('.rl-pick .pg.lo').click(); await sleep(100);
+  { const ns = qa('.rl-pick .row:nth-child(1) .lap-btn[data-lap]').map(c => c.dataset.lap).join();
+    ok('P4. ◀ pages the strip back (nothing loaded): laps 1-6 with the best 9 and the chosen 12, ▶ 7-16; at most 8 chips', ns === '1,2,3,4,5,6,9,12' && txt('.rl-pick .pg.hi') === '7-16 ▶' && !q('.rl-pick .pg.lo') && P.sel.lap === 12 && window.__req.length === 0, ns + ' / ' + txt('.rl-pick .row:nth-child(1)')); }
+  
+  window.__req.length = 0; chip(3).click(); await sleep(300);
+  ok('P4. a chip on the paged strip opens that lap and the strip centres on it again', P.sel.lap === 3 && window.__req.includes(tr(3, 9)) && qa('.rl-pick .row:nth-child(1) .lap-btn[data-lap]').length <= 8, window.__req.join(' | '));
+  await use('forty', { lap: 20 });
+  { const ns = qa('.rl-pick .row:nth-child(1) .lap-btn[data-lap]').map(c => c.dataset.lap).join(), pr = chip(20).getBoundingClientRect(), rr = q('.rl-pick .row:nth-child(1)').getBoundingClientRect();
+    ok('P4. 40 laps, lap 20: ◀ 1-16, the best 9, laps 17-23, 24-40 ▶: 8 chips, all inside the row', ns === '9,17,18,19,20,21,22,23' && txt('.rl-pick .pg.lo') === '◀ 1-16' && txt('.rl-pick .pg.hi') === '24-40 ▶' &&
+      qa('.rl-pick .row:nth-child(1) .lap-btn').every(c => c.getBoundingClientRect().right <= 1872) && pr.right <= rr.right, ns + ' / ' + txt('.rl-pick .row:nth-child(1)')); }
+  q('.rl-pick .pg.hi').click(); await sleep(100);
+  ok('P4. ▶ pages forward: the pit lap 29 in view says PIT', /PIT/.test((chip(29) || {}).textContent || ''), txt('.rl-pick .row:nth-child(1)'));
+  window.__fx.field = JSON.parse(JSON.stringify(window.__fx.two)); window.__fx.field.fieldRef = { time: 93.105 };
+  await use('field');
+  const cyc = [];
+  for (let k = 0; k < 3; k++) { cyc.push(txt('.rl-pick .row:nth-child(2) .c-m') + ' ' + txt('.rl-pick .row:nth-child(2) .c-n')); refChip().click(); await sleep(250); }
+  ok('P4. with a field lap from irdash: REFERENCE cycles BEST (VS LAP 9) / PREV (VS LAP 7) / FIELD (VS FIELD 1:33.105), then BEST again', cyc.join('|') === 'BEST VS LAP 9|PREV VS LAP 7|FIELD VS FIELD' && txt('.rl-pick .row:nth-child(2) .c-m') === 'BEST', cyc.join('|'));
+  ok('P4. strip / rangeWord / refModes (pure): 5 laps show all; 40 laps never over 8; one-lap ranges say the lap once; no FIELD without irdash\'s field lap',
+    M.strip([1, 2, 3, 4, 5], 3, 2, null).show.length === 5 && [1, 7, 20, 33, 40].every(s => M.strip(Array.from({ length: 40 }, (x, i) => i + 1), s, 9, null).show.length <= 8) && M.rangeWord([1, 1]) === '1' && M.rangeWord([17, 40]) === '17-40' &&
+    M.refModes(window.__fx.two, 8).map(o => o.mode).join() === 'BEST,PREV' && M.refModes(window.__fx.two, 9).map(o => o.mode + o.v).join() === 'PREV8' && M.refModes(window.__fx.one, 2).length === 0, JSON.stringify(M.refModes(window.__fx.two, 8)));
 
   out.push('DONE');
   const o = document.getElementById('out'); o.textContent = out.join('\n'); o.hidden = false;

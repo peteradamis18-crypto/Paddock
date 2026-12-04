@@ -110,6 +110,22 @@ namespace IRDash
             Ok("7. Rig Doctor's last session: the same race (not the restart)", ls == race && pend == null, (ls == null ? "null" : ls.File) + " " + pend);
             PerfRow nodur = new PerfRow(); nodur.File = "old.ibt"; nodur.Secs = 600; nodur.Avg = 100; nodur.Dur = 0;
             Ok("7. a report without a length counts by its driven seconds (600 s: kept; the old rows)", PerfJson.Counts(nodur) && !PerfJson.Counts(restart) && PerfJson.Counts(race), "");
+
+            // 8. P4 (findings-pass-4 item 2): the real 20:54 report ran 213 s (over the 180 s floor). RIG's LAST RACE follows REVIEW's
+            //    last (the 20:13 Lime Rock race), and Counts drops a Race row with one lap or none.
+            Case(tonight, null, null);
+            PerfRow r54 = new PerfRow(); r54.File = Vir54 + ".ibt"; r54.Size = 13856686; r54.Start = 1796349281; r54.Dur = 213; r54.Secs = 200; r54.Avg = 118; r54.Type = "Race"; r54.Track = "Virginia International Raceway";
+            race.Type = "Race";
+            List<PerfRow> rows8 = new List<PerfRow> { race, r54 };
+            lr = PerfJson.LastRow(rows8);
+            Ok("8. 20:54 (213 s) and 20:13 rows: LAST RACE is the 20:13 Lime Rock race (REVIEW's last)", lr == race, lr == null ? "null" : lr.File);
+            Ok("8. Counts: a Race row with one lap is passed over even at 213 s; the 16-lap race counts", !PerfJson.Counts(r54) && PerfJson.Counts(race), "");
+            PerfRow prac = new PerfRow(); prac.File = Vir54 + ".ibt"; prac.Dur = 213; prac.Secs = 200; prac.Avg = 118; prac.Type = "Lone Practice";
+            Ok("8. a practice of one lap still counts by its length (only a Race needs two laps)", PerfJson.Counts(prac), "");
+            PerfRow r2 = new PerfRow(); r2.File = "nolaps 2026-12-04 01-00-00.ibt"; r2.Dur = 900; r2.Secs = 880; r2.Avg = 110; r2.Type = "Race";
+            Ok("8. a Race row the lap store has not worked out counts by its length (unknown is not a restart)", PerfJson.Counts(r2), "");
+            lr = PerfJson.LastRow(new List<PerfRow> { nodur, r54 });
+            Ok("8. REVIEW's last (the race) has no frame-rate report: the newest row that counts (not the restart)", lr == nodur, lr == null ? "null" : lr.File);
             Console.WriteLine("DONE");
             return 0;
         }

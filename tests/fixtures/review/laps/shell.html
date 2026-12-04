@@ -65,7 +65,7 @@ window.__M = M; window.__ctx = ctx;
 const Chart = (await import('./lib/chart.js')).Chart, Map = (await import('./lib/map.js')).Map;
 Chart.calls = []; Map.calls = [];
 const rec = (lib, name, shape) => { const f = lib[name]; lib[name] = function () { lib.calls.push([name].concat(shape ? shape.apply(null, arguments) : [].slice.call(arguments))); return f.apply(lib, arguments); }; };
-rec(Chart, 'mount', (el, o) => [{ rows: o.rows.map(r => r.key), len: o.x.len, corners: (o.corners || []).length, readout: o.readout, series: o.rows.map(r => r.series.map(s => s.color)) }]);
+rec(Chart, 'mount', (el, o) => [{ rows: o.rows.map(r => r.key), len: o.x.len, unit: o.x.unit, corners: (o.corners || []).length, readout: o.readout, series: o.rows.map(r => r.series.map(s => s.color)) }]);
 rec(Chart, 'update', rows => [rows.map(r => r.key)]);
 ['setCursor', 'setRange', 'zoomCorner', 'zoomLap', 'onCursor', 'unmount'].forEach(n => rec(Chart, n));
 rec(Map, 'mount', (el, o) => [o]);rec(Map, 'colour', g => [g.length]); ['marks', 'cursor', 'cars', 'unmount'].forEach(n => rec(Map, n));

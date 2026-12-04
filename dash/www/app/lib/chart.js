@@ -16,6 +16,7 @@ const AXIS_H = 40;      // distance labels along the bottom (24 px text)
 const GAP = 12;         // between rows
 const PAD_X = 8;
 const MIN_SPAN = 40;    // metres: the closest zoom
+const FT_PER_M = 3.28084;   // x.unit 'ft': the axis and the readout in feet (the data stays in metres)
 const WEIGHT = { delta: 1.5, gear: 0.7 };
 
 let st = null;          // the one mounted chart (REVIEW shows one stack at a time)
@@ -198,17 +199,21 @@ function renderLayer() {
     if (xc - tw / 2 > lastRight + 10) { g.globalAlpha = 1; g.fillStyle = st.col.muted; g.fillText(text, xc, top / 2); lastRight = xc + tw / 2; }
   }
 
-  // distance grid: a round step at least 160 px apart
-  const span_ = st.b - st.a, steps = [10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000];
-  let stepM = steps[steps.length - 1];
-  for (const s of steps) if (s / span_ * (st.x1 - st.x0) >= 160) { stepM = s; break; }
+  // distance grid: a round step at least 160 px apart. P4 (findings-pass-4 item 9): in feet (x.unit 'ft') round feet, at least 90 px
+  // apart (a whole lap: every 1000 ft); a label that would touch the one before it is left out, its line stays
+  const ft = st.unit === 'ft', k = ft ? FT_PER_M : 1, span_ = (st.b - st.a) * k;
+  const steps = ft ? [25, 50, 100, 250, 500, 1000, 2000, 5000, 10000] : [10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000];
+  let stepU = steps[steps.length - 1];
+  for (const s of steps) if (s / span_ * (st.x1 - st.x0) >= (ft ? 90 : 160)) { stepU = s; break; }
   g.globalAlpha = 1; g.font = '24px ' + font; g.fillStyle = st.col.dim;
-  for (let m = Math.ceil(st.a / stepM) * stepM; m <= st.b; m += stepM) {
-    const xc = Math.round(X(m));
+  let lastR = -1e9;
+  for (let u = Math.ceil(st.a * k / stepU) * stepU; u <= st.b * k + 1e-6; u += stepU) {
+    const m = u / k, xc = Math.round(X(m));
     rect(Math.min(xc, PW - 1), Math.min(xc, PW - 1) + Math.max(1, Math.round(dpr)), full0, full1, C.line, C.line[3], full0, full1);
-    const x = xOf(m);
-    g.textAlign = x < st.x0 + 60 ? 'left' : x > st.x1 - 60 ? 'right' : 'center';
-    g.fillText(m + ' m', x, bottom + AXIS_H / 2 + 2);
+    const x = xOf(m), text = u + (ft ? ' ft' : ' m'), tw = g.measureText(text).width;
+    const align = x < st.x0 + 60 ? 'left' : x > st.x1 - 60 ? 'right' : 'center', l = align === 'left' ? x : align === 'right' ? x - tw : x - tw / 2;
+    if (l < lastR + 12) continue;
+    g.textAlign = align; g.fillText(text, x, bottom + AXIS_H / 2 + 2); lastR = l + tw;
   }
 
   st.rows.forEach((r, k) => {
@@ -354,7 +359,7 @@ function placeReadout() {
 function writeReadout() {
   if (!st.ro) return;
   const m = st.cursor;
-  st.ro.m.textContent = Math.round(m) + ' m';
+  st.ro.m.textContent = st.unit === 'ft' ? Math.round(m * FT_PER_M) + ' ft' : Math.round(m) + ' m';
   const c = cornerAt(m);
   st.ro.c.textContent = c ? (c.label || 'T' + c.n) : '';
   st.rows.forEach((r, k) => r.series.forEach((s, j) => { st.ro.rows[k].vals[j].textContent = fmt(r, valueAt(s.data, m, r.kind)); }));
@@ -416,7 +421,7 @@ export const Chart = {
     el.appendChild(cv);
     st = {
       el, cv, layer: document.createElement('canvas'), readout: o.readout || null, rows, corners: (o.corners || []).slice().sort((a, b) => a.pa - b.pa),
-      len, n: n0, step: len / Math.max(1, n0 - 1), a: 0, b: len, cursor: 0, listeners: [], col: {}, raf: 0,
+      len, n: n0, step: len / Math.max(1, n0 - 1), a: 0, b: len, cursor: 0, listeners: [], col: {}, raf: 0, unit: o.x && o.x.unit === 'ft' ? 'ft' : 'm',
       layerDirty: true, dirty: true, frames: 0, layers: 0, frameMs: 0, layerMs: 0, w: 0, h: 0, box: [], roBuilt: false,
     };
     for (const k of ['bg', 'ink', 'muted', 'dim', 'line', 'gold', 'gain', 'loss', 'panel']) st.col[k] = tok(k);

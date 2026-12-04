@@ -83,6 +83,15 @@ export function nightFault(n, doc) {
   if (isFinite(at) && isFinite(ran) && ran > at && !(doc.bad > 0) && !(doc.items || []).some(i => i.state && i.state !== 'ok' && i.state !== 'warn')) return null;
   return { name: (names && names[0]) || 'Night check', more: Math.max(0, open - 1) };
 }
+// P4 (findings-pass-4 item 6, PLAN 11's decision): from ten minutes before his official race the gold button leads to the race.
+// null outside the window; else { secs, left: "7 min" (whole minutes, cut; the last minute 0:45), id: the series id irdash sends }
+const OFFICIAL_S = 600;
+export function officialSoon(race, nowMs) {
+  if (!race || !race.t || !num(nowMs)) return null;
+  const secs = Math.floor((Date.parse(race.t) - nowMs) / 1000);
+  if (!(secs > 0 && secs <= OFFICIAL_S)) return null;
+  return { secs: secs, left: secs >= 60 ? Math.floor(secs / 60) + ' min' : window.Fmt.clock(secs), id: race.id || '' };
+}
 // H1 the DRIVE button's steps (MY DRIVE's phases, pushed in the state's mydrive part): two words each, and the same word names a failure
 const STEP = { pick: 'Choosing car', start: 'Opening iRacing', setup: 'Opening iRacing', loading: 'Loading', joining: 'In the car' };
 const STEP_MS = { pick: 10000, start: 20000, setup: 150000, loading: 240000, joining: 90000 };    // no word from irdash this long: that step failed
@@ -139,7 +148,7 @@ const H = {
       '<div class="home">' +
       '<section class="zone now" aria-label="Next race"><h2 class="lbl">Next</h2><div class="rows"></div></section>' +
       '<section class="zone dial" aria-label="Clock"></section>' +
-      '<section class="zone mine" aria-label="My races"><h2 class="lbl">My races</h2><div class="after" hidden></div><div class="rows"></div></section>' +
+      '<section class="zone mine" aria-label="My drives"><h2 class="lbl">My drives</h2><div class="after" hidden></div><div class="rows"></div></section>' +
       '<section class="zone rig" aria-label="Rig"><span class="dot"></span><p class="line"></p>' +
       '<button type="button" class="btn fix" hidden>Fix it</button><span class="fail" hidden></span><button type="button" class="btn gold one" hidden></button></section>' +
       '</div>';
@@ -282,9 +291,14 @@ const H = {
     // track and the time under it (three rows at one track differ by their time, not their name). No LAST RACE button.
     if (!mine.length) box.innerHTML = '<div class="none">No drives yet</div>';
     else box.innerHTML = list.map(r => {
-      // a race whose result is not known yet says RACE (a lone "P–" reads as a fault); a practice PRACTICE 56 px + 14 LAPS 36 px
+      // a race whose result is not known yet says RACE (a lone "P–" reads as a fault). P4 (findings-pass-4 item 10): a practice leads
+      // with its number as a race leads with its place: the best clean lap at 56 px --ink, PRACTICE · 5 LAPS beside it at 24 px --ink-3
+      // (no best lap: PRACTICE 56 px + its laps)
+      const nl = (r.laps || 0) + ((r.laps || 0) === 1 ? ' lap' : ' laps');
       const head = r.isRace && r.finish > 0 ? H.resultHtml(r, ['pos', 'of', 'up', 'down', 'same'])
-        : '<b class="kind' + (r.isRace ? '' : ' pq') + '">' + esc(r.isRace ? 'Race' : F.sessionName(r.type)) + '</b>' + (r.isRace ? '' : '<span class="of laps">' + (r.laps || 0) + ((r.laps || 0) === 1 ? ' lap' : ' laps') + '</span>');
+        : r.isRace ? '<b class="kind">Race</b>'
+        : r.best > 0 ? '<b class="lapt">' + esc(F.lap(r.best)) + '</b><span class="pl">' + esc(F.sessionName(r.type) + DOT + nl) + '</span>'
+        : '<b class="kind pq">' + esc(F.sessionName(r.type)) + '</b><span class="of laps">' + esc(nl) + '</span>';
       // P2 (item 16): the one short form, TODAY 20:54 / YESTERDAY 22:50 / SAT 5 DEC 18:15; no orphan separator when a part is missing
       // (the time is its own label span: "Lime Rock" and "THU 12 NOV 05:00" are two labels, not one six-word line)
       const tr = F.trackShort(r.track), wh = F.whenShort(r.startMs, now), when = wh && wh !== F.none ? '<span class="wh">' + esc(wh) + '</span>' : '';
@@ -380,8 +394,19 @@ const H = {
     if (!H.online) return { key: 'rig-on', label: 'Rig on', off: 'Paddock off' };
     if (!H.st.health) return null;
     let act;
+    const up = H.upcoming(), soon = officialSoon(up, H.now()), F = H.ctx.Fmt;
+    // P4: in a session that is not the official one (a Test Drive) inside the ten minutes, DRIVE goes grey (the deck's OFFICIAL key
+    // quits and opens the series); in the official session itself DRIVE stays the way in
+    // (iRacing's WeekendInfo.Official says which; without it, a session at the track of one of his races within the hour is that race's)
+    const wi = H.st.session && H.st.session.WeekendInfo;
+    const official = !!wi && (wi.Official != null && wi.Official !== '' ? +wi.Official === 1 : !!H.sessionSeries(wi.TrackDisplayName || wi.TrackName || ''));
     if (apps.ui && apps.ui.state !== 'ok') act = { key: 'rig-on', label: 'Rig on', busy: 'Turning on' };
-    else if ((apps.sim && apps.sim.state === 'live') || rig.sessionOn) act = { key: 'go', label: 'Drive', busy: 'Getting in' };
+    else if ((apps.sim && apps.sim.state === 'live') || rig.sessionOn)
+      act = soon && !official ? { key: 'go', label: 'Drive', off: 'Official' + DOT + soon.left } : { key: 'go', label: 'Drive', busy: 'Getting in' };
+    // P4: OFFICIAL · 7 MIN opens iRacing's Official page on that series (irdash's ofdry: irdeck official register --dry, which only
+    // finds the series and never registers); the practice pick returns once the race's start has passed
+    else if (soon)
+      act = { official: true, series: soon.id, label: 'Official' + DOT + soon.left, sub: [F.seriesShort(up.series), F.trackShort(up.track)].filter(Boolean).join(DOT).slice(0, 40), busy: 'Opening iRacing' };
     else if (p && (p.mode === 'race' || p.mode === 'again') && p.car && p.track)
       // P3 (findings-pass-3 item 16): inside the race hour DRIVE practises the race's car there, and its line says so first
       act = { drive: true, mode: p.mode, label: p.mode === 'race' ? 'Drive' : 'Drive again', car: p.car, track: p.track, pre: p.mode === 'race' ? 'Practice' : '', sub: H.sub(p.car, p.track), busy: STEP.pick };
@@ -423,6 +448,12 @@ const H = {
     const act = pressedAct || H.act;
     if (!act || act.off || H.ctx.kidsOn() || H.run || Date.now() < H.busyUntil) return;
     H.failUntil = 0; H.failStep = '';
+    if (act.official) {
+      H.busyUntil = Date.now() + 25000; H.busyWord = act.busy; H.drawButton();
+      // the series page when irdash named the series; else the OFFICIAL key's own press (the Official page)
+      if (/^o[0-9a-f]{8}$/.test(act.series || '')) await H.send('ofdry', act.series); else await H.send('key', 'official');
+      return;
+    }
     if (!act.drive) { H.busyUntil = Date.now() + 25000; H.busyWord = act.busy; H.drawButton(); await H.send('key', act.key); return; }
     // DRIVE / DRIVE AGAIN: one call; irdash's MY DRIVE pick chooses the car and track and starts it (the deck's DRIVE key the same).
     // An old failure still on show (MY DRIVE keeps it 20 s) must not count as this press's result.
@@ -483,6 +514,8 @@ const H = {
       if (stale) H.drawNow();
       else if (cd.hero != null) { const v = box.querySelector('.nx.big .v'); if (v && v.dataset.v !== cd.hero + cd.unit) { v.dataset.v = cd.hero + cd.unit; v.innerHTML = heroHtml(cd); } }
     }
+    // P4: the gold button follows the official window (OFFICIAL · 7 MIN, a minute at a time; DRIVE again once the start has passed)
+    if (H.act && H.st.health) { const a = H.pick(); if (a && (a.label !== H.act.label || (a.off || '') !== (H.act.off || '') || !!a.official !== !!H.act.official)) H.drawButton(); }
     // the shown race has started and nothing else is known: ask /official again (its 60 s cache keeps this to one a minute at most)
     if (H.off && H.off.loaded && !up && H.races().length && now - H.offAsked > 60000) H.loadOfficial();
     const card = H.$('.after');
