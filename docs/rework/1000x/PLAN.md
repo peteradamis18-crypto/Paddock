@@ -292,3 +292,21 @@ and laps to catch on the relative's ±1 rows). Every new irdash field optional.
 DNF · LAP 1, filtered from MY RACES), 3 (`14 MIN`), 4, 7 (`NOT CLEAN` fastest lap), 8 (PROGRESS: why zero, and placed under the
 cards), 9, 10, 14 (`Fmt.lap = Fmt.time`), 16 (`Fmt.whenShort` everywhere), 17 (scrim 78 %, the foot band), 18, 19 (the ring
 points at the start minute; seconds hand and hub in ink), 20, 22, 23. Starts after S1 merges (same files).
+
+## 10. Wave 5 (2026-12-03 22:35, from polish/findings-pass-3.md; three builders, paced)
+
+Decisions: the race countdown lives on the OFFICIAL key in HOME's form (14 MIN, then 4:55), AI RACE plain; EXIT is grey on every
+deck screen and page, red only for SHUT DOWN, GET OUT, QUIT TO MENU and YES; on the deck gold means only the screen's one primary
+key (selected and on = ink fill with black text, titles in ink); the relative's LAST column keeps lap times, the rivals carry
+CATCH n L / CAUGHT n L beside the name, no rates; the grid shows QUAL times; DRIVE's sub line says PRACTICE inside the race hour.
+
+**R8. Race screen** (`race.js`, `race.css`, `lib/map.js`, `racelive.cs`, fixtures): findings-pass-3 items 4, 5, 6, 11, 15, and
+findings-live-2 item 23's map half (REVIEW's corner ring in ink through map.js).
+
+**P3. Pages and the engine's "last"** (`review.cs`, `perf.cs`, `review*.js`, `review-progress.js`, `rig.js`, `rig.css`, `home.js`,
+`races.js`, `races.css`, the review and rig tests): items 1 (the one that matters most), 7, 8, 12, 16, 17, and the PROGRESS axis
+form (findings-live-2 16); copy-lint also scans the strings irdash sends to REVIEW.
+
+**D5. Deck** (`plugin.html`, `layout.json`, `keyart.js`, `install.ps1` 1.12.0, deck tests, `src/testdrive.cs`): items 2, 3, 9,
+10, 13, 14, ideas B and C, and the patience fix: TdLookup and EnsurePanel wait up to 6 s (re-scan every 300 ms) for iRacing's
+search box and panel before giving up (the 22:12 "no search box" under load).
