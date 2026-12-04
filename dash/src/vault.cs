@@ -1014,24 +1014,40 @@ namespace IRDash
         {
             lock (gate)
             {
-                long n = Recorder.UnkeptClipBytes();
-                foreach (VMoment m in moments.Values) if (!m.Keeper) n += MomentBytes(m);
+                long n = Recorder.UnkeptClipBytes(), now = Now();
+                foreach (VMoment m in moments.Values) if (MayGo(m.Keeper, m.Ts, now)) n += MomentBytes(m);
                 return n;
             }
         }
 
+        // S2 (findings-pass-5 item 5): what the budget may ever take - not a keeper, and seven days old or more. Fresh race clips went half
+        // an hour after the race (2026-12-03 20:58) while the disk had 226 GB free. tsMs: when it was driven (unix ms; 0 = unknown = old).
+        public const int MinAgeDays = 7;
+        public static bool MayGo(bool keeper, double tsMs, double nowMs)
+        {
+            return !keeper && nowMs - tsMs >= MinAgeDays * 86400000.0;
+        }
+
+        static string pruneStuck = "";      // S2: the last "nothing may go" line, said once until the prune frees something or fits again
+        // the line to log for a run that freed nothing: the first such run only (null after it, until StuckClear)
+        public static string StuckOnce(string why)
+        {
+            string say = pruneStuck.Length == 0 ? "vault: " + why : null;
+            pruneStuck = why;
+            return say;
+        }
         // keepers are never deleted. Over the budget: the oldest clips nobody starred go first, then the oldest recent items. A pruned
         // item is remembered (deleted.txt), so the scan never puts it back. One log line, and the index saved, only when something went.
         public static string Prune()
         {
             lock (gate)
             {
-                long budget = BudgetBytes, removable = RemovableBytes();
-                if (removable <= budget) return "within the budget";
+                long budget = BudgetBytes, removable = RemovableBytes(), now = Now();
+                if (removable <= budget) { pruneStuck = ""; return "within the budget"; }
                 List<VMoment> clips = new List<VMoment>(), rec = new List<VMoment>();
                 foreach (VMoment m in moments.Values)
                 {
-                    if (m.Keeper) continue;
+                    if (!MayGo(m.Keeper, m.Ts, now)) continue;      // S2: keepers and anything under seven days old never go
                     if (m.Kind == "clip") clips.Add(m); else rec.Add(m);
                 }
                 Comparison<VMoment> byAge = delegate (VMoment a, VMoment b) { return a.Ts.CompareTo(b.Ts); };
@@ -1051,7 +1067,14 @@ namespace IRDash
                     long freed = MomentBytes(m); if (freed == 0) continue;
                     RemoveMoment(m.Id, true); removable -= freed; gone++;
                 }
-                if (gone == 0 && trimmed == 0) return "nothing could go";
+                if (gone == 0 && trimmed == 0)
+                {
+                    // S2: a run that frees nothing says so once, not every 10 minutes (125 lines on 2026-12-03), until something changes
+                    string say = StuckOnce("over the budget by " + ((removable - budget) / 1048576) + " MB and nothing more may go (keepers and the last " + MinAgeDays + " days stay)");
+                    if (say != null) Log.W(say);
+                    return "nothing could go";
+                }
+                pruneStuck = "";
                 string msg = gone + " old item" + (gone == 1 ? "" : "s") + (trimmed > 0 ? " and " + (trimmed / 1048576) + " MB of unstarred lap clips" : "") +
                              " removed to keep what may go inside " + (budget / 1048576) + " MB (keepers are outside the budget)";
                 Log.W("vault: " + msg);

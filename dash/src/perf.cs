@@ -179,9 +179,29 @@ namespace IRDash
 
         // The newest session file decides (pure: tests\perf-verdict-test.ps1). Newest first: a file without a report (or with a report of
         // another size) means "still being processed"; a file with no driving in it (a replay, a quick menu visit) is passed over.
+        // S2 (findings-pass-5 item 1): the Doctor names the drive REVIEW opens (Review.Last), never just the newest file: 2026-12-03 20:58
+        // it still named the 20:54 restart while REVIEW and RIG showed the 20:13 race
         internal static PerfRow LastSession(List<PerfRow> rows, List<PerfFile> files, bool simBusy, out string pending)
         {
+            string pick = null;
+            try { bool p; string f = Review.Last(out p); if (f != null) pick = Path.GetFileName(f); } catch { }
+            return LastSession(rows, files, simBusy, pick, out pending);
+        }
+        internal static PerfRow LastSession(List<PerfRow> rows, List<PerfFile> files, bool simBusy, string reviewPick, out string pending)
+        {
             pending = null;
+            if (!string.IsNullOrEmpty(reviewPick))
+            {
+                PerfFile pf = files.Find(delegate (PerfFile x) { return string.Equals(x.Name, reviewPick, StringComparison.OrdinalIgnoreCase); });
+                PerfRow pr = null;
+                for (int i = rows.Count - 1; i >= 0 && pr == null; i--) if (string.Equals(rows[i].File, reviewPick, StringComparison.OrdinalIgnoreCase)) pr = rows[i];
+                if (pf != null && (pr == null || pr.Size != pf.Size))
+                {
+                    pending = "Your last session (" + PerfText.When(pf.Start) + ") is still being processed" + (simBusy ? ": its report comes once the sim is closed." : ".");
+                    return null;
+                }
+                if (pr != null && pr.Secs >= 30 && pr.Avg > 1) return pr;
+            }
             Dictionary<string, PerfRow> by = new Dictionary<string, PerfRow>(StringComparer.OrdinalIgnoreCase);
             foreach (PerfRow r in rows) by[r.File] = r;
             List<PerfFile> l = new List<PerfFile>(files);

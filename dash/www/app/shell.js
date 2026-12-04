@@ -8,7 +8,7 @@
 //     is not a replay, no page is mounted and the race screen covers everything; 5 s after any of that fails, the page the deck
 //     asked for meanwhile opens, else HOME. A guest drive (Friends mode) also closes the pages, but shows Friends mode's own view;
 //   - Friends mode: v2/guest.html (the old guest.js) in the #guestHost layer while a guest is on;
-//   - the one banner: offline, kids mode, a key message (4 s; a refusal in red 8 s), tow wait - the shell's alone - then the page's own
+//   - the one banner: offline, kids mode, DECK RESTARTING (S2, irdash's optional deckDown part), a key message (4 s; a refusal in red 8 s), tow wait - the shell's alone - then the page's own
 //     line (ctx.banner, for page-only lines), in that order, one at a time (S1/I6: the newest key line shows over the tow line for its
 //     8 s, so a refusal is never hidden). Labels, not sentences. Offline (S1/I5): the first 30 s after the stream drops say RESTARTING
 //     in amber with nothing to press (every deploy and watchdog restart is one; irdash says "restarting" in its bye part before a
@@ -38,6 +38,8 @@ const OFFLINE_TEXT = 'OFFLINE · PRESS HOME';
 const RESTART_TEXT = 'RESTARTING';
 const TOW_TEXT = 'RESET CAR · WAIT';
 const KIDS_TEXT = 'KIDS · LOCKED · KIDS THEN HOME';
+// S2: the Stream Deck app is gone or the watchdog is restarting it (irdash's optional "deckDown" part; without it nothing shows)
+const DECK_TEXT = 'DECK RESTARTING';
 const RESTART_MS = 30000;       // a restart (deploy, watchdog) is back well inside this; after it, he has to do something
 // out of the car the stream carries only what the shell reads (the flag, the replay gate); in the car, the race screen's set
 const IDLE_VARS = ['SessionFlags', 'IsReplayPlaying', 'IsOnTrack', 'SessionNum'];
@@ -357,7 +359,7 @@ function sessType() {
 
 /* ---------------- the one banner: offline, kids, tow and the key message are the shell's; then the page's own line ---------------- */
 const Banner = {
-  kids: null, tow: null, key: null, keySeen: -1, keyTimer: 0, shown: '',
+  kids: null, tow: null, key: null, keySeen: -1, keyTimer: 0, shown: '', deckDown: false,
   offSince: 0, byeAt: 0, restartMs: RESTART_MS, offTimer: 0,      // restartMs: the tests shorten it
   kidsOn() { return !!(this.kids && this.kids.on); },
   offline() { return !data.online && (Shell.seenOnline || performance.now() - bootAt >= BOOT_GRACE_MS); },
@@ -379,7 +381,8 @@ const Banner = {
     if (ch.keymsg) this.takeKey(st.keymsg, st.now);
     // an irdash without the bye part never sends it: then the drop alone starts the window
     if (ch.bye) this.byeAt = st.bye && st.bye.restarting ? performance.now() : 0;
-    if (ch.kids || ch.tow || ch.keymsg || ch.bye) this.draw();
+    if (ch.deckDown) this.deckDown = !!(st.deckDown && st.deckDown.down);
+    if (ch.kids || ch.tow || ch.keymsg || ch.bye || ch.deckDown) this.draw();
   },
   // a NEW key message shows for 4 s, a refusal (kind no, red) for 8 s (D1: irdash says showMs; RESTART's "not in front" went unseen);
   // one older than that (irdash says its age; this page's clock is not trusted) never shows
@@ -406,6 +409,7 @@ const Banner = {
     if (this.offline()) { kind = restarting ? 'restarting' : 'offline'; text = restarting ? RESTART_TEXT : OFFLINE_TEXT; }
     else if (data.online && restarting) { kind = 'restarting'; text = RESTART_TEXT; }      // irdash said goodbye; the stream is still up
     else if (this.kidsOn()) { kind = 'kids'; text = KIDS_TEXT; }
+    else if (this.deckDown) { kind = 'deck'; text = DECK_TEXT; }      // S2: no key can be pressed meanwhile, so it goes over the key line
     else if (this.key) { kind = this.key.kind === 'ok' ? 'key' : 'key-' + this.key.kind; text = this.key.text; }     // over the tow line (I6)
     else if (this.tow && this.tow.on) { kind = 'tow'; text = TOW_TEXT; }
     else if (Shell.pageBanner) { kind = 'page'; text = Shell.pageBanner; }

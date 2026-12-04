@@ -124,6 +124,17 @@ namespace IRDash
             Ok("8. a practice of one lap still counts by its length (only a Race needs two laps)", PerfJson.Counts(prac), "");
             PerfRow r2 = new PerfRow(); r2.File = "nolaps 2026-12-04 01-00-00.ibt"; r2.Dur = 900; r2.Secs = 880; r2.Avg = 110; r2.Type = "Race";
             Ok("8. a Race row the lap store has not worked out counts by its length (unknown is not a restart)", PerfJson.Counts(r2), "");
+
+            // 9. S2 (findings-pass-5 item 1): the Doctor (Perf.LastSession) names REVIEW's last (Review.Last), not the newest file that counts.
+            //    A 213 s practice after the race counts by its length, so the old newest-first walk named it; REVIEW opens the 20:13 race.
+            Case(tonight, null, null);
+            PerfRow p9 = new PerfRow(); p9.File = Vir54 + ".ibt"; p9.Size = 13856686; p9.Start = 1796349281; p9.Dur = 213; p9.Secs = 200; p9.Avg = 118; p9.Type = "Lone Practice";
+            PerfFile f9 = new PerfFile(); f9.Name = p9.File; f9.Size = p9.Size; f9.Start = p9.Start;
+            string pend9; PerfRow ls9 = Perf.LastSession(new List<PerfRow> { race, p9 }, new List<PerfFile> { fr, f9 }, false, out pend9);
+            Ok("9. the Doctor's last session is REVIEW's (the 20:13 Lime Rock race), not the newer 213 s practice", ls9 == race && pend9 == null, (ls9 == null ? "null" : ls9.File) + " " + pend9);
+            string pend9b; PerfRow ls9b = Perf.LastSession(new List<PerfRow> { race, p9 }, new List<PerfFile> { fr, f9 }, false, null, out pend9b);
+            Ok("9. (without REVIEW's pick the newest that counts would have been named: the practice)", ls9b == p9, ls9b == null ? "null" : ls9b.File);
+            Ok("9. GET /analysis/session?id=last opens REVIEW's last too (Analysis.LastForReview)", Path.GetFileNameWithoutExtension(Analysis.LastForReview(null) ?? "") == Lime, Analysis.LastForReview(null) ?? "null");
             lr = PerfJson.LastRow(new List<PerfRow> { nodur, r54 });
             Ok("8. REVIEW's last (the race) has no frame-rate report: the newest row that counts (not the restart)", lr == nodur, lr == null ? "null" : lr.File);
             Console.WriteLine("DONE");

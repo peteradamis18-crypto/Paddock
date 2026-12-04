@@ -68,8 +68,19 @@ namespace IRDash
             KeyMsg.Set("restart-race", "iRacing not in front, press again", "no");
             d = Cur();
             Check("D1: a refusal (kind no) is shown 8 s, in red (showMs 8000)", (string)d["kind"] == "no" && Convert.ToInt64(d["showMs"]) == 8000 && (string)d["text"] == "iRacing not in front, press again");
-            KeyMsg.Set("x", "Session restarted", "ok");
+            KeyMsg.Set("x", "Restarted · in the car", "ok");
             Check("D1: a success after it is back to 4 s", Convert.ToInt64(Cur()["showMs"]) == 4000);
+
+            // S2: RESTART asks for its line to stay (ms 1-20 s, until the next line replaces it); out of range = the kind's own time
+            KeyMsg.Set("restart-race", "RESTARTING", "wait", 20000);
+            d = Cur();
+            Check("S2: a key may ask for 20 s (RESTARTING stays until GETTING IN)", (string)d["text"] == "RESTARTING" && Convert.ToInt64(d["showMs"]) == 20000);
+            KeyMsg.Set("restart-race", "GETTING IN", "wait", 60000);
+            Check("S2: over 20 s is not taken: the kind's 4 s", Convert.ToInt64(Cur()["showMs"]) == 4000);
+            KeyMsg.Set("restart-race", "Car still moving after 15 s", "no", 500);
+            Check("S2: under 1 s is not taken: a refusal keeps its 8 s", Convert.ToInt64(Cur()["showMs"]) == 8000);
+            KeyMsg.Set("x", "Done", "ok");
+            Check("S2: the next message without ms is back to 4 s", Convert.ToInt64(Cur()["showMs"]) == 4000);
 
             KeyMsg.Set("Bad Key!\"", "hello", "ok");
             Check("a key that is not letters, digits, - or _ is dropped", (string)Cur()["key"] == "");

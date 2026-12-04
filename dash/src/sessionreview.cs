@@ -30,13 +30,20 @@ namespace IRDash
 {
     static partial class Analysis
     {
+        // S2: id=last is the drive REVIEW opens (Review.Last: not a restart, not a 2-lap try after the race); none yet = the newest file
+        public static string LastForReview(string dir)
+        {
+            try { bool p; string f = Review.Last(out p); if (f != null && File.Exists(f)) return f; } catch { }
+            return NewestTelemetry(dir);
+        }
+
         public static string SessionRoute(Dictionary<string, string> q, out int code)
         {
             code = 200;
             if (Program.IsDriving) { code = 503; return Err("Not while driving"); }
             string id = Q(q, "id");
             string dir = TrackMaps.TelemetryDir;
-            string file = id == "last" ? NewestTelemetry(dir) : ResolveFile(id);
+            string file = id == "last" ? LastForReview(dir) : ResolveFile(id);
             if (file == null) { code = 404; return Err("no such lap file"); }
             try { if (Career.OnlineOnly(new FileInfo(file))) { code = 409; return Err("Online-only in OneDrive: run tools\\keep-iracing-local.cmd"); } }
             catch { code = 404; return Err("no such lap file"); }

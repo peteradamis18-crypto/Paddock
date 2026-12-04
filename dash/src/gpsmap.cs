@@ -343,13 +343,56 @@ namespace IRDash
             for (int i = 0; i < 60 && (Program.IsDriving || Sdk.Latest.Connected); i++) System.Threading.Thread.Sleep(20000);
             if (Program.IsDriving || Sdk.Latest.Connected) return;
             Dictionary<string, List<FileInfo>> by = GroupByKey(telemetryDir);
+            string noneFile = Path.Combine(mapsDir, "gps-none.txt");
+            Dictionary<string, string> none = GpsNoneRead(noneFile); bool noneChanged = false;
             foreach (KeyValuePair<string, List<FileInfo>> kv in by)
             {
                 if (File.Exists(Path.Combine(mapsDir, kv.Key + ".gps.json"))) continue;      // built once
-                if (Program.IsDriving || Sdk.Latest.Connected) return;                       // a session started again: stop
-                try { string why; GpsFit fit = BuildGps(kv.Key, kv.Value, Path.Combine(mapsDir, kv.Key + ".json"), out why); if (fit != null) SaveGps(fit, mapsDir); Log.W("gpsmap: " + kv.Key + " - " + why); }
+                if (Program.IsDriving || Sdk.Latest.Connected) break;                        // a session started again: stop
+                // S2 (findings-pass-5 item 12): a track with no usable lap was read and logged again at every start (36 lines each);
+                // now once, and again only when its telemetry changes (a new or longer file)
+                string sig = GpsSig(kv.Value);
+                if (!GpsWorthTrying(none, kv.Key, sig)) continue;
+                try
+                {
+                    string why; GpsFit fit = BuildGps(kv.Key, kv.Value, Path.Combine(mapsDir, kv.Key + ".json"), out why);
+                    if (fit != null) { SaveGps(fit, mapsDir); none.Remove(kv.Key); } else none[kv.Key] = sig;
+                    noneChanged = true;
+                    Log.W("gpsmap: " + kv.Key + " - " + why);
+                }
                 catch (Exception ex) { Log.W("gpsmap: " + kv.Key + " failed: " + ex.Message); }
             }
+            if (noneChanged) GpsNoneWrite(noneFile, none);
+        }
+
+        // S2: the telemetry of one track as one word (its files' count, newest write and total size): a change means a new try
+        public static string GpsSig(List<FileInfo> files)
+        {
+            long newest = 0, size = 0; int n = 0;
+            foreach (FileInfo f in files) { try { n++; size += f.Length; if (f.LastWriteTimeUtc.Ticks > newest) newest = f.LastWriteTimeUtc.Ticks; } catch { } }
+            return n.ToString(GInv) + "-" + newest.ToString(GInv) + "-" + size.ToString(GInv);
+        }
+        public static bool GpsWorthTrying(Dictionary<string, string> none, string key, string sig)
+        {
+            string was; return none == null || !none.TryGetValue(key, out was) || was != sig;
+        }
+        // dash\maps\gps-none.txt: "<track key> TAB <sig>" per track that had no usable lap at that telemetry
+        public static Dictionary<string, string> GpsNoneRead(string file)
+        {
+            Dictionary<string, string> d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            try { if (File.Exists(file)) foreach (string l in File.ReadAllLines(file, Encoding.UTF8)) { int t = l.IndexOf('\t'); if (t > 0) d[l.Substring(0, t)] = l.Substring(t + 1).Trim(); } } catch { }
+            return d;
+        }
+        public static void GpsNoneWrite(string file, Dictionary<string, string> d)
+        {
+            try
+            {
+                StringBuilder sb = new StringBuilder();
+                List<string> keys = new List<string>(d.Keys); keys.Sort(StringComparer.Ordinal);
+                foreach (string k in keys) sb.Append(k).Append('\t').Append(d[k]).Append("\r\n");
+                File.WriteAllText(file, sb.ToString(), new UTF8Encoding(false));
+            }
+            catch (Exception ex) { RigState.LogOnce("gps none", "gpsmap: could not write gps-none.txt (" + ex.Message + ")"); }
         }
 
         // ---- one-shot for tests\gpsmap-test.ps1: --analysis --gpsmap --root <deck> --dir <folder of .ibt> --out <folder> ----

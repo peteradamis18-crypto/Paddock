@@ -40,6 +40,7 @@ class Driver {
       case "hook": Console.WriteLine(DeckRules.HookPasses(uint.Parse(a[1], c), B(a[2]), B(a[3]))); break;
       case "chat": Console.WriteLine(DeckRules.ChatIsRepeat(S(a[1]).Replace("<T>", "\t"), a[2], long.Parse(a[3], c), int.Parse(a[4]))); break;
       case "stamp": Console.WriteLine(DeckRules.ChatStamp(a[1], long.Parse(a[2], c)).Replace("\t", "<T>")); break;
+      case "stilldue": Console.WriteLine(DeckRules.SecondNextStillDue(int.Parse(a[1]), int.Parse(a[2]), B(a[3]))); break;
       case "next": Console.WriteLine(DeckRules.SecondNextDue(B(a[1]), int.Parse(a[2]), int.Parse(a[3]), B(a[4]), a.Length > 5 ? int.Parse(a[5]) : 1)); break;
       case "qual": Console.WriteLine(DeckRules.IsQualify(a[1])); break;
       case "race": Console.WriteLine(DeckRules.IsRaceType(S(a[1]))); break;
@@ -102,8 +103,9 @@ Check 'chat: no stamp yet goes out' ((Rule chat '<empty>' 'GG' $t0 3000) -eq 'Fa
 Check 'chat: a stamp from the future (clock change) does not block' ((Rule chat $stamp 'Thanks!' ($t0 - 5000000) 3000) -eq 'False')
 
 # NEXT SESSION second click: qualify, clicks, ms since click, advanced
-Check 'NEXT: AI Qualify, one click, nothing moved after 10 s -> click again' ((Rule next 1 1 10000 0) -eq 'True')
-Check 'NEXT: not yet 10 s -> wait' ((Rule next 1 1 9000 0) -eq 'False')
+Check 'NEXT: AI Qualify, one click, nothing moved after 15 s -> click again (S2: was 10 s, the same as iRacing''s own switch to the race)' ((Rule next 1 1 15000 0) -eq 'True')
+Check 'NEXT: not yet 15 s -> wait (S2: 10 s and 14.9 s wait now; 20:37:04 the second Next at 10 s ended the weekend)' ((Rule next 1 1 10000 0) -eq 'False' -and (Rule next 1 1 14900 0) -eq 'False')
+Check 'NEXT (S2): right before the second Next, the same SessionNum and the sim there -> click; the session moved on (or the sim left) -> no click' ((Rule stilldue 1 1 1) -eq 'True' -and (Rule stilldue 1 2 1) -eq 'False' -and (Rule stilldue 1 1 0) -eq 'False')
 Check 'NEXT: already advanced -> no second click' ((Rule next 1 1 12000 1) -eq 'False')
 Check 'NEXT: only one extra click, never a third' ((Rule next 1 2 30000 0) -eq 'False')
 Check 'NEXT: practice is not retried when the sim did ask (a question was answered)' ((Rule next 0 1 30000 0 1) -eq 'False')
@@ -173,6 +175,7 @@ Check 'O1: the first confirm wait after Prev is DeckRules.ConfirmWaitMs (6 s); t
 Check 'O1: after the start over the fixed 2.5 s sleep is gone (WaitDriveButton, then CmdGo); GO from the menu likewise (was 3 s)' ($rr -match 'WaitDriveButton\("restartrace", 2500\);' -and $rr.IndexOf('WaitDriveButton("restartrace"') -lt $rr.IndexOf(' rc = CmdGo();') -and (Body $ir 'static int GoUi()') -match 'WaitDriveButton\("go", 3000\);' -and (Body $ir 'static void WaitDriveButton(') -match 'DeckRules\.DriveReady\(ms, inRow, maxMs\)')
 $sk = Body $ir 'static int CmdSkip()'
 Check 'NEXT SESSION in an AI Qualify: a second Next after 10 s, then up to 40 s; logs which Next did it' ($sk -match 'DeckRules\.IsQualify\(s0\.Type\)' -and $sk -match 'DeckRules\.SecondNextDue\(qualify, clicks' -and $sk -match 'clicking Next once more' -and $sk -match 'AddSeconds\(40\)' -and $sk -match 'the second Next did it' -and $sk -match 'the first Next did it')
+Check 'SKIP (S2): the second Next re-reads SessionNum from telemetry right before its click (ClickPrevNext''s stillDue, after the bar wait); moved on = not clicked and no Next after it' ($sk -match 'ClickPrevNext\(1, "skip", false, delegate \{ SessSnap n2 = Snap\(\); return DeckRules\.SecondNextStillDue\(s0\.Num, n2\.Num, n2\.Live\); \}\)' -and $sk -match 'if \(rc2 == NotClickedRc\) \{ noMoreNext = true; continue; \}' -and $sk -match '!noMoreNext && DeckRules\.SecondNextDue' -and $pn -match 'if \(stillDue != null && !stillDue\(\)\)' -and $pn.IndexOf('stillDue()') -gt $pn.IndexOf('WaitBarReady') -and $pn.IndexOf('stillDue()') -lt $pn.IndexOf('Click(cx') -and $rules -match 'SecondNextMs = 15000')
 Check 'SKIP in a Test Drive makes the AI race with the same car and track, like RACE (J1, critique-journeys #9: it no longer quits by itself)' ($sk -match 'testSession && !s0\.Ai' -and $sk -match 'return TestDriveToAiRace\(s0\)' -and $sk -notmatch 'CmdQuitMain')
 Check 'NEXT SESSION still refuses official sessions, and waits for a rolling car instead of refusing it' ($sk -match 'official sessions cannot be skipped' -and $sk -match 'WaitCarStopped\("skip"' -and $sk -notmatch 'skip refused: the car is moving"')
 $qm = [IO.File]::ReadAllText((Join-Path $root 'src\actions.cs')); $qm = $qm.Substring($qm.IndexOf('static int CmdQuitMain()'), 1500)

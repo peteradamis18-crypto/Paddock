@@ -93,7 +93,7 @@ static class M {
     T("23:00 is quiet, 22:59 is not; 06:59 is quiet, 07:00 is not", AcRules.QuietHour(23) && !AcRules.QuietHour(22) && AcRules.QuietHour(6) && !AcRules.QuietHour(7));
     T("exactly 60 idle minutes counts as away", AcRules.EveryMs(false, false, 12, 60) == 600000 && AcRules.EveryMs(false, false, 12, 59.9) == 120000);
     T("a plain auto look that changed nothing gets no line of its own", !AcRules.LogCall("auto", 4.0, false));
-    T("an auto look that switched the AC, or a slow one (15 s+), keeps its line", AcRules.LogCall("auto", 4.0, true) && AcRules.LogCall("auto", 23.5, false));
+    T("S2: an auto look that switched the AC has no timing line (Tick's ac auto line says the change); a slow one (15 s+) keeps its line", !AcRules.LogCall("auto", 4.0, true) && AcRules.LogCall("auto", 23.5, false) && AcRules.LogCall("auto", 23.5, true));
     T("presses and status reads keep their line", AcRules.LogCall("set", 7.0, false) && AcRules.LogCall("status", 3.0, false));
     DateTime t = new DateTime(2026, 12, 3, 12, 0, 0);
     T("the hourly line: due after 60 min with looks counted, not at 59 min, not with none", AcRules.SummaryDue(t, t.AddMinutes(60), 30) && !AcRules.SummaryDue(t, t.AddMinutes(59), 30) && !AcRules.SummaryDue(t, t.AddMinutes(90), 0));

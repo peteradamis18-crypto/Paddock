@@ -1177,10 +1177,11 @@ namespace IRDash
         }
 
         // O1: the bytes of the lap clips TrimClips may take (not KEEP, not a PB) - the vault budget counts only what can go
+        // S2: (and nothing under seven days old: Vault.MayGo) - a clip that may never go is not counted against the budget
         public static long UnkeptClipBytes()
         {
-            long n = 0;
-            lock (gate) foreach (RecClip c in clips) if (!c.Keep && !c.Pb) n += c.Size;
+            long n = 0; double now = WallMs();
+            lock (gate) foreach (RecClip c in clips) if (Vault.MayGo(c.Keep || c.Pb, c.LapStartMs, now)) n += c.Size;
             return n;
         }
 
@@ -1189,11 +1190,13 @@ namespace IRDash
             long freed = 0; List<RecClip> gone = new List<RecClip>();
             lock (gate)
             {
-                double limit = WallMs() - Vault.RecentDays * 86400000.0;
+                double now = WallMs(), limit = now - Vault.RecentDays * 86400000.0;
                 List<RecClip> byAge = new List<RecClip>(clips); byAge.Sort(delegate (RecClip a, RecClip b) { return a.LapStartMs.CompareTo(b.LapStartMs); });
                 foreach (RecClip c in byAge)
                 {
-                    if (c.Keep || c.Pb) continue;
+                    // S2 (findings-pass-5 item 5): 2026-12-03 20:58 the 20:13 race's clips went half an hour after it ("old, not a keeper"):
+                    // a clip under seven days old is never trimmed, whatever the budget says
+                    if (!Vault.MayGo(c.Keep || c.Pb, c.LapStartMs, now)) continue;
                     bool old = c.LapStartMs < limit;
                     if (old || (!onlyOld && freed < bytes)) { gone.Add(c); freed += c.Size; }
                 }

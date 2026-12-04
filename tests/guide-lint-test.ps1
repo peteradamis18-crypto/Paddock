@@ -45,7 +45,9 @@ $deckPart = $guide.Substring(0, $cut)
 # only the key tables (lines that start with "|"): the paragraphs under them ("**On the top screen:** ...") name top-screen buttons
 $deckPart = (($deckPart -split "`n") | ForEach-Object { if ($_ -match '^\s*\|') { $_ } else { '' } }) -join "`n"
 # top-screen words a key's row quotes on purpose (the word the top screen shows), with why
-$quoted = @{ 'DRIVE AGAIN' = "HOME's gold button (the top screen), quoted in DRIVE's row: the deck's DRIVE key does the same" }
+$quoted = @{ 'DRIVE AGAIN' = "HOME's gold button (the top screen), quoted in DRIVE's row: the deck's DRIVE key does the same";
+  # S2: RESTART's row quotes the top screen's three words while it works (src\keymsg.cs RestartSay / RestartStopSay / RestartGetInSay)
+  'RESTARTING' = "the top screen's line the moment RESTART is pressed (RestartSay)"; 'CAR STOPPING' = "the top screen's line while RESTART waits for a rolling car (RestartStopSay)"; 'GETTING IN' = "the top screen's line once the session started over (RestartGetInSay)" }
 $found = [ordered]@{}
 foreach ($m in [regex]::Matches($deckPart, '\*\*([^*\r\n]+)\*\*')) {
   $b = $m.Groups[1].Value.Trim()
