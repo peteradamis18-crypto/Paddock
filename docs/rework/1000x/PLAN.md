@@ -310,3 +310,9 @@ form (findings-live-2 16); copy-lint also scans the strings irdash sends to REVI
 **D5. Deck** (`plugin.html`, `layout.json`, `keyart.js`, `install.ps1` 1.12.0, deck tests, `src/testdrive.cs`): items 2, 3, 9,
 10, 13, 14, ideas B and C, and the patience fix: TdLookup and EnsurePanel wait up to 6 s (re-scan every 300 ms) for iRacing's
 search box and panel before giving up (the 22:12 "no search box" under load).
+
+**A1 evidence (2026-12-03 22:54, live):** RACE from a Test Drive ran the AI race wizard to Continue, then "Single Race → Last
+Settings" landed on iRacing's My Seasons list (docs/rework/1000x/live-airace-summary-2026-12-03-2254.png), the summary check
+refused and irdeck backed out. The Last Settings path no longer reaches a single-race summary on this iRacing build: A1 needs a
+live walk of the AI Single Player page with `irdeck-cli uilist` at each step (the lead, Peter away), then the wizard's last
+step corrected and the summary check updated.
