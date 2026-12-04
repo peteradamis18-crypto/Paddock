@@ -47,12 +47,51 @@ namespace IRDash
             return restartRunning || (!appRunning && goneSec >= DownShowSec);
         }
 
+        // W10-B: the quiet window's one line, from what dash\deck-build.lock says ("addon <version>" from addon.cs; deck-refresh and
+        // build-deck write a time). null = no window.
+        public static string QuietLine(bool lockFresh, string lockText)
+        {
+            if (!lockFresh) return null;
+            return (lockText ?? "").StartsWith("addon", StringComparison.Ordinal) ? "add-on update in progress" : "deck rebuild in progress";
+        }
+
         // is the last thing the app said about the deck "connected" (after a restart: did it come back)
         public static bool Connected(string logTail)
         {
             if (logTail == null) return false;
             int conn = logTail.LastIndexOf("Device connected, id:", StringComparison.Ordinal);
             return conn >= 0 && conn > logTail.LastIndexOf("Device disconnected, id:", StringComparison.Ordinal);
+        }
+    }
+
+    // S2's exit/return lines, fed every watchdog tick (Watch.DeckExitWatch in irdash.cs). W10-B: 2026-12-04 the add-on update and the
+    // deck rebuild after it (tools\deck-refresh.ps1) stopped and started the app on purpose, and the log read like two crashes. While
+    // deck-build.lock is fresh (quiet != null) the exits and returns are the update's own: one line for the whole window, nothing else.
+    sealed class DeckExit
+    {
+        public DateTime UpSince = DateTime.MinValue, LastUp = DateTime.MinValue, GoneAt = DateTime.MinValue;
+        bool inQuiet;
+
+        // returns the line to log (without "watchdog: "), or null. own = the watchdog's own restart (it says its own line).
+        public string Step(bool up, DateTime now, bool own, string quiet, bool exeThere)
+        {
+            string line = null;
+            bool left = false;
+            if (quiet != null) { if (!inQuiet) line = quiet; inQuiet = true; }
+            else if (inQuiet) { inQuiet = false; left = true; }
+            if (up)
+            {
+                if (GoneAt != DateTime.MinValue && !own && quiet == null && !left) line = DeckWatch.BackLine((now - GoneAt).TotalSeconds);
+                if (UpSince == DateTime.MinValue || GoneAt != DateTime.MinValue) UpSince = now;
+                GoneAt = DateTime.MinValue; LastUp = now;
+            }
+            else if (GoneAt == DateTime.MinValue)
+            {
+                GoneAt = now;
+                if (!own && quiet == null && exeThere) line = DeckWatch.GoneLine(LastUp, UpSince);
+            }
+            else if (left && !own && exeThere) line = DeckWatch.GoneLine(LastUp, UpSince);   // the update ended with the app still gone: say it now
+            return line;
         }
     }
 }

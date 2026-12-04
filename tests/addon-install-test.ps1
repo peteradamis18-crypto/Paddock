@@ -22,7 +22,10 @@ try {
   Check "-Stage says staged ($o)" ($o -match '^staged ')
   Check "manifest.json has Version = `$ver ($ver)" ((Test-Path "$stage\manifest.json") -and (([IO.File]::ReadAllText("$stage\manifest.json")) -match "`"Version`":\s*`"$([regex]::Escape($ver))`""))
   Check 'plugin.html is there' (Test-Path "$stage\plugin.html")
-  Check 'the 11 bundled profiles are there' ((Get-ChildItem $stage -Filter *.streamDeckProfile).Count -eq 11)
+  # every profile the manifest names is bundled, and nothing else (10 since the profile list last changed; the count used to be fixed at 11)
+  $named = @([regex]::Matches([IO.File]::ReadAllText("$stage\manifest.json"), '"Name"\s*:\s*"(Rig[A-Za-z]+)"') | ForEach-Object { $_.Groups[1].Value })
+  $have = @(Get-ChildItem $stage -Filter *.streamDeckProfile | ForEach-Object { $_.BaseName })
+  Check "the bundled profiles are exactly the $($named.Count) the manifest names" (($named.Count -ge 10) -and ($have.Count -eq $named.Count) -and -not ($named | Where-Object { $have -notcontains $_ }))
   Check 'no .streamDeckPlugin package was made, nothing was opened' (-not (Test-Path $pkg))
 
   Section '2. AddOn.Install on scratch folders'
@@ -38,6 +41,9 @@ try {
   $b = [IO.File]::ReadAllText((Join-Path $root 'dash\build.ps1'))
   Check 'addon.cs is in dash\build.ps1' ($b -match 'src\\addon\.cs')
   Check 'addon.cs stays C# 5 (no $", ?., nameof, out var)' (-not ([IO.File]::ReadAllText((Join-Path $root 'dash\src\addon.cs')) -match '\$"|\?\.[A-Za-z]|nameof\(|out var '))
+  $ac = [IO.File]::ReadAllText((Join-Path $root 'dash\src\addon.cs'))
+  Check 'W10-B: live waits are 40 s to connect, 5 s connected, 10 s before it starts a vanished app itself' ($ac -match 'WaitSeconds = 40, StableSeconds = 5, RestartAfterSeconds = 10;')
+  Check 'W10-B: the deck lock is deleted only in the finally, after the settle wait' (($ac -match 'bool back = Settle\(t0, out exits\);') -and (([regex]::Matches($ac, 'File\.Delete\(lockFile\)')).Count -eq 1))
 
   Section '3. the guard lists and the route'
   $rs = [IO.File]::ReadAllText((Join-Path $root 'dash\src\rigstate.cs'))
@@ -61,7 +67,7 @@ try {
   }
   Start-Sleep -Milliseconds 1500
   $upd = Join-Path $root 'tools\addon-update.ps1'
-  foreach ($case in @(@('Add-on 1.9.2.0 installed and running', 200, 0), @('Add-on 1.9.2.0 copied, but it has not connected yet - look at the deck', 409, 1), @('Add-on 1.9.2.0 is already installed', 200, 1))) {
+  foreach ($case in @(@('Add-on 1.9.2.0 installed and running', 200, 0), @('Add-on 1.9.2.0 copied, but it has not connected yet - look at the deck', 409, 1), @('Add-on 1.9.2.0 is already installed', 200, 0))) {   # 5dfa2e9: nothing to do is not a failure
     [IO.File]::WriteAllText("$tmp\say.txt", $case[0]); [IO.File]::WriteAllText("$tmp\code.txt", [string]$case[1]); Remove-Item "$tmp\seen.txt" -ErrorAction SilentlyContinue
     $o = (& powershell -ExecutionPolicy Bypass -File $upd -Port $port) -join "`n"; $ec = $LASTEXITCODE
     Check "'$($case[0])': words printed, exit code $($case[2])" (($o -match [regex]::Escape($case[0])) -and ($ec -eq $case[2]))

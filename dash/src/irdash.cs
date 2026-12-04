@@ -1671,27 +1671,26 @@ namespace IRDash
 
         // S2: the app's exit logged once (when, how long it had run) and its return (how long the deck was dead); the watchdog's own
         // restarts (deckWork) say their own line. DeckDown feeds the state part "deckDown" (the top screen's DECK RESTARTING).
-        static DateTime deckUpSince = DateTime.MinValue, deckLastUp = DateTime.MinValue, deckGoneAt = DateTime.MinValue;
+        // W10-B: the rules and their state live in deckwatch.cs (DeckExit) so the quiet window is tested on its own; while deck-build.lock
+        // is fresh (the add-on update, deck-refresh) one line says so and the exits/returns are not logged. DECK RESTARTING still shows.
+        static readonly DeckExit deckExit = new DeckExit();
         static volatile bool deckDown;
         public static bool DeckDown { get { return deckDown; } }
         public static string DeckDownJson() { return deckDown ? "{\"down\":true}" : "null"; }
         static void DeckExitWatch(bool up, DateTime now)
         {
             bool own = deckWork != 0;
-            if (up)
-            {
-                if (deckGoneAt != DateTime.MinValue && !own) Note(DeckWatch.BackLine((now - deckGoneAt).TotalSeconds));
-                if (deckUpSince == DateTime.MinValue || deckGoneAt != DateTime.MinValue) deckUpSince = now;
-                deckGoneAt = DateTime.MinValue; deckLastUp = now;
-            }
-            else if (deckGoneAt == DateTime.MinValue)
-            {
-                deckGoneAt = now;
-                if (!own && File.Exists(@"C:\Program Files\Elgato\StreamDeck\StreamDeck.exe")) Note(DeckWatch.GoneLine(deckLastUp, deckUpSince));
-            }
+            string line = deckExit.Step(up, now, own, DeckQuiet(), up || File.Exists(@"C:\Program Files\Elgato\StreamDeck\StreamDeck.exe"));
+            if (line != null) Note(line);
             bool was = deckDown;
-            deckDown = DeckWatch.ShowDown(up, deckGoneAt == DateTime.MinValue ? 0 : (now - deckGoneAt).TotalSeconds, own);
+            deckDown = DeckWatch.ShowDown(up, deckExit.GoneAt == DateTime.MinValue ? 0 : (now - deckExit.GoneAt).TotalSeconds, own);
             if (was != deckDown) StateBuilder.Changed("deckDown");
+        }
+        static string DeckQuiet()
+        {
+            if (!DeckBuilding()) return null;
+            string t = ""; try { t = File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "deck-build.lock")); } catch { }
+            return DeckWatch.QuietLine(true, t);
         }
 
         static DateTime deckLostSince = DateTime.MinValue, lastDeckRestart = DateTime.MinValue, lastTickAt = DateTime.MinValue;
