@@ -41,5 +41,12 @@ Check 'a track with no map file gets iRacing''s drawing first' ($src -match 'jso
 Check 'clean laps still replace the drawing (builder only keeps source ibt)' ($src -match 'have\.Contains\("\\"source\\":\\"ibt\\""\)')
 # (D2 2026-12-03: the wind-arrow check went with the old HOME, v2\ui.js; no page draws a wind arrow now)
 Check 'no top-screen page draws a wind arrow (the old HOME''s went with v2\ui.js, D2)' (-not (Test-Path (Join-Path $root 'dash\www\v2\ui.js')) -and -not (((Get-ChildItem (Join-Path $root 'dash\www') -Recurse -Include *.js | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join ' ') -match 'windArrow|wind-arrow'))
+# 2026-12-04 lead (pass 10): the Charlotte Roval AI race had no map. The app's map.js asked /trackmap without the track's name and the
+# server's Json.Str threw on the null inside the drawing writer, so every track without a telemetry map had no map since D2.
+$mapJs = [IO.File]::ReadAllText((Join-Path $root 'dash\www\app\lib\map.js'))
+$raceJs = [IO.File]::ReadAllText((Join-Path $root 'dash\www\app\pages\race.js'))
+Check 'Json.Str takes a null (a /trackmap with no name must not throw)' ($src -match 'public static string Str\(string s\)\s*\{\s*if \(s == null\) s = "";')
+Check 'the app''s map.js sends the track name with /trackmap when it has one' ($mapJs -match "\(st\.name \? '&name=' \+ encodeURIComponent\(st\.name\) : ''\)" -and $mapJs -match "name: o\.name \|\| ''")
+Check 'the race page hands the map the track''s display name' ($raceJs -match "name: wi\.TrackDisplayName \|\| wi\.TrackName \|\| ''")
 "$pass passed, $fail failed."
 if ($fail -gt 0) { exit 1 }

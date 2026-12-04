@@ -497,7 +497,7 @@ function sectorList(a) { return Array.isArray(a) ? a.filter(fin).map(v => ((v % 
 async function load(key) {
   let data = null;
   try {
-    const r = await fetch('/trackmap?key=' + encodeURIComponent(st.key) + '&id=' + encodeURIComponent(st.id), { cache: 'no-store' });
+    const r = await fetch('/trackmap?key=' + encodeURIComponent(st.key) + '&id=' + encodeURIComponent(st.id) + (st.name ? '&name=' + encodeURIComponent(st.name) : ''), { cache: 'no-store' });
     if (r.status === 200) data = await r.json();
   } catch (e) { data = null; }           // irdash restarting: the one retry covers it
   if (!st || st.token !== key) return;
@@ -525,7 +525,7 @@ const TrackMapView = {
     word.style.cssText = 'position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:var(--t-body);color:var(--muted)';
     if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
     el.append(cv, word);
-    st = { el, cv, word, key: o.key || '', id: o.id != null ? String(o.id) : '', size: o.size, pad: o.pad, pts: null, pit: null, pitScr: null, source: '', view: null,
+    st = { el, cv, word, key: o.key || '', id: o.id != null ? String(o.id) : '', name: o.name || '', size: o.size, pad: o.pad, pts: null, pit: null, pitScr: null, source: '', view: null,
       layer: document.createElement('canvas'), paint: document.createElement('canvas'), layerDirty: true, paintDirty: true, sectorList: sectorList(o.sectors),
       gain: null, markList: [], carList: [], drawnList: [], glide: new Map(), spots: {}, cur: NaN, raf: 0, timer: 0, tries: 0, status: 'loading', frames: 0, token: {}, col: {}, dk: 1 };
     for (const k of Object.keys(TOKENS)) st.col[k] = tokOr(k);

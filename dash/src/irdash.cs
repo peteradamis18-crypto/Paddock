@@ -215,6 +215,7 @@ namespace IRDash
     {
         public static string Str(string s)
         {
+            if (s == null) s = "";   // 2026-12-04 lead: a null (a /trackmap with no name) threw here inside the map writer, so a track with no telemetry map had no map at all
             StringBuilder sb = new StringBuilder(s.Length + 16);
             sb.Append('"');
             foreach (char c in s)

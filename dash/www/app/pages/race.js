@@ -463,7 +463,7 @@
         R.mapKey = key;
         var st = (s.SplitTimeInfo && s.SplitTimeInfo.Sectors) || [], starts = [];
         for (var q = 0; q < st.length; q++) { var x = parseFloat(st[q].SectorStartPct); if (isFinite(x)) starts.push(x); }
-        M.mount($('cMap'), { key: key, id: String(wi.TrackID || ''), size: { w: 912, h: 336 }, pad: 24, sectors: starts });
+        M.mount($('cMap'), { key: key, id: String(wi.TrackID || ''), name: wi.TrackDisplayName || wi.TrackName || '', size: { w: 912, h: 336 }, pad: 24, sectors: starts });
       }
       var v = R.v, pct = (v && v.CarIdxLapDistPct) || [], lapA = (v && v.CarIdxLap) || [], onPit = (v && v.CarIdxOnPitRoad) || [], me = R.meIdx();
       var rel = arr(r && r.rel), near = {}, k = -1, list = [], multi = R.multi(r), laps = R.laps || {};
