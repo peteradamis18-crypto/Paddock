@@ -47,6 +47,7 @@ class Driver {
       case "ahead": Console.WriteLine(DeckRules.RaceAhead(S(a[1]).Length == 0 ? new string[0] : a[1].Split('|'), int.Parse(a[2]))); break;
       case "totherace": Console.WriteLine(DeckRules.ToTheRacePlan(B(a[1]), B(a[2]), a.Length > 3 && B(a[3]))); break;
       case "chain": { int h; string p = DeckRules.ChainPlan(a[1].Split('|'), int.Parse(a[2]), B(a[3]), out h); Console.WriteLine(p + " " + h); break; }
+      case "chainend": { int h; string p = DeckRules.ChainPlan(a[1].Split('|'), int.Parse(a[2]), B(a[3]), out h); Console.WriteLine("[" + DeckRules.ChainEndWords(p, h) + "]"); break; }
       case "bar": Console.WriteLine(DeckRules.BarReady(B(a[1]), B(a[2]), B(a[3]), int.Parse(a[4]), int.Parse(a[5]))); break;
       case "drive": Console.WriteLine(DeckRules.DriveReady(int.Parse(a[1]), int.Parse(a[2]), int.Parse(a[3]))); break;
     }
@@ -131,6 +132,10 @@ Check 'START chain: 3 hops - practice, practice, qualify, race (RaceHopsMax)' ((
 Check 'START chain: 4 hops is further than the RACE key goes -> stays (far)' ((Rule chain '0:Practice|1:Practice|2:Warmup|3:Open Qualify|4:Race' 0 0) -eq 'far 4')
 Check 'START chain: no race in the event -> stays (none)' ((Rule chain '0:Practice|1:Open Qualify' 0 0) -eq 'none 0')
 Check 'START chain: PRACTICE FIRST on -> stays in practice whatever comes' ((Rule chain '0:Practice|1:Race' 0 1) -eq 'practice 0')
+# W9-A: a chain that finds no race is never silent: its words in numbers and labels (none, far); a chain that goes on has none
+Check 'START chain end: no race -> NO RACE IN THIS EVENT' ((Rule chainend '0:Practice|1:Open Qualify' 0 0) -eq '[NO RACE IN THIS EVENT]')
+Check 'START chain end: 4 sessions before the race -> RACE 4 SESSIONS AWAY' ((Rule chainend '0:Practice|1:Practice|2:Warmup|3:Open Qualify|4:Race' 0 0) -eq '[RACE 4 SESSIONS AWAY]')
+Check 'START chain end: skip, race and PRACTICE FIRST say nothing here' ((Rule chainend '0:Practice|1:Race' 0 0) -eq '[]' -and (Rule chainend '0:Race' 0 0) -eq '[]' -and (Rule chainend '0:Practice|1:Race' 0 1) -eq '[]')
 # O1: RESTART / SKIP click the session bar only when it is ready (args: coloured barVisible glyphLit stableMs waitedMs)
 Check 'O1 bar: the coloured button showing -> click at once' ((Rule bar 1 0 0 0 0) -eq 'click')
 Check 'O1 bar: the bar up, the Prev glyph lit and steady for 1 s -> click (the log: 47 of 47 clicks found no coloured button)' ((Rule bar 0 1 1 1000 1200) -eq 'click')

@@ -178,7 +178,7 @@ try {
   }
   $words += @([regex]::Matches((Body $td 'static string AiStopWords('), 'return "([^"]+)"') | ForEach-Object { $_.Groups[1].Value })
   foreach ($t in @($dash, $ail)) { $words += @([regex]::Matches($t, 'KeyMsg\.Set\([^,]+, "([^"]+)"') | ForEach-Object { $_.Groups[1].Value }) }
-  $ok = @('PC', 'AC', 'AI', 'MB', 'GB', 'KB', 'OK', 'UI', 'TV', 'FFB', 'SDK', 'IR', 'NEXT', 'L', 'CAR STOPPING')   # not keys: units and short names; S2: RESTART's CAR STOPPING is a state, like RESTARTING and GETTING IN
+  $ok = @('PC', 'AC', 'AI', 'MB', 'GB', 'KB', 'OK', 'UI', 'TV', 'FFB', 'SDK', 'IR', 'NEXT', 'L', 'CAR STOPPING', 'IRACING APP PAUSED')   # not keys: units and short names; S2: RESTART's CAR STOPPING is a state, like RESTARTING and GETTING IN; W9-A: IRACING APP PAUSED is the app's state (AiStopWords)
   $bad = @()
   foreach ($w in $words) {
     foreach ($x in [regex]::Matches($w, '\b[A-Z][A-Z0-9]+(?: [A-Z][A-Z0-9]+)*\b')) {

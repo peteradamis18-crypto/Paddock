@@ -176,6 +176,76 @@ Check 'irdash: /api/do airace again runs irdeck --key ai-race airace again, wait
 $dg = $assembly.GetType('IRDeck.DeckGuard', $true).GetMethod('KidsBlocks', [Reflection.BindingFlags]'Public,NonPublic,Static')
 Check 'kids mode blocks airace again like ailevel start (and not other airace words)' ($dg.Invoke($null, @('airace', 'again')) -and $dg.Invoke($null, @('ailevel', 'start')) -and -not $dg.Invoke($null, @('airace', 'start')))
 
+Section '11. W9-A: never press into a paused app, no stale stop word, no silent chain end (airace clock / record / chain --fake, no sim, no clicks)'
+$env:PADDOCK_TEST = '1'; $env:PADDOCK_KEYMSG_OFF = '1'
+function Clock { $o = & $assemblyPath airace clock @args 2>&1 | ForEach-Object { "$_" }; [pscustomobject]@{ rc = $LASTEXITCODE; out = ($o -join "`n") } }
+$r = Clock --fake '10:01:22 AM' --now '10:01:22 AM'
+Check "the app clock on the second: 0 s behind, live ($($r.out -replace '\n', ' | '))" ($r.rc -eq 0 -and $r.out -match '0 s behind - live' -and $r.out -match 'app tree: live \(clock 10:01:22 AM\)')
+$r = Clock --fake '10:01:18 AM' --now '10:01:22 AM'
+Check 'the app clock 4 s behind: live (within 5 s)' ($r.out -match '4 s behind - live')
+$r = Clock --fake '10:01:16 AM' --now '10:01:22 AM'
+Check 'the app clock 6 s behind: stale' ($r.out -match '6 s behind - stale')
+$r = Clock --fake '9:53:23 AM' --now '10:01:23 AM'
+Check "the 09:53 shape (clock 9:53:23 AM at 10:01:23): 480 s behind, stale, the --dry line names both ($($r.out -replace '\n', ' | '))" ($r.out -match '480 s behind - stale' -and $r.out -match 'app tree: stale \(clock 9:53:23 AM, 480 s behind\)')
+$r = Clock --fake '11:59:58 PM' --now '12:00:01 AM'
+Check 'across midnight (11:59:58 PM vs 12:00:01 AM): 3 s behind, live' ($r.out -match '3 s behind - live')
+$r = Clock --fake '12:59:59 PM' --now '1:00:02 PM'
+Check 'across the 12-hour edge (12:59:59 PM vs 1:00:02 PM): 3 s behind, live' ($r.out -match '3 s behind - live')
+$r = Clock --fake '10:01:24 AM' --now '10:01:22 AM'
+Check 'a clock 2 s ahead reads 0 s behind, live' ($r.out -match '0 s behind - live')
+$r = Clock --fake 'Loading' --now '10:01:22 AM'
+Check 'unreadable words: no clock (treated as live), the --dry line says no clock' ($r.rc -eq 0 -and $r.out -match 'unreadable - no clock \(treated as live\)' -and $r.out -match 'app tree: no clock')
+$r = Clock
+Check 'airace clock without --fake or --fixture refuses (START reads the app itself)' ($r.rc -eq 1)
+$noon = [DateTime]::Today.AddHours(12).AddSeconds(5)
+Check 'AiClockBehindSec: 12:00:00 PM at 12:00:05 = 5; 13:00 style or words = -1' ((Prod 'AiClockBehindSec' @('12:00:00 PM', $noon)) -eq 5 -and (Prod 'AiClockBehindSec' @('13:00:00 PM', $noon)) -eq -1 -and (Prod 'AiClockBehindSec' @('soon', $noon)) -eq -1)
+# the elements dumps: the 2026-11 wizard page and the 2026-12-04 chooser carry the app clock (Group + Text); the modal-only car dump does not
+$wizDump = [string](Get-Content (Join-Path $fx 'ai-newrace-elements-090429.txt') -Raw)
+$carDump = [string](Get-Content (Join-Path $fx 'ai-newrace-elements-090429-car.txt') -Raw)
+Check "AiClockText finds the clock in the wizard page dump ($(Prod 'AiFixtureClock' @($wizDump)))" ((Prod 'AiFixtureClock' @($wizDump)) -eq '9:04:35 AM')
+Check "AiClockText finds the clock in the chooser dump ($(Prod 'AiFixtureClock' @($cho)))" ((Prod 'AiFixtureClock' @($cho)) -eq '3:19:37 AM')
+Check 'AiClockText finds no clock in the car-step dump (the wizard alone, no top bar)' ($null -eq (Prod 'AiFixtureClock' @($carDump)))
+$r = Clock --fixture (Join-Path $fx 'ai-newrace-elements-090429-car.txt') --now '10:01:22 AM'
+Check 'a dump with no clock: no clock element, treated as live' ($r.out -match 'no clock element' -and $r.out -match 'app tree: no clock')
+$r = Clock --fixture (Join-Path $fx 'ai-chooser-20261204.txt') --now '3:27:37 AM'
+Check 'the chooser dump read 8 minutes later: 480 s behind, stale' ($r.out -match "clock element '3:19:37 AM'" -and $r.out -match '480 s behind - stale')
+Check 'the stop words: IRACING APP PAUSED (J1 short, on the key and HOME''s failed phase)' ((Prod 'AiStopWords' @('APP PAUSED', 'the iRacing app is paused: its clock is 480 s behind')) -eq 'IRACING APP PAUSED')
+$src = Get-Content (Join-Path $PSScriptRoot '..\src\testdrive.cs') -Raw
+$startB = [regex]::Match($src, '(?s)static int CmdAiraceStart\(bool dry\).*?\r?\n        \}').Value
+$againB = [regex]::Match($src, '(?s)static int CmdAiraceAgain\(bool dry\).*?\r?\n        \}').Value
+Check 'START: the live check right after the window is found, before the Update window''s Close or any other press; stale -> AiStop APP PAUSED' ($startB -match '(?s)AutomationElement window = FindUiWindow\(\);.*?if \(!AiAwaitLive\(window, out pausedWhy\)\) return AiStop\("APP PAUSED", pausedWhy, window\);\s*(//[^\r\n]*)?\s*if \(AiDismissUpdater\(window\)\)')
+Check 'AGAIN: the same live check before its first press' ($againB -match '(?s)AutomationElement window = FindUiWindow\(\);.*?if \(!AiAwaitLive\(window, out pausedWhy\)\) return AiStop\("APP PAUSED", pausedWhy, window\);\s*(//[^\r\n]*)?\s*if \(AiDismissUpdater\(window\)\)')
+Check 'the stale tree gets 10 s, polled every 500 ms' ($src -match 'const int AiClockWaitMs = 10000;' -and $src -match 'WaitFor\(delegate \{ return AiTreeLive\(window, out w\); \}, AiClockWaitMs, 500, "APP PAUSED", "app clock"\)' -and $src -match 'const int AiClockLiveSec = 5;')
+Check 'no clock in the tree is logged once and is not a stop' ($src -match 'if \(!aiNoClockLogged\) \{ aiNoClockLogged = true; Log\("airace: no app clock in the tree"\); \}' -and $src -match 'why = "the iRacing app is paused: its clock is " \+ behind \+ " s behind";')
+$waits = @('AI Single Player page did not appear', 'Single Race choices did not appear', 'Single Race choices did not appear after Back', 'Last Settings showed no Summary', 'AI Racing wizard changed', 'Continue missing', 'Summary did not show the chosen car and track')
+$plain = @($waits | Where-Object { $src -match ('AiStop\("UI CHANGED", "' + [regex]::Escape($_) + '"') })
+Check "the chooser, Summary, wizard and Single Race waits check the app first (AiStopWaited: a stale tree is APP PAUSED, never UI CHANGED); still plain: $($plain -join '; ')" ($plain.Count -eq 0 -and ([regex]::Matches($src, 'return AiStopWaited\(')).Count -ge 9 -and $src -match 'if \(!AiTreeLive\(window, out why\)\) return AiStop\("APP PAUSED", why')
+$clean = [regex]::Match($src, '(?s)static void AiCleanup\(AutomationElement window\)\s*\{.*?AiCloseErrorDialog\(window\);').Value
+Check 'cleanup presses nothing in a paused app (checked before its first press)' ($clean -match 'if \(!AiTreeLive\(window, out paused\)\) \{ Log\("airace: cleanup skipped, the app is paused"\); return; \}')
+Check 'start --dry prints the app tree line (read only)' ($startB -match '(?s)if \(dry\)\s*\{.*?AiTreeLine\(AiClockText\(AiElements\(dw\)\), DateTime\.Now\).*?return 0;')
+# item 3: the stop word file is cleared when START or AGAIN begins (not --dry, not --rehearse) and when the weekend reaches its car
+$aiSt = Join-Path (Split-Path -Parent $assemblyPath) 'mydrive\ai-status.txt'
+function Plant { $null = New-Item -ItemType Directory -Force (Split-Path -Parent $aiSt); [IO.File]::WriteAllText($aiSt, 'UI CHANGED') }
+Plant; $r = Ird airace record --fake done --car 'Toyota GR86' --track 'Lime Rock Park'
+Check "an hours-old UI CHANGED is gone once the weekend reaches its car (AiDone) (rc $($r.rc))" ($r.rc -eq 0 -and -not (Test-Path $aiSt))
+Plant; $r = Ird airace record --fake rehearse --car 'Toyota GR86' --track 'Lime Rock Park'
+Check 'a rehearsal leaves the file alone (it never wrote one)' ((Test-Path $aiSt) -and [IO.File]::ReadAllText($aiSt) -eq 'UI CHANGED')
+Check 'START clears it after --dry and not for --rehearse; AGAIN after its --dry; AiDone after the rehearsal check' ($startB -match '(?s)if \(dry\)\s*\{.*?return 0;\s*\}\s*if \(!aiRehearse\) MdClearAiStatus\(\);' -and $againB -match '(?s)if \(dry\) return 0;\s*MarkStart\("airace again"\);[^\r\n]*\r?\n\s*MdClearAiStatus\(\);' -and $src -match '(?s)static void AiDone\(MdCombo combo\)\s*\{\s*if \(aiRehearse\) return;\s*MdClearAiStatus\(\);')
+Check 'irdeck writes the stop word where irdash reads it and MdClearAiStatus clears it (<root>\mydrive, also from a key copy)' ($src -match 'static string AiStatusPath \{ get \{ return MdPath\("ai-status\.txt"\); \} \}')
+# item 4: the chain end that finds no race says so (phase failed, amber) and still remembers the weekend
+NoRecord; Plant
+$r = Ird airace chain --fake '1:practice,2:qualify' 1 0 0 --car 'Toyota GR86' --track 'Lime Rock Park'; $s = StIni
+Check "no race in the event: phase failed, NO RACE IN THIS EVENT, said amber; AGAIN remembers the weekend; the old stop word is gone ($($s['msg']))" ($r.rc -eq 0 -and $s['phase'] -eq 'failed' -and $s['msg'] -eq 'NO RACE IN THIS EVENT' -and $r.out -match 'says NO RACE IN THIS EVENT \(amber, no beep\)' -and $s['lastAiCar'] -eq 'Toyota GR86' -and $s['lastAiTrack'] -eq 'Lime Rock Park' -and -not (Test-Path $aiSt))
+NoRecord
+$r = Ird airace chain --fake '1:practice,2:practice,3:practice,4:qualify,5:race' 1 0 0 --car 'Toyota GR86' --track 'Road America'; $s = StIni
+Check "the race 4 sessions away (more than the 3 skips): phase failed, RACE 4 SESSIONS AWAY, recorded ($($s['msg']))" ($r.rc -eq 0 -and $s['phase'] -eq 'failed' -and $s['msg'] -eq 'RACE 4 SESSIONS AWAY' -and $s['lastAiTrack'] -eq 'Road America' -and [long]$s['phaseAt'] -ge [long]$s['lastAiAt'])
+$r = Ird airace chain --fake '1:practice,2:qualify,3:race' 1 0
+Check 'a chain that goes on is unchanged (2 skips, no end words)' ($r.out -match '2 skips, then the race car' -and $r.out -notmatch 'phase failed')
+$tr = [regex]::Match($src, '(?s)static int AiToTheRace\(MdCombo combo\).*?\r?\n        \}').Value
+$ce = [regex]::Match($src, '(?s)static void AiChainEnd\(.*?\r?\n        \}').Value
+Check 'AiToTheRace: none and far go to AiChainEnd (record, failed words, SayNo with no beep), never AiDone alone' ($tr -match 'if \(plan == "none" \|\| plan == "far"\) \{ AiChainEnd\(combo, plan, hops\); return 0; \}' -and $ce -match '(?s)AiDone\(combo\);.*?MdPhase\("failed", end\);.*?NoBeep = true; try \{ SayNo\(end\); \}')
+NoRecord; if (Test-Path $aiSt) { Remove-Item $aiSt -Force }
+
 Section '6. live UI (lead only)'
 '  live: lead runs airace start with Assert-RigFree -NeedAway; this test performs no clicks'
 "SUMMARY: $pass ok, $fail FAIL"
