@@ -156,7 +156,9 @@
     },
     isRace: function (r) { var t = R.sessType(r); if (!t) return true; var n = F.sessionName(t); return n === 'Race' || n === 'AI race'; },
     timeLeft: function (r, fresh) {
-      var ok = function (t) { return num(t) && t >= 0 && t < 7 * 86400; }, v = R.v;   // iRacing says 604800 (a week) for "unlimited"
+      // iRacing says 604800 (a week) for "unlimited" and a day or more (1438 MIN in an AI race's qualifying) for a no-limit session:
+      // over 12 hours is no time at all
+      var ok = function (t) { return num(t) && t >= 0 && t < 12 * 3600; }, v = R.v;
       if (fresh && v && ok(v.SessionTimeRemain)) return v.SessionTimeRemain;
       return r && ok(r.timeLeft) ? r.timeLeft : null;
     },
@@ -272,8 +274,10 @@
             if (r && num(r.toGo) && r.toGo >= 0) h += '<span class="sep"> · </span><span class="tg">~' + Math.round(r.toGo) + '</span> <span class="k">TO GO</span>';
           }
         } else {
-          var t2 = R.timeLeft(r, fresh);
+          // no time left to say (a no-limit session): the lap count when the session has one, else the session word alone (W12-F)
+          var t2 = R.timeLeft(r, fresh), lps = r && num(r.laps) && r.laps > 0 ? r.laps : 0;
           h = '<span class="k">' + esc(F.sessionName(R.sessType(r)).toUpperCase()) + '</span>' + (t2 !== null ? '<span class="sep"> · </span>' + leftHtml(t2) : '');
+          if (t2 === null && lps && num(ln) && ln > 0) h += '<span class="sep"> · </span><span class="k">LAP</span> <b>' + Math.min(ln, lps) + '</b><span class="of">/' + lps + '</span>';
         }
       }
       // a new flag: the strip takes its colour and its name for 2 s (the light box and the edge glow carry it after that)
@@ -560,6 +564,7 @@
         h += '</div>';
       } else {
         var clk = fresh && v && num(v.LapCurrentLapTime) && v.LapCurrentLapTime >= 0 ? v.LapCurrentLapTime : lp && num(lp.cur) ? lp.cur : null;
+        if (clk !== null && clk <= 0) clk = null;     // no lap is being timed (the 0.0 of a qualifying that has not started one): the dash
         h += '<div class="sc clk"><b class="sv">' + F.lapClock(clk) + '</b></div>';
       }
       put($('dSec'), h, 'innerHTML');

@@ -3,7 +3,7 @@
 # or 404 for the "no outline" case. Every request is counted.
 #   1. the outline from the fixture answer, one fetch and no polling   2. colour(): gains green, losses red, zero ink (pixels)
 #   3. marks 1-3 at the right places   4. the cursor moves   5. cars, Peter in gold   6. no outline: one retry after 5 s, then
-#   "Map not available", nothing after that   7. unmount   8. idle: nothing drawn, no polling
+#   NO MAP, nothing after that   7. unmount   8. idle: nothing drawn, no polling
 #   9. (1000x R3) the race screen's 912 x 336 map at Okayama with a 24-car field: sector ticks, a number on every dot (read back from
 #      the pixels and from Map.drawn), no two overlapping, nothing clipped, Peter gold 44 px, ahead/behind rings, off-track yellow
 #      outline, lap outline (red up / blue down, class fill kept), tabular digits, pit cars on the pit lane and dimmed
@@ -223,7 +223,7 @@ try {
   T.ok('6. the one retry comes after 5 s', __req.length === 2, __req.length);
   await T.wait(300);
   const w = document.querySelector('#m .map-word');
-  T.ok('6. then the plain words "Map not available"', TrackMap.status === 'missing' && w && !w.hidden && w.textContent === 'Map not available');
+  T.ok('6. then the label NO MAP', TrackMap.status === 'missing' && w && !w.hidden && w.textContent === 'NO MAP');
   T.ok('6. the words are 24 px or bigger', parseFloat(getComputedStyle(w).fontSize) >= 24);
   T.ok('6. no invented track is drawn', T.around([350, 350], 340, p => p[0] > 30) === 0);
   await T.wait(6000);
