@@ -10,18 +10,28 @@
 /* the map: W4-2's Map draws into this box */
 .rl .rl-map { grid-column: 1; grid-row: 1; position: relative; min-height: 0; overflow: hidden; }
 
-/* the lap buttons (.lap-btn; a chip is a status, S1/I15): two rows, THIS LAP and REFERENCE; the chosen one has a gold edge, the best lap's time is purple */
+/* the lap buttons (.lap-btn; a chip is a status, S1/I15): THIS LAP (8 at most, P4) and the one REFERENCE chip; the chosen one has an ink edge, the best lap green */
 .rl .rl-top { grid-column: 2; grid-row: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .rl .rl-pick .row { display: flex; align-items: center; gap: 12px; height: 80px; }
 .rl .rl-pick .lbl { flex: 0 0 160px; font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); color: var(--ink-3); }
-.rl .rl-pick .laps { flex: 1; min-width: 0; display: flex; gap: 16px; overflow: hidden; }
+.rl .rl-pick .laps { flex: 1; min-width: 0; display: flex; gap: 12px; overflow: hidden; }
 .rl .lap-btn { flex: 0 0 auto; min-width: 108px; height: 72px; padding: 0 12px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center;
   border: 2px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); font-size: var(--t-body); line-height: 1.15; }
 .rl .lap-btn .c-n { font-weight: 600; letter-spacing: var(--track); }
 .rl .lap-btn .c-t { color: var(--ink); }
 .rl .lap-btn.dim { color: var(--ink-3); border-color: transparent; background: none; }
 .rl .lap-btn.dim .c-t { color: var(--ink-3); }
-.rl .lap-btn.best .c-t { color: var(--timing-purple); }
+/* P4 (findings-pass-4 item 9): his best lap in --timing-green (his own best; purple is the fastest of anyone) */
+.rl .lap-btn.best .c-t { color: var(--timing-green); }
+/* P4 (item 8): ◀ 1-4 / 17-40 ▶ at the strip's ends (the laps that do not fit; a press pages the strip) */
+.rl .lap-btn.pg { flex-direction: row; align-items: center; justify-content: center; min-width: 0; padding: 0 14px; font-weight: 600; letter-spacing: var(--track);
+  color: var(--ink-3); border-color: transparent; background: none; white-space: nowrap; }
+/* the REFERENCE chip: VS LAP 9 over its time, the mode (BEST / PREV / FIELD) beside them */
+.rl .lap-btn.ref { display: grid; grid-template-columns: auto auto; grid-template-rows: auto auto; column-gap: 20px; align-content: center; }
+.rl .lap-btn.ref .c-n { grid-column: 1; grid-row: 1; }
+.rl .lap-btn.ref .c-t { grid-column: 1; grid-row: 2; }
+.rl .lap-btn.ref .c-m { grid-column: 2; grid-row: 1 / span 2; align-self: center; font-weight: 600; letter-spacing: var(--track); color: var(--ink-3); }
+.rl .lap-btn.ref.none { color: var(--ink-3); }
 /* P3 (findings-pass-3 item 7): the chosen chip in a 3 px --ink frame (gold is the one button only) */
 .rl .lap-btn.on { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
 .rl .lap-btn:hover:not(:disabled), .rl .lap-btn:focus-visible { border-color: var(--ink); }

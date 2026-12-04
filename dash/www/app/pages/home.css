@@ -42,6 +42,9 @@
 .home .mr:active { transition: none; background: var(--raise); }
 .home .mr .res { display: flex; align-items: baseline; gap: 14px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .home .mr .pos { font-size: var(--t-title); line-height: 1; font-weight: 600; color: var(--ink); }
+/* P4 (findings-pass-4 item 10): a practice leads with its best clean lap (56 px --ink), PRACTICE · 5 LAPS beside it (24 px --ink-3) */
+.home .mr .lapt { font-size: var(--t-title); line-height: 1; font-weight: 600; color: var(--ink); }
+.home .mr .pl { font-size: var(--t-body); line-height: 1.2; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; color: var(--ink-3); }
 .home .mr .kind { font-size: var(--t-read); line-height: 1.2; font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; color: var(--ink); }
 .home .mr .of, .home .mr .up, .home .mr .down, .home .mr .same { font-size: var(--t-read); line-height: 1; }
 .home .mr .of { color: var(--ink-2); margin-left: -8px; }
@@ -81,7 +84,8 @@
 .home .rig .fix { flex: none; min-height: 72px; }      /* a target from the seat: 72 px (ergonomics.md 23) */
 .home .rig .one { flex: none; min-width: 240px; max-width: 760px; height: 96px; display: flex; flex-direction: column; justify-content: center;
   align-items: center; padding: 0 32px; font-size: var(--t-read); line-height: 1.1; }
-.home .rig .one span { font-size: var(--t-body); font-weight: 400; letter-spacing: 0; text-transform: none; white-space: nowrap; text-align: center; line-height: 1.2; }
+/* P4 (findings-pass-4 item 14): the sub line in caps too (PRACTICE · GR86 · LIME ROCK) */
+.home .rig .one span { font-size: var(--t-body); font-weight: 400; letter-spacing: var(--track); text-transform: uppercase; white-space: nowrap; text-align: center; line-height: 1.2; }
 .home .rig .one.busy { cursor: default; }
 /* H1 a DRIVE that failed: the step in red beside the button, which says RETRY */
 .home .rig .fail { flex: none; font-size: var(--t-read); line-height: 1.2; font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; color: var(--loss); white-space: nowrap; }

@@ -1,0 +1,6 @@
+{"ready":true,"now":1796400000000,"status":{"state":"done"},
+ "last":{"file":"toyotagr86_limerock 2019 gp 2026-12-03 20-13-55.ibt","ts":1796346835000,"dur":1268,"secs":1180,"track":"Lime Rock Park","config":"Grand Prix","car":"Toyota GR86","type":"Race","avg":104.1,"low1":91,"worst":78.2,
+  "freeze":null,"verdict":"smooth","gpu":52,"cpu":38,"text":"No freezes in your last race (avg 104 fps): Lime Rock Park, 3 Dec 20:13. Smooth.","places":[]},
+ "sessions":[{"file":"mx5 mx52016_virginia 2022 north 2026-12-03 20-54-41.ibt","ts":1796349281000,"dur":213,"secs":200,"track":"Virginia International Raceway","type":"Race","avg":118},
+  {"file":"toyotagr86_limerock 2019 gp 2026-12-03 20-13-55.ibt","ts":1796346835000,"dur":1268,"secs":1180,"track":"Lime Rock Park","type":"Race","avg":104.1}],
+ "summary":"No freezes in your last race (avg 104 fps): Lime Rock Park, 3 Dec 20:13. Smooth."}

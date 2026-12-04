@@ -5,6 +5,8 @@
 #   2. a 2-lap try after the race: still the race (3 laps or more from the 24 h before the newest wins)
 #   3. a 2-lap try two days later: the try;  4. only restarts: the newest with a lap;  5. a newer file not worked out: pending;  6. empty
 #   7. perf: LastRow and LastSession pass over reports under 180 s
+#   8. P4 (findings-pass-4 item 2): the 20:54 report ran 213 s: LastRow follows Review.Last (the 20:13 race); a Race row with <= 1 lap
+#      does not count
 #   8. source: LastJob builds what Last picks; the engine never takes lap 1 as the subject when a flying lap has a trace
 # A throw-away exe built from dash\src (the build.ps1 list) + tests\review-last-main.cs. Nothing touches irdash, any app or telemetry.
 #   powershell -ExecutionPolicy Bypass -File tests\review-last-test.ps1
@@ -53,6 +55,7 @@ try {
   ok '8. the corner table''s defs are labels, never sentences' ($rs.Contains('"defs\":{\"brakeM\":\"BRAKE POINT\"') -and -not $rs.Contains('metres from the line\"'))
   $ps = Get-Content (Join-Path $root 'dash\src\perf.cs') -Raw
   ok '8. perf: both last pickers use Counts (180 s)' ($ps.Contains('if (PerfJson.Counts(r)) return r;') -and $ps.Contains('if (Counts(rows[i])) return rows[i];') -and $ps.Contains('LastMinDur = 180'))
+  ok '8. P4: RIG''s LAST RACE asks Review.Last first (one definition of "last"); Counts drops a Race row with one lap or none' ($ps.Contains('string f = Review.Last(out pending);') -and $ps.Contains('if (laps >= 0 && laps <= 1) return false;'))
 } catch { ok 'the test ran' $false $_.Exception.Message }
 finally { Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue }
 "review-last: $script:pass ok, $script:fail FAIL"

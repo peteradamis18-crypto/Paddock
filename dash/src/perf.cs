@@ -1901,19 +1901,45 @@ namespace IRDash
     // ---------------- the JSON the page reads ----------------
     static class PerfJson
     {
-        // newest session worth a card (a real drive)
+        // newest session worth a card (a real drive).
+        // P4 (findings-pass-4 item 2): one definition of "last": the drive REVIEW opens (Review.Last) when it has a report, else the
+        // newest that counts. 3 Dec: the 20:54 restart ran 213 s and beat the 20:13 Lime Rock race on RIG while REVIEW showed the race.
         public static PerfRow LastRow(List<PerfRow> rows)
         {
+            string pick = null;
+            try { bool pending; string f = Review.Last(out pending); if (f != null) pick = Path.GetFileName(f); } catch { }
+            if (pick != null)
+                for (int i = rows.Count - 1; i >= 0; i--)
+                    if (string.Equals(rows[i].File, pick, StringComparison.OrdinalIgnoreCase) && rows[i].Secs >= 30 && rows[i].Avg > 1) return rows[i];
             for (int i = rows.Count - 1; i >= 0; i--) if (Counts(rows[i])) return rows[i];
             return null;
         }
 
         // P3 (findings-pass-3 item 1): RIG's LAST RACE is a drive, not a restart: a session under 3 minutes (dur; the driven seconds
-        // when the length is unknown) is passed over, as is one with under a minute of driving
+        // when the length is unknown) is passed over, as is one with under a minute of driving.
+        // P4: a Race session with one lap or none in the lap store is a restart too, however long it sat on the grid (20:54: 213 s).
         public const double LastMinDur = 180;
         public static bool Counts(PerfRow r)
         {
-            return r != null && r.Secs >= 60 && r.Avg > 1 && (r.Dur > 0 ? r.Dur : r.Secs) >= LastMinDur;
+            if (r == null || r.Secs < 60 || r.Avg <= 1 || (r.Dur > 0 ? r.Dur : r.Secs) < LastMinDur) return false;
+            if ((r.Type ?? "").IndexOf("Race", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                int laps = Laps(r);
+                if (laps >= 0 && laps <= 1) return false;
+            }
+            return true;
+        }
+
+        // laps the lap store holds for the row's file; -1 = unknown (no file, or not worked out yet)
+        static int Laps(PerfRow r)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(r.File) || string.IsNullOrEmpty(TrackMaps.TelemetryDir)) return -1;
+                FileLaps fl = LapStore.Peek(Path.Combine(TrackMaps.TelemetryDir, r.File));
+                return fl == null ? -1 : fl.Laps.Count;
+            }
+            catch { return -1; }
         }
 
         static string Places(string w)

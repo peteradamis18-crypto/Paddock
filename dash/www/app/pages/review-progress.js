@@ -23,12 +23,13 @@ export function dayLabel(d) {
 }
 // 93.832 -> 1:33.832 (Fmt when it is there)
 const lap = s => (window.Fmt ? window.Fmt.lap(s) : String(s));
-// Turn names: "T5" -> "Turn 5", "T10a" -> "Turn 10a", anything else as it is ("The Esses")
+// Turn names: "T5" -> "TURN 5", "T10a" -> "TURN 10A", anything else as it is in caps ("THE ESSES"). P4 (findings-pass-4 item 4): caps
+// everywhere on REVIEW, as the card and the bar
 export function cornerName(c) {
   const l = String((c && c.label) || (c && c.n) || '');
   const m = /^T(\d+[a-z]?)$/i.exec(l);
-  if (m) return 'Turn ' + m[1];
-  return /^\d+$/.test(l) ? 'Turn ' + l : l;
+  if (m) return ('Turn ' + m[1]).toUpperCase();
+  return (/^\d+$/.test(l) ? 'Turn ' + l : l).toUpperCase();
 }
 // the sessions in date order, only those with a best lap
 export function sessionsByDate(list) {
