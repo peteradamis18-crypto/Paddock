@@ -510,3 +510,16 @@ from the first frame); on main phone 268/0 (its phone-only check now expects LOC
 confirm, OFFICIAL's key is the add-on's), copy-lint-offtrack 92/0, bom-lint 246/0. Everything in wave 7 is live: irdash, irdeck and
 the add-on from the 04:05 deploy, the pages from the repo. Open: A1's live rehearsal (display on, Peter away), the shared %TEMP%\ird
 build folder, ideas D and E for wave 8. Finder pass 6 at about 06:20.
+
+06:20 (2026-12-04) FINDER PASS 6 STARTED (sim off since 22:57 on 12-03, no drive since; meter 39 % all / 43 % Fable). Fresh live pictures
+06:19 (live-home / races / review / rig) go to the finder with the deck shots of 04:40, the race fixtures and the logs since pass 5
+(irdeck.log 13600-, irdash.log 5205-: at 05:00:17 irdash forgot three phones in one second, to be read). The finder also writes the
+designs for ideas D and E (wave 8). In parallel builder B1 (worktree) makes the per-checkout build folder <repo>\.build\ird and moves
+the five tests onto it. A1's live rehearsal still waits for its moment.
+
+06:40 (2026-12-04) B1 MERGED (ab229ed): `build-irdeck.ps1 -NoDeploy` compiles into <repo>\.build\ird (ignored), so a builder's build no
+longer replaces the lead's; airace, deck-behaviour, deck-screens, deckguard, deckpower, deckstate-line, journeys, kids, keys and
+pretend-irdash read from there. The four 2026-11 wizard dumps moved from docs/research (ignored) to tests/fixtures (d5aa788) so a fresh
+worktree passes airace. Found on the way: deckstate-line had failed one check since W1-8 (2026-11-14) because install.ps1's busy line
+took its -Stage form and no wave ran that suite; the check now accepts it (16d440b, 21/0). On main: airace 36/0, deckguard 39/0,
+deckstate-line 21/0, keys 113/0, deckpower 31/0. Pushed. Nothing deployed (build scripts and tests only). Finder pass 6 still writing.

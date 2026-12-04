@@ -370,3 +370,32 @@ worktree, and five tests load it (airace, deck-behaviour, deck-screens, deckguar
 (`<repo>\.build\ird`, ignored) with those tests following. A1's live rehearsal (`irdeck-cli airace start --rehearse`, then
 `--rehearse --car "Toyota GR86" --track "Lime Rock Park" --layout "Grand Prix"` for the wizard path) waits for a moment with the
 display on and Peter away ten minutes: with the screens off iRacing's web UI ignores most presses.
+
+## 13. Wave 8 (2026-12-04 07:00, from polish/findings-pass-6.md; three builders, paced; E follows D; live acceptance with the lead)
+
+Rules of section 5 and the section 8 preface apply (optional fields, PADDOCK_TEST=1, nothing acts on the PC, every .ps1 with a UTF-8
+BOM, tests from guard-stripped copies at BelowNormal; -NoDeploy builds now go to `<repo>\.build\ird`, B1). Decisions by the lead:
+- START does the whole AI weekend (idea D): after CmdGo puts him in the practice car it chains the RACE key's body (CmdRaceNowBody) and
+  says `done` only in the race car. Qualifying is skipped (he starts last; AI level adapts). `PRACTICE FIRST`, off by default, is the one
+  switch, on the AI RACE screen; nothing is asked.
+- HOME follows a run it did not start: any mydrive.phase newer than its step time draws the busy word, with or without H.run.
+- Damage: a switch Paddock could not read is never shown as set; the key message says `DAMAGE ?` once; the element names go to the log.
+- AGAIN · <track> (idea E) is carded after D merges, on D's code. MAIN (7,0) stays blank (a key for nothing is worse than none).
+- Item 5 (suites that use the live test hook) is noted, not carded: the hook is the design; the gallery restart it causes is the lead's to
+  look at. Idea 3 (gap by lap in REVIEW) waits for per-lap gaps in the telemetry read (wave 9).
+
+**W8-D. One press to the race car** (`src/testdrive.cs` CmdAiraceStart ~985-1000 and the damage switch ~1668, `src/irdeck.cs` only if
+CmdRaceNowBody needs a parameter, `src/keymsg.cs` rows, `src/mydrive.cs` the `practice` field, `deck-intro/plugin.html` AI RACE screen
+(PRACTICE FIRST key, the phase word under START and MAIN's AI RACE key), `deck/keyart.js` if a face is new, `dash/www/app/pages/home.js`
+pick/follow/STEP/STEP_MS only, `install.ps1` 1.15.0, USER-GUIDE lines 30, 42, 80, the tests named in findings-pass-6 idea D, tests for
+item 3): idea D in full, items 1 and 3. Opus builder.
+
+**W8-P. Pages** (`dash/www/phone/app.js`, `dash/www/app/pages/race.js` relative rows, `dash/www/app/pages/home.js` hero sub line only,
+`race.css`, the tests): item 4 (track by its name, one RACE label, no CLASS row that repeats the result), idea 1 (gap trend
+triangles on the relative, closing or opening against the last lap, nothing drawn when nothing changes), idea 2's HOME part (one line
+`GR86 · LIME ROCK · LOW · 12 CARS · 15 LAPS` from what Paddock knows: the pick and ai\level.json; a part it does not know is left out,
+never guessed). Sonnet builder.
+
+**W8-O. Logs and docs** (`src/irdeck.cs` state command, the uilist dump, `docs/USER-GUIDE.md` 250, `tests/guide-lint-test.ps1`, the
+fixture name in docs): item 6 (`state` logs only when the facts change; uilist dumps go to their own file under docs/research), item 7's
+line 250 with a guide-lint check on the timed header words, item 8's fixture naming. Sonnet builder.
