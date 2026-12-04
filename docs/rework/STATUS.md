@@ -396,3 +396,14 @@ real race; the LAPS screen tidy; PROGRESS trimmed; RIG's AC screen; DRIVE's Prac
 grey everywhere, gold only for the primary key, SOUND without device names, the Test Drive search waited for up to 6 s, add-on
 1.12.0). Their tests run on main now; R8 (the race screen's pass-3 items) is finishing; then one deploy of irdash, irdeck
 (uiwait.cs), add-on 1.12.0 and the deck pages.
+
+23:05 NEXT STEPS (for whoever picks this up, the lead's context is near its limit): (1) R8 (race screen pass 3, branch
+worktree-agent-a78b0093890731932) reports → merge → the wave-5 tests on main (the 23:01 batch refused because the lead's own
+DRIVE / RACE presses at 22:51-22:54 count as START keys for 10 minutes; it reruns from 23:05) → deploy: dash\build.ps1,
+build-irdeck.ps1 (uiwait.cs), tools\addon-update.ps1 (1.12.0, FIRST), tools\deck-refresh.ps1 → live pictures (shoot-top.ps1,
+cdp-lib pages) → STATUS. (2) A1: a live walk of iRacing's AI Single Player page with `irdeck-cli uilist` at each wizard step
+(Peter away), then the wizard's last step and the summary check in src (the 22:54 evidence above). (3) Finder pass 4 after the
+deploy, then wave 6 paced at two or three builders (the meter is at 30 % of the week, 20 points tonight; the 80 % rule in memory
+budget-pacing). (4) Owed live runs: friends-live-test's live part, mydrive-test with D5's 800 ms waits, replay-test -Live,
+vault-test after O1's check, a real race for the race screen (the watcher b1roc6wqx pictures the top screen in the next session
+that lasts past 4 minutes). (5) Tell Peter, in plain words, the section-4 list in polish/findings-pass-3.md.
