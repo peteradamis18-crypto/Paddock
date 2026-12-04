@@ -77,6 +77,12 @@ $st.ver = 11; $st.DriverInfo.Drivers = @($st.DriverInfo.Drivers | Where-Object {
 Set-Key $st 'SplitTimeInfo' $splits
 Write-Json 'session-three' $st
 $sessions['session-three'] = ($st | ConvertTo-Json -Depth 8 | ConvertFrom-Json)
+# card R7 (findings-live-2 item 5): twelve cars, the field that left 400 px of the standings empty: the first twelve of session-single
+$s12 = Read-Json 'session-single'
+$s12.ver = 13; $s12.DriverInfo.Drivers = @($s12.DriverInfo.Drivers | Where-Object { [int]$_.CarIdx -le 11 -or $_.CarIsPaceCar -eq '1' })
+Set-Key $s12 'SplitTimeInfo' $splits
+Write-Json 'session-twelve' $s12
+$sessions['session-twelve'] = ($s12 | ConvertTo-Json -Depth 8 | ConvertFrom-Json)
 # card R6: 60 cars in 4 classes (a full IMSA-style field: GTP 12, LMP2 14, GT3 20, GT4 14), Peter (CarIdx 2, #3) in GT3
 $s4 = Read-Json 'session-single'
 $first = @('Alex', 'Ben', 'Carla', 'Dan', 'Eva', 'Finn', 'Gita', 'Hugo', 'Ines', 'Jon', 'Kai', 'Lena', 'Marco', 'Nina', 'Omar', 'Paula', 'Quinn', 'Rosa', 'Sam', 'Tomas')
@@ -265,7 +271,28 @@ $specs = [ordered]@{
                           extra = @{ phase = 'green' } }
   'race-sixty'       = @{ sess = 'session-multi4'; mode = 'race'; lead = @{ '4074' = 33.91; '2523' = 32.62; '4083' = 31.24; '4088' = 29.83 }; mePos = 8; lastIsBest = $false; pb = 0.164; delta = 0.211; grid = 11; seed = 127; base = 'race-green'
                           extra = @{ phase = 'green' } }
+  # card R7: twelve cars (rows grow to 72 px), and a long race with a pit call: the irdash fields R7 adds (fuel.stops, board "stop",
+  # rel "trend"/"catch" on the cars either side of him, "recent" = his last five laps, oldest first)
+  'race-twelve'      = @{ sess = 'session-twelve'; mode = 'race'; lead = @{ '4083' = 9.31 }; mePos = 5; spread = 2; lastIsBest = $false; delta = -0.096; grid = 6; seed = 137; base = 'race-green'
+                          extra = @{ phase = 'green' } }
+  'race-pitcall'     = @{ sess = 'session-single'; mode = 'race'; lead = @{ '4083' = 18.42 }; mePos = 6; spread = 2; lastIsBest = $false; delta = 0.143; grid = 8; seed = 131; base = 'race-green'
+                          extra = @{ phase = 'green' }; post = {
+                            param($f)
+                            $w = @('orange', 'orange', 'orange', 'orange', 'green', 'green', 'green', 'green', 'green', 'red', 'red', 'red')
+                            $togo = [int]$f.toGo; while ($w.Count -lt $togo) { $w += 'white' }
+                            $f.fuel = [ordered]@{ state = 'short'; measured = 5; stale = $false; level = 22.4; burn = 2.31; burnLong = 2.28; lapsOfFuel = 9.7; toEnd = 64.1; spare = -24.6
+                              margin = 1.72; save = $null; stops = 2; window = $w }
+                            $stops = @{ 1 = 14; 2 = 15; 3 = 15; 5 = 16; 9 = 13; 12 = 17 }
+                            foreach ($b in $f.board) { if ($stops.ContainsKey([int]$b.cp) -and -not $b.me) { $b['stop'] = $stops[[int]$b.cp] } }
+                            $rel = @($f.rel); $k = -1; for ($i = 0; $i -lt $rel.Count; $i++) { if ($rel[$i].me) { $k = $i } }
+                            if ($k -ge 1) { $a = $rel[$k - 1]; $a['trend'] = -0.214; $a['catch'] = [int][math]::Ceiling([math]::Abs([double]$a.gap) / 0.214) }
+                            if ($k -ge 0 -and $k + 1 -lt $rel.Count) { $b2 = $rel[$k + 1]; $b2['trend'] = 0.087; $b2['catch'] = $null }
+                            $best = [double]$f.lap.best
+                            Set-Key $f 'recent' @((R3 ($best + 0.611)), (R3 ($best + 0.208)), $best, (R3 ($best + 0.390)), [double]$f.lap.last) } }
 }
+# card R7 (findings-live-2 item 13): on the grid irdash's race part already carries his PB in this car here (lap.pb, PbRef)
+$specs['race-grid'].post = { param($f) $f.lap.pb = 110.874 }
+$specs['race-formation'].post = { param($f) $f.lap.pb = 110.874 }
 
 foreach ($name in $specs.Keys) {
   $o = $specs[$name]
@@ -304,6 +331,7 @@ foreach ($name in $specs.Keys) {
     foreach ($b in $rows) { if ($b.me) { $g = [int]$o.grid } else { $g = $free[$k]; $k++ }; $b['g'] = $g }
   }
   if ($o.extra) { foreach ($k in $o.extra.Keys) { Set-Key $f $k $o.extra[$k] } }
+  if ($o.post) { & $o.post $f }
   # every R6 fixture says its phase and pen (null = nothing), as irdash sends them since R6
   if ($name -match '^race-(grid|formation|lap1|final|finished|black|three|sixty)$') { foreach ($k in 'phase', 'pen') { if (-not $f.PSObject.Properties[$k]) { Set-Key $f $k $null } } }
   Write-Json $name $f

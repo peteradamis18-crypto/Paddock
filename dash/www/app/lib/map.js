@@ -13,7 +13,11 @@
      Map.colour(gain)                  gain[] spread over the lap (index = lap fraction * length): + gains green, - losses red, 0 ink
      Map.marks([{ n, p }])             the numbered gold marks 1, 2, 3 at lap fractions p
      Map.cursor(p)                     the one cursor dot (the chart's cursor, as a lap fraction)
-     Map.cars([{ id, p, num, pos, color, me, lead, near, pit, off, lap }], { race })
+     Map.cars([{ id, p, num, pos, color, me, lead, near, pit, off, lap }], { race, start })
+                                       Card R7 (findings-live-2 item 6): in multiclass only his class carries numbers, the other classes
+                                       are 14 px plain dots in their class colour (2 px --bg keyline); { start: true } (the grid and the
+                                       formation lap) numbers only YOU and the cars ahead and behind; a plate may not cover more than 15 %
+                                       of a plate placed before it (else a plain dot). Map.drawn's plain dots say why: class/start/overlap.
                                        the race screen (PLAN 1000x section 3; polish R4): one dot per car carrying the label it is given
                                        (the race page gives the POSITION, PLAN 7 decision 1; 24 px digits on a 34 px plate, a pill when
                                        wider; tabular digits). Plates (design-system.md): multiclass = iRacing's class colour with black or
@@ -224,12 +228,9 @@ function place(c) {
 // side of him, the cars within 3 places of him in his class, the class leader, then the rest by distance from him round the lap.
 // Each goes on its true spot when that is free, else the spot it had last frame, else fanned across the track (outside first), then
 // along it, within the cap; else the spot within the cap that shows most of it, if that is 85 % of its face; else it is a plain dot.
-function layout(g, list) {
+function layout(g, list, single) {
   const col = st.col, dk = st.dk, D = 34 * dk, gap = 2, items = [];
   const fs = Math.round(24 * dk), fsMe = Math.round(30 * dk);
-  // single class (every car the same class colour, or none): no class colour at all, every plate --raise with --ink digits
-  const kinds = new Set(list.filter(c => !c.me).map(c => (parseColour(c.color) || []).join()));
-  const single = kinds.size <= 1;
   const meC = list.find(c => c.me);
   for (const c of list) {
     const me = !!c.me, d = me ? 44 * dk : D, num = String(c.num), font = me ? fsMe : fs;
@@ -263,14 +264,18 @@ function layout(g, list) {
     return true;
   };
   // how much of a plate's face the plates above it leave showing (0..1)
+  const over = (it, x, y, o) => {
+    const ox = Math.min(x + it.w / 2, o.x + o.w / 2) - Math.max(x - it.w / 2, o.x - o.w / 2), oy = Math.min(y + it.h / 2, o.y + o.h / 2) - Math.max(y - it.h / 2, o.y - o.h / 2);
+    return ox > 0 && oy > 0 ? ox * oy : 0;
+  };
   const shows = (it, x, y) => {
     let hid = 0;
-    for (const o of placed) {
-      const ox = Math.min(x + it.w / 2, o.x + o.w / 2) - Math.max(x - it.w / 2, o.x - o.w / 2), oy = Math.min(y + it.h / 2, o.y + o.h / 2) - Math.max(y - it.h / 2, o.y - o.h / 2);
-      if (ox > 0 && oy > 0) hid += ox * oy;
-    }
+    for (const o of placed) hid += over(it, x, y, o);
     return Math.max(0, 1 - hid / (it.w * it.h));
   };
+  // card R7 (findings-live-2 item 6b): the most of any plate already placed that this one would cover there (0..1): a plate may not
+  // cover more than 15 % of another (a small plate under a three-digit pill lost its number although the pill showed 85 %)
+  const covers = (it, x, y) => { let m = 0; for (const o of placed) m = Math.max(m, over(it, x, y, o) / (o.w * o.h)); return m; };
   for (const it of order) {
     const bx = clamp(it.bx, it.hw, W - it.hw), by = clamp(it.by, it.hh, H - it.hh);
     let n = it.n;
@@ -286,13 +291,14 @@ function layout(g, list) {
     for (const [a, s] of cand) {
       const x = clamp(bx + (n[0] * s + t[0] * a) * step, it.hw, W - it.hw), y = clamp(by + (n[1] * s + t[1] * a) * step, it.hh, H - it.hh);
       if (free(it, x, y)) { spot = [x, y, a, s]; break; }
+      if (covers(it, x, y) > 0.15 + 1e-9) continue;
       const v = shows(it, x, y);
       if (!best || v > best.v + 1e-6) best = { v, x, y, a, s };
     }
-    if (!spot && best.v >= 0.85 - 1e-9) spot = [best.x, best.y, best.a, best.s];
+    if (!spot && best && best.v >= 0.85 - 1e-9) spot = [best.x, best.y, best.a, best.s];
     if (!spot) {
       // no room: a plain dot on its true spot, under every plate, no number (never a plate over another plate's digits)
-      it.plain = true; it.x = it.bx; it.y = it.by; it.vis = 1; it.moved = 0;
+      it.plain = true; it.why = 'overlap'; it.x = it.bx; it.y = it.by; it.vis = 1; it.moved = 0;
       continue;
     }
     it.x = spot[0]; it.y = spot[1]; it.vis = shows(it, it.x, it.y); it.moved = Math.hypot(it.x - bx, it.y - by);
@@ -321,17 +327,34 @@ function drawCars(g, list) {
   }
   st.drawnList = [];
   if (!numbered.length) return;
-  const all = layout(g, numbered).reverse();                                  // bottom first: the higher rank ends on top
-  const dots = all.filter(it => it.plain), items = all.filter(it => !it.plain);
-  // the cars that could not be numbered: plain 14 px dots in their fill colour with a 2 px dark keyline, under the plates
+  // single class (every car the same class colour, or none): no class colour at all, every plate --raise with --ink digits
+  const key = c => (parseColour(c.color) || []).join();
+  const single = new Set(numbered.filter(c => !c.me).map(key)).size <= 1;
+  // card R7 (findings-live-2 item 6, the live grid picture): numbers only where he needs them. In multiclass only his class carries
+  // numbers (the other classes are 14 px plain dots in their class colour); on the grid and in the formation lap only YOU and the cars
+  // directly ahead and behind. Everyone else is a plain dot under the plates, never a half-hidden number.
+  const meC = numbered.find(c => c.me), mine = meC ? key(meC) : null;
+  const why = c => c.me ? '' : st.start && c.near !== 'ahead' && c.near !== 'behind' ? 'start' : !single && meC && key(c) !== mine ? 'class' : '';
+  const kept = numbered.filter(c => !why(c));
+  const all = layout(g, kept, single).reverse();                              // bottom first: the higher rank ends on top
+  const demoted = numbered.filter(c => why(c)).map(c => {
+    const pl = place(c);
+    return { c, num: String(c.num), me: false, why: why(c), x: pl.b[0], y: pl.b[1], bx: pl.b[0], by: pl.b[1], onPit: pl.onPit, rank: 9,
+      dotFill: !single && parseColour(c.color) ? css(parseColour(c.color)) : col['ink-3'],
+      ring: c.off ? col['chip-off'] : c.near ? col.ink : null };       // a plain dot: no lap ring (a whole faster class wore red)
+  });
+  const dots = demoted.concat(all.filter(it => it.plain)), items = all.filter(it => !it.plain);
+  // the cars without a number: plain 14 px dots in their fill colour with a 2 px dark keyline, under the plates (a demoted car next to
+  // him or off track keeps its one ring round the dot)
   for (const it of dots) {
     const r = 7 * dk;
     g.globalAlpha = it.c.pit && !it.me ? 0.5 : 1;
     g.beginPath(); g.arc(it.x, it.y, r + 2 * dk, 0, Math.PI * 2); g.fillStyle = col.bg; g.fill();
     g.beginPath(); g.arc(it.x, it.y, r, 0, Math.PI * 2); g.fillStyle = it.dotFill; g.fill();
+    if (it.why !== 'overlap' && it.ring) { g.beginPath(); g.arc(it.x, it.y, r + 4 * dk, 0, Math.PI * 2); g.lineWidth = 2.5 * dk; g.strokeStyle = it.ring; g.stroke(); }
     g.globalAlpha = 1;
-    st.drawnList.push({ id: it.c.id, p: it.c.p, num: it.num, plain: true, x: it.x, y: it.y, hw: r, hh: r, bx: it.bx, by: it.by, me: it.me, near: it.c.near || null, pit: !!it.c.pit,
-      onPit: it.onPit, off: !!it.c.off, lap: lapOf(it.c), lead: !!it.c.lead, fill: it.dotFill, faceW: 2 * r, faceH: 2 * r, vis: 1, moved: 0, tail: 0, cap: st.cap, rank: it.rank });
+    st.drawnList.push({ id: it.c.id, p: it.c.p, num: it.num, plain: true, why: it.why || 'overlap', x: it.x, y: it.y, hw: r, hh: r, bx: it.bx, by: it.by, me: it.me, near: it.c.near || null, pit: !!it.c.pit,
+      onPit: it.onPit, off: !!it.c.off, lap: lapOf(it.c), lead: !!it.c.lead, fill: it.dotFill, ring: it.why !== 'overlap' && it.ring ? it.ring : null, keyline: 2 * dk, faceW: 2 * r, faceH: 2 * r, vis: 1, moved: 0, tail: 0, cap: st.cap, rank: it.rank });
   }
   // a moved plate: a short line (at most 40 px) from its edge back to where the car really is
   for (const it of items) {
@@ -503,7 +526,7 @@ const TrackMapView = {
   colour(gain) { if (!st) return; st.gain = gain ? Array.from(gain) : null; st.paintDirty = true; schedule(); },
   marks(list) { if (!st) return; st.markList = (list || []).filter(m => m && fin(m.p)); schedule(); },
   cursor(p) { if (!st || p === st.cur) return; st.cur = p; schedule(); },
-  cars(list, o) { if (!st) return; st.lapOn = !(o && o.race === false); st.carList = (list || []).filter(c => c && fin(c.p)); glideIn(st.carList); schedule(); },
+  cars(list, o) { if (!st) return; st.lapOn = !(o && o.race === false); st.start = !!(o && o.start); st.carList = (list || []).filter(c => c && fin(c.p)); glideIn(st.carList); schedule(); },
   unmount() {
     if (!st) return;
     clearTimeout(st.timer); if (st.raf) cancelAnimationFrame(st.raf);

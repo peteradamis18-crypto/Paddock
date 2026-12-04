@@ -90,6 +90,14 @@ try {
   $states += "__push({ race: Object.assign({}, __fx['race-black'], { pen: 'dq' }) }); __run({});"
   $states += "__push({ session: __fx['session-three'], race: __fx['race-three'] }); __run({});"
   $states += "__push({ session: __fx['session-multi4'], race: __fx['race-sixty'] }); __run({});"
+  # card R7: twelve cars (72 px rows), the long race with a pit call, the gap trend, the last five laps, the last stops; SAVE and NO STOP;
+  # the grid's BEST HERE; practice's TO BEAT
+  $states += "__push({ session: __fx['session-twelve'], race: __fx['race-twelve'] }); __run({});"
+  $states += "__push({ session: __fx['session-single'], race: __fx['race-pitcall'] }); __run({});"
+  $states += "__push({ race: Object.assign({}, __fx['race-pitcall'], { fuel: Object.assign({}, __fx['race-pitcall'].fuel, { stops: 1, save: 0.12, state: 'save' }) }) }); __run({});"
+  $states += "__push({ race: Object.assign({}, __fx['race-green'], { fuel: Object.assign({}, __fx['race-green'].fuel, { stops: 0 }) }) }); __run({});"
+  $states += "__push({ race: __fx['race-grid'] }); __run({ timeRemain: 42 });"
+  $states += "__push({ race: __fx['race-practice'] }); __run({ sessNum: 0, timeRemain: 1214.5 });"
   $states += "__push({ session: __fx['session-single'] }); __live('race-green', { wobble: 0.6, rate: 20 }); __run({ wobble: 0.4, rate: 20, move: true });"
   foreach ($s in $states) { $null = Cdp-Eval ($s + ' 1'); Start-Sleep -Milliseconds 700 }
   foreach ($fl in 'black', 'orange', 'warning', 'checkered', 'red', 'yellow', 'blue', 'white', 'green') {
@@ -125,7 +133,8 @@ try {
   ok "1-2. no sentence: nothing over 3 words outside a name, no full stop, no you / your / will / please ($(@($seen).Count) texts)" ($bad.Count -eq 0) (($bad | ForEach-Object { "'$($_.t)' [$($_.where)]: $(@($_.why) -join ', ')" }) -join '; ')
   # 1000x: the fuel in the strip, two label/value pairs since card R6 (findings-next I16): FUEL 22.5 LAPS 8.1 / 21 (in a race: laps of fuel /
   # laps to go) | FUEL 22.5 LAPS 8.1 | FUEL 22.5 (measuring) | FUEL (nothing yet) | PIT · 24 L (stop now: litres to add); GAL after the number in imperial
-  $fuelRx = '^FUEL( \d+\.\d( GAL)?)?( LAPS \d+\.\d( / \d+)?)?$|^PIT · \d+ (L|GAL)$'
+  # card R7 (N2): the pit call in place of the laps (PIT LAP 37 [+1 STOP] / SAVE 0.12), NO STOP after them
+  $fuelRx = '^FUEL( \d+\.\d( GAL)?)?( LAPS \d+\.\d( / \d+)?( NO STOP)?)?$|^FUEL \d+\.\d( GAL)? (PIT LAP \d+( \+\d+ STOP)?|SAVE \d+\.\d\d)$|^PIT · \d+ (L|GAL)$'
   $fuel = @((Cdp-Json 'Object.keys(__fuel)'))
   $badF = @($fuel | Where-Object { $_ -cnotmatch $fuelRx })
   $shapes = @($fuel | ForEach-Object { $_ -replace '\d+(\.\d)?', 'n' } | Select-Object -Unique)
@@ -140,9 +149,9 @@ try {
   $caught = Cdp-Json ("(" + ($old | ConvertTo-Json -Compress) + ").map(t => __bad(t, false).length > 0)")
   ok "the old sentences are caught ($(@($caught | Where-Object { $_ }).Count) of $($old.Count))" (@($caught | Where-Object { $_ }).Count -eq $old.Count)
   ok 'a driver name and a lap time pass (Mcgillivray, 1:33.832, 4x / 17)' ((Cdp-Eval "__bad('Mcgillivray', true).length + __bad('1:33.832', false).length + __bad('4x / 17', false).length") -eq 0)
-  ok 'the fuel rule catches the old fuel words and shapes' ('23.8 laps of fuel · ~14 to go' -cnotmatch $fuelRx -and 'PIT NOW · 24 L · HAVE 22 L' -cnotmatch $fuelRx -and 'FUEL 55.0 L · 23.8 LAPS · +2.8' -cnotmatch $fuelRx -and 'FUEL 55.0 L · 23.8 LAPS' -cnotmatch $fuelRx -and 'FUEL 55.0 LAPS 23.8' -cmatch $fuelRx -and 'FUEL 22.4 LAPS 9.7 / 21' -cmatch $fuelRx -and 'FUEL 22.4 GAL LAPS 9.7 / 21' -cmatch $fuelRx -and 'PIT · 24 L' -cmatch $fuelRx)
+  ok 'the fuel rule catches the old fuel words and shapes' ('23.8 laps of fuel · ~14 to go' -cnotmatch $fuelRx -and 'PIT NOW · 24 L · HAVE 22 L' -cnotmatch $fuelRx -and 'FUEL 55.0 L · 23.8 LAPS · +2.8' -cnotmatch $fuelRx -and 'FUEL 55.0 L · 23.8 LAPS' -cnotmatch $fuelRx -and 'FUEL 55.0 LAPS 23.8' -cmatch $fuelRx -and 'FUEL 22.4 LAPS 9.7 / 21' -cmatch $fuelRx -and 'FUEL 22.4 GAL LAPS 9.7 / 21' -cmatch $fuelRx -and 'PIT · 24 L' -cmatch $fuelRx -and 'FUEL 22.4 PIT LAP 23 +1 STOP' -cmatch $fuelRx -and 'FUEL 22.4 SAVE 0.12' -cmatch $fuelRx -and 'FUEL 55.0 LAPS 23.8 / 34 NO STOP' -cmatch $fuelRx -and 'FUEL 22.4 PIT IN 3 LAPS' -cnotmatch $fuelRx)
   # the 1000x labels (PLAN 2): each passes the 3-word / no-full-stop rule
-  $new = @('LAP', '/52', '~6 TO GO', 'CLASS P5', 'LIMITER OFF', 'Rejoin P7', 'NO DATA', '12 S', 'GRID', 'FORMATION', 'GREEN', '0:42', 'FINAL LAP', 'FINISHED', ('BLACK ' + [char]0xB7 + ' PIT'), ('REPAIR ' + [char]0xB7 + ' PIT'), 'DQ', 'Gap to winner', 'Winner', 'Grid', 'Last', 'Gap', 'Int', 'Best', 'PB', 'S1', '+1L', ([string][char]0x25B2 + '2'), '+12.407', ([string][char]0x2212 + '0.842'), '1:50.819', '23.412', '1:12.4', ([string][char]0xB1 + '0'), 'GT3 · 12', 'INC', '4x / 17', 'OVERALL', 'GT3', 'CLASS 2', 'FL', 'L31', '=', ([string][char]0x25BC + '1'), ([string][char]0xB1 + '0.000'), '/ 21', 'LAPS')
+  $new = @('LAP', '/52', '~6 TO GO', 'CLASS P5', 'LIMITER OFF', 'Rejoin P7', 'NO DATA', '12 S', 'GRID', 'FORMATION', 'GREEN', '0:42', 'FINAL LAP', 'FINISHED', ('BLACK ' + [char]0xB7 + ' PIT'), ('REPAIR ' + [char]0xB7 + ' PIT'), 'DQ', 'Gap to winner', 'Winner', 'Grid', 'Last', 'Gap', 'Int', 'Best', 'PB', 'S1', '+1L', ([string][char]0x25B2 + '2'), '+12.407', ([string][char]0x2212 + '0.842'), '1:50.819', '23.412', '1:12.4', ([string][char]0xB1 + '0'), 'GT3 · 12', 'INC', '4x / 17', 'OVERALL', 'GT3', 'CLASS 2', 'FL', 'L31', '=', ([string][char]0x25BC + '1'), ([string][char]0xB1 + '0.000'), '/ 21', 'LAPS', '/19', 'Best here', 'To beat', 'CATCH', '9 L', ([string][char]0x2212 + '0.21/L'), '+0.09/L', 'PIT LAP', '+1 STOP', 'SAVE', '0.12', 'NO STOP', 'L14')
   $passN = Cdp-Json ("(" + ($new | ConvertTo-Json -Compress) + ").filter(t => __bad(t, false).length > 0)")
   ok "the new labels and number shapes pass ($($new.Count))" (@($passN).Count -eq 0) (@($passN) -join ', ')
 } catch {

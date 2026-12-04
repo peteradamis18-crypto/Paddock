@@ -268,12 +268,12 @@ T.field = () => {
   add(0.4075, '37', 10, A, { near: 'ahead' });
   add(0.3930, '18', 12, A, { near: 'behind' });
   ['8', '14', '33', '9', '11', '46', '17'].forEach((n, i) => add(0.600 + i * 0.0022, n, i + 1, i < 3 ? A : B, i === 0 ? { lead: true } : null));
-  add(0.975, '118', 13, B, { pit: true });
+  add(0.975, '118', 13, A, { pit: true });
   add(0.020, '5', 14, C, { pit: true });
-  add(0.750, '22', 15, B, { off: true });
-  add(0.420, '3', 16, C, { lap: 1 });
-  add(0.380, '101', 17, C, { lap: -1 });
-  add(0.300, '77', 18, C, { lap: -1 });
+  add(0.750, '22', 15, A, { off: true });
+  add(0.420, '3', 16, A, { lap: 1 });
+  add(0.380, '101', 17, A, { lap: -1 });
+  add(0.300, '77', 18, A, { lap: -1 });
   ['4', '12', '27', '50', '88', '91', '2', '44'].forEach((n, i) => add(0.08 + i * 0.105, n, 19 + i, i % 2 ? B : C));
   return L;
 };
@@ -327,9 +327,9 @@ T.sectors = [0, 0.1679, 0.4423, 0.7871];
   const isYellow = p => p[0] > 180 && p[1] > 160 && p[2] < 90, of = by('22'), ry = T.ring(of.x, of.y, of.hh + 1.5, isYellow);
   T.ok('9. the off-track car (#22) has a yellow outline (' + Math.round(ry * 100) + ' %)', ry > 0.6 && T.ring(plain.x, plain.y, plain.hh + 1.5, isYellow) < 0.1);
   const u3 = by('3'), d1 = by('101'), isRed = p => p[0] > 180 && p[0] > p[2] + 50, isBlue = p => p[2] > 180 && p[2] > p[0] + 50;
-  const rU = T.ring(u3.x, u3.y, u3.hh + 1.5, isRed), rD = T.ring(d1.x, d1.y, d1.hh + 1.5, isBlue);
-  T.ok('9. a car a lap up has a red outline (' + Math.round(rU * 100) + ' %), a lap down a blue one (' + Math.round(rD * 100) + ' %)', rU > 0.5 && rD > 0.4);
-  T.ok('9. ... and both keep their class colour as the fill', u3.fill === '#c58cff' && d1.fill === '#c58cff', u3.fill + ' ' + d1.fill);
+  const rU = T.ring(u3.x, u3.y, u3.hh + 1.5, isRed), d2 = by('77'), rD = Math.max(d1.plain ? 0 : T.ring(d1.x, d1.y, d1.hh + 1.5, isBlue), d2.plain ? 0 : T.ring(d2.x, d2.y, d2.hh + 1.5, isBlue));
+  T.ok('9. a car a lap up has a red outline (' + Math.round(rU * 100) + ' %), a lap down a blue one (the one of #101 and #77 least covered: ' + Math.round(rD * 100) + ' %)', rU > 0.5 && rD > 0.4);
+  T.ok('9. ... and both keep their class colour as the fill', u3.fill === '#ededed' && d1.fill === '#ededed', u3.fill + ' ' + d1.fill);
   // card R5: outside a race the lap colours mean nothing: the same field with { race: false } has no red or blue ring, only ahead/behind/off
   // (the ring's own colour, not "reddish / bluish": the purple class fill of these plates is bluish too)
   const cU = T.rgbOf(u3.ring), cD = T.rgbOf(d1.ring), isU = p => T.near(p, cU, 40), isD = p => T.near(p, cD, 40);
@@ -345,8 +345,8 @@ T.sectors = [0, 0.1679, 0.4423, 0.7871];
   TrackMap.cars(field, { race: true }); await T.frame(); await T.frame();
   T.ok('9. R5 { race: true } (and no option, as before): the lap rings are back', !!TrackMap.drawn.find(x => x.num === '3').ring && TrackMap.drawn.find(x => x.num === '3').lap === 1);
   TrackMap.cars(field); await T.frame(); await T.frame();
-  T.ok('9. multiclass: plates are the class colours, light ones with black digits', by('27').fill === '#c58cff' && by('14').fill === '#ededed' && by('14').digit === T.css('gold-ink'), by('14').fill + ' ' + by('14').digit);
-  T.ok('9. tabular digits: 11 and 50 take the same width, one 0 per digit', by('11').textW === by('50').textW && Math.abs(by('118').textW - 3 * by('118').cell) < 0.01, by('11').textW + ' ' + by('50').textW);
+  T.ok('9. multiclass (R7 item 6a): the plates of his class in its colour, light ones with black digits; another class a plain dot in its colour', by('27').plain && by('27').why === 'class' && by('27').fill === '#c58cff' && by('14').fill === '#ededed' && by('14').digit === T.css('gold-ink'), by('14').fill + ' ' + by('14').digit);
+  T.ok('9. tabular digits: 14 and 33 take the same width, one 0 per digit', by('14').textW === by('33').textW && Math.abs(by('118').textW - 3 * by('118').cell) < 0.01, by('14').textW + ' ' + by('33').textW);
   const inkC = T.tok('ink', '#F2EEE4'), rI = T.ring(ah.x, ah.y, ah.hh + 5.5, p => T.near(p, inkC, 45));
   T.ok('9. the ahead/behind rings are --ink (polish R4, critique-race 14) (' + Math.round(rI * 100) + ' %)', rI > 0.5);
   T.ok('9. one ring at most: no dashed leader ring, the leader marked only in the data', !d.some(x => x.lead && x.ringOut));
@@ -391,7 +391,7 @@ T.sectors = [0, 0.1679, 0.4423, 0.7871];
     return d;
   };
   // room to part them: two cars on the same spot and nothing near never overlap (fanned across the track)
-  TrackMap.cars([{ p: 0.3, num: '7', color: '#33CEFF' }, { p: 0.3005, num: '12', color: '#FFDA59' }, { p: 0.7, num: '64', me: true }]); await T.frame(); await T.frame();
+  TrackMap.cars([{ p: 0.3, num: '7', color: '#33CEFF' }, { p: 0.3005, num: '12', color: '#33CEFF' }, { p: 0.7, num: '64', me: true, color: '#33CEFF' }]); await T.frame(); await T.frame();
   const two = TrackMap.drawn.filter(x => !x.me);
   T.ok('10. two cars side by side with room around them do not overlap', T.faceHit(two[0], two[1]) === 0 && two.every(x => x.moved <= x.cap + 0.5), two.map(x => Math.round(x.moved)).join(','));
   TrackMap.cars(T.field()); await T.frame(); await T.frame();          // multiclass again: a dimmed coloured plate is measurable
@@ -415,6 +415,47 @@ T.sectors = [0, 0.1679, 0.4423, 0.7871];
   return T.done();
 })()
 '@
+
+  Section '11. card R7 (findings-live-2 item 6): numbers where he needs them'
+  Run-Js @'
+(async () => {
+  TrackMap.unmount();
+  TrackMap.mount(document.getElementById('r'), { key: 't166-okayama-full', id: 166, size: { w: 912, h: 336 }, pad: 20, sectors: T.sectors });
+  for (let i = 0; i < 40 && TrackMap.status !== 'ready'; i++) await T.wait(50);
+  const field = T.field(), A = '#ededed';
+  TrackMap.cars(field); await T.frame(); await T.frame();
+  let d = TrackMap.drawn;
+  const other = d.filter(x => x.fill !== A && !x.me && field.find(c => c.num === x.num).color.toLowerCase() !== A);
+  T.ok('11a. multiclass: every car of another class is a plain dot (' + other.length + '), 14 px, in its class colour, a 2 px keyline, no number drawn', other.length >= 10 && other.every(x => x.plain && x.why === 'class' && Math.round(x.faceW) === 14 && x.keyline === 2 && (x.fill === '#7ad3ff' || x.fill === '#c58cff')), other.filter(x => !x.plain).map(x => x.num).join(' '));
+  // the pixels: inside another class's dot nothing but its fill (no digit strokes)
+  const o1 = other.find(x => !x.pit && !x.off && d.every(y => y.plain || Math.hypot(y.x - x.x, y.y - x.y) > 30)) || other[0], ink = p => T.lumOf(p) > 200 || T.lumOf(p) < 30;
+  T.ok('11a. ... and the dot has no digits in it (pixels)', T.around([o1.x, o1.y], 4, ink) <= 2, T.around([o1.x, o1.y], 4, ink));
+  const mine = d.filter(x => field.find(c => c.num === x.num).color === '#EDEDED');
+  T.ok('11a. his own class keeps its numbers (' + mine.filter(x => !x.plain).length + ' of ' + mine.length + ' numbered, the rest only by the overlap rule)', mine.filter(x => x.plain).every(x => x.why === 'overlap') && mine.filter(x => !x.plain).length >= 8);
+  const near2 = d.find(x => x.num === '37');
+  T.ok('11a. the car ahead, of his class, keeps its number and its ring', !near2.plain && !!near2.ring);
+  // 11b. a pack: no numbered plate covers more than 15 % of a plate placed before it; three-digit pills beside two-digit plates
+  const L = [{ id: 1, p: 0.400, num: '64', pos: 11, color: '', me: true }];
+  for (let i = 0; i < 14; i++) L.push({ id: 10 + i, p: 0.6 + (i % 7) * 0.0011 + (i >= 7 ? 0.0004 : 0), num: String(i % 2 ? 100 + i : 10 + i), pos: 12 + i, color: '' });
+  TrackMap.cars(L); await T.frame(); await T.frame();
+  d = TrackMap.drawn.filter(x => !x.plain);
+  let worst = 0; for (const a of d) for (const b of d) if (a !== b) worst = Math.max(worst, T.faceHit(a, b) / (b.faceW * b.faceH));
+  T.ok('11b. a pack of 14 with pills: no numbered plate covers more than 15 % of another (worst ' + Math.round(worst * 1000) / 10 + ' %), ' + TrackMap.drawn.filter(x => x.plain).length + ' plain by overlap', worst <= 0.15 + 1e-6 && TrackMap.drawn.filter(x => x.plain).every(x => x.why === 'overlap'));
+  T.packRule('11b. ', TrackMap.drawn);
+  // 11c. the grid: only YOU and the cars directly ahead and behind are numbered
+  TrackMap.cars(field.map(c => Object.assign({}, c, { color: '#FFFFFF', lap: 0 })), { start: true }); await T.frame(); await T.frame();
+  d = TrackMap.drawn;
+  const numd = d.filter(x => !x.plain).map(x => x.num).sort();
+  T.ok('11c. { start: true }: numbers only on YOU (#64) and the cars ahead (#37) and behind (#18) (' + numd.join(' ') + '), the other ' + d.filter(x => x.plain).length + ' plain grey dots', numd.join() === ['18', '37', '64'].join() && d.filter(x => x.plain).every(x => x.why === 'start' && String(x.fill).toLowerCase() === T.css('ink-3').toLowerCase()) && d.length === 24);
+  const off = d.find(x => x.num === '22');
+  T.ok('11c. a plain dot off track keeps its yellow ring', off.plain && off.ring === T.css('chip-off'), off.ring);
+  TrackMap.cars(field.map(c => Object.assign({}, c, { color: '#FFFFFF' }))); await T.frame(); await T.frame();
+  T.ok('11c. without start (racing) every car can carry a number again (' + TrackMap.drawn.filter(x => !x.plain).length + ' numbered)', TrackMap.drawn.filter(x => x.plain && x.why !== 'overlap').length === 0 && TrackMap.drawn.filter(x => !x.plain).length >= 18);
+  T.ok('11. no page errors', !window.__errs.length, window.__errs.join(' | '));
+  return T.done();
+})()
+'@
+  Shot 'r7-rules' @{ x = 24; y = 24; width = 912; height = 336; scale = 1 }
 } finally { Cdp-Close }
 
 Section 'source'
