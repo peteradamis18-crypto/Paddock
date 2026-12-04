@@ -1,11 +1,12 @@
 # deck-races-test.ps1 - the deck's RACES screen mirrors the library (W1-5): real pictures on the keys, tick, share and delete selected.
 # OFFLINE: the real add-on page (deck-intro\plugin.html) in headless Chrome with the pretend Stream Deck app (tests\deck-mock.js); every
 # irdash answer is a pretend one (the library list, the pictures, the command answers). Nothing reaches the real irdash (port 8199) or Stream Deck.
-#   1. pages: 1, 6, 7 and 40 races fill and shrink, newest first, RACES ONLY hides practice
+#   1. pages: 1, 6, 13 and 40 races fill and shrink (D4: one key per race, twelve a page), newest first, RACES ONLY hides practice
 #   2. pictures: a real JPEG on the picture key, a dark key with the gold word without one, each picture fetched once
-#   3. tick flow: tick, SHARE SELECTED, DELETE SELECTED (cards leave at once), UNDO for 8 s, CLEAR TICKS, SELECT ALL SHARED
+#   3. D4: a race key opens the race; SELECT turns the keys into ticks: SHARE SELECTED, DELETE SELECTED (cards leave at once), UNDO for 8 s, CANCEL, SELECT ALL SHARED
 #   4. open view: the 4 x 2 picture, the facts, the state line per kind, SHARE grey when shared, SIGN IN, BACK, EXIT at 7,3 on every view
 #   5. request rate while open and idle (ceiling 0.3 / s over 20 s)
+#   6. D4: right after a race the first key is SHARE LAST RACE (gold, raceshare a=<id> as the page's SHARE); not in select mode, not once shared, not after 3 h
 # Pictures: tests\shots\rework\deck-races-<state>.png
 #   powershell -ExecutionPolicy Bypass -File tests\deck-races-test.ps1
 $ErrorActionPreference = 'Continue'
@@ -92,7 +93,7 @@ try {
     const u = new URL('http://x' + p), c = u.searchParams.get('c'), a = u.searchParams.get('a') || '', n = a.split('|').length;
     if (c === 'racetrash') return a.indexOf('r05') >= 0 ? JSON.stringify({ batch: '', count: 0, say: 'Not deleted: it is still being recorded' }) : JSON.stringify({ batch: 'b-' + n, count: n, mb: 100, say: 'Deleted ' + n + ' races' });
     if (c === 'raceundo') return JSON.stringify({ ok: true, count: 2, say: '2 races are back' });
-    if (c === 'raceshare') return JSON.stringify({ ok: true, say: 'Sharing ' + n + ' races' });
+    if (c === 'raceshare') { const L = __sd.fx['/api/library']; if (window.__queueOnShare && L && L.races) L.races.forEach(r => { if (a.split('|').indexOf(r.id) >= 0) r.state = { kind: 'queued', pct: 0 }; }); return JSON.stringify({ ok: true, say: 'Sharing ' + n + ' races' }); }
     return 'ok';
   };
   return 1;
@@ -106,22 +107,24 @@ try {
   function Regions { Invoke-DeckJs $page 'Races.regions.length' }
   function Cur { Invoke-DeckJs $page '__sd.cur' }
   function Ticks { @(Invoke-DeckJs $page '[...Races.ticks]') }
-  function Reload($lib) { Set-Lib $lib; Js 'Races.sel = null; Races.page = 0; Races.all = false; Races.ticks.clear(); Races.hidden.clear(); Races.undo = null; Races.msg = null; Races.force = true; await Races.poll()' 500 }
-  # the card keys of the page: [{ c, r, id, track }] (the name keys)
-  function Cards { @(Invoke-DeckJs $page "Races.regions.filter(x => x.act === 'tick').map(x => ({ c: x.c, r: x.r, id: x.arg, t: x.text }))") }
+  function Reload($lib) { Set-Lib $lib; Js 'Races.sel = null; Races.page = 0; Races.all = false; Races.selecting = false; Races.ticks.clear(); Races.hidden.clear(); Races.undo = null; Races.msg = null; Races.force = true; await Races.poll()' 500 }
+  # the race keys of the page: [{ c, r, id, track }] (D4: one key per race)
+  function Cards { @(Invoke-DeckJs $page "Races.regions.filter(x => x.act === 'pick').map(x => ({ c: x.c, r: x.r, id: x.arg, t: x.text }))") }
   function WaitFor($js, $sec = 6) { for ($i = 0; $i -lt $sec * 5; $i++) { if ((Invoke-DeckJs $page $js) -eq $true) { return $true }; Start-Sleep -Milliseconds 200 }; return $false }
   # no text run of a multi-key tile may cross a key gap (the bezel hides the 6 px between keys): replay each multi-key tile's paint hook on a canvas that records every fillText
   $nocross = [IO.File]::ReadAllText((Join-Path $root 'tests\deck-races-nocross.js'))
   function NoCross($where) {
     $r = Invoke-DeckJs $page $nocross
-    Check "no text of a multi-key tile crosses a key gap: $where ($($r.runs) runs)" ($r.bad.Count -eq 0 -and $r.runs -gt 0) (@($r.bad) -join ' | ')
+    $multi = Invoke-DeckJs $page "Races.regions.filter(r => r.w > 1 && r.paint).length"   # D4: a list with one key per race can have none
+    Check "no text of a multi-key tile crosses a key gap: $where ($($r.runs) runs, $multi tiles)" ($r.bad.Count -eq 0 -and ($r.runs -gt 0 -or $multi -eq 0)) (@($r.bad) -join ' | ')
   }
-  function Sheet($name) { Start-Sleep -Milliseconds 700; NoCross $name; return Save-DeckSheet $page (Join-Path $shots "deck-races-$name.png") }
+  function Sheet($name) { Start-Sleep -Milliseconds 700; NoCross $name | ForEach-Object { [Console]::WriteLine($_) }; return Save-DeckSheet $page (Join-Path $shots "deck-races-$name.png") }
   # what a key picture looks like: mean brightness, how many gold pixels, how many colourful (picture) pixels
   function Stats($c, $r) { Invoke-DeckJs $page "(async () => { const u = __sd.images[__sd.tileCtx($c, $r)]; return await new Promise(res => { const im = new Image(); im.onload = () => { const cv = document.createElement('canvas'); cv.width = cv.height = 96; const g = cv.getContext('2d'); g.drawImage(im, 0, 0); const d = g.getImageData(6, 6, 84, 84).data; let s = 0, gold = 0, col = 0, n = 0; for (let i = 0; i < d.length; i += 4) { s += d[i] + d[i + 1] + d[i + 2]; n++; if (d[i] > 150 && d[i + 1] > 110 && d[i + 2] < 110 && d[i] - d[i + 2] > 80) gold++; if (Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]) > 25) col++; } res({ mean: s / n / 3, gold, col }); }; im.src = u; }); })()" }
   function ThumbCount($key) { @(Invoke-DeckJs $page "window.__thumbs.filter(x => x === '$key')").Count }
 
   # ================= open the screen =================
+  Start-Sleep -Milliseconds 1200   # J1: an opener key is deaf for 1.1 s after it appears (a doubled EXIT); the press used to land at 1.0 s
   $m = Invoke-DeckJs $page "__sd.measureOpen('races')"
   Start-Sleep -Milliseconds 1500
   Check 'RACES opens the RigRaces profile and all 32 keys get a picture' ((Cur) -eq 'RigRaces' -and $m.allPicturesMs -ge 0) ($m | ConvertTo-Json -Compress)
@@ -130,29 +133,29 @@ try {
   Section '1. 1, 6, 7 and 40 races'
   Reload (New-Lib 1)
   $c = @(Cards)
-  Check '1 race: two keys (picture + name), the fixed keys, nothing else' ($c.Count -eq 1 -and (Regions) -eq 6 -and (Reg 0 0).a -eq 'pick' -and (Reg 1 0).a -eq 'tick' -and $null -eq (Reg 2 0) -and $null -eq (Reg 6 0) -and $null -eq (Reg 7 0) -and $null -eq (Reg 0 3))
+  Check 'D4: 1 race: ONE key (it opens the race), the fixed keys, SELECT, nothing else' ($c.Count -eq 1 -and (Regions) -eq 5 -and (Reg 0 0).a -eq 'pick' -and $null -eq (Reg 1 0) -and $null -eq (Reg 6 0) -and $null -eq (Reg 7 0) -and (Reg 0 3).a -eq 'select')
   $null = Sheet 'list-1'
   Reload (New-Lib 6)
-  Check '6 races: six cards (12 keys), no OLDER, no NEWER' ((@(Cards)).Count -eq 6 -and $null -eq (Reg 7 0) -and $null -eq (Reg 6 0) -and (Regions) -eq 12 + 4)
+  Check '6 races: six race keys, no OLDER, no NEWER' ((@(Cards)).Count -eq 6 -and $null -eq (Reg 7 0) -and $null -eq (Reg 6 0) -and (Regions) -eq 6 + 4)
   $c = @(Cards)
-  Check 'newest first although irdash listed them oldest first (r00 first, r05 last; 3 cards a row)' ($c[0].id -eq 'r00' -and $c[0].c -eq 1 -and $c[0].r -eq 0 -and $c[1].id -eq 'r01' -and $c[1].c -eq 3 -and $c[2].id -eq 'r02' -and $c[2].c -eq 5 -and $c[3].id -eq 'r03' -and $c[3].r -eq 1 -and $c[5].id -eq 'r05')
+  Check 'newest first although irdash listed them oldest first (r00 first, r05 last; six keys a row)' ($c[0].id -eq 'r00' -and $c[0].c -eq 0 -and $c[0].r -eq 0 -and $c[1].id -eq 'r01' -and $c[1].c -eq 1 -and $c[2].id -eq 'r02' -and $c[2].c -eq 2 -and $c[3].id -eq 'r03' -and $c[3].c -eq 3 -and $c[5].id -eq 'r05' -and $c[5].c -eq 5 -and $c[5].r -eq 0)
   $r = Reg 6 1; Check 'RACES ONLY / ALL SESSIONS key at (6,1) says ALL SESSIONS' ($r.t -eq 'ALL SESSIONS' -and $r.a -eq 'allsessions')
   $r = Reg 7 1; Check 'the storage key at (7,1) says 283 GB FREE' ($r.t -eq '283 GB' -and $r.s -eq 'FREE')
-  $r = Reg 0 2; Check 'row 2 gives the hint when nothing is ticked' ($r.t -eq ('PICTURE OPENS ' + $DOT + ' NAME TICKS') -and $r.st -eq 'hint')
+  Check 'D4 (I9): no hint key: row 2 is empty when nothing happened; SELECT (grey, the top screen''s word) at (0,3)' ($null -eq (Reg 0 2) -and (Reg 0 3).t -eq 'SELECT' -and (Reg 0 3).w -eq 1 -and (Reg 0 3).st -eq 'grey' -and (Invoke-DeckJs $page "Races.regions.every(x => x.style !== 'hint')") -eq $true)
   Check 'EXIT is at (7,3) with the same word and colour as every screen' ((Reg 7 3).t -eq 'EXIT' -and (Reg 7 3).st -eq 'stop' -and (Reg 7 3).a -eq 'exit')
-  $n = Reg 1 0; Check 'a name key: the track, the day and the length ("21 MIN")' ($n.t -eq 'Road Atlanta' -and $n.s -match (' ' + $DOT + ' 21 MIN$'))
+  $n = Reg 0 0; Check 'a race key: the track (its first word on the key) and the day' ($n.t -eq 'Road Atlanta' -and $n.s -match '^(TODAY|YESTERDAY|[A-Z]{3} \d+)$') ($n | ConvertTo-Json -Compress)
   $null = Sheet 'list-6'
-  Reload (New-Lib 7)
-  Check '7 races: OLDER appears (7,0), no NEWER on page 1' ((Reg 7 0).t -eq 'OLDER' -and (Reg 7 0).a -eq 'page' -and $null -eq (Reg 6 0))
+  Reload (New-Lib 13)
+  Check '13 races: OLDER appears (7,0), no NEWER on page 1, twelve keys' ((Reg 7 0).t -eq 'OLDER' -and (Reg 7 0).a -eq 'page' -and $null -eq (Reg 6 0) -and (@(Cards)).Count -eq 12 -and (Reg 5 1).g -eq 'r11')
   Press 7 0
   $c = @(Cards)
-  Check 'page 2 has one card (r06) and NEWER at (6,0), no OLDER' ($c.Count -eq 1 -and $c[0].id -eq 'r06' -and (Reg 6 0).t -eq 'NEWER' -and $null -eq (Reg 7 0))
-  $null = Sheet 'list-7-page2'
+  Check 'page 2 has one race (r12) and NEWER at (6,0), no OLDER' ($c.Count -eq 1 -and $c[0].id -eq 'r12' -and (Reg 6 0).t -eq 'NEWER' -and $null -eq (Reg 7 0))
+  $null = Sheet 'list-13-page2'
   Press 6 0
-  Check 'NEWER goes back to page 1' ((@(Cards)).Count -eq 6)
+  Check 'NEWER goes back to page 1' ((@(Cards)).Count -eq 12)
   Reload (New-Lib 40 4)
   $c = @(Cards)
-  Check '40 sessions, every 4th practice: RACES ONLY shows 30 races, 6 on page 1' ($c.Count -eq 6 -and (@($c.id) -notcontains 'r03') -and (Reg 7 0).t -eq 'OLDER')
+  Check '40 sessions, every 4th practice: RACES ONLY shows 30 races, 12 on page 1' ($c.Count -eq 12 -and (@($c.id) -notcontains 'r03') -and (Reg 7 0).t -eq 'OLDER')
   $last = 0; for ($i = 0; $i -lt 6; $i++) { $cc = @(Cards); if ($cc.Count -gt 0) { $last = $cc.Count }; if ($null -ne (Reg 7 0)) { Press 7 0 300 } }
   Check 'the last page of 30 races has the last six, newest first, nothing after' ((@(Cards)).Count -eq 6 -and (@(Cards))[0].id -eq 'r32' -and $null -eq (Reg 7 0) -and (Reg 6 0).t -eq 'NEWER')
   Press 6 1 300
@@ -166,47 +169,53 @@ try {
   Reload (New-Lib 6 0 @{} @('r03'))
   $null = Invoke-DeckJs $page '(() => { RaceThumbs.m.clear(); window.__thumbs.length = 0; Races.relayout(); return 1; })()'
   Js 'Races.force = true; await Races.poll()' 300
-  $null = WaitFor "Races.regions.find(x => x.c === 0 && x.r === 0).extra.endsWith('I')"
+  $null = WaitFor "Races.regions.find(x => x.c === 0 && x.r === 0).extra.includes('picr00I')"
   Start-Sleep -Milliseconds 400
   $s0 = Stats 0 0
   Check 'a race with a picture: the picture key is not black and is in colour (the JPEG is drawn)' ($s0.mean -gt 60 -and $s0.col -gt 2000) ($s0 | ConvertTo-Json -Compress)
-  $s3 = Stats 0 1
-  Check 'a race with thumb false: a dark key with the track word in gold' ($s3.mean -lt 40 -and $s3.gold -gt 30 -and $s3.col -lt 600) ($s3 | ConvertTo-Json -Compress)
-  Check 'the dark key is a card too: pressing it would open the race (act pick), the word is the first word of the track' ((Reg 0 1).a -eq 'pick' -and (Reg 0 1).x -match 'D$' -and (Reg 0 0).x -match 'I$')
+  $s3 = Stats 3 0
+  Check 'a race with thumb false: a dark key with the track word in gold' ($s3.mean -lt 40 -and $s3.gold -gt 30 -and $s3.col -lt 1500) ($s3 | ConvertTo-Json -Compress)
+  Check 'the dark key is a card too: pressing it would open the race (act pick), the word is the first word of the track' ((Reg 3 0).a -eq 'pick' -and (Reg 3 0).x -match '^picr03D' -and (Reg 0 0).x -match '^picr00I')
   Js 'Races.force = true; await Races.poll(); Races.relayout()' 1200
   Check 'each visible picture was fetched once at 144 px (5 of 6; polls and redraws do not fetch again)' ((@(Invoke-DeckJs $page 'window.__thumbs')).Count -eq 5 -and (ThumbCount 'r00@144') -eq 1 -and (ThumbCount 'r03@144') -eq 0)
   Reload (New-Lib 6)
   Js 'Races.force = true; await Races.poll()' 300
-  $null = WaitFor "Races.regions.find(x => x.c === 0 && x.r === 1).extra.endsWith('I')"
+  $null = WaitFor "Races.regions.find(x => x.c === 3 && x.r === 0).extra.includes('picr03I')"
   Start-Sleep -Milliseconds 400
   Check 'thumb false -> true: that picture is fetched now, once; the others not again' ((ThumbCount 'r03@144') -eq 1 -and (ThumbCount 'r00@144') -eq 1)
-  Check 'and its key now shows the picture' ((Stats 0 1).col -gt 2000)
+  Check 'and its key now shows the picture' ((Stats 3 0).col -gt 2000)
   $null = Sheet 'list-pictures'
 
-  # ================= 3. tick flow =================
-  Section '3. tick, share, delete, undo'
+  # ================= 3. select, share, delete, undo (D4: one key per race; it ticks only after SELECT) =================
+  Section '3. select, share, delete, undo'
   $lib = New-Lib 7 0 @{ r01 = @{ kind = 'shared'; privacy = 'private'; url = 'https://youtu.be/AbC123xyz' }; r03 = @{ kind = 'shared'; privacy = 'private'; url = 'https://youtu.be/QqQ777' }; r04 = @{ kind = 'sharing'; pct = 41 } } @() @('r02')
   Reload $lib
-  Press 1 0
-  Check 'a press on the name key ticks it: row 2 says 1 TICKED, the share and delete keys appear' ((Ticks) -contains 'r00' -and (Reg 0 2).t -eq '1 TICKED' -and (Reg 0 3).t -eq 'SHARE SELECTED' -and (Reg 0 3).w -eq 2 -and (Reg 2 3).t -eq 'DELETE SELECTED' -and (Reg 2 3).st -eq 'stop' -and (Reg 0 3).st -eq 'sel')
-  Check 'ticking marks both keys (the picture key and the name key) with the gold frame' ((Reg 0 0).x -match 'IT$' -and (Reg 1 0).x -match '^nmr\d+T')
-  Check 'SELECT ALL SHARED (4,3) and CLEAR TICKS (5,3) are grey, EXIT is still at (7,3)' ((Reg 4 3).st -eq 'grey' -and (Reg 4 3).a -eq 'selshared' -and (Reg 5 3).a -eq 'clear' -and (Reg 7 3).a -eq 'exit')
-  Press 1 0
-  Check 'a second press on the name key unticks (row 3 is only EXIT again and the hint is back)' ((@(Ticks)).Count -eq 0 -and $null -eq (Reg 0 3) -and (Reg 0 2).st -eq 'hint')
-  Press 1 0; Press 3 0
+  ClearApis; Press 0 0 400
+  Check 'D4: a race key has one job: a press opens the race (no tick, nothing sent)' ((Invoke-DeckJs $page 'Races.sel') -eq 'r00' -and (@(Ticks)).Count -eq 0 -and @(Apis).Count -eq 0)
+  Press 0 3 300
+  Check 'BACK returns to the list' ((Reg 0 0).a -eq 'pick' -and (Reg 0 0).w -eq 1)
+  Press 0 3 400
+  Check 'SELECT: select mode; row 2 counts 0 TICKED; SHARE / DELETE SELECTED dead (no action, dim); SELECT ALL SHARED; CANCEL at (5,3)' ((Invoke-DeckJs $page 'Races.selecting') -eq $true -and (Reg 0 2).t -eq '0 TICKED' -and (Reg 0 3).t -eq 'SHARE SELECTED' -and $null -eq (Reg 0 3).a -and (Reg 0 3).st -eq 'dim' -and (Reg 2 3).st -eq 'dim' -and (Reg 4 3).a -eq 'selshared' -and (Reg 5 3).t -eq 'CANCEL' -and (Reg 7 3).a -eq 'exit')
+  Check 'in select mode every race key shows the mode (the S mark in its look)' ((Invoke-DeckJs $page "Races.regions.filter(x => x.act === 'pick').every(x => /S/.test(x.extra.replace(/^picr\d+/, '')))") -eq $true)
+  Press 0 0
+  Check 'now a press on a race key ticks it: 1 TICKED, SHARE SELECTED gold, DELETE SELECTED red' ((Ticks) -contains 'r00' -and (Reg 0 2).t -eq '1 TICKED' -and (Reg 0 3).a -eq 'sharesel' -and (Reg 0 3).st -eq 'sel' -and (Reg 0 3).w -eq 2 -and (Reg 2 3).a -eq 'trashsel' -and (Reg 2 3).st -eq 'stop' -and (Invoke-DeckJs $page 'Races.sel') -eq $null)
+  Check 'the ticked key has the gold frame and tick (T in its look)' ((Reg 0 0).x -match '^picr00IT')
+  Press 0 0
+  Check 'a second press unticks it (still in select mode)' ((@(Ticks)).Count -eq 0 -and (Reg 0 2).t -eq '0 TICKED')
+  Press 0 0; Press 1 0
   Check 'two ticked: 2 TICKED' ((Reg 0 2).t -eq '2 TICKED')
   $null = Sheet 'ticked-2'
   ClearApis; Press 0 3 600
   $a = @(Apis) | Where-Object { $_ -match 'c=raceshare' }
   Check 'SHARE SELECTED sends raceshare with both ids, in tick order' (@($a).Count -eq 1 -and ($a -join '') -match 'a=r00\|r01$') ($a -join ' ')
-  Check 'the answer''s words are shown (Sharing 2 races) and the ticks are cleared' ((Reg 0 2).t -eq 'Sharing 2 races' -and (@(Ticks)).Count -eq 0)
+  Check 'the answer''s words are shown (Sharing 2 races), the ticks are cleared and select mode ends' ((Reg 0 2).t -eq 'Sharing 2 races' -and (@(Ticks)).Count -eq 0 -and (Invoke-DeckJs $page 'Races.selecting') -eq $false -and (Reg 0 3).a -eq 'select')
   Js 'Races.msg = null' 100
-  Press 1 0; Press 3 0
+  Press 0 3 400; Press 0 0; Press 1 0
   ClearApis; Press 2 3 100
   $a = @(Apis) | Where-Object { $_ -match 'c=racetrash' }
   Check 'DELETE SELECTED sends racetrash a=r00|r01' (@($a).Count -eq 1 -and ($a -join '') -match 'a=r00\|r01$') ($a -join ' ')
   $c = @(Cards)
-  Check 'the two cards left at once: r02 is the first card now, 5 cards' ($c[0].id -eq 'r02' -and $c.Count -eq 5)
+  Check 'the two races left at once: r02 is the first key now, 5 races; select mode ended' ($c[0].id -eq 'r02' -and $c.Count -eq 5 -and (Invoke-DeckJs $page 'Races.selecting') -eq $false)
   Start-Sleep -Milliseconds 400
   $u = Reg 4 2
   Check 'row 2 shows DELETED 2 - UNDO (gold, 3 keys wide) and nothing asks again' ($u.t -eq ('DELETED 2 ' + $DOT + ' UNDO') -and $u.a -eq 'undo' -and $u.w -eq 3 -and $u.st -eq 'sel' -and $u.g -eq $null)
@@ -216,25 +225,25 @@ try {
   $a = @(Apis) | Where-Object { $_ -match 'c=raceundo' }
   Check 'UNDO sends raceundo with the batch from the answer (b-2)' (@($a).Count -eq 1 -and ($a -join '') -match 'a=b-2$') ($a -join ' ')
   $c = @(Cards)
-  Check 'the two cards are back, newest first; the UNDO key is gone; 2 races are back is said' ($c[0].id -eq 'r00' -and $c[1].id -eq 'r01' -and (Reg 4 2).a -ne 'undo' -and (Reg 0 2).t -eq '2 races are back') (($c | ForEach-Object { $_.id }) -join ',' + ' | ' + ((Reg 0 2) | ConvertTo-Json -Compress) + ' | ' + ((Reg 4 2) | ConvertTo-Json -Compress))
+  Check 'the two races are back, newest first; the UNDO key is gone; 2 races are back is said' ($c[0].id -eq 'r00' -and $c[1].id -eq 'r01' -and (Reg 4 2).a -ne 'undo' -and (Reg 0 2).t -eq '2 races are back') (($c | ForEach-Object { $_.id }) -join ',' + ' | ' + ((Reg 0 2) | ConvertTo-Json -Compress) + ' | ' + ((Reg 4 2) | ConvertTo-Json -Compress))
   Js 'Races.msg = null' 100
-  Press 1 0
-  Press 5 3 300
-  Check 'CLEAR TICKS clears the ticks and sends nothing' ((@(Ticks)).Count -eq 0 -and $null -eq (Reg 5 3))
-  Press 1 0
+  Press 0 3 400; Press 0 0
+  ClearApis; Press 5 3 300
+  Check 'CANCEL clears the ticks, ends select mode and sends nothing (SELECT is back)' ((@(Ticks)).Count -eq 0 -and (Invoke-DeckJs $page 'Races.selecting') -eq $false -and (Reg 0 3).a -eq 'select' -and @(Apis).Count -eq 0)
+  Press 0 3 400; Press 0 0
   ClearApis; Press 4 3 300
   Check 'SELECT ALL SHARED ticks the shared ones only (r01 r03), not the one that was ticked, and sends nothing' ((@(Ticks) | Sort-Object) -join ',' -eq 'r01,r03' -and @(Apis).Count -eq 0) ((Ticks) -join ',')
   $null = Sheet 'select-shared'
   Press 5 3 300
-  # the delete answer is "refused" (a race that is still being recorded): the card comes back and the words say why
-  Press 5 1 300; Press 2 3 700
-  Check 'a refused delete (the race is still being recorded): the card is back, nothing to undo, the reason is on row 2' ((@(Cards) | Where-Object { $_.id -eq 'r05' }) -and (Reg 4 2).a -ne 'undo' -and (Reg 0 2).t -match 'still being recorded') ((@(Cards) | ForEach-Object { $_.id }) -join ',' + ' | ' + ((Reg 0 2) | ConvertTo-Json -Compress) + ' | ' + ((Reg 4 2) | ConvertTo-Json -Compress) + ' | ' + ((Apis) -join ' '))
+  # the delete answer is "refused" (a race that is still being recorded): the race comes back and the words say why
+  Press 0 3 400; Press 5 0 300; Press 2 3 700
+  Check 'a refused delete (the race is still being recorded): the race is back, nothing to undo, the reason is on row 2' ((@(Cards) | Where-Object { $_.id -eq 'r05' }) -and (Reg 4 2).a -ne 'undo' -and (Reg 0 2).t -match 'still being recorded') ((@(Cards) | ForEach-Object { $_.id }) -join ',' + ' | ' + ((Reg 0 2) | ConvertTo-Json -Compress) + ' | ' + ((Reg 4 2) | ConvertTo-Json -Compress) + ' | ' + ((Apis) -join ' '))
   Reload $lib
-  Press 1 0
+  Press 0 3 400; Press 0 0
   Press 2 3 500
   Check 'the UNDO key is there now' ($null -ne (Reg 4 2))
   Start-Sleep -Seconds 8
-  Check 'after 8 s the UNDO key is gone by itself (the cards stay gone)' ((Reg 4 2).a -ne 'undo' -and (@(Cards))[0].id -eq 'r01') (((@(Cards) | ForEach-Object { $_.id }) -join ',') + ' | ' + ((Reg 4 2) | ConvertTo-Json -Compress))
+  Check 'after 8 s the UNDO key is gone by itself (the races stay gone)' ((Reg 4 2).a -ne 'undo' -and (@(Cards))[0].id -eq 'r01') (((@(Cards) | ForEach-Object { $_.id }) -join ',') + ' | ' + ((Reg 4 2) | ConvertTo-Json -Compress))
 
   # ================= 4. the open view =================
   Section '4. a race opened'
@@ -258,29 +267,29 @@ try {
   Press 0 3 300
   Check 'BACK returns to the list' ((Reg 0 0).a -eq 'pick' -and (Reg 0 0).w -eq 1)
   # r01 sharing 41 %
-  Press 2 0 500
+  Press 1 0 500
   Check 'sharing: the state line says SHARING 41% in gold; SHARE is grey and sends nothing' ((Reg 4 1).t -eq 'SHARING 41%' -and (Reg 4 1).st -eq 'sel' -and (Reg 0 2).st -eq 'grey' -and $null -eq (Reg 0 2).a -and (Reg 3 2).t -eq 'KEEP' -and (Reg 3 2).a -eq 'recsave')
   $null = Sheet 'open-sharing'
   ClearApis; Press 0 2 300; Check 'a press on the grey SHARE key sends nothing' (@(Apis).Count -eq 0)
   Press 0 3 300
   # r02 shared (private)
-  Press 4 0 500
+  Press 2 0 500
   Check 'shared (private): ON YOUTUBE (PRIVATE) in green, SHARE grey, the short link on a 2 wide key' ((Reg 4 1).t -eq 'ON YOUTUBE (PRIVATE)' -and (Reg 4 1).st -eq 'go' -and (Reg 0 2).t -eq 'ON YOUTUBE' -and (Reg 0 2).st -eq 'grey' -and (Reg 4 2).t -eq 'youtu.be/AbC123xyz' -and (Reg 4 2).w -eq 2 -and (Reg 5 2).t -eq 'youtu.be/AbC123xyz')
   $null = Sheet 'open-shared'
   Press 0 3 300
   # r03 failed
-  Press 0 1 500
+  Press 3 0 500
   Check 'failed: the state line is red and says why' ((Reg 4 1).st -eq 'stop' -and (Reg 4 1).t -match '^SHARE FAILED: Quota' -and (Reg 0 2).t -eq 'SHARE' -and (Reg 0 2).a -eq 'shareone')
   Press 0 3 300
   # r04 signin
-  Press 2 1 500
+  Press 4 0 500
   Check 'signin: SIGN IN TO YOUTUBE in amber' ((Reg 4 1).t -eq 'SIGN IN TO YOUTUBE' -and (Reg 4 1).st -eq 'amber' -and (Reg 4 1).a -eq 'ytsignin')
   $null = Sheet 'open-signin'
   ClearApis; Press 4 1 500
   Check 'pressing the sign-in line sends ytsignin' ((@(Apis) | Where-Object { $_ -match 'c=ytsignin' }).Count -eq 1)
   Press 0 3 300
   # r05 shared public via a watch?v= link, not in RACES? (it is a race)
-  Press 4 1 500
+  Press 5 0 500
   Check 'shared (public): ON YOUTUBE, link key from a watch?v= address' ((Reg 4 1).t -eq 'ON YOUTUBE' -and (Reg 4 2).t -eq 'youtu.be/PubVid99')
   Press 0 3 300
   # DELETE from an open race
@@ -304,7 +313,7 @@ try {
   $views += ('empty: ' + (Reg 7 3).t); $emp = Reg 0 0
   $null = Sheet 'empty'
   Check 'EXIT at 7,3 on the list, an open race, the offline message and the empty list' (($views -join ' | ') -eq 'list: EXIT | open: EXIT | offline: EXIT | empty: EXIT') ($views -join ' | ')
-  Check 'the offline message says DASH OFFLINE (D3); the empty list says NO RACES YET and still has the filter key' ($offReg.t -eq 'DASH OFFLINE' -and $emp.t -eq 'NO RACES YET' -and (Reg 6 1).a -eq 'allsessions')
+  Check 'the offline message says PADDOCK RESTARTING or PADDOCK OFFLINE (D4: never DASH); the empty list says NO RACES YET and still has the filter key' ($offReg.t -match '^PADDOCK (RESTARTING|OFFLINE)$' -and $emp.t -eq 'NO RACES YET' -and (Reg 6 1).a -eq 'allsessions') ($offReg.t)
   Reload $lib
   Js 'Races.ticks.add("r01"); Races.relayout()' 200
   $nowords = Invoke-DeckJs $page "Races.regions.filter(x => !String(x.text).trim()).length"
@@ -321,6 +330,40 @@ try {
   Check "the open screen asks irdash $($rq.Count) times in 20 s = $rate / s (ceiling 0.3): $($rq -join ' ')" ($rate -le 0.3)
 
   Check 'the screen is still showing the list, nothing was sent while idle' ((Reg 0 0).a -eq 'pick' -and @(Apis).Count -ge 0)
+
+  # ================= 6. SHARE LAST RACE (D4, I9) =================
+  Section '6. SHARE LAST RACE right after a race'
+  # r00 ended 20 minutes ago (the fixture's races otherwise start "now", so they have not ended yet)
+  function Ended($lib, $id, $min) { foreach ($x in $lib.races) { if ($x.id -eq $id) { $x.startMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $min * 60000 - $x.sec * 1000 } }; $lib }
+  $lib = Ended (New-Lib 13) 'r00' 20
+  Reload $lib
+  $k = Reg 0 0
+  Check 'right after a race the first key is SHARE LAST RACE (gold), for that race' ($k.t -eq 'SHARE' -and $k.s -eq 'LAST RACE' -and $k.st -eq 'sel' -and $k.a -eq 'sharelast' -and $k.g -eq 'r00') ($k | ConvertTo-Json -Compress)
+  $c = @(Cards)
+  Check 'the races move one key on: r00 at (1,0); 11 on page 1, r10 at (5,1); OLDER for the rest' ($c.Count -eq 11 -and $c[0].id -eq 'r00' -and $c[0].c -eq 1 -and $c[0].r -eq 0 -and (Reg 5 1).g -eq 'r10' -and (Reg 7 0).t -eq 'OLDER')
+  Press 7 0 300
+  $c = @(Cards)
+  Check 'page 2: the other two (r11, r12) from the first key, no SHARE LAST RACE there' ($c.Count -eq 2 -and $c[0].id -eq 'r11' -and $c[0].c -eq 0 -and (Reg 0 0).a -eq 'pick')
+  Press 6 0 300
+  $null = Sheet 'share-last'
+  $null = Invoke-DeckJs $page 'window.__queueOnShare = true'   # irdash marks it queued, as library.cs does
+  ClearApis; Press 0 0 600
+  $a = @(Apis) | Where-Object { $_ -match 'c=raceshare' }
+  Check 'a press shares it as the page''s SHARE does: raceshare a=r00, one race' (@($a).Count -eq 1 -and ($a -join '') -match 'c=raceshare&a=r00$') ($a -join ' ')
+  Check 'it says so on row 2 and the key goes (the race is on its way: WAITING)' ((Reg 0 2).t -match '^Sharing' -and (Reg 0 0).a -eq 'pick' -and (Reg 0 0).g -eq 'r00') (((Reg 0 2) | ConvertTo-Json -Compress) + ' | ' + ((Reg 0 0) | ConvertTo-Json -Compress))
+  $lib = Ended (New-Lib 13) 'r00' 20
+  Reload $lib
+  Press 0 3 400
+  Check 'in select mode the first key is empty (nothing moves under the finger) and the races keep their keys' ($null -eq (Reg 0 0) -and (Reg 1 0).g -eq 'r00')
+  Press 5 3 300
+  $lib = Ended (New-Lib 13 0 @{ r00 = @{ kind = 'shared'; privacy = 'private'; url = 'https://youtu.be/AbC123xyz' } }) 'r00' 20
+  Reload $lib
+  Check 'the last race is on YouTube already: no SHARE LAST RACE' ((Reg 0 0).a -eq 'pick' -and (Reg 0 0).g -eq 'r00')
+  $lib = Ended (New-Lib 1) 'r00' 200   # one race only: the fixture's others start later and would be the newest
+  Reload $lib
+  Check 'more than 3 hours after the race: no SHARE LAST RACE' ((Reg 0 0).a -eq 'pick' -and (Reg 0 0).g -eq 'r00')
+  $e = @(Invoke-DeckJs $page 'window.__errs')
+  Check 'no page errors' ($e.Count -eq 0) ($e -join ' | ')
 }
 finally { Stop-DeckBrowser $b }
 

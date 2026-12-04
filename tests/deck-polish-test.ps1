@@ -107,7 +107,7 @@ try {
   $r = Invoke-DeckJs $page "(() => { const out = []; for (const [n, f] of __states) { window.__texts = []; window.__rec = true; __draw(f()); window.__rec = false; const small = __texts.filter(x => x.px < 16).map(x => x.t + '@' + x.px); out.push({ n, count: __texts.length, small, words: [] }); } return out; })()"
   foreach ($s in $r) { Check "$($s.n): $($s.count) words drawn, none under 16 px" ($s.count -gt 0 -and @($s.small).Count -eq 0 -and @($s.words).Count -eq 0) ((@($s.small) + @($s.words)) -join ', ') }
   $off = Invoke-DeckJs $page "(() => { window.__texts = []; window.__rec = true; const s = Sound; s.tiles = { '0,0': 'X' }; s.shown = {}; s.showOffline(); window.__rec = false; s.tiles = {}; s.shown = {}; return __texts.map(x => x.t + '@' + x.px); })()"
-  Check "the offline screen: words only, 16 px or more ($(@($off) -join ', '))" (@($off).Count -ge 2 -and @($off | Where-Object { [int]($_ -split '@')[1] -lt 16 }).Count -eq 0 -and (@($off) -join ' ') -match 'OFFLINE')
+  Check "the offline screen: words only (D4: PADDOCK RESTARTING or OFFLINE, never DASH), 16 px or more ($(@($off) -join ', '))" (@($off).Count -ge 2 -and @($off | Where-Object { [int]($_ -split '@')[1] -lt 16 }).Count -eq 0 -and (@($off) -join ' ') -match 'PADDOCK' -and (@($off) -join ' ') -match 'RESTARTING|OFFLINE' -and (@($off) -join ' ') -notmatch 'DASH')
 
   Assert-RigFree -Where '2. sentences'
   ''; '2. no sentences on the screens'
@@ -187,9 +187,9 @@ try {
   $null = Invoke-DeckJs $page "(() => { const s = JSON.parse(JSON.stringify(__fx.sound)); s.items[0].live = false; s.age = 600; __sd.fx['/sound'] = s; Live.take(s); return 1; })()"
   Check 'an old state (10 minutes) cannot say the game is off: the key is not dimmed by it' ((Invoke-DeckJs $page "Live.spec('vol-up').role") -ne 'dead')
   # (one call: the add-on's own summary pass, every 5 s, would bring the keys back in between)
-  $gr = Invoke-DeckJs $page "(() => { Health.grey = false; Health.failed = 0; Health.tick(false); const one = Health.grey; Health.tick(false); return { one, grey: Health.grey, same: __sd.images['k-volup'] === Health.greyPic('vol-up', 'OFFLINE', Live.base('vol-up')) }; })()"
+  $gr = Invoke-DeckJs $page "(() => { Health.grey = false; Health.failed = 0; Health.tick(false); const one = Health.grey; Health.tick(false); return { one, grey: Health.grey, same: __sd.images['k-volup'] === Health.greyPic('vol-up', Health.greyWord, Live.base('vol-up')), word: Health.greyWord }; })()"
   Check 'one missed tick is not enough to grey the keys' ($gr.one -eq $false)
-  Check "irdash away for 2 ticks (D3: was 3): the live keys go grey with OFFLINE ($($gr.grey), $($gr.same))" ($gr.grey -eq $true -and $gr.same -eq $true)
+  Check "irdash away for 2 ticks (D3: was 3): the live keys go grey with RESTARTING or OFFLINE (D4) ($($gr.grey), $($gr.same), $($gr.word))" ($gr.grey -eq $true -and $gr.same -eq $true -and $gr.word -match '^(RESTARTING|OFFLINE)$')
   $null = Invoke-DeckJs $page "(() => { Health.tick(true); return 1; })()"
 }
 finally { Stop-DeckBrowser $b }

@@ -12,7 +12,9 @@
    W2 (1000x polish, critique-pages section 3): ONE subject for the bottom bar and both its buttons (a race: its clean-air card, else the
    first card, else the costliest corner); no WATCH without a clip; the result row leads; seconds in thousandths; labels and numbers
    only, laid out from the engine's structured fields (value, unit, board, hit / of, onLap, noteCode: review.cs) and never parsed from
-   its sentences (audit item 16). */
+   its sentences (audit item 16).
+   D4 (findings-next I8): the deck's REVIEW screen drives this page through the "workbench" state part (rv-subject / rv-show / rv-watch,
+   R.deck): the page follows the deck's subject (subjectFor), so the bar, SHOW and WATCH stay one subject on both. */
 const DOT = ' · ';
 const SUB = { laps: './review-laps.js', more: './review-more.js' };
 const CLIP_SECONDS = 10;                    // WATCH plays this much of the corner, then holds the picture
@@ -98,6 +100,16 @@ export function subject(j) {
   if (race && race.corners && race.corners[0]) { const c = race.corners[0]; return { corner: { n: c.n, label: c.label, name: c.name || '' }, lost: c.lost, clip: c.clip || null }; }
   return null;
 }
+// D4: the deck's REVIEW screen picks the subject by corner number: that corner's clean-air card, card or race corner; none = subject(j)
+export function subjectFor(j, n) {
+  if (n == null || n === '') return subject(j);
+  const race = j && j.race, same = c => c && String(c.n) === String(n);
+  if (race && race.cleanAir && same(race.cleanAir.corner)) return race.cleanAir;
+  const card = ((j && j.cards) || []).find(c => same(c.corner)); if (card) return card;
+  const rc = ((race && race.corners) || []).find(same);
+  if (rc) return { corner: { n: rc.n, label: rc.label, name: rc.name || '' }, lost: rc.lost, clip: rc.clip || null };
+  return subject(j);
+}
 // the drive this page asks for (see the header)
 export function reviewUrl(o) {
   o = o || {};
@@ -122,6 +134,7 @@ const pair = (k, v, cls) => '<span class="sp' + (cls ? ' ' + cls : '') + '"><spa
 const R = {
   el: null, ctx: null, offs: [], url: '', j: null, stale: false, gen: 0, screen: 'card',
   map: null, mapMod: null, sub: null, prog: null, vid: null, keyOff: null,
+  deckSeq: null, pickN: null, wantWatch: false,     // D4: the deck's REVIEW screen (the last workbench seq seen; its subject; WATCH asked before the card was drawn)
 
   $(c) { return R.el ? R.el.querySelector(c) : null; },
 
@@ -136,6 +149,11 @@ const R = {
     const key = e => { if (e.key === 'Escape' && R.vid) { e.preventDefault(); R.closeWatch(); } };
     document.addEventListener('keydown', key, true); R.keyOff = () => document.removeEventListener('keydown', key, true);
     R.screen = SUB[o.screen] ? o.screen : 'card';
+    // D4: the deck's REVIEW screen sends wb-rv-subject / wb-rv-show / wb-rv-watch (the "workbench" state part); the first look only
+    // learns the seq, so an old press is never replayed
+    R.pickN = o.subject != null ? o.subject : null; R.wantWatch = !!o.watch;
+    if (R.deckSeq === null && ctx.data.state && ctx.data.state.workbench) R.deckSeq = ctx.data.state.workbench.seq;
+    if (ctx.data.on) R.offs.push(ctx.data.on('state', (st, ch) => { if (ch && ch.workbench && st && st.workbench) R.deck(st.workbench); }));
     if (R.screen !== 'card') { R.mountSub(R.screen, o); return; }
     R.url = reviewUrl(o);
     el.innerHTML = '<div class="rv"></div>';
@@ -188,7 +206,7 @@ const R = {
     const s = j.session, race = j.race || null, F = R.ctx.Fmt;
     const cards = (j.cards || []).slice().sort((a, b) => (a.rank || 0) - (b.rank || 0)).slice(0, 3);
     const noLap = !(j.laps && j.laps.length) && !cards.length && !race;
-    const subj = noLap ? null : subject(j);
+    const subj = noLap ? null : subjectFor(j, R.pickN);       // D4: the deck's subject when it picked one
     const subjN = subj && subj.corner ? subj.corner.n : null, subjClip = subj ? subj.clip || null : null;
     const res = race || /race/i.test(s.type || '') ? resultParts(s.result, F) : [];
     const plan = planParts(subj);
@@ -213,6 +231,27 @@ const R = {
     if (R.stale) box.querySelectorAll('button').forEach(b => { b.disabled = true; });   // the last answer, greyed: nothing to press until Paddock is back
     R.mountMap(j.map, race);
     if (!race && !noLap && !R.stale) R.mountProgress(j, cards);
+    if (R.wantWatch && !R.stale) { R.wantWatch = false; R.watch(R.$('.acts .watch')); }     // D4: the deck's WATCH, asked from another screen
+  },
+  // D4: a press on the deck's REVIEW screen (dash/src/workbench.cs: rv-subject | rv-show | rv-watch, arg = the corner number).
+  // On the card: the bar, SHOW and WATCH take that subject (and SHOW / WATCH run). On the laps or more screen: back to the card for a
+  // subject or WATCH, the laps screen at that corner for SHOW.
+  deck(w) {
+    if (!w) return false;
+    const fresh = R.deckSeq !== null && w.seq !== R.deckSeq;
+    R.deckSeq = w.seq;
+    if (!fresh || !/^rv-(subject|show|watch)$/.test(w.cmd || '') || !R.ctx || R.stale) return false;
+    const n = String(w.arg || ''), o = R.ctx.opts || {}, id = (R.j && R.j.session && R.j.session.id) || o.id || (typeof o.at === 'string' ? o.at : '') || '';
+    if (R.screen !== 'card') {
+      if (w.cmd === 'rv-show') R.ctx.go('review', { screen: 'laps', corner: +n, id, at: id });
+      else R.ctx.go('review', { id: id || undefined, at: id || o.at, subject: n, watch: w.cmd === 'rv-watch' });
+      return true;
+    }
+    R.pickN = n;
+    if (w.cmd === 'rv-show') { R.showMe(+n); return true; }
+    R.draw();
+    if (w.cmd === 'rv-watch') R.watch(R.$('.acts .watch'));
+    return true;
   },
   line(t) { return '<div class="rv-line"><p>' + esc(t) + '</p></div>'; },
   // WATCH only where there is a clip (3.2: no dead buttons); the caller keeps the slot when a row must stay aligned

@@ -57,10 +57,10 @@ try {
   $null = Invoke-DeckJs $page "(() => { __sd.cfg.fakeFetch = false; __sd.connect(); return 1; })()"
   Start-Sleep -Milliseconds 800
   # the opener key's edge: gold = normal, grey = irdash not answering
-  # W3-4: an opener key is drawn by keyart.js from deck\layout.json; greyed = exactly the add-on's own grey picture of that key (OFFLINE, D3)
+  # W3-4: an opener key is drawn by keyart.js from deck\layout.json; greyed = exactly the add-on's own grey picture of that key (D4: RESTARTING the first 30 s, then OFFLINE)
   $edge = @'
 (async (ctx) => { const u = __sd.images[ctx]; if (!u) return 'none'; const s = Object.values(SCREENS).find(x => x.keys.has(ctx)); if (!s) return 'no screen';
-  return u === Health.greyPic(s.greyWord(ctx), 'OFFLINE', s.openerSpec(ctx)) ? 'grey' : 'live'; })
+  return u === Health.greyPic(s.greyWord(ctx), Health.greyWord, s.openerSpec(ctx)) ? 'grey' : 'live'; })
 '@
   function Edge($ctx) { Invoke-DeckJs $page "$edge('$ctx')" }
   function Cur { Invoke-DeckJs $page '__sd.cur' }
@@ -101,8 +101,8 @@ try {
     $shownMs = -1
     while (((Get-Date) - $t0).TotalSeconds -lt 7) { if ((Invoke-DeckJs $page "$obj.offline") -eq $true) { $shownMs = [int]((Get-Date) - $t0).TotalMilliseconds; break }; Start-Sleep -Milliseconds 100 }
     Start-Sleep -Milliseconds 400
-    $all = (Invoke-DeckJs $page "Object.keys($obj.tiles).length === 32 && Object.keys($obj.tiles).every(p => $obj.shown[p] === 'offline')") -eq $true
-    Check "$($key.ToUpper()) says DASH OFFLINE on all 32 keys within 3 s of the press (took $shownMs ms)" ($shownMs -gt 0 -and $shownMs -le 3000 -and $all)
+    $all = (Invoke-DeckJs $page "Object.keys($obj.tiles).length === 32 && Object.keys($obj.tiles).every(p => String($obj.shown[p]).startsWith('offline:'))") -eq $true
+    Check "$($key.ToUpper()) says PADDOCK RESTARTING / OFFLINE on all 32 keys (D4) within 3 s of the press (took $shownMs ms)" ($shownMs -gt 0 -and $shownMs -le 3000 -and $all)
     if ($key -eq 'sound') { $null = Save-DeckSheet $page (Join-Path $shots 'hung-screen-offline.png') }
     $null = Invoke-DeckJs $page "(async () => { __sd.pressTile(7, 3); await __sd.sleep(700); return 1; })()"
     Check "... and EXIT at 7,3 leaves it" ((Cur) -eq 'main') (Cur)

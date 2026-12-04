@@ -281,12 +281,12 @@ Check 'RESET CAR runs tow, which waits for the car to stop (C-26)' ((Cmd-Of 'RES
 # D3: VOL - / VOL + and SPOTTER are the add-on's live keys on the deck (they show the level); their key exes stay in keys.map for the phone
 $kmap = if ($prev -and (Test-Path "$prev\keys.map")) { @(Get-Content "$prev\keys.map") } else { @() }
 function Map-Of($exe) { $l = $kmap | Where-Object { $_ -like "$exe=*" } | Select-Object -First 1; if ($l) { return ($l -split '=', 2)[1] } return '' }
-Check 'VOL -, VOL + and SPOTTER are the add-on''s live keys on MAIN (D3)' (@($main | Where-Object { $_.kind -eq 'plugin' -and $_.what -eq 'com.peter.rigintro.live' -and $_.label -match '^(VOL [-+]|SPOTTER)$' }).Count -eq 3)
+Check 'VOL -, VOL + and SPOTTER are the add-on''s live keys on MAIN (D3); DRIVE is one too (D4: the race countdown)' (@($main | Where-Object { $_.kind -eq 'plugin' -and $_.what -eq 'com.peter.rigintro.live' -and $_.label -match '^(VOL [-+]|SPOTTER|DRIVE)$' }).Count -eq 4)
 $vd = (Map-Of 'vol-down'), (Map-Of 'vol-up')
 Check 'VOL - / VOL + (the phone''s key exes, keys.map) are appvol game -5 / +5 (5 % a press), and game covers the sim and its menu, never CrewChief' ($vd[0] -eq 'appvol game -5' -and $vd[1] -eq 'appvol game +5' -and (Get-Body $irSrc 'static int CmdAppVol(string[] a)') -match '"iRacingSim64DX11", "iRacingUI" }')
 # deck v2 (2026-10-23): every key is one press from any state. Their behaviour is tested in tests\deck-behaviour-test.ps1;
 # here each key must point at the right command.
-Check 'DRIVE is GET IN = smart (any state: with no sim it starts the last drive), GET OUT is getout (waits for the car)' ((Cmd-Of 'DRIVE') -eq 'smart' -and (Cmd-Of 'GET OUT') -eq 'getout' -and $irSrc -match 'case "mydrive"' -and (Get-Body $irSrc 'static int SmartGetIn()') -match 'MdStart')
+Check 'DRIVE is GET IN = smart (D4: the live key asks irdash to run keys\smart.exe, kept in keys.map; any state: with no sim it starts the last drive), GET OUT is getout (waits for the car)' ((Map-Of 'smart') -eq 'smart' -and (Get-Content (Join-Path $root 'deck-intro\plugin.html') -Raw) -match "drive: \{ drive: true, cmd: 'key', arg: 'smart'" -and (Cmd-Of 'GET OUT') -eq 'getout' -and $irSrc -match 'case "mydrive"' -and (Get-Body $irSrc 'static int SmartGetIn()') -match 'MdStart')
 Check 'RESTART is restartrace; RACE (W3-4 TO THE RACE, D3 RACE) is to-the-race, one press for what NEXT SESSION and RACE NOW did' ((Cmd-Of 'RESTART') -eq 'restartrace' -and (Cmd-Of 'RACE') -eq 'to-the-race' -and $irSrc -match 'case "restartrace"' -and $irSrc -match 'case "to-the-race"' -and $irSrc -match 'case "racenow"' -and $irSrc -match 'case "skip"')
 Check 'spotter-tap (the phone''s key exe; on the deck SPOTTER is the live key, sndmute spotter) mutes / unmutes, and irdeck mutes only CrewChief''s own mixer entry' ((Map-Of 'spotter-tap') -eq 'spotter-tap' -and $irSrc -match 'static int AppMuteToggle\(string who\)' -and $irSrc -match 'who\.Equals\("spotter"[^)]*\) \? "CrewChiefV4"' -and $irSrc -match 'return AppMuteToggle\("spotter"')
 Check 'KIDS (5,0) is the kids command; HOME (0,0) is the second key of the unlock' ((Cmd-Of 'KIDS') -eq 'kids' -and @($main | Where-Object { $_.col -eq 5 -and $_.row -eq 0 -and $_.label -eq 'KIDS' }).Count -eq 1 -and $irSrc -match 'case "kids"')
@@ -307,7 +307,7 @@ Check 'OFFICIAL (DK-2b) runs the official command irdeck has' ((Cmd-Of 'OFFICIAL
 $ofBody = Get-Body (ReadText 'src\official.cs') 'static int CmdOfficial(string[] a)'
 Check 'OFFICIAL with no arguments opens the Official page (CmdNav), it does not just print usage' ($ofBody -match '(?s)a\.Length == 0\)\s*\{.*?CmdNav\(new string\[\] \{ "--button", "Official" \}\)' -and $ofBody -notmatch 'if \(a\.Length == 0\) \{ Log\("official: list')
 Check 'AI LEVEL and CAR TRACK are no keys any more (folded into AI RACE)' (@($deck | Where-Object { $_.label -match '^(AI LEVEL|CAR TRACK|LAST DRIVE)$' }).Count -eq 0)
-Check 'REVIEW is dash debrief and irdash accepts it (opens the coach for the last outing)' ((Cmd-Of 'REVIEW*') -eq 'dash debrief' -and $handled.ContainsKey('debrief'))
+Check 'REVIEW opens the add-on''s REVIEW screen and the top screen''s REVIEW page (D4: /api/nav?to=review, which irdash accepts)' (@($main | Where-Object { $_.label -eq 'REVIEW' -and $_.kind -eq 'plugin' -and $_.what -eq 'com.peter.rigintro.review' }).Count -eq 1 -and (Get-Content (Join-Path $root 'deck-intro\plugin.html') -Raw) -match "sendCmd\('/api/nav\?to=review'\)")
 Check 'VAULT and ANALYSIS have no key (W3-4: the top screen''s REVIEW door has them); RIG opens the top screen''s RIG page' (@($deck | Where-Object { $_.label -match '^(VAULT|ANALYSIS)$' }).Count -eq 0 -and @($deck | Where-Object { $_.label -eq 'RIG' -and $_.what -eq "$uuidBase.rig" }).Count -eq 1)
 Check 'no key carries a static on / off subtitle (live state is drawn by the add-on, DK-4)' (@($deck | Where-Object { $_.t2 -match '(?i)\bon\s*/\s*off\b' }).Count -eq 0)
 
@@ -580,7 +580,7 @@ $skipSrc = [regex]::Match($irSrc, '(?s)static int CmdSkip\(\).*?\r?\n        \}'
 # J1 (critique-journeys #9): it no longer quits by itself either (keys that end things live on LEAVE / QUIT): it makes the AI race, like RACE
 Check 'SKIP in a Test Drive makes the AI race with the same car and track (TestDriveToAiRace) instead of clicking the driver Prev/Next buttons' ($skipSrc -match 'testSession && !s0\.Ai' -and $skipSrc -match 'return TestDriveToAiRace\(s0\)')
 Check 'GET IN (smart) does not arm a skip-session confirm on its real path; it presses the sim''s Drive button (CmdGo) whatever the screen' ($smart -notmatch 'SmartFake' -and $realPath -notmatch 'CmdConfirm' -and $realPath -match 'CmdGo\(\)' -and $realPath -notmatch 'IsReplayPlaying|\.Replay')
-Check 'the add-on has no smart / skip key action, so GET IN is a fixed picture' ($inst -notmatch 'UUID = "\$uuid\.(smart|skip|quit|restart)"')
+Check 'the add-on has no skip / quit / restart key action; GET IN (smart) is the live DRIVE key since D4, its press runs the same key exe' ($inst -notmatch 'UUID = "\$uuid\.(smart|skip|quit|restart)"')
 # 9c. HOME (rigon) with a session running must not maximise the iRacing UI over the sim
 $rig = Get-Body $irSrc 'static int CmdRigOn(string[] a)'
 Check 'HOME (rigon without --boot) does nothing while a session runs' ($rig -match '!boot && SessionActive\(\)' -and $rig.IndexOf('SessionActive()') -lt $rig.IndexOf('StartApp("StreamDeck"'))

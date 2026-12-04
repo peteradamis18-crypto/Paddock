@@ -13,7 +13,7 @@ Every screen that opens on the deck has its red **EXIT** in the same place: bott
 | Key | What it does |
 |---|---|
 | **HOME** | Starts anything the rig needs that is not running yet (Stream Deck, the dashboard, wheel and haptics apps, the iRacing app) and puts the iRacing app on the middle screen. The PC does this by itself at start-up, so you only need it if something did not come up. It also brings the top screen back to its HOME page. During a session it does nothing, so it cannot cover the sim; the top screen says **Not during a session**. It is also the second key to unlock **KIDS**. |
-| **DRIVE** | Always gets you in the car. If nothing is running, it starts a Test Drive: within an hour of one of your races (when you have that car and track), that race's car at that track; otherwise the car and track you picked on the AI RACE screen if you picked them after your last drive began, else your last car and track. It is the same thing HOME's gold button says (**DRIVE** or **DRIVE AGAIN**, with the car and track under it). If you are on the session screen or watching a replay, it presses Drive. If you are in the car already, it does nothing. |
+| **DRIVE** | Always gets you in the car. If nothing is running, it starts a Test Drive: within an hour of one of your races (when you have that car and track), that race's car at that track; otherwise the car and track you picked on the AI RACE screen if you picked them after your last drive began, else your last car and track. It is the same thing HOME's gold button says (**DRIVE** or **DRIVE AGAIN**, with the car and track under it). If you are on the session screen or watching a replay, it presses Drive. If you are in the car already, it does nothing. Within an hour of your race the key itself turns into **RACE** and the time to the start (**RACE 14:00**, counting down); one press practises that car at that track. Nothing starts by itself. |
 | **AI RACE** | Opens the AI RACE screen on the deck: the car, the track, how hard the AI is, and one big green **START** (below). |
 | **OFFICIAL** | Opens the iRacing app on its Official racing page. It does nothing while a session is running. |
 | **FRIENDS** | Opens the friends screen on the deck. |
@@ -55,8 +55,8 @@ When a key cannot do its job, the top screen says why in red for 8 seconds (for 
 | **SOUND** | Opens the sound screen: game, spotter, music, speakers and ButtKicker levels (the spotter's level is the second column), mute, and presets. |
 | **OVERLAYS** | Opens the overlays screen on the deck. The key shows how many overlays are on. |
 | **RACES** | Opens the **RACES screen**: every race Paddock filmed, newest first (below). |
-| **REVIEW** | Opens the review of your last drive on the top screen (the lap analysis and the Vault are in there). |
-| **RIG** | Opens the RIG page on the top screen. The dot on the key is the last rig check: green all good, amber something to look at, red something broken, grey not checked yet. |
+| **REVIEW** | Opens the review of your last drive on the top screen and the **REVIEW screen** on the deck, which works it (below). |
+| **RIG** | Opens the RIG page on the top screen. The dot on the key is the last rig check: green all good, amber something to look at, red something broken, grey not checked yet. When the dot is amber or red, the same press also fixes what it can (the FIX on the RIG page) and the key says **FIXING…** until the check has run again. Not while you drive. |
 
 ## The QUIT page (one step left of the main page)
 | Key | What it does |
@@ -88,12 +88,30 @@ Everything for an AI race on one page. Nothing starts until you press **START**.
 | **EXIT** | Back to your keys. |
 The car and track you pick here are what **DRIVE** on the main page starts next (unless one of your races is within the hour).
 
+## The REVIEW screen (the REVIEW key on the main page)
+The REVIEW key opens your last drive on the top screen and this screen on the deck. Whatever you press here, the top screen follows: both always talk about the same corner.
+
+| Key | What it does |
+|---|---|
+| the three corners (**TURN 9A · 0.624**) | The corners where you lost the most time, with the time. A press makes that corner the one the top screen talks about. The corner it talks about is framed in gold. |
+| **SHOW** (gold) | Shows that corner on the laps screen: your lap against the reference, through the corner. |
+| **WATCH** (green) | Plays your own video of that corner on the top screen. Only there when there is a video. |
+| **PREV CORNER / NEXT CORNER** | The corner before / after, without reaching for the corner keys. |
+| **EXIT** | Back to your keys; the review stays on the top screen. |
+
+While Paddock reads your laps the screen says **READING LAPS**. After a drive with no full lap it says **NO FULL LAP**.
+
+## When Paddock restarts
+Every deck screen and key that needs Paddock says so: **RESTARTING** (amber) for the first 30 seconds, nothing to press; it comes back by itself. If it is still away after that, the keys say **OFFLINE**, and an open screen says **PADDOCK OFFLINE · PRESS HOME**: press **HOME** on the deck. **EXIT** always works.
+
 ## The RACES screen (the RACES key on the main page)
-Paddock films every session you drive, start to finish, with the game and spotter sound. The RACES screen lists them, newest first; gold ones are kept for good.
+Paddock films every session you drive, start to finish, with the game and spotter sound. The RACES screen lists them, one key per race with its picture and track, newest first; a gold corner means kept for good, the dot top right is YouTube (green on YouTube, gold on its way, red failed).
 
 | Key | What it does |
 |---|---|
 | a race | Opens it: track, day and time, length and laps, best lap, size on disk. |
+| **SHARE LAST RACE** (gold, the first key) | Only right after a race (the 3 hours after it) that is not on YouTube yet: one press puts it on YouTube, the same as SHARE. |
+| **SELECT** | Then a press on a race ticks it instead of opening it. **SHARE SELECTED**, **DELETE SELECTED** and **SELECT ALL SHARED** act on the ticked ones; **CANCEL** stops ticking. |
 | **SHARE ON YOUTUBE** | Puts the race on YouTube by itself: cut, named and with chapters, the same as SHARE TO YOUTUBE on the top screen (below). |
 | **DELETE FROM PC** | One press: the race goes to the trash, and **UNDO** brings it back for a few seconds. The trash is emptied for good after 14 days. |
 | **WATCH** | Plays it on the middle screen. |

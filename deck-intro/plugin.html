@@ -8,7 +8,7 @@
 <script>
 'use strict';
 // Paddock add-on (folder and UUID keep the old name "rigintro"): the startup flag sequence across all 32 keys, and the live
-// screens drawn on the deck: FRIENDS mode, OVERLAYS, AI RACE, REPLAY, SOUND, AC, RACES, CONFIRM (each a bundled one-page profile whose 32 tiles this page paints).
+// screens drawn on the deck: FRIENDS mode, OVERLAYS, AI RACE, REPLAY, SOUND, AC, RACES, REVIEW, CONFIRM (each a bundled one-page profile whose 32 tiles this page paints).
 // irdash decides when the intro plays (its showcase answer, in http://localhost:8199/deck/summary since W0-5): once per Windows start, again whenever
 // the SHOWCASE key / "Play intro" bumps seq, never while driving. Switches to the bundled RigIntro profile,
 // animates its 32 tiles, then switches back to the profile that was showing before.
@@ -98,23 +98,31 @@ function lapTime(s) { return window.Fmt && window.Fmt.lap ? window.Fmt.lap(+s) :
 
 // Is irdash answering? One "tick" = one /deck/summary pass (every 5 s). After 2 ticks in a row with no answer (D3: was 3) the opener keys go grey
 // (they would otherwise keep showing an old state as if it were true: A3); the first good answer brings them back.
+// D4 (findings-next I5): every deploy and watchdog restart takes irdash away for a few seconds. For the first 30 s after its last answer
+// the deck says RESTARTING (amber, nothing to press); after that OFFLINE, and an open screen adds PRESS HOME (HOME starts Paddock again).
+// The word is PADDOCK, never DASH.
+const RESTART_MS = 30000;
 const Health = {
-  lastOk: 0, failed: 0, grey: false,
+  lastOk: 0, failed: 0, grey: false, greyWord: '',
+  // RESTARTING while irdash answered in the last 30 s (a restart), else OFFLINE; also before the first answer (Stream Deck starts first at boot)
+  word() { return this.lastOk > 0 && performance.now() - this.lastOk < RESTART_MS ? 'RESTARTING' : 'OFFLINE'; },
   tick(ok) {
     if (ok) { this.failed = 0; if (this.grey) { this.grey = false; this.repaint(); } return; }
     this.failed++;
     if (this.failed >= 2 && !this.grey) { this.grey = true; this.paintGrey(); }
+    else if (this.grey && this.greyWord !== this.word()) this.paintGrey();     // RESTARTING turned into OFFLINE
   },
-  // the opener key's own picture, greyed: its glyph and words dim, OFFLINE under them (the key language of keyart.js)
+  // the opener key's own picture, greyed: its glyph and words dim, RESTARTING (amber) or OFFLINE under them (the key language of keyart.js)
   greyPic(word, sub, spec) {
     const base = spec || { label: String(word).split(' ').slice(0, 2), glyph: '' };
-    return KEYART.keyPng(Object.assign({}, base, { role: 'dead', note: sub, noteColor: 'faint', dot: null }));
+    return KEYART.keyPng(Object.assign({}, base, { role: 'dead', note: sub, noteColor: sub === 'RESTARTING' ? 'amber' : 'faint', dot: null }));
   },
   paintGrey() {
-    log('irdash not answering: opener keys grey');
-    for (const s of Object.values(SCREENS)) for (const ctx of s.keys) send({ event: 'setImage', context: ctx, payload: { image: this.greyPic(s.greyWord(ctx), 'OFFLINE', s.openerSpec(ctx)), target: 0 } });
-    for (const ctx of docKeys) send({ event: 'setImage', context: ctx, payload: { image: this.greyPic('RIG DOCTOR', 'OFFLINE', RigDoctor.spec), target: 0 } });
-    for (const [ctx, what] of Live.keys) send({ event: 'setImage', context: ctx, payload: { image: this.greyPic(what, 'OFFLINE', Live.base(what)), target: 0 } });
+    const w = this.greyWord = this.word();
+    log('irdash not answering: opener keys grey (' + w + ')');
+    for (const s of Object.values(SCREENS)) for (const ctx of s.keys) send({ event: 'setImage', context: ctx, payload: { image: this.greyPic(s.greyWord(ctx), w, s.openerSpec(ctx)), target: 0 } });
+    for (const ctx of docKeys) send({ event: 'setImage', context: ctx, payload: { image: this.greyPic('RIG DOCTOR', w, RigDoctor.spec), target: 0 } });
+    for (const [ctx, what] of Live.keys) send({ event: 'setImage', context: ctx, payload: { image: this.greyPic(what, w, Live.base(what)), target: 0 } });
   },
   repaint() {
     log('irdash answering again: opener keys back');
@@ -123,6 +131,8 @@ const Health = {
     try { Live.shown = {}; Live.paint(true); } catch (e) { }
   },
 };
+// the words of a whole screen while irdash is away (RACES, AC): PADDOCK RESTARTING, then PADDOCK OFFLINE with PRESS HOME under it
+const offWords = () => Health.word() === 'RESTARTING' ? { text: 'PADDOCK RESTARTING', sub: '' } : { text: 'PADDOCK OFFLINE', sub: 'PRESS HOME' };
 
 // ---------------- timing of a screen opening (key press -> pictures on the keys) ----------------
 const Perf = {
@@ -281,17 +291,24 @@ class Screen {
     const c = document.createElement('canvas'); c.width = W; c.height = H;
     const x = c.getContext('2d');
     x.fillStyle = C.black; x.fillRect(0, 0, W, H);
-    // D3: one word in one key (a word across the bezel loses letters), no sentence; it clears by itself when irdash answers
-    x.fillStyle = C.dark; x.fillRect(3 * PX + 3, PX + 3, 2 * PX - 6, PX - 6);
-    KEYART.span({ main: ['DASH', 'OFFLINE'], sub: [] }, 2, 1, 28, PX)(x, 3 * PX + 3, PX + 3, 2 * PX - 6, PX - 6, C.dark, C.amber);
+    // D3: one word in one key (a word across the bezel loses letters), no sentence; it clears by itself when irdash answers.
+    // D4 (I5): PADDOCK, not DASH. The first 30 s RESTARTING in amber with nothing to press; then OFFLINE with PRESS HOME under it.
+    const word = Health.word(), look = 'offline:' + word;
+    if (word === 'RESTARTING') {
+      x.fillStyle = C.amber; x.fillRect(3 * PX + 3, PX + 3, 2 * PX - 6, PX - 6);
+      KEYART.span({ main: ['PADDOCK', 'RESTARTING'], sub: [] }, 2, 1, 24, PX)(x, 3 * PX + 3, PX + 3, 2 * PX - 6, PX - 6, C.amber, C.amberInk);
+    } else {
+      x.fillStyle = C.dark; x.fillRect(3 * PX + 3, PX + 3, 2 * PX - 6, 2 * PX - 6);
+      KEYART.span({ main: ['PADDOCK', 'OFFLINE'], sub: ['PRESS', 'HOME'] }, 2, 2, 28, PX)(x, 3 * PX + 3, PX + 3, 2 * PX - 6, 2 * PX - 6, C.dark, C.amber);
+    }
     KEYART.drawKey(x, EXIT_AT[0] * PX, EXIT_AT[1] * PX, PX, KEYART.EXIT);   // the same EXIT as on every screen
     const t = document.createElement('canvas'); t.width = t.height = PX; const tg = t.getContext('2d');
     for (const pos in this.tiles) {
-      if (this.shown[pos] === 'offline') continue;
+      if (this.shown[pos] === look) continue;
       const [col, row] = pos.split(',').map(Number);
       tg.drawImage(c, col * PX, row * PX, PX, PX, 0, 0, PX, PX);
       send({ event: 'setImage', context: this.tiles[pos], payload: { image: t.toDataURL('image/png'), target: 0 } });
-      this.shown[pos] = 'offline';
+      this.shown[pos] = look;
     }
   }
 
@@ -514,17 +531,41 @@ const RigDoctor = {
 // Why not PAUSE, KIDS, BEST LAP CAR: KIDS must work with irdash down (it is half of the unlock), PAUSE has to bring the sim to the front
 // (a key started by irdash has less right to the foreground) and no summary part says "paused", BEST LAP CAR has no sim variable at all.
 // They stay key exes (layout.json): see the D3 report.
+// D4 (findings-next N8): DRIVE is a live key too. Within 60 minutes of the race irdash's DRIVE pick chose (/deck/summary mydrive.pick:
+// mode race, raceAt), it reads RACE and the time to the start (14:00, counting down each second; whole minutes while he drives, so the key
+// is still in the car) on its gold fill. A press is exactly today's DRIVE: irdash runs the same key exe (/api/do?c=key&a=smart, keys\smart.exe,
+// which asks /mydrive/pick and practises that car at that track). Outside the hour it is the plain DRIVE. Nothing starts by itself.
+// (A live key needs irdash for its press: while irdash is away DRIVE is grey like every live key, and HOME brings Paddock back.)
+const DRIVE_WINDOW_MS = 60 * 60000;
 const LIVE_WHAT = {
   'vol-down': { item: 'sim', cmd: 'sndvol', arg: 'sim:-5', step: -5, gap: 120, dead: 'Game not running' },
   'vol-up': { item: 'sim', cmd: 'sndvol', arg: 'sim:+5', step: 5, gap: 120, dead: 'Game not running' },
   spotter: { item: 'spotter', cmd: 'sndmute', arg: 'spotter', toggle: true, gap: 1500, dead: 'Spotter not running', key: 'spotter-tap' },
+  drive: { drive: true, cmd: 'key', arg: 'smart', gap: 1500, key: 'smart' },
 };
+// m:ss to the start: 14:00, 9:05, 0:42
+const driveClock = ms => { const s = Math.max(0, Math.ceil(ms / 1000)), m = Math.floor(s / 60); return m + ':' + String(s % 60).padStart(2, '0'); };
 const Live = {
   keys: new Map(),            // key context -> what (its settings say which)
   s: null, gotAt: -1e9,       // the last sound state (the summary's peek, or a fresh one after a press) and when it came
   held: {},                   // item -> { vol, mute, until }: what a press changed, shown until the real state says so
   pressedAt: {}, shown: {}, askedAt: -1e9,
+  pick: null, driving: false, flashUntil: 0,   // DRIVE: irdash's pick (summary mydrive.pick), whether he drives, the press flash
   base(what) { return KEYART.openerSpec(DECK, 'live', what) || { label: [what.toUpperCase()], glyph: '', role: 'grey' }; },
+  // the ms to the race DRIVE practises for, when it is within the hour; else 0
+  raceLeft() {
+    const p = this.pick; if (!p || p.mode !== 'race' || !p.raceAt) return 0;
+    const ms = Date.parse(p.raceAt) - Date.now();
+    return isFinite(ms) && ms > 0 && ms <= DRIVE_WINDOW_MS ? ms : 0;
+  },
+  driveSpec() {
+    const b = Object.assign({}, this.base('drive')), left = this.raceLeft();
+    if (left) Object.assign(b, { label: ['RACE', this.driving ? Math.ceil(left / 60000) + ' MIN' : driveClock(left)], glyph: '', role: 'gold' });
+    if (performance.now() < this.flashUntil) b.pressed = true;                    // rule 10: the press shows at once
+    return b;
+  },
+  // once a second from the poll loop: the countdown is the only thing that changes without a summary
+  clock() { for (const what of this.keys.values()) if (what === 'drive') { this.paint(false); return; } },
   // the item's state: { known, live, vol, mute }; known = the state is fresh enough to dim a key by (90 s)
   item(id) {
     const s = this.s, it = s && s.ready && (s.items || []).find(x => x.id === id), h = this.held[id], now = Date.now();
@@ -535,6 +576,7 @@ const Live = {
     return o;
   },
   spec(what) {
+    if (what === 'drive') return this.driveSpec();
     const w = LIVE_WHAT[what], b = Object.assign({}, this.base(what)), st = this.item(w ? w.item : '');
     if (!w || st.vol == null) return b;
     if (st.known && !st.live) return Object.assign(b, { role: 'dead', note: '' });            // rule 13: dead looks dead, not hidden
@@ -553,15 +595,24 @@ const Live = {
   take(s) { if (s && typeof s === 'object') { this.s = s; this.gotAt = performance.now(); } this.paint(false); },
   async tick(sum) {
     if (!this.keys.size) return;
+    // DRIVE: the pick (an old irdash without mydrive.pick.raceAt keeps the plain DRIVE) and whether he drives
+    this.pick = sum.mydrive && sum.mydrive.pick || null; this.driving = !!(sum.showcase && sum.showcase.driving);
     this.take(sum.sound);
     // an old state (nobody pressed a sound key for a while) cannot say whether the game is running: ask irdeck once a minute at most
-    if (this.s && (this.s.age || 0) > 60 && performance.now() - this.askedAt > 60000) { this.askedAt = performance.now(); this.fetch(false); }
+    if (this.s && [...this.keys.values()].some(w => w !== 'drive') && (this.s.age || 0) > 60 && performance.now() - this.askedAt > 60000) { this.askedAt = performance.now(); this.fetch(false); }
   },
   async fetch(peek) { try { this.take(await (await fetchT(API + '/sound' + (peek ? '?peek=1' : ''))).json()); } catch (e) { } },
   async press(ctx) {
     const what = this.keys.get(ctx), w = LIVE_WHAT[what]; if (!w) return;
     // a press can arrive 2-3 times: a volume step keeps a 0.12 s bounce floor, the spotter's on / off 1.5 s (src\deckguard.cs)
     const now = performance.now(); if (now - (this.pressedAt[what] || -1e9) < w.gap) return; this.pressedAt[what] = now;
+    if (w.drive) {
+      // the same key exe as before (irdash starts keys\smart.exe; it says on the top screen what it does); a flash on the key at once
+      this.flashUntil = now + 300; this.paint(false); later(320, () => this.paint(false));
+      log('live drive: pressed' + (this.raceLeft() ? ' (race in ' + driveClock(this.raceLeft()) + ')' : ''));
+      try { await sendCmd('/api/do?c=' + w.cmd + '&a=' + encodeURIComponent(w.arg)); } catch (e) { log('live drive: irdash not reachable'); }
+      return;
+    }
     const st = this.item(w.item);
     if (st.known && !st.live) { sendCmd('/api/keymsg?key=' + encodeURIComponent(w.key || what) + '&text=' + encodeURIComponent(w.dead) + '&kind=no').catch(() => { }); return; }
     if (st.vol != null) {
@@ -1312,7 +1363,7 @@ const Ac = new class extends Screen {
     const s = this.s, R = [];
     const add = (c, r, w, h, text, sub, act, arg, style, wrap, more) => { const o = { c, r, w, h, text, sub, act, arg, style: style || '', wrap: wrap || 0, once: true }; if (more) Object.assign(o, more); R.push(o); };
     if (!s.connected || !s.read) {
-      add(0, 0, 8, 3, s.offline ? 'DASH OFFLINE' : !s.connected ? 'AC NOT CONNECTED' : 'READING THE AC', s.offline || s.connected ? '' : 'CONNECT AC ONCE', null, null, 'amber', 2, { size: 38 });   // D3: words, not sentences
+      add(0, 0, 8, 3, s.offline ? offWords().text : !s.connected ? 'AC NOT CONNECTED' : 'READING THE AC', s.offline ? offWords().sub : s.connected ? '' : 'CONNECT AC ONCE', null, null, 'amber', 2, { size: 38 });   // D3: words, not sentences
       R.push(exitRegion());
       return R;
     }
@@ -1342,20 +1393,47 @@ const Ac = new class extends Screen {
 // No screen of its own: a press asks irdash to open RIG on the top screen (/api/nav?to=rig, the same door the screen's own tabs use).
 // The dot is the last Rig Doctor check (green all good, amber something to look at, red a fault, grey not checked), from /deck/summary.
 // HOME stays the key exe rig-on (it must work when nothing else runs), so the rig dot lives here, on the key that opens the rig page.
+// D4 (findings-next I8): a press while the dot is amber or red also runs the fix, the same request as the RIG page's FIX
+// (/api/doctor/run?quiet=1: the Rig Doctor checks and repairs what it can), and the key says FIXING... until the check has run again
+// (the doctor's ranAt moves on and it is no longer running) or 30 s at most. While he drives the Doctor refuses (doctor.cs), so the key
+// does not ask: the top screen says why, as the page's FIX says NOT WHILE DRIVING.
+const RIG_FIX_MS = 30000;
 const Rig = new class extends Screen {
-  constructor() { super('rig'); this.d = null; this.openedAt = 0; }
+  constructor() { super('rig'); this.d = null; this.openedAt = 0; this.fixAt = 0; this.fixFrom = null; this.driving = false; }
   hasState() { return true; }
+  state() { const d = this.d; return !d || !d.ranAt ? 'none' : d.bad > 0 ? 'bad' : d.warn > 0 ? 'warn' : 'ok'; }
+  fixing() {
+    if (!this.fixAt) return false;
+    const d = this.d || {}, done = d.ranAt && d.ranAt !== this.fixFrom && !d.running;
+    if (done || performance.now() - this.fixAt > RIG_FIX_MS) { this.fixAt = 0; return false; }
+    return true;
+  }
   keyIcon(force) {
     if (!this.keys.size) return;
-    const d = this.d, st = !d || !d.ranAt ? 'none' : d.bad > 0 ? 'bad' : d.warn > 0 ? 'warn' : 'ok';
-    const note = !d || !d.ranAt ? '' : d.bad + d.warn === 0 ? 'ALL GOOD' : (d.bad + d.warn) + ' TO SEE';
+    const d = this.d, st = this.state(), fx = this.fixing();
+    const note = fx ? 'FIXING…' : !d || !d.ranAt ? '' : d.bad + d.warn === 0 ? 'ALL GOOD' : (d.bad + d.warn) + ' TO SEE';
     if (!force && this.keyShown === st + note) return;
-    this.keyShown = st + note; this.paintOpener(note, st === 'ok' ? 'green' : st === 'none' ? '' : st === 'bad' ? 'redText' : 'amber', { dot: st });
+    this.keyShown = st + note; this.paintOpener(note, fx ? 'amber' : st === 'ok' ? 'green' : st === 'none' ? '' : st === 'bad' ? 'redText' : 'amber', { dot: st });
   }
-  async keyTick(sum) { if (!this.keys.size || !sum.doctor) return; this.d = sum.doctor; this.keyIcon(false); }
-  // a doubled press (29 ms - 1 s) is one press: the door is already open
+  async keyTick(sum) {
+    if (!this.keys.size || !sum.doctor) return;
+    this.d = sum.doctor; this.driving = !!(sum.showcase && sum.showcase.driving);
+    this.keyIcon(false);
+  }
+  // a doubled press (29 ms - 1 s) is one press: the door is already open, and the fix already asked for
   async open() {
     const now = performance.now(); if (now - this.openedAt < 700) return; this.openedAt = now;
+    const st = this.state();
+    if ((st === 'warn' || st === 'bad') && !this.fixing()) {
+      if (this.driving) sendCmd('/api/keymsg?key=rig&text=' + encodeURIComponent('Fix: not while driving') + '&kind=no').catch(() => { });
+      else {
+        this.fixAt = now; this.fixFrom = (this.d && this.d.ranAt) || null; this.keyIcon(true);      // FIXING... at once (rule 10)
+        log('rig: the dot is ' + st + ': running the fix');
+        sendCmd('/api/doctor/run?quiet=1').catch(() => log('rig: irdash not reachable (fix)'));
+        askNow = true;                                                                              // the next summary at once
+        later(RIG_FIX_MS + 500, () => this.keyIcon(false));
+      }
+    }
     try { await sendCmd('/api/nav?to=rig'); } catch (e) { log('rig: irdash not reachable'); }
   }
   exit() { }
@@ -1364,8 +1442,8 @@ const Rig = new class extends Screen {
 // ---------------- RACES screen (W1-5: mirrors the library, dash\src\library.cs) ----------------
 // Peter: "full races ... delete when done so I don't nuke the hard drive, then export so I can easily go to YouTube". Paddock films every
 // session whole (dash\src\recorder.cs); irdash's library lists them with a picture and a state. This screen shows the same list:
-// six cards a page (a picture key + a name key each). The picture opens the race; the name key ticks it (gold frame on both keys).
-// Ticked races can be shared or deleted together. A delete leaves at once and offers UNDO for 8 s: nothing asks twice.
+// D4 (I9): one key per race, one job: a press opens it. SELECT turns the race keys into ticks (CANCEL ends that); ticked races can be
+// shared or deleted together. Right after a race the first key is SHARE LAST RACE. A delete leaves at once and offers UNDO for 8 s: nothing asks twice.
 const RACE_MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 const raceWhen = ms => {
   const d = new Date(ms), now = new Date(), y = new Date(now); y.setDate(now.getDate() - 1);
@@ -1398,18 +1476,8 @@ const raceState = x => {
 const raceTalking = x => /^(preparing|talking|mixing)$/.test((x.talk || {}).kind || '');
 const raceClock = s => { s = Math.max(0, Math.floor(s || 0)); const m = Math.floor(s / 60); return (m < 10 ? '0' : '') + m + ':' + String(s % 60).padStart(2, '0'); };
 const raceMic = m => { let s = String(m || '').replace(/^(default|communications)\s*-\s*/i, '').trim(); const p = /\((?:\d+-\s*)?([^()]+)\)\s*$/.exec(s); if (p) s = p[1]; return s || 'MICROPHONE'; };
-// track name for the card key: at most 2 lines of 8 characters (a longer word breaks with a hyphen)
-const raceTrackLines = name => {
-  const out = []; let cur = '';
-  for (let w of String(name || 'RACE').toUpperCase().split(/\s+/).filter(Boolean)) {
-    while (w.length > 8) { if (cur) { out.push(cur); cur = ''; } out.push(w.slice(0, 7) + '-'); w = w.slice(7); }
-    const t = cur ? cur + ' ' + w : w;
-    if (cur && t.length > 8) { out.push(cur); cur = w; } else cur = t;
-  }
-  if (cur) out.push(cur);
-  if (out.length > 2) { out.length = 2; out[1] = out[1].replace(/-$/, '').slice(0, 7) + '.'; }
-  return out;
-};
+// D4 (I9): "right after a race" = the newest race ended in the last 3 hours (its SHARE LAST RACE key)
+const LAST_RACE_MS = 3 * 3600000;
 // the pictures on the keys: one fetch per race and size, kept (a bitmap each); fetched again only when irdash says the picture appeared
 // after not having one. While the screen is not open nothing is fetched (the idle rate stays at the summary's).
 const RaceThumbs = {
@@ -1465,12 +1533,18 @@ const Races = new class extends Screen {
   async open() {
     if (!deviceId) return;
     Perf.begin('races');
-    this.sel = null; this.page = 0; this.msg = null; this.all = false; this.ticks.clear(); this.fetchOn = true; this.lastGet = 0;
+    this.sel = null; this.page = 0; this.msg = null; this.all = false; this.ticks.clear(); this.selecting = false; this.fetchOn = true; this.lastGet = 0;
     this.switchTo('RigRaces'); Perf.mark('races', 'switchSent');
     this.fastUntil = performance.now() + 2500;
     if (this.s) this.warm();
   }
-  exit() { this.sel = null; this.ticks.clear(); this.fetchOn = false; this.switchTo(''); }
+  exit() { this.sel = null; this.ticks.clear(); this.selecting = false; this.fetchOn = false; this.switchTo(''); }
+  // D4 (I9): right after a race (it ended in the last 3 hours) and not on YouTube yet, the first key is SHARE LAST RACE
+  lastRace() {
+    const x = this.list().filter(isRace)[0]; if (!x) return null;
+    const end = (x.startMs || 0) + (x.sec != null ? x.sec : (x.min || 0) * 60) * 1000, k = raceState(x).k;
+    return Date.now() - end < LAST_RACE_MS && Date.now() >= end - 60000 && (k === 'none' || k === 'failed') && !raceTalking(x) ? x : null;
+  }
 
   busy() {
     const now = Date.now();
@@ -1514,12 +1588,24 @@ const Races = new class extends Screen {
   async act(r) {
     const a = r.act;
     if (a === 'exit') { this.exit(); return; }
-    if (a === 'pick') { this.sel = r.arg; this.msg = null; this.relayout(); return; }
+    // D4 (I9): one key per race, one job: it opens the race; only after SELECT does it tick instead (CANCEL ends that)
+    if (a === 'pick') {
+      if (this.selecting) { if (this.ticks.has(r.arg)) this.ticks.delete(r.arg); else this.ticks.add(r.arg); this.msg = null; this.relayout(); return; }
+      this.sel = r.arg; this.msg = null; this.relayout(); return;
+    }
+    if (a === 'select') { this.selecting = true; this.ticks.clear(); this.msg = null; this.relayout(); return; }
+    if (a === 'done') { this.selecting = false; this.ticks.clear(); this.relayout(); return; }
     if (a === 'back') { this.sel = null; this.relayout(); return; }
     if (a === 'allsessions') { this.all = !this.all; this.page = 0; this.relayout(); return; }
     if (a === 'page') { this.page = Math.max(0, this.page + r.arg); this.relayout(); return; }
-    if (a === 'tick') { if (this.ticks.has(r.arg)) this.ticks.delete(r.arg); else this.ticks.add(r.arg); this.relayout(); return; }
-    if (a === 'clear') { this.ticks.clear(); this.relayout(); return; }
+    // SHARE LAST RACE: the page's SHARE for that one race (raceshare a=<id>); it says WAITING at once, the next list has the real state
+    if (a === 'sharelast') {
+      const x = this.list().find(y => y.id === r.arg); if (!x) return;
+      const ans = await this.doCmd('raceshare', x.id);
+      if (ans.ok && !(ans.j && ans.j.signin)) x.state = { kind: 'queued', pct: 0 };
+      this.say(this.words(ans, ans.ok ? 'SHARING STARTED' : 'NOT SHARED'), ans.ok ? 'go' : 'amber');
+      this.relayout(); await this.after(); return;
+    }
     // the shared races and nothing else ticked: this is the "free up space" selection (they are already on YouTube)
     if (a === 'selshared') {
       const ids = this.list().filter(x => raceState(x).k === 'shared').map(x => x.id);
@@ -1531,7 +1617,7 @@ const Races = new class extends Screen {
       if (!ids.length) return;
       const ans = await this.doCmd('raceshare', ids.join('|'));
       this.say(this.words(ans, ids.length === 1 ? 'SHARING STARTED' : 'SHARING ' + ids.length + ' RACES'), ans.ok ? 'go' : 'amber');
-      if (ans.ok) this.ticks.clear();
+      if (ans.ok) { this.ticks.clear(); this.selecting = false; }
       this.relayout(); await this.after(); return;
     }
     if (a === 'trashsel' || a === 'trashone') {
@@ -1539,6 +1625,7 @@ const Races = new class extends Screen {
       if (!ids.length) return;
       // the cards leave now; if irdash refuses they come back
       const until = Date.now() + 30000; for (const id of ids) { this.hidden.set(id, until); this.ticks.delete(id); }
+      if (a === 'trashsel') this.selecting = false;
       this.sel = null; this.relayout();
       const ans = await this.doCmd('racetrash', ids.join('|')), j = ans.j || {};
       if (ans.ok && !(j.count === 0)) {
@@ -1587,38 +1674,34 @@ const Races = new class extends Screen {
 
   thumb(x, w) { return RaceThumbs.want(x.id, w, !!x.thumb, this.live || this.fetchOn, () => this.relayout()); }
 
-  // a card: picture key (opens the race) + name key (ticks it)
+  // D4 (I9): a race is ONE key: its picture with the track's first word on a band (no picture: the word in gold and the day). A press opens
+  // the race; after SELECT a press ticks it (a gold frame and a tick; the others get a thin outline, so the mode shows on every key).
+  // The dot top-right is its YouTube state (green on YouTube, gold on its way, red failed, amber sign in); the gold corner top-left: kept.
   card(R, x, col, row) {
-    const ticked = this.ticks.has(x.id), bmp = this.thumb(x, 144), st = raceState(x);
-    const name = (x.track || 'RACE').toUpperCase(), word = name.split(/\s+/)[0];
-    R.push({ c: col, r: row, w: 1, h: 1, text: x.track || 'RACE', sub: '', act: 'pick', arg: x.id, style: 'card', once: true, noflash: true, extra: 'pic' + x.id + (bmp ? 'I' : 'D') + (ticked ? 'T' : ''),
+    const ticked = this.ticks.has(x.id), bmp = this.thumb(x, 144), st = raceState(x), sel = this.selecting;
+    const name = (x.track || 'RACE').toUpperCase(), word = name.split(/\s+/)[0], day = raceDay(x.startMs);
+    const dot = { shared: C.greenDot, sharing: GOLD, queued: GOLD, failed: C.redDot, signin: C.amberDot }[st.k] || null;
+    R.push({ c: col, r: row, w: 1, h: 1, text: x.track || 'RACE', sub: day, act: 'pick', arg: x.id, style: 'card', once: true, noflash: !sel,
+      extra: 'pic' + x.id + (bmp ? 'I' : 'D') + (ticked ? 'T' : '') + (sel ? 'S' : '') + (x.kept ? 'K' : '') + st.k,
       paint: (g, px, py, pw, ph) => {
-        if (bmp) raceCover(g, bmp, px, py, pw, ph);
-        else {
-          g.fillStyle = C.key; g.fillRect(px, py, pw, ph); g.fillStyle = GOLD; g.textAlign = 'center'; g.textBaseline = 'middle';
-          let s = 24; do { g.font = '600 ' + s + 'px ' + FONT; s--; } while (g.measureText(word).width > pw - 10 && s > 20);
-          g.fillText(word, px + pw / 2, py + ph / 2, pw - 8);
+        g.textAlign = 'center'; g.textBaseline = 'middle';
+        const fit = (t, s0) => { let s = s0; do { g.font = '700 ' + s + 'px ' + FONT; s--; } while (g.measureText(t).width > pw - 10 && s > 20); };
+        if (bmp) {
+          raceCover(g, bmp, px, py, pw, ph);
+          g.fillStyle = 'rgba(0,0,0,0.72)'; g.fillRect(px, py + ph - 30, pw, 30);
+          g.fillStyle = INK; fit(word, 22); g.fillText(word, px + pw / 2, py + ph - 15, pw - 8);
+        } else {
+          g.fillStyle = C.key; g.fillRect(px, py, pw, ph);
+          g.fillStyle = GOLD; fit(word, 24); g.fillText(word, px + pw / 2, py + ph / 2 - 9, pw - 8);
+          g.fillStyle = C.soft; g.font = '400 16px ' + FONT; g.fillText(day, px + pw / 2, py + ph / 2 + 17, pw - 8);
         }
+        if (x.kept && !ticked) { g.fillStyle = GOLD; g.beginPath(); g.moveTo(px, py); g.lineTo(px + 20, py); g.lineTo(px, py + 20); g.closePath(); g.fill(); }
+        if (dot) { g.fillStyle = C.black; g.beginPath(); g.arc(px + pw - 13, py + 13, 9, 0, 7); g.fill(); g.fillStyle = dot; g.beginPath(); g.arc(px + pw - 13, py + 13, 6.5, 0, 7); g.fill(); }
         if (ticked) {
           raceFrame(g, px, py, pw, ph);
           g.fillStyle = GOLD; g.beginPath(); g.arc(px + 17, py + 17, 12, 0, 7); g.fill();
           g.strokeStyle = C.goldInk; g.lineWidth = 3; g.beginPath(); g.moveTo(px + 11, py + 17); g.lineTo(px + 16, py + 22); g.lineTo(px + 24, py + 12); g.stroke();
-        }
-      } });
-    R.push({ c: col + 1, r: row, w: 1, h: 1, text: x.track || 'RACE', sub: raceDay(x.startMs) + ' · ' + raceMin(x) + ' MIN', act: 'tick', arg: x.id, style: 'card', once: true, noflash: true,
-      extra: 'nm' + x.id + (ticked ? 'T' : '') + (x.kept ? 'K' : '') + st.word + st.style,
-      paint: (g, px, py, pw, ph) => {
-        g.fillStyle = ticked ? C.goldTick : C.card; g.fillRect(px, py, pw, ph);
-        const lines = raceTrackLines(name), cx = px + pw / 2, total = lines.length * 22 + 18 + (st.word ? 18 : 0);
-        let y = py + (ph - total) / 2 + (st.word ? 8 : 11);
-        g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = INK; g.font = '700 20px ' + FONT;
-        for (const l of lines) { g.fillText(l, cx, y, pw - 14); y += 22; }
-        y += -3;
-        const sub = raceDay(x.startMs) + ' · ' + raceMin(x) + ' MIN'; g.font = '400 16px ' + FONT;   // D3: 16 px, the floor for a note (was 12 shrinking to 9)
-        g.fillStyle = C.soft; g.fillText(sub, cx, y + 8, pw - 6); y += 18;
-        if (st.word) { g.fillStyle = st.col; g.font = '700 16px ' + FONT; g.fillText(st.word, cx, y + 8, pw - 6); }
-        if (x.kept) { g.fillStyle = GOLD; g.beginPath(); g.moveTo(px + pw, py); g.lineTo(px + pw - 20, py); g.lineTo(px + pw, py + 20); g.closePath(); g.fill(); }
-        if (ticked) raceFrame(g, px, py, pw, ph);
+        } else if (sel) { g.strokeStyle = C.muted; g.lineWidth = 2; g.strokeRect(px + 1, py + 1, pw - 2, ph - 2); }
       } });
   }
 
@@ -1631,7 +1714,7 @@ const Races = new class extends Screen {
       }
       R.push(o); };
     const msg = this.msg && Date.now() < this.msg.until ? this.msg : null, undo = this.undo && Date.now() < this.undo.until ? this.undo : null;
-    if (s.offline) { add(0, 0, 8, 3, 'DASH OFFLINE', '', null, null, 'amber', 2, { size: 38 }); R.push(exitRegion()); return R; }
+    if (s.offline) { add(0, 0, 8, 3, offWords().text, offWords().sub, null, null, 'amber', 2, { size: 38 }); R.push(exitRegion()); return R; }
     const every = this.list(), races = this.all ? every : every.filter(isRace), st = s.storage || {};
     // W1-6: while a race is being talked over, the whole screen is the talking view: the counter, the microphone, one STOP (EXIT does not stop it)
     const talking = every.find(raceTalking);
@@ -1651,26 +1734,31 @@ const Races = new class extends Screen {
     }
     const race = this.sel && every.find(x => x.id === this.sel);
     if (!race) {
-      // the list: six cards a page, newest first; a page shows only the cards it has
-      const per = 6, pages = Math.max(1, Math.ceil(races.length / per)), pg = Math.min(this.page, pages - 1); this.page = pg;
+      // D4 (I9): the list, one key per race, twelve a page (rows 0-1, columns 0-5), newest first. Right after a race the first key is
+      // SHARE LAST RACE (gold); in select mode that key stays empty, so no race key moves under his finger.
+      const last = this.lastRace(), slot0 = last ? 1 : 0;
+      const per = 12, pages = Math.max(1, Math.ceil((races.length + slot0) / per)), pg = Math.min(this.page, pages - 1); this.page = pg;
       if (!races.length) add(0, 0, 6, 2, this.all ? 'NO VIDEOS YET' : 'NO RACES YET', this.all ? 'EVERY DRIVE IS FILMED' : 'TRY ALL SESSIONS', null, null, 'banner', 2, { size: 28, noflash: true });
-      races.slice(pg * per, pg * per + per).forEach((x, i) => this.card(R, x, (i % 3) * 2, Math.floor(i / 3)));
+      if (last && pg === 0 && !this.selecting) add(0, 0, 1, 1, 'SHARE', 'LAST RACE', 'sharelast', last.id, 'sel', 0, { size: 26 });
+      const from = pg === 0 ? 0 : pg * per - slot0, cnt = pg === 0 ? per - slot0 : per;
+      races.slice(from, from + cnt).forEach((x, i) => { const k = (pg === 0 ? slot0 : 0) + i; this.card(R, x, k % 6, Math.floor(k / 6)); });
       if (pg > 0) add(6, 0, 1, 1, 'NEWER', '◀', 'page', -1, '', 0, { size: 20 });
       if (pg < pages - 1) add(7, 0, 1, 1, 'OLDER', '▶', 'page', 1, '', 0, { size: 20 });
       add(6, 1, 1, 1, this.all ? 'RACES ONLY' : 'ALL SESSIONS', this.all ? 'HIDE PRACTICE' : 'PRACTICE, QUALI', 'allsessions', null, 'grey', 2);
       if (st.lowSpace) add(7, 1, 1, 1, 'LOW', 'FREE UP', 'racefree', null, 'amber', 2, { size: 26 });
       else add(7, 1, 1, 1, (st.freeGb != null ? st.freeGb : s.freeGb) + ' GB', 'FREE', null, null, 'banner', 0, { size: 24, noflash: true });
       const n = this.ticks.size, w = undo ? 4 : 7;
+      // row 2: what just happened, or in select mode how many are ticked (a count, not a hint)
       if (msg) add(0, 2, w, 1, msg.text, '', null, null, msg.style, 2, { size: 24, noflash: true });
-      else if (n) add(0, 2, w, 1, n + ' TICKED', '', null, null, 'banner', 0, { size: 30, noflash: true });
-      else if (races.length) add(0, 2, w, 1, 'PICTURE OPENS · NAME TICKS', '', null, null, 'hint', 0, { noflash: true, parts: { main: ['PICTURE', 'NAME'], sub: ['OPENS IT', 'TICKS IT'] } });
+      else if (this.selecting) add(0, 2, w, 1, n + ' TICKED', '', null, null, 'banner', 0, { size: 30, noflash: true });
       if (undo) add(4, 2, 3, 1, 'DELETED ' + undo.n + ' · UNDO', '', 'undo', null, 'sel', 2, { size: 22 });
-      if (n) {
-        add(0, 3, 2, 1, 'SHARE SELECTED', n + ' ON YOUTUBE', 'sharesel', null, 'sel', 2, { size: 24 });
-        add(2, 3, 2, 1, 'DELETE SELECTED', n + ' TO TRASH', 'trashsel', null, 'stop', 2, { size: 24 });
+      if (this.selecting) {
+        // nothing ticked: SHARE / DELETE SELECTED look dead and do nothing (rule 13); a doubled SELECT lands on the dead SHARE
+        add(0, 3, 2, 1, 'SHARE SELECTED', n ? n + ' ON YOUTUBE' : '', n ? 'sharesel' : null, null, n ? 'sel' : 'dim', 2, { size: 24 });
+        add(2, 3, 2, 1, 'DELETE SELECTED', n ? n + ' TO TRASH' : '', n ? 'trashsel' : null, null, n ? 'stop' : 'dim', 2, { size: 24 });
         add(4, 3, 1, 1, 'SELECT ALL', 'SHARED', 'selshared', null, 'grey', 2);
-        add(5, 3, 1, 1, 'CLEAR', 'TICKS', 'clear', null, 'grey', 2);
-      }
+        add(5, 3, 1, 1, 'CANCEL', '', 'done', null, 'grey', 0, { size: 24 });     // ends select mode, nothing done (races.js Cancel)
+      } else if (races.length) add(0, 3, 1, 1, 'SELECT', '', 'select', null, 'grey', 0, { size: 26 });     // the top screen's word (races.js Select)
       R.push(exitRegion());
       return R;
     }
@@ -1711,6 +1799,111 @@ const Races = new class extends Screen {
     add(0, 3, 1, 1, 'BACK', 'ALL RACES', 'back', null, 'grey', 2);
     if (undo) add(1, 3, 3, 1, 'DELETED ' + undo.n + ' · UNDO', '', 'undo', null, 'sel', 2, { size: 22 });
     if (msg) add(undo ? 4 : 1, 3, undo ? 3 : 6, 1, msg.text, '', null, null, msg.style, 2, { size: 22, noflash: true });
+    R.push(exitRegion());
+    return R;
+  }
+};
+
+// ---------------- REVIEW screen (D4, findings-next I8: REVIEW no longer needs the mouse) ----------------
+// The REVIEW key opens the top screen's REVIEW page (/api/nav?to=review: the last drive, as before) AND this screen, which drives it.
+// It reads the same answer as the page (/api/review?id=last, review.cs) and keeps ONE subject, the page's: a race's clean-air card, else
+// the first card, else the race's costliest corner (review.js subject()). Keys:
+//   row 0  the track                     row 1  the three cards (a race: its three costliest corners), each TURN 9A | 0.624 over two keys
+//   row 2  SHOW (gold: the subject on the laps screen, as the page's gold button) and WATCH (green, only when the subject has a clip)
+//   row 3  PREV CORNER | NEXT CORNER (through the subjects), EXIT at 7,3
+// A card press makes it the subject; SHOW, WATCH and the arrows act on the subject. Every press goes to the page through irdash's
+// workbench channel (/api/do?c=wb-rv-subject | wb-rv-show | wb-rv-watch &a=<corner number>, dash\src\workbench.cs; review.js follows it).
+const rvCorner = c => { if (!c) return ''; const m = /^T(\d+)([a-z]?)$/i.exec(String(c.label || '').trim()); return (m ? 'TURN ' + m[1] + m[2] : String(c.label || (c.n != null ? 'TURN ' + c.n : ''))).toUpperCase(); };
+const rvSecs = x => typeof x === 'number' && isFinite(x) ? (Math.round(Math.abs(x) * 1000) / 1000).toFixed(3) : '';
+const rvSubj = (c, corner) => c && corner ? { n: String(corner.n), corner, lost: c.lost, clip: c.clip || null } : null;
+const RV_NOTE = { 'no-loss': 'NO TIME LOST', 'no-map': 'NO CORNER MAP', first: 'FIRST DRIVE HERE', 'few-clean': 'FEW CLEAN LAPS', 'no-clean': 'NO CLEAN LAP', 'no-lap': 'NO FULL LAP' };
+const Review = new class extends Screen {
+  constructor() { super('review'); this.j = null; this.n = null; this.lastGet = 0; this.force = false; this.interval = 1000; }
+  hasState() { return !!this.j; }
+  keyIcon(force) { if (!this.keys.size || (!force && this.keyShown)) return; this.paintOpener(); this.keyShown = '1'; }
+  async keyTick() { this.keyIcon(false); }
+  async open() {
+    if (!deviceId) return;
+    Perf.begin('review');
+    this.n = null; this.force = true; this.lastGet = 0;
+    sendCmd('/api/nav?to=review').catch(() => log('review: irdash not reachable'));     // the page: the last drive, the same as this screen
+    this.switchTo('RigReview'); Perf.mark('review', 'switchSent');
+    this.fastUntil = performance.now() + 2500;
+    if (this.j) this.warm();
+  }
+  exit() { this.switchTo(''); }
+  // the three card keys: the cards by rank, or a race's three costliest corners
+  cards() {
+    const j = this.j || {}, race = j.race;
+    if (race) return (race.corners || []).slice(0, 3).map(c => rvSubj(c, { n: c.n, label: c.label, name: c.name || '' })).filter(Boolean);
+    return (j.cards || []).slice().sort((a, b) => (a.rank || 0) - (b.rank || 0)).slice(0, 3).map(c => rvSubj(c, c.corner)).filter(Boolean);
+  }
+  // every subject PREV / NEXT steps through: the page's own first subject, then the cards (each corner once)
+  subjects() {
+    const j = this.j || {}, race = j.race, sorted = (j.cards || []).slice().sort((a, b) => (a.rank || 0) - (b.rank || 0));
+    const first = race && race.cleanAir ? rvSubj(race.cleanAir, race.cleanAir.corner) : sorted[0] ? rvSubj(sorted[0], sorted[0].corner) : null;
+    const out = [];
+    for (const s of [first].concat(this.cards())) if (s && !out.some(x => x.n === s.n)) out.push(s);
+    return out;
+  }
+  cur() { const S = this.subjects(); return S.find(s => s.n === this.n) || S[0] || null; }
+  // the review while the screen is open: at once, then every 15 s (every 3 s while irdash is still reading the laps)
+  async poll() {
+    const gap = this.j && this.j.state === 'working' ? 3000 : 15000;
+    if (!this.force && this.j && performance.now() - this.lastGet < gap) { this.relayout(); return; }
+    this.force = false; this.lastGet = performance.now();
+    let j = null;
+    try { j = await this.get('/api/review?id=last'); } catch (e) { this.force = true; throw e; }      // no answer: ask again next pass (run() then says so)
+    this.j = j && typeof j === 'object' ? j : { state: 'none' };
+    if (this.n && !this.subjects().some(s => s.n === this.n)) this.n = null;      // a new drive: the page's subject again
+    this.relayout();
+  }
+  async act(r) {
+    const a = r.act;
+    if (a === 'exit') { this.exit(); return; }
+    if (a === 'subject') { this.n = r.arg; this.relayout(); await this.cmd('wb-rv-subject', r.arg); return; }
+    if (a === 'step') {
+      const S = this.subjects(); if (S.length < 2) return;
+      const c = this.cur(), i = Math.max(0, S.findIndex(s => c && s.n === c.n));
+      this.n = S[(i + r.arg + S.length) % S.length].n; this.relayout();
+      await this.cmd('wb-rv-subject', this.n); return;
+    }
+    if (a === 'show') { await this.cmd('wb-rv-show', r.arg); return; }
+    if (a === 'watch') { await this.cmd('wb-rv-watch', r.arg); return; }
+  }
+  build() {
+    const j = this.j, R = [];
+    const add = (c, r, w, h, text, sub, act, arg, style, more) => {
+      const o = { c, r, w, h, text, sub, act, arg, style: style || '', once: true }; if (more) Object.assign(o, more);
+      if (w > 1 && !o.paint) o.paint = raceSpan(o.parts || { main: raceSplit(String(text).toUpperCase(), w, 8), sub: raceSplit(String(sub || '').toUpperCase(), w, 6) }, w, h, o.size);
+      R.push(o);
+    };
+    if (j.state !== 'ready' || !j.session) {
+      add(0, 0, 8, 3, j.state === 'working' ? 'READING LAPS' : 'NO DRIVE YET', '', null, null, j.state === 'working' ? 'amber' : 'banner', { size: 32, noflash: true });
+      R.push(exitRegion()); return R;
+    }
+    const s = j.session, track = String(s.track || 'REVIEW').toUpperCase();
+    add(0, 0, 4, 1, track, '', null, null, 'banner', { noflash: true, size: 24, parts: { main: raceSplit(track, 4, 8), sub: [] } });
+    const noLap = !(j.laps && j.laps.length) && !(j.cards || []).length && !j.race;
+    const cards = noLap ? [] : this.cards(), S = noLap ? [] : this.subjects(), cur = this.cur();
+    if (!cards.length) {
+      const why = noLap ? 'NO FULL LAP' : RV_NOTE[j.noteCode] || 'NO TIME LOST';
+      add(0, 1, 6, 1, why, '', null, null, 'banner', { noflash: true, size: 28 });
+    }
+    // the cards: the subject's one is dark gold with a gold frame (SHOW is the one bright gold key on the screen)
+    cards.forEach((x, i) => {
+      const on = !!cur && x.n === cur.n, words = [rvCorner(x.corner), rvSecs(x.lost)];
+      add(i * 2, 1, 2, 1, words.join(' · '), '', 'subject', x.n, on ? 'stepOn' : 'card', { extra: on ? 'on' : '', size: 26,
+        paint: (g, px, py, pw, ph, bg, fg) => { raceSpan({ main: words, sub: [] }, 2, 1, 26)(g, px, py, pw, ph, bg, fg); if (on) raceFrame(g, px, py, pw, ph); } });
+    });
+    if (cur) {
+      add(0, 2, 3, 1, 'SHOW ' + rvCorner(cur.corner), '', 'show', cur.n, 'sel', { size: 26, parts: { main: ['SHOW', rvCorner(cur.corner), rvSecs(cur.lost)], sub: [] } });
+      if (cur.clip) add(3, 2, 2, 1, 'WATCH ' + rvCorner(cur.corner), '', 'watch', cur.n, 'go', { size: 26, parts: { main: ['WATCH', rvCorner(cur.corner)], sub: [] } });
+    }
+    if (S.length > 1) {
+      add(0, 3, 2, 1, 'PREV CORNER', '', 'step', -1, 'grey', { size: 24, parts: { main: ['◀ PREV', 'CORNER'], sub: [] } });
+      add(2, 3, 2, 1, 'NEXT CORNER', '', 'step', 1, 'grey', { size: 24, parts: { main: ['NEXT ▶', 'CORNER'], sub: [] } });
+    }
     R.push(exitRegion());
     return R;
   }
@@ -1820,7 +2013,7 @@ const Confirm = new class extends Screen {
 
 // The deck key presses and the profile tiles belong to one of the live screens (by action / by the tile's settings.p).
 // W3-4: AI LEVEL folded into the AI RACE screen (mydrive); rig is the RIG door key; the ANALYSIS screen is gone (REVIEW on the top screen has it).
-const SCREENS = { friends: Friends, overlays: Overlays, mydrive: MyDrive, replay: Replay, sound: Sound, ac: Ac, races: Races, confirm: Confirm, rig: Rig };
+const SCREENS = { friends: Friends, overlays: Overlays, mydrive: MyDrive, replay: Replay, sound: Sound, ac: Ac, races: Races, review: Review, confirm: Confirm, rig: Rig };
 
 // ---------------- speed test (tests\deck-speed-test.ps1 -Live) ----------------
 // irdash's /mydrive says "run a test": open that screen once, time it (perf lines in the log), and go back. Nothing is changed.
@@ -1856,13 +2049,13 @@ function connectElgatoStreamDeckSocket(port, uuid, registerEvent, info) {
       if (keyScreen) {
         if (performance.now() - switchedAt > 2000) openerSeenAt[e.context] = performance.now();   // J1: a page change by a native page key (EXIT on MORE / LEAVE) starts this opener's deaf time; the add-on's own switches have switchedAt
         keyScreen.keys.add(e.context); keyScreen.keyPos[e.context] = pos; keyScreen.keySettings[e.context] = (e.payload && e.payload.settings) || {}; keyScreen.keyIcon(true);
-        if (Health.grey) send({ event: 'setImage', context: e.context, payload: { image: Health.greyPic(keyScreen.greyWord(e.context), 'OFFLINE', keyScreen.openerSpec(e.context)), target: 0 } });
+        if (Health.grey) send({ event: 'setImage', context: e.context, payload: { image: Health.greyPic(keyScreen.greyWord(e.context), Health.word(), keyScreen.openerSpec(e.context)), target: 0 } });
       }
       else if (tileScreen) tileScreen.appear(pos, e.context);
       else if (isDocKey) { docKeys.add(e.context); RigDoctor.icon(true); }
       else if (isLive) {
         const what = (e.payload && e.payload.settings && e.payload.settings.what) || ''; Live.keys.set(e.context, LIVE_WHAT[what] ? what : 'vol-up'); delete Live.shown[e.context];
-        if (Health.grey) send({ event: 'setImage', context: e.context, payload: { image: Health.greyPic(what, 'OFFLINE', Live.base(Live.keys.get(e.context))), target: 0 } }); else Live.paint(false);
+        if (Health.grey) send({ event: 'setImage', context: e.context, payload: { image: Health.greyPic(what, Health.word(), Live.base(Live.keys.get(e.context))), target: 0 } }); else Live.paint(false);
       }
       else if (pos) { tiles[pos] = e.context; send({ event: 'setImage', context: e.context, payload: { image: blank(), target: 0 } }); }
     }
@@ -1897,7 +2090,7 @@ function openerShowing() { return docKeys.size > 0 || Live.keys.size > 0 || Obje
 const BEAT_MS = 5000;
 let askNow = false;
 async function pollLoop() {
-  let last = -1e9, lastBeat = -1e9;
+  let last = -1e9, lastBeat = -1e9, lastClock = -1e9;
   for (;;) {
     const now = performance.now();
     if (askNow) { askNow = false; last = -1e9; lastBeat = -1e9; }
@@ -1916,12 +2109,13 @@ async function pollLoop() {
       Health.tick(Health.lastOk > before && !!sum);
       if (sum) {
         try { poll(sum.showcase); } catch (e) { }
-        for (const s of [Overlays, Friends, MyDrive, Replay, Sound, Ac, Races, Confirm, Rig]) { try { await s.keyTick(sum); } catch (e) { } }
+        for (const s of [Overlays, Friends, MyDrive, Replay, Sound, Ac, Races, Review, Confirm, Rig]) { try { await s.keyTick(sum); } catch (e) { } }
         try { await RigDoctor.tick(sum); } catch (e) { }
         try { await Live.tick(sum); } catch (e) { }
         loadFmt();   // D3: irdash answers, so its format.js can be loaded (once)
       }
     }
+    if (!playing && !Health.grey && performance.now() - lastClock >= 1000) { lastClock = performance.now(); try { Live.clock(); } catch (e) { } }   // D4: DRIVE's countdown
     await sleep(250);
   }
 }
