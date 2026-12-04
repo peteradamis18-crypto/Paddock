@@ -124,3 +124,6 @@ dash/yt/
 
 # Per-checkout builds (build-irdeck.ps1 -NoDeploy)
 /.build/
+
+# W8-O: the last logged state line (irdeck logs a plain state call only when it changed)
+/irdeck-state.last
