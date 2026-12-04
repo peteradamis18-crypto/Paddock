@@ -29,7 +29,7 @@ const MyDrive = {
     if (seq > this.seen && m.last.age < 60) {
       let t = $('mdToast');
       if (!t) { t = document.createElement('div'); t.id = 'mdToast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
-      setHTML(t, '<b>My Drive</b>START → in the car <em>' + esc(String(m.last.secs)) + ' s</em><small>' + esc(m.last.car) + ' · ' + esc(m.last.track) + '</small>');
+      setHTML(t, '<b>AI Race</b>START → in the car <em>' + esc(String(m.last.secs)) + ' s</em><small>' + esc(m.last.car) + ' · ' + esc(m.last.track) + '</small>');
       requestAnimationFrame(() => t.classList.add('on'));
       clearTimeout(this.toastTimer); this.toastTimer = setTimeout(() => t.classList.remove('on'), 9000);
     }
@@ -70,7 +70,7 @@ const MyDrive = {
     }
     const last = m.last ? '<div class="md-last"><label>Last start → in the car</label><b>' + h(String(m.last.secs)) + ' s</b></div>' : '';
     this.sig = main + last;
-    if (this.html !== this.sig) { this.html = this.sig; setHTML(this.el, '<div class="g-top"><span>My Drive</span><span>Choose on the Stream Deck, then press <b>START</b></span></div>' + main + last + '<div class="g-foot"><span>Car <b>No. 4</b></span><span>EXIT MY DRIVE</span></div>'); }
+    if (this.html !== this.sig) { this.html = this.sig; setHTML(this.el, '<div class="g-top"><span>AI Race</span><span>Choose on the Stream Deck, then press <b>START</b></span></div>' + main + last + '<div class="g-foot"><span>Car <b>No. 4</b></span><span>EXIT</span></div>'); }
     else if (m.busy === 'start') { const b = this.el.querySelector('.md-busy small'); if (b) b.textContent = Math.round((Date.now() - this.busyAt) / 1000) + ' s'; }
   },
 };

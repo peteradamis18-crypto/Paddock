@@ -24,7 +24,11 @@ window.__states = {
   'in-session': { health: H('ok', 'ok', 'off', 'ok', 'live'), doctor: { running: false }, rig: { sessionOn: true, driving: true }, settings: SET, ac: AC },
   'not-installed': { health: H('ok', null, null), doctor: { running: false }, rig: {}, settings: SET, ac: { connected: false } },
   checking: { health: H('down', 'ok', 'ok'), doctor: { running: true }, rig: {}, settings: SET, ac: AC },
-  'quiet-on': { health: H('ok', 'ok', 'ok'), doctor: { running: false }, rig: {}, settings: SET, ac: AC, quiet: QUIET, nightly: { at: '2026-11-14T03:00:00', text: 'Rig check 03:00: all good', ok: true } },
+  'quiet-on': { health: H('ok', 'ok', 'ok'), doctor: { running: false }, rig: {}, settings: SET, ac: AC, quiet: QUIET, nightly: { at: '2026-11-14T03:00', text: 'Rig check 03:00: all good', ok: true, time: '03:00', found: 0, fixed: 0, names: [], skipped: false, failed: false } },
+  // G2: the night check as nightlyrules.cs sends it now (found / fixed), and an older irdash's line alone
+  'night-fixed': { health: H('ok', 'ok', 'ok'), doctor: { running: false }, rig: {}, settings: SET, ac: AC, nightly: { at: '2026-11-14T03:00', text: 'Rig check 03:00: 2 things: Stream Deck, spotter', ok: false, time: '03:00', found: 2, fixed: 2, names: ['Stream Deck', 'spotter'], skipped: false, failed: false } },
+  'night-found': { health: H('ok', 'ok', 'ok'), doctor: { running: false }, rig: {}, settings: SET, ac: AC, nightly: { at: '2026-11-14T03:00', text: 'Rig check 03:00: 1 thing: Disk', ok: false, time: '03:00', found: 1, fixed: 0, names: ['Disk'], skipped: false, failed: false } },
+  'night-old': { health: H('ok', 'ok', 'ok'), doctor: { running: false }, rig: {}, settings: SET, ac: AC, nightly: { at: '2026-11-14T03:00', text: 'Rig check 03:00: skipped, Peter was at the PC', ok: false } },
   'quiet-off': { health: H('ok', 'ok', 'ok'), doctor: { running: false }, rig: {}, settings: SET, ac: AC, quiet: { setup: false } },
   'ac-off': { health: H('ok', 'ok', 'ok'), doctor: { running: false }, rig: {}, settings: SET, ac: { connected: false } },
   // G1: the device apps
@@ -36,8 +40,18 @@ window.__states = {
   'deck-and-bk': { health: H('down', 'ok', 'ok', 'ok', 'off', { bk: ['off', 'not running'] }), doctor: { running: false }, rig: {}, settings: SET, ac: AC },
   'devices-absent': { health: H('ok', 'ok', 'ok', 'ok', 'off', { simhub: null, wheel: null, bk: null }), doctor: { running: false }, rig: {}, settings: SET, ac: AC },
 };
-window.__setup = { state: 'ready', perf: 'perf-12nov', online: true, opts: {} };
+// /api/library's storage, youtube and titles (library.cs Json; the RACES page's own facts, G2 shows them as DISK and YOUTUBE)
+window.__libs = {
+  normal: { storage: { usedGb: 180, freeGb: 236.4, trashGb: 6.2, moreRaces: 90, lowSpace: false }, youtube: { signedIn: true, privacy: 'private', template: 1 },
+    titles: ['Road Atlanta · Toyota GR86 · P8', 'P8 at Road Atlanta · Toyota GR86', 'Toyota GR86 at Road Atlanta · 14 Nov', 'Road Atlanta race · 14 Nov 2026', 'Peter · Road Atlanta · GR86'], races: [], trash: [] },
+  'no-trash': { storage: { usedGb: 180, freeGb: 236.4, trashGb: 0.2, moreRaces: 90, lowSpace: false }, youtube: { signedIn: true, privacy: 'public', template: 3 },
+    titles: ['Road Atlanta · Toyota GR86 · P8', 'P8 at Road Atlanta · Toyota GR86', 'Toyota GR86 at Road Atlanta · 14 Nov', 'Road Atlanta race · 14 Nov 2026', 'Peter · Road Atlanta · GR86'], races: [], trash: [] },
+  low: { storage: { usedGb: 900, freeGb: 7.3, trashGb: 0, moreRaces: 3, lowSpace: true, freeUp: { count: 2, gb: 9 } }, youtube: { signedIn: false, privacy: 'private', template: 1 }, titles: [], races: [], trash: [] },
+};
+window.__libs0 = JSON.stringify(window.__libs);      // the test puts them back before each state (the presses change them)
+window.__setup = { state: 'ready', perf: 'perf-12nov', online: true, opts: {}, lib: 'normal' };
 /*SETUP*/
+if (!window.__setup.lib) window.__setup.lib = 'normal';
 window.__req = []; window.__go = []; window.__ls = {}; window.__timers = [];
 // timers started by the page itself (the stack names pages/rig.js): the page asks for nothing on a timer
 ['setTimeout', 'setInterval', 'requestAnimationFrame'].forEach(k => { const f = window[k]; window[k] = function () { if (/pages\/rig\.js/.test(new Error().stack || '')) window.__timers.push(k); return f.apply(window, arguments); }; });
@@ -61,6 +75,7 @@ const J = (o, code) => Promise.resolve(new Response(typeof o === 'string' ? o : 
 window.fetch = (u) => { u = String(u); window.__req.push(u);
   if (window.__fail) return Promise.reject(new TypeError('Failed to fetch'));
   if (u === '/perf') return window.__setup.perf === 'fail' ? J('{"error":"x"}', 500) : J(window.__fx[window.__setup.perf]);
+  if (u === '/api/library') { const L = window.__setup.lib; return L === 'fail' ? J('{"error":"x"}', 500) : J(window.__libs[L] || window.__libs.normal); }
   if (u === '/api/doctor/run?quiet=1') { setTimeout(() => window.__push({ doctor: { running: true } }), 0); return J('ok'); }
   const m = /^\/api\/do\?c=([a-z]+)(?:&a=(.*))?$/.exec(u);
   if (m) {
@@ -82,6 +97,11 @@ window.fetch = (u) => { u = String(u); window.__req.push(u);
       return J(Object.assign({ ok: true, say }, S));
     }
     if (/^ac/.test(c)) return J('ok');
+    // RACES' library presses (library.cs Do): the trash, the upload privacy, the title look; 409 in a session as irdash's guard does
+    const L = window.__libs[window.__setup.lib] || window.__libs.normal, live = !!(window.data.state.rig || {}).sessionOn;
+    if (c === 'raceempty') { if (live) return J('Not while a session is on', 409); L.storage.freeGb += L.storage.trashGb; L.storage.trashGb = 0; return J({ ok: true, count: 3, say: 'Emptying the trash: 6.2 GB' }); }
+    if (c === 'ytprivacy') { if (a !== 'public' && a !== 'private') return J({ ok: false, say: 'Uploads can be private or public' }, 400); L.youtube.privacy = a; return J({ ok: true, privacy: a, say: a === 'public' ? 'New uploads are public' : 'New uploads are private' }); }
+    if (c === 'yttemplate') { const n = +a; if (!(n >= 1 && n <= 5)) return J({ ok: false }, 400); L.youtube.template = n; return J({ ok: true, template: n }); }
   }
   return J('{}', 404); };
 window.__fetch = window.fetch;

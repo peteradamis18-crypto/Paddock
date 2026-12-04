@@ -17,10 +17,9 @@ const SX = {
 
 const $$ = sel => document.querySelector(sel);
 const secsTxt = s => Fmt.dur(s);     // 45 s, 12 min, 1 h 02 (../app/lib/format.js)
-// New York time, 12-hour, "Sun 18 Oct" / "5:24 PM": the same style HOME uses (these were en-GB 24-hour in the PC's own zone).
-const NY = { timeZone: 'America/New_York' };
-const dayTxt = ts => { const d = new Date(ts); return d.toLocaleDateString('en-US', Object.assign({ weekday: 'short' }, NY)) + ' ' + d.toLocaleDateString('en-US', Object.assign({ day: 'numeric' }, NY)) + ' ' + d.toLocaleDateString('en-US', Object.assign({ month: 'short' }, NY)); };
-const clockTxt = ts => new Date(ts).toLocaleTimeString('en-US', Object.assign({ hour: 'numeric', minute: '2-digit' }, NY));
+// Fmt's one clock (app/lib/format.js): "Sun 18 Oct" / "17:24" in the PC's zone, as HOME and the shell's header.
+const dayTxt = ts => Fmt.date(ts, true);
+const clockTxt = ts => Fmt.timeOfDay(ts);
 const typeTxt = t => /offline testing/i.test(t || '') ? 'Test' : /open qualify/i.test(t || '') ? 'Qualify' : (t || '');
 const isPb = (s, pbs) => s.best != null && pbs.has(s.car + '|' + s.track + '|' + s.config) && Math.abs(pbs.get(s.car + '|' + s.track + '|' + s.config) - s.best) < 0.0005;
 

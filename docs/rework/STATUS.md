@@ -197,7 +197,7 @@ Rules kept: while he races only edits, -NoDeploy compiles and offline tests (gua
 
 00:26-00:32 (2026-12-03): on main after the fixer merge, guarded: shell-test 111/0, request-rate 25/0. Every suite touched tonight is green on main except race-page 196/1 (the standing "stream opened 3 times" line, noted since W5). A watcher now waits for Peter's next session to picture the race screen v3 live.
 
-19:08-20:05 (2026-12-03) Peter: "1000x this, I'm sure it's not good; don't just add features, add polish, finesse and ease of use;
+19:08-19:35 (2026-12-03) Peter: "1000x this, I'm sure it's not good; don't just add features, add polish, finesse and ease of use;
 rip other tools; don't stop until perfect." No session today (the watcher from 00:31 saw none; the race screen v3 is still unseen
 live). Pictured every page live and the race screen in eight fixture states; four research agents ripped the finesse of the best
 products into docs/rework/1000x/polish/ (overlays.md from irdashies/iRon/SHO-XD source, broadcast.md from F1/WEC/Al Kamel,
@@ -208,10 +208,23 @@ naming different corners, a one-card-per-race model for RACES, a control model f
 critique-journeys.md (presses that go through irdash are silent on the top screen, six presses from DRIVE to an AI race, RESTART's
 get-in failure read as "did not work"). Decisions 1-12 and cards R4 H2 V2 W2 G2 D3 J1 in PLAN section 7 (46288ad, 9fcf256).
 Builders in worktrees: F1 (one timing formatter, the 1:60.000 carry bug), C1 (one clock, one units source, the glossary), D2
-(one design system, dead v2 pages gone) from 19:35; R4, H2, V2, W2, G2 from 20:05; D3 and J1 follow C1's merge. Peter is at the
+(one design system, dead v2 pages gone) from 19:27; R4, H2, V2, W2, G2 from 19:33; D3 and J1 follow C1's merge. Peter is at the
 PC (his Claude window is on the top screen): nothing deployed; deploy, build-deck and the add-on install wait for the rig to be
 free and him away.
 
-20:38 F1 merged (ce7e2fb): one timing formatter in JS and C#, thousandths everywhere but the running clock, the 1:60.000 carry
+19:40 F1 merged (ce7e2fb): one timing formatter in JS and C#, thousandths everywhere but the running clock, the 1:60.000 carry
 fixed; on main, guarded (sim off, Peter at the PC): compile ok, timefmt 20/0, cuts 60/0, design-lint 52/0, race-page 197/0. Left
 for later by the builder: the phone app and the add-on still format times by hand (the add-on's goes into D3).
+
+19:47-20:00 C1 merged (728350c; six conflicts with F1 in format.js and the v2 frames resolved keeping both), G2 merged (e711d3b;
+RIG with the three looks, DISK and YOUTUBE rows, the rig.css leak fixed), V2 merged (9a79c1d; one card per race, settings off
+RACES). On main, guarded: format 45/0, names 12/0, units-source 15/0, timefmt 20/0, deck-layout 66/0, sdkreader 50/0, review
+87/0, rig 267/0, design-lint 54/0, nightly 59/0, copy-lint-offtrack 37/0; the RACES tests and shell-test are running. build-irdeck
+on main at 19:49 wrote the new irdeck exes and key copies in place (C1's wording and units; not a session, Peter at the PC);
+irdash itself is not deployed yet.
+
+20:05-20:12 R4 merged (d75e9a8: the race screen finesse, all 23 critique items; the builder's run on the same tree: race-page
+208/0, map 110/0, design-lint 54/0, copy-lint 11/0, shell 111/0). Peter started an AI race at about 20:03 (state: sim on, on
+track, event=AI): the guard stopped the main-branch test batches (exit 3, as designed), nothing is deployed, the builders go on
+at BelowNormal on two cores. The race screen v3 deployed last night is on his top screen for the first time; the watcher from
+00:31 takes two pictures of it during this session.

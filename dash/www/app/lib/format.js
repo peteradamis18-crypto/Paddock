@@ -32,16 +32,23 @@
     const mins = Math.round(s / 60);
     return mins < 60 ? mins + ' min' : Math.floor(mins / 60) + ' h ' + pad2(mins % 60);
   }
-  // Peter's clock is New York: Wed 12 Nov, 09:28
-  const TZ = 'America/New_York';
+  // ONE CLOCK (audit item 13): every time of day and date on every page is in the PC's own zone. Times reach the pages as
+  // UTC instants (iRacing's schedule, .ibt files, irdash), so the browser's local conversion is the only one needed. Windows
+  // on the rig is set to New York, where Peter lives; the old fixed New York zone only ever disagreed with the shell's
+  // own clock. 24-hour, as the header shows it: Wed 12 Nov, 09:28
+  const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   function parts(v) {
-    const d = new Date(v);
+    if (v == null || v === '') return null;
+    const d = v instanceof Date ? v : new Date(v);
     if (isNaN(d.getTime())) return null;
-    const o = {};
-    new Intl.DateTimeFormat('en-GB', { timeZone: TZ, weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
-      .formatToParts(d).forEach(p => { o[p.type] = p.value; });
-    return o;
+    return { weekday: DAYS[d.getDay()], day: String(d.getDate()), month: MONTHS[d.getMonth()], year: String(d.getFullYear()),
+      hour: pad2(d.getHours()), minute: pad2(d.getMinutes()) };
   }
+  // a time of day: 18:15
+  function timeOfDay(v) { const p = parts(v); return p ? p.hour + ':' + p.minute : none; }
+  // a date: "13 Nov", or long: "Thu 13 Nov"
+  function date(v, long) { const p = parts(v); return p ? (long ? p.weekday + ' ' : '') + p.day + ' ' + p.month : none; }
   function when(v) {
     const p = parts(v);
     return p ? p.weekday + ' ' + p.day + ' ' + p.month + ', ' + p.hour + ':' + p.minute : none;
@@ -121,7 +128,7 @@
   // a car's status chip: PIT (in the pit lane), OUT (out-lap), TOW, OFF (off track), DC (gone); anything else none of them
   const CHIPS = { PIT: 1, OUT: 1, TOW: 1, OFF: 1, DC: 1 };
   function chip(c) { const k = String(c == null ? '' : c).toUpperCase(); return CHIPS[k] ? k : ''; }
-  const api = { none: none, lap: lap, delta: delta, dur: dur, when: when, whenRel: whenRel, sessionName: sessionName, size: size,
+  const api = { none: none, lap: lap, delta: delta, dur: dur, when: when, whenRel: whenRel, timeOfDay: timeOfDay, date: date, sessionName: sessionName, size: size,
     MINUS: MINUS, gap: gap, lapsDown: lapsDown, time: time, lapClock: lapClock, clock: clock, hms: hms, total: total, fixed: fixed, places: places, chip: chip };
   root.Fmt = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
@@ -141,4 +148,34 @@
   F.inc = n => { const v = int(n); return v >= 0 ? v + 'x' : none; };
   // a whole-number change: 18 -> +18, -7 -> −7; unknown -> –
   F.change = n => { const v = int(n); return isNaN(v) ? none : signed(v); };
+})(typeof window !== 'undefined' ? window : globalThis);
+
+// ---- 1000x polish, decision 12 (critique-pages 0.2, 0.3): one result line everywhere and short track names. Added by V2 (RACES)
+// because H2's copy was not on main yet; same shape as the critique: P8 /12 ▲4 3x iR +18.
+(function (root) {
+  const F = root.Fmt, none = F.none, MINUS = '−';
+  const int = x => (typeof x === 'number' && isFinite(x)) ? Math.round(x) : NaN;
+  // the result as parts, so each page colours them the same way: k = pos | of | up | down | same | inc | ir (cls up / down / '').
+  // r = { finish, field, start, inc, ir }; unknown parts are left out, an unknown place is "P–".
+  F.result = r => {
+    r = r || {};
+    const f = int(r.finish), n = int(r.field), s = int(r.start), inc = int(r.inc), ir = int(r.ir), out = [];
+    out.push({ k: 'pos', t: f > 0 ? 'P' + f : 'P' + none });
+    if (f > 0 && n > 0) out.push({ k: 'of', t: '/' + n });
+    if (f > 0 && s > 0) { const g = s - f; out.push(g > 0 ? { k: 'up', t: '▲' + g } : g < 0 ? { k: 'down', t: '▼' + (-g) } : { k: 'same', t: '=' }); }
+    if (r.inc != null && inc >= 0) out.push({ k: 'inc', t: inc + 'x' });
+    if (r.ir != null && !isNaN(ir)) out.push({ k: 'ir', cls: ir > 0 ? 'up' : ir < 0 ? 'down' : '', t: 'iR ' + (ir > 0 ? '+' + ir : ir < 0 ? MINUS + (-ir) : '±0') });
+    return out;
+  };
+  F.resultText = r => F.result(r).map(p => p.t).join(' ');
+  // the place words, never the whole name: Virginia International Raceway -> Virginia, Lime Rock Park -> Lime Rock, Road America stays
+  const LEAD = new Set('the circuit circuito autodromo autodrome de du des la le of'.split(' '));
+  const TAIL = new Set('international raceway speedway circuit circuito motorsport motorsports park race racing course track autodromo grand prix gp'.split(' '));
+  F.trackShort = name => {
+    const all = String(name == null ? '' : name).trim().split(/\s+/).filter(Boolean);
+    let a = 0, b = all.length;
+    while (a < b - 1 && LEAD.has(all[a].toLowerCase())) a++;
+    while (b - 1 > a && TAIL.has(all[b - 1].toLowerCase())) b--;
+    return all.slice(a, b).join(' ') || String(name == null ? '' : name);
+  };
 })(typeof window !== 'undefined' ? window : globalThis);

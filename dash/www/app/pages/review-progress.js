@@ -17,10 +17,10 @@ const WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'e
 // ---------------------------------------------------------------- pure helpers (the test imports them)
 // a date from ms or text; NaN when it is neither
 const ms = d => (num(d) ? d : Date.parse(d));
-// "6 Nov" (New York, as Fmt.when: his clock)
+// "6 Nov" (Fmt's one clock: the PC's zone)
 export function dayLabel(d) {
   const t = ms(d); if (!num(t)) return '';
-  return new Date(t).toLocaleDateString('en-GB', { timeZone: 'America/New_York', day: 'numeric', month: 'short' });
+  return window.Fmt.date(t);
 }
 // 93.832 -> 1:33.832 (Fmt when it is there)
 const lap = s => (window.Fmt ? window.Fmt.lap(s) : String(s));

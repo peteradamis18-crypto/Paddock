@@ -23,9 +23,9 @@
   const mmss = s => Fmt.clock(Math.round(s));                     // the one formatter (../app/lib/format.js): 59.6 is 1:00, never 0:60
   const clock = s => s >= 0 ? Fmt.lapClock(s) : DASH;             // tenths, cut
   const lapClock = t => t > 0 ? Fmt.time(t) : DASH;               // thousandths
-  const NY = { timeZone: 'America/New_York' };
-  const dayTxt = iso => { const d = new Date(iso); if (isNaN(d)) return ''; return d.toLocaleDateString('en-US', Object.assign({ weekday: 'short', day: 'numeric', month: 'short' }, NY)) + ' ' + d.toLocaleTimeString('en-US', Object.assign({ hour: 'numeric', minute: '2-digit' }, NY)); };
-  // the file's own date is the PC's local time; the page shows New York time (HOME and Sessions do the same)
+  // Fmt's one clock (app/lib/format.js): the PC's zone
+  const dayTxt = iso => { const d = new Date(iso); if (isNaN(d)) return ''; return Fmt.date(d, true) + ' ' + Fmt.timeOfDay(d); };
+  // the file's own date is the PC's local time
   const localIso = s => { const m = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)$/.exec(s || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]).toISOString() : ''; };
   const typeTxt = t => /offline testing/i.test(t || '') ? 'Test' : /open qualify|lone qualify/i.test(t || '') ? 'Qualify' : (t || '');
   const KIND = { full: 'LAP', off: 'LAP', out: 'OUT-LAP', in: 'IN-LAP', pit: 'PIT', partial: 'PART LAP' };

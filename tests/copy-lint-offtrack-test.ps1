@@ -93,6 +93,9 @@ $rigStates = [ordered]@{
   'perf-fails' = "{ state: 'ready', perf: 'fail', online: true, opts: {} }"; 'quiet-on' = "{ state: 'quiet-on', perf: 'perf-12nov', online: true, opts: {} }"
   'quiet-off' = "{ state: 'quiet-off', perf: 'perf-12nov', online: true, opts: {} }"; 'ac-off' = "{ state: 'ac-off', perf: 'perf-12nov', online: true, opts: {} }"
   'offline' = "{ state: 'deck-down', perf: 'perf-12nov', online: false, opts: {} }"; 'offline-stale' = "{ state: 'ready', perf: 'perf-12nov', online: true, opts: {}, stale: true }"
+  # G2: the structured night check, the disk and YouTube rows from /api/library (a low disk, a failed read)
+  'night-fixed' = "{ state: 'night-fixed', perf: 'perf-12nov', online: true, opts: {} }"; 'night-found' = "{ state: 'night-found', perf: 'perf-12nov', online: true, opts: {} }"
+  'low-disk' = "{ state: 'ready', perf: 'perf-smooth', online: true, opts: {}, lib: 'low' }"; 'library-fails' = "{ state: 'ready', perf: 'perf-12nov', online: true, opts: {}, lib: 'fail' }"
 }
 foreach ($s in $rigStates.Keys) {
   $f = "$d\app\lint-$s.html"

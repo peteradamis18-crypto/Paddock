@@ -10,7 +10,7 @@
 //  - habits need at least 3 clean laps. Fewer is still data (CoachFew): 2 laps against each other, 1 lap or a part-lap against
 //    his best lap ever here, each with plain "treat it as a hint" words; nothing comparable = the drive's summary and the raw
 //    data (rawdata.cs). The reply always carries "summary". Never a made-up number.
-// Speeds are said in mph (Peter's iRacing is set to imperial). C# 5; reads only.
+// Speeds are said in Peter's units (DisplayUnits, statebuilder.cs: mph by default). C# 5; reads only.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -74,7 +74,7 @@ namespace IRDash
             foreach (LapTrace l in all) if (best != null && (!anchored || l.Time <= best.Time * 1.02)) clean.Add(l);
             StringBuilder sb = new StringBuilder(4096);
             sb.Append("{\"ok\":true,\"file\":").Append(Json_.S(mine.File)).Append(",\"car\":").Append(Json_.S(mine.Car)).Append(",\"track\":").Append(Json_.S(CoachTrackName(mine)))
-              .Append(",\"config\":").Append(Json_.S(mine.Config)).Append(",\"units\":\"imperial\",\"clean\":").Append(clean.Count)
+              .Append(",\"config\":").Append(Json_.S(mine.Config)).Append(",\"units\":").Append(Json_.S(DisplayUnits.Current)).Append(",\"clean\":").Append(clean.Count)
               .Append(",\"bestTime\":").Append(tb != null ? F(tb.Time, "0.000") : "null").Append(",\"bestLap\":").Append(tb != null ? tb.N.ToString() : "null")
               .Append(",\"counted\":").Append(truth != null ? truth.CountedLaps : 0);
             // what the drive held (rawdata.cs): always there, so the screen is never only a refusal
@@ -194,10 +194,10 @@ namespace IRDash
             List<KeyValuePair<string, string>> all = new List<KeyValuePair<string, string>>();
             // only the differences that LOSE time are facts here (a faster exit next to a slower apex is noise for this card)
             if (brake && br < 0) all.Add(new KeyValuePair<string, string>("brake", "Braking " + Whole(Math.Abs(br)) + " m " + (br < 0 ? "earlier" : "later") + " than the best lap"));
-            if (entry && en < 0) all.Add(new KeyValuePair<string, string>("entry", Whole(Math.Abs(en) / KmhPerMph) + " mph " + (en < 0 ? "slower" : "faster") + " into the turn"));
-            if (apex && mn < 0) all.Add(new KeyValuePair<string, string>("min", Whole(Math.Abs(mn) / KmhPerMph) + " mph " + (mn < 0 ? "slower" : "faster") + " at the slowest point"));
+            if (entry && en < 0) all.Add(new KeyValuePair<string, string>("entry", Sp(Math.Abs(en)) + " " + (en < 0 ? "slower" : "faster") + " into the turn"));
+            if (apex && mn < 0) all.Add(new KeyValuePair<string, string>("min", Sp(Math.Abs(mn)) + " " + (mn < 0 ? "slower" : "faster") + " at the slowest point"));
             if (pick && pk > 0) all.Add(new KeyValuePair<string, string>("pickup", "Throttle " + Whole(Math.Abs(pk)) + " m later than the best lap"));
-            if (exit && ex < 0) all.Add(new KeyValuePair<string, string>("exit", Whole(Math.Abs(ex) / KmhPerMph) + " mph " + (ex < 0 ? "slower" : "faster") + " on the exit"));
+            if (exit && ex < 0) all.Add(new KeyValuePair<string, string>("exit", Sp(Math.Abs(ex)) + " " + (ex < 0 ? "slower" : "faster") + " on the exit"));
             string[] side = before ? new string[] { "brake", "entry", "min" } : new string[] { "pickup", "exit", "min" };
             List<string> facts = new List<string>();
             List<string> shown = new List<string>();      // the phases whose facts are on the card: only these light up
@@ -379,6 +379,8 @@ namespace IRDash
         }
 
         static string Whole(double v) { return ((int)Math.Floor(v + 0.5)).ToString(CultureInfo.InvariantCulture); }
+        // a speed difference in Peter's units (C1: the one source): "4 mph" or "6 km/h"
+        static string Sp(double kmh) { return DisplayUnits.Imperial ? Whole(kmh / KmhPerMph) + " mph" : Whole(kmh) + " km/h"; }
 
         // seconds into the lap, 3 s before the corner window starts. It may be negative for a corner just after the line:
         // the video runs on from the previous lap, so the run-up is still there (coach.js clamps at the start of the file)

@@ -49,13 +49,15 @@
     v.SessionTimeRemain = o.timeRemain != null ? o.timeRemain : 604800; v.SessionNum = o.sessNum != null ? o.sessNum : 2; v.IsReplayPlaying = 0; v.DisplayUnits = 1; v.EngineWarnings = 0;
     return v;
   };
-  window.__run = function (o) { clearInterval(window.__timer); var t0 = performance.now(); window.__o = o || {};
+  // o.hold: the race part is not pushed again (irdash pushes it every 250 ms while driving; without that the page greys the gaps after 2 s)
+  window.__run = function (o) { clearInterval(window.__timer); clearInterval(window.__raceT); var t0 = performance.now(); window.__o = o || {};
     var go = function () { window.__frame(window.__field(Object.assign({ t: (performance.now() - t0) / 1000 }, window.__o))); };
-    go(); window.__timer = setInterval(go, 66); };
-  window.__stop = function () { clearInterval(window.__timer); clearInterval(window.__liveT); };
+    go(); window.__timer = setInterval(go, 66);
+    if (!window.__o.hold) window.__raceT = setInterval(function () { if (window.data.state.race && !window.__liveT) window.__push({ race: copy(window.data.state.race) }); }, 250); };
+  window.__stop = function () { clearInterval(window.__timer); clearInterval(window.__liveT); clearInterval(window.__raceT); window.__liveT = 0; };
   // irdash's race part every 250 ms with every gap, interval and relative gap moving (o.wobble seconds, o.rate times faster than real)
   window.__live = function (name, o) {
-    clearInterval(window.__liveT); var base = window.__fx[name], t0 = performance.now(), w = o.wobble || 0.6, rate = o.rate || 1;
+    clearInterval(window.__liveT); clearInterval(window.__raceT); var base = window.__fx[name], t0 = performance.now(), w = o.wobble || 0.6, rate = o.rate || 1;
     var go = function () {
       var t = (performance.now() - t0) / 1000, r = copy(base), m = function (idx) { return w * Math.sin(t * rate * (0.7 + idx * 0.13)); };
       var byCls = {};
@@ -96,30 +98,42 @@
     var col = function (el) { return el ? getComputedStyle(el).color : ''; };
     var bg = function (el) { return el ? getComputedStyle(el).backgroundColor : ''; };
     var q = function (el, s) { return el.querySelector(s); };
+    // the right edge of an element's text, and its baseline (a zero-size inline-block marker at the end of the text sits on it)
+    var textR = function (el) { if (!el || !el.firstChild) return null; var rg = document.createRange(); rg.selectNodeContents(el); var b = rg.getBoundingClientRect(); return b.width ? Math.round(b.right) : null; };
+    var base = function (el) { if (!el || !el.textContent) return null; var m = document.createElement('i'); m.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline'; el.appendChild(m); var y = m.getBoundingClientRect().top; m.remove(); return Math.round(y * 10) / 10; };
     var B = [].slice.call(document.querySelectorAll('#bRows .rr')).map(function (r, i) {
       return { slot: i, hidden: r.hidden, cls: r.className, p: txt(q(r, '.p')), pl: txt(q(r, '.pl')), nm: txt(q(r, '.nm')), ch: vis(q(r, '.ch')) ? txt(q(r, '.ch')) : '', lt: txt(q(r, '.lt')), gp: txt(q(r, '.gp')),
-        pColor: col(q(r, '.p')), nmColor: col(q(r, '.nm')), plColor: col(q(r, '.pl')), plBg: bg(q(r, '.pl')), ltColor: col(q(r, '.lt')), gpColor: col(q(r, '.gp')), chBg: bg(q(r, '.ch')), chColor: col(q(r, '.ch')), h: Math.round(r.getBoundingClientRect().height) }; });
+        pColor: col(q(r, '.p')), nmColor: col(q(r, '.nm')), plColor: col(q(r, '.pl')), plBg: bg(q(r, '.pl')), ltColor: col(q(r, '.lt')), gpColor: col(q(r, '.gp')), chBg: bg(q(r, '.ch')), chColor: col(q(r, '.ch')), h: Math.round(r.getBoundingClientRect().height),
+        top: Math.round(r.getBoundingClientRect().top), ltBase: base(q(r, '.lt')), gpBase: base(q(r, '.gp')), op: getComputedStyle(q(r, '.nm')).opacity, chOp: getComputedStyle(q(r, '.ch')).opacity }; });
     var E = [].slice.call(document.querySelectorAll('#eRows .row')).filter(function (r) { return !r.hidden; }).map(function (r) {
       return { cls: r.className, p: txt(q(r, '.p')), mk: txt(q(r, '.mk')), mkColor: col(q(r, '.mk')), pl: txt(q(r, '.pl')), nm: txt(q(r, '.nm')), ch: vis(q(r, '.ch')) ? txt(q(r, '.ch')) : '', lt: txt(q(r, '.lt')), gp: txt(q(r, '.gp')), iv: txt(q(r, '.iv')),
         h: Math.round(r.getBoundingClientRect().height), pColor: col(q(r, '.p')), nmColor: col(q(r, '.nm')), ltColor: col(q(r, '.lt')), plBg: bg(q(r, '.pl')), plColor: col(q(r, '.pl')), chBg: bg(q(r, '.ch')), chColor: col(q(r, '.ch')),
-        fs: parseFloat(getComputedStyle(q(r, '.nm')).fontSize), bottom: Math.round(r.getBoundingClientRect().bottom) }; });
+        fs: parseFloat(getComputedStyle(q(r, '.nm')).fontSize), bottom: Math.round(r.getBoundingClientRect().bottom), top: Math.round(r.getBoundingClientRect().top),
+        ltR: textR(q(r, '.lt')), gpR: textR(q(r, '.gp')), ivR: textR(q(r, '.iv')), ltBase: base(q(r, '.lt')), gpBase: base(q(r, '.gp')),
+        gpColor: col(q(r, '.gp')), ivColor: col(q(r, '.iv')), ltFs: parseFloat(getComputedStyle(q(r, '.lt')).fontSize), pFs: parseFloat(getComputedStyle(q(r, '.p')).fontSize),
+        op: getComputedStyle(q(r, '.nm')).opacity, cond: q(r, '.nm').className.indexOf('cond') >= 0 }; });
     var tok = function (k) { var e = document.createElement('i'); e.style.color = 'var(' + k + ')'; document.body.appendChild(e); var c = getComputedStyle(e).color; e.remove(); return c; };
     var M = window.RacePage && window.RacePage.map, cars = window.RacePage.mapCars || [];
-    var fuel = $('aFuel'), fs = fuel.querySelectorAll('span'), lastF = fs[fs.length - 1];
+    var fuel = $('aFuel'), fs = fuel.querySelectorAll('span'), lastF = fuel.querySelector('.lv') || fs[fs.length - 1];
     return { small: small, out: out, km: km, clip: clip, prop: prop, texts: texts.join(' | '), raceCls: $('race').className, stripCls: $('zA').className, stripBg: bg($('zA')),
       boxes: { A: box('zA'), B: box('zB'), C: box('zC'), D: box('zD'), E: box('zE') },
       A: { pos: txt($('aPos')), posColor: col($('aPos')), of: txt($('aOf')), cls: vis($('aCls')) ? txt($('aCls')) : '', lap: txt($('aLap')), lapNumFs: (function () { var b = q($('aLap'), 'b'); return b ? parseFloat(getComputedStyle(b).fontSize) : 0; })(),
-        gain: vis($('aGain')) ? txt($('aGain')) : '', gainColor: col($('aGain')), lim: vis($('aLim')) ? txt($('aLim')) : '', inc: txt($('aInc')), incNear: $('aInc').className.indexOf('near') >= 0,
+        gain: vis($('aGain')) ? txt($('aGain')) : '', gainColor: col($('aGain')), ofColor: col($('aOf')),
+        clsPl: $('aClsPl') && vis($('aCls')) ? txt($('aClsPl')) : '', clsPlBg: $('aClsPl') ? bg($('aClsPl')) : '', ovr: $('aOvr') && vis($('aCls')) ? txt($('aOvr')) : '',
+        incBorder: getComputedStyle($('aInc')).borderTopWidth, incNumColor: col($('aIncN')), lim: vis($('aLim')) ? txt($('aLim')) : '', inc: txt($('aInc')), incNear: $('aInc').className.indexOf('near') >= 0,
         stale: vis($('aStale')) ? txt($('aStale')) : '', fuel: txt(fuel), fuelCls: fuel.className, fuelLastColor: col(lastF), fuelFirstColor: col(fs[0]) },
       B: B,
       C: { map: M ? M.status : 'none', canvas: !!document.querySelector('#cMap canvas'), cars: cars.length, me: cars.filter(function (c) { return c.me; }).length, lead: cars.filter(function (c) { return c.lead; }).length,
         ahead: cars.filter(function (c) { return c.near === 'ahead'; }).map(function (c) { return c.num; }), behind: cars.filter(function (c) { return c.near === 'behind'; }).map(function (c) { return c.num; }),
         pit: cars.filter(function (c) { return c.pit; }).map(function (c) { return c.num; }), off: cars.filter(function (c) { return c.off; }).map(function (c) { return c.num; }),
         lapUp: cars.filter(function (c) { return c.lap === 1; }).map(function (c) { return c.num; }), lapDown: cars.filter(function (c) { return c.lap === -1; }).map(function (c) { return c.num; }),
-        numbered: cars.filter(function (c) { return !!c.num; }).length, w: $('cMap').getBoundingClientRect().width, h: $('cMap').getBoundingClientRect().height },
-      D: { num: txt($('dNum')), numColor: col($('dNum')), numFs: parseFloat(getComputedStyle($('dNum')).fontSize), ref: txt($('dRef')), last: txt($('dLast')), lastColor: col($('dLast')), best: txt($('dBest')), bestColor: col($('dBest')),
+        numbered: cars.filter(function (c) { return !!c.num; }).length, labels: cars.map(function (c) { return { id: c.id, num: c.num, pos: c.pos, me: !!c.me }; }),
+        drawn: M ? M.drawn.map(function (d) { return { id: d.id, num: d.num, plain: !!d.plain, vis: d.vis, me: d.me, x: Math.round(d.x), y: Math.round(d.y), w: d.faceW, h: d.faceH, ring: d.ring || '', ringOut: !!d.ringOut, edge: d.edge || '', rank: d.rank }; }) : [],
+        view: M ? M.view : null, w: $('cMap').getBoundingClientRect().width, h: $('cMap').getBoundingClientRect().height },
+      D: { num: txt($('dNum')), numColor: col($('dNum')), numFs: parseFloat(getComputedStyle($('dNum')).fontSize), ref: txt($('dRef')), refShown: vis($('dRef')),
+        deltaCls: $('dDelta').className, bestK: $('dBestK') ? txt($('dBestK')) : '', last: txt($('dLast')), lastColor: col($('dLast')), best: txt($('dBest')), bestColor: col($('dBest')),
         bar: vis($('dBar')), vis: vis($('zD')), op: getComputedStyle($('zD')).opacity,
-        sec: [].slice.call(document.querySelectorAll('#dSec .sc:not(.clk)')).map(function (c) { return { l: txt(q(c, '.sl')), v: txt(q(c, '.sv')), vColor: col(q(c, '.sv')), last: txt(q(c, '.sp')) }; }),
+        sec: [].slice.call(document.querySelectorAll('#dSec .sc:not(.clk)')).map(function (c) { return { l: txt(q(c, '.sl')), v: txt(q(c, '.sv')), vColor: col(q(c, '.sv')), last: txt(q(c, '.sp')), subColor: col(q(c, '.sp')) }; }),
         clk: txt(q($('dSec'), '.clk')) },
       rows: E,
       tok: { gold: tok('--gold'), gain: tok('--gain'), loss: tok('--loss'), amber: tok('--amber'), ink: tok('--ink'), ink2: tok('--ink-2'), ink3: tok('--ink-3'), purple: tok('--timing-purple'), green: tok('--timing-green'),

@@ -117,7 +117,7 @@ namespace IRDeck
             new[] { @"pause: ok - Paused", "ok", "Paused · PAUSE to carry on" },
             new[] { @"pause: ok - Running", "ok", "Running again" },
             new[] { @"pause: the sim did not", "no", "The sim did not pause here" },
-            new[] { @"key ctrl\+c sent", "ok", "Ghost car toggled" },
+            new[] { @"key ctrl\+c sent", "ok", "Best lap car switched" },
             new[] { @"power \w+: cancelled", "no", "Stopped: iRacing did not quit" },
             new[] { @"^power off$", "ok", "PC turning off in 5 seconds" },
             new[] { @"^power sleep$", "ok", "PC going to sleep" },
