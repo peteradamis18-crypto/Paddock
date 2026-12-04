@@ -321,3 +321,9 @@ OFFLINE words, add-on 1.11.0). Wave 3 is all on main; S1's tests on main: design
 versions (the merge union had cut S1's block into F2's function) and S1's duplicate Friends/phone checks dropped (F2's cover
 them). The live suite is still in deck-races-test (the test lock is shared with the builders' runs); the deploy of F2, S1, O1 and
 D4's server parts, add-on 1.11.0 and the deck pages follows it.
+
+22:00 WAVE 3 DEPLOYED: dash\build.ps1 21:59:58 (F2's phone files and guest laps, S1's goodbye route and night-check field, O1's
+operations, D4's workbench commands; health all ok), add-on 1.11.0 installed and running 22:00:10, deck-refresh 22:00:17 (QUIT 5,
+MAIN 31, MORE 5 keys; 22 key exes after F2 dropped the phone-only ones; "deck is whole"). The live suite's deck-races-test had
+hung since 21:33 (1 s of CPU, one Chrome, no pictures): stopped; ac 53/0, vault 82/1 (expectation fixed), recorder 201/0 stand;
+the remaining live tests run again now in a smaller batch. copy-lint-offtrack on main 90/0 after the rebuild.
