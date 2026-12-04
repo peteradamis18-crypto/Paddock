@@ -1,4 +1,4 @@
-﻿# deck-refresh.ps1 - rebuild the Stream Deck pages (LEAVE / MAIN / MORE from deck\layout.json) and prove Stream Deck kept them. Never while he drives.
+﻿# deck-refresh.ps1 - rebuild the Stream Deck pages (QUIT / MAIN from deck\layout.json) and prove Stream Deck kept them. Never while he drives.
 # 2026-10-18: after build-deck.ps1 Stream Deck sometimes dropped the MAIN page at start ("import_profile ERROR ... failbit",
 # then "Prune orphaned page"), leaving blank keys. It is intermittent, so this script checks the result and retries (up to 4 times).
 # W3-4 review: the key pictures are made FIRST (build-deck.ps1 -Preview renders them in headless Chrome) while Stream Deck still runs; a render
@@ -44,7 +44,7 @@ for ($try = 1; $try -le 4; $try++) {
   Start-Sleep 18
   if (-not $built) { 'build-deck.ps1 did not build (no "built:" line): the old pages are back on the deck'; exit 1 }
   $sameIds = ($ids.Count -gt 0) -and ((($ids | ForEach-Object { $_.ToUpper() }) -join ',') -eq (($want | ForEach-Object { $_.ToUpper() }) -join ','))
-  # every page the build wrote must still be there with one picture per key (MAIN 30, MORE 5, LEAVE 5 ... whatever the build made)
+  # every page the build wrote must still be there with one picture per key (MAIN 31, QUIT 6 ... whatever the build made)
   $dirs = @($want | Where-Object { $d = Join-Path "$($prof.FullName)\Profiles" $_.ToUpper(); (Test-Path "$d\manifest.json") -and ((Get-ChildItem "$d\Images" -File -ErrorAction SilentlyContinue).Count -ge @((Get-Content "$d\manifest.json" -Raw | ConvertFrom-Json).Controllers[0].Actions.PSObject.Properties).Count) -and ((Get-ChildItem "$d\Images" -File -ErrorAction SilentlyContinue).Count -gt 0) })
   $pruned = @(Get-Content $log -Tail 600 | Select-String 'Prune orphaned|import_profile.*ERROR').Count
   "  pages kept whole: $($dirs.Count) of $($want.Count); the profile lists the new pages: $sameIds; import errors this start: $pruned"

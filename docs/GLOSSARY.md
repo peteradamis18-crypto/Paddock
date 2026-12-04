@@ -23,7 +23,6 @@ door; leaving the session is always the three words QUIT TO MENU.
 | **FRIENDS** | The screen where a friend drives (name, car, track, wheel strength) | GUEST |
 | **KIDS** | Locks keyboard, mouse and deck (the state is called Kids mode; KIDS then HOME unlocks) | KIDS MODE (as a key) |
 | **AC** | The air-conditioner screen | |
-| **MORE** | The deck page with the extra keys | |
 | **GET OUT** | Out of the car (Esc held); the car must be stopped | |
 | **RESET CAR** | The car back to the pits (iRacing's tow / reset) | TOW |
 | **RESTART** | Starts the session again (practice or AI race) | RESTART RACE |

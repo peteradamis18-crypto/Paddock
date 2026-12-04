@@ -36,7 +36,7 @@ const EXIT_AT = KEYART.exitAt(DECK);
 const SWITCH_DEAF_MS = 800;
 let switchedAt = -1e9;
 const deafNow = () => performance.now() - switchedAt < SWITCH_DEAF_MS;
-// J1 (critique-journeys #10): EXIT on MORE and LEAVE is a native Stream Deck page key, so switchedAt never starts and a doubled EXIT
+// J1 (critique-journeys #10): EXIT on QUIT (was MORE and LEAVE) is a native Stream Deck page key, so switchedAt never starts and a doubled EXIT
 // (the deck repeats a press up to 1.06 s later) landed on MAIN's RIG opener under it, at the same cell 7,3. An opener key is deaf for
 // 1.1 s after it appears, whatever brought its page up.
 const OPENER_DEAF_MS = 1100;
@@ -206,8 +206,8 @@ class Screen {
     this.looks = {};
     for (let row = 0; row < ROWS; row++) for (let col = 0; col < COLS; col++) {
       const pos = col + ',' + row, r = at[pos];
-      // extra / size / strip: a screen's own drawing (REPLAY's timeline), a bigger label, a class colour on the key's edge
-      this.looks[pos] = (r ? [r.c, r.r, r.w, r.h, r.text, r.sub, r.style, r.wrap || '', r.single ? 'N' : '', this.pressedKey === r.c + ',' + r.r && !r.noflash ? 'P' : '', r.extra || '', r.size || '', r.strip || ''].join('|') : 'blank') + '|' + g + '@' + pos;
+      // extra / size / strip / parts: a screen's own drawing (REPLAY's timeline), a bigger label, a class colour on the key's edge
+      this.looks[pos] = (r ? [r.c, r.r, r.w, r.h, r.text, r.sub, r.style, r.wrap || '', r.single ? 'N' : '', this.pressedKey === r.c + ',' + r.r && !r.noflash ? 'P' : '', r.extra || '', r.size || '', r.strip || '', r.parts ? JSON.stringify(r.parts) : ''].join('|') : 'blank') + '|' + g + '@' + pos;   // D7: the words of a span are part of the look (SHOW kept a stale +0.221 under the same 'SHOW TURN 1')
     }
     this.dirty = true;
     for (const pos in this.tiles) this.sendTile(pos);
@@ -445,16 +445,18 @@ const Friends = new class extends Screen {
       add(2, 3, 1, 1, 'SPACE', '', 'space'); add(3, 3, 1, 1, '⌫', 'DELETE', 'bksp');
       add(4, 3, 1, 1, this.kb.length ? this.kb.slice(-7) : 'TYPE', g.voiceDraft ? 'HEARD' : 'A NAME', null, null, 'banner', 2);
       add(5, 3, 1, 1, 'CANCEL', '', 'cancel', null, 'grey');
-      add(6, 3, 1, 1, 'DONE', '', 'done', null, this.kb.trim().length ? 'go' : 'grey');
+      add(6, 3, 1, 1, 'DONE', '', 'done', null, this.kb.trim().length ? 'primary' : 'grey');   // D7: the one gold key (green is not an action colour on a screen)
       R.push(exitRegion());
       return R;
     }
     if (g.session) {
       // in a session: few, large keys
       add(0, 0, 8, 1, driver, (carName || '') + '  ·  ' + (trackName || ''), null, null, 'banner');
-      add(0, 1, 2, 2, 'RESET CAR', '', 'reset', null, 'amber');
-      add(2, 1, 2, 2, 'NEXT DRIVER', '', 'next', null, 'primary');   // D5: the screen's one gold key
-      add(4, 1, 2, 2, 'GET OUT', '', 'getout', null, 'grey');   // D3: no note under GET OUT (it waits for the car by itself)
+      // D7 (findings-pass-5 item 4): the colour rules on every screen. The one gold key is what he wants next: DRIVE until he is in the car,
+      // then NEXT DRIVER. RESET CAR is grey (amber is a wait or a warning), GET OUT is red like MAIN's.
+      add(0, 1, 2, 2, 'RESET CAR', '', 'reset', null, 'grey');
+      add(2, 1, 2, 2, 'NEXT DRIVER', '', 'next', null, g.driving ? 'primary' : 'grey');
+      add(4, 1, 2, 2, 'GET OUT', '', 'getout', null, 'stop');   // D3: no note under GET OUT (it waits for the car by itself)
       add(6, 1, 1, 1, 'LIGHT', 'WHEEL', 'wheel', 'light', sel(wheel === 'light'));
       add(7, 1, 1, 1, 'MEDIUM', 'WHEEL', 'wheel', 'medium', sel(wheel === 'medium'));
       add(6, 2, 1, 1, 'FULL', 'WHEEL', 'wheel', 'full', sel(wheel === 'full'));
@@ -465,7 +467,7 @@ const Friends = new class extends Screen {
       add(3, 3, 1, 1, 'COACH', coach ? 'ON' : 'OFF', 'coach', null, coach ? 'on' : 'off');
       add(4, 3, 1, 1, 'VOL', '−', 'voldown');
       add(5, 3, 1, 1, 'VOL', '+', 'volup');
-      add(6, 3, 1, 1, 'DRIVE', g.driving ? 'IN CAR' : '', g.driving ? null : 'start', null, g.driving ? 'grey' : 'go');
+      add(6, 3, 1, 1, 'DRIVE', g.driving ? 'IN CAR' : '', g.driving ? null : 'start', null, g.driving ? 'grey' : 'primary');
       R.push(exitRegion());
     } else {
       // choosing: numbered steps; the step to do next glows, then START
@@ -485,7 +487,7 @@ const Friends = new class extends Screen {
       add(7, 2, 1, 1, 'FULL', 'WHEEL', 'wheel', 'full', sel(wheel === 'full'));
       // D3: START over 7 keys, each word in its own key (it used to run "PETER · BMW M4 GT3 at Red Bull Ring" across the bezels)
       const startParts = { main: ['4  START'], sub: [driver, carName || '', trackName || ''].map(v => String(v).toUpperCase()).filter(Boolean) };
-      R.push({ c: 0, r: 3, w: 7, h: 1, text: '4  START', sub: '', extra: startParts.sub.join('|'), act: 'start', arg: null, style: this.step === 'start' && this.blink ? 'goBright' : 'go', paint: raceSpan(startParts, 7, 1, 30) });
+      R.push({ c: 0, r: 3, w: 7, h: 1, text: '4  START', sub: '', extra: startParts.sub.join('|'), act: 'start', arg: null, style: this.step === 'start' && this.blink ? 'primaryBright' : 'primary', paint: raceSpan(startParts, 7, 1, 30) });
       R.push(exitRegion());
     }
     return R;
@@ -669,17 +671,17 @@ const Overlays = new class extends Screen {
     // row 3: presets (gold = the overlays on now are exactly this preset), SAVE AS, status
     o.presets.forEach((p, i) => add(i, 2, 1, 1, p.name, p.match ? 'ON NOW' : (o.saveTo === p.id ? 'BASE' : ''), p.exists ? 'ovpreset' : null, p.id, p.match ? 'sel' : ''));   // D3: BASE is a word, not the toggle look
     const saved = this.flashes['ovsave'] && now < this.flashes['ovsave'];
-    add(5, 2, 1, 1, saved ? 'SAVED' : 'SAVE AS', saved ? '' : o.saveTo.toUpperCase(), 'ovsave', o.saveTo, saved ? 'go' : 'amber');
-    let st, ss, style = 'banner';
-    if (!o.running) { st = 'OVERLAYS OFF'; ss = ''; style = 'amber'; }
+    add(5, 2, 1, 1, saved ? 'SAVED' : 'SAVE AS', saved ? '' : o.saveTo.toUpperCase(), 'ovsave', o.saveTo, saved ? 'sel' : 'grey');   // D7: grey (SAVE AS is a setting); SAVED is the chosen look, never green
+    let st, ss, style = 'primary';
+    if (!o.running) { st = 'OVERLAYS OFF'; ss = ''; style = 'primary'; }   // D7: the apply key is the screen's one gold key; amber only while it waits or works
     else if (o.waiting) { st = 'WAITING'; ss = 'CAR MOVING'; style = 'amber'; }
     else if (o.pending || o.busy) { st = 'UPDATING'; ss = ''; style = 'amber'; }
-    else if (o.editing) { st = 'DRAG THEM'; ss = ''; style = 'go'; }
-    else { st = o.onCount + ' ON'; ss = o.msg && o.msgAge != null && o.msgAge < 8 ? o.msg : ''; }   // a note shows for a few seconds
+    else if (o.editing) { st = 'DRAG THEM'; ss = ''; style = 'primary'; }
+    else { st = o.onCount + ' ON'; ss = o.msg && o.msgAge != null && o.msgAge < 8 ? o.msg : ''; style = 'primary'; }   // a note shows for a few seconds
     add(6, 2, 2, 1, st, ss, 'ovapply', null, style);
     // row 4
-    add(0, 3, 1, 1, 'EDIT', o.editing ? 'LOCK IT' : 'LAYOUT', o.driving ? null : 'ovedit', null, o.editing ? 'go' : (o.driving ? 'dim' : 'grey'));
-    add(1, 3, 1, 1, 'ALL OFF', '', 'ovalloff', null, 'amber');
+    add(0, 3, 1, 1, 'EDIT', o.editing ? 'LOCK IT' : 'LAYOUT', o.driving ? null : 'ovedit', null, o.editing ? 'sel' : (o.driving ? 'dim' : 'grey'));
+    add(1, 3, 1, 1, 'ALL OFF', '', 'ovalloff', null, 'grey');
     add(2, 3, 1, 1, 'DELTA BAR', o.delta.on ? 'ON' : 'OFF', 'deltaon', null, o.delta.on ? 'on' : 'off');   // D3: a toggle has the toggle look (gold fill + lit mark when ON)
     add(3, 3, 1, 1, 'VS ' + o.delta.ref.toUpperCase(), '', 'deltaref', null, '');
     add(4, 3, 1, 1, 'MOVE ↑', 'DELTA BAR', 'deltaup', null, '');
@@ -949,11 +951,11 @@ const MyDrive = new class extends Screen {
     const m = this.m, c = m.current || { carShort: '', trackShort: '', layout: '', fav: false }, fav = this.cur('fav', c.fav);
     const joining = m.busy === 'start';
     add(0, 0, 8, 1, joining ? 'STARTING' : c.carShort, joining ? (m.msg || '') : c.trackShort + (c.layout ? ' · ' + c.layout : ''), null, null, 'banner', 2);
-    add(0, 1, 2, 2, fav ? '★ SAVED' : '★ SAVE', '', c.carShort ? 'mdstar' : null, null, fav ? 'sel' : 'amber', 2);
-    add(2, 1, 2, 2, 'DRIVE', m.driving ? 'IN CAR' : (joining ? 'GETTING IN' : ''), m.driving || joining ? null : 'mdstart', null, m.driving ? 'grey' : 'go');
-    add(4, 1, 2, 2, 'GET OUT', '', 'mdgetout', null, 'grey');
+    add(0, 1, 2, 2, fav ? '★ SAVED' : '★ SAVE', '', c.carShort ? 'mdstar' : null, null, fav ? 'sel' : 'grey', 2);   // D7: SAVE is grey (amber is a warning), saved = ink
+    add(2, 1, 2, 2, 'DRIVE', m.driving ? 'IN CAR' : (joining ? 'GETTING IN' : ''), m.driving || joining ? null : 'mdstart', null, m.driving || joining ? 'grey' : 'primary');   // D7: DRIVE is the screen's one gold key
+    add(4, 1, 2, 2, 'GET OUT', '', 'mdgetout', null, 'stop');   // D7: red like MAIN's GET OUT
     add(6, 1, 2, 2, m.last ? m.last.secs + ' s' : '–', 'START → IN THE CAR', null, null, 'banner', 1);
-    add(0, 3, 2, 1, 'RESET CAR', '', 'mdtow', null, 'amber');
+    add(0, 3, 2, 1, 'RESET CAR', '', 'mdtow', null, 'grey');
     add(2, 3, 1, 1, 'VOL', '−', 'voldown');
     add(3, 3, 1, 1, 'VOL', '+', 'volup');
     R.push(exitRegion());
@@ -1116,7 +1118,7 @@ const Replay = new class extends Screen {
     if (st.nextSession) add(6, 0, 1, 1, 'SESSION', 'TO ' + st.nextSession.name, 'rpsession', null, '', 2);
     else add(6, 0, 1, 1, 'SESSION', 'ONLY ONE', null, null, 'dim', 2);
     if (st.live) add(7, 0, 1, 1, 'LIVE', 'NOW', null, null, 'sel', 2);
-    else add(7, 0, 1, 1, 'LIVE', 'BACK TO NOW', 'rplive', null, 'go', 2);
+    else add(7, 0, 1, 1, 'LIVE', 'BACK TO NOW', 'rplive', null, 'grey', 2);   // D7: grey; the one gold key of REPLAY is the PLAY / PAUSE key
     // row 2: moving through the tape
     add(0, 1, 1, 1, 'START', 'OF ' + s.name, 'rpstart', null, '', 2);
     add(1, 1, 1, 1, RP.left + ' LAP', '', 'rplapprev', null, '', 2);
@@ -1130,8 +1132,8 @@ const Replay = new class extends Screen {
       const note = RP.arrow + ' ' + (rew ? (n ? RP.x + n + ' BACK' : 'NORMAL') : RP.x + '1 BACK');   // what a tap does next
       add(2, 1, 1, 1, 'REWIND', note, 'rprew', null, rew ? 'sel' : '', 0, step('rewind', 'REWIND', note));
     }
-    if (paused) add(3, 1, 1, 1, 'PLAY', 'PAUSED', 'rpplay', null, 'go', 0, { size: 26 });
-    else add(3, 1, 1, 1, 'PAUSE', mode === 'live' ? 'LIVE' : mode === 'play' ? 'PLAYING' : 'MOVING', 'rpplay', null, '', 0, { size: 26 });
+    if (paused) add(3, 1, 1, 1, 'PLAY', 'PAUSED', 'rpplay', null, 'primary', 0, { size: 26 });
+    else add(3, 1, 1, 1, 'PAUSE', mode === 'live' ? 'LIVE' : mode === 'play' ? 'PLAYING' : 'MOVING', 'rpplay', null, 'primary', 0, { size: 26 });   // D7: the transport key is always the one gold key
     if (paused) add(4, 1, 1, 1, 'FRAME', 'ON', 'rpfast', null, '', 0, step('frameon', 'FRAME', 'ON'));
     else {
       const n = fast ? rpNext(st.raw, RP_FAST) : 0;
@@ -1166,7 +1168,7 @@ const Replay = new class extends Screen {
     const ph = st.photo || { state: 'idle' };
     if (ph.capture === 0) add(0, 0, 1, 1, 'PHOTO', 'OFF IN IRACING', null, null, 'dim', 2);   // iRacing: Settings, Interface, Camera & Screen Capture (docs\replay.md)
     else if (ph.state === 'working') add(0, 0, 1, 1, 'SNAP', 'TAKING IT', null, null, 'amber', 2);
-    else if (ph.state === 'saved') add(0, 0, 1, 1, 'SAVED', 'GALLERY', null, null, 'go', 2);
+    else if (ph.state === 'saved') add(0, 0, 1, 1, 'SAVED', 'GALLERY', null, null, 'sel', 2);
     else if (ph.state === 'small') add(0, 0, 1, 1, 'TAKEN', 'TOO SMALL', 'rpphoto', null, 'amber', 2);
     else if (ph.state === 'failed') add(0, 0, 1, 1, 'NO PHOTO', 'RETRY', 'rpphoto', null, 'amber', 2);
     else add(0, 0, 1, 1, 'PHOTO', 'NO MENUS', 'rpphoto', null, '', 2);
@@ -1324,7 +1326,7 @@ const Ac = new class extends Screen {
   }
   hasState() { return !!this.s; }
 
-  // the AC key on MORE: AC, and on / off with the room temperature once it is known
+  // the AC key on MAIN: AC, and on / off with the room temperature once it is known
   keyIcon(force) {
     if (!this.keys.size) return;
     const s = this.s || {}, sub = !s.connected ? '' : (s.on ? 'ON' : 'OFF') + (s.room_f != null ? '  ' + s.room_f + '°F' : '');
@@ -1456,11 +1458,17 @@ const Rig = new class extends Screen {
 // 14 MIN above ten minutes (cut: 14:59 is 14), 4:55 under ten, and whole minutes while he is in the car (no seconds ticking on a key while
 // driving). No screen of its own: a press runs the same key exe the deck ran before (/api/do?c=key&a=official = keys\official.exe, which
 // opens iRacing's Official page; layout.json keeps it in keys.map as phoneOnly). The add-on paints the face as it does for RIG.
+// D7 (findings-pass-5 item 6): the form is Fmt.left's, the one HOME's hero and the race screen use (irdash's format.js, once loaded; the same rule
+// inline until then): above ten minutes whole minutes cut with the unit (14 MIN), from ten minutes down m:ss (4:55, no unit), flipping at
+// the same second (601 s is still minutes). The face draws the number big and the unit small (officialCount).
 const officialLeft = (ms, driving) => {
   const s = Math.floor(ms / 1000); if (!(s > 0)) return '';
-  if (driving || s > 600) return Math.max(1, Math.floor(s / 60)) + ' MIN';
+  if (driving) return Math.max(1, Math.floor(s / 60)) + ' MIN';
+  if (window.Fmt && Fmt.left) return Fmt.left(s).text;
+  if (s > 600) return Math.floor(s / 60) + ' MIN';
   return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
 };
+const officialCount = note => { const m = /^(\d+) MIN$/.exec(note || ''); return m ? { main: m[1], unit: 'MIN' } : note ? { main: note, unit: '' } : null; };
 // D6 (findings-pass-4 item 6, PLAN 11's decision): from ten minutes before the race the key leads to the race. Out of a session it still
 // reads OFFICIAL over the countdown, and a press opens iRacing's Official page on that series (irdash ofrace: irdeck "official register
 // --dry <id>", which finds the series' row and clicks nothing). In a Test Drive from five minutes before it reads QUIT over 4:55 (m:ss even
@@ -1489,8 +1497,9 @@ const Official = new class extends Screen {
     const quit = this.mode() === 'quit', note = this.note(), sig = (quit ? 'kQ' : 'k') + note;
     if (!force && this.keyShown === sig) return;
     this.keyShown = sig;
-    if (quit) this.paintOpener(note, '', { label: ['QUIT'], glyph: 'menu' });      // still the green key: it leads to the race
-    else this.paintOpener(note, '');      // the key's own ink (dark on the green key)
+    const count = officialCount(note);   // D7: the number big, the unit small (no note line under a glyph)
+    if (quit) this.paintOpener('', '', { label: ['QUIT'], glyph: 'menu', count });      // still the green key: it leads to the race
+    else this.paintOpener('', '', { count });      // the key's own ink (dark on the green key); no countdown = the plain key
   }
   async keyTick(sum) {
     const m = sum && sum.mydrive; this.pick = (m && m.pick) || null; this.driving = !!(sum && sum.showcase && sum.showcase.driving);
@@ -1544,6 +1553,21 @@ const raceCardWhere = x => {
   const full = String(x.track || 'RACE'), short = (window.Fmt && Fmt.trackShort ? Fmt.trackShort(full) : full.split(/\s+/)[0]).toUpperCase(), day = raceShortDay(x.startMs);
   const first = short.split(/\s+/)[0], dot = day ? ' · ' + day : '';
   return [short + dot, first + dot, first.slice(0, 3) + dot];
+};
+// D7 (findings-pass-5 item 11): a track name is ONE key, never ROAD | ATLANTA over two keys with a blank third. Fmt.trackShort's name
+// (irdash's format.js; the first word until it has loaded), then the keys' own short forms for the long ones; each line at most 8 characters
+// (two lines on one key at most). ROAD ATL, VIR, LIME ROCK, WATKINS, SPA.
+const RACE_KEY_TRACK = [[/road atlanta/i, 'ROAD ATL'], [/virginia/i, 'VIR'], [/n[uü]rburgring.*n[oö]rdschleife|n[oö]rdschleife/i, 'NORD'], [/n[uü]rburgring/i, 'NURBURG'], [/hockenheim/i, 'HOCKEN'], [/mount panorama|bathurst/i, 'BATHURST'],
+  [/watkins glen/i, 'WATKINS'], [/circuit of the americas/i, 'COTA'], [/(autodromo|aut[oó]dromo).*monza|^monza/i, 'MONZA'], [/spa-francorchamps|^spa\b/i, 'SPA']];
+const raceKeyTrack = full => {
+  const name = String(full || '').trim(); if (!name) return 'RACE';
+  for (const [re, w] of RACE_KEY_TRACK) if (re.test(name)) return w;
+  // until irdash's format.js has loaded: the name without its filler words (the same idea as Fmt.trackShort)
+  const FILL = /^(international|raceway|speedway|circuit|park|motorsports?|course|grand|prix|autodromo|de|of|the|full|short|long|combined)$/i;
+  let s = ((window.Fmt && Fmt.trackShort) ? Fmt.trackShort(name) : name.split(/\s+/).filter((w, i, all) => !FILL.test(w) || all.length === 1).join(' ')).toUpperCase();
+  const words = s.split(/\s+/).filter(Boolean);
+  while (words.length > 2) words.pop();   // RED BULL RING -> RED BULL
+  return words.map(w => w.length > 8 ? w.slice(0, 8) : w).join(' ');
 };
 // (D3: raceLap and fmtTime were hand-rolled and printed 59.9996 as 0:60.000; every lap time is lapTime() now, Fmt's rule)
 // a race (not qualifying or practice): what the RACES list shows unless ALL SESSIONS is on (Peter 2026-11-12: too much to wade through)
@@ -1859,17 +1883,17 @@ const Races = new class extends Screen {
     }
     // one race: the picture across 4 x 2 keys, the facts, its state, what to do with it
     const state = raceState(race), big = this.thumb(race, 600), shared = state.k === 'shared', busy = state.k === 'sharing' || state.k === 'queued';
-    const name = (race.track || 'RECOVERED').toUpperCase();
+    const name = raceKeyTrack(race.track || 'RECOVERED');   // D7: one key, not the whole name over four
     add(0, 0, 4, 2, name, '', null, null, 'card', 0, { noflash: true, extra: 'big' + race.id + (big ? 'I' : 'D'),
       paint: (g, px, py, pw, ph) => {
         if (big) raceCover(g, big, px, py, pw, ph);
         else {
           // no picture yet: the name one word-run per key (the bezel hides the gap between keys: a word across it loses letters)
           g.fillStyle = C.key; g.fillRect(px, py, pw, ph);
-          raceSpan({ main: raceSplit(name, 4, 8), sub: [] }, 4, 2, 28)(g, px, py, pw, ph, C.key, INK);
+          raceSpan({ main: [name], sub: [] }, 4, 2, 28)(g, px, py, pw, ph, C.key, INK);
         }
       } });
-    add(4, 0, 1, 1, race.track || 'RECOVERED', race.car || '', null, null, 'banner', 2, { noflash: true });
+    add(4, 0, 1, 1, name, race.car || '', null, null, 'banner', 2, { noflash: true });
     add(5, 0, 1, 1, raceWhen(race.startMs), raceShortType(race.type).replace(' · ', '') || 'RACE', null, null, 'banner', 2, { noflash: true });
     add(6, 0, 1, 1, raceMin(race) + ' MIN', race.laps + ' LAPS', null, null, 'banner', 0, { size: 28, noflash: true });
     add(7, 0, 1, 1, lapTime(race.best), 'BEST LAP', null, null, 'banner', 0, { size: 22, noflash: true });
@@ -2057,13 +2081,13 @@ const Review = new class extends Screen {
       driveKeys();
       R.push(exitRegion()); return R;
     }
-    const s = j.session, track = String(s.track || 'REVIEW').toUpperCase();
+    const s = j.session, track = raceKeyTrack(s.track || 'REVIEW');
     // D6 (findings-pass-4 item 11): key 0 the result (P11 over ▲9; outside a race its kind over its laps), keys 1-3 the track as one span,
     // key 4 the day (D5: so stepping shows where he is)
     const res = rvResult(s);
     add(0, 0, 1, 1, res.main, res.sub, null, null, 'banner', { noflash: true, size: res.race ? 34 : 22 });
-    add(1, 0, 3, 1, track, '', null, null, 'banner', { noflash: true, size: 24, parts: { main: raceSplit(track, 3, 8), sub: [] } });
-    if (s.date > 0) add(4, 0, 1, 1, raceShortDay(s.date), rvClock(s.date), null, null, 'banner', { noflash: true, size: 22 });
+    add(1, 0, 1, 1, track, '', null, null, 'banner', { noflash: true, size: 24 });   // D7: the track is one key (ROAD ATL), the day beside it
+    if (s.date > 0) add(2, 0, 1, 1, raceShortDay(s.date), rvClock(s.date), null, null, 'banner', { noflash: true, size: 22 });
     driveKeys();
     const noLap = !(j.laps && j.laps.length) && !(j.cards || []).length && !j.race;
     if (s.id && !noLap) add(5, 3, 1, 1, 'LAPS', '', 'laps', s.id, 'grey', { size: 26 });     // D5 (item 9): the page's LAPS button (none without a lap, as the page)
@@ -2091,7 +2115,7 @@ const Review = new class extends Screen {
   }
 };
 
-// ---------------- Confirm screen (SHUT DOWN / SLEEP on the QUIT page, W0-1; LOCK on MORE, D1 2026-12-02; D3 2026-12-03) ----------------
+// ---------------- Confirm screen (SHUT DOWN / SLEEP on the QUIT page, W0-1; LOCK on QUIT since D7, was MORE: D1 2026-12-02; D3 2026-12-03) ----------------
 // The QUIT page (it was LEAVE) used to turn the PC off in one press, and Stream Deck could reopen on that page after a wake (audit 11,
 // top finding 1). The key only opens this screen. D3 (deck.md 2.3, WCAG 2.2.1): no time limit on his answer and nothing counting
 // down on the key he must press; two big targets side by side, a red YES (3 x 2 keys: red ends something) and a grey CANCEL (3 x 2);
@@ -2229,7 +2253,7 @@ function connectElgatoStreamDeckSocket(port, uuid, registerEvent, info) {
     const pos = e.payload && e.payload.coordinates ? e.payload.coordinates.column + ',' + e.payload.coordinates.row : '';
     if (e.event === 'willAppear') {
       if (keyScreen) {
-        if (performance.now() - switchedAt > 2000) openerSeenAt[e.context] = performance.now();   // J1: a page change by a native page key (EXIT on MORE / LEAVE) starts this opener's deaf time; the add-on's own switches have switchedAt
+        if (performance.now() - switchedAt > 2000) openerSeenAt[e.context] = performance.now();   // J1: a page change by a native page key (EXIT on QUIT) starts this opener's deaf time; the add-on's own switches have switchedAt
         keyScreen.keys.add(e.context); keyScreen.keyPos[e.context] = pos; keyScreen.keySettings[e.context] = (e.payload && e.payload.settings) || {}; keyScreen.keyIcon(true);
         if (Health.grey) send({ event: 'setImage', context: e.context, payload: { image: Health.greyPic(keyScreen.greyWord(e.context), Health.word(), keyScreen.openerSpec(e.context)), target: 0 } });
       }

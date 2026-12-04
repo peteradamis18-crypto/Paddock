@@ -20,7 +20,7 @@ var KEYART = (function () {
     black: '#000000', key: '#0b0b0b', tile: '#1b1b1b', dark: '#101010', grey: '#2a2a2a', edge: '#3a3a3a', sheet: '#262626',
     ink: '#f4f1ea', white: '#ffffff', muted: '#8d8a82', soft: '#a8a59d', faint: '#6d6a63', fainter: '#55524c', stone: '#8a867d',
     card: '#141414', goldTick: '#2a2208',
-    gold: '#c9a24b', goldDeep: '#8a6d17', goldDark: '#3a2f08', goldDarker: '#1e1904', goldInk: '#111111',
+    gold: '#c9a24b', goldBright: '#e6c36a', goldDeep: '#8a6d17', goldDark: '#3a2f08', goldDarker: '#1e1904', goldInk: '#111111',
     green: '#1fbf5f', greenBright: '#4be38a', greenInk: '#03140a', greenNight: '#04150a', greenDot: '#2fe07a',
     red: '#c62f2f', redText: '#e0493f', redSoft: '#ff6b6b', redDot: '#ff4d4d',
     amber: '#d98b2b', amberInk: '#140b00', amberDot: '#ffb21e'
@@ -34,7 +34,7 @@ var KEYART = (function () {
   // grey is --raise (C.grey #2a2a2a): settings, and EXIT.
   var STYLE = {
     sel: [C.ink, C.goldInk], go: [C.green, C.greenInk], stop: [C.red, C.white], amber: [C.amber, C.amberInk],
-    primary: [C.gold, C.goldInk], grey: [C.grey, C.ink], banner: [C.key, C.ink], label: [C.black, C.soft],
+    primary: [C.gold, C.goldInk], primaryBright: [C.goldBright, C.goldInk], grey: [C.grey, C.ink], banner: [C.key, C.ink], label: [C.black, C.soft],
     on: [C.ink, C.goldInk], off: [C.key, C.soft], dim: [C.dark, C.fainter], stepOn: [C.ink, C.goldInk], stepOn2: [C.grey, C.ink],
     goBright: [C.greenBright, C.greenInk], strip: [C.key, C.ink], watch: [C.grey, C.ink], card: [C.key, C.ink], hint: [C.dark, C.muted],
     '': [C.tile, C.ink]
@@ -126,7 +126,21 @@ var KEYART = (function () {
     var textH = lines.length * lh + (note ? notePx * 1.1 : 0);
     var gh = n === 0 ? 0.6 * s : s - 2 * pad - gap - textH;
     var drew = { labelPx: [], fits: true, glyph: false, glyphPct: 0 };
-    if (glyph) { var gs = n === 0 ? gh : gh; drew.glyph = drawGlyph(g, glyph, x + s / 2, y + (n === 0 ? s / 2 : pad + gh / 2), gs, fg, bg); drew.glyphPct = Math.round(gs / s * 100); }
+    // D7 (findings-pass-5 item 6): a countdown face (the OFFICIAL key): the word small on top, the number big, the unit small under it
+    // ("14" over "MIN"; "4:55" alone). Same form as HOME's hero (Fmt.left). A glyph, when given, stays out of the way (the key says QUIT instead).
+    if (spec.count && spec.count.main) {
+      var cw = String(lines[0] || '').toUpperCase(), cm = String(spec.count.main), cu = spec.count.unit ? String(spec.count.unit).toUpperCase() : '';
+      var cmax = s - 2 * inset - 12 * k, cpx = (cu ? 66 : 56) * k;
+      g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = fg;
+      font(g, '600', 22 * k); g.fillText(cw, x + s / 2, y + 26 * k, cmax); drew.labelPx.push(22);
+      do { font(g, '700', cpx); cpx -= 2 * k; } while (g.measureText(cm).width > cmax && cpx > 30 * k);
+      g.fillText(cm, x + s / 2, y + s * (cu ? 0.53 : 0.6), cmax);
+      if (cu) { font(g, '600', 22 * k); g.fillText(cu, x + s / 2, y + s - 24 * k, cmax); }
+      drew.countPx = Math.round((cpx + 2 * k) * 144 / s);
+      if (spec.dot) { g.fillStyle = DOT[spec.dot] || DOT.none; circle(g, x + s - 20 * k, y + 20 * k, 10 * k); g.fill(); }
+      g.restore();
+      return drew;
+    }    if (glyph) { var gs = n === 0 ? gh : gh; drew.glyph = drawGlyph(g, glyph, x + s / 2, y + (n === 0 ? s / 2 : pad + gh / 2), gs, fg, bg); drew.glyphPct = Math.round(gs / s * 100); }
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = fg;
     var ty = n === 0 ? 0 : (glyph ? y + pad + gh + gap : y + (s - textH) / 2);
     var maxW = s - 2 * inset - 12 * k;
