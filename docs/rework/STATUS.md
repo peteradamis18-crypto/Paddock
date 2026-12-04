@@ -389,3 +389,10 @@ stopped itself: "Summary did not show the chosen car and track" (the picture it 
 docs/rework/1000x/live-airace-summary-2026-12-03-2254.png), backed out with Back twice and left iRacing on its main screen.
 The safety rule did its job (no blind click); the summary check needs the lead's eyes on that picture (next card). QUIT TO MENU
 after that found no session and was a no-op. Both watchers saw nothing wrong; the sim was off at 22:59.
+
+23:05 P3 merged (047d9d8: REVIEW's "last" skips abandoned restarts, so REVIEW, the deck's REVIEW screen and RIG open on his
+real race; the LAPS screen tidy; PROGRESS trimmed; RIG's AC screen; DRIVE's Practice line; RACES' colours) and D5 merged
+(cb58a92: the countdown on OFFICIAL, RACES keys with the result, the REVIEW screen's names, LAPS and ◀ DRIVE / DRIVE ▶, EXIT
+grey everywhere, gold only for the primary key, SOUND without device names, the Test Drive search waited for up to 6 s, add-on
+1.12.0). Their tests run on main now; R8 (the race screen's pass-3 items) is finishing; then one deploy of irdash, irdeck
+(uiwait.cs), add-on 1.12.0 and the deck pages.
