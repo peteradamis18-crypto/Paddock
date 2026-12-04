@@ -148,10 +148,14 @@ try {
   ok "3. every fuel line is one of the shapes ($($fuel.Count) lines: $($shapes -join ' | '))" ($badF.Count -eq 0 -and $fuel.Count -ge 5) ($badF -join '; ')
   # card R8 (findings-pass-3 items 4, 5, 6, 15): the rules over every text the page showed
   $txt = @($seen | Where-Object { -not $_.name } | ForEach-Object { $_.t })
-  $rate = @($txt | Where-Object { $_ -cmatch $rateRx }); $tilde = @($txt | Where-Object { $_ -match '~' }); $wall = @($txt | Where-Object { $_ -cmatch $wallRx }); $lnum = @($txt | Where-Object { $_ -cmatch $lnumRx })
+  $rate = @($txt | Where-Object { $_ -cmatch $rateRx }); $tilde = @($seen | Where-Object { -not $_.name -and $_.t -match '~' -and -not ($_.where -eq 'tg' -and $_.t -cmatch '^~\d+$') } | ForEach-Object { $_.t }); $wall = @($seen | Where-Object { -not $_.name -and $_.t -cmatch $wallRx -and $_.where -ne 'tc' } | ForEach-Object { $_.t }); $lnum = @($txt | Where-Object { $_ -cmatch $lnumRx })
   ok "R8 5. no gap rate anywhere (no n/L): the relative's LAST is a lap time, the closing is CATCH / CAUGHT n L ($($rate -join ', '))" ($rate.Count -eq 0)
-  ok "R8 6. no tilde (~6 TO GO went: n LAPS) ($($tilde -join ', '))" ($tilde.Count -eq 0)
-  ok "R8 6. no time left that reads as a wall clock (10:00 or more as m:ss: n MIN instead) ($($wall -join ', '))" ($wall.Count -eq 0)
+  # P5 (findings-pass-5 item 11, PLAN 1.5): the timed race's strip is LAP 12 · 22:10 · ~14 TO GO: the race clock m:ss (its own span, .tc) and
+  # the laps to go with the tilde (.tg, ~ and digits only); anywhere else both rules of R8 stand
+  $tg = @($seen | Where-Object { $_.where -eq 'tg' } | ForEach-Object { $_.t }); $tc = @($seen | Where-Object { $_.where -eq 'tc' } | ForEach-Object { $_.t })
+  ok "P5 11. the timed race says ~n TO GO and its clock m:ss ($($tg.Count) laps-to-go texts, $($tc.Count) clocks)" ($tg.Count -ge 1 -and $tc.Count -ge 1 -and $txt -ccontains 'TO GO')
+  ok "R8 6. no tilde but the timed race's ~n TO GO ($($tilde -join ', '))" ($tilde.Count -eq 0)
+  ok "R8 6. no time left that reads as a wall clock but the timed race's clock (10:00 or more as m:ss: n MIN instead) ($($wall -join ', '))" ($wall.Count -eq 0)
   ok "R8 4. no bare L-number (the leader's LAP 18, the last stop PIT 14) ($($lnum -join ', '))" ($lnum.Count -eq 0)
   $heads = @($seen | Where-Object { $_.name -and $_.where -match '^p\b' } | ForEach-Object { $_.t })
   $low = @($heads | Where-Object { $_ -cne $_.ToUpper() })

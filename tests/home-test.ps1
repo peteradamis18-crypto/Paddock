@@ -305,12 +305,19 @@ window.__run = async () => {
     const at = fx => Date.parse(fx.official.next.t);
     await use('race-owned', fx => { window.__now = at(fx) - 7 * 60000; });
     const n = H.upcoming(), sp = q('.rig .one span');
-    ok('P4 (item 6) 7 minutes before his race: the gold button reads OFFICIAL · 7 MIN over the series and track (caps), pressable', label() === 'Official' + DOT + '7 min' && txt('.rig .one span') === F.seriesShort(n.series) + DOT + F.trackShort(n.track) &&
+    ok('P4 (item 6) 7 minutes before his race: the gold button reads OFFICIAL · 7:00 (P5: the form of the hero) over the series and track (caps), pressable', label() === 'Official' + DOT + '7:00' && txt('.rig .one span') === F.seriesShort(n.series) + DOT + F.trackShort(n.track) &&
       getComputedStyle(one()).textTransform === 'uppercase' && !!sp && getComputedStyle(sp).textTransform === 'uppercase' && !one().disabled && golds().length === 1 && golds()[0] === one(), one().textContent);
     window.__req.length = 0; one().click(); await sleep(50);
     ok('P4 the press opens iRacing\'s Official page on that series: ofdry with the series id (irdeck official register --dry finds it, never registers); OPENING IRACING', /^o[0-9a-f]{8}$/.test(n.id || '') && sends().join(' ') === '/api/do?c=ofdry&a=' + n.id && /Opening iRacing/.test(one().textContent), sends().join(' ') + ' / ' + n.id);
     H.busyUntil = 0; window.__now = at(window.__fx) - 6 * 60000 - 30000; await sleep(1100);
-    ok('P4 the button counts down a minute at a time: OFFICIAL · 6 MIN at 6:30', label() === 'Official' + DOT + '6 min', label());
+    ok('P5 the button counts down with the hero: OFFICIAL · 6:30 at 6:30, the hero 6:30 in the same second', label() === 'Official' + DOT + '6:30' && txt('.now .nx.big .v') === '6:30', label() + ' / ' + txt('.now .nx.big .v'));
+    // P5 (findings-pass-5 section 1 item 6, PLAN 12): one countdown source, the hero and the button flip in the same second
+    window.__now = at(window.__fx) - 601000; await sleep(1100);
+    ok('P5 at 10:01 the hero reads 10 MIN and the button still DRIVE (no window yet)', txt('.now .nx.big .v') === '10MIN' && label() === 'Drive', txt('.now .nx.big .v') + ' / ' + label());
+    window.__now = at(window.__fx) - 600000; await sleep(1100);
+    ok('P5 at 10:00 both flip together: the hero 10:00 and OFFICIAL · 10:00', txt('.now .nx.big .v') === '10:00' && label() === 'Official' + DOT + '10:00', txt('.now .nx.big .v') + ' / ' + label());
+    window.__now = at(window.__fx) - 295000; await sleep(1100);
+    ok('P5 at 4:55 the same words in both places: 4:55', txt('.now .nx.big .v') === '4:55' && label() === 'Official' + DOT + '4:55', txt('.now .nx.big .v') + ' / ' + label());
     window.__now = at(window.__fx) - 45000; await sleep(1100);
     ok('P4 the last minute in seconds: OFFICIAL · 0:45', label() === 'Official' + DOT + '0:45', label());
     window.__now = at(window.__fx) + 5000; await sleep(1100);
@@ -322,13 +329,13 @@ window.__run = async () => {
     ok('P4 no series id from irdash: the press is the OFFICIAL key\'s own (key official: the Official page)', sends().join(' ') === '/api/do?c=key&a=official', sends().join(' '));
     // in a session: a Test Drive (WeekendInfo.Official 0) inside the ten minutes greys DRIVE; the official session keeps it
     await use('session-garage', fx => { fx.state.session.WeekendInfo.Official = 0; });
-    ok('P4 in a Test Drive 10 minutes before his race: DRIVE goes grey (OFFICIAL · 10 MIN under it), not gold, not pressable', label() === 'Drive' && one().disabled && one().classList.contains('off') && txt('.rig .one span') === 'Official' + DOT + '10 min' && golds().length === 0, one().textContent);
+    ok('P4 in a Test Drive 10 minutes before his race: DRIVE goes grey (OFFICIAL · 10:00 under it), not gold, not pressable', label() === 'Drive' && one().disabled && one().classList.contains('off') && txt('.rig .one span') === 'Official' + DOT + '10:00' && golds().length === 0, one().textContent);
     window.__req.length = 0; one().click(); await sleep(50);
     ok('P4 ... a press on the grey DRIVE sends nothing', sends().length === 0, sends().join(' '));
     await use('session-garage', fx => { fx.state.session.WeekendInfo.Official = 1; });
     ok('P4 in the official session itself: DRIVE stays gold and pressable', label() === 'Drive' && !one().disabled && golds().length === 1, one().textContent);
-    ok('P4 officialSoon (pure): 600 s in, 601 s out, 0 out; whole minutes, the last minute in seconds', !!M.officialSoon({ t: new Date(1e12 + 600000).toISOString() }, 1e12) && !M.officialSoon({ t: new Date(1e12 + 601000).toISOString() }, 1e12) && !M.officialSoon({ t: new Date(1e12).toISOString() }, 1e12) &&
-      M.officialSoon({ t: new Date(1e12 + 419000).toISOString() }, 1e12).left === '6 min' && M.officialSoon({ t: new Date(1e12 + 45000).toISOString() }, 1e12).left === '0:45');
+    ok('P4/P5 officialSoon (pure): 600 s in, 601 s out, 0 out; the hero form (Fmt.left): 6:59, 0:45',!!M.officialSoon({ t: new Date(1e12 + 600000).toISOString() }, 1e12) && !M.officialSoon({ t: new Date(1e12 + 601000).toISOString() }, 1e12) && !M.officialSoon({ t: new Date(1e12).toISOString() }, 1e12) &&
+      M.officialSoon({ t: new Date(1e12 + 419000).toISOString() }, 1e12).left === '6:59' && M.officialSoon({ t: new Date(1e12 + 45000).toISOString() }, 1e12).left === '0:45');
   }
   await use('no-pick');
   ok('3. rig on, irdash\'s pick knows no car (no drives, nothing chosen): START (test drive the last one)', /^Start/.test(one().textContent), one().textContent);

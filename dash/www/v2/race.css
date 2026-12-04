@@ -171,6 +171,8 @@ body { background: var(--bg); }
 /* card R9 (findings-pass-4 item 12): towed, the hero is TOW 1:12 counting down; out of the race, OUT · LAP 23 (96 px ink, no label) */
 .d-delta.gone b { color: var(--ink); white-space: nowrap; }
 .d-delta.gone label { display: none; }
+/* P5 (findings-pass-5 item 9): RETIRED · LAP 23 is longer than OUT · LAP 23 was: 72 px so LAST and BEST keep their place in zone D */
+.d-delta.gone.out b { font-size: 72px; }
 /* card R7 (item 13): on the grid and in the formation lap the hero is the target, BEST HERE and his PB here (56 px ink); his best sectors grey */
 .d-delta.here b { font-size: var(--t-title); color: var(--ink); }
 .d-delta.here.none b { color: var(--ink-4); }

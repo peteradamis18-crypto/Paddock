@@ -478,8 +478,8 @@ try {
   Check 'every font size in app.css is one of the scale''s tokens (or 16 px and up)' ($fsBad.Count -eq 0 -and $fShort.Count -eq 0) (($fsBad + $fShort) -join ' | ')
   $hand = @('\.toFixed\(', 'toLocale(?:Date|Time)?String', "' s'", '1048576', 'padStart', "timeZone:" | Where-Object { $jsF -match $_ })
   Check 'app.js formats no number by hand (no toFixed, toLocale*, " s" units, MB maths, own clock)' ($hand.Count -eq 0) ($hand -join ', ')
-  $notFmt = @(@('lap', 'gap', 'time', 'dur', 'size', 'inc', 'whenRel', 'sessionName', 'trackShort', 'carShort') | Where-Object { $jsF -notmatch ("this\.fmt\('" + $_ + "'") })
-  Check 'app.js''s number helpers are Fmt''s: lap, gap, time, dur, size, inc, whenRel, sessionName, trackShort, carShort, result' ($notFmt.Count -eq 0 -and $jsF -match 'F\.result\(r\)') ($notFmt -join ', ')
+  $notFmt = @(@('lap', 'gap', 'time', 'dur', 'size', 'inc', 'whenShort', 'sessionName', 'trackShort', 'carShort') | Where-Object { $jsF -notmatch ("this\.fmt\('" + $_ + "'") })
+  Check 'app.js''s number helpers are Fmt''s: lap, gap, time, dur, size, inc, whenShort (P5), sessionName, trackShort, carShort, result' ($notFmt.Count -eq 0 -and $jsF -match 'F\.result\(r\)') ($notFmt -join ', ')
   # every number as drawn on the 390 x 844 screens: no unit " s" after a number (the replay key's -10 s is a key name), no two-decimal time, no raw seconds
   $numBad = @($allTexts | Where-Object { $t = ($_ -split '\|', 2)[1]; ($t -match '\d s\b' -and $t -notmatch "${minus}10 s") -or $t -match '(?<![\d:])\d+\.\d\d(?!\d)' -or $t -match '(?<![:\d+−])\d{2,3}\.\d{3}\b' })
   Check "every number on the phone is Fmt's form: m:ss.mmm laps, signed thousandths, no "" s"" ($($allTexts.Count) texts on the 390 x 844 screens)" ($allTexts.Count -gt 100 -and $numBad.Count -eq 0) (($numBad | Select-Object -First 6) -join ' | ')
@@ -705,9 +705,13 @@ try {
   Check 'the same result, pace, position-by-lap, corner and incident numbers as the top screen are on the phone' ($txt -match 'P3' -and $txt -match '1:23\.328' -and $txt -match 'Position by lap' -and $txt -match 'Lap 1\s+P7' -and $txt -match 'Lap 2\s+P6' -and $txt -match 'Lap 5\s+P3' -and $txt -match 'T10a' -and $txt -match 'Lap 8' -and $txt -match '2x')
   Check 'the phone omits redundant Actions and unhelpful No debrief copy' ($txt -notmatch 'Actions|No debrief')
   $btns = Cdp-Json "Array.from(document.querySelectorAll('#main [data-db]')).map(b => ({ db: b.dataset.db, id: b.dataset.dbid, label: b.textContent.trim() }))"
-  Check 'the four one-press buttons are there (SAVE, SHARE, COSWORTH, DEEP DIVE)' ($btns.Count -eq 4 -and (($btns | ForEach-Object { $_.db }) -join ',') -eq 'save,share,cosworth,deepdive' -and (($btns | ForEach-Object { $_.label }) -join ',') -eq 'SAVE,SHARE,COSWORTH,DEEP DIVE')
-  $sent9 = [string](Cdp-Eval "(async () => { PhoneApp.sent = []; const b = document.querySelector('#main [data-db=save]'); await PhoneApp.dbAct('save', b.dataset.dbid, b); await PhoneApp.dbAct('deepdive', b.dataset.dbid, b); return (PhoneApp.sent || []).join('|'); })()")
-  Check 'SAVE and DEEP DIVE send the deck commands with the debrief id' ($sent9 -match 'db-save&a=s20261012-120000-1' -and $sent9 -match 'db-deepdive&a=s20261012-120000-1') $sent9
+  Check 'P5 (findings-pass-5 item 7): two one-press buttons, SAVE and SHARE (no COSWORTH, no DEEP DIVE on the phone)' ($btns.Count -eq 2 -and (($btns | ForEach-Object { $_.db }) -join ',') -eq 'save,share' -and (($btns | ForEach-Object { $_.label }) -join ',') -eq 'SAVE,SHARE') (($btns | ForEach-Object { $_.label }) -join ',')
+  $sent9 = [string](Cdp-Eval "(async () => { PhoneApp.sent = []; const b = document.querySelector('#main [data-db=save]'); await PhoneApp.dbAct('save', b.dataset.dbid, b); await PhoneApp.dbAct('share', b.dataset.dbid, b); return (PhoneApp.sent || []).join('|'); })()")
+  Check 'SAVE and SHARE send the deck commands with the debrief id' ($sent9 -match 'db-save&a=s20261012-120000-1' -and $sent9 -match 'db-share&a=s20261012-120000-1') $sent9
+  # P5 (findings-pass-5 item 7): LAST SESSION and LAPS skip what REVIEW skips: an abandoned restart (a race, one lap, no lap time) and a
+  # session with no clean lap; the newest real drive is the one they open
+  $pick = [string](Cdp-Eval "(() => { const s = [{ file: 'restart.ibt', type: 'Race', laps: 1, best: null, counted: 0 }, { file: 'dirty.ibt', type: 'Practice', laps: 3, best: null, counted: 0 }, { file: 'race.ibt', type: 'Race', laps: 12, best: 58.789, counted: 8 }, { file: 'old.ibt', type: 'Practice', laps: 5, best: 59.1, counted: 5 }]; return s.filter(x => PhoneApp.counts(x)).map(x => x.file).join(); })()")
+  Check "P5 the phone's last drive skips the abandoned restart and the session without a clean lap ($pick)" ($pick -eq 'race.ibt,old.ibt') $pick
   Cdp-Shot (Join-Path $shots 'phone-debrief.png')
   Check 'no JS errors in the debrief mirror' ($script:cdp.errors.Count -eq 0) ($script:cdp.errors -join ' | ')
   Cdp-Close

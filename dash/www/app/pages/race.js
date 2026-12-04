@@ -140,6 +140,10 @@
     },
     race: function () { return data.state ? data.state.race || null : null; },
     board: function (r) { return arr(r && r.board); },
+    // P5 (findings-pass-5 item 9): his race is over (irdash's "out", racelive.cs OutLap: his car left the world after being in it)
+    retired: function (r) { return !!r && num(r.out) && r.out > 0 && R.phase(r) !== 'finished'; },
+    // a row's status chip; DC is a disconnect, so his own row says nothing once he has retired (RETIRED · LAP 23 is in zone D)
+    chipOf: function (row, r) { var c = F.chip(row && row.chip); return c === 'DC' && row.me && R.retired(r) ? '' : c; },
     meRow: function (r) { var b = R.board(r); for (var i = 0; i < b.length; i++) if (b[i] && b[i].me) return b[i]; return null; },
     lapNo: function (r) { if (r && num(r.lapNum)) return r.lapNum; var v = R.v; return v && num(v.Lap) ? v.Lap : null; },
     sessType: function (r) {
@@ -207,7 +211,7 @@
       return raw & 0x20000 ? 'dq' : raw & 0x10000 ? 'black' : raw & 0x100000 ? 'repair' : '';
     },
 
-    /* A: P4 /19 ▲3 · LAP 31/52 (or LAP 12 · 20 MIN · 13 LAPS) · INC 4x / 17 · FUEL 55.0 L · 23.8 / 22 LAPS
+    /* A: P4 /19 ▲3 · LAP 31/52 (or LAP 12 · 22:10 · ~14 TO GO) · INC 4x / 17 · FUEL 55.0 L · 23.8 / 22 LAPS
        multiclass (critique-race 6): P5 of 12 ▲2 [GT3] OVERALL P17 · LAP ... (he races his class; the overall place is the small pair) */
     drawA: function (r, v, now, fresh, caution, race, any, pit, ph) {
       var me = R.meRow(r), cpos = v && v.CarIdxPosition ? v.CarIdxPosition[R.meIdx()] : 0, multi = R.multi(r);
@@ -246,9 +250,10 @@
           } else if (ph === 'final') h = '<span class="word">FINAL LAP</span>';
           else if (ph === 'finished') h = '<span class="word">FINISHED</span>';
           else if (!laps) {
-            // card R8 (findings-pass-3 item 6): LAP 12 · 20 MIN · 13 LAPS (20:14 read as the wall clock; the tilde went: irdash's figure)
-            if (tl !== null) h += '<span class="sep"> · </span>' + leftHtml(tl);
-            if (r && num(r.toGo) && r.toGo >= 0) { var tg = Math.round(r.toGo); h += '<span class="sep"> · </span><span>' + tg + '</span> <span class="k">' + (tg === 1 ? 'LAP' : 'LAPS') + '</span>'; }
+            // P5 (findings-pass-5 item 11, PLAN 1.5): LAP 12 · 22:10 · ~14 TO GO. The race clock m:ss beside the lap, then irdash's laps
+            // to go with the tilde (an estimate) and TO GO, so 14 is not said twice as LAPS (the fuel pair keeps its plain / 14)
+            if (tl !== null) h += '<span class="sep"> · </span><span class="tc">' + F.clock(tl) + '</span>';
+            if (r && num(r.toGo) && r.toGo >= 0) h += '<span class="sep"> · </span><span class="tg">~' + Math.round(r.toGo) + '</span> <span class="k">TO GO</span>';
           }
         } else {
           var t2 = R.timeLeft(r, fresh);
@@ -357,12 +362,20 @@
       var rel = arr(r && r.rel), k = -1;
       for (var i = 0; i < rel.length; i++) if (rel[i] && rel[i].me) { k = i; break; }
       var bmap = R.boardMap(r), multi = R.multi(r), meI = R.meIdx();
-      if (k < 0 && any) { var m = R.meRow(r) || { idx: meI, me: true, p: r && r.pos }; rel = [m]; k = 0; }
+      // P5 (findings-pass-5 item 9): his car has left the world (a retirement: irdash sends no relative without him in it). The rows stay:
+      // the board's order round his place, the cars' names and places; no gaps (on-track gaps to a car that is not there mean nothing)
+      var still = false;
+      if (k < 0 && any) {
+        var bo = R.board(r), at = -1;
+        for (var q = 0; q < bo.length; q++) if (bo[q] && bo[q].me) { at = q; break; }
+        if (at >= 0 && R.retired(r)) { var mc = bo[at].cls; rel = bo.filter(function (x) { return x && (!multi || String(x.cls) === String(mc)); }); for (q = 0; q < rel.length; q++) if (rel[q].me) k = q; still = true; }
+        else { var m = R.meRow(r) || { idx: meI, me: true, p: r && r.pos }; rel = [m]; k = 0; }
+      }
       for (var s = 0; s < REL_ROWS; s++) {
         var slot = R.bSlots[s], row = k < 0 ? null : rel[s - 3 + k];
         if (!row) { slot.el.hidden = true; slot.car = -1; continue; }
         slot.el.hidden = false;
-        var w = R.who(row), b = bmap[row.idx] || {}, chip = F.chip(row.chip), me = !!row.me;
+        var w = R.who(row), b = bmap[row.idx] || {}, chip = R.chipOf(row, r), me = !!row.me;
         var tone = me ? ' me' : !race ? '' : row.lap === 1 ? ' ahead' : row.lap === -1 ? ' behind' : '';
         put(slot.el, 'rr' + tone + (!me && chip === 'PIT' ? ' inpit' : '') + (chip === 'DC' ? ' gone' : ''), 'className');
         var pp = multi && num(b.cp) && b.cp > 0 ? b.cp : num(row.p) && row.p > 0 ? row.p : 0;
@@ -381,8 +394,9 @@
         put(slot.cx, 'cx' + (cx ? (s === 2 ? ' gain' : ' loss') : ''), 'className');
         // card R8 (item 11): on the grid and in the parade the distances mean nothing. Card R9 (findings-pass-4 item 14): each car's
         // QUAL time takes the gap's place there (irdash's board "q", as in the standings), the dash only without one
-        var qt = start && !me ? (num(row.q) && row.q > 0 ? row.q : num(b.q) && b.q > 0 ? b.q : null) : null;
-        var gp = qt !== null ? F.time(qt) : me || start ? NONE : G(row.gap);
+        // P5 (findings-pass-5 item 12): his own row too (the board's "q" for his car), the dash only without one
+        var qt = start ? (num(row.q) && row.q > 0 ? row.q : num(b.q) && b.q > 0 ? b.q : null) : null;
+        var gp = qt !== null ? F.time(qt) : me || start || still ? NONE : G(row.gap);
         put(slot.gp, gp); put(slot.gp, 'gp' + (gp === NONE ? ' none' : qt !== null ? ' q' : ''), 'className');
       }
     },
@@ -439,7 +453,7 @@
       for (var j = 0; j < rows.length; j++) {
         var row = rows[j], p = pct[row.idx];
         if (!(num(p) && p >= 0)) continue;
-        var chip = F.chip(row.chip), c = R.cls(row.cls != null ? row.cls : (R.drivers[row.idx] || {}).cls), lap = race ? laps[row.idx] : 0;
+        var chip = R.chipOf(row, r), c = R.cls(row.cls != null ? row.cls : (R.drivers[row.idx] || {}).cls), lap = race ? laps[row.idx] : 0;
         var pos = multi && num(row.cp) && row.cp > 0 ? row.cp : num(row.p) && row.p > 0 ? row.p : null;
         list.push({ id: row.idx, p: p, num: pos ? String(pos) : '', pos: pos, color: c.color.charAt(0) === '#' ? c.color : '',
           me: row.idx === me, lead: row.cp === 1 && String(row.cls) === String(mine), near: near[row.idx] || null,
@@ -447,7 +461,12 @@
       }
       R.mapCars = list;
       // card R7 (findings-live-2 item 6): on the grid and in the formation lap map.js numbers only YOU and the cars either side of him
-      M.cars(list, { race: race !== false, start: !!start });
+      // P5 (findings-pass-5 item 9, pass-4 item 13): retired, his car has no dot, but the numbers stay thinned round his place as in the
+      // race (map.js's "me" option: his position and class colour when he is not on the map)
+      var meR = R.meRow(r), onMap = list.some(function (x) { return x.me; }), mp = meR && (multi && num(meR.cp) && meR.cp > 0 ? meR.cp : num(meR.p) && meR.p > 0 ? meR.p : null);
+      var o = { race: race !== false, start: !!start };
+      if (!onMap && mp) { var mcl = R.cls(meR.cls); o.me = { pos: mp, color: mcl.color && mcl.color.charAt(0) === '#' ? mcl.color : '' }; }
+      M.cars(list, o);
     },
 
     /* D: the delta (96 px) to the session best, or to the all-time PB when there is one, with its reference on the right (LAST, then
@@ -501,10 +520,11 @@
         if (num(cur)) {
           tone = same(cur, arr(s.fast)[i]) || cur < arr(s.fast)[i] ? ' pu' : same(cur, bs) || cur < bs ? ' gr' : '';
           if (num(cmp)) { var dl = cur - cmp; sub = G(dl); subCls += same(cur, cmp) ? '' : dl < 0 ? ' up' : ' down'; }
-        } else if (num(bs) && !start) sub = F.time(bs);
-        // R7 item 13: on the grid each sector shows his best there, grey (a target, not a time being driven)
-        var sv = start ? F.time(bs) : F.time(cur);
-        h += '<div class="sc"><span class="sl">S' + (i + 1) + '</span><b class="sv' + (sv === NONE ? ' none' : start ? ' tg' : tone) + '">' + sv + '</b><span class="' + subCls + '">' + (sub || '') + '</span></div>';
+        }
+        // P5 (findings-pass-5 item 8): one meaning per slot. A sector still to run shows the reference (his best there) grey in the number
+        // slot and nothing under it (the grid's way too, R7 item 13); a run sector shows its time with the gain or loss under it
+        var ahead = !num(cur), sv = ahead ? F.time(bs) : F.time(cur);
+        h += '<div class="sc' + (ahead ? ' ref' : '') + '"><span class="sl">S' + (i + 1) + '</span><b class="sv' + (sv === NONE ? ' none' : ahead ? ' tg' : tone) + '">' + sv + '</b><span class="' + subCls + '">' + (sub || '') + '</span></div>';
       }
       // no lap is being timed on the grid or in the parade (card R6): the clock slot stays empty (R7 item 13). Card R7 (findings-next N7):
       // once irdash keeps his last laps ("recent", oldest first) the slot shows the last five as deltas to his best in the timing colours
@@ -559,11 +579,11 @@
       if (r && num(r.out) && r.out > 0) return { out: r.out };
       return null;
     },
-    // D while he is towed: TOW 1:12 counting down at 96 px; once he is out of the race: OUT · LAP 23. No delta, no bar, no sectors
+    // D while he is towed: TOW 1:12 counting down at 96 px; once he is out of the race: RETIRED · LAP 23 (P5: OUT is the out-lap chip only). No delta, no bar, no sectors
     // (no lap is being timed); LAST and BEST stay on the right
     drawGone: function (r, g) {
       var lp = r && r.lap && typeof r.lap === 'object' ? r.lap : null;
-      put($('dNum'), g.tow ? 'TOW ' + F.clock(g.tow) : 'OUT · LAP ' + g.out);
+      put($('dNum'), g.tow ? 'TOW ' + F.clock(g.tow) : 'RETIRED · LAP ' + g.out);
       put($('dRef'), '');
       put($('dDelta'), 'd-delta gone' + (g.tow ? ' tow' : ' out'), 'className');
       put($('dBar'), 'd-bar off', 'className');
@@ -621,7 +641,7 @@
       put($('eRows'), look, 'className');
       // N11: a long race (over 20 laps, or a timed race whose laps done and to go add up to more): each car's last stop, PIT 12, beside its chip
       var ln = R.lapNo(r), long = race && r && ((num(r.laps) && r.laps > LONG_RACE) || (!(r.laps > 0) && num(r.toGo) && num(ln) && ln + r.toGo > LONG_RACE));
-      var ctx = { multi: multi, now: now, race: race, v: fresh ? R.v : null, look: look, me: R.meRow(r), lapNo: ln, done: done, laps: R.laps || {}, long: !!long,
+      var ctx = { r: r, multi: multi, now: now, race: race, v: fresh ? R.v : null, look: look, me: R.meRow(r), lapNo: ln, done: done, laps: R.laps || {}, long: !!long,
         total: r && num(r.laps) && r.laps > 0 ? r.laps : 0,
         start: ph === 'grid' || ph === 'formation', grid: done && board.some(function (x) { return x && num(x.g); }) }, firstHead = true;
       for (var s = 0; s < R.eSlots.length; s++) {
@@ -694,7 +714,7 @@
       s.el.hidden = false;
       var o = { cls: 'row', p: '', mk: '', mkCls: 'mk', pl: '', nm: '', ch: '', lt: '', ltCls: 'lt', gp: '', gpCls: 'gp', iv: '', ivCls: 'iv', plCls: null };
       if (it.kind === 'car') {
-        var x = it.r, w = R.who(x), chip = F.chip(x.chip), a = it.ahead, mark = R.marks[x.idx], lr = x.me || (ctx.multi && !(ctx.me && String(x.cls) === String(ctx.me.cls))) ? 0 : ctx.laps[x.idx];
+        var x = it.r, w = R.who(x), chip = R.chipOf(x, ctx.r), a = it.ahead, mark = R.marks[x.idx], lr = x.me || (ctx.multi && !(ctx.me && String(x.cls) === String(ctx.me.cls))) ? 0 : ctx.laps[x.idx];
         // R7 item 12: the F3 lap colour on position, plate and name, as in the relative; in the standings only for his own class (a
         // faster class a lap up is not a rival, and a column of red rows is noise; the relative keeps it on every row)
         o.cls += (x.me ? ' me' : '') + (lr === 1 ? ' lapup' : lr === -1 ? ' lapdn' : '') + (!x.me && chip === 'PIT' ? ' inpit' : '') + (chip === 'DC' ? ' gone' : '');

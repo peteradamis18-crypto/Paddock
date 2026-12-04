@@ -10,6 +10,8 @@ export function hostFrame(el, src, title) {
   const shell = window;
   // bubble phase on the frame's window, looked at after every listener has run (a page's own window listener may come later)
   const onKey = e => { if (e.key === 'Escape') setTimeout(() => { if (!e.defaultPrevented && f.isConnected) shell.postMessage({ paddock: 'esc', token }, location.origin); }, 0); };
+  let pressAt = 0;
+  const onPress = () => { const t = Date.now(); if (t - pressAt < 1000 || !f.isConnected) return; pressAt = t; shell.postMessage({ paddock: 'press' }, location.origin); };
   // per DOCUMENT, not per window: the first page in a frame can reuse the window of its blank start document
   const hook = w => {
     try {
@@ -17,6 +19,8 @@ export function hostFrame(el, src, title) {
       if (!doc || !doc.documentElement || doc.__paddockEsc) return;
       doc.__paddockEsc = true;
       w.addEventListener('keydown', onKey);
+      // P5: a touch or a key in here is a press for the shell's 30-minute return to HOME (at most one message a second)
+      ['pointerdown', 'keydown', 'wheel'].forEach(n => w.addEventListener(n, onPress, { capture: true, passive: true }));
       const frame = x => { x.addEventListener('load', () => hook(x.contentWindow)); hook(x.contentWindow); };
       doc.querySelectorAll('iframe').forEach(frame);
       new w.MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => {
