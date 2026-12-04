@@ -298,61 +298,7 @@ foreach ($s in $raceStates.Keys) {
   if ($bad.Count -eq 0) { $pass++; "  ok    RACES $s ($n lines of text, none a sentence)" } else { $fail++; "  FAIL  RACES $s`: " + ($bad -join ' | ') }
 }
 
-# 2e / 2f: Friends mode (dash\www\v2\guest.*) and the phone (dash\www\phone) are served by the pretend irdash (tests\tools\pretend-irdash,
-# never 8199) and read through DevTools: the lint runs in the page's own document. Their cards (F2) own the words; this lists what it finds.
-$PPORT = 10641; $PCTL = $PPORT + 1; $PCDP = 10643
-$pfx = "$tmp\pfix"; Copy-Item -Recurse (Join-Path $root 'tests\fixtures\irdash') $pfx
-$pexe = Join-Path $root 'tests\tools\bin\pretend-irdash.exe'
-& (Join-Path $root 'tests\tools\pretend-irdash.ps1') -Port $PPORT -Stop | Out-Null
-$null = & (Join-Path $root 'tests\tools\pretend-irdash.ps1') -Port $PPORT -Www (Join-Path $root 'dash\www'); & (Join-Path $root 'tests\tools\pretend-irdash.ps1') -Port $PPORT -Stop | Out-Null
-$pret = Start-Process -FilePath $pexe -ArgumentList @("$PPORT", '--fixtures', "`"$pfx`"", '--www', "`"$(Join-Path $root 'dash\www')`"") -WindowStyle Hidden -PassThru
-try { $pret.PriorityClass = 'BelowNormal' } catch { }
-function PGet($u) { try { return Invoke-RestMethod -Uri $u -TimeoutSec 5 } catch { return $null } }
-for ($i = 0; $i -lt 40 -and -not (PGet "http://localhost:$PCTL/__stats"); $i++) { Start-Sleep -Milliseconds 150 }
-$lintJs = [regex]::Match($lint, '(?s)<script>(.*)</script>').Groups[1].Value
-function LintLive([string]$page, [string]$state, [string]$prep, [string]$rootSel) {
-  $text = ''
-  try {
-    $null = Cdp-Eval $prep
-    Start-Sleep -Milliseconds 1500
-    $null = Cdp-Eval ("(() => { " + $lintJs + " window.__lintRoot = '" + $rootSel + "'; if (!document.getElementById('out')) { const p = document.createElement('pre'); p.id = 'out'; p.hidden = true; document.body.appendChild(p); } window.__run(); return 1; })()")
-    $null = Wait-Until "/DONE/.test((document.getElementById('out') || {}).textContent || '')" 20
-    $text = [string](Cdp-Eval "(document.getElementById('out') || {}).textContent || ''")
-    $null = Cdp-Eval "(() => { const o = document.getElementById('out'); if (o) { o.hidden = true; o.textContent = ''; } return 1; })()"
-  } catch { $text = '' }
-  if ($text -notmatch 'DONE') { $script:fail++; "  FAIL  $page $state`: the page did not finish drawing"; return }
-  $bad = @($text -split [char]10 | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notmatch '^(LINT \d+|DONE)$' })
-  $n = [regex]::Match($text, 'LINT (\d+)').Groups[1].Value
-  if ($bad.Count -eq 0) { $script:pass++; "  ok    $page $state ($n lines of text, none a sentence)" }
-  else { $script:fail++; "  FAIL  $page $state`: " + ($bad -join ' | ') }
-}
-try {
-  Section '2e. Friends mode (v2/guest.*)'
-  $g = '{"active":true,"driver":"Sam","driverId":"sam","voiceDriver":true,"car":{"name":"GR86","full":"Toyota GR86","aids":""},"track":{"name":"Road Atlanta","full":"Road Atlanta Full Course"},"wheel":"light","line":true,"lineKey":true,"coach":true,"board":true,"times":[{"name":"Alex","time":93.2},{"name":"Sam","time":94.1}]}'
-  [IO.File]::WriteAllText((Join-Path $pfx 'guest.json'), $g, $utf8)
-  $null = PGet ("http://localhost:$PCTL/__push?part=guest&json=" + [uri]::EscapeDataString($g))
-  Cdp-Open "http://localhost:$PPORT/v2/guest.html" 1920 1080 -Port $PCDP
-  $null = Wait-Until "!!document.getElementById('guest') && document.getElementById('guest').className === 'setup'" 10
-  LintLive 'FRIENDS' 'setup' '1' 'body *'
-  $null = Cdp-Eval "(() => { const f = { SessionFlags: 4, IsReplayPlaying: 0, IsOnTrack: 1, SessionNum: 0, LapCurrentLapTime: 42.3, SessionTime: 500, Lap: 3, LapDistPct: 0.4, Throttle: 0.8, Brake: 0, LapLastLapTime: 94.1, LapBestLapTime: 93.9 }; window.__fr = setInterval(() => data.emit('frame', Object.assign({}, f)), 66); return 1; })()"
-  $null = PGet ("http://localhost:$PCTL/__push?part=rig&json=" + [uri]::EscapeDataString('{"driving":true,"sessionOn":true,"simRunning":true,"online":true}'))
-  $null = PGet ("http://localhost:$PCTL/__push?part=guest&json=" + [uri]::EscapeDataString($g.Replace('"coach":true', '"coach":false')))
-  $null = Wait-Until "document.getElementById('guest') && document.getElementById('guest').className === 'drive'" 8
-  LintLive 'FRIENDS' 'drive' '1' 'body *'
-  Cdp-Close
-  $null = PGet ("http://localhost:$PCTL/__push?part=rig&json=" + [uri]::EscapeDataString('{"driving":false,"sessionOn":false,"simRunning":false,"online":true}'))
+# S1's Friends and phone checks through the pretend irdash were dropped at the merge: F2's block above covers both (16 phone screens, 7 Friends states).
 
-  Section '2f. the phone (dash/www/phone)'
-  Cdp-Open "http://localhost:$PPORT/phone/" 393 852 -Port $PCDP
-  Start-Sleep -Seconds 2
-  LintLive 'PHONE' 'not paired (the pretend irdash has no phone routes)' '1' 'body *'
-  Cdp-Close
-} finally {
-  Cdp-Close
-  if ($pret) { Stop-Process -Id $pret.Id -Force -ErrorAction SilentlyContinue }
-}
-
-Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
-""
 "$pass passed, $fail failed."
 if ($fail -gt 0) { exit 1 }
