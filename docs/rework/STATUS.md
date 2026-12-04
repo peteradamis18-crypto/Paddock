@@ -215,3 +215,10 @@ free and him away.
 20:38 F1 merged (ce7e2fb): one timing formatter in JS and C#, thousandths everywhere but the running clock, the 1:60.000 carry
 fixed; on main, guarded (sim off, Peter at the PC): compile ok, timefmt 20/0, cuts 60/0, design-lint 52/0, race-page 197/0. Left
 for later by the builder: the phone app and the add-on still format times by hand (the add-on's goes into D3).
+
+20:50-21:40 C1 merged (728350c; six conflicts with F1 in format.js and the v2 frames resolved keeping both), G2 merged (e711d3b;
+RIG with the three looks, DISK and YOUTUBE rows, the rig.css leak fixed), V2 merged (9a79c1d; one card per race, settings off
+RACES). On main, guarded: format 45/0, names 12/0, units-source 15/0, timefmt 20/0, deck-layout 66/0, sdkreader 50/0, review
+87/0, rig 267/0, design-lint 54/0, nightly 59/0, copy-lint-offtrack 37/0; the RACES tests and shell-test are running. build-irdeck
+on main at 20:52 wrote the new irdeck exes and key copies in place (C1's wording and units; not a session, Peter at the PC);
+irdash itself is not deployed yet.
