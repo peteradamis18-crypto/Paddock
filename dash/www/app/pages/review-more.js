@@ -41,7 +41,8 @@ function pickLap(j) {
   const c = laps.filter(l => l.counted)[0] || laps[0];
   return c ? c.n : null;
 }
-function say(el, text) { el.replaceChildren(); const d = document.createElement('div'); d.className = 'rm-empty'; d.textContent = text; el.appendChild(d); }
+// one label, never a sentence (W2, audit item 12)
+function say(el, text) { el.replaceChildren(); const d = document.createElement('div'); d.className = 'rm rm-empty'; d.textContent = text; el.appendChild(d); }
 
 export function mount(el, ctx, opts) {
   opts = Object.assign({}, (ctx && ctx.opts) || {}, opts || {});
@@ -51,21 +52,21 @@ export function mount(el, ctx, opts) {
     const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('review-more.css', import.meta.url).href; l.dataset.page = 'review-more';
     document.head.appendChild(l);
   }
-  if (!opts.id) { say(el, 'No lap is open. Pick a lap on the REVIEW screen, then press MORE DATA.'); return; }
+  if (!opts.id) { say(el, 'NO LAP OPEN'); return; }
   const open = lap => {
     if (!live) return;                                                       // the page went away while the answer came
     el.replaceChildren();
     frame = hostFrame(el, url(Object.assign({}, opts, { lap })), 'More data');
-    frame.classList.add('rm-frame');
+    frame.classList.add('rm', 'rm-frame');
     const st = ctx && ctx.data && ctx.data.state;
     if (st && st.workbench && typeof st.workbench.seq === 'number') lastSeq = st.workbench.seq;          // a command from before this page opened is not run
     if (ctx && ctx.data && ctx.data.on) ctx.data.on('state', (s, ch) => { if (ch && ch.workbench && s && s.workbench) onDeck(s.workbench); });
   };
   if (opts.lap) { open(opts.lap); return; }
-  say(el, 'Opening your laps…');
+  say(el, 'OPENING LAPS');
   Promise.resolve(ctx.data.json('/api/review?id=' + encodeURIComponent(opts.id)))
-    .then(j => { const lap = pickLap(j); if (lap == null) say(el, 'This session has no full lap to show.'); else open(lap); })
-    .catch(() => { if (live) say(el, 'Could not read this session. Press HOME and try again.'); });
+    .then(j => { const lap = pickLap(j); if (lap == null) say(el, 'NO FULL LAP'); else open(lap); })
+    .catch(() => { if (live) say(el, 'SESSION NOT READ'); });
 }
 export function unmount() { live = false; frame = null; lastSeq = null; drivingNow = null; }
 

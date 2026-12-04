@@ -3,38 +3,35 @@
    Copied from Coach Dave Delta's screen shape (the map is the hero, a few insights you can press), LapBrain's four-line card (where,
    what happened, the seconds, one thing to try; evidence 12) and the engineering debrief's one next-session plan.
    Screens (ctx.opts.screen): 'card' (this file, the default), 'laps' (W4-4, review-laps.js) and 'more' (W4-5, review-more.js), handed over
-   by name; until those exist the screen says "Coming with the next update". Progress (W4-6, review-progress.js) is a band under the plan.
+   by name. Progress (W4-6, review-progress.js) is a band under the plan.
    Which drive: ctx.opts.id (a telemetry file id), else ctx.opts.at (a string = an id; a number = RACES' race start in ms, sent along as
    &at= for /api/review to pick), else "last" (HOME's after-drive card and the deck's REVIEW key).
    Requests: one data.json('/api/review?id=…') at mount, the map's one outline fetch, the clip only when WATCH is pressed. Nothing on a
    timer: a review still being built ("working") is asked for again when irdash says the review list changed (data.onList('review')),
    and an answer that failed is asked for again when Paddock is back (data.on('online')).
-   Every word on the card comes from the review engine (dash/src/review.cs, Review.Lint keeps it honest); this page only lays it out,
-   and since W5-6 (PLAN 10.10) it keeps the engine's numbers and drops its sentences: labels and numbers on screen. */
+   W2 (1000x polish, critique-pages section 3): ONE subject for the bottom bar and both its buttons (a race: its clean-air card, else the
+   first card, else the costliest corner); no WATCH without a clip; the result row leads; seconds in thousandths; labels and numbers
+   only, laid out from the engine's structured fields (value, unit, board, hit / of, onLap, noteCode: review.cs) and never parsed from
+   its sentences (audit item 16). */
 const DOT = ' · ';
 const SUB = { laps: './review-laps.js', more: './review-more.js' };
 const CLIP_SECONDS = 10;                    // WATCH plays this much of the corner, then holds the picture
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const num = x => typeof x === 'number' && isFinite(x);
+const MINUS = '−';
 const memo = {};                            // the last ready answer per drive: shown greyed while Paddock is not running
 
 // ---------------------------------------------------------------- pure helpers (the test imports them)
-// "T5" -> "Turn 5"; a name from the corner list follows ("Turn 5 · Tower Hairpin")
+// One corner-name form on the map, the list and the bar: "T5" -> "Turn 5", "T9a" -> "Turn 9a"; a name from the corner list follows
+// ("Turn 5 · Tower Hairpin"); a free label stays as it is
 export function cornerName(c) {
   if (!c) return '';
-  const m = /^T(\d+)$/i.exec(String(c.label || '').trim());
-  const base = m ? 'Turn ' + m[1] : String(c.label || (c.n ? 'Turn ' + c.n : ''));
+  const m = /^T(\d+)([a-z]?)$/i.exec(String(c.label || '').trim());
+  const base = m ? 'Turn ' + m[1] + m[2].toLowerCase() : String(c.label || (c.n ? 'Turn ' + c.n : ''));
   return base + (c.name ? DOT + c.name : '');
 }
-// 0.31 -> "0.31 s"
-export function secs(x) { return num(x) ? Math.abs(x).toFixed(2) + ' s' : ''; }
-// a race pace to the tenth, as people say it: 94.1 -> "1:34.1"
-export function lap1(s) {
-  if (!num(s) || s <= 0) return '';
-  let m = Math.floor(s / 60), r = Math.round((s - m * 60) * 10) / 10;
-  if (r >= 60) { m += 1; r = 0; }
-  return m + ':' + (r < 10 ? '0' : '') + r.toFixed(1);
-}
+// seconds lost, in thousandths (the label says TIME LOST, so no unit): 0.31 -> "0.310"
+export function secs(x) { return num(x) ? (Math.round(Math.abs(x) * 1000) / 1000).toFixed(3) : ''; }
 // local day, as the shell's header writes it: "Thu 13 Nov" (long) or "6 Nov" (short)
 export function day(ms, long) {
   if (!num(ms)) return '';
@@ -42,52 +39,67 @@ export function day(ms, long) {
   return long ? d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '')
     : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 }
-// the top line's result: "P4 from P7 · +41 iRating (estimate)" when the iRating change is known, else "P4 of 19"
-export function resultLine(r) {
-  if (!r || !(r.finish > 0)) return '';
-  if (num(r.irating)) {
-    const ir = Math.round(r.irating);
-    return 'P' + r.finish + (r.start > 0 ? ' from P' + r.start : r.field > 0 ? ' of ' + r.field : '') + DOT + (ir < 0 ? '−' + -ir : '+' + ir) + ' iRating (estimate)';
-  }
-  return 'P' + r.finish + (r.field > 0 ? ' of ' + r.field : r.start > 0 ? ' from P' + r.start : '');
+// the top line's result, one line everywhere (Fmt.result, decision 12): [{t:'P4',k:'p'},{t:'/19',k:'of'},{t:'▲3',k:'gain'},...]
+export function resultParts(r, F) {
+  if (!r || !(r.finish > 0)) return [];
+  F = F || window.Fmt;
+  const x = { finish: r.finish, field: r.field, start: r.start, inc: r.inc, irating: r.irating };
+  const p = F && F.result ? F.result(x) : null;
+  if (Array.isArray(p)) return p;
+  if (typeof p === 'string' && p) return [{ t: p, k: 'p' }];
+  return [{ t: 'P' + r.finish, k: 'p' }].concat(r.field > 0 ? [{ t: '/' + r.field, k: 'of' }] : []);
 }
-// which lap the card is measured against (the card always says which: PLAN 4.4 "Reference lap"), as a label and numbers (W5-6):
-// "vs lap 7 · 1:34.424", "vs best here · 6 Nov · track 31°, 42 L fuel"
+// which lap the card is measured against, as a label and numbers: "VS LAP 7 · 1:34.424", "VS BEST HERE · 6 NOV · TRACK 88° · 11 GAL FUEL"
 export function refLine(ref, F) {
   if (!ref) return '';
-  if (ref.kind === 'ever') return ['vs best here', num(ref.date) ? day(ref.date) : '', ref.conditions || ''].filter(Boolean).join(DOT);
-  return 'vs lap ' + ref.lap + (num(ref.time) ? DOT + F.lap(ref.time) : '');
+  if (ref.kind === 'ever') return ['VS BEST HERE', num(ref.date) ? day(ref.date).toUpperCase() : '', String(ref.conditions || '').toUpperCase().split(/,\s*/).join(DOT)].filter(Boolean).join(DOT);
+  return 'VS LAP ' + ref.lap + (num(ref.time) ? DOT + F.lap(ref.time) : '');
 }
-// The engine's card sentences (review.cs Happened / TryThis / the plan) as labels and numbers (PLAN 10.10, W5-6): the phase says what
-// happened, the sentence only gives up its number. review.cs phases are brake/entry/apex/throttle/exit (older answers: min/pickup).
+// review.cs phases are brake/entry/apex/throttle/exit (older answers: min/pickup)
 const PHASE = { brake: 'brake', entry: 'entry', apex: 'min', min: 'min', throttle: 'throttle', pickup: 'throttle', exit: 'exit' };
-const unitOf = t => { const m = /(\d+(?:\.\d+)?)\s*(m|mph|km\/h)\b/.exec(String(t || '')); return m ? m[1] + ' ' + m[2] : ''; };
-// "You braked 36 m earlier than your best lap" -> "BRAKED 36 m EARLY"
+const UNIT = { m: 'M', mph: 'MPH', 'km/h': 'KM/H' };
+// what happened, from the card's own fields (phase, value, unit): "BRAKE 14 M EARLY", "ENTRY −4 MPH", "MIN SPEED −4 MPH"
 export function whatShort(c) {
-  const p = PHASE[c && c.phase] || '', n = unitOf(c && c.happened);
-  if (!p || !n) return 'NO SINGLE CAUSE';
-  return { brake: 'BRAKED ' + n + ' EARLY', entry: 'TURN-IN ' + n + ' SLOWER', min: 'MIN SPEED ' + n + ' SLOWER', throttle: 'THROTTLE ' + n + ' LATE', exit: 'EXIT ' + n + ' SLOWER' }[p];
+  const p = PHASE[c && c.phase] || '', v = c && num(c.value) ? Math.round(c.value) : null, u = c ? UNIT[c.unit] || '' : '';
+  if (!p || v == null || !u) return 'NO SINGLE CAUSE';
+  return { brake: 'BRAKE ' + v + ' M EARLY', entry: 'ENTRY ' + MINUS + v + ' ' + u, min: 'MIN SPEED ' + MINUS + v + ' ' + u,
+    throttle: 'THROTTLE ' + v + ' M LATE', exit: 'EXIT ' + MINUS + v + ' ' + u }[p];
 }
-// the one tip, three words at most: "Brake at the 100 m board" -> "Brake at 100 m"; '' when the engine gave no advice
+// the one tip, three words at most, only when the engine gave advice: "BRAKE AT 100 M", "MORE ENTRY SPEED"
 export function tipShort(c) {
-  if (!c || !c.tryThis) return '';
-  const p = PHASE[c.phase] || '', b = /(\d+)\s*m board/.exec(c.tryThis);
-  return { brake: b ? 'Brake at ' + b[1] + ' m' : 'Brake later', entry: 'More entry speed', min: 'More min speed', throttle: 'Throttle earlier', exit: 'Faster exit' }[p] || 'Watch both laps';
+  if (!c || !c.advice) return '';
+  const p = PHASE[c.phase] || '';
+  return { brake: num(c.board) ? 'BRAKE AT ' + c.board + ' M' : 'BRAKE LATER', entry: 'MORE ENTRY SPEED', min: 'MORE MIN SPEED', throttle: 'THROTTLE EARLIER', exit: 'FASTER EXIT' }[p] || 'WATCH BOTH LAPS';
 }
-// the plan: "NEXT TIME · Turn 1 · min speed · 0.19 s" from the card it is about (review.cs builds it from cards[0])
-export function planShort(plan, c) {
-  if (!plan) return '';
-  if (!c) return 'NEXT TIME' + DOT + String(plan).replace(/^Next time:\s*/i, '').split(/,\s*/)[0];
-  const p = PHASE[c.phase] || '', b = /(\d+)\s*m board/.exec(c.tryThis || '');
-  const what = { brake: b ? 'brake ' + b[1] + ' m' : 'brake', entry: 'entry speed', min: 'min speed', throttle: 'throttle', exit: 'exit speed' }[p] || '';
-  return ['NEXT TIME', cornerName(c.corner), what, secs(c.lost)].filter(Boolean).join(DOT);
+// how many laps the card speaks for: "6 OF 8 LAPS", or the one lap it is from: "LAP 12"
+export function sampleShort(c) {
+  if (!c) return '';
+  if (c.hit > 0 && c.of > 0) return c.hit + ' OF ' + c.of + ' LAPS';
+  return c.onLap > 0 ? 'LAP ' + c.onLap : '';
 }
-// a line the engine wrote that is shown as it is (notes, "say"): kept only when it is one short line, else the fallback
-const shortOr = (t, f) => { t = String(t || '').trim(); return t && t.split(/\s+/).length <= 8 && !/\byou(r)?\b/i.test(t) && !/\.\s+\S/.test(t) ? t : f; };
-// "Your average 1:34.1 · the field 1:34.8 · 19 cars"
-export function paceLine(p) {
-  if (!p || !num(p.mine)) return '';
-  return 'Your average ' + lap1(p.mine) + (num(p.field) ? DOT + 'the field ' + lap1(p.field) : '') + (p.cars > 0 ? DOT + p.cars + ' cars' : '');
+// the bottom bar, about the ONE subject its buttons act on: ['NEXT TIME', 'Turn 12b', 'MORE MIN SPEED', '0.060']
+export function planParts(s) {
+  if (!s) return [];
+  return ['NEXT TIME', cornerName(s.corner || s), tipShort(s), secs(s.lost)].filter(Boolean);
+}
+// the race's pace against the field as stat pairs: [['AVG','1:38.112'],['FIELD','1:37.703']] and the difference (+0.409)
+export function pacePairs(p, F) {
+  if (!p || !num(p.mine)) return null;
+  return { pairs: [['AVG', F.lap(p.mine)]].concat(num(p.field) ? [['FIELD', F.lap(p.field)]] : []), d: num(p.field) ? p.mine - p.field : null };
+}
+// the engine's note as its label (review.cs noteCode): one short label, never the sentence
+export function noteLabel(code, clean) {
+  return { 'no-loss': 'NO TIME LOST', 'no-map': 'NO CORNER MAP', first: 'FIRST DRIVE HERE', 'few-clean': (clean > 0 ? clean : 'FEW') + ' CLEAN LAPS',
+    'no-clean': 'NO CLEAN LAP', 'no-lap': 'NO FULL LAP' }[code] || '';
+}
+// the subject of the bottom bar, SHOW and WATCH (3.1: one object for all three): a race's clean-air card, else the first card,
+// else the race's costliest corner
+export function subject(j) {
+  const race = j && j.race, cards = ((j && j.cards) || []).slice().sort((a, b) => (a.rank || 0) - (b.rank || 0));
+  if (race && race.cleanAir) return race.cleanAir;
+  if (cards[0]) return cards[0];
+  if (race && race.corners && race.corners[0]) { const c = race.corners[0]; return { corner: { n: c.n, label: c.label, name: c.name || '' }, lost: c.lost, clip: c.clip || null }; }
+  return null;
 }
 // the drive this page asks for (see the header)
 export function reviewUrl(o) {
@@ -107,6 +119,7 @@ export function lint(text) {
   if (t.split(/\s+/).length > 14) return 'over 14 words';
   return null;
 }
+const pair = (k, v, cls) => '<span class="sp' + (cls ? ' ' + cls : '') + '"><span class="k">' + esc(k) + '</span> <span class="v">' + esc(v) + '</span></span> ';
 
 // ---------------------------------------------------------------- the page
 const R = {
@@ -164,7 +177,7 @@ const R = {
     R.draw();
   },
 
-  // ---- what shows: offline (the last answer greyed, or one sentence), working (one line), the card, the race story, no full lap ----
+  // ---- what shows: offline (the last answer greyed, or one label), working (one label), the card, the race story, no full lap ----
   draw() {
     const box = R.$('.rv'); if (!box) return;
     const j = R.stale ? memo[R.url] || null : R.j;
@@ -172,92 +185,100 @@ const R = {
     document.body.classList.remove('page-bar');
     box.classList.toggle('stale', R.stale && !!j);
     // nothing seen before: Paddock off (the shell's banner says so) or Paddock on but the answer failed (asked again on the list's change)
-    if (!j) { box.innerHTML = !R.stale ? '' : R.line(R.ctx.data.online === false ? 'Paddock not running' : 'Review not read'); return; }
-    if (j.state === 'working') { box.innerHTML = R.line('Reading laps…'); return; }
-    if (j.state !== 'ready' || !j.session) { box.innerHTML = R.line(shortOr(j.say, 'Drive not read')); return; }
+    if (!j) { box.innerHTML = !R.stale ? '' : R.line(R.ctx.data.online === false ? 'PADDOCK NOT RUNNING' : 'REVIEW NOT READ'); return; }
+    if (j.state === 'working') { box.innerHTML = R.line('READING LAPS'); return; }
+    if (j.state !== 'ready' || !j.session) { box.innerHTML = R.line('DRIVE NOT READ'); return; }
     const s = j.session, race = j.race || null, F = R.ctx.Fmt;
     const cards = (j.cards || []).slice().sort((a, b) => (a.rank || 0) - (b.rank || 0)).slice(0, 3);
     const noLap = !(j.laps && j.laps.length) && !cards.length && !race;
-    const main = race && race.cleanAir ? race.cleanAir : cards[0] || null;
-    const top = cards[0] || (race && race.cleanAir) || null;      // the plan is about the engine's first card (a race: its clean-air card)
-    const watchClip = main ? main.clip || null : race && race.corners && race.corners[0] ? race.corners[0].clip || null : null;
-    const showN = main ? main.corner.n : race && race.corners && race.corners[0] ? race.corners[0].n : null;
-    const res = race || /race/i.test(s.type || '') ? resultLine(s.result) : '';
+    const subj = noLap ? null : subject(j);
+    const subjN = subj && subj.corner ? subj.corner.n : null, subjClip = subj ? subj.clip || null : null;
+    const res = race || /race/i.test(s.type || '') ? resultParts(s.result, F) : [];
+    const plan = planParts(subj);
     box.innerHTML =
-      '<header class="rv-top"><div class="what"><span class="trk">' + esc(s.track) + (s.config ? ' <span class="cfg">' + esc(s.config) + '</span>' : '') + '</span>' +
+      '<header class="rv-top"><div class="what"><span class="trk">' + esc(s.track) + '</span>' + (s.config ? '<span class="cfg">' + esc(String(s.config).toUpperCase()) + '</span>' : '') +
       '<span class="sub">' + esc([s.car, F.sessionName(s.type), day(s.date, true)].filter(Boolean).join(DOT)) + '</span></div>' +
-      (res ? '<div class="res">' + esc(res) + '</div>' : '') + '</header>' +
-      '<div class="rv-main"><section class="rv-map" aria-label="Track map"><div class="map-host"></div></section>' +
-      '<section class="rv-right">' + (noLap ? R.noLap(j) : race ? R.story(race) : R.cardsHtml(cards, j.note)) + '</section></div>' +
+      (res.length ? '<div class="res">' + res.map(x => '<span class="r-' + esc(x.k) + '">' + esc(x.t) + '</span>').join('') + '</div>' : '') + '</header>' +
+      '<div class="rv-main"><section class="rv-map" aria-label="Track map"><div class="map-host"></div>' + R.mapKey(j, noLap) + '</section>' +
+      '<section class="rv-right">' + (noLap ? R.noLap() : race ? R.story(race, s.result) : R.cardsHtml(cards, j)) + '</section></div>' +
       (noLap ? '' :
-        '<footer class="rv-bottom"><div class="plan-box">' + (j.plan ? '<p class="plan">' + esc(planShort(j.plan, top)) + '</p>' : '') +
+        '<footer class="rv-bottom"><div class="plan-box">' + (plan.length ? '<p class="plan">' + plan.map((t, i) => '<span class="' + (i === 0 ? 'pl-k' : i === plan.length - 1 && /^\d/.test(t) ? 'pl-v' : 'pl-t') + '">' + esc(t) + '</span>').join(' ') + '</p>' : '') +
         '<p class="ref">' + esc(refLine(s.ref, F)) + '</p></div><div class="acts">' +
-        '<button type="button" class="btn more">More data</button>' +
-        (showN != null ? '<button type="button" class="btn gold show" data-n="' + esc(showN) + '">Show me</button>' : '') +
-        R.watchBtn('watch', watchClip, main ? cornerName(main.corner) + DOT + secs(main.lost) : '') + '</div></footer>') +
+        '<button type="button" class="btn laps">Laps</button>' +
+        (subjN != null ? '<button type="button" class="btn gold show" data-n="' + esc(subjN) + '">Show ' + esc(cornerName({ label: subj.corner.label, n: subjN })) + '</button>' : '') +
+        R.watchBtn('watch', subjClip, subj ? cornerName(subj.corner) + DOT + secs(subj.lost) : '') + '</div></footer>') +
       '<section class="rv-progress" hidden></section>';
-    // presses: SHOW ME, a card (that corner on screen 2), WATCH, a race corner's WATCH, MORE DATA
+    // presses: SHOW, a card or a race corner (that corner on screen 2), WATCH, LAPS (screen 2 at the whole lap)
     box.querySelectorAll('[data-n]').forEach(b => b.addEventListener('click', e => { if (!e.target.closest('.cr-watch')) R.showMe(+b.dataset.n); }));
     box.querySelectorAll('.watch, .cr-watch').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); R.watch(b); }));
-    const more = R.$('.more'); if (more) more.addEventListener('click', () => R.ctx.go('review', { screen: 'more', at: s.id, id: s.id }));
+    const lp = R.$('.acts .laps'); if (lp) lp.addEventListener('click', () => { if (!R.stale) R.ctx.go('review', { screen: 'laps', id: s.id, at: s.id }); });
     document.body.classList.toggle('page-bar', !!R.$('.rv-bottom'));    // the shell's banner then sits above the plan and its buttons
     if (R.stale) box.querySelectorAll('button').forEach(b => { b.disabled = true; });   // the last answer, greyed: nothing to press until Paddock is back
     R.mountMap(j.map, race);
     if (!race && !noLap && !R.stale) R.mountProgress(j, cards);
   },
   line(t) { return '<div class="rv-line"><p>' + esc(t) + '</p></div>'; },
+  // WATCH only where there is a clip (3.2: no dead buttons); the caller keeps the slot when a row must stay aligned
   watchBtn(cls, clip, what) {
-    if (!clip) return '<button type="button" class="btn ' + cls + '" disabled>Watch<span class="no">no clip</span></button>';
+    if (!clip) return '';
     return '<button type="button" class="btn ' + cls + '" data-clip="' + esc(clip.id) + '" data-at="' + (+clip.at || 0) + '" data-what="' + esc(what) + '">Watch</button>';
   },
-  card(c, tag, ref) {
+  // the map's key (3.10): what green and red mean, and the start / finish line
+  mapKey(j, noLap) {
+    const coloured = !noLap && j.map && j.map.gain && j.map.gain.length;
+    return '<div class="map-key">' + (coloured ? '<span class="mk-i gain"><i></i>GAIN</span><span class="mk-i loss"><i></i>LOSS</span>' : '') +
+      '<span class="mk-i sf"><i></i>S/F</span></div>';
+  },
+  card(c, tag) {
+    const tip = tipShort(c), sample = sampleShort(c);
     return '<article class="card" data-n="' + esc(c.corner.n) + '" data-rank="' + esc(c.rank || '') + '">' +
       '<div class="c-text"><div class="c-head"><span class="mk">' + esc(c.rank || '') + '</span><span class="c-name">' + esc(cornerName(c.corner)) + '</span>' +
-      (tag ? '<span class="c-tag">' + esc(tag) + '</span>' : c.corner.detected ? '<span class="c-tag">detected</span>' : '') + '</div>' +
-      '<p class="c-what">' + esc(whatShort(c) + (tag && ref ? DOT + ref : '')) + '</p>' +
-      (tipShort(c) ? '<p class="c-try"><span class="try">Try</span> ' + esc(tipShort(c)) + '</p>' : '') + '</div>' +
-      '<div class="c-num"><span class="lost">' + esc(secs(c.lost)) + '</span><span class="c-sample">' + esc(c.sample || '') + '</span></div></article>';
+      (tag ? '<span class="c-tag">' + esc(tag) + '</span>' : c.corner.detected ? '<span class="c-tag">DETECTED</span>' : '') + '</div>' +
+      '<p class="c-what">' + esc(whatShort(c)) + '</p>' +
+      (tip ? '<p class="c-try"><span class="try">TRY</span> <span class="tip">' + esc(tip) + '</span></p>' : '') + '</div>' +
+      '<div class="c-num"><span class="lost">' + esc(secs(c.lost)) + '</span><span class="c-sample">' + esc(sample) + '</span></div></article>';
   },
-  cardsHtml(cards, note) {
-    return (note ? '<p class="note">' + esc(note) + '</p>' : '') +
-      (cards.length ? '<div class="cards">' + cards.map(c => R.card(c)).join('') + '</div>' : note ? '' : '<p class="note">No corner lost time</p>');
+  cardsHtml(cards, j) {
+    const note = noteLabel(j.noteCode, j.session && j.session.clean);
+    return '<span class="lbl">TIME LOST</span>' + (note ? '<p class="note">' + esc(note) + '</p>' : '') +
+      (cards.length ? '<div class="cards">' + cards.map(c => R.card(c)).join('') + '</div>' : note ? '' : '<p class="note">NO TIME LOST</p>');
   },
-  noLap(j) {
-    return '<div class="nolap"><p class="big">' + esc(j.note || 'No full lap yet') + '</p>' +
-      '<p class="say">Corners show after one full lap</p>' +
-      '<button type="button" class="btn gold more">More data</button></div>';
+  noLap() {
+    return '<div class="nolap"><p class="big">NO FULL LAP</p><p class="say">CORNERS AFTER 1 LAP</p></div>';
   },
-  // the clean-air card says which lap it is measured against: "best lap 11" / "best here"
-  bestRef() {
-    const ref = R.j && R.j.session && R.j.session.ref;
-    return !ref ? '' : ref.kind === 'ever' ? 'best here' : num(ref.lap) ? 'best lap ' + ref.lap : '';
-  },
-  // the race story (PLAN 4.4): position by lap, pace against the field, the three costliest corners with their clips, one clean-air card
-  story(r) {
-    const pos = (r.positions || []).filter(p => p > 0);
-    const corners = (r.corners || []).slice(0, 3);
+  // the race story (PLAN 4.4): position by lap from the grid, pace against the field, the three costliest corners with their clips, one clean-air card
+  story(r, result) {
+    const pos = (r.positions || []).filter(p => p > 0), F = R.ctx.Fmt;
+    const grid = result && result.start > 0 ? result.start : null;
+    const corners = (r.corners || []).slice(0, 3), pace = pacePairs(r.pace, F);
     return '<div class="story">' +
-      (pos.length ? '<div class="st-pos"><span class="lbl">Position by lap</span>' + R.posChart(pos) + '</div>' : '') +
-      (paceLine(r.pace) ? '<p class="pace">' + esc(paceLine(r.pace)) + '</p>' : '') +
-      (corners.length ? '<div class="costly"><span class="lbl">Where the race lost time</span>' + corners.map((c, i) =>
+      (pos.length ? '<div class="st-pos"><span class="lbl">POSITION</span>' + R.posChart(pos, grid) + '</div>' : '') +
+      (pace ? '<p class="pace">' + pace.pairs.map(p => pair(p[0], p[1])).join('') +
+        (pace.d != null ? '<span class="pd ' + (pace.d > 0.0005 ? 'loss' : pace.d < -0.0005 ? 'gain' : '') + '">' + esc(F.delta(pace.d)) + '</span>' : '') + '</p>' : '') +
+      (corners.length ? '<div class="costly"><span class="lbl">TIME LOST</span>' + corners.map((c, i) =>
         '<div class="cr" data-n="' + esc(c.n) + '"><span class="mk">' + (i + 1) + '</span><span class="c-name">' + esc(cornerName(c)) + '</span>' +
-        '<span class="cr-lost">' + esc(secs(c.lost)) + '</span>' + R.watchBtn('cr-watch', c.clip, cornerName(c) + DOT + secs(c.lost)) + '</div>').join('') + '</div>' : '') +
-      (r.cleanAir ? '<div class="cards">' + R.card(Object.assign({}, r.cleanAir, { rank: '' }), 'clean-air lap', R.bestRef()) + '</div>' : '') +
+        '<span class="cr-lost">' + esc(secs(c.lost)) + '</span><span class="cr-slot">' + R.watchBtn('cr-watch', c.clip, cornerName(c) + DOT + secs(c.lost)) + '</span></div>').join('') + '</div>' : '') +
+      (r.cleanAir ? '<div class="cards">' + R.card(Object.assign({}, r.cleanAir, { rank: '' }), 'CLEAN AIR') + '</div>' : '') +
       '</div>';
   },
-  // plain SVG, no library: P1 at the top, one point per lap, the first and last place written beside the line
-  posChart(pos) {
+  // plain SVG, no library: P1 at the top; point 0 is the grid slot (START), then one point per lap; a label at every distinct place
+  posChart(laps, grid) {
+    const pos = grid ? [grid].concat(laps) : laps.slice();
     const W = 872, H = 150, padL = 72, padR = 72, padT = 16, padB = 16;
     const lo = Math.min.apply(null, pos), hi = Math.max.apply(null, pos), span = Math.max(1, hi - lo);
     const x = i => pos.length === 1 ? (padL + W - padR) / 2 : padL + i * (W - padL - padR) / (pos.length - 1);
     const y = p => padT + (p - lo) / span * (H - padT - padB);
     const pts = pos.map((p, i) => x(i).toFixed(1) + ',' + y(p).toFixed(1)).join(' ');
+    // the y labels: every place the line visits, top down, dropping one that would touch the label above it
+    const places = pos.slice().sort((a, b) => a - b).filter((p, i, a) => i === 0 || p !== a[i - 1]);
+    let lastY = -1e9; const ys = [];
+    places.forEach((p, i) => { const yy = y(p); if (yy - lastY >= 26 || i === places.length - 1 && !ys.length) { ys.push(p); lastY = yy; } });
+    if (ys.indexOf(hi) < 0 && ys.length) { ys[ys.length - 1] = hi; }
     return '<div class="pos-wrap"><svg class="pos" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" aria-label="Position by lap">' +
-      '<polyline class="ln" points="' + pts + '"/>' + pos.map((p, i) => '<circle class="pt" data-lap="' + (i + 1) + '" data-p="' + p + '" cx="' + x(i).toFixed(1) + '" cy="' + y(p).toFixed(1) + '" r="6"/>').join('') +
-      '</svg><span class="p0" style="top:' + (y(pos[0]) - 16).toFixed(0) + 'px">P' + pos[0] + '</span>' +
-      '<span class="p1" style="top:' + (y(pos[pos.length - 1]) - 16).toFixed(0) + 'px">P' + pos[pos.length - 1] + '</span></div>' +
-      '<div class="pos-x"><span style="left:' + x(0).toFixed(0) + 'px">Lap 1</span>' +
-      (pos.length > 1 ? '<span style="left:' + x(pos.length - 1).toFixed(0) + 'px">Lap ' + pos.length + '</span>' : '') + '</div>';
+      '<polyline class="ln" points="' + pts + '"/>' + pos.map((p, i) => '<circle class="pt' + (grid && i === 0 ? ' grid' : '') + '" data-lap="' + (grid ? i : i + 1) + '" data-p="' + p + '" cx="' + x(i).toFixed(1) + '" cy="' + y(p).toFixed(1) + '" r="6"/>').join('') +
+      '</svg>' + ys.map(p => '<span class="yl" style="top:' + (y(p) - 16).toFixed(0) + 'px">P' + p + '</span>').join('') + '</div>' +
+      '<div class="pos-x"><span style="left:' + x(0).toFixed(0) + 'px">' + (grid ? 'START' : 'LAP 1') + '</span>' +
+      (pos.length > 1 ? '<span style="left:' + x(pos.length - 1).toFixed(0) + 'px">LAP ' + laps.length + '</span>' : '') + '</div>';
   },
 
   showMe(n) {
@@ -265,23 +286,23 @@ const R = {
     R.ctx.go('review', { screen: 'laps', corner: n, id: s.id, at: s.id });      // at: the session, so screen 2 opens this drive
   },
 
-  // ---- the map (W4-2's lib/map.js): coloured by where time went, the corners of the cards marked 1, 2, 3 ----
+  // ---- the map (W4-2's lib/map.js): coloured by where time went, the corners of the cards marked 1, 2, 3; top-left in its half ----
   async mountMap(m, race) {
-    const host = R.$('.map-host'); if (!host || !m) { if (host) host.innerHTML = '<p class="no-map">Map not available</p>'; return; }
+    const host = R.$('.map-host'); if (!host || !m) { if (host) host.innerHTML = '<p class="no-map">NO MAP</p>'; return; }
     const gen = R.gen;
     let M = null;
     try { const mod = await import('../lib/map.js'); M = mod.Map || mod.TrackMap || mod.default || null; } catch (e) { M = null; }
     if (gen !== R.gen || !R.el || R.$('.map-host') !== host) return;
-    if (!M || !M.mount) { host.innerHTML = '<p class="no-map">Map not available</p>'; return; }
+    if (!M || !M.mount) { host.innerHTML = '<p class="no-map">NO MAP</p>'; return; }
     try {
       const r = host.getBoundingClientRect();
-      let inst = M.mount(host, { key: m.key, id: m.id, size: Math.floor(Math.min(r.width, r.height)) });
+      let inst = M.mount(host, { key: m.key, id: m.id, size: Math.floor(Math.min(r.width, r.height)) || 640 });
       if (inst && typeof inst.then === 'function') inst = await inst;
       const api = inst && typeof inst.colour === 'function' ? inst : M;
       R.map = api; R.mapMod = M;
       if (m.gain && m.gain.length && api.colour) api.colour(m.gain);
       if (m.marks && m.marks.length && api.marks) api.marks(m.marks);
-    } catch (e) { console.error(e); host.innerHTML = '<p class="no-map">Map not available</p>'; R.map = null; }
+    } catch (e) { console.error(e); host.innerHTML = '<p class="no-map">NO MAP</p>'; R.map = null; }
   },
   dropMap() {
     const a = R.map, M = R.mapMod; R.map = null; R.mapMod = null;
@@ -307,18 +328,18 @@ const R = {
   // ---- screens 2 and 3: their own modules, by name ----
   async mountSub(screen, o) {
     const el = R.el;
-    el.innerHTML = '<div class="rv-sub"></div>';
+    el.innerHTML = '<div class="rv rv-sub"></div>';
     const host = el.querySelector('.rv-sub'), gen = R.gen;
     let mod = null;
     try { const m = await import(SUB[screen]); mod = m.default && m.default.mount ? m.default : m.mount ? m : null; } catch (e) { mod = null; }
     if (gen !== R.gen || R.el !== el) return;
-    if (!mod) { host.innerHTML = R.line('Coming with the next update.'); return; }
+    if (!mod) { host.innerHTML = R.line('NOT AVAILABLE'); return; }
     try { mod.mount(host, R.ctx, o); R.sub = mod; }
-    catch (e) { console.error(e); host.innerHTML = R.line('Did not open' + DOT + 'press REVIEW'); }
+    catch (e) { console.error(e); host.innerHTML = R.line('DID NOT OPEN'); }
   },
 
   // ---- WATCH: his own video of that corner, 10 s from the corner. clip.id is the recorder's one-lap clip (served by /vault/video),
-  //      clip.at counts from the start of that clip; a clip that will not play says so in one line ----
+  //      clip.at counts from the start of that clip; a clip that will not play says so in one label ----
   watch(b) {
     if (!b || b.disabled || !b.dataset.clip || !R.el) return;
     R.closeWatch();
@@ -332,7 +353,7 @@ const R = {
     // the clip ends by itself after CLIP_SECONDS (the video's own clock, no timer)
     v.addEventListener('timeupdate', () => { if (v.currentTime >= at + CLIP_SECONDS) v.pause(); });
     v.addEventListener('loadedmetadata', play, { once: true });
-    v.addEventListener('error', () => { const n = document.createElement('p'); n.className = 'w-none'; n.textContent = 'No video of this corner'; v.replaceWith(n); w.querySelector('.replay').disabled = true; }, { once: true });
+    v.addEventListener('error', () => { const n = document.createElement('p'); n.className = 'w-none'; n.textContent = 'NO VIDEO'; v.replaceWith(n); w.querySelector('.replay').disabled = true; }, { once: true });
     w.querySelector('.replay').addEventListener('click', play);
     w.querySelector('.close').addEventListener('click', () => R.closeWatch());
     v.src = src;

@@ -1,98 +1,125 @@
-/* REVIEW, screen 1: the card (W4-3, docs/rework/PLAN.md 4.4). Colours and sizes from design.css only; nothing under 24 px.
-   The page area is 1920 x 992 under the shell's header. Rows: the top line, the map (left half) and the cards (right half), the plan
-   with SHOW ME and WATCH, then the progress band (W4-6) when it has something. SHOW ME is the one gold fill; the seconds on the cards
-   are the only gold words. */
+/* REVIEW, screen 1: the card (W4-3, docs/rework/PLAN.md 4.4; W2 polish, critique-pages section 3). Colours and sizes from design.css
+   only; nothing under 24 px (a seat page). The page area is 1920 x 992 under the shell's header. Rows: the top line (where, what, the
+   result row), the map (left half, top-left, its key under it) and the cards or the race story (right half), the plan bar with LAPS,
+   SHOW TURN n and WATCH, then the progress band (W4-6). SHOW is the one gold fill; nothing else on the page is gold.
+   Every selector starts with .rv, the page root (PLAN 7 decision 11: no rule here may reach another page). */
 .rv { position: absolute; inset: 0; padding: 24px 64px 24px; display: flex; flex-direction: column; gap: 24px; }
 .rv.stale { opacity: .45; }
+.rv.rv-sub { padding: 0; display: block; }
 
-/* the top line: where, what, when; the result of a race on the right */
-.rv-top { flex: none; display: flex; align-items: baseline; gap: 32px; min-height: 48px; }
-.rv-top .what { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 24px; white-space: nowrap; overflow: hidden; }
-.rv-top .trk { font-size: var(--t-read); line-height: 1.2; overflow: hidden; text-overflow: ellipsis; }
-.rv-top .cfg { margin-left: 16px; color: var(--muted); }
-.rv-top .sub { font-size: var(--t-body); color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
-.rv-top .res { flex: none; font-size: var(--t-read); line-height: 1.2; white-space: nowrap; }
+/* the top line: where, what, when; the result row on the right, the first thing read (3.3) */
+.rv .rv-top { flex: none; display: flex; align-items: baseline; gap: 32px; min-height: 58px; }
+.rv .rv-top .what { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 20px; white-space: nowrap; overflow: hidden; }
+.rv .rv-top .trk { font-size: var(--t-read); line-height: 1.2; overflow: hidden; text-overflow: ellipsis; }
+.rv .rv-top .cfg { font-size: var(--t-body); letter-spacing: var(--track); color: var(--ink-3); }
+.rv .rv-top .sub { font-size: var(--t-body); color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; }
+.rv .rv-top .res { flex: none; display: flex; align-items: baseline; gap: 16px; font-size: var(--t-banner); line-height: 1.2; white-space: nowrap; }
+.rv .res .r-p { font-weight: 600; color: var(--ink); }
+.rv .res .r-of { margin-left: -12px; color: var(--ink-2); }
+.rv .res .r-gain { color: var(--gain); }
+.rv .res .r-loss { color: var(--loss); }
+.rv .res .r-held { color: var(--ink-3); }
+.rv .res .r-inc, .rv .res .r-ir { font-size: var(--t-read); color: var(--ink-2); }
 
-/* the map left, the cards right */
-.rv-main { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 48px; }
-.rv-map { min-height: 0; display: flex; align-items: center; justify-content: center; }
-.rv-map .map-host { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
-.rv-map .map-host canvas, .rv-map .map-host svg { max-width: 100%; max-height: 100%; }
-.rv-map .no-map { margin: 0; font-size: var(--t-body); color: var(--dim); }
-.rv-right { min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 16px; }
+/* the map left (top-left, so its key fits under it), the cards right */
+.rv .rv-main { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 48px; }
+.rv .rv-map { min-height: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 16px; }
+.rv .rv-map .map-host { flex: 1; min-height: 0; width: 100%; display: flex; align-items: flex-start; justify-content: flex-start; }
+.rv .rv-map .map-host canvas, .rv .rv-map .map-host svg { max-width: 100%; max-height: 100%; }
+.rv .rv-map .no-map { margin: 0; font-size: var(--t-body); letter-spacing: var(--track); color: var(--ink-3); }
+.rv .map-key { flex: none; display: flex; align-items: center; gap: 32px; font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); color: var(--ink-3); }
+.rv .map-key .mk-i { display: inline-flex; align-items: center; gap: 10px; }
+.rv .map-key i { display: inline-block; width: 32px; height: 6px; border-radius: 3px; background: var(--ink-3); }
+.rv .map-key .gain i { background: var(--gain); }
+.rv .map-key .loss i { background: var(--loss); }
+.rv .map-key .sf i { width: 4px; height: 24px; border-radius: 0; background: var(--ink); }
+.rv .rv-right { min-height: 0; display: flex; flex-direction: column; justify-content: flex-start; gap: 16px; }
+.rv .lbl { display: block; font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); color: var(--ink-3); }
 
-/* a card: four lines (corner, what happened, the seconds, try this) and the sample under the seconds */
-.cards { display: flex; flex-direction: column; gap: 16px; }
-.card { display: grid; grid-template-columns: 1fr auto; gap: 24px; align-items: center; padding: 20px 24px; border: 2px solid var(--line);
+/* a card: the corner, what happened, the one tip, the seconds and how many laps they speak for (3.7) */
+.rv .cards { display: flex; flex-direction: column; gap: 16px; }
+.rv .card { display: grid; grid-template-columns: 1fr auto; gap: 24px; align-items: center; padding: 20px 24px; border: 2px solid var(--line);
   border-radius: 6px; background: var(--panel); cursor: pointer; transition: border-color var(--fast) var(--ease); }
-.card:hover { border-color: var(--ink); }
-.c-text { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-.c-head { display: flex; align-items: center; gap: 16px; }
-.mk { flex: none; width: 44px; height: 44px; border: 2px solid var(--ink); border-radius: 50%; display: inline-flex; align-items: center;
+.rv .card:hover { border-color: var(--ink); }
+.rv .c-text { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.rv .c-head { display: flex; align-items: center; gap: 16px; }
+.rv .mk { flex: none; width: 44px; height: 44px; border: 2px solid var(--ink); border-radius: 50%; display: inline-flex; align-items: center;
   justify-content: center; font-size: var(--t-body); font-weight: 600; line-height: 1; }
-.mk:empty { display: none; }
-.c-name { font-size: var(--t-read); line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.c-tag { font-size: var(--t-body); color: var(--muted); letter-spacing: var(--track); text-transform: uppercase; white-space: nowrap; }
-.c-what, .c-try { margin: 0; font-size: var(--t-body); line-height: 1.3; }
-.c-try { color: var(--muted); }
-.c-try .try { color: var(--ink); font-weight: 600; }
-.c-num { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; text-align: right; }
-.lost { font-size: var(--t-title); line-height: 1; color: var(--gold); white-space: nowrap; }
-.c-sample { font-size: var(--t-body); color: var(--muted); white-space: nowrap; }
-.note { margin: 0; font-size: var(--t-body); line-height: 1.3; color: var(--muted); }
+.rv .mk:empty { display: none; }
+.rv .c-name { font-size: var(--t-read); line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rv .c-tag { font-size: var(--t-body); font-weight: 600; color: var(--ink-3); letter-spacing: var(--track); white-space: nowrap; }
+.rv .c-what, .rv .c-try { margin: 0; font-size: var(--t-body); line-height: 1.3; letter-spacing: var(--track); }
+.rv .c-what { color: var(--ink); font-weight: 600; }
+.rv .c-try { color: var(--ink-2); display: flex; gap: 12px; }
+.rv .c-try .try { color: var(--ink-3); font-weight: 600; }
+.rv .c-num { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; text-align: right; }
+.rv .lost { font-size: var(--t-read); line-height: 1.1; color: var(--ink); white-space: nowrap; }
+.rv .c-sample { font-size: var(--t-body); letter-spacing: var(--track); color: var(--ink-3); white-space: nowrap; }
+.rv .note { margin: 0; font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); line-height: 1.3; color: var(--ink-3); }
 
 /* the race story */
-.story { display: flex; flex-direction: column; gap: 16px; }
-.story .lbl { display: block; margin-bottom: 8px; font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; color: var(--muted); }
-.pos-wrap { position: relative; width: 872px; height: 150px; }
-.pos { display: block; overflow: visible; }
-.pos .ln { fill: none; stroke: var(--ink); stroke-width: 3; stroke-linejoin: round; }
-.pos .pt { fill: var(--bg); stroke: var(--ink); stroke-width: 3; }
-.pos-wrap .p0, .pos-wrap .p1 { position: absolute; font-size: var(--t-body); line-height: 32px; }
-.pos-wrap .p0 { left: 0; } .pos-wrap .p1 { right: 0; }
-.pos-x { position: relative; width: 872px; height: 32px; font-size: var(--t-body); line-height: 32px; color: var(--muted); }
-.pos-x span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
-.pace { margin: 0; font-size: var(--t-read); line-height: 1.2; }
-.costly { display: flex; flex-direction: column; gap: 8px; }
-.cr { display: flex; align-items: center; gap: 16px; min-height: 64px; cursor: pointer; }
-.cr .c-name { flex: 1; }
-.cr-lost { font-size: var(--t-read); white-space: nowrap; }
-.btn .no { margin-left: 12px; font-weight: 400; letter-spacing: 0; text-transform: none; }
+.rv .story { display: flex; flex-direction: column; gap: 16px; }
+.rv .story .lbl { margin-bottom: 8px; }
+.rv .pos-wrap { position: relative; width: 872px; height: 150px; }
+.rv .pos { display: block; overflow: visible; }
+.rv .pos .ln { fill: none; stroke: var(--ink); stroke-width: 3; stroke-linejoin: round; }
+.rv .pos .pt { fill: var(--bg); stroke: var(--ink); stroke-width: 3; }
+.rv .pos .pt.grid { fill: var(--ink-3); stroke: var(--ink-3); }
+.rv .pos-wrap .yl { position: absolute; left: 0; font-size: var(--t-body); line-height: 32px; color: var(--ink-3); }
+.rv .pos-x { position: relative; width: 872px; height: 32px; font-size: var(--t-body); line-height: 32px; letter-spacing: var(--track); color: var(--ink-3); }
+.rv .pos-x span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
+/* stat pairs (3.4): a caps label, then its number */
+.rv .pace { margin: 0; display: flex; align-items: baseline; gap: 40px; }
+.rv .sp { display: inline-flex; align-items: baseline; gap: 12px; }
+.rv .sp .k { font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); color: var(--ink-3); }
+.rv .sp .v { font-size: var(--t-read); color: var(--ink); }
+.rv .pd { font-size: var(--t-read); color: var(--ink); }
+.rv .pd.loss { color: var(--loss); }
+.rv .pd.gain { color: var(--gain); }
+.rv .costly { display: flex; flex-direction: column; gap: 8px; }
+.rv .cr { display: flex; align-items: center; gap: 16px; min-height: 64px; cursor: pointer; }
+.rv .cr .c-name { flex: 1; }
+.rv .cr-lost { font-size: var(--t-read); white-space: nowrap; }
+/* a fixed slot for WATCH, so the numbers line up whether a corner has a clip or not (3.2) */
+.rv .cr-slot { flex: none; width: 200px; display: flex; justify-content: flex-end; }
+.rv .cr-slot .btn { width: 100%; }
 
-/* no full lap: one sentence and the one way on */
-.nolap { display: flex; flex-direction: column; align-items: flex-start; gap: 24px; }
-.nolap .big { margin: 0; font-size: var(--t-title); line-height: 1.1; }
-.nolap .say { margin: 0; font-size: var(--t-read); line-height: 1.25; color: var(--muted); }
+/* no full lap: one label and nothing to press (the doors and Esc remain) */
+.rv .nolap { display: flex; flex-direction: column; align-items: flex-start; gap: 24px; padding-top: 160px; }
+.rv .nolap .big { margin: 0; font-size: var(--t-title); line-height: 1.1; letter-spacing: var(--track); }
+.rv .nolap .say { margin: 0; font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); color: var(--ink-3); }
 
-/* working, offline: one line */
-.rv-line { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
-.rv-line p { margin: 0; font-size: var(--t-read); color: var(--muted); }
+/* working, offline: one label */
+.rv .rv-line { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+.rv .rv-line p { margin: 0; font-size: var(--t-read); letter-spacing: var(--track); color: var(--ink-3); }
 
-/* the plan and the two buttons */
-.rv-bottom { flex: none; display: flex; align-items: center; gap: 32px; padding-top: 20px; border-top: 2px solid var(--line); }
-.plan-box { flex: 1; min-width: 0; }
-.plan { margin: 0 0 8px; font-size: var(--t-read); line-height: 1.2; }
-.ref { margin: 0; font-size: var(--t-body); color: var(--muted); }
-.acts { flex: none; display: flex; gap: 16px; }
-.acts .btn { min-width: 200px; }
-.rv-progress { flex: none; }
+/* the plan bar and its buttons: one subject for the line, SHOW and WATCH (3.1) */
+.rv .rv-bottom { flex: none; display: flex; align-items: center; gap: 32px; padding-top: 20px; border-top: 2px solid var(--line); }
+.rv .plan-box { flex: 1; min-width: 0; }
+.rv .plan { margin: 0 0 8px; display: flex; align-items: baseline; gap: 24px; font-size: var(--t-read); line-height: 1.2; white-space: nowrap; overflow: hidden; }
+.rv .plan .pl-k { font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); color: var(--ink-3); }
+.rv .plan .pl-t { text-transform: uppercase; letter-spacing: var(--track); }
+.rv .plan .pl-v { color: var(--ink); }
+.rv .ref { margin: 0; font-size: var(--t-body); letter-spacing: var(--track); color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rv .acts { flex: none; display: flex; gap: 16px; }
+.rv .acts .btn { min-width: 200px; }
+.rv .rv-progress { flex: none; }
 /* with the progress band (W4-6, about 280 px) the right half has about 410 px: the cards close up (same lines, same sizes, less air) */
 .rv.has-prog { gap: 16px; padding-top: 16px; padding-bottom: 16px; }
+.rv.has-prog .rv-right { gap: 8px; }
 .rv.has-prog .cards { gap: 8px; }
-.rv.has-prog .card { padding: 8px 20px; }
+.rv.has-prog .card { padding: 6px 20px; }
 .rv.has-prog .c-text { gap: 0; }
 .rv.has-prog .c-head { gap: 12px; }
 .rv.has-prog .mk { width: 36px; height: 36px; }
 .rv.has-prog .c-name { line-height: 1.1; }
 .rv.has-prog .c-what, .rv.has-prog .c-try { line-height: 1.25; }
 .rv.has-prog .rv-bottom { padding-top: 12px; }
+.rv.has-prog .rv-map { gap: 8px; }
 
 /* WATCH: the clip over the page; Esc or CLOSE puts it away */
-.rv-watch { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; background: var(--bg); }
-.rv-watch video { width: 1440px; height: 810px; max-height: calc(100% - 200px); background: var(--panel); }
-.rv-watch .w-cap { font-size: var(--t-read); }
-.rv-watch .w-none { margin: 0; font-size: var(--t-read); color: var(--muted); }
-.rv-watch .w-acts { display: flex; gap: 16px; }
-
-/* screens 2 and 3 (W4-4, W4-5) mount in here */
-.rv-sub { position: absolute; inset: 0; }
+.rv .rv-watch { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; background: var(--bg); }
+.rv .rv-watch video { width: 1440px; height: 810px; max-height: calc(100% - 200px); background: var(--panel); }
+.rv .rv-watch .w-cap { font-size: var(--t-read); }
+.rv .rv-watch .w-none { margin: 0; font-size: var(--t-read); letter-spacing: var(--track); color: var(--ink-3); }
+.rv .rv-watch .w-acts { display: flex; gap: 16px; }

@@ -113,5 +113,26 @@ $sample = 'p { color: #abc; font-size: 18px; } q { background: rgba(1,2,3,.5); }
 if ([regex]::Matches($sample, $colorRx).Count -ge 2) { Ok 'sample with #abc and rgba( is caught' } else { Bad 'colour lint missed the sample' }
 if ((Min-Px $sample 24 'x').Count -eq 1 -and (Min-Px 'a { font-size: 1.25rem }' 24 'x').Count -eq 1 -and (Min-Px 'a { font-size: var(--t-label) }' 24 'x').Count -eq 1 -and (Min-Px 'a { font-size: var(--t-body) }' 24 'x').Count -eq 0) { Ok 'small sizes in px, rem and tokens are caught' } else { Bad 'size lint missed a case' }
 
+# 5. page css scoped to its page (PLAN 7 decision 11, critique-pages 0.1): every selector of a page's css starts with the page's root
+#    class, so no rule reaches another page (review.css's bare .card once restyled the RACES cards after a REVIEW visit).
+#    ADD A PAGE HERE when its builder scopes it: file -> its root classes (W2 did REVIEW's four files).
+$scoped = [ordered]@{
+  'dash/www/app/pages/review.css' = @('rv'); 'dash/www/app/pages/review-laps.css' = @('rl')
+  'dash/www/app/pages/review-progress.css' = @('rprog'); 'dash/www/app/pages/review-more.css' = @('rm')
+}
+function Unscoped([string]$css, [string[]]$roots) {
+  $t = [regex]::Replace((Strip-Comments $css '.css'), '@media[^{]*\{', '')
+  $rx = '^\.(' + (($roots | ForEach-Object { [regex]::Escape($_) }) -join '|') + ')(?![\w-])'
+  $bad = @()
+  foreach ($m in [regex]::Matches($t, '([^{}]+)\{')) { foreach ($s in $m.Groups[1].Value.Split(',')) { $s = $s.Trim(); if ($s -and $s -notmatch $rx) { $bad += $s } } }
+  return $bad
+}
+Assert-RigFree -Where '5. page css scoped'
+foreach ($rel in $scoped.Keys) {
+  $b = @(Unscoped (Read-Rel $rel) $scoped[$rel])
+  if ($b.Count) { Bad "$rel has selectors outside its page root .$($scoped[$rel] -join ' / .'): $(($b | Select-Object -First 6) -join ' | ')" } else { Ok "$rel`: every selector starts with .$($scoped[$rel] -join ' / .')" }
+}
+if (@(Unscoped '.card { a: b } .rv .x, .rv-top { c: d } @media (x) { .rv .y { e: f } .z { g: h } }' @('rv')).Count -eq 3) { Ok 'the scope lint bites (.card, .rv-top and .z in a @media are caught; .rv .x and .rv .y pass)' } else { Bad 'the scope lint missed a case' }
+
 "$pass passed, $fail failed."
 if ($fail -gt 0 -or $pass -eq 0) { exit 1 }

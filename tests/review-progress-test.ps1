@@ -68,21 +68,21 @@ window.__run = async () => {
   const xl = qa('.xlab').map(e => e.textContent);
   ok('1. dates under the axis: first and last ("6 Nov", "13 Nov"), none on top of each other', xl[0] === '6 Nov' && xl[xl.length - 1] === '13 Nov' && xl.length >= 3, xl.join(','));
   ok('1. the lap times at the left are real laps (1:33 .. 1:36)', qa('.ylab').every(e => /^1:3[3-6]\.\d{3}$/.test(e.textContent)), qa('.ylab').map(e => e.textContent).join(','));
-  ok('1. the one-line summary: best lap 1:35.106, 0.798 s quicker than on 6 Nov', /Best lap 1:35\.106/.test(txt('.rp-sum')) && txt('.rp-sum').indexOf(String.fromCharCode(0x2212) + '0.798 s') > 0 && /since 6 Nov/.test(txt('.rp-sum')), txt('.rp-sum'));
-  ok('1. the title names the place and the car', txt('.rp-title') === 'Progress at Road Atlanta in the GR86', txt('.rp-title'));
+  ok('1. the summary as stat pairs (W2): BEST 1:35.106, −0.798 (thousandths, no unit), SINCE 6 NOV', /BEST 1:35\.106/.test(txt('.rp-sum')) && txt('.rp-sum').indexOf(String.fromCharCode(0x2212) + '0.798') > 0 && !/ s\b/.test(txt('.rp-sum')) && /SINCE 6 NOV/.test(txt('.rp-sum')), txt('.rp-sum'));
+  ok('1. the title is one label, PROGRESS (the car and the track are on REVIEW\'s top line)', txt('.rp-title') === 'PROGRESS', txt('.rp-title'));
 
   // 2. the corner trend
   const tl = trendLines();
-  ok('2. only this review\'s three corners, in the card order (T10b is not one of them)', tl.length === 3 && /^Turn 5:/.test(tl[0]) && /^Turn 8:/.test(tl[1]) && /^Turn 1:/.test(tl[2]), tl.join(' | '));
-  ok('2. "Turn 5: lost 0.31 -> 0.22 -> 0.12 s over three sessions"', tl[0] === 'Turn 5: lost 0.31' + ARROW + '0.22' + ARROW + '0.12 s over three sessions', tl[0]);
+  ok('2. only the three corners of this review, in the card order (T10b is not one of them)', tl.length === 3 && /^Turn 5 /.test(tl[0]) && /^Turn 8 /.test(tl[1]) && /^Turn 1 /.test(tl[2]), tl.join(' | '));
+  ok('2. "Turn 5 0.310 -> 0.220 -> 0.120": the corner, then its seconds lost per session in thousandths (W2: no sentence)', tl[0] === 'Turn 5 0.310' + ARROW + '0.220' + ARROW + '0.120', tl[0]);
   const t = qa('.trend');
   ok('2. a corner that falls is gain-coloured, one that rises is loss-coloured, a flat one is plain', getComputedStyle(t[0]).color === GAIN && getComputedStyle(t[1]).color === LOSS && getComputedStyle(t[2]).color === INK, [0, 1, 2].map(i => getComputedStyle(t[i]).color).join(' '));
-  ok('2. the pure helper agrees (falls = gain, rises = loss, flat; a mis-ordered fixture is sorted by date)', P.trend({ label: 'T5', lost: [0.12, 0.31, 0.22], dates: [3, 1, 2] }).values.join() === '0.31,0.22,0.12' && P.trend({ label: 'T5', lost: [0.3, 0.1], dates: [1, 2] }).dir === 'gain' && P.trend({ label: 'T5', lost: [0.1, 0.3], dates: [1, 2] }).dir === 'loss' && P.trend({ label: 'T5', lost: [0.101, 0.104], dates: [1, 2] }).dir === 'flat');
+  ok('2. the pure helper agrees (falls = gain, rises = loss, flat; a mis-ordered fixture is sorted by date)', P.trend({ label: 'T5', lost: [0.12, 0.31, 0.22], dates: [3, 1, 2] }).values.join() === '0.31,0.22,0.12' && P.trend({ label: 'T5', lost: [0.3, 0.1], dates: [1, 2] }).dir === 'gain' && P.trend({ label: 'T5', lost: [0.1, 0.3], dates: [1, 2] }).dir === 'loss' && P.trend({ label: 'T5', lost: [0.1011, 0.1014], dates: [1, 2] }).dir === 'flat' && P.trend({ label: 'T5', lost: [0.101, 0.104], dates: [1, 2] }).dir === 'loss');
   ok('2. the names: T5 is "Turn 5", T10a is "Turn 10a", The Esses stays', P.cornerName({ label: 'T5' }) === 'Turn 5' && P.cornerName({ label: 'T10a' }) === 'Turn 10a' && P.cornerName({ label: 'The Esses' }) === 'The Esses');
-  ok('2. at most the last five sessions', P.trend({ label: 'T1', lost: [.9, .8, .7, .6, .5, .4, .3], dates: [1, 2, 3, 4, 5, 6, 7] }).values.length === 5 && /over five sessions/.test(P.trend({ label: 'T1', lost: [.9, .8, .7, .6, .5, .4, .3], dates: [1, 2, 3, 4, 5, 6, 7] }).text));
+  ok('2. at most the last five sessions', P.trend({ label: 'T1', lost: [.9, .8, .7, .6, .5, .4, .3], dates: [1, 2, 3, 4, 5, 6, 7] }).values.length === 5 && P.trend({ label: 'T1', lost: [.9, .8, .7, .6, .5, .4, .3], dates: [1, 2, 3, 4, 5, 6, 7] }).text === 'Turn 1 · 0.700 → 0.600 → 0.500 → 0.400 → 0.300');
 
   // 3. the iRating line
-  ok('3. the iRating line: "iRating (estimate) 1,871 +59 over three races" from his own race log', txt('.irating') === 'iRating (estimate) 1,871 +59 over three races', txt('.irating'));
+  ok('3. the iRating line as labels and numbers: "iR EST 1,871 +59 3 RACES" from his own race log', txt('.irating') === 'iR EST 1,871 +59 3 RACES', txt('.irating'));
   ok('3. the iRating change is gain-coloured when it rises; one line with 3 dots drawn', getComputedStyle(q('.irtext .chg')).color === GAIN && qa('.irline circle').length === 3 && qa('.irline circle.latest').length === 1);
 
   // 5. the rules of the screen
@@ -99,17 +99,17 @@ window.__run = async () => {
 
   // 3b / 4. fewer races, fewer sessions
   window.__mount('two'); await sleep(300);
-  ok('3. one race in the log: no iRating line at all', q('.irating') === null && !/iRating/.test(document.getElementById('host').textContent), txt('.rp-side'));
-  ok('2. a corner with one value says so and promises the trend', /^Turn 5: lost 0.22 s so far$/.test(trendLines()[0]) && /trend shows after the next session/.test(txt('.rp-side')), trendLines().join('|') + ' / ' + txt('.rp-side'));
+  ok('3. one race in the log: no iRating line at all', q('.irating') === null && !/\biR\b/.test(document.getElementById('host').textContent), txt('.rp-side'));
+  ok('2. a corner with one value shows its one number, and TREND NEXT SESSION', /^Turn 5 0.220$/.test(trendLines()[0]) && /TREND NEXT SESSION/.test(txt('.rp-side')), trendLines().join('|') + ' / ' + txt('.rp-side'));
   ok('2. a corner the data has nothing on (Turn 8, Turn 1) is not made up', trendLines().length === 1, trendLines().join('|'));
   ok('1. two sessions: two dots each, a line joins them', qa('circle.best').length === 2 && qa('circle.avg').length === 2 && qa('polyline.best').length === 1);
   window.__mount('first'); await sleep(300);
-  ok('4. one session: "Your first session here: come back after the next one", no chart', txt('.rp-empty') === 'Your first session here: come back after the next one.' && q('svg') === null, txt('.rp-empty'));
-  ok('4. one session still shows its best lap in words', /Best lap so far 1:33\.832/.test(txt('.rp-first')), txt('.rp-first'));
+  ok('4. one session: one label, FIRST SESSION HERE, no chart', txt('.rp-empty') === 'FIRST SESSION HERE' && q('svg') === null, txt('.rp-empty'));
+  ok('4. one session still shows its best lap as a stat pair', txt('.rp-first') === 'BEST 1:33.832', txt('.rp-first'));
   window.__mount('none'); await sleep(300);
-  ok('4. no session at all: one plain sentence', /^Nothing here yet: your first session will show up after you drive\.$/.test(txt('.rp-empty')) && q('svg') === null, txt('.rp-empty'));
+  ok('4. no session at all: one label, NO SESSIONS YET', txt('.rp-empty') === 'NO SESSIONS YET' && q('svg') === null, txt('.rp-empty'));
   window.__mount('fail'); await sleep(300);
-  ok('4. a failed request: "Progress is not available right now."', txt('.rp-empty') === 'Progress is not available right now.', txt('.rp-empty'));
+  ok('4. a failed request: one label, PROGRESS NOT READ', txt('.rp-empty') === 'PROGRESS NOT READ', txt('.rp-empty'));
   window.__P.unmount();
   ok('5. unmount empties the host and takes its listener off the list', document.getElementById('host').innerHTML === '' && (window.__ls['list:review'] || []).length === 0, document.getElementById('host').innerHTML.length + ' ' + (window.__ls['list:review'] || []).length);
   window.__P.mount(document.getElementById('host'), window.__ctx, window.__opts); window.__P.unmount();

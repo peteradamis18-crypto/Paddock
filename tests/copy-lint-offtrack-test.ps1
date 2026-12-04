@@ -3,12 +3,13 @@
 # sentences and slop from the app"). Headless Chrome draws every fixture state of a page inside its own test's fixture shell and the
 # lint reads every visible piece of text on the page. Nothing reaches the real irdash.
 #   Mode 1, the race page (screens he sees while driving: numbers and one-word labels only): card W2-5 adds it to this file.
-#   Mode 2, off-track pages (W5-6): RIG, REVIEW's card and HOME. On every state of each:
+#   Mode 2, off-track pages (W5-6): RIG, REVIEW (W2: every REVIEW file: the card, the laps screen, the progress band, MORE DATA) and HOME.
+#   On every state of each:
 #     - no text over 8 words (a word has a letter in it; numbers, their units (s, m, mph, fps, ...) and the dots between labels do not count)
 #     - no element with two sentences (two full stops)
 #     - no "you" / "your"
-#     Let be: the Doctor's own words (HOME marks them data-copy="doctor"), RIG's nightly log line (.rg-night), and REVIEW's pace line
-#     "Your average 1:34.1 · the field 1:34.8 · 19 cars" (card W5-6 keeps it: it is numbers).
+#     Let be: the Doctor's own words (HOME marks them data-copy="doctor") and RIG's nightly log line (.rg-night). REVIEW's pace line is no
+#     longer let be (W2: it is AVG / FIELD stat pairs now).
 # Prints one ok / FAIL line per page state, then the count.
 #   powershell -ExecutionPolicy Bypass -File tests\copy-lint-test.ps1
 . (Join-Path $PSScriptRoot 'guard.ps1')
@@ -44,7 +45,7 @@ window.__run = async () => {
     const t = e.textContent.replace(/\s+/g, ' ').trim(); seen++;
     if (words(t) > 8) out.push('over 8 words: "' + t + '"');
     if ((t.match(/[A-Za-z0-9)…][.!?](?=\s|$)/g) || []).length >= 2) out.push('two sentences: "' + t + '"');
-    if (!e.closest('.pace') && /\byou(r|rs|'re)?\b/i.test(t)) out.push('"you": "' + t + '"');
+    if (/\byou(r|rs|'re)?\b/i.test(t)) out.push('"you": "' + t + '"');
   }
   if (!seen) out.push('no text on the page');
   const o = document.getElementById('out'); o.textContent = 'LINT ' + seen + '\n' + out.join('\n') + '\nDONE'; o.hidden = false;
@@ -115,11 +116,45 @@ $rvStates = [ordered]@{
   'nolap' = "window.__setup = { fx: 'card-nolap', online: true, opts: {} };"; 'working' = "window.__setup = { fx: 'card-working', online: true, opts: {} };"
   'offline' = "window.__setup = { fx: 'card-practice-8', online: false, opts: {} };"; 'offline-stale' = "window.__setup = { fx: 'card-practice-8', online: true, opts: {}, stale: true };"
   'no-clip' = "window.__setup = { fx: 'card-practice-8', online: true, opts: {} }; window.__fx['card-practice-8'].cards[0].clip = null;"
+  # W2: a race with no clips, the race the live 3.1 bug came from (first card T9a, clean air T12b), MORE DATA's two labels
+  'race-no-clips' = "window.__setup = { fx: 'card-race', online: true, opts: {} }; window.__fx['card-race'].race.corners.forEach(c => { c.clip = null; }); window.__fx['card-race'].race.cleanAir.clip = null;"
+  'race-cards' = "window.__setup = { fx: 'card-race', online: true, opts: {} }; window.__fx['card-race'].cards = window.__fx['card-practice-8'].cards; window.__fx['card-race'].race.cleanAir.corner.label = 'T12b';"
+  'more-no-lap-open' = "window.__setup = { fx: 'card-practice-8', online: true, opts: { screen: 'more' } };"
+  'more-no-full-lap' = "window.__setup = { fx: 'card-nolap', online: true, opts: { screen: 'more', id: 'x.ibt' } };"
 }
 foreach ($s in $rvStates.Keys) {
   $f = "$d\app\lint-$s.html"
   [IO.File]::WriteAllText($f, $shell.Replace('/*FX*/', $fx).Replace('/*SETUP*/', $rvStates[$s]).Replace('<!--RUN-->', $lint), $utf8)
   Lint 'REVIEW' $s $f
+}
+
+Section '2b2. REVIEW: the laps screen (W2)'
+$lf = Join-Path $root 'tests\fixtures\review\laps'
+$d = "$tmp\laps"; New-Item -ItemType Directory -Force $d | Out-Null; Copy-Item -Recurse $app "$d\app"
+Copy-Item (Join-Path $lf 'make-pwb.js') "$d\app\make-pwb.js"
+$read = { param($n) [IO.File]::ReadAllText((Join-Path $lf $n), [Text.Encoding]::UTF8).Trim() }
+$fx = 'two: ' + (& $read 'review-two.json') + ', one: ' + (& $read 'review-one.json') + ', ever: ' + (& $read 'review-ever.json') +
+  ', nolap: ' + (& $read 'review-nolap.json') + ', working: ' + (& $read 'review-working.json') + ', corners: ' + (& $read 'corners.json')
+$shell = (& $read 'shell.html').Replace('/*OUTLINE*/ null', [IO.File]::ReadAllText((Join-Path $root 'dash\maps\t127-roadatlanta-full.json'), [Text.Encoding]::UTF8).Trim())
+$lapStates = [ordered]@{ 'two-laps' = "window.__state = 'two';"; 'show-turn-5' = "window.__state = 'two'; window.__opts = { corner: 5 };"; 'this-lap-only' = "window.__state = 'one';"
+  'best-here' = "window.__state = 'ever';"; 'no-full-lap' = "window.__state = 'nolap';"; 'working' = "window.__state = 'working';"; 'offline' = "window.__state = 'two'; window.__offline = true;"
+  'pair-working' = "window.__state = 'two'; window.__pairWorking = true;" }
+foreach ($s in $lapStates.Keys) {
+  $f = "$d\app\lint-$s.html"
+  [IO.File]::WriteAllText($f, $shell.Replace('/*FX*/', $fx).Replace('/*SETUP*/', $lapStates[$s]).Replace('<!--RUN-->', $lint), $utf8)
+  Lint 'REVIEW LAPS' $s $f
+}
+
+Section '2b3. REVIEW: the progress band (W2)'
+$d = "$tmp\prog"; New-Item -ItemType Directory -Force $d | Out-Null; Copy-Item -Recurse $app "$d\app"
+$read = { param($n) [IO.File]::ReadAllText((Join-Path $fix $n), [Text.Encoding]::UTF8).Trim() }
+$fx = "four: $(& $read 'progress-four.json'), two: $(& $read 'progress-two.json'), first: $(& $read 'progress-first.json'), none: $(& $read 'progress-none.json')"
+# the lint reads #page: the band's host goes inside one (the shell's stand-in plan line above it is not the band's own words)
+$shell = (& $read 'progress-shell.html').Replace('<div id="host"></div>', '<main id="page"><div id="host"></div></main>')
+foreach ($s in 'four', 'two', 'first', 'none', 'fail') {
+  $f = "$d\app\lint-$s.html"
+  [IO.File]::WriteAllText($f, $shell.Replace('/*FX*/', $fx).Replace("(location.hash || '#four').slice(1)", "'$s'").Replace('<!--RUN-->', $lint + '<script>{ const r = window.__run; window.__run = () => { window.__mount(window.__name); return r(); }; }</script>'), $utf8)
+  Lint 'REVIEW PROGRESS' $s $f
 }
 
 Section '2c. HOME'

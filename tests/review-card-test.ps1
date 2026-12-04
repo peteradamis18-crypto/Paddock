@@ -3,13 +3,17 @@
 # W3-1 page contract, a pretend irdash behind fetch, a stand-in for data.js). The /api/review answers are tests\fixtures\review\card-*.json
 # (W4-1's contract, name for name). Until W4-2, W4-4 and W4-6 land, their modules are stand-ins (map-stub.js, sub-stub.js) with the
 # same API. Nothing reaches the real irdash.
-#   1. the states: practice with 8 clean laps, practice with 2 laps, a race, no full lap, working, offline (empty and greyed);
-#      the four lines and the sample, the gold number the only gold words, SHOW ME the only gold fill, the plan line, the reference
-#      line, the wording lint on every line, nothing under 24 px, the zones not overlapping or spilling
-#   2. the race story: the position points, the pace line, three clips, WATCH plays the clip route, the clean-air card
-#   3. SHOW ME and a card press -> ctx.go('review', {screen:'laps', corner}); WATCH greyed without a clip; Esc closes the clip, then
-#      goes HOME; screens 2 and 3 by name; no timers; 2 requests at mount; unmount leaves nothing; opts.at / opts.id
+#   1. the states: practice with 8 clean laps, practice with 2 laps, a race (with and without clips), no full lap, working, offline
+#      (empty and greyed); the card lines as caps labels from the engine's fields, no gold words, SHOW TURN n the only gold fill, the
+#      plan bar, the reference line, labels 3 words at most in caps (names apart), every time in thousandths, no dead button, the key
+#      under the map, the wording lint on every line, nothing under 24 px, the zones not overlapping or spilling
+#   2. the race story: the result row (Fmt.result), the position chart from the grid slot, AVG / FIELD stat pairs, three clips, WATCH
+#      plays the clip route, the clean-air card
+#   3. W2 (critique-pages 3): ONE subject for the bar, SHOW and WATCH (3.1, the live race T9a / T12b), no WATCH without a clip and a
+#      fixed slot instead (3.2), LAPS in place of MORE DATA (3.11); SHOW and a card press -> ctx.go('review', {screen:'laps', corner});
+#      Esc closes the clip, then goes HOME; screens 2 and 3 by name; no timers; 2 requests at mount; unmount leaves nothing; opts.at / opts.id
 #   4. source: a page module, no setInterval, no polling, no colours
+# Runs on the clock through tests\tools\cdp-lib.ps1 (port 10133), not under --virtual-time-budget (W2: the dynamic imports stalled there).
 # Pictures: tests\shots\rework\review-card-<state>.png (look at every one).
 #   powershell -ExecutionPolicy Bypass -File tests\review-card-test.ps1
 . (Join-Path $PSScriptRoot 'guard.ps1')
@@ -83,15 +87,32 @@ window.__run = async () => {
     window.__mount(opts || {}); await sleep(400);
   };
   const mapMod = await import('./lib/map.js'); window.__mapStub = mapMod.Map; window.__mapCalls = () => mapMod.Map.calls.map(c => c[0]);
+  // W2: what counts as a name (may be any length and case): the track, its line, a corner's name, the clip's caption
+  const NAME = '.trk, .sub, .c-name, .w-cap, .cr .c-name';
+  const lettersOf = t => t.split(/\s+/).filter(w => /[A-Za-z]/.test(w));
+  // a label is 3 words at most per " · " part, in caps (iR and 3x are the result line's own forms)
+  const labelBad = () => inPage().filter(e => ownText(e) && !e.closest(NAME) && !e.closest('svg') && !e.closest('.rv-progress')).map(e => {
+    const t = txt(e), tt = getComputedStyle(e).textTransform === 'uppercase' ? t.toUpperCase() : t, why = [];
+    if (t.split(' · ').some(p => lettersOf(p).length > 3)) why.push('over 3 words');
+    if (tt.replace(/\biR\b/g, '').replace(/\b\d+x\b/g, '') !== tt.replace(/\biR\b/g, '').replace(/\b\d+x\b/g, '').toUpperCase()) why.push('mixed case');
+    if (/[.!?](\s|$)/.test(t)) why.push('a full stop');
+    return why.length ? '"' + t + '" ' + why.join('+') : '';
+  }).filter(Boolean);
+  // thousandths: every seconds number on the card screen has three decimals (no "0.31 s", no "1:34.1")
+  const notMilli = () => inPage().filter(e => ownText(e) && e.closest('.lost, .cr-lost, .plan .pl-v, .pace, .ref, .w-cap')).map(txt).filter(t => /\d\.\d(?!\d\d)|\d\.\d\d(?!\d)|\d s\b/.test(t));
   const checkLook = (st, wantGoldFill) => {
     const g = golds();
     ok('1. ' + st + ': ' + (wantGoldFill ? 'exactly one gold fill (' + wantGoldFill + ')' : 'no gold fill'), wantGoldFill ? g.length === 1 && g[0].matches(wantGoldFill) : g.length === 0, g.map(e => e.className).join(','));
     const gw = goldWords();
-    ok('1. ' + st + ': the only gold words are the seconds on the cards', gw.every(e => e.classList.contains('lost')), gw.map(e => e.className + ':' + txt(e)).join(','));
+    ok('1. ' + st + ': no gold words (gold is the one button; 3.3)', gw.length === 0, gw.map(e => e.className + ':' + txt(e)).join(','));
     const sm = small(); ok('1. ' + st + ': no text under 24 px', sm.length === 0, sm.join('; '));
     const sp = spill(); ok('1. ' + st + ': nothing spills out of the page area (1920 x 992 under the header)', sp.length === 0, sp.join(','));
     const bad = lines().map(l => [l, M.lint(l)]).filter(x => x[1]);
     ok('1. ' + st + ': every line passes the wording lint (no %, no "mistake", 14 words at most)', bad.length === 0, bad.map(x => x[0] + ' [' + x[1] + ']').join(' | '));
+    const lb = labelBad(); ok('1. ' + st + ': every label is 3 words at most, in caps, no full stop (names apart)', lb.length === 0, lb.join(' | '));
+    const nm = notMilli(); ok('1. ' + st + ': every time is in thousandths', nm.length === 0, nm.join(' | '));
+    const dead = inPage().filter(e => e.matches('button') && e.disabled && !e.closest('.rv-watch'));
+    ok('1. ' + st + ': no dead button (a greyed button only while Paddock is off)', R_stale() || dead.length === 0, dead.map(e => e.className + ':' + txt(e)).join(','));
     if (q('.rv-main')) {
       const z = [box('.rv-top'), box('.rv-map'), box('.rv-right')].concat(q('.rv-bottom') ? [box('.rv-bottom')] : []), hits = [];
       for (let i = 0; i < z.length; i++) for (let j = i + 1; j < z.length; j++) if (meet(z[i], z[j])) hits.push(i + '/' + j);
@@ -99,6 +120,14 @@ window.__run = async () => {
       const inner = qa('.rv-right *').filter(vis).filter(e => { const r = e.getBoundingClientRect(), R = box('.rv-right'); return r.top < R.t - 1 || r.bottom > R.b + 1; });
       ok('1. ' + st + ': everything on the right fits its half', inner.length === 0, inner.map(e => e.className).join(','));
     }
+  };
+  const R_stale = () => !!(q('.rv') && q('.rv').classList.contains('stale'));
+  // 3.1: the bar's corner, SHOW's corner and WATCH's clip are the same subject
+  const oneSubject = (st, n, clipId) => {
+    const pc = qa('.plan span')[1], sh = q('.acts .show'), w = q('.acts .watch');
+    ok('3.1 ' + st + ': one subject: the bar names ' + M.cornerName({ label: 'T' + n }) + ', SHOW opens it and says it, WATCH plays its clip' + (clipId ? '' : ' (none: no WATCH)'),
+      !!pc && !!sh && txt(pc) === M.cornerName({ label: 'T' + n }).replace(/^T(\d)/, 'Turn $1') && +sh.dataset.n === n && txt(sh) === 'Show ' + txt(pc) &&
+      (clipId ? !!w && w.dataset.clip === clipId : !w), JSON.stringify([pc && txt(pc), sh && sh.dataset.n, sh && txt(sh), w && w.dataset.clip]));
   };
 
   ok('0. the page is the top screen\'s size (1920 x 1080; ' + innerWidth + ' x ' + innerHeight + ')', innerWidth === 1920 && innerHeight === 1080);
@@ -109,23 +138,31 @@ window.__run = async () => {
   checkLook('practice, 8 clean laps', '.show');
   const cards = qa('.card');
   ok('1. practice: three cards, ranked 1 2 3, at the corners of the fixture', cards.length === 3 && cards.map(c => c.dataset.rank + ':' + c.dataset.n).join() === j.cards.map(c => c.rank + ':' + c.corner.n).join(), cards.map(c => c.dataset.rank + ':' + c.dataset.n).join());
-  const WHAT = ['BRAKED 14 m EARLY', 'MIN SPEED 4 mph SLOWER', 'THROTTLE 9 m LATE'], TIP = ['Brake at 100 m', 'More min speed', 'Throttle earlier'];
+  const WHAT = ['BRAKE 14 M EARLY', 'MIN SPEED −4 MPH', 'THROTTLE 9 M LATE'], TIP = ['BRAKE AT 100 M', 'MORE MIN SPEED', 'THROTTLE EARLIER'], SAMPLE = ['6 OF 8 LAPS', '5 OF 8 LAPS', '4 OF 8 LAPS'];
   j.cards.forEach((c, i) => {
     const e = cards[i];
-    ok('1. card ' + (i + 1) + ': the four lines as labels and numbers (corner, "' + WHAT[i] + '", the seconds, "Try ' + TIP[i] + '") and the sample',
-      txt(e.querySelector('.c-name')) === 'Turn ' + c.corner.n && txt(e.querySelector('.c-what')) === WHAT[i] && txt(e.querySelector('.lost')) === c.lost.toFixed(2) + ' s' &&
-      txt(e.querySelector('.c-try')) === 'Try ' + TIP[i] && txt(e.querySelector('.c-sample')) === c.sample, txt(e));
+    ok('1. card ' + (i + 1) + ': the lines as caps labels from the engine\'s fields (corner, "' + WHAT[i] + '", TRY "' + TIP[i] + '", the seconds ' + c.lost.toFixed(3) + ', "' + SAMPLE[i] + '")',
+      txt(e.querySelector('.c-name')) === 'Turn ' + c.corner.n && txt(e.querySelector('.c-what')) === WHAT[i] && txt(e.querySelector('.lost')) === c.lost.toFixed(3) &&
+      txt(e.querySelector('.c-try .try')) === 'TRY' && txt(e.querySelector('.c-try .tip')) === TIP[i] && txt(e.querySelector('.c-sample')) === SAMPLE[i], txt(e));
     ok('1. card ' + (i + 1) + ': its number (' + txt(e.querySelector('.mk')) + ') is the map mark', txt(e.querySelector('.mk')) === String(c.rank));
   });
-  ok('1. card 3 (a corner found by Paddock, not Lovely\'s list) says "detected"; the others do not', txt(cards[2].querySelector('.c-tag')) === 'detected' && !cards[0].querySelector('.c-tag'));
-  ok('1. the seconds are big (56 px), gold', getComputedStyle(cards[0].querySelector('.lost')).fontSize === '56px' && getComputedStyle(cards[0].querySelector('.lost')).color === GOLD);
-  ok('1. the plan line as labels and numbers: "NEXT TIME · Turn 5 · brake 100 m · 0.31 s"', txt('.plan') === 'NEXT TIME · Turn 5 · brake 100 m · 0.31 s', txt('.plan'));
-  ok('1. the reference line: "vs lap 9 · 1:33.832"', txt('.ref') === 'vs lap 9 · 1:33.832', txt('.ref'));
-  ok('1. the top line: track, config, car, Practice, the day', txt('.rv-top .trk') === 'Road Atlanta Full Course' && txt('.rv-top .sub') === 'Toyota GR86 · Practice · ' + M.day(j.session.date, true) && !q('.rv-top .res'), txt('.rv-top'));
+  ok('1. card 3 (a corner found by Paddock, not Lovely\'s list) says DETECTED; the others do not', txt(cards[2].querySelector('.c-tag')) === 'DETECTED' && !cards[0].querySelector('.c-tag'));
+  ok('1. the seconds are 36 px in ink, not 56 px gold (3.3)', getComputedStyle(cards[0].querySelector('.lost')).fontSize === '36px' && getComputedStyle(cards[0].querySelector('.lost')).color !== GOLD);
+  ok('1. the cards sit under a TIME LOST label', txt(q('.rv-right .lbl')) === 'TIME LOST');
+  ok('1. the plan bar as labels and numbers: NEXT TIME | Turn 5 | BRAKE AT 100 M | 0.312', qa('.plan span').map(txt).join('|') === 'NEXT TIME|Turn 5|BRAKE AT 100 M|0.312', qa('.plan span').map(txt).join('|'));
+  oneSubject('practice', 5, j.cards[0].clip.id);
+  ok('1. the reference line: "VS LAP 9 · 1:33.832"', txt('.ref') === 'VS LAP 9 · 1:33.832', txt('.ref'));
+  ok('1. the top line: the track, its config in caps, car, Practice, the day; no result', txt('.rv-top .trk') === 'Road Atlanta' && txt('.rv-top .cfg') === 'FULL COURSE' && txt('.rv-top .sub') === 'Toyota GR86 · Practice · ' + M.day(j.session.date, true) && !q('.rv-top .res'), txt('.rv-top'));
   ok('1. the left half: the map mounted with its key and id, coloured by the gain (100 values), the three marks', window.__mapStub.calls[0][1].key === 't127-roadatlanta-full' && window.__mapStub.calls[0][1].id === 127 && window.__mapCalls().join() === 'mount,colour,marks' && window.__mapStub.calls[2][1] === '1@0.33 2@0.05 3@0.93', JSON.stringify(window.__mapStub.calls));
+  // 3.10: the key under the map
+  const keyOk = () => { const k = q('.rv-map .map-key'); if (!k || !vis(k)) return false; const items = qa('.map-key .mk-i').map(txt).join('|'), sw = s => getComputedStyle(q('.map-key ' + s + ' i')).backgroundColor;
+    const probe2 = document.createElement('i'); probe2.style.color = 'var(--gain)'; document.body.appendChild(probe2); const G = getComputedStyle(probe2).color; probe2.style.color = 'var(--loss)'; const L = getComputedStyle(probe2).color; probe2.remove();
+    return items === 'GAIN|LOSS|S/F' && sw('.gain') === G && sw('.loss') === L && box(k).t >= box('.rv-map .map-host').b - 1 && box(k).r <= 960 && parseFloat(getComputedStyle(k).fontSize) >= 24; };
+  ok('1. a key under the map: GAIN in green, LOSS in red, S/F (3.10), 24 px, inside the left half', keyOk(), q('.map-key') ? txt('.map-key') : 'no key');
+  ok('1. the map host is aligned top-left (3.0: no empty top-left box)', getComputedStyle(q('.map-host')).justifyContent === 'flex-start' && getComputedStyle(q('.map-host')).alignItems === 'flex-start');
   ok('1. the plan and its buttons are a bottom bar: the shell\'s banner sits above it (body.page-bar)', document.body.classList.contains('page-bar'));
   ok('1. the map is the left half, the cards the right half', box('.rv-map').r <= 960 + 1 && box('.rv-right').l >= 960 - 1, JSON.stringify([box('.rv-map'), box('.rv-right')]));
-  ok('1. SHOW ME and WATCH are 64 px buttons; WATCH (card 1 has a clip) is pressable, outlined', q('.show').offsetHeight >= 64 && q('.watch').offsetHeight >= 64 && !q('.watch').disabled && getComputedStyle(q('.watch')).backgroundColor !== GOLD);
+  ok('1. SHOW TURN 5 and WATCH are 64 px buttons; WATCH (card 1 has a clip) is pressable, outlined', q('.show').offsetHeight >= 64 && q('.watch').offsetHeight >= 64 && !q('.watch').disabled && getComputedStyle(q('.watch')).backgroundColor !== GOLD);
   ok('1. two requests at mount: the review and the map\'s outline (' + window.__req.join(' ') + ')', window.__req.length === 2 && window.__req[0] === '/api/review?id=last' && /^\/trackmap\?key=t127-roadatlanta-full&id=127$/.test(window.__req[1]), window.__req.join(' '));
   ok('1. progress (W4-6) mounted in its band under the plan, told the car and the track by name (the engine matches the trend by name) and the three corners', (() => { const m = sub().find(x => x[0] === 'review-progress.js' && x[1] === 'mount'); if (!m) return false; const o = JSON.parse(m[2]); return o.carName === 'Toyota GR86' && o.trackName === 'Road Atlanta' && o.track === 'Road Atlanta' && o.corners.join() === '5,1,12' && box('.rv-progress').t >= box('.rv-bottom').b - 1; })(), JSON.stringify(sub()));
   // with a progress band of 160 px the three cards still fit
@@ -136,32 +173,36 @@ window.__run = async () => {
   // practice with 2 laps: one card, numbers, no advice, the note
   await use('card-practice-2'); j = FX['card-practice-2'];
   checkLook('practice, 2 laps', '.show');
-  ok('1. 2 laps: one card with its numbers ("BRAKED 19 m EARLY") and no "Try"', qa('.card').length === 1 && !q('.c-try') && txt('.c-what') === 'BRAKED 19 m EARLY' && txt('.lost') === '0.42 s' && txt('.c-sample') === j.cards[0].sample, txt('.rv-right'));
-  ok('1. 2 laps: the note is shown ("' + j.note + '")', txt('.note') === j.note, txt('.note'));
-  ok('1. 2 laps: no plan line (none in the answer)', !q('.plan'));
-  ok('1. 2 laps: "vs best here · ' + M.day(j.session.ref.date) + ' · track 31°, 42 L fuel"', txt('.ref') === 'vs best here · ' + M.day(j.session.ref.date) + ' · track 31°, 42 L fuel', txt('.ref'));
+  ok('1. 2 laps: one card with its numbers ("BRAKE 19 M EARLY", 0.418, 2 OF 2 LAPS) and no TRY', qa('.card').length === 1 && !q('.c-try') && txt('.c-what') === 'BRAKE 19 M EARLY' && txt('.lost') === '0.418' && txt('.c-sample') === '2 OF 2 LAPS', txt('.rv-right'));
+  ok('1. 2 laps: the note as its label from noteCode ("2 CLEAN LAPS"), not the engine\'s sentence', txt('.note') === '2 CLEAN LAPS', txt('.note'));
+  ok('1. 2 laps: the bar still names the one card (no advice: no tip): NEXT TIME | Turn 5 | 0.418', qa('.plan span').map(txt).join('|') === 'NEXT TIME|Turn 5|0.418', qa('.plan span').map(txt).join('|'));
+  oneSubject('2 laps', 5, j.cards[0].clip.id);
+  ok('1. 2 laps: "VS BEST HERE · ' + M.day(j.session.ref.date).toUpperCase() + ' · TRACK 31° · 42 L FUEL"', txt('.ref') === 'VS BEST HERE · ' + M.day(j.session.ref.date).toUpperCase() + ' · TRACK 31° · 42 L FUEL', txt('.ref'));
 
-  // the race: the story instead of the cards
+  // the race: the story instead of the cards (RACE0: the fixture as read, for the variants below)
+  const RACE0 = JSON.stringify(FX['card-race']);
   await use('card-race'); j = FX['card-race'];
   checkLook('race', '.show');
-  ok('1. race: the result "P4 from P7 · +41 iRating (estimate)" on the top line', txt('.rv-top .res') === 'P4 from P7 · +41 iRating (estimate)', txt('.rv-top .res'));
+  ok('1. race: the result row leads the top line, Fmt.result\'s one line: P4 /19 ▲3 3x iR +41, 48 px, P in ink', qa('.rv-top .res span').map(txt).join(' ') === 'P4 /19 ▲3 3x iR +41' && getComputedStyle(q('.res .r-p')).fontSize === '48px' && getComputedStyle(q('.res .r-p')).color !== GOLD && box('.rv-top .res').r >= 1920 - 64 - 1, qa('.rv-top .res span').map(txt).join(' '));
   ok('1. race: Race on the top line', /· Race ·/.test(txt('.rv-top .sub')), txt('.rv-top .sub'));
-  ok('2. race story: one point per lap (' + j.race.positions.length + '), in the fixture\'s places, P1 side up', (() => { const p = qa('.pos .pt'); if (p.length !== j.race.positions.length) return false; if (p.map(x => +x.dataset.p).join() !== j.race.positions.join()) return false; const y7 = +p[0].getAttribute('cy'), y4 = +p[p.length - 1].getAttribute('cy'); return y4 < y7; })(), qa('.pos .pt').length);
-  ok('2. race story: the start and the finish written beside the line (P7, P4), the first and last lap under their points', txt('.pos-wrap .p0') === 'P7' && txt('.pos-wrap .p1') === 'P4' && qa('.pos-x span').map(txt).join('|') === 'Lap 1|Lap 15' &&
-    Math.abs((box(qa('.pos-x span')[1]).l + box(qa('.pos-x span')[1]).r) / 2 - (box(qa('.pos .pt').pop()).l + box(qa('.pos .pt').pop()).r) / 2) < 2, qa('.pos-x span').map(txt).join('|'));
-  ok('2. race story: the pace line "Your average 1:34.1 · the field 1:34.8 · 19 cars"', txt('.pace') === 'Your average 1:34.1 · the field 1:34.8 · 19 cars', txt('.pace'));
+  ok('2. race story: point 0 is the grid slot (P7, START), then one point per lap (' + j.race.positions.length + '), P1 side up (3.9)', (() => { const p = qa('.pos .pt'); if (p.length !== j.race.positions.length + 1) return false; if (p.map(x => +x.dataset.p).join() !== [j.session.result.start].concat(j.race.positions).join()) return false; if (!p[0].classList.contains('grid')) return false; const y7 = +p[0].getAttribute('cy'), y4 = +p[p.length - 1].getAttribute('cy'); return y4 < y7; })(), qa('.pos .pt').map(x => x.dataset.p).join());
+  ok('2. race story: START under the first point, LAP 15 under the last, a P label at every place (P4 P5 P6 P7)', qa('.pos-x span').map(txt).join('|') === 'START|LAP 15' && qa('.pos-wrap .yl').map(txt).join(' ') === 'P4 P5 P6 P7' &&
+    Math.abs((box(qa('.pos-x span')[1]).l + box(qa('.pos-x span')[1]).r) / 2 - (box(qa('.pos .pt').pop()).l + box(qa('.pos .pt').pop()).r) / 2) < 2 &&
+    Math.abs((box(qa('.pos-x span')[0]).l + box(qa('.pos-x span')[0]).r) / 2 - (box(qa('.pos .pt')[0]).l + box(qa('.pos .pt')[0]).r) / 2) < 2, qa('.pos-x span').map(txt).join('|') + ' / ' + qa('.pos-wrap .yl').map(txt).join(' '));
+  ok('2. race story: the pace as stat pairs, AVG 1:34.112 · FIELD 1:33.703 and +0.409 in red (3.4)', qa('.pace .sp').map(e => txt(e.querySelector('.k')) + ' ' + txt(e.querySelector('.v'))).join('|') === 'AVG 1:34.112|FIELD 1:33.703' && txt('.pace .pd') === '+0.409' && q('.pace .pd').classList.contains('loss'), txt('.pace'));
   const crs = qa('.cr');
-  ok('2. race story: the three costliest corners, each with a WATCH that has its clip', crs.length === 3 && crs.map(c => c.dataset.n).join() === '1,5,12' && crs.every((c, i) => { const b = c.querySelector('.cr-watch'); return b && !b.disabled && b.dataset.clip === j.race.corners[i].clip.id && +b.dataset.at === j.race.corners[i].clip.at; }) && txt(crs[0].querySelector('.cr-lost')) === '0.62 s', crs.map(txt).join(' | '));
-  ok('2. race story: one corner card, marked "clean-air lap", no rank number, "MIN SPEED 3 mph SLOWER · best lap 11", "Try More min speed"', qa('.card').length === 1 && txt('.card .c-tag') === 'clean-air lap' && !vis(q('.card .mk')) && txt('.card .c-what') === 'MIN SPEED 3 mph SLOWER · best lap 11' && txt('.card .c-try') === 'Try More min speed', txt('.card'));
-  ok('2. race story: the plan "NEXT TIME · Turn 1 · min speed · 0.18 s"', txt('.plan') === 'NEXT TIME · Turn 1 · min speed · 0.18 s', txt('.plan'));
+  ok('2. race story: TIME LOST, the three costliest corners in thousandths, each with a WATCH that has its clip', txt(q('.costly .lbl')) === 'TIME LOST' && crs.length === 3 && crs.map(c => c.dataset.n).join() === '1,5,12' && crs.every((c, i) => { const b = c.querySelector('.cr-watch'); return b && !b.disabled && b.dataset.clip === j.race.corners[i].clip.id && +b.dataset.at === j.race.corners[i].clip.at; }) && txt(crs[0].querySelector('.cr-lost')) === '0.624', crs.map(txt).join(' | '));
+  ok('2. race story: one corner card, tag CLEAN AIR, no rank number, "MIN SPEED −3 MPH", TRY "MORE MIN SPEED", LAP 12', qa('.card').length === 1 && txt('.card .c-tag') === 'CLEAN AIR' && !vis(q('.card .mk')) && txt('.card .c-what') === 'MIN SPEED −3 MPH' && txt('.card .c-try .tip') === 'MORE MIN SPEED' && txt('.card .c-sample') === 'LAP 12', txt('.card'));
+  ok('2. race story: the bar NEXT TIME | Turn 1 | MORE MIN SPEED | 0.183 (the clean-air card)', qa('.plan span').map(txt).join('|') === 'NEXT TIME|Turn 1|MORE MIN SPEED|0.183', qa('.plan span').map(txt).join('|'));
+  oneSubject('race', 1, j.race.cleanAir.clip.id);
   window.__req.length = 0;
   crs[1].querySelector('.cr-watch').click(); await sleep(100);
   const vsrc = () => (M.Review.vid || {}).src || '', want = '/vault/video?id=' + encodeURIComponent(j.race.corners[1].clip.id) + '#t=' + j.race.corners[1].clip.at.toFixed(2);
-  ok('2. WATCH on Turn 5 opens the one-lap clip (/vault/video) at its second in that clip (' + want + ')', !!q('.rv-watch') && vsrc() === want && txt('.rv-watch .w-cap') === 'Turn 5 · 0.41 s', vsrc());
+  ok('2. WATCH on Turn 5 opens the one-lap clip (/vault/video) at its second in that clip (' + want + ')', !!q('.rv-watch') && vsrc() === want && txt('.rv-watch .w-cap') === 'Turn 5 · 0.409', vsrc() + ' ' + txt('.rv-watch .w-cap'));
   await until(() => q('.rv-watch .w-none'), 2000);
-  ok('2. a clip that will not play (none here: file://) says "No video of this corner" in one line, REPLAY greyed', txt('.rv-watch .w-none') === 'No video of this corner' && !q('.rv-watch video') && q('.rv-watch .replay').disabled, txt('.rv-watch'));
+  ok('2. a clip that will not play (none here: file://) says NO VIDEO, REPLAY greyed', txt('.rv-watch .w-none') === 'NO VIDEO' && !q('.rv-watch video') && q('.rv-watch .replay').disabled, txt('.rv-watch'));
   const wg = golds().filter(e => e.closest('.rv-watch')), wb = box('.rv-watch');
-  ok('2. the clip covers the page (SHOW ME under it), REPLAY and CLOSE, nothing gold on it', vis(q('.rv-watch .replay')) && vis(q('.rv-watch .close')) && wg.length === 0 && wb.t <= 88 + 1 && wb.b >= 1080 - 1 && wb.l <= 1 && wb.r >= 1919 &&
+  ok('2. the clip covers the page (SHOW under it), REPLAY and CLOSE, nothing gold on it', vis(q('.rv-watch .replay')) && vis(q('.rv-watch .close')) && wg.length === 0 && wb.t <= 88 + 1 && wb.b >= 1080 - 1 && wb.l <= 1 && wb.r >= 1919 &&
     document.elementFromPoint((box('.show').l + box('.show').r) / 2, (box('.show').t + box('.show').b) / 2).closest('.rv-watch') !== null, JSON.stringify(wb));
   ok('2. the clip ends itself after 10 s on the video\'s own clock (no timer)', window.__timers.length === 0, window.__timers.join());
   const goN = window.__go.length;
@@ -175,26 +216,35 @@ window.__run = async () => {
   q('.rv-watch .close').click(); await sleep(20);
   ok('2. CLOSE puts the clip away', !q('.rv-watch'));
   q('.show').click();
-  ok('3. race: SHOW ME opens screen 2 at the clean-air corner (Turn 1)', JSON.stringify(window.__go.slice(-1)[0]) === JSON.stringify(['review', { screen: 'laps', corner: 1, id: j.session.id, at: j.session.id }]), JSON.stringify(window.__go.slice(-1)[0]));
-  await use('card-race', {}, () => { window.__fx['card-race'] = JSON.parse(JSON.stringify(FX['card-race'])); window.__fx['card-race'].session.result.irating = null; });
-  ok('1. race without the iRating change: "P4 of 19"', txt('.rv-top .res') === 'P4 of 19', txt('.rv-top .res'));
+  ok('3. race: SHOW TURN 1 opens screen 2 at the clean-air corner (Turn 1)', JSON.stringify(window.__go.slice(-1)[0]) === JSON.stringify(['review', { screen: 'laps', corner: 1, id: j.session.id, at: j.session.id }]), JSON.stringify(window.__go.slice(-1)[0]));
+  // 3.1, the live bug: a race whose first card (T9a) is not the clean-air corner (T12b): the bar, SHOW and WATCH all follow the clean-air card
+  await use('card-race', {}, () => { const r = window.__fx['card-race'] = JSON.parse(RACE0); r.cards = JSON.parse(JSON.stringify(FX['card-practice-8'].cards)); r.cards[0].corner = { n: 9, label: 'T9a', name: '', detected: false, p0: 0.5, pa: 0.52, p1: 0.55 }; r.race.cleanAir.corner = { n: 12, label: 'T12b', name: '', detected: false, p0: 0.9, pa: 0.93, p1: 0.95 }; r.race.cleanAir.lost = 0.06; });
+  ok('3.1 the live race (first card T9a, clean air T12b): the bar reads NEXT TIME | Turn 12b | MORE MIN SPEED | 0.060', qa('.plan span').map(txt).join('|') === 'NEXT TIME|Turn 12b|MORE MIN SPEED|0.060', qa('.plan span').map(txt).join('|'));
+  ok('3.1 ... SHOW TURN 12B opens corner 12, WATCH plays the clean-air clip', +q('.show').dataset.n === 12 && txt('.show') === 'Show Turn 12b' && q('.acts .watch').dataset.clip === 'clip-20261113-202708-lap12' && (q('.show').click(), window.__go.slice(-1)[0][1].corner === 12), txt('.show'));
+  // a race with no clips: no WATCH anywhere, the numbers still in one column (the empty 200 px slot)
+  await use('card-race', {}, () => { const r = window.__fx['card-race'] = JSON.parse(RACE0); r.race.corners.forEach(c => { c.clip = null; }); r.race.cleanAir.clip = null; });
+  checkLook('race without clips', '.show');
+  ok('3.2 race without clips: no WATCH button at all (no dead controls)', qa('button').filter(b => /watch/i.test(b.className)).length === 0, qa('button').map(b => b.className).join(','));
+  ok('3.2 ... the corners keep a fixed 200 px slot, so the seconds stay in one column', qa('.cr-slot').length === 3 && qa('.cr-slot').every(s => Math.round(s.getBoundingClientRect().width) === 200) && new Set(qa('.cr-lost').map(e => Math.round(e.getBoundingClientRect().right))).size === 1, qa('.cr-lost').map(e => Math.round(e.getBoundingClientRect().right)).join());
+  oneSubject('race without clips', 1, null);
+  window.__fx['card-race'] = JSON.parse(RACE0);
+  await use('card-race', {}, () => { window.__fx['card-race'].session.result.irating = null; });
+  ok('1. race without the iRating change: P4 /19 ▲3 3x', qa('.rv-top .res span').map(txt).join(' ') === 'P4 /19 ▲3 3x', qa('.rv-top .res span').map(txt).join(' '));
   await use('card-race', {}, () => { window.__fx['card-race'].session.result.irating = -12; });
-  ok('1. race with a loss: "P4 from P7 · −12 iRating (estimate)"', txt('.rv-top .res') === 'P4 from P7 · −12 iRating (estimate)', txt('.rv-top .res'));
+  ok('1. race with a loss: P4 /19 ▲3 3x iR −12', qa('.rv-top .res span').map(txt).join(' ') === 'P4 /19 ▲3 3x iR −12', qa('.rv-top .res span').map(txt).join(' '));
   window.__fx['card-race'].session.result.irating = 41;
 
   // no complete lap
   await use('card-nolap'); j = FX['card-nolap'];
-  checkLook('no full lap', '.more');
-  ok('1. no full lap: "No full lap yet" big, one sentence, MORE DATA; no cards, no SHOW ME, no WATCH, no plan', txt('.nolap .big') === 'No full lap yet' && vis(q('.nolap .say')) && vis(q('.more')) && !q('.card') && !q('.show') && !q('.watch') && !q('.plan'), txt('.rv-right'));
+  checkLook('no full lap', '');
+  ok('1. no full lap: NO FULL LAP big, CORNERS AFTER 1 LAP; no cards, no button to a screen with nothing on it, no plan', txt('.nolap .big') === 'NO FULL LAP' && txt('.nolap .say') === 'CORNERS AFTER 1 LAP' && !q('.card') && !document.querySelector('#page button') && !q('.plan'), txt('.rv-right'));
   ok('1. no full lap: the top line still says where and what (Test drive)', /Test drive/.test(txt('.rv-top .sub')), txt('.rv-top'));
-  q('.more').click();
-  ok('1. MORE DATA opens screen 3', JSON.stringify(window.__go.slice(-1)[0]) === JSON.stringify(['review', { screen: 'more', at: j.session.id, id: j.session.id }]), JSON.stringify(window.__go.slice(-1)[0]));
-  ok('1. no full lap: the map shows the track, uncoloured, unmarked', window.__mapCalls().join() === 'mount', window.__mapCalls().join());
+  ok('1. no full lap: the map shows the track, uncoloured, unmarked; its key shows only S/F', window.__mapCalls().join() === 'mount' && qa('.map-key .mk-i').map(txt).join('|') === 'S/F', window.__mapCalls().join() + ' ' + txt('.map-key'));
 
-  // working: one line, asked again when irdash says the review list changed
+  // working: one label, asked again when irdash says the review list changed
   await use('card-working');
   checkLook('working', '');
-  ok('1. working: one line, "Reading laps…", nothing else', txt('.rv') === 'Reading laps…' && qa('.rv *').filter(vis).length === 2, txt('.rv'));
+  ok('1. working: one label, READING LAPS, nothing else', txt('.rv') === 'READING LAPS' && qa('.rv *').filter(vis).length === 2, txt('.rv'));
   ok('1. working: one request (the review), no map yet', window.__req.join(' ') === '/api/review?id=last', window.__req.join(' '));
   await sleep(1500);
   ok('1. working: nothing asked again by itself (no timer)', window.__req.length === 1 && window.__timers.length === 0, window.__req.join(' ') + ' ' + window.__timers.join());
@@ -203,9 +253,9 @@ window.__run = async () => {
   window.__req.length = 0; window.__emit('list:review'); await sleep(200);
   ok('1. a ready card is not asked again when the list changes', window.__req.length === 0, window.__req.join(' '));
 
-  // offline: no answer yet -> one sentence; then the last answer greyed
+  // offline: no answer yet -> one label; then the last answer greyed
   await use('card-practice-8', {}, () => { for (const k in M.Review.memo) delete M.Review.memo[k]; window.__offline(true); });
-  ok('1. offline at mount, nothing seen yet: one short line, no request (the shell\'s banner says why)', txt('.rv') === 'Paddock not running' && window.__req.length === 0 && window.__banners.length === 0, txt('.rv') + ' / ' + window.__req.join(' '));
+  ok('1. offline at mount, nothing seen yet: one label, no request (the shell\'s banner says why)', txt('.rv') === 'PADDOCK NOT RUNNING' && window.__req.length === 0 && window.__banners.length === 0, txt('.rv') + ' / ' + window.__req.join(' '));
   window.__offline(false); await sleep(300);
   ok('1. Paddock back: the review is asked for once and shown', qa('.card').length === 3 && window.__req.filter(u => u === '/api/review?id=last').length === 1, window.__req.join(' '));
   window.__unmount(); window.__fail = true; window.__offline(true); window.__req.length = 0; window.__mount({}); await sleep(300);
@@ -217,7 +267,7 @@ window.__run = async () => {
   await use('card-practice-8', {}, () => { window.__fail = true; });
   ok('1. the answer fails while online (irdash restarting): the last answer greyed', q('.rv').classList.contains('stale') && qa('.card').length === 3);
   await use('card-practice-8', {}, () => { for (const k in M.Review.memo) delete M.Review.memo[k]; window.__fail = true; });
-  ok('1. the answer fails while online, nothing seen before: "Review not read"', txt('.rv') === 'Review not read', txt('.rv'));
+  ok('1. the answer fails while online, nothing seen before: REVIEW NOT READ', txt('.rv') === 'REVIEW NOT READ', txt('.rv'));
   window.__fail = false; window.__req.length = 0; window.__emit('list:review'); await sleep(300);
   ok('1. ... and the review list changing asks again', qa('.card').length === 3 && window.__req[0] === '/api/review?id=last', window.__req.join(' '));
 
@@ -227,24 +277,24 @@ window.__run = async () => {
   window.__offline(false); await sleep(300);
   ok('1. ... and back: asked again, no longer grey', !q('.rv').classList.contains('stale') && window.__req.indexOf('/api/review?id=last') >= 0, window.__req.join(' '));
 
-  // MORE DATA on every state that has a session: left of SHOW ME, outlined (not gold), pressable, a press opens screen 3
+  // LAPS (3.11: the button names its result; it replaced MORE DATA) on every state that has a session: left of SHOW, outlined, opens screen 2 at the whole lap
   for (const st of ['card-practice-8', 'card-practice-2', 'card-race']) {
-    await use(st); const jj = FX[st], mb = q('.acts .more'), sb = q('.acts .show');
-    ok('3. ' + st + ': MORE DATA is on the bottom bar, left of SHOW ME, 64 px, outlined (not gold), 24 px type, still one gold fill', !!mb && vis(mb) && !!sb && box(mb).r <= box(sb).l && mb.offsetHeight >= 64 && getComputedStyle(mb).backgroundColor !== GOLD && parseFloat(getComputedStyle(mb).fontSize) >= 24 && golds().length === 1);
-    ok('3. ' + st + ': the three buttons fit the bar, and the plan and reference lines stop before them', (() => { const a = box('.acts'), pb = box('.plan-box'); return a.r <= 1920 - 63 && pb.r <= a.l + 1 && box(mb).r <= box(q('.acts .watch')).l + 1; })());
+    await use(st); const jj = FX[st], mb = q('.acts .laps'), sb = q('.acts .show');
+    ok('3. ' + st + ': LAPS is on the bottom bar, left of SHOW, 64 px, outlined (not gold), 24 px type, still one gold fill; no MORE DATA', !!mb && vis(mb) && txt(mb) === 'Laps' && !!sb && box(mb).r <= box(sb).l && mb.offsetHeight >= 64 && getComputedStyle(mb).backgroundColor !== GOLD && parseFloat(getComputedStyle(mb).fontSize) >= 24 && golds().length === 1 && !q('.more'));
+    ok('3. ' + st + ': the buttons fit the bar, and the plan and reference lines stop before them', (() => { const a = box('.acts'), pb = box('.plan-box'); return a.r <= 1920 - 63 && pb.r <= a.l + 1; })());
     mb.click();
-    const gm = window.__go.filter(g => g[0] === 'review' && g[1] && g[1].screen === 'more');
-    ok('3. ' + st + ': MORE DATA calls ctx.go("review", {screen:"more", at and id = the session})', gm.length === 1 && gm[0][1].at === jj.session.id && gm[0][1].id === jj.session.id, JSON.stringify(window.__go));
+    const gm = window.__go.filter(g => g[0] === 'review' && g[1] && g[1].screen === 'laps');
+    ok('3. ' + st + ': LAPS calls ctx.go("review", {screen:"laps", id and at = the session}, no corner)', gm.length === 1 && gm[0][1].at === jj.session.id && gm[0][1].id === jj.session.id && gm[0][1].corner == null, JSON.stringify(window.__go));
   }
   await use('card-practice-8', {}, () => { window.__fail = true; });
-  ok('3. the greyed (stale) card still shows MORE DATA, not pressable', !!q('.acts .more') && q('.acts .more').disabled && q('.rv').classList.contains('stale'));
+  ok('3. the greyed (stale) card still shows LAPS, not pressable', !!q('.acts .laps') && q('.acts .laps').disabled && q('.rv').classList.contains('stale'));
   await use('card-working');
-  ok('3. working: no MORE DATA', !q('.more'));
+  ok('3. working: no LAPS', !q('.laps'));
 
   // ---------------- 3. the presses ----------------
   await use('card-practice-8'); j = FX['card-practice-8'];
   q('.show').click();
-  ok('3. SHOW ME: ctx.go(\'review\', {screen:\'laps\', corner:5}) (with the session, so the shell mounts screen 2)', JSON.stringify(window.__go.slice(-1)[0]) === JSON.stringify(['review', { screen: 'laps', corner: 5, id: j.session.id, at: j.session.id }]), JSON.stringify(window.__go));
+  ok('3. SHOW TURN 5: ctx.go(\'review\', {screen:\'laps\', corner:5}) (with the session, so the shell mounts screen 2)', JSON.stringify(window.__go.slice(-1)[0]) === JSON.stringify(['review', { screen: 'laps', corner: 5, id: j.session.id, at: j.session.id }]), JSON.stringify(window.__go));
   qa('.card')[1].click();
   ok('3. a press on card 2: screen 2 at its corner (Turn 1)', window.__go.slice(-1)[0][1].screen === 'laps' && window.__go.slice(-1)[0][1].corner === 1, JSON.stringify(window.__go.slice(-1)[0]));
   q('.watch').click(); await sleep(50);
@@ -252,7 +302,7 @@ window.__run = async () => {
   window.__unmount();
   ok('3. unmount stops the clip and takes it away', !document.querySelector('.rv-watch'));
   await use('card-practice-8', {}, () => { window.__fx['card-practice-8'] = JSON.parse(JSON.stringify(FX['card-practice-8'])); window.__fx['card-practice-8'].cards[0].clip = null; });
-  ok('3. WATCH without a clip: greyed, "no clip", and a press does nothing', q('.watch').disabled && /no clip/.test(txt('.watch')) && (q('.watch').click(), !q('.rv-watch')), txt('.watch'));
+  ok('3.2 the subject has no clip: no WATCH button (not a greyed one), SHOW still there', !q('.watch') && !!q('.show'), qa('.acts button').map(txt).join('|'));
   window.__fx['card-practice-8'].cards[0].clip = { id: 'clip-20261112-092807-lap6', at: 31.4 };
   ok('3. no timer started by the page in any of this', window.__timers.length === 0, window.__timers.join());
 
@@ -262,20 +312,20 @@ window.__run = async () => {
   await use('card-practice-8', { id: 'a b.ibt' });
   ok('3. opts.id: /api/review?id=a%20b.ibt', window.__req[0] === '/api/review?id=a%20b.ibt', window.__req[0]);
   await use('card-practice-8', { at: 'x.ibt' });
-  ok('3. SHOW ME\'s own at (a file id): /api/review?id=x.ibt', window.__req[0] === '/api/review?id=x.ibt', window.__req[0]);
+  ok('3. SHOW\'s own at (a file id): /api/review?id=x.ibt', window.__req[0] === '/api/review?id=x.ibt', window.__req[0]);
 
   // screens 2 and 3 by name
-  await use('card-practice-8', { screen: 'laps', corner: 5, id: 'x.ibt' }); await until(() => q('.rv-sub') && q('.rv-sub').children.length);
+  await use('card-practice-8', { screen: 'laps', corner: 5, id: 'x.ibt' }); await until(() => q('.rv-sub') && q('.rv-sub').children.length, 10000);
   const lm = sub().find(x => x[0] === 'review-laps.js' && x[1] === 'mount');
-  ok('3. opts.screen laps: review-laps.js (W4-4) mounted with the same opts, nothing asked by this page', !!lm && JSON.parse(lm[2]).corner === 5 && JSON.parse(lm[2]).id === 'x.ibt' && window.__req.length === 0 && !q('.rv'), JSON.stringify(sub()) + ' ' + window.__req.join(' '));
+  ok('3. opts.screen laps: review-laps.js (W4-4) mounted with the same opts, nothing asked by this page', !!lm && JSON.parse(lm[2]).corner === 5 && JSON.parse(lm[2]).id === 'x.ibt' && window.__req.length === 0 && !q('.rv:not(.rv-sub)'), JSON.stringify(sub()) + ' ' + window.__req.join(' ') + ' / ' + txt('.rv-sub') + ' / ' + (document.getElementById('page').innerHTML.slice(0, 200)));
   window.__emit('state', { workbench: { cmd: 'wb-next', seq: 3 } }, { workbench: true }); await sleep(20);
   ok('3. the deck\'s REVIEW arrows are screen 2\'s own business (it reads the workbench part itself): the card never calls its onDeck', !sub().some(x => x[1] === 'deck'), JSON.stringify(sub()));
   window.__unmount();
   ok('3. unmount unmounts screen 2', sub().some(x => x[0] === 'review-laps.js' && x[1] === 'unmount'));
   await use('card-practice-8', { screen: 'more' }); await until(() => q('.rv-sub') && q('.rv-sub').children.length);
-  ok('3. opts.screen more before W4-5 lands: "Coming with the next update."', txt('.rv-sub') === 'Coming with the next update.' && window.__req.length === 0, txt('.rv-sub'));
+  ok('3. opts.screen more with its module missing: one label, NOT AVAILABLE', txt('.rv-sub') === 'NOT AVAILABLE' && window.__req.length === 0, txt('.rv-sub'));
   await use('card-practice-8', {}, () => { window.__noMap = true; });
-  ok('3. the map cannot draw: "Map not available", the cards still there', txt('.rv-map') === 'Map not available' && qa('.card').length === 3, txt('.rv-map'));
+  ok('3. the map cannot draw: NO MAP, the cards still there', txt('.rv-map .map-host') === 'NO MAP' && qa('.card').length === 3, txt('.rv-map'));
   window.__noMap = false;
 
   // unmount leaves nothing
@@ -289,9 +339,12 @@ window.__run = async () => {
 
   // ---------------- the helpers ----------------
   ok('4. lint: a percentage, "mistake", "you should", 15 words fail; the fixture lines pass', M.lint('Pace 96.5 %') && M.lint('A mistake at Turn 5') && M.lint('You should brake later') && M.lint('one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen') && !M.lint(FX['card-practice-8'].plan));
-  ok('4. lap1: 94.1 = 1:34.1, 59.96 = 1:00.0', M.lap1(94.1) === '1:34.1' && M.lap1(59.96) === '1:00.0');
-  ok('4. cornerName: T5 = Turn 5; a named one = Turn 10 · Esses; a free label stays', M.cornerName({ label: 'T5' }) === 'Turn 5' && M.cornerName({ label: 'T10', name: 'Esses' }) === 'Turn 10 · Esses' && M.cornerName({ label: 'Hairpin' }) === 'Hairpin');
-  ok('4. resultLine: P4 of 19 / P4 from P7 · +41 iRating (estimate) / nothing without a finish', M.resultLine({ finish: 4, start: 7, field: 19, irating: null }) === 'P4 of 19' && M.resultLine({ finish: 4, start: 7, field: 19, irating: 41 }) === 'P4 from P7 · +41 iRating (estimate)' && M.resultLine({ finish: 0 }) === '');
+  ok('4. secs: thousandths, no unit: 0.31 = 0.310, −0.0604 = 0.060, 1.2345 = 1.235 (3.8)', M.secs(0.31) === '0.310' && M.secs(-0.0604) === '0.060' && M.secs(1.2345) === '1.235' && M.secs(null) === '');
+  ok('4. cornerName, one form: T5 = Turn 5, T9a = Turn 9a, T12B = Turn 12b; a named one = Turn 10 · Esses; a free label stays (3.5)', M.cornerName({ label: 'T5' }) === 'Turn 5' && M.cornerName({ label: 'T9a' }) === 'Turn 9a' && M.cornerName({ label: 'T12B' }) === 'Turn 12b' && M.cornerName({ label: 'T10', name: 'Esses' }) === 'Turn 10 · Esses' && M.cornerName({ label: 'Hairpin' }) === 'Hairpin');
+  ok('4. resultParts (Fmt.result): P4 /19 ▲3 3x iR +41 / P9 /12 ▼2 / P5 = / nothing without a finish', M.resultParts({ finish: 4, start: 7, field: 19, inc: 3, irating: 41 }).map(x => x.t).join(' ') === 'P4 /19 ▲3 3x iR +41' && M.resultParts({ finish: 9, start: 7, field: 12 }).map(x => x.k).join() === 'p,of,loss' && M.resultParts({ finish: 5, start: 5 }).map(x => x.t).join(' ') === 'P5 =' && M.resultParts({ finish: 0 }).length === 0);
+  ok('4. whatShort reads the fields, not the sentence: brake 14 m = BRAKE 14 M EARLY; entry 4 km/h = ENTRY −4 KM/H; no phase = NO SINGLE CAUSE', M.whatShort({ phase: 'brake', value: 14, unit: 'm', happened: 'You braked 99 m earlier' }) === 'BRAKE 14 M EARLY' && M.whatShort({ phase: 'entry', value: 4, unit: 'km/h' }) === 'ENTRY −4 KM/H' && M.whatShort({ phase: '', value: null }) === 'NO SINGLE CAUSE');
+  ok('4. tipShort from advice + board: BRAKE AT 150 M / BRAKE LATER / nothing without advice', M.tipShort({ phase: 'brake', board: 150, advice: true }) === 'BRAKE AT 150 M' && M.tipShort({ phase: 'brake', board: null, advice: true }) === 'BRAKE LATER' && M.tipShort({ phase: 'brake', board: 150, advice: false }) === '');
+  ok('4. subject: a race\'s clean-air card, else the first card, else the costliest corner (3.1)', M.subject({ cards: [{ rank: 1, corner: { n: 9 } }], race: { cleanAir: { corner: { n: 12 } } } }).corner.n === 12 && M.subject({ cards: [{ rank: 2, corner: { n: 3 } }, { rank: 1, corner: { n: 9 } }] }).corner.n === 9 && M.subject({ cards: [], race: { corners: [{ n: 4, label: 'T4', lost: 0.2, clip: null }] } }).corner.n === 4);
 
   out.push('DONE');
   const o = document.getElementById('out'); o.textContent = out.join('\n'); o.hidden = false;
@@ -301,11 +354,24 @@ window.__run = async () => {
 
 Section '1-3. the page'
 $url = Page 't' '' $run
-# headless Chrome's window has a 16 x 95 px frame: this window size gives the page the top screen's 1920 x 1080 (checked in 0.)
-$p = Start-Process -FilePath $chrome -ArgumentList (($common -replace '^--window-size=.*', '--window-size=1936,1175') + @('--virtual-time-budget=120000', '--dump-dom', $url)) -NoNewWindow -PassThru -RedirectStandardOutput "$tmp\out.txt" -RedirectStandardError "$tmp\err.txt" -Wait
-$dom = Get-Content "$tmp\out.txt" -Raw -Encoding UTF8 -ErrorAction SilentlyContinue
-$m = [regex]::Match([string]$dom, '(?s)<pre id="out"[^>]*>(.*?)</pre>')
-$text = [Net.WebUtility]::HtmlDecode($m.Groups[1].Value)
+# real time through DevTools at the top screen's 1920 x 1080 (W2, 2026-12-03): under --virtual-time-budget the page's dynamic imports
+# (screen 2, the progress band) resolved late or never on a busy PC, so checks that wait on them failed by chance
+. (Join-Path $PSScriptRoot 'tools\cdp-lib.ps1')
+function Run-Cdp([string]$u, [int]$sec) {
+  try {
+    Cdp-Open $u 1920 1080 -Port 10133 -Extra @('--allow-file-access-from-files')
+    $null = Wait-Until "/DONE/.test((document.getElementById('out') || {}).textContent || '')" $sec
+    return [string](Cdp-Eval "(document.getElementById('out') || {}).textContent || ''")
+  } finally { Cdp-Close }
+}
+function Shots-Cdp($list) {     # $list: @(@(png, url), ...); one Chrome, a few seconds on each
+  try {
+    Cdp-Open 'about:blank' 1920 1080 -Port 10133 -Extra @('--allow-file-access-from-files')
+    foreach ($x in $list) { Remove-Item $x[0] -ErrorAction SilentlyContinue; $null = Cdp 'Page.navigate' @{ url = $x[1] }; Start-Sleep -Seconds 3; Cdp-Shot $x[0]
+      if (Test-Path $x[0]) { $script:pass++; "  ok    picture: $($x[0])" } else { $script:fail++; "  FAIL  no picture $($x[0])" } }
+  } finally { Cdp-Close }
+}
+$text = Run-Cdp $url 240
 $lines = @($text -split [char]10 | ForEach-Object { $_.TrimEnd() } | Where-Object { $_ -match '^(ok|FAIL) ' })
 $lines | ForEach-Object { '  ' + $_ }
 $pass += @($lines | Where-Object { $_ -match '^ok' }).Count; $fail += @($lines | Where-Object { $_ -match '^FAIL' }).Count
@@ -340,32 +406,27 @@ if ($realLaps -and $realProg) {
 window.__run = async () => {
   const out = [], ok = (what, cond, why) => out.push((cond ? 'ok ' : 'FAIL ') + what + (cond || why == null ? '' : ' -> ' + why));
   const sleep = ms => new Promise(r => setTimeout(r, ms)), q = s => document.querySelector('#page ' + s);
-  for (let i = 0; i < 60 && !(q('.rv-progress') && q('.rv-progress').textContent.trim()); i++) await sleep(50);
+  // the band's own stylesheet loads after its words: measure once it has drawn its grid with its css (W2: a race under load)
+  for (let i = 0; i < 200 && !(q('.rv-progress .rp-grid') && getComputedStyle(q('.rv-progress .rp-grid')).display === 'grid'); i++) await sleep(50);
   const band = q('.rv-progress'), R = q('.rv-right').getBoundingClientRect(), B = band.getBoundingClientRect();
   ok('5. the real progress band (W4-6) mounts under the plan and shows its section', !band.hidden && band.textContent.trim().length > 0 && B.top >= q('.rv-bottom').getBoundingClientRect().bottom - 1, band.textContent.slice(0, 80));
   ok('5. with it, the three cards still fit their half and the band ends on screen (band ' + Math.round(B.height) + ' px)', [...document.querySelectorAll('#page .card')].every(c => c.getBoundingClientRect().bottom <= R.bottom + 1 && c.getBoundingClientRect().top >= R.top - 1) && B.bottom <= 1080 + 1, JSON.stringify({ R: [R.top, R.bottom], B: [B.top, B.bottom] }));
   ok('5. it asked /api/review/progress with the track\'s name (the engine matches by name)', window.__req.some(u => /^\/api\/review\/progress\?car=Toyota%20GR86&track=Road%20Atlanta$/.test(u)), window.__req.join(' '));
   window.__unmount(); window.__mount({ screen: 'laps', corner: 5, id: 'x.ibt', at: 'x.ibt' });
   const pg = document.getElementById('page'); for (let i = 0; i < 100 && !/THIS LAP/i.test(pg.textContent); i++) await sleep(50);
-  ok('5. SHOW ME\'s screen: the real review-laps.js (W4-4) takes over inside REVIEW (its lap chips)', !q('.rv') && /THIS LAP/i.test(pg.textContent) && !/Coming with the next update/.test(pg.textContent), pg.textContent.slice(0, 120));
+  ok('5. SHOW ME\'s screen: the real review-laps.js (W4-4) takes over inside REVIEW (its lap chips)', !q('.rv:not(.rv-sub)') && /THIS LAP/i.test(pg.textContent) && !/Coming with the next update/.test(pg.textContent), pg.textContent.slice(0, 120));
   window.__unmount();
   out.push('DONE'); const o = document.getElementById('out'); o.textContent = out.join('\n'); o.hidden = false;
 };
 </script>
 '@
   $u2 = Page2 't2' '' $run2
-  $null = Start-Process -FilePath $chrome -ArgumentList (($common -replace '^--window-size=.*', '--window-size=1936,1175') + @('--virtual-time-budget=30000', '--dump-dom', $u2)) -NoNewWindow -PassThru -RedirectStandardOutput "$tmp\out2.txt" -RedirectStandardError "$tmp\err2.txt" -Wait
-  $m2 = [regex]::Match([string](Get-Content "$tmp\out2.txt" -Raw -Encoding UTF8), '(?s)<pre id="out"[^>]*>(.*?)</pre>')
-  $t2 = [Net.WebUtility]::HtmlDecode($m2.Groups[1].Value)
+  $t2 = Run-Cdp $u2 90
   $l2 = @($t2 -split [char]10 | ForEach-Object { $_.TrimEnd() } | Where-Object { $_ -match '^(ok|FAIL) ' }); $l2 | ForEach-Object { '  ' + $_ }
   $pass += @($l2 | Where-Object { $_ -match '^ok' }).Count; $fail += @($l2 | Where-Object { $_ -match '^FAIL' }).Count
   if ($t2 -notmatch 'DONE') { '  FAIL  the real-module test did not finish'; $fail++ }
-  foreach ($s in @(@('practice-8-progress', "window.__setup = { fx: 'card-practice-8', online: true, opts: {} };"), @('show-me-laps', "window.__setup = { fx: 'card-practice-8', online: true, opts: { screen: 'laps', corner: 5, id: 'x.ibt', at: 'x.ibt' } };"))) {
-    $png = Join-Path $shots ('review-card-' + $s[0] + '.png'); Remove-Item $png -ErrorAction SilentlyContinue
-    $u = Page2 ('s-' + $s[0]) $s[1] ''
-    $null = Start-Process -FilePath $chrome -ArgumentList ($common + @('--virtual-time-budget=4000', "--screenshot=$png", $u)) -NoNewWindow -PassThru -Wait -RedirectStandardError "$tmp\err2-$($s[0]).txt" -RedirectStandardOutput "$tmp\so2-$($s[0]).txt"
-    if (Test-Path $png) { $pass++; "  ok    picture: $png" } else { $fail++; "  FAIL  no picture for $($s[0])" }
-  }
+  Shots-Cdp @(foreach ($s in @(@('practice-8-progress', "window.__setup = { fx: 'card-practice-8', online: true, opts: {} };"), @('show-me-laps', "window.__setup = { fx: 'card-practice-8', online: true, opts: { screen: 'laps', corner: 5, id: 'x.ibt', at: 'x.ibt' } };"))) {
+    , @((Join-Path $shots ('review-card-' + $s[0] + '.png')), (Page2 ('s-' + $s[0]) $s[1] '')) })
 } else { '  (W4-4 / W4-6 not in this tree: section 5 skipped)' }
 
 # ---------------- one picture per state ----------------
@@ -382,13 +443,9 @@ $shotsList = @(
   @('working', "window.__setup = { fx: 'card-working', online: true, opts: {} };"),
   @('offline', "window.__setup = { fx: 'card-practice-8', online: false, opts: {} };"),
   @('offline-stale', "window.__setup = { fx: 'card-practice-8', online: true, opts: {}, stale: true };"),
-  @('no-clip', "window.__setup = { fx: 'card-practice-8', online: true, opts: {} }; window.__fx['card-practice-8'].cards[0].clip = null;"))
-foreach ($s in $shotsList) {
-  $png = Join-Path $shots ('review-card-' + $s[0] + '.png'); Remove-Item $png -ErrorAction SilentlyContinue
-  $u = Page ('s-' + $s[0]) ($s[1] + ' window.__noProg = true;') '' 'appP' $fxP
-  $null = Start-Process -FilePath $chrome -ArgumentList ($common + @('--virtual-time-budget=3000', "--screenshot=$png", $u)) -NoNewWindow -PassThru -Wait -RedirectStandardError "$tmp\err-$($s[0]).txt" -RedirectStandardOutput "$tmp\so-$($s[0]).txt"
-  if (Test-Path $png) { $pass++; "  ok    picture: $png" } else { $fail++; "  FAIL  no picture for $($s[0])" }
-}
+  @('no-clip', "window.__setup = { fx: 'card-practice-8', online: true, opts: {} }; window.__fx['card-practice-8'].cards[0].clip = null;"),
+  @('race-no-clips', "window.__setup = { fx: 'card-race', online: true, opts: {} }; window.__fx['card-race'].race.corners.forEach(c => { c.clip = null; }); window.__fx['card-race'].race.cleanAir.clip = null;"))
+Shots-Cdp @(foreach ($s in $shotsList) { , @((Join-Path $shots ('review-card-' + $s[0] + '.png')), (Page ('s-' + $s[0]) ($s[1] + ' window.__noProg = true;') '' 'appP' $fxP)) })
 Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
 "$pass passed, $fail failed."
 if ($fail -gt 0 -or $pass -eq 0) { exit 1 }

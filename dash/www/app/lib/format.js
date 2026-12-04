@@ -123,3 +123,25 @@
   // a whole-number change: 18 -> +18, -7 -> −7; unknown -> –
   F.change = n => { const v = int(n); return isNaN(v) ? none : signed(v); };
 })(typeof window !== 'undefined' ? window : globalThis);
+
+// ---- Fmt.result (critique-pages 0.2, PLAN 7 decision 12): one result line everywhere: P8 /12 ▲4 3x iR +18. Pure: it returns the
+// parts with a kind each (p: --ink, of: --ink-2, gain / loss: --gain / --loss, held: --ink-3, inc and ir: --ink-2); the page gives
+// each kind its colour. r = { finish, field, start, inc, irating (the change) }; an unknown part is left out; no finish -> [].
+// Fmt.resultText(r) is the same line as plain text. (W2 added it while H2's copy was not on main; H2's block wins at the merge.)
+(function (root) {
+  const F = root.Fmt;
+  if (F.result) return;
+  const int = x => (typeof x === 'number' && isFinite(x)) ? Math.round(x) : NaN;
+  F.result = r => {
+    r = r || {};
+    const p = int(r.finish), n = int(r.field), s = int(r.start), inc = int(r.inc), ir = int(r.irating), out = [];
+    if (!(p > 0)) return out;
+    out.push({ t: 'P' + p, k: 'p' });
+    if (n > 0) out.push({ t: '/' + n, k: 'of' });
+    if (s > 0) { const g = s - p; out.push(g > 0 ? { t: '▲' + g, k: 'gain' } : g < 0 ? { t: '▼' + (-g), k: 'loss' } : { t: '=', k: 'held' }); }
+    if (inc >= 0) out.push({ t: inc + 'x', k: 'inc' });
+    if (!isNaN(ir)) out.push({ t: 'iR ' + (ir < 0 ? F.MINUS + (-ir) : '+' + ir), k: 'ir' });
+    return out;
+  };
+  F.resultText = r => F.result(r).map(x => x.t).join(' ');
+})(typeof window !== 'undefined' ? window : globalThis);

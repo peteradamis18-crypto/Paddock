@@ -201,7 +201,7 @@ try {
   Check 'with an id and no lap the frame opens the engine''s best counted lap (lap 4) of that file' ($t -match 'src=\.\./v2/workbench\.html\?id=fixture-lap\.ibt&lap=4')  $t.Trim()
   New-MoreFixtures -Dir $fx -Pi $true -Delta $false -NoLaps $true
   $t = Run-Page 'nolap=1'
-  Check 'a file with no lap says so in words (no dead frame)' ($t -match 'say=This session has no full lap to show\.' -and $t -notmatch 'src=\.\./v2')  $t.Trim()
+  Check 'a file with no lap says so in one label, NO FULL LAP (no dead frame; W2: no sentence)' ($t -match 'say=NO FULL LAP' -and $t -notmatch 'src=\.\./v2')  $t.Trim()
 
   Section '4. RACE with a full field fits above the foot links (2026-11-14: the comparison ran into EXPORT CSV, PASSED BY into the name)'
   New-MoreFixtures -Dir $fx -Pi $true -Delta $true -FullRace $true

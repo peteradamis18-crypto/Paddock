@@ -5,14 +5,13 @@
    One request at mount (GET /api/review/progress?car&track) and again only when irdash says the review list changed
    (ctx.data.onList('review')); no timer. Three things in one band:
      1. the dots: the best lap and the average of the best five, one dot per session on one time axis, the latest one bright
-     2. the corner trend: "Turn 5: lost 0.31 -> 0.22 -> 0.12 s over three sessions", green when it falls
+     2. the corner trend: "Turn 5 · 0.310 → 0.220 → 0.120" (seconds lost per session, thousandths), green when it falls
      3. the iRating line from his own race log, labelled estimate, only with two or more races
    Nothing here is under 24 px, there is no gold fill; colours come from design.css through classes. */
 const num = x => typeof x === 'number' && isFinite(x);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const DAY = 86400000;
 const W = 880, H = 190, PADL = 150, PADR = 36, PADT = 14, PADB = 44;   // the dots' drawing, in real pixels (no scaling)
-const WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 
 // ---------------------------------------------------------------- pure helpers (the test imports them)
 // a date from ms or text; NaN when it is neither
@@ -45,13 +44,10 @@ export function trend(c) {
   const v = rows.slice(-5).map(r => r.v);
   const n = v.length;
   let dir = 'flat';
-  if (n >= 2) { const a = Math.round(v[0] * 100), b = Math.round(v[n - 1] * 100); dir = b < a ? 'gain' : b > a ? 'loss' : 'flat'; }
-  const arrow = ' → ';
-  let text;
-  if (n === 0) text = '';
-  else if (n === 1) text = cornerName(c) + ': lost ' + v[0].toFixed(2) + ' s so far';
-  else text = cornerName(c) + ': lost ' + v.map(x => x.toFixed(2)).join(arrow) + ' s over ' + (WORDS[n] || n) + ' sessions';
-  return { n: n, values: v, dir: dir, text: text };
+  if (n >= 2) { const a = Math.round(v[0] * 1000), b = Math.round(v[n - 1] * 1000); dir = b < a ? 'gain' : b > a ? 'loss' : 'flat'; }
+  // labels and numbers (W2, audit item 12): the corner, then its seconds lost per session in thousandths, oldest first
+  const name = n ? cornerName(c) : '', nums = v.map(x => (Math.round(x * 1000) / 1000).toFixed(3)).join(' → ');
+  return { n: n, values: v, dir: dir, name: name, nums: nums, text: n ? name + ' · ' + nums : '' };
 }
 // the corners of this review that have a story, in the order of the review's cards
 export function trendsFor(progress, corners) {
@@ -113,8 +109,8 @@ function iratingHtml(rows) {
   const last = rows[rows.length - 1], first = rows[0], diff = Math.round(last.value - first.value);
   const est = rows.some(r => r.estimate);
   const dir = diff > 0 ? 'gain' : diff < 0 ? 'loss' : 'flat';
-  return '<div class="irating"><div class="irtext"><span class="k">iRating' + (est ? ' (estimate)' : '') + '</span> <span class="v">' + thousands(last.value) + '</span> ' +
-    '<span class="chg ' + dir + '">' + (diff > 0 ? '+' : diff < 0 ? '−' : '') + Math.abs(diff) + '</span> <span class="k">over ' + (WORDS[rows.length] || rows.length) + ' races</span></div>' +
+  return '<div class="irating"><div class="irtext"><span class="k">' + (est ? 'iR EST' : 'iR') + '</span> <span class="v">' + thousands(last.value) + '</span> ' +
+    '<span class="chg ' + dir + '">' + (diff > 0 ? '+' : diff < 0 ? '−' : '') + Math.abs(diff) + '</span> <span class="k">' + rows.length + ' RACES</span></div>' +
     '<svg class="irline" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="iRating by race">' +
     '<polyline class="join ir ' + dir + '" points="' + pts.map(p => p.join(',')).join(' ') + '"/>' +
     pts.map((p, i) => '<circle class="dot ir' + (i === pts.length - 1 ? ' latest' : '') + '" cx="' + p[0] + '" cy="' + p[1] + '" r="' + (i === pts.length - 1 ? 8 : 5) + '"/>').join('') + '</svg></div>';
@@ -123,30 +119,31 @@ function iratingHtml(rows) {
 // ---------------------------------------------------------------- the section
 let host = null, tok = 0, offs = [], ctxRef = null, optsRef = null;
 
-function head(opts) {
-  const track = (opts && opts.trackName) || 'this track', car = (opts && opts.carName) || 'this car';
-  return '<h2 class="rp-title">Progress at ' + esc(track) + ' in the ' + esc(car) + '</h2>';
-}
+// labels and numbers only (W2, audit item 12): the car and track are on REVIEW's top line already
+function head() { return '<h2 class="rp-title">PROGRESS</h2>'; }
+const pair = (k, v, cls) => '<span class="sp"><span class="k">' + esc(k) + '</span> <span class="v' + (cls ? ' ' + cls : '') + '">' + esc(v) + '</span></span> ';
 function draw(p, opts) {
   if (!host) return;
   const sessions = sessionsByDate(p && p.sessions);
   let h = head(opts);
   if (sessions.length === 0) {
-    h += '<p class="rp-empty">Nothing here yet: your first session will show up after you drive.</p>';
+    h += '<p class="rp-empty">NO SESSIONS YET</p>';
   } else if (sessions.length === 1) {
-    h += '<p class="rp-empty">Your first session here: come back after the next one.</p>' +
-      '<p class="rp-first">Best lap so far <span class="v">' + esc(lap(sessions[0].best)) + '</span></p>';
+    h += '<p class="rp-empty">FIRST SESSION HERE</p><p class="rp-first">' + pair('BEST', lap(sessions[0].best)) + '</p>';
   } else {
     const first = sessions[0], last = sessions[sessions.length - 1], diff = last.best - first.best;
     h += '<div class="rp-grid"><div class="rp-dots">' + dotsSvg(sessions) +
-      '<p class="rp-key"><span class="sw best"></span>Best lap <span class="sw avg"></span>Average of your best 5</p></div>';
+      '<p class="rp-key"><span class="sw best"></span>BEST LAP <span class="sw avg"></span>AVG BEST 5</p></div>';
     const tr = trendsFor(p, opts && opts.corners);
+    // BEST 1:35.106 · −0.798 · SINCE 6 NOV (the change in thousandths, green when quicker)
     h += '<div class="rp-side">' +
-      '<p class="rp-sum">Best lap ' + esc(lap(last.best)) + ' <span class="chg ' + (diff < -0.0005 ? 'gain' : diff > 0.0005 ? 'loss' : 'flat') + '">' +
-      esc(diff < -0.0005 ? '−' + Math.abs(diff).toFixed(3) : diff > 0.0005 ? '+' + diff.toFixed(3) : '0.000') + ' s</span> since ' + esc(dayLabel(first.date)) + '</p><div class="rp-trend">';
-    if (tr.some(t => t.n >= 2)) h += tr.map(t => '<p class="trend ' + t.dir + '">' + esc(t.text) + '</p>').join('');
-    else if (tr.length) h += tr.map(t => '<p class="trend flat">' + esc(t.text) + '</p>').join('') + '<p class="rp-empty">The trend shows after the next session.</p>';
-    else h += '<p class="rp-empty">No corner trend yet: it shows after a session or two more here.</p>';
+      '<p class="rp-sum">' + pair('BEST', lap(last.best)) + '<span class="chg ' + (diff < -0.0005 ? 'gain' : diff > 0.0005 ? 'loss' : 'flat') + '">' +
+      esc(diff < -0.0005 ? '−' + Math.abs(diff).toFixed(3) : diff > 0.0005 ? '+' + diff.toFixed(3) : '0.000') + '</span>' + pair('SINCE', dayLabel(first.date).toUpperCase()) + '</p><div class="rp-trend">';
+    const row = (t, dir) => '<p class="trend ' + dir + '"><span class="cn">' + esc(t.name) + '</span> <span class="nums">' + esc(t.nums) + '</span></p>';
+    if (tr.length) h += '<p class="rp-lbl">TIME LOST</p>';
+    if (tr.some(t => t.n >= 2)) h += tr.map(t => row(t, t.dir)).join('');
+    else if (tr.length) h += tr.map(t => row(t, 'flat')).join('') + '<p class="rp-empty">TREND NEXT SESSION</p>';
+    else h += '<p class="rp-empty">NO CORNER TREND</p>';
     h += '</div>';
     const ir = iratingRows(p);
     if (ir.length) h += iratingHtml(ir);
@@ -156,7 +153,7 @@ function draw(p, opts) {
 }
 function failed(opts) {
   if (!host) return;
-  host.innerHTML = '<section class="rprog" aria-label="Progress">' + head(opts) + '<p class="rp-empty">Progress is not available right now.</p></section>';
+  host.innerHTML = '<section class="rprog" aria-label="Progress">' + head(opts) + '<p class="rp-empty">PROGRESS NOT READ</p></section>';
 }
 function load() {
   const my = ++tok, opts = optsRef || {};
@@ -172,7 +169,7 @@ export function mount(el, ctx, opts) {
     const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('./review-progress.css', import.meta.url).href; l.dataset.page = 'review-progress';
     document.head.appendChild(l);
   }
-  host.innerHTML = '<section class="rprog" aria-label="Progress">' + head(optsRef) + '<p class="rp-empty">Reading your sessions…</p></section>';
+  host.innerHTML = '<section class="rprog" aria-label="Progress">' + head(optsRef) + '<p class="rp-empty">READING SESSIONS</p></section>';
   if (ctx.data && ctx.data.onList) offs.push(ctx.data.onList('review', () => load()));
   load();
 }
