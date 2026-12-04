@@ -155,3 +155,68 @@ Deferred until R1 merges (same files): **F1** one timing formatter in JS and C# 
 chip (needs `PitSvFlags` in a stream set). Needs the rig free and the lead at the controls: **A1** AI RACE one press and the
 download step. After `design-system.md` lands: **D2** apply the tokens in `design.css` and retire the second design system in
 the old frames.
+
+## 7. Polish wave (2026-12-03 19:08, Peter: "don't just add features, add polish, finesse and ease of use; rip other tools; don't stop until perfect")
+
+Inputs, all in `docs/rework/1000x/polish/`: `overlays.md` (irdashies, iRon, SHO-XD values), `broadcast.md` (F1 / WEC / Al Kamel),
+`ergonomics.md` (text floors at 1 m: labels 24 px, rows 30, secondary 36, primary 68, hero 90; four items per glance; targets
+72 px with 16 px gaps; at most 7 focusable things on a seat page), `deck.md` (keys and the add-on), `critique-race.md` (23 ranked
+defects), `critique-pages.md` (HOME / RACES / REVIEW / RIG, with the one-card-per-race model and the RIG control model),
+`critique-journeys.md` (where Peter has to think). Builders read their card, then the critique for their screen, then the three
+research files; the critique's fix is the spec unless a decision below says otherwise.
+
+**Decisions (the lead's, so nobody flips them mid-build):**
+1. Map labels are POSITION numbers (overall in a single class, class position in multiclass), the same number as the first
+   column of the standings. Peter asked for "position numbers in the map". The `#` plates stay in the relative and standings.
+2. Gaps, intervals, deltas and sectors are thousandths everywhere (PLAN 1); design-system.md section 2's "1 dp" line is overruled
+   (the race builder corrects that line). The running lap clock alone stays at tenths.
+3. Sector and lap colours stay purple / green / white / grey; no yellow or red steps.
+4. Standings never scroll: row pitch 44 px up to 20 rows, 36 px (30 px digits) above that, so 24 cars fit.
+5. Map dots move smoothly: positions interpolate on requestAnimationFrame between pushes (at most 250 ms behind); numbers still
+   change four times a second; nothing else on the race screen animates except the 3 s position-change cue (static ▲n / ▼n).
+6. Multiclass leads with the class position; the relative shows class positions on class-coloured plates.
+7. HOME's one button and the deck's DRIVE key do the same thing, decided in one place (irdash's MY DRIVE pick): within 60 minutes
+   of the next race whose car and track he owns, it practises that car there; otherwise his last car and track, and the button says
+   `DRIVE AGAIN` with the short car and track under it.
+8. RACES holds races only: storage and YouTube settings move to RIG (DISK and YOUTUBE rows); one card per race, highlights inside.
+9. RIG uses the three looks from critique-pages section 4 (STATUS text, SWITCH pill, ACTION outline); gold only for FIX.
+10. Deck names: TO THE RACE becomes RACE; the LEAVE page becomes QUIT (its door key too); SHUT DOWN PC / SLEEP PC become SHUT
+    DOWN / SLEEP with one empty cell between them and SLEEP in amber; EXIT (7,3) and GET OUT keep their words; BEST LAP CAR keeps
+    its name (the glossary rule: the key's word wins). The confirm screen has no time limit, a CANCEL key beside a red YES, and
+    no sentences. `docs/GLOSSARY.md` and `tests/names-test.ps1` (card C1) follow the renames.
+11. Per-page CSS is scoped to the page root class (critique-pages 0.1) and design-lint enforces it; gold fills per page: at most 3.
+12. One result line everywhere (`Fmt.result`: P8 /12 ▲4 3x iR +18) and short track names (`Fmt.trackShort`), both in format.js
+    (the HOME builder adds them; the others call them, merging main first).
+
+**Cards (one builder each, parallel worktrees, rules of section 5 still apply; Peter is at the PC: no deploys, no windows):**
+
+**R4. Race screen finesse** (`race.js`, `race.css`, `race.html`, `map.js`; `format.js` only through F1's Fmt). critique-race.md
+items 1-23 with decisions 1-6; plus from overlays.md: player row wash at most 20 %, lapped and lapping colour on the whole row,
+pit cars at half strength, a fixed chip slot, the YOU row's gap cell, the relative gap on the same baseline as the lap cell, map
+at 85 % or more of its zone with one solid outline stroke, names condensed never ellipsised; from broadcast.md: out-lap shows "–"
+not a stale time, BEST column outside races, a purple FL mark on the fastest lap, stale estimates dim. Pictures of all 20 fixtures
+before and after (tests/tools/race-fixture-gen.ps1 and the scratchpad preview script are the pattern); race-page-test extended for
+the header grid, the label ranking, the tween (positions between two pushes), the FL mark and the BEST column.
+
+**H2. HOME finesse** (`home.js`, `home.css`, `shell.js`, `shell.css`, `lib/clock.js`, `format.js` additions, and the MY DRIVE
+pick in `dash/src`). critique-pages.md sections 0 and 1 with decisions 7, 11, 12. Picture before/after; shell-test and the home
+tests extended (the countdown hero inside 60 min, DRIVE AGAIN outside, the rows open REVIEW, RIG READY 7/7, a fault line).
+
+**V2. RACES finesse** (`races.js`, `races.css`, `dash/src/vault.cs` only for fields the card needs). critique-pages.md section 2
+and the card model, decisions 8, 11, 12 (`Fmt.result` and `Fmt.trackShort` land with H2: merge main, or add them yourself in the
+same shape if H2 is not on main yet). Pictures: list, select mode, open card, low disk. Tests extended.
+
+**W2. REVIEW finesse** (`review*.js`, `review*.css`, `dash/src/review.cs` for thousandths and structured fields). critique-pages.md
+section 3 (3.1 is a bug: one subject for the bar and its buttons) and audit-everything-else items 12 and 16 for the laps and
+progress screens. Pictures of every review screen before/after. Tests extended.
+
+**G2. RIG finesse** (`rig.js`, `rig.css`, `dash/src/rigapps.cs`, `doctor.cs`, `nightlyrules.cs` for the structured night check;
+the DISK and YOUTUBE rows call the endpoints RACES uses today). critique-pages.md section 4 and the control model, decisions 8, 9,
+11. Pictures: all good, one fault, quiet PC set up and not. Tests extended.
+
+**D3. Deck finesse** (`deck/layout.json`, `deck-intro/plugin.html`, `deck-intro/install.ps1` version, `src/*.cs` for key
+behaviour, `docs/GLOSSARY.md`, `docs/USER-GUIDE.md`). deck.md sections 2 and 3, critique-journeys.md, decision 10: the confirm
+screen; names; state on the keys the add-on owns (PAUSE, KIDS, BEST LAP CAR, SPOTTER level, VOL level; TIRES and FAST REPAIR wait
+for P1); dead keys dimmed when the sim state makes them impossible; captions in the add-on screens at or above the deck.md floor;
+the startup animation at most 3.5 s with the spaced "G R E E N" cut. Pictures of every add-on screen before/after through
+tests/deck-harness.ps1. The lead runs build-deck and the add-on install when the rig is free.
