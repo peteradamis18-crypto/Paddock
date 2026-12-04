@@ -459,6 +459,8 @@ window.__run = async () => {
     ok('3. W9-B no gain numbers: no line', gl() === '' && !!q('.rig .gain') && q('.rig .gain').hidden, gl());
     await use('rig-on-idle', fx => { fx.state.mydrive.gain = Object.assign({}, GAIN, { car: 'Porsche 911 Cup (992.2)', carShort: '911 CUP', track: 'Road America' }); });
     ok('3. W9-B the gain is another car and track (the global best): no line', gl() === '', gl());
+    await use('rig-on-idle', fx => { fx.state.mydrive.gain = Object.assign({}, GAIN, { car: 'Porsche 911 Cup (992.2)', track: 'Road America' }); fx.state.mydrive.gainPick = { car: 'Toyota GR86', track: 'Road Atlanta', layout: 'Full Course', pb: 90.512, theoretical: 89.97, gap: 0.542 }; });
+    ok('3. W9-B irdash\'s gainPick (the pick\'s own row) wins over the overall best: PB 1:30.512 · OPT 1:29.970 · FIND 0.542', gl() === 'PB 1:30.512' + DOT + 'OPT 1:29.970' + DOT + 'FIND 0.542', gl());
     await use('rig-on-idle', fx => { fx.state.mydrive.gain = Object.assign({}, GAIN); });
     mdr('loading', 1000); await sleep(50);
     ok('3. W9-B a run step word on the button: no line', label() === 'Loading' && gl() === '', label() + ' / ' + gl());

@@ -475,6 +475,10 @@ $code = [regex]::Replace($js, '(?m)//.*$|(?s)/\*.*?\*/', '')
 Src 'review.js is a page module (export default with name, title, mount, unmount, onState)' ($js -match "export default \{\s*name: 'review', title: 'REVIEW'" -and $js -match 'mount\(el, ctx\)' -and $js -match 'unmount\(\)' -and $js -match 'onState\(state, changed\)')
 Src 'no timers in review.js (setInterval, setTimeout), no EventSource, no own fetch: data.json only' ($code -notmatch 'setInterval|setTimeout|EventSource' -and $code -notmatch '(?<![.\w])fetch\(' -and $code -match 'data\.json\(')
 Src 'no banner calls (the shell owns the offline banner)' ($code -notmatch 'banner\(')
+# W9-B: review.cs's race JSON carries what the gap line reads (gaps per lap from positionByLap.gapToLeader, pits from pitStop); review-test runs it on a race
+$rcs = [IO.File]::ReadAllText((Join-Path $root 'dash\src\review.cs'))
+$ar = [regex]::Match($rcs, '(?s)static void AppendRace\(.*?\r?\n        \}').Value
+Src 'W9-B review.cs AppendRace emits "gaps" (gapToLeader per lap, null where missing) and "pits" (the laps with pitStop) beside positions' ($ar -match '\\"gaps\\":\[' -and $ar -match '\\"pits\\":\[' -and $ar -match '"gapToLeader"' -and $ar -match '"pitStop"' -and $ar -match 'Append\("null"\)')
 Src 'no colour literal in review.js or review.css' (($js + $cs) -notmatch '(?i)#[0-9a-f]{3,8}\b(?![\w-])\s*[;,)]|\brgba?\(|\bhsla?\(')
 Src 'the screens by name: review-laps.js, review-more.js, review-progress.js; the map from lib/map.js' ($js.Contains("'./review-laps.js'") -and $js.Contains("'./review-more.js'") -and $js.Contains("'./review-progress.js'") -and $js.Contains("'../lib/map.js'"))
 Src 'WATCH uses the recorder''s one-lap clip route (/vault/video), not the whole-session one' ($js.Contains("'/vault/video?id='") -and -not $js.Contains('/api/rec/session-video?id='))
