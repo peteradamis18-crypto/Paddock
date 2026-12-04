@@ -69,6 +69,9 @@ export const SEVEN = [['ui', 'UI'], ['deck', 'DECK'], ['cc', 'CREWCHIEF'], ['ove
 export function seven(h) {
   return SEVEN.map(([id, word]) => {
     const a = app(h, id), s = a ? a.state : '';
+    // W12-E: the iRacing UI app is closed while a session loads or runs (sim live, starting or loading): not a fault, no colour
+    const sm = app(h, 'sim'), ss = sm ? sm.state : '';
+    if (id === 'ui' && (ss === 'live' || ss === 'starting' || ss === 'loading')) return { id, word, tone: 'none' };
     return { id, word, tone: !a ? 'none' : s === 'ok' ? 'ok' : s === 'off' || s === 'down' ? 'bad' : 'amber' };
   });
 }
@@ -166,7 +169,7 @@ export function lastRace(perf) {
 // none (or an older irdash): no line. { label, avg, low } or null
 export function recent(r) {
   if (!r || !num(r.n) || r.n < 2 || !num(r.avg)) return null;
-  return { label: 'LAST ' + r.n + ' RACES', avg: Math.round(r.avg), low: num(r.low) ? Math.round(r.low) : null };
+  return { label: 'LAST ' + r.n, avg: Math.round(r.avg), low: num(r.low) ? Math.round(r.low) : null };
 }
 
 // QUIET PC: null when not set up (absent or setup:false); else { on, items: [{ id, name, dot, word }] }. irdash switches it by
@@ -388,12 +391,13 @@ const R = {
     else if (v.kind === 'processing') h += '<p class="line">READING</p>';
     else if (v.kind === 'none') h += '<p class="line">NO RACE YET</p>';
     else {
-      h += '<div class="nums"><div class="n avg"><b>' + v.avg + '</b><span>AVG FPS</span></div>' +
-        '<div class="n low"><b>' + (v.low == null ? '–' : v.low) + '</b><span>LOW FPS</span></div></div>';
+      const rc = v.recent;
+      h += '<div class="nums"><span class="gap"></span><div class="n avg"><b>' + v.avg + '</b><span>AVG FPS</span></div>' +
+        '<div class="n low"><b>' + (v.low == null ? '–' : v.low) + '</b><span>LOW FPS</span></div>' +
+        (rc ? '<span class="l5k">' + rc.label + '</span><b class="l5 avg">' + rc.avg + '</b><b class="l5 low">' + (rc.low == null ? '–' : rc.low) + '</b>' : '') + '</div>';
       if (v.verdict) h += '<p class="verdict"><span class="word ' + v.verdict.tone + '">' + esc(v.verdict.word) + '</span>' +
         (v.verdict.detail ? '<span class="detail">' + esc(v.verdict.detail) + '</span>' : '') + '</p>' +
         (v.verdict.cause ? '<p class="cause">' + esc(v.verdict.cause) + '</p>' : '');
-      if (v.recent) h += '<p class="recent"><span class="k">' + v.recent.label + '</span><span class="v">' + v.recent.avg + DOT + (v.recent.low == null ? '–' : v.recent.low) + '</span></p>';
     }
     box.innerHTML = h + '<div class="foot">' + act('PC DETAIL', { act: 'more', cls: 'more', off: R.stale }) + '</div>';
   },

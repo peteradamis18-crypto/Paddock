@@ -49,6 +49,8 @@ if ($ofJson -match '"loaded":true') { $pass++; '  ok    0. /official made by off
 $fx = 'official: ' + $ofJson + ', library: ' + (& $read 'library.json') + ', home: ' + (& $read 'home.json') + ', state: ' + (& $read 'state.json')
 $shellSrc = & $read 'shell.html'
 $statesJs = & $read 'states.js'
+# W12-E: the picture state for a pick with drives and no PB: the line under DRIVE is just the count
+$statesJs += "`nwindow.__setups['nopb'] = fx => { window.__setups['rig-on-idle'](fx); fx.state.mydrive.all = [{ id: 'r1', car: 'Toyota GR86', carShort: 'GR86', track: 'Road Atlanta', trackShort: 'Road Atlanta', n: 1, ago: 'yesterday', chosen: true }]; fx.home.pbs = []; };"
 $common = @('--headless=new', '--disable-gpu', '--no-first-run', "--user-data-dir=$tmp\prof", '--allow-file-access-from-files', '--window-size=1920,1080', '--hide-scrollbars', '--force-device-scale-factor=1')
 function Page([string]$name, [string]$state, [string]$run) {
   $setup = $statesJs + "`nwindow.__base = JSON.stringify(window.__fx);" + $(if ($state) { "`ntry { sessionStorage.clear(); } catch (e) { }`nwindow.__setups['$state'](window.__fx);" } else { '' })
@@ -493,7 +495,7 @@ window.__run = async () => {
     await use('rig-on-idle', fx => { fx.state.mydrive.all = ALLR(24); fx.home.pbs = PBS; });
     ok('3. W10-D no gain row: PB 1:33.832 · 24 drives under the button (never blank), the same grey 24 px label', gl() === 'PB 1:33.832' + DOT + '24 drives' && getComputedStyle(q('.rig .gain')).fontSize === '24px', gl());
     await use('rig-on-idle', fx => { fx.state.mydrive.all = ALLR(1); fx.home.pbs = []; });
-    ok('3. W10-D no best lap yet and one drive: PB – · 1 drive', gl() === 'PB \u2013' + DOT + '1 drive', gl());
+    ok('3. W12-E no best lap yet and one drive: the line is 1 drive (no PB part)', gl() === '1 drive', gl());
     await use('rig-on-idle', fx => { fx.state.mydrive.all = ALLR(24); fx.home.pbs = PBS; fx.state.mydrive.gain = Object.assign({}, GAINR); });
     ok('3. W10-D with a gain row the line is PB · OPT · FIND (no drive count)', gl() === 'PB 2:08.346' + DOT + 'OPT 2:07.498' + DOT + 'FIND 0.848', gl());
     await use('rig-on-idle', fx => { fx.state.mydrive.all = ALLR(24).slice(1); fx.home.pbs = PBS; });
@@ -503,7 +505,7 @@ window.__run = async () => {
     ok('3. W10-D a step word on the button: no line', label() === 'Loading' && gl() === '', label() + ' / ' + gl());
     ok('3. W10-D driveLine (pure): the pick\'s car and track row; none = empty', M.driveLine(F, ALLR(3), PBS, { car: 'Toyota GR86', track: 'Road Atlanta' }) === 'PB 1:33.832' + DOT + '3 drives' &&
       M.driveLine(F, ALLR(3), PBS, { car: 'Mazda MX-5 Cup', track: 'Road Atlanta' }) === '' && M.driveLine(F, null, PBS, { car: 'Toyota GR86', track: 'Road Atlanta' }) === '');
-    ok('3. W11-B driveLine with no PB uses the one "no value" mark (en dash), never an em dash', M.driveLine(F, ALLR(3), [], { car: 'Toyota GR86', track: 'Road Atlanta' }) === 'PB ' + F.none + DOT + '3 drives' && F.none === '–', M.driveLine(F, ALLR(3), [], { car: 'Toyota GR86', track: 'Road Atlanta' }));
+    ok('3. W12-E driveLine with no PB is the count alone, never PB and a dash', M.driveLine(F, ALLR(3), [], { car: 'Toyota GR86', track: 'Road Atlanta' }) === '3 drives' && M.driveLine(F, ALLR(1), [], { car: 'Toyota GR86', track: 'Road Atlanta' }) === '1 drive', M.driveLine(F, ALLR(3), [], { car: 'Toyota GR86', track: 'Road Atlanta' }));
     // five at rest, three beside a panel or a run; AGAIN and FAILED sit on the button and take no room (lead)
     await use('rig-on-idle');
     ok('3. W10-D MY DRIVES at rest: five drives, no panel', document.querySelectorAll('#page .mine .mr').length === 5 && !vis(q('.after')), String(document.querySelectorAll('#page .mine .mr').length));
@@ -666,7 +668,7 @@ Src 'P2: MY RACES filters with Fmt.abandoned and laps >= 1, and writes every tim
 
 # ---------------- one picture per state ----------------
 Section 'pictures'
-foreach ($s in 'rig-off', 'rig-on-idle', 'race-soon', 'session-garage', 'offline', 'kids', 'after-drive', 'after-race-pb', 'after-race-noresult', 'after-practice', 'rig-problem', 'pb-here', 'drive-loading', 'drive-failed', 'race-owned', 'race-notowned', 'flag-lights-off', 'night-found', 'ai-again', 'rest', 'again', 'gain-from') {
+foreach ($s in 'rig-off', 'rig-on-idle', 'race-soon', 'session-garage', 'offline', 'kids', 'after-drive', 'after-race-pb', 'after-race-noresult', 'after-practice', 'rig-problem', 'pb-here', 'drive-loading', 'drive-failed', 'race-owned', 'race-notowned', 'flag-lights-off', 'night-found', 'ai-again', 'rest', 'again', 'gain-from', 'nopb') {
   $png = Join-Path $shots "home-$s.png"; Remove-Item $png -ErrorAction SilentlyContinue
   # W8-E: the AI weekend's AGAIN is pick()'s own now (the fixture's mydrive.ai), with W8-P's line under it
   $u = Page "s-$s" $s ''

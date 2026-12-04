@@ -232,33 +232,40 @@ window.__run = async () => {
   ok('2. 12 Nov: the verdict once on the page, no sentence', (txt('.rig').match(/FROZE/g) || []).length === 1 && !/thing to look at|the picture froze|Worst second|Average fps/.test(txt('.rig')));
   ok('2. 12 Nov: the short track and when beside LAST RACE (P2 item 16: Fmt.whenShort, THU 12 NOV with its time)', q('.rg-last .k').firstChild.textContent === 'LAST RACE' && /^ROAD ATLANTA · (THU 12 NOV|WED 11 NOV|FRI 13 NOV) \d\d:\d\d$/.test(txt('.rg-last .k .where')), txt('.rg-last .k'));
   ok('2. PC DETAIL is LAST RACE\'s own action, right under it (no MORE at the page foot)', !!q('.rg-last .foot .btn.more') && txt('.rg-last .btn.more') === 'PC DETAIL' && q('.rg-last .btn.more').getBoundingClientRect().top - q('.rg-last .verdict').getBoundingClientRect().bottom < 60 && !/\bMORE\b/.test(txt('.rig')), txt('.rg-last'));
-  ok('2. W11-D: an answer without "recent" (an older irdash): no LAST n RACES line', !q('.rg-last .recent'), txt('.rg-last'));
+  ok('2. W11-D: an answer without "recent" (an older irdash): no LAST row', !q('.rg-last .recent'), txt('.rg-last'));
   ok('2. at mount: /perf and /api/library, once each', window.__req.slice().sort().join() === '/api/library,/perf', window.__req.join(' '));
   window.__req.length = 0; window.__setup.perf = 'perf-smooth'; window.__emit('list:perf'); await sleep(150);
   ok('2. the perf list changed: /perf asked again; the smooth race: LOW 71, "SMOOTH" green, "GPU 50%  CPU 37%"', window.__req.join() === '/perf' && txt('.rg-last .low b') === '71' && txt('.rg-last .verdict .word') === 'SMOOTH' && getComputedStyle(q('.rg-last .verdict .word')).color === GREEN && q('.rg-last .verdict .detail').textContent === 'GPU 50%  CPU 37%', txt('.rg-last'));
   ok('2. P2 (item 20) SMOOTH is a 24 px caps label beside GPU / CPU, not a 36 px headline', getComputedStyle(q('.rg-last .verdict .word')).fontSize === '24px' && getComputedStyle(q('.rg-last .verdict .word')).textTransform === 'uppercase' && Math.abs(q('.rg-last .verdict .word').getBoundingClientRect().top - q('.rg-last .verdict .detail').getBoundingClientRect().top) < 12, getComputedStyle(q('.rg-last .verdict .word')).fontSize);
-  ok('2. W11-D: the smooth race\'s reports hold three races: "LAST 3 RACES" "105 · 73"', txt('.rg-last .recent .k') === 'LAST 3 RACES' && txt('.rg-last .recent .v') === '105 · 73', txt('.rg-last'));
+  ok('2. W12-E the smooth race reports hold three races: LAST 3, 105 and 73 (no LAST 3 RACES line)', txt('.rg-last .l5k') === 'LAST 3' && txt('.rg-last .l5.avg') === '105' && txt('.rg-last .l5.low') === '73' && !q('.rg-last .recent'), txt('.rg-last'));
   look('smooth race', false);
   // P4 (findings-pass-4 item 2): irdash's last (PerfJson.LastRow follows Review.Last: review-last-test 8) with the 20:54 restart (213 s)
   // and the 20:13 race: LAST RACE is the race, yesterday at 20:13
   await use('ready', 'perf-lime', null, () => { const d = new Date(); d.setDate(d.getDate() - 1); d.setHours(20, 13, 55, 0); window.__fx['perf-lime'].last.ts = d.getTime(); });
   ok('2. P4 the 20:54 and 20:13 rows: LAST RACE · LIME ROCK · YESTERDAY 20:13 (not the Virginia restart)', txt('.rg-last .k .where') === 'LIME ROCK · YESTERDAY 20:13' && !/VIRGINIA/.test(txt('.rg-last')) && txt('.rg-last .avg b') === '104', txt('.rg-last'));
-  // W11-D (findings-pass-9 item 8): LAST 5 RACES 108 · 76 from irdash's /perf "recent" {n, avg, low} (PerfJson.Recent: review-last-test 10)
+  // W12-E: the LAST 5 figures are a second row under AVG FPS and LOW FPS, dim, the label LAST 5 at the left (no LAST 5 RACES line)
+  await use('ready', 'perf-lime', null, () => { window.__fx['perf-lime'].recent = { n: 5, avg: 122.2, low: 96.8 }; });
   {
-    const rc = q('.rg-last .recent'), where = q('.rg-last .k .where'), lab = q('.rg-last .k');
-    ok('2. W11-D: one line under LAST RACE: "LAST 5 RACES" and "108 · 76" (recent 108.2 / 76.4, whole numbers)', !!rc && txt('.rg-last .recent .k') === 'LAST 5 RACES' && txt('.rg-last .recent .v') === '108 · 76', rc ? txt(rc) : 'no line');
-    ok('2. W11-D: in the dim tone: the label grey as LAST RACE, the figures ink-2 as the place (never ink, gold or green), 36 px', !!rc && getComputedStyle(rc.querySelector('.k')).color === getComputedStyle(lab).color && getComputedStyle(rc.querySelector('.v')).color === getComputedStyle(where).color && getComputedStyle(rc.querySelector('.v')).color !== INK && getComputedStyle(rc.querySelector('.v')).fontSize === '36px', rc ? getComputedStyle(rc.querySelector('.v')).color : '');
-    ok('2. W11-D: after the numbers and the verdict, before PC DETAIL; label and figures on one line', !!rc && rc.getBoundingClientRect().top >= q('.rg-last .verdict').getBoundingClientRect().bottom - 1 && rc.getBoundingClientRect().bottom <= q('.rg-last .btn.more').getBoundingClientRect().top && Math.abs(rc.querySelector('.k').getBoundingClientRect().bottom - rc.querySelector('.v').getBoundingClientRect().bottom) < 10, '');
+    const rc = q('.rg-last .l5k'), a5 = q('.rg-last .l5.avg'), l5 = q('.rg-last .l5.low'), a = q('.rg-last .n.avg b'), l = q('.rg-last .n.low b'), where = q('.rg-last .k .where');
+    const X = e => Math.round(e.getBoundingClientRect().left * 10) / 10;
+    ok('2. W12-E LAST 5 row: the label LAST 5 and the figures 122 and 97 (recent 122.2 / 96.8, whole numbers), no LAST 5 RACES line', !!rc && txt(rc) === 'LAST 5' && !!a5 && txt(a5) === '122' && !!l5 && txt(l5) === '97' && !q('.rg-last .recent') && !/LAST 5 RACES/.test(txt('.rg-last')), txt('.rg-last'));
+    ok('2. W12-E LAST 5 row: 122 sits under the AVG figure and 97 under the LOW figure (same left edge by x), the label at the left of the row, both figures on one line below the captions', !!a5 && !!a && Math.abs(X(a5) - X(a)) < 1.5 && Math.abs(X(l5) - X(l)) < 1.5 && rc.getBoundingClientRect().right <= a5.getBoundingClientRect().left && a5.getBoundingClientRect().top >= q('.rg-last .n.avg span').getBoundingClientRect().bottom - 1 && Math.abs(a5.getBoundingClientRect().top - l5.getBoundingClientRect().top) < 10, a5 ? X(a5) + ' ' + X(a) + ' ' + X(l5) + ' ' + X(l) : 'no row');
+    ok('2. W12-E LAST 5 row: the dim tone (ink-2 as the place, never ink) and smaller than the big figures', !!a5 && getComputedStyle(a5).color === getComputedStyle(where).color && getComputedStyle(a5).color !== INK && getComputedStyle(l5).color === getComputedStyle(a5).color && parseFloat(getComputedStyle(a5).fontSize) < parseFloat(getComputedStyle(a).fontSize), a5 ? getComputedStyle(a5).color : '');
+    ok('2. W12-E LAST 5 row: before the verdict and above PC DETAIL', !!a5 && a5.getBoundingClientRect().bottom <= q('.rg-last .verdict').getBoundingClientRect().top + 1 && a5.getBoundingClientRect().bottom <= q('.rg-last .btn.more').getBoundingClientRect().top, '');
     ok('2. W11-D: no chip and no count of things to check', !/TO CHECK|THINGS|LOOK AT/i.test(txt('.rig')) && !q('.rg-last .chip'), txt('.rg-last'));
   }
   look('last five', false);
   await use('ready', 'perf-lime', null, () => { window.__fx['perf-lime'].recent = { n: 1, avg: 104.1, low: 78.2 }; });
-  ok('2. W11-D: one race held: no LAST 1 RACES line (LAST RACE says it already)', !q('.rg-last .recent'), txt('.rg-last'));
+  ok('2. W12-E one race held: no LAST row (LAST RACE says it already)', !q('.rg-last .l5k') && !q('.rg-last .l5'), txt('.rg-last'));
   await use('ready', 'perf-lime', null, () => { window.__fx['perf-lime'].recent = { n: 4, avg: 101.5, low: null }; });
-  ok('2. W11-D: four races, no worst second known: "LAST 4 RACES" "102 · –"', txt('.rg-last .recent .k') === 'LAST 4 RACES' && txt('.rg-last .recent .v') === '102 · –', txt('.rg-last'));
+  ok('2. W12-E four races, no worst second known: LAST 4, 102 and the none dash', txt('.rg-last .l5k') === 'LAST 4' && txt('.rg-last .l5.avg') === '102' && txt('.rg-last .l5.low') === '–', txt('.rg-last'));
   await use('ready', 'perf-lime', null, () => { window.__fx['perf-lime'].recent = null; });
-  ok('2. W11-D: no race in the reports (recent null): no line', !q('.rg-last .recent'), txt('.rg-last'));
-  window.__fx['perf-lime'].recent = { n: 5, avg: 108.2, low: 76.4 };
+  ok('2. W12-E no race in the reports (recent null): no row', !q('.rg-last .l5k'), txt('.rg-last'));
+  window.__fx['perf-lime'].recent = { n: 5, avg: 122.2, low: 96.8 };
+  // W12-E: the sim is live and the UI app closed (a session is on): the UI dot is grey, not red; the headline stays RIG READY
+  await use('iracing-open', null, null, () => { const ap = window.data.state.health.apps; ap.find(x => x.id === 'ui').state = 'off'; ap.find(x => x.id === 'sim').state = 'live'; });
+  ok('2. W12-E sim live + UI off: RIG READY, the UI dot grey (tone none, not red)', /RIG READY/.test(txt('.rg-ready')) && q('.rg-seven .sv[data-id="ui"]').classList.contains('none') && getComputedStyle(q('.rg-seven .sv[data-id="ui"] .dot')).backgroundColor !== RED, txt('.rg-ready') + ' ' + q('.rg-seven .sv[data-id="ui"]').className);
+  ok('2. W12-E seven() pure: UI none while the sim is live, starting or loading; red when the sim is off', ['live', 'starting', 'loading'].every(s => M.seven({ apps: [{ id: 'ui', state: 'off' }, { id: 'sim', state: s }] })[0].tone === 'none') && M.seven({ apps: [{ id: 'ui', state: 'off' }, { id: 'sim', state: 'off' }] })[0].tone === 'bad', '');
   await use('ready', 'perf-processing');
   ok('2. "still being processed": "READING", no numbers, no older verdict', txt('.rg-last .line') === 'READING' && !q('.rg-last .nums') && !/processed/.test(txt('.rig')), txt('.rg-last'));
   await use('ready', 'fail');
