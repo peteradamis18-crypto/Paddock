@@ -79,9 +79,9 @@ window.__run = async () => {
   ok('1. two laps: three requests at mount, in order (the review, the traces of lap 8 against lap 9, the corners)',
     window.__req.length === 3 && window.__req[0] === '/api/review?id=last' && window.__req.includes(tr(8, 9)) && window.__req.some(u => u.indexOf('/api/review/corners?') === 0 && /lap=8&ref=9/.test(u)), window.__req.join(' | '));
   const lapChips = qa('.rl-pick .row:nth-child(1) .chip'), refChips = qa('.rl-pick .row:nth-child(2) .chip');
-  ok('1. THIS LAP: one chip per lap (10), with the lap and its time', lapChips.length === 10 && lapChips[8].textContent.indexOf('Lap 9') >= 0 && lapChips[8].textContent.indexOf(F.lap(93.832)) > 0, lapChips.map(c => c.textContent).join('|'));
+  ok('1. THIS LAP: one chip per lap (10), with the lap and its time', lapChips.length === 10 && lapChips[8].textContent.indexOf('LAP 9') >= 0 && lapChips[8].textContent.indexOf(F.lap(93.832)) > 0, lapChips.map(c => c.textContent).join('|'));
   ok('1. counted laps are bright, the others dim with their reason (out lap, incident, cut short: one word from the store\'s code, never its sentence)',
-    lapChips.filter(c => c.classList.contains('counted')).length === 7 && ['out lap', 'incident', 'cut short'].every((w, i) => lapChips[[0, 3, 9][i]].classList.contains('dim') && lapChips[[0, 3, 9][i]].textContent.indexOf(w) > 0) &&
+    lapChips.filter(c => c.classList.contains('counted')).length === 7 && ['OUT LAP', 'INCIDENT', 'CUT SHORT'].every((w, i) => lapChips[[0, 3, 9][i]].classList.contains('dim') && lapChips[[0, 3, 9][i]].textContent.indexOf(w) > 0) &&
     getComputedStyle(lapChips[0].querySelector('.c-t')).color !== getComputedStyle(lapChips[1].querySelector('.c-t')).color, lapChips.map(c => c.className + ':' + c.textContent).join('|'));
   ok('1. the best lap (9) is purple', getComputedStyle(lapChips[8].querySelector('.c-t')).color === PURPLE && lapChips.filter(c => c.classList.contains('best')).length === 1);
   ok('1. this lap = the newest counted lap that is not the reference (8); the reference = the session best (9); the same lap cannot be both',
@@ -105,7 +105,7 @@ window.__run = async () => {
   await at(2500);
   const pv = vals('pedals'), pa = Math.round(A.Throttle[2500] * (A.Throttle[2500] <= 1.001 ? 100 : 1)), pb = Math.round(R.Throttle[2500] * (R.Throttle[2500] <= 1.001 ? 100 : 1));
   ok('1. pedals at 2500 m: column 1 is this lap, column 2 the reference (throttle ' + pa + ' / ' + pb + ')', pv[0] === String(pa) && pv[1] === String(pb), pv.join());
-  ok('1. the key under the readout names the two columns "lap 8" and "lap 9" (the library\'s own key)', qa('.rl-readout .chro-k').map(e => e.textContent).join() === 'lap 8,lap 9', qa('.rl-readout .chro-k').map(e => e.textContent).join());
+  ok('1. the key under the readout names the two columns "lap 8" and "lap 9" (the library\'s own key)', qa('.rl-readout .chro-k').map(e => e.textContent).join() === 'LAP 8,LAP 9', qa('.rl-readout .chro-k').map(e => e.textContent).join());
   { const rr = e => e.getBoundingClientRect(), hit = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
     const key = q('.rl-readout .chro-key'), rowsEl = qa('.rl-readout .chro-row'), ro = rr(q('.rl-readout'));
     ok('1. the "lap 8 / lap 9" key overlaps no row of the readout (gear included) and stays inside the readout column',
@@ -120,10 +120,10 @@ window.__run = async () => {
   ok('1. steering is passed as "deg": the library prints a true minus sign and whole degrees (at ' + neg + ' m, ' + Math.round(A.SteeringWheelAngle[neg] * 57.29578) + ' deg, never a hyphen)',
     A.SteeringWheelAngle[neg] < -0.05 && /^−\d+$/.test(vals('steer')[0]) && vals('steer').every(v => /^[−]?\d+$/.test(v)) && txt('.rl-readout [data-key="steer"]').indexOf('deg') >= 0, vals('steer').join() + ' ' + txt('.rl-readout [data-key="steer"]'));
   await at(1165);
-  ok('1. the line above the stack: "Lap 8 1:34.020 against lap 9 1:33.832 · +0.188 s" with the difference red',
-    txt('.rl-vs') === 'Lap 8 ' + F.lap(94.02) + ' against lap 9 ' + F.lap(93.832) + ' · +0.188 s' && getComputedStyle(q('.rl-vs b')).color === LOSS, txt('.rl-vs'));
-  ok('1. theoretical best with its laps and the date spread: "Theoretical best 1:33.412 from laps 3, 7, 9 (6 Nov – 13 Nov)"',
-    txt('.rl-opt') === 'Theoretical best ' + F.lap(93.412) + ' from laps 3, 7, 9 (6 Nov – 13 Nov)', txt('.rl-opt'));
+  ok('1. the line above the stack as stat pairs: "LAP 8 1:34.020 VS LAP 9 1:33.832 +0.188" with the difference red (W2)',
+    txt('.rl-vs') === 'LAP 8 ' + F.lap(94.02) + ' VS LAP 9 ' + F.lap(93.832) + ' +0.188' && getComputedStyle(q('.rl-vs b')).color === LOSS, txt('.rl-vs'));
+  ok('1. theoretical best as stat pairs with its laps and the date spread: "OPTIMAL 1:33.412 LAPS 3, 7, 9 6 NOV – 13 NOV" (W2)',
+    txt('.rl-opt') === 'OPTIMAL ' + F.lap(93.412) + ' LAPS 3, 7, 9 6 NOV – 13 NOV', txt('.rl-opt'));
   ok('1. the map: mounted once with the review\'s key and id, coloured by this lap against the reference (100 parts)',
     Mp.calls.filter(c => c[0] === 'mount').length === 1 && last(Mp.calls, 'mount')[1].key === 'roadatlanta-full' && last(Mp.calls, 'mount')[1].id === 127 && last(Mp.calls, 'colour')[1] === 100);
   const g = P.gain(); const t5 = g.slice(26, 31).reduce((a, b) => a + b, 0);
@@ -145,10 +145,10 @@ window.__run = async () => {
   window.__req.length = 0; const nm = C.calls.length;
   lapChips[6].click(); await sleep(300);
   ok('1. pressing THIS LAP 7 asks for lap 7 against 9 (traces + corners, nothing else) and the stack redraws with it',
-    window.__req.length === 2 && window.__req.includes(tr(7, 9)) && /lap=7&ref=9/.test(window.__req.find(u => u.indexOf('/corners') > 0) || '') && C.calls.slice(nm).some(c => c[0] === 'update' || c[0] === 'mount') && txt('.rl-vs').indexOf('Lap 7') === 0, window.__req.join(' | '));
+    window.__req.length === 2 && window.__req.includes(tr(7, 9)) && /lap=7&ref=9/.test(window.__req.find(u => u.indexOf('/corners') > 0) || '') && C.calls.slice(nm).some(c => c[0] === 'update' || c[0] === 'mount') && txt('.rl-vs').indexOf('LAP 7') === 0, window.__req.join(' | '));
   ok('1. lap 7 is now the chosen chip; REFERENCE 7 is greyed', q('.rl-pick .row:nth-child(1) .chip:nth-child(7)').classList.contains('on') && q('.rl-pick .row:nth-child(2) .chip:nth-child(7)').disabled);
   window.__req.length = 0; q('.rl-pick .row:nth-child(2) .chip:nth-child(3)').click(); await sleep(300);
-  ok('1. pressing REFERENCE 3 asks for lap 7 against 3', window.__req.includes(tr(7, 3)) && txt('.rl-vs').indexOf('against lap 3') > 0, window.__req.join(' | '));
+  ok('1. pressing REFERENCE 3 asks for lap 7 against 3', window.__req.includes(tr(7, 3)) && txt('.rl-vs').indexOf('VS LAP 3') > 0, window.__req.join(' | '));
   window.__req.length = 0; q('.rl-pick .row:nth-child(1) .chip:nth-child(3)').click(); await sleep(300);
   ok('1. pressing THIS LAP 3 while 3 is the reference drops the reference (no lap against itself)', window.__req.includes(tr(3, null)) && vis(q('.rl-noref')), window.__req.join(' | '));
 
@@ -156,15 +156,15 @@ window.__run = async () => {
   await use('two');
   window.__pairWorking = true; window.__req.length = 0; C.calls.length = 0;
   q('.rl-pick .row:nth-child(1) .chip:nth-child(6)').click(); await sleep(300);
-  ok('1. a 202 "working" answer is not an error: one line "Reading your laps…" where the stack is, no chart, no "would not load", no spinner',
-    txt('.rl-chart') === 'Reading your laps…' && qa('.rl-chart canvas').length === 0 && qa('.rl-readout *').length === 0 && last(C.calls, 'unmount') !== null && !/would not load/.test(document.getElementById('page').textContent) && qa('.rl-chart svg, .rl-chart .spin').length === 0 && window.__req.length === 2,
+  ok('1. a 202 "working" answer is not an error: one label "READING LAPS" where the stack is, no chart, no "NOT READ", no spinner',
+    txt('.rl-chart') === 'READING LAPS' && qa('.rl-chart canvas').length === 0 && qa('.rl-readout *').length === 0 && last(C.calls, 'unmount') !== null && !/NOT READ/.test(document.getElementById('page').textContent) && qa('.rl-chart svg, .rl-chart .spin').length === 0 && window.__req.length === 2,
     txt('.rl-chart') + ' | ' + window.__req.join(' | '));
   sm = small(); ok('1. the working line is 24 px or more', sm.length === 0, sm.join('; '));
   window.__req.length = 0; await sleep(2000);
   ok('1. nothing asks again while it waits (2 s: no interval, no polling)', window.__req.length === 0, window.__req.join(' | '));
   window.__pairWorking = false; window.__emit('list:review'); await sleep(400);
   ok('1. when irdash says the review list changed it asks again for that pair (traces + corners) and the stack draws with both laps',
-    window.__req.length === 2 && window.__req.includes(tr(6, 9)) && qa('.rl-chart canvas').length === 1 && txt('.rl-chart').indexOf('Reading') < 0 && vals('speed').length === 2 && txt('.rl-vs').indexOf('Lap 6') === 0, window.__req.join(' | ') + ' ' + vals('speed').join());
+    window.__req.length === 2 && window.__req.includes(tr(6, 9)) && qa('.rl-chart canvas').length === 1 && txt('.rl-chart').indexOf('READING') < 0 && vals('speed').length === 2 && txt('.rl-vs').indexOf('LAP 6') === 0, window.__req.join(' | ') + ' ' + vals('speed').join());
   window.__req.length = 0; window.__emit('list:review'); await sleep(200);
   ok('1. a list change with nothing waiting asks for nothing', window.__req.length === 0, window.__req.join(' | '));
   // the one fallback: no event, one more ask after 10 s, and that ask does not arm another
@@ -175,7 +175,7 @@ window.__run = async () => {
   window.__pairWorking = true; q('.rl-pick .row:nth-child(1) .chip:nth-child(4)').click(); await sleep(300);
   window.__req.length = 0; await sleep(10600);
   const fb = window.__req.length; window.__req.length = 0; await sleep(10600);
-  ok('1. fallback: a re-ask that is told "working" again waits for the event; it does not ask a third time', fb === 2 && window.__req.length === 0 && txt('.rl-chart') === 'Reading your laps…', fb + ' then ' + window.__req.join(' | '));
+  ok('1. fallback: a re-ask that is told "working" again waits for the event; it does not ask a third time', fb === 2 && window.__req.length === 0 && txt('.rl-chart') === 'READING LAPS', fb + ' then ' + window.__req.join(' | '));
   window.__pairWorking = false; window.__emit('list:review'); await sleep(400);
   ok('1. ... and the event still redraws it', qa('.rl-chart canvas').length === 1);
   window.__pairWorking = true; q('.rl-pick .row:nth-child(1) .chip:nth-child(7)').click(); await sleep(300);
@@ -186,10 +186,10 @@ window.__run = async () => {
   await use('one');
   ok('1. this lap only: lap 2 with no reference (traces asked without ref)', window.__req.includes(tr(2, null)) && !window.__req.some(u => /ref=/.test(u)), window.__req.join(' | '));
   const m1 = last(C.calls, 'mount');
-  ok('1. this lap only: the delta row is empty and says "no reference lap"; the other rows have this lap alone',
-    m1 && m1[1].series[0].length === 0 && m1[1].series[1].join() === 'gold' && vis(q('.rl-noref')) && txt('.rl-noref') === 'Delta: no reference lap' && txt('.rl-vs') === 'Lap 2 ' + F.lap(94.611) + ' · no reference lap' &&
+  ok('1. this lap only: the delta row is empty and says NO REFERENCE; the other rows have this lap alone',
+    m1 && m1[1].series[0].length === 0 && m1[1].series[1].join() === 'gold' && vis(q('.rl-noref')) && txt('.rl-noref') === 'NO REFERENCE' && txt('.rl-vs') === 'LAP 2 ' + F.lap(94.611) + ' NO REFERENCE' &&
     vals('delta').length === 0 && vals('speed').length === 1, JSON.stringify(m1 && m1[1].series) + ' ' + txt('.rl-vs'));
-  ok('1. this lap only: the out lap is dim ("out lap"), lap 2 bright; no theoretical best without one', qa('.rl-pick .row:nth-child(1) .chip')[0].textContent.indexOf('out lap') > 0 && txt('.rl-opt') === '');
+  ok('1. this lap only: the out lap is dim ("out lap"), lap 2 bright; no theoretical best without one', qa('.rl-pick .row:nth-child(1) .chip')[0].textContent.indexOf('OUT LAP') > 0 && txt('.rl-opt') === '');
   { const d0 = qa('.rl-pick .chip.dim')[0], cs = getComputedStyle(d0);
     ok('1. a dim chip has no edge (only the chosen chip is outlined, in gold)', cs.borderTopColor === 'rgba(0, 0, 0, 0)' && qa('.chip.on').every(c => getComputedStyle(c).borderTopColor === GOLD),
       cs.borderTopColor + ' hover=' + d0.matches(':hover') + ' focus=' + d0.matches(':focus') + ' cls=' + d0.className); }
@@ -199,21 +199,21 @@ window.__run = async () => {
   await use('ever');
   const er = qa('.rl-pick .row:nth-child(2) .chip'), ev = er[er.length - 1];
   ok('1. under 3 clean laps: REFERENCE ends with YOUR BEST HERE (1:33.832), chosen, and the traces ask for ref=ever',
-    ev.classList.contains('ever') && /Your best here/i.test(ev.textContent) && ev.textContent.indexOf(F.lap(93.832)) > 0 && ev.classList.contains('on') && window.__req.includes(tr(3, 'ever')), ev.textContent + ' ' + window.__req.join(' | '));
-  ok('1. under 3 clean laps: "against your best here (6 Nov)"; speeds in km/h (Peter\'s setting from the session)',
-    txt('.rl-vs').indexOf('against your best here (6 Nov) ' + F.lap(93.832)) > 0 && /km\/h/.test(txt('.rl-readout [data-key="speed"]')) && /km\/h/.test(txt('.rl-tbl thead')), txt('.rl-vs') + ' / ' + txt('.rl-readout [data-key="speed"]'));
+    ev.classList.contains('ever') && /BEST HERE/.test(ev.textContent) && ev.textContent.indexOf(F.lap(93.832)) > 0 && ev.classList.contains('on') && window.__req.includes(tr(3, 'ever')), ev.textContent + ' ' + window.__req.join(' | '));
+  ok('1. under 3 clean laps: "VS BEST 6 NOV"; speeds in km/h (Peter\'s setting from the session)',
+    txt('.rl-vs').indexOf('VS BEST 6 NOV ' + F.lap(93.832)) > 0 && /km\/h/.test(txt('.rl-readout [data-key="speed"]')) && /km\/h/i.test(txt('.rl-tbl thead')), txt('.rl-vs') + ' / ' + txt('.rl-readout [data-key="speed"]'));
 
   await use('nolap');
-  ok('1. no complete lap: "No full lap yet" and what to do; no chips; no traces asked', msgText() === 'No full lap yet Drive one full lap and the traces show here.' && qa('.chip').length === 0 && window.__req.length === 1, msgText() + ' ' + window.__req.join(' | '));
+  ok('1. no complete lap: NO FULL LAP and TRACES AFTER 1 LAP; no chips; no traces asked', msgText() === 'NO FULL LAP TRACES AFTER 1 LAP' && qa('.chip').length === 0 && window.__req.length === 1, msgText() + ' ' + window.__req.join(' | '));
   sm = small(); ok('1. no complete lap: no text under 24 px', sm.length === 0, sm.join('; '));
 
   await use('working');
-  ok('1. working: one line "Reading your laps…", nothing else asked', msgText() === 'Reading your laps…' && window.__req.length === 1 && qa('.chip').length === 0, msgText());
+  ok('1. working: one label READING LAPS, nothing else asked', msgText() === 'READING LAPS' && window.__req.length === 1 && qa('.chip').length === 0, msgText());
   window.__state = 'two'; window.__req.length = 0; window.__emit('list:review'); await sleep(400);
   ok('1. working: when irdash says the review list changed, it asks again and the laps show', window.__req[0] === '/api/review?id=last' && qa('.chip').length === 20 && !vis(q('.rl-msg')), window.__req.join(' | '));
 
   await use('two', {}, true);
-  ok('1. offline: one sentence (the shell banner says what to press); no chips', msgText() === 'Your laps show here when Paddock is back.' && qa('.chip').length === 0, msgText());
+  ok('1. offline: one label (the shell banner says what to press); no chips', msgText() === 'PADDOCK NOT RUNNING' && qa('.chip').length === 0, msgText());
   sm = small(); ok('1. offline: no text under 24 px', sm.length === 0, sm.join('; '));
   window.__offline = false; window.__req.length = 0; window.__emit('online', true); await sleep(400);
   ok('1. offline: back online it loads by itself', qa('.chip').length === 20 && window.__req.length === 3, window.__req.join(' | '));
@@ -223,14 +223,14 @@ window.__run = async () => {
   const rows = qa('.rl-tbl tbody tr');
   ok('2. one row per corner (12), each with the corner and three columns (this, reference, difference) per measure',
     rows.length === 12 && rows.every(r => r.querySelectorAll('td').length === 13) && rows[4].querySelector('.cn').textContent === 'T5', rows.length + ' ' + (rows[0] && rows[0].querySelectorAll('td').length));
-  ok('2. the headings: Brake point (m), Minimum speed (mph), Throttle-on (m), Time', qa('.rl-tbl th.grp').map(e => e.textContent).join('|') === 'Brake point (m)|Minimum speed (mph)|Throttle-on (m)|Time', qa('.rl-tbl th.grp').map(e => e.textContent).join('|'));
+  ok('2. the headings: BRAKE POINT (M), MIN SPEED (MPH), THROTTLE ON (M), TIME', qa('.rl-tbl th.grp').map(e => e.textContent).join('|') === 'BRAKE POINT (M)|MIN SPEED (MPH)|THROTTLE ON (M)|TIME', qa('.rl-tbl th.grp').map(e => e.textContent).join('|'));
   const t5c = [...rows[4].querySelectorAll('td')].map(td => td.textContent);
   ok('2. T5: brake 1044 vs 1058 (−14 m, red: earlier), minimum 67 vs 70 (−3, red), throttle-on 1190 vs 1178 (+12 m, red: later), time 4.918 vs 4.608 (+0.310, red)',
     t5c.slice(1).join('|') === '1044|1058|−14 m|67|70|−3|1190|1178|+12 m|4.918|4.608|+0.310' && [...rows[4].querySelectorAll('td.d')].every(td => getComputedStyle(td).color === LOSS), t5c.join('|'));
   const t6d = [...rows[5].querySelectorAll('td.d')];
   ok('2. T6 is quicker: its time difference (−0.013) is green; a corner with no braking shows the dash', getComputedStyle(t6d[3]).color === GAIN && t6d[3].textContent === '−0.013' && rows[1].querySelectorAll('td')[1].textContent === F.none, t6d.map(t => t.textContent).join('|'));
-  ok('2. a corner not on Lovely\'s list says "detected"', rows[7].querySelector('.det') && rows[7].querySelector('.det').textContent === 'detected' && !rows[4].querySelector('.det'));
-  const page = document.getElementById('page').textContent, defs = ['Brake point = brake over 10 %', 'Throttle-on = throttle over 90 % after the apex', 'Minimum speed = the slowest point', 'Time = turn-in to exit'];
+  ok('2. a corner not on Lovely\'s list says DETECTED', rows[7].querySelector('.det') && rows[7].querySelector('.det').textContent === 'DETECTED' && !rows[4].querySelector('.det'));
+  const page = document.getElementById('page').textContent, defs = ['BRAKE POINT = brake over 10 %', 'THROTTLE ON = throttle over 90 % after the apex', 'MIN SPEED = the slowest point', 'TIME = turn-in to exit'];
   const cnt = s => page.split(s).length - 1;
   ok('2. the four definitions, each exactly once, under the table', defs.every(d => cnt(d) === 1) && box('.rl-defs').t >= box('.rl-tblbox').b - 1, defs.map(cnt).join(','));
   ok('2. at least four corner rows show without scrolling', rows.filter(r => { const b = r.getBoundingClientRect(), z = q('.rl-tblbox').getBoundingClientRect(); return b.top >= z.top - 1 && b.bottom <= z.bottom + 1; }).length >= 4, rows.map(r => Math.round(r.getBoundingClientRect().top) + '-' + Math.round(r.getBoundingClientRect().bottom)).slice(0, 6).join(',') + ' win ' + innerWidth + 'x' + innerHeight + ' box ' + JSON.stringify(q('.rl-tblbox').getBoundingClientRect()));
@@ -279,7 +279,7 @@ window.__run = async () => {
   ok('3. cornerRows reads the one engine shape (lap.rows / ref.rows, flat rows; a null ref gives dashes; the label is the name as given)', cr.length === 1 && cr[0].label === 'The Esses' && cr[0].lap.brakeM === 5 && cr[0].ref.time === 3 && M.cornerRows({ lap: { rows: [{ n: 1, time: 2 }] }, ref: null })[0].ref.time === null && M.cornerRows({ state: 'working' }).length === 0); }
   ok('3. speedUnit switches on exactly what review.cs writes: review "units" imperial / metric, corners "units" mph / km/h (nothing else, default mph)',
     M.speedUnit({ units: 'metric' }) === 'km/h' && M.speedUnit({ units: 'imperial' }) === 'mph' && M.speedUnit({ units: 'imperial' }, { units: 'km/h' }) === 'km/h' && M.speedUnit({ units: 'metric' }, { units: 'mph' }) === 'mph' && M.speedUnit({ session: { speedUnit: 'km/h' } }) === 'mph' && M.speedUnit(null) === 'mph');
-  ok('3. optimalLine: one day once, one lap singular', M.optimalLine({ time: 93.4, from: [{ lap: 9, date: Date.parse('2026-11-13T15:00:00Z') }] }) === 'Theoretical best ' + F.lap(93.4) + ' from lap 9 (13 Nov)', M.optimalLine({ time: 93.4, from: [{ lap: 9, date: Date.parse('2026-11-13T15:00:00Z') }] }));
+  ok('3. optimalLine: one day once, one lap singular', M.optimalLine({ time: 93.4, from: [{ lap: 9, date: Date.parse('2026-11-13T15:00:00Z') }] }) === 'OPTIMAL ' + F.lap(93.4) + ' · LAP 9 · 13 NOV', M.optimalLine({ time: 93.4, from: [{ lap: 9, date: Date.parse('2026-11-13T15:00:00Z') }] }));
 
   out.push('DONE');
   const o = document.getElementById('out'); o.textContent = out.join('\n'); o.hidden = false;
@@ -289,10 +289,15 @@ window.__run = async () => {
 
 Section '1-3. the page'
 $url = Page "$tmp\site" 't' '' $run
-$p = Start-Process -FilePath $chrome -ArgumentList ($common + @('--virtual-time-budget=300000', '--dump-dom', $url)) -NoNewWindow -PassThru -RedirectStandardOutput "$tmp\out.txt" -RedirectStandardError "$tmp\err.txt" -Wait
-$dom = Get-Content "$tmp\out.txt" -Raw -Encoding UTF8 -ErrorAction SilentlyContinue
-$m = [regex]::Match([string]$dom, '(?s)<pre id="out"[^>]*>(.*?)</pre>')
-$text = [Net.WebUtility]::HtmlDecode($m.Groups[1].Value)
+# real time through DevTools (W2, 2026-12-03): under --virtual-time-budget the shell's dynamic import of lib/chart.js never resolved
+# on a busy PC (the page test printed nothing, on main too), so the checks run on the clock like the other cdp-lib tests
+. (Join-Path $PSScriptRoot 'tools\cdp-lib.ps1')
+$text = ''
+try {
+  Cdp-Open $url 1920 1080 -Port 10131 -Extra @('--allow-file-access-from-files')
+  $null = Wait-Until "/DONE/.test((document.getElementById('out') || {}).textContent || '')" 240
+  $text = [string](Cdp-Eval "(document.getElementById('out') || {}).textContent || ''")
+} finally { Cdp-Close }
 $lines = @($text -split [char]10 | ForEach-Object { $_.TrimEnd() } | Where-Object { $_ -match '^(ok|FAIL) ' })
 $lines | ForEach-Object { '  ' + $_ }
 $pass += @($lines | Where-Object { $_ -match '^ok' }).Count; $fail += @($lines | Where-Object { $_ -match '^FAIL' }).Count
@@ -317,12 +322,16 @@ Section 'pictures'
 $states = [ordered]@{ 'two-laps' = "window.__state = 'two';"; 'this-lap-only' = "window.__state = 'one';"; 'no-full-lap' = "window.__state = 'nolap';";
   'working' = "window.__state = 'working';"; 'offline' = "window.__state = 'two'; window.__offline = true;"; 'show-me-t5' = "window.__state = 'two'; window.__opts = { corner: 5 };";
   'best-here' = "window.__state = 'ever';" }
-foreach ($s in $states.Keys) {
-  $png = Join-Path $shots "review-laps-$s.png"; Remove-Item $png -ErrorAction SilentlyContinue
-  $u = Page "$tmp\site" "s-$s" $states[$s] ''
-  $p = Start-Process -FilePath $chrome -ArgumentList ($common + @('--virtual-time-budget=4000', "--screenshot=$png", $u)) -NoNewWindow -PassThru -Wait -RedirectStandardError "$tmp\err-$s.txt" -RedirectStandardOutput "$tmp\so-$s.txt"
-  if (Test-Path $png) { $pass++; "  ok    picture: $png" } else { $fail++; "  FAIL  no picture for $s" }
-}
+# on the clock too (a --screenshot under virtual time came out blank for the same reason, W2)
+try {
+  Cdp-Open 'about:blank' 1920 1080 -Port 10131 -Extra @('--allow-file-access-from-files')
+  foreach ($s in $states.Keys) {
+    $png = Join-Path $shots "review-laps-$s.png"; Remove-Item $png -ErrorAction SilentlyContinue
+    $u = Page "$tmp\site" "s-$s" $states[$s] ''
+    $null = Cdp 'Page.navigate' @{ url = $u }; Start-Sleep -Seconds 4; Cdp-Shot $png
+    if (Test-Path $png) { $pass++; "  ok    picture: $png" } else { $fail++; "  FAIL  no picture for $s" }
+  }
+} finally { Cdp-Close }
 Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
 "$pass passed, $fail failed."
 if ($fail -gt 0 -or $pass -eq 0) { exit 1 }

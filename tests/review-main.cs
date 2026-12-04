@@ -53,6 +53,19 @@ namespace IRDash
             Ok(tag + ": every card passes Lint (a corner and a number, 14 words at most, nothing on the never-say list)", lint, bad);
             Ok(tag + ": every card says its sample size", sample);
             Ok(tag + (advice ? ": every card has a \"try this\" line" : ": no advice on any card"), adv);
+            // W2 (audit item 16): the facts as fields, so the page never parses the sentences; seconds in thousandths
+            bool st = true; string sbad = "";
+            foreach (object c in cards)
+            {
+                string ph = S(G(c, "phase")), u = S(G(c, "unit")); object v = G(c, "value");
+                bool shape = ph.Length == 0 ? v == null : (v != null && D(v) >= 0 && (((ph == "brake" || ph == "throttle") && u == "m") || ((ph == "entry" || ph == "apex" || ph == "exit") && (u == "mph" || u == "km/h"))));
+                bool samp = (I(G(c, "hit")) > 0 && I(G(c, "of")) >= I(G(c, "hit"))) || I(G(c, "onLap")) > 0;
+                bool adv2 = (G(c, "advice") is bool) && (bool)G(c, "advice") == advice;
+                bool board = ph != "brake" || !advice || G(c, "board") == null || (I(G(c, "board")) >= 50 && I(G(c, "board")) <= 200);
+                double lost = D(G(c, "lost")); bool milli = Math.Abs(lost * 1000 - Math.Round(lost * 1000)) < 1e-6;
+                if (!(shape && samp && adv2 && board && milli)) { st = false; sbad = new JavaScriptSerializer().Serialize(c); }
+            }
+            Ok(tag + ": every card carries its facts as fields (phase, value + unit, board, advice, hit / of or onLap) and the seconds to the thousandth", st, Short(sbad));
         }
 
         static int Main(string[] a)
@@ -148,6 +161,10 @@ namespace IRDash
                 object air = G(race, "cleanAir");
                 Ok("3. at most one clean-air card, marked as one", air == null || (G(air, "cleanAir") is bool && (bool)G(air, "cleanAir") && S(G(air, "sample")).StartsWith("clean-air lap")), Short(new JavaScriptSerializer().Serialize(air)));
                 if (air != null) Ok("3. the clean-air card lints clean", Review.Lint(S(G(G(air, "corner"), "label")) + ": " + S(G(air, "happened"))) == null);
+                if (air != null) Ok("3. the clean-air card names its lap as a number (onLap, W2)", I(G(air, "onLap")) > 0 && S(G(air, "sample")) == "clean-air lap " + I(G(air, "onLap")), Short(new JavaScriptSerializer().Serialize(air)));
+                bool rc = true; foreach (object o in A(G(race, "corners"))) { double l = D(G(o, "lost")); if (double.IsNaN(l) || Math.Abs(l * 1000 - Math.Round(l * 1000)) > 1e-6 || !(G(o as Dictionary<string, object>, "name") is string)) rc = false; }
+                Ok("3. the costliest corners carry their name and the seconds to the thousandth (W2)", rc, Short(new JavaScriptSerializer().Serialize(G(race, "corners"))));
+                Ok("3. the result carries the incidents as a number or null (W2)", (G(s13, "result") as Dictionary<string, object>).ContainsKey("inc"), Short(new JavaScriptSerializer().Serialize(G(s13, "result"))));
                 Cards("3", r13, I(G(s13, "clean")) >= 3);
                 Console.WriteLine("info 13nov clean " + S(G(s13, "clean")) + " best " + new JavaScriptSerializer().Serialize(G(s13, "best")) + " cleanAir " + (air == null ? "none" : S(G(air, "sample"))));
             }
@@ -160,9 +177,10 @@ namespace IRDash
             Ok("2. one card, no advice, no plan", A(G(r2, "cards")).Length == 1 && S(G(r2, "plan")) == "", Short(j2));
             Cards("2", r2, false);
             Ok("2. the note says it", S(G(r2, "note")) == "Only 2 clean laps: the costliest corner, no advice", S(G(r2, "note")));
+            Ok("2. the note as a code too (few-clean, W2)", S(G(r2, "noteCode")) == "few-clean", S(G(r2, "noteCode")));
             string j0 = Review.BuildNow(cut0);
             Dictionary<string, object> r0 = Obj(j0);
-            Ok("2. no full lap: note \"No full lap yet\", laps and cards empty", S(G(r0, "note")) == "No full lap yet" && A(G(r0, "laps")).Length == 0 && A(G(r0, "cards")).Length == 0, Short(j0));
+            Ok("2. no full lap: note \"No full lap yet\" (code no-lap), laps and cards empty", S(G(r0, "note")) == "No full lap yet" && S(G(r0, "noteCode")) == "no-lap" &&A(G(r0, "laps")).Length == 0 && A(G(r0, "cards")).Length == 0, Short(j0));
 
             // ---------------------------------------------------------------- 5. the corner table, progress, the "ever" reference
             Console.WriteLine("section 5. the corner table, progress, ref ever");

@@ -29,7 +29,7 @@ namespace IRDash
 
     static class Review
     {
-        public const int Version = 1;                        // a cache written by another version is built again
+        public const int Version = 2;                        // a cache written by another version is built again (2: thousandths, structured card fields, W2)
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
         public static string Dir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, @"data\review");     // tests set their own
         public const string WorkingSay = "Reading your laps…";
@@ -516,6 +516,9 @@ namespace IRDash
         {
             public CoachRow Row; public int Rank; public double Lost; public string Code = "", Phase = "", Happened = "", Try = "", Check = "", Sample = "";
             public bool CleanAir; public LapTrace Lap;
+            // the same facts as numbers (W2, audit item 16: the page lays these out and never parses the sentences): the measured
+            // difference (metres for brake / throttle, speed in Unit for entry / min / exit), the brake board, the sample counts
+            public double Value = double.NaN; public string Unit = "", Board = ""; public int Hit, Of, OnLap;
         }
 
         static string TypeWord(string t)
@@ -633,7 +636,7 @@ namespace IRDash
                 case "pickup": return "Full throttle came " + Whole(Math.Abs(v)) + " m later than your best lap";
                 case "exit": return "You left the corner " + sp + " " + u + " slower than your best lap";
             }
-            return "No single input explains the " + lost.ToString("0.00", Inv) + " s here";
+            return "No single input explains the " + lost.ToString("0.000", Inv) + " s here";
         }
 
         // the brake board nearest to the reference's braking point, counted back from the apex: 50 / 100 / 150 / 200 m
@@ -717,6 +720,9 @@ namespace IRDash
             c.Phase = PhaseOf(c.Code);
             c.Happened = Happened(c.Code, v, c.Lost, imperial);
             c.Try = advice ? TryThis(c.Code, r.M, rf.LengthM) : "";
+            if (c.Code == "brake" || c.Code == "pickup") { c.Value = Math.Round(Math.Abs(v)); c.Unit = "m"; }
+            else if (c.Code.Length > 0) { c.Value = Math.Round(Math.Abs(SpeedIn(v, imperial))); c.Unit = imperial ? "mph" : "km/h"; }
+            if (advice && c.Code == "brake") c.Board = Board(r.M, rf.LengthM);
             c.Check = advice ? second : "";
             return c;
         }
@@ -744,8 +750,12 @@ namespace IRDash
         static void AppendCard(StringBuilder sb, RvCard c, string file, CornerSet cs)
         {
             sb.Append("{\"rank\":").Append(c.Rank).Append(",\"corner\":"); AppendCorner(sb, c.Row.M, cs);
-            sb.Append(",\"lost\":").Append(F(c.Lost, "0.00")).Append(",\"happened\":").Append(Json_.S(c.Happened)).Append(",\"tryThis\":").Append(Json_.S(c.Try))
+            sb.Append(",\"lost\":").Append(F(c.Lost, "0.000")).Append(",\"happened\":").Append(Json_.S(c.Happened)).Append(",\"tryThis\":").Append(Json_.S(c.Try))
               .Append(",\"sample\":").Append(Json_.S(c.Sample)).Append(",\"phase\":").Append(Json_.S(c.Phase)).Append(",\"clip\":").Append(ClipJson(file, c.Lap, c.Row.M.P0));
+            // the structured facts (W2): what the page shows; happened / tryThis / sample stay for the lint and older readers
+            sb.Append(",\"value\":").Append(double.IsNaN(c.Value) ? "null" : c.Value.ToString("0", Inv)).Append(",\"unit\":").Append(Json_.S(c.Unit))
+              .Append(",\"board\":").Append(c.Board.Length > 0 ? c.Board : "null").Append(",\"advice\":").Append(c.Try.Length > 0 ? "true" : "false")
+              .Append(",\"hit\":").Append(c.Hit).Append(",\"of\":").Append(c.Of).Append(",\"onLap\":").Append(c.OnLap);
             if (c.CleanAir) sb.Append(",\"cleanAir\":true,\"lap\":").Append(c.Lap != null ? c.Lap.Lap : 0);
             sb.Append('}');
         }
@@ -795,7 +805,7 @@ namespace IRDash
                 sb.Append(",\"conditions\":\"\"}");
                 sb.Append(",\"cards\":[],\"plan\":\"\",\"race\":"); AppendRace(sb, story, null, null, file, null);
                 sb.Append(",\"map\":{\"key\":\"\",\"id\":").Append(TrackIdNum(fl.TrackId)).Append(",\"lap\":null,\"gain\":[],\"marks\":[]}");
-                sb.Append(",\"laps\":[],\"optimal\":null,\"note\":").Append(Json_.S("No full lap yet")).Append('}');
+                sb.Append(",\"laps\":[],\"optimal\":null,\"note\":").Append(Json_.S("No full lap yet")).Append(",\"noteCode\":\"no-lap\"}");
                 return sb.ToString();
             }
 
@@ -844,7 +854,7 @@ namespace IRDash
             bool habits = rf != null && refKind == "session" && counted >= 3;
             List<RvCard> cards = new List<RvCard>(); List<CoachRow> rows = new List<CoachRow>();
             List<LapTrace> compare = new List<LapTrace>();
-            string note = null;
+            string note = null, noteCode = null;      // noteCode: the same note as a code the page turns into its label (W2)
             if (habits)
             {
                 // laps in his rhythm only (within 2 % of the best): a start, a traffic or a cool-down lap is not a habit (the coach's rule)
@@ -868,10 +878,10 @@ namespace IRDash
                     double med = Median(r.Loss);
                     if (double.IsNaN(med) || med < CoachMinLoss) break;
                     RvCard c = MakeCard(r, 2, true, rf, imperial); c.Rank = cards.Count + 1;
-                    c.Sample = "in " + r.Lost + " of " + r.Laps + " clean " + Plural(r.Laps, "lap");
+                    c.Sample = "in " + r.Lost + " of " + r.Laps + " clean " + Plural(r.Laps, "lap"); c.Hit = r.Lost; c.Of = r.Laps;
                     cards.Add(c);
                 }
-                if (cards.Count == 0) note = haveMap ? "No corner lost 0.05 s lap after lap" : "No corner map for this track yet";
+                if (cards.Count == 0) { note = haveMap ? "No corner lost 0.05 s lap after lap" : "No corner map for this track yet"; noteCode = haveMap ? "no-loss" : "no-map"; }
             }
             else
             {
@@ -880,11 +890,12 @@ namespace IRDash
                 {
                     RvCard c = MakeCard(rows[0], 1, false, rf, imperial); c.Rank = 1;
                     c.Sample = counted == 0 ? "on your quickest full lap" : "in " + rows[0].Lost + " of " + rows[0].Laps + " clean " + Plural(rows[0].Laps, "lap");
+                    if (counted == 0) c.OnLap = rows[0].Example != null ? rows[0].Example.Lap : 0; else { c.Hit = rows[0].Lost; c.Of = rows[0].Laps; }
                     cards.Add(c);
                 }
-                if (rf == null) note = "First drive here: nothing to compare with yet";
-                else if (!haveMap) note = "No corner map for this track yet";
-                else note = (counted == 0 ? "No clean lap" : "Only " + counted + " clean " + Plural(counted, "lap")) + ": the costliest corner, no advice";
+                if (rf == null) { note = "First drive here: nothing to compare with yet"; noteCode = "first"; }
+                else if (!haveMap) { note = "No corner map for this track yet"; noteCode = "no-map"; }
+                else { note = (counted == 0 ? "No clean lap" : "Only " + counted + " clean " + Plural(counted, "lap")) + ": the costliest corner, no advice"; noteCode = counted == 0 ? "no-clean" : "few-clean"; }
             }
             sb.Append(",\"cards\":[");
             for (int i = 0; i < cards.Count; i++) { if (i > 0) sb.Append(','); AppendCard(sb, cards[i], file, cs); }
@@ -894,7 +905,7 @@ namespace IRDash
             {
                 RvCard c = cards[0];
                 // one line, a corner and a number: the board when the brake is the cause, else what the corner is worth
-                string head = "Next time: " + Spoken(c.Row.M, Detected(cs, c.Row.M.N)) + ", " + Lower1(c.Try) + (Regex.IsMatch(c.Try, @"\d") ? "" : ", worth " + F(c.Lost, "0.00") + " s");
+                string head = "Next time: " + Spoken(c.Row.M, Detected(cs, c.Row.M.N)) + ", " + Lower1(c.Try) + (Regex.IsMatch(c.Try, @"\d") ? "" : ", worth " + F(c.Lost, "0.000") + " s");
                 plan = head + (c.Check.Length > 0 ? ", check the " + c.Check : "");
                 if (Review.Lint(plan) != null) plan = head;
             }
@@ -913,7 +924,7 @@ namespace IRDash
                     List<CoachRow> ar = RowsAgainst(rf, new List<LapTrace> { q });
                     if (ar.Count > 0 && Median(ar[0].Loss) >= CoachMinLoss)
                     {
-                        air = MakeCard(ar[0], 1, true, rf, imperial); air.Rank = 1; air.CleanAir = true; air.Sample = "clean-air lap " + q.Lap;
+                        air = MakeCard(ar[0], 1, true, rf, imperial); air.Rank = 1; air.CleanAir = true; air.Sample = "clean-air lap " + q.Lap; air.OnLap = q.Lap;
                     }
                 }
             }
@@ -979,7 +990,7 @@ namespace IRDash
                 }
                 sb.Append("{\"time\":").Append(F(total, "0.000")).Append(",\"from\":[").Append(from).Append("]}");
             }
-            sb.Append(",\"note\":").Append(note == null ? "null" : Json_.S(note)).Append('}');
+            sb.Append(",\"note\":").Append(note == null ? "null" : Json_.S(note)).Append(",\"noteCode\":").Append(noteCode == null ? "null" : Json_.S(noteCode)).Append('}');
 
             cornersJson = CornerTable(sig, imperial, traces, recOf, best, rf, refRec, refFile, cs);
             return sb.ToString();
@@ -994,7 +1005,7 @@ namespace IRDash
             Func<string, string> num = delegate (string k) { object o; return r.TryGetValue(k, out o) && o != null ? Convert.ToString(o, Inv) : "null"; };
             object irv; story.TryGetValue("myIR", out irv);
             sb.Append("{\"finish\":").Append(num("finishPosition")).Append(",\"start\":").Append(num("startPosition")).Append(",\"field\":").Append(story.ContainsKey("field") ? Convert.ToString(story["field"], Inv) : "null")
-              .Append(",\"irating\":").Append(num("iratingChange")).Append(",\"ir\":").Append(irv != null && Convert.ToInt32(irv, Inv) > 0 ? Convert.ToString(irv, Inv) : "null").Append('}');
+              .Append(",\"inc\":").Append(num("incidents")).Append(",\"irating\":").Append(num("iratingChange")).Append(",\"ir\":").Append(irv != null && Convert.ToInt32(irv, Inv) > 0 ? Convert.ToString(irv, Inv) : "null").Append('}');
         }
 
         static void AppendRace(StringBuilder sb, Dictionary<string, object> story, List<CoachRow> rows, RvCard air, string file, CornerSet cs)
@@ -1017,7 +1028,7 @@ namespace IRDash
                 {
                     double med = Median(r.Loss); if (shown >= 3 || double.IsNaN(med) || med <= 0) break;
                     if (shown > 0) sb.Append(',');
-                    sb.Append("{\"n\":").Append(r.M.N).Append(",\"label\":").Append(Json_.S(r.M.Label)).Append(",\"lost\":").Append(F(med, "0.00")).Append(",\"clip\":").Append(ClipJson(file, r.Example, r.M.P0)).Append('}');
+                    sb.Append("{\"n\":").Append(r.M.N).Append(",\"label\":").Append(Json_.S(r.M.Label)).Append(",\"name\":").Append(Json_.S(r.M.Name)).Append(",\"lost\":").Append(F(med, "0.000")).Append(",\"clip\":").Append(ClipJson(file, r.Example, r.M.P0)).Append('}');
                     shown++;
                 }
             sb.Append("],\"cleanAir\":");

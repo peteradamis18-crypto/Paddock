@@ -23,7 +23,7 @@ $seat += @('dash/www/app/pages/review-laps.js', 'dash/www/app/pages/review-laps.
 $leanIn = @('dash/www/app/pages/review-more.js', 'dash/www/app/pages/review-more.css')   # W4-5: REVIEW > MORE DATA (the workbench inside its frame has its own css, held to 20 px by tests\review-more-test.ps1)
 # page css scoped to its page's root class (1000x decision 11: an unscoped rule in a page's css restyles the shell and the other pages;
 # RIG's ".dot" turned the shell header's separator into a grey disc). Each page joins the day its css is scoped: path = root class.
-$scoped = [ordered]@{ 'dash/www/app/pages/rig.css' = '.rig' }   # G2
+$scoped = [ordered]@{ 'dash/www/app/pages/rig.css' = '.rig' }   # G2 (REVIEW's four files are on section 5's $pageRoot)
 # ------------------------------------------------------------------------------
 # D2 (2026-12-03): ONE design system. Every stylesheet and page under dash\www\v2 (Friends mode, MORE DATA / workbench, ALL THE DATA,
 # RIG > MORE / perf, the player, the race screen) is held to rules 1 and 3 like dash\www\app, and its css to the lean-in floor (20 px);
@@ -140,7 +140,7 @@ if ($fail -eq 0) { Ok 'no other file has a :root' }
 $pageRoot = [ordered]@{ 'home' = 'home'; 'races' = 'rc'; 'rig' = 'rig'; 'review' = 'rv'; 'review-laps' = 'rl'; 'review-more' = 'rm'; 'review-progress' = 'rprog' }
 # pages whose card in the 1000x polish wave scopes them (G2 rig, W2 review*): reported, not failed, until that card lands. Take a page
 # off this list the day its card merges; a page on it that is already clean fails, so the list cannot go stale.
-$scopePending = @{ 'review' = 'W2'; 'review-laps' = 'W2'; 'review-more' = 'W2' }   # rig.css scoped by G2 (merged)
+$scopePending = @{}   # rig.css scoped by G2, review*.css by W2 (both merged)
 function Unscoped([string]$css, [string]$root) {
   $t = [regex]::Replace($css, '(?s)/\*.*?\*/', ' ')
   $bad = @()
