@@ -323,7 +323,7 @@ const R = {
     const at = +b.dataset.at || 0, src = '/vault/video?id=' + encodeURIComponent(b.dataset.clip) + '#t=' + at.toFixed(2);
     const w = document.createElement('div'); w.className = 'rv-watch';
     w.innerHTML = '<div class="w-cap">' + esc(b.dataset.what || '') + '</div><video muted playsinline preload="auto"></video>' +
-      '<div class="w-acts"><button type="button" class="btn replay">Replay</button><button type="button" class="btn close">Close</button></div>';
+      '<div class="w-acts"><button type="button" class="btn replay">Replay</button><button type="button" class="btn close">Back</button></div>';
     R.el.querySelector('.rv').appendChild(w);
     const v = w.querySelector('video');
     const play = () => { try { v.currentTime = at; } catch (e) { } const p = v.play(); if (p && p.catch) p.catch(() => { }); };
