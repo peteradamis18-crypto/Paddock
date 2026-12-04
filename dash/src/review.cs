@@ -46,7 +46,7 @@ namespace IRDash
 
         public static string Units
         {
-            get { string u = StateBuilder.LiveUnits; return u == "metric" || u == "imperial" ? u : DefaultUnits; }
+            get { return DisplayUnits.Current; }     // C1: the one units source (statebuilder.cs)
         }
 
         // ================================================================================ routes

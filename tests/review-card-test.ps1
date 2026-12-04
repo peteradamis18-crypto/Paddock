@@ -149,7 +149,7 @@ window.__run = async () => {
   ok('2. race story: one point per lap (' + j.race.positions.length + '), in the fixture\'s places, P1 side up', (() => { const p = qa('.pos .pt'); if (p.length !== j.race.positions.length) return false; if (p.map(x => +x.dataset.p).join() !== j.race.positions.join()) return false; const y7 = +p[0].getAttribute('cy'), y4 = +p[p.length - 1].getAttribute('cy'); return y4 < y7; })(), qa('.pos .pt').length);
   ok('2. race story: the start and the finish written beside the line (P7, P4), the first and last lap under their points', txt('.pos-wrap .p0') === 'P7' && txt('.pos-wrap .p1') === 'P4' && qa('.pos-x span').map(txt).join('|') === 'Lap 1|Lap 15' &&
     Math.abs((box(qa('.pos-x span')[1]).l + box(qa('.pos-x span')[1]).r) / 2 - (box(qa('.pos .pt').pop()).l + box(qa('.pos .pt').pop()).r) / 2) < 2, qa('.pos-x span').map(txt).join('|'));
-  ok('2. race story: the pace line "Your average 1:34.1 · the field 1:34.8 · 19 cars"', txt('.pace') === 'Your average 1:34.1 · the field 1:34.8 · 19 cars', txt('.pace'));
+  ok('2. race story: the pace line "Your average 1:34.100 · the field 1:34.800 · 19 cars" (thousandths)', txt('.pace') === 'Your average 1:34.100 · the field 1:34.800 · 19 cars', txt('.pace'));
   const crs = qa('.cr');
   ok('2. race story: the three costliest corners, each with a WATCH that has its clip', crs.length === 3 && crs.map(c => c.dataset.n).join() === '1,5,12' && crs.every((c, i) => { const b = c.querySelector('.cr-watch'); return b && !b.disabled && b.dataset.clip === j.race.corners[i].clip.id && +b.dataset.at === j.race.corners[i].clip.at; }) && txt(crs[0].querySelector('.cr-lost')) === '0.62 s', crs.map(txt).join(' | '));
   ok('2. race story: one corner card, marked "clean-air lap", no rank number, "MIN SPEED 3 mph SLOWER · best lap 11", "Try More min speed"', qa('.card').length === 1 && txt('.card .c-tag') === 'clean-air lap' && !vis(q('.card .mk')) && txt('.card .c-what') === 'MIN SPEED 3 mph SLOWER · best lap 11' && txt('.card .c-try') === 'Try More min speed', txt('.card'));
@@ -289,7 +289,7 @@ window.__run = async () => {
 
   // ---------------- the helpers ----------------
   ok('4. lint: a percentage, "mistake", "you should", 15 words fail; the fixture lines pass', M.lint('Pace 96.5 %') && M.lint('A mistake at Turn 5') && M.lint('You should brake later') && M.lint('one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen') && !M.lint(FX['card-practice-8'].plan));
-  ok('4. lap1: 94.1 = 1:34.1, 59.96 = 1:00.0', M.lap1(94.1) === '1:34.1' && M.lap1(59.96) === '1:00.0');
+  ok('4. lap1 (thousandths, Fmt.lap): 94.1 = 1:34.100, 59.9996 = 1:00.000, none = empty', M.lap1(94.1) === '1:34.100' && M.lap1(59.9996) === '1:00.000' && M.lap1(null) === '', M.lap1(94.1) + ' ' + M.lap1(59.9996));
   ok('4. cornerName: T5 = Turn 5; a named one = Turn 10 · Esses; a free label stays', M.cornerName({ label: 'T5' }) === 'Turn 5' && M.cornerName({ label: 'T10', name: 'Esses' }) === 'Turn 10 · Esses' && M.cornerName({ label: 'Hairpin' }) === 'Hairpin');
   ok('4. resultLine: P4 of 19 / P4 from P7 · +41 iRating (estimate) / nothing without a finish', M.resultLine({ finish: 4, start: 7, field: 19, irating: null }) === 'P4 of 19' && M.resultLine({ finish: 4, start: 7, field: 19, irating: 41 }) === 'P4 from P7 · +41 iRating (estimate)' && M.resultLine({ finish: 0 }) === '');
 

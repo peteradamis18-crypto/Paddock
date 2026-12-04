@@ -18,22 +18,10 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage full or blocked */ } },
 };
 
-function fmtLap(t) {
-  if (!isNum(t) || t <= 0) return '–:––.–––';
-  const m = Math.floor(t / 60), s = t - m * 60;
-  return m > 0 ? m + ':' + (s < 10 ? '0' : '') + s.toFixed(3) : s.toFixed(3);
-}
-function fmtDelta(d, digits) {
-  if (!isNum(d)) return '–';
-  return (d >= 0 ? '+' : '−') + Math.abs(d).toFixed(digits == null ? 2 : digits);
-}
-function fmtDur(sec) {
-  if (!isNum(sec) || sec < 0) return '–';
-  sec = Math.floor(sec);
-  const h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60, s = sec % 60;
-  const p = n => (n < 10 ? '0' : '') + n;
-  return h > 0 ? h + ':' + p(m) + ':' + p(s) : m + ':' + p(s);
-}
+// the one timing formatter is ../app/lib/format.js (Fmt), loaded before this file; these names stay for the v2 pages
+function fmtLap(t) { return Fmt.time(t); }          // 1:33.832, 23.412, none –
+function fmtDelta(d) { return Fmt.gap(d); }         // +0.873, −0.342, level 0.000
+function fmtDur(sec) { return Fmt.clock(sec); }     // 9:03, 1:02:33
 function hexColor(c, fallback) {
   if (!c) return fallback || '#9aa4ae';
   const h = String(c).replace(/^0x/i, '').replace('#', '');
@@ -41,7 +29,8 @@ function hexColor(c, fallback) {
 }
 
 const Units = {
-  metric: store.get('irdash-units') !== false,    // last units iRacing reported (kept in this browser), until a frame says
+  // C1: the one source is irdash's DisplayUnits (state.health.units; data.js keeps this browser's copy); imperial until it says
+  metric: store.get('irdash-units') === true,
   speed(ms) { return this.metric ? ms * 3.6 : ms * 2.236936; },
   speedUnit() { return this.metric ? 'km/h' : 'mph'; },
   fuel(l, d) { if (!isNum(l)) return '–'; return this.metric ? l.toFixed(d == null ? 1 : d) + ' L' : (l / 3.785412).toFixed(d == null ? 2 : d + 1) + ' gal'; },
@@ -403,8 +392,8 @@ function computeStandings(onlyMyClass) {
     if (!lead) { leaders.set(c, r); r.gap = race ? (r.pos === 1 ? 'Leader' : '–') : (isNum(r.best) ? fmtLap(r.best) : '–'); r.gapNum = 0; }
     else if (race) {
       const lapsDown = Math.floor(lead.dist - r.dist + 0.0001);
-      if (lapsDown >= 1 && !(r.f2 > 0 && r.f2 < refLapTime(r.d.idx) * 0.95)) r.gap = '+' + lapsDown + 'L';
-      else if (isNum(r.f2) && isNum(lead.f2) && r.f2 - lead.f2 > 0) r.gap = '+' + (r.f2 - lead.f2).toFixed(1);
+      if (lapsDown >= 1 && !(r.f2 > 0 && r.f2 < refLapTime(r.d.idx) * 0.95)) r.gap = Fmt.lapsDown(lapsDown);
+      else if (isNum(r.f2) && isNum(lead.f2) && r.f2 - lead.f2 > 0) r.gap = Fmt.gap(r.f2 - lead.f2);
       else r.gap = '–';
     } else {
       r.gap = isNum(r.best) && isNum(lead.best) ? fmtDelta(r.best - lead.best, 3) : (isNum(r.best) ? fmtDelta(r.best - (fastest.get(c) || r.best), 3) : '–');
@@ -460,7 +449,7 @@ const Conn = {
     data.on('frame', v => { onFrame(v); this.status = 'live'; });
     data.on('status', () => { L.connected = false; this.status = 'nosim'; });
     data.on('online', ok => { if (!ok) { L.connected = false; this.status = 'noserver'; } else if (this.status === 'noserver') this.status = 'connecting'; });
-    data.on('state', (st, ch) => { if (ch.session) setSessionData(st.session); });
+    data.on('state', (st, ch) => { if (ch.session) setSessionData(st.session); if (ch.health && st.health && st.health.units) Units.metric = st.health.units === 'metric'; });
     // reload the page when the dashboard is updated - but never while you are driving: the new version waits until
     // you are out of the car, so helpers can keep working on the files during a race without a flicker on this screen.
     // Only a FRESH frame counts: the last frame of a session (or of a test's pretend race) keeps IsOnTrack set forever.

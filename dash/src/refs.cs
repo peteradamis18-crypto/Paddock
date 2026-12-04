@@ -92,11 +92,8 @@ namespace IRDash
         static readonly object gate = new object();
         public static RefData Current { get { return current; } }
 
-        public static string Lap(double t)
-        {
-            int m = (int)(t / 60); double s = t - m * 60;
-            return (m > 0 ? m.ToString(CultureInfo.InvariantCulture) + ":" + (s < 10 ? "0" : "") : "") + s.ToString("0.000", CultureInfo.InvariantCulture);
-        }
+        // the one formatter (timefmt.cs): 1:33.832, under a minute 23.412, and 59.9996 carries to 1:00.000
+        public static string Lap(double t) { return TimeFmt.Time(t); }
 
         public static void Init(string dir)
         {
