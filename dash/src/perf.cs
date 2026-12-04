@@ -1950,6 +1950,33 @@ namespace IRDash
             return true;
         }
 
+        // W11-D (findings-pass-9 item 8): RIG's "LAST 5 RACES 108 · 76" under LAST RACE: the races that count (Counts, a Race session),
+        // newest first, up to and with LAST RACE itself (never one newer than the race RIG names), at most n. Avg = the mean of their
+        // average fps, Low = the mean of their worst second (LAST RACE's LOW FPS); N = how many (fewer than n: RIG says LAST 3 RACES).
+        public const int RecentN = 5;
+        public sealed class RecentFps { public int N; public double Avg, Low; public int LowN; }
+        public static RecentFps Recent(List<PerfRow> rows, PerfRow last, int n)
+        {
+            List<PerfRow> l = new List<PerfRow>();
+            foreach (PerfRow r in rows)
+                if ((r.Type ?? "").IndexOf("Race", StringComparison.OrdinalIgnoreCase) >= 0 && (last == null || r.Start <= last.Start)) l.Add(r);
+            l.Sort(delegate (PerfRow a, PerfRow b) { return b.Start.CompareTo(a.Start); });
+            RecentFps o = new RecentFps(); double low = 0;
+            for (int i = 0; i < l.Count && o.N < n; i++)
+            {
+                if (!Counts(l[i])) continue;     // newest first, so the lap store is asked only until five are found
+                o.N++; o.Avg += l[i].Avg; if (l[i].Worst > 0) { low += l[i].Worst; o.LowN++; }
+            }
+            if (o.N == 0) return null;
+            o.Avg /= o.N; o.Low = o.LowN > 0 ? low / o.LowN : 0;
+            return o;
+        }
+        public static string RecentJson(RecentFps r)
+        {
+            if (r == null) return "null";
+            return "{\"n\":" + r.N + ",\"avg\":" + Perf.N(r.Avg, "0.0") + ",\"low\":" + (r.LowN > 0 ? Perf.N(r.Low, "0.0") : "null") + "}";
+        }
+
         // laps the lap store holds for the row's file; -1 = unknown (no file, or not worked out yet)
         static int Laps(PerfRow r)
         {
@@ -2046,6 +2073,7 @@ namespace IRDash
             StringBuilder sb = new StringBuilder(40000);
             sb.Append("{\"ready\":").Append(Perf.B(last != null)).Append(",\"now\":").Append(Perf.Now()).Append(",\"status\":").Append(Status());
             sb.Append(",\"last\":").Append(last == null ? "null" : Full(last, rows));
+            sb.Append(",\"recent\":").Append(RecentJson(Recent(rows, last, RecentN)));
             sb.Append(",\"sessions\":[");
             bool first = true; int hidden = 0;
             foreach (PerfRow r in rows)

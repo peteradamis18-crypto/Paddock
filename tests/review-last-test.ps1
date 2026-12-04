@@ -55,6 +55,7 @@ try {
   ok '8. the corner table''s defs are labels, never sentences' ($rs.Contains('"defs\":{\"brakeM\":\"BRAKE POINT\"') -and -not $rs.Contains('metres from the line\"'))
   $ps = Get-Content (Join-Path $root 'dash\src\perf.cs') -Raw
   ok '8. perf: both last pickers use Counts (180 s)' ($ps.Contains('if (PerfJson.Counts(r)) return r;') -and $ps.Contains('if (Counts(rows[i])) return rows[i];') -and $ps.Contains('LastMinDur = 180'))
+  ok '10. W11-D: /perf carries "recent" (LAST 5 RACES) beside "last", anchored at the same row' ($ps.Contains('sb.Append(",\"recent\":").Append(RecentJson(Recent(rows, last, RecentN)));') -and $ps.Contains('public const int RecentN = 5;'))
   ok '8. P4: RIG''s LAST RACE asks Review.Last first (one definition of "last"); Counts drops a Race row with one lap or none' ($ps.Contains('string f = Review.Last(out pending);') -and $ps.Contains('if (laps >= 0 && laps <= 1) return false;'))
   # S2 (findings-pass-5 items 1 and 7): the Doctor, the phone's LAST SESSION and /analysis/session?id=last follow Review.Last too
   ok '9. S2: the Doctor''s Perf.LastSession asks Review.Last and hands its file to the picker (REVIEW''s file first, pending while it has no report)' ($ps -match 'string f = Review\.Last\(out p\); if \(f != null\) pick = Path\.GetFileName\(f\);' -and $ps -match 'return LastSession\(rows, files, simBusy, pick, out pending\);' -and $ps -match 'if \(pf != null && \(pr == null \|\| pr\.Size != pf\.Size\)\)')

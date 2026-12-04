@@ -95,6 +95,9 @@
 .rig .rg-last .verdict .detail { font-size: var(--t-body); color: var(--ink-2); }
 .rig .rg-last .cause { margin: 0; font-size: var(--t-body); color: var(--ink-2); }
 .rig .rg-last .foot { margin-top: 12px; }
+/* W11-D: LAST 5 RACES 108 · 76 under the verdict, in the dim tone (the label grey, the two figures ink-2, never ink or a colour) */
+.rig .rg-last .recent { margin: 0; display: flex; align-items: baseline; gap: 24px; }
+.rig .rg-last .recent .v { font-size: var(--t-read); font-weight: 600; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 
 /* the right column: one row per thing, 88 px (a 72 px target and a 16 px gap), a 240 px label column */
 .rig .rg-set { display: flex; align-items: center; min-height: 88px; }

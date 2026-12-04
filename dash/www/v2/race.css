@@ -56,6 +56,8 @@ body { background: var(--bg); }
 .a-lap b { font-size: var(--t-title); line-height: 1; }
 .a-lap .of { color: var(--ink-2); margin-left: -8px; }
 .a-lap .word { font-size: var(--t-title); line-height: 1; font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; }
+/* W11-D: WAITING, then the drive he is about to start (GR86 · ROAD AMERICA), a quiet label beside the word */
+.a-lap .dv { margin-left: 28px; font-size: var(--t-read); font-weight: 600; letter-spacing: var(--track); color: var(--ink-2); text-transform: uppercase; }
 /* the limiter: a chip, the strip's chip size (critique-race 20) */
 .a-lim { height: 40px; line-height: 40px; padding: 0 12px; border-radius: 4px; font-size: var(--t-body); font-weight: 700; letter-spacing: .04em; color: var(--chip-ink); }
 .a-lim.on { background: var(--chip-out); }
