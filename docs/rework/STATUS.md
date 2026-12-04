@@ -597,3 +597,21 @@ bugsweep-static 35/0 (its phone time check brought to the F2 rule); session-guar
 -DeckOnly drove the real irdeck into the paused app (Test Drive pressed five times, a real mydrive start, quitmain's two Home presses;
 nothing opened; HOME's state is clean again; the start mark blocked guarded tests for ten minutes); recorded in memory. The app's tree
 clock jumped to 10:19:46 during quitmain's window move and froze again. Deploy of irdash, irdeck and add-on 1.16.0 waits for B.
+
+11:10 (2026-12-04) WAVE 9 DEPLOYED AND CLOSED. W9-B MERGED (dd31b93) with its follow-up (efe9fb8): HOME keeps the step word while he is
+driving during a deck-started run; P11 · FROM P20 instead of a gained triangle whenever he started last (Fmt.result, so HOME, RACES, REVIEW
+and the phone agree; also for an official race from last, the records carry no AI flag); REVIEW draws the gap to P1 lap by lap under the
+places (POSITION · GAP TO P1, axis 0 / 6.3 / 12.7, a PIT tick; review.cs sends gaps and pits; review cache Version 3 so old caches
+rebuild, 35f7bc2); HOME's PB · OPT · FIND line for the pick from /mydrive gainPick (absent today: no GR86 Road America row in the gain
+table, so nothing shows, which is right); RIG READY 7/7; the phone loads ?v=ph4. On main: home 360/0, review-card 225/0, review 95/0,
+races-page 140/0, race-page 414/0, rig 302/0, mydrive-again 30/0, deck-airace 67/0, format 45/0, copy-lint 19/0, design-lint 98/0,
+names 14/0, bom-lint 249/0, session-guards 154/0, guide-lint 116/0, dead-code 114/0, shell 132/0, map 152/0. Deploy 11:01:41-11:02:36
+with the sim off: irdash, irdeck (20 of 20 key copies), add-on 1.16.0 installed and connected, deck whole (QUIT 6, MAIN 31); irdash
+again at 11:05:53 for the review cache version. Seen live after it: /mydrive carries again (ok false, right: no AI weekend finished) and
+gain; `irdeck-cli airace start --dry` and `uilist` print "app tree: stale (clock 10:19:46 AM, 2585 s behind)" (the iRacing app is still
+paused, so START would stop with IRACING APP PAUSED and press nothing); /api/review v3 carries gaps 5.578 … 12.653 and pits [] for
+yesterday's Lime Rock race and the live REVIEW page draws the line (w9-review2.png); live HOME P11 · FROM P20 and P8 · FROM P12, RIG
+READY 7/7 on both pages; irdash.log 11:05:53 "gallery: continuing after r2-003-…" and "maps: 6 tracks not covered enough yet
+(unchanged)". Not seen live: AGAIN on the deck (needs a finished AI weekend), the step word while driving, doctor's on-change rule (one
+line at 11:03 after the start). Owed live, for a moment with the screens on and Peter away: the rehearsal, one START to the race car,
+one AGAIN, QUIT after a session (W9-A's 10 s wake wait). Pushed. Finder pass 8 timed for about 13:05. Meter 46 % / 53 %.
