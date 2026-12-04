@@ -81,6 +81,9 @@
 .rv .pos .gp { fill: none; stroke: var(--ink-3); stroke-width: 2; stroke-linejoin: round; opacity: .7; }
 .rv .pos .pit { stroke: var(--ink-3); stroke-width: 3; }
 .rv .pos-wrap .gl { position: absolute; right: 0; font-size: var(--t-body); line-height: 32px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+/* W10-C: the chart's two numbers, P20 › P12 at lap 1 and +12.653 at the gap line's end; placed by review.js clear of both lines */
+.rv .pos-wrap .gx { position: absolute; height: 28px; font-size: var(--t-body); line-height: 28px; color: var(--ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rv .pos-wrap .ge { text-align: right; }
 .rv .pos-x .pit { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; font-style: normal; }
 /* stat pairs (3.4): a caps label, then its number */
 .rv .pace { margin: 0; display: flex; align-items: baseline; gap: 40px; }
@@ -93,6 +96,7 @@
 .rv .costly { display: flex; flex-direction: column; gap: 8px; }
 .rv .cr { display: flex; align-items: center; gap: 16px; min-height: 64px; cursor: pointer; }
 .rv .cr .c-name { flex: 1; }
+.rv .cr .cr-n { flex: none; }      /* W10-C: n OF m, the cards' small grey line, left of the seconds */
 .rv .cr-lost { font-size: var(--t-read); white-space: nowrap; color: var(--loss); }
 /* a fixed slot for WATCH, so the numbers line up whether a corner has a clip or not (3.2) */
 .rv .cr-slot { flex: none; width: 200px; display: flex; justify-content: flex-end; }
