@@ -516,7 +516,9 @@ const H = {
     if (f) { f.hidden = !failed; f.textContent = failed ? 'Failed' + DOT + H.failStep : ''; }
     // W9-B (idea 2): the pick's PB · OPT · FIND under the button, only for a DRIVE pick at rest (never with the AI line, a step word,
     // a reason it is grey or RETRY)
-    const gl = act.drive && !act.off && !busy && !failed ? gainLine(H.ctx.Fmt, (H.st.mydrive || {}).gain, act) : '';
+    // irdash's gainPick is the pick's own row (mydrive.cs GainPickJson); "gain" (the overall best) counts only when it is the pick's car and track
+    const md = H.st.mydrive || {};
+    const gl = act.drive && !act.off && !busy && !failed ? gainLine(H.ctx.Fmt, md.gainPick, act) || gainLine(H.ctx.Fmt, md.gain, act) : '';
     if (g && gl) { g.textContent = gl; g.hidden = false; }
     // the label changes back by itself when the busy or failed time is over (no timer while nothing happens)
     clearTimeout(H.wake);

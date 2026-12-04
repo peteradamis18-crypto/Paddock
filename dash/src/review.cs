@@ -1047,6 +1047,25 @@ namespace IRDash
                 Dictionary<string, object> p = pl[i] as Dictionary<string, object>; object v = p != null && p.ContainsKey("position") ? p["position"] : null;
                 if (i > 0) sb.Append(','); sb.Append(v == null ? "null" : Convert.ToString(v, Inv));
             }
+            // W9-B: the gap to the leader per lap (null where the log has none) and the laps he pitted, so REVIEW draws the gap line
+            sb.Append("],\"gaps\":[");
+            StringBuilder pits = new StringBuilder();
+            for (int i = 0; i < pl.Length; i++)
+            {
+                Dictionary<string, object> p = pl[i] as Dictionary<string, object>;
+                object g = p != null && p.ContainsKey("gapToLeader") ? p["gapToLeader"] : null;
+                if (i > 0) sb.Append(',');
+                double gd;
+                if (g != null && double.TryParse(Convert.ToString(g, Inv), NumberStyles.Float, Inv, out gd)) sb.Append(F(gd, "0.000")); else sb.Append("null");
+                object ps = p != null && p.ContainsKey("pitStop") ? p["pitStop"] : null;
+                if (ps is bool && (bool)ps)
+                {
+                    object lp = p.ContainsKey("lap") ? p["lap"] : null;
+                    int ln; if (!int.TryParse(Convert.ToString(lp, Inv), NumberStyles.Integer, Inv, out ln)) ln = i + 1;
+                    if (pits.Length > 0) pits.Append(','); pits.Append(ln.ToString(Inv));
+                }
+            }
+            sb.Append("],\"pits\":[").Append(pits.ToString());
             Dictionary<string, object> pace = story.ContainsKey("pace") ? story["pace"] as Dictionary<string, object> : null;
             Func<string, string> pv = delegate (string k) { object o; return pace != null && pace.TryGetValue(k, out o) && o != null ? Convert.ToString(o, Inv) : "null"; };
             sb.Append("],\"pace\":{\"mine\":").Append(pv("hisMedian")).Append(",\"field\":").Append(pv("classMedian")).Append(",\"cars\":").Append(pv("n")).Append('}');

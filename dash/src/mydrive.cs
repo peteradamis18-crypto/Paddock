@@ -202,9 +202,8 @@ namespace IRDash
             return DrivePick.Decide(NextRace(), rs, Sv(st, "car"), Sv(st, "track"), Sv(st, "layout"), pickedAt, DateTime.UtcNow);
         }
         public static string PickLine() { try { return DrivePick.Line(Pick()); } catch (Exception ex) { Log.W("mydrive pick: " + ex.Message); return "none\t\t\t\t"; } }
-        static string PickJson()
+        static string PickJson(DrivePick.Result p)
         {
-            DrivePick.Result p = Pick();
             return "{\"mode\":" + Json_.S(p.Mode) + ",\"car\":" + Json_.S(p.Car) + ",\"track\":" + Json_.S(p.Track) + ",\"layout\":" + Json_.S(p.Layout) +
                    ",\"series\":" + Json_.S(p.Series) + ",\"raceAt\":" + Json_.S(p.Mode == "race" ? p.RaceUtc.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture) : "") + "}";
         }
@@ -539,6 +538,36 @@ namespace IRDash
             return "null";
         }
 
+        // W9-B (findings-pass-7 idea 2): the gain row of the car and track DRIVE starts (gain.cs's table, the same numbers as "gain"), so HOME can
+        // say PB · OPT · FIND for the pick itself, never for another car. The pick's layout when it names one, else the layout his newest drive
+        // there was on (what the pick starts). null = no pick, no table yet, or no row with a gap for it (the field is then left out).
+        static string GainPickJson(DrivePick.Result p)
+        {
+            try
+            {
+                if (p == null || string.IsNullOrEmpty(p.Car) || string.IsNullOrEmpty(p.Track)) return null;
+                List<Analysis.GainRow> rows = Analysis.GainRows();
+                if (rows == null) return null;
+                Analysis.GainRow hit = null;
+                foreach (Analysis.GainRow g in rows)
+                {
+                    if (!string.Equals(g.Car, p.Car, StringComparison.OrdinalIgnoreCase) || !SameTrackName(g.Track, p.Track)) continue;
+                    if (!string.IsNullOrEmpty(p.Layout) ? string.Equals(g.Config, p.Layout, StringComparison.OrdinalIgnoreCase) : g.Newest) { hit = g; break; }
+                }
+                if (hit == null || hit.Gap < Analysis.GainMin) return null;
+                CultureInfo inv = CultureInfo.InvariantCulture;
+                return "{\"car\":" + Json_.S(hit.Car) + ",\"track\":" + Json_.S(hit.Track) + ",\"layout\":" + Json_.S(hit.Config) + ",\"pb\":" + hit.Pb.ToString("0.000", inv) +
+                       ",\"theoretical\":" + hit.Theo.ToString("0.000", inv) + ",\"gap\":" + hit.Gap.ToString("0.000", inv) + "}";
+            }
+            catch (Exception ex) { Log.W("mydrive gain pick: " + ex.Message); return null; }
+        }
+        // "Road Atlanta" and "Michelin Raceway Road Atlanta" (the schedule's name and the telemetry's) are one track
+        static bool SameTrackName(string a, string b)
+        {
+            a = (a ?? "").Trim().ToLowerInvariant(); b = (b ?? "").Trim().ToLowerInvariant();
+            return a.Length > 0 && b.Length > 0 && (a == b || (a.Length >= 6 && b.Contains(a)) || (b.Length >= 6 && a.Contains(b)));
+        }
+
         // W0-3: the top screen asks every 1.2 s, even while he drives. While a session is on the answer comes from the last one as long as
         // nothing it is made from changed: the stamps of the files it reads, the few values held in memory and a 10 s clock step.
         static string jsonCache, jsonKey;
@@ -659,7 +688,10 @@ namespace IRDash
                                .Append(",\"car\":").Append(Json_.S(Sv(st, "lastCar"))).Append(",\"track\":").Append(Json_.S(Sv(st, "lastTrack")))
                                .Append(",\"at\":").Append(((la - 621355968000000000L) / TimeSpan.TicksPerMillisecond).ToString(inv)).Append("}");   // W8-E: when (ms), for AGAIN's "newest drive"
                 else sb.Append(",\"last\":null");
-                sb.Append(",\"pick\":").Append(PickJson());     // H2: what DRIVE starts (HOME's button says it)
+                DrivePick.Result pk = Pick();
+                sb.Append(",\"pick\":").Append(PickJson(pk));     // H2: what DRIVE starts (HOME's button says it)
+                string gp = GainPickJson(pk);                     // W9-B: the pick's own PB / optimal / gap (HOME's PB · OPT · FIND line); absent when it has none
+                if (gp != null) sb.Append(",\"gainPick\":").Append(gp);
                 sb.Append(",\"speedtest\":{\"seq\":").Append(speedSeq).Append(",\"which\":").Append(Json_.S(speedWhich)).Append("}");
                 sb.Append("}");
                 return sb.ToString();
