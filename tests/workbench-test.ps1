@@ -1,4 +1,4 @@
-# W1 Analysis Workbench core (docs\DESIGN-workbench.md 4-5): the channel endpoint on COPIES of two old .ibt files (the
+﻿# W1 Analysis Workbench core (docs\DESIGN-workbench.md 4-5): the channel endpoint on COPIES of two old .ibt files (the
 # vault's own copies, never Documents\iRacing, never the newest file) and the page in headless Chrome at 1920x1080 against
 # a fixture made from a real lap by that same endpoint. The live part (a running irdash) only runs when the lead has
 # deployed a build newer than dash\src\workbench.cs; otherwise it says so and is skipped. Out of the car only (guard.ps1).

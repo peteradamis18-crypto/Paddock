@@ -1,4 +1,4 @@
-# coach-test.ps1 - offline: the session coach (dash\src\coach.cs, GET /analysis/coach) on real, OLD telemetry files.
+﻿# coach-test.ps1 - offline: the session coach (dash\src\coach.cs, GET /analysis/coach) on real, OLD telemetry files.
 # Loads a freshly compiled irdash.exe as a library (no server, no live app) and runs at BelowNormal priority, so it is
 # allowed while Peter races. Never reads a telemetry file written in the last 2 hours.
 #   powershell -ExecutionPolicy Bypass -File tests\coach-test.ps1

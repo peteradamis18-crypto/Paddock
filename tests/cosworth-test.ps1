@@ -1,4 +1,4 @@
-# W-18 Cosworth open method + button everywhere.
+﻿# W-18 Cosworth open method + button everywhere.
 # Live where it matters: the real Pi Toolbox install on this PC is opened with a real lap (read-only, no iRacing file is
 # touched); workbook readiness and lap forwarding are judged from Pi's window title.
 # The four page buttons are checked in headless Chrome against a scratch vault with the pretend-installed flag.

@@ -1,4 +1,4 @@
-# ac-test.ps1 - the rig room's Midea AC: ac\ac.py (msmart-ng in tools\python), irdeck's `ac` command (src\ac.cs), the four
+﻿# ac-test.ps1 - the rig room's Midea AC: ac\ac.py (msmart-ng in tools\python), irdeck's `ac` command (src\ac.cs), the four
 # MORE keys, auto-cool in irdash (dash\src\ac.cs) and the secret key file staying out of the public repo.
 #   1. offline: the auto-cool rule and the °F/°C steps, run from ac.py itself
 #   2. offline: ac.py and irdeck without a key say "not connected" and change nothing

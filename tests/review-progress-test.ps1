@@ -1,4 +1,4 @@
-# review-progress-test.ps1 - offline (W4-6): the progress section of REVIEW, dash\www\app\pages\review-progress.js + .css.
+﻿# review-progress-test.ps1 - offline (W4-6): the progress section of REVIEW, dash\www\app\pages\review-progress.js + .css.
 # The section runs in headless Chrome inside a fixture shell (tests\fixtures\review\progress-shell.html: a plan line above it, the card
 # screen's gutters) with a pretend data.json; the answers are tests\fixtures\review\progress-*.json (the W4-1 /api/review/progress
 # contract). Nothing reaches the real irdash.
