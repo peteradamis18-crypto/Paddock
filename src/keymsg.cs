@@ -10,7 +10,14 @@ namespace IRDeck
     // falls back to its result code. Fire and forget: it never throws and never holds a key up.
     static partial class Program
     {
-        static string KeyId = "";          // the deck key's exe name ("get-out"); empty for irdeck-cli and tests = silent
+        static string KeyId = "";          // the deck key's exe name ("get-out"), or irdash's --key id ("ai-race"); empty for irdeck-cli and tests = silent
+        static bool KeyFromMap;            // true only for a keys\<name>.exe copy that read keys.map (not for irdash's --key runs)
+        // where irdash answers; IRDECK_DASH points a test at a pretend irdash (tests\journeys-test.ps1)
+        static string DashBase()
+        {
+            string b = Environment.GetEnvironmentVariable("IRDECK_DASH");
+            return string.IsNullOrEmpty(b) ? "http://127.0.0.1:8199" : b.TrimEnd('/');
+        }
         static bool KeyMsgSent;            // something was already said for this press (a waiting message, or kids mode)
         static string LastLog = "";        // the last result line this press logged
         static IAsyncResult sayPending; static DateTime sayAt;
@@ -19,8 +26,10 @@ namespace IRDeck
         // D1 (2026-12-02): a key that does not do its job says why at once, in 3-6 plain words, in red (irdash keeps a "no" line on
         // the top screen for 8 s). Before this, RESTART refused at 22:42:55 with "iRacing is not in front" only in irdeck.log and
         // Peter said "restart session doesn't even work".
-        const string NotInFrontWords = "iRacing not in front, press again";
-        const string MovingWords = "Car still moving, press again";
+        // J1: no "press again" any more. The words come only after every bring-forward step and irdash's own try failed (Fore.Bring,
+        // BringSimForward), and a car still rolling after the 15 s wait is said as it is (the keys wait for the car; pressing again does not help).
+        const string NotInFrontWords = "iRacing behind another window";
+        const string MovingWords = "Car still moving after 15 s";
         static int Refuse(string logLine, string words) { Log(logLine); SayNo(words); return 3; }
         static void SayNo(string words) { Say("no", words); RefusalSaid = true; }
         static string GoFailWords() { return "Could not get in the car"; }
@@ -37,7 +46,7 @@ namespace IRDeck
             {
                 if (KeyId.Length == 0 || string.IsNullOrEmpty(text) || Environment.GetEnvironmentVariable("PADDOCK_KEYMSG_OFF") == "1") return;   // tests run key copies without telling the real top screen
                 KeyMsgSent = true;
-                HttpWebRequest rq = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:8199/api/keymsg?key=" + Uri.EscapeDataString(KeyId) +
+                HttpWebRequest rq = (HttpWebRequest)WebRequest.Create(DashBase() + "/api/keymsg?key=" + Uri.EscapeDataString(KeyId) +
                     "&kind=" + kind + "&text=" + Uri.EscapeDataString(text));
                 rq.Timeout = 800; rq.ReadWriteTimeout = 800; rq.Proxy = null; rq.KeepAlive = false; rq.Headers["X-Paddock"] = "1";   // no proxy lookup: it adds seconds
                 sayAt = DateTime.UtcNow;
@@ -57,14 +66,19 @@ namespace IRDeck
         static readonly string[][] SayTable = new string[][] {
             new[] { @"already in the car", "ok", "Already in the car" },
             new[] { @"restart: test drive - back in the car", "ok", "Back in the pits, in the car" },
-            new[] { @"restart: back in the car", "ok", "Session restarted" },   // D1: RESTART says what it did (it restarts the session, practice or race)
-            new[] { @"restart: NOT in the car yet", "ok", "Session restarted, press DRIVE" },
+            // J1: RESTART says "Session restarted" the moment the session starts over, then one of these two. Getting back in failed once
+            // (2026-12-02 18:53) and the screen said "That did not work" although the restart had worked: now it is amber, with the key to press.
+            new[] { @"restart: back in the car", "ok", "Restarted · in the car" },
+            new[] { @"restart: NOT in the car yet", "wait", "Restarted · press DRIVE" },
+            new[] { @"airace start: loaded, NOT in the car yet", "wait", "AI race loaded · press DRIVE" },
+            new[] { @"to-the-race: finish - back at the menu", "ok", "Race over · REVIEW open" },
+            new[] { @"rigon: a session is running", "wait", "Not during a session" },
             new[] { @"tow: back in the car", "ok", "Car reset to the pits" },
             new[] { @"airace wait: IsOnTrack ready", "ok", "In the car" },
             new[] { @"go: in the car|smart: in the car|START -> in the car|back in the car in the pits", "ok", "In the car" },
             new[] { @"getout: held Esc", "ok", "Out of the car" },
             new[] { @"you are not in the car", "ok", "Already out of the car" },
-            new[] { @"could not bring the sim to the front|iRacing is not in front", "no", "iRacing not in front, press again" },   // D1: was only logged (RESTART 22:42:55)
+            new[] { @"could not bring the sim to the front|iRacing is not in front", "no", "iRacing behind another window" },   // D1: was only logged (RESTART 22:42:55); J1: after every step and irdash's try
             new[] { @"refused: the car is moving", "no", "Stop the car first" },
             new[] { @"did not stop|never stopped|still moving", "no", "The car did not stop" },
             new[] { @"skip: now in session \d+ \((.+)\)", "ok", "Next session: $1" },
@@ -113,9 +127,10 @@ namespace IRDeck
             new[] { @"mydrive: START|starting your last drive", "wait", "Starting your last drive" },
             new[] { @"choose a car and track first", "no", "Choose a car and track first" },
             new[] { @"The Test Drive window isn't open|iRacing UI is not running|press HOME", "no", "iRacing is not open" },
-            new[] { @"iRacing asks to download a big update first \((.+?)\)", "no", "iRacing wants a big update first ($1). Ask Claude." },   // 2026-11-15: the AI race's launch waits on iRacing's content check; small ones (under 50 MB) the key accepts (Peter), big ones need his yes
-            new[] { @"iRacing's own download failed \((.+?)\)", "no", "iRacing's download failed ($1). Ask Claude." },   // journey run 8: iRacing's updater said "Download failed"
-            new[] { @"iRacing did not start the race after its update", "no", "iRacing updated but did not start. Press AI RACE again." },
+            // J1: no "Ask Claude" (nothing Peter can press) and no key that does not exist (AI RACE only opens a screen; START starts)
+            new[] { @"iRacing asks to download a big update first \((.+?)\)", "no", "iRacing needs an update ($1)" },   // 2026-11-15: the AI race's launch waits on iRacing's content check; small ones (under 50 MB) the key accepts (Peter), big ones need his yes
+            new[] { @"iRacing's own download failed \((.+?)\)", "no", "iRacing's download failed ($1)" },   // journey run 8: iRacing's updater said "Download failed"
+            new[] { @"iRacing did not start the race after its update", "no", "iRacing updated · press START again" },
             new[] { @"to-the-race refused: a Test Drive has no race", "no", "Test Drive has no race" },   // before "has no " below (deck-v2-live 2026-11-14: the car rule won and the screen said "could not find that car")
             new[] { @"is not in the list|has no ", "no", "iRacing could not find that car" },
             new[] { @"pressed \[\w+\] (.+)", "ok", "Opened $1" },

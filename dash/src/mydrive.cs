@@ -129,12 +129,12 @@ namespace IRDash
                     if (Program.IsDriving) return true;                          // already in the car: nothing to do
                     lock (startGate)
                     {
-                        if (!slow.Has("start")) slow.Add("mydrive start --at " + DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture), "start");
+                        if (!slow.Has("start")) slow.Add("--key mydrive-start mydrive start --at " + DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture), "start");
                         return true;
                     }
                 case "mdcancel": slow.Cancel(); return true;
-                case "mdgetout": fast.Add("getout", "getout"); return true;
-                case "mdtow": if (!fast.Has("tow")) fast.Add("tow", "tow"); return true;   // a second press while one is waiting does nothing
+                case "mdgetout": fast.Add("--key mydrive-getout getout", "getout"); return true;   // J1: --key: the top screen hears what it did
+                case "mdtow": if (!fast.Has("tow")) fast.Add("--key mydrive-tow tow", "tow"); return true;   // a second press while one is waiting does nothing
                 case "mdspeedtest":
                     // tests\deck-speed-test.ps1 -Live: the add-on opens that screen once, times it, and goes back (never while driving)
                     if (!Regex.IsMatch(a, "^(friends|overlays|mydrive)$") || Program.IsDriving) return false;

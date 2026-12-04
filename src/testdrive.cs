@@ -649,8 +649,10 @@ namespace IRDeck
             catch (Exception ex) { Log("airace survey-ai: " + ex.Message); return AiStop("UI CHANGED", "survey failed", window); }
         }
 
+        static MdCombo aiComboOverride;   // J1: RACE in a Test Drive races the car and track it is driving (never written to MY DRIVE's pick)
         static MdCombo AiCombo()
         {
+            if (aiComboOverride != null) return aiComboOverride;
             MdCombo c = MdChosen();
             if (c.Car.Length > 0 && c.Track.Length > 0) return c;
             List<MdCombo> recent = MdRecents(1);
@@ -659,19 +661,39 @@ namespace IRDeck
 
         static int AiStop(string code, string reason, AutomationElement window)
         {
-            AiFail(code, "airace stopped: " + reason); Say("no", "AI race stopped: " + reason);
+            AiFail(code, "airace stopped: " + reason); SayNo(AiStopWords(code, reason)); MdPhase("failed", AiStopWords(code, reason));   // J1: HOME's button follows it too
             Log("airace: screen saved to " + SaveSimArea("fail-airace"));   // before the cleanup closes the wizard: what it was showing
             AiCleanup(window);
             return 3;
         }
 
+        // J1: the top-screen words for a stop, short and with no "Ask Claude" or key that does not exist (the long reason stays in irdeck.log)
+        static string AiStopWords(string code, string reason)
+        {
+            Match m = Regex.Match(reason ?? "", @"\(([^)]*\d[^)]*)\)");
+            string size = m.Success ? " (" + m.Groups[1].Value.Replace("Download", "").Trim() + ")" : "";
+            switch (code)
+            {
+                case "UPDATE NEEDED": return "iRacing needs an update" + size;
+                case "UPDATE FAILED": return "iRacing's download failed";
+                case "CAR NOT FOUND": return "Car not in iRacing's list";
+                case "TRACK NOT FOUND": return "Track not in iRacing's list";
+                case "NO APP": return "iRacing did not open";
+            }
+            if ((reason ?? "").IndexOf("after its update", StringComparison.Ordinal) >= 0) return "iRacing updated · press START again";
+            return "AI race stopped: " + reason;
+        }
+
         static int CmdAiraceStart(bool dry)
         {
-            if (SessionActive() || Process.GetProcessesByName("iRacingSim64DX11").Length != 0) { Log("airace start: a session is running"); return 3; }
+            if (SessionActive() || Process.GetProcessesByName("iRacingSim64DX11").Length != 0) return Refuse("airace start: a session is running", "A session is running");
             MdCombo combo = AiCombo();
-            if (combo == null || combo.Car.Length == 0 || combo.Track.Length == 0) { AiFail("NO CHOICE", "airace start: no MY DRIVE or last driven car and track"); return 3; }
-            Log("airace start" + (dry ? " --dry" : "") + ": " + combo.Car + " at " + combo.Track + (combo.Layout.Length > 0 ? " / " + combo.Layout : "")); if (!dry) Say("wait", "Starting the AI race: " + combo.Car + " at " + combo.Track);
+            if (combo == null || combo.Car.Length == 0 || combo.Track.Length == 0) { AiFail("NO CHOICE", "airace start: no MY DRIVE or last driven car and track"); SayNo("Choose a car and track first"); return 3; }
+            Log("airace start" + (dry ? " --dry" : "") + ": " + combo.Car + " at " + combo.Track + (combo.Layout.Length > 0 ? " / " + combo.Layout : ""));
             if (dry) return 0;
+            // J1: START on the AI RACE screen speaks (irdash runs it with --key ai-race) and HOME's button follows the steps (MdPhase)
+            Say("wait", "Starting AI race · " + combo.Car + " · " + combo.Track);
+            MdPhase("setup", "Setting up the AI race: " + combo.Car + " at " + combo.Track);
             // W3-4 review: START on the AI RACE screen with the iRacing app closed used to stop with "UI CHANGED". Open it first, as GET IN does.
             if (FindUiWindow() == null)
             {
@@ -847,12 +869,21 @@ namespace IRDeck
                     Thread.Sleep(400);   // let the next step render before reading it again (WaitFor then polls)
                 }
                 if (!WaitFor(delegate { return Process.GetProcessesByName("iRacingSim64DX11").Length != 0; }, 90000, 250, "UI CHANGED", "sim process")) return AiStop("UI CHANGED", "sim did not start", window);
+                Say("wait", "AI race loading"); MdPhase("loading", "iRacing is loading the AI race");
                 // the sim needs ~40 s to load the session; CmdGo only works once the session is up (live 2026-10-12: at 2.7 s it said "nothing to start")
                 if (!WaitFor(delegate { Tele tl = Tele.Open(); if (tl == null) return false; tl.Dispose(); return true; }, 150000, 500, "UI CHANGED", "session loaded")) return AiStop("UI CHANGED", "session did not load", window);
                 Thread.Sleep(2000);
+                MdPhase("joining", "Getting in the car");
                 int go = CmdGo(); if (go != 0) { Thread.Sleep(3000); go = CmdGo(); }
-                if (go != 0) return go;
-                if (!WaitFor(delegate { return OnTrack(); }, 120000, 250, "UI CHANGED", "IsOnTrack")) return AiStop("UI CHANGED", "session did not reach the car", window);
+                // J1: the race is loaded; not getting in is not "That did not work". The key says which key finishes it (amber, no beep).
+                if (go != 0 || !WaitFor(delegate { return OnTrack(); }, 120000, 250, "UI CHANGED", "IsOnTrack"))
+                {
+                    RefusalSaid = false; MdPhase("failed", "Loaded, but not in the car yet");
+                    Log("airace start: loaded, NOT in the car yet");
+                    return 0;
+                }
+                MdPhase("done", "");
+                Log("airace start: START -> in the car");
                 return 0;
             }
             catch (Exception ex) { Log("airace start: " + ex.Message); return AiStop("UI CHANGED", "wizard controls changed", window); }

@@ -109,18 +109,22 @@ namespace IRDash
             return s.Mode == "range" ? "skill range " + s.Min + " to " + s.Max : "adaptive AI, " + s.Level + " challenge";
         }
 
-        // AI RACE from the deck screen: the same command as the AI RACE key
+        // AI RACE from the deck screen: the same command as the AI RACE key. J1: with --key ai-race, so irdeck's words reach the top
+        // screen ("Starting AI race · car · track", "AI race loading", "In the car", or the reason in red). Without it every Say was
+        // thrown away and Peter waited a minute or more with nothing on the deck or the top screen (critique-journeys #1).
+        public const string StartArgs = "--key ai-race airace start";
         static bool Start()
         {
-            if (Watch.IrdeckPath == null || !File.Exists(Watch.IrdeckPath)) { Log.W("ailevel: irdeck.exe not found"); return false; }
+            if (Watch.IrdeckPath == null || !File.Exists(Watch.IrdeckPath)) { Log.W("ailevel: irdeck.exe not found"); KeyMsg.Set("ai-race", "Key program missing", "no"); return false; }
             try
             {
-                ProcessStartInfo psi = new ProcessStartInfo(Watch.IrdeckPath, "airace start");
+                KeyMsg.Set("ai-race", "Starting AI race", "wait");   // at once: irdeck needs a second or two before its own first word
+                ProcessStartInfo psi = new ProcessStartInfo(Watch.IrdeckPath, StartArgs);
                 psi.UseShellExecute = false; psi.CreateNoWindow = true; psi.WorkingDirectory = Path.GetDirectoryName(Watch.IrdeckPath);
                 Process.Start(psi);
                 return true;
             }
-            catch (Exception ex) { Log.W("ailevel: " + ex.Message); return false; }
+            catch (Exception ex) { Log.W("ailevel: " + ex.Message); KeyMsg.Set("ai-race", "AI race did not start", "no"); return false; }
         }
 
         // ---------- the key list the add-on paints ----------

@@ -104,12 +104,18 @@ namespace IRDeck
             return false;
         }
         // racenow = skip ahead to the race and get in the car (only an AI weekend can be skipped); skip = NEXT SESSION as before
-        // (a Test Drive has no race: it ends back at the menu; an official session refuses, in plain words).
-        // none = a Test Drive: it has no race, and one green press must not quit it to the menu (W3-4 review; QUIT TO MENU is on LEAVE).
-        public static string ToTheRacePlan(bool ai, bool raceAhead, bool testDrive)
+        // (an official session refuses, in plain words).
+        // airace = a Test Drive (J1, critique-journeys #2): it has no race, so the key MAKES one: the AI race with the same car and track
+        //          (quit the drive, then the AI RACE start path). Before this it refused ("Test Drive has no race") and racing took six presses.
+        // finish = the race is over (checkered or cool-down, J1 #13): quit to the menu and open REVIEW, one press instead of four.
+        // SessionState (irsdk): 5 = checkered, 6 = cool down.
+        public static string ToTheRacePlan(bool ai, bool raceAhead, bool testDrive) { return ToTheRacePlan(ai, raceAhead, testDrive, false); }
+        public static string ToTheRacePlan(bool ai, bool raceAhead, bool testDrive, bool raceOver)
         {
-            if (testDrive && !ai) return "none";
+            if (testDrive && !ai) return "airace";
+            if (raceOver) return "finish";
             return ai && raceAhead ? "racenow" : "skip";
         }
+        public static bool RaceOver(string sessionType, int sessionState) { return IsRaceType(sessionType) && (sessionState == 5 || sessionState == 6); }
     }
 }
