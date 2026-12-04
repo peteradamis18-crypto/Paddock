@@ -84,12 +84,12 @@ try {
     if ($ack -and $p) { $got++; $worst = [math]::Max($worst, $ack.at - $p.at) }
     Start-Sleep -Milliseconds 300
   }
-  $shown = Cdp-Eval '(() => { const e = document.getElementById("keyMsg"); return e && e.textContent + "|" + e.className; })()'
+  $shown = Cdp-Eval '(() => { const e = document.getElementById("banner"); return e && e.textContent + "|" + (e.hidden ? "hidden" : "on"); })()'   # D2: the shell's one banner (the old HOME's #keyMsg is deleted)
   "  info 5 pushes: the page had each one $worst ms (worst) after the push, on the pretend's clock; the message line shows '$shown'"
   ok "every push reached the page, the slowest in $worst ms (ceiling 300)" ($got -eq 5 -and $worst -le 300) "$got of 5"
-  ok 'the pushed key message is on the top screen' ($shown -like 'push 5|*on*')
+  ok 'the pushed key message is on the top screen' ($shown -like 'push 5|on')
   $null = Get-Json ('http://localhost:8300/__push?part=kids&json=' + [uri]::EscapeDataString('{"on":true,"text":"KIDS MODE  -  test"}'))
-  ok 'a pushed kids lock shows its banner (no /api/kids request)' (Wait-Until '!document.getElementById("kidsMode").hidden' 3)
+  ok 'a pushed kids lock shows its banner (no /api/kids request)' (Wait-Until 'document.getElementById("banner").dataset.kind === "kids" && !document.getElementById("banner").hidden' 3)
   $null = Get-Json ('http://localhost:8300/__push?part=kids&json=' + [uri]::EscapeDataString('{"on":false,"text":""}'))
 
   # ------------------------------------------------------------------ 6. the stream comes back by itself
@@ -106,7 +106,7 @@ try {
   $took = [math]::Round(((Get-Date) - $t0).TotalSeconds, 1)
   ok "data.js opened it again by itself ($took s after irdash answered again)" $back
   $null = Get-Json ('http://localhost:8300/__push?part=keymsg&json=' + [uri]::EscapeDataString('{"seq":2001,"key":"w05","text":"after the gap","kind":"ok","at":' + [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() + '}'))
-  ok 'and pushes reach the page again' (Wait-Until '(document.getElementById("keyMsg").textContent || "") === "after the gap"' 5)
+  ok 'and pushes reach the page again' (Wait-Until '(document.getElementById("banner").textContent || "") === "after the gap"' 5)
   # ------------------------------------------------------------------ 3. Analysis open over HOME
   Section '3. Analysis open over HOME'
   $vaultIbt = 'C:\Users\peter\iRacingDeck\vault\telemetry\chevrolet-corvette-z06-gt3-r\road-atlanta-full-course\2026-10-10 00-13-18.ibt'
