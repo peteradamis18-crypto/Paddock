@@ -218,9 +218,11 @@ function Build($o) {
     $end = $(if ($i -lt 3) { $STARTS[$i + 1] } else { 1.01 })
     if ($o.mode -ne 'unknown' -and $pm -ge $end) { $cur[$i] = $(switch ($i) { 0 { $fastS[0] } 1 { R3 ($bestS[1] - 0.021) } default { R3 ($bestS[$i] + 0.311) } }) }
   }
+  $prevS = @($bestS)                                # card R8 (item 15): his best per sector before this lap's crossings (irdash's prev)
   if ($null -ne $cur[1]) { $bestS[1] = $cur[1] }   # a new best sector is the best at once
   $known = $o.mode -ne 'unknown'
   $sectors = [ordered]@{ starts = $STARTS; cur = $cur; last = $(if ($known) { $lastS } else { @($null, $null, $null, $null) }); best = $(if ($known) { $bestS } else { @($null, $null, $null, $null) }); fast = $(if ($known) { $fastS } else { @($null, $null, $null, $null) }) }
+  if ($o.prev -and $known) { $sectors['prev'] = $prevS }
   $fastCar = @($cars | Where-Object { $_.cls -eq $myCls -and $_.fast })
   $fastest = $(if ($fastCar.Count) { [ordered]@{ idx = $fastCar[0].idx; t = $fastCar[0].best } } else { $null })
   $curT = R3 ($pm * $meCar.lapT + 0.412)
@@ -237,7 +239,7 @@ function Build($o) {
 # ---------------- the fixtures ----------------
 $single = @{ '4083' = 30.62 }
 $specs = [ordered]@{
-  'race-green'       = @{ sess = 'session-single'; mode = 'race'; lead = $single; mePos = 4; spread = 2; lapped = @{ 18 = -0.512; 19 = 0.873 }; lastIsBest = $true; delta = -0.342; grid = 7; seed = 11 }
+  'race-green'       = @{ sess = 'session-single'; mode = 'race'; lead = $single; mePos = 4; spread = 2; lapped = @{ 18 = -0.512; 19 = 0.873 }; lastIsBest = $true; delta = -0.342; grid = 7; seed = 11; prev = $true }
   'race-short'       = @{ sess = 'session-single'; mode = 'race'; lead = $single; mePos = 4; spread = 2; lapped = @{ 18 = -0.512; 19 = 0.873 }; lastIsBest = $false; delta = 0.187; grid = 4; seed = 11 }
   'race-save'        = @{ sess = 'session-single'; mode = 'race'; lead = $single; mePos = 4; spread = 2; lapped = @{ 18 = -0.512; 19 = 0.873 }; lastIsBest = $false; delta = -0.064; grid = 3; seed = 11 }
   'race-restale'     = @{ sess = 'session-single'; mode = 'race'; lead = $single; mePos = 4; spread = 2; lapped = @{ 18 = -0.512; 19 = 0.873 }; lastIsBest = $false; delta = 0.951; grid = 5; seed = 11 }
@@ -248,9 +250,9 @@ $specs = [ordered]@{
   'race-pit-rejoin-far' = @{ sess = 'session-single'; mode = 'race'; lead = @{ '4083' = 33.58 }; mePos = 15; meChip = 'PIT'; lastIsBest = $false; delta = $null; grid = 12; rejoin = 17; seed = 43 }
   'race-gallons'     = @{ sess = 'session-single'; mode = 'race'; lead = @{ '4083' = 33.58 }; mePos = 4; meChip = 'PIT'; lastIsBest = $false; delta = $null; grid = 7; seed = 41 }
   'race-timed'       = @{ sess = 'session-single'; mode = 'race'; lead = @{ '4083' = 11.66 }; mePos = 4; lastIsBest = $false; pb = 0.214; delta = -0.126; grid = 9; seed = 53 }
-  'race-practice'    = @{ sess = 'session-single'; mode = 'practice'; lead = @{ '4083' = 8.9 }; mePos = 6; lastIsBest = $false; delta = 0.233; grid = $null; seed = 61 }
+  'race-practice'    = @{ sess = 'session-single'; mode = 'practice'; lead = @{ '4083' = 8.9 }; mePos = 6; lastIsBest = $false; delta = 0.233; grid = $null; seed = 61; prev = $true }
   'race-qualifying'  = @{ sess = 'session-single'; mode = 'practice'; lead = @{ '4083' = 1.9 }; mePos = 3; lastIsBest = $true; delta = -0.051; grid = $null; seed = 67 }
-  'race-multiclass'  = @{ sess = 'session-multi3'; mode = 'race'; lead = @{ '4074' = 33.31; '2523' = 31.98; '4083' = 30.62 }; mePos = 5; lapped = @{ 11 = -1.204; 12 = 2.331 }; align = @{ '4074' = @(2, 1.642); '2523' = @(4, -2.118) }; spread = 3.2; meFastest = $true; lastIsBest = $true; pb = 0.318; delta = -0.207; grid = 7; seed = 71 }
+  'race-multiclass'  = @{ sess = 'session-multi3'; mode = 'race'; lead = @{ '4074' = 33.31; '2523' = 31.98; '4083' = 30.62 }; mePos = 5; lapped = @{ 11 = -1.204; 12 = 2.331 }; align = @{ '4074' = @(2, 1.642); '2523' = @(4, -2.118) }; spread = 3.2; meFastest = $true; lastIsBest = $true; pb = 0.318; delta = -0.207; grid = 7; seed = 71; prev = $true }
   'race-pit-rejoin-multi' = @{ sess = 'session-multi'; mode = 'race'; lead = @{ '4083' = 33.58; '4084' = 32.71 }; mePos = 9; meChip = 'PIT'; lastIsBest = $false; delta = $null; grid = 10; rejoin = 10; seed = 79 }
   'race-unknown'     = @{ sess = 'session-single'; mode = 'unknown'; lead = @{ '4083' = 0.31 }; mePos = 7; lastIsBest = $true; delta = $null; grid = 7; seed = 83; base = 'race-measuring' }
   'race-chips'       = @{ sess = 'session-single'; mode = 'race'; lead = @{ '4083' = 30.62 }; mePos = 8; chips = @{ 6 = 'OUT'; 7 = 'OFF'; 9 = 'PIT'; 11 = 'TOW'; 16 = 'DC' }; lapped = @{ 19 = -1.87 }; lastIsBest = $false; delta = 0.415; grid = 8; seed = 89; base = 'race-green' }
@@ -286,13 +288,17 @@ $specs = [ordered]@{
                             foreach ($b in $f.board) { if ($stops.ContainsKey([int]$b.cp) -and -not $b.me) { $b['stop'] = $stops[[int]$b.cp] } }
                             $rel = @($f.rel); $k = -1; for ($i = 0; $i -lt $rel.Count; $i++) { if ($rel[$i].me) { $k = $i } }
                             if ($k -ge 1) { $a = $rel[$k - 1]; $a['trend'] = -0.214; $a['catch'] = [int][math]::Ceiling([math]::Abs([double]$a.gap) / 0.214) }
-                            if ($k -ge 0 -and $k + 1 -lt $rel.Count) { $b2 = $rel[$k + 1]; $b2['trend'] = 0.087; $b2['catch'] = $null }
+                            # card R8 (findings-pass-3 item 5): the car behind closes on him (CAUGHT 6 L): its gap shrinks 0.38 s a lap
+                            if ($k -ge 0 -and $k + 1 -lt $rel.Count) { $b2 = $rel[$k + 1]; $b2['trend'] = -0.38; $b2['catch'] = [int][math]::Ceiling([math]::Abs([double]$b2.gap) / 0.38) }
                             $best = [double]$f.lap.best
                             Set-Key $f 'recent' @((R3 ($best + 0.611)), (R3 ($best + 0.208)), $best, (R3 ($best + 0.390)), [double]$f.lap.last) } }
 }
 # card R7 (findings-live-2 item 13): on the grid irdash's race part already carries his PB in this car here (lap.pb, PbRef)
-$specs['race-grid'].post = { param($f) $f.lap.pb = 110.874 }
-$specs['race-formation'].post = { param($f) $f.lap.pb = 110.874 }
+# card R8 (findings-pass-3 item 11): on the grid and in the parade each board row carries "q", its qualifying time (QualifyResultsInfo,
+# else its best lap in this event); one car with none (the dash)
+$qual = { param($f) foreach ($b in $f.board) { $k = [int]$b.p; $b['q'] = $(if ($k -eq 13) { $null } else { [math]::Round(109.6 + 0.071 * $k + 0.137 * (($k * 5) % 3), 3) }) } }
+$specs['race-grid'].post = { param($f) $f.lap.pb = 110.874; & $qual $f }
+$specs['race-formation'].post = { param($f) $f.lap.pb = 110.874; & $qual $f }
 
 foreach ($name in $specs.Keys) {
   $o = $specs[$name]

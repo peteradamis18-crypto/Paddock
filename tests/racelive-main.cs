@@ -534,6 +534,43 @@ namespace IRDash
                 Dictionary<string, object> go = P(4, 0, 5, 4, -1); object[] gb = Arr(go, "board"); int withG2 = 0;
                 if (gb != null) foreach (object ro in gb) if (D(ro).ContainsKey("g")) withG2++;
                 Ok("after his flag the board rows carry each car's grid place g (" + withG + " of " + (fb == null ? 0 : fb.Length) + "), none while racing (" + withG2 + ")", withG == s.Grid.Count && withG > 0 && withG2 == 0, "");
+                // card R8 (findings-pass-3 item 11): on the grid and in the parade each board row carries q, the car's qualifying time
+                // (QualifyResultsInfo's FastestTime); none once green
+                {
+                    Dictionary<string, object> qg = P(2, 0, 0, 0, -1), qp = P(3, 0x200, 0, 0, -1);
+                    int withQ = 0, withQp = 0, withQg = 0, qBad = 0; string qWhy = "";
+                    object[] qb = Arr(qg, "board");
+                    if (qb != null) foreach (object ro in qb)
+                        {
+                            Dictionary<string, object> d = D(ro); if (!d.ContainsKey("q")) continue; withQ++;
+                            int ix = Int(d["idx"]); double want;
+                            if (!s.Qual.TryGetValue(ix, out want) || Math.Abs(Dn(d["q"]) - want) > 0.0006) { qBad++; qWhy += ix + ":" + d["q"] + " "; }
+                        }
+                    object[] qpb = Arr(qp, "board"); if (qpb != null) foreach (object ro in qpb) if (D(ro).ContainsKey("q")) withQp++;
+                    object[] qgb = Arr(P(4, 0, 5, 4, -1), "board"); if (qgb != null) foreach (object ro in qgb) if (D(ro).ContainsKey("q")) withQg++;
+                    double q2; s.Qual.TryGetValue(2, out q2);
+                    Ok("R8: on the grid each board row carries q = its QualifyResultsInfo FastestTime (" + withQ + " rows of " + s.Qual.Count + " qualified; CarIdx 2 " + F3(q2) + "), in the parade too (" + withQp + "), none once green (" + withQg + ")",
+                        withQ > 0 && withQ == s.Qual.Count && qBad == 0 && Math.Abs(q2 - 94.5191) < 1e-6 && withQp == withQ && withQg == 0, qWhy);
+                    // a faster practice lap never replaces a qualifying time; with no QualifyResultsInfo: the best lap of the event's other sessions
+                    SdkSession sq = SdkSession.Parse(SetFast(yaml, 0, 2, "90.0000"), 5);
+                    int qa = yaml.IndexOf("QualifyResultsInfo:", StringComparison.Ordinal), qz = yaml.IndexOf("CameraInfo:", qa, StringComparison.Ordinal);
+                    string noQ = SetFast(yaml.Substring(0, qa) + yaml.Substring(qz), 0, 5, "95.1234");
+                    SdkSession sn = SdkSession.Parse(noQ, 6);
+                    int evBad = 0; string evWhy = "";
+                    foreach (KeyValuePair<int, double> kv in sn.Qual)
+                    {
+                        double a0, a1, want = double.MaxValue;
+                        if (sn.For(0).Fast.TryGetValue(kv.Key, out a0)) want = Math.Min(want, a0);
+                        if (sn.For(1).Fast.TryGetValue(kv.Key, out a1)) want = Math.Min(want, a1);
+                        if (Math.Abs(kv.Value - want) > 1e-9) { evBad++; evWhy += kv.Key + " "; }
+                    }
+                    double q5; sn.Qual.TryGetValue(5, out q5);
+                    Ok("R8: QualifyResultsInfo wins over a faster practice lap (CarIdx 2 " + F3(sq.Qual.ContainsKey(2) ? sq.Qual[2] : -1) + "); without it each car's best lap in practice and qualifying, never the race itself (" + sn.Qual.Count + " cars, CarIdx 5 " + F3(q5) + ")",
+                        sq.Qual.ContainsKey(2) && Math.Abs(sq.Qual[2] - 94.5191) < 1e-6 && sn.Qual.Count > 0 && evBad == 0 && q5 > 0 && q5 <= 95.1234 + 1e-9, evWhy);
+                    Dictionary<string, object> nq = Obj(StateBuilder.RacePart(GridFrame(noQ), sn, true)); int nqN = 0; object[] nqb = Arr(nq, "board");
+                    if (nqb != null) foreach (object ro in nqb) if (D(ro).ContainsKey("q")) nqN++;
+                    Ok("R8: with no QualifyResultsInfo the grid's board still carries q from the event (" + nqN + " rows)", nqN == sn.Qual.Count && nqN > 0, "");
+                }
                 // practice and qualifying: not a race
                 string prac = RaceLive.Phase(null, s, false, 0);
                 Ok("outside a race the phase is null", prac == null, "");
@@ -551,6 +588,22 @@ namespace IRDash
             Console.WriteLine("  " + pass + " passed, " + fail + " failed");
             Console.WriteLine("DONE");
             return fail > 0 ? 1 : 0;
+        }
+
+        // R8: a session's ResultsPositions FastestTime for one car set to t (the YAML text, as iRacing writes it)
+        static string SetFast(string y, int sess, int car, string t)
+        {
+            int a = y.IndexOf(" - SessionNum: " + sess, StringComparison.Ordinal), b = y.IndexOf(" - SessionNum: " + (sess + 1), a + 1, StringComparison.Ordinal);
+            if (a < 0 || b < 0) return y;
+            string blk = Regex.Replace(y.Substring(a, b - a), @"(CarIdx: " + car + @"\r?\n(?:[ \t]+\w+: [^\r\n]*\r?\n)*?[ \t]+FastestTime: )-?[0-9.]+", "${1}" + t);
+            return y.Substring(0, a) + blk + y.Substring(b);
+        }
+        // R8: a bare grid frame (SessionState 2) of the race session for another YAML
+        static Frame GridFrame(string y)
+        {
+            FB b = new FB(y); b.D("SessionTime", 500); b.I("SessionNum", 2); b.I("PlayerCarIdx", me); b.B("IsOnTrack", true); b.B("IsReplayPlaying", false);
+            b.I("SessionState", 2); b.I("SessionFlags", 0); b.I("Lap", 0); b.I("LapCompleted", 0);
+            return b.Done();
         }
 
         static void CheckRelative(Frame f, SdkSession s, Dictionary<string, object> po, double t)

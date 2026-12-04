@@ -451,6 +451,7 @@ namespace IRDash
     {
         public int Num = -1, Laps; public double TimeSec; public string Type = "", Name = "";
         public Dictionary<int, int[]> Results = new Dictionary<int, int[]>();      // 1000x R1: ResultsPositions by CarIdx: { Position (1-based), ClassPosition (0-based, as iRacing writes it) }
+        public Dictionary<int, double> Fast = new Dictionary<int, double>();        // card R8: ResultsPositions' FastestTime by CarIdx (seconds, timed cars only)
     }
 
     sealed class SdkSession
@@ -472,6 +473,9 @@ namespace IRDash
         public double[] SectorStarts = new double[0];
         public double TrackM;
         public readonly Dictionary<int, int[]> Grid = new Dictionary<int, int[]>();
+        // card R8 (findings-pass-3 item 11): each car's qualifying time by CarIdx, for the grid's QUAL column: QualifyResultsInfo's
+        // FastestTime, else (a car with none there, or no QualifyResultsInfo) its best lap in the event's other sessions
+        public readonly Dictionary<int, double> Qual = new Dictionary<int, double>();
 
         public SdkDriver Driver(int idx) { return idx >= 0 && idx < Drivers.Length ? Drivers[idx] : null; }
         public SdkSessionRow For(int num) { foreach (SdkSessionRow r in Sessions) if (r.Num == num) return r; return null; }
@@ -538,6 +542,7 @@ namespace IRDash
                             Dictionary<string, object> rr = ro as Dictionary<string, object>; if (rr == null) continue;
                             string ci = Str(rr, "CarIdx"); if (ci.Length == 0) continue;
                             sr.Results[Int(ci)] = new[] { Int(Str(rr, "Position")), Int(Str(rr, "ClassPosition")) };
+                            double ft = Lead(Str(rr, "FastestTime")); if (ft > 1) sr.Fast[Int(ci)] = ft;      // -1.0000 = no timed lap
                         }
                     s.Sessions.Add(sr);
                 }
@@ -592,7 +597,19 @@ namespace IRDash
                     Dictionary<string, object> r = o as Dictionary<string, object>; if (r == null) continue;
                     string ci = Str(r, "CarIdx"), po = Str(r, "Position"); if (ci.Length == 0 || po.Length == 0) continue;
                     s.Grid[Int(ci)] = new[] { Int(po) + 1, Int(Str(r, "ClassPosition")) + 1 };
+                    double qf = Lead(Str(r, "FastestTime")); if (qf > 1) s.Qual[Int(ci)] = qf;
                 }
+            // R8: a car QualifyResultsInfo has no time for: its best lap in this event (the other sessions' results)
+            HashSet<int> qualified = new HashSet<int>(s.Qual.Keys);
+            foreach (SdkSessionRow other in s.Sessions)
+            {
+                if (now != null && other.Num == now.Num) continue;
+                foreach (KeyValuePair<int, double> kv in other.Fast)
+                {
+                    if (qualified.Contains(kv.Key)) continue;
+                    double have; if (!s.Qual.TryGetValue(kv.Key, out have) || kv.Value < have) s.Qual[kv.Key] = kv.Value;
+                }
+            }
             if (s.Grid.Count == 0)      // no QualifyResultsInfo: the last qualifying session's results (Position is 1-based there, ClassPosition 0-based)
                 for (int k = s.Sessions.Count - 1; k >= 0 && s.Grid.Count == 0; k--)
                     if (s.Sessions[k].Type.IndexOf("Qualify", StringComparison.OrdinalIgnoreCase) >= 0)

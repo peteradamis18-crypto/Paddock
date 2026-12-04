@@ -35,9 +35,9 @@ export const Map = {
     g.font = '600 24px Bahnschrift, Segoe UI, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     for (const m of this.mk) {
       const q = pt(m.p, R, c, c), o = pt(m.p, R * 1.2, c, c);
-      g.fillStyle = css('--bg'); g.strokeStyle = css('--ink'); g.lineWidth = 3;
+      g.fillStyle = css(m.sel ? '--ink' : '--bg'); g.strokeStyle = css('--ink'); g.lineWidth = 3;      // R8: the selected corner filled, as map.js
       g.beginPath(); g.arc(o[0], o[1], 22, 0, Math.PI * 2); g.fill(); g.stroke();
-      g.fillStyle = css('--ink'); g.fillText(String(m.n), o[0], o[1] + 1);
+      g.fillStyle = css(m.sel ? '--bg' : '--ink'); g.fillText(String(m.n), o[0], o[1] + 1);
       g.beginPath(); g.moveTo(q[0], q[1]); g.stroke();
     }
   },

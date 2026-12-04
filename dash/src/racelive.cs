@@ -24,6 +24,9 @@
 //            it does not close or more than 99); the history starts again when the car was not next to him at a crossing or they swapped
 //   recent   his last five lap times, oldest first (each new value of his last lap time, every session type); irdash keeps them, the page
 //            does not count laps itself
+//   card R8 (findings-pass-3 item 11), optional for the page:
+//   q        on a board row on the grid and in the parade: the car's qualifying time (QualifyResultsInfo, else its best lap in this
+//            event's other sessions: sdkreader.cs Qual); absent = none, and absent once the race is green (the part stays small)
 // Fed every frame from the SDK reader's thread (Feed: sectors and lap profiles need every frame); read on the state builder's
 // thread (Json). One lock. Nothing here touches iRacing or a file.
 using System;
@@ -267,7 +270,7 @@ namespace IRDash
             bool hasBest = Sdk.Has(f, "CarIdxBestLapTime");
             SdkSessionRow srow = s.For((int)f.Num("SessionNum"));
             string phase = Phase(f, s, race, srow != null ? srow.Laps : s.Laps);
-            bool done = phase == "finished";
+            bool done = phase == "finished", start = phase == "grid" || phase == "formation";
 
             // ---- every car ----
             List<Row> rows = new List<Row>(); Row mine = null;
@@ -361,6 +364,8 @@ namespace IRDash
                     // after his flag: the car's grid place (in its class in multiclass), so the page can show the places won in place of INT
                     int[] gq; if (done && s.Grid.TryGetValue(r.Idx, out gq)) { int gv = s.Multiclass ? gq[1] : gq[0]; if (gv > 0) sb.Append(",\"g\":").Append(gv); }
                     if (r.Stop > 0) sb.Append(",\"stop\":").Append(r.Stop);          // R7 N11: only cars that stopped (the part stays small)
+                    // R8 (findings-pass-3 item 11): on the grid and in the parade the car's qualifying time (sdkreader.cs Qual), for QUAL
+                    double qt; if (start && s.Qual.TryGetValue(r.Idx, out qt) && qt > 0) sb.Append(",\"q\":").Append(T3(qt));
                     sb.Append('}');
                 }
             sb.Append(']');
