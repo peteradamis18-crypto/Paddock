@@ -454,3 +454,23 @@ review-laps 106/0, review-progress 48/0, official 191/0, shell 118/0 (its RIG ch
 dash\build.ps1 00:59 (health all ok), add-on 1.13.0 installed and running, deck-refresh "deck is whole". Live pictures 01:00
 (docs/rework/1000x/live-rig/-home-2026-12-04-0100.png). Six waves in one night; the loop goes on at a slower pace (the next
 finder pass in a few hours, two or three builders a wave), with A1 for a quiet moment at the rig.
+
+03:05 (2026-12-04) Finder pass 5 (polish/findings-pass-5.md, 14 items + the evening's journeys from the logs: neither race was started
+by Paddock, RESTART silent for 3.6 s and 4 wasted DRIVE presses, SKIP's second Next landed in the race, fresh clips deleted, the top
+screen on REVIEW six hours later, the phone off the design system). Wave 7 carded (PLAN section 12: S2 journeys and ops, P5 pages and
+phone, D7 deck; decisions: MORE goes, one countdown form, OUT is the out-lap only, the vault keeps a week, HOME returns by itself,
+RESTART speaks at once) and three builders started 03:30.
+
+04:05 (2026-12-04) A1, the AI race wizard's last step, walked live by the lead (Peter away 4 h, sim off). What iRacing does now: Single
+Race opens a chooser (Last Settings | New Race | Close, or New Race | Back) or, when a race is stored, straight away a Summary dialog
+(id test-drive-modal-summary-modal-dialog: the car, the track, the weather, Back, Race); the wizard's last Continue opens that Summary
+about 2 s later; New Race starts blank and a Continue without a car shows a red Errors banner. Last night's run pressed Single Race over
+the loading Summary after 3 s and iRacing lost the race. Fix in src/testdrive.cs: the Summary and the chooser found by their ids,
+Last Settings optional, the stored race taken as it is when it already matches (no wizard), the Errors banner stops the key with
+iRacing's words, nothing on the page pressed while any AI Racing dialog is up, the rescue only after eight quiet seconds, and
+`irdeck-cli airace start --rehearse [--car X --track Y]` walks the journey up to the Summary without pressing Race. Fixtures from the
+live dumps (docs/research/ai-summary|chooser|wizard-errors-20261204.txt); airace-test 36/0, bom-lint 246/0; irdeck deployed 04:00.
+NOT verified live yet: with the screens off since 01:15 iRacing's web UI ignores most presses (Chromium treats the window as hidden:
+New Race took two presses, Last Settings and Single Race did nothing), so the rehearsal stopped at the chooser; the lead reruns it
+when the display is on and Peter is away ten minutes. Also seen: three installers wait on his screens (Stream Deck's update asking
+Windows for permission, a CrewChief setup, a Simucube Tuner setup); none touched.

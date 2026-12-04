@@ -1,4 +1,4 @@
- . (Join-Path $PSScriptRoot 'guard.ps1')
+﻿ . (Join-Path $PSScriptRoot 'guard.ps1')
 Assert-RigFree
 $pass = 0; $fail = 0
 function Section([string]$name) { Assert-RigFree -Where $name; "Section $name" }
@@ -55,9 +55,29 @@ Check 'both found has no mismatch' ((Prod 'AiMismatch' @($true,$true)) -eq '')
 Section '5. command path and compatibility alias'
 $source = Get-Content (Join-Path $PSScriptRoot '..\src\irdeck.cs') -Raw
 $drive = Get-Content (Join-Path $PSScriptRoot '..\src\testdrive.cs') -Raw
-Check 'airace start reaches race starter' ($drive.Contains('if (op == "start") return CmdAiraceStart(dry);'))
+Check 'airace start reaches race starter' ($drive.Contains('try { return CmdAiraceStart(dry); } finally { aiRehearse = false;'))
+Check 'a rehearsal is never a START for guard.ps1' ($drive.Contains('if (!dry && !rehearse) MarkStart("airace start");'))
 Check 'startlast ai remains an alias' ($source.Contains('CmdAiRace(new string[] { "start" })'))
 Check 'chooser permits New Race only when start toggles its allow flag' ($drive.Contains('aiAllowNew = true; bool opened = AiPress(fresh); aiAllowNew = false;'))
+
+Section '7. the Summary, the chooser forms and the Errors banner (live dumps of 2026-12-04)'
+$fx = Join-Path $PSScriptRoot '..\docs\research'
+$sum = [string](Get-Content (Join-Path $fx 'ai-summary-20261204.txt') -Raw)
+$cho = [string](Get-Content (Join-Path $fx 'ai-chooser-20261204.txt') -Raw)
+$err = [string](Get-Content (Join-Path $fx 'ai-wizard-errors-20261204.txt') -Raw)
+Check 'Summary dump shows Toyota GR86 at Road America' (Prod 'AiFixtureSummary' @($sum, 'Toyota GR86', 'Road America'))
+Check 'Summary dump matches the car by make and model word' (Prod 'AiFixtureSummary' @($sum, 'Toyota Gazoo GR86', 'Road America'))
+Check 'Summary dump does not show Lime Rock' (-not (Prod 'AiFixtureSummary' @($sum, 'Toyota GR86', 'Lime Rock Park')))
+Check 'Summary dump does not show another car' (-not (Prod 'AiFixtureSummary' @($sum, 'BMW M4 GT3 EVO', 'Road America')))
+Check 'the wizard dump is not a Summary' (-not (Prod 'AiFixtureSummary' @($err, 'Toyota GR86', 'Road America')))
+Check 'chooser dump (Last Settings, New Race, Close) is the chooser' (Prod 'AiFixtureChooser' @($cho))
+Check 'chooser with New Race and Back only is the chooser' (Prod 'AiFixtureChooser' @("Hyperlink|New Race||1285,238 250x49`nHyperlink|Back|default-close-modal-btn-1|1431,319 102x38"))
+Check 'the Summary is not the chooser' (-not (Prod 'AiFixtureChooser' @($sum)))
+Check 'Errors banner read from the wizard dump' ((Prod 'AiFixtureErrors' @($err)) -like 'Select a car.*')
+Check 'no Errors banner in a dump without one' ((Prod 'AiFixtureErrors' @("Text|Summary||`nHyperlink|Race||")) -eq '')
+Check 'chooser valid without Last Settings' (Prod 'AiChooserValid' @($false, $true, $true))
+Check 'chooser invalid without New Race' (-not (Prod 'AiChooserValid' @($true, $false, $true)))
+Check 'chooser invalid without Close or Back' (-not (Prod 'AiChooserValid' @($true, $true, $false)))
 
 Section '6. live UI (lead only)'
 '  live: lead runs airace start with Assert-RigFree -NeedAway; this test performs no clicks'

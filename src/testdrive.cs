@@ -1,4 +1,4 @@
-// irdeck: set up iRacing's Test Drive screen by name - car, track, track layout and "Disable Car Damage" -
+﻿// irdeck: set up iRacing's Test Drive screen by name - car, track, track layout and "Disable Car Damage" -
 // then launch it. Mapped on the 2026 iRacing UI (2026-10-09):
 //   Test Drive dialog: a car card and a track card ("Click the cards to change your selection"). Under each
 //   card's picture: unnamed buttons (Car Info, Paint Car / Track Info) and the name as a Text element.
@@ -41,6 +41,7 @@ namespace IRDeck
         {
             AiReason = reason;
             Log("airace: " + reason);
+            if (aiRehearse) return;   // a rehearsal (lead's live check) keeps its stops in the log; the deck's AI RACE key stays quiet
             try { Directory.CreateDirectory(Path.GetDirectoryName(AiStatusPath)); File.WriteAllText(AiStatusPath, code); } catch { }
         }
         static readonly string[] AiSteps = { "race-sessions", "car", "track", "track-options", "time-of-day", "weather", "race-options", "track-conditions", "ai" };
@@ -199,6 +200,8 @@ namespace IRDeck
         }
         static bool AiCandidateEligible(bool enabled, bool offscreen) { return enabled && !offscreen; }
         static bool AiShouldOpenAiPage(bool singleRaceVisible) { return !singleRaceVisible; }
+        // The Single Race chooser (id confirm-create-race-modal-modal-dialog; live walk 2026-12-04): "Last Settings | New Race | Close" when a race is
+        // stored, "New Race | Back" when it is reached from the Summary's Back. Last Settings is optional; New Race plus Close or Back is the shape.
         static AutomationElement AiChooser(AutomationElement window)
         {
             AutomationElementCollection all = null;
@@ -206,19 +209,115 @@ namespace IRDeck
             if (all == null) return null;
             foreach (AutomationElement e in all)
             {
+                try { if ((e.Current.AutomationId ?? "").IndexOf("confirm-create-race-modal-modal-dialog", StringComparison.Ordinal) >= 0) return e; } catch { }
+            }
+            foreach (AutomationElement e in all)
+            {
                 try
                 {
-                    if (!Same(Clean(e.Current.Name), "Last Settings")) continue;
+                    if (!Same(Clean(e.Current.Name), "New Race")) continue;
                     AutomationElement p = e;
                     for (int i = 0; i < 8 && p != null; i++)
                     {
-                        if (AiContains(p, "Last Settings") && AiContains(p, "New Race") && (AiContains(p, "Close") || AiContains(p, "Back"))) return p;   // iRacing renamed the chooser's Close to Back (seen 2026-10-11)
+                        if (AiContains(p, "New Race") && (AiContains(p, "Close") || AiContains(p, "Back"))) return p;   // iRacing renamed the chooser's Close to Back (seen 2026-10-11)
                         p = TreeWalker.ControlViewWalker.GetParent(p);
                     }
                 }
                 catch { }
             }
             return null;
+        }
+        // The Summary (id test-drive-modal-summary-modal-dialog; live walk 2026-12-04): the wizard's last Continue opens it about 2 s later, and Single Race
+        // opens it at once when iRacing has a stored race. It shows the car, the track, the weather, Back and Race. Race is the launch.
+        static AutomationElement AiSummary(AutomationElement window)
+        {
+            try
+            {
+                foreach (AutomationElement e in window.FindAll(TreeScope.Descendants, Condition.TrueCondition))
+                    if ((e.Current.AutomationId ?? "").IndexOf("summary-modal-dialog", StringComparison.OrdinalIgnoreCase) >= 0) return e;
+            }
+            catch { }
+            return null;
+        }
+        // any "AI Racing" dialog is up (the wizard, the Summary, or one still loading): nothing on the page behind it may be pressed meanwhile
+        static bool AiAnyAiModal(AutomationElement window)
+        {
+            try
+            {
+                foreach (AutomationElement e in window.FindAll(TreeScope.Descendants, Condition.TrueCondition))
+                    if (Clean(e.Current.Name).IndexOf("AI Racing", StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            }
+            catch { }
+            return false;
+        }
+        // live elements as the fixture lines "Type|Name|Id" (docs\research\ai-*-20261204.txt), so the saved dumps and the live UI share one rule
+        static string AiLines(List<UEl> els)
+        {
+            StringBuilder b = new StringBuilder();
+            foreach (UEl u in els) b.Append(u.Type.ProgrammaticName.Replace("ControlType.", "")).Append('|').Append((u.Name ?? "").Replace("|", "/")).Append('|').Append(u.Id ?? "").Append('\n');
+            return b.ToString();
+        }
+        static string AiLineField(string line, int i) { string[] f = line.Split('|'); return i < f.Length ? f[i].Trim() : ""; }
+        static bool AiNamesCar(string text, string car)
+        {
+            if (text.IndexOf(car, StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            string[] w = car.Split(new char[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            return w.Length >= 2 && text.IndexOf(w[0], StringComparison.OrdinalIgnoreCase) >= 0 && text.IndexOf(w[w.Length - 1], StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+        // a Summary dump that shows this car and track: Text "Summary", a Race link, a close-modal Back or Close, and Text lines naming both
+        static bool AiFixtureSummary(string dump, string car, string track)
+        {
+            bool title = false, race = false, back = false, carOk = false, trackOk = false;
+            foreach (string raw in (dump ?? "").Split('\n'))
+            {
+                string line = raw.TrimEnd('\r'); string type = AiLineField(line, 0), name = AiLineField(line, 1), id = AiLineField(line, 2);
+                if (type == "Text" && Same(name, "Summary")) title = true;
+                if ((type == "Hyperlink" || type == "Button") && Same(name, "Race")) race = true;
+                if (type == "Hyperlink" && (Same(name, "Back") || Same(name, "Close")) && id.StartsWith("default-close-modal-btn-", StringComparison.Ordinal)) back = true;
+                if (type == "Text" && car.Length > 0 && AiNamesCar(AiRowName(name), car)) carOk = true;
+                if (type == "Text" && track.Length > 0 && name.IndexOf(track, StringComparison.OrdinalIgnoreCase) >= 0) trackOk = true;
+            }
+            return title && race && back && carOk && trackOk;
+        }
+        // the chooser in any of its forms: a New Race link beside Close or Back, and no Race link (that would be the Summary)
+        static bool AiFixtureChooser(string dump)
+        {
+            bool fresh = false, close = false, race = false;
+            foreach (string raw in (dump ?? "").Split('\n'))
+            {
+                string line = raw.TrimEnd('\r'); string type = AiLineField(line, 0), name = AiLineField(line, 1);
+                if (type != "Hyperlink") continue;
+                if (Same(name, "New Race")) fresh = true;
+                if (Same(name, "Close") || Same(name, "Back")) close = true;
+                if (Same(name, "Race")) race = true;
+            }
+            return fresh && close && !race;
+        }
+        // the wizard's red Errors banner (id alert-banner-alert_errors, then Text lines "Errors", ":", "Select a car. ..."): its words, or ""
+        static string AiFixtureErrors(string dump)
+        {
+            string[] lines = (dump ?? "").Split('\n');
+            for (int i = 0; i < lines.Length; i++)
+            {
+                if (!AiLineField(lines[i], 2).StartsWith("alert-banner-alert_errors", StringComparison.Ordinal)) continue;
+                string best = "";
+                for (int j = i; j < lines.Length && j <= i + 8; j++) { string n = AiLineField(lines[j], 1); if (AiLineField(lines[j], 0) == "Text" && n.Length > best.Length) best = n; }
+                return best.Length > 12 ? best : "";
+            }
+            return "";
+        }
+        static string AiErrorsBanner(AutomationElement root) { try { return root == null ? "" : AiFixtureErrors(AiLines(AiElements(root))); } catch { return ""; } }
+        static bool AiSummaryShows(AutomationElement summary, MdCombo combo) { try { return summary != null && combo != null && AiFixtureSummary(AiLines(AiElements(summary)), combo.Car, combo.Track); } catch { return false; } }
+        static UEl AiSummaryBack(AutomationElement summary)
+        {
+            if (summary == null) return null;
+            return AiElements(summary).Find(u => u.Type == ControlType.Hyperlink && (Same(u.Name, "Back") || Same(u.Name, "Close")) && u.Id.StartsWith("default-close-modal-btn-", StringComparison.Ordinal));
+        }
+        static string AiSummaryNames(AutomationElement summary)
+        {
+            StringBuilder b = new StringBuilder(); int n = 0;
+            try { foreach (UEl u in AiElements(summary)) if (u.Type == ControlType.Text && u.Name.Length >= 6 && u.Name.Length <= 40 && u.R.Y > 440 && u.R.Y < 500) { if (n++ > 0) b.Append(" / "); b.Append(u.Name); } } catch { }
+            return b.ToString();
         }
         static bool AiPress(UEl u)
         {
@@ -228,7 +327,8 @@ namespace IRDeck
             try { object p; if (u.E.TryGetCurrentPattern(InvokePattern.Pattern, out p)) { ((InvokePattern)p).Invoke(); return true; } } catch { }
             return ClickEl(u);
         }
-        static bool aiAllowNew, aiAllowContinue, aiAllowLayout, aiAllowRace, aiAllowDownload, aiSurveyAi, aiApplyOnly;
+        static bool aiAllowNew, aiAllowContinue, aiAllowLayout, aiAllowRace, aiAllowDownload, aiSurveyAi, aiApplyOnly, aiRehearse;
+        const int AiRehearsed = 100;   // AiFinish: the Summary was verified and closed again, nothing started
         static string aiSurveyName = "";                         // survey-ai: the one control named on the command line that may be pressed right now
         static readonly List<string> aiSurveyPresses = new List<string>();
         static string aiLayoutName = "";
@@ -247,7 +347,7 @@ namespace IRDeck
         }
         static bool AiChooserValid(bool last, bool newRace, bool close)
         {
-            return last && newRace && close;
+            return newRace && close;   // 2026-12-04: Last Settings only shows when iRacing has a stored race; New Race beside Close or Back is the chooser
         }
         static bool AiCandidateMatches(string scope, string wantedScope, string type, string wantedType, string name, string wantedName)
         {
@@ -368,6 +468,8 @@ namespace IRDeck
         static void AiCleanup(AutomationElement window)
         {
             AiCloseErrorDialog(window);
+            AutomationElement summary = AiSummary(window);
+            if (summary != null) { UEl sb = AiSummaryBack(summary); if (sb != null) { AiPress(sb); WaitFor(delegate { return AiSummary(window) == null; }, 5000, 250, "UI CHANGED", "summary close"); } }
             AutomationElement modal = AiModal(window);
             if (modal != null)
             {
@@ -385,10 +487,21 @@ namespace IRDeck
         }
         static int CmdAirace(string[] args)
         {
-            bool dry = Array.IndexOf(args, "--dry") >= 0;
+            bool dry = Array.IndexOf(args, "--dry") >= 0, rehearse = Array.IndexOf(args, "--rehearse") >= 0;
             string op = args.Length == 0 ? "start" : args[0].ToLowerInvariant(), output = null;
+            MdCombo pick = null;   // --car X --track Y [--layout Z]: a rehearsal or dry run of another race; never a real start (MY DRIVE's pick stays)
             aiAllowNew = false; aiAllowContinue = false;
-            for (int i = 0; i < args.Length; i++) { if (args[i] == "--out" && i + 1 < args.Length) output = args[++i]; else if (args[i] != "--dry" && args[i] != "--new") op = args[i].ToLowerInvariant(); }
+            for (int i = 0; i < args.Length; i++)
+            {
+                if (args[i] == "--out" && i + 1 < args.Length) output = args[++i];
+                else if ((args[i] == "--car" || args[i] == "--track" || args[i] == "--layout") && i + 1 < args.Length)
+                {
+                    if (pick == null) pick = new MdCombo();
+                    string v = args[++i]; if (args[i - 1] == "--car") pick.Car = v; else if (args[i - 1] == "--track") pick.Track = v; else pick.Layout = v;
+                }
+                else if (args[i] != "--dry" && args[i] != "--new" && args[i] != "--rehearse") op = args[i].ToLowerInvariant();
+            }
+            if (pick != null && !(dry || rehearse)) { Log("airace: --car / --track only with --rehearse or --dry"); return 1; }
             if (args.Length > 0 && args[0].Equals("survey-ai", StringComparison.OrdinalIgnoreCase))
             {
                 // Reads the wizard's AI Opponents step (AI type, strength / skill range, field size...) and writes it to docs\research\ai-opponents-dump-*.txt.
@@ -406,7 +519,9 @@ namespace IRDeck
                 aiApplyOnly = true;
                 try { return CmdAiraceStart(false); } finally { aiApplyOnly = false; }
             }
-            if (op == "start") { if (!dry) MarkStart("airace start"); return CmdAiraceStart(dry); }   // guard.ps1 sees "about to race" before the sim appears
+            // --rehearse (lead's live check, 2026-12-04): the whole journey up to the Summary with the car and track verified; Race is never pressed,
+            // the dialogs are closed again and the key says nothing. Not a START for guard.ps1.
+            if (op == "start") { if (!dry && !rehearse) MarkStart("airace start"); aiRehearse = rehearse && !dry; if (pick != null) aiComboOverride = pick; try { return CmdAiraceStart(dry); } finally { aiRehearse = false; if (pick != null) aiComboOverride = null; } }   // guard.ps1 sees "about to race" before the sim appears
             if (op == "save") { Log("airace save: not available on the New Race path"); return 1; }
             if (op == "dismiss")
             {
@@ -443,17 +558,21 @@ namespace IRDeck
                 {
                     UEl ai = AiByName(current, "AI Single Player", ControlType.Hyperlink);
                     if (ai == null || !AiPress(ai)) throw new Exception("AI Single Player link was not uniquely available");
-                    Thread.Sleep(800); current = AiElements(window);
-                    single = AiByName(current, "Single Race", ControlType.Button);
+                    if (!WaitFor(delegate { current = AiElements(window); single = AiByName(current, "Single Race", ControlType.Button); return single != null; }, 15000, 250, "UI CHANGED", "Single Race button")) throw new Exception("AI Single Player page did not appear");
                 }
                 if (single == null || !AiPress(single)) throw new Exception("Single Race chooser was not verified");
-                Thread.Sleep(600); current = AiElements(window);
-                UEl last = AiByName(current, "Last Settings", ControlType.Hyperlink);
-                if (!AiChooserValid(last != null, AiByName(current, "New Race", ControlType.Hyperlink) != null, (AiByName(current, "Close", ControlType.Hyperlink) ?? AiByName(current, "Back", ControlType.Hyperlink)) != null)) throw new Exception("chooser did not contain Last Settings, New Race, and Close/Back");
-                UEl openWith = aiAllowNew ? AiByName(current, "New Race", ControlType.Hyperlink) : last;
-                if (!AiPress(openWith)) throw new Exception((aiAllowNew ? "New Race" : "Last Settings") + " could not be pressed");
-                Thread.Sleep(1000); AutomationElement modal = AiModal(window);
-                if (modal == null) throw new Exception("AI Racing modal could not be verified");
+                AutomationElement chooser = null, summaryUp = null, modal = null;
+                if (!WaitFor(delegate { chooser = AiChooser(window); if (chooser != null) return true; summaryUp = AiSummary(window); return summaryUp != null; }, 15000, 250, "UI CHANGED", "Single Race choices")) throw new Exception("neither the chooser nor the Summary appeared");
+                if (chooser == null) { UEl sb = AiSummaryBack(summaryUp); if (sb == null || !AiPress(sb)) throw new Exception("the Summary's Back could not be pressed"); if (!WaitFor(delegate { chooser = AiChooser(window); if (chooser != null) return true; modal = AiModal(window); return modal != null; }, 10000, 250, "UI CHANGED", "Single Race choices")) throw new Exception("nothing followed the Summary's Back"); }
+                if (chooser != null)
+                {
+                    current = AiElements(chooser);
+                    UEl last = AiByName(current, "Last Settings", ControlType.Hyperlink), fresh = AiByName(current, "New Race", ControlType.Hyperlink);
+                    if (!AiChooserValid(last != null, fresh != null, (AiByName(current, "Close", ControlType.Hyperlink) ?? AiByName(current, "Back", ControlType.Hyperlink)) != null)) throw new Exception("chooser did not contain New Race and Close/Back");
+                    UEl openWith = (aiAllowNew || last == null) ? fresh : last;
+                    if (!AiPress(openWith)) throw new Exception((openWith == fresh ? "New Race" : "Last Settings") + " could not be pressed");
+                    if (!WaitFor(delegate { modal = AiModal(window); return modal != null; }, 15000, 250, "UI CHANGED", "wizard modal")) throw new Exception("AI Racing modal could not be verified");
+                }
                 File.WriteAllText(dump, "AI wizard survey " + stamp + Environment.NewLine);
                 foreach (string id in AiSteps)
                 {
@@ -661,7 +780,8 @@ namespace IRDeck
 
         static int AiStop(string code, string reason, AutomationElement window)
         {
-            AiFail(code, "airace stopped: " + reason); SayNo(AiStopWords(code, reason)); MdPhase("failed", AiStopWords(code, reason));   // J1: HOME's button follows it too
+            AiFail(code, "airace stopped: " + reason);
+            if (!aiRehearse) { SayNo(AiStopWords(code, reason)); MdPhase("failed", AiStopWords(code, reason)); }   // J1: HOME's button follows it too (not for a rehearsal)
             Log("airace: screen saved to " + SaveSimArea("fail-airace"));   // before the cleanup closes the wizard: what it was showing
             AiCleanup(window);
             return 3;
@@ -692,8 +812,8 @@ namespace IRDeck
             Log("airace start" + (dry ? " --dry" : "") + ": " + combo.Car + " at " + combo.Track + (combo.Layout.Length > 0 ? " / " + combo.Layout : ""));
             if (dry) return 0;
             // J1: START on the AI RACE screen speaks (irdash runs it with --key ai-race) and HOME's button follows the steps (MdPhase)
-            Say("wait", "Starting AI race · " + combo.Car + " · " + combo.Track);
-            MdPhase("setup", "Setting up the AI race: " + combo.Car + " at " + combo.Track);
+            if (!aiRehearse) { Say("wait", "Starting AI race · " + combo.Car + " · " + combo.Track); MdPhase("setup", "Setting up the AI race: " + combo.Car + " at " + combo.Track); }
+            if (aiRehearse && FindUiWindow() == null) { Log("airace rehearse: the iRacing app is not open; nothing to rehearse"); return 2; }
             // W3-4 review: START on the AI RACE screen with the iRacing app closed used to stop with "UI CHANGED". Open it first, as GET IN does.
             if (FindUiWindow() == null)
             {
@@ -714,17 +834,58 @@ namespace IRDeck
                     if (ai == null || !AiPress(ai)) return AiStop("UI CHANGED", "AI Single Player is unavailable", window);
                     if (!WaitFor(delegate { els = AiElements(window); single = AiByName(els, "Single Race", ControlType.Button); return single != null; }, 15000, 250, "UI CHANGED", "Single Race button")) return AiStop("UI CHANGED", "AI Single Player page did not appear", window);
                 }
-                if (single == null || !AiPress(single)) return AiStop("UI CHANGED", "Single Race is unavailable", window);
-                AutomationElement chooser = null;
-                if (!WaitFor(delegate { chooser = AiChooser(window); return chooser != null; }, 15000, 250, "UI CHANGED", "Single Race choices")) return AiStop("UI CHANGED", "Single Race choices did not appear", window);
-                els = AiElements(chooser);
-                UEl last = AiByName(els, "Last Settings", ControlType.Hyperlink), fresh = AiByName(els, "New Race", ControlType.Hyperlink);
-                UEl close = AiByName(els, "Close", ControlType.Hyperlink) ?? AiByName(els, "Back", ControlType.Hyperlink);
-                if (!AiChooserValid(last != null, fresh != null, close != null)) return AiStop("UI CHANGED", "Single Race choices changed", window);
-                // Last Settings is known empty here; only the explicit start path may use New Race.
-                aiAllowNew = true; bool opened = AiPress(fresh); aiAllowNew = false;
-                if (!opened) return AiStop("UI CHANGED", "New Race could not be opened", window);
-                AutomationElement modal = null;
+                // 2026-12-04 (live walk): Single Race opens the chooser, or straight away the Summary of the race iRacing has stored. When that is already
+                // the car and track wanted, the wizard is skipped: Race on the Summary is the launch (the fast path). A chooser or Summary left open
+                // from before is used as it is: pressing Single Race under it closes it (rehearsal 03:58).
+                AutomationElement chooser = AiChooser(window), summary = AiSummary(window), modal = null; bool skipWizard = false, inWizard = false;
+                if (chooser != null || summary != null) Log("airace start: iRacing's " + (chooser != null ? "Single Race chooser" : "Summary") + " is already open: Single Race not pressed");
+                else if (single == null || !AiPress(single)) return AiStop("UI CHANGED", "Single Race is unavailable", window);
+                if (!WaitFor(delegate { chooser = AiChooser(window); if (chooser != null) return true; summary = AiSummary(window); return summary != null; }, 15000, 250, "UI CHANGED", "Single Race choices")) return AiStop("UI CHANGED", "Single Race choices did not appear", window);
+                if (chooser == null && summary != null)
+                {
+                    if (AiSummaryShows(summary, combo)) { Log("airace start: iRacing's stored race is already " + combo.Car + " at " + combo.Track + ": straight to its Summary"); skipWizard = true; }
+                    else
+                    {
+                        Log("airace start: iRacing's stored race is another one (" + AiSummaryNames(summary) + "): Back, then the wizard");
+                        UEl sb = AiSummaryBack(summary);
+                        if (sb == null || !AiPress(sb)) return AiStop("UI CHANGED", "the Summary's Back is unavailable", window);
+                        // Back leads to the chooser (New Race | Back) or, when the Summary came from Last Settings, into the wizard itself
+                        if (!WaitFor(delegate { chooser = AiChooser(window); if (chooser != null) return true; modal = AiModal(window); return modal != null; }, 10000, 250, "UI CHANGED", "Single Race choices")) return AiStop("UI CHANGED", "Single Race choices did not appear after Back", window);
+                        inWizard = chooser == null && modal != null;
+                    }
+                }
+                if (!skipWizard && !inWizard)
+                {
+                    els = AiElements(chooser);
+                    UEl last = AiByName(els, "Last Settings", ControlType.Hyperlink), fresh = AiByName(els, "New Race", ControlType.Hyperlink);
+                    UEl close = AiByName(els, "Close", ControlType.Hyperlink) ?? AiByName(els, "Back", ControlType.Hyperlink);
+                    if (!AiChooserValid(last != null, fresh != null, close != null)) return AiStop("UI CHANGED", "Single Race choices changed", window);
+                    if (last != null)
+                    {
+                        // Last Settings is iRacing's stored race: when it is already the car and track wanted, its Summary's Race is the launch (no wizard)
+                        if (!AiPress(last)) return AiStop("UI CHANGED", "Last Settings could not be opened", window);
+                        if (!WaitFor(delegate { summary = AiSummary(window); return summary != null; }, 10000, 250, "UI CHANGED", "Last Settings summary")) return AiStop("UI CHANGED", "Last Settings showed no Summary", window);
+                        if (AiSummaryShows(summary, combo)) { Log("airace start: Last Settings is already " + combo.Car + " at " + combo.Track + ": its Summary"); skipWizard = true; }
+                        else
+                        {
+                            Log("airace start: Last Settings is another race (" + AiSummaryNames(summary) + "): Back, then New Race");
+                            UEl sb = AiSummaryBack(summary);
+                            if (sb == null || !AiPress(sb)) return AiStop("UI CHANGED", "the Summary's Back is unavailable", window);
+                            // Back from a Last Settings Summary leads into the wizard itself (live walk 2026-12-04), or to the chooser
+                            if (!WaitFor(delegate { chooser = AiChooser(window); if (chooser != null) return true; modal = AiModal(window); return modal != null; }, 10000, 250, "UI CHANGED", "Single Race choices")) return AiStop("UI CHANGED", "Single Race choices did not appear after Back", window);
+                            inWizard = chooser == null && modal != null;
+                            if (!inWizard) { fresh = AiByName(AiElements(chooser), "New Race", ControlType.Hyperlink); if (fresh == null) return AiStop("UI CHANGED", "New Race is missing from the chooser", window); }
+                        }
+                    }
+                    if (!skipWizard && !inWizard)
+                    {
+                        // only the explicit start path may use New Race
+                        aiAllowNew = true; bool opened = AiPress(fresh); aiAllowNew = false;
+                        if (!opened) return AiStop("UI CHANGED", "New Race could not be opened", window);
+                    }
+                }
+                if (!skipWizard)
+                {
                 if (!WaitFor(delegate { modal = AiModal(window); return modal != null; }, 20000, 250, "UI CHANGED", "wizard modal")) return AiStop("UI CHANGED", "AI Racing wizard changed", window);
                 els = AiElements(modal);
                 UEl carStep = AiById(els, "wizard-sidebar-link-set-car");
@@ -793,8 +954,10 @@ namespace IRDeck
                         AiLogCandidates(window, "step " + (press + 1));
                         return AiStop("UI CHANGED", "Continue missing", window);
                     }
+                    if (!closed) { string errs = AiErrorsBanner(modal); if (errs.Length > 0) return AiStop("UI CHANGED", "iRacing's wizard says: " + errs, window); }   // 2026-12-04: a Continue that failed its checks (no car, no track)
                     if (!closed && next == null && update != null)
                     {
+                        if (aiRehearse) { Log("airace rehearse: the wizard offers Update, which is the launch: the rehearsal ends here"); AiCleanup(window); return 0; }
                         aiAllowRace = true; bool upd = false; try { upd = AiPress(update); } catch { } aiAllowRace = false;
                         Log("airace start: pressed Update (the wizard's steps are all set)");
                         if (!upd) return AiStop("UI CHANGED", "Update failed", window);
@@ -803,70 +966,22 @@ namespace IRDeck
                     }
                     if (closed)
                     {
-                        // the wizard ends on a page with the car, the track and one Race control (the old "Summary" page; its label is optional since 2026-11-14)
-                        // 2026-11-15 (journey run 7; Peter "Yes, small updates"): Update IS the launch and iRacing's Update window is its content check,
-                        // so a small update is accepted here and the sim waited for (up to 4 min); a big one stops the key with words. Should iRacing
-                        // come back to the AI Single Player page instead, Single Race > Last Settings reopens the set-up wizard and Update is pressed once more.
-                        UEl race = null; bool rescued = false, launched = false, tooBig = false, updatedAgain = false, dlFailed = false;
-                        DateTime rescuedAt = DateTime.MinValue, waitFrom = DateTime.UtcNow, loggedAt = DateTime.MinValue;
-                        WaitFor(delegate
-                        {
-                            try
-                            {
-                                if (Process.GetProcessesByName("iRacingSim64DX11").Length != 0) { launched = true; return true; }
-                                if ((DateTime.UtcNow - waitFrom).TotalMilliseconds > (aiUpdaterAccepted ? 240000 : 25000)) return true;   // give up; the words follow below
-                                List<UEl> all = AiElements(window);
-                                if (AiUpdaterDownload(all) != null)
-                                {
-                                    if (!aiUpdaterAccepted) { if (AiAcceptUpdater(window) == 2) { tooBig = true; return true; } return false; }
-                                    // journey run 8 (08:22): the window answered "Download failed. Please check that iRacing is running and try again." in red
-                                    // and kept its Download button; the key waited 4 min for nothing. iRacing's own words end the wait at once.
-                                    if (all.Exists(u => u.Type == ControlType.Text && u.Name.IndexOf("Download failed", StringComparison.OrdinalIgnoreCase) >= 0)) { dlFailed = true; return true; }
-                                    if ((DateTime.UtcNow - loggedAt).TotalSeconds > 20) { loggedAt = DateTime.UtcNow; AiLogCandidates(window, "while iRacing downloads"); }   // the log tells what the window shows meanwhile
-                                    return false;
-                                }
-                                AutomationElement again = AiModal(window);
-                                if (again != null)
-                                {
-                                    // the set-up wizard is open again (Last Settings below reopened it): Update once more is the launch
-                                    if (!updatedAgain)
-                                    {
-                                        UEl upd = AiElements(again).Find(u => { try { return (u.Type == ControlType.Hyperlink || u.Type == ControlType.Button) && Same(u.Name, "Update") && u.E.Current.IsEnabled; } catch { return false; } });
-                                        if (upd != null) { updatedAgain = true; aiAllowRace = true; try { AiPress(upd); } catch { } aiAllowRace = false; Log("airace start: pressed Update again (the wizard came back" + (aiUpdaterAccepted ? " after iRacing's update" : "") + ")"); }
-                                    }
-                                    return false;
-                                }
-                                bool shows = all.Exists(u => AiRowName(u.Name).IndexOf(combo.Car, StringComparison.OrdinalIgnoreCase) >= 0) && all.Exists(u => u.Name.IndexOf(combo.Track, StringComparison.OrdinalIgnoreCase) >= 0);
-                                List<UEl> races = all.FindAll(u => (u.Type == ControlType.Hyperlink || u.Type == ControlType.Button) && Same(u.Name, "Race") && u.E.Current.IsEnabled);
-                                race = (shows && races.Count == 1) ? races[0] : null;
-                                if (race != null) return true;
-                                // 2026-11-14 23:23 (deck journey run 6): since the wizard ends with Update, iRacing goes back to the AI Single Player page
-                                // (the Seasons list), not to the race summary. The configured race is one press away: Single Race, then Last Settings.
-                                UEl lastS = AiByName(all, "Last Settings", ControlType.Hyperlink) ?? AiByName(all, "Last Settings", ControlType.Button);
-                                if (lastS != null && (DateTime.UtcNow - rescuedAt).TotalSeconds > 3) { rescuedAt = DateTime.UtcNow; Log("airace start: pressing Last Settings (the race just set up)"); AiPress(lastS); return false; }
-                                if (!rescued)
-                                {
-                                    UEl singleRace = AiByName(all, "Single Race", ControlType.Hyperlink) ?? AiByName(all, "Single Race", ControlType.Button);
-                                    if (singleRace != null) { rescued = true; rescuedAt = DateTime.UtcNow; Log("airace start: the wizard left the AI Single Player page: opening Single Race for Last Settings"); AiPress(singleRace); return false; }
-                                }
-                                return false;
-                            }
-                            catch { return false; }
-                        }, 250000, 250, "UI CHANGED", "Summary Race");
-                        if (launched) { Log("airace start: iRacing launched the race after Update" + (aiUpdaterAccepted ? " and its small update (" + aiUpdaterSeen + ")" : "")); break; }
-                        if (tooBig) return AiStop("UPDATE NEEDED", "iRacing asks to download a big update first (" + aiUpdaterSeen + "); not without Peter's yes", window);
-                        if (dlFailed) return AiStop("UPDATE FAILED", "iRacing's own download failed (" + aiUpdaterSeen + "): its window says Download failed, check that iRacing is running", window);
-                        if (race == null && aiUpdaterAccepted) { AiLogCandidates(window, "after iRacing's update"); return AiStop("UI CHANGED", "iRacing did not start the race after its update (" + aiUpdaterSeen + ")", window); }
-                        if (race == null) { AiLogCandidates(window, "after the wizard closed"); return AiStop("UI CHANGED", "Summary did not show the chosen car and track", window); }
-                        aiAllowRace = true; bool raced = false; try { raced = AiPress(race); } catch { } aiAllowRace = false;
-                        Log("airace start: pressed Race on the Summary (" + combo.Car + " at " + combo.Track + ")");
-                        if (!raced) return AiStop("UI CHANGED", "Race failed", window);
+                        int fin = AiFinish(window, combo);
+                        if (fin == AiRehearsed) return 0;
+                        if (fin != 0) return fin;
                         break;
                     }
                     aiAllowContinue = true; bool pressed = false; try { pressed = AiPress(next); } catch { } aiAllowContinue = false;
                     Log("airace start: pressed Continue " + (press + 1));
                     if (!pressed) return AiStop("UI CHANGED", "Continue failed", window);
                     Thread.Sleep(400);   // let the next step render before reading it again (WaitFor then polls)
+                }
+                }
+                if (skipWizard)
+                {
+                    int fin = AiFinish(window, combo);
+                    if (fin == AiRehearsed) return 0;
+                    if (fin != 0) return fin;
                 }
                 if (!WaitFor(delegate { return Process.GetProcessesByName("iRacingSim64DX11").Length != 0; }, 90000, 250, "UI CHANGED", "sim process")) return AiStop("UI CHANGED", "sim did not start", window);
                 Say("wait", "AI race loading"); MdPhase("loading", "iRacing is loading the AI race");
@@ -888,6 +1003,94 @@ namespace IRDeck
             }
             catch (Exception ex) { Log("airace start: " + ex.Message); return AiStop("UI CHANGED", "wizard controls changed", window); }
             finally { aiAllowNew = false; aiAllowContinue = false; aiAllowLayout = false; aiLayoutName = ""; }
+        }
+
+        // After the wizard's last Continue (or straight from Single Race): wait for the Summary that shows the car and the track, press its Race.
+        // 2026-11-15 (journey run 7; Peter "Yes, small updates"): Update IS the launch and iRacing's Update window is its content check, so a small
+        // update is accepted here and the sim waited for (up to 4 min); a big one stops the key with words.
+        // 2026-12-04 (live walk, A1): the Summary takes about 2 s to appear; the old code pressed Single Race over it after 3 s and iRacing lost the
+        // race. Now nothing on the page is pressed while any AI Racing dialog is up, and the rescue (Single Race, then Last Settings) waits for
+        // eight quiet seconds with no dialog at all. 0 = the race is launching (Race pressed or the sim already up); AiRehearsed = verified and
+        // closed again; anything else = stopped with words.
+        static int AiFinish(AutomationElement window, MdCombo combo)
+        {
+            UEl race = null; AutomationElement summary = null; bool rescued = false, launched = false, tooBig = false, updatedAgain = false, dlFailed = false, wrongRace = false;
+            DateTime rescuedAt = DateTime.MinValue, waitFrom = DateTime.UtcNow, loggedAt = DateTime.MinValue, quietSince = DateTime.UtcNow;
+            string wrong = "";
+            WaitFor(delegate
+            {
+                try
+                {
+                    if (Process.GetProcessesByName("iRacingSim64DX11").Length != 0) { launched = true; return true; }
+                    if ((DateTime.UtcNow - waitFrom).TotalMilliseconds > (aiUpdaterAccepted ? 240000 : 45000)) return true;   // give up; the words follow below
+                    List<UEl> all = AiElements(window);
+                    if (AiUpdaterDownload(all) != null)
+                    {
+                        if (!aiUpdaterAccepted) { if (AiAcceptUpdater(window) == 2) { tooBig = true; return true; } return false; }
+                        // journey run 8 (08:22): the window answered "Download failed. Please check that iRacing is running and try again." in red
+                        // and kept its Download button; the key waited 4 min for nothing. iRacing's own words end the wait at once.
+                        if (all.Exists(u => u.Type == ControlType.Text && u.Name.IndexOf("Download failed", StringComparison.OrdinalIgnoreCase) >= 0)) { dlFailed = true; return true; }
+                        if ((DateTime.UtcNow - loggedAt).TotalSeconds > 20) { loggedAt = DateTime.UtcNow; AiLogCandidates(window, "while iRacing downloads"); }   // the log tells what the window shows meanwhile
+                        return false;
+                    }
+                    summary = AiSummary(window);
+                    if (summary != null)
+                    {
+                        quietSince = DateTime.UtcNow;
+                        if (!AiSummaryShows(summary, combo)) { wrongRace = true; wrong = AiSummaryNames(summary); return true; }
+                        race = AiElements(summary).Find(u => { try { return (u.Type == ControlType.Hyperlink || u.Type == ControlType.Button) && Same(u.Name, "Race") && u.E.Current.IsEnabled; } catch { return false; } });
+                        return race != null;
+                    }
+                    AutomationElement again = AiModal(window);
+                    if (again != null)
+                    {
+                        quietSince = DateTime.UtcNow;
+                        // the set-up wizard is open again (Last Settings below reopened it): Update once more is the launch
+                        if (!updatedAgain && !aiRehearse)
+                        {
+                            UEl upd = AiElements(again).Find(u => { try { return (u.Type == ControlType.Hyperlink || u.Type == ControlType.Button) && Same(u.Name, "Update") && u.E.Current.IsEnabled; } catch { return false; } });
+                            if (upd != null) { updatedAgain = true; aiAllowRace = true; try { AiPress(upd); } catch { } aiAllowRace = false; Log("airace start: pressed Update again (the wizard came back" + (aiUpdaterAccepted ? " after iRacing's update" : "") + ")"); }
+                        }
+                        return false;
+                    }
+                    AutomationElement chooser = AiChooser(window);
+                    if (chooser != null)
+                    {
+                        // the chooser is up: the race just set up is its Last Settings
+                        quietSince = DateTime.UtcNow;
+                        UEl lastS = AiByName(AiElements(chooser), "Last Settings", ControlType.Hyperlink);
+                        if (lastS != null && (DateTime.UtcNow - rescuedAt).TotalSeconds > 3) { rescuedAt = DateTime.UtcNow; Log("airace start: pressing Last Settings (the race just set up)"); AiPress(lastS); }
+                        return false;
+                    }
+                    if (AiAnyAiModal(window)) { quietSince = DateTime.UtcNow; return false; }   // a dialog is still loading: nothing is pressed over it
+                    if ((DateTime.UtcNow - quietSince).TotalSeconds < 8) return false;
+                    // no dialog for eight seconds: iRacing went back to its page (2026-11-14 23:23, deck journey run 6). Single Race once, then Last Settings above.
+                    if (!rescued)
+                    {
+                        UEl singleRace = AiByName(all, "Single Race", ControlType.Button) ?? AiByName(all, "Single Race", ControlType.Hyperlink);
+                        if (singleRace != null) { rescued = true; rescuedAt = DateTime.UtcNow; quietSince = DateTime.UtcNow; Log("airace start: the wizard closed and no Summary came: opening Single Race for Last Settings"); AiPress(singleRace); }
+                    }
+                    return false;
+                }
+                catch { return false; }
+            }, 250000, 250, "UI CHANGED", "Summary Race");
+            if (launched) { Log("airace start: iRacing launched the race after Update" + (aiUpdaterAccepted ? " and its small update (" + aiUpdaterSeen + ")" : "")); return 0; }
+            if (tooBig) return AiStop("UPDATE NEEDED", "iRacing asks to download a big update first (" + aiUpdaterSeen + "); not without Peter's yes", window);
+            if (dlFailed) return AiStop("UPDATE FAILED", "iRacing's own download failed (" + aiUpdaterSeen + "): its window says Download failed, check that iRacing is running", window);
+            if (wrongRace) return AiStop("UI CHANGED", "the Summary shows another race (" + wrong + "), not " + combo.Car + " at " + combo.Track, window);
+            if (race == null && aiUpdaterAccepted) { AiLogCandidates(window, "after iRacing's update"); return AiStop("UI CHANGED", "iRacing did not start the race after its update (" + aiUpdaterSeen + ")", window); }
+            if (race == null) { AiLogCandidates(window, "after the wizard closed"); return AiStop("UI CHANGED", "Summary did not show the chosen car and track", window); }
+            if (aiRehearse)
+            {
+                Log("airace rehearse: the Summary shows " + combo.Car + " at " + combo.Track + " with its Race control; Race NOT pressed, closing the dialogs");
+                UEl back = AiSummaryBack(summary); if (back != null) { AiPress(back); Thread.Sleep(1500); }
+                AiCleanup(window);
+                return AiRehearsed;
+            }
+            aiAllowRace = true; bool raced = false; try { raced = AiPress(race); } catch { } aiAllowRace = false;
+            Log("airace start: pressed Race on the Summary (" + combo.Car + " at " + combo.Track + ")");
+            if (!raced) return AiStop("UI CHANGED", "Race failed", window);
+            return 0;
         }
 
         static List<UEl> UiAll(AutomationElement root)

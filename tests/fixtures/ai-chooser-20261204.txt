@@ -1,0 +1,552 @@
+﻿window 'iRacing' process iRacingUI elements 1107
+Pane|iRacing||0,0 2560x1392|en=True|off=False
+Button|Minimize||2423,0 45x31|en=True|off=False
+Button|Restore||2468,0 46x31|en=True|off=False
+Button|Close||2514,0 46x31|en=True|off=False
+Document|iRacing|RootWebArea|0,0 2560x1392|en=True|off=False
+Group||IR_I|0,0 2560x1392|en=True|off=False
+Group||app|0,0 2560x1392|en=True|off=False
+Image||backgrounds|0,0 2560x1392|en=True|off=False
+Button|Minimize Window||2484,3 24x25|en=True|off=False
+Button|Maximize Window||2508,3 24x25|en=True|off=False
+Button|Close Window||2532,3 24x25|en=True|off=False
+Hyperlink|Racing||22,112 36x53|en=True|off=False
+Group|Racing||22,112 36x53|en=True|off=False
+Hyperlink|Shop||22,181 36x53|en=True|off=False
+Group|Shop||22,181 36x53|en=True|off=False
+Group|Paint||22,250 36x53|en=True|off=False
+Text|Paint||27,289 26x12|en=True|off=False
+Group|Forum||22,1193 36x53|en=True|off=False
+Text|Forum||24,1232 32x12|en=True|off=False
+Hyperlink|Help||22,1262 36x53|en=True|off=False
+Group|Help||22,1262 36x53|en=True|off=False
+Hyperlink|Settings||22,1331 36x53|en=True|off=False
+Group|Settings||22,1331 36x53|en=True|off=False
+Group|Week 12 of 13||272,54 92x20|en=True|off=False
+Text|Week 12 of 13||278,55 80x16|en=True|off=False
+Group|8,948,259,548 Laps||367,54 129x20|en=True|off=False
+Text|8,948,259,548 Laps||373,55 117x16|en=True|off=False
+Group|7,902 Online||499,54 84x20|en=True|off=False
+Text|7,902 Online||505,55 72x16|en=True|off=False
+Group|3:19:37 AM||586,54 94x20|en=True|off=False
+Text|3:19:37 AM||608,55 66x16|en=True|off=False
+Group||menubar-right|1962,48 518x32|en=True|off=False
+Button|EN-US|menu-button-:rd:|1962,48 92x32|en=True|off=False
+Button|Ping||2069,48 75x32|en=True|off=False
+Button|Notifications||2159,48 33x32|en=True|off=False
+Text|3||2187,40 9x15|en=True|off=False
+Button|[object Object]||2207,48 33x32|en=True|off=False
+Button|Display|menu-button-:rn:|2255,48 33x32|en=True|off=False
+Button|$0.00||2303,48 86x32|en=True|off=False
+Button|Cart||2404,48 76x32|en=True|off=False
+Text|Quick Actions||105,122 81x15|en=True|off=False
+Button|Test Drive||105,147 191x48|en=True|off=False
+Text|Racing||105,212 40x15|en=True|off=False
+Hyperlink|Home||89,237 223x48|en=True|off=False
+Hyperlink|Profile||89,285 223x48|en=True|off=False
+Hyperlink|My Content||89,333 223x48|en=True|off=False
+Text|Multiplayer||105,398 65x15|en=True|off=False
+Hyperlink|Official||89,423 223x48|en=True|off=False
+Hyperlink|Leagues||89,471 223x48|en=True|off=False
+Hyperlink|Hosted||89,519 223x48|en=True|off=False
+Hyperlink|Teams||89,567 223x48|en=True|off=False
+Hyperlink|Spectate||89,615 223x48|en=True|off=False
+Text|Single Player||105,680 76x15|en=True|off=False
+Hyperlink|Time Attack||89,705 223x48|en=True|off=False
+Hyperlink|AI Single Player||89,753 223x48|en=True|off=False
+Text|More||105,818 30x15|en=True|off=False
+Hyperlink|Results & Stats||89,843 223x48|en=True|off=False
+Hyperlink|Replays||89,891 223x48|en=True|off=False
+Text|AI Single Player||369,104 266x48|en=True|off=False
+Text|Realistic competitive racing against AI controlled drivers.||369,161 428x21|en=True|off=False
+TabItem|Seasons|tabs-:rb12:--tab-0|369,191 92x38|en=True|off=False
+Hyperlink|Seasons||369,191 92x36|en=True|off=False
+TabItem|Opponent Rosters|tabs-:rb12:--tab-1|460,191 167x38|en=True|off=False
+Hyperlink|Opponent Rosters||460,191 167x36|en=True|off=False
+Button|Create a Season||1897,189 191x40|en=True|off=False
+Button|Create a Roster||2087,189 185x40|en=True|off=False
+Button|Single Race||2271,189 152x40|en=True|off=False
+Text|My Seasons||369,267 113x26|en=True|off=False
+TabItem|List|tabs-:rbbm:--tab-0|2275,265 72x30|en=True|off=False
+TabItem|Grid|tabs-:rbbm:--tab-1|2346,265 75x30|en=True|off=False
+Text|Search||369,322 42x15|en=True|off=False
+Edit|Search|field-:rbbn:|370,346 298x30|en=True|off=False
+Text|Sort||1881,322 26x15|en=True|off=False
+Edit|Sort|field-:rbbo:|1882,346 159x30|en=True|off=False
+Group||menu-button-:rbbq:|1881,314 161x63|en=True|off=False
+Button|Sort Ascending||2049,345 33x32|en=True|off=False
+Text|Filter||2089,322 31x15|en=True|off=False
+Edit|Filter|content-filter-menu|2090,346 159x30|en=True|off=False
+Group||menu-button-:rbc4:|2089,314 161x63|en=True|off=False
+Button|Clear Filters|content-clear-button|2297,345 126x32|en=False|off=False
+DataItem|Season Name||417,393 839x40|en=True|off=False
+DataItem|Next Track||1255,393 331x40|en=True|off=False
+DataItem|My Car||1585,393 331x40|en=True|off=False
+DataItem|Events||1915,393 71x40|en=True|off=False
+DataItem|Skill Range||2045,393 108x40|en=True|off=False
+DataItem|Roster Type||2153,393 155x40|en=True|off=False
+Button||favorite_ai_seasons-51|377,440 32x33|en=True|off=False
+DataItem|3||417,433 839x47|en=True|off=False
+DataItem|Sonoma Raceway - Cup Long||1255,433 331x47|en=True|off=False
+DataItem|Dallara F3||1585,433 331x47|en=True|off=False
+DataItem|5||1915,433 71x47|en=True|off=False
+Group|5||1932,446 37x21|en=True|off=False
+DataItem|19||1985,433 61x47|en=True|off=False
+Group|19||1993,446 45x21|en=True|off=False
+DataItem|25%  50%||2045,433 108x47|en=True|off=False
+Group|25%  50%||2053,446 92x21|en=True|off=False
+DataItem|User Season||2153,433 155x47|en=True|off=False
+Group|User Season||2180,446 101x21|en=True|off=False
+DataItem|View||2308,433 115x47|en=True|off=False
+Button|View||2316,444 99x25|en=True|off=False
+Button||favorite_ai_seasons-1532662065|377,487 32x33|en=True|off=False
+DataItem|BMW M2 CSR Season (In Progress)||417,480 839x47|en=True|off=False
+DataItem|Okayama International Circuit - Full Course||1255,480 331x47|en=True|off=False
+DataItem|BMW M2 CS Racing (F87) - 2020||1585,480 331x47|en=True|off=False
+DataItem|4||1915,480 71x47|en=True|off=False
+Group|4||1932,493 37x21|en=True|off=False
+DataItem|24||1985,480 61x47|en=True|off=False
+Group|24||1993,493 45x21|en=True|off=False
+DataItem|Low||2045,480 108x47|en=True|off=False
+Group|Low||2073,493 52x21|en=True|off=False
+DataItem|User Season||2153,480 155x47|en=True|off=False
+Group|User Season||2180,493 101x21|en=True|off=False
+DataItem|View||2308,480 115x47|en=True|off=False
+Button|View||2316,491 99x25|en=True|off=False
+Button||favorite_ai_seasons-2133|377,534 32x33|en=True|off=False
+DataItem|C8||417,527 839x47|en=True|off=False
+DataItem|Road Atlanta - Full Course||1255,527 331x47|en=True|off=False
+DataItem|Chevrolet Corvette C8.R GTE||1585,527 331x47|en=True|off=False
+DataItem|8||1915,527 71x47|en=True|off=False
+Group|8||1932,540 37x21|en=True|off=False
+DataItem|19||1985,527 61x47|en=True|off=False
+Group|19||1993,540 45x21|en=True|off=False
+DataItem|76%  90%||2045,527 108x47|en=True|off=False
+Group|76%  90%||2053,540 92x21|en=True|off=False
+DataItem|User Season||2153,527 155x47|en=True|off=False
+Group|User Season||2180,540 101x21|en=True|off=False
+DataItem|View||2308,527 115x47|en=True|off=False
+Button|View||2316,538 99x25|en=True|off=False
+Button||favorite_ai_seasons-1369771547|377,581 32x33|en=True|off=False
+DataItem|NASCAR Cup Series 2025 (In Progress)||417,574 839x47|en=True|off=False
+DataItem|Daytona International Speedway - Oval||1255,574 331x47|en=True|off=False
+DataItem|NASCAR Cup Series Next Gen Chevrolet Camaro ZL1||1585,574 331x47|en=True|off=False
+DataItem|37||1915,574 71x47|en=True|off=False
+Group|37||1928,587 45x21|en=True|off=False
+DataItem|39||1985,574 61x47|en=True|off=False
+Group|39||1993,587 45x21|en=True|off=False
+DataItem|High||2045,574 108x47|en=True|off=False
+Group|High||2071,587 56x21|en=True|off=False
+DataItem|User Season||2153,574 155x47|en=True|off=False
+Group|User Season||2180,587 101x21|en=True|off=False
+DataItem|View||2308,574 115x47|en=True|off=False
+Button|View||2316,585 99x25|en=True|off=False
+Button||favorite_ai_seasons-1109696420|377,628 32x33|en=True|off=False
+DataItem|NASCAR Cup Series 2025 (In Progress) (2)||417,621 839x47|en=True|off=False
+DataItem|Daytona International Speedway - Oval||1255,621 331x47|en=True|off=False
+DataItem|NASCAR Cup Series Next Gen Chevrolet Camaro ZL1||1585,621 331x47|en=True|off=False
+DataItem|37||1915,621 71x47|en=True|off=False
+Group|37||1928,634 45x21|en=True|off=False
+DataItem|39||1985,621 61x47|en=True|off=False
+Group|39||1993,634 45x21|en=True|off=False
+DataItem|High||2045,621 108x47|en=True|off=False
+Group|High||2071,634 56x21|en=True|off=False
+DataItem|User Season||2153,621 155x47|en=True|off=False
+Group|User Season||2180,634 101x21|en=True|off=False
+DataItem|View||2308,621 115x47|en=True|off=False
+Button|View||2316,632 99x25|en=True|off=False
+Button||favorite_ai_seasons-1109696451|377,675 32x33|en=True|off=False
+DataItem|NASCAR Cup Series 2025 (In Progress) (3)||417,668 839x47|en=True|off=False
+DataItem|Daytona International Speedway - Oval||1255,668 331x47|en=True|off=False
+DataItem|NASCAR Cup Series Next Gen Chevrolet Camaro ZL1||1585,668 331x47|en=True|off=False
+DataItem|1||1915,668 71x47|en=True|off=False
+Group|1||1932,681 37x21|en=True|off=False
+DataItem|39||1985,668 61x47|en=True|off=False
+Group|39||1993,681 45x21|en=True|off=False
+DataItem|Low||2045,668 108x47|en=True|off=False
+Group|Low||2073,681 52x21|en=True|off=False
+DataItem|User Season||2153,668 155x47|en=True|off=False
+Group|User Season||2180,681 101x21|en=True|off=False
+DataItem|View||2308,668 115x47|en=True|off=False
+Button|View||2316,679 99x25|en=True|off=False
+Button||favorite_ai_seasons-106557964|377,722 32x33|en=True|off=False
+DataItem|peter||417,715 839x47|en=True|off=False
+DataItem|Lime Rock Park - Grand Prix||1255,715 331x47|en=True|off=False
+DataItem|BMW M4 GT3 EVO||1585,715 331x47|en=True|off=False
+DataItem|2||1915,715 71x47|en=True|off=False
+Group|2||1932,728 37x21|en=True|off=False
+DataItem|19||1985,715 61x47|en=True|off=False
+Group|19||1993,728 45x21|en=True|off=False
+DataItem|25%  50%||2045,715 108x47|en=True|off=False
+Group|25%  50%||2053,728 92x21|en=True|off=False
+DataItem|User Season||2153,715 155x47|en=True|off=False
+Group|User Season||2180,728 101x21|en=True|off=False
+DataItem|View||2308,715 115x47|en=True|off=False
+Button|View||2316,726 99x25|en=True|off=False
+Button||favorite_ai_seasons-889930292|377,769 32x33|en=True|off=False
+DataItem|season 1||417,762 839x47|en=True|off=False
+DataItem|Lime Rock Park - Classic||1255,762 331x47|en=True|off=False
+DataItem|McLaren 570S GT4||1585,762 331x47|en=True|off=False
+DataItem|3||1915,762 71x47|en=True|off=False
+Group|3||1932,775 37x21|en=True|off=False
+DataItem|19||1985,762 61x47|en=True|off=False
+Group|19||1993,775 45x21|en=True|off=False
+DataItem|25%  50%||2045,762 108x47|en=True|off=False
+Group|25%  50%||2053,775 92x21|en=True|off=False
+DataItem|User Season||2153,762 155x47|en=True|off=False
+Group|User Season||2180,775 101x21|en=True|off=False
+DataItem|View||2308,762 115x47|en=True|off=False
+Button|View||2316,773 99x25|en=True|off=False
+Button||favorite_ai_seasons-118784|377,816 32x33|en=True|off=False
+DataItem|z06||417,809 839x47|en=True|off=False
+DataItem|Autodromo Nazionale Monza - Grand Prix||1255,809 331x47|en=True|off=False
+DataItem|Chevrolet Corvette Z06 GT3.R||1585,809 331x47|en=True|off=False
+DataItem|6||1915,809 71x47|en=True|off=False
+Group|6||1932,822 37x21|en=True|off=False
+DataItem|19||1985,809 61x47|en=True|off=False
+Group|19||1993,822 45x21|en=True|off=False
+DataItem|80%  96%||2045,809 108x47|en=True|off=False
+Group|80%  96%||2053,822 92x21|en=True|off=False
+DataItem|User Season||2153,809 155x47|en=True|off=False
+Group|User Season||2180,822 101x21|en=True|off=False
+DataItem|View||2308,809 115x47|en=True|off=False
+Button|View||2316,820 99x25|en=True|off=False
+Button||favorite_ai_seasons-1148383913|377,863 32x33|en=True|off=False
+DataItem|ARCA Racing Series 2025||417,856 839x47|en=True|off=False
+DataItem|Daytona International Speedway - Oval||1255,856 331x47|en=True|off=False
+DataItem|ARCA Chevrolet SS||1585,856 331x47|en=True|off=False
+DataItem|15||1915,856 71x47|en=True|off=False
+Group|15||1928,869 45x21|en=True|off=False
+DataItem|24||1985,856 61x47|en=True|off=False
+Group|24||1993,869 45x21|en=True|off=False
+DataItem|Low||2045,856 108x47|en=True|off=False
+Group|Low||2073,869 52x21|en=True|off=False
+DataItem|Official Template||2153,856 155x47|en=True|off=False
+Group|Official Template||2167,869 127x21|en=True|off=False
+DataItem|View||2308,856 115x47|en=True|off=False
+Button|View||2316,867 99x25|en=True|off=False
+Button||favorite_ai_seasons-1135175480|377,910 32x33|en=True|off=False
+DataItem|BMW M2 CSR Season||417,903 839x47|en=True|off=False
+DataItem|Okayama International Circuit - Full Course||1255,903 331x47|en=True|off=False
+DataItem|BMW M2 CS Racing (F87) - 2020||1585,903 331x47|en=True|off=False
+DataItem|4||1915,903 71x47|en=True|off=False
+Group|4||1932,916 37x21|en=True|off=False
+DataItem|24||1985,903 61x47|en=True|off=False
+Group|24||1993,916 45x21|en=True|off=False
+DataItem|Low||2045,903 108x47|en=True|off=False
+Group|Low||2073,916 52x21|en=True|off=False
+DataItem|Official Template||2153,903 155x47|en=True|off=False
+Group|Official Template||2167,916 127x21|en=True|off=False
+DataItem|View||2308,903 115x47|en=True|off=False
+Button|View||2316,914 99x25|en=True|off=False
+Button||favorite_ai_seasons-1297826913|377,957 32x33|en=True|off=False
+DataItem|Formula 1600 Rookie Series||417,950 839x47|en=True|off=False
+DataItem|Lime Rock Park - Classic||1255,950 331x47|en=True|off=False
+DataItem|Ray FF1600||1585,950 331x47|en=True|off=False
+DataItem|4||1915,950 71x47|en=True|off=False
+Group|4||1932,963 37x21|en=True|off=False
+DataItem|11||1985,950 61x47|en=True|off=False
+Group|11||1993,963 45x21|en=True|off=False
+DataItem|Low||2045,950 108x47|en=True|off=False
+Group|Low||2073,963 52x21|en=True|off=False
+DataItem|Official Template||2153,950 155x47|en=True|off=False
+Group|Official Template||2167,963 127x21|en=True|off=False
+DataItem|View||2308,950 115x47|en=True|off=False
+Button|View||2316,961 99x25|en=True|off=False
+Button||favorite_ai_seasons-1653042522|377,1004 32x33|en=True|off=False
+DataItem|Formula A - Grand Prix Series||417,997 839x47|en=True|off=False
+DataItem|Nrburgring Grand-Prix-Strecke - Grand Prix||1255,997 331x47|en=True|off=False
+DataItem|Mercedes-AMG W13 E Performance||1585,997 331x47|en=True|off=False
+DataItem|24||1915,997 71x47|en=True|off=False
+Group|24||1928,1010 45x21|en=True|off=False
+DataItem|19||1985,997 61x47|en=True|off=False
+Group|19||1993,1010 45x21|en=True|off=False
+DataItem|Low||2045,997 108x47|en=True|off=False
+Group|Low||2073,1010 52x21|en=True|off=False
+DataItem|Official Template||2153,997 155x47|en=True|off=False
+Group|Official Template||2167,1010 127x21|en=True|off=False
+DataItem|View||2308,997 115x47|en=True|off=False
+Button|View||2316,1008 99x25|en=True|off=False
+Button||favorite_ai_seasons-1769059524|377,1051 32x33|en=True|off=False
+DataItem|Formula Vee iRacing Series||417,1044 839x47|en=True|off=False
+DataItem|Summit Point Raceway - Summit Point Raceway||1255,1044 331x47|en=True|off=False
+DataItem|Formula Vee - Classic||1585,1044 331x47|en=True|off=False
+DataItem|5||1915,1044 71x47|en=True|off=False
+Group|5||1932,1057 37x21|en=True|off=False
+DataItem|11||1985,1044 61x47|en=True|off=False
+Group|11||1993,1057 45x21|en=True|off=False
+DataItem|Low||2045,1044 108x47|en=True|off=False
+Group|Low||2073,1057 52x21|en=True|off=False
+DataItem|Official Template||2153,1044 155x47|en=True|off=False
+Group|Official Template||2167,1057 127x21|en=True|off=False
+DataItem|View||2308,1044 115x47|en=True|off=False
+Button|View||2316,1055 99x25|en=True|off=False
+Button||favorite_ai_seasons-1376870606|377,1098 32x33|en=True|off=False
+DataItem|Global MX-5 Cup||417,1091 839x47|en=True|off=False
+DataItem|Okayama International Circuit - Full Course||1255,1091 331x47|en=True|off=False
+DataItem|Global Mazda MX-5 Cup||1585,1091 331x47|en=True|off=False
+DataItem|4||1915,1091 71x47|en=True|off=False
+Group|4||1932,1104 37x21|en=True|off=False
+DataItem|11||1985,1091 61x47|en=True|off=False
+Group|11||1993,1104 45x21|en=True|off=False
+DataItem|Low||2045,1091 108x47|en=True|off=False
+Group|Low||2073,1104 52x21|en=True|off=False
+DataItem|Official Template||2153,1091 155x47|en=True|off=False
+Group|Official Template||2167,1104 127x21|en=True|off=False
+DataItem|View||2308,1091 115x47|en=True|off=False
+Button|View||2316,1102 99x25|en=True|off=False
+Button||favorite_ai_seasons-600464039|377,1145 32x33|en=True|off=False
+DataItem|GR86 Cup||417,1138 839x47|en=True|off=False
+DataItem|Oulton Park Circuit - International||1255,1138 331x47|en=True|off=False
+DataItem|Toyota GR86||1585,1138 331x47|en=True|off=False
+DataItem|12||1915,1138 71x47|en=True|off=False
+Group|12||1928,1151 45x21|en=True|off=False
+DataItem|24||1985,1138 61x47|en=True|off=False
+Group|24||1993,1151 45x21|en=True|off=False
+DataItem|Low||2045,1138 108x47|en=True|off=False
+Group|Low||2073,1151 52x21|en=True|off=False
+DataItem|Official Template||2153,1138 155x47|en=True|off=False
+Group|Official Template||2167,1151 127x21|en=True|off=False
+DataItem|View||2308,1138 115x47|en=True|off=False
+Button|View||2316,1149 99x25|en=True|off=False
+Button||favorite_ai_seasons-1222446865|377,1192 32x33|en=True|off=False
+DataItem|GT3 Series||417,1185 839x47|en=True|off=False
+DataItem|Mount Panorama Circuit||1255,1185 331x47|en=True|off=False
+DataItem|Mercedes-AMG GT3 2020||1585,1185 331x47|en=True|off=False
+DataItem|24||1915,1185 71x47|en=True|off=False
+Group|24||1928,1198 45x21|en=True|off=False
+DataItem|20||1985,1185 61x47|en=True|off=False
+Group|20||1993,1198 45x21|en=True|off=False
+DataItem|Low||2045,1185 108x47|en=True|off=False
+Group|Low||2073,1198 52x21|en=True|off=False
+DataItem|Official Template||2153,1185 155x47|en=True|off=False
+Group|Official Template||2167,1198 127x21|en=True|off=False
+DataItem|View||2308,1185 115x47|en=True|off=False
+Button|View||2316,1196 99x25|en=True|off=False
+Button||favorite_ai_seasons-1329710096|377,1239 32x33|en=True|off=False
+DataItem|GT4 Series||417,1232 839x47|en=True|off=False
+DataItem|Daytona International Speedway - Road Course||1255,1232 331x47|en=True|off=False
+DataItem|Mercedes-AMG GT4||1585,1232 331x47|en=True|off=False
+DataItem|6||1915,1232 71x47|en=True|off=False
+Group|6||1932,1245 37x21|en=True|off=False
+DataItem|19||1985,1232 61x47|en=True|off=False
+Group|19||1993,1245 45x21|en=True|off=False
+DataItem|Low||2045,1232 108x47|en=True|off=False
+Group|Low||2073,1245 52x21|en=True|off=False
+DataItem|Official Template||2153,1232 155x47|en=True|off=False
+Group|Official Template||2167,1245 127x21|en=True|off=False
+DataItem|View||2308,1232 115x47|en=True|off=False
+Button|View||2316,1243 99x25|en=True|off=False
+Button||favorite_ai_seasons-1145966390|377,1286 32x33|en=True|off=False
+DataItem|IMSA Michelin Pilot Challenge||417,1279 839x47|en=True|off=False
+DataItem|Daytona International Speedway - Road Course||1255,1279 331x47|en=True|off=False
+DataItem|Mercedes-AMG GT4||1585,1279 331x47|en=True|off=False
+DataItem|10||1915,1279 71x47|en=True|off=False
+Group|10||1928,1292 45x21|en=True|off=False
+DataItem|19||1985,1279 61x47|en=True|off=False
+Group|19||1993,1292 45x21|en=True|off=False
+DataItem|Low||2045,1279 108x47|en=True|off=False
+Group|Low||2073,1292 52x21|en=True|off=False
+DataItem|Official Template||2153,1279 155x47|en=True|off=False
+Group|Official Template||2167,1292 127x21|en=True|off=False
+DataItem|View||2308,1279 115x47|en=True|off=False
+Button|View||2316,1290 99x25|en=True|off=False
+Button||favorite_ai_seasons-1848069115|377,1333 32x33|en=True|off=False
+DataItem|IMSA Series||417,1326 839x47|en=True|off=False
+DataItem|Daytona International Speedway - Road Course||1255,1326 331x47|en=True|off=False
+DataItem|Dallara P217||1585,1326 331x47|en=True|off=False
+DataItem|11||1915,1326 71x47|en=True|off=False
+Group|11||1928,1339 45x21|en=True|off=False
+DataItem|39||1985,1326 61x47|en=True|off=False
+Group|39||1993,1339 45x21|en=True|off=False
+DataItem|Low||2045,1326 108x47|en=True|off=False
+Group|Low||2073,1339 52x21|en=True|off=False
+DataItem|Official Template||2153,1326 155x47|en=True|off=False
+Group|Official Template||2167,1339 127x21|en=True|off=False
+DataItem|View||2308,1326 115x47|en=True|off=False
+Button|View||2316,1337 99x25|en=True|off=False
+Button||favorite_ai_seasons-1899437870|377,1380 32x33|en=True|off=False
+DataItem|Indycar AI 2024||417,1373 839x47|en=True|off=False
+DataItem|Chicago Street Course - 2023 Cup||1255,1373 331x47|en=True|off=False
+DataItem|Dallara IR18||1585,1373 331x47|en=True|off=False
+DataItem|15||1915,1373 71x47|en=True|off=False
+Group|15||1928,1386 45x21|en=True|off=True
+DataItem|26||1985,1373 61x47|en=True|off=False
+Group|26||1993,1386 45x21|en=True|off=True
+DataItem|10%  40%||2045,1373 108x47|en=True|off=False
+Group|10%  40%||2053,1386 92x21|en=True|off=True
+DataItem|Official Template||2153,1373 155x47|en=True|off=False
+Group|Official Template||2167,1386 127x21|en=True|off=True
+DataItem|View||2308,1373 115x47|en=True|off=False
+Button|View||2316,1384 99x25|en=True|off=True
+Button||favorite_ai_seasons-1540077340|377,1427 32x33|en=True|off=True
+DataItem|Legends Cup||417,1420 839x47|en=True|off=True
+DataItem|Lanier National Speedway - Asphalt||1255,1420 331x47|en=True|off=True
+DataItem|Legends Ford '34 Coupe||1585,1420 331x47|en=True|off=True
+DataItem|5||1915,1420 71x47|en=True|off=True
+Group|5||1932,1433 37x21|en=True|off=True
+DataItem|13||1985,1420 61x47|en=True|off=True
+Group|13||1993,1433 45x21|en=True|off=True
+DataItem|Low||2045,1420 108x47|en=True|off=True
+Group|Low||2073,1433 52x21|en=True|off=True
+DataItem|Official Template||2153,1420 155x47|en=True|off=True
+Group|Official Template||2167,1433 127x21|en=True|off=True
+DataItem|View||2308,1420 115x47|en=True|off=True
+Button|View||2316,1431 99x25|en=True|off=True
+Button||favorite_ai_seasons-405548340|377,1474 32x33|en=True|off=True
+DataItem|LMP3 Trophy||417,1467 839x47|en=True|off=True
+DataItem|Sebring International Raceway - International||1255,1467 331x47|en=True|off=True
+DataItem|Ligier JS P320||1585,1467 331x47|en=True|off=True
+DataItem|6||1915,1467 71x47|en=True|off=True
+Group|6||1932,1480 37x21|en=True|off=True
+DataItem|19||1985,1467 61x47|en=True|off=True
+Group|19||1993,1480 45x21|en=True|off=True
+DataItem|Low||2045,1467 108x47|en=True|off=True
+Group|Low||2073,1480 52x21|en=True|off=True
+DataItem|Official Template||2153,1467 155x47|en=True|off=True
+Group|Official Template||2167,1480 127x21|en=True|off=True
+DataItem|View||2308,1467 115x47|en=True|off=True
+Button|View||2316,1478 99x25|en=True|off=True
+Button||favorite_ai_seasons-1403451274|377,1521 32x33|en=True|off=True
+DataItem|Mini Stock Season||417,1514 839x47|en=True|off=True
+DataItem|Charlotte Motor Speedway - Oval||1255,1514 331x47|en=True|off=True
+DataItem|Mini Stock||1585,1514 331x47|en=True|off=True
+DataItem|13||1915,1514 71x47|en=True|off=True
+Group|13||1928,1527 45x21|en=True|off=True
+DataItem|19||1985,1514 61x47|en=True|off=True
+Group|19||1993,1527 45x21|en=True|off=True
+DataItem|Low||2045,1514 108x47|en=True|off=True
+Group|Low||2073,1527 52x21|en=True|off=True
+DataItem|Official Template||2153,1514 155x47|en=True|off=True
+Group|Official Template||2167,1527 127x21|en=True|off=True
+DataItem|View||2308,1514 115x47|en=True|off=True
+Button|View||2316,1525 99x25|en=True|off=True
+Button||favorite_ai_seasons-176653436|377,1568 32x33|en=True|off=True
+DataItem|NASCAR Cup Series 2025||417,1561 839x47|en=True|off=True
+DataItem|Daytona International Speedway - Oval||1255,1561 331x47|en=True|off=True
+DataItem|NASCAR Cup Series Next Gen Chevrolet Camaro ZL1||1585,1561 331x47|en=True|off=True
+DataItem|37||1915,1561 71x47|en=True|off=True
+Group|37||1928,1574 45x21|en=True|off=True
+DataItem|39||1985,1561 61x47|en=True|off=True
+Group|39||1993,1574 45x21|en=True|off=True
+DataItem|Low||2045,1561 108x47|en=True|off=True
+Group|Low||2073,1574 52x21|en=True|off=True
+DataItem|Official Template||2153,1561 155x47|en=True|off=True
+Group|Official Template||2167,1574 127x21|en=True|off=True
+DataItem|View||2308,1561 115x47|en=True|off=True
+Button|View||2316,1572 99x25|en=True|off=True
+Button||favorite_ai_seasons-684404612|377,1615 32x33|en=True|off=True
+DataItem|NASCAR Truck Series||417,1608 839x47|en=True|off=True
+DataItem|Daytona International Speedway - Oval||1255,1608 331x47|en=True|off=True
+DataItem|NASCAR Truck Ford F150||1585,1608 331x47|en=True|off=True
+DataItem|25||1915,1608 71x47|en=True|off=True
+Group|25||1928,1621 45x21|en=True|off=True
+DataItem|35||1985,1608 61x47|en=True|off=True
+Group|35||1993,1621 45x21|en=True|off=True
+DataItem|Low||2045,1608 108x47|en=True|off=True
+Group|Low||2073,1621 52x21|en=True|off=True
+DataItem|Official Template||2153,1608 155x47|en=True|off=True
+Group|Official Template||2167,1621 127x21|en=True|off=True
+DataItem|View||2308,1608 115x47|en=True|off=True
+Button|View||2316,1619 99x25|en=True|off=True
+Button||favorite_ai_seasons-1068656633|377,1662 32x33|en=True|off=True
+DataItem|NASCAR Xfinity Series 2025||417,1655 839x47|en=True|off=True
+DataItem|Daytona International Speedway - Oval||1255,1655 331x47|en=True|off=True
+DataItem|NASCAR O'Reilly Chevrolet Camaro||1585,1655 331x47|en=True|off=True
+DataItem|32||1915,1655 71x47|en=True|off=True
+Group|32||1928,1668 45x21|en=True|off=True
+DataItem|39||1985,1655 61x47|en=True|off=True
+Group|39||1993,1668 45x21|en=True|off=True
+DataItem|Low||2045,1655 108x47|en=True|off=True
+Group|Low||2073,1668 52x21|en=True|off=True
+DataItem|Official Template||2153,1655 155x47|en=True|off=True
+Group|Official Template||2167,1668 127x21|en=True|off=True
+DataItem|View||2308,1655 115x47|en=True|off=True
+Button|View||2316,1666 99x25|en=True|off=True
+Button||favorite_ai_seasons-920438736|377,1709 32x33|en=True|off=True
+DataItem|Production Car Challenge||417,1702 839x47|en=True|off=True
+DataItem|WeatherTech Raceway at Laguna Seca - 2026||1255,1702 331x47|en=True|off=True
+DataItem|Global Mazda MX-5 Cup||1585,1702 331x47|en=True|off=True
+DataItem|15||1915,1702 71x47|en=True|off=True
+Group|15||1928,1715 45x21|en=True|off=True
+DataItem|28||1985,1702 61x47|en=True|off=True
+Group|28||1993,1715 45x21|en=True|off=True
+DataItem|Low||2045,1702 108x47|en=True|off=True
+Group|Low||2073,1715 52x21|en=True|off=True
+DataItem|Official Template||2153,1702 155x47|en=True|off=True
+Group|Official Template||2167,1715 127x21|en=True|off=True
+DataItem|View||2308,1702 115x47|en=True|off=True
+Button|View||2316,1713 99x25|en=True|off=True
+Button||favorite_ai_seasons-585897927|377,1756 32x33|en=True|off=True
+DataItem|Sample Porsche Season||417,1749 839x47|en=True|off=True
+DataItem|Barber Motorsports Park||1255,1749 331x47|en=True|off=True
+DataItem|[Legacy] Porsche 911 GT3 Cup (991)||1585,1749 331x47|en=True|off=True
+DataItem|7||1915,1749 71x47|en=True|off=True
+Group|7||1932,1762 37x21|en=True|off=True
+DataItem|19||1985,1749 61x47|en=True|off=True
+Group|19||1993,1762 45x21|en=True|off=True
+DataItem|25%  50%||2045,1749 108x47|en=True|off=True
+Group|25%  50%||2053,1762 92x21|en=True|off=True
+DataItem|Official Template||2153,1749 155x47|en=True|off=True
+Group|Official Template||2167,1762 127x21|en=True|off=True
+DataItem|View||2308,1749 115x47|en=True|off=True
+Button|View||2316,1760 99x25|en=True|off=True
+Button||favorite_ai_seasons-1640253309|377,1803 32x33|en=True|off=True
+DataItem|Sample Porsche Season 2020||417,1796 839x47|en=True|off=True
+DataItem|Barber Motorsports Park||1255,1796 331x47|en=True|off=True
+DataItem|[Legacy] Porsche 911 GT3 Cup (991)||1585,1796 331x47|en=True|off=True
+DataItem|7||1915,1796 71x47|en=True|off=True
+Group|7||1932,1809 37x21|en=True|off=True
+DataItem|19||1985,1796 61x47|en=True|off=True
+Group|19||1993,1809 45x21|en=True|off=True
+DataItem|25%  50%||2045,1796 108x47|en=True|off=True
+Group|25%  50%||2053,1809 92x21|en=True|off=True
+DataItem|Official Template||2153,1796 155x47|en=True|off=True
+Group|Official Template||2167,1809 127x21|en=True|off=True
+DataItem|View||2308,1796 115x47|en=True|off=True
+Button|View||2316,1807 99x25|en=True|off=True
+Button||favorite_ai_seasons-609186277|377,1850 32x33|en=True|off=True
+DataItem|Street Stock Rookie Series||417,1843 839x47|en=True|off=True
+DataItem|Southern National Motorsports Park||1255,1843 331x47|en=True|off=True
+DataItem|Street Stock - Panther C1||1585,1843 331x47|en=True|off=True
+DataItem|5||1915,1843 71x47|en=True|off=True
+Group|5||1932,1856 37x21|en=True|off=True
+DataItem|13||1985,1843 61x47|en=True|off=True
+Group|13||1993,1856 45x21|en=True|off=True
+DataItem|Low||2045,1843 108x47|en=True|off=True
+Group|Low||2073,1856 52x21|en=True|off=True
+DataItem|Official Template||2153,1843 155x47|en=True|off=True
+Group|Official Template||2167,1856 127x21|en=True|off=True
+DataItem|View||2308,1843 115x47|en=True|off=True
+Button|View||2316,1854 99x25|en=True|off=True
+Button||favorite_ai_seasons-278520940|377,1897 32x33|en=True|off=True
+DataItem|Super Formula Lights AI 2024||417,1890 839x47|en=True|off=True
+DataItem|Mobility Resort Motegi - Grand Prix||1255,1890 331x47|en=True|off=True
+DataItem|Super Formula Lights||1585,1890 331x47|en=True|off=True
+DataItem|10||1915,1890 71x47|en=True|off=True
+Group|10||1928,1903 45x21|en=True|off=True
+DataItem|19||1985,1890 61x47|en=True|off=True
+Group|19||1993,1903 45x21|en=True|off=True
+DataItem|Low||2045,1890 108x47|en=True|off=True
+Group|Low||2073,1903 52x21|en=True|off=True
+DataItem|Official Template||2153,1890 155x47|en=True|off=True
+Group|Official Template||2167,1903 127x21|en=True|off=True
+DataItem|View||2308,1890 115x47|en=True|off=True
+Button|View||2316,1901 99x25|en=True|off=True
+Image|avatar||2505,53 30x30|en=True|off=False
+Hyperlink|Licenses||2492,104 56x448|en=True|off=False
+Group|Licenses||2492,104 56x448|en=True|off=False
+Group||minimized-friends-list|2445,1351 82x41|en=True|off=False
+Text|0||2485,1359 11x20|en=True|off=False
+Text|/||2495,1359 6x20|en=True|off=False
+Text|0||2501,1359 10x20|en=True|off=False
+Group||confirm-create-race-modal|0,0 2560x1392|en=True|off=False
+Group||confirm-create-race-modal-modal-dialog|1010,45 540x329|en=True|off=False
+Text|Go Racing||1027,54 506x24|en=True|off=False
+Text|Create a Race||1027,113 231x40|en=True|off=False
+Text|You can create a race by preloading your last race settings or starting with default settings||1027,178 508x45|en=True|off=False
+Hyperlink|Last Settings||1027,238 250x49|en=True|off=False
+Hyperlink|New Race||1285,238 250x49|en=True|off=False
+Hyperlink|Close|default-close-modal-btn-9a9b223c-1dc7-57c7-b3fd-e2d05e0a39de|1424,319 109x38|en=True|off=False
+Group|Notifications-top|chakra-toast-manager-top|0,0 2560x88|en=True|off=False
+Group|Notifications-top|chakra-toast-manager-top|0,0 2560x88|en=True|off=False
