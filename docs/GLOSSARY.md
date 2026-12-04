@@ -19,7 +19,7 @@ door; leaving the session is always the three words QUIT TO MENU.
 | **HOME** | Wakes the rig and shows HOME on the top screen | RIG ON |
 | **DRIVE** | The gold key: in the car in his last car and track, one press. | SMART |
 | **AI RACE** | The AI race screen: car, track, AI level, START. (D5: the race countdown moved to OFFICIAL; this key is plain again.) DRIVE practises the picked race's car at its track inside the race hour | MY DRIVE, My Drive, CAR TRACK, AI LEVEL, LAST DRIVE |
-| **OFFICIAL** | Opens iRacing's official race list for his series. D5: within 60 minutes of his race its note line counts down to the start, HOME's way: 14 MIN above ten minutes, then 4:55; whole minutes in the car | RACE 14:00 (on AI RACE, D4) |
+| **OFFICIAL** | Opens iRacing's official race list for his series. D5: within 60 minutes of his race its note line counts down to the start, HOME's way: 14 MIN above ten minutes, then 4:55; whole minutes in the car. D6: from ten minutes before, a press opens the Official page on that race's series; in a Test Drive from five minutes before the key reads QUIT over 4:55 and one press quits to the menu, then opens the series | RACE 14:00 (on AI RACE, D4) |
 | **FRIENDS** | The screen where a friend drives (name, car, track, wheel strength) | GUEST |
 | **KIDS** | Locks keyboard, mouse and deck (the state is called Kids mode; KIDS then HOME unlocks) | KIDS MODE (as a key) |
 | **AC** | The air-conditioner screen | |
@@ -50,9 +50,7 @@ door; leaving the session is always the three words QUIT TO MENU.
 | **EXIT** | Out of a screen or page, back to the keys; always bottom right (7,3); grey (D5: red is only for SHUT DOWN, GET OUT, QUIT TO MENU and YES) | CLOSE, Close, DONE (as a way out), GO BACK, EXIT MY DRIVE |
 | **BACK** | Inside a screen only: one step back to its list; says where (BACK · ALL RACES, BACK · TO CONTROLS) | Close (on a card) |
 | **THANKS** | Says thanks in the iRacing chat | |
-| **AC COOLER** | The AC a step cooler | |
-| **AC WARMER** | The AC a step warmer | |
-| **LOCK** | Locks the PC (asks first) | |
+| **LOCK** | Locks the PC (asks first; grey since D6) | |
 | **QUIT TO MENU** | Leaves the iRacing session, back to iRacing's menu (on the QUIT page) | |
 | **SHUT DOWN** | Turns the PC off (asks first: a red YES and a CANCEL) | POWER OFF, SHUT DOWN PC |
 | **SLEEP** | Puts the PC to sleep (asks first; amber, one empty key away from SHUT DOWN) | SLEEP PC |
@@ -62,8 +60,11 @@ D4 (2026-12-03): the words of the add-on's REVIEW and RACES screens and the offl
 
 | Canonical name | What it is | Replaces |
 |---|---|---|
-| **SHOW** | REVIEW deck screen (gold, the screen's one primary key): the subject corner on the laps screen, as the page's SHOW button. D5: a corner is named as on the top screen (LEFT HOOK), else TURN 5 | |
-| **WATCH** | REVIEW deck screen (green, only when there is a clip): plays his video of the subject corner on the page | |
+| **SHOW** | REVIEW deck screen (gold, the screen's one primary key): the subject corner on the laps screen, as the page's SHOW button. D5: a corner is named as on the top screen (LEFT HOOK), else TURN 5. D6: its number is the card key's (the TIME LOST number), never a second one | |
+| **WATCH** | REVIEW deck screen (grey since D6, only when there is a clip): plays his video of the subject corner on the page; RACES' WATCH plays the race on the middle screen | |
+| **P11 / ▲9** | REVIEW deck screen, key 0 (D6): where he finished and the places gained (▲), lost (▼) or held (=); outside a race the kind and the laps (PRACTICE, 10 LAPS) | |
+| **FAILED** | AI RACE deck screen (D6): START reads FAILED over the reason in two words (SUMMARY, NO CAR, NO TRACK, UPDATE) for at least 6 s when the start backed out; the AI RACE key says FAILED too; a press tries again | |
+| **QUIET** | SOUND deck screen (D6): the line under NIGHT (every sound lower, never louder) | ALL LOWER |
 | **PREV CORNER** | REVIEW deck screen: the subject one corner back (the three cards and the page's own subject) | |
 | **NEXT CORNER** | REVIEW deck screen: the subject one corner on | |
 | **SELECT** | RACES (deck and top screen): turns ticking on; a race key then ticks instead of opening | |

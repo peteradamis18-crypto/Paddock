@@ -5,6 +5,8 @@
 // one label of at most 8 characters a line (2 lines at most) at 20 px or more on the 96 px key, the colour says the job:
 //   gold  = the one thing he most likely wants now    green = starts something    red = ends something
 //   grey  = settings                                   white = a plain key (black, white glyph)
+// D6 (findings-pass-4 item 7): on a deck page green is only "starts a session" (MAIN's AI RACE, OFFICIAL, FRIENDS, RACE); an add-on screen's
+// action key is its one gold primary (AI RACE's START), and keys that only show or play something (WATCH) or lock the PC (LOCK) are grey.
 // Plain script (no module): it sets the global KEYART. Every colour of the deck lives here; plugin.html has no hex colour of its own.
 'use strict';
 var KEYART = (function () {

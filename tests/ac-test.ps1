@@ -142,7 +142,7 @@ Check 'the AC screen''s presses go out as one command (a burst waits 600 ms, one
 $ins = [IO.File]::ReadAllText((Join-Path $root 'deck-intro\install.ps1'))
 Check 'the add-on installs the RigAC profile and the AC opener action' ($ins -match "Build-Profile 'RigAC' 'ac'" -and $ins -match 'uuid\.ac"')
 $lay = [IO.File]::ReadAllText((Join-Path $root 'deck\layout.json')) | ConvertFrom-Json   # W3-4: the deck layout lives in deck\layout.json
-Check 'AC is on MAIN (opens the AC screen); MORE has AC COOLER and AC WARMER (W3-4: always on the deck; with no AC the screen says AC NOT CONNECTED)' (@($lay.pages.MAIN | Where-Object { $_.action.screen -eq 'ac' }).Count -eq 1 -and @($lay.pages.MORE | Where-Object { $_.action.args -eq 'ac cooler' }).Count -eq 1 -and @($lay.pages.MORE | Where-Object { $_.action.args -eq 'ac warmer' }).Count -eq 1)
+Check 'AC is on MAIN (opens the AC screen, with its own COOLER / WARMER keys); D6: MORE no longer repeats them as AC COOLER / AC WARMER' (@($lay.pages.MAIN | Where-Object { $_.action.screen -eq 'ac' }).Count -eq 1 -and @($lay.pages.MORE | Where-Object { $_.action.args -match '^ac (cooler|warmer)$' }).Count -eq 0)
 Check 'the AC key file, the saved Midea Air login and portable Python are kept out of the public repo' ($gi -match '(?m)^/ac/ac\.json' -and $gi -match '(?m)^/ac/cloud\.bin' -and $gi -match '(?m)^/tools/python/')
 $git = 'C:\Users\peter\AppData\Local\grok\git\2.55.0.windows.5\cmd\git.exe'
 if (Test-Path $git) { $tracked = & $git -C $root ls-files ac/ac.json ac/cloud.bin tools/python; Check 'git tracks neither' ([string]::IsNullOrEmpty(($tracked -join ''))) ($tracked -join ', ') }

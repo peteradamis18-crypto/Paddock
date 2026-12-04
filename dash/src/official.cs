@@ -78,7 +78,7 @@ namespace IRDash
             loopTimer = new Timer(delegate { LoopOnce(); }, null, 20000, 60000);      // W0-3: a timer, not a sleeping thread
         }
 
-        static readonly HashSet<string> Commands = new HashSet<string> { "offav", "ofopen", "ofclose", "ofrefresh", "ofscan", "ofdry" };
+        static readonly HashSet<string> Commands = new HashSet<string> { "offav", "ofopen", "ofclose", "ofrefresh", "ofscan", "ofdry", "ofrace" };
         public static bool Handles(string c) { return enabled && Commands.Contains(c ?? ""); }
 
         // W0-2: one rig state (rigstate.cs) instead of a rule of its own and a lookup by reflection
@@ -106,27 +106,66 @@ namespace IRDash
                 case "ofdry":
                     if (!Regex.IsMatch(a, "^o[0-9a-f]{8}$") || Busy()) return false;
                     RunIrdeck("official register --dry " + a); return true;
+                case "ofrace":
+                    {
+                        // D6 (findings-pass-4 item 6): the deck's OFFICIAL key from ten minutes before his race. Out of a session it opens
+                        // iRacing's Official page on that series (register --dry: finds the row, clicks nothing); in a Test Drive it first
+                        // quits to the menu (QUIT TO MENU's own path: waits for the car, answers iRacing's questions). Any other session: no.
+                        string id = NextId();
+                        string open = id.Length > 0 ? "official register --dry " + id : "official";
+                        if (!RigState.SessionOn) { RunIrdeck(open); return true; }
+                        if (!InTestDrive()) return false;
+                        RunIrdeck("--key official-quit quitmain", open); return true;
+                    }
             }
             return false;
         }
 
         static int irdeckBusy;
-        static void RunIrdeck(string args)
+        // one or more irdeck commands, one after the other; a step that fails (exit code not 0) stops the rest
+        static void RunIrdeck(params string[] steps)
         {
+            string args = string.Join(" ; ", steps);
             if (Watch.IrdeckPath == null || !File.Exists(Watch.IrdeckPath)) { Log.W("official: irdeck.exe not found"); return; }
             if (Interlocked.CompareExchange(ref irdeckBusy, 1, 0) != 0) return;     // one at a time
             Thread t = new Thread(delegate ()
             {
                 try
                 {
-                    ProcessStartInfo psi = new ProcessStartInfo(Watch.IrdeckPath, args);
-                    psi.UseShellExecute = false; psi.CreateNoWindow = true; psi.WorkingDirectory = Path.GetDirectoryName(Watch.IrdeckPath);
-                    using (Process p = Process.Start(psi)) { if (!p.WaitForExit(900000)) { try { p.Kill(); } catch { } Log.W("official: '" + args + "' took too long"); } }
+                    foreach (string step in steps)
+                    {
+                        ProcessStartInfo psi = new ProcessStartInfo(Watch.IrdeckPath, step);
+                        psi.UseShellExecute = false; psi.CreateNoWindow = true; psi.WorkingDirectory = Path.GetDirectoryName(Watch.IrdeckPath);
+                        using (Process p = Process.Start(psi))
+                        {
+                            if (!p.WaitForExit(900000)) { try { p.Kill(); } catch { } Log.W("official: '" + step + "' took too long"); break; }
+                            if (p.ExitCode != 0 && steps.Length > 1) { Log.W("official: '" + step + "' ended " + p.ExitCode + ", the rest is not run"); break; }
+                        }
+                    }
                 }
                 catch (Exception ex) { Log.W("official: '" + args + "': " + ex.Message); }
                 finally { Interlocked.Exchange(ref irdeckBusy, 0); dirty = true; }
             });
             t.IsBackground = true; t.Priority = ThreadPriority.BelowNormal; t.Start();
+        }
+
+        // D6: the next race's series id (the one HOME and the DRIVE pick show), "" when none is known
+        static string NextId()
+        {
+            try
+            {
+                Dictionary<string, object> o = Ser().DeserializeObject(Json(null)) as Dictionary<string, object>;
+                object nx; Dictionary<string, object> n = o != null && o.TryGetValue("next", out nx) ? nx as Dictionary<string, object> : null;
+                string id = n != null ? Str(n, "id") : "";
+                return Regex.IsMatch(id, "^o[0-9a-f]{8}$") ? id : "";
+            }
+            catch (Exception ex) { Log.W("official: next id: " + ex.Message); return ""; }
+        }
+        // D6: a Test Drive is the one session the OFFICIAL key may end (iRacing's EventType "Test", which QUIT TO MENU reads too)
+        static bool InTestDrive()
+        {
+            Frame f = Sdk.Latest;
+            return f.Connected && string.Equals(TrackMaps.YamlValue(f.SessionYaml ?? "", "EventType"), "Test", StringComparison.OrdinalIgnoreCase);
         }
 
         // ---- HTTP routes ----
@@ -143,6 +182,8 @@ namespace IRDash
                 }
                 if (path == "/official/refresh") { dirty = true; ownedBuilt = DateTime.MinValue; return Json(null); }
                 if (path == "/official/owned") { EnsureData(); return OwnedJson(); }
+                // D6: what the deck's OFFICIAL key needs in the ten minutes before his race: in a session, in a Test Drive, the series id
+                if (path == "/official/race") { bool on = RigState.SessionOn; return "{\"session\":" + (on ? "true" : "false") + ",\"test\":" + (on && InTestDrive() ? "true" : "false") + ",\"id\":" + Json_.S(NextId()) + "}"; }
             }
             catch (Exception ex) { Log.W("official route: " + ex.Message); code = 500; return "{\"ok\":false}"; }
             return null;

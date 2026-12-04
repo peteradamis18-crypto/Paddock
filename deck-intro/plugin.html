@@ -697,6 +697,18 @@ const Overlays = new class extends Screen {
 // Lists are one key per item: nothing to type (PLAN rule 6). The same choice is what DRIVE (GET IN) starts when nothing is loaded.
 // In a session the screen shows the driving keys instead. EXIT at 7,3 like every screen; BACK in a list returns to these keys.
 const RACE_WINDOW_MS = 60 * 60000;      // the OFFICIAL key's race countdown (D5) shows within the hour
+const AI_FAIL_MS = 6000;                // D6: a failed AI RACE start shows FAILED on START (and the AI RACE key) for at least this long
+// D6: the reason in two words, from irdeck's code (ai-status.txt) or its top-screen words (src\testdrive.cs AiStopWords)
+const AI_FAIL_CODE = { 'CAR NOT FOUND': 'NO CAR', 'TRACK NOT FOUND': 'NO TRACK', 'UPDATE NEEDED': 'UPDATE', 'UPDATE FAILED': 'DOWNLOAD', 'NO APP': 'NO IRACING' };
+const aiFailWord = (code, msg) => {
+  const m = String(msg || '');
+  if (/summary/i.test(m)) return 'SUMMARY';
+  if (AI_FAIL_CODE[code]) return AI_FAIL_CODE[code];
+  if (/\bupdated\b/i.test(m)) return 'UPDATED';
+  if (/test drive/i.test(m)) return 'TEST DRIVE';
+  const why = m.replace(/^.*?stopped:\s*/i, '').replace(/^(the|an?)\s+/i, '').replace(/[^A-Za-z0-9 ]+/g, ' ').trim().split(/\s+/).filter(Boolean).slice(0, 2).join(' ').toUpperCase();
+  return why || 'STOPPED';
+};
 const MyDrive = new class extends Screen {
   constructor() {
     super('mydrive');
@@ -716,10 +728,24 @@ const MyDrive = new class extends Screen {
   keyIcon(force) {
     // NO CHOICE (AI RACE pressed with no car chosen): the key says so. The screen never opens by itself (audit 11, A1).
     const noChoice = !!(this.m && this.m.aiStatus === 'NO CHOICE' && !(this.m.choice && this.m.choice.has));
-    const sig = noChoice ? 'nc' : 'ok';
+    const f = noChoice ? null : this.failed();      // D6: a start that backed out says FAILED here too (the deck is back on MAIN by then)
+    const sig = noChoice ? 'nc' : f ? 'f' + f.word : 'ok';
     if (!this.keys.size || (!force && this.keyShown === sig)) return;
     this.keyShown = sig;
-    this.paintOpener(noChoice ? 'CHOOSE ONE' : '', noChoice ? 'amber' : '');
+    this.paintOpener(noChoice ? 'CHOOSE ONE' : f ? 'FAILED' : '', noChoice ? 'amber' : '');   // FAILED in the key's own ink: amber on green did not read
+  }
+  // D6 (findings-pass-4 item 1): irdeck backed out of the start ("airace stopped": /mydrive phase failed, its words in msg, the code in
+  // aiStatus). START says FAILED over the reason in two words, from the moment the deck sees it for at least AI_FAIL_MS (irdash keeps the
+  // phase 20 s). A new START press clears it (that failure is not shown again).
+  failSig() { const m = this.m || {}; return (m.aiStatus || '') + '|' + (m.msg || ''); }
+  failed() {
+    const m = this.m || {}, now = Date.now();
+    if (m.phase === 'failed') {
+      const sig = this.failSig();
+      if (sig !== this.failSkip && (!this.fail || this.fail.sig !== sig)) this.fail = { sig, at: now, word: aiFailWord(m.aiStatus, m.msg) };
+      if (this.fail && this.fail.sig === sig) return this.fail;
+    } else this.failSkip = null;
+    return this.fail && now - this.fail.at < AI_FAIL_MS ? this.fail : null;
   }
 
   // runs always (even with no AI RACE key on a page): the state for instant drawing, and the speed-test request
@@ -798,6 +824,7 @@ const MyDrive = new class extends Screen {
       // the AI race with this car, track and level; the deck goes back to MAIN (RACE, GET OUT ... are there), but only after 0.8 s:
       // a doubled START press must land on START again (once), not on PAUSE / SAVE SPOT / BEST LAP CAR, the MAIN keys under it
       if (this.lvl && this.lvl.kids) return;   // kids mode: the screen says so, nothing is sent (irdash refuses it too)
+      this.failSkip = this.m && this.m.phase === 'failed' ? this.failSig() : null; this.fail = null;   // D6: a new try: the old FAILED goes
       let ans = '';
       try { const resp = await sendCmd('/api/do?c=ailevel&a=start'); ans = (await resp.text()).trim(); } catch (e) { log('mydrive: irdash not reachable'); }
       if (ans === 'kids') { this.lvl = Object.assign({}, this.lvl || {}, { kids: true }); this.relayout(); return; }
@@ -879,7 +906,7 @@ const MyDrive = new class extends Screen {
 
   // the AI RACE keys: car / track / level / START on one page
   //   row 1: RECENT, CARS, TRACKS, FAVOURITES      row 2: the chosen CAR, TRACK, LAYOUT, DAMAGE      row 3: AI LEVEL, LOW, MEDIUM, HIGH
-  //   row 4: RANGE (under HIGH)      START: 3 x 2 keys, green (the only key that runs the sim)      EXIT: 7,3
+  //   row 4: RANGE (under HIGH)      START: 3 x 2 keys, gold (D6: the screen's one primary key; the only key that runs the sim)      EXIT: 7,3
   // (no LAST DRIVE key: the chosen car is already on the CAR key, and RECENT starts with the last drive - W3-4 review)
   buildHome(R, add) {
     const m = this.m, ch = m.choice || {}, held = this.cur('choice', null);
@@ -910,8 +937,11 @@ const MyDrive = new class extends Screen {
       add(1 + i, 2, 1, 1, word, sub, lv ? 'ailevel' : null, id, !lv ? 'dim' : (!range && level === id ? 'sel' : ''), 0, false, { once: true }));
     add(3, 3, 1, 1, 'RANGE', range ? lv.min + '-' + lv.max : 'OFF', lv ? 'ailevel' : null, 'cycle', !lv ? 'dim' : (range ? 'sel' : ''), 0, false, { once: true });
     // START over 3 x 2 keys: each word sits in one key (a word across the gap between keys loses letters)
-    add(4, 1, 3, 2, 'START', 'AI RACE', ready ? 'aistart' : null, null, ready ? 'go' : 'dim', 0, false,
-      { once: true, paint: raceSpan({ main: [ready ? 'START' : 'CHOOSE'], sub: [ready ? 'AI RACE' : 'A CAR'] }, 3, 2, 30) });
+    // D6 (findings-pass-4 item 7): gold, the screen's one primary key (green was a second meaning). A start irdeck backed out of reads
+    // FAILED over the reason (SUMMARY) in amber for at least 6 s; a press tries again.
+    const f = ready ? this.failed() : null;
+    add(4, 1, 3, 2, f ? 'FAILED' : 'START', f ? f.word : 'AI RACE', ready ? 'aistart' : null, null, f ? 'amber' : ready ? 'primary' : 'dim', 0, false,
+      { once: true, paint: raceSpan({ main: [f ? 'FAILED' : ready ? 'START' : 'CHOOSE'], sub: [f ? f.word : ready ? 'AI RACE' : 'A CAR'] }, 3, 2, 30) });
     R.push(exitRegion());
     return R;
   }
@@ -1180,7 +1210,7 @@ const Replay = new class extends Screen {
 const SND_IDS = ['sim', 'spotter', 'music', 'speakers', 'buttkicker'];
 // D5: each preset with the sounds it sets (src\sound.cs SndPreset); a preset none of whose sounds is playing does nothing, so its key is hidden
 const SND_PRESETS = [['race', 'RACE', 'SPOTTER UP', ['sim', 'spotter', 'music']], ['cruise', 'CRUISE', 'MUSIC ON', ['sim', 'spotter', 'music']],
-  ['night', 'NIGHT', 'ALL LOWER', ['sim', 'spotter', 'music', 'buttkicker']]];   // D3: labels, not phrases
+  ['night', 'NIGHT', 'QUIET', ['sim', 'spotter', 'music', 'buttkicker']]];   // D3: labels, not phrases; D6: NIGHT over QUIET (one word, not ALL LOWER)
 // D5 (findings-pass-3 item 14): the output in one word, never the device's own name ("Speakers (Realtek USB2.0 Audio)" was split over three keys)
 const sndOut = n => /head(set|phone)|arctis|earbud|buds/i.test(n || '') ? 'HEADSET' : 'SPEAKERS';
 const Sound = new class extends Screen {
@@ -1431,23 +1461,45 @@ const officialLeft = (ms, driving) => {
   if (driving || s > 600) return Math.max(1, Math.floor(s / 60)) + ' MIN';
   return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
 };
+// D6 (findings-pass-4 item 6, PLAN 11's decision): from ten minutes before the race the key leads to the race. Out of a session it still
+// reads OFFICIAL over the countdown, and a press opens iRacing's Official page on that series (irdash ofrace: irdeck "official register
+// --dry <id>", which finds the series' row and clicks nothing). In a Test Drive from five minutes before it reads QUIT over 4:55 (m:ss even
+// in the car: it is the time left to act) and one press quits to the menu (QUIT TO MENU's own path) and then opens the series. In any other
+// session (his race, an AI race) it stays the plain countdown and a press does what it did. irdash's /official/race says whether the
+// session is a Test Drive and which series is next; it is asked only inside the ten minutes.
+const OFFICIAL_GO_MS = 10 * 60000, OFFICIAL_QUIT_MS = 5 * 60000;
 const Official = new class extends Screen {
-  constructor() { super('official'); this.pick = null; this.driving = false; this.openedAt = 0; }
+  constructor() { super('official'); this.pick = null; this.driving = false; this.openedAt = 0; this.session = false; this.race = null; this.raceAskedAt = -1e9; }
   hasState() { return true; }
   raceLeft() {
     const p = this.pick; if (!p || p.mode !== 'race' || !p.raceAt) return 0;
     const ms = Date.parse(p.raceAt) - Date.now();
     return isFinite(ms) && ms > 0 && ms <= RACE_WINDOW_MS ? ms : 0;
   }
-  note() { const left = this.raceLeft(); return left ? officialLeft(left, this.driving) : ''; }
+  // '' (as before), 'go' (out of a session, ten minutes or less: a press opens the series) or 'quit' (a Test Drive, five minutes or less)
+  mode() {
+    const left = this.raceLeft(); if (!left || left > OFFICIAL_GO_MS) return '';
+    const r = this.race || {}, on = this.session || !!r.session;
+    if (!on) return 'go';
+    return r.test && left <= OFFICIAL_QUIT_MS ? 'quit' : '';
+  }
+  note() { const left = this.raceLeft(); return left ? officialLeft(left, this.mode() === 'quit' ? false : this.driving) : ''; }
   keyIcon(force) {
     if (!this.keys.size) return;
-    const note = this.note();
-    if (!force && this.keyShown === 'k' + note) return;
-    this.keyShown = 'k' + note; this.paintOpener(note, '');      // the key's own ink (dark on the green key)
+    const quit = this.mode() === 'quit', note = this.note(), sig = (quit ? 'kQ' : 'k') + note;
+    if (!force && this.keyShown === sig) return;
+    this.keyShown = sig;
+    if (quit) this.paintOpener(note, '', { label: ['QUIT'], glyph: 'menu' });      // still the green key: it leads to the race
+    else this.paintOpener(note, '');      // the key's own ink (dark on the green key)
   }
   async keyTick(sum) {
     const m = sum && sum.mydrive; this.pick = (m && m.pick) || null; this.driving = !!(sum && sum.showcase && sum.showcase.driving);
+    this.session = !!(m && m.session);
+    const left = this.raceLeft();
+    if (left && left <= OFFICIAL_GO_MS + 60000 && performance.now() - this.raceAskedAt > 4000) {
+      this.raceAskedAt = performance.now();
+      try { const r = await fetchT(API + '/official/race'); this.race = r.ok ? await r.json() : null; } catch (e) { this.race = null; }
+    } else if (!left) this.race = null;
     this.keyIcon(false);
   }
   // once a second from the poll loop: the countdown is the only thing on the key that changes without a summary
@@ -1455,7 +1507,8 @@ const Official = new class extends Screen {
   // a doubled press (29 ms - 1 s) is one press (irdash and the key exe guard it too)
   async open() {
     const now = performance.now(); if (now - this.openedAt < 700) return; this.openedAt = now;
-    try { await sendCmd('/api/do?c=key&a=official'); } catch (e) { log('official: irdash not reachable'); }
+    const path = this.mode() ? '/api/do?c=ofrace' : '/api/do?c=key&a=official';     // D6: inside the ten minutes, to the race's series
+    try { await sendCmd(path); } catch (e) { log('official: irdash not reachable'); }
   }
   exit() { }
 };
@@ -1825,7 +1878,7 @@ const Races = new class extends Screen {
     else if (busy) add(0, 2, 1, 1, state.k === 'sharing' ? 'SHARING' : 'WAITING', state.k === 'sharing' ? state.word.replace('SHARING ', '') : 'TO SHARE', null, null, 'grey', 2, { size: 22, noflash: true });
     else add(0, 2, 1, 1, 'SHARE', 'ON YOUTUBE', 'shareone', race.id, 'primary', 2, { size: 26 });
     add(1, 2, 1, 1, 'DELETE', 'CAN UNDO', 'trashone', race.id, 'amber', 2, { size: 26 });
-    add(2, 2, 1, 1, 'WATCH', 'ON MIDDLE SCREEN', 'racewatch', race.id, 'go', 2, { size: 26 });
+    add(2, 2, 1, 1, 'WATCH', 'ON MIDDLE SCREEN', 'racewatch', race.id, 'grey', 2, { size: 26 });   // D6: grey (green starts a session; SHARE is the gold)
     if (race.kept) add(3, 2, 1, 1, 'KEPT', 'FOR GOOD', null, null, 'grey', 2, { size: 26, noflash: true });
     else add(3, 2, 1, 1, 'KEEP', 'FOR GOOD', 'recsave', race.id, '', 2, { size: 26 });
     const link = shared && (race.state || {}).url ? /(?:youtu\.be\/|[?&]v=)([\w-]+)/.exec(race.state.url) : null;
@@ -1850,9 +1903,10 @@ const Races = new class extends Screen {
 // The REVIEW key opens the top screen's REVIEW page (/api/nav?to=review: the last drive, as before) AND this screen, which drives it.
 // It reads the same answer as the page (/api/review?id=last, review.cs) and keeps ONE subject, the page's: a race's clean-air card, else
 // the first card, else the race's costliest corner (review.js subject()). Keys:
-//   row 0  the track, the drive's day and kind, ◀ DRIVE | DRIVE ▶ (D5 idea B: the last ten drives, abandoned restarts skipped)
+//   row 0  the result (P11 over ▲9, D6), the track over keys 1-3, the drive's day, ◀ DRIVE | DRIVE ▶ (D5 idea B: the last ten drives, abandoned restarts skipped)
 //   row 1  the three cards (a race: its three costliest corners), each LEFT HOOK | +0.624 over two keys
-//   row 2  SHOW (gold: the subject on the laps screen, as the page's gold button) and WATCH (green, only when the subject has a clip)
+//   row 2  SHOW (gold: the subject on the laps screen, as the page's gold button; its number is the card key's, D6) and WATCH (grey, D6,
+//          only when the subject has a clip)
 //   row 3  PREV CORNER | NEXT CORNER (through the subjects), LAPS at 5,3 (D5: the page's LAPS button), EXIT at 7,3
 // A card press makes it the subject; SHOW, WATCH and the arrows act on the subject. Every press goes to the page through irdash's
 // workbench channel (/api/do?c=wb-rv-subject | wb-rv-show | wb-rv-watch &a=<corner number>, wb-rv-laps, wb-rv-drive &a=<the drive's start ms>,
@@ -1866,6 +1920,15 @@ const rvCorner = c => {
   return (m ? 'TURN ' + m[1] + m[2] : String(c.label || (c.n != null ? 'TURN ' + c.n : ''))).toUpperCase();
 };
 const rvSecs = x => typeof x === 'number' && isFinite(x) ? '+' + (Math.round(Math.abs(x) * 1000) / 1000).toFixed(3) : '';
+// D6 (findings-pass-4 item 11): the REVIEW screen's key 0. A race: P11 over the places gained (▲9, ▼3, = held: Fmt.arrow's form; an unknown
+// finish P–). Practice, qualifying, a test: its kind over its laps (PRACTICE · 10 LAPS as two lines).
+const rvResult = s => {
+  const r = (s && s.result) || {}, f = Math.round(+r.finish), st = Math.round(+r.start);
+  if (!isRace({ type: s && s.type })) return { race: false, main: raceShortType(s && s.type).replace(' · ', '') || 'DRIVE', sub: s && s.laps > 0 ? s.laps + ' LAPS' : '' };
+  const d = f > 0 && st > 0 ? st - f : null;
+  return { race: true, main: f > 0 ? 'P' + f : 'P–', sub: d == null ? '' : d > 0 ? '▲' + d : d < 0 ? '▼' + (-d) : '=' };
+};
+const rvClock = ms => { const d = new Date(ms); return isFinite(d) ? String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') : ''; };
 // D5 idea B: the drives ◀ DRIVE / DRIVE ▶ step through: irdash's library list (the RACES list, every session it filmed), newest first,
 // ten at most, without abandoned restarts (Fmt.abandoned: a race with no timed lap past lap 1) or drives with no lap at all.
 const RV_DRIVES = 10;
@@ -1923,9 +1986,14 @@ const Review = new class extends Screen {
   // every subject PREV / NEXT steps through: the page's own first subject, then the cards (each corner once)
   subjects() {
     const j = this.j || {}, race = j.race, sorted = (j.cards || []).slice().sort((a, b) => (a.rank || 0) - (b.rank || 0));
-    const first = race && race.cleanAir ? rvSubj(race.cleanAir, race.cleanAir.corner) : sorted[0] ? rvSubj(sorted[0], sorted[0].corner) : null;
+    const cards = this.cards();
+    let first = race && race.cleanAir ? rvSubj(race.cleanAir, race.cleanAir.corner) : sorted[0] ? rvSubj(sorted[0], sorted[0].corner) : null;
+    // D6 (findings-pass-4 item 4): one corner, one number. When the page's first subject (a race's clean-air card) is a corner a card key
+    // already shows, it IS that key: SHOW reads the key's TIME LOST number (+0.624), never the clean-air card's own (+0.183); the clip stays.
+    const same = first && cards.find(x => x.n === first.n);
+    if (same) first = Object.assign({}, same, { clip: same.clip || first.clip });
     const out = [];
-    for (const s of [first].concat(this.cards())) if (s && !out.some(x => x.n === s.n)) out.push(s);
+    for (const s of [first].concat(cards)) if (s && !out.some(x => x.n === s.n)) out.push(s);
     return out;
   }
   cur() { const S = this.subjects(); return S.find(s => s.n === this.n) || S[0] || null; }
@@ -1990,9 +2058,12 @@ const Review = new class extends Screen {
       R.push(exitRegion()); return R;
     }
     const s = j.session, track = String(s.track || 'REVIEW').toUpperCase();
-    add(0, 0, 4, 1, track, '', null, null, 'banner', { noflash: true, size: 24, parts: { main: raceSplit(track, 4, 8), sub: [] } });
-    // D5: which drive this is (the day and its kind), so stepping shows where he is
-    if (s.date > 0) add(4, 0, 1, 1, raceShortDay(s.date), (raceShortType(s.type).replace(' · ', '') || (s.type ? 'RACE' : '')), null, null, 'banner', { noflash: true, size: 22 });
+    // D6 (findings-pass-4 item 11): key 0 the result (P11 over ▲9; outside a race its kind over its laps), keys 1-3 the track as one span,
+    // key 4 the day (D5: so stepping shows where he is)
+    const res = rvResult(s);
+    add(0, 0, 1, 1, res.main, res.sub, null, null, 'banner', { noflash: true, size: res.race ? 34 : 22 });
+    add(1, 0, 3, 1, track, '', null, null, 'banner', { noflash: true, size: 24, parts: { main: raceSplit(track, 3, 8), sub: [] } });
+    if (s.date > 0) add(4, 0, 1, 1, raceShortDay(s.date), rvClock(s.date), null, null, 'banner', { noflash: true, size: 22 });
     driveKeys();
     const noLap = !(j.laps && j.laps.length) && !(j.cards || []).length && !j.race;
     if (s.id && !noLap) add(5, 3, 1, 1, 'LAPS', '', 'laps', s.id, 'grey', { size: 26 });     // D5 (item 9): the page's LAPS button (none without a lap, as the page)
@@ -2009,7 +2080,7 @@ const Review = new class extends Screen {
     });
     if (cur) {
       add(0, 2, 3, 1, 'SHOW ' + rvCorner(cur.corner), '', 'show', cur.n, 'primary', { size: 26, parts: { main: ['SHOW', rvCorner(cur.corner), rvSecs(cur.lost)], sub: [] } });
-      if (cur.clip) add(3, 2, 2, 1, 'WATCH ' + rvCorner(cur.corner), '', 'watch', cur.n, 'go', { size: 26, parts: { main: ['WATCH', rvCorner(cur.corner)], sub: [] } });
+      if (cur.clip) add(3, 2, 2, 1, 'WATCH ' + rvCorner(cur.corner), '', 'watch', cur.n, 'grey', { size: 26, parts: { main: ['WATCH', rvCorner(cur.corner)], sub: [] } });   // D6: grey (green starts a session)
     }
     if (S.length > 1) {
       add(0, 3, 2, 1, 'PREV CORNER', '', 'step', -1, 'grey', { size: 24, parts: { main: ['◀ PREV', 'CORNER'], sub: [] } });
