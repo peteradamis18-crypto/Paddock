@@ -406,3 +406,34 @@ at}`, `dash/src/rigstate.cs` allowing `airace again` from /api/do, `dash/www/app
 196, the tests named in findings-pass-6 idea E): idea E in full. HOME's gold button reads `AGAIN · LIME ROCK` when the newest drive is a
 finished AI weekend under 12 hours old and no session or official race inside ten minutes stands in the way; one press relaunches the
 same car, track and settings through Single Race → Last Settings → the Summary's Race, then W8-D's chain to the race car. Opus builder.
+
+## 14. Wave 9 (2026-12-04 10:10, from polish/findings-pass-7.md; three builders, paced; live acceptance with the lead)
+
+Rules of section 5 and the section 8 preface apply. Decisions by the lead:
+- The lead's 09:50 and 09:53 rehearsals (findings-pass-7 section 0) pressed Single Race into a paused iRacing app: its renderer idle, its
+  frame and its accessibility tree a stale snapshot. irdeck must never press into a paused app: the tree is live only when the app's own
+  clock in it is within 5 s of the wall clock; a stale tree gets 10 s to come alive, then a plain stop (IRACING APP PAUSED), never
+  UI CHANGED and never a press (also no cleanup presses). No clock in the tree (a login page) is "unknown" and is logged, not a stop.
+- A stop word that is hours old is never kept: ai-status.txt is cleared when START or AGAIN begins and on done (item 3).
+- A chain that finds no race (plan none or far) is never silent (item 4): phase failed, amber, numbers-and-labels words.
+- HOME keeps the busy word while he is driving if a deck-started run is on (the skips happen in the practice car; item 4).
+- An AI weekend started from the back shows FROM P20, not a gained triangle (item 5); official races keep the triangle.
+- Idea 1 (gap to the leader by lap) is drawn from debrief's positionByLap now; gap to the car ahead waits for field data.
+- Idea 2: one grey PB · OPT · FIND line under HOME's gold button for the pick only, never the global best.
+- Item 1: AGAIN reaches the deck: the AI RACE screen's START reads AGAIN · <track> under HOME's exact rule, which irdash now computes
+  once (mydrive.again) so the deck and HOME cannot disagree; home.js keeps its own copy this wave (the lead unifies after).
+- Item 2 and section 4: the gallery continues where it was across restarts; doctor and maps log on change (plus one line a day).
+- Item 7 stays noted; item 8 dismissed (one switch language); item 9's RIG 7/7 carded; items 10 and 11 not carded.
+
+**W9-A. irdeck never presses into a paused app** (`src/testdrive.cs` CmdAiraceStart/again, the WaitFor loops, AiCleanup, AiStopWords;
+`src/mydrive.cs` ai-status clear; `src/deckrules.cs`/`src/keymsg.cs` chain-end words; `tests/airace-test.ps1`, keymsg, deck-behaviour,
+names, session-guards, mydrive): the paused-app rule, the ai-status clear, the chain end words. Opus builder.
+
+**W9-B. Pages** (`dash/www/app/pages/home.js` busy word while driving and the PB · OPT · FIND line, `review.js` gap-to-leader line,
+`races.js`/`review.js`/`phone/app.js` FROM P20, `rig.js` RIG READY 7/7, css, `dash/src/debrief.cs` only for a start-position field if the
+feed lacks it; tests home, review-card, race-page, phone, format, design-lint, copy-lint, names, shell). Opus builder.
+
+**W9-C. irdash ops and the deck's AGAIN** (`dash/src/gallery.cs` position kept in irdash.ini, `dash/src/doctor.cs` and the maps start
+log on change, `dash/src/mydrive.cs` `again {ok, car, track, trackShort, at}` ported 1:1 from home.js aiAgain(), `deck-intro/plugin.html`
+AI RACE START reads AGAIN · <track> and presses `airace again` through irdash as HOME does, `install.ps1` 1.16.0, USER-GUIDE 197; tests
+deck-airace, deck-render, deck-screens, keys, mydrive, guide-lint, names, bom-lint and the irdash tests). Sonnet builder.

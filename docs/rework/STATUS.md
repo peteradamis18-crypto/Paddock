@@ -565,3 +565,15 @@ since the deploy). On main before the deploy: airace 76/0, deck-behaviour 180/0,
 session-guards 154/0 (three checks had been stale since H2/J1 and copy lint; brought to the code), names 14/0, race-page 414/0, phone
 273/0, review-card 214/0, map 152/0. Pushed (d1dfcd6). Owed live, with the display on and Peter away: A1's `airace start --rehearse`,
 one real START to the race car (W8-D), one AGAIN (W8-E) after that. Finder pass 7 at about 09:45 (timer). Meter 41 % / 45 %.
+
+10:10 (2026-12-04) FINDER PASS 7 (polish/findings-pass-7.md) and the lead's live finding. A1's rehearsal ran twice behind tests\guard.ps1
+(09:50, 09:53): both stopped at "Single Race choices did not appear" although the screen irdeck saved shows the Summary open. The iRacing
+app was paused the whole time: its page renderer used 0 CPU in 5 s, the primary screen's frame was pixel-identical from 09:50 to 10:01 with
+a "Reconnected to network!" toast that never left, and the UI Automation tree was a stale snapshot whose page clock still read 9:53:23 at
+10:01 (an MSAA request, UIA event subscriptions and a foreground call changed nothing). So irdeck pressed Single Race into a paused app
+twice and its Summary (GR86 · Road America, Back / Race) is still open there; nothing else was touched; all UI automation stopped at 10:01.
+Wave 9 carded (PLAN section 14): W9-A irdeck never presses into a paused app (IRACING APP PAUSED), stale ai-status cleared, chain ends
+never silent; W9-B pages (busy word while driving, FROM P20 instead of a gained triangle on AI weekends, REVIEW gap to the leader by lap,
+HOME PB · OPT · FIND line, RIG READY 7/7); W9-C irdash ops and the deck's AGAIN (gallery continues where it was, doctor and maps log on
+change, the AI RACE screen's START reads AGAIN · <track>, add-on 1.16.0). Live checks owed, unchanged: a moment with the screens on and
+Peter away. Meter 43 % / 49 %.
