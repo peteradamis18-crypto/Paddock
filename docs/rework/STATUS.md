@@ -412,3 +412,6 @@ that lasts past 4 minutes). (5) Tell Peter, in plain words, the section-4 list i
 78/0, deck-render 24/0, deck-screens 89/0, deck-polish 65/0, deck-review 68/0, deck-confirm 37/0, review-laps 95/0,
 review-card 208/0, review-progress 48/0, rig 299/0, home 295/0, races-page 140/0, copy-lint-offtrack 92/0; deck-races printed
 nothing (rerun alone). R8 still finishing; the deploy follows it.
+
+23:20 deck-races-test's silence was a parse error from a missing UTF-8 marker after D5's edits (93/0 with it); tests/bom-lint-test.ps1
+now fails any script holding non-ASCII text without the marker (244 ok). Waiting for R8, then the deploy.
