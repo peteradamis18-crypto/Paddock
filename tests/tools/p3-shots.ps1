@@ -1,4 +1,4 @@
-# p3-shots.ps1 (card P3, findings-pass-3 items 1, 7, 8, 12, 16, 17) - before/after pictures from the test fixture shells (never the real
+﻿# p3-shots.ps1 (card P3, findings-pass-3 items 1, 7, 8, 12, 16, 17) - before/after pictures from the test fixture shells (never the real
 # irdash, never a window): REVIEW's main screen with Peter's real Lime Rock race review (dash\data\review, read only; a made-up progress
 # whose corner trend has one session, the case that repeated the card), the LAPS screen on a lap iRacing gave no time, PROGRESS, RIG's
 # AC screen (the COMFORT setting), HOME inside the race hour, RACES (ALL picked, one race on YouTube).

@@ -1,4 +1,4 @@
-# guide-lint-test.ps1 - offline, a second: every key the guide names exists (S1/I13, findings-next.md). Peter reads docs\USER-GUIDE.md
+﻿# guide-lint-test.ps1 - offline, a second: every key the guide names exists (S1/I13, findings-next.md). Peter reads docs\USER-GUIDE.md
 # with the deck in front of him; a key the guide names that the deck does not have is a press he cannot make (the AC line once said
 # "change it on the AC screen" for a control that had moved).
 #   Reads the key tables of the deck part of the guide (from the top to "## The top screen"; the paragraphs under a table name top-screen

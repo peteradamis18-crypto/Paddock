@@ -1,4 +1,4 @@
-# p2-shots.ps1 (card P2, findings-live-2) - before/after pictures of HOME, RACES, REVIEW and RIG with real-data shapes, from the test
+﻿# p2-shots.ps1 (card P2, findings-live-2) - before/after pictures of HOME, RACES, REVIEW and RIG with real-data shapes, from the test
 # fixture shells (never the real irdash, never a window). The data is what Peter's library holds tonight: an abandoned restart (laps 1, no
 # lap time, filed last), a session with 0 laps, a practice, a race whose only timed lap is not clean, a one-lap drive in REVIEW, a long mic.
 #   powershell -ExecutionPolicy Bypass -File tests\tools\p2-shots.ps1 -Tag after
