@@ -77,7 +77,7 @@ foreach ($f in 'build-irdeck.ps1', 'deck-intro\install.ps1', 'tests\deck-speed-t
   Check "$f still reads the line with patterns this test covers ($($ms -join ', '))" ($ms.Count -gt 0 -and @($ms | Where-Object { $p = $_; -not ($cases | Where-Object { $_.re -eq $p }) }).Count -eq 0)
 }
 $inst = [IO.File]::ReadAllText((Join-Path $root 'deck-intro\install.ps1'))
-Check 'install.ps1 also refuses on the shared busy rule (Get-RigBusy from tests\guard.ps1), not only telemetry=on' ($inst -match "\. \(Join-Path \(Split-Path -Parent \`$here\) 'tests\\guard\.ps1'\)" -and $inst -match '\$busy = Get-RigBusy' -and $inst -match 'if \(\$busy\)')
+Check 'install.ps1 also refuses on the shared busy rule (Get-RigBusy from tests\guard.ps1), not only telemetry=on' ($inst -match "\. \(Join-Path \(Split-Path -Parent \`$here\) 'tests\\guard\.ps1'\)" -and $inst -match '\$busy = (if \(\$Stage\) \{ \$null \} else \{ )?Get-RigBusy' -and $inst -match 'if \(\$busy\)')
 
 Section '5. the real irdeck-cli prints the new line'
 $null = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'build-irdeck.ps1') -NoDeploy 2>&1
