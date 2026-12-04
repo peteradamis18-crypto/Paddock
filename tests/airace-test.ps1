@@ -83,7 +83,7 @@ Section '8. W8-D: START goes on from the practice car to the race car (airace ch
 $env:PADDOCK_TEST = '1'; $env:PADDOCK_KEYMSG_OFF = '1'
 function Chain { $o = & $assemblyPath airace chain --fake @args 2>&1 | ForEach-Object { "$_" }; [pscustomobject]@{ rc = $LASTEXITCODE; out = ($o -join "`n") } }
 $r = Chain '1:practice,2:qualify,3:race' 1 0
-Check 'practice, qualify, race from practice: 2 skips (SKIPPING 1/2, 2/2), then the race car' ($r.rc -eq 0 -and $r.out -match '2 skips, then the race car' -and $r.out -match 'phase skipping, says To the race' -and $r.out -match 'SKIPPING 1/2' -and $r.out -match 'SKIPPING 2/2' -and $r.out -notmatch 'SKIPPING 3/' -and $r.out -match 'phase joining, then done in the race car')
+Check 'practice, qualify, race from practice: 2 skips (SKIPPING 1/2, 2/2), then the race car' ($r.rc -eq 0 -and $r.out -match '2 skips, then the race car' -and $r.out -match 'phase skipping, says Skipping' -and $r.out -match 'SKIPPING 1/2' -and $r.out -match 'SKIPPING 2/2' -and $r.out -notmatch 'SKIPPING 3/' -and $r.out -match 'phase joining, then done in the race car')
 $r = Chain '1:practice,2:qualify,3:race' 1 1
 Check 'PRACTICE FIRST on (practice=1): no chain, START stays in practice (phase done there)' ($r.rc -eq 0 -and $r.out -match 'PRACTICE FIRST: stays in practice' -and $r.out -match 'phase done in this car' -and $r.out -notmatch 'TO THE RACE')
 $r = Chain '1:practice,2:qualify,3:race' 2 0

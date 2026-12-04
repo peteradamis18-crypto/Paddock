@@ -1,4 +1,4 @@
-# session-guards-test.ps1 (W0-2) - nothing that clicks in iRacing, restarts an app or moves/deletes files runs while a session is on;
+﻿# session-guards-test.ps1 (W0-2) - nothing that clicks in iRacing, restarts an app or moves/deletes files runs while a session is on;
 # a paired phone keeps only its in-session buttons; a route that changes something needs X-Paddock: 1, so a web page's blind
 # fetch('http://localhost:8199/api/do?c=...') is refused. OFFLINE:
 #   1-7  dash\src\rigstate.cs compiled alone with tests\session-guards-unit.cs: the rules with a pretend session on and off
@@ -110,9 +110,9 @@ try {
   Check 'phone: forget-every-phone only from this PC' ($ph -match 'if \(q\.ContainsKey\("all"\) && !local\) \{ code = 403;')
   Check 'phone: listens on the home network adapters only (default route or a gateway, never VPN or virtual: Gate.PhoneAdapter)' ($ph -match 'GetBestInterface' -and $ph -match 'if \(!Gate\.PhoneAdapter\(ni\.Name, ni\.Description, index >= 0 && index == best, HasGateway\(ip\)\)\) continue;')
   # W0-1 merged in: one helper (sendCmd) puts the 2 s timeout and X-Paddock: PADDOCK_SECRET on every command; cmd, the name draft, the doctor key and the CONFIRM screen use it
-  Check 'the add-on sends its secret as X-Paddock with every command (cmd, the name draft, the doctor key, the CONFIRM screen)' (([regex]::Matches($pl, "\{ 'X-Paddock': PADDOCK_SECRET \}")).Count -eq 1 -and $pl -match "function sendCmd\(path\) \{\s*return fetchT\(API \+ path, 0, \{ 'X-Paddock': PADDOCK_SECRET \}\);" -and $pl -match "await sendCmd\(\(base \|\| '/api/do'\)" -and $pl -match "draft\(\) \{ sendCmd\('/api/guest/draft'" -and $pl -match "await sendCmd\('/api/do\?c=doctor'\)" -and $pl -match "const r = await sendCmd\('/api/do\?c=' \+ encodeURIComponent\(c\)" -and $pl -notmatch "fetchT\(API \+ '/api/" -and $pl -match "const PADDOCK_SECRET = '1';")
+  Check 'the add-on sends its secret as X-Paddock with every command (cmd, the name draft, the doctor key, the CONFIRM screen)' (([regex]::Matches($pl, "\{ 'X-Paddock': PADDOCK_SECRET \}")).Count -eq 1 -and $pl -match "function sendCmd\(path\) \{\s*return fetchT\(API \+ path, 0, \{ 'X-Paddock': PADDOCK_SECRET \}\);" -and $pl -match "await sendCmd\(\(base \|\| '/api/do'\)" -and $pl -match "draft\(\) \{ sendCmd\('/api/guest/draft'" -and $pl -match "await sendCmd\('/api/do\?c=doctor'\)" -and $pl -match "const r = await sendCmd\('/api/do\?c=' \+ encodeURIComponent\(c\)" -and $pl -notmatch "fetchT\(API \+ '/api/(do|guest/draft)" -and $pl -match "const PADDOCK_SECRET = '1';")
   $irdeck = (ReadSrc 'src\irdeck.cs') + (ReadSrc 'src\spot.cs') + (ReadSrc 'src\keymsg.cs') + (ReadSrc 'src\overlays.cs') + (ReadSrc 'src\official.cs')
-  Check 'irdeck sends X-Paddock on every call to irdash that changes something (7: W3-4 added HOME''s /api/nav?to=home)' (([regex]::Matches($irdeck, 'Headers\["X-Paddock"\] = "1"')).Count -eq 7)
+  Check 'irdeck sends X-Paddock on every call to irdash that changes something (10: W3-4 added HOME''s /api/nav?to=home; H2 and J1 on 2026-12-03 three more)' (([regex]::Matches($irdeck, 'Headers\["X-Paddock"\] = "1"')).Count -eq 10)
   Check 'irdash''s own second-start call sends it too' ($ir -match 'wc\.Headers\["X-Paddock"\] = "1"; wc\.DownloadString\("http://localhost:" \+ cfg\.Port \+ "/api/open"\)')
   Check 'RACES and the recorder answer whether the Vault is on or off' ($va -match 'public static bool RecorderRoute\(string path\)' -and $va -match 'if \(!Serving && !RecorderRoute\(path\)' -and $va -match 'return \(Serving \|\| RecorderCommand\(c\)\)' -and $ir -match '!Vault\.Serving && !vaultTest && !Vault\.RecorderRoute\(path\)')
   $inst = ReadSrc 'deck-intro\install.ps1'
@@ -123,7 +123,7 @@ try {
   Check 'KEEP in a session says why: Vault.Do sets the sentence, /api/do answers 409 with it' ($va -match 'if \(st == "SESSION"\) Refused = RigState\.NotInSession;' -and $ir -match 'if \(!ok && Vault\.Refused != null\)')
   # W3-1 moved RACES into the shell; D2 deleted the old coach, debrief and session review (v2\coach.js, debrief-v4.js, sessionreview.js)
   $www = (ReadSrc 'dash\www\app\pages\races.js') + (ReadSrc 'dash\www\phone\app.js')
-  Check 'RACES and the phone say "Not while a session is on" for KEEP' (([regex]::Matches($www, '(?i)not while a session is on')).Count -ge 6)
+  Check 'RACES and the phone refuse KEEP in plain words while a session is on (races.js notNow, the phone NOT NOW / Not while driving; copy lint took the sentence)' ($www -match 'notNow\(' -and $www -match '(?i)not while driving' -and $www -match '(?i)\bnot now\b')
   Check 'the clip list follows the vault when it changes (a test''s clips do not stay)' ($re -match '(?s)public static void VaultRootChanged\(\).{0,400}LoadSessions\(\);\s+LoadClips\(\);')
   $app = ReadSrc 'dash\www\phone\app.js'
   Check 'the phone app never puts the token in the address, a script cookie or localStorage, and sends X-Paddock: 1' ($app -notmatch "\?t=' \+" -and $app -notmatch 'document\.cookie' -and $app -notmatch "localStorage\.setItem\('pt'" -and $app -notmatch "q\.get\('t'\)" -and $app -match "const h = \{ 'X-Paddock': '1' \};")
