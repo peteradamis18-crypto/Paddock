@@ -361,3 +361,10 @@ friends-live, replay part 1, phone-test and a scripted RESTART.
 Chromes), not a name drift: TdLookup looks for the Edit named "Search" once and gives up. Card for wave 5: wait up to 6 s for
 the box (re-scan every 300 ms) before saying "iRacing's search box didn't appear", and the same patience in EnsurePanel.
 mydrive-test and friends-live-test rerun once the current batch ends.
+
+22:35 Finder pass 3 (polish/findings-pass-3.md, 17 items): the worst is that REVIEW, the deck's REVIEW screen and RIG's LAST
+RACE open on the abandoned 20:54 restart (review.cs Last()); the countdown landed on the wrong key and reads as a clock; the
+deck's RACES keys say VIRGINIA five times; L14 beside L18; the relative mixes rates into the LAST column; EXIT is red like SHUT
+DOWN; gold means five things on the deck. Wave 5 carded (PLAN section 10: R8 race, P3 pages and the engine's "last", D5 deck
+with the Test Drive search patience) and three builders started 22:38. The finder's plain-words list of what landed tonight is
+in that file's section 4.
