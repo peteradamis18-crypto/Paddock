@@ -11,7 +11,7 @@ function Check($what, $ok) { if ($ok) { $script:pass++; "  ok    $what" } else {
 try {
   '0. build'
   $out = & $csc /nologo /target:exe "/out:$tmp\cuts-main.exe" /r:System.dll /r:System.Core.dll /r:System.Web.Extensions.dll `
-    (Join-Path $root 'dash\src\cuts.cs') (Join-Path $root 'dash\src\proc.cs') (Join-Path $PSScriptRoot 'cuts-main.cs') 2>&1
+    (Join-Path $root 'dash\src\cuts.cs') (Join-Path $root 'dash\src\proc.cs') (Join-Path $root 'dash\src\timefmt.cs') (Join-Path $PSScriptRoot 'cuts-main.cs') 2>&1
   Check 'cuts.cs compiles on its own (C# 5, Windows csc)' ((Test-Path "$tmp\cuts-main.exe") -and -not ($out | Where-Object { $_ -match 'error' }))
   if (Test-Path "$tmp\cuts-main.exe") {
     Assert-RigFree -Where 'cuts rules'

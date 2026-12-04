@@ -861,7 +861,8 @@ namespace IRDash
             }
         }
 
-        static string Fmt(double s) { return s < 60 ? Math.Round(s).ToString("0") + " s" : (int)(s / 60) + " min " + Math.Round(s % 60).ToString("0") + " s"; }
+        // a wait in words (not a timing figure): rounded to whole seconds FIRST so 119.6 is "2 min 0 s", never "1 min 60 s"
+        static string Fmt(double s) { long t = (long)Math.Round(s); return t < 60 ? t + " s" : (t / 60) + " min " + (t % 60) + " s"; }
 
         // newest value of each event (read again only when the file changes: the screens ask every 1.5 s)
         static string latestKey; static Dictionary<string, KeyValuePair<string, double>> latestCache = new Dictionary<string, KeyValuePair<string, double>>();

@@ -45,7 +45,7 @@ function fmt(row, v) {
   if (row.fmt) return row.fmt(v);
   const u = row.unit || '';
   if (row.key === 'gear' || row.kind === 'step') return v < -0.5 ? 'R' : Math.round(v) === 0 ? 'N' : String(Math.round(v));
-  if (u === 's') return (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(3);
+  if (u === 's') return window.Fmt.gap(v);        // the one timing formatter (lib/format.js)
   if (u === 'deg') return (v < 0 ? '−' : '') + Math.abs(Math.round(v));
   return String(Math.round(v));
 }
