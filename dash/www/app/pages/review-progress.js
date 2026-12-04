@@ -16,10 +16,10 @@ const W = 880, H = 190, PADL = 150, PADR = 36, PADT = 14, PADB = 44;   // the do
 // ---------------------------------------------------------------- pure helpers (the test imports them)
 // a date from ms or text; NaN when it is neither
 const ms = d => (num(d) ? d : Date.parse(d));
-// "6 Nov" (New York, as Fmt.when: his clock)
+// "6 Nov" (Fmt's one clock: the PC's zone)
 export function dayLabel(d) {
   const t = ms(d); if (!num(t)) return '';
-  return new Date(t).toLocaleDateString('en-GB', { timeZone: 'America/New_York', day: 'numeric', month: 'short' });
+  return window.Fmt.date(t);
 }
 // 93.832 -> 1:33.832 (Fmt when it is there)
 const lap = s => (window.Fmt ? window.Fmt.lap(s) : String(s));
@@ -138,7 +138,7 @@ function draw(p, opts) {
     // BEST 1:35.106 · −0.798 · SINCE 6 NOV (the change in thousandths, green when quicker)
     h += '<div class="rp-side">' +
       '<p class="rp-sum">' + pair('BEST', lap(last.best)) + '<span class="chg ' + (diff < -0.0005 ? 'gain' : diff > 0.0005 ? 'loss' : 'flat') + '">' +
-      esc(diff < -0.0005 ? '−' + Math.abs(diff).toFixed(3) : diff > 0.0005 ? '+' + diff.toFixed(3) : '0.000') + '</span>' + pair('SINCE', dayLabel(first.date).toUpperCase()) + '</p><div class="rp-trend">';
+      esc(window.Fmt.gap(diff)) + '</span> ' + pair('SINCE', dayLabel(first.date).toUpperCase()) + '</p><div class="rp-trend">';
     const row = (t, dir) => '<p class="trend ' + dir + '"><span class="cn">' + esc(t.name) + '</span> <span class="nums">' + esc(t.nums) + '</span></p>';
     if (tr.length) h += '<p class="rp-lbl">TIME LOST</p>';
     if (tr.some(t => t.n >= 2)) h += tr.map(t => row(t, t.dir)).join('');

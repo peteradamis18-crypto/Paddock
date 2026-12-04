@@ -300,9 +300,10 @@ namespace IRDash
 
         static string DeltaText(bool ok, int dms)
         {
-            return ok ? ((dms < 0 ? "−" : "+") + Math.Min(9.999, Math.Abs(dms) / 1000.0).ToString("0.000", CultureInfo.InvariantCulture)) : "–.–––";
+            // the one formatter (timefmt.cs), held to ±9.999 so the number keeps its width; level is 0.000, never -0.000
+            return ok ? TimeFmt.Gap(Math.Max(-9.999, Math.Min(9.999, dms / 1000.0))) : "–.–––";
         }
-        static string PredText(int pms) { return pms != int.MaxValue ? Lap(pms / 1000.0) : ""; }
+        static string PredText(int pms) { return pms != int.MaxValue ? TimeFmt.Time(pms / 1000.0) : ""; }
 
         // A picture of the bar for the tests (tests\shots): the same drawing code, on a bitmap in memory. No window is made or shown,
         // so it is safe while the sim runs. ai: 0 PB, 1 BEST, 2 OPTIMAL, 3 SESSION.
@@ -420,12 +421,6 @@ namespace IRDash
             foreach (IDisposable d in gone) if (d != null) d.Dispose();
             fBig = fMid = fSmall = null; centre = left = right = null; brCard = brTrack = brGreen = brRed = brInk = brMute = brMute2 = brPill = null;
             penEdge = penTick = penCentre = penPill = null; cardPath = pillPath = null;
-        }
-
-        static string Lap(double t)
-        {
-            int m = (int)(t / 60); double s = t - m * 60;
-            return (m > 0 ? m.ToString(CultureInfo.InvariantCulture) + ":" + (s < 10 ? "0" : "") : "") + s.ToString("0.000", CultureInfo.InvariantCulture);
         }
 
         static GraphicsPath Round(RectangleF r, float rad)

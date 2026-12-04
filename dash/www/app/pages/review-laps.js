@@ -424,7 +424,7 @@ const P = {
     const head2 = '<tr>' + keys.map(() => hasRef ? '<th class="num">THIS</th><th class="num">REF</th><th class="num">±</th>' : '<th class="num">THIS</th>').join('') + '</tr>';
     const body = P.rows.map(r => '<tr data-n="' + r.n + '"><td class="cn">' + esc(r.label) + (r.detected ? ' <span class="det">DETECTED</span>' : '') + '</td>' +
       keys.map(k => {
-        const a = r.lap[k], b = r.ref[k], df = diff(k, a, b), plain = k === 'time' ? v => num(v) ? v.toFixed(3) : Fmt().none : v => num(v) ? String(Math.round(v)) : Fmt().none;
+        const a = r.lap[k], b = r.ref[k], df = diff(k, a, b), plain = k === 'time' ? v => Fmt().time(v) : v => num(v) ? String(Math.round(v)) : Fmt().none;
         return '<td class="num">' + plain(a) + '</td>' + (hasRef ? '<td class="num ref">' + plain(b) + '</td><td class="num d ' + df.cls + '">' + fd(k, df.d) + '</td>' : '');
       }).join('') + '</tr>').join('');
     t.innerHTML = '<thead>' + head1 + head2 + '</thead><tbody>' + (body || '<tr><td colspan="13" class="none">NO CORNER MAP</td></tr>') + '</tbody>';

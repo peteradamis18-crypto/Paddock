@@ -18,9 +18,9 @@ const MY = { name: 'PETER', team: '', number: '4' };   // the number and team co
 
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const isN = x => typeof x === 'number' && isFinite(x);
-  function fmt(t) { if (!isN(t)) return '–'; const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(3); }
-  function fmtS(t) { if (!isN(t)) return '–'; if (t < 60) return t.toFixed(3); const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(3); }
-  function sgn(x, d) { d = d == null ? 3 : d; const s = Math.abs(x).toFixed(d); return (parseFloat(s) === 0 ? '±' : x > 0 ? '+' : '−') + s; }
+  const fmt = t => Fmt.lap(t);       // the one timing formatter (../app/lib/format.js): 1:19.549
+  const fmtS = t => Fmt.time(t);     // a sector: 23.412, 1:02.345
+  const sgn = x => Fmt.gap(x);       // +0.388, −0.026, level 0.000 (thousandths everywhere)
   function svg(tag, a, inner) { return '<' + tag + ' ' + Object.keys(a).map(k => k + '="' + a[k] + '"').join(' ') + (inner == null ? '/>' : '>' + inner + '</' + tag + '>'); }
 
   // ---------- what the screen shows, worked out from the lap list ----------

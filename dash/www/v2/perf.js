@@ -9,17 +9,16 @@ const PF = {
   d: null, check: null, sig: '', checkSig: '', track: null, car: null, field: null, pts: [], marks: [], hover: null, geo: null, corners: -1, sel: null, selData: null,
 };
 
-// New York time, 12-hour, same style as HOME (were en-GB 24-hour in the PC's own zone).
-const pfNy = (ts, o) => new Date(ts).toLocaleDateString('en-US', Object.assign({}, o, { timeZone: 'America/New_York' }));
-const pfDay = ts => pfNy(ts, { weekday: 'short' }) + ' ' + pfNy(ts, { day: 'numeric' }) + ' ' + pfNy(ts, { month: 'short' });
+// Fmt's one clock (app/lib/format.js): the PC's zone, as HOME and the shell's header.
+const pfDay = ts => Fmt.date(ts, true);
 // Peter reads plain words: iRacing's raw setting names, "settled" and "Ask Claude" are the developer's words. (The wording is made in perf.cs;
 // the next irdash build should say it there. Until then this rewrites it on the way to the screen.)
 const pfPlain = s => String(s == null ? '' : s).replace(/DriverHands/g, 'Driver hands').replace(/SteeringWheel/g, 'Steering wheel').replace(/\(settled: /g, '(usual: ').replace(/the settled setup/gi, 'the usual setup').replace(/Ask Claude to put them back\./, 'They can be put back.').replace(/Ask Claude to check iRacing's graphics\./, 'It can be checked.');
-const pfClock = ts => new Date(ts).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' });
+const pfClock = ts => Fmt.timeOfDay(ts);
 const pfFieldClass = f => f <= 1.5 ? 0 : f <= 8 ? 1 : f <= 20 ? 2 : 3;
 const pfFieldWord = c => ['Driving alone', 'A few cars', 'A normal grid', 'A big field'][c];
 const pfTypeTxt = t => /offline testing/i.test(t || '') ? 'Test' : /open qualify/i.test(t || '') ? 'Qualify' : (t || '');
-const pfSecs = s => s < 90 ? Math.round(s) + ' s' : s < 3600 ? Math.round(s / 60) + ' min' : Math.floor(s / 3600) + ' h ' + String(Math.round((s % 3600) / 60)).padStart(2, '0') + ' min';
+const pfSecs = s => Fmt.dur(s);      // 45 s, 12 min, 1 h 02 (../app/lib/format.js: minutes rounded once, so never "1 h 60")
 const pfR = v => Math.round(v);
 
 /* ---------------- loading ---------------- */
@@ -218,7 +217,7 @@ function pfDraw() {
   g.textAlign = 'left'; g.fillText('fps', 4, T0 - 18);
   // x labels: the first session of each new day
   g.textAlign = 'center'; let lastLabelX = -999, prevDay = '';
-  pts.forEach((s, i) => { const day = new Date(s.ts).toDateString(); if (day !== prevDay) { prevDay = day; const x = X(i); if (x - lastLabelX > 74) { g.fillStyle = PF.MUTE; g.fillText(new Date(s.ts).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }), x, h - 12); lastLabelX = x; } } });
+  pts.forEach((s, i) => { const day = new Date(s.ts).toDateString(); if (day !== prevDay) { prevDay = day; const x = X(i); if (x - lastLabelX > 74) { g.fillStyle = PF.MUTE; g.fillText(Fmt.date(s.ts), x, h - 12); lastLabelX = x; } } });
   // change markers: between the sessions either side of them
   PF.marks = [];
   const eps = PF.d.changes.slice().sort((a, b) => a.ts - b.ts); let row = 0;

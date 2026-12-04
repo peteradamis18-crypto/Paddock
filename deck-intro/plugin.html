@@ -708,7 +708,7 @@ const MyDrive = new class extends Screen {
   // a list, one key per item: RECENT, FAVOURITES, CARS (by class), TRACKS, a track's LAYOUTS. BACK returns to the AI RACE keys.
   buildPicker(R, add) {
     const lists = this.lists || { recent: [], cars: [], tracks: [] };
-    add(0, 0, 1, 1, 'BACK', '', 'home', null, 'grey');
+    add(0, 0, 1, 1, 'BACK', 'AI RACE', 'home', null, 'grey');
     if (this.pickPage !== 'layouts') {
       add(1, 0, 1, 1, 'RECENT', '', 'picktab', 'recent', this.pickPage === 'recent' ? 'sel' : '');
       add(2, 0, 1, 1, 'CARS', '', 'picktab', 'cars', this.pickPage === 'cars' ? 'sel' : '');
@@ -1436,7 +1436,7 @@ const Races = new class extends Screen {
       this.undo = null; this.relayout();
       const ans = await this.doCmd('raceundo', u.batch);
       if (ans.ok) for (const id of u.ids) this.hidden.delete(id);
-      this.say(this.words(ans, ans.ok ? 'BACK' : 'TOO LATE TO UNDO'), ans.ok ? 'go' : 'amber');
+      this.say(this.words(ans, ans.ok ? 'RESTORED' : 'TOO LATE TO UNDO'), ans.ok ? 'go' : 'amber');
       this.relayout(); await this.after(); return;
     }
     // W1-6 TALK OVER IT: the race plays on the middle screen and the microphone records; STOP ends it and Paddock mixes by itself

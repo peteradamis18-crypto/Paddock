@@ -74,7 +74,7 @@ ok 'build.ps1 compiles ibtfile.cs and lapstore.cs' ((Get-Content (Join-Path $roo
 $js = @{}; foreach ($n in 'sessions.js', 'races.js', 'home.js', 'coach.js') { $p = if ($n -eq 'races.js') { Join-Path $root 'dash\www\app\pages\races.js' } else { Join-Path $www $n }; $js[$n] = [IO.File]::ReadAllText($p) }   # W3-1: RACES moved into the shell
 $sums = @(); foreach ($n in $js.Keys) { foreach ($m in [regex]::Matches($js[$n], '[^\r\n]*Math\.min\([^)]*\.time[^\r\n]*')) { $sums += "$n : $($m.Value.Trim())" } }
 ok 'no page computes a best lap itself (Math.min over lap times in sessions/races/home/coach.js)' ($sums.Count -eq 0) ($sums -join ' | ')
-ok 'races.js says "no clean lap" when nothing counted' ($js['races.js'] -match "'no clean lap'")
+ok 'races.js says BEST and the no-value mark when nothing counted (V2: a label, not a sentence)' ($js['races.js'].Contains("'<span class=""lbl"">Best</span><span class=""best none"">' + Fmt.none") -and $js['races.js'] -match 'if \(!\(r\.best > 0\)\)')
 
 "`n$($script:pass) ok, $($script:fail) FAIL"
 if ($script:fail -gt 0) { exit 1 }

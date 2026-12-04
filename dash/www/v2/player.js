@@ -12,7 +12,7 @@ const SRC = Q.get('src') || '/api/library/video?id=' + encodeURIComponent(ID) + 
 const SILENT_DB = -50, SILENT_MS = 5000;
 const $ = id => document.getElementById(id);
 const send = (url, opts) => (window.data && data.fetch ? data.fetch : fetch)(url, Object.assign({ cache: 'no-store' }, opts || {}));
-const mmss = s => { s = Math.max(0, Math.floor(s)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60; return (h ? h + ':' + (m < 10 ? '0' : '') : '') + m + ':' + (x < 10 ? '0' : '') + x; };
+const mmss = s => Fmt.clock(Math.max(0, s || 0));      // 2:41, 1:02:33, cut (../app/lib/format.js)
 
 const P = {
   stream: null, rec: null, chunks: [], t0: 0, t1: 0, c1: 0, stall: 0, waitAt: 0, mic: '', silent: false, quietSince: 0, talking: false, stopping: false,

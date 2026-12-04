@@ -32,22 +32,19 @@ export function cornerName(c) {
 }
 // seconds lost, in thousandths (the label says TIME LOST, so no unit): 0.31 -> "0.310"
 export function secs(x) { return num(x) ? (Math.round(Math.abs(x) * 1000) / 1000).toFixed(3) : ''; }
+// a race pace in thousandths (1000x F1: one decimal is not how racing is): 94.1 -> "1:34.100"; none -> ''
+export function lap1(s) { return num(s) && s > 0 ? window.Fmt.lap(s) : ''; }
 // local day, as the shell's header writes it: "Thu 13 Nov" (long) or "6 Nov" (short)
 export function day(ms, long) {
   if (!num(ms)) return '';
-  const d = new Date(ms);
-  return long ? d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '')
-    : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  return window.Fmt.date(ms, long);
 }
-// the top line's result, one line everywhere (Fmt.result, decision 12): [{t:'P4',k:'p'},{t:'/19',k:'of'},{t:'▲3',k:'gain'},...]
+// the top line's result, one line everywhere (Fmt.result, decision 12; RACES draws the same parts): P4 /19 ▲3 3x iR +41 as
+// [{k:'pos',t:'P4'},{k:'of',t:'/19'},{k:'up',t:'▲3'},{k:'inc',t:'3x'},{k:'ir',cls:'up',t:'iR +41'}]. review.cs: irating is the change.
 export function resultParts(r, F) {
   if (!r || !(r.finish > 0)) return [];
   F = F || window.Fmt;
-  const x = { finish: r.finish, field: r.field, start: r.start, inc: r.inc, irating: r.irating };
-  const p = F && F.result ? F.result(x) : null;
-  if (Array.isArray(p)) return p;
-  if (typeof p === 'string' && p) return [{ t: p, k: 'p' }];
-  return [{ t: 'P' + r.finish, k: 'p' }].concat(r.field > 0 ? [{ t: '/' + r.field, k: 'of' }] : []);
+  return F.result({ finish: r.finish, field: r.field, start: r.start, inc: r.inc, ir: r.irating });
 }
 // which lap the card is measured against, as a label and numbers: "VS LAP 7 · 1:34.424", "VS BEST HERE · 6 NOV · TRACK 88° · 11 GAL FUEL"
 export function refLine(ref, F) {
@@ -198,7 +195,7 @@ const R = {
     box.innerHTML =
       '<header class="rv-top"><div class="what"><span class="trk">' + esc(s.track) + '</span>' + (s.config ? '<span class="cfg">' + esc(String(s.config).toUpperCase()) + '</span>' : '') +
       '<span class="sub">' + esc([s.car, F.sessionName(s.type), day(s.date, true)].filter(Boolean).join(DOT)) + '</span></div>' +
-      (res.length ? '<div class="res">' + res.map(x => '<span class="r-' + esc(x.k) + '">' + esc(x.t) + '</span>').join('') + '</div>' : '') + '</header>' +
+      (res.length ? '<div class="res">' + res.map(x => '<span class="r-' + esc(x.k) + (x.cls ? ' ' + esc(x.cls) : '') + '">' + esc(x.t) + '</span>').join('') + '</div>' : '') + '</header>' +
       '<div class="rv-main"><section class="rv-map" aria-label="Track map"><div class="map-host"></div>' + R.mapKey(j, noLap) + '</section>' +
       '<section class="rv-right">' + (noLap ? R.noLap() : race ? R.story(race, s.result) : R.cardsHtml(cards, j)) + '</section></div>' +
       (noLap ? '' :
@@ -346,7 +343,7 @@ const R = {
     const at = +b.dataset.at || 0, src = '/vault/video?id=' + encodeURIComponent(b.dataset.clip) + '#t=' + at.toFixed(2);
     const w = document.createElement('div'); w.className = 'rv-watch';
     w.innerHTML = '<div class="w-cap">' + esc(b.dataset.what || '') + '</div><video muted playsinline preload="auto"></video>' +
-      '<div class="w-acts"><button type="button" class="btn replay">Replay</button><button type="button" class="btn close">Close</button></div>';
+      '<div class="w-acts"><button type="button" class="btn replay">Replay</button><button type="button" class="btn close">Back</button></div>';
     R.el.querySelector('.rv').appendChild(w);
     const v = w.querySelector('video');
     const play = () => { try { v.currentTime = at; } catch (e) { } const p = v.play(); if (p && p.catch) p.catch(() => { }); };

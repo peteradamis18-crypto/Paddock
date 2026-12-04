@@ -31,8 +31,8 @@ const Guest = {
       el.innerHTML = '<label>Podium</label><div class="pods">' + place(top[1], 1) + place(top[0], 0) + place(top[2], 2) + '</div>';
     } else {
       const title = ev.kind === 'record' ? 'New track record' : 'Personal best';
-      const sub = ev.kind === 'record' ? (ev.beat ? 'Beat ' + h(ev.beat) + ' by ' + (+ev.by).toFixed(3) + ' s' : ev.by > 0 ? '−' + (+ev.by).toFixed(3) + ' s' : 'First entry')
-                                       : '−' + (+ev.by).toFixed(3) + ' s';
+      const sub = ev.kind === 'record' ? (ev.beat ? 'Beat ' + h(ev.beat) + ' by ' + Fmt.time(+ev.by) + ' s' : ev.by > 0 ? Fmt.gap(-ev.by) + ' s' : 'First entry')
+                                       : Fmt.gap(-Math.abs(+ev.by)) + ' s';
       el.innerHTML = '<div class="sweep"></div><label>' + title + '</label><b>' + h(ev.name) + '</b><span>' + fmtLap(ev.time) + '</span><small>' + h(ev.car) + ' · ' + h(ev.track) + ' &nbsp;·&nbsp; ' + sub + '</small>';
     }
     document.body.appendChild(el);
@@ -122,11 +122,7 @@ const Guest = {
     return name;
   },
 
-  fmtTenths(t) {
-    if (!isNum(t) || t < 0) return '–';
-    const m = Math.floor(t / 60), s = t - m * 60, body = s.toFixed(1);
-    return m > 0 ? m + ':' + (s < 10 ? '0' : '') + body : body;
-  },
+  fmtTenths(t) { return Fmt.lapClock(t); },     // the running lap clock: tenths, cut (../app/lib/format.js)
 
   frame() {
     // send each new clean lap while friends mode is on

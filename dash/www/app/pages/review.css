@@ -14,12 +14,14 @@
 .rv .rv-top .cfg { font-size: var(--t-body); letter-spacing: var(--track); color: var(--ink-3); }
 .rv .rv-top .sub { font-size: var(--t-body); color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; }
 .rv .rv-top .res { flex: none; display: flex; align-items: baseline; gap: 16px; font-size: var(--t-banner); line-height: 1.2; white-space: nowrap; }
-.rv .res .r-p { font-weight: 600; color: var(--ink); }
+/* Fmt.result's parts, coloured as RACES colours them: pos ink, of ink-2, up / down gain / loss, same ink-3, inc ink-2, iR by its sign */
+.rv .res .r-pos { font-weight: 600; color: var(--ink); }
 .rv .res .r-of { margin-left: -12px; color: var(--ink-2); }
-.rv .res .r-gain { color: var(--gain); }
-.rv .res .r-loss { color: var(--loss); }
-.rv .res .r-held { color: var(--ink-3); }
-.rv .res .r-inc, .rv .res .r-ir { font-size: var(--t-read); color: var(--ink-2); }
+.rv .res .r-up, .rv .res .r-ir.up { color: var(--gain); }
+.rv .res .r-down, .rv .res .r-ir.down { color: var(--loss); }
+.rv .res .r-same { color: var(--ink-3); }
+.rv .res .r-inc, .rv .res .r-ir { font-size: var(--t-read); }
+.rv .res .r-inc, .rv .res .r-ir:not(.up):not(.down) { color: var(--ink-2); }
 
 /* the map left (top-left, so its key fits under it), the cards right */
 .rv .rv-main { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 48px; }

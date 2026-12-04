@@ -78,7 +78,7 @@ static class SpotUnit
         pct = spot + 0.2; Drive(c, ref pct, 40, 1.0, true);
         Frame(c, spot, 40);
         pct = spot; d = Drive(c, ref pct, 32, 12.0, true);            // 7.5 s
-        Check("a faster try is best yet", d.Count == 1 && d[0].NewBest && d[0].N == 3 && Math.Abs(d[0].Seconds - 7.5) < 0.03 && SpotCore.Say(d[0]).Contains("best yet (-0.5"));
+        Check("a faster try is best yet", d.Count == 1 && d[0].NewBest && d[0].N == 3 && Math.Abs(d[0].Seconds - 7.5) < 0.03 && SpotCore.Say(d[0]).Contains("best yet (−0.5"));   // the real minus sign (timefmt.cs)
 
         // ---- a jump that is NOT a reset to the spot starts nothing ----
         int starts = c.Starts;

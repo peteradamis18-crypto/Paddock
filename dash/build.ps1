@@ -24,6 +24,7 @@ $src += @("$d\src\nightlyrules.cs", "$d\src\nightly.cs")   # W5-4: the nightly s
 $src += @("$d\src\review.cs", "$d\src\placerule.cs")   # W4-1: the Review engine behind one API (/api/review, traces, corners, progress)
 $src += @("$d\src\quietpc.cs")   # W5-2: Quiet PC (Windows Update, search and OneDrive paused while a session is on)
 $src += @("$d\src\rigapps.cs")   # G1: SimHub (+ its DF-8 flag profile), Simucube Tuner and the ButtKicker app in health and Rig Doctor
+$src += @("$d\src\timefmt.cs")   # 1000x F1: the one lap / gap / clock formatter (same rules as www\app\lib\format.js)
 & $csc /nologo /target:winexe /optimize+ /platform:anycpu "/out:$tmp\irdash.exe" `
   /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Management.dll /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.Security.dll `
   @src
