@@ -433,3 +433,9 @@ from ten minutes before his official race the gold button and the OFFICIAL key l
 SOUND and MORE tidied, OFFICIAL over 7:20 from ten minutes before his race and QUIT over 4:55 in a Test Drive, FAILED over the
 reason on START and AI RACE when the AI race start backs out; add-on 1.13.0, ofrace in official.cs). Its tests run on main now;
 R9 and P4 still building; then the deploy with the add-on 1.13.0 first and the deck pages after.
+
+00:50 R9 merged (9db59cd: the leader's lap cell right, the penalty chip at alarm size, TOW / OUT in zone D with
+PlayerCarTowTime in the race set (36 channels), the single-class map without piled numbers, +/- after the flag, QUAL in the grid
+relative). Its tests run on main; P4 (pages and perf) is the last of wave 6; the deploy follows it (irdash, add-on 1.13.0, the deck
+pages). Note from R9: OUT · LAP n shows live only while iRacing still has him on track (the shell hides the race screen 5 s after
+he leaves the car); keeping it up longer is a shell/statebuilder change for a later card.
