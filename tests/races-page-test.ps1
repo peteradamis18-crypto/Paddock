@@ -78,8 +78,8 @@ $run = @'
     getComputedStyle(card('r1').querySelector('.lap .pb')).color === colour('--timing-green') && /rgba\(0, 0, 0, 0\)|transparent/.test(getComputedStyle(card('r1').querySelector('.lap .pb')).backgroundColor), part('r1', '.lap'));
   ok('1. not a PB: the PB beside it', part('r2', '.lap') === '2:10.819 PB 2:09.991', part('r2', '.lap'));
   ok('1. no counted lap: BEST – (a label and the no-value mark, no sentence)', part('r5', '.lap') === 'BEST –' && !/clean lap/i.test(card('r5').textContent), part('r5', '.lap'));
-  ok('1. the date: TODAY 18:30 / YESTERDAY 18:30 (caps, no comma), --ink-3, 24 px', /^TODAY \d\d:\d\d$/.test(part('r1', '.when')) && /^YESTERDAY \d\d:\d\d$/.test(part('r2', '.when')) && /^TUE|^WED|^THU|^FRI|^SAT|^SUN|^MON/.test(part('r3', '.when')) && !/,/.test(part('r3', '.when')) &&
-    getComputedStyle(card('r1').querySelector('.when')).color === colour('--ink-3') && px(card('r1').querySelector('.when')) === '24px', part('r1', '.when') + ' / ' + part('r3', '.when'));
+  ok('1. the date: TODAY 18:30 / YESTERDAY 18:30 / TUE 1 DEC 18:30 (Fmt.whenShort: caps, no comma, always the time), --ink-2 (P2 item 17), 24 px', /^TODAY \d\d:\d\d$/.test(part('r1', '.when')) && /^YESTERDAY \d\d:\d\d$/.test(part('r2', '.when')) && /^(TUE|WED|THU|FRI|SAT|SUN|MON) \d{1,2} [A-Z]{3} \d\d:\d\d$/.test(part('r3', '.when')) && !/,/.test(part('r3', '.when')) &&
+    getComputedStyle(card('r1').querySelector('.when')).color === colour('--ink-2') && px(card('r1').querySelector('.when')) === '24px', part('r1', '.when') + ' / ' + part('r2', '.when') + ' / ' + part('r3', '.when'));
   const want = { r1: 'ON YOUTUBE', r2: 'SHARING 41%', r3: 'WAITING', r4: 'SHARE FAILED', r5: '(none)', r6: '(none)', r7: 'ON YOUTUBE', r8: 'WAITING' };
   for (const id in want) ok('1. ' + id + ' share state: ' + want[id], part(id, '.share') === want[id], part(id, '.share'));
   // S1/I15: the share state is the one status chip (the race screen's look: black capitals on a colour block)
@@ -313,6 +313,63 @@ $lines | ForEach-Object { '  ' + $_ }
 $pass += @($lines | Where-Object { $_ -match '^ok' }).Count; $fail += @($lines | Where-Object { $_ -match '^FAIL' }).Count
 if ($text -notmatch 'DONE') { '  FAIL  the page test did not finish'; $fail++ }
 
+# ---------------- P2 (findings-live-2 items 1, 7, 16, 17, 18): the cards with real data ----------------
+Assert-RigFree -Where 'P2'
+$p2Head = @'
+(function () { const now = Date.now(), base = window.__fx.races[0];
+  const mk = (id, ms, o) => Object.assign(JSON.parse(JSON.stringify(base)), { id: id, startMs: ms, state: { kind: 'none' }, hl: null, pbNew: false, pb: 0, ir: null }, o);
+  window.__fx.races = window.__fx.races.concat([
+    mk('ab', now - 360000, { laps: 1, counted: 0, best: 0, start: 12, finish: 12, field: 12, inc: 0, sec: 95, hl: { sec: 10, state: { kind: 'none' } } }),
+    mk('nc', now - 2 * 86400000 - 3600000, { laps: 11, counted: 0, best: 0, fastest: 98.112, start: 8, finish: 6, field: 12, inc: 4, hl: { sec: 131, state: { kind: 'none' } } }),
+    mk('lr', now - 9 * 86400000, { track: 'Lime Rock Park', best: 58.571, start: 9, finish: 4, field: 16, inc: 0 })]);
+})();
+'@
+$runP2 = @'
+<pre id="out"></pre>
+<script>
+(async () => {
+  const out = [], ok = (what, cond, why) => out.push((cond ? 'ok ' : 'FAIL ') + what + (cond || why == null ? '' : ' -> ' + why));
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const card = id => document.querySelector('.rc .card[data-id="' + id + '"]');
+  const cards = () => [...document.querySelectorAll('.rc .card')].map(c => c.dataset.id);
+  const txt = el => el ? el.innerText.replace(/\s+/g, ' ').trim() : '(none)';
+  const colour = v => { const p = document.createElement('i'); p.style.color = 'var(' + v + ')'; document.body.appendChild(p); const c = getComputedStyle(p).color; p.remove(); return c; };
+  await sleep(600);
+  const still = document.createElement('style'); still.textContent = '.rc * { transition: none !important; }'; document.head.appendChild(still);
+  ok('P2 (item 1) the RACES tab leaves the abandoned restart out', cards().indexOf('ab') < 0 && cards().indexOf('nc') >= 0, cards().join(','));
+  document.querySelector('.tab[data-tab="all"]').click(); await sleep(200);
+  const ab = card('ab');
+  ok('P2 (item 1) ALL keeps it, newest first', !!ab && cards()[0] === 'ab', cards().join(','));
+  ok('P2 (item 1) its P row is DNF (96 px, 600, --ink-3) + LAP 1 (36 px --ink-3): no /12, no =, no incidents', !!ab && txt(ab.querySelector('.res')) === 'DNF LAP 1' && getComputedStyle(ab.querySelector('.res .pos')).fontSize === '96px' && getComputedStyle(ab.querySelector('.res .pos')).fontWeight === '600' && getComputedStyle(ab.querySelector('.res .pos')).color === colour('--ink-3') && getComputedStyle(ab.querySelector('.res .lapn')).fontSize === '36px' && getComputedStyle(ab.querySelector('.res .lapn')).color === colour('--ink-3') && !ab.querySelector('.res .of, .res .same, .res .inc'), ab ? txt(ab.querySelector('.res')) : '');
+  ok('P2 (item 18) a 10 s highlight reel is not offered (no HIGHLIGHTS 0:10)', !!ab && !ab.querySelector('.hl') && !/HIGHLIGHTS/i.test(txt(ab)), ab ? txt(ab) : '');
+  const nc = card('nc');
+  ok('P2 (item 7) no clean lap but a timed one: the fastest lap in --timing-invalid + NOT CLEAN 24 px --ink-3 (never BEST –)', !!nc && txt(nc.querySelector('.lap')) === '1:38.112 NOT CLEAN' && getComputedStyle(nc.querySelector('.best.nc')).color === colour('--timing-invalid') && getComputedStyle(nc.querySelector('.nclbl')).fontSize === '24px' && getComputedStyle(nc.querySelector('.nclbl')).color === colour('--ink-3'), nc ? txt(nc.querySelector('.lap')) : '');
+  ok('P2 (item 7) BEST – only when nothing has a time (r5: no best, no fastest)', txt(card('r5').querySelector('.lap')) === 'BEST ' + Fmt.none, txt(card('r5').querySelector('.lap')));
+  ok('P2 (item 14) a lap under a minute is 58.571, never 0:58.571', /^58\.571/.test(txt(card('lr').querySelector('.lap'))), txt(card('lr').querySelector('.lap')));
+  const w = cards().map(id => txt(card(id).querySelector('.c-top .when')).replace(/ · KEPT$/, ''));
+  ok('P2 (item 16) every card\'s date is Fmt.whenShort: TODAY / YESTERDAY / SAT 5 DEC with its time', w.every(x => /^(TODAY|YESTERDAY|[A-Z]{3} \d{1,2} [A-Z]{3}) \d\d:\d\d$/.test(x)) && w[0] === Fmt.whenShort(window.__fx.races.find(r => r.id === 'ab').startMs), w.join(' | '));
+  const c1 = card('r1'), sc = c1.querySelector('.scrim'), ft = c1.querySelector('.c-foot');
+  ok('P2 (item 17) the scrim is --bg at 78 %', /78%/.test(getComputedStyle(sc).backgroundImage + getComputedStyle(sc).backgroundColor) || (() => { const p = document.createElement('i'); p.style.background = 'color-mix(in srgb, var(--bg) 78%, transparent)'; document.body.appendChild(p); const c = getComputedStyle(p).backgroundColor; p.remove(); return c === getComputedStyle(sc).backgroundColor; })(), getComputedStyle(sc).backgroundColor);
+  ok('P2 (item 17) the date is --ink-2', getComputedStyle(c1.querySelector('.c-top .when')).color === colour('--ink-2'));
+  const fb = ft.getBoundingClientRect(), cb = c1.getBoundingClientRect();
+  ok('P2 (item 17) the foot sits on a flat 56 px band of --panel at 90 % across the whole card, at its bottom', Math.round(fb.height) === 56 && Math.round(fb.left) === Math.round(cb.left) && Math.round(fb.right) === Math.round(cb.right) && Math.round(fb.bottom) === Math.round(cb.bottom) && getComputedStyle(ft).backgroundImage === 'none' && getComputedStyle(ft).backgroundColor !== 'rgba(0, 0, 0, 0)', Math.round(fb.height) + ' ' + getComputedStyle(ft).backgroundColor);
+  card('ab').click(); await sleep(200);
+  ok('P2 (item 1) the open card of an abandoned restart says DNF LAP 1 too', /DNF LAP 1/.test(txt(document.querySelector('#open .res'))), txt(document.querySelector('#open .res')));
+  out.push('DONE');
+  document.getElementById('out').textContent = out.join('\n');
+})();
+</script>
+'@
+$url = Page 'p2' $p2Head $runP2
+$p = Start-Process -FilePath $chrome -ArgumentList ($common + @('--virtual-time-budget=20000', '--dump-dom', $url)) -NoNewWindow -PassThru -RedirectStandardOutput "$tmp\out-p2.txt" -RedirectStandardError "$tmp\err-p2.txt" -Wait
+$dom = Get-Content "$tmp\out-p2.txt" -Raw -Encoding UTF8 -ErrorAction SilentlyContinue
+$m = [regex]::Match([string]$dom, '(?s)<pre id="out">(.*?)</pre>')
+$text = [Net.WebUtility]::HtmlDecode($m.Groups[1].Value)
+$lines = @($text -split "`n" | Where-Object { $_ -match '^(ok|FAIL) ' })
+$lines | ForEach-Object { '  ' + $_ }
+$pass += @($lines | Where-Object { $_ -match '^ok' }).Count; $fail += @($lines | Where-Object { $_ -match '^FAIL' }).Count
+if ($text -notmatch 'DONE') { '  FAIL  the P2 page test did not finish'; $fail++ }
+
 Assert-RigFree -Where 'source'
 $js = [IO.File]::ReadAllText((Join-Path $www 'pages\races.js'))
 if ($js -notmatch 'setInterval' -and $js.Contains("data.onList('races'")) { $pass++; '  ok    8. races.js has no setInterval and reloads on data.onList(''races'')' } else { $fail++; '  FAIL  8. races.js polls or does not use data.onList' }
@@ -322,6 +379,12 @@ $css = [regex]::Replace([IO.File]::ReadAllText((Join-Path $www 'pages\races.css'
 $sels = @([regex]::Matches($css, '(?s)(^|})\s*([^{}@]+?)\s*\{') | ForEach-Object { $_.Groups[2].Value -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 $loose = @($sels | Where-Object { $_ -notmatch '^\.rc(\b|[.\s:>\[])' })
 if ($sels.Count -gt 20 -and $loose.Count -eq 0) { $pass++; "  ok    3. every one of the $($sels.Count) selectors in races.css starts with .rc" } else { $fail++; "  FAIL  3. selectors without .rc: $($loose -join ' | ')" }
+# P2: the user guide's RACES paragraph says what RACES is now (the settings moved to RIG, decision 8)
+$guide = [IO.File]::ReadAllText((Join-Path $root 'docs\USER-GUIDE.md'))
+$gm = [regex]::Match($guide, '(?s)\*\*On the top screen:\*\* press \*\*RACES\*\*.*?(?=\r?\n\*\*Talk over a race)')
+$gr = $gm.Value
+if ($gm.Success -and $gr -notmatch 'MAKE PUBLIC|EMPTY NOW|\*\*YOUTUBE TITLES\*\*|Top right:|second card' -and $gr -match 'on RIG' -and $gr -match 'DNF · LAP 1' -and $gr -match 'NOT CLEAN' -and $gr -match 'SELECT') { $pass++; '  ok    P2 USER-GUIDE: the RACES paragraph has no MAKE PUBLIC / EMPTY NOW / YOUTUBE TITLES (they are on RIG), and names DNF · LAP 1, NOT CLEAN and SELECT' } else { $fail++; '  FAIL  P2 USER-GUIDE RACES paragraph still describes the old page (or misses DNF / NOT CLEAN / SELECT / on RIG)' }
+if ($js -match 'Fmt\.whenShort' -and $js -match 'Fmt\.abandoned' -and $js -match 'Fmt\.shownLap' -and $js -match 'HL_MIN = 30') { $pass++; '  ok    P2 races.js uses Fmt.whenShort, Fmt.abandoned, Fmt.shownLap and the 30 s reel floor' } else { $fail++; '  FAIL  P2 races.js does not use the shared helpers' }
 $gold = @([regex]::Matches($css, 'background(-color)?\s*:\s*var\(--gold\)')).Count
 if ($gold -eq 0) { $pass++; '  ok    3. races.css paints no gold fill of its own (the gold keys are design.css .btn.gold)' } else { $fail++; "  FAIL  3. races.css has $gold gold fills" }
 

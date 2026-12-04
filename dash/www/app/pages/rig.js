@@ -88,13 +88,15 @@ export function night(n) {
     skipped = /^skipped/.test(body); failed = /^did not finish/.test(body);
   }
   const at = t ? t + DOT : '';
-  if (n.ok) return { value: at + 'OK', tone: 'ok', names: '' };
-  if (skipped) return { value: at + 'SKIPPED', tone: 'off', names: '' };
-  if (failed) return { value: at + 'NOT DONE', tone: 'bad', names: '' };
+  // P2 (findings-live-2 item 20): the time is a fact (--ink), only the word carries the state colour: { time, word } beside value
+  const v = (word, tone, nm) => ({ value: at + word, time: t, word: word, tone: tone, names: nm || '' });
+  if (n.ok) return v('OK', 'ok');
+  if (skipped) return v('SKIPPED', 'off');
+  if (failed) return v('NOT DONE', 'bad');
   const nm = (names || []).slice(0, 3).map(up).join(DOT);
-  if (found > 0 && fixed >= found) return { value: at + found + ' FIXED', tone: 'amber', names: nm };
-  if (found > 0) return { value: at + found + ' FOUND', tone: 'bad', names: nm };
-  return { value: at + 'NOT OK', tone: 'bad', names: '' };
+  if (found > 0 && fixed >= found) return v(found + ' FIXED', 'amber', nm);
+  if (found > 0) return v(found + ' FOUND', 'bad', nm);
+  return v('NOT OK', 'bad');
 }
 
 // where on the lap a fraction is, in the black box's words (blackbox.cs Place, without the corner list)
@@ -138,7 +140,8 @@ export function lastRace(perf) {
   if (perf.summary && /still being processed/i.test(perf.summary)) return { kind: 'processing' };
   const l = perf.last;
   if (!l || !num(l.avg)) return { kind: 'none' };
-  const d = num(l.ts) ? window.Fmt.date(l.ts) : '';
+  // P2 (item 16): a drive reference carries its time, in the one short form (TODAY 20:54 / SAT 5 DEC 18:15)
+  const d = num(l.ts) ? (window.Fmt.whenShort ? window.Fmt.whenShort(l.ts) : window.Fmt.date(l.ts)) : '';
   return { kind: 'race', where: up([trackShort(l.track), d].filter(Boolean).join(DOT)), avg: Math.round(l.avg), low: num(l.worst) ? Math.round(l.worst) : null, verdict: verdict(l) };
 }
 
@@ -160,8 +163,21 @@ export function quiet(q) {
 export function micText(s) {
   if (!s) return { name: '–', isDefault: false, missing: false };
   const mics = s.mics || [];
-  if (!s.mic) { const d = mics.find(m => m.default); return { name: d ? d.name : 'Windows', isDefault: true, missing: false }; }
-  return { name: s.mic, isDefault: false, missing: !mics.some(m => String(m.name).toLowerCase() === String(s.mic).toLowerCase()) };
+  if (!s.mic) { const d = mics.find(m => m.default); return { name: d ? micShort(d.name) : 'Windows', isDefault: true, missing: false }; }
+  return { name: micShort(s.mic), isDefault: false, missing: !mics.some(m => String(m.name).toLowerCase() === String(s.mic).toLowerCase()) };
+}
+// P2 (findings-live-2 item 10): Windows' device name made short enough for the row: "Headset (Peter's AirPods Max Hands-Free)" ->
+// "AirPods Max". A leading Headset / Microphone / Speakers goes, the brackets open up, an owner's "Peter's" and a trailing Hands-Free go;
+// at most 24 characters, cut at a word. Only what is shown: NEXT MIC and irdash still use the full name.
+export const MIC_MAX = 24;
+export function micShort(name) {
+  const full = String(name == null ? '' : name).trim();
+  let s = full.replace(/^(headset|headphones|microphone|mic|speakers?)\b\s*/i, '').replace(/[()[\]]/g, ' ')
+    .replace(/(^|\s)[A-Z][\w.-]*['’]s\s+/g, ' ').replace(/\s*\bhands[- ]?free\b\s*/ig, ' ').replace(/\s+/g, ' ').trim();
+  if (!s) s = full;
+  if (s.length <= MIC_MAX) return s;
+  const cut = s.slice(0, MIC_MAX + 1), sp = cut.lastIndexOf(' ');
+  return (sp >= 8 ? cut.slice(0, sp) : s.slice(0, MIC_MAX)).trim();
 }
 // DISK from /api/library's storage: { value, low, trashGb } or null
 export function disk(st) {
@@ -302,7 +318,9 @@ const R = {
   drawNight() {
     const v = night(R.st.nightly), box = R.$('.rg-night');
     box.hidden = !v;
-    box.innerHTML = v ? '<span class="k">NIGHT CHECK</span>' + dotI(v.tone) + '<span class="val ' + v.tone + '">' + esc(v.value) + '</span>' +
+    // P2 (item 20): 03:00 in --ink, the word (OK) in its state colour, no dot: the word says it, colour only on the word
+    box.innerHTML = v ? '<span class="k">NIGHT CHECK</span><span class="val">' + (v.time ? '<span class="tm">' + esc(v.time) + '</span> <span class="sep">' + DOT.trim() + '</span> ' : '') +
+      '<span class="w ' + v.tone + '">' + esc(v.word) + '</span></span>' +
       (v.names ? '<span class="names">' + esc(v.names) + '</span>' : '') : '';
   },
 

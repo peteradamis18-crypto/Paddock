@@ -2078,6 +2078,11 @@ namespace IRDash
         // W1-1: telemetry=false = the sidecar rows only (the deck's list during a session never looks in the telemetry folder)
         internal static void RaceLaps(RecSess s, bool telemetry, out int laps, out int counted, out double best, out int bestN)
         {
+            double fastest; RaceLaps(s, telemetry, out laps, out counted, out best, out bestN, out fastest);
+        }
+        // P2 (findings-live-2 item 7): fastest = the quickest lap with a time, counted or not (0 = none), for the card that has no clean lap
+        internal static void RaceLaps(RecSess s, bool telemetry, out int laps, out int counted, out double best, out int bestN, out double fastest)
+        {
             FileLaps fl = telemetry ? TruthFor(s) : null;
             List<LapRec> rows = new List<LapRec>();
             if (fl != null && fl.Laps.Count > 0) rows = LapStore.OfSession(fl, s.SessionNum);      // only this recording's iRacing session (a file can also hold qualifying)
@@ -2097,6 +2102,7 @@ namespace IRDash
                 }
             laps = rows.Count; counted = 0; foreach (LapRec l in rows) if (l.Counted) counted++;
             LapRec b = LapStore.Best(rows); best = b != null ? b.Time : 0; bestN = b != null ? b.N : 0;
+            fastest = 0; foreach (LapRec l in rows) if (l.Time > 0 && !double.IsNaN(l.Time) && (fastest <= 0 || l.Time < fastest)) fastest = l.Time;
         }
 
         // The telemetry file of a recorded session: named within 2 minutes of its start, same track and car. From the lap cache only

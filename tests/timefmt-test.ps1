@@ -20,9 +20,9 @@ $utf8 = New-Object Text.UTF8Encoding($false)
 
 # ---------------- the cases: function, input ("null" / "NaN" = no number), expected ({-} is the real minus U+2212, {none} the en dash) ----------------
 $cases = @(
-  # lap: m:ss.mmm, always with minutes, rounding CARRIES into the minute
+  # lap: the same form as time (P2, findings-live-2 item 14: RACES wrote 0:58.571, the race screen 58.571); rounding CARRIES into the minute
   @('lap', '0', '{none}'), @('lap', '59.9996', '1:00.000'), @('lap', '60', '1:00.000'), @('lap', '119.9996', '2:00.000'),
-  @('lap', '95.123456', '1:35.123'), @('lap', '93.832', '1:33.832'), @('lap', '59.5', '0:59.500'), @('lap', '125.04', '2:05.040'),
+  @('lap', '95.123456', '1:35.123'), @('lap', '93.832', '1:33.832'), @('lap', '59.5', '59.500'), @('lap', '58.571', '58.571'), @('lap', '125.04', '2:05.040'),
   @('lap', '3599.9996', '60:00.000'), @('lap', 'null', '{none}'), @('lap', 'NaN', '{none}'), @('lap', '-1', '{none}'),
   # time: a lap or sector; under a minute without the 0:
   @('time', '59.9996', '1:00.000'), @('time', '119.9996', '2:00.000'), @('time', '95.123456', '1:35.123'), @('time', '23.4123', '23.412'),
@@ -131,7 +131,6 @@ try {
   $allow = @(
     @{ f = 'dash/www/app/lib/clock.js'; m = 'rotate\('; why = 'the analogue clock face: an angle (TAU / 60), not a time as text' },
     @{ f = 'dash/www/app/lib/clock.js'; m = 'm = now\.getMinutes\(\) \+ s / 60'; why = 'the analogue clock face: where the hands point, not a time as text' },
-    @{ f = 'dash/www/v2/rawdata.js'; m = 'n\(d\.longG,'; why = 'acceleration in g with its sign, not a time' },
     @{ f = 'dash/src/officialcore.cs'; m = 'p\.Minutes\[i\]\.ToString\("00"'; why = 'minutes past the hour in a race schedule ("every hour at :15"), not a time of a lap' },
     @{ f = 'dash/src/rawdata.cs'; m = '/ 3600\.0 \* dt'; why = 'mph times hours = miles (distance), not a time as text' },
     @{ f = 'dash/www/app/lib/map.js'; m = 'toString\(16\)\.padStart'; why = 'a colour as hex (#rrggbb), not a time' },

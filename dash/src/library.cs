@@ -26,6 +26,7 @@ namespace IRDash
         public bool Saved;              // in vault\saved (Peter's KEEP or AutoKeep): nothing automatic removes it
         public bool Recovered;          // rebuilt from segments after a crash: its type may be unknown, so it is treated as a race
         public double StartMs, Sec, Best, DeletedMs, Created;
+        public double Fastest;          // P2: the quickest timed lap, clean or not (0 = none): RACES shows it NOT CLEAN when Best is 0
         public int Laps, Counted, BestLap;
         public int Start, Finish, Field;  // W3-3: grid place, finishing place, cars in the results (0 = not known)
         // H1 (the RACES card leads with the result): incident points (-1 = not known), the personal best of this car at this track and
@@ -111,9 +112,9 @@ namespace IRDash
             r.Bytes = s.Bytes;
             if (r.Bytes <= 0) { try { r.Bytes = new FileInfo(s.File).Length; } catch { } }
             try { r.ExportPath = Recorder.LibExportPath(s); } catch { }
-            int laps, counted, bestN; double best;
-            Recorder.RaceLaps(s, !light, out laps, out counted, out best, out bestN);
-            r.Laps = laps; r.Counted = counted; r.Best = best; r.BestLap = bestN;
+            int laps, counted, bestN; double best, fastest;
+            Recorder.RaceLaps(s, !light, out laps, out counted, out best, out bestN, out fastest);
+            r.Laps = laps; r.Counted = counted; r.Best = best; r.BestLap = bestN; r.Fastest = fastest;
             r.Start = s.StartPos; r.Finish = s.FinishPos; r.Field = s.FieldSize;
             if (s.IncKnown) { double inc = 0; foreach (double[] x in s.Incidents) if (x.Length >= 2 && !double.IsNaN(x[1])) inc += x[1]; r.Inc = (int)Math.Round(inc); }
             if (!light)
@@ -756,7 +757,7 @@ namespace IRDash
         {
             return "\"id\":" + Json_.S(r.Id) + ",\"track\":" + Json_.S(r.Track) + ",\"config\":" + Json_.S(r.Config) + ",\"car\":" + Json_.S(r.Car) + ",\"type\":" + Json_.S(r.Type) +
                    ",\"isRace\":" + B(r.IsRace) + ",\"startMs\":" + N(r.StartMs, "0") + ",\"sec\":" + N(Math.Round(r.Sec), "0") + ",\"laps\":" + r.Laps + ",\"counted\":" + r.Counted +
-                   ",\"best\":" + (r.Best > 0 ? N(r.Best, "0.000") : "0") + ",\"bestLap\":" + r.BestLap + ",\"mb\":" + N(Math.Round(r.MB), "0") + ",\"kept\":" + B(r.Kept) +
+                   ",\"best\":" + (r.Best > 0 ? N(r.Best, "0.000") : "0") + ",\"fastest\":" + (r.Fastest > 0 ? N(r.Fastest, "0.000") : "0") + ",\"bestLap\":" + r.BestLap + ",\"mb\":" + N(Math.Round(r.MB), "0") + ",\"kept\":" + B(r.Kept) +
                    ",\"start\":" + r.Start + ",\"finish\":" + r.Finish + ",\"field\":" + r.Field +
                    ",\"inc\":" + (r.Inc >= 0 ? r.Inc.ToString(Inv) : "null") + ",\"pb\":" + (r.Pb > 0 ? N(r.Pb, "0.000") : "0") + ",\"pbNew\":" + B(r.PbNew) +
                    ",\"ir\":" + (double.IsNaN(r.Ir) ? "null" : N(Math.Round(r.Ir), "0")) +
