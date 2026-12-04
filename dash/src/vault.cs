@@ -977,13 +977,57 @@ namespace IRDash
             return total;
         }
 
-        // keepers are never deleted. Over the budget: the oldest clips nobody starred go first, then the oldest recent items.
+        // O1 (the night check): the newest drive in the telemetry of 90 s or more in the last 7 days, as wall-clock ms; false = none
+        public static bool NewestDrive(out long startMs, out long endMs)
+        {
+            startMs = endMs = 0;
+            lock (gate)
+            {
+                long from = Now() - 7L * 86400000;
+                foreach (VSession s in sessions)
+                    if (s.Secs >= 90 && s.EndMs >= from && s.EndMs > endMs) { startMs = s.StartMs; endMs = s.EndMs; }
+            }
+            return endMs > 0;
+        }
+
+        // O1: the bytes of one moment's own files (its picture, its frame, its video, and its telemetry copy when no other moment shares it)
+        static long MomentBytes(VMoment m)
+        {
+            long n = 0;
+            Func<string, long> size = delegate (string f) { try { FileInfo fi = new FileInfo(f); return fi.Exists ? fi.Length : 0; } catch { return 0; } };
+            n += size(P(@"thumbs\" + m.Id + ".png")) + size(FramePath(m.Id));
+            if (m.Video.Length > 0) n += size(P(m.Video));
+            if (m.Ibt.Length > 0)
+            {
+                bool shared = false; foreach (VMoment o in moments.Values) if (o != m && o.Ibt == m.Ibt) { shared = true; break; }
+                if (!shared) n += size(P(m.Ibt));
+            }
+            return n;
+        }
+
+        // O1: what the budget counts - only what Prune may remove: the moments that are not keepers and Paddock's own lap clips nobody
+        // starred. Keepers (and the recorder's session videos, which the library's own rules keep or trash) are outside the budget.
+        // Why: the vault is 66 GB against the 60 GB vault_gb, the keepers and session videos alone are over it, so every pass (277 log
+        // lines in 3.7 days) found nothing it could delete, still removed 46 recent items that free nothing, and the scan put them back.
+        // The disk itself is guarded by the recorder's 50 GB free floor and the library's floor, not by this budget.
+        public static long RemovableBytes()
+        {
+            lock (gate)
+            {
+                long n = Recorder.UnkeptClipBytes();
+                foreach (VMoment m in moments.Values) if (!m.Keeper) n += MomentBytes(m);
+                return n;
+            }
+        }
+
+        // keepers are never deleted. Over the budget: the oldest clips nobody starred go first, then the oldest recent items. A pruned
+        // item is remembered (deleted.txt), so the scan never puts it back. One log line, and the index saved, only when something went.
         public static string Prune()
         {
             lock (gate)
             {
-                long used = UsedBytes(), budget = BudgetBytes;
-                if (used <= budget) return "within the budget";
+                long budget = BudgetBytes, removable = RemovableBytes();
+                if (removable <= budget) return "within the budget";
                 List<VMoment> clips = new List<VMoment>(), rec = new List<VMoment>();
                 foreach (VMoment m in moments.Values)
                 {
@@ -993,21 +1037,25 @@ namespace IRDash
                 Comparison<VMoment> byAge = delegate (VMoment a, VMoment b) { return a.Ts.CompareTo(b.Ts); };
                 clips.Sort(byAge); rec.Sort(byAge);
                 int gone = 0;
-                used -= Recorder.TrimClips(used - budget, false);       // Paddock's own recordings nobody starred go first
+                long trimmed = Recorder.TrimClips(removable - budget, false);       // Paddock's own recordings nobody starred go first
+                removable -= trimmed;
                 foreach (VMoment m in clips)
                 {
-                    if (used <= budget) break;
-                    long freed = m.VideoSize; RemoveMoment(m.Id, true); used -= freed; gone++;
+                    if (removable <= budget) break;
+                    long freed = MomentBytes(m); if (freed == 0) continue;      // an item with no file frees nothing: it stays
+                    RemoveMoment(m.Id, true); removable -= freed; gone++;
                 }
                 foreach (VMoment m in rec)
                 {
-                    if (used <= budget) break;
-                    RemoveMoment(m.Id, false); used = UsedBytes(); gone++;
+                    if (removable <= budget) break;
+                    long freed = MomentBytes(m); if (freed == 0) continue;
+                    RemoveMoment(m.Id, true); removable -= freed; gone++;
                 }
-                used = UsedBytes();
-                string msg = gone + " old item" + (gone == 1 ? "" : "s") + " removed to stay inside " + (budget / 1048576) + " MB" + (used > budget ? " (keepers alone are over the budget)" : "");
+                if (gone == 0 && trimmed == 0) return "nothing could go";
+                string msg = gone + " old item" + (gone == 1 ? "" : "s") + (trimmed > 0 ? " and " + (trimmed / 1048576) + " MB of unstarred lap clips" : "") +
+                             " removed to keep what may go inside " + (budget / 1048576) + " MB (keepers are outside the budget)";
                 Log.W("vault: " + msg);
-                SaveAll();
+                if (gone > 0) SaveAll();
                 return msg;
             }
         }
@@ -1719,7 +1767,7 @@ namespace IRDash
                 }
                 long budget = BudgetBytes;
                 StringBuilder sb = new StringBuilder(2048);
-                sb.Append("{\"ok\":true,\"sandbox\":").Append(sandbox ? "true" : "false").Append(",\"root\":").Append(Json_.S(Root)).Append(",\"usedBytes\":").Append(used).Append(",\"budgetBytes\":").Append(budget)
+                sb.Append("{\"ok\":true,\"sandbox\":").Append(sandbox ? "true" : "false").Append(",\"root\":").Append(Json_.S(Root)).Append(",\"usedBytes\":").Append(used).Append(",\"budgetBytes\":").Append(budget).Append(",\"removableBytes\":").Append(RemovableBytes())
                   .Append(",\"keepers\":").Append(keepers).Append(",\"recent\":").Append(recent).Append(",\"clips\":").Append(clips).Append(",\"withVideo\":").Append(withVideo).Append(",\"clipBytes\":").Append(clipBytes).Append(",\"telemetryBytes\":").Append(ibtBytes)
                   .Append(",\"sessions\":").Append(sessions.Count).Append(",\"scanLeft\":").Append(scanLeft).Append(",\"status\":").Append(Json_.S(status)).Append(",\"recentDays\":").Append(RecentDays)
                   .Append(",\"nudge\":").Append(globalNudge.ToString("0.##", Inv)).Append(",\"clipMode\":").Append(Json_.S(clipMode)).Append(",\"driving\":").Append(Program.IsDriving ? "true" : "false")
@@ -2596,7 +2644,7 @@ namespace IRDash
                     {
                         long b; if (long.TryParse(Q(q, "bytes"), out b)) budgetOverride = b; else budgetOverride = -1;
                         string msg = Prune();
-                        return "{\"ok\":true,\"message\":" + Json_.S(msg) + ",\"used\":" + UsedBytes() + "}";
+                        return "{\"ok\":true,\"message\":" + Json_.S(msg) + ",\"used\":" + UsedBytes() + ",\"removable\":" + RemovableBytes() + "}";
                     }
                 case "/vault/test/mark":
                     {

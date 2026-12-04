@@ -1,4 +1,4 @@
-# Real-world calendars (H-05 / H-06). Offline fixtures by default. -Live is opt-in and never part of the gate.
+﻿# Real-world calendars (H-05 / H-06). Offline fixtures by default. -Live is opt-in and never part of the gate.
 param([switch]$Live)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot

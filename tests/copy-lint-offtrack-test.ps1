@@ -1,4 +1,4 @@
-# copy-lint-offtrack-test.ps1 - the OFF-TRACK mode of the copy lint (W5-6: RIG, REVIEW, HOME); the race page's mode is testspy-lint-test.ps1 (W2-5). Kept as two files at the merge.
+﻿# copy-lint-offtrack-test.ps1 - the OFF-TRACK mode of the copy lint (W5-6: RIG, REVIEW, HOME); the race page's mode is testspy-lint-test.ps1 (W2-5). Kept as two files at the merge.
 ﻿# copy-lint-test.ps1 - offline: no sentences on Peter's screens (docs/rework/PLAN.md section 10 item 10, Peter 2026-11-14: "remove
 # sentences and slop from the app"). Headless Chrome draws every fixture state of a page inside its own test's fixture shell and the
 # lint reads every visible piece of text on the page. Nothing reaches the real irdash.

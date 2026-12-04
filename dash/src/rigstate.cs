@@ -135,6 +135,25 @@ namespace IRDash
         public static bool StartPressed { get { if (!start) FreshIfFree(); return start; } }
         public static bool Busy { get { return SessionOn || SimRunning || StartPressed; } }
 
+        // O1: the minute after the sim closes (the session ended or the sim program went) is not looked at by Rig Doctor: 2026-12-02 20:11:21,
+        // one second after "iRacing disconnected", it read the closing sim's priority ("the process has exited") and raised a false alarm.
+        public const int AfterSimQuietSec = 60;
+        public static bool JustClosed
+        {
+            get
+            {
+                bool c, s; DateTime cs, ss; lock (gate) { c = connected; s = sim; cs = connectedSince; ss = simSince; }
+                return ClosedWithin(Now, c, cs, s, ss, AfterSimQuietSec);
+            }
+        }
+        // pure (tests\rigstate-test.ps1): a flag that went false less than `sec` ago. A since of MinValue = it never changed.
+        public static bool ClosedWithin(DateTime now, bool connectedNow, DateTime connectedSince, bool simNow, DateTime simSince, int sec)
+        {
+            if (!connectedNow && connectedSince != DateTime.MinValue && (now - connectedSince).TotalSeconds < sec) return true;
+            if (!simNow && simSince != DateTime.MinValue && (now - simSince).TotalSeconds < sec) return true;
+            return false;
+        }
+
         // one plain sentence, null = nothing is going on
         public static string BusyWhy
         {

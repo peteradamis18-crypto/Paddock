@@ -44,6 +44,24 @@ namespace IRDash
             loopTimer = new Timer(delegate { Step(); }, null, 1000, Timeout.Infinite);
         }
 
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)] struct LII { public uint cbSize; public uint dwTime; }
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LII p);
+        static DateTime pokedAt = DateTime.UtcNow;
+        // a deck key or a page press through /api/do (irdash.cs): Peter is about. The next look comes within 2 minutes.
+        public static void Poke()
+        {
+            bool wasAway = IdleMinutes() >= AcRules.AwayMinutes;
+            pokedAt = DateTime.UtcNow;
+            if (wasAway && !AcRules.QuietHour(DateTime.Now.Hour)) { DateTime soon = DateTime.UtcNow.AddMilliseconds(AcRules.AwakeEveryMs); if (soon < nextAuto) nextAuto = soon; }
+        }
+        // minutes since the last keyboard / mouse input or deck press, whichever is newer
+        static double IdleMinutes()
+        {
+            double input = double.MaxValue;
+            try { LII l = new LII(); l.cbSize = 8; if (GetLastInputInfo(ref l)) input = ((uint)Environment.TickCount - l.dwTime) / 60000.0; } catch { }
+            return Math.Min(input, (DateTime.UtcNow - pokedAt).TotalMinutes);
+        }
+
         static void Step()
         {
             try
@@ -52,12 +70,16 @@ namespace IRDash
                 if (DateTime.UtcNow >= nextAuto)
                 {
                     try { Tick(); } catch (Exception ex) { Log.W("ac auto: " + ex.Message); }
-                    nextAuto = DateTime.UtcNow.AddMilliseconds(EveryMs);
+                    // O1: 2 min while Peter is about, 10 min when nobody is (an hour without input) and 23:00-07:00
+                    int every = EveryMs != 120000 ? EveryMs : AcRules.EveryMs(RigState.SessionOn, RigState.SimRunning, DateTime.Now.Hour, IdleMinutes());
+                    nextAuto = DateTime.UtcNow.AddMilliseconds(every);
                 }
             }
             finally { try { loopTimer.Change(1000, Timeout.Infinite); } catch { } }
         }
 
+        // O1: one line an hour for the looks that changed nothing (before: one line every 2 minutes, 2,524 lines in 3.7 days)
+        static int quietLooks; static double quietWall, quietCpu; static DateTime lastSummary = DateTime.UtcNow;
         static void Tick()
         {
             if (!Connected()) return;   // not connected yet (local key or Midea Air login)
@@ -70,6 +92,15 @@ namespace IRDash
                 Log.W("ac auto: " + said);
                 KeyMsg.Set("ac-auto", said, "ok");
             }
+            if (AcRules.SummaryDue(lastSummary, DateTime.UtcNow, quietLooks))
+            {
+                Dictionary<string, object> st = State();
+                string room = st.ContainsKey("room_f") && st["room_f"] != null ? ", room " + ((int)Num(st, "room_f", 0)).ToString(CultureInfo.InvariantCulture) + " F" : "";
+                Log.W("ac auto: " + quietLooks + " look" + (quietLooks == 1 ? "" : "s") + " with no change in the last hour (" +
+                      (quietWall / quietLooks).ToString("0.0", CultureInfo.InvariantCulture) + " s wall and " + (quietCpu / quietLooks).ToString("0.00", CultureInfo.InvariantCulture) + " s CPU each" + room + ")");
+                quietLooks = 0; quietWall = 0; quietCpu = 0; lastSummary = DateTime.UtcNow;
+            }
+            else if (quietLooks == 0 && (DateTime.UtcNow - lastSummary).TotalMinutes >= AcRules.SummaryEveryMin) lastSummary = DateTime.UtcNow;
         }
 
         // ac.py with these arguments, hidden, BelowNormal, at most 30 s. Returns its last line ("" when it did not answer).
@@ -112,8 +143,13 @@ namespace IRDash
             {
                 Interlocked.Exchange(ref running, 0);
                 string verb = args.Split(' ')[0];
-                Log.W("ac: python " + verb + " took " + sw.Elapsed.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture) + " s wall, " +
-                      (cpu >= 0 ? cpu.ToString("0.00", CultureInfo.InvariantCulture) + " s CPU" : "CPU unknown") + (sess ? " (session on)" : " (no session)"));
+                double wall = sw.Elapsed.TotalSeconds;
+                // O1: a plain auto look that changed nothing is counted into Tick's hourly line; the rest (a press, a status read, a slow
+                // or an acting look) keep their own line
+                if (AcRules.LogCall(verb, wall, res.StartsWith("AUTO ", StringComparison.Ordinal)))
+                    Log.W("ac: python " + verb + " took " + wall.ToString("0.0", CultureInfo.InvariantCulture) + " s wall, " +
+                          (cpu >= 0 ? cpu.ToString("0.00", CultureInfo.InvariantCulture) + " s CPU" : "CPU unknown") + (sess ? " (session on)" : " (no session)"));
+                else { quietLooks++; quietWall += wall; quietCpu += Math.Max(0, cpu); }
             }
         }
 

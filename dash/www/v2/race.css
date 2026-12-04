@@ -60,6 +60,13 @@ body { background: var(--bg); }
 .a-lim { height: 40px; line-height: 40px; padding: 0 12px; border-radius: 4px; font-size: var(--t-body); font-weight: 700; letter-spacing: .04em; color: var(--chip-ink); }
 .a-lim.on { background: var(--chip-out); }
 .a-lim.off { background: var(--chip-dc); }
+/* card R6 (I2): his penalty in the same alert slot, a filled chip for as long as iRacing shows it: red black flag and DQ, orange meatball */
+.a-pen { height: 40px; line-height: 40px; padding: 0 12px; border-radius: 4px; font-size: var(--t-body); font-weight: 700; letter-spacing: .04em; color: var(--chip-ink); }
+.a-pen.p-black, .a-pen.p-dq { background: var(--chip-dc); }
+.a-pen.p-repair { background: var(--chip-tow); }
+/* card R6 (N3): on the grid and in the parade, the time to the green after the phase word */
+.a-lap .go { margin-left: 12px; font-size: var(--t-body); }
+.a-lap .gt { font-size: var(--t-title); line-height: 1; }
 .a-fill { flex: 1; }
 .a-stale { font-size: var(--t-read); color: var(--amber); }
 /* incidents: INC 4x / 17, no box; the digits amber within 3 of the limit (critique-race 9) */
@@ -71,6 +78,7 @@ body { background: var(--bg); }
 .a-fuel .k { font-size: var(--t-body); }
 .a-fuel .u { font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); color: var(--ink-3); }
 .a-fuel .of { color: var(--ink-2); }
+.a-fuel .pair { margin-left: 20px; }      /* card R6 (I16): FUEL 22.5  LAPS 8.1 / 21, two label/value pairs */
 .a-fuel .short { color: var(--loss); }
 .a-fuel .save { color: var(--amber); }
 .a-fuel.now, .a-fuel.now .k, .a-fuel.now .u, .a-fuel.now .v { color: var(--amber); font-weight: 600; }
@@ -145,6 +153,19 @@ body { background: var(--bg); }
 .d-sec .clk { grid-template-columns: 1fr; }
 .d-sec .clk .sv { text-align: right; color: var(--ink-3); }
 .d-sec.n5 .sv, .d-sec.n6 .sv, .d-sec.n7 .sv, .d-sec.n8 .sv { font-size: 28px; }
+/* card R6 (I3, N4): after his flag D is the finish: the gap to the winner in the ink, and the result line where the sectors were */
+.d-delta.fin b { color: var(--ink); }
+.d-sec.done { display: block; margin-top: 30px; }
+.d-sec .fin { display: flex; align-items: baseline; gap: 14px; white-space: nowrap; font-size: var(--t-read); color: var(--ink); }
+.d-sec .fin .fw { font-weight: 600; letter-spacing: var(--track); color: var(--ink-2); }
+.d-sec .fin .fr { font-weight: 600; }
+.d-sec .fin .k { font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); color: var(--ink-3); }
+.d-sec .fin .sep { color: var(--ink-4); }
+.d-sec .fin .up { color: var(--gain); }
+.d-sec .fin .down { color: var(--loss); }
+.d-sec .fin .same, .d-sec .fin .pbm { color: var(--ink-3); }
+.d-sec .fin .ir.up { color: var(--gain); }
+.d-sec .fin .ir.down { color: var(--loss); }
 .race.caution .split { opacity: .35; }
 
 /* ---------- E: the standings: 44 px rows to 20 cars, 36 px (30 px digits) above, 32-35 px when class headers need it ---------- */
@@ -160,8 +181,10 @@ body { background: var(--bg); }
 #eRows.big .row .p { font-size: 32px; }
 #eRows.small .row .p { font-size: 28px; }
 .row .mk { font-size: var(--t-body); font-weight: 600; }
-.row .mk.up { color: var(--gain); }
-.row .mk.down { color: var(--loss); }
+/* card R6 (I4): the arrow is in the ink (green already means "own best" in the LAST column; the arrow's shape says up or down) */
+.row .mk.up, .row .mk.down { color: var(--ink); }
+/* after his flag: the places won from the grid in place of INT, plain (ink-2, no gain/loss colour) */
+.row .iv.pg { color: var(--ink-2); }
 /* the holder of the class's fastest lap, all session (critique-race 13) */
 .row .mk.fl { font-weight: 700; letter-spacing: var(--track); color: var(--timing-purple); }
 .row .pl { height: calc(var(--rh) - 6px); max-height: 40px; }
@@ -189,6 +212,9 @@ body { background: var(--bg); }
 .row.ghost .nm { color: var(--gold); letter-spacing: var(--track); text-transform: uppercase; font-weight: 600; }
 .row.empty-row .nm { color: var(--ink-3); }
 
+/* ---------- card R6: on the grid and in the parade the relative's gaps are distances, not racing gaps: grey ---------- */
+.race.ph-grid .rr .gp, .race.ph-formation .rr .gp { color: var(--ink-3); }
+
 /* ---------- a race part older than 2 s: the gaps are estimates that are not fresh, so they grey (broadcast.md 12, 30) ---------- */
 .race.old .rr .gp, .race.old .row:not(.head) .gp, .race.old .row:not(.head) .iv { color: var(--ink-3); }
 
@@ -197,6 +223,6 @@ body { background: var(--bg); }
 .race.stale .row.me, .race.stale .rr.me { background: transparent; box-shadow: inset 4px 0 0 var(--ink-4); }
 .race.stale .pl, .race.stale .ch, .race.stale .d-bar i { background: var(--raise) !important; }
 .race.stale .c-map { opacity: .35; }
-.race.stale .a-stale { color: var(--amber) !important; }
+.race.stale .a-stale, .race.stale .a-stale * { color: var(--amber) !important; }
 
 @media (prefers-reduced-motion: reduce) { .zone, .strip, .d-bar i { transition: none; } }

@@ -1,4 +1,4 @@
-# Runs ONE task card from docs\TASKS.md with Grok Build in headless mode (Peter's subscription, no API key).
+﻿# Runs ONE task card from docs\TASKS.md with Grok Build in headless mode (Peter's subscription, no API key).
 #   powershell -ExecutionPolicy Bypass -File tools\grok-run.ps1 -Card C-02            (build the card)
 #   powershell -ExecutionPolicy Bypass -File tools\grok-run.ps1 -Card C-02 -Review    (strong model checks that work)
 #   powershell -ExecutionPolicy Bypass -File tools\grok-run.ps1 -Idea "text"          (turn an idea into a new card)
