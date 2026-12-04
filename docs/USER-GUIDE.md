@@ -1,9 +1,9 @@
-# Paddock — your keys, in plain English
+﻿# Paddock — your keys, in plain English
 
-Paddock is the name on the top screen and on the Stream Deck. The deck has three pages: **QUIT** (one step to the left of the main page), **MAIN**, and **MORE** (one step to the right).
+Paddock is the name on the top screen and on the Stream Deck. The deck has two pages: **QUIT** (one step to the left of the main page) and **MAIN**.
 The main page has four rows: **before you drive → in a session → pit and car → sound and the screens after.**
 Every key is one press. No key asks you to press twice. Each key works out where you are and does the right thing from there.
-Every key looks the same way: a black key with one picture and one word. The colour says the job: **gold** is the one you most likely want (DRIVE on the main page; on each deck screen only its one main key), **green** starts a session (AI RACE, OFFICIAL, FRIENDS and RACE on the main page), **red** ends something (only SHUT DOWN, GET OUT, QUIT TO MENU and YES), **amber** is a softer end (SLEEP), a wait or a warning, **grey** is a setting, the way back (EXIT), LOCK, or a key that only shows or plays something (WATCH). On the deck's screens a switch that is on, or the one you chose, is white with black words (a switch also has a small dot); one that is off is dark with a thin outline.
+Every key looks the same way: a black key with one picture and one word. The colour says the job: **gold** is the one you most likely want (DRIVE on the main page; on each deck screen only its one main key: **DRIVE** or **NEXT DRIVER** on FRIENDS, **DRIVE** on MY DRIVE, **START** on AI RACE, **PLAY** or **PAUSE** on REPLAY, the count on OVERLAYS), **green** starts a session (AI RACE, OFFICIAL, FRIENDS and RACE on the main page), **red** ends something (only SHUT DOWN, GET OUT, QUIT TO MENU and YES; GET OUT is red wherever you find it), **amber** is a softer end (SLEEP), a wait or a warning (never a key that does something), **grey** is a setting (SAVE, SAVE AS, ALL OFF, RESET CAR), the way back (EXIT), LOCK, or a key that only shows or plays something (WATCH, LIVE). On the deck's screens a switch that is on, or the one you chose, is white with black words (a switch also has a small dot); one that is off is dark with a thin outline.
 Every press shows one short line on the top screen, so you can see it was heard and what it did: the keys on the main page, and the keys on the deck's own screens too (START on AI RACE, YES on SHUT DOWN, GET OUT and RESET CAR on the AI RACE and friends screens). A short low beep means the key was heard but nothing could happen (for example, no session is running). If the Stream Deck app stops, Paddock starts it again by itself and the top screen says **DECK RESTARTING** while it comes back.
 If another window has the keyboard when you press a key for iRacing, the key brings iRacing to the front itself; you never have to press twice. Only if Windows still refuses does the top screen say **iRacing behind another window**.
 The keys that end things are not on the main page. They are on the **QUIT** page. QUIT TO MENU is one press there. SHUT DOWN and SLEEP ask once more: a red **YES** and a grey **CANCEL**, side by side. There is no time limit: take as long as you like, and nothing happens until you press YES.
@@ -15,11 +15,11 @@ Every screen that opens on the deck has its red **EXIT** in the same place: bott
 | **HOME** | Starts anything the rig needs that is not running yet (Stream Deck, the dashboard, wheel and haptics apps, the iRacing app) and puts the iRacing app on the middle screen. The PC does this by itself at start-up, so you only need it if something did not come up. It also brings the top screen back to its HOME page. During a session it does nothing, so it cannot cover the sim; the top screen says **Not during a session**. It is also the second key to unlock **KIDS**. |
 | **DRIVE** | Always gets you in the car. If nothing is running, it starts a Test Drive: within an hour of one of your races (when you have that car and track), that race's car at that track; otherwise the car and track you picked on the AI RACE screen if you picked them after your last drive began, else your last car and track. It is the same thing HOME's gold button says (**DRIVE** or **DRIVE AGAIN**, with the car and track under it). If you are on the session screen or watching a replay, it presses Drive. If you are in the car already, it does nothing. Within an hour of your race the **OFFICIAL** key shows the time to the start; DRIVE then practises that car at that track. Nothing starts by itself. |
 | **AI RACE** | Opens the AI RACE screen on the deck: the car, the track, how hard the AI is, and one big gold **START** (below). |
-| **OFFICIAL** | Opens the iRacing app on its Official racing page. It does nothing while a session is running. Within an hour of one of your races its small line counts down to the start, like HOME: **14 MIN**, and in the last ten minutes **4:55** (whole minutes while you drive). In those last ten minutes a press opens the Official page on that race's series. In a Test Drive, from five minutes before, the key reads **QUIT** over **4:55**: one press takes you out of the Test Drive to the menu and opens the series. |
+| **OFFICIAL** | Opens the iRacing app on its Official racing page. It does nothing while a session is running. Within an hour of one of your races the key counts down to the start in HOME's form, the number big and the unit small: **14** over **MIN**, and in the last ten minutes **4:55** (whole minutes while you drive). It flips to minutes and seconds in the same second as HOME. In those last ten minutes a press opens the Official page on that race's series. In a Test Drive, from five minutes before, the key reads **QUIT** over **4:55**: one press takes you out of the Test Drive to the menu and opens the series. |
 | **FRIENDS** | Opens the friends screen on the deck. |
 | **KIDS** | Locks the keyboard and mouse so the kids cannot break anything. It works while they drive. The deck then answers only **DRIVE**, **RESET CAR**, **RESTART** and **VOL**. To unlock: press **KIDS**, then **HOME** within 4 seconds. |
 | **AC** | Opens the **AC screen**. The key itself shows whether the AC is on and the room temperature. |
-| **MORE** | Opens the second page of keys. |
+The last key of this row is empty on purpose: it used to open a second page, and a press that arrives twice after a page change lands on nothing.
 
 ## Main page, row 2 — in a session
 | Key | What it does |
@@ -43,7 +43,7 @@ Every screen that opens on the deck has its red **EXIT** in the same place: bott
 | **BEST LAP CAR** | Shows or hides iRacing's reference car (your best lap) on the track. |
 | **REPLAY** | Opens the replay screen on the deck. |
 | **CLEAR PIT** | Clears everything from your pit stop request. |
-The last key of this row is empty on purpose.
+| **THANKS** | Sends "Thanks!" in the race chat. |
 
 When a key cannot do its job, the top screen says why in red for 8 seconds (for example **Car still moving after 15 s**). The words name a key only when that key exists.
 
@@ -65,13 +65,7 @@ When a key cannot do its job, the top screen says why in red for 8 seconds (for 
 | **QUIT TO MENU** | Leaves the whole session and takes you back to the iRacing app's home page. It is two keys wide so it is easy to hit. One press does it. |
 | **SHUT DOWN** | Asks once: a red **YES** (with the power picture) and a grey **CANCEL**, the same size, side by side. There is no time limit: press YES and the PC turns off (it leaves iRacing first, and it refuses if the car is moving); press CANCEL or EXIT (bottom right) and nothing happens. If the PC wakes from sleep with the question still up, it closes by itself. Kids mode blocks it. After it, the deck starts on the main page. |
 | **SLEEP** | Amber, one empty key to the right of SHUT DOWN. Asks once, the same way: **YES** or **CANCEL**, no time limit. It leaves iRacing first, and it refuses if the car is moving. When the PC wakes up, the deck is on the main page. |
-
-## Second page (MORE)
-| Key | What it does |
-|---|---|
-| **EXIT** (bottom right) | Back to the main page. |
-| **THANKS** | Sends "Thanks!" in the race chat. |
-| **LOCK** | Asks once, like SLEEP: press **YES** and the PC locks (Windows sign-in screen). It does not stop iRacing. |
+| **LOCK** | Grey, on the left of the same row, two keys from SHUT DOWN. Asks once, like SLEEP: press **YES** and the PC locks (Windows sign-in screen). It does not stop iRacing. |
 
 ## The AI RACE screen (the AI RACE key on the main page)
 Everything for an AI race on one page. Nothing starts until you press **START**.
@@ -93,7 +87,7 @@ The REVIEW key opens your last drive on the top screen and this screen on the de
 | Key | What it does |
 |---|---|
 | the three corners (**LEFT HOOK** and its time, **+0.624**) | The corners where you lost the most time, with the time. A corner is named as on the top screen (its name when it has one, else TURN 9A). A press makes that corner the one the top screen talks about; that one is white. |
-| the top row | Your result (**P11** over **▲9**, the places you gained; after a practice **PRACTICE** over its laps), the track, and the day with the time. |
+| the top row | Your result (**P11** over **▲9**, the places you gained; after a practice **PRACTICE** over its laps), the track on one key (**ROAD ATL**, **VIR**, **LIME ROCK**), and the day with the time. |
 | **SHOW** (gold) | Shows that corner on the laps screen: your lap against the reference, through the corner. Its time is the same number as that corner's key. |
 | **WATCH** (grey) | Plays your own video of that corner on the top screen. Only there when there is a video. |
 | **PREV CORNER / NEXT CORNER** | The corner before / after, without reaching for the corner keys. |

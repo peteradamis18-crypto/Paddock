@@ -265,12 +265,12 @@ try {
   Press 0 0 300
   $null = WaitFor "Races.regions.find(x => x.c === 0 && x.r === 0).extra.endsWith('I')"
   Start-Sleep -Milliseconds 500
-  Check 'the picture key opens the race: the thumbnail is one picture over a 4 x 2 block (0,0)-(3,1)' ((Reg 0 0).w -eq 4 -and (Reg 0 0).h -eq 2 -and (Reg 0 0).p -and (Reg 3 1).t -eq 'ROAD ATLANTA' -and (Reg 0 0).x -match 'I$')
+  Check 'the picture key opens the race: the thumbnail is one picture over a 4 x 2 block (0,0)-(3,1)' ((Reg 0 0).w -eq 4 -and (Reg 0 0).h -eq 2 -and (Reg 0 0).p -and (Reg 3 1).t -eq 'ROAD ATL' -and (Reg 0 0).x -match 'I$')
   Check 'the 600 px picture was fetched once' ((ThumbCount 'r00@600') -eq 1)
   $st = @(Stats 0 0), @(Stats 3 1), @(Stats 3 0), @(Stats 0 1)
   Check 'all four columns of the block show the picture (not black) and the corners differ from each other' (($st | Where-Object { $_.mean -gt 45 -and $_.col -gt 1500 }).Count -eq 4) (($st | ForEach-Object { [int]$_.mean }) -join ',')
-  Check 'facts: track and car, date, length and laps, best lap' ((Reg 4 0).t -eq 'Road Atlanta' -and (Reg 4 0).s -eq 'Toyota GR86' -and (Reg 5 0).t -match 'TODAY' -and (Reg 6 0).t -eq '21 MIN' -and (Reg 6 0).s -eq '10 LAPS' -and (Reg 7 0).t -eq '1:33.832' -and (Reg 7 0).s -eq 'BEST LAP')
-  Check 'state line (4..7, 1): NOT SHARED, grey, one key 4 wide; SHARE gold (primary); DELETE amber (D5); WATCH green; KEPT grey (this one is kept)' ((Reg 4 1).t -eq 'NOT SHARED' -and (Reg 4 1).w -eq 4 -and (Reg 4 1).st -eq 'grey' -and (Reg 0 2).t -eq 'SHARE' -and (Reg 0 2).st -eq 'primary' -and (Reg 1 2).t -eq 'DELETE' -and (Reg 1 2).st -eq 'amber' -and (Reg 2 2).t -eq 'WATCH' -and (Reg 2 2).st -eq 'go' -and (Reg 3 2).t -eq 'KEPT')
+  Check 'facts: track (D7: one key, ROAD ATL) and car, date, length and laps, best lap' ((Reg 4 0).t -eq 'ROAD ATL' -and (Reg 4 0).s -eq 'Toyota GR86' -and (Reg 5 0).t -match 'TODAY' -and (Reg 6 0).t -eq '21 MIN' -and (Reg 6 0).s -eq '10 LAPS' -and (Reg 7 0).t -eq '1:33.832' -and (Reg 7 0).s -eq 'BEST LAP')
+  Check 'state line (4..7, 1): NOT SHARED, grey, one key 4 wide; SHARE gold (primary); DELETE amber (D5); WATCH grey (D6: green only starts a session); KEPT grey (this one is kept)' ((Reg 4 1).t -eq 'NOT SHARED' -and (Reg 4 1).w -eq 4 -and (Reg 4 1).st -eq 'grey' -and (Reg 0 2).t -eq 'SHARE' -and (Reg 0 2).st -eq 'primary' -and (Reg 1 2).t -eq 'DELETE' -and (Reg 1 2).st -eq 'amber' -and (Reg 2 2).t -eq 'WATCH' -and (Reg 2 2).st -eq 'grey' -and (Reg 3 2).t -eq 'KEPT')
   Check 'BACK at (0,3) and EXIT at (7,3); no link key (not shared)' ((Reg 0 3).t -eq 'BACK' -and (Reg 7 3).t -eq 'EXIT' -and $null -eq (Reg 4 2))
   $null = Sheet 'open-notshared'
   ClearApis; Press 0 2 500

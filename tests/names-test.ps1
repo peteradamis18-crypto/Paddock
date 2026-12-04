@@ -25,7 +25,7 @@ Check "every key title ($($titles.Count)) has a row of its own in GLOSSARY.md" (
 Check 'GLOSSARY.md has the five ways out as five words (GET OUT, QUIT TO MENU, QUIT, EXIT, BACK)' (@('GET OUT', 'QUIT TO MENU', 'QUIT', 'EXIT', 'BACK' | Where-Object { $rows -contains $_ }).Count -eq 5)
 $dupes = @($rows | Group-Object | Where-Object { $_.Count -gt 1 } | ForEach-Object { $_.Name })
 Check 'no name has two rows' ($dupes.Count -eq 0) ($dupes -join ', ')
-Check 'the way-back position holds EXIT on MORE and QUIT (layout exitAt)' (@('MORE', 'QUIT' | Where-Object { @($layout.pages.$_ | Where-Object { $_.c -eq $layout.exitAt[0] -and $_.r -eq $layout.exitAt[1] -and ($_.label -join ' ') -eq 'EXIT' }).Count -eq 1 }).Count -eq 2)
+Check 'the way-back position holds EXIT on QUIT (layout exitAt; D7: no MORE page)' (@('QUIT' | Where-Object { @($layout.pages.$_ | Where-Object { $_.c -eq $layout.exitAt[0] -and $_.r -eq $layout.exitAt[1] -and ($_.label -join ' ') -eq 'EXIT' }).Count -eq 1 }).Count -eq 1)
 
 Section '2. the replaced words stay gone from what Peter reads'
 # what Peter reads: key titles, the key messages, the top screen (app\, the old frames it hosts, the old HOME), the add-on

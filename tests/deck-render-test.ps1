@@ -1,12 +1,14 @@
-# deck-render-test.ps1 (W3-4): ONE renderer for every key picture. OFFLINE: headless Chrome only; writes deck\keys\, deck\preview-*.png
+﻿# deck-render-test.ps1 (W3-4): ONE renderer for every key picture. OFFLINE: headless Chrome only; writes deck\keys\, deck\preview-*.png
 # (both made again by every build) and pictures in tests\shots\rework.
-#   1. tools\deck-render.ps1 makes one 144 px PNG per key of deck\layout.json (MAIN, MORE, QUIT) and the three preview sheets
+#   1. tools\deck-render.ps1 makes one 144 px PNG per key of deck\layout.json (MAIN, QUIT; D7: the MORE page is gone) and the two preview sheets
 #   2. the colour says the job: a gold key is gold, a grey key grey, a red key red, a green key green, a plain key black (pixels sampled)
 #   3. every label is 26 px or more on the 144 px picture (30 on one line, 2 x 26 on two) and fits the key; every glyph is 50 % of the key or more
 #   4. the add-on draws with the same function: its EXIT key on the RACES screen is byte-equal to render.html's EXIT, and an opener key
 #      (FRIENDS) the add-on paints is byte-equal to the picture build-deck.ps1 packs for that key
-#   5. D6: the gold and green fills counted per page (MAIN: DRIVE gold, green only AI RACE / OFFICIAL / FRIENDS / RACE; MORE, QUIT none; LOCK
-#      grey) and per add-on screen (AI RACE: START the one gold; REVIEW: SHOW; no green on AI RACE, REVIEW, SOUND; WATCH grey)
+#   5. D6: the gold and green fills counted per page (MAIN: DRIVE gold, green only AI RACE / OFFICIAL / FRIENDS / RACE; QUIT none; LOCK
+#      grey on QUIT) and per add-on screen (AI RACE: START the one gold; REVIEW: SHOW; no green on AI RACE, REVIEW, SOUND; WATCH grey)
+#   6. D7: the colour rules on FRIENDS, MY DRIVE, OVERLAYS and REPLAY counted from the pixels: one gold key each (DRIVE / NEXT DRIVER / PLAY, START),
+#      GET OUT red on every screen that has it, no green, no amber on an action key, EXIT grey
 #   powershell -ExecutionPolicy Bypass -File tests\deck-render-test.ps1
 $ErrorActionPreference = 'Continue'
 $root = Split-Path -Parent $PSScriptRoot
@@ -62,15 +64,15 @@ $roleOf = @{}; foreach ($p in $L.pageOrder) { foreach ($k in $L.pages.$p) { $rol
 $wrong = @(); foreach ($kv in $roleOf.GetEnumerator()) { $pp = $kv.Key.Split(' '); $c = Px $pp[0] $pp[1]; $hex = Tok $(if ($kv.Value -eq 'white') { 'key' } else { $kv.Value }); if (-not (Near $c $hex)) { $wrong += $kv.Key } }
 Check "every key's fill is its role colour from keyart.js ($($roleOf.Count) keys)" ($wrong.Count -eq 0) ($wrong -join ', ')
 Check 'only one gold key on MAIN (the one thing he most likely wants now: DRIVE)' (@($L.pages.MAIN | Where-Object { $_.role -eq 'gold' }).Count -eq 1)
-# D5 (findings-pass-3 item 10): EXIT is grey (--raise, ink icon and word) on MORE, QUIT and every add-on screen; red is only for what ends something
-$ex1 = Px 'MORE' '7,3'; $ex2 = Px 'QUIT' '7,3'; $exA = $null
+# D5 (findings-pass-3 item 10): EXIT is grey (--raise, ink icon and word) on QUIT and every add-on screen; red is only for what ends something
+$ex2 = Px 'QUIT' '7,3'; $exA = $null
 $e96 = Join-Path $deck 'keys\exit-96.png'; if (Test-Path $e96) { $bm = New-Object Drawing.Bitmap $e96; $exA = $bm.GetPixel(10, 10); $bm.Dispose() }
-Check "EXIT is grey ($(Tok 'grey')) on MORE (rgb $($ex1.R),$($ex1.G),$($ex1.B)), QUIT (rgb $($ex2.R),$($ex2.G),$($ex2.B)) and the add-on screens (exit-96.png, rgb $($exA.R),$($exA.G),$($exA.B)), not red" ((Near $ex1 (Tok 'grey')) -and (Near $ex2 (Tok 'grey')) -and $exA -and (Near $exA (Tok 'grey')))
+Check "EXIT is grey ($(Tok 'grey')) on QUIT (rgb $($ex2.R),$($ex2.G),$($ex2.B)) and the add-on screens (exit-96.png, rgb $($exA.R),$($exA.G),$($exA.B)), not red" ((Near $ex2 (Tok 'grey')) -and $exA -and (Near $exA (Tok 'grey')))
 $redHex = Tok 'red'; $redKeys = @(); foreach ($p in $L.pageOrder) { foreach ($k in $L.pages.$p) { if (Near (Px $p "$($k.c),$($k.r)") $redHex) { $redKeys += (@($k.label) -join ' ') } } }
 $redKeys = @($redKeys | Sort-Object -Unique)
 Check "the red keys on the pictures are only SHUT DOWN, GET OUT, QUIT TO MENU ($($redKeys -join ', ')); YES is the add-on's" ($redKeys.Count -eq 3 -and @($redKeys | Where-Object { @('SHUT DOWN', 'GET OUT', 'QUIT TO MENU') -notcontains $_ }).Count -eq 0) ($redKeys -join ', ')
 # D6 (findings-pass-4 item 7): the fills counted per page from the pictures. Gold: MAIN's DRIVE only. Green: only the keys that start a
-# session (MAIN's AI RACE, OFFICIAL, FRIENDS, RACE). MORE and QUIT have neither; LOCK is grey.
+# session (MAIN's AI RACE, OFFICIAL, FRIENDS, RACE). QUIT has neither; LOCK is grey.
 $fillCount = @{}
 foreach ($p in $L.pageOrder) {
   $g = @(); $gr = @()
@@ -79,9 +81,9 @@ foreach ($p in $L.pageOrder) {
   "        $p fills: gold $($g.Count) ($($g -join ', ')), green $($gr.Count) ($($gr -join ', '))"
 }
 Check "MAIN: one gold fill (DRIVE) and green only on the keys that start a session ($(@($fillCount.MAIN.green | Sort-Object) -join ', '))" ((@($fillCount.MAIN.gold) -join ',') -eq 'DRIVE' -and (@($fillCount.MAIN.green | Sort-Object) -join ',') -eq 'AI RACE,FRIENDS,OFFICIAL,RACE')
-Check 'MORE and QUIT: no gold and no green fill at all' (@($fillCount.MORE.gold + $fillCount.MORE.green + $fillCount.QUIT.gold + $fillCount.QUIT.green).Count -eq 0)
-$lock = Px 'MORE' '3,3'
-Check "LOCK (MORE 3,3) is grey since D6, not amber (rgb $($lock.R),$($lock.G),$($lock.B))" (Near $lock (Tok 'grey'))
+Check 'QUIT: no gold and no green fill at all (D7: there is no MORE page)' (@($fillCount.QUIT.gold + $fillCount.QUIT.green).Count -eq 0 -and -not $fillCount.ContainsKey('MORE'))
+$lock = Px 'QUIT' '1,3'
+Check "LOCK (QUIT 1,3, D7: it moved from MORE) is grey since D6, not amber (rgb $($lock.R),$($lock.G),$($lock.B))" (Near $lock (Tok 'grey'))
 
 Section '3. labels: 20 px or more on the key, and they fit'
 $m = [IO.File]::ReadAllText((Join-Path $deck 'keys\measure.json')) | ConvertFrom-Json
@@ -122,7 +124,7 @@ try {
   Check 'that EXIT key is byte-equal to the EXIT render.html draws from the same spec (one drawing function)' ($exitUrl -and $exitUrl.Substring($exitUrl.IndexOf(',') + 1) -eq $ref)
   $plS = [IO.File]::ReadAllText((Join-Path $root 'deck-intro\plugin.html'))
   $stops = @([regex]::Matches($plS, "'stop'") | ForEach-Object { $plS.Substring([Math]::Max(0, $_.Index - 40), 50) -replace '\s+', ' ' })
-  Check "D5: the add-on's only red key is the CONFIRM screen's YES; its EXIT region is grey ($($stops.Count) red: $($stops -join ' | '))" ($stops.Count -eq 1 -and $stops[0] -match "'YES'" -and $plS -match "act: 'exit', arg: null, style: 'grey', wrap: 0, key: KEYART\.EXIT")
+  Check "D5/D7: the add-on's only red keys are the CONFIRM screen's YES and GET OUT (FRIENDS, MY DRIVE); its EXIT region is grey ($($stops.Count) red: $($stops -join ' | '))" ($stops.Count -eq 3 -and @($stops | Where-Object { $_ -match "'YES'" }).Count -eq 1 -and @($stops | Where-Object { $_ -match "'GET OUT'" }).Count -eq 2 -and $plS -match "act: 'exit', arg: null, style: 'grey', wrap: 0, key: KEYART\.EXIT")
   Check 'plugin.html names no colour of its own (every colour comes from keyart.js)' (-not ([IO.File]::ReadAllText((Join-Path $root 'deck-intro\plugin.html')) -match "#[0-9a-fA-F]{6}\b|'#[0-9a-fA-F]{3}'"))
   Check 'and has no copied colour tables left (FCOLORS ... SNDCOLORS)' (-not ([IO.File]::ReadAllText((Join-Path $root 'deck-intro\plugin.html')) -match '[A-Z]+COLORS'))
 
@@ -160,7 +162,70 @@ try {
   Check 'REVIEW (practice and race): one gold fill, SHOW; WATCH is there and grey, no green' (@($fc.review.gold).Count -eq 1 -and @($fc.review.gold)[0] -match '^SHOW ' -and @($fc.reviewRace.gold).Count -eq 1 -and @($fc.review.green).Count -eq 0 -and @($fc.reviewRace.green).Count -eq 0 -and (Invoke-DeckJs $page "Review.regions.some(r => r.act === 'watch' && r.style === 'grey')") -eq $true)
   Check 'SOUND: no gold and no green fill' (@($fc.sound.gold).Count -eq 0 -and @($fc.sound.green).Count -eq 0)
   Check 'RACES: a race''s WATCH is grey (SHARE is its gold); no add-on WATCH key is green' ($plS -match "'WATCH', 'ON MIDDLE SCREEN', 'racewatch', race\.id, 'grey'" -and $plS -notmatch "'watch', cur\.n, 'go'")
-}
+
+  Section '6. D7: the colour rules on FRIENDS, MY DRIVE, OVERLAYS and REPLAY (drawn, then counted from the pixels)'
+  # each state drawn with the add-on's own drawing; a key counts by its bottom-right pixel: gold = the one primary, red = GET OUT only,
+  # green = nothing, amber = a wait or a warning (never an action key), grey = settings and EXIT
+  $cj = Invoke-DeckJs $page @"
+(() => {
+  const hex = h => [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16)), near = (p, h) => { const c = hex(h); return Math.abs(p[0] - c[0]) <= 3 && Math.abs(p[1] - c[1]) <= 3 && Math.abs(p[2] - c[2]) <= 3; };
+  const fills = (s, tag) => {
+    s.regions = s.build(); const cv = document.createElement('canvas'); cv.width = 768; cv.height = 384; const g = cv.getContext('2d'); const out = { tag, gold: [], red: [], green: [], amber: [], exit: '', n: 0 };
+    for (const r of s.regions) {
+      const px = r.c * 96 + 3, py = r.r * 96 + 3, pw = r.w * 96 - 6, ph = r.h * 96 - 6; out.n++;
+      if (r.key && r.w === 1 && r.h === 1) KEYART.drawKey(g, px, py, pw, r.key); else KEYART.drawRegion(g, r, px, py, pw, ph, false);
+      const o = r.key ? 9 : 3, p = g.getImageData(px + pw - o, py + ph - o, 1, 1).data, nm = r.text || r.act || (r.c + ',' + r.r);   // the EXIT key has a black inset
+      if (near(p, KEYART.C.gold) || near(p, KEYART.C.goldBright)) out.gold.push(nm);
+      if (near(p, KEYART.C.red)) out.red.push(nm);
+      if (near(p, KEYART.C.green) || near(p, KEYART.C.greenBright)) out.green.push(nm);
+      if (near(p, KEYART.C.amber)) out.amber.push(nm);
+      if (r.act === 'exit') out.exit = near(p, KEYART.C.grey) ? 'grey' : 'other';
+    }
+    (window.__d7 = window.__d7 || {})[tag] = cv.toDataURL('image/png');
+    return out;
+  };
+  const fr = { drivers: ['PETER', 'SAM'], driverId: 'peter', driver: 'Peter', car: { key: 'gt3', name: 'BMW M4 GT3' }, track: { key: 'rbr', name: 'Red Bull Ring' },
+    carList: [{ key: 'gt3', name: 'BMW M4 GT3', aids: 'abs tc' }], trackList: [{ key: 'rbr', name: 'Red Bull Ring' }], wheel: 'medium', line: true, coach: false, board: true, session: false, driving: false };
+  const ov = { widgets: [{ id: 'standings', name: 'STANDINGS', on: true, known: true }, { id: 'fuel', name: 'FUEL', on: false, known: true }],
+    presets: [{ id: 'race', name: 'RACE', match: true, exists: true }], saveTo: 'race', running: true, onCount: 1, delta: { on: true, ref: 'best' }, editing: false, driving: false, msg: '', msgAge: null };
+  const rp = { ready: true, inSession: true, driving: false, live: false, mode: 'paused', raw: 0, session: { name: 'RACE', lap: 5, laps: 20, frac: 0.4, fromLive: 95, time: 600 },
+    watch: { idx: 3, pos: 4, num: '44', name: 'PETER' }, me: { idx: 3, num: '44' }, leader: { idx: 1, num: '7', name: 'SMITH' }, ahead: { pos: 3, num: '12' }, behind: { pos: 5, num: '9' },
+    nextSession: { name: 'QUALIFY' }, cars: [{ idx: 1, pos: 1, num: '7', name: 'SMITH' }], multiClass: false,
+    camera: { group: 1, name: 'TV1', count: 3, camera: 1, tv: true, cockpit: true, chase: true, onTv: true, autoTv: true, uiHidden: false }, photo: { state: 'idle', capture: 1 } };
+  const cur = { carShort: 'CORVETTE GT3', trackShort: 'ROAD ATLANTA', layout: 'Full Course', fav: false };
+  const res = [];
+  Friends.g = fr; Friends.kb = null; res.push(fills(Friends, 'friends-choosing'));
+  Friends.g = Object.assign({}, fr, { session: true, driving: false }); res.push(fills(Friends, 'friends-in-session-not-driving'));
+  Friends.g = Object.assign({}, fr, { session: true, driving: true }); res.push(fills(Friends, 'friends-driving'));
+  Friends.g = fr; Friends.kb = 'SA'; res.push(fills(Friends, 'friends-keyboard'));
+  Friends.kb = null;
+  MyDrive.m = Object.assign({}, $mdJ, { session: true, driving: false, current: cur }); res.push(fills(MyDrive, 'mydrive-session-not-driving'));
+  MyDrive.m = Object.assign({}, $mdJ, { session: true, driving: true, current: Object.assign({}, cur, { fav: true }) }); res.push(fills(MyDrive, 'mydrive-driving-saved'));
+  Overlays.o = ov; res.push(fills(Overlays, 'overlays'));
+  Overlays.o = Object.assign({}, ov, { running: false, onCount: 0 }); res.push(fills(Overlays, 'overlays-off'));
+  Overlays.o = Object.assign({}, ov, { editing: true }); res.push(fills(Overlays, 'overlays-editing'));
+  Overlays.o = Object.assign({}, ov, { waiting: true }); res.push(fills(Overlays, 'overlays-waiting'));
+  Replay.pick = null; Replay.r = rp; res.push(fills(Replay, 'replay-paused'));
+  Replay.r = Object.assign({}, rp, { mode: 'play', raw: 1 }); res.push(fills(Replay, 'replay-playing'));
+  Replay.r = Object.assign({}, rp, { mode: 'live', live: true, raw: 1 }); res.push(fills(Replay, 'replay-live'));
+  Replay.r = Object.assign({}, rp, { photo: { state: 'saved', capture: 1 } }); res.push(fills(Replay, 'replay-photo-saved'));
+  return res;
+})()
+"@
+  foreach ($x in $cj) { "        $($x.tag) ($($x.n) keys): gold [$(@($x.gold) -join ', ')] red [$(@($x.red) -join ', ')] green [$(@($x.green) -join ', ')] amber [$(@($x.amber) -join ', ')] exit $($x.exit)" }
+  function CJ($tag) { $cj | Where-Object { $_.tag -eq $tag } }
+  $sheet = Invoke-DeckJs $page "(async () => { const tags = ['friends-in-session-not-driving', 'friends-driving', 'mydrive-session-not-driving', 'overlays', 'replay-paused', 'replay-playing']; const cv = document.createElement('canvas'); cv.width = 2 * 788; cv.height = 3 * 404; const g = cv.getContext('2d'); g.fillStyle = '#333'; g.fillRect(0, 0, cv.width, cv.height); for (let i = 0; i < tags.length; i++) await new Promise(res => { const im = new Image(); im.onload = () => { g.drawImage(im, (i % 2) * 788 + 10, Math.floor(i / 2) * 404 + 10); res(); }; im.src = window.__d7[tags[i]]; }); return cv.toDataURL('image/png'); })()"
+  Save-DataUrlPng $sheet (Join-Path $shots 'd7-screens-colours.png')
+  $one = @('friends-choosing', 'friends-in-session-not-driving', 'friends-driving', 'mydrive-session-not-driving', 'overlays', 'overlays-off', 'overlays-editing', 'replay-paused', 'replay-playing', 'replay-live', 'replay-photo-saved')
+  Check 'D7: exactly one gold key on every screen state that has a next step (FRIENDS, MY DRIVE, OVERLAYS, REPLAY)' (@($one | Where-Object { @((CJ $_).gold).Count -ne 1 }).Count -eq 0) ((($one | ForEach-Object { "$_=$(@((CJ $_).gold) -join '+')" }) -join '; '))
+  Check 'D7: never more than one gold key (a wait or a key that cannot be pressed has none)' (@($cj | Where-Object { @($_.gold).Count -gt 1 }).Count -eq 0)
+  Check "D7: the gold key is what he wants next: DRIVE (FRIENDS and MY DRIVE, not in the car), NEXT DRIVER (in the car), START, DONE, PLAY / PAUSE, the apply key on OVERLAYS" ((@((CJ 'friends-in-session-not-driving').gold) -join ',') -eq 'DRIVE' -and (@((CJ 'friends-driving').gold) -join ',') -eq 'NEXT DRIVER' -and (@((CJ 'friends-choosing').gold) -join ',') -match 'START' -and (@((CJ 'friends-keyboard').gold) -join ',') -eq 'DONE' -and (@((CJ 'mydrive-session-not-driving').gold) -join ',') -eq 'DRIVE' -and (@((CJ 'replay-paused').gold) -join ',') -eq 'PLAY' -and (@((CJ 'replay-playing').gold) -join ',') -eq 'PAUSE' -and (@((CJ 'overlays').gold) -join ',') -match 'ON$')
+  Check 'D7: GET OUT is red on FRIENDS and MY DRIVE (as on MAIN), and nothing else on these screens is red' ((@((CJ 'friends-in-session-not-driving').red) -join ',') -eq 'GET OUT' -and (@((CJ 'friends-driving').red) -join ',') -eq 'GET OUT' -and (@((CJ 'mydrive-session-not-driving').red) -join ',') -eq 'GET OUT' -and (@((CJ 'mydrive-driving-saved').red) -join ',') -eq 'GET OUT' -and @($cj | Where-Object { @($_.red).Count -gt 0 -and $_.tag -notmatch 'session|driving' }).Count -eq 0)
+  Check 'D7: no green anywhere on these screens (green starts a session on MAIN only)' (@($cj | Where-Object { @($_.green).Count -gt 0 }).Count -eq 0) ((($cj | Where-Object { @($_.green).Count -gt 0 } | ForEach-Object { "$($_.tag): $(@($_.green) -join '+')" }) -join '; '))
+  Check 'D7: amber is only a wait (OVERLAYS WAITING): no action key is amber (RESET CAR, SAVE, ALL OFF, SAVE AS are grey)' (@($cj | Where-Object { $_.tag -ne 'overlays-waiting' -and @($_.amber).Count -gt 0 }).Count -eq 0 -and (@((CJ 'overlays-waiting').amber) -join ',') -match 'WAITING') ((($cj | Where-Object { @($_.amber).Count -gt 0 } | ForEach-Object { "$($_.tag): $(@($_.amber) -join '+')" }) -join '; '))
+  Check 'D7: EXIT is grey on every one of them' (@($cj | Where-Object { $_.exit -ne 'grey' }).Count -eq 0)
+  $sv = Invoke-DeckJs $page "(() => { MyDrive.m = Object.assign({}, $mdJ, { session: true, driving: false, current: { carShort: 'CORVETTE GT3', trackShort: 'ROAD ATLANTA', layout: '', fav: true } }); MyDrive.regions = MyDrive.build(); const r = MyDrive.regions.find(x => x.act === 'mdstar'); return { t: r.text, st: r.style }; })()"
+  Check "D7: a saved drive's star key is the chosen look (ink fill), an unsaved one grey ($($sv.t) / $($sv.st))" ($sv.st -eq 'sel' -and $sv.t -match 'SAVED')}
 finally { Stop-DeckBrowser $b }
 "$pass passed, $fail failed"
 if ($fail -gt 0) { exit 1 }

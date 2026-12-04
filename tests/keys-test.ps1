@@ -1,5 +1,5 @@
 ﻿# keys-test (C-32): every Stream Deck key answers, no dead keys.
-# Reads the MAIN, MORE and QUIT pages (D3: the LEAVE page is QUIT) (deck v2, 2026-10-23) by running build-deck.ps1 -Preview (it only writes C:\Temp\preview), keys\keys.map,
+# Reads the MAIN and QUIT pages (D7: the MORE page is gone) (D3: the LEAVE page is QUIT) (deck v2, 2026-10-23) by running build-deck.ps1 -Preview (it only writes C:\Temp\preview), keys\keys.map,
 # deck-intro\plugin.html (FRIENDS, OVERLAYS, MY DRIVE, REPLAY, ANALYSIS, SOUND) and the sources behind them (src\irdeck.cs, dash\src\*.cs).
 # No clicks, no sim, nothing is written to Stream Deck. The only live part (section 8) runs real irdeck commands that
 # are known to do nothing without a session, plus the new --dry commands, and only when the rig is free.
@@ -8,7 +8,7 @@
 #   -Cli <path>   run the dry commands with another irdeck-cli.exe (for example %TEMP%\ird\irdeck-cli.exe, a build not deployed yet)
 # Checked per key: it has a command / handler that really exists, no two keys on a page do the same, every label is at
 # most 2 short lines, no key uses `confirm` (v2: every key is one press; a key that ends a session or the PC is only on
-# QUIT or MORE), a key whose feature is not built is OFF the deck. The table of every key (page, position, command, status) is the end of the output = tests\last\keys.txt.
+# QUIT), a key whose feature is not built is OFF the deck. The table of every key (page, position, command, status) is the end of the output = tests\last\keys.txt.
 param([switch]$StaticOnly, [string]$Cli = '')
 $ErrorActionPreference = 'Continue'
 $root = Split-Path -Parent $PSScriptRoot
@@ -102,15 +102,15 @@ if (Test-Path "$prev\layout.tsv") {
     $deck += [pscustomobject]@{ page = $p[0]; col = [int]$p[1]; row = [int]$p[2]; t1 = $p[3]; t2 = $p[4]; kind = $p[5]; what = $p[6]; status = ''; label = (Ascii (($p[3] + ' ' + $p[4]).Trim())) }
   }
 }
-$main = @($deck | Where-Object { $_.page -eq 'MAIN' }); $more = @($deck | Where-Object { $_.page -eq 'MORE' }); $leave = @($deck | Where-Object { $_.page -eq 'QUIT' })
-Check "MAIN has keys ($($main.Count)), MORE has keys ($($more.Count)) and QUIT has keys ($($leave.Count))" ($main.Count -ge 20 -and $more.Count -ge 3 -and $leave.Count -eq 5)
+$main = @($deck | Where-Object { $_.page -eq 'MAIN' }); $leave = @($deck | Where-Object { $_.page -eq 'QUIT' })
+Check "MAIN has keys ($($main.Count)) and QUIT has keys ($($leave.Count)); no MORE page (D7)" ($main.Count -ge 20 -and $leave.Count -eq 6 -and @($deck | Where-Object { $_.page -eq 'MORE' }).Count -eq 0)
 Check 'every key sits inside the 8 x 4 grid, one key per cell' (@($deck | Where-Object { $_.col -lt 0 -or $_.col -gt 7 -or $_.row -lt 0 -or $_.row -gt 3 }).Count -eq 0 -and @($deck | Group-Object { $_.page + ':' + $_.col + ',' + $_.row } | Where-Object { $_.Count -gt 1 }).Count -eq 0)
 
 # MAIN is PLAN 4.6's map (W3-4, deck\layout.json; decided by the lead 2026-11-14 under Peter's "build everything"): same cell, same word
 $approved = [ordered]@{
-  '0,0' = 'HOME'; '1,0' = 'DRIVE'; '2,0' = 'AI RACE'; '3,0' = 'OFFICIAL'; '4,0' = 'FRIENDS'; '5,0' = 'KIDS'; '6,0' = 'AC'; '7,0' = 'MORE'
+  '0,0' = 'HOME'; '1,0' = 'DRIVE'; '2,0' = 'AI RACE'; '3,0' = 'OFFICIAL'; '4,0' = 'FRIENDS'; '5,0' = 'KIDS'; '6,0' = 'AC'
   '0,1' = 'GET OUT'; '1,1' = 'RESET CAR'; '2,1' = 'RESTART'; '3,1' = 'RACE'; '4,1' = 'PAUSE'; '5,1' = 'SAVE SPOT'; '6,1' = 'BACK TO SPOT'; '7,1' = 'QUIT'
-  '0,2' = 'FUEL TO FINISH'; '1,2' = 'TIRES'; '2,2' = 'FAST REPAIR'; '3,2' = 'SKIP'; '4,2' = 'BEST LAP CAR'; '5,2' = 'REPLAY'; '6,2' = 'CLEAR PIT'
+  '0,2' = 'FUEL TO FINISH'; '1,2' = 'TIRES'; '2,2' = 'FAST REPAIR'; '3,2' = 'SKIP'; '4,2' = 'BEST LAP CAR'; '5,2' = 'REPLAY'; '6,2' = 'CLEAR PIT'; '7,2' = 'THANKS'
   '0,3' = 'VOL -'; '1,3' = 'VOL +'; '2,3' = 'SPOTTER'; '3,3' = 'SOUND'; '4,3' = 'OVERLAYS'; '5,3' = 'RACES'; '6,3' = 'REVIEW'; '7,3' = 'RIG' }
 $bad = @()
 foreach ($pos in $approved.Keys) {
@@ -122,20 +122,12 @@ foreach ($pos in $approved.Keys) {
   if ($got -ne $want) { $bad += "$pos is '$got', approved '$want'" }
 }
 foreach ($k in $main) { if (-not $approved.Contains("$($k.col),$($k.row)")) { $bad += "$($k.col),$($k.row) '$($k.label)' is not in the approved grid" } }
-Check 'MAIN is PLAN 4.6''s map, cell by cell (D1: SKIP at 3,2 under RACE, CLEAR PIT at 6,2; 7,2 is the spare)' ($bad.Count -eq 0) ($bad -join '; ')
-$moreWant = [ordered]@{ '7,3' = 'EXIT'; '1,0' = 'THANKS'; '3,3' = 'LOCK' }   # D6: AC COOLER / AC WARMER went (MAIN's AC screen has them)   # D1: EXIT at 7,3 like every screen; LOCK off the corner, behind CONFIRM
-$bad = @()
-foreach ($pos in $moreWant.Keys) {
-  $c, $r = $pos.Split(',') | ForEach-Object { [int]$_ }
-  $k = $more | Where-Object { $_.col -eq $c -and $_.row -eq $r } | Select-Object -First 1
-  if (-not $k) { $bad += "$pos missing"; continue }
-  if ($k.label -ne $moreWant[$pos]) { $bad += "$pos is '$($k.label)', wanted '$($moreWant[$pos])'" }
-}
-foreach ($k in $more) { if (-not $moreWant.Contains("$($k.col),$($k.row)")) { $bad += "$($k.col),$($k.row) '$($k.label)' is not on the MORE plan" } }
-Check 'MORE is the planned page, cell by cell (EXIT, THANKS, LOCK; D6)' ($bad.Count -eq 0) ($bad -join '; ')
+Check 'MAIN is PLAN 4.6''s map, cell by cell (D1: SKIP at 3,2 under RACE, CLEAR PIT at 6,2; D7: THANKS at 7,2, nothing at 7,0 where MORE was)' ($bad.Count -eq 0 -and -not ($main | Where-Object { $_.col -eq 7 -and $_.row -eq 0 })) ($bad -join '; ')
+$thanks = $main | Where-Object { $_.col -eq 7 -and $_.row -eq 2 } | Select-Object -First 1
+Check 'D7: THANKS is MAIN 7,2 and runs say-thanks (the MORE page is gone)' ($thanks -and $thanks.label -eq 'THANKS' -and $thanks.what -eq 'say-thanks=chat say Thanks!')
 
 # QUIT (was LEAVE): the page before MAIN. Opening it is the check, so the keys that end things are one press here.
-$leaveWant = [ordered]@{ '7,3' = 'EXIT'; '3,1' = 'QUIT TO MENU'; '4,1' = 'QUIT TO MENU'; '3,3' = 'SHUT DOWN'; '5,3' = 'SLEEP' }   # D1: EXIT at 7,3; the PC keys off the corner; D3: one empty key between them
+$leaveWant = [ordered]@{ '7,3' = 'EXIT'; '3,1' = 'QUIT TO MENU'; '4,1' = 'QUIT TO MENU'; '3,3' = 'SHUT DOWN'; '5,3' = 'SLEEP'; '1,3' = 'LOCK' }   # D1: EXIT at 7,3; the PC keys off the corner; D3: one empty key between them; D7: LOCK came from MORE (one empty key before SHUT DOWN)
 $bad = @()
 foreach ($pos in $leaveWant.Keys) {
   $c, $r = $pos.Split(',') | ForEach-Object { [int]$_ }
@@ -144,16 +136,16 @@ foreach ($pos in $leaveWant.Keys) {
   if ($k.label -ne $leaveWant[$pos]) { $bad += "$pos is '$($k.label)', wanted '$($leaveWant[$pos])'" }
 }
 foreach ($k in $leave) { if (-not $leaveWant.Contains("$($k.col),$($k.row)")) { $bad += "$($k.col),$($k.row) '$($k.label)' is not on the QUIT plan" } }
-Check 'QUIT is the planned page, cell by cell (EXIT, QUIT TO MENU twice as wide, SHUT DOWN, SLEEP)' ($bad.Count -eq 0) ($bad -join '; ')
+Check 'QUIT is the planned page, cell by cell (EXIT, QUIT TO MENU twice as wide, SHUT DOWN, LOCK, SLEEP)' ($bad.Count -eq 0) ($bad -join '; ')
 function Leave-At($c, $r) { $leave | Where-Object { $_.col -eq $c -and $_.row -eq $r } | Select-Object -First 1 }
 Check 'QUIT: EXIT at 7,3 is "next page" (back to MAIN; a doubled press lands on RIG, not HOME); QUIT TO MENU at 3,1 and 4,1 is ONE exe (quit-main); SHUT DOWN 3,3 and SLEEP 5,3 open the Confirm screen (W0-1, D1, D3)' ((Leave-At 7 3).kind -eq 'page' -and (Leave-At 7 3).what -eq 'next' -and (Leave-At 3 1).what -eq 'quit-main=quitmain' -and (Leave-At 4 1).what -eq 'quit-main=quitmain' -and (Leave-At 3 3).kind -eq 'plugin' -and (Leave-At 3 3).what -eq 'com.peter.rigintro.confirm' -and (Leave-At 5 3).kind -eq 'plugin' -and (Leave-At 5 3).what -eq 'com.peter.rigintro.confirm')
-$moreLock = $more | Where-Object { $_.col -eq 3 -and $_.row -eq 3 } | Select-Object -First 1
-Check 'MORE: LOCK at 3,3 opens the Confirm screen (D1: no one-press lock, and nothing at the EXIT corner)' ($moreLock.kind -eq 'plugin' -and $moreLock.what -eq 'com.peter.rigintro.confirm')
-Check 'MAIN has a MORE key (next page) and a QUIT key (previous page); MORE has an EXIT key (previous page)' (@($main | Where-Object { $_.kind -eq 'page' -and $_.what -eq 'next' -and $_.label -eq 'MORE' }).Count -eq 1 -and @($main | Where-Object { $_.kind -eq 'page' -and $_.what -eq 'previous' -and $_.label -eq 'QUIT' }).Count -eq 1 -and @($more | Where-Object { $_.kind -eq 'page' -and $_.what -eq 'previous' }).Count -eq 1)
-Check 'every key on the device is drawn on MAIN.png / MORE.png / QUIT.png' ((Test-Path "$prev\MAIN.png") -and (Test-Path "$prev\MORE.png") -and (Test-Path "$prev\QUIT.png") -and (Get-Item "$prev\MAIN.png").LastWriteTime -ge $t0.AddSeconds(-2))
-# page order in the profile: QUIT, MAIN, MORE (a page key moves one step; the profile opens on MAIN)
+$moreLock = Leave-At 1 3
+Check 'QUIT: LOCK at 1,3 opens the Confirm screen (D1: no one-press lock; D7: it moved here from MORE, two cells from SHUT DOWN)' ($moreLock.kind -eq 'plugin' -and $moreLock.what -eq 'com.peter.rigintro.confirm')
+Check 'MAIN has a QUIT key (previous page) and no key to a next page; QUIT has an EXIT key (next page) (D7: no MORE)' (@($main | Where-Object { $_.kind -eq 'page' -and $_.what -eq 'previous' -and $_.label -eq 'QUIT' }).Count -eq 1 -and @($main | Where-Object { $_.kind -eq 'page' -and $_.what -eq 'next' }).Count -eq 0 -and @($leave | Where-Object { $_.kind -eq 'page' -and $_.what -eq 'next' }).Count -eq 1)
+Check 'every key on the device is drawn on MAIN.png / QUIT.png (D7: no MORE.png)' ((Test-Path "$prev\MAIN.png") -and -not (Test-Path "$prev\MORE.png") -and (Test-Path "$prev\QUIT.png") -and (Get-Item "$prev\MAIN.png").LastWriteTime -ge $t0.AddSeconds(-2))
+# page order in the profile: QUIT, MAIN (a page key moves one step; the profile opens on MAIN)
 $bp = (ReadText 'build-deck.ps1')
-Check 'the profile manifest lists the pages in deck\layout.json''s order (QUIT, MAIN, MORE) and opens on MAIN' ($bp.Contains('Pages = @($L.pageOrder | ForEach-Object { $ids[$_] })') -and $bp.Contains('Current = $ids.MAIN; Default = $ids.dflt') -and $bp.Contains('foreach ($p in $L.pageOrder) { Write-Page $p }') -and (((ReadText 'deck\layout.json') | ConvertFrom-Json).pageOrder -join ',') -eq 'QUIT,MAIN,MORE')
+Check 'the profile manifest lists the pages in deck\layout.json''s order (QUIT, MAIN) and opens on MAIN' ($bp.Contains('Pages = @($L.pageOrder | ForEach-Object { $ids[$_] })') -and $bp.Contains('Current = $ids.MAIN; Default = $ids.dflt') -and $bp.Contains('foreach ($p in $L.pageOrder) { Write-Page $p }') -and (((ReadText 'deck\layout.json') | ConvertFrom-Json).pageOrder -join ',') -eq 'QUIT,MAIN')
 
 # Stream Deck's Default page is its own hidden empty page, never a listed one (MAIN as Default = "Failed to map default page", then MAIN pruned)
 Check 'the Default page is a separate empty page, not MAIN or any listed page' ($bp -match '\$ids\.dflt = G' -and $bp -match 'Profiles\\\$\(\$ids\.dflt\.ToUpper\(\)\)\\manifest\.json.{0,10}\{"Controllers":\[\{"Actions":null' -and $bp -notmatch 'Default = \$ids\.(main|more|leave)')
@@ -269,7 +261,7 @@ foreach ($k in $deck) {
   elseif ($why) { $k.status = 'FAIL: ' + $why; $bad += "$($k.page) $($k.col),$($k.row) $($k.label): $why" }
   else { $k.status = 'ok' }
 }
-Check 'every key on MAIN, MORE and QUIT resolves to a real irdeck command, add-on screen, page switch or live mode' ($bad.Count -eq 0) ($bad -join '; ')
+Check 'every key on MAIN and QUIT resolves to a real irdeck command, add-on screen, page switch or live mode' ($bad.Count -eq 0) ($bad -join '; ')
 $later = @($deck | Where-Object { $_.kind -eq 'later' })
 Check "keys whose feature is not built are marked Later, so they stay OFF the device ($($later.Count): $((($later | ForEach-Object { $_.label }) -join ', ')))" ($later.Count -eq 0)   # nothing is waiting for a feature: INSTANT REPLAY was dropped (2026-10-23), every key on the device does something
 Check 'build-deck.ps1 leaves a key off the real deck when the INSTALLED add-on lacks its action (no dead key; -Preview shows the plan)' ($bp -match 'function ActionOn\(\$name\) \{ \$Preview -or' -and $bp -match 'if \(-not \(ActionOn \$an\)\)')
@@ -347,7 +339,7 @@ foreach ($k in $deck) {
        else { $k.kind + ':' + $k.what }
   $k | Add-Member -NotePropertyName sig -NotePropertyValue $s -Force
 }
-foreach ($pg in 'MAIN', 'MORE') {
+foreach ($pg in 'MAIN') {
   $d = @($deck | Where-Object { $_.page -eq $pg -and $_.kind -ne 'later' } | Group-Object sig | Where-Object { $_.Count -gt 1 })
   Check "$pg : no two keys do the same thing" ($d.Count -eq 0) (($d | ForEach-Object { $_.Name }) -join '; ')
 }
@@ -357,7 +349,7 @@ Check 'QUIT : no two keys do the same thing (except the double-width QUIT TO MEN
 # a command on two different pages is a duplicate; two cells of one page (QUIT TO MENU) are one key.
 # KIDS is the one key on two pages on purpose: Peter wants it on LEAVE (now QUIT) too (2026-10-23, handing the rig over is a way of leaving)
 $both = @($deck | Where-Object { $_.kind -ne 'later' -and $_.kind -ne 'page' } | Group-Object sig | Where-Object { $_.Name -ne 'kids' -and @($_.Group | Select-Object -ExpandProperty page -Unique).Count -gt 1 })
-Check 'no key is on more than one of MAIN, MORE and QUIT' ($both.Count -eq 0) (($both | ForEach-Object { $_.Name }) -join '; ')
+Check 'no key is on more than one of MAIN and QUIT' ($both.Count -eq 0) (($both | ForEach-Object { $_.Name }) -join '; ')
 $bad = @($deck | Where-Object { $_.t1 -eq '' -and $_.kind -ne 'page' })
 Check 'every key has a label' ($bad.Count -eq 0) (($bad | ForEach-Object { "$($_.page) $($_.col),$($_.row)" }) -join '; ')
 $bad = @($deck | Where-Object { (Ascii $_.t1).Length -gt 16 -or (Ascii $_.t2).Length -gt 16 -or $_.t1 -match '[\r\n]' -or $_.t2 -match '[\r\n]' })
@@ -380,7 +372,7 @@ foreach ($k in $deck) {
 }
 Check 'every key label passes the copy rules (docs\COPY-RULES.md)' ($bad.Count -eq 0) ($bad -join '; ')
 # DECK v2 (2026-10-23): no key needs a second press (the two-press arm never got its second press; SKIP went to one press 2026-10-18).
-# The safety is where the key sits: a key that ends a session or the PC is only on the QUIT page (opening it is the check) or on MORE, never on MAIN.
+# The safety is where the key sits: a key that ends a session or the PC is only on the QUIT page (opening it is the check), never on MAIN.
 # The commands themselves still refuse official sessions and a moving car.
 $ends = @('quitmain', 'power sleep', 'power lock')
 $bad = @()
@@ -391,7 +383,7 @@ foreach ($k in $deckKeys) {
   foreach ($e in $ends) { if ($c -match "(^|\s)$e(\s|$)" -and $k.page -eq 'MAIN') { $bad += "$($k.label) ends a session or the PC and sits on MAIN" } }
 }
 Check 'no key uses confirm or is marked x2, and no key that ends a session or the PC (quitmain, power sleep, power lock) is on MAIN' ($bad.Count -eq 0) ($bad -join '; ')
-Check 'quitmain is on QUIT twice, SHUT DOWN / SLEEP are the Confirm screen on QUIT (no power off / sleep key exe), LOCK on MORE is the Confirm screen too (D1: no one-press power lock key)' (@($deckKeys | Where-Object { $_.page -eq 'QUIT' -and $_.what -match '=quitmain$' }).Count -eq 2 -and @($deck | Where-Object { $_.page -eq 'QUIT' -and $_.what -eq 'com.peter.rigintro.confirm' }).Count -eq 2 -and @($deckKeys | Where-Object { $_.what -match '=power (off|sleep|lock)$' }).Count -eq 0 -and @($deck | Where-Object { $_.page -eq 'MORE' -and $_.label -eq 'LOCK' -and $_.what -eq 'com.peter.rigintro.confirm' }).Count -eq 1)
+Check 'quitmain is on QUIT twice, SHUT DOWN / SLEEP are the Confirm screen on QUIT (no power off / sleep key exe), LOCK on QUIT is the Confirm screen too (D1: no one-press power lock key; D7: LOCK moved from MORE)' (@($deckKeys | Where-Object { $_.page -eq 'QUIT' -and $_.what -match '=quitmain$' }).Count -eq 2 -and @($deck | Where-Object { $_.page -eq 'QUIT' -and $_.what -eq 'com.peter.rigintro.confirm' }).Count -eq 3 -and @($deckKeys | Where-Object { $_.what -match '=power (off|sleep|lock)$' }).Count -eq 0 -and @($deck | Where-Object { $_.page -eq 'QUIT' -and $_.label -eq 'LOCK' -and $_.what -eq 'com.peter.rigintro.confirm' }).Count -eq 1)
 $names = @($plan.Keys); $dupNames = @($names | Group-Object | Where-Object { $_.Count -gt 1 })
 Check 'every key has its own exe name' ($dupNames.Count -eq 0)
 
@@ -524,7 +516,7 @@ foreach ($r in $addonRows) {
 $doNothing = @(($deck | Where-Object { $_.kind -eq 'later' }) | ForEach-Object { "$($_.page) $($_.col),$($_.row) $($_.label) (not on the deck)" }) + @($addonRows | Where-Object { $_.status -like 'DEAD*' } | ForEach-Object { "$($_.page) $($_.pos) $($_.label)" })
 $tbl.Add('')
 $tbl.Add('Keys that do nothing: ' + $(if ($doNothing.Count) { $doNothing -join '; ' } else { 'none' }))
-$tbl.Add("Deck: $($main.Count) MAIN + $($more.Count) MORE + $($leave.Count) QUIT keys planned ($(@($deck | Where-Object { $_.kind -ne 'later' }).Count) on the device), $($addonRows.Count) add-on tiles read")
+$tbl.Add("Deck: $($main.Count) MAIN + $($leave.Count) QUIT keys planned ($(@($deck | Where-Object { $_.kind -ne 'later' }).Count) on the device), $($addonRows.Count) add-on tiles read")
 foreach ($l in $tbl) { Say $l }
 
 # ================= 8. dry runs (live, rig must be free) =================
@@ -596,7 +588,7 @@ Check 'the opener keys are painted from the layout (openerSpec + paintOpener wit
 # 9e. docs\USER-GUIDE.md names every key on the deck, and none of the old names
 $guide = Ascii (ReadText 'docs\USER-GUIDE.md')
 $noGuide = @($deck | Where-Object { $_.kind -in 'key', 'plugin', 'later' } | ForEach-Object { ($_.label -replace '\s+x2$', '').ToUpperInvariant() } | Where-Object { $guide.ToUpperInvariant().IndexOf($_) -lt 0 })
-Check 'the user guide names every key on MAIN, MORE and QUIT' ($noGuide.Count -eq 0) ($noGuide -join ', ')
+Check 'the user guide names every key on MAIN and QUIT' ($noGuide.Count -eq 0) ($noGuide -join ', ')
 $stale = @('DRIVE . CONTINUE', 'TOW TO PITS', 'QUIT TO MAIN', '**DEBRIEF**', 'OFFICIAL RACING**', 'SAVE . RESET POINT', 'TEAR OFF**', 'FRIENDS MODE**', 'SHOWCASE . INTRO', 'OVERLAYS SCREEN**',
   '**KEEP LAP**', '**TV**', '**TEST DRIVE**', '**MY DRIVE**', '**SKIP SESSION', '**QUIT x2**', ' x2**', 'SECOND PRESS') | Where-Object { $guide.ToUpperInvariant().Contains($_.ToUpperInvariant()) }
 Check 'the user guide has none of the old key names' (@($stale).Count -eq 0) (@($stale) -join ', ')
