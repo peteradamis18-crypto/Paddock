@@ -493,7 +493,7 @@ window.__run = async () => {
     await use('rig-on-idle', fx => { fx.state.mydrive.all = ALLR(24); fx.home.pbs = PBS; });
     ok('3. W10-D no gain row: PB 1:33.832 · 24 drives under the button (never blank), the same grey 24 px label', gl() === 'PB 1:33.832' + DOT + '24 drives' && getComputedStyle(q('.rig .gain')).fontSize === '24px', gl());
     await use('rig-on-idle', fx => { fx.state.mydrive.all = ALLR(1); fx.home.pbs = []; });
-    ok('3. W10-D no best lap yet and one drive: PB — · 1 drive', gl() === 'PB \u2014' + DOT + '1 drive', gl());
+    ok('3. W10-D no best lap yet and one drive: PB – · 1 drive', gl() === 'PB \u2013' + DOT + '1 drive', gl());
     await use('rig-on-idle', fx => { fx.state.mydrive.all = ALLR(24); fx.home.pbs = PBS; fx.state.mydrive.gain = Object.assign({}, GAINR); });
     ok('3. W10-D with a gain row the line is PB · OPT · FIND (no drive count)', gl() === 'PB 2:08.346' + DOT + 'OPT 2:07.498' + DOT + 'FIND 0.848', gl());
     await use('rig-on-idle', fx => { fx.state.mydrive.all = ALLR(24).slice(1); fx.home.pbs = PBS; });
@@ -503,6 +503,7 @@ window.__run = async () => {
     ok('3. W10-D a step word on the button: no line', label() === 'Loading' && gl() === '', label() + ' / ' + gl());
     ok('3. W10-D driveLine (pure): the pick\'s car and track row; none = empty', M.driveLine(F, ALLR(3), PBS, { car: 'Toyota GR86', track: 'Road Atlanta' }) === 'PB 1:33.832' + DOT + '3 drives' &&
       M.driveLine(F, ALLR(3), PBS, { car: 'Mazda MX-5 Cup', track: 'Road Atlanta' }) === '' && M.driveLine(F, null, PBS, { car: 'Toyota GR86', track: 'Road Atlanta' }) === '');
+    ok('3. W11-B driveLine with no PB uses the one "no value" mark (en dash), never an em dash', M.driveLine(F, ALLR(3), [], { car: 'Toyota GR86', track: 'Road Atlanta' }) === 'PB ' + F.none + DOT + '3 drives' && F.none === '–', M.driveLine(F, ALLR(3), [], { car: 'Toyota GR86', track: 'Road Atlanta' }));
     // five at rest, three beside a panel or a run; AGAIN and FAILED sit on the button and take no room (lead)
     await use('rig-on-idle');
     ok('3. W10-D MY DRIVES at rest: five drives, no panel', document.querySelectorAll('#page .mine .mr').length === 5 && !vis(q('.after')), String(document.querySelectorAll('#page .mine .mr').length));
