@@ -3,7 +3,8 @@
 # sentences and slop from the app"). Headless Chrome draws every fixture state of a page inside its own test's fixture shell and the
 # lint reads every visible piece of text on the page. Nothing reaches the real irdash.
 #   Mode 1, the race page (screens he sees while driving: numbers and one-word labels only): card W2-5 adds it to this file.
-#   Mode 2, off-track pages (W5-6): RIG, REVIEW (W2: every REVIEW file: the card, the laps screen, the progress band, MORE DATA) and HOME.
+#   Mode 2, off-track pages (W5-6): RIG, REVIEW (W2: every REVIEW file: the card, the laps screen, the progress band, MORE DATA) and HOME;
+#   F2: the iPhone app (every screen of tests\phone-layout.js) and Friends on the top screen (setup, typing, in the car, record, best, podium).
 #   On every state of each:
 #     - no text over 8 words (a word has a letter in it; numbers, their units (s, m, mph, fps, ...) and the dots between labels do not count)
 #     - no element with two sentences (two full stops)
@@ -198,6 +199,56 @@ else {
     [IO.File]::WriteAllText($f, $shell.Replace('/*FX*/', $fx).Replace('/*SETUP*/', $setup).Replace('<!--RUN-->', $lint), $utf8)
     Lint 'HOME' $s $f
   }
+}
+
+# ---------------- F2 (2026-12-03): the phone and Friends (findings-next I11, I12; I13 lists them for S1: whichever merges second keeps one block) ----------------
+# The same lint, read through DevTools on the clock (the phone's screens are drawn by tests\phone-layout.js's fixtures, Friends by Guest.take).
+# The phone's root is #app (its whole shell: strip, page, main button, tabs); Friends draws into #guest and its celebrations into #gcele.
+function LintF2([string]$page, [string]$state, [string]$file) {
+  $text = ''
+  try {
+    # a busy PC can be slow to start a headless Chrome: one more try before the state counts as not drawn
+    try { Cdp-Open ('file:///' + ($file -replace '\\', '/')) 1920 1080 -Port 10882 -Extra @('--allow-file-access-from-files') }
+    catch { Get-CimInstance Win32_Process -Filter "Name='chrome.exe'" | Where-Object { $_.CommandLine -like '*--remote-debugging-port=10882*' } | ForEach-Object { try { Stop-Process -Id $_.ProcessId -Force } catch { } }; Start-Sleep -Seconds 2; Cdp-Open ('file:///' + ($file -replace '\\', '/')) 1920 1080 -Port 10882 -Extra @('--allow-file-access-from-files') }
+    $null = Wait-Until "/DONE/.test((document.getElementById('out') || {}).textContent || '')" 60
+    $text = [string](Cdp-Eval "(document.getElementById('out') || {}).textContent || ''")
+  } finally { Cdp-Close }
+  if ($text -notmatch 'DONE') { $script:fail++; "  FAIL  $page $state`: the page did not finish drawing"; return }
+  $bad = @($text -split [char]10 | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notmatch '^(LINT \d+|DONE)$' })
+  $n = [regex]::Match($text, 'LINT (\d+)').Groups[1].Value
+  if ($bad.Count -eq 0) { $script:pass++; "  ok    $page $state ($n lines of text, none a sentence)" }
+  else { $script:fail++; "  FAIL  $page $state`: " + ($bad -join ' | ') }
+}
+Section '2d. the phone (F2)'
+$d = "$tmp\f2"; New-Item -ItemType Directory -Force $d | Out-Null; Copy-Item -Recurse $app "$d\app"; Copy-Item -Recurse (Join-Path $root 'dash\www\phone') "$d\phone"
+Copy-Item (Join-Path $root 'tests\phone-layout.js') "$d\phone\phone-layout.js"
+$phIndex = [IO.File]::ReadAllText((Join-Path $root 'dash\www\phone\index.html'), [Text.Encoding]::UTF8)
+$phLint = $lint.Replace("'#page *'", "'#app *'")
+foreach ($s in 'home-idle', 'home-off', 'home-lost', 'home-session', 'home-driving', 'drive-keys', 'drive-replay-driving', 'drive-overlays', 'sound', 'setup', 'setup-driving', 'laps-sessions', 'laps-detail', 'laps-videos', 'clip-done', 'pair') {
+  $run = '<script src="phone-layout.js"></script>' + $phLint + "<script>window.addEventListener('load', () => setTimeout(async () => { await window.__setScreen('$s'); window.__run(); }, 300));</script></body>"
+  $f = "$d\phone\lint-$s.html"
+  [IO.File]::WriteAllText($f, $phIndex.Replace('</body>', '<pre id="out" hidden></pre>' + $run), $utf8)
+  LintF2 'PHONE' $s $f
+}
+Section '2e. Friends on the top screen (F2)'
+Copy-Item -Recurse (Join-Path $root 'dash\www\v2') "$d\v2"
+$gIndex = [IO.File]::ReadAllText((Join-Path $root 'dash\www\v2\guest.html'), [Text.Encoding]::UTF8)
+$gLint = $lint.Replace("'#page *'", "'#guest *, #gcele *'")
+$gBase = "{ active: true, driverId: 'd2', draft: null, voiceDriver: true, voiceDraft: false, driver: 'Hayden', car: { key: 'gt4', name: 'BMW GT4', full: 'BMW M4 G82 GT4 Evo', aids: 'abs tc' }, track: { key: 'okayama', name: 'OKAYAMA', full: 'Okayama International Circuit' }, wheel: 'light', wheelFeel: 8, wheelOwn: 20, line: true, lineKey: false, coach: true, board: true, lapsFeed: true, times: [{ name: 'Alex', time: 92.871 }, { name: 'Hayden', time: 93.283 }] }"
+$gStates = [ordered]@{
+  'setup' = "UI.live = () => false; Guest.take($gBase);"
+  'setup-no-aids' = "UI.live = () => false; Guest.take(Object.assign($gBase, { car: { key: 'mx5', name: 'MX-5 CUP', full: 'Global Mazda MX-5 Cup', aids: 'none' }, voiceDriver: false, times: [] }));"
+  'typing' = "UI.live = () => false; Guest.take(Object.assign($gBase, { draft: 'SAM', voiceDraft: true }));"
+  'drive' = "L.v = Object.assign(L.v || {}, { IsOnTrack: 1, LapCurrentLapTime: 42.37, LapLastLapTime: 93.283, LapBestLapTime: 92.871, SessionTime: 1234, SessionTimeRemain: 1e9 }); UI.live = () => true; Guest.take($gBase); Guest.frame();"
+  'record' = "UI.live = () => false; Guest.take($gBase); Guest.celebrate({ id: 7, kind: 'record', name: 'Hayden', time: 92.459, car: 'BMW GT4', track: 'OKAYAMA', beat: 'Alex', by: 0.412 });"
+  'personal-best' = "UI.live = () => false; Guest.take($gBase); Guest.celebrate({ id: 8, kind: 'pb', name: 'Hayden', time: 93.001, car: 'BMW GT4', track: 'OKAYAMA', by: 0.282 });"
+  'podium' = "UI.live = () => false; Guest.take($gBase); Guest.celebrate({ id: 9, kind: 'podium', top: [{ name: 'Alex', time: 92.871, car: 'BMW GT4', track: 'OKAYAMA' }, { name: 'Hayden', time: 93.283, car: 'BMW GT4', track: 'OKAYAMA' }, { name: 'Peter', time: 93.412, car: 'BMW GT4', track: 'OKAYAMA' }] });"
+}
+foreach ($s in $gStates.Keys) {
+  $run = $gLint + "<script>window.addEventListener('load', () => setTimeout(() => { " + $gStates[$s] + " setTimeout(() => window.__run(), 900); }, 300));</script></body>"
+  $f = "$d\v2\lint-$s.html"
+  [IO.File]::WriteAllText($f, $gIndex.Replace('</body>', '<pre id="out" hidden></pre>' + $run), $utf8)
+  LintF2 'FRIENDS' $s $f
 }
 
 Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue

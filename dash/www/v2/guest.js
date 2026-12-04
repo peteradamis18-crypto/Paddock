@@ -2,7 +2,7 @@
 // Friends mode on the top screen. irdash /guest says what the Stream Deck guest page has chosen.
 //  - out of the car: a setup card (driver, car, track, wheel, racing line) with this car+track's leaderboard
 //  - in the car: a simple guest view (lap times, the track map, pedals, leaderboard)
-// Clean laps by the guest are sent to irdash, which keeps the leaderboard in guest\board.tsv.
+// irdash records the guest's clean laps from its own lap feed (F2) and keeps the leaderboard in guest/board.tsv; this page only shows them.
 const Guest = {
   g: { active: false }, el: null, mode: '', lastLaps: 0, sessKey: '',
 
@@ -27,13 +27,14 @@ const Guest = {
     const h = esc, old = document.getElementById('gcele'); if (old) old.remove();
     const el = document.createElement('div'); el.id = 'gcele'; el.className = ev.kind;
     if (ev.kind === 'podium') {
-      const top = ev.top || [], place = (p, i) => p ? '<div class="pod p' + (i + 1) + '"><em>' + (i + 1) + '</em><b>' + h(p.name) + '</b><span>' + fmtLap(p.time) + '</span><small>' + h(p.car) + ' · ' + h(p.track) + '</small><i></i></div>' : '<div class="pod"></div>';
+      const top = ev.top || [], place = (p, i) => p ? '<div class="pod p' + (i + 1) + '"><em>' + (i + 1) + '</em><b>' + h(p.name) + '</b><span>' + Fmt.lap(p.time) + '</span><small>' + h(p.car) + ' · ' + h(p.track) + '</small><i></i></div>' : '<div class="pod"></div>';
       el.innerHTML = '<label>Podium</label><div class="pods">' + place(top[1], 1) + place(top[0], 0) + place(top[2], 2) + '</div>';
     } else {
-      const title = ev.kind === 'record' ? 'New track record' : 'Personal best';
-      const sub = ev.kind === 'record' ? (ev.beat ? 'Beat ' + h(ev.beat) + ' by ' + Fmt.time(+ev.by) + ' s' : ev.by > 0 ? Fmt.gap(-ev.by) + ' s' : 'First entry')
-                                       : Fmt.gap(-Math.abs(+ev.by)) + ' s';
-      el.innerHTML = '<div class="sweep"></div><label>' + title + '</label><b>' + h(ev.name) + '</b><span>' + fmtLap(ev.time) + '</span><small>' + h(ev.car) + ' · ' + h(ev.track) + ' &nbsp;·&nbsp; ' + sub + '</small>';
+      // labels and numbers only (F2): TRACK RECORD / PERSONAL BEST, the time, then car · track · −0.412 (· the name it beat); no " s"
+      const title = ev.kind === 'record' ? 'Track record' : 'Personal best';
+      const by = +ev.by > 0 ? Fmt.gap(-Math.abs(+ev.by)) : '';
+      const sub = ev.kind === 'record' ? (by ? by + (ev.beat ? ' · ' + h(ev.beat) : '') : 'First time') : by;
+      el.innerHTML = '<div class="sweep"></div><label>' + title + '</label><b>' + h(ev.name) + '</b><span>' + Fmt.lap(ev.time) + '</span><small>' + h(ev.car) + ' · ' + h(ev.track) + (sub ? ' · ' + sub : '') + '</small>';
     }
     document.body.appendChild(el);
     requestAnimationFrame(() => el.classList.add('on'));
@@ -59,31 +60,31 @@ const Guest = {
     if (!want) return;
     const h = esc;
     const board = (g.times || []).slice(0, want === 'drive' ? 6 : 10).map((r, i) =>
-      '<div class="gb-row' + (r.name === g.driver ? ' me' : '') + '"><span>' + (i + 1) + '</span><b>' + h(r.name) + '</b><em>' + fmtLap(r.time) + '</em></div>').join('')
-      || '<div class="gb-empty">No laps yet</div>';
+      '<div class="gb-row' + (r.name === g.driver ? ' me' : '') + '"><span>' + (i + 1) + '</span><b>' + h(r.name) + '</b><em>' + Fmt.lap(r.time) + '</em></div>').join('')
+      || '<div class="gb-empty">No laps</div>';
     const wheel = this.wheelWords(g);
-    const aids = /abs|tc/i.test(g.car.aids || '') ? 'ABS + traction control' : 'No driver aids';
+    const aids = /abs|tc/i.test(g.car.aids || '') ? 'AIDS ON' : 'NO AIDS';
     if (want === 'type') {
       // a new driver typing their name on the Stream Deck keyboard
       this.el.innerHTML =
-        '<div class="g-top"><span>Friends mode · <b>new driver</b></span><span>Type on the Stream Deck, then press <b>DONE</b></span></div>' +
+        '<div class="g-top"><span>Friends · <b>new driver</b></span><span>Deck · <b>DONE</b></span></div>' +
         '<div class="g-type"><label>Name</label><b>' + h(g.draft) + '<i class="caret"></i></b>' +
-          '<small>' + (g.draft ? (g.voiceDraft ? 'Spotter says this name' : 'Spotter says driver') : '') + '</small></div>';
+          '<small>' + (g.draft ? 'Spotter · ' + (g.voiceDraft ? h(g.draft) : 'driver') : '') + '</small></div>';
       return;
     }
     if (want === 'setup') {
       this.el.innerHTML =
-        '<div class="g-top"><span>Friends mode</span><span>Choose on the Stream Deck, then press <b>START</b></span></div>' +
+        '<div class="g-top"><span>Friends</span><span>Deck · <b>START</b></span></div>' +
         '<div class="g-who"><label>Driver</label><b>' + h(g.driver) + '</b>' +
-          (g.driverId !== 'guest' ? '<small>' + (g.voiceDriver ? 'Spotter says ' + h(g.driver) : 'Spotter says driver') + '</small>' : '') + '</div>' +
+          (g.driverId !== 'guest' ? '<small>' + 'Spotter · ' + (g.voiceDriver ? h(g.driver) : 'driver') + '</small>' : '') + '</div>' +
         '<div class="g-pick">' +
           '<div><label>Car</label><b>' + h(g.car.full || g.car.name) + '</b><small>' + h(aids) + '</small></div>' +
           '<div><label>Track</label><b>' + h(g.track.full || g.track.name) + '</b></div>' +
           '<div><label>Wheel</label><b>' + wheel + '</b></div>' +
-          '<div><label>Racing line</label><b>' + (g.line ? 'Shown' : 'Hidden') + '</b>' + (g.lineKey ? '' : '<small>key not set up yet</small>') + '</div>' +
+          '<div><label>Racing line</label><b>' + (g.line ? 'Shown' : 'Hidden') + '</b>' + (g.lineKey ? '' : '<small>No key</small>') + '</div>' +
         '</div>' +
-        (g.board ? '<div class="g-board"><label>Leaderboard · ' + h(g.car.name) + ' at ' + h(g.track.name) + '</label>' + board + '</div>' : '') +
-        '<div class="g-foot"><span>Car <b>No. 4</b></span><span>EXIT FRIENDS</span></div>';
+        (g.board ? '<div class="g-board"><label>Leaderboard · ' + h(g.car.name) + ' · ' + h(g.track.name) + '</label>' + board + '</div>' : '') +
+        '<div class="g-foot"><span>Car <b>#4</b></span><span>EXIT FRIENDS</span></div>';
     } else {
       // static parts; the timer, coach and pedals are refreshed every frame in loop()
       if (!this.el.dataset.built) {
@@ -110,12 +111,12 @@ const Guest = {
   wheelWords(g) {
     const name = { light: 'Light', medium: 'Medium', full: 'Full' }[g.wheel] || 'Light';
     const n = g.wheel === 'full' ? g.wheelOwn : g.wheelFeel;
-    if (g.wheel === 'full') return n != null ? name + ' · ' + Math.round(n) + ' Nm' : name;
-    return n != null ? name + ' · ' + Math.round(n) + ' Nm feel' : name;
+    if (g.wheel === 'full') return n != null ? name + ' · ' + Fmt.fixed(n, 0) + ' Nm' : name;
+    return n != null ? name + ' · ' + Fmt.fixed(n, 0) + ' Nm' : name;
   },
 
   wheelLine(g) {
-    const own = g.wheelOwn != null ? Math.round(g.wheelOwn) : null;
+    const own = g.wheelOwn != null ? Fmt.fixed(g.wheelOwn, 0) : null;
     const name = { light: 'Light', medium: 'Medium', full: 'Full' }[g.wheel] || 'Light';
     // The sim's max-force reading stays at your own wheel, so it is not the feel. Name only.
     if (g.wheel === 'full') return own != null ? 'Full · ' + own + ' Nm' : 'Full';
@@ -125,12 +126,14 @@ const Guest = {
   fmtTenths(t) { return Fmt.lapClock(t); },     // the running lap clock: tenths, cut (../app/lib/format.js)
 
   frame() {
-    // send each new clean lap while friends mode is on
+    // F2: irdash records the guest's laps from its own lap feed (dash\src\guestlaps.cs) and says so (/guest lapsFeed), so a lap that ends
+    // while this frame reloads is not lost; the frame only shows. An irdash from before F2 sends no lapsFeed: then the frame still sends each
+    // clean lap itself, as it always did, until the deploy.
     if (L.sessKey !== this.sessKey) { this.sessKey = L.sessKey; this.lastLaps = L.laps.length; }
     if (L.laps.length < this.lastLaps) this.lastLaps = L.laps.length;
     while (this.lastLaps < L.laps.length) {
       const lap = L.laps[this.lastLaps++];
-      if (this.g.active && lap.clean && isNum(lap.time) && lap.time > 0) fetch('/api/guest/lap?t=' + lap.time.toFixed(3)).then(() => this.poll()).catch(() => { });
+      if (!this.g.lapsFeed && this.g.active && lap.clean && isNum(lap.time) && lap.time > 0) fetch('/api/guest/lap?t=' + encodeURIComponent(lap.time)).then(() => this.poll()).catch(() => { });
     }
     if (this.mode !== 'drive' || !this.el || !this.el.dataset.built) return;
     // The outline starts loading when the session arrives. If that first try is still on its
@@ -157,10 +160,10 @@ const Guest = {
       if (isNum(st) && this.outT0 != null) { cur = Math.max(0, st - this.outT0); live = true; }
     } else { this.outT0 = null; this.outPct = v.LapDistPct; }
     const curEl = q('.gd-cur');
-    curEl.textContent = live ? this.fmtTenths(cur) : '–';
+    curEl.textContent = live ? this.fmtTenths(cur) : Fmt.none;
     const last = v.LapLastLapTime, best = v.LapBestLapTime;
-    q('.gd-last').textContent = last > 0 ? fmtLap(last) : '–';
-    q('.gd-best').textContent = best > 0 ? fmtLap(best) : '–';
+    q('.gd-last').textContent = last > 0 ? Fmt.lap(last) : Fmt.none;
+    q('.gd-best').textContent = best > 0 ? Fmt.lap(best) : Fmt.none;
     const pb = last > 0 && best > 0 && Math.abs(last - best) < 0.001;
     q('.gd-last').className = 'gd-last' + (pb ? ' pb' : '');
     q('.gd-best').className = 'gd-best' + (pb ? ' pb' : '');
