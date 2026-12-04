@@ -2156,7 +2156,7 @@ namespace IRDash
                           ",\"startMs\":" + r.StartMs.ToString("0", Inv) + ",\"min\":" + Math.Round(r.Sec / 60.0).ToString("0", Inv) + ",\"laps\":" + r.Laps + ",\"counted\":" + r.Counted +
                           ",\"best\":" + (r.Best > 0 ? r.Best.ToString("0.000", Inv) : "0") + ",\"bestLap\":" + r.BestLap + ",\"mb\":" + (r.Bytes / 1048576) + ",\"saved\":" + (r.Saved ? "true" : "false") +
                           ",\"exported\":" + (r.ExportPath.Length > 0 && File.Exists(r.ExportPath) ? "true" : "false") +
-                          (exportMissing.Contains(r.Id) ? ",\"exportMissing\":true,\"note\":\"export missing\"" : "") + "}");
+                          (exportMissing.Contains(r.Id) ? ",\"exportMissing\":true,\"note\":\"export missing\"" : "") + Library.PaceJson(r.StartMs) + "}");
             }
             sb.Append("]}");
             return sb.ToString();

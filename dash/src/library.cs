@@ -761,7 +761,60 @@ namespace IRDash
                    ",\"start\":" + r.Start + ",\"finish\":" + r.Finish + ",\"field\":" + r.Field +
                    ",\"inc\":" + (r.Inc >= 0 ? r.Inc.ToString(Inv) : "null") + ",\"pb\":" + (r.Pb > 0 ? N(r.Pb, "0.000") : "0") + ",\"pbNew\":" + B(r.PbNew) +
                    ",\"ir\":" + (double.IsNaN(r.Ir) ? "null" : N(Math.Round(r.Ir), "0")) +
-                   ",\"thumb\":" + B(HasThumb(r.Id)) + ",\"state\":" + StateJson(r.Id) + ",\"talk\":" + Commentary.StateJson(r.Id) + ",\"hl\":" + HlJson(r);
+                   ",\"thumb\":" + B(HasThumb(r.Id)) + ",\"state\":" + StateJson(r.Id) + ",\"talk\":" + Commentary.StateJson(r.Id) + ",\"hl\":" + HlJson(r) + PaceJson(r.StartMs);
+        }
+
+        // W11-E: how he paced against the field in this race, from the review cache (dash\data\review\<ibt>.json: session.date = the
+        // sim's start in ms, race.pace {mine, field} = average clean-ish lap, his and the field's). Joined by start time within two
+        // minutes; no match (or a pace without both numbers) = no key. Read here, never through review.cs (its cache layout only).
+        // The small answer is kept per folder state (file count + newest write), so the 10 s deck asks cost nothing.
+        sealed class PaceRow { public double Date, Mine, Field; }
+        static readonly object paceGate = new object();
+        static string paceSig = "";
+        static List<PaceRow> paceRows = new List<PaceRow>();
+        internal static string PaceJson(double startMs)
+        {
+            try
+            {
+                if (startMs <= 0) return "";
+                List<PaceRow> rows = PaceRows();
+                PaceRow best = null; double bd = 120000.0 + 1;
+                foreach (PaceRow p in rows) { double d = Math.Abs(p.Date - startMs); if (d <= 120000.0 && d < bd) { best = p; bd = d; } }
+                if (best == null) return "";
+                return ",\"pace\":{\"mine\":" + best.Mine.ToString("0.000", Inv) + ",\"field\":" + best.Field.ToString("0.000", Inv) + "}";
+            }
+            catch { return ""; }
+        }
+        static List<PaceRow> PaceRows()
+        {
+            string dir = Review.Dir;
+            if (!Directory.Exists(dir)) return new List<PaceRow>();
+            string[] files = Directory.GetFiles(dir, "*.json");
+            long newest = 0; int n = 0;
+            foreach (string f in files) { if (f.EndsWith(".corners.json", StringComparison.OrdinalIgnoreCase)) continue; n++; long t = File.GetLastWriteTimeUtc(f).Ticks; if (t > newest) newest = t; }
+            string sig = dir + "|" + n + "|" + newest;
+            lock (paceGate)
+            {
+                if (sig == paceSig) return paceRows;
+                List<PaceRow> rows = new List<PaceRow>();
+                foreach (string f in files)
+                {
+                    if (f.EndsWith(".corners.json", StringComparison.OrdinalIgnoreCase)) continue;
+                    try
+                    {
+                        string t = File.ReadAllText(f, Encoding.UTF8);
+                        Match d = Regex.Match(t, "\"date\"\\s*:\\s*(\\d+)");
+                        Match p = Regex.Match(t, "\"pace\"\\s*:\\s*\\{\\s*\"mine\"\\s*:\\s*(-?[0-9.]+)\\s*,\\s*\"field\"\\s*:\\s*(-?[0-9.]+)");
+                        if (!d.Success || !p.Success) continue;
+                        PaceRow row = new PaceRow();
+                        row.Date = double.Parse(d.Groups[1].Value, Inv); row.Mine = double.Parse(p.Groups[1].Value, Inv); row.Field = double.Parse(p.Groups[2].Value, Inv);
+                        if (row.Mine > 0 && row.Field > 0) rows.Add(row);
+                    }
+                    catch { }
+                }
+                paceRows = rows; paceSig = sig;
+                return rows;
+            }
         }
 
         // W1-11: the HIGHLIGHTS card under a race: its length and its own YouTube state (null = no highlights yet)

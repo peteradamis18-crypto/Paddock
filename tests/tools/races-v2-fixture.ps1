@@ -25,13 +25,13 @@ function Get-RacesFixture {
     ',"state":' + $state + ',"markers":' + $markers + $res + ',"hl":' + $hl + '}'
   }
   $races = @(
-    (New-Race 'r1' ($now - $h) '{"kind":"shared","pct":100,"privacy":"private","url":"https://youtu.be/abc123"}' 'Virginia International Raceway' 'Mazda MX-5 Cup' ',"start":12,"finish":8,"field":12,"inc":3,"pb":97.385,"pbNew":true,"ir":18' '{"sec":148,"state":{"kind":"none"}}' -markers $mk),
+    (New-Race 'r1' ($now - $h) '{"kind":"shared","pct":100,"privacy":"private","url":"https://youtu.be/abc123"}' 'Virginia International Raceway' 'Mazda MX-5 Cup' ',"start":12,"finish":8,"field":12,"inc":3,"pb":97.385,"pbNew":true,"ir":18,"pace":{"mine":97.800,"field":97.500}' '{"sec":148,"state":{"kind":"none"}}' -markers $mk),
     (New-Race 'r2' ($now - $d - $h) '{"kind":"sharing","pct":41}' 'Road America' 'Toyota GR86' ',"start":9,"finish":4,"field":22,"inc":2,"pb":129.991,"pbNew":false,"ir":-7' -best 130.819),
     (New-Race 'r3' ($now - 2 * $d) '{"kind":"queued","pct":0}' 'Sebring International Raceway' 'Porsche 718 Cayman GT4 Clubsport MR' ',"start":5,"finish":7,"field":20,"inc":6,"pb":0,"pbNew":false,"ir":null' '{"sec":95,"state":{"kind":"sharing","pct":12}}' -best 128.004),
     (New-Race 'r4' ($now - 3 * $d) '{"kind":"failed","error":"YouTube turned the video down. Press SHARE to try again."}' 'Watkins Glen International' 'Toyota GR86' ',"start":3,"finish":3,"field":18,"inc":0,"pb":104.25,"pbNew":false,"ir":4' -best 104.9),
     (New-Race 'r5' ($now - 4 * $d) '{"kind":"none"}' 'Lime Rock Park' 'Mazda MX-5 Cup' ',"start":6,"finish":2,"field":14,"inc":1,"pb":0,"pbNew":false,"ir":null' '{"sec":161,"state":{"kind":"none"}}' -best 0),
     (New-Race 'r6' ($now - 5 * $d) '{"kind":"none"}' 'Okayama International Circuit' 'Toyota GR86' ',"start":0,"finish":0,"field":0,"inc":null,"pb":0,"pbNew":false,"ir":null' -nothumb),
-    (New-Race 'r7' ($now - 6 * $d) '{"kind":"shared","pct":100,"privacy":"public","url":"https://youtu.be/def456"}' 'Road Atlanta' 'Toyota GR86' ',"start":4,"finish":6,"field":16,"inc":4,"pb":0,"pbNew":false,"ir":-12' '{"sec":120,"state":{"kind":"shared","pct":100,"privacy":"public","url":"https://youtu.be/hl789"}}' -best 93.832),
+    (New-Race 'r7' ($now - 6 * $d) '{"kind":"shared","pct":100,"privacy":"public","url":"https://youtu.be/def456"}' 'Road Atlanta' 'Toyota GR86' ',"start":4,"finish":6,"field":16,"inc":4,"pb":0,"pbNew":false,"ir":-12,"pace":{"mine":59.420,"field":59.394}' '{"sec":120,"state":{"kind":"shared","pct":100,"privacy":"public","url":"https://youtu.be/hl789"}}' -best 93.832),
     (New-Race 'r8' ($now - 7 * $d) '{"kind":"offline","error":"No internet, waiting"}' 'Summit Point Raceway' 'Mazda MX-5 Cup' ',"start":7,"finish":7,"field":10,"inc":0,"pb":0,"pbNew":false,"ir":1' -best 79.5),
     (New-Race 'p1' ($now - 2 * $h) '{"kind":"none"}' 'Virginia International Raceway' 'Mazda MX-5 Cup' '' -type 'Practice' -best 97.712))
   $titles = '["Mazda MX-5 Cup at Virginia · 3 Dec 2026","P8 at Virginia in the MX-5 Cup","Virginia in the Mazda MX-5 Cup","Virginia MX-5 Cup full race · 3 Dec 2026","Full race: Virginia (MX-5 Cup)"]'
