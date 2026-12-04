@@ -1,0 +1,117 @@
+// Entry point for tests\review-last-test.ps1 only (card P3, findings-pass-3 item 1): compiled with dash\src\*.cs (the build.ps1 list,
+// csc /main:IRDash.ReviewLastMain) into a throw-away exe in %TEMP%. It asks Review.Last (REVIEW's id=last, the deck's REVIEW screen)
+// and PerfJson.LastRow / Perf.LastSession (RIG's LAST RACE) which drive they open on, with the shapes of Peter's real files of
+// 3 Dec 2026 (tests\fixtures\review\last: the lap-store caches of the 20:54 Virginia one-lap restart and the 20:13 Lime Rock race).
+// The .ibt files are stand-ins of 100 bytes (Last reads only the lap store); everything is written under <work dir>.
+//   review-last.exe <fixture dir> <work dir>
+// Prints "ok ..." / "FAIL ..." lines and DONE.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace IRDash
+{
+    static class ReviewLastMain
+    {
+        static void Ok(string what, bool cond, string why) { Console.WriteLine((cond ? "ok " : "FAIL ") + what + (cond || string.IsNullOrEmpty(why) ? "" : " (" + why + ")")); }
+
+        const string Vir54 = "mx5 mx52016_virginia 2022 north 2026-12-03 20-54-41", Vir53 = "mx5 mx52016_virginia 2022 north 2026-12-03 20-53-30",
+                     Vir51 = "mx5 mx52016_virginia 2022 north 2026-12-03 20-51-00", Lime = "toyotagr86_limerock 2019 gp 2026-12-03 20-13-55",
+                     Lime22 = "toyotagr86_limerock 2019 gp 2026-12-03 22-14-10", LimeP = "toyotagr86_limerock 2019 gp 2026-12-03 20-05-42";
+        static string fx, work; static int n;
+
+        // one telemetry folder and one lap store per case: the fixture caches (size set to the stand-in's 100 bytes) plus made-up ones
+        static void Case(string[] names, Dictionary<string, string> extra, string[] noCache)
+        {
+            n++;
+            string tele = Path.Combine(work, "tele" + n), laps = Path.Combine(work, "laps" + n);
+            Directory.CreateDirectory(tele); Directory.CreateDirectory(laps);
+            TrackMaps.TelemetryDir = tele; LapStore.Dir = laps;
+            List<string> all = new List<string>(names); if (extra != null) all.AddRange(extra.Keys); if (noCache != null) all.AddRange(noCache);
+            foreach (string b in all)
+            {
+                File.WriteAllBytes(Path.Combine(tele, b + ".ibt"), new byte[100 + n]);       // a new size per case: the lap store's memory never mixes cases
+                string json = null;
+                if (extra != null && extra.ContainsKey(b)) json = extra[b];
+                else if (Array.IndexOf(names, b) >= 0) json = File.ReadAllText(Path.Combine(fx, b + ".json"), Encoding.UTF8);
+                if (json == null) continue;
+                json = Regex.Replace(json, "\"size\":\\d+", "\"size\":" + (100 + n));
+                File.WriteAllText(Path.Combine(laps, b + ".json"), json, new UTF8Encoding(false));
+            }
+        }
+        static string Last(out bool pending) { string f = Review.Last(out pending); return f == null ? "null" : Path.GetFileNameWithoutExtension(f); }
+
+        static string TwoLaps(string name, long startMs)
+        {
+            return "{\"rules\":" + LapRules.Version + ",\"file\":\"" + name + ".ibt\",\"size\":1,\"startMs\":" + startMs + ",\"car\":\"Mazda MX-5 Cup\",\"track\":\"Virginia International Raceway\",\"config\":\"North\",\"trackId\":\"467\",\"lapCount\":2,\"counted\":1,\"best\":{\"n\":2,\"time\":97.912}," +
+                "\"laps\":[{\"n\":1,\"time\":104.2,\"counted\":false,\"why\":\"lap0\",\"pit\":false,\"off\":false,\"offRecords\":0,\"session\":0,\"incident\":false,\"start\":20,\"startRecord\":100,\"endRecord\":6000}," +
+                "{\"n\":2,\"time\":97.912,\"counted\":true,\"why\":\"\",\"pit\":false,\"off\":false,\"offRecords\":0,\"session\":0,\"incident\":false,\"start\":124,\"startRecord\":6000,\"endRecord\":11900}]}";
+        }
+
+        public static int Main(string[] a)
+        {
+            fx = a[0]; work = a[1];
+            Environment.SetEnvironmentVariable("PADDOCK_TEST", "1");
+            bool p; string got;
+            string[] tonight = { Vir54, Vir53, Vir51, Lime, Lime22, LimeP };
+
+            // 1. tonight's folder: the 22:14 Lime Rock file (no lap), the 20:54 restart (one lap, no time), the 20:53 (no lap), the 20:51
+            //    restart, the 20:13 race (16 laps) and the 20:05 practice: id=last is the race
+            Case(tonight, null, null);
+            got = Last(out p);
+            Ok("1. 3 Dec: id=last is the 20:13 Lime Rock race, not the 20:54 Virginia restart", got == Lime && !p, got);
+            FileLaps v54 = LapStore.Peek(Path.Combine(TrackMaps.TelemetryDir, Vir54 + ".ibt")), lime = LapStore.Peek(Path.Combine(TrackMaps.TelemetryDir, Lime + ".ibt"));
+            Ok("1. Abandoned: the 20:54 file (one lap, iRacing gave it no time) is a restart; the Lime Rock race is not", v54 != null && Review.Abandoned(v54) && lime != null && !Review.Abandoned(lime),
+               (v54 == null ? "no 20:54 laps" : v54.Laps.Count + " laps") + " / " + (lime == null ? "no race laps" : lime.Laps.Count + " laps"));
+
+            // 2. a 2-lap try at 21:30 after the race: the race (3 laps or more, the same evening) still wins
+            Dictionary<string, string> x = new Dictionary<string, string>();
+            string try2130 = "mx5 mx52016_virginia 2022 north 2026-12-03 21-30-00";
+            x[try2130] = TwoLaps(try2130, 1796351400000);
+            Case(tonight, x, null);
+            got = Last(out p);
+            Ok("2. a 2-lap try at 21:30 after the race: id=last is still the race", got == Lime && !p, got);
+
+            // 3. the 2-lap try is all there is from the last 24 h (the race was two days before it): the try
+            x.Clear(); string try0512 = "mx5 mx52016_virginia 2022 north 2026-12-05 21-30-00";
+            x[try0512] = TwoLaps(try0512, 1796524200000);
+            Case(tonight, x, null);
+            got = Last(out p);
+            Ok("3. a 2-lap try two days after the race: id=last is the try (the race is older than 24 h)", got == try0512 && !p, got);
+
+            // 4. only restarts: the newest file with a lap (as before; REVIEW never says nothing when there is a lap)
+            Case(new string[] { Vir54, Vir53, Vir51 }, null, null);
+            got = Last(out p);
+            Ok("4. only restarts in the folder: the newest file with a lap (the 20:54 one)", got == Vir54 && !p, got);
+
+            // 5. a newer file the lap store has not worked out: pending (the job works it out), nothing read on the request
+            Case(tonight, null, new string[] { "mx5 mx52016_virginia 2022 north 2026-12-03 23-00-00" });
+            got = Last(out p);
+            Ok("5. a newer file without its laps: pending, no answer yet", got == "null" && p, got + " pending " + p);
+
+            // 6. no telemetry at all: no file, not pending
+            Case(new string[0], null, null);
+            got = Last(out p);
+            Ok("6. an empty folder: no file, not pending", got == "null" && !p, got);
+
+            // 7. RIG's LAST RACE (perf): a report under 3 minutes is passed over (the 60 s restart); the race's report is the last one
+            PerfRow race = new PerfRow(); race.File = Lime + ".ibt"; race.Size = 72898463; race.Start = 1796346835; race.Dur = 1268; race.Secs = 1180; race.Avg = 104; race.Track = "Lime Rock Park";
+            PerfRow restart = new PerfRow(); restart.File = Vir54 + ".ibt"; restart.Size = 13856686; restart.Start = 1796349281; restart.Dur = 61; restart.Secs = 60; restart.Avg = 118; restart.Track = "Virginia International Raceway";
+            PerfRow mid = new PerfRow(); mid.File = Vir51 + ".ibt"; mid.Size = 5000; mid.Start = 1796349060; mid.Dur = 179; mid.Secs = 150; mid.Avg = 117;
+            List<PerfRow> rows = new List<PerfRow> { race, mid, restart };
+            PerfRow lr = PerfJson.LastRow(rows);
+            Ok("7. perf last: the 60 s restart and a 179 s try are passed over; LAST RACE is Lime Rock", lr == race, lr == null ? "null" : lr.File);
+            PerfFile fr = new PerfFile(); fr.Name = race.File; fr.Size = race.Size; fr.Start = race.Start;
+            PerfFile fm = new PerfFile(); fm.Name = mid.File; fm.Size = mid.Size; fm.Start = mid.Start;
+            PerfFile fs = new PerfFile(); fs.Name = restart.File; fs.Size = restart.Size; fs.Start = restart.Start;
+            string pend; PerfRow ls = Perf.LastSession(rows, new List<PerfFile> { fr, fm, fs }, false, out pend);
+            Ok("7. Rig Doctor's last session: the same race (not the restart)", ls == race && pend == null, (ls == null ? "null" : ls.File) + " " + pend);
+            PerfRow nodur = new PerfRow(); nodur.File = "old.ibt"; nodur.Secs = 600; nodur.Avg = 100; nodur.Dur = 0;
+            Ok("7. a report without a length counts by its driven seconds (600 s: kept; the old rows)", PerfJson.Counts(nodur) && !PerfJson.Counts(restart) && PerfJson.Counts(race), "");
+            Console.WriteLine("DONE");
+            return 0;
+        }
+    }
+}

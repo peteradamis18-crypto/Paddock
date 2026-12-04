@@ -195,7 +195,7 @@ namespace IRDash
                     pending = "Your last session (" + PerfText.When(f.Start) + ") is still being processed" + (simBusy ? ": its report comes once the sim is closed." : ".");
                     return null;
                 }
-                if (r.Secs >= 60 && r.Avg > 1) return r;
+                if (PerfJson.Counts(r)) return r;    // P3: a restart under 3 min is passed over too
                 if (++looked >= 40) break;           // forty files with no driving in a row: fall back to the newest report
             }
             return PerfJson.LastRow(rows);
@@ -1901,11 +1901,19 @@ namespace IRDash
     // ---------------- the JSON the page reads ----------------
     static class PerfJson
     {
-        // newest session worth a card (a real drive of a minute or more)
+        // newest session worth a card (a real drive)
         public static PerfRow LastRow(List<PerfRow> rows)
         {
-            for (int i = rows.Count - 1; i >= 0; i--) if (rows[i].Secs >= 60 && rows[i].Avg > 1) return rows[i];
+            for (int i = rows.Count - 1; i >= 0; i--) if (Counts(rows[i])) return rows[i];
             return null;
+        }
+
+        // P3 (findings-pass-3 item 1): RIG's LAST RACE is a drive, not a restart: a session under 3 minutes (dur; the driven seconds
+        // when the length is unknown) is passed over, as is one with under a minute of driving
+        public const double LastMinDur = 180;
+        public static bool Counts(PerfRow r)
+        {
+            return r != null && r.Secs >= 60 && r.Avg > 1 && (r.Dur > 0 ? r.Dur : r.Secs) >= LastMinDur;
         }
 
         static string Places(string w)
