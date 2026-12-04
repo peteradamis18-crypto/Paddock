@@ -428,3 +428,8 @@ from P20, Uphill +0.412, the bar NEXT TIME · UPHILL · MORE MIN SPEED · +0.417
 the deck's START / WATCH colours). Wave 6 carded (PLAN section 11: R9 race, P4 pages and perf, D6 deck; the decision that
 from ten minutes before his official race the gold button and the OFFICIAL key lead to the race) and three builders started
 00:18. A1 (the AI race wizard's last step) stays with the lead for a quiet moment at the rig.
+
+00:40 D6 merged (84d5d7a: the deck's REVIEW screen shows the result and one number per corner, START gold, WATCH and LOCK grey,
+SOUND and MORE tidied, OFFICIAL over 7:20 from ten minutes before his race and QUIT over 4:55 in a Test Drive, FAILED over the
+reason on START and AI RACE when the AI race start backs out; add-on 1.13.0, ofrace in official.cs). Its tests run on main now;
+R9 and P4 still building; then the deploy with the add-on 1.13.0 first and the deck pages after.
