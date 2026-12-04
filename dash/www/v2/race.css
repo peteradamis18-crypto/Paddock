@@ -20,7 +20,7 @@ body { background: var(--bg); }
 .ch.on { visibility: visible; }
 /* boxes (chip, plate) sit centred in the row; the texts share one baseline (an empty box would pull that baseline down) */
 .rr .ch, .rr .pl, .row .ch, .row .pl { align-self: center; }
-.ch.c-pit { background: var(--chip-pit); } .ch.c-out { background: var(--chip-out); } .ch.c-tow { background: var(--chip-tow); }
+.ch.c-pit { background: var(--amber); } .ch.c-out { background: var(--chip-out); } .ch.c-tow { background: var(--chip-tow); }
 .ch.c-off { background: var(--chip-off); } .ch.c-dc { background: var(--chip-dc); }
 /* number plates: plain in a one-class race; the class colour (iRacing's own, else its palette slot) only in multiclass */
 .pl { display: grid; place-items: center; height: 34px; border-radius: 4px; background: var(--raise); color: var(--ink); font-weight: 600;
