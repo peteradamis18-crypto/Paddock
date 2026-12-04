@@ -332,3 +332,35 @@ from T−10).
 **D6. Deck** (`plugin.html`, `layout.json`, `keyart.js`, `install.ps1` 1.13.0, `official.cs` if needed, deck tests): items 4 (the
 deck side: SHOW uses the card key's number), 7, 11, 14's deck parts (SOUND, MORE), item 6's deck part (OFFICIAL · 7 MIN, QUIT ·
 4:55), item 1's FAILED · SUMMARY on the AI RACE key when irdeck backs out.
+
+## 12. Wave 7 (2026-12-04 03:30, from polish/findings-pass-5.md; three builders, paced; A1 stays with the lead)
+
+Rules of section 5 and the section 8 preface apply (optional fields, PADDOCK_TEST=1, nothing acts on the PC, every .ps1 with
+a UTF-8 BOM, tests from guard-stripped copies at BelowNormal). Decisions taken by the lead for this wave:
+- MORE goes: THANKS takes MAIN's blank key (7,2), LOCK moves to the QUIT page; no page for two keys.
+- One countdown form everywhere: above ten minutes `7 MIN`, under it `4:55`; HOME's hero and its button flip in the same
+  second; the deck's OFFICIAL key draws the same form as HOME.
+- OUT is the out-lap chip only. A retirement reads `RETIRED · LAP 23` in the hero; `DC` only for a real disconnect; the relative
+  and the map keep their rows and numbers.
+- The vault never trims a clip under seven days old; the budget counts only what may go; a run that frees nothing logs once.
+- The top screen returns to HOME by itself after 30 minutes without a press, and at T-10 before his official race; never while he
+  drives or a guest is on.
+- RESTART speaks at once: RESTARTING the moment it is pressed, CAR STOPPING while it waits, GETTING IN until he is in the car;
+  "Session restarted" goes.
+- Ideas D (RACE does the whole AI weekend) and E (AGAIN after a quit) wait for wave 8.
+
+**S2. Journeys and ops** (`src/irdeck.cs` restart, `src/deckrules.cs`, `dash/src/vault.cs`, `dash/src/recaudio.cs`, the Doctor
+and the night check's "last race", the watchdog, `statebuilder.cs`, `shell.js` for one banner, the tests): items 2, 3, 5, the
+recaudio double count and the log noise of item 12 (AC auto lines only on a change, no taskbar window lines, the vault once per
+run, gpsmap once per track), item 1's second half (the watchdog logs the deck's exit and the top screen says DECK RESTARTING
+through an optional state field), the Doctor and the phone's "last" use Review.Last(). USER-GUIDE lines 7, 29 and 42 follow.
+
+**P5. Pages and phone** (`shell.js`, `home.js`, `race.js`, `race.css`, `lib/map.js`, `review.js`, `review-laps.js`,
+`dash/www/phone/*`, one optional field in `racelive.cs` if his own qualifying time is missing, the tests): items 6, 7, 8, 9,
+11, the LAPS axis and the grid relative's own QUAL and the HOME flip of item 12; pass-4 leftovers 4 (REVIEW title in caps) and
+13 (out-me keeps the race numbering). USER-GUIDE line 16 follows.
+
+**D7. Deck** (`deck-intro/plugin.html`, `deck/layout.json`, `deck/keyart.js`, `install.ps1` 1.14.0, `build-deck.ps1` if MAIN's
+key moves, the deck tests): items 4 and 10, MORE gone (THANKS on MAIN (7,2), LOCK on the QUIT page), pass-4 leftovers 11 (the
+track name on one key, no blank third) and 6 (OFFICIAL's face in HOME's form), the SHOW number drawn from the region the test
+reads with the picture part of the check. USER-GUIDE line 6 follows.
