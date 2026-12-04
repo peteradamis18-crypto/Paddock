@@ -48,7 +48,7 @@ const tiles = {};               // intro profile: "col,row" -> context
 const docKeys = new Set();      // the RIG DOCTOR key(s), if you put one on a profile
 // Keys that FLIP something (on/off, play/pause). A press that reaches the add-on twice must not flip it back, so Screen.press() ignores a
 // second press of the same key within 0.7 s. Only a few keys carried "once: true"; the rest were missing (2026-10-18 audit).
-const ONCE_ACTS = new Set(['ovtoggle', 'deltaon', 'mddamage', 'mdstar', 'line', 'coach', 'board', 'rpplay', 'rphideui', 'rpautotv']);
+const ONCE_ACTS = new Set(['ovtoggle', 'deltaon', 'mddamage', 'mdpractice', 'mdstar', 'line', 'coach', 'board', 'rpplay', 'rphideui', 'rpautotv']);
 
 function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
 function log(m) { send({ event: 'logMessage', payload: { message: 'rigintro: ' + m } }); }   // lands in the plugin log
@@ -702,8 +702,14 @@ const RACE_WINDOW_MS = 60 * 60000;      // the OFFICIAL key's race countdown (D5
 const AI_FAIL_MS = 6000;                // D6: a failed AI RACE start shows FAILED on START (and the AI RACE key) for at least this long
 // D6: the reason in two words, from irdeck's code (ai-status.txt) or its top-screen words (src\testdrive.cs AiStopWords)
 const AI_FAIL_CODE = { 'CAR NOT FOUND': 'NO CAR', 'TRACK NOT FOUND': 'NO TRACK', 'UPDATE NEEDED': 'UPDATE', 'UPDATE FAILED': 'DOWNLOAD', 'NO APP': 'NO IRACING' };
+// W8-D: START runs the whole AI weekend; while it runs, START and MAIN's AI RACE key say the step in grey (irdash's mydrive.run: the
+// phase irdeck wrote and when), for as long as the step may take (the same times as HOME's STEP_MS); gold again when done
+const AI_STEP = { setup: ['OPENING', 150000], loading: ['LOADING', 240000], skipping: ['TO THE RACE', 120000], joining: ['IN THE CAR', 90000] };
+const aiStepWord = (run, now) => { const s = run && AI_STEP[run.phase]; return s && typeof run.at === 'number' && now - run.at < s[1] ? s[0] : ''; };
 const aiFailWord = (code, msg) => {
   const m = String(msg || '');
+  const left = m.match(/^in (practice|qualifying|warm-up), not at the race/i);   // W8-D failure a: a skip stopped, he is in that session's car
+  if (left) return left[1].toUpperCase();
   if (/summary/i.test(m)) return 'SUMMARY';
   if (AI_FAIL_CODE[code]) return AI_FAIL_CODE[code];
   if (/\bupdated\b/i.test(m)) return 'UPDATED';
@@ -731,11 +737,14 @@ const MyDrive = new class extends Screen {
     // NO CHOICE (AI RACE pressed with no car chosen): the key says so. The screen never opens by itself (audit 11, A1).
     const noChoice = !!(this.m && this.m.aiStatus === 'NO CHOICE' && !(this.m.choice && this.m.choice.has));
     const f = noChoice ? null : this.failed();      // D6: a start that backed out says FAILED here too (the deck is back on MAIN by then)
-    const sig = noChoice ? 'nc' : f ? 'f' + f.word : 'ok';
+    const step = noChoice || f ? '' : this.aiStep();   // W8-D: the step of a run START began (OPENING ... IN THE CAR), grey key, grey word
+    const sig = noChoice ? 'nc' : f ? 'f' + f.word : step ? 's' + step : 'ok';
     if (!this.keys.size || (!force && this.keyShown === sig)) return;
     this.keyShown = sig;
+    if (step) { this.paintOpener(step, 'soft', { role: 'grey' }); return; }
     this.paintOpener(noChoice ? 'CHOOSE ONE' : f ? 'FAILED' : '', noChoice ? 'amber' : '');   // FAILED in the key's own ink: amber on green did not read
   }
+  aiStep() { return aiStepWord(this.m && this.m.run, Date.now()); }
   // D6 (findings-pass-4 item 1): irdeck backed out of the start ("airace stopped": /mydrive phase failed, its words in msg, the code in
   // aiStatus). START says FAILED over the reason in two words, from the moment the deck sees it for at least AI_FAIL_MS (irdash keeps the
   // phase 20 s). A new START press clears it (that failure is not shown again).
@@ -834,6 +843,7 @@ const MyDrive = new class extends Screen {
       this.exit(); return;
     }
     if (r.act === 'mddamage') this.hold('damage', this.cur('damage', m.choice.damage) === 'off' ? 'on' : 'off');
+    if (r.act === 'mdpractice') this.hold('practice', !this.cur('practice', !!m.practice));
     if (r.act === 'mdstar') { const f = this.cur('fav', m.session && m.current ? m.current.fav : m.choice.fav); this.hold('fav', !f); }
     this.relayout();
     await this.cmd(r.act, r.arg);
@@ -930,7 +940,12 @@ const MyDrive = new class extends Screen {
     add(0, 1, 1, 1, has ? this.shortLine(car, 12) : 'CAR', has ? '' : 'CHOOSE ONE', null, null, has ? 'banner' : 'dim', 2, true);
     add(1, 1, 1, 1, has ? this.shortLine(track, 12) : 'TRACK', '', null, null, has ? 'banner' : 'dim', 2, true);
     add(2, 1, 1, 1, 'LAYOUT', has && layout ? this.shortLine(this.shortLayout(layout), 14) : '—', null, null, has ? 'banner' : 'dim', 2, true);
-    add(3, 1, 1, 1, 'DAMAGE', damage === 'off' ? 'OFF' : 'ON', 'mddamage', null, damage === 'off' ? 'off' : 'on');
+    // W8-D item 3: iRacing's switch could not be set to it at the last start (damageSeen ?): the key says so (OFF ?), never a state not set
+    const unsure = ch.damageSeen === '?' && damage === ch.damage;
+    add(3, 1, 1, 1, 'DAMAGE', (damage === 'off' ? 'OFF' : 'ON') + (unsure ? ' ?' : ''), 'mddamage', null, damage === 'off' ? 'off' : 'on');
+    // W8-D: PRACTICE FIRST, the one switch (off by default): on = START stops in the practice car; off = START goes on to the race car
+    const practice = this.cur('practice', !!m.practice);
+    add(4, 3, 1, 1, 'PRACTICE', practice ? 'FIRST' : 'OFF', 'mdpractice', null, practice ? 'on' : 'off');
     // how hard the AI is (irdash ailevel.cs): one press each, the lit one is what the next AI race gets; RANGE steps the fixed skill ranges
     const range = !!(lv && lv.mode === 'range' && !this.cur('level', null));
     const level = this.cur('level', lv ? lv.level : 'low');
@@ -942,7 +957,10 @@ const MyDrive = new class extends Screen {
     // D6 (findings-pass-4 item 7): gold, the screen's one primary key (green was a second meaning). A start irdeck backed out of reads
     // FAILED over the reason (SUMMARY) in amber for at least 6 s; a press tries again.
     const f = ready ? this.failed() : null;
-    add(4, 1, 3, 2, f ? 'FAILED' : 'START', f ? f.word : 'AI RACE', ready ? 'aistart' : null, null, f ? 'amber' : ready ? 'primary' : 'dim', 0, false,
+    // W8-D: while a START runs (OPENING, LOADING ...) the tile is grey with the step under START and cannot start a second one
+    const step = f ? '' : this.aiStep();
+    if (step) add(4, 1, 3, 2, 'START', step, null, null, 'grey', 0, false, { once: true, paint: raceSpan({ main: ['START'], sub: [step] }, 3, 2, 30) });
+    else add(4, 1, 3, 2, f ? 'FAILED' : 'START', f ? f.word : 'AI RACE', ready ? 'aistart' : null, null, f ? 'amber' : ready ? 'primary' : 'dim', 0, false,
       { once: true, paint: raceSpan({ main: [f ? 'FAILED' : ready ? 'START' : 'CHOOSE'], sub: [f ? f.word : ready ? 'AI RACE' : 'A CAR'] }, 3, 2, 30) });
     R.push(exitRegion());
     return R;

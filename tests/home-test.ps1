@@ -381,6 +381,34 @@ window.__run = async () => {
   md({ busy: 'start' }); await sleep(20500);
   ok('3. START never answered (no phase in 20 s): FAILED · OPENING IRACING', txt('.rig .fail') === 'Failed' + DOT + 'Opening iRacing' && label() === 'Retry', txt('.rig'));
 
+  // W8-D (findings-pass-6 item 1): a run HOME did not start (the deck's START on the AI RACE screen): no H.run, only MY DRIVE's own
+  // phase and when irdeck wrote it (irdash's mydrive.run). Newer than its step time = the busy word; older = ignored; failed = the red step.
+  await use('rig-on-idle');
+  const mdr = (phase, ago, msg) => { window.data.state.mydrive = Object.assign({}, window.data.state.mydrive, { busy: '', phase: '', msg: '', run: { phase: phase, msg: msg || '', at: Date.now() - ago } }); push({ mydrive: true }); };
+  mdr('setup', 1000); await sleep(50);
+  ok('3. W8-D a run the deck started (no H.run): OPENING IRACING on the gold button, greyed busy, not pressable, nothing sent', !H.run && label() === 'Opening iRacing' && one().disabled && one().classList.contains('busy') && sends().length === 0, label() + ' / ' + one().className + ' / ' + sends().join(' '));
+  const seen2 = [];
+  for (const ph of ['loading', 'skipping', 'joining']) { mdr(ph, 1000); await sleep(50); seen2.push(label() + (one().disabled ? '' : ' (pressable!)')); }
+  ok('3. W8-D its steps: LOADING, TO THE RACE, IN THE CAR, never pressable', seen2.join(' | ') === 'Loading | To the race | In the car', seen2.join(' | '));
+  mdr('done', 500); await sleep(50);
+  ok('3. W8-D done (in the race car): the button is DRIVE AGAIN again, pressable, no failure', label() === 'Drive again' && !one().disabled && !vis(q('.rig .fail')), label());
+  mdr('loading', 241000); await sleep(50);
+  ok('3. W8-D a phase older than its step time (LOADING written 241 s ago, its time 240 s) is ignored', label() === 'Drive again' && !one().disabled && !vis(q('.rig .fail')), label());
+  mdr('skipping', 119000); await sleep(50);
+  ok('3. W8-D TO THE RACE holds for its 120 s (written 119 s ago: still busy)', label() === 'To the race' && one().disabled, label());
+  mdr('skipping', 121000); await sleep(50);
+  ok('3. W8-D ... and not after (121 s ago: DRIVE AGAIN)', label() === 'Drive again' && !one().disabled, label());
+  mdr('skipping', 2000); await sleep(50); mdr('failed', 500, 'In practice, not at the race'); await sleep(50);
+  ok('3. W8-D a skip that stopped: FAILED · TO THE RACE in red beside the gold button, which can be pressed', vis(q('.rig .fail')) && txt('.rig .fail') === 'Failed' + DOT + 'To the race' && getComputedStyle(q('.rig .fail')).color === RED && !one().disabled, txt('.rig'));
+  push({ mydrive: true }); await sleep(50);
+  ok('3. W8-D the same failure pushed again is the same one (still there, not restarted)', vis(q('.rig .fail')) && H.failUntil === window.data.state.mydrive.run.at + 60000, txt('.rig'));
+  await use('rig-on-idle'); mdr('failed', 2000, 'Loaded, but not in the car yet'); await sleep(50);
+  ok('3. W8-D a failure seen without its step (HOME opened late): the step from its words, FAILED · IN THE CAR', txt('.rig .fail') === 'Failed' + DOT + 'In the car', txt('.rig'));
+  await use('rig-on-idle'); mdr('failed', 61000, 'In practice, not at the race'); await sleep(50);
+  ok('3. W8-D a failure over a minute old is ignored', !vis(q('.rig .fail')) && label() === 'Drive again', txt('.rig'));
+  await use('rig-on-idle'); window.__req.length = 0; one().click(); await sleep(50); mdr('loading', 1000); await sleep(50);
+  ok('3. W8-D HOME\'s own DRIVE (H.run) still follows its own steps (the deck\'s run code leaves it alone)', !!H.run && label() === 'Choosing car', label());
+
   // ---------------- 4. the card's ten minutes, the session edge, requests, clean-up ----------------
   await use('rig-on-idle');
   const newRace = r => Object.assign({}, window.__fx.library.races[0], { id: r, startMs: window.__now - 1800000, finish: 6, start: 0, field: 22 });

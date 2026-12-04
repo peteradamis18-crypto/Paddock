@@ -501,6 +501,13 @@ namespace IRDeck
                 }
                 else if (args[i] != "--dry" && args[i] != "--new" && args[i] != "--rehearse") op = args[i].ToLowerInvariant();
             }
+            if (args.Length > 0 && args[0].Equals("chain", StringComparison.OrdinalIgnoreCase))
+            {
+                // W8-D: START's way from the practice car to the race car, as a plan from given facts (tests); START runs the real one itself
+                int fi = Array.IndexOf(args, "--fake");
+                if (fi < 0) { Log("airace chain: only with --fake (START runs the chain itself)"); return 1; }
+                return AiChainFake(args, fi);
+            }
             if (pick != null && !(dry || rehearse)) { Log("airace: --car / --track only with --rehearse or --dry"); return 1; }
             if (args.Length > 0 && args[0].Equals("survey-ai", StringComparison.OrdinalIgnoreCase))
             {
@@ -997,12 +1004,93 @@ namespace IRDeck
                     Log("airace start: loaded, NOT in the car yet");
                     return 0;
                 }
-                MdPhase("done", "");
-                Log("airace start: START -> in the car");
-                return 0;
+                // W8-D: in the practice car. START goes on to the race car (one press for the whole AI weekend) unless PRACTICE FIRST is on.
+                if (MdPracticeFirst()) { MdPhase("done", ""); Log("airace start: START -> in the car (PRACTICE FIRST: stays in practice)"); return 0; }
+                return AiToTheRace();
             }
             catch (Exception ex) { Log("airace start: " + ex.Message); return AiStop("UI CHANGED", "wizard controls changed", window); }
             finally { aiAllowNew = false; aiAllowContinue = false; aiAllowLayout = false; aiLayoutName = ""; }
+        }
+
+        // W8-D (findings-pass-6 idea D): from the practice car to the race car, the RACE key's proven body (CmdRaceNowBody: CmdSkip's
+        // rules, the 15 s second Next, SessionNum re-read, at most RaceHopsMax skips, then CmdGo). MY DRIVE's phase is "skipping" on the
+        // way and "done" only in the race car. Qualifying is skipped: he starts last (accepted; the AI level adapts).
+        //   a) a skip refused or the bar not found: phase failed "In practice, not at the race", amber (no beep); RACE finishes it
+        //   b) the race is up but he is not in the car: "Loaded, but not in the car yet" (DRIVE gets him in)
+        //   c) GET OUT / QUIT mid-way and the sim left: done, no word
+        //   e) a RACE press meanwhile: the named lock Local\irdeck-racenow says "already in progress"
+        static int AiToTheRace()
+        {
+            try
+            {
+                SessSnap s = Snap();
+                int hops; string plan = DeckRules.ChainPlan(s.Sessions.ToArray(), s.Num, false, out hops);
+                Log("airace start: in the " + (s.Type.Length > 0 ? s.Type : "first session") + " car - " + ChainPlanWords(plan, hops));
+                if (plan == "race") { MdPhase("done", ""); Log("airace start: in the race car (the event starts with its race)"); return 0; }
+                if (plan == "none" || plan == "far") { MdPhase("done", ""); Log("airace start: START -> in the car (no race within " + DeckRules.RaceHopsMax + " skips: stays here)"); return 0; }
+                MdPhase("skipping", "To the race"); Say("wait", "To the race", 20000);
+                bool quiet = NoBeep; NoBeep = true; int rn;
+                try { rn = WithNamedLock("Local\\irdeck-racenow", "racenow", delegate { return CmdRaceNowBody(hops); }); }
+                finally { NoBeep = quiet; }
+                if (rn == 4) { MdPhase("done", ""); Log("airace start: the RACE key is already taking him to the race - left to it"); return 0; }
+                if (!SessionActive()) { RefusalSaid = false; MdPhase("done", ""); Log("airace start: the event ended before the race - nothing more to do"); return 0; }
+                SessSnap n = Snap();
+                if (!DeckRules.IsRaceType(n.Type))
+                {
+                    string where = ChainWhere(n.Type);
+                    RefusalSaid = false; MdPhase("failed", "In " + where + ", not at the race");
+                    Log("airace start: in " + where + ", not at the race - RACE finishes it (rc " + rn + ")");
+                    return 0;
+                }
+                if (rn != 0 || !WaitFor(delegate { return OnTrack(); }, 30000, 250, "UI CHANGED", "IsOnTrack"))
+                {
+                    RefusalSaid = false; MdPhase("failed", "Loaded, but not in the car yet");
+                    Log("airace start: loaded, NOT in the car yet (the race session is up)");
+                    return 0;
+                }
+                MdPhase("done", "");
+                Log("airace start: in the race car");
+                return 0;
+            }
+            catch (Exception ex) { RefusalSaid = false; MdPhase("failed", "In practice, not at the race"); Log("airace start: in practice, not at the race - " + ex.Message); return 0; }
+        }
+        static string ChainPlanWords(string plan, int hops)
+        {
+            if (plan == "race") return "already the race";
+            if (plan == "practice") return "PRACTICE FIRST: stays in practice";
+            if (plan == "none") return "no race in this event";
+            if (plan == "far") return "the race is more than " + DeckRules.RaceHopsMax + " skips away";
+            return hops + " skip" + (hops == 1 ? "" : "s") + ", then the race car";
+        }
+        // the session he was left in, in his words (Lone Qualify = qualifying)
+        static string ChainWhere(string type)
+        {
+            string t = (type ?? "").ToLowerInvariant();
+            if (t.IndexOf("qualif", StringComparison.Ordinal) >= 0) return "qualifying";
+            if (t.IndexOf("warm", StringComparison.Ordinal) >= 0) return "warm-up";
+            return "practice";
+        }
+        // tests: what START does after the practice car, from given facts (no sim, no clicks). sessions "1:practice,2:qualify,3:race", the
+        // session now, PRACTICE FIRST (0|1, default: mydrive\state.ini) and, to rehearse failure c, the skip after which the sim left.
+        //   airace chain --fake <num:type,...> <cur> [practice 0|1] [left-after-hop n]
+        static int AiChainFake(string[] a, int fi)
+        {
+            if (a.Length < fi + 3) { Log("airace chain --fake needs <num:type,...> <current num> [practice 0|1] [left-after-hop n]"); return 1; }
+            string[] fs = a[fi + 1].Split(',');
+            int cur = int.Parse(a[fi + 2], CultureInfo.InvariantCulture);
+            bool practice = a.Length > fi + 3 ? a[fi + 3] == "1" : MdPracticeFirst();
+            int leftAfter = a.Length > fi + 4 ? int.Parse(a[fi + 4], CultureInfo.InvariantCulture) : 0;
+            int hops; string plan = DeckRules.ChainPlan(fs, cur, practice, out hops);
+            Log("airace chain (fake): " + ChainPlanWords(plan, hops));
+            if (plan != "skip") { Log("airace chain (fake): phase done in " + (plan == "race" ? "the race car" : "this car")); return 0; }
+            Log("airace chain (fake): phase skipping, says To the race");
+            for (int hop = 1; hop <= hops; hop++)
+            {
+                Log("airace chain (fake): " + DeckRules.ChainHopWords(hop, hops));
+                if (hop == leftAfter) { Log("airace chain (fake): the event ended before the race - phase done, no word"); return 0; }
+            }
+            Log("airace chain (fake): phase joining, then done in the race car");
+            return 0;
         }
 
         // After the wizard's last Continue (or straight from Single Race): wait for the Summary that shows the car and the track, press its Race.
@@ -1437,6 +1525,94 @@ namespace IRDeck
             return null;
         }
 
+        // W8-D item 3: the damage switch could not be read (not found, not readable, or it did not take): the key says DAMAGE ? once and
+        // MY DRIVE notes it (damageSeen=?), so the deck's DAMAGE key never shows a state that was not set. damage= (his choice) is not touched.
+        static void TdDamageUnread(bool wantDisabled) { Say("wait", "DAMAGE ?", 15000); TdDamageSeen(wantDisabled, "?"); }
+        // only about his own choice: a FRIENDS start that asked for another setting than MY DRIVE's DAMAGE key leaves that key alone
+        static void TdDamageSeen(bool wantDisabled, string seen)
+        {
+            try { MdUpdate(delegate (Dictionary<string, string> st) { if (Sv(st, "damage", "on") == (wantDisabled ? "off" : "on")) st["damageSeen"] = seen; }); } catch { }
+        }
+        // a switch's state: its own Toggle state when it has one (a CheckBox), else its colour (green = on)
+        static bool? DamageSwitchRead(UEl sw)
+        {
+            try { object p; if (sw.E != null && sw.E.TryGetCurrentPattern(TogglePattern.Pattern, out p)) { ToggleState t = ((TogglePattern)p).Current.ToggleState; if (t != ToggleState.Indeterminate) return t == ToggleState.On; } } catch { }
+            return DamageSwitchOn(sw);
+        }
+        // the Set Car panel's elements as plain rows (Type, Name, Id, place), one per element in the same order; tests build them from dumps
+        sealed class TdRow { public string Type = "", Name = "", Id = ""; public double X, Y, W, H; }
+        static List<TdRow> TdRowsOf(List<UEl> els)
+        {
+            var rows = new List<TdRow>();
+            foreach (UEl u in els) rows.Add(new TdRow { Type = u.Type.ProgrammaticName.Replace("ControlType.", ""), Name = u.Name ?? "", Id = u.Id ?? "", X = u.R.X, Y = u.R.Y, W = u.R.Width, H = u.R.Height });
+            return rows;
+        }
+        // a dump "Type|Name|Id|x,y,w,h" per line (docs\research, tests\fixtures)
+        static List<TdRow> TdRowsOf(string dump)
+        {
+            var rows = new List<TdRow>();
+            foreach (string raw in (dump ?? "").Split('\n'))
+            {
+                string line = raw.TrimEnd('\r'); if (line.Length == 0) continue;
+                string[] f = line.Split('|'); if (f.Length < 3) continue;
+                TdRow r = new TdRow { Type = f[0].Trim(), Name = f[1].Trim(), Id = f[2].Trim() };
+                string[] p = f.Length > 3 ? f[3].Split(',') : new string[0];
+                if (p.Length == 4) { double.TryParse(p[0], NumberStyles.Float, CultureInfo.InvariantCulture, out r.X); double.TryParse(p[1], NumberStyles.Float, CultureInfo.InvariantCulture, out r.Y); double.TryParse(p[2], NumberStyles.Float, CultureInfo.InvariantCulture, out r.W); double.TryParse(p[3], NumberStyles.Float, CultureInfo.InvariantCulture, out r.H); }
+                rows.Add(r);
+            }
+            return rows;
+        }
+        static bool TdSwitchLike(TdRow r) { return (r.Type == "Group" || r.Type == "CheckBox" || r.Type == "Button") && r.W > 0 && r.W <= 90 && r.H > 0 && r.H <= 45; }
+        static bool TdNamesDamage(string s) { return (s ?? "").IndexOf("damage", StringComparison.OrdinalIgnoreCase) >= 0; }
+        // which row is the damage switch: the toggle-switch id (the October UI), a switch named for damage, or the small switch on the row of
+        // the label that names damage (to its right, the nearest). -1 = none; how = "id", "name" or "label 'Disable Car Damage'".
+        static int TdDamageIndex(List<TdRow> rows, out string how)
+        {
+            how = "";
+            for (int i = 0; i < rows.Count; i++) if (rows[i].Id.StartsWith("toggle-switch", StringComparison.Ordinal)) { how = "id"; return i; }
+            for (int i = 0; i < rows.Count; i++) if ((rows[i].Type == "CheckBox" || rows[i].Type == "Button") && TdNamesDamage(rows[i].Name)) { how = "name"; return i; }
+            foreach (TdRow l in rows)
+            {
+                if (l.Type != "Text" || !TdNamesDamage(l.Name) || l.H <= 0) continue;
+                double cy = l.Y + l.H / 2; int best = -1; double bestDx = double.MaxValue;
+                for (int j = 0; j < rows.Count; j++)
+                {
+                    TdRow r = rows[j];
+                    if (!TdSwitchLike(r) || Math.Abs(r.Y + r.H / 2 - cy) > 14) continue;
+                    double dx = r.X - (l.X + l.W);
+                    if (dx < -10 || dx > 500 || dx >= bestDx) continue;
+                    best = j; bestDx = dx;
+                }
+                if (best >= 0) { how = "label '" + l.Name + "'"; return best; }
+            }
+            return -1;
+        }
+        // one log line when nothing was found: what names damage, what could be a switch, else the panel's first words
+        static string TdDamageCandidates(List<TdRow> rows)
+        {
+            var c = new List<string>();
+            foreach (TdRow r in rows)
+                if (TdNamesDamage(r.Name) || r.Id.IndexOf("toggle", StringComparison.OrdinalIgnoreCase) >= 0 || r.Id.IndexOf("switch", StringComparison.OrdinalIgnoreCase) >= 0 || r.Type == "CheckBox")
+                    c.Add(r.Type + " '" + r.Name + "'" + (r.Id.Length > 0 ? " id=" + (r.Id.Length > 24 ? r.Id.Substring(0, 24) : r.Id) : "") + " [" + (int)r.X + "," + (int)r.Y + " " + (int)r.W + "x" + (int)r.H + "]");
+            if (c.Count == 0)
+                foreach (TdRow r in rows)
+                {
+                    // every pill-shaped switch (iRacing's toggles are 36x19 and 29x15) with the words on its row to its left (its label)
+                    if (c.Count >= 20 || (r.Type != "Group" && r.Type != "CheckBox") || r.W < 24 || r.W > 48 || r.H < 12 || r.H > 24 || r.W / r.H < 1.6 || r.W / r.H > 2.6) continue;
+                    TdRow lab = null;
+                    foreach (TdRow l in rows) if (l.Type == "Text" && Regex.IsMatch(l.Name, "[A-Za-z0-9]") && Math.Abs(l.Y + l.H / 2 - (r.Y + r.H / 2)) <= 14 && l.X + l.W <= r.X + 10 && r.X - (l.X + l.W) < 500 && (lab == null || l.X > lab.X)) lab = l;
+                    if (lab != null) c.Add(r.Type + " [" + (int)r.X + "," + (int)r.Y + " " + (int)r.W + "x" + (int)r.H + "] beside '" + lab.Name + "'");
+                }
+            if (c.Count > 20) c = c.GetRange(0, 20);
+            return (c.Count == 0 ? "none" : string.Join("; ", c.ToArray())) + " (" + rows.Count + " elements)";
+        }
+        // tests: the damage switch in a dump: "how x,y" or "" (and the candidates line when not found)
+        static string TdFixtureDamage(string dump)
+        {
+            List<TdRow> rows = TdRowsOf(dump); string how; int i = TdDamageIndex(rows, out how);
+            return i < 0 ? "none: " + TdDamageCandidates(rows) : how + " " + (int)rows[i].X + "," + (int)rows[i].Y;
+        }
+
         // The damage switch is green when on. Returns null when it is not on screen.
         static bool? DamageSwitchOn(UEl sw)
         {
@@ -1662,19 +1838,30 @@ namespace IRDeck
                     if (!DialogOpen(els) || ReadCards(els) == null) return 1;
                     TdWhy = whyBefore;
                     Log("tdsetup: damage switch not reachable - starting with iRacing's current damage setting");
+                    TdDamageUnread(noDamage);
                 }
                 else
                 {
-                    UEl sw = Find(els, u => u.Id.StartsWith("toggle-switch"));
-                    bool? on = sw == null ? (bool?)null : DamageSwitchOn(sw);
+                    // W8-D item 3: "switch not found" on every real start since 11-15 (6 of 6): the toggle-switch id is looked for first (the
+                    // October UI), then the switch beside the label that names damage; when neither is there the candidates go to the log once
+                    List<TdRow> rows = TdRowsOf(els); string how;
+                    int at = TdDamageIndex(rows, out how);
+                    UEl sw = at >= 0 ? els[at] : null;
+                    if (sw == null) Log("tdsetup: damage switch candidates: " + TdDamageCandidates(rows));
+                    else if (how != "id") Log("tdsetup: damage switch found by its " + how);
+                    bool? on = sw == null ? (bool?)null : DamageSwitchRead(sw);
                     bool wantDisabled = noDamage;
                     if (on != null && on != wantDisabled)
                     {
-                        try { ((InvokePattern)sw.E.GetCurrentPattern(InvokePattern.Pattern)).Invoke(); } catch { ClickEl(sw); }
+                        try { ((InvokePattern)sw.E.GetCurrentPattern(InvokePattern.Pattern)).Invoke(); }
+                        catch { try { ((TogglePattern)sw.E.GetCurrentPattern(TogglePattern.Pattern)).Toggle(); } catch { ClickEl(sw); } }
                         Thread.Sleep(500);
-                        on = DamageSwitchOn(sw);
+                        on = DamageSwitchRead(sw);
                     }
-                    Log("tdsetup: car damage " + (on == null ? "switch not found" : on == wantDisabled ? (wantDisabled ? "disabled" : "enabled") : "could NOT be set"));
+                    Log("tdsetup: car damage " + (sw == null ? "switch not found" : on == null ? "switch not read" : on == wantDisabled ? (wantDisabled ? "disabled" : "enabled") : "could NOT be set"));
+                    // what Paddock saw, never what it hoped: damage= (his choice) stays; damageSeen says whether iRacing's switch was set to it
+                    if (on != null && on == wantDisabled) TdDamageSeen(wantDisabled, wantDisabled ? "off" : "on");
+                    else TdDamageUnread(wantDisabled);
                 }
             }
             // 4. track and layout

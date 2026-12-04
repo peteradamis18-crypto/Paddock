@@ -61,11 +61,15 @@ namespace IRDeck
         }
 
         static void Say(string kind, string text) { Say(kind, text, 0); }
+        // W8-D: while AI RACE's START skips to the race for him, a skip's refusal is said in amber, not red (no beep): he is in the
+        // practice car and the RACE key finishes it (findings-pass-6 idea D, failure a)
+        static bool NoBeep;
         // showMs (1-20 s): how long the top screen keeps the line unless a newer one replaces it; 0 = irdash's own (4 s, a refusal 8 s)
         static void Say(string kind, string text, int showMs)
         {
             try
             {
+                if (NoBeep && kind == "no") kind = "wait";
                 if (KeyId.Length == 0 || string.IsNullOrEmpty(text) || Environment.GetEnvironmentVariable("PADDOCK_KEYMSG_OFF") == "1") return;   // tests run key copies without telling the real top screen
                 if (!IsLiveExe() && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("IRDECK_DASH"))) return;   // a copy outside the live install only ever talks to a pretend irdash
                 KeyMsgSent = true;
@@ -94,7 +98,9 @@ namespace IRDeck
             new[] { @"restart: back in the car", "ok", "Restarted · in the car" },
             new[] { @"restart: NOT in the car yet", "wait", "Restarted · press DRIVE" },
             new[] { @"airace start: loaded, NOT in the car yet", "wait", "AI race loaded · press DRIVE" },
-            new[] { @"to-the-race: finish - back at the menu", "ok", "Race over · REVIEW open" },
+            // W8-D: START goes on from the practice car to the race car; a skip that stops leaves him in practice (amber, RACE finishes it)
+            new[] { @"airace start: in the race car", "ok", "In the car" },
+            new[] { @"airace start: in (\w+(?:-\w+)?), not at the race", "wait", "In $1, not at the race" },            new[] { @"to-the-race: finish - back at the menu", "ok", "Race over · REVIEW open" },
             new[] { @"rigon: a session is running", "wait", "Not during a session" },
             new[] { @"tow: back in the car", "ok", "Car reset to the pits" },
             new[] { @"airace wait: IsOnTrack ready", "ok", "In the car" },
