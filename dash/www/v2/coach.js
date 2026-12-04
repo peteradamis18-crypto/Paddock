@@ -11,7 +11,7 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const DOT = ' · ', DASH = '—';
   const P = new URLSearchParams(location.search); let ID = P.get('id') || '';
-  const lap = t => { if (!(t > 0)) return DASH; const m = Math.floor(t / 60), s = t - m * 60; return (m ? m + ':' : '') + (m && s < 10 ? '0' : '') + s.toFixed(3); };
+  const lap = t => t > 0 ? Fmt.time(t) : DASH;      // the one timing formatter (../app/lib/format.js)
   const stage = $('stage');
   let C = null, R = null, RES = null;
 
@@ -35,16 +35,17 @@
   }
 
   // ---- what the drive held (coach.cs "summary", from rawdata.cs): shown whenever there is no habit to report, so the screen is never only a refusal ----
-  const mmss = s => { if (!(s >= 0)) return DASH; const m = Math.floor(s / 60), x = Math.round(s - m * 60); return m + ':' + (x < 10 ? '0' : '') + x; };
+  const mmss = s => s >= 0 ? Fmt.clock(Math.round(s)) : DASH;     // 59.6 s is 1:00, never 0:60
   function tiles(n, big) {
     const s = C.summary; if (!s) return '';
     const L = s.laps || {}, rest = [];
     if (L.out) rest.push(L.out + (L.out === 1 ? ' out-lap' : ' out-laps')); if (L.in) rest.push(L.in + (L.in === 1 ? ' in-lap' : ' in-laps')); if (L.partial) rest.push(L.partial + (L.partial === 1 ? ' part lap' : ' part laps')); if (L.pit) rest.push(L.pit + ' through the pits');
+    const met = C.units === 'metric';     // C1: the one units source (irdash's DisplayUnits, sent with the coach's answer)
     const all = [
-      ['On track', mmss(s.onTrackSec), s.miles != null ? s.miles.toFixed(1) + ' miles' : ''],
+      ['On track', mmss(s.onTrackSec), s.miles != null ? (met ? (s.miles * 1.609344).toFixed(1) + ' km' : s.miles.toFixed(1) + ' miles') : ''],
       ['Full laps', String(L.full || 0), rest.join(', ') || (L.best ? 'best ' + lap(L.best) : '')],
-      ['Top speed', s.topMph != null ? Math.round(s.topMph) + ' mph' : DASH, s.topAt != null ? 'at ' + mmss(s.topAt) + ' into the drive' : ''],
-      ['Fuel used', s.fuelUsedGal != null ? s.fuelUsedGal.toFixed(2) + ' gal' : DASH, s.fuelUsedL != null ? s.fuelUsedL.toFixed(1) + ' litres' : ''],
+      ['Top speed', s.topMph != null ? (met ? Math.round(s.topMph * 1.609344) + ' km/h' : Math.round(s.topMph) + ' mph') : DASH, s.topAt != null ? 'at ' + mmss(s.topAt) + ' into the drive' : ''],
+      ['Fuel used', met ? (s.fuelUsedL != null ? s.fuelUsedL.toFixed(1) + ' L' : DASH) : (s.fuelUsedGal != null ? s.fuelUsedGal.toFixed(2) + ' gal' : DASH), met ? '' : (s.fuelUsedL != null ? s.fuelUsedL.toFixed(1) + ' litres' : '')],
       ['Pit lane', mmss(s.pitSec), 'time in the pit lane'],
       ['Incidents', s.incidents != null ? String(s.incidents) : DASH, s.offTracks != null ? s.offTracks + (s.offTracks === 1 ? ' time off track' : ' times off track') : ''],
       ['Most grip', s.maxLatG != null ? s.maxLatG.toFixed(2) + ' g' : DASH, s.maxBrakeG != null ? 'cornering · ' + s.maxBrakeG.toFixed(2) + ' g braking' : 'cornering'],
@@ -57,7 +58,7 @@
   function cornerStrip() {
     const cs = C.corners || []; if (!cs.length) return '';
     return '<div class="cstrip"><span class="lbl">Every corner against the ' + (C.mode === 'two' ? 'quicker lap' : 'best lap ever') + '</span><div>' +
-      cs.map(c => '<i class="' + (c.dTime >= 0.05 ? 'loss' : c.dTime <= -0.05 ? 'gain' : '') + '"><b>' + esc(c.label) + '</b>' + (c.dTime >= 0 ? '+' : '−') + Math.abs(c.dTime).toFixed(2) + '</i>').join('') + '</div></div>';
+      cs.map(c => '<i class="' + (c.dTime >= 0.05 ? 'loss' : c.dTime <= -0.05 ? 'gain' : '') + '"><b>' + esc(c.label) + '</b>' + Fmt.gap(c.dTime) + '</i>').join('') + '</div></div>';
   }
 
   function draw() {

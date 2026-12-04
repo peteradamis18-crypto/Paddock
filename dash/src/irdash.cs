@@ -1785,7 +1785,8 @@ namespace IRDash
                 app("overlays", "Overlays", Cached("irdashies") ? "ok" : "off");
             // G1: the flag lights (SimHub and its DF-8 profile), the wheel software and the ButtKicker software, when installed (rigapps.cs)
             try { RigApps.HealthJson(sb); } catch (Exception ex) { Log.W("health: rig apps: " + ex.Message); }
-            sb.Append("],\"events\":[");
+            sb.Append("],\"units\":").Append(Json_.S(DisplayUnits.Current));     // C1: the one units source, for every page
+            sb.Append(",\"events\":[");
             lock (gate)
             {
                 for (int i = 0; i < events.Count; i++)
@@ -1900,6 +1901,7 @@ namespace IRDash
                     case "delta_pos": c.DeltaPos = v; break;
                     case "delta_scale": double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out c.DeltaScale); break;
                     case "sim_priority": c.SimPriority = v.ToLowerInvariant() == "normal" ? "normal" : "high"; break;
+                    case "units": DisplayUnits.Ini = DisplayUnits.Parse(v); break;     // C1: imperial (default) | metric; the live sim wins
                     case "career_hours": double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out Career.BaseHours); break;
                     case "career_laps": int.TryParse(v, out Career.BaseLaps); break;
                     case "career_km": double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out Career.BaseKm); break;

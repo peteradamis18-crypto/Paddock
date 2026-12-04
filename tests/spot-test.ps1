@@ -15,7 +15,7 @@ function ReadText($p) { [IO.File]::ReadAllText((Join-Path $root $p)) }
 Section '1. the try timer on made-up laps'
 $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $tmp = Join-Path $env:TEMP ('spot-unit-' + [guid]::NewGuid().ToString('N').Substring(0, 8)); New-Item -ItemType Directory -Force $tmp | Out-Null
-& $csc /nologo /target:exe "/out:$tmp\unit.exe" /r:System.dll /r:System.Core.dll (Join-Path $root 'dash\src\spotcore.cs') (Join-Path $PSScriptRoot 'spot-unit.cs') | Out-Null
+& $csc /nologo /target:exe "/out:$tmp\unit.exe" /r:System.dll /r:System.Core.dll (Join-Path $root 'dash\src\spotcore.cs') (Join-Path $root 'dash\src\timefmt.cs') (Join-Path $PSScriptRoot 'spot-unit.cs') | Out-Null
 if (-not (Test-Path "$tmp\unit.exe")) { Check 'spotcore.cs and tests\spot-unit.cs compile' $false }
 else {
   $u = & "$tmp\unit.exe"

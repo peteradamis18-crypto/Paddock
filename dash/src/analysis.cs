@@ -770,14 +770,6 @@ namespace IRDash
             return o;
         }
 
-        static string Clock1(double sec)
-        {
-            if (sec < 0 || double.IsNaN(sec) || double.IsInfinity(sec)) sec = 0;
-            int tenths = (int)Math.Floor(sec * 10.0 + 0.5);
-            int mins = tenths / 600, rem = tenths % 600;
-            return mins.ToString(Inv) + ":" + (rem / 10).ToString("00", Inv) + "." + (rem % 10).ToString(Inv);
-        }
-
         // The time left in the PB's slowest corners, against the best each corner has been driven.
         static string GoalOf(LapTrace pb, List<LapTrace> laps)
         {
@@ -804,7 +796,7 @@ namespace IRDash
             double sum = 0;
             for (int i = 0; i < take; i++) sum += gap[i];
             StringBuilder sb = new StringBuilder();
-            sb.Append("Next: ").Append(Clock1(pb.Time - sum)).Append(" in best corners");
+            sb.Append("Next: ").Append(TimeFmt.Lap(pb.Time - sum)).Append(" in best corners");
             if (take > 0)
             {
                 sb.Append(" (");

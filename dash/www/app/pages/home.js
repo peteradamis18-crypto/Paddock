@@ -21,7 +21,6 @@ const num = x => typeof x === 'number' && isFinite(x);
 let Clock = null;                          // W3-2's clock (app/lib/clock.js), loaded once
 
 // ---------------------------------------------------------------- pure helpers (tests import them)
-const pad = n => (n < 10 ? '0' : '') + n;
 const HERO_S = 3600;                        // H2: within the hour the left hero is the countdown (GREEN FLAG IN 4:55)
 // the next race's countdown: the hero value within the hour (55:00, 4:55: minutes and seconds, cut), the gold ring over the last
 // 30 minutes (0 at 30 min, 1 at the start). The clock has no readout any more (critique-pages 1.2 / 1.3).
@@ -29,16 +28,16 @@ export function countdown(startMs, nowMs) {
   if (!num(startMs) || !num(nowMs)) return { secs: null, hero: null, ring: null };
   const secs = Math.floor((startMs - nowMs) / 1000);
   if (secs <= 0 || secs > HERO_S) return { secs: secs, hero: null, ring: null };
-  return { secs: secs, hero: Math.floor(secs / 60) + ':' + pad(secs % 60), ring: secs <= 1800 ? 1 - secs / 1800 : null };
+  return { secs: secs, hero: window.Fmt.clock(secs), ring: secs <= 1800 ? 1 - secs / 1800 : null };     // F1's clock: 55:00, 4:55, cut
 }
-// local wall time and day: 18:15 / Today, Tomorrow, Sat 15 Nov (the old HOME showed New York time; PLAN: local)
-export function localTime(ms) { const d = new Date(ms); return pad(d.getHours()) + ':' + pad(d.getMinutes()); }
+// local wall time and day: 18:15 / Today, Tomorrow, Sat 15 Nov (Fmt's one clock: the PC's zone)
+export function localTime(ms) { return window.Fmt.timeOfDay(ms); }
 export function localDay(ms, nowMs) {
   const d = new Date(ms), n = new Date(nowMs), key = x => x.getFullYear() + '-' + x.getMonth() + '-' + x.getDate();
   if (key(d) === key(n)) return 'Today';
   const t = new Date(n); t.setDate(t.getDate() + 1); if (key(d) === key(t)) return 'Tomorrow';
   const y = new Date(n); y.setDate(y.getDate() - 1); if (key(d) === key(y)) return 'Yesterday';
-  return d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '');
+  return window.Fmt.date(d, true);
 }
 // "P4 of 19" (MY RACES) or "P3 from P9" (the after-drive card, from = true); 0 = not known: say nothing about the place
 export function place(r, from) {

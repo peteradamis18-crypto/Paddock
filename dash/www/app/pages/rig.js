@@ -116,7 +116,7 @@ export function lastRace(perf) {
   if (perf.summary && /still being processed/i.test(perf.summary)) return { kind: 'processing' };
   const l = perf.last;
   if (!l || !num(l.avg)) return { kind: 'none' };
-  const d = num(l.ts) ? new Date(l.ts).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '';
+  const d = num(l.ts) ? window.Fmt.date(l.ts) : '';
   return { kind: 'race', where: [l.track, d].filter(Boolean).join(DOT), avg: Math.round(l.avg), worst: worst(l), verdict: verdict(l) };
 }
 

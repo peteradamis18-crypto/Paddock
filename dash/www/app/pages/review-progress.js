@@ -17,10 +17,10 @@ const WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'e
 // ---------------------------------------------------------------- pure helpers (the test imports them)
 // a date from ms or text; NaN when it is neither
 const ms = d => (num(d) ? d : Date.parse(d));
-// "6 Nov" (New York, as Fmt.when: his clock)
+// "6 Nov" (Fmt's one clock: the PC's zone)
 export function dayLabel(d) {
   const t = ms(d); if (!num(t)) return '';
-  return new Date(t).toLocaleDateString('en-GB', { timeZone: 'America/New_York', day: 'numeric', month: 'short' });
+  return window.Fmt.date(t);
 }
 // 93.832 -> 1:33.832 (Fmt when it is there)
 const lap = s => (window.Fmt ? window.Fmt.lap(s) : String(s));
@@ -143,7 +143,7 @@ function draw(p, opts) {
     const tr = trendsFor(p, opts && opts.corners);
     h += '<div class="rp-side">' +
       '<p class="rp-sum">Best lap ' + esc(lap(last.best)) + ' <span class="chg ' + (diff < -0.0005 ? 'gain' : diff > 0.0005 ? 'loss' : 'flat') + '">' +
-      esc(diff < -0.0005 ? '−' + Math.abs(diff).toFixed(3) : diff > 0.0005 ? '+' + diff.toFixed(3) : '0.000') + ' s</span> since ' + esc(dayLabel(first.date)) + '</p><div class="rp-trend">';
+      esc(window.Fmt.gap(diff)) + ' s</span> since ' + esc(dayLabel(first.date)) + '</p><div class="rp-trend">';
     if (tr.some(t => t.n >= 2)) h += tr.map(t => '<p class="trend ' + t.dir + '">' + esc(t.text) + '</p>').join('');
     else if (tr.length) h += tr.map(t => '<p class="trend flat">' + esc(t.text) + '</p>').join('') + '<p class="rp-empty">The trend shows after the next session.</p>';
     else h += '<p class="rp-empty">No corner trend yet: it shows after a session or two more here.</p>';

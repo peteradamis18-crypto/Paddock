@@ -232,7 +232,7 @@ window.__run = async () => {
 
   // ---------------- 2. countdown maths ----------------
   const T0 = Date.parse('2026-11-14T12:00:00Z');
-  ok('2. H2 one hour ahead exactly: the hero shows 60:00, no ring', M.countdown(T0 + 3600000, T0).hero === '60:00' && M.countdown(T0 + 3600000, T0).ring === null, JSON.stringify(M.countdown(T0 + 3600000, T0)));
+  ok('2. H2 one hour ahead exactly: the hero shows 1:00:00 (Fmt.clock), no ring', M.countdown(T0 + 3600000, T0).hero === '1:00:00' && M.countdown(T0 + 3600000, T0).ring === null, JSON.stringify(M.countdown(T0 + 3600000, T0)));
   ok('2. H2 one second more than an hour: no hero (the start time leads)', M.countdown(T0 + 3601000, T0).hero === null && M.countdown(T0 + 6129000, T0).hero === null);
   ok('2. H2 4:55 ahead: "4:55" (minutes and seconds, no hour)', M.countdown(T0 + 295000, T0).hero === '4:55');
   ok('2. the ring: 30:01 null, 30:00 = 0, 15:00 = 0.5, 0:01 near 1', M.countdown(T0 + 1801000, T0).ring === null && M.countdown(T0 + 1800000, T0).ring === 0 && M.countdown(T0 + 900000, T0).ring === 0.5 && M.countdown(T0 + 1000, T0).ring > 0.999);

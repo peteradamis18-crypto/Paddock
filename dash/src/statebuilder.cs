@@ -20,6 +20,21 @@ using System.Threading;
 
 namespace IRDash
 {
+    // C1 (audit item 14): the ONE units source. Every page and every C# word that picks mph/km/h, °F/°C, gallons/litres or
+    // miles/km asks this. iRacing's own DisplayUnits wins once the sim has said it (the last value it said is kept: it is
+    // Peter's setting, not the session's); before that, irdash.ini units= (imperial | metric), default imperial (Peter).
+    static class DisplayUnits
+    {
+        public static volatile string Ini = "imperial";
+        public static string Current
+        {
+            get { string u = StateBuilder.LiveUnits; return u == "metric" || u == "imperial" ? u : Ini; }
+        }
+        public static bool Imperial { get { return Current != "metric"; } }
+        // irdash.ini: anything but "metric" is imperial (the safe default for Peter)
+        public static string Parse(string v) { return (v ?? "").Trim().ToLowerInvariant() == "metric" ? "metric" : "imperial"; }
+    }
+
     static class StateBuilder
     {
         sealed class Part
@@ -390,8 +405,8 @@ namespace IRDash
             sb.Append(",\"flags\":{\"caution\":").Append(caution ? "true" : "false").Append(",\"green\":").Append(green ? "true" : "false").Append(",\"raw\":").Append(raw).Append('}');
             sb.Append(",\"pit\":{\"onRoad\":").Append(f.Num("OnPitRoad") != 0 ? "true" : "false").Append(",\"limiter\":").Append(((long)f.Num("EngineWarnings") & 0x10) != 0 ? "true" : "false")
               .Append(",\"loss\":").Append(loss).Append(",\"rejoin\":").Append(rejoin).Append('}');
-            sb.Append(",\"units\":").Append(!Sdk.Has(f, "DisplayUnits") || f.Num("DisplayUnits") != 0 ? "\"metric\"" : "\"imperial\"");
-            if (Sdk.Has(f, "DisplayUnits")) LiveUnits = f.Num("DisplayUnits") != 0 ? "metric" : "imperial";      // iRacing: 1 = metric (a file without it: litres as they are); the page converts
+            if (Sdk.Has(f, "DisplayUnits")) LiveUnits = f.Num("DisplayUnits") != 0 ? "metric" : "imperial";      // iRacing: 1 = metric; the page converts
+            sb.Append(",\"units\":").Append(IRDash.Json.Str(DisplayUnits.Current));     // C1: the one source (a file without DisplayUnits: irdash.ini, default imperial)
             sb.Append(",\"fuel\":").Append(fv.Json());
             sb.Append(",\"lap\":{\"last\":").Append(last > 0 ? R(last, "0.000") : "null").Append(",\"best\":").Append(best > 0 ? R(best, "0.000") : "null")
               .Append(",\"lastIsBest\":").Append(last > 0 && best > 0 && Math.Abs(last - best) < 0.0005 ? "true" : "false")

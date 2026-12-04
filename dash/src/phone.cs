@@ -425,7 +425,10 @@ namespace IRDash
             if (connected)
             {
                 sb.Append(",\"pos\":").Append((int)f.Num("PlayerCarClassPosition")).Append(",\"lap\":").Append((int)f.Num("Lap")).Append(",\"inc\":").Append((int)f.Num("PlayerCarMyIncidentCount"));
-                sb.Append(",\"speed\":").Append(Math.Round(f.Num("Speed") * 3.6)).Append(",\"fuel\":").Append(f.Num("FuelLevel").ToString("0.0", inv));
+                // C1: speed and fuel in Peter's units (the one source): mph and gallons, or km/h and litres; "units" says which
+                bool imp = DisplayUnits.Imperial;
+                sb.Append(",\"units\":").Append(Json_.S(imp ? "imperial" : "metric"));
+                sb.Append(",\"speed\":").Append(Math.Round(f.Num("Speed") * (imp ? 2.236936 : 3.6))).Append(",\"fuel\":").Append((imp ? f.Num("FuelLevel") / 3.785412 : f.Num("FuelLevel")).ToString(imp ? "0.00" : "0.0", inv));
                 sb.Append(",\"best\":").Append(f.Num("LapBestLapTime").ToString("0.000", inv)).Append(",\"last\":").Append(f.Num("LapLastLapTime").ToString("0.000", inv));
                 sb.Append(",\"pits\":").Append(f.Num("OnPitRoad") != 0 ? "true" : "false");
             }
