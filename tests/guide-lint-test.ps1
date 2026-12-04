@@ -84,6 +84,27 @@ $startRow = ($guide -split "`n") | Where-Object { $_ -match '^\| \*\*START\*\* \
 $homeRow = ($guide -split "`n") | Where-Object { $_ -match '^- \*\*One gold button\*\*' } | Select-Object -First 1
 if ($drawsAgain -and $startRow -match "HOME's gold button says AGAIN" -and $homeRow -cmatch '\*\*AGAIN\*\*' -and $homeRow -match 'less than 12 hours' -and $homeRow -cmatch ('\*\*FAILED ' + $dot + ' SUMMARY\*\*')) { Ok "the guide says what HOME's AGAIN does (START's row and the gold button's line: 12 hours, FAILED $dot SUMMARY)" } else { Bad "USER-GUIDE.md and home.js disagree about AGAIN (home.js draws it: $drawsAgain; START row and HOME line must name AGAIN, 12 hours, FAILED $dot SUMMARY)" }
 
+# W10-F: a table cell is at most 120 words (START's cell was 315: a wall Peter cannot read at the deck). Longer text goes in a list under the table.
+$cellCap = 120
+function Long-Cells([string]$text) {
+  $bad = @()
+  $n = 0
+  foreach ($line in ($text -split "`n")) {
+    $n++
+    if ($line -notmatch '^\s*\|') { continue }
+    foreach ($c in ($line.Trim().Trim('|') -split '(?<!\\)\|')) {
+      $w = @($c.Trim() -split '\s+' | Where-Object { $_ }).Count
+      if ($w -gt $cellCap) { $bad += "line $n ($w words)" }
+    }
+  }
+  return $bad
+}
+$fixture = "| **KEY** | " + ((1..121 | ForEach-Object { 'word' }) -join ' ') + " |`n| **OK** | " + ((1..120 | ForEach-Object { 'word' }) -join ' ') + " |"
+$fixBad = @(Long-Cells $fixture)
+if ($fixBad.Count -eq 1 -and $fixBad[0] -like 'line 1 *') { Ok "the cap fails a 121-word cell and passes a 120-word one" } else { Bad "the cap does not tell a 121-word cell from a 120-word one ($($fixBad -join '; '))" }
+$realBad = @(Long-Cells $guide)
+if ($realBad.Count -eq 0) { Ok "every table cell in USER-GUIDE.md is at most $cellCap words" } else { Bad "USER-GUIDE.md has table cells over $cellCap words: $($realBad -join ', ') (move the detail to a list under the table)" }
+
 # the lint must bite
 if (-not (Known 'NO SUCH KEY XYZ') -and (Known 'RESET CAR')) { Ok 'the lint knows RESET CAR and refuses a made-up key' } else { Bad 'the lint does not tell a real key from a made-up one' }
 

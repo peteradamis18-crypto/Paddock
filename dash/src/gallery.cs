@@ -249,6 +249,8 @@ namespace IRDash
         static string screensNote = "";
         static DateTime lastScan = DateTime.MinValue, lastSimCheck = DateTime.MinValue; static bool simUp;
         static int logged;
+        // W10-F: after the first four pictures a start, one line an hour; and a WARN when the show is on but nothing changed for an hour
+        static int hourPics; static DateTime hourLine = DateTime.Now, lastChangeAt = DateTime.Now, lastStaleWarn = DateTime.MinValue;
         static bool reorderQueued;
         static string resumeAt, savedAt = "";   // gallery_at in irdash.ini: the picture shown last; the first round after a start goes on after it
 
@@ -542,6 +544,11 @@ namespace IRDash
             if (watch == null) return;
             string t, w = WhyNot(out t);
             if (running) CheckForeground();
+            if (running && LogQuiet.StaleWarnDue(lastChangeAt, lastStaleWarn, DateTime.Now))
+            {
+                lastStaleWarn = DateTime.Now;
+                Log.W("gallery: WARN the gallery is on but no picture changed in the last hour");
+            }
             whyText = t;
             if (w != why)
             {
@@ -583,7 +590,7 @@ namespace IRDash
                 s.H0 = h0.ToInt64(); s.H1 = h1.ToInt64();
                 if (captions) { s.Cap = new CapWin(); s.HC = s.Cap.Handle.ToInt64(); }
             }
-            running = true; busy = false; phase = 0; pairWait = false; nextQueued = false; retries = 0; curPair = null; newPair = null; curDist = 0;
+            running = true; lastChangeAt = DateTime.Now; busy = false; phase = 0; pairWait = false; nextQueued = false; retries = 0; curPair = null; newPair = null; curDist = 0;
             pairQueue.Clear();
             watch.Interval = 600;                 // while showing, look every 0.6 s so the sim starting is noticed (and the gallery gone) well inside 2 s
             dwell.Interval = Math.Max(1000, secs * 1000);
@@ -1048,6 +1055,13 @@ namespace IRDash
             }
             curPair = newPair; curDist = mode == "pair" ? SigDist(left.Entry == null ? null : left.Entry.Sig, right.Entry == null ? null : right.Entry.Sig) : 0;
             totalChanges++;
+            lastChangeAt = DateTime.Now; hourPics++;
+            if (LogQuiet.HourlyDue(hourLine, DateTime.Now, hourPics))
+            {
+                string nowFile = left != null && left.Entry != null ? left.Entry.File : "";
+                Log.W(LogQuiet.GalleryHourLine(hourPics, nowFile));
+                hourPics = 0; hourLine = DateTime.Now;
+            }
             if (captions) phase = 2; else ChangeDone();
         }
 

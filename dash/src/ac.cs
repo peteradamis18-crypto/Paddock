@@ -79,6 +79,7 @@ namespace IRDash
         }
 
         // O1: one line an hour for the looks that changed nothing (before: one line every 2 minutes, 2,524 lines in 3.7 days)
+        static string lastQuietFigs = "", lastQuietDay = "";
         static int quietLooks; static double quietWall, quietCpu; static DateTime lastSummary = DateTime.UtcNow;
         static void Tick()
         {
@@ -96,7 +97,11 @@ namespace IRDash
             {
                 Dictionary<string, object> st = State();
                 string room = st.ContainsKey("room_f") && st["room_f"] != null ? ", room " + ((int)Num(st, "room_f", 0)).ToString(CultureInfo.InvariantCulture) + " F" : "";
-                Log.W("ac auto: " + quietLooks + " look" + (quietLooks == 1 ? "" : "s") + " with no change in the last hour (" +
+                // W10-F: written when the room temperature or the decision (on, mode, target) changed, else once a day
+                string decision = Cur(st, "power") + "," + Cur(st, "mode") + "," + Cur(st, "temp");
+                string roomNow = st.ContainsKey("room_f") && st["room_f"] != null ? ((int)Num(st, "room_f", 0)).ToString(CultureInfo.InvariantCulture) : "";
+                if (LogQuiet.AcLineDue(roomNow, decision, ref lastQuietFigs, ref lastQuietDay, DateTime.Now.ToString("yyyy-MM-dd")))
+                    Log.W("ac auto: " + quietLooks + " look" + (quietLooks == 1 ? "" : "s") + " with no change in the last hour (" +
                       (quietWall / quietLooks).ToString("0.0", CultureInfo.InvariantCulture) + " s wall and " + (quietCpu / quietLooks).ToString("0.00", CultureInfo.InvariantCulture) + " s CPU each" + room + ")");
                 quietLooks = 0; quietWall = 0; quietCpu = 0; lastSummary = DateTime.UtcNow;
             }

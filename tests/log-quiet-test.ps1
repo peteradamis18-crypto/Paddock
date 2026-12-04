@@ -21,6 +21,20 @@ Check 'maps: a changed figure is logged' ($o.m2 -eq 'True')
 Check 'maps: a new track is logged' ($o.m3 -eq 'True')
 Check 'maps: the figures file round-trips' ($o.rt -eq 'True')
 Check 'maps: the one-line summary' ($o.u -eq 'maps: 6 tracks not covered enough yet (unchanged)')
+Check 'gallery: no hourly line at 59 minutes' ($o.g1 -eq 'False')
+Check 'gallery: the hourly line at 60 minutes' ($o.g2 -eq 'True')
+Check 'gallery: no hourly line with no pictures' ($o.g3 -eq 'False')
+Check 'gallery: the hourly line reads "30 pictures in the last hour, now <file>"' ($o.g4 -eq 'gallery: 30 pictures in the last hour, now r2-065-x.jpg')
+Check 'gallery: WARN not before an hour without a change' ($o.w1 -eq 'False')
+Check 'gallery: WARN after an hour without a change' ($o.w2 -eq 'True')
+Check 'gallery: WARN again only an hour after the last one' (($o.w3 -eq 'False') -and ($o.w4 -eq 'True'))
+Check 'ac auto: first line written, same room and decision quiet' (($o.a1 -eq 'True') -and ($o.a2 -eq 'False'))
+Check 'ac auto: a changed room temperature or decision is written' (($o.a3 -eq 'True') -and ($o.a4 -eq 'True'))
+Check 'ac auto: one line a day when nothing changed' ($o.a5 -eq 'True')
+$galSrc = Get-Content (Join-Path $root 'dash\src\gallery.cs') -Raw
+$acSrc = Get-Content (Join-Path $root 'dash\src\ac.cs') -Raw
+Check 'gallery.cs logs through HourlyDue, GalleryHourLine and StaleWarnDue' (($galSrc -match 'LogQuiet\.HourlyDue') -and ($galSrc -match 'LogQuiet\.GalleryHourLine') -and ($galSrc -match 'LogQuiet\.StaleWarnDue'))
+Check 'ac.cs writes the quiet-looks line through LogQuiet.AcLineDue' ($acSrc -match 'LogQuiet\.AcLineDue')
 $doc = Get-Content (Join-Path $root 'dash\src\doctor.cs') -Raw
 $irs = Get-Content (Join-Path $root 'dash\src\irdash.cs') -Raw
 Check 'doctor.cs logs through LogQuiet.DoctorChanged' ($doc -match 'LogQuiet\.DoctorChanged')
