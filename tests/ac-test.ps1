@@ -94,7 +94,7 @@ $bd = [IO.File]::ReadAllText((Join-Path $root 'build-deck.ps1')); $gi = [IO.File
 $acs = [IO.File]::ReadAllText((Join-Path $root 'src\ac.cs')); $dac = [IO.File]::ReadAllText((Join-Path $root 'dash\src\ac.cs'))
 Check 'irdeck builds src\ac.cs and has the ac command' ($bi -match 'src\\ac\.cs' -and $ir -match 'case "ac": return CmdAc')
 Check 'irdeck waits at most 30 s for the AC and never blocks on its output' ($acs -match 'WaitForExit\(30000\)' -and $acs -match 'BeginOutputReadLine' -and $acs -notmatch 'ReadToEnd')
-Check 'SLEEP PC / SHUT DOWN PC stop the cooling auto-cool started' ($ir -match '"pcoff"')
+Check 'SLEEP / SHUT DOWN stop the cooling auto-cool started' ($ir -match '"pcoff"')
 Check 'irdash builds dash\src\ac.cs and starts auto-cool' ($db -match 'src\\ac\.cs' -and $id -match 'AcAuto\.Init\(RootDir\); AcAuto\.Start\(\)')
 Check 'auto-cool runs every 2 min, BelowNormal, idle until the AC is connected' ($dac -match 'EveryMs = 120000' -and $dac -match 'BelowNormal' -and $dac -match 'ac\\ac\.json' -and $dac -match 'ac\\cloud\.bin')
 Check 'irdash serves /ac and takes the AC screen''s commands, checked one by one' ($id -match 'path == "/ac"' -and $id -match 'AcAuto\.Handles\(dc\) \? AcAuto\.Do\(dc, da\)' -and $dac -match '"acpower", "actemp", "acmode", "acfan", "acpreset", "acauto", "acstart"')

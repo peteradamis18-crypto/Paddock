@@ -25,10 +25,10 @@
   // the profiles: your own page (the three opener keys) and the one-page profiles made of 32 tiles
   const OPEN = [['k-friends', 'com.peter.rigintro.friends', 5, 1], ['k-overlays', 'com.peter.rigintro.overlays', 6, 1], ['k-mydrive', 'com.peter.rigintro.mydrive', 7, 1]];
   const TILE = { RigFriends: 'friends', RigOverlays: 'overlays', RigMyDrive: 'mydrive', RigIntro: 'intro' };
-  // W0-1: the LEAVE page's SHUT DOWN PC / SLEEP PC keys open the CONFIRM screen; their settings say which (a separate line, so tests that
+  // W0-1: the QUIT page's SHUT DOWN / SLEEP keys open the CONFIRM screen; their settings say which (a separate line, so tests that
   // edit the two lines above by text keep working)
-  // D1 (2026-12-02): SHUT DOWN PC 3,3 and SLEEP PC 4,3 on LEAVE, LOCK on MORE (here 2,3: this pretend deck has one page); nothing at 7,3 (EXIT's place)
-  OPEN.push(['k-shutdown', 'com.peter.rigintro.confirm', 3, 3, { what: 'shutdown' }], ['k-sleep', 'com.peter.rigintro.confirm', 4, 3, { what: 'sleep' }], ['k-lock', 'com.peter.rigintro.confirm', 2, 3, { what: 'lock' }]); TILE.RigConfirm = 'confirm';
+  // D1 (2026-12-02): SHUT DOWN 3,3 on QUIT (D3: SLEEP 5,3, one empty key between), LOCK on MORE (here 2,3: this pretend deck has one page); nothing at 7,3 (EXIT's place)
+  OPEN.push(['k-shutdown', 'com.peter.rigintro.confirm', 3, 3, { what: 'shutdown' }], ['k-sleep', 'com.peter.rigintro.confirm', 5, 3, { what: 'sleep' }], ['k-lock', 'com.peter.rigintro.confirm', 2, 3, { what: 'lock' }]); TILE.RigConfirm = 'confirm';
   function keysOf(profile) {
     if (profile === 'main') return OPEN.map(k => ({ ctx: k[0], action: k[1], col: k[2], row: k[3], settings: k[4] || {} }));
     const a = [];
@@ -82,6 +82,18 @@
     return realFetch(url, opt);
   };
 
+  // D3: the add-on loads irdash's format.js with a <script> tag once irdash answers. A script tag is not a fetch, so it would reach the
+  // real irdash: here it gets M.fmtSrc (a file the test names) or fails as if irdash were away. Every script load is recorded.
+  M.scriptLog = []; M.fmtSrc = null;
+  const realAppend = Node.prototype.appendChild;
+  Node.prototype.appendChild = function (el) {
+    if (el && el.tagName === 'SCRIPT' && /^http:\/\/localhost:8199\//.test(el.src || '')) {
+      M.scriptLog.push(el.src);
+      if (M.fmtSrc) el.src = M.fmtSrc; else { later(5, () => { if (el.onerror) el.onerror(new Event('error')); }); return el; }
+    }
+    return realAppend.call(this, el);
+  };
+
   // ---- what the tests drive ----
   M.connect = function () {
     connectElgatoStreamDeckSocket(1234, 'uuid', 'registerPlugin', JSON.stringify({ devices: [{ id: 'DEV', type: 2 }] }));
@@ -92,6 +104,8 @@
   // press a key of the profile that is showing
   M.pressTile = function (col, row) { const k = keysOf(M.cur).find(x => x.col === col && x.row === row); if (!k) return; deliver(ev('keyDown', k)); };   // an empty key: a real deck sends nothing (D1 moved SLEEP, so the doubled press of 2026-12-02 lands on an empty cell of the confirm screen)
   M.tileCtx = (col, row) => 'T-' + M.cur + '-' + col + '-' + row;
+  // D3: the Stream Deck app tells the add-on the PC woke up (the CONFIRM screen closes on it)
+  M.wake = function () { deliver({ event: 'systemDidWakeUp' }); };
 
   // press the opener key and time everything up to the last of the 32 keys getting its picture
   M.measureOpen = async function (which, maxMs) {

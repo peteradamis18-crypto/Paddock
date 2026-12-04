@@ -1,6 +1,6 @@
 # deck-render-test.ps1 (W3-4): ONE renderer for every key picture. OFFLINE: headless Chrome only; writes deck\keys\, deck\preview-*.png
 # (both made again by every build) and pictures in tests\shots\rework.
-#   1. tools\deck-render.ps1 makes one 144 px PNG per key of deck\layout.json (MAIN, MORE, LEAVE) and the three preview sheets
+#   1. tools\deck-render.ps1 makes one 144 px PNG per key of deck\layout.json (MAIN, MORE, QUIT) and the three preview sheets
 #   2. the colour says the job: a gold key is gold, a grey key grey, a red key red, a green key green, a plain key black (pixels sampled)
 #   3. every label is 26 px or more on the 144 px picture (30 on one line, 2 x 26 on two) and fits the key; every glyph is 50 % of the key or more
 #   4. the add-on draws with the same function: its EXIT key on the RACES screen is byte-equal to render.html's EXIT, and an opener key
@@ -36,7 +36,7 @@ foreach ($p in $L.pageOrder) {
   }
 }
 $made = @(Get-ChildItem (Join-Path $deck 'keys') -Recurse -Filter '*,*.png').Count
-Check "one fresh 144 x 144 picture per key: MAIN $(@($L.pages.MAIN).Count) + MORE $(@($L.pages.MORE).Count) + LEAVE $(@($L.pages.LEAVE).Count) = $want, made $made" ($bad.Count -eq 0 -and $made -eq $want) ($bad -join '; ')
+Check "one fresh 144 x 144 picture per key: MAIN $(@($L.pages.MAIN).Count) + MORE $(@($L.pages.MORE).Count) + QUIT $(@($L.pages.QUIT).Count) = $want, made $made" ($bad.Count -eq 0 -and $made -eq $want) ($bad -join '; ')
 foreach ($p in $L.pageOrder) {
   $f = Join-Path $deck "preview-$p.png"
   $okp = (Test-Path $f) -and (Get-Item $f).LastWriteTime -ge $t0.AddSeconds(-2)

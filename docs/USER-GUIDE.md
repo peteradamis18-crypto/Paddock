@@ -1,12 +1,12 @@
 # Paddock — your keys, in plain English
 
-Paddock is the name on the top screen and on the Stream Deck. The deck has three pages: **LEAVE** (one step to the left of the main page), **MAIN**, and **MORE** (one step to the right).
+Paddock is the name on the top screen and on the Stream Deck. The deck has three pages: **QUIT** (one step to the left of the main page), **MAIN**, and **MORE** (one step to the right).
 The main page has four rows: **before you drive → in a session → pit and car → sound and the screens after.**
-Every key is one press. Each key works out where you are and does the right thing from there, and finishes the job. Only SHUT DOWN PC, SLEEP PC and LOCK ask once more (YES), because they end something you cannot undo.
-Every key looks the same way: a black key with one picture and one word. The colour says the job: **gold** is the one you most likely want (DRIVE), **green** starts something, **red** ends something, **grey** is a setting.
-Every press shows one short line on the top screen, so you can see it was heard and what it did: the keys on the main page, and the keys on the deck's own screens too (START on AI RACE, YES on SHUT DOWN PC, GET OUT and RESET CAR on the AI RACE and friends screens). A short low beep means the key was heard but nothing could happen (for example, no session is running).
+Every key is one press. No key asks you to press twice. Each key works out where you are and does the right thing from there.
+Every key looks the same way: a black key with one picture and one word. The colour says the job: **gold** is the one you most likely want (DRIVE), **green** starts something, **red** ends something, **amber** is a softer end (SLEEP) or a warning, **grey** is a setting. On the deck's screens a switch that is on is gold with a small dot; one that is off is dark with a thin outline.
+Every press shows one short line on the top screen, so you can see it was heard and what it did: the keys on the main page, and the keys on the deck's own screens too (START on AI RACE, YES on SHUT DOWN, GET OUT and RESET CAR on the AI RACE and friends screens). A short low beep means the key was heard but nothing could happen (for example, no session is running).
 If another window has the keyboard when you press a key for iRacing, the key brings iRacing to the front itself; you never have to press twice. Only if Windows still refuses does the top screen say **iRacing behind another window**.
-The keys that end things are not on the main page. They are on the **LEAVE** page. QUIT TO MENU is one press there. SHUT DOWN PC and SLEEP PC ask once more: press YES within 5 seconds.
+The keys that end things are not on the main page. They are on the **QUIT** page. QUIT TO MENU is one press there. SHUT DOWN and SLEEP ask once more: a red **YES** and a grey **CANCEL**, side by side. There is no time limit: take as long as you like, and nothing happens until you press YES.
 Every screen that opens on the deck has its red **EXIT** in the same place: bottom right. Right after the deck changes page (EXIT included), the keys that open a screen ignore presses for about a second, so a key that sends its press twice never presses the key underneath on the new page (a doubled EXIT never opens RIG).
 
 ## Main page, row 1 — before you drive
@@ -27,11 +27,11 @@ Every screen that opens on the deck has its red **EXIT** in the same place: bott
 | **GET OUT** | Gets you out of the car. If the car is still rolling, it waits for it to stop (up to 15 seconds), then gets out. |
 | **RESET CAR** | If the car is still moving, waits until it stops, then tows you to the pits and back into the car. Instant in practice. In a race, iRacing adds its tow time. |
 | **RESTART** | Restarts the AI session and puts you back in the car. The top screen says **Restarting**, then **Session restarted** the moment it has, then **Restarted · in the car**. If iRacing does not let you in at once, the key looks again and tries once more; if that fails too, the top screen says **Restarted · press DRIVE** in amber (the restart worked; DRIVE gets you in). In a Test Drive it takes you back to the pits instead. Official sessions cannot be restarted. |
-| **TO THE RACE** | One press to the race. In an AI race weekend (practice or qualifying) it goes straight to the race session and puts you in the car; in the race itself it just gets you in. In a Test Drive it makes the race: it leaves the Test Drive and starts an AI race with the same car and track (the AI level from the AI RACE screen), and puts you in the car. After the chequered flag it finishes: back to the menu, and REVIEW opens on the top screen. Official sessions cannot be skipped, and it says so. |
+| **RACE** | One press to the race. In an AI race weekend (practice or qualifying) it goes straight to the race session and puts you in the car; in the race itself it just gets you in. In a Test Drive it makes the race: it leaves the Test Drive and starts an AI race with the same car and track (the AI level from the AI RACE screen), and puts you in the car. After the chequered flag it finishes: back to the menu, and REVIEW opens on the top screen. Official sessions cannot be skipped, and it says so. |
 | **PAUSE** | Freezes an AI race or a Test Drive. Press again to carry on. The top screen says Paused or Running again. iRacing does not allow it online, and the key says so. |
 | **SAVE SPOT** | Test Drive practice loop. Remembers exactly where the car is: speed, gear, fuel, tyres (iRacing's Active Reset). Press it just before the corner you want to work on. |
 | **BACK TO SPOT** | Puts the car straight back at the saved spot, as many times as you like. Paddock times every try from the spot to the exit of the corner, and the top screen says it: Try 3: 9.82 s - best 9.61 (+0.21). Saving a new spot starts the count over. Works in a Test Drive only. |
-| **LEAVE** | Opens the **LEAVE** page (below). |
+| **QUIT** | Opens the **QUIT** page (below). |
 
 ## Main page, row 3 — pit and car (pit keys only work while you are in the car)
 | Key | What it does |
@@ -39,7 +39,7 @@ Every screen that opens on the deck has its red **EXIT** in the same place: bott
 | **FUEL TO FINISH** | Asks iRacing for enough fuel to finish. |
 | **TIRES** | Switches the four-tyre change at your next stop on or off. The key does not show which; the pit screen in iRacing does. |
 | **FAST REPAIR** | Switches a fast repair at your next stop on or off. |
-| **SKIP** | Goes to the next session (practice to qualifying, qualifying to the race), right under TO THE RACE. A rolling car is waited for first. In a Test Drive it does what TO THE RACE does there: an AI race with the same car and track. Official sessions cannot be skipped. |
+| **SKIP** | Goes to the next session (practice to qualifying, qualifying to the race), right under RACE. A rolling car is waited for first. In a Test Drive it does what RACE does there: an AI race with the same car and track. Official sessions cannot be skipped. |
 | **BEST LAP CAR** | Shows or hides iRacing's reference car (your best lap) on the track. |
 | **REPLAY** | Opens the replay screen on the deck. |
 | **CLEAR PIT** | Clears everything from your pit stop request. |
@@ -50,21 +50,21 @@ When a key cannot do its job, the top screen says why in red for 8 seconds (for 
 ## Main page, row 4 — sound, and the screens after a drive
 | Key | What it does |
 |---|---|
-| **VOL − / VOL +** | Turns the sim and the iRacing app down or up, 5 % a press. The spotter keeps its own level, so it never goes quiet with the game. It does not touch the PC's main volume. |
-| **SPOTTER** | One press mutes the spotter's voice; press again to bring it back. The sim and the music keep playing. The spotter's own level is on the **SOUND** screen. |
+| **VOL − / VOL +** | Turns the sim and the iRacing app down or up, 5 % a press. The spotter keeps its own level, so it never goes quiet with the game. It does not touch the PC's main volume. The number on both keys is the game's level now (dim when the game is not running). |
+| **SPOTTER** | One press mutes the spotter's voice; press again to bring it back. The sim and the music keep playing. The key shows the spotter's level, or OFF on an amber key while it is muted (dim when the spotter is not running). The spotter's own level is set on the **SOUND** screen. |
 | **SOUND** | Opens the sound screen: game, spotter, music, speakers and ButtKicker levels (the spotter's level is the second column), mute, and presets. |
 | **OVERLAYS** | Opens the overlays screen on the deck. The key shows how many overlays are on. |
 | **RACES** | Opens the **RACES screen**: every race Paddock filmed, newest first (below). |
 | **REVIEW** | Opens the review of your last drive on the top screen (the lap analysis and the Vault are in there). |
 | **RIG** | Opens the RIG page on the top screen. The dot on the key is the last rig check: green all good, amber something to look at, red something broken, grey not checked yet. |
 
-## The LEAVE page (one step left of the main page)
+## The QUIT page (one step left of the main page)
 | Key | What it does |
 |---|---|
 | **EXIT** (bottom right) | Back to the main page. Bottom right is EXIT on every page and screen. |
 | **QUIT TO MENU** | Leaves the whole session and takes you back to the iRacing app's home page. It is two keys wide so it is easy to hit. One press does it. |
-| **SHUT DOWN PC** | Asks once: a big gold **YES, SHUT DOWN** key counts 5-4-3-2-1. Press YES within 5 seconds and the PC turns off (it leaves iRacing first, and it refuses if the car is moving). Press nothing and the question goes away by itself; EXIT (bottom right) leaves at once. Kids mode blocks it. After it, the deck starts on the main page. |
-| **SLEEP PC** | Asks once, the same way: press **YES, SLEEP** within 5 seconds. It leaves iRacing first, and it refuses if the car is moving. When the PC wakes up, the deck is on the main page. |
+| **SHUT DOWN** | Asks once: a red **YES** (with the power picture) and a grey **CANCEL**, the same size, side by side. There is no time limit: press YES and the PC turns off (it leaves iRacing first, and it refuses if the car is moving); press CANCEL or EXIT (bottom right) and nothing happens. If the PC wakes from sleep with the question still up, it closes by itself. Kids mode blocks it. After it, the deck starts on the main page. |
+| **SLEEP** | Amber, one empty key to the right of SHUT DOWN. Asks once, the same way: **YES** or **CANCEL**, no time limit. It leaves iRacing first, and it refuses if the car is moving. When the PC wakes up, the deck is on the main page. |
 
 ## Second page (MORE)
 | Key | What it does |
@@ -72,7 +72,7 @@ When a key cannot do its job, the top screen says why in red for 8 seconds (for 
 | **EXIT** (bottom right) | Back to the main page. |
 | **THANKS** | Sends "Thanks!" in the race chat. |
 | **AC COOLER** / **AC WARMER** | Sets the AC about 1 °F cooler or warmer at once, without opening the screen. If the AC is off it comes on, cooling. |
-| **LOCK** | Asks once, like SLEEP PC: press **YES, LOCK** within 5 seconds and the PC locks (Windows sign-in screen). It does not stop iRacing. |
+| **LOCK** | Asks once, like SLEEP: press **YES** and the PC locks (Windows sign-in screen). It does not stop iRacing. |
 
 ## The AI RACE screen (the AI RACE key on the main page)
 Everything for an AI race on one page. Nothing starts until you press **START**.
@@ -84,7 +84,7 @@ Everything for an AI race on one page. Nothing starts until you press **START**.
 | **DAMAGE** | Damage on or off for the drive. |
 | **AI LEVEL**: **LOW**, **MEDIUM**, **HIGH** | How hard the AI pushes you in the next AI race (iRacing's Adaptive AI: it follows your pace and keeps the race close). The gold one is what the race will use. |
 | **RANGE** | Instead of Adaptive AI, a fixed skill range: each press steps 25-50, 50-75, 75-100, then back to off (Adaptive). The AI LEVEL key says which one the race will use. |
-| **START** (big, green) | Starts the AI race with that car, track and level, and puts you in the car. If the iRacing app is closed, it opens it first. The deck goes back to the main page a moment later, where TO THE RACE and GET OUT are; the top screen says each step (**Starting AI race · car · track**, **AI race loading**, **In the car**), and HOME's gold button follows it. If it stops, the top screen says why in red (for example **iRacing needs an update (1.2 GB)**: Paddock downloads small updates by itself, never a big one). If the race loaded but you are not in the car, it says **AI race loaded · press DRIVE**. In kids mode the screen only says KIDS MODE IS ON. |
+| **START** (big, green) | Starts the AI race with that car, track and level, and puts you in the car. If the iRacing app is closed, it opens it first. The deck goes back to the main page a moment later, where RACE and GET OUT are; the top screen says each step (**Starting AI race · car · track**, **AI race loading**, **In the car**), and HOME's gold button follows it. If it stops, the top screen says why in red (for example **iRacing needs an update (1.2 GB)**: Paddock downloads small updates by itself, never a big one). If the race loaded but you are not in the car, it says **AI race loaded · press DRIVE**. In kids mode the screen only says KIDS MODE IS ON. |
 | **EXIT** | Back to your keys. |
 The car and track you pick here are what **DRIVE** on the main page starts next (unless one of your races is within the hour).
 

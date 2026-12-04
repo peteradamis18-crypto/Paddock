@@ -202,6 +202,27 @@ try {
   [IO.File]::WriteAllLines((Join-Path $last 'copy-audit-source-hits.txt'), $srcBad, [Text.Encoding]::UTF8)
   Write-Output "  ($($srcBad.Count) source hits listed in tests\last\copy-audit-source-hits.txt)"
 
+  # D3 (2026-12-03): the Stream Deck add-on's keys are labels, never sentences (deck.md 26-27; no-sentences-on-screens). Every string in
+  # plugin.html that could reach a key is read (log lines and comments are not): no sentence (a capitalised run of three or more lower-case
+  # words, or words ending in a full stop) and no lower-case phrase of three words or more.
+  Section '2c. the Stream Deck add-on: words on keys, no sentences (deck-intro\plugin.html)'
+  $pTxt = [IO.File]::ReadAllText((Join-Path $root 'deck-intro\plugin.html')).Replace("`r`n", "`n")
+  $pTxt = [regex]::Replace($pTxt, '(?s)/\*.*?\*/', { param($m) $m.Value -replace '[^\n]', ' ' })
+  $pHits = New-Object System.Collections.Generic.List[string]; $pN = 0
+  $pLines = $pTxt -split "`n"
+  for ($i = 0; $i -lt $pLines.Count; $i++) {
+    $ln = $pLines[$i]
+    if ($ln -match '^\s*//' -or $ln -match '\blog\(|logMessage|console\.|new Error\(|throw |/api/keymsg|dead: ') { continue }   # comments, the plugin log and the top screen's key lines (keymsg) are not on a key
+    $code = [regex]::Replace($ln, '(?<=[;,{}()\]])\s*//.*$', '')
+    foreach ($m in [regex]::Matches($code, "'((?:[^'\\]|\\.)*)'")) {
+      $s = $m.Groups[1].Value
+      if ($s -notmatch '[A-Za-z]{2}' -or $s -match '^(https?:|/|#|\w+/|[\w\-]+\.(js|png|json)$)' -or $s -match '^\d{3} |px |^[\w\-]+$') { continue }   # ids, paths, fonts, single code words
+      $pN++
+      if ($s -cmatch "^[A-Z][a-z]+(\s+[a-z'’]+){2,}" -or $s -cmatch '[a-z]{2,}[.]\s*$' -or $s -cmatch "\b[a-z]{2,}(\s+[a-z'’]{2,}){2,}\b") { $pHits.Add("plugin.html:$($i + 1) '$s'") }
+    }
+  }
+  Check "$pN add-on strings read, no sentence on a key" ($pHits.Count -eq 0) (($pHits | Select-Object -First 12) -join ' | ')
+
   Section '2b. no broken characters in what the server sends (every reply decoded as UTF-8)'
   $api2 = @('/home', '/career', '/brief', '/perf', '/perf/checklist', '/sessions', '/vault/list', '/official', '/health', '/overlays', '/analysis/session?id=' + (Q $pb), '/analysis/career?id=' + (Q $pb), '/vault/review', '/bench?car=x&track=y', '/doctor', '/rig/doctor')
   $moji = @(); $nApi = 0

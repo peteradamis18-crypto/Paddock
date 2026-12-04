@@ -76,29 +76,51 @@ function sendCmd(path) {
   return fetchT(API + path, 0, { 'X-Paddock': PADDOCK_SECRET });
 }
 
-// Is irdash answering? One "tick" = one /deck/summary pass (every 5 s). After 3 ticks in a row with no answer the opener keys go grey
+// ---------------- lap times: Fmt, the one formatter (dash\www\app\lib\format.js, F1) ----------------
+// D3: the add-on wrote laps by hand and printed 59.9996 as 0:60.000. irdash serves format.js; the add-on loads it once irdash answers
+// (Stream Deck starts before irdash at boot, so not at page load) and tries again a minute later if that failed. Until then the
+// fallback below is Fmt.lap's own rule: round ONCE to whole thousandths, then split into minutes and seconds, so the rounding carries.
+const fmtLoad = { state: 'none', at: -1e9 };
+function loadFmt() {
+  if ((window.Fmt && window.Fmt.lap) || fmtLoad.state === 'loading' || performance.now() - fmtLoad.at < 60000) return;
+  fmtLoad.state = 'loading'; fmtLoad.at = performance.now();
+  const s = document.createElement('script'); s.src = API + '/app/lib/format.js';
+  s.onload = () => { fmtLoad.state = window.Fmt && window.Fmt.lap ? 'ok' : 'none'; log('format.js from irdash: ' + fmtLoad.state); };
+  s.onerror = () => { fmtLoad.state = 'none'; };
+  document.head.appendChild(s);
+}
+function lapTimeHand(s) {
+  if (typeof s !== 'number' || !isFinite(s) || s <= 0) return '–';
+  const ms = Math.round(s * 1000), m = Math.floor(ms / 60000), r = ms - m * 60000, sec = Math.floor(r / 1000), th = r % 1000;
+  return m + ':' + (sec < 10 ? '0' : '') + sec + '.' + (th < 10 ? '00' : th < 100 ? '0' : '') + th;
+}
+function lapTime(s) { return window.Fmt && window.Fmt.lap ? window.Fmt.lap(+s) : lapTimeHand(+s); }
+
+// Is irdash answering? One "tick" = one /deck/summary pass (every 5 s). After 2 ticks in a row with no answer (D3: was 3) the opener keys go grey
 // (they would otherwise keep showing an old state as if it were true: A3); the first good answer brings them back.
 const Health = {
   lastOk: 0, failed: 0, grey: false,
   tick(ok) {
     if (ok) { this.failed = 0; if (this.grey) { this.grey = false; this.repaint(); } return; }
     this.failed++;
-    if (this.failed >= 3 && !this.grey) { this.grey = true; this.paintGrey(); }
+    if (this.failed >= 2 && !this.grey) { this.grey = true; this.paintGrey(); }
   },
-  // the opener key's own picture, greyed: its glyph and words dim, NOT ANSWERING under them (the key language of keyart.js)
+  // the opener key's own picture, greyed: its glyph and words dim, OFFLINE under them (the key language of keyart.js)
   greyPic(word, sub, spec) {
     const base = spec || { label: String(word).split(' ').slice(0, 2), glyph: '' };
     return KEYART.keyPng(Object.assign({}, base, { role: 'dead', note: sub, noteColor: 'faint', dot: null }));
   },
   paintGrey() {
     log('irdash not answering: opener keys grey');
-    for (const s of Object.values(SCREENS)) for (const ctx of s.keys) send({ event: 'setImage', context: ctx, payload: { image: this.greyPic(s.greyWord(ctx), 'NOT ANSWERING', s.openerSpec(ctx)), target: 0 } });
-    for (const ctx of docKeys) send({ event: 'setImage', context: ctx, payload: { image: this.greyPic('RIG DOCTOR', 'NOT ANSWERING', RigDoctor.spec), target: 0 } });
+    for (const s of Object.values(SCREENS)) for (const ctx of s.keys) send({ event: 'setImage', context: ctx, payload: { image: this.greyPic(s.greyWord(ctx), 'OFFLINE', s.openerSpec(ctx)), target: 0 } });
+    for (const ctx of docKeys) send({ event: 'setImage', context: ctx, payload: { image: this.greyPic('RIG DOCTOR', 'OFFLINE', RigDoctor.spec), target: 0 } });
+    for (const [ctx, what] of Live.keys) send({ event: 'setImage', context: ctx, payload: { image: this.greyPic(what, 'OFFLINE', Live.base(what)), target: 0 } });
   },
   repaint() {
     log('irdash answering again: opener keys back');
     for (const s of Object.values(SCREENS)) { s.keyShown = ''; try { s.keyIcon(true); } catch (e) { } }
     try { RigDoctor.icon(true); } catch (e) { }
+    try { Live.shown = {}; Live.paint(true); } catch (e) { }
   },
 };
 
@@ -259,9 +281,9 @@ class Screen {
     const c = document.createElement('canvas'); c.width = W; c.height = H;
     const x = c.getContext('2d');
     x.fillStyle = C.black; x.fillRect(0, 0, W, H);
-    x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = C.amber;
-    x.font = '600 52px ' + FONT; x.fillText('DASHBOARD NOT ANSWERING', W / 2, 130, W - 40);
-    x.fillStyle = INK; x.font = '400 30px ' + FONT; x.fillText('Wait a moment, this clears on its own.', W / 2, 205, W - 40);
+    // D3: one word in one key (a word across the bezel loses letters), no sentence; it clears by itself when irdash answers
+    x.fillStyle = C.dark; x.fillRect(3 * PX + 3, PX + 3, 2 * PX - 6, PX - 6);
+    KEYART.span({ main: ['DASH', 'OFFLINE'], sub: [] }, 2, 1, 28, PX)(x, 3 * PX + 3, PX + 3, 2 * PX - 6, PX - 6, C.dark, C.amber);
     KEYART.drawKey(x, EXIT_AT[0] * PX, EXIT_AT[1] * PX, PX, KEYART.EXIT);   // the same EXIT as on every screen
     const t = document.createElement('canvas'); t.width = t.height = PX; const tg = t.getContext('2d');
     for (const pos in this.tiles) {
@@ -402,8 +424,8 @@ const Friends = new class extends Screen {
       const L = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
       for (let i = 0; i < 24; i++) add(i % 8, Math.floor(i / 8), 1, 1, L[i], '', 'letter', L[i]);
       add(0, 3, 1, 1, 'Y', '', 'letter', 'Y'); add(1, 3, 1, 1, 'Z', '', 'letter', 'Z');
-      add(2, 3, 1, 1, 'SPACE', '', 'space'); add(3, 3, 1, 1, '⌫', 'delete', 'bksp');
-      add(4, 3, 1, 1, this.kb.length ? this.kb.slice(-7) : 'TYPE', g.voiceDraft ? 'spotter knows it' : 'A NAME', null, null, 'banner', 2);
+      add(2, 3, 1, 1, 'SPACE', '', 'space'); add(3, 3, 1, 1, '⌫', 'DELETE', 'bksp');
+      add(4, 3, 1, 1, this.kb.length ? this.kb.slice(-7) : 'TYPE', g.voiceDraft ? 'HEARD' : 'A NAME', null, null, 'banner', 2);
       add(5, 3, 1, 1, 'CANCEL', '', 'cancel', null, 'grey');
       add(6, 3, 1, 1, 'DONE', '', 'done', null, this.kb.trim().length ? 'go' : 'grey');
       R.push(exitRegion());
@@ -414,7 +436,7 @@ const Friends = new class extends Screen {
       add(0, 0, 8, 1, driver, (carName || '') + '  ·  ' + (trackName || ''), null, null, 'banner');
       add(0, 1, 2, 2, 'RESET CAR', '', 'reset', null, 'amber');
       add(2, 1, 2, 2, 'NEXT DRIVER', '', 'next', null, 'gold');
-      add(4, 1, 2, 2, 'GET OUT', 'car must be stopped', 'getout', null, 'grey');
+      add(4, 1, 2, 2, 'GET OUT', '', 'getout', null, 'grey');   // D3: no note under GET OUT (it waits for the car by itself)
       add(6, 1, 1, 1, 'LIGHT', 'WHEEL', 'wheel', 'light', sel(wheel === 'light'));
       add(7, 1, 1, 1, 'MEDIUM', 'WHEEL', 'wheel', 'medium', sel(wheel === 'medium'));
       add(6, 2, 1, 1, 'FULL', 'WHEEL', 'wheel', 'full', sel(wheel === 'full'));
@@ -425,7 +447,7 @@ const Friends = new class extends Screen {
       add(3, 3, 1, 1, 'COACH', coach ? 'ON' : 'OFF', 'coach', null, coach ? 'on' : 'off');
       add(4, 3, 1, 1, 'VOL', '−', 'voldown');
       add(5, 3, 1, 1, 'VOL', '+', 'volup');
-      add(6, 3, 1, 1, 'DRIVE', g.driving ? 'in the car' : '', g.driving ? null : 'start', null, g.driving ? 'grey' : 'go');
+      add(6, 3, 1, 1, 'DRIVE', g.driving ? 'IN CAR' : '', g.driving ? null : 'start', null, g.driving ? 'grey' : 'go');
       R.push(exitRegion());
     } else {
       // choosing: numbered steps; the step to do next glows, then START
@@ -437,13 +459,15 @@ const Friends = new class extends Screen {
       add(2 + names.length, 0, 1, 1, '+ NEW', '', 'newdriver', null, 'grey');
       add(7, 0, 1, 1, 'LINE', line ? 'ON' : 'OFF', 'line', null, line ? 'on' : 'off');   // W3-4: EXIT took 7,3 (the same place on every screen)
       step(2, 'CAR', 'car');
-      (g.carList || []).slice(0, 7).forEach((x, i) => add(1 + i, 1, 1, 1, x.name, /abs|tc/i.test(x.aids) ? 'aids on' : 'no aids', 'car', x.key, sel(carKey === x.key)));
+      (g.carList || []).slice(0, 7).forEach((x, i) => add(1 + i, 1, 1, 1, x.name, /abs|tc/i.test(x.aids) ? 'AIDS ON' : 'NO AIDS', 'car', x.key, sel(carKey === x.key)));
       step(3, 'TRACK', 'track');
       (g.trackList || []).slice(0, 4).forEach((x, i) => add(1 + i, 2, 1, 1, x.name, '', 'track', x.key, sel(trackKey === x.key)));
       add(5, 2, 1, 1, 'LIGHT', 'WHEEL', 'wheel', 'light', sel(wheel === 'light'));
       add(6, 2, 1, 1, 'MEDIUM', 'WHEEL', 'wheel', 'medium', sel(wheel === 'medium'));
       add(7, 2, 1, 1, 'FULL', 'WHEEL', 'wheel', 'full', sel(wheel === 'full'));
-      add(0, 3, 7, 1, '4  START', driver + '  ·  ' + (carName || '') + ' at ' + (trackName || ''), 'start', null, this.step === 'start' && this.blink ? 'goBright' : 'go');
+      // D3: START over 7 keys, each word in its own key (it used to run "PETER · BMW M4 GT3 at Red Bull Ring" across the bezels)
+      const startParts = { main: ['4  START'], sub: [driver, carName || '', trackName || ''].map(v => String(v).toUpperCase()).filter(Boolean) };
+      R.push({ c: 0, r: 3, w: 7, h: 1, text: '4  START', sub: '', extra: startParts.sub.join('|'), act: 'start', arg: null, style: this.step === 'start' && this.blink ? 'goBright' : 'go', paint: raceSpan(startParts, 7, 1, 30) });
       R.push(exitRegion());
     }
     return R;
@@ -455,7 +479,7 @@ const Friends = new class extends Screen {
     x.fillStyle = this.blink ? (rec ? GOLD : GREEN) : C.black; x.fillRect(0, 0, W, H);
     x.fillStyle = this.blink ? C.goldInk : (rec ? GOLD : GREEN); x.textAlign = 'center'; x.textBaseline = 'middle';
     x.font = '700 64px ' + FONT; x.fillText(rec ? 'NEW RECORD' : 'PERSONAL BEST', W / 2, 120);
-    x.font = '600 48px ' + FONT; x.fillText(String(f.name).toUpperCase() + '   ' + fmtTime(f.time), W / 2, 250);
+    x.font = '600 48px ' + FONT; x.fillText(String(f.name).toUpperCase() + '   ' + lapTime(f.time), W / 2, 250);
   }
 };
 
@@ -479,6 +503,76 @@ const RigDoctor = {
     this.icon(false);
   },
   async press() { try { await sendCmd('/api/do?c=doctor'); } catch (e) { log('doctor: irdash not reachable'); } },
+};
+
+// ---------------- live keys on MAIN (D3, deck.md 2.5 and rules 8, 9, 12, 13): VOL -, VOL +, SPOTTER ----------------
+// These three were key exes (Stream Deck's Open action), which nobody can paint: the level was invisible. As add-on keys they show it:
+// the game's level as a number on both VOL keys, SPOTTER's level (or OFF on an amber key while muted), dim when the game / CrewChief is
+// not running (a press then answers on the top screen why, deck.md rule 13). A press goes to irdash /api/do with the SOUND screen's own
+// commands (sndvol sim:-5 | sim:+5, sndmute spotter: irdeck sound step / mute, the same Windows audio calls as appvol / spotter-tap), which
+// write the sound state this key reads; the key shows the new level at once and takes the real one a moment later (rule 9).
+// Why not PAUSE, KIDS, BEST LAP CAR: KIDS must work with irdash down (it is half of the unlock), PAUSE has to bring the sim to the front
+// (a key started by irdash has less right to the foreground) and no summary part says "paused", BEST LAP CAR has no sim variable at all.
+// They stay key exes (layout.json): see the D3 report.
+const LIVE_WHAT = {
+  'vol-down': { item: 'sim', cmd: 'sndvol', arg: 'sim:-5', step: -5, gap: 120, dead: 'Game not running' },
+  'vol-up': { item: 'sim', cmd: 'sndvol', arg: 'sim:+5', step: 5, gap: 120, dead: 'Game not running' },
+  spotter: { item: 'spotter', cmd: 'sndmute', arg: 'spotter', toggle: true, gap: 1500, dead: 'Spotter not running', key: 'spotter-tap' },
+};
+const Live = {
+  keys: new Map(),            // key context -> what (its settings say which)
+  s: null, gotAt: -1e9,       // the last sound state (the summary's peek, or a fresh one after a press) and when it came
+  held: {},                   // item -> { vol, mute, until }: what a press changed, shown until the real state says so
+  pressedAt: {}, shown: {}, askedAt: -1e9,
+  base(what) { return KEYART.openerSpec(DECK, 'live', what) || { label: [what.toUpperCase()], glyph: '', role: 'grey' }; },
+  // the item's state: { known, live, vol, mute }; known = the state is fresh enough to dim a key by (90 s)
+  item(id) {
+    const s = this.s, it = s && s.ready && (s.items || []).find(x => x.id === id), h = this.held[id], now = Date.now();
+    if (!it) return { known: false };
+    const fresh = (s.age || 0) + (performance.now() - this.gotAt) / 1000 < 90;
+    const o = { known: fresh, live: !!it.live, vol: Math.round(it.vol), mute: !!it.mute };
+    if (h && now < h.until) { if (h.vol != null) o.vol = h.vol; if (h.mute != null) o.mute = h.mute; o.live = true; }
+    return o;
+  },
+  spec(what) {
+    const w = LIVE_WHAT[what], b = Object.assign({}, this.base(what)), st = this.item(w ? w.item : '');
+    if (!w || st.vol == null) return b;
+    if (st.known && !st.live) return Object.assign(b, { role: 'dead', note: '' });            // rule 13: dead looks dead, not hidden
+    if (w.toggle) return st.mute ? Object.assign(b, { role: 'amber', note: 'OFF' }) : Object.assign(b, { note: 'ON ' + st.vol });   // two cues: fill + word
+    return Object.assign(b, st.mute ? { note: 'MUTED', noteColor: 'redSoft' } : { note: String(st.vol) });
+  },
+  paint(force) {
+    if (Health.grey) return;
+    for (const [ctx, what] of this.keys) {
+      const sp = this.spec(what), sig = JSON.stringify(sp);
+      if (!force && this.shown[ctx] === sig) continue;
+      this.shown[ctx] = sig;
+      send({ event: 'setImage', context: ctx, payload: { image: KEYART.keyPng(sp), target: 0 } });
+    }
+  },
+  take(s) { if (s && typeof s === 'object') { this.s = s; this.gotAt = performance.now(); } this.paint(false); },
+  async tick(sum) {
+    if (!this.keys.size) return;
+    this.take(sum.sound);
+    // an old state (nobody pressed a sound key for a while) cannot say whether the game is running: ask irdeck once a minute at most
+    if (this.s && (this.s.age || 0) > 60 && performance.now() - this.askedAt > 60000) { this.askedAt = performance.now(); this.fetch(false); }
+  },
+  async fetch(peek) { try { this.take(await (await fetchT(API + '/sound' + (peek ? '?peek=1' : ''))).json()); } catch (e) { } },
+  async press(ctx) {
+    const what = this.keys.get(ctx), w = LIVE_WHAT[what]; if (!w) return;
+    // a press can arrive 2-3 times: a volume step keeps a 0.12 s bounce floor, the spotter's on / off 1.5 s (src\deckguard.cs)
+    const now = performance.now(); if (now - (this.pressedAt[what] || -1e9) < w.gap) return; this.pressedAt[what] = now;
+    const st = this.item(w.item);
+    if (st.known && !st.live) { sendCmd('/api/keymsg?key=' + encodeURIComponent(w.key || what) + '&text=' + encodeURIComponent(w.dead) + '&kind=no').catch(() => { }); return; }
+    if (st.vol != null) {
+      const h = { until: Date.now() + 4000 };
+      if (w.toggle) h.mute = !st.mute; else { h.vol = Math.max(0, Math.min(100, st.vol + w.step)); h.mute = false; }
+      this.held[w.item] = h; this.paint(false);                                // rule 9: the press shows at once
+      if (w.toggle) sendCmd('/api/keymsg?key=' + encodeURIComponent(w.key) + '&text=' + encodeURIComponent(h.mute ? 'Spotter off' : 'Spotter on') + '&kind=ok').catch(() => { });
+    }
+    try { await sendCmd('/api/do?c=' + w.cmd + '&a=' + encodeURIComponent(w.arg)); } catch (e) { log('live ' + what + ': irdash not reachable'); }
+    later(1200, () => this.fetch(true)); later(3000, () => this.fetch(true));   // then the real level (irdeck wrote it)
+  },
 };
 
 // ---------------- Overlays screen ----------------
@@ -547,26 +641,26 @@ const Overlays = new class extends Screen {
     // rows 1-2: the overlays
     o.widgets.forEach((w, i) => {
       const on = this.on(w);
-      add(i % 8, Math.floor(i / 8), 1, 1, w.name, w.known ? (on ? 'ON' : 'OFF') : 'not in app', w.known ? 'ovtoggle' : null, w.id, w.known ? (on ? 'sel' : '') : 'dim');   // (was its own 'off' look: the same colours as dim)
+      add(i % 8, Math.floor(i / 8), 1, 1, w.name, w.known ? (on ? 'ON' : 'OFF') : 'MISSING', w.known ? 'ovtoggle' : null, w.id, w.known ? (on ? 'on' : 'off') : 'dim');   // D3: the toggle look (gold fill + lit mark ON, outline OFF)
     });
     // row 3: presets (gold = the overlays on now are exactly this preset), SAVE AS, status
-    o.presets.forEach((p, i) => add(i, 2, 1, 1, p.name, p.match ? 'ON NOW' : (o.saveTo === p.id ? 'BASE' : ''), p.exists ? 'ovpreset' : null, p.id, p.match ? 'sel' : (o.saveTo === p.id ? 'on' : '')));
+    o.presets.forEach((p, i) => add(i, 2, 1, 1, p.name, p.match ? 'ON NOW' : (o.saveTo === p.id ? 'BASE' : ''), p.exists ? 'ovpreset' : null, p.id, p.match ? 'sel' : ''));   // D3: BASE is a word, not the toggle look
     const saved = this.flashes['ovsave'] && now < this.flashes['ovsave'];
     add(5, 2, 1, 1, saved ? 'SAVED' : 'SAVE AS', saved ? '' : o.saveTo.toUpperCase(), 'ovsave', o.saveTo, saved ? 'go' : 'amber');
     let st, ss, style = 'banner';
     if (!o.running) { st = 'OVERLAYS OFF'; ss = ''; style = 'stop'; }
-    else if (o.waiting) { st = 'WAITING'; ss = 'for the car to stop'; style = 'amber'; }
+    else if (o.waiting) { st = 'WAITING'; ss = 'CAR MOVING'; style = 'amber'; }
     else if (o.pending || o.busy) { st = 'UPDATING'; ss = ''; style = 'amber'; }
-    else if (o.editing) { st = 'DRAG THEM'; ss = 'then EDIT LAYOUT'; style = 'go'; }
-    else { st = o.onCount + ' ON'; ss = o.msg && o.msgAge != null && o.msgAge < 8 ? o.msg : 'up to date'; }   // a note shows for a few seconds
+    else if (o.editing) { st = 'DRAG THEM'; ss = ''; style = 'go'; }
+    else { st = o.onCount + ' ON'; ss = o.msg && o.msgAge != null && o.msgAge < 8 ? o.msg : ''; }   // a note shows for a few seconds
     add(6, 2, 2, 1, st, ss, 'ovapply', null, style);
     // row 4
     add(0, 3, 1, 1, 'EDIT', o.editing ? 'LOCK IT' : 'LAYOUT', o.driving ? null : 'ovedit', null, o.editing ? 'go' : (o.driving ? 'dim' : 'grey'));
-    add(1, 3, 1, 1, 'ALL OFF', 'overlays', 'ovalloff', null, 'amber');
-    add(2, 3, 1, 1, 'DELTA BAR', o.delta.on ? 'ON' : 'OFF', 'deltaon', null, o.delta.on ? 'sel' : '');
+    add(1, 3, 1, 1, 'ALL OFF', '', 'ovalloff', null, 'amber');
+    add(2, 3, 1, 1, 'DELTA BAR', o.delta.on ? 'ON' : 'OFF', 'deltaon', null, o.delta.on ? 'on' : 'off');   // D3: a toggle has the toggle look (gold fill + lit mark when ON)
     add(3, 3, 1, 1, 'VS ' + o.delta.ref.toUpperCase(), '', 'deltaref', null, '');
-    add(4, 3, 1, 1, 'MOVE ↑', 'delta bar', 'deltaup', null, '');
-    add(5, 3, 1, 1, 'MOVE ↓', 'delta bar', 'deltadown', null, '');
+    add(4, 3, 1, 1, 'MOVE ↑', 'DELTA BAR', 'deltaup', null, '');
+    add(5, 3, 1, 1, 'MOVE ↓', 'DELTA BAR', 'deltadown', null, '');
     add(6, 3, 1, 1, 'RIG', 'DOCTOR', 'doctor', null, 'grey');
     R.push(exitRegion());
     return R;
@@ -674,7 +768,7 @@ const MyDrive = new class extends Screen {
     }
     if (r.act === 'ailevel') { if (r.arg !== 'cycle') this.hold('level', r.arg); else delete this.local.level; this.lvlAt = 0; this.relayout(); await this.cmd('ailevel', r.arg); await this.refreshSoon(250); return; }   // cycle = the RANGE key (irdash steps the preset)
     if (r.act === 'aistart') {
-      // the AI race with this car, track and level; the deck goes back to MAIN (TO THE RACE, GET OUT ... are there), but only after 0.8 s:
+      // the AI race with this car, track and level; the deck goes back to MAIN (RACE, GET OUT ... are there), but only after 0.8 s:
       // a doubled START press must land on START again (once), not on PAUSE / SAVE SPOT / BEST LAP CAR, the MAIN keys under it
       if (this.lvl && this.lvl.kids) return;   // kids mode: the screen says so, nothing is sent (irdash refuses it too)
       let ans = '';
@@ -702,7 +796,7 @@ const MyDrive = new class extends Screen {
     if (m.busy === 'start') {
       // the sim is being set up: nothing to choose now (a pick would change the choice START already used)
       add(0, 0, 8, 3, 'STARTING', m.msg || '', null, null, 'amber', 2);
-      add(0, 3, 6, 1, 'Please wait', '', null, null, 'dim');
+      // (D3: no second line under STARTING: the word says it)
       add(6, 3, 1, 1, 'CANCEL', '', 'mdcancel', null, 'stop');
       R.push(exitRegion());
       return R;
@@ -769,7 +863,7 @@ const MyDrive = new class extends Screen {
     const lv = this.lvl && this.lvl.ready ? this.lvl : null;
     if (lv && lv.kids) {
       // kids mode: nothing on this screen may start a drive (irdash refuses it as well); one plain message and EXIT
-      add(0, 0, 8, 3, 'KIDS MODE IS ON', 'Unlock first: KIDS, then HOME', null, null, 'amber', 2, false, { size: 38 });
+      add(0, 0, 8, 3, 'KIDS MODE ON', 'UNLOCK: KIDS THEN HOME', null, null, 'amber', 2, false, { size: 38 });
       R.push(exitRegion());
       return R;
     }
@@ -799,8 +893,8 @@ const MyDrive = new class extends Screen {
     const joining = m.busy === 'start';
     add(0, 0, 8, 1, joining ? 'STARTING' : c.carShort, joining ? (m.msg || '') : c.trackShort + (c.layout ? ' · ' + c.layout : ''), null, null, 'banner', 2);
     add(0, 1, 2, 2, fav ? '★ SAVED' : '★ SAVE', '', c.carShort ? 'mdstar' : null, null, fav ? 'sel' : 'amber', 2);
-    add(2, 1, 2, 2, 'DRIVE', m.driving ? 'in the car' : (joining ? 'getting in' : ''), m.driving || joining ? null : 'mdstart', null, m.driving ? 'grey' : 'go');
-    add(4, 1, 2, 2, 'GET OUT', 'car must be stopped', 'mdgetout', null, 'grey');
+    add(2, 1, 2, 2, 'DRIVE', m.driving ? 'IN CAR' : (joining ? 'GETTING IN' : ''), m.driving || joining ? null : 'mdstart', null, m.driving ? 'grey' : 'go');
+    add(4, 1, 2, 2, 'GET OUT', '', 'mdgetout', null, 'grey');
     add(6, 1, 2, 2, m.last ? m.last.secs + ' s' : '–', 'START → IN THE CAR', null, null, 'banner', 1);
     add(0, 3, 2, 1, 'RESET CAR', '', 'mdtow', null, 'amber');
     add(2, 3, 1, 1, 'VOL', '−', 'voldown');
@@ -824,6 +918,22 @@ const rpClock = s => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 
 const rpSlow = raw => ({ 1: RP.half, 3: RP.quarter, 7: RP.eighth }[raw] || ('1/' + (raw + 1)));       // slow motion: raw N plays at 1 / (N + 1)
 const rpNext = (cur, ladder) => { for (const v of ladder) if (v > cur) return v; return 0; };          // the next step up a ladder; 0 = back to normal speed
 const RP_FAST = [2, 4, 8, 16], RP_REW = [1, 2, 4, 8, 16], RP_SLOW = [1, 3, 7];
+// D3: the pictures of the two step keys. rewind / fast = two triangles (a speed); frameback / frameon = a bar and one triangle (one frame).
+// The word under the picture (20 px) and the next speed (16 px) when that speed is on.
+function rpStepPaint(kind, word, note) {
+  return (g, px, py, pw, ph, bg, fg) => {
+    const cx = px + pw / 2, cy = py + 30, h = 26, w = 20;
+    g.fillStyle = fg;
+    const tri = (x, dir) => { g.beginPath(); g.moveTo(x, cy - h / 2); g.lineTo(x, cy + h / 2); g.lineTo(x + dir * w, cy); g.closePath(); g.fill(); };
+    if (kind === 'rewind') { tri(cx + 2 + w, -1); tri(cx + 2, -1); }
+    else if (kind === 'fast') { tri(cx - 2 - w, 1); tri(cx - 2, 1); }
+    else if (kind === 'frameback') { g.fillRect(cx - w / 2 - 8, cy - h / 2, 6, h); tri(cx + w / 2 + 2, -1); }
+    else { tri(cx - w / 2 - 2, 1); g.fillRect(cx + w / 2 + 2, cy - h / 2, 6, h); }
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = '600 20px ' + FONT; g.fillText(word, cx, py + (note ? 60 : 66), pw - 8);
+    if (note) { g.globalAlpha = .85; g.font = '400 16px ' + FONT; g.fillText(note, cx, py + 80, pw - 8); g.globalAlpha = 1; }
+  };
+}
 const Replay = new class extends Screen {
   constructor() {
     super('replay');
@@ -887,24 +997,24 @@ const Replay = new class extends Screen {
     else { sn.big = rpClock(s.time); sn.cap = 'INTO ' + s.name; }
     const m = st.mode;
     sn.spd = m === 'paused' ? 'PAUSED' : m === 'fast' ? RP.x + st.raw : m === 'rewind' ? RP.left + RP.x + Math.abs(st.raw) : m === 'slow' ? rpSlow(st.raw) + ' SLOW' : m === 'slowrew' ? RP.left + ' ' + rpSlow(Math.abs(st.raw)) : m === 'play' ? RP.x + '1' : '';
-    if (st.driving) sn.warn = ['GET OUT OF THE CAR', 'TO WATCH REPLAYS'];
+    // D3: the strip's words, one piece per key (a word across the bezel between keys lost letters): session and lap | the car watched |
+    // the clock | the speed. Nothing under 16 px.
+    sn.k0 = [s.name, s.lap ? 'LAP ' + s.lap + (s.laps ? '/' + s.laps : '') : ''];
+    sn.k1 = w ? [w.pos > 0 ? 'P' + w.pos : '#' + w.num, (w.pos > 0 ? '#' + w.num + ' ' : '') + String(w.name || '').toUpperCase()] : ['', ''];
+    sn.cap = st.live ? '' : s.fromLive >= 0 ? 'FROM LIVE' : 'IN ' + s.name;
+    if (st.driving) sn.warn = ['DRIVING'];
     return sn;
   }
 
   paintStrip(x, px, py, pw, ph, sn) {
-    x.textBaseline = 'middle';
-    if (sn.warn) {
-      x.textAlign = 'center'; x.fillStyle = C.amber; x.font = '600 22px ' + FONT;
-      x.fillText(sn.warn[0], px + pw / 2, py + ph / 2 - 15); x.fillText(sn.warn[1], px + pw / 2, py + ph / 2 + 15);
-      return;
-    }
-    x.textAlign = 'left'; x.fillStyle = GOLD; x.font = '600 15px ' + FONT; x.fillText(sn.l, px + 12, py + 15);
-    x.textAlign = 'right'; x.fillStyle = INK; x.font = '400 15px ' + FONT; x.fillText(sn.r, px + pw - 12, py + 15);
-    const cx = px + pw / 2;
-    x.font = '600 34px ' + FONT; const bw0 = x.measureText(sn.big).width;
-    x.textAlign = 'center'; x.fillStyle = sn.live ? GREEN : INK; x.fillText(sn.big, cx, py + 44);
-    if (sn.cap) { x.textAlign = 'left'; x.fillStyle = C.muted; x.font = '400 13px ' + FONT; x.fillText(sn.cap, cx + bw0 / 2 + 8, py + 47); }
-    if (sn.spd) { x.textAlign = 'right'; x.fillStyle = GOLD; x.font = '600 22px ' + FONT; x.fillText(sn.spd, px + pw - 12, py + 44); }
+    x.textBaseline = 'middle'; x.textAlign = 'center';
+    const cw = PX - 6, kx = i => px + i * PX + cw / 2;     // the middle of key i of the strip
+    const txt = (t, i, y, size, weight, colour) => { if (!t) return; x.fillStyle = colour; x.font = weight + ' ' + size + 'px ' + FONT; x.fillText(t, kx(i), py + y, cw - 8); };
+    if (sn.warn) { txt(sn.warn[0], 2, ph / 2, 24, '600', C.amber); return; }
+    txt(String(sn.k0[0]).toUpperCase(), 0, 22, 20, '600', GOLD); txt(sn.k0[1], 0, 48, 18, '600', INK);
+    txt(sn.k1[0], 1, 22, 22, '600', INK); txt(sn.k1[1], 1, 48, 16, '400', C.soft);
+    txt(sn.big, 2, 26, 30, '600', sn.live ? GREEN : INK); txt(sn.cap, 2, 52, 16, '400', C.soft);
+    txt(sn.spd, 3, 34, 22, '600', GOLD);
     // the bar: five pieces, one per key (tap a piece to go there); gold up to where you are, a white marker on the spot
     const bx = px + 12, bw = pw - 24, by = py + ph - 17, seg = bw / 5;
     const pieces = (colour, upTo) => {
@@ -917,17 +1027,16 @@ const Replay = new class extends Screen {
       const mx = bx + bw * sn.p / 200;
       pieces(GOLD, mx);
       x.fillStyle = INK; x.fillRect(Math.min(mx, bx + bw - 3) - 1, by - 5, 3, 16);
-    } else { x.textAlign = 'center'; x.fillStyle = C.faint; x.font = '400 12px ' + FONT; x.fillText('LENGTH UNKNOWN', cx, by + 14); }
+    }   // (no length known: the grey bar alone; the 12 px words that said so were below the 16 px floor, D3)
   }
 
-  // the two camera keys as one picture: the arrows say which half goes which way
+  // the two camera keys as one picture, each key whole: left = the previous camera (◀ and its name), right = the next (▶ and which view)
   paintCamera(x, px, py, pw, ph, name, sub, dim) {
     x.textBaseline = 'middle'; x.textAlign = 'center';
-    x.fillStyle = dim ? C.fainter : GOLD; x.font = '600 26px ' + FONT; x.fillText(RP.left, px + 20, py + ph / 2); x.fillText(RP.right, px + pw - 20, py + ph / 2);
-    x.font = '600 11px ' + FONT; x.fillText('CAMERA', px + pw / 2, py + 12);
-    let s = 28; do { x.font = '600 ' + s + 'px ' + FONT; s--; } while (x.measureText(name).width > pw - 84 && s > 12);
-    x.fillStyle = dim ? C.fainter : INK; x.fillText(name, px + pw / 2, py + ph / 2 + (sub ? -2 : 6));
-    if (sub) { x.globalAlpha = .85; x.font = '400 12px ' + FONT; x.fillText(sub, px + pw / 2, py + ph - 14); x.globalAlpha = 1; }
+    const cw = PX - 6, lx = px + cw / 2, rx = px + PX + cw / 2;
+    x.fillStyle = dim ? C.fainter : GOLD; x.font = '600 30px ' + FONT; x.fillText(RP.left, lx, py + 28); x.fillText(RP.right, rx, py + 28);
+    x.fillStyle = dim ? C.fainter : INK; x.font = '600 22px ' + FONT; x.fillText(name, lx, py + 64, cw - 8);
+    x.fillStyle = dim ? C.fainter : C.soft; x.font = '400 16px ' + FONT; x.fillText(sub || 'CAMERA', rx, py + 64, cw - 8);
   }
 
   build() {
@@ -947,32 +1056,37 @@ const Replay = new class extends Screen {
     // row 1: where am I
     const sn = this.stripSnap(st);
     add(1, 0, 5, 1, '', '', sn.p >= 0 ? 'rpjump' : null, null, 'strip', 0, { extra: JSON.stringify(sn), noflash: true, paint: (x, px, py, pw, ph) => this.paintStrip(x, px, py, pw, ph, sn) });
-    if (st.nextSession) add(6, 0, 1, 1, 'SESSION', 'TAP FOR ' + st.nextSession.name, 'rpsession', null, '', 2);
+    if (st.nextSession) add(6, 0, 1, 1, 'SESSION', 'TO ' + st.nextSession.name, 'rpsession', null, '', 2);
     else add(6, 0, 1, 1, 'SESSION', 'ONLY ONE', null, null, 'dim', 2);
-    if (st.live) add(7, 0, 1, 1, 'LIVE', 'WATCHING NOW', null, null, 'sel', 2);
+    if (st.live) add(7, 0, 1, 1, 'LIVE', 'NOW', null, null, 'sel', 2);
     else add(7, 0, 1, 1, 'LIVE', 'BACK TO NOW', 'rplive', null, 'go', 2);
     // row 2: moving through the tape
     add(0, 1, 1, 1, 'START', 'OF ' + s.name, 'rpstart', null, '', 2);
     add(1, 1, 1, 1, RP.left + ' LAP', '', 'rplapprev', null, '', 2);
+    // D3: REWIND / FAST and the one-frame steps sit on the same two keys, so each has its own picture (two triangles = a speed, a bar and
+    // a triangle = one frame), not only another word: the same place meaning another action must look different (deck.md rule 4)
     const rew = mode === 'rewind', fast = mode === 'fast', slow = mode === 'slow';
-    if (paused) add(2, 1, 1, 1, RP.left + ' FRAME', '', 'rprew', null, '', 2);
+    const step = (kind, word, note) => ({ extra: 'step' + kind + word + note, paint: rpStepPaint(kind, word, note) });
+    if (paused) add(2, 1, 1, 1, 'FRAME', 'BACK', 'rprew', null, '', 0, step('frameback', 'FRAME', 'BACK'));
     else {
       const n = rew ? rpNext(-st.raw, RP_REW) : 0;
-      add(2, 1, 1, 1, 'REWIND', 'TAP FOR ' + (rew ? (n ? RP.x + n + ' BACK' : 'NORMAL') : RP.x + '1 BACK'), 'rprew', null, rew ? 'sel' : '', 2);
+      const note = RP.arrow + ' ' + (rew ? (n ? RP.x + n + ' BACK' : 'NORMAL') : RP.x + '1 BACK');   // what a tap does next
+      add(2, 1, 1, 1, 'REWIND', note, 'rprew', null, rew ? 'sel' : '', 0, step('rewind', 'REWIND', note));
     }
-    if (paused) add(3, 1, 1, 1, 'PLAY', 'PAUSED NOW', 'rpplay', null, 'go', 0, { size: 26 });
-    else add(3, 1, 1, 1, 'PAUSE', mode === 'live' ? 'LIVE NOW' : mode === 'play' ? 'PLAYING' : 'MOVING', 'rpplay', null, '', 0, { size: 26 });
-    if (paused) add(4, 1, 1, 1, 'FRAME ' + RP.right, 'ONE STEP ON', 'rpfast', null, '', 2);
+    if (paused) add(3, 1, 1, 1, 'PLAY', 'PAUSED', 'rpplay', null, 'go', 0, { size: 26 });
+    else add(3, 1, 1, 1, 'PAUSE', mode === 'live' ? 'LIVE' : mode === 'play' ? 'PLAYING' : 'MOVING', 'rpplay', null, '', 0, { size: 26 });
+    if (paused) add(4, 1, 1, 1, 'FRAME', 'ON', 'rpfast', null, '', 0, step('frameon', 'FRAME', 'ON'));
     else {
       const n = fast ? rpNext(st.raw, RP_FAST) : 0;
-      add(4, 1, 1, 1, 'FAST', 'TAP FOR ' + (fast ? (n ? RP.x + n : 'NORMAL') : RP.x + '2'), 'rpfast', null, fast ? 'sel' : '', 2);
+      const note = RP.arrow + ' ' + (fast ? (n ? RP.x + n : 'NORMAL') : RP.x + '2');
+      add(4, 1, 1, 1, 'FAST', note, 'rpfast', null, fast ? 'sel' : '', 0, step('fast', 'FAST', note));
     }
     add(5, 1, 1, 1, 'LAP ' + RP.right, '', 'rplapnext', null, '', 2);
     {
       const n = slow ? rpNext(st.raw, RP_SLOW) : 0;
-      add(6, 1, 1, 1, 'SLOW MO', 'TAP FOR ' + (slow ? (n ? rpSlow(n) : 'NORMAL') : RP.half), 'rpslow', null, slow ? 'sel' : '', 2);
+      add(6, 1, 1, 1, 'SLOW MO', RP.arrow + ' ' + (slow ? (n ? rpSlow(n) : 'NORMAL') : RP.half), 'rpslow', null, slow ? 'sel' : '', 2);
     }
-    add(7, 1, 1, 1, 'BACK 10 S', '', 'rpback10', null, '', 2);
+    add(7, 1, 1, 1, 'BACK', '10 S', 'rpback10', null, '', 2);
     // row 3: what to watch
     const me = st.me, w = st.watch, ld = st.leader, watchMe = me && w && me.idx === w.idx;
     add(0, 2, 1, 1, RP.left + ' INCIDENT', 'PREVIOUS', 'rpincprev', null, '', 2);
@@ -984,20 +1098,20 @@ const Replay = new class extends Screen {
     add(6, 2, 1, 1, 'PICK CAR', '', (st.cars || []).length ? 'pick' : null, null, (st.cars || []).length ? '' : 'dim', 2);
     add(7, 2, 1, 1, 'MY LAST INCIDENT', '', 'rpmyinc', null, '', 2);
     // row 4: how it looks
-    const cname = cam.group > 0 && cam.name ? cam.name : 'NO CAMERA', csub = cam.count > 1 ? 'VIEW ' + cam.camera + ' OF ' + cam.count : '';
+    const cname = cam.group > 0 && cam.name ? cam.name : 'NO CAMERA', csub = cam.count > 1 ? 'VIEW ' + cam.camera + '/' + cam.count : '';
     add(0, 3, 2, 1, cname, csub, 'cam', null, '', 0, { extra: 'cam' + (dr ? 'D' : ''), paint: (x, px, py, pw, ph) => this.paintCamera(x, px, py, pw, ph, cname.toUpperCase(), csub, dr) });
-    add(2, 3, 1, 1, 'TV', cam.tv ? 'BROADCAST VIEW' : 'NOT HERE', cam.tv ? 'rpgroup' : null, 'tv', cam.onTv ? 'sel' : (cam.tv ? '' : 'dim'), 2);
-    add(3, 3, 1, 1, 'COCKPIT', cam.cockpit ? 'IN THE CAR' : 'NOT HERE', cam.cockpit ? 'rpgroup' : null, 'cockpit', cam.onCockpit ? 'sel' : (cam.cockpit ? '' : 'dim'), 2);
-    add(4, 3, 1, 1, 'CHASE', cam.chase ? 'BEHIND THE CAR' : 'NOT HERE', cam.chase ? 'rpgroup' : null, 'chase', cam.onChase ? 'sel' : (cam.chase ? '' : 'dim'), 2);
-    add(5, 3, 1, 1, 'AUTO TV', cam.autoTv ? 'ON' : '', 'rpautotv', null, cam.autoTv ? 'sel' : '', 2);
-    add(6, 3, 1, 1, 'HIDE UI', cam.uiHidden ? 'HIDDEN' : '', 'rphideui', null, cam.uiHidden ? 'sel' : '', 2);
+    add(2, 3, 1, 1, 'TV', cam.tv ? 'BROADCAST' : 'NOT HERE', cam.tv ? 'rpgroup' : null, 'tv', cam.onTv ? 'sel' : (cam.tv ? '' : 'dim'), 2);
+    add(3, 3, 1, 1, 'COCKPIT', cam.cockpit ? 'IN CAR' : 'NOT HERE', cam.cockpit ? 'rpgroup' : null, 'cockpit', cam.onCockpit ? 'sel' : (cam.cockpit ? '' : 'dim'), 2);
+    add(4, 3, 1, 1, 'CHASE', cam.chase ? 'BEHIND' : 'NOT HERE', cam.chase ? 'rpgroup' : null, 'chase', cam.onChase ? 'sel' : (cam.chase ? '' : 'dim'), 2);
+    add(5, 3, 1, 1, 'AUTO TV', cam.autoTv ? 'ON' : '', 'rpautotv', null, cam.autoTv ? 'on' : 'off', 2);
+    add(6, 3, 1, 1, 'HIDE UI', cam.uiHidden ? 'HIDDEN' : '', 'rphideui', null, cam.uiHidden ? 'on' : 'off', 2);
     // PHOTO sits top-left (W3-4: EXIT took 7,3, the same place on every screen)
     const ph = st.photo || { state: 'idle' };
-    if (ph.capture === 0) add(0, 0, 1, 1, 'PHOTO', 'TURN ON IN IRACING', null, null, 'dim', 3);   // iRacing: Settings, Interface, Camera & Screen Capture (docs\replay.md)
+    if (ph.capture === 0) add(0, 0, 1, 1, 'PHOTO', 'OFF IN IRACING', null, null, 'dim', 2);   // iRacing: Settings, Interface, Camera & Screen Capture (docs\replay.md)
     else if (ph.state === 'working') add(0, 0, 1, 1, 'SNAP', 'TAKING IT', null, null, 'amber', 2);
-    else if (ph.state === 'saved') add(0, 0, 1, 1, 'SAVED', 'IN THE GALLERY', null, null, 'go', 2);
-    else if (ph.state === 'small') add(0, 0, 1, 1, 'TAKEN', 'TOO SMALL FOR GALLERY', 'rpphoto', null, 'amber', 2);
-    else if (ph.state === 'failed') add(0, 0, 1, 1, 'NO PHOTO', 'TAP TO RETRY', 'rpphoto', null, 'stop', 2);
+    else if (ph.state === 'saved') add(0, 0, 1, 1, 'SAVED', 'GALLERY', null, null, 'go', 2);
+    else if (ph.state === 'small') add(0, 0, 1, 1, 'TAKEN', 'TOO SMALL', 'rpphoto', null, 'amber', 2);
+    else if (ph.state === 'failed') add(0, 0, 1, 1, 'NO PHOTO', 'RETRY', 'rpphoto', null, 'stop', 2);
     else add(0, 0, 1, 1, 'PHOTO', 'NO MENUS', 'rpphoto', null, '', 2);
     R.push(exitRegion());
     return R;
@@ -1009,7 +1123,7 @@ const Replay = new class extends Screen {
     this.pick.page = Math.min(this.pick.page, pages - 1);
     const page = this.pick.page;
     add(0, 0, 1, 1, 'BACK', 'TO CONTROLS', 'pickback', null, 'grey', 2);
-    add(1, 0, 5, 1, 'PICK A CAR', cars.length + ' CARS' + (pages > 1 ? ' ' + RP.dot + ' PAGE ' + (page + 1) + ' OF ' + pages : '') + ' ' + RP.dot + ' TAP ONE', null, null, 'banner');
+    add(1, 0, 5, 1, 'PICK A CAR', cars.length + ' CARS' + (pages > 1 ? ' ' + RP.dot + ' ' + (page + 1) + '/' + pages : ''), null, null, 'banner');
     add(6, 0, 1, 1, RP.left + ' PAGE', '', page > 0 ? 'pickprev' : null, null, page > 0 ? 'grey' : 'dim', 2);
     add(7, 0, 1, 1, 'PAGE ' + RP.right, '', page < pages - 1 ? 'picknext' : null, null, page < pages - 1 ? 'grey' : 'dim', 2);
     cars.slice(page * per, page * per + per).forEach((d, i) => {
@@ -1023,9 +1137,9 @@ const Replay = new class extends Screen {
   buildReplays(R, add, st) {
     const rp = st.replays || { count: 0, items: [] };
     add(0, 0, 8, 1, 'MY REPLAYS', rp.count ? rp.count + ' SAVED' : 'NONE', null, null, 'banner');
-    if (!rp.count) add(0, 1, 8, 2, 'NO SAVED REPLAYS', 'Save one in the sim first', null, null, 'dim', 2);
+    if (!rp.count) add(0, 1, 8, 2, 'NO REPLAYS', '', null, null, 'dim', 2);
     else rp.items.slice(0, 8).forEach((it, i) => add((i % 4) * 2, 1 + Math.floor(i / 4), 2, 1, it.name, it.when + (it.where ? ' ' + RP.dot + ' ' + it.where : ''), null, null, '', 2));
-    add(0, 3, 7, 1, 'TO WATCH ONE', 'Open it from the sim\'s Replay screen', null, null, 'banner', 2);
+    add(0, 3, 7, 1, 'WATCH IN IRACING', 'REPLAY TAB', null, null, 'banner', 2);   // D3: two labels, not a sentence
     R.push(exitRegion());
     return R;
   }
@@ -1037,7 +1151,7 @@ const Replay = new class extends Screen {
 // at once. Windows' default output device and every other Windows setting are never changed. irdash /sound is what irdeck read from Windows; presses go
 // to /api/do (snd...). A sound that is not playing right now has no level to set: its keys are dim and say so.
 const SND_IDS = ['sim', 'spotter', 'music', 'speakers', 'buttkicker'];
-const SND_PRESETS = [['race', 'RACE', 'spotter up, no music'], ['cruise', 'CRUISE', 'music on, spotter low'], ['night', 'NIGHT', 'everything lower']];
+const SND_PRESETS = [['race', 'RACE', 'SPOTTER UP'], ['cruise', 'CRUISE', 'MUSIC ON'], ['night', 'NIGHT', 'ALL LOWER']];   // D3: labels, not phrases
 const sndShort = n => { const m = /\((.*)\)/.exec(n || ''); return (m ? m[1] : (n || '')).toUpperCase(); };
 const Sound = new class extends Screen {
   constructor() {
@@ -1095,14 +1209,14 @@ const Sound = new class extends Screen {
   // the top key of a column: name, level as a number and a bar; MUTED in red; "NOT PLAYING" when there is nothing to set
   paintLevel(x, px, py, pw, ph, it, vol, mute) {
     x.textAlign = 'center'; x.textBaseline = 'middle';
-    x.fillStyle = GOLD; x.font = '600 14px ' + FONT; x.fillText(it.name, px + pw / 2, py + 13);
+    x.fillStyle = GOLD; x.font = '600 16px ' + FONT; x.fillText(it.name, px + pw / 2, py + 13, pw - 8);
     if (!it.live) {
       x.fillStyle = C.faint; x.font = '600 16px ' + FONT;
       x.fillText('NOT', px + pw / 2, py + 40); x.fillText(it.kind === 'device' ? 'FOUND' : 'PLAYING', px + pw / 2, py + 60);
       return;
     }
     x.fillStyle = mute ? C.faint : INK; x.font = '600 32px ' + FONT; x.fillText(vol + '%', px + pw / 2, py + 42);
-    if (mute) { x.fillStyle = C.redSoft; x.font = '600 14px ' + FONT; x.fillText('MUTED', px + pw / 2, py + 64); }
+    if (mute) { x.fillStyle = C.redSoft; x.font = '600 16px ' + FONT; x.fillText('MUTED', px + pw / 2, py + 64); }
     const bx = px + 8, bw = pw - 16, by = py + ph - 14;
     x.fillStyle = C.grey; x.fillRect(bx, by, bw, 7);
     x.fillStyle = mute ? C.faint : GOLD; x.fillRect(bx, by, bw * Math.max(0, Math.min(100, vol)) / 100, 7);
@@ -1112,7 +1226,7 @@ const Sound = new class extends Screen {
     const s = this.s, R = [];
     const add = (c, r, w, h, text, sub, act, arg, style, wrap, more) => { const o = { c, r, w, h, text, sub, act, arg, style: style || '', wrap: wrap || 0 }; if (more) Object.assign(o, more); R.push(o); };
     if (!s.ready) {
-      add(0, 0, 8, 3, 'SOUND NOT READY', s.off ? 'Needs the dashboard update' : 'Reading sound devices', null, null, 'amber', 2, { size: 38 });
+      add(0, 0, 8, 3, 'SOUND NOT READY', s.off ? 'OFFLINE' : 'READING', null, null, 'amber', 2, { size: 38 });
       R.push(exitRegion());
       return R;
     }
@@ -1125,7 +1239,7 @@ const Sound = new class extends Screen {
       add(c, 2, 1, 1, '−', it.name, live ? 'sndvol' : null, id + ':-10', live ? '' : 'dim', 0, { size: 44 });
       add(c, 3, 1, 1, mute ? 'MUTED' : 'MUTE', '', live ? 'sndmute' : null, id, live ? (mute ? 'stop' : 'grey') : 'dim', 2, { once: true });
     });
-    add(5, 0, 3, 1, 'SOUND', s.using ? 'PLAYING ON ' + sndShort(s.using) : 'no output device found', null, null, 'banner', 2);
+    add(5, 0, 3, 1, 'SOUND', s.using ? 'ON ' + sndShort(s.using) : 'NO OUTPUT', null, null, 'banner', 2);
     SND_PRESETS.forEach((p, i) => add(5 + i, 1, 1, 1, p[1], p[2], 'sndpreset', p[0], s.preset === p[0] ? 'sel' : '', 2));
     if (s.default && s.default !== s.using) add(5, 2, 3, 1, 'WINDOWS DEFAULT', sndShort(s.default), null, null, 'dim', 2);
     R.push(exitRegion());
@@ -1187,9 +1301,9 @@ const Ac = new class extends Screen {
   // bezels between keys cut through text spread over two keys - first draft, 2026-10-23)
   paintRoom(x, px, py, pw, ph, s) {
     x.textAlign = 'center'; x.textBaseline = 'middle';
-    x.fillStyle = GOLD; x.font = '600 14px ' + FONT; x.fillText('ROOM', px + pw / 2, py + 15);
+    x.fillStyle = GOLD; x.font = '600 16px ' + FONT; x.fillText('ROOM', px + pw / 2, py + 15);
     x.fillStyle = INK; x.font = '600 40px ' + FONT; x.fillText(s.room_f != null ? s.room_f + '°F' : '--', px + pw / 2, py + ph / 2 + 2, pw - 8);
-    x.font = '600 13px ' + FONT;
+    x.font = '600 16px ' + FONT;
     if (s.busy) { x.fillStyle = C.amber; x.fillText('SENDING…', px + pw / 2, py + ph - 15); }
     else { x.fillStyle = s.on ? GREEN : C.stone; x.fillText(s.on ? ACMODEWORD[s.mode] : 'AC OFF', px + pw / 2, py + ph - 15, pw - 8); }
   }
@@ -1198,12 +1312,12 @@ const Ac = new class extends Screen {
     const s = this.s, R = [];
     const add = (c, r, w, h, text, sub, act, arg, style, wrap, more) => { const o = { c, r, w, h, text, sub, act, arg, style: style || '', wrap: wrap || 0, once: true }; if (more) Object.assign(o, more); R.push(o); };
     if (!s.connected || !s.read) {
-      add(0, 0, 8, 3, s.offline ? 'DASHBOARD NOT ANSWERING' : !s.connected ? 'AC NOT CONNECTED' : 'READING THE AC', s.connected ? 'One moment' : 'Run Connect AC once (ac folder)', null, null, 'amber', 2, { size: 38 });
+      add(0, 0, 8, 3, s.offline ? 'DASH OFFLINE' : !s.connected ? 'AC NOT CONNECTED' : 'READING THE AC', s.offline || s.connected ? '' : 'CONNECT AC ONCE', null, null, 'amber', 2, { size: 38 });   // D3: words, not sentences
       R.push(exitRegion());
       return R;
     }
     // row 1, what is used most: power, the room, the target, the one-press presets
-    add(0, 0, 1, 1, s.on ? 'AC ON' : 'AC OFF', s.on ? 'PRESS: OFF' : 'PRESS: ON', 'acpower', null, s.on ? 'go' : 'grey', 0, { size: 26 });
+    add(0, 0, 1, 1, s.on ? 'AC ON' : 'AC OFF', '', 'acpower', null, s.on ? 'go' : 'grey', 0, { size: 26 });
     add(1, 0, 1, 1, '', '', null, null, 'banner', 0, { extra: JSON.stringify([s.room_f, s.on, s.mode, s.busy]), noflash: true, paint: (x, px, py, pw, ph) => this.paintRoom(x, px, py, pw, ph, s) });
     add(2, 0, 1, 1, '−', 'COOLER', 'actemp', '-1', '', 0, { size: 50 });
     add(3, 0, 1, 1, s.target_f + '°F', 'TARGET', null, null, 'banner', 0, { size: 36 });
@@ -1216,7 +1330,7 @@ const Ac = new class extends Screen {
     // row 3: fan
     ACFANS.forEach(([f, arg, label], i) => add(i, 2, 1, 1, label, 'FAN', 'acfan', arg, s.on && s.fan === f ? 'sel' : '', 2));
     // row 4: auto-cool and when it starts, EXIT
-    add(0, 3, 1, 1, s.auto ? 'AUTO-COOL ON' : 'AUTO-COOL OFF', s.auto ? (s.paused ? 'PAUSED 1 HOUR' : 'STOPS ' + s.off_below_f + '°F') : 'PRESS: ON', 'acauto', null, s.auto ? (s.paused ? 'amber' : 'sel') : 'grey', 2);
+    add(0, 3, 1, 1, s.auto ? 'AUTO-COOL ON' : 'AUTO-COOL OFF', s.auto ? (s.paused ? 'PAUSED 1 HOUR' : 'STOPS ' + s.off_below_f + '°F') : '', 'acauto', null, s.auto ? (s.paused ? 'amber' : 'sel') : 'grey', 2);
     add(1, 3, 1, 1, '−', 'START', 'acstart', '-1', s.auto ? '' : 'dim', 0, { size: 50 });
     add(2, 3, 1, 1, s.on_above_f + '°F', 'STARTS AT', null, null, 'banner', 0, { size: 36 });
     add(3, 3, 1, 1, '+', 'START', 'acstart', '+1', s.auto ? '' : 'dim', 0, { size: 50 });
@@ -1260,7 +1374,7 @@ const raceWhen = ms => {
   return (same(d, now) ? 'TODAY' : same(d, y) ? 'YESTERDAY' : RACE_MON[d.getMonth()] + ' ' + d.getDate()) + ' ' + hm;
 };
 const raceDay = ms => raceWhen(ms).replace(/ \d\d:\d\d$/, '');           // the card key is small: the day, not the time
-const raceLap = t => { if (!(t > 0)) return '--'; const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(3); };
+// (D3: raceLap and fmtTime were hand-rolled and printed 59.9996 as 0:60.000; every lap time is lapTime() now, Fmt's rule)
 // a race (not qualifying or practice): what the RACES list shows unless ALL SESSIONS is on (Peter 2026-11-12: too much to wade through)
 const isRace = x => x.isRace !== undefined ? !!x.isRace : /race/i.test(x.type || '') && !/qual|prac/i.test(x.type || '');
 const raceShortType = t => /race/i.test(t || '') ? '' : /qual/i.test(t || '') ? 'QUALI · ' : /prac|warm/i.test(t || '') ? 'PRACTICE · ' : /test|offline/i.test(t || '') ? 'TEST · ' : t ? String(t).toUpperCase() + ' · ' : '';
@@ -1409,7 +1523,7 @@ const Races = new class extends Screen {
     // the shared races and nothing else ticked: this is the "free up space" selection (they are already on YouTube)
     if (a === 'selshared') {
       const ids = this.list().filter(x => raceState(x).k === 'shared').map(x => x.id);
-      if (ids.length) this.ticks = new Set(ids); else this.say('NONE ARE SHARED YET', 'amber');
+      if (ids.length) this.ticks = new Set(ids); else this.say('NONE SHARED', 'amber');
       this.relayout(); return;
     }
     if (a === 'sharesel' || a === 'shareone') {
@@ -1442,13 +1556,13 @@ const Races = new class extends Screen {
       this.undo = null; this.relayout();
       const ans = await this.doCmd('raceundo', u.batch);
       if (ans.ok) for (const id of u.ids) this.hidden.delete(id);
-      this.say(this.words(ans, ans.ok ? 'RESTORED' : 'TOO LATE TO UNDO'), ans.ok ? 'go' : 'amber');
+      this.say(this.words(ans, ans.ok ? 'RESTORED' : 'TOO LATE'), ans.ok ? 'go' : 'amber');
       this.relayout(); await this.after(); return;
     }
     // W1-6 TALK OVER IT: the race plays on the middle screen and the microphone records; STOP ends it and Paddock mixes by itself
     if (a === 'talkone') {
       const ans = await this.doCmd('racetalk', r.arg);
-      if (ans.ok) { const x = this.list().find(y => y.id === r.arg); if (x) x.talk = { kind: 'preparing', sec: 0 }; } else this.say(this.words(ans, 'COULD NOT START'), 'amber');
+      if (ans.ok) { const x = this.list().find(y => y.id === r.arg); if (x) x.talk = { kind: 'preparing', sec: 0 }; } else this.say(this.words(ans, 'NOT STARTED'), 'amber');
       this.relayout(); await this.after(); return;
     }
     if (a === 'talkstop') {
@@ -1463,8 +1577,8 @@ const Races = new class extends Screen {
       this.relayout(); await this.after(); return;
     }
     if (a === 'racefree') { const ans = await this.doCmd('racefree'); this.say(this.words(ans, 'FREEING SPACE'), ans.ok ? 'go' : 'amber'); this.relayout(); await this.after(); return; }
-    if (a === 'ytsignin') { this.say('SIGN IN ON THE MIDDLE SCREEN', 'go'); this.relayout(); await this.cmd('ytsignin'); await this.after(); return; }
-    if (a === 'racewatch') this.say('PLAYING ON THE MIDDLE SCREEN', 'go');
+    if (a === 'ytsignin') { this.say('SIGN IN · MIDDLE SCREEN', 'go'); this.relayout(); await this.cmd('ytsignin'); await this.after(); return; }
+    if (a === 'racewatch') this.say('PLAYING · MIDDLE SCREEN', 'go');
     if (a === 'recsave') this.say('KEPT FOR GOOD', 'sel');
     this.relayout();
     await this.cmd(a, r.arg);
@@ -1482,8 +1596,8 @@ const Races = new class extends Screen {
         if (bmp) raceCover(g, bmp, px, py, pw, ph);
         else {
           g.fillStyle = C.key; g.fillRect(px, py, pw, ph); g.fillStyle = GOLD; g.textAlign = 'center'; g.textBaseline = 'middle';
-          let s = 24; do { g.font = '600 ' + s + 'px ' + FONT; s--; } while (g.measureText(word).width > pw - 10 && s > 10);
-          g.fillText(word, px + pw / 2, py + ph / 2);
+          let s = 24; do { g.font = '600 ' + s + 'px ' + FONT; s--; } while (g.measureText(word).width > pw - 10 && s > 20);
+          g.fillText(word, px + pw / 2, py + ph / 2, pw - 8);
         }
         if (ticked) {
           raceFrame(g, px, py, pw, ph);
@@ -1495,14 +1609,14 @@ const Races = new class extends Screen {
       extra: 'nm' + x.id + (ticked ? 'T' : '') + (x.kept ? 'K' : '') + st.word + st.style,
       paint: (g, px, py, pw, ph) => {
         g.fillStyle = ticked ? C.goldTick : C.card; g.fillRect(px, py, pw, ph);
-        const lines = raceTrackLines(name), cx = px + pw / 2, total = lines.length * 22 + 16 + (st.word ? 16 : 0);
+        const lines = raceTrackLines(name), cx = px + pw / 2, total = lines.length * 22 + 18 + (st.word ? 18 : 0);
         let y = py + (ph - total) / 2 + (st.word ? 8 : 11);
         g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = INK; g.font = '700 20px ' + FONT;
         for (const l of lines) { g.fillText(l, cx, y, pw - 14); y += 22; }
         y += -3;
-        const sub = raceDay(x.startMs) + ' · ' + raceMin(x) + ' MIN'; let s = 12; do { g.font = '400 ' + s + 'px ' + FONT; s--; } while (g.measureText(sub).width > pw - 8 && s > 9);
-        g.fillStyle = C.soft; g.fillText(sub, cx, y + 8, pw - 6); y += 16;
-        if (st.word) { g.fillStyle = st.col; g.font = '700 13px ' + FONT; g.fillText(st.word, cx, y + 8, pw - 6); }
+        const sub = raceDay(x.startMs) + ' · ' + raceMin(x) + ' MIN'; g.font = '400 16px ' + FONT;   // D3: 16 px, the floor for a note (was 12 shrinking to 9)
+        g.fillStyle = C.soft; g.fillText(sub, cx, y + 8, pw - 6); y += 18;
+        if (st.word) { g.fillStyle = st.col; g.font = '700 16px ' + FONT; g.fillText(st.word, cx, y + 8, pw - 6); }
         if (x.kept) { g.fillStyle = GOLD; g.beginPath(); g.moveTo(px + pw, py); g.lineTo(px + pw - 20, py); g.lineTo(px + pw, py + 20); g.closePath(); g.fill(); }
         if (ticked) raceFrame(g, px, py, pw, ph);
       } });
@@ -1517,7 +1631,7 @@ const Races = new class extends Screen {
       }
       R.push(o); };
     const msg = this.msg && Date.now() < this.msg.until ? this.msg : null, undo = this.undo && Date.now() < this.undo.until ? this.undo : null;
-    if (s.offline) { add(0, 0, 8, 3, 'DASHBOARD NOT ANSWERING', 'One moment', null, null, 'amber', 2, { size: 38 }); R.push(exitRegion()); return R; }
+    if (s.offline) { add(0, 0, 8, 3, 'DASH OFFLINE', '', null, null, 'amber', 2, { size: 38 }); R.push(exitRegion()); return R; }
     const every = this.list(), races = this.all ? every : every.filter(isRace), st = s.storage || {};
     // W1-6: while a race is being talked over, the whole screen is the talking view: the counter, the microphone, one STOP (EXIT does not stop it)
     const talking = every.find(raceTalking);
@@ -1526,12 +1640,12 @@ const Races = new class extends Screen {
       const sec = k === 'talking' ? (t.sec || 0) + (this.gotAt ? (performance.now() - this.gotAt) / 1000 : 0) : (t.sec || 0);
       if (k === 'talking') add(2, 0, 4, 1, 'TALKING ' + raceClock(sec), '', null, null, 'banner', 0, { size: 28, noflash: true, parts: { main: ['TALKING', raceClock(sec)], sub: [] } });
       else if (k === 'preparing') add(2, 0, 4, 1, 'GETTING READY', '', null, null, 'banner', 0, { size: 24, noflash: true, parts: { main: ['GETTING', 'READY'], sub: [] } });
-      else add(2, 0, 4, 1, 'MIXING YOUR VOICE', '', null, null, 'banner', 0, { size: 24, noflash: true, parts: { main: ['MIXING', 'YOUR', 'VOICE'], sub: [] } });
+      else add(2, 0, 4, 1, 'MIXING VOICE', '', null, null, 'banner', 0, { size: 24, noflash: true, parts: { main: ['MIXING', 'VOICE'], sub: [] } });   // D3: no 'your'
       // the second row: hand-written runs per key where the words are known (no word shrunk to fit, none split oddly)
       const row2 = k === 'mixing' ? (t.note ? ['AFTER', 'THE', 'SESSION'] : ['A FEW', 'SECONDS']) : k === 'preparing' ? ['ON THE', 'MIDDLE', 'SCREEN'] : raceSplit(raceMic(t.mic).toUpperCase(), 4, 7);
       add(2, 1, 4, 1, k === 'talking' ? raceMic(t.mic) : row2.join(' '), '', null, null, 'hint', 0, { noflash: true, parts: { main: row2, sub: [] }, size: 18 });
       if (k !== 'mixing') add(2, 2, 3, 2, 'STOP', 'ENDS AND MIXES', 'talkstop', talking.id, 'stop', 0, { size: 28, parts: { main: ['STOP'], sub: [] } });
-      if (t.silent && k === 'talking') add(5, 2, 2, 1, 'MIC SILENT', 'IS IT MUTED?', null, null, 'amber', 0, { noflash: true, parts: { main: ['MIC', 'IS IT'], sub: ['SILENT', 'MUTED?'] } });   // each key reads on its own: MIC SILENT | IS IT MUTED?
+      if (t.silent && k === 'talking') add(5, 2, 2, 1, 'MIC SILENT', 'MUTED?', null, null, 'amber', 0, { noflash: true, parts: { main: ['MIC', 'MUTED?'], sub: ['SILENT', ''] } });   // each key reads on its own: MIC SILENT | MUTED?
       R.push(exitRegion());
       return R;
     }
@@ -1575,7 +1689,7 @@ const Races = new class extends Screen {
     add(4, 0, 1, 1, race.track || 'RECOVERED', race.car || '', null, null, 'banner', 2, { noflash: true });
     add(5, 0, 1, 1, raceWhen(race.startMs), raceShortType(race.type).replace(' · ', '') || 'RACE', null, null, 'banner', 2, { noflash: true });
     add(6, 0, 1, 1, raceMin(race) + ' MIN', race.laps + ' LAPS', null, null, 'banner', 0, { size: 28, noflash: true });
-    add(7, 0, 1, 1, raceLap(race.best), 'BEST LAP', null, null, 'banner', 0, { size: 22, noflash: true });
+    add(7, 0, 1, 1, lapTime(race.best), 'BEST LAP', null, null, 'banner', 0, { size: 22, noflash: true });
     add(4, 1, 4, 1, state.long, state.why || '', state.k === 'signin' ? 'ytsignin' : null, null, state.style, 2, { size: 26, noflash: state.k !== 'signin' });
     if (shared) add(0, 2, 1, 1, 'ON YOUTUBE', 'SHARED', null, null, 'grey', 2, { size: 18, noflash: true });
     else if (busy) add(0, 2, 1, 1, state.k === 'sharing' ? 'SHARING' : 'WAITING', state.k === 'sharing' ? state.word.replace('SHARING ', '') : 'TO SHARE', null, null, 'grey', 2, { size: 22, noflash: true });
@@ -1593,7 +1707,7 @@ const Races = new class extends Screen {
     if (tk === 'shared') add(7, 2, 1, 1, 'COMMENT.', 'ON YOUTUBE', null, null, 'grey', 2, { size: 20, noflash: true });
     else if (tk === 'ready' && (tyt === 'queued' || tyt === 'sharing' || tyt === 'offline' || tyt === 'signin')) add(7, 2, 1, 1, 'COMMENT.', tyt === 'sharing' ? 'SHARING ' + Math.round(race.talk.yt.pct || 0) + '%' : 'WAITING', null, null, 'grey', 2, { size: 20, noflash: true });
     else if (tk === 'ready') add(7, 2, 1, 1, 'SHARE', 'COMMENTARY', 'sharetalk', race.id, 'sel', 2, { size: 24 });
-    else if (tk === 'failed') add(7, 2, 1, 1, /microphone/i.test(race.talk.error || '') ? 'NO MIC' : race.talk.error ? 'TALK' : 'STOPPED', /microphone/i.test(race.talk.error || '') ? 'PLUG IN HEADSET' : race.talk.error ? 'DID NOT WORK' : 'SESSION ON', null, null, 'amber', 2, { size: 22, noflash: true });
+    else if (tk === 'failed') add(7, 2, 1, 1, /microphone/i.test(race.talk.error || '') ? 'NO MIC' : race.talk.error ? 'TALK' : 'STOPPED', /microphone/i.test(race.talk.error || '') ? 'NO HEADSET' : race.talk.error ? 'FAILED' : 'SESSION ON', null, null, 'amber', 2, { size: 22, noflash: true });
     add(0, 3, 1, 1, 'BACK', 'ALL RACES', 'back', null, 'grey', 2);
     if (undo) add(1, 3, 3, 1, 'DELETED ' + undo.n + ' · UNDO', '', 'undo', null, 'sel', 2, { size: 22 });
     if (msg) add(undo ? 4 : 1, 3, undo ? 3 : 6, 1, msg.text, '', null, null, msg.style, 2, { size: 22, noflash: true });
@@ -1602,53 +1716,60 @@ const Races = new class extends Screen {
   }
 };
 
-// ---------------- Confirm screen (SHUT DOWN PC / SLEEP PC on the LEAVE page, W0-1; LOCK on MORE, D1 2026-12-02) ----------------
-// D1: LOCK sat at 7,3 on MORE, where EXIT / BACK live, with no question (audit top-20 #2). It now asks here like SLEEP PC.
-// The LEAVE page used to turn the PC off in one press, and Stream Deck could reopen on that page after a wake (audit 11,
-// top finding 1). Now the key only opens this screen: one big gold YES with 5-4-3-2-1 on it, and EXIT at 7,3. Only YES
-// sends the command (irdash /api/do?c=shutdown or sleep -> irdeck power off / sleep). Nothing pressed for 5 s: the
-// screen closes itself and nothing happens. A doubled YES is one press (once, and nothing more after it was sent).
+// ---------------- Confirm screen (SHUT DOWN / SLEEP on the QUIT page, W0-1; LOCK on MORE, D1 2026-12-02; D3 2026-12-03) ----------------
+// The QUIT page (it was LEAVE) used to turn the PC off in one press, and Stream Deck could reopen on that page after a wake (audit 11,
+// top finding 1). The key only opens this screen. D3 (deck.md 2.3, WCAG 2.2.1): no time limit on his answer and nothing counting
+// down on the key he must press; two big targets side by side, a red YES (3 x 2 keys: red ends something) and a grey CANCEL (3 x 2);
+// EXIT at 7,3 as on every screen; no sentence, only the question in the key's words ("SHUT DOWN?") and the keys. Only YES sends the
+// command (irdash /api/do?c=shutdown | sleep | lock -> irdeck power ...). Silence does nothing: the screen waits, EXIT or CANCEL
+// leave, a wake from sleep closes it (a stray press after a wake must never land on YES). A doubled YES is one press.
+// irdash takes YES only within DeckGuard.ArmMs (5.5 s) of an arm (src\deckguard.cs, compiled into irdash): so while the screen is
+// open the add-on arms again every 4 s. (Card J1 / the lead: raising ArmMs to 60 s in deckguard.cs makes the re-arm a spare.)
+const CONFIRM_REARM_MS = 4000;
 const CONFIRM_WHAT = {
-  shutdown: { key: ['SHUT DOWN', 'PC'], ask: 'TURN THE PC OFF?', yes: 'YES, SHUT DOWN', doing: 'SHUTTING DOWN', cmd: 'shutdown' },
-  sleep: { key: ['SLEEP', 'PC'], ask: 'PUT THE PC TO SLEEP?', yes: 'YES, SLEEP', doing: 'GOING TO SLEEP', cmd: 'sleep' },
-  lock: { key: ['LOCK'], ask: 'LOCK THE PC?', yes: 'YES, LOCK', doing: 'LOCKING', cmd: 'lock', sub: '' },
+  shutdown: { key: ['SHUT', 'DOWN'], ask: 'SHUT DOWN?', glyph: 'power', doing: 'SHUTTING DOWN', cmd: 'shutdown' },
+  sleep: { key: ['SLEEP'], ask: 'SLEEP?', glyph: 'moon', doing: 'GOING TO SLEEP', cmd: 'sleep' },
+  lock: { key: ['LOCK'], ask: 'LOCK?', glyph: 'lock', doing: 'LOCKING', cmd: 'lock' },
 };
 const Confirm = new class extends Screen {
   constructor() {
     super('confirm');
-    this.what = 'shutdown'; this.until = 0; this.sentAt = 0; this.token = 0;
-    this.interval = 200;
+    this.what = 'shutdown'; this.sentAt = 0; this.token = 0; this.armedAt = 0; this.isOpen = false;
+    this.interval = 250;
   }
   hasState() { return true; }
   whatOf(ctx) { const s = this.keySettings[ctx] || {}; return CONFIRM_WHAT[s.what] ? s.what : 'shutdown'; }
   greyWord(ctx) { return CONFIRM_WHAT[this.whatOf(ctx)].key.join(' '); }
   keyIcon(force) {
     if (!this.keys.size || (!force && this.keyShown)) return;
-    this.paintOpener();   // SHUT DOWN PC / SLEEP PC: each key's own layout entry (its settings say which)
+    this.paintOpener();   // SHUT DOWN / SLEEP / LOCK: each key's own layout entry (its settings say which)
     this.keyShown = '1';
   }
   async keyTick() { this.keyIcon(false); }
-  secondsLeft() { return Math.max(0, Math.ceil((this.until - performance.now()) / 1000)); }
 
   async open(opts) {
     if (!deviceId) return;
     const ctx = opts && opts.ctx;
     this.what = (opts && CONFIRM_WHAT[opts.what]) ? opts.what : ctx ? this.whatOf(ctx) : 'shutdown';
-    this.sentAt = 0; this.answer = ''; this.shown = {}; this.until = performance.now() + 5000; this.openedAt = performance.now();
-    const tok = ++this.token;
-    log('confirm: ' + this.what + ' asked; closes by itself in 5 s');
+    this.sentAt = 0; this.answer = ''; this.shown = {}; this.openedAt = performance.now(); this.isOpen = true;
+    ++this.token;
+    log('confirm: ' + this.what + ' asked; no time limit (EXIT or CANCEL leave)');
     this.switchTo('RigConfirm');
     this.warm();
-    // irdash takes YES only within 5 s of this arm, with the X-Paddock header (a web page or a stray GET cannot end the PC)
-    this.paddock('confirmarm', CONFIRM_WHAT[this.what].cmd);
-    // the run() loop repaints the count; this makes sure the screen closes even if no tile ever appears
-    later(5200, () => { if (this.token === tok && !this.sentAt) { log('confirm: ' + this.what + ' not confirmed - nothing done'); this.exit(); } });
+    // irdash takes YES only shortly after an arm, with the X-Paddock header (a web page or a stray GET cannot end the PC)
+    this.arm();
   }
-  exit() { this.token++; this.until = 0; this.switchTo(''); }
+  arm() { this.armedAt = performance.now(); this.paddock('confirmarm', CONFIRM_WHAT[this.what].cmd); }
+  exit(why) { this.token++; this.isOpen = false; this.armedAt = 0; if (why) log('confirm: ' + this.what + ' ' + why + ' - nothing done'); this.switchTo(''); }
 
   async poll() {
-    if (this.sentAt) { if (performance.now() - this.sentAt > 2500) this.exit(); return; }
-    if (this.until && performance.now() >= this.until) { log('confirm: ' + this.what + ' not confirmed - nothing done'); this.exit(); return; }
+    if (this.sentAt) {
+      const ago = performance.now() - this.sentAt;
+      // the machine's work (SHUTTING DOWN) or a refusal shows 2.5 s; NOT DONE then asks again, KIDS MODE and the work close the screen
+      if (ago > 2500) { if (this.answer === 'no') { this.sentAt = 0; this.answer = ''; this.arm(); this.relayout(); } else this.exit(); }
+      return;
+    }
+    if (this.isOpen && performance.now() - this.armedAt >= CONFIRM_REARM_MS) this.arm();
     this.relayout();
   }
 
@@ -1661,8 +1782,8 @@ const Confirm = new class extends Screen {
   async act(r) {
     // a doubled opener press (29 ms - 1 s later) must not land on EXIT or YES: the first second is deaf. (MAIN's RIG opener does sit at 7,3, under EXIT: it is deaf for 1.1 s after it appears, openerDeaf.)
     if (performance.now() - (this.openedAt || 0) < 1000) return;
-    if (r.act === 'exit') { this.exit(); return; }
-    if (r.act !== 'yes' || this.sentAt || !this.until || performance.now() >= this.until) return;
+    if (r.act === 'exit' || r.act === 'cancel') { this.exit(r.act === 'cancel' ? 'cancelled' : 'left by EXIT'); return; }
+    if (r.act !== 'yes' || this.sentAt || !this.isOpen) return;
     this.sentAt = performance.now();
     log('confirm: YES - ' + this.what);
     this.relayout();
@@ -1673,27 +1794,25 @@ const Confirm = new class extends Screen {
   build() {
     const w = CONFIRM_WHAT[this.what], R = [];
     const add = (c, r, wd, h, text, sub, act, style, more) => { const o = { c, r, w: wd, h, text, sub, act, arg: null, style: style || '', once: true }; if (more) Object.assign(o, more); R.push(o); };
+    // after YES: the machine's work or the refusal, in the key's words (no sentence); one word per key, in the middle row
+    const say = (main, sub, style) => add(0, 0, 8, 3, main, sub, null, style, { noflash: true, paint: raceSpan({ main: raceSplit(main, 8, 8), sub: sub ? raceSplit(sub, 8, 8) : [] }, 8, 3, 30) });
     if (this.sentAt && this.answer) {
-      add(0, 0, 8, 3, this.answer === 'kids' ? 'KIDS MODE IS ON' : 'NOT DONE', this.answer === 'kids' ? 'Unlock first: KIDS, then HOME' : 'The dashboard did not take it. Try again.', null, 'amber', { wrap: 2, size: 44, noflash: true });
+      if (this.answer === 'kids') say('KIDS MODE ON', 'KIDS THEN HOME', 'amber'); else say('NOT DONE', '', 'amber');
       return R;
     }
-    if (this.sentAt) {
-      add(0, 0, 8, 3, w.doing, w.sub != null ? w.sub : 'iRacing is closed first if it is open', null, 'amber', { wrap: 2, size: 44, noflash: true });
-      return R;
-    }
-    // the question big on the top row; the rule small on the bottom row (two lines of runs on one row read out of order)
-    const hint = 'Press YES within 5 seconds. Nothing happens if you wait.';
-    add(0, 0, 8, 1, w.ask, hint, null, 'banner', { size: 30, noflash: true, paint: raceSpan({ main: raceSplit(w.ask.toUpperCase(), 8, 8), sub: [] }, 8, 1, 30) });
-    add(0, 3, 7, 1, hint, '', null, 'hint', { noflash: true, paint: raceSpan({ main: ['PRESS', 'YES IN', '5 SEC.', 'NOTHING', 'HAPPENS', 'IF YOU', 'WAIT'], sub: [] }, 7, 1, 18) });
-    // the count is painted big on the YES key itself (sub carries it, so each second is a new look)
-    const n = String(this.secondsLeft() || 1);
-    // 3 keys wide: the count sits in the middle of one key (on a 4-wide key it fell on the gap), and a smaller target is harder to hit by accident
-    add(2, 1, 3, 2, w.yes, n, 'yes', 'sel', { paint: (x, px, py, pw, ph, bg, fg) => {
-      // words on the top row, one word per key (W3-4: "YES, SHUT DOWN" used to cross the gaps), the count in the middle key below
-      raceSpan({ main: raceSplit(w.yes, 3, 5), sub: [] }, 3, 1, 34)(x, px, py, pw, PX - 6, bg, fg);
+    if (this.sentAt) { say(w.doing, '', 'amber'); return R; }
+    // the question in the key's own words, big, one word per key on the top row
+    add(0, 0, 8, 1, w.ask, '', null, 'banner', { noflash: true, paint: raceSpan({ main: raceSplit(w.ask, 8, 8), sub: [] }, 8, 1, 34) });
+    // two targets the same size side by side: the red YES (the picture of what it does under the word) and the grey CANCEL.
+    // Nothing on either changes while he aims (no count); the empty row 3 is where a doubled opener press lands (SHUT DOWN 3,3, SLEEP 5,3, LOCK 3,3).
+    const big = (glyph, word) => (x, px, py, pw, ph, bg, fg) => {
+      const mx = px + PX + (PX - 6) / 2;      // the middle key of the three: the word on the top row, the picture under it
       x.fillStyle = fg; x.textAlign = 'center'; x.textBaseline = 'middle';
-      x.font = '700 74px ' + FONT; x.fillText(n, px + PX + (PX - 6) / 2, py + PX + (PX - 6) / 2);
-    } });
+      x.font = '700 ' + (word.length > 4 ? 30 : 40) + 'px ' + FONT; x.fillText(word, mx, py + (PX - 6) / 2, PX - 12);
+      KEYART.drawGlyph(x, glyph, mx, py + PX + (PX - 6) / 2, 56, fg, bg);
+    };
+    add(1, 1, 3, 2, 'YES', w.ask, 'yes', 'stop', { paint: big(w.glyph, 'YES') });
+    add(4, 1, 3, 2, 'CANCEL', '', 'cancel', 'grey', { paint: big('clear', 'CANCEL') });
     R.push(exitRegion());
     return R;
   }
@@ -1724,34 +1843,43 @@ function connectElgatoStreamDeckSocket(port, uuid, registerEvent, info) {
     // W5-5: any event that proves the Stream Deck app is alive asks irdash at once (the poll loop looks at this flag 4 times a second)
     if (['willAppear', 'keyDown', 'applicationDidLaunch', 'systemDidWakeUp', 'deviceDidConnect'].indexOf(e.event) >= 0) askNow = true;
     if (e.event === 'deviceDidConnect' && (!deviceId || (e.deviceInfo && e.deviceInfo.type === 2))) deviceId = e.device;
+    // D3: the CONFIRM screen has no time limit, so a wake from sleep closes it: a stray press after a wake must never land on YES
+    if (e.event === 'systemDidWakeUp' && Confirm.isOpen) Confirm.exit('closed by a wake');
     // a screen's opener key on your profile; the hidden ailevel action (the old AI LEVEL key, one release) opens the AI RACE screen
     const keyScreen = Object.values(SCREENS).find(s => e.action === UUID + '.' + s.name) || (e.action === UUID + '.ailevel' ? MyDrive : null);
     const p = e.payload && e.payload.settings && e.payload.settings.p;
     const tileScreen = !keyScreen && p && SCREENS[p];                                                     // a key of a screen's profile
     const isDocKey = e.action === UUID + '.doctor';
+    const isLive = e.action === UUID + '.live';      // D3: VOL -, VOL +, SPOTTER (settings.what says which)
     const pos = e.payload && e.payload.coordinates ? e.payload.coordinates.column + ',' + e.payload.coordinates.row : '';
     if (e.event === 'willAppear') {
       if (keyScreen) {
         if (performance.now() - switchedAt > 2000) openerSeenAt[e.context] = performance.now();   // J1: a page change by a native page key (EXIT on MORE / LEAVE) starts this opener's deaf time; the add-on's own switches have switchedAt
         keyScreen.keys.add(e.context); keyScreen.keyPos[e.context] = pos; keyScreen.keySettings[e.context] = (e.payload && e.payload.settings) || {}; keyScreen.keyIcon(true);
-        if (Health.grey) send({ event: 'setImage', context: e.context, payload: { image: Health.greyPic(keyScreen.greyWord(e.context), 'NOT ANSWERING', keyScreen.openerSpec(e.context)), target: 0 } });
+        if (Health.grey) send({ event: 'setImage', context: e.context, payload: { image: Health.greyPic(keyScreen.greyWord(e.context), 'OFFLINE', keyScreen.openerSpec(e.context)), target: 0 } });
       }
       else if (tileScreen) tileScreen.appear(pos, e.context);
       else if (isDocKey) { docKeys.add(e.context); RigDoctor.icon(true); }
+      else if (isLive) {
+        const what = (e.payload && e.payload.settings && e.payload.settings.what) || ''; Live.keys.set(e.context, LIVE_WHAT[what] ? what : 'vol-up'); delete Live.shown[e.context];
+        if (Health.grey) send({ event: 'setImage', context: e.context, payload: { image: Health.greyPic(what, 'OFFLINE', Live.base(Live.keys.get(e.context))), target: 0 } }); else Live.paint(false);
+      }
       else if (pos) { tiles[pos] = e.context; send({ event: 'setImage', context: e.context, payload: { image: blank(), target: 0 } }); }
     }
     if (e.event === 'willDisappear') {
       if (keyScreen) { keyScreen.keys.delete(e.context); delete keyScreen.keyPos[e.context]; delete keyScreen.keySettings[e.context]; }
       else if (tileScreen) tileScreen.disappear(pos);
       else if (isDocKey) docKeys.delete(e.context);
+      else if (isLive) { Live.keys.delete(e.context); delete Live.shown[e.context]; }
       else if (pos) delete tiles[pos];
     }
     if (e.event === 'keyDown') {
-      if (keyScreen && deafNow()) { log('press ignored: the deck changed page ' + Math.round(performance.now() - switchedAt) + ' ms ago'); return; }
+      if ((keyScreen || isLive) && deafNow()) { log('press ignored: the deck changed page ' + Math.round(performance.now() - switchedAt) + ' ms ago'); return; }
       if (keyScreen && openerDeaf(e.context)) { log('press ignored: this key appeared ' + Math.round(performance.now() - openerSeenAt[e.context]) + ' ms ago (a doubled EXIT)'); return; }
       if (keyScreen) keyScreen.open(keyScreen === Confirm ? { ctx: e.context } : undefined);
       else if (tileScreen) tileScreen.press(e.payload.coordinates.column, e.payload.coordinates.row);
       else if (isDocKey) RigDoctor.press();
+      else if (isLive) Live.press(e.context);
       else { playing = true; back(); }   // any key during (or, by any chance, after) the intro returns to your buttons
     }
   };
@@ -1761,7 +1889,7 @@ function connectElgatoStreamDeckSocket(port, uuid, registerEvent, info) {
 // opener key is on the deck. It used to be six requests every 2 s, all day, also while Peter raced (audit 11, finding 6). A screen
 // that is open asks its own route at its own pace, as before; nothing is asked while no opener key is showing.
 const SUMMARY_MS = 5000;
-function openerShowing() { return docKeys.size > 0 || Object.values(SCREENS).some(s => s.keys.size > 0); }
+function openerShowing() { return docKeys.size > 0 || Live.keys.size > 0 || Object.values(SCREENS).some(s => s.keys.size > 0); }
 // W5-5: with no opener key showing (PC locked and the deck asleep, or the add-on just started) the loop used to ask nothing at all, so a
 // restarted irdash never heard from the add-on until the keys came back (2026-11-14: irdash restarted 21:00 with the PC locked, add-on heard
 // only at the unlock 21:06). Now a heartbeat (/deck/beat: marks the add-on alive, plays and consumes nothing) goes out every 5 s while no key
@@ -1780,7 +1908,7 @@ async function pollLoop() {
     // looked at 4 times a second (the worker's timer, no request): the first summary comes as soon as the opener keys appear
     if (!playing && openerShowing() && performance.now() - last >= SUMMARY_MS) {
       last = performance.now();
-      // the summary doubles as "is irdash answering": three passes without an answer grey the opener keys (Health)
+      // the summary doubles as "is irdash answering": two passes without an answer grey the opener keys (Health)
       const before = Health.lastOk;
       let sum = null;
       try { sum = await (await fetchT(API + '/deck/summary')).json(); }
@@ -1790,6 +1918,8 @@ async function pollLoop() {
         try { poll(sum.showcase); } catch (e) { }
         for (const s of [Overlays, Friends, MyDrive, Replay, Sound, Ac, Races, Confirm, Rig]) { try { await s.keyTick(sum); } catch (e) { } }
         try { await RigDoctor.tick(sum); } catch (e) { }
+        try { await Live.tick(sum); } catch (e) { }
+        loadFmt();   // D3: irdash answers, so its format.js can be loaded (once)
       }
     }
     await sleep(250);
@@ -1824,7 +1954,7 @@ async function play() {
     const tile = document.createElement('canvas'); tile.width = tile.height = PX;
     const tg = tile.getContext('2d');
     // time-based, so a slow frame skips ahead instead of stretching the sequence
-    const start = performance.now(), length = 7.2;
+    const start = performance.now(), length = INTRO_S;
     for (let t = 0; t < length; t = (performance.now() - start) / 1000) {
       draw(g, t);
       for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
@@ -1847,15 +1977,18 @@ function back() {
 }
 
 const ease = x => x < 0 ? 0 : x > 1 ? 1 : 1 - Math.pow(1 - x, 3);
-const fmtTime = t => { t = +t; const m = Math.floor(t / 60), s = t - m * 60; return (m ? m + ':' + (s < 10 ? '0' : '') : '') + s.toFixed(3); };
+// (the record flash's time is lapTime(), near the top: Fmt's rule)
 
-// The sequence, in seconds: gold hairline, driver card (4 / PETER), the green flag waves across, settle, fade.
+// The sequence, in seconds (D3, deck.md 3.7: 3.5 s in all, was 7.2; a broadcast stinger is 2-3 s and this plays on every Windows start):
+// 0-0.5 gold hairline, 0.3-1.9 driver card (4 / PETER), 1.8-3.0 the green flag sweeps across and ripples, 3.0-3.5 it settles and fades.
+// No words on the flag (the spaced "G R E E N" is cut: decoration, not information).
+const INTRO_S = 3.5;
 function draw(g, t) {
   g.fillStyle = C.black; g.fillRect(0, 0, W, H);
-  // 0.0-1.0 hairline draws left to right through the middle
-  const hw = ease(t / 1.0) * W;
-  // 0.8-3.4 driver card
-  const card = t < 0.8 ? 0 : t < 3.6 ? ease((t - 0.8) / 0.8) : Math.max(0, 1 - (t - 3.6) / 0.5);
+  // 0.0-0.5 hairline draws left to right through the middle
+  const hw = ease(t / 0.5) * W;
+  // 0.3-1.9 driver card
+  const card = t < 0.3 ? 0 : t < 1.7 ? ease((t - 0.3) / 0.4) : Math.max(0, 1 - (t - 1.7) / 0.3);
   if (card > 0) {
     g.save(); g.globalAlpha = card;
     g.strokeStyle = GOLD; g.lineWidth = 3;
@@ -1867,14 +2000,14 @@ function draw(g, t) {
     g.fillText('PETER', 222, 270);
     g.restore();
   }
-  if (t < 4.0) {
-    g.fillStyle = GOLD; g.globalAlpha = t < 3.6 ? 1 : Math.max(0, 1 - (t - 3.6) / 0.4);
+  if (t < 2.0) {
+    g.fillStyle = GOLD; g.globalAlpha = t < 1.7 ? 1 : Math.max(0, 1 - (t - 1.7) / 0.3);
     g.fillRect(0, 292, hw, 2); g.globalAlpha = 1;   // the rule under the name, as on the top screen
   }
-  // 3.8-6.4 the green flag: sweeps in from the left and ripples like cloth
-  if (t > 3.8) {
-    const p = ease((t - 3.8) / 0.9), edge = p * (W + 200) - 100;
-    const fade = t > 6.4 ? Math.max(0, 1 - (t - 6.4) / 0.7) : 1;
+  // 1.8-3.5 the green flag: sweeps in from the left (0.6 s) and ripples like cloth, then fades out by 3.5
+  if (t > 1.8) {
+    const p = ease((t - 1.8) / 0.6), edge = p * (W + 200) - 100;
+    const fade = t > 3.0 ? Math.max(0, 1 - (t - 3.0) / 0.5) : 1;
     for (let x = 0; x < W; x += 4) {
       if (x > edge) break;
       const wave = Math.sin(x / 70 - t * 7) * 0.5 + 0.5;
@@ -1883,11 +2016,6 @@ function draw(g, t) {
       g.fillStyle = 'rgba(' + r + ',' + gr + ',' + b + ',' + fade + ')';
       const sag = Math.sin(x / 90 - t * 7) * 10 * (x / W);
       g.fillRect(x, sag, 4, H);
-    }
-    if (t > 4.8 && t < 6.6) {
-      g.globalAlpha = Math.min(1, (t - 4.8) / 0.4) * fade;
-      g.fillStyle = C.greenNight; g.font = '700 74px ' + FONT; g.textAlign = 'center';
-      g.fillText('G R E E N', W / 2, H / 2 + 26); g.textAlign = 'left'; g.globalAlpha = 1;
     }
   }
 }

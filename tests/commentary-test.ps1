@@ -382,7 +382,7 @@ window.fetch = (url) => { url = String(url); window.__req.push(url);
       $null = Invoke-DeckJs $page 'window.__apis.length = 0'; Press 3 3
       ok '4. STOP (any of its 6 keys) sends racetalkstop a=r00' (@(Apis | Where-Object { $_ -match 'racetalkstop' }) -join ' ' -match 'racetalkstop&a=r00') ((Apis) -join ' | ')
       Set-Talk $T.mixing
-      ok '4. mixing: "MIXING YOUR VOICE", no STOP' ((Reg 2 0).t -eq 'MIXING YOUR VOICE' -and $null -eq (Reg 2 2))
+      ok '4. mixing: "MIXING VOICE" (D3), no STOP' ((Reg 2 0).t -eq 'MIXING VOICE' -and $null -eq (Reg 2 2))
       Sheet 'mixing'
       Set-Talk $T.session
       ok '4. a session started: AFTER THE SESSION, one word-run per key' ((Reg 2 1).t -eq 'AFTER THE SESSION')

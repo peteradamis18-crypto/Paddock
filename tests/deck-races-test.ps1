@@ -304,7 +304,7 @@ try {
   $views += ('empty: ' + (Reg 7 3).t); $emp = Reg 0 0
   $null = Sheet 'empty'
   Check 'EXIT at 7,3 on the list, an open race, the offline message and the empty list' (($views -join ' | ') -eq 'list: EXIT | open: EXIT | offline: EXIT | empty: EXIT') ($views -join ' | ')
-  Check 'the offline message says DASHBOARD NOT ANSWERING; the empty list says NO RACES YET and still has the filter key' ($offReg.t -eq 'DASHBOARD NOT ANSWERING' -and $emp.t -eq 'NO RACES YET' -and (Reg 6 1).a -eq 'allsessions')
+  Check 'the offline message says DASH OFFLINE (D3); the empty list says NO RACES YET and still has the filter key' ($offReg.t -eq 'DASH OFFLINE' -and $emp.t -eq 'NO RACES YET' -and (Reg 6 1).a -eq 'allsessions')
   Reload $lib
   Js 'Races.ticks.add("r01"); Races.relayout()' 200
   $nowords = Invoke-DeckJs $page "Races.regions.filter(x => !String(x.text).trim()).length"

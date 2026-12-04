@@ -9,6 +9,9 @@
 'use strict';
 var KEYART = (function () {
   var FONT = 'Bahnschrift, "Segoe UI", sans-serif';
+  // D3 (deck.md 3.1): the type floor on a 96 px add-on tile: a word 20 px, a note 16 px (12-13 px notes were decoration, not information).
+  // Text that does not fit at the floor is narrowed (fillText's maxWidth) instead of shrunk below it.
+  var FLOOR_WORD = 20, FLOOR_NOTE = 16;
 
   // the colour tokens (C) - nothing else in the deck code names a colour
   var C = {
@@ -22,10 +25,12 @@ var KEYART = (function () {
   };
 
   // ONE table of looks for the add-on's screen keys: style name -> [fill, text]. (Was FCOLORS, OCOLORS, MCOLORS, RCOLORS, ACOLORS, SNDCOLORS.)
+  // D3 (deck.md rule 8): a toggle shows its state by two cues. on = gold fill + a lit mark (top-right dot); off = a dark key with a thin
+  // outline and soft words. sel (gold, no mark) stays the chosen one of a list.
   var STYLE = {
     sel: [C.gold, C.goldInk], go: [C.green, C.greenInk], stop: [C.red, C.white], amber: [C.amber, C.amberInk],
     gold: [C.goldDeep, C.white], grey: [C.grey, C.ink], banner: [C.key, C.gold], label: [C.black, C.muted],
-    on: [C.tile, C.gold], off: [C.tile, C.faint], dim: [C.dark, C.fainter], stepOn: [C.goldDark, C.gold], stepOn2: [C.goldDarker, C.gold],
+    on: [C.gold, C.goldInk], off: [C.key, C.soft], dim: [C.dark, C.fainter], stepOn: [C.goldDark, C.gold], stepOn2: [C.goldDarker, C.gold],
     goBright: [C.greenBright, C.greenInk], strip: [C.key, C.ink], watch: [C.goldDark, C.gold], card: [C.key, C.ink], hint: [C.dark, C.muted],
     '': [C.tile, C.ink]
   };
@@ -33,7 +38,8 @@ var KEYART = (function () {
   // a deck key's role -> [fill, glyph and label]
   var ROLE = {
     gold: [C.gold, C.goldInk], green: [C.green, C.greenInk], red: [C.red, C.white], grey: [C.grey, C.ink], white: [C.key, C.ink],
-    dead: [C.key, C.fainter]   // an opener key while irdash is not answering (Health)
+    amber: [C.amber, C.amberInk],   // D3: a softer end (SLEEP); never gold for a warning
+    dead: [C.key, C.fainter]   // an opener key while irdash is not answering (Health), or a key the sim state makes impossible
   };
   var DOT = { ok: C.greenDot, warn: C.amberDot, bad: C.redDot, none: C.fainter };
 
@@ -166,13 +172,14 @@ var KEYART = (function () {
         var off = Math.floor((w - arr.length) / 2);
         g.globalAlpha = alpha; g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle';
         arr.forEach(function (t, i) {
-          var s = sz; do { g.font = weight + ' ' + s + 'px ' + FONT; s--; } while (g.measureText(t).width > cell - 12 && s > 10);
-          g.fillText(t, px + (off + i) * pitch + cell / 2, py + rw * pitch + cell / 2 + dy);
+          // D3: never under the floor (FLOOR_WORD 20 px for a word, FLOOR_NOTE 16 px for a note); a word still too wide is narrowed, not shrunk
+          var s = sz, floor = weight === '400' ? FLOOR_NOTE : Math.min(sz, FLOOR_WORD); do { g.font = weight + ' ' + s + 'px ' + FONT; s--; } while (g.measureText(t).width > cell - 12 && s > floor);
+          g.fillText(t, px + (off + i) * pitch + cell / 2, py + rw * pitch + cell / 2 + dy, cell - 8);
         });
         g.globalAlpha = 1;
       };
       var sub = parts.sub || [];
-      if (h === 1) { row(parts.main, 0, '600', Math.min(size || 24, 24), 1, sub.length ? -11 : 0); if (sub.length) row(sub, 0, '400', 14, .85, 15); }
+      if (h === 1) { row(parts.main, 0, '600', Math.min(size || 24, 24), 1, sub.length ? -12 : 0); if (sub.length) row(sub, 0, '400', FLOOR_NOTE, .85, 16); }
       else { row(parts.main, rowMain, '600', Math.min(size || 28, 28), 1, 0); if (sub.length) row(sub, rowMain + 1, '400', 18, .85, 0); }
     };
   }
@@ -184,6 +191,9 @@ var KEYART = (function () {
     x.fillStyle = bg; x.fillRect(px, py, pw, ph);
     if (r.style === 'label') { x.fillStyle = C.gold; x.fillRect(px, py + ph - 4, pw, 2); }
     if (r.strip) { x.fillStyle = r.strip; x.fillRect(px, py, 6, ph); }
+    // D3: the toggle look's second cue: a lit dot top-right when ON, a thin outline when OFF (deck.md rule 8; colour is never the only cue)
+    if (r.style === 'on' && !pressed) { x.fillStyle = C.goldInk; circle(x, px + pw - 12, py + 12, 6); x.fill(); }
+    if (r.style === 'off' && !pressed) { x.strokeStyle = C.edge; x.lineWidth = 2; x.strokeRect(px + 1, py + 1, pw - 2, ph - 2); }
     if (r.paint) { r.paint(x, px, py, pw, ph, bg, fg); return; }                   // the screen draws this one itself
     if (r.w > 1) {
       // several keys wide: one run of words per key, never across a gap (W3-4: every screen, not only RACES)
@@ -194,9 +204,9 @@ var KEYART = (function () {
         var all = mr.concat(sr), off = Math.floor((r.w - all.length) / 2), cell = pitch - 6;
         x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = fg;
         all.forEach(function (t, i) {
-          var small = i >= mr.length, s = small ? 15 : Math.min(r.size || 24, 24);
-          do { x.font = (small ? '400 ' : '600 ') + s + 'px ' + FONT; s--; } while (x.measureText(t).width > cell - 12 && s > 10);
-          x.globalAlpha = small ? .85 : 1; x.fillText(t, px + (off + i) * pitch + cell / 2, py + cell / 2);
+          var small = i >= mr.length, s = small ? FLOOR_NOTE : Math.min(r.size || 24, 24), floor = small ? FLOOR_NOTE : Math.min(s, FLOOR_WORD);
+          do { x.font = (small ? '400 ' : '600 ') + s + 'px ' + FONT; s--; } while (x.measureText(t).width > cell - 12 && s > floor);
+          x.globalAlpha = small ? .85 : 1; x.fillText(t, px + (off + i) * pitch + cell / 2, py + cell / 2, cell - 8);
         });
         x.globalAlpha = 1;
         return;
@@ -209,10 +219,13 @@ var KEYART = (function () {
     var lh, sh, y, i, lines, subLines;
     if (r.wrap) {
       // text over up to r.wrap lines (long car and track names), the small line under it
-      var size = r.size || (big ? 22 : 17);
-      for (;;) { x.font = '600 ' + size + 'px ' + FONT; lines = r.single ? [main] : textLines(x, main, pw - 12); if ((lines.length <= r.wrap && lines.every(function (l) { return x.measureText(l).width <= pw - 8; })) || size <= 9) break; size--; }
-      var subSize = big ? 15 : 12; subLines = [];
-      if (sub) for (;;) { x.font = '400 ' + subSize + 'px ' + FONT; subLines = r.single ? [sub] : textLines(x, sub, pw - 8); if ((subLines.length <= 2 && subLines.every(function (l) { return x.measureText(l).width <= pw - 6; })) || subSize <= 9) break; subSize--; }
+      // D3: shrinks to the floor (20 px words, 16 px notes) and no further; lines past the limit join the last line, which is narrowed
+      var size = Math.max(r.size || (big ? 22 : 20), FLOOR_WORD), keep = function (a, n) { return a.length <= n ? a : a.slice(0, n - 1).concat([a.slice(n - 1).join(' ')]); };
+      for (;;) { x.font = '600 ' + size + 'px ' + FONT; lines = r.single ? [main] : textLines(x, main, pw - 12); if ((lines.length <= r.wrap && lines.every(function (l) { return x.measureText(l).width <= pw - 8; })) || size <= FLOOR_WORD) break; size--; }
+      lines = keep(lines, r.wrap);
+      var subSize = big ? 18 : FLOOR_NOTE; subLines = [];
+      if (sub) for (;;) { x.font = '400 ' + subSize + 'px ' + FONT; subLines = r.single ? [sub] : textLines(x, sub, pw - 8); if ((subLines.length <= 2 && subLines.every(function (l) { return x.measureText(l).width <= pw - 6; })) || subSize <= FLOOR_NOTE) break; subSize--; }
+      subLines = keep(subLines, lines.length > 1 ? 1 : 2);   // two lines of words leave room for one line of note
       lh = size * 1.12; sh = subSize * 1.15;
       var total = lines.length * lh + (sub ? 4 + subLines.length * sh : 0);
       y = cy - total / 2 + lh / 2;
@@ -220,10 +233,10 @@ var KEYART = (function () {
       for (i = 0; i < lines.length; i++) { x.fillText(lines[i], cx, y, pw - 8); y += lh; }
       if (sub) { x.globalAlpha = .85; x.font = '400 ' + subSize + 'px ' + FONT; y += 4 - lh / 2 + sh / 2; for (i = 0; i < subLines.length; i++) { x.fillText(subLines[i], cx, y, pw - 6); y += sh; } x.globalAlpha = 1; }
     } else {
-      var fit = function (text, sz, weight, maxW) { var s2 = sz; do { x.font = weight + ' ' + s2 + 'px ' + FONT; s2--; } while (x.measureText(text).width > maxW && s2 > 9); };
-      fit(main, r.size || (big ? 30 : 19), '600', pw - 10);
-      x.fillText(main, cx, sub ? cy - (big ? 14 : 10) : cy);
-      if (sub) { x.globalAlpha = .85; fit(sub, big ? 15 : 12, '400', pw - 8); x.fillText(sub, cx, cy + (big ? 20 : 14)); x.globalAlpha = 1; }
+      var fit = function (text, sz, weight, maxW, floor) { var s2 = sz; do { x.font = weight + ' ' + s2 + 'px ' + FONT; s2--; } while (x.measureText(text).width > maxW && s2 > floor); };
+      fit(main, r.size || (big ? 30 : 20), '600', pw - 10, Math.min(r.size || FLOOR_WORD, FLOOR_WORD));
+      x.fillText(main, cx, sub ? cy - (big ? 14 : 11) : cy, pw - 8);
+      if (sub) { x.globalAlpha = .85; fit(sub, big ? 18 : FLOOR_NOTE, '400', pw - 8, FLOOR_NOTE); x.fillText(sub, cx, cy + (big ? 20 : 16), pw - 6); x.globalAlpha = 1; }
     }
   }
 
