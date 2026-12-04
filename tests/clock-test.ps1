@@ -73,16 +73,18 @@ try {
   ok 'hour hand is not at 124 deg' ((Cdp-Eval '__is(124.25, 120, "--ink")') -eq $false)
   ok 'minute hand at 51 deg (warm white at 220 px out)' ((Cdp-Eval '__is(51, 220, "--ink")') -eq $true)
   ok 'minute hand is not at 231 deg' ((Cdp-Eval '__is(231, 220, "--ink")') -eq $false)
-  ok 'seconds hand at 180 deg (gold at 250 px out)' ((Cdp-Eval '__is(180, 250, "--gold")') -eq $true)
-  ok 'seconds hand is not at 90 deg' ((Cdp-Eval '__is(90, 250, "--gold")') -eq $false)
-  ok 'seconds hand has a tail with a counterweight wider than the needle (gold 4 px off the axis at 74 px)' ((Cdp-Eval '__is(3, 74, "--gold") && __is(-3, 74, "--gold") && !__is(3, 250, "--gold")') -eq $true)
-  ok 'the tail ends after the counterweight (not gold at 0 deg, 104 px)' ((Cdp-Eval '__is(0, 104, "--gold")') -eq $false)
+  # P2 (findings-live-2 item 19): the seconds hand and hub are --ink-2 (gold on HOME is the ring, the door and the one button)
+  ok 'seconds hand at 180 deg (--ink-2 at 250 px out, not gold)' ((Cdp-Eval '__is(180, 250, "--ink-2") && !__is(180, 250, "--gold")') -eq $true)
+  ok 'seconds hand is not at 90 deg' ((Cdp-Eval '__is(90, 250, "--ink-2")') -eq $false)
+  ok 'seconds hand has a tail with a counterweight wider than the needle (--ink-2 4 px off the axis at 74 px)' ((Cdp-Eval '__is(3, 74, "--ink-2") && __is(-3, 74, "--ink-2") && !__is(3, 250, "--ink-2")') -eq $true)
+  ok 'the tail ends after the counterweight (not --ink-2 at 0 deg, 104 px)' ((Cdp-Eval '__is(0, 104, "--ink-2")') -eq $false)
+  ok 'P2: the hub is --ink-2, not gold (6 px off the centre)' ((Cdp-Eval '__is(45, 6, "--ink-2") && !__is(45, 6, "--gold")') -eq $true)
   ok 'warm-white indices (12, 3, 9, 1 and 5 o''clock at 300 px; 6 is under the seconds hand)' ((Cdp-Json '[0, 90, 270, 30, 150].map(function (a) { return __is(a === 0 ? 2 : a, 300, "--ink") || __is(a === 0 ? -2 : a, 300, "--ink"); })') -notcontains $false)
   ok 'the quarters are longer (ink at 3 o''clock 260 px, none at 1 o''clock 260 px)' ((Cdp-Eval '__is(90, 260, "--ink") && !__is(30, 260, "--ink")') -eq $true)
   Shot '1008'
   Shot-Dial 'dial'
   $null = Cdp-Eval '__at(10, 8, 30, 500); 1'; Start-Sleep -Milliseconds 200
-  ok 'the seconds hand sweeps: at 10:08:30.5 it is at 183 deg, not 180' ((Cdp-Eval '__is(183, 250, "--gold") && !__is(180, 290, "--gold")') -eq $true)
+  ok 'the seconds hand sweeps: at 10:08:30.5 it is at 183 deg, not 180' ((Cdp-Eval '__is(183, 250, "--ink-2") && !__is(180, 290, "--ink-2")') -eq $true)
 
   Section '2. the ring and the readout'
   $null = Cdp-Eval '__at(10, 8, 30); Clock.set({ ring: 0 }); 1'; Start-Sleep -Milliseconds 150
@@ -94,6 +96,16 @@ try {
   $null = Cdp-Eval 'Clock.set({ ring: 1 }); 1'; Start-Sleep -Milliseconds 150
   ok 'ring 1: gold all round (at 3 and at 9)' ((Cdp-Eval '__is(90, 352, "--gold") && __is(270, 352, "--gold")') -eq $true)
   Shot 'ring-full'
+  # P2 (findings-live-2 item 19): with a target the arc runs from the minute hand to the start minute and shrinks as the hand arrives
+  $null = Cdp-Eval '__at(21, 0, 0); Clock.set({ ring: 0.5, target: new Date(2026, 10, 14, 21, 15, 0).getTime() }); 1'; Start-Sleep -Milliseconds 150
+  ok 'P2 21:00, start 21:15: gold from 12 to 3 (at 45 deg), none past the start minute (135 deg) or behind the hand (315 deg)' ((Cdp-Eval '__is(45, 352, "--gold") && !__is(135, 352, "--gold") && !__is(315, 352, "--gold")') -eq $true)
+  ok 'P2 the arc''s angles: the minute hand (12) to the start minute (3)' ((Cdp-Eval 'var a = Clock.current.arc; !!a && Math.abs(a[0] + Math.PI / 2) < 0.01 && Math.abs(a[1]) < 0.01') -eq $true)
+  Shot 'ring-target-15'
+  $null = Cdp-Eval '__at(21, 10, 0); Clock.set({ ring: 0.9 }); 1'; Start-Sleep -Milliseconds 150
+  ok 'P2 21:10: the arc starts at the minute hand (60 deg) and still ends at 3; nothing at 30 deg behind the hand' ((Cdp-Eval '__is(75, 352, "--gold") && !__is(30, 352, "--gold") && !__is(120, 352, "--gold")') -eq $true)
+  $null = Cdp-Eval '__at(21, 15, 0); Clock.set({ ring: 1 }); 1'; Start-Sleep -Milliseconds 150
+  ok 'P2 at the start minute the arc is gone (nothing gold on the ring)' ((Cdp-Eval '!__is(90, 352, "--gold") && !__is(45, 352, "--gold") && Clock.current.arc === null') -eq $true)
+  $null = Cdp-Eval 'Clock.set({ target: null }); 1'
   $null = Cdp-Eval 'Clock.set({ ring: null }); 1'; Start-Sleep -Milliseconds 150
   ok 'ring null: nothing outside the bezel' ((Cdp-Eval '__px(90, 352)[3] === 0 && __px(270, 352)[3] === 0') -eq $true)
   $before = Cdp-Eval '__light()'

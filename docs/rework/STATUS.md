@@ -334,3 +334,17 @@ marks, gap trend and CATCH; race-page 358/0, map 127/0, racelive 57/0). Its serv
 on the deployed main: commentary 142/4 and replay 156/32 are test drift from D3/D4's add-on screens (a Sonnet fixer started
 22:10), keys 114/0; the rest still running. Pace from here (the meter at 26 % of the week after 16 points tonight): one wave of
 two or three builders every few hours, Sonnet where the card is mechanical.
+
+22:20 P2 merged (2c3211c: DNF · LAP 1 for abandoned restarts, 14 MIN, MY RACES without blips, NOT CLEAN laps, PROGRESS fixed
+(the page sent the car id where review.cs wanted the name), REVIEW's top line, RIG inside the margin, Fmt.lap = Fmt.time, one
+date form, the thumbnails' scrim, no reel under 30 s, the ring to the start minute, RIG's labels, the header rule, the corner
+mark; the guide's RACES paragraph). Wave 4 is on main; its tests run there now; the deploy of R7's and P2's server parts follows
+the live batch. Left from findings-live-2: item 23's map half (the corner ring in lib/map.js), to the next race card.
+
+22:20 WAVE 4 DEPLOYED: dash\build.ps1 22:19:39 (R7's racelive recent laps, trend, pit call and stop marks; P2's fastest beside
+best, the 30 s reel floor, °F in review.cs; health all ok). Live pictures 22:20 (docs/rework/1000x/live-home/-review-2026-12-03-
+2220.png). The second live batch on the wave-3 deploy: keys 114/0, deck-hung 22/0, deck-render 21/0, deck-speed 11/0, doctor
+10/0, units 4/0, friends-live 22/0 (its live Test Drive part pending: Peter was back at the PC at 22:14), commentary 142/4 and
+replay 156/32 (drift from the new add-on screens, with the fixer), mydrive 46/8 (the AI RACE screen's search and pick: the fixer
+looks whether it is drift or a real bug before Peter meets it), phone 266/1 (F2's sound commands, drift). Finder pass 3 started
+22:20 on the deployed product.

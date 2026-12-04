@@ -22,14 +22,21 @@ let Clock = null;                          // W3-2's clock (app/lib/clock.js), l
 
 // ---------------------------------------------------------------- pure helpers (tests import them)
 const HERO_S = 3600;                        // H2: within the hour the left hero is the countdown (GREEN FLAG IN 4:55)
-// the next race's countdown: the hero value within the hour (55:00, 4:55: minutes and seconds, cut), the gold ring over the last
-// 30 minutes (0 at 30 min, 1 at the start). The clock has no readout any more (critique-pages 1.2 / 1.3).
+// the next race's countdown: the hero value within the hour, the gold ring over the last 30 minutes (0 at 30 min, 1 at the start).
+// P2 (findings-live-2 item 3): "14:17" at 96 px beside a clock face read as a time of day, so above ten minutes the hero is whole
+// minutes with a unit (hero "14", unit "MIN", cut: 14:59 is 14) and only the last ten minutes count in seconds ("4:55", no unit).
+// The clock has no readout (critique-pages 1.2 / 1.3); its ring runs from the minute hand to the start minute (lib/clock.js).
+const MIN_S = 600, MIN_MS = 60000;
 export function countdown(startMs, nowMs) {
-  if (!num(startMs) || !num(nowMs)) return { secs: null, hero: null, ring: null };
+  if (!num(startMs) || !num(nowMs)) return { secs: null, hero: null, unit: '', ring: null };
   const secs = Math.floor((startMs - nowMs) / 1000);
-  if (secs <= 0 || secs > HERO_S) return { secs: secs, hero: null, ring: null };
-  return { secs: secs, hero: window.Fmt.clock(secs), ring: secs <= 1800 ? 1 - secs / 1800 : null };     // F1's clock: 55:00, 4:55, cut
+  if (secs <= 0 || secs > HERO_S) return { secs: secs, hero: null, unit: '', ring: null };
+  const big = secs > MIN_S;
+  return { secs: secs, hero: big ? String(Math.floor(secs * 1000 / MIN_MS)) : window.Fmt.clock(secs), unit: big ? 'MIN' : '',     // F1's clock: 4:55, cut
+    ring: secs <= 1800 ? 1 - secs / 1800 : null };
 }
+// the hero's markup: the number, and its unit (MIN, 36 px caps --ink-3) beside it
+const heroHtml = cd => esc(cd.hero) + (cd.unit ? '<span class="u">' + esc(cd.unit) + '</span>' : '');
 // local wall time and day: 18:15 / Today, Tomorrow, Sat 15 Nov (Fmt's one clock: the PC's zone)
 export function localTime(ms) { return window.Fmt.timeOfDay(ms); }
 export function localDay(ms, nowMs) {
@@ -236,13 +243,13 @@ const H = {
       if (big) {
         const car = F.carShort(r.car), withCar = car && name(r).toLowerCase().indexOf(car.toLowerCase()) < 0;
         return '<div class="' + cls + '" data-t="' + t + '">' +
-          (cd.hero != null ? '<div class="t v">' + esc(cd.hero) + '</div><div class="when">' + esc(day(t) + ' ' + localTime(t)) + '</div>' : '<div class="t">' + esc(localTime(t)) + '</div>') +
+          (cd.hero != null ? '<div class="t v" data-v="' + esc(cd.hero + cd.unit) + '">' + heroHtml(cd) + '</div><div class="when">' + esc(F.whenShort(t, now)) + '</div>' : '<div class="t">' + esc(localTime(t)) + '</div>') +
           '<div class="s">' + esc(name(r)) + '</div>' +
           '<div class="d">' + esc(F.trackShort(r.track)) + (withCar ? DOT + esc(car) : '') + '</div>' +
           H.pbLine(bestHere(H.home && H.home.pbs, r.car, r.track, r.layout)) + '</div>';
       }
       // the same series at the same track as the hero: only when (SAT 18:15)
-      if (up && key(r) === key(up)) return '<div class="' + cls + ' rep" data-t="' + t + '"><div class="t">' + esc(day(t) + ' ' + localTime(t)) + '</div></div>';
+      if (up && key(r) === key(up)) return '<div class="' + cls + ' rep" data-t="' + t + '"><div class="t">' + esc(F.whenShort(t, now)) + '</div></div>';
       // a smaller row on another day says which day ("Tomorrow · Road Atlanta"): a bare 19:15 would read as today
       return '<div class="' + cls + '" data-t="' + t + '"><div class="t">' + esc(localTime(t)) + DOT + esc(r.tiny || name(r)) + '</div>' +
         '<div class="d">' + (localDay(t, now) !== 'Today' ? esc(localDay(t, now)) + DOT : '') + esc(F.trackShort(r.track)) + '</div></div>';
@@ -261,6 +268,7 @@ const H = {
   afterDrive() {
     const r = H.lib && H.lib.races && H.lib.races[0];
     if (!r || r.id !== mem.newestId || !mem.newestAt || H.ctx.driving() || H.rig().driving) return null;
+    if (!H.counts(r)) return null;          // P2: an abandoned restart or a 0-lap blip gets no card either
     return H.now() - Math.max(mem.driveEnd, mem.newestAt) < AFTER_MS ? r : null;
   },
   drawMine() {
@@ -269,19 +277,27 @@ const H = {
     const a = H.afterDrive();
     if (a) { card.innerHTML = H.tile(a); card.hidden = false; }
     else { card.hidden = true; card.innerHTML = ''; }
-    const list = a ? races.slice(1, 3) : races.slice(0, 3);       // the card is the newest drive: not twice
+    // P2 (findings-live-2 items 1 and 4): races that were raced and sessions with a lap; an abandoned restart (Fmt.abandoned: one lap,
+    // no lap time, filed last) and a 0-lap blip are not his races. RACES keeps them under ALL.
+    const mine = races.filter(r => H.counts(r));
+    const list = (a ? mine.filter(r => r !== a) : mine).slice(0, a ? 2 : 3);       // the card is the newest drive: not twice
     // H2 (critique-pages 1.4, 1.5): each row is the button that opens REVIEW for that race; the result leads (P8 /12 ▲4), the short
     // track and the time under it (three rows at one track differ by their time, not their name). No LAST RACE button.
-    if (!races.length) box.innerHTML = '<div class="none">No drives yet</div>';
+    if (!mine.length) box.innerHTML = '<div class="none">No drives yet</div>';
     else box.innerHTML = list.map(r => {
-      // a race whose result is not known yet says RACE (a lone "P–" reads as a fault)
+      // a race whose result is not known yet says RACE (a lone "P–" reads as a fault); a practice PRACTICE 56 px + 14 LAPS 36 px
       const head = r.isRace && r.finish > 0 ? H.resultHtml(r, ['pos', 'of', 'up', 'down', 'same'])
-        : '<b class="kind">' + esc(r.isRace ? 'Race' : F.sessionName(r.type)) + '</b>' + (r.isRace ? '' : '<span class="of laps">' + (r.laps || 0) + ' laps</span>');
-      const d = localDay(r.startMs, now), when = (d === 'Today' ? '' : d.split(' ')[0] + ' ') + localTime(r.startMs);
+        : '<b class="kind' + (r.isRace ? '' : ' pq') + '">' + esc(r.isRace ? 'Race' : F.sessionName(r.type)) + '</b>' + (r.isRace ? '' : '<span class="of laps">' + (r.laps || 0) + ((r.laps || 0) === 1 ? ' lap' : ' laps') + '</span>');
+      // P2 (item 16): the one short form, TODAY 20:54 / YESTERDAY 22:50 / SAT 5 DEC 18:15; no orphan separator when a part is missing
+      // (the time is its own label span: "Lime Rock" and "THU 12 NOV 05:00" are two labels, not one six-word line)
+      const tr = F.trackShort(r.track), wh = F.whenShort(r.startMs, now), when = wh && wh !== F.none ? '<span class="wh">' + esc(wh) + '</span>' : '';
+      const detail = tr && when ? esc(tr) + DOT + when : tr ? esc(tr) : when;
       return '<button type="button" class="mr" data-id="' + esc(r.id) + '" data-at="' + (+r.startMs || 0) + '"><span class="res">' + head + '</span>' +
-        '<span class="d">' + esc(F.trackShort(r.track)) + DOT + esc(when) + '</span></button>';
+        '<span class="d">' + detail + '</span></button>';
     }).join('');
   },
+  // a drive MY RACES lists: a race he raced (not an abandoned restart) or a session with at least one lap (P2 items 1 and 4)
+  counts(r) { const F = H.ctx.Fmt; return !!r && (r.isRace ? !(F.abandoned && F.abandoned(r)) : (r.laps || 0) >= 1); },
   // the one result line (Fmt.result, decision 12) as spans with HOME's classes; kinds: only those listed
   resultHtml(r, kinds) {
     return H.ctx.Fmt.result(r).filter(p => !kinds || kinds.indexOf(p.k.split(' ')[0]) >= 0)
@@ -457,14 +473,15 @@ const H = {
     if (!H.el) return;
     const now = H.now(), up = H.upcoming(), cd = H.rig().sessionOn ? countdown(NaN, now) : countdown(up ? Date.parse(up.t) : NaN, now);
     const ring = cd.ring == null ? null : Math.round(cd.ring * 1000) / 1000;
-    if (Clock && Clock.set && ring !== H.shownRing) { H.shownRing = ring; Clock.set({ ring: ring, readout: null }); }
+    // P2 (item 19): the clock draws the ring from its minute hand to the start minute (target), shrinking as the hand arrives
+    if (Clock && Clock.set && ring !== H.shownRing) { H.shownRing = ring; Clock.set({ ring: ring, target: ring == null || !up ? null : Date.parse(up.t), readout: null }); }
     const box = H.$('.now .rows');
     if (box && box.querySelector('[data-t]')) {
       const big = box.querySelector('.nx.big'), want = up ? String(Date.parse(up.t)) : '';
       const stale = (big ? big.dataset.t : '') !== want || (cd.hero != null) !== H.shownHero ||
         [...box.querySelectorAll('.nx')].some(x => !x.classList.contains('past') && +x.dataset.t <= now);
       if (stale) H.drawNow();
-      else if (cd.hero != null) { const v = box.querySelector('.nx.big .v'); if (v && v.textContent !== cd.hero) v.textContent = cd.hero; }
+      else if (cd.hero != null) { const v = box.querySelector('.nx.big .v'); if (v && v.dataset.v !== cd.hero + cd.unit) { v.dataset.v = cd.hero + cd.unit; v.innerHTML = heroHtml(cd); } }
     }
     // the shown race has started and nothing else is known: ask /official again (its 60 s cache keeps this to one a minute at most)
     if (H.off && H.off.loaded && !up && H.races().length && now - H.offAsked > 60000) H.loadOfficial();

@@ -181,11 +181,12 @@ window.__run = async () => {
   ok('2. 12 Nov: AVG FPS 114 and LOW FPS 24 (both whole numbers)', txt('.rg-last .avg b') === '114' && txt('.rg-last .avg span') === 'AVG FPS' && txt('.rg-last .low b') === '24' && txt('.rg-last .low span') === 'LOW FPS', txt('.rg-last'));
   ok('2. 12 Nov: the verdict as a label "FROZE 4 S" in red, then "LAP 9 · START/FINISH"; no cause line (none recorded)', txt('.rg-last .verdict .word') === 'FROZE 4 S' && getComputedStyle(q('.rg-last .verdict .word')).color === RED && txt('.rg-last .verdict .detail') === 'LAP 9 · START/FINISH' && !q('.rg-last .cause'), txt('.rg-last .verdict'));
   ok('2. 12 Nov: the verdict once on the page, no sentence', (txt('.rig').match(/FROZE/g) || []).length === 1 && !/thing to look at|the picture froze|Worst second|Average fps/.test(txt('.rig')));
-  ok('2. 12 Nov: the short track and day beside LAST RACE', q('.rg-last .k').firstChild.textContent === 'LAST RACE' && txt('.rg-last .k .where') === 'ROAD ATLANTA · 12 NOV', txt('.rg-last .k'));
+  ok('2. 12 Nov: the short track and when beside LAST RACE (P2 item 16: Fmt.whenShort, THU 12 NOV with its time)', q('.rg-last .k').firstChild.textContent === 'LAST RACE' && /^ROAD ATLANTA · (THU 12 NOV|WED 11 NOV|FRI 13 NOV) \d\d:\d\d$/.test(txt('.rg-last .k .where')), txt('.rg-last .k'));
   ok('2. PC DETAIL is LAST RACE\'s own action, right under it (no MORE at the page foot)', !!q('.rg-last .foot .btn.more') && txt('.rg-last .btn.more') === 'PC DETAIL' && q('.rg-last .btn.more').getBoundingClientRect().top - q('.rg-last .verdict').getBoundingClientRect().bottom < 60 && !/\bMORE\b/.test(txt('.rig')), txt('.rg-last'));
   ok('2. at mount: /perf and /api/library, once each', window.__req.slice().sort().join() === '/api/library,/perf', window.__req.join(' '));
   window.__req.length = 0; window.__setup.perf = 'perf-smooth'; window.__emit('list:perf'); await sleep(150);
   ok('2. the perf list changed: /perf asked again; the smooth race: LOW 71, "SMOOTH" green, "GPU 50%  CPU 37%"', window.__req.join() === '/perf' && txt('.rg-last .low b') === '71' && txt('.rg-last .verdict .word') === 'SMOOTH' && getComputedStyle(q('.rg-last .verdict .word')).color === GREEN && q('.rg-last .verdict .detail').textContent === 'GPU 50%  CPU 37%', txt('.rg-last'));
+  ok('2. P2 (item 20) SMOOTH is a 24 px caps label beside GPU / CPU, not a 36 px headline', getComputedStyle(q('.rg-last .verdict .word')).fontSize === '24px' && getComputedStyle(q('.rg-last .verdict .word')).textTransform === 'uppercase' && Math.abs(q('.rg-last .verdict .word').getBoundingClientRect().top - q('.rg-last .verdict .detail').getBoundingClientRect().top) < 12, getComputedStyle(q('.rg-last .verdict .word')).fontSize);
   look('smooth race', false);
   await use('ready', 'perf-processing');
   ok('2. "still being processed": "READING", no numbers, no older verdict', txt('.rg-last .line') === 'READING' && !q('.rg-last .nums') && !/processed/.test(txt('.rig')), txt('.rg-last'));
@@ -194,7 +195,8 @@ window.__run = async () => {
 
   // ---------------- 3. NIGHT CHECK and QUIET PC ----------------
   await use('quiet-on');
-  ok('3. night check ok: "NIGHT CHECK" + "03:00 · OK" in green (no sentence)', txt('.rg-night .k') === 'NIGHT CHECK' && txt('.rg-night .val') === '03:00 · OK' && getComputedStyle(q('.rg-night .val')).color === GREEN && !/Rig check|all good/.test(txt('.rig')), txt('.rg-night'));
+  ok('3. night check ok: "NIGHT CHECK" + "03:00 · OK" in green (no sentence)', txt('.rg-night .k') === 'NIGHT CHECK' && txt('.rg-night .val') === '03:00 · OK' && getComputedStyle(q('.rg-night .w')).color === GREEN && !/Rig check|all good/.test(txt('.rig')), txt('.rg-night'));
+  ok('3. P2 (item 20) 03:00 in --ink, only OK in --gain, and no dot', getComputedStyle(q('.rg-night .tm')).color === INK && getComputedStyle(q('.rg-night .w')).color === GREEN && !q('.rg-night .dot'), q('.rg-night').innerHTML);
   ok('3. quiet on: "QUIET PC ● ON" and four items with green dots, no words', txt('.rg-quiet .qhead .k') === 'QUIET PC' && txt('.rg-quiet .qhead .val') === 'ON' && getComputedStyle(q('.rg-quiet .qhead .dot')).backgroundColor === GREEN && qa('.rg-quiet .it').length === 4 && qa('.rg-quiet .it .dot').every(d => getComputedStyle(d).backgroundColor === GREEN) && qa('.rg-quiet em').length === 0, txt('.rg-quiet'));
   ok('3. quiet on: the items read "WINDOWS UPDATE | SEARCH INDEXING | ONEDRIVE | SIM PRIORITY"', qa('.rg-quiet .it').map(txt).join(' | ') === 'WINDOWS UPDATE | SEARCH INDEXING | ONEDRIVE | SIM PRIORITY', qa('.rg-quiet .it').map(txt).join(' | '));
   ok('3. Quiet PC is a status, never a switch (irdash switches it by itself)', !q('.rg-quiet button') && !q('.rg-quiet .sw'));
@@ -204,9 +206,9 @@ window.__run = async () => {
   await use('quiet-off');
   ok('3. quiet setup:false: nothing at all (no "not set up" note)', q('.rg-quiet').hidden && !/not set up/i.test(txt('.rig')));
   await use('night-fixed');
-  ok('3. night check found 2 and fixed 2: "03:00 · 2 FIXED" in amber, the names "STREAM DECK · SPOTTER"', txt('.rg-night .val') === '03:00 · 2 FIXED' && getComputedStyle(q('.rg-night .val')).color === AMBER && txt('.rg-night .names') === 'STREAM DECK · SPOTTER', txt('.rg-night'));
+  ok('3. night check found 2 and fixed 2: "03:00 · 2 FIXED" in amber, the names "STREAM DECK · SPOTTER"', txt('.rg-night .val') === '03:00 · 2 FIXED' && getComputedStyle(q('.rg-night .w')).color === AMBER && getComputedStyle(q('.rg-night .tm')).color === INK && txt('.rg-night .names') === 'STREAM DECK · SPOTTER', txt('.rg-night'));
   await use('night-found');
-  ok('3. night check found 1 it could not fix: "03:00 · 1 FOUND" in red, "DISK"', txt('.rg-night .val') === '03:00 · 1 FOUND' && getComputedStyle(q('.rg-night .val')).color === RED && txt('.rg-night .names') === 'DISK', txt('.rg-night'));
+  ok('3. night check found 1 it could not fix: "03:00 · 1 FOUND" in red, "DISK"', txt('.rg-night .val') === '03:00 · 1 FOUND' && getComputedStyle(q('.rg-night .w')).color === RED && txt('.rg-night .names') === 'DISK', txt('.rg-night'));
   await use('night-old');
   ok('3. an older irdash (the line only): "03:00 · SKIPPED" read from it', txt('.rg-night .val') === '03:00 · SKIPPED', txt('.rg-night'));
 
@@ -251,12 +253,19 @@ window.__run = async () => {
   await use('ready');
   const sOn = () => seg('sound', 'ON'), sOff = () => seg('sound', 'OFF');
   ok('5. START-UP SOUND: a switch, ON lit (ink), OFF not', sOn().classList.contains('on') && getComputedStyle(sOn()).backgroundColor === INK && !sOff().classList.contains('on') && sOn().getAttribute('aria-checked') === 'true');
-  ok('5. MIC: the device name, then "DEFAULT" as a grey label (no dot), NEXT MIC beside it', txt(setRow('mic').querySelector('.mic')) === 'Headset (Arctis 7P+)' && txt(setRow('mic').querySelector('.tag')) === 'DEFAULT' && !setRow('mic').querySelector('.dot') && txt(setRow('mic').querySelector('.btn')) === 'NEXT MIC', txt(setRow('mic')));
+  ok('5. MIC: the device name (P2: short, Arctis 7P+), then "DEFAULT" as a grey label (no dot), NEXT MIC beside it', txt(setRow('mic').querySelector('.mic')) === 'Arctis 7P+' && txt(setRow('mic').querySelector('.tag')) === 'DEFAULT' && !setRow('mic').querySelector('.dot') && txt(setRow('mic').querySelector('.btn')) === 'NEXT MIC', txt(setRow('mic')));
   sOff().click(); await sleep(150);
   ok('5. OFF: /api/do?c=startupsound&a=off once; read back: OFF lit, no sentence', doReq().join() === '/api/do?c=startupsound&a=off' && sOff().classList.contains('on') && !sOn().classList.contains('on') && !/Start-up sound off/.test(txt('.rig')), doReq().join(' ') + ' / ' + txt(setRow('sound')));
   const next = async () => { setRow('mic').querySelector('.btn').click(); await sleep(150); return txt(setRow('mic').querySelector('.mic')) + (setRow('mic').querySelector('.tag') ? ' ' + txt(setRow('mic').querySelector('.tag')) : ''); };
   const m1 = await next(), m2 = await next(), m3 = await next();
-  ok('5. NEXT MIC: Headset, then the Realtek mic, then round to Windows\' default', m1 === 'Headset (Arctis 7P+)' && m2 === 'Microphone (Realtek USB2.0 Audio)' && m3 === 'Headset (Arctis 7P+) DEFAULT', [m1, m2, m3].join(' | '));
+  ok('5. NEXT MIC: Headset, then the Realtek mic, then round to Windows\' default (P2: short names)', m1 === 'Arctis 7P+' && m2 === 'Realtek USB2.0 Audio' && m3 === 'Arctis 7P+ DEFAULT', [m1, m2, m3].join(' | '));
+  // P2 (findings-live-2 item 10): a long Windows name is shortened to 24 characters; the right column stays inside the 64 px margin
+  window.__push({ settings: Object.assign({}, window.__server.settings, { mic: 'Headset (Peter\'s AirPods Max Hands-Free)', mics: [{ name: 'Headset (Peter\'s AirPods Max Hands-Free)', default: false }] }) }); await sleep(80);
+  ok('5. P2 a long mic name: "Headset (Peter\'s AirPods Max Hands-Free)" shows as AirPods Max', txt(setRow('mic').querySelector('.mic')) === 'AirPods Max', txt(setRow('mic')));
+  const shorts = ['Microphone (Realtek(R) High Definition Audio Device With Extra Words)', 'Speakers (Steinberg UR22mkII)', 'Hands-Free', 'Headset Earphone (Logitech G PRO X Wireless Gaming Headset)'].map(M.micShort);
+  ok('5. P2 micShort: every name 24 characters at most, cut at a word, never empty (' + shorts.join(' | ') + ')', shorts.every(s => s.length > 0 && s.length <= 24 && s === s.trim()) && shorts[1] === 'Steinberg UR22mkII', shorts.join(' | '));
+  const rightEdge = Math.max(...[...document.querySelectorAll('.rig .rg-right *')].filter(vis).map(e => e.getBoundingClientRect().right));
+  ok('5. P2 the right column ends inside the margin (at most 1856 px: NEXT MIC, EMPTY TRASH and the rules)', rightEdge <= 1856 + 1 && getComputedStyle(q('.rg-main')).gridTemplateColumns.split(' ').length === 2, rightEdge + ' / ' + getComputedStyle(q('.rg-main')).gridTemplateColumns);
   ok('5. each NEXT MIC is one /api/do?c=mic&a=next', doReq().filter(u => u === '/api/do?c=mic&a=next').length === 3, doReq().join(' '));
   window.__push({ settings: Object.assign({}, window.__server.settings, { mic: 'Old USB mic' }) }); await sleep(50);
   ok('5. a chosen mic that is not plugged in says so in red', txt(setRow('mic').querySelector('.mic')) === 'Old USB mic' && txt(setRow('mic').querySelector('.tag.bad')) === 'NOT PLUGGED IN', txt(setRow('mic')));

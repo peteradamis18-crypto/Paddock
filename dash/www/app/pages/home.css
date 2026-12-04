@@ -24,6 +24,9 @@
 .home .nx.big .t { font-size: var(--t-display); line-height: 1; margin-bottom: 8px; }
 /* within the hour: the countdown is the hero (600, --ink), its start time a label line under it */
 .home .nx.big.cd .v { font-weight: 600; color: var(--ink); margin-bottom: 4px; }
+/* P2 (findings-live-2 item 3): above ten minutes the hero is whole minutes, "14" with MIN beside it (36 px caps, the quietest ink),
+   so it never reads as a time of day beside the clock face */
+.home .nx.big.cd .v .u { margin-left: 16px; font-size: var(--t-read); font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; color: var(--ink-3); }
 .home .nx .when { font-size: var(--t-body); line-height: 1.3; font-weight: 600; color: var(--ink-3); letter-spacing: var(--track); text-transform: uppercase; }
 .home .nx.big.cd .when { margin-bottom: 16px; }
 /* a later start of the same series at the same track: SAT 18:15, nothing else */
@@ -43,6 +46,8 @@
 .home .mr .of, .home .mr .up, .home .mr .down, .home .mr .same { font-size: var(--t-read); line-height: 1; }
 .home .mr .of { color: var(--ink-2); margin-left: -8px; }
 .home .mr .of.laps { margin-left: 0; text-transform: uppercase; }
+/* P2 (item 4): a practice row leads with its kind as large as a P (56 px, --ink-2) and its laps at 36 px */
+.home .mr .kind.pq { font-size: var(--t-title); line-height: 1; color: var(--ink-2); }
 .home .mr .d { font-size: var(--t-body); line-height: 1.3; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* the after-drive card (ten minutes): the result tile with REVIEW */

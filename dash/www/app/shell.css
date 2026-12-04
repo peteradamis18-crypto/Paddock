@@ -7,7 +7,8 @@
 .shell-top .brand { font-size: var(--t-body); font-weight: 600; letter-spacing: .24em; text-transform: uppercase; color: var(--ink); }
 /* the separator is .sep, not .dot: a page's own .dot must never restyle the header (critique-pages 0.1) */
 .shell-top .sep { font-size: var(--t-body); color: var(--dim); }
-.shell-top .date { font-size: var(--t-body); color: var(--muted); letter-spacing: var(--track); }
+/* P2 (findings-live-2 item 16): the header's date is a label like every other date on the doors: THU 3 DEC, 600, caps, --ink-3 */
+.shell-top .date { font-size: var(--t-body); font-weight: 600; color: var(--ink-3); letter-spacing: var(--track); text-transform: uppercase; }
 .doors { margin-left: auto; display: flex; gap: 8px; }
 .door { min-height: 72px; padding: 0 24px; background: none; border: 0; border-bottom: 3px solid transparent; border-radius: 0;
   font-size: var(--t-read); font-weight: 400; letter-spacing: var(--track); text-transform: uppercase; color: var(--muted);
@@ -16,8 +17,10 @@
 .door.on { color: var(--gold); border-bottom-color: var(--gold); }
 /* no CLOSE (1000x H2, critique-pages 0.5): it did what the HOME door does; Esc and the deck's HOME key remain. The doors end at
    1872 px on every page. */
-/* under the doors: a hairline on the pages, nothing on HOME */
-body:not(.at-home) .shell-top { background: var(--bg); border-bottom: 2px solid var(--line); }
+/* under the doors: the same 2 px rule on every door, HOME too (P2, findings-live-2 item 22: the header must not change between
+   doors); HOME keeps no fill, its top is empty on purpose */
+.shell-top { border-bottom: 2px solid var(--line); }
+body:not(.at-home) .shell-top { background: var(--bg); }
 
 /* the one page. HOME gets the whole 1920 x 1080 (its zones are PLAN 4.1's screen boxes; the header floats over its empty top);
    every other page starts under the header. contain: layout makes a page's own fixed layers (a bottom bar, an open card) sit

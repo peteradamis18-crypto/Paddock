@@ -13,11 +13,9 @@
   const secMs = ms => Math.floor(ms / 1000) + '.' + pad3(ms % 1000);          // 23412 -> 23.412
   const minMs = ms => { const m = Math.floor(ms / 60000), r = ms - m * 60000; return m + ':' + pad2(Math.floor(r / 1000)) + '.' + pad3(r % 1000); };
 
-  // 93.832 -> 1:33.832 (always with minutes: 0:23.412); no lap -> none
-  function lap(s) {
-    if (!num(s) || s <= 0) return none;
-    return minMs(msOf(s));
-  }
+  // a lap: the same form as Fmt.time (P2, findings-live-2 item 14: one lap, one format everywhere): 1:33.832, under a minute
+  // 58.571 (never 0:58.571); no lap -> none. dash/src/timefmt.cs TimeFmt.Lap follows.
+  function lap(s) { return time(s); }
   // +0.123, or -0.123 with the real minus sign (U+2212); zero is plain 0.000; a minute or more +1:02.345
   function delta(s) {
     if (!num(s)) return none;
@@ -61,6 +59,20 @@
     const n = parts(now), y = parts(now - 86400000), key = q => q.day + q.month + q.year;
     const t = p.hour + ':' + p.minute;
     return key(p) === key(n) ? 'Today, ' + t : key(p) === key(y) ? 'Yesterday, ' + t : when(v);
+  }
+  // P2 (findings-live-2 item 16): the ONE short form of a drive's time, a label (caps, no comma), always with its time of day:
+  // TODAY 20:43 / YESTERDAY 22:50 / SAT 5 DEC 18:15; a day ahead TOMORROW 19:15 (nowV is only for tests)
+  function whenShort(v, nowV) {
+    const p = parts(v);
+    if (!p) return none;
+    const now = nowV == null ? Date.now() : new Date(nowV).getTime();
+    const key = q => q.day + q.month + q.year, k = key(p), t = p.hour + ':' + p.minute;
+    // whole days by the calendar (noon of the day before and after, so a clock change never moves a day)
+    const nd = new Date(now), noon = d => parts(new Date(nd.getFullYear(), nd.getMonth(), nd.getDate() + d, 12));
+    if (k === key(noon(0))) return 'TODAY ' + t;
+    if (k === key(noon(-1))) return 'YESTERDAY ' + t;
+    if (k === key(noon(1))) return 'TOMORROW ' + t;
+    return (p.weekday + ' ' + p.day + ' ' + p.month + ' ' + t).toUpperCase();
   }
   // order matters: "AI race" before "race"
   function sessionName(type) {
@@ -128,7 +140,7 @@
   // a car's status chip: PIT (in the pit lane), OUT (out-lap), TOW, OFF (off track), DC (gone); anything else none of them
   const CHIPS = { PIT: 1, OUT: 1, TOW: 1, OFF: 1, DC: 1 };
   function chip(c) { const k = String(c == null ? '' : c).toUpperCase(); return CHIPS[k] ? k : ''; }
-  const api = { none: none, lap: lap, delta: delta, dur: dur, when: when, whenRel: whenRel, timeOfDay: timeOfDay, date: date, sessionName: sessionName, size: size,
+  const api = { none: none, lap: lap, delta: delta, dur: dur, when: when, whenRel: whenRel, whenShort: whenShort, timeOfDay: timeOfDay, date: date, sessionName: sessionName, size: size,
     MINUS: MINUS, gap: gap, lapsDown: lapsDown, time: time, lapClock: lapClock, clock: clock, hms: hms, total: total, fixed: fixed, places: places, chip: chip };
   root.Fmt = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
@@ -211,4 +223,20 @@
   };
   // a series without its sponsor: "Porsche Cup by Fanatec" -> Porsche Cup
   F.seriesShort = name => String(name == null ? '' : name).replace(/\s+by\s+.+$/i, '').trim();
+})(typeof window !== 'undefined' ? window : globalThis);
+
+// ---- P2 (findings-live-2 items 1 and 7): drives with real data. An abandoned restart (the sim files him last after one lap with no
+// lap time) is not a finish: RACES shows DNF · LAP 1, HOME's MY RACES leaves it out. The lap a card shows: the best clean lap, else the
+// fastest timed one marked NOT CLEAN (a library row's optional "fastest", irdash after P2), else nothing (the page draws –).
+(function (root) {
+  const F = root.Fmt;
+  const pos = x => typeof x === 'number' && isFinite(x) && x > 0;
+  F.abandoned = r => !!r && !!r.isRace && !pos(r.best) && (r.laps || 0) <= 1;
+  // { s, t, clean } or null when nothing has a time
+  F.shownLap = r => {
+    if (!r) return null;
+    if (pos(r.best)) return { s: r.best, t: F.time(r.best), clean: true };
+    if (pos(r.fastest)) return { s: r.fastest, t: F.time(r.fastest), clean: false };
+    return null;
+  };
 })(typeof window !== 'undefined' ? window : globalThis);

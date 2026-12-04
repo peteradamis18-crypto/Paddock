@@ -24,8 +24,9 @@ namespace IRDash
         static string SecMs(long ms) { return (ms / 1000).ToString(Inv) + "." + P3(ms % 1000); }                    // 23412 -> 23.412
         static string MinMs(long ms) { long m = ms / 60000, r = ms - m * 60000; return m.ToString(Inv) + ":" + P2(r / 1000) + "." + P3(r % 1000); }
 
-        // 93.832 -> 1:33.832, always with minutes (0:23.412); no lap (0, negative, NaN) -> None. Fmt.lap
-        public static string Lap(double s) { return !Ok(s) || s <= 0 ? None : MinMs(Ms(s)); }
+        // a lap: the same form as Time (P2, findings-live-2 item 14: one lap, one format): 93.832 -> 1:33.832, 58.571 -> 58.571 (never
+        // 0:58.571); no lap (0, negative, NaN) -> None. Fmt.lap
+        public static string Lap(double s) { return Time(s); }
 
         // a lap or sector time: 1:50.819; under a minute 23.412. Fmt.time
         public static string Time(double s)
