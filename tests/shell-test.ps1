@@ -1,7 +1,7 @@
 # shell-test.ps1 - offline (W3-1): the top screen's shell (dash\www\app\index.html, shell.js, shell.css, pages\*.js) in headless Chrome
 # against the pretend irdash (tests\tools\pretend-irdash.exe) on 8341 (control 8342; never 8199, and clear of the 8297-8312 other tests use):
 #   1. the four doors mount their page, one at a time; RACES shows the W1-4 grid; Esc (also inside RIG's frame and REVIEW's clip) and
-#      CLOSE go HOME; the deck's nav push opens a page; /api/nav?to=home is sent on close; the hash follows (and leads)
+#      the HOME door go HOME (no CLOSE since 1000x H2; the doors end at 1872 px on every page); the deck's nav push opens a page; /api/nav?to=home is sent on close; the hash follows (and leads)
 #   2. offline: the banner says the exact sentence and the doors still switch; back online it clears within 5 s;
 #      kids, tow, a key message and the page's own line take the one banner in that order
 #   3. driving: rig.driving + fresh frames -> the race screen, the page unmounted (listeners counted); a replay, stale frames or
@@ -70,20 +70,20 @@ try { $pret.PriorityClass = 'BelowNormal' } catch { }
 for ($i = 0; $i -lt 40 -and -not (Get-J "http://localhost:$CTL/__stats"); $i++) { Start-Sleep -Milliseconds 150 }
 try {
   # ------------------------------------------------------------------ 1. the doors
-  Section '1. the four doors, one page at a time, Esc and CLOSE, the deck, the hash'
+  Section '1. the four doors, one page at a time, Esc and the HOME door, the deck, the hash'
   Cdp-Open "http://localhost:$PORT/app/index.html?intro=0" -Port $CDP
   ok 'the shell is up on HOME (W3-3), connected, the page drawn' (Wait-Until 'window.Shell && Shell.cur === "home" && data.online && document.getElementById("page").children.length > 0' 12)
   $null = Cdp-Eval '(() => { window.__errs = []; addEventListener("error", e => __errs.push(e.message)); addEventListener("unhandledrejection", e => __errs.push(String(e.reason))); return 1; })()'
-  $h = Cdp-Json '({ hash: location.hash, on: [...document.querySelectorAll(".door.on")].map(b => b.dataset.door).join(), close: getComputedStyle(document.getElementById("shellClose")).visibility, title: document.title, date: document.getElementById("shellDate").textContent, fs: getComputedStyle(document.querySelector(".door")).fontSize })'
-  ok "HOME: hash #/home, the HOME door gold, no CLOSE ($($h.hash) / $($h.on) / $($h.close))" ($h.hash -eq '#/home' -and $h.on -eq 'home' -and $h.close -eq 'hidden')
+  $h = Cdp-Json '({ hash: location.hash, on: [...document.querySelectorAll(".door.on")].map(b => b.dataset.door).join(), close: !!document.getElementById("shellClose") || [...document.querySelectorAll("#shellTop button")].some(b => /close/i.test(b.textContent)), right: Math.round(document.querySelector(".doors").getBoundingClientRect().right), title: document.title, date: document.getElementById("shellDate").textContent, fs: getComputedStyle(document.querySelector(".door")).fontSize })'
+  ok "HOME: hash #/home, the HOME door gold, no CLOSE in the header, the doors end at 1872 px ($($h.hash) / $($h.on) / $($h.close) / $($h.right))" ($h.hash -eq '#/home' -and $h.on -eq 'home' -and $h.close -eq $false -and $h.right -eq 1872)
   ok "the header: the local date ('$($h.date)'), the doors in the type scale ($($h.fs)), the window title irdash looks for ('$($h.title)')" ($h.date -match '^[A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2}$' -and $h.fs -eq '36px' -and $h.title -eq 'iRacing Dash')
   Door 'review'; $null = Wait-Until "Shell.cur === 'review'" 5; Key; $null = Wait-Until "Shell.cur === 'home' && document.getElementById('page').children.length > 0" 5; Start-Sleep -Milliseconds 300   # one HOME round trip first: W3-3's HOME keeps one listener on purpose and has first-mount-only ones
   $base = [int](Cdp-Eval $listeners)
   Cdp-Shot (Join-Path $shots 'shell-home.png')
   Door 'races'
   ok 'RACES: the W1-4 grid (three cards), one page in the page area' (Wait-Until "Shell.cur === 'races' && document.querySelectorAll('#page .rc .card').length === 3 && $one" 8)
-  $h = Cdp-Json '({ hash: location.hash, on: [...document.querySelectorAll(".door.on")].map(b => b.dataset.door).join(), close: getComputedStyle(document.getElementById("shellClose")).visibility, told: Shell.told.slice(-1)[0], home: !!document.querySelector("#page .shell-msg") })'
-  ok "the hash follows (#/races), the RACES door is gold, CLOSE shows, HOME's placeholder is gone" ($h.hash -eq '#/races' -and $h.on -eq 'races' -and $h.close -eq 'visible' -and -not $h.home)
+  $h = Cdp-Json '({ hash: location.hash, on: [...document.querySelectorAll(".door.on")].map(b => b.dataset.door).join(), close: !!document.getElementById("shellClose"), right: Math.round(document.querySelector(".doors").getBoundingClientRect().right), told: Shell.told.slice(-1)[0], home: !!document.querySelector("#page .shell-msg") })'
+  ok "the hash follows (#/races), the RACES door is gold, still no CLOSE and the doors where they were ($($h.right)), HOME's placeholder is gone" ($h.hash -eq '#/races' -and $h.on -eq 'races' -and $h.close -eq $false -and $h.right -eq 1872 -and -not $h.home)
   ok "irdash is told: $($h.told)" ($h.told -eq '/api/nav?to=races')
   Cdp-Shot (Join-Path $shots 'shell-races.png')
   $null = Cdp-Eval '(() => { document.querySelector("#page .card [data-act=open]").click(); return 1; })()'
@@ -96,8 +96,8 @@ try {
   $null = Wait-Until "Shell.cur === 'home' && document.getElementById('page').children.length > 0" 5; Start-Sleep -Milliseconds 300
   ok "RACES left no listener behind ($(Cdp-Eval $listeners) now, $base on HOME before)" ([int](Cdp-Eval $listeners) -eq $base)
   Door 'races'; $null = Wait-Until "Shell.cur === 'races'" 3
-  $null = Cdp-Eval '(() => { document.getElementById("shellClose").click(); return 1; })()'
-  ok 'CLOSE goes HOME' (Wait-Until 'Shell.cur === "home"' 3)
+  Door 'home'
+  ok 'the HOME door goes HOME (it is the way back; CLOSE is gone)' (Wait-Until 'Shell.cur === "home" && Shell.log.slice(-1)[0] === "home:press:door"' 3)
   Door 'review'
   ok 'REVIEW: the card page (W4-3), one page, the review of the last drive (/api/review?id=last)' (Wait-Until "Shell.cur === 'review' && $one && document.querySelectorAll('#page .rv .card').length === 3" 10)
   Start-Sleep -Milliseconds 800
@@ -133,7 +133,7 @@ try {
   ok "the log names that push ($(Cdp-Eval 'Shell.log.slice(-1)[0]'))" ((Cdp-Eval 'Shell.log.slice(-1)[0]') -eq 'home:nav:nav#52')
   Push 'perfNav' '{"to":"perf","seq":9,"driving":false}'
   ok 'the old PERFORMANCE request (perfNav) opens RIG' (Wait-Until "Shell.cur === 'rig'" 5)
-  $null = Cdp-Eval '(() => { document.getElementById("shellClose").click(); return 1; })()'
+  Door 'home'
   $null = Wait-Until "Shell.cur === 'home'" 3
   ok "closing it tells irdash both: $(Cdp-Eval 'Shell.told.slice(-2).join(" + ")')" ((Cdp-Eval 'Shell.told.slice(-2).join(" ")') -eq '/api/nav?to=home /api/do?c=perfclose')
   $null = Cdp-Eval '(() => { location.hash = "#/review"; return 1; })()'
@@ -147,15 +147,15 @@ try {
   [IO.File]::WriteAllText((Join-Path $fx 'api_nav~to=races.json'), '{"ok":true,"seq":70}', $u8)
   [IO.File]::WriteAllText((Join-Path $fx 'api_nav~to=home.json'), '{"ok":true,"seq":71}', $u8)
   Door 'races'; $null = Wait-Until "Shell.cur === 'races'" 3
-  $null = Cdp-Eval '(() => { document.getElementById("shellClose").click(); return 1; })()'
+  Door 'home'
   $null = Wait-Until "Shell.cur === 'home'" 3
   Push 'nav' '{"to":"races","seq":70,"driving":false}'      # the echo of the RACES press (irdash is slower than this page)
-  Push 'nav' '{"to":"home","seq":71,"driving":false}'       # the echo of CLOSE
+  Push 'nav' '{"to":"home","seq":71,"driving":false}'       # the echo of the HOME door
   Start-Sleep -Milliseconds 500
-  ok "the echoes of RACES and CLOSE move nothing ($(Cdp-Eval 'Shell.log.slice(-2).join(" | ")'))" ((Cdp-Eval "Shell.cur === 'home' && Shell.log.slice(-2).join('|') === 'echo races:nav#70|echo home:nav#71'") -eq $true)
+  ok "the echoes of RACES and HOME move nothing ($(Cdp-Eval 'Shell.log.slice(-2).join(" | ")'))" ((Cdp-Eval "Shell.cur === 'home' && Shell.log.slice(-2).join('|') === 'echo races:nav#70|echo home:nav#71'") -eq $true)
   Remove-Item (Join-Path $fx 'api_nav~to=*.json')
-  Push 'nav' '{"to":"review","seq":72,"driving":false}'     # the deck's REVIEW, less than 3 s after CLOSE
-  ok "a deck press within 3 s of CLOSE opens its page ($(Cdp-Eval 'Shell.log.slice(-1)[0]'))" (Wait-Until "Shell.cur === 'review' && Shell.log.slice(-1)[0] === 'review:nav:nav#72'" 4)
+  Push 'nav' '{"to":"review","seq":72,"driving":false}'     # the deck's REVIEW, less than 3 s after HOME
+  ok "a deck press within 3 s of HOME opens its page ($(Cdp-Eval 'Shell.log.slice(-1)[0]'))" (Wait-Until "Shell.cur === 'review' && Shell.log.slice(-1)[0] === 'review:nav:nav#72'" 4)
   Push 'nav' '{"to":"home","seq":73,"driving":false}'
   ok "the deck's HOME (to:home) closes it ($(Cdp-Eval 'Shell.log.slice(-1)[0]'))" (Wait-Until "Shell.cur === 'home' && Shell.log.slice(-1)[0] === 'home:nav:nav#73'" 4)
   $null = Cdp-Eval 'Shell.echo.length = 0; 1'

@@ -1,5 +1,6 @@
 // THE SHELL (W3-1, docs/rework/PLAN.md 3, 4.1 and 5 "Web"): the top screen's one page. It owns
-//   - the router: four doors (#/home, #/races, #/review, #/rig), exactly one page mounted at a time, CLOSE and Esc back to HOME
+//   - the router: four doors (#/home, #/races, #/review, #/rig), exactly one page mounted at a time, the HOME door and Esc back to HOME
+//     (no CLOSE since 1000x H2: it did what the HOME door does)
 //     (Esc inside a page's frame too: lib/host.js forwards an Esc nobody used as postMessage({paddock:'esc', token})), the deck's
 //     page requests (the "nav" part of irdash's state push, seq rising; to:"home" = the deck's HOME key) and /api/nav?to=<door>
 //     so irdash knows which page is up;
@@ -47,7 +48,7 @@ const Shell = {
 
   note(s) { this.log.push(s); if (this.log.length > 60) this.log.shift(); },
 
-  // go(name, opts): unmount the current page, then mount that one. opts.from: 'press' (a door, CLOSE, Esc: irdash is told),
+  // go(name, opts): unmount the current page, then mount that one. opts.from: 'press' (a door, Esc: irdash is told),
   // 'nav' (irdash asked: nothing to tell), 'drive' or 'boot'; opts.why says what did it (the log). Refused while he drives.
   go(name, opts) {
     opts = opts || {};
@@ -182,7 +183,6 @@ const Shell = {
   init() {
     Race.init();                                   // first: a state that is already known runs the switch at once
     document.querySelectorAll('.door').forEach(b => b.addEventListener('click', () => this.go(b.dataset.door, { from: 'press', why: 'door' })));
-    $('shellClose').addEventListener('click', () => this.close('CLOSE'));
     // Esc goes HOME; a page that used Esc itself (closing its own open card) stops it first
     window.addEventListener('keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented && this.cur && this.cur !== 'home' && !this.block) this.close('esc'); });
     window.addEventListener('message', e => {

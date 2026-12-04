@@ -1,8 +1,10 @@
 /* clock.js (W3-2, docs/rework/PLAN.md 4.1): the one analog dial, used by HOME (centre zone) and the start-up.
    Copied from a watch face, not a widget (evidence 07: "time first, few complications, empty space on purpose"):
    warm-white baton indices (the quarters longer), a fine minute track, no numerals, no brand; hour and minute hands
-   in --ink, a gold seconds hand with a counterweight that sweeps smoothly; one readout under 12; a thin gold ring
+   in --ink, a gold seconds hand with a counterweight that sweeps smoothly; an optional readout under 12; a thin gold ring
    that closes clockwise from 12 (HOME: the last 30 minutes before a start, the Formula E escalation).
+   HOME passes the ring only (1000x H2, critique-pages 1.2 / 1.3): a number crossed by a moving hand cannot be read at a glance,
+   so its countdown is the left hero (GREEN FLAG IN 4:55), never the dial.
      Clock.mount(el, { size: 720, ring: 0..1|null, readout: string|null }) -> handle { set, unmount }
      Clock.set({ ring, readout })   Clock.unmount()     act on the dial mounted last (HOME's)
      Clock.now = () => new Date()   replaceable: tests pass a fixed time; local time always

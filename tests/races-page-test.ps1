@@ -129,21 +129,21 @@ $run = @'
   const res = id => { const c = card(id), g = s => { const e = c.querySelector('.res ' + s); return e ? e.textContent : '(none)'; }; return c.querySelector('.res') ? [g('.pos'), g('.of'), g('.gain'), g('.inc'), g('.ir')].join(' | ') : '(no result line)'; };
   const has = (id, s, cls) => { const e = card(id).querySelector(s); return !!e && e.classList.contains(cls); };
   const colour = v => { const p = document.createElement('i'); p.style.color = 'var(' + v + ')'; document.body.appendChild(p); const c = getComputedStyle(p).color; p.remove(); return c; };
-  ok('1. H1 a finished race: P4 | of 22 | +5 | 2x | iR+18', res('r1') === 'P4 | of 22 | +5 | 2x | iR+18', res('r1'));
+  ok('1. H1 a finished race: P4 | of 22 | ▲5 | 2x | iR+18 (H2: places as Fmt.gained''s arrow)', res('r1') === 'P4 | of 22 | ▲5 | 2x | iR+18', res('r1'));
   ok('1. H1 places gained and iR up are green', has('r1', '.gain', 'up') && has('r1', '.ir', 'up') && getComputedStyle(card('r1').querySelector('.gain')).color === colour('--gain'));
   ok('1. H1 P is the biggest number on the card (48 px), tabular digits', getComputedStyle(card('r1').querySelector('.pos')).fontSize === '48px' && getComputedStyle(card('r1').querySelector('.res')).fontVariantNumeric === 'tabular-nums');
   ok('1. H1 the facts line: the best lap against the PB, then the car', facts('r1') === '1:50.819PB 1:49.991 · Toyota GR86' && !has('r1', '.best', 'pb'), facts('r1'));
   ok('1. H1 no file size and no file name on any card', cards().every(id => !/\d\s?(GB|MB)\b|\.mp4|\.ibt/.test(card(id).textContent)), cards().map(id => card(id).textContent).join(' / '));
-  ok('1. H1 a new PB: the best lap green with PB; iR down red (−7); same place as the start (0)', has('r2', '.best', 'pb') && card('r2').querySelector('.pbtag').textContent === 'PB' && !card('r2').querySelector('.pbref') &&
-    getComputedStyle(card('r2').querySelector('.best')).color === colour('--gain') && res('r2') === 'P3 | of 18 | 0 | 0x | iR−7' && has('r2', '.ir', 'down') && getComputedStyle(card('r2').querySelector('.ir')).color === colour('--loss'), res('r2') + ' / ' + facts('r2'));
+  ok('1. H1 a new PB: the best lap green with PB; iR down red (−7); same place as the start (=)', has('r2', '.best', 'pb') && card('r2').querySelector('.pbtag').textContent === 'PB' && !card('r2').querySelector('.pbref') &&
+    getComputedStyle(card('r2').querySelector('.best')).color === colour('--gain') && res('r2') === 'P3 | of 18 | = | 0x | iR−7' && has('r2', '.ir', 'down') && getComputedStyle(card('r2').querySelector('.ir')).color === colour('--loss'), res('r2') + ' / ' + facts('r2'));
   ok('1. H1 no result yet: P– and nothing made up (no field, places, incidents or iR)', res('r3') === 'P– | (none) | (none) | (none) | (none)', res('r3'));
-  ok('1. H1 lost places: −3 in red', res('r4') === 'P8 | of 20 | −3 | 6x | (none)' && has('r4', '.gain', 'down'), res('r4'));
+  ok('1. H1 lost places: ▼3 in red', res('r4') === 'P8 | of 20 | ▼3 | 6x | (none)' && has('r4', '.gain', 'down'), res('r4'));
   ok('1. H1 an older irdash that sends no result: P– only', res('r5') === 'P– | (none) | (none) | (none) | (none)', res('r5'));
   click(document.querySelector('.tab[data-tab="all"]')); await sleep(50);
   ok('1. H1 practice and qualifying: no result line; the laps instead', res('p1') === '(no result line)' && facts('p1') === '1:33.832 · 10 laps · Toyota GR86', facts('p1'));
   click(document.querySelector('.tab[data-tab="races"]')); await sleep(50);
   ok('1. H1 every card fits: the bottom block stays below the date row', cards().every(id => card(id).querySelector('.info').getBoundingClientRect().top >= card(id).querySelector('.top').getBoundingClientRect().bottom), cards().map(id => Math.round(card(id).querySelector('.info').getBoundingClientRect().top - card(id).querySelector('.top').getBoundingClientRect().bottom)).join(','));
-  ok('1. H1 Fmt: place, gained, inc, change', Fmt.place(4, 22) === 'P4 of 22' && Fmt.place(4) === 'P4' && Fmt.place(0, 22) === '–' && Fmt.gained(9, 4) === '+5' && Fmt.gained(2, 5) === '−3' && Fmt.gained(4, 4) === '0' && Fmt.gained(0, 5) === '–' &&
+  ok('1. H1 Fmt: place, gained, inc, change', Fmt.place(4, 22) === 'P4 of 22' && Fmt.place(4) === 'P4' && Fmt.place(0, 22) === '–' && Fmt.gained(9, 4) === '▲5' && Fmt.gained(2, 5) === '▼3' && Fmt.gained(4, 4) === '=' && Fmt.gained(0, 5) === '–' &&
     Fmt.inc(2) === '2x' && Fmt.inc(0) === '0x' && Fmt.inc(null) === '–' && Fmt.change(18) === '+18' && Fmt.change(-7) === '−7' && Fmt.change(null) === '–' && Fmt.change(undefined) === '–');
   ok('1. the date: Today (gold) / Yesterday', /^Today, \d\d:\d\d$/.test(card('r1').querySelector('.when').textContent) && /^Yesterday, /.test(card('r2').querySelector('.when').textContent));
   ok('1. every card has one OPEN and one tick box', cards().every(id => card(id).querySelectorAll('[data-act="open"]').length === 1 && card(id).querySelectorAll('.tick').length === 1));

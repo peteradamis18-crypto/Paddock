@@ -123,3 +123,67 @@
   // a whole-number change: 18 -> +18, -7 -> −7; unknown -> –
   F.change = n => { const v = int(n); return isNaN(v) ? none : signed(v); };
 })(typeof window !== 'undefined' ? window : globalThis);
+
+// ---- H2 (PLAN 7 decision 12, critique-pages 0.2 / 0.3): one result line everywhere and short names. Kept apart from the timing
+// helpers (builder F1) and the H1 block above. Pages draw the parts with their own classes (the kinds below), or the text.
+(function (root) {
+  const F = root.Fmt, none = F.none;
+  const int = x => (typeof x === 'number' && isFinite(x)) ? Math.round(x) : NaN;
+  // places gained as an arrow: 5 -> ▲5, -3 -> ▼3, 0 -> = (held); unknown -> –
+  F.arrow = n => { const v = int(n); return isNaN(v) ? none : v > 0 ? '▲' + v : v < 0 ? '▼' + (-v) : '='; };
+  // places gained from the start (replaces H1's signed form, "0" read as a score): 9 -> 4 is ▲5, 2 -> 5 is ▼3, held is =; unknown -> –
+  F.gained = (start, finish) => { const s = int(start), f = int(finish); return s > 0 && f > 0 ? F.arrow(s - f) : none; };
+  // One race, one line: P8 /12 ▲4 3x iR +18. The parts, each with its kind:
+  //   pos (--ink), of (--ink-2), up (--gain) / down (--loss) / same (--ink-3), inc, ir up / ir down / ir.
+  // Unknown values are left out; an unknown finish is P– and nothing else about the place. r: { finish, field, start, inc, ir }.
+  F.result = r => {
+    r = r || {};
+    const p = int(r.finish), n = int(r.field), s = int(r.start), parts = [];
+    parts.push({ k: 'pos', t: p > 0 ? 'P' + p : 'P' + none });
+    if (p > 0 && n > 0) parts.push({ k: 'of', t: '/' + n });
+    if (p > 0 && s > 0) parts.push({ k: s > p ? 'up' : s < p ? 'down' : 'same', t: F.arrow(s - p) });
+    const i = int(r.inc); if (r.inc != null && i >= 0) parts.push({ k: 'inc', t: i + 'x' });
+    const ir = int(r.ir); if (r.ir != null && !isNaN(ir)) parts.push({ k: 'ir' + (ir > 0 ? ' up' : ir < 0 ? ' down' : ''), t: 'iR ' + F.change(ir) });
+    return parts;
+  };
+  F.resultText = r => F.result(r).map(x => x.t).join(' ');
+  // Short track names: "Virginia International Raceway" -> Virginia, "Road America" stays, "Sebring International Raceway" -> Sebring.
+  // The layout after " - " goes; filler words go from the end (and "Circuit de" style words from the front); a few names the rule
+  // cannot reach are listed. Full names stay for REVIEW's top line and RACES' open card.
+  // the words that do not name the place: the same set as officialcore.cs TrackFiller (HOME's sameTrack uses it as is), and for
+  // short names a few more that only ever trail a name
+  const TRACK_FILLER = new Set(('circuit circuito raceway racing race international speedway motorsport motorsports motor park the at of de du des la le' +
+    ' and road course full grand prix gp track national ring autodromo autodrome oval layout config short long north south east west club').split(' '));
+  const FILLER = new Set([...TRACK_FILLER, 'internazionale', 'street', 'sports', 'car']);
+  const KNOWN = { 'michelin raceway road atlanta': 'Road Atlanta', 'road atlanta': 'Road Atlanta', 'weathertech raceway laguna seca': 'Laguna Seca',
+    'autodromo nazionale monza': 'Monza', 'circuit de spa-francorchamps': 'Spa', 'mount panorama circuit': 'Bathurst',
+    'circuit des 24 heures du mans': 'Le Mans', 'canadian tire motorsport park': 'Mosport', 'mid-ohio sports car course': 'Mid-Ohio',
+    'suzuka international racing course': 'Suzuka', 'watkins glen international': 'Watkins Glen', 'nurburgring grand-prix-strecke': 'Nürburgring',
+    'nurburgring nordschleife': 'Nordschleife', 'circuit of the americas': 'COTA', 'long beach street circuit': 'Long Beach', 'red bull ring': 'Red Bull Ring',
+    'autodromo internazionale enzo e dino ferrari': 'Imola', 'twin ring motegi': 'Motegi', 'hockenheimring baden-wurttemberg': 'Hockenheim' };
+  const low = x => String(x).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  F.TRACK_FILLER = TRACK_FILLER;
+  F.trackShort = name => {
+    let s = String(name == null ? '' : name).trim();
+    if (!s) return '';
+    s = s.split(/\s+[-–]\s+/)[0].trim();
+    if (KNOWN[low(s)]) return KNOWN[low(s)];
+    const w = s.split(/\s+/);
+    // the end: drop filler ("International Raceway"); "Road America" keeps Road (America is not filler, so it is never reached)
+    while (w.length > 1 && FILLER.has(low(w[w.length - 1]))) w.pop();
+    // the front: "Circuit de", "Autodromo", only while a word that is not filler is left after it; never "Road"
+    while (w.length > 1 && FILLER.has(low(w[0])) && low(w[0]) !== 'road' && w.slice(1).some(x => !FILLER.has(low(x)))) w.shift();
+    return w.join(' ');
+  };
+  // Short car names: the brand goes when four letters or more are left ("Toyota GR86" -> GR86), a bracket goes ("(992)")
+  const BRANDS = ['Chevrolet', 'Ford', 'Toyota', 'Porsche', 'Ferrari', 'Mercedes-AMG', 'Audi', 'McLaren', 'Lamborghini', 'Aston Martin', 'Acura', 'Cadillac',
+    'Dallara', 'Honda', 'Hyundai', 'Global Mazda', 'Mazda', 'Nissan', 'Subaru', 'Volkswagen', 'Lotus', 'Pontiac', 'Radical', 'Renault', 'Ruf', 'Skip Barber',
+    'Williams', 'Ligier', 'Kia', 'BMW'];
+  F.carShort = name => {
+    let s = String(name == null ? '' : name).replace(/\s*\([^)]*\)/g, '').trim();
+    for (const b of BRANDS) if (s.toLowerCase().indexOf(b.toLowerCase() + ' ') === 0 && s.length - b.length - 1 >= 4) { s = s.slice(b.length + 1); break; }
+    return s;
+  };
+  // a series without its sponsor: "Porsche Cup by Fanatec" -> Porsche Cup
+  F.seriesShort = name => String(name == null ? '' : name).replace(/\s+by\s+.+$/i, '').trim();
+})(typeof window !== 'undefined' ? window : globalThis);

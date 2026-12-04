@@ -23,7 +23,7 @@ namespace IRDash
         static string rootDir;
         static readonly HashSet<string> Commands = new HashSet<string> {
             "mdopen", "mdclose", "mddraft", "mdpick", "mdstar", "mddamage", "mdclear", "mdfindcar", "mdfindtrack", "mdfindlayout",
-            "mdstart", "mdcancel", "mdgetout", "mdtow", "mdspeedtest" };
+            "mdstart", "mdcancel", "mdgetout", "mdtow", "mdspeedtest", "mddrive" };
 
         public static void Init(string d)
         {
@@ -132,6 +132,24 @@ namespace IRDash
                         if (!slow.Has("start")) slow.Add("mydrive start --at " + DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture), "start");
                         return true;
                     }
+                case "mddrive":
+                    {
+                        // HOME's one button (H2, decision 7): what DRIVE starts is decided here (Pick), never on the page. The choice and the
+                        // start go in the same lane, both labelled "start", so a second press or an mdstart meanwhile does nothing.
+                        if (Program.IsDriving) return true;
+                        lock (startGate)
+                        {
+                            if (slow.Has("start")) return true;
+                            DrivePick.Result p = Pick();
+                            if (p.Mode == "none") return false;
+                            Func<string, string> q = delegate (string s) { return "\"" + (s ?? "").Replace("\"", "") + "\""; };
+                            if (p.Id.Length > 0) slow.Add("mydrive pick " + p.Id, "start");
+                            else slow.Add("mydrive set " + q(p.Car) + " " + q(p.Track) + " " + q(p.Layout), "start");
+                            slow.Add("mydrive start --at " + DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture), "start");
+                            Log.W("mydrive: DRIVE (" + p.Mode + ") " + p.Car + " at " + p.Track + (p.Layout.Length > 0 ? " (" + p.Layout + ")" : ""));
+                            return true;
+                        }
+                    }
                 case "mdcancel": slow.Cancel(); return true;
                 case "mdgetout": fast.Add("getout", "getout"); return true;
                 case "mdtow": if (!fast.Has("tow")) fast.Add("tow", "tow"); return true;   // a second press while one is waiting does nothing
@@ -142,6 +160,48 @@ namespace IRDash
                     return true;
             }
             return false;
+        }
+
+        // ---- what DRIVE starts (H2, decision 7): HOME's button and the deck's DRIVE key (irdeck asks GET /mydrive/pick) ----
+        // The next race is the one HOME shows (/official's "next"); its JSON is read again only when Official hands a new string.
+        static string offSeen; static DrivePick.Race offNext;
+        static DrivePick.Race NextRace()
+        {
+            try
+            {
+                if (!Official.Enabled) return null;
+                string j = Official.Json(null);
+                if (object.ReferenceEquals(j, offSeen)) return offNext;
+                offSeen = j; offNext = null;
+                Dictionary<string, object> o = new JavaScriptSerializer().DeserializeObject(j) as Dictionary<string, object>;
+                object nx; if (o == null || !o.TryGetValue("next", out nx)) return null;
+                Dictionary<string, object> n = nx as Dictionary<string, object>; if (n == null) return null;
+                Func<string, string> s = delegate (string k) { object v; return n.TryGetValue(k, out v) && v != null ? Convert.ToString(v, CultureInfo.InvariantCulture) : ""; };
+                Func<string, bool> b = delegate (string k) { object v; return n.TryGetValue(k, out v) && v is bool && (bool)v; };
+                DateTime t;
+                if (!DateTime.TryParse(s("t"), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out t)) return null;
+                DrivePick.Race r = new DrivePick.Race();
+                r.Car = s("car"); r.Track = s("track"); r.Layout = s("layout"); r.Series = s("series"); r.Utc = t;
+                object nm; r.His = b("his") || (o.TryGetValue("nextMine", out nm) && nm is bool && (bool)nm);
+                r.OwnedCar = b("ownedCar"); r.OwnedTrack = b("ownedTrack");
+                offNext = r;
+                return r;
+            }
+            catch (Exception ex) { Log.W("mydrive pick: schedule: " + ex.Message); return null; }
+        }
+        public static DrivePick.Result Pick()
+        {
+            List<DrivePick.Recent> rs = new List<DrivePick.Recent>();
+            foreach (Combo c in Recents(200)) { DrivePick.Recent x = new DrivePick.Recent(); x.Car = c.Car; x.Track = c.Track; x.Id = c.Id; x.When = c.When; rs.Add(x); }
+            Dictionary<string, string> st = State();
+            return DrivePick.Decide(NextRace(), rs, Sv(st, "car"), Sv(st, "track"), Sv(st, "layout"), DateTime.UtcNow);
+        }
+        public static string PickLine() { try { return DrivePick.Line(Pick()); } catch (Exception ex) { Log.W("mydrive pick: " + ex.Message); return "none\t\t\t\t"; } }
+        static string PickJson()
+        {
+            DrivePick.Result p = Pick();
+            return "{\"mode\":" + Json_.S(p.Mode) + ",\"car\":" + Json_.S(p.Car) + ",\"track\":" + Json_.S(p.Track) + ",\"layout\":" + Json_.S(p.Layout) +
+                   ",\"series\":" + Json_.S(p.Series) + ",\"raceAt\":" + Json_.S(p.Mode == "race" ? p.RaceUtc.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture) : "") + "}";
         }
 
         // ---- files ----
@@ -550,6 +610,7 @@ namespace IRDash
                 if (la > 0) sb.Append(",\"last\":{\"secs\":").Append(ls).Append(",\"seq\":").Append(seq).Append(",\"age\":").Append(Math.Max(0, (int)(DateTime.UtcNow - new DateTime(la, DateTimeKind.Utc)).TotalSeconds))
                                .Append(",\"car\":").Append(Json_.S(Sv(st, "lastCar"))).Append(",\"track\":").Append(Json_.S(Sv(st, "lastTrack"))).Append("}");
                 else sb.Append(",\"last\":null");
+                sb.Append(",\"pick\":").Append(PickJson());     // H2: what DRIVE starts (HOME's button says it)
                 sb.Append(",\"speedtest\":{\"seq\":").Append(speedSeq).Append(",\"which\":").Append(Json_.S(speedWhich)).Append("}");
                 sb.Append("}");
                 return sb.ToString();

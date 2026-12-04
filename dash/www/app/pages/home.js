@@ -2,10 +2,12 @@
      mount(el, ctx)  ctx = { data, Fmt, go, close, banner, kidsOn(), driving() };  unmount();  onState(state, changed)
    Copied from the Porsche watch face (time first, few complications, empty space on purpose), StartLight / iRacePlan
    (my series only, local time, one countdown) and Formula E's "quiet, then data as it heats up" (the gold ring).
-   Zones: the clock (W3-2's Clock) in the middle; NOW / NEXT left (the session he is in, or his next races: /official, only
-   rows irdash marks "his"); MY RACES right (his last three drives: /api/library) and LAST RACE; the RIG band at the bottom
-   (the doctor's cached result and the apps, never a fresh check from the page) with the one button: RIG ON, DRIVE (in the
-   session, or his last car and track) or START.
+   Zones: the clock (W3-2's Clock) in the middle, the gold ring only (H2: no readout under the hands); NOW / NEXT left (the session
+   he is in, or his next races: /official, only rows irdash marks "his"; within the hour the hero is the countdown, GREEN FLAG IN);
+   MY RACES right (his last three drives: /api/library, each row the button that opens REVIEW for it, the result first); the RIG
+   band at the bottom (RIG READY n/n or the fault and FIX IT, from the doctor's cached result and the apps, never a fresh check from
+   the page) with the one button: RIG ON, DRIVE (in the session), DRIVE / DRIVE AGAIN (what irdash's MY DRIVE pick says: the next
+   race's car within the hour, else his last car and track, H2 decision 7; the deck's DRIVE key starts the same) or START.
    Nothing here polls: three answers at mount, then only when irdash says something changed (the state push, onList); DRIVE
    follows MY DRIVE's phase in the state push (H1), never by asking /mydrive.
    The offline and kids banners are the shell's (W3-1); HOME only greys its button then.
@@ -20,13 +22,14 @@ let Clock = null;                          // W3-2's clock (app/lib/clock.js), l
 
 // ---------------------------------------------------------------- pure helpers (tests import them)
 const pad = n => (n < 10 ? '0' : '') + n;
-// the next race's countdown: readout within 24 h, the gold ring over the last 30 minutes (0 at 30 min, 1 at the start)
+const HERO_S = 3600;                        // H2: within the hour the left hero is the countdown (GREEN FLAG IN 4:55)
+// the next race's countdown: the hero value within the hour (55:00, 4:55: minutes and seconds, cut), the gold ring over the last
+// 30 minutes (0 at 30 min, 1 at the start). The clock has no readout any more (critique-pages 1.2 / 1.3).
 export function countdown(startMs, nowMs) {
-  if (!num(startMs) || !num(nowMs)) return { secs: null, readout: null, ring: null };
+  if (!num(startMs) || !num(nowMs)) return { secs: null, hero: null, ring: null };
   const secs = Math.floor((startMs - nowMs) / 1000);
-  if (secs <= 0 || secs > 86400) return { secs: secs, readout: null, ring: null };
-  const h = Math.floor(secs / 3600), m = Math.floor(secs % 3600 / 60), s = secs % 60;
-  return { secs: secs, readout: 'NEXT GREEN FLAG ' + h + ':' + pad(m) + ':' + pad(s), ring: secs <= 1800 ? 1 - secs / 1800 : null };
+  if (secs <= 0 || secs > HERO_S) return { secs: secs, hero: null, ring: null };
+  return { secs: secs, hero: Math.floor(secs / 60) + ':' + pad(secs % 60), ring: secs <= 1800 ? 1 - secs / 1800 : null };
 }
 // local wall time and day: 18:15 / Today, Tomorrow, Sat 15 Nov (the old HOME showed New York time; PLAN: local)
 export function localTime(ms) { const d = new Date(ms); return pad(d.getHours()) + ':' + pad(d.getMinutes()); }
@@ -43,9 +46,9 @@ export function place(r, from) {
   const of = r.field > 0 ? ' of ' + r.field : '';
   return 'P' + r.finish + (from && r.start > 0 ? ' from P' + r.start : of);
 }
-// the same track? the words that name the place, as officialcore.cs SameTrack ("Road Atlanta" / "Michelin Raceway Road Atlanta")
-const FILLER = new Set('circuit circuito raceway racing race international speedway motorsport motorsports motor park the at of de du des la le and road course full grand prix gp track national ring autodromo autodrome oval layout config short long north south east west club'.split(' '));
-const placeWords = s => new Set(String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length >= 4 && !FILLER.has(w)));
+// the same track? the words that name the place, as officialcore.cs SameTrack ("Road Atlanta" / "Michelin Raceway Road Atlanta");
+// the filler words live in format.js (Fmt.TRACK_FILLER, shared with Fmt.trackShort)
+const placeWords = s => new Set(String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length >= 4 && !window.Fmt.TRACK_FILLER.has(w)));
 export function sameTrack(a, b) { const B = placeWords(b); for (const w of placeWords(a)) if (B.has(w)) return true; return false; }
 // H1 "your best here": his PB (irdash's /home pbs, per car AND track) for a race or session. The car must be the same car (a PB in
 // another car is no reference); the layout decides between two layouts of one track. null = no PB here.
@@ -96,14 +99,14 @@ const H = {
   off: null, lib: null, home: null,          // /official, /api/library, /home
   act: null, busyUntil: 0, failUntil: 0, failStep: '', busyWord: '', dry: false, sent: [],
   run: null, runTimer: 0,                    // H1: DRIVE (his last car) in progress: { car, track, step, stale, ran }; one watchdog per step
-  shownReadout: undefined, shownRing: undefined, offAsked: 0, fixAt: 0,
+  shownRing: undefined, shownHero: undefined, offAsked: 0, fixAt: 0,
 
   now() { if (Clock && Clock.now) { const v = Clock.now(); return v instanceof Date ? v.getTime() : +v; } return Date.now(); },
   $(c) { return H.el ? H.el.querySelector(c) : null; },
   rig() { return (H.ctx && H.ctx.data.rig) || {}; },
 
   mount(el, ctx) {
-    H.el = el; H.ctx = ctx; H.offs = []; H.shownReadout = undefined; H.shownRing = undefined;
+    H.el = el; H.ctx = ctx; H.offs = []; H.shownRing = undefined; H.shownHero = undefined;
     memLoad(); watch(ctx.data); observe(ctx.data.state);
     if (!document.querySelector('link[data-page="home"]')) {
       const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('./home.css', import.meta.url).href; l.dataset.page = 'home';
@@ -111,17 +114,18 @@ const H = {
     }
     el.innerHTML =
       '<div class="home">' +
-      '<section class="zone now" aria-label="Next race"><h2 class="lbl">Next race</h2><div class="rows"></div></section>' +
+      '<section class="zone now" aria-label="Next race"><h2 class="lbl">Next</h2><div class="rows"></div></section>' +
       '<section class="zone dial" aria-label="Clock"></section>' +
-      '<section class="zone mine" aria-label="My races"><h2 class="lbl">My races</h2><div class="after" hidden></div><div class="rows"></div>' +
-      '<button type="button" class="btn last" hidden>Last race</button></section>' +
+      '<section class="zone mine" aria-label="My races"><h2 class="lbl">My races</h2><div class="after" hidden></div><div class="rows"></div></section>' +
       '<section class="zone rig" aria-label="Rig"><span class="dot"></span><p class="line"></p>' +
       '<button type="button" class="btn fix" hidden>Fix it</button><span class="fail" hidden></span><button type="button" class="btn gold one" hidden></button></section>' +
       '</div>';
-    H.$('.last').addEventListener('click', () => ctx.go('review'));
     H.$('.fix').addEventListener('click', () => H.fix());
     H.$('.one').addEventListener('click', () => H.go(H.$('.one').homeAct));
-    H.$('.after').addEventListener('click', e => { if (e.target.closest('button')) ctx.go('review'); });
+    // H2: each MY RACES row and the card's REVIEW open REVIEW for that race (RACES' way: its start time), not "the last one"
+    const review = e => { const b = e.target.closest('[data-at]'); if (b) ctx.go('review', { at: +b.dataset.at || 0 }); };
+    H.$('.after').addEventListener('click', e => { if (e.target.closest('button')) review(e); });
+    H.$('.mine .rows').addEventListener('click', review);
     const d = ctx.data;
     H.st = d.state || {}; H.online = d.online !== false;
     H.offs.push(d.on('online', on => { H.online = !!on; H.draw(); }));
@@ -152,7 +156,7 @@ const H = {
     catch (e) { Clock = window.Clock || null; }
     if (!H.el || !Clock || !Clock.mount) return;
     Clock.mount(H.$('.dial'), { size: 720, ring: null, readout: null });
-    H.shownReadout = null; H.shownRing = null;
+    H.shownRing = null;
     H.draw();          // Clock.now is the clock from here on (tests fix it)
   },
   async loadOfficial() {
@@ -192,23 +196,37 @@ const H = {
       const track = wi.TrackDisplayName || wi.TrackName || '', series = H.sessionSeries(track);
       const pb = bestHere(H.home && H.home.pbs, me.CarScreenName, track, wi.TrackConfigName);
       box.innerHTML = '<div class="nx big"><div class="t">' + esc(H.ctx.Fmt.sessionName(wi.EventType || '')) + '</div>' +
-        (series ? '<div class="s">' + esc(series) + '</div>' : '') + '<div class="s">' + esc(track) + '</div>' +
-        '<div class="d">' + esc(me.CarScreenName || '') + '</div>' + H.pbLine(pb) +
-        (mem.sessionSince ? '<div class="d since">Loaded at ' + esc(localTime(mem.sessionSince)) + '</div>' : '') + '</div>';
+        (series ? '<div class="s">' + esc(H.ctx.Fmt.seriesShort(series)) + '</div>' : '') + '<div class="s">' + esc(H.ctx.Fmt.trackShort(track)) + '</div>' +
+        '<div class="d">' + esc(H.ctx.Fmt.carShort(me.CarScreenName || '')) + '</div>' + H.pbLine(pb) +
+        (mem.sessionSince ? '<div class="when since">Loaded ' + esc(localTime(mem.sessionSince)) + '</div>' : '') + '</div>';
       return;
     }
-    const rows = H.races(), now = H.now(), up = H.upcoming();
-    lbl.textContent = H.off && H.off.next && !H.off.nextMine ? 'Next race you can join' : 'Next race';
-    if (!rows.length) { box.innerHTML = '<div class="none">' + (H.off && H.off.loaded ? 'No series race this week' : 'No race schedule yet') + '</div>'; return; }
+    // H2 (critique-pages 1.2, 1.7, 1.8): one label line ("NEXT · TODAY"); within the hour the hero is the countdown
+    // (GREEN FLAG IN, 4:55) and the start time drops to a label line under it; the series without its sponsor; the car only when
+    // the series does not already name it; later starts of the same series at the same track are a day and a time, nothing else.
+    const F = H.ctx.Fmt, rows = H.races(), now = H.now(), up = H.upcoming();
+    const cd = up ? countdown(Date.parse(up.t), now) : { hero: null };
+    H.shownHero = cd.hero != null;
+    const day = t => localDay(t, now);                  // (the caps are the stylesheet's)
+    if (!rows.length) { lbl.textContent = 'Next'; box.innerHTML = '<div class="none">' + (H.off && H.off.loaded ? 'No race this week' : 'No schedule') + '</div>'; return; }
+    lbl.textContent = cd.hero != null ? 'Green flag in' : up ? 'Next' + DOT + day(Date.parse(up.t)) + (up.est ? DOT + 'Est' : '') : 'Next';
+    const name = r => F.seriesShort(r.series), key = r => name(r) + '|' + F.trackShort(r.track);
     box.innerHTML = rows.map(r => {
       const t = Date.parse(r.t), big = r === up, past = t <= now;
-      return '<div class="nx' + (big ? ' big' : '') + (past ? ' past' : '') + '" data-t="' + t + '">' +
-        (big ? '<div class="when">' + esc(localDay(t, now)) + (r.est ? DOT + 'time estimated' : '') + '</div>' : '') +
-        '<div class="t">' + esc(localTime(t)) + (big ? '' : DOT + esc(r.tiny || r.series)) + '</div>' +
-        (big ? '<div class="s">' + esc(r.series) + '</div>' : '') +
-        // a smaller row on another day says which day ("Tomorrow · Road Atlanta"): a bare 19:15 would read as today
-        '<div class="d">' + (!big && localDay(t, now) !== 'Today' ? esc(localDay(t, now)) + DOT : '') + esc(r.trackShort || r.track) + (big && r.carShort ? DOT + esc(r.carShort) : '') + '</div>' +
-        (big ? H.pbLine(bestHere(H.home && H.home.pbs, r.car, r.track, r.layout)) : '') + '</div>';
+      const cls = 'nx' + (big ? ' big' : '') + (past ? ' past' : '') + (big && cd.hero != null ? ' cd' : '');
+      if (big) {
+        const car = F.carShort(r.car), withCar = car && name(r).toLowerCase().indexOf(car.toLowerCase()) < 0;
+        return '<div class="' + cls + '" data-t="' + t + '">' +
+          (cd.hero != null ? '<div class="t v">' + esc(cd.hero) + '</div><div class="when">' + esc(day(t) + ' ' + localTime(t)) + '</div>' : '<div class="t">' + esc(localTime(t)) + '</div>') +
+          '<div class="s">' + esc(name(r)) + '</div>' +
+          '<div class="d">' + esc(F.trackShort(r.track)) + (withCar ? DOT + esc(car) : '') + '</div>' +
+          H.pbLine(bestHere(H.home && H.home.pbs, r.car, r.track, r.layout)) + '</div>';
+      }
+      // the same series at the same track as the hero: only when (SAT 18:15)
+      if (up && key(r) === key(up)) return '<div class="' + cls + ' rep" data-t="' + t + '"><div class="t">' + esc(day(t) + ' ' + localTime(t)) + '</div></div>';
+      // a smaller row on another day says which day ("Tomorrow · Road Atlanta"): a bare 19:15 would read as today
+      return '<div class="' + cls + '" data-t="' + t + '"><div class="t">' + esc(localTime(t)) + DOT + esc(r.tiny || name(r)) + '</div>' +
+        '<div class="d">' + (localDay(t, now) !== 'Today' ? esc(localDay(t, now)) + DOT : '') + esc(F.trackShort(r.track)) + '</div></div>';
     }).join('');
   },
   // H1 "your best here" under the next race (and the session he is in): "PB 1:33.512"; nothing when he has no lap in that car there
@@ -233,12 +251,22 @@ const H = {
     if (a) { card.innerHTML = H.tile(a); card.hidden = false; }
     else { card.hidden = true; card.innerHTML = ''; }
     const list = a ? races.slice(1, 3) : races.slice(0, 3);       // the card is the newest drive: not twice
-    if (!races.length) box.innerHTML = '<div class="none">No drives recorded yet</div>';
+    // H2 (critique-pages 1.4, 1.5): each row is the button that opens REVIEW for that race; the result leads (P8 /12 ▲4), the short
+    // track and the time under it (three rows at one track differ by their time, not their name). No LAST RACE button.
+    if (!races.length) box.innerHTML = '<div class="none">No drives yet</div>';
     else box.innerHTML = list.map(r => {
-      const p = place(r), what = r.isRace ? (p || 'Race') : F.sessionName(r.type) + DOT + (r.laps || 0) + ' laps';
-      return '<div class="mr" data-id="' + esc(r.id) + '"><div class="s">' + esc(r.track) + '</div><div class="d">' + esc(localDay(r.startMs, now)) + DOT + '<span class="res">' + esc(what) + '</span></div></div>';
+      // a race whose result is not known yet says RACE (a lone "P–" reads as a fault)
+      const head = r.isRace && r.finish > 0 ? H.resultHtml(r, ['pos', 'of', 'up', 'down', 'same'])
+        : '<b class="kind">' + esc(r.isRace ? 'Race' : F.sessionName(r.type)) + '</b>' + (r.isRace ? '' : '<span class="of laps">' + (r.laps || 0) + ' laps</span>');
+      const d = localDay(r.startMs, now), when = (d === 'Today' ? '' : d.split(' ')[0] + ' ') + localTime(r.startMs);
+      return '<button type="button" class="mr" data-id="' + esc(r.id) + '" data-at="' + (+r.startMs || 0) + '"><span class="res">' + head + '</span>' +
+        '<span class="d">' + esc(F.trackShort(r.track)) + DOT + esc(when) + '</span></button>';
     }).join('');
-    H.$('.last').hidden = !races.length || !!a;
+  },
+  // the one result line (Fmt.result, decision 12) as spans with HOME's classes; kinds: only those listed
+  resultHtml(r, kinds) {
+    return H.ctx.Fmt.result(r).filter(p => !kinds || kinds.indexOf(p.k.split(' ')[0]) >= 0)
+      .map(p => (p.k === 'pos' ? '<b class="pos">' : '<span class="' + p.k + '">') + esc(p.t) + (p.k === 'pos' ? '</b>' : '</span>')).join('');
   },
   // H1 the result tile after a drive (1000x audit top-20 #10), labels and numbers only: the kind; the finish large with places gained;
   // incidents and the iRating change when known; the best lap against his PB in that car there (green with PB when this drive set it).
@@ -246,23 +274,19 @@ const H = {
   tile(a) {
     const F = H.ctx.Fmt, kind = a.isRace ? 'Race' : F.sessionName(a.type);
     let h = '<div class="tl">' + esc(kind) + '</div>';
-    if (a.isRace) {
-      const gain = a.start > 0 && a.finish > 0 ? a.start - a.finish : null;
-      h += '<div class="tp"><b class="pos">' + (a.finish > 0 ? F.place(a.finish) : 'P' + F.none) + '</b>' +
-        (a.finish > 0 && a.field > 0 ? '<span class="of">of ' + a.field + '</span>' : '') +
-        (gain != null ? '<span class="gain' + (gain > 0 ? ' up' : gain < 0 ? ' down' : '') + '">' + F.gained(a.start, a.finish) + '</span>' : '') + '</div>';
-    }
+    // H2: the place row is Fmt.result's (P3 /19 ▲6), the same line as RACES and REVIEW; incidents and iR under it
+    if (a.isRace) h += '<div class="tp">' + H.resultHtml(a, ['pos', 'of', 'up', 'down', 'same']) + '</div>';
     const chips = [];
     if (!a.isRace) chips.push('<span>' + (a.laps || 0) + ' laps</span>');
-    if (a.inc != null) chips.push('<span class="inc">' + F.inc(a.inc) + '</span>');
-    if (a.ir != null) chips.push('<span class="ir' + (a.ir > 0 ? ' up' : a.ir < 0 ? ' down' : '') + '"><i>iR</i>' + F.change(a.ir) + '</span>');
+    F.result(a).filter(p => /^(inc|ir)/.test(p.k)).forEach(p => chips.push(p.k === 'inc' ? '<span class="inc">' + esc(p.t) + '</span>'
+      : '<span class="' + p.k + '"><i>iR</i>' + esc(p.t.replace(/^iR /, '')) + '</span>'));
     if (chips.length) h += '<div class="tc">' + chips.join('') + '</div>';
     if (a.best > 0) {
       const same = a.pb > 0 && Math.abs(a.pb - a.best) < 0.0005;
       h += '<div class="tb"><span class="best' + (a.pbNew ? ' pb' : '') + '">' + F.lap(a.best) + '</span>' +
         (a.pbNew && (same || !(a.pb > 0)) ? '<span class="pbtag">PB</span>' : a.pb > 0 && !same ? '<span class="pbref">PB ' + F.lap(a.pb) + '</span>' : '') + '</div>';
     }
-    return h + '<button type="button" class="btn">Review</button>';
+    return h + '<button type="button" class="btn" data-at="' + (+a.startMs || 0) + '">Review</button>';
   },
 
   // ---- the RIG band: one line from the doctor's cached result and the apps ----
@@ -271,21 +295,23 @@ const H = {
     const z = H.$('.rig'); if (!z) return;
     const dot = z.querySelector('.dot'), line = z.querySelector('.line'), fix = z.querySelector('.fix');
     const apps = H.apps(), doc = H.st.doctor || null;
-    let say = null, bad = false, canFix = false;
-    if (!H.online) { dot.className = 'dot off'; fix.hidden = true; line.innerHTML = '<span class="w">Not connected to Paddock</span>'; return; }
-    if (doc && doc.running) { dot.className = 'dot off'; line.innerHTML = '<span class="w">Checking the rig…</span>'; fix.hidden = false; fix.disabled = true; return; }
-    if (apps.ui && apps.ui.state !== 'ok') { say = 'Rig off' + DOT + 'press RIG ON'; bad = true; }
-    else if (doc && doc.ask) { say = '<span data-copy="doctor">' + esc(doc.ask) + '</span>'; bad = true; }          // only he can do this one: the sentence, no FIX IT
+    // H2 (critique-pages 1.6): all good is RIG READY and how many of the seven it checked (7/7), no app list; a fault is its name in
+    // the loss colour (FLAG LIGHTS OFF) with FIX IT. Words in caps, no sentences.
+    let say = null, bad = false, canFix = false;                  // (the caps are the stylesheet's: the words stay plain here)
+    if (!H.online) { dot.className = 'dot off'; fix.hidden = true; line.innerHTML = '<span class="w">Paddock off</span>'; return; }
+    if (doc && doc.running) { dot.className = 'dot off'; line.innerHTML = '<span class="w">Checking</span>'; fix.hidden = false; fix.disabled = true; return; }
+    if (apps.ui && apps.ui.state !== 'ok') { say = '<span class="bad">Rig off</span>'; bad = true; }
+    else if (doc && doc.ask) { say = '<span data-copy="doctor">' + esc(doc.ask) + '</span>'; bad = true; }          // only he can do this one: the Doctor's words, no FIX IT
     else {
       const worst = doc && (doc.items || []).find(i => i.state && i.state !== 'ok' && i.state !== 'warn');
-      // G1: the flag lights (SimHub), the wheel and the ButtKicker apps count too: no "Rig ready" while one is down
+      // G1: the flag lights (SimHub), the wheel and the ButtKicker apps count too: no RIG READY while one is down
       const offApp = ['deck', 'cc', 'overlays', 'simhub', 'wheel', 'bk'].map(k => apps[k]).find(x => x && x.state !== 'ok');
-      if (worst) { say = '<span data-copy="doctor">' + esc(worst.detail || worst.name) + '</span>'; bad = true; canFix = true; }      // the Doctor's own words (the copy lint lets them be)
-      else if (offApp) { say = esc(offApp.name) + DOT + (offApp.state === 'profile' ? 'profile' : 'off'); bad = true; canFix = offApp.state !== 'profile'; }
+      if (offApp) { say = '<span class="bad">' + esc(offApp.name) + ' ' + (offApp.state === 'profile' ? 'profile' : 'off') + '</span>'; bad = true; canFix = offApp.state !== 'profile'; }
+      else if (worst) { say = '<span class="bad">' + esc(worst.name) + '</span>'; bad = true; canFix = true; }
     }
     if (!say) {
-      const words = [['ui', 'iRacing'], ['deck', 'deck'], ['cc', 'spotter'], ['overlays', 'overlays']].filter(w => apps[w[0]]).map(w => w[1]);
-      say = '<span class="ok">Rig ready</span>' + (words.length ? '<span class="w">' + DOT + words.join(DOT) + '</span>' : '');
+      const seven = ['ui', 'deck', 'cc', 'overlays', 'simhub', 'wheel', 'bk'].filter(k => apps[k]);
+      say = '<span class="ok">Rig ready</span>' + (seven.length ? ' <span class="n">' + seven.filter(k => apps[k].state === 'ok').length + '/' + seven.length + '</span>' : '');
     }
     dot.className = 'dot' + (bad ? ' bad' : '');
     line.innerHTML = say;
@@ -300,20 +326,27 @@ const H = {
     setTimeout(() => { if (H.el) H.drawRig(); }, 5000);
   },
 
-  // ---- the one button: RIG ON when the iRacing UI is off; DRIVE (the deck's GO) once a session is loaded; else DRIVE his last car and
-  // track (through MY DRIVE: choose, check, start); else START (test drive the last one). H1 (1000x audit top-20 #6): no polling and
-  // no sentence. While DRIVE runs, the button says the step it is on in two words (CHOOSING CAR, OPENING IRACING, LOADING, IN THE CAR),
+  // ---- the one button: RIG ON when the iRacing UI is off; DRIVE (the deck's GO) once a session is loaded; else what irdash's MY DRIVE
+  // pick says (H2, decision 7, the same as the deck's DRIVE key): DRIVE with the next race's car and track (within the hour, he owns
+  // them) or DRIVE AGAIN with his last ones, short names under it; else START (test drive the last one). H1: no polling and no
+  // sentence. While DRIVE runs, the button says the step it is on in two words (CHOOSING CAR, OPENING IRACING, LOADING, IN THE CAR),
   // read from MY DRIVE's phase in the state push; a failure names that step in red beside the same gold button, which says RETRY. ----
-  short(car) { return String(car || '').replace(/^Chevrolet /, ''); },
+  // "GR86 · Road America": never longer than 28 characters (the car gives way, then the track)
+  sub(car, track) {
+    const F = H.ctx.Fmt, t = F.trackShort(track).slice(0, 28);
+    let c = F.carShort(car); const room = 28 - DOT.length - t.length;
+    if (c.length > room) c = room >= 4 ? c.slice(0, room).trim() : '';
+    return c ? c + DOT + t : t;
+  },
   pick() {
-    const apps = H.apps(), rig = H.rig(), l = H.home && H.home.last;
+    const apps = H.apps(), rig = H.rig(), p = (H.st.mydrive || {}).pick;
     if (!H.online) return { key: 'rig-on', label: 'Rig on', off: 'Paddock off' };
     if (!H.st.health) return null;
     let act;
     if (apps.ui && apps.ui.state !== 'ok') act = { key: 'rig-on', label: 'Rig on', busy: 'Turning on' };
     else if ((apps.sim && apps.sim.state === 'live') || rig.sessionOn) act = { key: 'go', label: 'Drive', busy: 'Getting in' };
-    // the old HOME said "Last drive"; the deck's key for it is DRIVE (PLAN 4.6), and LAST RACE (REVIEW) sits on this screen too
-    else if (l && l.car && l.track) act = { label: 'Drive', car: l.car, track: l.track, sub: H.short(l.car) + DOT + l.track, busy: STEP.pick };
+    else if (p && (p.mode === 'race' || p.mode === 'again') && p.car && p.track)
+      act = { drive: true, mode: p.mode, label: p.mode === 'race' ? 'Drive' : 'Drive again', car: p.car, track: p.track, sub: H.sub(p.car, p.track), busy: STEP.pick };
     else act = { key: 'test-drive-last', label: 'Start', busy: 'Loading' };
     if (H.ctx.kidsOn()) act.off = 'Kids mode on';
     return act;
@@ -327,7 +360,7 @@ const H = {
     // offline or kids mode: flat grey, saying why, so it never looks half pressable
     b.hidden = false; b.className = 'btn gold one' + (act.off ? ' off' : busy ? ' busy' : failed ? ' failed' : '');
     b.disabled = !!act.off || busy;
-    b.setAttribute('data-car', act.car || ''); b.setAttribute('data-track', act.track || '');
+    b.setAttribute('data-car', act.car || ''); b.setAttribute('data-track', act.track || ''); b.setAttribute('data-mode', act.mode || '');
     b.setAttribute('data-step', H.run ? H.run.step : '');
     const word = H.run ? STEP[H.run.step] : (H.busyWord || act.busy || '');
     const label = act.off ? act.label : busy ? word : failed ? 'Retry' : act.label;
@@ -346,23 +379,17 @@ const H = {
     if (H.dry) return true;
     try { await H.ctx.data.fetch('/api/do?c=' + encodeURIComponent(c) + (a ? '&a=' + encodeURIComponent(a) : '')); return true; } catch (e) { return false; }
   },
-  // the same id irdeck and irdash give a recent drive (MY DRIVE: FNV-1a of the lower-case "car|track", prefixed r)
-  fnv(kind, text) {
-    let x = 2166136261; const s = String(text || '').toLowerCase();
-    for (let i = 0; i < s.length; i++) { x ^= s.charCodeAt(i); x = Math.imul(x, 16777619) >>> 0; }
-    return kind + ('00000000' + (x >>> 0).toString(16)).slice(-8);
-  },
-
   async go(pressedAct) {
     const act = pressedAct || H.act;
     if (!act || act.off || H.ctx.kidsOn() || H.run || Date.now() < H.busyUntil) return;
     H.failUntil = 0; H.failStep = '';
-    if (!act.car) { H.busyUntil = Date.now() + 25000; H.busyWord = act.busy; H.drawButton(); await H.send('key', act.key); return; }
-    // DRIVE his last car and track: choose that exact car and track; MY DRIVE's pushed state says when it is chosen, then START
-    H.run = { car: act.car, track: act.track, step: '', stale: null, ran: false };
+    if (!act.drive) { H.busyUntil = Date.now() + 25000; H.busyWord = act.busy; H.drawButton(); await H.send('key', act.key); return; }
+    // DRIVE / DRIVE AGAIN: one call; irdash's MY DRIVE pick chooses the car and track and starts it (the deck's DRIVE key the same).
+    // An old failure still on show (MY DRIVE keeps it 20 s) must not count as this press's result.
+    const m = H.st.mydrive || {};
+    H.run = { car: act.car, track: act.track, step: '', stale: m.phase === 'failed' ? (m.msg || '') : null, ran: false };
     H.step('pick');
-    await H.send('mdpick', H.fnv('r', act.car + '|' + act.track));
-    H.follow();                                // already chosen: start at once; otherwise the next mydrive push does it
+    await H.send('mddrive', '');
   },
   // one step: its word on the button and its own watchdog (one timer, reset by every step; a step irdash never leaves has failed)
   step(s) {
@@ -375,13 +402,6 @@ const H = {
   follow() {
     const r = H.run; if (!r) return;
     const m = H.st.mydrive || {}, rig = H.rig();
-    if (r.step === 'pick') {
-      const c = m.choice || {};
-      if (!(c.has && c.car === r.car && c.track === r.track)) return;
-      r.stale = m.phase === 'failed' ? (m.msg || '') : null;   // an old failure still on show must not count as this press's result
-      H.step('start'); H.send('mdstart', '');
-      return;
-    }
     if (m.driving || rig.driving) return H.runDone();
     if (m.phase === 'failed' && (r.ran || (m.msg || '') !== r.stale)) return H.runFail();
     if (/^(setup|loading|joining)$/.test(m.phase || '')) {
@@ -390,7 +410,8 @@ const H = {
       if (m.phase === 'joining' && !m.busy) H.runDone();
       return;
     }
-    if (m.busy === 'start') { r.ran = true; return; }
+    // irdash has taken it (its START lane is busy: choosing, then starting): OPENING IRACING
+    if (m.busy === 'start') { r.ran = true; if (r.step === 'pick') H.step('start'); return; }
     if (r.ran && !m.busy && m.phase !== 'failed') H.runDone();          // finished without a failure
   },
   runDone() { clearTimeout(H.runTimer); H.run = null; H.busyUntil = 0; H.drawButton(); },
@@ -406,17 +427,20 @@ const H = {
     if (!H.el) return;
     H.drawNow(); H.drawMine(); H.drawRig(); H.drawButton(); H.second();
   },
-  // once a second: the clock's readout and ring (none while a session is loaded), rows that have just passed, the end of the card
+  // once a second: the clock's ring (none while a session is loaded; never a readout), the countdown hero, rows that have just
+  // passed, the end of the card
   second() {
     if (!H.el) return;
     const now = H.now(), up = H.upcoming(), cd = H.rig().sessionOn ? countdown(NaN, now) : countdown(up ? Date.parse(up.t) : NaN, now);
     const ring = cd.ring == null ? null : Math.round(cd.ring * 1000) / 1000;
-    if (Clock && Clock.set && (cd.readout !== H.shownReadout || ring !== H.shownRing)) { H.shownReadout = cd.readout; H.shownRing = ring; Clock.set({ ring: ring, readout: cd.readout }); }
+    if (Clock && Clock.set && ring !== H.shownRing) { H.shownRing = ring; Clock.set({ ring: ring, readout: null }); }
     const box = H.$('.now .rows');
     if (box && box.querySelector('[data-t]')) {
       const big = box.querySelector('.nx.big'), want = up ? String(Date.parse(up.t)) : '';
-      const stale = (big ? big.dataset.t : '') !== want || [...box.querySelectorAll('.nx')].some(x => !x.classList.contains('past') && +x.dataset.t <= now);
+      const stale = (big ? big.dataset.t : '') !== want || (cd.hero != null) !== H.shownHero ||
+        [...box.querySelectorAll('.nx')].some(x => !x.classList.contains('past') && +x.dataset.t <= now);
       if (stale) H.drawNow();
+      else if (cd.hero != null) { const v = box.querySelector('.nx.big .v'); if (v && v.textContent !== cd.hero) v.textContent = cd.hero; }
     }
     // the shown race has started and nothing else is known: ask /official again (its 60 s cache keeps this to one a minute at most)
     if (H.off && H.off.loaded && !up && H.races().length && now - H.offAsked > 60000) H.loadOfficial();
