@@ -777,6 +777,35 @@ try {
   $l = Show 'finished' 'session-single' '{ flags: 1 }'; $l = & $edit "r.out = 40"
   ok "R9 12. after his flag out means nothing: the gap to the winner stays ($($l.D.num) $($l.D.ref))" ($l.D.ref -eq 'Gap to winner')
 
+  # ------------------------------------------------------------------ W12-F: an AI race's no-limit qualifying (the 18:27 live picture)
+  Section 'W12-F. no-limit sessions say no time, the lap count or the word alone; no reference lap: the dash, never 0.0'
+  # iRacing reports a day or more (1438 MIN = 86280 s) as the time left of a session with no limit
+  $l = Show 'qualifying' 'session-single' '{ sessNum: 1, timeRemain: 86280 }'; $l = & $edit "r.timeLeft = 86280; r.laps = null; r.lap = { last: null, best: null, pb: null, cur: null, delta: null, deltaPb: null }"
+  ok "W12-F 1. a no-limit qualifying with no lap count: the head says QUALIFYING alone, no MIN ($($l.A.lap))" ($l.A.lap -eq 'QUALIFYING' -and $l.A.lap -notmatch 'MIN')
+  $null = & $edit "r.lap.cur = 0"
+  $null = Cdp-Eval "__stop(); __frame(Object.assign(__field({ t: 0, sessNum: 1, timeRemain: 86280 }), { LapCurrentLapTime: 0 })); 1"; Start-Sleep -Milliseconds 500
+  $l = Cdp-Json '__look()'
+  ok "W12-F 3. no reference lap and no lap being timed: the delta and the lap clock show the dash, never 0.0 (delta $($l.D.num), clock $($l.D.clk))" ($l.D.num -eq $dash -and $l.D.clk -eq $dash -and (Cdp-Eval "document.getElementById('aLap').textContent.indexOf('0.0') < 0 && document.getElementById('dSec').textContent.indexOf('0.0') < 0") -eq $true)
+  Shot 'noref'
+  $l = Show 'qualifying' 'session-single' '{ sessNum: 1, timeRemain: 86280 }'; $l = & $edit "r.timeLeft = 86280; r.laps = null; r.lap = { last: null, best: null, pb: null, cur: null, delta: null, deltaPb: null }"
+  Shot 'quali-nolimit'
+  $l = Show 'qualifying' 'session-single' '{ sessNum: 1, timeRemain: 86280 }'; $l = & $edit "r.timeLeft = 86280"
+  ok "W12-F 1. a no-limit qualifying with a lap count: the lap count in place of the time ($($l.A.lap))" ($l.A.lap -match '^QUALIFYING · LAP 2/2$')
+  $l = Show 'qualifying' 'session-single' '{ sessNum: 1, timeRemain: 252 }'
+  ok "W12-F 1. a timed qualifying stays as it was ($($l.A.lap))" ($l.A.lap -eq 'QUALIFYING · 4:12')
+  $l = Show 'practice' 'session-single' '{ sessNum: 0, timeRemain: 1214.5 }'
+  ok "W12-F 1. a timed practice under 12 hours reads ... MIN ($($l.A.lap))" ($l.A.lap -eq 'PRACTICE · 20 MIN')
+  $l = Show 'timed' 'session-single' '{ timeRemain: 295 }'
+  ok "W12-F 1. a timed race is unchanged ($($l.A.lap))" ($l.A.lap -match '^LAP 12 · 4:55 · ~\d+ TO GO$')
+  $l = Show 'green'
+  ok "W12-F 1. a lap-count race keeps LAP n/m ($($l.A.lap))" ($l.A.lap -eq 'LAP 31/52')
+  $l = Show 'practice' 'session-single' '{ sessNum: 0, timeRemain: 604800 }'; $l = & $edit "r.timeLeft = 604800"
+  ok "W12-F 1. a week of time left (unlimited) says no time ($($l.A.lap))" ($l.A.lap -notmatch 'MIN|\d:\d\d')
+  $l = Show 'qualifying' 'session-single' '{ sessNum: 1, timeRemain: 252 }'; $l = & $edit "r.lap = { last: 110.719, best: 110.719, pb: null, cur: 20.5, delta: -0.087, deltaPb: null }"
+  $null = Cdp-Eval "__stop(); __frame(Object.assign(__field({ t: 0, sessNum: 1, timeRemain: 252 }), { LapCurrentLapTime: 20.5, LapDeltaToSessionBestLap: -0.087, LapDeltaToSessionBestLap_OK: 1, LapDeltaToBestLap: -0.087, LapDeltaToBestLap_OK: 1 })); 1"; Start-Sleep -Milliseconds 500
+  $l = Cdp-Json '__look()'
+  ok "W12-F 3. with a reference lap the delta has three decimals and the clock runs ($($l.D.num), clock $($l.D.clk))" ($l.D.num -match '^[+\u2212]\d\.\d{3}$' -and $l.D.clk -eq '20.5')
+
   # flag flash (caught mid-flash), a flag already out when the screen comes up, no data, feed frozen
   Section '1. flag flash, no data, feed frozen'
   $l = Show 'green'

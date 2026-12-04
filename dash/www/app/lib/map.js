@@ -8,7 +8,7 @@
                                        across the road at each (0 is the start/finish tick, drawn anyway).
                                        One fetch of /trackmap (irdash answers from Peter's telemetry, else iRacing's own drawing from
                                        data/iracing-maps by track id, else the library). No outline: one retry after 5 s, then the plain
-                                       words "Map not available". No polling.
+                                       label NO MAP. No polling.
      Map.sectors([0, 0.17, ...])       the sector ticks, if they arrive after mount
      Map.colour(gain)                  gain[] spread over the lap (index = lap fraction * length): + gains green, - losses red, 0 ink
      Map.marks([{ n, p, sel }])        the numbered marks 1, 2, 3 at lap fractions p: 3 px --ink rings, sel (the selected corner) filled
@@ -511,7 +511,7 @@ async function load(key) {
   }
   st.tries++;
   if (st.tries < 2) { st.status = 'retrying'; st.timer = setTimeout(() => load(key), RETRY_MS); return; }
-  st.status = 'missing'; say('Map not available');
+  st.status = 'missing'; say('NO MAP');
 }
 
 const TrackMapView = {
