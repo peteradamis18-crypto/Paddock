@@ -41,6 +41,24 @@ namespace IRDash
         {
             return "the Stream Deck app is running again - the deck was dead " + Math.Round(deadSec).ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " s";
         }
+        // W11-A: the ONE age rule for dash\deck-build.lock (build-deck, deck-refresh and the add-on install touch it): fresh for 5 min.
+        // The watchdog, the wake restart and the Rig Doctor all ask this; nobody keeps their own copy of the 5.
+        public const double LockFreshMin = 5;
+        public static bool LockFresh(string lockPath, DateTime now)
+        {
+            try { return System.IO.File.Exists(lockPath) && (now - System.IO.File.GetLastWriteTime(lockPath)).TotalMinutes < LockFreshMin; }
+            catch { return false; }
+        }
+        public static bool Building()
+        {
+            return LockFresh(System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "deck-build.lock"), DateTime.Now);
+        }
+        // the Rig Doctor's Stream Deck fix while the lock is fresh: hold = do nothing (no start, no try used); say = write the one log
+        // line (once per lock: `logged` stays true until the lock is gone)
+        public static bool DoctorHold(bool building, ref bool logged, out bool say)
+        {
+            say = building && !logged; logged = building; return building;
+        }
         // the top screen's DECK RESTARTING: the app gone for 2 s or more, or the watchdog's own restart under way
         public static bool ShowDown(bool appRunning, double goneSec, bool restartRunning)
         {
