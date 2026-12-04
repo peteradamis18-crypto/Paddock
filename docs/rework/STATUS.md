@@ -448,3 +448,9 @@ he leaves the car); keeping it up longer is a shell/statebuilder change for a la
 the sim is off, deploys irdash, installs add-on 1.13.0, rebuilds the deck and pictures the live screens; its result comes next.
 Open from the builders' notes: HOME's OFFICIAL button uses ofdry while the deck's OFFICIAL key uses D6's ofrace (one path later);
 FIELD on the LAPS reference chip waits for an irdash fieldRef; OUT · LAP n stays only while iRacing keeps him on track.
+
+01:00 WAVE 6 DEPLOYED: on main after P4: bom-lint 246/0, review-last 22/0, chart 72/0, home 308/0, rig 299/0, review-card 214/0,
+review-laps 106/0, review-progress 48/0, official 191/0, shell 118/0 (its RIG check now expects rows only for failures, P4);
+dash\build.ps1 00:59 (health all ok), add-on 1.13.0 installed and running, deck-refresh "deck is whole". Live pictures 01:00
+(docs/rework/1000x/live-rig/-home-2026-12-04-0100.png). Six waves in one night; the loop goes on at a slower pace (the next
+finder pass in a few hours, two or three builders a wave), with A1 for a quiet moment at the rig.

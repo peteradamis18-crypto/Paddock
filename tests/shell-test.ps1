@@ -1,4 +1,4 @@
-# shell-test.ps1 - offline (W3-1): the top screen's shell (dash\www\app\index.html, shell.js, shell.css, pages\*.js) in headless Chrome
+﻿# shell-test.ps1 - offline (W3-1): the top screen's shell (dash\www\app\index.html, shell.js, shell.css, pages\*.js) in headless Chrome
 # against the pretend irdash (tests\tools\pretend-irdash.exe) on 8341 (control 8342; never 8199, and clear of the 8297-8312 other tests use):
 #   1. the four doors mount their page, one at a time; RACES shows the W1-4 grid; Esc (also inside RIG's frame and REVIEW's clip) and
 #      the HOME door go HOME (no CLOSE since 1000x H2; the doors end at 1872 px on every page); the deck's nav push opens a page; /api/nav?to=home is sent on close; the hash follows (and leads)
@@ -108,7 +108,7 @@ try {
   ok "Esc on REVIEW goes HOME (moves: $(Cdp-Eval 'Shell.log.slice(-2).join(" | ")'))" (Wait-Until 'Shell.cur === "home" && Shell.log.slice(-1)[0] === "home:press:esc"' 3)
   Door 'rig'
   # W5-1: RIG is its own page (the ready line, seven rows since G1: iRacing, Stream Deck, Spotter, Overlays, Flag lights, Wheel, ButtKicker); its MORE hosts the old Performance page in the shell's frame
-  ok "RIG: its own page (W5-1: the ready line and seven rows), one page" (Wait-Until "Shell.cur === 'rig' && $one && document.querySelectorAll('#page .rig .rg-row').length === 7 && !document.querySelector('#page iframe')" 10) "(moves: $(Cdp-Eval 'Shell.log.join(" ")'))"
+  ok "RIG: its own page (W5-1; P4: the ready line, and rows only for failures, so fewer than seven), one page" (Wait-Until "Shell.cur === 'rig' && $one && document.querySelector('#page .rig') && document.querySelectorAll('#page .rig .rg-row').length < 7 && !document.querySelector('#page iframe')" 10) "(moves: $(Cdp-Eval 'Shell.log.join(" ")'))"
   Start-Sleep -Milliseconds 800
   Cdp-Shot (Join-Path $shots 'shell-rig.png')
   RigMore
