@@ -23,8 +23,7 @@ $seat += @('dash/www/app/pages/review-laps.js', 'dash/www/app/pages/review-laps.
 $leanIn = @('dash/www/app/pages/review-more.js', 'dash/www/app/pages/review-more.css')   # W4-5: REVIEW > MORE DATA (the workbench inside its frame has its own css, held to 20 px by tests\review-more-test.ps1)
 # page css scoped to its page's root class (1000x decision 11: an unscoped rule in a page's css restyles the shell and the other pages;
 # RIG's ".dot" turned the shell header's separator into a grey disc). Each page joins the day its css is scoped: path = root class.
-$scoped = [ordered]@{ 'dash/www/app/pages/rig.css' = '.rig'   # G2
-  'dash/www/app/pages/review.css' = '.rv'; 'dash/www/app/pages/review-laps.css' = '.rl'; 'dash/www/app/pages/review-progress.css' = '.rprog'; 'dash/www/app/pages/review-more.css' = '.rm' }   # W2 (REVIEW's four files)
+$scoped = [ordered]@{ 'dash/www/app/pages/rig.css' = '.rig' }   # G2 (REVIEW's four files are on section 5's $pageRoot)
 # ------------------------------------------------------------------------------
 $designCss = 'dash/www/app/design.css'
 
@@ -133,7 +132,7 @@ if ($fail -eq 0) { Ok 'no other file has a :root' }
 $pageRoot = [ordered]@{ 'home' = 'home'; 'races' = 'rc'; 'rig' = 'rig'; 'review' = 'rv'; 'review-laps' = 'rl'; 'review-more' = 'rm'; 'review-progress' = 'rprog' }
 # pages whose card in the 1000x polish wave scopes them (G2 rig, W2 review*): reported, not failed, until that card lands. Take a page
 # off this list the day its card merges; a page on it that is already clean fails, so the list cannot go stale.
-$scopePending = @{ 'review' = 'W2'; 'review-laps' = 'W2'; 'review-more' = 'W2' }   # rig.css scoped by G2 (merged)
+$scopePending = @{}   # rig.css scoped by G2, review*.css by W2 (both merged)
 function Unscoped([string]$css, [string]$root) {
   $t = [regex]::Replace($css, '(?s)/\*.*?\*/', ' ')
   $bad = @()
@@ -182,7 +181,7 @@ Assert-RigFree -Where '4. the lint bites'
 if (@(Unscoped '.rig .dot { } .dot { } body.x .rig a, .rigx b { } @media (x) { .rig q { } p { } } @keyframes k { from { } 50% { } }' 'rig').Count -eq 3) { Ok 'scope lint catches .dot, .rigx b and p inside @media; lets .rig ..., body.x .rig and keyframe steps be' } else { Bad ('scope lint sample: ' + ((Unscoped '.rig .dot { } .dot { } body.x .rig a, .rigx b { } @media (x) { .rig q { } p { } } @keyframes k { from { } 50% { } }' 'rig') -join ' | ')) }
 $sample = 'p { color: #abc; font-size: 18px; } q { background: rgba(1,2,3,.5); }'
 if ([regex]::Matches($sample, $colorRx).Count -ge 2) { Ok 'sample with #abc and rgba( is caught' } else { Bad 'colour lint missed the sample' }
-if ((Unscoped '.rig .a { x: 1 } .dot, .rig .b { y: 2 } .rigx { z: 3 }' '.rig').Count -eq 2) { Ok 'an unscoped selector (.dot, .rigx) in a scoped page css is caught' } else { Bad 'scope lint missed the sample' }
+if ((Unscoped '.rig .a { x: 1 } .dot, .rig .b { y: 2 } .rigx { z: 3 }' 'rig').Count -eq 2) { Ok 'an unscoped selector (.dot, .rigx) in a scoped page css is caught' } else { Bad 'scope lint missed the sample' }
 if ((Min-Px $sample 24 'x').Count -eq 1 -and (Min-Px 'a { font-size: 1.25rem }' 24 'x').Count -eq 1 -and (Min-Px 'a { font-size: var(--t-label) }' 24 'x').Count -eq 1 -and (Min-Px 'a { font-size: var(--t-body) }' 24 'x').Count -eq 0) { Ok 'small sizes in px, rem and tokens are caught' } else { Bad 'size lint missed a case' }
 
 "$pass passed, $fail failed."
