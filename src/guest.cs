@@ -369,6 +369,7 @@ namespace IRDeck
             if (!st.ContainsKey("own_cc_name") || st["own_cc_name"] == "") st["own_cc_name"] = cur.Length > 0 ? cur : "-";
             if (cur == voice) return true;
             if (CarMoving()) { Log("guest: CrewChief will switch to " + (voice.Length > 0 ? voice : "no name") + " once the car stops"); st["cc_pending"] = voice.Length > 0 ? voice : "-"; return false; }
+            if (!LiveOnly("guest: CrewChief name")) return false;   // restarts CrewChief: only the live install, never a copy or a test
             st["cc_pending"] = "";
             Process[] cc = Process.GetProcessesByName("CrewChiefV4");
             string exe = null;

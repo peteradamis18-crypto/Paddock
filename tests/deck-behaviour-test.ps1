@@ -1,4 +1,4 @@
-# One-press deck keys (2026-10-23): GET IN from any state, GET OUT waits for the car, RESTART in one press, NEXT SESSION / RACE NOW,
+﻿# One-press deck keys (2026-10-23): GET IN from any state, GET OUT waits for the car, RESTART in one press, NEXT SESSION / RACE NOW,
 # the chat repeat guard, OFFICIAL as a hyperlink, the damage-switch fallback and kids mode that works while the sim runs.
 # Offline: it compiles src\deckrules.cs on its own and runs every rule, reads the source for what the keys must do, and runs the
 # irdeck CLI only in forms that cannot touch the sim (no session -> refusals, --dry, --fake). No clicks, no keys, no sim.
@@ -114,7 +114,7 @@ Check 'RACE NOW: Race is the race; Practice, Open Qualify, Warmup are not' ((Rul
 Check 'TO THE RACE: an AI weekend in practice with its race still to come -> race now' ((Rule ahead '0:Practice|1:Qualify|2:Race' 0) -eq 'True' -and (Rule totherace 1 1) -eq 'racenow')
 Check 'TO THE RACE: already in the race session -> race now (it only gets him in the car)' ((Rule ahead '0:Practice|1:Race' 1) -eq 'True')
 Check 'TO THE RACE: the race is over (a session after it is on) -> no race ahead -> next session' ((Rule ahead '0:Practice|1:Race|2:Heat' 2) -eq 'False' -and (Rule totherace 1 0) -eq 'skip')
-Check 'TO THE RACE: a Test Drive (no race in the event) -> refused (none): one green press must not quit the drive (W3-4 review)' ((Rule ahead '0:Testing' 0) -eq 'False' -and (Rule totherace 0 0 1) -eq 'none')
+Check 'TO THE RACE: a Test Drive (no race in the event) -> airace: the AI race with the same car and track, never a refusal (J1, critique-journeys #2)' ((Rule ahead '0:Testing' 0) -eq 'False' -and (Rule totherace 0 0 1) -eq 'airace')
 Check 'TO THE RACE: an AI race weekend is never treated as a Test Drive' ((Rule totherace 1 1 1) -eq 'racenow')
 Check 'TO THE RACE: an official race is not an AI weekend -> next session, which refuses it in plain words' ((Rule totherace 0 1) -eq 'skip')
 Check 'TO THE RACE: no session list at all -> next session' ((Rule ahead '<empty>' 0) -eq 'False')
@@ -144,16 +144,16 @@ $wait = Body $ir 'static int WaitCarStopped('
 Check 'the wait polls every 200 ms, logs "waiting for the car to stop", shows the top-screen line, uses DeckRules.StopWait' ($wait -match 'Thread\.Sleep\(200\)' -and $wait -match 'waiting for the car to stop' -and $wait -match 'TowWaitFlag\(true\)' -and $wait -match 'DeckRules\.StopWait\(' -and $wait -match 'finally \{ TowWaitFlag\(false\)')
 Check 'the stop limit is 15 s' ($rules -match 'StopWaitMs = 15000')
 $rr = Body $ir 'static int CmdRestartRaceBody()'
-Check 'restartrace is one-at-a-time and the doubled press is dropped' ((Body $ir 'static int CmdRestartRace()') -match 'WithNamedLock\("Local\\\\irdeck-restartrace"')
+Check 'restartrace is one-at-a-time and the doubled press is dropped' ((Body $ir 'static int CmdRestartRace(string[] a)') -match 'WithNamedLock\("Local\\\\irdeck-restartrace"')
 Check 'restartrace with no session says so in plain words (rc 3, and on the top screen: D1)' ($rr -match '!SessionActive\(\)\) return Refuse\("restartrace: no session is running[^"]*", "No session running"\);')
-Check 'restartrace, Test Drive: tow (waits for a rolling car), then makes sure he is in the car' ($rr -match 'EventType:\\s\*Test' -and $rr -match 'CmdTow\(\)' -and $rr -match 'trc = CmdGo\(\)' -and $rr -match 'restart: test drive - back in the car in the pits')
-Check 'restartrace, AI race: waits for a rolling car, Prev + confirm dialogs, waits for the start over, then CmdGo and logs "restart: back in the car"' ($rr -match 'WaitCarStopped\("restartrace"' -and $rr -match 'ClickPrevNext\(-1, "restartrace"\)' -and $rr -match 'ConfirmDialogs\(restarted' -and $rr -match 'rc = CmdGo\(\)' -and $rr -match 'restart: back in the car')
+Check 'restartrace, Test Drive: tow (waits for a rolling car), then makes sure he is in the car' ($rr -match 'EventType:\\s\*Test' -and $rr -match 'CmdTow\(\)' -and $rr -match 'trc = CmdGo\(\)' -and $rr -match 'return RestartFinish\(trc, RestartRetryGo, OnTrack, true\)' -and $ir -match 'restart: test drive - back in the car in the pits')
+Check 'restartrace, AI race: waits for a rolling car, Prev + confirm dialogs, waits for the start over, then CmdGo and logs "restart: back in the car"' ($rr -match 'WaitCarStopped\("restartrace"' -and $rr -match 'ClickPrevNext\(-1, "restartrace"\)' -and $rr -match 'ConfirmDialogs\(restarted' -and $rr -match 'rc = CmdGo\(\)' -and $rr -match 'RestartFinish\(rc, RestartRetryGo, OnTrack, false\)' -and (Body $ir 'static int RestartFinish(') -match 'restart: back in the car')
 Check 'restartrace falls back to the whole relaunch (CmdRestart) when Prev is not measured, and still ends in the car' ($rr -match 'rc = CmdRestart\(new string\[0\]\)' -and (Body $ir 'static int CmdRestart(string[] a)') -match 'return CmdGo\(\)')
 $pn = Body $ir 'static int ClickPrevNext('
 Check 'the session-bar click waits for a rolling car (GET OUT rule) instead of refusing at once' ($pn -match 'WaitCarStopped\(tag' -and $pn -notmatch 'refused: the car is moving')
 $sk = Body $ir 'static int CmdSkip()'
 Check 'NEXT SESSION in an AI Qualify: a second Next after 10 s, then up to 40 s; logs which Next did it' ($sk -match 'DeckRules\.IsQualify\(s0\.Type\)' -and $sk -match 'DeckRules\.SecondNextDue\(qualify, clicks' -and $sk -match 'clicking Next once more' -and $sk -match 'AddSeconds\(40\)' -and $sk -match 'the second Next did it' -and $sk -match 'the first Next did it')
-Check 'NEXT SESSION in a Test Drive is unchanged (ends it like QUIT)' ($sk -match 'testSession && !s0\.Ai' -and $sk -match 'return CmdQuitMain\(\)')
+Check 'SKIP in a Test Drive makes the AI race with the same car and track, like RACE (J1, critique-journeys #9: it no longer quits by itself)' ($sk -match 'testSession && !s0\.Ai' -and $sk -match 'return TestDriveToAiRace\(s0\)' -and $sk -notmatch 'CmdQuitMain')
 Check 'NEXT SESSION still refuses official sessions, and waits for a rolling car instead of refusing it' ($sk -match 'official sessions cannot be skipped' -and $sk -match 'WaitCarStopped\("skip"' -and $sk -notmatch 'skip refused: the car is moving"')
 $qm = [IO.File]::ReadAllText((Join-Path $root 'src\actions.cs')); $qm = $qm.Substring($qm.IndexOf('static int CmdQuitMain()'), 1500)
 Check 'QUIT TO MENU waits for a rolling car (15 s) instead of refusing at once' ($qm -match 'WaitCarStopped\("quitmain"' -and $qm -notmatch 'quitmain refused: the car is moving"')
@@ -163,7 +163,7 @@ Check 'racenow: skips until the session is the race (at most DeckRules.RaceHopsM
 Check 'racenow: refuses test drives and official sessions in plain words; waits for a rolling car' ($rn -match '!s\.Ai' -and $rn -match 'Test Drive has no race' -and $rn -match 'WaitCarStopped\("racenow"')
 Check 'racenow runs one at a time' ((Body $ir 'static int CmdRaceNow()') -match 'WithNamedLock\("Local\\\\irdeck-racenow"')
 $ttr = Body $ir 'static int CmdToTheRace(string[] a)'
-Check 'to-the-race is a command: the plan from DeckRules on the loaded event''s sessions, then the existing RACE NOW or NEXT SESSION path' ($ir -match 'case "to-the-race": return CmdToTheRace\(Slice\(a, 1\)\)' -and $ttr -match 'DeckRules\.ToTheRacePlan\(s\.Ai, DeckRules\.RaceAhead\(s\.Sessions\.ToArray\(\), s\.Num\), test\)' -and $ttr -match 'if \(plan == "none"\) return Refuse\("to-the-race refused: a Test Drive has no race[^"]*", "Test Drive has no race"\);' -and $ttr -match 'plan == "racenow" \? CmdRaceNow\(\) : CmdSkip\(\)')
+Check 'to-the-race is a command: the plan from DeckRules on the loaded event''s sessions, then the existing RACE NOW or NEXT SESSION path' ($ir -match 'case "to-the-race": return CmdToTheRace\(Slice\(a, 1\)\)' -and $ttr -match 'DeckRules\.ToTheRacePlan\(s\.Ai, DeckRules\.RaceAhead\(s\.Sessions\.ToArray\(\), s\.Num\), test, DeckRules\.RaceOver\(s\.Type, s\.State\)\)' -and $ttr -match 'if \(plan == "airace"\) return TestDriveToAiRace\(s\);' -and $ttr -match 'plan == "racenow" \? CmdRaceNow\(\) : CmdSkip\(\)')
 Check 'spotter-tap is a command: the spotter mute toggle (CrewChief''s own mixer entry), with a dry form' ($ir -match 'case "spotter-tap": return CmdSpotterTap\(Slice\(a, 1\)\)' -and (Body $ir 'static int CmdSpotterTap(string[] a)') -match 'AppMuteToggle\("spotter", Array\.IndexOf\(a, "--dry"\) >= 0\)' -and $ir -match 'if \(!dry\) \{ Guid g = Guid\.Empty; v\.SetMute\(target, ref g\); \}')
 # 2026-11-14 deck-v2-live: the refusal said "iRacing could not find that car" because the "has no " car rule matched "has no race" first
 $km = [IO.File]::ReadAllText((Join-Path $root 'src\keymsg.cs'))
@@ -174,16 +174,16 @@ Check 'AI RACE presses Next while it is enabled, else Update, and logs the candi
 # 2026-11-15 (journey run 7, Peter "Yes, small updates"): Update is the launch; iRacing's Update window is its content check. Small = download, big = stop with words.
 Check 'AI RACE accepts iRacing''s small content update before the launch (Download under the 50 MB cap), stops with words on a big one, and waits for the sim' ($td.Contains('const double AiUpdateCapMb = 50;') -and $td.Contains('static int AiAcceptUpdater(AutomationElement window)') -and $td.Contains('if (!aiUpdaterAccepted) { if (AiAcceptUpdater(window) == 2) { tooBig = true; return true; } return false; }') -and $td.Contains('iRacing asks to download a big update first (') -and $td.Contains('aiAllowDownload && name.StartsWith("Download "') -and $td.Contains('if (launched) { Log("airace start: iRacing launched the race after Update"'))
 Check 'AI RACE still closes a stale Update window at the start (nothing downloaded) and the cli keeps airace dismiss' ($td.Contains('static bool AiDismissUpdater(AutomationElement window)') -and $td.Contains('pressing its Close, nothing is downloaded') -and $td.Contains('if (AiDismissUpdater(window)) { Thread.Sleep(1500); aiUpdaterSeen = ""; }') -and $td.Contains('if (op == "dismiss")'))
-Check 'the top screen says a big update needs Peter, and a race that did not start after the update' ($km.Contains('iRacing wants a big update first ($1). Ask Claude.') -and $km.Contains('iRacing updated but did not start. Press AI RACE again.'))
+Check 'the top screen says a big update needs Peter, and a race that did not start after the update' ($km.Contains('"iRacing needs an update ($1)"') -and $km.Contains('"iRacing updated · press START again"') -and $td.Contains('case "UPDATE NEEDED": return "iRacing needs an update" + size;'))   # J1: no "Ask Claude", START is the key
 # journey run 8 (2026-11-15 08:22): iRacing's updater answered "Download failed. Please check that iRacing is running and try again." and the key waited 4 min
-Check 'AI RACE stops at once with its own words when iRacing''s window says Download failed' ($td.Contains('u.Name.IndexOf("Download failed", StringComparison.OrdinalIgnoreCase) >= 0)) { dlFailed = true; return true; }') -and $td.Contains('if (dlFailed) return AiStop("UPDATE FAILED", "iRacing''s own download failed ("') -and $km.Contains('iRacing''s download failed ($1). Ask Claude.'))
+Check 'AI RACE stops at once with its own words when iRacing''s window says Download failed' ($td.Contains('u.Name.IndexOf("Download failed", StringComparison.OrdinalIgnoreCase) >= 0)) { dlFailed = true; return true; }') -and $td.Contains('if (dlFailed) return AiStop("UPDATE FAILED", "iRacing''s own download failed ("') -and $km.Contains('"iRacing''s download failed ($1)"'))
 Check 'AI RACE looks for the track layout menu in the whole window, not only the wizard modal' ($td -match 'TdMenuItems\(AiElements\(window\), row\)')
 
 Section '4. chat, OFFICIAL, Test Drive setup'
 $chat = Body $ir 'static int CmdChat(string[] a)'
 $rep = Body $ir 'static bool ChatRepeat('
 Check 'chat say drops the same message within 3 s (file stamp, mutex around check+write)' ($chat -match 'if \(ChatRepeat\(string\.Join\(" ", Slice\(a, 1\)\)\)\) return 0;' -and $rep -match 'irdeck-chat-say\.last' -and $rep -match 'DeckRules\.ChatIsRepeat\(' -and $rep -match 'irdeck-chat-stamp' -and $rules -match 'ChatRepeatMs = 3000')
-Check 'the repeat check comes after the no-session check and before the sim is focused' ($chat.IndexOf('no sim session running') -lt $chat.IndexOf('ChatRepeat(') -and $chat.IndexOf('ChatRepeat(') -lt $chat.IndexOf('FocusWindow'))
+Check 'the repeat check comes after the no-session check and before the sim is focused' ($chat.IndexOf('no sim session running') -lt $chat.IndexOf('ChatRepeat(') -and $chat.IndexOf('ChatRepeat(') -lt $chat.IndexOf('BringSimForward'))   # J1: the one bring-forward step
 $nav = Body $ir 'static int CmdNav(string[] a)'
 Check 'nav --button X: with no Button, the same exact name as a Hyperlink, then a TabItem; says which' ($nav -match '"hyperlink", "tabitem"' -and $nav -match '--type=" \+ alt' -and $nav -match 'is a " \+ alt \+ " in this iRacing, not a button')
 Check 'nav never falls back for "Test Drive" (inside its dialog that Hyperlink launches the drive)' ($nav -match 'Equals\("Test Drive"' -and $nav -match 'names\.Clear\(\)')
@@ -199,7 +199,7 @@ Check 'AI RACE saves a picture of the screen when it stops' ((Body $td 'static i
 
 $ap = Body $td 'static UEl AiPickRow('
 Check 'AI RACE opens the car list with Add a Car when the car step shows that button instead (2nd AI race in a row, 2026-10-23)' ($ap -match 'Same\(u\.Name, "Add a Car"\)' -and $td -match 'Same\(name, "Add a Car"\)')
-Check 'AI RACE tells the top screen when it starts and why it stopped' ((Body $td 'static int AiStop(') -match 'Say\("no", "AI race stopped: "' -and $td -match 'Say\("wait", "Starting the AI race: "')
+Check 'AI RACE tells the top screen when it starts and why it stopped' ((Body $td 'static int AiStop(') -match 'SayNo\(AiStopWords\(code, reason\)\)' -and $td -match 'return "AI race stopped: " \+ reason;' -and $td -match 'Say\("wait", "Starting AI race · "')
 Check 'HOME after KIDS says Kids mode off on the top screen' ($ir -match 'KidsUnlockByHome\(\); Say\("ok", "Kids mode off"\)')
 
 Section '5. kids mode while the sim runs'
@@ -249,7 +249,7 @@ if ($state -match 'sim=False') {
   $r = Ir to-the-race --fake '0:Practice,1:Qualify,2:Race' 0 1
   Check 'to-the-race --fake: an AI weekend in practice -> RACE NOW' ($r.rc -eq 0 -and $r.out -match 'to-the-race \(fake\): RACE NOW') $r.out
   $r = Ir to-the-race --fake '0:Testing' 0 0 1
-  Check 'to-the-race --fake: a Test Drive -> refused (it never quits the drive)' ($r.rc -eq 0 -and $r.out -match 'A Test Drive has no race \(refused\)') $r.out
+  Check 'to-the-race --fake: a Test Drive -> the AI race with the same car and track (J1)' ($r.rc -eq 0 -and $r.out -match 'to-the-race \(fake\): AI RACE with the same car and track') $r.out
   $r = Ir to-the-race --fake '0:Practice,1:Race' 1 0 0
   Check 'to-the-race --fake: an official race (not AI, not a Test Drive) -> NEXT SESSION, which refuses it' ($r.rc -eq 0 -and $r.out -match 'to-the-race \(fake\): NEXT SESSION') $r.out
   $r = Ir spotter-tap --dry

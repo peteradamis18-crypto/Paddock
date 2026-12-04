@@ -2,16 +2,17 @@
 
 Paddock is the name on the top screen and on the Stream Deck. The deck has three pages: **LEAVE** (one step to the left of the main page), **MAIN**, and **MORE** (one step to the right).
 The main page has four rows: **before you drive → in a session → pit and car → sound and the screens after.**
-Every key is one press. No key asks you to press twice. Each key works out where you are and does the right thing from there.
+Every key is one press. Each key works out where you are and does the right thing from there, and finishes the job. Only SHUT DOWN PC, SLEEP PC and LOCK ask once more (YES), because they end something you cannot undo.
 Every key looks the same way: a black key with one picture and one word. The colour says the job: **gold** is the one you most likely want (DRIVE), **green** starts something, **red** ends something, **grey** is a setting.
-Every press shows one short line on the top screen, so you can see it was heard and what it did. A short low beep means the key was heard but nothing could happen (for example, no session is running).
+Every press shows one short line on the top screen, so you can see it was heard and what it did: the keys on the main page, and the keys on the deck's own screens too (START on AI RACE, YES on SHUT DOWN PC, GET OUT and RESET CAR on the AI RACE and friends screens). A short low beep means the key was heard but nothing could happen (for example, no session is running).
+If another window has the keyboard when you press a key for iRacing, the key brings iRacing to the front itself; you never have to press twice. Only if Windows still refuses does the top screen say **iRacing behind another window**.
 The keys that end things are not on the main page. They are on the **LEAVE** page. QUIT TO MENU is one press there. SHUT DOWN PC and SLEEP PC ask once more: press YES within 5 seconds.
-Every screen that opens on the deck has its red **EXIT** in the same place: bottom right. Right after the deck changes page, it ignores presses for a moment, so a key that sends its press twice never presses the key underneath on the new page.
+Every screen that opens on the deck has its red **EXIT** in the same place: bottom right. Right after the deck changes page (EXIT included), the keys that open a screen ignore presses for about a second, so a key that sends its press twice never presses the key underneath on the new page (a doubled EXIT never opens RIG).
 
 ## Main page, row 1 — before you drive
 | Key | What it does |
 |---|---|
-| **HOME** | Starts anything the rig needs that is not running yet (Stream Deck, the dashboard, wheel and haptics apps, the iRacing app) and puts the iRacing app on the middle screen. The PC does this by itself at start-up, so you only need it if something did not come up. It also brings the top screen back to its HOME page. During a session it does nothing, so it cannot cover the sim. It is also the second key to unlock **KIDS**. |
+| **HOME** | Starts anything the rig needs that is not running yet (Stream Deck, the dashboard, wheel and haptics apps, the iRacing app) and puts the iRacing app on the middle screen. The PC does this by itself at start-up, so you only need it if something did not come up. It also brings the top screen back to its HOME page. During a session it does nothing, so it cannot cover the sim; the top screen says **Not during a session**. It is also the second key to unlock **KIDS**. |
 | **DRIVE** | Always gets you in the car. If nothing is running, it starts a Test Drive: within an hour of one of your races (when you have that car and track), that race's car at that track; otherwise the car and track you picked on the AI RACE screen if you picked them after your last drive began, else your last car and track. It is the same thing HOME's gold button says (**DRIVE** or **DRIVE AGAIN**, with the car and track under it). If you are on the session screen or watching a replay, it presses Drive. If you are in the car already, it does nothing. |
 | **AI RACE** | Opens the AI RACE screen on the deck: the car, the track, how hard the AI is, and one big green **START** (below). |
 | **OFFICIAL** | Opens the iRacing app on its Official racing page. It does nothing while a session is running. |
@@ -25,8 +26,8 @@ Every screen that opens on the deck has its red **EXIT** in the same place: bott
 |---|---|
 | **GET OUT** | Gets you out of the car. If the car is still rolling, it waits for it to stop (up to 15 seconds), then gets out. |
 | **RESET CAR** | If the car is still moving, waits until it stops, then tows you to the pits and back into the car. Instant in practice. In a race, iRacing adds its tow time. |
-| **RESTART** | Restarts the AI session and puts you back in the car; the top screen says **Session restarted**. In a Test Drive it takes you back to the pits instead. Official sessions cannot be restarted. If iRacing is not in front (you were typing in another window), it tries for 3 seconds, then the top screen says **iRacing not in front, press again** in red. |
-| **TO THE RACE** | One press to the race. In an AI race weekend (practice or qualifying) it goes straight to the race session and puts you in the car; in the race itself it just gets you in. A Test Drive has no race: the key says so and the drive goes on (to finish it, use QUIT TO MENU on the LEAVE page). Official sessions cannot be skipped, and it says so. |
+| **RESTART** | Restarts the AI session and puts you back in the car. The top screen says **Restarting**, then **Session restarted** the moment it has, then **Restarted · in the car**. If iRacing does not let you in at once, the key looks again and tries once more; if that fails too, the top screen says **Restarted · press DRIVE** in amber (the restart worked; DRIVE gets you in). In a Test Drive it takes you back to the pits instead. Official sessions cannot be restarted. |
+| **TO THE RACE** | One press to the race. In an AI race weekend (practice or qualifying) it goes straight to the race session and puts you in the car; in the race itself it just gets you in. In a Test Drive it makes the race: it leaves the Test Drive and starts an AI race with the same car and track (the AI level from the AI RACE screen), and puts you in the car. After the chequered flag it finishes: back to the menu, and REVIEW opens on the top screen. Official sessions cannot be skipped, and it says so. |
 | **PAUSE** | Freezes an AI race or a Test Drive. Press again to carry on. The top screen says Paused or Running again. iRacing does not allow it online, and the key says so. |
 | **SAVE SPOT** | Test Drive practice loop. Remembers exactly where the car is: speed, gear, fuel, tyres (iRacing's Active Reset). Press it just before the corner you want to work on. |
 | **BACK TO SPOT** | Puts the car straight back at the saved spot, as many times as you like. Paddock times every try from the spot to the exit of the corner, and the top screen says it: Try 3: 9.82 s - best 9.61 (+0.21). Saving a new spot starts the count over. Works in a Test Drive only. |
@@ -38,13 +39,13 @@ Every screen that opens on the deck has its red **EXIT** in the same place: bott
 | **FUEL TO FINISH** | Asks iRacing for enough fuel to finish. |
 | **TIRES** | Switches the four-tyre change at your next stop on or off. The key does not show which; the pit screen in iRacing does. |
 | **FAST REPAIR** | Switches a fast repair at your next stop on or off. |
-| **SKIP** | Goes to the next session (practice to qualifying, qualifying to the race), right under TO THE RACE. A rolling car is waited for first. In a Test Drive it ends the drive and goes back to the menu. Official sessions cannot be skipped. |
+| **SKIP** | Goes to the next session (practice to qualifying, qualifying to the race), right under TO THE RACE. A rolling car is waited for first. In a Test Drive it does what TO THE RACE does there: an AI race with the same car and track. Official sessions cannot be skipped. |
 | **BEST LAP CAR** | Shows or hides iRacing's reference car (your best lap) on the track. |
 | **REPLAY** | Opens the replay screen on the deck. |
 | **CLEAR PIT** | Clears everything from your pit stop request. |
 The last key of this row is empty on purpose.
 
-When a key cannot do its job, the top screen says why in red for 8 seconds (for example **Car still moving, press again**).
+When a key cannot do its job, the top screen says why in red for 8 seconds (for example **Car still moving after 15 s**). The words name a key only when that key exists.
 
 ## Main page, row 4 — sound, and the screens after a drive
 | Key | What it does |
@@ -83,7 +84,7 @@ Everything for an AI race on one page. Nothing starts until you press **START**.
 | **DAMAGE** | Damage on or off for the drive. |
 | **AI LEVEL**: **LOW**, **MEDIUM**, **HIGH** | How hard the AI pushes you in the next AI race (iRacing's Adaptive AI: it follows your pace and keeps the race close). The gold one is what the race will use. |
 | **RANGE** | Instead of Adaptive AI, a fixed skill range: each press steps 25-50, 50-75, 75-100, then back to off (Adaptive). The AI LEVEL key says which one the race will use. |
-| **START** (big, green) | Starts the AI race with that car, track and level, and puts you in the car. If the iRacing app is closed, it opens it first. The deck goes back to the main page a moment later, where TO THE RACE and GET OUT are. In kids mode the screen only says KIDS MODE IS ON. |
+| **START** (big, green) | Starts the AI race with that car, track and level, and puts you in the car. If the iRacing app is closed, it opens it first. The deck goes back to the main page a moment later, where TO THE RACE and GET OUT are; the top screen says each step (**Starting AI race · car · track**, **AI race loading**, **In the car**), and HOME's gold button follows it. If it stops, the top screen says why in red (for example **iRacing needs an update (1.2 GB)**: Paddock downloads small updates by itself, never a big one). If the race loaded but you are not in the car, it says **AI race loaded · press DRIVE**. In kids mode the screen only says KIDS MODE IS ON. |
 | **EXIT** | Back to your keys. |
 The car and track you pick here are what **DRIVE** on the main page starts next (unless one of your races is within the hour).
 
@@ -93,8 +94,8 @@ Paddock films every session you drive, start to finish, with the game and spotte
 | Key | What it does |
 |---|---|
 | a race | Opens it: track, day and time, length and laps, best lap, size on disk. |
-| **SHARE ON YOUTUBE** | Opens YouTube's upload page and shows the race's file selected in **Videos\Paddock**: drag the file into YouTube. |
-| **DELETE FROM PC** | Press twice: the race goes to the trash. It is deleted for good after 14 days. |
+| **SHARE ON YOUTUBE** | Puts the race on YouTube by itself: cut, named and with chapters, the same as SHARE TO YOUTUBE on the top screen (below). |
+| **DELETE FROM PC** | One press: the race goes to the trash, and **UNDO** brings it back for a few seconds. The trash is emptied for good after 14 days. |
 | **WATCH** | Plays it on the middle screen. |
 | **KEEP** | Only on a practice or qualifying video: keeps it for good. Races are kept by themselves. |
 | **BACK / EXIT** | Back to the list / back to your keys. |
@@ -152,19 +153,18 @@ Everything for the room AC on one page. A press shows on the keys at once; the A
 
 
 
-**Replay.** Press REPLAY; EXIT (bottom right) returns to your keys. You can play and pause, rewind and fast forward, slow motion, jump to a lap or an incident, go back 10 seconds, and watch your car, the car ahead, the car behind, the leader, or any car in the list. Out of a session the screen lists your saved replays. While you are driving, the keys are dim: get out of the car before you watch a replay. EXIT still works. Changing the camera group, hiding the iRacing menus, and My last incident are still being finished. PHOTO (top left) takes a photo without the menus; it is saved for the side screens. If the picture is too small, the key says so. If screen capture is off, the key tells you to switch it on in iRacing's settings, and it does not take the photo.
+**Replay.** Press REPLAY; EXIT (bottom right) returns to your keys. You can play and pause, rewind and fast forward, slow motion, jump to a lap or an incident, go back 10 seconds, and watch your car, the car ahead, the car behind, the leader, or any car in the list. Out of a session the screen lists your saved replays. While you are driving, the keys are dim: get out of the car before you watch a replay. EXIT still works. PHOTO (top left) takes a photo without the menus; it is saved for the side screens. If the picture is too small, the key says so. If screen capture is off, the key tells you to switch it on in iRacing's settings, and it does not take the photo.
 
 ## The top screen
 
 Four doors along the top: **HOME · RACES · REVIEW · RIG**, the same four words as on the deck. The one you are on is gold. Next to PADDOCK is today's date. One page shows at a time.
 
-- **HOME** is the start. (It is being rebuilt: for now it says so.)
+- **HOME** is the start (below: The top screen: HOME).
 - **RACES** is every race you recorded (above).
 - **REVIEW** shows what to change next time, for your last drive (below: REVIEW: the card). Pressing REVIEW on a race in RACES opens that race here.
-- **RIG** shows how the PC ran (Performance, below). Its **NIGHT CHECK** line (**03:00 · OK**, **03:00 · 2 FIXED**) is the night check: while you are away it looks the rig over, restarts Stream Deck once, and says what it found.
-- **RIG** says whether the rig is ready, how smooth your last race was, and holds the AC and two switches (below: RIG).
+- **RIG** says whether the rig is ready, how smooth your last race was, what the night check found, and holds the AC and the switches (below: RIG).
 
-To get back to HOME from any page: press the **HOME** door (top right), or **Esc** on the keyboard, or the HOME key on the deck. (Inside a page, Esc first closes what that page has open, like a lap or a video.) A key on the deck that opens a page (RACES, REVIEW, the old VAULT and PERFORMANCE keys) opens it here.
+To get back to HOME from any page: press the **HOME** door (top right), or **Esc** on the keyboard, or the HOME key on the deck. (Inside a page, Esc first closes what that page has open, like a lap or a video.) A key on the deck that opens a page (RACES, REVIEW, RIG) opens it here.
 
 One line at the bottom of the screen tells you the one thing you need to know, never two at once, in this order: **Paddock is not running. Press HOME on the deck.** (the screen cannot reach Paddock; the doors still work), kids mode, **Reset car · waiting for the car to stop**, and what the last deck key did (for 4 seconds).
 
@@ -207,7 +207,6 @@ One lap against another, the way the pros look at it. **SHOW ME** on a review ca
 - **Under the laps:** this lap against the reference ("Lap 8 1:34.020 against lap 9 1:33.832 · +0.188 s"), and your **theoretical best**: your best bits joined into one lap, with the laps and days they came from.
 - **The traces**, one above the other on the same stretch of track: the **delta** in gold (going up = losing time: that is where to look), speed, throttle and brake, steering, gear. The column on the right always shows both laps' numbers at the line, big. Scroll the mouse wheel on the traces to zoom in.
 - **The corner table** under the traces: for every corner, this lap, the reference and the difference (green = quicker, red = slower) for the brake point, the minimum speed, where you were back on the throttle, and the time through the corner. What each one means is written once underneath. Press a corner to zoom to it.
-- **The deck's REVIEW arrows** go to the next or previous corner, zoom in, and back to the whole lap.
 
 If no lap is finished yet it says **No full lap yet**. While Paddock reads a new session it says **Reading your laps…**. Nothing needs typing.
 
@@ -290,7 +289,7 @@ The phone has the same keys as the deck, nothing more: **HOME** (what the rig is
 
 ## Share a lap, and see it in iRacing
 
-**Share video.** Paddock films your best laps by itself. To send one to a friend or put it on YouTube, open the lap on your iPhone (**LAPS › VIDEOS**, tap the lap) and press **Make share video**. The PC adds the numbers on top (speed, gear, throttle and brake, the lap time running, how far you are ahead or behind your best other lap, a small map with the car on it, your name and number, and a small Paddock mark), in 1080p, the right way up. It takes about a minute and only starts when you are out of the car. When it says **Ready to share**, press **Save** (then find it in Files and share it from there) or **Share** (only where the phone offers its share sheet). On the PC, the same button is in the analysis, on the **VIDEO** page: **MAKE SHARE VIDEO**, then **SHOW SHARE VIDEO** opens the folder with the file selected.
+**Share video.** Paddock films your best laps by itself. To send one to a friend or put it on YouTube, open the lap on your iPhone (**LAPS › VIDEOS**, tap the lap) and press **Make share video**. The PC adds the numbers on top (speed, gear, throttle and brake, the lap time running, how far you are ahead or behind your best other lap, a small map with the car on it, your name and number, and a small Paddock mark), in 1080p, the right way up. It takes about a minute and only starts when you are out of the car. When it says **Ready to share**, press **Save** (then find it in Files and share it from there) or **Share** (only where the phone offers its share sheet). On the PC, your race videos are shared from RACES (SHARE TO YOUTUBE).
 
 **See it in iRacing.** In the analysis, every event on a lap (ABS, lock-up, wheel slip) and every pass in a race has a small **SEE IN iRACING** button. It takes iRacing's own replay to that moment, three seconds before, on your car (or the car that passed you), playing. The button only shows while iRacing has that same session open and you are out of the car; otherwise it stays hidden.
 

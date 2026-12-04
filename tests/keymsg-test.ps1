@@ -1,4 +1,4 @@
-# keymsg-test.ps1 - the one-line "what that deck key just did" message on the top screen (dash\src\keymsg.cs, the /api/keymsg and
+﻿# keymsg-test.ps1 - the one-line "what that deck key just did" message on the top screen (dash\src\keymsg.cs, the /api/keymsg and
 # /keymsg routes in irdash.cs; the shell's banner in dash\www\app\shell.js shows it. D2 deleted the old v2 keymsg.js / keymsg.css / index.html).
 #   1. offline, compiled copy of keymsg.cs: sanitising, 80 characters, kind, seq, valid JSON
 #   2. offline, static: the route is wired, keymsg.cs is in the build, the shell takes the pushed message, the old v2 page files are gone
@@ -55,7 +55,7 @@ function Words($line) {
 Check "the table was read ($($rows.Count) rows)" ($rows.Count -ge 30)
 # from a fresh process "localhost" tries IPv6 first: 2.1 s per request, so every key message was lost (live 2026-10-23)
 $lh = @(Get-ChildItem (Join-Path $root 'src') -Filter *.cs | Select-String -Pattern 'http://localhost:8199' | ForEach-Object { "$($_.Filename):$($_.LineNumber)" })
-Check "irdeck talks to irdash at 127.0.0.1, never localhost ($($lh -join ', '))" ($lh.Count -eq 0 -and $say -match 'http://127\.0\.0\.1:8199/api/keymsg')
+Check "irdeck talks to irdash at 127.0.0.1, never localhost ($($lh -join ', '))" ($lh.Count -eq 0 -and $say -match '"http://127\.0\.0\.1:8199"' -and $say -match 'DashBase\(\) \+ "/api/keymsg\?key="')   # J1: IRDECK_DASH points a test at a pretend irdash
 Check 'the last message gets up to 800 ms to leave before the key exe exits' ($say -match 'int ms = 800 - ')
 $cases = [ordered]@{
   'go: in the car (press 2)' = 'ok|In the car'
@@ -74,14 +74,19 @@ $cases = [ordered]@{
   'tow refused: the car is moving (4.2 m/s)' = 'no|Stop the car first'
   'quitmain refused: the car is still moving - slow down and press again' = 'no|The car did not stop'
   'skip: now in session 2 (Race) - the first Next did it' = 'ok|Next session: Race'
-  'restart: back in the car' = 'ok|Session restarted'
-  'restart: NOT in the car yet' = 'ok|Session restarted, press DRIVE'
+  'restart: back in the car' = 'ok|Restarted · in the car'
+  'restart: NOT in the car yet' = 'wait|Restarted · press DRIVE'   # J1: amber, the key to press; never "That did not work"
+  'airace start: loaded, NOT in the car yet' = 'wait|AI race loaded · press DRIVE'
+  'to-the-race: finish - back at the menu, REVIEW open' = 'ok|Race over · REVIEW open'
+  'rigon: a session is running - not moving the iRacing UI over the sim' = 'wait|Not during a session'
+  'pause: ok - Paused' = 'ok|Paused · PAUSE to carry on'
+  'iRacing asks to download a big update first (Download 1.2 GB)' = 'no|iRacing needs an update (Download 1.2 GB)'
   'restartrace: the session started over' = 'ok|Session restarted'
   'restartrace: the session did not start over (screen saved to x.png)' = 'no|Restart did not happen'
   'restart: test drive - back in the car in the pits' = 'ok|Back in the pits, in the car'
-  'restartrace: iRacing is not in front - not clicking' = 'no|iRacing not in front, press again'
-  'skip: could not bring the sim to the front' = 'no|iRacing not in front, press again'
-  'tow: could not bring the sim to the front' = 'no|iRacing not in front, press again'
+  'restartrace: iRacing is not in front - not clicking' = 'no|iRacing behind another window'
+  'skip: could not bring the sim to the front' = 'no|iRacing behind another window'
+  'tow: could not bring the sim to the front' = 'no|iRacing behind another window'
   'skip refused: official sessions cannot be skipped' = 'no|Official races cannot skip'
   'skip: the session did not advance after 2 Next clicks (screen saved to x.png)' = 'no|Session did not skip'
   'to-the-race refused: a Test Drive has no race (QUIT TO MENU is on LEAVE)' = 'no|Test Drive has no race'
@@ -125,8 +130,8 @@ $long = @($words | Where-Object { $n = @($_ -split '\s+' | Where-Object { $_ }).
 Check "every refusal says 3-6 plain words ($($words.Count) reasons: $(($words | Select-Object -Unique) -join ' / '))" ($words.Count -ge 12 -and $long.Count -eq 0) ($long -join ' | ')
 Check 'Refuse / SayNo say it in red (kind no) and SayResult then adds nothing over it' ($say -match 'static int Refuse\(string logLine, string words\) \{ Log\(logLine\); SayNo\(words\); return 3; \}' -and $say -match 'static void SayNo\(string words\) \{ Say\("no", words\); RefusalSaid = true; \}' -and $say -match '(?s)static void SayResult\(int rc\)\s*\{[^}]*if \(RefusalSaid\) return;')
 $cpn = BodyOf $irs 'static int ClickPrevNext('
-Check 'not in front: FocusSimFor retries up to 3 s (FocusRetryMs = 3000) before saying "iRacing not in front, press again"' ($irs -match 'const int FocusRetryMs = 3000;' -and $irs -match '(?s)static bool FocusSimFor\(int ms\).{0,400}FocusWindow\(h\).{0,200}Thread\.Sleep\(250\)' -and $cpn -match 'FocusSimFor\(FocusRetryMs\)\) return Refuse\(tag \+ ": iRacing is not in front - not clicking", NotInFrontWords\)' -and $say -match 'NotInFrontWords = "iRacing not in front, press again"')
-Check 'a successful RESTART says "Session restarted" (and "Session restarted, press DRIVE" when not in the car yet)' ((Words 'restart: back in the car') -eq 'ok|Session restarted' -and (Words 'restartrace: the session started over') -eq 'ok|Session restarted' -and (Words 'restart: NOT in the car yet') -eq 'ok|Session restarted, press DRIVE')
+Check 'not in front: FocusSimFor is BringSimForward (src\foreground.cs for 3 s, then irdash) before saying "iRacing behind another window" (J1: no "press again")' ($irs -match 'const int FocusRetryMs = 3000;' -and $irs -match 'static bool FocusSimFor\(int ms\) \{ return BringSimForward\(ms\); \}' -and $cpn -match 'FocusSimFor\(FocusRetryMs\)\) return Refuse\(tag \+ ": iRacing is not in front - not clicking", NotInFrontWords\)' -and $say -match 'NotInFrontWords = "iRacing behind another window"')
+Check 'a successful RESTART says "Restarted · in the car" (and "Restarted · press DRIVE" in amber when not in the car yet; J1)' ((Words 'restart: back in the car') -eq 'ok|Restarted · in the car' -and (Words 'restartrace: the session started over') -eq 'ok|Session restarted' -and (Words 'restart: NOT in the car yet') -eq 'wait|Restarted · press DRIVE')
 $sm = BodyOf $irs 'static int SmartGetIn()'
 Check 'DRIVE: a failed start keeps the start''s own reason (an iRacing download, no car chosen), else says "Drive did not start"' ($sm -match 'string why = LastLog;' -and $sm -match 'LastLog = why; if \(!KeySaysSomething\(why\)\) SayNo\("Drive did not start"\)')
 

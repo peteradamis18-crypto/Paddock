@@ -250,7 +250,7 @@ namespace IRDeck
                     if (OnTrack()) { Log(tag + ": a dialog is up but the car is on track - not touching it"); return n; }
                     Rectangle s0 = SimArea(); ShotSim(tag + "-select");
                     Log(tag + ": the sim asks which session to restart - choosing the current session");
-                    if (Native.GetForegroundWindow() != SimWindow()) FocusWindow(SimWindow());
+                    if (!Fore.InFront(SimWindow()) && !BringSimForward()) { Thread.Sleep(250); continue; }   // never click unless iRacing is in front
                     Click(s0.X + s0.Width / 2 - 100, s0.Y + s0.Height / 2 - 42);
                     Thread.Sleep(700);
                     continue;
@@ -261,7 +261,7 @@ namespace IRDeck
                     n++;
                     ShotSim(tag + "-dialog" + n);
                     Log(tag + ": the sim asks to confirm (" + dlg.Kind + " button at " + dlg.Primary.X + "," + dlg.Primary.Y + ") - confirming");
-                    if (Native.GetForegroundWindow() != SimWindow()) FocusWindow(SimWindow());
+                    if (!Fore.InFront(SimWindow()) && !BringSimForward()) { n--; Thread.Sleep(250); continue; }
                     Click(dlg.Primary.X + dlg.Primary.Width / 2, dlg.Primary.Y + dlg.Primary.Height / 2);
                     Thread.Sleep(1200);
                     continue;
@@ -296,10 +296,10 @@ namespace IRDeck
                 {
                     // wait for a rolling car (15 s) like GET OUT, instead of refusing: one press has to finish the job
                     bool inCar = s0.OnTrack; double speed = s0.Speed;
-                    if (WaitCarStopped("quitmain", DeckRules.StopWaitMs, ref inCar, ref speed) != 0) { Log("quitmain refused: the car is still moving - slow down and press again"); return 3; }
+                    if (WaitCarStopped("quitmain", DeckRules.StopWaitMs, ref inCar, ref speed) != 0) return Refuse("quitmain refused: the car is still moving after 15 s", MovingWords);
                     s0 = Snap();
                 }
-                if (!FocusWindow(SimWindow())) { Log("quitmain: could not bring the sim to the front"); return 3; }
+                if (!BringSimForward()) return Refuse("quitmain: could not bring the sim to the front", NotInFrontWords);
                 Log("quitmain: leaving " + s0.ToString());
                 if (s0.OnTrack)
                 {

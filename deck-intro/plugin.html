@@ -36,6 +36,12 @@ const EXIT_AT = KEYART.exitAt(DECK);
 const SWITCH_DEAF_MS = 800;
 let switchedAt = -1e9;
 const deafNow = () => performance.now() - switchedAt < SWITCH_DEAF_MS;
+// J1 (critique-journeys #10): EXIT on MORE and LEAVE is a native Stream Deck page key, so switchedAt never starts and a doubled EXIT
+// (the deck repeats a press up to 1.06 s later) landed on MAIN's RIG opener under it, at the same cell 7,3. An opener key is deaf for
+// 1.1 s after it appears, whatever brought its page up.
+const OPENER_DEAF_MS = 1100;
+const openerSeenAt = {};
+const openerDeaf = ctx => openerSeenAt[ctx] !== undefined && performance.now() - openerSeenAt[ctx] < OPENER_DEAF_MS;
 function exitRegion() { return { c: EXIT_AT[0], r: EXIT_AT[1], w: 1, h: 1, text: 'EXIT', sub: '', act: 'exit', arg: null, style: 'stop', wrap: 0, key: KEYART.EXIT }; }
 let ws = null, pluginUUID = '', deviceId = '', seq = null, playing = false;
 const tiles = {};               // intro profile: "col,row" -> context
@@ -1653,7 +1659,7 @@ const Confirm = new class extends Screen {
   }
 
   async act(r) {
-    // a doubled opener press (29 ms - 1 s later) must not land on EXIT or YES: the first second is deaf. (D1: no opener sits at 7,3 any more.)
+    // a doubled opener press (29 ms - 1 s later) must not land on EXIT or YES: the first second is deaf. (MAIN's RIG opener does sit at 7,3, under EXIT: it is deaf for 1.1 s after it appears, openerDeaf.)
     if (performance.now() - (this.openedAt || 0) < 1000) return;
     if (r.act === 'exit') { this.exit(); return; }
     if (r.act !== 'yes' || this.sentAt || !this.until || performance.now() >= this.until) return;
@@ -1726,6 +1732,7 @@ function connectElgatoStreamDeckSocket(port, uuid, registerEvent, info) {
     const pos = e.payload && e.payload.coordinates ? e.payload.coordinates.column + ',' + e.payload.coordinates.row : '';
     if (e.event === 'willAppear') {
       if (keyScreen) {
+        if (performance.now() - switchedAt > 2000) openerSeenAt[e.context] = performance.now();   // J1: a page change by a native page key (EXIT on MORE / LEAVE) starts this opener's deaf time; the add-on's own switches have switchedAt
         keyScreen.keys.add(e.context); keyScreen.keyPos[e.context] = pos; keyScreen.keySettings[e.context] = (e.payload && e.payload.settings) || {}; keyScreen.keyIcon(true);
         if (Health.grey) send({ event: 'setImage', context: e.context, payload: { image: Health.greyPic(keyScreen.greyWord(e.context), 'NOT ANSWERING', keyScreen.openerSpec(e.context)), target: 0 } });
       }
@@ -1741,6 +1748,7 @@ function connectElgatoStreamDeckSocket(port, uuid, registerEvent, info) {
     }
     if (e.event === 'keyDown') {
       if (keyScreen && deafNow()) { log('press ignored: the deck changed page ' + Math.round(performance.now() - switchedAt) + ' ms ago'); return; }
+      if (keyScreen && openerDeaf(e.context)) { log('press ignored: this key appeared ' + Math.round(performance.now() - openerSeenAt[e.context]) + ' ms ago (a doubled EXIT)'); return; }
       if (keyScreen) keyScreen.open(keyScreen === Confirm ? { ctx: e.context } : undefined);
       else if (tileScreen) tileScreen.press(e.payload.coordinates.column, e.payload.coordinates.row);
       else if (isDocKey) RigDoctor.press();

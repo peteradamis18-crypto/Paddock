@@ -65,7 +65,7 @@ namespace IRDeck
             if (!ok) return gate;
             if (verb == "save")
             {
-                if (!FocusWindow(SimWindow())) { Log("spot: could not bring the sim to the front"); return 3; }
+                if (!BringSimForward()) return Refuse("spot: could not bring the sim to the front", NotInFrontWords);
                 long at = UnixMs();
                 SendCombo("ctrl+shift+f1", 80);
                 string r = SpotGet("cmd=save&t=" + at.ToString(CultureInfo.InvariantCulture), 2500);
@@ -80,7 +80,7 @@ namespace IRDeck
             if (!JsonTrue(st, "saved")) { Log("spot: refused - nothing saved yet: press SAVE SPOT where you want to come back to"); return 3; }
             long ago = JsonNum(st, "savedAgoMs"), seq0 = JsonNum(st, "starts");
             if (ago >= 0 && ago < 1700) Thread.Sleep((int)(1700 - ago));        // iRacing waits 1.5 s between a save and a run
-            if (!FocusWindow(SimWindow())) { Log("spot: could not bring the sim to the front"); return 3; }
+            if (!BringSimForward()) return Refuse("spot: could not bring the sim to the front", NotInFrontWords);
             SpotGet("cmd=back&t=" + UnixMs().ToString(CultureInfo.InvariantCulture), 1500);
             SendCombo("ctrl+shift+f2", 80);
             for (int i = 0; i < 24; i++)
@@ -114,7 +114,7 @@ namespace IRDeck
         {
             if (Tele.Open() == null) { Log("pause: refused - iRacing is not in a session"); return 3; }
             bool was = SimClockStands();
-            if (!FocusWindow(SimWindow())) { Log("pause: could not bring the sim to the front"); return 3; }
+            if (!BringSimForward()) return Refuse("pause: could not bring the sim to the front", NotInFrontWords);
             SendCombo("pause", 70);
             Thread.Sleep(500);
             bool now = SimClockStands();

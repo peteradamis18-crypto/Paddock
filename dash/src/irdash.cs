@@ -527,7 +527,8 @@ namespace IRDash
                         {
                             string why = PowerGate.Check(dc, xpOk, here, KidsLockOn(), DateTime.UtcNow.Ticks);
                             if (why == "ok" && dc == "shutdown") Jobs.Drain(5000);      // W0-3: the saves still waiting for the grace period are written first
-                            bool pk = why == "ok" && StartIrdeck(dc == "lock" ? "power lock --confirmed" : dc == "shutdown" ? "power off --confirmed" : "power sleep --confirmed");   // D1: LOCK through CONFIRM too
+                            // J1: --key <shutdown|sleep|lock>: irdeck's words reach the top screen ("Stopped: iRacing did not quit" when the car would not stop)
+                            bool pk = why == "ok" && StartIrdeck(IRDeck.DeckGuard.PowerArgs(dc));   // D1: LOCK through CONFIRM too
                             if (why != "ok") Log.W("api/do: " + dc + " refused (" + why + ")");
                             Send(s, pk ? 200 : 409, "text/plain; charset=utf-8", Encoding.UTF8.GetBytes(pk ? "ok" : why == "kids" ? "kids" : "Not done: the PC is turned off or put to sleep only from the CONFIRM screen on the deck (" + why + ")."), "Access-Control-Allow-Origin: *\r\n"); return;
                         }
@@ -535,7 +536,7 @@ namespace IRDash
                         if (AddOn.Handles(dc)) { int ac; string aj = AddOn.Do(dc, da, out ac); Send(s, ac, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(aj), "Access-Control-Allow-Origin: *\r\n"); return; }      // W1-8: the add-on installs itself
                         if (Library.Handles(dc)) { int lc; string lj = Library.Do(dc, da, out lc); Send(s, lc, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(lj), "Access-Control-Allow-Origin: *\r\n"); return; }
                         if (RigPage.Handles(dc)) { int rc2; string rj2 = RigPage.Do(dc, da, out rc2); Send(s, rc2, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(rj2), "Access-Control-Allow-Origin: *\r\n"); return; }      // W5-1: RIG's two switches
-                        bool ok =Nav.Handles(dc ?? "") ? Nav.Do(dc, da) : Overlays.Handles(dc ?? "") ? Overlays.Do(dc, da) : MyDrive.Handles(dc) ? MyDrive.Do(dc, da)
+                        bool ok = Nav.Handles(dc ?? "") ? Nav.Do(dc, da) : Overlays.Handles(dc ?? "") ? Overlays.Do(dc, da) : MyDrive.Handles(dc) ? MyDrive.Do(dc, da)
                             : Replay.Handles(dc) ? Replay.Do(dc, da) : Gallery.Handles(dc) ? Gallery.Do(dc, da) : Perf.Handles(dc) ? Perf.Do(dc, da) : Vault.Handles(dc) ? Vault.Do(dc, da) : Official.Handles(dc) ? Official.Do(dc, da) : Workbench.Handles(dc) ? Workbench.Do(dc, da) : Sound.Handles(dc) ? Sound.Do(dc, da) : AcAuto.Handles(dc) ? AcAuto.Do(dc, da) : Debrief.Handles(dc) ? Debrief.Do(dc, da) : Phone.Handles(dc) ? Phone.Do(dc, da) : AiLevel.Handles(dc) ? AiLevel.Do(dc, da) : Guest.Do(dc ?? "", da);
                         if (!ok && Vault.Refused != null) { KeyMsg.Set(dc, Vault.Refused, "no"); Send(s, 409, "text/plain; charset=utf-8", Encoding.UTF8.GetBytes(Vault.Refused), "Access-Control-Allow-Origin: *\r\n"); return; }      // KEEP in a session: say why
                         Send(s, ok ? 200 : 400, "text/plain", Encoding.ASCII.GetBytes(ok ? "ok" : "no"), "Access-Control-Allow-Origin: *\r\n");
@@ -728,6 +729,24 @@ namespace IRDash
                         // W3-1: the deck's HOME key (rig-on) also means "HOME" on the top screen: whatever page is up closes
                         if (kk == "rig-on") Nav.Set("home");
                         Send(s, kept.Length > 0 ? 200 : 400, "text/plain; charset=utf-8", Encoding.UTF8.GetBytes(kept.Length > 0 ? "ok" : "no text"));
+                        return;
+                    }
+                    if (method == "GET" && path == "/api/focus")
+                    {
+                        // J1: the fallback of the one bring-iRacing-forward step (src\foreground.cs). A key exe that could not take the
+                        // foreground in 3 s asks here; irdash runs all day and tries the same steps with its own hotkey (F22). This PC only,
+                        // with X-Paddock (a web page cannot ask); only the sim's or the iRacing app's window, never anything else.
+                        string fxp; hdr.TryGetValue("X-Paddock", out fxp);
+                        if (!local || asPhone || string.IsNullOrEmpty(fxp)) { Send(s, 404, "text/plain", Encoding.ASCII.GetBytes("not found")); return; }
+                        string fw; ParseQuery(query).TryGetValue("w", out fw);
+                        IntPtr fh = IntPtr.Zero;
+                        if (fw == "ui") fh = RigWin.IracingUiHandle();
+                        else if (fw == "sim") { foreach (Process fp in Process.GetProcessesByName("iRacingSim64DX11")) { try { if (fp.MainWindowHandle != IntPtr.Zero) { fh = fp.MainWindowHandle; break; } } catch { } finally { fp.Dispose(); } } }
+                        else { Send(s, 400, "text/plain", Encoding.ASCII.GetBytes("w=sim|ui")); return; }
+                        if (fh == IntPtr.Zero) { Send(s, 409, "text/plain", Encoding.ASCII.GetBytes("no window")); return; }
+                        string how = IRDeck.Fore.Bring(fh, 2000, IRDeck.Fore.HotVkDash);
+                        Log.W("api/focus " + fw + ": " + (how.Length > 0 ? "in front (" + how + ")" : "still behind another window"));
+                        Send(s, how.Length > 0 ? 200 : 409, "text/plain", Encoding.ASCII.GetBytes(how.Length > 0 ? "ok " + how : "behind"));
                         return;
                     }
                     if (method == "GET" && path == "/api/spot")
@@ -2352,7 +2371,7 @@ namespace IRDash
                 case "on": case "off": case "start": case "reset": case "next": case "line": case "coach": case "board": args = "guest " + c; break;
                 case "car": case "track": case "driver": case "wheel": case "adddriver": case "deldriver":
                     if (a == "") return false; args = "guest " + c + " " + a; break;
-                case "getout": args = "getout"; break;
+                case "getout": args = "--key friends-getout getout"; break;   // J1: GET OUT speaks on the top screen like the MAIN key
                 case "seatdown": args = "key --sim ctrl+["; break;
                 case "seatup": args = "key --sim ctrl+]"; break;
                 case "voldown": args = "media voldown"; break;
