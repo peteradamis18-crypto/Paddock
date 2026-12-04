@@ -63,6 +63,16 @@ export function rows(h) {
 // the word a row shows: none when it is fine (a green dot says it), "NOT INSTALLED" grey, a fault in caps
 export const rowWord = r => r.dot === 'ok' || (r.id === 'iracing' && r.dot === 'off') || r.word === '–' ? '' : up(r.word);
 
+// W10-E (findings-pass-8 item 7): the seven apps named in one row under the title, each with its own dot: ok green, off red, anything
+// else (a wrong profile) amber, not installed / not read grey. Words are the short caps names; the dot and the word share the colour.
+export const SEVEN = [['ui', 'UI'], ['deck', 'DECK'], ['cc', 'CREWCHIEF'], ['overlays', 'OVERLAYS'], ['simhub', 'LIGHTS'], ['wheel', 'WHEEL'], ['bk', 'BUTTKICKER']];
+export function seven(h) {
+  return SEVEN.map(([id, word]) => {
+    const a = app(h, id), s = a ? a.state : '';
+    return { id, word, tone: !a ? 'none' : s === 'ok' ? 'ok' : s === 'off' || s === 'down' ? 'bad' : 'amber' };
+  });
+}
+
 // the ready band: { kind: ready|fault|checking|wait, text, id, fix, more }; labels, not sentences: "STREAM DECK OFF".
 // "RIG READY" only when every row that matters for driving is up; the first fault wins (deck, spotter, overlays, flags, wheel,
 // ButtKicker), "+1" when there is another. A wrong flag profile has no FIX: the Doctor never changes SimHub's settings.
@@ -240,6 +250,7 @@ const R = {
     }
     el.innerHTML = '<div class="rig">' +
       '<section class="rg-ready"><i class="dot off"></i><p class="say"></p><span class="also"></span><button type="button" class="btn gold fix" hidden>FIX</button></section>' +
+      '<section class="rg-seven"></section>' +
       '<div class="rg-main"><div class="rg-left"><section class="rg-rows"></section><section class="rg-night" hidden></section>' +
       '<section class="rg-quiet" hidden></section><section class="rg-last"></section></div>' +
       '<div class="rg-right"><section class="rg-acrow"></section><section class="rg-sw"></section><section class="rg-disk"></section><section class="rg-yt"></section></div></div>' +
@@ -311,7 +322,7 @@ const R = {
   drawAll() {
     if (!R.$('.rig')) return;
     R.$('.rig').classList.toggle('stale', R.stale);
-    R.drawReady(); R.drawRows(); R.drawNight(); R.drawQuiet(); R.drawLast(); R.drawAc(); R.drawSw(); R.drawDisk(); R.drawYt(); R.drawView();
+    R.drawReady(); R.drawSeven(); R.drawRows(); R.drawNight(); R.drawQuiet(); R.drawLast(); R.drawAc(); R.drawSw(); R.drawDisk(); R.drawYt(); R.drawView();
     R.greyIfStale();
   },
 
@@ -326,6 +337,11 @@ const R = {
     b.textContent = why || 'FIX';
     b.disabled = !!why || R.stale || !!R.inFlight.fix;
     b.classList.toggle('gold', !b.disabled);                    // gold is "press this one": a key that cannot be pressed is not gold
+  },
+
+  drawSeven() {
+    const box = R.$('.rg-seven'); if (!box) return;
+    box.innerHTML = seven(R.st.health).map(s => '<span class="sv ' + s.tone + '" data-id="' + s.id + '">' + dotI(s.tone) + esc(s.word) + '</span>').join('');
   },
 
   // P4 (findings-pass-4 item 14): only what is wrong under RIG READY (a fault red, a stuck iRacing amber); all well = no rows at all
