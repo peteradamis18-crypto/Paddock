@@ -258,3 +258,11 @@ PADDOCK_TEST; deckpower 31/0); W2 reported done (20:52: review-card 188/0, revie
 54/0; review.cs now sends structured fields and its cache version is 2). Neither is merged yet: J1 waits for the running batch;
 W2's page needs the new irdash fields, so its merge lands together with the irdash deploy the moment the sim is off (the HOME page
 already live asks the running irdash for /mydrive/pick it does not have yet: the button degrades to FAILED · RETRY until then).
+
+20:33-20:40 J1 merged (72927a0), D3 merged (09ab2db: plugin.html keeps both deaf checks; the guide keeps J1's behaviour with D3's
+names), W2 merged (0f36996, clean), R5 merged (7de5711, clean). Everything built tonight is on main; the www part is live on the
+next dashboard reload, irdash / irdeck / the add-on 1.10.0 / the deck pages are NOT deployed yet: Peter closed the sim at 20:32
+(P11 of 20 from P20 at Lime Rock) and was back in it at 20:36 before the guarded batch could run (it exited 3; keymsg 90/0 and
+keys 96/2 ran before the guard: keys-test's two old-name checks updated for D3's QUIT and live keys). A watcher waits for sim off;
+then: the guarded set, dash\build.ps1, build-irdeck, tools\addon-update.ps1, tools\deck-refresh.ps1, live pictures. Peter's
+standing order at 20:34: never done; a finder-builder loop runs from here (two finders started 20:36: the logs, the next wave).
