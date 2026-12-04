@@ -41,7 +41,8 @@ try {
   $rsrc = Get-Content (Join-Path $root 'dash\src\review.cs') -Raw
   ok 'the cache is written temp + move' ($rsrc.Contains('File.WriteAllBytes(tmp, b);') -and $rsrc.Contains('File.Move(tmp, path);'))
   ok 'the trace cache key carries the review''s Sig, and no error is ever written to a file' ($rsrc.Contains('key += "-" + Hash(Sig(file) + "|" + rf);') -and -not $rsrc.Contains('.err"'))
-  ok 'a review is written down only when it is ready and has the track''s corners' ($rsrc.Contains('if (!Lasting(json))'))
+  ok 'a review is written down only when it is ready and has the track''s corners' ($rsrc.Contains('if (!Lasting(json)'))
+  ok 'W11-C a race under 30 min old without its recording yet stays in memory only (built again with the incidents)' ($rsrc.Contains('if (!Lasting(json) || WaitsForVideo(file, json))') -and $rsrc -match 'TotalMinutes < 30')
   $ir = Get-Content (Join-Path $root 'dash\src\irdash.cs') -Raw
   ok 'irdash matches the four review paths exactly' ($ir.Contains('(path == "/api/review" || path == "/api/review/traces" || path == "/api/review/corners" || path == "/api/review/progress")') -and -not $ir.Contains('path.StartsWith("/api/review/"'))
   $sbs = Get-Content (Join-Path $root 'dash\src\statebuilder.cs') -Raw
