@@ -1597,6 +1597,7 @@ namespace IRDeck
         // OVERLAYS: race-screen overlays off (closes irdashies) / on (starts it again).
         static int CmdOverlays()
         {
+            if (!LiveOnly("overlays")) return 2;   // closes / starts irdashies: only the live install
             Process[] running = Process.GetProcessesByName("irdashies");
             if (running.Length > 0)
             {
@@ -1929,6 +1930,8 @@ namespace IRDeck
             // whose keys.map line still says power off) or a plain `irdeck power off` does nothing, whatever keys.map says.
             // (J1: irdash's own run after YES carries --key shutdown|sleep|lock so the top screen hears it; only a keys.map copy is refused)
             if (ends && (KeyFromMap || Array.IndexOf(a, "--confirmed") < 0)) { Log("power " + c + ": refused - only the CONFIRM screen on the deck ends the PC"); return 3; }
+            // 2026-12-03: a builder's copy in a scratch folder turned the PC off and killed Stream Deck. Only the live install acts, never a test.
+            if ((ends || c == "lock") && !LiveOnly("power " + c)) return 2;
             // SHUT DOWN / SLEEP now arrive through irdash (the CONFIRM screen), not a key exe, so the kids lock is checked here too
             if (ends && KidsLocked()) { Log("power " + c + ": kids mode is on - nothing was done"); return 3; }
             // tests: say what would happen and touch nothing (no iRacing quit, no Stream Deck stop, no power step)
@@ -1959,6 +1962,7 @@ namespace IRDeck
         // it again so the deck works the moment the PC wakes. Killed, not closed: a clean exit could write its own page back.
         static void DeckToMain(bool startAgain)
         {
+            if (!LiveOnly("[power] deck page")) return;   // never kills Stream Deck from a copy or a test
             foreach (Process p in Process.GetProcessesByName("StreamDeck")) { try { p.Kill(); } catch { } }
             for (int i = 0; i < 30 && Process.GetProcessesByName("StreamDeck").Length > 0; i++) Thread.Sleep(100);
             Log("[power] deck page: " + DeckProfile.SetCurrentToMain(DeckProfile.ProfileDir()));
@@ -1994,6 +1998,10 @@ namespace IRDeck
             // The HOME key is this command. With the rig up and a session running it used to maximise the iRacing UI over the
             // sim on the middle screen and take the keyboard focus from the car. A press in a session now does nothing (short beep).
             if (!boot && SessionActive()) { Log("rigon: a session is running - not moving the iRacing UI over the sim"); return 3; }
+            // 2026-12-03: RIG ON starts Stream Deck, irdash, SimHub, CrewChief...: only the live install, never a copy or a test
+            // (a test's --nav-only against a pretend dashboard, IRDECK_DASH, is the one exception: it starts nothing)
+            bool pretendNav = Array.IndexOf(a, "--nav-only") >= 0 && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("IRDECK_DASH"));
+            if (!pretendNav && !LiveOnly("rigon")) return 2;
             // W3-4 review: HOME is also the door to the top screen's HOME page (the shell goes there on /api/nav?to=home). Never in a session (above).
             if (!boot) NavHome();
             if (Array.IndexOf(a, "--nav-only") >= 0) return 0;   // tests\deck-behaviour-test.ps1: only the HOME door, against a pretend dashboard
@@ -2051,6 +2059,7 @@ namespace IRDeck
 
         static void StartApp(string proc, string path, bool evenIfRunning, string args)
         {
+            if (!LiveOnly("start " + proc)) return;   // 2026-12-03: no app is ever started from a copy or a test
             if (!evenIfRunning && Process.GetProcessesByName(proc).Length > 0) { Log("rigon: " + proc + " already running"); return; }
             if (!File.Exists(path)) { Log("rigon: not found " + path); return; }
             ProcessStartInfo psi = new ProcessStartInfo(path, args ?? "");

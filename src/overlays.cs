@@ -419,6 +419,7 @@ namespace IRDeck
             }
             string exe = IrdashiesExe();
             if (exe == null) { Log("ovl: irdashies is not installed"); return 1; }
+            if (!LiveOnly("ovl: restart irdashies")) return 2;   // 2026-12-03: kills and starts irdashies: only the live install
             // Squirrel replaces this exe while its Update.exe is running. Killing the app then, or starting a second
             // copy while the file is still locked, leaves an Explorer error box titled with the exe path.
             if (IrdUpdating())

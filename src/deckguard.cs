@@ -79,6 +79,19 @@ namespace IRDeck
         // time reading it. It still needs the screen's own arm (the add-on's secret header, this PC) and is used up by the first YES.
         public const int ArmMs = 60000;
 
+        // ---------- only the live install acts on the PC (2026-12-03, after a builder's test copy turned the PC off) ----------
+        // Power off / sleep / lock / restart, and killing or starting Stream Deck, CrewChief, SimHub, irdash or the overlays, happen only
+        // when the exe runs from the live checkout (its own folder or keys\ under it) and PADDOCK_TEST is not set. A copy in a worktree,
+        // %TEMP% or a test folder logs "not from here" and exits 2 with no side effect. exeDir = the folder of the running exe.
+        public const string LiveRoot = @"C:\Users\peter\iRacingDeck";
+        public static bool LiveExe(string exeDir, string testEnv)
+        {
+            if (!string.IsNullOrEmpty(testEnv)) return false;
+            string d = (exeDir ?? "").Replace('/', '\\').TrimEnd('\\');
+            if (d.Length == 0) return false;
+            return string.Equals(d, LiveRoot, StringComparison.OrdinalIgnoreCase) || string.Equals(d, LiveRoot + @"\keys", StringComparison.OrdinalIgnoreCase);
+        }
+
         public static bool IsPowerCommand(string c) { return c == "shutdown" || c == "sleep" || c == "lock"; }   // D1: LOCK asks on the CONFIRM screen too
 
         // what irdash runs after YES. J1: --key <command> so irdeck's words reach the top screen (a power step that is cancelled because

@@ -12,6 +12,20 @@ namespace IRDeck
     {
         static string KeyId = "";          // the deck key's exe name ("get-out"), or irdash's --key id ("ai-race"); empty for irdeck-cli and tests = silent
         static bool KeyFromMap;            // true only for a keys\<name>.exe copy that read keys.map (not for irdash's --key runs)
+        // The PC-acting guard (DeckGuard.LiveExe): true = this exe is the live install and no test runs it. Else it logs "<what>: not
+        // from here" and says so (only to a pretend irdash), and the caller returns 2 before any side effect.
+        static bool IsLiveExe()
+        {
+            string d; try { d = System.IO.Path.GetFullPath(AppDomain.CurrentDomain.BaseDirectory); } catch { return false; }
+            return DeckGuard.LiveExe(d, Environment.GetEnvironmentVariable("PADDOCK_TEST"));
+        }
+        static bool LiveOnly(string what)
+        {
+            if (IsLiveExe()) return true;
+            Log(what + ": not from here (" + AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\') + (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("PADDOCK_TEST")) ? "" : ", PADDOCK_TEST set") + ") - nothing done");
+            SayNo("Not from here");
+            return false;
+        }
         // where irdash answers; IRDECK_DASH points a test at a pretend irdash (tests\journeys-test.ps1)
         static string DashBase()
         {
@@ -45,6 +59,7 @@ namespace IRDeck
             try
             {
                 if (KeyId.Length == 0 || string.IsNullOrEmpty(text) || Environment.GetEnvironmentVariable("PADDOCK_KEYMSG_OFF") == "1") return;   // tests run key copies without telling the real top screen
+                if (!IsLiveExe() && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("IRDECK_DASH"))) return;   // a copy outside the live install only ever talks to a pretend irdash
                 KeyMsgSent = true;
                 HttpWebRequest rq = (HttpWebRequest)WebRequest.Create(DashBase() + "/api/keymsg?key=" + Uri.EscapeDataString(KeyId) +
                     "&kind=" + kind + "&text=" + Uri.EscapeDataString(text));

@@ -71,6 +71,7 @@ $port = [int](Get-Content "$plog.port")
 $env:IRDECK_DASH = "http://127.0.0.1:$port"
 Remove-Item Env:\PADDOCK_KEYMSG_OFF -ErrorAction SilentlyContinue
 $env:PADDOCK_POWER_DRYRUN = '1'
+$env:PADDOCK_TEST = '1'   # 2026-12-03: nothing run from here ever acts on the PC (power, Stream Deck, app starts: DeckGuard.LiveExe)
 function Clear-Log { if (Test-Path $plog) { Remove-Item $plog -Force } }
 function Reqs { if (Test-Path $plog) { @(Get-Content $plog -Encoding UTF8) } else { @() } }
 function Msgs { @(Reqs | Where-Object { $_ -match '^GET /api/keymsg\?' } | ForEach-Object { if ($_ -match 'key=([^&]*)&kind=(\w+)&text=(.*?) HTTP') { $Matches[1] + '|' + $Matches[2] + '|' + $Matches[3] } }) }
@@ -89,7 +90,7 @@ try {
   Check "irdeck --key ai-race airace start --dry posts ONE /api/keymsg with key=ai-race ($($m -join ' / '))" (($r.rc -eq 0 -or $r.rc -eq 3) -and $m.Count -eq 1 -and $m[0] -like 'ai-race|*') $r.out
   Clear-Log; $r = Ir --key shutdown power off --confirmed
   $m = @(Msgs)
-  Check "the YES run (--key shutdown power off --confirmed, dry run) is not refused and the top screen hears key=shutdown ($($m -join ' / '))" ($r.rc -eq 0 -and $r.out -match 'power off: dry run' -and $m.Count -eq 1 -and $m[0] -like 'shutdown|ok|*') $r.out
+  Check "the YES run (--key shutdown power off --confirmed) is not refused as a key copy, the top screen hears key=shutdown, and a test copy never acts: exit 2, not from here ($($m -join ' / '))" ($r.rc -eq 2 -and $r.out -match 'power off: not from here' -and $r.out -notmatch 'only the CONFIRM screen|dry run' -and $m.Count -eq 1 -and $m[0] -eq 'shutdown|no|Not from here') $r.out
   Clear-Log; $r = Ir power off
   Check 'a plain "power off" (no --confirmed) is still refused, and says nothing (no key id)' ($r.rc -eq 3 -and $r.out -match 'only the CONFIRM screen' -and (Msgs).Count -eq 0) $r.out
   Clear-Log; $r = Ir airace start --dry
@@ -234,7 +235,7 @@ try {
 finally {
   try { $null = Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:$port/quit" -TimeoutSec 2 } catch { }
   try { if (-not $proc.HasExited) { $proc | Stop-Process -Force } } catch { }
-  Remove-Item Env:\IRDECK_DASH -ErrorAction SilentlyContinue; Remove-Item Env:\PADDOCK_POWER_DRYRUN -ErrorAction SilentlyContinue
+  Remove-Item Env:\IRDECK_DASH -ErrorAction SilentlyContinue; Remove-Item Env:\PADDOCK_POWER_DRYRUN -ErrorAction SilentlyContinue; Remove-Item Env:\PADDOCK_TEST -ErrorAction SilentlyContinue
   Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
 }
 ''
