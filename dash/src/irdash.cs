@@ -738,9 +738,10 @@ namespace IRDash
                     {
                         // irdeck says what a deck key did. This PC only; the phone never writes it. Nothing here touches iRacing.
                         if (!local || query.Contains("asphone=1")) { Send(s, 404, "text/plain", Encoding.ASCII.GetBytes("not found")); return; }
-                        var kq = ParseQuery(query); string kk, kt, kd;
-                        kq.TryGetValue("key", out kk); kq.TryGetValue("text", out kt); kq.TryGetValue("kind", out kd);
-                        string kept = KeyMsg.Set(kk, kt, kd);
+                        var kq = ParseQuery(query); string kk, kt, kd, kms; int kmsN;
+                        kq.TryGetValue("key", out kk); kq.TryGetValue("text", out kt); kq.TryGetValue("kind", out kd); kq.TryGetValue("ms", out kms);
+                        if (!int.TryParse(kms ?? "", NumberStyles.Integer, CultureInfo.InvariantCulture, out kmsN)) kmsN = 0;
+                        string kept = KeyMsg.Set(kk, kt, kd, kmsN);     // S2: ms = how long the line stays (1-20 s), optional
                         // W3-1: the deck's HOME key (rig-on) also means "HOME" on the top screen: whatever page is up closes
                         if (kk == "rig-on") Nav.Set("home");
                         Send(s, kept.Length > 0 ? 200 : 400, "text/plain; charset=utf-8", Encoding.UTF8.GetBytes(kept.Length > 0 ? "ok" : "no text"));
@@ -876,6 +877,7 @@ namespace IRDash
             // W5-1: the RIG page reads the AC from the push too (2 s, as the deck; 10 s in the car), and its two switches
             StateBuilder.Add("ac", 2000, 10000, delegate () { return AcAuto.Json(false); });
             StateBuilder.Add("settings", 1000, 5000, RigPage.Json);
+            StateBuilder.Add("deckDown", 1000, 2000, Watch.DeckDownJson);     // S2: {"down":true} while the Stream Deck app is gone or restarting
             StateBuilder.Add("bye", 1000, 1000, StateBuilder.ByeJson);     // S1/I5: "restarting" just before a planned exit (GET /api/bye)
             StateBuilder.WatchWww(www);
             StateBuilder.Start();
@@ -1582,7 +1584,9 @@ namespace IRDash
             // in the middle read a half-written MAIN page ("import_profile ERROR ... failbit"), and Stream Deck then deleted MAIN
             // (2026-10-23 13:39, 13:40, 15:16 - the "deck sometimes loses MAIN" bug).
             string deckBuild = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "deck-build.lock");
-            if (Running("StreamDeck")) deckMissingSince = DateTime.MinValue;
+            bool deckUp = Running("StreamDeck");
+            DeckExitWatch(deckUp, now);
+            if (deckUp) deckMissingSince = DateTime.MinValue;
             else if (File.Exists(deckBuild) && (now - File.GetLastWriteTime(deckBuild)).TotalMinutes < 5) deckMissingSince = now;
             else
             {
@@ -1592,7 +1596,7 @@ namespace IRDash
                 {
                     lastDeckStart = now; DeckToMain("start");   // W0-1: it opens on MAIN, never on the page it was last left on
                     if (RigState.SessionOn) Log.W("watchdog: Stream Deck restarted during a session (it was not running; the deck is his controls, so this one stays allowed)");
-                    try { Process.Start(new ProcessStartInfo(exe, "--runinbk") { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(exe) }); Note("Stream Deck was not running: restarted it"); }
+                    try { Process.Start(new ProcessStartInfo(exe, "--runinbk") { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(exe) }); Note("Stream Deck was not running: restarted it (gone " + (now - deckMissingSince).TotalSeconds.ToString("0", CultureInfo.InvariantCulture) + " s)"); }
                     catch (Exception ex) { Log.W("watchdog: Stream Deck start failed: " + ex.Message); }
                 }
             }
@@ -1638,6 +1642,31 @@ namespace IRDash
                 }
             }
             catch (Exception ex) { Log.W("watchdog: sim check: " + ex.Message); }
+        }
+
+        // S2: the app's exit logged once (when, how long it had run) and its return (how long the deck was dead); the watchdog's own
+        // restarts (deckWork) say their own line. DeckDown feeds the state part "deckDown" (the top screen's DECK RESTARTING).
+        static DateTime deckUpSince = DateTime.MinValue, deckLastUp = DateTime.MinValue, deckGoneAt = DateTime.MinValue;
+        static volatile bool deckDown;
+        public static bool DeckDown { get { return deckDown; } }
+        public static string DeckDownJson() { return deckDown ? "{\"down\":true}" : "null"; }
+        static void DeckExitWatch(bool up, DateTime now)
+        {
+            bool own = deckWork != 0;
+            if (up)
+            {
+                if (deckGoneAt != DateTime.MinValue && !own) Note(DeckWatch.BackLine((now - deckGoneAt).TotalSeconds));
+                if (deckUpSince == DateTime.MinValue || deckGoneAt != DateTime.MinValue) deckUpSince = now;
+                deckGoneAt = DateTime.MinValue; deckLastUp = now;
+            }
+            else if (deckGoneAt == DateTime.MinValue)
+            {
+                deckGoneAt = now;
+                if (!own && File.Exists(@"C:\Program Files\Elgato\StreamDeck\StreamDeck.exe")) Note(DeckWatch.GoneLine(deckLastUp, deckUpSince));
+            }
+            bool was = deckDown;
+            deckDown = DeckWatch.ShowDown(up, deckGoneAt == DateTime.MinValue ? 0 : (now - deckGoneAt).TotalSeconds, own);
+            if (was != deckDown) StateBuilder.Changed("deckDown");
         }
 
         static DateTime deckLostSince = DateTime.MinValue, lastDeckRestart = DateTime.MinValue, lastTickAt = DateTime.MinValue;
@@ -1719,6 +1748,7 @@ namespace IRDash
         {
             if (Program.TestMode) { RigState.LogOnce("test watch deck", "test mode: the watchdog would restart the Stream Deck app (" + why + ") - it only looks here"); return; }
             if (System.Threading.Interlocked.CompareExchange(ref deckWork, 1, 0) != 0) return;
+            deckDown = true; StateBuilder.Changed("deckDown");      // S2: DECK RESTARTING on the top screen from the moment it starts
             if (RigState.SessionOn) Log.W("watchdog: Stream Deck restarted during a session (" + why + "; the deck is his controls, so this one stays allowed)");
             lastDeckRestart = DateTime.Now; deckLostSince = DateTime.MinValue;
             Thread t = new Thread(delegate ()
@@ -3232,8 +3262,7 @@ namespace IRDash
                 try
                 {
                     if (taskbar == null) { taskbar = (ITaskbarList2)new TaskbarListCom(); taskbar.HrInit(); }
-                    taskbar.MarkFullscreenWindow(h, true);
-                    Log.W("marked " + what + " window full screen for the taskbar");
+                    taskbar.MarkFullscreenWindow(h, true);      // S2: no log line (findings-pass-5 item 12: 200 taskbar lines an evening)
                 }
                 catch (Exception ex) { Log.W("taskbar: " + ex.Message); }
             }
@@ -3244,14 +3273,12 @@ namespace IRDash
             {
                 Native.SetWindowPos(h, Native.HWND_TOPMOST, 0, 0, 0, 0,
                     Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | Native.SWP_NOOWNERZORDER);
-                Log.W(what + " window above the taskbar while driving");
                 RaiseOverlays();     // keep irdashies overlays in front of the sim we just raised
             }
             else if (!Driving && top)
             {
                 Native.SetWindowPos(h, new IntPtr(-2), 0, 0, 0, 0,     // HWND_NOTOPMOST
                     Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | Native.SWP_NOOWNERZORDER);
-                Log.W(what + " window back to normal (out of the car)");
             }
         }
 

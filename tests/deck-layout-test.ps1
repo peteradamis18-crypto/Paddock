@@ -172,7 +172,7 @@ Check "LOCK ($(@($lk).Count) key, $($lk.page) $($lk.c),$($lk.r)) asks first: the
 $dg = ReadText 'src\deckguard.cs'; $dashS = ReadText 'dash\src\irdash.cs'
 Check 'the add-on asks LOCK? (D3: the key''s words, YES and CANCEL); irdash arms and takes lock like sleep and starts "power lock --confirmed"' ($plug -match "lock: \{ key: \['LOCK'\], ask: 'LOCK\?', glyph: 'lock'" -and $dg -match 'IsPowerCommand\(string c\) \{ return c == "shutdown" \|\| c == "sleep" \|\| c == "lock"; \}' -and $dashS -match 'StartIrdeck\(IRDeck\.DeckGuard\.PowerArgs\(dc\)\)' -and $dg -match 'PowerArgs')   # J1: irdash builds the power command through DeckGuard.PowerArgs (with --key)
 $say = ReadText 'src\keymsg.cs'
-Check 'one word per thing: the keys say RESTART, SKIP, RACE (D3), EXIT; the top screen says "Session restarted", no "Race restarted", no sentence about QUIT TO MENU' ($rsK.name -eq 'RESTART' -and $sk.name -eq 'SKIP' -and $ttrK.name -eq 'RACE' -and $plug -match "text: 'EXIT'" -and $say -match '"Session restarted"' -and $say -notmatch 'Race restarted' -and $say -notmatch 'QUIT TO MENU is on LEAVE')
+Check 'one word per thing: the keys say RESTART, SKIP, RACE (D3), EXIT; the top screen says GETTING IN once the session started over (S2: no "Session restarted"), no "Race restarted", no sentence about QUIT TO MENU' ($rsK.name -eq 'RESTART' -and $sk.name -eq 'SKIP' -and $ttrK.name -eq 'RACE' -and $plug -match "text: 'EXIT'" -and $say -match 'RestartGetInSay = "GETTING IN"' -and $say -notmatch '"Session restarted"' -and $say -notmatch 'Race restarted' -and $say -notmatch 'QUIT TO MENU is on LEAVE')
 
 # D3 (2026-12-03, PLAN 7 decision 10): the renames and the QUIT page's two PC keys
 Section '7. D3: RACE, QUIT, SHUT DOWN / SLEEP with a gap, SLEEP amber'

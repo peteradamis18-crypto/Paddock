@@ -264,6 +264,10 @@ namespace IRDash
         // every session (newest first) and the best lap per car + track + layout, for the sessions page
         public static string SessionsJson()
         {
+            // S2 (findings-pass-5 items 1 and 7): "last" = the file REVIEW opens (Review.Last), so the phone's LAST SESSION is the same
+            // race, not the newest file (it opened the 20:54 restart). Worked out before the lock: it reads the lap store, not this list.
+            string lastPick = null;
+            try { bool lp; string lf = Review.Last(out lp); if (lf != null) lastPick = Path.GetFileName(lf); } catch { }
             lock (gate)
             {
                 Load();
@@ -301,7 +305,8 @@ namespace IRDash
                       .Append(",\"best\":").Append(N3(r.Best)).Append(",\"file\":").Append(Json_.S(r.FileName)).Append(",\"ts\":").Append(Ms(r.Date)).Append(",\"type\":").Append(Json_.S(TypeOf(r)))
                       .Append(",\"sessions\":").Append(s[0].ToString("0")).Append(",\"laps\":").Append(s[1].ToString("0")).Append(",\"secs\":").Append(Math.Round(s[2]).ToString(Inv)).Append('}');
                 }
-                sb.Append("],\"scanning\":").Append(scanning ? "true" : "false").Append(",\"upgrading\":").Append(pendingUpgrade).Append('}');
+                sb.Append("],\"scanning\":").Append(scanning ? "true" : "false").Append(",\"upgrading\":").Append(pendingUpgrade)
+                  .Append(",\"last\":").Append(lastPick == null ? "null" : Json_.S(lastPick)).Append('}');
                 return sb.ToString();
             }
         }

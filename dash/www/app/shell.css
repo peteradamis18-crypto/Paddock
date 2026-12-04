@@ -42,6 +42,7 @@ body.page-bar .shell-banner { bottom: 136px; }
 .shell-banner.offline { border-color: var(--loss); color: var(--loss); }
 .shell-banner.kids { border-color: var(--gold); color: var(--gold); }
 .shell-banner.tow { border-color: var(--amber); color: var(--amber); }
+.shell-banner.deck { border-color: var(--amber); color: var(--amber); }      /* S2: DECK RESTARTING, a wait like RESTARTING */
 .shell-banner.key { border-color: var(--gold); }
 .shell-banner.key-wait { border-color: var(--amber); color: var(--amber); }
 .shell-banner.key-no { border-color: var(--loss); color: var(--loss); }

@@ -74,7 +74,7 @@ $env:PADDOCK_POWER_DRYRUN = '1'
 $env:PADDOCK_TEST = '1'   # 2026-12-03: nothing run from here ever acts on the PC (power, Stream Deck, app starts: DeckGuard.LiveExe)
 function Clear-Log { if (Test-Path $plog) { Remove-Item $plog -Force } }
 function Reqs { if (Test-Path $plog) { @(Get-Content $plog -Encoding UTF8) } else { @() } }
-function Msgs { @(Reqs | Where-Object { $_ -match '^GET /api/keymsg\?' } | ForEach-Object { if ($_ -match 'key=([^&]*)&kind=(\w+)&text=(.*?) HTTP') { $Matches[1] + '|' + $Matches[2] + '|' + $Matches[3] } }) }
+function Msgs { @(Reqs | Where-Object { $_ -match '^GET /api/keymsg\?' } | ForEach-Object { if ($_ -match 'key=([^&]*)&kind=(\w+)&text=(.*?)(?:&ms=\d+)? HTTP') { $Matches[1] + '|' + $Matches[2] + '|' + $Matches[3] } }) }
 function Ir { $o = & $cli @args 2>&1 | ForEach-Object { "$_" }; Start-Sleep -Milliseconds 150; [pscustomobject]@{ rc = $LASTEXITCODE; out = ($o -join "`n") } }
 
 try {
@@ -99,7 +99,7 @@ try {
   Check 'a key id that is not [a-z0-9_-] is ignored (silent), the command still runs' ((Msgs).Count -eq 0 -and $r.out -match 'airace start') $r.out
 
   # ---------------------------------------------------------------- 2. RESTART
-  Section '2. RESTART: "Session restarted" at once, one more try to get in, then PRESS DRIVE - never "did not work"'
+  Section '2. RESTART: RESTARTING at once, GETTING IN once it started over (S2: not "Session restarted"), one more try to get in, then PRESS DRIVE - never "did not work"'
   $cases = @(
     @{ a = @('1', '0', '1'); rc = 0; last = 'restart-race|ok|Restarted · in the car'; what = 'restarted, in the car on the first try' },
     @{ a = @('1', '1', '0'); rc = 0; last = 'restart-race|ok|Restarted · in the car'; what = 'restarted, the first try failed, the second got in' },
@@ -110,11 +110,13 @@ try {
     Clear-Log; $r = Ir --key restart-race restartrace --fake $c.a[0] $c.a[1] $c.a[2]
     $m = @(Msgs)
     $started = $c.a[0] -eq '1'
-    $order = $m.Count -ge 1 -and $m[0] -eq 'restart-race|wait|Restarting' -and ((-not $started) -or ($m.Count -ge 3 -and $m[1] -eq 'restart-race|ok|Session restarted'))
-    Check "$($c.what): rc $($c.rc), says '$($c.last.Split('|')[2])' last ($($m -join ' / '))" ($r.rc -eq $c.rc -and $order -and $m[-1] -eq $c.last -and -not ($m -match 'did not work')) $r.out
+    $order = $m.Count -ge 1 -and $m[0] -eq 'restart-race|wait|RESTARTING' -and ((-not $started) -or ($m.Count -ge 3 -and $m[1] -eq 'restart-race|wait|GETTING IN'))
+    $held = @(Reqs | Where-Object { $_ -match '^GET /api/keymsg\?' -and $_ -match 'text=(RESTARTING|GETTING IN)' }); $held = $held.Count -ge 1 -and @($held | Where-Object { $_ -notmatch '&ms=20000 HTTP' }).Count -eq 0
+    Check "$($c.what): rc $($c.rc), says '$($c.last.Split('|')[2])' last ($($m -join ' / '))" ($r.rc -eq $c.rc -and $order -and $held -and $m[-1] -eq $c.last -and -not ($m -match 'did not work')) $r.out
   }
   $rr = Body $ir 'static int CmdRestartRaceBody()'
-  Check 'the real key: "Restarting" after the first Prev click, "Session restarted" the moment it started over, then RestartFinish (AI race, relaunch and Test Drive alike)' ($rr -match 'Say\("wait", "Restarting"\)' -and $rr -match 'Say\("ok", "Session restarted"\)' -and ([regex]::Matches($rr, 'RestartFinish\(')).Count -eq 2 -and $rr.IndexOf('Say("ok", "Session restarted")') -lt $rr.LastIndexOf('rc = CmdGo()'))
+  Check 'the real key (S2): RESTARTING is its first line (before any check), again after the car stopped and after the Prev click; GETTING IN the moment it started over, before CmdGo; then RestartFinish; no "Session restarted" left' ($rr.IndexOf('Say("wait", RestartSay, RestartShowMs);') -ge 0 -and $rr.IndexOf('Say("wait", RestartSay, RestartShowMs);') -lt $rr.IndexOf('SessionActive()') -and ([regex]::Matches($rr, 'Say\("wait", RestartSay, RestartShowMs\)')).Count -eq 3 -and $rr -match 'Say\("wait", RestartGetInSay, RestartShowMs\)' -and $rr.IndexOf('RestartGetInSay') -lt $rr.LastIndexOf('rc = CmdGo()') -and ([regex]::Matches($rr, 'RestartFinish\(')).Count -eq 2 -and $ir -notmatch 'Session restarted' -and $km -notmatch '"Session restarted"')
+  Check 'S2: the words are RESTARTING, CAR STOPPING (while the car is waited for), GETTING IN, held 20 s each until the next line; irdash takes ms' ($km -match 'RestartSay = "RESTARTING"' -and $km -match 'RestartStopSay = "CAR STOPPING"' -and $km -match 'RestartGetInSay = "GETTING IN"' -and $km -match 'RestartShowMs = 20000' -and $km -match '"&ms=" \+ showMs' -and (Body $ir 'static int WaitCarStopped(') -match 'if \(tag == "restartrace"\) Say\("wait", RestartStopSay, RestartShowMs\)' -and $dash -match 'KeyMsg\.Set\(kk, kt, kd, kmsN\)')
   $rf = Body $ir 'static int RestartFinish('
   Check 'RestartFinish: one more try (RestartRetryGo: fresh look at the screen), then logs "restart: NOT in the car yet" and returns 0' ($rf -match 'retry\(\)' -and $rf -match 'Log\("restart: NOT in the car yet"\);\s*return 0;' -and (Body $ir 'static int RestartRetryGo()') -match 'return CmdGo\(\)')
 
@@ -176,7 +178,7 @@ try {
   }
   $words += @([regex]::Matches((Body $td 'static string AiStopWords('), 'return "([^"]+)"') | ForEach-Object { $_.Groups[1].Value })
   foreach ($t in @($dash, $ail)) { $words += @([regex]::Matches($t, 'KeyMsg\.Set\([^,]+, "([^"]+)"') | ForEach-Object { $_.Groups[1].Value }) }
-  $ok = @('PC', 'AC', 'AI', 'MB', 'GB', 'KB', 'OK', 'UI', 'TV', 'FFB', 'SDK', 'IR', 'NEXT', 'L')   # not keys: units and short names
+  $ok = @('PC', 'AC', 'AI', 'MB', 'GB', 'KB', 'OK', 'UI', 'TV', 'FFB', 'SDK', 'IR', 'NEXT', 'L', 'CAR STOPPING')   # not keys: units and short names; S2: RESTART's CAR STOPPING is a state, like RESTARTING and GETTING IN
   $bad = @()
   foreach ($w in $words) {
     foreach ($x in [regex]::Matches($w, '\b[A-Z][A-Z0-9]+(?: [A-Z][A-Z0-9]+)*\b')) {

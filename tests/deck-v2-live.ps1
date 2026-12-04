@@ -214,7 +214,7 @@ try {
   $r = Press 'restart-race' 180
   $s = Sess
   Check "RESTART starts the session over and ends in the car ($($r.secs) s)" ($s.live -and $s.num -eq $s0.num -and $s.time -lt $s0.time -and $s.onTrack)
-  Check "the top screen says 'Session restarted'" (Said $r 'Session restarted')
+  Check "the top screen says RESTARTING, then GETTING IN (S2)" ((Said $r 'RESTARTING') -and (Said $r 'GETTING IN'))
 
   Section '8. TO THE RACE: from the first session to the race, in the car; QUIT TO MENU from LEAVE'
   $r = Press 'to-the-race' 300

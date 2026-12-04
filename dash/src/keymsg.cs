@@ -14,12 +14,15 @@ namespace IRDash
         static readonly object gate = new object();
         static long seq;
         static string key = "", text = "", kind = "ok";
+        static int showMs = ShowMs;
         static long atMs;   // unix ms (UTC) of the last message
         static DateTime atUtc = DateTime.MinValue;
         public static Action Changed;   // set by the server (W0-5 state push); this file still compiles on its own (tests\keymsg-test.ps1)
 
         // Returns the sanitized text kept (empty = nothing to show, the route answers 400).
-        public static string Set(string k, string t, string kd)
+        public static string Set(string k, string t, string kd) { return Set(k, t, kd, 0); }
+        // ms (S2): the key asks how long its line stays (1-20 s; RESTART's RESTARTING / GETTING IN stay until the next line); 0 = ShowMsFor
+        public static string Set(string k, string t, string kd, int ms)
         {
             k = k ?? ""; t = t ?? ""; kd = (kd ?? "").ToLowerInvariant();
             if (!Regex.IsMatch(k, "^[a-z0-9_-]{1,40}$")) k = "";
@@ -36,7 +39,7 @@ namespace IRDash
             if (clean.Length == 0) return "";
             lock (gate)
             {
-                seq++; key = k; text = clean; kind = kd;
+                seq++; key = k; text = clean; kind = kd; showMs = ms >= 1000 && ms <= 20000 ? ms : ShowMsFor(kd);
                 atUtc = DateTime.UtcNow;
                 atMs = (long)(atUtc - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds;
             }
@@ -57,7 +60,7 @@ namespace IRDash
                 long age = seq == 0 ? 0 : (long)(DateTime.UtcNow - atUtc).TotalMilliseconds;
                 return "{\"seq\":" + seq.ToString(CultureInfo.InvariantCulture) + ",\"key\":" + IRDash.Json.Str(key) + ",\"text\":" + IRDash.Json.Str(text) +
                        ",\"kind\":" + IRDash.Json.Str(kind) + ",\"at\":" + atMs.ToString(CultureInfo.InvariantCulture) + ",\"ageMs\":" + age.ToString(CultureInfo.InvariantCulture) +
-                       ",\"showMs\":" + ShowMsFor(kind).ToString(CultureInfo.InvariantCulture) + "}";
+                       ",\"showMs\":" + showMs.ToString(CultureInfo.InvariantCulture) + "}";
             }
         }
     }

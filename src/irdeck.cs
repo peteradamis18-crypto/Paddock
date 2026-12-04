@@ -897,7 +897,8 @@ namespace IRDeck
         static int WaitCarStopped(string tag, int limitMs, ref bool inCar, ref double speed)
         {
             Log(string.Format(CultureInfo.InvariantCulture, "{0}: waiting for the car to stop ({1:0.0} m/s)", tag, speed));
-            Say("wait", "Waiting for the car to stop");
+            if (tag == "restartrace") Say("wait", RestartStopSay, RestartShowMs);   // S2: RESTART's own words while it waits
+            else Say("wait", "Waiting for the car to stop");
             TowWaitFlag(true);
             try
             {
@@ -1253,7 +1254,10 @@ namespace IRDeck
 
         // Click Prev (-1) or Next (+1) on the AI session bar. Gets out of a stopped car first.
         // fixedPlace: measure the bar from the screen (irdeck.scale) instead of the coloured button - a retry when the first click got no answer
-        static int ClickPrevNext(int which, string tag, bool fixedPlace = false)
+        // stillDue (S2): asked right before the click, after every wait above it (the car, the bar); false = the click is no longer wanted
+        // (SKIP's second Next: the race arrived meanwhile) and nothing is clicked: returns NotClickedRc
+        const int NotClickedRc = 5;
+        static int ClickPrevNext(int which, string tag, bool fixedPlace = false, Func<bool> stillDue = null)
         {
             int[] o = PrevNext();
             if (o == null) return -1;
@@ -1281,6 +1285,7 @@ namespace IRDeck
             // never click unless iRacing really is in front (a click at the bar's place on any other window does nothing, or worse)
             // 2026-12-02 22:42:55: Windows refused the focus while Peter typed in another window and RESTART only logged it. Ask again for 3 s, then say so.
             if (Native.GetForegroundWindow() != SimWindow() && !FocusSimFor(FocusRetryMs)) return Refuse(tag + ": iRacing is not in front - not clicking", NotInFrontWords);
+            if (stillDue != null && !stillDue()) { Log(tag + ": the session moved on before the click - " + (which < 0 ? "Prev" : "Next") + " not clicked"); return NotClickedRc; }
             Click(cx + (int)Math.Round(dx * s), cy + (int)Math.Round(dy * s));
             Log(tag + ": clicked " + (which < 0 ? "Prev" : "Next") + (green ? "" : " (bar found by its fixed place" + (fixedPlace ? ")" : ": no coloured button showing)")));
             return 0;
@@ -1303,9 +1308,9 @@ namespace IRDeck
         static int RestartFake(bool restarted, int go1, int go2)
         {
             // the real key's steps are seconds apart; 200 ms keeps the pretend irdash's messages in order
-            Log("restartrace (fake): clicked Prev"); Say("wait", "Restarting"); Thread.Sleep(200);
+            Say("wait", RestartSay, RestartShowMs); Log("restartrace (fake): clicked Prev"); Thread.Sleep(200);
             if (!restarted) { Log("restartrace: the session did not start over (fake)"); SayNo("Restart did not happen"); return 1; }
-            Log("restartrace: the session started over"); Say("ok", "Session restarted"); Thread.Sleep(200);
+            Log("restartrace: the session started over"); Say("wait", RestartGetInSay, RestartShowMs); Thread.Sleep(200);
             bool inCar = go1 == 0;
             return RestartFinish(go1, delegate { inCar = go2 == 0; Log("restart (fake): second try rc " + go2); return go2; }, delegate { return inCar; }, false);
         }
@@ -1337,6 +1342,7 @@ namespace IRDeck
 
         static int CmdRestartRaceBody()
         {
+            Say("wait", RestartSay, RestartShowMs);   // S2: the moment it is pressed (it was silent 3.6 s; 12 repeat presses at 20:40:56)
             if (!SessionActive()) return Refuse("restartrace: no session is running - nothing to restart (GET IN starts one)", "No session running");
             string info;
             bool ai = IsAiSession(out info);
@@ -1358,6 +1364,7 @@ namespace IRDeck
             {
                 int w = WaitCarStopped("restartrace", DeckRules.StopWaitMs, ref inCar, ref speed);
                 if (w != 0) return Refuse("restartrace refused: the car is still moving - slow down and press again", MovingWords);
+                Say("wait", RestartSay, RestartShowMs);   // the car has stopped: back from CAR STOPPING
             }
             int rc;
             if (PrevNext() != null)
@@ -1365,7 +1372,7 @@ namespace IRDeck
                 SessSnap s0 = Snap();
                 rc = ClickPrevNext(-1, "restartrace");
                 if (rc != 0) return rc;
-                Say("wait", "Restarting");   // J1: the retry clicks below can take 20 s; say at once that it is under way
+                Say("wait", RestartSay, RestartShowMs);   // J1: the retry clicks below can take 20 s; the line is said again so it stays up
                 Func<bool> restarted = delegate { SessSnap n = Snap(); return n.Live && (n.Time < s0.Time - 3 || n.Num != s0.Num); };
                 // 2026-10-24 20:44 and 20:49: Prev was clicked but the sim never asked "Restart Session?" - the click did not land, so there
                 // was no second press to make. A click the sim did not answer cannot restart anything, so it is safe to click again:
@@ -1382,7 +1389,7 @@ namespace IRDeck
                 for (int i = 0; i < 40 && !restarted(); i++) Thread.Sleep(500);
                 if (!restarted()) { Log("restartrace: the session did not start over (screen saved to " + SaveSimArea("fail-restartrace") + ")"); SayNo("Restart did not happen"); return 1; }
                 Log("restartrace: the session started over");
-                Say("ok", "Session restarted");   // J1: at once, before getting in (which can take 40 s)
+                Say("wait", RestartGetInSay, RestartShowMs);   // S2: GETTING IN until RestartFinish says he is in (the old "restarted" line came 3 s too early)
                 WaitDriveButton("restartrace", 2500);   // O1: was a fixed 2.5 s sleep
                 rc = CmdGo();
             }
@@ -1417,7 +1424,7 @@ namespace IRDeck
             // An AI Qualify sometimes ignores the first Next (iRacing then moves you to the race grid on the next one):
             // if nothing moved after 10 s, click Next once more and give it up to 40 s.
             bool qualify = DeckRules.IsQualify(s0.Type);
-            int clicks = 0, dialogsSeen = 0;
+            int clicks = 0, dialogsSeen = 0; bool noMoreNext = false;
             Stopwatch sinceClick = Stopwatch.StartNew();
             Func<bool> advanced = delegate { SessSnap n = Snap(); return !n.Live || n.Num != s0.Num; };
             if (PrevNext() != null)
@@ -1434,10 +1441,13 @@ namespace IRDeck
                 SessSnap n = Snap();
                 if (!n.Live) { Log("skip: the event is over, the sim left"); return 0; }
                 if (n.Num != s0.Num) { Log("skip: now in session " + n.Num + " (" + n.Type + ")" + (clicks > 1 ? " - the second Next did it" : " - the first Next did it")); return 0; }
-                if (DeckRules.SecondNextDue(qualify, clicks, (int)sinceClick.ElapsedMilliseconds, false, dialogsSeen))
+                if (!noMoreNext && DeckRules.SecondNextDue(qualify, clicks, (int)sinceClick.ElapsedMilliseconds, false, dialogsSeen))
                 {
-                    Log(dialogsSeen == 0 ? "skip: the sim never asked to confirm - the click did not land - clicking Next again" : "skip: Qualify did not move on within 10 s - clicking Next once more");
-                    int rc2 = ClickPrevNext(1, "skip");
+                    Log(dialogsSeen == 0 ? "skip: the sim never asked to confirm - the click did not land - clicking Next again" : "skip: Qualify did not move on within " + (DeckRules.SecondNextMs / 1000) + " s - clicking Next once more");
+                    // S2 (findings-pass-5 item 3): 2026-12-03 20:37 the race arrived at :03 and the second Next at :04 ended the weekend.
+                    // SessionNum is read again from telemetry right before the click (after the bar wait); moved on = no click.
+                    int rc2 = ClickPrevNext(1, "skip", false, delegate { SessSnap n2 = Snap(); return DeckRules.SecondNextStillDue(s0.Num, n2.Num, n2.Live); });
+                    if (rc2 == NotClickedRc) { noMoreNext = true; continue; }      // the loop's next look logs the new session; no Next after this
                     if (rc2 != 0) return rc2;
                     clicks++; sinceClick.Reset(); sinceClick.Start();
                     dialogsSeen += ConfirmDialogs(advanced, 8000, "skip");

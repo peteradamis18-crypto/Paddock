@@ -181,8 +181,21 @@ namespace IRDash
                 CloseChunk();
                 foreach (Src s in srcs) Close(s);
                 runEndMs = WallMs();
-                if (runPackets > 0 || lastRunState == "ok") Say("recorder: sound stopped (" + (runFrames / 48000.0).ToString("0.0", Inv) + " s captured in " + ((runEndMs - runStartMs) / 1000.0).ToString("0.0", Inv) + " s)");
+                if (runPackets > 0 || lastRunState == "ok")
+                {
+                    List<long> per = new List<long>(); foreach (Src s in srcs) per.Add(s.Frames);
+                    Say("recorder: sound stopped (" + CapturedSec(per, runFrames).ToString("0.0", Inv) + " s captured in " + ((runEndMs - runStartMs) / 1000.0).ToString("0.0", Inv) + " s)");
+                }
             }
+        }
+
+        // S2 (findings-pass-5 item 12): the sound's length is the longest one source delivered, not the sum: iRacing and CrewChief were added
+        // together, so the log said 886.7 s captured in a 443.8 s run. No per-source count (a test source): the run's total.
+        public static double CapturedSec(List<long> perSource, long total)
+        {
+            long most = 0; bool any = false;
+            if (perSource != null) foreach (long f in perSource) { if (f > 0) any = true; if (f > most) most = f; }
+            return (any ? most : total) / 48000.0;
         }
 
         static string Describe(List<Src> srcs)

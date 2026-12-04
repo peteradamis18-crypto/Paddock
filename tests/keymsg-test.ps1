@@ -81,7 +81,7 @@ $cases = [ordered]@{
   'rigon: a session is running - not moving the iRacing UI over the sim' = 'wait|Not during a session'
   'pause: ok - Paused' = 'ok|Paused · PAUSE to carry on'
   'iRacing asks to download a big update first (Download 1.2 GB)' = 'no|iRacing needs an update (Download 1.2 GB)'
-  'restartrace: the session started over' = 'ok|Session restarted'
+  'restartrace: the session started over' = 'wait|GETTING IN'
   'restartrace: the session did not start over (screen saved to x.png)' = 'no|Restart did not happen'
   'restart: test drive - back in the car in the pits' = 'ok|Back in the pits, in the car'
   'restartrace: iRacing is not in front - not clicking' = 'no|iRacing behind another window'
@@ -131,7 +131,7 @@ Check "every refusal says 3-6 plain words ($($words.Count) reasons: $(($words | 
 Check 'Refuse / SayNo say it in red (kind no) and SayResult then adds nothing over it' ($say -match 'static int Refuse\(string logLine, string words\) \{ Log\(logLine\); SayNo\(words\); return 3; \}' -and $say -match 'static void SayNo\(string words\) \{ Say\("no", words\); RefusalSaid = true; \}' -and $say -match '(?s)static void SayResult\(int rc\)\s*\{[^}]*if \(RefusalSaid\) return;')
 $cpn = BodyOf $irs 'static int ClickPrevNext('
 Check 'not in front: FocusSimFor is BringSimForward (src\foreground.cs for 3 s, then irdash) before saying "iRacing behind another window" (J1: no "press again")' ($irs -match 'const int FocusRetryMs = 3000;' -and $irs -match 'static bool FocusSimFor\(int ms\) \{ return BringSimForward\(ms\); \}' -and $cpn -match 'FocusSimFor\(FocusRetryMs\)\) return Refuse\(tag \+ ": iRacing is not in front - not clicking", NotInFrontWords\)' -and $say -match 'NotInFrontWords = "iRacing behind another window"')
-Check 'a successful RESTART says "Restarted · in the car" (and "Restarted · press DRIVE" in amber when not in the car yet; J1)' ((Words 'restart: back in the car') -eq 'ok|Restarted · in the car' -and (Words 'restartrace: the session started over') -eq 'ok|Session restarted' -and (Words 'restart: NOT in the car yet') -eq 'wait|Restarted · press DRIVE')
+Check 'a successful RESTART says "Restarted · in the car" (and "Restarted · press DRIVE" in amber when not in the car yet; J1)' ((Words 'restart: back in the car') -eq 'ok|Restarted · in the car' -and (Words 'restartrace: the session started over') -eq 'wait|GETTING IN' -and (Words 'restart: NOT in the car yet') -eq 'wait|Restarted · press DRIVE')
 $sm = BodyOf $irs 'static int SmartGetIn()'
 Check 'DRIVE: a failed start keeps the start''s own reason (an iRacing download, no car chosen), else says "Drive did not start"' ($sm -match 'string why = LastLog;' -and $sm -match 'LastLog = why; if \(!KeySaysSomething\(why\)\) SayNo\("Drive did not start"\)')
 

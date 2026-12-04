@@ -327,7 +327,8 @@ const PhoneApp = {
       h += '<h2>Session</h2><div class="grid">' + this.keyTiles(['get-out']) + '</div>';
     }
     h += '<div class="card" style="margin-top:' + (inCar ? 24 : 0) + 'px"><span class="lbl">Rig</span><div class="sys">' + (s.health && s.health.apps || []).map(a => '<div class="' + e(a.state) + '"><i></i><b>' + e(a.name) + '</b><em>' + ({ ok: 'On', live: 'Live', off: 'Off', down: 'Down', stuck: 'Stuck' }[a.state] || e(a.state)) + '</em></div>').join('') + '</div></div>';
-    const last = !inCar && this.sessions && this.sessions.filter(x => x.laps > 0)[0];
+    // S2: the race REVIEW opens (irdash's /sessions "last" = Review.Last); an irdash without it: the newest with a lap, as before
+    const last = !inCar && this.sessions && ((this.lastFile && this.sessions.find(x => x.file === this.lastFile)) || this.sessions.filter(x => x.laps > 0)[0]);
     if (last) h += '<h2>Last session</h2><button type="button" class="row' + (last.pb ? ' pb' : '') + '" data-pick="' + e(last.file) + '" data-local="1"><div><b>' + e(this.track(last.track)) + '</b><span>' + e(this.car(last.car)) + ' · ' + e(this.kind(last.type)) + ' · ' + e(this.when(last.ts)) + '</span></div><em>' + (last.best ? this.lap(last.best) : '') + '</em></button>';
     const n = s.phone && s.phone.paired != null ? s.phone.paired : '';
     h += '<h2>Phones</h2><button type="button" class="row" data-phones="1" data-local="1"><div><b>Paired phones</b></div><em>' + (this.phonesOpen ? 'Hide' : n) + '</em></button>';
@@ -546,7 +547,7 @@ const PhoneApp = {
   // ---------- LAPS: Session Review, laps, best lap, race and career numbers, made readable on a phone; and the lap videos ----------
   async loadSessions() {
     if (!this.sessions || Date.now() - this.sessionsAt > 60000) {
-      try { this.sessions = (await this.json('/sessions')).sessions || []; this.sessionsAt = Date.now(); } catch (e) { if (!this.sessions) this.sessions = []; this.sessionsAt = 0; }
+      try { const sj = await this.json('/sessions'); this.sessions = sj.sessions || []; this.lastFile = sj.last || ''; this.sessionsAt = Date.now(); } catch (e) { if (!this.sessions) this.sessions = []; this.sessionsAt = 0; }
     }
     if (this.page === 'laps' || this.page === 'home') this.render();
   },
@@ -573,7 +574,7 @@ const PhoneApp = {
   async loadDebrief() {
     const d = this.db; if (!d) return;
     try {
-      if (!this.sessions || Date.now() - this.sessionsAt > 8000) { this.sessions = (await this.json('/sessions')).sessions || []; this.sessionsAt = Date.now(); }
+      if (!this.sessions || Date.now() - this.sessionsAt > 8000) { const sj = await this.json('/sessions'); this.sessions = sj.sessions || []; this.lastFile = sj.last || ''; this.sessionsAt = Date.now(); }
       const newest = (this.sessions || []).filter(s => s.laps > 0)[0];
       if (newest) {
         const j = await this.json('/debrief?id=' + encodeURIComponent(newest.file));

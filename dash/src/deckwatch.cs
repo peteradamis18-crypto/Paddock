@@ -28,6 +28,25 @@ namespace IRDash
             return "";
         }
 
+        // S2 (findings-pass-5 item 1): 2026-12-03 the deck was dead until the watchdog restarted it at 20:04:16 and nothing said when it
+        // died or for how long. The watchdog now logs the app's exit once and its return with how long it was dead, and the top screen
+        // says DECK RESTARTING meanwhile (the state part "deckDown", optional: a page without it shows nothing).
+        public const double DownShowSec = 2;       // one missed tick is not a dead deck (the 2 s tick can race a start)
+        public static string GoneLine(DateTime lastUp, DateTime upSince)
+        {
+            string ran = upSince == DateTime.MinValue || lastUp < upSince ? "" : ", it had run " + Math.Round((lastUp - upSince).TotalMinutes).ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " min";
+            return "the Stream Deck app is gone (last seen running " + (lastUp == DateTime.MinValue ? "never" : lastUp.ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)) + ran + ")";
+        }
+        public static string BackLine(double deadSec)
+        {
+            return "the Stream Deck app is running again - the deck was dead " + Math.Round(deadSec).ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " s";
+        }
+        // the top screen's DECK RESTARTING: the app gone for 2 s or more, or the watchdog's own restart under way
+        public static bool ShowDown(bool appRunning, double goneSec, bool restartRunning)
+        {
+            return restartRunning || (!appRunning && goneSec >= DownShowSec);
+        }
+
         // is the last thing the app said about the deck "connected" (after a restart: did it come back)
         public static bool Connected(string logTail)
         {

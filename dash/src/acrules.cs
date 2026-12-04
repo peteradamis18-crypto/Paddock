@@ -27,10 +27,12 @@ namespace IRDash
 
         // ac.py's per-call line ("ac: python auto took ...") only for a call worth reading: anything but the auto look, a slow one, or a
         // look that did something; the plain auto looks are counted into one line an hour (SummaryDue)
+        // S2 (findings-pass-5 item 12): a look that switched the AC has its own "ac auto: AC: ..." line from Tick, so its timing line went
+        // too (two lines per change); only a slow auto look keeps one
         public static bool LogCall(string verb, double wallSec, bool acted)
         {
             if (verb != "auto") return true;
-            return acted || wallSec >= 15;
+            return wallSec >= 15;
         }
 
         public static bool SummaryDue(DateTime lastSummary, DateTime now, int looks)

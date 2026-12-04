@@ -1,4 +1,4 @@
-# review-last-test.ps1 - offline (card P3, findings-pass-3 item 1): which drive REVIEW's id=last, the deck's REVIEW screen (the same
+﻿# review-last-test.ps1 - offline (card P3, findings-pass-3 item 1): which drive REVIEW's id=last, the deck's REVIEW screen (the same
 # /api/review?id=last) and RIG's LAST RACE open on. On 3 Dec 2026 all three opened on the abandoned 20:54 Virginia restart instead of
 # Peter's Lime Rock race (20:13, P11). The shapes are the real lap-store caches of that night (tests\fixtures\review\last).
 #   1. tonight's folder: id=last = the Lime Rock race; Review.Abandoned flags the 20:54 file and not the race
@@ -56,7 +56,11 @@ try {
   $ps = Get-Content (Join-Path $root 'dash\src\perf.cs') -Raw
   ok '8. perf: both last pickers use Counts (180 s)' ($ps.Contains('if (PerfJson.Counts(r)) return r;') -and $ps.Contains('if (Counts(rows[i])) return rows[i];') -and $ps.Contains('LastMinDur = 180'))
   ok '8. P4: RIG''s LAST RACE asks Review.Last first (one definition of "last"); Counts drops a Race row with one lap or none' ($ps.Contains('string f = Review.Last(out pending);') -and $ps.Contains('if (laps >= 0 && laps <= 1) return false;'))
-} catch { ok 'the test ran' $false $_.Exception.Message }
+  # S2 (findings-pass-5 items 1 and 7): the Doctor, the phone's LAST SESSION and /analysis/session?id=last follow Review.Last too
+  ok '9. S2: the Doctor''s Perf.LastSession asks Review.Last and hands its file to the picker (REVIEW''s file first, pending while it has no report)' ($ps -match 'string f = Review\.Last\(out p\); if \(f != null\) pick = Path\.GetFileName\(f\);' -and $ps -match 'return LastSession\(rows, files, simBusy, pick, out pending\);' -and $ps -match 'if \(pf != null && \(pr == null \|\| pr\.Size != pf\.Size\)\)')
+  $dc = Get-Content (Join-Path $root 'dash\src\data.cs') -Raw; $sr = Get-Content (Join-Path $root 'dash\src\sessionreview.cs') -Raw; $ph = Get-Content (Join-Path $root 'dash\www\phone\app.js') -Raw
+  ok '9. S2: GET /sessions carries "last" (Review.Last''s file name, worked out before the lock); id=last on /analysis/session is LastForReview' ($dc -match 'string lf = Review\.Last\(out lp\); if \(lf != null\) lastPick = Path\.GetFileName\(lf\);' -and $dc.IndexOf('Review.Last(out lp)') -lt $dc.IndexOf('lock (gate)', $dc.IndexOf('public static string SessionsJson()')) -and $dc -match '\.Append\(",\\"last\\":"\)\.Append\(lastPick == null \? "null" : Json_\.S\(lastPick\)\)' -and $sr -match 'id == "last" \? LastForReview\(dir\) : ResolveFile\(id\)')
+  ok '9. S2: the phone''s LAST SESSION is the /sessions "last" file, else (an older irdash) the newest with a lap' ($ph -match 'this\.lastFile = sj\.last \|\| ''''' -and $ph -match 'this\.sessions\.find\(x => x\.file === this\.lastFile\)\) \|\| this\.sessions\.filter\(x => x\.laps > 0\)\[0\]')} catch { ok 'the test ran' $false $_.Exception.Message }
 finally { Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue }
 "review-last: $script:pass ok, $script:fail FAIL"
 if ($script:fail) { exit 1 }

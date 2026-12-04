@@ -127,7 +127,70 @@ namespace IRDash
             Ok("2. passes after that remove nothing, write no line and save nothing", m4 == "within the budget" && m5 == "within the budget" && LogText().Split('\n').Length == lines2 && File.GetLastWriteTimeUtc(Path.Combine(Vault.Root, "deleted.txt")).Ticks == w0, m4 + " / " + m5);
             budget.SetValue(null, -1L);
 
-            // ---------------- 3. the night check's recorder answer ----------------
+            // ---------------- 2b. S2: nothing under seven days old goes; a run that frees nothing logs once ----------------
+            long nowMs = Vault.Now();
+            Ok("2b. the rule: a keeper never; 6.9 days old no; 7 days yes; unknown (0) is old", !Vault.MayGo(true, 0, nowMs) && !Vault.MayGo(false, nowMs - 6.9 * 86400000, nowMs) && Vault.MayGo(false, nowMs - 7 * 86400000.0, nowMs) && Vault.MayGo(false, 0, nowMs) && Vault.MinAgeDays == 7, "");
+            List<RecClip> rclips = (List<RecClip>)RF("clips").GetValue(null);
+            Directory.CreateDirectory(Path.Combine(Vault.Root, "clips"));
+            Func<string, double, RecClip> rc = delegate (string id, double daysOld)
+            {
+                RecClip c = new RecClip(); c.Id = id; c.File = Path.Combine(Vault.Root, @"clips\" + id + ".mp4"); c.Size = 512 * 1024; c.LapStartMs = Recorder.WallMs() - daysOld * 86400000.0;
+                File.WriteAllBytes(c.File, new byte[c.Size]); rclips.Add(c); return c;
+            };
+            RecClip fresh1 = rc("rec-fresh-l1", 0.02), fresh2 = rc("rec-fresh-l2", 6.5), old8 = rc("rec-old-l3", 8);
+            Ok("2b. the budget counts only clips that may go: the 8-day one (512 KB), not the race of half an hour ago nor the 6.5-day one", Recorder.UnkeptClipBytes() == 512 * 1024L, "" + Recorder.UnkeptClipBytes());
+            long freedT = Recorder.TrimClips(10L * 1048576, false);
+            Ok("2b. TrimClips asked for 10 MB: only the 8-day clip goes; the 20:13 race's clips of 30 min ago (and 6.5 days) stay, files too", freedT == 512 * 1024L && rclips.Contains(fresh1) && rclips.Contains(fresh2) && !rclips.Contains(old8) && File.Exists(fresh1.File) && File.Exists(fresh2.File) && !File.Exists(old8.File), "" + freedT);
+            Ok("2b. the old-age trim (onlyOld) leaves them too", Recorder.TrimClips(0, true) == 0 && rclips.Contains(fresh1) && rclips.Contains(fresh2), "");
+            VMoment young = mk("Y1", "clip", false, nowMs - 3600000L); young.Video = @"clips\Y1.mp4"; File.WriteAllBytes(Path.Combine(Vault.Root, young.Video), new byte[300 * 1024]);
+            Ok("2b. a vault moment of an hour ago is not counted against the budget", Vault.RemovableBytes() == 0, "" + Vault.RemovableBytes());
+            budget.SetValue(null, 1L);
+            string y1 = Vault.Prune();
+            Ok("2b. a tiny budget never takes the hour-old clip (within the budget: what may go is nothing)", moments.ContainsKey("Y1") && File.Exists(Path.Combine(Vault.Root, young.Video)) && y1 == "within the budget", y1);
+            int linesS = LogText().Split('\n').Length;
+            string y2 = Vault.Prune(), y3 = Vault.Prune();
+            Ok("2b. passes after it write no line (the 125 lines of 2026-12-03 came from runs that freed nothing)", y2 == "within the budget" && y3 == "within the budget" && LogText().Split('\n').Length == linesS, y2 + " / " + y3);
+            // a run that frees nothing (in Prune: gone == 0 && trimmed == 0) says so once, and again only after a run that fit or freed something
+            VF("pruneStuck").SetValue(null, "");
+            string w1 = Vault.StuckOnce("over the budget by 5 MB"), w2 = Vault.StuckOnce("over the budget by 5 MB"), w3 = Vault.StuckOnce("over the budget by 6 MB");
+            Ok("2b. 'nothing may go' is logged by the first such run only", w1 == "vault: over the budget by 5 MB" && w2 == null && w3 == null, w1 + " / " + w2 + " / " + w3);
+            budget.SetValue(null, -1L); Vault.Prune();      // fits again: the stuck word is cleared
+            Ok("2b. after a run that fits, the next stuck run logs once again", Vault.StuckOnce("x") == "vault: x", "");
+            foreach (RecClip c in new List<RecClip>(rclips)) { try { File.Delete(c.File); } catch { } }
+            rclips.Clear(); moments.Remove("Y1"); VF("pruneStuck").SetValue(null, "");
+
+            // ---------------- 2c. S2: the recorder's sound length (both sources were added: 886.7 s in a 443.8 s run) ----------------
+            Ok("2c. two sources of 443.8 s each: 443.8 s, not 887.6", Math.Abs(RecAudio.CapturedSec(new List<long> { 21302400, 21302400 }, 42604800) - 443.8) < 0.01, "");
+            Ok("2c. one source alone, or none counted (the test source): the run's own total", Math.Abs(RecAudio.CapturedSec(new List<long> { 480000 }, 480000) - 10) < 0.01 && Math.Abs(RecAudio.CapturedSec(new List<long> { 0 }, 96000) - 2) < 0.01 && Math.Abs(RecAudio.CapturedSec(null, 48000) - 1) < 0.01, "");
+
+            // ---------------- 2d. S2: gpsmap reads (and logs) a track with no usable lap once, again only when its telemetry changes ----------------
+            string gdir = Path.Combine(dir, "gps"); Directory.CreateDirectory(gdir);
+            string ibtA = Path.Combine(gdir, "a.ibt"); File.WriteAllBytes(ibtA, new byte[100]);
+            List<FileInfo> fl = new List<FileInfo> { new FileInfo(ibtA) };
+            string sig1 = Analysis.GpsSig(fl);
+            Dictionary<string, string> none = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            Ok("2d. a track never tried is tried", Analysis.GpsWorthTrying(none, "t1-x", sig1), "");
+            none["t1-x"] = sig1; string nf = Path.Combine(gdir, "gps-none.txt"); Analysis.GpsNoneWrite(nf, none);
+            Dictionary<string, string> back = Analysis.GpsNoneRead(nf);
+            Ok("2d. after 'no clean full lap' it is remembered (gps-none.txt) and the next start skips it, no line", back.Count == 1 && !Analysis.GpsWorthTrying(back, "T1-X", sig1), File.ReadAllText(nf));
+            File.WriteAllBytes(Path.Combine(gdir, "b.ibt"), new byte[50]); fl.Add(new FileInfo(Path.Combine(gdir, "b.ibt")));
+            Ok("2d. a new telemetry file for it: tried (and logged) again", Analysis.GpsWorthTrying(back, "t1-x", Analysis.GpsSig(fl)), "");
+
+            // ---------------- 2e. S2: the Doctor's last session follows REVIEW's pick (Perf.LastSession with Review.Last's file) ----------------
+            PerfRow raceR = new PerfRow(); raceR.File = "race.ibt"; raceR.Size = 100; raceR.Start = 1000; raceR.Dur = 1200; raceR.Secs = 1100; raceR.Avg = 104; raceR.Type = "Race";
+            PerfRow pracR = new PerfRow(); pracR.File = "prac.ibt"; pracR.Size = 50; pracR.Start = 3000; pracR.Dur = 213; pracR.Secs = 200; pracR.Avg = 118; pracR.Type = "Lone Practice";
+            PerfFile raceF = new PerfFile(); raceF.Name = "race.ibt"; raceF.Size = 100; raceF.Start = 1000;
+            PerfFile pracF = new PerfFile(); pracF.Name = "prac.ibt"; pracF.Size = 50; pracF.Start = 3000;
+            List<PerfRow> prs = new List<PerfRow> { raceR, pracR }; List<PerfFile> pfs = new List<PerfFile> { raceF, pracF };
+            string pend;
+            PerfRow p0 = Perf.LastSession(prs, pfs, false, null, out pend);
+            Ok("2e. no REVIEW pick: the newest that counts (the 213 s practice), as before", p0 == pracR && pend == null, p0 == null ? "null" : p0.File);
+            PerfRow p1 = Perf.LastSession(prs, pfs, false, "race.ibt", out pend);
+            Ok("2e. REVIEW opens the race: the Doctor names the race, not the newer practice", p1 == raceR && pend == null, p1 == null ? "null" : p1.File);
+            raceF.Size = 120;
+            PerfRow p2 = Perf.LastSession(prs, pfs, false, "race.ibt", out pend);
+            Ok("2e. REVIEW's file has no report of its size yet: still being processed (not another file)", p2 == null && pend != null && pend.Contains("still being processed"), pend ?? "");
+            raceF.Size = 100;
             Sessions().Clear(); Finishing().Clear();
             string nj = Recorder.NightJson();
             Ok("3. recorder switched off (irdash.ini): verdict off", nj.Contains("\"verdict\":\"off\""), nj);

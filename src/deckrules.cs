@@ -10,7 +10,9 @@ namespace IRDeck
         public const int RaceHopsMax = 3;        // RACE NOW: at most this many session skips
         public const int StopWaitMs = 15000;     // GET OUT / RESTART: how long a moving car is waited for
         public const int ChatRepeatMs = 3000;    // the same chat line inside this window is the deck's doubled press
-        public const int SecondNextMs = 10000;   // an AI Qualify that has not moved on after this gets one more Next
+        // an AI Qualify that has not moved on after this gets one more Next. S2: 15 s, not 10 s - iRacing's own switch to the race takes
+        // 10 s, so a second Next at 10 s landed in the race and ended the weekend (2026-12-03 20:37:04)
+        public const int SecondNextMs = 15000;
 
         // GET IN: what to do, from what can be seen. The key works the state out; it never asks.
         //   already       on track: nothing to press
@@ -81,6 +83,13 @@ namespace IRDeck
             if (advanced || clicks < 1 || clicks >= 3) return false;
             if (dialogsSeen == 0) return msSinceClick >= NextNeverLandedMs;
             return qualify && clicks == 1 && msSinceClick >= SecondNextMs;
+        }
+
+        // S2: right before SKIP's second Next, SessionNum read again from telemetry: still the session the first Next was meant to leave
+        // (and the sim still there) = click; anything else = the session already changed, no click
+        public static bool SecondNextStillDue(int numAtFirst, int numNow, bool live)
+        {
+            return live && numNow == numAtFirst;
         }
 
         // O1: RESTART / SKIP click the sim's session bar only once it is ready. irdeck.log 2026-11-30 .. 12-03: 47 of 47 Prev clicks found

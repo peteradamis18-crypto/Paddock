@@ -263,6 +263,18 @@ try {
   Push 'keymsg' ('{"seq":904,"key":"skip-session","text":"Car still moving, press again","kind":"no","at":' + $at + '}')
   ok 'a refusal 5 s old from an irdash without showMs still shows (8 s for kind no)' (Wait-Until "$kind === 'key-no' && document.getElementById('banner').textContent === 'Car still moving, press again'" 2)
   ok 'and goes at its 8 s' (Wait-Until 'document.getElementById("banner").hidden' 5)
+  # S2: the Stream Deck app gone or restarting (irdash's optional deckDown part): DECK RESTARTING in amber, over a key line; null clears it
+  Push 'deckDown' '{"down":true}'
+  ok "the deck down (deckDown.down): ""DECK RESTARTING"" in amber" (Wait-Until "$kind === 'deck' && document.getElementById('banner').textContent === 'DECK RESTARTING'" 3) (Cdp-Eval 'document.getElementById("banner").textContent')
+  ok 'DECK RESTARTING is in the design''s amber, words and border' ((Cdp-Eval (& $col '--amber')) -eq $true)
+  Cdp-Shot (Join-Path $shots 'shell-deck-restarting.png')
+  $at = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+  Push 'keymsg' ('{"seq":905,"key":"fuel","text":"Fuel to finish: 12.4 litres","kind":"ok","at":' + $at + '}')
+  Start-Sleep -Milliseconds 500
+  ok 'a key line (the phone) does not hide DECK RESTARTING' ((Cdp-Eval $kind) -eq 'deck')
+  Push 'deckDown' 'null'
+  ok 'the deck back (deckDown null): the banner leaves DECK RESTARTING' (Wait-Until "$kind !== 'deck'" 3)
+  ok 'and goes once the key line''s 4 s are over' (Wait-Until 'document.getElementById("banner").hidden' 5)
   # the page's own line: RACES when its list will not load while irdash answers
   $null = Get-J "http://localhost:$CTL/__fault?mode=500&route=/api/library"
   Door 'races'

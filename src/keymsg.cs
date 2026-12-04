@@ -44,6 +44,12 @@ namespace IRDeck
         // BringSimForward), and a car still rolling after the 15 s wait is said as it is (the keys wait for the car; pressing again does not help).
         const string NotInFrontWords = "iRacing behind another window";
         const string MovingWords = "Car still moving after 15 s";
+        // S2 (findings-pass-5 item 2): RESTART speaks at once and its line stays up until the next step replaces it (showMs 20 s, the most
+        // irdash keeps one): it was silent for 3.6 s, and its "restarted" line came 3 s before he was in (a wasted DRIVE press 4 of 9 times)
+        const string RestartSay = "RESTARTING";
+        const string RestartStopSay = "CAR STOPPING";
+        const string RestartGetInSay = "GETTING IN";
+        const int RestartShowMs = 20000;
         static int Refuse(string logLine, string words) { Log(logLine); SayNo(words); return 3; }
         static void SayNo(string words) { Say("no", words); RefusalSaid = true; }
         static string GoFailWords() { return "Could not get in the car"; }
@@ -54,7 +60,9 @@ namespace IRDeck
             return false;
         }
 
-        static void Say(string kind, string text)
+        static void Say(string kind, string text) { Say(kind, text, 0); }
+        // showMs (1-20 s): how long the top screen keeps the line unless a newer one replaces it; 0 = irdash's own (4 s, a refusal 8 s)
+        static void Say(string kind, string text, int showMs)
         {
             try
             {
@@ -62,7 +70,7 @@ namespace IRDeck
                 if (!IsLiveExe() && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("IRDECK_DASH"))) return;   // a copy outside the live install only ever talks to a pretend irdash
                 KeyMsgSent = true;
                 HttpWebRequest rq = (HttpWebRequest)WebRequest.Create(DashBase() + "/api/keymsg?key=" + Uri.EscapeDataString(KeyId) +
-                    "&kind=" + kind + "&text=" + Uri.EscapeDataString(text));
+                    "&kind=" + kind + "&text=" + Uri.EscapeDataString(text) + (showMs > 0 ? "&ms=" + showMs : ""));
                 rq.Timeout = 800; rq.ReadWriteTimeout = 800; rq.Proxy = null; rq.KeepAlive = false; rq.Headers["X-Paddock"] = "1";   // no proxy lookup: it adds seconds
                 sayAt = DateTime.UtcNow;
                 sayPending = rq.BeginGetResponse(delegate (IAsyncResult ar) { try { ((HttpWebRequest)ar.AsyncState).EndGetResponse(ar).Close(); } catch { } }, rq);
@@ -81,7 +89,7 @@ namespace IRDeck
         static readonly string[][] SayTable = new string[][] {
             new[] { @"already in the car", "ok", "Already in the car" },
             new[] { @"restart: test drive - back in the car", "ok", "Back in the pits, in the car" },
-            // J1: RESTART says "Session restarted" the moment the session starts over, then one of these two. Getting back in failed once
+            // J1: RESTART says GETTING IN (S2; the old line said "restarted" too early) the moment the session starts over, then one of these two. Getting back in failed once
             // (2026-12-02 18:53) and the screen said "That did not work" although the restart had worked: now it is amber, with the key to press.
             new[] { @"restart: back in the car", "ok", "Restarted · in the car" },
             new[] { @"restart: NOT in the car yet", "wait", "Restarted · press DRIVE" },
@@ -104,7 +112,7 @@ namespace IRDeck
             new[] { @"official sessions cannot be skipped", "no", "Official races cannot skip" },
             new[] { @"the session did not advance", "no", "Session did not skip" },
             new[] { @"the session did not start over", "no", "Restart did not happen" },
-            new[] { @"the session started over", "ok", "Session restarted" },
+            new[] { @"the session started over", "wait", "GETTING IN" },   // S2: not "restarted" yet: he is not in the car
             new[] { @"only AI races can be restarted", "no", "Only AI races restart" },
             new[] { @"quitmain: back on the main screen|the sim has left the session", "ok", "Back at the menu" },
             new[] { @"no sim session running|no session is running|no session running", "no", "No session running" },
