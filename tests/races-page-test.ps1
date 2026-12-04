@@ -74,16 +74,17 @@ $run = @'
   ok('1. held the place: = in --ink-3; iR with the real minus: P4 /22 ▲5 2x iR −7 / P3 /18 = 0x iR +4', part('r2', '.res') === 'P4 /22 ▲5 2x iR −7' && part('r4', '.res') === 'P3 /18 = 0x iR +4' && getComputedStyle(card('r4').querySelector('.res .same')).color === colour('--ink-3'), part('r2', '.res') + ' / ' + part('r4', '.res'));
   ok('1. ▲ green, ▼ red', getComputedStyle(card('r1').querySelector('.res .up')).color === colour('--gain') && getComputedStyle(card('r3').querySelector('.res .down')).color === colour('--loss'));
   ok('1. no result yet: P– and nothing made up', part('r6', '.res') === 'P–', part('r6', '.res'));
-  ok('1. the best lap 36 px; a new PB: a PB chip (--chip-ink on --timing-green)', part('r1', '.lap') === '1:37.385 PB' && px(card('r1').querySelector('.lap .best')) === '36px' &&
-    getComputedStyle(card('r1').querySelector('.lap .pb')).backgroundColor === fill('--timing-green') && getComputedStyle(card('r1').querySelector('.lap .pb')).color === colour('--chip-ink'), part('r1', '.lap'));
+  ok('1. the best lap 36 px; a new PB: the word PB in --timing-green on no fill (a word, as on the race screen: S1/I15)', part('r1', '.lap') === '1:37.385 PB' && px(card('r1').querySelector('.lap .best')) === '36px' &&
+    getComputedStyle(card('r1').querySelector('.lap .pb')).color === colour('--timing-green') && /rgba\(0, 0, 0, 0\)|transparent/.test(getComputedStyle(card('r1').querySelector('.lap .pb')).backgroundColor), part('r1', '.lap'));
   ok('1. not a PB: the PB beside it', part('r2', '.lap') === '2:10.819 PB 2:09.991', part('r2', '.lap'));
   ok('1. no counted lap: BEST – (a label and the no-value mark, no sentence)', part('r5', '.lap') === 'BEST –' && !/clean lap/i.test(card('r5').textContent), part('r5', '.lap'));
   ok('1. the date: TODAY 18:30 / YESTERDAY 18:30 / TUE 1 DEC 18:30 (Fmt.whenShort: caps, no comma, always the time), --ink-2 (P2 item 17), 24 px', /^TODAY \d\d:\d\d$/.test(part('r1', '.when')) && /^YESTERDAY \d\d:\d\d$/.test(part('r2', '.when')) && /^(TUE|WED|THU|FRI|SAT|SUN|MON) \d{1,2} [A-Z]{3} \d\d:\d\d$/.test(part('r3', '.when')) && !/,/.test(part('r3', '.when')) &&
     getComputedStyle(card('r1').querySelector('.when')).color === colour('--ink-2') && px(card('r1').querySelector('.when')) === '24px', part('r1', '.when') + ' / ' + part('r2', '.when') + ' / ' + part('r3', '.when'));
   const want = { r1: 'ON YOUTUBE', r2: 'SHARING 41%', r3: 'WAITING', r4: 'SHARE FAILED', r5: '(none)', r6: '(none)', r7: 'ON YOUTUBE', r8: 'WAITING' };
   for (const id in want) ok('1. ' + id + ' share state: ' + want[id], part(id, '.share') === want[id], part(id, '.share'));
-  const sc = (id, v) => getComputedStyle(card(id).querySelector('.share')).color === colour(v);
-  ok('1. state colours: ON YOUTUBE --gain, SHARING --ink, WAITING --ink-3, SHARE FAILED --loss; 24 px caps top right', sc('r1', '--gain') && sc('r2', '--ink') && sc('r3', '--ink-3') && sc('r4', '--loss') && px(card('r1').querySelector('.share')) === '24px' &&
+  // S1/I15: the share state is the one status chip (the race screen's look: black capitals on a colour block)
+  const sc = (id, bg, ink) => { const e = card(id).querySelector('.share'); return e.classList.contains('status-chip') && getComputedStyle(e).backgroundColor === fill(bg) && getComputedStyle(e).color === colour(ink); };
+  ok('1. state chips: ON YOUTUBE black on --chip-out, SHARING / WAITING ink on --raise, SHARE FAILED black on --chip-dc; 24 px caps top right', sc('r1', '--chip-out', '--chip-ink') && sc('r2', '--raise', '--ink') && sc('r3', '--raise', '--ink') && sc('r4', '--chip-dc', '--chip-ink') && px(card('r1').querySelector('.share')) === '24px' &&
     card('r1').querySelector('.share').getBoundingClientRect().right > card('r1').getBoundingClientRect().right - 40);
   ok('1. not shared says nothing; "private" never on a card', !card('r5').querySelector('.share') && cards().every(id => !/private/i.test(card(id).textContent)));
   ok('1. the foot: short track · short car, HIGHLIGHTS 2:28 at the right', part('r1', '.c-foot .where') === 'Virginia ' + DOT + ' MX-5 Cup' && part('r1', '.c-foot .hl') === 'HIGHLIGHTS 2:28' && part('r3', '.where') === 'Sebring ' + DOT + ' 718 Cayman GT4' && part('r2', '.where') === 'Road America ' + DOT + ' GR86', part('r1', '.c-foot') + ' / ' + part('r3', '.where'));
@@ -202,7 +203,7 @@ $run = @'
   const srows = () => [...o.querySelectorAll('.srow')].map(txt).join(' | ');
   ok('5. the state rows: RACE ON YOUTUBE · PRIVATE | HIGHLIGHTS NOT SHARED', srows() === 'RACE ON YOUTUBE ' + DOT + ' PRIVATE | HIGHLIGHTS NOT SHARED', srows());
   ok('5. shared: the link and COPY LINK', !!o.querySelector('[data-act="copy"]') && $('linkField').value === 'https://youtu.be/abc123');
-  const chips = [...o.querySelectorAll('.chip')].map(c => c.textContent);
+  const chips = [...o.querySelectorAll('.mark')].map(c => c.textContent);      // S1: the moments are .mark (a chip is a status)
   ok('5. the moments: every marker with its time, one dot each', chips.length === 5 && chips[0] === '0:00 Start' && o.querySelectorAll('.rail .dot').length === 5, chips.join('|'));
   click(o.querySelector('[data-act="watch"]')); await sleep(120);
   click(o.querySelector('[data-act="watchhl"]')); await sleep(120);
@@ -262,12 +263,12 @@ $run = @'
   // 7. offline, driving, sign-in
   const n7 = cards().length;
   window.__rig.online = false; window.__emit('online'); await sleep(50);
-  ok('7. offline: one banner, the shell banner; the cards stay', vis($('banner')) && $('banner').textContent === 'Paddock is not running. Press HOME on the deck.' && !vis($('rcBanner')) && cards().length === n7, $('banner').textContent);
+  ok('7. offline: one banner, the shell banner (S1: RESTARTING first, then OFFLINE - PRESS HOME); the cards stay', vis($('banner')) && /^(RESTARTING|OFFLINE . PRESS HOME)$/.test($('banner').textContent) && !vis($('rcBanner')) && cards().length === n7, $('banner').textContent);
   window.__rig.online = true; window.__emit('online'); await sleep(50);
   ok('7. back online: the banner goes', !vis($('banner')));
   window.__rig.driving = true; window.__emit('state'); await sleep(50);
   const shown = [...document.querySelector('.rc').querySelectorAll('button')].filter(vis);
-  ok('7. driving: "Back after your drive", not one key, no message', vis($('driving')) && shown.length === 0 && !vis($('rcToast')) && !vis($('undo')), shown.map(b => b.textContent).join('|'));
+  ok('7. driving: "After the drive" (a label, S1), not one key, no message', vis($('driving')) && shown.length === 0 && !vis($('rcToast')) && !vis($('undo')), shown.map(b => b.textContent).join('|'));
   Races.toast('test'); await sleep(20);
   ok('7. driving: a message that arrives now is not shown', !vis($('rcToast')));
   window.__rig.driving = false; window.__emit('state'); await sleep(50);

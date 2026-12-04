@@ -3,12 +3,12 @@
   "exitAt": [7, 3],
   "pageOrder": ["QUIT", "MAIN", "MORE"],
   "current": "MAIN",
-  "screens": ["friends", "overlays", "mydrive", "replay", "sound", "ac", "races", "confirm"],
+  "screens": ["friends", "overlays", "mydrive", "replay", "sound", "ac", "races", "review", "confirm"],
   "phoneOnlyAbout": "Key exes with NO key on the deck, kept in keys.map only because the phone app (dash\\www\\phone\\app.js KEYS) still offers them. F2 (2026-12-03) shrank this to LOCK (the deck locks through its CONFIRM screen; the phone asks with a second press and runs the exe). Gone with the phone's keys: the black boxes (bb-f1 to bb-f11; F5 was the tyre box Peter had removed), pit-ws, seat-down and seat-up (the Friends screen sends its own seat commands), say-sorry, say-gg, mute, showcase, and vol-down, vol-up and spotter-tap (the phone's VOL and SPOTTER keys now send sndvol and sndmute like the deck's live keys).",
   "phoneOnly": [
     { "exe": "lock", "args": "power lock" }
   ],
-  "liveAbout": "D3 (2026-12-03): VOL -, VOL + and SPOTTER are add-on keys (plugin live) so they show their state: the game's level on both VOL keys, the spotter's level or OFF. A press goes to irdash /api/do (sndvol sim:-5 / sim:+5, sndmute spotter: the SOUND screen's own commands, which write the state the key reads). F2: the phone's VOL and SPOTTER keys send the same commands, so their old key exes left keys.map.",
+  "liveAbout": "D3 (2026-12-03): VOL -, VOL + and SPOTTER are add-on keys (plugin live) so they show their state: the game's level on both VOL keys, the spotter's level or OFF. A press goes to irdash /api/do (sndvol sim:-5 / sim:+5, sndmute spotter: the SOUND screen's own commands, which write the state the key reads). F2: the phone's VOL and SPOTTER keys send the same commands, so their old key exes left keys.map. D4 (2026-12-03): DRIVE stays a key exe (it must work while irdash restarts); the race countdown (N8) is on the AI RACE key's note line instead. REVIEW opens the add-on's REVIEW screen (screen review) and the top screen's REVIEW page.",
   "pages": {
     "MAIN": [
       { "c": 0, "r": 0, "label": ["HOME"], "glyph": "home", "role": "white", "action": { "exe": "rig-on", "args": "rigon" } },
@@ -43,7 +43,7 @@
       { "c": 3, "r": 3, "label": ["SOUND"], "glyph": "sliders", "role": "grey", "action": { "screen": "sound" } },
       { "c": 4, "r": 3, "label": ["OVERLAYS"], "glyph": "eye", "role": "grey", "action": { "screen": "overlays" } },
       { "c": 5, "r": 3, "label": ["RACES"], "glyph": "film", "role": "white", "action": { "screen": "races" } },
-      { "c": 6, "r": 3, "label": ["REVIEW"], "glyph": "chart", "role": "white", "action": { "exe": "debrief", "args": "dash debrief" } },
+      { "c": 6, "r": 3, "label": ["REVIEW"], "glyph": "chart", "role": "white", "action": { "screen": "review" } },
       { "c": 7, "r": 3, "label": ["RIG"], "glyph": "gauge", "role": "white", "action": { "screen": "rig" } }
     ],
     "MORE": [

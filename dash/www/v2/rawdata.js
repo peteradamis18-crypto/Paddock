@@ -209,7 +209,7 @@
     drawMap(d, i);
     const tl = $('tl'); if (tl && O) drawTimeline();
   }
-  const val = (r, v) => v == null ? DASH : r.pct ? Math.round(v * 100) + ' %' : r.step ? (v < -0.5 ? 'R' : v < 0.5 ? 'N' : String(Math.round(v))) : (r.dec ? v.toFixed(r.dec) : String(Math.round(v)));
+  const val = (r, v) => v == null ? DASH : r.pct ? Math.round(v * 100) + ' %' : r.step ? (v < -0.5 ? 'R' : v < 0.5 ? 'N' : String(Math.round(v))) : (r.dec ? Fmt.fixed(v, r.dec) : String(Math.round(v)));
 
   // ---------- map ----------
   let MP = null;
@@ -253,13 +253,13 @@
     const lapNo = d.lap && d.lap[i] != null ? d.lap[i] : null, pct = d.pct && d.pct[i] != null ? d.pct[i] : null;
     const where = d.on && d.on[i] === 0 ? 'Not on track' : d.pit && d.pit[i] === 1 ? 'Pit lane' : 'On track';
     const wheels = ['lf', 'rf', 'lr', 'rr'].every(k => d[k]) ? '<small>front</small> ' + n(d.lf, Math.round) + ' ' + n(d.rf, Math.round) + ' <small>rear</small> ' + n(d.lr, Math.round) + ' ' + n(d.rr, Math.round) : DASH;
-    const fuel = d.fuel && d.fuel[i] != null ? (d.fuel[i] / 3.785411784).toFixed(2) + '<small>gal</small>' : DASH;
+    const fuel = d.fuel && d.fuel[i] != null ? Fmt.fixed(d.fuel[i] / 3.785411784, 2) + '<small>gal</small>' : DASH;
     const rowsH = [
       ['Time', clock(d.t[i]) + '<small>into the drive</small>'],
-      ['Lap', lapWord(d.t[i], lapNo) + (pct != null ? '<small>' + (pct * 100).toFixed(1) + ' % round</small>' : '')],
+      ['Lap', lapWord(d.t[i], lapNo) + (pct != null ? '<small>' + Fmt.fixed(pct * 100, 1) + ' % round</small>' : '')],
       ['Where', where],
-      ['Cornering', n(d.latG, v => Math.abs(v).toFixed(2)) + '<small>g</small>'],
-      ['Accel / brake', n(d.longG, v => (v < 0 ? '−' : '') + Math.abs(v).toFixed(2)) + '<small>g</small>'],
+      ['Cornering', n(d.latG, v => Fmt.fixed(Math.abs(v), 2)) + '<small>g</small>'],
+      ['Accel / brake', n(d.longG, v => (v < 0 ? '−' : '') + Fmt.fixed(Math.abs(v), 2)) + '<small>g</small>'],
       ['Wheels mph', wheels],
       ['Fuel', fuel]];
     box.innerHTML = '<table>' + rowsH.map(r => '<tr><td class="n">' + r[0] + '</td><td class="v">' + r[1] + '</td></tr>').join('') + '</table>';
@@ -270,11 +270,11 @@
   // ---------- the page ----------
   function build() {
     const s = O.summary || {};
-    const sub = [O.car, typeTxt(s.type), dayTxt(localIso(s.date)), s.onTrackSec ? clock(s.onTrackSec) + ' on track' : '', s.miles != null ? s.miles.toFixed(1) + ' mi' : ''].filter(Boolean).join(DOT);
+    const sub = [O.car, typeTxt(s.type), dayTxt(localIso(s.date)), s.onTrackSec ? clock(s.onTrackSec) + ' on track' : '', s.miles != null ? Fmt.fixed(s.miles, 1) + ' mi' : ''].filter(Boolean).join(DOT);
     const laps = s.laps || {}, lw = [];
     if (laps.full) lw.push(laps.full + (laps.full === 1 ? ' full lap' : ' full laps')); if (laps.out) lw.push(laps.out + (laps.out === 1 ? ' out-lap' : ' out-laps')); if (laps.in) lw.push(laps.in + (laps.in === 1 ? ' in-lap' : ' in-laps')); if (laps.partial) lw.push(laps.partial + (laps.partial === 1 ? ' part lap' : ' part laps')); if (laps.pit) lw.push(laps.pit + ' through the pits');
     const sum1 = [lw.join(', ') || 'no lap', laps.best ? 'best <b>' + lapClock(laps.best) + '</b>' : ''].filter(Boolean).join(DOT);
-    const sum2 = ['top <b>' + (s.topMph != null ? Math.round(s.topMph) + ' mph' : DASH) + '</b>', s.fuelUsedGal != null ? 'fuel <b>' + s.fuelUsedGal.toFixed(2) + ' gal</b>' : '', s.incidents != null ? '<b>' + s.incidents + '</b> ' + (s.incidents === 1 ? 'incident' : 'incidents') : '', s.offTracks ? '<b>' + s.offTracks + '</b> off track' : ''].filter(Boolean).join(DOT);
+    const sum2 = ['top <b>' + (s.topMph != null ? Math.round(s.topMph) + ' mph' : DASH) + '</b>', s.fuelUsedGal != null ? 'fuel <b>' + Fmt.fixed(s.fuelUsedGal, 2) + ' gal</b>' : '', s.incidents != null ? '<b>' + s.incidents + '</b> ' + (s.incidents === 1 ? 'incident' : 'incidents') : '', s.offTracks ? '<b>' + s.offTracks + '</b> off track' : ''].filter(Boolean).join(DOT);
     stage.innerHTML = '<div class="head"><div class="where"><b>' + esc(O.track || DASH) + (O.config && !/^(full|full course|grand prix)$/i.test(O.config) ? ' <small style="font-size:28px;color:var(--mute)">' + esc(O.config) + '</small>' : '') + '</b><span>' + esc(sub) + '</span></div>' +
       '<div class="tag">All the data</div></div>' +
       '<div class="ro" id="ro"></div>' +

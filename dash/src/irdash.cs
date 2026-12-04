@@ -430,6 +430,9 @@ namespace IRDash
                     if (method == "GET" && path == "/rig/state") { Send(s, 200, "application/json", Encoding.UTF8.GetBytes(RigState.Json()), "Access-Control-Allow-Origin: *\r\n"); return; }
                     // W0-3: what the Jobs queue waits for, ran and how long; how many process scans (read-only, for RIG, the lead and the load test)
                     if (method == "GET" && path == "/jobs") { Send(s, 200, "application/json", Encoding.UTF8.GetBytes("{\"jobs\":" + Jobs.Status() + ",\"proc\":" + Proc.Json() + ",\"testMode\":" + (Program.TestMode ? "true" : "false") + "}")); return; }
+                    // S1/I5: a planned exit is coming (dash\build.ps1 asks just before it stops this copy): the top screen says RESTARTING at once,
+                    // not "offline". It only changes a word on the screen; the exit itself is the caller's. This PC only.
+                    if (method == "GET" && path == "/api/bye" && local) { StateBuilder.Goodbye(800); Send(s, 200, "application/json", Encoding.ASCII.GetBytes("{\"ok\":true}")); return; }
                     if (method == "GET" && path == "/api/test/quit" && Program.TestMode && local) { Send(s, 200, "text/plain", Encoding.ASCII.GetBytes("ok")); Program.TestQuit.Set(); return; }
                     {
                         // W0-2: routes that copy or delete files wait until the session is over
@@ -873,6 +876,7 @@ namespace IRDash
             // W5-1: the RIG page reads the AC from the push too (2 s, as the deck; 10 s in the car), and its two switches
             StateBuilder.Add("ac", 2000, 10000, delegate () { return AcAuto.Json(false); });
             StateBuilder.Add("settings", 1000, 5000, RigPage.Json);
+            StateBuilder.Add("bye", 1000, 1000, StateBuilder.ByeJson);     // S1/I5: "restarting" just before a planned exit (GET /api/bye)
             StateBuilder.WatchWww(www);
             StateBuilder.Start();
         }

@@ -196,6 +196,21 @@ namespace IRDash
 
         public static string PartJson(string name) { lock (gate) { Part p; return byName.TryGetValue(name, out p) ? p.Json : "null"; } }
 
+        // S1/I5, the goodbye: before a planned exit (a deploy) the "bye" part says {"restarting":true}, so the top screen shows RESTARTING
+        // at once instead of waiting for the stream to drop. It runs out after 60 s by itself (a deploy that never stopped this copy).
+        // Goodbye waits up to ms for the push to be made, so the streams have it before the process goes.
+        static long byeAt = -1;
+        public static string ByeJson() { long b = Interlocked.Read(ref byeAt); return b >= 0 && clock.ElapsedMilliseconds - b < 60000 ? "{\"restarting\":true}" : "null"; }
+        public static void Goodbye(int ms)
+        {
+            long before = Seq;
+            Interlocked.Exchange(ref byeAt, clock.ElapsedMilliseconds);
+            Changed("bye");
+            Stopwatch w = Stopwatch.StartNew();
+            while (w.ElapsedMilliseconds < ms && Seq == before) Wait(before, 100);
+            Thread.Sleep(Math.Max(0, Math.Min(300, ms - (int)w.ElapsedMilliseconds)));      // the stream threads write it out
+        }
+
         // GET /deck/summary: the deck's opener keys. showcase is the deck's own /showcase?who=deck answer (it marks the deck as seen).
         // Deck-only parts are made here, on the asking thread, when they are older than their own interval.
         static readonly object deckGate = new object();

@@ -46,7 +46,7 @@ export function trend(c) {
   let dir = 'flat';
   if (n >= 2) { const a = Math.round(v[0] * 1000), b = Math.round(v[n - 1] * 1000); dir = b < a ? 'gain' : b > a ? 'loss' : 'flat'; }
   // labels and numbers (W2, audit item 12): the corner, then its seconds lost per session in thousandths, oldest first
-  const name = n ? cornerName(c) : '', nums = v.map(x => (Math.round(x * 1000) / 1000).toFixed(3)).join(' → ');
+  const name = n ? cornerName(c) : '', nums = v.map(x => window.Fmt.gap(x).replace(/^\+/, '')).join(' → ');      // Fmt's thousandths (S1): a gain reads −0.120
   return { n: n, values: v, dir: dir, name: name, nums: nums, text: n ? name + ' · ' + nums : '' };
 }
 // the corners of this review that have a story, in the order of the review's cards

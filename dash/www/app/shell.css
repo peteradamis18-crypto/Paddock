@@ -10,7 +10,7 @@
 /* P2 (findings-live-2 item 16): the header's date is a label like every other date on the doors: THU 3 DEC, 600, caps, --ink-3 */
 .shell-top .date { font-size: var(--t-body); font-weight: 600; color: var(--ink-3); letter-spacing: var(--track); text-transform: uppercase; }
 .doors { margin-left: auto; display: flex; gap: 8px; }
-.door { min-height: 64px; padding: 0 24px; background: none; border: 0; border-bottom: 3px solid transparent; border-radius: 0;
+.door { min-height: 72px; padding: 0 24px; background: none; border: 0; border-bottom: 3px solid transparent; border-radius: 0;
   font-size: var(--t-read); font-weight: 400; letter-spacing: var(--track); text-transform: uppercase; color: var(--muted);
   transition: color var(--fast) var(--ease), border-color var(--fast) var(--ease); }
 .door:hover, .door:focus-visible { color: var(--ink); }
@@ -31,18 +31,20 @@ body:not(.at-home) #page { top: 88px; }
 #page iframe.host { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: var(--bg); }
 
 /* the one banner line, bottom centre: under HOME's RIG band and under the race screen's delta bar (y 1000), so it covers no text there.
-   Exactly one thing at a time (shell.js picks: offline, kids, tow, key message, the page's own line). */
+   Exactly one thing at a time (shell.js picks: restarting / offline, kids, key message, tow, the page's own line). */
 .shell-banner { position: fixed; left: 50%; bottom: 8px; z-index: 990; transform: translateX(-50%); max-width: 1880px; min-height: 76px;
   display: flex; align-items: center; justify-content: center; padding: 0 32px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   font-size: var(--t-banner); line-height: 1.2; pointer-events: none; box-shadow: 0 6px 28px var(--bg); }
 /* a page with its own bar at the bottom (RACES' select bar, 120 px) says so: the banner sits above it */
 body.page-bar .shell-banner { bottom: 136px; }
-.shell-banner.offline { border-color: var(--danger); }
+/* RESTARTING (the first 30 s after the stream drops: nothing to press) in amber; OFFLINE · PRESS HOME after that in red (S1/I5) */
+.shell-banner.restarting { border-color: var(--amber); color: var(--amber); }
+.shell-banner.offline { border-color: var(--loss); color: var(--loss); }
 .shell-banner.kids { border-color: var(--gold); color: var(--gold); }
 .shell-banner.tow { border-color: var(--amber); color: var(--amber); }
 .shell-banner.key { border-color: var(--gold); }
 .shell-banner.key-wait { border-color: var(--amber); color: var(--amber); }
-.shell-banner.key-no { border-color: var(--danger); color: var(--danger); }
+.shell-banner.key-no { border-color: var(--loss); color: var(--loss); }
 
 #raceHost { position: fixed; inset: 0; z-index: 790; background: var(--bg); }
 #raceHost iframe { width: 100%; height: 100%; border: 0; display: block; }

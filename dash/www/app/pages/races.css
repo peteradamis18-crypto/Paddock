@@ -5,12 +5,12 @@
    lint holds this page to; ergonomics.md: labels 24). Gold: only SHARE in the open card, SIGN IN and FREE when they are needed. */
 .rc { position: absolute; inset: 0; display: flex; flex-direction: column; min-height: 0; padding: 24px 36px 0; }
 
-/* the row: tabs (or the select keys), DISK FULL when space is low, SELECT at the end. 64 px. */
-.rc .bar { flex: none; height: 64px; display: flex; align-items: center; gap: 24px; }
+/* the row: tabs (or the select keys), DISK FULL when space is low, SELECT at the end. 72 px (the seat target, S1/I14). */
+.rc .bar { flex: none; height: 72px; display: flex; align-items: center; gap: 24px; }
 .rc .bar[hidden] { display: none; }
-.rc .tabs, .rc .sel { display: flex; align-items: center; gap: 12px; }
+.rc .tabs, .rc .sel { display: flex; align-items: center; gap: 16px; }
 .rc .tabs[hidden], .rc .sel[hidden] { display: none; }
-.rc .tab { min-height: 64px; padding: 0 28px; background: none; border: 2px solid var(--line); border-radius: 32px; font-size: var(--t-body); color: var(--ink-2);
+.rc .tab { min-height: 72px; padding: 0 28px; background: none; border: 2px solid var(--line); border-radius: 36px; font-size: var(--t-body); color: var(--ink-2);
   font-weight: 600; letter-spacing: var(--track); text-transform: uppercase;
   transition: background var(--fast) var(--ease), color var(--fast) var(--ease), border-color var(--fast) var(--ease); }
 .rc .tab:hover, .rc .tab:focus-visible { border-color: var(--ink); color: var(--ink); }
@@ -25,7 +25,7 @@
 .rc .disk:not([hidden]) + #selBtn { margin-left: 0; }
 
 /* the grid: 3 x 600 + 2 x 24 = 1848 = 1920 - 2 x 36; 3 x 272 + 2 x 24 = 864 (y 112 to 976) */
-.rc .grid { flex: 1; min-height: 0; overflow-y: auto; margin-top: 24px; padding-bottom: 16px;
+.rc .grid { flex: 1; min-height: 0; overflow-y: auto; margin-top: 16px; padding-bottom: 16px;
   display: grid; grid-template-columns: repeat(3, 600px); grid-auto-rows: 272px; gap: 24px; align-content: start; justify-content: center; }
 .rc .grid::-webkit-scrollbar { width: 0; }
 .rc .grid > .empty { grid-column: 1 / -1; padding-top: 120px; text-align: center; font-size: var(--t-read); font-weight: 600; letter-spacing: var(--track);
@@ -45,11 +45,11 @@
 .rc .c-top { display: flex; align-items: center; gap: 16px; min-height: 32px; font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track);
   text-transform: uppercase; line-height: 1.2; white-space: nowrap; }
 .rc .c-top .when { flex: 1; min-width: 0; color: var(--ink-2); overflow: hidden; }     /* P2 item 17: --ink-2, it sat at 2.5:1 on sky */
-.rc .share.done, .rc .val.done, .rc .keylabel.done { color: var(--gain); }
-.rc .share.busy, .rc .val.busy, .rc .keylabel.busy { color: var(--ink); }
-.rc .share.wait, .rc .val.wait, .rc .keylabel.wait { color: var(--ink-3); }
-.rc .share.bad, .rc .val.bad, .rc .keylabel.bad { color: var(--loss); }
-.rc .share.ask, .rc .val.ask, .rc .keylabel.ask { color: var(--amber); }
+.rc .keylabel.done { color: var(--gain); }
+.rc .keylabel.busy { color: var(--ink); }
+.rc .keylabel.wait { color: var(--ink-3); }
+.rc .keylabel.bad { color: var(--loss); }
+.rc .keylabel.ask { color: var(--amber); }
 
 /* line 2: the result. P 96 px leads; /12, ▲4, 3x, iR +18 at 36 px on its baseline */
 .rc .res { display: flex; align-items: baseline; gap: 20px; font-size: var(--t-read); line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -68,7 +68,7 @@
 .rc .res.dnf .pos { color: var(--ink-3); }
 .rc .res.dnf .lapn { font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; color: var(--ink-3); }
 
-/* line 3: the best lap; PB a chip when this session set it, else the PB beside it; no counted lap: BEST – */
+/* line 3: the best lap; the word PB in green when this session set it (a word, as on the race screen: PB is not a status, S1/I15), else the PB beside it; no counted lap: BEST – */
 .rc .lap, .rc .o-best { display: flex; align-items: baseline; gap: 16px; font-size: var(--t-read); line-height: 1.15; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .rc .lap .best, .rc .o-best .best, .rc .o-best .n { color: var(--ink); }
 .rc .best.none { color: var(--ink-3); }
@@ -76,7 +76,7 @@
 .rc .lap .best.nc, .rc .o-best .best.nc { color: var(--timing-invalid); }
 .rc .nclbl { font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; color: var(--ink-3); }
 .rc .lbl { font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; color: var(--ink-3); }
-.rc .pb { align-self: center; padding: 2px 10px; border-radius: 4px; background: var(--timing-green); color: var(--chip-ink); font-size: var(--t-body); font-weight: 700;
+.rc .pb { font-size: var(--t-body); font-weight: 700; color: var(--timing-green);
   letter-spacing: var(--track); line-height: 1.2; }
 .rc .pbref { font-size: var(--t-body); color: var(--ink-3); }
 .rc .pbref i { font-style: normal; font-weight: 600; letter-spacing: var(--track); }
@@ -102,7 +102,7 @@
 .rc .banner .val { flex: 1; font-size: var(--t-read); font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; color: var(--ink); }
 .rc .banner .btn { min-width: 200px; font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; }
 
-.rc .driving { flex: 1; display: flex; align-items: center; justify-content: center; font-size: var(--t-display); color: var(--muted); }
+.rc .driving { flex: 1; display: flex; align-items: center; justify-content: center; font-size: var(--t-display); color: var(--muted); text-transform: uppercase; letter-spacing: var(--track); }
 
 /* the open card: one race over the grid. Picture 960 x 540 left; the facts right; six keys, 72 px; the moments under them */
 .rc .opencard { position: fixed; inset: 0; z-index: 25; background: var(--bg); padding: 24px 36px; display: flex; flex-direction: column; }
@@ -128,9 +128,9 @@
 .rc .srow .lbl { width: 200px; flex: none; }
 .rc .srow .val { font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; }
 .rc .srow .why { flex-basis: 100%; padding-left: 220px; font-size: var(--t-body); color: var(--ink-2); }
-.rc .srow .btn { min-height: 56px; }
-.rc .o-link { display: flex; gap: 12px; margin-top: 8px; }
-.rc .o-link input { flex: 1; min-width: 0; min-height: 64px; padding: 0 16px; background: var(--panel); border: 2px solid var(--line); border-radius: 6px; color: var(--ink);
+
+.rc .o-link { display: flex; gap: 16px; margin-top: 8px; }
+.rc .o-link input { flex: 1; min-width: 0; min-height: 72px; padding: 0 16px; background: var(--panel); border: 2px solid var(--line); border-radius: 6px; color: var(--ink);
   font-family: inherit; font-size: var(--t-body); }
 
 .rc .o-keys { flex: none; display: grid; grid-template-columns: repeat(6, 1fr); gap: 24px; margin-top: 24px; align-items: start; }
@@ -143,34 +143,34 @@
 /* W1-6 TALK OVER IT: while he talks, one bar instead of the keys */
 .rc .talkbar { flex: none; margin-top: 24px; min-height: 112px; display: flex; align-items: center; gap: 36px; padding: 0 36px; border-radius: 8px;
   background: var(--panel); border: 2px solid var(--line); }
-.rc .talkbar.talking { border-color: var(--danger); }
+.rc .talkbar.talking { border-color: var(--loss); }
 .rc .talkbar.mixing { border-color: var(--gold-dim); }
-.rc .talkbar .rec { flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--danger); }
+.rc .talkbar .rec { flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--loss); }
 .rc .talkbar .t-main { flex: none; font-size: var(--t-title); line-height: 1; font-variant-numeric: tabular-nums; text-transform: uppercase; letter-spacing: var(--track); }
 .rc .talkbar .t-sub { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; font-size: var(--t-body); color: var(--ink-2); text-transform: uppercase; letter-spacing: var(--track); }
 .rc .talkbar .t-warn { font-weight: 600; color: var(--amber); }
-.rc .btn.stop { flex: none; min-height: 88px; min-width: 280px; background: var(--danger); border-color: var(--danger); color: var(--bg); font-size: var(--t-read); }
+.rc .btn.stop { flex: none; min-height: 88px; min-width: 280px; background: var(--loss); border-color: var(--loss); color: var(--bg); font-size: var(--t-read); }
 
 /* the race's moments: a rail with a dot per moment, then the moments with their time */
 .rc .o-time { flex: none; margin-top: 24px; }
 .rc .rail { position: relative; height: 28px; }
 .rc .rail::before { content: ''; position: absolute; left: 0; right: 0; top: 12px; height: 4px; background: var(--line); border-radius: 2px; }
 .rc .rail .dot { position: absolute; top: 4px; width: 20px; height: 20px; margin-left: -10px; border-radius: 50%; background: var(--ink); border: 3px solid var(--bg); }
-.rc .chips { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px 28px; font-size: var(--t-body); color: var(--ink-2); }
-.rc .chip { display: flex; align-items: center; gap: 10px; }
-.rc .chip::before { content: ''; width: 14px; height: 14px; border-radius: 50%; background: var(--ink); flex: none; }
-.rc .chip b { color: var(--ink); font-weight: 600; }
+.rc .marks { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px 28px; font-size: var(--t-body); color: var(--ink-2); }
+.rc .mark { display: flex; align-items: center; gap: 10px; }
+.rc .mark::before { content: ''; width: 14px; height: 14px; border-radius: 50%; background: var(--ink); flex: none; }
+.rc .mark b { color: var(--ink); font-weight: 600; }
 .rc .k-start.dot, .rc .k-start::before { background: var(--ink); }
-.rc .k-incident.dot, .rc .k-incident::before { background: var(--danger); }
+.rc .k-incident.dot, .rc .k-incident::before { background: var(--loss); }
 .rc .k-pit.dot, .rc .k-pit::before { background: var(--cyan); }
-.rc .k-best.dot, .rc .k-best::before { background: var(--purple); }
+.rc .k-best.dot, .rc .k-best::before { background: var(--timing-purple); }
 .rc .k-finish.dot, .rc .k-finish::before { background: var(--ink-2); }
 
 /* the toast: "Deleted 3 races · UNDO", 8 s */
 .rc .toast { position: fixed; left: 50%; bottom: 150px; transform: translateX(-50%); z-index: 40; display: flex; align-items: center; gap: 12px; max-width: 1600px;
   padding: 14px 18px 14px 32px; border-radius: 8px; background: var(--raise); border: 2px solid var(--line); font-size: var(--t-read); color: var(--ink); white-space: nowrap; }
-.rc .toast.bad { border-color: var(--danger); }
+.rc .toast.bad { border-color: var(--loss); }
 .rc .toast.up { bottom: 250px; }                 /* above the UNDO note, which keeps its 8 s */
 .rc .undo-toast { gap: 24px; }
-.rc .undo { min-height: 64px; padding: 0 28px; border-radius: 6px; border: 2px solid var(--ink); background: none; color: var(--ink); font-size: var(--t-body); font-weight: 600;
+.rc .undo { min-height: 72px; padding: 0 28px; border-radius: 6px; border: 2px solid var(--ink); background: none; color: var(--ink); font-size: var(--t-body); font-weight: 600;
   letter-spacing: var(--track); text-transform: uppercase; }

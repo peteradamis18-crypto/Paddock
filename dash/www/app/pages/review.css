@@ -69,7 +69,7 @@
 /* the race story */
 .rv .story { display: flex; flex-direction: column; gap: 16px; }
 .rv .story .lbl { margin-bottom: 8px; }
-.rv .pos-wrap { position: relative; width: 872px; height: 150px; }
+.rv .pos-wrap { position: relative; width: 872px; height: 124px; }      /* 124: the 72 px WATCH keys (S1/I14) take the rest */
 .rv .pos { display: block; overflow: visible; }
 .rv .pos .ln { fill: none; stroke: var(--ink); stroke-width: 3; stroke-linejoin: round; }
 .rv .pos .pt { fill: var(--bg); stroke: var(--ink); stroke-width: 3; }

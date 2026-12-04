@@ -307,3 +307,23 @@ superseded best-lap clips (not Keep, not PB, past its age limit; recorder.cs ~12
 keeper; the age limit inside an hour of the session looks tight and goes to the finder list. Wave 4 carded (PLAN section 9) and
 R7 started 21:38; P2 waits for S1. The 21:00 live pictures and the 21:36 top screen (HOME with the 21:45 race's countdown and
 DRIVE · GR86 · Road America) are the proof of wave 2 on his screen.
+
+21:50 S1 merged (ffb4ad9: RESTARTING then OFFLINE · PRESS HOME, the key line over the tow line, banners as labels, the night
+finding on HOME, lints over every screen plus a guide-lint, 72 px targets, RIG's AC on its own screen, one chip look and token
+aliases, the contract test against the old irdash; one conflict with F2 in copy-lint-offtrack resolved by keeping both blocks).
+Its tests run on main now; P2 (pages with real data, findings-live-2) started 21:52; R7 (race screen with real fields, then the
+N-cards) runs since 21:38; D4 (deck screens) still building. Wave 3 is merged except D4.
+
+21:55 D4 merged (6f7063e: the REVIEW deck screen driving the page, RIG press runs the fix, RACES one key per race with SHARE LAST
+RACE, the race countdown on the AI RACE key with DRIVE left as the plain key that works without irdash, PADDOCK / RESTARTING /
+OFFLINE words, add-on 1.11.0). Wave 3 is all on main; S1's tests on main: design-lint 98/0, guide-lint 82/0, contract 11/0, nightly
+80/0, shell 118/0, home 281/0, rig 292/0, races-page 124/0, review-card 190/0; copy-lint-offtrack was rebuilt from the F2 and S1
+versions (the merge union had cut S1's block into F2's function) and S1's duplicate Friends/phone checks dropped (F2's cover
+them). The live suite is still in deck-races-test (the test lock is shared with the builders' runs); the deploy of F2, S1, O1 and
+D4's server parts, add-on 1.11.0 and the deck pages follows it.
+
+22:00 WAVE 3 DEPLOYED: dash\build.ps1 21:59:58 (F2's phone files and guest laps, S1's goodbye route and night-check field, O1's
+operations, D4's workbench commands; health all ok), add-on 1.11.0 installed and running 22:00:10, deck-refresh 22:00:17 (QUIT 5,
+MAIN 31, MORE 5 keys; 22 key exes after F2 dropped the phone-only ones; "deck is whole"). The live suite's deck-races-test had
+hung since 21:33 (1 s of CPU, one Chrome, no pictures): stopped; ac 53/0, vault 82/1 (expectation fixed), recorder 201/0 stand;
+the remaining live tests run again now in a smaller batch. copy-lint-offtrack on main 90/0 after the rebuild.

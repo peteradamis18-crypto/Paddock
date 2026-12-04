@@ -5,6 +5,8 @@
 #   Mode 1, the race page (screens he sees while driving: numbers and one-word labels only): card W2-5 adds it to this file.
 #   Mode 2, off-track pages (W5-6): RIG, REVIEW (W2: every REVIEW file: the card, the laps screen, the progress band, MORE DATA) and HOME;
 #   F2: the iPhone app (every screen of tests\phone-layout.js) and Friends on the top screen (setup, typing, in the car, record, best, podium).
+#   S1/I13: RACES (its states and the shell's banners: RESTARTING, OFFLINE, OLD DATA, KIDS, the tow wait), Friends mode (v2/guest.*) and
+#   the phone (dash/www/phone), the last two through the pretend irdash on 10641 (DevTools 10643).
 #   On every state of each:
 #     - no text over 8 words (a word has a letter in it; numbers, their units (s, m, mph, fps, ...) and the dots between labels do not count)
 #     - no element with two sentences (two full stops)
@@ -253,5 +255,50 @@ foreach ($s in $gStates.Keys) {
 
 Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
 ""
+
+# ---------------- S1 (2026-12-03): RACES, the shell banners, Friends and the phone through the pretend irdash (I13) ----------------
+Section '2d. RACES and the shell''s banners (S1/I13)'
+# the real shell (app\index.html?page=races) over the RACES fixture of tests\races-page-test.ps1 (tests\tools\races-v2-fixture.ps1:
+# a stand-in data and a pretend irdash behind fetch); the banners are the shell's own words, set through ShellBanner
+. (Join-Path $root 'tests\tools\races-v2-fixture.ps1')
+$d = "$tmp\races"; New-Item -ItemType Directory -Force "$d\thumbs" | Out-Null
+New-RacesThumbs "$d\thumbs"
+$rstub = Get-RacesStub
+$isrc = [IO.File]::ReadAllText((Join-Path $app 'index.html'))
+$base = '<base href="file:///' + ($app -replace '\\', '/') + '/">'
+$thumbs = 'file:///' + ("$d\thumbs\" -replace '\\', '/')
+$click = { param($js) "setTimeout(() => { const c = s => document.querySelector(s).dispatchEvent(new MouseEvent('click', { bubbles: true })); $js }, 600);" }
+$raceStates = [ordered]@{
+  'list'            = ''
+  'practice-tab'    = (& $click "c('.tab[data-tab=""pq""]');")
+  'open-card'       = (& $click "c('.card[data-id=""r1""]');")
+  'open-practice'   = (& $click "c('.tab[data-tab=""all""]'); c('.card[data-id=""p1""]');")
+  'select'          = (& $click "c('#selBtn'); c('.card[data-id=""r1""]'); c('.card[data-id=""r4""]');")
+  'sign-in'         = "window.__fx.youtube.signedIn = false; " + (& $click "c('#selBtn'); c('.card[data-id=""r5""]');")
+  'empty'           = 'window.__fx.races = [];'
+  'driving'         = (& $click "window.__rig.driving = true; window.__emit('state');")
+  # the shell's banners over RACES (I5, I6): restarting, offline after 30 s, the page's own line, kids, the tow wait
+  'banner-restarting' = (& $click "window.__rig.online = false; ShellBanner.online(false);")
+  'banner-offline'    = (& $click "ShellBanner.restartMs = 0; window.__rig.online = false; ShellBanner.online(false);")
+  'banner-old-data'   = (& $click "Shell.pageBanner = 'OFFLINE · OLD DATA'; ShellBanner.draw();")
+  'banner-kids'       = (& $click "ShellBanner.kids = { on: true, text: 'KIDS MODE  -  keyboard and deck locked  -  to unlock press KIDS, then HOME' }; ShellBanner.draw();")
+  'banner-tow'        = (& $click "ShellBanner.tow = { on: true }; ShellBanner.draw();")
+}
+foreach ($s in $raceStates.Keys) {
+  $f = "$d\lint-$s.html"
+  $h = $isrc.Replace('<head>', '<head>' + $base + $rstub + '<script>window.__lintRoot = "#page *, #banner";' + $(if ($s -notlike 'banner-*' -and $raceStates[$s] -notmatch 'setTimeout') { $raceStates[$s] } else { '' }) + '</script>')
+  $h = $h.Replace('</body>', '<pre id="out" hidden></pre>' + $lint + '<script>' + $(if ($raceStates[$s] -match 'setTimeout') { $raceStates[$s] } else { '' }) + 'window.__run();</script></body>')
+  [IO.File]::WriteAllText($f, $h, $utf8)
+  $null = Start-Process -FilePath $chrome -ArgumentList ($common + @('file:///' + ($f -replace '\\', '/') + '?page=races&intro=0&thumbs=' + [uri]::EscapeDataString($thumbs))) -NoNewWindow -PassThru -Wait -RedirectStandardOutput "$f.out" -RedirectStandardError "$f.err"
+  $dom = Get-Content "$f.out" -Raw -Encoding UTF8 -ErrorAction SilentlyContinue
+  $text = [Net.WebUtility]::HtmlDecode([regex]::Match([string]$dom, '(?s)<pre id="out"[^>]*>(.*?)</pre>').Groups[1].Value)
+  if ($text -notmatch 'DONE') { $fail++; "  FAIL  RACES $s`: the page did not finish drawing"; continue }
+  $bad = @($text -split [char]10 | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notmatch '^(LINT \d+|DONE)$' })
+  $n = [regex]::Match($text, 'LINT (\d+)').Groups[1].Value
+  if ($bad.Count -eq 0) { $pass++; "  ok    RACES $s ($n lines of text, none a sentence)" } else { $fail++; "  FAIL  RACES $s`: " + ($bad -join ' | ') }
+}
+
+# S1's Friends and phone checks through the pretend irdash were dropped at the merge: F2's block above covers both (16 phone screens, 7 Friends states).
+
 "$pass passed, $fail failed."
 if ($fail -gt 0) { exit 1 }

@@ -8,6 +8,7 @@
 #   6. lap times: Fmt's rule (thousandths, the rounding carries: 59.9996 is 1:00.000), from irdash's format.js when it loads, the same by hand
 #   7. the live keys VOL -, VOL +, SPOTTER: the level on the key, a press shows at once and sends the SOUND screen's command, a doubled press
 #      is one, a dead key (game not running) looks dead and answers on the top screen instead, irdash away = grey
+#   8. D4: the race countdown on the AI RACE key's note line (RACE 14:00, RACE 14 MIN while driving); DRIVE stays the key exe
 # Pictures: tests\shots\rework\d3-test-*.png
 #   powershell -ExecutionPolicy Bypass -File tests\deck-polish-test.ps1
 $ErrorActionPreference = 'Continue'
@@ -107,7 +108,7 @@ try {
   $r = Invoke-DeckJs $page "(() => { const out = []; for (const [n, f] of __states) { window.__texts = []; window.__rec = true; __draw(f()); window.__rec = false; const small = __texts.filter(x => x.px < 16).map(x => x.t + '@' + x.px); out.push({ n, count: __texts.length, small, words: [] }); } return out; })()"
   foreach ($s in $r) { Check "$($s.n): $($s.count) words drawn, none under 16 px" ($s.count -gt 0 -and @($s.small).Count -eq 0 -and @($s.words).Count -eq 0) ((@($s.small) + @($s.words)) -join ', ') }
   $off = Invoke-DeckJs $page "(() => { window.__texts = []; window.__rec = true; const s = Sound; s.tiles = { '0,0': 'X' }; s.shown = {}; s.showOffline(); window.__rec = false; s.tiles = {}; s.shown = {}; return __texts.map(x => x.t + '@' + x.px); })()"
-  Check "the offline screen: words only, 16 px or more ($(@($off) -join ', '))" (@($off).Count -ge 2 -and @($off | Where-Object { [int]($_ -split '@')[1] -lt 16 }).Count -eq 0 -and (@($off) -join ' ') -match 'OFFLINE')
+  Check "the offline screen: words only (D4: PADDOCK RESTARTING or OFFLINE, never DASH), 16 px or more ($(@($off) -join ', '))" (@($off).Count -ge 2 -and @($off | Where-Object { [int]($_ -split '@')[1] -lt 16 }).Count -eq 0 -and (@($off) -join ' ') -match 'PADDOCK' -and (@($off) -join ' ') -match 'RESTARTING|OFFLINE' -and (@($off) -join ' ') -notmatch 'DASH')
 
   Assert-RigFree -Where '2. sentences'
   ''; '2. no sentences on the screens'
@@ -187,10 +188,17 @@ try {
   $null = Invoke-DeckJs $page "(() => { const s = JSON.parse(JSON.stringify(__fx.sound)); s.items[0].live = false; s.age = 600; __sd.fx['/sound'] = s; Live.take(s); return 1; })()"
   Check 'an old state (10 minutes) cannot say the game is off: the key is not dimmed by it' ((Invoke-DeckJs $page "Live.spec('vol-up').role") -ne 'dead')
   # (one call: the add-on's own summary pass, every 5 s, would bring the keys back in between)
-  $gr = Invoke-DeckJs $page "(() => { Health.grey = false; Health.failed = 0; Health.tick(false); const one = Health.grey; Health.tick(false); return { one, grey: Health.grey, same: __sd.images['k-volup'] === Health.greyPic('vol-up', 'OFFLINE', Live.base('vol-up')) }; })()"
+  $gr = Invoke-DeckJs $page "(() => { Health.grey = false; Health.failed = 0; Health.tick(false); const one = Health.grey; Health.tick(false); return { one, grey: Health.grey, same: __sd.images['k-volup'] === Health.greyPic('vol-up', Health.greyWord, Live.base('vol-up')), word: Health.greyWord }; })()"
   Check 'one missed tick is not enough to grey the keys' ($gr.one -eq $false)
-  Check "irdash away for 2 ticks (D3: was 3): the live keys go grey with OFFLINE ($($gr.grey), $($gr.same))" ($gr.grey -eq $true -and $gr.same -eq $true)
+  Check "irdash away for 2 ticks (D3: was 3): the live keys go grey with RESTARTING or OFFLINE (D4) ($($gr.grey), $($gr.same), $($gr.word))" ($gr.grey -eq $true -and $gr.same -eq $true -and $gr.word -match '^(RESTARTING|OFFLINE)$')
   $null = Invoke-DeckJs $page "(() => { Health.tick(true); return 1; })()"
+
+  Assert-RigFree -Where '8. AI RACE countdown'
+  ''; '8. D4 (N8): the race countdown is a note line on the AI RACE key (DRIVE stays the key exe), at or above the note floor'
+  $rc = Invoke-DeckJs $page "(() => { const m = MyDrive, at = new Date(Date.now() + 14 * 60000 + 500).toISOString(); m.m = m.m || { ready: true }; m.m.aiStatus = ''; m.pick = { mode: 'race', raceAt: at }; m.driving = false; m.keyIcon(true); const a = m.raceNote(), same = __sd.images['k-mydrive'] === KEYART.keyPng(Object.assign({}, m.openerSpec('k-mydrive'), { note: a, noteColor: '' })); m.driving = true; const b = m.raceNote(); m.driving = false; m.pick = null; m.keyIcon(true); return { a, b, same, plain: m.raceNote() }; })()"
+  Check "within the hour the AI RACE key reads $($rc.a) on its note line ($($rc.b) while driving); outside it nothing" ($rc.a -match '^RACE 14:0\d$' -and $rc.b -eq 'RACE 15 MIN' -and $rc.same -eq $true -and $rc.plain -eq '') ($rc | ConvertTo-Json -Compress)
+  $lay = Get-Content (Join-Path $root 'deck\layout.json') -Raw | ConvertFrom-Json
+  Check 'DRIVE is the plain key exe (smart), not an add-on key: it works while irdash restarts' ((($lay.pages.MAIN | Where-Object { $_.label[0] -eq 'DRIVE' }).action.exe) -eq 'smart' -and [IO.File]::ReadAllText((Join-Path $root 'deck-intro\plugin.html')) -notmatch "drive: \{ drive: true")
 }
 finally { Stop-DeckBrowser $b }
 "$pass passed, $fail failed"

@@ -55,7 +55,8 @@ static class DrivePickUnit
         Check("the next race he owns (40 min) still wins over a newer pick", S(k) == "race|Toyota GR86|Road America|Full Course|", S(k));
         Check("nothing at all: none", DrivePick.Decide(null, null, "", "", "", DateTime.MinValue, now).Mode == "none", "");
         // 6. the line irdeck reads
-        Check("the line for irdeck: mode, id, car, track, layout, tab separated", DrivePick.Line(a) == "race\t\tToyota GR86\tRoad America\tFull Course" && DrivePick.Line(c).Split('\t').Length == 5, DrivePick.Line(a));
+        // D4: a sixth field, the race's start in UTC (the deck's DRIVE countdown), only for a race; irdeck reads the first five
+        Check("the line for irdeck: mode, id, car, track, layout, race start (UTC), tab separated", DrivePick.Line(a) == "race\t\tToyota GR86\tRoad America\tFull Course\t2026-12-03T19:15:00Z" && DrivePick.Line(c).Split('\t').Length == 6 && DrivePick.Line(c).EndsWith("\t"), DrivePick.Line(a));
         Console.WriteLine(fails == 0 ? "DONE" : "DONE with failures");
         return fails == 0 ? 0 : 1;
     }
