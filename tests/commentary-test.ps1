@@ -348,10 +348,10 @@ window.fetch = (url) => { url = String(url); window.__req.push(url);
       $page = New-DeckPage $b $url -Hidden
       Start-Sleep -Milliseconds 600
       Start-DeckAddon $page @{ '/guest' = @{}; '/overlays' = @{}; '/replay' = @{ ready = $false }; '/doctor' = @{}; '/showcase' = @{ seq = 0; play = $false; driving = $false }; '/mydrive' = @{ ready = $false }; '/sound' = @{ ready = $false }; '/ac' = @{ connected = $false } }
-      Start-Sleep -Seconds 1
+      Start-Sleep -Milliseconds 1500   # J1: an opener key is deaf for 1.1 s after it appears
       $null = Invoke-DeckJs $page "(() => { __sd.fx['/api/library'] = $(Lib $T.none); window.__apis = []; __sd.onApi = p => window.__apis.push(p); __sd.apiReply = p => JSON.stringify({ ok: true, say: /racetalkstop/.test(p) ? 'Mixing your commentary' : /racetalk/.test(p) ? 'Getting the race ready' : 'Sharing it with your commentary' }); return 1; })()"
       $null = Invoke-DeckJs $page "__sd.measureOpen('races')"; Start-Sleep -Milliseconds 1500
-      function Set-Talk($t) { $null = Invoke-DeckJs $page "(async () => { __sd.fx['/api/library'] = $(Lib $t); Races.force = true; await Races.poll(); return 1; })()"; Start-Sleep -Milliseconds 500 }
+      function Set-Talk($tk) { $null = Invoke-DeckJs $page "(async () => { __sd.fx['/api/library'] = $(Lib $tk); Races.force = true; await Races.poll(); return 1; })()"; Start-Sleep -Milliseconds 500 }
       function Reg($c, $r) { Invoke-DeckJs $page "(() => { const r = Races.regions.find(x => $c >= x.c && $c < x.c + x.w && $r >= x.r && $r < x.r + x.h); return r ? { t: r.text, s: r.sub, st: r.style, a: r.act, g: r.arg, w: r.w, h: r.h } : null; })()" }
       function Press($c, $r) { $null = Invoke-DeckJs $page "(async () => { __sd.pressTile($c, $r); await __sd.sleep(500); return 1; })()" }
       function Apis { @(Invoke-DeckJs $page 'window.__apis') | ForEach-Object { [uri]::UnescapeDataString($_) } }
@@ -378,7 +378,7 @@ window.fetch = (url) => { url = String(url); window.__req.push(url);
       Set-Talk $T.talking
       $null = Invoke-DeckJs $page 'window.__apis.length = 0'; Press 7 3
       ok '4. EXIT leaves the screen and does not stop the talk' (-not (@(Apis) -match 'racetalkstop') -and (Invoke-DeckJs $page '__sd.cur') -ne 'RigRaces') ((Apis) -join ' | ')
-      $null = Invoke-DeckJs $page "__sd.measureOpen('races')"; Start-Sleep -Milliseconds 1200; Set-Talk $T.talking
+      Start-Sleep -Milliseconds 1300; $null = Invoke-DeckJs $page "__sd.measureOpen('races')"; Start-Sleep -Milliseconds 1200; Set-Talk $T.talking
       $null = Invoke-DeckJs $page 'window.__apis.length = 0'; Press 3 3
       ok '4. STOP (any of its 6 keys) sends racetalkstop a=r00' (@(Apis | Where-Object { $_ -match 'racetalkstop' }) -join ' ' -match 'racetalkstop&a=r00') ((Apis) -join ' | ')
       Set-Talk $T.mixing

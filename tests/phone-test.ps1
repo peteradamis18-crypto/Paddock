@@ -167,7 +167,7 @@ $lock = Join-Path $root 'dash\deploy.lock'
 $hook = Join-Path $root 'dash\test-hook.on'
 # other builders' tests run at the same time and remove the hook file in their own cleanup: put it back before every use
 function Hook-On { if (-not (Test-Path $hook)) { New-Item -ItemType File -Force $hook | Out-Null; Start-Sleep -Milliseconds 300 } }
-$deck = Get-Content (Join-Path $root 'build-deck.ps1') -Raw
+$deck = Get-Content (Join-Path $root 'deck\layout.json') -Raw   # the deck's keys live in deck\layout.json since W3-4 (build-deck.ps1 only draws them); phoneOnly keys are listed there too
 $plugin = Get-Content (Join-Path $root 'deck-intro\plugin.html') -Raw
 $token = $null; $token2 = $null
 if (-not $LayoutOnly) { Enter-TestLock 'the phone test' }   # before the try: a test that could not get the lock must not clean up another test's files
@@ -264,7 +264,7 @@ try {
   $acts = Cdp-Json "PhoneApp.allActions()"
   $missing = @()
   foreach ($a in $acts) {
-    if ($a.c -eq 'key') { if ($deck -notmatch [regex]::Escape("(L '$($a.a)'")) { $missing += "key $($a.a)" } }
+    if ($a.c -eq 'key') { if ($deck -notmatch [regex]::Escape('"exe": "' + $a.a + '"')) { $missing += "key $($a.a)" } }
     else { if ($plugin -notmatch [regex]::Escape("'$($a.c)'")) { $missing += $a.c } }
   }
   Check "every one of the $($acts.Count) commands is a deck command" ($missing.Count -eq 0) ($missing -join ', ')
