@@ -701,7 +701,7 @@ const Overlays = new class extends Screen {
 const RACE_WINDOW_MS = 60 * 60000;      // the OFFICIAL key's race countdown (D5) shows within the hour
 const AI_FAIL_MS = 6000;                // D6: a failed AI RACE start shows FAILED on START (and the AI RACE key) for at least this long
 // D6: the reason in two words, from irdeck's code (ai-status.txt) or its top-screen words (src\testdrive.cs AiStopWords)
-const AI_FAIL_CODE = { 'CAR NOT FOUND': 'NO CAR', 'TRACK NOT FOUND': 'NO TRACK', 'UPDATE NEEDED': 'UPDATE', 'UPDATE FAILED': 'DOWNLOAD', 'NO APP': 'NO IRACING' };
+const AI_FAIL_CODE = { 'CAR NOT FOUND': 'NO CAR', 'TRACK NOT FOUND': 'NO TRACK', 'UPDATE NEEDED': 'UPDATE', 'UPDATE FAILED': 'DOWNLOAD', 'NO APP': 'NO IRACING', 'APP PAUSED': 'APP PAUSED' };   // W9-A: the iRacing app's own clock stood still, nothing was pressed
 // W8-D: START runs the whole AI weekend; while it runs, START and MAIN's AI RACE key say the step in grey (irdash's mydrive.run: the
 // phase irdeck wrote and when), for as long as the step may take (the same times as HOME's STEP_MS); gold again when done
 const AI_STEP = { setup: ['OPENING', 150000], loading: ['LOADING', 240000], skipping: ['SKIPPING', 120000], joining: ['IN THE CAR', 90000] };
