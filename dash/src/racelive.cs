@@ -12,6 +12,11 @@
 //            this lap's crossing (prev, what a crossed sector is compared to), his class's best
 //   outside races (card R5) no lap relationship (rel lap 0), and the board's order, BEST, GAP and INT all from iRacing's best lap
 //   fastest  the fastest lap of his class; grid/gained (QualifyResultsInfo); rejoin (pitloss.cs: cars within the stop's loss behind him)
+//   phase    card R6 (findings-next I3): grid, formation, green, final, finished (races only, else null) from SessionState, his
+//            SessionFlags (white) and the lap counts; "final" holds for the whole last lap, "finished" once HE has crossed the line after
+//            the chequered flag; the board rows then carry "g", each car's grid place (the grid delta in place of INT)
+//   pen      card R6 (I2): "dq", "black" or "repair" while iRacing flags HIS car (CarIdxSessionFlags[me] when the sim has it, with his
+//            SessionFlags; "penFrom" says "car" or "session"), null when it clears
 // Fed every frame from the SDK reader's thread (Feed: sectors and lap profiles need every frame); read on the state builder's
 // thread (Json). One lock. Nothing here touches iRacing or a file.
 using System;
@@ -49,6 +54,7 @@ namespace IRDash
         public static void Reset()
         {
             lock (gate) { cars = new Car[64]; classRef.Clear(); classFast.Clear(); sessNum = int.MinValue; track = ""; lastT = -1; starts = new double[0]; buckets = 0; }
+            PhaseReset();
         }
 
         static double At(Frame f, string n, int i) { return Sdk.NumAt(f, n, i); }
@@ -241,6 +247,9 @@ namespace IRDash
             if (fv != null && fv.SessNum != (int)f.Num("SessionNum")) fv = null;
             bool hasLc = Sdk.Has(f, "CarIdxLapCompleted"), hasF2 = Sdk.Has(f, "CarIdxF2Time"), hasSurf = Sdk.Has(f, "CarIdxTrackSurface"), hasPct = Sdk.Has(f, "CarIdxLapDistPct");
             bool hasBest = Sdk.Has(f, "CarIdxBestLapTime");
+            SdkSessionRow srow = s.For((int)f.Num("SessionNum"));
+            string phase = Phase(f, s, race, srow != null ? srow.Laps : s.Laps);
+            bool done = phase == "finished";
 
             // ---- every car ----
             List<Row> rows = new List<Row>(); Row mine = null;
@@ -329,7 +338,10 @@ namespace IRDash
                       .Append(",\"num\":").Append(Json_.S(r.D.Num)).Append(",\"name\":").Append(Json_.S(r.D.ShortName)).Append(",\"cls\":").Append(r.Cls)
                       .Append(",\"chip\":").Append(r.Chip == null ? "null" : Json_.S(r.Chip)).Append(",\"down\":").Append(r.Down)
                       .Append(",\"gap\":").Append(N3(r.Gap)).Append(",\"int\":").Append(N3(r.Int)).Append(",\"last\":").Append(T3(r.Last)).Append(",\"best\":").Append(T3(r.Best))
-                      .Append(",\"fast\":").Append(r.Fast ? "true" : "false").Append(",\"me\":").Append(r.Idx == me ? "true" : "false").Append('}');
+                      .Append(",\"fast\":").Append(r.Fast ? "true" : "false").Append(",\"me\":").Append(r.Idx == me ? "true" : "false");
+                    // after his flag: the car's grid place (in its class in multiclass), so the page can show the places won in place of INT
+                    int[] gq; if (done && s.Grid.TryGetValue(r.Idx, out gq)) { int gv = s.Multiclass ? gq[1] : gq[0]; if (gv > 0) sb.Append(",\"g\":").Append(gv); }
+                    sb.Append('}');
                 }
             sb.Append(']');
 
@@ -372,7 +384,48 @@ namespace IRDash
                 rejoin = rj.ToString(Inv);
             }
             sb.Append(",\"rejoin\":").Append(rejoin);
+            string penFrom; string pen = Penalty(f, me, out penFrom);
+            sb.Append(",\"phase\":").Append(phase == null ? "null" : Json_.S(phase)).Append(",\"pen\":").Append(pen == null ? "null" : Json_.S(pen))
+              .Append(",\"penFrom\":").Append(Json_.S(penFrom));
             return sb.ToString();
+        }
+
+        // ---------------- card R6: the race's phase and his penalty flags ----------------
+        // iRacing's SessionState: 1 get in car, 2 warm-up (the grid), 3 parade laps, 4 racing, 5 chequered (the leader is done), 6 cool-down.
+        static readonly object phGate = new object();
+        static int phSess = int.MinValue, chkLc = -1; static string phTrack = ""; static bool finalHeld;
+        public static void PhaseReset() { lock (phGate) { phSess = int.MinValue; phTrack = ""; chkLc = -1; finalHeld = false; } }
+        public static string Phase(Frame f, SdkSession s, bool race, int laps)
+        {
+            if (!race || f == null || s == null || !Sdk.Has(f, "SessionState")) return null;
+            int st = (int)f.Num("SessionState"), sn = (int)f.Num("SessionNum"), lc = (int)f.Num("LapCompleted"), lap = (int)f.Num("Lap");
+            uint raw = unchecked((uint)(long)f.Num("SessionFlags"));
+            lock (phGate)
+            {
+                if (sn != phSess || (s.Track ?? "") != phTrack) { phSess = sn; phTrack = s.Track ?? ""; chkLc = -1; finalHeld = false; }
+                if (st <= 0) return null;
+                if (st <= 3) { chkLc = -1; finalHeld = false; return st == 3 ? "formation" : "grid"; }
+                if (st == 4)
+                {
+                    // the white flag (0x2), or his own last lap of a lap race; held until he takes the flag (a white flag of 2 s is not enough)
+                    if ((raw & 0x2) != 0 || (laps > 0 && lap >= laps)) finalHeld = true;
+                    return finalHeld ? "final" : "green";
+                }
+                // the leader has the flag: Peter is done at his next line crossing (or once his laps are the race's, or in the cool-down)
+                if (chkLc < 0) chkLc = lc;
+                if (st >= 6 || lc > chkLc || (laps > 0 && lc >= laps)) return "finished";
+                return "final";
+            }
+        }
+        // his black flag, meatball or disqualification: CarIdxSessionFlags for his car when the sim sends it (with his own SessionFlags, so a
+        // flag either one carries counts), else SessionFlags alone. iRacing's bits: black 0x10000, disqualify 0x20000, repair 0x100000.
+        public static string Penalty(Frame f, int me, out string from)
+        {
+            bool car = Sdk.Has(f, "CarIdxSessionFlags") && me >= 0 && me < 64;
+            from = car ? "car" : "session";
+            uint all = Sdk.Has(f, "SessionFlags") ? unchecked((uint)(long)f.Num("SessionFlags")) : 0;
+            if (car) all |= unchecked((uint)(long)Sdk.NumAt(f, "CarIdxSessionFlags", me));
+            return (all & 0x20000) != 0 ? "dq" : (all & 0x10000) != 0 ? "black" : (all & 0x100000) != 0 ? "repair" : null;
         }
 
         // gap to the class leader in a race: iRacing's F2Time (behind the overall leader at the last timing point) when it has one,

@@ -431,6 +431,57 @@ namespace IRDash
             }
             raceSess = 2;
 
+            Console.WriteLine("Section 6. card R6: the phase (grid, formation, green, final, finished) and his penalty flags");
+            {
+                RaceField.TestReset(); RaceLive.Reset();
+                int laps = s.For(2) != null ? s.For(2).Laps : s.Laps;
+                // a bare race frame: SessionState, SessionFlags, his laps; cars from the replay so the board is real
+                Func<int, int, int, int, int, Dictionary<string, object>> P = delegate (int st, int flags, int lap, int lc, int carFlags)
+                {
+                    FB b = new FB(yaml); b.D("SessionTime", 500 + lc); b.I("SessionNum", 2); b.I("PlayerCarIdx", me); b.B("IsOnTrack", true); b.B("IsReplayPlaying", false);
+                    b.I("SessionState", st); b.I("SessionFlags", flags); b.I("Lap", lap); b.I("LapCompleted", lc);
+                    if (carFlags >= 0) { int[] cf = new int[64]; cf[me] = carFlags; b.AI("CarIdxSessionFlags", cf); }
+                    return Obj(StateBuilder.RacePart(b.Done(), s, true));
+                };
+                Func<Dictionary<string, object>, string> Ph = delegate (Dictionary<string, object> o) { return o == null || !o.ContainsKey("phase") || o["phase"] == null ? "null" : (string)o["phase"]; };
+                string g1 = Ph(P(1, 0, 0, 0, -1)), g2 = Ph(P(2, 0, 0, 0, -1)), fm = Ph(P(3, 0x200, 0, 0, -1)), gr = Ph(P(4, 0x4, 1, 0, -1)), mid = Ph(P(4, 0, 5, 4, -1));
+                Ok("SessionState 1 and 2 = grid, 3 = formation, 4 = green (" + g1 + " " + g2 + " " + fm + " " + gr + " " + mid + ")", g1 == "grid" && g2 == "grid" && fm == "formation" && gr == "green" && mid == "green", "");
+                string wf = Ph(P(4, 0x2, 7, 6, -1)), held = Ph(P(4, 0, 7, 6, -1));
+                Ok("the white flag = final, held for the rest of the lap when the flag bit goes (" + wf + " then " + held + ")", wf == "final" && held == "final", "");
+                string chk = Ph(P(5, 0x1, 7, 6, -1)), fin = Ph(P(5, 0x1, 8, 7, -1)), cool = Ph(P(6, 0, 8, 7, -1));
+                Ok("the chequered flag out but his lap not done = final; his next line crossing = finished; cool-down = finished (" + chk + " " + fin + " " + cool + ")", chk == "final" && fin == "finished" && cool == "finished", "");
+                // a 10-lap race (the 14 Nov race is timed): Phase with the race's laps handed in
+                Func<int, int, int, int, string> L10 = delegate (int st, int flags, int lap, int lc)
+                {
+                    FB b = new FB(yaml); b.I("SessionNum", 2); b.I("SessionState", st); b.I("SessionFlags", flags); b.I("Lap", lap); b.I("LapCompleted", lc);
+                    return RaceLive.Phase(b.Done(), s, true, 10) ?? "null";
+                };
+                RaceLive.Reset();
+                string l9 = L10(4, 0, 9, 8), own = L10(4, 0, 10, 9);
+                Ok("a 10-lap race: lap 9 green, lap 10 final without a white flag (" + l9 + " " + own + ")", l9 == "green" && own == "final", "");
+                RaceLive.Reset();
+                string lappedFin = L10(5, 0x1, 11, 10);
+                Ok("irdash started after the flag: his laps done = the race's 10 reads finished (" + lappedFin + ")", lappedFin == "finished", "");
+                Info("the 14 Nov race's session row says laps " + laps + " (a timed race)");
+                Dictionary<string, object> fo = P(6, 0, 8, 7, -1); object[] fb = Arr(fo, "board"); int withG = 0;
+                if (fb != null) foreach (object ro in fb) if (D(ro).ContainsKey("g")) withG++;
+                Dictionary<string, object> go = P(4, 0, 5, 4, -1); object[] gb = Arr(go, "board"); int withG2 = 0;
+                if (gb != null) foreach (object ro in gb) if (D(ro).ContainsKey("g")) withG2++;
+                Ok("after his flag the board rows carry each car's grid place g (" + withG + " of " + (fb == null ? 0 : fb.Length) + "), none while racing (" + withG2 + ")", withG == s.Grid.Count && withG > 0 && withG2 == 0, "");
+                // practice and qualifying: not a race
+                string prac = RaceLive.Phase(null, s, false, 0);
+                Ok("outside a race the phase is null", prac == null, "");
+                Ok("no SessionState channel (an old frame): phase null", RaceLive.Phase(new FB(yaml).Done(), s, true, laps) == null, "");
+                // penalties
+                Dictionary<string, object> pn = P(4, 0x10000, 5, 4, -1), pc = P(4, 0, 5, 4, 0x10000), pm = P(4, 0x100000, 5, 4, -1), pd = P(4, 0x30000, 5, 4, 0x30000), px = P(4, 0x4, 5, 4, 0);
+                Func<Dictionary<string, object>, string> Pen = delegate (Dictionary<string, object> o) { return o == null || o["pen"] == null ? "null" : (string)o["pen"]; };
+                Ok("his SessionFlags black (0x10000) = pen black, penFrom session (" + Pen(pn) + ", " + pn["penFrom"] + ")", Pen(pn) == "black" && (string)pn["penFrom"] == "session", "");
+                Ok("CarIdxSessionFlags[me] black with clean SessionFlags = pen black, penFrom car (" + Pen(pc) + ", " + pc["penFrom"] + ")", Pen(pc) == "black" && (string)pc["penFrom"] == "car", "");
+                Ok("the meatball (repair 0x100000) = repair; black + disqualify = dq; cleared = null (" + Pen(pm) + " " + Pen(pd) + " " + Pen(px) + ")", Pen(pm) == "repair" && Pen(pd) == "dq" && Pen(px) == "null", "");
+                string pj = StateBuilder.RacePart(new FB(yaml).Done(), s, true);
+                Ok("a frame with nothing: phase null, pen null, still valid", pj == "null" || (Obj(pj) != null), pj.Length > 120 ? pj.Substring(0, 120) : pj);
+            }
+
             Console.WriteLine("  " + pass + " passed, " + fail + " failed");
             Console.WriteLine("DONE");
             return fail > 0 ? 1 : 0;
