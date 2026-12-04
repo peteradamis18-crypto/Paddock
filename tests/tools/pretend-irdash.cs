@@ -511,7 +511,7 @@ static class PretendIrdash
         "CarIdxLap", "Lap", "LapCompleted", "SessionLapsRemainEx", "SessionTimeRemain", "SessionTime", "PlayerCarMyIncidentCount", "SessionFlags", "FuelLevel",
         "FuelUsePerHour", "LapLastLapTime", "LapBestLapTime", "LapDeltaToBestLap", "LapDeltaToBestLap_OK", "OnPitRoad", "PlayerCarIdx", "IsOnTrack",
         "IsReplayPlaying", "SessionNum", "DisplayUnits", "EngineWarnings",
-        "CarIdxLastLapTime", "CarIdxBestLapTime", "CarIdxLapCompleted", "CarIdxTrackSurface", "LapCurrentLapTime", "LapDeltaToSessionBestLap", "LapDeltaToSessionBestLap_OK" };      // 1000x R1: the same 35 as dash\src\sdkreader.cs Sdk.RaceSet
+        "CarIdxLastLapTime", "CarIdxBestLapTime", "CarIdxLapCompleted", "CarIdxTrackSurface", "LapCurrentLapTime", "LapDeltaToSessionBestLap", "LapDeltaToSessionBestLap_OK", "PlayerCarTowTime" };      // 1000x R1 + R9: the same 36 as dash\src\sdkreader.cs Sdk.RaceSet
     static readonly string[] DerivedName = { "CarIdxLapDistPct", "CarIdxLap", "CarIdxLapCompleted", "CarIdxPosition", "CarIdxClassPosition", "CarIdxOnPitRoad", "CarIdxTrackSurface", "CarIdxGear", "CarIdxRPM", "CarIdxLastLapTime", "CarIdxBestLapTime", "CarIdxEstTime", "CarIdxF2Time" };
     static readonly string[] DerivedFrom = { "LapDistPct", "Lap", "LapCompleted", "PlayerCarPosition", "PlayerCarClassPosition", "OnPitRoad", "PlayerTrackSurface", "Gear", "RPM", "LapLastLapTime", "LapBestLapTime", "", "" };
     static readonly double[] DerivedIdle = { -1, -1, -1, 0, 0, 0, -1, 0, 0, 0, 0, 0, 0 };

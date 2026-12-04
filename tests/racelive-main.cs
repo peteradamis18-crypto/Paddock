@@ -585,6 +585,42 @@ namespace IRDash
                 Ok("a frame with nothing: phase null, pen null, still valid", pj == "null" || (Obj(pj) != null), pj.Length > 120 ? pj.Substring(0, 120) : pj);
             }
 
+            Console.WriteLine("Section 7. card R9 (findings-pass-4 item 12): his tow (towS) and his retirement (out)");
+            {
+                RaceField.TestReset(); RaceLive.Reset();
+                // a bare race frame with him at lap fraction pct on lap 'lap' (-1 = out of the world), SessionState st, a tow of tow s (-1 = no channel)
+                Func<double, double, int, int, double, int, Dictionary<string, object>> R9 = delegate (double t, double pct, int lap, int st, double tow, int flags)
+                {
+                    FB b = new FB(yaml); b.D("SessionTime", t); b.I("SessionNum", 2); b.I("PlayerCarIdx", me); b.B("IsOnTrack", true); b.B("IsReplayPlaying", false);
+                    b.I("SessionState", st); b.I("SessionFlags", flags); b.I("Lap", Math.Max(0, lap)); b.I("LapCompleted", Math.Max(0, lap - 1));
+                    double[] p = new double[64]; int[] lp = new int[64], sf = new int[64]; for (int i = 0; i < 64; i++) { p[i] = -1; lp[i] = -1; sf[i] = -1; }
+                    p[me] = pct; lp[me] = lap; sf[me] = pct >= 0 ? 3 : -1;
+                    b.AF("CarIdxLapDistPct", p); b.AI("CarIdxLap", lp); b.AI("CarIdxTrackSurface", sf);
+                    if (tow >= 0) b.D("PlayerCarTowTime", tow);
+                    Frame fr = b.Done(); RaceLive.Feed(fr, s);
+                    return Obj(StateBuilder.RacePart(fr, s, true));
+                };
+                Func<Dictionary<string, object>, string, string> K = delegate (Dictionary<string, object> o, string k) { return o == null ? "no part" : !o.ContainsKey(k) ? "absent" : Convert.ToString(o[k], Inv); };
+                Dictionary<string, object> r0 = R9(600, 0.40, 23, 4, -1, 0), r1 = R9(600.1, 0.401, 23, 4, 0, 0), r2 = R9(600.2, 0.402, 23, 4, 72.4, 0);
+                Ok("no tow channel and a tow time of 0: no towS, no out (" + K(r0, "towS") + " " + K(r1, "towS") + " " + K(r0, "out") + ")", K(r0, "towS") == "absent" && K(r1, "towS") == "absent" && K(r0, "out") == "absent" && K(r1, "out") == "absent", "");
+                Ok("PlayerCarTowTime 72.4 in a race = towS 72.4 (" + K(r2, "towS") + ")", K(r2, "towS") == "72.4", "");
+                Dictionary<string, object> fin = R9(600.3, 0.403, 23, 6, 50, 0);
+                Ok("after his flag (cool-down) no towS (" + K(fin, "towS") + ")", K(fin, "towS") == "absent", "");
+                RaceLive.Reset();
+                R9(700, 0.40, 23, 4, -1, 0); R9(700.1, 0.401, 23, 4, -1, 0);
+                Dictionary<string, object> gone = R9(700.2, -1, -1, 4, -1, 0);
+                object[] gb = Arr(gone, "board"); string myChip = "?";
+                if (gb != null) foreach (object ro in gb) if ((bool)D(ro)["me"]) myChip = Convert.ToString(D(ro)["chip"], Inv);
+                Ok("his car leaves the world in a race: out = 23, the lap he was on; his board chip DC (" + K(gone, "out") + ", " + myChip + ")", K(gone, "out") == "23" && myChip == "DC", "");
+                RaceLive.Reset();
+                R9(800, 0.40, 31, 4, -1, 0);
+                Dictionary<string, object> dq = R9(800.1, 0.401, 31, 4, -1, 0x20000), clean = R9(800.2, 0.402, 31, 4, -1, 0);
+                Ok("disqualified (0x20000) while still in the world: out = 31; the flag cleared: no out (" + K(dq, "out") + " " + K(clean, "out") + ")", K(dq, "out") == "31" && K(clean, "out") == "absent", "");
+                RaceLive.Reset();
+                Dictionary<string, object> never = R9(900, -1, -1, 4, -1, 0);
+                Ok("never in the world (he has not got in yet): no out (" + K(never, "out") + ")", K(never, "out") == "absent", "");
+            }
+
             Console.WriteLine("  " + pass + " passed, " + fail + " failed");
             Console.WriteLine("DONE");
             return fail > 0 ? 1 : 0;

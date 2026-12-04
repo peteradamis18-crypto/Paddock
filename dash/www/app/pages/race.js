@@ -186,7 +186,8 @@
       R.drawA(r, v, now, fresh, caution, race, any, pit, ph);
       R.drawB(r, any, race, start);
       R.drawMap(r, race, start);
-      if (ph === 'finished') R.drawFinish(r); else R.drawD(r, v, fresh, start, race);
+      var gone = race && ph !== 'finished' ? R.gone(r, v, fresh) : null;
+      if (ph === 'finished') R.drawFinish(r); else if (gone) R.drawGone(r, gone); else R.drawD(r, v, fresh, start, race);
       R.drawE(r, now, pit, any, race, fresh, ph);
     },
     /* card R6 (findings-next I3): where the race is. irdash's "phase" (racelive.cs, from SessionState, his flags and the lap counts):
@@ -265,6 +266,14 @@
       else if (!any) h = '<span class="word">Waiting</span>';
       else if (caution) h = '<span class="word">Caution</span><span class="sep"> · </span>' + h;
       put($('aLap'), h, 'innerHTML');
+      // card R6 (I2) with card R9 (findings-pass-4 item 5, ergonomics 8 and 9): his penalty, a filled alarm chip (320 x 72, 40 px) that
+      // stays until iRacing clears the flag (a missed drive-through is a DQ); while it shows it takes the lap counter's place: one alert
+      // in one fixed place
+      var pn = race ? R.pen(r, v, fresh) : '';
+      $('aLap').hidden = !!pn;
+      $('aPen').hidden = !pn;
+      put($('aPen'), pn === 'black' ? 'BLACK · PIT' : pn === 'repair' ? 'REPAIR · PIT' : pn === 'dq' ? 'DQ' : '');
+      put($('aPen'), 'a-pen' + (pn ? ' p-' + pn : ''), 'className');
       // places gained since the start, once the grid is known: ▲3 / ▼1 / = right after the position (the standings' marks: one sign, one meaning)
       var g = race && r && num(r.gained) && num(r.grid) ? r.gained : null;
       $('aGain').hidden = g === null;
@@ -275,11 +284,6 @@
       $('aLim').hidden = !(pit && (lim === true || lim === false));
       put($('aLim'), lim === true ? 'LIMITER' : 'LIMITER OFF');
       put($('aLim'), 'a-lim' + (lim === true ? ' on' : ' off'), 'className');
-      // card R6 (I2): the penalty in the same alert slot, a filled chip that stays until iRacing clears the flag (a missed drive-through is a DQ)
-      var pn = race ? R.pen(r, v, fresh) : '';
-      $('aPen').hidden = !pn;
-      put($('aPen'), pn === 'black' ? 'BLACK · PIT' : pn === 'repair' ? 'REPAIR · PIT' : pn === 'dq' ? 'DQ' : '');
-      put($('aPen'), 'a-pen' + (pn ? ' p-' + pn : ''), 'className');
       // incidents: INC 4x / 17, no box; the digits amber within 3 of the limit (critique-race 9)
       var inc = r && r.inc, n = inc && num(inc.n) ? inc.n : (fresh && num(v.PlayerCarMyIncidentCount) ? v.PlayerCarMyIncidentCount : null);
       var lm = inc && inc.limit > 0 ? inc.limit : 0;
@@ -375,9 +379,11 @@
         var cx = tr !== null && tr < 0 && num(row.catch) && row.catch >= 1 && (toGo === null || row.catch <= toGo) ? Math.round(row.catch) : 0;
         put(slot.cx, cx ? '<span class="k">' + (s === 2 ? 'CATCH' : 'CAUGHT') + '</span> ' + cx + ' L' : '', 'innerHTML');
         put(slot.cx, 'cx' + (cx ? (s === 2 ? ' gain' : ' loss') : ''), 'className');
-        // card R8 (item 11): on the grid and in the parade the distances mean nothing: the dash
-        var gp = me || start ? NONE : G(row.gap);
-        put(slot.gp, gp); put(slot.gp, 'gp' + (gp === NONE ? ' none' : ''), 'className');
+        // card R8 (item 11): on the grid and in the parade the distances mean nothing. Card R9 (findings-pass-4 item 14): each car's
+        // QUAL time takes the gap's place there (irdash's board "q", as in the standings), the dash only without one
+        var qt = start && !me ? (num(row.q) && row.q > 0 ? row.q : num(b.q) && b.q > 0 ? b.q : null) : null;
+        var gp = qt !== null ? F.time(qt) : me || start ? NONE : G(row.gap);
+        put(slot.gp, gp); put(slot.gp, 'gp' + (gp === NONE ? ' none' : qt !== null ? ' q' : ''), 'className');
       }
     },
     boardMap: function (r) { var m = {}, b = R.board(r); for (var i = 0; i < b.length; i++) if (b[i]) m[b[i].idx] = b[i]; return m; },
@@ -544,6 +550,29 @@
       put($('dSec'), '', 'innerHTML');
       put($('dSec'), 'd-sec done', 'className');
     },
+    /* card R9 (findings-pass-4 item 12): a tow or a retirement is not silent. irdash's racelive.cs sends "towS" (PlayerCarTowTime, the
+       seconds of the tow left) and "out" (the lap his car left the race on); the stream's PlayerCarTowTime wins while it comes (it counts
+       down 15 times a second). An irdash without them: undefined, the old look. */
+    gone: function (r, v, fresh) {
+      var tow = fresh && v && 'PlayerCarTowTime' in v ? v.PlayerCarTowTime : r ? r.towS : null;
+      if (num(tow) && tow > 0) return { tow: tow };
+      if (r && num(r.out) && r.out > 0) return { out: r.out };
+      return null;
+    },
+    // D while he is towed: TOW 1:12 counting down at 96 px; once he is out of the race: OUT · LAP 23. No delta, no bar, no sectors
+    // (no lap is being timed); LAST and BEST stay on the right
+    drawGone: function (r, g) {
+      var lp = r && r.lap && typeof r.lap === 'object' ? r.lap : null;
+      put($('dNum'), g.tow ? 'TOW ' + F.clock(g.tow) : 'OUT · LAP ' + g.out);
+      put($('dRef'), '');
+      put($('dDelta'), 'd-delta gone' + (g.tow ? ' tow' : ' out'), 'className');
+      put($('dBar'), 'd-bar off', 'className');
+      var lt = F.time(lp ? lp.last : null), bt = F.time(lp ? lp.best : null);
+      put($('dLast'), lt); put($('dLast'), lt === NONE ? 'none' : '', 'className');
+      put($('dBestK'), 'Best'); put($('dBest'), bt); put($('dBest'), bt === NONE ? 'none' : '', 'className');
+      put($('dSec'), '', 'innerHTML');
+      put($('dSec'), 'd-sec done', 'className');
+    },
     sectorCount: function () { var s = R.sessRef; return s && s.SplitTimeInfo ? arr(s.SplitTimeInfo.Sectors).length : 0; },
 
     /* E: every car, grouped by class under its name (critique-race 15); 44 px rows to 20 cars, 36 px above (30 px digits), down to
@@ -593,6 +622,7 @@
       // N11: a long race (over 20 laps, or a timed race whose laps done and to go add up to more): each car's last stop, PIT 12, beside its chip
       var ln = R.lapNo(r), long = race && r && ((num(r.laps) && r.laps > LONG_RACE) || (!(r.laps > 0) && num(r.toGo) && num(ln) && ln + r.toGo > LONG_RACE));
       var ctx = { multi: multi, now: now, race: race, v: fresh ? R.v : null, look: look, me: R.meRow(r), lapNo: ln, done: done, laps: R.laps || {}, long: !!long,
+        total: r && num(r.laps) && r.laps > 0 ? r.laps : 0,
         start: ph === 'grid' || ph === 'formation', grid: done && board.some(function (x) { return x && num(x.g); }) }, firstHead = true;
       for (var s = 0; s < R.eSlots.length; s++) {
         var it = items[s];
@@ -684,8 +714,9 @@
         } else { o.lt = F.time(x.best); o.ltCls = 'lt' + (x.fast && num(x.best) ? ' pu' : ''); }
         var lead = x.cp === 1;
         if (lead) {
-          // card R8 (findings-pass-3 item 4): LAP 18, so it is never read as the last-stop mark (PIT 14) one column away
-          var lc = ctx.race ? R.lapsDone(x, ctx) : null;
+          // card R8 (findings-pass-3 item 4): LAP 18, so it is never read as the last-stop mark (PIT 14) one column away; card R9
+          // (findings-pass-4 item 3): the lap he is on, counted as the strip counts (LAP 31 under LAP 31/52, not his laps done)
+          var lc = ctx.race ? R.leaderLap(x, ctx) : null;
           o.gp = lc !== null ? 'LAP ' + lc : NONE; o.gpCls = 'gp' + (lc !== null ? ' lc' : '');
         } else o.gp = x.down >= 1 ? F.lapsDown(x.down) : G(x.gap);
         o.iv = lead ? NONE : a && num(x.down) && num(a.down) && x.down > a.down ? F.lapsDown(x.down - a.down) : G(x.int);
@@ -700,7 +731,7 @@
         var c = R.cls(it.g.cls);
         // the column labels once, over the first class (broadcast.md 3: not repeated per class)
         o.cls += ' head' + (it.tall ? ' tall' : ''); o.p = String(c.name || '').toUpperCase();      // R8 item 15: capitals, as drawn
-        if (it.first) { o.lt = ctx.start ? 'Qual' : ctx.race ? 'Last' : 'Best'; o.gp = 'Gap'; o.iv = ctx.grid ? 'Grid' : 'Int'; }
+        if (it.first) { o.lt = ctx.start ? 'Qual' : ctx.race ? 'Last' : 'Best'; o.gp = 'Gap'; o.iv = ctx.grid ? '+/-' : 'Int'; }      // R9 (item 14): +/- over ▲18, not GRID
         if (s.el._band !== c.color) { s.el._band = c.color; s.el.style.setProperty('--cls', c.color); }
         s.car = -1;
       } else if (it.kind === 'ghost') { o.cls += ' ghost'; o.nm = 'Rejoin P' + it.pos; s.car = -1; }
@@ -718,12 +749,16 @@
       put(s.lt, o.lt); put(s.lt, o.ltCls, 'className'); put(s.gp, o.gp); put(s.gp, o.gpCls, 'className'); put(s.iv, o.iv); put(s.iv, o.ivCls, 'className');
       if (it.kind === 'car') fitName(s.nm, ctx.look);
     },
-    // the class leader's laps done (design-system 4: the leader's gap cell holds the lap count): the stream's CarIdxLapCompleted,
-    // or his own lap counter when he leads
-    lapsDone: function (x, ctx) {
+    // the class leader's lap (design-system 4: the leader's gap cell holds the lap count), card R9 (findings-pass-4 item 3): the lap
+    // he is on, as the strip counts his: his laps done (the stream's CarIdxLapCompleted, or the strip's own lap when he leads) + 1,
+    // never past the race's laps; after the flag the race's laps (a timed race: the laps he did)
+    leaderLap: function (x, ctx) {
       var v = ctx.v, lc = v && v.CarIdxLapCompleted ? v.CarIdxLapCompleted[x.idx] : null;
       if (!(num(lc) && lc >= 0) && x.me && num(ctx.lapNo)) lc = ctx.lapNo - 1;
-      return num(lc) && lc >= 1 ? lc : null;                                   // before a lap is done: the dash, not L0
+      if (!(num(lc) && lc >= 0)) return null;                                  // no count: the dash
+      var total = ctx.total;
+      if (ctx.done) return total > 0 ? total : lc > 0 ? lc : null;
+      return total > 0 ? Math.min(total, lc + 1) : lc + 1;
     },
   };
 

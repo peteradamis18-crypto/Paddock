@@ -19,7 +19,10 @@
                                        Card R7 (findings-live-2 item 6): in multiclass only his class carries numbers, the other classes
                                        are 14 px plain dots in their class colour (2 px --bg keyline); { start: true } (the grid and the
                                        formation lap) numbers only YOU and the cars ahead and behind; a plate may not cover more than 15 %
-                                       of a plate placed before it (else a plain dot). Map.drawn's plain dots say why: class/start/overlap.
+                                       of a plate placed before it (else a plain dot). Map.drawn's plain dots say why: class/start/overlap/far.
+                                       Card R9 (findings-pass-4 item 13): in a single class only YOU, the cars ahead/behind, the cars
+                                       within 3 places of him and the leader are numbered, the rest 10 px dots ('far'); no two numbered
+                                       discs closer than 36 px (the later, further from him, a plain dot).
                                        the race screen (PLAN 1000x section 3; polish R4): one dot per car carrying the label it is given
                                        (the race page gives the POSITION, PLAN 7 decision 1; 24 px digits on a 34 px plate, a pill when
                                        wider; tabular digits). Plates (design-system.md): multiclass = iRacing's class colour with black or
@@ -261,9 +264,15 @@ function layout(g, list, single) {
   const gapTo = it => { if (!meC) return fin(it.c.pos) ? it.c.pos : 999; const d = Math.abs(it.c.p - meC.p) % 1; return Math.min(d, 1 - d); };
   const order = items.slice().sort((a, b) => a.rank - b.rank || gapTo(a) - gapTo(b) || (fin(a.c.pos) ? a.c.pos : 999) - (fin(b.c.pos) ? b.c.pos : 999) || a.c.p - b.c.p);
   const placed = [], W = st.w, H = st.h, cx = W / 2, cy = H / 2, cap = 1.5 * D, spots = {};
+  // card R9 (findings-pass-4 item 13): no two numbered discs closer than 36 px centre to centre (and never touching: a bigger or wider
+  // plate needs its own half width more); a plate placed later (further from him) that finds no such spot becomes a plain dot
+  const apart = (it, x, y) => {
+    for (const o of placed) if (Math.hypot(o.x - x, o.y - y) < Math.max(36 * dk, (Math.max(o.w, o.h) + Math.max(it.w, it.h)) / 2 + gap)) return false;
+    return true;
+  };
   const free = (it, x, y) => {
     for (const o of placed) if (Math.abs(o.x - x) < o.hw + it.hw + gap && Math.abs(o.y - y) < o.hh + it.hh + gap) return false;
-    return true;
+    return apart(it, x, y);
   };
   // how much of a plate's face the plates above it leave showing (0..1)
   const over = (it, x, y, o) => {
@@ -293,7 +302,7 @@ function layout(g, list, single) {
     for (const [a, s] of cand) {
       const x = clamp(bx + (n[0] * s + t[0] * a) * step, it.hw, W - it.hw), y = clamp(by + (n[1] * s + t[1] * a) * step, it.hh, H - it.hh);
       if (free(it, x, y)) { spot = [x, y, a, s]; break; }
-      if (covers(it, x, y) > 0.15 + 1e-9) continue;
+      if (covers(it, x, y) > 0.15 + 1e-9 || !apart(it, x, y)) continue;
       const v = shows(it, x, y);
       if (!best || v > best.v + 1e-6) best = { v, x, y, a, s };
     }
@@ -336,7 +345,11 @@ function drawCars(g, list) {
   // numbers (the other classes are 14 px plain dots in their class colour); on the grid and in the formation lap only YOU and the cars
   // directly ahead and behind. Everyone else is a plain dot under the plates, never a half-hidden number.
   const meC = numbered.find(c => c.me), mine = meC ? key(meC) : null;
-  const why = c => c.me ? '' : st.start && c.near !== 'ahead' && c.near !== 'behind' ? 'start' : !single && meC && key(c) !== mine ? 'class' : '';
+  // card R9 (findings-pass-4 item 13): a single-class pack piled its numbers up; there only YOU, the cars either side of him, the cars
+  // within 3 places of him and the leader carry numbers, every other car is a 10 px dot ('far')
+  const focus = single && meC && fin(meC.pos);
+  const close = c => c.near === 'ahead' || c.near === 'behind' || c.lead || (fin(c.pos) && Math.abs(c.pos - meC.pos) <= 3);
+  const why = c => c.me ? '' : st.start && c.near !== 'ahead' && c.near !== 'behind' ? 'start' : !single && meC && key(c) !== mine ? 'class' : focus && !close(c) ? 'far' : '';
   const kept = numbered.filter(c => !why(c));
   const all = layout(g, kept, single).reverse();                              // bottom first: the higher rank ends on top
   const demoted = numbered.filter(c => why(c)).map(c => {
@@ -349,7 +362,7 @@ function drawCars(g, list) {
   // the cars without a number: plain 14 px dots in their fill colour with a 2 px dark keyline, under the plates (a demoted car next to
   // him or off track keeps its one ring round the dot)
   for (const it of dots) {
-    const r = 7 * dk;
+    const r = (it.why === 'far' ? 5 : 7) * dk;                                 // R9: the far cars of one class 10 px, the rest 14 px
     g.globalAlpha = it.c.pit && !it.me ? 0.5 : 1;
     g.beginPath(); g.arc(it.x, it.y, r + 2 * dk, 0, Math.PI * 2); g.fillStyle = col.bg; g.fill();
     g.beginPath(); g.arc(it.x, it.y, r, 0, Math.PI * 2); g.fillStyle = it.dotFill; g.fill();
