@@ -33,7 +33,10 @@
   var FLASH_MS = 2000, STALE_MS = 3000, OLD_MS = 2000, MARK_MS = 3000, GAL = 3.785412;
   // E: 920 px of room; class headers 32 px (the first one 44 px when there is room, so it lines up with the relative's first row);
   // rows 44 px to 20 cars, else 36 px, else what fits down to 32 px; a bigger field: the leaders and a window round YOU at 36 px
+  // card R7 (findings-live-2 item 5): a small field grows its rows (12 cars 72 px, 3 cars 72 px) in 4 px steps up to ROW_MAX, so 19 and
+  // 20 cars keep 44 px; 64 px and up is the xl look (32 px names, 40 px positions, 72 x 48 plates)
   var E_ROOM = 920, HEAD_H = 32, HEAD_TALL = 44, GAP_H = 8, ROW_BIG = 44, ROW_MID = 36, ROW_MIN = 32, ROW_WIN = 36, BIG_MAX = 20, E_SLOTS = 34, REL_ROWS = 7;
+  var ROW_MAX = 72, ROW_XL = 64, LONG_RACE = 20;
 
   var R = window.RacePage = {
     v: null, frameAt: 0, raceAt: 0, sessRef: null, drivers: {}, classes: {}, nClasses: 0, sessKey: null,
@@ -50,7 +53,7 @@
 
     init: function () {
       // B: seven fixed rows; E: enough rows for a 24-car, 3-class field and a window round YOU in a bigger one
-      var cells = '<span class="p"></span><span class="pl"></span><span class="nm"></span><span class="ch"></span><span class="lt"></span><span class="gp"></span>';
+      var cells = '<span class="p"></span><span class="pl"></span><span class="nm"></span><span class="cx"></span><span class="ch"></span><span class="lt"></span><span class="gp"></span>';
       for (var i = 0; i < REL_ROWS; i++) R.bSlots.push(R.makeRow($('bRows'), 'rr', cells));
       var ecells = '<span class="p"></span><span class="mk"></span><span class="pl"></span><span class="nm"></span><span class="ch"></span><span class="lt"></span><span class="gp"></span><span class="iv"></span>';
       for (var j = 0; j < E_SLOTS; j++) R.eSlots.push(R.makeRow($('eRows'), 'row', ecells));
@@ -178,10 +181,12 @@
       put(root, 'race' + (any ? '' : ' nodata') + (v && !fresh ? ' stale' : '') + (old ? ' old' : '') + (pit ? ' pit' : '') + (caution && !pit ? ' caution' : '') +
         (race ? '' : ' practice') + (R.multi(r) ? ' multi' : '') + (ph ? ' ph-' + ph : ''), 'className');
       if (ph !== 'finished') R.frozen = null;
+      var start = ph === 'grid' || ph === 'formation';
+      R.laps = R.lapRel(r, race && !start && ph !== 'finished');
       R.drawA(r, v, now, fresh, caution, race, any, pit, ph);
-      R.drawB(r, any, race);
-      R.drawMap(r, race);
-      if (ph === 'finished') R.drawFinish(r); else R.drawD(r, v, fresh, ph === 'grid' || ph === 'formation');
+      R.drawB(r, any, race, start);
+      R.drawMap(r, race, start);
+      if (ph === 'finished') R.drawFinish(r); else R.drawD(r, v, fresh, start, race);
       R.drawE(r, now, pit, any, race, fresh, ph);
     },
     /* card R6 (findings-next I3): where the race is. irdash's "phase" (racelive.cs, from SessionState, his flags and the lap counts):
@@ -201,7 +206,7 @@
       return raw & 0x20000 ? 'dq' : raw & 0x10000 ? 'black' : raw & 0x100000 ? 'repair' : '';
     },
 
-    /* A: P4 of 19 ▲3 · LAP 31/52 (or LAP 12 · 9:03 · ~6 TO GO) · INC 4x / 17 · FUEL 55.0 L · 23.8 / 22 LAPS
+    /* A: P4 /19 ▲3 · LAP 31/52 (or LAP 12 · 9:03 · ~6 TO GO) · INC 4x / 17 · FUEL 55.0 L · 23.8 / 22 LAPS
        multiclass (critique-race 6): P5 of 12 ▲2 [GT3] OVERALL P17 · LAP ... (he races his class; the overall place is the small pair) */
     drawA: function (r, v, now, fresh, caution, race, any, pit, ph) {
       var me = R.meRow(r), cpos = v && v.CarIdxPosition ? v.CarIdxPosition[R.meIdx()] : 0, multi = R.multi(r);
@@ -214,7 +219,8 @@
       var clsOn = multi && cp > 0;
       var head = clsOn ? cp : pos, headOf = clsOn ? cof : of;
       put($('aPos'), head ? 'P' + head : NONE); put($('aPos'), head ? '' : 'none', 'className');
-      put($('aOf'), head && headOf ? 'of ' + headOf : '');
+      // card R7 (findings-live-2 item 15): P4 /19, the form of Fmt.result on HOME, RACES and REVIEW (the /19 36 px --ink-2)
+      put($('aOf'), head && headOf ? '/' + headOf : '');
       $('aCls').hidden = !clsOn;
       if (clsOn) {
         var c = R.cls(me ? me.cls : ''), pl = $('aClsPl');
@@ -307,19 +313,41 @@
       else if (now) { h = S('k', 'PIT') + S('sep', ' · ') + vol(f.toEnd, 0, 'lv', true); cls += ' now'; }
       else if (!num(f.level)) h = S('k', 'FUEL');
       else if (f.state === 'measuring' || !num(f.lapsOfFuel)) h = S('k', 'FUEL') + ' ' + vol(f.level, 1, 'lv');
-      else h = S('k', 'FUEL') + ' ' + vol(f.level, 1) + ' ' + S('k pair', 'LAPS') + ' ' +
-        S('v lv' + (race ? (f.state === 'short' ? ' short' : f.state === 'save' ? ' save' : '') : ''), F.fixed(f.lapsOfFuel)) +
-        (toGo !== null ? S('of', ' / ' + toGo) : '');
+      else {
+        var call = race && toGo !== null ? R.pitCall(r, f, gal, S) : '';
+        if (call) h = S('k', 'FUEL') + ' ' + vol(f.level, 1) + call;
+        else h = S('k', 'FUEL') + ' ' + vol(f.level, 1) + ' ' + S('k pair', 'LAPS') + ' ' +
+          S('v lv' + (race ? (f.state === 'short' ? ' short' : f.state === 'save' ? ' save' : '') : ''), F.fixed(f.lapsOfFuel)) +
+          (toGo !== null ? S('of', ' / ' + toGo) : '') +
+          (race && toGo !== null && f.stops === 0 && f.state === 'ok' ? ' ' + S('k pair vd', 'NO STOP') : '');
+      }
       if (f && f.stale) cls += ' restale';
       put(el, h, 'innerHTML');
       put(el, cls, 'className');
     },
+    /* card R7 (findings-next N2): the pit call in one number, from irdash's fuel window (fuel.cs Window / WindowStops: "window" one colour
+       per line still to cross, "stops" the stops still needed). When a stop is needed it takes the laps figure's place:
+         SAVE 0.12            a save of that many litres a lap gets him home (fuel.save; GAL in imperial)
+         PIT LAP 37 [+1 STOP] the lap to come in on (the first green cell: the stop at the k-th line from here is on lap now + k - 1), and the
+                              stops after that one
+       No stop needed: NO STOP after the laps pair. An irdash without "stops" (before R7's fixtures): the old look, nothing guessed. */
+    pitCall: function (r, f, gal, S) {
+      if (!num(f.stops) || f.stops < 1) return '';
+      if (num(f.save) && f.save > 0) return ' ' + S('k pair', 'SAVE') + ' ' + S('v sav', F.fixed(gal ? f.save / GAL : f.save, 2));
+      var k = arr(f.window).indexOf('green'), ln = R.lapNo(r);
+      if (k < 0 || !num(ln) || ln < 1) return '';
+      return ' ' + S('k pair', 'PIT LAP') + ' ' + S('v pc', String(ln + k)) + (f.stops > 1 ? ' ' + S('k more', '+' + (f.stops - 1) + ' STOP') : '');
+    },
 
-    /* B: the relative. Seven rows, YOU always in the middle one. F3 colour on the WHOLE row (overlays.md 2: red a lap ahead of him,
-       blue a lap behind); a car in the pit lane at half strength (overlays.md 3, its F3 colour kept); in multiclass the class position
+    /* B: the relative. Seven rows, YOU always in the middle one. F3 colour on the position, the plate and the name (card R7,
+       findings-live-2 item 12: never the times, and the same three cells in the standings, so one car has one look; red a lap ahead of
+       him, blue a lap behind); a car in the pit lane at half strength (overlays.md 3, its F3 colour kept); in multiclass the class position
        (critique-race 7); an out-lap's LAST is the dash, not the stale in-lap (broadcast.md 16); YOU's gap cell holds the grey dash.
-       Outside a race no lap colour at all (card R5: a lap up or down means nothing in practice or qualifying). */
-    drawB: function (r, any, race) {
+       Outside a race no lap colour at all (card R5: a lap up or down means nothing in practice or qualifying).
+       Card R7 (findings-next N1): on the rows right ahead and right behind, irdash's gap trend (racelive.cs, the gap at each of his line
+       crossings) in place of LAST: -0.21/L (the gap shrinks 0.21 s a lap; green when that is good for him, red when not), and CATCH 4 L
+       beside the name when the gap closes within the race. An irdash without "trend": LAST, as before. */
+    drawB: function (r, any, race, start) {
       var rel = arr(r && r.rel), k = -1;
       for (var i = 0; i < rel.length; i++) if (rel[i] && rel[i].me) { k = i; break; }
       var bmap = R.boardMap(r), multi = R.multi(r), meI = R.meIdx();
@@ -337,13 +365,34 @@
         put(slot.nm, w.name || NONE); fitName(slot.nm, 'b');
         R.chipCell(slot.ch, chip);
         var last = chip === 'OUT' ? null : num(row.last) ? row.last : b.last;
-        var lt = F.time(last);
-        put(slot.lt, lt); put(slot.lt, 'lt' + (lt === NONE ? ' none' : R.lapTone(last, b.best, b.fast)), 'className');
+        var lt = F.time(last), tr = race && !start && !me && (s === 2 || s === 4) && num(row.trend) ? row.trend : null;
+        if (tr !== null) {
+          var lvl = Math.abs(tr) < 0.005, good = s === 2 ? tr < 0 : tr > 0;
+          put(slot.lt, (lvl ? '±' : tr < 0 ? F.MINUS : '+') + Math.abs(tr).toFixed(2) + '/L');
+          put(slot.lt, 'lt tr' + (lvl ? ' lvl' : good ? ' up' : ' down'), 'className');
+        } else { put(slot.lt, lt); put(slot.lt, 'lt' + (lt === NONE ? ' none' : R.lapTone(last, b.best, b.fast)), 'className'); }
+        var toGo = r && num(r.toGo) && r.toGo >= 0 ? r.toGo : null;
+        var cx = tr !== null && num(row.catch) && row.catch >= 1 && (toGo === null || row.catch <= toGo) ? Math.round(row.catch) : 0;
+        put(slot.cx, cx ? '<span class="k">CATCH</span> ' + cx + ' L' : '', 'innerHTML');
         var gp = me ? NONE : G(row.gap);
         put(slot.gp, gp); put(slot.gp, 'gp' + (gp === NONE ? ' none' : ''), 'className');
       }
     },
     boardMap: function (r) { var m = {}, b = R.board(r); for (var i = 0; i < b.length; i++) if (b[i]) m[b[i].idx] = b[i]; return m; },
+    // the F3 lap relationship of every car to him (1 a lap or more ahead, -1 behind, 0 racing him), once a draw, for the relative's,
+    // the standings' and the map's colours alike: irdash's rel "lap" for the cars near him, the stream's laps and lap fractions for the
+    // rest (the same rounding as racelive.cs). Races only (card R5), and not on the grid nor after his flag: an empty map then.
+    lapRel: function (r, on) {
+      var m = {}; if (!on) return m;
+      var rel = arr(r && r.rel), v = R.v, pct = (v && v.CarIdxLapDistPct) || [], lapA = (v && v.CarIdxLap) || [], me = R.meIdx();
+      for (var i = 0; i < rel.length; i++) if (rel[i] && !rel[i].me && (rel[i].lap === 1 || rel[i].lap === -1 || rel[i].lap === 0)) m[rel[i].idx] = rel[i].lap;
+      var my = num(lapA[me]) && num(pct[me]) && lapA[me] >= 0 && pct[me] >= 0 ? lapA[me] + pct[me] : null, b = R.board(r);
+      if (my !== null) for (var j = 0; j < b.length; j++) {
+        var x = b[j]; if (!x || x.idx === me || x.idx in m || !num(lapA[x.idx]) || !num(pct[x.idx]) || pct[x.idx] < 0 || lapA[x.idx] < 0) continue;
+        var dd = lapA[x.idx] + pct[x.idx] - my; m[x.idx] = dd > 0.5 ? 1 : dd < -0.5 ? -1 : 0;
+      }
+      return m;
+    },
     // the number plate: the class colour in a multiclass race (black or light digits), a plain plate in a one-class race
     plate: function (el, n, clsId, multi) {
       put(el, n ? '#' + n : NONE);
@@ -351,13 +400,16 @@
       put(el, 'pl' + (c ? (c.dark ? ' cl light' : ' cl') : ''), 'className');
       if (el._bg !== bg) { el._bg = bg; if (bg) el.style.setProperty('--cls', bg); else el.style.removeProperty('--cls'); }
     },
-    chipCell: function (el, chip) { put(el, chip); put(el, 'ch' + (chip ? ' on c-' + chip.toLowerCase() : ''), 'className'); },
+    chipCell: function (el, chip, stop) {
+      if (!chip && stop) { put(el, stop); put(el, 'ch stop', 'className'); return; }      // N11: L12, plain grey text in the chip's slot
+      put(el, chip); put(el, 'ch' + (chip ? ' on c-' + chip.toLowerCase() : ''), 'className');
+    },
 
     /* C: the map. lib/map.js draws it; this page hands it one object per car (PLAN 3): { id, p, num, pos, color, me, lead, near, pit,
        off, lap }. The label (num) is the POSITION (PLAN 7 decision 1): the class position in multiclass, else the overall one, the same
        number as the standings' first column; no position yet: no label (map.js draws a plain dot). id lets map.js glide the dot.
        Outside a race every lap is 0 and map.js is told so ({ race: false }, its own guard). */
-    drawMap: function (r, race) {
+    drawMap: function (r, race, start) {
       var M = R.map, s = R.sessRef, wi = s && s.WeekendInfo;
       if (!M || !wi) return;
       var key = ('t' + (wi.TrackID || '0') + '-' + (wi.TrackName || 'track')).toLowerCase().replace(/[^a-z0-9_-]+/g, '-').slice(0, 80);
@@ -368,74 +420,106 @@
         M.mount($('cMap'), { key: key, id: String(wi.TrackID || ''), size: { w: 912, h: 336 }, pad: 24, sectors: starts });
       }
       var v = R.v, pct = (v && v.CarIdxLapDistPct) || [], lapA = (v && v.CarIdxLap) || [], onPit = (v && v.CarIdxOnPitRoad) || [], me = R.meIdx();
-      var rel = arr(r && r.rel), relLap = {}, near = {}, k = -1, list = [], multi = R.multi(r);
-      for (var i = 0; i < rel.length; i++) { if (!rel[i]) continue; relLap[rel[i].idx] = rel[i].lap; if (rel[i].me) k = i; }
+      var rel = arr(r && r.rel), near = {}, k = -1, list = [], multi = R.multi(r), laps = R.laps || {};
+      for (var i = 0; i < rel.length; i++) { if (rel[i] && rel[i].me) k = i; }
       if (k > 0 && rel[k - 1]) near[rel[k - 1].idx] = 'ahead';
       if (k >= 0 && rel[k + 1]) near[rel[k + 1].idx] = 'behind';
       var mine = (R.meRow(r) || {}).cls, rows = R.board(r);
       if (!rows.length) for (var d in R.drivers) { var dv = R.drivers[d]; if (!dv.pace && !dv.spec) rows.push({ idx: dv.idx, cls: dv.cls, me: dv.idx === me }); }
-      var myDist = num(lapA[me]) && num(pct[me]) ? lapA[me] + pct[me] : null;
       for (var j = 0; j < rows.length; j++) {
         var row = rows[j], p = pct[row.idx];
         if (!(num(p) && p >= 0)) continue;
-        var chip = F.chip(row.chip), c = R.cls(row.cls != null ? row.cls : (R.drivers[row.idx] || {}).cls), lap = relLap[row.idx];
-        if (!race) lap = 0;
-        else if (lap == null && myDist !== null && num(lapA[row.idx])) { var dd = lapA[row.idx] + p - myDist; lap = dd > 0.5 ? 1 : dd < -0.5 ? -1 : 0; }
+        var chip = F.chip(row.chip), c = R.cls(row.cls != null ? row.cls : (R.drivers[row.idx] || {}).cls), lap = race ? laps[row.idx] : 0;
         var pos = multi && num(row.cp) && row.cp > 0 ? row.cp : num(row.p) && row.p > 0 ? row.p : null;
         list.push({ id: row.idx, p: p, num: pos ? String(pos) : '', pos: pos, color: c.color.charAt(0) === '#' ? c.color : '',
           me: row.idx === me, lead: row.cp === 1 && String(row.cls) === String(mine), near: near[row.idx] || null,
           pit: chip === 'PIT' || !!onPit[row.idx], off: chip === 'OFF', lap: row.idx === me ? 0 : lap || 0 });
       }
       R.mapCars = list;
-      M.cars(list, { race: race !== false });
+      // card R7 (findings-live-2 item 6): on the grid and in the formation lap map.js numbers only YOU and the cars either side of him
+      M.cars(list, { race: race !== false, start: !!start });
     },
 
     /* D: the delta (96 px) to the session best, or to the all-time PB when there is one, with its reference on the right (LAST, then
        BEST or PB: the word under the delta and the word on the right are the same, critique-race 17); no delta: a grey dash at 56 px and
        no label (critique-race 4). The sectors: this lap's as they are crossed (purple = class best, green = his best); under a crossed
        sector its delta to his best sector, under one to come his best as the target (critique-race 18); the running lap clock, grey. */
-    drawD: function (r, v, fresh, start) {
+    drawD: function (r, v, fresh, start, race) {
       var lp = r && r.lap && typeof r.lap === 'object' ? r.lap : null, fst = r && r.fastest, me = R.meIdx(), meRow = R.meRow(r);
       var pb = !!(lp && num(lp.pb) && num(lp.deltaPb)), d = null;
       if (pb) d = lp.deltaPb;
       else if (fresh && v && 'LapDeltaToSessionBestLap' in v) d = v.LapDeltaToSessionBestLap_OK && num(v.LapDeltaToSessionBestLap) ? v.LapDeltaToSessionBestLap : null;
       else if (lp && num(lp.delta)) d = lp.delta;
-      put($('dRef'), pb ? 'PB' : 'Best');
-      put($('dNum'), G(d));
-      put($('dDelta'), 'd-delta' + (d === null ? ' none' : d < 0 ? ' ahead' : d > 0 ? ' behind' : ''), 'className');
-      put($('dBar'), 'd-bar' + (d === null ? ' off' : d < 0 ? ' ahead' : ''), 'className');
-      var sx = 'scaleX(' + Math.min(1, Math.abs(d || 0) / 2).toFixed(3) + ')', fill = $('dFill');
+      // card R7 (findings-live-2 item 13): on the grid and in the formation lap there is no delta: the hero is the target, his PB in this
+      // car at this track (the race part's lap.pb, irdash's PbRef), BEST HERE; no PB: the grey dash
+      var here = start ? (lp && num(lp.pb) && lp.pb > 0 ? lp.pb : null) : null;
+      if (start) {
+        put($('dRef'), 'Best here'); put($('dNum'), F.time(here));
+        put($('dDelta'), 'd-delta here' + (here === null ? ' none' : ''), 'className');
+      } else {
+        put($('dRef'), pb ? 'PB' : 'Best');
+        put($('dNum'), G(d));
+        put($('dDelta'), 'd-delta' + (d === null ? ' none' : d < 0 ? ' ahead' : d > 0 ? ' behind' : ''), 'className');
+      }
+      // card R7 (findings-next N5): outside races the right side's second line is TO BEAT, the best lap of the car one place ahead in his
+      // class, and the bar is the live delta against that lap (the 96 px number stays against his own best, its label says which)
+      var tb = !race && !start ? R.toBeat(r, meRow) : null, refT = pb ? lp.pb : lp ? lp.best : null;
+      var bd = start ? null : tb ? (d !== null && num(refT) ? d + refT - tb.best : null) : d;
+      put($('dBar'), 'd-bar' + (bd === null ? ' off' : bd < 0 ? ' ahead' : '') + (tb ? ' tb' : ''), 'className');
+      var sx = 'scaleX(' + Math.min(1, Math.abs(bd || 0) / 2).toFixed(3) + ')', fill = $('dFill');
       if (fill._s !== sx) { fill._s = sx; fill.style.transform = sx; }
       var mineFast = !!(fst && fst.idx === me);
       var out = !!(meRow && F.chip(meRow.chip) === 'OUT');
       var last = lp && !out ? lp.last : null, best = lp ? lp.best : null;
       var lt = F.time(last);
       put($('dLast'), lt); put($('dLast'), lt === NONE ? 'none' : R.lapTone(last, best, mineFast && same(best, fst.t)).trim(), 'className');
-      put($('dBestK'), pb ? 'PB' : 'Best');
-      var ref = pb ? lp.pb : best, rt = F.time(ref);
-      put($('dBest'), rt); put($('dBest'), rt === NONE ? 'none' : !pb && mineFast && same(best, fst.t) ? 'pu' : '', 'className');
+      if (tb) {
+        put($('dBestK'), 'To beat'); put($('dBest'), F.time(tb.best)); put($('dBest'), 'tb', 'className');
+      } else {
+        put($('dBestK'), pb ? 'PB' : 'Best');
+        var ref = pb ? lp.pb : best, rt = F.time(ref);
+        put($('dBest'), rt); put($('dBest'), rt === NONE ? 'none' : !pb && mineFast && same(best, fst.t) ? 'pu' : '', 'className');
+      }
       var s = r && r.sectors, n = arr(s && s.starts).length || R.sectorCount() || 3, h = '';
       for (var i = 0; i < n; i++) {
         var cur = s ? arr(s.cur)[i] : null, bs = s ? arr(s.best)[i] : null, tone = '', sub = '', subCls = 'sp';
         // the comparison target: his best BEFORE this crossing (irdash's prev, card R5), so a new best reads -0.087 and not ±0.000
         // against itself; no prev (his first timed sector): nothing under it; an older irdash without prev: the best
         var cmp = s && Array.isArray(s.prev) ? s.prev[i] : bs;
+        if (start) cur = null;
         if (num(cur)) {
           tone = same(cur, arr(s.fast)[i]) || cur < arr(s.fast)[i] ? ' pu' : same(cur, bs) || cur < bs ? ' gr' : '';
           if (num(cmp)) { var dl = cur - cmp; sub = G(dl); subCls += same(cur, cmp) ? '' : dl < 0 ? ' up' : ' down'; }
-        } else if (num(bs)) sub = F.time(bs);
-        var sv = F.time(cur);
-        h += '<div class="sc"><span class="sl">S' + (i + 1) + '</span><b class="sv' + (sv === NONE ? ' none' : tone) + '">' + sv + '</b><span class="' + subCls + '">' + (sub || '') + '</span></div>';
+        } else if (num(bs) && !start) sub = F.time(bs);
+        // R7 item 13: on the grid each sector shows his best there, grey (a target, not a time being driven)
+        var sv = start ? F.time(bs) : F.time(cur);
+        h += '<div class="sc"><span class="sl">S' + (i + 1) + '</span><b class="sv' + (sv === NONE ? ' none' : start ? ' tg' : tone) + '">' + sv + '</b><span class="' + subCls + '">' + (sub || '') + '</span></div>';
       }
-      // no lap is being timed on the grid or in the parade (card R6): the clock waits for the green
-      var clk = start ? null : fresh && v && num(v.LapCurrentLapTime) && v.LapCurrentLapTime >= 0 ? v.LapCurrentLapTime : lp && num(lp.cur) ? lp.cur : null;
-      h += '<div class="sc clk"><b class="sv">' + F.lapClock(clk) + '</b></div>';
+      // no lap is being timed on the grid or in the parade (card R6): the clock slot stays empty (R7 item 13). Card R7 (findings-next N7):
+      // once irdash keeps his last laps ("recent", oldest first) the slot shows the last five as deltas to his best in the timing colours
+      // (purple the class's fastest lap, green his best, ink otherwise); an irdash without them: the running lap clock, grey
+      var five = start ? [] : arr(r && r.recent).filter(function (t) { return num(t) && t > 0; }).slice(-5), fv = five.length && num(best) && best > 0;
+      if (start) h += '<div class="sc clk"><b class="sv"></b></div>';
+      else if (fv) {
+        h += '<div class="sc clk five">';
+        five.forEach(function (t) { h += '<b class="lv' + (mineFast && same(t, fst.t) ? ' pu' : same(t, best) ? ' gr' : '') + '">' + G(t - best) + '</b>'; });
+        h += '</div>';
+      } else {
+        var clk = fresh && v && num(v.LapCurrentLapTime) && v.LapCurrentLapTime >= 0 ? v.LapCurrentLapTime : lp && num(lp.cur) ? lp.cur : null;
+        h += '<div class="sc clk"><b class="sv">' + F.lapClock(clk) + '</b></div>';
+      }
       put($('dSec'), h, 'innerHTML');
-      put($('dSec'), 'd-sec n' + n, 'className');
+      put($('dSec'), 'd-sec n' + n + (fv ? ' has5' : ''), 'className');
+    },
+    // N5: the car one place ahead of him in his class with a best lap (the board's order outside races is iRacing's best-lap order)
+    toBeat: function (r, meRow) {
+      if (!meRow || !num(meRow.cp) || meRow.cp < 2) return null;
+      var b = R.board(r);
+      for (var i = 0; i < b.length; i++) { var x = b[i]; if (x && !x.me && String(x.cls) === String(meRow.cls) && x.cp === meRow.cp - 1) return num(x.best) && x.best > 0 ? x : null; }
+      return null;
     },
     /* D after his flag (card R6: findings-next I3 and N4, broadcast.md 2): the gap to the winner of his class 96 px (P1 when he won, +1L
-       a lap down), LAST and BEST on the right, and the finish line where the sectors were, in the one result form (Fmt.result):
-       FINISHED P4 ▲3 · BEST 1:37.412 PB · iR +18 (PB when his best today is his all-time best; iR when irdash knows it). Nothing moves. */
+       a lap down), LAST and BEST (or PB) on the right. Nothing moves. */
     drawFinish: function (r) {
       var lp = r && r.lap && typeof r.lap === 'object' ? r.lap : null, rows = R.frozen ? R.frozen.rows : R.board(r), me = null, multi = R.multi(r);
       for (var i = 0; i < rows.length; i++) if (rows[i] && rows[i].me) { me = rows[i]; break; }
@@ -447,13 +531,11 @@
       put($('dBar'), 'd-bar off', 'className');
       var last = lp ? lp.last : null, best = lp ? lp.best : null, lt = F.time(last), bt = F.time(best);
       put($('dLast'), lt); put($('dLast'), lt === NONE ? 'none' : '', 'className');
-      put($('dBestK'), 'Best'); put($('dBest'), bt); put($('dBest'), bt === NONE ? 'none' : '', 'className');
-      var parts = typeof F.result === 'function' ? F.result({ finish: pos, start: r && num(r.grid) ? r.grid : null, ir: r && num(r.ir) ? r.ir : null }) : [{ k: 'pos', t: pos ? 'P' + pos : NONE }];
-      var S = function (c, t) { return ' <span class="' + c + '">' + esc(t) + '</span>'; }, sep = S('sep', '·'), h = S('fw', 'FINISHED');
-      parts.forEach(function (p) { if (p.k.indexOf('ir') !== 0 && p.k !== 'of' && p.k !== 'inc') h += S('fr ' + p.k, p.t); });
-      if (num(best) && best > 0) h += sep + S('k', 'BEST') + S('fr bt', F.time(best)) + (lp && num(lp.pb) && best <= lp.pb + 0.0005 ? S('fr pbm', 'PB') : '');
-      parts.forEach(function (p) { if (p.k.indexOf('ir') === 0) h += sep + S('fr ' + p.k, p.t); });
-      put($('dSec'), '<div class="fin">' + h + '</div>', 'innerHTML');
+      // card R7 (findings-live-2 item 11): FINISHED is said once, in the strip. Zone D's finish line went; the right label reads PB when
+      // his best today is his all-time best here (lap.pb, irdash's PbRef)
+      var isPb = num(best) && best > 0 && lp && num(lp.pb) && best <= lp.pb + 0.0005;
+      put($('dBestK'), isPb ? 'PB' : 'Best'); put($('dBest'), bt); put($('dBest'), bt === NONE ? 'none' : '', 'className');
+      put($('dSec'), '', 'innerHTML');
       put($('dSec'), 'd-sec done', 'className');
     },
     sectorCount: function () { var s = R.sessRef; return s && s.SplitTimeInfo ? arr(s.SplitTimeInfo.Sectors).length : 0; },
@@ -480,9 +562,11 @@
         var rj = r && num(r.rejoin) ? r.rejoin : r && r.pit && num(r.pit.rejoin) ? r.pit.rejoin : null, ghost = pit && rj > 0;
         var cars = board.length + (ghost ? 1 : 0), heads = groups.length * HEAD_H;
         h = cars <= BIG_MAX && heads + cars * ROW_BIG <= E_ROOM ? ROW_BIG : heads + cars * ROW_MID <= E_ROOM ? ROW_MID : Math.floor((E_ROOM - heads) / cars);
+        // R7 item 5: room to spare (the tall first header kept): rows grow in 4 px steps, at most ROW_MAX
+        if (h === ROW_BIG) { var grow = Math.floor((E_ROOM - heads - (HEAD_TALL - HEAD_H)) / cars / 4) * 4; if (grow > ROW_BIG) h = Math.min(ROW_MAX, grow); }
         var full = h >= ROW_MIN;
         if (!full) h = ROW_WIN;
-        tall = full && h === ROW_BIG && heads + cars * h + (HEAD_TALL - HEAD_H) <= E_ROOM;
+        tall = full && h >= ROW_BIG && heads + cars * h + (HEAD_TALL - HEAD_H) <= E_ROOM;
         var room = Math.floor((E_ROOM - heads) / h);   // rows that fit, before gaps
         groups.forEach(function (g) {
           var mineG = g.rows.some(function (x) { return x.me; }), list = g.rows.slice(), at = -1;
@@ -498,9 +582,11 @@
         if (!full) items = R.windowed(groups, room, h);
       }
       $('eRows').style.setProperty('--rh', h + 'px');
-      var look = h >= ROW_BIG ? 'big' : h >= ROW_MID ? 'mid' : 'small';
+      var look = h >= ROW_XL ? 'xl' : h >= ROW_BIG ? 'big' : h >= ROW_MID ? 'mid' : 'small';
       put($('eRows'), look, 'className');
-      var ctx = { multi: multi, now: now, race: race, v: fresh ? R.v : null, look: look, me: R.meRow(r), lapNo: R.lapNo(r), done: done,
+      // N11: a long race (over 20 laps, or a timed race whose laps done and to go add up to more): each car's last stop, L12, beside its chip
+      var ln = R.lapNo(r), long = race && r && ((num(r.laps) && r.laps > LONG_RACE) || (!(r.laps > 0) && num(r.toGo) && num(ln) && ln + r.toGo > LONG_RACE));
+      var ctx = { multi: multi, now: now, race: race, v: fresh ? R.v : null, look: look, me: R.meRow(r), lapNo: ln, done: done, laps: R.laps || {}, long: !!long,
         start: ph === 'grid' || ph === 'formation', grid: done && board.some(function (x) { return x && num(x.g); }) }, firstHead = true;
       for (var s = 0; s < R.eSlots.length; s++) {
         var it = items[s];
@@ -572,8 +658,12 @@
       s.el.hidden = false;
       var o = { cls: 'row', p: '', mk: '', mkCls: 'mk', pl: '', nm: '', ch: '', lt: '', ltCls: 'lt', gp: '', gpCls: 'gp', iv: '', ivCls: 'iv', plCls: null };
       if (it.kind === 'car') {
-        var x = it.r, w = R.who(x), chip = F.chip(x.chip), a = it.ahead, mark = R.marks[x.idx];
-        o.cls += (x.me ? ' me' : '') + (!x.me && chip === 'PIT' ? ' inpit' : '') + (chip === 'DC' ? ' gone' : '');
+        var x = it.r, w = R.who(x), chip = F.chip(x.chip), a = it.ahead, mark = R.marks[x.idx], lr = x.me || (ctx.multi && !(ctx.me && String(x.cls) === String(ctx.me.cls))) ? 0 : ctx.laps[x.idx];
+        // R7 item 12: the F3 lap colour on position, plate and name, as in the relative; in the standings only for his own class (a
+        // faster class a lap up is not a rival, and a column of red rows is noise; the relative keeps it on every row)
+        o.cls += (x.me ? ' me' : '') + (lr === 1 ? ' lapup' : lr === -1 ? ' lapdn' : '') + (!x.me && chip === 'PIT' ? ' inpit' : '') + (chip === 'DC' ? ' gone' : '');
+        // N11: the lap of its last stop (irdash's "stop") in the chip's slot while it has no chip
+        if (ctx.long && !chip && num(x.stop) && x.stop > 0) o.stop = 'L' + x.stop;
         o.p = num(x.cp) && x.cp > 0 ? String(x.cp) : num(x.p) && x.p > 0 ? String(x.p) : NONE;
         // the ▲/▼ marks in races only (card R5: practice and qualifying reshuffle on every lap, a mark there is noise)
         if (ctx.race && mark && mark.d && ctx.now < mark.until) { o.mk = (mark.d > 0 ? '▲' : '▼') + Math.abs(mark.d); o.mkCls = 'mk ' + (mark.d > 0 ? 'up' : 'down'); }
@@ -592,7 +682,8 @@
         // card R6: on the grid and in the parade no gaps (broadcast.md 2: they mean nothing yet); after the flag the places won from the
         // grid in place of INT (▲3 / ▼2 / =, irdash's "g")
         if (ctx.start) { o.gp = NONE; o.iv = NONE; }
-        if (ctx.grid) { o.iv = num(x.g) && x.g > 0 && num(x.cp) && x.cp > 0 ? F.arrow(x.g - x.cp) : NONE; o.ivCls = 'iv pg'; }
+        // R7 item 21: after the flag the column is a result: --gain / --loss / --ink-3 as Fmt.result (the live 3 s marks stay ink)
+        if (ctx.grid) { var gd = num(x.g) && x.g > 0 && num(x.cp) && x.cp > 0 ? x.g - x.cp : null; o.iv = gd === null ? NONE : F.arrow(gd); o.ivCls = 'iv pg' + (gd === null ? '' : gd > 0 ? ' up' : gd < 0 ? ' down' : ' same'); }
         R.plate(s.pl, w.num, x.cls, ctx.multi); o.plCls = true;
         s.car = x.idx;
       } else if (it.kind === 'head') {
@@ -613,7 +704,7 @@
       put(s.el, o.cls + (ctx.multi ? ' multi' : ''), 'className');
       put(s.p, o.p); put(s.mk, o.mk); put(s.mk, o.mkCls, 'className'); put(s.nm, o.nm);
       if (!o.plCls) { put(s.pl, ''); put(s.pl, 'pl', 'className'); }
-      R.chipCell(s.ch, o.ch);
+      R.chipCell(s.ch, o.ch, o.stop);
       put(s.lt, o.lt); put(s.lt, o.ltCls, 'className'); put(s.gp, o.gp); put(s.gp, o.gpCls, 'className'); put(s.iv, o.iv); put(s.iv, o.ivCls, 'className');
       if (it.kind === 'car') fitName(s.nm, ctx.look);
     },

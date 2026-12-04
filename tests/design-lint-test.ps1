@@ -213,7 +213,7 @@ Assert-RigFree -Where '8. old token names'
 $tokBad = 0
 $oldTok = [ordered]@{ '--purple' = '--timing-purple'; '--chip-pit' = '--amber'; '--danger' = '--loss' }
 # another card's file that still has an old name: reported, not failed, until that card merges (a clean file on the list fails)
-$tokPending = @{ 'dash/www/v2/race.css' = 'R6 (race.css: .ch.c-pit uses --chip-pit)' }
+$tokPending = @{ }     # race.css's .ch.c-pit went to --amber with card R7: nothing pending
 foreach ($rel in ($files.Keys | Sort-Object)) {
   $ext = [IO.Path]::GetExtension($rel).ToLower()
   $t = Strip-Comments (Read-Rel $rel) $ext

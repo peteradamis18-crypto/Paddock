@@ -17,6 +17,13 @@
 //            the chequered flag; the board rows then carry "g", each car's grid place (the grid delta in place of INT)
 //   pen      card R6 (I2): "dq", "black" or "repair" while iRacing flags HIS car (CarIdxSessionFlags[me] when the sim has it, with his
 //            SessionFlags; "penFrom" says "car" or "session"), null when it clears
+//   card R7 (findings-next N11, N1, N7), every one optional for the page:
+//   stop     on a board row in a race: the lap the car last drove into the pit lane (CarIdxLap when CarIdxOnPitRoad turns on); absent = none
+//   trend    on the relative's rows right ahead of and right behind him in a race: how much the gap changes a lap, in seconds (the size of
+//            the gap at each of HIS line crossings, up to the last 4; negative = closing), and "catch" the laps until it closes (null when
+//            it does not close or more than 99); the history starts again when the car was not next to him at a crossing or they swapped
+//   recent   his last five lap times, oldest first (each new value of his last lap time, every session type); irdash keeps them, the page
+//            does not count laps itself
 // Fed every frame from the SDK reader's thread (Feed: sectors and lap profiles need every frame); read on the state builder's
 // thread (Json). One lock. Nothing here touches iRacing or a file.
 using System;
@@ -44,16 +51,24 @@ namespace IRDash
             public double[] Prev;                      // the best per sector before the last crossing of it (card R5: the comparison target,
                                                        // so a sector that just became his best reads -0.087, not ±0.000 against itself)
             public Prof Active, Ref;                   // the lap being recorded; the car's best clean lap
+            public bool PPit; public int StopLap;      // R7 N11: on pit road at the last frame; the lap of its last stop (0 = none)
         }
 
         static Car[] cars = new Car[64];
         static readonly Dictionary<int, Prof> classRef = new Dictionary<int, Prof>();
         static readonly Dictionary<int, double[]> classFast = new Dictionary<int, double[]>();
         static int sessNum = int.MinValue; static string track = ""; static double lastT = -1; static double[] starts = new double[0]; static int buckets;
+        // R7 N1: per car, [his laps completed, the gap's size] at his line crossings (last 4); R7 N7: his last lap times (last 5)
+        static readonly Dictionary<int, List<double[]>> gapHist = new Dictionary<int, List<double[]>>();
+        static int histLc = -1;
+        static readonly List<double> recent = new List<double>(); static double recentLast = -1;
+        const int HistKeep = 4, RecentKeep = 5;
+
+        static void ClearLaps() { gapHist.Clear(); histLc = -1; recent.Clear(); recentLast = -1; }
 
         public static void Reset()
         {
-            lock (gate) { cars = new Car[64]; classRef.Clear(); classFast.Clear(); sessNum = int.MinValue; track = ""; lastT = -1; starts = new double[0]; buckets = 0; }
+            lock (gate) { cars = new Car[64]; classRef.Clear(); classFast.Clear(); sessNum = int.MinValue; track = ""; lastT = -1; starts = new double[0]; buckets = 0; ClearLaps(); }
             PhaseReset();
         }
 
@@ -69,7 +84,7 @@ namespace IRDash
             {
                 if (sn != sessNum || s.Track != track || t < lastT - 1)
                 {
-                    cars = new Car[64]; classRef.Clear(); classFast.Clear();
+                    cars = new Car[64]; classRef.Clear(); classFast.Clear(); ClearLaps();
                     sessNum = sn; track = s.Track; starts = s.SectorStarts ?? new double[0];
                     buckets = s.TrackM > 100 ? (int)Math.Ceiling(s.TrackM / Bucket) : 400;
                 }
@@ -91,6 +106,9 @@ namespace IRDash
                     // TOW: in the pit stall without having driven in (irdashies 2.7); over when it leaves the stall
                     if (surf == 1 && race && c.PSurf >= 0 && c.PSurf != 1 && c.PSurf != 2) c.Tow = true;
                     if (surf != 1) c.Tow = false;
+                    // R7 N11: a stop = onto pit road from the track in a race (not the first frame in the world: a pit-lane start), lap 1 on
+                    if (race && pit && !c.PPit && c.PP >= 0) { int lp = (int)At(f, "CarIdxLap", i); if (lp >= 1) c.StopLap = lp; }
+                    c.PPit = pit;
                     Step(c, d.ClassId, pct, t, pit);
                     c.PP = pct; c.PT = t; c.PSurf = surf;
                 }
@@ -222,7 +240,7 @@ namespace IRDash
         // ---------------- the JSON (state builder's thread) ----------------
         sealed class Row
         {
-            public int Idx, P, Cp, Cls, Down, Pos, CPos; public SdkDriver D; public string Chip;
+            public int Idx, P, Cp, Cls, Down, Pos, CPos, Stop; public SdkDriver D; public string Chip;
             public double Pct, Prog, Gap = double.NaN, Int = double.NaN, Last = -1, Best = -1; public bool In, Pit, Fast;
         }
 
@@ -275,6 +293,7 @@ namespace IRDash
                     // with INT -2.674). The field log's best only when the frame has no CarIdxBestLapTime at all.
                     if (!race && hasBest) r.Best = sbst > 1 ? sbst : -1;
                     Car c = cars[i];
+                    r.Stop = race && c != null ? c.StopLap : 0;
                     if (!r.In) r.Chip = race && c != null && c.EverIn ? "DC" : null;
                     else if (c != null && c.Tow) r.Chip = "TOW";
                     else if (r.Pit || surf == 1 || surf == 2) r.Chip = "PIT";
@@ -341,6 +360,7 @@ namespace IRDash
                       .Append(",\"fast\":").Append(r.Fast ? "true" : "false").Append(",\"me\":").Append(r.Idx == me ? "true" : "false");
                     // after his flag: the car's grid place (in its class in multiclass), so the page can show the places won in place of INT
                     int[] gq; if (done && s.Grid.TryGetValue(r.Idx, out gq)) { int gv = s.Multiclass ? gq[1] : gq[0]; if (gv > 0) sb.Append(",\"g\":").Append(gv); }
+                    if (r.Stop > 0) sb.Append(",\"stop\":").Append(r.Stop);          // R7 N11: only cars that stopped (the part stays small)
                     sb.Append('}');
                 }
             sb.Append(']');
@@ -349,6 +369,19 @@ namespace IRDash
             sb.Append(",\"rel\":");
             if (mine == null || !mine.In) sb.Append("[]");
             else lock (gate) Relative(sb, f, s, rows, mine, race);
+
+            // ---- R7 N7: his last five lap times, oldest first (a new value of his last lap time is a new lap) ----
+            sb.Append(",\"recent\":[");
+            lock (gate)
+            {
+                if (mine != null && mine.Last > 0 && Math.Abs(mine.Last - recentLast) > 0.0005)
+                {
+                    recent.Add(mine.Last); recentLast = mine.Last;
+                    while (recent.Count > RecentKeep) recent.RemoveAt(0);
+                }
+                for (int i = 0; i < recent.Count; i++) { if (i > 0) sb.Append(','); sb.Append(T3(recent[i])); }
+            }
+            sb.Append(']');
 
             // ---- sectors (his) ----
             sb.Append(",\"sectors\":");
@@ -459,20 +492,50 @@ namespace IRDash
             int at = near.FindIndex(delegate (KeyValuePair<double, Row> kv) { return kv.Value == mine; });
             int from = Math.Max(0, at - 3), to = Math.Min(near.Count - 1, at + 3);
             double myLap = At(f, "CarIdxLap", mine.Idx) + mine.Pct;
+            double[] gaps = new double[to - from + 1];
+            for (int k = from; k <= to; k++) gaps[k - from] = near[k].Value == mine ? 0 : Gap(f, s, near[k].Value, mine, near[k].Key);
+            // R7 N1: at each of his line crossings (his laps completed going up), the size of the gap to every car in the window
+            int myLc = Sdk.Has(f, "CarIdxLapCompleted") ? (int)At(f, "CarIdxLapCompleted", mine.Idx) : (int)f.Num("LapCompleted");
+            if (race && myLc >= 1 && myLc != histLc)
+            {
+                for (int k = from; k <= to; k++)
+                {
+                    Row r = near[k].Value; double g = gaps[k - from];
+                    if (r == mine || double.IsNaN(g) || r.Pit || mine.Pit) { gapHist.Remove(r.Idx); continue; }
+                    List<double[]> h; if (!gapHist.TryGetValue(r.Idx, out h)) { h = new List<double[]>(); gapHist[r.Idx] = h; }
+                    // a hole (not next to him at the last crossing) or a pass (the side changed): the trend starts again
+                    if (h.Count > 0 && ((int)h[h.Count - 1][0] != myLc - 1 || Math.Sign(h[h.Count - 1][2]) != Math.Sign(g))) h.Clear();
+                    h.Add(new[] { myLc, Math.Abs(g), g });
+                    while (h.Count > HistKeep) h.RemoveAt(0);
+                }
+                histLc = myLc;
+            }
             sb.Append('[');
             for (int k = from; k <= to; k++)
             {
-                Row r = near[k].Value; double rel = near[k].Key;
+                Row r = near[k].Value;
                 int lap = 0;
                 if (race && r != mine) { double d = Math.Round(At(f, "CarIdxLap", r.Idx) + r.Pct - myLap, MidpointRounding.AwayFromZero); lap = d > 0 ? 1 : d < 0 ? -1 : 0; }
-                double gap = r == mine ? 0 : Gap(f, s, r, mine, rel);
+                double gap = gaps[k - from];
                 if (k > from) sb.Append(',');
                 sb.Append("{\"idx\":").Append(r.Idx).Append(",\"p\":").Append(r.P).Append(",\"num\":").Append(Json_.S(r.D.Num)).Append(",\"name\":").Append(Json_.S(r.D.ShortName))
                   .Append(",\"cls\":").Append(r.Cls).Append(",\"chip\":").Append(r.Chip == null ? "null" : Json_.S(r.Chip)).Append(",\"lap\":").Append(lap)
-                  .Append(",\"gap\":").Append(N3(gap)).Append(",\"last\":").Append(T3(r.Last)).Append(",\"me\":").Append(r == mine ? "true" : "false").Append('}');
+                  .Append(",\"gap\":").Append(N3(gap)).Append(",\"last\":").Append(T3(r.Last)).Append(",\"me\":").Append(r == mine ? "true" : "false");
+                // R7 N1: the cars right ahead and right behind: the gap's change a lap and the laps until it closes
+                List<double[]> th;
+                if (race && (k == at - 1 || k == at + 1) && gapHist.TryGetValue(r.Idx, out th) && th.Count >= 2 && (int)th[th.Count - 1][0] == histLc && !double.IsNaN(gap))
+                {
+                    double[] a = th[0], b = th[th.Count - 1];
+                    double trend = (b[1] - a[1]) / (b[0] - a[0]);
+                    int laps = trend < -0.005 ? (int)Math.Ceiling(Math.Abs(gap) / -trend - 1e-9) : 0;
+                    sb.Append(",\"trend\":").Append(trend.ToString("0.000", Inv)).Append(",\"catch\":").Append(laps >= 1 && laps <= 99 ? laps.ToString(Inv) : "null");
+                }
+                sb.Append('}');
             }
             sb.Append(']');
         }
+        // tests: the gap history of one car (his laps completed, the gap's size) as the trend reads it
+        public static double[][] GapHistory(int idx) { lock (gate) { List<double[]> h; return gapHist.TryGetValue(idx, out h) ? h.ToArray() : new double[0][]; } }
 
         // the live gap between car o and Peter, negative = o ahead (irdashies 1.2.2 / 1.2.3; their sign is the other way round)
         static double Gap(Frame f, SdkSession s, Row o, Row me, double rel)

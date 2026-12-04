@@ -205,11 +205,37 @@ namespace IRDash
                 System.Diagnostics.Stopwatch feedW = new System.Diagnostics.Stopwatch(); long feeds = 0;
                 int bi = 0, skipped = 0; double maxGapErr = 0, maxIntErr = 0; int rowsChecked = 0, badRows = 0; string firstBad = "";
                 int secLap = 0, newBest = 0, prevBad = 0, prevSeen = 0; string prevWhy = "";
+                int trendRows = 0, trendBad = 0, closing = 0, catches = 0; string trendWhy = ""; long step = 0; Frame lastF = null;
                 for (double t = t0; t <= tEnd; t += 0.05)
                 {
-                    Frame f = Make(t, withF2, double.NaN, null);
+                    Frame f = Make(t, withF2, double.NaN, null); lastF = f;
                     RaceField.TestTick(f);
                     feedW.Start(); RaceLive.Feed(f, s); feedW.Stop(); feeds++;
+                    // card R7 (N1): the race part at irdash's 4 a second; the rows right ahead and behind carry the gap trend from the
+                    // history kept at his line crossings, and CATCH when it closes
+                    if (withF2 && t >= greenT && (step++ % 5) == 0)
+                    {
+                        object[] qr = Arr(Part(f, s), "rel"); int mk = -1;
+                        if (qr != null) for (int j = 0; j < qr.Length; j++) if ((bool)D(qr[j])["me"]) mk = j;
+                        if (qr != null) for (int k = 0; k < qr.Length; k++)
+                        {
+                            Dictionary<string, object> r = D(qr[k]); if (!r.ContainsKey("trend")) continue;
+                            trendRows++;
+                            double[][] hh = RaceLive.GapHistory(Int(r["idx"]));
+                            bool consec = hh.Length >= 2 && hh.Length <= 4; for (int j = 1; j < hh.Length; j++) if ((int)hh[j][0] != (int)hh[j - 1][0] + 1) consec = false;
+                            double want = hh.Length >= 2 ? (hh[hh.Length - 1][1] - hh[0][1]) / (hh[hh.Length - 1][0] - hh[0][0]) : double.NaN, tr = Dn(r["trend"]);
+                            bool okr = Math.Abs(k - mk) == 1 && consec && Math.Abs(tr - want) < 0.0011;
+                            if (tr < -0.005)
+                            {
+                                closing++; int wc = (int)Math.Ceiling(Math.Abs(Dn(r["gap"])) / -want - 1e-9);
+                                // (the page's gap is rounded to 3 ms: a car right on him may read 0 laps here and 1 in irdash)
+                                int gc = r["catch"] == null ? 0 : Int(r["catch"]); if (wc > 99) wc = 0;
+                                if (Math.Abs(gc - wc) > 1 || (wc > 1 && gc == 0)) okr = false; else if (gc > 0) catches++;
+                            }
+                            else if (r["catch"] != null) okr = false;
+                            if (!okr) { trendBad++; if (trendWhy.Length == 0) trendWhy = "at " + F3(t) + " row " + k + " (me " + mk + ") #" + r["idx"] + " trend " + r["trend"] + " catch " + r["catch"] + " history " + J.Serialize(hh); }
+                        }
+                    }
                     if (bi < boardAt.Length && t >= boardAt[bi])
                     {
                         bi++;
@@ -288,6 +314,31 @@ namespace IRDash
                     }
                 }
                 if (withF2) Ok("R5 sectors: after each of his " + secLap + " laps, best = the smaller of prev (his best before the lap) and the lap's sector in all " + prevSeen + " (" + newBest + " new bests, where the page now reads the gain instead of ±0.000)", secLap >= 8 && prevBad == 0 && newBest >= 1 && prevSeen >= 30, prevWhy);
+                if (withF2)
+                {
+                    Ok("R7 N1: the gap trend on the rows right ahead and behind only, = the change of the gap's size a lap over his last line crossings (up to 4, consecutive), CATCH = the laps to close (" + trendRows + " rows with a trend, " + closing + " closing, " + catches + " with CATCH)", trendRows >= 50 && trendBad == 0 && closing >= 5 && catches >= 1, trendWhy);
+                    // N7: his last five laps, oldest first: the replay's own lap times (line to line) of his last five laps
+                    Dictionary<string, object> ep = Part(lastF, s); object[] rc = Arr(ep, "recent"); Car mcE = ByIdx(me); int nd = DoneAt(mcE, tEnd);
+                    List<string> wantR = new List<string>(), gotR = new List<string>(); bool rOk = rc != null && rc.Length == 5;
+                    for (int j = 0; j < 5; j++)
+                    {
+                        int n = nd - 4 + j; double lt = TimeAt(mcE, n + 1) - TimeAt(mcE, n); wantR.Add(F3(lt));
+                        double g = rc != null && j < rc.Length ? Dn(rc[j]) : double.NaN; gotR.Add(F3(g));
+                        if (!(Math.Abs(g - lt) <= 0.005)) rOk = false;
+                    }
+                    Ok("R7 N7: \"recent\" = his last five lap times, oldest first, within 5 ms of the replay's (" + string.Join(" ", gotR.ToArray()) + " vs " + string.Join(" ", wantR.ToArray()) + ")", rOk, "");
+                    // N11: each board row's "stop" = the lap it drove onto pit road the last time (the replay's pit windows after the start)
+                    object[] eb = Arr(ep, "board"); int stops = 0, stopBad = 0; string stopWhy = "";
+                    if (eb != null) foreach (object ro in eb)
+                    {
+                        Dictionary<string, object> r = D(ro); Car c = ByIdx(Int(r["idx"])); if (c == null) continue;
+                        int want2 = 0; foreach (double[] pw in c.Pits) if (pw[0] > t0 + 0.2 && pw[0] <= tEnd) { int lp = (int)Math.Floor(DistAt(c, pw[0] + 0.05)); if (lp >= 1) want2 = lp; }
+                        int got = r.ContainsKey("stop") ? Int(r["stop"]) : 0;
+                        if (want2 > 0) stops++;
+                        if (Math.Abs(got - want2) > (want2 > 0 && got > 0 ? 1 : 0)) { stopBad++; if (stopWhy.Length == 0) stopWhy = "#" + r["idx"] + " stop " + got + " vs the log's " + want2; }
+                    }
+                    Ok("R7 N11: \"stop\" on the board = each car's last pit lap in the replay (" + stops + " cars stopped; this race had none), absent for the rest (section 3b puts cars in the pits)", stopBad == 0, stopWhy);
+                }
                 if (withF2) { System.Diagnostics.Stopwatch pw = System.Diagnostics.Stopwatch.StartNew(); Frame fz = Make(tEnd, true, double.NaN, null); pw.Reset(); pw.Start(); for (int k = 0; k < 200; k++) StateBuilder.RacePart(fz, s, true); pw.Stop(); Info("cost: RaceLive.Feed " + (feedW.Elapsed.TotalMilliseconds * 1000 / Math.Max(1, feeds)).ToString("0.0", Inv) + " us a frame (19 cars; 60 frames a second = " + (feedW.Elapsed.TotalMilliseconds * 60 / Math.Max(1, feeds) / 10).ToString("0.00", Inv) + " % of a core); RacePart " + (pw.Elapsed.TotalMilliseconds / 200).ToString("0.00", Inv) + " ms (4 a second)"); }
                 string tag = withF2 ? "with CarIdxF2Time (iRacing's timing-line gap)" : "without CarIdxF2Time (field.cs's line crossings)";
                 Ok("board " + tag + ": " + rowsChecked + " rows at three moments (" + skipped + " skipped: not racing in the replay at their last crossing), gap and int within 3 ms of the field log (worst gap " + F3(maxGapErr) + ", worst int " + F3(maxIntErr) + ")", rowsChecked >= 30 && badRows == 0, firstBad);
@@ -344,6 +395,21 @@ namespace IRDash
                 int want = Int(mr["cp"]); foreach (object ro in board) { Dictionary<string, object> r = D(ro); if (Int(r["cp"]) > Int(mr["cp"]) && Int(r["down"]) == Int(mr["down"]) && r["gap"] != null && Dn(r["gap"]) - Dn(mr["gap"]) <= 25) want++; }
                 Ok("rejoin P" + po["rejoin"] + " = his class position P" + mr["cp"] + " + the cars of his lap less than 25 s behind (" + want + "); pit.loss 25, pit.rejoin the same", po["rejoin"] != null && Int(po["rejoin"]) == want && Int(D(po["pit"])["rejoin"]) == want && Dn(D(po["pit"])["loss"]) == 25, "");
                 Fuel.PitLossFor = null;
+            }
+
+            Console.WriteLine("Section 3b. card R7 (N11): the lap of each car's last stop");
+            {
+                // this race had no stops: two cars are put on pit road for 30 s (the replay's own pit flag), one of them twice
+                Car c1 = cars[4].Idx == me ? cars[5] : cars[4], c2 = cars[9].Idx == me ? cars[10] : cars[9]; double p1 = greenT + 400, p2 = greenT + 600, p3 = Math.Min(greenT + 800, tEnd - 90);
+                c1.Pits.Add(new[] { p1, p1 + 30 }); c2.Pits.Add(new[] { p2, p2 + 30 }); c2.Pits.Add(new[] { p3, p3 + 30 });
+                RaceField.TestReset(); RaceLive.Reset();
+                Frame f = null; double tS = Math.Min(tEnd, p3 + 60);
+                for (double t = greenT - 5; t <= tS; t += 0.05) { f = Make(t, true, double.NaN, null); RaceField.TestTick(f); RaceLive.Feed(f, s); }
+                object[] board = Arr(Part(f, s), "board"); int w1 = (int)Math.Floor(DistAt(c1, p1 + 0.05)), w2 = (int)Math.Floor(DistAt(c2, p3 + 0.05)); int others = 0, g1 = 0, g2 = 0;
+                foreach (object ro in board) { Dictionary<string, object> r = D(ro); int i = Int(r["idx"]), v = r.ContainsKey("stop") ? Int(r["stop"]) : 0; if (i == c1.Idx) g1 = v; else if (i == c2.Idx) g2 = v; else if (v != 0) others++; }
+                string got = "#" + c1.Idx + " L" + g1 + " (want L" + w1 + "), #" + c2.Idx + " L" + g2 + " (want L" + w2 + ", its second stop), " + others + " others with a stop";
+                Ok("\"stop\" = the lap a car last drove onto pit road (CarIdxLap then), absent for cars that never stopped: " + got, g1 == w1 && g2 == w2 && w1 >= 1 && w2 > w1 && others == 0, "");
+                c1.Pits.RemoveAt(c1.Pits.Count - 1); c2.Pits.RemoveAt(c2.Pits.Count - 1); c2.Pits.RemoveAt(c2.Pits.Count - 1);
             }
 
             Console.WriteLine("Section 4. sizes (PLAN: the race part under 8 KB for 24 cars)");
