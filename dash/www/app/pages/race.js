@@ -165,6 +165,21 @@
       try { if (window.parent !== window && window.parent.UI) return window.parent.UI.flagName || ''; } catch (e) { }
       return '';
     },
+    // W11-D (findings-pass-9 item 9): WAITING names the drive he is about to start, short forms in caps: the session's car and track when
+    // iRacing already knows them, else MY DRIVE's pick (the state push's mydrive part, what HOME's DRIVE starts). Neither: nothing.
+    drive: function () {
+      var s = R.sessRef, car = '', trk = '';
+      if (s) {
+        var wi = s.WeekendInfo || {}, di = s.DriverInfo || {}, me = parseInt(di.DriverCarIdx, 10), list = di.Drivers || [];
+        trk = wi.TrackDisplayName || wi.TrackName || '';
+        for (var i = 0; i < list.length; i++) if (parseInt(list[i].CarIdx, 10) === me) car = list[i].CarScreenName || list[i].CarScreenNameShort || '';
+      }
+      if (!car && !trk) { var p = data.state && data.state.mydrive && data.state.mydrive.pick; if (p) { car = p.car || ''; trk = p.track || ''; } }
+      car = String(F.carShort ? F.carShort(car) : car).toUpperCase(); trk = String(F.trackShort ? F.trackShort(trk) : trk).toUpperCase();
+      if (!car && !trk) return '';
+      return '<span class="dv">' + (car ? '<span class="dc">' + esc(car) + '</span>' : '') + (car && trk ? '<span class="sep"> · </span>' : '') +
+        (trk ? '<span class="dt">' + esc(trk) + '</span>' : '') + '</span>';
+    },
     // a car's name and number: the board's, else the session's
     who: function (row) {
       var d = R.drivers[row.idx] || {};
@@ -269,7 +284,7 @@
       var flash = now < R.flashUntil;
       put($('zA'), 'zone strip' + (flash ? ' flash f-' + R.flashName : ''), 'className');
       if (flash) h = '<span class="word">' + esc(R.flagWords(R.flashName)) + '</span>';
-      else if (!any) h = '<span class="word">Waiting</span>';
+      else if (!any) h = '<span class="word">Waiting</span>' + R.drive();
       else if (caution) h = '<span class="word">Caution</span><span class="sep"> · </span>' + h;
       put($('aLap'), h, 'innerHTML');
       // card R6 (I2) with card R9 (findings-pass-4 item 5, ergonomics 8 and 9): his penalty, a filled alarm chip (320 x 72, 40 px) that

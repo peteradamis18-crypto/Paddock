@@ -137,6 +137,32 @@ namespace IRDash
             Ok("9. GET /analysis/session?id=last opens REVIEW's last too (Analysis.LastForReview)", Path.GetFileNameWithoutExtension(Analysis.LastForReview(null) ?? "") == Lime, Analysis.LastForReview(null) ?? "null");
             lr = PerfJson.LastRow(new List<PerfRow> { nodur, r54 });
             Ok("8. REVIEW's last (the race) has no frame-rate report: the newest row that counts (not the restart)", lr == nodur, lr == null ? "null" : lr.File);
+
+            // 10. W11-D (findings-pass-9 item 8): RIG's LAST 5 RACES: the five newest races that count, up to and with LAST RACE (the
+            //     20:13 race); the 20:54 restart (one lap), a newer race, a 150 s race and a practice are left out; the sixth goes
+            Case(tonight, null, null);
+            race.Worst = 78.7; race.Avg = 114;
+            List<PerfRow> rows10 = new List<PerfRow> { race, r54 };
+            double[][] older = { new[] { 110, 76.0 }, new[] { 106, 74.0 }, new[] { 104, 75.0 }, new[] { 106, 76.5 }, new[] { 90, 50.0 } };
+            for (int k = 0; k < older.Length; k++)
+            {
+                PerfRow o = new PerfRow(); o.File = "old race " + k + ".ibt"; o.Start = race.Start - 86400 * (k + 1); o.Dur = 1200; o.Secs = 1150; o.Type = "Race"; o.Avg = older[k][0]; o.Worst = older[k][1];
+                rows10.Insert(0, o);
+            }
+            PerfRow newer = new PerfRow(); newer.File = "newer race.ibt"; newer.Start = race.Start + 7200; newer.Dur = 1200; newer.Secs = 1150; newer.Type = "Race"; newer.Avg = 60; newer.Worst = 20;
+            PerfRow shortR = new PerfRow(); shortR.File = "short race.ibt"; shortR.Start = race.Start - 3600; shortR.Dur = 150; shortR.Secs = 140; shortR.Type = "Race"; shortR.Avg = 60; shortR.Worst = 20;
+            PerfRow pr10 = new PerfRow(); pr10.File = "practice.ibt"; pr10.Start = race.Start - 1800; pr10.Dur = 900; pr10.Secs = 880; pr10.Type = "Practice"; pr10.Avg = 60; pr10.Worst = 20;
+            rows10.Add(newer); rows10.Add(shortR); rows10.Add(pr10);
+            PerfJson.RecentFps rf = PerfJson.Recent(rows10, race, PerfJson.RecentN);
+            Ok("10. LAST 5 RACES: five races, avg 108.0 (114 110 106 104 106), low 76.0 (78.7 76 74 75 76.5)", rf != null && rf.N == 5 && Math.Abs(rf.Avg - 108.0) < 0.001 && Math.Abs(rf.Low - 76.04) < 0.001,
+               rf == null ? "null" : rf.N + " " + rf.Avg + " " + rf.Low);
+            Ok("10. the answer's part: {\"n\":5,\"avg\":108.0,\"low\":76.0}", PerfJson.RecentJson(rf) == "{\"n\":5,\"avg\":108.0,\"low\":76.0}", PerfJson.RecentJson(rf));
+            PerfJson.RecentFps rf2 = PerfJson.Recent(new List<PerfRow> { rows10[0], race, newer }, race, PerfJson.RecentN);
+            Ok("10. two races held: n 2 (RIG says LAST 2 RACES), the newer race left out", rf2 != null && rf2.N == 2 && Math.Abs(rf2.Avg - (114 + 90) / 2.0) < 0.001, rf2 == null ? "null" : rf2.N + " " + rf2.Avg);
+            Ok("10. no race that counts (a practice, a 150 s race, the restart): null, RIG draws no line", PerfJson.Recent(new List<PerfRow> { pr10, shortR, r54 }, null, 5) == null && PerfJson.RecentJson(null) == "null", "");
+            PerfRow noWorst = new PerfRow(); noWorst.File = "nw.ibt"; noWorst.Start = race.Start - 60; noWorst.Dur = 900; noWorst.Secs = 880; noWorst.Type = "Race"; noWorst.Avg = 100;
+            PerfJson.RecentFps rf3 = PerfJson.Recent(new List<PerfRow> { noWorst, race }, race, 5);
+            Ok("10. a race without a worst second: its average counts, the low is the others' (78.7)", rf3 != null && rf3.N == 2 && rf3.LowN == 1 && Math.Abs(rf3.Low - 78.7) < 0.001, rf3 == null ? "null" : rf3.LowN + " " + rf3.Low);
             Console.WriteLine("DONE");
             return 0;
         }

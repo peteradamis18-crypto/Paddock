@@ -800,6 +800,30 @@ try {
   ok "no data: E says so in its place ($(@($l.rows).Count) row)" (@($l.rows).Count -ge 1 -and $l.rows[0].nm -eq $dash)
   Shot 'nodata'
 
+  # W11-D (findings-pass-9 item 9): WAITING names the drive in the strip: MY DRIVE's pick (the state push's mydrive part), or the
+  # session's car and track when iRacing already knows them; short forms in caps, ink-2 beside the word; nothing else changes
+  $wjs = "(() => { const q = s => document.querySelector(s), t = s => q(s) ? q(s).textContent : null, cs = s => q(s) ? getComputedStyle(q(s)) : {};" +
+    " return { word: t('#aLap .word'), car: t('#aLap .dv .dc'), trk: t('#aLap .dv .dt'), dv: t('#aLap .dv'), col: cs('#aLap .dv').color, fs: cs('#aLap .dv').fontSize," +
+    " tt: cs('#aLap .dv').textTransform, ink2: (() => { const p = document.createElement('i'); p.style.color = 'var(--ink-2)'; document.body.appendChild(p); const c = getComputedStyle(p).color; p.remove(); return c; })()," +
+    " wordTop: q('#aLap .word').getBoundingClientRect().bottom, dvTop: q('#aLap .dv') ? q('#aLap .dv').getBoundingClientRect().bottom : 0 }; })()"
+  $null = Cdp-Eval "__push({ mydrive: { pick: { mode: 'race', car: 'Toyota GR86', track: 'Road America', layout: 'Full Course', series: 'Toyota GR86 Cup by SIMAGIC' } } }); 1"; Start-Sleep -Milliseconds 700
+  $l = Cdp-Json '__look()'; Common 'waiting' $l
+  $w = Cdp-Json $wjs
+  ok "waiting: the pick in the strip after WAITING: '$($w.word)' + '$($w.dv)' (GR86 · ROAD AMERICA)" ($w.word -eq 'Waiting' -and $w.car -eq 'GR86' -and $w.trk -eq 'ROAD AMERICA' -and $w.dv -eq "GR86 $([char]0xB7) ROAD AMERICA")
+  ok "waiting: the drive is a quiet label: ink-2, 36 px, caps, on the word's line ($($w.col) / $($w.fs) / bottoms $([math]::Round($w.wordTop)) $([math]::Round($w.dvTop)))" ($w.col -eq $w.ink2 -and $w.fs -eq '36px' -and $w.tt -eq 'uppercase' -and [math]::Abs($w.wordTop - $w.dvTop) -lt 12)
+  ok "waiting: nothing else changes (the dashes, FUEL, the empty standings, nodata) ($($l.A.pos) | $($l.D.last) | $($l.rows[0].nm))" ($l.A.pos -eq $dash -and $l.A.fuel -eq 'FUEL' -and $l.D.last -eq $dash -and $l.D.num -eq $dash -and $l.rows[0].nm -eq $dash -and $l.raceCls -match 'nodata')
+  ok "waiting: the drive is inside the strip (zone A)" ((Cdp-Eval "(() => { const a = document.getElementById('zA').getBoundingClientRect(), d = document.querySelector('#aLap .dv').getBoundingClientRect(); return d.left >= a.left && d.right <= a.right && d.top >= a.top && d.bottom <= a.bottom; })()") -eq $true)
+  Shot 'waiting'
+  $null = Cdp-Eval "__push({ session: __fx['session-single-gr86'] }); 1"; Start-Sleep -Milliseconds 700
+  $w = Cdp-Json $wjs
+  ok "waiting: iRacing already knows the session: its car and track win over the pick ('$($w.dv)')" ($w.word -eq 'Waiting' -and $w.dv -eq "GR86 $([char]0xB7) ROAD ATLANTA")
+  $null = Cdp-Eval "__push({ session: null, mydrive: { pick: { mode: 'test', car: '', track: 'Virginia International Raceway' } } }); 1"; Start-Sleep -Milliseconds 700
+  $w = Cdp-Json $wjs
+  ok "waiting: a pick with a track only: the track alone, no separator ('$($w.dv)')" ($w.dv -eq 'VIRGINIA' -and $w.car -eq $null)
+  $null = Cdp-Eval "__push({ mydrive: null }); 1"; Start-Sleep -Milliseconds 700
+  $w = Cdp-Json $wjs
+  ok "waiting: no pick and no session: WAITING alone, as before ('$($w.dv)')" ($w.word -eq 'Waiting' -and $w.dv -eq $null)
+
   $null = Cdp-Eval "__push({ session: __fx['session-single'], race: __fx['race-green'] }); __run({}); 1"; Start-Sleep -Milliseconds 1000
   $null = Cdp-Eval "__stop(); RacePage.frameAt = performance.now() - 11500; 1"; Start-Sleep -Milliseconds 600
   $l = Cdp-Json '__look()'; Common 'frozen' $l
@@ -845,7 +869,7 @@ try {
   # contact sheets: the state pictures four to a 1920 x 1080 sheet (half size), so all of them can be looked at together
   Add-Type -AssemblyName System.Drawing
   $pics = @('green', 'multiclass', 'chips', 'unknown', 'timed', 'caution', 'pit-rejoin', 'pit-rejoin-far', 'pit-rejoin-multi', 'practice', 'qualifying', 'practice-best', 'big-field',
-    'fuel-short', 'fuel-save', 'fuel-restale', 'fuel-measuring', 'pit', 'gallons', 'flag', 'nodata', 'frozen', '24-cars', 'r4-pack') | ForEach-Object { Join-Path $shots "race-$_.png" } | Where-Object { Test-Path $_ }
+    'fuel-short', 'fuel-save', 'fuel-restale', 'fuel-measuring', 'pit', 'gallons', 'flag', 'nodata', 'waiting', 'frozen', '24-cars', 'r4-pack') | ForEach-Object { Join-Path $shots "race-$_.png" } | Where-Object { Test-Path $_ }
   $n = 0
   for ($s = 0; $s -lt $pics.Count; $s += 4) {
     $n++; $bmp = New-Object Drawing.Bitmap 1920, 1080; $gr = [Drawing.Graphics]::FromImage($bmp); $gr.Clear([Drawing.Color]::Black)

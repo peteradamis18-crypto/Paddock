@@ -232,15 +232,33 @@ window.__run = async () => {
   ok('2. 12 Nov: the verdict once on the page, no sentence', (txt('.rig').match(/FROZE/g) || []).length === 1 && !/thing to look at|the picture froze|Worst second|Average fps/.test(txt('.rig')));
   ok('2. 12 Nov: the short track and when beside LAST RACE (P2 item 16: Fmt.whenShort, THU 12 NOV with its time)', q('.rg-last .k').firstChild.textContent === 'LAST RACE' && /^ROAD ATLANTA · (THU 12 NOV|WED 11 NOV|FRI 13 NOV) \d\d:\d\d$/.test(txt('.rg-last .k .where')), txt('.rg-last .k'));
   ok('2. PC DETAIL is LAST RACE\'s own action, right under it (no MORE at the page foot)', !!q('.rg-last .foot .btn.more') && txt('.rg-last .btn.more') === 'PC DETAIL' && q('.rg-last .btn.more').getBoundingClientRect().top - q('.rg-last .verdict').getBoundingClientRect().bottom < 60 && !/\bMORE\b/.test(txt('.rig')), txt('.rg-last'));
+  ok('2. W11-D: an answer without "recent" (an older irdash): no LAST n RACES line', !q('.rg-last .recent'), txt('.rg-last'));
   ok('2. at mount: /perf and /api/library, once each', window.__req.slice().sort().join() === '/api/library,/perf', window.__req.join(' '));
   window.__req.length = 0; window.__setup.perf = 'perf-smooth'; window.__emit('list:perf'); await sleep(150);
   ok('2. the perf list changed: /perf asked again; the smooth race: LOW 71, "SMOOTH" green, "GPU 50%  CPU 37%"', window.__req.join() === '/perf' && txt('.rg-last .low b') === '71' && txt('.rg-last .verdict .word') === 'SMOOTH' && getComputedStyle(q('.rg-last .verdict .word')).color === GREEN && q('.rg-last .verdict .detail').textContent === 'GPU 50%  CPU 37%', txt('.rg-last'));
   ok('2. P2 (item 20) SMOOTH is a 24 px caps label beside GPU / CPU, not a 36 px headline', getComputedStyle(q('.rg-last .verdict .word')).fontSize === '24px' && getComputedStyle(q('.rg-last .verdict .word')).textTransform === 'uppercase' && Math.abs(q('.rg-last .verdict .word').getBoundingClientRect().top - q('.rg-last .verdict .detail').getBoundingClientRect().top) < 12, getComputedStyle(q('.rg-last .verdict .word')).fontSize);
+  ok('2. W11-D: the smooth race\'s reports hold three races: "LAST 3 RACES" "105 · 73"', txt('.rg-last .recent .k') === 'LAST 3 RACES' && txt('.rg-last .recent .v') === '105 · 73', txt('.rg-last'));
   look('smooth race', false);
   // P4 (findings-pass-4 item 2): irdash's last (PerfJson.LastRow follows Review.Last: review-last-test 8) with the 20:54 restart (213 s)
   // and the 20:13 race: LAST RACE is the race, yesterday at 20:13
   await use('ready', 'perf-lime', null, () => { const d = new Date(); d.setDate(d.getDate() - 1); d.setHours(20, 13, 55, 0); window.__fx['perf-lime'].last.ts = d.getTime(); });
   ok('2. P4 the 20:54 and 20:13 rows: LAST RACE · LIME ROCK · YESTERDAY 20:13 (not the Virginia restart)', txt('.rg-last .k .where') === 'LIME ROCK · YESTERDAY 20:13' && !/VIRGINIA/.test(txt('.rg-last')) && txt('.rg-last .avg b') === '104', txt('.rg-last'));
+  // W11-D (findings-pass-9 item 8): LAST 5 RACES 108 · 76 from irdash's /perf "recent" {n, avg, low} (PerfJson.Recent: review-last-test 10)
+  {
+    const rc = q('.rg-last .recent'), where = q('.rg-last .k .where'), lab = q('.rg-last .k');
+    ok('2. W11-D: one line under LAST RACE: "LAST 5 RACES" and "108 · 76" (recent 108.2 / 76.4, whole numbers)', !!rc && txt('.rg-last .recent .k') === 'LAST 5 RACES' && txt('.rg-last .recent .v') === '108 · 76', rc ? txt(rc) : 'no line');
+    ok('2. W11-D: in the dim tone: the label grey as LAST RACE, the figures ink-2 as the place (never ink, gold or green), 36 px', !!rc && getComputedStyle(rc.querySelector('.k')).color === getComputedStyle(lab).color && getComputedStyle(rc.querySelector('.v')).color === getComputedStyle(where).color && getComputedStyle(rc.querySelector('.v')).color !== INK && getComputedStyle(rc.querySelector('.v')).fontSize === '36px', rc ? getComputedStyle(rc.querySelector('.v')).color : '');
+    ok('2. W11-D: after the numbers and the verdict, before PC DETAIL; label and figures on one line', !!rc && rc.getBoundingClientRect().top >= q('.rg-last .verdict').getBoundingClientRect().bottom - 1 && rc.getBoundingClientRect().bottom <= q('.rg-last .btn.more').getBoundingClientRect().top && Math.abs(rc.querySelector('.k').getBoundingClientRect().bottom - rc.querySelector('.v').getBoundingClientRect().bottom) < 10, '');
+    ok('2. W11-D: no chip and no count of things to check', !/TO CHECK|THINGS|LOOK AT/i.test(txt('.rig')) && !q('.rg-last .chip'), txt('.rg-last'));
+  }
+  look('last five', false);
+  await use('ready', 'perf-lime', null, () => { window.__fx['perf-lime'].recent = { n: 1, avg: 104.1, low: 78.2 }; });
+  ok('2. W11-D: one race held: no LAST 1 RACES line (LAST RACE says it already)', !q('.rg-last .recent'), txt('.rg-last'));
+  await use('ready', 'perf-lime', null, () => { window.__fx['perf-lime'].recent = { n: 4, avg: 101.5, low: null }; });
+  ok('2. W11-D: four races, no worst second known: "LAST 4 RACES" "102 · –"', txt('.rg-last .recent .k') === 'LAST 4 RACES' && txt('.rg-last .recent .v') === '102 · –', txt('.rg-last'));
+  await use('ready', 'perf-lime', null, () => { window.__fx['perf-lime'].recent = null; });
+  ok('2. W11-D: no race in the reports (recent null): no line', !q('.rg-last .recent'), txt('.rg-last'));
+  window.__fx['perf-lime'].recent = { n: 5, avg: 108.2, low: 76.4 };
   await use('ready', 'perf-processing');
   ok('2. "still being processed": "READING", no numbers, no older verdict', txt('.rg-last .line') === 'READING' && !q('.rg-last .nums') && !/processed/.test(txt('.rig')), txt('.rg-last'));
   await use('ready', 'fail');
@@ -463,6 +481,7 @@ $shotsList = @(
   @('checking', "window.__setup = { state: 'checking', perf: 'perf-12nov', online: true, opts: {} };"),
   @('not-installed', "window.__setup = { state: 'not-installed', perf: 'perf-smooth', online: true, opts: {} };"),
   @('last-smooth', "window.__setup = { state: 'iracing-open', perf: 'perf-smooth', online: true, opts: {} };"),
+  @('last5', "window.__setup = { state: 'ready', perf: 'perf-lime', online: true, opts: {} };"),
   @('last-processing', "window.__setup = { state: 'ready', perf: 'perf-processing', online: true, opts: {} };"),
   @('quiet-on', "window.__setup = { state: 'quiet-on', perf: 'perf-12nov', online: true, opts: {} };"),
   @('quiet-off', "window.__setup = { state: 'quiet-off', perf: 'perf-12nov', online: true, opts: {} };"),

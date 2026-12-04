@@ -159,7 +159,14 @@ export function lastRace(perf) {
   if (!l || !num(l.avg)) return { kind: 'none' };
   // P2 (item 16): a drive reference carries its time, in the one short form (TODAY 20:54 / SAT 5 DEC 18:15)
   const d = num(l.ts) ? (window.Fmt.whenShort ? window.Fmt.whenShort(l.ts) : window.Fmt.date(l.ts)) : '';
-  return { kind: 'race', where: up([trackShort(l.track), d].filter(Boolean).join(DOT)), avg: Math.round(l.avg), low: num(l.worst) ? Math.round(l.worst) : null, verdict: verdict(l) };
+  return { kind: 'race', where: up([trackShort(l.track), d].filter(Boolean).join(DOT)), avg: Math.round(l.avg), low: num(l.worst) ? Math.round(l.worst) : null, verdict: verdict(l), recent: recent(perf.recent) };
+}
+// W11-D (findings-pass-9 item 8): LAST 5 RACES 108 · 76, the same two figures averaged over the last five races the reports hold, up to
+// and with LAST RACE (irdash's /perf "recent" {n, avg, low}, PerfJson.Recent). Fewer: LAST 3 RACES; one: LAST RACE says it already;
+// none (or an older irdash): no line. { label, avg, low } or null
+export function recent(r) {
+  if (!r || !num(r.n) || r.n < 2 || !num(r.avg)) return null;
+  return { label: 'LAST ' + r.n + ' RACES', avg: Math.round(r.avg), low: num(r.low) ? Math.round(r.low) : null };
 }
 
 // QUIET PC: null when not set up (absent or setup:false); else { on, items: [{ id, name, dot, word }] }. irdash switches it by
@@ -386,6 +393,7 @@ const R = {
       if (v.verdict) h += '<p class="verdict"><span class="word ' + v.verdict.tone + '">' + esc(v.verdict.word) + '</span>' +
         (v.verdict.detail ? '<span class="detail">' + esc(v.verdict.detail) + '</span>' : '') + '</p>' +
         (v.verdict.cause ? '<p class="cause">' + esc(v.verdict.cause) + '</p>' : '');
+      if (v.recent) h += '<p class="recent"><span class="k">' + v.recent.label + '</span><span class="v">' + v.recent.avg + DOT + (v.recent.low == null ? '–' : v.recent.low) + '</span></p>';
     }
     box.innerHTML = h + '<div class="foot">' + act('PC DETAIL', { act: 'more', cls: 'more', off: R.stale }) + '</div>';
   },
