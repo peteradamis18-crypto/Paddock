@@ -379,3 +379,13 @@ AI RACE screen's second-press toggle, with D5), friends-live-test's live part PE
 mydrive-test's own clicks in iRacing, and irdeck's SendInput resets Windows' idle clock, so the guard thought Peter was back
 ("0.4 min idle") and my RESTART check stood down for the same reason. Lesson: measure "away" once before a batch of UI automation,
 never between its steps. The key batch (DRIVE, RESTART, RACE, QUIT TO MENU on the real keys) is re-armed with that rule.
+
+22:51-22:59 LIVE KEY CHECKS (Peter away 11 min, the real key exes pressed by the lead, irdeck.log read after each): DRIVE
+(keys\smart.exe) put him in the car of a Test Drive with the Toyota GR86 at Road America, the next race's car and track, in
+under 80 s: H2's one pick works live. RESTART in the Test Drive: "back to the pits and into the car" in 4 s on one press.
+RACE (to-the-race.exe) from the Test Drive: it quit the drive (Quit, the sim's confirm, the window closed, 12 s), opened the AI
+race wizard, set the car, the track and the layout, pressed Continue and Last Settings, waited 26.5 s for the summary, then
+stopped itself: "Summary did not show the chosen car and track" (the picture it saved is
+docs/rework/1000x/live-airace-summary-2026-12-03-2254.png), backed out with Back twice and left iRacing on its main screen.
+The safety rule did its job (no blind click); the summary check needs the lead's eyes on that picture (next card). QUIT TO MENU
+after that found no session and was a no-op. Both watchers saw nothing wrong; the sim was off at 22:59.
