@@ -29,7 +29,7 @@ namespace IRDash
 
     static class Review
     {
-        public const int Version = 2;                        // a cache written by another version is built again (2: thousandths, structured card fields, W2)
+        public const int Version = 3;                        // a cache written by another version is built again (3: gaps and pits by lap, W9-B; 2: thousandths, structured card fields, W2)
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
         public static string Dir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, @"data\review");     // tests set their own
         public const string WorkingSay = "Reading your laps…";
