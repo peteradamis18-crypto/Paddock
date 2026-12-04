@@ -61,7 +61,7 @@ Check 'startlast ai remains an alias' ($source.Contains('CmdAiRace(new string[] 
 Check 'chooser permits New Race only when start toggles its allow flag' ($drive.Contains('aiAllowNew = true; bool opened = AiPress(fresh); aiAllowNew = false;'))
 
 Section '7. the Summary, the chooser forms and the Errors banner (live dumps of 2026-12-04)'
-$fx = Join-Path $PSScriptRoot '..\docs\research'
+$fx = Join-Path $PSScriptRoot 'fixtures'
 $sum = [string](Get-Content (Join-Path $fx 'ai-summary-20261204.txt') -Raw)
 $cho = [string](Get-Content (Join-Path $fx 'ai-chooser-20261204.txt') -Raw)
 $err = [string](Get-Content (Join-Path $fx 'ai-wizard-errors-20261204.txt') -Raw)
