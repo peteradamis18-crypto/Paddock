@@ -211,3 +211,7 @@ Builders in worktrees: F1 (one timing formatter, the 1:60.000 carry bug), C1 (on
 (one design system, dead v2 pages gone) from 19:35; R4, H2, V2, W2, G2 from 20:05; D3 and J1 follow C1's merge. Peter is at the
 PC (his Claude window is on the top screen): nothing deployed; deploy, build-deck and the add-on install wait for the rig to be
 free and him away.
+
+20:38 F1 merged (ce7e2fb): one timing formatter in JS and C#, thousandths everywhere but the running clock, the 1:60.000 carry
+fixed; on main, guarded (sim off, Peter at the PC): compile ok, timefmt 20/0, cuts 60/0, design-lint 52/0, race-page 197/0. Left
+for later by the builder: the phone app and the add-on still format times by hand (the add-on's goes into D3).
