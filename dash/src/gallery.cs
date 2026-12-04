@@ -250,6 +250,7 @@ namespace IRDash
         static DateTime lastScan = DateTime.MinValue, lastSimCheck = DateTime.MinValue; static bool simUp;
         static int logged;
         static bool reorderQueued;
+        static string resumeAt, savedAt = "";   // gallery_at in irdash.ini: the picture shown last; the first round after a start goes on after it
 
         public static void Init(string d)
         {
@@ -262,6 +263,7 @@ namespace IRDash
         {
             ui = SynchronizationContext.Current;
             LoadSettings();
+            resumeAt = IniGet("gallery_at"); if (resumeAt != null) resumeAt = resumeAt.Trim(); savedAt = resumeAt ?? "";
             watch = new System.Windows.Forms.Timer(); watch.Interval = 1000;
             watch.Tick += delegate { try { Evaluate(); } catch (Exception ex) { Log.W("gallery: " + ex.Message); } };
             dwell = new System.Windows.Forms.Timer();
@@ -784,6 +786,7 @@ namespace IRDash
                 List<int[]> singles = new List<int[]>();
                 foreach (int k in idx) singles.Add(new int[] { k, k });
                 if (curPair != null && singles.Count > 1 && singles[0][0] == curPair[0]) { int[] t = singles[0]; singles.RemoveAt(0); singles.Add(t); }   // never the same picture twice running
+                ResumeRotate(singles);
                 pairQueue.Clear(); pairQueue.AddRange(singles);
                 rounds++;
                 return;
@@ -824,8 +827,26 @@ namespace IRDash
                 for (int k = 0; k < pairs.Count; k++)
                     if (pairs[k][0] != curPair[0] && pairs[k][0] != curPair[1] && pairs[k][1] != curPair[0] && pairs[k][1] != curPair[1])
                     { int[] t = pairs[k]; pairs[k] = pairs[0]; pairs[0] = t; break; }
+            ResumeRotate(pairs);
             pairQueue.Clear(); pairQueue.AddRange(pairs);
             rounds++;
+        }
+
+        // The first round after an irdash start goes on after the picture shown last (gallery_at), not at picture 1.
+        // Rotates the round so the first pair is the first one at or after that place in the list. Once per start.
+        static void ResumeRotate(List<int[]> round)
+        {
+            string at = resumeAt;
+            if (string.IsNullOrEmpty(at) || round.Count < 2) return;
+            resumeAt = null;
+            List<string> names = new List<string>();
+            lock (gate) foreach (GalEntry e in entries) names.Add(e.File);
+            bool found; int start = GalOrder.StartAfter(names, at, out found);
+            if (!found) { Log.W("gallery: " + at + " is no longer in the list, starting at the start"); return; }
+            int cut = -1;
+            for (int k = 0; k < round.Count; k++) if (Math.Min(round[k][0], round[k][1]) >= start) { cut = k; break; }
+            if (cut > 0) { List<int[]> head = round.GetRange(0, cut); round.RemoveRange(0, cut); round.AddRange(head); }
+            Log.W("gallery: continuing after " + at);
         }
 
         static int[] NextPair()
@@ -946,6 +967,8 @@ namespace IRDash
                 s.NewCap = job.C[k]; job.C[k] = null; s.CapSwapped = false; s.LastCap = -1;
             }
             newPair = job.Idx;
+            string shown = job.E[job.Idx[0] <= job.Idx[1] ? 0 : 1].File;      // the earlier one of the pair is the place in the list
+            if (shown != savedAt) { savedAt = shown; Save("gallery_at", shown); }
             fadeT0 = clock.Elapsed.TotalSeconds; phase = 1;
             Reorder(left); Reorder(right);
             fadeTimer.Start();

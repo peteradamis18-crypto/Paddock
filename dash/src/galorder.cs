@@ -30,5 +30,16 @@ namespace IRDash
             });
             return list;
         }
+
+        // Where a restarted gallery goes on: the position after the picture shown last (W9-C). A name that is empty,
+        // no longer in the list, or the last one gives the start of the list (-1 = the name was not found).
+        public static int StartAfter(IList<string> names, string at, out bool found)
+        {
+            found = false;
+            if (names == null || names.Count == 0 || string.IsNullOrEmpty(at)) return 0;
+            for (int i = 0; i < names.Count; i++)
+                if (string.Equals(names[i], at, StringComparison.OrdinalIgnoreCase)) { found = true; return (i + 1) % names.Count; }
+            return 0;
+        }
     }
 }

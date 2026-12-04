@@ -565,6 +565,37 @@ namespace IRDash
             return j;
         }
 
+        // W9-C: again {ok, car, track, trackShort, at} = home.js aiAgain() plus HOME's two conditions before it (no session now, no official
+        // race inside ten minutes). ok false = the fields empty. Cheap checks first: the library and the schedule are only read when the
+        // AI weekend itself qualifies. Times are ms since 1970, as in "ai" and "last".
+        static string AgainJson(Dictionary<string, string> st, long aiAtTicks, long runAtTicks, string phase)
+        {
+            string none = "{\"ok\":false,\"car\":\"\",\"track\":\"\",\"trackShort\":\"\",\"at\":0}";
+            try
+            {
+                const long Epoch = 621355968000000000L;
+                string car = Sv(st, "lastAiCar"), track = Sv(st, "lastAiTrack");
+                if (aiAtTicks <= 0 || car.Length == 0 || track.Length == 0 || RigState.SessionOn) return none;
+                double now = (DateTime.UtcNow.Ticks - Epoch) / (double)TimeSpan.TicksPerMillisecond;
+                double aiAt = (aiAtTicks - Epoch) / (double)TimeSpan.TicksPerMillisecond;
+                double runAt = runAtTicks > 0 ? (runAtTicks - Epoch) / (double)TimeSpan.TicksPerMillisecond : 0;
+                long la; long.TryParse(Sv(st, "lastAt"), out la);
+                double lastAt = la > 0 ? (la - Epoch) / (double)TimeSpan.TicksPerMillisecond : 0;
+                if (!AiAgain.Ok(car, track, aiAt, now, runAt, phase, lastAt, null)) return none;
+                List<AiAgain.RaceRef> races = new List<AiAgain.RaceRef>();
+                foreach (RaceInfo r in SessionIndex.All(true))
+                {
+                    if (r.Sec < 30) continue;      // the library page does not list a session under 30 s (Library.Shown)
+                    AiAgain.RaceRef rr = new AiAgain.RaceRef(); rr.StartMs = r.StartMs; rr.Track = r.Track; races.Add(rr);
+                }
+                if (!AiAgain.Ok(car, track, aiAt, now, runAt, phase, lastAt, races)) return none;
+                if (AiAgain.OfficialSoon(Official.Json(null), now)) return none;
+                return "{\"ok\":true,\"car\":" + Json_.S(car) + ",\"track\":" + Json_.S(track) + ",\"trackShort\":" + Json_.S(ShortTrack(track))
+                     + ",\"at\":" + ((long)aiAt).ToString(CultureInfo.InvariantCulture) + "}";
+            }
+            catch (Exception ex) { Log.W("mydrive again: " + ex.Message); return none; }
+        }
+
         static string Build()
         {
             try
@@ -599,6 +630,7 @@ namespace IRDash
                 if (aiAt > 0 && Sv(st, "lastAiCar").Length > 0 && Sv(st, "lastAiTrack").Length > 0)
                     sb.Append(",\"ai\":{\"car\":").Append(Json_.S(Sv(st, "lastAiCar"))).Append(",\"track\":").Append(Json_.S(Sv(st, "lastAiTrack")))
                       .Append(",\"layout\":").Append(Json_.S(Sv(st, "lastAiLayout"))).Append(",\"at\":").Append(((aiAt - 621355968000000000L) / TimeSpan.TicksPerMillisecond).ToString(inv)).Append("}");
+                sb.Append(",\"again\":").Append(AgainJson(st, aiAt, pt, phase));     // W9-C: HOME's AGAIN rule, decided here once for the deck too
                 sb.Append(",\"practice\":").Append(Sv(st, "practice") == "1" ? "true" : "false");   // W8-D: PRACTICE FIRST (off unless set)
                 sb.Append(",\"choice\":{\"has\":").Append(has ? "true" : "false")
                   .Append(",\"car\":").Append(Json_.S(ch.Car)).Append(",\"carShort\":").Append(Json_.S(ShortCar(ch.Car)))

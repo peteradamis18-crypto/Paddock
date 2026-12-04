@@ -27,6 +27,18 @@ $sets = @()
 foreach ($n in $a) { if ($n -match '^r(\d+)-') { $sets += [int]$matches[1] } elseif ($n -like 'own*') { $sets += 100000 } else { $sets += 0 } }
 $runs = 1; for ($k = 1; $k -lt $sets.Count; $k++) { if ($sets[$k] -ne $sets[$k - 1]) { $runs++ } }
 Check 'each set is one unbroken run (pairs stay inside their set)' ($runs -eq 4)
+# W9-C: after an irdash restart the gallery goes on after the picture shown last (gallery_at in irdash.ini)
+# order: own1 own2 r3-001 r3-002 r2-001 r2-002 r2-010 07-a 09-b
+$r = (& "$tmp\dump.exe" $pics 'r2-002-b.jpg')
+Check 'continues after the picture shown last (r2-002 -> index 6, r2-010)' ($r -eq 'start=6 found=True')
+$r = (& "$tmp\dump.exe" $pics '09-b.jpg')
+Check 'after the last picture it wraps to the start' ($r -eq 'start=0 found=True')
+$r = (& "$tmp\dump.exe" $pics 'r2-057-gone.jpg')
+Check 'a name no longer in the list falls back to the start' ($r -eq 'start=0 found=False')
+$r = (& "$tmp\dump.exe" $pics '-')
+Check 'no saved name (first start) begins at the start' ($r -eq 'start=0 found=False')
+$gal = Get-Content (Join-Path $root 'dash\src\gallery.cs') -Raw
+Check 'gallery.cs saves gallery_at and logs "continuing after"' (($gal -match 'Save\("gallery_at"') -and ($gal -match 'gallery: continuing after '))
 Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
 "photo order: $script:pass ok, $script:fail FAIL"
 if ($script:fail -gt 0) { exit 1 }
