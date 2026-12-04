@@ -16,7 +16,7 @@ $page = @'
 const out = [], F = window.Fmt, MINUS = String.fromCharCode(0x2212);
 const eq = (what, got, want) => out.push((got === want ? 'ok ' : 'FAIL ') + what + (got === want ? '' : ' -> got [' + got + '] want [' + want + ']'));
 eq('lap 93.832', F.lap(93.832), '1:33.832');
-eq('lap under a minute', F.lap(59.5), '0:59.500');
+eq('lap under a minute', F.lap(59.5), '59.500')   # P2: Fmt.lap = Fmt.time, no leading 0: under a minute;
 eq('lap pads seconds', F.lap(125.04), '2:05.040');
 eq('lap rounds up into the next minute', F.lap(119.9996), '2:00.000');
 eq('lap none (null)', F.lap(null), F.none);
