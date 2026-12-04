@@ -25,9 +25,18 @@ namespace IRDash
         public static string LockDir;                    // where deck-build.lock goes (the watchdog leaves Stream Deck alone while it is fresh)
         public static Action StopDeck;                   // stop the Stream Deck app
         public static Action StartDeck;                  // set the deck to MAIN and start the app
-        public static Func<int, bool> WaitConnected;     // seconds to wait -> did the add-on connect (asked after the start)
+        public static Func<bool> DeckRunning;            // is a StreamDeck process there
+        public static Func<DateTime, bool> AddOnConnected; // has the add-on polled irdash since this moment (and lately)
         public static Action AfterOldAside;              // test only: runs between "installed -> .old" and ".new -> installed"
-        public static int WaitSeconds = 30;
+        // W10-B: 2026-12-04 the app came back, the add-on connected, and 3 s later the app was gone again for 14 s; "done" was said
+        // after the first return. Now: connected within 40 s AND still connected 5 s later, the deck lock held the whole time.
+        public static double WaitSeconds = 40, StableSeconds = 5, RestartAfterSeconds = 10;
+        public static int PollMs = 500;
+
+        // the last update since irdash started, for GET /api/addon (its real end, not the first return)
+        static string lastState = "", lastVersion = "", lastSay = "";
+        static DateTime lastStart = DateTime.MinValue, lastEnd = DateTime.MinValue;
+        static double lastSecs; static int lastExits;
 
         static string Plugins { get { return PluginsDir ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Elgato\StreamDeck\Plugins"); } }
         static string Installed { get { return Path.Combine(Plugins, Uuid + ".sdPlugin"); } }
@@ -60,11 +69,20 @@ namespace IRDash
             try { return Showcase.DeckPollAge < 6; } catch { return false; }
         }
 
-        // GET /api/addon
+        // GET /api/addon; "update" is the last install since irdash started (null when none): state installing / done / failed,
+        // ended = when it really settled (connected and still connected 5 s later), exits = times the app went away again meanwhile
         public static string Status()
         {
-            return "{\"installed\":" + Json_.S(Version(Installed)) + ",\"staged\":" + Json_.S(Version(Staged)) + ",\"connected\":" + (Connected() ? "true" : "false") + "}";
+            string u = "null";
+            lock (gate)
+            {
+                if (lastState != "")
+                    u = "{\"state\":" + Json_.S(lastState) + ",\"version\":" + Json_.S(lastVersion) + ",\"started\":" + Json_.S(Clock(lastStart)) + ",\"ended\":" + Json_.S(Clock(lastEnd))
+                      + ",\"secs\":" + Math.Round(lastSecs).ToString("0", CultureInfo.InvariantCulture) + ",\"exits\":" + lastExits + ",\"say\":" + Json_.S(lastSay) + "}";
+            }
+            return "{\"installed\":" + Json_.S(Version(Installed)) + ",\"staged\":" + Json_.S(Version(Staged)) + ",\"connected\":" + (Connected() ? "true" : "false") + ",\"update\":" + u + "}";
         }
+        static string Clock(DateTime t) { return t == DateTime.MinValue ? "" : t.ToString("HH:mm:ss", CultureInfo.InvariantCulture); }
 
         // /api/do?c=addoninstall -> {"say":"..."}; code 200 = done or already there, 409 = not done
         public static string Do(string c, string a, out int code)
@@ -76,21 +94,35 @@ namespace IRDash
 
         static void Stop() { if (StopDeck != null) StopDeck(); else RealStop(); }
         static void Start() { if (StartDeck != null) StartDeck(); else RealStart(); }
-        static bool Wait(int s) { return WaitConnected != null ? WaitConnected(s) : RealWait(s); }
+        static bool Running() { return DeckRunning != null ? DeckRunning() : Process.GetProcessesByName("StreamDeck").Length > 0; }
+        static bool AddOnSince(DateTime t) { return AddOnConnected != null ? AddOnConnected(t) : RealConnectedSince(t); }
+
+        // the update's end for GET /api/addon (installing while it runs)
+        static void Mark(string state, string ver, string say, int exits, DateTime t0)
+        {
+            lock (gate)
+            {
+                lastState = state; lastVersion = ver; lastSay = say; lastExits = exits;
+                if (state == "installing") { lastStart = DateTime.Now; lastEnd = DateTime.MinValue; lastSecs = 0; }
+                else { lastEnd = DateTime.Now; lastSecs = t0 == DateTime.MinValue ? 0 : (lastEnd - t0).TotalSeconds; }
+            }
+        }
 
         public static string Install(out int code)
         {
             lock (gate) { if (busy) { code = 409; return Say("The add-on is being installed already - wait a moment"); } busy = true; }
-            string lockFile = null;
+            string lockFile = null, sv = "";
             try
             {
                 string staged = Staged, inst = Installed;
-                string sv = Version(staged), iv = Version(inst);
+                sv = Version(staged); string iv = Version(inst);
                 if (sv == "") { code = 409; Log.W("addon: nothing staged at " + staged); return Say("No new add-on is ready - run tools\\addon-update.ps1"); }
                 if (sv == iv) { code = 200; Log.W("addon: " + sv + " is already installed"); return Say("Add-on " + sv + " is already installed"); }
                 Log.W("addon: installing " + sv + " over " + (iv == "" ? "nothing" : iv));
+                Mark("installing", sv, "", 0, DateTime.MinValue);
 
-                // the watchdog restarts a missing Stream Deck after 10 s; its own lock file says "somebody is rebuilding it"
+                // the watchdog restarts a missing Stream Deck after 10 s; its own lock file says "somebody is rebuilding it" (W10-B: and it
+                // keeps quiet about the app's exits meanwhile). Held until the add-on has stayed connected, not just until the first return.
                 try { lockFile = Path.Combine(LockDir ?? AppDomain.CurrentDomain.BaseDirectory, "deck-build.lock"); File.WriteAllText(lockFile, "addon " + sv); }
                 catch (Exception ex) { Log.W("addon: no lock file: " + ex.Message); lockFile = null; }
 
@@ -120,29 +152,78 @@ namespace IRDash
                 {
                     Log.W("addon: copy failed, the old add-on is back: " + err);
                     try { Start(); } catch (Exception ex) { Log.W("addon: Stream Deck start failed: " + ex.Message); }
-                    code = 409; return Say("Add-on " + sv + " was not installed (" + err + "); the old one is back");
+                    code = 409; string s1 = "Add-on " + sv + " was not installed (" + err + "); the old one is back";
+                    Mark("failed", sv, s1, 0, DateTime.MinValue); return Say(s1);
                 }
                 try { if (Directory.Exists(old)) Directory.Delete(old, true); } catch (Exception ex) { Log.W("addon: could not delete the old copy: " + ex.Message); }
                 Log.W("addon: files in place");
 
                 DateTime t0 = DateTime.Now;
                 Start();
-                bool back = Wait(WaitSeconds);
+                int exits;
+                bool back = Settle(t0, out exits);
                 string secs = (DateTime.Now - t0).TotalSeconds.ToString("0", CultureInfo.InvariantCulture);
-                if (back) { Log.W("addon: Stream Deck back, add-on connected after " + secs + " s"); code = 200; return Say("Add-on " + sv + " installed and running"); }
-                Log.W("addon: Stream Deck started but the add-on has not connected after " + secs + " s");
-                code = 409; return Say("Add-on " + sv + " copied, but it has not connected yet - look at the deck");
+                if (back)
+                {
+                    // the exit is part of the update: said here, once, with the time it took to settle (the watchdog stayed quiet)
+                    Log.W(exits == 0 ? "addon: Stream Deck back, add-on connected after " + secs + " s"
+                                     : "addon: Stream Deck went away again during the update (" + exits + (exits == 1 ? " time" : " times") + "), add-on back after " + secs + " s");
+                    code = 200; string s2 = "Add-on " + sv + " installed and running";
+                    Mark("done", sv, s2, exits, t0); return Say(s2);
+                }
+                Log.W("addon: Stream Deck started but the add-on has not stayed connected after " + secs + " s" + (exits > 0 ? " (the app went away " + exits + (exits == 1 ? " time" : " times") + ")" : ""));
+                code = 409; string s3 = "Add-on " + sv + " copied, but it has not connected yet - look at the deck";
+                Mark("failed", sv, s3, exits, t0); return Say(s3);
             }
             catch (Exception ex)
             {
                 Log.W("addon: install failed: " + ex.Message);
                 try { Start(); } catch { }
-                code = 409; return Say("Add-on not installed (" + ex.Message + ")");
+                code = 409; string s4 = "Add-on not installed (" + ex.Message + ")";
+                if (sv != "") Mark("failed", sv, s4, 0, DateTime.MinValue);
+                return Say(s4);
             }
             finally
             {
                 try { if (lockFile != null && File.Exists(lockFile)) File.Delete(lockFile); } catch { }
                 lock (gate) busy = false;
+            }
+        }
+
+        // After the start: true when the add-on connected within WaitSeconds and was still connected StableSeconds later. An exit in
+        // between (the app gone again) counts in exits and starts the wait for a connection over; if the app has not come back by
+        // itself after RestartAfterSeconds it is started once more here (the watchdog leaves it alone while the lock is held).
+        static bool Settle(DateTime t0, out int exits)
+        {
+            exits = 0;
+            bool seen = false, restarted = false;
+            DateTime since = t0, connectedAt = DateTime.MinValue, goneAt = DateTime.MinValue;
+            while (true)
+            {
+                Thread.Sleep(PollMs);
+                DateTime now = DateTime.Now; double el = (now - t0).TotalSeconds;
+                if (el >= WaitSeconds && (connectedAt == DateTime.MinValue || el >= WaitSeconds + StableSeconds)) return false;
+                if (!Running())
+                {
+                    connectedAt = DateTime.MinValue;
+                    if (seen && goneAt == DateTime.MinValue)
+                    {
+                        goneAt = now; exits++;
+                        Log.W("addon: Stream Deck went away again " + el.ToString("0", CultureInfo.InvariantCulture) + " s after the start - part of the update, waiting for it");
+                    }
+                    if (goneAt != DateTime.MinValue && !restarted && (now - goneAt).TotalSeconds >= RestartAfterSeconds)
+                    {
+                        restarted = true;
+                        Log.W("addon: Stream Deck did not come back by itself in " + RestartAfterSeconds.ToString("0", CultureInfo.InvariantCulture) + " s - starting it");
+                        try { Start(); } catch (Exception ex) { Log.W("addon: Stream Deck start failed: " + ex.Message); }
+                    }
+                    continue;
+                }
+                if (goneAt != DateTime.MinValue) { goneAt = DateTime.MinValue; since = now; }   // back: only a poll from the new app counts
+                seen = true;
+                if (!AddOnSince(since)) { connectedAt = DateTime.MinValue; continue; }
+                if (connectedAt == DateTime.MinValue) connectedAt = now;
+                if ((now - connectedAt).TotalSeconds >= StableSeconds) return true;
             }
         }
 
@@ -167,17 +248,11 @@ namespace IRDash
             if (!File.Exists(StreamDeckExe)) throw new Exception("Stream Deck is not installed");
             Process.Start(new ProcessStartInfo(StreamDeckExe, "--runinbk") { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(StreamDeckExe) });
         }
-        // the add-on asks irdash every 2 s: a poll newer than the start of this wait proves the NEW add-on page is running
-        static bool RealWait(int seconds)
+        // the add-on asks irdash every 2 s: a poll newer than t (and fresh) proves the NEW add-on page is running in the current app
+        static bool RealConnectedSince(DateTime t)
         {
-            DateTime t0 = DateTime.Now;
-            while ((DateTime.Now - t0).TotalSeconds < seconds)
-            {
-                Thread.Sleep(500);
-                double age = Showcase.DeckPollAge;
-                if (age < 4 && age < (DateTime.Now - t0).TotalSeconds - 0.5) return true;
-            }
-            return false;
+            double age = Showcase.DeckPollAge;
+            return age < 4 && age < (DateTime.Now - t).TotalSeconds - 0.5;
         }
     }
 }

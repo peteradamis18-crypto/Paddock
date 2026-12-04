@@ -46,18 +46,31 @@ static class AddonTest
         return true;
     }
 
-    static int stops, starts, waits; static bool connect;
-    static void Reset(bool conn) { stops = 0; starts = 0; waits = 0; connect = conn; AddOn.AfterOldAside = null; }
+    // the fake Stream Deck app: Stop kills it (exit 1), Start starts it; armed through AfterOldAside it goes away again a few polls
+    // after the start (exit 2, as on 2026-12-04 11:02:04) and comes back by itself after backAfter polls (-1 = never)
+    static int stops, starts, polls; static bool connect, up, lockAlways;
+    static int upPolls, gonePolls, exitAgainAt, backAfter;
+    static string lockPath;
+    static void Reset(bool conn) { stops = 0; starts = 0; polls = 0; connect = conn; up = true; lockAlways = true; upPolls = 0; gonePolls = -1; exitAgainAt = -1; backAfter = -1; AddOn.AfterOldAside = null; Log.Lines.Clear(); }
+    static int At(string start) { return Log.Lines.FindIndex(delegate (string l) { return l.StartsWith(start); }); }
 
     static int Main(string[] args)
     {
         string tmp = args[0]; Directory.CreateDirectory(tmp);
         string plugins = Path.Combine(tmp, "Plugins"), staged = Path.Combine(tmp, "staged"), inst = Path.Combine(plugins, "com.peter.rigintro.sdPlugin");
-        Directory.CreateDirectory(plugins);
-        AddOn.PluginsDir = plugins; AddOn.StagedDir = staged; AddOn.LockDir = tmp; AddOn.WaitSeconds = 3;
-        AddOn.StopDeck = delegate { stops++; if (File.Exists(Path.Combine(tmp, "deck-build.lock")) == false) throw new Exception("no lock while Stream Deck is down"); };
-        AddOn.StartDeck = delegate { starts++; };
-        AddOn.WaitConnected = delegate (int s) { waits++; return connect; };
+        Directory.CreateDirectory(plugins); lockPath = Path.Combine(tmp, "deck-build.lock");
+        AddOn.PluginsDir = plugins; AddOn.StagedDir = staged; AddOn.LockDir = tmp;
+        AddOn.WaitSeconds = 3; AddOn.StableSeconds = 0.3; AddOn.RestartAfterSeconds = 0.6; AddOn.PollMs = 20;
+        AddOn.StopDeck = delegate { stops++; up = false; if (File.Exists(lockPath) == false) throw new Exception("no lock while Stream Deck is down"); };
+        AddOn.StartDeck = delegate { starts++; up = true; upPolls = 0; gonePolls = -1; };
+        AddOn.DeckRunning = delegate
+        {
+            polls++; if (!File.Exists(lockPath)) lockAlways = false;
+            if (up) { upPolls++; if (exitAgainAt >= 0 && upPolls == exitAgainAt) { up = false; exitAgainAt = -1; gonePolls = 0; } }
+            else if (gonePolls >= 0) { gonePolls++; if (backAfter >= 0 && gonePolls >= backAfter) { up = true; upPolls = 0; gonePolls = -1; } }
+            return up;
+        };
+        AddOn.AddOnConnected = delegate (DateTime since) { return connect && up && upPolls >= 2; };   // the add-on's first poll comes a moment after the app
         int code; string r;
 
         // 1. lower installed version -> replaced
@@ -65,7 +78,8 @@ static class AddonTest
         Check("Status before: installed 1.9.1.0, staged 1.9.2.0", AddOn.Status().Contains("\"installed\":\"1.9.1.0\"") && AddOn.Status().Contains("\"staged\":\"1.9.2.0\""));
         r = AddOn.Install(out code);
         Check("lower version: 200 'installed and running' (" + r + ")", code == 200 && r.Contains("Add-on 1.9.2.0 installed and running"));
-        Check("lower version: stop once, start once, connect wait once", stops == 1 && starts == 1 && waits == 1);
+        Check("lower version: stop once, start once, then the settle wait (" + polls + " polls, the lock held on every one)", stops == 1 && starts == 1 && polls >= 5 && lockAlways);
+        Check("lower version: /api/addon update = done 1.9.2.0, 0 exits, an end time", AddOn.Status().Contains("\"update\":{\"state\":\"done\",\"version\":\"1.9.2.0\"") && AddOn.Status().Contains("\"exits\":0") && !AddOn.Status().Contains("\"ended\":\"\""));
         Check("lower version: files replaced byte for byte", Same(staged, inst) && AddOn.Version(inst) == "1.9.2.0");
         Check("lower version: no .old / .new left, lock file gone", !Directory.Exists(inst + ".old") && !Directory.Exists(inst + ".new") && !File.Exists(Path.Combine(tmp, "deck-build.lock")));
         Check("lower version: log says installing 1.9.2.0 over 1.9.1.0 and the connect time", Log.Lines.Exists(delegate (string l) { return l == "addon: installing 1.9.2.0 over 1.9.1.0"; }) && Log.Lines.Exists(delegate (string l) { return l.StartsWith("addon: Stream Deck back, add-on connected after "); }));
@@ -74,7 +88,7 @@ static class AddonTest
         Reset(true);
         r = AddOn.Install(out code);
         Check("same version: 200 'already installed' (" + r + ")", code == 200 && r.Contains("Add-on 1.9.2.0 is already installed"));
-        Check("same version: no stop, no start, no wait", stops == 0 && starts == 0 && waits == 0);
+        Check("same version: no stop, no start, no wait", stops == 0 && starts == 0 && polls == 0);
 
         // 3. a copy that fails (a staged file held open) -> old one untouched, Stream Deck started again
         Directory.Delete(staged, true); Directory.Delete(inst, true); Make(inst, "1.9.1.0", "old"); Make(staged, "1.9.3.0", "third"); Reset(true);
@@ -85,7 +99,7 @@ static class AddonTest
         }
         Check("copy failure: 409 and the words say the old one is back (" + r + ")", code == 409 && r.Contains("was not installed") && r.Contains("the old one is back"));
         Check("copy failure: the old folder is untouched, nothing left beside it", Same(keep, inst) && !Directory.Exists(inst + ".old") && !Directory.Exists(inst + ".new"));
-        Check("copy failure: Stream Deck was stopped and started again, no connect wait", stops == 1 && starts == 1 && waits == 0 && !File.Exists(Path.Combine(tmp, "deck-build.lock")));
+        Check("copy failure: Stream Deck was stopped and started again, no connect wait", stops == 1 && starts == 1 && polls == 0 && !File.Exists(Path.Combine(tmp, "deck-build.lock")));
 
         // 4. a failure after the old one was moved aside -> moved back
         Reset(true); AddOn.AfterOldAside = delegate { throw new Exception("disk went away"); };
@@ -98,7 +112,51 @@ static class AddonTest
         Reset(false);
         r = AddOn.Install(out code);
         Check("connect timeout: 409 'copied, but it has not connected yet - look at the deck' (" + r + ")", code == 409 && r.Contains("Add-on 1.9.3.0 copied, but it has not connected yet - look at the deck"));
-        Check("connect timeout: the new files are in place", Same(staged, inst) && waits == 1);
+        Check("connect timeout: the new files are in place", Same(staged, inst) && polls > 0);
+        Check("connect timeout: /api/addon update = failed, with the words", AddOn.Status().Contains("\"state\":\"failed\"") && AddOn.Status().Contains("has not connected yet"));
+
+        // 5b. W10-B, 2026-12-04 11:01:57-11:02:18: the app comes back, the add-on connects, the app exits AGAIN (armed through
+        // AfterOldAside, between the old folder going aside and the new one landing) and comes back by itself. Done only after that.
+        Directory.Delete(staged, true); Make(staged, "1.9.3.5", "again"); Reset(true);
+        AddOn.AfterOldAside = delegate { exitAgainAt = 4; backAfter = 10; };
+        DateTime w0 = DateTime.Now;
+        r = AddOn.Install(out code);
+        double took = (DateTime.Now - w0).TotalSeconds;
+        Check("second exit: 200 'installed and running' (" + r + ")", code == 200 && r.Contains("Add-on 1.9.3.5 installed and running"));
+        Check("second exit: the fake app exited twice (the stop and once more) and came back by itself: one stop, one start", stops == 1 && starts == 1);
+        int gone = At("addon: Stream Deck went away again "), done = At("addon: Stream Deck went away again during the update (1 time), add-on back after ");
+        Check("second exit: logged as part of the update, then the end with the count (" + string.Join(" / ", Log.Lines.ToArray()) + ")", gone >= 0 && done > gone && Log.Lines[gone].Contains("part of the update"));
+        Check("second exit: no 'connected' line before the app settled (the old code said done after the first return)", At("addon: Stream Deck back, add-on connected after ") < 0);
+        Check("second exit: the deck lock was held through the whole wait and is gone after", lockAlways && !File.Exists(lockPath));
+        Check("second exit: it waited for the add-on to stay connected (" + took.ToString("0.00") + " s >= 0.3 s stable)", took >= 0.3);
+        Check("second exit: /api/addon update = done, exits 1", AddOn.Status().Contains("\"state\":\"done\",\"version\":\"1.9.3.5\"") && AddOn.Status().Contains("\"exits\":1"));
+
+        // 5c. it exits again and does NOT come back by itself: the install (which holds the watchdog off) starts it once more
+        Directory.Delete(staged, true); Make(staged, "1.9.3.6", "again2"); Reset(true);
+        AddOn.AfterOldAside = delegate { exitAgainAt = 4; backAfter = -1; };
+        r = AddOn.Install(out code);
+        Check("second exit, no return: started once more after the wait, then 200 (" + r + ")", code == 200 && starts == 2 && At("addon: Stream Deck did not come back by itself in ") > At("addon: Stream Deck went away again "));
+        Check("second exit, no return: the lock held throughout", lockAlways && !File.Exists(lockPath));
+
+        // 5d. connected but it never stays connected 0.3 s (it keeps going away): 409, not "installed"
+        Directory.Delete(staged, true); Make(staged, "1.9.3.7", "flap"); Reset(true); AddOn.WaitSeconds = 1;
+        AddOn.DeckRunning = delegate
+        {
+            polls++; if (!File.Exists(lockPath)) lockAlways = false;
+            if (up) { upPolls++; if (upPolls == 4) { up = false; gonePolls = 0; } }
+            else if (gonePolls >= 0) { gonePolls++; if (gonePolls >= 3) { up = true; upPolls = 0; gonePolls = -1; } }
+            return up;
+        };
+        r = AddOn.Install(out code);
+        Check("flapping app: 409 'not connected yet' and the log counts the exits (" + r + ")", code == 409 && r.Contains("has not connected yet") && At("addon: Stream Deck started but the add-on has not stayed connected after ") >= 0 && Log.Lines[At("addon: Stream Deck started but")].Contains("went away"));
+        AddOn.WaitSeconds = 3;
+        AddOn.DeckRunning = delegate
+        {
+            polls++; if (!File.Exists(lockPath)) lockAlways = false;
+            if (up) { upPolls++; if (exitAgainAt >= 0 && upPolls == exitAgainAt) { up = false; exitAgainAt = -1; gonePolls = 0; } }
+            else if (gonePolls >= 0) { gonePolls++; if (backAfter >= 0 && gonePolls >= backAfter) { up = true; upPolls = 0; gonePolls = -1; } }
+            return up;
+        };
 
         // 6. a crash left .old behind with no installed folder -> it comes back first, then the install goes on
         Directory.Delete(staged, true); Make(staged, "1.9.4.0", "fourth"); Directory.Move(inst, inst + ".old"); Reset(true);

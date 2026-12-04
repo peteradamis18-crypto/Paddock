@@ -46,6 +46,26 @@ namespace IRDash {
       C("S2: never seen running: says so, no run time", DeckWatch.GoneLine(DateTime.MinValue, DateTime.MinValue) == "the Stream Deck app is gone (last seen running never)");
       C("S2: the return says how long the deck was dead", DeckWatch.BackLine(18.4) == "the Stream Deck app is running again - the deck was dead 18 s");
       C("S2: DECK RESTARTING: gone 2 s or more, or the watchdog's own restart running; not for one missed tick, not while it runs", DeckWatch.ShowDown(false, 2, false) && DeckWatch.ShowDown(true, 0, true) && !DeckWatch.ShowDown(false, 1.9, false) && !DeckWatch.ShowDown(true, 0, false));
+      // W10-B: the exit watch, tick by tick (2 s), outside and inside the quiet window (deck-build.lock fresh)
+      C("W10-B: the window's line from the lock: addon.cs writes 'addon 1.16.0', deck-refresh a time; no lock, no window", DeckWatch.QuietLine(true, "addon 1.16.0") == "add-on update in progress" && DeckWatch.QuietLine(true, "2026-12-04T11:02:03.0000000-05:00") == "deck rebuild in progress" && DeckWatch.QuietLine(false, "addon 1.16.0") == null);
+      DateTime t = new DateTime(2026, 12, 4, 10, 0, 0);
+      DeckExit x = new DeckExit(); var lines = new System.Collections.Generic.List<string>();
+      Func<int, bool, string, string> tick = delegate (int sec, bool up, string quiet) { string l = x.Step(up, t.AddSeconds(sec), false, quiet, true); if (l != null) lines.Add(l); return l; };
+      tick(0, true, null); tick(2, true, null);
+      C("S2 kept: a crash outside any window says gone once, then the return with its dead time", tick(4, false, null) == "the Stream Deck app is gone (last seen running 10:00:02, it had run 0 min)" && tick(6, false, null) == null && tick(10, true, null) == "the Stream Deck app is running again - the deck was dead 6 s");
+      // today's install: 11:01:57 stop, 11:02:00 back, 11:02:04 gone again, 11:02:18 back - all inside the lock
+      lines.Clear(); string Q = "add-on update in progress";
+      tick(100, true, null); tick(102, false, Q); tick(104, false, Q); tick(106, true, Q); tick(108, true, Q); tick(110, false, Q); tick(112, false, Q); tick(124, true, Q); tick(126, true, Q);
+      C("W10-B: inside the window two exits and two returns make ONE line, 'add-on update in progress' (" + string.Join(" / ", lines.ToArray()) + ")", lines.Count == 1 && lines[0] == Q);
+      C("W10-B: the window ends with the app up: nothing more is said", tick(128, true, null) == null && tick(130, true, null) == null && lines.Count == 1);
+      C("W10-B: a new window says its own one line, and GoneAt still tracks a gone app in it (the top screen's DECK RESTARTING keeps working)", x.Step(false, t.AddSeconds(132), false, Q, true) == Q && x.GoneAt == t.AddSeconds(132) && x.Step(false, t.AddSeconds(134), false, Q, true) == null);
+      lines.Clear(); x = new DeckExit(); tick(200, true, null); tick(202, false, Q); tick(204, false, Q);
+      C("W10-B: the window ends with the app still gone: the gone line is said then, once, with when it was last seen", tick(206, false, null) == "the Stream Deck app is gone (last seen running 10:03:20, it had run 0 min)" && tick(208, false, null) == null);
+      C("W10-B: ...and its return after the window says how long it was really dead", tick(216, true, null) == "the Stream Deck app is running again - the deck was dead 14 s");
+      DeckExit o = new DeckExit(); o.Step(true, t, false, null, true);
+      C("S2 kept: the watchdog's own restart says no gone/back line (it says its own)", o.Step(false, t.AddSeconds(2), true, null, true) == null && o.Step(true, t.AddSeconds(8), true, null, true) == null);
+      DeckExit n = new DeckExit();
+      C("S2 kept: no Stream Deck installed: no gone line", n.Step(false, t, false, null, false) == null);
       Console.WriteLine("UNIT-DONE " + bad);
     }
   }
@@ -75,8 +95,10 @@ Check 'after a restart it checks the deck really came back, and says so (or to r
 Check 'never during a deck rebuild (deck-build.lock)' ($body -match 'DeckBuilding\(\)' -and $ir -match 'if \(DeckBuilding\(\)\) return;')
 $dx = $ir.Substring($ir.IndexOf('static void DeckExitWatch('), 1400)
 Check 'S2: every watchdog tick feeds DeckExitWatch the app''s state before acting on it' ($ir -match 'bool deckUp = Running\("StreamDeck"\);\s*DeckExitWatch\(deckUp, now\);')
-Check 'S2: the exit and the return are logged through Note (the watchdog''s own restarts excepted: they say their own line), once each' ($dx -match 'Note\(DeckWatch\.BackLine\(' -and $dx -match 'Note\(DeckWatch\.GoneLine\(deckLastUp, deckUpSince\)\)' -and $dx -match 'else if \(deckGoneAt == DateTime\.MinValue\)' -and $dx -match 'bool own = deckWork != 0;')
-Check 'S2: the state part deckDown ({"down":true} or null) is pushed on a change, set at once by RestartDeck, and registered with the state builder' ($dx -match 'DeckWatch\.ShowDown\(' -and $dx -match 'StateBuilder\.Changed\("deckDown"\)' -and $ir -match 'deckDown = true; StateBuilder\.Changed\("deckDown"\);' -and $ir -match 'StateBuilder\.Add\("deckDown", 1000, 2000, Watch\.DeckDownJson\)' -and $ir -match 'return deckDown \? "\{\\"down\\":true\}" : "null";')
+Check 'S2: the exit and the return are logged through Note from DeckExit.Step (the watchdog''s own restarts excepted: they say their own line), once each' ($dx -match 'bool own = deckWork != 0;' -and $dx -match 'string line = deckExit\.Step\(up, now, own, DeckQuiet\(\), ' -and $dx -match 'if \(line != null\) Note\(line\);')
+Check 'W10-B: the quiet window is deck-build.lock (fresh, through DeckBuilding) and its words come from DeckWatch.QuietLine' ($ir -match '(?s)static string DeckQuiet\(\)\s*\{\s*if \(!DeckBuilding\(\)\) return null;.*?return DeckWatch\.QuietLine\(true, t\);')
+Check 'W10-B: the watchdog never starts the app while the lock is fresh (the missing clock is held at now)' ($ir -match 'else if \(File\.Exists\(deckBuild\) && \(now - File\.GetLastWriteTime\(deckBuild\)\)\.TotalMinutes < 5\) deckMissingSince = now;')
+Check 'S2: the state part deckDown ({"down":true} or null) is pushed on a change, set at once by RestartDeck, and registered with the state builder' ($dx -match 'DeckWatch\.ShowDown\(up, deckExit\.GoneAt' -and $dx -match 'StateBuilder\.Changed\("deckDown"\)' -and $ir -match 'deckDown = true; StateBuilder\.Changed\("deckDown"\);' -and $ir -match 'StateBuilder\.Add\("deckDown", 1000, 2000, Watch\.DeckDownJson\)' -and $ir -match 'return deckDown \? "\{\\"down\\":true\}" : "null";')
 Check 'S2: the "not running: restarted it" line says how long it was gone' ($ir -match 'Note\("Stream Deck was not running: restarted it \(gone "')
 Check 'the whole current Stream Deck log is read (a tail could lose the connected line on a long day)' ($ir -match 'len - 4000000' -and $ir -match 'fs\.Position = tailLen;')
 "$pass passed, $fail failed"
