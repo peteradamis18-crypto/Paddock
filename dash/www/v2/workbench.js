@@ -8,9 +8,15 @@
 // /api/do?c=wb-<name>; irdash pushes the last one in its state (part "workbench") and the REVIEW page module (app\pages\review-more.js) calls WB.cmd.
 (function () {
 'use strict';
-var C = { gold: '#C9A24B', ref: '#cfd8e3', gain: '#3ccf7e', loss: '#e5534b', mute: '#8b877d', dim: '#5d5a54', line: '#26262a', abs: '#ff9f43',
-  purple: '#b46cff', ink: '#ece8df', band: '#131316', bandOn: 'rgba(201, 162, 75,.07)', rear: '#e8a94a', wf: '#9b87d6' };
-var FONT = 'Bahnschrift, "Segoe UI", sans-serif';
+// D2: every colour and the font come from ../app/design.css (workbench.html loads it first); no colour is written in this script.
+// alpha(c, a) only adds an opacity to a token's colour (canvas has no var()).
+var CS = getComputedStyle(document.documentElement), tok = function (n) { return CS.getPropertyValue(n).trim(); };
+var C = { gold: tok('--gold'), ref: tok('--ink-2'), gain: tok('--gain'), loss: tok('--loss'), mute: tok('--ink-3'), dim: tok('--ink-4'), line: tok('--line'), abs: tok('--amber'),
+  purple: tok('--timing-purple'), ink: tok('--ink'), band: tok('--panel'), bandOn: tok('--gold-wash'), rear: tok('--chip-tow'), wf: tok('--cyan'),
+  raise: tok('--raise'), black: tok('--gold-ink'), goldDim: tok('--gold-dim'), blue: tok('--lap-behind') };
+var FONT = tok('--font');
+function rgbOf(c) { var m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(c || ''); return m ? [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)] : [128, 128, 128]; }
+function alpha(c, a) { return 'rgba(' + rgbOf(c).join(',') + ',' + a + ')'; }
 // BOT: the lowest pixel a page may use. The page is designed for 1920x1080; inside the REVIEW door the frame is shorter (the shell's header takes 88 px) and the links of #tools
 // (72 px) sit at its foot, so the tall boxes give up SQ pixels (48 at a full 1080, 136 in the shell). Tests with ?data= keep the 1080 design.
 var BOT = Math.min(1056, window.innerHeight - 72), SQ = 1056 - BOT;
@@ -36,7 +42,7 @@ var CAT = {
   rideLF: { label: 'Ride height LF mm', dec: 1 }, rideRF: { label: 'Ride height RF mm', dec: 1 }, rideLR: { label: 'Ride height LR mm', dec: 1 }, rideRR: { label: 'Ride height RR mm', dec: 1 },
   rake: { label: 'Rake mm', dec: 1 }
 };
-var MULTI = ['#cfd8e3', '#3ccf7e', '#a77bff', '#C9A24B', '#88888f'];
+var MULTI = [C.ref, C.gain, C.blue, C.gold, C.mute];   // the extra laps on view (ADD LAPS): categorical, from the tokens
 
 var P = new URLSearchParams(location.search);
 var LIVE = !P.get('data');
@@ -60,8 +66,9 @@ function at(arr, fi) { var i = Math.floor(fi); if (i < 0) return arr[0]; if (i >
 function dateWord(iso) { if (!iso) return ''; var d = new Date(iso); if (isNaN(d)) return ''; return d.getDate() + ' ' + ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'][d.getMonth()]; }
 // index (fractional) where a rising array reaches v
 function idxOf(arr, v) { var lo = 0, hi = arr.length - 1; if (v <= arr[0]) return 0; if (v >= arr[hi]) return hi; while (lo + 1 < hi) { var m = (lo + hi) >> 1; if (arr[m] <= v) lo = m; else hi = m; } var s = arr[hi] - arr[lo]; return lo + (s > 0 ? (v - arr[lo]) / s : 0); }
-function gainColour(rate) { if (!isFinite(rate)) return '#4a4a50'; var a = Math.min(1, Math.abs(rate) / 0.04); if (a < 0.08) return '#4a4a50'; return rate < 0 ? 'rgba(60,207,126,' + (0.35 + 0.65 * a) + ')' : 'rgba(229,83,75,' + (0.35 + 0.65 * a) + ')'; }
-function speedColour(kmh, lo, hi) { var u = clamp((kmh - lo) / (hi - lo), 0, 1), st = [[70, 40, 140], [200, 70, 120], [240, 150, 60], [245, 225, 170]], f = u * 3, k = Math.min(2, Math.floor(f)), v = f - k; return 'rgb(' + st[k].map(function (x, q) { return Math.round(x + (st[k + 1][q] - x) * v); }).join(',') + ')'; }
+function gainColour(rate) { if (!isFinite(rate)) return C.dim; var a = Math.min(1, Math.abs(rate) / 0.04); if (a < 0.08) return C.dim; return alpha(rate < 0 ? C.gain : C.loss, 0.35 + 0.65 * a); }
+// slow = the decoration grey, fast = full ink (one hue, no rainbow: design-system.md 5.2)
+function speedColour(kmh, lo, hi) { var u = clamp((kmh - lo) / (hi - lo), 0, 1), a = rgbOf(C.dim), b = rgbOf(C.ink); return 'rgb(' + a.map(function (x, q) { return Math.round(x + (b[q] - x) * u); }).join(',') + ')'; }
 
 // ---------- data ----------
 function readReply(buf) {
@@ -342,13 +349,13 @@ Traces.prototype.drawStatic = function () {
           if (gap >= 0) { if (!upOn) up.moveTo(x, z); up.lineTo(x, Y(gap)); upOn = true; } else { upOn = false; }
           if (gap <= 0) { if (!dnOn) dn.moveTo(x, z); dn.lineTo(x, Y(gap)); dnOn = true; } else { dnOn = false; }
         }
-        g.fillStyle = 'rgba(229,83,75,.55)'; g.fill(up); g.fillStyle = 'rgba(60,207,126,.55)'; g.fill(dn);
+        g.fillStyle = alpha(C.loss, 0.55); g.fill(up); g.fillStyle = alpha(C.gain, 0.55); g.fill(dn);
       }
-      g.strokeStyle = '#3a3a40'; g.beginPath(); g.moveTo(X0, z + 0.5); g.lineTo(w, z + 0.5); g.stroke();
+      g.strokeStyle = C.line; g.beginPath(); g.moveTo(X0, z + 0.5); g.lineTo(w, z + 0.5); g.stroke();
       D.M.forEach(function (lap, mi) { self.plot(g, lap.gap, Y, 0, true, MULTI[mi], 1.3); });
     } else {
       if (r.kind === 'brakeabs' && A.c.BrakeABSactive) {
-        g.fillStyle = 'rgba(255,159,67,.28)'; var on = -1, j0 = Math.max(0, Math.floor(S.z0)), j1 = Math.min(D.n - 1, Math.ceil(S.z1));
+        g.fillStyle = alpha(C.abs, 0.28); var on = -1, j0 = Math.max(0, Math.floor(S.z0)), j1 = Math.min(D.n - 1, Math.ceil(S.z1));
         for (var j = j0; j <= j1 + 1; j++) { var act = j <= j1 && A.c.BrakeABSactive[j] > 0.5; if (act && on < 0) on = j; if (!act && on >= 0) { var xa = self.xOf(on), xb = self.xOf(j); g.fillRect(xa, y, Math.max(1.4, xb - xa), tile ? h : r.h); on = -1; } }
       }
       var aArr = A.c[r.key], rArr = R && r.ref !== false ? R.c[r.key] : null;
@@ -381,7 +388,7 @@ Traces.prototype.drawStatic = function () {
 Traces.prototype.drawOverlay = function () {
   var g = this.co, self = this, A = D.A, R = D.R; this.clear(g); this.tbO = [];
   var x = this.xOf(S.cur), ri = R ? rIdx(S.cur) : 0, ci = Math.round(S.cur), cri = isFinite(ri) ? Math.round(ri) : -1;
-  if (S.refCur != null) { var rx = this.xOf(S.refCur); g.strokeStyle = '#6b6b72'; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(rx, 16); g.lineTo(rx, this.bottom); g.stroke(); g.setLineDash([]); }
+  if (S.refCur != null) { var rx = this.xOf(S.refCur); g.strokeStyle = C.mute; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(rx, 16); g.lineTo(rx, this.bottom); g.stroke(); g.setLineDash([]); }
   if (x >= this.X0 - 1 && x <= this.box.w + 1) { g.strokeStyle = C.gold; g.lineWidth = 1; g.beginPath(); g.moveTo(Math.round(x) + 0.5, 16); g.lineTo(Math.round(x) + 0.5, this.bottom); g.stroke(); }
   var y = this.top;
   this.rows.forEach(function (r) {
@@ -431,7 +438,7 @@ MapView.prototype.cornerHit = function (x, y) { for (var k = 0; k < D.corners.le
 MapView.prototype.colour = function (i) {
   if (S.mapColour === 'gap' && D.gap) { var a = Math.max(0, i - 6), b = Math.min(D.n - 1, i + 6); return gainColour((D.gap[b] - D.gap[a]) / ((b - a) * D.step / 100)); }
   var key = S.mapColour === 'gap' || S.mapColour === 'speed' ? 'kmh' : S.mapColour, arr = D.A.c[key];
-  if (!arr) return '#4a4a50';
+  if (!arr) return C.dim;
   if (!this.range || this.range.key !== key) { var lo = 1e9, hi = -1e9; for (var k = 0; k < D.n; k++) { if (arr[k] < lo) lo = arr[k]; if (arr[k] > hi) hi = arr[k]; } this.range = { key: key, lo: lo, hi: hi }; }
   return speedColour(arr[i], this.range.lo, this.range.hi);
 };
@@ -439,7 +446,7 @@ MapView.prototype.drawStatic = function () {
   if (!this.P) this.fit();
   var g = this.cs, self = this, n = D.n, i; this.clear(g); this.tbS = [];
   g.lineCap = 'round'; g.lineJoin = 'round';
-  g.beginPath(); g.lineWidth = 13; g.strokeStyle = '#000'; for (i = 0; i < n; i += 3) { var p = this.pt(i); if (i) g.lineTo(p[0], p[1]); else g.moveTo(p[0], p[1]); } g.closePath(); g.stroke();
+  g.beginPath(); g.lineWidth = 13; g.strokeStyle = C.black; for (i = 0; i < n; i += 3) { var p = this.pt(i); if (i) g.lineTo(p[0], p[1]); else g.moveTo(p[0], p[1]); } g.closePath(); g.stroke();
   var zoomedNow = zoomed();
   for (i = 0; i < n - 3; i += 3) {
     var a = this.pt(i), b = this.pt(i + 3), inZ = !zoomedNow || (i + 3 >= S.z0 && i <= S.z1);
@@ -450,15 +457,15 @@ MapView.prototype.drawStatic = function () {
   var worst = D.worst ? D.worst.c : null;
   D.corners.forEach(function (c) {
     var p = self.pt(c.ia), num = (c.label.replace(/^T/, '') || c.n).toString().substring(0, 3);
-    g.beginPath(); g.fillStyle = '#000'; g.strokeStyle = c === worst ? C.gold : '#6b5a20'; g.lineWidth = 1.2; g.arc(p[0], p[1], 10, 0, 7); g.fill(); g.stroke();
+    g.beginPath(); g.fillStyle = C.black; g.strokeStyle = c === worst ? C.gold : C.goldDim; g.lineWidth = 1.2; g.arc(p[0], p[1], 10, 0, 7); g.fill(); g.stroke();
     self.text(g, self.tbS, num, p[0], p[1] + 4, num.length > 2 ? 9 : 11, C.gold, 'center');
   });
-  if (S.refCur != null) { var q = this.pt(S.refCur); g.beginPath(); g.lineWidth = 2; g.strokeStyle = '#8a8a92'; g.arc(q[0], q[1], 8, 0, 7); g.stroke(); }
+  if (S.refCur != null) { var q = this.pt(S.refCur); g.beginPath(); g.lineWidth = 2; g.strokeStyle = C.mute; g.arc(q[0], q[1], 8, 0, 7); g.stroke(); }
 };
 MapView.prototype.drawOverlay = function () {
   var g = this.co; this.clear(g);
-  if (D.R) { var ri = idxOf(D.R.t, at(D.A.t, S.cur)), q = this.pt(ri); g.beginPath(); g.fillStyle = C.ref; g.strokeStyle = '#000'; g.lineWidth = 1.5; g.arc(q[0], q[1], 5, 0, 7); g.fill(); g.stroke(); }
-  var p = this.pt(S.cur); g.beginPath(); g.fillStyle = C.gold; g.strokeStyle = '#000'; g.lineWidth = 2; g.arc(p[0], p[1], 7, 0, 7); g.fill(); g.stroke();
+  if (D.R) { var ri = idxOf(D.R.t, at(D.A.t, S.cur)), q = this.pt(ri); g.beginPath(); g.fillStyle = C.ref; g.strokeStyle = C.black; g.lineWidth = 1.5; g.arc(q[0], q[1], 5, 0, 7); g.fill(); g.stroke(); }
+  var p = this.pt(S.cur); g.beginPath(); g.fillStyle = C.gold; g.strokeStyle = C.black; g.lineWidth = 2; g.arc(p[0], p[1], 7, 0, 7); g.fill(); g.stroke();
 };
 
 // ---------- READOUTS: values at the cursor, lap / reference / difference (DOM, cheap to update) ----------
@@ -516,15 +523,15 @@ EventList.prototype.update = function () {
 
 // ---------- PEDALS: share of the lap in each pedal state (DRIVER page) ----------
 function Pedals(box) {
-  Display.call(this, box, 'Pedals · <span style="color:#3ccf7e">full</span> · <span style="color:#2b7d55">part</span> · coast · <span style="color:#a8443d">brake</span> · <span style="color:#e5534b">hard</span>');
+  Display.call(this, box, 'Pedals · <span class="gain">full</span> · <span class="gain half">part</span> · coast · <span class="loss half">brake</span> · <span class="loss">hard</span>');
   this.keys = el('div', 'keys'); this.el.appendChild(this.keys); this.kind = 'pedals';
 }
 Pedals.prototype = Object.create(Display.prototype);
 Pedals.prototype.drawStatic = function () {
   var g = this.cs, self = this, w = this.box.w - 90; this.clear(g); this.tbS = [];
-  var cols = [C.gain, '#2b7d55', C.dim, '#a8443d', C.loss], order = [2, 1, 0, 3, 4];
+  var cols = [C.gain, C.gain, C.dim, C.loss, C.loss], alphas = [1, 0.5, 1, 0.55, 1], order = [2, 1, 0, 3, 4];
   var shA = share(D.A, 'pedal', order), shR = D.R ? share(shiftedRefLap(), 'pedal', order) : null;
-  function bar(sh, y, colour) { var x = 0; sh.forEach(function (v, k) { g.fillStyle = cols[k]; g.fillRect(x, y, v / 100 * w, 18); x += v / 100 * w; }); self.text(g, self.tbS, sh[0].toFixed(0) + ' % full', self.box.w - 2, y + 14, 14, colour, 'right'); }
+  function bar(sh, y, colour) { var x = 0; sh.forEach(function (v, k) { g.globalAlpha = alphas[k]; g.fillStyle = cols[k]; g.fillRect(x, y, v / 100 * w, 18); g.globalAlpha = 1; x += v / 100 * w; }); self.text(g, self.tbS, sh[0].toFixed(0) + ' % full', self.box.w - 2, y + 14, 14, colour, 'right'); }
   bar(shA, 0, C.gold); if (shR) bar(shR, 28, C.ref);
   this.keys.innerHTML = 'coast ' + shA[2].toFixed(1) + ' %' + (shR ? ' vs ' + shR[2].toFixed(1) + ' %' : '') + ' · hard brake ' + shA[4].toFixed(1) + ' %' + (shR ? ' vs ' + shR[4].toFixed(1) + ' %' : '');
 };
@@ -606,14 +613,14 @@ BrakeCells.prototype = Object.create(Display.prototype);
 BrakeCells.prototype.drawStatic = function () {
   var g = this.cs, self = this, A = D.A, R = D.R; this.clear(g); this.tbS = [];
   this.cells.forEach(function (q) {
-    g.fillStyle = '#101012'; g.fillRect(q.x, q.y, q.w, q.h); g.strokeStyle = C.line; g.lineWidth = 1; g.strokeRect(q.x + 0.5, q.y + 0.5, q.w - 1, q.h - 1);
+    g.fillStyle = C.band; g.fillRect(q.x, q.y, q.w, q.h); g.strokeStyle = C.line; g.lineWidth = 1; g.strokeRect(q.x + 0.5, q.y + 0.5, q.w - 1, q.h - 1);
     var b = q.kd.me.brake;
     self.text(g, self.tbS, q.c.label, q.x + 10, q.y + 22, 16, C.gold, 'left');
     self.text(g, self.tbS, b ? Math.round(b.startM) + ' m · peak ' + Math.round(b.peakPct) + ' %' : 'no braking', q.x + q.w - 10, q.y + 22, 15, b ? C.ink : C.mute, 'right');
     var px = q.x + 10, pw = q.w - 20, top = q.y + 34, inner = q.h - 34 - 10, bh = Math.round((inner - 12) * 0.58), sy = top + bh + 12, sh = inner - 12 - bh;
     var X = function (i) { return px + (i - q.i0) / (q.i1 - q.i0) * pw; }, off = offsetSamples();
     var Yb = function (v) { return top + bh - clamp(v, 0, 100) / 100 * bh; };
-    g.fillStyle = 'rgba(255,159,67,.28)'; var on = -1;
+    g.fillStyle = alpha(C.abs, 0.28); var on = -1;
     if (A.c.BrakeABSactive) for (var j = q.i0; j <= q.i1 + 1; j++) { var act = j <= q.i1 && A.c.BrakeABSactive[j] > 0.5; if (act && on < 0) on = j; if (!act && on >= 0) { g.fillRect(X(on), top, Math.max(1.4, X(j) - X(on)), bh); on = -1; } }
     g.strokeStyle = C.line; g.beginPath(); g.moveTo(px, top + bh + 0.5); g.lineTo(px + pw, top + bh + 0.5); g.moveTo(px, sy + sh / 2 + 0.5); g.lineTo(px + pw, sy + sh / 2 + 0.5); g.stroke();
     var mx = 30, i;
@@ -659,9 +666,9 @@ function splitData() {
   return { ns: ns, rows: rows, valid: valid, bs: bs, ever: ever, nt: nt, turns: turns, colMin: colMin, colSd: colSd, best: best, roll: roll, withT: withT };
 }
 function secClass(l, k, d) { return !l.valid ? 'sg' : (l.offTrack || l.skip === 'off') ? 'sy' : d.ever && l.sectors[k] <= Math.min(d.ever.sectors[k], d.bs[k]) + EPS ? 'sp' : l.sectors[k] <= d.bs[k] + EPS ? 'sn' : 'sy'; }
-function heatColour(dt) { if (dt < 0.005) return 'rgba(60,207,126,.40)'; var a = Math.min(1, dt / 0.2); return 'rgba(229,83,75,' + (0.10 + 0.62 * a).toFixed(2) + ')'; }
+function heatColour(dt) { if (dt < 0.005) return alpha(C.gain, 0.40); var a = Math.min(1, dt / 0.2); return alpha(C.loss, (0.10 + 0.62 * a).toFixed(2)); }
 function SplitsTable(box) {
-  Display.call(this, box, 'Sectors and corners · <span class="purple">purple</span> best ever · <span class="gain">green</span> session best · <span style="color:#e8c547">yellow</span> slower'); this.cs.canvas.remove(); this.co.canvas.remove(); this.stage.style.height = 'auto'; this.kind = 'splits';
+  Display.call(this, box, 'Sectors and corners · <span class="purple">purple</span> best ever · <span class="gain">green</span> session best · white slower'); this.cs.canvas.remove(); this.co.canvas.remove(); this.stage.style.height = 'auto'; this.kind = 'splits';
   var d = this.d = splitData(), ss = D.sess, t = el('table', 'ct sp'), self = this, hasT = d.nt > 0 && d.withT.length > 0;
   // a long race: the latest 18 laps and the best lap
   var rows = d.rows.filter(function (l) { return l.time != null || l.flag; });
@@ -933,11 +940,11 @@ function header() {
 }
 function showLapPicker() {
   var box = document.getElementById('lap-pick');
-  if (!box) { box = el('div'); box.id = 'lap-pick'; box.style.cssText = 'display:none;position:absolute;z-index:22;left:32px;top:128px;width:520px;padding:12px;background:#121214;border:1px solid #5a4a14;grid-template-columns:repeat(3,1fr);gap:6px'; document.body.appendChild(box); }
+  if (!box) { box = el('div'); box.id = 'lap-pick'; box.style.cssText = 'display:none;position:absolute;z-index:22;left:32px;top:128px;width:520px;padding:12px;background:var(--panel);border:2px solid var(--gold-dim);grid-template-columns:repeat(3,1fr);gap:6px'; document.body.appendChild(box); }
   var open = box.style.display === 'grid'; box.innerHTML = ''; box.style.display = open ? 'none' : 'grid'; if (open) return;
   D.head.laps.filter(function (l) { return l.clean && l.time != null; }).forEach(function (l) {
     var key = (P.get('id') || '') + ':' + l.n, active = l.n === D.head.lap.lap, picked = S.selectedLaps.indexOf(key) >= 0;
-    var item = el('div', '', 'L' + l.n + '  ' + fmt(l.time)); item.style.cssText = 'padding:9px;border:1px solid ' + (picked ? '#5a4a14' : '#26262a') + ';color:' + (active ? C.gold : picked ? C.gain : C.mute) + ';font-size:20px;cursor:pointer;white-space:nowrap';
+    var item = el('div', '', 'L' + l.n + '  ' + fmt(l.time)); item.style.cssText = 'padding:9px;border:2px solid ' + (picked ? 'var(--gold-dim)' : 'var(--line)') + ';color:' + (active ? C.gold : picked ? C.gain : C.mute) + ';font-size:20px;cursor:pointer;white-space:nowrap';
     item.title = active ? 'OPEN LAP' : picked ? 'REMOVE LAP' : 'ADD LAP';
     if (!active) item.addEventListener('click', function () { var at = S.selectedLaps.indexOf(key); if (at >= 0) S.selectedLaps.splice(at, 1); else if (S.selectedLaps.length < 5) S.selectedLaps.push(key); else return; reloadSelectedLaps(); });
     box.appendChild(item);
@@ -964,7 +971,7 @@ function modeLine() {
   if (D.R) m.push((S.offsetMode ? '<b>OFFSET MODE</b> · ' : '') + 'OFFSET <button class="offbtn" data-off="-1" aria-label="Offset minus one metre">−</button> <b>' + sgn(S.offsetM, 0) + ' m · ' + sgn(S.offsetS, 2) + ' s</b> <button class="offbtn" data-off="1" aria-label="Offset plus one metre">+</button>' + (S.autoResult === 'unavailable' ? ' · AUTO UNAVAILABLE' : ''));
   if (S.refCur != null) m.push('R CURSOR'); if (zoomed()) m.push('ZOOM <b>' + ((S.z1 - S.z0) * D.step / 1000).toFixed(2) + ' km</b>');
   document.getElementById('mode').innerHTML = m.join(' · ');
-  Array.prototype.forEach.call(document.querySelectorAll('.offbtn'), function (b) { b.onclick = function () { WB.cmd('offset', b.getAttribute('data-off')); }; b.style.cssText = 'background:#121214;border:1px solid #5a4a14;color:#C9A24B;font:inherit;font-size:20px;line-height:22px;width:36px;height:30px;padding:0;vertical-align:middle;cursor:pointer'; });
+  Array.prototype.forEach.call(document.querySelectorAll('.offbtn'), function (b) { b.onclick = function () { WB.cmd('offset', b.getAttribute('data-off')); }; b.style.cssText = 'background:var(--panel);border:2px solid var(--gold-dim);color:var(--gold);font:inherit;font-size:20px;line-height:22px;width:36px;height:30px;padding:0;vertical-align:middle;cursor:pointer'; });
 }
 function openLap(n, ref) {
   if (!LIVE) return;                                     // a fixture is one lap; nothing to open

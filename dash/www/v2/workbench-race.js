@@ -23,7 +23,8 @@ function tfmt(t) { if (t == null || !isFinite(t)) return '–'; if (t >= 3600) {
 function plus(t) { if (t == null || !isFinite(t)) return '–'; if (t >= 60) { var m = Math.floor(t / 60), s = t - m * 60; return '+' + m + ':' + (s < 10 ? '0' : '') + s.toFixed(3); } return '+' + t.toFixed(3); }
 function lapsWord(n) { return '+' + n + ' LAP' + (n === 1 ? '' : 'S'); }
 function lum(hex) { var m = /^#([0-9a-f]{6})$/i.exec(hex || ''); if (!m) return 0.8; var v = parseInt(m[1], 16); return (0.299 * (v >> 16) + 0.587 * ((v >> 8) & 255) + 0.114 * (v & 255)) / 255; }
-function plateHtml(c) { var col = c.col || '#d8d4ca'; return '<span class="plate" style="background:' + col + ';color:' + (lum(col) > 0.55 ? '#101010' : '#f4f1ea') + '">' + esc(c.num) + '</span>'; }
+// D2 (design-system.md 1.8): one class = no class colour (a neutral plate from the css); several classes = iRacing's own colour as the plate fill
+function plateHtml(c) { if (!RS.multi || !/^#[0-9a-f]{6}$/i.test(c.col || '')) return '<span class="plate">' + esc(c.num) + '</span>'; return '<span class="plate cls" style="background:' + c.col + ';color:' + (lum(c.col) > 0.55 ? 'var(--chip-ink)' : 'var(--ink)') + '">' + esc(c.num) + '</span>'; }
 // P4: the car in the driver's own livery (cars.js; the log's CarPath + CarDesignStr, the class colour when an old log has no design)
 // CP-1: iRacing's own picture of the car (carpics.js), nothing drawn; a car without a picture shows nothing
 function carHtml(c, w) { return window.PCarPic && c ? PCarPic.html({ path: c.path, w: w, title: (c.car || '') + ' #' + (c.num || '') }) : ''; }
@@ -184,14 +185,14 @@ Chart.prototype.drawStatic = function () {
   else for (var q = 1, lastY = -1e9; q <= G.cars; q++) if (G.cars <= 8 || q === 1 || q % 5 === 0 || (q === G.cars && G.cars % 5 > 2)) { var y2 = Math.round(G.Y(q)) + 0.5; if (y2 - lastY < 22) continue; lastY = y2; g.beginPath();   // 22 px apart at least: a full field in a short chart put P20 on P24 (20 px text)
     g.moveTo(G.l, y2); g.lineTo(G.l + G.W, y2); g.stroke(); this.text(g, this.tbS, 'P' + q, G.l - 8, y2 + 5, 14, C.mute, 'right'); }
   var stride = Math.max(1, Math.ceil(n / 14));
-  for (var lap = 1; lap <= n; lap++) { var x = Math.round(G.X(lap)) + 0.5; g.strokeStyle = '#17171a'; g.beginPath(); g.moveTo(x, G.t); g.lineTo(x, G.t + G.H); g.stroke(); if ((lap - 1) % stride === 0 || lap === n) this.text(g, this.tbS, String(lap), x, G.t + G.H + 20, 14, C.mute, 'center'); }
+  for (var lap = 1; lap <= n; lap++) { var x = Math.round(G.X(lap)) + 0.5; g.strokeStyle = C.raise; g.beginPath(); g.moveTo(x, G.t); g.lineTo(x, G.t + G.H); g.stroke(); if ((lap - 1) % stride === 0 || lap === n) this.text(g, this.tbS, String(lap), x, G.t + G.H + 20, 14, C.mute, 'center'); }
   // the lines: everyone in thin grey, then the cars he looks at, Peter last
   g.save(); g.beginPath(); g.rect(G.l - 1, G.t - 2, G.W + 2, G.H + 4); g.clip(); g.lineJoin = 'round';
   var order = s.trace.slice().sort(function (a, b) { var w = { me: 3, sel: 2, ahead: 1, behind: 1 }; return (w[ro[a.i]] || 0) - (w[ro[b.i]] || 0); });
   var ends = [];
   order.forEach(function (r) {
     var role = ro[r.i]; g.setLineDash(role === 'ahead' ? [2, 3] : role === 'behind' ? [8, 4] : []);
-    g.lineWidth = role === 'me' ? 2.8 : role ? 1.8 : 1.2; g.strokeStyle = role === 'me' ? C.gold : role ? C.ref : '#6a6a72';
+    g.lineWidth = role === 'me' ? 2.8 : role ? 1.8 : 1.2; g.strokeStyle = role === 'me' ? C.gold : role ? C.ref : C.dim;
     g.beginPath(); var on = false, lastX = 0, lastY = 0, lastLap = 0;
     for (var l2 = 1; l2 <= n; l2++) { var val = self.value(r, l2); if (val == null) { on = false; continue; } var px = G.X(l2), py = G.Y(val); if (!on) { g.moveTo(px, py); on = true; } else g.lineTo(px, py); lastX = px; lastY = py; lastLap = l2; }
     g.stroke(); g.setLineDash([]);
@@ -214,11 +215,11 @@ Chart.prototype.drawStatic = function () {
 Chart.prototype.drawOverlay = function () {
   var g = this.co, G = this.geom(), s = RS.sm; this.clear(g); this.tbO = [];
   if (RS.hover == null) return;
-  var lap = RS.hover, x = Math.round(G.X(lap)) + 0.5; g.strokeStyle = 'rgba(201, 162, 75,.55)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x, G.t); g.lineTo(x, G.t + G.H); g.stroke();
+  var lap = RS.hover, x = Math.round(G.X(lap)) + 0.5; g.strokeStyle = C.goldDim; g.lineWidth = 1; g.beginPath(); g.moveTo(x, G.t); g.lineTo(x, G.t + G.H); g.stroke();
   var me = s.trace.filter(function (r) { return r.i === RS.me; })[0], v = me ? this.value(me, lap) : null;
   var txt = 'LAP ' + lap + (v == null ? '' : this.k === 'trace' ? ' · ' + (v === 0 ? 'LEADING' : '+' + v.toFixed(3) + ' s') : ' · P' + v);
   g.font = '20px ' + FONT; var w = g.measureText(txt).width + 16, bx = G.l + 10, by = G.t + 4;
-  g.fillStyle = 'rgba(11,11,12,.92)'; g.fillRect(bx, by, w, 28); this.text(g, this.tbO, txt, bx + 8, by + 21, 20, C.gold, 'left');
+  g.fillStyle = C.band; g.fillRect(bx, by, w, 28); this.text(g, this.tbO, txt, bx + 8, by + 21, 20, C.gold, 'left');
   if (me && v != null) { g.fillStyle = C.gold; g.beginPath(); g.arc(G.X(lap), G.Y(v), 4.5, 0, 6.2832); g.fill(); }
 };
 

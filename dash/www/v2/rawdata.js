@@ -12,8 +12,11 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const DOT = ' · ', DASH = '–';
   const P = new URLSearchParams(location.search), ID = P.get('id') || '', DATA = P.get('data') || '';
-  const C = { gold: '#C9A24B', ink: '#f4f1ea', mute: '#8d8a82', dim: '#5d5a54', line: '#26262a', hair: 'rgba(244,241,234,.12)', green: '#3ccf7e', red: '#ff5a4d', amber: '#ffb21e', steel: '#7fa6c9', band: '#101012' };
-  const FONT = 'Bahnschrift, "Segoe UI", sans-serif';
+  // D2: every colour and the font come from ../app/design.css (no colour is written in a page script); alpha is drawn with globalAlpha
+  const CS = getComputedStyle(document.documentElement), tok = n => CS.getPropertyValue(n).trim();
+  const C = { gold: tok('--gold'), ink: tok('--ink'), ink2: tok('--ink-2'), mute: tok('--ink-3'), dim: tok('--ink-3'), deco: tok('--ink-4'), line: tok('--line'), rule: tok('--rule'),
+    raise: tok('--raise'), green: tok('--gain'), red: tok('--loss'), amber: tok('--amber'), steel: tok('--ink-2'), band: tok('--panel'), black: tok('--gold-ink') };
+  const FONT = tok('--font');
   const stage = $('stage');
   let O = null, Dt = null, V = { a: 0, b: 1 }, cur = 0, pend = 0, want = null, scale = 1;
 
@@ -29,7 +32,8 @@
   const localIso = s => { const m = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)$/.exec(s || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]).toISOString() : ''; };
   const typeTxt = t => /offline testing/i.test(t || '') ? 'Test' : /open qualify|lone qualify/i.test(t || '') ? 'Qualify' : (t || '');
   const KIND = { full: 'LAP', off: 'LAP', out: 'OUT-LAP', in: 'IN-LAP', pit: 'PIT', partial: 'PART LAP' };
-  const KCOL = { full: 'rgba(201, 162, 75,.30)', off: 'rgba(255,178,30,.26)', out: 'rgba(127,166,201,.30)', in: 'rgba(127,166,201,.30)', pit: 'rgba(141,138,130,.22)', partial: 'rgba(255,178,30,.30)' };
+  // the lap blocks: [colour, alpha]. Neutral fills; a cut lap is the timing grey with the amber mark above it (gold is the window, not a lap)
+  const KCOL = { full: [C.raise, 1], off: [C.mute, 0.30], out: [C.mute, 0.16], in: [C.mute, 0.16], pit: [C.deco, 0.30], partial: [C.raise, 0.6] };
 
   // ---------- canvases (stage pixels; the stage itself is scaled to the screen) ----------
   function canvas(id, w, h) {
@@ -84,14 +88,14 @@
     // on-track stretches (between "carIn" / "carOut") as a dim base, then the laps, then pit lane, then events
     (O.laps || []).forEach(l => {
       const a = tx(l.from), b = tx(l.to), w = Math.max(2, b - a - 2);
-      g.fillStyle = KCOL[l.kind] || KCOL.partial; g.fillRect(a + 1, 18, w, 40);
+      const kc = KCOL[l.kind] || KCOL.partial; g.globalAlpha = kc[1]; g.fillStyle = kc[0]; g.fillRect(a + 1, 18, w, 40); g.globalAlpha = 1;
       const word = (KIND[l.kind] || 'PART LAP') + (l.kind === 'full' || l.kind === 'off' ? ' ' + l.lap : '') + (l.time ? '  ' + lapClock(l.time) : '');
-      g.font = '16px ' + FONT; g.textBaseline = 'middle'; g.fillStyle = C.ink;
+      g.font = '20px ' + FONT; g.textBaseline = 'middle'; g.fillStyle = C.ink;
       const short = (KIND[l.kind] || 'PART').split(' ')[0] + (l.kind === 'full' || l.kind === 'off' ? ' ' + l.lap : '');
       const txt = g.measureText(word).width + 16 <= w ? word : g.measureText(short).width + 12 <= w ? short : '';
       if (txt) { g.textAlign = 'left'; g.fillText(txt, a + 9, 38); }
     });
-    O.pits.forEach(p => { g.fillStyle = 'rgba(127,166,201,.55)'; g.fillRect(tx(p[0]), 54, Math.max(2, tx(p[1]) - tx(p[0])), 4); });
+    O.pits.forEach(p => { g.fillStyle = C.steel; g.fillRect(tx(p[0]), 54, Math.max(2, tx(p[1]) - tx(p[0])), 4); });
     (O.events || []).forEach(e => {
       if (e.k === 'inc') { const x = tx(e.t); g.fillStyle = C.red; g.beginPath(); g.moveTo(x - 6, 4); g.lineTo(x + 6, 4); g.lineTo(x, 15); g.fill(); }
       if (e.k === 'off') { const x = tx(e.t); g.fillStyle = C.amber; g.fillRect(x - 1, 6, 3, 10); }
@@ -100,7 +104,7 @@
     const a = tx(V.a), b = tx(V.b);
     g.strokeStyle = C.gold; g.lineWidth = 2; g.strokeRect(Math.max(1, a), 15, Math.max(4, Math.min(TL.w - 1, b) - Math.max(1, a)), 46);
     const x = tx(cur); g.fillStyle = C.gold; g.fillRect(x - 1, 12, 2, 52);
-    g.font = '15px ' + FONT; g.fillStyle = C.dim; g.textBaseline = 'alphabetic'; g.textAlign = 'left'; g.fillText('0:00', 0, 74); g.textAlign = 'right'; g.fillText(clock(O.total), TL.w, 74);
+    g.font = '20px ' + FONT; g.fillStyle = C.dim; g.textBaseline = 'alphabetic'; g.textAlign = 'left'; g.fillText('0:00', 0, 76); g.textAlign = 'right'; g.fillText(clock(O.total), TL.w, 76);
   }
   function timelineClick(e) {
     const [x] = local($('tl'), e), t = Math.max(0, Math.min(O.total, x / TL.w * O.total));
@@ -160,24 +164,24 @@
     g.save(); g.beginPath(); g.rect(TR.X0, 0, TR.W + 1, c._h); g.clip();
     // pit lane: a soft band; lap lines: a hairline with the lap number; incidents and off-tracks: marks at the top
     const ev = O.events || [];
-    O.pits.forEach(p => { const a = xOf(p[0]), b = xOf(p[1]); g.fillStyle = 'rgba(127,166,201,.08)'; g.fillRect(a, 0, Math.max(1, b - a), TR.bottom); });
-    g.font = '15px ' + FONT; g.textBaseline = 'alphabetic';
+    O.pits.forEach(p => { const a = xOf(p[0]), b = xOf(p[1]); g.globalAlpha = 0.08; g.fillStyle = C.steel; g.fillRect(a, 0, Math.max(1, b - a), TR.bottom); g.globalAlpha = 1; });
+    g.font = '20px ' + FONT; g.textBaseline = 'alphabetic';
     ev.forEach(e => {
       if (e.t < V.a || e.t > V.b) return;
       const x = Math.round(xOf(e.t)) + 0.5;
-      if (e.k === 'line') { g.strokeStyle = 'rgba(244,241,234,.30)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, TR.bottom); g.stroke(); g.fillStyle = C.mute; g.textAlign = 'left'; g.fillText('LAP ' + e.lap + (e.time ? '  ' + lapClock(e.time) : ''), x + 6, 12); }
+      if (e.k === 'line') { g.strokeStyle = C.line; g.lineWidth = 1; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, TR.bottom); g.stroke(); g.fillStyle = C.mute; g.textAlign = 'left'; g.fillText('LAP ' + e.lap + (e.time ? '  ' + lapClock(e.time) : ''), x + 6, 16); }
       if (e.k === 'pitIn' || e.k === 'pitOut') { g.fillStyle = C.steel; g.textAlign = 'left'; g.fillText(e.k === 'pitIn' ? 'PIT LANE' : 'TRACK', x + 6, TR.bottom - 6); }
       if (e.k === 'inc') { g.strokeStyle = C.red; g.lineWidth = 2; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, TR.bottom); g.stroke(); g.fillStyle = C.red; g.textAlign = 'left'; g.fillText('+' + e.n + 'x', x + 6, 30); }
-      if (e.k === 'off') { const b = xOf(e.t + (e.dur || 0)); g.fillStyle = 'rgba(255,178,30,.16)'; g.fillRect(x, 0, Math.max(2, b - x), TR.bottom); }
+      if (e.k === 'off') { const b = xOf(e.t + (e.dur || 0)); g.globalAlpha = 0.16; g.fillStyle = C.amber; g.fillRect(x, 0, Math.max(2, b - x), TR.bottom); g.globalAlpha = 1; }
     });
     g.restore();
     TR.rows.forEach(r => {
       const Y = v => r.y + r.h - (Math.max(r.lo, Math.min(r.hi, v)) - r.lo) / (r.hi - r.lo) * r.h;
-      g.strokeStyle = C.line; g.lineWidth = 1; g.beginPath(); g.moveTo(TR.X0, r.y + r.h + 0.5); g.lineTo(TR.X0 + TR.W, r.y + r.h + 0.5); g.stroke();
-      if (r.mid) { g.strokeStyle = '#1c1c20'; g.beginPath(); g.moveTo(TR.X0, Y(0) + 0.5); g.lineTo(TR.X0 + TR.W, Y(0) + 0.5); g.stroke(); }
-      g.font = '15px ' + FONT; g.fillStyle = C.mute; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
-      g.fillText(r.k + (r.u && !r.pct ? ' ' + r.u : ''), 0, r.y + 14);
-      if (r.k2) { g.fillStyle = C.mute; g.fillText(r.k2, 0, r.y + 70); }
+      g.strokeStyle = C.rule; g.lineWidth = 1; g.beginPath(); g.moveTo(TR.X0, r.y + r.h + 0.5); g.lineTo(TR.X0 + TR.W, r.y + r.h + 0.5); g.stroke();
+      if (r.mid) { g.strokeStyle = C.rule; g.beginPath(); g.moveTo(TR.X0, Y(0) + 0.5); g.lineTo(TR.X0 + TR.W, Y(0) + 0.5); g.stroke(); }
+      g.font = '20px ' + FONT; g.fillStyle = C.mute; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+      g.fillText(r.k + (r.u && !r.pct ? ' ' + r.u : ''), 0, r.y + 17);
+      if (r.k2) { g.fillStyle = C.mute; g.fillText(r.k2, 0, r.y + 73); }
       g.save(); g.beginPath(); g.rect(TR.X0, r.y - 1, TR.W + 1, r.h + 2); g.clip();
       if (r.key2) { area(g, d, d[r.key2], Y, r.col2, Y(0)); plot(g, d, d[r.key2], Y, r.col2, 1.2); }
       plot(g, d, d[r.key], Y, r.col, r.key === 'spd' ? 2 : 1.5);
@@ -186,7 +190,7 @@
     // the time axis: whole seconds, every 1 / 5 / 10 / 30 / 60 s
     const span = V.b - V.a, steps = [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600]; let st = steps[steps.length - 1];
     for (const s of steps) if (span / s <= 12) { st = s; break; }
-    g.font = '15px ' + FONT; g.fillStyle = C.dim; g.textAlign = 'center';
+    g.font = '20px ' + FONT; g.fillStyle = C.dim; g.textAlign = 'center';
     for (let t = Math.ceil(V.a / st) * st; t <= V.b; t += st) { const x = xOf(t); if (x < TR.X0 + 20 || x > TR.X0 + TR.W - 20) continue; g.fillText(st >= 1 ? mmss(t) : clock(t), x, TR.bottom + 24); }
   }
   function drawCursor() {
@@ -226,18 +230,18 @@
     g.fillStyle = C.band; g.fillRect(0, 0, c._w, c._h);
     if (!MP) {
       // no GPS in the file: where on the lap, as a bar
-      const p = d.pct ? d.pct[i] : null; g.font = '18px ' + FONT; g.fillStyle = C.mute; g.textAlign = 'left'; g.fillText('WHERE ON THE LAP', 20, 40);
-      g.fillStyle = '#1c1c20'; g.fillRect(20, 140, 408, 10); if (p != null) { g.fillStyle = C.gold; g.beginPath(); g.arc(20 + p * 408, 145, 10, 0, 7); g.fill(); g.fillStyle = C.ink; g.fillText(Math.round(p * 100) + ' %', 20, 190); }
+      const p = d.pct ? d.pct[i] : null; g.font = '20px ' + FONT; g.fillStyle = C.mute; g.textAlign = 'left'; g.fillText('WHERE ON THE LAP', 20, 40);
+      g.fillStyle = C.raise; g.fillRect(20, 140, 408, 10); if (p != null) { g.fillStyle = C.gold; g.beginPath(); g.arc(20 + p * 408, 145, 10, 0, 7); g.fill(); g.fillStyle = C.ink; g.fillText(Math.round(p * 100) + ' %', 20, 190); }
       return;
     }
     g.lineCap = 'round'; g.lineJoin = 'round';
-    g.lineWidth = 6; g.strokeStyle = '#2a2a2e'; g.beginPath(); MP.pts.forEach((p, k) => { if (k && O.t[p[0]] - O.t[MP.pts[k - 1][0]] < 3) g.lineTo(p[1], p[2]); else g.moveTo(p[1], p[2]); }); g.stroke();
+    g.lineWidth = 6; g.strokeStyle = C.raise; g.beginPath(); MP.pts.forEach((p, k) => { if (k && O.t[p[0]] - O.t[MP.pts[k - 1][0]] < 3) g.lineTo(p[1], p[2]); else g.moveTo(p[1], p[2]); }); g.stroke();
     // the window in gold
-    g.lineWidth = 3; g.strokeStyle = 'rgba(201, 162, 75,.7)'; g.beginPath(); let on = false, lt = -1;
+    g.lineWidth = 3; g.strokeStyle = C.gold; g.globalAlpha = 0.7; g.beginPath(); let on = false, lt = -1;
     MP.pts.forEach(p => { const t = O.t[p[0]]; if (t < V.a || t > V.b) { on = false; return; } if (on && t - lt < 3) g.lineTo(p[1], p[2]); else g.moveTo(p[1], p[2]); on = true; lt = t; });
-    g.stroke();
+    g.stroke(); g.globalAlpha = 1;
     const la = d.lat ? d.lat[i] : null, lo = d.lon ? d.lon[i] : null;
-    if (la && lo) { const q = mapXY(la, lo); g.beginPath(); g.fillStyle = C.gold; g.strokeStyle = '#000'; g.lineWidth = 2; g.arc(q[0], q[1], 8, 0, 7); g.fill(); g.stroke(); }
+    if (la && lo) { const q = mapXY(la, lo); g.beginPath(); g.fillStyle = C.gold; g.strokeStyle = C.black; g.lineWidth = 2; g.arc(q[0], q[1], 8, 0, 7); g.fill(); g.stroke(); }
   }
 
   // ---------- values at the cursor ----------

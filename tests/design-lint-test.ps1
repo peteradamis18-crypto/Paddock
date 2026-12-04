@@ -1,5 +1,5 @@
 # design-lint-test.ps1 - offline, a few seconds: the design rules, checked by reading the files.
-#   1. no colour literal (#hex, rgb(), rgba(), hsl()) outside dash\www\app\design.css, in dash\www\app and on the converted list
+#   1. no colour literal (#hex, rgb(), rgba(), hsl()) outside dash\www\app\design.css, in dash\www\app, every css / html under dash\www\v2 (D2) and on the converted list
 #   2. no font-size under 24 px on a seat page or under 20 px on a lean-in page (px / rem / em; 1 rem = 16 px; var(--t-*) is looked up)
 #   3. no second :root block in dash\www\app or on the converted list
 # Its sibling for the WORDS on a screen: tests\copy-lint-test.ps1 (W2-5: no sentences on the race screen, read from what the page shows).
@@ -22,6 +22,13 @@ $seat += @('dash/www/app/pages/rig.css')   # W5-1: RIG
 $seat += @('dash/www/app/pages/review-laps.js', 'dash/www/app/pages/review-laps.css')   # W4-4: REVIEW screen 2
 $leanIn = @('dash/www/app/pages/review-more.js', 'dash/www/app/pages/review-more.css')   # W4-5: REVIEW > MORE DATA (the workbench inside its frame has its own css, held to 20 px by tests\review-more-test.ps1)
 # ------------------------------------------------------------------------------
+# D2 (2026-12-03): ONE design system. Every stylesheet and page under dash\www\v2 (Friends mode, MORE DATA / workbench, ALL THE DATA,
+# RIG > MORE / perf, the player, the race screen) is held to rules 1 and 3 like dash\www\app, and its css to the lean-in floor (20 px);
+# race.css stays on the seat list (24 px). A new v2 file is checked the day it appears: nothing to add here.
+$v2Root = Join-Path $root 'dash\www\v2'
+$v2Files = @(Get-ChildItem $v2Root -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -in '.css', '.html' } | ForEach-Object { 'dash/www/v2/' + $_.Name })
+$converted += $v2Files
+$leanIn += @($v2Files | Where-Object { $_ -like '*.css' -and $seat -notcontains $_ })
 $designCss = 'dash/www/app/design.css'
 
 function Strip-Comments([string]$t, [string]$ext) {
@@ -49,6 +56,7 @@ foreach ($m in [regex]::Matches((Read-Rel $designCss), '--(t-[a-z]+)\s*:\s*([\d.
 'design lint test'
 Assert-RigFree -Where '1. colours'
 Ok ("design.css gives " + $tok.Count + " type sizes, checking " + $files.Count + " files")
+if ($v2Files.Count -ge 10) { Ok ("the v2 frames are on the list too (D2): " + ($v2Files -join ', ')) } else { Bad ("only " + $v2Files.Count + " v2 files found to lint (D2 expects every css and html under dash\www\v2)") }
 $colorRx = '(?i)(#[0-9a-f]{3,8}\b|\brgba?\s*\(|\bhsla?\s*\()'
 foreach ($rel in ($files.Keys | Sort-Object)) {
   $path = Join-Path $root ($rel -replace '/', '\')
