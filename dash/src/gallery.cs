@@ -203,6 +203,52 @@ namespace IRDash
         public void Dispose() { for (int k = 0; k < 2; k++) { if (P[k] != null) { P[k].Dispose(); P[k] = null; } if (C[k] != null) { C[k].Dispose(); C[k] = null; } } }
     }
 
+    // ---- ScreenSettle (W12-D) begin: tests\gallery-test.ps1 compiles this part on its own ----
+    // A screen layout that differs from the last good one is acted on only once it has read the same for 3 s. Windows can lose
+    // the monitors for a few seconds (18:20 on 2026-12-04: 1 screen for 4 s); without this the gallery stopped and restarted and
+    // the dashboard was dragged onto the middle race screen and back. One rule, one object per caller (the gallery, KeepDash).
+    sealed class ScreenSettle
+    {
+        public const double Seconds = 3.0;
+        string good, seen;        // good: the layout last acted on; seen: a different one being watched since 'since'
+        DateTime since;
+
+        // true when this layout can be acted on: the first one ever (no wait at startup), the last good one, or a new one steady for 3 s
+        public bool Steady(string layout, DateTime now)
+        {
+            if (good == null || layout == good) { good = layout; seen = null; return true; }
+            if (layout != seen) { seen = layout; since = now; return false; }
+            if ((now - since).TotalSeconds < Seconds) return false;
+            good = layout; seen = null; return true;
+        }
+
+        // KeepDash's question. One screen means Windows has lost the others for a moment: the dashboard is never moved onto it
+        // (the race screen comes back where it was), and that layout never becomes the good one, so the way back is not delayed.
+        public bool DashMayMove(Rectangle[] screens, DateTime now)
+        {
+            if (screens == null || screens.Length <= 1) return false;
+            return Steady(Key(screens), now);
+        }
+
+        // the layout as text, by position and size, in a fixed order (Windows lists the screens in any order)
+        public static string Key(Rectangle[] screens)
+        {
+            List<string> parts = new List<string>();
+            if (screens != null) foreach (Rectangle r in screens) parts.Add(r.X + "," + r.Y + " " + r.Width + "x" + r.Height);
+            parts.Sort(StringComparer.Ordinal);
+            return string.Join("; ", parts.ToArray());
+        }
+
+        public static Rectangle[] Screens()
+        {
+            Screen[] all = Screen.AllScreens;
+            Rectangle[] b = new Rectangle[all.Length];
+            for (int i = 0; i < all.Length; i++) b[i] = all[i].Bounds;
+            return b;
+        }
+    }
+    // ---- ScreenSettle end ----
+
     // One side screen: its two picture windows, its caption window, and what they show.
     sealed class GalSide
     {
@@ -524,13 +570,18 @@ namespace IRDash
 
         static int GoodCount() { lock (gate) { int n = 0; foreach (GalEntry e in entries) if (!e.Bad) n++; return n; } }
 
+        static readonly ScreenSettle settle = new ScreenSettle();
+
         static string WhyNot(out string text)
         {
             text = "";
+            // looked at on every tick, so a change is timed from when it happened, not from when the sim closed
+            bool steady = settle.Steady(ScreenSettle.Key(harnessBounds != null ? harnessBounds : ScreenSettle.Screens()), DateTime.Now);
             if (!wanted) { text = "switched off (gallery=0)"; return "off"; }
             if (Showcase.IntroActive) { text = "the start-up intro is playing"; return "intro"; }
             if (Sdk.Latest.Connected) { text = "a session is running"; return "session"; }
             if (SimRunning()) { text = "the sim is running"; return "sim"; }
+            if (!steady) { text = whyText; return why; }        // a layout change not yet 3 s old: carry on as before
             Rectangle l, r; string reason;
             if (!FindSides(out l, out r, out reason)) { text = "the screens are not as expected: " + reason; return "screens"; }
             if (running && (left.Bounds != l || right.Bounds != r)) { text = "the screen layout changed"; return "layout"; }

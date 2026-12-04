@@ -3043,6 +3043,7 @@ namespace IRDash
         // "auto" means the screen strictly above all the others (the 1080p dashboard monitor above the race screens). When that monitor is off
         // or asleep at logon, every remaining screen sits at y 0 and PickScreen used to take a race screen: the kiosk dashboard then covered
         // it and the sim was placed over only two screens. Better no dashboard until the monitor is back (KeepDash retries every 2 s).
+        // One screen still says yes so a one-screen PC can open the dashboard; KeepDash asks ScreenSettle first and never moves onto it.
         static bool DashScreenFound()
         {
             Screen[] all = Screen.AllScreens;
@@ -3183,9 +3184,13 @@ namespace IRDash
             return (wt.StartsWith(WindowTitle) || wt.StartsWith("localhost:" + cfg.Port + "/")) && wt.IndexOf("player.html", StringComparison.OrdinalIgnoreCase) < 0;   // W1-6: not the player
         }
 
+        // W12-D: a changed screen layout must read the same for 3 s, and one screen alone never moves the dashboard (gallery.cs)
+        static readonly ScreenSettle dashSettle = new ScreenSettle();
+
         // the guard thread
         static void KeepDash(SynchronizationContext ui)
         {
+            if (!dashSettle.DashMayMove(ScreenSettle.Screens(), DateTime.Now)) return;
             if (!DashScreenFound()) return;       // never drag the dashboard onto a race screen
             List<IntPtr> ws = new List<IntPtr>();
             foreach (IntPtr h in dashKnown) if (DashTitle(h)) ws.Add(h);
@@ -3230,7 +3235,7 @@ namespace IRDash
                 {
                     Native.SetWindowPos(h, IntPtr.Zero, b.X, b.Y, b.Width, b.Height,
                         Native.SWP_NOZORDER | Native.SWP_NOACTIVATE | Native.SWP_NOOWNERZORDER);
-                    Log.W("moved dashboard back to " + b);
+                    Log.W("moved dashboard to " + b.X + "," + b.Y + " " + b.Width + "x" + b.Height);
                 }
                 OverTaskbar(h, "dashboard");
             }
