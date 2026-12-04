@@ -399,3 +399,10 @@ never guessed). Sonnet builder.
 **W8-O. Logs and docs** (`src/irdeck.cs` state command, the uilist dump, `docs/USER-GUIDE.md` 250, `tests/guide-lint-test.ps1`, the
 fixture name in docs): item 6 (`state` logs only when the facts change; uilist dumps go to their own file under docs/research), item 7's
 line 250 with a guide-lint check on the timed header words, item 8's fixture naming. Sonnet builder.
+
+**W8-E. AGAIN · <track> after a quit** (carded 06:55 on W8-D's merge b02c5a3; `src/testdrive.cs` CmdAirace op `again` and AiFinish's
+rescue branch, `src/mydrive.cs` the lastAi* record written on `done`, `dash/src/mydrive.cs` the optional `mydrive.ai {car, track, layout,
+at}`, `dash/src/rigstate.cs` allowing `airace again` from /api/do, `dash/www/app/pages/home.js` pick() mode `aiagain` only, USER-GUIDE 80 and
+196, the tests named in findings-pass-6 idea E): idea E in full. HOME's gold button reads `AGAIN · LIME ROCK` when the newest drive is a
+finished AI weekend under 12 hours old and no session or official race inside ten minutes stands in the way; one press relaunches the
+same car, track and settings through Single Race → Last Settings → the Summary's Race, then W8-D's chain to the race car. Opus builder.
