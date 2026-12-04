@@ -504,3 +504,9 @@ laps-sessions row over eight words): both sent back to P5, which is fixing them 
 C# in P5). Pictures 04:38: live HOME with the hero and the gold button both at 6:33 (live-home-2026-12-04-0438.png); the timed and
 retired fixtures (preview-timed / preview-retired-2026-12-04-0438.png). Next: P5's two fixes, then the finder's sixth pass at about
 06:20 (timer armed) and wave 8 (ideas D and E: RACE does the whole AI weekend; AGAIN after a quit).
+
+05:00 (2026-12-04) WAVE 7 CLOSED. P5's two fixes merged (5ab290e: phone rows say TEST / AI / QUAL, the AI RACE dock shows a grey START
+from the first frame); on main phone 268/0 (its phone-only check now expects LOCK and OFFICIAL: LOCK's QUIT-page key is a plugin
+confirm, OFFICIAL's key is the add-on's), copy-lint-offtrack 92/0, bom-lint 246/0. Everything in wave 7 is live: irdash, irdeck and
+the add-on from the 04:05 deploy, the pages from the repo. Open: A1's live rehearsal (display on, Peter away), the shared %TEMP%\ird
+build folder, ideas D and E for wave 8. Finder pass 6 at about 06:20.
