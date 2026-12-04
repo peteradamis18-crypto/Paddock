@@ -361,3 +361,21 @@ friends-live, replay part 1, phone-test and a scripted RESTART.
 Chromes), not a name drift: TdLookup looks for the Edit named "Search" once and gives up. Card for wave 5: wait up to 6 s for
 the box (re-scan every 300 ms) before saying "iRacing's search box didn't appear", and the same patience in EnsurePanel.
 mydrive-test and friends-live-test rerun once the current batch ends.
+
+22:35 Finder pass 3 (polish/findings-pass-3.md, 17 items): the worst is that REVIEW, the deck's REVIEW screen and RIG's LAST
+RACE open on the abandoned 20:54 restart (review.cs Last()); the countdown landed on the wrong key and reads as a clock; the
+deck's RACES keys say VIRGINIA five times; L14 beside L18; the relative mixes rates into the LAST column; EXIT is red like SHUT
+DOWN; gold means five things on the deck. Wave 5 carded (PLAN section 10: R8 race, P3 pages and the engine's "last", D5 deck
+with the Test Drive search patience) and three builders started 22:38. The finder's plain-words list of what landed tonight is
+in that file's section 4.
+
+22:36 The fixed tests on main: commentary 146/0, replay 189/0 (with the hook), phone 267/0. The live batch waits for Peter to
+be away 11 minutes, then runs mydrive-test and friends-live-test and the lead's own presses of the real keys (keys\smart.exe,
+restart-race.exe, to-the-race.exe, quit-main.exe) with irdeck.log read after each: the live proof J1 and O1 owe (RESTART on one
+press with "the bar was ready after N ms", RACE from a Test Drive starting the AI race).
+
+22:38-22:45 Live, Peter away 11 min: mydrive-test 52/2 (the search and pick sections passed this time; the two fails are the
+AI RACE screen's second-press toggle, with D5), friends-live-test's live part PENDING: its away check ran right after
+mydrive-test's own clicks in iRacing, and irdeck's SendInput resets Windows' idle clock, so the guard thought Peter was back
+("0.4 min idle") and my RESTART check stood down for the same reason. Lesson: measure "away" once before a batch of UI automation,
+never between its steps. The key batch (DRIVE, RESTART, RACE, QUIT TO MENU on the real keys) is re-armed with that rule.
