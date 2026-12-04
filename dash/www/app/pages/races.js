@@ -116,7 +116,14 @@ function lapHtml(r) {
   if (!s.clean) return '<span class="best nc">' + esc(s.t) + '</span><span class="nclbl">Not clean</span>';
   const same = r.pb > 0 && Math.abs(r.pb - r.best) < 0.0005;
   return '<span class="best">' + Fmt.lap(r.best) + '</span>' +
-    (r.pbNew && (same || !(r.pb > 0)) ? '<span class="pb">PB</span>' : r.pb > 0 && !same ? '<span class="pbref"><i>PB</i> ' + Fmt.lap(r.pb) + '</span>' : '');
+    (r.pbNew && (same || !(r.pb > 0)) ? '<span class="pb">PB</span>' : r.pb > 0 && !same ? '<span class="pbref"><i>PB</i> ' + Fmt.lap(r.pb) + '</span>' : fieldHtml(r));
+}
+// W11-E: where the PB chip would sit and there is none: FIELD +0.026 (his average lap minus the field's, review's pace pair; plus = slower).
+// The PB chip wins; no pace (no review for this race yet) draws nothing. A label and a number, in the dim tone.
+function fieldHtml(r) {
+  const p = r.pace;
+  if (!r.isRace || !p || !(p.mine > 0) || !(p.field > 0)) return '';
+  return '<span class="pbref fieldref"><i>FIELD</i> ' + Fmt.gap(p.mine - p.field) + '</span>';
 }
 const thumbUrl = r => THUMBS ? THUMBS + encodeURIComponent(r.id) + '.jpg' : '/api/library/thumb?id=' + encodeURIComponent(r.id) + '&w=600';
 const picHtml = r => r.thumb ? '<img class="pic" alt="" loading="lazy" src="' + esc(thumbUrl(r)) + '" onerror="this.parentNode.classList.add(\'nothumb\');this.remove()"><i class="scrim"></i>' : '';

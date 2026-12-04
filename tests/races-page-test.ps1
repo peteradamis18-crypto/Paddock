@@ -364,6 +364,15 @@ $runP2 = @'
   ok('P2 (item 17) the foot sits on a flat 56 px band of --panel at 90 % across the whole card, at its bottom', Math.round(fb.height) === 56 && Math.round(fb.left) === Math.round(cb.left) && Math.round(fb.right) === Math.round(cb.right) && Math.round(fb.bottom) === Math.round(cb.bottom) && getComputedStyle(ft).backgroundImage === 'none' && getComputedStyle(ft).backgroundColor !== 'rgba(0, 0, 0, 0)', Math.round(fb.height) + ' ' + getComputedStyle(ft).backgroundColor);
   card('ab').click(); await sleep(200);
   ok('P2 (item 1) the open card of an abandoned restart says DNF LAP 1 too', /DNF LAP 1/.test(txt(document.querySelector('#open .res'))), txt(document.querySelector('#open .res')));
+  // W11-E: FIELD +0.026 where the PB chip sits, only when there is no PB chip
+  document.querySelector('.tab[data-tab="races"]').click(); await sleep(200);
+  const f1 = card('r1'), f5 = card('r7'), f3 = card('r3');
+  ok('W11-E a card with a PB keeps its PB chip and draws no FIELD', !!f1 && !!f1.querySelector('.lap .pb') && !f1.querySelector('.fieldref') && !/FIELD/.test(txt(f1.querySelector('.lap'))), txt(f1.querySelector('.lap')));
+  ok('W11-E a card with pace only says FIELD +0.026 (mine minus field, three decimals, plus = slower)', !!f5 && !!f5 && /^.+ FIELD \+0\.026$/.test(txt(f5.querySelector('.lap'))), f5 ? txt(f5.querySelector('.lap')) : '');
+  ok('W11-E a card with neither says nothing more than its best lap', !!f3 && !f3.querySelector('.pbref, .pb') && !/FIELD/.test(txt(f3.querySelector('.lap'))), txt(f3.querySelector('.lap')));
+  const fr = f5 && f5.querySelector('.fieldref'), pbRef = card('r2').querySelector('.pbref'), cs = fr && getComputedStyle(fr), cp = getComputedStyle(pbRef);
+  ok('W11-E the FIELD label is the PB reference\'s size, weight and dim tone (not gold, not green)', !!fr && cs.fontSize === cp.fontSize && cs.fontWeight === cp.fontWeight && cs.color === colour('--ink-3') && cs.color !== colour('--gold'), fr ? cs.fontSize + ' ' + cs.color : '');
+  ok('W11-E no pace key, no label (r4 has a PB reference, r5 no lap)', !/FIELD/.test(txt(card('r4'))) && !/FIELD/.test(txt(card('r5'))), txt(card('r4')) + ' | ' + txt(card('r5')));
   out.push('DONE');
   document.getElementById('out').textContent = out.join('\n');
 })();
@@ -407,6 +416,7 @@ $states = [ordered]@{
   'v2-races-open-after'    = @('', (& $at "c('.card[data-id=""r1""]');"))
   'v2-races-lowdisk-after' = @($low, '')
   'races-list'      = @('', '')
+  'races-field'     = @('', '')
   'races-pq'        = @('', (& $at "c('.tab[data-tab=""pq""]');"))
   'races-empty'     = @('window.__fx.races = [];', '')
   'races-open-pick' = @('', (& $at "c('.card[data-id=""r5""]'); setTimeout(() => c('#open [data-act=""share""]'), 100);"))
