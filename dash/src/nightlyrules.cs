@@ -50,7 +50,8 @@ namespace IRDash
 
         // W5-1's contract plus G2's structured fields, so RIG writes "03:00 OK" / "03:00 2 FIXED" itself instead of showing the sentence:
         // {"at":"2026-11-15T03:00","text":"Rig check 03:00: all good","ok":true,"time":"03:00","found":0,"fixed":0,"names":[],
-        //  "skipped":false,"failed":false,"notChecked":[...]}. found = the things the night found (the "N things" of the line); fixed = how
+        //  "skipped":false,"failed":false,"notChecked":[...]}. open = found - fixed: what the night left unfixed (S1/I7: HOME's RIG line
+        //  shows it as a fault until a FIX IT check after it, or the next clean night). found = the things the night found (the "N things" of the line); fixed = how
         // many of them the Doctor started again ("(started it)" in that night's log, tests\last\nightly-yyyyMMdd.txt beside the file);
         // skipped = the rig was busy or Peter at the PC; failed = the check did not finish. No file or no usable line = null.
         public static string PartJson(string file)
@@ -113,7 +114,7 @@ namespace IRDash
             ncb.Append(']');
             return "{\"at\":" + Str(at) + ",\"text\":" + Str(text) + ",\"ok\":" + (ok ? "true" : "false") + ",\"time\":" + Str(time) +
                    ",\"found\":" + found + ",\"fixed\":" + fixedN + ",\"names\":" + nb + ",\"skipped\":" + (skipped ? "true" : "false") +
-                   ",\"failed\":" + (failed ? "true" : "false") + ",\"recorder\":" + Str(rec) + ",\"deckPage\":" + Str(deck) + ",\"notChecked\":" + ncb + "}";
+                   ",\"failed\":" + (failed ? "true" : "false") + ",\"recorder\":" + Str(rec) + ",\"deckPage\":" + Str(deck) + ",\"notChecked\":" + ncb + ",\"open\":" + Math.Max(0, found - fixedN) + "}";
         }
 
         // O1: the recorder's night verdict. "ok", "off" (Peter switched it off: not a fault) or "fault: <words for the log>".

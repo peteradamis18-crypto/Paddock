@@ -55,6 +55,8 @@ if (-not $mx.WaitOne(120000)) { Write-Host 'not deployed: another deploy is in p
 try {
   $busy = Get-RigBusy; if ($busy) { Write-Host "not deployed: $busy - built in $tmp; run build.ps1 again later."; exit 2 }   # re-check after waiting
   $wasRunning = [bool](Get-Process irdash -ErrorAction SilentlyContinue)
+  # S1/I5: tell the running copy first, so the top screen says RESTARTING at once (an older irdash has no /api/bye: nothing happens)
+  if ($wasRunning) { try { Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 'http://localhost:8199/api/bye' | Out-Null } catch { } }
   Get-Process irdash -ErrorAction SilentlyContinue | Stop-Process -Force
   Start-Sleep -Milliseconds 300
   try {

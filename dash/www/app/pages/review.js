@@ -25,15 +25,17 @@ const memo = {};                            // the last ready answer per drive: 
 
 // ---------------------------------------------------------------- pure helpers (the test imports them)
 // One corner-name form on the map, the list and the bar: "T5" -> "Turn 5", "T9a" -> "Turn 9a"; a name from the corner list follows
-// ("Turn 5 · Tower Hairpin"); a free label stays as it is
+// ("Turn 5 · Tower Hairpin"); a free label stays as it is. A corner whose label IS its name ("Left Hook") shows the name once
+// (live 2026-12-03 21:00: "Left Hook · Left Hook").
 export function cornerName(c) {
   if (!c) return '';
-  const m = /^T(\d+)([a-z]?)$/i.exec(String(c.label || '').trim());
-  const base = m ? 'Turn ' + m[1] + m[2].toLowerCase() : String(c.label || (c.n ? 'Turn ' + c.n : ''));
-  return base + (c.name ? DOT + c.name : '');
+  const label = String(c.label || '').trim(), name = String(c.name || '').trim();
+  const m = /^T(\d+)([a-z]?)$/i.exec(label);
+  const base = m ? 'Turn ' + m[1] + m[2].toLowerCase() : label || (c.n ? 'Turn ' + c.n : name);
+  return base + (name && name.toLowerCase() !== base.toLowerCase() ? DOT + name : '');
 }
 // seconds lost, in thousandths (the label says TIME LOST, so no unit): 0.31 -> "0.310"
-export function secs(x) { return num(x) ? (Math.round(Math.abs(x) * 1000) / 1000).toFixed(3) : ''; }
+export function secs(x) { return num(x) ? window.Fmt.gap(Math.abs(x)).replace(/^\+/, '') : ''; }      // Fmt's thousandths, no sign (S1)
 // a race pace in thousandths (1000x F1: one decimal is not how racing is): 94.1 -> "1:34.100"; none -> ''
 export function lap1(s) { return num(s) && s > 0 ? window.Fmt.lap(s) : ''; }
 // local day, as the shell's header writes it: "Thu 13 Nov" (long) or "6 Nov" (short)
@@ -300,7 +302,7 @@ const R = {
   // plain SVG, no library: P1 at the top; point 0 is the grid slot (START), then one point per lap; a label at every distinct place
   posChart(laps, grid) {
     const pos = grid ? [grid].concat(laps) : laps.slice();
-    const W = 872, H = 150, padL = 72, padR = 72, padT = 16, padB = 16;
+    const W = 872, H = 124, padL = 72, padR = 72, padT = 16, padB = 16;
     const lo = Math.min.apply(null, pos), hi = Math.max.apply(null, pos), span = Math.max(1, hi - lo);
     const x = i => pos.length === 1 ? (padL + W - padR) / 2 : padL + i * (W - padL - padR) / (pos.length - 1);
     const y = p => padT + (p - lo) / span * (H - padT - padB);

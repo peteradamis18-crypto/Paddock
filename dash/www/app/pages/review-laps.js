@@ -1,6 +1,6 @@
 /* REVIEW screen 2: THE LAPS (W4-4, docs/rework/PLAN.md 4.4 "Screen 2"). One trace page in place of three (Sessions' lap view,
    Session Review, the workbench's DRIVER page). Copied from the Delta / MoTeC / Garage 61 stack (evidence 02): the track map top-left
-   with the cursor dot, two rows of lap chips (THIS LAP, REFERENCE), the traces on one distance axis (delta-T in gold first, then
+   with the cursor dot, two rows of lap buttons (.lap-btn: THIS LAP, REFERENCE; S1/I15: a chip is a status, these are buttons), the traces on one distance axis (delta-T in gold first, then
    speed, throttle + brake, steering, gear), the readout column always showing both laps at the cursor (no mouse-only tooltips),
    the corner table under it with its four definitions once, and the theoretical best with its date spread.
    Hosted by REVIEW's card screen (W4-3): mount(el, ctx, opts) / unmount() / onDeck(cmd). opts = { id, corner, lap, ref }.
@@ -344,7 +344,7 @@ const P = {
     const box = P.$('.rl-pick'); if (!box) return;
     const best = P.session().best, bestN = best ? best.lap : null, F = Fmt();
     const chip = (row, v, l, on, off, ever) => {
-      const cls = ['chip', l.counted ? 'counted' : 'dim', l.n === bestN && l.counted ? 'best' : '', on ? 'on' : '', ever ? 'ever' : ''].filter(Boolean).join(' ');
+      const cls = ['lap-btn', l.counted ? 'counted' : 'dim', l.n === bestN && l.counted ? 'best' : '', on ? 'on' : '', ever ? 'ever' : ''].filter(Boolean).join(' ');
       const top = ever ? 'BEST HERE' : 'LAP ' + l.n;
       const bot = ever ? F.lap(l.time) : l.counted ? F.lap(l.time) : whyWord(l.why, l.whyCode).toUpperCase();
       return '<button type="button" class="' + cls + '" data-row="' + row + '" data-lap="' + esc(v) + '"' + (off ? ' disabled' : '') + ' aria-pressed="' + (on ? 'true' : 'false') + '">' +
@@ -352,10 +352,10 @@ const P = {
     };
     const lapRow = P.laps().map(l => chip('lap', String(l.n), l, l.n === P.sel.lap, false, false)).join('');
     const refRow = P.refChoices().map(o => chip('ref', o.v, o.l, P.sel.ref === o.v, o.off, o.ever)).join('');
-    box.innerHTML = '<div class="row"><span class="lbl">THIS LAP</span><div class="chips">' + lapRow + '</div></div>' +
-      '<div class="row"><span class="lbl">REFERENCE</span><div class="chips">' + refRow + '</div></div>';
+    box.innerHTML = '<div class="row"><span class="lbl">THIS LAP</span><div class="laps">' + lapRow + '</div></div>' +
+      '<div class="row"><span class="lbl">REFERENCE</span><div class="laps">' + refRow + '</div></div>';
     // the chosen chip in view: its own row scrolls sideways (scrollIntoView would also move the page)
-    box.querySelectorAll('.chip.on').forEach(b => { const row = b.parentElement, br = b.getBoundingClientRect(), rr = row.getBoundingClientRect(); if (br.right > rr.right) row.scrollLeft += br.right - rr.right; else if (br.left < rr.left) row.scrollLeft -= rr.left - br.left; });
+    box.querySelectorAll('.lap-btn.on').forEach(b => { const row = b.parentElement, br = b.getBoundingClientRect(), rr = row.getBoundingClientRect(); if (br.right > rr.right) row.scrollLeft += br.right - rr.right; else if (br.left < rr.left) row.scrollLeft -= rr.left - br.left; });
   },
   // stat pairs (W2): LAP 7 1:34.210 · VS LAP 9 1:33.832 · +0.378, and OPTIMAL 1:33.412 · LAPS 3, 9 · 6 NOV – 14 NOV
   drawSum() {

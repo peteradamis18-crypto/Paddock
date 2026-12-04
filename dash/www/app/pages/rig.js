@@ -6,7 +6,9 @@
              action pair around a status ([−] 72°F [+]). Gold only for FIX when something is wrong (the page's one primary).
    Layout (1920 x 992 under the header): the ready band (dot + RIG READY, or the first fault in red + gold FIX); left column: the seven
    apps as a compact 2 x 4 list (fine rows show no word), NIGHT CHECK, QUIET PC (only when set up), LAST RACE with PC DETAIL; right
-   column, one row of 88 px each with a 240 px label: AC, POWER, TARGET, AUTO-COOL, PRESET, START-UP SOUND, MIC, DISK, YOUTUBE.
+   column, one row of 88 px each with a 240 px label: AC (its status and one AC button), START-UP SOUND, MIC, DISK, YOUTUBE. The AC
+   button opens the AC's own screen (S1/I14: POWER, TARGET, AUTO-COOL, PRESET there, BACK or Esc back), so the main screen has at
+   most 7 tab stops when all is well (FIX makes 8 while something is wrong: it is the primary, focused first).
    DISK and YOUTUBE moved here from RACES (decision 8): the same /api/library facts and the same /api/do presses RACES used
    (raceempty, ytprivacy, yttemplate). EMPTY TRASH cannot be undone, so it asks once with a differently named key (EMPTY 6 GB · CANCEL).
    A page module for the shell (W3-1): mount(el, ctx), unmount(). Every part comes through ctx.data.on('state'); /perf and /api/library
@@ -206,8 +208,12 @@ const R = {
       '<section class="rg-ready"><i class="dot off"></i><p class="say"></p><span class="also"></span><button type="button" class="btn gold fix" hidden>FIX</button></section>' +
       '<div class="rg-main"><div class="rg-left"><section class="rg-rows"></section><section class="rg-night" hidden></section>' +
       '<section class="rg-quiet" hidden></section><section class="rg-last"></section></div>' +
-      '<div class="rg-right"><section class="rg-ac"></section><section class="rg-sw"></section><section class="rg-disk"></section><section class="rg-yt"></section></div></div>' +
+      '<div class="rg-right"><section class="rg-acrow"></section><section class="rg-sw"></section><section class="rg-disk"></section><section class="rg-yt"></section></div></div>' +
+      '<section class="rg-acview" hidden><div class="thead"><span class="k">AC</span>' + act('BACK', { act: 'back' }) + '</div><section class="rg-ac"></section></section>' +
       '<section class="rg-titles" hidden></section></div>';
+    // the AC and TITLES screens use Esc themselves: back to RIG's main screen (the shell's Esc goes HOME only from there)
+    R.onKey = e => { if (e.key === 'Escape' && !e.defaultPrevented && R.el && R.view !== 'main') { e.preventDefault(); R.back(); } };
+    document.addEventListener('keydown', R.onKey);
     R.$('.fix').addEventListener('click', () => R.fix());
     // one listener for every other press: a command (data-c) or a page step (data-act)
     R.$('.rig').addEventListener('click', e => {
@@ -231,6 +237,7 @@ const R = {
 
   unmount() {
     R.gen++; R.libGen++;
+    if (R.onKey) { document.removeEventListener('keydown', R.onKey); R.onKey = null; }
     R.offs.forEach(f => { try { if (typeof f === 'function') f(); } catch (e) { } }); R.offs = [];
     R.el = null; R.ctx = null; R.frame = null;
   },
@@ -267,7 +274,7 @@ const R = {
   drawAll() {
     if (!R.$('.rig')) return;
     R.$('.rig').classList.toggle('stale', R.stale);
-    R.drawReady(); R.drawRows(); R.drawNight(); R.drawQuiet(); R.drawLast(); R.drawAc(); R.drawSw(); R.drawDisk(); R.drawYt(); R.drawTitles();
+    R.drawReady(); R.drawRows(); R.drawNight(); R.drawQuiet(); R.drawLast(); R.drawAc(); R.drawSw(); R.drawDisk(); R.drawYt(); R.drawView();
     R.greyIfStale();
   },
 
@@ -324,12 +331,20 @@ const R = {
     box.innerHTML = h + '<div class="foot">' + act('PC DETAIL', { act: 'more', cls: 'more', off: R.stale }) + '</div>';
   },
 
+  // S1/I14: the AC's controls are their own screen (seven targets of their own), reached by the one AC button on RIG's main screen,
+  // which shows only the AC's status: RIG keeps at most 7 tab stops (ergonomics.md rule 24)
   drawAc() {
-    const a = R.st.ac, box = R.$('.rg-ac');
-    if (!a || !a.connected) { box.innerHTML = setRow('ac', 'AC', '<span class="val off">NOT CONNECTED</span>'); return; }
-    if (!a.read) { box.innerHTML = setRow('ac', 'AC', '<span class="val off">READING</span>'); return; }
+    const a = R.st.ac, box = R.$('.rg-ac'), row = R.$('.rg-acrow');
+    if (!a || !a.connected || !a.read) {
+      const w = !a || !a.connected ? 'NOT CONNECTED' : 'READING';
+      row.innerHTML = setRow('ac', 'AC', '<span class="val off">' + w + '</span>');
+      box.innerHTML = setRow('ac', 'AC', '<span class="val off">' + w + '</span>');
+      if (R.view === 'ac' && w === 'NOT CONNECTED') { R.view = 'main'; R.drawView(); }
+      return;
+    }
     const status = a.busy ? 'SENDING' : R.answer.ac || (a.on ? up(modeWord(a.mode)) + DOT + 'FAN ' + up(fanWord(a.fan)) : 'OFF');
     const tone = a.busy || !R.answer.ac ? '' : R.answer.ac === 'SENT' ? '' : ' bad';
+    row.innerHTML = setRow('ac', 'AC', '<span class="val' + tone + '">' + esc(status) + '</span>' + act('AC', { act: 'ac', cls: 'acopen' }));
     box.innerHTML =
       setRow('ac', 'AC', '<span class="val' + tone + '">' + esc(status) + '</span>') +
       setRow('power', 'POWER', sw('POWER', [['ON', 'acpower', '', !!a.on], ['OFF', 'acpower', '', !a.on]])) +
@@ -344,15 +359,15 @@ const R = {
     box.innerHTML =
       setRow('sound', 'START-UP SOUND', sw('START-UP SOUND', [['ON', 'startupsound', 'on', snd === true], ['OFF', 'startupsound', 'off', snd === false]], !s) +
         (R.answer.sw ? '<span class="val bad">' + esc(R.answer.sw) + '</span>' : '')) +
-      setRow('mic', 'MIC', '<span class="mic">' + esc(mic.name) + '</span>' + (mic.isDefault ? '<span class="tag">DEFAULT</span>' : '') +
-        (mic.missing ? '<span class="tag bad">NOT PLUGGED IN</span>' : '') + act('NEXT MIC', { c: 'mic', a: 'next', off: !s }));
+      setRow('mic', 'MIC', '<span class="mic">' + esc(mic.name) + '</span>' + (mic.isDefault ? '<span class="tag status-chip">DEFAULT</span>' : '') +
+        (mic.missing ? '<span class="tag status-chip c-bad bad">NOT PLUGGED IN</span>' : '') + act('NEXT MIC', { c: 'mic', a: 'next', off: !s }));
   },
 
   drawDisk() {
     const box = R.$('.rg-disk'); if (!box) return;
     const v = disk(R.lib && R.lib.storage), busy = R.sessionOn();
     let h = '<span class="val' + (v && v.low ? ' bad' : '') + '">' + esc(v ? v.value : '–') + '</span>';
-    if (R.answer.disk) h += '<span class="tag">' + esc(R.answer.disk) + '</span>';
+    if (R.answer.disk) h += '<span class="tag status-chip">' + esc(R.answer.disk) + '</span>';
     if (v && v.trashGb >= 1) {
       // emptying the trash cannot be undone: one more, differently named key, CANCEL beside it (ergonomics rule 28)
       h += R.confirm ? act('EMPTY ' + v.trashGb + ' GB', { act: 'emptyyes', cls: 'danger', off: busy }) + act('CANCEL', { act: 'emptyno', cls: 'cancel' })
@@ -365,14 +380,22 @@ const R = {
     const box = R.$('.rg-yt'); if (!box) return;
     const y = R.lib && R.lib.youtube, pub = !!y && y.privacy === 'public';
     box.innerHTML = setRow('youtube', 'YOUTUBE', sw('YOUTUBE', [['PRIVATE', 'ytprivacy', 'private', !!y && !pub], ['PUBLIC', 'ytprivacy', 'public', pub]], !y) +
-      act('TITLES', { act: 'titles', off: !(R.lib && (R.lib.titles || []).some(Boolean)) }) + (R.answer.yt ? '<span class="tag bad">' + esc(R.answer.yt) + '</span>' : ''));
+      act('TITLES', { act: 'titles', off: !(R.lib && (R.lib.titles || []).some(Boolean)) }) + (R.answer.yt ? '<span class="tag status-chip c-bad bad">' + esc(R.answer.yt) + '</span>' : ''));
   },
 
   // TITLES: the five ways a shared race is named on YouTube; press one (the same yttemplate press RACES' picker sent)
+  // BACK or Esc on the AC or TITLES screen: RIG's main screen, the button that opened it focused
+  back() { const was = R.view; R.view = 'main'; R.drawView(); const f = R.$(was === 'ac' ? '.acopen' : '.rg-yt .btn.act'); if (f) f.focus(); },
+  // one screen at a time: main, the AC's own screen, or the titles
+  drawView() {
+    if (!R.$('.rig')) return;
+    R.$('.rg-main').hidden = R.view !== 'main'; R.$('.rg-acview').hidden = R.view !== 'ac';
+    R.drawTitles(); R.greyIfStale();
+  },
   drawTitles() {
     const box = R.$('.rg-titles'), main = R.$('.rg-main'); if (!box) return;
     const on = R.view === 'titles';
-    box.hidden = !on; main.hidden = on;
+    box.hidden = !on; main.hidden = R.view !== 'main';
     if (!on) { box.innerHTML = ''; return; }
     const t = (R.lib && R.lib.titles) || [], cur = ((R.lib && R.lib.youtube) || {}).template || 1, curT = t[cur - 1] || '';
     const list = []; t.forEach((x, i) => { if (x && !list.some(r => r.t === x)) list.push({ n: i + 1, t: x }); });     // each look once
@@ -394,9 +417,10 @@ const R = {
     if (a === 'empty') { R.confirm = true; R.answer.disk = ''; R.drawDisk(); const c = R.$('.rg-disk .cancel'); if (c) c.focus(); return; }
     if (a === 'emptyno') { R.confirm = false; R.drawDisk(); return; }
     if (a === 'emptyyes') { R.confirm = false; return R.lib_('raceempty', '', 'disk'); }
-    if (a === 'titles') { R.view = 'titles'; R.drawTitles(); return; }
-    if (a === 'back') { R.view = 'main'; R.drawTitles(); return; }
-    if (a === 'pick') { R.view = 'main'; const n = +b.dataset.n; if (R.lib && R.lib.youtube) R.lib.youtube = Object.assign({}, R.lib.youtube, { template: n }); R.drawTitles(); return R.lib_('yttemplate', String(n), 'yt'); }
+    if (a === 'titles') { R.view = 'titles'; R.drawView(); return; }
+    if (a === 'ac') { R.view = 'ac'; R.drawView(); const f = R.$('.rg-ac .sw .seg[tabindex="0"]') || R.$('.rg-acview .btn'); if (f) f.focus(); return; }
+    if (a === 'back') return R.back();
+    if (a === 'pick') { R.view = 'main'; const n = +b.dataset.n; if (R.lib && R.lib.youtube) R.lib.youtube = Object.assign({}, R.lib.youtube, { template: n }); R.drawView(); return R.lib_('yttemplate', String(n), 'yt'); }
   },
   // a library press (RACES' own commands): the answer is a tag on the row, then /api/library is read again
   lib_(c, a, slot) {

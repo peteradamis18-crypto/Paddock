@@ -2,6 +2,7 @@
 #   1. no colour literal (#hex, rgb(), rgba(), hsl()) outside dash\www\app\design.css, in dash\www\app, every css / html under dash\www\v2 (D2) and on the converted list
 #   2. no font-size under 24 px on a seat page or under 20 px on a lean-in page (px / rem / em; 1 rem = 16 px; var(--t-*) is looked up)
 #   3. no second :root block in dash\www\app or on the converted list
+#   7. (S1) the 72 px seat target floor for .btn and its kin in dash\www\app;  8. (S1) the old duplicate token names refused in pages
 # Its sibling for the WORDS on a screen: tests\copy-lint-test.ps1 (W2-5: no sentences on the race screen, read from what the page shows).
 #   powershell -ExecutionPolicy Bypass -File tests\design-lint-test.ps1
 . (Join-Path $PSScriptRoot 'guard.ps1')
@@ -184,8 +185,48 @@ foreach ($p in $pageRoot.Keys) {
   else { Bad "pages/$p has $g gold fills (at most 3)" }
 }
 
+# 7. (S1/I14, ergonomics.md rule 23) the seat target floor: design.css's .btn is at least 72 px tall, and no rule in dash\www\app makes a
+#    button smaller (.btn, .lap-btn, .tab, .door or a bare button selector with a height or min-height under 72 px). RACES' 56 px row
+#    buttons were the case that slipped through.
+Assert-RigFree -Where '7. the 72 px floor'
+$targetRx = '(\.(btn|lap-btn|tab|door)(?![\w-])|(^|[\s>+~,])button(?![\w-]))'
+function Small-Targets([string]$css) {
+  $t = [regex]::Replace($css, '(?s)/\*.*?\*/', ' ')
+  $bad = @()
+  foreach ($m in [regex]::Matches($t, '(?s)([^{};]+)\{([^{}]*)\}')) {
+    $sel = $m.Groups[1].Value.Trim(); $body = $m.Groups[2].Value
+    if ($sel.StartsWith('@') -or $sel -notmatch $targetRx) { continue }
+    foreach ($h in [regex]::Matches($body, '(?<![\w-])(min-height|height)\s*:\s*([\d.]+)px')) { if ([double]$h.Groups[2].Value -lt 72) { $bad += "$sel { $($h.Groups[1].Value): $($h.Groups[2].Value)px }" } }
+  }
+  return $bad
+}
+$btnRule = [regex]::Match((Strip-Comments (Read-Rel $designCss) '.css'), '(?m)^\.btn\s*\{[^}]*\}').Value
+if ($btnRule -match 'min-height\s*:\s*([\d.]+)px' -and [double]$Matches[1] -ge 72) { Ok "design.css .btn is at least 72 px tall ($($Matches[1]) px)" } else { Bad "design.css .btn is under the 72 px floor: $btnRule" }
+foreach ($rel in ($files.Keys | Where-Object { $_ -like 'dash/www/app/*.css' } | Sort-Object)) {
+  $b = @(Small-Targets (Read-Rel $rel))
+  if ($b.Count) { Bad "$rel makes a target smaller than 72 px: $($b -join ' | ')" } else { Ok "${rel}: no target under 72 px" }
+}
+
+# 8. (S1/I15) one name per colour: the old duplicate names are refused in pages (design.css keeps them defined as aliases so an older
+#    page still draws). --purple -> --timing-purple, --chip-pit -> --amber, --danger -> --loss.
+Assert-RigFree -Where '8. old token names'
+$tokBad = 0
+$oldTok = [ordered]@{ '--purple' = '--timing-purple'; '--chip-pit' = '--amber'; '--danger' = '--loss' }
+# another card's file that still has an old name: reported, not failed, until that card merges (a clean file on the list fails)
+$tokPending = @{ 'dash/www/v2/race.css' = 'R6 (race.css: .ch.c-pit uses --chip-pit)' }
+foreach ($rel in ($files.Keys | Sort-Object)) {
+  $ext = [IO.Path]::GetExtension($rel).ToLower()
+  $t = Strip-Comments (Read-Rel $rel) $ext
+  $hits = @(); foreach ($k in $oldTok.Keys) { if ($t -match ([regex]::Escape($k) + '(?![\w-])')) { $hits += "$k (use $($oldTok[$k]))" } }
+  if ($tokPending.ContainsKey($rel)) {
+    if ($hits.Count) { Ok "$rel old token names pending card $($tokPending[$rel]): $($hits -join ', ')" } else { Bad "$rel has no old token name now: take it off `$tokPending" }
+  } elseif ($hits.Count) { $tokBad++; Bad "$rel uses an old token name: $($hits -join ', ')" }
+}
+if ($tokBad -eq 0) { Ok 'no page uses --purple, --chip-pit or --danger (design.css aliases them for older pages)' }
+
 # the lint must actually bite: feed it bad text and see it complain
 Assert-RigFree -Where '4. the lint bites'
+if ((Small-Targets '.rc .srow .btn { min-height: 56px; } .x .btns { gap: 16px; height: 40px; } .y button.z { height: 64px } .ok .btn { min-height: 72px }').Count -eq 2) { Ok 'the 72 px floor catches .btn at 56 px and button at 64 px; lets .btns and a 72 px .btn be' } else { Bad ('72 px floor sample: ' + ((Small-Targets '.rc .srow .btn { min-height: 56px; } .x .btns { gap: 16px; height: 40px; } .y button.z { height: 64px } .ok .btn { min-height: 72px }') -join ' | ')) }
 if (@(Unscoped '.rig .dot { } .dot { } body.x .rig a, .rigx b { } @media (x) { .rig q { } p { } } @keyframes k { from { } 50% { } }' 'rig').Count -eq 3) { Ok 'scope lint catches .dot, .rigx b and p inside @media; lets .rig ..., body.x .rig and keyframe steps be' } else { Bad ('scope lint sample: ' + ((Unscoped '.rig .dot { } .dot { } body.x .rig a, .rigx b { } @media (x) { .rig q { } p { } } @keyframes k { from { } 50% { } }' 'rig') -join ' | ')) }
 $sample = 'p { color: #abc; font-size: 18px; } q { background: rgba(1,2,3,.5); }'
 if ([regex]::Matches($sample, $colorRx).Count -ge 2) { Ok 'sample with #abc and rgba( is caught' } else { Bad 'colour lint missed the sample' }
