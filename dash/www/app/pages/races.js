@@ -1,180 +1,154 @@
-// RACES on the top screen (W1-4, docs/rework/cards/W1-4.md; a page module of the shell since W3-1). Cards with the race's picture and one state line; tick cards and the
-// bar at the bottom shares or deletes them (no "are you sure": DELETE moves them to the trash and UNDO brings them back for 8 s);
-// OPEN shows one race with WATCH / SHARE TO YOUTUBE / TALK OVER IT / REVIEW / DELETE and its moments on a timeline.
-// irdash does the work (library.cs: racetrash, raceundo, raceempty, racefree, raceshare, ytsignin, ytprivacy, yttemplate;
-// vault.cs: racewatch; commentary.cs (W1-6): racetalk, racetalkstop, raceshare a=<id>:c). The list is /api/library, loaded again only when irdash says it changed (data.onList: no timer).
+// RACES on the top screen (W1-4; a page module of the shell since W3-1; card V2 of the 1000x polish wave, critique-pages.md section 2).
+// One card per race, nine on a screen (3 x 3, 600 x 272): the date, the share state, the result (P at 96 px leads), the best lap, the
+// short track and car, the highlights' length. The whole card is the button: it opens the race. SELECT (top right) turns on ticking:
+// the row then shares or deletes the ticked races (no "are you sure": DELETE moves them to the trash, UNDO brings them back for 8 s).
+// The open card: WATCH / HIGHLIGHTS / SHARE (the page's one gold key: race or highlights) / TALK OVER IT / REVIEW / DELETE and the moments.
+// Storage and YouTube settings live on RIG (decision 8); RACES keeps only DISK FULL with one FREE key when space is low.
+// irdash does the work (library.cs: racetrash, raceundo, racefree, raceshare a=<id> | <id>:h | <id>:c, ytsignin; vault.cs: racewatch
+// a=<id> | <id>:h; commentary.cs (W1-6): racetalk, racetalkstop). The list is /api/library, loaded again only when irdash says it changed.
 // Tests: ?fixture=<url> reads the list from a file, ?dry=1 records every command in window.racesDone instead of sending it,
 // ?thumbs=<url prefix> takes the pictures from <prefix><id>.jpg.
-// The shell (app/shell.js) draws CLOSE, owns Esc at the top level (this page takes Esc only to close its own open card, list or
-// ticks) and shows "not running" in its banner; this page's own line goes through ctx.banner.
+// The shell (app/shell.js) owns Esc at the top level (this page takes Esc only to close its own pick, open card or select mode) and
+// shows "not running" in its banner; this page's own line goes through ctx.banner.
 const Q = new URLSearchParams(location.search), DRY = Q.get('dry') === '1', FIXTURE = Q.get('fixture') || '', THUMBS = Q.get('thumbs') || '';
 window.racesDone = [];
 const $ = id => document.getElementById(id);
 let data = null, ctx = null, root = null, offKey = null;
 const OWN_LINE = 'The dashboard is not answering. What you see may be out of date.';
-// the page (was v2/races.html's body); #rcBanner and #rcToast are this page's, #banner is the shell's
+// #rcBanner, #rcToast and #undo are this page's; #banner is the shell's
 const MARKUP =
-  '<header class="top">' +
-    '<div class="row1">' +
-      '<div class="store" id="store">' +
-        '<div class="store-line"><span id="storeLine">&nbsp;</span><span id="trashBit" hidden>&nbsp;·&nbsp;<span id="trashGb"></span> in trash&nbsp;·&nbsp;<button type="button" class="link" id="emptyNow">Empty now</button></span></div>' +
-        '<div class="store-bar" id="storeBar"><i id="storeFill"></i></div>' +
-      '</div>' +
+  '<header class="bar">' +
+    '<div class="tabs" id="tabs" role="tablist">' +
+      '<button type="button" class="tab on" role="tab" aria-selected="true" data-tab="races">Races</button>' +
+      '<button type="button" class="tab" role="tab" aria-selected="false" data-tab="pq">Practice</button>' +
+      '<button type="button" class="tab" role="tab" aria-selected="false" data-tab="all">All</button>' +
     '</div>' +
-    '<div class="row2">' +
-      '<div class="tabs" role="tablist">' +
-        '<button type="button" class="tab on" role="tab" aria-selected="true" data-tab="races">Races</button>' +
-        '<button type="button" class="tab" role="tab" aria-selected="false" data-tab="pq">Practice &amp; qualifying</button>' +
-        '<button type="button" class="tab" role="tab" aria-selected="false" data-tab="all">All</button>' +
-      '</div>' +
-      '<button type="button" class="btn" id="selShared" hidden>Select all shared</button>' +
-      '<div class="ytset" id="ytset">' +
-        '<span id="privWords">Uploads are private</span>' +
-        '<button type="button" class="link" id="privBtn">Make public</button>' +
-        '<span class="sep">·</span>' +
-        '<button type="button" class="link" id="titlesBtn">YouTube titles</button>' +
-      '</div>' +
+    // select mode: the same row, the tabs give way
+    '<div class="sel" id="sel" hidden>' +
+      '<span class="count" id="barCount"></span>' +
+      '<button type="button" class="btn" id="selShared" hidden>All shared</button>' +
+      '<button type="button" class="btn" id="barShare"></button>' +
+      '<button type="button" class="btn danger" id="barDelete"></button>' +
+      '<button type="button" class="btn" id="barCancel">Cancel</button>' +
     '</div>' +
-    '<div class="row3" id="freeRow" hidden></div>' +
+    '<div class="disk" id="disk" hidden></div>' +
+    '<button type="button" class="btn" id="selBtn">Select</button>' +
   '</header>' +
-  '<div id="rcBanner" class="banner" role="status" hidden></div>' +
   '<div id="grid" class="grid"></div>' +
   '<div id="driving" class="driving" hidden>Back after your drive</div>' +
-  // select mode: the bar at the bottom
-  '<div id="bar" class="selbar" hidden>' +
-    '<div class="count" id="barCount"></div>' +
-    '<button type="button" class="btn gold" id="barShare"></button>' +
-    '<button type="button" class="btn danger" id="barDelete"></button>' +
-    '<button type="button" class="btn" id="barCancel">Cancel</button>' +
-  '</div>' +
-  // OPEN: one race over the grid; the five YouTube titles
+  '<div id="rcBanner" class="banner" role="status" hidden></div>' +
   '<section id="open" class="opencard" hidden></section>' +
-  '<section id="titles" class="picker" hidden></section>' +
   '<div id="undo" class="toast undo-toast" role="status" hidden></div>' +
   '<div id="rcToast" class="toast" role="status" hidden></div>';
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
 const mmss = s => Fmt.clock(Math.max(0, Math.round(s || 0)));      // 2:41, 1:02:33 (lib/format.js)
-const TOAST_MS = 8000;
+const TOAST_MS = 8000, DOT = ' · ';
+// YESTERDAY 22:50 (a label, never prose: no comma)
+const whenLabel = ms => Fmt.whenRel(ms).replace(',', '').toUpperCase();
+// the model, not the maker: Mazda MX-5 Cup -> MX-5 Cup, Porsche 718 Cayman GT4 Clubsport MR -> 718 Cayman GT4
+const carShort = c => { const w = String(c || '').trim().split(/\s+/).filter(Boolean); return w.length < 2 ? w.join(' ') : w.slice(1, 4).join(' '); };
 
-// a failure or a wait in a few words for the card (the open card shows the server's whole sentence)
-function shortWhy(text) {
-  const t = String(text || '');
-  if (/upload limit|daily limit/i.test(t)) return 'YouTube limit: trying again after 9';
-  if (/no internet/i.test(t)) return 'No internet, waiting';
-  return t.split(/\.\s/)[0].replace(/\.$/, '') || 'Could not share it';
-}
-// the one state line, from state.kind. full = the open card (the whole sentence)
-function stateLine(r, full) {
-  const s = r.state || { kind: 'none' };
+// ---------------- the share state: a small caps label (the card), the same words plus the reason (the open card) ----------------
+// none = nothing said on the card. cls: done (--gain) | busy (--ink) | wait (--ink-3) | bad (--loss) | ask (--amber)
+function shareLabel(s) {
+  s = s || { kind: 'none' };
   switch (s.kind) {
-    case 'queued': return s.error ? { text: full ? s.error : shortWhy(s.error), cls: 'wait' } : { text: 'Waiting to share', cls: 'wait' };
-    case 'sharing': return { text: 'Sharing ' + (s.pct | 0) + '%', cls: 'wait' };
-    case 'shared': return s.privacy === 'public' ? { text: 'On YouTube', cls: 'done' } : { text: 'On YouTube (private)', cls: 'done' };
-    case 'failed': return { text: full ? (s.error || 'Could not share it') : shortWhy(s.error), cls: 'bad' };
-    case 'signin': return { text: 'Sign in to YouTube', cls: 'key', act: 'signin' };
-    case 'offline': return { text: 'No internet, waiting', cls: 'wait' };
-  }
-  return { text: 'Not shared', cls: 'none' };
-}
-// W1-6 TALK OVER IT: the race's "talk" (commentary.cs): none | preparing | talking | mixing | ready | shared | failed
-const talkOf = r => r.talk || { kind: 'none' };
-const talkBusy = r => /^(preparing|talking|mixing)$/.test(talkOf(r).kind);
-// the second state line on the open card: the version with his commentary (null = none yet)
-function talkLine(r) {
-  const t = talkOf(r), yt = t.yt || { kind: 'none' };
-  switch (t.kind) {
-    case 'ready':
-      if (yt.kind === 'sharing') return { text: 'With commentary: sharing ' + (yt.pct | 0) + '%', cls: 'wait' };
-      if (yt.kind === 'queued' || yt.kind === 'offline' || yt.kind === 'signin') return { text: 'With commentary: waiting to share', cls: 'wait' };
-      if (yt.kind === 'failed') return { text: 'With commentary: ' + (yt.error || 'could not share it'), cls: 'bad', share: true };
-      // the video stood still while he talked (buffering): the words after it may be early by that much (W1-6 review #8)
-      if (t.stall > 0.5) return { text: 'With commentary: ready (sync may be off by ' + (Math.round(t.stall * 10) / 10) + ' s)', cls: 'done', share: true };
-      return { text: 'With commentary: ready', cls: 'done', share: true };
-    case 'shared': return { text: 'With commentary: on YouTube', cls: 'done' };
-    case 'failed': return t.error ? { text: t.error, cls: 'bad' } : t.note ? { text: t.note, cls: 'wait' } : null;
+    case 'shared': return { t: 'On YouTube', cls: 'done' };
+    case 'sharing': return { t: 'Sharing ' + (s.pct | 0) + '%', cls: 'busy' };
+    case 'queued': case 'offline': return { t: 'Waiting', cls: 'wait' };
+    case 'failed': return { t: 'Share failed', cls: 'bad' };
+    case 'signin': return { t: 'Sign in', cls: 'ask' };
   }
   return null;
+}
+// why it waits or failed, in a few words (the open card only)
+function shareWhy(s) {
+  s = s || {};
+  const t = String(s.error || '');
+  if (/upload limit|daily limit/i.test(t)) return 'YouTube limit · after 9';
+  if (s.kind === 'offline' || /no internet/i.test(t)) return 'No internet';
+  if (s.kind === 'failed') return t.split(/\.\s/)[0].replace(/\.$/, '') || '';
+  return '';
 }
 const isShared = r => r.state && r.state.kind === 'shared';
 const busySharing = r => r.state && /^(queued|sharing|offline|signin)$/.test(r.state.kind);
 const canShare = r => !isShared(r) && !busySharing(r);
-function stateHtml(s) {
-  return s.act ? '<button type="button" class="state key" data-act="signin">' + esc(s.text) + '</button>' : '<div class="state ' + s.cls + '">' + esc(s.text) + '</div>';
+const hlOf = r => (r.isRace && r.hl && r.hl.sec > 0 ? r.hl : null);
+const hlCan = h => !!h && !/^(shared|queued|sharing|offline|signin)$/.test((h.state || {}).kind || '');
+
+// W1-6 TALK OVER IT: the race's "talk" (commentary.cs): none | preparing | talking | mixing | ready | shared | failed
+const talkOf = r => r.talk || { kind: 'none' };
+const talkBusy = r => /^(preparing|talking|mixing)$/.test(talkOf(r).kind);
+// the TALK row of the open card (null = nothing to say yet); share = SHARE TALK goes beside it
+function talkLine(r) {
+  const t = talkOf(r), yt = t.yt || { kind: 'none' };
+  switch (t.kind) {
+    case 'ready':
+      if (yt.kind === 'sharing') return { t: 'Sharing ' + (yt.pct | 0) + '%', cls: 'busy' };
+      if (yt.kind === 'queued' || yt.kind === 'offline' || yt.kind === 'signin') return { t: 'Waiting', cls: 'wait' };
+      if (yt.kind === 'failed') return { t: 'Share failed', cls: 'bad', share: true };
+      return { t: 'Ready', cls: 'done', share: true };       // a stall figure goes to irdash's log, not on the screen
+    case 'shared': return { t: 'On YouTube', cls: 'done' };
+    case 'failed': return t.error ? { t: 'Failed', cls: 'bad', why: t.error.split(/\.\s/)[0].replace(/\.$/, '') } : t.note ? { t: 'Stopped', cls: 'wait' } : null;
+  }
+  return null;
 }
 
-// H1 (1000x audit, top-20 #8): a race card leads with the result, as iRacing's results and Garage61 do: "P4 of 22  +5  2x  iR +18".
-// irdash sends finish/field/start (session info, else the vault's reading of the telemetry file), inc (null = not known) and ir
-// (null = not an official rated race). Nothing known yet: "P–" and whatever else is known. Practice and qualifying have no result line.
+// H1 data, decision 12 form: P8 /12 ▲4 3x iR +18 (Fmt.result); practice and qualifying: the kind and the laps instead
 function resultHtml(r) {
-  if (!r.isRace) return '';
-  const gain = r.start > 0 && r.finish > 0 ? r.start - r.finish : null;
-  const bits = ['<b class="pos">' + (r.finish > 0 ? Fmt.place(r.finish) : 'P' + Fmt.none) + '</b>' + (r.finish > 0 && r.field > 0 ? '<span class="of">of ' + r.field + '</span>' : '')];
-  if (gain != null) bits.push('<span class="gain' + (gain > 0 ? ' up' : gain < 0 ? ' down' : '') + '">' + Fmt.gained(r.start, r.finish) + '</span>');
-  if (r.inc != null) bits.push('<span class="inc">' + Fmt.inc(r.inc) + '</span>');
-  if (r.ir != null) bits.push('<span class="ir' + (r.ir > 0 ? ' up' : r.ir < 0 ? ' down' : '') + '"><i>iR</i>' + Fmt.change(r.ir) + '</span>');
-  return '<div class="res">' + bits.join('') + '</div>';
+  if (!r.isRace) return '<span class="res pq"><span class="kind">' + esc(Fmt.sessionName(r.type)) + '</span><b class="laps">' + plural(r.laps || 0, 'lap') + '</b></span>';
+  return '<span class="res">' + Fmt.result(r).map(p => p.k === 'pos' ? '<b class="pos">' + esc(p.t) + '</b>'
+    : '<span class="' + p.k + (p.cls ? ' ' + p.cls : '') + '">' + esc(p.t) + '</span>').join('') + '</span>';
 }
-// the best lap against the personal best of that car at that track: "1:50.819  PB 1:49.991"; green with a PB tag when this session set it
-// (best 0 = no lap iRacing counted)
+// the best lap: 1:37.385 with a PB chip when this session set it, else the PB beside it; no counted lap: BEST –
 function lapHtml(r) {
-  if (!(r.best > 0)) return '<span class="best none">no clean lap</span>';
+  if (!(r.best > 0)) return '<span class="lbl">Best</span><span class="best none">' + Fmt.none + '</span>';
   const same = r.pb > 0 && Math.abs(r.pb - r.best) < 0.0005;
-  return '<span class="best' + (r.pbNew ? ' pb' : '') + '">' + Fmt.lap(r.best) + '</span>' +
-    (r.pbNew && (same || !(r.pb > 0)) ? '<span class="pbtag">PB</span>' : r.pb > 0 && !same ? '<span class="pbref">PB ' + Fmt.lap(r.pb) + '</span>' : '');
-}
-// the card's second line: best vs PB, then the car (a practice adds its laps); no file size (housekeeping, not a racing fact)
-function facts(r) {
-  const f = [lapHtml(r)];
-  if (!r.isRace && r.laps) f.push(plural(r.laps, 'lap').replace(/ /g, '&nbsp;'));
-  if (r.car) f.push('<span class="car">' + esc(r.car) + '</span>');
-  return f.join(' · ');
+  return '<span class="best">' + Fmt.lap(r.best) + '</span>' +
+    (r.pbNew && (same || !(r.pb > 0)) ? '<span class="pb">PB</span>' : r.pb > 0 && !same ? '<span class="pbref"><i>PB</i> ' + Fmt.lap(r.pb) + '</span>' : '');
 }
 const thumbUrl = r => THUMBS ? THUMBS + encodeURIComponent(r.id) + '.jpg' : '/api/library/thumb?id=' + encodeURIComponent(r.id) + '&w=600';
+const picHtml = r => r.thumb ? '<img class="pic" alt="" loading="lazy" src="' + esc(thumbUrl(r)) + '" onerror="this.parentNode.classList.add(\'nothumb\');this.remove()"><i class="scrim"></i>' : '';
 
-// W1-11: the race's highlights clip, a second card right after the race (library.cs hl: {sec, state}). Peter's rule (2026-11-14):
-// a label and a number, nothing more: "HIGHLIGHTS · 2:41" and its own SHARE (a state label in its place once it is on its way).
-function hlCard(r) {
-  const h = r.isRace && r.hl && r.hl.sec > 0 ? r.hl : null;
-  if (!h) return '';
-  const s = h.state || { kind: 'none' };
-  const key = s.kind === 'shared' ? '<div class="keylabel done">On YouTube</div>'
-    : s.kind === 'sharing' ? '<div class="keylabel wait">Sharing ' + (s.pct | 0) + '%</div>'
-    : /^(queued|offline|signin)$/.test(s.kind) ? '<div class="keylabel wait">Waiting</div>'
-    : '<button type="button" class="btn gold hlshare" data-act="sharehl">Share</button>';
-  return '<article class="card hl' + (r.thumb ? '' : ' nothumb') + '" data-id="' + esc(r.id) + '" data-hl="1">' +
-    (r.thumb ? '<img class="pic" alt="" loading="lazy" src="' + esc(thumbUrl(r)) + '" onerror="this.parentNode.classList.add(\'nothumb\');this.remove()">' : '') +
-    '<div class="shade"></div>' +
-    '<div class="hlname">HIGHLIGHTS · ' + mmss(h.sec) + '</div>' + key +
-    '</article>';
+// one race, one card: date · state / result / best lap / track · car · highlights. The card is the button.
+function cardHtml(r, on, selecting) {
+  const sl = shareLabel(r.state), h = hlOf(r);
+  return '<button type="button" class="card' + (on ? ' on' : '') + (r.thumb ? '' : ' nothumb') + '" data-id="' + esc(r.id) + '"' +
+    (selecting ? ' aria-pressed="' + on + '"' : '') + '>' + picHtml(r) +
+    (selecting ? '<i class="tick"></i>' : '') +
+    '<span class="c-top"><span class="when">' + esc(whenLabel(r.startMs)) + (r.kept ? DOT + 'Kept' : '') + '</span>' +
+      (sl ? '<span class="share ' + sl.cls + '">' + esc(sl.t) + '</span>' : '') + '</span>' +
+    resultHtml(r) +
+    '<span class="lap">' + lapHtml(r) + '</span>' +
+    '<span class="c-foot"><span class="where">' + esc(Fmt.trackShort(r.track)) + (r.car ? DOT + esc(carShort(r.car)) : '') + '</span>' +
+      (h ? '<span class="hl">Highlights ' + mmss(h.sec) + '</span>' : '') + '</span>' +
+    '</button>';
 }
 
 const Races = {
-  data: null, failed: false, tab: 'races', ticks: new Set(), lastTick: '', openId: '', picker: false,
+  data: null, failed: false, tab: 'races', ticks: new Set(), lastTick: '', openId: '', selecting: false, pick: false,
   deleting: new Set(), goneDry: new Set(),      // cards hidden while their DELETE is on its way (and, in ?dry=1, for good)
   seenOnline: false, wasDriving: null, wasOffline: null, toastTimer: 0, undoTimer: 0, undoIds: null, signinWanted: false, sharing: false,
 
   init() {
     root.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => this.setTab(b.dataset.tab)));
     $('grid').addEventListener('click', e => this.gridClick(e));
+    $('selBtn').addEventListener('click', () => this.setSelecting(true));
     $('selShared').addEventListener('click', () => this.selectShared());
     $('barShare').addEventListener('click', () => this.share([...this.ticks]));
     $('barDelete').addEventListener('click', () => this.del([...this.ticks]));
-    $('barCancel').addEventListener('click', () => this.clearTicks());
-    $('emptyNow').addEventListener('click', () => this.emptyNow());
-    $('privBtn').addEventListener('click', () => this.togglePrivacy());
-    $('titlesBtn').addEventListener('click', () => this.showPicker(true));
+    $('barCancel').addEventListener('click', () => this.setSelecting(false));
+    $('disk').addEventListener('click', e => { if (e.target.closest('[data-act="free"]')) this.freeUp(); });
     $('rcBanner').addEventListener('click', e => { if (e.target.closest('[data-act="signin"]')) this.signIn(); });
-    $('freeRow').addEventListener('click', e => { if (e.target.closest('[data-act="free"]')) this.freeUp(); });
     $('open').addEventListener('click', e => this.openClick(e));
-    $('titles').addEventListener('click', e => this.pickerClick(e));
     $('undo').addEventListener('click', e => { const b = e.target.closest('[data-act="undo"]'); if (b) this.undo(b.dataset.batch); });
     // Esc closes this page's own layer first (and stops there); with nothing open it goes on to the shell, which goes HOME
     offKey = e => {
       if (e.key !== 'Escape') return;
-      if (this.picker) this.showPicker(false);
+      if (this.pick) { this.pick = false; this.draw(); }
       else if (this.openId) this.openRace('');
-      else if (this.ticks.size) this.clearTicks();
+      else if (this.selecting) this.setSelecting(false);
       else return;
       e.stopPropagation(); e.preventDefault();
     };
@@ -228,89 +202,53 @@ const Races = {
     root.querySelectorAll('.tab').forEach(b => { const on = b.dataset.tab === t; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
     this.draw();
   },
+  setSelecting(on) { this.selecting = !!on; this.ticks.clear(); this.lastTick = ''; if (!on) this.signinWanted = false; this.draw(); },
 
   // ---------------- drawing ----------------
   draw() {
     if (!root) return;                             // an answer that came after the page went
     const driving = !!this.wasDriving;
     $('driving').hidden = !driving;
-    root.querySelector('header.top').hidden = driving;
+    root.querySelector('header.bar').hidden = driving;
     $('grid').hidden = driving;
-    if (driving) { $('rcBanner').hidden = true; ctx.banner(null); $('bar').hidden = true; $('open').hidden = true; $('titles').hidden = true; document.body.classList.remove('page-bar'); return; }
-    this.drawHeader();
-    this.drawGrid();
+    if (driving) { $('rcBanner').hidden = true; ctx.banner(null); $('open').hidden = true; return; }
     this.drawBar();
+    this.drawGrid();
     this.drawBanner();
     this.drawOpen();
-    this.drawPicker();
     $('rcToast').classList.toggle('up', !$('undo').hidden);
-    document.body.classList.toggle('page-bar', !$('bar').hidden);     // the shell's banner moves above the select bar
   },
 
-  drawHeader() {
-    const d = this.data || {}, st = d.storage;
-    if (st) {
-      $('storeLine').textContent = (st.usedGb | 0) + ' GB used · ' + (st.freeGb | 0) + ' GB free · about ' + plural(st.moreRaces | 0, 'more race');
-      const tot = (st.usedGb || 0) + (st.freeGb || 0);
-      $('storeFill').style.width = (tot > 0 ? Math.min(100, Math.round(100 * (st.usedGb || 0) / tot)) : 0) + '%';
-      $('store').classList.toggle('low', !!st.lowSpace);
-      $('trashBit').hidden = !((st.trashGb || 0) >= 1);
-      $('trashGb').textContent = (st.trashGb | 0) + ' GB';
-    } else { $('storeLine').innerHTML = '&nbsp;'; $('trashBit').hidden = true; $('storeFill').style.width = '0'; }
-    $('storeBar').hidden = !st || !(st.usedGb >= 1);          // nothing used: no empty bar
-    const fr = $('freeRow');
+  // the row: tabs or (select mode) the count and its keys; DISK FULL only when space is low; SELECT at the end
+  drawBar() {
+    const sel = this.selecting, n = this.ticks.size;
+    $('tabs').hidden = sel; $('sel').hidden = !sel; $('selBtn').hidden = sel || !this.shown().length;
+    root.classList.toggle('selecting', sel);
+    if (sel) {
+      const picked = [...this.ticks].map(id => this.find(id)).filter(Boolean);
+      const shareable = picked.filter(canShare).length;
+      $('barCount').textContent = n ? n + ' picked' : 'Pick races';
+      $('selShared').hidden = !this.shown().some(isShared);
+      $('barShare').textContent = 'Share ' + shareable; $('barShare').disabled = shareable === 0;
+      $('barDelete').textContent = 'Delete ' + n; $('barDelete').disabled = n === 0;
+    }
+    const st = (this.data || {}).storage, d = $('disk');
     if (st && st.lowSpace) {
       const fu = st.freeUp || { count: 0, gb: 0 };
-      fr.innerHTML = fu.count > 0
-        ? '<button type="button" class="btn gold" data-act="free">Free up space: delete the ' + (fu.count === 1 ? 'oldest shared race' : fu.count + ' oldest shared races') + ' (' + Math.max(1, Math.round(fu.gb)) + ' GB)</button>'
-        : '<span class="muted">The disk is nearly full. Share some races, then FREE UP SPACE can delete the shared ones.</span>';
-      fr.hidden = false;
-    } else fr.hidden = true;
-    $('selShared').hidden = !this.shown().some(isShared);
-    const yt = this.youtube(), pub = yt.privacy === 'public';
-    $('privWords').textContent = pub ? 'Uploads are public' : 'Uploads are private';
-    $('privBtn').textContent = pub ? 'Make private' : 'Make public';
+      d.innerHTML = '<span class="full">Disk full</span><span class="left">' + (st.freeGb | 0) + ' GB left</span>' +
+        (fu.count > 0 ? '<button type="button" class="btn gold" data-act="free">Free ' + Math.max(1, Math.round(fu.gb)) + ' GB</button>' : '<span class="left">Share races first</span>');
+      d.hidden = false;
+    } else { d.hidden = true; d.innerHTML = ''; }
   },
 
   drawGrid() {
     const g = $('grid'), show = this.shown();
-    g.classList.toggle('selecting', this.ticks.size > 0);
     if (!this.data) { g.innerHTML = ''; return; }
     if (!show.length) {
-      g.innerHTML = '<div class="empty">' + (this.tab === 'pq' ? 'No practice or qualifying recorded.'
-        : this.tab === 'all' && this.races().length === 0 ? 'Nothing recorded yet.'
-        : 'No races yet. Every race longer than 5 minutes lands here by itself.') + '</div>';
+      g.innerHTML = '<div class="empty">' + (this.tab === 'pq' ? 'No practice yet' : this.tab === 'all' && this.races().length === 0 ? 'Nothing recorded' : 'No races yet') + '</div>';
       return;
     }
-    g.innerHTML = show.map(r => {
-      const id = esc(r.id), on = this.ticks.has(r.id);
-      const kind = r.isRace ? '' : ' · ' + esc(Fmt.sessionName(r.type));
-      return '<article class="card' + (on ? ' on' : '') + (r.thumb ? '' : ' nothumb') + '" data-id="' + id + '">' +
-        (r.thumb ? '<img class="pic" alt="" loading="lazy" src="' + esc(thumbUrl(r)) + '" onerror="this.parentNode.classList.add(\'nothumb\');this.remove()">' : '') +
-        '<div class="shade"></div>' +
-        '<button type="button" class="tick" data-act="tick" aria-pressed="' + on + '" aria-label="Tick this race"><i></i></button>' +
-        '<div class="top"><span class="when">' + esc(Fmt.whenRel(r.startMs)) + kind + '</span>' + (r.kept ? '<span class="tag">Kept</span>' : '') + '</div>' +
-        '<button type="button" class="btn gold open" data-act="open">Open</button>' +
-        '<div class="info">' +
-        '<div class="track">' + esc(r.track) + '</div>' +
-        resultHtml(r) +
-        '<div class="facts">' + facts(r) + '</div>' +
-        stateHtml(stateLine(r, false)) + '</div>' +
-        '</article>' + hlCard(r);
-    }).join('');
-  },
-
-  drawBar() {
-    const n = this.ticks.size, bar = $('bar');
-    bar.hidden = n === 0 || !!this.openId;
-    root.classList.toggle('selecting', n > 0);
-    if (!n) return;
-    const picked = [...this.ticks].map(id => this.find(id)).filter(Boolean);
-    const shareable = picked.filter(canShare).length, onYt = picked.filter(isShared).length;
-    $('barCount').textContent = plural(n, 'race') + ' ticked' + (onYt ? ' · ' + onYt + ' already on YouTube' : '');
-    $('barShare').textContent = 'Share to YouTube (' + shareable + ')';
-    $('barShare').disabled = shareable === 0;
-    $('barDelete').textContent = 'Delete (' + n + ')';
+    g.innerHTML = show.map(r => cardHtml(r, this.ticks.has(r.id), this.selecting)).join('');
   },
 
   // offline is the shell's banner ("Paddock is not running"); a list that would not load while irdash answers is this page's one
@@ -322,11 +260,9 @@ const Races = {
     const wantShare = this.ticks.size > 0 || !!this.openId || this.signinWanted;
     if (this.data && !yt.signedIn && wantShare) {
       b.className = 'banner signin';
-      b.innerHTML = '<span>YouTube is not signed in yet. Sign in once, then press SHARE and the race goes up by itself.</span>' +
-        '<button type="button" class="btn gold" data-act="signin">' + (yt.signingIn ? 'Show the Google sign-in' : 'Sign in to YouTube') + '</button>';
+      b.innerHTML = '<span class="lbl">YouTube</span><span class="val">Not signed in</span>' +
+        '<button type="button" class="btn gold" data-act="signin">' + (yt.signingIn ? 'Show sign-in' : 'Sign in') + '</button>';
       b.hidden = false;
-      // the open card sits over the page: the banner goes on top of it
-      b.classList.toggle('over', !!this.openId);
       return;
     }
     b.hidden = true;
@@ -334,60 +270,79 @@ const Races = {
 
   drawOpen() {
     const o = $('open'), r = this.openId ? this.find(this.openId) : null;
-    if (!r) { o.hidden = true; if (this.openId) this.openId = ''; return; }
-    const s = stateLine(r, true);
+    if (!r) { o.hidden = true; if (this.openId) { this.openId = ''; this.pick = false; } return; }
+    const h = hlOf(r), t = talkOf(r), tl = talkLine(r);
     const total = r.sec > 0 ? r.sec : Math.max(1, ...(r.markers || []).map(m => m.sec));
     const marks = (r.markers || []).slice().sort((a, b) => a.sec - b.sec);
     const dots = marks.map(m => '<i class="dot k-' + esc(m.kind) + '" style="left:' + Math.max(0, Math.min(100, 100 * m.sec / total)).toFixed(2) + '%"></i>').join('');
     const chips = marks.map(m => '<li class="chip k-' + esc(m.kind) + '"><b>' + mmss(m.sec) + '</b> ' + esc(m.label) + '</li>').join('');
-    const url = isShared(r) && r.state.url ? r.state.url : '';
-    const kind = r.isRace ? '' : ' · ' + esc(Fmt.sessionName(r.type));
-    const t = talkOf(r), tl = talkLine(r), turl = t.kind === 'shared' && t.url ? t.url : '';
-    // shared or on its way: a plain label where the key was (a dim key reads as broken)
-    const shareKey = canShare(r) ? '<button type="button" class="btn gold" data-act="share">Share to YouTube</button>'
-      : '<div class="keylabel ' + (isShared(r) ? 'done' : 'wait') + '">' + (isShared(r) ? 'On YouTube' : 'Waiting to share') + '</div>';
+    const url = isShared(r) && r.state.url ? r.state.url : '', turl = t.kind === 'shared' && t.url ? t.url : '';
+    // the state rows: RACE, HIGHLIGHTS, TALK (a label and a value; the reason under it in a few words)
+    const row = (lbl, v, why, extra) => '<div class="srow"><span class="lbl">' + lbl + '</span><span class="val ' + v.cls + '">' + esc(v.t) + '</span>' + (extra || '') +
+      (why ? '<span class="why">' + esc(why) + '</span>' : '') + '</div>';
+    const rs = shareLabel(r.state) || { t: 'Not shared', cls: 'wait' };
+    if (isShared(r)) rs.t += DOT + (r.state.privacy === 'public' ? 'Public' : 'Private');
+    const hs = h ? (shareLabel(h.state) || { t: 'Not shared', cls: 'wait' }) : null;
+    const rows = row('Race', rs, shareWhy(r.state)) + (h ? row('Highlights', hs, shareWhy(h.state)) : '') +
+      (tl ? row('Talk', tl, tl.why, tl.share ? '<button type="button" class="btn" data-act="sharetalk">Share talk</button>' : '') : '');
     o.innerHTML =
-      '<div class="o-top"><button type="button" class="btn" data-act="close">Back to all races</button></div>' +
+      '<div class="o-top"><button type="button" class="btn" data-act="close">Back</button></div>' +
       '<div class="o-main">' +
-        '<div class="o-pic' + (r.thumb ? '' : ' nothumb') + '">' + (r.thumb ? '<img alt="" src="' + esc(thumbUrl(r)) + '" onerror="this.parentNode.classList.add(\'nothumb\');this.remove()">' : '') + '<div class="ghost">' + esc(r.track) + '</div></div>' +
+        '<div class="o-pic' + (r.thumb ? '' : ' nothumb') + '">' + (r.thumb ? '<img alt="" src="' + esc(thumbUrl(r)) + '" onerror="this.parentNode.classList.add(\'nothumb\');this.remove()">' : '') + '<div class="ghost">' + esc(Fmt.trackShort(r.track)) + '</div></div>' +
         '<div class="o-facts">' +
-          '<div class="when">' + esc(Fmt.whenRel(r.startMs)) + kind + (r.kept ? '<span class="tag">Kept</span>' : '') + '</div>' +
+          '<div class="when">' + esc(whenLabel(r.startMs)) + (r.kept ? DOT + 'Kept' : '') + '</div>' +
           '<div class="o-track">' + esc(r.track) + '</div>' +
           (r.config ? '<div class="o-config">' + esc(r.config) + '</div>' : '') +
           '<div class="o-car">' + esc(r.car) + '</div>' +
           resultHtml(r) +
-          '<div class="o-line">' + Fmt.dur(r.sec) + ' · ' + plural(r.laps || 0, 'lap') + (r.counted ? ' · ' + r.counted + ' counted' : '') + '</div>' +
-          '<div class="o-line">' + (r.best > 0 ? 'Best lap ' + lapHtml(r) + (r.bestLap ? ' · lap ' + r.bestLap : '') : 'No clean lap') + '</div>' +
-          stateHtml(s) +
+          '<div class="o-best">' + (r.best > 0 ? '<span class="lbl">Best</span>' + lapHtml(r) + (r.bestLap ? '<span class="lbl">Lap</span><span class="n">' + r.bestLap + '</span>' : '') : lapHtml(r)) + '</div>' +
+          '<div class="o-line">' + plural(r.laps || 0, 'lap') + (r.counted ? DOT + r.counted + ' clean' : '') + DOT + Fmt.dur(r.sec) + '</div>' +
+          '<div class="o-state">' + rows + '</div>' +
           (url ? '<div class="o-link"><input id="linkField" readonly value="' + esc(url) + '" aria-label="YouTube link"><button type="button" class="btn" data-act="copy">Copy link</button></div>' : '') +
-          (tl ? '<div class="o-talk"><div class="state ' + tl.cls + '">' + esc(tl.text) + '</div>' +
-            (tl.share ? '<button type="button" class="btn gold" data-act="sharetalk">Share with commentary</button>' : '') + '</div>' : '') +
           (turl ? '<div class="o-link"><input id="talkLink" readonly value="' + esc(turl) + '" aria-label="YouTube link with commentary"><button type="button" class="btn" data-act="copytalk">Copy link</button></div>' : '') +
         '</div>' +
       '</div>' +
-      (talkBusy(r) ? this.talkBar(r) :
-      '<div class="o-keys">' +
-        '<button type="button" class="btn" data-act="watch">Watch</button>' +
-        shareKey +
-        // on YouTube with his commentary already: a label in its place, as the share key does (a press would only be refused)
-        (t.kind === 'shared' ? '<div class="keylabel done">With commentary: on YouTube</div>' : '<button type="button" class="btn" data-act="talk">Talk over it</button>') +
-        '<button type="button" class="btn" data-act="review">Review</button>' +
-        '<button type="button" class="btn danger" data-act="delete">Delete</button>' +
-      '</div>') +
+      (talkBusy(r) ? this.talkBar(r) : this.pick ? this.pickRow(r) : this.keys(r)) +
       (marks.length ? '<div class="o-time"><div class="rail">' + dots + '</div><ul class="chips">' + chips + '</ul></div>' : '');
     o.hidden = false;
     this.talkTick();
   },
 
-  // W1-6: while he talks the five keys give way to one bar: "Talking 3:12", the microphone, one red STOP (the deck shows the same)
+  // six keys, 72 px, one row. HIGHLIGHTS only with a clip (its slot stays, so the keys never move). SHARE is the one gold key:
+  // with highlights it opens the pick (RACE / HIGHLIGHTS), without it shares the race; nothing left to share: a label in its place.
+  keys(r) {
+    const h = hlOf(r), t = talkOf(r), raceOk = canShare(r), hlOk = hlCan(h);
+    const st = shareLabel(r.state);
+    const share = raceOk || hlOk ? '<button type="button" class="btn gold" data-act="share">Share</button>'
+      : '<div class="keylabel ' + (st ? st.cls : 'wait') + '">' + esc(st ? st.t : 'Waiting') + '</div>';
+    return '<div class="o-keys">' +
+      '<button type="button" class="btn" data-act="watch">Watch</button>' +
+      (h ? '<button type="button" class="btn" data-act="watchhl">Highlights</button>' : '<div class="slot"></div>') +
+      share +
+      // on YouTube with his commentary already: a label in its place (a press would only be refused)
+      (t.kind === 'shared' ? '<div class="keylabel done">Talk on YouTube</div>' : '<button type="button" class="btn" data-act="talk">Talk over it</button>') +
+      '<button type="button" class="btn" data-act="review">Review</button>' +
+      '<button type="button" class="btn danger" data-act="delete">Delete</button>' +
+    '</div>';
+  },
+  // SHARE with highlights: which video. The one already on its way is a label (never twice).
+  pickRow(r) {
+    const h = hlOf(r), one = (ok, act, name, s) => ok ? '<button type="button" class="btn pickkey" data-act="' + act + '">' + name + '</button>'
+      : '<div class="keylabel ' + ((shareLabel(s) || {}).cls || 'wait') + '">' + name.split(' ')[0] + DOT + esc((shareLabel(s) || { t: 'Waiting' }).t) + '</div>';
+    return '<div class="o-keys pick">' + one(canShare(r), 'sharerace', 'Race ' + mmss(r.sec), r.state) +
+      (h ? one(hlCan(h), 'sharehl', 'Highlights ' + mmss(h.sec), h.state) : '') +
+      '<button type="button" class="btn" data-act="pickcancel">Cancel</button></div>';
+  },
+
+  // W1-6: while he talks the keys give way to one bar: TALKING 3:12, the microphone, one red STOP (the deck shows the same)
   talkBar(r) {
     const t = talkOf(r);
-    if (t.kind === 'mixing') return '<div class="talkbar mixing"><div class="t-main">Mixing your commentary…</div>' +
-      '<div class="t-sub">' + esc(t.note || 'A few seconds. It shows here when it is ready.') + '</div></div>';
-    if (t.kind === 'preparing') return '<div class="talkbar"><div class="t-main">Getting the race ready…</div>' +
-      '<div class="t-sub">It plays on the middle screen in a moment</div><button type="button" class="btn stop" data-act="talkstop">Stop</button></div>';
+    if (t.kind === 'mixing') return '<div class="talkbar mixing"><div class="t-main">Mixing</div>' +
+      '<div class="t-sub">' + (/session/i.test(t.note || '') ? 'Session started' + DOT + 'kept' : '') + '</div></div>';
+    if (t.kind === 'preparing') return '<div class="talkbar"><div class="t-main">Getting ready</div>' +
+      '<div class="t-sub">Middle screen</div><button type="button" class="btn stop" data-act="talkstop">Stop</button></div>';
     return '<div class="talkbar talking"><i class="rec"></i><div class="t-main" id="talkClock">Talking ' + mmss(this.talkSec(t)) + '</div>' +
-      '<div class="t-sub">' + esc(t.mic || 'Microphone') + (t.silent ? '<b class="t-warn">The microphone is silent. Is it muted?</b>' : '') + '</div>' +
+      '<div class="t-sub">' + esc(t.mic || 'Microphone') + (t.silent ? '<b class="t-warn">Mic silent</b>' : '') + '</div>' +
       '<button type="button" class="btn stop" data-act="talkstop">Stop</button></div>';
   },
   talkSec(t) { return (t.sec || 0) + (this.loadedAt ? (performance.now() - this.loadedAt) / 1000 : 0); },
@@ -401,29 +356,11 @@ const Races = {
     this.talkTimer = setTimeout(() => this.talkTick(), 1000);
   },
 
-  drawPicker() {
-    const p = $('titles');
-    if (!this.picker) { p.hidden = true; return; }
-    const t = (this.data && this.data.titles) || [], cur = this.youtube().template || 1, curT = t[cur - 1] || '';
-    // each look once: with no finishing place known, two templates read the same (2 falls back to 1)
-    const rows = []; t.forEach((x, i) => { if (x && !rows.some(r => r.t === x)) rows.push({ n: i + 1, t: x }); });
-    p.innerHTML = '<div class="o-top"><button type="button" class="btn" data-act="close">Back to all races</button></div>' +
-      '<h2>How your races are named on YouTube</h2><p class="muted">Press one. Every race you share gets a name like it.</p>' +
-      '<ol class="pick">' + rows.map(x => '<li><button type="button" class="pick-row' + (x.t === curT ? ' on' : '') + '" data-n="' + x.n + '">' +
-        '<span>' + esc(x.t) + '</span>' + (x.t === curT ? '<em>In use</em>' : '') + '</button></li>').join('') + '</ol>';
-    p.hidden = false;
-  },
-
-  // ---------------- ticking ----------------
+  // ---------------- pressing ----------------
   gridClick(e) {
     const card = e.target.closest('.card'); if (!card) return;
-    const id = card.dataset.id, b = e.target.closest('[data-act]'), act = b ? b.dataset.act : '';
-    if (act === 'sharehl') return this.shareHl(id);
-    if (card.dataset.hl) return this.ticks.size > 0 ? null : this.openRace(id);   // the highlights card is never ticked: it opens its race
-    if (act === 'signin') return this.signIn();
-    if (act === 'open') return this.openRace(id);
-    if (act === 'tick' || this.ticks.size > 0) return this.tick(id, e.shiftKey);
-    this.openRace(id);
+    if (this.selecting) return this.tick(card.dataset.id, e.shiftKey);
+    this.openRace(card.dataset.id);
   },
   tick(id, range) {
     const show = this.shown().map(r => r.id);
@@ -436,30 +373,30 @@ const Races = {
     this.draw();
   },
   selectShared() { this.ticks = new Set(this.shown().filter(isShared).map(r => r.id)); this.lastTick = ''; this.draw(); },
-  clearTicks() { this.ticks.clear(); this.lastTick = ''; this.signinWanted = false; this.draw(); },
+  clearTicks() { this.setSelecting(false); },
 
-  openRace(id) { this.openId = id || ''; if (!id) this.signinWanted = false; this.draw(); },
+  openRace(id) { this.openId = id || ''; this.pick = false; if (!id) this.signinWanted = false; this.draw(); },
   openClick(e) {
     const b = e.target.closest('[data-act]'); if (!b || b.disabled) return;
     const r = this.find(this.openId); if (!r) return;
     switch (b.dataset.act) {
       case 'close': return this.openRace('');
       case 'watch': return this.watch(r.id);
-      case 'share': return this.share([r.id]);
+      case 'watchhl': return this.watch(r.id + ':h');
+      case 'share':
+        if (hlOf(r)) { this.pick = true; return this.draw(); }
+        return this.share([r.id]);
+      case 'sharerace': this.pick = false; return this.share([r.id]);
+      case 'sharehl': this.pick = false; return this.shareHl(r.id);
+      case 'pickcancel': this.pick = false; return this.draw();
       case 'review': return this.review(r);
       case 'delete': return this.del([r.id]);
-      case 'signin': return this.signIn();
       case 'copy': return this.copy('linkField');
       case 'copytalk': return this.copy('talkLink');
       case 'talk': return this.talk(r);
       case 'talkstop': return this.talkStop(r);
       case 'sharetalk': return this.shareTalk(r);
     }
-  },
-  showPicker(on) { this.picker = on; this.draw(); },
-  pickerClick(e) {
-    if (e.target.closest('[data-act="close"]')) return this.showPicker(false);
-    const b = e.target.closest('.pick-row'); if (b) this.setTemplate(+b.dataset.n);
   },
 
   // ---------------- commands ----------------
@@ -479,30 +416,24 @@ const Races = {
       const r = await f(url, { cache: 'no-store' }), t = await r.text();
       let j = null; try { j = JSON.parse(t); } catch (e) { j = { say: r.status === 409 ? this.notNow(c) : t.length < 200 ? t : '' }; }
       return { ok: r.ok, status: r.status, json: j || {} };
-    } catch (e) { return { ok: false, status: 0, json: { say: 'The dashboard is not answering. Try again in a moment.' } }; }
+    } catch (e) { return { ok: false, status: 0, json: { say: 'Not answering' } }; }
   },
 
-  // the session guard (W0-2) answers 409 in plain text: say what to do instead, for that key
-  notNow(c) {
-    if (c === 'raceshare') return 'Not while a session is on. Share it after the session.';
-    if (c === 'racewatch') return 'Not while a session is on. Watch it after the session.';
-    if (c === 'racetalk') return 'Not while a session is on. Talk over it after the session.';
-    if (c === 'racetrash' || c === 'raceempty' || c === 'racefree') return 'Not while a session is on. Delete it after the session.';
-    return 'Not while a session is on. Try again after the session.';
-  },
+  // the session guard (W0-2) answers 409 in plain text: in a few words, after the session
+  notNow() { return 'Not during a session'; },
 
   async del(ids) {
     ids = ids.filter(id => this.find(id)); if (!ids.length) return;
     // the cards leave at once; what irdash then lists decides (a race it could not move comes back)
     ids.forEach(id => this.deleting.add(id));
-    this.ticks.clear(); this.openId = ''; this.draw();
+    this.ticks.clear(); this.selecting = false; this.openId = ''; this.pick = false; this.draw();
     const r = await this.cmd('racetrash', ids.join('|'));
     ids.forEach(id => this.deleting.delete(id));
     if (DRY && r.ok) ids.forEach(id => this.goneDry.add(id));
     if (r.ok && r.json.batch) {
       this.showUndo(r.json.say || ('Deleted ' + plural(ids.length, 'race')), r.json.batch, ids);
       if (/not deleted/i.test(r.json.say || '')) this.toast(esc(r.json.say), true);
-    } else this.toast(esc(r.json.say || 'Could not delete that.'), true);
+    } else this.toast(esc(r.json.say || 'Not deleted'), true);
     if (!DRY) await this.load(); else this.draw();
   },
   async undo(batch) {
@@ -510,7 +441,7 @@ const Races = {
     this.hideUndo();
     const r = await this.cmd('raceundo', batch);
     if (r.ok) { ids.forEach(id => this.goneDry.delete(id)); this.toast(esc(r.json.say || 'Back again')); }
-    else this.toast(esc(r.json.say || 'Could not undo.'), true);
+    else this.toast(esc(r.json.say || 'Undo failed'), true);
     if (!DRY) await this.load(); else this.draw();
   },
 
@@ -523,21 +454,21 @@ const Races = {
       const r = await this.cmd('raceshare', ids.join('|'));
       if (r.json.signin) this.signinWanted = true;   // not signed in: nothing was cut; the banner's key comes first
       if (r.ok && !r.json.signin) {
-        // the card says "Waiting to share" at once; the next list from irdash carries the real state
+        // the card says WAITING at once; the next list from irdash carries the real state
         ids.forEach(id => { const x = this.find(id); if (x && canShare(x)) x.state = { kind: 'queued', pct: 0 }; });
-        this.ticks.clear();
+        this.ticks.clear(); this.selecting = false;
       }
       this.draw();
-      this.toast(esc(r.json.say || (r.ok ? 'Sharing ' + plural(ids.length, 'race') : 'Could not share that.')), !r.ok && !r.json.signin);
+      this.toast(esc(r.json.say || (r.ok ? 'Sharing ' + plural(ids.length, 'race') : 'Share failed')), !r.ok && !r.json.signin);
     } finally { this.sharing = false; }
   },
 
   async watch(id) {
     const r = await this.cmd('racewatch', id);
-    this.toast(r.ok ? 'Playing on the middle screen.' : esc(r.json.say || 'Could not play that one.'), !r.ok);
+    this.toast(r.ok ? 'Playing' : esc(r.json.say || 'Did not play'), !r.ok);
   },
 
-  // REVIEW: the Sessions page for now; the REVIEW door (wave 4) opens the drive from at=<startMs>
+  // REVIEW opens the REVIEW door at this race (at=<startMs>)
   review(r) { ctx.go('review', { at: r.startMs || 0 }); },
 
   // W1-6 TALK OVER IT: irdash plays the race on the middle screen and records the microphone; STOP ends it and mixes
@@ -545,35 +476,35 @@ const Races = {
     const was = r.talk;
     r.talk = { kind: 'preparing', sec: 0 }; this.draw();       // the bar at once; the next list from irdash carries the real state
     const a = await this.cmd('racetalk', r.id);
-    if (!a.ok) { r.talk = was; this.draw(); this.toast(esc(a.json.say || 'Could not start that.'), true); }
+    if (!a.ok) { r.talk = was; this.draw(); this.toast(esc(a.json.say || 'Did not start'), true); }
   },
   async talkStop(r) {
     const a = await this.cmd('racetalkstop', r.id);
     if (a.ok && talkOf(r).kind !== 'mixing') { r.talk = Object.assign({}, talkOf(r), { kind: talkOf(r).kind === 'preparing' ? 'none' : 'mixing' }); this.draw(); }
-    if (!a.ok) this.toast(esc(a.json.say || 'Could not stop it.'), true);
+    if (!a.ok) this.toast(esc(a.json.say || 'Did not stop'), true);
   },
   async shareTalk(r) {
     const a = await this.cmd('raceshare', r.id + ':c');
     if (a.json.signin) this.signinWanted = true;
     if (a.ok && !a.json.signin) { r.talk = Object.assign({}, talkOf(r), { yt: { kind: 'queued', pct: 0 } }); }
     this.draw();
-    this.toast(esc(a.json.say || (a.ok ? 'Sharing it with your commentary' : 'Could not share that.')), !a.ok && !a.json.signin);
+    this.toast(esc(a.json.say || (a.ok ? 'Sharing talk' : 'Share failed')), !a.ok && !a.json.signin);
   },
 
-  // W1-11: SHARE on the HIGHLIGHTS card: its own YouTube video (raceshare a=<id>:h); the full race is not touched
+  // W1-11: the highlights are their own YouTube video (raceshare a=<id>:h); the full race is not touched
   async shareHl(id) {
     const r = this.find(id); if (!r || !r.hl) return;
     const a = await this.cmd('raceshare', id + ':h');
     if (a.json.signin) this.signinWanted = true;
     if (a.ok && !a.json.signin) r.hl = Object.assign({}, r.hl, { state: { kind: 'queued', pct: 0 } });
     this.draw();
-    this.toast(esc(a.json.say || (a.ok ? 'Sharing the highlights' : 'Could not share that.')), !a.ok && !a.json.signin);
+    this.toast(esc(a.json.say || (a.ok ? 'Sharing highlights' : 'Share failed')), !a.ok && !a.json.signin);
   },
 
   copy(field) {
     const f = $(field || 'linkField'); if (!f) return;
     const done = () => this.toast('Link copied');
-    const pick = () => { f.focus(); f.select(); try { if (document.execCommand('copy')) return done(); } catch (e) { } this.toast('The link is selected: press Ctrl+C to copy it'); };
+    const pick = () => { f.focus(); f.select(); try { if (document.execCommand('copy')) return done(); } catch (e) { } this.toast('Link selected · Ctrl+C'); };
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(f.value).then(done, pick); else pick();
   },
 
@@ -581,27 +512,11 @@ const Races = {
     const r = await this.cmd('ytsignin');
     if (this.data && this.data.youtube && r.ok) this.data.youtube.signingIn = true;
     this.draw();
-    this.toast(esc(r.json.say || (r.ok ? 'Google sign-in opened in the browser' : 'Could not open the sign-in.')), !r.ok);
-  },
-  async togglePrivacy() {
-    const yt = this.youtube(), want = yt.privacy === 'public' ? 'private' : 'public';
-    const r = await this.cmd('ytprivacy', want);
-    if (r.ok && this.data) { this.data.youtube = Object.assign({}, yt, { privacy: want }); this.draw(); }
-    this.toast(esc(r.json.say || (want === 'public' ? 'New uploads are public' : 'New uploads are private')), !r.ok);
-  },
-  async setTemplate(n) {
-    const r = await this.cmd('yttemplate', String(n));
-    if (r.ok && this.data) this.data.youtube = Object.assign({}, this.youtube(), { template: n });
-    this.picker = false; this.draw();
-    this.toast(esc(r.json.say || 'Titles will look like this from now on'), !r.ok);
-  },
-  async emptyNow() {
-    const r = await this.cmd('raceempty');
-    this.toast(esc(r.json.say || (r.ok ? 'Emptying the trash' : 'Could not empty the trash.')), !r.ok);
+    this.toast(esc(r.json.say || (r.ok ? 'Sign-in opened' : 'Sign-in failed')), !r.ok);
   },
   async freeUp() {
     const r = await this.cmd('racefree');
-    this.toast(esc(r.json.say || (r.ok ? 'Space freed' : 'Nothing freed.')), !r.ok);
+    this.toast(esc(r.json.say || (r.ok ? 'Space freed' : 'Nothing freed')), !r.ok);
   },
 
   // ---------------- messages: the UNDO note keeps its own 8 s; other messages sit above it; none while driving ----------------
@@ -622,7 +537,7 @@ const Races = {
   },
   hideToast() { clearTimeout(this.toastTimer); if (root) $('rcToast').hidden = true; },
 };
-const FRESH = { data: null, failed: false, tab: 'races', lastTick: '', openId: '', picker: false, seenOnline: false, wasDriving: null, wasOffline: null,
+const FRESH = { data: null, failed: false, tab: 'races', lastTick: '', openId: '', selecting: false, pick: false, seenOnline: false, wasDriving: null, wasOffline: null,
   undoIds: null, signinWanted: false, sharing: false, loadedAt: 0 };
 window.Races = Races;                              // tests drive it (Races.load, Races.hideUndo)
 

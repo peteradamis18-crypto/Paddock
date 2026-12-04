@@ -149,3 +149,33 @@
   // a whole-number change: 18 -> +18, -7 -> −7; unknown -> –
   F.change = n => { const v = int(n); return isNaN(v) ? none : signed(v); };
 })(typeof window !== 'undefined' ? window : globalThis);
+
+// ---- 1000x polish, decision 12 (critique-pages 0.2, 0.3): one result line everywhere and short track names. Added by V2 (RACES)
+// because H2's copy was not on main yet; same shape as the critique: P8 /12 ▲4 3x iR +18.
+(function (root) {
+  const F = root.Fmt, none = F.none, MINUS = '−';
+  const int = x => (typeof x === 'number' && isFinite(x)) ? Math.round(x) : NaN;
+  // the result as parts, so each page colours them the same way: k = pos | of | up | down | same | inc | ir (cls up / down / '').
+  // r = { finish, field, start, inc, ir }; unknown parts are left out, an unknown place is "P–".
+  F.result = r => {
+    r = r || {};
+    const f = int(r.finish), n = int(r.field), s = int(r.start), inc = int(r.inc), ir = int(r.ir), out = [];
+    out.push({ k: 'pos', t: f > 0 ? 'P' + f : 'P' + none });
+    if (f > 0 && n > 0) out.push({ k: 'of', t: '/' + n });
+    if (f > 0 && s > 0) { const g = s - f; out.push(g > 0 ? { k: 'up', t: '▲' + g } : g < 0 ? { k: 'down', t: '▼' + (-g) } : { k: 'same', t: '=' }); }
+    if (r.inc != null && inc >= 0) out.push({ k: 'inc', t: inc + 'x' });
+    if (r.ir != null && !isNaN(ir)) out.push({ k: 'ir', cls: ir > 0 ? 'up' : ir < 0 ? 'down' : '', t: 'iR ' + (ir > 0 ? '+' + ir : ir < 0 ? MINUS + (-ir) : '±0') });
+    return out;
+  };
+  F.resultText = r => F.result(r).map(p => p.t).join(' ');
+  // the place words, never the whole name: Virginia International Raceway -> Virginia, Lime Rock Park -> Lime Rock, Road America stays
+  const LEAD = new Set('the circuit circuito autodromo autodrome de du des la le of'.split(' '));
+  const TAIL = new Set('international raceway speedway circuit circuito motorsport motorsports park race racing course track autodromo grand prix gp'.split(' '));
+  F.trackShort = name => {
+    const all = String(name == null ? '' : name).trim().split(/\s+/).filter(Boolean);
+    let a = 0, b = all.length;
+    while (a < b - 1 && LEAD.has(all[a].toLowerCase())) a++;
+    while (b - 1 > a && TAIL.has(all[b - 1].toLowerCase())) b--;
+    return all.slice(a, b).join(' ') || String(name == null ? '' : name);
+  };
+})(typeof window !== 'undefined' ? window : globalThis);
