@@ -27,6 +27,7 @@ const MARKUP =
     '<div class="sel" id="sel" hidden>' +
       '<span class="count" id="barCount"></span>' +
       '<button type="button" class="btn" id="selShared" hidden>All shared</button>' +
+      '<button type="button" class="btn" id="selNoLaps" hidden></button>' +
       '<button type="button" class="btn" id="barShare"></button>' +
       '<button type="button" class="btn danger" id="barDelete"></button>' +
       '<button type="button" class="btn" id="barCancel">Cancel</button>' +
@@ -76,6 +77,8 @@ function shareWhy(s) {
   return '';
 }
 const chipCls = c => 'status-chip' + (c === 'done' ? ' c-ok' : c === 'bad' ? ' c-bad' : c === 'ask' ? ' c-wait' : '');
+// MB as a size: one decimal GB from 1 GB up
+const sizeLabel = mb => mb >= 1024 ? (mb / 1024).toFixed(1) + ' GB' : Math.round(mb) + ' MB';
 const isShared = r => r.state && r.state.kind === 'shared';
 const busySharing = r => r.state && /^(queued|sharing|offline|signin)$/.test(r.state.kind);
 const canShare = r => !isShared(r) && !busySharing(r);
@@ -154,6 +157,7 @@ const Races = {
     $('grid').addEventListener('click', e => this.gridClick(e));
     $('selBtn').addEventListener('click', () => this.setSelecting(true));
     $('selShared').addEventListener('click', () => this.selectShared());
+    $('selNoLaps').addEventListener('click', () => this.selectNoLaps());
     $('barShare').addEventListener('click', () => this.share([...this.ticks]));
     $('barDelete').addEventListener('click', () => this.del([...this.ticks]));
     $('barCancel').addEventListener('click', () => this.setSelecting(false));
@@ -248,6 +252,8 @@ const Races = {
       const shareable = picked.filter(canShare).length;
       $('barCount').textContent = n ? n + ' picked' : 'Pick races';
       $('selShared').hidden = !this.shown().some(isShared);
+      const nl = this.noLaps(); $('selNoLaps').hidden = nl.length === 0;
+      if (nl.length) $('selNoLaps').textContent = 'No laps ' + nl.length + DOT + sizeLabel(nl.reduce((a, r) => a + (r.mb || 0), 0));
       $('barShare').textContent = 'Share ' + shareable; $('barShare').disabled = shareable === 0;
       $('barDelete').textContent = 'Delete ' + n; $('barDelete').disabled = n === 0;
     }
@@ -392,6 +398,14 @@ const Races = {
     this.draw();
   },
   selectShared() { this.ticks = new Set(this.shown().filter(isShared).map(r => r.id)); this.lastTick = ''; this.draw(); },
+  // recordings with no lap at all (not kept, not on YouTube): the space they hold is the reason; DELETE does the rest
+  noLaps() { return this.shown().filter(r => !r.laps && !r.kept && !isShared(r)); },
+  // a second press unticks exactly those
+  selectNoLaps() {
+    const ids = this.noLaps().map(r => r.id), all = ids.length > 0 && ids.every(id => this.ticks.has(id));
+    ids.forEach(id => { if (all) this.ticks.delete(id); else this.ticks.add(id); });
+    this.lastTick = ''; this.draw();
+  },
   clearTicks() { this.setSelecting(false); },
 
   openRace(id) { this.openId = id || ''; this.pick = false; if (!id) this.signinWanted = false; this.draw(); },

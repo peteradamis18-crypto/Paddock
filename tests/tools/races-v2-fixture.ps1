@@ -45,6 +45,9 @@ function Get-RacesStub {
   @"
 <script>
 window.__fx = $fx;
+// W12-A: three recordings with no lap (one kept) on top of the nine
+window.__addNoLaps = () => { const b = window.__fx.races.find(r => r.id === 'r5'); const mk = (id, kept, mb) => Object.assign({}, b, { id: id, laps: 0, counted: 0, best: 0, kept: kept, mb: mb, startMs: b.startMs - 1000, state: { kind: 'none' } });
+  window.__fx.races.push(mk('z1', false, 957), mk('z2', true, 300), mk('z3', false, 2400)); };
 window.__req = []; window.__rig = { online: true, driving: false }; window.__ls = {}; window.__trash = {};
 window.data = { __paddock: true, state: {}, seq: -1, telemetry() {}, reloadOnVersion() {}, get rig() { return window.__rig; }, get online() { return window.__rig.online; },
   on(n, f) { (window.__ls[n] = window.__ls[n] || []).push(f); return () => {}; },

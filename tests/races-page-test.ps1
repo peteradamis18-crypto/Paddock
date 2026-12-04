@@ -143,6 +143,7 @@ $run = @'
   click(document.querySelector('.rc')); // nothing
   click($('selShared')); await sleep(50);
   ok('4. ALL SHARED ticks exactly r1 and r7', [...document.querySelectorAll('.rc .card.on')].map(c => c.dataset.id).join(',') === 'r1,r7');
+  ok('4. NO LAPS chip is hidden when no recording lacks laps', !vis($('selNoLaps')));
   ok('4. nothing was sent while ticking', cmds().length === 0, cmds().join(' '));
   esc(); await sleep(50);
   ok('4. Esc leaves select mode: no ticks, the tabs are back', !document.querySelector('.rc .tick') && vis($('tabs')) && !vis($('sel')));
@@ -155,6 +156,21 @@ $run = @'
   Races.setTab('all'); await sleep(50);
   ok('4. a tab switch clears the ticks', !document.querySelector('.rc .card.on') && txt($('barCount')) === 'PICK RACES');
   Races.setTab('races'); click($('barCancel')); await sleep(50);
+
+  // W12-A: NO LAPS chip: z1 957 MB, z2 kept, z3 2400 MB, all with 0 laps
+  window.__addNoLaps(); await Races.load(); Races.setTab('all'); await sleep(50);   // zero-lap races sit under ALL (abandoned), so the chip ticks only what is on screen
+  click($('selBtn')); await sleep(50);
+  ok('4. NO LAPS 2 ' + DOT + ' 3.3 GB: the chip counts the two unkept zero-lap cards (the kept one is left out)', vis($('selNoLaps')) && txt($('selNoLaps')) === 'NO LAPS 2 ' + DOT + ' 3.3 GB', txt($('selNoLaps')));
+  ok('4. NO LAPS is an outline key like ALL SHARED', getComputedStyle($('selNoLaps')).backgroundColor !== GOLD && getComputedStyle($('selNoLaps')).textTransform === 'uppercase');
+  window.__req.length = 0;
+  click($('selNoLaps')); await sleep(50);
+  ok('4. NO LAPS ticks z1 and z3 only; DELETE 2 is enabled; nothing sent', [...document.querySelectorAll('.rc .card.on')].map(c => c.dataset.id).sort().join(',') === 'z1,z3' && !card('z2').classList.contains('on') && !$('barDelete').disabled && txt($('barDelete')) === 'DELETE 2' && cmds().length === 0, txt($('sel')));
+  click($('selNoLaps')); await sleep(50);
+  ok('4. NO LAPS pressed twice unticks them', !document.querySelector('.rc .card.on') && $('barDelete').disabled);
+  click(card('r1')); click($('selNoLaps')); click($('selNoLaps')); await sleep(50);
+  ok('4. the second press leaves other ticks alone', [...document.querySelectorAll('.rc .card.on')].map(c => c.dataset.id).join(',') === 'r1');
+  click($('barCancel')); await sleep(50);
+  window.__fx.races = window.__fx.races.filter(r => !/^z/.test(r.id)); await Races.load(); Races.setTab('races'); await sleep(50);
 
   // share, not signed in: nothing is cut, the banner asks for the sign-in
   window.__fx.youtube.signedIn = false; await Races.load();
@@ -417,6 +433,7 @@ $states = [ordered]@{
   'v2-races-lowdisk-after' = @($low, '')
   'races-list'      = @('', '')
   'races-field'     = @('', '')
+  'races-nolaps'    = @('window.__addNoLaps();', (& $at "c('.tab[data-tab=""all""]'); c('#selBtn'); c('#selNoLaps');"))
   'races-pq'        = @('', (& $at "c('.tab[data-tab=""pq""]');"))
   'races-empty'     = @('window.__fx.races = [];', '')
   'races-open-pick' = @('', (& $at "c('.card[data-id=""r5""]'); setTimeout(() => c('#open [data-act=""share""]'), 100);"))
