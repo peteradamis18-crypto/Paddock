@@ -1,6 +1,6 @@
 # drivepick-test.ps1 - offline, seconds (1000x H2, PLAN 7 decision 7): what DRIVE starts is decided in ONE place, irdash's MY DRIVE pick.
 #   1. the decision itself (dash\src\drivepick.cs through tests\drivepick-unit.cs): the next race's car within the hour when he owns it,
-#      else DRIVE AGAIN his last car and track; MY DRIVE's choice when he has no drives; none = START
+#      else DRIVE AGAIN: his AI RACE screen pick when he picked it after his newest drive began, else that newest drive; none = START
 #   2. the wiring, read from the source: irdash's mddrive runs the pick, /mydrive/pick and the state's mydrive.pick come from it, the deck's
 #      DRIVE key (irdeck smart) asks /mydrive/pick before it starts, HOME's button sends mddrive and draws state.mydrive.pick
 #   powershell -ExecutionPolicy Bypass -File tests\drivepick-test.ps1
@@ -36,6 +36,10 @@ Ok '2. mddrive (HOME''s button) runs Pick() and queues the choice and the start 
 Ok '2. the state push carries the pick (state.mydrive.pick) and GET /mydrive/pick answers from it' ($md -match '"pick\\":"\)\.Append\(PickJson\(\)\)' -and $ir -match 'path == "/mydrive/pick"\)[^\r\n]*MyDrive\.PickLine\(\)')
 Ok '2. the deck''s DRIVE key (irdeck smart, no session) asks irdash /mydrive/pick before it starts MY DRIVE' ($deck -match 'static int SmartGetIn\(\)[\s\S]{0,4000}DrivePickFromDash\(\)[\s\S]{0,1500}MdStart\(' -and $deck -match '"/mydrive/pick"')
 Ok '2. HOME never decides the car: it sends mddrive and draws state.mydrive.pick (no home.last, no mdpick)' ($homeJs.Contains("'mddrive'") -and $homeJs -match 'mydrive[^;\r\n]*\.pick' -and $homeJs -notmatch 'H\.home\.last|home && H\.home\.last' -and $homeJs -notmatch "'mdpick'")
+$mdDeck = [IO.File]::ReadAllText((Join-Path $root 'src\mydrive.cs'))
+Ok '2. his pick has a time: irdeck stamps pickedAt when the chosen car or track changes, unless DRIVE made the change (MdByDrive)' ($mdDeck -match 'if \(now != was && !MdByDrive\) st\["pickedAt"\]' -and $mdDeck -match '"--drive"')
+Ok '2. DRIVE''s own choices are marked --drive (irdash mddrive) or MdByDrive (irdeck smart), so they never count as his pick' ($md -match 'mydrive pick " \+ p\.Id \+ " --drive"' -and $md -match '" --drive", "start"\)' -and $deck -match 'MdByDrive = true;')
+Ok '2. the pick reads his pick time from state.ini (pickedAt) into the decision' ($md -match 'Sv\(st, "pickedAt"\)' -and $md -match 'DrivePick\.Decide\(NextRace\(\), rs, [^;]*pickedAt, DateTime\.UtcNow\)')
 
 "$pass passed, $fail failed."
 if ($fail -gt 0 -or $pass -eq 0) { exit 1 }

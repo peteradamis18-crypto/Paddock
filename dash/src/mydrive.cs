@@ -143,8 +143,9 @@ namespace IRDash
                             DrivePick.Result p = Pick();
                             if (p.Mode == "none") return false;
                             Func<string, string> q = delegate (string s) { return "\"" + (s ?? "").Replace("\"", "") + "\""; };
-                            if (p.Id.Length > 0) slow.Add("mydrive pick " + p.Id, "start");
-                            else slow.Add("mydrive set " + q(p.Car) + " " + q(p.Track) + " " + q(p.Layout), "start");
+                            // --drive: DRIVE's own choice, not his pick (irdeck keeps his pick time, so DRIVE AGAIN stays right)
+                            if (p.Id.Length > 0) slow.Add("mydrive pick " + p.Id + " --drive", "start");
+                            else slow.Add("mydrive set " + q(p.Car) + " " + q(p.Track) + " " + q(p.Layout) + " --drive", "start");
                             slow.Add("mydrive start --at " + DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture), "start");
                             Log.W("mydrive: DRIVE (" + p.Mode + ") " + p.Car + " at " + p.Track + (p.Layout.Length > 0 ? " (" + p.Layout + ")" : ""));
                             return true;
@@ -194,7 +195,9 @@ namespace IRDash
             List<DrivePick.Recent> rs = new List<DrivePick.Recent>();
             foreach (Combo c in Recents(200)) { DrivePick.Recent x = new DrivePick.Recent(); x.Car = c.Car; x.Track = c.Track; x.Id = c.Id; x.When = c.When; rs.Add(x); }
             Dictionary<string, string> st = State();
-            return DrivePick.Decide(NextRace(), rs, Sv(st, "car"), Sv(st, "track"), Sv(st, "layout"), DateTime.UtcNow);
+            long pa; long.TryParse(Sv(st, "pickedAt"), NumberStyles.Integer, CultureInfo.InvariantCulture, out pa);
+            DateTime pickedAt = pa > 0 ? new DateTime(pa, DateTimeKind.Utc) : DateTime.MinValue;    // none (old state.ini): his pick is not newer
+            return DrivePick.Decide(NextRace(), rs, Sv(st, "car"), Sv(st, "track"), Sv(st, "layout"), pickedAt, DateTime.UtcNow);
         }
         public static string PickLine() { try { return DrivePick.Line(Pick()); } catch (Exception ex) { Log.W("mydrive pick: " + ex.Message); return "none\t\t\t\t"; } }
         static string PickJson()

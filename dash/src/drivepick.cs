@@ -1,7 +1,8 @@
 // What DRIVE starts (PLAN 1000x section 7 decision 7, card H2): ONE decision for HOME's one button and the deck's DRIVE key.
 //   race  : his next race (the one HOME shows) is 60 minutes away or less and he owns its car and track (he has driven that car
 //           there: MY DRIVE's recents; or it is his series and irdash's owned list has both): practise that car at that track
-//   again : otherwise his last car and track (the newest of MY DRIVE's recents; none yet: MY DRIVE's choice)
+//   again : otherwise the car and track he picked on the AI RACE screen when he picked them after his newest drive began,
+//           else his last car and track (the newest of MY DRIVE's recents); no drives yet: his pick
 //   none  : nothing known; HOME then shows START (iRacing's own "Last settings" test drive)
 // Pure: no files, no irdash types, only OfficialCore's name rules, so tests\drivepick-test.ps1 compiles it on its own.
 // mydrive.cs feeds it (the schedule from Official.Json, the recents from the career cache) and runs what it says.
@@ -23,8 +24,9 @@ namespace IRDash
             public bool Is(string m) { return Mode == m; }
         }
 
-        // recents: newest first (as MY DRIVE keeps them). chosenCar/Track/Layout: MY DRIVE's choice (state.ini), may be empty.
-        public static Result Decide(Race next, List<Recent> recents, string chosenCar, string chosenTrack, string chosenLayout, DateTime nowUtc)
+        // recents: newest first (as MY DRIVE keeps them; When = when that drive began). chosenCar/Track/Layout: MY DRIVE's choice
+        // (state.ini), may be empty; chosenAtUtc: when he picked it (state.ini pickedAt; MinValue = not known, so not newer).
+        public static Result Decide(Race next, List<Recent> recents, string chosenCar, string chosenTrack, string chosenLayout, DateTime chosenAtUtc, DateTime nowUtc)
         {
             Result r = new Result();
             recents = recents ?? new List<Recent>();
@@ -44,15 +46,18 @@ namespace IRDash
                     return r;
                 }
             }
+            // his habit (USER-GUIDE, the DRIVE row): pick a car and track on the AI RACE screen, then DRIVE on MAIN. A pick made after his
+            // newest drive began is what DRIVE AGAIN starts; an older pick (or none) gives way to the newest drive.
+            bool chosen = (chosenCar ?? "").Length > 0 && (chosenTrack ?? "").Length > 0;
+            if (chosen && (recents.Count == 0 || chosenAtUtc > recents[0].When))
+            {
+                r.Mode = "again"; r.Car = chosenCar; r.Track = chosenTrack; r.Layout = chosenLayout ?? "";
+                return r;
+            }
             if (recents.Count > 0)
             {
                 Recent x = recents[0];
                 r.Mode = "again"; r.Car = x.Car; r.Track = x.Track; r.Id = x.Id;      // irdeck's "mydrive pick r..." finds its last layout
-                return r;
-            }
-            if ((chosenCar ?? "").Length > 0 && (chosenTrack ?? "").Length > 0)
-            {
-                r.Mode = "again"; r.Car = chosenCar; r.Track = chosenTrack; r.Layout = chosenLayout ?? "";
                 return r;
             }
             return r;

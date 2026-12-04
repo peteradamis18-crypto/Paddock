@@ -650,6 +650,7 @@ namespace IRDeck
             string[] pick = DrivePickFromDash();
             if (pick != null && (pick[0] == "race" || pick[0] == "again"))
             {
+                MdByDrive = true;                          // DRIVE's own choice is not his pick (it keeps his pick time as it was)
                 int prc = pick[1].Length > 0 ? MdPick(pick[1]) : 1;
                 if (prc != 0 && pick[2].Length > 0 && pick[3].Length > 0)
                 {
