@@ -1,4 +1,4 @@
-# deck-races-test.ps1 - the deck's RACES screen mirrors the library (W1-5): real pictures on the keys, tick, share and delete selected.
+﻿# deck-races-test.ps1 - the deck's RACES screen mirrors the library (W1-5): real pictures on the keys, tick, share and delete selected.
 # OFFLINE: the real add-on page (deck-intro\plugin.html) in headless Chrome with the pretend Stream Deck app (tests\deck-mock.js); every
 # irdash answer is a pretend one (the library list, the pictures, the command answers). Nothing reaches the real irdash (port 8199) or Stream Deck.
 #   1. pages: 1, 6, 13 and 40 races fill and shrink (D4: one key per race, twelve a page), newest first, RACES ONLY hides practice
