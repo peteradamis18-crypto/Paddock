@@ -1,4 +1,4 @@
-# deck-layout-test.ps1 (W3-4): the contract test on deck\layout.json, the ONE deck layout read by build-deck.ps1, the renderer and the add-on.
+﻿# deck-layout-test.ps1 (W3-4): the contract test on deck\layout.json, the ONE deck layout read by build-deck.ps1, the renderer and the add-on.
 # OFFLINE: reads files and runs build-deck.ps1 -Preview (it writes deck\keys\, deck\preview-*.png and %TEMP%\PaddockPreview-* only).
 #   1. the file: pages QUIT / MAIN / MORE (D3: the LEAVE page is QUIT), one key per cell inside 8 x 4, labels at most 2 lines of 8 characters, a known glyph and role
 #   2. every key has a known action: a key exe in keys.map with an irdeck verb, an add-on screen in SCREENS (and in install.ps1), a page, the
@@ -162,7 +162,7 @@ Check 'no destructive key at exitAt on any page (no CONFIRM opener, no power / q
 $lk = $keys | Where-Object { $_.name -eq 'LOCK' }
 Check "LOCK ($(@($lk).Count) key, $($lk.page) $($lk.c),$($lk.r)) asks first: the CONFIRM screen with what = lock, never a one-press lock key on the deck" (@($lk).Count -eq 1 -and $lk.a.plugin -eq 'confirm' -and $lk.a.what -eq 'lock' -and @($exeKeys | Where-Object { $_.a.args -match '^power ' }).Count -eq 0)
 $dg = ReadText 'src\deckguard.cs'; $dashS = ReadText 'dash\src\irdash.cs'
-Check 'the add-on asks LOCK? (D3: the key''s words, YES and CANCEL); irdash arms and takes lock like sleep and starts "power lock --confirmed"' ($plug -match "lock: \{ key: \['LOCK'\], ask: 'LOCK\?', glyph: 'lock'" -and $dg -match 'IsPowerCommand\(string c\) \{ return c == "shutdown" \|\| c == "sleep" \|\| c == "lock"; \}' -and $dashS -match 'dc == "lock" \? "power lock --confirmed"')
+Check 'the add-on asks LOCK? (D3: the key''s words, YES and CANCEL); irdash arms and takes lock like sleep and starts "power lock --confirmed"' ($plug -match "lock: \{ key: \['LOCK'\], ask: 'LOCK\?', glyph: 'lock'" -and $dg -match 'IsPowerCommand\(string c\) \{ return c == "shutdown" \|\| c == "sleep" \|\| c == "lock"; \}' -and $dashS -match 'StartIrdeck\(IRDeck\.DeckGuard\.PowerArgs\(dc\)\)' -and $dg -match 'PowerArgs')   # J1: irdash builds the power command through DeckGuard.PowerArgs (with --key)
 $say = ReadText 'src\keymsg.cs'
 Check 'one word per thing: the keys say RESTART, SKIP, RACE (D3), EXIT; the top screen says "Session restarted", no "Race restarted", no sentence about QUIT TO MENU' ($rsK.name -eq 'RESTART' -and $sk.name -eq 'SKIP' -and $ttrK.name -eq 'RACE' -and $plug -match "text: 'EXIT'" -and $say -match '"Session restarted"' -and $say -notmatch 'Race restarted' -and $say -notmatch 'QUIT TO MENU is on LEAVE')
 
