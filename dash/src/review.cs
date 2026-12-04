@@ -29,7 +29,7 @@ namespace IRDash
 
     static class Review
     {
-        public const int Version = 5;                        // a cache written by another version is built again (5: ahead and incidents on the race, W11-C; 4: hit / of on race corners, rows under 0.020 s dropped, W10-C; 3: gaps and pits by lap, W9-B; 2: thousandths, structured card fields, W2)
+        public const int Version = 6;                        // a cache written by another version is built again (6: bestRank on the race, W12-B; 5: ahead and incidents on the race, W11-C; 4: hit / of on race corners, rows under 0.020 s dropped, W10-C; 3: gaps and pits by lap, W9-B; 2: thousandths, structured card fields, W2)
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
         public static string Dir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, @"data\review");     // tests set their own
         public const string WorkingSay = "Reading your laps…";
@@ -1072,6 +1072,8 @@ namespace IRDash
                     ahead[n - 1] = double.IsNaN(mine) || double.IsNaN(near) ? double.NaN : mine - near;
                 }
                 story["aheadByLap"] = ahead;
+                string br = BestRank(d);
+                if (br != null) story["bestRank"] = br;
             }
             List<Dictionary<string, object>> corners = new List<Dictionary<string, object>>();
             if (d != null)
@@ -1084,13 +1086,33 @@ namespace IRDash
             if (inc != null) story["incidentList"] = inc;
         }
 
-        // The race record of /api/review (v 5), as the page reads it. Every array runs per lap of the chart from lap 1; null = not known.
+        // W12-B: his best lap's place among the cars of his class, from the field log's result best laps (rb, the sim's own
+        // results). rank = 1 + the cars strictly quicker; of = the cars of his class that set a best lap; fastest = the quickest.
+        // null when the log has no car for him or he set no best lap. As JSON, ready for AppendRace.
+        internal static string BestRank(RfData d)
+        {
+            RfCar me = d != null && d.Me >= 0 ? d.Car(d.Me) : null;
+            if (me == null || me.ResBest <= 0) return null;
+            int rank = 1, of = 0; double fastest = me.ResBest;
+            foreach (RfCar c in d.Cars)
+            {
+                if (c.Cls != me.Cls || c.ResBest <= 0) continue;
+                of++;
+                if (c.Idx != me.Idx && c.ResBest < me.ResBest) rank++;
+                if (c.ResBest < fastest) fastest = c.ResBest;
+            }
+            return "{\"rank\":" + rank.ToString(Inv) + ",\"of\":" + of.ToString(Inv) + ",\"fastest\":" + F(fastest, "0.000") + "}";
+        }
+
+        // The race record of /api/review (v 6), as the page reads it. Every array runs per lap of the chart from lap 1; null = not known.
         //   positions [int]      his place at each line crossing (the field log's rank in his class)
         //   gaps [s]             to the class leader at his crossing, thousandths
         //   ahead [s] | null     W11-C: to the car directly ahead in his class at his crossing; null (the key) when no field log
         //   pits [lap]           the laps he pitted
         //   incidents [{lap, corner}] | null   W11-C: the recorder's incidents (lap 0 = before lap 1 or in a hole of the video);
         //                        null when no verified recording; the page draws one tick per lap that has any
+        //   bestRank {rank, of, fastest} | null   W12-B: his best lap's place in his class (BEST 58.571 · P10 OF 20) and the
+        //                        class's quickest best lap (FASTEST 58.085); null when no field log or no best lap of his
         //   pace {mine, field, cars}           his and the field's median racing lap, the class size
         //   corners [{n, label, name, lost, hit, of, clip}]   TIME LOST, at most 3, none under RaceRowMin; hit OF of clean laps
         //   cleanAir  a card or null
@@ -1137,6 +1159,7 @@ namespace IRDash
                 for (int i = 0; i < inc.Count; i++) { if (i > 0) sb.Append(','); sb.Append("{\"lap\":").Append(inc[i].Key).Append(",\"corner\":").Append(Json_.S(inc[i].Value)).Append('}'); }
                 sb.Append(']');
             }
+            sb.Append(",\"bestRank\":").Append(story.ContainsKey("bestRank") ? (string)story["bestRank"] : "null");
             Dictionary<string, object> pace = story.ContainsKey("pace") ? story["pace"] as Dictionary<string, object> : null;
             Func<string, string> pv = delegate (string k) { object o; return pace != null && pace.TryGetValue(k, out o) && o != null ? Convert.ToString(o, Inv) : "null"; };
             sb.Append(",\"pace\":{\"mine\":").Append(pv("hisMedian")).Append(",\"field\":").Append(pv("classMedian")).Append(",\"cars\":").Append(pv("n")).Append('}');

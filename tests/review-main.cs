@@ -135,6 +135,7 @@ namespace IRDash
                 for (int idx = 0; idx < 19; idx++)
                 {
                     RfCar c = new RfCar(); c.Idx = idx; c.Me = idx == 3; c.Cls = "4083"; c.ClsName = "GR86"; c.IR = 1500 + idx * 20; c.Num = (idx + 10).ToString(Inv); c.Name = "Driver " + idx;
+                    c.ResBest = 90 + idx * 0.1;                                    // W12-B: the sim's best laps: idx 0-2 quicker than him (idx 3), P4 OF 19
                     int rank = c.Me ? 0 : ++other;
                     for (int n = 1; n <= maxLap; n++)
                     {
@@ -192,7 +193,8 @@ namespace IRDash
                 }
                 Ok("3. W10-C every TIME LOST row carries hit and of (0 <= hit <= of, of >= 1) and none is under 0.020 s", ho, Short(new JavaScriptSerializer().Serialize(rcs)));
                 Ok("3. W10-C a row and a card about the same corner say the same n OF m", cardsAgree, Short(new JavaScriptSerializer().Serialize(G(r13, "cards"))));
-                Ok("3. W11-C the answer is layout v 5 (old caches without ahead / incidents are built again)", I(G(r13, "v")) == 5 && Review.Version == 5, S(G(r13, "v")));
+                Ok("3. W12-B the answer is layout v 6 (old caches without bestRank are built again)", I(G(r13, "v")) == 6 && Review.Version == 6, S(G(r13, "v")));
+                Ok("3. W12-B bestRank from the same field log: P4 OF 19, FASTEST 90.000", I(G(G(race, "bestRank"), "rank")) == 4 && I(G(G(race, "bestRank"), "of")) == 19 && j13.Contains("\"bestRank\":{\"rank\":4,\"of\":19,\"fastest\":90.000}"), new JavaScriptSerializer().Serialize(G(race, "bestRank")));
                 // W11-C: the gap to the car directly ahead at his crossing, from the same field log (made up: 0.5 s behind it in the
                 // first half, 2.5 s after), one per lap
                 object[] ah = A(G(race, "ahead")); bool ahOk = ah.Length == maxLap;
@@ -215,6 +217,17 @@ namespace IRDash
                 Cards("3", r13, I(G(s13, "clean")) >= 3);
                 Console.WriteLine("info 13nov clean " + S(G(s13, "clean")) + " best " + new JavaScriptSerializer().Serialize(G(s13, "best")) + " cleanAir " + (air == null ? "none" : S(G(air, "sample"))));
             }
+
+            // ---------------------------------------------------------------- 3b. W12-B the best-lap rank on the real field file shape
+            Console.WriteLine("section 3b. the best-lap rank (the Lime Rock 3 Dec field log, names taken out)");
+            string flr = Path.Combine(root, @"tests\fixtures\review\field-limerock.json");
+            RfData lr = File.Exists(flr) ? RfData.FromJson(File.ReadAllText(flr)) : null;
+            Ok("3b. the Lime Rock field log reads: 20 cars, his index 0", lr != null && lr.Cars.Count == 20 && lr.Me == 0, lr == null ? "no file" : lr.Cars.Count + " cars, me " + lr.Me);
+            Dictionary<string, object> brk = Obj(Analysis.BestRank(lr));
+            Ok("3b. his best 58.571 is P10 OF 20; the class's fastest 58.085", I(G(brk, "rank")) == 10 && I(G(brk, "of")) == 20 && Math.Abs(D(G(brk, "fastest")) - 58.085) < 0.0005 && Analysis.BestRank(lr).Contains("\"fastest\":58.085"), Analysis.BestRank(lr));
+            if (lr != null) { lr.Car(lr.Me).ResBest = -1; }
+            Ok("3b. no best lap of his: no rank (null)", lr != null && Analysis.BestRank(lr) == null);
+            Ok("3b. no field log: no rank (null)", Analysis.BestRank(null) == null);
 
             // ---------------------------------------------------------------- 2. few laps and no full lap
             Console.WriteLine("section 2. a 2-lap session, a session with no full lap");
