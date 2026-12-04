@@ -47,6 +47,9 @@ the official F1 companion could be read (search returned nothing usable). Rules 
     community practice, no official Companion standard]. Ours: **gold** = chosen / on / the likely next press; **green** = starts something;
     **red** = ends something or stops; **amber** = wait or warning; **grey** = setting; **white-on-black** = plain. Never use gold for a
     warning. [ours + convention]
+    **D6 (2026-12-04, findings-pass-4 item 7): green fill = starts a session, and nothing else.** On the deck pages only MAIN's AI RACE,
+    OFFICIAL, FRIENDS and RACE are green. An add-on screen's action key is its ONE gold primary (AI RACE's START, REVIEW's SHOW, RACES'
+    SHARE); keys that show or play something (WATCH) and LOCK are grey. tests\deck-render-test.ps1 counts the fills per screen.
 12. **Live state gets a dot, not a word.** Top-right 10 px dot: green ok, amber look at it, red broken, grey unknown (RIG, AC) [code]. Words
     on a key are for the thing, not the state. Numbers allowed as a note line (AC: "74°F"; OVERLAYS: "3").
 13. **A key that cannot do its job right now looks dead, not hidden.** Dim fill + dim glyph, and a press still answers (beep + a red line on

@@ -86,6 +86,7 @@ try {
   $r = Reg 'Sound' 5 0; Check "D5 (item 14): one key, SOUND over SPEAKERS or HEADSET, no device name ($($r.t) / $($r.s), $($r.w) key)" ($r.t -eq 'SOUND' -and $r.s -eq 'SPEAKERS' -and $r.w -eq 1 -and $null -eq (Reg 'Sound' 6 0) -and (Invoke-DeckJs $page "sndOut('Headphones (Arctis Nova 7P)')") -eq 'HEADSET')
   $r = Reg 'Sound' 5 2; Check 'D5: no WINDOWS DEFAULT key (dimmed jargon); Windows is never changed' ($null -eq $r)
   $r1 = Reg 'Sound' 5 1; $r2 = Reg 'Sound' 6 1; $r3 = Reg 'Sound' 7 1; Check 'presets RACE / CRUISE / NIGHT, none gold when the levels match none' ($r1.t -eq 'RACE' -and $r1.g -eq 'race' -and $r2.t -eq 'CRUISE' -and $r3.t -eq 'NIGHT' -and $r3.g -eq 'night' -and $r1.st -eq '' -and $r2.st -eq '' -and $r3.st -eq '')
+  Check "D6 (findings-pass-4 item 14): NIGHT over QUIET (one word, not ALL LOWER): $($r3.t) / $($r3.s)" ($r3.s -eq 'QUIET' -and -not ((Invoke-DeckJs $page "JSON.stringify(SND_PRESETS)") -match 'ALL LOWER'))
   $acts = (Invoke-DeckJs $page "Array.from(new Set(Sound.regions.map(r => r.act).filter(Boolean))).sort().join(',')")
   Check 'nothing of Windows is changed: the only things this screen can send are a level step, a mute and a preset (and EXIT)' ($acts -eq 'exit,sndmute,sndpreset,sndvol')
   Req 0 1 'c=sndvol&a=sim%3A%2B10' 'GAME +'
