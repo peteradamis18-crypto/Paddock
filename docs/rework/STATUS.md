@@ -246,3 +246,15 @@ explorer.exe at 20:04:16, so the deck was down about 12 s; Peter started iRacing
 PLAN section 5 now forbids every PC-acting command from a builder and requires PADDOCK_TEST=1 in runners; J1 adds the code
 guard (irdeck's power, sleep, lock and app-restart commands act only from the live checkout and never under PADDOCK_TEST) with
 a test before it merges. Peter must hear this from the lead, not from a log.
+
+20:20-20:55 H2 merged (75c2471: drivepick.cs decides what DRIVE starts in one place, for HOME's button and the deck key; the
+countdown hero; MY RACES rows open REVIEW; CLOSE gone; Fmt.result / trackShort; design-lint scope and gold rules) and D2 merged
+(1e5b8ba: the Friends, Performance, workbench and all-the-data frames on design.css, theme.css and the four dead v2 pages with 32
+files gone, design-lint over v2). Main's tests after H2 (guard stubbed, Peter racing): format 45/0, timefmt 20/0, drivepick 27/0,
+home 265/0, races-page 123/1 and design-lint 68/1 (two expectations from the merge, fixed in f974173), shell 110/1 (the REVIEW
+clip line, flaky under load since D2's run too; rerun owed). J1 reported done (20:35) with the 20:04 incident, then the guard
+(cf458f6: power, sleep, lock, Stream Deck kill, app starts and HOME act only from the live checkout and never under
+PADDOCK_TEST; deckpower 31/0); W2 reported done (20:52: review-card 188/0, review engine 94/0, design-lint 69/0, copy-lint-offtrack
+54/0; review.cs now sends structured fields and its cache version is 2). Neither is merged yet: J1 waits for the running batch;
+W2's page needs the new irdash fields, so its merge lands together with the irdash deploy the moment the sim is off (the HOME page
+already live asks the running irdash for /mydrive/pick it does not have yet: the button degrades to FAILED · RETRY until then).
