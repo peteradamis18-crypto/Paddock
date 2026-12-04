@@ -1,28 +1,32 @@
-/* RIG (W5-1, docs/rework/PLAN.md 4.5): a car's single warning line, not a console. One screen in the shell:
-     1. the ready line: "Rig ready" (gold) or ONE label for the first fault ("Flag lights · not running", order in DRIVE) with FIX
-        (the Doctor's own fix, /api/doctor/run?quiet=1); "Checking the rig…" while the Doctor runs (its part says running)
-     2. seven rows: iRacing (closed is never a fault), Stream Deck, Spotter, Overlays, and (G1) Flag lights, Wheel, ButtKicker
-        (the "health" part = /health's apps)
-        and, small under them, last night's self-check (the "nightly" part, W5-4; nothing when it is absent)
-     3. LAST RACE in three numbers from /perf: average fps, the worst second with its lap and place, the verdict sentence ONCE
-     4. QUIET PC (the "quiet" part, W5-2), 5. the AC (the "ac" part, the deck's same /api/do?c=ac* presses),
-     6. two switches: START-UP SOUND and MIC (the "settings" part, dash/src/rigpage.cs), 7. MORE: the old Performance page in the frame
-   A page module for the shell (W3-1): mount(el, ctx), unmount(). Every part comes through ctx.data.on('state'); /perf is asked once at
-   mount, again when irdash says its list changed (onList('perf')) and when Paddock is back. Nothing on a timer, nothing polled.
+/* RIG (W5-1, G2 finesse: docs/rework/1000x/polish/critique-pages.md section 4). A car's warning line and its switches, not a console.
+   Three looks, each with one meaning (the control model, decision 9):
+     STATUS  label + value (+ a dot), never pressable: the apps, the night check, the AC's mode and fan, the room, LAST RACE, DISK
+     SWITCH  one connected pill, pick one of two; the current segment is filled in ink: POWER, AUTO-COOL, START-UP SOUND, YOUTUBE
+     ACTION  an outlined button that does something once: the presets, NEXT MIC, EMPTY TRASH, TITLES, PC DETAIL; the stepper is an
+             action pair around a status ([−] 72°F [+]). Gold only for FIX when something is wrong (the page's one primary).
+   Layout (1920 x 992 under the header): the ready band (dot + RIG READY, or the first fault in red + gold FIX); left column: the seven
+   apps as a compact 2 x 4 list (fine rows show no word), NIGHT CHECK, QUIET PC (only when set up), LAST RACE with PC DETAIL; right
+   column, one row of 88 px each with a 240 px label: AC, POWER, TARGET, AUTO-COOL, PRESET, START-UP SOUND, MIC, DISK, YOUTUBE.
+   DISK and YOUTUBE moved here from RACES (decision 8): the same /api/library facts and the same /api/do presses RACES used
+   (raceempty, ytprivacy, yttemplate). EMPTY TRASH cannot be undone, so it asks once with a differently named key (EMPTY 6 GB · CANCEL).
+   A page module for the shell (W3-1): mount(el, ctx), unmount(). Every part comes through ctx.data.on('state'); /perf and /api/library
+   are asked at mount and again only when irdash says their list changed (onList 'perf' / 'races') or after a press here. No timers.
    Offline (data.online false): what is on screen greys and nothing is pressed or asked. */
 import { hostFrame } from '../lib/host.js';
 
 const DOT = ' · ';
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const num = x => typeof x === 'number' && isFinite(x);
-// the deck's AC screen order (deck-intro/plugin.html ACMODES / ACFANS): one press = the next one
+const up = s => String(s == null ? '' : s).toUpperCase();
+// the deck's AC screen order (deck-intro/plugin.html ACMODES / ACFANS); the page shows them, the deck's AC screen cycles them
 const MODES = [[2, 'cool', 'Cool'], [1, 'auto', 'Auto'], [3, 'dry', 'Dry'], [5, 'fan', 'Fan only'], [4, 'heat', 'Heat']];
 const FANS = [[40, 'low', 'Low'], [60, 'medium', 'Medium'], [80, 'high', 'High'], [102, 'auto', 'Auto']];
 
 // ---------------------------------------------------------------- pure helpers (the test imports them)
 const app = (h, id) => ((h && h.apps) || []).find(a => a.id === id) || null;
 
-// the four rows: { id, name, dot: ok|bad|off|amber, word }
+// the seven rows: { id, name, dot: ok|bad|off|amber, word } (word in irdash's lower case; the page shows it in caps, and only when
+// the row is not fine)
 export function rows(h) {
   const out = [];
   const ui = app(h, 'ui'), sim = app(h, 'sim');
@@ -31,10 +35,10 @@ export function rows(h) {
     : ss === 'starting' || ss === 'loading' ? { id: 'iracing', name: 'iRacing', dot: 'ok', word: 'starting' }
     : ss === 'stuck' ? { id: 'iracing', name: 'iRacing', dot: 'amber', word: 'stuck loading' }
     : ui && ui.state === 'ok' ? { id: 'iracing', name: 'iRacing', dot: 'ok', word: 'open' }
-    : { id: 'iracing', name: 'iRacing', dot: 'off', word: h ? 'closed' : '—' });
+    : { id: 'iracing', name: 'iRacing', dot: 'off', word: h ? 'closed' : '–' });
   const one = (id, key, name, on, off) => {
     const a = app(h, key);
-    if (!h) return { id, name, dot: 'off', word: '—' };
+    if (!h) return { id, name, dot: 'off', word: '–' };
     if (!a) return { id, name, dot: 'off', word: 'not installed' };
     return a.state === 'ok' ? { id, name, dot: 'ok', word: on } : { id, name, dot: 'bad', word: off };
   };
@@ -53,18 +57,42 @@ export function rows(h) {
   out.push(dev('bk', 'bk', 'ButtKicker'));
   return out;
 }
+// the word a row shows: none when it is fine (a green dot says it), "NOT INSTALLED" grey, a fault in caps
+export const rowWord = r => r.dot === 'ok' || (r.id === 'iracing' && r.dot === 'off') || r.word === '–' ? '' : up(r.word);
 
-// the ready line: { kind: ready|fault|checking|wait, text, id, fix }; labels, not sentences: "Stream Deck · not running".
-// "Rig ready" only when every row that matters for driving is up; the first fault wins (deck, spotter, overlays, flags, wheel,
-// ButtKicker). A wrong flag profile has no FIX: the Doctor never changes SimHub's settings (Peter picks it in SimHub).
+// the ready band: { kind: ready|fault|checking|wait, text, id, fix, more }; labels, not sentences: "STREAM DECK OFF".
+// "RIG READY" only when every row that matters for driving is up; the first fault wins (deck, spotter, overlays, flags, wheel,
+// ButtKicker), "+1" when there is another. A wrong flag profile has no FIX: the Doctor never changes SimHub's settings.
 const DRIVE = ['deck', 'spotter', 'overlays', 'flags', 'wheel', 'bk'];
 export function ready(h, doctor) {
-  if (doctor && doctor.running) return { kind: 'checking', text: 'Checking the rig…' };
-  if (!h || !h.apps) return { kind: 'wait', text: 'Looking at the rig…' };
-  const all = rows(h), bad = DRIVE.map(id => all.find(r => r.id === id)).find(r => r && r.dot === 'bad');
-  if (!bad) return { kind: 'ready', text: 'Rig ready' };
-  const a = app(h, bad.id === 'flags' ? 'simhub' : bad.id);
-  return { kind: 'fault', text: bad.name + DOT + bad.word, id: bad.id, fix: !(a && a.state === 'profile') };
+  if (doctor && doctor.running) return { kind: 'checking', text: 'CHECKING' };
+  if (!h || !h.apps) return { kind: 'wait', text: 'READING' };
+  const all = rows(h), bad = DRIVE.map(id => all.find(r => r.id === id)).filter(r => r && r.dot === 'bad');
+  if (!bad.length) return { kind: 'ready', text: 'RIG READY' };
+  const b = bad[0], a = app(h, b.id === 'flags' ? 'simhub' : b.id === 'spotter' ? 'cc' : b.id);
+  const word = b.word === 'not running' ? 'OFF' : up(b.word);
+  return { kind: 'fault', text: up(b.name) + ' ' + word, id: b.id, fix: !(a && a.state === 'profile'), more: bad.length - 1 };
+}
+
+// the night check (nightlyrules.cs: {at, time, ok, found, fixed, names, skipped, failed}): { value, tone, names } or null.
+// An older irdash sends only {at, text, ok}: the same fields are read from its line.
+export function night(n) {
+  if (!n || !(n.at || n.text || n.time)) return null;
+  const t = n.time || (/T(\d\d:\d\d)/.exec(n.at || '') || [])[1] || '';
+  let found = n.found, fixed = n.fixed, names = n.names, skipped = n.skipped, failed = n.failed;
+  if (!num(found)) {
+    const body = String(n.text || '').replace(/^Rig check(\s+\d\d:\d\d)?:\s*/, ''), m = /^(\d+) things?:\s*(.*)$/.exec(body);
+    found = m ? +m[1] : 0; fixed = 0; names = m ? m[2].split(',').map(s => s.trim()).filter(Boolean) : [];
+    skipped = /^skipped/.test(body); failed = /^did not finish/.test(body);
+  }
+  const at = t ? t + DOT : '';
+  if (n.ok) return { value: at + 'OK', tone: 'ok', names: '' };
+  if (skipped) return { value: at + 'SKIPPED', tone: 'off', names: '' };
+  if (failed) return { value: at + 'NOT DONE', tone: 'bad', names: '' };
+  const nm = (names || []).slice(0, 3).map(up).join(DOT);
+  if (found > 0 && fixed >= found) return { value: at + found + ' FIXED', tone: 'amber', names: nm };
+  if (found > 0) return { value: at + found + ' FOUND', tone: 'bad', names: nm };
+  return { value: at + 'NOT OK', tone: 'bad', names: '' };
 }
 
 // where on the lap a fraction is, in the black box's words (blackbox.cs Place, without the corner list)
@@ -73,113 +101,136 @@ export function place(pct) {
   if (pct >= 0.97 || pct <= 0.03) return 'start/finish';
   return Math.round(pct * 100) + ' % round the lap';
 }
-function span(p) {
-  // Peter 2026-11-14: "20–32 % round the lap" under the worst second meant nothing to him. Without a freeze the place stays unsaid
-  // unless it is the start/finish straight (a word he knows); the number is what matters.
-  if (!p || !num(p.from) || !num(p.to)) return '';
-  if (p.from >= 0.97 || p.to <= 0.03) return 'start/finish';
-  return '';
-}
-// the worst second: { fps: '23.7 fps', where: 'lap 9, start/finish' } (the freeze's lap and place, else the slowest place)
-export function worst(l) {
-  if (!l || !num(l.worst)) return null;
-  const fps = l.worst.toFixed(1) + ' fps';
-  const f = l.freeze;
-  if (f && num(f.lap)) { const p = place(f.pct); return { fps, where: 'lap ' + Math.round(f.lap) + (p ? ', ' + p : '') }; }
-  const slow = (l.places || []).filter(p => num(p.min)).sort((a, b) => a.min - b.min)[0];
-  return { fps, where: slow ? span(slow) : '' };
-}
-// the verdict as labels and numbers (PLAN 10.10, W5-6: no sentence on his screens), from /perf's own fields, not its sentence:
-// a freeze -> "FROZE 4 s · lap 9 · start/finish · 23.7 fps" (+ "Likely: Coach Dave Delta" when the black box named a cause);
-// else "SMOOTH · GPU 50 % · CPU 37 %" and its kin. { head, cause } or null
+// the verdict as labels and numbers (no sentence): { word, tone, detail, cause } or null
+//   a freeze  -> FROZE 4 S (loss) · LAP 9 · START/FINISH (+ LIKELY: COACH DAVE DELTA when the black box named a cause)
+//   else      -> SMOOTH (gain) / NEAR LIMIT, GPU LIMIT, CPU LIMIT, HELD LIMIT (amber) · GPU 50%  CPU 37%
 export function verdict(l) {
   if (!l) return null;
-  const pc = (w, x) => num(x) ? w + ' ' + Math.round(x) + ' %' : '';
+  const pc = (w, x) => num(x) ? w + ' ' + Math.round(x) + '%' : '';
   const f = l.freeze;
   if (f && num(f.secs) && f.secs > 0) {
     const p = place(f.pct);
-    const head = ['FROZE ' + Math.max(1, Math.round(f.secs)) + ' s', num(f.lap) ? 'lap ' + Math.round(f.lap) : '', p, num(l.worst) ? l.worst.toFixed(1) + ' fps' : ''].filter(Boolean).join(DOT);
+    const detail = [num(f.lap) ? 'LAP ' + Math.round(f.lap) : '', p === 'start/finish' ? 'START/FINISH' : ''].filter(Boolean).join(DOT);
     // blackbox.cs Sentence ends "Likely cause: Coach Dave Delta (3× its usual CPU)." -> the name only
     const m = /Likely cause:\s*([^(.]+)/.exec(l.text || '');
-    return { head, cause: m ? 'Likely: ' + m[1].trim().replace(/^the /, '') : '' };
+    return { word: 'FROZE ' + Math.max(1, Math.round(f.secs)) + ' S', tone: 'bad', detail, cause: m ? 'LIKELY: ' + up(m[1].trim().replace(/^the /, '')) : '' };
   }
   const v = l.verdict, both = num(l.gpu) && num(l.cpu);
   const word = v === 'held' ? 'HELD LIMIT' : v === 'gpu' ? 'GPU LIMIT' : v === 'cpu' ? 'CPU LIMIT'
     : both ? (l.gpu < 70 && l.cpu < 70 ? 'SMOOTH' : 'NEAR LIMIT') : v === 'smooth' || /smooth/i.test(l.text || '') ? 'SMOOTH' : '';
   if (!word) return null;
-  const head = [word, v === 'cpu' ? '' : pc('GPU', l.gpu), v === 'gpu' ? '' : pc('CPU', l.cpu), num(l.dip) && l.dip >= 10 ? pc('dips', l.dip) : ''].filter(Boolean).join(DOT);
-  return { head, cause: '' };
+  const detail = [v === 'cpu' ? '' : pc('GPU', l.gpu), v === 'gpu' ? '' : pc('CPU', l.cpu), num(l.dip) && l.dip >= 10 ? pc('DIPS', l.dip) : ''].filter(Boolean).join('  ');
+  return { word, tone: word === 'SMOOTH' ? 'ok' : 'amber', detail, cause: '' };
 }
-// LAST RACE: { kind: wait|none|processing|race, ... }
+// short track names: the shared one when format.js has it (H2), else the long filler words dropped ("Virginia International Raceway" -> "Virginia")
+const FILL = new Set('circuit circuito raceway international speedway motorsport motorsports park autodromo autodrome'.split(' '));
+export function trackShort(name) {
+  const F = typeof window !== 'undefined' && window.Fmt;
+  if (F && typeof F.trackShort === 'function') { try { const s = F.trackShort(name); if (s) return s; } catch (e) { } }
+  const w = String(name || '').split(/\s+/).filter(x => x && !FILL.has(x.toLowerCase()));
+  return w.length ? w.join(' ') : String(name || '');
+}
+// LAST RACE: { kind: wait|none|processing|race, where, avg, low, verdict }
 export function lastRace(perf) {
   if (!perf) return { kind: 'wait' };
   if (perf.summary && /still being processed/i.test(perf.summary)) return { kind: 'processing' };
   const l = perf.last;
   if (!l || !num(l.avg)) return { kind: 'none' };
   const d = num(l.ts) ? new Date(l.ts).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '';
-  return { kind: 'race', where: [l.track, d].filter(Boolean).join(DOT), avg: Math.round(l.avg), worst: worst(l), verdict: verdict(l) };
+  return { kind: 'race', where: up([trackShort(l.track), d].filter(Boolean).join(DOT)), avg: Math.round(l.avg), low: num(l.worst) ? Math.round(l.worst) : null, verdict: verdict(l) };
 }
 
-// QUIET PC: null when not set up (absent or setup:false); else { on, say, items: [{ id, name, dot, word }] }
+// QUIET PC: null when not set up (absent or setup:false); else { on, items: [{ id, name, dot, word }] }. irdash switches it by
+// itself when a session starts and ends (quietpc.cs: "nothing to press"), so it is a STATUS, never a switch.
 export function quiet(q) {
   if (!q || !q.setup) return null;
-  const words = { paused: 'paused', running: 'running', off: 'off', on: 'on', unknown: 'not known' };
   return {
-    on: !!q.on, say: q.say || '',
+    on: !!q.on,
     items: (q.items || []).map(i => {
       const quietNow = i.state === 'paused' || (i.id === 'simprio' && i.state === 'on');
-      return { id: i.id, name: i.name || i.id, word: words[i.state] || 'not known', dot: quietNow ? 'ok' : q.on && i.state === 'running' ? 'amber' : 'off' };
+      const dot = quietNow ? 'ok' : q.on && i.state === 'running' ? 'amber' : 'off';
+      return { id: i.id, name: i.name || i.id, dot, word: dot === 'amber' ? 'RUNNING' : '' };
     }),
   };
 }
 
-// the mic as it reads on the switch: the device name only, { name, isDefault } (Windows' default is a dot, not words: W5-6)
+// the mic: { name, isDefault, missing } (Windows' default is the word DEFAULT after the name, never a dot: one symbol, one meaning)
 export function micText(s) {
-  if (!s) return { name: '—', isDefault: false };
+  if (!s) return { name: '–', isDefault: false, missing: false };
   const mics = s.mics || [];
-  if (!s.mic) { const d = mics.find(m => m.default); return { name: d ? d.name : 'Default', isDefault: true }; }
-  return { name: mics.some(m => String(m.name).toLowerCase() === String(s.mic).toLowerCase()) ? s.mic : s.mic + DOT + 'not plugged in', isDefault: false };
+  if (!s.mic) { const d = mics.find(m => m.default); return { name: d ? d.name : 'Windows', isDefault: true, missing: false }; }
+  return { name: s.mic, isDefault: false, missing: !mics.some(m => String(m.name).toLowerCase() === String(s.mic).toLowerCase()) };
+}
+// DISK from /api/library's storage: { value, low, trashGb } or null
+export function disk(st) {
+  if (!st || !num(st.freeGb)) return null;
+  const tr = num(st.trashGb) ? Math.round(st.trashGb) : 0;
+  return { value: Math.round(st.freeGb) + ' GB FREE' + (tr >= 1 ? DOT + tr + ' GB TRASH' : ''), low: !!st.lowSpace, trashGb: tr };
 }
 export const nextMode = m => { const i = MODES.findIndex(x => x[0] === m); return MODES[(i + 1) % MODES.length][1]; };
 export const nextFan = f => { const i = FANS.findIndex(x => x[0] === f); return FANS[(i + 1) % FANS.length][1]; };
-const modeWord = m => (MODES.find(x => x[0] === m) || [0, '', '—'])[2];
-const fanWord = f => (FANS.find(x => x[0] === f) || [0, '', '—'])[2];
+const modeWord = m => (MODES.find(x => x[0] === m) || [0, '', '–'])[2];
+const fanWord = f => (FANS.find(x => x[0] === f) || [0, '', '–'])[2];
+
+// ---------------------------------------------------------------- the three looks
+const dotI = tone => '<i class="dot ' + tone + '"></i>';
+// SWITCH: one connected pill; segs = [[label, c, a, current]]. A press on the current segment sends nothing. One stop for the keys
+// (the current segment; the first when none is known), the arrows pick the other side: an ARIA radio group.
+const sw = (name, segs, off) => '<div class="sw" role="radiogroup" aria-label="' + esc(name) + '">' + segs.map(([label, c, a, cur], i) =>
+  '<button type="button" role="radio" class="seg' + (cur ? ' on' : '') + '" aria-checked="' + (cur ? 'true' : 'false') + '"' + (cur ? ' data-cur="1"' : '') +
+  ' tabindex="' + (cur || (i === 0 && !segs.some(s => s[3])) ? '0' : '-1') + '"' +
+  ' data-c="' + c + '"' + (a ? ' data-a="' + esc(a) + '"' : '') + (off ? ' disabled' : '') + '>' + esc(label) + '</button>').join('') + '</div>';
+// ACTION: an outlined button; act = a page-only step (no command), c/a = an /api/do press
+const act = (label, o) => '<button type="button" class="btn act' + (o.cls ? ' ' + o.cls : '') + '"' + (o.c ? ' data-c="' + o.c + '"' : '') +
+  (o.a != null && o.a !== '' ? ' data-a="' + esc(o.a) + '"' : '') + (o.act ? ' data-act="' + o.act + '"' : '') + (o.n != null ? ' data-n="' + o.n + '"' : '') +
+  (o.off ? ' disabled' : '') + '>' + label + '</button>';
+// one settings row: label column + what it holds
+const setRow = (id, label, inner) => '<div class="rg-set" data-row="' + id + '"><span class="k">' + esc(label) + '</span><div class="v">' + inner + '</div></div>';
 
 // ---------------------------------------------------------------- the page
 const R = {
-  el: null, ctx: null, offs: [], frame: null, st: {}, perf: null, perfFailed: false, gen: 0, stale: false,
-  answer: { ac: '', sw: '' }, inFlight: {},
+  el: null, ctx: null, offs: [], frame: null, st: {}, perf: null, perfFailed: false, lib: null, libFailed: false, gen: 0, libGen: 0, stale: false,
+  answer: { ac: '', sw: '', disk: '', yt: '' }, inFlight: {}, confirm: false, view: 'main',
 
   $(c) { return R.el ? R.el.querySelector(c) : null; },
 
   mount(el, ctx) {
-    R.el = el; R.ctx = ctx; R.offs = []; R.st = {}; R.perf = null; R.perfFailed = false; R.answer = { ac: '', sw: '' }; R.inFlight = {};
+    R.el = el; R.ctx = ctx; R.offs = []; R.st = {}; R.perf = null; R.perfFailed = false; R.lib = null; R.libFailed = false;
+    R.answer = { ac: '', sw: '', disk: '', yt: '' }; R.inFlight = {}; R.confirm = false; R.view = 'main';
     if ((ctx.opts || {}).screen === 'more') { R.frame = hostFrame(el, '../v2/perf.html?embed=1', 'Performance'); return; }
     if (!document.querySelector('link[data-page="rig"]')) {
       const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('./rig.css', import.meta.url).href; l.dataset.page = 'rig';
       document.head.appendChild(l);
     }
     el.innerHTML = '<div class="rig">' +
-      '<section class="rg-ready"><p class="say"></p><button type="button" class="btn gold fix" hidden>Fix</button></section>' +
-      '<section class="rg-rows"></section><p class="rg-night" hidden></p>' +
-      '<div class="rg-main"><div class="rg-left"><section class="rg-last"></section>' +
-      '<div class="rg-foot"><button type="button" class="btn more">More</button></div></div>' +
-      '<div class="rg-right"><section class="rg-quiet"></section><section class="rg-ac"></section><section class="rg-sw"></section></div></div></div>';
+      '<section class="rg-ready"><i class="dot off"></i><p class="say"></p><span class="also"></span><button type="button" class="btn gold fix" hidden>FIX</button></section>' +
+      '<div class="rg-main"><div class="rg-left"><section class="rg-rows"></section><section class="rg-night" hidden></section>' +
+      '<section class="rg-quiet" hidden></section><section class="rg-last"></section></div>' +
+      '<div class="rg-right"><section class="rg-ac"></section><section class="rg-sw"></section><section class="rg-disk"></section><section class="rg-yt"></section></div></div>' +
+      '<section class="rg-titles" hidden></section></div>';
     R.$('.fix').addEventListener('click', () => R.fix());
-    R.$('.more').addEventListener('click', () => { if (!R.stale) R.ctx.go('rig', { screen: 'more' }); });
-    // one listener for every press inside the AC and the switches: each button names its command
-    R.$('.rg-right').addEventListener('click', e => { const b = e.target.closest('button[data-c]'); if (b) R.press(b); });
+    // one listener for every other press: a command (data-c) or a page step (data-act)
+    R.$('.rig').addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b || b.classList.contains('fix')) return;
+      if (b.dataset.act) R.step(b); else if (b.dataset.c) R.press(b);
+    });
+    // a switch is one stop for the keys: the arrows pick the other side (the ARIA radio group)
+    R.$('.rig').addEventListener('keydown', e => {
+      const b = e.target.closest && e.target.closest('.sw .seg'); if (!b || !/^Arrow(Left|Right|Up|Down)$/.test(e.key)) return;
+      const other = [...b.parentNode.children].find(x => x !== b); if (other && !other.disabled) { e.preventDefault(); other.focus(); R.press(other); }
+    });
     const d = ctx.data;
     R.stale = d.online === false;
     R.offs.push(d.on('state', (st, ch) => R.take(st, ch)));
-    R.offs.push(d.on('online', on => { R.stale = !on; if (on && (!R.perf || R.perfFailed)) R.loadPerf(); R.drawAll(); }));
+    R.offs.push(d.on('online', on => { R.stale = !on; if (on) { if (!R.perf || R.perfFailed) R.loadPerf(); if (!R.lib || R.libFailed) R.loadLib(); } R.drawAll(); }));
     R.offs.push(d.onList('perf', () => R.loadPerf()));
-    if (!R.stale) R.loadPerf();
+    R.offs.push(d.onList('races', () => R.loadLib()));
+    if (!R.stale) { R.loadPerf(); R.loadLib(); }
     R.drawAll();
   },
 
   unmount() {
-    R.gen++;
+    R.gen++; R.libGen++;
     R.offs.forEach(f => { try { if (typeof f === 'function') f(); } catch (e) { } }); R.offs = [];
     R.el = null; R.ctx = null; R.frame = null;
   },
@@ -200,88 +251,170 @@ const R = {
     if (j) { R.perf = j; R.perfFailed = false; } else R.perfFailed = true;
     R.drawLast();
   },
+  // DISK and YOUTUBE read what RACES reads: /api/library's storage, youtube and titles
+  async loadLib() {
+    const gen = ++R.libGen;
+    let j = null;
+    try { j = await R.ctx.data.json('/api/library', 0); } catch (e) { j = null; }
+    if (gen !== R.libGen || !R.el) return;
+    if (j) { R.lib = j; R.libFailed = false; } else R.libFailed = true;
+    R.drawDisk(); R.drawYt(); R.drawTitles(); R.greyIfStale();
+  },
+
+  sessionOn() { const r = R.st.rig || {}; return !!(r.driving || r.sessionOn); },
+  greyIfStale() { if (R.stale && R.el) R.el.querySelectorAll('.rig button').forEach(b => { b.disabled = true; }); },
 
   drawAll() {
     if (!R.$('.rig')) return;
     R.$('.rig').classList.toggle('stale', R.stale);
-    R.drawReady(); R.drawRows(); R.drawLast(); R.drawQuiet(); R.drawAc(); R.drawSw();
-    R.el.querySelectorAll('.rig button').forEach(b => { if (R.stale) b.disabled = true; });
-    R.$('.more').disabled = R.stale;
+    R.drawReady(); R.drawRows(); R.drawNight(); R.drawQuiet(); R.drawLast(); R.drawAc(); R.drawSw(); R.drawDisk(); R.drawYt(); R.drawTitles();
+    R.greyIfStale();
   },
 
   drawReady() {
-    const r = ready(R.st.health, R.st.doctor), box = R.$('.rg-ready'), b = R.$('.fix'), rig = R.st.rig || {};
+    const r = ready(R.st.health, R.st.doctor), box = R.$('.rg-ready'), b = R.$('.fix');
     box.className = 'rg-ready ' + r.kind; box.dataset.fault = r.id || '';
+    box.querySelector('.dot').className = 'dot ' + (r.kind === 'ready' ? 'ok' : r.kind === 'fault' ? 'bad' : 'off');
     R.$('.rg-ready .say').textContent = r.text;
+    R.$('.rg-ready .also').textContent = r.more ? '+' + r.more : '';
     b.hidden = r.kind !== 'fault' || r.fix === false;
-    const why = rig.driving || rig.sessionOn ? 'Not while driving' : '';      // the Doctor refuses for the whole session (doctor.cs Run)
-    b.textContent = why || 'Fix';
+    const why = R.sessionOn() ? 'NOT WHILE DRIVING' : '';      // the Doctor refuses for the whole session (doctor.cs Run)
+    b.textContent = why || 'FIX';
     b.disabled = !!why || R.stale || !!R.inFlight.fix;
+    b.classList.toggle('gold', !b.disabled);                    // gold is "press this one": a key that cannot be pressed is not gold
   },
 
   drawRows() {
-    R.$('.rg-rows').innerHTML = rows(R.st.health).map(r =>
-      '<div class="rg-row" data-id="' + r.id + '"><span class="nm">' + esc(r.name) + '</span><span class="st"><i class="dot ' + r.dot + '"></i><span class="wd ' + r.dot + '">' + esc(r.word) + '</span></span></div>').join('');
-    const n = R.st.nightly, p = R.$('.rg-night');
-    p.hidden = !(n && n.text); p.textContent = n && n.text ? n.text : ''; p.classList.toggle('bad', !!(n && n.ok === false));
+    R.$('.rg-rows').innerHTML = rows(R.st.health).map(r => {
+      const w = rowWord(r);
+      return '<div class="rg-row ' + r.dot + '" data-id="' + r.id + '">' + dotI(r.dot) + '<span class="nm">' + esc(up(r.name)) + '</span>' +
+        (w ? '<span class="wd ' + r.dot + '">' + esc(w) + '</span>' : '') + '</div>';
+    }).join('');
+  },
+
+  drawNight() {
+    const v = night(R.st.nightly), box = R.$('.rg-night');
+    box.hidden = !v;
+    box.innerHTML = v ? '<span class="k">NIGHT CHECK</span>' + dotI(v.tone) + '<span class="val ' + v.tone + '">' + esc(v.value) + '</span>' +
+      (v.names ? '<span class="names">' + esc(v.names) + '</span>' : '') : '';
+  },
+
+  drawQuiet() {
+    const v = quiet(R.st.quiet), box = R.$('.rg-quiet');
+    box.hidden = !v;                                    // not set up: nothing at all (the setup is a one-click file, rule 5)
+    if (!v) { box.innerHTML = ''; return; }
+    box.innerHTML = '<div class="qhead"><span class="k">QUIET PC</span>' + dotI(v.on ? 'ok' : 'off') + '<span class="val">' + (v.on ? 'ON' : 'OFF') + '</span></div>' +
+      '<div class="items">' + v.items.map(i => '<span class="it" data-id="' + esc(i.id) + '">' + dotI(i.dot) + esc(up(i.name)) + (i.word ? ' <em>' + i.word + '</em>' : '') + '</span>').join('') + '</div>';
   },
 
   drawLast() {
     const box = R.$('.rg-last'); if (!box) return;
     const v = lastRace(R.perf);
-    let h = '<p class="lbl">Last race' + (v.where ? '<span class="where">' + esc(v.where) + '</span>' : '') + '</p>';
-    if (v.kind === 'wait') h += '<p class="line">' + (R.stale ? 'Paddock not running' : R.perfFailed ? 'Could not read' : 'Reading…') + '</p>';
-    else if (v.kind === 'processing') h = '<p class="lbl">Last race<span class="where">reading…</span></p>';
-    else if (v.kind === 'none') h += '<p class="line">No race yet</p>';
+    let h = '<p class="k">LAST RACE' + (v.where ? '<span class="where">' + esc(v.where) + '</span>' : '') + '</p>';
+    if (v.kind === 'wait') h += '<p class="line">' + (R.stale ? '–' : R.perfFailed ? 'NOT READ' : 'READING') + '</p>';
+    else if (v.kind === 'processing') h += '<p class="line">READING</p>';
+    else if (v.kind === 'none') h += '<p class="line">NO RACE YET</p>';
     else {
-      h += '<div class="nums"><div class="n avg"><b>' + v.avg + '</b><span>Average fps</span></div>' +
-        (v.worst ? '<div class="n worst"><b>' + esc(v.worst.fps) + '</b><span>Worst second' + (v.worst.where ? DOT + esc(v.worst.where) : '') + '</span></div>' : '') + '</div>' +
-        (v.verdict ? '<p class="verdict">' + esc(v.verdict.head) + '</p>' + (v.verdict.cause ? '<p class="verdict cause">' + esc(v.verdict.cause) + '</p>' : '') : '');
+      h += '<div class="nums"><div class="n avg"><b>' + v.avg + '</b><span>AVG FPS</span></div>' +
+        '<div class="n low"><b>' + (v.low == null ? '–' : v.low) + '</b><span>LOW FPS</span></div></div>';
+      if (v.verdict) h += '<p class="verdict"><span class="word ' + v.verdict.tone + '">' + esc(v.verdict.word) + '</span>' +
+        (v.verdict.detail ? '<span class="detail">' + esc(v.verdict.detail) + '</span>' : '') + '</p>' +
+        (v.verdict.cause ? '<p class="cause">' + esc(v.verdict.cause) + '</p>' : '');
     }
-    box.innerHTML = h;
-  },
-
-  drawQuiet() {
-    const v = quiet(R.st.quiet), box = R.$('.rg-quiet');
-    if (!v) { box.innerHTML = '<p class="line off">Quiet PC' + DOT + 'not set up</p>'; return; }      // no button: the setup is a one-click file (rule 5)
-    box.innerHTML = '<p class="lbl">Quiet PC<span class="where ' + (v.on ? 'on' : '') + '">' + (v.on ? 'on' : 'off') + '</span></p>' +
-      '<div class="items">' + v.items.map(i => '<span class="it" data-id="' + esc(i.id) + '"><i class="dot ' + i.dot + '"></i>' + esc(i.name) + ' <em>' + esc(i.word) + '</em></span>').join('') + '</div>';
+    box.innerHTML = h + '<div class="foot">' + act('PC DETAIL', { act: 'more', cls: 'more', off: R.stale }) + '</div>';
   },
 
   drawAc() {
     const a = R.st.ac, box = R.$('.rg-ac');
-    if (!a || !a.connected) { box.innerHTML = '<p class="line off">AC not connected</p>'; return; }
-    if (!a.read) { box.innerHTML = '<p class="lbl">AC</p><p class="line">Reading the AC…</p>'; return; }
-    const b = (c, arg, label, cls) => '<button type="button" class="btn' + (cls ? ' ' + cls : '') + '" data-c="' + c + '"' + (arg ? ' data-a="' + arg + '"' : '') + '>' + esc(label) + '</button>';
-    const status = a.busy ? 'Sending to the AC…' : R.answer.ac || (a.on ? modeWord(a.mode) + DOT + 'fan ' + fanWord(a.fan).toLowerCase() : 'The AC is off');
-    box.innerHTML = '<p class="lbl">AC<span class="where">' + esc(status) + '</span></p>' +
-      '<div class="ac-row">' + b('acpower', '', a.on ? 'AC on' : 'AC off', a.on ? 'filled' : '') + b('actemp', '-1', '−', 'pm') +
-      '<div class="temp"><b>' + (num(a.target_f) ? a.target_f + '°F' : '—') + '</b><span>room ' + (num(a.room_f) ? a.room_f + '°F' : '—') + '</span></div>' +
-      b('actemp', '+1', '+', 'pm') + b('acauto', '', a.auto ? 'Auto-cool on' : 'Auto-cool off', a.auto ? 'filled' : '') + '</div>' +
-      '<div class="ac-row">' + b('acmode', nextMode(a.mode), 'Mode' + DOT + modeWord(a.mode)) + b('acfan', nextFan(a.fan), 'Fan' + DOT + fanWord(a.fan)) +
-      b('acpreset', 'max', 'Max cool') + b('acpreset', 'comfort', 'Comfort') + b('acpreset', 'quiet', 'Quiet') + '</div>';
+    if (!a || !a.connected) { box.innerHTML = setRow('ac', 'AC', '<span class="val off">NOT CONNECTED</span>'); return; }
+    if (!a.read) { box.innerHTML = setRow('ac', 'AC', '<span class="val off">READING</span>'); return; }
+    const status = a.busy ? 'SENDING' : R.answer.ac || (a.on ? up(modeWord(a.mode)) + DOT + 'FAN ' + up(fanWord(a.fan)) : 'OFF');
+    const tone = a.busy || !R.answer.ac ? '' : R.answer.ac === 'SENT' ? '' : ' bad';
+    box.innerHTML =
+      setRow('ac', 'AC', '<span class="val' + tone + '">' + esc(status) + '</span>') +
+      setRow('power', 'POWER', sw('POWER', [['ON', 'acpower', '', !!a.on], ['OFF', 'acpower', '', !a.on]])) +
+      setRow('target', 'TARGET', act('−', { c: 'actemp', a: '-1', cls: 'pm' }) + '<b class="temp">' + (num(a.target_f) ? a.target_f + '°F' : '–') + '</b>' +
+        act('+', { c: 'actemp', a: '+1', cls: 'pm' }) + '<span class="room">ROOM ' + (num(a.room_f) ? a.room_f + '°F' : '–') + '</span>') +
+      setRow('auto', 'AUTO-COOL', sw('AUTO-COOL', [['ON', 'acauto', '', !!a.auto], ['OFF', 'acauto', '', !a.auto]])) +
+      setRow('preset', 'PRESET', act('MAX COOL', { c: 'acpreset', a: 'max' }) + act('COMFORT', { c: 'acpreset', a: 'comfort' }) + act('QUIET', { c: 'acpreset', a: 'quiet' }));
   },
 
   drawSw() {
     const s = R.st.settings, box = R.$('.rg-sw'), snd = s ? s.startupSound !== false : null, mic = micText(s);
-    const sw = (c, a, label, on) => '<button type="button" class="btn sw' + (on ? ' filled' : '') + '" data-c="' + c + '" data-a="' + a + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + label + '</button>';
-    box.innerHTML = '<div class="sw-row"><span class="nm">Start-up sound</span>' + sw('startupsound', 'on', 'On', snd === true) + sw('startupsound', 'off', 'Off', snd === false) + '</div>' +
-      '<div class="sw-row"><span class="nm">Mic</span><span class="mic">' + (mic.isDefault ? '<i class="dot ok" title="Windows default" style="margin-right:16px;vertical-align:-2px"></i>' : '') + esc(mic.name) + '</span>' +
-      '<button type="button" class="btn" data-c="mic" data-a="next">Next</button></div>' +
-      (R.answer.sw ? '<p class="line answer">' + esc(R.answer.sw) + '</p>' : '');
-    if (!s) box.querySelectorAll('button').forEach(b => { b.disabled = true; });
+    box.innerHTML =
+      setRow('sound', 'START-UP SOUND', sw('START-UP SOUND', [['ON', 'startupsound', 'on', snd === true], ['OFF', 'startupsound', 'off', snd === false]], !s) +
+        (R.answer.sw ? '<span class="val bad">' + esc(R.answer.sw) + '</span>' : '')) +
+      setRow('mic', 'MIC', '<span class="mic">' + esc(mic.name) + '</span>' + (mic.isDefault ? '<span class="tag">DEFAULT</span>' : '') +
+        (mic.missing ? '<span class="tag bad">NOT PLUGGED IN</span>' : '') + act('NEXT MIC', { c: 'mic', a: 'next', off: !s }));
   },
 
-  // ---- presses: one request each, the same /api/do the deck sends; a second press while the first is on its way is the same press ----
+  drawDisk() {
+    const box = R.$('.rg-disk'); if (!box) return;
+    const v = disk(R.lib && R.lib.storage), busy = R.sessionOn();
+    let h = '<span class="val' + (v && v.low ? ' bad' : '') + '">' + esc(v ? v.value : '–') + '</span>';
+    if (R.answer.disk) h += '<span class="tag">' + esc(R.answer.disk) + '</span>';
+    if (v && v.trashGb >= 1) {
+      // emptying the trash cannot be undone: one more, differently named key, CANCEL beside it (ergonomics rule 28)
+      h += R.confirm ? act('EMPTY ' + v.trashGb + ' GB', { act: 'emptyyes', cls: 'danger', off: busy }) + act('CANCEL', { act: 'emptyno', cls: 'cancel' })
+        : act('EMPTY TRASH', { act: 'empty', off: busy });
+    }
+    box.innerHTML = setRow('disk', 'DISK', h);
+  },
+
+  drawYt() {
+    const box = R.$('.rg-yt'); if (!box) return;
+    const y = R.lib && R.lib.youtube, pub = !!y && y.privacy === 'public';
+    box.innerHTML = setRow('youtube', 'YOUTUBE', sw('YOUTUBE', [['PRIVATE', 'ytprivacy', 'private', !!y && !pub], ['PUBLIC', 'ytprivacy', 'public', pub]], !y) +
+      act('TITLES', { act: 'titles', off: !(R.lib && (R.lib.titles || []).some(Boolean)) }) + (R.answer.yt ? '<span class="tag bad">' + esc(R.answer.yt) + '</span>' : ''));
+  },
+
+  // TITLES: the five ways a shared race is named on YouTube; press one (the same yttemplate press RACES' picker sent)
+  drawTitles() {
+    const box = R.$('.rg-titles'), main = R.$('.rg-main'); if (!box) return;
+    const on = R.view === 'titles';
+    box.hidden = !on; main.hidden = on;
+    if (!on) { box.innerHTML = ''; return; }
+    const t = (R.lib && R.lib.titles) || [], cur = ((R.lib && R.lib.youtube) || {}).template || 1, curT = t[cur - 1] || '';
+    const list = []; t.forEach((x, i) => { if (x && !list.some(r => r.t === x)) list.push({ n: i + 1, t: x }); });     // each look once
+    box.innerHTML = '<div class="thead"><span class="k">YOUTUBE TITLES</span>' + act('BACK', { act: 'back' }) + '</div>' +
+      '<div class="tlist">' + list.map(x => '<button type="button" class="pick' + (x.t === curT ? ' on' : '') + '" data-act="pick" data-n="' + x.n + '"><span class="tt">' +
+        esc(x.t) + '</span>' + (x.t === curT ? '<span class="use">IN USE</span>' : '') + '</button>').join('') + '</div>';
+  },
+
+  // ---- presses: one request each, the same /api/do the deck and RACES send; a second press while the first is on its way is the same press ----
   fix() {
-    if (R.stale || R.inFlight.fix) return;
-    const rig = R.st.rig || {}; if (rig.driving || rig.sessionOn) return;
+    if (R.stale || R.inFlight.fix || R.sessionOn()) return;
     R.inFlight.fix = true; R.drawReady();
     Promise.resolve(R.ctx.data.fetch('/api/doctor/run?quiet=1')).catch(() => null).then(() => { R.inFlight.fix = false; if (R.el) R.drawReady(); });
   },
-  press(b) {
+  step(b) {
     if (R.stale || b.disabled) return;
+    const a = b.dataset.act;
+    if (a === 'more') return R.ctx.go('rig', { screen: 'more' });
+    if (a === 'empty') { R.confirm = true; R.answer.disk = ''; R.drawDisk(); const c = R.$('.rg-disk .cancel'); if (c) c.focus(); return; }
+    if (a === 'emptyno') { R.confirm = false; R.drawDisk(); return; }
+    if (a === 'emptyyes') { R.confirm = false; return R.lib_('raceempty', '', 'disk'); }
+    if (a === 'titles') { R.view = 'titles'; R.drawTitles(); return; }
+    if (a === 'back') { R.view = 'main'; R.drawTitles(); return; }
+    if (a === 'pick') { R.view = 'main'; const n = +b.dataset.n; if (R.lib && R.lib.youtube) R.lib.youtube = Object.assign({}, R.lib.youtube, { template: n }); R.drawTitles(); return R.lib_('yttemplate', String(n), 'yt'); }
+  },
+  // a library press (RACES' own commands): the answer is a tag on the row, then /api/library is read again
+  lib_(c, a, slot) {
+    const key = c + '|' + a; if (R.inFlight[key]) return; R.inFlight[key] = true;
+    const url = '/api/do?c=' + c + (a ? '&a=' + encodeURIComponent(a) : '');
+    Promise.resolve(R.ctx.data.fetch(url)).then(r => {
+      R.answer[slot] = r.ok ? (c === 'raceempty' ? 'EMPTYING' : '') : r.status === 409 ? 'NOT NOW' : 'NOT DONE';
+    }, () => { R.answer[slot] = 'NO ANSWER'; })
+      .then(() => { delete R.inFlight[key]; if (R.el) { R.drawDisk(); R.drawYt(); R.loadLib(); } });
+  },
+  press(b) {
+    if (R.stale || b.disabled || b.dataset.cur) return;       // the side a switch is already on: nothing to send
     const c = b.dataset.c, a = b.dataset.a || '', key = c + '|' + a;
+    if (c === 'ytprivacy') {
+      if (R.lib && R.lib.youtube) R.lib.youtube = Object.assign({}, R.lib.youtube, { privacy: a });     // the switch moves at once; the read-back settles it
+      R.answer.yt = ''; R.drawYt();
+      return R.lib_('ytprivacy', a, 'yt');
+    }
     if (R.inFlight[key]) return;
     R.inFlight[key] = true;
     const ac = /^ac/.test(c);
@@ -289,13 +422,13 @@ const R = {
     Promise.resolve(R.ctx.data.fetch(url)).then(async r => {
       let j = null, t = '';
       try { t = await r.text(); j = JSON.parse(t); } catch (e) { j = null; }
-      if (ac) R.answer.ac = r.ok ? 'Sent to the AC' : r.status === 409 && t ? t : 'The AC did not take that';
+      if (ac) R.answer.ac = r.ok ? 'SENT' : r.status === 409 ? 'NOT NOW' : 'NOT DONE';
       else {
         if (j && j.mics) R.st.settings = { startupSound: j.startupSound, mic: j.mic, mics: j.mics };      // the answer carries the settings as they are now
-        R.answer.sw = j && j.say ? j.say : r.ok ? '' : 'Not done';
+        R.answer.sw = r.ok ? '' : 'NOT DONE';
       }
-    }, () => { if (ac) R.answer.ac = 'Paddock did not answer'; else R.answer.sw = 'Paddock did not answer'; })
-      .then(() => { delete R.inFlight[key]; if (R.el) { R.drawAc(); R.drawSw(); } });
+    }, () => { if (ac) R.answer.ac = 'NO ANSWER'; else R.answer.sw = 'NO ANSWER'; })
+      .then(() => { delete R.inFlight[key]; if (R.el) { R.drawAc(); R.drawSw(); R.greyIfStale(); } });
   },
 };
 
