@@ -25,13 +25,16 @@ var KEYART = (function () {
   };
 
   // ONE table of looks for the add-on's screen keys: style name -> [fill, text]. (Was FCOLORS, OCOLORS, MCOLORS, RCOLORS, ACOLORS, SNDCOLORS.)
-  // D3 (deck.md rule 8): a toggle shows its state by two cues. on = gold fill + a lit mark (top-right dot); off = a dark key with a thin
-  // outline and soft words. sel (gold, no mark) stays the chosen one of a list.
+  // D3 (deck.md rule 8): a toggle shows its state by two cues. on = a filled key + a lit mark (top-right dot); off = a dark key with a thin
+  // outline and soft words. sel (filled, no mark) stays the chosen one of a list.
+  // D5 (findings-pass-3 item 13, PLAN 10): gold meant five things (selected, on, busy, the primary key, titles). Now selected and on are an
+  // ink fill with black words, titles are ink, busy is amber, and gold is only the screen's ONE primary key (primary) and RACES' kept corner.
+  // grey is --raise (C.grey #2a2a2a): settings, and EXIT.
   var STYLE = {
-    sel: [C.gold, C.goldInk], go: [C.green, C.greenInk], stop: [C.red, C.white], amber: [C.amber, C.amberInk],
-    gold: [C.goldDeep, C.white], grey: [C.grey, C.ink], banner: [C.key, C.gold], label: [C.black, C.muted],
-    on: [C.gold, C.goldInk], off: [C.key, C.soft], dim: [C.dark, C.fainter], stepOn: [C.goldDark, C.gold], stepOn2: [C.goldDarker, C.gold],
-    goBright: [C.greenBright, C.greenInk], strip: [C.key, C.ink], watch: [C.goldDark, C.gold], card: [C.key, C.ink], hint: [C.dark, C.muted],
+    sel: [C.ink, C.goldInk], go: [C.green, C.greenInk], stop: [C.red, C.white], amber: [C.amber, C.amberInk],
+    primary: [C.gold, C.goldInk], grey: [C.grey, C.ink], banner: [C.key, C.ink], label: [C.black, C.soft],
+    on: [C.ink, C.goldInk], off: [C.key, C.soft], dim: [C.dark, C.fainter], stepOn: [C.ink, C.goldInk], stepOn2: [C.grey, C.ink],
+    goBright: [C.greenBright, C.greenInk], strip: [C.key, C.ink], watch: [C.grey, C.ink], card: [C.key, C.ink], hint: [C.dark, C.muted],
     '': [C.tile, C.ink]
   };
 
@@ -131,7 +134,7 @@ var KEYART = (function () {
       g.fillText(t, x + s / 2, ty + lh / 2, maxW); ty += lh; drew.labelPx.push(Math.round(px * 144 / s * 10) / 10);   // px on the 144 px picture (the size keys are made at)
     }
     if (note) {
-      font(g, '400', notePx); g.fillStyle = spec.noteColor ? (C[spec.noteColor] || spec.noteColor) : (fg === C.ink ? C.gold : fg);
+      font(g, '400', notePx); g.fillStyle = spec.noteColor ? (C[spec.noteColor] || spec.noteColor) : (fg === C.ink ? C.soft : fg);   // D5: a plain note is ink-2, never gold
       g.fillText(note.toUpperCase(), x + s / 2, ty + notePx * 0.55, maxW);
     }
     if (spec.dot) { g.fillStyle = DOT[spec.dot] || DOT.none; circle(g, x + s - 20 * k, y + 20 * k, 10 * k); g.fill(); }
@@ -189,7 +192,7 @@ var KEYART = (function () {
     var col = STYLE[r.style] || STYLE[''], bg = col[0], fg = col[1];
     if (pressed) { bg = C.white; fg = C.black; }
     x.fillStyle = bg; x.fillRect(px, py, pw, ph);
-    if (r.style === 'label') { x.fillStyle = C.gold; x.fillRect(px, py + ph - 4, pw, 2); }
+    if (r.style === 'label') { x.fillStyle = C.edge; x.fillRect(px, py + ph - 4, pw, 2); }   // D5: a title's rule in grey, not gold
     if (r.strip) { x.fillStyle = r.strip; x.fillRect(px, py, 6, ph); }
     // D3: the toggle look's second cue: a lit dot top-right when ON, a thin outline when OFF (deck.md rule 8; colour is never the only cue)
     if (r.style === 'on' && !pressed) { x.fillStyle = C.goldInk; circle(x, px + pw - 12, py + 12, 6); x.fill(); }
@@ -254,9 +257,12 @@ var KEYART = (function () {
     return null;
   }
   function exitAt(layout) { var e = layout && layout.exitAt; return e && e.length === 2 ? [e[0], e[1]] : [7, 3]; }
-  // the EXIT key of every add-on screen: same place, same red, same word (one spec, so render.html draws it byte for byte the same)
-  var EXIT = { label: ['EXIT'], glyph: 'exit', role: 'red', inset: 3 };
+  // the EXIT key of every add-on screen: same place, same grey, same word (one spec, so render.html draws it byte for byte the same).
+  // D5 (findings-pass-3 item 10): EXIT was the red of SHUT DOWN, GET OUT and YES; going back ends nothing, so it is grey (--raise, ink).
+  var EXIT = { label: ['EXIT'], glyph: 'exit', role: 'grey', inset: 3 };
+  // the only keys that may be red on the deck (red ends something): SHUT DOWN, GET OUT and QUIT TO MENU on the pages, YES on CONFIRM
+  var RED_KEYS = ['SHUT DOWN', 'GET OUT', 'QUIT TO MENU', 'YES'];
 
   return { FONT: FONT, C: C, STYLE: STYLE, ROLE: ROLE, DOT: DOT, GLYPHS: GLYPHS, glyphNames: glyphNames, drawGlyph: drawGlyph, drawKey: drawKey, keyPng: keyPng,
-           drawRegion: drawRegion, textLines: textLines, splitRuns: splitRuns, span: span, openerSpec: openerSpec, exitAt: exitAt, EXIT: EXIT };
+           drawRegion: drawRegion, textLines: textLines, splitRuns: splitRuns, span: span, openerSpec: openerSpec, exitAt: exitAt, EXIT: EXIT, RED_KEYS: RED_KEYS };
 })();

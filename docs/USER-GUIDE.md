@@ -3,7 +3,7 @@
 Paddock is the name on the top screen and on the Stream Deck. The deck has three pages: **QUIT** (one step to the left of the main page), **MAIN**, and **MORE** (one step to the right).
 The main page has four rows: **before you drive → in a session → pit and car → sound and the screens after.**
 Every key is one press. No key asks you to press twice. Each key works out where you are and does the right thing from there.
-Every key looks the same way: a black key with one picture and one word. The colour says the job: **gold** is the one you most likely want (DRIVE), **green** starts something, **red** ends something, **amber** is a softer end (SLEEP) or a warning, **grey** is a setting. On the deck's screens a switch that is on is gold with a small dot; one that is off is dark with a thin outline.
+Every key looks the same way: a black key with one picture and one word. The colour says the job: **gold** is the one you most likely want (DRIVE on the main page; on each deck screen only its one main key), **green** starts something, **red** ends something (only SHUT DOWN, GET OUT, QUIT TO MENU and YES), **amber** is a softer end (SLEEP, LOCK), a wait or a warning, **grey** is a setting or the way back (EXIT). On the deck's screens a switch that is on, or the one you chose, is white with black words (a switch also has a small dot); one that is off is dark with a thin outline.
 Every press shows one short line on the top screen, so you can see it was heard and what it did: the keys on the main page, and the keys on the deck's own screens too (START on AI RACE, YES on SHUT DOWN, GET OUT and RESET CAR on the AI RACE and friends screens). A short low beep means the key was heard but nothing could happen (for example, no session is running).
 If another window has the keyboard when you press a key for iRacing, the key brings iRacing to the front itself; you never have to press twice. Only if Windows still refuses does the top screen say **iRacing behind another window**.
 The keys that end things are not on the main page. They are on the **QUIT** page. QUIT TO MENU is one press there. SHUT DOWN and SLEEP ask once more: a red **YES** and a grey **CANCEL**, side by side. There is no time limit: take as long as you like, and nothing happens until you press YES.
@@ -13,9 +13,9 @@ Every screen that opens on the deck has its red **EXIT** in the same place: bott
 | Key | What it does |
 |---|---|
 | **HOME** | Starts anything the rig needs that is not running yet (Stream Deck, the dashboard, wheel and haptics apps, the iRacing app) and puts the iRacing app on the middle screen. The PC does this by itself at start-up, so you only need it if something did not come up. It also brings the top screen back to its HOME page. During a session it does nothing, so it cannot cover the sim; the top screen says **Not during a session**. It is also the second key to unlock **KIDS**. |
-| **DRIVE** | Always gets you in the car. If nothing is running, it starts a Test Drive: within an hour of one of your races (when you have that car and track), that race's car at that track; otherwise the car and track you picked on the AI RACE screen if you picked them after your last drive began, else your last car and track. It is the same thing HOME's gold button says (**DRIVE** or **DRIVE AGAIN**, with the car and track under it). If you are on the session screen or watching a replay, it presses Drive. If you are in the car already, it does nothing. Within an hour of your race the **AI RACE** key shows **RACE 14:00** (the time to the start, counting down); DRIVE then practises that car at that track. Nothing starts by itself. |
-| **AI RACE** | Opens the AI RACE screen on the deck: the car, the track, how hard the AI is, and one big green **START** (below). Within an hour of one of your races its small line says **RACE 14:00**, the time to the start, counting down (**RACE 14 MIN** while you drive). |
-| **OFFICIAL** | Opens the iRacing app on its Official racing page. It does nothing while a session is running. |
+| **DRIVE** | Always gets you in the car. If nothing is running, it starts a Test Drive: within an hour of one of your races (when you have that car and track), that race's car at that track; otherwise the car and track you picked on the AI RACE screen if you picked them after your last drive began, else your last car and track. It is the same thing HOME's gold button says (**DRIVE** or **DRIVE AGAIN**, with the car and track under it). If you are on the session screen or watching a replay, it presses Drive. If you are in the car already, it does nothing. Within an hour of your race the **OFFICIAL** key shows the time to the start; DRIVE then practises that car at that track. Nothing starts by itself. |
+| **AI RACE** | Opens the AI RACE screen on the deck: the car, the track, how hard the AI is, and one big green **START** (below). |
+| **OFFICIAL** | Opens the iRacing app on its Official racing page. It does nothing while a session is running. Within an hour of one of your races its small line counts down to the start, like HOME: **14 MIN**, and in the last ten minutes **4:55** (whole minutes while you drive). |
 | **FRIENDS** | Opens the friends screen on the deck. |
 | **KIDS** | Locks the keyboard and mouse so the kids cannot break anything. It works while they drive. The deck then answers only **DRIVE**, **RESET CAR**, **RESTART** and **VOL**. To unlock: press **KIDS**, then **HOME** within 4 seconds. |
 | **AC** | Opens the **AC screen**. The key itself shows whether the AC is on and the room temperature. |
@@ -52,10 +52,10 @@ When a key cannot do its job, the top screen says why in red for 8 seconds (for 
 |---|---|
 | **VOL − / VOL +** | Turns the sim and the iRacing app down or up, 5 % a press. The spotter keeps its own level, so it never goes quiet with the game. It does not touch the PC's main volume. The number on both keys is the game's level now (dim when the game is not running). |
 | **SPOTTER** | One press mutes the spotter's voice; press again to bring it back. The sim and the music keep playing. The key shows the spotter's level, or OFF on an amber key while it is muted (dim when the spotter is not running). The spotter's own level is set on the **SOUND** screen. |
-| **SOUND** | Opens the sound screen: game, spotter, music, speakers and ButtKicker levels (the spotter's level is the second column), mute, and presets. |
+| **SOUND** | Opens the sound screen: game, spotter, music, speakers and ButtKicker levels (the spotter's level is the second column), mute, and presets. Its top right key says **SOUND** and where the sound goes: **SPEAKERS** or **HEADSET**. A preset only shows when one of its sounds is playing. |
 | **OVERLAYS** | Opens the overlays screen on the deck. The key shows how many overlays are on. |
 | **RACES** | Opens the **RACES screen**: every race Paddock filmed, newest first (below). |
-| **REVIEW** | Opens the review of your last drive on the top screen and the **REVIEW screen** on the deck, which works it (below). |
+| **REVIEW** | Opens the review of your last drive on the top screen and the **REVIEW screen** on the deck, which works it (below). For 3 hours after a race its small line shows the time lost at your costliest corner (**+0.312**); one press opens the review on that corner. |
 | **RIG** | Opens the RIG page on the top screen. The dot on the key is the last rig check: green all good, amber something to look at, red something broken, grey not checked yet. When the dot is amber or red, the same press also fixes what it can (the FIX on the RIG page) and the key says **FIXING…** until the check has run again. Not while you drive. |
 
 ## The QUIT page (one step left of the main page)
@@ -93,10 +93,12 @@ The REVIEW key opens your last drive on the top screen and this screen on the de
 
 | Key | What it does |
 |---|---|
-| the three corners (TURN 9A and its time, 0.624) | The corners where you lost the most time, with the time. A press makes that corner the one the top screen talks about. The corner it talks about is framed in gold. |
+| the three corners (**LEFT HOOK** and its time, **+0.624**) | The corners where you lost the most time, with the time. A corner is named as on the top screen (its name when it has one, else TURN 9A). A press makes that corner the one the top screen talks about; that one is white. |
 | **SHOW** (gold) | Shows that corner on the laps screen: your lap against the reference, through the corner. |
 | **WATCH** (green) | Plays your own video of that corner on the top screen. Only there when there is a video. |
 | **PREV CORNER / NEXT CORNER** | The corner before / after, without reaching for the corner keys. |
+| **LAPS** | The laps screen on the top screen, the whole lap (the page's LAPS button). |
+| **◀ DRIVE / DRIVE ▶** (top right) | The drive before / after this one, through your last ten drives (a restart you gave up on lap 1 is skipped). The top screen follows; the key next to the track says the day and kind. |
 | **EXIT** | Back to your keys; the review stays on the top screen. |
 
 While Paddock reads your laps the screen says **READING LAPS**. After a drive with no full lap it says **NO FULL LAP**.
@@ -105,7 +107,7 @@ While Paddock reads your laps the screen says **READING LAPS**. After a drive wi
 Every deck screen and key that needs Paddock says so: **RESTARTING** (amber) for the first 30 seconds, nothing to press; it comes back by itself. If it is still away after that, the keys say **OFFLINE**, and an open screen says **PADDOCK OFFLINE · PRESS HOME**: press **HOME** on the deck. **EXIT** always works.
 
 ## The RACES screen (the RACES key on the main page)
-Paddock films every session you drive, start to finish, with the game and spotter sound. The RACES screen lists them, one key per race with its picture and track, newest first; a gold corner means kept for good, the dot top right is YouTube (green on YouTube, gold on its way, red failed).
+Paddock films every session you drive, start to finish, with the game and spotter sound. The RACES screen lists them, one key per race with its picture and track, newest first; each key shows your result big (**P8**, **DNF** for a restart you gave up) over the track and the day (**VIRGINIA · TUE**); a gold corner means kept for good, the dot top right is YouTube (green on YouTube, amber on its way, red failed).
 
 | Key | What it does |
 |---|---|

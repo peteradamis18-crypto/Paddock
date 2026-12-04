@@ -1,20 +1,21 @@
 {
-  "about": "W3-4: the ONE deck layout. Read by build-deck.ps1 (the profile pages and keys\\keys.map), tools\\deck-render.ps1 (the key pictures), the add-on (exitAt, the opener keys' words) and tests\\deck-layout-test.ps1. Pages are in Stream Deck order QUIT, MAIN, MORE (a page key moves one step; D3 2026-12-03: the LEAVE page is called QUIT, like its door key). label: at most 2 lines of 8 characters; show (glyph | label) splits one key over two cells (QUIT TO MENU: the picture on the left key, the words on the right). role: gold = the one thing he most likely wants now, green = starts something, red = ends something, amber = a softer end (SLEEP), grey = settings, white = a plain key. action: exe (a key exe; args = its irdeck command in keys.map), screen (an add-on screen's opener key), plugin + what (an add-on key: the CONFIRM key, or a live key that shows its state: plugin live, what vol-down / vol-up / spotter), page (next / previous). exitAt is the ONE way-back position (D1, 2026-12-02, audit top-20 #2): EXIT on every add-on screen and on MORE and QUIT (the same key: word, picture, red) sits there; nothing that ends, sleeps or locks anything ever does, and LOCK, SLEEP and SHUT DOWN all ask on the CONFIRM screen first.",
+  "about": "W3-4: the ONE deck layout. Read by build-deck.ps1 (the profile pages and keys\\keys.map), tools\\deck-render.ps1 (the key pictures), the add-on (exitAt, the opener keys' words) and tests\\deck-layout-test.ps1. Pages are in Stream Deck order QUIT, MAIN, MORE (a page key moves one step; D3 2026-12-03: the LEAVE page is called QUIT, like its door key). label: at most 2 lines of 8 characters; show (glyph | label) splits one key over two cells (QUIT TO MENU: the picture on the left key, the words on the right). role: gold = the one thing he most likely wants now, green = starts something, red = ends something, amber = a softer end (SLEEP), grey = settings, white = a plain key. action: exe (a key exe; args = its irdeck command in keys.map), screen (an add-on screen's opener key), plugin + what (an add-on key: the CONFIRM key, or a live key that shows its state: plugin live, what vol-down / vol-up / spotter), page (next / previous). exitAt is the ONE way-back position (D1, 2026-12-02, audit top-20 #2): EXIT on every add-on screen and on MORE and QUIT (the same key: word, picture, grey since D5: going back ends nothing) sits there; red (D5) only for SHUT DOWN, GET OUT, QUIT TO MENU and the CONFIRM screen's YES (LOCK is amber, the QUIT door grey); nothing that ends, sleeps or locks anything ever does, and LOCK, SLEEP and SHUT DOWN all ask on the CONFIRM screen first.",
   "exitAt": [7, 3],
   "pageOrder": ["QUIT", "MAIN", "MORE"],
   "current": "MAIN",
   "screens": ["friends", "overlays", "mydrive", "replay", "sound", "ac", "races", "review", "confirm"],
-  "phoneOnlyAbout": "Key exes with NO key on the deck, kept in keys.map only because the phone app (dash\\www\\phone\\app.js KEYS) still offers them. F2 (2026-12-03) shrank this to LOCK (the deck locks through its CONFIRM screen; the phone asks with a second press and runs the exe). Gone with the phone's keys: the black boxes (bb-f1 to bb-f11; F5 was the tyre box Peter had removed), pit-ws, seat-down and seat-up (the Friends screen sends its own seat commands), say-sorry, say-gg, mute, showcase, and vol-down, vol-up and spotter-tap (the phone's VOL and SPOTTER keys now send sndvol and sndmute like the deck's live keys).",
+  "phoneOnlyAbout": "Key exes with NO key on the deck, kept in keys.map only because the phone app (dash\\www\\phone\\app.js KEYS) still offers them. F2 (2026-12-03) shrank this to LOCK (the deck locks through its CONFIRM screen; the phone asks with a second press and runs the exe). D5: OFFICIAL is an add-on key now (screen official: it paints the race countdown), and a press runs this same exe through irdash (/api/do?c=key&a=official), so official stays here. Gone with the phone's keys: the black boxes (bb-f1 to bb-f11; F5 was the tyre box Peter had removed), pit-ws, seat-down and seat-up (the Friends screen sends its own seat commands), say-sorry, say-gg, mute, showcase, and vol-down, vol-up and spotter-tap (the phone's VOL and SPOTTER keys now send sndvol and sndmute like the deck's live keys).",
   "phoneOnly": [
-    { "exe": "lock", "args": "power lock" }
+    { "exe": "lock", "args": "power lock" },
+    { "exe": "official", "args": "official" }
   ],
-  "liveAbout": "D3 (2026-12-03): VOL -, VOL + and SPOTTER are add-on keys (plugin live) so they show their state: the game's level on both VOL keys, the spotter's level or OFF. A press goes to irdash /api/do (sndvol sim:-5 / sim:+5, sndmute spotter: the SOUND screen's own commands, which write the state the key reads). F2: the phone's VOL and SPOTTER keys send the same commands, so their old key exes left keys.map. D4 (2026-12-03): DRIVE stays a key exe (it must work while irdash restarts); the race countdown (N8) is on the AI RACE key's note line instead. REVIEW opens the add-on's REVIEW screen (screen review) and the top screen's REVIEW page.",
+  "liveAbout": "D3 (2026-12-03): VOL -, VOL + and SPOTTER are add-on keys (plugin live) so they show their state: the game's level on both VOL keys, the spotter's level or OFF. A press goes to irdash /api/do (sndvol sim:-5 / sim:+5, sndmute spotter: the SOUND screen's own commands, which write the state the key reads). F2: the phone's VOL and SPOTTER keys send the same commands, so their old key exes left keys.map. D4 (2026-12-03): DRIVE stays a key exe (it must work while irdash restarts); the race countdown (N8) is on the OFFICIAL key's note line (D5; D4 had it on AI RACE, whose press opens the AI picker). REVIEW opens the add-on's REVIEW screen (screen review) and the top screen's REVIEW page.",
   "pages": {
     "MAIN": [
       { "c": 0, "r": 0, "label": ["HOME"], "glyph": "home", "role": "white", "action": { "exe": "rig-on", "args": "rigon" } },
       { "c": 1, "r": 0, "label": ["DRIVE"], "glyph": "play", "role": "gold", "action": { "exe": "smart", "args": "smart" } },
       { "c": 2, "r": 0, "label": ["AI RACE"], "glyph": "chip", "role": "green", "action": { "screen": "mydrive" } },
-      { "c": 3, "r": 0, "label": ["OFFICIAL"], "glyph": "globe", "role": "green", "action": { "exe": "official", "args": "official" } },
+      { "c": 3, "r": 0, "label": ["OFFICIAL"], "glyph": "globe", "role": "green", "action": { "screen": "official" } },
       { "c": 4, "r": 0, "label": ["FRIENDS"], "glyph": "people", "role": "green", "action": { "screen": "friends" } },
       { "c": 5, "r": 0, "label": ["KIDS"], "glyph": "child", "role": "grey", "action": { "exe": "kids", "args": "kids" } },
       { "c": 6, "r": 0, "label": ["AC"], "glyph": "snow", "role": "grey", "action": { "screen": "ac" } },
@@ -27,7 +28,7 @@
       { "c": 4, "r": 1, "label": ["PAUSE"], "glyph": "pause", "role": "white", "action": { "exe": "pause", "args": "pause" } },
       { "c": 5, "r": 1, "label": ["SAVE", "SPOT"], "glyph": "pin", "role": "white", "action": { "exe": "spot-save", "args": "spot save" } },
       { "c": 6, "r": 1, "label": ["BACK TO", "SPOT"], "glyph": "back", "role": "white", "action": { "exe": "spot-back", "args": "spot back" } },
-      { "c": 7, "r": 1, "label": ["QUIT"], "glyph": "door", "role": "red", "action": { "page": "previous" } },
+      { "c": 7, "r": 1, "label": ["QUIT"], "glyph": "door", "role": "grey", "action": { "page": "previous" } },
 
       { "c": 0, "r": 2, "label": ["FUEL TO", "FINISH"], "glyph": "pump", "role": "white", "action": { "exe": "fuel-finish", "args": "chat say #autofuel" } },
       { "c": 1, "r": 2, "label": ["TIRES"], "glyph": "tire", "role": "white", "action": { "exe": "pit-tires", "args": "pittoggle tires" } },
@@ -47,14 +48,14 @@
       { "c": 7, "r": 3, "label": ["RIG"], "glyph": "gauge", "role": "white", "action": { "screen": "rig" } }
     ],
     "MORE": [
-      { "c": 7, "r": 3, "label": ["EXIT"], "glyph": "exit", "role": "red", "action": { "page": "previous" } },
+      { "c": 7, "r": 3, "label": ["EXIT"], "glyph": "exit", "role": "grey", "action": { "page": "previous" } },
       { "c": 1, "r": 0, "label": ["THANKS"], "glyph": "chat", "role": "white", "action": { "exe": "say-thanks", "args": "chat say Thanks!" } },
       { "c": 3, "r": 0, "label": ["AC", "COOLER"], "glyph": "down", "role": "grey", "action": { "exe": "ac-cooler", "args": "ac cooler" } },
       { "c": 4, "r": 0, "label": ["AC", "WARMER"], "glyph": "up", "role": "grey", "action": { "exe": "ac-warmer", "args": "ac warmer" } },
-      { "c": 3, "r": 3, "label": ["LOCK"], "glyph": "lock", "role": "red", "action": { "plugin": "confirm", "what": "lock" } }
+      { "c": 3, "r": 3, "label": ["LOCK"], "glyph": "lock", "role": "amber", "action": { "plugin": "confirm", "what": "lock" } }
     ],
     "QUIT": [
-      { "c": 7, "r": 3, "label": ["EXIT"], "glyph": "exit", "role": "red", "action": { "page": "next" } },
+      { "c": 7, "r": 3, "label": ["EXIT"], "glyph": "exit", "role": "grey", "action": { "page": "next" } },
       { "c": 3, "r": 1, "label": ["QUIT TO", "MENU"], "show": "glyph", "glyph": "menu", "role": "red", "action": { "exe": "quit-main", "args": "quitmain" } },
       { "c": 4, "r": 1, "label": ["QUIT TO", "MENU"], "show": "label", "glyph": "menu", "role": "red", "action": { "exe": "quit-main", "args": "quitmain" } },
       { "c": 3, "r": 3, "label": ["SHUT", "DOWN"], "glyph": "power", "role": "red", "action": { "plugin": "confirm", "what": "shutdown" } },

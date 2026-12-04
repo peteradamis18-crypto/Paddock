@@ -142,8 +142,21 @@ try {
   $r = Reg 6 1; Check 'RACES ONLY / ALL SESSIONS key at (6,1) says ALL SESSIONS' ($r.t -eq 'ALL SESSIONS' -and $r.a -eq 'allsessions')
   $r = Reg 7 1; Check 'the storage key at (7,1) says 283 GB FREE' ($r.t -eq '283 GB' -and $r.s -eq 'FREE')
   Check 'D4 (I9): no hint key: row 2 is empty when nothing happened; SELECT (grey, the top screen''s word) at (0,3)' ($null -eq (Reg 0 2) -and (Reg 0 3).t -eq 'SELECT' -and (Reg 0 3).w -eq 1 -and (Reg 0 3).st -eq 'grey' -and (Invoke-DeckJs $page "Races.regions.every(x => x.style !== 'hint')") -eq $true)
-  Check 'EXIT is at (7,3) with the same word and colour as every screen' ((Reg 7 3).t -eq 'EXIT' -and (Reg 7 3).st -eq 'stop' -and (Reg 7 3).a -eq 'exit')
+  Check 'EXIT is at (7,3) with the same word and colour as every screen' ((Reg 7 3).t -eq 'EXIT' -and (Reg 7 3).st -eq 'grey' -and (Reg 7 3).a -eq 'exit')
   $n = Reg 0 0; Check 'a race key: the track (its first word on the key) and the day' ($n.t -eq 'Road Atlanta' -and $n.s -match '^(TODAY|YESTERDAY|[A-Z]{3} \d+)$') ($n | ConvertTo-Json -Compress)
+  # D5 (findings-pass-3 item 3): the key's two lines: the result P8 (24 px, 700, ink) over the short track and a short day (16 px, ink-2)
+  $cd = Invoke-DeckJs $page "(() => { const now = Date.now(), d2 = now - 2 * 86400000, d9 = now - 9 * 86400000, R = { isRace: true, type: 'Race', laps: 14, best: 93.8 };
+    const top = [raceCardTop(Object.assign({}, R, { finish: 8 })), raceCardTop(Object.assign({}, R, { finish: 0 })), raceCardTop(Object.assign({}, R, { best: 0, laps: 1, finish: 22 })), raceCardTop({ isRace: false, type: 'Practice', laps: 9 })];
+    const w = raceCardWhere({ track: 'Virginia International Raceway', startMs: d2 }), w9 = raceCardWhere({ track: 'Road Atlanta', startMs: d9 }), t = raceCardWhere({ track: 'Lime Rock Park', startMs: now });
+    const day = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'][new Date(d2).getDay()];
+    const texts = []; const g = document.createElement('canvas').getContext('2d'), o = g.fillText; g.fillText = function (s) { texts.push({ s: String(s), f: g.font, c: g.fillStyle }); return o.apply(this, arguments); };
+    const Rr = []; Races.card(Rr, Object.assign({ id: 'zz', track: 'Virginia International Raceway', startMs: d2, thumb: false, state: { kind: 'none' } }, R, { finish: 8 }), 0, 0); Rr[0].paint(g, 0, 0, 90, 90);
+    return { top, w, w9, t, day, texts, fmt: !!(window.Fmt && Fmt.trackShort) }; })()"
+  Check "the top line: P8, P– (finish unknown), DNF (an abandoned restart), PRACTICE ($(@($cd.top) -join ', '))" ((@($cd.top) -join ',') -eq "P8,P$([char]0x2013),DNF,PRACTICE")
+  $vir = if ($cd.fmt) { 'VIRGINIA' } else { 'VIRGINIA' }
+  Check "the second line: the short track and a short day ($($cd.w[0]); 9 days ago $($cd.w9[0]); today $($cd.t[0])), with narrower fallbacks ($($cd.w[1]), $($cd.w[2]))" ($cd.w[0] -eq "$vir $([char]0xB7) $($cd.day)" -and $cd.w9[0] -match "^ROAD( ATLANTA)? $([char]0xB7) \d+ [A-Z]{3}$" -and $cd.t[0] -match "^LIME( ROCK)? $([char]0xB7) TODAY$" -and $cd.w[2] -eq "VIR $([char]0xB7) $($cd.day)")
+  $t1 = @($cd.texts)[0]; $t2 = @($cd.texts)[1]
+  Check "drawn with no picture: P8 at 24 px weight 700 in ink ($($t1.f), $($t1.c)), then the line at 16 px in ink-2 ($($t2.s), $($t2.f), $($t2.c))" ($t1.s -eq 'P8' -and $t1.f -match '^(700|bold) 24px' -and $t1.c -eq (Invoke-DeckJs $page 'KEYART.C.ink') -and $t2.f -match '^(400 |normal )?16px' -and $t2.c -eq (Invoke-DeckJs $page 'KEYART.C.soft') -and $t2.s -match "^VIR")
   $null = Sheet 'list-6'
   Reload (New-Lib 13)
   Check '13 races: OLDER appears (7,0), no NEWER on page 1, twelve keys' ((Reg 7 0).t -eq 'OLDER' -and (Reg 7 0).a -eq 'page' -and $null -eq (Reg 6 0) -and (@(Cards)).Count -eq 12 -and (Reg 5 1).g -eq 'r11')
@@ -174,7 +187,7 @@ try {
   $s0 = Stats 0 0
   Check 'a race with a picture: the picture key is not black and is in colour (the JPEG is drawn)' ($s0.mean -gt 60 -and $s0.col -gt 2000) ($s0 | ConvertTo-Json -Compress)
   $s3 = Stats 3 0
-  Check 'a race with thumb false: a dark key with the track word in gold' ($s3.mean -lt 40 -and $s3.gold -gt 30 -and $s3.col -lt 1500) ($s3 | ConvertTo-Json -Compress)
+  Check 'a race with thumb false (D5): the same two lines on --raise grey, ink words, no gold' ($s3.mean -gt 35 -and $s3.mean -lt 90 -and $s3.gold -eq 0 -and $s3.col -lt 1500) ($s3 | ConvertTo-Json -Compress)
   Check 'the dark key is a card too: pressing it would open the race (act pick), the word is the first word of the track' ((Reg 3 0).a -eq 'pick' -and (Reg 3 0).x -match '^picr03D' -and (Reg 0 0).x -match '^picr00I')
   Js 'Races.force = true; await Races.poll(); Races.relayout()' 1200
   Check 'each visible picture was fetched once at 144 px (5 of 6; polls and redraws do not fetch again)' ((@(Invoke-DeckJs $page 'window.__thumbs')).Count -eq 5 -and (ThumbCount 'r00@144') -eq 1 -and (ThumbCount 'r03@144') -eq 0)
@@ -198,7 +211,7 @@ try {
   Check 'SELECT: select mode; row 2 counts 0 TICKED; SHARE / DELETE SELECTED dead (no action, dim); SELECT ALL SHARED; CANCEL at (5,3)' ((Invoke-DeckJs $page 'Races.selecting') -eq $true -and (Reg 0 2).t -eq '0 TICKED' -and (Reg 0 3).t -eq 'SHARE SELECTED' -and $null -eq (Reg 0 3).a -and (Reg 0 3).st -eq 'dim' -and (Reg 2 3).st -eq 'dim' -and (Reg 4 3).a -eq 'selshared' -and (Reg 5 3).t -eq 'CANCEL' -and (Reg 7 3).a -eq 'exit')
   Check 'in select mode every race key shows the mode (the S mark in its look)' ((Invoke-DeckJs $page "Races.regions.filter(x => x.act === 'pick').every(x => /S/.test(x.extra.replace(/^picr\d+/, '')))") -eq $true)
   Press 0 0
-  Check 'now a press on a race key ticks it: 1 TICKED, SHARE SELECTED gold, DELETE SELECTED red' ((Ticks) -contains 'r00' -and (Reg 0 2).t -eq '1 TICKED' -and (Reg 0 3).a -eq 'sharesel' -and (Reg 0 3).st -eq 'sel' -and (Reg 0 3).w -eq 2 -and (Reg 2 3).a -eq 'trashsel' -and (Reg 2 3).st -eq 'stop' -and (Invoke-DeckJs $page 'Races.sel') -eq $null)
+  Check 'now a press on a race key ticks it: 1 TICKED, SHARE SELECTED gold (primary), DELETE SELECTED amber (D5)' ((Ticks) -contains 'r00' -and (Reg 0 2).t -eq '1 TICKED' -and (Reg 0 3).a -eq 'sharesel' -and (Reg 0 3).st -eq 'primary' -and (Reg 0 3).w -eq 2 -and (Reg 2 3).a -eq 'trashsel' -and (Reg 2 3).st -eq 'amber' -and (Invoke-DeckJs $page 'Races.sel') -eq $null)
   Check 'the ticked key has the gold frame and tick (T in its look)' ((Reg 0 0).x -match '^picr00IT')
   Press 0 0
   Check 'a second press unticks it (still in select mode)' ((@(Ticks)).Count -eq 0 -and (Reg 0 2).t -eq '0 TICKED')
@@ -218,7 +231,7 @@ try {
   Check 'the two races left at once: r02 is the first key now, 5 races; select mode ended' ($c[0].id -eq 'r02' -and $c.Count -eq 5 -and (Invoke-DeckJs $page 'Races.selecting') -eq $false)
   Start-Sleep -Milliseconds 400
   $u = Reg 4 2
-  Check 'row 2 shows DELETED 2 - UNDO (gold, 3 keys wide) and nothing asks again' ($u.t -eq ('DELETED 2 ' + $DOT + ' UNDO') -and $u.a -eq 'undo' -and $u.w -eq 3 -and $u.st -eq 'sel' -and $u.g -eq $null)
+  Check 'row 2 shows DELETED 2 - UNDO (amber, D5: gold is only the primary key; 3 keys wide) and nothing asks again' ($u.t -eq ('DELETED 2 ' + $DOT + ' UNDO') -and $u.a -eq 'undo' -and $u.w -eq 3 -and $u.st -eq 'amber' -and $u.g -eq $null)
   Check 'no key anywhere asks to be pressed again' ((Invoke-DeckJs $page "Races.regions.every(x => !/AGAIN/i.test(String(x.text) + ' ' + String(x.sub)))") -eq $true)
   $null = Sheet 'undo'
   ClearApis; Press 4 2 500
@@ -257,7 +270,7 @@ try {
   $st = @(Stats 0 0), @(Stats 3 1), @(Stats 3 0), @(Stats 0 1)
   Check 'all four columns of the block show the picture (not black) and the corners differ from each other' (($st | Where-Object { $_.mean -gt 45 -and $_.col -gt 1500 }).Count -eq 4) (($st | ForEach-Object { [int]$_.mean }) -join ',')
   Check 'facts: track and car, date, length and laps, best lap' ((Reg 4 0).t -eq 'Road Atlanta' -and (Reg 4 0).s -eq 'Toyota GR86' -and (Reg 5 0).t -match 'TODAY' -and (Reg 6 0).t -eq '21 MIN' -and (Reg 6 0).s -eq '10 LAPS' -and (Reg 7 0).t -eq '1:33.832' -and (Reg 7 0).s -eq 'BEST LAP')
-  Check 'state line (4..7, 1): NOT SHARED, grey, one key 4 wide; SHARE gold; DELETE red; WATCH green; KEPT grey (this one is kept)' ((Reg 4 1).t -eq 'NOT SHARED' -and (Reg 4 1).w -eq 4 -and (Reg 4 1).st -eq 'grey' -and (Reg 0 2).t -eq 'SHARE' -and (Reg 0 2).st -eq 'sel' -and (Reg 1 2).t -eq 'DELETE' -and (Reg 1 2).st -eq 'stop' -and (Reg 2 2).t -eq 'WATCH' -and (Reg 2 2).st -eq 'go' -and (Reg 3 2).t -eq 'KEPT')
+  Check 'state line (4..7, 1): NOT SHARED, grey, one key 4 wide; SHARE gold (primary); DELETE amber (D5); WATCH green; KEPT grey (this one is kept)' ((Reg 4 1).t -eq 'NOT SHARED' -and (Reg 4 1).w -eq 4 -and (Reg 4 1).st -eq 'grey' -and (Reg 0 2).t -eq 'SHARE' -and (Reg 0 2).st -eq 'primary' -and (Reg 1 2).t -eq 'DELETE' -and (Reg 1 2).st -eq 'amber' -and (Reg 2 2).t -eq 'WATCH' -and (Reg 2 2).st -eq 'go' -and (Reg 3 2).t -eq 'KEPT')
   Check 'BACK at (0,3) and EXIT at (7,3); no link key (not shared)' ((Reg 0 3).t -eq 'BACK' -and (Reg 7 3).t -eq 'EXIT' -and $null -eq (Reg 4 2))
   $null = Sheet 'open-notshared'
   ClearApis; Press 0 2 500
@@ -268,7 +281,7 @@ try {
   Check 'BACK returns to the list' ((Reg 0 0).a -eq 'pick' -and (Reg 0 0).w -eq 1)
   # r01 sharing 41 %
   Press 1 0 500
-  Check 'sharing: the state line says SHARING 41% in gold; SHARE is grey and sends nothing' ((Reg 4 1).t -eq 'SHARING 41%' -and (Reg 4 1).st -eq 'sel' -and (Reg 0 2).st -eq 'grey' -and $null -eq (Reg 0 2).a -and (Reg 3 2).t -eq 'KEEP' -and (Reg 3 2).a -eq 'recsave')
+  Check 'sharing: the state line says SHARING 41% in amber (D5: busy is amber); SHARE is grey and sends nothing' ((Reg 4 1).t -eq 'SHARING 41%' -and (Reg 4 1).st -eq 'amber' -and (Reg 0 2).st -eq 'grey' -and $null -eq (Reg 0 2).a -and (Reg 3 2).t -eq 'KEEP' -and (Reg 3 2).a -eq 'recsave')
   $null = Sheet 'open-sharing'
   ClearApis; Press 0 2 300; Check 'a press on the grey SHARE key sends nothing' (@(Apis).Count -eq 0)
   Press 0 3 300
@@ -279,7 +292,7 @@ try {
   Press 0 3 300
   # r03 failed
   Press 3 0 500
-  Check 'failed: the state line is red and says why' ((Reg 4 1).st -eq 'stop' -and (Reg 4 1).t -match '^SHARE FAILED: Quota' -and (Reg 0 2).t -eq 'SHARE' -and (Reg 0 2).a -eq 'shareone')
+  Check 'failed: the state line is amber (D5: red only ends things) and says why' ((Reg 4 1).st -eq 'amber' -and (Reg 4 1).t -match '^SHARE FAILED: Quota' -and (Reg 0 2).t -eq 'SHARE' -and (Reg 0 2).a -eq 'shareone')
   Press 0 3 300
   # r04 signin
   Press 4 0 500
@@ -325,7 +338,8 @@ try {
   Start-Sleep -Seconds 2
   $t0 = Invoke-DeckJs $page 'performance.now()'
   Start-Sleep -Seconds 20
-  $rq = @(Invoke-DeckJs $page "__sd.fetchLog.filter(f => f.t >= $t0 && f.u.indexOf('/api/library/thumb') < 0).map(f => f.u.split('?')[0])")
+  # (W5-5's heartbeat /deck/beat, every 5 s while no opener key shows, is the add-on's, not this screen's: D5 leaves it out of the count)
+  $rq = @(Invoke-DeckJs $page "__sd.fetchLog.filter(f => f.t >= $t0 && f.u.indexOf('/api/library/thumb') < 0 && f.u.indexOf('/deck/beat') < 0).map(f => f.u.split('?')[0])")
   $rate = [math]::Round($rq.Count / 20, 2)
   Check "the open screen asks irdash $($rq.Count) times in 20 s = $rate / s (ceiling 0.3): $($rq -join ' ')" ($rate -le 0.3)
 
@@ -338,7 +352,7 @@ try {
   $lib = Ended (New-Lib 13) 'r00' 20
   Reload $lib
   $k = Reg 0 0
-  Check 'right after a race the first key is SHARE LAST RACE (gold), for that race' ($k.t -eq 'SHARE' -and $k.s -eq 'LAST RACE' -and $k.st -eq 'sel' -and $k.a -eq 'sharelast' -and $k.g -eq 'r00') ($k | ConvertTo-Json -Compress)
+  Check 'right after a race the first key is SHARE LAST RACE (gold), for that race' ($k.t -eq 'SHARE' -and $k.s -eq 'LAST RACE' -and $k.st -eq 'primary' -and $k.a -eq 'sharelast' -and $k.g -eq 'r00') ($k | ConvertTo-Json -Compress)
   $c = @(Cards)
   Check 'the races move one key on: r00 at (1,0); 11 on page 1, r10 at (5,1); OLDER for the rest' ($c.Count -eq 11 -and $c[0].id -eq 'r00' -and $c[0].c -eq 1 -and $c[0].r -eq 0 -and (Reg 5 1).g -eq 'r10' -and (Reg 7 0).t -eq 'OLDER')
   Press 7 0 300

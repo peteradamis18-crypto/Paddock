@@ -8,7 +8,7 @@
 #   6. lap times: Fmt's rule (thousandths, the rounding carries: 59.9996 is 1:00.000), from irdash's format.js when it loads, the same by hand
 #   7. the live keys VOL -, VOL +, SPOTTER: the level on the key, a press shows at once and sends the SOUND screen's command, a doubled press
 #      is one, a dead key (game not running) looks dead and answers on the top screen instead, irdash away = grey
-#   8. D4: the race countdown on the AI RACE key's note line (RACE 14:00, RACE 14 MIN while driving); DRIVE stays the key exe
+#   8. D5: the race countdown on the OFFICIAL key (14 MIN, 4:55, whole minutes in the car), AI RACE plain, a press runs the official key exe; DRIVE stays the key exe
 # Pictures: tests\shots\rework\d3-test-*.png
 #   powershell -ExecutionPolicy Bypass -File tests\deck-polish-test.ps1
 $ErrorActionPreference = 'Continue'
@@ -29,7 +29,7 @@ $fx = @{ '/guest' = @{}; '/overlays' = @{}; '/replay' = @{ ready = $false }; '/d
 $html = Join-Path $env:TEMP 'deck-polish-test-harness.html'
 $url = Build-DeckHarness (Join-Path $root 'deck-intro\plugin.html') $html
 # the live keys on the pretend main page (VOL -, VOL +, SPOTTER, as on MAIN); nothing reaches the real irdash
-$h = [IO.File]::ReadAllText($html).Replace("TILE.RigConfirm = 'confirm';", "TILE.RigConfirm = 'confirm'; OPEN.push(['k-voldown', 'com.peter.rigintro.live', 0, 0, { what: 'vol-down' }], ['k-volup', 'com.peter.rigintro.live', 1, 0, { what: 'vol-up' }], ['k-spotter', 'com.peter.rigintro.live', 2, 0, { what: 'spotter' }]);").Replace("return realFetch(url, opt);", "return Promise.resolve(new Response('{}', { headers: { 'Content-Type': 'application/json' } }));")
+$h = [IO.File]::ReadAllText($html).Replace("TILE.RigConfirm = 'confirm';", "TILE.RigConfirm = 'confirm'; OPEN.push(['k-voldown', 'com.peter.rigintro.live', 0, 0, { what: 'vol-down' }], ['k-volup', 'com.peter.rigintro.live', 1, 0, { what: 'vol-up' }], ['k-spotter', 'com.peter.rigintro.live', 2, 0, { what: 'spotter' }], ['k-official', 'com.peter.rigintro.official', 3, 1]);").Replace("return realFetch(url, opt);", "return Promise.resolve(new Response('{}', { headers: { 'Content-Type': 'application/json' } }));")
 Check 'the pretend deck has the three live keys and cannot reach the real irdash' ($h.Contains("'k-volup', 'com.peter.rigintro.live'") -and -not $h.Contains('return realFetch(url, opt);'))
 [IO.File]::WriteAllText($html, $h, (New-Object Text.UTF8Encoding($false)))
 $fmtFile = 'file:///' + ((Join-Path $root 'dash\www\app\lib\format.js') -replace '\\', '/')
@@ -123,8 +123,8 @@ try {
 
   Assert-RigFree -Where '3. toggles'
   ''; '3. the toggle look'
-  $t = Invoke-DeckJs $page "(() => ({ on: KEYART.STYLE.on, sel: KEYART.STYLE.sel, off: KEYART.STYLE.off, gold: KEYART.C.gold, ink: KEYART.C.goldInk }))()"
-  Check 'ON is a gold fill with dark words (it was gold words on a dark key); OFF is a dark key' ($t.on[0] -eq $t.gold -and $t.on[1] -eq $t.ink -and $t.off[0] -ne $t.gold)
+  $t = Invoke-DeckJs $page "(() => ({ on: KEYART.STYLE.on, sel: KEYART.STYLE.sel, off: KEYART.STYLE.off, gold: KEYART.C.gold, ink: KEYART.C.goldInk, paper: KEYART.C.ink }))()"
+  Check 'ON and the chosen one (sel) are an ink fill with black words (D5: gold is only the primary key); OFF is a dark key' ($t.on[0] -eq $t.paper -and $t.on[1] -eq $t.ink -and $t.sel[0] -eq $t.paper -and $t.sel[1] -eq $t.ink -and $t.off[0] -ne $t.gold -and $t.off[0] -ne $t.paper)
   $px = Invoke-DeckJs $page "(() => { const c = document.createElement('canvas'); c.width = c.height = 96; const g = c.getContext('2d'); const at = (x, y) => Array.from(g.getImageData(x, y, 1, 1).data.slice(0, 3)).join(','); const out = {}; for (const st of ['on', 'off', 'sel']) { g.fillStyle = '#000'; g.fillRect(0, 0, 96, 96); KEYART.drawRegion(g, { c: 0, r: 0, w: 1, h: 1, text: 'LINE', sub: 'ON', style: st }, 3, 3, 90, 90, false); out[st] = { mark: at(81, 15), edge: at(4, 48), mid: at(10, 48) }; } return out; })()"
   Check "ON has a lit mark top-right ($($px.on.mark)) that the chosen look (sel) has not ($($px.sel.mark)); OFF has an outline ($($px.off.edge)) on a dark key ($($px.off.mid))" ($px.on.mark -ne $px.sel.mark -and $px.off.edge -ne $px.off.mid)
   $tg = Invoke-DeckJs $page "(() => { const st = (s, c, r) => { const x = s.regions.find(q => c >= q.c && c < q.c + q.w && r >= q.r && r < q.r + q.h); return x ? x.style : ''; }; Overlays.o = __fx.overlays; __draw(Overlays); const ov = [st(Overlays, 0, 0), st(Overlays, 1, 0), st(Overlays, 2, 3)]; Friends.g = __fx.friends; Friends.kb = null; __draw(Friends); const fr = [st(Friends, 7, 0)]; Replay.r = __fx.replay; Replay.pick = null; __draw(Replay); const rp = [st(Replay, 5, 3), st(Replay, 6, 3)]; return { ov, fr, rp }; })()"
@@ -151,7 +151,7 @@ try {
   Assert-RigFree -Where '6. laps'
   ''; '6. lap times'
   $hand = Invoke-DeckJs $page "[59.9996, 119.9996, 93.8326, 23.4124, 0, -1, NaN].map(v => lapTimeHand(v))"
-  Check "by hand (irdash away): $(@($hand) -join ' ')" ((@($hand) -join ' ') -eq "1:00.000 2:00.000 1:33.833 0:23.412 $([char]0x2013) $([char]0x2013) $([char]0x2013)")
+  Check "by hand (irdash away): $(@($hand) -join ' ')" ((@($hand) -join ' ') -eq "1:00.000 2:00.000 1:33.833 23.412 $([char]0x2013) $([char]0x2013) $([char]0x2013)")
   Check 'raceLap and fmtTime are gone; RACES BEST LAP and the record flash use lapTime' ($pl -notmatch 'const raceLap = ' -and $pl -notmatch 'const fmtTime = ' -and $pl -match 'lapTime\(race\.best\)' -and $pl -match "lapTime\(f\.time\)")
   $sl = Invoke-DeckJs $page '__sd.scriptLog'
   Check "once irdash answered, the add-on asked irdash for format.js ($(@($sl) -join ', ')); it failed here (irdash away) and the fallback holds" (@($sl | Where-Object { $_ -eq 'http://localhost:8199/app/lib/format.js' }).Count -ge 1 -and (Invoke-DeckJs $page '!window.Fmt') -eq $true)
@@ -193,11 +193,19 @@ try {
   Check "irdash away for 2 ticks (D3: was 3): the live keys go grey with RESTARTING or OFFLINE (D4) ($($gr.grey), $($gr.same), $($gr.word))" ($gr.grey -eq $true -and $gr.same -eq $true -and $gr.word -match '^(RESTARTING|OFFLINE)$')
   $null = Invoke-DeckJs $page "(() => { Health.tick(true); return 1; })()"
 
-  Assert-RigFree -Where '8. AI RACE countdown'
-  ''; '8. D4 (N8): the race countdown is a note line on the AI RACE key (DRIVE stays the key exe), at or above the note floor'
-  $rc = Invoke-DeckJs $page "(() => { const m = MyDrive, at = new Date(Date.now() + 14 * 60000 + 500).toISOString(); m.m = m.m || { ready: true }; m.m.aiStatus = ''; m.pick = { mode: 'race', raceAt: at }; m.driving = false; m.keyIcon(true); const a = m.raceNote(), same = __sd.images['k-mydrive'] === KEYART.keyPng(Object.assign({}, m.openerSpec('k-mydrive'), { note: a, noteColor: '' })); m.driving = true; const b = m.raceNote(); m.driving = false; m.pick = null; m.keyIcon(true); return { a, b, same, plain: m.raceNote() }; })()"
-  Check "within the hour the AI RACE key reads $($rc.a) on its note line ($($rc.b) while driving); outside it nothing" ($rc.a -match '^RACE 14:0\d$' -and $rc.b -eq 'RACE 15 MIN' -and $rc.same -eq $true -and $rc.plain -eq '') ($rc | ConvertTo-Json -Compress)
+  Assert-RigFree -Where '8. OFFICIAL countdown'
+  ''; '8. D5 (findings-pass-3 item 2): the race countdown is on the OFFICIAL key in HOME''s form; AI RACE is plain; DRIVE stays the key exe'
+  $rc = Invoke-DeckJs $page "(() => { const o = Official, at = ms => new Date(Date.now() + ms).toISOString(), out = {}; const pic = n => { o.keyIcon(true); return { note: o.note(), same: __sd.images['k-official'] === KEYART.keyPng(Object.assign({}, o.openerSpec('k-official'), { note: n, noteColor: '' })) }; }; o.driving = false; o.pick = { mode: 'race', raceAt: at(14 * 60000 + 59000) }; out.big = pic('14 MIN'); o.pick = { mode: 'race', raceAt: at(295500) }; out.small = pic('4:55'); o.driving = true; out.car = pic('4 MIN'); o.driving = false; o.pick = { mode: 'race', raceAt: at(75 * 60000) }; out.far = pic(''); o.pick = { mode: 'again' }; out.none = pic(''); return out; })()"
+  Check "OFFICIAL 14:59 before the race reads $($rc.big.note) (HOME's form: whole minutes above ten)" ($rc.big.note -eq '14 MIN' -and $rc.big.same) ($rc.big | ConvertTo-Json -Compress)
+  Check "... under ten minutes $($rc.small.note); in the car whole minutes only ($($rc.car.note))" ($rc.small.note -eq '4:55' -and $rc.small.same -and $rc.car.note -eq '4 MIN' -and $rc.car.same) ($rc | ConvertTo-Json -Compress)
+  Check 'an hour and more away, or no race picked: the plain OFFICIAL key' ($rc.far.note -eq '' -and $rc.far.same -and $rc.none.note -eq '' -and $rc.none.same)
+  $ai = Invoke-DeckJs $page "(() => { const m = MyDrive; m.m = m.m || { ready: true }; m.m.aiStatus = ''; m.keyIcon(true); return { same: __sd.images['k-mydrive'] === KEYART.keyPng(Object.assign({}, m.openerSpec('k-mydrive'), { note: '', noteColor: '' })), gone: typeof m.raceNote === 'undefined' }; })()"
+  Check 'AI RACE is the plain key again (no countdown, no raceNote)' ($ai.same -and $ai.gone)
+  $null = Invoke-DeckJs $page "(async () => { window.__apis.length = 0; Official.openedAt = 0; __sd.pressOpener('official'); await __sd.sleep(250); __sd.pressOpener('official'); await __sd.sleep(250); return 1; })()"
+  $op = @(Invoke-DeckJs $page 'window.__apis.slice()')
+  Check "a press (doubled 0.25 s later) runs the same key exe once, through irdash: $($op -join ', ')" (@($op | Where-Object { $_ -eq '/api/do?c=key&a=official' }).Count -eq 1 -and $op.Count -eq 1)
   $lay = Get-Content (Join-Path $root 'deck\layout.json') -Raw | ConvertFrom-Json
+  Check 'layout.json: OFFICIAL is the add-on key (screen official) and its exe stays in keys.map (phoneOnly official)' ((($lay.pages.MAIN | Where-Object { $_.label[0] -eq 'OFFICIAL' }).action.screen) -eq 'official' -and @($lay.phoneOnly | Where-Object { $_.exe -eq 'official' -and $_.args -eq 'official' }).Count -eq 1)
   Check 'DRIVE is the plain key exe (smart), not an add-on key: it works while irdash restarts' ((($lay.pages.MAIN | Where-Object { $_.label[0] -eq 'DRIVE' }).action.exe) -eq 'smart' -and [IO.File]::ReadAllText((Join-Path $root 'deck-intro\plugin.html')) -notmatch "drive: \{ drive: true")
 }
 finally { Stop-DeckBrowser $b }

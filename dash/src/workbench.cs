@@ -375,7 +375,8 @@ namespace IRDash
         static readonly string[] Allowed = { "page", "page-next", "page-prev", "lap-next", "lap-prev", "ref-cycle", "next-corner", "prev-corner",
             "next-event", "prev-event", "play", "pause", "toggle-play", "speed", "zoom-in", "zoom-out", "zoom-reset", "zoom-corner", "tile", "offset", "offset-auto",
             "ref-cursor", "step", "cursor", "axis", "map-colour", "video-pip", "video-pip-corner",
-            "rv-subject", "rv-show", "rv-watch" };     // D4: the deck's REVIEW screen; the REVIEW page (review.js) follows its subject (arg = the corner number)
+            "rv-subject", "rv-show", "rv-watch",       // D4: the deck's REVIEW screen; the REVIEW page (review.js) follows its subject (arg = the corner number)
+            "rv-laps", "rv-drive" };                  // D5: its LAPS key (the laps screen) and the two DRIVE keys (arg = the drive's start in ms, as RACES opens one)
         public static bool Handles(string c) { return c != null && c.StartsWith("wb-", StringComparison.Ordinal); }
         public static bool Do(string c, string a)
         {

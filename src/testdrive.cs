@@ -1176,17 +1176,27 @@ namespace IRDeck
             Cards cards = ReadCards(els);
             // 2026-11-01 13:28: the cards were read fine a moment earlier, then this read missed them (iRacing still drawing) and
             // START stopped. Look a few more times before giving up.
-            for (int i = 0; i < 8 && cards == null; i++) { Thread.Sleep(300); els = UiAll(root); if (!DialogOpen(els)) break; cards = ReadCards(els); }
+            // D5: up to 6 s (UiWait, a look every 300 ms; it was 2.4 s), and the wait is logged; a closed dialog still stops at once
+            int waited; bool closed = false;
+            if (cards == null)
+            {
+                cards = UiWait.Until<Cards>(delegate { els = UiAll(root); if (!DialogOpen(els)) { closed = true; return null; } return ReadCards(els); }, UiWait.MaxMs, UiWait.StepMs, out waited, null, null, delegate { return closed; });
+                string said = UiWait.Said("tdsetup: the Test Drive cards", waited, cards != null); if (said != null) Log(said);
+            }
             if (cards == null) { TdWhy = "iRacing's Test Drive window doesn't look the way it should."; Log("tdsetup: Test Drive cards not found - stopped"); return null; }
             bool clicked = car ? TdClick((int)(cards.CarInfo.R.X - 60), (int)(cards.CarInfo.R.Y - 110)) : TdClick((int)(cards.TrackInfo.R.X - 200), (int)(cards.TrackInfo.R.Y - 110));
             if (!clicked) return null;
-            for (int i = 0; i < 12; i++)
+            // D5 (the 22:12 failure under load): the panel is looked for every 300 ms for up to 6 s (it was 3.6 s), the wait logged
+            closed = false; Thread.Sleep(UiWait.StepMs);
+            List<UEl> panel = UiWait.Until<List<UEl>>(delegate
             {
-                Thread.Sleep(300);
-                els = UiAll(root);
-                if (Find(els, u => u.Type == ControlType.Text && u.Name == title) != null) return els;
-                if (!DialogOpen(els)) break;
-            }
+                List<UEl> e = UiAll(root);
+                if (Find(e, u => u.Type == ControlType.Text && u.Name == title) != null) return e;
+                if (!DialogOpen(e)) closed = true;
+                return null;
+            }, UiWait.MaxMs, UiWait.StepMs, out waited, null, null, delegate { return closed; });
+            string saidP = UiWait.Said("tdsetup: the " + title + " panel", waited, panel != null); if (saidP != null) Log(saidP);
+            if (panel != null) return panel;
             TdWhy = "iRacing's " + title + " list didn't open.";
             Log("tdsetup: the " + title + " panel did not open - stopped");
             return null;
@@ -1286,8 +1296,11 @@ namespace IRDeck
             if (root == null) { TdWhy = "The iRacing screen isn't open (press HOME)."; Log("tdfind: iRacing UI is not running"); return null; }
             List<UEl> els = TdOpenDialog(root, "tdfind"); if (els == null) return null;
             els = EnsurePanel(root, kind == "car"); if (els == null) return null;
-            UEl edit = Find(els, u => u.Type == ControlType.Edit && u.Name == "Search");
-            if (edit == null) { TdWhy = "iRacing's search box didn't appear."; Log("tdfind: no search box"); return null; }
+            // D5 (2026-12-03 22:12, "no search box" under load): look again every 300 ms for up to 6 s before giving up, the wait logged
+            int waited; List<UEl> first = els;
+            UEl edit = UiWait.Until<UEl>(delegate { List<UEl> e = first ?? UiAll(root); first = null; UEl x = Find(e, u => u.Type == ControlType.Edit && u.Name == "Search"); if (x != null) els = e; return x; }, out waited);
+            string said = UiWait.Said("tdfind: the search box", waited, edit != null); if (said != null) Log(said);
+            if (edit == null) { TdWhy = "iRacing's search box didn't appear."; Log("tdfind: no search box - stopped"); return null; }
             if (!ClickEl(edit)) return null;
             Thread.Sleep(200);
             if (!TdFront()) return null;
