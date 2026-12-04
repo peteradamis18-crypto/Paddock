@@ -407,3 +407,8 @@ deploy, then wave 6 paced at two or three builders (the meter is at 30 % of the 
 budget-pacing). (4) Owed live runs: friends-live-test's live part, mydrive-test with D5's 800 ms waits, replay-test -Live,
 vault-test after O1's check, a real race for the race screen (the watcher b1roc6wqx pictures the top screen in the next session
 that lasts past 4 minutes). (5) Tell Peter, in plain words, the section-4 list in polish/findings-pass-3.md.
+
+23:13 P3 and D5 on main, guarded: uiwait 13/0, review-last 16/0, names 14/0, guide-lint 98/0, design-lint 97/0, deck-layout
+78/0, deck-render 24/0, deck-screens 89/0, deck-polish 65/0, deck-review 68/0, deck-confirm 37/0, review-laps 95/0,
+review-card 208/0, review-progress 48/0, rig 299/0, home 295/0, races-page 140/0, copy-lint-offtrack 92/0; deck-races printed
+nothing (rerun alone). R8 still finishing; the deploy follows it.
