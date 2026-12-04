@@ -201,6 +201,7 @@ namespace IRDeck
             return r;
         }
 
+        static bool StateQuiet;   // a plain `state` call (no key tag): CmdState logs it only when the facts changed
         static void Log(string s)
         {
             try
@@ -295,7 +296,9 @@ namespace IRDeck
                 if (System.Text.RegularExpressions.Regex.IsMatch(kid, "^[a-z0-9_-]{1,40}$")) { KeyId = kid; tag = "[" + kid + "] "; }
                 if (tag.Length > 0 && KidsLocked() && !DeckRules.KidsAllows(a)) { Log(tag + "kids mode: ignored"); Say("no", "Kids mode is on"); SayFlush(); return 0; }
             }
-            if (!(a.Length >= 2 && a[0].Equals("sound", StringComparison.OrdinalIgnoreCase) && a[1].Equals("status", StringComparison.OrdinalIgnoreCase)))   // the SOUND screen asks every 2 s: not in the log
+            StateQuiet = tag.Length == 0 && a.Length == 1 && a[0].Equals("state", StringComparison.OrdinalIgnoreCase);
+            if (!(a.Length >= 2 && a[0].Equals("sound", StringComparison.OrdinalIgnoreCase) && a[1].Equals("status", StringComparison.OrdinalIgnoreCase))   // the SOUND screen asks every 2 s: not in the log
+                && !StateQuiet)   // a plain `state` (tools, tests, watchers; a key press keeps its tag line) logs its own pair, and only when the facts changed (CmdState)
                 Log(tag + "> " + string.Join(" ", a));
             int rc = 9;
             try { rc = Run(a); }
@@ -535,9 +538,21 @@ namespace IRDeck
             } while (DateTime.Now < end);
             if (listOnly)
             {
+                // the long element list goes to its own file (docs\research is ignored by git); the log gets one line naming it
+                List<string> dump = new List<string>();
                 foreach (Cand x in c)
                     if (!x.Off && x.Name.Length > 0)
-                        Log(string.Format("{0,-10} {1}  [{2:0},{3:0} {4:0}x{5:0}]", x.Type, x.Name, x.R.X, x.R.Y, x.R.Width, x.R.Height));
+                        dump.Add(string.Format("{0,-10} {1}  [{2:0},{3:0} {4:0}x{5:0}]", x.Type, x.Name, x.R.X, x.R.Y, x.R.Width, x.R.Height));
+                string dumpFile = null;
+                try
+                {
+                    string dir = Path.Combine(Root, "docs\\research"); Directory.CreateDirectory(dir);
+                    dumpFile = Path.Combine(dir, RigState.UiDumpName(DateTime.Now));
+                    File.WriteAllLines(dumpFile, dump.ToArray());
+                }
+                catch { dumpFile = null; }
+                if (dumpFile != null) Log("uilist: " + dump.Count + " elements written to " + dumpFile);
+                else foreach (string d in dump) Log(d);   // no file possible: the old way
                 return 0;
             }
             Log("not found: " + string.Join(" | ", names.ToArray()) + " (type=" + type + ", " + c.Count + " controls seen)");
@@ -2491,7 +2506,21 @@ namespace IRDeck
                 f.EventType = s.Event; f.Ai = s.Ai; f.SessionType = s.Type ?? "";
                 f.Foreground = ForegroundName();
             }
-            Log(RigState.Line(f));
+            string line = RigState.Line(f);
+            // Half of the log was this pair (every tool, test and watcher asks): write it only when the facts changed since the last
+            // time it was logged. The CLI always prints the line.
+            string lastFile = Path.Combine(Root, "irdeck-state.last");
+            string last = ""; try { if (File.Exists(lastFile)) last = File.ReadAllText(lastFile); } catch { }
+            if (!StateQuiet) Log(line);   // a deck key's own press (tagged): logged as before
+            else if (RigState.StateChanged(last, line))
+            {
+                Log("> state");
+                Log(line);
+                try { File.WriteAllText(lastFile, line); } catch { }
+            }
+#if CLI
+            else { Console.WriteLine("> state"); Console.WriteLine(line); }   // same output as a logged call; only the file is spared
+#endif
             return 0;
         }
 

@@ -19,6 +19,16 @@ namespace IRDeck
             return delta > 0 && delta < 0x80000000u;
         }
 
+        // The log used to be half `state` lines (every tool and watcher asks). It is written only when the line differs from the
+        // last one logged (kept in irdeck-state.last: every call is its own process).
+        public static bool StateChanged(string lastLogged, string line)
+        {
+            return !string.Equals((lastLogged ?? "").Trim(), (line ?? "").Trim(), StringComparison.Ordinal);
+        }
+
+        // where a `uilist` dump goes (docs\research is ignored by git): one file per run, the log gets one line naming it
+        public static string UiDumpName(DateTime when) { return "uilist-" + when.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + ".txt"; }
+
         // a map left behind by a crashed sim is not a session
         public static bool TelemetryOn(bool simProcess, bool mapConnected) { return simProcess && mapConnected; }
 

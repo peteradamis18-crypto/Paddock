@@ -502,7 +502,7 @@ review-card 214/0, review-laps 106/0, chart 74/0, design-lint 98/0, copy-lint 19
 guide-lint 108/0; phone 263/5 (the setup screen's last element under the bar at 375x667) and copy-lint-offtrack 91/1 (the phone's
 laps-sessions row over eight words): both sent back to P5, which is fixing them on its branch. The pages are live from the repo (no
 C# in P5). Pictures 04:38: live HOME with the hero and the gold button both at 6:33 (live-home-2026-12-04-0438.png); the timed and
-retired fixtures (preview-timed / preview-retired-2026-12-04-0438.png). Next: P5's two fixes, then the finder's sixth pass at about
+out-me fixtures (race-timed, race-out-me; pictures preview-timed / preview-retired-2026-12-04-0438.png). Next: P5's two fixes, then the finder's sixth pass at about
 06:20 (timer armed) and wave 8 (ideas D and E: RACE does the whole AI weekend; AGAIN after a quit).
 
 05:00 (2026-12-04) WAVE 7 CLOSED. P5's two fixes merged (5ab290e: phone rows say TEST / AI / QUAL, the AI RACE dock shows a grey START
