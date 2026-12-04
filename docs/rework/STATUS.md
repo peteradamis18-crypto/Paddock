@@ -474,3 +474,20 @@ NOT verified live yet: with the screens off since 01:15 iRacing's web UI ignores
 New Race took two presses, Last Settings and Single Race did nothing), so the rehearsal stopped at the chooser; the lead reruns it
 when the display is on and Peter is away ten minutes. Also seen: three installers wait on his screens (Stream Deck's update asking
 Windows for permission, a CrewChief setup, a Simucube Tuner setup); none touched.
+
+04:10 (2026-12-04) WAVE 7, TWO OF THREE DEPLOYED. S2 merged (b3d1110: RESTART says RESTARTING / CAR STOPPING / GETTING IN with top-screen
+lines that may stay up to 20 s, SKIP's second Next at 15 s and only if the session has not changed, the vault keeps every clip a week
+and logs a fruitless run once, the sound length is the longest source, the taskbar lines and repeated AC and gpsmap lines gone, the
+watchdog logs the Stream Deck's exit and return and the top screen says DECK RESTARTING, the Doctor and the phone's "last" follow
+Review.Last). On main: keymsg, deck-behaviour 168/0, ops-o1 60/0, deckwatch 31/0, review-last 28/0, guide-lint, shell 123/0,
+copy-lint 18/0, names, design-lint, bom-lint 246/0, journeys 46/0. D7 merged (2871d4f: one gold key per live screen, GET OUT red
+everywhere, SAVE / ALL OFF / RESET CAR grey, the REVIEW SHOW key's stale picture fixed, MORE gone with THANKS on MAIN (7,2) and LOCK
+on the QUIT page, the track on one key, OFFICIAL in HOME's form; add-on 1.14.0; one USER-GUIDE conflict resolved by hand). On main:
+deck-render 39/0, deck-review 81/0, deck-polish 66/0, deck-layout 75/0, deck-races 93/0, deck-airace 44/0, deck-confirm 37/0,
+deck-screens 90/0, keys 97/0, guide-lint 108/0. Deployed 04:05 (sim off): irdash built and restarted (health all ok), irdeck and
+20 key copies, add-on 1.14.0 installed and running, deck-refresh built QUIT 6 keys and MAIN 31 keys ("deck is whole", two pages).
+The watchdog's new lines were seen live during the restarts ("the Stream Deck app is gone (last seen running 04:05:44, it had run
+0 min)", "running again - the deck was dead 16 s"); the Doctor at 04:07: 17 fine. Live pictures 04:07 (live-home/-rig-2026-12-04-
+0407.png): HOME counts down to the 04:15 GR86 Cup race with the gold button OFFICIAL · 8 MIN (the hero still says 8:12: P5's item),
+RIG READY with LAST RACE LIME ROCK · YESTERDAY 20:13. P5 (pages and phone) still building; its merge, a second irdash build if it
+touched C#, and pictures follow.
