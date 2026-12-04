@@ -577,3 +577,23 @@ never silent; W9-B pages (busy word while driving, FROM P20 instead of a gained 
 HOME PB · OPT · FIND line, RIG READY 7/7); W9-C irdash ops and the deck's AGAIN (gallery continues where it was, doctor and maps log on
 change, the AI RACE screen's START reads AGAIN · <track>, add-on 1.16.0). Live checks owed, unchanged: a moment with the screens on and
 Peter away. Meter 43 % / 49 %.
+
+10:45 (2026-12-04) W9-A MERGED (bd8a470) with its follow-up (77c2010) and W9-C MERGED (1535f48); W9-B still building. A: irdeck never
+presses into a paused iRacing app: the app's own clock in the UI Automation tree must be within 5 s of the wall clock (UiClockText /
+UiClockBehindSec / UiTreeLive), START, AGAIN, My Drive START, tdfind, tdsetup and quit to menu wait up to 10 s for a live tree before
+their first press and otherwise stop with IRACING APP PAUSED (never UI CHANGED, never a press; cleanup presses nothing; Press(Cand),
+TdClick and AiPress refuse on a stale clock); ui/uilist and airace start --dry print the app tree line; ai-status.txt (now always
+<root>\mydrive) is cleared when START or AGAIN begins and on done; a chain that finds no race says NO RACE IN THIS EVENT or RACE n
+SESSIONS AWAY. C: the gallery continues after the picture it was showing (gallery_at in irdash.ini); doctor's counts line only on
+change plus one a day; the maps start job logs a track only when its coverage changed (dash\maps\uncovered.txt); /mydrive carries
+again {ok, car, track, trackShort, at} (HOME's aiAgain rule ported 1:1 into dash/src/aiagain.cs); the AI RACE screen's START reads
+AGAIN over the track in gold and presses airace again through irdash (add-on 1.16.0, not yet installed); USER-GUIDE 197; the deck's
+failure map shows APP PAUSED whole. On main: airace 119/0, journeys 46/0 (its AI RACE START check brought to the W8-E shape),
+mydrive -DeckOnly -Offline 67/0, deck-behaviour 183/0, keymsg 102/0, names 14/0, state-log 11/0, deckguard 40/0, bom-lint 249/0,
+keys -StaticOnly 97/0, deck-airace 67/0, deck-render 39/0, deck-screens 90/0, guide-lint 116/0, mydrive-again 27/0, log-quiet 13/0,
+photo-order 9/0, dead-code 114/0, copy-lint 19/0, deck-layout 75/0, deck-polish 66/0, deck-confirm 37/0, deck-races 93/0,
+bugsweep-static 35/0 (its phone time check brought to the F2 rule); session-guards 144/1 only because W9-B's suites hold port 8299
+(154/0 at 07:45 and in C's tree; rerun after B). irdash and irdeck compile. Lead's mistake at 10:16-10:19: `mydrive -Offline` without
+-DeckOnly drove the real irdeck into the paused app (Test Drive pressed five times, a real mydrive start, quitmain's two Home presses;
+nothing opened; HOME's state is clean again; the start mark blocked guarded tests for ten minutes); recorded in memory. The app's tree
+clock jumped to 10:19:46 during quitmain's window move and froze again. Deploy of irdash, irdeck and add-on 1.16.0 waits for B.
