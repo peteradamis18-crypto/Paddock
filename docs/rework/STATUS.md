@@ -368,3 +368,8 @@ deck's RACES keys say VIRGINIA five times; L14 beside L18; the relative mixes ra
 DOWN; gold means five things on the deck. Wave 5 carded (PLAN section 10: R8 race, P3 pages and the engine's "last", D5 deck
 with the Test Drive search patience) and three builders started 22:38. The finder's plain-words list of what landed tonight is
 in that file's section 4.
+
+22:36 The fixed tests on main: commentary 146/0, replay 189/0 (with the hook), phone 267/0. The live batch waits for Peter to
+be away 11 minutes, then runs mydrive-test and friends-live-test and the lead's own presses of the real keys (keys\smart.exe,
+restart-race.exe, to-the-race.exe, quit-main.exe) with irdeck.log read after each: the live proof J1 and O1 owe (RESTART on one
+press with "the bar was ready after N ms", RACE from a Test Drive starting the AI race).
