@@ -49,6 +49,19 @@ export function place(r, from) {
   const of = r.field > 0 ? ' of ' + r.field : '';
   return 'P' + r.finish + (from && r.start > 0 ? ' from P' + r.start : of);
 }
+// W8-P (findings-pass-6 idea 2): "GR86 · LIME ROCK · LOW · 12 CARS · 15 LAPS", in that order; a part Paddock does not know is left out.
+// car and track: the pick; level: ai\level.json through /ailevel (adaptive: LOW / MEDIUM / HIGH, range: 25-50); cars and laps: only when
+// the pick carries them (today it does not, so they are left out, never guessed). Caps are the stylesheet's.
+export function aiLine(F, act, ai, pick) {
+  const parts = [];
+  if (act && act.car) parts.push(F.carShort(act.car));
+  if (act && act.track) parts.push(F.trackShort(act.track));
+  if (ai && ai.mode === 'range' && num(ai.min) && num(ai.max)) parts.push(ai.min + '-' + ai.max);
+  else if (ai && ai.mode === 'adaptive' && /^(low|medium|high)$/.test(ai.level || '')) parts.push(ai.level);
+  if (pick && num(pick.cars) && pick.cars > 0) parts.push(pick.cars + ' cars');
+  if (pick && num(pick.laps) && pick.laps > 0) parts.push(pick.laps + ' laps');
+  return parts.join(DOT);
+}
 // the same track? the words that name the place, as officialcore.cs SameTrack ("Road Atlanta" / "Michelin Raceway Road Atlanta");
 // the filler words live in format.js (Fmt.TRACK_FILLER, shared with Fmt.trackShort)
 const placeWords = s => new Set(String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length >= 4 && !window.Fmt.TRACK_FILLER.has(w)));
@@ -199,6 +212,16 @@ const H = {
     if (H.el) H.draw();
   },
   async loadLib() { try { H.lib = await H.ctx.data.json('/api/library', 0); } catch (e) { } if (H.el) { H.noteNewest(); H.draw(); } },
+  // W8-P (findings-pass-6 idea 2): the saved AI level (irdash /ailevel: the file ai\level.json), asked again at most every 5 s while an
+  // AI weekend is the pick, redrawn only when it changed
+  loadAi() {
+    if (H.aiAsk && Date.now() - H.aiAsk < 5000) return;
+    H.aiAsk = Date.now();
+    H.ctx.data.json('/ailevel', 0).then(j => {
+      const k = j ? [j.mode, j.level, j.min, j.max].join() : '';
+      if (k !== H.aiKey) { H.aiKey = k; H.ai = j && j.ready ? j : null; if (H.el) H.drawButton(); }
+    }, () => { });
+  },
   async loadHome() { try { H.home = await H.ctx.data.json('/home', 30000); } catch (e) { } if (H.el) H.draw(); },
 
   // ---- NOW / NEXT: his series only ("his" is irdash's flag: favourites and the series of his own races) ----
@@ -429,7 +452,10 @@ const H = {
     b.setAttribute('data-step', H.run ? H.run.step : '');
     const word = H.run ? STEP[H.run.step] : (H.busyWord || act.busy || '');
     const label = act.off ? act.label : busy ? word : failed ? 'Retry' : act.label;
-    const sub = act.off ? act.off : busy ? '' : (act.sub || '');
+    // an AI weekend pick without a line of its own: what Paddock knows of the race he is about to start (aiLine)
+    let own = act.sub || '';
+    if (!own && !act.off && act.mode === 'aiagain') { H.loadAi(); own = aiLine(H.ctx.Fmt, act, H.ai, (H.st.mydrive || {}).pick); }
+    const sub = act.off ? act.off : busy ? '' : own;
     // P3: the race hour's PRACTICE is its own word ahead of the car and track (a label, then the names)
     const pre = !act.off && !busy && act.pre ? '<b class="pre">' + esc(act.pre) + '</b>' + DOT : '';
     b.innerHTML = esc(label) + (sub ? '<span>' + pre + esc(sub) + '</span>' : '');

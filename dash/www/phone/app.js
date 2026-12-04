@@ -598,15 +598,18 @@ const PhoneApp = {
     if (d.failed) return '<div class="empty">Not ready</div>';
     if (d.loading || !d.data) return this.skeleton([120, 260, 200]);
     const j = d.data, m = j.meta || {}, e = x => this.esc(x);
-    let h = '<div class="card"><span class="lbl">' + e(this.kind(m.type)) + '</span><b class="big2">' + e(m.trackName || m.track || '') + (m.config ? ' \u00b7 ' + e(m.config) : '') + '</b><div class="sub">' + e(this.when(m.startMs)) + '</div></div>';
+    // W8-P item 4: the track by its name (as REVIEW says it); the layout only when the name does not already hold it
+    const tn = String(m.track || m.trackName || ''), cfgIn = m.config && tn.toLowerCase().indexOf(String(m.config).toLowerCase()) < 0;
+    let h = '<div class="card"><span class="lbl">' + e(this.kind(m.type)) + '</span><b class="big2">' + e(tn) + (cfgIn ? ' \u00b7 ' + e(m.config) : '') + '</b><div class="sub">' + e(this.when(m.startMs)) + '</div></div>';
     if (j.race && j.result) {
       const r = j.result, rows = [];
       // the one result line (PLAN 7 decision 12): P8 /12 \u25b24 3x iR +18, drawn from Fmt.result's parts
       if (r.finishPosition > 0) h += '<div class="card"><span class="lbl">Result</span>' + this.resultHtml({ finish: r.finishPosition, field: r.fieldSize || r.field, start: r.startPosition, inc: r.incidents, ir: r.iratingChange }) + '</div>';
-      if (r.classPosition > 0) rows.push(['CLASS', 'P' + r.classPosition]);
+      // one class: CLASS would only repeat the result's position
+      if (r.classPosition > 0 && r.classPosition !== r.finishPosition) rows.push(['CLASS', 'P' + r.classPosition]);
       if (typeof r.gapToWinner === 'number') rows.push(['GAP TO P1', this.gap(r.gapToWinner)]);
       if (typeof r.cleanLaps === 'number') rows.push(['CLEAN LAPS', r.cleanLaps + ' /' + r.totalLaps]);
-      if (rows.length) h += '<div class="card"><span class="lbl">Race</span><div class="list" style="margin-top:6px">' + rows.map(x => this.dbRow(x[0], x[1])).join('') + '</div></div>';
+      if (rows.length) h += '<div class="card"><span class="lbl">Detail</span><div class="list" style="margin-top:6px">' + rows.map(x => this.dbRow(x[0], x[1])).join('') + '</div></div>';
       const positions = (j.positionByLap || []).filter(x => x && x.lap > 0 && x.position > 0);
       if (positions.length) h += '<div class="card"><span class="lbl">Position by lap</span><div class="list" style="margin-top:6px">' + positions.map(x => this.dbRow('LAP ' + x.lap, 'P' + x.position)).join('') + '</div></div>';
     } else if (j.practice) {

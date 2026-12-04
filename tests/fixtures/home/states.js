@@ -18,6 +18,7 @@ window.__drive = phases => setTimeout(async () => {
 window.__setups = {
   'rig-off': fx => { fx.state.health.apps.find(a => a.id === 'ui').state = 'off'; },
   'rig-on-idle': fx => { },
+  'ai-again': fx => { Object.assign(fx.state.mydrive.pick, { mode: 'aiagain', car: 'Toyota GR86', track: 'Lime Rock Park', cars: 12, laps: 15 }); fx.ailevel = { ready: true, mode: 'adaptive', level: 'low', min: 25, max: 50 }; },
   'race-soon': fx => { window.__now = nextT(fx) - 754000; },            // the Porsche Cup starts in 12:34: the ring
   'session-garage': fx => {                             // a GR Cup session loaded at 14:00, he is in the garage at 14:05: NOW and DRIVE
     window.__now = Date.parse('2026-11-14T14:05:00Z');

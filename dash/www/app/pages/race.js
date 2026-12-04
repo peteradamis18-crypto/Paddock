@@ -29,7 +29,8 @@
   var same = function (a, b) { return num(a) && num(b) && Math.abs(a - b) < 0.0005; };
   // a gap or delta: Fmt.gap, with the sign slot kept when it is exactly level (critique-race 21: 0.000 sat one sign-width off its column)
   var G = function (s) { var t = F.gap(s); return t === '0.000' ? '±0.000' : t; };
-  var TICK = 260;                 // a little over 250 ms: never 5 draws inside one second
+  var TREND_MIN = 0.05;           // seconds a lap the gap must change before the relative draws a triangle
+  var TICK = 260;                // a little over 250 ms: never 5 draws inside one second
   var FLASH_MS = 2000, STALE_MS = 3000, OLD_MS = 2000, MARK_MS = 3000, GAL = 3.785412;
   // E: 920 px of room; class headers 32 px (the first one 44 px when there is room, so it lines up with the relative's first row);
   // rows 44 px to 20 cars, else 36 px, else what fits down to 32 px; a bigger field: the leaders and a window round YOU at 36 px
@@ -397,7 +398,13 @@
         // P5 (findings-pass-5 item 12): his own row too (the board's "q" for his car), the dash only without one
         var qt = start ? (num(row.q) && row.q > 0 ? row.q : num(b.q) && b.q > 0 ? b.q : null) : null;
         var gp = qt !== null ? F.time(qt) : me || start || still ? NONE : G(row.gap);
-        put(slot.gp, gp); put(slot.gp, 'gp' + (gp === NONE ? ' none' : qt !== null ? ' q' : ''), 'className');
+        // W8-P (findings-pass-6 idea 1): a small triangle after the gap to the car right ahead / behind, up while the gap closes, down while
+        // it opens. irdash's trend is the gap's change a lap in seconds, read over up to his last 4 line crossings (racelive.cs), so one
+        // odd lap cannot flip it. Under TREND_MIN s a lap nothing is drawn: gaps jitter by a few hundredths from lap to lap and a mark
+        // that flickers is worse than none. 0.05 s a lap is above that jitter and still small enough to show a real fight (the CATCH mark needs 0.005).
+        var tcls = '';
+        if (tr !== null && gp !== NONE && qt === null && Math.abs(tr) >= TREND_MIN) tcls = (tr < 0 ? ' tup' : ' tdn') + ((tr < 0) === (s === 2) ? ' good' : ' bad');
+        put(slot.gp, gp); put(slot.gp, 'gp' + (gp === NONE ? ' none' : qt !== null ? ' q' : '') + tcls, 'className');
       }
     },
     boardMap: function (r) { var m = {}, b = R.board(r); for (var i = 0; i < b.length; i++) if (b[i]) m[b[i].idx] = b[i]; return m; },
