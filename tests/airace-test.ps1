@@ -83,19 +83,19 @@ Section '8. W8-D: START goes on from the practice car to the race car (airace ch
 $env:PADDOCK_TEST = '1'; $env:PADDOCK_KEYMSG_OFF = '1'
 function Chain { $o = & $assemblyPath airace chain --fake @args 2>&1 | ForEach-Object { "$_" }; [pscustomobject]@{ rc = $LASTEXITCODE; out = ($o -join "`n") } }
 $r = Chain '1:practice,2:qualify,3:race' 1 0
-Check 'practice, qualify, race from practice: 2 skips (TO THE RACE 1/2, 2/2), then the race car' ($r.rc -eq 0 -and $r.out -match '2 skips, then the race car' -and $r.out -match 'phase skipping, says To the race' -and $r.out -match 'TO THE RACE 1/2' -and $r.out -match 'TO THE RACE 2/2' -and $r.out -notmatch 'TO THE RACE 3/' -and $r.out -match 'phase joining, then done in the race car')
+Check 'practice, qualify, race from practice: 2 skips (SKIPPING 1/2, 2/2), then the race car' ($r.rc -eq 0 -and $r.out -match '2 skips, then the race car' -and $r.out -match 'phase skipping, says To the race' -and $r.out -match 'SKIPPING 1/2' -and $r.out -match 'SKIPPING 2/2' -and $r.out -notmatch 'SKIPPING 3/' -and $r.out -match 'phase joining, then done in the race car')
 $r = Chain '1:practice,2:qualify,3:race' 1 1
 Check 'PRACTICE FIRST on (practice=1): no chain, START stays in practice (phase done there)' ($r.rc -eq 0 -and $r.out -match 'PRACTICE FIRST: stays in practice' -and $r.out -match 'phase done in this car' -and $r.out -notmatch 'TO THE RACE')
 $r = Chain '1:practice,2:qualify,3:race' 2 0
-Check 'from qualifying: 1 skip (TO THE RACE 1/1)' ($r.out -match '1 skip, then the race car' -and $r.out -match 'TO THE RACE 1/1')
+Check 'from qualifying: 1 skip (SKIPPING 1/1)' ($r.out -match '1 skip, then the race car' -and $r.out -match 'SKIPPING 1/1')
 $r = Chain '1:practice,2:qualify,3:race' 1 0 1
-Check 'the sim left after the first skip (GET OUT / QUIT mid-way): done, no word' ($r.out -match 'TO THE RACE 1/2' -and $r.out -match 'the event ended before the race - phase done, no word' -and $r.out -notmatch '2/2')
+Check 'the sim left after the first skip (GET OUT / QUIT mid-way): done, no word' ($r.out -match 'SKIPPING 1/2' -and $r.out -match 'the event ended before the race - phase done, no word' -and $r.out -notmatch '2/2')
 $src = Get-Content (Join-Path $PSScriptRoot '..\src\testdrive.cs') -Raw
 $ird = Get-Content (Join-Path $PSScriptRoot '..\src\irdeck.cs') -Raw
 $km = Get-Content (Join-Path $PSScriptRoot '..\src\keymsg.cs') -Raw
 $mdc = Get-Content (Join-Path $PSScriptRoot '..\src\mydrive.cs') -Raw
 Check 'START chains only after the practice car (after CmdGo and IsOnTrack), PRACTICE FIRST first' ($src -match '(?s)WaitFor\(delegate \{ return OnTrack\(\); \}, 120000.*?if \(MdPracticeFirst\(\)\) \{ AiDone\(combo\);.*?return AiToTheRace\(combo\);')
-Check 'the chain is the RACE key''s body under its lock, with the skip words, no beep' ($src -match 'MdPhase\("skipping", "To the race"\); Say\("wait", "To the race", 20000\);' -and $src -match 'WithNamedLock\("Local\\\\irdeck-racenow", "racenow", delegate \{ return CmdRaceNowBody\(hops\); \}\)' -and $src -match 'NoBeep = true' -and $km -match 'if \(NoBeep && kind == "no"\) kind = "wait";')
+Check 'the chain is the RACE key''s body under its lock, with the skip words, no beep' ($src -match 'MdPhase\("skipping", "Skipping"\); Say\("wait", "Skipping", 20000\);' -and $src -match 'WithNamedLock\("Local\\\\irdeck-racenow", "racenow", delegate \{ return CmdRaceNowBody\(hops\); \}\)' -and $src -match 'NoBeep = true' -and $km -match 'if \(NoBeep && kind == "no"\) kind = "wait";')
 Check 'done only in the race car; a stopped skip leaves him in practice with failed "In practice, not at the race" (amber)' ($src -match '(?s)AiDone\(combo\);\s*Log\("airace start: in the race car"\);' -and $src -match 'MdPhase\("failed", "In " \+ where \+ ", not at the race"\)' -and $km -match 'airace start: in the race car", "ok", "In the car"' -and $km -match 'not at the race", "wait", "In \$1, not at the race"')
 Check 'the RACE key''s own press is unchanged (CmdRaceNow calls the body with no chain: Skipping to the race)' ($ird -match 'static int CmdRaceNowBody\(\) \{ return CmdRaceNowBody\(0\); \}' -and $ird -match 'return WithNamedLock\("Local\\\\irdeck-racenow", "racenow", delegate \{ return CmdRaceNowBody\(\); \}\);' -and $ird -match 'else if \(hop == 1\) Say\("wait", "Skipping to the race"\);')
 Check 'PRACTICE FIRST lives in mydrive\state.ini as practice=1 (off when missing), flipped by mydrive practice' ($mdc -match 'static bool MdPracticeFirst\(\) \{ return Sv\(MdState\(\), "practice", "0"\) == "1"; \}' -and $mdc -match 'case "practice":')

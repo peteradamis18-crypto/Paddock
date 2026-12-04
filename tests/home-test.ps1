@@ -411,17 +411,17 @@ window.__run = async () => {
   ok('3. W8-D a run the deck started (no H.run): OPENING IRACING on the gold button, greyed busy, not pressable, nothing sent', !H.run && label() === 'Opening iRacing' && one().disabled && one().classList.contains('busy') && sends().length === 0, label() + ' / ' + one().className + ' / ' + sends().join(' '));
   const seen2 = [];
   for (const ph of ['loading', 'skipping', 'joining']) { mdr(ph, 1000); await sleep(50); seen2.push(label() + (one().disabled ? '' : ' (pressable!)')); }
-  ok('3. W8-D its steps: LOADING, TO THE RACE, IN THE CAR, never pressable', seen2.join(' | ') === 'Loading | To the race | In the car', seen2.join(' | '));
+  ok('3. W8-D its steps: LOADING, SKIPPING, IN THE CAR, never pressable', seen2.join(' | ') === 'Loading | Skipping | In the car', seen2.join(' | '));
   mdr('done', 500); await sleep(50);
   ok('3. W8-D done (in the race car): the button is DRIVE AGAIN again, pressable, no failure', label() === 'Drive again' && !one().disabled && !vis(q('.rig .fail')), label());
   mdr('loading', 241000); await sleep(50);
   ok('3. W8-D a phase older than its step time (LOADING written 241 s ago, its time 240 s) is ignored', label() === 'Drive again' && !one().disabled && !vis(q('.rig .fail')), label());
   mdr('skipping', 119000); await sleep(50);
-  ok('3. W8-D TO THE RACE holds for its 120 s (written 119 s ago: still busy)', label() === 'To the race' && one().disabled, label());
+  ok('3. W8-D SKIPPING holds for its 120 s (written 119 s ago: still busy)', label() === 'Skipping' && one().disabled, label());
   mdr('skipping', 121000); await sleep(50);
   ok('3. W8-D ... and not after (121 s ago: DRIVE AGAIN)', label() === 'Drive again' && !one().disabled, label());
   mdr('skipping', 2000); await sleep(50); mdr('failed', 500, 'In practice, not at the race'); await sleep(50);
-  ok('3. W8-D a skip that stopped: FAILED · TO THE RACE in red beside the gold button, which can be pressed', vis(q('.rig .fail')) && txt('.rig .fail') === 'Failed' + DOT + 'To the race' && getComputedStyle(q('.rig .fail')).color === RED && !one().disabled, txt('.rig'));
+  ok('3. W8-D a skip that stopped: FAILED · SKIPPING in red beside the gold button, which can be pressed', vis(q('.rig .fail')) && txt('.rig .fail') === 'Failed' + DOT + 'Skipping' && getComputedStyle(q('.rig .fail')).color === RED && !one().disabled, txt('.rig'));
   push({ mydrive: true }); await sleep(50);
   ok('3. W8-D the same failure pushed again is the same one (still there, not restarted)', vis(q('.rig .fail')) && H.failUntil === window.data.state.mydrive.run.at + 60000, txt('.rig'));
   await use('rig-on-idle'); mdr('failed', 2000, 'Loaded, but not in the car yet'); await sleep(50);
@@ -442,7 +442,7 @@ window.__run = async () => {
     ok('3. W8-E one press sends airace again once (a second press while busy is ignored), the button says OPENING IRACING greyed', sends().join(' ') === '/api/do?c=airace&a=again' && label() === 'Opening iRacing' && one().disabled, sends().join(' ') + ' / ' + label());
     const seenA = [];
     for (const ph of ['setup', 'loading', 'skipping', 'joining']) { mdr(ph, 1000); await sleep(50); seenA.push(label()); }
-    ok('3. W8-E then irdeck\'s own steps: OPENING IRACING, LOADING, TO THE RACE, IN THE CAR', seenA.join(' | ') === 'Opening iRacing | Loading | To the race | In the car', seenA.join(' | '));
+    ok('3. W8-E then irdeck\'s own steps: OPENING IRACING, LOADING, SKIPPING, IN THE CAR', seenA.join(' | ') === 'Opening iRacing | Loading | Skipping | In the car', seenA.join(' | '));
     mdr('failed', 500, 'AI race stopped: the Summary shows another race (Mazda MX-5 at Okayama), not Toyota GR86 at Lime Rock Park'); await sleep(50);
     ok('3. W8-E the Summary named another race: FAILED · SUMMARY in red, and the gold button is back to the pick\'s way (DRIVE AGAIN, not AGAIN)', vis(q('.rig .fail')) && txt('.rig .fail') === 'Failed' + DOT + 'Summary' && getComputedStyle(q('.rig .fail')).color === RED && one().dataset.mode === 'again' && !one().disabled, txt('.rig') + ' / ' + one().dataset.mode);
     await use('rig-on-idle', aiFx(20 * 60000, fx => { fx.state.mydrive.run = { phase: 'failed', msg: 'AI race stopped: Summary did not show the chosen car and track', at: Date.now() - 120000 }; }));

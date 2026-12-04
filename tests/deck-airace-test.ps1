@@ -209,7 +209,7 @@ try {
     $s = Reg 4 1; $steps += "$($s.t) $($s.s) $($s.st) $(if ($s.a) { 'pressable' } else { 'held' })"
     if ($ph -eq 'skipping') { $null = Sheet 'to-the-race' }
   }
-  Check "while START runs: START over OPENING, LOADING, TO THE RACE, IN THE CAR, grey, not pressable ($($steps -join ' | '))" (($steps -join '|') -eq 'START OPENING grey held|START LOADING grey held|START TO THE RACE grey held|START IN THE CAR grey held')
+  Check "while START runs: START over OPENING, LOADING, SKIPPING, IN THE CAR, grey, not pressable ($($steps -join ' | '))" (($steps -join '|') -eq 'START OPENING grey held|START LOADING grey held|START SKIPPING grey held|START IN THE CAR grey held')
   Check 'while START runs there is no gold key on the screen (gold again when done)' ((Invoke-DeckJs $page "MyDrive.regions.filter(r => r.style === 'primary').length") -eq 0)
   ClearApis; Press 4 1 400
   Check 'a press on the running START sends nothing (no second start)' ((Starts).Count -eq 0) ((Apis) -join ' ')
@@ -232,8 +232,8 @@ try {
   Fx '/mydrive' "m.choice.damage = 'on'; m.choice.damageSeen = ''" 300
   Press 7 3 700
   # MAIN's AI RACE key (the deck is on MAIN while START runs): grey, the step under its icon; plain again when done
-  $k = Invoke-DeckJs $page "(() => { MyDrive.fail = null; MyDrive.m = Object.assign({}, MyDrive.m, { phase: '', msg: '', run: { phase: 'skipping', msg: 'TO THE RACE 1/2', at: Date.now() - 1000 } }); MyDrive.keyIcon(true); const a = { shown: MyDrive.keyShown, same: __sd.images['k-mydrive'] === KEYART.keyPng(Object.assign({}, MyDrive.openerSpec('k-mydrive'), { note: 'TO THE RACE', noteColor: 'soft' }, { role: 'grey' })) }; MyDrive.m = Object.assign({}, MyDrive.m, { run: { phase: 'done', msg: '', at: Date.now() } }); MyDrive.keyIcon(false); a.after = MyDrive.keyShown; return a; })()"
-  Check "MAIN's AI RACE key while START runs: grey with the step under its icon ($($k.shown)), plain again when done ($($k.after))" ($k.shown -eq 'sTO THE RACE' -and $k.same -eq $true -and $k.after -eq 'ok') ($k | ConvertTo-Json -Compress)
+  $k = Invoke-DeckJs $page "(() => { MyDrive.fail = null; MyDrive.m = Object.assign({}, MyDrive.m, { phase: '', msg: '', run: { phase: 'skipping', msg: 'SKIPPING 1/2', at: Date.now() - 1000 } }); MyDrive.keyIcon(true); const a = { shown: MyDrive.keyShown, same: __sd.images['k-mydrive'] === KEYART.keyPng(Object.assign({}, MyDrive.openerSpec('k-mydrive'), { note: 'SKIPPING', noteColor: 'soft' }, { role: 'grey' })) }; MyDrive.m = Object.assign({}, MyDrive.m, { run: { phase: 'done', msg: '', at: Date.now() } }); MyDrive.keyIcon(false); a.after = MyDrive.keyShown; return a; })()"
+  Check "MAIN's AI RACE key while START runs: grey with the step under its icon ($($k.shown)), plain again when done ($($k.after))" ($k.shown -eq 'sSKIPPING' -and $k.same -eq $true -and $k.after -eq 'ok') ($k | ConvertTo-Json -Compress)
 
   Section '7. irdash not answering'
   Js "__sd.cfg.fakeFetch = false; window.fetch = (u, o) => new Promise((res, rej) => { if (o && o.signal) o.signal.addEventListener('abort', () => rej(new Error('aborted'))); })" 100

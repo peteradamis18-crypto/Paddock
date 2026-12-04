@@ -537,3 +537,22 @@ lead's), MAIN (7,0) stays blank, idea 3 waits for per-lap gaps (wave 9). Meter 3
 with one log line; USER-GUIDE 250 reads LAP 12 · 22:10 · ~14 TO GO and guide-lint holds it to race.js. On main: deckstate-line 21/0,
 keys 113/0, deckguard 39/0, state-log 11/0, guide-lint 111/0, bom-lint 247/0, deckpower 31/0. irdeck deployed 06:38:57 with the sim off
 (20 of 20 key copies); live proof: three unchanged `state` calls added 0 log lines. Pushed. W8-D and W8-P still building.
+
+06:58 (2026-12-04) W8-D MERGED (b02c5a3), green on main, not yet deployed: AI RACE's START goes on from the practice car to the race car
+(AiToTheRace: the RACE key's body under its lock, TO THE RACE n/N on the key line, done only in the race car; PRACTICE FIRST off by default
+at (4,3)); HOME and the deck follow a run they did not start through irdash's mydrive.run within each step time (grey START with the step
+word; FAILED · PRACTICE amber when a skip stops); the damage switch is found by id, checkbox or label, its candidates logged once when
+missing, DAMAGE ? / OFF ? when unset and never recorded as set; add-on 1.15.0; USER-GUIDE 30, 42, 80, 166 and a PRACTICE row. On main
+after the merge: airace 56/0, deck-behaviour 180/0, keymsg 102/0, home 322/0, deck-airace 58/0, mydrive 58/0, deck-render 39/0,
+deck-screens 90/0, keys 113/0, guide-lint 115/0, bom-lint 247/0, deckguard 39/0, deckstate-line 21/0, state-log 11/0, deck-layout 75/0,
+deck-polish 66/0, shell 132/0, deck-confirm 37/0, deck-races 93/0; irdash compiles. Pictures: the builder's airace-to-the-race,
+airace-practice-on, airace-failed-practice, airace-damage-unsure (tests/shots/rework). W8-E (AGAIN · <track>) carded and building on it.
+W8-P merged next (d8362ba); its suites run on main now; then one deploy of irdash, irdeck and the add-on with the sim off.
+
+07:20 (2026-12-04) W8-P MERGED (d8362ba) and W8-E MERGED (2f33128). On main after P: home 329/0, race-page 414/0, phone 273/0, design-lint
+98/0, copy-lint 19/0, copy-lint-offtrack 92/0, format 45/0, names 12/2, bom-lint 247/0, review-card 214/0, map 152/0. The two names fails:
+W8-D's chain word TO THE RACE is the name the RACE key replaced (D3), and the lint keeps it out of key messages, the top screen, the add-on
+and the guide; the lead renamed the step to SKIPPING (deck word SKIPPING 1/2, HOME Skipping, key line Skipping, guide **SKIPPING**) in
+src/deckrules.cs, src/testdrive.cs, plugin.html, home.js, USER-GUIDE and the four tests; names 14/0. E: AGAIN after a quit (record on
+done, irdash mydrive.ai and last.at, HOME AGAIN with P's race line under it, irdeck airace again through Single Race → Last Settings →
+Summary → Race → the D chain; session-guards 150/4 in the builder's tree, to be read on main). Full run on main under way; then the deploy.

@@ -120,8 +120,8 @@ export function aiAgain(ai, races, last, run, nowMs) {
   return !(races || []).some(r => r && num(r.startMs) && r.startMs > ai.at && (r.startMs > ai.at + 120000 || !sameTrack(r.track, ai.track)));
 }
 // H1 the DRIVE button's steps (MY DRIVE's phases, pushed in the state's mydrive part): two words each, and the same word names a failure
-// W8-D: skipping = AI RACE's START on its way from the practice car to the race car (TO THE RACE)
-const STEP = { pick: 'Choosing car', start: 'Opening iRacing', setup: 'Opening iRacing', loading: 'Loading', skipping: 'To the race', joining: 'In the car' };
+// W8-D: skipping = AI RACE's START on its way from the practice car to the race car (SKIPPING)
+const STEP = { pick: 'Choosing car', start: 'Opening iRacing', setup: 'Opening iRacing', loading: 'Loading', skipping: 'Skipping', joining: 'In the car' };
 const STEP_MS = { pick: 10000, start: 20000, setup: 150000, loading: 240000, skipping: 120000, joining: 90000 };    // no word from irdash this long: that step failed
 const RUN_STEPS = ['setup', 'loading', 'skipping', 'joining'];    // the phases irdeck writes (pick and start are HOME's own)
 

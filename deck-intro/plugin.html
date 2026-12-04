@@ -704,7 +704,7 @@ const AI_FAIL_MS = 6000;                // D6: a failed AI RACE start shows FAIL
 const AI_FAIL_CODE = { 'CAR NOT FOUND': 'NO CAR', 'TRACK NOT FOUND': 'NO TRACK', 'UPDATE NEEDED': 'UPDATE', 'UPDATE FAILED': 'DOWNLOAD', 'NO APP': 'NO IRACING' };
 // W8-D: START runs the whole AI weekend; while it runs, START and MAIN's AI RACE key say the step in grey (irdash's mydrive.run: the
 // phase irdeck wrote and when), for as long as the step may take (the same times as HOME's STEP_MS); gold again when done
-const AI_STEP = { setup: ['OPENING', 150000], loading: ['LOADING', 240000], skipping: ['TO THE RACE', 120000], joining: ['IN THE CAR', 90000] };
+const AI_STEP = { setup: ['OPENING', 150000], loading: ['LOADING', 240000], skipping: ['SKIPPING', 120000], joining: ['IN THE CAR', 90000] };
 const aiStepWord = (run, now) => { const s = run && AI_STEP[run.phase]; return s && typeof run.at === 'number' && now - run.at < s[1] ? s[0] : ''; };
 const aiFailWord = (code, msg) => {
   const m = String(msg || '');

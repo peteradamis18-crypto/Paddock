@@ -186,7 +186,7 @@ namespace IRDeck
             if (hops < 1) hops = 1;
             return hops > RaceHopsMax ? "far" : "skip";
         }
-        // the key line per skip: TO THE RACE 1/2, then 2/2 (a race further than planned shows the hop it is on)
-        public static string ChainHopWords(int hop, int hops) { return "TO THE RACE " + hop + "/" + Math.Max(hop, hops); }
+        // the key line per skip: SKIPPING 1/2, then 2/2 (the names rule keeps TO THE RACE for the key that became RACE) (a race further than planned shows the hop it is on)
+        public static string ChainHopWords(int hop, int hops) { return "SKIPPING " + hop + "/" + Math.Max(hop, hops); }
     }
 }

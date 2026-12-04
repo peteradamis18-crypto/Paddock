@@ -261,11 +261,11 @@ $r = Ir airace cap Download;         Check 'airace cap: no size -> stop (nothing
 $r = Ir airace chain --fake '0:Race' 0 0
 Check 'START chain (fake) 0 hops: the race already - done in the race car, nothing skipped' ($r.rc -eq 0 -and $r.out -match 'already the race' -and $r.out -match 'phase done in the race car' -and $r.out -notmatch 'TO THE RACE') $r.out
 $r = Ir airace chain --fake '0:Practice,1:Race' 0 0
-Check 'START chain (fake) 1 hop: TO THE RACE 1/1, then the race car' ($r.rc -eq 0 -and $r.out -match '1 skip, then the race car' -and $r.out -match 'TO THE RACE 1/1' -and $r.out -match 'phase joining, then done in the race car') $r.out
+Check 'START chain (fake) 1 hop: SKIPPING 1/1, then the race car' ($r.rc -eq 0 -and $r.out -match '1 skip, then the race car' -and $r.out -match 'SKIPPING 1/1' -and $r.out -match 'phase joining, then done in the race car') $r.out
 $r = Ir airace chain --fake '0:Practice,1:Practice,2:Open Qualify,3:Race' 0 0
-Check 'START chain (fake) 3 hops: TO THE RACE 1/3, 2/3, 3/3, then the race car' ($r.rc -eq 0 -and $r.out -match '3 skips' -and $r.out -match 'TO THE RACE 1/3' -and $r.out -match 'TO THE RACE 2/3' -and $r.out -match 'TO THE RACE 3/3' -and $r.out -match 'done in the race car') $r.out
+Check 'START chain (fake) 3 hops: SKIPPING 1/3, 2/3, 3/3, then the race car' ($r.rc -eq 0 -and $r.out -match '3 skips' -and $r.out -match 'SKIPPING 1/3' -and $r.out -match 'SKIPPING 2/3' -and $r.out -match 'SKIPPING 3/3' -and $r.out -match 'done in the race car') $r.out
 $r = Ir airace chain --fake '0:Practice,1:Open Qualify,2:Race' 0 0 2
-Check 'START chain (fake) event over on the way (GET OUT / QUIT, the sim left after skip 2): done, no word' ($r.rc -eq 0 -and $r.out -match 'TO THE RACE 2/2' -and $r.out -match 'the event ended before the race - phase done, no word' -and $r.out -notmatch 'done in the race car') $r.out
+Check 'START chain (fake) event over on the way (GET OUT / QUIT, the sim left after skip 2): done, no word' ($r.rc -eq 0 -and $r.out -match 'SKIPPING 2/2' -and $r.out -match 'the event ended before the race - phase done, no word' -and $r.out -notmatch 'done in the race car') $r.out
 Check 'the rig is free (state shows sim=False)' ($state -match 'sim=False') $state
 if ($state -match 'sim=False') {
   Assert-RigFree -Where 'offline CLI'

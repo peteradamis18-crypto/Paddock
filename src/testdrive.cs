@@ -1145,7 +1145,7 @@ namespace IRDeck
                 Log("airace start: in the " + (s.Type.Length > 0 ? s.Type : "first session") + " car - " + ChainPlanWords(plan, hops));
                 if (plan == "race") { AiDone(combo); Log("airace start: in the race car (the event starts with its race)"); return 0; }
                 if (plan == "none" || plan == "far") { AiDone(combo); Log("airace start: START -> in the car (no race within " + DeckRules.RaceHopsMax + " skips: stays here)"); return 0; }
-                MdPhase("skipping", "To the race"); Say("wait", "To the race", 20000);
+                MdPhase("skipping", "Skipping"); Say("wait", "Skipping", 20000);
                 bool quiet = NoBeep; NoBeep = true; int rn;
                 try { rn = WithNamedLock("Local\\irdeck-racenow", "racenow", delegate { return CmdRaceNowBody(hops); }); }
                 finally { NoBeep = quiet; }
@@ -1200,7 +1200,7 @@ namespace IRDeck
             int hops; string plan = DeckRules.ChainPlan(fs, cur, practice, out hops);
             Log("airace chain (fake): " + ChainPlanWords(plan, hops));
             if (plan != "skip") { Log("airace chain (fake): phase done in " + (plan == "race" ? "the race car" : "this car")); return 0; }
-            Log("airace chain (fake): phase skipping, says To the race");
+            Log("airace chain (fake): phase skipping, says Skipping");
             for (int hop = 1; hop <= hops; hop++)
             {
                 Log("airace chain (fake): " + DeckRules.ChainHopWords(hop, hops));
