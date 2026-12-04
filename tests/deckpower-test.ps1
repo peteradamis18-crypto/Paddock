@@ -41,7 +41,7 @@ static class P {
       string c = ctx.Request.QueryString["c"] ?? "", ar = ctx.Request.QueryString["a"] ?? "", body;
       bool xp = !string.IsNullOrEmpty(ctx.Request.Headers["X-Paddock"]);   // as irdash: W0-2's Gate has already checked the value
       bool kids = File.Exists(Path.Combine(Path.GetDirectoryName(cli), @"dash\kids.lock"));
-      long now = DateTime.UtcNow.Ticks;
+      long now = DateTime.UtcNow.Ticks; string sk = ctx.Request.QueryString["skew"]; if (sk != null) now += TimeSpan.FromMilliseconds(double.Parse(sk)).Ticks;   // J1: a pretend later YES (the arm lasts 60 s)
       if (c == "quit") { Reply(ctx, "bye"); return; }
       // the same order as dash\src\irdash.cs /api/do
       if (!mem.Allow(c, ar, now)) body = "ok (repeat ignored)";
@@ -51,7 +51,7 @@ static class P {
         string why = gate.Check(c, xp, true, kids, now);
         if (why != "ok") body = why == "kids" ? "kids" : "no:" + why;
         else {
-          ProcessStartInfo psi = new ProcessStartInfo(cli, c == "shutdown" ? "power off --confirmed" : "power sleep --confirmed");
+          ProcessStartInfo psi = new ProcessStartInfo(cli, DeckGuard.PowerArgs(c));   // J1: what irdash runs (--key <c> power ... --confirmed)
           psi.UseShellExecute = false; psi.RedirectStandardOutput = true; psi.CreateNoWindow = true;
           psi.EnvironmentVariables["PADDOCK_POWER_DRYRUN"] = "1"; psi.EnvironmentVariables["PADDOCK_KEYMSG_OFF"] = "1";
           using (Process p = Process.Start(psi)) { string o = p.StandardOutput.ReadToEnd(); p.WaitForExit(20000); body = "ok|" + p.ExitCode + "|" + o.Replace("\r", "").Replace("\n", " ").Trim(); }
@@ -71,8 +71,8 @@ Check 'the pretend irdash compiles with the real src\deckguard.cs' ($LASTEXITCOD
 $port = 9397
 $proc = Start-Process $pexe -ArgumentList "`"$(Join-Path $iso 'irdeck-cli.exe')`"", $port -PassThru -WindowStyle Hidden
 Start-Sleep -Milliseconds 1200
-function Do_($c, $a, [switch]$H) {
-  $u = "http://localhost:$port/api/do?c=$c" + $(if ($a) { "&a=$a" } else { '' })
+function Do_($c, $a, [switch]$H, [int]$Skew = 0) {
+  $u = "http://localhost:$port/api/do?c=$c" + $(if ($a) { "&a=$a" } else { '' }) + $(if ($Skew) { "&skew=$Skew" } else { '' })
   $hd = @{}; if ($H) { $hd['X-Paddock'] = '1' }
   try { (Invoke-WebRequest -UseBasicParsing $u -Headers $hd -TimeoutSec 30).Content } catch { "error: $($_.Exception.Message)" }
 }
@@ -94,8 +94,12 @@ try {
   Start-Sleep -Milliseconds 800
   $r = Do_ sleep -H; Check "... but SLEEP itself goes (dry run) ($r)" ($r -match '^ok\|0\|.*power sleep: dry run')
   Start-Sleep -Milliseconds 800
-  $r = Do_ confirmarm shutdown -H; Start-Sleep -Seconds 6; $r2 = Do_ shutdown -H
-  Check "arm, wait 6 s, YES: refused ($r2)" ($r -eq 'ok' -and $r2 -eq 'no:not-armed')
+  # J1 / decision 10: the CONFIRM screen has no count any more; the arm lasts a minute (DeckGuard.ArmMs = 60000)
+  $r = Do_ confirmarm shutdown -H; Start-Sleep -Milliseconds 800; $r2 = Do_ shutdown -H -Skew 61000
+  Check "arm, YES 61 s later: refused ($r2)" ($r -eq 'ok' -and $r2 -eq 'no:not-armed')
+  Start-Sleep -Milliseconds 800
+  $r = Do_ confirmarm shutdown -H; Start-Sleep -Milliseconds 800; $r2 = Do_ shutdown -H -Skew 45000
+  Check "arm, YES 45 s later: still taken (the screen waits for Peter) ($r2)" ($r -eq 'ok' -and $r2 -match '^ok\|0\|.*power off: dry run')
   $r = Do_ key shutdown -H; $r2 = Do_ key sleep -H; Check "the old one-press path c=key&a=shutdown / sleep is refused ($r, $r2)" ($r -eq 'no' -and $r2 -eq 'no')
 
   Section '2. kids lock'
@@ -140,7 +144,7 @@ finally {
 
 Section '4. the real irdash uses the same rules'
 $dash = [IO.File]::ReadAllText((Join-Path $root 'dash\src\irdash.cs'))
-Check 'irdash /api/do: W0-2 Gate first (header rule), key shutdown|sleep refused, confirmarm only from this PC with the header, shutdown/sleep through PowerGate.Check, irdeck started with --confirmed' ($dash -match 'dc == "key" && \(da == "shutdown" \|\| da == "sleep"\)' -and $dash -match 'bool ak = here && xpOk && PowerGate\.Arm' -and $dash -match 'PowerGate\.Check\(dc, xpOk, here, KidsLockOn\(\)' -and $dash -match 'bool here = !asPhone;' -and $dash -match '"power off --confirmed" : "power sleep --confirmed"' -and $dash.IndexOf('Gate.HeaderRefusal(hdr') -lt $dash.IndexOf('PowerGate.Check(dc') -and $dash -notmatch 'method == "OPTIONS" && path == "/api/do"')
+Check 'irdash /api/do: W0-2 Gate first (header rule), key shutdown|sleep refused, confirmarm only from this PC with the header, shutdown/sleep through PowerGate.Check, irdeck started with --confirmed' ($dash -match 'dc == "key" && \(da == "shutdown" \|\| da == "sleep"\)' -and $dash -match 'bool ak = here && xpOk && PowerGate\.Arm' -and $dash -match 'PowerGate\.Check\(dc, xpOk, here, KidsLockOn\(\)' -and $dash -match 'bool here = !asPhone;' -and $dash -match 'StartIrdeck\(IRDeck\.DeckGuard\.PowerArgs\(dc\)\)' -and (Get-Content (Join-Path $root 'src\deckguard.cs') -Raw) -match '" power " \+ verb \+ " --confirmed"' -and $dash.IndexOf('Gate.HeaderRefusal(hdr') -lt $dash.IndexOf('PowerGate.Check(dc') -and $dash -notmatch 'method == "OPTIONS" && path == "/api/do"')
 Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
 "$pass passed, $fail failed"
 if ($fail -gt 0) { exit 1 }

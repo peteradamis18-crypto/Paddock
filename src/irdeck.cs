@@ -302,7 +302,8 @@ namespace IRDeck
             catch (Exception ex) { Log("ERROR " + ex.GetType().Name + ": " + ex.Message); }
             // SPOTTER ALWAYS ON (Peter 2026-10-24): every key that puts him in a session makes sure CrewChief runs and is not muted.
             // Its lines start with "[" so the top-screen message still says what the key itself did.
-            if (rc == 0 && a.Length > 0 && Array.IndexOf(SpotterVerbs, a[0].ToLowerInvariant()) >= 0) { string keep = LastLog; EnsureSpotter(); LastLog = keep; }
+            // (J1: never for a --fake or --dry run: those are tests and checks, and must not touch CrewChief while a session is on)
+            if (rc == 0 && a.Length > 0 && Array.IndexOf(SpotterVerbs, a[0].ToLowerInvariant()) >= 0 && Array.IndexOf(a, "--fake") < 0 && Array.IndexOf(a, "--dry") < 0) { string keep = LastLog; EnsureSpotter(); LastLog = keep; }
             if (tag.Length > 0 && rc != 4) { SayResult(rc); SayFlush(); }
             else if (tag.Length > 0 && RefusalSaid) SayFlush();   // D1: a give-up (rc 4) that said why still gets its words out before the exe ends
             if (rc == 4) return 0;   // tow gave up, or a second press while one is already waiting: already logged, no beep
@@ -880,7 +881,7 @@ namespace IRDeck
             {
                 // GET OUT used to refuse while the car still rolled (10 of 41 presses, 1-37 m/s): wait for it to stop instead
                 int w = WaitCarStopped("getout", DeckRules.StopWaitMs, ref inCar, ref speed);
-                if (w != 0) { Log(string.Format(CultureInfo.InvariantCulture, "getout refused: the car is still moving ({0:0.0} m/s) after {1} s - slow down and press again", speed, DeckRules.StopWaitMs / 1000)); return 3; }
+                if (w != 0) return Refuse(string.Format(CultureInfo.InvariantCulture, "getout refused: the car is still moving ({0:0.0} m/s) after {1} s - slow down and press again", speed, DeckRules.StopWaitMs / 1000), MovingWords);
                 if (!inCar) { Log("getout: you are not in the car"); return 0; }
             }
             if (!BringSimForward()) return Refuse("getout: could not bring the sim to the front", NotInFrontWords);
@@ -1250,9 +1251,10 @@ namespace IRDeck
 
         static int RestartFake(bool restarted, int go1, int go2)
         {
-            Log("restartrace (fake): clicked Prev"); Say("wait", "Restarting");
+            // the real key's steps are seconds apart; 200 ms keeps the pretend irdash's messages in order
+            Log("restartrace (fake): clicked Prev"); Say("wait", "Restarting"); Thread.Sleep(200);
             if (!restarted) { Log("restartrace: the session did not start over (fake)"); SayNo("Restart did not happen"); return 1; }
-            Log("restartrace: the session started over"); Say("ok", "Session restarted");
+            Log("restartrace: the session started over"); Say("ok", "Session restarted"); Thread.Sleep(200);
             bool inCar = go1 == 0;
             return RestartFinish(go1, delegate { inCar = go2 == 0; Log("restart (fake): second try rc " + go2); return go2; }, delegate { return inCar; }, false);
         }

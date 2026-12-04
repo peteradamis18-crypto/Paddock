@@ -1121,7 +1121,7 @@ namespace IRDeck
             if (!TdFront()) return false;
             SendCombo("esc", 0);
             for (int i = 0; i < 12; i++) { Thread.Sleep(400); els = UiAll(root); if (els.Count >= 10) { Log("popup: closed ("+ els.Count + " controls now)"); return true; } }
-            TdWhy = "iRacing is showing a pop-up on top of its menu. Close it once and press again.";
+            TdWhy = "iRacing has a pop-up over its menu: close it, then press DRIVE.";   // J1: names the key, never "press again"
             Log("popup: still only " + els.Count + " controls after Esc");
             return false;
         }   // the exact name of the row PickRow clicked, to check the card against

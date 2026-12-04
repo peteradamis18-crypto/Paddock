@@ -1732,7 +1732,7 @@ function connectElgatoStreamDeckSocket(port, uuid, registerEvent, info) {
     const pos = e.payload && e.payload.coordinates ? e.payload.coordinates.column + ',' + e.payload.coordinates.row : '';
     if (e.event === 'willAppear') {
       if (keyScreen) {
-        openerSeenAt[e.context] = performance.now();   // J1: a page change by a native page key (EXIT on MORE / LEAVE) starts this opener's deaf time
+        if (performance.now() - switchedAt > 2000) openerSeenAt[e.context] = performance.now();   // J1: a page change by a native page key (EXIT on MORE / LEAVE) starts this opener's deaf time; the add-on's own switches have switchedAt
         keyScreen.keys.add(e.context); keyScreen.keyPos[e.context] = pos; keyScreen.keySettings[e.context] = (e.payload && e.payload.settings) || {}; keyScreen.keyIcon(true);
         if (Health.grey) send({ event: 'setImage', context: e.context, payload: { image: Health.greyPic(keyScreen.greyWord(e.context), 'NOT ANSWERING', keyScreen.openerSpec(e.context)), target: 0 } });
       }

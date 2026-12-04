@@ -114,7 +114,7 @@ namespace IRDeck
             new[] { @"spot: iRacing did not move the car", "no", "Nothing saved in iRacing - press SAVE SPOT" },
             new[] { @"spot: ok - back at the spot, timing (.+)", "ok", "Back at the spot - timing $1" },
             new[] { @"spot: ok - (.+)", "ok", "$1" },
-            new[] { @"pause: ok - Paused", "ok", "Paused - press again to carry on" },
+            new[] { @"pause: ok - Paused", "ok", "Paused · PAUSE to carry on" },
             new[] { @"pause: ok - Running", "ok", "Running again" },
             new[] { @"pause: the sim did not", "no", "The sim did not pause here" },
             new[] { @"key ctrl\+c sent", "ok", "Ghost car toggled" },
