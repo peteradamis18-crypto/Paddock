@@ -517,17 +517,23 @@ build folder, ideas D and E for wave 8. Finder pass 6 at about 06:20.
 designs for ideas D and E (wave 8). In parallel builder B1 (worktree) makes the per-checkout build folder <repo>\.build\ird and moves
 the five tests onto it. A1's live rehearsal still waits for its moment.
 
-06:40 (2026-12-04) B1 MERGED (ab229ed): `build-irdeck.ps1 -NoDeploy` compiles into <repo>\.build\ird (ignored), so a builder's build no
+06:30 (2026-12-04) B1 MERGED (ab229ed): `build-irdeck.ps1 -NoDeploy` compiles into <repo>\.build\ird (ignored), so a builder's build no
 longer replaces the lead's; airace, deck-behaviour, deck-screens, deckguard, deckpower, deckstate-line, journeys, kids, keys and
 pretend-irdash read from there. The four 2026-11 wizard dumps moved from docs/research (ignored) to tests/fixtures (d5aa788) so a fresh
 worktree passes airace. Found on the way: deckstate-line had failed one check since W1-8 (2026-11-14) because install.ps1's busy line
 took its -Stage form and no wave ran that suite; the check now accepts it (16d440b, 21/0). On main: airace 36/0, deckguard 39/0,
 deckstate-line 21/0, keys 113/0, deckpower 31/0. Pushed. Nothing deployed (build scripts and tests only). Finder pass 6 still writing.
 
-07:00 (2026-12-04) FINDER PASS 6 IN, WAVE 8 CARDED AND BUILDING. findings-pass-6.md (8 items; the lead checked items 1, 3, 4, 7 against the
+06:35 (2026-12-04) FINDER PASS 6 IN, WAVE 8 CARDED AND BUILDING. findings-pass-6.md (8 items; the lead checked items 1, 3, 4, 7 against the
 code, the log and the pictures: six "car damage switch not found" since 11-15, the phone's LIMEROCK 2019 GP raw id, START ends in practice
 at testdrive.cs ~1000, the guide's "9:58 left"). PLAN section 13: W8-D (Opus; idea D one press to the race car, HOME follows a deck-started
 run, the damage switch never shown as set when unread, add-on 1.15.0), W8-P (Sonnet; phone track name and one RACE label, gap-trend
 triangles on the relative, HOME's AI race line), W8-O (Sonnet; `state` logs on change only, uilist dumps to their own file, guide line 250
 with a lint, the retired fixture name). E (AGAIN · <track>) follows D's merge. Not carded: item 5 (the live test hook's gallery restart,
 lead's), MAIN (7,0) stays blank, idea 3 waits for per-lap gaps (wave 9). Meter 39 % / 43 % at 06:18. Commit 6660d77 pushed.
+
+06:40 (2026-12-04) W8-O MERGED AND DEPLOYED (8bcff85, a12c588): a plain `state` call logs its pair only when the line changed
+(irdeck-state.last next to the log, ignored); key presses keep their tagged lines; `uilist` dumps go to docs/research/uilist-<stamp>.txt
+with one log line; USER-GUIDE 250 reads LAP 12 · 22:10 · ~14 TO GO and guide-lint holds it to race.js. On main: deckstate-line 21/0,
+keys 113/0, deckguard 39/0, state-log 11/0, guide-lint 111/0, bom-lint 247/0, deckpower 31/0. irdeck deployed 06:38:57 with the sim off
+(20 of 20 key copies); live proof: three unchanged `state` calls added 0 log lines. Pushed. W8-D and W8-P still building.
