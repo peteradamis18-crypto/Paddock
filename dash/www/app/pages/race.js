@@ -122,7 +122,7 @@
     fillClass: function (c, k) {
       if (!c.name) c.name = 'CLASS ' + (k + 1);
       if (!c.color) c.color = tokHex('--cls-' + (k % 4 + 1)) || 'var(--raise)';
-      c.dark = isDark(c.color);
+      c.dark = isDark(c.color); c.white = isWhite(c.color);
     },
     multi: function (r) { return R.nClasses > 1 || !!(r && r.multiclass); },
     // a class the session does not name (a board row from a class the session part has not got yet): the next slot
@@ -206,7 +206,7 @@
       return raw & 0x20000 ? 'dq' : raw & 0x10000 ? 'black' : raw & 0x100000 ? 'repair' : '';
     },
 
-    /* A: P4 /19 ▲3 · LAP 31/52 (or LAP 12 · 9:03 · ~6 TO GO) · INC 4x / 17 · FUEL 55.0 L · 23.8 / 22 LAPS
+    /* A: P4 /19 ▲3 · LAP 31/52 (or LAP 12 · 20 MIN · 13 LAPS) · INC 4x / 17 · FUEL 55.0 L · 23.8 / 22 LAPS
        multiclass (critique-race 6): P5 of 12 ▲2 [GT3] OVERALL P17 · LAP ... (he races his class; the overall place is the small pair) */
     drawA: function (r, v, now, fresh, caution, race, any, pit, ph) {
       var me = R.meRow(r), cpos = v && v.CarIdxPosition ? v.CarIdxPosition[R.meIdx()] : 0, multi = R.multi(r);
@@ -224,8 +224,9 @@
       $('aCls').hidden = !clsOn;
       if (clsOn) {
         var c = R.cls(me ? me.cls : ''), pl = $('aClsPl');
-        put(pl, c.name || NONE);
-        put(pl, 'pl cl' + (c.dark ? ' light' : ''), 'className');
+        // card R8 (findings-pass-3 item 15): the class name in capitals like every label; a white class is the plain plate (--raise, ink)
+        put(pl, c.name ? String(c.name).toUpperCase() : NONE);
+        put(pl, 'pl' + (c.white ? '' : ' cl' + (c.dark ? ' light' : '')), 'className');
         if (pl._bg !== c.color) { pl._bg = c.color; pl.style.setProperty('--cls', c.color); }
         put($('aOvr'), pos ? 'P' + pos : NONE);
       }
@@ -244,12 +245,13 @@
           } else if (ph === 'final') h = '<span class="word">FINAL LAP</span>';
           else if (ph === 'finished') h = '<span class="word">FINISHED</span>';
           else if (!laps) {
-            if (tl !== null) h += '<span class="sep"> · </span><span>' + F.clock(tl) + '</span>';
-            if (r && num(r.toGo) && r.toGo >= 0) h += '<span class="sep"> · </span><span>~' + Math.round(r.toGo) + ' TO GO</span>';
+            // card R8 (findings-pass-3 item 6): LAP 12 · 20 MIN · 13 LAPS (20:14 read as the wall clock; the tilde went: irdash's figure)
+            if (tl !== null) h += '<span class="sep"> · </span>' + leftHtml(tl);
+            if (r && num(r.toGo) && r.toGo >= 0) { var tg = Math.round(r.toGo); h += '<span class="sep"> · </span><span>' + tg + '</span> <span class="k">' + (tg === 1 ? 'LAP' : 'LAPS') + '</span>'; }
           }
         } else {
           var t2 = R.timeLeft(r, fresh);
-          h = '<span class="k">' + esc(F.sessionName(R.sessType(r)).toUpperCase()) + '</span>' + (t2 !== null ? '<span class="sep"> · </span><span>' + F.clock(t2) + '</span>' : '');
+          h = '<span class="k">' + esc(F.sessionName(R.sessType(r)).toUpperCase()) + '</span>' + (t2 !== null ? '<span class="sep"> · </span>' + leftHtml(t2) : '');
         }
       }
       // a new flag: the strip takes its colour and its name for 2 s (the light box and the edge glow carry it after that)
@@ -344,9 +346,9 @@
        him, blue a lap behind); a car in the pit lane at half strength (overlays.md 3, its F3 colour kept); in multiclass the class position
        (critique-race 7); an out-lap's LAST is the dash, not the stale in-lap (broadcast.md 16); YOU's gap cell holds the grey dash.
        Outside a race no lap colour at all (card R5: a lap up or down means nothing in practice or qualifying).
-       Card R7 (findings-next N1): on the rows right ahead and right behind, irdash's gap trend (racelive.cs, the gap at each of his line
-       crossings) in place of LAST: -0.21/L (the gap shrinks 0.21 s a lap; green when that is good for him, red when not), and CATCH 4 L
-       beside the name when the gap closes within the race. An irdash without "trend": LAST, as before. */
+       Card R7 (findings-next N1) with card R8 (findings-pass-3 item 5): on the rows right ahead and right behind, irdash's gap trend
+       (racelive.cs, the gap at each of his line crossings) becomes one mark beside the name while the gap closes within the race: CATCH 4 L
+       on the car ahead, CAUGHT 6 L on the car behind; LAST stays a lap time on every row. An irdash without "trend": no mark. */
     drawB: function (r, any, race, start) {
       var rel = arr(r && r.rel), k = -1;
       for (var i = 0; i < rel.length; i++) if (rel[i] && rel[i].me) { k = i; break; }
@@ -366,15 +368,15 @@
         R.chipCell(slot.ch, chip);
         var last = chip === 'OUT' ? null : num(row.last) ? row.last : b.last;
         var lt = F.time(last), tr = race && !start && !me && (s === 2 || s === 4) && num(row.trend) ? row.trend : null;
-        if (tr !== null) {
-          var lvl = Math.abs(tr) < 0.005, good = s === 2 ? tr < 0 : tr > 0;
-          put(slot.lt, (lvl ? '±' : tr < 0 ? F.MINUS : '+') + Math.abs(tr).toFixed(2) + '/L');
-          put(slot.lt, 'lt tr' + (lvl ? ' lvl' : good ? ' up' : ' down'), 'className');
-        } else { put(slot.lt, lt); put(slot.lt, 'lt' + (lt === NONE ? ' none' : R.lapTone(last, b.best, b.fast)), 'className'); }
+        put(slot.lt, lt); put(slot.lt, 'lt' + (lt === NONE ? ' none' : R.lapTone(last, b.best, b.fast)), 'className');
+        // card R8 (findings-pass-3 item 5): LAST keeps lap times on every row; the closing is one word beside the name, no /L rates:
+        // the car right ahead CATCH 9 L (--gain, he reaches it), the car right behind CAUGHT 6 L (--loss) only while it closes; within the race
         var toGo = r && num(r.toGo) && r.toGo >= 0 ? r.toGo : null;
-        var cx = tr !== null && num(row.catch) && row.catch >= 1 && (toGo === null || row.catch <= toGo) ? Math.round(row.catch) : 0;
-        put(slot.cx, cx ? '<span class="k">CATCH</span> ' + cx + ' L' : '', 'innerHTML');
-        var gp = me ? NONE : G(row.gap);
+        var cx = tr !== null && tr < 0 && num(row.catch) && row.catch >= 1 && (toGo === null || row.catch <= toGo) ? Math.round(row.catch) : 0;
+        put(slot.cx, cx ? '<span class="k">' + (s === 2 ? 'CATCH' : 'CAUGHT') + '</span> ' + cx + ' L' : '', 'innerHTML');
+        put(slot.cx, 'cx' + (cx ? (s === 2 ? ' gain' : ' loss') : ''), 'className');
+        // card R8 (item 11): on the grid and in the parade the distances mean nothing: the dash
+        var gp = me || start ? NONE : G(row.gap);
         put(slot.gp, gp); put(slot.gp, 'gp' + (gp === NONE ? ' none' : ''), 'className');
       }
     },
@@ -396,12 +398,14 @@
     // the number plate: the class colour in a multiclass race (black or light digits), a plain plate in a one-class race
     plate: function (el, n, clsId, multi) {
       put(el, n ? '#' + n : NONE);
-      var c = multi ? R.cls(clsId) : null, bg = c ? c.color : '';
+      var c = multi ? R.cls(clsId) : null;
+      if (c && c.white) c = null;          // card R8 (item 15): a white class plate is the plain one, --raise with ink digits
+      var bg = c ? c.color : '';
       put(el, 'pl' + (c ? (c.dark ? ' cl light' : ' cl') : ''), 'className');
       if (el._bg !== bg) { el._bg = bg; if (bg) el.style.setProperty('--cls', bg); else el.style.removeProperty('--cls'); }
     },
     chipCell: function (el, chip, stop) {
-      if (!chip && stop) { put(el, stop); put(el, 'ch stop', 'className'); return; }      // N11: L12, plain grey text in the chip's slot
+      if (!chip && stop) { put(el, stop); put(el, 'ch stop', 'className'); return; }      // N11 + R8: PIT 12, plain grey text in the chip's slot
       put(el, chip); put(el, 'ch' + (chip ? ' on c-' + chip.toLowerCase() : ''), 'className');
     },
 
@@ -484,8 +488,9 @@
       for (var i = 0; i < n; i++) {
         var cur = s ? arr(s.cur)[i] : null, bs = s ? arr(s.best)[i] : null, tone = '', sub = '', subCls = 'sp';
         // the comparison target: his best BEFORE this crossing (irdash's prev, card R5), so a new best reads -0.087 and not ±0.000
-        // against itself; no prev (his first timed sector): nothing under it; an older irdash without prev: the best
-        var cmp = s && Array.isArray(s.prev) ? s.prev[i] : bs;
+        // against itself; no prev (his first timed sector, or an irdash without prev): nothing under it (card R8, findings-pass-3
+        // item 15: the best alone may be this very sector, a comparison with itself)
+        var cmp = s && Array.isArray(s.prev) ? s.prev[i] : null;
         if (start) cur = null;
         if (num(cur)) {
           tone = same(cur, arr(s.fast)[i]) || cur < arr(s.fast)[i] ? ' pu' : same(cur, bs) || cur < bs ? ' gr' : '';
@@ -498,10 +503,11 @@
       // no lap is being timed on the grid or in the parade (card R6): the clock slot stays empty (R7 item 13). Card R7 (findings-next N7):
       // once irdash keeps his last laps ("recent", oldest first) the slot shows the last five as deltas to his best in the timing colours
       // (purple the class's fastest lap, green his best, ink otherwise); an irdash without them: the running lap clock, grey
+      // card R8 (findings-pass-3 item 15): the five on their own line under the sectors, 30 px with 16 px gaps, oldest on the left
       var five = start ? [] : arr(r && r.recent).filter(function (t) { return num(t) && t > 0; }).slice(-5), fv = five.length && num(best) && best > 0;
       if (start) h += '<div class="sc clk"><b class="sv"></b></div>';
       else if (fv) {
-        h += '<div class="sc clk five">';
+        h += '<div class="sc clk five"><span class="sl">LAPS</span>';
         five.forEach(function (t) { h += '<b class="lv' + (mineFast && same(t, fst.t) ? ' pu' : same(t, best) ? ' gr' : '') + '">' + G(t - best) + '</b>'; });
         h += '</div>';
       } else {
@@ -544,7 +550,7 @@
        32 px when class headers need the room; a field that still does not fit: the class leaders, an 8 px gap, and a window round YOU
        (or round where he rejoins, on pit road) at 36 px. Columns: P, the mark slot (▲/▼ for 3 s after a move in a race, else FL on the class's
        fastest-lap holder), number, name, chip, LAST (BEST outside a race, critique-race 8), GAP to the class leader (the leader: the
-       laps done, L31), INT to the car ahead in class. */
+       laps done, LAP 31), INT to the car ahead in class. */
     drawE: function (r, now, pit, any, race, fresh, ph) {
       var done = ph === 'finished', board = done ? R.freeze(r) : R.board(r), items = [], multi = R.multi(r), h = ROW_WIN, tall = false;
       // the ▲/▼ marks (card R6, I4): races only, once his class leader has finished lap 1 (the start reshuffle is noise), never after the flag
@@ -584,7 +590,7 @@
       $('eRows').style.setProperty('--rh', h + 'px');
       var look = h >= ROW_XL ? 'xl' : h >= ROW_BIG ? 'big' : h >= ROW_MID ? 'mid' : 'small';
       put($('eRows'), look, 'className');
-      // N11: a long race (over 20 laps, or a timed race whose laps done and to go add up to more): each car's last stop, L12, beside its chip
+      // N11: a long race (over 20 laps, or a timed race whose laps done and to go add up to more): each car's last stop, PIT 12, beside its chip
       var ln = R.lapNo(r), long = race && r && ((num(r.laps) && r.laps > LONG_RACE) || (!(r.laps > 0) && num(r.toGo) && num(ln) && ln + r.toGo > LONG_RACE));
       var ctx = { multi: multi, now: now, race: race, v: fresh ? R.v : null, look: look, me: R.meRow(r), lapNo: ln, done: done, laps: R.laps || {}, long: !!long,
         start: ph === 'grid' || ph === 'formation', grid: done && board.some(function (x) { return x && num(x.g); }) }, firstHead = true;
@@ -663,20 +669,24 @@
         // faster class a lap up is not a rival, and a column of red rows is noise; the relative keeps it on every row)
         o.cls += (x.me ? ' me' : '') + (lr === 1 ? ' lapup' : lr === -1 ? ' lapdn' : '') + (!x.me && chip === 'PIT' ? ' inpit' : '') + (chip === 'DC' ? ' gone' : '');
         // N11: the lap of its last stop (irdash's "stop") in the chip's slot while it has no chip
-        if (ctx.long && !chip && num(x.stop) && x.stop > 0) o.stop = 'L' + x.stop;
+        if (ctx.long && !chip && num(x.stop) && x.stop > 0) o.stop = 'PIT ' + x.stop;      // card R8 (item 4): PIT 14, 20 px --ink-3
         o.p = num(x.cp) && x.cp > 0 ? String(x.cp) : num(x.p) && x.p > 0 ? String(x.p) : NONE;
         // the ▲/▼ marks in races only (card R5: practice and qualifying reshuffle on every lap, a mark there is noise)
         if (ctx.race && mark && mark.d && ctx.now < mark.until) { o.mk = (mark.d > 0 ? '▲' : '▼') + Math.abs(mark.d); o.mkCls = 'mk ' + (mark.d > 0 ? 'up' : 'down'); }
         else if (x.fast) { o.mk = 'FL'; o.mkCls = 'mk fl'; }
         o.nm = w.name || NONE; o.ch = chip;
-        if (ctx.race) {
+        // card R8 (findings-pass-3 item 11): on the grid and in the parade the column is QUAL, each car's qualifying time (irdash's "q":
+        // QualifyResultsInfo, else its best lap in this event): who is fast behind him at the start
+        if (ctx.start) { var qt = num(x.q) && x.q > 0 ? x.q : x.best; o.lt = F.time(qt); o.ltCls = 'lt'; }
+        else if (ctx.race) {
           var last = chip === 'OUT' ? null : x.last;
           o.lt = F.time(last); o.ltCls = 'lt' + R.lapTone(last, x.best, x.fast);
         } else { o.lt = F.time(x.best); o.ltCls = 'lt' + (x.fast && num(x.best) ? ' pu' : ''); }
         var lead = x.cp === 1;
         if (lead) {
+          // card R8 (findings-pass-3 item 4): LAP 18, so it is never read as the last-stop mark (PIT 14) one column away
           var lc = ctx.race ? R.lapsDone(x, ctx) : null;
-          o.gp = lc !== null ? 'L' + lc : NONE; o.gpCls = 'gp' + (lc !== null ? ' lc' : '');
+          o.gp = lc !== null ? 'LAP ' + lc : NONE; o.gpCls = 'gp' + (lc !== null ? ' lc' : '');
         } else o.gp = x.down >= 1 ? F.lapsDown(x.down) : G(x.gap);
         o.iv = lead ? NONE : a && num(x.down) && num(a.down) && x.down > a.down ? F.lapsDown(x.down - a.down) : G(x.int);
         // card R6: on the grid and in the parade no gaps (broadcast.md 2: they mean nothing yet); after the flag the places won from the
@@ -689,8 +699,8 @@
       } else if (it.kind === 'head') {
         var c = R.cls(it.g.cls);
         // the column labels once, over the first class (broadcast.md 3: not repeated per class)
-        o.cls += ' head' + (it.tall ? ' tall' : ''); o.p = c.name;
-        if (it.first) { o.lt = ctx.race ? 'Last' : 'Best'; o.gp = 'Gap'; o.iv = ctx.grid ? 'Grid' : 'Int'; }
+        o.cls += ' head' + (it.tall ? ' tall' : ''); o.p = String(c.name || '').toUpperCase();      // R8 item 15: capitals, as drawn
+        if (it.first) { o.lt = ctx.start ? 'Qual' : ctx.race ? 'Last' : 'Best'; o.gp = 'Gap'; o.iv = ctx.grid ? 'Grid' : 'Int'; }
         if (s.el._band !== c.color) { s.el._band = c.color; s.el.style.setProperty('--cls', c.color); }
         s.car = -1;
       } else if (it.kind === 'ghost') { o.cls += ' ghost'; o.nm = 'Rejoin P' + it.pos; s.car = -1; }
@@ -718,6 +728,8 @@
   };
 
   /* ---------------- small helpers ---------------- */
+  // the time left (card R8, Fmt.left, HOME's countdown form): 20 MIN above ten minutes (the unit a grey label), then 4:55
+  function leftHtml(s) { var L = F.left(s); return '<span>' + esc(L.hero) + '</span>' + (L.unit ? ' <span class="k">' + esc(L.unit) + '</span>' : ''); }
   // write to the page only when it changed (so a value is written at most once a draw, 4 times a second)
   function put(el, s, prop) { if (!el) return; prop = prop || 'textContent'; var k = '_' + prop; if (el[k] !== s) { el[k] = s; el[prop] = s; } }
   // a name too long for its column is set condensed, never cut with an ellipsis (overlays.md 13, broadcast.md 21); measured only when
@@ -750,5 +762,7 @@
     if (m) y = (0.2126 * parseInt(m[1], 16) + 0.7152 * parseInt(m[2], 16) + 0.0722 * parseInt(m[3], 16)) / 255;
     return (darkCache[col] = y < 0.45);
   }
+  // a white (or nearly white) class colour: every channel f0 or more
+  function isWhite(col) { var m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(col || ''); return !!m && parseInt(m[1], 16) >= 240 && parseInt(m[2], 16) >= 240 && parseInt(m[3], 16) >= 240; }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', R.init); else R.init();
 })();

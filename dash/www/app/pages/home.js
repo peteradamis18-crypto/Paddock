@@ -26,14 +26,11 @@ const HERO_S = 3600;                        // H2: within the hour the left hero
 // P2 (findings-live-2 item 3): "14:17" at 96 px beside a clock face read as a time of day, so above ten minutes the hero is whole
 // minutes with a unit (hero "14", unit "MIN", cut: 14:59 is 14) and only the last ten minutes count in seconds ("4:55", no unit).
 // The clock has no readout (critique-pages 1.2 / 1.3); its ring runs from the minute hand to the start minute (lib/clock.js).
-const MIN_S = 600, MIN_MS = 60000;
 export function countdown(startMs, nowMs) {
   if (!num(startMs) || !num(nowMs)) return { secs: null, hero: null, unit: '', ring: null };
   const secs = Math.floor((startMs - nowMs) / 1000);
   if (secs <= 0 || secs > HERO_S) return { secs: secs, hero: null, unit: '', ring: null };
-  const big = secs > MIN_S;
-  return { secs: secs, hero: big ? String(Math.floor(secs * 1000 / MIN_MS)) : window.Fmt.clock(secs), unit: big ? 'MIN' : '',     // F1's clock: 4:55, cut
-    ring: secs <= 1800 ? 1 - secs / 1800 : null };
+  return Object.assign({ secs: secs, ring: secs <= 1800 ? 1 - secs / 1800 : null }, window.Fmt.left(secs));   // R8: Fmt.left, the race screen's form too
 }
 // the hero's markup: the number, and its unit (MIN, 36 px caps --ink-3) beside it
 const heroHtml = cd => esc(cd.hero) + (cd.unit ? '<span class="u">' + esc(cd.unit) + '</span>' : '');

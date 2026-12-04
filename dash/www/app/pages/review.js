@@ -251,7 +251,7 @@ const R = {
     const lp = R.$('.acts .laps'); if (lp) lp.addEventListener('click', () => { if (!R.stale) R.ctx.go('review', { screen: 'laps', id: s.id, at: s.id }); });
     document.body.classList.toggle('page-bar', !!R.$('.rv-bottom'));    // the shell's banner then sits above the plan and its buttons
     if (R.stale) box.querySelectorAll('button').forEach(b => { b.disabled = true; });   // the last answer, greyed: nothing to press until Paddock is back
-    R.mountMap(j.map, race);
+    const selMk = R.$('.sel .mk'); R.mountMap(j.map, race, selMk ? selMk.textContent : null);   // R8: the subject's mark filled on the map too
     if (!race && !noLap && !R.stale) R.mountProgress(j, cards);
     if (R.wantWatch && !R.stale) { R.wantWatch = false; R.watch(R.$('.acts .watch')); }     // D4: the deck's WATCH, asked from another screen
   },
@@ -349,7 +349,7 @@ const R = {
   },
 
   // ---- the map (W4-2's lib/map.js): coloured by where time went, the corners of the cards marked 1, 2, 3; top-left in its half ----
-  async mountMap(m, race) {
+  async mountMap(m, race, sel) {
     const host = R.$('.map-host'); if (!host || !m) { if (host) host.innerHTML = '<p class="no-map">NO MAP</p>'; return; }
     const gen = R.gen;
     let M = null;
@@ -363,7 +363,7 @@ const R = {
       const api = inst && typeof inst.colour === 'function' ? inst : M;
       R.map = api; R.mapMod = M;
       if (m.gain && m.gain.length && api.colour) api.colour(m.gain);
-      if (m.marks && m.marks.length && api.marks) api.marks(m.marks);
+      if (m.marks && m.marks.length && api.marks) api.marks(m.marks.map(x => Object.assign({}, x, { sel: sel != null && String(x.n) === String(sel) })));
     } catch (e) { console.error(e); host.innerHTML = '<p class="no-map">NO MAP</p>'; R.map = null; }
   },
   dropMap() {

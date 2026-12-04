@@ -116,14 +116,12 @@ body { background: var(--bg); }
 .rr.ahead .p, .rr.ahead .nm, .rr.ahead .pl:not(.cl), .row.lapup .p, .row.lapup .nm, .row.lapup .pl:not(.cl) { color: var(--lap-ahead); }
 .rr.behind .p, .rr.behind .nm, .rr.behind .pl:not(.cl), .row.lapdn .p, .row.lapdn .nm, .row.lapdn .pl:not(.cl) { color: var(--lap-behind); }
 .rr .ch { color: var(--chip-ink) !important; }
-/* card R7 (findings-next N1): on the rows right ahead and right behind, the gap's change a lap in place of LAST (green good for him, red
-   not) and CATCH 4 L beside the name */
-.rr .lt.tr { font-weight: 600; }
-.rr .lt.tr.up { color: var(--gain); }
-.rr .lt.tr.down { color: var(--loss); }
-.rr .lt.tr.lvl { color: var(--ink-3); }
-.rr .cx { font-size: 28px; color: var(--ink); }
-.rr .cx .k { font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); color: var(--ink-3); }
+/* card R7 (findings-next N1) with card R8 (findings-pass-3 item 5): LAST stays a lap time; beside the name of the car right ahead CATCH 9 L
+   in the gain colour (he reaches it), of the car right behind CAUGHT 6 L in the loss colour while it closes; no /L rates */
+.rr .cx { font-size: 28px; font-weight: 600; color: var(--ink); }
+.rr .cx .k { font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); }
+.rr .cx.gain, .rr .cx.gain .k { color: var(--gain); }
+.rr .cx.loss, .rr .cx.loss .k { color: var(--loss); }
 /* in the pit lane: the same colours at half strength (its chip stays full) */
 .rr.inpit > :not(.ch) { opacity: .5; }
 
@@ -171,15 +169,18 @@ body { background: var(--bg); }
 .d-delta.here b { font-size: var(--t-title); color: var(--ink); }
 .d-delta.here.none b { color: var(--ink-4); }
 .d-sec .sv.tg { color: var(--ink-3); }
-/* card R7 (N7): his last five laps as deltas to his best in the clock's slot (24 px, condensed so five fit; the sectors 28 px) */
-.d-sec.has5.n2 { grid-template-columns: repeat(2, minmax(0, 1fr)) auto; }
-.d-sec.has5.n3 { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; }
-.d-sec.has5.n4 { grid-template-columns: repeat(4, minmax(0, 1fr)) auto; }
-.d-sec.has5.n5 { grid-template-columns: repeat(5, minmax(0, 1fr)) auto; }
-.d-sec.has5.n6 { grid-template-columns: repeat(6, minmax(0, 1fr)) auto; }
+/* card R7 (N7) with card R8 (findings-pass-3 item 15): his last five laps as deltas to his best on their own line under the sectors,
+   30 px with 16 px gaps, oldest on the left (24 px run together beside the sectors); the sectors 28 px above them */
+.d-sec.has5 { grid-auto-flow: row; margin-top: 8px; row-gap: 6px; }
+.d-sec.has5.n2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.d-sec.has5.n3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.d-sec.has5.n4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.d-sec.has5.n5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.d-sec.has5.n6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .d-sec.has5 .sc:not(.clk) .sv { font-size: 28px; }
-.d-sec .clk.five { display: flex; align-items: baseline; justify-content: flex-end; gap: 10px; }
-.d-sec .clk.five .lv { font-size: var(--t-body); line-height: 1.6; font-weight: 600; font-stretch: condensed; color: var(--ink); }
+.d-sec.has5 .sp { line-height: 1.1; }
+.d-sec .clk.five { grid-column: 1 / -1; display: flex; align-items: baseline; justify-content: flex-start; gap: 16px; }
+.d-sec .clk.five .lv { font-size: 30px; line-height: 1; font-weight: 600; color: var(--ink); }
 .race.caution .split { opacity: .35; }
 
 /* ---------- E: the standings: 44 px rows to 20 cars, 36 px (30 px digits) above, 32-35 px when class headers need it ---------- */
@@ -206,8 +207,11 @@ body { background: var(--bg); }
 .row .iv.pg { color: var(--ink-3); }
 .row .iv.pg.up { color: var(--gain); }
 .row .iv.pg.down { color: var(--loss); }
-/* N11 (long races): the lap of a car's last stop, L12, plain grey in the chip's slot while it has no chip */
+/* N11 (long races): the lap of a car's last stop, plain grey in the chip's slot while it has no chip; card R8 (findings-pass-3 item 4):
+   PIT 14 at 20 px, 600, --ink-3 (a quiet note beside the chip; L14 read as the leader's L18 one column away). The one text under 24 px
+   on this page, by the lead's decision (tests\design-lint-test.ps1 names it) */
 .ch.stop { visibility: visible; background: none; color: var(--ink-3); font-weight: 600; letter-spacing: 0; }
+.row .ch.stop { font-size: 20px; }
 /* the holder of the class's fastest lap, all session (critique-race 13) */
 .row .mk.fl { font-weight: 700; letter-spacing: var(--track); color: var(--timing-purple); }
 .row .pl { height: calc(var(--rh) - 6px); max-height: 40px; }

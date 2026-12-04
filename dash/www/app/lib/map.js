@@ -11,7 +11,9 @@
                                        words "Map not available". No polling.
      Map.sectors([0, 0.17, ...])       the sector ticks, if they arrive after mount
      Map.colour(gain)                  gain[] spread over the lap (index = lap fraction * length): + gains green, - losses red, 0 ink
-     Map.marks([{ n, p }])             the numbered gold marks 1, 2, 3 at lap fractions p
+     Map.marks([{ n, p, sel }])        the numbered marks 1, 2, 3 at lap fractions p: 3 px --ink rings, sel (the selected corner) filled
+                                       --ink with --bg digits (card R8, findings-live-2 item 23: the card's look)
+     Map.markLook                      (tests) the marks of the last frame: { n, p, x, y, r, sel, ring, ringW, fill, digit }
      Map.cursor(p)                     the one cursor dot (the chart's cursor, as a lap fraction)
      Map.cars([{ id, p, num, pos, color, me, lead, near, pit, off, lap }], { race, start })
                                        Card R7 (findings-live-2 item 6): in multiclass only his class carries numbers, the other classes
@@ -448,16 +450,20 @@ function draw() {
   const gl = glideNow(performance.now());
   drawCars(g, gl.list);
   if (gl.moving) schedule();                                                 // still gliding: the next animation frame draws again
-  // the numbered marks: a gold ring round a dark centre, the number in gold, big enough from the seat
+  // the numbered marks (REVIEW's corners), big enough from the seat. Card R8 (findings-live-2 item 23): the card's look, not gold (gold is
+  // the one button): a 3 px --ink ring round a dark centre with --ink digits; the selected corner (the bottom bar's subject, { sel: true })
+  // filled --ink with --bg digits
   const R = Math.round(20 * Math.max(1, k * 0.85));
+  st.markDrawn = [];
   for (const m of st.markList) {
     if (!fin(m.p)) continue;
-    const [x, y] = where(m.p);
+    const [x, y] = where(m.p), sel = !!m.sel;
     g.beginPath(); g.arc(x, y, R + 3, 0, Math.PI * 2); g.fillStyle = col.bg; g.fill();
-    g.beginPath(); g.arc(x, y, R, 0, Math.PI * 2); g.fillStyle = col.panel; g.fill();
-    g.lineWidth = 3.5; g.strokeStyle = col.gold; g.stroke();
-    g.fillStyle = col.gold; g.font = '700 ' + Math.max(26, Math.round(R * 1.3)) + 'px ' + col.font; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.beginPath(); g.arc(x, y, R, 0, Math.PI * 2); g.fillStyle = sel ? col.ink : col.panel; g.fill();
+    g.lineWidth = 3; g.strokeStyle = col.ink; g.stroke();
+    g.fillStyle = sel ? col.bg : col.ink; g.font = '700 ' + Math.max(26, Math.round(R * 1.3)) + 'px ' + col.font; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText(String(m.n), x, y + 1);
+    st.markDrawn.push({ n: m.n, p: m.p, x, y, r: R, sel, ring: col.ink, ringW: 3, fill: sel ? col.ink : col.panel, digit: sel ? col.bg : col.ink });
   }
   // the cursor: one ink dot with a dark ring, the same place as the chart's line
   if (fin(st.cur)) {
@@ -538,6 +544,7 @@ const TrackMapView = {
   where(p) { return st && st.pts ? where(p) : null; },
   normal(p) { return st && st.pts ? normal(p) : null; },
   get drawn() { return st ? st.drawnList.map(d => Object.assign({}, d)) : []; },
+  get markLook() { return st && st.markDrawn ? st.markDrawn.map(d => Object.assign({}, d)) : []; },   // (tests) the marks of the last frame
   get pitLane() { return !!(st && st.pitScr); },
   get view() { const v = st && st.view; return v ? { ang: Math.round(v.ang * 180 / Math.PI), gain: v.gain, fill: v.fill.slice() } : null; },
   get status() { return st ? st.status : ''; },

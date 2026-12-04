@@ -106,6 +106,7 @@ window.T = {
   cv() { return document.querySelector('#m canvas, #r canvas'); },
   px(p) { const d = this.cv().getContext('2d').getImageData(Math.round(p[0]), Math.round(p[1]), 1, 1).data; return [d[0], d[1], d[2], d[3]]; },
   col(name) { const s = getComputedStyle(document.documentElement).getPropertyValue('--' + name).trim(); return [1, 3, 5].map(i => parseInt(s.substr(i, 2), 16)); },
+  tok(name) { return getComputedStyle(document.documentElement).getPropertyValue('--' + name).trim(); },
   near(p, c, tol) { return Math.abs(p[0] - c[0]) <= tol && Math.abs(p[1] - c[1]) <= tol && Math.abs(p[2] - c[2]) <= tol; },
   around(p, r, fn) { const g = this.cv().getContext('2d'), d = g.getImageData(Math.round(p[0] - r), Math.round(p[1] - r), 2 * r, 2 * r).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (fn([d[i], d[i + 1], d[i + 2]])) n++; return n; },
   async frame() { await new Promise(r => requestAnimationFrame(() => r())); await new Promise(r => setTimeout(r, 0)); },
@@ -160,11 +161,21 @@ try {
   T.ok('2. a stronger gain is a stronger green', T.px(TrackMap.where(0.19))[1] > T.px(TrackMap.where(0.105))[1]);
   T.ok('2. colour(null) takes the colours off', (TrackMap.colour(null), await T.frame(), await T.frame(), T.near(T.px(TrackMap.where(0.55)), T.col('ink-4'), 6)));
   TrackMap.colour(gain);
-  TrackMap.marks([{ n: 1, p: 0.555 }, { n: 2, p: 0.15 }, { n: 3, p: 0.82 }]); await T.frame(); await T.frame();
-  const gold = T.col('gold'), isGold = p => T.near(p, gold, 40);
+  // card R8 (findings-live-2 item 23): REVIEW's corner marks have the card's look: 3 px --ink rings with --ink digits, the selected
+  // corner filled --ink with --bg digits; no gold on the map (gold is the one button)
+  TrackMap.marks([{ n: 1, p: 0.555, sel: true }, { n: 2, p: 0.15 }, { n: 3, p: 0.82 }]); await T.frame(); await T.frame();
+  const gold = T.col('gold'), isGold = p => T.near(p, gold, 40), inkC = T.col('ink'), isInkM = p => T.near(p, inkC, 30), bgC = T.col('bg'), panC = T.col('panel');
+  const ml = TrackMap.markLook, m1 = ml.find(m => m.n === 1), m2 = ml.find(m => m.n === 2), m3 = ml.find(m => m.n === 3);
+  T.ok('3. R8 the marks 1, 2, 3 at their places, 3 px --ink rings (' + ml.map(m => m.n + (m.sel ? '*' : '') + ' ' + m.ringW + 'px').join(', ') + ')',
+    ml.length === 3 && ml.every(m => m.ringW === 3 && m.ring === T.tok('ink')) && Math.hypot(m2.x - TrackMap.where(0.15)[0], m2.y - TrackMap.where(0.15)[1]) < 1);
+  T.ok('3. R8 the selected corner (1) filled --ink with --bg digits, the others a dark centre with --ink digits', m1.sel && m1.fill === T.tok('ink') && m1.digit === T.tok('bg') && !m2.sel && m2.fill === T.tok('panel') && m2.digit === T.tok('ink') && !m3.sel);
+  const ringPx = [m2, m3].map(m => T.px([m.x + m.r, m.y]));
+  T.ok('3. R8 on the canvas: the ring of 2 and 3 is ink (' + ringPx.map(p => p.slice(0, 3).join(',')).join(' / ') + '), the centre of 1 ink, of 2 the panel', ringPx.every(isInkM) && isInkM(T.px([m1.x - m1.r * 0.7, m1.y])) && T.near(T.px([m2.x - m2.r * 0.7, m2.y]), panC, 12));
   const mk = [0.555, 0.15, 0.82].map(p => T.around(TrackMap.where(p), 42, isGold));
-  T.ok('3. the marks 1, 2, 3 are gold rings at their places (' + mk.join(', ') + ' gold pixels)', mk.every(n => n > 150));
-  T.ok('3. ... and not elsewhere', T.around(TrackMap.where(0.35), 42, isGold) < 10);
+  T.ok('3. R8 no gold in the marks (' + mk.join(', ') + ' gold pixels)', mk.every(n => n < 5));
+  TrackMap.marks([{ n: 1, p: 0.555 }, { n: 2, p: 0.15 }, { n: 3, p: 0.82 }]); await T.frame(); await T.frame();
+  T.ok('3. R8 no sel: every mark a ring', TrackMap.markLook.every(m => !m.sel && m.fill === T.tok('panel')));
+  T.ok('3. ... and not elsewhere', T.around(TrackMap.where(0.35), 42, isInkM) < 10);
   TrackMap.cursor(0.4); await T.frame(); await T.frame();
   const ink = T.col('ink'), isInk = p => T.near(p, ink, 30);
   T.ok('4. the cursor is an ink dot at 40 %', isInk(T.px(TrackMap.where(0.4))));

@@ -240,3 +240,17 @@
     return null;
   };
 })(typeof window !== 'undefined' ? window : globalThis);
+
+// ---- R8 (findings-pass-3 item 6, findings-live-2 item 3): the ONE way to say how long is left, on HOME's countdown and the race
+// screen's practice and timed-race clock. "20:14" read as a time of day, so above ten minutes it is whole minutes, cut, with the unit
+// (20 MIN: 20:59 is 20; it changes once a minute); from ten minutes down minutes and seconds, cut (4:55, no unit).
+// { hero: '20', unit: 'MIN', text: '20 MIN' } / { hero: '4:55', unit: '', text: '4:55' }; unknown or below 0: the dash.
+(function (root) {
+  const F = root.Fmt, none = F.none;
+  const LEFT_MIN_S = 600;
+  F.left = s => {
+    if (typeof s !== 'number' || !isFinite(s) || s < 0) return { hero: none, unit: '', text: none };
+    if (s > LEFT_MIN_S) { const m = String(Math.floor(s / 60 + 1e-9)); return { hero: m, unit: 'MIN', text: m + ' MIN' }; }
+    const c = F.clock(s); return { hero: c, unit: '', text: c };
+  };
+})(typeof window !== 'undefined' ? window : globalThis);
