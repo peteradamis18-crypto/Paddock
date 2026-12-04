@@ -1,0 +1,342 @@
+Group||go-racing-ai-seasons-content-list-card-1532662065|943,471,445,438
+Text|||964,484,12,12
+Text|24||980,482,16,16
+Group|||1004,480,53,21
+Group|Low||1004,480,53,21
+Image|||1010,484,13,13
+Text|Low||1026,481,25,16
+Image|||943,471,445,251
+Group|User Season||959,729,102,21
+Image|||965,733,13,13
+Text|User Season||981,731,74,16
+Group||favorite_ai_seasons-1532662065|961,777,17,17
+Text|||961,777,17,17
+Text|BMW M2 CSR Season (In Progress)||985,775,387,22
+Table|||959,812,413,81
+DataItem|||959,812,413,28
+DataItem|||959,812,26,28
+DataItem|Okayama International Circuit - Full Course||984,812,388,28
+Group|||986,817,284,18
+DataItem|||959,839,413,28
+DataItem|||959,839,26,28
+DataItem|4 Events||984,839,388,28
+DataItem|||959,866,413,27
+DataItem|||959,866,26,27
+DataItem|BMW M2 CSR Season (In Progress)||984,866,388,27
+Group||go-racing-ai-seasons-content-list-card-2133|1404,471,445,438
+Text|||1425,484,12,12
+Text|19||1440,482,15,16
+Group|||1463,480,91,21
+Group|76% – 90%||1463,480,91,21
+Image|||1469,484,13,13
+Text|76% – 90%||1485,481,63,16
+Image|||1404,477,445,239
+Group|User Season||1420,729,101,21
+Image|||1426,733,12,13
+Text|User Season||1442,731,73,16
+Group||favorite_ai_seasons-2133|1422,777,16,17
+Text|||1422,777,16,17
+Text|C8||1446,775,387,22
+Table|||1420,812,413,81
+DataItem|||1420,812,413,28
+DataItem|||1420,812,25,28
+DataItem|Road Atlanta - Full Course||1445,812,388,28
+Group|||1447,817,173,18
+DataItem|||1420,839,413,28
+DataItem|||1420,839,25,28
+DataItem|8 Events||1445,839,388,28
+DataItem|||1420,866,413,27
+DataItem|||1420,866,25,27
+DataItem|C8||1445,866,388,27
+Group||go-racing-ai-seasons-content-list-card-1109696451|943,924,445,439
+Text|||964,937,12,12
+Text|39||980,935,16,16
+Group|||1004,933,53,21
+Group|Low||1004,933,53,21
+Image|||1010,937,13,13
+Text|Low||1026,935,25,16
+Image|||943,930,445,239
+Group|User Season||959,1182,102,21
+Image|||965,1186,13,13
+Text|User Season||981,1184,74,16
+Group||favorite_ai_seasons-1109696451|961,1230,17,17
+Text|||961,1230,17,17
+Text|NASCAR Cup Series 2025 (In Progress) (3)||985,1228,387,23
+Table|||959,1266,413,81
+DataItem|||959,1266,413,28
+DataItem|||959,1266,26,28
+DataItem|Daytona International Speedway - Oval||984,1266,388,28
+Group|||986,1271,260,18
+DataItem|||959,1293,413,28
+DataItem|||959,1293,26,28
+DataItem|1 Event||984,1293,388,28
+Group||go-racing-ai-seasons-content-list-card-106557964|1404,924,445,439
+Text|||1425,937,12,12
+Text|19||1440,935,15,16
+Group|||1463,933,91,21
+Group|25% – 50%||1463,933,91,21
+Image|||1469,937,13,13
+Text|25% – 50%||1485,935,63,16
+Image|||1404,930,445,239
+Group|User Season||1420,1182,101,21
+Image|||1426,1186,12,13
+Text|User Season||1442,1184,73,16
+Group||favorite_ai_seasons-106557964|1422,1230,16,17
+Text|||1422,1230,16,17
+Text|peter||1446,1228,387,23
+Table|||1420,1266,413,81
+DataItem|||1420,1266,413,28
+DataItem|||1420,1266,25,28
+DataItem|Lime Rock Park - Grand Prix||1445,1266,388,28
+Group|||1447,1271,186,18
+DataItem|||1420,1293,413,28
+DataItem|||1420,1293,25,28
+DataItem|2 Events||1445,1293,388,28
+Hyperlink|||1728,155,16,26
+Text|||816,158,16,16
+Text|AI Racing||816,154,928,24
+Hyperlink|||1718,195,10,10
+Text|||815,205,16,16
+Group|||800,189,960,56
+List||create-an-ai-race-modal-wizard|816,196,928,41
+ListItem|||816,196,111,41
+Group|||816,196,40,41
+Hyperlink| ||816,196,40,41
+ListItem|||927,196,111,41
+Group|||927,196,40,41
+Hyperlink|||927,196,40,41
+ListItem|||1038,196,111,41
+Group|||1038,196,40,41
+Hyperlink|||1038,196,40,41
+ListItem|||1149,196,111,41
+Group|||1149,196,40,41
+Hyperlink|||1149,196,40,41
+ListItem|||1260,196,111,41
+Group|||1260,196,40,41
+Hyperlink|||1260,196,40,41
+ListItem|||1371,196,111,41
+Group|||1371,196,40,41
+Hyperlink|||1371,196,40,41
+ListItem|||1482,196,111,41
+Group|||1482,196,40,41
+Hyperlink|||1482,196,40,41
+ListItem|||1593,196,111,41
+Group|||1593,196,40,41
+Hyperlink|||1593,196,40,41
+ListItem|||1704,196,40,41
+Group|||1704,196,40,41
+Hyperlink|||1704,196,40,41
+Group|||800,245,16,408
+Group|||816,265,2,32
+Image|||827,276,10,10
+Edit|Search|field-:rl5:|817,266,40,30
+Hyperlink| Race Sessions|wizard-sidebar-link-set-race-sessions|816,313,32,36
+Group|||965,321,25,22
+Hyperlink| Your Car|wizard-sidebar-link-set-car|816,349,32,36
+Hyperlink| Tracks|wizard-sidebar-link-set-track|816,385,32,36
+Hyperlink| Track Options|wizard-sidebar-link-set-track-options|816,421,32,36
+Group|||961,429,25,22
+Hyperlink| Time of Day|wizard-sidebar-link-set-time-of-day|816,457,32,36
+Group|||946,465,25,22
+Hyperlink| Weather|wizard-sidebar-link-set-weather|816,493,32,36
+Hyperlink| Race Options|wizard-sidebar-link-set-race-options|816,529,32,36
+Hyperlink| Track Conditions|wizard-sidebar-link-set-track-conditions|816,565,32,36
+Group|||983,573,25,22
+Hyperlink| AI Opponents|wizard-sidebar-link-set-ai|816,601,32,36
+Group|||958,609,25,22
+Text|Single Race||816,269,196,40
+Group||select-car-id-0f311869-3e9b-f12f-4a93-cfe77587b522|816,334,928,675
+Text|||832,344,16,17
+Text|Set Car||853,342,57,21
+Group||selected-cars-id-0f311869-3e9b-f12f-4a93-cfe77587b522set-car-compact|832,391,896,11
+Text|||852,403,12,12
+Text|0||868,402,8,16
+Text|Cars Selected||890,399,107,21
+Group||id-0f311869-3e9b-f12f-4a93-cfe77587b522set-car-compact-selected-cars|832,432,896,34
+Table|||832,432,896,34
+DataItem|||832,433,896,33
+DataItem|Car Name||832,433,896,33
+Hyperlink|Add a Car||840,407,880,30
+Group|||848,468,348,33
+Image|||859,479,10,11
+Edit|Search|field-:rlk:|849,469,346,31
+Text|||1559,476,15,15
+Text|||1598,477,15,15
+Text|||1637,477,15,15
+Hyperlink|||1665,468,39,32
+Table|||848,516,856,7406
+DataItem|||848,517,856,34
+DataItem|||848,517,30,34
+Hyperlink|||857,525,12,19
+DataItem|Car Name ||953,517,531,34
+Group|||961,525,58,16
+Hyperlink|Car Name ||961,525,58,16
+DataItem|||848,550,856,40
+DataItem| ||848,550,30,40
+Group||favorite_cars-170|856,563,16,17
+DataItem|||878,550,75,40
+Image|||880,552,71,35
+DataItem| Acura ARX-06 GTP||953,550,531,40
+DataItem|Select||1484,550,220,40
+Hyperlink|Select||1492,558,204,24
+DataItem|||848,589,856,40
+DataItem| ||848,589,30,40
+Group||favorite_cars-194|856,602,16,17
+DataItem|||878,589,75,40
+Image|||880,591,71,35
+DataItem| Acura NSX GT3 EVO 22||953,589,531,40
+DataItem|Select||1484,589,220,40
+Hyperlink|Select||1492,597,204,24
+DataItem|||848,628,856,40
+DataItem| ||848,628,30,40
+Group||favorite_cars-198|856,641,16,17
+DataItem|||878,628,75,40
+Image|||880,630,71,35
+DataItem| ARCA Chevrolet SS||953,628,531,40
+DataItem|Select||1484,628,220,40
+Hyperlink|Select||1492,636,204,24
+DataItem|||848,667,856,40
+DataItem| ||848,667,30,40
+Group||favorite_cars-199|856,680,16,17
+DataItem|||878,667,75,40
+Image|||880,669,71,35
+DataItem| ARCA Ford Mustang||953,667,531,40
+DataItem|Select||1484,667,220,40
+Hyperlink|Select||1492,675,204,24
+DataItem|||848,706,856,40
+DataItem| ||848,706,30,40
+Group||favorite_cars-24|856,719,16,17
+DataItem|||878,706,75,40
+Image|||880,708,71,35
+DataItem| ARCA Menards Chevrolet Impala||953,706,531,40
+DataItem|Select||1484,706,220,40
+Hyperlink|Select||1492,714,204,24
+DataItem|||848,745,856,40
+DataItem| ||848,745,30,40
+Group||favorite_cars-167|856,758,16,17
+DataItem|||878,745,75,40
+Image|||880,747,71,35
+DataItem| Gen 4 Cup||953,745,531,40
+DataItem|Select||1484,745,220,40
+Hyperlink|Select||1492,753,204,24
+DataItem|||848,784,856,40
+DataItem| ||848,784,30,40
+Group||favorite_cars-219|856,797,16,17
+DataItem|||878,784,75,40
+Image|||880,786,71,35
+DataItem|New  Gen 4 Grand National||953,784,531,40
+DataItem|Select||1484,784,220,40
+Hyperlink|Select||1492,792,204,24
+DataItem|||848,823,856,40
+DataItem| ||848,823,30,40
+Group||favorite_cars-200|856,836,16,17
+DataItem|||878,823,75,40
+Image|||880,825,71,35
+DataItem| ARCA Toyota Camry||953,823,531,40
+DataItem|Select||1484,823,220,40
+Hyperlink|Select||1492,831,204,24
+DataItem|||848,862,856,40
+DataItem| ||848,862,30,40
+Group||favorite_cars-64|856,875,16,17
+DataItem|||878,862,75,40
+Image|||880,864,71,35
+DataItem| Aston Martin DBR9 GT1||953,862,531,40
+DataItem|Select||1484,862,220,40
+Hyperlink|Select||1492,870,204,24
+DataItem|||848,901,856,40
+DataItem| ||848,901,30,40
+Group||favorite_cars-212|856,914,16,17
+DataItem|||878,901,75,40
+Image|||880,903,71,35
+DataItem|New  Aston Martin Valkyrie AMR-LMH||953,901,531,40
+DataItem|Select||1484,901,220,40
+Hyperlink|Select||1492,909,204,24
+DataItem|||848,940,856,40
+DataItem| ||848,940,30,40
+Group||favorite_cars-206|856,953,16,17
+DataItem|||878,940,75,40
+Image|||880,943,71,34
+DataItem| Aston Martin Vantage GT3 EVO||953,940,531,40
+DataItem|Select||1484,940,220,40
+Hyperlink|Select||1492,948,204,24
+DataItem|||848,979,856,40
+DataItem| ||848,979,30,40
+Group||favorite_cars-150|856,992,16,17
+DataItem|||878,979,75,40
+Image|||880,982,71,34
+DataItem| Aston Martin Vantage GT4||953,979,531,40
+DataItem|Select||1484,979,220,40
+Hyperlink|Select||1492,987,204,24
+DataItem|||848,1018,856,40
+DataItem| ||848,1018,30,40
+Group||favorite_cars-76|856,1031,16,17
+DataItem|||878,1018,75,40
+Image|||880,1021,71,34
+DataItem| Audi 90 GTO||953,1018,531,40
+DataItem|Select||1484,1018,220,40
+Hyperlink|Select||1492,1026,204,24
+DataItem|||848,1057,856,40
+DataItem| ||848,1057,30,40
+Group||favorite_cars-98|856,1070,16,17
+DataItem|||878,1057,75,40
+Image|||880,1060,71,34
+DataItem| Audi R18||953,1057,531,40
+DataItem|Select||1484,1057,220,40
+Hyperlink|Select||1492,1065,204,24
+DataItem|||848,1096,856,40
+DataItem| ||848,1096,30,40
+Group||favorite_cars-176|856,1109,16,17
+DataItem|||878,1096,75,40
+Image|||880,1099,71,34
+DataItem| Audi R8 LMS EVO II GT3||953,1096,531,40
+DataItem|Select||1484,1096,220,40
+Hyperlink|Select||1492,1104,204,24
+DataItem|||848,1135,856,40
+DataItem| ||848,1135,30,40
+Group||favorite_cars-210|856,1148,16,17
+DataItem|||878,1135,75,40
+Image|||880,1138,71,34
+DataItem| Audi RS3 LMS Gen2 TCR||953,1135,531,40
+DataItem|Select||1484,1135,220,40
+Hyperlink|Select||1492,1143,204,24
+DataItem|||848,1174,856,40
+DataItem| ||848,1174,30,40
+Group||favorite_cars-159|856,1187,16,17
+DataItem|||878,1174,75,40
+Image|||880,1177,71,34
+DataItem|BMW M Hybrid V8 (Evo)||953,1174,531,40
+DataItem|Select||1484,1174,220,40
+Hyperlink|Select||1492,1182,204,24
+DataItem|||848,1213,856,40
+DataItem| ||848,1213,30,40
+Group||favorite_cars-195|856,1226,16,17
+DataItem|||878,1213,75,40
+Image|||880,1216,71,34
+DataItem|BMW M2 CS Racing (F87) - 2020||953,1213,531,40
+DataItem|Select||1484,1213,220,40
+Hyperlink|Select||1492,1221,204,24
+DataItem|||848,1252,856,40
+DataItem| ||848,1252,30,40
+Group||favorite_cars-216|856,1265,16,17
+DataItem|||878,1252,75,40
+Image|||880,1255,71,34
+DataItem|BMW M2 Racing (G87)||953,1252,531,40
+DataItem|Select||1484,1252,220,40
+Hyperlink|Select||1492,1260,204,24
+DataItem|||848,1291,856,40
+DataItem| ||848,1291,30,40
+DataItem|||878,1291,75,40
+Image|||880,1294,71,34
+DataItem| BMW M4 F82 GT4 - 2018||953,1291,531,40
+DataItem|Select||1484,1291,220,40
+Hyperlink|Select||1492,1299,204,24
+Hyperlink|Race Sessions||818,1033,462,32
+Hyperlink|Tracks||1282,1033,462,32
+Group|||818,1092,78,32
+Hyperlink|||818,1092,38,32
+Group|||858,1092,38,32
+Hyperlink|||858,1092,38,32
+Text|||915,1100,14,15
+Text|||944,1101,11,12
+Hyperlink| Back|default-close-modal-btn-03092aa8-1adb-5c3c-4b94-11cc6fe43e5c|1513,1089,103,39
+Hyperlink|Continue||1617,1089,127,39

@@ -1,0 +1,1105 @@
+Pane|||108,100,2344,1184
+Pane|iRacing||108,100,2344,1184
+Pane|||108,100,2344,1184
+Pane|||108,100,2344,1184
+Pane|||2315,101,137,30
+Button|Minimize||2315,101,45,30
+Button|Maximize||2360,101,46,30
+Button|Close||2406,101,46,30
+Pane|||108,100,2344,1184
+Pane|||108,100,2344,1184
+Pane|||108,100,2344,1184
+Pane|||108,100,2344,1184
+Document|iRacing|RootWebArea|108,100,2344,1184
+Group||IR_I|108,100,2344,1184
+Group||app|108,100,2344,1184
+Image||backgrounds|108,100,2344,1184
+Image|||120,109,86,13
+Button|Minimize Window||2376,103,24,25
+Button|Maximize Window||2400,103,24,25
+Button|Close Window||2424,103,24,25
+Group|||128,148,40,48
+Hyperlink|||128,148,40,48
+Image|||128,148,40,32
+Hyperlink|Racing||130,212,36,53
+Group|Racing||130,212,36,53
+Image|||138,220,20,20
+Hyperlink|Shop||130,281,36,53
+Group|Shop||130,281,36,53
+Image|||138,289,20,20
+Group|Paint||130,350,36,53
+Image|||138,358,20,20
+Text|Paint||135,389,26,12
+Group|Forum||130,1085,36,53
+Image|||138,1093,20,20
+Text|Forum||132,1124,32,12
+Hyperlink|Help||130,1154,36,53
+Group|Help||130,1154,36,53
+Image|||138,1162,20,20
+Hyperlink|Settings||130,1223,36,53
+Group|Settings||130,1223,36,53
+Image|||138,1231,20,20
+Image|||188,158,184,12
+Group|Week 4 of 13||380,154,87,20
+Text|Week 4 of 13||386,155,75,16
+Group|8,813,587,338 Laps||470,154,125,20
+Text|8,813,587,338 Laps||476,155,113,16
+Group|10,736 Online||598,154,91,20
+Text|10,736 Online||604,155,79,16
+Group|||692,154,96,20
+Group|9:04:35 AM||692,154,96,20
+Image|||698,158,13,12
+Text|9:04:35 AM||714,155,68,16
+Group||menubar-right|1854,148,518,32
+Group|||1854,148,92,32
+Button|EN-US|menu-button-:rd:|1854,148,92,32
+Group|||1961,148,75,32
+Button|Ping||1961,148,75,32
+Group|||2051,148,33,32
+Button|Notifications||2051,148,33,32
+Text|3||2079,140,9,15
+Group|||2099,148,33,32
+Button|[object Object]||2099,148,33,32
+Text|103||2113,140,23,15
+Group|||2147,148,33,32
+Button|Display|menu-button-:rn:|2147,148,33,32
+Group|||2195,148,86,32
+Button|$0.00||2195,148,86,32
+Group|||2296,148,76,32
+Button|Cart||2296,148,76,32
+Text|Quick Actions||213,222,81,15
+Button|Test Drive||213,247,191,48
+Text|Racing||213,312,40,15
+Hyperlink|Home||197,337,223,48
+Group|||197,337,223,48
+Image|||213,351,20,20
+Hyperlink|Profile||197,385,223,48
+Group|||197,385,223,48
+Image|||213,399,20,20
+Hyperlink|My Content||197,433,223,48
+Group|||197,433,223,48
+Image|||213,447,20,20
+Text|Multiplayer||213,498,65,15
+Hyperlink|Official||197,523,223,48
+Group|||197,523,223,48
+Image|||213,537,20,20
+Hyperlink|Leagues||197,571,223,48
+Group|||197,571,223,48
+Image|||213,585,20,20
+Hyperlink|Hosted||197,619,223,48
+Group|||197,619,223,48
+Image|||213,633,20,20
+Hyperlink|Teams||197,667,223,48
+Group|||197,667,223,48
+Image|||213,681,20,20
+Hyperlink|Spectate||197,715,223,48
+Group|||197,715,223,48
+Image|||213,729,20,20
+Text|Single Player||213,780,76,15
+Hyperlink|Time Attack||197,805,223,48
+Group|||197,805,223,48
+Image|||213,819,20,20
+Hyperlink|AI Single Player||197,853,223,48
+Group|||197,853,223,48
+Image|||213,867,20,20
+Text|More||213,918,30,15
+Hyperlink|Results & Stats||197,943,223,48
+Group|||197,943,223,48
+Image|||213,957,20,20
+Hyperlink|Replays||197,991,223,48
+Group|||197,991,223,48
+Image|||213,1005,20,20
+Text|AI Single Player||477,204,266,48
+Text|Realistic competitive racing against AI controlled drivers.||477,261,428,21
+Tab|||477,291,258,38
+TabItem|Seasons|tabs-:r3d:--tab-0|477,291,92,38
+Hyperlink|Seasons||477,291,92,36
+TabItem|Opponent Rosters|tabs-:r3d:--tab-1|568,291,167,38
+Hyperlink|Opponent Rosters||568,291,167,36
+Button|Create a Season||1789,289,191,40
+Button|Create a Roster||1979,289,185,40
+Button|Single Race||2163,289,152,40
+Text|My Seasons||477,363,136,32
+Separator|||477,406,1838,2
+Group|||477,423,602,33
+Image|||488,434,10,11
+Edit|Search|field-:r3e:|478,424,600,31
+Text|||2021,431,15,15
+Text|Season Name||2043,429,94,18
+Text|||2161,432,15,15
+Text|All Seasons||2183,429,79,18
+Tab|||2091,375,224,35
+TabItem|Grid View|tabs-:r3f:--tab-0|2093,377,113,31
+Image|||2105,385,15,15
+TabItem|List View|tabs-:r3f:--tab-1|2205,377,108,31
+Image|||2217,385,15,15
+Hyperlink|||2276,423,39,32
+Group||go-racing-ai-seasons-content-list-card-51|483,471,445,438
+Text|||504,484,12,12
+Text|19||519,482,15,16
+Group|||542,480,91,21
+Group|25% – 50%||542,480,91,21
+Image|||548,484,13,13
+Text|25% – 50%||564,481,63,16
+Image|To get missing image descriptions, open the context menu.||483,477,445,239
+Group|User Season||499,729,101,21
+Image|||505,733,12,13
+Text|User Season||521,731,73,16
+Group||favorite_ai_seasons-51|501,777,16,17
+Text|||Empty
+Text|||501,777,16,17
+Text|3||525,775,387,22
+Table|||499,812,413,81
+DataItem|||499,812,413,28
+DataItem|||499,812,25,28
+DataItem|Sonoma Raceway - Cup Long||524,812,388,28
+Group|||526,817,196,18
+DataItem|||499,839,413,28
+DataItem|||499,839,25,28
+DataItem|5 Events||524,839,388,28
+DataItem|||499,866,413,27
+DataItem|||499,866,25,27
+DataItem|3||524,866,388,27
+Group||go-racing-ai-seasons-content-list-card-1532662065|943,471,445,438
+Text|||964,484,12,12
+Text|24||980,482,16,16
+Group|||1004,480,53,21
+Group|Low||1004,480,53,21
+Image|||1010,484,13,13
+Text|Low||1026,481,25,16
+Image|||943,471,445,251
+Group|User Season||959,729,102,21
+Image|||965,733,13,13
+Text|User Season||981,731,74,16
+Group||favorite_ai_seasons-1532662065|961,777,17,17
+Text|||Empty
+Text|||961,777,17,17
+Text|BMW M2 CSR Season (In Progress)||985,775,387,22
+Table|||959,812,413,81
+DataItem|||959,812,413,28
+DataItem|||959,812,26,28
+DataItem|Okayama International Circuit - Full Course||984,812,388,28
+Group|||986,817,284,18
+DataItem|||959,839,413,28
+DataItem|||959,839,26,28
+DataItem|4 Events||984,839,388,28
+DataItem|||959,866,413,27
+DataItem|||959,866,26,27
+DataItem|BMW M2 CSR Season (In Progress)||984,866,388,27
+Group||go-racing-ai-seasons-content-list-card-2133|1404,471,445,438
+Text|||1425,484,12,12
+Text|19||1440,482,15,16
+Group|||1463,480,91,21
+Group|76% – 90%||1463,480,91,21
+Image|||1469,484,13,13
+Text|76% – 90%||1485,481,63,16
+Image|||1404,477,445,239
+Group|User Season||1420,729,101,21
+Image|||1426,733,12,13
+Text|User Season||1442,731,73,16
+Group||favorite_ai_seasons-2133|1422,777,16,17
+Text|||Empty
+Text|||1422,777,16,17
+Text|C8||1446,775,387,22
+Table|||1420,812,413,81
+DataItem|||1420,812,413,28
+DataItem|||1420,812,25,28
+DataItem|Road Atlanta - Full Course||1445,812,388,28
+Group|||1447,817,173,18
+DataItem|||1420,839,413,28
+DataItem|||1420,839,25,28
+DataItem|8 Events||1445,839,388,28
+DataItem|||1420,866,413,27
+DataItem|||1420,866,25,27
+DataItem|C8||1445,866,388,27
+Group||go-racing-ai-seasons-content-list-card-1369771547|1864,471,445,438
+Text|||1885,484,12,12
+Text|39||1901,482,16,16
+Group|||1925,480,56,21
+Group|High||1925,480,56,21
+Image|||1931,484,13,13
+Text|High||1947,481,28,16
+Image|||1864,477,445,239
+Group|User Season||1880,729,102,21
+Image|||1886,733,13,13
+Text|User Season||1902,731,74,16
+Group||favorite_ai_seasons-1369771547|1882,777,17,17
+Text|||Empty
+Text|||1882,777,17,17
+Text|NASCAR Cup Series 2025 (In Progress)||1906,775,387,22
+Table|||1880,812,413,81
+DataItem|||1880,812,413,28
+DataItem|||1880,812,26,28
+DataItem|Daytona International Speedway - Oval||1905,812,388,28
+Group|||1907,817,260,18
+DataItem|||1880,839,413,28
+DataItem|||1880,839,26,28
+DataItem|37 Events||1905,839,388,28
+DataItem|||1880,866,413,27
+DataItem|||1880,866,26,27
+DataItem|NASCAR Cup Series 2025 (In Progress)||1905,866,388,27
+Group||go-racing-ai-seasons-content-list-card-1109696420|483,924,445,439
+Text|||504,937,12,12
+Text|39||519,935,17,16
+Group|||544,933,55,21
+Group|High||544,933,55,21
+Image|||550,937,13,13
+Text|High||566,935,27,16
+Image|||483,930,445,239
+Group|User Season||499,1182,101,21
+Image|||505,1186,12,13
+Text|User Season||521,1184,73,16
+Group||favorite_ai_seasons-1109696420|501,1230,16,17
+Text|||Empty
+Text|||501,1230,16,17
+Text|NASCAR Cup Series 2025 (In Progress) (2)||525,1228,387,23
+Table|||499,1266,413,81
+DataItem|||499,1266,413,28
+DataItem|||499,1266,25,28
+DataItem|Daytona International Speedway - Oval||524,1266,388,28
+Group|||526,1271,259,18
+DataItem|||499,1293,413,28
+DataItem|||499,1293,25,28
+DataItem|37 Events||524,1293,388,28
+DataItem|||499,1320,413,27
+DataItem|||499,1320,25,27
+DataItem|NASCAR Cup Series 2025 (In Progress) (2)||524,1320,388,27
+Group||go-racing-ai-seasons-content-list-card-1109696451|943,924,445,439
+Text|||964,937,12,12
+Text|39||980,935,16,16
+Group|||1004,933,53,21
+Group|Low||1004,933,53,21
+Image|||1010,937,13,13
+Text|Low||1026,935,25,16
+Image|||943,930,445,239
+Group|User Season||959,1182,102,21
+Image|||965,1186,13,13
+Text|User Season||981,1184,74,16
+Group||favorite_ai_seasons-1109696451|961,1230,17,17
+Text|||Empty
+Text|||961,1230,17,17
+Text|NASCAR Cup Series 2025 (In Progress) (3)||985,1228,387,23
+Table|||959,1266,413,81
+DataItem|||959,1266,413,28
+DataItem|||959,1266,26,28
+DataItem|Daytona International Speedway - Oval||984,1266,388,28
+Group|||986,1271,260,18
+DataItem|||959,1293,413,28
+DataItem|||959,1293,26,28
+DataItem|1 Event||984,1293,388,28
+DataItem|||959,1320,413,27
+DataItem|||959,1320,26,27
+DataItem|NASCAR Cup Series 2025 (In Progress) (2)||984,1320,388,27
+Group||go-racing-ai-seasons-content-list-card-106557964|1404,924,445,439
+Text|||1425,937,12,12
+Text|19||1440,935,15,16
+Group|||1463,933,91,21
+Group|25% – 50%||1463,933,91,21
+Image|||1469,937,13,13
+Text|25% – 50%||1485,935,63,16
+Image|||1404,930,445,239
+Group|User Season||1420,1182,101,21
+Image|||1426,1186,12,13
+Text|User Season||1442,1184,73,16
+Group||favorite_ai_seasons-106557964|1422,1230,16,17
+Text|||Empty
+Text|||1422,1230,16,17
+Text|peter||1446,1228,387,23
+Table|||1420,1266,413,81
+DataItem|||1420,1266,413,28
+DataItem|||1420,1266,25,28
+DataItem|Lime Rock Park - Grand Prix||1445,1266,388,28
+Group|||1447,1271,186,18
+DataItem|||1420,1293,413,28
+DataItem|||1420,1293,25,28
+DataItem|2 Events||1445,1293,388,28
+DataItem|||1420,1320,413,27
+DataItem|||1420,1320,25,27
+DataItem|peter||1445,1320,388,27
+Group||go-racing-ai-seasons-content-list-card-889930292|1864,924,445,439
+Text|||1885,937,12,12
+Text|19||1901,935,14,16
+Group|||1923,933,92,21
+Group|25% – 50%||1923,933,92,21
+Image|||1929,937,13,13
+Text|25% – 50%||1945,935,64,16
+Image|||1864,930,445,239
+Group|User Season||1880,1182,102,21
+Image|||1886,1186,13,13
+Text|User Season||1902,1184,74,16
+Group||favorite_ai_seasons-889930292|1882,1230,17,17
+Text|||Empty
+Text|||1882,1230,17,17
+Text|season 1||1906,1228,387,23
+Table|||1880,1266,413,81
+DataItem|||1880,1266,413,28
+DataItem|||1880,1266,26,28
+DataItem|Lime Rock Park - Classic||1905,1266,388,28
+Group|||1907,1271,165,18
+DataItem|||1880,1293,413,28
+DataItem|||1880,1293,26,28
+DataItem|3 Events||1905,1293,388,28
+DataItem|||1880,1320,413,27
+DataItem|||1880,1320,26,27
+DataItem|season 1||1905,1320,388,27
+Group||go-racing-ai-seasons-content-list-card-118784|483,1378,445,439
+Text|||504,1391,12,12
+Text|19||519,1389,15,16
+Group|||542,1387,92,21
+Group|80% – 96%||542,1387,92,21
+Image|||548,1391,13,13
+Text|80% – 96%||564,1389,64,16
+Image|||483,1384,445,239
+Group|User Season||499,1636,101,21
+Image|||505,1640,12,13
+Text|User Season||521,1638,73,16
+Group||favorite_ai_seasons-118784|501,1684,16,17
+Text|||Empty
+Text|||501,1684,16,17
+Text|z06||525,1682,387,22
+Table|||499,1719,413,82
+DataItem|||499,1720,413,27
+DataItem|||499,1720,25,27
+DataItem|Autodromo Nazionale Monza - Grand Prix||524,1720,388,27
+Group|||526,1725,276,18
+DataItem|||499,1746,413,28
+DataItem|||499,1746,25,28
+DataItem|6 Events||524,1746,388,28
+DataItem|||499,1773,413,28
+DataItem|||499,1773,25,28
+DataItem|z06||524,1773,388,28
+Text|Official iRacing Season Templates||477,1840,381,32
+Separator|||477,1879,1854,18
+Group||go-racing-ai-seasons-content-list-card-1148383913|483,1904,445,438
+Text|||504,1917,12,12
+Text|24||519,1915,16,16
+Group|||544,1913,52,21
+Group|Low||544,1913,52,21
+Image|||550,1917,12,13
+Text|Low||566,1914,24,16
+Image|||483,1904,445,251
+Group|Official Template||499,2162,126,21
+Image|||505,2166,12,13
+Text|Official Template||521,2164,98,16
+Group||favorite_ai_seasons-1148383913|501,2210,16,17
+Text|||Empty
+Text|||501,2210,16,17
+Text|ARCA Racing Series 2025||525,2208,387,22
+Table|||499,2245,413,81
+DataItem|||499,2245,413,28
+DataItem|||499,2245,25,28
+DataItem|Daytona International Speedway - Oval||524,2245,388,28
+Group|||526,2250,259,18
+DataItem|||499,2272,413,28
+DataItem|||499,2272,25,28
+DataItem|15 Events||524,2272,388,28
+DataItem|||499,2299,413,27
+DataItem|||499,2299,25,27
+DataItem|ARCA||524,2299,388,27
+Group||go-racing-ai-seasons-content-list-card-1135175480|943,1904,445,438
+Text|||964,1917,12,12
+Text|24||980,1915,16,16
+Group|||1004,1913,53,21
+Group|Low||1004,1913,53,21
+Image|||1010,1917,13,13
+Text|Low||1026,1914,25,16
+Image|||943,1904,445,251
+Group|Official Template||959,2162,126,21
+Image|||965,2166,13,13
+Text|Official Template||981,2164,98,16
+Group||favorite_ai_seasons-1135175480|961,2210,17,17
+Text|||Empty
+Text|||961,2210,17,17
+Text|BMW M2 CSR Season||985,2208,387,22
+Table|||959,2245,413,81
+DataItem|||959,2245,413,28
+DataItem|||959,2245,26,28
+DataItem|Okayama International Circuit - Full Course||984,2245,388,28
+Group|||986,2250,284,18
+DataItem|||959,2272,413,28
+DataItem|||959,2272,26,28
+DataItem|4 Events||984,2272,388,28
+DataItem|||959,2299,413,27
+DataItem|||959,2299,26,27
+DataItem|BMW M2 CS Racing (F87) - 2020||984,2299,388,27
+Group||go-racing-ai-seasons-content-list-card-1297826913|1404,1904,445,438
+Text|||1425,1917,12,12
+Text|11||1440,1915,13,16
+Group|||1461,1913,53,21
+Group|Low||1461,1913,53,21
+Image|||1467,1917,13,13
+Text|Low||1483,1914,25,16
+Image|||1404,1904,445,251
+Group|Official Template||1420,2162,126,21
+Image|||1426,2166,12,13
+Text|Official Template||1442,2164,98,16
+Group||favorite_ai_seasons-1297826913|1422,2210,16,17
+Text|||Empty
+Text|||1422,2210,16,17
+Text|Formula 1600 Rookie Series||1446,2208,387,22
+Table|||1420,2245,413,81
+DataItem|||1420,2245,413,28
+DataItem|||1420,2245,25,28
+DataItem|Lime Rock Park - Classic||1445,2245,388,28
+Group|||1447,2250,164,18
+DataItem|||1420,2272,413,28
+DataItem|||1420,2272,25,28
+DataItem|4 Events||1445,2272,388,28
+DataItem|||1420,2299,413,27
+DataItem|||1420,2299,25,27
+DataItem|Ray FF1600||1445,2299,388,27
+Group||go-racing-ai-seasons-content-list-card-1653042522|1864,1904,445,438
+Text|||1885,1917,12,12
+Text|19||1901,1915,14,16
+Group|||1923,1913,53,21
+Group|Low||1923,1913,53,21
+Image|||1929,1917,13,13
+Text|Low||1945,1914,25,16
+Image|||1864,1904,445,251
+Group|Official Template||1880,2162,126,21
+Image|||1886,2166,13,13
+Text|Official Template||1902,2164,98,16
+Group||favorite_ai_seasons-1653042522|1882,2210,17,17
+Text|||Empty
+Text|||1882,2210,17,17
+Text|Formula A - Grand Prix Series||1906,2208,387,22
+Table|||1880,2245,413,81
+DataItem|||1880,2245,413,28
+DataItem|||1880,2245,26,28
+DataItem|Nürburgring Grand-Prix-Strecke - Grand Prix||1905,2245,388,28
+Group|||1907,2250,297,18
+DataItem|||1880,2272,413,28
+DataItem|||1880,2272,26,28
+DataItem|24 Events||1905,2272,388,28
+DataItem|||1880,2299,413,27
+DataItem|||1880,2299,26,27
+DataItem|Mercedes-AMG W13 E Performance||1905,2299,388,27
+Group||go-racing-ai-seasons-content-list-card-1769059524|483,2357,445,439
+Text|||504,2370,12,12
+Text|11||519,2368,13,16
+Group|||540,2366,53,21
+Group|Low||540,2366,53,21
+Image|||546,2370,13,13
+Text|Low||562,2368,25,16
+Image|||483,2357,445,251
+Group|Official Template||499,2615,126,21
+Image|||505,2619,12,13
+Text|Official Template||521,2617,98,16
+Group||favorite_ai_seasons-1769059524|501,2663,16,17
+Text|||Empty
+Text|||501,2663,16,17
+Text|Formula Vee iRacing Series||525,2661,387,23
+Table|||499,2699,413,81
+DataItem|||499,2699,413,28
+DataItem|||499,2699,25,28
+DataItem|Summit Point Raceway - Summit Point Raceway||524,2699,388,28
+Group|||526,2704,317,18
+DataItem|||499,2726,413,28
+DataItem|||499,2726,25,28
+DataItem|5 Events||524,2726,388,28
+DataItem|||499,2753,413,27
+DataItem|||499,2753,25,27
+DataItem|Formula Vee - Classic||524,2753,388,27
+Group||go-racing-ai-seasons-content-list-card-1376870606|943,2357,445,439
+Text|||964,2370,12,12
+Text|11||980,2368,12,16
+Group|||1000,2366,53,21
+Group|Low||1000,2366,53,21
+Image|||1006,2370,13,13
+Text|Low||1022,2368,25,16
+Image|||943,2357,445,251
+Group|Official Template||959,2615,126,21
+Image|||965,2619,13,13
+Text|Official Template||981,2617,98,16
+Group||favorite_ai_seasons-1376870606|961,2663,17,17
+Text|||Empty
+Text|||961,2663,17,17
+Text|Global MX-5 Cup||985,2661,387,23
+Table|||959,2699,413,81
+DataItem|||959,2699,413,28
+DataItem|||959,2699,26,28
+DataItem|Okayama International Circuit - Full Course||984,2699,388,28
+Group|||986,2704,284,18
+DataItem|||959,2726,413,28
+DataItem|||959,2726,26,28
+DataItem|4 Events||984,2726,388,28
+DataItem|||959,2753,413,27
+DataItem|||959,2753,26,27
+DataItem|Mazda MX-5 Cup 2016||984,2753,388,27
+Group||go-racing-ai-seasons-content-list-card-600464039|1404,2357,445,439
+Text|||1425,2370,12,12
+Text|24||1440,2368,16,16
+Group|||1465,2366,52,21
+Group|Low||1465,2366,52,21
+Image|||1471,2370,12,13
+Text|Low||1487,2368,24,16
+Image|||1404,2357,445,251
+Group|Official Template||1420,2615,126,21
+Image|||1426,2619,12,13
+Text|Official Template||1442,2617,98,16
+Group||favorite_ai_seasons-600464039|1422,2663,16,17
+Text|||Empty
+Text|||1422,2663,16,17
+Text|GR86 Cup||1446,2661,387,23
+Table|||1420,2699,413,81
+DataItem|||1420,2699,413,28
+DataItem|||1420,2699,25,28
+DataItem|Oulton Park Circuit - International||1445,2699,388,28
+Group|||1447,2704,222,18
+DataItem|||1420,2726,413,28
+DataItem|||1420,2726,25,28
+DataItem|12 Events||1445,2726,388,28
+DataItem|||1420,2753,413,27
+DataItem|||1420,2753,25,27
+DataItem|Toyota GR86||1445,2753,388,27
+Group||go-racing-ai-seasons-content-list-card-1222446865|1864,2357,445,439
+Text|||1885,2370,12,12
+Text|20||1901,2368,16,16
+Group|||1925,2366,53,21
+Group|Low||1925,2366,53,21
+Image|||1931,2370,13,13
+Text|Low||1947,2368,25,16
+Image|||1864,2357,445,251
+Group|Official Template||1880,2615,126,21
+Image|||1886,2619,13,13
+Text|Official Template||1902,2617,98,16
+Group||favorite_ai_seasons-1222446865|1882,2663,17,17
+Text|||Empty
+Text|||1882,2663,17,17
+Text|GT3 Series||1906,2661,387,23
+Table|||1880,2699,413,81
+DataItem|||1880,2699,413,28
+DataItem|||1880,2699,26,28
+DataItem|Mount Panorama Circuit||1905,2699,388,28
+Group|||1907,2704,161,18
+DataItem|||1880,2726,413,28
+DataItem|||1880,2726,26,28
+DataItem|24 Events||1905,2726,388,28
+DataItem|||1880,2753,413,27
+DataItem|||1880,2753,26,27
+DataItem|GT3 Class||1905,2753,388,27
+Group||go-racing-ai-seasons-content-list-card-1329710096|483,2811,445,439
+Text|||504,2824,12,12
+Text|19||519,2822,15,16
+Group|||542,2820,52,21
+Group|Low||542,2820,52,21
+Image|||548,2824,13,13
+Text|Low||564,2822,24,16
+Image|||483,2811,445,251
+Group|Official Template||499,3069,126,21
+Image|||505,3073,12,13
+Text|Official Template||521,3071,98,16
+Group||favorite_ai_seasons-1329710096|501,3117,16,17
+Text|||Empty
+Text|||501,3117,16,17
+Text|GT4 Series||525,3115,387,22
+Table|||499,3152,413,82
+DataItem|||499,3153,413,27
+DataItem|||499,3153,25,27
+DataItem|Daytona International Speedway - Road Course||524,3153,388,27
+Group|||526,3158,315,18
+DataItem|||499,3179,413,28
+DataItem|||499,3179,25,28
+DataItem|6 Events||524,3179,388,28
+DataItem|||499,3206,413,28
+DataItem|||499,3206,25,28
+DataItem|GT4 Class||524,3206,388,28
+Group||go-racing-ai-seasons-content-list-card-1145966390|943,2811,445,439
+Text|||964,2824,12,12
+Text|19||980,2822,14,16
+Group|||1002,2820,53,21
+Group|Low||1002,2820,53,21
+Image|||1008,2824,13,13
+Text|Low||1024,2822,25,16
+Image|||943,2811,445,251
+Group|Official Template||959,3069,126,21
+Image|||965,3073,13,13
+Text|Official Template||981,3071,98,16
+Group||favorite_ai_seasons-1145966390|961,3117,17,17
+Text|||Empty
+Text|||961,3117,17,17
+Text|IMSA Michelin Pilot Challenge||985,3115,387,22
+Table|||959,3152,413,82
+DataItem|||959,3153,413,27
+DataItem|||959,3153,26,27
+DataItem|Daytona International Speedway - Road Course||984,3153,388,27
+Group|||986,3158,315,18
+DataItem|||959,3179,413,28
+DataItem|||959,3179,26,28
+DataItem|10 Events||984,3179,388,28
+DataItem|||959,3206,413,28
+DataItem|||959,3206,26,28
+DataItem|General Roster||984,3206,388,28
+Group||go-racing-ai-seasons-content-list-card-1848069115|1404,2811,445,439
+Text|||1425,2824,12,12
+Text|39||1440,2822,17,16
+Group|||1465,2820,53,21
+Group|Low||1465,2820,53,21
+Image|||1471,2824,13,13
+Text|Low||1487,2822,25,16
+Image|||1404,2811,445,251
+Group|Official Template||1420,3069,126,21
+Image|||1426,3073,12,13
+Text|Official Template||1442,3071,98,16
+Group||favorite_ai_seasons-1848069115|1422,3117,16,17
+Text|||Empty
+Text|||1422,3117,16,17
+Text|IMSA Series||1446,3115,387,22
+Table|||1420,3152,413,82
+DataItem|||1420,3153,413,27
+DataItem|||1420,3153,25,27
+DataItem|Daytona International Speedway - Road Course||1445,3153,388,27
+Group|||1447,3158,315,18
+DataItem|||1420,3179,413,28
+DataItem|||1420,3179,25,28
+DataItem|11 Events||1445,3179,388,28
+DataItem|||1420,3206,413,28
+DataItem|||1420,3206,25,28
+DataItem|General Roster||1445,3206,388,28
+Group||go-racing-ai-seasons-content-list-card-1899437870|1864,2811,445,439
+Text|||1885,2824,12,12
+Text|26||1901,2822,16,16
+Group|||1925,2820,90,21
+Group|10% – 40%||1925,2820,90,21
+Image|||1931,2824,13,13
+Text|10% – 40%||1947,2822,62,16
+Image|||1864,2811,445,251
+Group|Official Template||1880,3069,126,21
+Image|||1886,3073,13,13
+Text|Official Template||1902,3071,98,16
+Group||favorite_ai_seasons-1899437870|1882,3117,17,17
+Text|||Empty
+Text|||1882,3117,17,17
+Text|Indycar AI 2024||1906,3115,387,22
+Table|||1880,3152,413,82
+DataItem|||1880,3153,413,27
+DataItem|||1880,3153,26,27
+DataItem|Chicago Street Course - 2023 Cup||1905,3153,388,27
+Group|||1907,3158,231,18
+DataItem|||1880,3179,413,28
+DataItem|||1880,3179,26,28
+DataItem|15 Events||1905,3179,388,28
+DataItem|||1880,3206,413,28
+DataItem|||1880,3206,26,28
+DataItem|Dallara IR18||1905,3206,388,28
+Group||go-racing-ai-seasons-content-list-card-1540077340|483,3265,445,438
+Text|||504,3277,12,12
+Text|13||519,3275,15,16
+Group|||542,3273,53,21
+Group|Low||542,3273,53,21
+Image|||548,3277,13,13
+Text|Low||564,3275,25,16
+Image|||483,3265,445,251
+Group|Official Template||499,3523,126,21
+Image|||505,3527,12,13
+Text|Official Template||521,3524,98,16
+Group||favorite_ai_seasons-1540077340|501,3570,16,17
+Text|||Empty
+Text|||501,3570,16,17
+Text|Legends Cup||525,3569,387,22
+Table|||499,3606,413,81
+DataItem|||499,3606,413,28
+DataItem|||499,3606,25,28
+DataItem|Lanier National Speedway - Asphalt||524,3606,388,28
+Group|||526,3611,237,18
+DataItem|||499,3633,413,28
+DataItem|||499,3633,25,28
+DataItem|5 Events||524,3633,388,28
+DataItem|||499,3660,413,27
+DataItem|||499,3660,25,27
+DataItem|Legends||524,3660,388,27
+Group||go-racing-ai-seasons-content-list-card-405548340|943,3265,445,438
+Text|||964,3277,12,12
+Text|19||980,3275,14,16
+Group|||1002,3273,53,21
+Group|Low||1002,3273,53,21
+Image|||1008,3277,13,13
+Text|Low||1024,3275,25,16
+Image|||943,3265,445,251
+Group|Official Template||959,3523,126,21
+Image|||965,3527,13,13
+Text|Official Template||981,3524,98,16
+Group||favorite_ai_seasons-405548340|961,3570,17,17
+Text|||Empty
+Text|||961,3570,17,17
+Text|LMP3 Trophy||985,3569,387,22
+Table|||959,3606,413,81
+DataItem|||959,3606,413,28
+DataItem|||959,3606,26,28
+DataItem|Sebring International Raceway - International||984,3606,388,28
+Group|||986,3611,299,18
+DataItem|||959,3633,413,28
+DataItem|||959,3633,26,28
+DataItem|6 Events||984,3633,388,28
+DataItem|||959,3660,413,27
+DataItem|||959,3660,26,27
+DataItem|Ligier JS P320||984,3660,388,27
+Group||go-racing-ai-seasons-content-list-card-1403451274|1404,3265,445,438
+Text|||1425,3277,12,12
+Text|19||1440,3275,15,16
+Group|||1463,3273,52,21
+Group|Low||1463,3273,52,21
+Image|||1469,3277,13,13
+Text|Low||1485,3275,24,16
+Image|||1404,3265,445,251
+Group|Official Template||1420,3523,126,21
+Image|||1426,3527,12,13
+Text|Official Template||1442,3524,98,16
+Group||favorite_ai_seasons-1403451274|1422,3570,16,17
+Text|||Empty
+Text|||1422,3570,16,17
+Text|Mini Stock Season||1446,3569,387,22
+Table|||1420,3606,413,81
+DataItem|||1420,3606,413,28
+DataItem|||1420,3606,25,28
+DataItem|Charlotte Motor Speedway - Oval||1445,3606,388,28
+Group|||1447,3611,223,18
+DataItem|||1420,3633,413,28
+DataItem|||1420,3633,25,28
+DataItem|13 Events||1445,3633,388,28
+DataItem|||1420,3660,413,27
+DataItem|||1420,3660,25,27
+DataItem|Mini Stock||1445,3660,388,27
+Group||go-racing-ai-seasons-content-list-card-176653436|1864,3265,445,438
+Text|||1885,3277,12,12
+Text|39||1901,3275,16,16
+Group|||1925,3273,53,21
+Group|Low||1925,3273,53,21
+Image|||1931,3277,13,13
+Text|Low||1947,3275,25,16
+Image|||1864,3265,445,251
+Group|Official Template||1880,3523,126,21
+Image|||1886,3527,13,13
+Text|Official Template||1902,3524,98,16
+Group||favorite_ai_seasons-176653436|1882,3570,17,17
+Text|||Empty
+Text|||1882,3570,17,17
+Text|NASCAR Cup Series 2025||1906,3569,387,22
+Table|||1880,3606,413,81
+DataItem|||1880,3606,413,28
+DataItem|||1880,3606,26,28
+DataItem|Daytona International Speedway - Oval||1905,3606,388,28
+Group|||1907,3611,260,18
+DataItem|||1880,3633,413,28
+DataItem|||1880,3633,26,28
+DataItem|37 Events||1905,3633,388,28
+DataItem|||1880,3660,413,27
+DataItem|||1880,3660,26,27
+DataItem|NASCAR 2022 NextGen||1905,3660,388,27
+Group||go-racing-ai-seasons-content-list-card-684404612|483,3718,445,439
+Text|||504,3731,12,12
+Text|35||519,3729,16,16
+Group|||544,3727,52,21
+Group|Low||544,3727,52,21
+Image|||550,3731,13,13
+Text|Low||566,3729,24,16
+Image|||483,3718,445,251
+Group|Official Template||499,3976,126,21
+Image|||505,3980,12,13
+Text|Official Template||521,3978,98,16
+Group||favorite_ai_seasons-684404612|501,4024,16,17
+Text|||Empty
+Text|||501,4024,16,17
+Text|NASCAR Truck Series||525,4022,387,22
+Table|||499,4059,413,82
+DataItem|||499,4060,413,28
+DataItem|||499,4060,25,28
+DataItem|Daytona International Speedway - Oval||524,4060,388,28
+Group|||526,4065,259,18
+DataItem|||499,4087,413,27
+DataItem|||499,4087,25,27
+DataItem|25 Events||524,4087,388,27
+DataItem|||499,4113,413,28
+DataItem|||499,4113,25,28
+DataItem|NASCAR Truck Series||524,4113,388,28
+Group||go-racing-ai-seasons-content-list-card-1068656633|943,3718,445,439
+Text|||964,3731,12,12
+Text|39||980,3729,16,16
+Group|||1004,3727,53,21
+Group|Low||1004,3727,53,21
+Image|||1010,3731,13,13
+Text|Low||1026,3729,25,16
+Image|||943,3718,445,251
+Group|Official Template||959,3976,126,21
+Image|||965,3980,13,13
+Text|Official Template||981,3978,98,16
+Group||favorite_ai_seasons-1068656633|961,4024,17,17
+Text|||Empty
+Text|||961,4024,17,17
+Text|NASCAR Xfinity Series 2025||985,4022,387,22
+Table|||959,4059,413,82
+DataItem|||959,4060,413,28
+DataItem|||959,4060,26,28
+DataItem|Daytona International Speedway - Oval||984,4060,388,28
+Group|||986,4065,260,18
+DataItem|||959,4087,413,27
+DataItem|||959,4087,26,27
+DataItem|32 Events||984,4087,388,27
+DataItem|||959,4113,413,28
+DataItem|||959,4113,26,28
+DataItem|NASCAR O'Reilly Series||984,4113,388,28
+Group||go-racing-ai-seasons-content-list-card-920438736|1404,3718,445,439
+Text|||1425,3731,12,12
+Text|28||1440,3729,16,16
+Group|||1464,3727,53,21
+Group|Low||1464,3727,53,21
+Image|||1470,3731,13,13
+Text|Low||1486,3729,25,16
+Image|||1404,3718,445,251
+Group|Official Template||1420,3976,126,21
+Image|||1426,3980,12,13
+Text|Official Template||1442,3978,98,16
+Group||favorite_ai_seasons-920438736|1422,4024,16,17
+Text|||Empty
+Text|||1422,4024,16,17
+Text|Production Car Challenge||1446,4022,387,22
+Table|||1420,4059,413,82
+DataItem|||1420,4060,413,28
+DataItem|||1420,4060,25,28
+DataItem|WeatherTech Raceway at Laguna Seca - 2026||1445,4060,388,28
+Group|||1447,4065,306,18
+DataItem|||1420,4087,413,27
+DataItem|||1420,4087,25,27
+DataItem|15 Events||1445,4087,388,27
+DataItem|||1420,4113,413,28
+DataItem|||1420,4113,25,28
+DataItem|General Roster||1445,4113,388,28
+Group||go-racing-ai-seasons-content-list-card-585897927|1864,3718,445,439
+Text|||1885,3731,12,12
+Text|19||1901,3729,14,16
+Group|||1923,3727,92,21
+Group|25% – 50%||1923,3727,92,21
+Image|||1929,3731,13,13
+Text|25% – 50%||1945,3729,64,16
+Image|||1864,3724,445,239
+Group|Official Template||1880,3976,126,21
+Image|||1886,3980,13,13
+Text|Official Template||1902,3978,98,16
+Group||favorite_ai_seasons-585897927|1882,4024,17,17
+Text|||Empty
+Text|||1882,4024,17,17
+Text|Sample Porsche Season||1906,4022,387,22
+Table|||1880,4059,413,82
+DataItem|||1880,4060,413,28
+DataItem|||1880,4060,26,28
+DataItem|Barber Motorsports Park||1905,4060,388,28
+Group|||1907,4065,165,18
+DataItem|||1880,4087,413,27
+DataItem|||1880,4087,26,27
+DataItem|7 Events||1905,4087,388,27
+DataItem|||1880,4113,413,28
+DataItem|||1880,4113,26,28
+DataItem|[Legacy] Porsche 911 GT3 Cup||1905,4113,388,28
+Group||go-racing-ai-seasons-content-list-card-1640253309|483,4172,445,438
+Text|||504,4185,12,12
+Text|19||519,4183,15,16
+Group|||542,4181,91,21
+Group|25% – 50%||542,4181,91,21
+Image|||548,4185,13,13
+Text|25% – 50%||564,4182,63,16
+Image|||483,4178,445,239
+Group|Official Template||499,4430,126,21
+Image|||505,4434,12,13
+Text|Official Template||521,4432,98,16
+Group||favorite_ai_seasons-1640253309|501,4478,16,17
+Text|||Empty
+Text|||501,4478,16,17
+Text|Sample Porsche Season 2020||525,4476,387,22
+Table|||499,4513,413,81
+DataItem|||499,4514,413,27
+DataItem|||499,4514,25,27
+DataItem|Barber Motorsports Park||524,4514,388,27
+Group|||526,4518,164,18
+DataItem|||499,4540,413,28
+DataItem|||499,4540,25,28
+DataItem|7 Events||524,4540,388,28
+DataItem|||499,4567,413,27
+DataItem|||499,4567,25,27
+DataItem|[Legacy] Porsche 911 GT3 Cup||524,4567,388,27
+Group||go-racing-ai-seasons-content-list-card-609186277|943,4172,445,438
+Text|||964,4185,12,12
+Text|13||980,4183,14,16
+Group|||1002,4181,53,21
+Group|Low||1002,4181,53,21
+Image|||1008,4185,13,13
+Text|Low||1024,4182,25,16
+Image|||943,4172,445,251
+Group|Official Template||959,4430,126,21
+Image|||965,4434,13,13
+Text|Official Template||981,4432,98,16
+Group||favorite_ai_seasons-609186277|961,4478,17,17
+Text|||Empty
+Text|||961,4478,17,17
+Text|Street Stock Rookie Series||985,4476,387,22
+Table|||959,4513,413,81
+DataItem|||959,4514,413,27
+DataItem|||959,4514,26,27
+DataItem|Southern National Motorsports Park||984,4514,388,27
+Group|||986,4518,239,18
+DataItem|||959,4540,413,28
+DataItem|||959,4540,26,28
+DataItem|5 Events||984,4540,388,28
+DataItem|||959,4567,413,27
+DataItem|||959,4567,26,27
+DataItem|Street Stock - Panther C1||984,4567,388,27
+Group||go-racing-ai-seasons-content-list-card-278520940|1404,4172,445,438
+Text|||1425,4185,12,12
+Text|19||1440,4183,15,16
+Group|||1463,4181,52,21
+Group|Low||1463,4181,52,21
+Image|||1469,4185,13,13
+Text|Low||1485,4182,24,16
+Image|||1404,4172,445,251
+Group|Official Template||1420,4430,126,21
+Image|||1426,4434,12,13
+Text|Official Template||1442,4432,98,16
+Group||favorite_ai_seasons-278520940|1422,4478,16,17
+Text|||Empty
+Text|||1422,4478,16,17
+Text|Super Formula Lights AI 2024||1446,4476,387,22
+Table|||1420,4513,413,81
+DataItem|||1420,4514,413,27
+DataItem|||1420,4514,25,27
+DataItem|Mobility Resort Motegi - Grand Prix||1445,4514,388,27
+Group|||1447,4518,234,18
+DataItem|||1420,4540,413,28
+DataItem|||1420,4540,25,28
+DataItem|10 Events||1445,4540,388,28
+DataItem|||1420,4567,413,27
+DataItem|||1420,4567,25,27
+DataItem|Super Formula Lights||1445,4567,388,27
+Group|||2392,148,40,40
+Image|avatar||2397,153,30,30
+Image|||2392,148,40,40
+Hyperlink|Licenses||2384,204,56,448
+Group|Licenses||2384,204,56,448
+Group|||2384,238,56,70
+Image|||2373,227,78,78
+Image|||2400,254,24,24
+Group|||2384,324,56,70
+Image|||2373,313,78,78
+Image|||2400,340,24,24
+Group|||2384,410,56,70
+Image|||2373,399,78,78
+Image|||2400,426,24,24
+Group|||2384,496,56,70
+Image|||2373,485,78,78
+Image|||2400,512,24,24
+Group|||2384,582,56,70
+Image|||2373,571,78,78
+Image|||2400,598,24,24
+Group||minimized-friends-list|2337,1243,82,41
+Group|||2337,1243,82,41
+Text|||2353,1253,17,16
+Text|0||2377,1251,11,20
+Text|/||2387,1251,6,20
+Text|0||2393,1251,10,20
+Group||create-an-ai-race-modal|108,100,2344,1184
+Group||create-an-ai-race-modal-modal-dialog|799,145,962,526
+Hyperlink|||1728,155,16,26
+Text|||816,158,16,16
+Text|AI Racing||816,154,928,24
+Text||alert-banner-alert-1791769599308|Empty
+Hyperlink|||1718,195,10,10
+Text|||815,205,16,16
+Group|||800,189,960,56
+List||create-an-ai-race-modal-wizard|816,196,928,41
+ListItem|||816,196,111,41
+Group|||816,196,40,41
+Hyperlink| ||816,196,40,41
+ListItem|||927,196,111,41
+Group|||927,196,40,41
+Hyperlink|||927,196,40,41
+ListItem|||1038,196,111,41
+Group|||1038,196,40,41
+Hyperlink|||1038,196,40,41
+ListItem|||1149,196,111,41
+Group|||1149,196,40,41
+Hyperlink|||1149,196,40,41
+ListItem|||1260,196,111,41
+Group|||1260,196,40,41
+Hyperlink|||1260,196,40,41
+ListItem|||1371,196,111,41
+Group|||1371,196,40,41
+Hyperlink|||1371,196,40,41
+ListItem|||1482,196,111,41
+Group|||1482,196,40,41
+Hyperlink|||1482,196,40,41
+ListItem|||1593,196,111,41
+Group|||1593,196,40,41
+Hyperlink|||1593,196,40,41
+ListItem|||1704,196,40,41
+Group|||1704,196,40,41
+Hyperlink|||1704,196,40,41
+Group|||800,245,16,408
+Group|||816,265,2,32
+Image|||827,276,10,10
+Edit|Search|field-:rl5:|817,266,40,30
+Hyperlink| Race Sessions|wizard-sidebar-link-set-race-sessions|816,313,32,36
+Group|||965,321,25,22
+Hyperlink| Your Car|wizard-sidebar-link-set-car|816,349,32,36
+Hyperlink| Tracks|wizard-sidebar-link-set-track|816,385,32,36
+Hyperlink| Track Options|wizard-sidebar-link-set-track-options|816,421,32,36
+Group|||961,429,25,22
+Hyperlink| Time of Day|wizard-sidebar-link-set-time-of-day|816,457,32,36
+Group|||946,465,25,22
+Hyperlink| Weather|wizard-sidebar-link-set-weather|816,493,32,36
+Hyperlink| Race Options|wizard-sidebar-link-set-race-options|816,529,32,36
+Hyperlink| Track Conditions|wizard-sidebar-link-set-track-conditions|816,565,32,36
+Group|||983,573,25,22
+Hyperlink| AI Opponents|wizard-sidebar-link-set-ai|816,601,32,36
+Group|||958,609,25,22
+Text|Single Race||816,269,196,40
+Group||card-cd3a410a-dda2-f47b-ea6b-305ef3c99aa7|816,334,928,201
+Text|||832,344,16,17
+Text|Race Sessions||853,342,110,21
+Text|||1504,344,17,17
+Text|Enable Heat Racing||1528,342,148,21
+Group||toggle-switch40708c57-d545-c806-281e-eb202da88da7|1692,345,36,19
+Group||card-cd3a410a-dda2-f47b-ea6b-305ef3c99aa7|832,391,896,128
+Text|Practice||848,399,62,21
+Group||toggle-switch40708c57-d545-c806-281e-eb202da88da7|1074,405,37,19
+Text|Time Limit||848,448,63,16
+Edit|||848,472,98,31
+Text|Hrs||952,480,18,14
+Edit|||976,472,98,31
+Text|Mins||1080,480,24,14
+Text|Qualifier||1143,399,64,21
+Group||toggle-switch40708c57-d545-c806-281e-eb202da88da7|1379,405,37,19
+Text|Time Limit||1143,448,64,16
+Group||toggle-switch40708c57-d545-c806-281e-eb202da88da7|1387,450,29,15
+Text|Laps||1335,448,30,16
+Text|||1369,450,11,11
+Edit|||1143,472,103,31
+Text|Hrs||1252,480,18,14
+Edit|||1276,472,103,31
+Text|Mins||1385,480,24,14
+Text|Race||1448,399,39,21
+Group||toggle-switch40708c57-d545-c806-281e-eb202da88da7|1675,405,37,19
+Text|Time Limit||1448,448,64,16
+Group||toggle-switch40708c57-d545-c806-281e-eb202da88da7|1683,450,29,15
+Text|Laps||1647,448,29,16
+Edit|||1448,472,99,31
+Text|Hrs||1553,480,18,14
+Edit|||1577,472,98,31
+Text|Mins||1681,480,24,14
+Hyperlink|Back||818,559,462,32
+Hyperlink|Your Car||1282,559,462,32
+Group|||818,618,78,32
+Hyperlink|||818,618,38,32
+Group|||858,618,38,32
+Hyperlink|||858,618,38,32
+Text|||915,626,14,15
+Text|||944,627,11,12
+Hyperlink| Back|default-close-modal-btn-03092aa8-1adb-5c3c-4b94-11cc6fe43e5c|1513,615,103,39
+Hyperlink|Continue||1617,615,127,39
+Group|||108,100,2344,88
+Group|Notifications-top|chakra-toast-manager-top|108,100,2344,88
+StatusBar|||935,108,690,72
+Group|||108,100,2344,88
+Group|Notifications-top|chakra-toast-manager-top|108,100,2344,88
+StatusBar|||935,108,690,72
+Group|||1855,182,219,241
+Group|||2083,182,160,135
+Group|||2272,190,160,191
+Pane|||108,100,2344,1184

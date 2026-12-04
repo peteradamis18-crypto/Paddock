@@ -10,7 +10,7 @@ $program = $assembly.GetType('IRDeck.Program', $true)
 function Prod([string]$name, [object[]]$invokeArgs) { $method = $program.GetMethod($name, [Reflection.BindingFlags]'NonPublic,Static'); return $method.Invoke($null, $invokeArgs) }
 
 Section '1. fixture dumps identify only the wizard subtree'
-$base = Join-Path $PSScriptRoot '..\docs\research\ai-newrace-elements-090429'
+$base = Join-Path $PSScriptRoot 'fixtures\ai-newrace-elements-090429'   # the 2026-11 wizard dumps live with the test (docs\research is ignored, so a fresh worktree had none: B1)
 $main = Get-Content ($base + '.txt')
 $car = Get-Content ($base + '-car.txt')
 $track = Get-Content ($base + '-track.txt')
