@@ -480,6 +480,8 @@ namespace IRDeck
 
         static bool Press(Cand c)
         {
+            if (c == null) return false;
+            if (UiPressRefused(c.El)) return false;   // W9-A: never into a paused iRacing app (its clock in the tree stands still); fails like a missing control
             try
             {
                 object pat;
@@ -523,6 +525,8 @@ namespace IRDeck
             }
             AutomationElement root = FindUiWindow();
             if (root == null) { Log("iRacing UI window not found"); return 2; }
+            string treeLine = UiTreeLine(UiClockNow(root), DateTime.Now);   // W9-A: says whether what follows is the live app or a stale snapshot
+            Log(treeLine);
             // a minimised UI only exposes its title-bar buttons, so nothing can be found until it is restored
             IntPtr uh = new IntPtr(root.Current.NativeWindowHandle);
             if (!listOnly && Native.IsIconic(uh)) { Native.ShowWindow(uh, 9); Log("restored minimised iRacing UI"); Thread.Sleep(1200); }
@@ -540,6 +544,7 @@ namespace IRDeck
             {
                 // the long element list goes to its own file (docs\research is ignored by git); the log gets one line naming it
                 List<string> dump = new List<string>();
+                dump.Add(treeLine);   // the dump's first line: live or a snapshot
                 foreach (Cand x in c)
                     if (!x.Off && x.Name.Length > 0)
                         dump.Add(string.Format("{0,-10} {1}  [{2:0},{3:0} {4:0}x{5:0}]", x.Type, x.Name, x.R.X, x.R.Y, x.R.Width, x.R.Height));
