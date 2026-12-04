@@ -17,8 +17,8 @@ door; leaving the session is always the three words QUIT TO MENU.
 | Canonical name | What it is | Replaces |
 |---|---|---|
 | **HOME** | Wakes the rig and shows HOME on the top screen | RIG ON |
-| **DRIVE** | The gold key: in the car in his last car and track, one press | SMART |
-| **AI RACE** | The AI race screen: car, track, AI level, START | MY DRIVE, My Drive, CAR TRACK, AI LEVEL, LAST DRIVE |
+| **DRIVE** | The gold key: in the car in his last car and track, one press. | SMART |
+| **AI RACE** | The AI race screen: car, track, AI level, START. D4: within 60 minutes of his race its note line reads RACE and the time to the start (RACE 14:00, counting down; RACE 14 MIN in the car); DRIVE then practises that car at that track | MY DRIVE, My Drive, CAR TRACK, AI LEVEL, LAST DRIVE |
 | **OFFICIAL** | Opens iRacing's official race list for his series | |
 | **FRIENDS** | The screen where a friend drives (name, car, track, wheel strength) | GUEST |
 | **KIDS** | Locks keyboard, mouse and deck (the state is called Kids mode; KIDS then HOME unlocks) | KIDS MODE (as a key) |
@@ -44,9 +44,9 @@ door; leaving the session is always the three words QUIT TO MENU.
 | **SPOTTER** | CrewChief spotter volume steps | |
 | **SOUND** | The sound screen | |
 | **OVERLAYS** | The overlays screen | |
-| **RACES** | His recorded races (videos and results) | VAULT, SESSIONS |
-| **REVIEW** | Where the time went on the last drive | DEBRIEF, ANALYSIS |
-| **RIG** | The rig's health and settings | |
+| **RACES** | His recorded races (videos and results); on the deck one key per race opens it | VAULT, SESSIONS |
+| **REVIEW** | Where the time went on the last drive; D4: the key opens the page and the REVIEW deck screen that drives it | DEBRIEF, ANALYSIS |
+| **RIG** | The rig's health and settings; D4: a press while its dot is amber or red also runs the fix (the key says FIXING…) | |
 | **EXIT** | Out of a screen or page, back to the keys; always bottom right (7,3) | CLOSE, Close, DONE (as a way out), GO BACK, EXIT MY DRIVE |
 | **BACK** | Inside a screen only: one step back to its list; says where (BACK · ALL RACES, BACK · TO CONTROLS) | Close (on a card) |
 | **THANKS** | Says thanks in the iRacing chat | |
@@ -56,3 +56,19 @@ door; leaving the session is always the three words QUIT TO MENU.
 | **QUIT TO MENU** | Leaves the iRacing session, back to iRacing's menu (on the QUIT page) | |
 | **SHUT DOWN** | Turns the PC off (asks first: a red YES and a CANCEL) | POWER OFF, SHUT DOWN PC |
 | **SLEEP** | Puts the PC to sleep (asks first; amber, one empty key away from SHUT DOWN) | SLEEP PC |
+
+D4 (2026-12-03): the words of the add-on's REVIEW and RACES screens and the offline words. They are keys of add-on screens (not
+`deck/layout.json` titles) and use the top screen's own button words.
+
+| Canonical name | What it is | Replaces |
+|---|---|---|
+| **SHOW** | REVIEW deck screen (gold): the subject corner on the laps screen, as the page's SHOW button | |
+| **WATCH** | REVIEW deck screen (green, only when there is a clip): plays his video of the subject corner on the page | |
+| **PREV CORNER** | REVIEW deck screen: the subject one corner back (the three cards and the page's own subject) | |
+| **NEXT CORNER** | REVIEW deck screen: the subject one corner on | |
+| **SELECT** | RACES (deck and top screen): turns ticking on; a race key then ticks instead of opening | |
+| **CANCEL** | Ends RACES' select mode with nothing done; on the confirm screen, does not shut down, sleep or lock | DONE |
+| **SHARE LAST RACE** | RACES deck screen, the first key right after a race (gold): shares that race on YouTube, as the page's SHARE | |
+| **FIXING…** | The RIG key's line while the fix it started runs | |
+| **RESTARTING** | Paddock is coming back (the first 30 s after it went away); nothing to press | DASH OFFLINE |
+| **OFFLINE** | Paddock has been away 30 s or more; an open deck screen adds PRESS HOME | DASH OFFLINE |
