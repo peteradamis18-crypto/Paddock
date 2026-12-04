@@ -35,7 +35,7 @@ namespace IRDeck
 
         // AI fixture matching is deliberately text based so saved UIA dumps exercise the same refusal rules.
         static string AiPresetPath { get { return Path.Combine(Dir, "mydrive", "ai-preset.ini"); } }
-        static string AiStatusPath { get { return Path.Combine(Dir, "mydrive", "ai-status.txt"); } }
+        static string AiStatusPath { get { return MdPath("ai-status.txt"); } }   // W9-A: the same file MdClearAiStatus clears and irdash reads (<root>\mydrive, also from a key copy)
         static string AiReason = "";
         static void AiFail(string code, string reason)
         {
@@ -44,6 +44,186 @@ namespace IRDeck
             if (aiRehearse) return;   // a rehearsal (lead's live check) keeps its stops in the log; the deck's AI RACE key stays quiet
             try { Directory.CreateDirectory(Path.GetDirectoryName(AiStatusPath)); File.WriteAllText(AiStatusPath, code); } catch { }
         }
+        // ---- W9-A: never press into a paused iRacing app ----
+        // 2026-12-04 09:50 and 09:53 (findings-pass-7 section 0): the app (Electron) was paused: renderer idle, screen frozen, and its UI
+        // Automation tree a stale snapshot that never changed, so Single Race was pressed into nothing and the stop said UI CHANGED. The app
+        // draws its own clock in its top bar (Text "9:53:23 AM" in a Group of the same name): the tree is live only while that clock keeps up.
+        const int UiClockLiveSec = 5;          // live: the app clock within this many seconds of the wall clock
+        const int UiClockWaitMs = 10000;       // a stale tree gets this long to come alive before START or AGAIN stops
+        static readonly Regex UiClockRx = new Regex(@"^(\d{1,2}):(\d\d):(\d\d)[\s  ]*(AM|PM)$", RegexOptions.IgnoreCase);
+        static bool aiNoClockLogged;           // "no app clock in the tree" is logged once per run
+        // the app clock's words in the tree (the first Text or Group named like "9:53:23 AM"), else null
+        static string UiClockText(List<UEl> all)
+        {
+            if (all == null) return null;
+            foreach (UEl u in all)
+            {
+                if (u == null || (u.Type != ControlType.Text && u.Type != ControlType.Group)) continue;
+                string n = (u.Name ?? "").Trim();
+                if (UiClockRx.IsMatch(n)) return n;
+            }
+            return null;
+        }
+        // seconds the app clock is behind the wall clock (12-hour local time; across midnight too); a clock ahead reads 0; -1 = unreadable
+        static int UiClockBehindSec(string clockText, DateTime now)
+        {
+            Match m = UiClockRx.Match((clockText ?? "").Trim());
+            if (!m.Success) return -1;
+            int h = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture), mi = int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture), s = int.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture);
+            if (h < 1 || h > 12 || mi > 59 || s > 59) return -1;
+            int app = ((h % 12) + (m.Groups[4].Value.ToUpperInvariant() == "PM" ? 12 : 0)) * 3600 + mi * 60 + s;
+            int wall = (int)Math.Floor(now.TimeOfDay.TotalSeconds);
+            int d = ((wall - app) % 86400 + 86400) % 86400;   // 0..86399 behind
+            if (d > 43200) d -= 86400;                          // more than 12 h "behind" is a clock ahead
+            return d < 0 ? 0 : d;
+        }
+        // live | stale | none (no readable clock: a login page; treated as live)
+        static string UiClockVerdict(string clockText, DateTime now, out int behind)
+        {
+            behind = clockText == null ? -1 : UiClockBehindSec(clockText, now);
+            if (behind < 0) return "none";
+            return behind <= UiClockLiveSec ? "live" : "stale";
+        }
+        // the one line airace start --dry prints
+        static string UiTreeLine(string clockText, DateTime now)
+        {
+            int behind; string v = UiClockVerdict(clockText, now, out behind);
+            if (v == "none") return "app tree: no clock";
+            return "app tree: " + v + " (clock " + clockText + (v == "stale" ? ", " + behind + " s behind" : "") + ")";
+        }
+        // ---- W9-A follow-up: the same rule for EVERY press into the iRacing app (10:16-10:19 the mydrive test pressed Test Drive four
+        // times and Home twice into the paused app): irdeck Press(Cand), AiPress, TdClick / ClickEl, tdsetup's own invokes, and the entry
+        // points tdfind / tdsetup / quitmain, which wait for a live tree like START does.
+        const string UiPausedWhy = "The iRacing app is paused.";    // TdWhy: MY DRIVE's search line and the key message
+        const string UiPausedWords = "IRACING APP PAUSED";          // HOME's failed phase and the key (AiStopWords says the same)
+        // the app clock's words, read cheaply: one cached FindAll of the Text and Group elements (null = none, or the tree did not answer in 5 s)
+        static string UiClockNow(AutomationElement window)
+        {
+            if (window == null) return null;
+            List<UEl> found = null;
+            RunWithTimeout(delegate
+            {
+                var l = new List<UEl>();
+                try
+                {
+                    CacheRequest cr = new CacheRequest(); cr.Add(AutomationElement.NameProperty); cr.Add(AutomationElement.ControlTypeProperty);
+                    using (cr.Activate())
+                    {
+                        AutomationElementCollection col = window.FindAll(TreeScope.Descendants, new OrCondition(new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text), new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Group)));
+                        foreach (AutomationElement e in col) { try { l.Add(new UEl { Name = Clean(e.Cached.Name), Type = e.Cached.ControlType }); } catch { } }
+                    }
+                }
+                catch { }
+                found = l;
+            }, 5000);
+            List<UEl> got = found;
+            return got == null ? null : UiClockText(got);
+        }
+        // a press is allowed (null) or refused (the log line) for this app clock now: refused only when the clock is stale
+        static string UiPressGate(string clockText, DateTime now)
+        {
+            int behind; string v = UiClockVerdict(clockText, now, out behind);
+            return v == "stale" ? "press refused: the iRacing app is paused (clock " + behind + " s behind)" : null;
+        }
+        // "no app clock in the tree" is logged once per run (a login page has none; that is not a stop)
+        static void UiNoClockOnce() { if (!aiNoClockLogged) { aiNoClockLogged = true; Log("ui: no app clock in the tree"); } }
+        // true unless the tree is a stale snapshot; why = the log's reason when it is
+        static bool UiTreeLive(AutomationElement window, out string why)
+        {
+            why = "";
+            if (window == null) return true;
+            string clock = UiClockNow(window);
+            int behind; string v = UiClockVerdict(clock, DateTime.Now, out behind);
+            if (v == "none") { UiNoClockOnce(); return true; }
+            if (v == "live") return true;
+            why = "the iRacing app is paused: its clock is " + behind + " s behind";
+            return false;
+        }
+        static bool AiTreeLive(AutomationElement window, out string why) { return UiTreeLive(window, out why); }
+        // before the first press: a stale tree gets UiClockWaitMs to come alive (polled every 500 ms); tag names the command in the log
+        static bool UiAwaitLive(AutomationElement window, string tag, out string why)
+        {
+            string w;
+            if (UiTreeLive(window, out w)) { why = ""; return true; }
+            Log(tag + ": " + w + " - waiting up to " + (UiClockWaitMs / 1000) + " s");
+            DateTime end = DateTime.UtcNow.AddMilliseconds(UiClockWaitMs); bool live = false;
+            while (!live && DateTime.UtcNow < end) { Thread.Sleep(500); live = UiTreeLive(window, out w); }
+            Log(tag + ": app clock " + (live ? "live again" : "still stale after " + (UiClockWaitMs / 1000) + " s - nothing pressed"));
+            why = live ? "" : w;
+            return live;
+        }
+        static bool AiAwaitLive(AutomationElement window, out string why) { return UiAwaitLive(window, "airace", out why); }
+        // the one gate every press calls with the element it is about to press: refused (true) only for an element of the iRacing app while its
+        // tree is stale; TdWhy then says so, and the caller fails as it would for a missing control
+        static bool UiPressRefused(AutomationElement el)
+        {
+            int pid = 0;
+            try { if (el != null) pid = el.Current.ProcessId; } catch { }
+            bool ui = false;
+            foreach (Process p in Process.GetProcessesByName("iRacingUI")) if (p.Id == pid) ui = true;
+            if (!ui) return false;   // another app's window (or an element that no longer answers): not this rule
+            return UiWindowPaused(FindUiWindow());
+        }
+        // the same for a press by place (TdClick): the iRacing window itself
+        static bool UiWindowPaused(AutomationElement window)
+        {
+            if (window == null) return false;
+            string clock = UiClockNow(window);
+            string line = UiPressGate(clock, DateTime.Now);
+            if (line == null) { if (clock == null) UiNoClockOnce(); return false; }
+            TdWhy = UiPausedWhy; Log(line);
+            return true;
+        }
+        // a wait for the page failed: a paused app (stale tree) is the reason, never UI CHANGED
+        static int AiStopWaited(string code, string reason, AutomationElement window)
+        {
+            string why;
+            if (!AiTreeLive(window, out why)) return AiStop("APP PAUSED", why + " (" + reason + ")", window);
+            return AiStop(code, reason, window);
+        }
+        // tests: the clock rule from given words, no app. airace clock --fake "<clock>" [--now "<h:mm:ss AM>"] | airace clock --fixture <dump> [--now ...]
+        static int AiClockFake(string[] a)
+        {
+            string clock = null, nowText = null, fixture = null; bool given = false;
+            for (int i = 1; i < a.Length; i++)
+            {
+                if (a[i] == "--fake" && i + 1 < a.Length) { clock = a[++i]; given = true; }
+                else if (a[i] == "--now" && i + 1 < a.Length) nowText = a[++i];
+                else if (a[i] == "--fixture" && i + 1 < a.Length) fixture = a[++i];
+            }
+            if (fixture != null)
+            {
+                if (!File.Exists(fixture)) { Log("airace clock: no fixture " + fixture); return 1; }
+                clock = UiFixtureClock(File.ReadAllText(fixture)); given = true;
+                Log("airace clock (fixture): " + (clock == null ? "no clock element" : "clock element '" + clock + "'"));
+            }
+            if (!given) { Log("airace clock: only with --fake \"<clock>\" or --fixture <dump> (START reads the app itself)"); return 1; }
+            DateTime now = DateTime.Now; DateTime parsed;
+            if (nowText != null)
+            {
+                if (!DateTime.TryParseExact(nowText.Trim(), new[] { "h:mm:ss tt", "hh:mm:ss tt" }, CultureInfo.InvariantCulture, DateTimeStyles.None, out parsed)) { Log("airace clock: --now must read like 10:01:22 AM"); return 1; }
+                now = DateTime.Today.Add(parsed.TimeOfDay);
+            }
+            int behind; string v = UiClockVerdict(clock, now, out behind);
+            Log("airace clock (fake): " + (behind < 0 ? "unreadable" : behind + " s behind") + " - " + (v == "none" ? "no clock (treated as live)" : v));
+            Log("airace clock (fake): " + UiTreeLine(clock, now));
+            return 0;
+        }
+        // an elements dump (Type|Name|Id|...) as UEls, enough for UiClockText
+        static List<UEl> AiFixtureElements(string dump)
+        {
+            var list = new List<UEl>();
+            foreach (string raw in (dump ?? "").Split('\n'))
+            {
+                string line = raw.TrimEnd('\r').TrimStart('﻿'); if (line.IndexOf('|') < 0) continue;
+                string type = AiLineField(line, 0);
+                ControlType ct = type == "Text" ? ControlType.Text : type == "Group" ? ControlType.Group : type == "Button" ? ControlType.Button : type == "Hyperlink" ? ControlType.Hyperlink : type == "Pane" ? ControlType.Pane : ControlType.Custom;
+                list.Add(new UEl { Type = ct, Name = AiLineField(line, 1), Id = AiLineField(line, 2) });
+            }
+            return list;
+        }
+        static string UiFixtureClock(string dump) { return UiClockText(AiFixtureElements(dump)); }
+
         static readonly string[] AiSteps = { "race-sessions", "car", "track", "track-options", "time-of-day", "weather", "race-options", "track-conditions", "ai" };
         static bool AiContains(AutomationElement root, string name)
         {
@@ -323,6 +503,7 @@ namespace IRDeck
         {
             if (u == null || !AiPressAllowed(u.Id, u.Name)) return false;
             if (Process.GetProcessesByName("iRacingSim64DX11").Length != 0) { Log("airace survey: sim=True immediately before UI press; stopped"); return false; }
+            if (UiPressRefused(u.E)) return false;   // W9-A: never into a paused app
             Log("airace press: " + u.Name + (u.Id.Length > 0 ? " [" + u.Id + "]" : ""));
             try { object p; if (u.E.TryGetCurrentPattern(InvokePattern.Pattern, out p)) { ((InvokePattern)p).Invoke(); return true; } } catch { }
             return ClickEl(u);
@@ -467,6 +648,8 @@ namespace IRDeck
         }
         static void AiCleanup(AutomationElement window)
         {
+            string paused;   // W9-A: a paused app gets no presses at all (a press may fire when it wakes)
+            if (!AiTreeLive(window, out paused)) { Log("airace: cleanup skipped, the app is paused"); return; }
             AiCloseErrorDialog(window);
             AutomationElement summary = AiSummary(window);
             if (summary != null) { UEl sb = AiSummaryBack(summary); if (sb != null) { AiPress(sb); WaitFor(delegate { return AiSummary(window) == null; }, 5000, 250, "UI CHANGED", "summary close"); } }
@@ -506,8 +689,9 @@ namespace IRDeck
                 // W8-D: START's way from the practice car to the race car, as a plan from given facts (tests); START runs the real one itself
                 int fi = Array.IndexOf(args, "--fake");
                 if (fi < 0) { Log("airace chain: only with --fake (START runs the chain itself)"); return 1; }
-                return AiChainFake(args, fi);
+                return AiChainFake(args, fi, pick);
             }
+            if (args.Length > 0 && args[0].Equals("clock", StringComparison.OrdinalIgnoreCase)) return AiClockFake(args);   // W9-A tests: the paused-app rule from given words
             if (args.Length > 0 && args[0].Equals("record", StringComparison.OrdinalIgnoreCase))
             {
                 // W8-E: what an AI weekend's end leaves for AGAIN, from a given outcome (tests); START and AGAIN write it themselves
@@ -819,6 +1003,7 @@ namespace IRDeck
                 case "CAR NOT FOUND": return "Car not in iRacing's list";
                 case "TRACK NOT FOUND": return "Track not in iRacing's list";
                 case "NO APP": return "iRacing did not open";
+                case "APP PAUSED": return "IRACING APP PAUSED";   // W9-A: the app's own clock stood still; nothing was pressed after that
             }
             if ((reason ?? "").IndexOf("after its update", StringComparison.Ordinal) >= 0) return "iRacing updated · press START again";
             return "AI race stopped: " + reason;
@@ -830,7 +1015,14 @@ namespace IRDeck
             MdCombo combo = AiCombo();
             if (combo == null || combo.Car.Length == 0 || combo.Track.Length == 0) { AiFail("NO CHOICE", "airace start: no MY DRIVE or last driven car and track"); SayNo("Choose a car and track first"); return 3; }
             Log("airace start" + (dry ? " --dry" : "") + ": " + combo.Car + " at " + combo.Track + (combo.Layout.Length > 0 ? " / " + combo.Layout : ""));
-            if (dry) return 0;
+            if (dry)
+            {
+                // W9-A: what START would see in the app's tree (read only, nothing pressed)
+                AutomationElement dw = FindUiWindow();
+                Log(dw == null ? "app tree: no iRacing app" : UiTreeLine(UiClockNow(dw), DateTime.Now));
+                return 0;
+            }
+            if (!aiRehearse) MdClearAiStatus();   // W9-A: a stop word from an earlier START is never kept (a new failure writes its own)
             // J1: START on the AI RACE screen speaks (irdash runs it with --key ai-race) and HOME's button follows the steps (MdPhase)
             if (!aiRehearse) { Say("wait", "Starting AI race · " + combo.Car + " · " + combo.Track); MdPhase("setup", "Setting up the AI race: " + combo.Car + " at " + combo.Track); }
             if (aiRehearse && FindUiWindow() == null) { Log("airace rehearse: the iRacing app is not open; nothing to rehearse"); return 2; }
@@ -843,6 +1035,7 @@ namespace IRDeck
             }
             AutomationElement window = FindUiWindow(); if (window == null) { AiFail("UI CHANGED", "airace start: iRacing UI not found"); return 3; }
             tdUi = new IntPtr(window.Current.NativeWindowHandle);
+            string pausedWhy; if (!AiAwaitLive(window, out pausedWhy)) return AiStop("APP PAUSED", pausedWhy, window);   // W9-A: before anything is pressed
             if (AiDismissUpdater(window)) { Thread.Sleep(1500); aiUpdaterSeen = ""; }     // a stale Update window from an earlier launch may sit over the page (journey run 5): closed, not downloaded
             try
             {
@@ -852,7 +1045,7 @@ namespace IRDeck
                 {
                     UEl ai = AiByName(els, "AI Single Player", ControlType.Hyperlink);
                     if (ai == null || !AiPress(ai)) return AiStop("UI CHANGED", "AI Single Player is unavailable", window);
-                    if (!WaitFor(delegate { els = AiElements(window); single = AiByName(els, "Single Race", ControlType.Button); return single != null; }, 15000, 250, "UI CHANGED", "Single Race button")) return AiStop("UI CHANGED", "AI Single Player page did not appear", window);
+                    if (!WaitFor(delegate { els = AiElements(window); single = AiByName(els, "Single Race", ControlType.Button); return single != null; }, 15000, 250, "UI CHANGED", "Single Race button")) return AiStopWaited("UI CHANGED", "AI Single Player page did not appear", window);
                 }
                 // 2026-12-04 (live walk): Single Race opens the chooser, or straight away the Summary of the race iRacing has stored. When that is already
                 // the car and track wanted, the wizard is skipped: Race on the Summary is the launch (the fast path). A chooser or Summary left open
@@ -860,7 +1053,7 @@ namespace IRDeck
                 AutomationElement chooser = AiChooser(window), summary = AiSummary(window), modal = null; bool skipWizard = false, inWizard = false;
                 if (chooser != null || summary != null) Log("airace start: iRacing's " + (chooser != null ? "Single Race chooser" : "Summary") + " is already open: Single Race not pressed");
                 else if (single == null || !AiPress(single)) return AiStop("UI CHANGED", "Single Race is unavailable", window);
-                if (!WaitFor(delegate { chooser = AiChooser(window); if (chooser != null) return true; summary = AiSummary(window); return summary != null; }, 15000, 250, "UI CHANGED", "Single Race choices")) return AiStop("UI CHANGED", "Single Race choices did not appear", window);
+                if (!WaitFor(delegate { chooser = AiChooser(window); if (chooser != null) return true; summary = AiSummary(window); return summary != null; }, 15000, 250, "UI CHANGED", "Single Race choices")) return AiStopWaited("UI CHANGED", "Single Race choices did not appear", window);
                 if (chooser == null && summary != null)
                 {
                     if (AiSummaryShows(summary, combo)) { Log("airace start: iRacing's stored race is already " + combo.Car + " at " + combo.Track + ": straight to its Summary"); skipWizard = true; }
@@ -870,7 +1063,7 @@ namespace IRDeck
                         UEl sb = AiSummaryBack(summary);
                         if (sb == null || !AiPress(sb)) return AiStop("UI CHANGED", "the Summary's Back is unavailable", window);
                         // Back leads to the chooser (New Race | Back) or, when the Summary came from Last Settings, into the wizard itself
-                        if (!WaitFor(delegate { chooser = AiChooser(window); if (chooser != null) return true; modal = AiModal(window); return modal != null; }, 10000, 250, "UI CHANGED", "Single Race choices")) return AiStop("UI CHANGED", "Single Race choices did not appear after Back", window);
+                        if (!WaitFor(delegate { chooser = AiChooser(window); if (chooser != null) return true; modal = AiModal(window); return modal != null; }, 10000, 250, "UI CHANGED", "Single Race choices")) return AiStopWaited("UI CHANGED", "Single Race choices did not appear after Back", window);
                         inWizard = chooser == null && modal != null;
                     }
                 }
@@ -884,7 +1077,7 @@ namespace IRDeck
                     {
                         // Last Settings is iRacing's stored race: when it is already the car and track wanted, its Summary's Race is the launch (no wizard)
                         if (!AiPress(last)) return AiStop("UI CHANGED", "Last Settings could not be opened", window);
-                        if (!WaitFor(delegate { summary = AiSummary(window); return summary != null; }, 10000, 250, "UI CHANGED", "Last Settings summary")) return AiStop("UI CHANGED", "Last Settings showed no Summary", window);
+                        if (!WaitFor(delegate { summary = AiSummary(window); return summary != null; }, 10000, 250, "UI CHANGED", "Last Settings summary")) return AiStopWaited("UI CHANGED", "Last Settings showed no Summary", window);
                         if (AiSummaryShows(summary, combo)) { Log("airace start: Last Settings is already " + combo.Car + " at " + combo.Track + ": its Summary"); skipWizard = true; }
                         else
                         {
@@ -892,7 +1085,7 @@ namespace IRDeck
                             UEl sb = AiSummaryBack(summary);
                             if (sb == null || !AiPress(sb)) return AiStop("UI CHANGED", "the Summary's Back is unavailable", window);
                             // Back from a Last Settings Summary leads into the wizard itself (live walk 2026-12-04), or to the chooser
-                            if (!WaitFor(delegate { chooser = AiChooser(window); if (chooser != null) return true; modal = AiModal(window); return modal != null; }, 10000, 250, "UI CHANGED", "Single Race choices")) return AiStop("UI CHANGED", "Single Race choices did not appear after Back", window);
+                            if (!WaitFor(delegate { chooser = AiChooser(window); if (chooser != null) return true; modal = AiModal(window); return modal != null; }, 10000, 250, "UI CHANGED", "Single Race choices")) return AiStopWaited("UI CHANGED", "Single Race choices did not appear after Back", window);
                             inWizard = chooser == null && modal != null;
                             if (!inWizard) { fresh = AiByName(AiElements(chooser), "New Race", ControlType.Hyperlink); if (fresh == null) return AiStop("UI CHANGED", "New Race is missing from the chooser", window); }
                         }
@@ -906,7 +1099,7 @@ namespace IRDeck
                 }
                 if (!skipWizard)
                 {
-                if (!WaitFor(delegate { modal = AiModal(window); return modal != null; }, 20000, 250, "UI CHANGED", "wizard modal")) return AiStop("UI CHANGED", "AI Racing wizard changed", window);
+                if (!WaitFor(delegate { modal = AiModal(window); return modal != null; }, 20000, 250, "UI CHANGED", "wizard modal")) return AiStopWaited("UI CHANGED", "AI Racing wizard changed", window);
                 els = AiElements(modal);
                 UEl carStep = AiById(els, "wizard-sidebar-link-set-car");
                 if (carStep == null || !AiPress(carStep)) return AiStop("UI CHANGED", "Your Car step missing", window);
@@ -972,7 +1165,7 @@ namespace IRDeck
                     }, 15000, 250, "UI CHANGED", "Continue " + (press + 1)))
                     {
                         AiLogCandidates(window, "step " + (press + 1));
-                        return AiStop("UI CHANGED", "Continue missing", window);
+                        return AiStopWaited("UI CHANGED", "Continue missing", window);
                     }
                     if (!closed) { string errs = AiErrorsBanner(modal); if (errs.Length > 0) return AiStop("UI CHANGED", "iRacing's wizard says: " + errs, window); }   // 2026-12-04: a Continue that failed its checks (no car, no track)
                     if (!closed && next == null && update != null)
@@ -1036,6 +1229,7 @@ namespace IRDeck
         static void AiDone(MdCombo combo)
         {
             if (aiRehearse) return;
+            MdClearAiStatus();   // W9-A: the weekend reached its car: no earlier stop word stays behind
             bool rec = combo != null && combo.Car.Length > 0 && combo.Track.Length > 0;
             MdAiDone(rec ? combo : null);
             if (rec) Log("airace: AGAIN remembers " + combo.Car + " at " + combo.Track + (combo.Layout.Length > 0 ? " / " + combo.Layout : ""));
@@ -1076,6 +1270,7 @@ namespace IRDeck
                 "; Single Race, Last Settings, the Summary must name " + combo.Car + " and " + combo.Track + ", Race, then to the race car (no wizard, no AI level)");
             if (dry) return 0;
             MarkStart("airace again");   // guard.ps1 sees "about to race" before the sim appears
+            MdClearAiStatus();   // W9-A: a stop word from an earlier START or AGAIN is never kept
             Say("wait", words); MdPhase("setup", "Again: " + combo.Car + " at " + combo.Track);
             if (FindUiWindow() == null)
             {
@@ -1085,6 +1280,7 @@ namespace IRDeck
             }
             AutomationElement window = FindUiWindow(); if (window == null) { AiFail("UI CHANGED", "airace again: iRacing UI not found"); MdPhase("failed", AiStopWords("UI CHANGED", "iRacing UI not found")); return 3; }
             tdUi = new IntPtr(window.Current.NativeWindowHandle);
+            string pausedWhy; if (!AiAwaitLive(window, out pausedWhy)) return AiStop("APP PAUSED", pausedWhy, window);   // W9-A: before anything is pressed
             if (AiDismissUpdater(window)) { Thread.Sleep(1500); aiUpdaterSeen = ""; }
             try
             {
@@ -1098,7 +1294,7 @@ namespace IRDeck
                     {
                         UEl ai = AiByName(els, "AI Single Player", ControlType.Hyperlink);
                         if (ai == null || !AiPress(ai)) return AiStop("UI CHANGED", "AI Single Player is unavailable", window);
-                        if (!WaitFor(delegate { els = AiElements(window); single = AiByName(els, "Single Race", ControlType.Button); return single != null; }, 15000, 250, "UI CHANGED", "Single Race button")) return AiStop("UI CHANGED", "AI Single Player page did not appear", window);
+                        if (!WaitFor(delegate { els = AiElements(window); single = AiByName(els, "Single Race", ControlType.Button); return single != null; }, 15000, 250, "UI CHANGED", "Single Race button")) return AiStopWaited("UI CHANGED", "AI Single Player page did not appear", window);
                     }
                 }
                 // AiFinish's rescue at once: Single Race, the chooser's Last Settings, the Summary checked against the record, Race
@@ -1144,7 +1340,7 @@ namespace IRDeck
                 int hops; string plan = DeckRules.ChainPlan(s.Sessions.ToArray(), s.Num, false, out hops);
                 Log("airace start: in the " + (s.Type.Length > 0 ? s.Type : "first session") + " car - " + ChainPlanWords(plan, hops));
                 if (plan == "race") { AiDone(combo); Log("airace start: in the race car (the event starts with its race)"); return 0; }
-                if (plan == "none" || plan == "far") { AiDone(combo); Log("airace start: START -> in the car (no race within " + DeckRules.RaceHopsMax + " skips: stays here)"); return 0; }
+                if (plan == "none" || plan == "far") { AiChainEnd(combo, plan, hops); return 0; }
                 MdPhase("skipping", "Skipping"); Say("wait", "Skipping", 20000);
                 bool quiet = NoBeep; NoBeep = true; int rn;
                 try { rn = WithNamedLock("Local\\irdeck-racenow", "racenow", delegate { return CmdRaceNowBody(hops); }); }
@@ -1171,6 +1367,16 @@ namespace IRDeck
             }
             catch (Exception ex) { RefusalSaid = false; MdPhase("failed", "In practice, not at the race"); Log("airace start: in practice, not at the race - " + ex.Message); return 0; }
         }
+        // W9-A (findings-pass-7 item 4): a chain that finds no race (plan none or far) is never silent. The practice car was reached, so
+        // AGAIN remembers the weekend; then phase failed with the reason in numbers and labels, said in amber (no beep): he is in a car he can drive
+        static void AiChainEnd(MdCombo combo, string plan, int hops)
+        {
+            AiDone(combo);
+            string end = DeckRules.ChainEndWords(plan, hops);
+            MdPhase("failed", end);
+            bool hush = NoBeep; NoBeep = true; try { SayNo(end); } finally { NoBeep = hush; }
+            Log("airace start: stays in this car - " + end + " (" + ChainPlanWords(plan, hops) + ")");
+        }
         static string ChainPlanWords(string plan, int hops)
         {
             if (plan == "race") return "already the race";
@@ -1190,15 +1396,23 @@ namespace IRDeck
         // tests: what START does after the practice car, from given facts (no sim, no clicks). sessions "1:practice,2:qualify,3:race", the
         // session now, PRACTICE FIRST (0|1, default: mydrive\state.ini) and, to rehearse failure c, the skip after which the sim left.
         //   airace chain --fake <num:type,...> <cur> [practice 0|1] [left-after-hop n]
-        static int AiChainFake(string[] a, int fi)
+        //   [--car X --track Y]: the weekend AGAIN remembers when the chain finds no race (W9-A)
+        static int AiChainFake(string[] a, int fi, MdCombo pick)
         {
             if (a.Length < fi + 3) { Log("airace chain --fake needs <num:type,...> <current num> [practice 0|1] [left-after-hop n]"); return 1; }
             string[] fs = a[fi + 1].Split(',');
             int cur = int.Parse(a[fi + 2], CultureInfo.InvariantCulture);
-            bool practice = a.Length > fi + 3 ? a[fi + 3] == "1" : MdPracticeFirst();
-            int leftAfter = a.Length > fi + 4 ? int.Parse(a[fi + 4], CultureInfo.InvariantCulture) : 0;
+            bool practice = a.Length > fi + 3 && !a[fi + 3].StartsWith("--") ? a[fi + 3] == "1" : MdPracticeFirst();
+            int leftAfter = 0; if (a.Length > fi + 4) int.TryParse(a[fi + 4], NumberStyles.Integer, CultureInfo.InvariantCulture, out leftAfter);
             int hops; string plan = DeckRules.ChainPlan(fs, cur, practice, out hops);
             Log("airace chain (fake): " + ChainPlanWords(plan, hops));
+            if (plan == "none" || plan == "far")
+            {
+                // AiToTheRace's own end (W9-A), for real on this exe's mydrive\state.ini: with --car / --track AGAIN remembers that weekend
+                AiChainEnd(pick, plan, hops);
+                Log("airace chain (fake): phase failed, says " + DeckRules.ChainEndWords(plan, hops) + " (amber, no beep)");
+                return 0;
+            }
             if (plan != "skip") { Log("airace chain (fake): phase done in " + (plan == "race" ? "the race car" : "this car")); return 0; }
             Log("airace chain (fake): phase skipping, says Skipping");
             for (int hop = 1; hop <= hops; hop++)
@@ -1286,7 +1500,7 @@ namespace IRDeck
             if (dlFailed) return AiStop("UPDATE FAILED", "iRacing's own download failed (" + aiUpdaterSeen + "): its window says Download failed, check that iRacing is running", window);
             if (wrongRace) return AiStop("UI CHANGED", "the Summary shows another race (" + wrong + "), not " + combo.Car + " at " + combo.Track, window);
             if (race == null && aiUpdaterAccepted) { AiLogCandidates(window, "after iRacing's update"); return AiStop("UI CHANGED", "iRacing did not start the race after its update (" + aiUpdaterSeen + ")", window); }
-            if (race == null) { AiLogCandidates(window, "after the wizard closed"); return AiStop("UI CHANGED", "Summary did not show the chosen car and track", window); }
+            if (race == null) { AiLogCandidates(window, "after the wizard closed"); return AiStopWaited("UI CHANGED", "Summary did not show the chosen car and track", window); }
             if (aiRehearse)
             {
                 Log("airace rehearse: the Summary shows " + combo.Car + " at " + combo.Track + " with its Race control; Race NOT pressed, closing the dialogs");
@@ -1336,6 +1550,8 @@ namespace IRDeck
         static bool TdClick(int x, int y)
         {
             if (Process.GetProcessesByName("iRacingSim64DX11").Length != 0) { TdWhy = "A sim session is running."; Log("UI click stopped: sim=True immediately before click"); return false; }
+            AutomationElement tw = null; try { tw = tdUi != IntPtr.Zero ? AutomationElement.FromHandle(tdUi) : FindUiWindow(); } catch { }
+            if (UiWindowPaused(tw)) return false;   // W9-A: never into a paused iRacing app (TdWhy says so)
             if (tdUi != IntPtr.Zero && !UiOwnsPoint(tdUi, x, y))
             {
                 FocusWindow(tdUi); Thread.Sleep(300);
@@ -1792,6 +2008,7 @@ namespace IRDeck
             if (SessionActive()) { TdWhy = "A session is running. Get out of it first."; Log("tdfind: a session is running - stopped"); return null; }
             AutomationElement root = FindUiWindow();
             if (root == null) { TdWhy = "The iRacing screen isn't open (press HOME)."; Log("tdfind: iRacing UI is not running"); return null; }
+            if (!TdAppLive(root, "tdfind")) return null;   // W9-A: before the first press
             List<UEl> els = TdOpenDialog(root, "tdfind"); if (els == null) return null;
             els = EnsurePanel(root, kind == "car"); if (els == null) return null;
             // D5 (2026-12-03 22:12, "no search box" under load): look again every 300 ms for up to 6 s before giving up, the wait logged
@@ -1842,6 +2059,7 @@ namespace IRDeck
             if (SessionActive()) { TdWhy = "A session is running. Get out of it first."; Log("tdfind: a session is running - stopped"); return null; }
             AutomationElement root = FindUiWindow();
             if (root == null) { TdWhy = "The iRacing screen isn't open (press HOME)."; Log("tdfind: iRacing UI is not running"); return null; }
+            if (!TdAppLive(root, "tdfind")) return null;   // W9-A: before the first press
             List<UEl> els = TdOpenDialog(root, "tdfind"); if (els == null) return null;
             if (EnsurePanel(root, false) == null) return null;
             UEl tsel = PickRow(root, track, track + " button", 20, rs => BestTrackRow(rs, u => u.Name, track));
@@ -1883,6 +2101,15 @@ namespace IRDeck
             return items;
         }
 
+        // W9-A: tdfind / tdsetup wait up to 10 s for a live tree before their first press; still stale = TdWhy "The iRacing app is paused."
+        static bool TdAppLive(AutomationElement root, string tag)
+        {
+            string why;
+            if (UiAwaitLive(root, tag, out why)) return true;
+            TdWhy = UiPausedWhy; Log(tag + ": " + why + " - stopped, nothing pressed");
+            return false;
+        }
+
         // tdfind car|track "<text>" | tdfind layout "<track>": list what iRacing shows (to get names exactly right)
         static int CmdTdFind(string[] a)
         {
@@ -1905,6 +2132,7 @@ namespace IRDeck
             if (SessionActive()) { TdWhy = "A session is already running."; Log("tdsetup: a session is running - leave it first"); return 3; }
             AutomationElement root = FindUiWindow();
             if (root == null) { TdWhy = "The iRacing screen isn't open (press HOME)."; Log("tdsetup: iRacing UI is not running (press HOME)"); return 2; }
+            if (!TdAppLive(root, "tdsetup")) return 3;   // W9-A: before the first press (and before the focus change)
             IntPtr uh = new IntPtr(root.Current.NativeWindowHandle);
             tdUi = uh;
             if (Native.IsIconic(uh)) Native.ShowWindow(uh, 9);
@@ -1972,6 +2200,7 @@ namespace IRDeck
                     bool wantDisabled = noDamage;
                     if (on != null && on != wantDisabled)
                     {
+                        if (UiPressRefused(sw.E)) return 1;   // W9-A: never into a paused app (TdWhy says so)
                         try { ((InvokePattern)sw.E.GetCurrentPattern(InvokePattern.Pattern)).Invoke(); }
                         catch { try { ((TogglePattern)sw.E.GetCurrentPattern(TogglePattern.Pattern)).Toggle(); } catch { ClickEl(sw); } }
                         Thread.Sleep(500);
@@ -2045,6 +2274,7 @@ namespace IRDeck
                 {
                     if (layout != "" && !Same(item.Name, layout)) Log("tdsetup: layout '" + layout + "' taken as '" + item.Name + "'");
                     TdPickedLayout = item.Name;
+                    if (UiPressRefused(item.E)) return 1;   // W9-A: never into a paused app (TdWhy says so)
                     try { ((InvokePattern)item.E.GetCurrentPattern(InvokePattern.Pattern)).Invoke(); } catch { ClickEl(item); }
                     Thread.Sleep(900);
                 }

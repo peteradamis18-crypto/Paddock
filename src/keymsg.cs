@@ -92,6 +92,8 @@ namespace IRDeck
         // log wording -> {kind, plain words}. First match wins; $1 copies a captured part.
         static readonly string[][] SayTable = new string[][] {
             new[] { @"already in the car", "ok", "Already in the car" },
+            // W9-A: every press into a paused iRacing app is refused (Press, TdClick, tdfind / tdsetup / quitmain): the same words as AiStopWords
+            new[] { @"the iRacing app is paused", "no", "IRACING APP PAUSED" },
             new[] { @"restart: test drive - back in the car", "ok", "Back in the pits, in the car" },
             // J1: RESTART says GETTING IN (S2; the old line said "restarted" too early) the moment the session starts over, then one of these two. Getting back in failed once
             // (2026-12-02 18:53) and the screen said "That did not work" although the restart had worked: now it is amber, with the key to press.

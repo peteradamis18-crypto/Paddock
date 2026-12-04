@@ -1270,6 +1270,27 @@ namespace IRDash
         sealed class Acc { public double[] lat = new double[N], lon = new double[N]; public int[] cnt = new int[N]; public List<double[]> pit = new List<double[]>(); public double pitLen; public int files; }
         static readonly Dictionary<string, string> ibtFailedSig = new Dictionary<string, string>();
 
+        // the coverage figures logged for tracks that are not covered enough yet (maps\uncovered.txt, "key<TAB>figure")
+        static Dictionary<string, string> mapFigs; static int mapsUnchanged;
+        static Dictionary<string, string> MapFigures()
+        {
+            if (mapFigs == null)
+            {
+                try { mapFigs = LogQuiet.ParseFigures(File.ReadAllText(Path.Combine(MapsDir, "uncovered.txt"))); } catch { mapFigs = new Dictionary<string, string>(); }
+            }
+            return mapFigs;
+        }
+        static void SaveMapFigures()
+        {
+            try { Directory.CreateDirectory(MapsDir); File.WriteAllText(Path.Combine(MapsDir, "uncovered.txt"), LogQuiet.FormatFigures(MapFigures())); } catch { }
+        }
+        static bool MapFigureChanged(string key, string fig)
+        {
+            bool ch = LogQuiet.MapChanged(MapFigures(), key, fig);
+            if (ch) SaveMapFigures();
+            return ch;
+        }
+
         static string FromIbt(string key)
         {
             if (TelemetryDir == null || !Directory.Exists(TelemetryDir)) return null;
@@ -1305,7 +1326,9 @@ namespace IRDash
             }
             if (filled < N * 0.96 || maxGap > 15)
             {
-                Log.W("map " + key + ": not enough track covered yet (" + (filled * 100 / N) + "% from " + acc.files + " session" + (acc.files == 1 ? "" : "s") + ", biggest gap " + (maxGap * 100.0 / N).ToString("0.0", CultureInfo.InvariantCulture) + "% of a lap)");
+                string fig = (filled * 100 / N) + "% from " + acc.files + " session" + (acc.files == 1 ? "" : "s") + ", biggest gap " + (maxGap * 100.0 / N).ToString("0.0", CultureInfo.InvariantCulture) + "% of a lap";
+                // W9-C: the same six tracks said the same thing at every start; now only a changed figure is logged
+                if (MapFigureChanged(key, fig)) Log.W("map " + key + ": not enough track covered yet (" + fig + ")"); else mapsUnchanged++;
                 ibtFailedSig[key] = all;
                 return null;
             }
@@ -1313,6 +1336,7 @@ namespace IRDash
             for (int i = 0; i < N; i++) if (acc.cnt[i] > 0) { lat[i] = acc.lat[i] / acc.cnt[i]; lon[i] = acc.lon[i] / acc.cnt[i]; }
             FillHoles(lat, lon, acc.cnt);
             string name = YamlValue(yaml, "TrackDisplayName"), cfg = YamlValue(yaml, "TrackConfigName");
+            if (MapFigures().Remove(key)) SaveMapFigures();
             Log.W("built map " + key + " from " + acc.files + " telemetry file" + (acc.files == 1 ? "" : "s") + " (" + (filled * 100 / N) + "% recorded)");
             return ToJson("ibt", "telemetry, " + acc.files + " session" + (acc.files == 1 ? "" : "s"), key,
                           name + (cfg.Length > 0 ? " - " + cfg : ""), lat, lon, acc.pit);
@@ -1538,7 +1562,7 @@ namespace IRDash
         {
             lock (gate)
             {
-                stoppedForSession = false;
+                stoppedForSession = false; mapsUnchanged = 0;
                 foreach (string key in IbtTracks())
                 {
                     string file = Path.Combine(MapsDir, key + ".json");
@@ -1547,6 +1571,7 @@ namespace IRDash
                     if (stoppedForSession) { Jobs.Again("maps at start", BuildAll); return; }      // W0-3: the rest after the session
                     if (json != null) Save(file, json);
                 }
+                if (mapsUnchanged > 0) Log.W(LogQuiet.UnchangedLine(mapsUnchanged));
             }
         }
     }

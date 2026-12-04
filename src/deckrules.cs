@@ -186,6 +186,14 @@ namespace IRDeck
             if (hops < 1) hops = 1;
             return hops > RaceHopsMax ? "far" : "skip";
         }
+        // W9-A (findings-pass-7 item 4): START's words when the chain finds no race to go to (plan none or far): he stays in this car, the
+        // top screen and HOME say why in numbers and labels. far: hops = the sessions before the race (more than RaceHopsMax).
+        public static string ChainEndWords(string plan, int hops)
+        {
+            if (plan == "none") return "NO RACE IN THIS EVENT";
+            if (plan == "far") return "RACE " + hops + " SESSIONS AWAY";
+            return "";
+        }
         // the key line per skip: SKIPPING 1/2, then 2/2 (the names rule keeps TO THE RACE for the key that became RACE) (a race further than planned shows the hop it is on)
         public static string ChainHopWords(int hop, int hops) { return "SKIPPING " + hop + "/" + Math.Max(hop, hops); }
     }

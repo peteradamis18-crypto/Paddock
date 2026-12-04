@@ -467,8 +467,10 @@ namespace IRDeck
         {
             IntPtr ui = UiWindow();
             if (ui == IntPtr.Zero) { Log(tag + ": iRacing UI is not running (press HOME)"); return 2; }
-            PlaceOnCentre(ui); FocusWindow(ui);
             AutomationElement root = FindUiWindow();
+            // W9-A: before the first press (and the window move): a paused app (its clock in the tree stands still) gets 10 s, then a plain stop
+            string paused; if (root != null && !UiAwaitLive(root, tag, out paused)) return Refuse(tag + ": " + paused + " - stopped, nothing pressed", UiPausedWords);
+            PlaceOnCentre(ui); FocusWindow(ui);
             DateTime end = DateTime.Now.AddSeconds(75), homeAt = DateTime.MinValue, quiet = DateTime.Now; int stable = 0, windows = 0; bool shotResults = false;
             while (root != null && DateTime.Now < end)
             {

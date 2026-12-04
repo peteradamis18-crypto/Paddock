@@ -80,7 +80,7 @@ function Ir { $o = & $cli @args 2>&1 | ForEach-Object { "$_" }; Start-Sleep -Mil
 try {
   # ---------------------------------------------------------------- 1. key ids
   Section '1. presses irdash runs carry a key id, and their words reach the top screen'
-  Check 'AI RACE START: irdash runs "--key ai-race airace start" and says "Starting AI race" at once' ($ail -match 'StartArgs = "--key ai-race airace start"' -and (Body $ail 'static bool Start()') -match 'new ProcessStartInfo\(Watch\.IrdeckPath, StartArgs\)' -and (Body $ail 'static bool Start()') -match 'KeyMsg\.Set\("ai-race", "Starting AI race", "wait"\)')
+  Check 'AI RACE START: irdash runs "--key ai-race airace start" and says "Starting AI race" at once' ($ail -match 'StartArgs = "--key ai-race airace start"' -and (Body $ail 'static bool Start()') -match 'Start\(StartArgs, "Starting AI race"\)' -and (Body $ail 'static bool Start(string args, string first)') -match 'new ProcessStartInfo\(Watch\.IrdeckPath, args\)' -and (Body $ail 'static bool Start(string args, string first)') -match 'KeyMsg\.Set\("ai-race", first, "wait"\)')
   Check 'SHUT DOWN / SLEEP / LOCK after YES: irdash runs DeckGuard.PowerArgs (--key shutdown|sleep|lock ... --confirmed)' ($dash -match 'StartIrdeck\(IRDeck\.DeckGuard\.PowerArgs\(dc\)\)' -and $dg -match '"--key " \+ \(c == "lock"')
   Check 'FRIENDS GET OUT and MY DRIVE GET OUT / RESET CAR / START carry a key id' ($dash -match 'case "getout": args = "--key friends-getout getout"' -and $mdd -match 'fast\.Add\("--key mydrive-getout getout"' -and $mdd -match 'fast\.Add\("--key mydrive-tow tow"' -and $mdd -match 'slow\.Add\("--key mydrive-start mydrive start')
   Check 'irdeck takes --key <id> before the verb: KeyId set, the key-copy flag stays off (a keys.map copy still cannot end the PC)' ($ir -match 'else if \(a\.Length >= 3 && a\[0\] == "--key"\)' -and $ir -match 'KeyId = kid; tag = "\[" \+ kid \+ "\] "' -and $ir -match 'if \(ends && \(KeyFromMap \|\| Array\.IndexOf\(a, "--confirmed"\) < 0\)\)')
@@ -178,7 +178,7 @@ try {
   }
   $words += @([regex]::Matches((Body $td 'static string AiStopWords('), 'return "([^"]+)"') | ForEach-Object { $_.Groups[1].Value })
   foreach ($t in @($dash, $ail)) { $words += @([regex]::Matches($t, 'KeyMsg\.Set\([^,]+, "([^"]+)"') | ForEach-Object { $_.Groups[1].Value }) }
-  $ok = @('PC', 'AC', 'AI', 'MB', 'GB', 'KB', 'OK', 'UI', 'TV', 'FFB', 'SDK', 'IR', 'NEXT', 'L', 'CAR STOPPING')   # not keys: units and short names; S2: RESTART's CAR STOPPING is a state, like RESTARTING and GETTING IN
+  $ok = @('PC', 'AC', 'AI', 'MB', 'GB', 'KB', 'OK', 'UI', 'TV', 'FFB', 'SDK', 'IR', 'NEXT', 'L', 'CAR STOPPING', 'IRACING APP PAUSED')   # not keys: units and short names; S2: RESTART's CAR STOPPING is a state, like RESTARTING and GETTING IN; W9-A: IRACING APP PAUSED is the app's state (AiStopWords)
   $bad = @()
   foreach ($w in $words) {
     foreach ($x in [regex]::Matches($w, '\b[A-Z][A-Z0-9]+(?: [A-Z][A-Z0-9]+)*\b')) {

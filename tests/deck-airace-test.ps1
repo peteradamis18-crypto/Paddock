@@ -235,6 +235,43 @@ try {
   $k = Invoke-DeckJs $page "(() => { MyDrive.fail = null; MyDrive.m = Object.assign({}, MyDrive.m, { phase: '', msg: '', run: { phase: 'skipping', msg: 'SKIPPING 1/2', at: Date.now() - 1000 } }); MyDrive.keyIcon(true); const a = { shown: MyDrive.keyShown, same: __sd.images['k-mydrive'] === KEYART.keyPng(Object.assign({}, MyDrive.openerSpec('k-mydrive'), { note: 'SKIPPING', noteColor: 'soft' }, { role: 'grey' })) }; MyDrive.m = Object.assign({}, MyDrive.m, { run: { phase: 'done', msg: '', at: Date.now() } }); MyDrive.keyIcon(false); a.after = MyDrive.keyShown; return a; })()"
   Check "MAIN's AI RACE key while START runs: grey with the step under its icon ($($k.shown)), plain again when done ($($k.after))" ($k.shown -eq 'sSKIPPING' -and $k.same -eq $true -and $k.after -eq 'ok') ($k | ConvertTo-Json -Compress)
 
+  Section '6d. W9-C: AGAIN reaches the deck - START reads AGAIN over the short track under HOME''s rule (irdash /mydrive again.ok)'
+  Fx '/mydrive' "m.run = null; m.phase = ''; m.msg = ''; m.aiStatus = ''; m.again = { ok: true, car: 'Toyota GR86 Cup', track: 'Lime Rock Park', trackShort: 'Lime Rock', at: Date.now() - 3600000 }" 300
+  Deaf; Js "MyDrive.local = {}; MyDrive.fail = null; MyDrive.failSkip = null; __sd.pressOpener('mydrive')" 1500
+  $ag = Reg 4 1
+  Check "again.ok true: the key reads AGAIN over LIME ROCK, gold like START, 3 x 2 keys, and it runs airace again ($($ag.t) / $($ag.s), $($ag.st))" ($ag.t -eq 'AGAIN' -and $ag.s -eq 'LIME ROCK' -and $ag.st -eq 'primary' -and $ag.a -eq 'aiagain' -and $ag.w -eq 3 -and $ag.h -eq 2)
+  Check 'AGAIN is still the screen''s only gold key, and PRACTICE (4,3) is unchanged' ((Invoke-DeckJs $page "MyDrive.regions.filter(r => r.style === 'primary').length") -eq 1 -and (Reg 4 3).t -eq 'PRACTICE')
+  $null = Sheet 'again'
+  Copy-Item (Join-Path $shots 'airace-again.png') (Join-Path $shots 'deck-airace-again.png') -Force
+  ClearApis; Press 4 1 300; Press 4 1 400
+  $ap = @(Apis | Where-Object { $_ -match 'c=airace' })
+  Check 'a press sends airace again through irdash once (a doubled press is still one), and no ailevel start' ($ap.Count -eq 1 -and $ap[0] -match 'c=airace&a=again' -and @(Apis | Where-Object { $_ -match 'ailevel&a=start|c=mdstart' }).Count -eq 0) ((Apis) -join ' ')
+  Start-Sleep -Milliseconds 900
+  Check 'the deck went back to MAIN after the press, as it does for START' ((Cur) -eq 'main')
+  # a run is on: grey with the step word as today, not pressable
+  Fx '/mydrive' "m.run = { phase: 'loading', msg: '', at: Date.now() - 1000 }" 300
+  Deaf; Js "MyDrive.local = {}; __sd.pressOpener('mydrive')" 1500
+  $ag = Reg 4 1
+  Check "while a run is on the key is START over LOADING in grey, not pressable, even with again.ok ($($ag.t) / $($ag.s), $($ag.st))" ($ag.t -eq 'START' -and $ag.s -eq 'LOADING' -and $ag.st -eq 'grey' -and -not $ag.a)
+  # a failed run: FAILED in amber stays (a press tries START's way again)
+  Fx '/mydrive' "m.run = null; m.phase = 'failed'; m.aiStatus = 'UI CHANGED'; m.msg = 'AI race stopped: Summary did not show the chosen car and track'" 300
+  Js "MyDrive.failSkip = null; MyDrive.fail = null; MyDrive.relayout()" 900
+  Check 'a failed run beats AGAIN: FAILED over SUMMARY, amber, a press tries again' ((Reg 4 1).t -eq 'FAILED' -and (Reg 4 1).st -eq 'amber' -and (Reg 4 1).a -eq 'aistart')
+  # again.ok false (or an older irdash with no field): today's START
+  Fx '/mydrive' "m.phase = ''; m.aiStatus = ''; m.msg = ''; m.again = { ok: false, car: '', track: '', trackShort: '', at: 0 }" 1600
+  Js "MyDrive.fail = null; MyDrive.failSkip = null; MyDrive.relayout()" 900
+  $st0 = Reg 4 1
+  Check "again.ok false: START over AI RACE, gold, aistart, as before ($($st0.t) / $($st0.s))" ($st0.t -eq 'START' -and $st0.s -eq 'AI RACE' -and $st0.st -eq 'primary' -and $st0.a -eq 'aistart')
+  $null = Sheet 'again-off'
+  Fx '/mydrive' "delete m.again" 1600
+  Js "MyDrive.relayout()" 900
+  Check 'no again field (an older irdash): START as before' ((Reg 4 1).t -eq 'START' -and (Reg 4 1).a -eq 'aistart')
+  Fx '/mydrive' "m.again = { ok: true, car: 'x', track: 'Road Atlanta', trackShort: 'Road Atlanta', at: 1 }" 1600
+  Js "MyDrive.relayout()" 900
+  Check 'a longer track name is cut to fit the key (one line, upper case)' ((Reg 4 1).s -eq 'ROAD ATLANTA')
+  Fx '/mydrive' "delete m.again" 1600
+  Press 7 3 700
+
   Section '7. irdash not answering'
   Js "__sd.cfg.fakeFetch = false; window.fetch = (u, o) => new Promise((res, rej) => { if (o && o.signal) o.signal.addEventListener('abort', () => rej(new Error('aborted'))); })" 100
   Deaf; Js "__sd.pressOpener('mydrive')" 3500
