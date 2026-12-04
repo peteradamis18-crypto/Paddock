@@ -46,6 +46,8 @@
     v.LapDeltaToSessionBestLap_OK = lp.delta == null ? 0 : 1;
     v.LapDeltaToBestLap = v.LapDeltaToSessionBestLap; v.LapDeltaToBestLap_OK = v.LapDeltaToSessionBestLap_OK;
     v.PlayerCarMyIncidentCount = r.inc ? r.inc.n : 0; v.SessionLapsRemainEx = r.toGo || 0;
+    // card R9: the tow counts down on the stream (o.noTow: an irdash before R9, no such channel)
+    if (!o.noTow) v.PlayerCarTowTime = r.towS > 0 ? Math.max(0, r.towS - t) : 0;
     v.SessionTimeRemain = o.timeRemain != null ? o.timeRemain : 604800; v.SessionNum = o.sessNum != null ? o.sessNum : 2; v.IsReplayPlaying = 0; v.DisplayUnits = 1; v.EngineWarnings = 0;
     return v;
   };

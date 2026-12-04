@@ -107,11 +107,11 @@ try {
   $bOk = $true; $bad = ''
   for ($i = 0; $i -lt 19; $i++) {
     $b = $g.board[$i]; $c = $cars[$i]
-    $gp = $(if ($b.cp -eq 1) { 'LAP ' + ([int]$g.lapNum - 1) } elseif ($b.down -ge 1) { '+' + $b.down + 'L' } else { G $b.gap })
+    $gp = $(if ($b.cp -eq 1) { 'LAP ' + [int]$g.lapNum } elseif ($b.down -ge 1) { '+' + $b.down + 'L' } else { G $b.gap })
     $iv = $(if ($b.cp -eq 1) { $dash } elseif ($i -gt 0 -and $b.down -gt $g.board[$i - 1].down) { '+' + ($b.down - $g.board[$i - 1].down) + 'L' } else { G $b.int })
     if ($c.p -ne [string]$b.cp -or $c.pl -ne ('#' + $b.num) -or $c.nm -ne $b.name -or $c.lt -ne (T $b.last) -or $c.gp -ne $gp -or $c.iv -ne $iv) { $bOk = $false; $bad += "[$i $($c.p) $($c.pl) $($c.nm) $($c.lt) $($c.gp) $($c.iv) want $gp $iv] " }
   }
-  ok "3. E: the columns P, number, name, LAST, GAP to the class leader (+12.407 / +1L; the leader his laps done, LAP 30, R8 item 4), INT to the car ahead, from irdash's board" $bOk $bad
+  ok "3. E: the columns P, number, name, LAST, GAP to the class leader (+12.407 / +1L; the leader the lap he is on, LAP 31 under the strip's LAP 31, R8 item 4 and R9 item 3), INT to the car ahead, from irdash's board" $bOk $bad
   $pu = @($cars | Where-Object { $_.ltColor -eq $l.tok.purple }); $fast = @($g.board | Where-Object { $_.fast })[0]
   ok "3. E: purple on the class fastest lap only (#$($fast.num) $($fast.last)) ($(($pu | ForEach-Object { $_.pl }) -join ' '))" ($pu.Count -eq 1 -and $pu[0].pl -eq ('#' + $fast.num))
   $grWant = @($g.board | Where-Object { -not $_.fast -and $_.last -eq $_.best } | ForEach-Object { '#' + $_.num }) | Sort-Object
@@ -272,7 +272,7 @@ try {
   $l = Show 'unknown'; Common 'unknown' $l
   ok "3. positions not posted: the strip's P comes from irdash's distance order ($($l.A.pos))" ($l.A.pos -eq 'P7')
   $cars = @($l.rows | Where-Object { $_.cls -notmatch 'head' })
-  ok "3. positions not posted: every row numbered 1-19, gaps the dash ($((@($cars | ForEach-Object { $_.p })) -join ' '))" ((@($cars | ForEach-Object { $_.p }) -join ',') -eq ((1..19) -join ',') -and @($cars | Where-Object { $_.gp -ne $dash }).Count -eq 0)
+  ok "3. positions not posted: every row numbered 1-19, gaps the dash, the leader's cell his lap as the strip counts it (R9 item 3: $($cars[0].gp) under $($l.A.lap)) ($((@($cars | ForEach-Object { $_.p })) -join ' '))" ((@($cars | ForEach-Object { $_.p }) -join ',') -eq ((1..19) -join ',') -and $cars[0].gp -eq 'LAP 1' -and $l.A.lap -match '^LAP 1/' -and @($cars | Select-Object -Skip 1 | Where-Object { $_.gp -ne $dash }).Count -eq 0)
   ok "3. positions not posted: the relative still has live gaps from the track ($($l.B[2].gp))" ($l.B[2].gp -match "^$M\d\.\d{3}$" -and $l.B[3].p -eq 'P7')
   ok "3. no lap yet: LAST, BEST, the delta and every sector the dash" ($l.D.last -eq $dash -and $l.D.best -eq $dash -and $l.D.num -eq $dash -and @($l.D.sec | Where-Object { $_.v -ne $dash }).Count -eq 0)
   Shot 'unknown'
@@ -391,10 +391,13 @@ try {
     if (ox > 0 && oy > 0) hid += ox * oy; } return a.plain ? 1 : 1 - hid / (a.faceW * a.faceH); });
   window.__mapM = M;
   return JSON.stringify({ n: d.length, plain: d.filter(x => x.plain).map(x => x.num), plainR: d.filter(x => x.plain).map(x => x.rank), top: d.filter(x => !x.plain && [2, 3, 4].includes(x.id)).length,
-    least: Math.min.apply(null, shows.filter((v, i) => !d[i].plain)), plainW: d.filter(x => x.plain).map(x => Math.round(x.faceW)) });
+    least: Math.min.apply(null, shows.filter((v, i) => !d[i].plain)), plainW: d.filter(x => x.plain).map(x => Math.round(x.faceW)),
+    badW: d.filter(x => x.plain && Math.round(x.faceW) !== (x.why === 'far' ? 10 : 14)).map(x => x.num), far: d.filter(x => x.why === 'far').map(x => x.num) });
 })()
 '@) | ConvertFrom-Json
-  ok "R4 3. a pack of 15 round him: the plates that cannot show 85 % of their face become plain dots (no number), 14 px ($($rk.plain.Count) plain: $($rk.plain -join ' '), $($rk.plainW -join ' ') px)" ($rk.n -eq 16 -and $rk.plain.Count -ge 1 -and @($rk.plainW | Where-Object { $_ -ne 14 }).Count -eq 0)
+  # card R9 (findings-pass-4 item 13): one class, so the cars more than 3 places from him (P14-P23) are 10 px far dots; the rest of the
+  # demoted ones 14 px
+  ok "R4 3. a pack of 15 round him: the plates that cannot show 85 % of their face become plain dots (no number), 14 px; R9: P14-P23 10 px far dots ($($rk.plain.Count) plain: $($rk.plain -join ' '), $($rk.plainW -join ' ') px)" ($rk.n -eq 16 -and $rk.plain.Count -ge 1 -and $rk.badW.Count -eq 0 -and (@($rk.far | Sort-Object { [int]$_ }) -join ',') -eq ((14..23) -join ','))
   ok "R4 3. Peter and the cars either side of him keep their numbers; demoted ones rank after them ($($rk.top) of 3 numbered, demoted ranks $($rk.plainR -join ','))" ($rk.top -eq 3 -and @($rk.plainR | Where-Object { $_ -lt 2 }).Count -eq 0)
   ok "R4 3. every numbered plate shows at least 85 % of its face (least $([math]::Round($rk.least * 100)) %)" ($rk.least -ge 0.85 - 1e-6)
   Cdp-Shot (Join-Path $shots 'race-r4-pack.png'); ok 'picture tests\shots\rework\race-r4-pack.png' $true
@@ -429,15 +432,16 @@ try {
 
   # ------------------------------------------------------------------ card R6: phases, penalties, marks, strip pairs, the new fixtures
   Section 'R6. phases (grid, formation, lap 1, final lap, finished), penalties, the marks, the 3-car and 60-car fields'
-  $pen = "(() => { const e = document.getElementById('aPen'), m = document.getElementById('aLim'), cs = getComputedStyle(e); return { t: e.textContent, vis: !e.hidden && cs.display !== 'none', bg: cs.backgroundColor, c: cs.color, h: Math.round(e.getBoundingClientRect().height), fs: parseFloat(cs.fontSize), mh: parseFloat(getComputedStyle(m).height), fuelHidden: document.getElementById('aFuel').hidden }; })()"
+  $pen = "(() => { const e = document.getElementById('aPen'), m = document.getElementById('aLim'), cs = getComputedStyle(e); return { t: e.textContent, vis: !e.hidden && cs.display !== 'none', bg: cs.backgroundColor, c: cs.color, h: Math.round(e.getBoundingClientRect().height), w: Math.round(e.getBoundingClientRect().width), fw: cs.fontWeight, top: Math.round(e.getBoundingClientRect().top), bottom: Math.round(e.getBoundingClientRect().bottom), lapHidden: document.getElementById('aLap').hidden || getComputedStyle(document.getElementById('aLap')).display === 'none', lapX: Math.round(document.getElementById('aLap').getBoundingClientRect().left), x: Math.round(e.getBoundingClientRect().left), fs: parseFloat(cs.fontSize), mh: parseFloat(getComputedStyle(m).height), fuelHidden: document.getElementById('aFuel').hidden }; })()"
   $edit = { param($js) $null = Cdp-Eval "(() => { const r = JSON.parse(JSON.stringify(data.state.race)); $js; __push({ race: r }); return 1; })()"; Start-Sleep -Milliseconds 700; Cdp-Json '__look()' }
   $cars = { param($l) @($l.rows | Where-Object { $_.cls -match '^row' -and $_.cls -notmatch 'head|gap|ghost|empty' }) }
   # the grid and the parade (I3, N3)
   $l = Show 'grid' 'session-single' '{ timeRemain: 42 }'; Common 'grid' $l
   $gc = & $cars $l
   ok "R6 I3/N3 grid: the strip says GRID and GREEN 0:42 from the session clock, the position from the distance order ($($l.A.pos) $($l.A.of) | $($l.A.lap))" ($l.A.lap -eq 'GRID GREEN 0:42' -and $l.A.pos -eq 'P7' -and $l.A.of -eq '/19')
-  ok "R6 I3 grid: no gaps in the standings (every GAP and INT the dash), the relative's distances grey, no lap clock ($(@($gc | Where-Object { $_.gp -ne $dash -or $_.iv -ne $dash }).Count) rows with a gap; rel $($l.B[0].gp) $($l.B[0].gpColor); clock $($l.D.clk))" `
-    (@($gc | Where-Object { $_.gp -ne $dash -or $_.iv -ne $dash }).Count -eq 0 -and $gc.Count -eq 19 -and $l.B[0].gpColor -eq $l.tok.ink3 -and $l.raceCls -match 'ph-grid' -and $l.D.clk -eq '')
+  # card R9 (findings-pass-4 item 14): the relative's gap slot holds each car's QUAL time there (R8 11 below)
+  ok "R6 I3 grid: no gaps in the standings (every GAP and INT the dash), no distances in the relative (R9: QUAL times), no lap clock ($(@($gc | Where-Object { $_.gp -ne $dash -or $_.iv -ne $dash }).Count) rows with a gap; rel $($l.B[0].gp) $($l.B[0].gpColor); clock $($l.D.clk))" `
+    (@($gc | Where-Object { $_.gp -ne $dash -or $_.iv -ne $dash }).Count -eq 0 -and $gc.Count -eq 19 -and @($l.B | Where-Object { -not $_.hidden -and $_.gp -match "^[+$M]\d+\.\d{3}$" }).Count -eq 0 -and $l.raceCls -match 'ph-grid' -and $l.D.clk -eq '')
   Shot 'r6-grid'
   $l = Show 'grid' 'session-single' '{}'
   ok "R6 N3 grid with no usable session clock (iRacing's unlimited): GRID alone ($($l.A.lap))" ($l.A.lap -eq 'GRID')
@@ -492,7 +496,7 @@ try {
   $gOk = $true; $gCol = $true
   foreach ($b in $fz.board) { $c = @($fc | Where-Object { $_.pl -eq ('#' + $b.num) })[0]; $d = [int]$b.g - [int]$b.cp; $w = $(if ($d -gt 0) { [string][char]0x25B2 + $d } elseif ($d -lt 0) { [string][char]0x25BC + (-$d) } else { '=' }); if (-not $c -or $c.iv -ne $w) { $gOk = $false }
     $wc = $(if ($d -gt 0) { $l.tok.gain } elseif ($d -lt 0) { $l.tok.loss } else { $l.tok.ink3 }); if ($c -and $c.ivColor -ne $wc) { $gCol = $false } }
-  ok "R6 I3 finished: the standings' last column is the places won from the grid (header $($head.iv); $(($fc | Select-Object -First 5 | ForEach-Object { $_.p + ':' + $_.iv }) -join ' '))" ($head.iv -eq 'Grid' -and $gOk)
+  ok "R6 I3 finished: the standings' last column is the places won from the grid (header $($head.iv); $(($fc | Select-Object -First 5 | ForEach-Object { $_.p + ':' + $_.iv }) -join ' '))" ($head.iv -eq '+/-' -and $gOk)      # R9 (item 14): +/- over the arrows, not GRID
   ok "R7 item 21: the GRID column in result colours: ▲ --gain, ▼ --loss, = --ink-3 ($(($fc | Select-Object -First 4 | ForEach-Object { $_.iv + ' ' + $_.ivColor }) -join ' | '))" $gCol
   Shot 'r6-finished'
   $before = ($fc | ForEach-Object { $_.p + $_.nm + $_.gp + $_.ch }) -join ','
@@ -505,8 +509,13 @@ try {
   $l = & $edit "r.phase = 'green'; r.lapNum = 30"
   ok "R6 back to racing (a new session): the delta panel and INT return ($($l.D.ref) | $(@($l.rows | Where-Object { $_.cls -match '\bhead\b' })[0].iv))" ($l.D.ref -ne 'Gap to winner' -and @($l.rows | Where-Object { $_.cls -match '\bhead\b' })[0].iv -eq 'Int')
   # penalties (I2): set, cleared, each kind, and the older irdash
+  $lapX = (Cdp-Json $pen).lapX      # where the lap counter sits on a clean green (Show 'black' replaces the page)
   $l = Show 'black'; Common 'black' $l; $p = Cdp-Json $pen
-  ok "R6 I2 his black flag: BLACK · PIT filled red, black letters, in the alert slot at the limiter's size ($($p.t), $($p.bg), $($p.h) px)" ($p.vis -and $p.t -eq ('BLACK ' + [char]0xB7 + ' PIT') -and $p.bg -eq $l.tok.chips.DC -and $p.c -eq $l.tok.chipInk -and $p.h -eq 40 -and $p.fs -ge 24)
+  ok "R6 I2 his black flag: BLACK · PIT filled red, black letters ($($p.t), $($p.bg))" ($p.vis -and $p.t -eq ('BLACK ' + [char]0xB7 + ' PIT') -and $p.bg -eq $l.tok.chips.DC -and $p.c -eq $l.tok.chipInk)
+  # card R9 (findings-pass-4 item 5, ergonomics.md 8 and 9): an alarm: at least 320 x 72 px, 40 px weight 700, inside the strip, and in the
+  # lap counter's place (the counter hidden while it shows: one alert in one fixed place)
+  ok "R9 5. the penalty chip is alarm size: $($p.w) x $($p.h) px (320 x 72 at least), $($p.fs) px weight $($p.fw), inside the strip ($($p.top)-$($p.bottom))" ($p.w -ge 320 -and $p.h -eq 72 -and $p.fs -eq 40 -and [int]$p.fw -eq 700 -and $p.top -ge 24 -and $p.bottom -le 120)
+  ok "R9 5. while it shows the lap counter is gone and the chip sits where it was (counter hidden $($p.lapHidden), chip at x $($p.x), the counter at $lapX on green)" ($p.lapHidden -and [math]::Abs($p.x - $lapX) -le 40)
   Shot 'r6-black'
   Start-Sleep -Milliseconds 2500; $p = Cdp-Json $pen
   ok "R6 I2 the chip stays (3 s later, no 2 s flash) ($($p.t))" ($p.vis -and $p.t -eq ('BLACK ' + [char]0xB7 + ' PIT'))
@@ -515,7 +524,7 @@ try {
   $null = & $edit "r.pen = 'dq'"; $p = Cdp-Json $pen
   ok "R6 I2 disqualified: DQ filled red ($($p.t), $($p.bg))" ($p.vis -and $p.t -eq 'DQ' -and $p.bg -eq $l.tok.chips.DC)
   $null = & $edit "r.pen = null; r.flags.raw = 268697604"; $p = Cdp-Json $pen
-  ok "R6 I2 iRacing clears the flag: the chip goes ($($p.vis))" (-not $p.vis)
+  ok "R6 I2 iRacing clears the flag: the chip goes, the lap counter is back (R9) ($($p.vis), counter hidden $($p.lapHidden))" (-not $p.vis -and -not $p.lapHidden)
   $null = & $edit "delete r.pen; r.flags.raw = 268697604 | 0x10000"; $p = Cdp-Json $pen
   ok "R6 I2 an irdash without pen: his SessionFlags in flags.raw still give BLACK · PIT ($($p.t))" ($p.vis -and $p.t -eq ('BLACK ' + [char]0xB7 + ' PIT'))
   $null = & $edit "delete r.pen; r.flags.raw = 268697604"; $p = Cdp-Json $pen
@@ -575,7 +584,14 @@ try {
   $l = Show 'formation' 'session-single' '{ timeRemain: 95 }'; $d = Cdp-Json $drawn
   ok "R7 items 6c/13 formation: three numbers, BEST HERE ($(@($d | Where-Object { -not $_.plain }).Count), $($l.D.ref) $($l.D.num))" (@($d | Where-Object { -not $_.plain }).Count -eq 3 -and $l.D.ref -eq 'Best here')
   $l = Show 'green'; $d = Cdp-Json $drawn
-  ok "R7 item 6: in a race every car of his class keeps a number unless the overlap rule demotes it ($(@($d | Where-Object { $_.plain -and $_.why -ne 'overlap' }).Count) demoted otherwise)" (@($d | Where-Object { $_.plain -and $_.why -ne 'overlap' }).Count -eq 0)
+  # card R9 (findings-pass-4 item 13): one class: numbers only on YOU (P4), the cars either side, within 3 places and the leader; the
+  # rest 10 px far dots; the overlap rule may still demote one of the numbered ones (14 px)
+  $num = @($d | Where-Object { -not $_.plain }); $wrongN = @($num | Where-Object { -not ($_.me -or $_.near -or [int]$_.num -eq 1 -or [math]::Abs([int]$_.num - 4) -le 3) })
+  $far = @($d | Where-Object { $_.why -eq 'far' }); $wrongF = @($far | Where-Object { $_.near -or [int]$_.num -eq 1 -or [math]::Abs([int]$_.num - 4) -le 3 -or $_.w -ne 10 })
+  ok "R9 13. green, one class: numbers on $(($num | ForEach-Object { $_.num }) -join ' ') (him, either side, within 3 places, the leader), $($far.Count) far 10 px dots, the rest overlap ($(@($d | Where-Object { $_.plain -and $_.why -ne 'far' -and $_.why -ne 'overlap' }).Count) other)" `
+    ($wrongN.Count -eq 0 -and $wrongF.Count -eq 0 -and $far.Count -ge 9 -and @($d | Where-Object { $_.plain -and $_.why -ne 'far' -and $_.why -ne 'overlap' }).Count -eq 0 -and @($num | Where-Object { $_.me }).Count -eq 1)
+  $tight = @(); for ($i = 0; $i -lt $num.Count; $i++) { for ($j = $i + 1; $j -lt $num.Count; $j++) { if ([math]::Sqrt([math]::Pow($num[$i].x - $num[$j].x, 2) + [math]::Pow($num[$i].y - $num[$j].y, 2)) -lt 36) { $tight += $num[$i].num + '/' + $num[$j].num } } }
+  ok "R9 13. green: no two numbered discs closer than 36 px ($($tight -join ' '))" ($tight.Count -eq 0)
   # N5: TO BEAT in practice
   $l = Show 'practice' 'session-single' '{ sessNum: 0, timeRemain: 1214.5 }'; $pf = Fx 'race-practice'
   $meP = @($pf.board | Where-Object { $_.me })[0]; $tgt = @($pf.board | Where-Object { $_.cp -eq $meP.cp - 1 })[0]
@@ -621,7 +637,7 @@ try {
   $stCol = Cdp-Eval "(() => { const e = document.querySelector('#eRows .ch.stop'); const s = e ? getComputedStyle(e) : null; return s ? s.color + '|' + s.backgroundColor + '|' + s.fontSize + '|' + s.fontWeight : ''; })()"
   ok "R7 N11 + R8 4. in a 52-lap race each car's last stop beside its chip, PIT n, plain grey 20 px 600 ($(($stp | ForEach-Object { $_.pl + ' ' + $_.ch }) -join ', '); $stCol)" (((@($stp | ForEach-Object { $_.pl + ' ' + $_.ch }) | Sort-Object) -join ',') -eq ($wantS -join ',') -and $stCol -eq ($l.tok.ink3 + '|rgba(0, 0, 0, 0)|20px|600'))
   $lead = (& $cars $l)[0]
-  ok "R8 4. the leader's GAP cell reads LAP $([int]$pc.lapNum - 1) (never L18 beside L14) ($($lead.gp)); no L-number left in the standings" ($lead.gp -eq ('LAP ' + ([int]$pc.lapNum - 1)) -and @($l.rows | Where-Object { $_.ch -match '^L\d+$' -or $_.gp -match '^L\d+$' }).Count -eq 0)
+  ok "R8 4. the leader's GAP cell reads LAP $([int]$pc.lapNum), the strip's lap (R9 item 3) (never L18 beside L14) ($($lead.gp)); no L-number left in the standings" ($lead.gp -eq ('LAP ' + [int]$pc.lapNum) -and @($l.rows | Where-Object { $_.ch -match '^L\d+$' -or $_.gp -match '^L\d+$' }).Count -eq 0)
   Shot 'r7-pitcall'
   $l = & $edit "r.board[2].chip = 'PIT'"
   ok "R7 N11: a car in the pits shows PIT, not its last stop ($(@($l.rows | Where-Object { $_.p -eq '3' })[0].ch))" (@($l.rows | Where-Object { $_.p -eq '3' })[0].ch -eq 'PIT')
@@ -661,12 +677,18 @@ try {
   $qBad = @(); for ($i = 0; $i -lt $gc.Count; $i++) { $b = @($gf.board)[$i]; $want = $(if ($null -ne $b.q) { T $b.q } else { $dash }); if ($gc[$i].lt -ne $want) { $qBad += "$($gc[$i].p):$($gc[$i].lt)/$want" } }
   ok "R8 11. grid: the standings' LAST column is QUAL, each car's qualifying time from irdash's q, the dash when it has none ($($gh.lt): $(($gc | Select-Object -First 4 | ForEach-Object { $_.lt }) -join ' ') ...)" ($gh.lt -eq 'Qual' -and $qBad.Count -eq 0 -and @($gc | Where-Object { $_.lt -eq $dash }).Count -eq 1) ($qBad -join ' ')
   ok "R8 11. grid: QUAL times plain ink (no purple or green before a lap is run) ($(@($gc | Where-Object { $_.lt -ne $dash -and $_.ltColor -ne $l.tok.ink }).Count) coloured)" (@($gc | Where-Object { $_.lt -ne $dash -and $_.ltColor -ne $l.tok.ink }).Count -eq 0)
-  $rg = @($l.B | Where-Object { -not $_.hidden })
-  ok "R8 11. grid: every relative gap is the grey dash ($(($rg | ForEach-Object { $_.gp }) -join ' '))" (@($rg | Where-Object { $_.gp -ne $dash -or $_.gpColor -ne $l.tok.ink3 }).Count -eq 0 -and $rg.Count -eq 7)
+  # card R9 (findings-pass-4 item 14): the relative's gap slot holds each car's QUAL time (irdash's board q), 28 px ink like a lap time;
+  # YOU the grey dash; a car with no q the dash
+  $rg = @($l.B | Where-Object { -not $_.hidden }); $byIdx = @{}; foreach ($b in $gf.board) { $byIdx[[int]$b.idx] = $b }
+  $rBad = @(); for ($i = 0; $i -lt $rg.Count; $i++) { $x = @($gf.rel)[$i]; $q = $byIdx[[int]$x.idx].q; $want = $(if ($x.me -or $null -eq $q) { $dash } else { T $q })
+    $wantC = $(if ($want -eq $dash) { $l.tok.ink3 } else { $l.tok.ink }); if ($rg[$i].gp -ne $want -or $rg[$i].gpColor -ne $wantC) { $rBad += "$($rg[$i].p):$($rg[$i].gp)/$want" } }
+  ok "R9 14. grid: the relative shows each car's QUAL time where the gap was, ink; YOU the grey dash ($(($rg | ForEach-Object { $_.gp }) -join ' '))" ($rBad.Count -eq 0 -and $rg.Count -eq 7) ($rBad -join ' ')
+  $qfs = Cdp-Eval "(() => { const e = [].filter.call(document.querySelectorAll('#bRows .gp.q'), x => x.offsetParent)[0]; return e ? parseFloat(getComputedStyle(e).fontSize) : 0; })()"
+  ok "R9 14. grid: the QUAL time is set as a lap time, 28 px ($qfs px)" ([double]$qfs -eq 28)
   $l = Show 'formation' 'session-single' '{ timeRemain: 95 }'; $fh = @($l.rows | Where-Object { $_.cls -match '\bhead\b' })[0]
-  ok "R8 11. formation: QUAL and the dashes too ($($fh.lt); rel $(@($l.B | Where-Object { -not $_.hidden -and $_.gp -ne $dash }).Count) gaps)" ($fh.lt -eq 'Qual' -and @($l.B | Where-Object { -not $_.hidden -and $_.gp -ne $dash }).Count -eq 0)
+  ok "R8 11 + R9 14. formation: QUAL in the standings, QUAL times in the relative ($($fh.lt); rel $(@($l.B | Where-Object { -not $_.hidden -and $_.gp -match '^\d:\d\d\.\d{3}$' }).Count) times)" ($fh.lt -eq 'Qual' -and @($l.B | Where-Object { -not $_.hidden -and $_.gp -match '^\d:\d\d\.\d{3}$' }).Count -ge 5)
   $l = & $edit "r.board.forEach(b => delete b.q)"
-  ok "R8 11. an irdash without q: QUAL still, the dash (no best lap yet) ($(((& $cars $l) | Select-Object -First 2 | ForEach-Object { $_.lt }) -join ' '))" (@((& $cars $l) | Where-Object { $_.lt -ne $dash }).Count -eq 0)
+  ok "R8 11. an irdash without q: QUAL still, the dash (no best lap yet) ($(((& $cars $l) | Select-Object -First 2 | ForEach-Object { $_.lt }) -join ' ')); R9: the relative the dashes ($(@($l.B | Where-Object { -not $_.hidden -and $_.gp -ne $dash }).Count) not)" (@((& $cars $l) | Where-Object { $_.lt -ne $dash }).Count -eq 0 -and @($l.B | Where-Object { -not $_.hidden -and $_.gp -ne $dash }).Count -eq 0)
   $l = Show 'lap1'
   ok "R8 11. once green: LAST again ($(@($l.rows | Where-Object { $_.cls -match '\bhead\b' })[0].lt))" (@($l.rows | Where-Object { $_.cls -match '\bhead\b' })[0].lt -eq 'Last')
   # item 15: the class plate in capitals; a white class: the plain plate (--raise, ink digits) in the strip, the relative and the standings
@@ -686,6 +708,47 @@ try {
   ok "R8 15. an irdash without prev: nothing under a crossed sector, never ±0.000 ($($l.D.sec[0].last)|$($l.D.sec[1].last))" ($l.D.sec[0].last -eq '' -and $l.D.sec[1].last -eq '' -and $l.texts -notmatch [regex]::Escape([string][char]0xB1 + '0.000'))
   $l = Show 'practice' 'session-single' '{ sessNum: 0, timeRemain: 1214.5 }'; $pf = Fx 'race-practice'
   ok "R8 15. practice with prev: S1 $($l.D.sec[0].last)" ($l.D.sec[0].last -eq (G ($pf.sectors.cur[0] - $pf.sectors.prev[0])))
+
+  # ------------------------------------------------------------------ card R9: the leader's lap, a tow, a retirement
+  Section 'R9. the leader''s lap cell follows the strip in every race fixture; TOW counting down; OUT · LAP 23'
+  # item 3: his class leader's GAP cell reads the strip's lap (LAP 31 under LAP 31/52; FINAL LAP and FINISHED: the race's laps)
+  $sessOf = @{ 'multiclass' = 'session-multi3'; 'pit-rejoin-multi' = 'session-multi'; 'three' = 'session-three'; 'sixty' = 'session-multi4'; 'twelve' = 'session-twelve' }
+  $lapBad = @(); $lapSeen = @()
+  foreach ($fn in ($fx.Keys | Where-Object { $_ -like 'race-*' } | Sort-Object)) {
+    $nm = $fn.Substring(5)
+    if ($nm -match '^(practice|practice-best|qualifying|grid|formation)$') { continue }
+    $s = $(if ($sessOf.ContainsKey($nm)) { $sessOf[$nm] } else { 'session-single' })
+    $f = Fx $fn; $l = Show $nm $s
+    $meB = @($f.board | Where-Object { $_.me })[0]; $ld = @($f.board | Where-Object { [string]$_.cls -eq [string]$meB.cls -and $_.cp -eq 1 })[0]
+    $row = @($l.rows | Where-Object { $_.pl -eq ('#' + $ld.num) })[0]
+    $hdr = $(if ($l.A.lap -match '^(FINAL LAP|FINISHED)$') { [string]$f.laps } elseif ($l.A.lap -match 'LAP (\d+)') { $Matches[1] } else { '?' })
+    $lapSeen += "$nm $($row.gp)/$hdr"
+    if (-not $row -or $row.gp -ne ('LAP ' + $hdr)) { $lapBad += "$nm : cell '$($row.gp)' strip '$($l.A.lap)'" }
+  }
+  ok "R9 3. in every race fixture his class leader's cell equals the strip's lap ($($lapSeen.Count) fixtures: $($lapSeen -join ', '))" ($lapBad.Count -eq 0 -and $lapSeen.Count -ge 20) ($lapBad -join ' | ')
+  # item 12: a tow, TOW 1:12 counting down at 96 px in zone D (the stream's PlayerCarTowTime; the race part's towS without it)
+  $l = Show 'tow-me'; Common 'tow-me' $l; $tw = Fx 'race-tow-me'
+  ok "R9 12. towed: zone D's hero is TOW m:ss at 96 px in the ink, no label, no bar, no sectors ($($l.D.num), $($l.D.numFs) px, label shown $($l.D.refShown), bar $($l.D.bar), $($l.D.sec.Count) sectors)" `
+    ($l.D.num -match '^TOW 1:1\d$' -and $l.D.numFs -eq 96 -and $l.D.numColor -eq $l.tok.ink -and -not $l.D.refShown -and -not $l.D.bar -and @($l.D.sec).Count -eq 0 -and $l.D.last -eq (T $tw.lap.last))
+  $t1 = $l.D.num; Start-Sleep -Milliseconds 2100; $t2 = (Cdp-Json '__look()').D.num
+  ok "R9 12. the tow counts down ($t1 then $t2)" ($t1 -ne $t2 -and $t2 -match '^TOW 1:\d\d$')
+  ok "R9 12. his rows say TOW (the relative and the standings) ($(@($l.B | Where-Object { $_.cls -match '\bme\b' })[0].ch), $(@($l.rows | Where-Object { $_.cls -match '\bme\b' })[0].ch))" (@($l.B | Where-Object { $_.cls -match '\bme\b' })[0].ch -eq 'TOW' -and @($l.rows | Where-Object { $_.cls -match '\bme\b' })[0].ch -eq 'TOW')
+  Shot 'r9-tow-me'
+  $null = Cdp-Eval "__run({ noTow: true }); 1"; Start-Sleep -Milliseconds 700; $l = Cdp-Json '__look()'
+  ok "R9 12. an irdash whose stream has no PlayerCarTowTime: the race part's towS ($($l.D.num))" ($l.D.num -eq 'TOW 1:12')
+  $l = & $edit "r.towS = 0"
+  ok "R9 12. the tow over: the delta panel again ($($l.D.num) $($l.D.ref))" ($l.D.num -notmatch '^TOW' -and $l.D.deltaCls -notmatch '\bgone\b')
+  # a retirement: OUT · LAP 23
+  $l = Show 'out-me'; Common 'out-me' $l
+  ok "R9 12. out of the race: OUT · LAP 23 at 96 px, no label, no bar, no sectors ($($l.D.num), $($l.D.numFs) px)" ($l.D.num -eq ('OUT ' + [char]0xB7 + ' LAP 23') -and $l.D.numFs -eq 96 -and -not $l.D.refShown -and -not $l.D.bar -and @($l.D.sec).Count -eq 0)
+  ok "R9 12. ... his rows say DC, no dot of his on the map ($(@($l.rows | Where-Object { $_.cls -match '\bme\b' })[0].ch), $($l.C.cars) cars, me $($l.C.me))" (@($l.rows | Where-Object { $_.cls -match '\bme\b' })[0].ch -eq 'DC' -and $l.C.cars -eq 18 -and $l.C.me -eq 0)
+  Shot 'r9-out-me'
+  $l = & $edit "r.towS = 30"
+  ok "R9 12. a tow wins over out (the tow first, then out) ($($l.D.num))" ($l.D.num -match '^TOW 0:\d\d$')
+  $l = & $edit "delete r.towS; delete r.out"
+  ok "R9 12. an irdash without towS and out: the old look ($($l.D.num) $($l.D.ref))" ($l.D.num -notmatch '^(TOW|OUT)' -and $l.D.deltaCls -notmatch '\bgone\b')
+  $l = Show 'finished' 'session-single' '{ flags: 1 }'; $l = & $edit "r.out = 40"
+  ok "R9 12. after his flag out means nothing: the gap to the winner stays ($($l.D.num) $($l.D.ref))" ($l.D.ref -eq 'Gap to winner')
 
   # flag flash (caught mid-flash), a flag already out when the screen comes up, no data, feed frozen
   Section '1. flag flash, no data, feed frozen'

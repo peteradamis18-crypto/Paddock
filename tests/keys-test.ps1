@@ -103,7 +103,7 @@ if (Test-Path "$prev\layout.tsv") {
   }
 }
 $main = @($deck | Where-Object { $_.page -eq 'MAIN' }); $more = @($deck | Where-Object { $_.page -eq 'MORE' }); $leave = @($deck | Where-Object { $_.page -eq 'QUIT' })
-Check "MAIN has keys ($($main.Count)), MORE has keys ($($more.Count)) and QUIT has keys ($($leave.Count))" ($main.Count -ge 20 -and $more.Count -ge 5 -and $leave.Count -eq 5)
+Check "MAIN has keys ($($main.Count)), MORE has keys ($($more.Count)) and QUIT has keys ($($leave.Count))" ($main.Count -ge 20 -and $more.Count -ge 3 -and $leave.Count -eq 5)
 Check 'every key sits inside the 8 x 4 grid, one key per cell' (@($deck | Where-Object { $_.col -lt 0 -or $_.col -gt 7 -or $_.row -lt 0 -or $_.row -gt 3 }).Count -eq 0 -and @($deck | Group-Object { $_.page + ':' + $_.col + ',' + $_.row } | Where-Object { $_.Count -gt 1 }).Count -eq 0)
 
 # MAIN is PLAN 4.6's map (W3-4, deck\layout.json; decided by the lead 2026-11-14 under Peter's "build everything"): same cell, same word
@@ -123,7 +123,7 @@ foreach ($pos in $approved.Keys) {
 }
 foreach ($k in $main) { if (-not $approved.Contains("$($k.col),$($k.row)")) { $bad += "$($k.col),$($k.row) '$($k.label)' is not in the approved grid" } }
 Check 'MAIN is PLAN 4.6''s map, cell by cell (D1: SKIP at 3,2 under RACE, CLEAR PIT at 6,2; 7,2 is the spare)' ($bad.Count -eq 0) ($bad -join '; ')
-$moreWant = [ordered]@{ '7,3' = 'EXIT'; '1,0' = 'THANKS'; '3,0' = 'AC COOLER'; '4,0' = 'AC WARMER'; '3,3' = 'LOCK' }   # D1: EXIT at 7,3 like every screen; LOCK off the corner, behind CONFIRM
+$moreWant = [ordered]@{ '7,3' = 'EXIT'; '1,0' = 'THANKS'; '3,3' = 'LOCK' }   # D6: AC COOLER / AC WARMER went (MAIN's AC screen has them)   # D1: EXIT at 7,3 like every screen; LOCK off the corner, behind CONFIRM
 $bad = @()
 foreach ($pos in $moreWant.Keys) {
   $c, $r = $pos.Split(',') | ForEach-Object { [int]$_ }
@@ -132,7 +132,7 @@ foreach ($pos in $moreWant.Keys) {
   if ($k.label -ne $moreWant[$pos]) { $bad += "$pos is '$($k.label)', wanted '$($moreWant[$pos])'" }
 }
 foreach ($k in $more) { if (-not $moreWant.Contains("$($k.col),$($k.row)")) { $bad += "$($k.col),$($k.row) '$($k.label)' is not on the MORE plan" } }
-Check 'MORE is the planned page, cell by cell (EXIT, THANKS, AC COOLER, AC WARMER, LOCK)' ($bad.Count -eq 0) ($bad -join '; ')
+Check 'MORE is the planned page, cell by cell (EXIT, THANKS, LOCK; D6)' ($bad.Count -eq 0) ($bad -join '; ')
 
 # QUIT (was LEAVE): the page before MAIN. Opening it is the check, so the keys that end things are one press here.
 $leaveWant = [ordered]@{ '7,3' = 'EXIT'; '3,1' = 'QUIT TO MENU'; '4,1' = 'QUIT TO MENU'; '3,3' = 'SHUT DOWN'; '5,3' = 'SLEEP' }   # D1: EXIT at 7,3; the PC keys off the corner; D3: one empty key between them
@@ -302,7 +302,7 @@ Check 'AI RACE opens the one AI RACE screen (W3-4: car / track / level / START);
 # DK-2b (Peter): OFFICIAL and CAR TRACK. OFFICIAL runs the `official` command irdeck already has (K-03 builds the on-deck
 # screen later; not PENDING, the command exists). CAR TRACK reuses the MY DRIVE key, whose home screen IS the car/track step
 # (plugin.html MyDrive.open resets to it; there is no deeper step to open), so it changes the car & track AI RACE / TEST DRIVE use.
-Check 'OFFICIAL (DK-2b) runs the official command irdeck has (D5: an add-on key that paints the race countdown; its press runs keys\official.exe through irdash, kept in keys.map)' (@($deck | Where-Object { $_.label -eq 'OFFICIAL' -and $_.kind -eq 'plugin' -and $_.what -eq "$uuidBase.official" }).Count -eq 1 -and (Map-Of 'official') -eq 'official' -and $plug.Contains("sendCmd('/api/do?c=key&a=official')") -and $irSrc -match 'case "official"')
+Check 'OFFICIAL (DK-2b) runs the official command irdeck has (D5: an add-on key that paints the race countdown; its press runs keys\official.exe through irdash, kept in keys.map)' (@($deck | Where-Object { $_.label -eq 'OFFICIAL' -and $_.kind -eq 'plugin' -and $_.what -eq "$uuidBase.official" }).Count -eq 1 -and (Map-Of 'official') -eq 'official' -and $plug.Contains("'/api/do?c=key&a=official'") -and $irSrc -match 'case "official"')
 # 2026-10-18 audit: plain `official` (no arguments, which is what the key sends) printed a usage line and returned 1 = a dead key. It must open the Official page.
 $ofBody = Get-Body (ReadText 'src\official.cs') 'static int CmdOfficial(string[] a)'
 Check 'OFFICIAL with no arguments opens the Official page (CmdNav), it does not just print usage' ($ofBody -match '(?s)a\.Length == 0\)\s*\{.*?CmdNav\(new string\[\] \{ "--button", "Official" \}\)' -and $ofBody -notmatch 'if \(a\.Length == 0\) \{ Log\("official: list')

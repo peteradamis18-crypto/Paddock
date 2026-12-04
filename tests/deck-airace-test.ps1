@@ -64,7 +64,8 @@ try {
   $lo = Reg 1 2; $me = Reg 2 2; $hi = Reg 3 2; $rg = Reg 3 3
   Check 'the AI LEVEL row: LOW / MEDIUM / HIGH, the saved one (LOW) is gold; RANGE under HIGH says OFF' ((Reg 0 2).t -eq 'AI LEVEL' -and $lo.t -eq 'LOW' -and $lo.st -eq 'sel' -and $me.t -eq 'MEDIUM' -and $me.st -eq '' -and $hi.t -eq 'HIGH' -and $hi.a -eq 'ailevel' -and $hi.g -eq 'high' -and $rg.t -eq 'RANGE' -and $rg.s -eq 'OFF' -and $rg.g -eq 'cycle')
   $st = Reg 4 1
-  Check 'START is one big green key, 3 x 2 keys, and it runs AI RACE' ($st.t -eq 'START' -and $st.st -eq 'go' -and $st.w -eq 3 -and $st.h -eq 2 -and $st.a -eq 'aistart')
+  Check 'START is one big gold key (D6: the screen''s one primary, no longer green), 3 x 2 keys, and it runs AI RACE' ($st.t -eq 'START' -and $st.st -eq 'primary' -and $st.w -eq 3 -and $st.h -eq 2 -and $st.a -eq 'aistart')
+  Check 'D6: START is the only gold key and nothing on the AI RACE keys is a green fill' ((Invoke-DeckJs $page "MyDrive.regions.filter(r => r.style === 'primary').length") -eq 1 -and (Invoke-DeckJs $page "MyDrive.regions.filter(r => r.style === 'go' || r.style === 'goBright').length") -eq 0)
   $ex = Reg 7 3
   Check 'EXIT at 7,3, drawn as the red EXIT key of every screen' ($ex.t -eq 'EXIT' -and $ex.a -eq 'exit' -and $ex.k -and (Invoke-DeckJs $page "EXIT_AT.join(',')") -eq '7,3')
   Check 'one EXIT and no other key that leaves (no BACK, no second EXIT)' ((Invoke-DeckJs $page "MyDrive.regions.filter(r => r.act === 'exit' || r.act === 'leave' || r.text === 'BACK').length") -eq 1)
@@ -162,6 +163,28 @@ try {
   Check "every word on a multi-key tile sits inside one key ($($nc.runs) runs looked at)" ($nc.runs -ge 2 -and @($nc.bad).Count -eq 0) (@($nc.bad) -join '; ')
   Press 7 3 700
   Check 'EXIT returns to your own keys' ((Cur) -eq 'main')
+
+  Section '6b. D6: a start irdeck backed out of says FAILED on START for at least 6 s'
+  # irdeck's AiStop writes ai-status.txt (the code) and MdPhase("failed", its words); irdash's /mydrive shows that phase for 20 s
+  $fw = Invoke-DeckJs $page "[aiFailWord('UI CHANGED', 'AI race stopped: Summary did not show the chosen car and track'), aiFailWord('CAR NOT FOUND', 'Car not in the list'), aiFailWord('TRACK NOT FOUND', 'x'), aiFailWord('UPDATE NEEDED', 'iRacing needs an update (1.2 GB)'), aiFailWord('UI CHANGED', 'AI race stopped: the wizard closed'), aiFailWord('', 'The Test Drive did not close'), aiFailWord('UI CHANGED', 'AI race stopped: Single Race is unavailable')]"
+  Check "the reason in two words: $(@($fw) -join ' / ')" ((@($fw) -join '|') -eq 'SUMMARY|NO CAR|NO TRACK|UPDATE|WIZARD CLOSED|TEST DRIVE|SINGLE RACE')
+  Deaf; Js "__sd.pressOpener('mydrive')" 1500
+  Fx '/mydrive' "m.phase = 'failed'; m.aiStatus = 'UI CHANGED'; m.msg = 'AI race stopped: Summary did not show the chosen car and track'" 1600
+  $f = Reg 4 1
+  Check "the AI RACE screen's START reads FAILED over SUMMARY in amber (not silent), still a press to try again ($($f.t) / $($f.s), $($f.st))" ($f.t -eq 'FAILED' -and $f.s -eq 'SUMMARY' -and $f.st -eq 'amber' -and $f.a -eq 'aistart' -and $f.w -eq 3 -and $f.h -eq 2)
+  $null = Sheet 'failed'
+  Fx '/mydrive' "m.phase = ''; m.msg = ''" 1200
+  Check 'irdash dropped the phase 1 s later: FAILED stays (6 s at least from when the deck saw it)' ((Reg 4 1).t -eq 'FAILED')
+  Js "MyDrive.fail.at = Date.now() - 6100; MyDrive.relayout()" 400
+  Check 'after 6 s with no failed phase: START again, gold' ((Reg 4 1).t -eq 'START' -and (Reg 4 1).st -eq 'primary')
+  Fx '/mydrive' "m.phase = 'failed'; m.aiStatus = 'CAR NOT FOUND'; m.msg = 'Car not in the list'" 1200
+  Check 'a new failure while irdash still shows it: FAILED NO CAR for as long as irdash shows it' ((Reg 4 1).t -eq 'FAILED' -and (Reg 4 1).s -eq 'NO CAR')
+  ClearApis; Press 4 1 300
+  Check 'a press on FAILED tries again (one ailevel start) and clears FAILED, even while irdash still shows the old phase' ((Starts).Count -eq 1 -and (Invoke-DeckJs $page "MyDrive.failed() === null") -eq $true) ((Apis) -join ' ')
+  Start-Sleep -Milliseconds 1200
+  $k = Invoke-DeckJs $page "(() => { MyDrive.failSkip = null; MyDrive.fail = null; MyDrive.m = Object.assign({}, MyDrive.m, { phase: 'failed', aiStatus: 'UI CHANGED', msg: 'AI race stopped: Summary did not show the chosen car and track' }); MyDrive.keyIcon(true); const a = { shown: MyDrive.keyShown, same: __sd.images['k-mydrive'] === KEYART.keyPng(Object.assign({}, MyDrive.openerSpec('k-mydrive'), { note: 'FAILED', noteColor: '' })) }; MyDrive.m = Object.assign({}, MyDrive.m, { phase: '' }); MyDrive.fail.at = Date.now() - 7000; MyDrive.keyIcon(false); a.after = MyDrive.keyShown; return a; })()"
+  Check "the AI RACE key on MAIN (where the deck is when the start fails) says FAILED too, in the key's ink ($($k.shown)), then plain ($($k.after))" ($k.shown -eq 'fSUMMARY' -and $k.same -eq $true -and $k.after -eq 'ok') ($k | ConvertTo-Json -Compress)
+  Fx '/mydrive' "m.phase = ''; m.aiStatus = ''; m.msg = ''" 300
 
   Section '7. irdash not answering'
   Js "__sd.cfg.fakeFetch = false; window.fetch = (u, o) => new Promise((res, rej) => { if (o && o.signal) o.signal.addEventListener('abort', () => rej(new Error('aborted'))); })" 100

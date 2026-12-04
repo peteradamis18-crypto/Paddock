@@ -292,6 +292,15 @@ $specs = [ordered]@{
                             if ($k -ge 0 -and $k + 1 -lt $rel.Count) { $b2 = $rel[$k + 1]; $b2['trend'] = -0.38; $b2['catch'] = [int][math]::Ceiling([math]::Abs([double]$b2.gap) / 0.38) }
                             $best = [double]$f.lap.best
                             Set-Key $f 'recent' @((R3 ($best + 0.611)), (R3 ($best + 0.208)), $best, (R3 ($best + 0.390)), [double]$f.lap.last) } }
+  # card R9 (findings-pass-4 item 12): a tow and a retirement. irdash's racelive.cs sends "towS" (PlayerCarTowTime, seconds left) while
+  # he is towed and "out" (the lap he went out on) once his car has left the world in a race; his own chip TOW / DC as for any car
+  'race-tow-me'      = @{ sess = 'session-single'; mode = 'race'; lead = @{ '4083' = 22.71 }; mePos = 6; spread = 2; meChip = 'TOW'; lastIsBest = $false; delta = $null; grid = 7; seed = 139; base = 'race-green'
+                          extra = @{ phase = 'green'; pen = $null; towS = 72.4 } }
+  'race-out-me'      = @{ sess = 'session-single'; mode = 'race'; lead = @{ '4083' = 22.71 }; mePos = 6; spread = 2; meChip = 'DC'; lastIsBest = $false; delta = $null; grid = 7; seed = 139; base = 'race-green'
+                          extra = @{ phase = 'green'; pen = $null; out = 23 }; post = {
+                            param($f)
+                            # his car is out of the world: irdash's relative is empty (racelive.cs: no relative without him in it), and the map has no dot for him
+                            $f.rel = @() } }
 }
 # card R7 (findings-live-2 item 13): on the grid irdash's race part already carries his PB in this car here (lap.pb, PbRef)
 # card R8 (findings-pass-3 item 11): on the grid and in the parade each board row carries "q", its qualifying time (QualifyResultsInfo,

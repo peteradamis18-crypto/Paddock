@@ -423,3 +423,19 @@ and running 00:04:12, deck-refresh 00:04:22 (QUIT 5, MAIN 31, MORE 5; "deck is w
 (docs/rework/1000x/live-review-2026-12-04-0005.png): REVIEW opens on the Lime Rock race (P11 /20 ▲9 8x, the position line
 from P20, Uphill +0.412, the bar NEXT TIME · UPHILL · MORE MIN SPEED · +0.417), not the abandoned restart. Finder pass 4 started
 00:06; wave 6 follows it at two or three builders.
+
+00:15 (2026-12-04) Finder pass 4 (polish/findings-pass-4.md, 14 items; pass 3 landed except RIG's "last", two LAPS details and
+the deck's START / WATCH colours). Wave 6 carded (PLAN section 11: R9 race, P4 pages and perf, D6 deck; the decision that
+from ten minutes before his official race the gold button and the OFFICIAL key lead to the race) and three builders started
+00:18. A1 (the AI race wizard's last step) stays with the lead for a quiet moment at the rig.
+
+00:40 D6 merged (84d5d7a: the deck's REVIEW screen shows the result and one number per corner, START gold, WATCH and LOCK grey,
+SOUND and MORE tidied, OFFICIAL over 7:20 from ten minutes before his race and QUIT over 4:55 in a Test Drive, FAILED over the
+reason on START and AI RACE when the AI race start backs out; add-on 1.13.0, ofrace in official.cs). Its tests run on main now;
+R9 and P4 still building; then the deploy with the add-on 1.13.0 first and the deck pages after.
+
+00:50 R9 merged (9db59cd: the leader's lap cell right, the penalty chip at alarm size, TOW / OUT in zone D with
+PlayerCarTowTime in the race set (36 channels), the single-class map without piled numbers, +/- after the flag, QUAL in the grid
+relative). Its tests run on main; P4 (pages and perf) is the last of wave 6; the deploy follows it (irdash, add-on 1.13.0, the deck
+pages). Note from R9: OUT · LAP n shows live only while iRacing still has him on track (the shell hides the race screen 5 s after
+he leaves the car); keeping it up longer is a shell/statebuilder change for a later card.

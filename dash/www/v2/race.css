@@ -60,8 +60,11 @@ body { background: var(--bg); }
 .a-lim { height: 40px; line-height: 40px; padding: 0 12px; border-radius: 4px; font-size: var(--t-body); font-weight: 700; letter-spacing: .04em; color: var(--chip-ink); }
 .a-lim.on { background: var(--chip-out); }
 .a-lim.off { background: var(--chip-dc); }
-/* card R6 (I2): his penalty in the same alert slot, a filled chip for as long as iRacing shows it: red black flag and DQ, orange meatball */
-.a-pen { height: 40px; line-height: 40px; padding: 0 12px; border-radius: 4px; font-size: var(--t-body); font-weight: 700; letter-spacing: .04em; color: var(--chip-ink); }
+/* card R6 (I2): his penalty, a filled chip for as long as iRacing shows it: red black flag and DQ, orange meatball. Card R9 (findings-pass-4
+   item 5, ergonomics.md 8 and 9): an alarm, seen without looking at it: 320 x 72 px at least, 40 px weight 700, centred in the strip, in the
+   lap counter's place (race.js hides the counter while it shows: one alert in one fixed place) */
+.a-pen { align-self: center; margin-top: -20px; min-width: 320px; height: 72px; line-height: 72px; padding: 0 24px; border-radius: 6px; text-align: center;
+  font-size: 40px; font-weight: 700; letter-spacing: .04em; color: var(--chip-ink); box-sizing: border-box; }
 .a-pen.p-black, .a-pen.p-dq { background: var(--chip-dc); }
 .a-pen.p-repair { background: var(--chip-tow); }
 /* card R6 (N3): on the grid and in the parade, the time to the green after the phase word */
@@ -165,6 +168,9 @@ body { background: var(--bg); }
    so nothing where the sectors were */
 .d-delta.fin b { color: var(--ink); }
 .d-sec.done { display: block; margin-top: 30px; }
+/* card R9 (findings-pass-4 item 12): towed, the hero is TOW 1:12 counting down; out of the race, OUT · LAP 23 (96 px ink, no label) */
+.d-delta.gone b { color: var(--ink); white-space: nowrap; }
+.d-delta.gone label { display: none; }
 /* card R7 (item 13): on the grid and in the formation lap the hero is the target, BEST HERE and his PB here (56 px ink); his best sectors grey */
 .d-delta.here b { font-size: var(--t-title); color: var(--ink); }
 .d-delta.here.none b { color: var(--ink-4); }
@@ -241,6 +247,8 @@ body { background: var(--bg); }
 
 /* ---------- card R6: on the grid and in the parade the relative's gaps are distances, not racing gaps: grey ---------- */
 .race.ph-grid .rr .gp, .race.ph-formation .rr .gp { color: var(--ink-3); }
+/* card R9 (findings-pass-4 item 14): there each car's QUAL time stands in the gap's place, a lap time like the LAST column (28 px ink) */
+.race .rr .gp.q { font-size: 28px; font-weight: 400; color: var(--ink); }
 
 /* ---------- a race part older than 2 s: the gaps are estimates that are not fresh, so they grey (broadcast.md 12, 30) ---------- */
 .race.old .rr .gp, .race.old .row:not(.head) .gp, .race.old .row:not(.head) .iv { color: var(--ink-3); }

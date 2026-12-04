@@ -73,13 +73,14 @@ try {
   # ================= 2. the keys =================
   Section '2. the keys (practice, three cards)'
   $DOT = [string][char]0xB7
-  Check 'row 0: the track over four keys (ROAD | ATLANTA)' ((Reg 0 0).t -eq 'ROAD ATLANTA' -and (Reg 0 0).w -eq 4 -and $null -eq (Reg 0 0).a)
+  $k0 = Reg 0 0; $tr = Reg 1 0; $dy = Reg 4 0
+  Check "D6 (item 11): row 0 is the result at key 0 (a practice: $($k0.t) / $($k0.s)), the track as one span over keys 1-3 ($($tr.t)), the day at key 4 ($($dy.t) / $($dy.s))" ($k0.t -eq 'PRACTICE' -and $k0.s -eq '10 LAPS' -and $k0.w -eq 1 -and $tr.t -eq 'ROAD ATLANTA' -and $tr.w -eq 3 -and $null -eq $tr.a -and $dy.t -match '^(TODAY|MON|TUE|WED|THU|FRI|SAT|SUN|\d+ [A-Z]{3})$' -and $dy.s -match '^\d\d:\d\d$')
   $c1 = Reg 0 1; $c2 = Reg 2 1; $c3 = Reg 4 1
   Check "the three cards in rank order with their time, two keys each: $($c1.t) / $($c2.t) / $($c3.t)" ($c1.t -eq "TURN 5 $DOT +0.312" -and $c2.t -eq "TURN 1 $DOT +0.221" -and $c3.t -eq "TURN 12 $DOT +0.138" -and $c1.w -eq 2 -and $c1.a -eq 'subject' -and $c1.g -eq '5')
   Check 'the subject (card 1, as the page) is marked: an ink fill (D5: selected = ink); the others plain' ($c1.st -eq 'stepOn' -and $c1.x -eq 'on' -and $c2.st -eq 'card' -and $c3.st -eq 'card')
   $sh = Reg 0 2; $wa = Reg 3 2
   Check "SHOW is the one gold key, three keys wide, on the subject: $($sh.t)" ($sh.t -eq 'SHOW TURN 5' -and $sh.st -eq 'primary' -and $sh.w -eq 3 -and $sh.a -eq 'show' -and $sh.g -eq '5' -and (Invoke-DeckJs $page "Review.regions.filter(x => x.style === 'primary' || x.style === 'sel').length") -eq 1)
-  Check 'WATCH (green) is there: the subject has a clip' ($wa.t -eq 'WATCH TURN 5' -and $wa.st -eq 'go' -and $wa.a -eq 'watch' -and $wa.g -eq '5')
+  Check 'WATCH (grey since D6: green only starts a session) is there: the subject has a clip' ($wa.t -eq 'WATCH TURN 5' -and $wa.st -eq 'grey' -and $wa.a -eq 'watch' -and $wa.g -eq '5' -and (Invoke-DeckJs $page "Review.regions.filter(x => x.style === 'go' || x.style === 'goBright').length") -eq 0)
   Check 'PREV CORNER and NEXT CORNER on row 3 (two keys each), EXIT at 7,3' ((Reg 0 3).a -eq 'step' -and (Reg 0 3).g -eq -1 -and (Reg 2 3).a -eq 'step' -and (Reg 2 3).g -eq 1 -and (Reg 7 3).t -eq 'EXIT' -and (Reg 7 3).a -eq 'exit')
   Check 'no sentence and no word under the floor: every key text is 3 words at most' ((Invoke-DeckJs $page "Review.regions.every(r => String(r.text).split(/\s+/).filter(w => /[A-Z]/i.test(w)).length <= 3)") -eq $true)
   $null = Sheet 'practice'
@@ -113,6 +114,13 @@ try {
   Check 'a race: the three costliest corners on the card keys (TURN 1, TURN 5, TURN 12)' ((Reg 0 1).t -match '^TURN 1 ' -and (Reg 2 1).t -match '^TURN 5 ' -and (Reg 4 1).t -match '^TURN 12 ')
   $sub = Invoke-DeckJs $page "(() => { const j = window.__rvRace, c = Review.cur(); return { n: c && c.n, clean: String(j.race.cleanAir.corner.n) }; })()"
   Check "the subject is the clean-air card, as on the page (corner $($sub.clean)), SHOW names it" ($sub.n -eq $sub.clean -and (Reg 0 2).t -eq ('SHOW TURN ' + $sub.clean))
+  # D6 (findings-pass-4 item 4): the clean-air card's corner (TURN 1, its own +0.183) is the costliest corner's card key (+0.624): one number
+  $one = Invoke-DeckJs $page "(() => { const sh = Review.regions.find(r => r.act === 'show'), card = Review.regions.find(r => r.act === 'subject' && r.arg === sh.arg), wa = Review.regions.find(r => r.act === 'watch'); return { show: sh.parts.main.join(' '), card: card.text, watch: !!wa, clean: window.__rvRace.race.cleanAir.lost }; })()"
+  Check "D6: SHOW carries the card key's number, never the clean-air card's ($($one.show) under the key $($one.card); clean air alone was +$($one.clean)); WATCH keeps the clean-air clip" ($one.show -eq 'SHOW TURN 1 +0.624' -and $one.card -eq "TURN 1 $DOT +0.624" -and $one.watch -eq $true) ($one | ConvertTo-Json -Compress)
+  $k0 = Reg 0 0
+  Check "D6 (item 11): a race's key 0 is the result, P4 over ▲3 (started 7th): $($k0.t) / $($k0.s)" ($k0.t -eq 'P4' -and $k0.s -eq ([string][char]0x25B2 + '3'))
+  $rr = Invoke-DeckJs $page "[rvResult({ type: 'Race', result: { finish: 11, start: 2 } }), rvResult({ type: 'Race', result: { finish: 5, start: 5 } }), rvResult({ type: 'Race', result: { finish: 0 } }), rvResult({ type: 'Qualify', laps: 3 })].map(x => x.main + '/' + x.sub)"
+  Check "the result's forms: $(@($rr) -join ', ')" ((@($rr) -join ',') -eq ('P11/' + [char]0x25BC + '9,P5/=,P' + [char]0x2013 + '/,QUALI/3 LAPS'))
   $null = Sheet 'race'
   Use '__rvNolap'
   Check 'no full lap: one label, NO FULL LAP; no SHOW, no arrows; EXIT' ((Reg 0 1).t -eq 'NO FULL LAP' -and (Invoke-DeckJs $page "Review.regions.filter(r => r.act && r.act !== 'exit').length") -eq 0 -and (Reg 7 3).a -eq 'exit')
@@ -185,6 +193,22 @@ try {
   Check 'a race that has started: the plain OFFICIAL' ((Note "Official.pick = { mode: 'race', raceAt: new Date(Date.now() - 60000).toISOString() }").note -eq '')
   Check 'DRIVE AGAIN (no race in the hour): the plain OFFICIAL' ((Note "Official.pick = { mode: 'again', car: 'Toyota GR86', track: 'Road America', raceAt: '' }").note -eq '')
   Check 'an older irdash without the pick: the plain OFFICIAL' ((Note 'Official.pick = null').note -eq '')
+  # D6 (findings-pass-4 item 6, PLAN 11's decision): from T-10 the key leads to the race; in a Test Drive from T-5 it reads QUIT · 4:55
+  function Ofc($js) { Invoke-DeckJs $page "(async () => { $js; Official.keyIcon(true); const quitPic = KEYART.keyPng(Object.assign({}, Official.openerSpec('k-official'), { note: Official.note(), noteColor: '', label: ['QUIT'], glyph: 'menu' })); const r = { mode: Official.mode(), note: Official.note(), shown: Official.keyShown, quitPic: __sd.images['k-official'] === quitPic }; window.__apis.length = 0; Official.openedAt = 0; await Official.open(); await __sd.sleep(100); r.apis = window.__apis.slice(); return r; })()" }
+  $go = Ofc "Official.pick = { mode: 'race', raceAt: new Date(Date.now() + 7 * 60000 + 20500).toISOString() }; Official.session = false; Official.race = {}; Official.driving = false"
+  Check "D6: seven minutes before, out of a session: OFFICIAL over the countdown ($($go.note)), and a press opens the Official page on that series (ofrace), not the plain page" ($go.mode -eq 'go' -and $go.note -match '^7:[12]\d$' -and $go.shown -eq ('k' + $go.note) -and @($go.apis | Where-Object { $_ -eq '/api/do?c=ofrace' }).Count -eq 1 -and @($go.apis | Where-Object { $_ -match 'c=key' }).Count -eq 0) ($go | ConvertTo-Json -Compress)
+  $null = Save-D4Keys $page @('k-official') @('OFFICIAL 7 MIN') (Join-Path $shots 'deck-review-official-go.png')
+  $q = Ofc "Official.pick = { mode: 'race', raceAt: new Date(Date.now() + 4 * 60000 + 55500).toISOString() }; Official.session = true; Official.race = { session: true, test: true, id: 'o12345678' }; Official.driving = true"
+  Check "D6: in a Test Drive at T-5 the key reads QUIT over $($q.note) (m:ss even in the car: the time left to act), and one press is ofrace (irdash quits to the menu, then opens the series)" ($q.mode -eq 'quit' -and $q.note -match '^4:5\d$' -and $q.shown -eq ('kQ' + $q.note) -and $q.quitPic -eq $true -and @($q.apis | Where-Object { $_ -eq '/api/do?c=ofrace' }).Count -eq 1) ($q | ConvertTo-Json -Compress)
+  $null = Save-D4Keys $page @('k-official') @('QUIT 4:55') (Join-Path $shots 'deck-review-official-quit.png')
+  $q8 = Ofc "Official.pick = { mode: 'race', raceAt: new Date(Date.now() + 8 * 60000 + 30000).toISOString() }; Official.session = true; Official.race = { session: true, test: true }; Official.driving = true"
+  $ai = Ofc "Official.pick = { mode: 'race', raceAt: new Date(Date.now() + 3 * 60000 + 30000).toISOString() }; Official.session = true; Official.race = { session: true, test: false }; Official.driving = true"
+  Check "a Test Drive eight minutes before ($($q8.note)) and any other session three minutes before ($($ai.note)): the plain countdown, a press as before" ($q8.mode -eq '' -and $q8.note -eq '8 MIN' -and $ai.mode -eq '' -and $ai.note -eq '3 MIN' -and @($q8.apis + $ai.apis | Where-Object { $_ -eq '/api/do?c=key&a=official' }).Count -eq 2 -and @($q8.apis + $ai.apis | Where-Object { $_ -match 'ofrace' }).Count -eq 0)
+  $tk = Invoke-DeckJs $page "(async () => { __sd.fx['/official/race'] = { session: true, test: true, id: 'o12345678' }; const n0 = __sd.fetchLog.filter(f => f.u === '/official/race').length; Official.raceAskedAt = -1e9; await Official.keyTick({ mydrive: { pick: { mode: 'race', raceAt: new Date(Date.now() + 30 * 60000).toISOString() }, session: true }, showcase: { driving: true } }); const n1 = __sd.fetchLog.filter(f => f.u === '/official/race').length; Official.raceAskedAt = -1e9; await Official.keyTick({ mydrive: { pick: { mode: 'race', raceAt: new Date(Date.now() + 4 * 60000).toISOString() }, session: true }, showcase: { driving: true } }); const n2 = __sd.fetchLog.filter(f => f.u === '/official/race').length; return { far: n1 - n0, near: n2 - n1, mode: Official.mode(), shown: Official.keyShown }; })()"
+  Check "irdash's /official/race is asked only inside the ten minutes (30 min away: $($tk.far) asks; 4 min away: $($tk.near)); a Test Drive there makes the key QUIT ($($tk.shown))" ($tk.far -eq 0 -and $tk.near -eq 1 -and $tk.mode -eq 'quit' -and $tk.shown -match '^kQ') ($tk | ConvertTo-Json -Compress)
+  $ofc = [IO.File]::ReadAllText((Join-Path $root 'dash\src\official.cs'))
+  Check 'irdash: ofrace runs "official register --dry <id>" out of a session, quitmain first in a Test Drive, refuses any other session; /official/race answers session, test, id' ($ofc -match '"ofscan", "ofdry", "ofrace"' -and $ofc -match 'if \(!RigState\.SessionOn\) \{ RunIrdeck\(open\); return true; \}' -and $ofc -match 'if \(!InTestDrive\(\)\) return false;' -and $ofc -match 'RunIrdeck\("--key official-quit quitmain", open\)' -and $ofc -match 'path == "/official/race"' -and $ofc -match '"EventType"\), "Test"')
+  $null = Invoke-DeckJs $page "(() => { Official.session = false; Official.race = null; Official.driving = false; Official.pick = null; Official.keyIcon(true); return 1; })()"
   $ai = Invoke-DeckJs $page "(() => { MyDrive.m = MyDrive.m || { ready: true }; MyDrive.m.aiStatus = ''; MyDrive.keyIcon(true); return { shown: MyDrive.keyShown, same: __sd.images['k-mydrive'] === KEYART.keyPng(Object.assign({}, MyDrive.openerSpec('k-mydrive'), { note: '', noteColor: '' })) }; })()"
   Check 'AI RACE is the plain key again (no countdown)' ($ai.shown -eq 'ok' -and $ai.same)
   $sum = Invoke-DeckJs $page "(async () => { const s = await (await fetch('http://localhost:8199/deck/summary')).json(); await Official.keyTick(s); return Official.pick; })()"
