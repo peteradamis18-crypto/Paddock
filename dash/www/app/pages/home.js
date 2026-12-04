@@ -119,6 +119,22 @@ export function aiAgain(ai, races, last, run, nowMs) {
   if (last && num(last.at) && last.at > ai.at) return false;
   return !(races || []).some(r => r && num(r.startMs) && r.startMs > ai.at && (r.startMs > ai.at + 120000 || !sameTrack(r.track, ai.track)));
 }
+// RIG READY's count (H2): how many of the seven apps it checked are up, "7/7"; '' when irdash listed none. apps: { id: app }.
+// The RIG page's title counts with this same function (W9-B, findings-pass-7 item 9), so the two never disagree.
+export const RIG_APPS = ['ui', 'deck', 'cc', 'overlays', 'simhub', 'wheel', 'bk'];
+export function rigCount(apps) {
+  const seven = RIG_APPS.filter(k => apps && apps[k]);
+  return seven.length ? seven.filter(k => apps[k].state === 'ok').length + '/' + seven.length : '';
+}
+// W9-B (findings-pass-7 idea 2): the pick's time to find, from irdash's MY DRIVE gain (gain.cs: pb, theoretical, gap): "PB 2:08.346 ·
+// OPT 2:07.498 · FIND 0.848". Only when the gain row is the pick's own car and track (and layout when both name one); never the
+// global best for another car. '' = nothing to draw.
+export function gainLine(F, gain, act) {
+  if (!gain || !act || !act.car || !act.track || !(gain.pb > 0) || !(gain.theoretical > 0) || !num(gain.gap) || gain.gap <= 0) return '';
+  if (lc(gain.car) !== lc(act.car) || !sameTrack(gain.track, act.track)) return '';
+  if (gain.layout && act.layout && lc(gain.layout) !== lc(act.layout)) return '';
+  return ['PB ' + F.lap(gain.pb), 'OPT ' + F.lap(gain.theoretical), 'FIND ' + F.time(gain.gap)].join(DOT);
+}
 // H1 the DRIVE button's steps (MY DRIVE's phases, pushed in the state's mydrive part): two words each, and the same word names a failure
 // W8-D: skipping = AI RACE's START on its way from the practice car to the race car (SKIPPING)
 const STEP = { pick: 'Choosing car', start: 'Opening iRacing', setup: 'Opening iRacing', loading: 'Loading', skipping: 'Skipping', joining: 'In the car' };
@@ -179,7 +195,8 @@ const H = {
       '<section class="zone dial" aria-label="Clock"></section>' +
       '<section class="zone mine" aria-label="My drives"><h2 class="lbl">My drives</h2><div class="after" hidden></div><div class="rows"></div></section>' +
       '<section class="zone rig" aria-label="Rig"><span class="dot"></span><p class="line"></p>' +
-      '<button type="button" class="btn fix" hidden>Fix it</button><span class="fail" hidden></span><button type="button" class="btn gold one" hidden></button></section>' +
+      '<button type="button" class="btn fix" hidden>Fix it</button><span class="fail" hidden></span>' +
+      '<span class="go"><button type="button" class="btn gold one" hidden></button><span class="gain" hidden></span></span></section>' +
       '</div>';
     H.$('.fix').addEventListener('click', () => H.fix());
     H.$('.one').addEventListener('click', () => H.go(H.$('.one').homeAct));
@@ -399,10 +416,7 @@ const H = {
         if (nf) { say = '<span class="bad" data-night="1">' + esc(nf.name) + '</span>' + (nf.more ? ' <span class="n">+' + nf.more + '</span>' : ''); bad = true; canFix = true; }
       }
     }
-    if (!say) {
-      const seven = ['ui', 'deck', 'cc', 'overlays', 'simhub', 'wheel', 'bk'].filter(k => apps[k]);
-      say = '<span class="ok">Rig ready</span>' + (seven.length ? ' <span class="n">' + seven.filter(k => apps[k].state === 'ok').length + '/' + seven.length + '</span>' : '');
-    }
+    if (!say) { const n = rigCount(apps); say = '<span class="ok">Rig ready</span>' + (n ? ' <span class="n">' + n + '</span>' : ''); }
     dot.className = 'dot' + (bad ? ' bad' : '');
     line.innerHTML = say;
     fix.hidden = !canFix; fix.disabled = H.ctx.kidsOn() || !!H.rig().sessionOn || Date.now() - H.fixAt < 5000;
@@ -436,7 +450,8 @@ const H = {
     const run = (H.st.mydrive || {}).run, now = Date.now();
     if (run && num(run.at)) {
       if (H.run) H.failAt = run.at;                       // a failure in HOME's own run is follow()'s, never counted twice
-      else if (RUN_STEPS.includes(run.phase) && now - run.at < STEP_MS[run.phase] && !(H.st.mydrive.driving || rig.driving)) {
+      // W9-B (findings-pass-7 item 4): whether he is driving or not; START's SKIPPING 1/2 and 2/2 happen in the practice car
+      else if (RUN_STEPS.includes(run.phase) && now - run.at < STEP_MS[run.phase]) {
         H.busyUntil = run.at + STEP_MS[run.phase]; H.busyWord = STEP[run.phase]; H.deckAt = run.at; H.deckStep = run.phase;
       } else {
         if (H.deckAt) { H.busyUntil = 0; H.deckAt = 0; }
@@ -472,14 +487,15 @@ const H = {
     }
     else if (p &&(p.mode === 'race' || p.mode === 'again') && p.car && p.track)
       // P3 (findings-pass-3 item 16): inside the race hour DRIVE practises the race's car there, and its line says so first
-      act = { drive: true, mode: p.mode, label: p.mode === 'race' ? 'Drive' : 'Drive again', car: p.car, track: p.track, pre: p.mode === 'race' ? 'Practice' : '', sub: H.sub(p.car, p.track), busy: STEP.pick };
+      act = { drive: true, mode: p.mode, label: p.mode === 'race' ? 'Drive' : 'Drive again', car: p.car, track: p.track, layout: p.layout || '', pre: p.mode === 'race' ? 'Practice' : '', sub: H.sub(p.car, p.track), busy: STEP.pick };
     else act = { key: 'test-drive-last', label: 'Start', busy: 'Loading' };
     if (H.ctx.kidsOn()) act.off = 'Kids mode on';
     return act;
   },
   drawButton() {
-    const b = H.$('.one'), f = H.$('.rig .fail'); if (!b) return;
+    const b = H.$('.one'), f = H.$('.rig .fail'), g = H.$('.rig .gain'); if (!b) return;
     const act = H.pick(); H.act = act;
+    if (g) { g.hidden = true; g.textContent = ''; }
     if (!act) { b.hidden = true; if (f) f.hidden = true; return; }
     b.homeAct = act;
     const now = Date.now(), busy = !!H.run || now < H.busyUntil, failed = !busy && !act.off && now < H.failUntil;
@@ -498,6 +514,10 @@ const H = {
     const pre = !act.off && !busy && act.pre ? '<b class="pre">' + esc(act.pre) + '</b>' + DOT : '';
     b.innerHTML = esc(label) + (sub ? '<span>' + pre + esc(sub) + '</span>' : '');
     if (f) { f.hidden = !failed; f.textContent = failed ? 'Failed' + DOT + H.failStep : ''; }
+    // W9-B (idea 2): the pick's PB · OPT · FIND under the button, only for a DRIVE pick at rest (never with the AI line, a step word,
+    // a reason it is grey or RETRY)
+    const gl = act.drive && !act.off && !busy && !failed ? gainLine(H.ctx.Fmt, (H.st.mydrive || {}).gain, act) : '';
+    if (g && gl) { g.textContent = gl; g.hidden = false; }
     // the label changes back by itself when the busy or failed time is over (no timer while nothing happens)
     clearTimeout(H.wake);
     const until = H.run ? 0 : busy ? H.busyUntil : failed ? H.failUntil : 0;

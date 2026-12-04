@@ -15,6 +15,7 @@
    are asked at mount and again only when irdash says their list changed (onList 'perf' / 'races') or after a press here. No timers.
    Offline (data.online false): what is on screen greys and nothing is pressed or asked. */
 import { hostFrame } from '../lib/host.js';
+import { rigCount } from './home.js';          // W9-B: RIG READY 7/7, HOME's own count
 
 const DOT = ' · ';
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -70,7 +71,13 @@ export function ready(h, doctor) {
   if (doctor && doctor.running) return { kind: 'checking', text: 'CHECKING' };
   if (!h || !h.apps) return { kind: 'wait', text: 'READING' };
   const all = rows(h), bad = DRIVE.map(id => all.find(r => r.id === id)).filter(r => r && r.dot === 'bad');
-  if (!bad.length) return { kind: 'ready', text: 'RIG READY' };
+  // W9-B (findings-pass-7 item 9): RIG READY 7/7 like HOME, from the same count (home.js rigCount). HOME only ever shows it full (the
+  // iRacing UI closed is RIG OFF there, any app down is its fault), so a part count (the UI closed: 4/5) is left off here too
+  if (!bad.length) {
+    const m = {}; h.apps.forEach(a => { if (a && a.id) m[a.id] = a; });
+    const n = rigCount(m), p = n.split('/');
+    return { kind: 'ready', text: 'RIG READY', count: n && p[0] === p[1] ? n : '' };
+  }
   const b = bad[0], a = app(h, b.id === 'flags' ? 'simhub' : b.id === 'spotter' ? 'cc' : b.id);
   const word = b.word === 'not running' ? 'OFF' : up(b.word);
   return { kind: 'fault', text: up(b.name) + ' ' + word, id: b.id, fix: !(a && a.state === 'profile'), more: bad.length - 1 };
@@ -313,7 +320,7 @@ const R = {
     box.className = 'rg-ready ' + r.kind; box.dataset.fault = r.id || '';
     box.querySelector('.dot').className = 'dot ' + (r.kind === 'ready' ? 'ok' : r.kind === 'fault' ? 'bad' : 'off');
     R.$('.rg-ready .say').textContent = r.text;
-    R.$('.rg-ready .also').textContent = r.more ? '+' + r.more : '';
+    R.$('.rg-ready .also').textContent = r.more ? '+' + r.more : r.count || '';
     b.hidden = r.kind !== 'fault' || r.fix === false;
     const why = R.sessionOn() ? 'NOT WHILE DRIVING' : '';      // the Doctor refuses for the whole session (doctor.cs Run)
     b.textContent = why || 'FIX';

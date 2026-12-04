@@ -18,6 +18,9 @@ window.__drive = phases => setTimeout(async () => {
 window.__setups = {
   'rig-off': fx => { fx.state.health.apps.find(a => a.id === 'ui').state = 'off'; },
   'rig-on-idle': fx => { },
+  // W9-B: the pick's PB · OPT · FIND under the gold button (live /mydrive gain numbers), and the newest race started from the back (FROM P19)
+  'gain-from': fx => { fx.state.mydrive.gain = { id: 'r1', car: 'Toyota GR86', carShort: 'GR86', track: 'Road Atlanta', trackShort: 'Road Atlanta', layout: '', chosen: true, pb: 128.346, theoretical: 127.498, gap: 0.848 };
+    fx.library.races[0].start = fx.library.races[0].field; },
   // W8-E: the AI weekend he quit 20 minutes ago (irdash's mydrive.ai) makes pick() say AGAIN; W8-P's line under it reads the pick and /ailevel
   'ai-again': fx => { Object.assign(fx.state.mydrive.pick, { mode: 'aiagain', car: 'Toyota GR86', track: 'Lime Rock Park', cars: 12, laps: 15 }); fx.ailevel = { ready: true, mode: 'adaptive', level: 'low', min: 25, max: 50 };
     fx.state.mydrive.ai = { car: 'Toyota GR86', track: 'Lime Rock Park', layout: '', at: Date.now() - 20 * 60000 }; },

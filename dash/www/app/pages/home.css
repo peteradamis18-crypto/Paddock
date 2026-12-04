@@ -87,6 +87,12 @@
 /* P4 (findings-pass-4 item 14): the sub line in caps too (PRACTICE · GR86 · LIME ROCK) */
 .home .rig .one span { font-size: var(--t-body); font-weight: 400; letter-spacing: var(--track); text-transform: uppercase; white-space: nowrap; text-align: center; line-height: 1.2; }
 .home .rig .one.busy { cursor: default; }
+/* W9-B (findings-pass-7 idea 2): the pick's PB · OPT · FIND, one grey label line under the button, flush with its right edge (the
+   screen's 96 px margin), in the empty strip under the band */
+.home .rig .go { flex: none; position: relative; display: flex; }
+.home .rig .go .gain { position: absolute; top: 100%; right: 0; margin-top: 8px; font-size: var(--t-body);
+  line-height: 1.2; font-weight: 400; letter-spacing: var(--track); text-transform: uppercase; color: var(--ink-3); white-space: nowrap;
+  font-variant-numeric: tabular-nums; }
 /* H1 a DRIVE that failed: the step in red beside the button, which says RETRY */
 .home .rig .fail { flex: none; font-size: var(--t-read); line-height: 1.2; font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; color: var(--loss); white-space: nowrap; }
 /* offline or kids mode: flat grey with the reason under it, never a dimmed gold that looks half pressable */

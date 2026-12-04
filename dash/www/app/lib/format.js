@@ -177,8 +177,14 @@
     r = r || {};
     const p = int(r.finish), n = int(r.field), s = int(r.start), parts = [];
     parts.push({ k: 'pos', t: p > 0 ? 'P' + p : 'P' + none });
-    if (p > 0 && n > 0) parts.push({ k: 'of', t: '/' + n });
-    if (p > 0 && s > 0) parts.push({ k: s > p ? 'up' : s < p ? 'down' : 'same', t: F.arrow(s - p) });
+    // W9-B (findings-pass-7 item 5): started from the back of the grid (the start is the field size: an AI weekend's START skips
+    // qualifying) is P11 · FROM P20, not ▲9: the places are mostly the grid, not the driving. Its colour is the result's as before
+    // (kind 'up from' / 'same from', so every page's up / same colour and filter still apply); the field is in FROM P20, so no /20.
+    if (p > 0 && n > 1 && s === n) parts.push({ k: (s > p ? 'up' : 'same') + ' from', t: '· FROM P' + s });
+    else {
+      if (p > 0 && n > 0) parts.push({ k: 'of', t: '/' + n });
+      if (p > 0 && s > 0) parts.push({ k: s > p ? 'up' : s < p ? 'down' : 'same', t: F.arrow(s - p) });
+    }
     const i = int(r.inc); if (r.inc != null && i >= 0) parts.push({ k: 'inc', t: i + 'x' });
     const ir = int(r.ir); if (r.ir != null && !isNaN(ir)) parts.push({ k: 'ir' + (ir > 0 ? ' up' : ir < 0 ? ' down' : ''), t: 'iR ' + F.change(ir) });
     return parts;

@@ -206,9 +206,12 @@ namespace IRDash
                 if (i == d.Me) meAt = ratings.Count; ratings.Add(c.IR);
             }
             if (d.Official && ratings.Count >= 2 && meAt >= 0 && classPos >= 1) irChange = Race.Change(ratings, meAt, classPos);
+            // W9-B (findings-pass-7 item 5): the field of his class (RaceStory's count), so the phone's RESULT can say P11 · FROM P20
+            int fieldSize = 0;
+            foreach (object o in tower) { Dictionary<string, object> t = O(o); RfCar c = t != null ? d.Car(I(G(t, "i"))) : null; if (c != null && c.Cls == focus) fieldSize++; }
 
             sb.Append(",\"result\":{\"finishPosition\":").Append(finish).Append(",\"classPosition\":").Append(classPos)
-              .Append(",\"startPosition\":").Append(startPos).Append(",\"positionsGained\":").Append(startPos - finish)
+              .Append(",\"startPosition\":").Append(startPos).Append(",\"fieldSize\":").Append(fieldSize).Append(",\"positionsGained\":").Append(startPos - finish)
               .Append(",\"iratingChange\":").Append(double.IsNaN(irChange) ? "null" : ((int)Math.Round(irChange)).ToString(Inv))
               .Append(",\"gapToWinner\":").Append(double.IsNaN(gapWinner) ? "null" : N(gapWinner, "0.000")).Append(",\"gapLaps\":").Append(gapLaps)
               .Append(",\"incidents\":").Append(Math.Max(fileInc, mt != null ? Math.Max(me.ResInc, I(G(mt, "inc"))) : me.ResInc)).Append(",\"cleanLaps\":").Append(clean).Append(",\"totalLaps\":").Append(totalLaps).Append('}');
