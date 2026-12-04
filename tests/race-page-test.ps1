@@ -101,7 +101,7 @@ try {
   # E: the standings
   $cars = @($l.rows | Where-Object { $_.cls -match '^row( me)?' -and $_.cls -notmatch 'head|gap|ghost|empty' })
   $head = @($l.rows | Where-Object { $_.cls -match '\bhead\b' })
-  ok "3. E: every car (19) under one header with the column labels, no cut in a field of 24 or fewer ($($head[0].p) | $($head[0].lt) $($head[0].gp) $($head[0].iv))" ($cars.Count -eq 19 -and $head.Count -eq 1 -and $head[0].p -eq 'GT3' -and $head[0].lt -eq 'Last' -and @($l.rows | Where-Object { $_.cls -match '\bgap\b' }).Count -eq 0)
+  ok "3. E: every car (19) under one header with the column labels, no cut in a field of 24 or fewer ($($head[0].p) | $($head[0].lt) $($head[0].gp) $($head[0].iv))" ($cars.Count -eq 19 -and $head.Count -eq 1 -and $head[0].p -eq 'Test car' -and $head[0].lt -eq 'Last' -and @($l.rows | Where-Object { $_.cls -match '\bgap\b' }).Count -eq 0)
   $bOk = $true; $bad = ''
   for ($i = 0; $i -lt 19; $i++) {
     $b = $g.board[$i]; $c = $cars[$i]
@@ -209,6 +209,53 @@ try {
   $l = Show 'qualifying' 'session-single' '{ sessNum: 1, timeRemain: 252 }'; Common 'qualifying' $l
   ok "qualifying: the strip shows the time left ($($l.A.lap); $($l.A.pos))" ($l.A.lap -eq 'QUALIFYING · 4:12' -and $l.A.pos -eq 'P3')
   Shot 'qualifying'
+
+  # card R5: the first live picture (20:09, a GR86 practice at Lime Rock): lap colours, marks, order and signs, the header, the sectors
+  Section 'R5. outside a race: no lap colours, no marks, best-lap order and signs, the car name, the sector against the old best'
+  $mapLaps = "(() => { const d = (RacePage.map && RacePage.map.drawn) || []; return { n: d.length, lap: d.filter(x => x.lap).length, ring: d.filter(x => x.ring && !x.near && !x.off).length, mc: RacePage.mapCars.filter(c => c.lap).length }; })()"
+  foreach ($cs in @(@('practice', '{ sessNum: 0, timeRemain: 1214.5 }'), @('qualifying', '{ sessNum: 1, timeRemain: 252 }'), @('practice-best', '{ sessNum: 0, timeRemain: 1214.5 }'))) {
+    $l = Show $cs[0] 'session-single' $cs[1]; $ml = Cdp-Json $mapLaps; $rf = Fx ('race-' + $cs[0])
+    $had = @($rf.rel | Where-Object { $_.lap -ne 0 }).Count
+    $lapRows = @($l.B | Where-Object { $_.cls -match '\b(ahead|behind)\b' -or ($_.cls -notmatch '\bme\b' -and ($_.nmColor -eq $l.tok.loss -or $_.nmColor -eq $l.tok.cyan)) })
+    ok "R5 1. $($cs[0]): no relative row in a lap colour though the part says lap +-1 on $had (an older irdash; irdash now sends 0) ($(($l.B | ForEach-Object { $_.cls }) -join ';'))" ($lapRows.Count -eq 0 -and ($had -ge 1 -or $cs[0] -eq 'qualifying'))
+    ok "R5 1. $($cs[0]): no lap ring on the map: $($ml.n) dots, $($ml.lap) with a lap, $($ml.ring) rings besides ahead/behind/off, $($ml.mc) cars handed over with a lap" ($ml.n -ge 15 -and $ml.lap -eq 0 -and $ml.ring -eq 0 -and $ml.mc -eq 0 -and $l.C.lapUp.Count -eq 0 -and $l.C.lapDown.Count -eq 0)
+  }
+  $l = Show 'green'; $ml = Cdp-Json $mapLaps
+  ok "R5 1. a race keeps the F3 colours: lapped rows blue in the relative ($(@($l.B | Where-Object { $_.cls -match 'behind' }).Count)), lapped cars ringed on the map ($($l.C.lapDown -join ' '))" (@($l.B | Where-Object { $_.cls -match '\bbehind\b' }).Count -ge 1 -and $l.C.lapDown.Count -ge 1 -and $ml.lap -ge 1)
+  # 2. the marks: the same swap in practice (none) and in a race (shown)
+  $swap = "(() => { const r = JSON.parse(JSON.stringify(data.state.race)); const a = r.board[7], b = r.board[8]; a.cp = 9; a.p = 9; b.cp = 8; b.p = 8; r.board[7] = b; r.board[8] = a; __push({ race: r }); return 1; })()"
+  $null = Show 'practice' 'session-single' '{ sessNum: 0, timeRemain: 1214.5 }'; $null = Cdp-Eval $swap; Start-Sleep -Milliseconds 600; $l = Cdp-Json '__look()'
+  $mk = @($l.rows | Where-Object { $_.mk -and $_.mk -ne 'FL' })
+  ok "R5 2. practice: two cars swap places, no ▲/▼ mark (the order reshuffles every lap) ($(($mk | ForEach-Object { $_.p + $_.mk }) -join ' '))" ($mk.Count -eq 0 -and @($l.rows | Where-Object { $_.p -eq '8' })[0].nm -eq (Fx 'race-practice').board[8].name)
+  $null = Show 'qualifying' 'session-single' '{ sessNum: 1, timeRemain: 252 }'; $null = Cdp-Eval $swap; Start-Sleep -Milliseconds 600; $l = Cdp-Json '__look()'
+  ok "R5 2. qualifying: the same, no mark" (@($l.rows | Where-Object { $_.mk -and $_.mk -ne 'FL' }).Count -eq 0)
+  $null = Show 'green'; $null = Cdp-Eval $swap; Start-Sleep -Milliseconds 600; $l = Cdp-Json '__look()'
+  $mk = @($l.rows | Where-Object { $_.mk -and $_.mk -ne 'FL' })
+  ok "R5 2. a race: the same swap shows ▲1 / ▼1 ($(($mk | ForEach-Object { $_.p + $_.mk }) -join ' '))" ($mk.Count -eq 2 -and ($mk | ForEach-Object { $_.mk }) -contains ([string][char]0x25B2 + '1') -and ($mk | ForEach-Object { $_.mk }) -contains ([string][char]0x25BC + '1'))
+  # 3. order and signs: a car whose last lap (1:50.301, thrown out) beats its best (1:53.750), three cars with no lap
+  $l = Show 'practice-best' 'session-single-gr86' '{ sessNum: 0, timeRemain: 1214.5 }'; Common 'practice-best' $l
+  $bf = Fx 'race-practice-best'; $rows = @($l.rows | Where-Object { $_.cls -notmatch 'head' }); $hd = @($l.rows | Where-Object { $_.cls -match '\bhead\b' })[0]
+  $ordOk = $rows.Count -eq 19; for ($i = 0; $i -lt $rows.Count; $i++) { if ($rows[$i].p -ne [string]($i + 1) -or $rows[$i].nm -ne $bf.board[$i].name) { $ordOk = $false } }
+  $neg = @($rows | Where-Object { $_.gp.StartsWith($M) -or $_.iv.StartsWith($M) })
+  $ok3 = @($rows | Where-Object { $_.nm -eq 'Okafor' })[0]; $none = @($rows | Select-Object -Last 3)
+  ok "R5 3. the order is iRacing's best-lap order, the no-lap cars last ($(($rows | ForEach-Object { $_.p + ' ' + $_.nm }) -join ', '))" ($ordOk -and @($none | Where-Object { $_.lt -eq $dash -and $_.gp -eq $dash -and $_.iv -eq $dash }).Count -eq 3)
+  ok "R5 3. Okafor (last 1:50.301 thrown out, best 1:53.750) sits by his best: P$($ok3.p), BEST $($ok3.lt), GAP $($ok3.gp), INT $($ok3.iv)" ($ok3.p -eq '16' -and $ok3.lt -eq (T 113.75) -and $ok3.gp -eq (G 3.261) -and $ok3.iv -eq (G 0.978))
+  ok "R5 3. no GAP or INT below zero anywhere outside a race ($($neg.Count) negative)" ($neg.Count -eq 0 -and @($rows | Where-Object { $_.gp -match '^\+' }).Count -eq 15)
+  # 4. the header: one class of one car shows the car's name (the session's class name empty, the live case); a GT3 field of two cars its class
+  ok "R5 4. one class, class name empty, every car a Toyota GR86: the header reads the car ($($hd.p)), never CLASS" ($hd.p -eq 'Toyota GR86' -and $l.texts -notmatch '\bCLASS\b')
+  $l2 = Show 'practice' 'session-single' '{ sessNum: 0, timeRemain: 1214.5 }'
+  ok "R5 4. one class named GT3, every car 'Test car': the car's name ($(@($l2.rows | Where-Object { $_.cls -match '\bhead\b' })[0].p))" (@($l2.rows | Where-Object { $_.cls -match '\bhead\b' })[0].p -eq 'Test car')
+  Open-Page
+  $null = Cdp-Eval "(() => { const s = JSON.parse(JSON.stringify(__fx['session-single'])); s.DriverInfo.Drivers.forEach((d, i) => { if (i % 2) { d.CarScreenName = 'Ferrari 296 GT3'; d.CarScreenNameShort = 'Ferrari 296'; } }); __push({ session: s, race: __fx['race-practice'] }); __run({ sessNum: 0 }); return 1; })()"
+  Start-Sleep -Milliseconds 900; $l2 = Cdp-Json '__look()'
+  ok "R5 4. one class of several cars: the class's name ($(@($l2.rows | Where-Object { $_.cls -match '\bhead\b' })[0].p))" (@($l2.rows | Where-Object { $_.cls -match '\bhead\b' })[0].p -eq 'GT3')
+  # 5. the sectors: S1 just became his best (18.571; irdash's prev, his best before this lap, 18.658): -0.087 in green, not ±0.000
+  $sec = @($l.D.sec)
+  ok "R5 5. S1 against his best before this lap: $($sec[0].v) ($($sec[0].last)); S2 $($sec[1].v) ($($sec[1].last)); S3 to come: his best ($($sec[2].last))" ($sec[0].v -eq '18.571' -and $sec[0].last -eq ($M + '0.087') -and $sec[0].subColor -eq $l.tok.gain -and $sec[1].last -eq '+0.063' -and $sec[2].last -eq (T 38.425))
+  $null = Cdp-Eval "(() => { const r = JSON.parse(JSON.stringify(data.state.race)); r.sectors.prev = [null, null, null, null]; __push({ race: r }); return 1; })()"; Start-Sleep -Milliseconds 600; $l2 = Cdp-Json '__look()'
+  ok "R5 5. no best before (his first timed sector): nothing under it, not ±0.000 ($($l2.D.sec[0].last))" ($l2.D.sec[0].last -eq '' -and $l2.D.sec[0].v -eq '18.571')
+  $null = Show 'practice-best' 'session-single-gr86' '{ sessNum: 0, timeRemain: 1214.5 }'
+  Shot 'practice-best'
 
   # a timed race: LAP 12 · 22:10 · ~41 TO GO; the PB delta
   $l = Show 'timed' 'session-single' '{ timeRemain: 1330 }'; Common 'timed' $l
@@ -436,7 +483,7 @@ try {
 
   # contact sheets: the state pictures four to a 1920 x 1080 sheet (half size), so all of them can be looked at together
   Add-Type -AssemblyName System.Drawing
-  $pics = @('green', 'multiclass', 'chips', 'unknown', 'timed', 'caution', 'pit-rejoin', 'pit-rejoin-far', 'pit-rejoin-multi', 'practice', 'qualifying', 'big-field',
+  $pics = @('green', 'multiclass', 'chips', 'unknown', 'timed', 'caution', 'pit-rejoin', 'pit-rejoin-far', 'pit-rejoin-multi', 'practice', 'qualifying', 'practice-best', 'big-field',
     'fuel-short', 'fuel-save', 'fuel-restale', 'fuel-measuring', 'pit', 'gallons', 'flag', 'nodata', 'frozen', '24-cars', 'r4-pack') | ForEach-Object { Join-Path $shots "race-$_.png" } | Where-Object { Test-Path $_ }
   $n = 0
   for ($s = 0; $s -lt $pics.Count; $s += 4) {
