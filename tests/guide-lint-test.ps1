@@ -64,6 +64,18 @@ foreach ($n in $found.Keys) {
   if ($k) { Ok "$n (line $($found[$n])) is on the deck ($k)" } else { Bad "$n (USER-GUIDE.md line $($found[$n])) is not a key in deck\layout.json nor a word in deck-intro\plugin.html" }
 }
 
+# the timed race header: the guide quotes the form the race screen draws (LAP 12 . 22:10 . ~14 TO GO), so it cannot go stale again (pass 6 item 7)
+$raceJs = [IO.File]::ReadAllText((Join-Path $root 'dash\www\app\pages\race.js'), $utf8)
+$dot = [string][char]0xB7
+$drawsLap = $raceJs -match '<span class="k">LAP</span>'
+$drawsClock = $raceJs -match 'class="tc">'' \+ F\.clock\(tl\)'
+$drawsGo = ($raceJs -match "~' \+ Math\.round\(r\.toGo\)") -and ($raceJs -match '<span class="k">TO GO</span>')
+$drawsDot = $raceJs.Contains('class="sep"> ' + $dot + ' </span>')
+if ($drawsLap -and $drawsClock -and $drawsGo -and $drawsDot) { Ok 'race.js draws the timed header as LAP n . m:ss . ~n TO GO' } else { Bad "race.js no longer draws LAP . clock . ~n TO GO the way this lint expects (lap $drawsLap clock $drawsClock togo $drawsGo dot $drawsDot): update the guide's timed-race line and this check together" }
+$timedForm = 'LAP \d+ ' + $dot + ' \d+:\d\d ' + $dot + ' ~\d+ TO GO'
+if ($guide -cmatch $timedForm) { Ok 'the guide quotes the timed race header as LAP n . m:ss . ~n TO GO' } else { Bad 'USER-GUIDE.md does not quote the timed race header in the form the race screen draws (LAP 12 . 22:10 . ~14 TO GO)' }
+if ($guide -notmatch '\d+:\d\d left') { Ok 'the guide no longer says "m:ss left" for the timed race header' } else { Bad 'USER-GUIDE.md still says "m:ss left" (the old timed header)' }
+
 # the lint must bite
 if (-not (Known 'NO SUCH KEY XYZ') -and (Known 'RESET CAR')) { Ok 'the lint knows RESET CAR and refuses a made-up key' } else { Bad 'the lint does not tell a real key from a made-up one' }
 
