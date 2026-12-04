@@ -355,3 +355,9 @@ races-page 138/0, review-card 208/0, review-progress 48/0, rig 297/0 (copy-lint-
 mydrive-test section 3 (iRacing's own Test Drive search through `irdeck mydrive find`) is NOT drift: four live checks failed
 on the rig, so DRIVE's pick of the next race's car may stop at CHOOSING CAR; it is first on the away-time live list with
 friends-live, replay part 1, phone-test and a scripted RESTART.
+
+22:27 Live, Peter away: `irdeck-cli mydrive find car cup` opened iRacing's Test Drive dialog and found 5 cars in 6.1 s, so the
+22:12 failures ("tdfind: no search box") were the search box arriving late while the machine was loaded (five builders'
+Chromes), not a name drift: TdLookup looks for the Edit named "Search" once and gives up. Card for wave 5: wait up to 6 s for
+the box (re-scan every 300 ms) before saying "iRacing's search box didn't appear", and the same patience in EnsurePanel.
+mydrive-test and friends-live-test rerun once the current batch ends.
