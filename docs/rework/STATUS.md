@@ -282,3 +282,13 @@ America and DRIVE · GR86 · Road America (the one pick works live), MY RACES wi
 NIGHT CHECK 03:00 · OK, DISK and YOUTUBE rows; RACES nine cards with real thumbnails. Two live defects sent to the wave-3
 builders: REVIEW shows a named corner twice ("Left Hook · Left Hook", to S1) and the pages list blip sessions ("SESSION 0 LAPS",
 "P12 /12 = 0x BEST –", to O1). The guarded test set runs on the deployed main (started 21:00).
+
+21:00-21:25 The guarded set on the deployed main: names, timefmt, format, drivepick 27/0, units-source, deckpower 31/0, journeys
+46/0, deck-confirm 37/0, deck-layout, deck-polish 58/0, deck-screens 88/0, review-card 188/0, racelive 41/0, design-lint 85/0,
+dead-code 114/0, copy-lint-offtrack 54/0, copy-lint 11/0, race-page 252/0, map 112/0, rig 267/0, home 265/0, shell 111/0,
+request-rate 25/0, units 4/0; three stale checks fixed (deck-layout's lock path after J1, units-source's coach.js after D2,
+timefmt's allowlist of deleted files), and four test files I had written without the UTF-8 marker during the merges (their ▲
+read as mojibake: races-page 117/7) re-saved with it: races-page 124/0, timefmt 20/0. R6 merged (a297833: phases, penalty chips,
+marks, strip, eight fixtures; race-page 313/0 on its tree) and O1 merged (e912897: RESTART waits for the lit bar, blips dropped
+and trashed, the vault prune fixed, the AC auto backed off, the night check wider, no Doctor alarm after the sim closes, the CPU
+climb narrowed to the top-screen browser). S1, D4 and F2 still building.
