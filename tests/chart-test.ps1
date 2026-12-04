@@ -77,7 +77,7 @@ if ($bytes -eq 8 + $hb.Length + $pad + 2 * 7 * $n * 4) { $pass++; "  ok    fixtu
 
 # ---------------- the page ----------------
 $html = @"
-<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="$(Url "$app\design.css")">
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="$(Url "$app\design.css")"><script src="$(Url "$app\lib\format.js")"></script>
 <style>body{padding:0} #wrap{position:absolute;left:24px;top:24px;right:24px;bottom:24px;display:flex;gap:24px}
 #c{flex:1;position:relative} #r{width:372px;flex:none}</style></head>
 <body><div id="wrap"><div id="c"></div><div id="r"></div></div>

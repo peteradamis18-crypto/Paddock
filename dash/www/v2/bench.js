@@ -4,10 +4,9 @@
 // comes from and how many drivers it is based on. Used by the sessions page (sessions.js) and the debrief after a new
 // personal best (debrief.js loads this file by itself). Data: GET /bench?car=&track=&config= (dash\src\bench.cs).
 const BenchCard = (() => {
-  const MINUS = '−';
   const e = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const lap = t => { const m = Math.floor(t / 60), s = t - m * 60; return m > 0 ? m + ':' + (s < 10 ? '0' : '') + s.toFixed(3) : s.toFixed(3); };
-  const gap = d => (d >= 0 ? '+' : MINUS) + Math.abs(d).toFixed(2) + ' s';
+  const lap = t => Fmt.time(t);                                   // the one timing formatter (../app/lib/format.js)
+  const gap = d => Fmt.gap(d) + ' s';
   const day = ts => new Date(ts).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
   const host = u => { try { return new URL(u).host; } catch (x) { return ''; } };
 
@@ -68,7 +67,7 @@ const BenchCard = (() => {
       h += '<div class="bn-cols"><span>Yardstick</span><span>Time</span><span>Gap</span><span>Pace</span></div>';
       h += ys.map(y => row(y, pb, lo, hi, opts.link)).join('');
     }
-    if (d.next) h += '<div class="bn-next"><label>Next goal</label><span>' + e(d.next.label) + ' <b>' + lap(d.next.time) + '</b></span><em>' + d.next.gap.toFixed(2) + ' s to find</em></div>';
+    if (d.next) h += '<div class="bn-next"><label>Next goal</label><span>' + e(d.next.label) + ' <b>' + lap(d.next.time) + '</b></span><em>' + Fmt.time(d.next.gap) + ' s to find</em></div>';
     else if (d.ahead) h += '<div class="bn-next"><label>Next goal</label><span>Ahead of all</span></div>';
     if (!opts.compact || !ys.length) {
       const f = d.field || { n: 0, needed: 30, enough: false };

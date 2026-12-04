@@ -18,22 +18,10 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage full or blocked */ } },
 };
 
-function fmtLap(t) {
-  if (!isNum(t) || t <= 0) return '–:––.–––';
-  const m = Math.floor(t / 60), s = t - m * 60;
-  return m > 0 ? m + ':' + (s < 10 ? '0' : '') + s.toFixed(3) : s.toFixed(3);
-}
-function fmtDelta(d, digits) {
-  if (!isNum(d)) return '–';
-  return (d >= 0 ? '+' : '−') + Math.abs(d).toFixed(digits == null ? 2 : digits);
-}
-function fmtDur(sec) {
-  if (!isNum(sec) || sec < 0) return '–';
-  sec = Math.floor(sec);
-  const h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60, s = sec % 60;
-  const p = n => (n < 10 ? '0' : '') + n;
-  return h > 0 ? h + ':' + p(m) + ':' + p(s) : m + ':' + p(s);
-}
+// the one timing formatter is ../app/lib/format.js (Fmt), loaded before this file; these names stay for the v2 pages
+function fmtLap(t) { return Fmt.time(t); }          // 1:33.832, 23.412, none –
+function fmtDelta(d) { return Fmt.gap(d); }         // +0.873, −0.342, level 0.000
+function fmtDur(sec) { return Fmt.clock(sec); }     // 9:03, 1:02:33
 function hexColor(c, fallback) {
   if (!c) return fallback || '#9aa4ae';
   const h = String(c).replace(/^0x/i, '').replace('#', '');
@@ -403,8 +391,8 @@ function computeStandings(onlyMyClass) {
     if (!lead) { leaders.set(c, r); r.gap = race ? (r.pos === 1 ? 'Leader' : '–') : (isNum(r.best) ? fmtLap(r.best) : '–'); r.gapNum = 0; }
     else if (race) {
       const lapsDown = Math.floor(lead.dist - r.dist + 0.0001);
-      if (lapsDown >= 1 && !(r.f2 > 0 && r.f2 < refLapTime(r.d.idx) * 0.95)) r.gap = '+' + lapsDown + 'L';
-      else if (isNum(r.f2) && isNum(lead.f2) && r.f2 - lead.f2 > 0) r.gap = '+' + (r.f2 - lead.f2).toFixed(1);
+      if (lapsDown >= 1 && !(r.f2 > 0 && r.f2 < refLapTime(r.d.idx) * 0.95)) r.gap = Fmt.lapsDown(lapsDown);
+      else if (isNum(r.f2) && isNum(lead.f2) && r.f2 - lead.f2 > 0) r.gap = Fmt.gap(r.f2 - lead.f2);
       else r.gap = '–';
     } else {
       r.gap = isNum(r.best) && isNum(lead.best) ? fmtDelta(r.best - lead.best, 3) : (isNum(r.best) ? fmtDelta(r.best - (fastest.get(c) || r.best), 3) : '–');

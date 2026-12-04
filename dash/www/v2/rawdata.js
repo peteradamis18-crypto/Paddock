@@ -20,9 +20,9 @@
   function fit() { scale = Math.min(innerWidth / 1920, innerHeight / 1080); stage.style.transform = 'scale(' + scale + ')'; stage.style.left = Math.max(0, (innerWidth - 1920 * scale) / 2) + 'px'; }
   addEventListener('resize', fit); fit();
 
-  const mmss = s => { const m = Math.floor(s / 60), x = Math.round(s - m * 60); return m + ':' + (x < 10 ? '0' : '') + x; };
-  const clock = s => { if (!(s >= 0)) return DASH; const m = Math.floor(s / 60), x = s - m * 60; return m + ':' + (x < 10 ? '0' : '') + x.toFixed(1); };
-  const lapClock = t => { if (!(t > 0)) return DASH; const m = Math.floor(t / 60), s = t - m * 60; return (m ? m + ':' : '') + (m && s < 10 ? '0' : '') + s.toFixed(3); };
+  const mmss = s => Fmt.clock(Math.round(s));                     // the one formatter (../app/lib/format.js): 59.6 is 1:00, never 0:60
+  const clock = s => s >= 0 ? Fmt.lapClock(s) : DASH;             // tenths, cut
+  const lapClock = t => t > 0 ? Fmt.time(t) : DASH;               // thousandths
   const NY = { timeZone: 'America/New_York' };
   const dayTxt = iso => { const d = new Date(iso); if (isNaN(d)) return ''; return d.toLocaleDateString('en-US', Object.assign({ weekday: 'short', day: 'numeric', month: 'short' }, NY)) + ' ' + d.toLocaleTimeString('en-US', Object.assign({ hour: 'numeric', minute: '2-digit' }, NY)); };
   // the file's own date is the PC's local time; the page shows New York time (HOME and Sessions do the same)

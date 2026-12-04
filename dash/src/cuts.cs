@@ -167,19 +167,11 @@ namespace IRDash
             return p;
         }
 
-        internal static string LapTime(double s)
-        {
-            int m = (int)(s / 60); double r = s - m * 60;
-            return m.ToString(Inv) + ":" + r.ToString("00.000", Inv);
-        }
+        // the one formatter (timefmt.cs): 59.9996 is 1:00.000, never 0:60.000
+        internal static string LapTime(double s) { return TimeFmt.Lap(s); }
 
-        internal static string Clock(double sec)
-        {
-            int t = (int)Math.Floor(sec + 0.0001); if (t < 0) t = 0;
-            int h = t / 3600, m = (t / 60) % 60, s = t % 60;
-            if (h > 0) return h.ToString(Inv) + ":" + m.ToString("00", Inv) + ":" + s.ToString("00", Inv);
-            return (t / 60).ToString(Inv) + ":" + s.ToString("00", Inv);
-        }
+        // a chapter mark: 0:00, 9:03, 1:02:33 (YouTube reads these; a negative offset is the start)
+        internal static string Clock(double sec) { return TimeFmt.Clock(Math.Max(0, sec)); }
 
         // ---------- titles ----------
         static string Clean(string s)

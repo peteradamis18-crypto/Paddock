@@ -157,7 +157,7 @@ try {
   $dump8 = Join-Path $outDir 'lap8a.txt'
   $n8 = @(Get-Content -LiteralPath $dump8).Count
   Check 'the first and last 80 m are not shortened by the start/finish wrap' ((TimeMatchesSpeed $dump8 0 80) -and (TimeMatchesSpeed $dump8 ($n8 - 81) ($n8 - 1)))
-  Check 'the goal line is produced' ($a.store.goal -eq 'Next: 1:19.1 in best corners (T7 0.21, T10b 0.20, T6 0.05)')
+  Check 'the goal line is produced, the lap in thousandths (1000x F1, TimeFmt.Lap; it was 1:19.1)' ($a.store.goal -eq 'Next: 1:19.087 in best corners (T7 0.21, T10b 0.20, T6 0.05)')
   Check 'consistency is the best against the average of the counted laps (W0-6, 5: 79.549, 79.575, 79.878, 79.931, 80.078 = 79.802, spread 0.529; lap 10 has one off-track record and counts)' ($a.store.consistency.n -eq 5 -and (Near $a.store.consistency.best 79.549 0.001) -and ([double]$a.store.consistency.avg5 -ge [double]$a.store.consistency.best) -and ([double]$a.store.consistency.spread -ge 0) -and (Near $a.store.consistency.avg5 ((79.549 + 79.575 + 79.878 + 79.931 + 80.078) / 5) 0.001) -and (Near $a.store.consistency.spread (80.078 - 79.549) 0.001))
   Check 'the store read all three files and counted 5 laps iRacing counted' ($a.store.files -eq 3 -and $a.store.cleanLaps -eq 5)
   $skips = @($a.laps | Where-Object { -not $_.clean } | ForEach-Object { $_.skip })
