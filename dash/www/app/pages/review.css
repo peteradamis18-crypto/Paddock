@@ -81,16 +81,18 @@
 /* W9-B (findings-pass-7 idea 1): the gap to the leader, fainter than the places, its seconds on the right; the pit lap a tick and PIT */
 .rv .pos .gp { fill: none; stroke: var(--ink-3); stroke-width: 2; stroke-linejoin: round; opacity: .7; }
 .rv .pos .pit { stroke: var(--ink-3); stroke-width: 3; }
-/* W11-C: the gap to the car ahead, the same dim tone dashed; an incident lap a short gold tick above its place */
-.rv .pos .ah { fill: none; stroke: var(--ink-3); stroke-width: 2; stroke-dasharray: 6 5; stroke-linejoin: round; opacity: .7; }
+/* W11-C: an incident lap a short gold tick above its place */
 .rv .pos .inc { stroke: var(--gold); stroke-width: 3; stroke-linecap: round; }
 .rv .st-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
 .rv .story .st-head .lbl { margin-bottom: 0; }
-.rv .st-head .ae { display: inline-flex; align-items: baseline; gap: 12px; font-size: var(--t-body); line-height: 1.2; white-space: nowrap; }
-.rv .st-head .ae .k { font-weight: 600; letter-spacing: var(--track); color: var(--ink-3); }
-.rv .st-head .ae .v { color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.rv .st-head .ae-k { align-self: center; overflow: visible; }
-.rv .st-head .ae-k line { stroke: var(--ink-3); stroke-width: 2; stroke-dasharray: 6 5; opacity: .7; }
+/* W12-B (findings-pass-10 finding 2): the gap to the car ahead in its own 28 px strip under START / LAP n, its own scale, one thin dim
+   line; AHEAD +5.176 right-aligned at its end in the same tone (the chart's right column is widened to hold it) */
+.rv .ah-strip { position: relative; width: 872px; }
+.rv .ah-strip .ah-s { display: block; overflow: visible; }
+.rv .ah-strip .ah { fill: none; stroke: var(--ink-3); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.rv .ah-strip .ae { position: absolute; right: 0; top: 0; display: inline-flex; align-items: baseline; gap: 12px; font-size: var(--t-body); line-height: 28px; white-space: nowrap; color: var(--ink-3); }
+.rv .ah-strip .ae .k { font-weight: 600; letter-spacing: var(--track); }
+.rv .ah-strip .ae .v { font-variant-numeric: tabular-nums; }
 .rv .pos-wrap .gl { position: absolute; right: 0; font-size: var(--t-body); line-height: 32px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 /* W10-C: the chart's two numbers, P20 › P12 at lap 1 and +12.653 at the gap line's end; placed by review.js clear of both lines */
 .rv .pos-wrap .gx { position: absolute; height: 28px; font-size: var(--t-body); line-height: 28px; color: var(--ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -100,11 +102,17 @@
 .rv .pace { margin: 0; display: flex; align-items: baseline; gap: 40px; }
 /* W11-C: AVG · FIELD over BEST · OPTIMAL in shared columns (subgrid): each label over a label, each number over a number */
 /* the fullest race card (three rows and a clean-air card) has no height to spare: the two rows sit tight (line-height 1) */
-.rv .paces { display: grid; grid-template-columns: repeat(5, max-content); row-gap: 4px; align-items: baseline; line-height: 1; }
+/* W12-B: each pair is label, number and a tail cell (P10 OF 20, FASTEST 58.085, the pace row's +0.026), so six columns */
+.rv .paces { display: grid; grid-template-columns: repeat(6, max-content); row-gap: 4px; align-items: baseline; line-height: 1; }
 .rv .paces .pace, .rv .paces .bests { margin: 0; display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; gap: 0; }
-.rv .paces .sp { display: grid; grid-column: span 2; grid-template-columns: subgrid; align-items: baseline; gap: 0; }
+.rv .paces .sp { display: grid; grid-column: span 3; grid-template-columns: subgrid; align-items: baseline; gap: 0; }
 .rv .paces .sp .k { padding-right: 12px; }
-.rv .paces .sp .v { padding-right: 40px; }
+.rv .paces .sp .r { padding-right: 40px; font-size: var(--t-body); white-space: nowrap; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.rv .paces .sp:last-child .r { padding-right: 0; }
+.rv .paces .sp .r:not(:empty) { padding-left: 12px; }
+.rv .paces .sp .r .pd { padding-left: 28px; }      /* with the cell's 12: the 40 the pace difference always had after FIELD */
+.rv .paces .r .r-s, .rv .paces .r .r-k { color: var(--ink-3); }
+.rv .paces .r .r-k { font-weight: 600; letter-spacing: var(--track); }
 .rv .sp { display: inline-flex; align-items: baseline; gap: 12px; }
 .rv .sp .k { font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); color: var(--ink-3); }
 .rv .sp .v { font-size: var(--t-read); color: var(--ink); }

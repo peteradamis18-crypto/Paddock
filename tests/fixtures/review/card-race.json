@@ -6,7 +6,7 @@
  "plan":"Next time: Turn 1, ease off the brake earlier into the turn",
  "race":{"positions":[7,6,6,5,5,5,6,5,4,4,4,4,4,4,4],"gaps":[3.1,4.0,4.6,5.2,5.9,6.3,7.9,7.2,6.8,6.5,6.9,7.4,7.8,8.1,8.4],"pits":[7],
   "ahead":[1.204,0.931,1.622,0.604,1.118,1.807,2.431,0.415,0.826,1.312,1.904,2.206,1.733,1.128,0.812],
-  "incidents":[{"lap":3,"corner":"T5"},{"lap":3,"corner":"T7"},{"lap":10,"corner":"T1"},{"lap":0,"corner":""}],
+  "incidents":[{"lap":3,"corner":"T5"},{"lap":3,"corner":"T7"},{"lap":10,"corner":"T1"},{"lap":0,"corner":""}],"bestRank":{"rank":5,"of":19,"fastest":93.521},
   "pace":{"mine":94.112,"field":93.703,"cars":19},
   "corners":[{"n":1,"label":"T1","lost":0.624,"hit":12,"of":14,"clip":{"id":"clip-20261113-202708-lap3","at":5.2}},
              {"n":5,"label":"T5","lost":0.409,"hit":9,"of":14,"clip":{"id":"clip-20261113-202708-lap7","at":32.6}},
