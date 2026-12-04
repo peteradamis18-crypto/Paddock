@@ -297,3 +297,13 @@ climb narrowed to the top-screen browser). S1, D4 and F2 still building.
 21:22:38 (40 of 40). On main after O1: ops-o1 37/0, library 207/0, rigstate 55/0, nightly 79/0, deck-behaviour 166/0, keymsg
 90/0, journeys 46/0, deckguard 39/0, ac-test 52/1 (the live status line's wording; O1 looks); after R6: racelive 53/0, sdkreader
 50/0, race-page running. The add-on stays 1.10.0 (D4 brings 1.11.0).
+
+21:30-21:45 F2 merged (e1e8ef9: the phone and Friends on the standard, guest laps recorded by irdash; its server part deploys
+after the live suite). O1's two test fixes merged (d001ae6 ac-test's degree sign, a78a646 vault-test accepts "within the budget").
+Nine scripts without the UTF-8 marker got it (181bf91). The live-capable suite while Peter is away (12 min idle, sim off): ac
+53/0, vault 82/1 (the expectation, fixed), recorder 201/0, then deck-races, commentary, replay, keys, deck-hung, deck-render,
+deck-speed, doctor, mydrive running. O1 asked about three lap clips removed at 20:58:41: that is the recorder's own rule for
+superseded best-lap clips (not Keep, not PB, past its age limit; recorder.cs ~1205), not the vault prune and not a loss of a
+keeper; the age limit inside an hour of the session looks tight and goes to the finder list. Wave 4 carded (PLAN section 9) and
+R7 started 21:38; P2 waits for S1. The 21:00 live pictures and the 21:36 top screen (HOME with the 21:45 race's countdown and
+DRIVE · GR86 · Road America) are the proof of wave 2 on his screen.
