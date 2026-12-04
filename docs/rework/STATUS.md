@@ -622,3 +622,22 @@ fail-airace.png and skipped its cleanup; no start mark written (dash\start-mark.
 empty (a rehearsal writes no record), /mydrive again ok false. The saved screen is a stale frame (its taskbar clock reads 7:56 AM at
 13:08), so the owed live checks (one START to the race car, one AGAIN, QUIT after a session) still wait for a moment with the screens on
 and Peter away. Finder pass 8 running (Sonnet) on live pictures of HOME, RACES, RIG, REVIEW and the race page taken 13:05. Meter 47 % / 54 %.
+
+13:45 (2026-12-04) WAVE 10 DEPLOYED AND CLOSED (finder pass 8 at 13:10, polish/findings-pass-8.md; cards PLAN section 15). Merged on main:
+W10-F bc817ed (quiet logs: gallery one line an hour + WARN, ac auto on change + daily; guide-lint 120-word cap, START and DRIVE cells split;
+tests\live-shots.ps1), W10-E 5fc6705 (RIG names its seven with dots; mic name in caps; copy-lint RIG rule), W10-D 46cab05 + ed302a0 (HOME's
+AGAIN is irdash's one rule, aiAgain() gone; OFFICIAL button without the time while GREEN FLAG IN shows it; five drives at rest, three only
+beside the after-drive card or a run; PB · n DRIVES line when there is no gain row), W10-C 3a526af (REVIEW: P20 › P12 at lap 1, +12.653 at
+the end, rows under 0.020 s dropped with their mark, n OF m LAPS per row, AVG · FIELD pair tested; Review.Version 4; hit/of from review.cs),
+W10-B 59ccce6 (cause of the deck's 14 s death at every deploy: tools\deck-refresh.ps1 run by the lead's deploy right after the add-on
+install, not the app; addon.cs says done only when the add-on stayed connected 5 s, counts exits in its window, /api/addon update {…};
+deckwatch one quiet line while the lock is fresh). Suites on main after the merges: home 373/0, rig 329/0, review 98/0, review-card 253/0,
+deck-review 81/0, addon-install 51/0, deckwatch 42/0, session-guards 154/0, state-log 11/0, log-quiet 25/0, guide-lint 109/0, photo-order
+9/0, format 45/0, design-lint 98/0, copy-lint 23/0, names 14/0, bom-lint 250/0, dead-code 114/0, mydrive-again 30/0; irdash compiles.
+Deployed 13:36:55-13:37:03 with the sim off: irdash only (src\ unchanged, add-on still 1.16.0, deck pages unchanged, so no build-irdeck,
+no add-on install and no deck-refresh: the deck never died). Seen live after it (tests\shots\live\*.png 13:37): /api/review v4 with
+Uphill 0.412 10/10 and Big Bend 0.204 9/10 and pace mine 59.420 / field 59.394; the REVIEW page draws P20 › P12, +12.653, AVG · FIELD,
+10 OF 10 LAPS and 9 OF 10 LAPS, no ESSES row; HOME five drives and OFFICIAL over TOYOTA GR86 CUP · ROAD AMERICA with the countdown only
+in the big 7:25; RIG the seven named dots all green and WINDOWS DEFAULT. Not carded (PLAN 15): a PAUSED word on RIG/HOME. Owed live:
+the gallery hour line (about 14:37) and the ac auto daily line; the add-on update path at the next install; the W9 list (one START to the
+race car, one AGAIN, QUIT after a session) for a moment with the screens on and Peter away. Finder pass 9 timed for about 15:45.
