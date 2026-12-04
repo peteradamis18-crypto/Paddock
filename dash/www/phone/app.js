@@ -1,4 +1,4 @@
-﻿'use strict';
+'use strict';
 // Paddock on the iPhone. Five tabs, one fixed shell (index.html): status strip, ONE scroll area (#scroll), the page's main button (#dock), tab bar.
 // Every rig action is the same irdash call the Stream Deck makes (/api/do, phone.cs for the MAIN/MORE keys: c=key&a=<key name> runs keys\<name>.exe),
 // so the phone can never do what the deck cannot, and while he is in the car it offers only what the deck offers then.
@@ -329,7 +329,7 @@ const PhoneApp = {
     h += '<div class="card" style="margin-top:' + (inCar ? 24 : 0) + 'px"><span class="lbl">Rig</span><div class="sys">' + (s.health && s.health.apps || []).map(a => '<div class="' + e(a.state) + '"><i></i><b>' + e(a.name) + '</b><em>' + ({ ok: 'On', live: 'Live', off: 'Off', down: 'Down', stuck: 'Stuck' }[a.state] || e(a.state)) + '</em></div>').join('') + '</div></div>';
     // S2 + P5: the race REVIEW opens (irdash's /sessions "last" = Review.Last); an irdash without it: the first drive that counts() (no abandoned restart, no session without a clean lap)
     const last = !inCar && this.sessions && ((this.lastFile && this.sessions.find(x => x.file === this.lastFile)) || this.sessions.filter(x => this.counts(x))[0]);
-    if (last) h += '<h2>Last session</h2><button type="button" class="row' + (last.pb ? ' pb' : '') + '" data-pick="' + e(last.file) + '" data-local="1"><div><b>' + e(this.track(last.track)) + '</b><span>' + e(this.car(last.car)) + ' · ' + e(this.kind(last.type)) + ' · ' + e(this.when(last.ts)) + '</span></div><em>' + (last.best ? this.lap(last.best) : '') + '</em></button>';
+    if (last) h += '<h2>Last session</h2><button type="button" class="row' + (last.pb ? ' pb' : '') + '" data-pick="' + e(last.file) + '" data-local="1"><div><b>' + e(this.track(last.track)) + '</b><span>' + e(this.car(last.car)) + ' · ' + e(this.kind1(last.type)) + ' · ' + e(this.when(last.ts)) + '</span></div><em>' + (last.best ? this.lap(last.best) : '') + '</em></button>';
     const n = s.phone && s.phone.paired != null ? s.phone.paired : '';
     h += '<h2>Phones</h2><button type="button" class="row" data-phones="1" data-local="1"><div><b>PAIRED</b></div><em>' + (this.phonesOpen ? 'HIDE' : n) + '</em></button>';
     if (this.phonesOpen) h += '<div class="list" style="margin-top:8px">' + (this.phones ? this.phones.map(x => '<button type="button" class="row" data-forget="' + e(x.id) + '" data-local="1"><div><b>' + e(x.name) + '</b><span>' + e(x.since) + ' · ' + e(String(x.seen).replace(/^\w+ now$/, 'now')) + '</span></div><em class="arm">FORGET</em></button>').join('') : this.skeleton([64])) + '</div>';
@@ -424,7 +424,9 @@ const PhoneApp = {
   // ---------- SETUP: the deck's MY DRIVE (mydrive.cs): recent drives, search a car or a track, damage, START ----------
   renderSetup() {
     const d = this.md;
-    if (!d || !d.ready) { this.skel('setup-wait', '<div id="uBody"></div>'); this.part('uBody', this.skeleton([116, 64, 52, 64, 64, 64])); this.setDock(''); return; }
+    if (!d || !d.ready) { this.skel('setup-wait', '<div id="uBody"></div>'); this.part('uBody', this.skeleton([116, 64, 52, 64, 64, 64]));
+      // P5: the dock is there from the first frame (a grey START), so the scroll area does not shrink under him when the lists arrive
+      this.setDock(this.big('mdstart', '', 'START', { off: true })); return; }
     const wasSearch = document.activeElement && document.activeElement.id === 'findText';
     const searchStart = document.getElementById('findText');
     const searchPos = searchStart ? searchStart.selectionStart : null;
@@ -673,7 +675,7 @@ const PhoneApp = {
     if (!this.sessions) return this.skeleton([68, 68, 68, 68, 68, 68]);
     const l = this.sessions.filter(s => this.counts(s)).slice(0, 25), e = x => this.esc(x);
     if (!l.length) return '<div class="empty">No sessions</div>';
-    return '<div class="list">' + l.map(s => '<button type="button" class="row' + (s.pb ? ' pb' : '') + '" data-pick="' + e(s.file) + '" data-local="1"><div><b>' + e(this.track(s.track)) + '</b><span>' + e(this.car(s.car)) + ' · ' + e(this.kind(s.type)) + ' · ' + e(this.when(s.ts)) + ' · ' + s.laps + ' LAPS</span></div><em>' + (s.best ? this.lap(s.best) : '') + '</em></button>').join('') + '</div>';
+    return '<div class="list">' + l.map(s => '<button type="button" class="row' + (s.pb ? ' pb' : '') + '" data-pick="' + e(s.file) + '" data-local="1"><div><b>' + e(this.track(s.track)) + '</b><span>' + e(this.car(s.car)) + ' · ' + e(this.kind1(s.type)) + ' · ' + e(this.when(s.ts)) + ' · ' + s.laps + ' LAPS</span></div><em>' + (s.best ? this.lap(s.best) : '') + '</em></button>').join('') + '</div>';
   },
   async openDetail(file) {
     const sc = document.getElementById('scroll');
@@ -864,6 +866,8 @@ const PhoneApp = {
     if (race && F && F.abandoned && F.abandoned({ isRace: true, best: s.best, laps: s.laps })) return false;
     return race || s.best > 0 || s.counted > 0;
   },
+  // a list row's kind in one word (copy-lint-offtrack: a row stays within 8 words: short car, kind, date, laps): TEST, AI, QUAL
+  kind1(t) { const k = this.kind(t); return ({ 'Test drive': 'TEST', 'AI race': 'AI', 'Qualifying': 'QUAL' })[k] || k; },
   kind(t) { return this.fmt('sessionName', t || ''); },      // Practice / Qualifying / Race / AI race / Test drive
   track(n) { return n ? this.fmt('trackShort', n) : ''; },   // Road Atlanta, Nordschleife (full names on a session's own card)
   car(n) { return n ? this.fmt('carShort', n) : ''; },       // Corvette Z06 GT3.R
