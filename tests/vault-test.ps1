@@ -363,7 +363,9 @@ Check 'the removed clip''s file is gone from vault\clips' (-not (Test-Path (Join
 $pr = J '/vault/test/prune?bytes=1'
 $l9 = J '/vault/list'
 Check 'over a tiny budget every unstarred item that holds a file goes and every keeper stays (keepers are never deleted; O1: an item with no file frees nothing, so it stays)' (@($l9.moments | Where-Object { $_.keeper }).Count -eq $keepersBefore -and @($l9.moments | Where-Object { -not $_.keeper -and ($_.video -or $_.thumb) }).Count -eq 0)
-Check 'O1: the message says the keepers are outside the budget, and nothing removable is left' ($pr.message -match 'keepers are outside the budget' -and [long]$pr.removable -le 1)
+# O1 (live 2026-12-03 21:24): the first prune already took the one file that could go (the unstarred clip; the recent laps have no pictures
+# until section 9), so this pass has nothing left: "within the budget" is right then. Either way nothing removable may be left.
+Check "O1: a tiny budget leaves nothing removable; the answer is 'keepers are outside the budget' or, when there was nothing left to take, 'within the budget' ($($pr.message); removable $($pr.removable))" (($pr.message -match 'keepers are outside the budget' -or $pr.message -eq 'within the budget') -and [long]$pr.removable -le 1)
 $pr2 = J '/vault/test/prune?bytes=1'
 Check 'O1: a second pass with nothing left to remove removes nothing and says so (no log line, no save)' ($pr2.message -eq 'within the budget' -or $pr2.message -eq 'nothing could go')
 Check 'the starred clip survived the prune (a starred item is a keeper)' (@($l9.moments | Where-Object { $_.id -eq $cid }).Count -eq 1)
