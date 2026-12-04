@@ -78,7 +78,7 @@ window.__run = async () => {
   const S = window.__fx.two.session;
   ok('1. two laps: three requests at mount, in order (the review, the traces of lap 8 against lap 9, the corners)',
     window.__req.length === 3 && window.__req[0] === '/api/review?id=last' && window.__req.includes(tr(8, 9)) && window.__req.some(u => u.indexOf('/api/review/corners?') === 0 && /lap=8&ref=9/.test(u)), window.__req.join(' | '));
-  const lapChips = qa('.rl-pick .row:nth-child(1) .chip'), refChips = qa('.rl-pick .row:nth-child(2) .chip');
+  const lapChips = qa('.rl-pick .row:nth-child(1) .lap-btn'), refChips = qa('.rl-pick .row:nth-child(2) .lap-btn');
   ok('1. THIS LAP: one chip per lap (10), with the lap and its time', lapChips.length === 10 && lapChips[8].textContent.indexOf('LAP 9') >= 0 && lapChips[8].textContent.indexOf(F.lap(93.832)) > 0, lapChips.map(c => c.textContent).join('|'));
   ok('1. counted laps are bright, the others dim with their reason (out lap, incident, cut short: one word from the store\'s code, never its sentence)',
     lapChips.filter(c => c.classList.contains('counted')).length === 7 && ['OUT LAP', 'INCIDENT', 'CUT SHORT'].every((w, i) => lapChips[[0, 3, 9][i]].classList.contains('dim') && lapChips[[0, 3, 9][i]].textContent.indexOf(w) > 0) &&
@@ -134,28 +134,28 @@ window.__run = async () => {
   for (let i = 0; i < zn.length; i++) for (let j = i + 1; j < zn.length; j++) if (meet(Z[zn[i]], Z[zn[j]])) hits.push(zn[i] + '/' + zn[j]);
   ok('1. the map is top-left, the zones do not overlap and all sit under the header inside 1920 x 1080',
     hits.length === 0 && Z.map.l === 48 && Z.map.t >= 88 && Z.map.l < Z.top.l && Object.values(Z).every(z => z.l >= 0 && z.r <= 1920 && z.b <= 1080), JSON.stringify(Z) + ' ' + hits.join());
-  const chipsRight = Math.max(...qa('.chip').map(c => c.getBoundingClientRect().right));
-  ok('1. the chips stay inside the screen (ten laps fit)', chipsRight <= 1872 && qa('.rl-pick .row:nth-child(1) .chip').every(vis), chipsRight);
+  const chipsRight = Math.max(...qa('.lap-btn').map(c => c.getBoundingClientRect().right));
+  ok('1. the chips stay inside the screen (ten laps fit)', chipsRight <= 1872 && qa('.rl-pick .row:nth-child(1) .lap-btn').every(vis), chipsRight);
   // live 2026-11-14: the API's why is the store's sentence ("iRacing did not count it"); ten of those overflowed the row and were cut mid-word
   ok('1. a dim chip shows one short word from the store\'s code or sentence, never the sentence itself',
-    qa('.chip.dim').every(c => !/did not count|recording|formation|through the pits|iracing/i.test(c.textContent)) && M.whyWord('iRacing did not count it') === 'not counted' &&
+    qa('.lap-btn.dim').every(c => !/did not count|recording|formation|through the pits|iracing/i.test(c.textContent)) && M.whyWord('iRacing did not count it') === 'not counted' &&
     M.whyWord('incident in the lap') === 'incident' && M.whyWord('', 'file-end') === 'cut short' && M.whyWord('went through the pits', 'pit') === 'pit' && M.whyWord('something new') === 'not counted',
-    qa('.chip.dim').map(c => c.textContent.replace(/\s+/g, ' ').trim()).join(' | '));
+    qa('.lap-btn.dim').map(c => c.textContent.replace(/\s+/g, ' ').trim()).join(' | '));
   // a chip press
   window.__req.length = 0; const nm = C.calls.length;
   lapChips[6].click(); await sleep(300);
   ok('1. pressing THIS LAP 7 asks for lap 7 against 9 (traces + corners, nothing else) and the stack redraws with it',
     window.__req.length === 2 && window.__req.includes(tr(7, 9)) && /lap=7&ref=9/.test(window.__req.find(u => u.indexOf('/corners') > 0) || '') && C.calls.slice(nm).some(c => c[0] === 'update' || c[0] === 'mount') && txt('.rl-vs').indexOf('LAP 7') === 0, window.__req.join(' | '));
-  ok('1. lap 7 is now the chosen chip; REFERENCE 7 is greyed', q('.rl-pick .row:nth-child(1) .chip:nth-child(7)').classList.contains('on') && q('.rl-pick .row:nth-child(2) .chip:nth-child(7)').disabled);
-  window.__req.length = 0; q('.rl-pick .row:nth-child(2) .chip:nth-child(3)').click(); await sleep(300);
+  ok('1. lap 7 is now the chosen chip; REFERENCE 7 is greyed', q('.rl-pick .row:nth-child(1) .lap-btn:nth-child(7)').classList.contains('on') && q('.rl-pick .row:nth-child(2) .lap-btn:nth-child(7)').disabled);
+  window.__req.length = 0; q('.rl-pick .row:nth-child(2) .lap-btn:nth-child(3)').click(); await sleep(300);
   ok('1. pressing REFERENCE 3 asks for lap 7 against 3', window.__req.includes(tr(7, 3)) && txt('.rl-vs').indexOf('VS LAP 3') > 0, window.__req.join(' | '));
-  window.__req.length = 0; q('.rl-pick .row:nth-child(1) .chip:nth-child(3)').click(); await sleep(300);
+  window.__req.length = 0; q('.rl-pick .row:nth-child(1) .lap-btn:nth-child(3)').click(); await sleep(300);
   ok('1. pressing THIS LAP 3 while 3 is the reference drops the reference (no lap against itself)', window.__req.includes(tr(3, null)) && vis(q('.rl-noref')), window.__req.join(' | '));
 
   // a lap pair the engine has not built: 202 {"state":"working"} on traces and corners (dash/src/review.cs), then onList('review')
   await use('two');
   window.__pairWorking = true; window.__req.length = 0; C.calls.length = 0;
-  q('.rl-pick .row:nth-child(1) .chip:nth-child(6)').click(); await sleep(300);
+  q('.rl-pick .row:nth-child(1) .lap-btn:nth-child(6)').click(); await sleep(300);
   ok('1. a 202 "working" answer is not an error: one label "READING LAPS" where the stack is, no chart, no "NOT READ", no spinner',
     txt('.rl-chart') === 'READING LAPS' && qa('.rl-chart canvas').length === 0 && qa('.rl-readout *').length === 0 && last(C.calls, 'unmount') !== null && !/NOT READ/.test(document.getElementById('page').textContent) && qa('.rl-chart svg, .rl-chart .spin').length === 0 && window.__req.length === 2,
     txt('.rl-chart') + ' | ' + window.__req.join(' | '));
@@ -169,16 +169,16 @@ window.__run = async () => {
   ok('1. a list change with nothing waiting asks for nothing', window.__req.length === 0, window.__req.join(' | '));
   // the one fallback: no event, one more ask after 10 s, and that ask does not arm another
   window.__pairWorking = true; window.__req.length = 0;
-  q('.rl-pick .row:nth-child(1) .chip:nth-child(5)').click(); await sleep(300);
+  q('.rl-pick .row:nth-child(1) .lap-btn:nth-child(5)').click(); await sleep(300);
   window.__req.length = 0; window.__pairWorking = false; await sleep(10600);
   ok('1. fallback: with no event, one single re-ask after 10 s, and the stack draws', window.__req.length === 2 && window.__req.includes(tr(5, 9)) && qa('.rl-chart canvas').length === 1, window.__req.join(' | '));
-  window.__pairWorking = true; q('.rl-pick .row:nth-child(1) .chip:nth-child(4)').click(); await sleep(300);
+  window.__pairWorking = true; q('.rl-pick .row:nth-child(1) .lap-btn:nth-child(4)').click(); await sleep(300);
   window.__req.length = 0; await sleep(10600);
   const fb = window.__req.length; window.__req.length = 0; await sleep(10600);
   ok('1. fallback: a re-ask that is told "working" again waits for the event; it does not ask a third time', fb === 2 && window.__req.length === 0 && txt('.rl-chart') === 'READING LAPS', fb + ' then ' + window.__req.join(' | '));
   window.__pairWorking = false; window.__emit('list:review'); await sleep(400);
   ok('1. ... and the event still redraws it', qa('.rl-chart canvas').length === 1);
-  window.__pairWorking = true; q('.rl-pick .row:nth-child(1) .chip:nth-child(7)').click(); await sleep(300);
+  window.__pairWorking = true; q('.rl-pick .row:nth-child(1) .lap-btn:nth-child(7)').click(); await sleep(300);
   window.__unmount(); window.__req.length = 0; window.__pairWorking = false; window.__emit('list:review'); await sleep(10600);
   ok('1. unmounted while waiting: the event and the fallback timer do nothing', window.__req.length === 0 && Object.keys(window.__ls).every(k => window.__ls[k].length === 0), window.__req.join(' | '));
   window.__pairWorking = false;
@@ -189,34 +189,34 @@ window.__run = async () => {
   ok('1. this lap only: the delta row is empty and says NO REFERENCE; the other rows have this lap alone',
     m1 && m1[1].series[0].length === 0 && m1[1].series[1].join() === 'gold' && vis(q('.rl-noref')) && txt('.rl-noref') === 'NO REFERENCE' && txt('.rl-vs') === 'LAP 2 ' + F.lap(94.611) + ' NO REFERENCE' &&
     vals('delta').length === 0 && vals('speed').length === 1, JSON.stringify(m1 && m1[1].series) + ' ' + txt('.rl-vs'));
-  ok('1. this lap only: the out lap is dim ("out lap"), lap 2 bright; no theoretical best without one', qa('.rl-pick .row:nth-child(1) .chip')[0].textContent.indexOf('OUT LAP') > 0 && txt('.rl-opt') === '');
-  { const d0 = qa('.rl-pick .chip.dim')[0], cs = getComputedStyle(d0);
-    ok('1. a dim chip has no edge (only the chosen chip is outlined, in gold)', cs.borderTopColor === 'rgba(0, 0, 0, 0)' && qa('.chip.on').every(c => getComputedStyle(c).borderTopColor === GOLD),
+  ok('1. this lap only: the out lap is dim ("out lap"), lap 2 bright; no theoretical best without one', qa('.rl-pick .row:nth-child(1) .lap-btn')[0].textContent.indexOf('OUT LAP') > 0 && txt('.rl-opt') === '');
+  { const d0 = qa('.rl-pick .lap-btn.dim')[0], cs = getComputedStyle(d0);
+    ok('1. a dim chip has no edge (only the chosen chip is outlined, in gold)', cs.borderTopColor === 'rgba(0, 0, 0, 0)' && qa('.lap-btn.on').every(c => getComputedStyle(c).borderTopColor === GOLD),
       cs.borderTopColor + ' hover=' + d0.matches(':hover') + ' focus=' + d0.matches(':focus') + ' cls=' + d0.className); }
   ok('1. this lap only: the corner table has one column per measure (no reference, no difference)', qa('.rl-tbl tbody tr:first-child td').length === 5 && qa('.rl-tbl thead tr:nth-child(2) th').length === 4);
   sm = small(); ok('1. this lap only: no text under 24 px', sm.length === 0, sm.join('; '));
 
   await use('ever');
-  const er = qa('.rl-pick .row:nth-child(2) .chip'), ev = er[er.length - 1];
+  const er = qa('.rl-pick .row:nth-child(2) .lap-btn'), ev = er[er.length - 1];
   ok('1. under 3 clean laps: REFERENCE ends with YOUR BEST HERE (1:33.832), chosen, and the traces ask for ref=ever',
     ev.classList.contains('ever') && /BEST HERE/.test(ev.textContent) && ev.textContent.indexOf(F.lap(93.832)) > 0 && ev.classList.contains('on') && window.__req.includes(tr(3, 'ever')), ev.textContent + ' ' + window.__req.join(' | '));
   ok('1. under 3 clean laps: "VS BEST 6 NOV"; speeds in km/h (Peter\'s setting from the session)',
     txt('.rl-vs').indexOf('VS BEST 6 NOV ' + F.lap(93.832)) > 0 && /km\/h/.test(txt('.rl-readout [data-key="speed"]')) && /km\/h/i.test(txt('.rl-tbl thead')), txt('.rl-vs') + ' / ' + txt('.rl-readout [data-key="speed"]'));
 
   await use('nolap');
-  ok('1. no complete lap: NO FULL LAP and TRACES AFTER 1 LAP; no chips; no traces asked', msgText() === 'NO FULL LAP TRACES AFTER 1 LAP' && qa('.chip').length === 0 && window.__req.length === 1, msgText() + ' ' + window.__req.join(' | '));
+  ok('1. no complete lap: NO FULL LAP and TRACES AFTER 1 LAP; no chips; no traces asked', msgText() === 'NO FULL LAP TRACES AFTER 1 LAP' && qa('.lap-btn').length === 0 && window.__req.length === 1, msgText() + ' ' + window.__req.join(' | '));
   sm = small(); ok('1. no complete lap: no text under 24 px', sm.length === 0, sm.join('; '));
 
   await use('working');
-  ok('1. working: one label READING LAPS, nothing else asked', msgText() === 'READING LAPS' && window.__req.length === 1 && qa('.chip').length === 0, msgText());
+  ok('1. working: one label READING LAPS, nothing else asked', msgText() === 'READING LAPS' && window.__req.length === 1 && qa('.lap-btn').length === 0, msgText());
   window.__state = 'two'; window.__req.length = 0; window.__emit('list:review'); await sleep(400);
-  ok('1. working: when irdash says the review list changed, it asks again and the laps show', window.__req[0] === '/api/review?id=last' && qa('.chip').length === 20 && !vis(q('.rl-msg')), window.__req.join(' | '));
+  ok('1. working: when irdash says the review list changed, it asks again and the laps show', window.__req[0] === '/api/review?id=last' && qa('.lap-btn').length === 20 && !vis(q('.rl-msg')), window.__req.join(' | '));
 
   await use('two', {}, true);
-  ok('1. offline: one label (the shell banner says what to press); no chips', msgText() === 'PADDOCK NOT RUNNING' && qa('.chip').length === 0, msgText());
+  ok('1. offline: one label (the shell banner says what to press); no chips', msgText() === 'PADDOCK NOT RUNNING' && qa('.lap-btn').length === 0, msgText());
   sm = small(); ok('1. offline: no text under 24 px', sm.length === 0, sm.join('; '));
   window.__offline = false; window.__req.length = 0; window.__emit('online', true); await sleep(400);
-  ok('1. offline: back online it loads by itself', qa('.chip').length === 20 && window.__req.length === 3, window.__req.join(' | '));
+  ok('1. offline: back online it loads by itself', qa('.lap-btn').length === 20 && window.__req.length === 3, window.__req.join(' | '));
 
   // ---------------- 2. the corner table ----------------
   await use('two');

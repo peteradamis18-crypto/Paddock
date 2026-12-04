@@ -69,6 +69,11 @@ window.__setups = {
   'race-notowned': fx => { window.__now = nextT(fx) - 55 * 60000; },          // not his car there: DRIVE AGAIN (his last), the countdown hero
   'flag-lights-off': fx => { fx.state.health.apps.push({ id: 'simhub', name: 'Flag lights', state: 'off', why: 'not running' }); },
   'no-pick': fx => { fx.state.mydrive.pick = { mode: 'none', car: '', track: '' }; },
+  // S1/I7: the night check found the spotter off at 03:00 and could not start it; no Rig Doctor check since: SPOTTER and FIX IT
+  'night-found': fx => {
+    fx.state.doctor.ranAt = '2026-11-13T20:00:00';
+    fx.state.nightly = { at: '2026-11-14T03:00', text: 'Rig check 03:00: 1 thing: spotter', ok: false, time: '03:00', found: 1, fixed: 0, names: ['spotter'], skipped: false, failed: false, open: 1 };
+  },
   'rig-problem': fx => {                                // the doctor found something a fix can mend: one sentence and FIX IT
     fx.state.health.apps.find(a => a.id === 'overlays').state = 'off';
     fx.state.doctor.items = fx.state.doctor.items.filter(i => i.id !== 'overlays_running');

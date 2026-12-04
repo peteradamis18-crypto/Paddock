@@ -2,8 +2,9 @@
 # against the pretend irdash (tests\tools\pretend-irdash.exe) on 8341 (control 8342; never 8199, and clear of the 8297-8312 other tests use):
 #   1. the four doors mount their page, one at a time; RACES shows the W1-4 grid; Esc (also inside RIG's frame and REVIEW's clip) and
 #      the HOME door go HOME (no CLOSE since 1000x H2; the doors end at 1872 px on every page); the deck's nav push opens a page; /api/nav?to=home is sent on close; the hash follows (and leads)
-#   2. offline: the banner says the exact sentence and the doors still switch; back online it clears within 5 s;
-#      kids, tow, a key message and the page's own line take the one banner in that order
+#   2. offline (S1/I5): irdash's goodbye or a dropped stream says RESTARTING in amber for 30 s, then OFFLINE - PRESS HOME in red; the doors still
+#      switch; back online it clears within 5 s; the banners are labels (S1/I6) and a key line shows over the tow line;
+#      kids, a key message, the tow wait and the page's own line take the one banner in that order
 #   3. driving: rig.driving + fresh frames -> the race screen, the page unmounted (listeners counted); a replay, stale frames or
 #      no frames do not; 5 s after driving ends HOME is mounted; the stream asks for the race set
 #   4. request rate: HOME idle <= 2 / s, driving <= 1 / s besides the stream
@@ -32,7 +33,8 @@ $tmp = Join-Path $env:TEMP ('shell-test-' + [guid]::NewGuid().ToString('N').Subs
 $fx = Join-Path $tmp 'fixtures'; Copy-Item -Recurse (Join-Path $root 'tests\fixtures\irdash') $fx
 $exe = Join-Path $tools 'bin\pretend-irdash.exe'
 $PORT = 8341; $CTL = $PORT + 1; $CDP = 9441
-$OFFLINE = 'Paddock is not running. Press HOME on the deck.'
+$MD = [char]0xB7       # the middle dot, spelled by code (this file has no BOM: Windows PowerShell 5.1 reads a literal one as two ANSI characters)
+$OFFLINE = "OFFLINE $MD PRESS HOME"; $RESTARTING = 'RESTARTING'
 'SHELL test (W3-1)'
 
 # three races for the RACES door (the W1-4 list as library.cs sends it)
@@ -199,8 +201,22 @@ try {
   # ------------------------------------------------------------------ 2. the banner
   Section '2. the banner: offline, kids, tow, a key message, the page''s own line'
   ok 'nothing to say: no banner' ((Cdp-Eval 'document.getElementById("banner").hidden') -eq $true)
+  $kind = 'document.getElementById("banner").dataset.kind'
+  $col = { param($v) "(() => { const t = document.createElement('i'); t.style.color = 'var($v)'; document.body.appendChild(t); const c = getComputedStyle(t).color; t.remove(); const b = getComputedStyle(document.getElementById('banner')); return b.color === c && b.borderTopColor === c; })()" }
+  # S1/I5: irdash says goodbye before a planned exit (the bye part): RESTARTING at once, while the stream is still up
+  Push 'bye' '{"restarting":true}'
+  ok "irdash's goodbye (bye.restarting) while still online: ""$RESTARTING"" at once, amber" (Wait-Until "data.online && $kind === 'restarting' && document.getElementById('banner').textContent === '$RESTARTING'" 3) (Cdp-Eval 'document.getElementById("banner").textContent')
+  ok 'RESTARTING is in the design''s amber, words and border' ((Cdp-Eval (& $col '--amber')) -eq $true)
+  Push 'bye' 'null'
+  ok 'the new irdash (no goodbye in its state): the banner goes' (Wait-Until 'document.getElementById("banner").hidden' 3)
+  # the stream drops with no goodbye (an irdash without the bye part, a crash, the watchdog): RESTARTING for 30 s, nothing to press
   $null = Get-J "http://localhost:$CTL/__fault?mode=down"
-  ok "irdash down: the banner says ""$OFFLINE""" (Wait-Until "!data.online && !document.getElementById('banner').hidden && document.getElementById('banner').textContent === '$OFFLINE'" 8) (Cdp-Eval 'document.getElementById("banner").textContent')
+  ok "irdash down: the banner says ""$RESTARTING"" first (the first 30 s, nothing to press)" (Wait-Until "!data.online && !document.getElementById('banner').hidden && $kind === 'restarting' && document.getElementById('banner').textContent === '$RESTARTING'" 8) (Cdp-Eval 'document.getElementById("banner").textContent')
+  Cdp-Shot (Join-Path $shots 'shell-restarting.png')
+  ok "one timer waits for the 30 s ($(Cdp-Eval 'ShellBanner.offTimer > 0'); no PRESS HOME before)" ((Cdp-Eval "ShellBanner.offTimer > 0 && !/PRESS HOME/.test(document.getElementById('banner').textContent)") -eq $true)
+  $null = Cdp-Eval '(() => { ShellBanner.restartMs = 1500; ShellBanner.draw(); return 1; })()'      # the 30 s, shortened for the test
+  ok "after the 30 s: ""$OFFLINE"" in red" (Wait-Until "!data.online && $kind === 'offline' && document.getElementById('banner').textContent === '$OFFLINE'" 4) (Cdp-Eval 'document.getElementById("banner").textContent')
+  ok 'OFFLINE is in the design''s loss red, words and border' ((Cdp-Eval (& $col '--loss')) -eq $true)
   Cdp-Shot (Join-Path $shots 'shell-offline.png')
   $errs0 = [int](Cdp-Eval '__errs.length')
   Door 'races'; $a = Wait-Until "Shell.cur === 'races' && $one" 4
@@ -213,25 +229,24 @@ try {
   $t0 = Get-Date
   $back = Wait-Until 'data.online && document.getElementById("banner").hidden' 6
   ok "back online: the banner clears within 5 s ($([math]::Round(((Get-Date) - $t0).TotalSeconds, 1)) s)" ($back -and ((Get-Date) - $t0).TotalSeconds -le 5.5)
-  $kind = 'document.getElementById("banner").dataset.kind'
+  # S1/I6: labels, not sentences; irdash's own kids sentence is not shown
   Push 'kids' '{"on":true,"text":"KIDS MODE  -  keyboard and deck locked  -  to unlock press KIDS, then HOME"}'
-  ok 'kids mode: the banner says so' (Wait-Until "$kind === 'kids' && /KIDS MODE/.test(document.getElementById('banner').textContent)" 3)
+  ok "kids mode: the label ""KIDS $MD LOCKED $MD KIDS THEN HOME"" (not irdash's sentence)" (Wait-Until "$kind === 'kids' && document.getElementById('banner').textContent === 'KIDS $MD LOCKED $MD KIDS THEN HOME'" 3) (Cdp-Eval 'document.getElementById("banner").textContent')
   Cdp-Shot (Join-Path $shots 'shell-kids.png')
   Push 'tow' '{"on":true}'
   Start-Sleep -Milliseconds 400
   ok 'tow wait while kids mode is on: kids keeps the banner' ((Cdp-Eval $kind) -eq 'kids')
   Push 'kids' '{"on":false,"text":""}'
-  # the middle dot is spelled by code: this file has no BOM, so Windows PowerShell 5.1 reads a literal one as two ANSI characters
-  ok 'kids off: the tow wait shows' (Wait-Until "$kind === 'tow' && document.getElementById('banner').textContent === 'Reset car $([char]0xB7) waiting for the car to stop'" 3)
+  ok "kids off: the tow wait shows as a label ""RESET CAR $MD WAIT""" (Wait-Until "$kind === 'tow' && document.getElementById('banner').textContent === 'RESET CAR $MD WAIT'" 3) (Cdp-Eval 'document.getElementById("banner").textContent')
   Cdp-Shot (Join-Path $shots 'shell-tow.png')
+  # S1/I6: the newest key line shows over the tow line for its time (a refusal was hidden for its whole 8 s), then the tow line again
   $at = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
   Push 'keymsg' ('{"seq":901,"key":"fuel","text":"Fuel to finish: 12.4 litres","kind":"ok","at":' + $at + '}')
-  Start-Sleep -Milliseconds 400
-  ok 'a key message during the tow wait: the tow wait keeps the banner' ((Cdp-Eval $kind) -eq 'tow')
-  Push 'tow' '{"on":false}'
-  ok 'tow over: the key message shows (it is still under 4 s old)' (Wait-Until "$kind === 'key' && document.getElementById('banner').textContent === 'Fuel to finish: 12.4 litres'" 3)
+  ok 'a key message during the tow wait: the key line shows over the tow line' (Wait-Until "$kind === 'key' && document.getElementById('banner').textContent === 'Fuel to finish: 12.4 litres'" 3) (Cdp-Eval $kind)
   Cdp-Shot (Join-Path $shots 'shell-keymsg.png')
-  ok 'the key message goes after 4 s' (Wait-Until 'document.getElementById("banner").hidden' 5)
+  ok 'after its 4 s the tow line is back (the tow wait is still on)' (Wait-Until "$kind === 'tow'" 5)
+  Push 'tow' '{"on":false}'
+  ok 'tow over: nothing to say' (Wait-Until 'document.getElementById("banner").hidden' 3)
   $at = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - 6000
   Push 'keymsg' ('{"seq":902,"key":"fuel","text":"An old message","kind":"ok","at":' + $at + '}')
   Start-Sleep -Milliseconds 500
@@ -240,8 +255,7 @@ try {
   $at = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
   Push 'keymsg' ('{"seq":903,"key":"restart-race","text":"iRacing not in front, press again","kind":"no","at":' + $at + ',"ageMs":0,"showMs":8000}')
   ok 'a refusal shows its reason in red (key-no)' (Wait-Until "$kind === 'key-no' && document.getElementById('banner').textContent === 'iRacing not in front, press again' && /\bkey-no\b/.test(document.getElementById('banner').className)" 3)
-  $red = Cdp-Eval "(() => { const b = getComputedStyle(document.getElementById('banner')), d = getComputedStyle(document.documentElement).getPropertyValue('--danger').trim(); const t = document.createElement('i'); t.style.color = d; document.body.appendChild(t); const c = getComputedStyle(t).color; t.remove(); return b.color === c && b.borderTopColor === c; })()"
-  ok 'the refusal''s words and border are the design''s danger red' ($red -eq $true)
+  ok 'the refusal''s words and border are the design''s loss red (S1/I15: --danger is an old name for it)' ((Cdp-Eval (& $col '--loss')) -eq $true)
   Start-Sleep -Milliseconds 5500
   ok 'the refusal is still there after 5.5 s (a plain message is gone at 4 s)' ((Cdp-Eval "$kind === 'key-no' && !document.getElementById('banner').hidden") -eq $true)
   ok 'the refusal goes by about 8 s' (Wait-Until 'document.getElementById("banner").hidden' 4)
@@ -252,11 +266,11 @@ try {
   # the page's own line: RACES when its list will not load while irdash answers
   $null = Get-J "http://localhost:$CTL/__fault?mode=500&route=/api/library"
   Door 'races'
-  ok 'RACES whose list fails: its own line in the banner (ctx.banner)' (Wait-Until "$kind === 'page' && /not answering/.test(document.getElementById('banner').textContent)" 5)
+  ok "RACES whose list fails: its own line in the banner (ctx.banner), a label: OFFLINE $MD OLD DATA" (Wait-Until "$kind === 'page' && document.getElementById('banner').textContent === 'OFFLINE $MD OLD DATA'" 5) (Cdp-Eval 'document.getElementById("banner").textContent')
   Push 'kids' '{"on":true,"text":"KIDS MODE  -  keyboard and deck locked  -  to unlock press KIDS, then HOME"}'
   ok 'kids mode over the page''s line' (Wait-Until "$kind === 'kids'" 3)
   $null = Get-J "http://localhost:$CTL/__fault?mode=down"
-  ok 'offline over kids mode' (Wait-Until "$kind === 'offline'" 8)
+  ok 'restarting, then offline, over kids mode' ((Wait-Until "$kind === 'restarting'" 8) -and (Wait-Until "$kind === 'offline'" 4))
   $null = Get-J "http://localhost:$CTL/__fault?mode=ok"
   $null = Wait-Until 'data.online' 8
   Push 'kids' '{"on":false,"text":""}'
@@ -408,6 +422,6 @@ try {
   Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
   Exit-TestLock
 }
-foreach ($s in 'home', 'races', 'review', 'rig', 'offline', 'kids', 'tow', 'keymsg', 'driving', 'race-forced', 'guest', 'guest-drive', 'startup') { ok "picture tests\shots\rework\shell-$s.png" (Test-Path (Join-Path $shots "shell-$s.png")) }
+foreach ($s in 'home', 'races', 'review', 'rig', 'restarting', 'offline', 'kids', 'tow', 'keymsg', 'driving', 'race-forced', 'guest', 'guest-drive', 'startup') { ok "picture tests\shots\rework\shell-$s.png" (Test-Path (Join-Path $shots "shell-$s.png")) }
 "shell-test: $($script:pass) ok, $($script:fail) FAIL"
 if ($script:fail -gt 0 -or $script:pass -eq 0) { exit 1 }

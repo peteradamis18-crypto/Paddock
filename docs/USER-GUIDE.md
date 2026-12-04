@@ -95,7 +95,7 @@ Paddock films every session you drive, start to finish, with the game and spotte
 |---|---|
 | a race | Opens it: track, day and time, length and laps, best lap, size on disk. |
 | **SHARE ON YOUTUBE** | Puts the race on YouTube by itself: cut, named and with chapters, the same as SHARE TO YOUTUBE on the top screen (below). |
-| **DELETE FROM PC** | One press: the race goes to the trash, and **UNDO** brings it back for a few seconds. The trash is emptied for good after 14 days. |
+| **DELETE** | (CAN UNDO under it.) One press: the race goes to the trash, and **UNDO** brings it back for a few seconds. The trash is emptied for good after 14 days. |
 | **WATCH** | Plays it on the middle screen. |
 | **KEEP** | Only on a practice or qualifying video: keeps it for good. Races are kept by themselves. |
 | **BACK / EXIT** | Back to the list / back to your keys. |
@@ -114,7 +114,7 @@ Paddock films every session you drive, start to finish, with the game and spotte
 - **HIGHLIGHTS · 2:41:** after each race Paddock also cuts a short highlights video (the start, every pass for or against you, incidents, your best lap, the last lap; at most 3 minutes, plain cuts, no music) as `<race>.highlights.mp4` in **Videos\Paddock**. It shows as a second card right after the race, with its own **SHARE**. The full race stays what SHARE TO YOUTUBE sends.
 - **YouTube's daily limit:** YouTube lets Paddock send about six videos a day (each race costs 1,650 of its 10,000 daily units; a highlights video is a second one). Paddock counts them and tries again after 9 in the morning when the day is used up.
 - **Better words from Claude (optional, off):** Paddock can ask Claude to polish each title and description (it may only reword: it can never change a number, and hype words are thrown out). It needs your own Anthropic API key and costs under one US cent per race (about 700 words in, 150 out on Claude Sonnet 5.5). To turn it on: put the key alone in `dash\yt\claude-key.txt` and add `youtube_words=claude` to `dash\irdash.ini`. Remove the line (or write `youtube_words=templates`) to go back. If anything goes wrong Paddock simply uses its own words.
-- While you drive the page only says "Back after your drive". If the dashboard stops answering, one line says so and the rest stays as it was.
+- While you drive the page only says AFTER THE DRIVE. If the dashboard stops answering, one line says so and the rest stays as it was.
 
 **Talk over a race.** Put the headset on, open the race (on the deck or the top screen) and press **TALK OVER IT**. The race plays on
 the middle screen with the game sound, and Paddock records what you say from the same moment. The deck shows **TALKING 03:12**, your
@@ -142,7 +142,7 @@ Everything for the room AC on one page. A press shows on the keys at once; the A
 | **AUTO-COOL ON / OFF** | Lets Paddock cool the room while the PC is on (below). |
 | **− START / STARTS AT / + START** | The room temperature at which auto-cool starts. It stops 4 °F lower. |
 | **EXIT** | Back to your keys. |
-**Auto-cool.** While the PC is on, Paddock checks the room every 2 minutes using the AC's own thermometer. At 76 °F or warmer (change it on the AC screen) it turns the AC on, cooling to 70 °F. At 72 °F or cooler it turns it off again, but only if auto-cool turned it on. SLEEP PC and SHUT DOWN PC also turn off cooling that auto-cool started. The top screen says what the AC is doing whenever a key is pressed or auto-cool switches it. Each AC key takes about 7 seconds, because the command goes through Midea's server, the same way the Midea Air app does it.
+**Auto-cool.** While the PC is on, Paddock checks the room every 2 minutes using the AC's own thermometer. At 76 °F or warmer (− START / + START on the deck's AC screen move it) it turns the AC on, cooling to 70 °F. At 72 °F or cooler it turns it off again, but only if auto-cool turned it on. SLEEP PC and SHUT DOWN PC also turn off cooling that auto-cool started. The top screen says what the AC is doing whenever a key is pressed or auto-cool switches it. Each AC key takes about 7 seconds, because the command goes through Midea's server, the same way the Midea Air app does it.
 
 
 ## Screens on the deck
