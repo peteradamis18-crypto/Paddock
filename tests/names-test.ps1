@@ -82,7 +82,9 @@ $pl = Src 'deck-intro\plugin.html'
 Check 'every BACK key inside an add-on screen says where it goes' (@([regex]::Matches($pl, "add\(\d+, \d+, 1, 1, 'BACK', '([^']*)'") | Where-Object { $_.Groups[1].Value -eq '' }).Count -eq 0 -and [regex]::Matches($pl, "add\(\d+, \d+, 1, 1, 'BACK', '").Count -ge 3)
 Check 'the add-on''s EXIT region is the word EXIT' ($pl -match "text: 'EXIT', sub: '', act: 'exit'")
 Check 'the top screen has no second way out (1000x H2: CLOSE / Exit did what the HOME door does; the HOME door, Esc and the deck''s HOME remain)' ((Src 'dash\www\app\index.html') -notmatch 'shell-close|shellClose|>Close<|>Exit<' -and (Src 'dash\www\app\index.html') -match 'data-door="home">Home</button>')
-Check 'the old HOME''s AI race panel says AI Race and EXIT' ((Src 'dash\www\v2\mydrive.js') -match '<span>AI Race</span>' -and (Src 'dash\www\v2\mydrive.js') -match '<span>EXIT</span>')
+# the old HOME's AI race panel (dash\www\v2\mydrive.js) was deleted with the old HOME (D2, 2026-12-03): checked only while it exists
+$oldHome = Join-Path $root 'dash\www\v2\mydrive.js'
+Check 'the old HOME''s AI race panel says AI Race and EXIT (or is gone: D2 deleted the old HOME)' ((-not (Test-Path $oldHome)) -or ((Src 'dash\www\v2\mydrive.js') -match '<span>AI Race</span>' -and (Src 'dash\www\v2\mydrive.js') -match '<span>EXIT</span>'))
 Check 'the user guide calls the phone''s SETUP the AI RACE screen' ((Src 'docs\USER-GUIDE.md') -match "the deck's AI RACE screen")
 
 Section '4. D3 (decision 10): RACE, QUIT, SHUT DOWN, SLEEP; the old words only in the Replaces column, the guide follows'
