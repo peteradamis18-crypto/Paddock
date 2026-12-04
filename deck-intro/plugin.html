@@ -842,6 +842,16 @@ const MyDrive = new class extends Screen {
       await sleep(SWITCH_DEAF_MS);
       this.exit(); return;
     }
+    if (r.act === 'aiagain') {
+      // W9-C: AGAIN = HOME's AGAIN: irdash runs irdeck airace again (the same weekend through Last Settings); same back-to-MAIN as START
+      if (this.lvl && this.lvl.kids) return;
+      this.failSkip = this.m && this.m.phase === 'failed' ? this.failSig() : null; this.fail = null;
+      let ans = '';
+      try { const resp = await sendCmd('/api/do?c=airace&a=again'); ans = (await resp.text()).trim(); } catch (e) { log('mydrive: irdash not reachable'); }
+      if (ans === 'kids') { this.lvl = Object.assign({}, this.lvl || {}, { kids: true }); this.relayout(); return; }
+      await sleep(SWITCH_DEAF_MS);
+      this.exit(); return;
+    }
     if (r.act === 'mddamage') this.hold('damage', this.cur('damage', m.choice.damage) === 'off' ? 'on' : 'off');
     if (r.act === 'mdpractice') this.hold('practice', !this.cur('practice', !!m.practice));
     if (r.act === 'mdstar') { const f = this.cur('fav', m.session && m.current ? m.current.fav : m.choice.fav); this.hold('fav', !f); }
@@ -959,7 +969,12 @@ const MyDrive = new class extends Screen {
     const f = ready ? this.failed() : null;
     // W8-D: while a START runs (OPENING, LOADING ...) the tile is grey with the step under START and cannot start a second one
     const step = f ? '' : this.aiStep();
+    // W9-C: irdash's /mydrive again {ok, trackShort} is HOME's AGAIN rule, decided once (his newest drive is the AI weekend he just quit, under
+    // 12 h, nothing since, no failure since, no session, no official race inside ten minutes): START reads AGAIN over the track, same gold,
+    // and a press runs airace again (Single Race, Last Settings, Race) as HOME's button does. Otherwise it is START as before.
+    const ag = !step && !f && ready && m.again && m.again.ok === true ? m.again : null;
     if (step) add(4, 1, 3, 2, 'START', step, null, null, 'grey', 0, false, { once: true, paint: raceSpan({ main: ['START'], sub: [step] }, 3, 2, 30) });
+    else if (ag) { const tr = this.shortLine(ag.trackShort || ag.track, 16); add(4, 1, 3, 2, 'AGAIN', tr, 'aiagain', null, 'primary', 0, false, { once: true, paint: raceSpan({ main: ['AGAIN'], sub: [tr] }, 3, 2, 30) }); }
     else add(4, 1, 3, 2, f ? 'FAILED' : 'START', f ? f.word : 'AI RACE', ready ? 'aistart' : null, null, f ? 'amber' : ready ? 'primary' : 'dim', 0, false,
       { once: true, paint: raceSpan({ main: [f ? 'FAILED' : ready ? 'START' : 'CHOOSE'], sub: [f ? f.word : ready ? 'AI RACE' : 'A CAR'] }, 3, 2, 30) });
     R.push(exitRegion());

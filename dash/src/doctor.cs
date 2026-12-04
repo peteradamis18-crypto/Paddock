@@ -30,6 +30,7 @@ namespace IRDash
         static bool running, autoShow, auto1, auto2;
         static int showSeq;
         static string root, dash;
+        static string lastCounts = "", lastDay = "";   // the last counts line written, and the day it was written
         static string lastFix = ""; static DateTime lastFixAt = DateTime.MinValue;
 
         public static void Init(string rootDir, string dashDir) { root = rootDir; dash = dashDir; TunerBox.OwnerFile = Path.Combine(dashDir, "tuner-owner.txt"); }
@@ -59,8 +60,13 @@ namespace IRDash
                     // a problem found a few minutes after the rig started is put in front of you once
                     if (autoShow) { autoShow = false; if ((bad > 0 || warn > 0) && Showcase.UptimeSec < 1800 && !Program.IsDriving) { showUntil = DateTime.Now.AddSeconds(45); showSeq++; } }
                 }
-                Log.W("doctor: " + (list.Count - bad - warn) + " fine, " + warn + " to look at, " + bad + " to fix");
-                foreach (Item i in list) if (i.State != "ok") Log.W("doctor: " + i.Name + ": " + i.Detail + " - " + i.Fix);
+                // W9-C: only when the three counts change, plus one line a day (it used to say "17 fine" 48 times a day)
+                string counts = (list.Count - bad - warn) + " fine, " + warn + " to look at, " + bad + " to fix";
+                if (LogQuiet.DoctorChanged(counts, ref lastCounts, ref lastDay, DateTime.Now.ToString("yyyy-MM-dd")))
+                {
+                    Log.W("doctor: " + counts);
+                    foreach (Item i in list) if (i.State != "ok") Log.W("doctor: " + i.Name + ": " + i.Detail + " - " + i.Fix);
+                }
             });
             t.IsBackground = true; t.Start();
         }
