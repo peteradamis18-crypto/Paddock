@@ -1,4 +1,4 @@
-﻿# Paddock — your keys, in plain English
+# Paddock — your keys, in plain English
 
 Paddock is the name on the top screen and on the Stream Deck. The deck has two pages: **QUIT** (one step to the left of the main page) and **MAIN**.
 The main page has four rows: **before you drive → in a session → pit and car → sound and the screens after.**
@@ -13,12 +13,22 @@ Every screen that opens on the deck has its red **EXIT** in the same place: bott
 | Key | What it does |
 |---|---|
 | **HOME** | Starts anything the rig needs that is not running yet (Stream Deck, the dashboard, wheel and haptics apps, the iRacing app) and puts the iRacing app on the middle screen. The PC does this by itself at start-up, so you only need it if something did not come up. It also brings the top screen back to its HOME page. During a session it does nothing, so it cannot cover the sim; the top screen says **Not during a session**. It is also the second key to unlock **KIDS**. |
-| **DRIVE** | Always gets you in the car. If nothing is running, it starts a Test Drive: within an hour of one of your races (when you have that car and track), that race's car at that track; otherwise the car and track you picked on the AI RACE screen if you picked them after your last drive began, else your last car and track. It is the same thing HOME's gold button says (**DRIVE** or **DRIVE AGAIN**, with the car and track under it). If you are on the session screen or watching a replay, it presses Drive. If you are in the car already, it does nothing. Within an hour of your race the **OFFICIAL** key shows the time to the start; DRIVE then practises that car at that track. From ten minutes before your race, HOME's gold button reads **OFFICIAL** with the same countdown as HOME's big number (**9:59**, **4:55**, both change in the same second) and opens that race's series; the top screen goes back to HOME by itself then, and after 30 minutes without a press (never while you drive or a friend is on). Nothing starts by itself. |
+| **DRIVE** | Always gets you in the car. If nothing is running, it starts a Test Drive; if you are on the session screen or watching a replay, it presses Drive; if you are in the car already, it does nothing. Which car and track: see the list under the table. |
 | **AI RACE** | Opens the AI RACE screen on the deck: the car, the track, how hard the AI is, and one big gold **START** (below). |
 | **OFFICIAL** | Opens the iRacing app on its Official racing page. It does nothing while a session is running. Within an hour of one of your races the key counts down to the start in HOME's form, the number big and the unit small: **14** over **MIN**, and in the last ten minutes **4:55** (whole minutes while you drive). It flips to minutes and seconds in the same second as HOME. In those last ten minutes a press opens the Official page on that race's series. In a Test Drive, from five minutes before, the key reads **QUIT** over **4:55**: one press takes you out of the Test Drive to the menu and opens the series. |
 | **FRIENDS** | Opens the friends screen on the deck. |
 | **KIDS** | Locks the keyboard and mouse so the kids cannot break anything. It works while they drive. The deck then answers only **DRIVE**, **RESET CAR**, **RESTART** and **VOL**. To unlock: press **KIDS**, then **HOME** within 4 seconds. |
 | **AC** | Opens the **AC screen**. The key itself shows whether the AC is on and the room temperature. |
+
+**Which car and track DRIVE uses, and the OFFICIAL countdown:**
+
+- Within an hour of one of your races (when you have that car and track): that race's car at that track.
+- Otherwise, the car and track you picked on the AI RACE screen if you picked them after your last drive began, else your last car and track.
+- It is the same thing HOME's gold button says (**DRIVE** or **DRIVE AGAIN**, with the car and track under it).
+- Within an hour of your race the **OFFICIAL** key shows the time to the start; DRIVE then practises that car at that track.
+- From ten minutes before your race, HOME's gold button reads **OFFICIAL** with the same countdown as HOME's big number (**9:59**, **4:55**, both change in the same second) and opens that race's series.
+- The top screen goes back to HOME by itself then, and after 30 minutes without a press (never while you drive or a friend is on). Nothing starts by itself.
+
 The last key of this row is empty on purpose: it used to open a second page, and a press that arrives twice after a page change lands on nothing.
 
 ## Main page, row 2 — in a session
@@ -78,8 +88,21 @@ Everything for an AI race on one page. Nothing starts until you press **START**.
 | **PRACTICE** | Off (the normal way): START takes you all the way to the race car. On (white): START stops in the practice car, and RACE or SKIP go on when you want. |
 | **AI LEVEL**: **LOW**, **MEDIUM**, **HIGH** | How hard the AI pushes you in the next AI race (iRacing's Adaptive AI: it follows your pace and keeps the race close). The gold one is what the race will use. |
 | **RANGE** | Instead of Adaptive AI, a fixed skill range: each press steps 25-50, 50-75, 75-100, then back to off (Adaptive). The AI LEVEL key says which one the race will use. |
-| **START** (big, gold) | One press to the race car. It starts the AI race with that car, track and level, gets you in the practice car, skips practice and qualifying, and puts you in the race car (under two minutes). You start at the back, because qualifying is skipped. If the iRacing app is closed, it opens it first. The deck goes back to the main page a moment later. While it works, START and the AI RACE key on the main page are grey with the step under them: **OPENING**, **LOADING**, **SKIPPING**, **IN THE CAR**; they are gold again once you are in the race car. The top screen says each step (**Starting AI race · car · track**, **AI race loading**, **To the race**, then TO THE RACE 1/2 and 2/2 for each skip, **In the car**), and HOME's gold button shows the same step, whether you pressed START on the deck or DRIVE on HOME. If a skip does not work, you stay in the practice car: START reads **FAILED** · **PRACTICE** and RACE on the main page finishes it. If it stops, START reads **FAILED** with the reason in two words (**SUMMARY**, **NO CAR**, **UPDATE**) for a few seconds (the AI RACE key on the main page says **FAILED** too; pressing START tries again), and the top screen says why in red (for example **iRacing needs an update (1.2 GB)**: Paddock downloads small updates by itself, never a big one). If the race loaded but you are not in the car, it says **AI race loaded · press DRIVE**. Once it has you in the car, Paddock remembers that race: after you quit, HOME's gold button says AGAIN, and one press there runs the same race again (same car, track and AI) straight to the race car. In kids mode the screen only says KIDS MODE IS ON. |
+| **START** (big, gold) | One press to the race car, in under two minutes. You start at the back, because qualifying is skipped. After you quit, HOME's gold button says AGAIN and runs the same race again. More under the table. |
 | **EXIT** | Back to your keys. |
+
+**What START does, step by step:**
+
+- It starts the AI race with the car, track and level you picked, gets you in the practice car, skips practice and qualifying, and puts you in the race car. If the iRacing app is closed, it opens it first. The deck goes back to the main page a moment later.
+- While it works, START and the AI RACE key on the main page are grey with the step under them: **OPENING**, **LOADING**, **SKIPPING**, **IN THE CAR**. They are gold again once you are in the race car.
+- The top screen says each step (**Starting AI race · car · track**, **AI race loading**, **To the race**, then TO THE RACE 1/2 and 2/2 for each skip, **In the car**). HOME's gold button shows the same step, whether you pressed START on the deck or DRIVE on HOME.
+- If a skip does not work, you stay in the practice car: START reads **FAILED** · **PRACTICE** and RACE on the main page finishes it.
+- If it stops, START reads **FAILED** with the reason in two words (**SUMMARY**, **NO CAR**, **UPDATE**) for a few seconds. The AI RACE key on the main page says **FAILED** too. Press START to try again.
+- The top screen says why in red (for example **iRacing needs an update (1.2 GB)**: Paddock downloads small updates by itself, never a big one).
+- If the race loaded but you are not in the car, it says **AI race loaded · press DRIVE**.
+- Once it has you in the car, Paddock remembers that race. After you quit, HOME's gold button says AGAIN, and one press there runs the same race again (same car, track and AI) straight to the race car.
+- In kids mode the screen only says KIDS MODE IS ON.
+
 The car and track you pick here are what **DRIVE** on the main page starts next (unless one of your races is within the hour).
 
 ## The REVIEW screen (the REVIEW key on the main page)

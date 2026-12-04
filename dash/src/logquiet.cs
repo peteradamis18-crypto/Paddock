@@ -19,6 +19,29 @@ namespace IRDash
             return changed;
         }
 
+        // W10-F gallery: after the first four pictures a start, one line an hour (pictures counted since the last line).
+        public static bool HourlyDue(DateTime lastLine, DateTime now, int count)
+        {
+            return count > 0 && (now - lastLine).TotalMinutes >= 60;
+        }
+
+        public static string GalleryHourLine(int count, string nowFile)
+        {
+            return "gallery: " + count + " picture" + (count == 1 ? "" : "s") + " in the last hour, now " + nowFile;
+        }
+
+        // the gallery is on but nothing changed for an hour: warn, then again at most once an hour
+        public static bool StaleWarnDue(DateTime lastChange, DateTime lastWarn, DateTime now)
+        {
+            return (now - lastChange).TotalMinutes >= 60 && (now - lastWarn).TotalMinutes >= 60;
+        }
+
+        // W10-F ac auto: the hourly "looks with no change" line on change (room temperature, decision) plus one a day: the doctor's rule.
+        public static bool AcLineDue(string room, string decision, ref string lastFigs, ref string lastDay, string day)
+        {
+            return DoctorChanged(room + "|" + decision, ref lastFigs, ref lastDay, day);
+        }
+
         // true = the figure for this track differs from the stored one (or there was none): log it. The stored figure is updated.
         public static bool MapChanged(Dictionary<string, string> stored, string key, string figure)
         {
