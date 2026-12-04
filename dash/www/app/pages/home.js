@@ -107,18 +107,8 @@ export function officialSoon(race, nowMs) {
   if (!(secs > 0 && secs <= OFFICIAL_S)) return null;
   return { secs: secs, left: window.Fmt.left(secs).text, id: race.id || '' };
 }
-// W8-E (findings-pass-6 idea E): AGAIN after a quit. irdash's mydrive.ai {car, track, layout, at ms} is the AI weekend irdeck last saw
-// to the car. AGAIN while that weekend is his newest drive and under 12 hours old: no Test Drive since (mydrive.last.at), no library drive
-// that started after it (its own race file starts about when it reached the car: two minutes' grace at the same track), and no
-// failure since (a stopped AGAIN or START: the button is START's way again). Without mydrive.ai (an older irdash): never.
-export const AGAIN_MS = 12 * 3600000;
-export function aiAgain(ai, races, last, run, nowMs) {
-  if (!ai || !ai.car || !ai.track || !num(ai.at) || !num(nowMs)) return false;
-  if (!(nowMs - ai.at < AGAIN_MS) || ai.at > nowMs + 60000) return false;
-  if (run && num(run.at) && run.at > ai.at && run.phase === 'failed') return false;
-  if (last && num(last.at) && last.at > ai.at) return false;
-  return !(races || []).some(r => r && num(r.startMs) && r.startMs > ai.at && (r.startMs > ai.at + 120000 || !sameTrack(r.track, ai.track)));
-}
+// W10-D: AGAIN is irdash's one rule (dash/src/aiagain.cs, /mydrive again {ok, car, track, trackShort, at}), the one the deck's START key reads;
+// HOME does not work it out from the library any more, so the two screens cannot disagree.
 // RIG READY's count (H2): how many of the seven apps it checked are up, "7/7"; '' when irdash listed none. apps: { id: app }.
 // The RIG page's title counts with this same function (W9-B, findings-pass-7 item 9), so the two never disagree.
 export const RIG_APPS = ['ui', 'deck', 'cc', 'overlays', 'simhub', 'wheel', 'bk'];
@@ -134,6 +124,15 @@ export function gainLine(F, gain, act) {
   if (lc(gain.car) !== lc(act.car) || !sameTrack(gain.track, act.track)) return '';
   if (gain.layout && act.layout && lc(gain.layout) !== lc(act.layout)) return '';
   return ['PB ' + F.lap(gain.pb), 'OPT ' + F.lap(gain.theoretical), 'FIND ' + F.time(gain.gap)].join(DOT);
+}
+// W10-D: the pick's line when irdash has no gain row (no theoretical lap yet): "PB 2:08.346 · 12 DRIVES", "PB — · 1 DRIVE". all = /mydrive all
+// (one row per car and track: n drives); the best comes from /home's pbs (bestHere). '' = no drive with this car here: nothing to say.
+export function driveLine(F, all, pbs, act) {
+  if (!Array.isArray(all) || !act || !act.car || !act.track) return '';
+  const row = all.find(r => r && lc(r.car) === lc(act.car) && sameTrack(r.track, act.track));
+  if (!row || !(row.n > 0)) return '';
+  const pb = bestHere(pbs, act.car, act.track, act.layout);
+  return ['PB ' + (pb ? F.lap(pb.best) : '\u2014'), row.n + (row.n === 1 ? ' drive' : ' drives')].join(DOT);
 }
 // H1 the DRIVE button's steps (MY DRIVE's phases, pushed in the state's mydrive part): two words each, and the same word names a failure
 // W8-D: skipping = AI RACE's START on its way from the practice car to the race car (SKIPPING)
@@ -333,6 +332,11 @@ const H = {
     if (!H.counts(r)) return null;          // P2: an abandoned restart or a 0-lap blip gets no card either
     return H.now() - Math.max(mem.driveEnd, mem.newestAt) < AFTER_MS ? r : null;
   },
+  // five drives at rest, three while something else sits in the right column: the card, AGAIN, FAILED, a run in progress
+  mineMax() {
+    const md = H.st.mydrive || {}, now = Date.now();
+    return H.afterDrive() || (md.again && md.again.ok === true) || H.run || now < H.busyUntil || now < H.failUntil ? 3 : 5;
+  },
   drawMine() {
     const z = H.$('.mine'); if (!z) return;
     const F = H.ctx.Fmt, races = (H.lib && H.lib.races) || [], box = z.querySelector('.rows'), card = z.querySelector('.after'), now = H.now();
@@ -342,7 +346,8 @@ const H = {
     // P2 (findings-live-2 items 1 and 4): races that were raced and sessions with a lap; an abandoned restart (Fmt.abandoned: one lap,
     // no lap time, filed last) and a 0-lap blip are not his races. RACES keeps them under ALL.
     const mine = races.filter(r => H.counts(r));
-    const list = (a ? mine.filter(r => r !== a) : mine).slice(0, a ? 2 : 3);       // the card is the newest drive: not twice
+    // W10-D: five at rest; three when the column also holds the after-drive card or the button is AGAIN / FAILED / running (it is the card's three minus itself)
+    const list = (a ? mine.filter(r => r !== a) : mine).slice(0, H.mineMax() - (a ? 1 : 0)); H.mineShown = H.mineMax();       // the card is the newest drive: not twice
     // H2 (critique-pages 1.4, 1.5): each row is the button that opens REVIEW for that race; the result leads (P8 /12 ▲4), the short
     // track and the time under it (three rows at one track differ by their time, not their name). No LAST RACE button.
     if (!mine.length) box.innerHTML = '<div class="none">No drives yet</div>';
@@ -447,7 +452,7 @@ const H = {
     // W8-D: a run HOME did not start (the deck's START, DRIVE, RACE in a Test Drive): MY DRIVE's own last phase (irdash's mydrive.run,
     // with when irdeck wrote it) is the busy word while it is newer than its step time; a failure names its step in red for a minute;
     // an older phase is ignored. HOME's own run (H.run) is follow()'s, as before. Without mydrive.run (an older irdash) nothing changes.
-    const run = (H.st.mydrive || {}).run, now = Date.now();
+    const run = (H.st.mydrive || {}).run, again = (H.st.mydrive || {}).again, now = Date.now();
     if (run && num(run.at)) {
       if (H.run) H.failAt = run.at;                       // a failure in HOME's own run is follow()'s, never counted twice
       // W9-B (findings-pass-7 item 4): whether he is driving or not; START's SKIPPING 1/2 and 2/2 happen in the practice car
@@ -475,16 +480,15 @@ const H = {
     if (apps.ui && apps.ui.state !== 'ok') act = { key: 'rig-on', label: 'Rig on', busy: 'Turning on' };
     else if ((apps.sim && apps.sim.state === 'live') || rig.sessionOn)
       act = soon && !official ? { key: 'go', label: 'Drive', off: 'Official' + DOT + soon.left } : { key: 'go', label: 'Drive', busy: 'Getting in' };
+    // W10-D: while the big number counts down (GREEN FLAG IN) the button does not say the time again: OFFICIAL over series · track
     // P4: OFFICIAL · 7 MIN opens iRacing's Official page on that series (irdash's ofdry: irdeck official register --dry, which only
     // finds the series and never registers); the practice pick returns once the race's start has passed
     else if (soon)
-      act = { official: true, series: soon.id, label: 'Official' + DOT + soon.left, sub: [F.seriesShort(up.series), F.trackShort(up.track)].filter(Boolean).join(DOT).slice(0, 40), busy: 'Opening iRacing' };
+      act = { official: true, series: soon.id, label: countdown(Date.parse(up.t), H.now()).hero != null ? 'Official' : 'Official' + DOT + soon.left, sub: [F.seriesShort(up.series), F.trackShort(up.track)].filter(Boolean).join(DOT).slice(0, 40), busy: 'Opening iRacing' };
     // W8-E: his newest drive is the AI weekend he just quit (under 12 h, nothing since, no failure since): AGAIN runs it once more
     // (irdeck airace again: Single Race, Last Settings, Race, on to the race car). No line of its own: W8-P's aiLine names it.
-    else if (aiAgain((H.st.mydrive || {}).ai, H.lib && H.lib.races, (H.st.mydrive || {}).last, run, now)) {
-      const ai = H.st.mydrive.ai;
-      act = { again: true, mode: 'aiagain', label: 'Again', car: ai.car, track: ai.track, busy: STEP.setup };
-    }
+    // a fresh failure shows on this same button (RETRY, Failed · step: drawButton), so FAILED comes before AGAIN as on the deck
+    else if (again && again.ok === true) act = { again: true, mode: 'aiagain', label: 'Again', car: again.car, track: again.track, busy: STEP.setup };
     else if (p &&(p.mode === 'race' || p.mode === 'again') && p.car && p.track)
       // P3 (findings-pass-3 item 16): inside the race hour DRIVE practises the race's car there, and its line says so first
       act = { drive: true, mode: p.mode, label: p.mode === 'race' ? 'Drive' : 'Drive again', car: p.car, track: p.track, layout: p.layout || '', pre: p.mode === 'race' ? 'Practice' : '', sub: H.sub(p.car, p.track), busy: STEP.pick };
@@ -514,11 +518,14 @@ const H = {
     const pre = !act.off && !busy && act.pre ? '<b class="pre">' + esc(act.pre) + '</b>' + DOT : '';
     b.innerHTML = esc(label) + (sub ? '<span>' + pre + esc(sub) + '</span>' : '');
     if (f) { f.hidden = !failed; f.textContent = failed ? 'Failed' + DOT + H.failStep : ''; }
+    if (H.mineShown !== H.mineMax()) H.drawMine();
     // W9-B (idea 2): the pick's PB · OPT · FIND under the button, only for a DRIVE pick at rest (never with the AI line, a step word,
     // a reason it is grey or RETRY)
     // irdash's gainPick is the pick's own row (mydrive.cs GainPickJson); "gain" (the overall best) counts only when it is the pick's car and track
     const md = H.st.mydrive || {};
-    const gl = act.drive && !act.off && !busy && !failed ? gainLine(H.ctx.Fmt, md.gainPick, act) || gainLine(H.ctx.Fmt, md.gain, act) : '';
+    const calm = act.drive && !act.off && !busy && !failed;
+    // W10-D: no gain row: PB <best or —> · <n> DRIVES from the pick's row in /mydrive all (never a blank line once he has a drive here)
+    const gl = calm ? gainLine(H.ctx.Fmt, md.gainPick, act) || gainLine(H.ctx.Fmt, md.gain, act) || driveLine(H.ctx.Fmt, md.all, H.home && H.home.pbs, act) : '';
     if (g && gl) { g.textContent = gl; g.hidden = false; }
     // the label changes back by itself when the busy or failed time is over (no timer while nothing happens)
     clearTimeout(H.wake);

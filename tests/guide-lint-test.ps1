@@ -79,7 +79,7 @@ if ($guide -notmatch '\d+:\d\d left') { Ok 'the guide no longer says "m:ss left"
 # W8-E: HOME's AGAIN after a quit (home.js pick mode aiagain, label Again; FAILED . SUMMARY when the Summary names another race):
 # the AI RACE START row says the race is remembered, and HOME's gold-button line names AGAIN, its 12 hours and the SUMMARY stop
 $homeJs = [IO.File]::ReadAllText((Join-Path $root 'dash\www\app\pages\home.js'), $utf8)
-$drawsAgain = ($homeJs -match "mode: 'aiagain', label: 'Again'") -and ($homeJs -match 'AGAIN_MS = 12 \* 3600000') -and ($homeJs -match "/summary/i\.test\(m\) \? 'Summary'")
+$drawsAgain = ($homeJs -match "mode: 'aiagain', label: 'Again'") -and ($homeJs -match 'again\.ok') -and ($homeJs -match "/summary/i\.test\(m\) \? 'Summary'")
 $startRow = ($guide -split "`n") | Where-Object { $_ -match '^\| \*\*START\*\* \(big, gold\)' } | Select-Object -First 1
 $homeRow = ($guide -split "`n") | Where-Object { $_ -match '^- \*\*One gold button\*\*' } | Select-Object -First 1
 if ($drawsAgain -and $startRow -match "HOME's gold button says AGAIN" -and $homeRow -cmatch '\*\*AGAIN\*\*' -and $homeRow -match 'less than 12 hours' -and $homeRow -cmatch ('\*\*FAILED ' + $dot + ' SUMMARY\*\*')) { Ok "the guide says what HOME's AGAIN does (START's row and the gold button's line: 12 hours, FAILED $dot SUMMARY)" } else { Bad "USER-GUIDE.md and home.js disagree about AGAIN (home.js draws it: $drawsAgain; START row and HOME line must name AGAIN, 12 hours, FAILED $dot SUMMARY)" }
