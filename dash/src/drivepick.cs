@@ -63,11 +63,14 @@ namespace IRDash
             return r;
         }
 
-        // one line for irdeck (the deck's DRIVE key asks GET /mydrive/pick): mode TAB id TAB car TAB track TAB layout
+        // one line for irdeck (the deck's DRIVE key asks GET /mydrive/pick): mode TAB id TAB car TAB track TAB layout TAB race start
+        // (D4: the race's start in UTC, "2026-12-03T14:00:00Z", only when mode is race; irdeck reads the first five fields and ignores it.
+        // The deck's DRIVE key reads the same time from /deck/summary's mydrive.pick.raceAt)
         public static string Line(Result r)
         {
             Func<string, string> c = delegate (string s) { return (s ?? "").Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' '); };
-            return c(r.Mode) + "\t" + c(r.Id) + "\t" + c(r.Car) + "\t" + c(r.Track) + "\t" + c(r.Layout);
+            string at = r.Mode == "race" && r.RaceUtc > DateTime.MinValue ? r.RaceUtc.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture) : "";
+            return c(r.Mode) + "\t" + c(r.Id) + "\t" + c(r.Car) + "\t" + c(r.Track) + "\t" + c(r.Layout) + "\t" + at;
         }
     }
 }

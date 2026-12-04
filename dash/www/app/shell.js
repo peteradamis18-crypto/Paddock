@@ -8,8 +8,11 @@
 //     is not a replay, no page is mounted and the race screen covers everything; 5 s after any of that fails, the page the deck
 //     asked for meanwhile opens, else HOME. A guest drive (Friends mode) also closes the pages, but shows Friends mode's own view;
 //   - Friends mode: v2/guest.html (the old guest.js) in the #guestHost layer while a guest is on;
-//   - the one banner: offline, kids mode, tow wait, a key message (4 s; a refusal in red 8 s) - the shell's alone - then the page's own line
-//     (ctx.banner, for page-only lines), in that order, one at a time;
+//   - the one banner: offline, kids mode, a key message (4 s; a refusal in red 8 s), tow wait - the shell's alone - then the page's own
+//     line (ctx.banner, for page-only lines), in that order, one at a time (S1/I6: the newest key line shows over the tow line for its
+//     8 s, so a refusal is never hidden). Labels, not sentences. Offline (S1/I5): the first 30 s after the stream drops say RESTARTING
+//     in amber with nothing to press (every deploy and watchdog restart is one; irdash says "restarting" in its bye part before a
+//     planned exit when it can, and then the word shows at once); only after 30 s OFFLINE · PRESS HOME;
 //   - the flag (app/lib/flags.js, the light box's table) and its edge glow; the start-up (W3-2's Startup.init plays in #startup).
 // Page modules: app/pages/<name>.js export default { name, title, mount(el, ctx), unmount(), onState(state, changed) }, with
 // ctx = { data, Fmt, go, close, banner, kidsOn(), driving(), opts }. ctx.data is the one connection with the page's own
@@ -30,9 +33,12 @@ const NAV_PARTS = ['nav', 'vaultNav', 'perfNav'];
 const STALE_MS = 3000, OFF_WAIT_MS = 5000, KEYMSG_MS = 4000, KEYMSG_NO_MS = 8000, BOOT_GRACE_MS = 3000, ECHO_MS = 3000;
 // how long a key message stays: irdash's showMs when it sends one (1-20 s), else 8 s for a refusal and 4 s for the rest
 function keyShowMs(m) { const v = +m.showMs; return v >= 1000 && v <= 20000 ? v : m.kind === 'no' ? KEYMSG_NO_MS : KEYMSG_MS; }
-const OFFLINE_TEXT = 'Paddock is not running. Press HOME on the deck.';
-const TOW_TEXT = 'Reset car · waiting for the car to stop';
-const KIDS_TEXT = 'KIDS MODE  -  keyboard and deck locked  -  to unlock press KIDS, then HOME';
+// labels, not sentences (S1/I6; tests\copy-lint-offtrack-test.ps1 reads them): irdash's own kids sentence is not shown
+const OFFLINE_TEXT = 'OFFLINE · PRESS HOME';
+const RESTART_TEXT = 'RESTARTING';
+const TOW_TEXT = 'RESET CAR · WAIT';
+const KIDS_TEXT = 'KIDS · LOCKED · KIDS THEN HOME';
+const RESTART_MS = 30000;       // a restart (deploy, watchdog) is back well inside this; after it, he has to do something
 // out of the car the stream carries only what the shell reads (the flag, the replay gate); in the car, the race screen's set
 const IDLE_VARS = ['SessionFlags', 'IsReplayPlaying', 'IsOnTrack', 'SessionNum'];
 const $ = id => document.getElementById(id);
@@ -84,7 +90,7 @@ const Shell = {
     const el = $('page');
     let mod;
     try { mod = await this.load(name); }
-    catch (e) { console.error(e); if (scope.live) this.message(el, name.toUpperCase() + ' could not open. Press HOME.'); return; }
+    catch (e) { console.error(e); if (scope.live) this.message(el, name.toUpperCase() + ' · NOT OPEN · PRESS HOME'); return; }
     if (!scope.live) return;                       // another page was asked for meanwhile
     const ctx = {
       data: this.scoped(scope), Fmt: window.Fmt, opts: opts || {},
@@ -98,7 +104,7 @@ const Shell = {
     try {
       mod.mount(el, ctx); this.page = mod;
       if (mod.onState && data.seq >= 0 && data.state) { const all = {}; for (const k in data.state) all[k] = true; mod.onState(data.state, all); }
-    } catch (e) { console.error(e); this.message(el, name.toUpperCase() + ' could not open. Press HOME.'); }
+    } catch (e) { console.error(e); this.message(el, name.toUpperCase() + ' · NOT OPEN · PRESS HOME'); }
   },
   // one failed page never stops the shell: each page is its own module, loaded when first asked for
   load(name) {
@@ -207,7 +213,7 @@ const Shell = {
       Race.look();
       if (this.page && this.page.onState) { try { this.page.onState(st, ch); } catch (e) { console.error(e); } }
     });
-    data.on('online', () => { if (data.online) this.seenOnline = true; Banner.draw(); Race.look(); });
+    data.on('online', () => { if (data.online) this.seenOnline = true; Banner.online(data.online); Race.look(); });
     data.on('frame', v => Race.frame(v));
     data.on('connect', () => Race.syncSet());
     if (data.online) this.seenOnline = true;
@@ -352,13 +358,28 @@ function sessType() {
 /* ---------------- the one banner: offline, kids, tow and the key message are the shell's; then the page's own line ---------------- */
 const Banner = {
   kids: null, tow: null, key: null, keySeen: -1, keyTimer: 0, shown: '',
+  offSince: 0, byeAt: 0, restartMs: RESTART_MS, offTimer: 0,      // restartMs: the tests shorten it
   kidsOn() { return !!(this.kids && this.kids.on); },
   offline() { return !data.online && (Shell.seenOnline || performance.now() - bootAt >= BOOT_GRACE_MS); },
+  // the stream dropped (or came back): the 30 s of RESTARTING count from the drop; a page that never connected counts from its load
+  online(on) {
+    if (on) { this.offSince = 0; this.byeAt = 0; }
+    else if (!this.offSince) this.offSince = performance.now();
+    this.draw();
+  },
+  // when the RESTARTING window began: irdash's goodbye if it said one, else the drop (else this page's load); 0 = no window
+  restartFrom() {
+    if (data.online) return this.byeAt;
+    const drop = this.offSince || bootAt;
+    return this.byeAt ? Math.min(drop, this.byeAt) : drop;
+  },
   state(st, ch) {
     if (ch.kids) this.kids = st.kids || null;
     if (ch.tow) this.tow = st.tow || null;
     if (ch.keymsg) this.takeKey(st.keymsg, st.now);
-    if (ch.kids || ch.tow || ch.keymsg) this.draw();
+    // an irdash without the bye part never sends it: then the drop alone starts the window
+    if (ch.bye) this.byeAt = st.bye && st.bye.restarting ? performance.now() : 0;
+    if (ch.kids || ch.tow || ch.keymsg || ch.bye) this.draw();
   },
   // a NEW key message shows for 4 s, a refusal (kind no, red) for 8 s (D1: irdash says showMs; RESTART's "not in front" went unseen);
   // one older than that (irdash says its age; this page's clock is not trusted) never shows
@@ -378,10 +399,15 @@ const Banner = {
   },
   draw() {
     let kind = '', text = '';
-    if (this.offline()) { kind = 'offline'; text = OFFLINE_TEXT; }
-    else if (this.kidsOn()) { kind = 'kids'; text = this.kids.text || KIDS_TEXT; }
+    const now = performance.now(), from = this.restartFrom(), restarting = !!from && now - from < this.restartMs;
+    clearTimeout(this.offTimer); this.offTimer = 0;
+    // one timer, only while RESTARTING shows: the moment its 30 s are over
+    if (restarting && (this.offline() || data.online)) this.offTimer = setTimeout(() => this.draw(), Math.max(50, this.restartMs - (now - from) + 20));
+    if (this.offline()) { kind = restarting ? 'restarting' : 'offline'; text = restarting ? RESTART_TEXT : OFFLINE_TEXT; }
+    else if (data.online && restarting) { kind = 'restarting'; text = RESTART_TEXT; }      // irdash said goodbye; the stream is still up
+    else if (this.kidsOn()) { kind = 'kids'; text = KIDS_TEXT; }
+    else if (this.key) { kind = this.key.kind === 'ok' ? 'key' : 'key-' + this.key.kind; text = this.key.text; }     // over the tow line (I6)
     else if (this.tow && this.tow.on) { kind = 'tow'; text = TOW_TEXT; }
-    else if (this.key) { kind = this.key.kind === 'ok' ? 'key' : 'key-' + this.key.kind; text = this.key.text; }
     else if (Shell.pageBanner) { kind = 'page'; text = Shell.pageBanner; }
     const el = $('banner'), sig = kind + '|' + text;
     if (sig === this.shown) return;

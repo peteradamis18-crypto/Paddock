@@ -3,7 +3,10 @@
 # sentences and slop from the app"). Headless Chrome draws every fixture state of a page inside its own test's fixture shell and the
 # lint reads every visible piece of text on the page. Nothing reaches the real irdash.
 #   Mode 1, the race page (screens he sees while driving: numbers and one-word labels only): card W2-5 adds it to this file.
-#   Mode 2, off-track pages (W5-6): RIG, REVIEW (W2: every REVIEW file: the card, the laps screen, the progress band, MORE DATA) and HOME.
+#   Mode 2, off-track pages (W5-6): RIG, REVIEW (W2: every REVIEW file: the card, the laps screen, the progress band, MORE DATA) and HOME;
+#   F2: the iPhone app (every screen of tests\phone-layout.js) and Friends on the top screen (setup, typing, in the car, record, best, podium).
+#   S1/I13: RACES (its states and the shell's banners: RESTARTING, OFFLINE, OLD DATA, KIDS, the tow wait), Friends mode (v2/guest.*) and
+#   the phone (dash/www/phone), the last two through the pretend irdash on 10641 (DevTools 10643).
 #   On every state of each:
 #     - no text over 8 words (a word has a letter in it; numbers, their units (s, m, mph, fps, ...) and the dots between labels do not count)
 #     - no element with two sentences (two full stops)
@@ -198,6 +201,155 @@ else {
     [IO.File]::WriteAllText($f, $shell.Replace('/*FX*/', $fx).Replace('/*SETUP*/', $setup).Replace('<!--RUN-->', $lint), $utf8)
     Lint 'HOME' $s $f
   }
+}
+
+# ---------------- F2 (2026-12-03): the phone and Friends (findings-next I11, I12; I13 lists them for S1: whichever merges second keeps one block) ----------------
+# The same lint, read through DevTools on the clock (the phone's screens are drawn by tests\phone-layout.js's fixtures, Friends by Guest.take).
+# The phone's root is #app (its whole shell: strip, page, main button, tabs); Friends draws into #guest and its celebrations into #gcele.
+function LintF2([string]$page, [string]$state, [string]$file) {
+  $text = ''
+  try {
+    # a busy PC can be slow to start a headless Chrome: one more try before the state counts as not drawn
+    try { Cdp-Open ('file:///' + ($file -replace '\\', '/')) 1920 1080 -Port 10882 -Extra @('--allow-file-access-from-files') }
+    catch { Get-CimInstance Win32_Process -Filter "Name='chrome.exe'" | Where-Object { $_.CommandLine -like '*--remote-debugging-port=10882*' } | ForEach-Object { try { Stop-Process -Id $_.ProcessId -Force } catch { } }; Start-Sleep -Seconds 2; Cdp-Open ('file:///' + ($file -replace '\\', '/')) 1920 1080 -Port 10882 -Extra @('--allow-file-access-from-files') }
+    $null = Wait-Until "/DONE/.test((document.getElementById('out') || {}).textContent || '')" 60
+    $text = [string](Cdp-Eval "(document.getElementById('out') || {}).textContent || ''")
+  } finally { Cdp-Close }
+  if ($text -notmatch 'DONE') { $script:fail++; "  FAIL  $page $state`: the page did not finish drawing"; return }
+  $bad = @($text -split [char]10 | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notmatch '^(LINT \d+|DONE)$' })
+  $n = [regex]::Match($text, 'LINT (\d+)').Groups[1].Value
+  if ($bad.Count -eq 0) { $script:pass++; "  ok    $page $state ($n lines of text, none a sentence)" }
+  else { $script:fail++; "  FAIL  $page $state`: " + ($bad -join ' | ') }
+}
+Section '2d. the phone (F2)'
+$d = "$tmp\f2"; New-Item -ItemType Directory -Force $d | Out-Null; Copy-Item -Recurse $app "$d\app"; Copy-Item -Recurse (Join-Path $root 'dash\www\phone') "$d\phone"
+Copy-Item (Join-Path $root 'tests\phone-layout.js') "$d\phone\phone-layout.js"
+$phIndex = [IO.File]::ReadAllText((Join-Path $root 'dash\www\phone\index.html'), [Text.Encoding]::UTF8)
+$phLint = $lint.Replace("'#page *'", "'#app *'")
+foreach ($s in 'home-idle', 'home-off', 'home-lost', 'home-session', 'home-driving', 'drive-keys', 'drive-replay-driving', 'drive-overlays', 'sound', 'setup', 'setup-driving', 'laps-sessions', 'laps-detail', 'laps-videos', 'clip-done', 'pair') {
+  $run = '<script src="phone-layout.js"></script>' + $phLint + "<script>window.addEventListener('load', () => setTimeout(async () => { await window.__setScreen('$s'); window.__run(); }, 300));</script></body>"
+  $f = "$d\phone\lint-$s.html"
+  [IO.File]::WriteAllText($f, $phIndex.Replace('</body>', '<pre id="out" hidden></pre>' + $run), $utf8)
+  LintF2 'PHONE' $s $f
+}
+Section '2e. Friends on the top screen (F2)'
+Copy-Item -Recurse (Join-Path $root 'dash\www\v2') "$d\v2"
+$gIndex = [IO.File]::ReadAllText((Join-Path $root 'dash\www\v2\guest.html'), [Text.Encoding]::UTF8)
+$gLint = $lint.Replace("'#page *'", "'#guest *, #gcele *'")
+$gBase = "{ active: true, driverId: 'd2', draft: null, voiceDriver: true, voiceDraft: false, driver: 'Hayden', car: { key: 'gt4', name: 'BMW GT4', full: 'BMW M4 G82 GT4 Evo', aids: 'abs tc' }, track: { key: 'okayama', name: 'OKAYAMA', full: 'Okayama International Circuit' }, wheel: 'light', wheelFeel: 8, wheelOwn: 20, line: true, lineKey: false, coach: true, board: true, lapsFeed: true, times: [{ name: 'Alex', time: 92.871 }, { name: 'Hayden', time: 93.283 }] }"
+$gStates = [ordered]@{
+  'setup' = "UI.live = () => false; Guest.take($gBase);"
+  'setup-no-aids' = "UI.live = () => false; Guest.take(Object.assign($gBase, { car: { key: 'mx5', name: 'MX-5 CUP', full: 'Global Mazda MX-5 Cup', aids: 'none' }, voiceDriver: false, times: [] }));"
+  'typing' = "UI.live = () => false; Guest.take(Object.assign($gBase, { draft: 'SAM', voiceDraft: true }));"
+  'drive' = "L.v = Object.assign(L.v || {}, { IsOnTrack: 1, LapCurrentLapTime: 42.37, LapLastLapTime: 93.283, LapBestLapTime: 92.871, SessionTime: 1234, SessionTimeRemain: 1e9 }); UI.live = () => true; Guest.take($gBase); Guest.frame();"
+  'record' = "UI.live = () => false; Guest.take($gBase); Guest.celebrate({ id: 7, kind: 'record', name: 'Hayden', time: 92.459, car: 'BMW GT4', track: 'OKAYAMA', beat: 'Alex', by: 0.412 });"
+  'personal-best' = "UI.live = () => false; Guest.take($gBase); Guest.celebrate({ id: 8, kind: 'pb', name: 'Hayden', time: 93.001, car: 'BMW GT4', track: 'OKAYAMA', by: 0.282 });"
+  'podium' = "UI.live = () => false; Guest.take($gBase); Guest.celebrate({ id: 9, kind: 'podium', top: [{ name: 'Alex', time: 92.871, car: 'BMW GT4', track: 'OKAYAMA' }, { name: 'Hayden', time: 93.283, car: 'BMW GT4', track: 'OKAYAMA' }, { name: 'Peter', time: 93.412, car: 'BMW GT4', track: 'OKAYAMA' }] });"
+}
+foreach ($s in $gStates.Keys) {
+  $run = $gLint + "<script>window.addEventListener('load', () => setTimeout(() => { " + $gStates[$s] + " setTimeout(() => window.__run(), 900); }, 300));</script></body>"
+  $f = "$d\v2\lint-$s.html"
+  [IO.File]::WriteAllText($f, $gIndex.Replace('</body>', '<pre id="out" hidden></pre>' + $run), $utf8)
+  LintF2 'FRIENDS' $s $f
+}
+
+Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
+""
+
+# ---------------- S1 (2026-12-03): RACES, the shell banners, Friends and the phone through the pretend irdash (I13) ----------------
+Section '2d. RACES and the shell''s banners (S1/I13)'
+# the real shell (app\index.html?page=races) over the RACES fixture of tests\races-page-test.ps1 (tests\tools\races-v2-fixture.ps1:
+# a stand-in data and a pretend irdash behind fetch); the banners are the shell's own words, set through ShellBanner
+. (Join-Path $root 'tests\tools\races-v2-fixture.ps1')
+$d = "$tmp\races"; New-Item -ItemType Directory -Force "$d\thumbs" | Out-Null
+New-RacesThumbs "$d\thumbs"
+$rstub = Get-RacesStub
+$isrc = [IO.File]::ReadAllText((Join-Path $app 'index.html'))
+$base = '<base href="file:///' + ($app -replace '\\', '/') + '/">'
+$thumbs = 'file:///' + ("$d\thumbs\" -replace '\\', '/')
+$click = { param($js) "setTimeout(() => { const c = s => document.querySelector(s).dispatchEvent(new MouseEvent('click', { bubbles: true })); $js }, 600);" }
+$raceStates = [ordered]@{
+  'list'            = ''
+  'practice-tab'    = (& $click "c('.tab[data-tab=""pq""]');")
+  'open-card'       = (& $click "c('.card[data-id=""r1""]');")
+  'open-practice'   = (& $click "c('.tab[data-tab=""all""]'); c('.card[data-id=""p1""]');")
+  'select'          = (& $click "c('#selBtn'); c('.card[data-id=""r1""]'); c('.card[data-id=""r4""]');")
+  'sign-in'         = "window.__fx.youtube.signedIn = false; " + (& $click "c('#selBtn'); c('.card[data-id=""r5""]');")
+  'empty'           = 'window.__fx.races = [];'
+  'driving'         = (& $click "window.__rig.driving = true; window.__emit('state');")
+  # the shell's banners over RACES (I5, I6): restarting, offline after 30 s, the page's own line, kids, the tow wait
+  'banner-restarting' = (& $click "window.__rig.online = false; ShellBanner.online(false);")
+  'banner-offline'    = (& $click "ShellBanner.restartMs = 0; window.__rig.online = false; ShellBanner.online(false);")
+  'banner-old-data'   = (& $click "Shell.pageBanner = 'OFFLINE · OLD DATA'; ShellBanner.draw();")
+  'banner-kids'       = (& $click "ShellBanner.kids = { on: true, text: 'KIDS MODE  -  keyboard and deck locked  -  to unlock press KIDS, then HOME' }; ShellBanner.draw();")
+  'banner-tow'        = (& $click "ShellBanner.tow = { on: true }; ShellBanner.draw();")
+}
+foreach ($s in $raceStates.Keys) {
+  $f = "$d\lint-$s.html"
+  $h = $isrc.Replace('<head>', '<head>' + $base + $rstub + '<script>window.__lintRoot = "#page *, #banner";' + $(if ($s -notlike 'banner-*' -and $raceStates[$s] -notmatch 'setTimeout') { $raceStates[$s] } else { '' }) + '</script>')
+  $h = $h.Replace('</body>', '<pre id="out" hidden></pre>' + $lint + '<script>' + $(if ($raceStates[$s] -match 'setTimeout') { $raceStates[$s] } else { '' }) + 'window.__run();</script></body>')
+  [IO.File]::WriteAllText($f, $h, $utf8)
+  $null = Start-Process -FilePath $chrome -ArgumentList ($common + @('file:///' + ($f -replace '\\', '/') + '?page=races&intro=0&thumbs=' + [uri]::EscapeDataString($thumbs))) -NoNewWindow -PassThru -Wait -RedirectStandardOutput "$f.out" -RedirectStandardError "$f.err"
+  $dom = Get-Content "$f.out" -Raw -Encoding UTF8 -ErrorAction SilentlyContinue
+  $text = [Net.WebUtility]::HtmlDecode([regex]::Match([string]$dom, '(?s)<pre id="out"[^>]*>(.*?)</pre>').Groups[1].Value)
+  if ($text -notmatch 'DONE') { $fail++; "  FAIL  RACES $s`: the page did not finish drawing"; continue }
+  $bad = @($text -split [char]10 | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notmatch '^(LINT \d+|DONE)$' })
+  $n = [regex]::Match($text, 'LINT (\d+)').Groups[1].Value
+  if ($bad.Count -eq 0) { $pass++; "  ok    RACES $s ($n lines of text, none a sentence)" } else { $fail++; "  FAIL  RACES $s`: " + ($bad -join ' | ') }
+}
+
+# 2e / 2f: Friends mode (dash\www\v2\guest.*) and the phone (dash\www\phone) are served by the pretend irdash (tests\tools\pretend-irdash,
+# never 8199) and read through DevTools: the lint runs in the page's own document. Their cards (F2) own the words; this lists what it finds.
+$PPORT = 10641; $PCTL = $PPORT + 1; $PCDP = 10643
+$pfx = "$tmp\pfix"; Copy-Item -Recurse (Join-Path $root 'tests\fixtures\irdash') $pfx
+$pexe = Join-Path $root 'tests\tools\bin\pretend-irdash.exe'
+& (Join-Path $root 'tests\tools\pretend-irdash.ps1') -Port $PPORT -Stop | Out-Null
+$null = & (Join-Path $root 'tests\tools\pretend-irdash.ps1') -Port $PPORT -Www (Join-Path $root 'dash\www'); & (Join-Path $root 'tests\tools\pretend-irdash.ps1') -Port $PPORT -Stop | Out-Null
+$pret = Start-Process -FilePath $pexe -ArgumentList @("$PPORT", '--fixtures', "`"$pfx`"", '--www', "`"$(Join-Path $root 'dash\www')`"") -WindowStyle Hidden -PassThru
+try { $pret.PriorityClass = 'BelowNormal' } catch { }
+function PGet($u) { try { return Invoke-RestMethod -Uri $u -TimeoutSec 5 } catch { return $null } }
+for ($i = 0; $i -lt 40 -and -not (PGet "http://localhost:$PCTL/__stats"); $i++) { Start-Sleep -Milliseconds 150 }
+$lintJs = [regex]::Match($lint, '(?s)<script>(.*)</script>').Groups[1].Value
+function LintLive([string]$page, [string]$state, [string]$prep, [string]$rootSel) {
+  $text = ''
+  try {
+    $null = Cdp-Eval $prep
+    Start-Sleep -Milliseconds 1500
+    $null = Cdp-Eval ("(() => { " + $lintJs + " window.__lintRoot = '" + $rootSel + "'; if (!document.getElementById('out')) { const p = document.createElement('pre'); p.id = 'out'; p.hidden = true; document.body.appendChild(p); } window.__run(); return 1; })()")
+    $null = Wait-Until "/DONE/.test((document.getElementById('out') || {}).textContent || '')" 20
+    $text = [string](Cdp-Eval "(document.getElementById('out') || {}).textContent || ''")
+    $null = Cdp-Eval "(() => { const o = document.getElementById('out'); if (o) { o.hidden = true; o.textContent = ''; } return 1; })()"
+  } catch { $text = '' }
+  if ($text -notmatch 'DONE') { $script:fail++; "  FAIL  $page $state`: the page did not finish drawing"; return }
+  $bad = @($text -split [char]10 | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notmatch '^(LINT \d+|DONE)$' })
+  $n = [regex]::Match($text, 'LINT (\d+)').Groups[1].Value
+  if ($bad.Count -eq 0) { $script:pass++; "  ok    $page $state ($n lines of text, none a sentence)" }
+  else { $script:fail++; "  FAIL  $page $state`: " + ($bad -join ' | ') }
+}
+try {
+  Section '2e. Friends mode (v2/guest.*)'
+  $g = '{"active":true,"driver":"Sam","driverId":"sam","voiceDriver":true,"car":{"name":"GR86","full":"Toyota GR86","aids":""},"track":{"name":"Road Atlanta","full":"Road Atlanta Full Course"},"wheel":"light","line":true,"lineKey":true,"coach":true,"board":true,"times":[{"name":"Alex","time":93.2},{"name":"Sam","time":94.1}]}'
+  [IO.File]::WriteAllText((Join-Path $pfx 'guest.json'), $g, $utf8)
+  $null = PGet ("http://localhost:$PCTL/__push?part=guest&json=" + [uri]::EscapeDataString($g))
+  Cdp-Open "http://localhost:$PPORT/v2/guest.html" 1920 1080 -Port $PCDP
+  $null = Wait-Until "!!document.getElementById('guest') && document.getElementById('guest').className === 'setup'" 10
+  LintLive 'FRIENDS' 'setup' '1' 'body *'
+  $null = Cdp-Eval "(() => { const f = { SessionFlags: 4, IsReplayPlaying: 0, IsOnTrack: 1, SessionNum: 0, LapCurrentLapTime: 42.3, SessionTime: 500, Lap: 3, LapDistPct: 0.4, Throttle: 0.8, Brake: 0, LapLastLapTime: 94.1, LapBestLapTime: 93.9 }; window.__fr = setInterval(() => data.emit('frame', Object.assign({}, f)), 66); return 1; })()"
+  $null = PGet ("http://localhost:$PCTL/__push?part=rig&json=" + [uri]::EscapeDataString('{"driving":true,"sessionOn":true,"simRunning":true,"online":true}'))
+  $null = PGet ("http://localhost:$PCTL/__push?part=guest&json=" + [uri]::EscapeDataString($g.Replace('"coach":true', '"coach":false')))
+  $null = Wait-Until "document.getElementById('guest') && document.getElementById('guest').className === 'drive'" 8
+  LintLive 'FRIENDS' 'drive' '1' 'body *'
+  Cdp-Close
+  $null = PGet ("http://localhost:$PCTL/__push?part=rig&json=" + [uri]::EscapeDataString('{"driving":false,"sessionOn":false,"simRunning":false,"online":true}'))
+
+  Section '2f. the phone (dash/www/phone)'
+  Cdp-Open "http://localhost:$PPORT/phone/" 393 852 -Port $PCDP
+  Start-Sleep -Seconds 2
+  LintLive 'PHONE' 'not paired (the pretend irdash has no phone routes)' '1' 'body *'
+  Cdp-Close
+} finally {
+  Cdp-Close
+  if ($pret) { Stop-Process -Id $pret.Id -Force -ErrorAction SilentlyContinue }
 }
 
 Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue

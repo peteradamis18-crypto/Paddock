@@ -20,7 +20,7 @@ $src += @("$d\src\racelive.cs")   # 1000x R1: the race screen's board, relative,
 $src += @("$d\src\library.cs", "$d\src\youtube.cs", "$d\src\cuts.cs")   # W1: the RACES library, YouTube sign-in + upload, the trim/chapters/titles rules
 $src += @("$d\src\thumb.cs", "$d\src\highlights.cs", "$d\src\words.cs")   # W1-11: the YouTube pack (thumbnail, highlights, the model hook)
 $src += @("$d\src\commentary.cs", "$d\src\addon.cs")   # W1-6 TALK OVER IT; W1-8 the add-on installs itself (no Install click)
-$src += @("$d\src\sdkreader.cs", "$d\src\fuel.cs", "$d\src\pitloss.cs")   # W2: the SDK reader on its own, the fuel / pit-window maths, time lost in the pits
+$src += @("$d\src\sdkreader.cs", "$d\src\fuel.cs", "$d\src\pitloss.cs", "$d\src\guestlaps.cs")   # W2: the SDK reader on its own, the fuel / pit-window maths, time lost in the pits; F2: Friends laps from the lap feed
 $src += @("$d\src\nightlyrules.cs", "$d\src\nightly.cs")   # W5-4: the nightly self-check started by irdash's own clock
 $src += @("$d\src\review.cs", "$d\src\placerule.cs")   # W4-1: the Review engine behind one API (/api/review, traces, corners, progress)
 $src += @("$d\src\quietpc.cs")   # W5-2: Quiet PC (Windows Update, search and OneDrive paused while a session is on)
@@ -55,6 +55,8 @@ if (-not $mx.WaitOne(120000)) { Write-Host 'not deployed: another deploy is in p
 try {
   $busy = Get-RigBusy; if ($busy) { Write-Host "not deployed: $busy - built in $tmp; run build.ps1 again later."; exit 2 }   # re-check after waiting
   $wasRunning = [bool](Get-Process irdash -ErrorAction SilentlyContinue)
+  # S1/I5: tell the running copy first, so the top screen says RESTARTING at once (an older irdash has no /api/bye: nothing happens)
+  if ($wasRunning) { try { Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 'http://localhost:8199/api/bye' | Out-Null } catch { } }
   Get-Process irdash -ErrorAction SilentlyContinue | Stop-Process -Force
   Start-Sleep -Milliseconds 300
   try {

@@ -13,8 +13,8 @@ Every screen that opens on the deck has its red **EXIT** in the same place: bott
 | Key | What it does |
 |---|---|
 | **HOME** | Starts anything the rig needs that is not running yet (Stream Deck, the dashboard, wheel and haptics apps, the iRacing app) and puts the iRacing app on the middle screen. The PC does this by itself at start-up, so you only need it if something did not come up. It also brings the top screen back to its HOME page. During a session it does nothing, so it cannot cover the sim; the top screen says **Not during a session**. It is also the second key to unlock **KIDS**. |
-| **DRIVE** | Always gets you in the car. If nothing is running, it starts a Test Drive: within an hour of one of your races (when you have that car and track), that race's car at that track; otherwise the car and track you picked on the AI RACE screen if you picked them after your last drive began, else your last car and track. It is the same thing HOME's gold button says (**DRIVE** or **DRIVE AGAIN**, with the car and track under it). If you are on the session screen or watching a replay, it presses Drive. If you are in the car already, it does nothing. |
-| **AI RACE** | Opens the AI RACE screen on the deck: the car, the track, how hard the AI is, and one big green **START** (below). |
+| **DRIVE** | Always gets you in the car. If nothing is running, it starts a Test Drive: within an hour of one of your races (when you have that car and track), that race's car at that track; otherwise the car and track you picked on the AI RACE screen if you picked them after your last drive began, else your last car and track. It is the same thing HOME's gold button says (**DRIVE** or **DRIVE AGAIN**, with the car and track under it). If you are on the session screen or watching a replay, it presses Drive. If you are in the car already, it does nothing. Within an hour of your race the **AI RACE** key shows **RACE 14:00** (the time to the start, counting down); DRIVE then practises that car at that track. Nothing starts by itself. |
+| **AI RACE** | Opens the AI RACE screen on the deck: the car, the track, how hard the AI is, and one big green **START** (below). Within an hour of one of your races its small line says **RACE 14:00**, the time to the start, counting down (**RACE 14 MIN** while you drive). |
 | **OFFICIAL** | Opens the iRacing app on its Official racing page. It does nothing while a session is running. |
 | **FRIENDS** | Opens the friends screen on the deck. |
 | **KIDS** | Locks the keyboard and mouse so the kids cannot break anything. It works while they drive. The deck then answers only **DRIVE**, **RESET CAR**, **RESTART** and **VOL**. To unlock: press **KIDS**, then **HOME** within 4 seconds. |
@@ -55,8 +55,8 @@ When a key cannot do its job, the top screen says why in red for 8 seconds (for 
 | **SOUND** | Opens the sound screen: game, spotter, music, speakers and ButtKicker levels (the spotter's level is the second column), mute, and presets. |
 | **OVERLAYS** | Opens the overlays screen on the deck. The key shows how many overlays are on. |
 | **RACES** | Opens the **RACES screen**: every race Paddock filmed, newest first (below). |
-| **REVIEW** | Opens the review of your last drive on the top screen (the lap analysis and the Vault are in there). |
-| **RIG** | Opens the RIG page on the top screen. The dot on the key is the last rig check: green all good, amber something to look at, red something broken, grey not checked yet. |
+| **REVIEW** | Opens the review of your last drive on the top screen and the **REVIEW screen** on the deck, which works it (below). |
+| **RIG** | Opens the RIG page on the top screen. The dot on the key is the last rig check: green all good, amber something to look at, red something broken, grey not checked yet. When the dot is amber or red, the same press also fixes what it can (the FIX on the RIG page) and the key says **FIXING…** until the check has run again. Not while you drive. |
 
 ## The QUIT page (one step left of the main page)
 | Key | What it does |
@@ -88,14 +88,32 @@ Everything for an AI race on one page. Nothing starts until you press **START**.
 | **EXIT** | Back to your keys. |
 The car and track you pick here are what **DRIVE** on the main page starts next (unless one of your races is within the hour).
 
+## The REVIEW screen (the REVIEW key on the main page)
+The REVIEW key opens your last drive on the top screen and this screen on the deck. Whatever you press here, the top screen follows: both always talk about the same corner.
+
+| Key | What it does |
+|---|---|
+| the three corners (TURN 9A and its time, 0.624) | The corners where you lost the most time, with the time. A press makes that corner the one the top screen talks about. The corner it talks about is framed in gold. |
+| **SHOW** (gold) | Shows that corner on the laps screen: your lap against the reference, through the corner. |
+| **WATCH** (green) | Plays your own video of that corner on the top screen. Only there when there is a video. |
+| **PREV CORNER / NEXT CORNER** | The corner before / after, without reaching for the corner keys. |
+| **EXIT** | Back to your keys; the review stays on the top screen. |
+
+While Paddock reads your laps the screen says **READING LAPS**. After a drive with no full lap it says **NO FULL LAP**.
+
+## When Paddock restarts
+Every deck screen and key that needs Paddock says so: **RESTARTING** (amber) for the first 30 seconds, nothing to press; it comes back by itself. If it is still away after that, the keys say **OFFLINE**, and an open screen says **PADDOCK OFFLINE · PRESS HOME**: press **HOME** on the deck. **EXIT** always works.
+
 ## The RACES screen (the RACES key on the main page)
-Paddock films every session you drive, start to finish, with the game and spotter sound. The RACES screen lists them, newest first; gold ones are kept for good.
+Paddock films every session you drive, start to finish, with the game and spotter sound. The RACES screen lists them, one key per race with its picture and track, newest first; a gold corner means kept for good, the dot top right is YouTube (green on YouTube, gold on its way, red failed).
 
 | Key | What it does |
 |---|---|
 | a race | Opens it: track, day and time, length and laps, best lap, size on disk. |
+| **SHARE LAST RACE** (gold, the first key) | Only right after a race (the 3 hours after it) that is not on YouTube yet: one press puts it on YouTube, the same as SHARE. |
+| **SELECT** | Then a press on a race ticks it instead of opening it. **SHARE SELECTED**, **DELETE SELECTED** and **SELECT ALL SHARED** act on the ticked ones; **CANCEL** stops ticking. |
 | **SHARE ON YOUTUBE** | Puts the race on YouTube by itself: cut, named and with chapters, the same as SHARE TO YOUTUBE on the top screen (below). |
-| **DELETE FROM PC** | One press: the race goes to the trash, and **UNDO** brings it back for a few seconds. The trash is emptied for good after 14 days. |
+| **DELETE** | (CAN UNDO under it.) One press: the race goes to the trash, and **UNDO** brings it back for a few seconds. The trash is emptied for good after 14 days. |
 | **WATCH** | Plays it on the middle screen. |
 | **KEEP** | Only on a practice or qualifying video: keeps it for good. Races are kept by themselves. |
 | **BACK / EXIT** | Back to the list / back to your keys. |
@@ -114,7 +132,7 @@ Paddock films every session you drive, start to finish, with the game and spotte
 - **HIGHLIGHTS · 2:41:** after each race Paddock also cuts a short highlights video (the start, every pass for or against you, incidents, your best lap, the last lap; at most 3 minutes, plain cuts, no music) as `<race>.highlights.mp4` in **Videos\Paddock**. It shows as a second card right after the race, with its own **SHARE**. The full race stays what SHARE TO YOUTUBE sends.
 - **YouTube's daily limit:** YouTube lets Paddock send about six videos a day (each race costs 1,650 of its 10,000 daily units; a highlights video is a second one). Paddock counts them and tries again after 9 in the morning when the day is used up.
 - **Better words from Claude (optional, off):** Paddock can ask Claude to polish each title and description (it may only reword: it can never change a number, and hype words are thrown out). It needs your own Anthropic API key and costs under one US cent per race (about 700 words in, 150 out on Claude Sonnet 5.5). To turn it on: put the key alone in `dash\yt\claude-key.txt` and add `youtube_words=claude` to `dash\irdash.ini`. Remove the line (or write `youtube_words=templates`) to go back. If anything goes wrong Paddock simply uses its own words.
-- While you drive the page only says "Back after your drive". If the dashboard stops answering, one line says so and the rest stays as it was.
+- While you drive the page only says AFTER THE DRIVE. If the dashboard stops answering, one line says so and the rest stays as it was.
 
 **Talk over a race.** Put the headset on, open the race (on the deck or the top screen) and press **TALK OVER IT**. The race plays on
 the middle screen with the game sound, and Paddock records what you say from the same moment. The deck shows **TALKING 03:12**, your
@@ -142,12 +160,12 @@ Everything for the room AC on one page. A press shows on the keys at once; the A
 | **AUTO-COOL ON / OFF** | Lets Paddock cool the room while the PC is on (below). |
 | **− START / STARTS AT / + START** | The room temperature at which auto-cool starts. It stops 4 °F lower. |
 | **EXIT** | Back to your keys. |
-**Auto-cool.** While the PC is on, Paddock checks the room every 2 minutes using the AC's own thermometer. At 76 °F or warmer (change it on the AC screen) it turns the AC on, cooling to 70 °F. At 72 °F or cooler it turns it off again, but only if auto-cool turned it on. SLEEP PC and SHUT DOWN PC also turn off cooling that auto-cool started. The top screen says what the AC is doing whenever a key is pressed or auto-cool switches it. Each AC key takes about 7 seconds, because the command goes through Midea's server, the same way the Midea Air app does it.
+**Auto-cool.** While the PC is on, Paddock checks the room every 2 minutes using the AC's own thermometer. At 76 °F or warmer (− START / + START on the deck's AC screen move it) it turns the AC on, cooling to 70 °F. At 72 °F or cooler it turns it off again, but only if auto-cool turned it on. SLEEP PC and SHUT DOWN PC also turn off cooling that auto-cool started. The top screen says what the AC is doing whenever a key is pressed or auto-cool switches it. Each AC key takes about 7 seconds, because the command goes through Midea's server, the same way the Midea Air app does it.
 
 
 ## Screens on the deck
 
-**Friends.** A friend uses the deck: their name, a car, a track, and a wheel strength (Light, Medium or Full). START puts them in the car with damage off. Light and Medium are easier than your wheel. Full is your normal strength. The top screen names that feel. It does not show a live strength number, because the sim's number stays on your own wheel. EXIT FRIENDS puts your wheel back, even if the session closed first. While they drive, the top screen shows the track, their car as a gold dot, the current lap counting, the last lap, the best lap and the session clock. A best lap shows in purple. Being ahead of a best shows in green. COACH turns the track map on or off. It starts on. START sends the racing-line key when the line is set to Shown.
+**Friends.** A friend uses the deck: their name, a car, a track, and a wheel strength (Light, Medium or Full). START puts them in the car with damage off. Light and Medium are easier than your wheel. Full is your normal strength. The top screen names that feel. It does not show a live strength number, because the sim's number stays on your own wheel. EXIT FRIENDS puts your wheel back, even if the session closed first. While they drive, the top screen shows the track, their car as a gold dot, the current lap counting, the last lap, the best lap and the session clock. A best lap shows in purple. Being ahead of a best shows in green. COACH turns the track map on or off. It starts on. START sends the racing-line key when the line is set to Shown. Each clean lap goes on the friends' leaderboard by itself: Paddock takes it from the sim, so nothing is lost if the top screen reloads. The top screen shows each car as **AIDS ON** or **NO AIDS**, the name the spotter says as **SPOTTER · NAME**, and a new record or best with the time it gained (−0.412).
 
 **Overlays.** Switch each overlay on or off. Choose a preset: RACE, PRACTICE, QUALI, MINIMAL or FRIENDS. Move them with EDIT LAYOUT. The delta bar is on this screen too: on or off, and which lap it compares (below).
 
@@ -285,7 +303,7 @@ Paddock runs on your iPhone over the home Wi-Fi, as an app on the Home Screen. N
 
 If Home says **One-time Windows permission needed**, step 1 has not been done yet. The code is good for ten minutes and pairs up to three phones.
 
-The phone has the same keys as the deck, nothing more: **HOME** (what the rig is doing and the one big button), **DRIVE** (**KEYS**: every deck key, grouped like the deck; **REPLAY**; **OVERLAYS**), **SOUND**, **SETUP** (the deck's AI RACE screen: pick a car and track, search, **START** is always at the bottom), **LAPS** (**SESSIONS**: every lap, where time went, the race and the career numbers; **VIDEOS**: your lap videos, watch, **Save**, **Share**, and **Make share video**, see below). A bar at the top always shows rig, sim and car; the page's main button sits above the tab bar. Pressing the tab you are on, or swiping back, closes an opened session or video. While you are in the car it only offers what the deck offers then. A phone you no longer use: Home › **Paired phones › Forget**.
+The phone has the same keys as the deck, with the same words, nothing more: **HOME** (what the rig is doing and the one big button: **DRIVE**, **HOME** or **RESET CAR**), **DECK** (**KEYS**: the deck's keys, grouped like the deck: **DRIVE**, **GET OUT**, **RESET CAR**, **SAVE SPOT**, **BACK TO SPOT**, **QUIT TO MENU**, **FUEL TO FINISH**, **TIRES**, **FAST REPAIR**, **CLEAR PIT**, **THANKS**, **VOL −**, **VOL +**, **SPOTTER**, **LOCK** and the rest; **REPLAY**; **OVERLAYS**), **SOUND**, **AI RACE** (the deck's AI RACE screen: pick a car and track, search, **START** is always at the bottom), **LAPS** (**SESSIONS**: every lap, where time went, the race and the career numbers; **VIDEOS**: your lap videos, watch, **SAVE**, **SHARE**, and **MAKE SHARE VIDEO**, see below). Times read as on the top screen: laps 1:19.549, differences +0.338 or −0.120. A bar at the top always shows rig, sim and car; the page's main button sits above the tab bar. Pressing the tab you are on, or swiping back, closes an opened session or video. While you are in the car it only offers what the deck offers then. A key that needs two presses (RESTART, SKIP, QUIT TO MENU, LOCK) says **AGAIN** after the first. A phone you no longer use: Home › **Paired phones › Forget**.
 
 ## Share a lap, and see it in iRacing
 

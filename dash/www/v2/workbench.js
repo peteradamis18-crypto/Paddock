@@ -59,8 +59,8 @@ var X = window.WBX = { pages: {}, ticks: [], before: [], after: [], head: [], ke
 
 // ---------- small helpers ----------
 function fmt(t) { return Fmt.lap(t); }     // the one timing formatter (../app/lib/format.js): 1:19.549, 59.9996 -> 1:00.000
-function num(x, d) { if (x == null || !isFinite(x)) return '–'; var s = x.toFixed(d); return s === (-0).toFixed(d) || /^-0\.?0*$/.test(s) ? Math.abs(x).toFixed(d) : s; }   // never "-0.0"
-function sgn(x, d) { d = d == null ? 3 : d; var s = Math.abs(x).toFixed(d), zero = parseFloat(s) === 0; return (zero ? '±' : x > 0 ? '+' : '−') + s; }
+function num(x, d) { if (x == null || !isFinite(x)) return '–'; var s = Fmt.fixed(x, d); return /^-0\.?0*$/.test(s) ? Fmt.fixed(Math.abs(x), d) : s; }   // never "-0.0"
+function sgn(x, d) { d = d == null ? 3 : d; var s = Fmt.fixed(Math.abs(x), d), zero = parseFloat(s) === 0; return (zero ? '±' : x > 0 ? '+' : '−') + s; }
 function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
 function el(tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
 function at(arr, fi) { var i = Math.floor(fi); if (i < 0) return arr[0]; if (i >= arr.length - 1) return arr[arr.length - 1]; return arr[i] + (arr[i + 1] - arr[i]) * (fi - i); }
@@ -170,9 +170,9 @@ function events(Lp, corners, step) {
   return ev.sort(function (a, b) { return a.i - b.i; });
 }
 function evText(e, compact) {
-  if (e.type === 'ABS') return 'ABS working for ' + e.len.toFixed(0) + ' m (' + e.dur.toFixed(2) + ' s)';
-  if (e.type === 'LOCK') return e.wheel + ' wheel 8 % slower than the car for ' + e.len.toFixed(0) + ' m';
-  return compact ? 'rear wheels 8 % faster for ' + e.len.toFixed(0) + ' m' : 'rear wheels 8 % faster than the car for ' + e.len.toFixed(0) + ' m';
+  if (e.type === 'ABS') return 'ABS working for ' + Fmt.fixed(e.len, 0) + ' m (' + Fmt.fixed(e.dur, 2) + ' s)';
+  if (e.type === 'LOCK') return e.wheel + ' wheel 8 % slower than the car for ' + Fmt.fixed(e.len, 0) + ' m';
+  return compact ? 'rear wheels 8 % faster for ' + Fmt.fixed(e.len, 0) + ' m' : 'rear wheels 8 % faster than the car for ' + Fmt.fixed(e.len, 0) + ' m';
 }
 function plural(n, word) { return n + ' ' + word + (n === 1 ? '' : 's'); }
 function evColour(e) { return e.type === 'LOCK' ? C.loss : C.abs; }
@@ -480,7 +480,7 @@ function Readouts(box, keys) {
 Readouts.prototype = Object.create(Display.prototype);
 Readouts.prototype.update = function () {
   var ci = Math.round(S.cur), ri = D.R && isFinite(rIdx(S.cur)) ? Math.round(rIdx(S.cur)) : -1, c = cornerAt(ci), self = this;
-  var where = c ? c.label + (Math.abs(ci - c.ia) < 15 ? ' apex' : '') : (ci * D.step / 1000).toFixed(2) + ' km';
+  var where = c ? c.label + (Math.abs(ci - c.ia) < 15 ? ' apex' : '') : Fmt.fixed(ci * D.step / 1000, 2) + ' km';
   this.ph.innerHTML = 'At the cursor · <b>' + where + '</b>' + (S.refCur != null ? ' · <span class="r">vs R cursor</span>' : S.axis === 'time' ? ' · same moment' : '');
   this.keys.forEach(function (k, j) {
     var a = D.A.c[k], r = D.R ? D.R.c[k] : null, dec = CAT[k].dec, cells = self.cells[j];
@@ -500,7 +500,7 @@ function EventList(box, rows) {
   if (this.compact) this.el.classList.add('compact');
   var ev = D.events, self = this, nAbs = ev.filter(function (e) { return e.type === 'ABS'; }).length, nLock = ev.filter(function (e) { return e.type === 'LOCK'; }).length, nSpin = ev.filter(function (e) { return e.type === 'SPIN'; }).length;
   this.keys.innerHTML = plural(ev.length, 'event') + ' this lap · <b>' + nAbs + '</b> ABS · <b>' + plural(nLock, 'lock-up') + '</b> · <b>' + nSpin + '</b> rear slip' +
-    (!this.compact && D.A.c.wfPct ? ' · wheel force peak <b>' + maxFin(D.A.c.wfPct).toFixed(0) + ' %</b>' : '');
+    (!this.compact && D.A.c.wfPct ? ' · wheel force peak <b>' + Fmt.fixed(maxFin(D.A.c.wfPct), 0) + ' %</b>' : '');
   if (!ev.length) this.list.appendChild(el('div', 'keys', 'No events'));
   this.first = -1; hooks.push(function () { self.update(); });
 }
@@ -514,7 +514,7 @@ EventList.prototype.update = function () {
     this.first = first; this.lit = k; this.list.innerHTML = '';
     ev.slice(first, first + this.rowsMax).forEach(function (e, j) {
       var row = el('div', 'ev' + (first + j === k ? ' on' : ''));
-      row.innerHTML = '<span class="tag" style="color:' + evColour(e) + '">' + (e.type === 'SPIN' ? (self.compact ? 'SLIP' : 'REAR SLIP') : e.type) + '</span><span class="gold">' + (e.at || '–') + '</span><span>' + evText(e, self.compact) + '</span><span class="km">' + (e.d / 1000).toFixed(2) + ' km</span>';
+      row.innerHTML = '<span class="tag" style="color:' + evColour(e) + '">' + (e.type === 'SPIN' ? (self.compact ? 'SLIP' : 'REAR SLIP') : e.type) + '</span><span class="gold">' + (e.at || '–') + '</span><span>' + evText(e, self.compact) + '</span><span class="km">' + Fmt.fixed(e.d / 1000, 2) + ' km</span>';
       row.addEventListener('click', function () { WB.cmd('cursor', e.i); });
       if (X.jumpBtn) row.appendChild(X.jumpBtn({ t: D.A.t[e.i], short: self.compact }));       // SEE IN iRACING (workbench-share.js; shown only while the sim has this session open)
       self.list.appendChild(row);
@@ -532,9 +532,9 @@ Pedals.prototype.drawStatic = function () {
   var g = this.cs, self = this, w = this.box.w - 90; this.clear(g); this.tbS = [];
   var cols = [C.gain, C.gain, C.dim, C.loss, C.loss], alphas = [1, 0.5, 1, 0.55, 1], order = [2, 1, 0, 3, 4];
   var shA = share(D.A, 'pedal', order), shR = D.R ? share(shiftedRefLap(), 'pedal', order) : null;
-  function bar(sh, y, colour) { var x = 0; sh.forEach(function (v, k) { g.globalAlpha = alphas[k]; g.fillStyle = cols[k]; g.fillRect(x, y, v / 100 * w, 18); g.globalAlpha = 1; x += v / 100 * w; }); self.text(g, self.tbS, sh[0].toFixed(0) + ' % full', self.box.w - 2, y + 14, 14, colour, 'right'); }
+  function bar(sh, y, colour) { var x = 0; sh.forEach(function (v, k) { g.globalAlpha = alphas[k]; g.fillStyle = cols[k]; g.fillRect(x, y, v / 100 * w, 18); g.globalAlpha = 1; x += v / 100 * w; }); self.text(g, self.tbS, Fmt.fixed(sh[0], 0) + ' % full', self.box.w - 2, y + 14, 14, colour, 'right'); }
   bar(shA, 0, C.gold); if (shR) bar(shR, 28, C.ref);
-  this.keys.innerHTML = 'coast ' + shA[2].toFixed(1) + ' %' + (shR ? ' vs ' + shR[2].toFixed(1) + ' %' : '') + ' · hard brake ' + shA[4].toFixed(1) + ' %' + (shR ? ' vs ' + shR[4].toFixed(1) + ' %' : '');
+  this.keys.innerHTML = 'coast ' + Fmt.fixed(shA[2], 1) + ' %' + (shR ? ' vs ' + Fmt.fixed(shR[2], 1) + ' %' : '') + ' · hard brake ' + Fmt.fixed(shA[4], 1) + ' %' + (shR ? ' vs ' + Fmt.fixed(shR[4], 1) + ' %' : '');
 };
 
 // ====================================================================================================================
@@ -556,7 +556,7 @@ function avail(id) {
   return false;
 }
 function pages() { return PAGES.filter(function (p) { return avail(p.id); }); }
-function fx(v, d) { return v == null || !isFinite(v) ? '–' : v.toFixed(d); }
+function fx(v, d) { return v == null || !isFinite(v) ? '–' : Fmt.fixed(v, d); }
 function pairCell(a, r, dec, withRef) { return fx(a, dec) + (withRef ? '<small>' + fx(r, dec) + '</small>' : ''); }
 // a plain polyline of arr[i - shift] for i0..i1 (small windows: no decimation needed)
 function polyline(g, arr, i0, i1, X, Y, shift) {
@@ -578,7 +578,7 @@ function BrakeTable(box) {
     var lockTxt = function (l) { return l && l.n ? l.n + ' ' + l.wheel : '–'; };
     tr.innerHTML = '<td class="gold">' + c.label + '</td>' +
       '<td>' + pairCell(a ? a.startM : null, r ? r.startM : null, 0, wr) + '</td>' +
-      '<td class="mute">' + (vs == null ? '–' : Math.abs(vs) < 1 ? 'same' : Math.abs(vs).toFixed(0) + ' m ' + (vs > 0 ? 'later' : 'earlier')) + '</td>' +
+      '<td class="mute">' + (vs == null ? '–' : Math.abs(vs) < 1 ? 'same' : Fmt.fixed(Math.abs(vs), 0) + ' m ' + (vs > 0 ? 'later' : 'earlier')) + '</td>' +
       '<td>' + pairCell(a ? a.peakPct : null, r ? r.peakPct : null, 0, wr) + '</td>' +
       '<td>' + pairCell(a ? a.toPeakS : null, r ? r.toPeakS : null, 2, wr) + '</td>' +
       '<td>' + pairCell(a ? a.releaseS : null, r ? r.releaseS : null, 2, wr) + '</td>' +
@@ -693,7 +693,7 @@ function SplitsTable(box) {
   var f1 = el('tr', 'foot'); f1.innerHTML = fr; t.appendChild(f1);
   if (hasT) {
     var sr = '<td class="lab" colspan="' + (2 + d.ns) + '">SPREAD ± s</td><td class="gapc"></td>';
-    for (var q3 = 0; q3 < d.nt; q3++) sr += '<td class="hc">' + (d.colSd[q3] != null ? '±' + d.colSd[q3].toFixed(2) : '') + '</td>';
+    for (var q3 = 0; q3 < d.nt; q3++) sr += '<td class="hc">' + (d.colSd[q3] != null ? '±' + Fmt.fixed(d.colSd[q3], 2) : '') + '</td>';
     var f2 = el('tr', 'foot'); f2.innerHTML = sr; t.appendChild(f2);
   }
   this.stage.appendChild(t);
@@ -706,8 +706,8 @@ function SplitNumbers(box, d) {
   var best = d.best, opt = ss.optimal, cons = ss.consistency, html = '';
   html += tile('BEST LAP', best ? fmt(best.time) : '–', best ? 'lap ' + best.n : '', 'gold');
   if (opt != null && best) html += tile('THEORETICAL BEST', fmt(opt), '<b class="gain">' + Fmt.gap(opt - best.time) + ' s</b>', 'purple');
-  if (d.roll) html += tile('ROLLING BEST', fmt(d.roll.t), 'laps ' + d.roll.lap + ' to ' + (d.roll.lap + 1) + ' · from ' + (d.roll.s / 24 * D.L / 1000).toFixed(2) + ' km', '');
-  if (cons) html += tile('BEST ' + cons.n + ' AVERAGE', fmt(cons.avg), 'spread <b>±' + cons.sd.toFixed(3) + ' s</b>', '');
+  if (d.roll) html += tile('ROLLING BEST', fmt(d.roll.t), 'laps ' + d.roll.lap + ' to ' + (d.roll.lap + 1) + ' · from ' + Fmt.fixed(d.roll.s / 24 * D.L / 1000, 2) + ' km', '');
+  if (cons) html += tile('BEST ' + cons.n + ' AVERAGE', fmt(cons.avg), 'spread <b>±' + Fmt.fixed(cons.sd, 3) + ' s</b>', '');
   var nc = {}; ss.laps.forEach(function (l) { if (!l.valid) { var w = l.flag || '–'; nc[w] = (nc[w] || 0) + 1; } });     // the flag words on the rows above, counted
   html += tile('LAPS', d.valid.length + ' valid', (ss.laps.length - d.valid.length) + ' not counted' + (Object.keys(nc).length ? ': ' + Object.keys(nc).map(function (w) { return w + ' ' + nc[w]; }).join(' · ') : ''), '');
   var box2 = el('div', 'nts'); box2.innerHTML = html; this.stage.appendChild(box2);
@@ -726,7 +726,7 @@ function scaleRows(rows, boxH) {
   while (tot() > avail) { var big = out.reduce(function (m, r) { return r.h > m.h ? r : m; }, out[0]); if (big.h <= 44) break; big.h -= 2; }
   return out;
 }
-var DERIVED = [['latG', 'Lateral G', 'g', 2, 'LatAccel ÷ 9.81'], ['longG', 'Longitudinal G', 'g', 2, 'LongAccel ÷ 9.81'], ['gTot', 'G total', 'g', 2, '√(lateral² + long²)'], ['kmh', 'Speed', SPD_U, 0, 'Speed × ' + SPD_F.toFixed(SPD_MPH ? 3 : 1)],
+var DERIVED = [['latG', 'Lateral G', 'g', 2, 'LatAccel ÷ 9.81'], ['longG', 'Longitudinal G', 'g', 2, 'LongAccel ÷ 9.81'], ['gTot', 'G total', 'g', 2, '√(lateral² + long²)'], ['kmh', 'Speed', SPD_U, 0, 'Speed × ' + Fmt.fixed(SPD_F, SPD_MPH ? 3 : 1)],
   ['thrPct', 'Throttle', '%', 0, 'Throttle × 100'], ['brkPct', 'Brake', '%', 0, 'Brake × 100'], ['steerDeg', 'Steering angle', '°', 0, 'wheel angle, rad to °'],
   ['beta', 'Chassis slip angle', '°', 1, 'atan(VelocityY ÷ VelocityX)'], ['wfPct', 'Wheel force', '%', 0, 'wheel torque × 100'],
   ['slipLF', 'Wheel slip LF', '%', 1, 'wheel speed vs car speed'], ['slipRF', 'Wheel slip RF', '%', 1, 'wheel speed vs car speed'], ['slipLR', 'Wheel slip LR', '%', 1, 'wheel speed vs car speed'], ['slipRR', 'Wheel slip RR', '%', 1, 'wheel speed vs car speed'],
@@ -960,17 +960,17 @@ function reloadSelectedLaps() {
 function modeLine() {
   var m = [];
   var c = D.head.conditions || {}, parts = [];
-  var degC = function (x) { x = Number(x); return SPD_MPH ? (x * 9 / 5 + 32).toFixed(0) + ' °F' : x.toFixed(0) + ' °C'; };     // C1: his units (the one source)
+  var degC = function (x) { x = Number(x); return SPD_MPH ? Fmt.fixed(x * 9 / 5 + 32, 0) + ' °F' : Fmt.fixed(x, 0) + ' °C'; };     // C1: his units (the one source)
   if (c.airC != null) parts.push('Air ' + degC(c.airC));
   if (c.trackC != null) parts.push('Track ' + degC(c.trackC));
-  if (c.windMs != null) parts.push('Wind ' + (SPD_MPH ? (Number(c.windMs) * 2.236936).toFixed(0) + ' mph' : Number(c.windMs).toFixed(1) + ' m/s') + (c.windDirDeg != null ? ' ' + Math.round(Number(c.windDirDeg)) + '°' : ''));
+  if (c.windMs != null) parts.push('Wind ' + (SPD_MPH ? Fmt.fixed(Number(c.windMs) * 2.236936, 0) + ' mph' : Fmt.fixed(Number(c.windMs), 1) + ' m/s') + (c.windDirDeg != null ? ' ' + Math.round(Number(c.windDirDeg)) + '°' : ''));
   var SKY = ['Clear', 'Partly cloudy', 'Mostly cloudy', 'Overcast'], WET = [null, 'Dry', 'Mostly dry', 'Very lightly wet', 'Lightly wet', 'Moderately wet', 'Very wet', 'Soaked'];
   if (c.skies != null && SKY[c.skies]) parts.push(SKY[c.skies]);
   if (c.wetness != null && WET[c.wetness]) parts.push(WET[c.wetness]);
   if (parts.length) m.push(parts.join(' · '));
   if (S.playing) m.push('PLAY <b>' + S.speed + '×</b>'); if (S.tile) m.push('TILE'); if (S.axis === 'time') m.push('TIME AXIS');
   if (D.R) m.push((S.offsetMode ? '<b>OFFSET MODE</b> · ' : '') + 'OFFSET <button class="offbtn" data-off="-1" aria-label="Offset minus one metre">−</button> <b>' + sgn(S.offsetM, 0) + ' m · ' + Fmt.gap(S.offsetS) + ' s</b> <button class="offbtn" data-off="1" aria-label="Offset plus one metre">+</button>' + (S.autoResult === 'unavailable' ? ' · AUTO UNAVAILABLE' : ''));
-  if (S.refCur != null) m.push('R CURSOR'); if (zoomed()) m.push('ZOOM <b>' + ((S.z1 - S.z0) * D.step / 1000).toFixed(2) + ' km</b>');
+  if (S.refCur != null) m.push('R CURSOR'); if (zoomed()) m.push('ZOOM <b>' + Fmt.fixed((S.z1 - S.z0) * D.step / 1000, 2) + ' km</b>');
   document.getElementById('mode').innerHTML = m.join(' · ');
   Array.prototype.forEach.call(document.querySelectorAll('.offbtn'), function (b) { b.onclick = function () { WB.cmd('offset', b.getAttribute('data-off')); }; b.style.cssText = 'background:var(--panel);border:2px solid var(--gold-dim);color:var(--gold);font:inherit;font-size:20px;line-height:22px;width:36px;height:30px;padding:0;vertical-align:middle;cursor:pointer'; });
 }

@@ -14,7 +14,7 @@ const Q = new URLSearchParams(location.search), DRY = Q.get('dry') === '1', FIXT
 window.racesDone = [];
 const $ = id => document.getElementById(id);
 let data = null, ctx = null, root = null, offKey = null;
-const OWN_LINE = 'The dashboard is not answering. What you see may be out of date.';
+const OWN_LINE = 'OFFLINE · OLD DATA';     // S1/I6: a label, not a sentence
 // #rcBanner, #rcToast and #undo are this page's; #banner is the shell's
 const MARKUP =
   '<header class="bar">' +
@@ -35,7 +35,7 @@ const MARKUP =
     '<button type="button" class="btn" id="selBtn">Select</button>' +
   '</header>' +
   '<div id="grid" class="grid"></div>' +
-  '<div id="driving" class="driving" hidden>Back after your drive</div>' +
+  '<div id="driving" class="driving" hidden>After the drive</div>' +
   '<div id="rcBanner" class="banner" role="status" hidden></div>' +
   '<section id="open" class="opencard" hidden></section>' +
   '<div id="undo" class="toast undo-toast" role="status" hidden></div>' +
@@ -50,7 +50,8 @@ const whenLabel = ms => Fmt.whenRel(ms).replace(',', '').toUpperCase();
 const carShort = c => { const w = String(c || '').trim().split(/\s+/).filter(Boolean); return w.length < 2 ? w.join(' ') : w.slice(1, 4).join(' '); };
 
 // ---------------- the share state: a small caps label (the card), the same words plus the reason (the open card) ----------------
-// none = nothing said on the card. cls: done (--gain) | busy (--ink) | wait (--ink-3) | bad (--loss) | ask (--amber)
+// none = nothing said on the card. cls: done | busy | wait | bad | ask; on the card and the open card's rows it is the one status chip
+// (S1/I15, design.css .status-chip: done green, ask amber, bad red, busy and wait plain)
 function shareLabel(s) {
   s = s || { kind: 'none' };
   switch (s.kind) {
@@ -71,6 +72,7 @@ function shareWhy(s) {
   if (s.kind === 'failed') return t.split(/\.\s/)[0].replace(/\.$/, '') || '';
   return '';
 }
+const chipCls = c => 'status-chip' + (c === 'done' ? ' c-ok' : c === 'bad' ? ' c-bad' : c === 'ask' ? ' c-wait' : '');
 const isShared = r => r.state && r.state.kind === 'shared';
 const busySharing = r => r.state && /^(queued|sharing|offline|signin)$/.test(r.state.kind);
 const canShare = r => !isShared(r) && !busySharing(r);
@@ -101,7 +103,7 @@ function resultHtml(r) {
   return '<span class="res">' + Fmt.result(r).map(p => p.k === 'pos' ? '<b class="pos">' + esc(p.t) + '</b>'
     : '<span class="' + p.k + (p.cls ? ' ' + p.cls : '') + '">' + esc(p.t) + '</span>').join('') + '</span>';
 }
-// the best lap: 1:37.385 with a PB chip when this session set it, else the PB beside it; no counted lap: BEST –
+// the best lap: 1:37.385 with the word PB (green, as on the race screen) when this session set it, else the PB beside it; no counted lap: BEST –
 function lapHtml(r) {
   if (!(r.best > 0)) return '<span class="lbl">Best</span><span class="best none">' + Fmt.none + '</span>';
   const same = r.pb > 0 && Math.abs(r.pb - r.best) < 0.0005;
@@ -118,7 +120,7 @@ function cardHtml(r, on, selecting) {
     (selecting ? ' aria-pressed="' + on + '"' : '') + '>' + picHtml(r) +
     (selecting ? '<i class="tick"></i>' : '') +
     '<span class="c-top"><span class="when">' + esc(whenLabel(r.startMs)) + (r.kept ? DOT + 'Kept' : '') + '</span>' +
-      (sl ? '<span class="share ' + sl.cls + '">' + esc(sl.t) + '</span>' : '') + '</span>' +
+      (sl ? '<span class="share ' + chipCls(sl.cls) + ' ' + sl.cls + '">' + esc(sl.t) + '</span>' : '') + '</span>' +
     resultHtml(r) +
     '<span class="lap">' + lapHtml(r) + '</span>' +
     '<span class="c-foot"><span class="where">' + esc(Fmt.trackShort(r.track)) + (r.car ? DOT + esc(carShort(r.car)) : '') + '</span>' +
@@ -275,7 +277,7 @@ const Races = {
     const total = r.sec > 0 ? r.sec : Math.max(1, ...(r.markers || []).map(m => m.sec));
     const marks = (r.markers || []).slice().sort((a, b) => a.sec - b.sec);
     const dots = marks.map(m => '<i class="dot k-' + esc(m.kind) + '" style="left:' + Math.max(0, Math.min(100, 100 * m.sec / total)).toFixed(2) + '%"></i>').join('');
-    const chips = marks.map(m => '<li class="chip k-' + esc(m.kind) + '"><b>' + mmss(m.sec) + '</b> ' + esc(m.label) + '</li>').join('');
+    const chips = marks.map(m => '<li class="mark k-' + esc(m.kind) + '"><b>' + mmss(m.sec) + '</b> ' + esc(m.label) + '</li>').join('');
     const url = isShared(r) && r.state.url ? r.state.url : '', turl = t.kind === 'shared' && t.url ? t.url : '';
     // the state rows: RACE, HIGHLIGHTS, TALK (a label and a value; the reason under it in a few words)
     const row = (lbl, v, why, extra) => '<div class="srow"><span class="lbl">' + lbl + '</span><span class="val ' + v.cls + '">' + esc(v.t) + '</span>' + (extra || '') +
@@ -303,7 +305,7 @@ const Races = {
         '</div>' +
       '</div>' +
       (talkBusy(r) ? this.talkBar(r) : this.pick ? this.pickRow(r) : this.keys(r)) +
-      (marks.length ? '<div class="o-time"><div class="rail">' + dots + '</div><ul class="chips">' + chips + '</ul></div>' : '');
+      (marks.length ? '<div class="o-time"><div class="rail">' + dots + '</div><ul class="marks">' + chips + '</ul></div>' : '');
     o.hidden = false;
     this.talkTick();
   },

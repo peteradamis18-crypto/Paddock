@@ -430,6 +430,9 @@ namespace IRDash
                     if (method == "GET" && path == "/rig/state") { Send(s, 200, "application/json", Encoding.UTF8.GetBytes(RigState.Json()), "Access-Control-Allow-Origin: *\r\n"); return; }
                     // W0-3: what the Jobs queue waits for, ran and how long; how many process scans (read-only, for RIG, the lead and the load test)
                     if (method == "GET" && path == "/jobs") { Send(s, 200, "application/json", Encoding.UTF8.GetBytes("{\"jobs\":" + Jobs.Status() + ",\"proc\":" + Proc.Json() + ",\"testMode\":" + (Program.TestMode ? "true" : "false") + "}")); return; }
+                    // S1/I5: a planned exit is coming (dash\build.ps1 asks just before it stops this copy): the top screen says RESTARTING at once,
+                    // not "offline". It only changes a word on the screen; the exit itself is the caller's. This PC only.
+                    if (method == "GET" && path == "/api/bye" && local) { StateBuilder.Goodbye(800); Send(s, 200, "application/json", Encoding.ASCII.GetBytes("{\"ok\":true}")); return; }
                     if (method == "GET" && path == "/api/test/quit" && Program.TestMode && local) { Send(s, 200, "text/plain", Encoding.ASCII.GetBytes("ok")); Program.TestQuit.Set(); return; }
                     {
                         // W0-2: routes that copy or delete files wait until the session is over
@@ -705,8 +708,8 @@ namespace IRDash
                     }
                     if (method == "GET" && path == "/api/guest/lap")
                     {
-                        string ts; double lt;
-                        if (ParseQuery(query).TryGetValue("t", out ts) && double.TryParse(ts, NumberStyles.Float, CultureInfo.InvariantCulture, out lt)) Guest.Lap(lt);
+                        // F2: irdash records the guest's laps from its own lap feed (Guest.FromFeed); a Friends frame older than F2 still sends
+                        // each lap here, and taking it would put the lap on the board twice. Answered, never recorded.
                         Send(s, 204, "text/plain", new byte[0]);
                         return;
                     }
@@ -873,6 +876,7 @@ namespace IRDash
             // W5-1: the RIG page reads the AC from the push too (2 s, as the deck; 10 s in the car), and its two switches
             StateBuilder.Add("ac", 2000, 10000, delegate () { return AcAuto.Json(false); });
             StateBuilder.Add("settings", 1000, 5000, RigPage.Json);
+            StateBuilder.Add("bye", 1000, 1000, StateBuilder.ByeJson);     // S1/I5: "restarting" just before a planned exit (GET /api/bye)
             StateBuilder.WatchWww(www);
             StateBuilder.Start();
         }
@@ -2352,7 +2356,8 @@ namespace IRDash
                        ",\"line\":" + (Sv(st, "line") != "0" ? "true" : "false") +
                        ",\"lineKey\":" + (Get(ini, "options", "racing_line_key") != "" ? "true" : "false") +
                        ",\"coach\":" + (Sv(st, "coach") != "0" ? "true" : "false") + ",\"board\":" + (Sv(st, "board") != "0" ? "true" : "false") +
-                       ",\"drivers\":[" + string.Join(",", drivers.ToArray()) + "],\"times\":[" + string.Join(",", board.ToArray()) + "]}";
+                       ",\"drivers\":[" + string.Join(",", drivers.ToArray()) + "],\"times\":[" + string.Join(",", board.ToArray()) + "]" +
+                       ",\"lapsFeed\":true,\"lastLap\":" + lastLapJson + "}";   // F2: irdash records the laps (the frame stops sending them); the last one, kept across a frame reload
             }
         }
 
@@ -2450,6 +2455,7 @@ namespace IRDash
         // "podium" (EXIT: tonight's top three). id changes each time, so the screens notice a new one.
         static int eventId; static string eventJson = "null"; static DateTime eventAt = DateTime.MinValue;
         static DateTime friendsSince = DateTime.MinValue;
+        static string lastLapJson = "null";     // F2: the last lap put on the board {name, time, car, track} (in /guest, so a reloaded frame still has it)
 
         static void Event(string kind, string body)
         {
@@ -2465,14 +2471,28 @@ namespace IRDash
             return rows;
         }
 
-        // a clean lap by the current guest driver (sent by the dashboard page)
-        public static void Lap(double t)
+        // F2: a clean lap from irdash's own lap feed (guestlaps.cs, on the SDK reader thread). The board file is written on the pool so the
+        // reader never waits on the disk; the top screen and the deck hear at once (state part "guest"). Nothing happens unless a guest is on.
+        public static void FromFeed(double t)
+        {
+            if (Dir == null) return;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try { if (Lap(t)) { Log.W("guest: lap " + t.ToString("0.000", CultureInfo.InvariantCulture) + " recorded from the lap feed"); StateBuilder.Changed("guest"); } }
+                catch (Exception ex) { Log.W("guest lap: " + ex.Message); }
+            });
+        }
+
+        // a clean lap by the current guest driver: from the lap feed above. true = it went on the board (a guest was on).
+        // /api/guest/lap (the Friends frame's old route) no longer comes here: a frame older than F2 still calls it, and the lap is already
+        // recorded by the feed, so it would count twice.
+        public static bool Lap(double t)
         {
             lock (gate)
             {
-                if (Dir == null || t < 10 || t > 3600) return;
+                if (Dir == null || t < 10 || t > 3600) return false;
                 var ini = Ini(); var st = State();
-                if (Sv(st, "active") != "1") return;
+                if (Sv(st, "active") != "1") return false;
                 string drv = Sv(st, "driver"); if (drv == "") drv = "guest";
                 string name = DriverName(ini, drv), car = Sv(st, "car"), track = Sv(st, "track");
                 var inv = CultureInfo.InvariantCulture;
@@ -2487,10 +2507,12 @@ namespace IRDash
                 File.AppendAllText(Path.Combine(Dir, "board.tsv"), line + "\r\n");
                 string carName = Part(Get(ini, "cars", car), 0), trackName = Part(Get(ini, "tracks", track), 0);
                 string common = "\"name\":" + Json_.S(name) + ",\"time\":" + t.ToString("0.000", inv) + ",\"car\":" + Json_.S(carName) + ",\"track\":" + Json_.S(trackName);
+                lastLapJson = "{" + common + "}";
                 if (t < record)
                     Event("record", common + ",\"beat\":" + Json_.S(holder == name ? "" : holder) + ",\"by\":" + (record == double.MaxValue ? "0" : (record - t).ToString("0.000", inv)));
                 else if (t < mine && mine != double.MaxValue)
                     Event("pb", common + ",\"by\":" + (mine - t).ToString("0.000", inv));
+                return true;
             }
         }
 

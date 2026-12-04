@@ -15,12 +15,13 @@
 # Pictures: tests\shots\phone-*.png (live app), tests\shots\phone2-<screen>-<size>.png and phone2-sheet*.png (layout). Needs the deployed irdash.
 #   -LayoutOnly   section 7 only: static files and fixtures, never touches the sim, the hook or the rig, so it may run while Peter races.
 # Sections 1-6 never while Peter races (guard.ps1).
-param([switch]$LayoutOnly, [string[]]$Size = @(), [string[]]$Screen = @())   # -Size 375x667,852x393 / -Screen setup,clip: only those (to look at one thing quickly)
+param([switch]$LayoutOnly, [string]$Api = '', [string[]]$Size = @(), [string[]]$Screen = @())   # -Size 375x667,852x393 / -Screen setup,clip: only those (to look at one thing quickly)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'guard.ps1')
 if (-not $LayoutOnly) { Assert-RigFree }
 $root = Split-Path -Parent $PSScriptRoot
-$api = 'http://localhost:8199'
+# -Api (F2): a pretend irdash that serves dash\www (tests\tools\pretend-irdash.ps1 -Www); -LayoutOnly reads only static files and fixtures
+$api = if ($Api) { $Api.TrimEnd('/') } else { 'http://localhost:8199' }
 $shots = Join-Path $PSScriptRoot 'shots'; New-Item -ItemType Directory -Force $shots | Out-Null
 $script:ok = 0; $script:fail = 0
 function Check($name, $cond, $detail = '') { if ($cond) { $script:ok++; Write-Output "  ok    $name" } else { $script:fail++; Write-Output "  FAIL  $name $detail" } }
@@ -251,7 +252,7 @@ try {
   Check 'a path is refused' ((Http "$api/api/do?c=key&a=..%5Cirdeck").code -eq 400)
   Check 'an empty key is refused' ((Http "$api/api/do?c=key").code -eq 400)
   $map = Get-Content (Join-Path $root 'keys\keys.map') | Where-Object { $_ -match '=' } | ForEach-Object { ($_ -split '=')[0].Trim() }
-  $notInMap = @(@('rig-on', 'smart', 'get-out', 'tow', 'fuel-finish', 'vol-up', 'mute') | Where-Object { $map -notcontains $_ })
+  $notInMap = @(@('rig-on', 'smart', 'get-out', 'tow', 'fuel-finish', 'say-thanks', 'lock') | Where-Object { $map -notcontains $_ })
   Check 'keys.map has the deck keys the app offers' ($notInMap.Count -eq 0) ($notInMap -join ', ')
 
   Section '5. the app at iPhone size (393x852)'
@@ -284,13 +285,13 @@ try {
   Check 'no JS errors across the pages' ($script:cdp.errors.Count -eq 0) ($script:cdp.errors -join ' | ')
   # a dry-run press records the exact deck call and sends nothing
   $null = Cdp-Eval "PhoneApp.show('drive'); true"; Start-Sleep -Seconds 2
-  $null = Cdp-Eval "PhoneApp.sent = []; document.querySelector('#main [data-c=key][data-a=vol-up]').click(); true"
+  $null = Cdp-Eval "PhoneApp.sent = []; document.querySelector('#main [data-c=sndvol][data-a=""sim:+5""]').click(); true"
   Start-Sleep -Milliseconds 300
   $sent = Cdp-Json "PhoneApp.sent"
-  Check 'VOL + sends /api/do?c=key&a=vol-up (the deck key)' (@($sent) -contains '/api/do?c=key&a=vol-up') ("$sent")
+  Check 'VOL + sends /api/do?c=sndvol&a=sim:+5 (the deck''s live VOL + key, F2)' (@($sent) -contains '/api/do?c=sndvol&a=sim%3A%2B5') ("$sent")
   # the x2 keys, timed inside the page: press, a bounce 300 ms later (ignored), the real second press at 1.2 s (goes through)
   $x2 = Cdp-Eval "(async () => { const sel = '#main [data-c=key][data-a=restart-race]', w = ms => new Promise(r => setTimeout(r, ms)); PhoneApp.sent = []; document.querySelector(sel).click(); const label = document.querySelector(sel + ' b').textContent; await w(300); document.querySelector(sel).click(); const afterBounce = PhoneApp.sent.length; await w(900); document.querySelector(sel).click(); await w(100); return { label, afterBounce, total: PhoneApp.sent.length, urls: PhoneApp.sent }; })()"
-  Check 'an x2 key asks "Again?" and ignores a bounce inside 0.75 s' ($x2.label -eq 'Again?' -and $x2.afterBounce -eq 1) "'$($x2.label)' sent=$($x2.afterBounce)"
+  Check 'an x2 key asks AGAIN and ignores a bounce inside 0.75 s' ($x2.label -eq 'AGAIN' -and $x2.afterBounce -eq 1) "'$($x2.label)' sent=$($x2.afterBounce)"
   Check 'the second press within 3 s goes through (the deck''s x2)' ($x2.total -eq 2 -and @($x2.urls | Where-Object { $_ -ne '/api/do?c=key&a=restart-race' }).Count -eq 0) "total=$($x2.total)"
   $null = Cdp-Eval "PhoneApp.show('setup'); true"
   $mdo = Wait-Until "PhoneApp.sent.indexOf('/api/do?c=mdopen') >= 0" 5
@@ -332,7 +333,7 @@ try {
   $vis = Cdp-Json "PhoneApp.visibleActions()"
   $gone = @('rig-on', 'smart', 'showcase', 'sleep', 'lock') | Where-Object { $n = $_; @($vis | Where-Object { $_.c -eq 'key' -and $_.a -eq $n }).Count -gt 0 }
   Check 'START and PC keys are gone while driving' ($gone.Count -eq 0) ($gone -join ', ')
-  Check 'pit, chat and volume keys stay' (@($vis | Where-Object { $_.c -eq 'key' -and $_.a -in @('fuel-finish', 'say-sorry', 'vol-up', 'get-out', 'tow') }).Count -eq 5)
+  Check 'pit, chat and volume keys stay' (@($vis | Where-Object { ($_.c -eq 'key' -and $_.a -in @('fuel-finish', 'say-thanks', 'get-out', 'tow')) -or ($_.c -eq 'sndvol' -and $_.a -eq 'sim:+5') }).Count -eq 5)
   $null = Cdp-Eval "PhoneApp.setSeg('drive', 'replay'); true"; Start-Sleep -Seconds 2
   $vis = Cdp-Json "PhoneApp.visibleActions()"
   $rp = @($vis | Where-Object { $_.c -like 'rp*' })
@@ -362,10 +363,10 @@ try {
   }
   function Banned-Hits([string]$t) { $h = @(); foreach ($k in $banned.Keys) { if ([regex]::IsMatch($t, $banned[$k])) { $h += $k } }; return $h }
   # what each control must say for what it sends (the deck's own words); read from the page's own labels
-  $keyWords = @{ 'rig-on' = '^rig on$'; 'smart' = '^get in$'; 'get-out' = '^get out$'; 'tow' = '^reset car$'; 'spot-save' = '^mark spot$'; 'spot-back' = '^back to spot$';
-    'restart-race' = '^restart$'; 'skip-session' = '^skip$'; 'quit-main' = '^quit$'; 'fuel-finish' = '^fuel$'; 'pit-tires' = '^tires$'; 'pit-clear' = '^clear$'; 'pit-fr' = '^repair$'; 'pit-ws' = '^wipe$'; 'seat-down' = '^seat down$'; 'seat-up' = '^seat up$';
-    'say-sorry' = '^sorry$'; 'say-thanks' = '^thanks$'; 'say-gg' = '^good race$'; 'vol-down' = '^game .$'; 'vol-up' = '^game \+$'; 'mute' = '^mute pc$'; 'bb-f3' = '^relative$'; 'bb-f1' = '^timing$'; 'bb-f2' = '^standings$'; 'bb-f4' = '^fuel$';
-    'bb-f5' = '^tires$'; 'bb-f8' = '^in-car$'; 'bb-f11' = '^weather$'; 'showcase' = '^showcase$'; 'lock' = '^lock pc$' }
+  # F2: the deck's own words (docs\GLOSSARY.md), the same as the keys say: HOME, DRIVE, SAVE SPOT, QUIT TO MENU, FAST REPAIR, CLEAR PIT, LOCK
+  $keyWords = @{ 'rig-on' = '^home$'; 'smart' = '^drive$'; 'get-out' = '^get out$'; 'tow' = '^reset car$'; 'spot-save' = '^save spot$'; 'spot-back' = '^back to spot$';
+    'restart-race' = '^restart$'; 'skip-session' = '^skip$'; 'quit-main' = '^quit to menu$'; 'fuel-finish' = '^fuel to finish$'; 'pit-tires' = '^tires$'; 'pit-clear' = '^clear pit$'; 'pit-fr' = '^fast repair$';
+    'say-thanks' = '^thanks$'; 'lock' = '^lock$' }
   $lt = [regex]::Unescape('‹'); $gt = [regex]::Unescape('›'); $minus = [regex]::Unescape('−')
   $cmdWords = @{ rpplay = '^play / pause$'; rpback10 = "^${minus}10 s$"; rprew = '^rewind$'; rpfast = '^forward$'; rpslow = '^slow motion$'; rplive = '^live$'; rplapprev = "^lap ${lt}$"; rplapnext = "^lap ${gt}$"; rpincprev = "^incident ${lt}$"; rpincnext = "^incident ${gt}$";
     rpmyinc = '^my last incident$'; rpphoto = '^photo$'; rpmycar = '^my car$'; rpahead = '^car ahead$'; rpbehind = '^car behind$'; rpleader = '^leader$'; rpcamnext = '^next camera$'; rphideui = '^hide menus$';
@@ -379,11 +380,11 @@ try {
   )
   $screens = @('home-idle', 'home-off', 'home-lost', 'home-session', 'home-driving', 'drive-keys', 'drive-replay', 'drive-replay-driving', 'drive-overlays', 'sound', 'setup', 'setup-driving', 'laps-sessions', 'laps-detail', 'laps-videos', 'clip', 'clip-done', 'pair')
   if ($Size.Count) { $sizes = @($sizes | Where-Object { $Size -contains $_.n }) }; if ($Screen.Count) { $screens = @($screens | Where-Object { $Screen -contains $_ }) }
-  $errCount = @{}; $nStates = 0; $scrolled = 0; $minLast = 999; $bannedHits = @(); $jsErr = @(); $ctlBad = @(); $ctlN = 0; $ctlScreens = 0; $insetMode = @{}; $shotFiles = @{}
+  $errCount = @{}; $nStates = 0; $scrolled = 0; $minLast = 999; $bannedHits = @(); $jsErr = @(); $ctlBad = @(); $ctlN = 0; $ctlScreens = 0; $insetMode = @{}; $shotFiles = @{}; $allTexts = @()
   foreach ($sz in $sizes) {
     Assert-RigFreeIf
     # the app as a phone with no token (?asphone=1): every request is answered by the fixture, nothing is read from the PC
-    Cdp-Open "$api/phone/?asphone=1" $sz.w $sz.h (9400 + (Get-Random -Maximum 90))
+    Cdp-Open "$api/phone/index.html?asphone=1" $sz.w $sz.h (10900 + (Get-Random -Maximum 90))
     $null = Wait-Until "typeof PhoneApp !== 'undefined' && !!document.getElementById('main')" 15
     $null = Cdp 'Emulation.setSafeAreaInsetsOverride' @{ insets = @{ top = $sz.top; bottom = $sz.bottom; left = $sz.left; right = $sz.right } }
     $probe = Cdp-Eval "(() => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;top:0;left:0;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)'; document.body.appendChild(d); const c = getComputedStyle(d); const v = c.paddingTop + '/' + c.paddingBottom + '/' + c.paddingLeft; d.remove(); return v; })()"
@@ -405,6 +406,7 @@ try {
       foreach ($e in @($r.errs)) { $k = ($e -split ':')[0]; if (-not $errCount.ContainsKey($k)) { $errCount[$k] = New-Object System.Collections.Generic.List[string] }; $errCount[$k].Add("$($sz.n) $sc $e") }
       Check "$($sz.n) $sc`: $($r.vw)x$($r.vh), $($r.controls) controls, insets $($r.sat)/$($r.sab)/$($r.sal)/$($r.sar), $(if ($r.scrollable) { "scrolls $($r.scrollMax) px, last item $($r.lastGap) px above the bar" } else { 'fits without scrolling' })" (@($r.errs).Count -eq 0) ((@($r.errs) | Select-Object -First 4) -join ' | ')
       foreach ($t in @($r.texts)) { $h = Banned-Hits ([string]$t); if ($h.Count) { $bannedHits += "$($sz.n) $sc '$t' <- $($h -join ', ')" } }
+      if ($sz.n -eq '390x844') { $allTexts += @($r.texts | ForEach-Object { "$sc|$_" }) }   # F2 (7d): every number as drawn
       $f = Join-Path $shots "phone2-$sc-$($sz.n).png"; Cdp-Shot $f; $shotFiles["$sc|$($sz.n)"] = $f
       if ($sz.end) { $null = Cdp-Eval "window.__scrollEnd().then(() => true)"; Cdp-Shot (Join-Path $shots "phone2-$sc-$($sz.n)-end.png"); $null = Cdp-Eval "window.__scrollTop().then(() => true)" }
       # every control, once, on the 390 x 844 phone: it sends the exact deck call and says what it does
@@ -417,10 +419,12 @@ try {
           $want = $null
           if ($c.c -eq 'key') { $want = $keyWords[$c.a]; if (-not $want) { $ctlBad += "$sc unknown key $($c.a)" } }
           elseif ($c.c -eq 'ovpreset' -or $c.c -eq 'sndpreset') { $want = '^' + [regex]::Escape($c.a) + '$' }
+          elseif ($c.c -eq 'sndvol' -and $c.a -like 'sim:?5') { $want = if ($c.a -like '*-5') { '^vol ' + $minus + '$' } else { '^vol \+$' } }   # the deck's live VOL keys (F2)
           elseif ($c.c -eq 'sndvol') { $want = if ($c.a -like '*:-10') { '^' + $minus + '$' } else { '^\+$' } }
+          elseif ($c.c -eq 'sndmute' -and $c.a -eq 'spotter' -and $sc -like 'drive-*') { $want = '^spotter$' }                                   # the deck's live SPOTTER key
           elseif ($cmdWords.ContainsKey($c.c)) { $want = $cmdWords[$c.c] }
           if ($want -and $c.label -notmatch $want) { $ctlBad += "$sc $($c.c)/$($c.a): the button says '$($c.label)'" }
-          if ($c.x2 -and $c.after -ne 'Again?') { $ctlBad += "$sc $($c.a): a x2 key did not ask again" }
+          if ($c.x2 -and $c.after -ne 'AGAIN') { $ctlBad += "$sc $($c.a): a x2 key did not ask again" }
         }
       }
     }
@@ -431,7 +435,7 @@ try {
   Write-Output "  summary over $nStates screen states ($($sizes.Count) sizes x $($screens.Count) screens); safe-area insets by $((($insetMode.GetEnumerator() | ForEach-Object { "$($_.Key) $($_.Value)" }) -join ', '))"
   foreach ($k in @('page scrolls sideways', 'page scrolls down', 'scroll area scrolls sideways', 'strip not at the top', 'tab bar not at the bottom', 'scroll area under the strip', 'scroll area under the dock / tab bar', 'dock under the tab bar', 'hidden dock still takes space', 'empty dock',
       'strip padding is less than the top inset', 'tab under the home indicator', 'tab outside the side insets', 'more than 5 tabs', 'first element above the scroll area', 'last element under the bar', 'last element cut off',
-      'text off the screen', 'text inside the notch side', 'text clipped by its box', 'text wider than its box', 'word split across lines', 'text overlaps text', 'control under 48 px', 'control off the screen', 'controls overlap', 'box wider than the screen', 'box outside its parent')) {
+      'text off the screen', 'text inside the notch side', 'text clipped by its box', 'text wider than its box', 'word split across lines', 'text overlaps text', 'text under 16 px', 'control under 48 px', 'control off the screen', 'controls overlap', 'box wider than the screen', 'box outside its parent')) {
     $n = if ($errCount.ContainsKey($k)) { $errCount[$k].Count } else { 0 }
     Check "never: $k" ($n -eq 0) (($errCount[$k] | Select-Object -First 3) -join ' | ')
   }
@@ -455,9 +459,46 @@ try {
   }
   Check "no banned word in the $nStr strings of app.js and index.html" ($srcBad.Count -eq 0) (($srcBad | Select-Object -First 6) -join ' | ')
 
+  # ---- F2 (2026-12-03, findings-next I11): the phone to the standard. Static files only, so it runs with -LayoutOnly while Peter races. ----
+  Section '7d. F2: one palette, one formatter, the phone''s own size scale (16 px floor), the deck''s words'
+  $phDir = Join-Path $root 'dash\www\phone'
+  $cssF = [IO.File]::ReadAllText((Join-Path $phDir 'app.css'), [Text.Encoding]::UTF8); $jsF = [IO.File]::ReadAllText((Join-Path $phDir 'app.js'), [Text.Encoding]::UTF8); $htmlF = [IO.File]::ReadAllText((Join-Path $phDir 'index.html'), [Text.Encoding]::UTF8)
+  $cssBare = [regex]::Replace($cssF, '(?s)/\*.*?\*/', '')
+  $iDesign = $htmlF.IndexOf('../app/design.css'); $iCss = $htmlF.IndexOf('href="app.css'); $iFmt = $htmlF.IndexOf('../app/lib/format.js'); $iJs = $htmlF.IndexOf('src="app.js')
+  Check 'index.html loads ../app/design.css before app.css and ../app/lib/format.js before app.js' ($iDesign -ge 0 -and $iCss -gt $iDesign -and $iFmt -ge 0 -and $iJs -gt $iFmt)
+  $lit = @([regex]::Matches(([regex]::Replace($cssBare, 'url\("data:[^"]*"\)', '')), '#[0-9A-Fa-f]{3,8}\b|\brgba?\(|\bhsla?\(') | ForEach-Object { $_.Value })
+  Check "app.css writes no colour of its own: every colour is a design.css token ($($lit.Count) literals)" ($lit.Count -eq 0) ($lit -join ' ')
+  $ownPal = @([regex]::Matches($cssBare, '--(panel2|line2|mute|dim|gold2|green|red|purple|amber|ink|bg|panel|line|gold)\s*:') | ForEach-Object { $_.Value })
+  Check 'app.css defines no palette token (design.css owns --bg, --ink, --gold ...; the old second gold --gold2 is gone)' ($ownPal.Count -eq 0) ($ownPal -join ' ')
+  Check 'no gradient in app.css (the big button, SAVE and PAIR are flat gold)' ($cssBare -notmatch 'gradient\(')
+  $scale = @([regex]::Matches($cssBare, '--p-[a-z]+:\s*(\d+)px') | ForEach-Object { [int]$_.Groups[1].Value })
+  Check "the phone's own size scale ($($scale -join ' / ') px) starts at 16 px" ($scale.Count -ge 5 -and ($scale | Measure-Object -Minimum).Minimum -ge 16)
+  $fsBad = @([regex]::Matches($cssBare, 'font-size:\s*([^;}]+)') | ForEach-Object { $_.Groups[1].Value.Trim() } | Where-Object { $_ -notmatch '^var\(--p-[a-z]+\)$' -and -not ($_ -match '^(\d+(?:\.\d+)?)px$' -and [double]$Matches[1] -ge 16) })
+  $fShort = @([regex]::Matches($cssBare, '(?<![-\w])font:\s*([^;}]+)') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $_ -notmatch 'var\(--p-[a-z]+\)' })
+  Check 'every font size in app.css is one of the scale''s tokens (or 16 px and up)' ($fsBad.Count -eq 0 -and $fShort.Count -eq 0) (($fsBad + $fShort) -join ' | ')
+  $hand = @('\.toFixed\(', 'toLocale(?:Date|Time)?String', "' s'", '1048576', 'padStart', "timeZone:" | Where-Object { $jsF -match $_ })
+  Check 'app.js formats no number by hand (no toFixed, toLocale*, " s" units, MB maths, own clock)' ($hand.Count -eq 0) ($hand -join ', ')
+  $notFmt = @(@('lap', 'gap', 'time', 'dur', 'size', 'inc', 'whenRel', 'sessionName', 'trackShort', 'carShort') | Where-Object { $jsF -notmatch ("this\.fmt\('" + $_ + "'") })
+  Check 'app.js''s number helpers are Fmt''s: lap, gap, time, dur, size, inc, whenRel, sessionName, trackShort, carShort, result' ($notFmt.Count -eq 0 -and $jsF -match 'F\.result\(r\)') ($notFmt -join ', ')
+  # every number as drawn on the 390 x 844 screens: no unit " s" after a number (the replay key's -10 s is a key name), no two-decimal time, no raw seconds
+  $numBad = @($allTexts | Where-Object { $t = ($_ -split '\|', 2)[1]; ($t -match '\d s\b' -and $t -notmatch "${minus}10 s") -or $t -match '(?<![\d:])\d+\.\d\d(?!\d)' -or $t -match '(?<![:\d+−])\d{2,3}\.\d{3}\b' })
+  Check "every number on the phone is Fmt's form: m:ss.mmm laps, signed thousandths, no "" s"" ($($allTexts.Count) texts on the 390 x 844 screens)" ($allTexts.Count -gt 100 -and $numBad.Count -eq 0) (($numBad | Select-Object -First 6) -join ' | ')
+  # the deck's words: every key the phone shows is a canonical name in docs\GLOSSARY.md (the key's word wins)
+  $gloss = @([regex]::Matches([IO.File]::ReadAllText((Join-Path $root 'docs\GLOSSARY.md'), [Text.Encoding]::UTF8), '(?m)^\| \*\*([^*]+)\*\* \|') | ForEach-Object { $_.Groups[1].Value })
+  $phKeys = @([regex]::Matches($jsF, "\['(?:car|ses|pit|talk|pc)', '[a-z0-9-]+', '([A-Z][^']*)'") | ForEach-Object { $_.Groups[1].Value }) + @([regex]::Matches($jsF, "\['snd(?:vol|mute)', '[a-z0-9:+-]+', '([^']+)'\]") | ForEach-Object { $_.Groups[1].Value })
+  $notGloss = @($phKeys | Where-Object { $gloss -notcontains $_ })
+  Check "every phone key says the deck's word ($($phKeys.Count) keys: $($phKeys -join ', '))" ($phKeys.Count -ge 17 -and $notGloss.Count -eq 0) ($notGloss -join ', ')
+  Check 'the old phone words are gone (Get in, Rig on, Mark spot, Lock PC, Repair, Game +, Mute PC, Good race)' ($jsF -notmatch "'(Get in|Rig on|Mark spot|Lock PC|Repair|Clear|Quit|Fuel|Game [+−]|Mute PC|Good race|Sorry)'")
+  Check 'no Tires black-box key (Peter had the tyre panel removed) and no phone-only key but LOCK' ($jsF -cnotmatch "'bb-f\d+'|'pit-ws'|'seat-(?:up|down)'|'say-(?:sorry|gg)'|'mute'|'showcase'|'vol-(?:up|down)'")
+  $lay = [IO.File]::ReadAllText((Join-Path $root 'deck\layout.json'), [Text.Encoding]::UTF8) | ConvertFrom-Json
+  Check "deck\layout.json's phone-only exes shrank to LOCK ($((@($lay.phoneOnly) | ForEach-Object { $_.exe }) -join ', '))" (@($lay.phoneOnly).Count -eq 1 -and $lay.phoneOnly[0].exe -eq 'lock')
+  $phCs = [IO.File]::ReadAllText((Join-Path $root 'dash\src\phone.cs')); $rsCs = [IO.File]::ReadAllText((Join-Path $root 'dash\src\rigstate.cs'))
+  Check 'irdash lets a phone fetch the two shared files and nothing else under /app (phone.cs Open before pairing, rigstate.cs route list after)' ($phCs -match 'SharedFiles = \{ "/app/design\.css", "/app/lib/format\.js" \}' -and $phCs -match 'Array\.IndexOf\(SharedFiles, path\) >= 0' -and $rsCs -match '"/app/design\.css", "/app/lib/format\.js" \}' -and ([regex]::Matches($rsCs + $phCs, '"/app/[^"]*"')).Count -eq 4)
+  Check 'the in-session list follows the keys: no volume exe, no black box (sndvol / sndmute stay allowed)' ($rsCs -notmatch '"vol-up"|"bb-f\d+"|"pit-ws"|"say-gg"' -and $rsCs -match 'PhoneSessionCmds = new HashSet<string> \{ "sndmute", "sndvol"')
+
   Section '7b. behaviour: going in and out of pages, what a redraw leaves alone (393x852)'
   Assert-RigFreeIf
-  Cdp-Open "$api/phone/?asphone=1" 393 852 (9400 + (Get-Random -Maximum 90))
+  Cdp-Open "$api/phone/index.html?asphone=1" 393 852 (10900 + (Get-Random -Maximum 90))
   $null = Wait-Until "typeof PhoneApp !== 'undefined' && !!document.getElementById('main')" 15
   $null = Cdp 'Emulation.setSafeAreaInsetsOverride' @{ insets = @{ top = 59; bottom = 34; left = 0; right = 0 } }
   $null = Cdp-Eval $layoutJs
@@ -500,7 +541,7 @@ try {
 
   Section '8. SETUP search: the fragment filters the drives /mydrive offers on the phone itself (1,000 fixture drives)'
   Assert-RigFreeIf
-  Cdp-Open "$api/phone/?asphone=1" 393 852 (9400 + (Get-Random -Maximum 90))
+  Cdp-Open "$api/phone/index.html?asphone=1" 393 852 (10900 + (Get-Random -Maximum 90))
   $null = Wait-Until "typeof PhoneApp !== 'undefined' && !!document.getElementById('main')" 15
   # 1,000 real pick rows plus a stale incomplete row; no PC, no iRacing UI, no request per keystroke
   $null = Cdp-Eval @'
@@ -622,7 +663,7 @@ try {
 
   Section '9. the debrief mirror (D-05): a just-ended session shows the same debrief within 60 s, with the same four buttons'
   Assert-RigFreeIf
-  Cdp-Open "$api/phone/?asphone=1" 393 852 (9400 + (Get-Random -Maximum 90))
+  Cdp-Open "$api/phone/index.html?asphone=1" 393 852 (10900 + (Get-Random -Maximum 90))
   $null = Wait-Until "typeof PhoneApp !== 'undefined' && !!(PhoneApp || {}).show" 15
   $null = Cdp-Eval @'
 (() => {
@@ -647,6 +688,7 @@ try {
     if (p === '/api/do') return true;
     return null;
   };
+  PhoneApp.sessions = null; PhoneApp.sessionsAt = 0;   // F2: a pretend irdash (-Api) answers /sessions from its fixture at start-up; the mirror must find the session itself
   PhoneApp.paired = true; PhoneApp.dry = true; PhoneApp.sent = []; PhoneApp.db = null; PhoneApp.wasConnected = false; PhoneApp.dbCheckedOffline = false; PhoneApp.st = null; PhoneApp.page = 'home'; PhoneApp.skelName = '';
   return true;
 })()

@@ -96,7 +96,7 @@ window.__run = async () => {
   const clock = await import('./lib/clock.js'); window.__clockCalls = () => clock.Clock.calls;
 
   // ---------------- 1. the states ----------------
-  for (const st of ['rig-off', 'rig-on-idle', 'race-soon', 'session-garage', 'offline', 'kids', 'after-drive', 'after-race-pb', 'after-race-noresult', 'after-practice', 'rig-problem', 'pb-here', 'drive-loading', 'drive-failed', 'race-owned', 'race-notowned', 'flag-lights-off']) {
+  for (const st of ['rig-off', 'rig-on-idle', 'race-soon', 'session-garage', 'offline', 'kids', 'after-drive', 'after-race-pb', 'after-race-noresult', 'after-practice', 'rig-problem', 'pb-here', 'drive-loading', 'drive-failed', 'race-owned', 'race-notowned', 'flag-lights-off', 'night-found']) {
     await use(st);
     if (/^drive-/.test(st)) await sleep(1500);        // the press and MY DRIVE's pushes (states.js __drive)
     const g = golds(), pressable = !['offline', 'kids'].includes(st);
@@ -342,7 +342,23 @@ window.__run = async () => {
   ok('4. G1: a wrong flag profile: FLAG LIGHTS PROFILE, no FIX IT', txt('.rig .line') === 'Flag lights profile' && !vis(q('.rig .fix')), txt('.rig .line'));
   window.data.state.health.apps.pop(); window.data.state.health.apps.push({ id: 'simhub', name: 'Flag lights', state: 'ok', why: 'running' }); push({ health: true }); await sleep(50);
   ok('4. G1: the flag lights up again: RIG READY 5/5 (the flag lights counted)', txt('.rig .line') === 'Rig ready 5/5', txt('.rig .line'));
-  window.data.state.health.apps.pop(); window.data.state.health.apps[0].state = 'down'; push({ health: true }); await sleep(50);
+  // S1/I7: an unfixed night finding is a fault on the RIG line until a FIX IT check after it, or the next clean night
+  await use('night-found');
+  ok('4. S1 night check found the spotter off and could not start it: SPOTTER in the loss colour, red dot, FIX IT (no RIG READY)', txt('.rig .line') === 'spotter' && getComputedStyle(q('.rig .line .bad')).textTransform === 'uppercase' && q('.rig .dot').className === 'dot bad' && vis(q('.rig .fix')) && !!q('.rig .line [data-night]'), txt('.rig .line'));
+  window.__req.length = 0; q('.rig .fix').click(); await sleep(100);
+  ok('4. S1 FIX IT on a night finding asks the Doctor (doctorcheck), the same press as any fault', window.__req.some(u => u === '/api/do?c=doctorcheck'), window.__req.join(' '));
+  window.data.state.doctor = Object.assign({}, window.data.state.doctor, { ranAt: '2026-11-14T12:20:00', bad: 0 }); push({ doctor: true }); await sleep(50);
+  ok('4. S1 a Doctor check after the night with nothing wrong: fixed, RIG READY again', /^Rig ready/.test(txt('.rig .line')) && !vis(q('.rig .fix')), txt('.rig .line'));
+  window.data.state.doctor = Object.assign({}, window.data.state.doctor, { ranAt: '2026-11-13T20:00:00' });
+  window.data.state.nightly = { at: '2026-11-14T03:00', text: 'Rig check 03:00: 2 things: Stream Deck, spotter', ok: false }; push({ nightly: true, doctor: true }); await sleep(50);
+  ok('4. S1 an older irdash (the line only): the first thing it names, +1 for the other, FIX IT', txt('.rig .line') === 'Stream Deck +1' && vis(q('.rig .fix')), txt('.rig .line'));
+  window.data.state.nightly = { at: '2026-11-14T03:00', text: 'Rig check 03:00: 2 things: Stream Deck, spotter', ok: false, found: 2, fixed: 2, names: ['Stream Deck', 'spotter'] }; push({ nightly: true }); await sleep(50);
+  ok('4. S1 the night fixed both itself (found 2, fixed 2, no "open" field): no fault', /^Rig ready/.test(txt('.rig .line')), txt('.rig .line'));
+  window.data.state.nightly = { at: '2026-11-15T03:00', text: 'Rig check 03:00: all good', ok: true, found: 0, fixed: 0, open: 0 }; push({ nightly: true }); await sleep(50);
+  ok('4. S1 the next night is clean: no fault', /^Rig ready/.test(txt('.rig .line')), txt('.rig .line'));
+  window.data.state.nightly = null; push({ nightly: true }); await sleep(50);
+  ok('4. S1 no night part at all (an irdash before W5-4): the old look, RIG READY', /^Rig ready/.test(txt('.rig .line')), txt('.rig .line'));
+  ok('4. S1 nightFault: open from irdash wins; skipped / failed are no fault', M.nightFault({ ok: false, open: 0, found: 1, fixed: 0 }, null) === null && M.nightFault({ ok: false, skipped: true, text: 'Rig check 03:00: skipped, Peter was at the PC' }, null) === null && M.nightFault({ ok: false, open: 1, names: ['Disk'] }, null).name === 'Disk');
   window.__unmount();
   const left = Object.keys(window.__ls).filter(k => k !== 'state').reduce((s, k) => s + window.__ls[k].length, 0);
   ok('4. unmount: no listeners left (online, onList; one state watcher stays for the drive edge), the second timer stopped, the clock unmounted', left === 0 && (window.__ls.state || []).length <= 2 && H.tick === 0 && window.__clockCalls().slice(-1)[0][0] === 'unmount', left + ' ' + (window.__ls.state || []).length + ' ' + H.tick);
@@ -386,7 +402,7 @@ Src 'H2: the result line, short tracks and cars come from Fmt (format.js), not f
 
 # ---------------- one picture per state ----------------
 Section 'pictures'
-foreach ($s in 'rig-off', 'rig-on-idle', 'race-soon', 'session-garage', 'offline', 'kids', 'after-drive', 'after-race-pb', 'after-race-noresult', 'after-practice', 'rig-problem', 'pb-here', 'drive-loading', 'drive-failed', 'race-owned', 'race-notowned', 'flag-lights-off') {
+foreach ($s in 'rig-off', 'rig-on-idle', 'race-soon', 'session-garage', 'offline', 'kids', 'after-drive', 'after-race-pb', 'after-race-noresult', 'after-practice', 'rig-problem', 'pb-here', 'drive-loading', 'drive-failed', 'race-owned', 'race-notowned', 'flag-lights-off', 'night-found') {
   $png = Join-Path $shots "home-$s.png"; Remove-Item $png -ErrorAction SilentlyContinue
   $u = Page "s-$s" $s ''
   $p = Start-Process -FilePath $chrome -ArgumentList ($common + @('--virtual-time-budget=3000', "--screenshot=$png", $u)) -NoNewWindow -PassThru -Wait -RedirectStandardError "$tmp\err-$s.txt" -RedirectStandardOutput "$tmp\so-$s.txt"

@@ -306,6 +306,37 @@ window.__run = async () => {
   window.__fx['card-practice-8'].cards[0].clip = { id: 'clip-20261112-092807-lap6', at: 31.4 };
   ok('3. no timer started by the page in any of this', window.__timers.length === 0, window.__timers.join());
 
+  // ---------------- D4: the deck's REVIEW screen drives the card (the "workbench" state part: rv-subject / rv-show / rv-watch) ----------------
+  try {
+  await use('card-practice-8'); j = FX['card-practice-8'];
+  const wb = (cmd, arg, seq) => window.__emit('state', { workbench: { cmd, arg: String(arg), seq } }, { workbench: true });
+  M.Review.deckSeq = 100;
+  wb('rv-subject', 12, 101); await sleep(60);
+  oneSubject('D4 the deck picked card 3 (T12, no clip)', 12, null);
+  wb('rv-subject', 1, 101); await sleep(60);
+  ok('D4 the same seq again is not run twice (no replay of an old press)', +q('.show').dataset.n === 12, q('.show').dataset.n);
+  wb('rv-subject', 1, 102); await sleep(60);
+  oneSubject('D4 the deck picked card 2 (T1)', 1, 'clip-20261112-092807-lap4');
+  window.__go.length = 0; wb('rv-show', 1, 103); await sleep(30);
+  ok('D4 rv-show: the laps screen at that corner, as the page\'s own SHOW', JSON.stringify(window.__go.slice(-1)[0]) === JSON.stringify(['review', { screen: 'laps', corner: 1, id: j.session.id, at: j.session.id }]), JSON.stringify(window.__go));
+  wb('rv-watch', 5, 104); await sleep(60);
+  ok('D4 rv-watch on card 1: the subject is T5 and its clip plays', +q('.show').dataset.n === 5 && !!q('.rv-watch') && (M.Review.vid || {}).src === '/vault/video?id=clip-20261112-092807-lap6#t=31.40', (M.Review.vid || {}).src);
+  wb('rv-next-thing', 5, 105); await sleep(30);
+  ok('D4 a workbench command that is not the deck\'s REVIEW screen\'s changes nothing', +q('.show').dataset.n === 5);
+  await use('card-practice-8', { subject: '12' });
+  oneSubject('D4 mounted with opts.subject (the deck pressed from screen 2)', 12, null);
+  await use('card-practice-8', { subject: '1', watch: true }); await until(() => !!q('.rv-watch'));
+  ok('D4 mounted with opts.subject and opts.watch: the clip of that corner plays', !!q('.rv-watch') && (M.Review.vid || {}).src === '/vault/video?id=clip-20261112-092807-lap4#t=6.10', (M.Review.vid || {}).src);
+  await use('card-practice-8', { screen: 'laps', corner: 5, id: 'x.ibt' }); await until(() => q('.rv-sub') && q('.rv-sub').children.length, 10000);
+  M.Review.deckSeq = 200; window.__go.length = 0;
+  wb('rv-subject', 12, 201); await sleep(30);
+  ok('D4 on screen 2 a card press on the deck goes back to the card with that subject', JSON.stringify(window.__go.slice(-1)[0]) === JSON.stringify(['review', { id: 'x.ibt', at: 'x.ibt', subject: '12', watch: false }]), JSON.stringify(window.__go));
+  wb('rv-show', 1, 202); await sleep(30);
+  ok('D4 on screen 2 SHOW moves the laps screen to that corner', JSON.stringify(window.__go.slice(-1)[0]) === JSON.stringify(['review', { screen: 'laps', corner: 1, id: 'x.ibt', at: 'x.ibt' }]), JSON.stringify(window.__go));
+  window.__unmount();
+  ok('D4 no timer started by the page for the deck', window.__timers.length === 0, window.__timers.join());
+  } catch (e) { ok('D4 the deck block ran to its end', false, String(e && e.stack || e)); }
+
   // which drive
   await use('card-practice-8', { at: 1794493687000 });
   ok('3. RACES\' REVIEW (opts.at = the race start): /api/review?id=last&at=1794493687000', window.__req[0] === '/api/review?id=last&at=1794493687000', window.__req[0]);
@@ -341,6 +372,13 @@ window.__run = async () => {
   ok('4. lint: a percentage, "mistake", "you should", 15 words fail; the fixture lines pass', M.lint('Pace 96.5 %') && M.lint('A mistake at Turn 5') && M.lint('You should brake later') && M.lint('one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen') && !M.lint(FX['card-practice-8'].plan));
   ok('4. secs: thousandths, no unit: 0.31 = 0.310, −0.0604 = 0.060, 1.2345 = 1.235 (3.8)', M.secs(0.31) === '0.310' && M.secs(-0.0604) === '0.060' && M.secs(1.2345) === '1.235' && M.secs(null) === '');
   ok('4. cornerName, one form: T5 = Turn 5, T9a = Turn 9a, T12B = Turn 12b; a named one = Turn 10 · Esses; a free label stays (3.5)', M.cornerName({ label: 'T5' }) === 'Turn 5' && M.cornerName({ label: 'T9a' }) === 'Turn 9a' && M.cornerName({ label: 'T12B' }) === 'Turn 12b' && M.cornerName({ label: 'T10', name: 'Esses' }) === 'Turn 10 · Esses' && M.cornerName({ label: 'Hairpin' }) === 'Hairpin');
+  // S1 (live 2026-12-03 21:00): a corner whose label is its name showed "Left Hook · Left Hook"; a named corner shows its name once
+  ok('4. cornerName: a named corner once (label Left Hook, name Left Hook = Left Hook); a numbered one Turn 9a; no label = Turn n · name', M.cornerName({ label: 'Left Hook', name: 'Left Hook' }) === 'Left Hook' && M.cornerName({ label: 'Left Hook', name: 'left hook' }) === 'Left Hook' && M.cornerName({ label: 'T9a', name: '' }) === 'Turn 9a' && M.cornerName({ n: 4, name: 'Left Hook' }) === 'Turn 4 · Left Hook', M.cornerName({ label: 'Left Hook', name: 'Left Hook' }));
+  { const keep = JSON.stringify(window.__fx['card-practice-8']);
+    await use('card-practice-8', {}, () => { const c = window.__fx['card-practice-8'].cards[0].corner; c.label = 'Left Hook'; c.name = 'Left Hook'; });
+    const cn = txt(q('.card .c-name')), bar = qa('.plan span').map(txt).join('|');
+    ok('4. the fixture corner "Left Hook": the TIME LOST card and the NEXT TIME bar say it once', cn === 'Left Hook' && /^NEXT TIME\|Left Hook\|/.test(bar) && !/Left Hook · Left Hook/.test(document.querySelector('#page').textContent), cn + ' / ' + bar);
+    window.__fx['card-practice-8'] = JSON.parse(keep); }
   ok('4. resultParts (Fmt.result): P4 /19 ▲3 3x iR +41 / P9 /12 ▼2 / P5 = / nothing without a finish', M.resultParts({ finish: 4, start: 7, field: 19, inc: 3, irating: 41 }).map(x => x.t).join(' ') === 'P4 /19 ▲3 3x iR +41' && M.resultParts({ finish: 9, start: 7, field: 12 }).map(x => x.k).join() === 'pos,of,down' && M.resultParts({ finish: 5, start: 5 }).map(x => x.t).join(' ') === 'P5 =' && M.resultParts({ finish: 0 }).length === 0);
   ok('4. whatShort reads the fields, not the sentence: brake 14 m = BRAKE 14 M EARLY; entry 4 km/h = ENTRY −4 KM/H; no phase = NO SINGLE CAUSE', M.whatShort({ phase: 'brake', value: 14, unit: 'm', happened: 'You braked 99 m earlier' }) === 'BRAKE 14 M EARLY' && M.whatShort({ phase: 'entry', value: 4, unit: 'km/h' }) === 'ENTRY −4 KM/H' && M.whatShort({ phase: '', value: null }) === 'NO SINGLE CAUSE');
   ok('4. tipShort from advice + board: BRAKE AT 150 M / BRAKE LATER / nothing without advice', M.tipShort({ phase: 'brake', board: 150, advice: true }) === 'BRAKE AT 150 M' && M.tipShort({ phase: 'brake', board: null, advice: true }) === 'BRAKE LATER' && M.tipShort({ phase: 'brake', board: 150, advice: false }) === '');

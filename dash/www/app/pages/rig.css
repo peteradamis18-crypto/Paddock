@@ -15,8 +15,8 @@
 .rig .val.ok { color: var(--gain); }
 .rig .val.bad { color: var(--loss); }
 .rig .val.amber { color: var(--amber); }
-.rig .tag { font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); color: var(--ink-3); white-space: nowrap; }
-.rig .tag.bad { color: var(--loss); }
+/* .tag is the one status chip now (design.css .status-chip, S1/I15): DEFAULT, NOT PLUGGED IN, EMPTYING, NOT DONE */
+
 .rig .line { margin: 0; font-size: var(--t-read); color: var(--ink-3); }
 .rig .btn { min-height: 72px; }
 .rig .btn.act { padding: 0 24px; }
@@ -107,3 +107,7 @@
 .rig .rg-titles .pick.on { background: var(--raise); }
 .rig .rg-titles .pick .tt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rig .rg-titles .pick .use { font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); color: var(--ink-3); }
+
+/* the AC's own screen (S1/I14): AC and BACK at the top, then its five rows at RIG's row size (the right column's width) */
+.rig .rg-acview { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 24px; max-width: 1096px; }
+.rig .rg-acview .thead { display: flex; align-items: center; justify-content: space-between; }

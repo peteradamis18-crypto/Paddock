@@ -59,6 +59,26 @@ export function bestHere(pbs, car, track, layout) {
   if (!hits.length) return null;
   return hits.find(p => layout && lc(p.config) === lc(layout)) || (hits.length === 1 || !layout ? hits[0] : null);
 }
+// S1/I7: what the night check found and did not fix is a fault on the RIG line (its name and FIX IT) until a FIX IT check after it
+// comes back clean, or the next night is clean (its line replaces this one). irdash's "open" (found - fixed) when it sends it; an
+// older irdash sends found / fixed, or only its line ("Rig check 03:00: 2 things: Stream Deck, spotter": nothing counted as fixed).
+// null = nothing open. { name } = the first thing it found (caps are the stylesheet's).
+export function nightFault(n, doc) {
+  if (!n || n.ok || n.skipped || n.failed) return null;
+  let open = n.open, names = n.names;
+  if (!num(open)) {
+    if (num(n.found)) open = Math.max(0, n.found - (num(n.fixed) ? n.fixed : 0));
+    else {
+      const m = /^(\d+) things?:\s*(.*)$/.exec(String(n.text || '').replace(/^Rig check(\s+\d\d:\d\d)?:\s*/, ''));
+      open = m ? +m[1] : 0; names = m ? m[2].split(',').map(s => s.trim()).filter(Boolean) : [];
+    }
+  }
+  if (!(open > 0)) return null;
+  // a Rig Doctor check that ran after the night and found nothing wrong: fixed
+  const at = Date.parse(n.at || ''), ran = doc && doc.ranAt ? Date.parse(doc.ranAt) : NaN;
+  if (isFinite(at) && isFinite(ran) && ran > at && !(doc.bad > 0) && !(doc.items || []).some(i => i.state && i.state !== 'ok' && i.state !== 'warn')) return null;
+  return { name: (names && names[0]) || 'Night check', more: Math.max(0, open - 1) };
+}
 // H1 the DRIVE button's steps (MY DRIVE's phases, pushed in the state's mydrive part): two words each, and the same word names a failure
 const STEP = { pick: 'Choosing car', start: 'Opening iRacing', setup: 'Opening iRacing', loading: 'Loading', joining: 'In the car' };
 const STEP_MS = { pick: 10000, start: 20000, setup: 150000, loading: 240000, joining: 90000 };    // no word from irdash this long: that step failed
@@ -146,7 +166,7 @@ const H = {
   onState(st, ch) {
     H.st = st || {}; observe(H.st);
     if (H.run && (!ch || ch.mydrive || ch.rig)) H.follow();
-    if (!ch || ch.health || ch.doctor || ch.rig || ch.kids || ch.session || ch.mydrive) H.draw();
+    if (!ch || ch.health || ch.doctor || ch.rig || ch.kids || ch.session || ch.mydrive || ch.nightly) H.draw();
   },
 
   // ---- the three answers; each asked once and again only when irdash says it changed ----
@@ -307,6 +327,11 @@ const H = {
       const offApp = ['deck', 'cc', 'overlays', 'simhub', 'wheel', 'bk'].map(k => apps[k]).find(x => x && x.state !== 'ok');
       if (offApp) { say = '<span class="bad">' + esc(offApp.name) + ' ' + (offApp.state === 'profile' ? 'profile' : 'off') + '</span>'; bad = true; canFix = offApp.state !== 'profile'; }
       else if (worst) { say = '<span class="bad">' + esc(worst.name) + '</span>'; bad = true; canFix = true; }
+      else {
+        // S1/I7: the night check's unfixed finding (an older irdash without the nightly part: nothing changes)
+        const nf = nightFault(H.st.nightly, doc);
+        if (nf) { say = '<span class="bad" data-night="1">' + esc(nf.name) + '</span>' + (nf.more ? ' <span class="n">+' + nf.more + '</span>' : ''); bad = true; canFix = true; }
+      }
     }
     if (!say) {
       const seven = ['ui', 'deck', 'cc', 'overlays', 'simhub', 'wheel', 'bk'].filter(k => apps[k]);

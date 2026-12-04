@@ -118,12 +118,12 @@ const ctx = o => ({ data: window.data, Fmt: window.Fmt, opts: o || {}, go: (n, x
   kidsOn: () => false, driving: () => false, banner: () => { } });
 window.__mount = o => { rig.mount(page, ctx(o === undefined ? window.__setup.opts : o)); };
 window.__unmount = () => { rig.unmount(); page.innerHTML = ''; };
-window.__offline = on => { window.data.online = !on; const b = document.getElementById('banner'); b.hidden = !on; b.textContent = on ? 'Paddock is not running. Press HOME on the deck.' : ''; window.__emit('online', !on); };
+window.__offline = on => { window.data.online = !on; const b = document.getElementById('banner'); b.hidden = !on; b.textContent = on ? 'OFFLINE · PRESS HOME' : ''; window.__emit('online', !on); };
 window.__M = M; window.__rig = rig;
 (async () => {
   const S = window.__setup;
   window.__use(S.state);
-  if (S.online === false) { window.data.online = false; const b = document.getElementById('banner'); b.hidden = false; b.textContent = 'Paddock is not running. Press HOME on the deck.'; }
+  if (S.online === false) { window.data.online = false; const b = document.getElementById('banner'); b.hidden = false; b.textContent = 'OFFLINE · PRESS HOME'; }
   if (S.stale) { window.__mount(); await new Promise(r => setTimeout(r, 300)); window.__unmount(); window.__mount(); window.__offline(true); }
   else window.__mount();
   if (window.__run) window.__run();
