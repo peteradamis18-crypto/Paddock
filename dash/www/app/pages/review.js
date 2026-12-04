@@ -97,6 +97,13 @@ export function sampleShort(c) {
   if (c.hit > 0 && c.of > 0) return c.hit + ' OF ' + c.of + ' LAPS';
   return c.onLap > 0 ? 'LAP ' + c.onLap : '';
 }
+// W11-C (findings-pass-9 finding 3): a race's TIME LOST row counts clean laps, so it says so: "10 OF 10 CLEAN" (LAPS alone read
+// as a contradiction under a LAP 16 axis)
+export function rowSample(c) {
+  if (!c) return '';
+  if (c.hit > 0 && c.of > 0) return c.hit + ' OF ' + c.of + ' CLEAN';
+  return c.onLap > 0 ? 'LAP ' + c.onLap : '';
+}
 // the bottom bar, about the ONE subject its buttons act on: ['NEXT TIME', 'Turn 12b', 'MORE MIN SPEED', '0.060']
 export function planParts(s) {
   if (!s) return [];
@@ -120,11 +127,32 @@ export function gapSeries(r) {
   }
   return gaps.length >= 3 ? { gaps, pits } : { gaps: [], pits: [] };
 }
-// the gap axis: 0 at the top (the leader, as P1 is), the largest gap rounded up to a tenth at the bottom, the middle between:
-// ['0', '4.2', '8.4']; top = that largest value
+// the gap axis: 0 at the top (the leader, as P1 is), the largest gap rounded up to a tenth at the bottom. W11-C (finding 4): two
+// gridline ticks, the middle and the foot, each with its sign and unit: ['+4.2 S', '+8.4 S'] (a scale; the end label is the time)
 export function gapAxis(gaps) {
   const hi = Math.max.apply(null, gaps.map(x => x.g)), top = Math.max(0.2, Math.ceil(hi * 10 - 1e-9) / 10);
-  return { top, labels: ['0', (top / 2).toFixed(1), top.toFixed(1)] };
+  return { top, labels: ['+' + (top / 2).toFixed(1) + ' S', '+' + top.toFixed(1) + ' S'] };
+}
+// W11-C: the gap to the car directly ahead at his crossing, lap by lap (review.cs v5 race.ahead; null = he led or not known):
+// [{lap, g}], empty under 3 laps or when the answer has none (no field log: the line is not drawn)
+export function aheadSeries(r) {
+  const out = [];
+  ((r && r.ahead) || []).forEach((g, i) => { if (num(g) && g >= 0) out.push({ lap: i + 1, g }); });
+  return out.length >= 3 ? out : [];
+}
+export const aheadLabel = s => { const e = endLabel(s); return e ? 'AHEAD ' + e : ''; };
+// W11-C (finding 7): the laps with an incident (review.cs v5 race.incidents [{lap, corner}]), each once: one tick per lap
+export function incidentLaps(r) {
+  const s = new Set(); ((r && r.incidents) || []).forEach(x => { if (x && num(x.lap) && x.lap >= 1) s.add(x.lap); });
+  return [...s].sort((a, b) => a - b);
+}
+// W11-C: his best lap of the race and the optimal lap as stat pairs [['BEST','58.571'],['OPTIMAL','57.694']]; only when the optimal
+// is made of this race's own sectors (an "ever" reference mixes in another day) and is not slower than the best; else null
+export function bestPairs(best, opt, date, F) {
+  const bt = best && typeof best === 'object' ? best.time : best;
+  if (!num(bt) || !opt || !num(opt.time) || opt.time > bt + 0.0005) return null;
+  if ((opt.from || []).some(f => f && num(f.date) && num(date) && f.date !== date)) return null;
+  return [['BEST', F.lap(bt)], ['OPTIMAL', F.lap(opt.time)]];
 }
 // W10-C (findings-pass-8 finding 5): the chart's two numbers. Lap 1 when the start moved him 2 places or more: 'P20 › P12' (else '');
 // the end of the gap line in thousandths: '+12.653' (the axis keeps one decimal: it is a scale, this is the number)
@@ -163,6 +191,8 @@ function along(pts, pad) {
 }
 // the race's TIME LOST rows: under 0.020 s is noise (live: ESSES +0.011, not on the map) and is not drawn; review.cs v4 drops them too
 export const ROW_MIN = 0.020;
+// W11-C: the gap chart's right-hand column, wide enough for +12.7 S at 24 px (the chart without a gap keeps 72)
+export const AXIS_W = 112;
 export const raceRows = race => ((race && race.corners) || []).filter(c => !(num(c.lost) && c.lost < ROW_MIN));
 // the race's pace against the field as stat pairs: [['AVG','1:38.112'],['FIELD','1:37.703']] and the difference (+0.409)
 export function pacePairs(p, F) {
@@ -318,7 +348,7 @@ const R = {
       '<span class="sub">' + esc([s.car, F.sessionName(s.type), when].filter(Boolean).join(DOT).toUpperCase()) + '</span></div>' +
       (res.length ? '<div class="res">' + res.map(x => '<span class="r-' + esc(x.k) + (x.cls ? ' ' + esc(x.cls) : '') + '">' + esc(x.t) + '</span>').join('') + '</div>' : '') + '</header>' +
       '<div class="rv-main"><section class="rv-map" aria-label="Track map"><div class="map-host"></div>' + R.mapKey(j, noLap) + '</section>' +
-      '<section class="rv-right">' + (noLap ? R.noLap() : race ? R.story(race, s.result, subjN) : R.cardsHtml(cards, j, subjN)) + '</section></div>' +
+      '<section class="rv-right">' + (noLap ? R.noLap() : race ? R.story(race, s.result, subjN, bestPairs(s.best, j.optimal, s.date, F)) : R.cardsHtml(cards, j, subjN)) + '</section></div>' +
       (noLap ? '' :
         '<footer class="rv-bottom"><div class="plan-box">' + (plan.length ? '<p class="plan">' + plan.map((t, i) => '<span class="' + (i === 0 ? 'pl-k' : i === plan.length - 1 && /^\+?\d/.test(t) ? 'pl-v' : 'pl-t') + '">' + esc(t) + '</span>').join(' ') + '</p>' : '') +
         '<p class="ref">' + esc(refLine(s.ref, F)) + '</p></div><div class="acts">' +
@@ -393,26 +423,39 @@ const R = {
     return '<div class="nolap"><p class="big">NO FULL LAP</p><p class="say">CORNERS AFTER 1 LAP</p></div>';
   },
   // the race story (PLAN 4.4): position by lap from the grid, pace against the field, the three costliest corners with their clips, one clean-air card
-  story(r, result, subjN) {
+  story(r, result, subjN, bests) {
     const pos = (r.positions || []).filter(p => p > 0), F = R.ctx.Fmt;
     const grid = result && result.start > 0 ? result.start : null;
     const corners = raceTop(r), pace = pacePairs(r.pace, F);
     const gs = gapSeries(r), gap = gs.gaps.some(x => x.lap <= pos.length) ? gs : null;     // W9-B: the gap line only under a drawn chart
-    return '<div class="story">' +
-      (pos.length ? '<div class="st-pos"><span class="lbl">POSITION' + (gap ? DOT + 'GAP TO P1' : '') + '</span>' + R.posChart(pos, grid, gap) + '</div>' : '') +
+    // W11-C: the pace pair and BEST · OPTIMAL share one grid, so the labels and the numbers stand in columns like a timing tower
+    const paces = pace || bests ? '<div class="paces">' +
       (pace ? '<p class="pace">' + pace.pairs.map(p => pair(p[0], p[1])).join('') +
         (pace.d != null ? '<span class="pd ' + (pace.d > 0.0005 ? 'loss' : pace.d < -0.0005 ? 'gain' : '') + '">' + esc(F.delta(pace.d)) + '</span>' : '') + '</p>' : '') +
+      (bests ? '<p class="bests">' + bests.map(p => pair(p[0], p[1])).join('') + '</p>' : '') + '</div>' : '';
+    // W11-C: the AHEAD line's number at the end of the race, named in the chart's head row right above the end of the lines, with
+    // the dashed mark it names (inside the chart the leader's +12.653 already takes the only free spot at the end)
+    const ah = gap ? aheadSeries(r).filter(v => v.lap <= pos.length) : [], last = ah[ah.length - 1];
+    const at = ah.length >= 3 && pos.length >= 3 && last && last.lap === pos.length ? aheadLabel(ah) : '';
+    const head = '<div class="st-head" style="width:' + (872 - AXIS_W) + 'px"><span class="lbl">POSITION' + (gap ? DOT + 'GAP TO P1' : '') + '</span>' +
+      (at ? '<span class="ae"><svg class="ae-k" width="32" height="4" aria-hidden="true"><line x1="0" y1="2" x2="32" y2="2"/></svg><span class="k">' + esc(at.split(' ')[0]) + '</span> <span class="v">' + esc(at.split(' ')[1]) + '</span></span>' : '') + '</div>';
+    return '<div class="story">' +
+      (pos.length ? '<div class="st-pos">' + head + R.posChart(pos, grid, gap, ah, incidentLaps(r)) + '</div>' : '') +
+      paces +
       (corners.length ? '<div class="costly"><span class="lbl">TIME LOST</span>' + corners.map((c, i) =>
         '<div class="cr' + (subjN != null && String(c.n) === String(subjN) ? ' sel' : '') + '" data-n="' + esc(c.n) + '"><span class="mk">' + (i + 1) + '</span><span class="c-name">' + esc(cornerName(c)) + '</span>' +
-        (sampleShort(c) ? '<span class="c-sample cr-n">' + esc(sampleShort(c)) + '</span>' : '') +      // W10-C: 10 OF 10 LAPS, as the cards
+        (rowSample(c) ? '<span class="c-sample cr-n">' + esc(rowSample(c)) + '</span>' : '') +      // W11-C: 10 OF 10 CLEAN (W10-C: n OF m)
         '<span class="cr-lost">' + esc(secs(c.lost)) + '</span><span class="cr-slot">' + R.watchBtn('cr-watch', c.clip, cornerName(c) + DOT + secs(c.lost)) + '</span></div>').join('') + '</div>' : '') +
       (cleanAirShown(r) ? '<div class="cards">' + R.card(Object.assign({}, r.cleanAir, { rank: '' }), 'CLEAN AIR') + '</div>' : '') +
       '</div>';
   },
   // plain SVG, no library: P1 at the top; point 0 is the grid slot (START), then one point per lap; a label at every distinct place
-  posChart(laps, grid, gap) {
+  posChart(laps, grid, gap, ahead, incs) {
     const pos = grid ? [grid].concat(laps) : laps.slice();
-    const W = 872, H = 124, padL = 72, padR = 72, padT = 16, padB = 16;
+    // W11-C: the right-hand axis column is wider when it carries seconds with their unit (+12.7 S)
+    // and the top is lower when an incident tick may stand above a place at the top (the tick stays inside the chart)
+    const tl = (incs || []).filter(n => n >= 1 && n <= laps.length);
+    const W = 872, H = 124, padL = 72, padR = gap ? AXIS_W : 72, padT = tl.length ? 24 : 16, padB = 16;
     const lo = Math.min.apply(null, pos), hi = Math.max.apply(null, pos), span = Math.max(1, hi - lo);
     const x = i => pos.length === 1 ? (padL + W - padR) / 2 : padL + i * (W - padL - padR) / (pos.length - 1);
     const y = p => padT + (p - lo) / span * (H - padT - padB);
@@ -424,15 +467,29 @@ const R = {
     if (ys.indexOf(hi) < 0 && ys.length) { ys[ys.length - 1] = hi; }
     // W9-B (findings-pass-7 idea 1): the gap to the leader, a fainter line drawn behind the places, seconds on a small right-hand axis
     // (0 at the top, as P1 is), the pit lap a short tick at the foot with PIT under it
-    let gl = '', ga = '', gp = '', pl = '', gx = '';
+    let gl = '', ga = '', gp = '', pl = '', gx = '', ti = '';
     // W10-C: what the labels must not touch: the places (line and dots) and the gap line; they stay between the P column and the axis
     const obst = along(pos.map((p, i) => [x(i), y(p)]), 3).concat(pos.map((p, i) => [x(i), y(p), 9]));
-    const inner = { l: padL, r: W - padR, t: 0, b: H }, LH = 28, cw = t => t.length * 15;
+    const inner = { l: padL, r: W - padR, t: 0, b: H }, LH = 28, cw = t => t.length * 15, xl = n => x(grid ? n : n - 1);
+    // W11-C (finding 7): one small gold tick above the place of each lap with an incident (several in a lap: one tick)
+    tl.forEach(n => {
+      const tx = xl(n), ty = y(laps[n - 1]);
+      ti += '<line class="inc" data-lap="' + n + '" x1="' + tx.toFixed(1) + '" x2="' + tx.toFixed(1) + '" y1="' + (ty - 21).toFixed(1) + '" y2="' + (ty - 11).toFixed(1) + '"/>';
+      obst.push([tx, ty - 16, 7]);
+    });
     if (gap) {
-      const ax = gapAxis(gap.gaps), xl = n => x(grid ? n : n - 1), gy = g => padT + Math.min(1, g / ax.top) * (H - padT - padB);
+      const ah = (ahead || []).filter(v => v.lap <= laps.length);
+      const ax = gapAxis(gap.gaps.concat(ah)), gy = g => padT + Math.min(1, g / ax.top) * (H - padT - padB);
       const on = gap.gaps.filter(v => v.lap <= laps.length);
       gl = '<polyline class="gp" points="' + on.map(v => xl(v.lap).toFixed(1) + ',' + gy(v.g).toFixed(1)).join(' ') + '"/>';
       obst.push.apply(obst, along(on.map(v => [xl(v.lap), gy(v.g)]), 4));
+      // W11-C: the gap to the car directly ahead, a second thin line in the dim tone (dashed, so the two never read as one)
+      // laps he led have no car ahead: the line breaks there instead of bridging them
+      if (ah.length >= 3) ah.reduce((runs, v, i) => { if (i && v.lap === ah[i - 1].lap + 1) runs[runs.length - 1].push(v); else runs.push([v]); return runs; }, []).forEach(run => {
+        const p = run.map(v => [xl(v.lap), gy(v.g)]);
+        gl += '<polyline class="ah" points="' + (p.length === 1 ? [p[0], p[0]] : p).map(a => a[0].toFixed(1) + ',' + a[1].toFixed(1)).join(' ') + '"/>';
+        obst.push.apply(obst, along(p, 4));
+      });
       // the end of the gap line: its number left of the last point, above it when there is room (never into the axis on the right)
       const et = laps.length >= 3 ? endLabel(on) : '', last = on[on.length - 1];
       if (et && last) {
@@ -442,7 +499,8 @@ const R = {
           for (let a = s.l; a <= s.l + w; a += 4) for (let b = s.t; b <= s.t + LH; b += 7) obst.push([a, b, 1]);     // the lap-1 label keeps off it
         }
       }
-      ga = ax.labels.map((t, i) => '<span class="gl" style="top:' + ((i === 0 ? padT : i === 1 ? (padT + H - padB) / 2 : H - padB) - 16).toFixed(0) + 'px">' + t + '</span>').join('');
+      // the two ticks: the middle and the foot of the scale (0 is the leader's line, the top, and needs no number)
+      ga = ax.labels.map((t, i) => '<span class="gl" style="top:' + ((i === 0 ? (padT + H - padB) / 2 : H - padB) - 16).toFixed(0) + 'px">' + esc(t) + '</span>').join('');
       const pits = gap.pits.filter(n => n >= 1 && n <= laps.length), ends = [x(0), x(pos.length - 1)];
       gp = pits.map(n => '<line class="pit" data-lap="' + n + '" x1="' + xl(n).toFixed(1) + '" x2="' + xl(n).toFixed(1) + '" y1="' + (H - padB + 4) + '" y2="' + H + '"/>').join('');
       // PIT under its tick, unless START or the last LAP label is already there
@@ -455,7 +513,7 @@ const R = {
       if (s) gx += '<span class="gx g1" style="left:' + s.l.toFixed(0) + 'px;top:' + s.t.toFixed(0) + 'px;width:' + w + 'px">' + esc(ft) + '</span>';
     }
     return '<div class="pos-wrap"><svg class="pos" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" aria-label="Position by lap">' + gl + gp +
-      '<polyline class="ln" points="' + pts + '"/>' + pos.map((p, i) => '<circle class="pt' + (grid && i === 0 ? ' grid' : '') + '" data-lap="' + (grid ? i : i + 1) + '" data-p="' + p + '" cx="' + x(i).toFixed(1) + '" cy="' + y(p).toFixed(1) + '" r="6"/>').join('') +
+      '<polyline class="ln" points="' + pts + '"/>' + ti + pos.map((p, i) => '<circle class="pt' + (grid && i === 0 ? ' grid' : '') + '" data-lap="' + (grid ? i : i + 1) + '" data-p="' + p + '" cx="' + x(i).toFixed(1) + '" cy="' + y(p).toFixed(1) + '" r="6"/>').join('') +
       '</svg>' + ys.map(p => '<span class="yl" style="top:' + (y(p) - 16).toFixed(0) + 'px">P' + p + '</span>').join('') + ga + gx + '</div>' +
       '<div class="pos-x"><span style="left:' + x(0).toFixed(0) + 'px">' + (grid ? 'START' : 'LAP 1') + '</span>' +
       (pos.length > 1 ? '<span style="left:' + x(pos.length - 1).toFixed(0) + 'px">LAP ' + laps.length + '</span>' : '') + pl + '</div>';

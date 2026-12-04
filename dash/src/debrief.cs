@@ -802,20 +802,9 @@ namespace IRDash
                         arr.Append("{\"lap\":0,\"corner\":\"\",\"type\":").Append(Json_.S(count > 0 ? count + "x" : "")).Append(",\"timeSec\":null,\"videoId\":null,\"status\":\"gap\"}");
                         continue;
                     }
-                    int lapN = 0; double lapOff = 0;
-                    foreach (Dictionary<string, object> p in laps)
-                    {
-                        double o0 = D(G(p, "offset")), t = D(G(p, "time"));
-                        if (double.IsNaN(o0)) continue;
-                        if (t > 0 && off >= o0 && off <= o0 + t && o0 >= lapOff) { lapN = I(G(p, "n")); lapOff = o0; }
-                    }
+                    double lapOff; int lapN = IncidentLap(laps, off, out lapOff);
                     double timeSec = lapN > 0 ? off - lapOff : off;
-                    string corner = "";
-                    if (lapN > 0 && cx.File.Length > 0)
-                    {
-                        double len, lt; double[] tm = null; int mm = 0;
-                        if (Analysis.LapAxis(cx.File, lapN, out len, out tm, out mm, out lt)) corner = CornerAt(cx.Corners, tm, mm, timeSec);
-                    }
+                    string corner = IncidentCorner(cx, lapN, timeSec);
                     string vid = null, status = "none";
                     if (mp4 != null && duration > 0)
                     {
@@ -840,6 +829,52 @@ namespace IRDash
                 return ",\"incidents\":[" + arr.ToString() + "]";
             }
             catch (Exception ex) { Log.W("debrief: incidents: " + ex.Message); return ",\"incidents\":[]"; }
+        }
+
+        // the sidecar lap an incident falls in (offset seconds into the recording); 0 = before lap 1 or in a hole
+        static int IncidentLap(List<Dictionary<string, object>> laps, double off, out double lapOff)
+        {
+            int lapN = 0; lapOff = 0;
+            foreach (Dictionary<string, object> p in laps)
+            {
+                double o0 = D(G(p, "offset")), t = D(G(p, "time"));
+                if (double.IsNaN(o0)) continue;
+                if (t > 0 && off >= o0 && off <= o0 + t && o0 >= lapOff) { lapN = I(G(p, "n")); lapOff = o0; }
+            }
+            return lapN;
+        }
+        static string IncidentCorner(Cx cx, int lapN, double timeSec)
+        {
+            if (lapN <= 0 || cx.File.Length == 0) return "";
+            double len, lt; double[] tm = null; int mm = 0;
+            return Analysis.LapAxis(cx.File, lapN, out len, out tm, out mm, out lt) ? CornerAt(cx.Corners, tm, mm, timeSec) : "";
+        }
+
+        // W11-C (review.cs AppendRace): the incidents of one race as [lap, corner] for REVIEW's position line, from the recorder's
+        // sidecar of THIS session only (the same match as above, "verified" only: a probable recording could be another race).
+        // corners: {p0, p1, label}. null = no verified recording (nothing is known); empty = a recording with no incident.
+        internal static List<KeyValuePair<int, string>> RaceIncidents(string file, int lap, string track, List<Dictionary<string, object>> corners)
+        {
+            try
+            {
+                Cx cx = new Cx(); cx.File = Path.GetFileName(file ?? ""); cx.Lap = lap;
+                if (corners != null) cx.Corners = corners;
+                string assoc; Dictionary<string, object> sess = ResolveRecording(cx, track, 0, "Race", out assoc);
+                if (sess == null || assoc != "verified") return null;
+                List<Dictionary<string, object>> laps = new List<Dictionary<string, object>>();
+                foreach (object o in A(G(sess, "laps"))) { Dictionary<string, object> p = O(o); if (p != null) laps.Add(p); }
+                List<KeyValuePair<int, string>> r = new List<KeyValuePair<int, string>>();
+                foreach (object o in A(G(sess, "incidents")))
+                {
+                    Dictionary<string, object> inc = O(o); if (inc == null) continue;
+                    double off = D(G(inc, "offset")), lapOff = 0;
+                    int n = double.IsNaN(off) ? 0 : IncidentLap(laps, off, out lapOff);
+                    if (n <= 0) { r.Add(new KeyValuePair<int, string>(0, "")); continue; }
+                    r.Add(new KeyValuePair<int, string>(n, IncidentCorner(cx, n, off - lapOff)));
+                }
+                return r;
+            }
+            catch (Exception ex) { Log.W("debrief: race incidents: " + ex.Message); return null; }
         }
 
         static string BarSection(Cx cx, string id, Dictionary<string, object> sess, string assoc)

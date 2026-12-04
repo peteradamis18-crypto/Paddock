@@ -149,6 +149,18 @@ namespace IRDash
                     d.Cars.Add(c);
                 }
                 File.WriteAllText(Path.Combine(Path.Combine(Vault.Root, "field"), d.Id + ".json"), d.ToJson(true, null, false), new UTF8Encoding(false));
+                // W11-C: the recorder's sidecar of THIS race (its identity read from the file, as the recorder writes it): laps every
+                // 100 s of video, four incidents: two in lap 1 (one tick), one in lap 4, one before lap 1 (lap 0)
+                LapRec b13 = LapStore.Best(LapStore.OfSession(fl, sn));
+                ShareEv ev13 = Analysis.ShareEvent(fi.Name, b13 != null ? b13.N : 1, 0, true, 0, false);
+                string sess = Path.Combine(Vault.Root, "sessions"); Directory.CreateDirectory(sess);
+                StringBuilder sc = new StringBuilder("{\"schema\":2,\"id\":\"20261113-212702-road-atlanta\",\"uniqueId\":" + ev13.Unique + ",\"sessionNum\":" + ev13.SessNum +
+                    ",\"track\":" + Json_.S(fl.Track) + ",\"car\":" + Json_.S(fl.Car) + ",\"sessionType\":\"Race\",\"startMs\":" + (start - 60000) + ",\"endMs\":" + (end + 60000) + ",\"durationSec\":3000,\"laps\":[");
+                for (int n = 1; n <= maxLap; n++) sc.Append(n > 1 ? "," : "").Append("{\"n\":" + n + ",\"offset\":" + (100 * n) + ",\"time\":100}");
+                sc.Append("],\"incidents\":[{\"offset\":150.5,\"count\":2},{\"offset\":160,\"count\":1},{\"offset\":450,\"count\":4},{\"offset\":50,\"count\":1}]}");
+                File.WriteAllText(Path.Combine(sess, "20261113-212702-road-atlanta.json"), sc.ToString(), new UTF8Encoding(false));
+                File.WriteAllBytes(Path.Combine(sess, "20261113-212702-road-atlanta.mp4"), new byte[16]);
+                Console.WriteLine("info 13nov identity unique " + ev13.Unique + " session " + ev13.SessNum + (ev13.Err.Length > 0 ? " err " + ev13.Err : ""));
                 string j13 = Review.BuildNow(f13);
                 Dictionary<string, object> r13 = Obj(j13), s13 = G(r13, "session") as Dictionary<string, object>, race = G(r13, "race") as Dictionary<string, object>;
                 Ok("3. the review is about the race session", S(G(s13, "type")) == "Race" && I(G(s13, "sessionNum")) == sn, S(G(s13, "type")) + " " + S(G(s13, "sessionNum")));
@@ -180,7 +192,25 @@ namespace IRDash
                 }
                 Ok("3. W10-C every TIME LOST row carries hit and of (0 <= hit <= of, of >= 1) and none is under 0.020 s", ho, Short(new JavaScriptSerializer().Serialize(rcs)));
                 Ok("3. W10-C a row and a card about the same corner say the same n OF m", cardsAgree, Short(new JavaScriptSerializer().Serialize(G(r13, "cards"))));
-                Ok("3. W10-C the answer is layout v 4 (old caches without hit / of are built again)", I(G(r13, "v")) == 4 && Review.Version == 4, S(G(r13, "v")));
+                Ok("3. W11-C the answer is layout v 5 (old caches without ahead / incidents are built again)", I(G(r13, "v")) == 5 && Review.Version == 5, S(G(r13, "v")));
+                // W11-C: the gap to the car directly ahead at his crossing, from the same field log (made up: 0.5 s behind it in the
+                // first half, 2.5 s after), one per lap
+                object[] ah = A(G(race, "ahead")); bool ahOk = ah.Length == maxLap;
+                for (int n = 1; ahOk && n <= maxLap; n++) if (Math.Abs(D(ah[n - 1]) - (n <= maxLap / 2 ? 0.5 : 2.5)) > 0.0005) ahOk = false;
+                Ok("3. W11-C ahead by lap: one per lap, 0.500 then 2.500 (the car one place up at his crossing), thousandths", ahOk && j13.Contains("\"ahead\":[0.500,"), new JavaScriptSerializer().Serialize(ah));
+                object[] ic = A(G(race, "incidents"));
+                string icl = ""; foreach (object o in ic) icl += (icl.Length > 0 ? "," : "") + I(G(o, "lap"));
+                Ok("3. W11-C incidents from the verified recording's sidecar: laps 1, 1, 4 and 0 (before lap 1), each with a corner field", G(race, "incidents") is object[] && icl == "1,1,4,0" && Array.TrueForAll(ic, o => G(o, "corner") is string), icl + " " + new JavaScriptSerializer().Serialize(G(race, "incidents")));
+                // no video for that sidecar: not a recording, so nothing is known (null), and the gap to the car ahead stays
+                File.Delete(Path.Combine(sess, "20261113-212702-road-atlanta.mp4"));
+                Dictionary<string, object> r13b = Obj(Review.BuildNow(f13)), race13b = G(r13b, "race") as Dictionary<string, object>;
+                Ok("3. W11-C no recording: incidents null, ahead still drawn", race13b != null && race13b.ContainsKey("incidents") && race13b["incidents"] == null && A(G(race13b, "ahead")).Length == maxLap, Short(new JavaScriptSerializer().Serialize(race13b)));
+                // another race's recording (session number off by one) is never used
+                File.WriteAllBytes(Path.Combine(sess, "20261113-212702-road-atlanta.mp4"), new byte[16]);
+                File.WriteAllText(Path.Combine(sess, "20261113-212702-road-atlanta.json"), sc.ToString().Replace("\"sessionNum\":" + ev13.SessNum + ",", "\"sessionNum\":" + (ev13.SessNum + 1) + ","), new UTF8Encoding(false));
+                Dictionary<string, object> race13c = G(Obj(Review.BuildNow(f13)), "race") as Dictionary<string, object>;
+                Ok("3. W11-C a recording of another session: incidents null", race13c != null && race13c.ContainsKey("incidents") && race13c["incidents"] == null);
+                File.WriteAllText(Path.Combine(sess, "20261113-212702-road-atlanta.json"), sc.ToString(), new UTF8Encoding(false));
                 Ok("3. the result carries the incidents as a number or null (W2)", (G(s13, "result") as Dictionary<string, object>).ContainsKey("inc"), Short(new JavaScriptSerializer().Serialize(G(s13, "result"))));
                 Cards("3", r13, I(G(s13, "clean")) >= 3);
                 Console.WriteLine("info 13nov clean " + S(G(s13, "clean")) + " best " + new JavaScriptSerializer().Serialize(G(s13, "best")) + " cleanAir " + (air == null ? "none" : S(G(air, "sample"))));
