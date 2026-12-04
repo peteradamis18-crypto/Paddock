@@ -1,7 +1,7 @@
 ﻿# Builds irdeck.exe and irdeck-cli.exe with the C# compiler that ships with Windows, then puts them in place:
 # both go to the iRacingDeck folder, and every key named in keys\keys.map gets the new exe as keys\<name>.exe.
 #   powershell -ExecutionPolicy Bypass -File build-irdeck.ps1             build + deploy (refuses while a sim session is running)
-#   powershell -ExecutionPolicy Bypass -File build-irdeck.ps1 -NoDeploy   only compile (to %TEMP%\ird), changes nothing else
+#   powershell -ExecutionPolicy Bypass -File build-irdeck.ps1 -NoDeploy   only compile (to <repo>\.build\ird), changes nothing else
 #   -KeysOnly -From <exe> -KeysDir <dir>                                   only the key-copy step (tests\build-irdeck-test.ps1)
 # New .cs file? Add it to $src below (and to the build block in docs\SPEC-next.md).
 # Exit codes: 0 done, 1 build failed or a session is running, 3 some key copies are still old (named in the output).
@@ -35,7 +35,7 @@ if ($KeysOnly) {
   $out = @(Update-KeyCopies $From $KeysDir); $code = $out[-1]; $out[0..($out.Count - 2)]; exit $code
 }
 
-$fw = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"; $wpf = "$fw\WPF"; $out = Join-Path $env:TEMP 'ird'
+$fw = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"; $wpf = "$fw\WPF"; $out = if ($NoDeploy) { Join-Path $r '.build\ird' } else { Join-Path $env:TEMP 'ird' }   # -NoDeploy: per-checkout, so another checkout's build is never replaced
 New-Item -ItemType Directory -Force $out | Out-Null
 $refs = @('-r:System.dll', '-r:System.Core.dll', '-r:System.Drawing.dll', '-r:System.Windows.Forms.dll', '-r:System.Web.Extensions.dll',
           "-r:$wpf\UIAutomationClient.dll", "-r:$wpf\UIAutomationTypes.dll", "-r:$wpf\WindowsBase.dll")

@@ -3,8 +3,8 @@ Assert-RigFree
 $pass = 0; $fail = 0
 function Section([string]$name) { Assert-RigFree -Where $name; "Section $name" }
 function Check([string]$name, [bool]$good) { if ($good) { $script:pass++; "  ok    $name" } else { $script:fail++; "  FAIL  $name" } }
-$assemblyPath = Join-Path $env:TEMP 'ird\irdeck-cli.exe'
-if (-not (Test-Path $assemblyPath)) { throw 'Build irdeck with -NoDeploy before airace-test.' }
+$assemblyPath = Join-Path $PSScriptRoot '..\.build\ird\irdeck-cli.exe'
+if (-not (Test-Path $assemblyPath)) { 'No irdeck build in .build\ird - building it with -NoDeploy.'; $null = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot '..\build-irdeck.ps1') -NoDeploy 2>&1; if (-not (Test-Path $assemblyPath)) { throw 'irdeck -NoDeploy build failed.' } }
 $assembly = [Reflection.Assembly]::LoadFrom($assemblyPath)
 $program = $assembly.GetType('IRDeck.Program', $true)
 function Prod([string]$name, [object[]]$invokeArgs) { $method = $program.GetMethod($name, [Reflection.BindingFlags]'NonPublic,Static'); return $method.Invoke($null, $invokeArgs) }

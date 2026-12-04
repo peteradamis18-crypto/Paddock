@@ -69,7 +69,7 @@ function Stop-Iso {
 
 try {
   $cands = @(
-    (Join-Path $env:TEMP 'ird\irdeck-cli.exe'),
+    (Join-Path $PSScriptRoot '..\.build\ird\irdeck-cli.exe'),
     (Join-Path $root 'irdeck-cli.exe')
   ) | Where-Object { Test-Path -LiteralPath $_ } | Sort-Object { (Get-Item -LiteralPath $_).LastWriteTimeUtc } -Descending
   if ($cands.Count -eq 0) { Check 'irdeck-cli.exe exists (build-irdeck.ps1)' $false; throw 'no cli' }

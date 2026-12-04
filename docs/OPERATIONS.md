@@ -29,7 +29,7 @@ Compiling with `-NoDeploy` does not restart anything. That is allowed while he i
 
 New C# for irdeck goes in `src\` and onto the `$src` line in `build-irdeck.ps1`. The compiler is Windows' own `csc` (C# 5). No SDK, no NuGet.
 
-Compile only, output in `%TEMP%\ird`:
+Compile only, output in `<repo>\.build\ird` (per checkout, ignored by git):
 
 ```
 powershell -ExecutionPolicy Bypass -File C:\Users\peter\iRacingDeck\build-irdeck.ps1 -NoDeploy

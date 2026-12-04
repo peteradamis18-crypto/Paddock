@@ -1,4 +1,4 @@
-# deckpower-test.ps1 - SHUT DOWN / SLEEP can only happen through the CONFIRM screen, end to end (W0-1 review, findings 1, 2, 6, 8).
+﻿# deckpower-test.ps1 - SHUT DOWN / SLEEP can only happen through the CONFIRM screen, end to end (W0-1 review, findings 1, 2, 6, 8).
 # Runs the REAL rules and the REAL irdeck, never the real power step: every irdeck run here has PADDOCK_POWER_DRYRUN=1, so CmdPower
 # logs "dry run - would ..." instead of quitting iRacing, stopping Stream Deck or turning anything off.
 # A pretend irdash (C#, compiled with src\deckguard.cs: the same DoMemory + PowerGate the real /api/do uses) listens on port 9397
@@ -29,8 +29,8 @@ New-Item -ItemType Directory -Force (Join-Path $iso 'keys'), (Join-Path $iso 'da
 Section '0. build'
 $null = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'build-irdeck.ps1') -NoDeploy 2>&1
 Check 'irdeck builds' ($LASTEXITCODE -eq 0)
-Copy-Item (Join-Path $env:TEMP 'ird\irdeck-cli.exe') (Join-Path $iso 'irdeck-cli.exe')
-Copy-Item (Join-Path $env:TEMP 'ird\irdeck.exe') (Join-Path $iso 'keys\shutdown.exe')
+Copy-Item (Join-Path $PSScriptRoot '..\.build\ird\irdeck-cli.exe') (Join-Path $iso 'irdeck-cli.exe')
+Copy-Item (Join-Path $PSScriptRoot '..\.build\ird\irdeck.exe') (Join-Path $iso 'keys\shutdown.exe')
 $pretend = @'
 using System; using System.Diagnostics; using System.IO; using System.Net; using System.Text; using IRDeck;
 static class P {
@@ -168,7 +168,7 @@ Set-Content -LiteralPath $up -Value $unit -Encoding ASCII
 foreach ($l in @(& $ux)) { if ($l -match '^ok ') { $pass++; "  $l" } elseif ($l -match '^FAIL ') { $fail++; "  $l" } }
 # a copy of irdeck-cli in a temp folder without PADDOCK_TEST: the folder alone stops it. The dry-run setting stays on as a second net
 # (if the live check ever failed, the copy would only log "dry run"), and the check below proves the copy never even got that far
-$cp = Join-Path $tmp 'copy'; New-Item -ItemType Directory -Force $cp | Out-Null; Copy-Item (Join-Path $env:TEMP 'ird\irdeck-cli.exe') $cp
+$cp = Join-Path $tmp 'copy'; New-Item -ItemType Directory -Force $cp | Out-Null; Copy-Item (Join-Path $PSScriptRoot '..\.build\ird\irdeck-cli.exe') $cp
 $psi = New-Object Diagnostics.ProcessStartInfo((Join-Path $cp 'irdeck-cli.exe'), 'power off --confirmed'); $psi.UseShellExecute = $false; $psi.RedirectStandardOutput = $true; $psi.CreateNoWindow = $true
 $psi.EnvironmentVariables.Remove('PADDOCK_TEST'); $psi.EnvironmentVariables['PADDOCK_POWER_DRYRUN'] = '1'; $psi.EnvironmentVariables['PADDOCK_KEYMSG_OFF'] = '1'
 $pp2 = [Diagnostics.Process]::Start($psi); $po = $pp2.StandardOutput.ReadToEnd(); $null = $pp2.WaitForExit(20000)

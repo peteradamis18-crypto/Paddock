@@ -121,3 +121,6 @@ dash/yt/
 # W3-4: key pictures made by tools\deck-render.ps1 from deck\layout.json (build-deck.ps1 makes them again every build)
 /deck/keys/
 /deck/preview-*.png
+
+# Per-checkout builds (build-irdeck.ps1 -NoDeploy)
+/.build/

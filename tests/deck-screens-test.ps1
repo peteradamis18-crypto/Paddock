@@ -1,4 +1,4 @@
-# Deck screens test (C-42): the SOUND screen (C-39), the AI RACE screen's lists (W3-4), and what they stand on. (The ANALYSIS screen went in the W3-4 review.)
+﻿# Deck screens test (C-42): the SOUND screen (C-39), the AI RACE screen's lists (W3-4), and what they stand on. (The ANALYSIS screen went in the W3-4 review.)
 # OFFLINE: nothing here talks to the running irdash, to iRacing or to the Stream Deck app, and nothing is deployed.
 #   1. (gone: the ANALYSIS screen)
 #   2. SOUND    - the same for the SOUND screen
@@ -7,7 +7,7 @@
 #   5. irdash side - dash\src\sound.cs compiled with stand-ins and run: the SOUND key presses reaching irdeck (pretend list)
 # Pictures go to tests\shots (deck-sound*.png, deck-airace*.png). A press that would reach the real irdash is impossible:
 # every path the page asks for has a pretend answer, and anything else gets {}.
-#   powershell -ExecutionPolicy Bypass -File tests\deck-screens-test.ps1 [-NoBuild]     (-NoBuild: parts 4-5 use the irdeck already built in %TEMP%\ird)
+#   powershell -ExecutionPolicy Bypass -File tests\deck-screens-test.ps1 [-NoBuild]     (-NoBuild: parts 4-5 use the irdeck already built in .build\ird)
 param([switch]$NoBuild)
 $ErrorActionPreference = 'Continue'   # native programs write to stderr now and then; a failed page script still throws
 $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
@@ -177,8 +177,8 @@ finally { Stop-DeckBrowser $b }
 # ================= 4. irdeck sound against a pretend list =================
 try { Assert-RigFree -Where '4. irdeck sound' } catch { "$_"; throw }
 ''; '4. irdeck sound against a PRETEND list of devices and apps (Windows audio is not touched)'
-$cli = Join-Path $env:TEMP 'ird\irdeck-cli.exe'; $deckExe = Join-Path $env:TEMP 'ird\irdeck.exe'
-if (-not $NoBuild) { $o = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'build-irdeck.ps1') -NoDeploy 2>&1 | ForEach-Object { "$_" }; Check 'build-irdeck.ps1 -NoDeploy compiled irdeck with sound.cs (into %TEMP%\ird, nothing deployed)' (($o -join ' ') -match 'not deployed') }
+$cli = Join-Path $PSScriptRoot '..\.build\ird\irdeck-cli.exe'; $deckExe = Join-Path $PSScriptRoot '..\.build\ird\irdeck.exe'
+if (-not $NoBuild) { $o = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'build-irdeck.ps1') -NoDeploy 2>&1 | ForEach-Object { "$_" }; Check 'build-irdeck.ps1 -NoDeploy compiled irdeck with sound.cs (into .build\ird, nothing deployed)' (($o -join ' ') -match 'not deployed') }
 Check 'the built irdeck-cli.exe and irdeck.exe exist' ((Test-Path $cli) -and (Test-Path $deckExe))
 $work = Join-Path $env:TEMP 'deck-screens-test'; New-Item -ItemType Directory -Force $work | Out-Null
 $pretend = Join-Path $work 'pretend.json'; $stateOut = Join-Path $work 'state.json'
@@ -290,16 +290,16 @@ $o = & $csc /nologo /target:exe /optimize+ "/out:$tdir\t.exe" /r:System.dll /r:S
 Check 'dash\src\sound.cs compiles (C# 5, with stand-ins for the rest of irdash)' ($LASTEXITCODE -eq 0 -and (Test-Path "$tdir\t.exe"))
 if ($LASTEXITCODE -ne 0) { $o | Select-Object -First 12 | ForEach-Object { "        $_" } }
 if (Test-Path "$tdir\t.exe") {
-  Write-Pretend; $irdeckStateDir = Join-Path $env:TEMP 'ird\sound'; Remove-Item (Join-Path $irdeckStateDir 'state.json') -ErrorAction SilentlyContinue
+  Write-Pretend; $irdeckStateDir = Join-Path $PSScriptRoot '..\.build\ird\sound'; Remove-Item (Join-Path $irdeckStateDir 'state.json') -ErrorAction SilentlyContinue
   $env:PADDOCK_SOUND_PRETEND = $pretend; Remove-Item Env:PADDOCK_SOUND_STATE -ErrorAction SilentlyContinue
   try {
-    # irdeck writes its state next to itself (%TEMP%\ird\sound\state.json) - where irdash looks - and the pretend list is the only thing it touches
+    # irdeck writes its state next to itself (.build\ird\sound\state.json) - where irdash looks - and the pretend list is the only thing it touches
     $out = & "$tdir\t.exe" $deckExe $pretend 2>&1 | ForEach-Object { "$_" }
     $out | Where-Object { $_ -match '^\s+(ok|FAIL)\s' } | ForEach-Object { if ($_ -match '^\s+ok') { $pass++ } else { $fail++ }; $_ }
     $out | Where-Object { $_ -match 'irdash log|STOPPED' } | ForEach-Object { $_ }
     Check 'the irdash-side program finished clean' (($out -join ' ') -match 'IRDASH-SIDE OK')
   }
-  finally { Remove-Item Env:PADDOCK_SOUND_PRETEND -ErrorAction SilentlyContinue; Get-Process irdeck -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$env:TEMP\ird\*" } | Stop-Process -Force -ErrorAction SilentlyContinue }
+  finally { Remove-Item Env:PADDOCK_SOUND_PRETEND -ErrorAction SilentlyContinue; Get-Process irdeck -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$((Join-Path $PSScriptRoot '..\.build\ird'))\*" } | Stop-Process -Force -ErrorAction SilentlyContinue }
 }
 
 # ================= 6. the two fixes from keys-test =================

@@ -35,7 +35,7 @@ if ($Stop) {
 }
 
 if ($Record) {
-  if (-not $Cli) { $Cli = Join-Path $env:TEMP 'ird\irdeck-cli.exe' }
+  if (-not $Cli) { $Cli = Join-Path $root '.build\ird\irdeck-cli.exe' }
   if (-not (Test-Path $Cli)) { powershell -ExecutionPolicy Bypass -File (Join-Path $root 'build-irdeck.ps1') -NoDeploy | Out-Null }
   $state = (& $Cli state) -join ' '
   if ($state -notmatch 'sim=False') { throw "the sim is running or state is unclear ($state): not recording" }
