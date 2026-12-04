@@ -824,6 +824,7 @@ namespace IRDash
             public DateTime Start; public int N, Dips, Off, Warm; public double SumFps, Normal, CostMs; public bool Fake;
             public string TrackKey = "", Car = "", Ctx = "";
             public Dictionary<string, double[]> G = new Dictionary<string, double[]>();    // program -> { sum all, sum in dips }
+            public Dictionary<string, double> Split = new Dictionary<string, double>();   // O1: the dashboard browser by kind of program -> sum
             public List<float> Fps = new List<float>();
         }
 
@@ -837,6 +838,16 @@ namespace IRDash
         static readonly List<PerfProc> testProcs = new List<PerfProc>();          // drives made while the test hook's pretend session is on: never written to disk
         static readonly Dictionary<int, PState> procs = new Dictionary<int, PState>();
         static readonly HashSet<int> dashPids = new HashSet<int>(), knownBrowsers = new HashSet<int>();
+        static readonly Dictionary<int, string> dashType = new Dictionary<int, string>();   // O1: the dashboard browser's programs by kind (BrowserKind)
+        // O1: what a Chrome / Edge program is, from its command line: "page" (a renderer: the top screen's scripts and drawing), "gpu",
+        // "utility" (network, audio ...) or "main" (the browser itself). The CPU climb over a long drive was the dashboard browser; this says which part.
+        internal static string BrowserKind(string cmdLine)
+        {
+            Match m = Regex.Match(cmdLine ?? "", @"--type=([a-z-]+)");
+            if (!m.Success) return "main";
+            string k = m.Groups[1].Value;
+            return k == "renderer" ? "page" : k == "gpu-process" ? "gpu" : k == "utility" ? "utility" : "other";
+        }
         static int gen; static bool unknownBrowser; static DateTime lastClassify = DateTime.MinValue, lastTick = DateTime.MinValue;
         static Seg seg;
         static readonly List<Dictionary<string, double>> recent = new List<Dictionary<string, double>>();   // the last few ticks, for "likely cause"
@@ -928,7 +939,7 @@ namespace IRDash
                             lock (gate)
                             {
                                 knownBrowsers.Add(pid);
-                                if (cl != null && cl.IndexOf(prof, StringComparison.OrdinalIgnoreCase) >= 0) dashPids.Add(pid); else dashPids.Remove(pid);
+                                if (cl != null && cl.IndexOf(prof, StringComparison.OrdinalIgnoreCase) >= 0) { dashPids.Add(pid); dashType[pid] = BrowserKind(cl); } else { dashPids.Remove(pid); dashType.Remove(pid); }
                             }
                         }
                 Classified++;
@@ -1005,7 +1016,7 @@ namespace IRDash
             double dt = lastTick == DateTime.MinValue ? 0 : (now - lastTick).TotalSeconds;
             lastTick = now;
             long cpu0 = ThreadCpu(); double cl0 = ClassifyCpuMs, clw0 = ClassifyMs; Stopwatch sw = Stopwatch.StartNew();
-            Dictionary<string, double> g = SampleProcs(dt);
+            Dictionary<string, double> split = new Dictionary<string, double>(); Dictionary<string, double> g = SampleProcs(dt, split);
             Frame f = Sdk.Latest;
             bool on = f.Connected && f.Num("IsOnTrack") != 0 && f.Num("IsReplayPlaying") == 0;
             double fps = f.Num("FrameRate");
@@ -1014,7 +1025,7 @@ namespace IRDash
                 BlackBox.Procs(g);                    // the black box's "3 busiest programs" (it looks itself only during a dip)
                 lock (gate) { recent.Add(g); while (recent.Count > 3) recent.RemoveAt(0); }
                 LastAt = now;
-                Update(on, fps, g, f);
+                Seg s0 = seg; int n0 = s0 == null ? -1 : s0.N; Update(on, fps, g, f); if (seg != null && (seg != s0 ? seg.N > 0 : seg.N > n0)) foreach (KeyValuePair<string, double> kv in split) { double v; seg.Split.TryGetValue(kv.Key, out v); seg.Split[kv.Key] = v + kv.Value; }   // O1: only samples the drive counted
             }
             if (unknownBrowser && !on && (DateTime.Now - lastClassify).TotalSeconds > 60) { unknownBrowser = false; ClassifyBrowsers(); }
             if (PerfPrio.Active) PerfPrio.Maintain();
@@ -1027,7 +1038,7 @@ namespace IRDash
             RunWallMs = (DateTime.Now - RunStart).TotalMilliseconds;
         }
 
-        static Dictionary<string, double> SampleProcs(double dt)
+        static Dictionary<string, double> SampleProcs(double dt, Dictionary<string, double> split)
         {
             Dictionary<string, double> g = new Dictionary<string, double>();
             Process[] all = Process.GetProcesses();
@@ -1047,7 +1058,11 @@ namespace IRDash
                     if (s.Cpu >= 0 && dt > 0)
                     {
                         double pct = (cpu - s.Cpu) / 1e7 / dt * 100.0;                                   // 100 = one whole core busy
-                        if (pct > 0.05) { string grp = GroupOf(name, pid, simProc); double v; g.TryGetValue(grp, out v); g[grp] = v + pct; }
+                        if (pct > 0.05)
+                        {
+                            string grp = GroupOf(name, pid, simProc); double v; g.TryGetValue(grp, out v); g[grp] = v + pct;
+                            if (grp == PaddockBrowser) { string k; lock (gate) { if (!dashType.TryGetValue(pid, out k)) k = "other"; } double w; split.TryGetValue(k, out w); split[k] = w + pct; }
+                        }
                     }
                     s.Cpu = cpu;
                 }
@@ -1136,8 +1151,20 @@ namespace IRDash
                 catch (Exception ex) { Log.W("perf: cannot write perf-procs.tsv: " + ex.Message); }
             }
             Log.W("perf: drive over - " + p.N + " samples, " + Math.Round(p.AvgFps) + " fps, " + p.Dips + " dips, Paddock " + p.Paddock.ToString("0", Perf.Inv) + " % of a core" +
-                  (others.Count > 0 ? ", busiest other: " + others[0].Name + " " + others[0].Avg.ToString("0", Perf.Inv) + " %" : ""));
+                  (others.Count > 0 ? ", busiest other: " + others[0].Name + " " + others[0].Avg.ToString("0", Perf.Inv) + " %" : "") + SplitWords(s));
         }
+
+        // O1: " (Paddock program 5 %, top screen: page 12 %, gpu 4 %, main 1 %)" - where Paddock's share went in this drive
+        internal static string SplitWords(double irdash, Dictionary<string, double> split, int n)
+        {
+            if (n <= 0) return "";
+            List<KeyValuePair<string, double>> l = new List<KeyValuePair<string, double>>(split);
+            l.Sort(delegate (KeyValuePair<string, double> a, KeyValuePair<string, double> b) { return b.Value.CompareTo(a.Value); });
+            StringBuilder sb = new StringBuilder(" (Paddock program " + irdash.ToString("0", Perf.Inv) + " %");
+            for (int i = 0; i < l.Count; i++) sb.Append(i == 0 ? ", top screen: " : ", ").Append(l[i].Key).Append(" ").Append((l[i].Value / n).ToString("0", Perf.Inv)).Append(" %");
+            return sb.Append(")").ToString();
+        }
+        static string SplitWords(Seg s) { double[] a; double ir = s.G.TryGetValue(PaddockProg, out a) ? a[0] / Math.Max(1, s.N) : 0; return SplitWords(ir, s.Split, s.N); }
 
         // ---- what the rest of Perf asks ----
         // the drive that matches a session file best (the most overlap in time), or null

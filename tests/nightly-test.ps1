@@ -40,10 +40,10 @@ static class M {
     T("the window passing is noticed once it is 06:00", NightlyRules.WindowPassed(D("2026-11-15 06:01"), "20261114", true) && !NightlyRules.WindowPassed(D("2026-11-15 04:00"), "20261114", true) && !NightlyRules.WindowPassed(D("2026-11-15 06:01"), "20261115", true) && !NightlyRules.WindowPassed(D("2026-11-15 06:01"), "", false));
     T("no file: the part is null and there is no last day", NightlyRules.PartJson(f) == "null" && NightlyRules.LastDay(f) == "");
     File.WriteAllText(f, "2026-11-14T03:00\t0\tRig check 03:00: skipped, Peter was at the PC\r\n2026-11-15T03:00\t1\tRig check 03:00: all good\r\n");
-    T("the part is the last line, W5-1's shape plus G2's fields", NightlyRules.PartJson(f) == "{\"at\":\"2026-11-15T03:00\",\"text\":\"Rig check 03:00: all good\",\"ok\":true,\"time\":\"03:00\",\"found\":0,\"fixed\":0,\"names\":[],\"skipped\":false,\"failed\":false,\"notChecked\":[\"recorder\",\"deck start page\"]}");
+    T("the part is the last line, W5-1's shape plus G2's fields", NightlyRules.PartJson(f) == "{\"at\":\"2026-11-15T03:00\",\"text\":\"Rig check 03:00: all good\",\"ok\":true,\"time\":\"03:00\",\"found\":0,\"fixed\":0,\"names\":[],\"skipped\":false,\"failed\":false,\"recorder\":\"not checked\",\"deckPage\":\"not checked\",\"notChecked\":[\"recorder\",\"deck start page\"]}");
     T("the last day comes from the last line", NightlyRules.LastDay(f) == "20261115");
     File.WriteAllText(f, "2026-11-15T03:00\t0\tRig check 03:00: 1 thing: \"quote\" and \\slash\r\n");
-    T("a not-ok line says ok:false and quotes are escaped", NightlyRules.PartJson(f) == "{\"at\":\"2026-11-15T03:00\",\"text\":\"Rig check 03:00: 1 thing: \\\"quote\\\" and \\\\slash\",\"ok\":false,\"time\":\"03:00\",\"found\":1,\"fixed\":0,\"names\":[\"\\\"quote\\\" and \\\\slash\"],\"skipped\":false,\"failed\":false,\"notChecked\":[\"recorder\",\"deck start page\"]}");
+    T("a not-ok line says ok:false and quotes are escaped", NightlyRules.PartJson(f) == "{\"at\":\"2026-11-15T03:00\",\"text\":\"Rig check 03:00: 1 thing: \\\"quote\\\" and \\\\slash\",\"ok\":false,\"time\":\"03:00\",\"found\":1,\"fixed\":0,\"names\":[\"\\\"quote\\\" and \\\\slash\"],\"skipped\":false,\"failed\":false,\"recorder\":\"not checked\",\"deckPage\":\"not checked\",\"notChecked\":[\"recorder\",\"deck start page\"]}");
     // G2: the structured night check (RIG writes "03:00 OK" / "03:00 2 FIXED" from these fields, never the sentence)
     T("G2: two things, both started again by the Doctor (the night's log): found 2, fixed 2, the names", NightlyRules.Part("2026-11-15T03:04", false, "Rig check 03:00: 2 things: Stream Deck, spotter", "03:04:10 x\n03:05:00 the things in full: Stream Deck was not running (started it); the spotter (CrewChief) was not running (started it)\n").Contains("\"time\":\"03:04\",\"found\":2,\"fixed\":2,\"names\":[\"Stream Deck\",\"spotter\"],\"skipped\":false,\"failed\":false"));
     T("G2: one started, one could not be: fixed 1 of 2", NightlyRules.Part("2026-11-15T03:00", false, "Rig check 03:00: 2 things: Stream Deck, spotter", "the things in full: Stream Deck was not running (started it); the spotter (CrewChief) was not running (could not start it)").Contains("\"found\":2,\"fixed\":1,"));
@@ -54,7 +54,24 @@ static class M {
     File.WriteAllText(f, "2026-11-16T03:00\t0\tRig check 03:00: 1 thing: Stream Deck\r\n");
     T("G2: PartJson reads that night's log beside the file (last\\nightly-yyyyMMdd.txt): fixed 1", NightlyRules.PartJson(f).Contains("\"found\":1,\"fixed\":1,\"names\":[\"Stream Deck\"]"));
     File.WriteAllText(f, "garbage\r\n");
-    T("the deck restart gate: no check running, already taken, PC used 3 min ago all refuse; a running check with 11 idle minutes goes", NightlyRules.DeckGate(false, false, 99, 10) != null && NightlyRules.DeckGate(true, true, 99, 10) != null && NightlyRules.DeckGate(true, false, 3, 10) != null && NightlyRules.DeckGate(true, false, 9.9, 10) != null && NightlyRules.DeckGate(true, false, 11, 10) == null);
+    // O1: the recorder and the deck's start page, checked now
+    T("O1 recorder: all well -> ok", NightlyRules.RecorderVerdict(true, true, false, 0, true, true, true) == "ok");
+    T("O1 recorder: switched off -> off (not a fault)", NightlyRules.RecorderVerdict(false, false, false, 3, true, false, false) == "off");
+    T("O1 recorder: no ffmpeg / gave up -> fault with its words", NightlyRules.RecorderVerdict(true, false, false, 0, true, true, true) == "fault: the recorder's ffmpeg is missing" && NightlyRules.RecorderVerdict(true, true, true, 0, true, true, true) == "fault: the recorder gave up (ffmpeg kept stopping)");
+    T("O1 recorder: a video not joined 30 min after its session -> fault (1 is / 2 are)", NightlyRules.RecorderVerdict(true, true, false, 1, true, true, true) == "fault: 1 session video is not joined yet" && NightlyRules.RecorderVerdict(true, true, false, 2, true, true, true) == "fault: 2 session videos are not joined yet");
+    T("O1 recorder: the last drive not recorded / recorded but not joined -> fault", NightlyRules.RecorderVerdict(true, true, false, 0, true, false, false) == "fault: the last drive was not recorded" && NightlyRules.RecorderVerdict(true, true, false, 0, true, true, false) == "fault: the last drive's video is not joined");
+    T("O1 recorder: no drive in the last 7 days -> ok (nothing to have recorded)", NightlyRules.RecorderVerdict(true, true, false, 0, false, false, false) == "ok");
+    T("O1 deck: the app running and the profile on MAIN -> ok", NightlyRules.DeckVerdict(true, "main") == "ok");
+    T("O1 deck: the app not running -> fault", NightlyRules.DeckVerdict(false, "main") == "fault: the Stream Deck app is not running");
+    T("O1 deck: left on QUIT -> fault naming the page", NightlyRules.DeckVerdict(true, "other:QUIT") == "fault: the deck opens on QUIT, not MAIN");
+    T("O1 deck: no profile / no MAIN page / unreadable -> fault", NightlyRules.DeckVerdict(true, "no-profile") == "fault: the iRacing GT3 profile is missing" && NightlyRules.DeckVerdict(true, "no-main") == "fault: the profile has no MAIN page" && NightlyRules.DeckVerdict(true, "error: x").StartsWith("fault: the start page could not be read"));
+    string lg = "03:00:05 check recorder: ok - last drive known=True\n03:00:05 check deck start page: FAULT - the deck opens on QUIT, not MAIN (page other:QUIT)\n";
+    T("O1 the night's log: 'check recorder: ok' and 'check deck start page: FAULT' are read as ok / fault", NightlyRules.CheckResult(lg, "recorder") == "ok" && NightlyRules.CheckResult(lg, "deck start page") == "fault");
+    T("O1 the night's log: no log, no line, or 'not checked' -> not checked; 'off' -> off", NightlyRules.CheckResult(null, "recorder") == "not checked" && NightlyRules.CheckResult("x\n", "recorder") == "not checked" && NightlyRules.CheckResult("check recorder: not checked - old irdash\n", "recorder") == "not checked" && NightlyRules.CheckResult("check recorder: off - switched off\n", "recorder") == "off");
+    string pj = NightlyRules.Part("2026-12-04T03:00", false, "Rig check 03:00: 1 thing: deck start page", lg);
+    T("O1 the part reports them in its fields and lists only what was not checked: " + pj, pj.Contains(",\"recorder\":\"ok\",\"deckPage\":\"fault\",\"notChecked\":[]}") && pj.Contains("\"names\":[\"deck start page\"]"));
+    string pj2 = NightlyRules.Part("2026-12-04T03:00", true, "Rig check 03:00: all good", "check recorder: ok - x\n");
+    T("O1 a log with only the recorder line: notChecked is the deck start page alone", pj2.Contains(",\"recorder\":\"ok\",\"deckPage\":\"not checked\",\"notChecked\":[\"deck start page\"]}"));    T("the deck restart gate: no check running, already taken, PC used 3 min ago all refuse; a running check with 11 idle minutes goes", NightlyRules.DeckGate(false, false, 99, 10) != null && NightlyRules.DeckGate(true, true, 99, 10) != null && NightlyRules.DeckGate(true, false, 3, 10) != null && NightlyRules.DeckGate(true, false, 9.9, 10) != null && NightlyRules.DeckGate(true, false, 11, 10) == null);
     T("a broken file is null, never an error", NightlyRules.PartJson(f) == "null");
     File.Delete(f);
     for (int i = 0; i < 75; i++) NightlyRules.Append(f, NightlyRules.Row(new DateTime(2026, 11, 1).AddDays(i % 28), i % 2 == 0, "Rig check 03:00: n" + i));
@@ -103,6 +120,7 @@ exit /b 2
     $S.items = @(@{ id = 'screens'; name = 'Screens'; state = 'ok'; detail = '3 x 2560x1440'; fix = '' })
     $S.doctorFixesDeck = $true; $S.doctorHangs = $false; $S.deckComesBack = $true; $S.addonSilent = $false; $S.restartedAt = $null
     $S.doctorAt = $null; $S.dead = $false; $S.refuseDeck = $false
+    $S.checks = '{"recorder":{"verdict":"ok","enabled":true,"ffmpeg":true,"gaveUp":false,"waiting":0,"drive":{"known":true,"recorded":true,"joined":true},"last":"20261203-x"},"deck":{"verdict":"ok","app":true,"page":"main"}}'
     $S.hits.Clear()
   }
   Reset-Scenario
@@ -130,6 +148,7 @@ exit /b 2
           $age = if ($S.addonSilent) { $since + 40 } else { [math]::Max(0, $since - 3) }
           Send $ctx 200 ('{"ranAt":' + $ran + ',"age":3,"running":' + $running + ',"headline":"pretend headline","deckAge":' + ([int]$age) + ',"items":[' + ($items -join ',') + ']}')
         }
+        elseif ($p -eq '/api/nightly/checks') { if ($S.checks) { Send $ctx 200 $S.checks } else { Send $ctx 404 'not found' } }
         elseif ($p -eq '/api/nightly/deck') {
           if ($ctx.Request.Headers['X-Paddock'] -ne '1') { Send $ctx 403 'refused: header'; continue }
           if ($S.refuseDeck) { Send $ctx 409 'refused: a session is on'; continue }
@@ -158,9 +177,19 @@ exit /b 2
   ok 'all good: the line says so, flag 1, exit 0' ($r.rc -eq 0 -and $r.text -match '^Rig check 03:00: all good' -and $r.flag -eq '1') "[$($r.text)] rc=$($r.rc) $($r.out)"
   ok 'all good: the RIG line is clean, exactly "Rig check 03:00: all good", no not-checked suffix' ($r.text -eq 'Rig check 03:00: all good')
   ok 'all good: a restart was asked of irdash, the Doctor ran quietly, /health was read' (($S.hits -contains '/api/nightly/deck') -and ($S.hits -contains '/api/doctor/run') -and ($S.hits -contains '/health'))
-  ok 'all good: the full log is in tests\last\nightly-<day>.txt with the recorder answer' ((Get-ChildItem (Join-Path $outDir 'last') -Filter 'nightly-*.txt' | Select-Object -First 1 | Get-Content -Raw) -match '(?s)recorder: not checked.*not checked tonight: recorder.*deck start page')
+  ok 'all good: the full log is in tests\last\nightly-<day>.txt with the recorder answer' ((Get-ChildItem (Join-Path $outDir 'last') -Filter 'nightly-*.txt' | Select-Object -First 1 | Get-Content -Raw) -match '(?s)check recorder: ok - .*check deck start page: ok - .*not checked tonight: nothing')
 
-  # one fault: Stream Deck was down, the Doctor started it
+  ok 'O1 all good: /api/nightly/checks was asked' ($S.hits -contains '/api/nightly/checks')
+  # O1: the recorder and the deck's start page are things now
+  Reset-Scenario; $S.checks = '{"recorder":{"verdict":"fault: the last drive was not recorded","enabled":true,"ffmpeg":true,"gaveUp":false,"waiting":0,"drive":{"known":true,"recorded":false,"joined":false},"last":"x"},"deck":{"verdict":"ok","app":true,"page":"main"}}'
+  $r = Run-Night
+  ok 'O1 the last drive not recorded: "1 thing: recorder", flag 0, the words in the log' ($r.text -eq 'Rig check 03:00: 1 thing: recorder' -and $r.flag -eq '0' -and $r.out -match 'check recorder: FAULT - the last drive was not recorded') "[$($r.text)]"
+  Reset-Scenario; $S.checks = '{"recorder":{"verdict":"off","enabled":false,"ffmpeg":true,"gaveUp":false,"waiting":0,"drive":{"known":true,"recorded":false,"joined":false},"last":""},"deck":{"verdict":"fault: the deck opens on QUIT, not MAIN","app":true,"page":"other:QUIT"}}'
+  $r = Run-Night
+  ok 'O1 the deck left on QUIT and the recorder switched off: "1 thing: deck start page" (off is no fault), both in the log' ($r.text -eq 'Rig check 03:00: 1 thing: deck start page' -and $r.out -match 'check deck start page: FAULT - the deck opens on QUIT, not MAIN' -and $r.out -match 'check recorder: off') "[$($r.text)]"
+  Reset-Scenario; $S.checks = $null
+  $r = Run-Night
+  ok 'O1 an irdash without the route: all good, both said "not checked" in the log and the part' ($r.text -eq 'Rig check 03:00: all good' -and $r.out -match 'check recorder: not checked' -and $r.out -match 'not checked tonight: recorder \(irdash too old\), deck start page \(irdash too old\)') "[$($r.text)] $($r.out)"  # one fault: Stream Deck was down, the Doctor started it
   Reset-Scenario; $S.health['deck'] = 'down'
   $r = Run-Night
   ok 'Stream Deck was down and the Doctor started it: the line names it, "1 thing: Stream Deck"; the sentence is in the log' ($r.text -eq 'Rig check 03:00: 1 thing: Stream Deck' -and $r.flag -eq '0' -and $r.out -match 'Stream Deck was not running \(started it\)') "[$($r.text)]"
@@ -261,7 +290,11 @@ exit /b 2
   ok 'the start waits for the rig to be free and the PC idle 10 minutes; BelowNormal, hidden, 12-minute kill' ($ng -match 'RigState\.Busy' -and $ng -match 'IdleMinutes\(\) < 10' -and $ng -match 'BelowNormal' -and $ng -match 'CreateNoWindow = true' -and $ng -match '12 \* 60 \* 1000')
   ok 'nightly=off in irdash.ini stops it (default on)' ($ng -match 'nightly' -and $ng -match '"off"' -and $ng -match 'return true;')
   ok '/api/nightly/deck asks Nightly.TakeDeckRestart (running check + taken once + idle >= NeedIdle 10) before it restarts anything' ($ird -match '(?s)/api/nightly/deck.{0,900}Nightly\.TakeDeckRestart\(\).{0,200}409.{0,200}NightlyDeckRestart' -and $ng -match 'DeckGate\(running, deckTaken, IdleMinutes\(\), NeedIdle\)' -and $ng -match 'NeedIdle = 10' -and $ng -match 'running = true; deckTaken = false')
-  ok 'both new files are in dash\build.ps1' ($bld -match 'nightlyrules\.cs' -and $bld -match 'src\\nightly\.cs')
+  ok 'O1: /api/nightly/checks is local-only and read-only (Recorder.NightJson, DeckProfile.StartPage, NightlyRules.DeckVerdict; no restart, no write)' ($ird -match '(?s)path == "/api/nightly/checks"\).{0,400}if \(!local\).{0,1500}Recorder\.NightJson\(\)' -and $ird -match 'IRDeck\.DeckProfile\.StartPage\(IRDeck\.DeckProfile\.ProfileDir\(\)\)' -and $ird -match 'NightlyRules\.DeckVerdict\(sdRun, page\)')
+  $dp = [IO.File]::ReadAllText((Join-Path $root 'src\deckprofile.cs')); $sp = $dp.Substring($dp.IndexOf('public static string StartPage('), 1400)
+  ok 'O1: DeckProfile.StartPage only reads (no WriteAll, no Replace, no Delete)' ($sp -notmatch 'File\.(Write|Replace|Delete|Move)' -and $sp -match 'return "main";')
+  $rcs = [IO.File]::ReadAllText((Join-Path $root 'dash\src\recorder.cs')); $nj = $rcs.Substring($rcs.IndexOf('public static string NightJson()'), 2400)
+  ok 'O1: Recorder.NightJson: waiting = ended over 30 min ago and not joined; the drive from Vault.NewestDrive; recorded = a recording overlaps it; joined = a written file' ($nj -match '30 \* 60000\.0' -and $nj -match 'Vault\.NewestDrive\(out ds, out de\)' -and $nj -match 'NightlyRules\.RecorderVerdict\(' -and $nj -match 'File\.Exists\(s\.File\)')  ok 'both new files are in dash\build.ps1' ($bld -match 'nightlyrules\.cs' -and $bld -match 'src\\nightly\.cs')
   ok 'no Windows task is made (CLAUDE.md rule 5): no schtasks / Register-ScheduledTask anywhere in the new files' (($ng + $sc) -notmatch 'schtasks|Register-ScheduledTask')
 }
 finally {

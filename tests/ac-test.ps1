@@ -77,6 +77,46 @@ $out2 = & $py -I -X utf8 $pf2 (Join-Path $root 'ac\ac.py') 2>&1 | ForEach-Object
 Remove-Item $pf2 -ErrorAction SilentlyContinue
 foreach ($l in $out2) { if ($l -match '^ok (.+)') { Check $Matches[1] $true } elseif ($l -match '^FAIL (.+)') { Check $Matches[1] $false } else { Check "probe line: $l" $false } }
 
+Section '1c. O1: auto-cool backs off (10 min when nobody is about and 23:00-07:00) and logs once an hour'
+$acTmp = Join-Path $env:TEMP ('ac-o1-' + $PID); New-Item -ItemType Directory -Force $acTmp | Out-Null
+$acDrv = @'
+using System; using IRDash;
+static class M {
+  static int fail;
+  static void T(string w, bool c) { Console.WriteLine((c ? "ok " : "FAIL ") + w); if (!c) fail++; }
+  static int Main() {
+    T("a session on: 10 min (W0-3, unchanged)", AcRules.EveryMs(true, true, 15, 0) == 600000);
+    T("15:00, Peter at the PC (2 min idle), no sim: 2 min", AcRules.EveryMs(false, false, 15, 2) == 120000);
+    T("15:00, nobody about for 61 min, no sim: 10 min", AcRules.EveryMs(false, false, 15, 61) == 600000);
+    T("15:00, nobody at the keyboard for 2 hours but the sim is running (menu, about to race): 2 min", AcRules.EveryMs(false, true, 15, 120) == 120000);
+    T("03:00 (the log: 86-116 calls every hour, the same at 03:00 as at 15:00): 10 min even with input", AcRules.EveryMs(false, false, 3, 0) == 600000);
+    T("23:00 is quiet, 22:59 is not; 06:59 is quiet, 07:00 is not", AcRules.QuietHour(23) && !AcRules.QuietHour(22) && AcRules.QuietHour(6) && !AcRules.QuietHour(7));
+    T("exactly 60 idle minutes counts as away", AcRules.EveryMs(false, false, 12, 60) == 600000 && AcRules.EveryMs(false, false, 12, 59.9) == 120000);
+    T("a plain auto look that changed nothing gets no line of its own", !AcRules.LogCall("auto", 4.0, false));
+    T("an auto look that switched the AC, or a slow one (15 s+), keeps its line", AcRules.LogCall("auto", 4.0, true) && AcRules.LogCall("auto", 23.5, false));
+    T("presses and status reads keep their line", AcRules.LogCall("set", 7.0, false) && AcRules.LogCall("status", 3.0, false));
+    DateTime t = new DateTime(2026, 12, 3, 12, 0, 0);
+    T("the hourly line: due after 60 min with looks counted, not at 59 min, not with none", AcRules.SummaryDue(t, t.AddMinutes(60), 30) && !AcRules.SummaryDue(t, t.AddMinutes(59), 30) && !AcRules.SummaryDue(t, t.AddMinutes(90), 0));
+    // a night of it: 23:00 to 07:00 with nobody about = 48 looks, not 240
+    int looks = 0; for (double m = 0; m < 480; m += AcRules.EveryMs(false, false, (23 + (int)(m / 60)) % 24, 300) / 60000.0) looks++;
+    T("a night (23:00-07:00): " + looks + " looks (2 min all night was 240)", looks == 48);
+    // a summary line an hour: the 3.7 days of the log (2,524 no-session lines) become at most 89 hourly lines plus the actions
+    return fail;
+  }
+}
+'@
+Set-Content -Encoding utf8 (Join-Path $acTmp 'drv.cs') $acDrv
+$acExe = Join-Path $acTmp 'acrules.exe'
+$cout = & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:exe "/out:$acExe" (Join-Path $root 'dash\src\acrules.cs') (Join-Path $acTmp 'drv.cs') 2>&1 | Out-String
+Check 'dash\src\acrules.cs compiles on its own' (Test-Path $acExe) $cout
+if (Test-Path $acExe) { foreach ($l in (& $acExe)) { Check ('O1 rule: ' + ($l -replace '^(ok|FAIL) ', '')) ($l -like 'ok *') } }
+Remove-Item $acTmp -Recurse -Force -ErrorAction SilentlyContinue
+$dac1 = [IO.File]::ReadAllText((Join-Path $root 'dash\src\ac.cs'))
+Check 'O1: the auto loop takes its next look from AcRules.EveryMs (session, sim, hour, idle input or deck press)' ($dac1 -match 'AcRules\.EveryMs\(RigState\.SessionOn, RigState\.SimRunning, DateTime\.Now\.Hour, IdleMinutes\(\)\)' -and $dac1 -match 'GetLastInputInfo')
+Check 'O1: a deck or page press (/api/do) pokes it, and the first press after an hour away brings the next look within 2 min' ([IO.File]::ReadAllText((Join-Path $root 'dash\src\irdash.cs')) -match 'AcAuto\.Poke\(\);' -and $dac1 -match 'if \(soon < nextAuto\) nextAuto = soon;')
+Check 'O1: the per-call line goes through AcRules.LogCall; quiet looks are counted into one "N looks with no change in the last hour" line with the room temperature' ($dac1 -match 'if \(AcRules\.LogCall\(verb, wall, res\.StartsWith\("AUTO "' -and $dac1 -match 'quietLooks\+\+' -and $dac1 -match 'with no change in the last hour' -and $dac1 -match 'room_f')
+Check 'O1: acrules.cs is in dash\build.ps1' ([IO.File]::ReadAllText((Join-Path $root 'dash\build.ps1')) -match 'src\\acrules\.cs')
+
 Section '2. without a key nothing is touched'
 $tmp = Join-Path $env:TEMP ('ac-nokey-' + $PID); New-Item -ItemType Directory -Force $tmp | Out-Null
 Copy-Item (Join-Path $root 'ac\ac.py') $tmp

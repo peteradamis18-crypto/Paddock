@@ -54,6 +54,9 @@ try {
   ok '8. /api/do sends the library commands to Library.Do after the session guard' ($ir -match '(?s)Gate\.GuardDo\(dc, da\).*if \(Library\.Handles\(dc\)\)')
   ok '8. Library.Start runs at start-up after the recorder' ($ir -match '(?s)Recorder\.Init\(RootDir\); Recorder\.Start\(\);.*Library\.Start\(\);')
   ok '8. racedelete and /api/rec/delete trash instead of deleting for good' ($va.Contains('Library.TrashOne(a) == "DELETED"') -and $va.Contains('Library.TrashOne(Q(q, "id"))') -and -not $va.Contains('Recorder.Delete('))
+  $lb = Get-Content (Join-Path $root 'dash\src\library.cs') -Raw
+  ok '8. O1: Library.Start queues the old-blip purge on the Jobs queue (never in a session), once' ($lb -match '(?s)public static void Start\(\).{0,400}Jobs\.Routine\("library blips", delegate \{ PurgeBlips\(\); \}\)')
+  ok '8. O1: the purge trashes (MoveToTrash), never deletes for good, and logs one line naming how many' ($lb -match '(?s)internal static int PurgeBlips\(\).{0,900}MoveToTrash\(s\.Id, out moved\).{0,300}moved to the trash at start-up' -and $lb -match 'Recorder\.IsBlip\(s\.Duration, counted, false, false\)')
   ok '8. the guarded list has the four new commands' ($rs.Contains('"racetrash", "raceundo", "raceempty", "racefree"'))
   ok '8. the recorder''s count/budget rule runs only in its sandbox now' ($rc.Contains('if (testOn) lock (gate)') -and $rc.Contains('testOn && guard < 1000'))
 } finally {

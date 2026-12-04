@@ -59,6 +59,34 @@ namespace IRDeck
             catch (Exception ex) { return "error: " + ex.Message; }
         }
 
+        // O1 (the night check): which page the deck opens on, read only, never written: "main", "other:<NAME>", "no-profile", "no-main",
+        // "error: ...". Stream Deck saves the page it was last on as "Current" and opens there after a restart or a wake.
+        public static string StartPage(string profDir)
+        {
+            try
+            {
+                string man = Path.Combine(profDir ?? "", "manifest.json");
+                if (!File.Exists(man)) return "no-profile";
+                string text = File.ReadAllText(man, Encoding.UTF8);
+                string main = FindMain(profDir, text);
+                if (main == null) return "no-main";
+                Match cur = Regex.Match(text, "\"Current\"\\s*:\\s*\"([0-9A-Fa-f-]+)\"");
+                if (!cur.Success) return "no-main";
+                string id = cur.Groups[1].Value;
+                if (id.Equals(main, StringComparison.OrdinalIgnoreCase)) return "main";
+                string name = "";
+                try
+                {
+                    string pm = Path.Combine(Path.Combine(Path.Combine(profDir, "Profiles"), id.ToUpperInvariant()), "manifest.json");
+                    Match n = Regex.Match(File.Exists(pm) ? File.ReadAllText(pm, Encoding.UTF8) : "", "\"Name\"\\s*:\\s*\"([^\"]*)\"");
+                    if (n.Success) name = n.Groups[1].Value;
+                }
+                catch { }
+                return "other:" + (name.Length > 0 ? name : "another page");
+            }
+            catch (Exception ex) { return "error: " + ex.Message; }
+        }
+
         // The page in the profile's Pages list whose own manifest is named MAIN, spelled as the list spells it.
         public static string FindMain(string profDir, string manifestText)
         {

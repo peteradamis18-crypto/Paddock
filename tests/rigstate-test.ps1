@@ -39,6 +39,12 @@ try {
   Check '/rig/state is served, read-only, to any caller' ($src.irdash -match 'path == "/rig/state"\) \{ Send\(s, 200, "application/json", Encoding\.UTF8\.GetBytes\(RigState\.Json\(\)\), "Access-Control-Allow-Origin: \*\\r\\n"\)')
   $rs = [IO.File]::ReadAllText((Join-Path $root 'dash\src\rigstate.cs'))
   Check 'the sim is watched through a REAL handle (Handle read once when picked), so a reused process id cannot keep SimRunning true' ($rs -match 'IntPtr h = ps\[0\]\.Handle; if \(h != IntPtr\.Zero\) held = ps\[0\];' -and $rs -match 'held != null && !held\.HasExited')
+  # O1: no Rig Doctor alarm in the minute after the sim closes (2026-12-02 20:11:21 "the process (51652) has exited")
+  $doc = Get-Content -Raw (Join-Path $root 'dash\src\doctor.cs'); $tk = $doc.Substring($doc.IndexOf('public static void Tick()'), 2500)
+  Check 'O1: the Doctor''s own looks (Tick: first checks, the 30-minute one, the missing-app one) wait out RigState.JustClosed, right after the session test' ($tk -match 'if \(RigState\.SessionOn\) return;[^\n]*\n\s+if \(RigState\.JustClosed\) return;' -and $tk.IndexOf('RigState.JustClosed') -lt $tk.IndexOf('Run(false)'))
+  Check 'O1: the quiet minute is 60 s' ($rs -match 'AfterSimQuietSec = 60;')
+  $dat = Get-Content -Raw (Join-Path $root 'dash\src\data.cs')
+  Check 'O1: a sim that exited between the lookup and the priority read is "not running", not a problem (InvalidOperationException or no sim any more)' ($dat -match 'bool gone = ex is InvalidOperationException;' -and $dat -match 'if \(gone\) return "On: the sim is not running \(it just closed\)";' -and $dat.IndexOf('if (gone) return') -lt $dat.IndexOf('problem = true; return "On, but the sim''s priority cannot be read'))
   Check 'one constant for the sim program name' ([IO.File]::ReadAllText((Join-Path $root 'dash\src\rigstate.cs')) -match 'public const string SimProcess = "iRacingSim64DX11";' -and $src.spotterguard -match 'SimName = RigState\.SimProcess')
 }
 finally { Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue }

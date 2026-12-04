@@ -45,6 +45,8 @@ class Driver {
       case "race": Console.WriteLine(DeckRules.IsRaceType(S(a[1]))); break;
       case "ahead": Console.WriteLine(DeckRules.RaceAhead(S(a[1]).Length == 0 ? new string[0] : a[1].Split('|'), int.Parse(a[2]))); break;
       case "totherace": Console.WriteLine(DeckRules.ToTheRacePlan(B(a[1]), B(a[2]), a.Length > 3 && B(a[3]))); break;
+      case "bar": Console.WriteLine(DeckRules.BarReady(B(a[1]), B(a[2]), B(a[3]), int.Parse(a[4]), int.Parse(a[5]))); break;
+      case "drive": Console.WriteLine(DeckRules.DriveReady(int.Parse(a[1]), int.Parse(a[2]), int.Parse(a[3]))); break;
     }
   }
 }
@@ -118,6 +120,18 @@ Check 'TO THE RACE: a Test Drive (no race in the event) -> airace: the AI race w
 Check 'TO THE RACE: an AI race weekend is never treated as a Test Drive' ((Rule totherace 1 1 1) -eq 'racenow')
 Check 'TO THE RACE: an official race is not an AI weekend -> next session, which refuses it in plain words' ((Rule totherace 0 1) -eq 'skip')
 Check 'TO THE RACE: no session list at all -> next session' ((Rule ahead '<empty>' 0) -eq 'False')
+# O1: RESTART / SKIP click the session bar only when it is ready (args: coloured barVisible glyphLit stableMs waitedMs)
+Check 'O1 bar: the coloured button showing -> click at once' ((Rule bar 1 0 0 0 0) -eq 'click')
+Check 'O1 bar: the bar up, the Prev glyph lit and steady for 1 s -> click (the log: 47 of 47 clicks found no coloured button)' ((Rule bar 0 1 1 1000 1200) -eq 'click')
+Check 'O1 bar: lit but steady only 0.75 s -> wait' ((Rule bar 0 1 1 750 900) -eq 'wait')
+Check 'O1 bar: the glyph not lit yet -> wait' ((Rule bar 0 1 0 3000 3000) -eq 'wait')
+Check 'O1 bar: the bar not on screen -> wait, however steady the glyph' ((Rule bar 0 0 1 5000 5000) -eq 'wait')
+Check 'O1 bar: never ready after 10 s -> late: click anyway (the 3-click retry stays)' ((Rule bar 0 0 0 0 10000) -eq 'late' -and (Rule bar 0 1 0 0 9999) -eq 'wait')
+Check 'O1 bar: the ceiling is 10 s, steady 1 s, the confirm wait 6 s' ($rules -match 'BarReadyMaxMs = 10000' -and $rules -match 'BarStableMs = 1000' -and $rules -match 'ConfirmWaitMs = 6000')
+# O1: after a restart / a load, GO looks for the Drive button at once instead of a fixed sleep (args: sinceMs greenInRow maxMs)
+Check 'O1 drive: seen twice in a row after 1 s -> go on (was a fixed 2.5 s)' ((Rule drive 1000 2 2500) -eq 'True' -and (Rule drive 1250 3 2500) -eq 'True')
+Check 'O1 drive: never before 1 s, never on one look' ((Rule drive 750 2 2500) -eq 'False' -and (Rule drive 2000 1 2500) -eq 'False')
+Check 'O1 drive: at the old wait it goes on anyway (CmdGo looks itself)' ((Rule drive 2500 0 2500) -eq 'True' -and (Rule drive 3000 0 3000) -eq 'True' -and (Rule drive 2999 0 3000) -eq 'False')
 Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
 
 # ---------------------------------------------------------------- 2. the source does what the rules say
@@ -151,6 +165,12 @@ Check 'restartrace, AI race: waits for a rolling car, Prev + confirm dialogs, wa
 Check 'restartrace falls back to the whole relaunch (CmdRestart) when Prev is not measured, and still ends in the car' ($rr -match 'rc = CmdRestart\(new string\[0\]\)' -and (Body $ir 'static int CmdRestart(string[] a)') -match 'return CmdGo\(\)')
 $pn = Body $ir 'static int ClickPrevNext('
 Check 'the session-bar click waits for a rolling car (GET OUT rule) instead of refusing at once' ($pn -match 'WaitCarStopped\(tag' -and $pn -notmatch 'refused: the car is moving')
+$act = [IO.File]::ReadAllText((Join-Path $root 'src\actions.cs'))
+$wb = $act.Substring($act.IndexOf('static void WaitBarReady('), 2600)
+Check 'O1: the session-bar click waits for the bar to be ready (WaitBarReady) after EnsureBar and before the picture and the click; a retry from the fixed place does not wait again' ($pn -match 'if \(!fixedPlace\) WaitBarReady\(tag, ref cx, ref cy, ref s, ref green' -and $pn.IndexOf('EnsureBar(cx, cy, s)') -lt $pn.IndexOf('WaitBarReady') -and $pn.IndexOf('WaitBarReady') -lt $pn.IndexOf('ShotSim(tag + "-bar")') -and $pn.IndexOf('WaitBarReady') -lt $pn.IndexOf('Click(cx'))
+Check 'O1: WaitBarReady looks every 250 ms with DeckRules.BarReady, keeps the bar up (4 px wiggle), never clicks, and logs how long it took or that it clicked anyway' ($wb -match 'DeckRules\.BarReady\(coloured, vis, bright >= 12, stableMs, now\)' -and $wb -match 'Thread\.Sleep\(250\)' -and $wb -match 'SetCursorPos' -and $wb -notmatch '\bClick\(' -and $wb -match 'the bar was ready after' -and $wb -match 'clicking anyway')
+Check 'O1: the first confirm wait after Prev is DeckRules.ConfirmWaitMs (6 s); the retry clicks stay (up to 3)' ($rr -match 'int seen = ConfirmDialogs\(restarted, DeckRules\.ConfirmWaitMs, "restartrace"\)' -and $rr -match 'for \(int k = 2; k <= 3 && seen == 0 && !restarted\(\); k\+\+\)')
+Check 'O1: after the start over the fixed 2.5 s sleep is gone (WaitDriveButton, then CmdGo); GO from the menu likewise (was 3 s)' ($rr -match 'WaitDriveButton\("restartrace", 2500\);' -and $rr.IndexOf('WaitDriveButton("restartrace"') -lt $rr.IndexOf(' rc = CmdGo();') -and (Body $ir 'static int GoUi()') -match 'WaitDriveButton\("go", 3000\);' -and (Body $ir 'static void WaitDriveButton(') -match 'DeckRules\.DriveReady\(ms, inRow, maxMs\)')
 $sk = Body $ir 'static int CmdSkip()'
 Check 'NEXT SESSION in an AI Qualify: a second Next after 10 s, then up to 40 s; logs which Next did it' ($sk -match 'DeckRules\.IsQualify\(s0\.Type\)' -and $sk -match 'DeckRules\.SecondNextDue\(qualify, clicks' -and $sk -match 'clicking Next once more' -and $sk -match 'AddSeconds\(40\)' -and $sk -match 'the second Next did it' -and $sk -match 'the first Next did it')
 Check 'SKIP in a Test Drive makes the AI race with the same car and track, like RACE (J1, critique-journeys #9: it no longer quits by itself)' ($sk -match 'testSession && !s0\.Ai' -and $sk -match 'return TestDriveToAiRace\(s0\)' -and $sk -notmatch 'CmdQuitMain')

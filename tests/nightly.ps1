@@ -7,7 +7,8 @@
 #   "...: skipped, Peter was at the PC" / "...: did not finish (irdash did not answer)". Never a stack trace.
 # What the night does: 1 irdeck-cli state (sim off)  2 five dry key runs (keys-test.ps1 section 8: they refuse without a session)
 #   3 /health, then the Rig Doctor's own check (/api/doctor/run?quiet=1)  4 Stream Deck restart through irdash (/api/nightly/deck),
-#   then the app and the add-on must be back  5 recorder: there is no dry self-test, so "not checked"  6 write the line.
+#   then the app and the add-on must be back  5 (O1) the recorder (last drive recorded and joined) and the deck start page (app + profile on MAIN),
+#   from irdash's read-only /api/nightly/checks  6 write the line.
 # Needs the sim off, no START key in 10 minutes and 10 minutes without keyboard/mouse input (a locked PC is fine). Exit 0 always,
 # except the guard's own exit 3 (irdash turns that into the "skipped" line). Whole run <= 10 minutes, BelowNormal.
 # Parameters after -Base are for tests\nightly-test.ps1 only (a pretend irdash, a stand-in irdeck-cli, no waiting).
@@ -169,13 +170,28 @@ try {
     }
   }
 
-  # ---- 5. recorder: dash\src\recorder.cs has no dry self-test (its test routes need a pretend session), so it is not checked ----
-  Say 'recorder: not checked (no dry self-test)'
+  # ---- 5. O1: the recorder (the last drive recorded and joined into one video) and the deck's start page (the Stream Deck app running,
+  #      the profile opening on MAIN), both from irdash's read-only /api/nightly/checks. An irdash without the route: "not checked". ----
+  $chk = $null
+  try { $chk = Get-Json '/api/nightly/checks' } catch { $chk = $null }
+  if ($null -eq $chk -or $chk -is [string] -or $null -eq $chk.recorder) {
+    Say 'check recorder: not checked - irdash does not answer /api/nightly/checks'
+    Say 'check deck start page: not checked - irdash does not answer /api/nightly/checks'
+    $script:notChecked.Insert(0, 'deck start page (irdash too old)'); $script:notChecked.Insert(0, 'recorder (irdash too old)')
+  } else {
+    $rv = [string]$chk.recorder.verdict
+    $rd = "last drive known=$($chk.recorder.drive.known) recorded=$($chk.recorder.drive.recorded) joined=$($chk.recorder.drive.joined), waiting $($chk.recorder.waiting), newest $($chk.recorder.last)"
+    if ($rv -eq 'ok') { Say "check recorder: ok - $rd" }
+    elseif ($rv -eq 'off') { Say "check recorder: off - switched off in irdash.ini (not a fault)" }
+    else { Say "check recorder: FAULT - $($rv -replace '^fault:\s*', '') ($rd)"; Fault 'recorder' ('recorder: ' + ($rv -replace '^fault:\s*', '')) }
+    $dv = [string]$chk.deck.verdict
+    if ($dv -eq 'ok') { Say "check deck start page: ok - the app runs and the deck opens on MAIN" }
+    else { Say "check deck start page: FAULT - $($dv -replace '^fault:\s*', '') (page $($chk.deck.page))"; Fault 'deck start page' ($dv -replace '^fault:\s*', '') }
+  }
 
   # ---- 6. the line ----
   if (Over) { Fault 'time' 'the check ran out of time' }
-  $script:notChecked.Insert(0, 'deck start page (nothing reports it)'); $script:notChecked.Insert(0, 'recorder (no dry self-test)')
-  Say ('not checked tonight: ' + ($script:notChecked -join ', '))
+  Say ('not checked tonight: ' + $(if ($script:notChecked.Count -gt 0) { $script:notChecked -join ', ' } else { 'nothing' }))
   if ($faults.Count -eq 0) { Finish $true ('all good') }
   $n = $faults.Count
   Say ('the things in full: ' + ($faults -join '; '))
