@@ -327,3 +327,10 @@ operations, D4's workbench commands; health all ok), add-on 1.11.0 installed and
 MAIN 31, MORE 5 keys; 22 key exes after F2 dropped the phone-only ones; "deck is whole"). The live suite's deck-races-test had
 hung since 21:33 (1 s of CPU, one Chrome, no pictures): stopped; ac 53/0, vault 82/1 (expectation fixed), recorder 201/0 stand;
 the remaining live tests run again now in a smaller batch. copy-lint-offtrack on main 90/0 after the rebuild.
+
+22:10 R7 merged (5dbfa03: rows to 72 px for small fields, the map readable in packs and on the grid, lap colour within his class
+in the standings, BEST HERE on the grid, P4 /19, TO BEAT, the last five laps, PIT LAP / +1 STOP / SAVE / NO STOP, last-stop
+marks, gap trend and CATCH; race-page 358/0, map 127/0, racelive 57/0). Its server part deploys with P2. The second live batch
+on the deployed main: commentary 142/4 and replay 156/32 are test drift from D3/D4's add-on screens (a Sonnet fixer started
+22:10), keys 114/0; the rest still running. Pace from here (the meter at 26 % of the week after 16 points tonight): one wave of
+two or three builders every few hours, Sonnet where the card is mechanical.
