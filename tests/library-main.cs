@@ -377,6 +377,8 @@ namespace IRDash
             string names = "id,track,config,car,type,isRace,startMs,sec,laps,counted,best,bestLap,mb,kept,thumb,state,markers";
             Ok("6. every race name in the contract", r != null && Missing(r, names) == "", r == null ? "no r-race" : Missing(r, names));
             Ok("6. values: isRace, kept, sec 600, laps 4, counted 2, best 93.832, bestLap 4, mb 1126, thumb false", r != null && (bool)r["isRace"] && (bool)r["kept"] && Convert.ToInt32(r["sec"]) == 600 && Convert.ToInt32(r["laps"]) == 4 && Convert.ToInt32(r["counted"]) == 2 && Math.Abs(Convert.ToDouble(r["best"]) - 93.832) < 1e-6 && Convert.ToInt32(r["bestLap"]) == 4 && Convert.ToInt32(r["mb"]) == 1126 && !(bool)r["thumb"]);
+            // P2 (findings-live-2 item 7): the quickest timed lap, clean or not, beside best (RACES shows it NOT CLEAN when best is 0)
+            Ok("6. P2 fastest beside best: a timed lap no slower than the best clean one", r != null && r.ContainsKey("fastest") && Convert.ToDouble(r["fastest"]) > 0 && Convert.ToDouble(r["fastest"]) <= Convert.ToDouble(r["best"]) + 1e-6, r == null || !r.ContainsKey("fastest") ? "no fastest" : Convert.ToString(r["fastest"]));
             Dictionary<string, object> st = r == null ? null : r["state"] as Dictionary<string, object>;
             Ok("6. state with no hook: {\"kind\":\"none\"}", st != null && (string)st["kind"] == "none");
             object[] mk = r == null ? null : r["markers"] as object[];

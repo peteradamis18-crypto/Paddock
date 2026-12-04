@@ -65,6 +65,30 @@ export function iratingRows(progress) {
   return rows.length >= 2 ? rows : [];
 }
 const thousands = n => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+// P2 (item 8): the library's drives in this car at this track (names as irdash writes them): { races, drives, best } or null
+export function libCount(lib, car, track) {
+  const rows = (lib && Array.isArray(lib.races)) ? lib.races : null;
+  if (!rows) return null;
+  const same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+  const here = rows.filter(r => r && same(r.car, car) && same(r.track, track)), races = here.filter(r => r.isRace);
+  // the best of what the line counts: his races when there are any, else every drive
+  const bests = (races.length ? races : here).map(r => r.best).filter(x => num(x) && x > 0);
+  return { races: races.length, drives: here.length, best: bests.length ? Math.min.apply(null, bests) : null };
+}
+// the empty state's one line: FIRST DRIVE HERE / 8 RACES · BEST 1:37.385 / 3 DRIVES; READING while the library is asked; – when unreadable
+export function libLine(c) {
+  if (c === undefined) return 'READING';
+  if (c === null) return '–';
+  if (!c.drives) return 'FIRST DRIVE HERE';
+  const n = c.races ? c.races + (c.races === 1 ? ' RACE' : ' RACES') : c.drives + (c.drives === 1 ? ' DRIVE' : ' DRIVES');
+  return n + (c.best ? ' · BEST ' + lap(c.best) : '');
+}
+function libAsk() {
+  const my = tok, opts = optsRef || {};
+  let pr; try { pr = ctxRef.data.json('/api/library', 0); } catch (e) { pr = Promise.reject(e); }
+  Promise.resolve(pr).then(l => libCount(l, opts.carName || opts.car, opts.trackName || opts.track), () => null)
+    .then(c => { if (my !== tok || !host) return; libSeen = c; const el = host.querySelector('.rp-lib'); if (el) el.textContent = libLine(c); });
+}
 
 // ---------------------------------------------------------------- the dots (SVG, real pixels)
 function dotsSvg(sessions) {
@@ -117,7 +141,7 @@ function iratingHtml(rows) {
 }
 
 // ---------------------------------------------------------------- the section
-let host = null, tok = 0, offs = [], ctxRef = null, optsRef = null;
+let host = null, tok = 0, offs = [], ctxRef = null, optsRef = null, libSeen, libAsked = false;     // libSeen: the library's count here (undefined = not asked)
 
 // labels and numbers only (W2, audit item 12): the car and track are on REVIEW's top line already
 function head() { return '<h2 class="rp-title">PROGRESS</h2>'; }
@@ -127,7 +151,10 @@ function draw(p, opts) {
   const sessions = sessionsByDate(p && p.sessions);
   let h = head(opts);
   if (sessions.length === 0) {
-    h += '<p class="rp-empty">NO SESSIONS YET</p>';
+    // P2 (findings-live-2 item 8): FIRST DRIVE HERE only when the library holds no drive in this car here; else what it holds
+    // (8 RACES · BEST 1:37.385). The library is asked only for this case.
+    h += '<p class="rp-empty rp-lib">' + esc(libLine(libSeen)) + '</p>';
+    if (libSeen === undefined && !libAsked) libAsked = 'now';        // asked once, below, when .rp-lib is on the page
   } else if (sessions.length === 1) {
     h += '<p class="rp-empty">FIRST SESSION HERE</p><p class="rp-first">' + pair('BEST', lap(sessions[0].best)) + '</p>';
   } else {
@@ -150,6 +177,7 @@ function draw(p, opts) {
     h += '</div></div>';
   }
   host.innerHTML = '<section class="rprog" aria-label="Progress">' + h + '</section>';
+  if (libAsked === 'now') { libAsked = true; libAsk(); }
 }
 function failed(opts) {
   if (!host) return;
@@ -164,7 +192,7 @@ function load() {
 
 export function mount(el, ctx, opts) {
   unmount();
-  host = el; ctxRef = ctx; optsRef = opts || {};
+  host = el; ctxRef = ctx; optsRef = opts || {}; libSeen = undefined; libAsked = false;
   if (!document.querySelector('link[data-page="review-progress"]')) {
     const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('./review-progress.css', import.meta.url).href; l.dataset.page = 'review-progress';
     document.head.appendChild(l);

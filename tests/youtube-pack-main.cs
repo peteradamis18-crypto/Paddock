@@ -205,6 +205,24 @@ namespace IRDash
         // ---------------- 5 ----------------
         static void HighlightsTest(string tmp, string ffmpeg, string ffprobe, string clip)
         {
+            // P2 (findings-live-2 item 18): no reel under 30 s. An abandoned start plans one 25 s cut: under the floor; a reel made before
+            // with 10 s is not offered (HlSec 0), 148 s is; a race noted "none" counts as done without a reel
+            List<HlSeg> shortPlan = Highlights.Plan(0, null, 0, 0, -1, 95);
+            Ok("5. P2 an abandoned start's plan is under 30 s (" + Highlights.PlanSec(shortPlan).ToString("0") + " s): no reel is cut", Highlights.PlanSec(shortPlan) < Highlights.MinSec && Highlights.MinSec == 30);
+            string hd = Path.Combine(tmp, "p2hl"); Directory.CreateDirectory(hd);
+            RaceInfo hr = new RaceInfo(); hr.Id = "p2"; hr.IsRace = true; hr.File = Path.Combine(hd, "race.mp4"); hr.ExportPath = "";
+            File.WriteAllText(Path.Combine(hd, "race.highlights.mp4"), "x");
+            File.WriteAllText(Path.Combine(hd, "race.highlights.json"), "{\"sec\":10.0,\"chapters\":[]}");
+            double s10 = Pack.HlSec(hr);
+            File.WriteAllText(Path.Combine(hd, "race.highlights.json"), "{\"sec\":148.0,\"chapters\":[]}");
+            double s148 = Pack.HlSec(hr);
+            Ok("5. P2 a 10 s reel made before is not offered (HlSec 0), a 148 s one is", s10 == 0 && Math.Abs(s148 - 148) < 0.01, s10 + " / " + s148);
+            File.Delete(Path.Combine(hd, "race.highlights.mp4"));
+            File.WriteAllText(Path.Combine(hd, "race.thumb.jpg"), "x");
+            File.WriteAllText(Path.Combine(hd, "race.highlights.json"), "{\"sec\":0,\"none\":\"short\",\"chapters\":[]}");
+            Ok("5. P2 a race noted 'none' (nothing worth cutting) counts as done without a reel, and has no highlights", Pack.Done(hr) && Pack.HlSec(hr) == 0);
+            File.Delete(Path.Combine(hd, "race.highlights.json"));
+            Ok("5. P2 without the note the pack is not done (made again)", !Pack.Done(hr));
             List<Moment> ms = new List<Moment>();
             ms.Add(new Moment(300, "pass", "Pass (lap 4)")); ms.Add(new Moment(120, "pass", "Pass (lap 2)")); ms.Add(new Moment(302, "incident", "Incident +2x"));
             ms.Add(new Moment(200, "passed", "Passed (lap 3)")); ms.Add(new Moment(45, "pass", "Pass (lap 1)"));

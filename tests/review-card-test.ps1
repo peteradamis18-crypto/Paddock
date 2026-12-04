@@ -39,7 +39,7 @@ Copy-Item -Force (Join-Path $fix 'sub-stub.js') "$tmp\app\pages\review-progress.
 Remove-Item "$tmp\app\pages\review-more.js" -ErrorAction SilentlyContinue
 $utf8 = New-Object Text.UTF8Encoding($false)
 $read = { param($n) [IO.File]::ReadAllText((Join-Path $fix $n), [Text.Encoding]::UTF8).Trim() }
-$states = 'card-practice-8', 'card-practice-2', 'card-race', 'card-nolap', 'card-working'
+$states = 'card-practice-8', 'card-practice-2', 'card-race', 'card-nolap', 'card-working', 'card-onelap'
 $fx = ($states | ForEach-Object { "'$_': " + (& $read "$_.json") }) -join ",`n"
 $shellSrc = & $read 'card-shell.html'
 # the pictures (and section 5) draw with the real map (W4-2) when it is in the tree: Road Atlanta's outline as irdash sends it
@@ -152,7 +152,7 @@ window.__run = async () => {
   ok('1. the plan bar as labels and numbers: NEXT TIME | Turn 5 | BRAKE AT 100 M | 0.312', qa('.plan span').map(txt).join('|') === 'NEXT TIME|Turn 5|BRAKE AT 100 M|0.312', qa('.plan span').map(txt).join('|'));
   oneSubject('practice', 5, j.cards[0].clip.id);
   ok('1. the reference line: "VS LAP 9 · 1:33.832"', txt('.ref') === 'VS LAP 9 · 1:33.832', txt('.ref'));
-  ok('1. the top line: the track, its config in caps, car, Practice, the day; no result', txt('.rv-top .trk') === 'Road Atlanta' && txt('.rv-top .cfg') === 'FULL COURSE' && txt('.rv-top .sub') === 'Toyota GR86 · Practice · ' + M.day(j.session.date, true) && !q('.rv-top .res'), txt('.rv-top'));
+  ok('1. the top line: the track, its config in caps, car, Practice, the day; no result', txt('.rv-top .trk') === 'Road Atlanta' && txt('.rv-top .cfg') === 'FULL COURSE' && txt('.rv-top .sub') === 'Toyota GR86 · PRACTICE · ' + Fmt.whenShort(j.session.date) && (!q('.rv-top .res') || /^\d+ LAPS?$/.test(txt('.rv-top .res'))), txt('.rv-top'));
   ok('1. the left half: the map mounted with its key and id, coloured by the gain (100 values), the three marks', window.__mapStub.calls[0][1].key === 't127-roadatlanta-full' && window.__mapStub.calls[0][1].id === 127 && window.__mapCalls().join() === 'mount,colour,marks' && window.__mapStub.calls[2][1] === '1@0.33 2@0.05 3@0.93', JSON.stringify(window.__mapStub.calls));
   // 3.10: the key under the map
   const keyOk = () => { const k = q('.rv-map .map-key'); if (!k || !vis(k)) return false; const items = qa('.map-key .mk-i').map(txt).join('|'), sw = s => getComputedStyle(q('.map-key ' + s + ' i')).backgroundColor;
@@ -177,14 +177,26 @@ window.__run = async () => {
   ok('1. 2 laps: the note as its label from noteCode ("2 CLEAN LAPS"), not the engine\'s sentence', txt('.note') === '2 CLEAN LAPS', txt('.note'));
   ok('1. 2 laps: the bar still names the one card (no advice: no tip): NEXT TIME | Turn 5 | 0.418', qa('.plan span').map(txt).join('|') === 'NEXT TIME|Turn 5|0.418', qa('.plan span').map(txt).join('|'));
   oneSubject('2 laps', 5, j.cards[0].clip.id);
-  ok('1. 2 laps: "VS BEST HERE · ' + M.day(j.session.ref.date).toUpperCase() + ' · TRACK 31° · 42 L FUEL"', txt('.ref') === 'VS BEST HERE · ' + M.day(j.session.ref.date).toUpperCase() + ' · TRACK 31° · 42 L FUEL', txt('.ref'));
+  ok('1. P2 2 laps: "VS 1:33.412 · ' + M.day(j.session.ref.date).toUpperCase() + ' · TRACK 31°C · 42 L FUEL" (his best here: the time first; the unit with the degrees)', txt('.ref') === 'VS 1:33.412 · ' + M.day(j.session.ref.date).toUpperCase() + ' · TRACK 31°C · 42 L FUEL', txt('.ref'));
+
+  // P2 (findings-live-2 items 8, 9, 16, 23): tonight's drive as irdash wrote it: a one-lap race (an abandoned restart), no result,
+  // no clean lap, one card, his best here from 2 Dec
+  await use('card-onelap'); j = FX['card-onelap'];
+  ok('P2 (item 9) the top line ends RACE · TODAY/… 20:54 (Fmt.whenShort) and the result slot says DNF · LAP 1', txt('.rv-top .sub') === 'Mazda MX-5 Cup · RACE · ' + Fmt.whenShort(j.session.date) && qa('.rv-top .res span').map(txt).join(' ') === 'DNF LAP 1' && getComputedStyle(q('.res .r-dnf')).color === getComputedStyle(q('.res .r-lapn')).color, txt('.rv-top'));
+  ok('P2 (item 9) NO CLEAN LAP is not above the card it shows anyway: the card\'s lap line says LAP 1 · NOT CLEAN in --ink-3', !q('.note') && txt('.c-sample') === 'LAP 1 · NOT CLEAN' && !/NO CLEAN LAP/.test(txt('.rv-right')), txt('.rv-right'));
+  ok('P2 (item 9) the bar\'s sub line: VS 1:37.385 · 2 DEC · TRACK 75°F · 5.8 GAL FUEL', txt('.ref') === 'VS 1:37.385 · ' + M.day(j.session.ref.date).toUpperCase() + ' · TRACK 75°F · 5.8 GAL FUEL', txt('.ref'));
+  ok('P2 (item 8) one card: Progress mounts under the cards in the right half (not under the plan, below the fold)', (() => { const b = q('.rv-right .rv-progress.in-right'); return !!b && !q('.rv > .rv-progress:not([hidden])') && box('.rv-right .rv-progress').b <= box('.rv-bottom').t + 1; })(), JSON.stringify([q('.rv-right .rv-progress') ? box('.rv-right .rv-progress') : null, box('.rv-bottom')]));
+  ok('P2 (item 8) Progress is asked by NAME (car Mazda MX-5 Cup, not the id 67: that matched nothing and said NO SESSIONS YET)', (() => { const m = sub().filter(x => x[0] === 'review-progress.js' && x[1] === 'mount').pop(); if (!m) return false; const o = JSON.parse(m[2]); return o.car === 'Mazda MX-5 Cup' && o.track === 'Virginia International Raceway'; })(), JSON.stringify(sub().slice(-2)));
+  ok('P2 (item 23) the corner mark: a 3 px --ink ring; the bar\'s subject (card 1) filled --ink with --bg digits', (() => { const mk = q('.card .mk'), cs = getComputedStyle(mk); const p = document.createElement('i'); p.style.color = 'var(--ink)'; p.style.backgroundColor = 'var(--ink)'; document.body.appendChild(p); const ink = getComputedStyle(p).color, inkBg = getComputedStyle(p).backgroundColor; p.style.color = 'var(--bg)'; const bg = getComputedStyle(p).color; p.remove();
+    return q('.card').classList.contains('sel') && cs.borderTopWidth === '3px' && cs.borderTopColor === ink && cs.backgroundColor === inkBg && cs.color === bg; })(), q('.card') ? q('.card').className : '');
+  ok('P2 noResultParts / withUnit: a practice of 14 laps says 14 LAPS; a result says nothing; "track 31°, 42 L fuel" is 31°C', M.noResultParts({ type: 'Practice', laps: 14 }).map(x => x.t).join() === '14 LAPS' && M.noResultParts({ type: 'Race', laps: 12, result: { finish: 4 } }).length === 0 && M.noResultParts({ type: 'Race', laps: 1, best: { time: 98.1 } }).map(x => x.t).join() === '1 LAP' && M.withUnit('track 31°, 42 L fuel') === 'track 31°C, 42 L fuel' && M.withUnit('track 75°F, 5.8 gal fuel') === 'track 75°F, 5.8 gal fuel');
 
   // the race: the story instead of the cards (RACE0: the fixture as read, for the variants below)
   const RACE0 = JSON.stringify(FX['card-race']);
   await use('card-race'); j = FX['card-race'];
   checkLook('race', '.show');
   ok('1. race: the result row leads the top line, Fmt.result\'s one line: P4 /19 ▲3 3x iR +41, 48 px, P in ink', qa('.rv-top .res span').map(txt).join(' ') === 'P4 /19 ▲3 3x iR +41' && getComputedStyle(q('.res .r-pos')).fontSize === '48px' && getComputedStyle(q('.res .r-pos')).color !== GOLD && box('.rv-top .res').r >= 1920 - 64 - 1, qa('.rv-top .res span').map(txt).join(' '));
-  ok('1. race: Race on the top line', /· Race ·/.test(txt('.rv-top .sub')), txt('.rv-top .sub'));
+  ok('1. P2 race: RACE and the one short time end the top line (Mazda... · RACE · FRI 13 NOV 20:27)', txt('.rv-top .sub').endsWith('· RACE · ' + Fmt.whenShort(j.session.date)), txt('.rv-top .sub'));
   ok('2. race story: point 0 is the grid slot (P7, START), then one point per lap (' + j.race.positions.length + '), P1 side up (3.9)', (() => { const p = qa('.pos .pt'); if (p.length !== j.race.positions.length + 1) return false; if (p.map(x => +x.dataset.p).join() !== [j.session.result.start].concat(j.race.positions).join()) return false; if (!p[0].classList.contains('grid')) return false; const y7 = +p[0].getAttribute('cy'), y4 = +p[p.length - 1].getAttribute('cy'); return y4 < y7; })(), qa('.pos .pt').map(x => x.dataset.p).join());
   ok('2. race story: START under the first point, LAP 15 under the last, a P label at every place (P4 P5 P6 P7)', qa('.pos-x span').map(txt).join('|') === 'START|LAP 15' && qa('.pos-wrap .yl').map(txt).join(' ') === 'P4 P5 P6 P7' &&
     Math.abs((box(qa('.pos-x span')[1]).l + box(qa('.pos-x span')[1]).r) / 2 - (box(qa('.pos .pt').pop()).l + box(qa('.pos .pt').pop()).r) / 2) < 2 &&
@@ -238,7 +250,7 @@ window.__run = async () => {
   await use('card-nolap'); j = FX['card-nolap'];
   checkLook('no full lap', '');
   ok('1. no full lap: NO FULL LAP big, CORNERS AFTER 1 LAP; no cards, no button to a screen with nothing on it, no plan', txt('.nolap .big') === 'NO FULL LAP' && txt('.nolap .say') === 'CORNERS AFTER 1 LAP' && !q('.card') && !document.querySelector('#page button') && !q('.plan'), txt('.rv-right'));
-  ok('1. no full lap: the top line still says where and what (Test drive)', /Test drive/.test(txt('.rv-top .sub')), txt('.rv-top'));
+  ok('1. no full lap: the top line still says where and what (TEST DRIVE)', /· TEST DRIVE ·/.test(txt('.rv-top .sub')), txt('.rv-top'));
   ok('1. no full lap: the map shows the track, uncoloured, unmarked; its key shows only S/F', window.__mapCalls().join() === 'mount' && qa('.map-key .mk-i').map(txt).join('|') === 'S/F', window.__mapCalls().join() + ' ' + txt('.map-key'));
 
   // working: one label, asked again when irdash says the review list changed

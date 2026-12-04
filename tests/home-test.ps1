@@ -77,6 +77,7 @@ window.__run = async () => {
   const sends = () => window.__req.filter(u => u.indexOf('/api/do') === 0 || u === '/mydrive');
   const one = () => q('.rig .one');
   const label = () => [...one().childNodes].filter(x => x.nodeType === 3).map(x => x.textContent).join('').trim();
+  const colour = v => { const p = document.createElement('i'); p.style.color = 'var(' + v + ')'; document.body.appendChild(p); const c = getComputedStyle(p).color; p.remove(); return c; };
   const LOSS = (() => { const p = document.createElement('i'); p.style.color = 'var(--loss)'; document.body.appendChild(p); const c = getComputedStyle(p).color; p.remove(); return c; })();
   const lastSet = () => { const c = window.__clockCalls().filter(x => x[0] === 'set'); return c.length ? c[c.length - 1][1] : null; };
   const allRows = () => [window.__fx.official.next].concat(...window.__fx.official.days.map(d => d.rows));
@@ -128,7 +129,7 @@ window.__run = async () => {
       ok('1. MY RACES: his last three drives, newest first', mr.length === 3 && mr.map(r => r.dataset.id).join() === lib.slice(0, 3).map(r => r.id).join(), mr.map(r => r.dataset.id).join());
       const res = e => e.querySelector('.res').textContent.replace(/\s+/g, ' ').trim();
       ok('1. H2 MY RACES: the result leads (Fmt.result: ' + F.resultText({ finish: lib[0].finish, field: lib[0].field, start: lib[0].start }) + '), a practice says PRACTICE and its laps, an unknown result says RACE', res(mr[0]) === 'P4/19▲3' && res(mr[1]) === 'Practice' + lib[1].laps + ' laps' && res(mr[2]) === 'Race', mr.map(res).join(' | '));
-      ok('1. H2 MY RACES: P 56 px --ink, /19 36 px --ink-2, ▲3 36 px --gain; the short track and the time 24 px under it', getComputedStyle(mr[0].querySelector('.pos')).fontSize === '56px' && getComputedStyle(mr[0].querySelector('.of')).fontSize === '36px' && getComputedStyle(mr[0].querySelector('.up')).fontSize === '36px' && getComputedStyle(mr[0].querySelector('.d')).fontSize === '24px' && txt('.mine .mr .d') === F.trackShort(lib[0].track) + DOT + M.localDay(lib[0].startMs, window.__now).split(' ')[0] + ' ' + M.localTime(lib[0].startMs), txt('.mine .mr .d'));
+      ok('1. H2 MY RACES: P 56 px --ink, /19 36 px --ink-2, ▲3 36 px --gain; the short track and the time 24 px under it', getComputedStyle(mr[0].querySelector('.pos')).fontSize === '56px' && getComputedStyle(mr[0].querySelector('.of')).fontSize === '36px' && getComputedStyle(mr[0].querySelector('.up')).fontSize === '36px' && getComputedStyle(mr[0].querySelector('.d')).fontSize === '24px' && txt('.mine .mr .d') === F.trackShort(lib[0].track) + DOT + F.whenShort(lib[0].startMs, window.__now), txt('.mine .mr .d'));
       ok('1. H2 MY RACES rows are buttons at least 112 px tall, 16 px apart, no gold', mr.every(r => r.tagName === 'BUTTON' && r.offsetHeight >= 112 && getComputedStyle(r).backgroundColor !== GOLD) && Math.round(mr[1].getBoundingClientRect().top - mr[0].getBoundingClientRect().bottom) === 16, mr.map(r => r.offsetHeight).join(','));
       ok('1. H2 no LAST RACE button any more', !q('.last') && ![...document.querySelectorAll('#page button')].some(b => /last race/i.test(b.textContent)));
       window.__go.length = 0; mr[1].click(); mr[0].click();
@@ -139,16 +140,20 @@ window.__run = async () => {
     if (st === 'race-soon') {
       const nt = Date.parse(window.__fx.official.next.t), s = lastSet();
       ok('1. race within 30 min: the ring closes (754 s left = 0.581); the dial has no readout (H2)', s && Math.abs(s.ring - (1 - 754 / 1800)) < 0.002 && s.readout === null, JSON.stringify(s));
-      ok('1. H2 race within the hour: the left hero is the countdown (GREEN FLAG IN, 12:34 at 96 px, 600); its start time a label line under it', txt('.now .lbl') === 'Green flag in' && txt('.now .nx.big .v') === '12:34' && getComputedStyle(q('.now .nx.big .v')).fontSize === '96px' && getComputedStyle(q('.now .nx.big .v')).fontWeight === '600' && txt('.now .nx.big .when') === 'Today ' + M.localTime(nt) && !/\d:\d\d:\d\d/.test(txt('.now')), txt('.now .lbl') + ' / ' + txt('.now .nx.big'));
+      ok('1. P2 (item 19) the ring is given its target: the race start (the clock draws it from the minute hand to the start minute)', s && s.target === nt, JSON.stringify(s));
+      const uEl = q('.now .nx.big .v .u');
+      ok('1. P2 (item 3) race within the hour, above 10 min: the hero is whole minutes, 12 at 96 px 600 --ink, MIN beside it 36 px caps --ink-3; its start TODAY hh:mm a label line under it', txt('.now .lbl') === 'Green flag in' && txt('.now .nx.big .v') === '12MIN' && getComputedStyle(q('.now .nx.big .v')).fontSize === '96px' && getComputedStyle(q('.now .nx.big .v')).fontWeight === '600' && !!uEl && getComputedStyle(uEl).fontSize === '36px' && getComputedStyle(uEl).textTransform === 'uppercase' && getComputedStyle(uEl).color === colour('--ink-3') && txt('.now .nx.big .when') === F.whenShort(nt, window.__now) && /^TODAY \d\d:\d\d$/.test(txt('.now .nx.big .when')) && !/\d:\d\d:\d\d/.test(txt('.now')), txt('.now .lbl') + ' / ' + txt('.now .nx.big'));
       window.__now += 4000; await sleep(1100);
-      ok('1. a second later the hero moves with the clock (12:30), nothing redrawn but its number', txt('.now .nx.big .v') === M.countdown(nt, window.__now).hero && txt('.now .nx.big .v') === '12:30', txt('.now .nx.big .v'));
+      ok('1. P2 four seconds later the minutes have not changed: 12 MIN still, nothing redrawn', txt('.now .nx.big .v') === '12MIN' && M.countdown(nt, window.__now).hero === '12', txt('.now .nx.big .v'));
+      window.__now = nt - 599000; await sleep(1100);
+      ok('1. P2 under ten minutes the hero counts minutes and seconds with no unit: 9:59', txt('.now .nx.big .v') === '9:59' && !q('.now .nx.big .v .u'), txt('.now .nx.big .v'));
       window.__now += 760000; await sleep(1100);
       const up = allRows().filter(r => r.his && Date.parse(r.t) > window.__now).sort((a, b) => Date.parse(a.t) - Date.parse(b.t))[0];
       ok('1. once it has started its row fades and the next of his races takes over (row, countdown hero)', q('.now .nx[data-t="' + nt + '"]').classList.contains('past') && txt('.now .nx.big .s') === F.seriesShort(up.series) && txt('.now .nx.big .v') === M.countdown(Date.parse(up.t), window.__now).hero, txt('.now .nx.big') + ' ' + JSON.stringify(lastSet()));
     }
     if (st === 'race-owned' || st === 'race-notowned') {
       const n = window.__fx.official.next, nt = Date.parse(n.t);
-      ok('1. H2 ' + st + ': 55 minutes before: GREEN FLAG IN 55:00, TODAY ' + M.localTime(nt) + ' under it; the clock keeps the ring off (over 30 min) and has no readout', txt('.now .lbl') === 'Green flag in' && txt('.now .nx.big .v') === '55:00' && txt('.now .nx.big .when') === 'Today ' + M.localTime(nt) && lastSet().readout === null && lastSet().ring === null, txt('.now') + ' ' + JSON.stringify(lastSet()));
+      ok('1. H2/P2 ' + st + ': 55 minutes before: GREEN FLAG IN 55 MIN, TODAY ' + M.localTime(nt) + ' under it; the clock keeps the ring off (over 30 min) and has no readout', txt('.now .lbl') === 'Green flag in' && txt('.now .nx.big .v') === '55MIN' && txt('.now .nx.big .when') === 'TODAY ' + M.localTime(nt) && lastSet().readout === null && lastSet().ring === null, txt('.now') + ' ' + JSON.stringify(lastSet()));
       if (st === 'race-owned') ok('1. H2 a race he owns: the button is DRIVE with the race\'s car and track short under it (' + F.carShort(n.car) + DOT + F.trackShort(n.track) + '), 28 characters at most', label() === 'Drive' && txt('.rig .one span') === F.carShort(n.car) + DOT + F.trackShort(n.track) && txt('.rig .one span').length <= 28 && one().dataset.mode === 'race' && one().dataset.car === n.car, one().textContent);
       else ok('1. H2 a race he does not own: the button is DRIVE AGAIN with his last car and track (GR86 · Road Atlanta)', label() === 'Drive again' && txt('.rig .one span') === 'GR86' + DOT + 'Road Atlanta' && one().dataset.mode === 'again', one().textContent);
       window.__req.length = 0; one().click(); await sleep(50);
@@ -230,14 +235,44 @@ window.__run = async () => {
     }
   }
 
+  // ---------------- P2 (findings-live-2 items 1, 4, 16): MY RACES with real data ----------------
+  const blipAt = window.__now0 - 1200000, abAt = window.__now0 - 600000, pAt = window.__now0 - 2400000;
+  await use('rig-on-idle', fx => {
+    fx.library.races = [
+      { id: 'ab', track: 'Virginia International Raceway', car: 'Mazda MX-5 Cup', type: 'Race', isRace: true, startMs: abAt, sec: 95, laps: 1, counted: 0, best: 0, start: 12, finish: 12, field: 12, state: { kind: 'none' } },
+      { id: 'blip', track: 'Virginia International Raceway', car: 'Mazda MX-5 Cup', type: 'Practice', isRace: false, startMs: blipAt, sec: 40, laps: 0, counted: 0, best: 0, start: 0, finish: 0, field: 0, state: { kind: 'none' } },
+      { id: 'pq', track: 'Virginia International Raceway', car: 'Mazda MX-5 Cup', type: 'Practice', isRace: false, startMs: pAt, sec: 1500, laps: 14, counted: 12, best: 97.712, start: 0, finish: 0, field: 0, state: { kind: 'none' } },
+      { id: 'r6', track: 'Virginia International Raceway', car: 'Mazda MX-5 Cup', type: 'Race', isRace: true, startMs: window.__now0 - 86400000, sec: 1500, laps: 12, counted: 10, best: 97.385, start: 12, finish: 6, field: 12, state: { kind: 'none' } },
+      { id: 'ab2', track: 'Virginia International Raceway', car: 'Mazda MX-5 Cup', type: 'Race', isRace: true, startMs: window.__now0 - 2 * 86400000, sec: 90, laps: 1, counted: 0, best: 0, start: 11, finish: 12, field: 12, state: { kind: 'none' } },
+      { id: 'old', track: 'Lime Rock Park', car: 'Mazda MX-5 Cup', type: 'Race', isRace: true, startMs: window.__now0 - 5 * 86400000, sec: 1500, laps: 14, counted: 14, best: 58.571, start: 9, finish: 4, field: 16, state: { kind: 'none' } }];
+  });
+  {
+    const mr = [...document.querySelectorAll('#page .mine .mr')], res = e => e.querySelector('.res').textContent.replace(/\s+/g, ' ').trim();
+    ok('P2 (item 1) MY RACES leaves out the abandoned restarts (one lap, no lap time, filed P12 /12) and (item 4) the 0-lap session: practice, P6, P4', mr.map(r => r.dataset.id).join() === 'pq,r6,old', mr.map(r => r.dataset.id).join());
+    ok('P2 Fmt.abandoned: laps 1 + no best + a race = yes; a practice, a race with a lap time, a 12-lap race = no', F.abandoned({ isRace: true, laps: 1, best: 0 }) && F.abandoned({ isRace: true, laps: 0, best: null }) && !F.abandoned({ isRace: false, laps: 1, best: 0 }) && !F.abandoned({ isRace: true, laps: 1, best: 97.1 }) && !F.abandoned({ isRace: true, laps: 12, best: 0 }));
+    const pk = mr[0] && mr[0].querySelector('.kind'), pl = mr[0] && mr[0].querySelector('.laps');
+    ok('P2 (item 4) a practice row leads PRACTICE 56 px --ink-2 + 14 LAPS 36 px', res(mr[0]) === 'Practice14 laps' && getComputedStyle(pk).fontSize === '56px' && getComputedStyle(pk).color === colour('--ink-2') && getComputedStyle(pl).fontSize === '36px' && getComputedStyle(pl).textTransform === 'uppercase', mr[0] ? res(mr[0]) : '');
+    const ds = mr.map(r => r.querySelector('.d').textContent);
+    ok('P2 (items 4, 16) every row\'s line is the short track · Fmt.whenShort (TODAY 12:30 / YESTERDAY / SAT 9 NOV): no orphan separator', ds.every(d => !/^\s*·|·\s*$/.test(d) && /(TODAY|YESTERDAY|[A-Z]{3} \d{1,2} [A-Z]{3}) \d\d:\d\d$/.test(d)) && ds[0] === 'Virginia' + DOT + F.whenShort(pAt, window.__now), ds.join(' | '));
+  }
+  await use('rig-on-idle', fx => { fx.library.races.forEach(r => { r.track = ''; }); });
+  ok('P2 (item 4) a row with no track name has no orphan separator: just the time', [...document.querySelectorAll('#page .mine .mr .d')].every(d => !/·/.test(d.textContent) && /\d\d:\d\d$/.test(d.textContent)), [...document.querySelectorAll('#page .mine .mr .d')].map(d => d.textContent).join(' | '));
+  // Fmt.whenShort (item 16): the one short form of a drive's time
+  {
+    const N = new Date(2026, 11, 3, 21, 0).getTime(), at = (dd, h, m) => new Date(2026, 11, 3 + dd, h, m).getTime();
+    const w = [F.whenShort(at(0, 20, 43), N), F.whenShort(at(-1, 22, 50), N), F.whenShort(new Date(2026, 11, 5, 18, 15).getTime(), N), F.whenShort(at(1, 19, 15), N), F.whenShort(null, N)];
+    ok('P2 Fmt.whenShort: TODAY 20:43 / YESTERDAY 22:50 / SAT 5 DEC 18:15 / TOMORROW 19:15 / – (' + w.join(' | ') + ')', w.join('|') === 'TODAY 20:43|YESTERDAY 22:50|SAT 5 DEC 18:15|TOMORROW 19:15|' + F.none);
+  }
+
   // ---------------- 2. countdown maths ----------------
   const T0 = Date.parse('2026-11-14T12:00:00Z');
-  ok('2. H2 one hour ahead exactly: the hero shows 1:00:00 (Fmt.clock), no ring', M.countdown(T0 + 3600000, T0).hero === '1:00:00' && M.countdown(T0 + 3600000, T0).ring === null, JSON.stringify(M.countdown(T0 + 3600000, T0)));
+  ok('2. P2 one hour ahead exactly: the hero shows 60 MIN (whole minutes above ten), no ring', M.countdown(T0 + 3600000, T0).hero === '60' && M.countdown(T0 + 3600000, T0).unit === 'MIN' && M.countdown(T0 + 3600000, T0).ring === null, JSON.stringify(M.countdown(T0 + 3600000, T0)));
+  ok('2. P2 the minutes are cut (14:59 left is 14), ten minutes exactly is 10:00 with no unit, 10:01 is 10 MIN', M.countdown(T0 + 899000, T0).hero === '14' && M.countdown(T0 + 600000, T0).hero === '10:00' && M.countdown(T0 + 600000, T0).unit === '' && M.countdown(T0 + 601000, T0).hero === '10' && M.countdown(T0 + 601000, T0).unit === 'MIN');
   ok('2. H2 one second more than an hour: no hero (the start time leads)', M.countdown(T0 + 3601000, T0).hero === null && M.countdown(T0 + 6129000, T0).hero === null);
   ok('2. H2 4:55 ahead: "4:55" (minutes and seconds, no hour)', M.countdown(T0 + 295000, T0).hero === '4:55');
   ok('2. the ring: 30:01 null, 30:00 = 0, 15:00 = 0.5, 0:01 near 1', M.countdown(T0 + 1801000, T0).ring === null && M.countdown(T0 + 1800000, T0).ring === 0 && M.countdown(T0 + 900000, T0).ring === 0.5 && M.countdown(T0 + 1000, T0).ring > 0.999);
   ok('2. started or past: no hero, no ring', M.countdown(T0, T0).hero === null && M.countdown(T0 - 5000, T0).ring === null);
-  ok('2. a part second rounds down (12:34.9 = 12:34)', M.countdown(T0 + 754900, T0).hero === '12:34');
+  ok('2. a part second rounds down (4:55.9 = 4:55; 12:34.9 = 12 MIN)', M.countdown(T0 + 295900, T0).hero === '4:55' && M.countdown(T0 + 754900, T0).hero === '12');
   ok('2. H2 Fmt.result: P8 /12 ▲4 3x iR +18; held =; lost ▼2; unknown finish P– and nothing else about the place; unknown incidents and iR left out',
     F.resultText({ finish: 8, field: 12, start: 12, inc: 3, ir: 18 }) === 'P8 /12 ▲4 3x iR +18' && F.resultText({ finish: 5, field: 9, start: 5 }) === 'P5 /9 =' && F.resultText({ finish: 7, start: 5, inc: 0, ir: -7 }) === 'P7 ▼2 0x iR −7' && F.resultText({ finish: 0, field: 12, start: 3, inc: 1 }) === 'P– 1x' && F.resultText({ finish: 2, field: 0, start: 0, inc: null, ir: null }) === 'P2',
     [F.resultText({ finish: 8, field: 12, start: 12, inc: 3, ir: 18 }), F.resultText({ finish: 5, field: 9, start: 5 }), F.resultText({ finish: 7, start: 5, inc: 0, ir: -7 }), F.resultText({ finish: 0, field: 12, start: 3, inc: 1 })].join(' | '));
@@ -383,6 +418,12 @@ Src 'irdash no longer routes /realworld or starts the real-world fetch; the old 
 Src 'the one button: key rig-on / go / test-drive-last, and mddrive (H2: what DRIVE starts is irdash''s pick, not the page''s; no mdpick / mdstart here)' ($js.Contains("'rig-on'") -and $js.Contains("'go'") -and $js.Contains("'test-drive-last'") -and $js.Contains("'mddrive'") -and -not $js.Contains("'mdpick'") -and -not $js.Contains("'mdstart'"))
 Src 'H2: no LAST RACE button and no clock readout from HOME' ($js -notmatch 'btn last|>Last race<|''\.last''' -and $js -notmatch 'NEXT GREEN FLAG' -and $js -match 'readout: null')
 Src 'H2: the result line, short tracks and cars come from Fmt (format.js), not from HOME' ($js -match 'Fmt\.result\(' -and $js -match 'F\.trackShort\(' -and $js -match 'F\.carShort\(' -and $js -notmatch 'const FILLER')
+$shellCss = [regex]::Replace([IO.File]::ReadAllText((Join-Path $app 'shell.css')), '(?s)/\*.*?\*/', '')
+Src 'P2 (item 22): the header draws the same 2 px rule on HOME too (.shell-top has the border; no at-home exception for it)' ($shellCss -match '(?m)^\.shell-top \{ border-bottom: 2px solid var\(--line\); \}' -and $shellCss -notmatch 'body:not\(\.at-home\) \.shell-top \{[^}]*border')
+Src 'P2 (item 16): the header date is a label (600, caps, --ink-3)' ($shellCss -match '\.shell-top \.date \{[^}]*font-weight: 600[^}]*color: var\(--ink-3\)[^}]*text-transform: uppercase')
+$ck = [IO.File]::ReadAllText((Join-Path $root 'dash\www\app\lib\clock.js'))
+Src 'P2 (item 19): the seconds hand and hub are --ink-2 (gold on HOME: the ring, the door, the one button); the ring takes a target' ($ck -match 'g\.fillStyle = T\.ink2;\s*g\.fillRect\(-2 \* k' -and $ck -notmatch 'fillStyle = T\.gold;\s*g\.fillRect\(-2' -and $ck -match "'target' in o")
+Src 'P2: MY RACES filters with Fmt.abandoned and laps >= 1, and writes every time with Fmt.whenShort' ($js -match 'F\.abandoned' -and $js -match '\(r\.laps \|\| 0\) >= 1' -and $js -match 'F\.whenShort\(r\.startMs')
 
 # ---------------- one picture per state ----------------
 Section 'pictures'

@@ -20,9 +20,9 @@ $utf8 = New-Object Text.UTF8Encoding($false)
 
 # ---------------- the cases: function, input ("null" / "NaN" = no number), expected ({-} is the real minus U+2212, {none} the en dash) ----------------
 $cases = @(
-  # lap: m:ss.mmm, always with minutes, rounding CARRIES into the minute
+  # lap: the same form as time (P2, findings-live-2 item 14: RACES wrote 0:58.571, the race screen 58.571); rounding CARRIES into the minute
   @('lap', '0', '{none}'), @('lap', '59.9996', '1:00.000'), @('lap', '60', '1:00.000'), @('lap', '119.9996', '2:00.000'),
-  @('lap', '95.123456', '1:35.123'), @('lap', '93.832', '1:33.832'), @('lap', '59.5', '0:59.500'), @('lap', '125.04', '2:05.040'),
+  @('lap', '95.123456', '1:35.123'), @('lap', '93.832', '1:33.832'), @('lap', '59.5', '59.500'), @('lap', '58.571', '58.571'), @('lap', '125.04', '2:05.040'),
   @('lap', '3599.9996', '60:00.000'), @('lap', 'null', '{none}'), @('lap', 'NaN', '{none}'), @('lap', '-1', '{none}'),
   # time: a lap or sector; under a minute without the 0:
   @('time', '59.9996', '1:00.000'), @('time', '119.9996', '2:00.000'), @('time', '95.123456', '1:35.123'), @('time', '23.4123', '23.412'),

@@ -46,10 +46,27 @@ export function resultParts(r, F) {
   F = F || window.Fmt;
   return F.result({ finish: r.finish, field: r.field, start: r.start, inc: r.inc, ir: r.irating });
 }
-// which lap the card is measured against, as a label and numbers: "VS LAP 7 · 1:34.424", "VS BEST HERE · 6 NOV · TRACK 88° · 11 GAL FUEL"
+// the result slot when the drive has no result (P2, findings-live-2 item 9): an abandoned restart is DNF and the lap it stopped on,
+// anything else its laps ("1 LAP", "14 LAPS"); [] when the drive has a result or nothing to say
+export function noResultParts(s, F) {
+  F = F || window.Fmt;
+  if (!s || (s.result && s.result.finish > 0)) return [];
+  const laps = num(s.laps) ? s.laps : 0, best = s.best && typeof s.best === 'object' ? s.best.time : s.best;
+  if (F.abandoned && F.abandoned({ isRace: /race/i.test(s.type || '') && !/\bai\b/i.test(s.type || ''), best: best, laps: laps }))
+    return [{ k: 'dnf', t: 'DNF' }, { k: 'lapn', t: 'LAP ' + Math.max(1, laps) }];
+  return laps > 0 ? [{ k: 'laps', t: laps + (laps === 1 ? ' LAP' : ' LAPS') }] : [];
+}
+// a track temperature with its unit: irdash wrote "track 75°" before P2; the fuel says which units ("gal" = imperial) -> 75°F
+export function withUnit(cond) {
+  const c = String(cond || ''), u = /\bgal\b/i.test(c) ? 'F' : /\bL fuel\b/i.test(c) ? 'C' : '';
+  return u ? c.replace(/(\d)°(?![CF])/g, '$1°' + u) : c;
+}
+// which lap the card is measured against, as a label and numbers: "VS LAP 7 · 1:34.424"; his best here (P2 item 9) the time and its
+// day first: "VS 1:37.385 · 2 DEC · TRACK 75°F · 5.8 GAL FUEL"
 export function refLine(ref, F) {
   if (!ref) return '';
-  if (ref.kind === 'ever') return ['VS BEST HERE', num(ref.date) ? day(ref.date).toUpperCase() : '', String(ref.conditions || '').toUpperCase().split(/,\s*/).join(DOT)].filter(Boolean).join(DOT);
+  if (ref.kind === 'ever') return ['VS ' + (num(ref.time) && ref.time > 0 ? F.time(ref.time) : 'BEST HERE'), num(ref.date) ? day(ref.date).toUpperCase() : '',
+    withUnit(ref.conditions).toUpperCase().split(/,\s*/).join(DOT)].filter(Boolean).join(DOT);
   return 'VS LAP ' + ref.lap + (num(ref.time) ? DOT + F.lap(ref.time) : '');
 }
 // review.cs phases are brake/entry/apex/throttle/exit (older answers: min/pickup)
@@ -190,14 +207,17 @@ const R = {
     const noLap = !(j.laps && j.laps.length) && !cards.length && !race;
     const subj = noLap ? null : subject(j);
     const subjN = subj && subj.corner ? subj.corner.n : null, subjClip = subj ? subj.clip || null : null;
-    const res = race || /race/i.test(s.type || '') ? resultParts(s.result, F) : [];
+    let res = race || /race/i.test(s.type || '') ? resultParts(s.result, F) : [];
+    if (!res.length) res = noResultParts(s, F);          // P2 item 9: DNF · LAP 1, or 1 LAP, in the result slot
     const plan = planParts(subj);
+    // P2 (item 9 / 16): the sub line ends with the kind and the one short time: Mazda MX-5 Cup · RACE · TODAY 20:54
+    const when = num(s.date) ? (F.whenShort ? F.whenShort(s.date) : day(s.date, true)) : '';
     box.innerHTML =
       '<header class="rv-top"><div class="what"><span class="trk">' + esc(s.track) + '</span>' + (s.config ? '<span class="cfg">' + esc(String(s.config).toUpperCase()) + '</span>' : '') +
-      '<span class="sub">' + esc([s.car, F.sessionName(s.type), day(s.date, true)].filter(Boolean).join(DOT)) + '</span></div>' +
+      '<span class="sub">' + esc([s.car, F.sessionName(s.type).toUpperCase(), when].filter(Boolean).join(DOT)) + '</span></div>' +
       (res.length ? '<div class="res">' + res.map(x => '<span class="r-' + esc(x.k) + (x.cls ? ' ' + esc(x.cls) : '') + '">' + esc(x.t) + '</span>').join('') + '</div>' : '') + '</header>' +
       '<div class="rv-main"><section class="rv-map" aria-label="Track map"><div class="map-host"></div>' + R.mapKey(j, noLap) + '</section>' +
-      '<section class="rv-right">' + (noLap ? R.noLap() : race ? R.story(race, s.result) : R.cardsHtml(cards, j)) + '</section></div>' +
+      '<section class="rv-right">' + (noLap ? R.noLap() : race ? R.story(race, s.result, subjN) : R.cardsHtml(cards, j, subjN)) + '</section></div>' +
       (noLap ? '' :
         '<footer class="rv-bottom"><div class="plan-box">' + (plan.length ? '<p class="plan">' + plan.map((t, i) => '<span class="' + (i === 0 ? 'pl-k' : i === plan.length - 1 && /^\d/.test(t) ? 'pl-v' : 'pl-t') + '">' + esc(t) + '</span>').join(' ') + '</p>' : '') +
         '<p class="ref">' + esc(refLine(s.ref, F)) + '</p></div><div class="acts">' +
@@ -226,25 +246,29 @@ const R = {
     return '<div class="map-key">' + (coloured ? '<span class="mk-i gain"><i></i>GAIN</span><span class="mk-i loss"><i></i>LOSS</span>' : '') +
       '<span class="mk-i sf"><i></i>S/F</span></div>';
   },
-  card(c, tag) {
-    const tip = tipShort(c), sample = sampleShort(c);
-    return '<article class="card" data-n="' + esc(c.corner.n) + '" data-rank="' + esc(c.rank || '') + '">' +
+  // sel: this card's corner is the bar's subject (its mark filled, as the map's selected corner: P2 item 23); nc: the lap it is from
+  // was not clean (LAP 1 · NOT CLEAN on the card's lap line, P2 item 9)
+  card(c, tag, sel, nc) {
+    const tip = tipShort(c), sample = [sampleShort(c), nc ? 'NOT CLEAN' : ''].filter(Boolean).join(DOT);
+    return '<article class="card' + (sel ? ' sel' : '') + '" data-n="' + esc(c.corner.n) + '" data-rank="' + esc(c.rank || '') + '">' +
       '<div class="c-text"><div class="c-head"><span class="mk">' + esc(c.rank || '') + '</span><span class="c-name">' + esc(cornerName(c.corner)) + '</span>' +
       (tag ? '<span class="c-tag">' + esc(tag) + '</span>' : c.corner.detected ? '<span class="c-tag">DETECTED</span>' : '') + '</div>' +
       '<p class="c-what">' + esc(whatShort(c)) + '</p>' +
       (tip ? '<p class="c-try"><span class="try">TRY</span> <span class="tip">' + esc(tip) + '</span></p>' : '') + '</div>' +
       '<div class="c-num"><span class="lost">' + esc(secs(c.lost)) + '</span><span class="c-sample">' + esc(sample) + '</span></div></article>';
   },
-  cardsHtml(cards, j) {
-    const note = noteLabel(j.noteCode, j.session && j.session.clean);
+  cardsHtml(cards, j, subjN) {
+    // P2 (item 9): NO CLEAN LAP above a card it shows anyway contradicts the card: the words move onto the card's lap line instead
+    const s = j.session || {}, noClean = j.noteCode === 'no-clean' || (!j.noteCode && s.clean === 0 && num(s.laps) && s.laps > 0);
+    const note = noClean && cards.length ? '' : noteLabel(j.noteCode, s.clean);
     return '<span class="lbl">TIME LOST</span>' + (note ? '<p class="note">' + esc(note) + '</p>' : '') +
-      (cards.length ? '<div class="cards">' + cards.map(c => R.card(c)).join('') + '</div>' : note ? '' : '<p class="note">NO TIME LOST</p>');
+      (cards.length ? '<div class="cards">' + cards.map(c => R.card(c, '', subjN != null && String(c.corner.n) === String(subjN), noClean)).join('') + '</div>' : note ? '' : '<p class="note">NO TIME LOST</p>');
   },
   noLap() {
     return '<div class="nolap"><p class="big">NO FULL LAP</p><p class="say">CORNERS AFTER 1 LAP</p></div>';
   },
   // the race story (PLAN 4.4): position by lap from the grid, pace against the field, the three costliest corners with their clips, one clean-air card
-  story(r, result) {
+  story(r, result, subjN) {
     const pos = (r.positions || []).filter(p => p > 0), F = R.ctx.Fmt;
     const grid = result && result.start > 0 ? result.start : null;
     const corners = (r.corners || []).slice(0, 3), pace = pacePairs(r.pace, F);
@@ -253,7 +277,7 @@ const R = {
       (pace ? '<p class="pace">' + pace.pairs.map(p => pair(p[0], p[1])).join('') +
         (pace.d != null ? '<span class="pd ' + (pace.d > 0.0005 ? 'loss' : pace.d < -0.0005 ? 'gain' : '') + '">' + esc(F.delta(pace.d)) + '</span>' : '') + '</p>' : '') +
       (corners.length ? '<div class="costly"><span class="lbl">TIME LOST</span>' + corners.map((c, i) =>
-        '<div class="cr" data-n="' + esc(c.n) + '"><span class="mk">' + (i + 1) + '</span><span class="c-name">' + esc(cornerName(c)) + '</span>' +
+        '<div class="cr' + (subjN != null && String(c.n) === String(subjN) ? ' sel' : '') + '" data-n="' + esc(c.n) + '"><span class="mk">' + (i + 1) + '</span><span class="c-name">' + esc(cornerName(c)) + '</span>' +
         '<span class="cr-lost">' + esc(secs(c.lost)) + '</span><span class="cr-slot">' + R.watchBtn('cr-watch', c.clip, cornerName(c) + DOT + secs(c.lost)) + '</span></div>').join('') + '</div>' : '') +
       (r.cleanAir ? '<div class="cards">' + R.card(Object.assign({}, r.cleanAir, { rank: '' }), 'CLEAN AIR') + '</div>' : '') +
       '</div>';
@@ -311,13 +335,18 @@ const R = {
     const gen = R.gen;
     let P = null;
     try { const mod = await import('./review-progress.js'); P = mod.default && mod.default.mount ? mod.default : mod; } catch (e) { P = null; }
-    const band = R.$('.rv-progress');
+    // P2 (findings-live-2 item 8): with two cards or fewer the right half has room: Progress sits under the cards, above the fold,
+    // instead of a band under the plan that the screen cuts off
+    const under = cards.length <= 2, right = R.$('.rv-right');
+    let band = R.$('.rv-progress');
     if (gen !== R.gen || !band || !P || !P.mount) return;
     try {
-      band.hidden = false; R.$('.rv').classList.add('has-prog');      // the cards close up so all three still fit above the plan
-      const s = j.session, ids = { car: s.carId != null ? s.carId : s.car, track: s.track };
-      // the engine matches the corner trend and the iRating line by the track's NAME (review.cs Progress)
-      P.mount(band, R.ctx, { id: s.id, car: ids.car, track: ids.track, carName: s.car, trackName: s.track, config: s.config, corners: cards.map(c => c.corner.n) });
+      if (under && right) { band.remove(); band = document.createElement('div'); band.className = 'rv-progress in-right'; right.appendChild(band); }
+      else { band.hidden = false; R.$('.rv').classList.add('has-prog'); }     // the cards close up so all three still fit above the plan
+      const s = j.session;
+      // P2 (item 8): the query is by NAME. It used to send the car's iRacing id ("67") as the car's name, so review.cs Progress matched
+      // nothing and said NO SESSIONS YET at a track with eight MX-5 races. Names match the lap caches and the reviews exactly.
+      P.mount(band, R.ctx, { id: s.id, car: s.car, track: s.track, carName: s.car, trackName: s.track, config: s.config, corners: cards.map(c => c.corner.n) });
       R.prog = P;
     } catch (e) { console.error(e); band.hidden = true; R.$('.rv').classList.remove('has-prog'); }
   },

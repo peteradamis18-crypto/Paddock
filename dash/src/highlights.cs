@@ -24,6 +24,10 @@ namespace IRDash
     {
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
         public const double MaxSec = 180;
+        // P2 (findings-live-2 item 18): no reel under 30 s. An abandoned start made 10 s "highlights" (HIGHLIGHTS 0:10 on RACES); a plan that
+        // short is not cut at all (Pack.Make notes "none" so the pack counts as done) and a short reel made before is not offered (HlSec 0).
+        public const double MinSec = 30;
+        public static double PlanSec(List<HlSeg> segs) { double t = 0; if (segs != null) foreach (HlSeg s in segs) t += s.Len; return t; }
         // each stream-copied cut starts at the keyframe before it (recorder: one a second), so a cut can come out up to 1 s longer:
         // the plan keeps that much spare per cut
         const double StartLen = 25, LastBefore = 25, LastAfter = 5, BestTail = 30, BestWhole = 40, Before = 6, After = 4;
@@ -176,14 +180,17 @@ namespace IRDash
         public static string ThumbPath(RaceInfo r) { return Base(r) + ".thumb.jpg"; }
         public static string HlPath(RaceInfo r) { return Base(r) + ".highlights.mp4"; }
         static string HlInfo(RaceInfo r) { return Base(r) + ".highlights.json"; }
-        public static bool Done(RaceInfo r) { return File.Exists(ThumbPath(r)) && File.Exists(HlPath(r)) && File.Exists(HlInfo(r)); }
+        // done = the thumbnail and the note; the reel itself, unless the note says the race had none worth cutting (P2: under 30 s)
+        public static bool Done(RaceInfo r) { return File.Exists(ThumbPath(r)) && File.Exists(HlInfo(r)) && (File.Exists(HlPath(r)) || NoReel(r)); }
+        static bool NoReel(RaceInfo r) { Dictionary<string, object> d = Info(r); object v; return d != null && d.TryGetValue("none", out v) && v != null; }
 
-        // the highlights' length in seconds (0 = none) and its chapters, from the note written when it was made
+        // the highlights' length in seconds (0 = none) and its chapters, from the note written when it was made; a reel under 30 s is none
         public static double HlSec(RaceInfo r)
         {
             try { if (!File.Exists(HlPath(r)) || !File.Exists(HlInfo(r))) return 0; } catch { return 0; }
             Dictionary<string, object> d = Info(r);
-            object v; return d != null && d.TryGetValue("sec", out v) ? Convert.ToDouble(v, Inv) : 0;
+            object v; double sec = d != null && d.TryGetValue("sec", out v) ? Convert.ToDouble(v, Inv) : 0;
+            return sec >= Highlights.MinSec ? sec : 0;
         }
         public static List<Chapter> HlChapters(RaceInfo r)
         {
@@ -336,6 +343,16 @@ namespace IRDash
             {
                 double bestFrom = best >= 0 && r.Best > 0 ? best : 0, bestTo = best >= 0 && r.Best > 0 ? best + r.Best : 0;
                 List<HlSeg> segs = Highlights.Plan(start >= 0 && r.Laps > 0 ? Math.Max(0, start - 3) : -1, moments, bestFrom, bestTo, finish, r.Sec);
+                if (Highlights.PlanSec(segs) < Highlights.MinSec)
+                {
+                    // P2: nothing worth a reel (an abandoned start): no cut, a note that says so, the slot stays empty on RACES
+                    if (!File.Exists(HlInfo(r)))
+                    {
+                        File.WriteAllText(HlInfo(r), "{\"sec\":0,\"none\":\"short\",\"chapters\":[]}", new UTF8Encoding(false));
+                        Log.W("pack: " + r.Id + " no highlights (" + Highlights.PlanSec(segs).ToString("0", Inv) + " s of cuts, under " + Highlights.MinSec.ToString("0", Inv) + " s)");
+                    }
+                    return "ok";
+                }
                 double sec;
                 string h = Highlights.Run(ffmpegExe, ffprobeExe, r.File, segs, hp, out sec);
                 if (h != "ok") return h;

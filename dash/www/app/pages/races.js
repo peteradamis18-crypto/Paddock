@@ -44,8 +44,11 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&a
 const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
 const mmss = s => Fmt.clock(Math.max(0, Math.round(s || 0)));      // 2:41, 1:02:33 (lib/format.js)
 const TOAST_MS = 8000, DOT = ' · ';
-// YESTERDAY 22:50 (a label, never prose: no comma)
-const whenLabel = ms => Fmt.whenRel(ms).replace(',', '').toUpperCase();
+// TODAY 20:43 / YESTERDAY 22:50 / SAT 5 DEC 18:15: the one short form (Fmt.whenShort, P2 item 16; a label, never prose)
+const whenLabel = ms => Fmt.whenShort ? Fmt.whenShort(ms) : Fmt.whenRel(ms).replace(',', '').toUpperCase();
+// P2 (findings-live-2 item 1): an abandoned restart (one lap, no lap time, filed last by the sim) is not a finish
+const abandoned = r => !!(Fmt.abandoned && Fmt.abandoned(r));
+const HL_MIN = 30;                          // P2 (item 18): no highlight reel under 30 s (highlights.cs makes none now; an old one stays hidden)
 // the model, not the maker: Mazda MX-5 Cup -> MX-5 Cup, Porsche 718 Cayman GT4 Clubsport MR -> 718 Cayman GT4
 const carShort = c => { const w = String(c || '').trim().split(/\s+/).filter(Boolean); return w.length < 2 ? w.join(' ') : w.slice(1, 4).join(' '); };
 
@@ -74,7 +77,7 @@ function shareWhy(s) {
 const isShared = r => r.state && r.state.kind === 'shared';
 const busySharing = r => r.state && /^(queued|sharing|offline|signin)$/.test(r.state.kind);
 const canShare = r => !isShared(r) && !busySharing(r);
-const hlOf = r => (r.isRace && r.hl && r.hl.sec > 0 ? r.hl : null);
+const hlOf = r => (r.isRace && r.hl && r.hl.sec >= HL_MIN ? r.hl : null);
 const hlCan = h => !!h && !/^(shared|queued|sharing|offline|signin)$/.test((h.state || {}).kind || '');
 
 // W1-6 TALK OVER IT: the race's "talk" (commentary.cs): none | preparing | talking | mixing | ready | shared | failed
@@ -98,12 +101,17 @@ function talkLine(r) {
 // H1 data, decision 12 form: P8 /12 ▲4 3x iR +18 (Fmt.result); practice and qualifying: the kind and the laps instead
 function resultHtml(r) {
   if (!r.isRace) return '<span class="res pq"><span class="kind">' + esc(Fmt.sessionName(r.type)) + '</span><b class="laps">' + plural(r.laps || 0, 'lap') + '</b></span>';
+  // P2: an abandoned restart is DNF (96 px, --ink-3) and the lap it stopped on; no /12, no =, no incidents
+  if (abandoned(r)) return '<span class="res dnf"><b class="pos">DNF</b><span class="lapn">Lap ' + Math.max(1, r.laps || 0) + '</span></span>';
   return '<span class="res">' + Fmt.result(r).map(p => p.k === 'pos' ? '<b class="pos">' + esc(p.t) + '</b>'
     : '<span class="' + p.k + (p.cls ? ' ' + p.cls : '') + '">' + esc(p.t) + '</span>').join('') + '</span>';
 }
-// the best lap: 1:37.385 with a PB chip when this session set it, else the PB beside it; no counted lap: BEST –
+// the best lap: 1:37.385 with a PB chip when this session set it, else the PB beside it. P2 (item 7): no clean lap but a timed one:
+// the fastest timed lap in --timing-invalid with NOT CLEAN beside it; BEST – only when nothing has a time
 function lapHtml(r) {
-  if (!(r.best > 0)) return '<span class="lbl">Best</span><span class="best none">' + Fmt.none + '</span>';
+  const s = Fmt.shownLap ? Fmt.shownLap(r) : (r.best > 0 ? { s: r.best, t: Fmt.lap(r.best), clean: true } : null);
+  if (!s) return '<span class="lbl">Best</span><span class="best none">' + Fmt.none + '</span>';
+  if (!s.clean) return '<span class="best nc">' + esc(s.t) + '</span><span class="nclbl">Not clean</span>';
   const same = r.pb > 0 && Math.abs(r.pb - r.best) < 0.0005;
   return '<span class="best">' + Fmt.lap(r.best) + '</span>' +
     (r.pbNew && (same || !(r.pb > 0)) ? '<span class="pb">PB</span>' : r.pb > 0 && !same ? '<span class="pbref"><i>PB</i> ' + Fmt.lap(r.pb) + '</span>' : '');
@@ -191,7 +199,8 @@ const Races = {
   races() { return ((this.data && this.data.races) || []).filter(r => !this.deleting.has(r.id) && !this.goneDry.has(r.id)).sort((a, b) => (b.startMs || 0) - (a.startMs || 0)); },
   shown() {
     const all = this.races();
-    return this.tab === 'all' ? all : this.tab === 'pq' ? all.filter(r => !r.isRace) : all.filter(r => r.isRace);
+    // P2 (item 1): RACES holds the races he raced; an abandoned restart shows under ALL only
+    return this.tab === 'all' ? all : this.tab === 'pq' ? all.filter(r => !r.isRace) : all.filter(r => r.isRace && !abandoned(r));
   },
   find(id) { return this.races().find(r => r.id === id); },
   youtube() { return (this.data && this.data.youtube) || { signedIn: false, privacy: 'private', template: 1 }; },

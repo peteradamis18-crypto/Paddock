@@ -22,6 +22,10 @@
 .rv .res .r-same { color: var(--ink-3); }
 .rv .res .r-inc, .rv .res .r-ir { font-size: var(--t-read); }
 .rv .res .r-inc, .rv .res .r-ir:not(.up):not(.down) { color: var(--ink-2); }
+/* P2 (findings-live-2 item 9): no result: DNF (an abandoned restart, --ink-3) with its lap, or the laps driven (1 LAP), in the slot */
+.rv .res .r-dnf { font-weight: 600; color: var(--ink-3); }
+.rv .res .r-lapn, .rv .res .r-laps { font-size: var(--t-read); font-weight: 600; letter-spacing: var(--track); color: var(--ink-3); }
+.rv .res .r-laps { color: var(--ink-2); }
 
 /* the map left (top-left, so its key fits under it), the cards right */
 .rv .rv-main { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 48px; }
@@ -45,8 +49,11 @@
 .rv .card:hover { border-color: var(--ink); }
 .rv .c-text { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .rv .c-head { display: flex; align-items: center; gap: 16px; }
-.rv .mk { flex: none; width: 44px; height: 44px; border: 2px solid var(--ink); border-radius: 50%; display: inline-flex; align-items: center;
-  justify-content: center; font-size: var(--t-body); font-weight: 600; line-height: 1; }
+/* the corner mark: the same on the card as on the map (P2, findings-live-2 item 23): a 3 px --ink ring with --ink digits; the
+   selected corner (the bar's subject: SHOW and WATCH act on it) filled --ink with --bg digits. map.js draws its side (card R7). */
+.rv .mk { flex: none; width: 44px; height: 44px; border: 3px solid var(--ink); border-radius: 50%; display: inline-flex; align-items: center;
+  justify-content: center; font-size: var(--t-body); font-weight: 600; line-height: 1; color: var(--ink); }
+.rv .card.sel .mk, .rv .cr.sel .mk { background: var(--ink); color: var(--bg); }
 .rv .mk:empty { display: none; }
 .rv .c-name { font-size: var(--t-read); line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rv .c-tag { font-size: var(--t-body); font-weight: 600; color: var(--ink-3); letter-spacing: var(--track); white-space: nowrap; }
@@ -106,6 +113,10 @@
 .rv .acts { flex: none; display: flex; gap: 16px; }
 .rv .acts .btn { min-width: 200px; }
 .rv .rv-progress { flex: none; }
+/* P2 (item 8): with two cards or fewer Progress sits under them in the right half (one column, the dots scaled to the half) */
+.rv .rv-progress.in-right { margin-top: 8px; }
+.rv .in-right .rprog .rp-grid { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.rv .in-right .rprog .dots { width: 100%; height: auto; }
 /* with the progress band (W4-6, about 280 px) the right half has about 410 px: the cards close up (same lines, same sizes, less air) */
 .rv.has-prog { gap: 16px; padding-top: 16px; padding-bottom: 16px; }
 .rv.has-prog .rv-right { gap: 8px; }

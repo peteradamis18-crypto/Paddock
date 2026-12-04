@@ -1,24 +1,26 @@
 /* clock.js (W3-2, docs/rework/PLAN.md 4.1): the one analog dial, used by HOME (centre zone) and the start-up.
    Copied from a watch face, not a widget (evidence 07: "time first, few complications, empty space on purpose"):
    warm-white baton indices (the quarters longer), a fine minute track, no numerals, no brand; hour and minute hands
-   in --ink, a gold seconds hand with a counterweight that sweeps smoothly; an optional readout under 12; a thin gold ring
-   that closes clockwise from 12 (HOME: the last 30 minutes before a start, the Formula E escalation).
+   in --ink, a seconds hand with a counterweight that sweeps smoothly (--ink-2 since P2: gold is kept for the ring); an optional
+   readout under 12; a thin gold ring (HOME: the last 30 minutes before a start, the Formula E escalation) that runs from the minute
+   hand to the start minute when a target is given (P2, findings-live-2 item 19), else closes clockwise from 12.
    HOME passes the ring only (1000x H2, critique-pages 1.2 / 1.3): a number crossed by a moving hand cannot be read at a glance,
-   so its countdown is the left hero (GREEN FLAG IN 4:55), never the dial.
-     Clock.mount(el, { size: 720, ring: 0..1|null, readout: string|null }) -> handle { set, unmount }
-     Clock.set({ ring, readout })   Clock.unmount()     act on the dial mounted last (HOME's)
+   so its countdown is the left hero (GREEN FLAG IN 14 MIN / 4:55), never the dial.
+     Clock.mount(el, { size: 720, ring: 0..1|null, target: ms|null, readout: string|null }) -> handle { set, unmount }
+     Clock.set({ ring, target, readout })   Clock.unmount()     act on the dial mounted last (HOME's)
      Clock.now = () => new Date()   replaceable: tests pass a fixed time; local time always
    Cost: the face (track, indices, readout) is drawn once into a cache; a frame is one copy + the ring + three hands.
    Frames run on requestAnimationFrame only while the page is visible, and stop when it is hidden.
    Colours come from design.css through getComputedStyle (no colour is written in this file). */
 
 const TAU = Math.PI * 2;
+const HOUR_MS = 3600000;                // one turn of the minute hand
 let current = null;                     // the handle Clock.set / Clock.unmount act on
 
 function tokens(el) {
   const cs = getComputedStyle(el);
   const v = (k) => cs.getPropertyValue(k).trim();
-  return { bg: v('--bg'), panel: v('--panel'), line: v('--line'), ink: v('--ink'), muted: v('--muted'), dim: v('--dim'),
+  return { bg: v('--bg'), panel: v('--panel'), line: v('--line'), ink: v('--ink'), ink2: v('--ink-2') || v('--ink'), muted: v('--muted'), dim: v('--dim'),
     gold: v('--gold'), goldDim: v('--gold-dim'), font: v('--font') || 'sans-serif',
     title: parseFloat(v('--t-title')) || 56, body: parseFloat(v('--t-body')) || 24, track: v('--track') };
 }
@@ -59,7 +61,8 @@ function mount(el, opts) {
   const G = { ringR: 352 * k, ringW: 5 * k, bezelR: 338 * k, trackO: 328 * k, trackI: 316 * k,
     idxO: 328 * k, idxI: 278 * k, qI: 246 * k, idxW: 9 * k, qW: 13 * k };
 
-  const h = { el: el, cv: cv, ring: null, readout: null, raf: 0, frames: 0, cost: 0, dead: false };
+  // arc: the gold ring's last drawn [from, to] angles (tests read it)
+  const h = { el: el, cv: cv, ring: null, target: null, arc: null, readout: null, raf: 0, frames: 0, cost: 0, dead: false };
 
   function drawFace() {
     const f = cache.getContext('2d');
@@ -126,30 +129,43 @@ function mount(el, opts) {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, S, S);
     g.drawImage(cache, 0, 0, S, S);
-    // the ring: a faint track and the gold arc closing clockwise from 12
+    // the ring: a faint track and the gold arc. P2 (findings-live-2 item 19): with a target (HOME: the race's start) the arc runs from
+    // the minute hand to the start minute, so it points at something on the dial and shrinks to nothing as the hand arrives; without
+    // one (the start-up) it closes clockwise from 12 as before.
     if (h.ring != null) {
       const p = Math.max(0, Math.min(1, +h.ring || 0));
       g.lineWidth = G.ringW; g.lineCap = 'butt';
       g.strokeStyle = T.line;
       g.beginPath(); g.arc(c, c, G.ringR, 0, TAU); g.stroke();
-      if (p > 0) {
+      const left = h.target != null ? h.target - now.getTime() : NaN;
+      if (h.target != null) {
+        if (left > 0 && left <= HOUR_MS) {
+          // angles of the dial's hour of minutes: the minute hand's (where it points now) and the start minute's
+          const a0 = -Math.PI / 2 + ((now.getMinutes() * 60 + now.getSeconds()) * 1000 + ms) * TAU / HOUR_MS;
+          h.arc = [a0, a0 + left * TAU / HOUR_MS];
+          g.strokeStyle = T.gold;
+          g.beginPath(); g.arc(c, c, G.ringR, h.arc[0], h.arc[1]); g.stroke();
+        } else h.arc = null;
+      } else if (p > 0) {
+        h.arc = [-Math.PI / 2, -Math.PI / 2 + p * TAU];
         g.strokeStyle = T.gold;
-        g.beginPath(); g.arc(c, c, G.ringR, -Math.PI / 2, -Math.PI / 2 + p * TAU); g.stroke();
-      }
-    }
+        g.beginPath(); g.arc(c, c, G.ringR, h.arc[0], h.arc[1]); g.stroke();
+      } else h.arc = null;
+    } else h.arc = null;
     g.save(); g.translate(c, c);
     // hour, then minute: warm white batons; a dark pinion under the seconds hand
     g.save(); g.rotate(hr * TAU / 12); dauphine(g, T, 200 * k, 30 * k, 26 * k); g.restore();
     g.save(); g.rotate(m * TAU / 60); dauphine(g, T, 312 * k, 22 * k, 30 * k); g.restore();
     g.fillStyle = T.ink;
     g.beginPath(); g.arc(0, 0, 17 * k, 0, TAU); g.fill();
-    // seconds: a fine gold needle to the minute track and a long tail ending in a counterweight (the watchmaker's balance)
+    // seconds: a fine needle to the minute track and a long tail ending in a counterweight (the watchmaker's balance). P2 (item 19):
+    // needle and hub in --ink-2, so the gold on HOME is the ring, the door and the one button only
     g.save(); g.rotate(s * TAU / 60);
-    g.fillStyle = T.gold;
+    g.fillStyle = T.ink2;
     g.fillRect(-2 * k, -318 * k, 4 * k, 318 * k + 60 * k);
     pill(g, -6 * k, 54 * k, 12 * k, 40 * k);
     g.restore();
-    g.fillStyle = T.gold;
+    g.fillStyle = T.ink2;
     g.beginPath(); g.arc(0, 0, 10 * k, 0, TAU); g.fill();
     g.fillStyle = T.bg;
     g.beginPath(); g.arc(0, 0, 3 * k, 0, TAU); g.fill();
@@ -170,6 +186,7 @@ function mount(el, opts) {
     o = o || {};
     let face = false;
     if ('ring' in o) h.ring = o.ring == null ? null : +o.ring;
+    if ('target' in o) h.target = o.target == null || !isFinite(+o.target) ? null : +o.target;
     if ('readout' in o) { const r = o.readout == null || o.readout === '' ? null : String(o.readout); if (r !== h.readout) { h.readout = r; face = true; } }
     if (face) drawFace();
     cv.setAttribute('aria-label', h.readout ? 'Clock. ' + h.readout : 'Clock');
@@ -186,7 +203,7 @@ function mount(el, opts) {
 
   document.addEventListener('visibilitychange', wake);
   drawFace();
-  h.set({ ring: opts.ring == null ? null : opts.ring, readout: opts.readout == null ? null : opts.readout });
+  h.set({ ring: opts.ring == null ? null : opts.ring, target: opts.target == null ? null : opts.target, readout: opts.readout == null ? null : opts.readout });
   wake();
   current = h;
   return h;

@@ -579,7 +579,8 @@ namespace IRDash
                     double tc = v[0] != null && v[0].Length > 0 ? v[0][0] : (v[1] != null && v[1].Length > 0 ? v[1][0] : double.NaN);
                     double fuel = v[2] != null && v[2].Length > 0 ? v[2][0] : double.NaN;
                     List<string> parts = new List<string>();
-                    if (!double.IsNaN(tc) && tc > -50 && tc < 90) parts.Add("track " + Math.Round(imperial ? tc * 9 / 5 + 32 : tc).ToString("0", Inv) + "°");
+                    // P2 (findings-live-2 item 9): the unit with the number, 75°F / 24°C (a bare 75° is not a temperature anyone can read)
+                    if (!double.IsNaN(tc) && tc > -50 && tc < 90) parts.Add("track " + Math.Round(imperial ? tc * 9 / 5 + 32 : tc).ToString("0", Inv) + (imperial ? "°F" : "°C"));
                     if (!double.IsNaN(fuel) && fuel >= 0) parts.Add(imperial ? Math.Round(fuel / 3.785411784, 1).ToString("0.#", Inv) + " gal fuel" : Math.Round(fuel).ToString("0", Inv) + " L fuel");
                     return string.Join(", ", parts.ToArray());
                 }

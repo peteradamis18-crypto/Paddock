@@ -31,7 +31,8 @@
 .rig .rg-ready .also { flex: 1; font-size: var(--t-read); color: var(--ink-3); }
 .rig .rg-ready .fix { min-width: 240px; }
 
-.rig .rg-main { flex: 1; min-height: 0; display: grid; grid-template-columns: 760px 1fr; gap: 64px; }
+/* P2 (findings-live-2 item 10): minmax(0, 1fr), so a long value can never push the right column past the 64 px margin (it ran to 1900) */
+.rig .rg-main { flex: 1; min-height: 0; display: grid; grid-template-columns: 760px minmax(0, 1fr); gap: 64px; }
 .rig .rg-left { min-height: 0; display: flex; flex-direction: column; gap: 24px; }
 .rig .rg-right { min-height: 0; display: flex; flex-direction: column; }
 
@@ -49,9 +50,15 @@
 /* NIGHT CHECK and QUIET PC: status lines */
 .rig .rg-night { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; min-height: 52px; padding: 0 16px; }
 .rig .rg-night .k { width: 224px; }
-.rig .rg-night .val { font-size: var(--t-read); }
+.rig .rg-night .val { font-size: var(--t-read); display: inline-flex; align-items: baseline; gap: 12px; color: var(--ink); }
+/* P2 (item 20): the time in --ink, the separator quiet, the word in its state colour; no dot */
+.rig .rg-night .val .sep { color: var(--ink-3); }
+.rig .rg-night .w.ok { color: var(--gain); }
+.rig .rg-night .w.off { color: var(--ink-3); }
+.rig .rg-night .w.bad { color: var(--loss); }
+.rig .rg-night .w.amber { color: var(--amber); }
 /* what the night found, on its own line under the value (never cut short) */
-.rig .rg-night .names { flex-basis: 100%; padding-left: 276px; font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); color: var(--ink-2); }
+.rig .rg-night .names { flex-basis: 100%; padding-left: 256px; font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); color: var(--ink-2); }
 .rig .rg-quiet { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 0 16px; }
 .rig .rg-quiet .qhead { display: flex; align-items: center; gap: 16px; min-height: 52px; }
 .rig .rg-quiet .qhead .k { width: 224px; }
@@ -70,6 +77,8 @@
 .rig .rg-last .verdict { margin: 0; display: flex; align-items: baseline; gap: 24px; }
 .rig .rg-last .verdict .word { font-size: var(--t-read); font-weight: 600; letter-spacing: var(--track); }
 .rig .rg-last .verdict .word.ok { color: var(--gain); }
+/* P2 (item 20): all good is a label, not a headline: SMOOTH at 24 px caps beside GPU / CPU; a limit or a freeze keeps 36 px */
+.rig .rg-last .verdict .word.ok { font-size: var(--t-body); text-transform: uppercase; }
 .rig .rg-last .verdict .word.amber { color: var(--amber); }
 .rig .rg-last .verdict .word.bad { color: var(--loss); }
 .rig .rg-last .verdict .detail { font-size: var(--t-body); color: var(--ink-2); }

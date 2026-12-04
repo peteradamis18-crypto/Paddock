@@ -38,12 +38,13 @@
 .rc .card:hover, .rc .card:focus-visible { outline-color: var(--ink); }
 .rc .card > * { position: relative; }
 .rc .card > .pic { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.rc .card > .scrim { position: absolute; inset: 0; background: color-mix(in srgb, var(--bg) 62%, transparent); }
+/* P2 (findings-live-2 item 17): 78 % so a recorded overlay in the picture never reads as data */
+.rc .card > .scrim { position: absolute; inset: 0; background: color-mix(in srgb, var(--bg) 78%, transparent); }
 
 /* line 1: the date (and KEPT) left, the share state right (nothing when not shared) */
 .rc .c-top { display: flex; align-items: center; gap: 16px; min-height: 32px; font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track);
   text-transform: uppercase; line-height: 1.2; white-space: nowrap; }
-.rc .c-top .when { flex: 1; min-width: 0; color: var(--ink-3); overflow: hidden; }
+.rc .c-top .when { flex: 1; min-width: 0; color: var(--ink-2); overflow: hidden; }     /* P2 item 17: --ink-2, it sat at 2.5:1 on sky */
 .rc .share.done, .rc .val.done, .rc .keylabel.done { color: var(--gain); }
 .rc .share.busy, .rc .val.busy, .rc .keylabel.busy { color: var(--ink); }
 .rc .share.wait, .rc .val.wait, .rc .keylabel.wait { color: var(--ink-3); }
@@ -63,11 +64,17 @@
 .rc .res.pq { min-height: 96px; align-items: flex-end; gap: 24px; }
 .rc .res.pq .kind { font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; color: var(--ink-3); }
 .rc .res.pq .laps { font-size: var(--t-read); font-weight: 600; text-transform: uppercase; color: var(--ink); }
+/* P2 (item 1): an abandoned restart: DNF at the P's size in --ink-3, LAP 1 at 36 px --ink-3 */
+.rc .res.dnf .pos { color: var(--ink-3); }
+.rc .res.dnf .lapn { font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; color: var(--ink-3); }
 
 /* line 3: the best lap; PB a chip when this session set it, else the PB beside it; no counted lap: BEST – */
 .rc .lap, .rc .o-best { display: flex; align-items: baseline; gap: 16px; font-size: var(--t-read); line-height: 1.15; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .rc .lap .best, .rc .o-best .best, .rc .o-best .n { color: var(--ink); }
 .rc .best.none { color: var(--ink-3); }
+/* P2 (item 7): no clean lap but a timed one: that time in --timing-invalid (Le Mans greys a lap it did not count) + NOT CLEAN */
+.rc .lap .best.nc, .rc .o-best .best.nc { color: var(--timing-invalid); }
+.rc .nclbl { font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; color: var(--ink-3); }
 .rc .lbl { font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; color: var(--ink-3); }
 .rc .pb { align-self: center; padding: 2px 10px; border-radius: 4px; background: var(--timing-green); color: var(--chip-ink); font-size: var(--t-body); font-weight: 700;
   letter-spacing: var(--track); line-height: 1.2; }
@@ -75,7 +82,9 @@
 .rc .pbref i { font-style: normal; font-weight: 600; letter-spacing: var(--track); }
 
 /* line 4: short track · short car left, HIGHLIGHTS 2:28 right (absent without a clip) */
-.rc .c-foot { display: flex; align-items: baseline; gap: 16px; font-size: var(--t-body); line-height: 1.25; white-space: nowrap; }
+/* P2 (item 17): the foot sits on a flat 56 px band of --panel at 90 % across the card's whole width, so the words never sit on sky */
+.rc .c-foot { display: flex; align-items: center; gap: 16px; font-size: var(--t-body); line-height: 1.25; white-space: nowrap;
+  height: 56px; margin: 0 -24px -16px; padding: 0 24px; background: color-mix(in srgb, var(--panel) 90%, transparent); }
 .rc .c-foot .where { flex: 1; min-width: 0; overflow: hidden; color: var(--ink-2); }
 .rc .c-foot .hl { color: var(--ink-2); font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; }
 

@@ -106,8 +106,20 @@ window.__run = async () => {
   window.__mount('first'); await sleep(300);
   ok('4. one session: one label, FIRST SESSION HERE, no chart', txt('.rp-empty') === 'FIRST SESSION HERE' && q('svg') === null, txt('.rp-empty'));
   ok('4. one session still shows its best lap as a stat pair', txt('.rp-first') === 'BEST 1:33.832', txt('.rp-first'));
+  // P2 (findings-live-2 item 8): NO SESSIONS YET with eight races there is gone; the empty state asks the library what it holds here
   window.__mount('none'); await sleep(300);
-  ok('4. no session at all: one label, NO SESSIONS YET', txt('.rp-empty') === 'NO SESSIONS YET' && q('svg') === null, txt('.rp-empty'));
+  ok('4. P2 no session and the library unreadable: one label, the no-data mark (never NO SESSIONS YET)', txt('.rp-empty') === Fmt.none && q('svg') === null && !/NO SESSIONS/.test(document.getElementById('host').textContent), txt('.rp-empty'));
+  const j0 = window.data.json;
+  window.data.json = u => /^\/api\/library/.test(u) ? (window.__req.push(u), Promise.resolve({ races: window.__libRows })) : j0.call(window.data, u);
+  window.__libRows = [];
+  window.__mount('none'); await sleep(300);
+  ok('4. P2 no session and no drive in this car here in the library: FIRST DRIVE HERE', txt('.rp-empty') === 'FIRST DRIVE HERE' && window.__req.filter(u => /^\/api\/library/.test(u)).length === 1, txt('.rp-empty') + ' ' + window.__req.join(' '));
+  const lr = (isRace, best) => ({ car: 'GR86', track: 'Road Atlanta', isRace: isRace, best: best });
+  window.__libRows = [lr(true, 93.9), lr(true, 0), lr(true, 93.832), lr(true, 94.1), lr(true, 0), lr(true, 95), lr(true, 94.2), lr(true, 94.5), lr(false, 92.9), { car: 'Mazda MX-5 Cup', track: 'Road Atlanta', isRace: true, best: 90 }];
+  window.__mount('none'); await sleep(300);
+  ok('4. P2 no session in the lap caches but eight races here in the library: 8 RACES · BEST 1:33.832 (his races; the practice best does not count, another car is left out)', txt('.rp-empty') === '8 RACES · BEST 1:33.832', txt('.rp-empty'));
+  window.data.json = j0;
+  ok('4. P2 libCount / libLine: none -> FIRST DRIVE HERE, a practice only -> 1 DRIVE · BEST, unreadable -> the no-data mark', window.__P.libLine(window.__P.libCount({ races: [] }, 'GR86', 'Road Atlanta')) === 'FIRST DRIVE HERE' && window.__P.libLine(window.__P.libCount({ races: [lr(false, 92.9)] }, 'gr86', 'road atlanta')) === '1 DRIVE · BEST 1:32.900' && window.__P.libLine(window.__P.libCount(null, 'GR86', 'Road Atlanta')) === Fmt.none);
   window.__mount('fail'); await sleep(300);
   ok('4. a failed request: one label, PROGRESS NOT READ', txt('.rp-empty') === 'PROGRESS NOT READ', txt('.rp-empty'));
   window.__P.unmount();
