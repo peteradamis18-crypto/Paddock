@@ -503,14 +503,14 @@ window.__run = async () => {
     ok('3. W10-D a step word on the button: no line', label() === 'Loading' && gl() === '', label() + ' / ' + gl());
     ok('3. W10-D driveLine (pure): the pick\'s car and track row; none = empty', M.driveLine(F, ALLR(3), PBS, { car: 'Toyota GR86', track: 'Road Atlanta' }) === 'PB 1:33.832' + DOT + '3 drives' &&
       M.driveLine(F, ALLR(3), PBS, { car: 'Mazda MX-5 Cup', track: 'Road Atlanta' }) === '' && M.driveLine(F, null, PBS, { car: 'Toyota GR86', track: 'Road Atlanta' }) === '');
-    // five at rest, three beside a panel or an AGAIN / FAILED line
+    // five at rest, three beside a panel or a run; AGAIN and FAILED sit on the button and take no room (lead)
     await use('rig-on-idle');
     ok('3. W10-D MY DRIVES at rest: five drives, no panel', document.querySelectorAll('#page .mine .mr').length === 5 && !vis(q('.after')), String(document.querySelectorAll('#page .mine .mr').length));
     await use('rig-on-idle', fx => { fx.state.mydrive.again = { ok: true, car: 'Toyota GR86', track: 'Lime Rock Park', trackShort: 'Lime Rock', at: Date.now() - 20 * 60000 }; });
-    ok('3. W10-D AGAIN on the button: three drives', document.querySelectorAll('#page .mine .mr').length === 3, String(document.querySelectorAll('#page .mine .mr').length));
+    ok('3. W10-D AGAIN on the button: still five drives (AGAIN takes no room in the column)', document.querySelectorAll('#page .mine .mr').length === 5, String(document.querySelectorAll('#page .mine .mr').length));
     await use('rig-on-idle');
     mdr('failed', 500, 'The session did not load'); await sleep(50);
-    ok('3. W10-D a FAILED line: three drives; a minute later five again', document.querySelectorAll('#page .mine .mr').length === 3 && (window.__now += 0, (H.failUntil = 1, H.draw(), document.querySelectorAll('#page .mine .mr').length === 5)), String(document.querySelectorAll('#page .mine .mr').length));
+    ok('3. W10-D a FAILED line: still five drives (it sits on the button), and a minute later', document.querySelectorAll('#page .mine .mr').length === 5 && (window.__now += 0, (H.failUntil = 1, H.draw(), document.querySelectorAll('#page .mine .mr').length === 5)), String(document.querySelectorAll('#page .mine .mr').length));
     await use('after-drive');
     ok('3. W10-D the after-drive card (a run panel): the card and two rows, three things in all', vis(q('.after')) && document.querySelectorAll('#page .mine .mr').length === 2, String(document.querySelectorAll('#page .mine .mr').length));
     await use('rig-on-idle');

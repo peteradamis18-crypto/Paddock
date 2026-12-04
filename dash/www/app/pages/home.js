@@ -332,10 +332,10 @@ const H = {
     if (!H.counts(r)) return null;          // P2: an abandoned restart or a 0-lap blip gets no card either
     return H.now() - Math.max(mem.driveEnd, mem.newestAt) < AFTER_MS ? r : null;
   },
-  // five drives at rest, three while something else sits in the right column: the card, AGAIN, FAILED, a run in progress
+  // five drives at rest, three while something else sits in the right column: the after-drive card or a run in progress (AGAIN and FAILED live on the button, so they take no room here: lead 2026-12-04)
   mineMax() {
-    const md = H.st.mydrive || {}, now = Date.now();
-    return H.afterDrive() || (md.again && md.again.ok === true) || H.run || now < H.busyUntil || now < H.failUntil ? 3 : 5;
+    const now = Date.now();
+    return H.afterDrive() || H.run || now < H.busyUntil ? 3 : 5;
   },
   drawMine() {
     const z = H.$('.mine'); if (!z) return;
