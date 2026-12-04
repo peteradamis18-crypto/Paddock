@@ -443,3 +443,8 @@ he leaves the car); keeping it up longer is a shell/statebuilder change for a la
 00:55 D6 and R9 green on main: bom-lint 245/0, names 14/0, deck-layout 78/0, deck-render 32/0, deck-screens 90/0, deck-polish
 65/0, deck-review 76/0, deck-airace 44/0, guide-lint 103/0, keys 98/0; racelive 66/0, sdkreader 50/0, map 151/0, race-page
 404/0, design-lint 98/0, copy-lint 18/0. Waiting for P4, then the wave-6 deploy.
+
+01:05 P4 merged (ae3c676). Wave 6 is all on main. One script runs the page tests on main and, only if every suite is green and
+the sim is off, deploys irdash, installs add-on 1.13.0, rebuilds the deck and pictures the live screens; its result comes next.
+Open from the builders' notes: HOME's OFFICIAL button uses ofdry while the deck's OFFICIAL key uses D6's ofrace (one path later);
+FIELD on the LAPS reference chip waits for an irdash fieldRef; OUT · LAP n stays only while iRacing keeps him on track.
