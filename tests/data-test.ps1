@@ -1,4 +1,4 @@
-﻿# Data tool end-to-end test (out of the car; no iRacing session needed): sessions page, lap analysis, race extras (iRating
+﻿# Data tool end-to-end test (out of the car; no iRacing session needed): sessions data, lap analysis, race extras (iRating
 # formula), pre-session brief, weekly progress, flag glow, sim priority, Rig Doctor checks, and the OneDrive tool.
 # Real telemetry files are only read. Pretend sessions (the test hook) are seen by irdash and the dashboard page only.
 # Pictures of the top screen go to tests\shots as d-*.png. Puts everything back as it found it.
@@ -185,10 +185,7 @@ $fuelRow = $row.fuel
 $fl = Ibt-Fuel (Join-Path $tel $big); $fast = ($fl.times | Where-Object { $_ -gt 15 } | Measure-Object -Minimum).Minimum
 $ok = @(); for ($i = 0; $i -lt $fl.fuel.Count; $i++) { if ($fl.times[$i] -le $fast * 1.07) { $ok += $fl.fuel[$i] } }; $sorted = @($ok | Sort-Object); $handFuel = if ($sorted.Count % 2) { $sorted[($sorted.Count - 1) / 2] } else { ($sorted[$sorted.Count / 2 - 1] + $sorted[$sorted.Count / 2]) / 2 }
 Check "fuel per lap by hand from the file ($([math]::Round($handFuel, 3)) L) matches the cache ($fuelRow L)" (Near $fuelRow $handFuel 0.04)
-$page = Get-Raw '/v2/sessions.html'
-Check 'the sessions page is served' ($page.code -eq 200 -and $page.body -match 'sessions.js' -and $page.body -match '<title>Paddock Sessions')
-$homeHtml = (Get-Raw '/v2/index.html').body
-Check 'HOME has the Sessions link (id idleSessions, text "Sessions") and no THIS WEEK block' ($homeHtml -match 'id="idleSessions"[^>]*>\s*Sessions' -and $homeHtml -notmatch 'idleWeek' -and $homeHtml -notmatch 'This week')
+# (D2: the old Sessions page and HOME's link to it are deleted; the /sessions data above feeds RACES)
 
 Section '3. lap analysis: the lap list, one lap, and refusing anything that is not a telemetry file'
 $laps = J ("/ibt/laps?file=" + (Q $big))
@@ -216,43 +213,21 @@ Check 'a missing file name is refused too' ((Get-Raw '/ibt/laps').code -eq 404)
 Check 'a name on its own is not enough: it must be a file the telemetry folder holds' ((Get-Raw '/ibt/lap?file=nothing-here.ibt&lap=1').code -eq 404)
 Check 'a lap number that is not a number is refused' ((Get-Raw ('/ibt/lap?file=' + (Q $big) + '&lap=abc')).code -eq 400)
 Check 'a lap that is not in the file is not found' ((Get-Raw ('/ibt/lap?file=' + (Q $big) + '&lap=99')).code -eq 404)
-Cdp-Open "$api/v2/sessions.html#a=$(Q $big)"; Start-Sleep -Seconds 8
-$info = Cdp-Eval "(function(){var f=document.querySelector('#wbHost iframe'),d=f&&f.contentDocument,u=f&&new URL(f.src),p=d&&d.getElementById('page');return JSON.stringify({title:d&&d.title,src:f&&f.src,lap:u&&u.searchParams.get('lap'),file:u&&u.searchParams.get('id'),loaded:!!(p&&p.innerText.trim()),page:p&&p.innerText})})()"
-$info = $info | ConvertFrom-Json
-Check "a selected session opens the shared Workbench at its best lap ($($info.lap))" ($info.title -eq 'Paddock Analysis' -and $info.file -eq $big -and $info.lap -eq "$($bestLap.n)" -and $info.loaded) ($info | ConvertTo-Json -Compress)
+# D2: the old Sessions page is deleted; the Workbench (REVIEW > MORE DATA) is opened on its own at the best lap
+Cdp-Open "$api/v2/workbench.html?id=$(Q $big)&lap=$($bestLap.n)"; Start-Sleep -Seconds 8
+$info = Cdp-Eval "(function(){ try { var wb = window.WB, h = wb && wb.data() && wb.data().head; return JSON.stringify({ title: document.title, lap: h ? h.lap.lap : null, page: (document.getElementById('page') || {}).innerText || '' }); } catch (e) { return JSON.stringify({ err: String(e) }); } })()" | ConvertFrom-Json
+Check "the Workbench opens at the best lap ($($info.lap))" ($info.title -eq 'Paddock Analysis' -and "$($info.lap)" -eq "$($bestLap.n)") ($info | ConvertTo-Json -Compress)
 Check 'the Workbench has rendered its analysis page' ($info.page -and $info.page -notmatch 'Not connected|Loading')
 Cdp-Shot (Join-Path $shots 'd-analysis.png')
-$null = Cdp-Eval "document.querySelector('#wbHost iframe').contentWindow.WB.cmd('lap-next'); true"; Start-Sleep -Milliseconds 500
-# the next lap reloads the Workbench page: wait for its data instead of trusting a fixed half second
-for ($w = 0; $w -lt 30; $w++) { if ((Cdp-Eval "(function(){ try { var wb = document.querySelector('#wbHost iframe').contentWindow.WB; return !!(wb && wb.data() && wb.data().head); } catch (e) { return false; } })()") -eq $true) { break }; Start-Sleep -Milliseconds 500 }
-$nextLap = Cdp-Eval "document.querySelector('#wbHost iframe').contentWindow.WB.data().head.lap.lap"
-Check 'the selected Workbench can step to the next clean lap' ([int]$nextLap -gt [int]$bestLap.n)
-$null = Cdp-Eval "document.getElementById('wbBack').click(); 1"; Start-Sleep -Seconds 2
-Check 'Back to Sessions closes the shared Workbench and returns to the session list' ((Cdp-Eval "!document.getElementById('wbHost') && location.hash === '' && document.querySelectorAll('#sessList .row').length > 0") -eq $true)
-Cdp-Shot (Join-Path $shots 'd-sessions.png')
-$rowsOnPage = Cdp-Eval "document.querySelectorAll('#sessList .row').length"
-Check 'the list on the page has every session (short runs too, quieter, never hidden: Peter 2026-10-18)' ($rowsOnPage -eq @($s.sessions).Count -and -not (Cdp-Eval "/short runs/i.test(document.getElementById('fMore').textContent)"))
-$null = Cdp-Eval "document.querySelectorAll('#fCar .chip')[1].click(); 1"; Start-Sleep -Milliseconds 600
-$filtered = Cdp-Eval "JSON.stringify({ rows: document.querySelectorAll('#sessList .row').length, pbs: document.querySelectorAll('#pbList .row').length, on: document.querySelector('#fCar .chip.on').textContent })" | ConvertFrom-Json
-Check 'choosing a car filters the sessions and the personal bests together' ($filtered.rows -lt $rowsOnPage -and $filtered.rows -ge 1 -and $filtered.pbs -ge 1)
+$null = Cdp-Eval "WB.cmd('lap-next'); true"
+for ($w = 0; $w -lt 30; $w++) { Start-Sleep -Milliseconds 300; $nextLap = Cdp-Eval "(function(){ try { return WB.data().head.lap.lap; } catch (e) { return 0; } })()"; if ([int]$nextLap -gt [int]$bestLap.n) { break } }
+Check 'the Workbench can step to the next clean lap' ([int]$nextLap -gt [int]$bestLap.n)
 Cdp-Close
 
-Section '4. opening the sessions page from a key, and never while driving'
+Section '4. never while driving (the sessions key and the lap analysis)'
 $tsvKeep = $null
 Set-Content $hook 'on for the test'
-Cdp-Open "$api/v2/"; Start-Sleep -Seconds 4
-Check 'the idle screen is up and the Sessions link is on it' ((Cdp-Eval "!!document.getElementById('idleSessions') && getComputedStyle(document.getElementById('overlay')).display") -eq 'block')
-$bmp = TopShot 'd-idle'; $bmp.Dispose()
-$n0 = (J '/nav').seq
-$null = Invoke-WebRequest -UseBasicParsing "$api/api/sessions/open" -TimeoutSec 5
-Check 'the key URL (/api/sessions/open) is accepted' ((J '/nav').to -eq 'sessions')
-Start-Sleep -Milliseconds 3500
-Check 'the dashboard page puts the sessions page over itself' ((Cdp-Eval "!!document.querySelector('#sessHost iframe') && document.querySelector('#sessHost').classList.contains('on')") -eq $true)
-Cdp-Shot (Join-Path $shots 'd-sessions-from-key.png')
-$bmp = TopShot 'd-top-sessions-open'; $shotW = $bmp.Width; $shotH = $bmp.Height; $bmp.Dispose()
-Check "the physical-screen capture was saved for review (${shotW}x${shotH})" ($shotW -ge 1920 -and $shotH -ge 1080)
-$null = Invoke-WebRequest -UseBasicParsing "$api/api/sessions/close" -TimeoutSec 5; Start-Sleep -Seconds 3
-Check 'the close URL takes it away again' ((Cdp-Eval "!document.getElementById('sessHost')") -eq $true -and (J '/nav').to -eq '')
+# (D2: the old Sessions page and the HOME it opened over, v2\sessions.html + index.html, are deleted; RACES is the shell's page)
 # driving: pretend session, on track
 $null = Invoke-WebRequest -UseBasicParsing "$api/api/test/session?file=$(Q $race)" -TimeoutSec 8
 Fake 'IsOnTrack=1&OnPitRoad=0&SessionNum=2&PlayerCarIdx=0&PlayerCarPosition=3&PlayerCarClassPosition=3&Lap=4&LapDistPct=0.4&Speed=45&FuelLevel=80&Gear=4&SessionFlags=0'
@@ -262,11 +237,6 @@ Check 'while you are driving the key is refused and nothing is requested' ($r.co
 Check 'the lap analysis refuses to read files while you are driving' ((Get-Raw ('/ibt/laps?file=' + (Q $big))).code -eq 503)
 Check 'the sessions list itself still answers (it reads only a small cache)' ((Get-Raw '/sessions').code -eq 200)
 Fake 'IsOnTrack=0&Speed=0'; Start-Sleep -Milliseconds 2600
-$null = Invoke-WebRequest -UseBasicParsing "$api/api/sessions/open" -TimeoutSec 5; Start-Sleep -Seconds 3
-Check 'with the car stopped and out of it, the page opens' ((Cdp-Eval "!!document.querySelector('#sessHost iframe')") -eq $true)
-Fake 'IsOnTrack=1&Speed=30'; Start-Sleep -Milliseconds 3500
-Check 'it closes by itself the moment you are in the car' ((Cdp-Eval "!document.getElementById('sessHost')") -eq $true -and (J '/nav').to -eq '')
-Cdp-Close
 
 Section '5. race extras: the iRating formula, then the live strength of field'
 # worked by hand: two drivers, 3200 and 1600. e^(-R/BR1) is 1/4 and 1/2, so the favourite beats the other 3/4 of the time
@@ -314,30 +284,13 @@ Check "last time here by hand from the cache: $($lastHand.ToString('d MMM HH:mm'
 Check "typical fuel per lap from history: $($b.fuel) L over $($b.fuelLaps) clean laps (this file by hand: $([math]::Round($handFuel, 2)))" ($b.fuel -gt 2.2 -and $b.fuel -lt 2.9 -and (Near $b.fuel $handFuel 0.2))
 # the brief stays hidden while Rig Doctor's list is on screen; wait it out, then still require the brief
 for ($i = 0; $i -lt 150; $i++) { $doc = J '/doctor'; if (-not $doc.show) { break }; if ($i % 10 -eq 0) { Guard 'waiting for the doctor list to leave' }; Start-Sleep -Milliseconds 500 }
-Cdp-Open "$api/v2/"; Start-Sleep -Seconds 7
-$br = Cdp-Eval "(function(){ var e=document.getElementById('brief'); if(!e) return 'none'; var cs=getComputedStyle(e); return JSON.stringify({on:e.classList.contains('on'), pe:cs.pointerEvents, text:e.innerText.replace(/\s+/g,' ')}); })()"
-$bj = if ($br -ne 'none') { $br | ConvertFrom-Json } else { $null }
-Check 'with a session loaded and you not in the car, the brief is up' ($bj -and $bj.on)
-Check 'it shows the track, your best lap, the fuel per lap and the weather' ($bj -and $bj.text -match 'Road Atlanta' -and $bj.text -match ([regex]::Escape((Get-Date 0).AddSeconds($pb.best).ToString('m:ss.fff')) -replace '^0', '') -and $bj.text -match '2\.5\d' -and $bj.text -match 'Partly Cloudy' -and $bj.text -match 'Dry')
-Check 'it ignores the mouse (it can never be in the way)' ($bj -and $bj.pe -eq 'none')
-$bmp = TopShot 'd-brief'; $bmp.Dispose()
-Cdp-Shot (Join-Path $shots 'd-brief-page.png')
-Fake 'IsOnTrack=1&Speed=2'; Start-Sleep -Milliseconds 700
-Check 'the moment you are in the car it starts to fade' ((Cdp-Eval "(function(){ var e=document.getElementById('brief'); return !e || !e.classList.contains('on'); })()") -eq $true)
-Start-Sleep -Milliseconds 1600
-Check 'and it is gone from the page while you drive' ((Cdp-Eval "!document.getElementById('brief')") -eq $true)
-Fake 'Speed=40'; Start-Sleep -Seconds 4
-Check 'it does not come back while you are driving' ((Cdp-Eval "!document.getElementById('brief')") -eq $true)
-Fake 'IsOnTrack=0&Speed=0'; Start-Sleep -Seconds 4
-Check 'nor when you stop and get out: that is the debrief''s moment, not the brief''s' ((Cdp-Eval "!document.getElementById('brief')") -eq $true)
-$bmp = TopShot 'd-brief-gone'; $bmp.Dispose()
-Cdp-Close
+# (D2: the brief card on the old HOME, v2\index.html + brief.js, is deleted with it; the data above is what a page would show)
 
 Section '7. flag glow'
 Set-Content $hook 'on for the test'
 $base = 'IsOnTrack=1&OnPitRoad=0&SessionNum=2&PlayerCarIdx=0&PlayerCarPosition=3&PlayerCarClassPosition=3&Lap=4&LapDistPct=0.4&Speed=45&FuelLevel=80&Gear=4&RPM=6200&Throttle=0.8&Brake=0&LapCurrentLapTime=31.2&LapLastLapTime=80.6&LapBestLapTime=79.6&SessionTimeRemain=1500&SessionState=4'
 Fake "$base&SessionFlags=0"; Start-Sleep -Seconds 2
-Cdp-Open "$api/v2/"; Start-Sleep -Seconds 4
+Cdp-Open "$api/app/index.html?intro=0"; Start-Sleep -Seconds 4   # D2: the glow is the shell's (app\shell.js Glow); the old HOME is deleted
 Check 'no flag: no glow' ((Cdp-Eval "document.getElementById('flagGlow').className") -eq '')
 $expect = @(@('yellow', 8, 'yellow'), @('yellow', 0x4000, 'yellow'), @('blue', 32, 'blue'), @('white', 2, 'white'), @('red', 16, 'red'), @('black', 65536, 'black'), @('checkered', 1, 'checkered'))
 foreach ($e in $expect) {
@@ -405,12 +358,7 @@ Check 'the undo takes it all off again' (@($left).Count -eq 0)
 
 Section '9b. Rig Doctor fixes things itself (safe cases only: it stops the overlays app and the spotter, then lets the doctor bring them back)'
 # what the idle screen says: "All good" or one short line, never the list of warnings
-Cdp-Open "$api/v2/"; Start-Sleep -Seconds 4
-$idle = Cdp-Eval "(function(){ Rig.idle({ ranAt: 'x', bad: 2, warn: 3, headline: '5 things to look at', items: [{ state: 'warn', name: 'Race screens', fix: 'plug the cable in' }, { state: 'warn', name: 'Stream Deck', fix: 'click Install' }], ask: '', timings: '' }); var a = document.getElementById('idleRig').textContent; Rig.idle({ ranAt: 'x', ask: 'Disk nearly full (9 GB left) - free up space', timings: '' }); var b = document.getElementById('idleRig').textContent; return JSON.stringify([a, b]); })()" | ConvertFrom-Json
-# HOME v3: the doctor's result lives in the READY panel (#idleRig): no line at all when nothing needs him, one "Rig" row when something does
-Check 'warnings that only he could clear (a cable, an add-on update) do not nag: READY shows no Rig row and none of those warnings' ($idle[0] -notmatch 'Rig\s*Disk|cable|Install|Race screens' -and $idle[0] -match '^(Ready|Live|.* off|Recording failed|Disk low)') "READY='$($idle[0])'"
-Check 'something that truly needs him is one short Rig row in READY, and READY no longer says Ready' ($idle[1] -match 'Rig\s*Disk nearly full' -and $idle[1] -notmatch '^Ready') "READY='$($idle[1])'"
-Cdp-Close
+# (D2: the old idle screen and its READY panel, v2\index.html + rig.js, are deleted; the shell's RIG page has its own test, tests\rig-test.ps1)
 $d = J '/doctor'
 Check 'an add-on update waiting to be installed is not a warning' ((($d.items | Where-Object id -eq 'streamdeck').state) -eq 'ok')
 Check 'the doctor''s own idle line is "All good" when nothing needs you (ask is empty)' ($d.ask -eq '' -and $d.bad -eq 0)

@@ -203,7 +203,7 @@ Check 'Pi makes a writable project copy and never launches the template (behavio
   Check 'cold or Untitled Pi waits up to 30 seconds for the Paddock title before forwarding' (($launchRegion -match 'title\.StartsWith\("Untitled"') -and ($launchRegion -match 'StartsWith\(expected') -and ($launchRegion -match 'i < 120') -and ($launchRegion -match 'Thread\.Sleep\(250\)'))
   Check 'launch logs include exe, argument and resulting title' (($launchRegion -match 'exe=" \+ cw\.Exe') -and ($launchRegion -match 'argument=') -and ($launchRegion -match 'title=" \+'))
 
-  Section 'W-18 4. the control is on the three surfaces only when Pi is installed (the Vault page is gone)'
+  Section 'W-18 4. the control is on the Workbench only when Pi is installed (D2: Session Review and the old HOME''s debrief are deleted)'
   $chromeOk = Test-Path $chrome
   Note "Pi is really installed here; the buttons are checked with the pretend flag (/vault/test/cosworth?on=1|0)"
   # --- installed: Vault lap page ---
@@ -212,35 +212,15 @@ Check 'Pi makes a writable project copy and never launches the template (behavio
   Cdp-Open "$api/v2/workbench.html?id=$curlId&lap=1"
   $wbCos = Wait-Page "!!document.getElementById('cwbtn')" 25
   Cdp-Close
-  Cdp-Open "$api/v2/sessionreview.html?id=$curlId"
-  $srCos = Wait-Page "!!document.getElementById('srCos') && !document.getElementById('srCos').hidden" 45
-  Cdp-Close
-  # W4-9: the old Debrief / dbCos page is gone (debrief.js deleted 13 Nov); the debrief is Debrief4 (debrief-v4.js) and its
-  # button db4Cos is always in the bar, hidden until /vault/list says Pi is installed. A real /debrief reply of the PB file is shown.
-  Cdp-Open "$api/v2/index.html"
-  $null = Wait-Page "typeof Debrief4 !== 'undefined'" 20
-  $null = Cdp-Eval ("window.__dbShown = 0; fetch('/debrief?id=' + encodeURIComponent(" + (ConvertTo-Json $fB -Compress) + "), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) { Debrief4.show(j); window.__dbShown = 1; }); 1")
-  $null = Wait-Page "window.__dbShown === 1" 60
-  $dbCos = Wait-Page "!!document.getElementById('db4Cos') && !document.getElementById('db4Cos').hidden" 20
-  Cdp-Close
-  Check "with Pi installed the button (OPEN IN PI TOOLBOX on workbench.html, W4-5) is on Workbench, Session Review and the debrief ($wbCos/$srCos/$dbCos)" ($chromeOk -and $wbCos -and $srCos -and $dbCos)
+  # (D2: Session Review, v2\sessionreview.html, and the debrief on the old HOME, v2\index.html + debrief-v4.js, are deleted: the Workbench is the one surface)
+  Check "with Pi installed the button (OPEN IN PI TOOLBOX on workbench.html, W4-5) is on the Workbench ($wbCos)" ($chromeOk -and $wbCos)
   # --- not installed: every surface must omit its control ---
   $null = J '/vault/test/cosworth?on=0'
   Cdp-Open "$api/v2/workbench.html?id=$curlId&lap=1"
   Start-Sleep -Seconds 3
   $wbNo = -not (IsTrue (Cdp-Eval "!!document.getElementById('cwbtn')"))
   Cdp-Close
-  Cdp-Open "$api/v2/sessionreview.html?id=$curlId"
-  $srNo = Wait-Page "document.getElementById('srCos') && document.getElementById('srCos').hidden" 45
-  Cdp-Close
-  Cdp-Open "$api/v2/index.html"
-  $null = Wait-Page "typeof Debrief4 !== 'undefined'" 20
-  $null = Cdp-Eval ("window.__dbShown = 0; fetch('/debrief?id=' + encodeURIComponent(" + (ConvertTo-Json $fB -Compress) + "), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) { Debrief4.show(j); window.__dbShown = 1; }); 1")
-  $null = Wait-Page "window.__dbShown === 1" 60
-  Start-Sleep -Seconds 2
-  $dbNo = IsTrue (Cdp-Eval "!!document.getElementById('db4Cos') && document.getElementById('db4Cos').hidden")
-  Cdp-Close
-  Check "with Pi not installed the control is hidden on all three surfaces (the debrief button stays in its bar, hidden) ($wbNo/$srNo/$dbNo)" ($wbNo -and $srNo -and $dbNo)
+  Check "with Pi not installed the control is not on the Workbench ($wbNo)" ($wbNo)
   $null = J '/vault/test/cosworth?on=auto'
 
   Section 'W-18 5. the copy rules pass on the new wording'

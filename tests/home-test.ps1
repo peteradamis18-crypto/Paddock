@@ -340,7 +340,7 @@ function Src($what, $cond) { if ($cond) { $script:pass++; "  ok    5. $what" } e
 $js = [IO.File]::ReadAllText((Join-Path $app 'pages\home.js'))
 $ir = [IO.File]::ReadAllText((Join-Path $root 'dash\src\irdash.cs'))
 $ov = [IO.File]::ReadAllText((Join-Path $root 'dash\src\overlays.cs'))
-$v2 = [IO.File]::ReadAllText((Join-Path $root 'dash\www\v2\home.js'))
+$v2p = Join-Path $root 'dash\www\v2\home.js'; $v2 = if (Test-Path $v2p) { [IO.File]::ReadAllText($v2p) } else { '' }   # D2 deleted the old HOME
 Src 'home.js is a page module (export default with mount, unmount, onState)' ($js -match 'export default \{' -and $js -match 'mount\(el, ctx\)' -and $js -match 'unmount\(\)' -and $js -match 'onState\(state, changed\)')
 Src 'home.js has no real-world block, no phone pairing, no New York clock, no statistics tiles' ($js -notmatch '(?i)realworld|/phone|America/New_York|/career' -and $js -notmatch "'starting'")
 Src 'home.js never calls ctx.banner (the shell owns the offline and kids banners)' ($js -notmatch 'banner\(')

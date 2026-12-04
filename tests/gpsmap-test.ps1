@@ -141,32 +141,7 @@ try {
   $mjs = Get-Content -LiteralPath (Join-Path $root 'dash\www\v2\map.js') -Raw
   Check 'map.js draws no hills, no shading and no synthetic track art' (-not ($mjs -match '(?i)hill|shade|elevation|heightmap'))
 
-  $imgCount = 0
-  if (Test-Path $chrome) {
-    $cases = @()
-    foreach ($f in $fx) { $cases += @{ key = $f.key; raw = (Get-Content -LiteralPath (Join-Path $outDir $f.out) -Raw -Encoding UTF8) } }
-    foreach ($c in $cases) {
-      $name = if ($c.key -match 'roadatlanta') { 'roadatlanta full' } else { 'sonoma long' }
-      $id = if ($c.key -match 'roadatlanta') { '127' } else { '98' }
-      Cdp-Open "$api/v2/index.html?track=$(Q $name)&trackid=$id"
-      $ok = $false
-      for ($i = 0; $i -lt 60; $i++) { Start-Sleep -Milliseconds 500; $st = Cdp-Eval "TrackMap.gps && TrackMap.pts ? JSON.stringify({pts:TrackMap.pts.length,gps:TrackMap.gps.pts.length}) : ''"; if ($st -match '"gps":\d+') { $ok = $true; break } }
-      Check "$($c.key): the page loaded geometry and GPS from the live /trackmap route" $ok
-      $drawn = Cdp-Eval "(function(){ S.drivers = new Map(); var g = TrackMap.gps; var old=document.getElementById('bigmap'); if(old) old.remove(); var cv=document.createElement('canvas'); cv.id='bigmap'; cv.width=1400; cv.height=760; cv.style.cssText='position:fixed;left:0;top:0;width:1400px;height:760px;z-index:99999;background:#030405'; document.body.appendChild(cv); TrackMap.draw(cv,1400,760); return JSON.stringify({ gps: g ? g.pts.length : 0, alt: g ? g.alt.length : 0, overlay: TrackMap.gpsOverlay }); })()"
-      $dj = $null; try { $dj = $drawn | ConvertFrom-Json } catch { }
-      Check "$($c.key): the measured line is drawn over the road ($drawn)" ($dj -and $dj.gps -ge 200 -and $dj.overlay)
-      $png = Join-Path $shots ('gps-' + ($c.key -replace '^t\d+-', '') + '.png')
-      Cdp-Shot $png 0 0 1400 760
-      $gold = Gold-Pixels $png
-      Check "$(Split-Path $png -Leaf): the gold measured line is visible ($gold gold pixels)" ($gold -gt 400)
-      # Alt must not move a pixel
-      $same = Cdp-Eval "(function(){ S.drivers = new Map(); var a = document.getElementById('bigmap').toDataURL(); TrackMap.gps.alt = TrackMap.gps.alt.map(function(){ return 99999; }); TrackMap.layerKey=''; TrackMap.draw(document.getElementById('bigmap'),1400,760); var b = document.getElementById('bigmap').toDataURL(); return (a===b) ? 'same' : 'DIFFERENT'; })()"
-      Check "$($c.key): changing Alt (0 -> 99999 m) does not change one pixel - Alt is metadata only ($same)" ($same -eq 'same')
-      $imgCount++
-      Cdp-Close
-    }
-    Check "one picture per available map fixture ($imgCount pictures, $fixtureCount fixture(s))" ($imgCount -eq $fixtureCount -and $imgCount -ge 1)
-  } else { Check 'Chrome is installed for the required screenshot run' $false; Check 'one picture per available map fixture' $false }
+  # (D2: the picture of the measured line was drawn on the old HOME, v2/index.html, which is deleted; the race page's own map tests draw maps now)
 } catch {
   Check 'headless Chrome completed the live-route screenshot run' $false
   Note $_.Exception.Message

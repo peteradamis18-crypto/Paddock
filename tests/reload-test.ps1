@@ -46,7 +46,7 @@ function Touch() { (Get-Item $core).LastWriteTimeUtc = [DateTime]::UtcNow }
 
 try {
   Section '1. while he drives (fresh frames, on track) a new version waits'
-  Cdp-Open "$api/v2/"; Start-Sleep -Seconds 5
+  Cdp-Open "$api/v2/perf.html"; Start-Sleep -Seconds 5   # D2: the old HOME is deleted; RIG > MORE (perf.html) is the live page with core.js's reload rule
   # stand in for live frames: on track, a frame every 0.5 s
   $null = Cdp-Eval "window.__mark = 1; window.__feed = setInterval(() => { L.v = Object.assign({}, L.v, { IsOnTrack: 1, IsReplayPlaying: 0 }); L.connected = true; L.lastFrameAt = performance.now(); }, 500); 1"
   Start-Sleep -Seconds 1; Touch; Start-Sleep -Seconds 17

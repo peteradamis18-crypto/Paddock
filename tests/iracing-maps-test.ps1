@@ -39,6 +39,7 @@ foreach ($f in (Get-ChildItem (Join-Path $root 'dash\maps') -Filter 't*.json' | 
 $src = [IO.File]::ReadAllText((Join-Path $root 'dash\src\irdash.cs'))
 Check 'a track with no map file gets iRacing''s drawing first' ($src -match 'json = FromIracing\(key, name\) \?\? FromLibrary\(key, name, true\)')
 Check 'clean laps still replace the drawing (builder only keeps source ibt)' ($src -match 'have\.Contains\("\\"source\\":\\"ibt\\""\)')
-Check 'the wind arrow is hidden on a drawing (not turned to north)' ([IO.File]::ReadAllText((Join-Path $root 'dash\www\v2\ui.js')) -match "TrackMap\.source === 'iracing' \? 'none'")
+# (D2 2026-12-03: the wind-arrow check went with the old HOME, v2\ui.js; no page draws a wind arrow now)
+Check 'no top-screen page draws a wind arrow (the old HOME''s went with v2\ui.js, D2)' (-not (Test-Path (Join-Path $root 'dash\www\v2\ui.js')) -and -not (((Get-ChildItem (Join-Path $root 'dash\www') -Recurse -Include *.js | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join ' ') -match 'windArrow|wind-arrow'))
 "$pass passed, $fail failed."
 if ($fail -gt 0) { exit 1 }

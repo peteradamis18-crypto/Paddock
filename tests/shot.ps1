@@ -1,5 +1,5 @@
 # shot.ps1 - a 1920 x 1080 picture of one page of the running irdash, in headless Chrome (nothing on Peter's screens).
-#   powershell -File tests\shot.ps1 -Url "http://localhost:8199/v2/coach.html?id=..." -Out tests\shots\coach.png [-Wait 6000]
+#   powershell -File tests\shot.ps1 -Url "http://localhost:8199/v2/rawdata.html?id=..." -Out tests\shots\raw.png [-Wait 6000]
 param([Parameter(Mandatory = $true)][string]$Url, [Parameter(Mandatory = $true)][string]$Out, [int]$Wait = 6000)
 $chrome = @("$env:ProgramFiles\Google\Chrome\Application\chrome.exe", "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 $prof = Join-Path $env:TEMP ('shot-' + [guid]::NewGuid().ToString('N').Substring(0, 8)); $raw = "$prof.png"

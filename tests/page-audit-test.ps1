@@ -69,12 +69,7 @@ try {
     Check 'the Workbench page itself loads without any 4xx/5xx' ($r.bad.Count -eq 0) ($r.bad -join '; ')
   }
 
-  Section '2. Sessions: New York 12-hour times, no cut-off Full Course'
-  $r = Page "$base/v2/sessions.html?embed=1" 7000 'JSON.stringify({when:[].map.call(document.querySelectorAll("#sessList .row .when"),function(e){return e.textContent}).slice(0,8),tr:[].map.call(document.querySelectorAll("#sessList .row .t"),function(e){return e.textContent}).slice(0,40),pbsub:[].map.call(document.querySelectorAll("#pbList .row .tm small"),function(e){return [e.textContent,e.getBoundingClientRect().height]}).slice(0,6)})'
-  $o = $r.val | ConvertFrom-Json
-  Check 'every session time reads like 5:24 PM' (@($o.when | Where-Object { $_ -match '\d{1,2}:\d{2}\s?(AM|PM)$' }).Count -eq @($o.when).Count -and @($o.when).Count -gt 0) ($o.when -join ' | ')
-  Check 'the track column never shows a cut "Full Cou..."' (-not (@($o.tr) -match 'Full Cou')) ''
-  Check 'the personal-best date line fits on one line' (@($o.pbsub | Where-Object { $_[1] -gt 24 }).Count -eq 0) ''
+  # (section 2, the old Sessions page, went with D2: v2\sessions.html is deleted; RACES is the shell's page)
 
   Section '3. Performance: 12-hour times, plain words, a chart with a line (the Vault page is gone, W4-5)'
   $r = Page "$base/v2/perf.html?embed=1" 8000 'document.body.innerText'
@@ -94,12 +89,7 @@ try {
     $n = [regex]::Match($o.all, '(\d+) lock-ups?'); $abs = [regex]::Match($o.all, '(\d+) ABS')
     Check 'a clean ABS-car lap does not report ABS pulses as lock-ups' (-not $n.Success -or -not $abs.Success -or [int]$n.Groups[1].Value -lt [int]$abs.Groups[1].Value * 2) ($n.Value + ' / ' + $abs.Value)
 
-    Section '5. Session Review and Coach'
-    $r = Page "$base/v2/sessionreview.html?id=$enc" 8000 'document.body.innerText'
-    Check 'the Session Review shows no made-up team (BMW is not Pratt Miller)' (-not ($r.val -match 'PRATT MILLER')) ''
-    $r = Page "$base/v2/coach.html?id=$enc" 9000 'JSON.stringify([].map.call(document.querySelectorAll(".card .say2"),function(e){return {s:e.scrollHeight,c:e.clientHeight,w:e.scrollWidth,cw:e.clientWidth}}))'
-    $o = @($r.val | ConvertFrom-Json | ForEach-Object { $_ })
-    Check 'the Coach sentences under THEN are not cut off' (@($o | Where-Object { $_.s -gt $_.c + 1 -or $_.w -gt $_.cw + 1 }).Count -eq 0) $r.val
+    # (section 5, the old Session Review and Coach, went with D2: v2\sessionreview.html and coach.html are deleted)
   }
 }
 finally {

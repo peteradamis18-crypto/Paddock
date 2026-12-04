@@ -211,8 +211,7 @@ try {
   Section '4. top screen and the deck key'
   $kidsCs = [IO.File]::ReadAllText((Join-Path $root 'src\kids.cs'))
   $ir = [IO.File]::ReadAllText((Join-Path $root 'src\irdeck.cs'))
-  $ui = [IO.File]::ReadAllText((Join-Path $root 'dash\www\v2\ui.js'))
-  $css = [IO.File]::ReadAllText((Join-Path $root 'dash\www\v2\style.css'))
+  $ui = [IO.File]::ReadAllText((Join-Path $root 'dash\www\app\shell.js'))   # D2: the shell's one banner (v2\ui.js and style.css are deleted)
   $dash = [IO.File]::ReadAllText((Join-Path $root 'dash\src\irdash.cs'))
   $deck = [IO.File]::ReadAllText((Join-Path $root 'build-deck.ps1'))
   Check 'the hook is keyboard and mouse only (the wheel is not blocked)' ($kidsCs -match 'WH_KEYBOARD_LL' -and $kidsCs -match 'WH_MOUSE_LL' -and $kidsCs -notmatch 'BlockInput' -and $kidsCs -notmatch 'RegisterRawInputDevices')
@@ -222,10 +221,9 @@ try {
   Check 'MAIN keeps a KIDS key (5,0 since W3-4) that runs kids, and HOME is rigon (the unlock)' (@($lay.pages.MAIN | Where-Object { $_.label[0] -eq 'KIDS' -and $_.action.args -eq 'kids' }).Count -eq 1 -and @($lay.pages.MAIN | Where-Object { $_.label[0] -eq 'HOME' -and $_.action.args -eq 'rigon' }).Count -eq 1)
   $page = $null; $cssPage = $null; $api = $null; $httpErr = ''
   try {
-    $page = (Invoke-WebRequest 'http://localhost:8199/v2/ui.js' -UseBasicParsing -TimeoutSec 3).Content
-    $cssPage = (Invoke-WebRequest 'http://localhost:8199/v2/style.css' -UseBasicParsing -TimeoutSec 3).Content
+    $page = (Invoke-WebRequest 'http://localhost:8199/app/shell.js' -UseBasicParsing -TimeoutSec 3).Content
   } catch { $httpErr = $_.Exception.Message }
-  Check 'the running top screen has the line' ($httpErr -eq '' -and $page.Contains('KIDS MODE  -  keyboard and deck locked  -  to unlock press KIDS, then HOME') -and $cssPage -match '#kidsMode')
+  Check 'the running top screen has the line' ($httpErr -eq '' -and $page.Contains('KIDS MODE  -  keyboard and deck locked  -  to unlock press KIDS, then HOME') )
   if ($httpErr) { Note $httpErr }
   $until = [DateTime]::UtcNow.AddSeconds(8).Ticks
   [IO.File]::WriteAllText($realLock, ("boot={0}`r`nuntil={1}`r`n" -f $boot, $until))

@@ -46,7 +46,7 @@ $url = "$api/v2/workbench.html?id=" + [uri]::EscapeDataString($ibt) + '&lap=7&pa
 function Look() { Cdp-Eval "JSON.stringify({ head: [].map.call(document.querySelectorAll('table.ro td.n'), function (t) { return t.textContent; }).slice(0, 1).join('|'), f: window.WBX && WBX.api.SPD && WBX.api.SPD.f, vmin: (function () { var r = document.querySelector('table.ro tr:first-child td.a'); return r ? parseFloat(r.textContent) : null; })() })" | ConvertFrom-Json }
 try {
   Section '1. iRacing set to imperial: mph'
-  Cdp-Open "$api/v2/"; Start-Sleep -Seconds 2
+  Cdp-Open "$api/v2/workbench.html"; Start-Sleep -Seconds 2   # D2: any page of this origin sets the setting (the old HOME is deleted)
   $null = Cdp-Eval "localStorage.setItem('irdash-units', 'false'); location.href = '$url'; 1"; Start-Sleep -Seconds 7
   $m = Look
   Check "the speed readout says mph (DRIVER, W4-5: the corner table went with GRIP) ($($m.head))" ($m.head -match 'mph')

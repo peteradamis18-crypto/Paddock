@@ -165,10 +165,9 @@ if (-not $live) {
 if ($live) {
   # Part 4 of WS14: the app's display name is PADDOCK on the dashboard, intro, Rig Doctor and tray; wired names stay as they are
   $get = { param($p) [Text.Encoding]::UTF8.GetString((Invoke-WebRequest -UseBasicParsing "$api$p" -TimeoutSec 8).RawContentStream.ToArray()) }
-  $idxHtml = & $get '/v2/index.html'; $introJs = & $get '/v2/intro.js'; $rigJs = & $get '/v2/rig.js'
-  Check 'the idle screen header shows the PADDOCK wordmark (gold, letter-spaced caps) where "Car No. 4" was' ($idxHtml -match 'class="idle-name">Paddock<' -and $idxHtml -notmatch 'idle-top"><span>Car')
-  Check 'the start-up intro corner says Paddock' ($introJs -match "corner tl wordmark', 'Paddock'")
-  Check 'the Rig Doctor header says Paddock, then Rig Doctor' ($rigJs -match 'Paddock<em class="dr-sub">Rig Doctor')
+  # D2: the top screen is the shell (app\index.html); the old HOME, its intro and its Rig Doctor (v2\index.html, intro.js, rig.js) are deleted
+  $idxHtml = & $get '/app/index.html'
+  Check 'the shell''s header shows the Paddock wordmark' ($idxHtml -match 'class="brand">Paddock<')
   Check 'the dashboard page title stays "iRacing Dash" (irdash finds the dashboard window by it)' ($idxHtml -match '<title>iRacing Dash')
   $exeText = [Text.Encoding]::Unicode.GetString([IO.File]::ReadAllBytes((Join-Path $root 'dash\irdash.exe')))
   Check 'the tray text in irdash.exe is Paddock (live / waiting for iRacing)' ($exeText.Contains('Paddock live') -and $exeText.Contains('Paddock waiting for iRacing'))

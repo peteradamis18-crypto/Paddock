@@ -98,7 +98,7 @@ foreach ($c in $combos) {
 }
 
 '4. LAST DRIVE ids: home.js (JavaScript) and irdash / irdeck (C#) must agree'
-$js = [IO.File]::ReadAllText((Join-Path $root 'dash\www\v2\home.js'))
+$js = [IO.File]::ReadAllText((Join-Path $root 'dash\www\app\pages\home.js'))   # D2: HOME is the shell's page (v2\home.js is deleted)
 $fn = [regex]::Match($js, '(?s)fnv\(kind, text\) \{.*?\r?\n  \},').Value
 $idc = [regex]::Match([IO.File]::ReadAllText((Join-Path $root 'src\mydrive.cs')), '(?s)static string MdId\(char kind, string text\).*?\r?\n        \}').Value
 Check 'fnv (home.js) and MdId (src\mydrive.cs) found' ($fn.Length -gt 0 -and $idc.Length -gt 0)

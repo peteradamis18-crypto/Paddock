@@ -58,8 +58,9 @@ try {
   # ------------------------------------------------------------------ 1. HOME idle
   Section '1. HOME idle (sim off)'
   $pret = Start-Pretend 8299 @()
-  Cdp-Open 'http://localhost:8299/v2/index.html'
-  ok 'HOME is up and has the state from the stream (data.online, a seq)' (Wait-Until 'typeof data !== "undefined" && data.online && data.seq >= 1 && !!document.getElementById("homeNext")' 12)
+  # D2: HOME is the shell's page (app/index.html); the old HOME, v2/index.html, is deleted
+  Cdp-Open 'http://localhost:8299/app/index.html?intro=0'
+  ok 'HOME is up and has the state from the stream (data.online, a seq)' (Wait-Until 'typeof data !== "undefined" && data.online && data.seq >= 1 && window.Shell && Shell.cur === "home" && document.getElementById("page").children.length > 0' 12)
   Start-Sleep -Seconds 6           # the page's own load (fixtures, pictures) is not the idle rate
   $m = Measure-Rate 8299
   $rates['HOME idle'] = $m.rate
@@ -126,9 +127,8 @@ try {
     }
   }
   if (Test-Path $bin) {
-    $null = Cdp-Eval "(() => { PageHost.open('sessions', false); return 1; })()"
-    Start-Sleep -Seconds 2
-    $null = Cdp-Eval ("(() => { document.querySelector('#sessHost iframe').src = 'workbench.html?id=" + [uri]::EscapeDataString($id) + "&lap=7'; return 1; })()")
+    # D2: the old HOME's page host (pagehost.js) is deleted; a frame over the shell stands in for REVIEW > MORE DATA's (review-more-test checks that one)
+    $null = Cdp-Eval ("(() => { const h = document.createElement('div'); h.id = 'sessHost'; h.style.cssText = 'position:fixed;inset:88px 0 0 0;z-index:900'; const f = document.createElement('iframe'); f.style.cssText = 'width:100%;height:100%;border:0'; f.src = '/v2/workbench.html?id=" + [uri]::EscapeDataString($id) + "&lap=7'; h.appendChild(f); document.body.appendChild(h); return 1; })()")
     $wb = Wait-Until '(() => { try { const w = document.querySelector("#sessHost iframe").contentWindow; return !!(w.WB && w.WB.ready); } catch (e) { return false; } })()' 30
     ok 'Analysis (workbench.html) is open over HOME with its lap drawn' $wb
     # W4-5 (607beb9, 2026-11-14) took app/lib/data.js out of workbench.html on purpose: nothing inside Analysis talks to irdash any more
@@ -159,8 +159,8 @@ try {
   if (Test-Path $race) {
     $pret = Start-Pretend 8297 @('--ibt', "`"$race`"", '--speed', '1', '--loop')
     $null = Get-Json ('http://localhost:8298/__push?part=rig&json=' + [uri]::EscapeDataString('{"driving":true,"sessionOn":true,"simRunning":true,"online":true}'))
-    Cdp-Open 'http://localhost:8297/v2/index.html'
-    ok 'the in-car layout is live (frames on the stream, the session from the state)' (Wait-Until 'typeof UI !== "undefined" && UI.live() && S.drivers.size > 1 && data.rig.driving' 15)
+    Cdp-Open 'http://localhost:8297/app/index.html?intro=0'   # D2: the shell (the old HOME, v2/index.html, is deleted)
+    ok 'the race screen is up over the shell (frames on the stream, rig.driving)' (Wait-Until 'window.ShellRace && ShellRace.on && data.rig.driving' 15)
     # W2-2: in the car the race screen shows and the stream carries its named set (set=race, 24 channels)
     ok 'the stream asks for the race screen''s set at 15 Hz (data.mode live, set=race)' (Wait-Until '(data.mode + "|" + data.hz + "|" + data.set) === "live|15|race" && /[?&]set=race/.test(data.url)' 8) (Cdp-Eval 'data.mode + "|" + data.hz + "|" + data.set')
     Start-Sleep -Seconds 6

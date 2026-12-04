@@ -1,10 +1,8 @@
 # keymsg-test.ps1 - the one-line "what that deck key just did" message on the top screen (dash\src\keymsg.cs, the /api/keymsg and
-# /keymsg routes in irdash.cs, dash\www\v2\keymsg.js + keymsg.css).
+# /keymsg routes in irdash.cs; the shell's banner in dash\www\app\shell.js shows it. D2 deleted the old v2 keymsg.js / keymsg.css / index.html).
 #   1. offline, compiled copy of keymsg.cs: sanitising, 80 characters, kind, seq, valid JSON
-#   2. offline, static: the route is wired, keymsg.cs is in the build, index.html has the element, the css and the script
-#   3. offline, headless Chrome with irdash mocked (no network): on HOME the message appears (W2-2 retired Drive v1 and the old grid; the race screen's own test checks its place there) with its
-#      words, is >= 36 px, stays inside 1920 x 1080, covers none of the in-car blocks, fades away after ~4 s; a stale message never shows;
-#      a hidden page stops polling; prefers-reduced-motion switches the fade off. Pictures: tests\shots\keymsg-<layout>.png
+#   2. offline, static: the route is wired, keymsg.cs is in the build, the shell takes the pushed message, the old v2 page files are gone
+#   3. (D2) the page itself is the shell's banner: tests\shell-test.ps1 shows it and pictures it (shell-keymsg.png)
 #   4. live, ONLY when the rig is free (sim not running, no START key in the last 10 min) and the running irdash already has the route
 #      (answers 404 until the lead deploys): the real route. It shows a message on the top screen for 4 s, hence the guard.
 #   powershell -ExecutionPolicy Bypass -File tests\keymsg-test.ps1 [-Offline]     (-Offline: parts 1-3 only, never the running irdash)
@@ -36,19 +34,13 @@ Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
 Section '2. wiring'
 $irdash = [IO.File]::ReadAllText((Join-Path $root 'dash\src\irdash.cs'))
 $build = [IO.File]::ReadAllText((Join-Path $root 'dash\build.ps1'))
-$idx = [IO.File]::ReadAllText((Join-Path $www 'index.html'))
-$css = [IO.File]::ReadAllText((Join-Path $www 'keymsg.css'))
-$js = [IO.File]::ReadAllText((Join-Path $www 'keymsg.js'))
+$shell = [IO.File]::ReadAllText((Join-Path $root 'dash\www\app\shell.js'))   # D2: the shell's one banner shows the message (v2\keymsg.js, .css and index.html are deleted)
 Check 'irdash.cs has GET /keymsg and GET /api/keymsg' ($irdash -match 'path == "/keymsg"' -and $irdash -match 'path == "/api/keymsg"')
 Check '/api/keymsg answers this PC only (not the phone)' ($irdash -match '(?s)path == "/api/keymsg".{0,300}!local')
 Check 'dash\build.ps1 compiles keymsg.cs' ($build -match 'keymsg\.cs')
-Check 'index.html: the element, the stylesheet and the script' ($idx -match 'id="keyMsg"' -and $idx -match 'href="keymsg\.css"' -and $idx -match 'src="keymsg\.js"')
-Check 'the script takes the message from irdash''s push (data.on state, part keymsg) and polls nothing (W0-5)' ($js -match "data\.on\('state'" -and $js -match 'ch\.keymsg' -and $js -notmatch 'fetch\(' -and $js -notmatch 'setInterval')
-Check 'index.html loads app/lib/data.js before keymsg.js' ($idx.IndexOf('app/lib/data.js') -ge 0 -and $idx.IndexOf('app/lib/data.js') -lt $idx.IndexOf('src="keymsg.js"'))
+Check 'the shell takes the message from irdash''s push (state part keymsg) and polls nothing for it' ($shell -match 'ch\.keymsg' -and $shell -match 'takeKey' -and $shell -notmatch 'setInterval')
+Check 'the old page files are gone (D2: v2\index.html, keymsg.js, keymsg.css)' (-not (Test-Path (Join-Path $www 'index.html')) -and -not (Test-Path (Join-Path $www 'keymsg.js')) -and -not (Test-Path (Join-Path $www 'keymsg.css')))
 Check 'irdash pushes the message the moment it is set (KeyMsg.Set calls its Changed hook; the server points it at StateBuilder.Changed("keymsg"))' ([IO.File]::ReadAllText((Join-Path $root 'dash\src\keymsg.cs')) -match 'changed\(\)' -and $irdash -match 'KeyMsg\.Changed = delegate \(\) \{ StateBuilder\.Changed\("keymsg"\)')
-Check 'the message is shown as text, never as markup' ($js -match 'textContent' -and $js -notmatch 'innerHTML')
-Check 'no sound anywhere' ($js -notmatch 'Audio|beep|\.play\(' -and $css -notmatch '.(wav|mp3|ogg)')
-Check 'css respects prefers-reduced-motion' ($css -match '@media \(prefers-reduced-motion: reduce\)')
 
 # ---------------------------------------------------------------- 2b. irdeck's words: real log lines -> what the top screen says
 # src\keymsg.cs turns the last line a key logged into plain words, first matching row wins. The lines below are copied from the
@@ -139,131 +131,7 @@ $sm = BodyOf $irs 'static int SmartGetIn()'
 Check 'DRIVE: a failed start keeps the start''s own reason (an iRacing download, no car chosen), else says "Drive did not start"' ($sm -match 'string why = LastLog;' -and $sm -match 'LastLog = why; if \(!KeySaysSomething\(why\)\) SayNo\("Drive did not start"\)')
 
 # ---------------------------------------------------------------- 3. the page, in headless Chrome
-Section '3. the page in headless Chrome (irdash mocked)'
-$chrome = @("$env:ProgramFiles\Google\Chrome\Application\chrome.exe", "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
-if (-not $chrome) { Check 'Chrome found' $false }
-else {
-  $links = ([regex]::Matches($idx, '<link rel="stylesheet" href="([^"]+)">') | ForEach-Object { '<link rel="stylesheet" href="../dash/www/v2/' + $_.Groups[1].Value + '">' }) -join "`n"
-  $markup = [regex]::Match($idx, '(?s)<body>(.*?)<script src="core\.js">').Groups[1].Value
-  $harness = @'
-(function(){
-  var MODE = '__MODE__', SHOT = __SHOT__, NOANIM = __NOANIM__, el = document.getElementById('keyMsg'), out = [];
-  function $(i){ return document.getElementById(i); }
-  function ck(name, ok, info){ out.push((ok ? 'ok ' : 'FAIL ') + name + (ok ? '' : '  [' + info + ']')); }
-  // ---- the layout under test, filled with typical words so the blocks have their real size
-  document.getElementById('overlay').classList.remove('show');
-  if (MODE === 'home') document.getElementById('overlay').classList.add('show');
-  // ---- irdash pushes the message (W0-5): the pretend data.js (before keymsg.js) hands it over; any request at all is counted
-  var CALLS = 0;
-  window.fetch = function(u){ CALLS++; return Promise.resolve({ ok: false, json: function(){ return Promise.resolve(null); } }); };
-  function push(seq, text, kind, age){ var now = 1800000000000; window.__push({ keymsg: { seq: seq, key: 'get-out', text: text, kind: kind, at: now - (age || 0) }, now: now }); }
-  function lum(rgb){ var m = rgb.match(/[\d.]+/g).map(Number).slice(0, 3).map(function(v){ v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]; }
-  function snap(){
-    var r = el.getBoundingClientRect(), cs = getComputedStyle(el);
-    return { on: el.classList.contains('on'), text: el.textContent, fs: parseFloat(cs.fontSize), l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height, color: cs.color, border: cs.borderTopColor,
-      bg: cs.backgroundColor, op: parseFloat(cs.opacity), vis: cs.visibility, ws: cs.whiteSpace, tr: cs.transitionDuration, z: parseInt(cs.zIndex, 10), pe: cs.pointerEvents };
-  }
-  function box(s){ return Math.round(s.l) + ',' + Math.round(s.t) + '-' + Math.round(s.r) + ',' + Math.round(s.b); }
-  // blocks that must stay uncovered, per layout (selectors; zero-size or hidden ones are skipped)
-  var BLOCKS = {
-    home: ['.idle-top', '.home-hr', '#homeNext:not([hidden])', '#idleRig', '#homeRace', '#homeLast']
-  };
-  function overlaps(s){
-    var hit = [];
-    (BLOCKS[MODE] || []).forEach(function(sel){ [].forEach.call(document.querySelectorAll(sel), function(n){
-      var q = n.getBoundingClientRect(); if (q.width < 0.5 || q.height < 0.5) return;
-      if (s.l < q.right - 0.5 && q.left < s.r - 0.5 && s.t < q.bottom - 0.5 && q.top < s.b - 0.5) hit.push(sel + ' ' + Math.round(q.left) + ',' + Math.round(q.top) + '-' + Math.round(q.right) + ',' + Math.round(q.bottom));
-    }); });
-    return hit;
-  }
-  function shows(tag, s, text, kind){
-    ck(tag + ': shown with its words', s.on && s.text === text && s.op > 0.95 && s.vis === 'visible', JSON.stringify(s));
-    ck(tag + ': at least 36 px (' + s.fs + ')', s.fs >= 36, s.fs);
-    ck(tag + ': one line', s.ws === 'nowrap' && s.h <= 62, s.ws + ' h=' + s.h);
-    ck(tag + ': inside 1920 x 1080 (' + box(s) + ')', s.l >= 0 && s.t >= 0 && s.r <= 1920 && s.b <= 1080, box(s));
-    ck(tag + ': in the bottom edge, centred', s.t >= 984 && Math.abs((s.l + s.r) / 2 - 960) <= 1, box(s));
-    ck(tag + ': high contrast (' + (((lum(s.color) + 0.05) / (lum(s.bg) + 0.05))).toFixed(1) + ':1)', (lum(s.color) + 0.05) / (lum(s.bg) + 0.05) >= 7, s.color + ' on ' + s.bg);
-    ck(tag + ': ' + kind + ' colours', kind === 'ok' ? /201, 162, 75/.test(s.border) : kind === 'wait' ? /255, 178, 30/.test(s.border) && /255, 178, 30/.test(s.color) : /255, 102, 89/.test(s.color), s.border + ' / ' + s.color);
-    ck(tag + ': above every layer, never takes a click', s.z >= 960 && s.pe === 'none', s.z + ' ' + s.pe);
-    var h = overlaps(s); ck(tag + ': covers none of the blocks (' + MODE + ')', h.length === 0, h.join(' ; '));
-  }
-  var A = 'Waiting for the car to stop', C = 'No race running', D = 'x'.repeat(0) + 'In the car, but this is a very long line of plain words that goes on and on until the very last allowed character';
-  D = D.slice(0, 80);
-  var E = 'Game volume 60 %';
-  var tr0 = getComputedStyle(el).transitionDuration; out.push('INFO transition ' + tr0);
-  if (NOANIM) { ck('the fade is declared (' + tr0 + ')', /0\.25s/.test(tr0), tr0); var st = document.createElement('style'); st.textContent = '#keyMsg,#keyMsg.on{transition:none!important}'; document.head.appendChild(st); }   // headless virtual time does not run CSS transitions: judge the end states
-  ck('the screen is 1920 x 1080', innerWidth === 1920 && innerHeight === 1080, innerWidth + ' x ' + innerHeight);
-  if (SHOT) {
-    window.KeyMsg.show({ key: 'get-out', text: A, kind: 'wait' }, -100000);   // held on screen for the picture
-    setTimeout(function(){ var s = snap(); ck('the picture shows the message', s.on && s.op === 1 && s.vis === 'visible' && s.text === A, JSON.stringify(s)); var p = document.createElement('pre'); p.id = 'out'; p.style.display = 'none'; p.textContent = out.join('\n') + '\nDONE'; document.body.appendChild(p); }, 1500);
-    return;
-  }
-  var t = {};
-  setTimeout(function(){ var s = snap(); ck('nothing shown before the first message', !s.on && s.vis === 'hidden' && s.op === 0, JSON.stringify(s)); push(1, A, 'wait'); }, 1000);
-  setTimeout(function(){ shows('wait', snap(), A, 'wait'); }, 1900);
-  setTimeout(function(){ ck('still there after about 3 s', snap().on, JSON.stringify(snap())); }, 4300);
-  setTimeout(function(){ var s = snap(); ck('gone after about 4 s (faded out, not just transparent)', !s.on && s.op === 0 && s.vis === 'hidden', JSON.stringify(s)); }, 6300);
-  setTimeout(function(){ push(2, 'Old news', 'ok', 5000); }, 6400);
-  setTimeout(function(){ ck('a message already older than 4 s is never shown', !snap().on, JSON.stringify(snap())); push(3, C, 'no'); }, 7200);
-  setTimeout(function(){ shows('no', snap(), C, 'no'); push(4, D, 'ok'); }, 8100);
-  setTimeout(function(){
-    var s = snap(); ck('80 characters: shown, one line, inside the screen', s.on && s.text.length === 80 && s.h <= 62 && s.l >= 0 && s.r <= 1920 && s.w <= 840.5, JSON.stringify(s));
-    push(5, 'In the car', 'ok');
-  }, 9000);
-  setTimeout(function(){ shows('ok', snap(), 'In the car', 'ok'); }, 9900);
-  // W0-5: nothing is polled; a hidden page and a shown one alike make no request, and a push still shows
-  setTimeout(function(){ Object.defineProperty(document, 'hidden', { configurable: true, get: function(){ return true; } }); document.dispatchEvent(new Event('visibilitychange')); t.c0 = CALLS; }, 14000);
-  setTimeout(function(){ delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); push(6, E, 'ok'); }, 15500);
-  setTimeout(function(){ shows('pushed again', snap(), E, 'ok'); ck('the page asked irdash for nothing in 16 s (the message is pushed)', CALLS === 0, CALLS + ' calls'); }, 16500);
-  setTimeout(function(){ var p = document.createElement('pre'); p.id = 'out'; p.style.display = 'none'; p.textContent = out.join('\n') + '\nDONE'; document.body.appendChild(p); }, 17000);
-})();
-'@
-  $modes = @('home')
-  function Run-Chrome($mode, $shot, $extra) {
-    $js = $harness.Replace('__MODE__', $mode).Replace('__SHOT__', $(if ($shot) { 'true' } else { 'false' })).Replace('__NOANIM__', $(if ($extra) { 'false' } else { 'true' }))
-    $fake = "<script>(function(){ var ls = []; window.data = { __paddock: true, state: {}, on: function(n, f){ if (n === 'state') ls.push(f); return function(){}; } }; window.__push = function(m){ var ch = {}; for (var k in m) { window.data.state[k] = m[k]; if (k !== 'now') ch[k] = true; } ls.forEach(function(f){ f(window.data.state, ch); }); }; })();</script>"
-    $html = "<!doctype html><html><head><meta charset=`"utf-8`">`n$links`n<style>html,body{margin:0;overflow:hidden}</style></head><body>`n$markup`n$fake`n<script src=`"../dash/www/v2/keymsg.js`"></script>`n<script>$js</script>`n</body></html>"
-    $file = Join-Path $PSScriptRoot "keymsg-$mode$(if ($shot) { '-shot' } elseif ($extra) { '-rm' }).harness.html"
-    [IO.File]::WriteAllText($file, $html, (New-Object Text.UTF8Encoding($false)))
-    $url = 'file:///' + ($file -replace '\\', '/')
-    $prof = Join-Path $env:TEMP ('keymsg-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
-    $a = @('--headless=new', '--disable-gpu', '--no-first-run', '--hide-scrollbars', "--user-data-dir=$prof", '--allow-file-access-from-files', '--window-size=1936,1175')   # headless Chrome's page is 16 px narrower and 95 px shorter than the window: this gives a 1920 x 1080 page
-    if ($extra) { $a += $extra }
-    $res = @{ lines = @(); png = $null }
-    if ($shot) {
-      $png = Join-Path $env:TEMP "keymsg-$mode-raw.png"
-      $null = Start-Process -FilePath $chrome -ArgumentList (($a | ForEach-Object { $_ -replace 'window-size=1936,1175', 'window-size=1920,1080' }) + @('--virtual-time-budget=2500', "--screenshot=$png", $url)) -NoNewWindow -Wait -RedirectStandardOutput "$prof.o1" -RedirectStandardError "$prof.e1"
-      $res.png = $png
-    }
-    $null = Start-Process -FilePath $chrome -ArgumentList ($a + @($(if ($shot) { '--virtual-time-budget=2500' } else { '--virtual-time-budget=19000' }), '--dump-dom', $url)) -NoNewWindow -Wait -RedirectStandardOutput "$prof.dom" -RedirectStandardError "$prof.err"
-    $dom = Get-Content "$prof.dom" -Raw -Encoding UTF8 -ErrorAction SilentlyContinue
-    Remove-Item "$prof.*" -ErrorAction SilentlyContinue; Remove-Item $prof -Recurse -Force -ErrorAction SilentlyContinue; Remove-Item $file -ErrorAction SilentlyContinue
-    $m = [regex]::Match([string]$dom, '(?s)<pre id="out"[^>]*>(.*?)</pre>')
-    $res.text = [Net.WebUtility]::HtmlDecode($m.Groups[1].Value)
-    return $res
-  }
-  foreach ($mode in $modes) {
-    "  -- layout: $mode"
-    $r = Run-Chrome $mode $false $null
-    $lines = @($r.text -split "`n" | Where-Object { $_ -match '^(ok|FAIL) ' })
-    if ($r.text -notmatch 'DONE') { Check "$mode : the harness finished" $false }
-    foreach ($l in $lines) { if ($l -match '^ok ') { $pass++; "  ok    $mode : " + $l.Substring(3) } else { $fail++; "  FAIL  $mode : " + $l.Substring(5) } }
-  }
-  # reduced motion: Chrome's own switch for the OS setting
-  "  -- prefers-reduced-motion"
-  $r = Run-Chrome 'home' $false @('--force-prefers-reduced-motion')
-  $tr = [regex]::Match($r.text, 'INFO transition (\S+)').Groups[1].Value
-  Check "reduced motion: no fade (transition-duration '$tr')" ($r.text -match 'DONE' -and $tr -match '^0s(, 0s)*$')
-  # pictures (a message on screen), 1920 x 1080
-  Add-Type -AssemblyName System.Drawing
-  foreach ($mode in $modes) {
-    $r = Run-Chrome $mode $true $null
-    $dest = Join-Path $shots "keymsg-$mode.png"
-    if ($r.png -and (Test-Path $r.png)) { $img = [Drawing.Image]::FromFile($r.png); $bmp = New-Object Drawing.Bitmap 1920, 1080; $g = [Drawing.Graphics]::FromImage($bmp); $g.DrawImage($img, (New-Object Drawing.Rectangle -ArgumentList 0, 0, 1920, 1080), (New-Object Drawing.Rectangle -ArgumentList 0, 0, 1920, ([math]::Min(1080, $img.Height))), [Drawing.GraphicsUnit]::Pixel); $g.Dispose(); $img.Dispose(); $bmp.Save($dest, [Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose(); Remove-Item $r.png }
-    $onScreen = [bool]($r.text -match '(?m)^ok the picture shows the message')
-    Check "picture tests\shots\keymsg-$mode.png (the message is on screen: $onScreen)" ((Test-Path $dest) -and $onScreen)
-  }
-}
+Section '3. the page: the shell''s banner (D2 deleted the old v2 page; tests\shell-test.ps1 shows the message and pictures it, shell-keymsg.png)'
 
 # ---------------------------------------------------------------- 4. the real irdash (only when the rig is free and the route is deployed)
 Section '4. live irdash'
