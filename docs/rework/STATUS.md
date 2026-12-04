@@ -196,3 +196,18 @@ Rules kept: while he races only edits, -NoDeploy compiles and offline tests (gua
 23:40-00:55 (2026-12-02/03): the three failing checks were the tests, not the merges (fixer, merged e0418b6): shell-test accepted a hosted frame's blank start document as loaded and put its nested frame there, so perf.html replaced it under load (now it requires perf.html's address); the listener count was the knock-on; request-rate's "Analysis uses HOME's connection" had been stale since W4-5 (607beb9 removed data.js from workbench.html: Analysis opens no connection at all; the check now says so). Also: request-rate no longer kills other tests' pretend irdash, shell-test and request-rate take a lock, cdp-lib waits for a free port and never attaches to a browser it did not start; nine headless Chromes left by tests on 14 Nov (ports 9377/9383/9393/9463/58017) were stopped. shell 111/0 and request-rate 20/0 in the fixer's worktree; the run on main is in progress. Live pictures of the deployed pages (headless Chrome against the live irdash, scratchpad live-home/races/rig.png): RACES cards read "P8 of 12 +4 3x · 1:37.385 PB · On YouTube (private)", "P6 of 12 +6 2x · no clean lap", HOME lists the races with places, RIG shows the seven rows all running. After the deploy the Rig Doctor started HaptiConnect itself at 23:37:26 ("rig apps: starting bk-connect (Rig Doctor)"), the same way it starts CrewChief; the ButtKicker software had been off during his race. Still owed: the race screen v3 seen in a real session, the deck refusal words heard, and Peter's three interview answers.
 
 00:26-00:32 (2026-12-03): on main after the fixer merge, guarded: shell-test 111/0, request-rate 25/0. Every suite touched tonight is green on main except race-page 196/1 (the standing "stream opened 3 times" line, noted since W5). A watcher now waits for Peter's next session to picture the race screen v3 live.
+
+19:08-20:05 (2026-12-03) Peter: "1000x this, I'm sure it's not good; don't just add features, add polish, finesse and ease of use;
+rip other tools; don't stop until perfect." No session today (the watcher from 00:31 saw none; the race screen v3 is still unseen
+live). Pictured every page live and the race screen in eight fixture states; four research agents ripped the finesse of the best
+products into docs/rework/1000x/polish/ (overlays.md from irdashies/iRon/SHO-XD source, broadcast.md from F1/WEC/Al Kamel,
+ergonomics.md with text floors at 1 m and four items per glance, deck.md for keys and the add-on); three critics wrote
+critique-race.md (23 ranked defects, among them a standings header grid bug and the map labelled with car numbers where Peter
+asked for positions), critique-pages.md (HOME's DRIVE starting the wrong car minutes before his race, REVIEW's bar and buttons
+naming different corners, a one-card-per-race model for RACES, a control model for RIG, a rig.css leak into the shell header) and
+critique-journeys.md (presses that go through irdash are silent on the top screen, six presses from DRIVE to an AI race, RESTART's
+get-in failure read as "did not work"). Decisions 1-12 and cards R4 H2 V2 W2 G2 D3 J1 in PLAN section 7 (46288ad, 9fcf256).
+Builders in worktrees: F1 (one timing formatter, the 1:60.000 carry bug), C1 (one clock, one units source, the glossary), D2
+(one design system, dead v2 pages gone) from 19:35; R4, H2, V2, W2, G2 from 20:05; D3 and J1 follow C1's merge. Peter is at the
+PC (his Claude window is on the top screen): nothing deployed; deploy, build-deck and the add-on install wait for the rig to be
+free and him away.
