@@ -1,5 +1,5 @@
 # mydrive-again-test.ps1 - offline: /mydrive's again {ok, car, track, trackShort, at} (dash\src\aiagain.cs + MyDrive.AgainJson, W9-C).
-# The rule is HOME's aiAgain() (dash\www\app\pages\home.js) ported 1:1; this runs its cases true and false, and checks the
+# The rule is the old HOME aiAgain() ported 1:1 (W10-D: HOME now only reads this field); this runs its cases true and false, and checks the
 # field's shape in mydrive.cs and that the page's own rule is still the one ported (a change in either makes this fail).
 #   powershell -ExecutionPolicy Bypass -File tests\mydrive-again-test.ps1
 . (Join-Path $PSScriptRoot 'guard.ps1')
@@ -46,7 +46,7 @@ $gpj = [regex]::Match($md, '(?s)static string GainPickJson\(.*?\r?\n        \}')
 Check '/mydrive gainPick: only when GainPickJson found a row (no field otherwise), after the pick it is worked out from' (($md -match 'string gp = GainPickJson\(pk\);\s*(//[^\r\n]*)?\s*if \(gp != null\) sb\.Append\(",\\"gainPick\\":"\)\.Append\(gp\)') -and ($md -match 'Append\(PickJson\(pk\)\)'))
 Check 'GainPickJson: the pick''s car and track (the same track by name), its layout when it names one else the newest layout there, a real gap; {car, track, layout, pb, theoretical, gap}' (($gpj -match 'string\.Equals\(g\.Car, p\.Car') -and ($gpj -match 'SameTrackName\(g\.Track, p\.Track\)') -and ($gpj -match 'g\.Config, p\.Layout') -and ($gpj -match ': g\.Newest') -and ($gpj -match 'hit\.Gap < Analysis\.GainMin\) return null') -and ($gpj -match '\\"pb\\":') -and ($gpj -match '\\"theoretical\\":') -and ($gpj -match '\\"gap\\":'))
 Check 'home.js''s gain line reads gainPick first, the overall gain only when it is the pick''s own car and track' ($homeJs -match 'gainLine\(H\.ctx\.Fmt, md\.gainPick, act\) \|\| gainLine\(H\.ctx\.Fmt, md\.gain, act\)')
-Check 'home.js still has the rule that was ported (12 h, 60 s future, run failed, last, races grace 120000)' (($homeJs -match 'AGAIN_MS = 12 \* 3600000') -and ($homeJs -match 'ai\.at > nowMs \+ 60000') -and ($homeJs -match "run\.phase === 'failed'") -and ($homeJs -match 'r\.startMs > ai\.at \+ 120000'))
+Check 'home.js has no rule of its own any more (W10-D): it reads again.ok from /mydrive' (($homeJs -notmatch 'aiAgain\(') -and ($homeJs -match 'again\.ok') -and ($homeJs -notmatch 'AGAIN_MS'))
 Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
 "mydrive again: $script:pass ok, $script:fail FAIL"
 if ($script:fail -gt 0) { exit 1 }

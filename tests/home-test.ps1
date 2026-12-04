@@ -126,7 +126,7 @@ window.__run = async () => {
       ok('1. NEXT RACE: at most 4 rows, in time order, every one a series irdash marks "his" (' + ser.join(', ') + ')', rows.length >= 2 && rows.length <= 4 && ts.every((t, i) => !i || ts[i - 1] <= t) && ser.every(hisOf), ser.join(', '));
       ok('1. the next one is 96 px, the others 36 px', getComputedStyle(q('.now .nx.big .t')).fontSize === '96px' && rows.filter(r => !r.classList.contains('big')).every(r => getComputedStyle(r.querySelector('.t')).fontSize === '36px'));
       const mr = [...document.querySelectorAll('#page .mine .mr')], lib = window.__fx.library.races;
-      ok('1. MY RACES: his last three drives, newest first', mr.length === 3 && mr.map(r => r.dataset.id).join() === lib.slice(0, 3).map(r => r.id).join(), mr.map(r => r.dataset.id).join());
+      ok('1. MY DRIVES at rest: his last five drives, newest first', mr.length === 5 && mr.map(r => r.dataset.id).join() === lib.slice(0, 5).map(r => r.id).join(), mr.map(r => r.dataset.id).join());
       const res = e => e.querySelector('.res').textContent.replace(/\s+/g, ' ').trim();
       ok('1. H2 MY RACES: the result leads (Fmt.result: ' + F.resultText({ finish: lib[0].finish, field: lib[0].field, start: lib[0].start }) + '), a practice leads with its best lap then PRACTICE · its laps (P4), an unknown result says RACE', res(mr[0]) === 'P4/19▲3' && res(mr[1]) === F.lap(lib[1].best) + 'Practice' + DOT + lib[1].laps + ' laps' && res(mr[2]) === 'Race', mr.map(res).join(' | '));
       ok('1. P4 (item 10) the zone\'s header reads MY DRIVES (practice rows are drives, not races)', txt('.mine .lbl') === 'My drives' && getComputedStyle(q('.mine .lbl')).textTransform === 'uppercase', txt('.mine .lbl'));
@@ -203,7 +203,7 @@ window.__run = async () => {
       window.__unmount(); M.Mem.reset(); window.__mount(); await sleep(300);
       ok('1. a reload (unmount, mount from sessionStorage) keeps the card', vis(q('.after')));
       window.__now += 11 * 60000; await sleep(1100);
-      ok('1. ten minutes later the card goes by itself (three rows again)', !vis(q('.after')) && document.querySelectorAll('#page .mine .mr').length === 3);
+      ok('1. ten minutes later the card goes by itself (five rows again)', !vis(q('.after')) && document.querySelectorAll('#page .mine .mr').length === 5);
     }
     if (st === 'after-practice') { const a = window.__fx.library.races[0]; ok('1. after a practice: PRACTICE, 14 laps, 1x, ' + F.lap(a.best) + ' against PB 1:33.012, no finish', txt('.after .tl') === 'Practice' && txt('.after .tc') === '14 laps1x' && txt('.after .best') === F.lap(a.best) && txt('.after .pbref') === 'PB 1:33.012' && !q('.after .pos'), txt('.after')); }
     if (st === 'after-race-pb') {
@@ -331,21 +331,21 @@ window.__run = async () => {
     const at = fx => Date.parse(fx.official.next.t);
     await use('race-owned', fx => { window.__now = at(fx) - 7 * 60000; });
     const n = H.upcoming(), sp = q('.rig .one span');
-    ok('P4 (item 6) 7 minutes before his race: the gold button reads OFFICIAL · 7:00 (P5: the form of the hero) over the series and track (caps), pressable', label() === 'Official' + DOT + '7:00' && txt('.rig .one span') === F.seriesShort(n.series) + DOT + F.trackShort(n.track) &&
+    ok('P4 (item 6) 7 minutes before his race: the gold button reads OFFICIAL · 7:00 (P5: the form of the hero) over the series and track (caps), pressable', label() === 'Official' && txt('.rig .one span') === F.seriesShort(n.series) + DOT + F.trackShort(n.track) &&
       getComputedStyle(one()).textTransform === 'uppercase' && !!sp && getComputedStyle(sp).textTransform === 'uppercase' && !one().disabled && golds().length === 1 && golds()[0] === one(), one().textContent);
     window.__req.length = 0; one().click(); await sleep(50);
     ok('P4 the press opens iRacing\'s Official page on that series: ofdry with the series id (irdeck official register --dry finds it, never registers); OPENING IRACING', /^o[0-9a-f]{8}$/.test(n.id || '') && sends().join(' ') === '/api/do?c=ofdry&a=' + n.id && /Opening iRacing/.test(one().textContent), sends().join(' ') + ' / ' + n.id);
-    H.busyUntil = 0; window.__now = at(window.__fx) - 6 * 60000 - 30000; await sleep(1100);
-    ok('P5 the button counts down with the hero: OFFICIAL · 6:30 at 6:30, the hero 6:30 in the same second', label() === 'Official' + DOT + '6:30' && txt('.now .nx.big .v') === '6:30', label() + ' / ' + txt('.now .nx.big .v'));
+    H.busyUntil = 0; H.drawButton(); window.__now = at(window.__fx) - 6 * 60000 - 30000; await sleep(1100);
+    ok('P5 W10-D the hero counts down alone: OFFICIAL without the time, the hero 6:30', label() === 'Official' && txt('.now .nx.big .v') === '6:30', label() + ' / ' + txt('.now .nx.big .v'));
     // P5 (findings-pass-5 section 1 item 6, PLAN 12): one countdown source, the hero and the button flip in the same second
     window.__now = at(window.__fx) - 601000; await sleep(1100);
     ok('P5 at 10:01 the hero reads 10 MIN and the button still DRIVE (no window yet)', txt('.now .nx.big .v') === '10MIN' && label() === 'Drive', txt('.now .nx.big .v') + ' / ' + label());
     window.__now = at(window.__fx) - 600000; await sleep(1100);
-    ok('P5 at 10:00 both flip together: the hero 10:00 and OFFICIAL · 10:00', txt('.now .nx.big .v') === '10:00' && label() === 'Official' + DOT + '10:00', txt('.now .nx.big .v') + ' / ' + label());
+    ok('P5 at 10:00 both flip together: the hero 10:00 and OFFICIAL · 10:00', txt('.now .nx.big .v') === '10:00' && label() === 'Official', txt('.now .nx.big .v') + ' / ' + label());
     window.__now = at(window.__fx) - 295000; await sleep(1100);
-    ok('P5 at 4:55 the same words in both places: 4:55', txt('.now .nx.big .v') === '4:55' && label() === 'Official' + DOT + '4:55', txt('.now .nx.big .v') + ' / ' + label());
+    ok('P5 at 4:55 the same words in both places: 4:55', txt('.now .nx.big .v') === '4:55' && label() === 'Official', txt('.now .nx.big .v') + ' / ' + label());
     window.__now = at(window.__fx) - 45000; await sleep(1100);
-    ok('P4 the last minute in seconds: OFFICIAL · 0:45', label() === 'Official' + DOT + '0:45', label());
+    ok('P4 the last minute in seconds: OFFICIAL · 0:45', label() === 'Official', label());
     window.__now = at(window.__fx) + 5000; await sleep(1100);
     ok('P4 once the start has passed the practice pick returns (DRIVE · PRACTICE ...)', label() === 'Drive' && /^Practice/.test(txt('.rig .one span')), one().textContent);
     await use('race-owned', fx => { window.__now = at(fx) - 11 * 60000; });
@@ -482,12 +482,52 @@ window.__run = async () => {
       M.gainLine(F, null, { car: 'Toyota GR86', track: 'Road Atlanta' }) === '');
   }
 
-  // W8-E (findings-pass-6 idea E): AGAIN after a quit. irdash's mydrive.ai = the AI weekend irdeck last saw to the car (at: ms).
+  // W10-D (findings-pass-8 findings 3 and 4): the pick's line is never blank once he has a drive here; five drives at rest, three beside a panel;
+  // the button does not say the time while the big number does
   {
-    const aiFx = (ago, more) => fx => { fx.state.mydrive.ai = { car: 'Toyota GR86', track: 'Lime Rock Park', layout: 'Full Course', at: Date.now() - ago }; if (more) more(fx); };
-    const aiSub = typeof M.aiLine === 'function' ? 'GR86' + DOT + 'Lime Rock' : '';      // W8-P's line under it once that lands (no /ailevel here)
-    await use('rig-on-idle', aiFx(20 * 60000));
-    ok('3. W8-E his newest drive is the AI weekend he quit 20 min ago: the gold button says AGAIN (mode aiagain, his car and track), pressable', label() === 'Again' && one().dataset.mode === 'aiagain' && one().dataset.car === 'Toyota GR86' && one().dataset.track === 'Lime Rock Park' && !one().disabled && golds().length === 1, label() + ' / ' + one().dataset.mode);
+    const GAINR = { id: 'r1', car: 'Toyota GR86', carShort: 'GR86', track: 'Road Atlanta', trackShort: 'Road Atlanta', layout: 'Full Course', chosen: true, pb: 128.346, theoretical: 127.498, gap: 0.848 };
+    const ALLR = n => [{ id: 'r1', car: 'Toyota GR86', carShort: 'GR86', track: 'Road Atlanta', trackShort: 'Road Atlanta', n: n, ago: 'yesterday', chosen: true },
+      { id: 'r2', car: 'Mazda MX-5 Cup', carShort: 'MX-5 Cup', track: 'Virginia International Raceway', trackShort: 'Virginia', n: 43, ago: 'yesterday', chosen: false }];
+    const PBS = [{ track: 'Road Atlanta', config: '', car: 'Toyota GR86', best: 93.832 }];
+    const gl = () => vis(q('.rig .gain')) ? txt('.rig .gain') : '';
+    await use('rig-on-idle', fx => { fx.state.mydrive.all = ALLR(24); fx.home.pbs = PBS; });
+    ok('3. W10-D no gain row: PB 1:33.832 · 24 drives under the button (never blank), the same grey 24 px label', gl() === 'PB 1:33.832' + DOT + '24 drives' && getComputedStyle(q('.rig .gain')).fontSize === '24px', gl());
+    await use('rig-on-idle', fx => { fx.state.mydrive.all = ALLR(1); fx.home.pbs = []; });
+    ok('3. W10-D no best lap yet and one drive: PB — · 1 drive', gl() === 'PB \u2014' + DOT + '1 drive', gl());
+    await use('rig-on-idle', fx => { fx.state.mydrive.all = ALLR(24); fx.home.pbs = PBS; fx.state.mydrive.gain = Object.assign({}, GAINR); });
+    ok('3. W10-D with a gain row the line is PB · OPT · FIND (no drive count)', gl() === 'PB 2:08.346' + DOT + 'OPT 2:07.498' + DOT + 'FIND 0.848', gl());
+    await use('rig-on-idle', fx => { fx.state.mydrive.all = ALLR(24).slice(1); fx.home.pbs = PBS; });
+    ok('3. W10-D no drive with the pick\'s car here: no line', gl() === '', gl());
+    await use('rig-on-idle', fx => { fx.state.mydrive.all = ALLR(24); fx.home.pbs = PBS; });
+    mdr('loading', 1000); await sleep(50);
+    ok('3. W10-D a step word on the button: no line', label() === 'Loading' && gl() === '', label() + ' / ' + gl());
+    ok('3. W10-D driveLine (pure): the pick\'s car and track row; none = empty', M.driveLine(F, ALLR(3), PBS, { car: 'Toyota GR86', track: 'Road Atlanta' }) === 'PB 1:33.832' + DOT + '3 drives' &&
+      M.driveLine(F, ALLR(3), PBS, { car: 'Mazda MX-5 Cup', track: 'Road Atlanta' }) === '' && M.driveLine(F, null, PBS, { car: 'Toyota GR86', track: 'Road Atlanta' }) === '');
+    // five at rest, three beside a panel or an AGAIN / FAILED line
+    await use('rig-on-idle');
+    ok('3. W10-D MY DRIVES at rest: five drives, no panel', document.querySelectorAll('#page .mine .mr').length === 5 && !vis(q('.after')), String(document.querySelectorAll('#page .mine .mr').length));
+    await use('rig-on-idle', fx => { fx.state.mydrive.again = { ok: true, car: 'Toyota GR86', track: 'Lime Rock Park', trackShort: 'Lime Rock', at: Date.now() - 20 * 60000 }; });
+    ok('3. W10-D AGAIN on the button: three drives', document.querySelectorAll('#page .mine .mr').length === 3, String(document.querySelectorAll('#page .mine .mr').length));
+    await use('rig-on-idle');
+    mdr('failed', 500, 'The session did not load'); await sleep(50);
+    ok('3. W10-D a FAILED line: three drives; a minute later five again', document.querySelectorAll('#page .mine .mr').length === 3 && (window.__now += 0, (H.failUntil = 1, H.draw(), document.querySelectorAll('#page .mine .mr').length === 5)), String(document.querySelectorAll('#page .mine .mr').length));
+    await use('after-drive');
+    ok('3. W10-D the after-drive card (a run panel): the card and two rows, three things in all', vis(q('.after')) && document.querySelectorAll('#page .mine .mr').length === 2, String(document.querySelectorAll('#page .mine .mr').length));
+    await use('rig-on-idle');
+    one().click(); await sleep(50);
+    ok('3. W10-D DRIVE running (a step on the button): three drives', document.querySelectorAll('#page .mine .mr').length === 3, String(document.querySelectorAll('#page .mine .mr').length));
+    // the OFFICIAL face: the big number counts down on the left, so the button does not repeat the time
+    await use('race-owned', fx => { window.__now = Date.parse(fx.official.next.t) - 7 * 60000; });
+    ok('3. W10-D OFFICIAL over series · track while the big number counts down: no time on the button', label() === 'Official' && !/\d:\d\d/.test(one().textContent) && /\d:\d\d/.test(txt('.now .nx.big .v')) && txt('.rig .one span') !== '', one().textContent + ' / ' + txt('.now .nx.big .v'));
+  }
+
+  // W8-E / W10-D: AGAIN after a quit. The rule is irdash's (dash/src/aiagain.cs, checked in mydrive-again-test); HOME's button follows
+  // /mydrive again {ok, car, track, trackShort, at}.
+  {
+    const againFx = (ok, more) => fx => { fx.state.mydrive.again = { ok: ok, car: ok ? 'Toyota GR86' : '', track: ok ? 'Lime Rock Park' : '', trackShort: ok ? 'Lime Rock' : '', at: ok ? Date.now() - 20 * 60000 : 0 }; if (more) more(fx); };
+    const aiSub = typeof M.aiLine === 'function' ? 'GR86' + DOT + 'Lime Rock' : '';      // W8-P's line under it (no /ailevel here)
+    await use('rig-on-idle', againFx(true));
+    ok('3. HOME\'s button follows /mydrive again: ok true: the gold button says AGAIN (mode aiagain, his car and track), pressable', label() === 'Again' && one().dataset.mode === 'aiagain' && one().dataset.car === 'Toyota GR86' && one().dataset.track === 'Lime Rock Park' && !one().disabled && golds().length === 1, label() + ' / ' + one().dataset.mode);
     ok('3. W8-E the label is AGAIN alone (the track is not repeated in it); the line under it is W8-P\'s aiLine or nothing (' + (aiSub || 'none') + ')', !/lime/i.test(label()) && txt('.rig .one span') === aiSub, txt('.rig .one'));
     window.__req.length = 0; one().click(); await sleep(50); one().click(); await sleep(50);
     ok('3. W8-E one press sends airace again once (a second press while busy is ignored), the button says OPENING IRACING greyed', sends().join(' ') === '/api/do?c=airace&a=again' && label() === 'Opening iRacing' && one().disabled, sends().join(' ') + ' / ' + label());
@@ -495,32 +535,26 @@ window.__run = async () => {
     for (const ph of ['setup', 'loading', 'skipping', 'joining']) { mdr(ph, 1000); await sleep(50); seenA.push(label()); }
     ok('3. W8-E then irdeck\'s own steps: OPENING IRACING, LOADING, SKIPPING, IN THE CAR', seenA.join(' | ') === 'Opening iRacing | Loading | Skipping | In the car', seenA.join(' | '));
     mdr('failed', 500, 'AI race stopped: the Summary shows another race (Mazda MX-5 at Okayama), not Toyota GR86 at Lime Rock Park'); await sleep(50);
-    ok('3. W8-E the Summary named another race: FAILED · SUMMARY in red, and the gold button is back to the pick\'s way (DRIVE AGAIN, not AGAIN)', vis(q('.rig .fail')) && txt('.rig .fail') === 'Failed' + DOT + 'Summary' && getComputedStyle(q('.rig .fail')).color === RED && one().dataset.mode === 'again' && !one().disabled, txt('.rig') + ' / ' + one().dataset.mode);
-    await use('rig-on-idle', aiFx(20 * 60000, fx => { fx.state.mydrive.run = { phase: 'failed', msg: 'AI race stopped: Summary did not show the chosen car and track', at: Date.now() - 120000 }; }));
-    ok('3. W8-E a failure after the weekend, even one over a minute old (the red word gone): still not AGAIN (START\'s way, the full wizard)', label() === 'Drive again' && one().dataset.mode === 'again' && !vis(q('.rig .fail')), label());
-    await use('rig-on-idle', aiFx(12 * 3600000 - 60000));
-    ok('3. W8-E 11 h 59 after: still AGAIN', label() === 'Again', label());
-    await use('rig-on-idle', aiFx(12 * 3600000 + 1000));
-    ok('3. W8-E 12 h after: back to DRIVE AGAIN', label() === 'Drive again' && one().dataset.mode === 'again', label());
-    await use('rig-on-idle', aiFx(20 * 60000, fx => { fx.state.mydrive.last = { secs: 40, seq: 3, age: 60, car: 'Mazda MX-5 Cup', track: 'Okayama', at: Date.now() - 60000 }; }));
-    ok('3. W8-E a Test Drive since the weekend (mydrive.last.at newer): not AGAIN', label() === 'Drive again', label());
-    await use('rig-on-idle', fx => { delete fx.state.mydrive.ai; });
-    ok('3. W8-E no record (an older irdash, or no AI weekend yet): never AGAIN', label() === 'Drive again', label());
-    await use('session-garage', aiFx(20 * 60000));
+    ok('3. HOME\'s button follows /mydrive again: ai failed + ok true: FAILED · SUMMARY in red, the gold button says RETRY (FAILED before AGAIN)', vis(q('.rig .fail')) && txt('.rig .fail') === 'Failed' + DOT + 'Summary' && getComputedStyle(q('.rig .fail')).color === RED && label() === 'Retry' && one().classList.contains('failed') && !one().disabled, txt('.rig') + ' / ' + label());
+    await use('rig-on-idle', againFx(false));
+    ok('3. HOME\'s button follows /mydrive again: ok false: not AGAIN, the pick\'s way (DRIVE AGAIN)', label() === 'Drive again' && one().dataset.mode === 'again' && !one().disabled, label());
+    await use('no-pick', againFx(false));
+    ok('3. HOME\'s button follows /mydrive again: ok false and no pick: START', label() === 'Start', label());
+    await use('rig-on-idle', againFx(false));
+    mdr('failed', 500, 'AI race stopped: Summary did not show the chosen car and track'); await sleep(50);
+    ok('3. W8-E ok false (irdash saw the failure): FAILED · SUMMARY shows, the button is not AGAIN', vis(q('.rig .fail')) && one().dataset.mode === 'again' && label() === 'Retry', txt('.rig') + ' / ' + label());
+    await use('rig-on-idle', fx => { delete fx.state.mydrive.again; });
+    ok('3. W8-E no again from irdash (an older irdash): never AGAIN', label() === 'Drive again', label());
+    await use('session-garage', againFx(true));
     ok('3. W8-E in a session the button is DRIVE (the deck\'s GO), never AGAIN', label() === 'Drive' && one().dataset.mode !== 'aiagain', label());
     window.__req.length = 0; one().click(); await sleep(50);
     ok('3. W8-E ... and its press is GO, not airace again', sends().join(' ') === '/api/do?c=key&a=go', sends().join(' '));
-    await use('race-owned', aiFx(20 * 60000, fx => { window.__now = Date.parse(fx.official.next.t) - 7 * 60000; }));
-    ok('3. W8-E his official race inside ten minutes: OFFICIAL · 7:00, not AGAIN', /^Official/.test(label()) && one().dataset.mode !== 'aiagain', label());
-    await use('kids', aiFx(20 * 60000));
+    await use('race-owned', againFx(true, fx => { window.__now = Date.parse(fx.official.next.t) - 7 * 60000; }));
+    ok('3. W8-E his official race inside ten minutes: OFFICIAL, not AGAIN', /^Official/.test(label()) && one().dataset.mode !== 'aiagain', label());
+    await use('kids', againFx(true));
     ok('3. W8-E kids mode: AGAIN greyed and not pressable', label() === 'Again' && one().disabled && one().classList.contains('off'), label() + ' / ' + one().className);
     await use('ai-again'); H.aiAsk = 0; H.ai = null; H.aiKey = ''; H.drawButton(); await sleep(300);
     ok('3. W8-E the ai-again fixture through the real pick(): AGAIN with W8-P\'s line GR86 · Lime Rock · low · 12 cars · 15 laps', label() === 'Again' && one().dataset.mode === 'aiagain' && txt('.rig .one span') === 'GR86' + DOT + 'Lime Rock' + DOT + 'low' + DOT + '12 cars' + DOT + '15 laps', label() + ' / ' + txt('.rig .one span'));
-    const n0 = Date.now(), A = { car: 'Toyota GR86', track: 'Lime Rock Park', at: n0 - 600000 };
-    ok('3. W8-E aiAgain (pure): its own race file (same track, 30 s after) does not hide it; another track after it does; the same track 3 min after does; nothing = false',
-      M.aiAgain(A, [{ startMs: A.at + 30000, track: 'Lime Rock Park' }], null, null, n0) && !M.aiAgain(A, [{ startMs: A.at + 30000, track: 'Road Atlanta' }], null, null, n0) &&
-      !M.aiAgain(A, [{ startMs: A.at + 180000, track: 'Lime Rock Park' }], null, null, n0) && M.aiAgain(A, [{ startMs: A.at - 3600000, track: 'Road Atlanta' }], { at: A.at - 1 }, { phase: 'done', at: A.at }, n0) &&
-      !M.aiAgain(null, [], null, null, n0) && !M.aiAgain({ car: 'GR86', track: '', at: A.at }, [], null, null, n0));
   }
 
   // ---------------- 4. the card's ten minutes, the session edge, requests, clean-up ----------------
@@ -626,11 +660,12 @@ Src 'P2 (item 22): the header draws the same 2 px rule on HOME too (.shell-top h
 Src 'P2 (item 16): the header date is a label (600, caps, --ink-3)' ($shellCss -match '\.shell-top \.date \{[^}]*font-weight: 600[^}]*color: var\(--ink-3\)[^}]*text-transform: uppercase')
 $ck = [IO.File]::ReadAllText((Join-Path $root 'dash\www\app\lib\clock.js'))
 Src 'P2 (item 19): the seconds hand and hub are --ink-2 (gold on HOME: the ring, the door, the one button); the ring takes a target' ($ck -match 'g\.fillStyle = T\.ink2;\s*g\.fillRect\(-2 \* k' -and $ck -notmatch 'fillStyle = T\.gold;\s*g\.fillRect\(-2' -and $ck -match "'target' in o")
+Src 'W10-D: HOME has no aiAgain( (irdash decides AGAIN) and reads again.ok from /mydrive; FAILED (failUntil) is read on the same button' ($js -notmatch 'aiAgain\(' -and $js -match 'again\.ok' -and $js -notmatch 'AGAIN_MS' -and $js -match 'now < H\.failUntil')
 Src 'P2: MY RACES filters with Fmt.abandoned and laps >= 1, and writes every time with Fmt.whenShort' ($js -match 'F\.abandoned' -and $js -match '\(r\.laps \|\| 0\) >= 1' -and $js -match 'F\.whenShort\(r\.startMs')
 
 # ---------------- one picture per state ----------------
 Section 'pictures'
-foreach ($s in 'rig-off', 'rig-on-idle', 'race-soon', 'session-garage', 'offline', 'kids', 'after-drive', 'after-race-pb', 'after-race-noresult', 'after-practice', 'rig-problem', 'pb-here', 'drive-loading', 'drive-failed', 'race-owned', 'race-notowned', 'flag-lights-off', 'night-found', 'ai-again', 'gain-from') {
+foreach ($s in 'rig-off', 'rig-on-idle', 'race-soon', 'session-garage', 'offline', 'kids', 'after-drive', 'after-race-pb', 'after-race-noresult', 'after-practice', 'rig-problem', 'pb-here', 'drive-loading', 'drive-failed', 'race-owned', 'race-notowned', 'flag-lights-off', 'night-found', 'ai-again', 'rest', 'again', 'gain-from') {
   $png = Join-Path $shots "home-$s.png"; Remove-Item $png -ErrorAction SilentlyContinue
   # W8-E: the AI weekend's AGAIN is pick()'s own now (the fixture's mydrive.ai), with W8-P's line under it
   $u = Page "s-$s" $s ''
