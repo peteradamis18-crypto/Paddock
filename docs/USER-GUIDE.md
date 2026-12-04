@@ -93,7 +93,7 @@ The REVIEW key opens your last drive on the top screen and this screen on the de
 
 | Key | What it does |
 |---|---|
-| the three corners (**TURN 9A · 0.624**) | The corners where you lost the most time, with the time. A press makes that corner the one the top screen talks about. The corner it talks about is framed in gold. |
+| the three corners (TURN 9A and its time, 0.624) | The corners where you lost the most time, with the time. A press makes that corner the one the top screen talks about. The corner it talks about is framed in gold. |
 | **SHOW** (gold) | Shows that corner on the laps screen: your lap against the reference, through the corner. |
 | **WATCH** (green) | Plays your own video of that corner on the top screen. Only there when there is a video. |
 | **PREV CORNER / NEXT CORNER** | The corner before / after, without reaching for the corner keys. |
