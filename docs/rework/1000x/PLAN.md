@@ -220,3 +220,12 @@ screen; names; state on the keys the add-on owns (PAUSE, KIDS, BEST LAP CAR, SPO
 for P1); dead keys dimmed when the sim state makes them impossible; captions in the add-on screens at or above the deck.md floor;
 the startup animation at most 3.5 s with the spaced "G R E E N" cut. Pictures of every add-on screen before/after through
 tests/deck-harness.ps1. The lead runs build-deck and the add-on install when the rig is free.
+
+**J1. Journeys: every press answers, every press finishes the job** (`src/*.cs`, `dash/src/ailevel.cs`, `dash/src/keymsg.cs`,
+`docs/USER-GUIDE.md` lines the code contradicts). critique-journeys.md items except the OFFICIAL register screen (needs the rig
+and the lead; queued as A1): presses that go through irdash (AI RACE START, SHUT DOWN, SLEEP, LOCK) carry a key id so the top
+screen shows their steps and failures; RESTART says "Session restarted" at once, retries getting in once, then says `PRESS DRIVE`
+rather than "did not work"; one stronger bring-iRacing-forward step shared by every key, with irdash as the fallback, so "press
+again" is never the answer; a doubled EXIT on MORE or QUIT never lands on RIG (deckguard covers page changes); no message names a
+key that does not exist or says "Ask Claude"; TO THE RACE in a Test Drive starts the AI race with the same car and track instead
+of refusing (the pick of what DRIVE starts stays in H2's one place). Tests for each with the pretend sim; the guide corrected.
