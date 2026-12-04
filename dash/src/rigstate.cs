@@ -135,6 +135,25 @@ namespace IRDash
         public static bool StartPressed { get { if (!start) FreshIfFree(); return start; } }
         public static bool Busy { get { return SessionOn || SimRunning || StartPressed; } }
 
+        // O1: the minute after the sim closes (the session ended or the sim program went) is not looked at by Rig Doctor: 2026-12-02 20:11:21,
+        // one second after "iRacing disconnected", it read the closing sim's priority ("the process has exited") and raised a false alarm.
+        public const int AfterSimQuietSec = 60;
+        public static bool JustClosed
+        {
+            get
+            {
+                bool c, s; DateTime cs, ss; lock (gate) { c = connected; s = sim; cs = connectedSince; ss = simSince; }
+                return ClosedWithin(Now, c, cs, s, ss, AfterSimQuietSec);
+            }
+        }
+        // pure (tests\rigstate-test.ps1): a flag that went false less than `sec` ago. A since of MinValue = it never changed.
+        public static bool ClosedWithin(DateTime now, bool connectedNow, DateTime connectedSince, bool simNow, DateTime simSince, int sec)
+        {
+            if (!connectedNow && connectedSince != DateTime.MinValue && (now - connectedSince).TotalSeconds < sec) return true;
+            if (!simNow && simSince != DateTime.MinValue && (now - simSince).TotalSeconds < sec) return true;
+            return false;
+        }
+
         // one plain sentence, null = nothing is going on
         public static string BusyWhy
         {
@@ -334,7 +353,8 @@ namespace IRDash
             "/vault", "/vault/list", "/vault/open", "/vault/recorder", "/vault/thumb", "/vault/video",
             "/analysis/career", "/analysis/race", "/analysis/session",
             "/share/make", "/share/status", "/share/video",
-            "/api/review", "/api/review/traces", "/api/review/corners", "/api/review/progress" };    // W4-1: REVIEW on the phone (read only)
+            "/api/review", "/api/review/traces", "/api/review/corners", "/api/review/progress",      // W4-1: REVIEW on the phone (read only)
+            "/app/design.css", "/app/lib/format.js" };    // F2: the phone uses the top screen's palette and its one formatter (Fmt); nothing else under /app
         // which network adapters the phone listener uses: the default-route one or any with a gateway, never a VPN or virtual one
         // (a full-tunnel VPN takes the default route; Hyper-V, WSL, VMware and the like have private addresses nobody's phone is on)
         static readonly string[] VirtualWords = { "vpn", "virtual", "hyper-v", "vethernet", "wsl", "vmware", "virtualbox", "tap-", "tap adapter", "tunnel", "wireguard", "openvpn", "nordlynx", "tailscale", "zerotier", "wintun", "loopback", "bluetooth" };
@@ -353,14 +373,13 @@ namespace IRDash
         }
 
         // what a phone may still do while a session is on, taken from the phone page's own buttons (dash\www\phone\app.js KEYS that are
-        // deck keys in keys\keys.map; tests\session-guards-test.ps1 checks the lists agree): the pit, chat, volume and black-box groups and
-        // the in-car helpers of the session group. Start, quit, restart, skip and the PC keys wait.
+        // deck keys in keys\keys.map; tests\session-guards-test.ps1 checks the lists agree): the pit and chat groups and the in-car helpers of
+        // the session group. Start, quit, restart, skip and the PC keys wait. F2 (2026-12-03): the phone has only the deck's keys now; its VOL and
+        // SPOTTER keys send the SOUND commands (sndvol / sndmute, PhoneSessionCmds) like the deck's live keys, so no volume exe is on this list.
         public static readonly string[] PhoneSessionKeyList = {
-            "get-out", "tow", "spot-save", "spot-back",                                                // in the car: get out, reset, mark / back to spot
-            "fuel-finish", "pit-tires", "pit-clear", "pit-fr", "pit-ws", "seat-down", "seat-up",      // pit
-            "say-sorry", "say-thanks", "say-gg",                                                       // chat
-            "vol-down", "vol-up", "mute",                                                              // volume
-            "bb-f3", "bb-f1", "bb-f2", "bb-f4", "bb-f5", "bb-f8", "bb-f11" };                          // the sim's black boxes
+            "get-out", "tow", "spot-save", "spot-back",                                                // in the car: get out, reset, save / back to spot
+            "fuel-finish", "pit-tires", "pit-fr", "pit-clear",                                         // pit
+            "say-thanks" };                                                                            // chat
         static readonly HashSet<string> PhoneSessionKeys = new HashSet<string>(PhoneSessionKeyList, StringComparer.OrdinalIgnoreCase);
         static readonly HashSet<string> PhoneSessionCmds = new HashSet<string> { "sndmute", "sndvol", "sndpreset", "deltaon", "deltaref" };
         public static bool PhoneMayWhileSession(string c, string a)

@@ -1,4 +1,4 @@
-# laprules-test.ps1 - offline: the ONE counted rule (W0-6, dash\src\lapstore.cs) on made-up laps, the live judge on made-up frames,
+﻿# laprules-test.ps1 - offline: the ONE counted rule (W0-6, dash\src\lapstore.cs) on made-up laps, the live judge on made-up frames,
 # and the lint that no other place keeps its own lap rule, rules version or best-lap sum.
 #   1. lapstore.cs + ibtfile.cs compiled on their own with tests\lapstore-unit.cs: one case per rule (lap 0, slower clean lap, new best,
 #      incident, quicker lap iRacing did not take, one off-track record, pit, no time, short lap, no best channel), Best()

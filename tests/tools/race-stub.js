@@ -23,7 +23,7 @@
   var copy = function (x) { return JSON.parse(JSON.stringify(x)); };
 
   // one frame of the race set from the race part now pushed: o.t seconds since __run, o.move = the cars drive on (1 lap / 110 s),
-  // o.lap, o.lc, o.sessNum, o.timeRemain, o.wobble = the live delta moves (seconds), o.rate
+  // o.lap, o.lc, o.sessNum, o.timeRemain, o.wobble = the live delta moves (seconds), o.rate, o.flags = the stream's SessionFlags (card R6)
   window.__field = function (o) {
     var r = window.data.state.race || {}, t = o.t || 0, v = {}, me = 2;
     ['CarIdxClassPosition', 'CarIdxPosition', 'CarIdxF2Time', 'CarIdxLap', 'CarIdxLapDistPct', 'CarIdxOnPitRoad', 'CarIdxEstTime', 'CarIdxClass',
@@ -40,7 +40,7 @@
     });
     var lp = r.lap || {}, lap = o.lap || r.lapNum || 31;
     v.PlayerCarIdx = me; v.IsOnTrack = 1; v.OnPitRoad = v.CarIdxOnPitRoad[me]; v.Lap = lap; v.LapCompleted = o.lc != null ? o.lc : lap - 1;
-    v.SessionFlags = 0; v.SessionTime = 3753 + t; v.FuelLevel = 22.4; v.LapLastLapTime = lp.last || -1; v.LapBestLapTime = lp.best || -1;
+    v.SessionFlags = o.flags != null ? o.flags : 0; v.SessionTime = 3753 + t; v.FuelLevel = 22.4; v.LapLastLapTime = lp.last || -1; v.LapBestLapTime = lp.best || -1;
     v.LapCurrentLapTime = lp.cur == null ? -1 : lp.cur + t;
     v.LapDeltaToSessionBestLap = (lp.delta == null ? 0 : lp.delta) + (o.wobble || 0) * Math.sin(t * (o.rate || 1) * 1.3);
     v.LapDeltaToSessionBestLap_OK = lp.delta == null ? 0 : 1;

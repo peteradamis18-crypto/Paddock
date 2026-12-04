@@ -1,4 +1,4 @@
-# deck-layout-test.ps1 (W3-4): the contract test on deck\layout.json, the ONE deck layout read by build-deck.ps1, the renderer and the add-on.
+﻿# deck-layout-test.ps1 (W3-4): the contract test on deck\layout.json, the ONE deck layout read by build-deck.ps1, the renderer and the add-on.
 # OFFLINE: reads files and runs build-deck.ps1 -Preview (it writes deck\keys\, deck\preview-*.png and %TEMP%\PaddockPreview-* only).
 #   1. the file: pages QUIT / MAIN / MORE (D3: the LEAVE page is QUIT), one key per cell inside 8 x 4, labels at most 2 lines of 8 characters, a known glyph and role
 #   2. every key has a known action: a key exe in keys.map with an irdeck verb, an add-on screen in SCREENS (and in install.ps1), a page, the
@@ -48,7 +48,9 @@ Check 'the CONFIRM keys are the confirm action with what = shutdown, sleep or lo
 # D3: the live keys (VOL -, VOL +, SPOTTER) are the add-on's live action; the add-on knows each what and sends the SOUND screen's own commands. D4: DRIVE too (the race countdown; a press runs the same key exe through irdash)
 $live = @($keys | Where-Object { $_.a.plugin -eq 'live' })
 Check "the live keys ($(($live | ForEach-Object { $_.name + '=' + $_.a.what }) -join ', ')) are DRIVE (D4), VOL -, VOL + and SPOTTER on MAIN, the live action in install.ps1 and LIVE_WHAT in the add-on" ($live.Count -eq 4 -and @($live | Where-Object page -ne 'MAIN').Count -eq 0 -and ((@($live | ForEach-Object { $_.a.what }) | Sort-Object) -join ',') -eq 'drive,spotter,vol-down,vol-up' -and $acts -contains 'live' -and $plug -match "'vol-down': \{ item: 'sim', cmd: 'sndvol', arg: 'sim:-5'" -and $plug -match "'vol-up': \{ item: 'sim', cmd: 'sndvol', arg: 'sim:\+5'" -and $plug -match "spotter: \{ item: 'spotter', cmd: 'sndmute', arg: 'spotter'" -and $plug -match "drive: \{ drive: true, cmd: 'key', arg: 'smart'")
-Check 'the old VOL and SPOTTER key exes stay in keys.map for the phone (phoneOnly)' (@($L.phoneOnly | Where-Object { @('vol-down=appvol game -5', 'vol-up=appvol game +5', 'spotter-tap=spotter-tap') -contains ($_.exe + '=' + $_.args) }).Count -eq 3)
+# F2: the phone's VOL and SPOTTER keys send sndvol / sndmute like the deck, so the phone-only list is LOCK (and D4's smart)
+$phApp = [IO.File]::ReadAllText((Join-Path $root 'dash\www\phone\app.js'))
+Check 'phone-only key exes: LOCK (F2) and smart (D4: the live DRIVE key''s press runs it); the phone''s VOL and SPOTTER keys send the live keys'' commands' ((@($L.phoneOnly | ForEach-Object { $_.exe + '=' + $_.args }) -join ',') -eq 'lock=power lock,smart=smart' -and $phApp -match "\['sndvol', 'sim:-5', 'VOL −'\], \['sndvol', 'sim:\+5', 'VOL \+'\], \['sndmute', 'spotter', 'SPOTTER'\]")
 Check 'the page keys are next / previous' (@($keys | Where-Object { $_.a.page -and @('next', 'previous') -notcontains $_.a.page }).Count -eq 0)
 foreach ($p in $L.pageOrder) {
   $sig = @($keys | Where-Object page -eq $p | ForEach-Object { $a = $_.a; if ($a.exe) { 'exe:' + $a.exe } elseif ($a.screen) { 'screen:' + $a.screen } elseif ($a.plugin) { 'plugin:' + $a.plugin + ':' + $a.what } else { 'page:' + $a.page } })
@@ -132,7 +134,7 @@ Check "layout.tsv has every key of layout.json ($($tsv.Count) of $($keys.Count))
 $map = if ($m.Success) { @(Get-Content (Join-Path $dir 'keys.map')) } else { @() }
 $phoneOnly = @($L.phoneOnly | ForEach-Object { "$($_.exe)=$($_.args)" })
 $wantMap = @(@($exeKeys | ForEach-Object { "$($_.a.exe)=$($_.a.args)" }) + $phoneOnly | Select-Object -Unique)
-Check "keys.map is one line per key exe plus the $($phoneOnly.Count) the phone still offers ($($map.Count)): to-the-race and spotter-tap in, race-now / spot-up / spot-down / mute-spotter / quit-main2 out" ($map.Count -eq $wantMap.Count -and @($wantMap | Where-Object { $map -notcontains $_ }).Count -eq 0 -and ($map -contains 'to-the-race=to-the-race') -and ($map -contains 'spotter-tap=spotter-tap') -and @($map | Where-Object { $_ -match '^(race-now|spot-up|spot-down|mute-spotter|quit-main2)=' }).Count -eq 0)
+Check "keys.map is one line per key exe plus the $($phoneOnly.Count) the phone still offers ($($map.Count)): to-the-race and lock in; race-now / spot-up / spot-down / mute-spotter / quit-main2 out, and (F2) the phone's old exes (spotter-tap, vol-up, bb-f5, showcase) out" ($map.Count -eq $wantMap.Count -and @($wantMap | Where-Object { $map -notcontains $_ }).Count -eq 0 -and ($map -contains 'to-the-race=to-the-race') -and ($map -contains 'lock=power lock') -and @($map | Where-Object { $_ -match '^(race-now|spot-up|spot-down|mute-spotter|quit-main2|spotter-tap|vol-up|bb-f5|showcase)=' }).Count -eq 0)
 $pages = @($L.pageOrder)
 function Lands($p, $dirn) { $i = [array]::IndexOf($pages, $p); if ($dirn -eq 'next') { $i++ } else { $i-- }; if ($i -ge 0 -and $i -lt $pages.Count) { $pages[$i] } else { '(none)' } }
 $want = @{ 'MAIN|MORE' = 'MORE'; 'MAIN|QUIT' = 'QUIT'; 'QUIT|EXIT' = 'MAIN'; 'MORE|EXIT' = 'MAIN' }
@@ -162,7 +164,7 @@ Check 'no destructive key at exitAt on any page (no CONFIRM opener, no power / q
 $lk = $keys | Where-Object { $_.name -eq 'LOCK' }
 Check "LOCK ($(@($lk).Count) key, $($lk.page) $($lk.c),$($lk.r)) asks first: the CONFIRM screen with what = lock, never a one-press lock key on the deck" (@($lk).Count -eq 1 -and $lk.a.plugin -eq 'confirm' -and $lk.a.what -eq 'lock' -and @($exeKeys | Where-Object { $_.a.args -match '^power ' }).Count -eq 0)
 $dg = ReadText 'src\deckguard.cs'; $dashS = ReadText 'dash\src\irdash.cs'
-Check 'the add-on asks LOCK? (D3: the key''s words, YES and CANCEL); irdash arms and takes lock like sleep and starts "power lock --confirmed"' ($plug -match "lock: \{ key: \['LOCK'\], ask: 'LOCK\?', glyph: 'lock'" -and $dg -match 'IsPowerCommand\(string c\) \{ return c == "shutdown" \|\| c == "sleep" \|\| c == "lock"; \}' -and $dashS -match 'dc == "lock" \? "power lock --confirmed"')
+Check 'the add-on asks LOCK? (D3: the key''s words, YES and CANCEL); irdash arms and takes lock like sleep and starts "power lock --confirmed"' ($plug -match "lock: \{ key: \['LOCK'\], ask: 'LOCK\?', glyph: 'lock'" -and $dg -match 'IsPowerCommand\(string c\) \{ return c == "shutdown" \|\| c == "sleep" \|\| c == "lock"; \}' -and $dashS -match 'StartIrdeck\(IRDeck\.DeckGuard\.PowerArgs\(dc\)\)' -and $dg -match 'PowerArgs')   # J1: irdash builds the power command through DeckGuard.PowerArgs (with --key)
 $say = ReadText 'src\keymsg.cs'
 Check 'one word per thing: the keys say RESTART, SKIP, RACE (D3), EXIT; the top screen says "Session restarted", no "Race restarted", no sentence about QUIT TO MENU' ($rsK.name -eq 'RESTART' -and $sk.name -eq 'SKIP' -and $ttrK.name -eq 'RACE' -and $plug -match "text: 'EXIT'" -and $say -match '"Session restarted"' -and $say -notmatch 'Race restarted' -and $say -notmatch 'QUIT TO MENU is on LEAVE')
 

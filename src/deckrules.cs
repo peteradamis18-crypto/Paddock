@@ -83,6 +83,33 @@ namespace IRDeck
             return qualify && clicks == 1 && msSinceClick >= SecondNextMs;
         }
 
+        // O1: RESTART / SKIP click the sim's session bar only once it is ready. irdeck.log 2026-11-30 .. 12-03: 47 of 47 Prev clicks found
+        // no coloured button (out of the car the bar's middle button is grey: "Towing..."), so waiting for the colour alone would always
+        // run to the ceiling. Ready = the coloured button, or the bar on screen with the Prev / Next glyph lit and unchanged for 1 s.
+        // The ceiling: clean clicks landed 3.6 s after the press; the retried ones landed by 13 s after the car stopped (12-02 22:50:29 ->
+        // 22:50:42), so 10 s of waiting after the bar shows (the Esc and the slide-in come first) covers them with margin; then it clicks
+        // anyway and the up-to-3-clicks retry (J1) stays.
+        public const int BarReadyMaxMs = 10000;
+        public const int BarStableMs = 1000;
+        public const int ConfirmWaitMs = 6000;      // was 4 s: a click that did land gets 6 s for the sim's question before Prev is clicked again
+        // "click" (ready), "wait" (look again in 250 ms), "late" (the ceiling: click anyway)
+        public static string BarReady(bool coloured, bool barVisible, bool glyphLit, int stableMs, int waitedMs)
+        {
+            if (coloured) return "click";
+            if (barVisible && glyphLit && stableMs >= BarStableMs) return "click";
+            return waitedMs >= BarReadyMaxMs ? "late" : "wait";
+        }
+
+        // O1: after the session started over (RESTART) or loaded (GO from the menu), the sim's Drive button is looked for at once instead of
+        // after a fixed 2.5 s / 3 s sleep: it is pressed as soon as it has been seen on two looks in a row (a button still being drawn is not
+        // pressed), never before 1 s, and at the old wait at the latest (CmdGo then looks for it as before).
+        public const int DriveMinMs = 1000;
+        public static bool DriveReady(int sinceMs, int greenInRow, int maxMs)
+        {
+            if (sinceMs >= maxMs) return true;
+            return sinceMs >= DriveMinMs && greenInRow >= 2;
+        }
+
         // RACE NOW: keep skipping until the session is the race.
         public static bool IsRaceType(string sessionType)
         {

@@ -1,4 +1,4 @@
-# C-40 Session Review v2 (docs\TASKS.md C-40, look = docs\mockups\session-review.png). Everything offline, out of the car only (guard.ps1):
+﻿# C-40 Session Review v2 (docs\TASKS.md C-40, look = docs\mockups\session-review.png). Everything offline, out of the car only (guard.ps1):
 #   1. copies of old sessions (the vault's own copies, never Documents\iRacing, never the newest file) and a compile
 #   2. the data (dash\src\sessionreview.cs) against an independent read of the raw .ibt: lap times = iRacing's own figure to 0.001,
 #      sectors cut at the file's own split points (SplitTimeInfo), optimal, consistency, flags, reference never the lap itself

@@ -20,12 +20,13 @@ $src += @("$d\src\racelive.cs")   # 1000x R1: the race screen's board, relative,
 $src += @("$d\src\library.cs", "$d\src\youtube.cs", "$d\src\cuts.cs")   # W1: the RACES library, YouTube sign-in + upload, the trim/chapters/titles rules
 $src += @("$d\src\thumb.cs", "$d\src\highlights.cs", "$d\src\words.cs")   # W1-11: the YouTube pack (thumbnail, highlights, the model hook)
 $src += @("$d\src\commentary.cs", "$d\src\addon.cs")   # W1-6 TALK OVER IT; W1-8 the add-on installs itself (no Install click)
-$src += @("$d\src\sdkreader.cs", "$d\src\fuel.cs", "$d\src\pitloss.cs")   # W2: the SDK reader on its own, the fuel / pit-window maths, time lost in the pits
+$src += @("$d\src\sdkreader.cs", "$d\src\fuel.cs", "$d\src\pitloss.cs", "$d\src\guestlaps.cs")   # W2: the SDK reader on its own, the fuel / pit-window maths, time lost in the pits; F2: Friends laps from the lap feed
 $src += @("$d\src\nightlyrules.cs", "$d\src\nightly.cs")   # W5-4: the nightly self-check started by irdash's own clock
 $src += @("$d\src\review.cs", "$d\src\placerule.cs")   # W4-1: the Review engine behind one API (/api/review, traces, corners, progress)
 $src += @("$d\src\quietpc.cs")   # W5-2: Quiet PC (Windows Update, search and OneDrive paused while a session is on)
 $src += @("$d\src\rigapps.cs")   # G1: SimHub (+ its DF-8 flag profile), Simucube Tuner and the ButtKicker app in health and Rig Doctor
 $src += @("$d\src\timefmt.cs")   # 1000x F1: the one lap / gap / clock formatter (same rules as www\app\lib\format.js)
+$src += @("$d\src\acrules.cs")   # O1: auto-cool's interval (10 min when nobody is about or 23:00-07:00) and its hourly log line
 & $csc /nologo /target:winexe /optimize+ /platform:anycpu "/out:$tmp\irdash.exe" `
   /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Management.dll /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.Security.dll `
   @src

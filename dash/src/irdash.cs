@@ -517,6 +517,7 @@ namespace IRDash
                         // that W0-2's Gate (above, rigstate.cs) already accepted (the add-on's secret, or 1 from a local program),
                         // kids lock off, within 5 s of that arm (DeckGuard.PowerGate). irdeck then quits iRacing, sends the deck to MAIN, powers off.
                         // The old one-press key exes (c=key&a=shutdown|sleep) are refused outright.
+                        AcAuto.Poke();   // O1: a deck or page press: Peter is here, auto-cool looks every 2 min again
                         string xp; hdr.TryGetValue("X-Paddock", out xp); bool xpOk = !string.IsNullOrEmpty(xp);   // the value was checked by Gate.HeaderRefusal
                         bool here = !asPhone;   // never from the phone or the LAN
                         if (dc == "key" && (da == "shutdown" || da == "sleep")) { Log.W("api/do: key " + da + " refused (only the CONFIRM screen ends the PC)"); Send(s, 409, "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("Not done: SHUT DOWN and SLEEP ask on the deck first."), "Access-Control-Allow-Origin: *\r\n"); return; }
@@ -642,6 +643,17 @@ namespace IRDash
                         string nr = Nightly.RunNow();
                         Send(s, nr == null ? 200 : 409, "text/plain", Encoding.UTF8.GetBytes(nr == null ? "ok: the rig check is running; its line lands in tests\\nightly.txt" : nr)); return;
                     }
+                    if (method == "GET" && path == "/api/nightly/checks")
+                    {
+                        // O1: the night check's two read-only looks: the recorder (last drive recorded and joined) and the deck's start page
+                        // (the Stream Deck app running, the profile's saved page MAIN). Reads files only; changes nothing.
+                        if (!local) { Send(s, 404, "text/plain", Encoding.ASCII.GetBytes("not found")); return; }
+                        bool sdRun = false; try { Process[] sd = Process.GetProcessesByName("StreamDeck"); sdRun = sd.Length > 0; foreach (Process p in sd) p.Dispose(); } catch { }
+                        string page = IRDeck.DeckProfile.StartPage(IRDeck.DeckProfile.ProfileDir());
+                        string dv = NightlyRules.DeckVerdict(sdRun, page);
+                        string nj = "{\"recorder\":" + Recorder.NightJson() + ",\"deck\":{\"verdict\":" + Json_.S(dv) + ",\"app\":" + (sdRun ? "true" : "false") + ",\"page\":" + Json_.S(page) + "}}";
+                        Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(nj)); return;
+                    }
                     if (method == "GET" && path == "/api/nightly/deck")
                     {
                         // W5-4: the night check's Stream Deck restart (the watchdog's own: kill, page back to MAIN, start). Never while the rig is busy.
@@ -693,8 +705,8 @@ namespace IRDash
                     }
                     if (method == "GET" && path == "/api/guest/lap")
                     {
-                        string ts; double lt;
-                        if (ParseQuery(query).TryGetValue("t", out ts) && double.TryParse(ts, NumberStyles.Float, CultureInfo.InvariantCulture, out lt)) Guest.Lap(lt);
+                        // F2: irdash records the guest's laps from its own lap feed (Guest.FromFeed); a Friends frame older than F2 still sends
+                        // each lap here, and taking it would put the lap on the board twice. Answered, never recorded.
                         Send(s, 204, "text/plain", new byte[0]);
                         return;
                     }
@@ -2340,7 +2352,8 @@ namespace IRDash
                        ",\"line\":" + (Sv(st, "line") != "0" ? "true" : "false") +
                        ",\"lineKey\":" + (Get(ini, "options", "racing_line_key") != "" ? "true" : "false") +
                        ",\"coach\":" + (Sv(st, "coach") != "0" ? "true" : "false") + ",\"board\":" + (Sv(st, "board") != "0" ? "true" : "false") +
-                       ",\"drivers\":[" + string.Join(",", drivers.ToArray()) + "],\"times\":[" + string.Join(",", board.ToArray()) + "]}";
+                       ",\"drivers\":[" + string.Join(",", drivers.ToArray()) + "],\"times\":[" + string.Join(",", board.ToArray()) + "]" +
+                       ",\"lapsFeed\":true,\"lastLap\":" + lastLapJson + "}";   // F2: irdash records the laps (the frame stops sending them); the last one, kept across a frame reload
             }
         }
 
@@ -2438,6 +2451,7 @@ namespace IRDash
         // "podium" (EXIT: tonight's top three). id changes each time, so the screens notice a new one.
         static int eventId; static string eventJson = "null"; static DateTime eventAt = DateTime.MinValue;
         static DateTime friendsSince = DateTime.MinValue;
+        static string lastLapJson = "null";     // F2: the last lap put on the board {name, time, car, track} (in /guest, so a reloaded frame still has it)
 
         static void Event(string kind, string body)
         {
@@ -2453,14 +2467,28 @@ namespace IRDash
             return rows;
         }
 
-        // a clean lap by the current guest driver (sent by the dashboard page)
-        public static void Lap(double t)
+        // F2: a clean lap from irdash's own lap feed (guestlaps.cs, on the SDK reader thread). The board file is written on the pool so the
+        // reader never waits on the disk; the top screen and the deck hear at once (state part "guest"). Nothing happens unless a guest is on.
+        public static void FromFeed(double t)
+        {
+            if (Dir == null) return;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try { if (Lap(t)) { Log.W("guest: lap " + t.ToString("0.000", CultureInfo.InvariantCulture) + " recorded from the lap feed"); StateBuilder.Changed("guest"); } }
+                catch (Exception ex) { Log.W("guest lap: " + ex.Message); }
+            });
+        }
+
+        // a clean lap by the current guest driver: from the lap feed above. true = it went on the board (a guest was on).
+        // /api/guest/lap (the Friends frame's old route) no longer comes here: a frame older than F2 still calls it, and the lap is already
+        // recorded by the feed, so it would count twice.
+        public static bool Lap(double t)
         {
             lock (gate)
             {
-                if (Dir == null || t < 10 || t > 3600) return;
+                if (Dir == null || t < 10 || t > 3600) return false;
                 var ini = Ini(); var st = State();
-                if (Sv(st, "active") != "1") return;
+                if (Sv(st, "active") != "1") return false;
                 string drv = Sv(st, "driver"); if (drv == "") drv = "guest";
                 string name = DriverName(ini, drv), car = Sv(st, "car"), track = Sv(st, "track");
                 var inv = CultureInfo.InvariantCulture;
@@ -2475,10 +2503,12 @@ namespace IRDash
                 File.AppendAllText(Path.Combine(Dir, "board.tsv"), line + "\r\n");
                 string carName = Part(Get(ini, "cars", car), 0), trackName = Part(Get(ini, "tracks", track), 0);
                 string common = "\"name\":" + Json_.S(name) + ",\"time\":" + t.ToString("0.000", inv) + ",\"car\":" + Json_.S(carName) + ",\"track\":" + Json_.S(trackName);
+                lastLapJson = "{" + common + "}";
                 if (t < record)
                     Event("record", common + ",\"beat\":" + Json_.S(holder == name ? "" : holder) + ",\"by\":" + (record == double.MaxValue ? "0" : (record - t).ToString("0.000", inv)));
                 else if (t < mine && mine != double.MaxValue)
                     Event("pb", common + ",\"by\":" + (mine - t).ToString("0.000", inv));
+                return true;
             }
         }
 

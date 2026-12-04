@@ -584,6 +584,36 @@ namespace IRDash
             catch (Exception ex) { Log.W("library: tidy: " + ex.Message); }
         }
 
+        // O1 (seen live 2026-12-03 21:00): HOME's MY RACES listed "SESSION 0 LAPS · 20:37" and RACES "P12 /12 = 0x BEST –" cards for blips
+        // written before the recorder dropped them itself. At irdash start-up (on the Jobs queue, so never in a session) every finished
+        // session under 90 s with no counted lap goes to the trash (14 days to bring it back), with one log line naming how many.
+        // A session with a counted lap keeps its card, result or not; kept, saved, recovered, busy or uploading ones are never touched.
+        internal static bool IsOldBlip(RecSess s)
+        {
+            if (s.Saved || s.Saving || s.SaveWhenDone || s.PeterKept || s.Recovered) return false;
+            int counted = 0; foreach (double[] r in s.LapRows) if (r.Length > 3 && r[0] >= 1 && r[3] != 0) counted++;
+            return Recorder.IsBlip(s.Duration, counted, false, false);
+        }
+        internal static int PurgeBlips()
+        {
+            int n = 0;
+            try
+            {
+                lock (gate)
+                {
+                    foreach (RecSess s in Recorder.LibFinished())
+                    {
+                        if (Jobs.ShouldYield) break;
+                        if (!IsOldBlip(s) || !Recorder.LibInVault(s.File) || Recorder.LibBusy(s.Id).Length > 0 || Uploading(s.Id)) continue;
+                        RaceInfo moved; if (MoveToTrash(s.Id, out moved) == "") n++;
+                    }
+                }
+                if (n > 0) { Log.W("library: " + n + " blip" + (n == 1 ? "" : "s") + " (under 90 s, no counted lap) moved to the trash at start-up"); Changed(); }
+            }
+            catch (Exception ex) { Log.W("library: blips: " + ex.Message); }
+            return n;
+        }
+
         static bool Floor()
         {
             long min = (long)(Recorder.LibMinFreeGb * Gb);
@@ -1343,6 +1373,7 @@ namespace IRDash
         {
             if (tick != null) return;
             try { ResumeShares(); } catch (Exception ex) { Log.W("library: " + ex.Message); }      // W1-4: shares pressed before a restart (they wait for the session to end)
+            try { Jobs.Routine("library blips", delegate { PurgeBlips(); }); } catch (Exception ex) { Log.W("library: " + ex.Message); }   // O1: old blips to the trash, once
             tick = new Timer(delegate
             {
                 try

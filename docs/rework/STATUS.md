@@ -266,3 +266,44 @@ next dashboard reload, irdash / irdeck / the add-on 1.10.0 / the deck pages are 
 keys 96/2 ran before the guard: keys-test's two old-name checks updated for D3's QUIT and live keys). A watcher waits for sim off;
 then: the guarded set, dash\build.ps1, build-irdeck, tools\addon-update.ps1, tools\deck-refresh.ps1, live pictures. Peter's
 standing order at 20:34: never done; a finder-builder loop runs from here (two finders started 20:36: the logs, the next wave).
+
+20:45-20:55 Wave 3 started while Peter drives: the finders' lists are in polish/findings-next.md (17 issues, 11 ideas) and
+findings-logs.md (RESTART's early click, the CPU climb, the vault churn, the blips, the AC run every 2 min); cards R6 (phases,
+penalty chips, marks, strip, fixtures), S1 (shell: RESTARTING not "press HOME", banners as labels, the night check on HOME, lints
+over every screen, 72 px targets, one chip look, a contract test against the old irdash), D4 (REVIEW deck screen, RIG press fixes,
+RACES one key per race, DRIVE countdown, add-on 1.11.0), F2 (phone and Friends to the standard), O1 (operations from the logs)
+in PLAN section 8; five builders in worktrees from 20:55. Still waiting for the sim to go off to deploy wave 2.
+
+20:59-21:01 WAVE 2 DEPLOYED (Peter: "keep going, don't stop, I'm done on the sim"): dash\build.ps1 20:59:13 (irdash built and
+restarted, /health ok), build-irdeck 20:59:23 (40 of 40 key copies), add-on 1.10.0 installed and running 20:59:36, deck-refresh
+20:59:45 (QUIT 5, MAIN 31, MORE 5 keys; pages kept whole 3 of 3; "deck is whole"). Live pictures at 21:00 from the server
+(docs/rework/1000x/live-home/-review/-rig-2026-12-03-2100.png): HOME shows GREEN FLAG IN 14:17 for the 21:15 GR86 race at Road
+America and DRIVE · GR86 · Road America (the one pick works live), MY RACES with results, RIG READY 7/7; RIG with the switches,
+NIGHT CHECK 03:00 · OK, DISK and YOUTUBE rows; RACES nine cards with real thumbnails. Two live defects sent to the wave-3
+builders: REVIEW shows a named corner twice ("Left Hook · Left Hook", to S1) and the pages list blip sessions ("SESSION 0 LAPS",
+"P12 /12 = 0x BEST –", to O1). The guarded test set runs on the deployed main (started 21:00).
+
+21:00-21:25 The guarded set on the deployed main: names, timefmt, format, drivepick 27/0, units-source, deckpower 31/0, journeys
+46/0, deck-confirm 37/0, deck-layout, deck-polish 58/0, deck-screens 88/0, review-card 188/0, racelive 41/0, design-lint 85/0,
+dead-code 114/0, copy-lint-offtrack 54/0, copy-lint 11/0, race-page 252/0, map 112/0, rig 267/0, home 265/0, shell 111/0,
+request-rate 25/0, units 4/0; three stale checks fixed (deck-layout's lock path after J1, units-source's coach.js after D2,
+timefmt's allowlist of deleted files), and four test files I had written without the UTF-8 marker during the merges (their ▲
+read as mojibake: races-page 117/7) re-saved with it: races-page 124/0, timefmt 20/0. R6 merged (a297833: phases, penalty chips,
+marks, strip, eight fixtures; race-page 313/0 on its tree) and O1 merged (e912897: RESTART waits for the lit bar, blips dropped
+and trashed, the vault prune fixed, the AC auto backed off, the night check wider, no Doctor alarm after the sim closes, the CPU
+climb narrowed to the top-screen browser). S1, D4 and F2 still building.
+
+21:22 R6 and O1 deployed: dash\build.ps1 21:22:28 (health: deck ui cc overlays simhub wheel bk ok, sim off), build-irdeck
+21:22:38 (40 of 40). On main after O1: ops-o1 37/0, library 207/0, rigstate 55/0, nightly 79/0, deck-behaviour 166/0, keymsg
+90/0, journeys 46/0, deckguard 39/0, ac-test 52/1 (the live status line's wording; O1 looks); after R6: racelive 53/0, sdkreader
+50/0, race-page running. The add-on stays 1.10.0 (D4 brings 1.11.0).
+
+21:30-21:45 F2 merged (e1e8ef9: the phone and Friends on the standard, guest laps recorded by irdash; its server part deploys
+after the live suite). O1's two test fixes merged (d001ae6 ac-test's degree sign, a78a646 vault-test accepts "within the budget").
+Nine scripts without the UTF-8 marker got it (181bf91). The live-capable suite while Peter is away (12 min idle, sim off): ac
+53/0, vault 82/1 (the expectation, fixed), recorder 201/0, then deck-races, commentary, replay, keys, deck-hung, deck-render,
+deck-speed, doctor, mydrive running. O1 asked about three lap clips removed at 20:58:41: that is the recorder's own rule for
+superseded best-lap clips (not Keep, not PB, past its age limit; recorder.cs ~1205), not the vault prune and not a loss of a
+keeper; the age limit inside an hour of the session looks tight and goes to the finder list. Wave 4 carded (PLAN section 9) and
+R7 started 21:38; P2 waits for S1. The 21:00 live pictures and the 21:36 top screen (HOME with the 21:45 race's countdown and
+DRIVE · GR86 · Road America) are the proof of wave 2 on his screen.

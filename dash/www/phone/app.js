@@ -14,42 +14,30 @@ const PhoneApp = {
   lapSeg: 'sessions', driveSeg: 'keys', q: '', touchAt: 0, later: false, skelName: '', phones: null, phonesOpen: false, listY: 0, polling: false,
   db: null, wasConnected: false, dbWaitUntil: 0,
 
-  // ---------- the deck's MAIN / MORE keys: group, key name (keys\keys.map), label, small line, tone, x2 ----------
+  // ---------- the deck's MAIN / MORE keys: group, key name (keys\keys.map), label (the deck's own word, docs\GLOSSARY.md), small line, tone, x2 ----------
+  // F2: only keys the deck has (plus LOCK, which the deck asks for on its CONFIRM screen and the phone with a second press). The black-box,
+  // wipe, seat, sorry / good race, mute-PC and showcase keys went with the phone-only exes in deck\layout.json; tyres are pit service only.
   KEYS: [
-    ['car', 'rig-on', 'Rig on', '', 'go'],
-    ['car', 'smart', 'Get in', '', 'go'],
-    ['ses', 'get-out', 'Get out', ''],
-    ['ses', 'tow', 'Reset car', ''],
-    ['ses', 'spot-save', 'Mark spot', ''],      // the deck's SAVE SPOT and BACK TO SPOT keys (keys.map names; the old names were no deck keys)
-    ['ses', 'spot-back', 'Back to spot', ''],
-    ['ses', 'restart-race', 'Restart', '', 'stop', 1],
-    ['ses', 'skip-session', 'Skip', '', 'stop', 1],
-    ['ses', 'quit-main', 'Quit', '', 'stop', 1],
-    ['pit', 'fuel-finish', 'Fuel', 'to finish'],
-    ['pit', 'pit-tires', 'Tires', ''],
-    ['pit', 'pit-clear', 'Clear', ''],
-    ['pit', 'pit-fr', 'Repair', ''],
-    ['pit', 'pit-ws', 'Wipe', ''],
-    ['pit', 'seat-down', 'Seat down', ''],
-    ['pit', 'seat-up', 'Seat up', ''],
-    ['talk', 'say-sorry', 'Sorry', ''],
-    ['talk', 'say-thanks', 'Thanks', ''],
-    ['talk', 'say-gg', 'Good race', ''],
-    ['vol', 'vol-down', 'Game −', ''],
-    ['vol', 'vol-up', 'Game +', ''],
-    ['vol', 'mute', 'Mute PC', ''],
-    ['box', 'bb-f3', 'Relative', 'F3'],
-    ['box', 'bb-f1', 'Timing', 'F1'],
-    ['box', 'bb-f2', 'Standings', 'F2'],
-    ['box', 'bb-f4', 'Fuel', 'F4'],
-    ['box', 'bb-f5', 'Tires', 'F5'],
-    ['box', 'bb-f8', 'In-car', 'F8'],
-    ['box', 'bb-f11', 'Weather', 'F11'],
-    ['pc', 'showcase', 'Showcase', ''],
-    ['pc', 'lock', 'Lock PC', '', 'stop', 1]
+    ['car', 'rig-on', 'HOME', '', 'go'],
+    ['car', 'smart', 'DRIVE', '', 'go'],
+    ['ses', 'get-out', 'GET OUT', ''],
+    ['ses', 'tow', 'RESET CAR', ''],
+    ['ses', 'spot-save', 'SAVE SPOT', ''],      // the deck's SAVE SPOT and BACK TO SPOT keys (keys.map names)
+    ['ses', 'spot-back', 'BACK TO SPOT', ''],
+    ['ses', 'restart-race', 'RESTART', '', 'stop', 1],
+    ['ses', 'skip-session', 'SKIP', '', 'stop', 1],
+    ['ses', 'quit-main', 'QUIT TO MENU', '', 'stop', 1],
+    ['pit', 'fuel-finish', 'FUEL TO FINISH', ''],
+    ['pit', 'pit-tires', 'TIRES', ''],
+    ['pit', 'pit-fr', 'FAST REPAIR', ''],
+    ['pit', 'pit-clear', 'CLEAR PIT', ''],
+    ['talk', 'say-thanks', 'THANKS', ''],
+    ['pc', 'lock', 'LOCK', '', 'stop', 1]
   ],
-  GROUPS: { car: 'Start', ses: 'Session', pit: 'Pit', talk: 'Race chat', vol: 'Volume', box: 'Black box', pc: 'PC' },
-  GROUP_ORDER: ['car', 'ses', 'pit', 'talk', 'vol', 'box', 'pc'],
+  // the deck's live VOL −, VOL + and SPOTTER keys (D3): the SOUND screen's own commands, not key exes
+  VOL: [['sndvol', 'sim:-5', 'VOL −'], ['sndvol', 'sim:+5', 'VOL +'], ['sndmute', 'spotter', 'SPOTTER']],
+  GROUPS: { car: 'Start', ses: 'Session', pit: 'Pit', talk: 'Chat', vol: 'Sound', pc: 'PC' },
+  GROUP_ORDER: ['car', 'ses', 'pit', 'talk', 'vol', 'pc'],
   // the REPLAY deck screen (replay.cs), six keys a row of two lines; dim while he drives, as the deck does
   REPLAY: [
     ['Play', [['rpplay', 'Play / pause'], ['rpback10', '−10 s'], ['rprew', 'Rewind'], ['rpfast', 'Forward'], ['rpslow', 'Slow motion'], ['rplive', 'Live']]],
@@ -129,10 +117,10 @@ const PhoneApp = {
       const ac = typeof AbortController === 'undefined' ? null : new AbortController(), tm = ac ? setTimeout(() => ac.abort(), 10000) : 0;
       let r; try { r = await fetch(u, ac ? { cache: 'no-store', signal: ac.signal } : { cache: 'no-store' }); } finally { if (tm) clearTimeout(tm); }
       const j = await r.json();
-      if (!r.ok || !j.ok) { this.pairErr = j.why || 'Wrong code'; this.paired = 'need'; this.skelName = ''; this.render(); return false; }
-      this.forget(); this.devId = j.id; this.paired = true; this.skelName = ''; this.toast('Paired');
+      if (!r.ok || !j.ok) { this.pairErr = j.why || 'WRONG CODE'; this.paired = 'need'; this.skelName = ''; this.render(); return false; }
+      this.forget(); this.devId = j.id; this.paired = true; this.skelName = ''; this.toast('PAIRED');
       this.render(); this.poll(); return true;
-    } catch (e) { this.pairErr = 'PC not reachable. Join the home Wi-Fi.'; this.paired = 'need'; this.skelName = ''; this.render(); return false; }
+    } catch (e) { this.pairErr = 'PC NOT FOUND · HOME WI-FI'; this.paired = 'need'; this.skelName = ''; this.render(); return false; }
   },
 
   // ---------- the 2 s heartbeat ----------
@@ -167,10 +155,10 @@ const PhoneApp = {
     const s = this.st, a = this.apps(), el = document.getElementById('strip');
     const c = (cls, t) => '<div class="c ' + cls + '"><i></i>' + t + '</div>';
     let h;
-    if (!s) h = this.lost ? c('bad', 'PC not found') : c('', 'Connecting');
-    else h = c(a.ui === 'ok' ? 'ok' : 'warn', a.ui === 'ok' ? 'Rig ready' : 'Rig off') +
-      c(a.sim === 'live' ? 'ok' : a.sim === 'stuck' ? 'bad' : '', a.sim === 'live' ? 'Sim live' : a.sim === 'stuck' ? 'Sim stuck' : 'Sim off') +
-      c(s.onTrack ? 'gold' : s.connected ? 'ok' : '', s.onTrack ? 'In car' : s.replay ? 'Replay' : s.connected ? 'Session' : 'No session');
+    if (!s) h = this.lost ? c('bad', 'PC NOT FOUND') : c('', 'CONNECTING');
+    else h = c(a.ui === 'ok' ? 'ok' : 'warn', a.ui === 'ok' ? 'RIG READY' : 'RIG OFF') +
+      c(a.sim === 'live' ? 'ok' : a.sim === 'stuck' ? 'bad' : '', a.sim === 'live' ? 'SIM ON' : a.sim === 'stuck' ? 'SIM STUCK' : 'SIM OFF') +
+      c(s.onTrack ? 'gold' : s.connected ? 'ok' : '', s.onTrack ? 'IN CAR' : s.replay ? 'REPLAY' : s.connected ? 'SESSION' : 'NO SESSION');
     if (el._h !== h) { el._h = h; el.innerHTML = h; }
   },
 
@@ -182,10 +170,10 @@ const PhoneApp = {
     if (this.dry) return true;
     try {
       const r = await this.api(url);
-      if (!r.ok) { this.flash(el, false); this.toast(this.st && this.st.onTrack ? 'Not while driving' : 'Not now', true); }
+      if (!r.ok) { this.flash(el, false); this.toast(this.st && this.st.onTrack ? 'NOT WHILE DRIVING' : 'NOT NOW', true); }
       this.after(c);
       return r.ok;
-    } catch (e) { if (e.message !== 'pair') { this.flash(el, false); this.toast('PC not reachable', true); } return false; }
+    } catch (e) { if (e.message !== 'pair') { this.flash(el, false); this.toast('PC NOT FOUND', true); } return false; }
   },
   // right after a press: the press shows at once (before the PC answers); a refusal flashes red
   flash(el, ok) { if (!el) return; el.classList.add(ok ? 'fl-ok' : 'fl-no'); setTimeout(() => el.classList.remove('fl-ok', 'fl-no'), 500); },
@@ -200,7 +188,7 @@ const PhoneApp = {
   // the deck's x2: the first press arms it (irdeck beeps twice), the second within 3 s does it. Same two presses here.
   arm(b) {
     const lab = b.querySelector('.arm') || b.querySelector('b'); if (!lab) return;
-    b.classList.add('again'); b._old = lab.textContent; lab.textContent = 'Again?';
+    b.classList.add('again'); b._old = lab.textContent; lab.textContent = 'AGAIN';
     clearTimeout(b._t); b._t = setTimeout(() => this.disarm(b), 3000);
   },
   disarm(b) { clearTimeout(b._t); if (!b.classList.contains('again')) return; b.classList.remove('again'); const lab = b.querySelector('.arm') || b.querySelector('b'); if (lab && b._old != null) lab.textContent = b._old; },
@@ -231,7 +219,7 @@ const PhoneApp = {
       if (prev && t - prev < 750) return;
       if (!prev || t - prev > 3000) { this.again[k] = t; this.arm(b); return; }
       this.again[k] = 0; this.disarm(b);
-      this.json('/phone/revoke?id=' + encodeURIComponent(d.forget)).then(() => { this.toast('Forgotten'); this.loadPhones(); });
+      this.json('/phone/revoke?id=' + encodeURIComponent(d.forget)).then(() => { this.toast('FORGOTTEN'); this.loadPhones(); });
       return;
     }
     if (d.find) { const inp = document.getElementById('findText'); const v = (inp && inp.value || '').trim(); if (v) this.send(d.find, v, b); return; }
@@ -307,9 +295,9 @@ const PhoneApp = {
   },
 
   pairHtml() {
-    return '<div class="pair"><img class="q" src="icon.png" alt=""><h1>Pair this phone</h1><p>Scan the top screen code with Camera, or type the 6 digits.</p>' +
+    return '<div class="pair"><img class="q" src="icon.png" alt=""><h1>Pair phone</h1><p>Code · top screen · RIG</p>' +
       '<input id="pairCode" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="000000" autocomplete="one-time-code" aria-label="Pairing code">' +
-      '<button type="button" class="go" data-pair-go="1" data-local="1">Pair</button>' + (this.pairErr ? '<div class="err">' + this.esc(this.pairErr) + '</div>' : '') + '</div>';
+      '<button type="button" class="go" data-pair-go="1" data-local="1">PAIR</button>' + (this.pairErr ? '<div class="err">' + this.esc(this.pairErr) + '</div>' : '') + '</div>';
   },
 
   // ---------- HOME: what the rig is doing, and the one button that fits the moment (the same choice the top screen makes) ----------
@@ -318,34 +306,34 @@ const PhoneApp = {
     const s = this.st, apps = this.apps();
     this.skel('home', '<div id="hBody"></div>');
     if (!s) {
-      this.part('hBody', this.lost ? '<div class="card"><span class="lbl">PC</span><b class="big2">Not found</b><div class="sub">Join the home Wi-Fi</div></div>' : this.skeleton([150, 120]));
+      this.part('hBody', this.lost ? '<div class="card"><span class="lbl">PC</span><b class="big2">NOT FOUND</b><div class="sub">HOME WI-FI</div></div>' : this.skeleton([150, 120]));
       this.setDock(''); return;
     }
     const inCar = !!s.onTrack, sess = !!s.connected, e = x => this.esc(x);
     let act;
-    if (inCar) act = ['tow', 'Reset car'];
-    else if (sess) act = ['smart', 'Get in'];
-    else if (apps.ui && apps.ui !== 'ok') act = ['rig-on', 'Rig on'];
-    else act = ['smart', 'Get in'];   // the deck's DRIVE key sends smart; test-drive left keys.map
+    if (inCar) act = ['tow', 'RESET CAR'];
+    else if (sess) act = ['smart', 'DRIVE'];
+    else if (apps.ui && apps.ui !== 'ok') act = ['rig-on', 'HOME'];
+    else act = ['smart', 'DRIVE'];   // the deck's DRIVE key sends smart; test-drive left keys.map
     const busy = Date.now() < this.busyUntil;
     let h = '';
     if (sess) {
-      h += '<div class="card"><span class="lbl">' + (inCar ? 'In car' : s.replay ? 'Replay' : 'Session') + '</span><b class="big2">' + e(s.track || 'iRacing') + '</b>' +
-        '<div class="sub">' + [s.car, s.session, s.pits ? 'Pits' : '', s.towWait ? 'Reset waiting' : ''].filter(Boolean).map(e).join(' · ') + '</div>' +
-        '<div class="stats"><div><b>' + (s.pos || '–') + '</b><span>Class pos</span></div><div><b>' + (s.lap || '–') + '</b><span>Lap</span></div><div><b>' + (s.inc == null ? '–' : s.inc) + '</b><span>Incidents</span></div><div><b>' + (s.best > 0 ? this.lap(s.best) : '–') + '</b><span>Best</span></div></div></div>';
+      h += '<div class="card"><span class="lbl">' + (inCar ? 'In car' : s.replay ? 'Replay' : 'Session') + '</span><b class="big2">' + e(this.track(s.track) || 'iRacing') + '</b>' +
+        '<div class="sub">' + [this.car(s.car), s.session, s.pits ? 'PIT' : '', s.towWait ? 'RESET WAITING' : ''].filter(Boolean).map(e).join(' · ') + '</div>' +
+        '<div class="stats"><div><b>' + (s.pos > 0 ? 'P' + s.pos : this.none()) + '</b><span>Class</span></div><div><b>' + (s.lap > 0 ? s.lap : this.none()) + '</b><span>Lap</span></div><div><b>' + this.inc(s.inc) + '</b><span>Inc</span></div><div><b>' + this.lap(s.best) + '</b><span>Best</span></div></div></div>';
     }
     if (inCar) {
-      h += '<h2>Pit</h2><div class="grid three">' + this.keyTiles(['fuel-finish', 'pit-tires', 'pit-clear']) + '</div>';
+      h += '<h2>Pit</h2><div class="grid">' + this.keyTiles(['fuel-finish', 'pit-tires', 'pit-fr', 'pit-clear']) + '</div>';
       h += '<h2>Session</h2><div class="grid">' + this.keyTiles(['get-out']) + '</div>';
     }
     h += '<div class="card" style="margin-top:' + (inCar ? 24 : 0) + 'px"><span class="lbl">Rig</span><div class="sys">' + (s.health && s.health.apps || []).map(a => '<div class="' + e(a.state) + '"><i></i><b>' + e(a.name) + '</b><em>' + ({ ok: 'On', live: 'Live', off: 'Off', down: 'Down', stuck: 'Stuck' }[a.state] || e(a.state)) + '</em></div>').join('') + '</div></div>';
     const last = !inCar && this.sessions && this.sessions.filter(x => x.laps > 0)[0];
-    if (last) h += '<h2>Last session</h2><button type="button" class="row' + (last.pb ? ' pb' : '') + '" data-pick="' + e(last.file) + '" data-local="1"><div><b>' + e(last.track) + '</b><span>' + e(last.car) + ' · ' + e(last.type) + ' · ' + this.when(last.ts) + '</span></div><em>' + (last.best ? this.lap(last.best) : '') + '</em></button>';
+    if (last) h += '<h2>Last session</h2><button type="button" class="row' + (last.pb ? ' pb' : '') + '" data-pick="' + e(last.file) + '" data-local="1"><div><b>' + e(this.track(last.track)) + '</b><span>' + e(this.car(last.car)) + ' · ' + e(this.kind(last.type)) + ' · ' + e(this.when(last.ts)) + '</span></div><em>' + (last.best ? this.lap(last.best) : '') + '</em></button>';
     const n = s.phone && s.phone.paired != null ? s.phone.paired : '';
     h += '<h2>Phones</h2><button type="button" class="row" data-phones="1" data-local="1"><div><b>Paired phones</b></div><em>' + (this.phonesOpen ? 'Hide' : n) + '</em></button>';
     if (this.phonesOpen) h += '<div class="list" style="margin-top:8px">' + (this.phones ? this.phones.map(x => '<button type="button" class="row" data-forget="' + e(x.id) + '" data-local="1"><div><b>' + e(x.name) + '</b><span>' + e(x.since) + ' · ' + e(String(x.seen).replace(/^\w+ now$/, 'now')) + '</span></div><em class="arm">Forget</em></button>').join('') : this.skeleton([64])) + '</div>';
     this.part('hBody', h);
-    this.setDock(this.big('key', act[0], busy ? 'Starting' : act[1], { cls: busy ? 'busy' : '', busy: !inCar, next: !busy }));
+    this.setDock(this.big('key', act[0], busy ? 'STARTING' : act[1], { cls: busy ? 'busy' : '', busy: !inCar, next: !busy }));
   },
   async togglePhones() { this.phonesOpen = !this.phonesOpen; if (this.phonesOpen) { this.phones = null; this.renderHome(); await this.loadPhones(); } else this.renderHome(); },
   async loadPhones() { try { const d = await this.json('/phone/devices'); this.phones = d.devices || []; } catch (e) { this.phones = []; } if (this.page === 'home') this.renderHome(); },
@@ -356,8 +344,9 @@ const PhoneApp = {
     if (!k) return '';
     return '<button type="button" class="tile' + (k[4] ? ' ' + k[4] : '') + '" data-c="key" data-a="' + k[1] + '"' + (k[5] ? ' data-x2="1"' : '') + '><b>' + k[2] + '</b>' + (k[3] ? '<span>' + k[3] + '</span>' : '') + (k[5] ? '<i class="x">×2</i>' : '') + '</button>';
   },
+  volTiles() { return this.VOL.map(v => '<button type="button" class="tile" data-c="' + v[0] + '" data-a="' + v[1] + '"><b>' + v[2] + '</b></button>').join(''); },
 
-  // ---------- DRIVE: the whole deck, grouped like the deck. What cannot be done now is not there (or dim, like the deck). ----------
+  // ---------- DECK (page name 'drive'): the whole deck, grouped like the deck. What cannot be done now is not there (or dim, like the deck). ----------
   async loadDeck() {
     try { this.ov = await this.json('/overlays'); } catch (e) { }
     try { this.rp = await this.json('/replay'); } catch (e) { }
@@ -382,18 +371,18 @@ const PhoneApp = {
     let h = '';
     for (const g of this.GROUP_ORDER) {
       if (onTrack && (g === 'car' || g === 'pc')) continue;
-      h += '<h2>' + this.GROUPS[g] + '</h2><div class="grid' + (g === 'vol' ? ' three' : '') + '">' + this.KEYS.filter(k => k[0] === g).map(k => this.tile(k)).join('') + '</div>';
+      h += '<h2>' + this.GROUPS[g] + '</h2><div class="grid">' + (g === 'vol' ? this.volTiles() : this.KEYS.filter(k => k[0] === g).map(k => this.tile(k)).join('')) + '</div>';
     }
     return h;
   },
   replayHtml(onTrack) {
     const r = this.rp;
     if (!r) return this.skeleton([64, 64, 64, 64]);
-    if (!r.ready) return '<div class="empty">Replay not available</div>';
+    if (!r.ready) return '<div class="empty">No replay</div>';
     const dim = !!(r.driving || onTrack);
-    let h = dim ? '<div class="card"><b class="big2">Get out of the car first</b></div>' : '';
+    let h = dim ? '<div class="card"><span class="lbl">Replay</span><b class="big2">IN CAR</b></div>' : '';
     this.REPLAY.forEach((grp, i) => {
-      h += '<h2>' + grp[0] + (i === 0 && !dim && r.mode ? ' <small>' + this.esc(r.mode) + '</small>' : '') + '</h2><div class="grid three">' +
+      h += '<h2>' + grp[0] + (i === 0 && !dim && r.mode ? ' <small>' + this.esc(r.mode) + '</small>' : '') + '</h2><div class="grid">' +
         grp[1].map(x => '<button type="button" class="tile mid' + (dim ? ' dim' : '') + '" data-c="' + x[0] + '"' + (dim ? ' disabled' : '') + '><b>' + x[1] + '</b></button>').join('') + '</div>';
     });
     return h;
@@ -401,9 +390,9 @@ const PhoneApp = {
   overlaysHtml() {
     const o = this.ov;
     if (!o) return this.skeleton([64, 64, 64, 64]);
-    if (!o.widgets) return '<div class="empty">Overlays not available</div>';
+    if (!o.widgets) return '<div class="empty">No overlays</div>';
     const on = x => x ? 'On' : 'Off';
-    let h = '<h2>Preset</h2><div class="grid three">' + this.PRESETS.map(p => '<button type="button" class="tile mid' + (o.preset === p ? ' on' : '') + '" data-c="ovpreset" data-a="' + p + '"><b>' + p + '</b></button>').join('') + '</div>';
+    let h = '<h2>Preset</h2><div class="grid">' + this.PRESETS.map(p => '<button type="button" class="tile mid' + (o.preset === p ? ' on' : '') + '" data-c="ovpreset" data-a="' + p + '"><b>' + p + '</b></button>').join('') + '</div>';
     h += '<h2>Widgets</h2><div class="grid">' + o.widgets.map(w => '<button type="button" class="tile' + (w.on ? ' on' : '') + '" data-c="ovtoggle" data-a="' + this.esc(w.id) + '"><b>' + this.esc(w.name) + '</b><span>' + on(w.on) + '</span></button>').join('') +
       '<button type="button" class="tile' + (o.delta && o.delta.on ? ' on' : '') + '" data-c="deltaon"><b>Delta bar</b><span>' + on(o.delta && o.delta.on) + '</span></button>' +
       '<button type="button" class="tile" data-c="deltaref"><b>VS</b><span>' + this.esc(o.delta && o.delta.ref ? o.delta.ref : 'Next') + '</span></button></div>';
@@ -418,12 +407,12 @@ const PhoneApp = {
   soundHtml() {
     const s = this.snd;
     if (!s) return this.skeleton([64, 110, 110, 110, 110]);
-    if (!s.ok) return '<div class="empty">Sound not available</div>';
+    if (!s.ok) return '<div class="empty">No sound</div>';
     let h = '<h2>Presets</h2><div class="grid three">' + this.SND_PRESETS.map(p => '<button type="button" class="tile mid' + (s.preset === p[0] ? ' on' : '') + '" data-c="sndpreset" data-a="' + p[0] + '"><b>' + p[1] + '</b></button>').join('') + '</div>';
     h += '<h2>Levels</h2>';
     for (const it of s.items || []) {
       const live = it.live !== false, nm = this.esc(it.name), off = live ? '' : ' disabled';
-      h += '<div class="snd' + (it.mute ? ' muted' : '') + '"><div class="nm"><b>' + nm + '</b><span>' + (live ? (it.mute ? 'Muted' : it.vol + ' %') : 'Not playing') + '</span></div>' +
+      h += '<div class="snd' + (it.mute ? ' muted' : '') + '"><div class="nm"><b>' + nm + '</b><span>' + (live ? (it.mute ? 'Muted' : it.vol + ' %') : 'Idle') + '</span></div>' +
         '<div class="ctl"><button type="button" data-c="sndvol" data-a="' + it.id + ':-10" aria-label="' + nm + ' down"' + off + '>−</button><div class="bar"><i style="width:' + (live ? it.vol : 0) + '%"></i></div>' +
         '<button type="button" data-c="sndvol" data-a="' + it.id + ':+10" aria-label="' + nm + ' up"' + off + '>+</button>' +
         '<button type="button" class="m' + (it.mute ? ' on' : '') + '" data-c="sndmute" data-a="' + it.id + '"' + off + '>Mute</button></div></div>';
@@ -442,10 +431,10 @@ const PhoneApp = {
       '<input id="findText" class="field" type="text" maxlength="24" placeholder="Car or track" autocapitalize="characters" autocomplete="off" autocorrect="off" enterkeyhint="search" aria-label="Search" value="' + this.esc(this.q) + '">' +
       '<div id="uFound"></div><div id="uLists"></div>');
     const c = d.choice || {}, e = x => this.esc(x);
-    let h = '<div class="card"><span class="lbl">' + (d.phase ? e(d.phase) : 'Drive') + '</span>';
+    let h = '<div class="card"><span class="lbl">' + (d.phase ? e(d.phase) : 'AI race') + '</span>';
     if (d.msg) h += '<b class="big2">' + e(d.msg) + '</b>';
     else if (c.has) h += '<b class="big2">' + e(c.car) + '</b><div class="sub">' + e(c.track) + (c.layout ? ' · ' + e(c.layout) : '') + '</div>';
-    else h += '<b class="big2">Pick a drive</b>';
+    else h += '<b class="big2">NO DRIVE</b>';
     if (d.busy) h += '<div class="sub">' + e(d.busy) + '</div>';
     this.part('uChoice', h + '</div>');
     this.part('uOpts', '<div class="opts"><button type="button" class="tile' + (c.damage === 'off' ? '' : ' on') + '" data-c="mddamage"><b>Damage</b><span>' + (c.damage === 'off' ? 'Off' : 'On') + '</span></button>' +
@@ -458,9 +447,9 @@ const PhoneApp = {
       searchNow.focus();
       if (searchPos != null) searchNow.setSelectionRange(searchPos, searchPos);
     }
-    this.setDock(d.driving ? this.big('mdgetout', '', 'Get out', { cls: 'two', next: false }) + this.big('mdtow', '', 'Reset car', { cls: 'two', next: false })
-      : d.busy ? this.big('mdcancel', '', 'Cancel', { cls: 'stop', next: false })
-      : this.big('mdstart', '', 'Start', { off: !this.hasStartableChoice() }));
+    this.setDock(d.driving ? this.big('mdgetout', '', 'GET OUT', { cls: 'two', next: false }) + this.big('mdtow', '', 'RESET CAR', { cls: 'two', next: false })
+      : d.busy ? this.big('mdcancel', '', 'CANCEL', { cls: 'stop', next: false })
+      : this.big('mdstart', '', 'START', { off: !this.hasStartableChoice() }));
   },
 
   // the drives /mydrive offers to start (every one carries a car AND a track, so a picked row can always reach START): all, newest first, then recent, then favourites
@@ -525,7 +514,7 @@ const PhoneApp = {
         const t = e(r.carShort || r.car) + ' · ' + e(r.trackShort || r.track), full = e(r.car) + ' · ' + e(r.track);
         return '<button type="button" class="row hit' + (r.chosen ? ' sel' : '') + '" data-c="mdpick" data-a="' + e(r.id) + '"><div><b>' + t + '</b>' + (full !== t ? '<span>' + full + '</span>' : '') + '</div><em>Pick</em></button>';
       }).join('') + '</div>';
-    } else h = '<div class="nomatch">No drive matches</div>';
+    } else h = '<div class="nomatch">No match</div>';
     this.part('uFound', h);
     if (rows.length === 1 && rows[0].id !== this.autoId && !rows[0].chosen) {
       this.autoId = rows[0].id;
@@ -548,7 +537,9 @@ const PhoneApp = {
     let l = '';
     if (favs.length) l += '<h2>Favourites</h2><div class="list">' + rows(favs) + '</div>';
     if (recent.length) l += '<h2>Recent</h2><div class="list">' + rows(recent) + '</div>';
-    if (d.gain && d.gain.pb) l += '<h2>Most to gain</h2><div class="card"><b class="big2">' + e(d.gain.carShort) + ' · ' + e(d.gain.trackShort) + '</b><div class="sub num">PB ' + this.lap(d.gain.pb) + ' · best sectors ' + this.lap(d.gain.theoretical) + ' · ' + d.gain.gap.toFixed(3) + ' s to find</div></div>';
+    // the drive with the most time left in it: PB, the best sectors joined (OPTIMAL) and what lies between, as stat pairs (no sentence)
+    if (d.gain && d.gain.pb) l += '<h2>Most to gain</h2><div class="card"><b class="big2">' + e(d.gain.carShort) + ' · ' + e(d.gain.trackShort) + '</b>' +
+      '<div class="stats"><div><b>' + this.lap(d.gain.pb) + '</b><span>PB</span></div><div><b>' + this.lap(d.gain.theoretical) + '</b><span>Optimal</span></div><div><b>' + this.secs(d.gain.gap) + '</b><span>To find</span></div></div></div>';
     this.part('uLists', l);
   },
 
@@ -601,20 +592,18 @@ const PhoneApp = {
   debriefHtml() {
     const d = this.db; if (!d) return '';
     // never a blank page: say what happened (this used to return '' and leave only a Back button)
-    if (d.failed) return '<div class="empty">The last session is not ready yet. Go back and try again in a minute.</div>';
+    if (d.failed) return '<div class="empty">Not ready</div>';
     if (d.loading || !d.data) return this.skeleton([120, 260, 200]);
     const j = d.data, m = j.meta || {}, e = x => this.esc(x);
-    let h = '<div class="card"><span class="lbl">' + e(String(m.type || 'Session').toUpperCase()) + '</span><b class="big2">' + e(m.trackName || m.track || '') + (m.config ? ' \u00b7 ' + e(m.config) : '') + '</b><div class="sub">' + e(this.when(m.startMs)) + '</div></div>';
-    const sgn = (x, dd) => { const s = Math.abs(x).toFixed(dd == null ? 0 : dd); return (parseFloat(s) === 0 ? '' : x > 0 ? '+' : '\u2212') + s; };
+    let h = '<div class="card"><span class="lbl">' + e(this.kind(m.type)) + '</span><b class="big2">' + e(m.trackName || m.track || '') + (m.config ? ' \u00b7 ' + e(m.config) : '') + '</b><div class="sub">' + e(this.when(m.startMs)) + '</div></div>';
     if (j.race && j.result) {
       const r = j.result, rows = [];
-      if (r.finishPosition > 0) rows.push(['Finish', 'P' + r.finishPosition + (r.startPosition > 0 ? ' from P' + r.startPosition : '')]);
+      // the one result line (PLAN 7 decision 12): P8 /12 \u25b24 3x iR +18, drawn from Fmt.result's parts
+      if (r.finishPosition > 0) h += '<div class="card"><span class="lbl">Result</span>' + this.resultHtml({ finish: r.finishPosition, field: r.fieldSize || r.field, start: r.startPosition, inc: r.incidents, ir: r.iratingChange }) + '</div>';
       if (r.classPosition > 0) rows.push(['Class', 'P' + r.classPosition]);
-      if (typeof r.iratingChange === 'number') rows.push(['iRating', sgn(r.iratingChange, 0)]);
-      if (typeof r.gapToWinner === 'number') rows.push(['Gap to winner', r.gapToWinner.toFixed(1) + ' s']);
-      if (typeof r.incidents === 'number') rows.push(['Incidents', r.incidents + 'x']);
-      if (typeof r.cleanLaps === 'number') rows.push(['Clean laps', r.cleanLaps + ' / ' + r.totalLaps]);
-      if (rows.length) h += '<div class="card"><span class="lbl">Result</span><div class="list" style="margin-top:6px">' + rows.map(x => this.dbRow(x[0], x[1])).join('') + '</div></div>';
+      if (typeof r.gapToWinner === 'number') rows.push(['Gap to P1', this.gap(r.gapToWinner)]);
+      if (typeof r.cleanLaps === 'number') rows.push(['Clean laps', r.cleanLaps + ' /' + r.totalLaps]);
+      if (rows.length) h += '<div class="card"><span class="lbl">Race</span><div class="list" style="margin-top:6px">' + rows.map(x => this.dbRow(x[0], x[1])).join('') + '</div></div>';
       const positions = (j.positionByLap || []).filter(x => x && x.lap > 0 && x.position > 0);
       if (positions.length) h += '<div class="card"><span class="lbl">Position by lap</span><div class="list" style="margin-top:6px">' + positions.map(x => this.dbRow('Lap ' + x.lap, 'P' + x.position)).join('') + '</div></div>';
     } else if (j.practice) {
@@ -637,7 +626,8 @@ const PhoneApp = {
       if (rows.length) h += '<div class="card"><span class="lbl">Pace vs field</span><div class="list" style="margin-top:6px">' + rows.map(x => this.dbRow(x[0], x[1])).join('') + '</div></div>';
     }
     const cs = j.corners || [];
-    if (cs.length) h += '<div class="card"><span class="lbl">Where the time went</span><div class="list" style="margin-top:6px">' + cs.map(c => this.dbRow(c.label || ('T' + c.n), (typeof c.loss === 'number' ? (c.loss > 0 ? '\u2212' : '+') + Math.abs(c.loss).toFixed(2) + ' s' : ''))).join('') + '</div></div>';
+    // time lost in a corner is +0.310 (slower, in the loss colour), gained is \u22120.120: thousandths, no unit
+    if (cs.length) h += '<div class="card"><span class="lbl">Where time went</span><div class="list" style="margin-top:6px">' + cs.map(c => this.dbRow(c.label || ('T' + c.n), typeof c.loss === 'number' ? this.gap(c.loss) : '', typeof c.loss === 'number' ? (c.loss > 0 ? 'loss' : c.loss < 0 ? 'gain' : '') : '')).join('') + '</div></div>';
     const inc = (j.incidents || []).filter(r => r.lap > 0);
     if (inc.length) h += '<div class="card"><span class="lbl">Incidents</span><div class="list" style="margin-top:6px">' + inc.map(r => this.dbRow([r.lap ? 'Lap ' + r.lap : '', r.corner, r.type].filter(Boolean).join(' \u00b7 '), '')).join('') + '</div></div>';
     return h + this.debriefBar(j, d);
@@ -668,20 +658,20 @@ const PhoneApp = {
       const r = await this.api(go);
       if (!r.ok) {
         this.flash(el, false);
-        let msg = what === 'deepdive' ? 'Open this debrief on the top screen first' : 'Could not do that';
+        let msg = what === 'deepdive' ? 'Open on top screen' : 'Failed';
         if (r.status === 409 || (this.st && this.st.driving)) msg = 'Not while driving';
-        else if (r.status === 404) msg = 'That file is gone';
+        else if (r.status === 404) msg = 'File gone';
         this.toast(msg, true); return false;
       }
-      this.toast({ save: 'Saved', share: 'Queued', cosworth: 'Opening in Cosworth', deepdive: 'On the top screen' }[what] || 'Done');
+      this.toast({ save: 'Saved', share: 'Queued', cosworth: 'Cosworth', deepdive: 'Top screen' }[what] || 'Done');
       return true;
-    } catch (e) { if (e.message !== 'pair') { this.flash(el, false); this.toast('PC not reachable', true); } return false; }
+    } catch (e) { if (e.message !== 'pair') { this.flash(el, false); this.toast('PC NOT FOUND', true); } return false; }
   },
   sessionsHtml() {
     if (!this.sessions) return this.skeleton([68, 68, 68, 68, 68, 68]);
     const l = this.sessions.filter(s => s.laps > 0).slice(0, 25), e = x => this.esc(x);
     if (!l.length) return '<div class="empty">No sessions</div>';
-    return '<div class="list">' + l.map(s => '<button type="button" class="row' + (s.pb ? ' pb' : '') + '" data-pick="' + e(s.file) + '" data-local="1"><div><b>' + e(s.track) + '</b><span>' + e(s.car) + ' · ' + e(s.type) + ' · ' + this.when(s.ts) + ' · ' + s.laps + ' laps</span></div><em>' + (s.best ? this.lap(s.best) : '') + '</em></button>').join('') + '</div>';
+    return '<div class="list">' + l.map(s => '<button type="button" class="row' + (s.pb ? ' pb' : '') + '" data-pick="' + e(s.file) + '" data-local="1"><div><b>' + e(this.track(s.track)) + '</b><span>' + e(this.car(s.car)) + ' · ' + e(this.kind(s.type)) + ' · ' + e(this.when(s.ts)) + ' · ' + s.laps + ' laps</span></div><em>' + (s.best ? this.lap(s.best) : '') + '</em></button>').join('') + '</div>';
   },
   async openDetail(file) {
     const sc = document.getElementById('scroll');
@@ -691,7 +681,7 @@ const PhoneApp = {
     this.enterLaps();
     this.skelName = ''; this.render(); sc.scrollTop = 0;
     try { history.pushState({ d: 1 }, ''); } catch (e) { }
-    try { d.s = await this.json('/analysis/session?id=' + encodeURIComponent(file)); } catch (e) { d.err = 'Not available'; }
+    try { d.s = await this.json('/analysis/session?id=' + encodeURIComponent(file)); } catch (e) { d.err = 'No data'; }
     d.loading = false; if (this.detail === d) this.render();
     try { const r = await this.api('/analysis/race?id=' + encodeURIComponent(file)); if (r.ok) d.race = await r.json(); } catch (e) { }
     try { d.career = await this.json('/analysis/career?id=' + encodeURIComponent(file)); } catch (e) { }
@@ -719,12 +709,13 @@ const PhoneApp = {
     const d = this.detail, s = d.s, e = x => this.esc(x);
     let h = '';
     if (d.loading) return h + this.skeleton([190, 300]);
-    if (!s) return h + '<div class="empty">' + e(d.err || 'Nothing here') + '</div>';
-    h += '<div class="card"><span class="lbl">' + e(s.type || 'Session') + '</span><b class="big2">' + e(s.track) + (s.config ? ' · ' + e(s.config) : '') + '</b><div class="sub">' + e(s.car) + ' · ' + this.when(s.startMs) + (s.carNumber ? ' · #' + e(s.carNumber) : '') + '</div>' +
-      '<div class="stats"><div><b>' + (s.best ? this.lap(s.best.time) : '–') + '</b><span>Best</span></div><div><b>' + (s.validLaps || 0) + '</b><span>Valid laps</span></div><div><b>' + (s.consistency && s.consistency.sd != null ? s.consistency.sd.toFixed(2) + ' s' : '–') + '</b><span>Spread</span></div><div><b>' + (s.prev && s.prev.time ? this.lap(s.prev.time) : '–') + '</b><span>PB before</span></div></div></div>';
+    if (!s) return h + '<div class="empty">' + e(d.err || 'No data') + '</div>';
+    h += '<div class="card"><span class="lbl">' + e(this.kind(s.type)) + '</span><b class="big2">' + e(s.track) + '</b>' + (s.config && s.config !== s.track ? '<div class="sub">' + e(s.config) + '</div>' : '') + '<div class="sub">' + e(s.car) + ' · ' + e(this.when(s.startMs)) + (s.carNumber ? ' · #' + e(s.carNumber) : '') + '</div>' +
+      '<div class="stats"><div><b>' + this.lap(s.best && s.best.time) + '</b><span>Best</span></div><div><b>' + (s.validLaps || 0) + '</b><span>Valid laps</span></div><div><b>' + this.secs(s.consistency && s.consistency.sd) + '</b><span>Spread</span></div><div><b>' + this.lap(s.prev && s.prev.time) + '</b><span>PB before</span></div></div></div>';
     const best = s.best ? s.best.time : 0;
-    h += '<div class="card"><span class="lbl">Laps</span><div style="margin-top:6px">' + (s.laps || []).map(l => '<div class="lap' + (s.best && l.n === s.best.lap ? ' best' : '') + (l.valid === false ? ' bad' : '') + '"><span class="n">' + l.n + '</span><span class="t">' + this.lap(l.time) + (l.flag || l.valid === false ? '<i>' + e(l.flag || 'Invalid') + '</i>' : '') + '</span><span class="d">' + (best && l.valid !== false && l.time > best ? '+' + (l.time - best).toFixed(3) : '') + '</span></div>').join('') + '</div></div>';
-    if (s.notes && s.notes.length) h += '<div class="card"><span class="lbl">Where time went</span><div class="where" style="margin-top:8px">' + s.notes.map(n => '<div><div class="a"><b>' + e(n.label) + '</b><em>' + (n.dTime != null ? (n.dTime > 0 ? '+' : '') + n.dTime.toFixed(3) + ' s' : '') + '</em></div><span>' + e(n.cause || n.fact || '') + '</span></div>').join('') + '</div></div>';
+    h += '<div class="card"><span class="lbl">Laps</span><div style="margin-top:6px">' + (s.laps || []).map(l => '<div class="lap' + (s.best && l.n === s.best.lap ? ' best' : '') + (l.valid === false ? ' bad' : '') + '"><span class="n">' + l.n + '</span><span class="t">' + this.lap(l.time) + (l.flag || l.valid === false ? '<i>' + e(l.flag || 'Invalid') + '</i>' : '') + '</span><span class="d">' + (best && l.valid !== false && l.time > best ? this.gap(l.time - best) : '') + '</span></div>').join('') + '</div></div>';
+    // where the time went: the place and its time (+ = lost); the cause sentence stays on the top screen's REVIEW (no sentences here)
+    if (s.notes && s.notes.length) h += '<div class="card"><span class="lbl">Where time went</span><div class="where" style="margin-top:8px">' + s.notes.map(n => '<div><div class="a"><b>' + e(n.label) + '</b><em class="' + (n.dTime > 0 ? 'loss' : n.dTime < 0 ? 'gain' : '') + '">' + (n.dTime != null ? this.gap(n.dTime) : '') + '</em></div></div>').join('') + '</div></div>';
     if (d.rec) h += '<div class="card"><span class="lbl">Recording</span><button type="button" class="btn fill" style="width:100%"' + (d.rec.saved ? ' disabled' : '') + ' data-recsave="' + e(d.rec.id) + '" data-local="1">' + (d.rec.saved ? 'SAVED' : 'SAVE') + '</button></div>';
     if (d.race) h += this.raceHtml(d.race);
     if (d.career) h += this.careerHtml(d.career);
@@ -733,15 +724,15 @@ const PhoneApp = {
   raceHtml(r) {
     const sum = r.summary || r, order = sum.order || sum.final || sum.cars || [], e = x => this.esc(x);
     if (!order.length) return '';
-    return '<div class="card"><span class="lbl">Race</span><div class="list order">' + order.slice(0, 12).map((c, i) => '<div class="row static' + (c.me ? ' me' : '') + '"><span class="p">' + (c.pos || i + 1) + '</span><div><b>' + e(c.name || c.driver || '') + '</b><span>' + [e(c.car || ''), c.best ? 'Best ' + this.lap(c.best) : '', c.gap != null && c.gap !== '' ? (typeof c.gap === 'number' ? '+' + c.gap.toFixed(1) + ' s' : e(c.gap)) : ''].filter(Boolean).join(' · ') + '</span></div></div>').join('') + '</div></div>';
+    return '<div class="card"><span class="lbl">Race</span><div class="list order">' + order.slice(0, 12).map((c, i) => '<div class="row static' + (c.me ? ' me' : '') + '"><span class="p">' + (c.pos || i + 1) + '</span><div><b>' + e(c.name || c.driver || '') + '</b><span>' + [e(this.car(c.car || '')), c.best ? 'Best ' + this.lap(c.best) : '', c.gap != null && c.gap !== '' ? (typeof c.gap === 'number' ? this.gap(c.gap) : e(c.gap)) : ''].filter(Boolean).join(' · ') + '</span></div></div>').join('') + '</div></div>';
   },
   careerHtml(c) {
-    if (c.building) return '<div class="card"><span class="lbl">Career</span><b class="big2">Building ' + (c.done || 0) + ' of ' + (c.of || '?') + '</b></div>';
+    if (c.building) return '<div class="card"><span class="lbl">Career</span><b class="big2">Building ' + (c.done || 0) + ' /' + (c.of || this.none()) + '</b></div>';
     const ses = c.sessions || [], pb = c.pb || {}, t = c.totals || {};
     const bests = ses.map(x => x.best && x.best.time ? x.best.time : x.best).filter(x => x > 0);
     const mn = Math.min.apply(null, bests), mx = Math.max.apply(null, bests);
     let h = '<div class="card"><span class="lbl">Career</span>' +
-      '<div class="stats"><div><b>' + (pb.time ? this.lap(pb.time) : (bests.length ? this.lap(mn) : '–')) + '</b><span>PB</span></div><div><b>' + (t.sessions || ses.length) + '</b><span>Sessions</span></div><div><b>' + (t.laps || '–') + '</b><span>Laps</span></div><div><b>' + (t.seconds ? (t.seconds / 3600).toFixed(1) + ' h' : '–') + '</b><span>Driven</span></div></div>';
+      '<div class="stats"><div><b>' + (pb.time ? this.lap(pb.time) : (bests.length ? this.lap(mn) : this.none())) + '</b><span>PB</span></div><div><b>' + (t.sessions || ses.length) + '</b><span>Sessions</span></div><div><b>' + (t.laps || this.none()) + '</b><span>Laps</span></div><div><b>' + (t.seconds ? this.dur(t.seconds) : this.none()) + '</b><span>Driven</span></div></div>';
     if (bests.length > 1) h += '<div class="bars">' + bests.map(b => '<i class="' + (b === mn ? 'pb' : '') + '" style="height:' + Math.round(20 + 80 * (1 - (b - mn) / Math.max(0.001, mx - mn))) + '%"></i>').join('') + '</div>';
     return h + '</div>';
   },
@@ -758,7 +749,7 @@ const PhoneApp = {
   clipsHtml() {
     if (!this.clips) return this.skeleton([260, 260]);
     if (!this.clips.length) return '<div class="empty">No lap videos</div>';
-    return '<div class="clips">' + this.clips.map(m => '<button type="button" class="clip' + (m.rec ? ' nothumb' : '') + '" data-clip-id="' + this.esc(m.id) + '" data-local="1">' + (m.rec ? '' : '<span class="th" style="background-image:url(' + this.esc('/vault/thumb?id=' + encodeURIComponent(m.id)) + ')"></span>') + '<div class="cap"><b>' + this.esc(m.track || '') + (m.lapTime ? ' · ' + this.lap(m.lapTime) : '') + '</b><span>' + [this.esc(m.car || ''), m.lap ? 'Lap ' + m.lap : '', this.when(m.ts || m.created), m.keeper ? 'Kept' : ''].filter(Boolean).join(' · ') + '</span></div>' + (m.rec ? '<i class="pl"></i>' : '') + '</button>').join('') + '</div>';
+    return '<div class="clips">' + this.clips.map(m => '<button type="button" class="clip' + (m.rec ? ' nothumb' : '') + '" data-clip-id="' + this.esc(m.id) + '" data-local="1">' + (m.rec ? '' : '<span class="th" style="background-image:url(' + this.esc('/vault/thumb?id=' + encodeURIComponent(m.id)) + ')"></span>') + '<div class="cap"><b>' + this.esc(this.track(m.track || '')) + (m.lapTime ? ' · ' + this.lap(m.lapTime) : '') + '</b><span>' + [this.esc(this.car(m.car || '')), m.lap ? 'Lap ' + m.lap : '', this.esc(this.when(m.ts || m.created)), m.keeper ? 'Kept' : ''].filter(Boolean).join(' · ') + '</span></div>' + (m.rec ? '<i class="pl"></i>' : '') + '</button>').join('') + '</div>';
   },
   openClip(id) {
     const sc = document.getElementById('scroll');
@@ -774,9 +765,9 @@ const PhoneApp = {
     const m = this.clip, src = '/vault/video?id=' + encodeURIComponent(m.id), e = x => this.esc(x);
     const name = ('paddock-' + (m.track || 'lap') + '-' + (m.lapTime ? this.lap(m.lapTime) : m.id)).replace(/[^A-Za-z0-9.-]+/g, '-') + '.mp4';
     return '<div class="player"><video controls playsinline preload="metadata" src="' + e(src) + '"></video></div>' +
-      '<div class="card"><b class="big2" style="margin-top:0">' + e(m.track || '') + (m.lapTime ? ' · ' + this.lap(m.lapTime) : '') + '</b><div class="sub">' + [e(m.car || ''), m.lap ? 'Lap ' + m.lap : '', this.when(m.ts || m.created)].filter(Boolean).join(' · ') + '</div></div>' +
+      '<div class="card"><b class="big2" style="margin-top:0">' + e(m.track || '') + (m.lapTime ? ' · ' + this.lap(m.lapTime) : '') + '</b><div class="sub">' + [e(m.car || ''), m.lap ? 'Lap ' + m.lap : '', e(this.when(m.ts || m.created))].filter(Boolean).join(' · ') + '</div></div>' +
       '<div id="shareBox" class="card"></div>' +
-      '<div class="card"><span class="lbl">Original</span><div class="row2"><a class="btn" href="' + e(src) + '" download="' + e(name) + '" data-local="1">Save</a>' + (this.canShare() ? '<button type="button" class="btn" data-share="' + e(src) + '" data-name="' + e(name) + '" data-local="1">Share</button>' : '') + '</div></div>';
+      '<div class="card"><span class="lbl">Original</span><div class="row2"><a class="btn" href="' + e(src) + '" download="' + e(name) + '" data-local="1">SAVE</a>' + (this.canShare() ? '<button type="button" class="btn" data-share="' + e(src) + '" data-name="' + e(name) + '" data-local="1">SHARE</button>' : '') + '</div></div>';
   },
   // the iPhone share sheet exists only on https (and the PC's own address); on plain http Save is the only way
   canShare() { return !!navigator.canShare; },
@@ -798,14 +789,14 @@ const PhoneApp = {
     let h = '<span class="lbl">Share video</span>';
     if (st.state === 'done') {
       const nm = e(st.name || 'paddock-share.mp4');
-      h += '<b class="h big2">Ready to share</b><div class="sub num">' + Math.round((st.size || 0) / 1048576) + ' MB</div>' +
-        '<div class="row2"><a class="btn fill" href="' + e(src) + '" download="' + nm + '" data-local="1">Save</a>' + (this.canShare() ? '<button type="button" class="btn gold" data-share-send="' + e(src) + '" data-name="' + nm + '" data-local="1">Share</button>' : '') + '</div>';
+      h += '<b class="h big2">READY TO SHARE</b><div class="sub num">' + this.size(st.size) + '</div>' +
+        '<div class="row2"><a class="btn fill" href="' + e(src) + '" download="' + nm + '" data-local="1">SAVE</a>' + (this.canShare() ? '<button type="button" class="btn gold" data-share-send="' + e(src) + '" data-name="' + nm + '" data-local="1">SHARE</button>' : '') + '</div>';
     } else if (st.state === 'queued' || st.state === 'waiting' || st.state === 'making') {
       const pct = Math.max(0, Math.min(100, st.pct || 0));
-      h += '<b class="h big2">' + (st.state === 'making' ? 'Making ' + pct + ' %' : st.state === 'waiting' ? 'Waiting' : 'In line') + '</b><div class="prog"><i style="width:' + pct + '%"></i></div>' + (st.reason ? '<div class="sub">' + e(st.reason) + '</div>' : '');
+      h += '<b class="h big2">' + (st.state === 'making' ? 'MAKING ' + pct + ' %' : st.state === 'waiting' ? 'WAITING' : 'IN LINE') + '</b><div class="prog"><i style="width:' + pct + '%"></i></div>' + (st.reason ? '<div class="sub">' + e(st.reason) + '</div>' : '');
     } else {
-      h += '<b class="h big2">' + (st.state === 'error' ? 'Failed' : 'Not made') + '</b>' + (st.state === 'error' && (st.reason || st.error) ? '<div class="sub">' + e(st.reason || st.error) + '</div>' : '') +
-        '<button type="button" class="btn fill" style="width:100%;margin-top:12px" data-share-make="' + e(id) + '" data-local="1">' + (st.state === 'error' ? 'Try again' : 'Make share video') + '</button>';
+      h += '<b class="h big2">' + (st.state === 'error' ? 'FAILED' : 'NOT MADE') + '</b>' + (st.state === 'error' && (st.reason || st.error) ? '<div class="sub">' + e(st.reason || st.error) + '</div>' : '') +
+        '<button type="button" class="btn fill" style="width:100%;margin-top:12px" data-share-make="' + e(id) + '" data-local="1">' + (st.state === 'error' ? 'TRY AGAIN' : 'MAKE SHARE VIDEO') + '</button>';
     }
     if (box.dataset.h !== h) { box.dataset.h = h; box.innerHTML = h; }
   },
@@ -817,53 +808,66 @@ const PhoneApp = {
       const r = await this.api('/api/rec/save?id=' + encodeURIComponent(id));
       let x = null; try { x = await r.json(); } catch (e) { }
       const st = x && x.state;
-      if (!r.ok || !st) { this.flash(el, false); this.toast('Could not save. Try on the PC.', true); return; }
+      if (!r.ok || !st) { this.flash(el, false); this.toast('SAVE FAILED', true); return; }
       if (el) { el.textContent = st === 'SAVED' ? 'SAVED' : st === 'SAVED FULL' ? 'SAVED FULL' : st === 'SAVE FAILED' ? 'SAVE FAILED' : 'SAVE'; if (st === 'SAVED') el.disabled = true; }
       if (this.detail && this.detail.rec && this.detail.rec.id === id) this.detail.rec.saved = st === 'SAVED';
-      if (st === 'SAVE FAILED') this.toast('Could not save. Try on the PC.', true);
+      if (st === 'SAVE FAILED') this.toast('SAVE FAILED', true);
       if (st === 'SESSION') this.toast('Not while a session is on.', true);
-    } catch (e) { if (e.message !== 'pair') this.toast('PC not reachable', true); }
+    } catch (e) { if (e.message !== 'pair') this.toast('PC NOT FOUND', true); }
   },
   async makeShare(id) {
     this.sent.push('/share/make?id=' + id);
     let j = null; try { j = await this.json('/share/make?id=' + encodeURIComponent(id)); } catch (e) { if (e.message === 'pair') return; }
-    this.shareSt = j && j.state ? j : { state: 'error', reason: (j && j.error) || 'Could not start' };
+    this.shareSt = j && j.state ? j : { state: 'error', reason: (j && j.error) || 'Failed' };
     this.paintShare(); this.sharePoll();
   },
   async shareSend(src, name) {
     try {
-      this.toast('Preparing');
+      this.toast('PREPARING');
       const b = await (await this.api(src, 0)).blob();
       const f = new File([b], name, { type: 'video/mp4' });
       if (navigator.canShare && navigator.canShare({ files: [f] })) await navigator.share({ files: [f], title: 'Lap' });
-      else { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; a.click(); this.toast('Saved to Files'); }
-    } catch (e) { if (!/abort/i.test(String(e))) this.toast('Sharing did not work. Try Save.', true); }
+      else { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; a.click(); this.toast('IN FILES'); }
+    } catch (e) { if (!/abort/i.test(String(e))) this.toast('SHARE FAILED', true); }
   },
   async share(src, name) {
     try {
-      this.toast('Preparing');
+      this.toast('PREPARING');
       const b = await (await this.api(src, 0)).blob();
       const f = new File([b], name, { type: 'video/mp4' });
       if (navigator.canShare && navigator.canShare({ files: [f] })) await navigator.share({ files: [f], title: 'Lap' });
-      else { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; a.click(); this.toast('Saved to Files'); }
-    } catch (e) { if (!/abort/i.test(String(e))) this.toast('Sharing did not work. Try Save.', true); }
+      else { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; a.click(); this.toast('IN FILES'); }
+    } catch (e) { if (!/abort/i.test(String(e))) this.toast('SHARE FAILED', true); }
   },
 
   // ---------- helpers ----------
   esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); },
-  lap(t) { t = Number(t); if (!(t > 0)) return '–'; const m = Math.floor(t / 60), s = t - m * 60; return (m ? m + ':' : '') + (m && s < 10 ? '0' : '') + s.toFixed(3); },
-  when(ms) {
-    // Peter reads 12-hour Eastern time (America/New_York), whatever zone the phone is set to; the old British format gave 24-hour "21:05"
-    if (!ms) return ''; const d = new Date(Number(ms));
-    const tz = { timeZone: 'America/New_York' };
-    try {
-      return d.toLocaleDateString('en-US', Object.assign({ month: 'short', day: 'numeric' }, tz)) + ' ' + d.toLocaleTimeString('en-US', Object.assign({ hour: 'numeric', minute: '2-digit', hour12: true }, tz));
-    } catch (e) { return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ' ' + d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }); }
+  // F2: every number goes through Fmt (../app/lib/format.js, the top screen's own formatter): laps 1:19.549, gaps and losses +0.338 / −0.120
+  // in thousandths with the real minus and no unit, one clock. An irdash older than F2 does not let a phone fetch /app/lib/format.js; then
+  // the raw value shows (never a second home-made format) until the deploy.
+  fmt(name, a, b) { const F = window.Fmt; if (F && F[name]) return F[name](a, b); return a == null || a === '' || (typeof a === 'number' && !isFinite(a)) ? '–' : String(a); },
+  none() { return window.Fmt ? window.Fmt.none : '–'; },
+  lap(t) { return this.fmt('lap', Number(t)); },             // 1:19.549 (always with minutes); none –
+  gap(s) { return this.fmt('gap', Number(s)); },             // +0.338 / −0.120 / 0.000
+  secs(s) { return this.fmt('time', Number(s)); },           // 0.612 (a spread, a gap to find: unsigned thousandths)
+  dur(s) { return this.fmt('dur', Number(s)); },             // 11 h 23
+  size(b) { return this.fmt('size', Number(b)); },           // 85 MB
+  inc(n) { return n == null ? this.none() : this.fmt('inc', Number(n)); },   // 3x
+  when(ms) { return ms ? this.fmt('whenRel', Number(ms)) : ''; },            // Today, 21:05 / Wed 12 Nov, 09:28 (the PC's clock, as the top screen)
+  kind(t) { return this.fmt('sessionName', t || ''); },      // Practice / Qualifying / Race / AI race / Test drive
+  track(n) { return n ? this.fmt('trackShort', n) : ''; },   // Road Atlanta, Nordschleife (full names on a session's own card)
+  car(n) { return n ? this.fmt('carShort', n) : ''; },       // Corvette Z06 GT3.R
+  // the one result line, Fmt.result's parts each with its colour: P8 /12 ▲4 3x iR +18
+  resultHtml(r) {
+    const F = window.Fmt;
+    if (!F || !F.result) return '<div class="res"><span class="pos">P' + this.esc(r.finish) + '</span></div>';
+    return '<div class="res">' + F.result(r).map(x => '<span class="' + x.k + '">' + this.esc(x.t) + '</span>').join('') + '</div>';
   },
 
   // for tests: every command the app can send, and the ones a tap could send on the page as drawn now
   allActions() {
     const out = this.KEYS.map(k => ({ c: 'key', a: k[1], label: k[2] }));
+    this.VOL.forEach(v => out.push({ c: v[0], a: v[1], label: v[2] }));
     this.REPLAY.forEach(g => g[1].forEach(x => out.push({ c: x[0], a: '', label: x[1] })));
     this.PRESETS.forEach(p => out.push({ c: 'ovpreset', a: p, label: p }));
     out.push({ c: 'ovtoggle', a: 'relative', label: 'overlay' }, { c: 'deltaon', a: '', label: 'Delta bar' }, { c: 'deltaref', a: '', label: 'VS' });
