@@ -46,7 +46,9 @@ function Words([string]$t) { @(($t -split '\s+') | Where-Object { $_ -match '[A-
 function Rules($n) {
   $t = [string]$n.t; $r = [string]$n.r; $why = New-Object System.Collections.Generic.List[string]
   if ($t -match '\.$') { $why.Add('full-stop') }
-  if ((Words $t).Count -gt 6) { $why.Add('over-six-words') }
+  # lead 2026-12-04: a run of labels joined by the dot (CAR · KIND · DATE) is counted per segment; a sentence has no dots
+  $seg = $t -split [string][char]0x00B7 | ForEach-Object { (Words $_).Count } | Measure-Object -Maximum
+  if ($seg.Maximum -gt 6) { $why.Add('over-six-words') }
   if ($r -match $BadDashRx -or $r -match '(^|\s)-(\s|$)|--|[A-Za-z]-$') { $why.Add('wrong-dash') }   # a lone or spaced hyphen, a doubled one, "P-" (a hyphen as "no value")
   if ($r -match '\s[|/\\]\s' -or $r -match $BulletRx -or $r -match "[A-Za-z0-9\)]\s$EN\s[A-Za-z0-9\(]") { $why.Add('wrong-separator') }
   foreach ($m in [regex]::Matches($r, '\d+:\d\d\.(\d+)')) { if ($m.Groups[1].Value.Length -ne 3) { $why.Add('lap-decimals'); break } }
@@ -59,10 +61,6 @@ function Rules($n) {
 # the allowlist: page, the node's rendered text (regex, whole node), the rules it may break, and why. Nothing else is let be.
 $Allow = @(
   @{ page = 'RIG'; text = '.*'; cls = 'rg-night'; rules = 'full-stop,over-six-words,label-lowercase'; why = "RIG's nightly log line is irdash's own report" }
-  # W11-B: carry to the owner (review.js): the header line of the card has the car, the kind and the date as ONE node, 7 tokens
-  @{ page = 'REVIEW'; text = "[A-Z0-9 ]+ $DOT (PRACTICE|RACE|TEST DRIVE) $DOT [A-Z]{3} \d+ [A-Z]{3} \d\d:\d\d"; rules = 'over-six-words'; why = 'review.js head line: car, kind, date in one node (7 tokens)' }
-  # W11-B: carry to the owner (review.js): the "vs" line of the card: best lap, date, track temperature, fuel as ONE node
-  @{ page = 'REVIEW'; text = "VS \d:\d\d\.\d{3} $DOT \d+ [A-Z]{3} $DOT TRACK .* $DOT \d+ L FUEL"; rules = 'over-six-words'; why = 'review.js comparison line: lap, date, track temperature, fuel in one node' }
   @{ page = '*'; text = '.*'; cls = 'doctor'; rules = 'full-stop,over-six-words,label-lowercase'; why = "the Doctor's own words (data-copy=doctor)" }
 )
 function Allowed($page, $n, $rule) {
