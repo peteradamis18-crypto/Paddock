@@ -556,3 +556,12 @@ and the guide; the lead renamed the step to SKIPPING (deck word SKIPPING 1/2, HO
 src/deckrules.cs, src/testdrive.cs, plugin.html, home.js, USER-GUIDE and the four tests; names 14/0. E: AGAIN after a quit (record on
 done, irdash mydrive.ai and last.at, HOME AGAIN with P's race line under it, irdeck airace again through Single Race → Last Settings →
 Summary → Race → the D chain; session-guards 150/4 in the builder's tree, to be read on main). Full run on main under way; then the deploy.
+
+07:45 (2026-12-04) WAVE 8 DEPLOYED AND CLOSED. dash\build.ps1 07:44:01, build-irdeck 07:44:05 (20 of 20 key copies), add-on 1.15.0 installed
+and running 07:44:15, deck whole (QUIT 6, MAIN 31), /health ok; sim off throughout. Live: /api/addon installed 1.15.0 connected; /mydrive
+carries run, practice and damageSeen; `irdeck-cli airace again --dry` answers "no AI race finished yet - nothing to repeat" (right: none
+since the deploy). On main before the deploy: airace 76/0, deck-behaviour 180/0, deck-airace 58/0, home 345/0, keymsg 102/0, deck-render
+39/0, deck-screens 90/0, guide-lint 116/0, bom-lint 247/0, mydrive 58/0, deckguard 40/0, deckstate-line 21/0, state-log 11/0,
+session-guards 154/0 (three checks had been stale since H2/J1 and copy lint; brought to the code), names 14/0, race-page 414/0, phone
+273/0, review-card 214/0, map 152/0. Pushed (d1dfcd6). Owed live, with the display on and Peter away: A1's `airace start --rehearse`,
+one real START to the race car (W8-D), one AGAIN (W8-E) after that. Finder pass 7 at about 09:45 (timer). Meter 41 % / 45 %.
