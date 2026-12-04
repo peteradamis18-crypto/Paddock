@@ -289,9 +289,11 @@ const H = {
       const head = r.isRace && r.finish > 0 ? H.resultHtml(r, ['pos', 'of', 'up', 'down', 'same'])
         : '<b class="kind' + (r.isRace ? '' : ' pq') + '">' + esc(r.isRace ? 'Race' : F.sessionName(r.type)) + '</b>' + (r.isRace ? '' : '<span class="of laps">' + (r.laps || 0) + ((r.laps || 0) === 1 ? ' lap' : ' laps') + '</span>');
       // P2 (item 16): the one short form, TODAY 20:54 / YESTERDAY 22:50 / SAT 5 DEC 18:15; no orphan separator when a part is missing
-      const detail = [F.trackShort(r.track), F.whenShort(r.startMs, now)].filter(x => x && x !== F.none).join(DOT);
+      // (the time is its own label span: "Lime Rock" and "THU 12 NOV 05:00" are two labels, not one six-word line)
+      const tr = F.trackShort(r.track), wh = F.whenShort(r.startMs, now), when = wh && wh !== F.none ? '<span class="wh">' + esc(wh) + '</span>' : '';
+      const detail = tr && when ? esc(tr) + DOT + when : tr ? esc(tr) : when;
       return '<button type="button" class="mr" data-id="' + esc(r.id) + '" data-at="' + (+r.startMs || 0) + '"><span class="res">' + head + '</span>' +
-        '<span class="d">' + esc(detail) + '</span></button>';
+        '<span class="d">' + detail + '</span></button>';
     }).join('');
   },
   // a drive MY RACES lists: a race he raced (not an abandoned restart) or a session with at least one lap (P2 items 1 and 4)

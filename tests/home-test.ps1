@@ -149,7 +149,7 @@ window.__run = async () => {
       ok('1. P2 under ten minutes the hero counts minutes and seconds with no unit: 9:59', txt('.now .nx.big .v') === '9:59' && !q('.now .nx.big .v .u'), txt('.now .nx.big .v'));
       window.__now += 760000; await sleep(1100);
       const up = allRows().filter(r => r.his && Date.parse(r.t) > window.__now).sort((a, b) => Date.parse(a.t) - Date.parse(b.t))[0];
-      ok('1. once it has started its row fades and the next of his races takes over (row, countdown hero)', q('.now .nx[data-t="' + nt + '"]').classList.contains('past') && txt('.now .nx.big .s') === F.seriesShort(up.series) && txt('.now .nx.big .v') === M.countdown(Date.parse(up.t), window.__now).hero, txt('.now .nx.big') + ' ' + JSON.stringify(lastSet()));
+      ok('1. once it has started its row fades and the next of his races takes over (row, countdown hero)', q('.now .nx[data-t="' + nt + '"]').classList.contains('past') && txt('.now .nx.big .s') === F.seriesShort(up.series) && txt('.now .nx.big .v') === M.countdown(Date.parse(up.t), window.__now).hero + M.countdown(Date.parse(up.t), window.__now).unit, txt('.now .nx.big') + ' ' + JSON.stringify(lastSet()));
     }
     if (st === 'race-owned' || st === 'race-notowned') {
       const n = window.__fx.official.next, nt = Date.parse(n.t);

@@ -131,7 +131,6 @@ try {
   $allow = @(
     @{ f = 'dash/www/app/lib/clock.js'; m = 'rotate\('; why = 'the analogue clock face: an angle (TAU / 60), not a time as text' },
     @{ f = 'dash/www/app/lib/clock.js'; m = 'm = now\.getMinutes\(\) \+ s / 60'; why = 'the analogue clock face: where the hands point, not a time as text' },
-    @{ f = 'dash/www/v2/rawdata.js'; m = 'n\(d\.longG,'; why = 'acceleration in g with its sign, not a time' },
     @{ f = 'dash/src/officialcore.cs'; m = 'p\.Minutes\[i\]\.ToString\("00"'; why = 'minutes past the hour in a race schedule ("every hour at :15"), not a time of a lap' },
     @{ f = 'dash/src/rawdata.cs'; m = '/ 3600\.0 \* dt'; why = 'mph times hours = miles (distance), not a time as text' },
     @{ f = 'dash/www/app/lib/map.js'; m = 'toString\(16\)\.padStart'; why = 'a colour as hex (#rrggbb), not a time' },
