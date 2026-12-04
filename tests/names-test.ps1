@@ -79,7 +79,7 @@ Check 'BEST LAP CAR''s message says best lap car (it said "Ghost car toggled")' 
 $pl = Src 'deck-intro\plugin.html'
 Check 'every BACK key inside an add-on screen says where it goes' (@([regex]::Matches($pl, "add\(\d+, \d+, 1, 1, 'BACK', '([^']*)'") | Where-Object { $_.Groups[1].Value -eq '' }).Count -eq 0 -and [regex]::Matches($pl, "add\(\d+, \d+, 1, 1, 'BACK', '").Count -ge 3)
 Check 'the add-on''s EXIT region is the word EXIT' ($pl -match "text: 'EXIT', sub: '', act: 'exit'")
-Check 'the top screen''s way out says Exit, like the deck' ((Src 'dash\www\app\index.html') -match 'class="btn shell-close">Exit</button>')
+Check 'the top screen has no second way out (1000x H2: CLOSE / Exit did what the HOME door does; the HOME door, Esc and the deck''s HOME remain)' ((Src 'dash\www\app\index.html') -notmatch 'shell-close|shellClose|>Close<|>Exit<' -and (Src 'dash\www\app\index.html') -match 'data-door="home">Home</button>')
 Check 'the old HOME''s AI race panel says AI Race and EXIT' ((Src 'dash\www\v2\mydrive.js') -match '<span>AI Race</span>' -and (Src 'dash\www\v2\mydrive.js') -match '<span>EXIT</span>')
 Check 'the user guide calls the phone''s SETUP the AI RACE screen' ((Src 'docs\USER-GUIDE.md') -match "the deck's AI RACE screen")
 
