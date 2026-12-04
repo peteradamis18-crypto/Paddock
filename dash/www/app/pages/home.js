@@ -125,14 +125,15 @@ export function gainLine(F, gain, act) {
   if (gain.layout && act.layout && lc(gain.layout) !== lc(act.layout)) return '';
   return ['PB ' + F.lap(gain.pb), 'OPT ' + F.lap(gain.theoretical), 'FIND ' + F.time(gain.gap)].join(DOT);
 }
-// W10-D: the pick's line when irdash has no gain row (no theoretical lap yet): "PB 2:08.346 · 12 DRIVES", "PB – · 1 DRIVE". all = /mydrive all
+// W10-D: the pick's line when irdash has no gain row (no theoretical lap yet): "PB 2:08.346 · 12 DRIVES", "1 DRIVE" with no PB. all = /mydrive all
 // (one row per car and track: n drives); the best comes from /home's pbs (bestHere). '' = no drive with this car here: nothing to say.
 export function driveLine(F, all, pbs, act) {
   if (!Array.isArray(all) || !act || !act.car || !act.track) return '';
   const row = all.find(r => r && lc(r.car) === lc(act.car) && sameTrack(r.track, act.track));
   if (!row || !(row.n > 0)) return '';
   const pb = bestHere(pbs, act.car, act.track, act.layout);
-  return ['PB ' + (pb ? F.lap(pb.best) : F.none), row.n + (row.n === 1 ? ' drive' : ' drives')].join(DOT);
+  const n = row.n + (row.n === 1 ? ' drive' : ' drives');
+  return pb ? ['PB ' + F.lap(pb.best), n].join(DOT) : n;   // W12-E: no PB here: just the count, never 'PB –'
 }
 // H1 the DRIVE button's steps (MY DRIVE's phases, pushed in the state's mydrive part): two words each, and the same word names a failure
 // W8-D: skipping = AI RACE's START on its way from the practice car to the race car (SKIPPING)

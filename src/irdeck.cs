@@ -1363,7 +1363,7 @@ namespace IRDeck
         static int CmdRestartRaceBody()
         {
             Say("wait", RestartSay, RestartShowMs);   // S2: the moment it is pressed (it was silent 3.6 s; 12 repeat presses at 20:40:56)
-            if (!SessionActive()) return Refuse("restartrace: no session is running - nothing to restart (GET IN starts one)", "No session running");
+            if (!SessionActive()) return Refuse("restartrace: no session is running - nothing to restart (GET IN starts one)", "NO RACE · GET IN");
             string info;
             bool ai = IsAiSession(out info);
             if (System.Text.RegularExpressions.Regex.IsMatch(info, @"EventType:\s*Test"))
