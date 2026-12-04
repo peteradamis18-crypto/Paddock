@@ -126,6 +126,44 @@ export function gapAxis(gaps) {
   const hi = Math.max.apply(null, gaps.map(x => x.g)), top = Math.max(0.2, Math.ceil(hi * 10 - 1e-9) / 10);
   return { top, labels: ['0', (top / 2).toFixed(1), top.toFixed(1)] };
 }
+// W10-C (findings-pass-8 finding 5): the chart's two numbers. Lap 1 when the start moved him 2 places or more: 'P20 › P12' (else '');
+// the end of the gap line in thousandths: '+12.653' (the axis keeps one decimal: it is a scale, this is the number)
+export function lapOneLabel(grid, laps) {
+  const p1 = laps && laps[0];
+  return grid > 0 && p1 > 0 && Math.abs(grid - p1) >= 2 && laps.length >= 3 ? 'P' + grid + ' › P' + p1 : '';
+}
+export function endLabel(gaps) {
+  const g = gaps && gaps.length ? gaps[gaps.length - 1].g : null;
+  return num(g) ? window.Fmt.gap(g).replace(/^0\.000$/, '+0.000') : '';
+}
+// a free spot for a chart label: the box (w x h) that touches no point of the lines, its top nearest `want` and its left nearest
+// the first of `ls` (the lefts to try, best first: a line that dives through the last lap pushes the end label a little left).
+// pts are [x, y, pad] (pad: how near counts as touching); tops are tried every 2 px inside `box`; if every spot touches, the fewest hits.
+export function labelSpot(ls, w, h, want, pts, box) {
+  let best = null, bh = Infinity, bd = Infinity;
+  for (const l of [].concat(ls)) {
+    if (l < box.l || l + w > box.r) continue;
+    for (let t = box.t; t + h <= box.b; t += 2) {
+      const hits = pts.filter(p => p[0] > l - p[2] && p[0] < l + w + p[2] && p[1] > t - p[2] && p[1] < t + h + p[2]).length;
+      const d = Math.abs(t - want) + Math.abs(l - [].concat(ls)[0]);
+      if (hits < bh || hits === bh && d < bd) { best = { l, t, w, h }; bh = hits; bd = d; }
+    }
+  }
+  return best && Object.assign(best, { hits: bh });
+}
+const steps = (from, by, n) => Array.from({ length: n }, (_, i) => from + i * by);
+// a polyline as points every 3 px (for labelSpot), each with its pad
+function along(pts, pad) {
+  const out = [];
+  pts.forEach((b, i) => {
+    if (i) { const a = pts[i - 1], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 3); for (let k = 1; k < n; k++) out.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n, pad]); }
+    out.push([b[0], b[1], pad]);
+  });
+  return out;
+}
+// the race's TIME LOST rows: under 0.020 s is noise (live: ESSES +0.011, not on the map) and is not drawn; review.cs v4 drops them too
+export const ROW_MIN = 0.020;
+export const raceRows = race => ((race && race.corners) || []).filter(c => !(num(c.lost) && c.lost < ROW_MIN));
 // the race's pace against the field as stat pairs: [['AVG','1:38.112'],['FIELD','1:37.703']] and the difference (+0.409)
 export function pacePairs(p, F) {
   if (!p || !num(p.mine)) return null;
@@ -140,7 +178,12 @@ export function noteLabel(code, clean) {
 // else the race's costliest corner
 // P4 (findings-pass-4 item 4): one corner, one number. The race's TIME LOST rows are the three it shows; when the clean-air card's corner
 // is one of them the card is not drawn (cleanAirShown) and the bar takes TIME LOST's number for it (asRaced), not the one lap's.
-export const raceTop = race => ((race && race.corners) || []).slice(0, 3);
+export const raceTop = race => raceRows(race).slice(0, 3);
+// a race's map marks are numbered as its TIME LOST rows (review.cs: one coach row list, rank n = row n): a dropped row's mark goes too
+export function raceMarks(marks, race) {
+  const rows = (race && race.corners) || [], gone = new Set(rows.map((c, i) => num(c.lost) && c.lost < ROW_MIN ? String(i + 1) : '').filter(Boolean));
+  return (marks || []).filter(m => !gone.has(String(m.n)));
+}
 export function cleanAirShown(race) {
   const ca = race && race.cleanAir; if (!ca || !ca.corner) return false;
   return !raceTop(race).some(c => String(c.n) === String(ca.corner.n));
@@ -353,7 +396,7 @@ const R = {
   story(r, result, subjN) {
     const pos = (r.positions || []).filter(p => p > 0), F = R.ctx.Fmt;
     const grid = result && result.start > 0 ? result.start : null;
-    const corners = (r.corners || []).slice(0, 3), pace = pacePairs(r.pace, F);
+    const corners = raceTop(r), pace = pacePairs(r.pace, F);
     const gs = gapSeries(r), gap = gs.gaps.some(x => x.lap <= pos.length) ? gs : null;     // W9-B: the gap line only under a drawn chart
     return '<div class="story">' +
       (pos.length ? '<div class="st-pos"><span class="lbl">POSITION' + (gap ? DOT + 'GAP TO P1' : '') + '</span>' + R.posChart(pos, grid, gap) + '</div>' : '') +
@@ -361,6 +404,7 @@ const R = {
         (pace.d != null ? '<span class="pd ' + (pace.d > 0.0005 ? 'loss' : pace.d < -0.0005 ? 'gain' : '') + '">' + esc(F.delta(pace.d)) + '</span>' : '') + '</p>' : '') +
       (corners.length ? '<div class="costly"><span class="lbl">TIME LOST</span>' + corners.map((c, i) =>
         '<div class="cr' + (subjN != null && String(c.n) === String(subjN) ? ' sel' : '') + '" data-n="' + esc(c.n) + '"><span class="mk">' + (i + 1) + '</span><span class="c-name">' + esc(cornerName(c)) + '</span>' +
+        (sampleShort(c) ? '<span class="c-sample cr-n">' + esc(sampleShort(c)) + '</span>' : '') +      // W10-C: 10 OF 10 LAPS, as the cards
         '<span class="cr-lost">' + esc(secs(c.lost)) + '</span><span class="cr-slot">' + R.watchBtn('cr-watch', c.clip, cornerName(c) + DOT + secs(c.lost)) + '</span></div>').join('') + '</div>' : '') +
       (cleanAirShown(r) ? '<div class="cards">' + R.card(Object.assign({}, r.cleanAir, { rank: '' }), 'CLEAN AIR') + '</div>' : '') +
       '</div>';
@@ -380,20 +424,39 @@ const R = {
     if (ys.indexOf(hi) < 0 && ys.length) { ys[ys.length - 1] = hi; }
     // W9-B (findings-pass-7 idea 1): the gap to the leader, a fainter line drawn behind the places, seconds on a small right-hand axis
     // (0 at the top, as P1 is), the pit lap a short tick at the foot with PIT under it
-    let gl = '', ga = '', gp = '', pl = '';
+    let gl = '', ga = '', gp = '', pl = '', gx = '';
+    // W10-C: what the labels must not touch: the places (line and dots) and the gap line; they stay between the P column and the axis
+    const obst = along(pos.map((p, i) => [x(i), y(p)]), 3).concat(pos.map((p, i) => [x(i), y(p), 9]));
+    const inner = { l: padL, r: W - padR, t: 0, b: H }, LH = 28, cw = t => t.length * 15;
     if (gap) {
       const ax = gapAxis(gap.gaps), xl = n => x(grid ? n : n - 1), gy = g => padT + Math.min(1, g / ax.top) * (H - padT - padB);
       const on = gap.gaps.filter(v => v.lap <= laps.length);
       gl = '<polyline class="gp" points="' + on.map(v => xl(v.lap).toFixed(1) + ',' + gy(v.g).toFixed(1)).join(' ') + '"/>';
+      obst.push.apply(obst, along(on.map(v => [xl(v.lap), gy(v.g)]), 4));
+      // the end of the gap line: its number left of the last point, above it when there is room (never into the axis on the right)
+      const et = laps.length >= 3 ? endLabel(on) : '', last = on[on.length - 1];
+      if (et && last) {
+        const w = cw(et), ex = xl(last.lap), ey = gy(last.g), s = labelSpot(steps(ex - 12 - w, -8, 16), w, LH, ey - 6 - LH, obst, inner);
+        if (s) {
+          gx += '<span class="gx ge" style="left:' + s.l.toFixed(0) + 'px;top:' + s.t.toFixed(0) + 'px;width:' + w + 'px">' + esc(et) + '</span>';
+          for (let a = s.l; a <= s.l + w; a += 4) for (let b = s.t; b <= s.t + LH; b += 7) obst.push([a, b, 1]);     // the lap-1 label keeps off it
+        }
+      }
       ga = ax.labels.map((t, i) => '<span class="gl" style="top:' + ((i === 0 ? padT : i === 1 ? (padT + H - padB) / 2 : H - padB) - 16).toFixed(0) + 'px">' + t + '</span>').join('');
       const pits = gap.pits.filter(n => n >= 1 && n <= laps.length), ends = [x(0), x(pos.length - 1)];
       gp = pits.map(n => '<line class="pit" data-lap="' + n + '" x1="' + xl(n).toFixed(1) + '" x2="' + xl(n).toFixed(1) + '" y1="' + (H - padB + 4) + '" y2="' + H + '"/>').join('');
       // PIT under its tick, unless START or the last LAP label is already there
       pl = pits.filter(n => ends.every(e => Math.abs(xl(n) - e) >= 80)).map(n => '<i class="pit" style="left:' + xl(n).toFixed(0) + 'px">PIT</i>').join('');
     }
+    // lap 1 from the grid (P20 › P12), right of the lap-1 dot, as near the middle of the jump as the lines allow
+    const ft = lapOneLabel(grid, laps);
+    if (ft) {
+      const w = cw(ft), s = labelSpot(steps(x(1) + 14, 8, 16), w, LH, (y(grid) + y(laps[0]) - LH) / 2, obst, inner);
+      if (s) gx += '<span class="gx g1" style="left:' + s.l.toFixed(0) + 'px;top:' + s.t.toFixed(0) + 'px;width:' + w + 'px">' + esc(ft) + '</span>';
+    }
     return '<div class="pos-wrap"><svg class="pos" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" aria-label="Position by lap">' + gl + gp +
       '<polyline class="ln" points="' + pts + '"/>' + pos.map((p, i) => '<circle class="pt' + (grid && i === 0 ? ' grid' : '') + '" data-lap="' + (grid ? i : i + 1) + '" data-p="' + p + '" cx="' + x(i).toFixed(1) + '" cy="' + y(p).toFixed(1) + '" r="6"/>').join('') +
-      '</svg>' + ys.map(p => '<span class="yl" style="top:' + (y(p) - 16).toFixed(0) + 'px">P' + p + '</span>').join('') + ga + '</div>' +
+      '</svg>' + ys.map(p => '<span class="yl" style="top:' + (y(p) - 16).toFixed(0) + 'px">P' + p + '</span>').join('') + ga + gx + '</div>' +
       '<div class="pos-x"><span style="left:' + x(0).toFixed(0) + 'px">' + (grid ? 'START' : 'LAP 1') + '</span>' +
       (pos.length > 1 ? '<span style="left:' + x(pos.length - 1).toFixed(0) + 'px">LAP ' + laps.length + '</span>' : '') + pl + '</div>';
   },
@@ -418,7 +481,8 @@ const R = {
       const api = inst && typeof inst.colour === 'function' ? inst : M;
       R.map = api; R.mapMod = M;
       if (m.gain && m.gain.length && api.colour) api.colour(m.gain);
-      if (m.marks && m.marks.length && api.marks) api.marks(m.marks.map(x => Object.assign({}, x, { sel: sel != null && String(x.n) === String(sel) })));
+      const marks = raceMarks(m.marks, race);
+      if (marks.length && api.marks) api.marks(marks.map(x => Object.assign({}, x, { sel: sel != null && String(x.n) === String(sel) })));
     } catch (e) { console.error(e); host.innerHTML = '<p class="no-map">NO MAP</p>'; R.map = null; }
   },
   dropMap() {

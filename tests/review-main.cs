@@ -168,6 +168,19 @@ namespace IRDash
                 if (air != null) Ok("3. the clean-air card names its lap as a number (onLap, W2)", I(G(air, "onLap")) > 0 && S(G(air, "sample")) == "clean-air lap " + I(G(air, "onLap")), Short(new JavaScriptSerializer().Serialize(air)));
                 bool rc = true; foreach (object o in A(G(race, "corners"))) { double l = D(G(o, "lost")); if (double.IsNaN(l) || Math.Abs(l * 1000 - Math.Round(l * 1000)) > 1e-6 || !(G(o as Dictionary<string, object>, "name") is string)) rc = false; }
                 Ok("3. the costliest corners carry their name and the seconds to the thousandth (W2)", rc, Short(new JavaScriptSerializer().Serialize(G(race, "corners"))));
+                // W10-C: each row says how many laps lost time there (hit OF of, as the cards), and no row is under 0.020 s (noise)
+                object[] rcs = A(G(race, "corners")); bool ho = rcs.Length > 0, cardsAgree = true;
+                foreach (object o in rcs)
+                {
+                    Dictionary<string, object> cd = o as Dictionary<string, object>;
+                    if (cd == null || !cd.ContainsKey("hit") || !cd.ContainsKey("of") || I(cd["of"]) < 1 || I(cd["hit"]) < 0 || I(cd["hit"]) > I(cd["of"]) || D(cd["lost"]) < 0.020) ho = false;
+                    // the same corner on a card says the same n OF m (both come from one coach row)
+                    foreach (object c in A(G(r13, "cards")))
+                        if (cd != null && I(G(G(c, "corner"), "n")) == I(cd["n"]) && I(G(c, "of")) > 0 && (I(G(c, "hit")) != I(cd["hit"]) || I(G(c, "of")) != I(cd["of"]))) cardsAgree = false;
+                }
+                Ok("3. W10-C every TIME LOST row carries hit and of (0 <= hit <= of, of >= 1) and none is under 0.020 s", ho, Short(new JavaScriptSerializer().Serialize(rcs)));
+                Ok("3. W10-C a row and a card about the same corner say the same n OF m", cardsAgree, Short(new JavaScriptSerializer().Serialize(G(r13, "cards"))));
+                Ok("3. W10-C the answer is layout v 4 (old caches without hit / of are built again)", I(G(r13, "v")) == 4 && Review.Version == 4, S(G(r13, "v")));
                 Ok("3. the result carries the incidents as a number or null (W2)", (G(s13, "result") as Dictionary<string, object>).ContainsKey("inc"), Short(new JavaScriptSerializer().Serialize(G(s13, "result"))));
                 Cards("3", r13, I(G(s13, "clean")) >= 3);
                 Console.WriteLine("info 13nov clean " + S(G(s13, "clean")) + " best " + new JavaScriptSerializer().Serialize(G(s13, "best")) + " cleanAir " + (air == null ? "none" : S(G(air, "sample"))));

@@ -99,7 +99,7 @@ window.__run = async () => {
     return why.length ? '"' + t + '" ' + why.join('+') : '';
   }).filter(Boolean);
   // thousandths: every seconds number on the card screen has three decimals (no "0.31 s", no "1:34.1")
-  const notMilli = () => inPage().filter(e => ownText(e) && e.closest('.lost, .cr-lost, .plan .pl-v, .pace, .ref, .w-cap')).map(txt).filter(t => /\d\.\d(?!\d\d)|\d\.\d\d(?!\d)|\d s\b/.test(t));
+  const notMilli = () => inPage().filter(e => ownText(e) && e.closest('.lost, .cr-lost, .plan .pl-v, .pace, .ref, .w-cap, .ge')).map(txt).filter(t => /\d\.\d(?!\d\d)|\d\.\d\d(?!\d)|\d s\b/.test(t));
   const checkLook = (st, wantGoldFill) => {
     const g = golds();
     ok('1. ' + st + ': ' + (wantGoldFill ? 'exactly one gold fill (' + wantGoldFill + ')' : 'no gold fill'), wantGoldFill ? g.length === 1 && g[0].matches(wantGoldFill) : g.length === 0, g.map(e => e.className).join(','));
@@ -223,6 +223,69 @@ window.__run = async () => {
       JSON.stringify(M.gapAxis([{ g: 0 }, { g: 8.4 }]).labels) === '["0","4.2","8.4"]');
   }
   ok('2. race story: the pace as stat pairs, AVG 1:34.112 · FIELD 1:33.703 and +0.409 in red (3.4)', qa('.pace .sp').map(e => txt(e.querySelector('.k')) + ' ' + txt(e.querySelector('.v'))).join('|') === 'AVG 1:34.112|FIELD 1:33.703' && txt('.pace .pd') === '+0.409' && q('.pace .pd').classList.contains('loss'), txt('.pace'));
+  // ---------------- W10-C (findings-pass-8 findings 5, 6 and the RACES rip): the numbers that existed but were not drawn ----------------
+  {
+    // a chart label is clear when its text touches no line, no dot, no other label, and stays between the P column and the axis
+    const clearOf = sel => {
+      const e = q(sel); if (!e) return 'none';
+      const rg = document.createRange(); rg.selectNodeContents(e); const r = rg.getBoundingClientRect(), ink = { l: r.left + 1, r: r.right - 1, t: r.top + 3, b: r.bottom - 3 };
+      const sv = q('.pos').getBoundingClientRect(), why = [], inB = (px, py, pad) => px > ink.l - pad && px < ink.r + pad && py > ink.t - pad && py < ink.b + pad;
+      qa('.pos polyline').forEach(pl => { const p = pl.getAttribute('points').trim().split(/\s+/).map(s => s.split(',').map(Number)); let hit = false;
+        for (let i = 1; i < p.length && !hit; i++) for (let k = 0; k <= 30; k++) if (inB(sv.left + p[i - 1][0] + (p[i][0] - p[i - 1][0]) * k / 30, sv.top + p[i - 1][1] + (p[i][1] - p[i - 1][1]) * k / 30, 1.5)) { hit = true; break; }
+        if (hit) why.push(pl.getAttribute('class') + ' line'); });
+      qa('.pos .pt').forEach(c => { if (meet(box(c), ink)) why.push('dot ' + c.dataset.lap); });
+      qa('.pos-wrap .gl, .pos-wrap .yl, .pos-wrap .gx').forEach(o => { if (o !== e && meet(box(o), { l: r.left, r: r.right, t: r.top, b: r.bottom })) why.push('label ' + txt(o)); });
+      const W = box('.pos-wrap'); if (r.right > W.r - 72 + 1 || r.left < W.l + 72 - 1 || r.top < W.t - 1 || r.bottom > W.b + 1) why.push('outside ' + JSON.stringify([r.left, r.right, r.top, r.bottom]));
+      return why.join(',');
+    };
+    const lastGap = () => { const p = q('.pos .gp').getAttribute('points').trim().split(/\s+/).pop().split(',').map(Number), sv = q('.pos').getBoundingClientRect(); return [sv.left + p[0], sv.top + p[1]]; };
+    // near: right beside the last point (a line that dives through the last lap may push it up to 120 px further left)
+    const endOk = (near = true) => { const e = q('.ge'); if (!e) return false; const rg = document.createRange(); rg.selectNodeContents(e); const r = rg.getBoundingClientRect(), [lx, ly] = lastGap();
+      return r.right <= lx - 6 && r.right >= lx - (near ? 48 : 150) && Math.abs((r.top + r.bottom) / 2 - ly) <= (near ? 48 : 96); };
+    const n3 = qa('.cr .cr-n'), INK3 = getComputedStyle(q('.pos-x span')).color;
+    ok('2. W10-C TIME LOST rows carry n OF m like the cards: 12 OF 14 LAPS | 9 OF 14 LAPS | 6 OF 14 LAPS, 24 px --ink-3, between the name and the seconds',
+      n3.map(txt).join('|') === '12 OF 14 LAPS|9 OF 14 LAPS|6 OF 14 LAPS' && n3.every(e => getComputedStyle(e).fontSize === '24px' && getComputedStyle(e).color === INK3 && e.classList.contains('c-sample')) &&
+      qa('.cr').every(c => box(c.querySelector('.c-name')).r <= box(c.querySelector('.cr-n')).l + 1 && box(c.querySelector('.cr-n')).r <= box(c.querySelector('.cr-lost')).l + 1), n3.map(txt).join('|'));
+    ok('2. W10-C the end of the gap line: +8.400 (3 decimals; the axis keeps 0 / 4.2 / 8.4), left of the last point', txt('.ge') === '+8.400' && endOk() && qa('.pos-wrap .gl').map(txt).join(' / ') === '0 / 4.2 / 8.4', txt('.ge'));
+    ok('2. W10-C the end label touches no line, dot or label and is not clipped at the chart\'s right edge (the axis column)', clearOf('.ge') === '', clearOf('.ge'));
+    ok('2. W10-C started P7, P7 after lap 1: no lap-1 label', !q('.g1'), txt('.g1'));
+    // tonight's Lime Rock race as /api/review sends it: P20 start, P12 after lap 1, gaps 5.578 .. 12.653, no pit, pace 59.420 / 59.394
+    const LIVE = () => { const r = window.__fx['card-race'] = JSON.parse(RACE0); r.session.result.start = 20; r.session.result.field = 20; r.session.result.finish = 11;
+      r.race.positions = [12, 11, 10, 10, 10, 12, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11]; r.race.gaps = [5.578, 5.463, 5.730, 5.698, 5.845, 7.924, 8.383, 8.588, 7.968, 8.241, 9.634, 10.909, 11.158, 11.792, 11.921, 12.653]; r.race.pits = [];
+      r.race.pace = { mine: 59.420, field: 59.394, cars: 20 };
+      r.race.corners = [{ n: 3, label: 'Uphill', name: 'Uphill', lost: 0.412, hit: 10, of: 10, clip: null }, { n: 1, label: 'Big Bend', name: 'Big Bend', lost: 0.204, hit: 9, of: 10, clip: null }, { n: 2, label: 'Esses', name: 'Esses', lost: 0.011, hit: 1, of: 10, clip: null }];
+      r.race.cleanAir = null; r.map = Object.assign({}, r.map, { marks: [{ n: 1, p: 0.5375 }, { n: 2, p: 0.148 }, { n: 3, p: 0.30 }] }); };
+    await use('card-race', {}, LIVE);
+    checkLook('W10-C the live Lime Rock race', '.show');
+    ok('2. W10-C live race: lap 1 labelled P20 › P12, right of the lap-1 dot, clear of both lines', txt('.g1') === 'P20 › P12' && clearOf('.g1') === '' && box('.g1').l >= box(qa('.pos .pt')[1]).r, txt('.g1') + ' ' + clearOf('.g1'));
+    ok('2. W10-C live race: the end label +12.653 at the last point, clear, inside the chart', txt('.ge') === '+12.653' && endOk() && clearOf('.ge') === '' && qa('.pos-wrap .gl').map(txt).join(' / ') === '0 / 6.3 / 12.7', txt('.ge') + ' ' + clearOf('.ge') + ' ' + qa('.pos-wrap .gl').map(txt).join(' / '));
+    ok('2. W10-C live race: ESSES +0.011 (under 0.020 s) is dropped: two TIME LOST rows, 10 OF 10 LAPS and 9 OF 10 LAPS', qa('.cr').length === 2 && qa('.cr .cr-n').map(txt).join('|') === '10 OF 10 LAPS|9 OF 10 LAPS' && !/ESSES|\+0\.011/.test(txt('.rv-right')), qa('.cr').map(txt).join(' | '));
+    ok('2. W10-C ... and its map mark goes with it (marks 1 and 2 drawn, 3 not)', (window.__mapStub.mk || []).map(m => m.n).join() === '1,2', JSON.stringify(window.__mapStub.mk));
+    ok('2. W10-C live race: the pace pair as labels and numbers, AVG 59.420 · FIELD 59.394 and +0.026 in red', qa('.pace .sp').map(e => txt(e.querySelector('.k')) + ' ' + txt(e.querySelector('.v'))).join('|') === 'AVG 59.420|FIELD 59.394' && txt('.pace .pd') === '+0.026' && q('.pace .pd').classList.contains('loss'), txt('.pace'));
+    // the start 1 place off is not a story; 2 places is
+    await use('card-race', {}, () => { window.__fx['card-race'] = JSON.parse(RACE0); window.__fx['card-race'].session.result.start = 8; });
+    ok('2. W10-C started P8, P7 after lap 1 (1 place): no lap-1 label', !q('.g1'), txt('.g1'));
+    await use('card-race', {}, () => { window.__fx['card-race'] = JSON.parse(RACE0); window.__fx['card-race'].session.result.start = 9; });
+    ok('2. W10-C started P9, P7 after lap 1 (2 places): P9 › P7, clear', txt('.g1') === 'P9 › P7' && clearOf('.g1') === '', txt('.g1') + ' ' + clearOf('.g1'));
+    await use('card-race', {}, () => { window.__fx['card-race'] = JSON.parse(RACE0); window.__fx['card-race'].session.result.start = 19; });
+    ok('2. W10-C from the back (P19): P19 › P7 and +8.400, both clear of the lines, the axis and each other', txt('.g1') === 'P19 › P7' && clearOf('.g1') === '' && clearOf('.ge') === '', clearOf('.g1') + ' / ' + clearOf('.ge'));
+    // a gap line that falls at the end (he closes on the leader): the end label still finds a clear spot
+    await use('card-race', {}, () => { const r = window.__fx['card-race'] = JSON.parse(RACE0); r.race.gaps = [3.1, 4.0, 4.6, 5.2, 5.9, 6.3, 7.9, 7.2, 6.8, 6.5, 6.9, 7.4, 7.8, 4.1, 0.6]; r.session.result.start = 15; });
+    ok('2. W10-C a gap that falls to +0.600 at the end: the end label clear, the lap-1 label clear', txt('.ge') === '+0.600' && endOk(false) && clearOf('.ge') === '' && clearOf('.g1') === '', txt('.ge') + ' ' + JSON.stringify(box('.ge')) + ' last ' + lastGap().join() + ' ' + clearOf('.ge') + ' / ' + clearOf('.g1'));
+    // an answer from before v4 (no hit / of): the rows as before, no empty space
+    await use('card-race', {}, () => { const r = window.__fx['card-race'] = JSON.parse(RACE0); r.race.corners.forEach(c => { delete c.hit; delete c.of; }); });
+    ok('2. W10-C an older answer without hit / of: no n OF m, the seconds still in one column', qa('.cr .cr-n').length === 0 && qa('.cr').length === 3 && new Set(qa('.cr-lost').map(e => Math.round(e.getBoundingClientRect().right))).size === 1);
+    // under 3 laps: nothing new (no gap line, no labels), as before
+    await use('card-race', {}, () => { const r = window.__fx['card-race'] = JSON.parse(RACE0); r.race.positions = [5, 4]; r.race.gaps = [1.2, 2.3]; r.session.result.start = 9; });
+    ok('2. W10-C a 2-lap race: no lap-1 label, no end label, no gap line', !q('.gx') && !q('.pos .gp'), qa('.gx').map(txt).join('|'));
+    ok('4. W10-C helpers: lapOneLabel / endLabel / raceRows / raceMarks', M.lapOneLabel(20, [12, 11, 10]) === 'P20 › P12' && M.lapOneLabel(8, [7, 7, 7]) === '' && M.lapOneLabel(9, [7, 7, 7]) === 'P9 › P7' && M.lapOneLabel(20, [12, 11]) === '' && M.lapOneLabel(null, [12, 11, 10]) === '' &&
+      M.endLabel([{ lap: 1, g: 5.5 }, { lap: 2, g: 12.653 }]) === '+12.653' && M.endLabel([]) === '' &&
+      M.raceRows({ corners: [{ lost: 0.4 }, { lost: 0.02 }, { lost: 0.019 }, { lost: null }] }).length === 3 &&
+      M.raceMarks([{ n: 1 }, { n: 2 }, { n: 3 }], { corners: [{ lost: 0.4 }, { lost: 0.2 }, { lost: 0.011 }] }).map(m => m.n).join() === '1,2' && M.raceMarks([{ n: 1 }], null).length === 1,
+      [M.lapOneLabel(20, [12, 11, 10]), M.endLabel([{ g: 12.653 }])].join(' '));
+    window.__fx['card-race'] = JSON.parse(RACE0);
+    await use('card-race'); j = FX['card-race'];
+  }
   const crs = qa('.cr');
   ok('2. race story: TIME LOST, the three costliest corners in thousandths, each with a WATCH that has its clip', txt(q('.costly .lbl')) === 'TIME LOST' && crs.length === 3 && crs.map(c => c.dataset.n).join() === '1,5,12' && crs.every((c, i) => { const b = c.querySelector('.cr-watch'); return b && !b.disabled && b.dataset.clip === j.race.corners[i].clip.id && +b.dataset.at === j.race.corners[i].clip.at; }) && txt(crs[0].querySelector('.cr-lost')) === '+0.624' && getComputedStyle(crs[0].querySelector('.cr-lost')).color === LOSS, crs.map(txt).join(' | '));
   // P4 (findings-pass-4 item 4): the clean-air corner (T1) is already TIME LOST's first row: no card for it, and the bar says TIME
@@ -479,6 +542,7 @@ Src 'no banner calls (the shell owns the offline banner)' ($code -notmatch 'bann
 $rcs = [IO.File]::ReadAllText((Join-Path $root 'dash\src\review.cs'))
 $ar = [regex]::Match($rcs, '(?s)static void AppendRace\(.*?\r?\n        \}').Value
 Src 'W9-B review.cs AppendRace emits "gaps" (gapToLeader per lap, null where missing) and "pits" (the laps with pitStop) beside positions' ($ar -match '\\"gaps\\":\[' -and $ar -match '\\"pits\\":\[' -and $ar -match '"gapToLeader"' -and $ar -match '"pitStop"' -and $ar -match 'Append\("null"\)')
+Src 'W10-C review.cs AppendRace emits "hit" and "of" per corner, drops rows under RaceRowMin (0.020), Review.Version 4, and the signature line says what r and v are' ($ar -match '\\"hit\\":' -and $ar -match '\\"of\\":' -and $ar -match 'med < RaceRowMin' -and $rcs -match 'const double RaceRowMin = 0\.020' -and $rcs -match 'public const int Version = 4;' -and $rcs -match '// r = LapRules\.Version .*v = Review\.Version')
 Src 'no colour literal in review.js or review.css' (($js + $cs) -notmatch '(?i)#[0-9a-f]{3,8}\b(?![\w-])\s*[;,)]|\brgba?\(|\bhsla?\(')
 Src 'the screens by name: review-laps.js, review-more.js, review-progress.js; the map from lib/map.js' ($js.Contains("'./review-laps.js'") -and $js.Contains("'./review-more.js'") -and $js.Contains("'./review-progress.js'") -and $js.Contains("'../lib/map.js'"))
 Src 'WATCH uses the recorder''s one-lap clip route (/vault/video), not the whole-session one' ($js.Contains("'/vault/video?id='") -and -not $js.Contains('/api/rec/session-video?id='))
@@ -533,6 +597,8 @@ $shotsList = @(
   @('practice-2', "window.__setup = { fx: 'card-practice-2', online: true, opts: {} };"),
   @('race', "window.__setup = { fx: 'card-race', online: true, opts: {} };"),
   @('race-from-back', "window.__setup = { fx: 'card-race', online: true, opts: {} }; window.__fx['card-race'].session.result.start = 19;"),
+  # W10-C: tonight's Lime Rock race as /api/review sends it (P20 start, gaps to +12.653, ESSES +0.011 dropped)
+  @('race-limerock', "window.__setup = { fx: 'card-race', online: true, opts: {} }; (r => { r.session.result.start = 20; r.session.result.field = 20; r.session.result.finish = 11; r.race.positions = [12,11,10,10,10,12,11,11,11,11,11,11,11,11,11,11]; r.race.gaps = [5.578,5.463,5.730,5.698,5.845,7.924,8.383,8.588,7.968,8.241,9.634,10.909,11.158,11.792,11.921,12.653]; r.race.pits = []; r.race.pace = { mine: 59.420, field: 59.394, cars: 20 }; r.race.corners = [{ n: 3, label: 'Uphill', name: 'Uphill', lost: 0.412, hit: 10, of: 10, clip: null }, { n: 1, label: 'Big Bend', name: 'Big Bend', lost: 0.204, hit: 9, of: 10, clip: null }, { n: 2, label: 'Esses', name: 'Esses', lost: 0.011, hit: 1, of: 10, clip: null }]; r.race.cleanAir = null; })(window.__fx['card-race']);"),
   @('race-watch', "window.__setup = { fx: 'card-race', online: true, opts: {}, watch: '.cr-watch' };"),
   @('nolap', "window.__setup = { fx: 'card-nolap', online: true, opts: {} };"),
   @('working', "window.__setup = { fx: 'card-working', online: true, opts: {} };"),

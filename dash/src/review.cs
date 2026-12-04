@@ -29,7 +29,7 @@ namespace IRDash
 
     static class Review
     {
-        public const int Version = 3;                        // a cache written by another version is built again (3: gaps and pits by lap, W9-B; 2: thousandths, structured card fields, W2)
+        public const int Version = 4;                        // a cache written by another version is built again (4: hit / of on race corners, rows under 0.020 s dropped, W10-C; 3: gaps and pits by lap, W9-B; 2: thousandths, structured card fields, W2)
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
         public static string Dir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, @"data\review");     // tests set their own
         public const string WorkingSay = "Reading your laps…";
@@ -172,6 +172,7 @@ namespace IRDash
         public static string Sig(string file)
         {
             long len = 0; try { len = new FileInfo(file).Length; } catch { }
+            // r = LapRules.Version (which laps count), v = Review.Version (this answer's layout): "r4|v3" is two versions, not one
             return Path.GetFileName(file).ToLowerInvariant() + "|" + len.ToString(Inv) + "|r" + LapRules.Version + "|v" + Version;
         }
 
@@ -516,6 +517,7 @@ namespace IRDash
     static partial class Analysis
     {
         internal static string ReviewFile(string id) { return ResolveFile(id); }
+        const double RaceRowMin = 0.020;     // W10-C: a race's TIME LOST row under this is noise (seconds a lap, median)
 
         // iRacing's id of his car (the driver block of DriverCarIdx in the YAML); "" when the file does not say
         internal static string ReviewCarId(string yaml)
@@ -1074,9 +1076,12 @@ namespace IRDash
             if (rows != null)
                 foreach (CoachRow r in rows)
                 {
-                    double med = Median(r.Loss); if (shown >= 3 || double.IsNaN(med) || med <= 0) break;
+                    // W10-C: under 0.020 s is noise (live: ESSES +0.011, not on the map), so the deck and the page never show it;
+                    // hit / of = how many of his laps lost time there, as the cards say it (6 OF 8 LAPS)
+                    double med = Median(r.Loss); if (shown >= 3 || double.IsNaN(med) || med < RaceRowMin) break;
                     if (shown > 0) sb.Append(',');
-                    sb.Append("{\"n\":").Append(r.M.N).Append(",\"label\":").Append(Json_.S(r.M.Label)).Append(",\"name\":").Append(Json_.S(r.M.Name)).Append(",\"lost\":").Append(F(med, "0.000")).Append(",\"clip\":").Append(ClipJson(file, r.Example, r.M.P0)).Append('}');
+                    sb.Append("{\"n\":").Append(r.M.N).Append(",\"label\":").Append(Json_.S(r.M.Label)).Append(",\"name\":").Append(Json_.S(r.M.Name)).Append(",\"lost\":").Append(F(med, "0.000"))
+                      .Append(",\"hit\":").Append(r.Lost).Append(",\"of\":").Append(r.Laps).Append(",\"clip\":").Append(ClipJson(file, r.Example, r.M.P0)).Append('}');
                     shown++;
                 }
             sb.Append("],\"cleanAir\":");
