@@ -316,3 +316,19 @@ Settings" landed on iRacing's My Seasons list (docs/rework/1000x/live-airace-sum
 refused and irdeck backed out. The Last Settings path no longer reaches a single-race summary on this iRacing build: A1 needs a
 live walk of the AI Single Player page with `irdeck-cli uilist` at each step (the lead, Peter away), then the wizard's last
 step corrected and the summary check updated.
+
+## 11. Wave 6 (2026-12-04 00:15, from polish/findings-pass-4.md; three builders, paced; A1 stays with the lead)
+
+Decision: from ten minutes before his official race the gold button and the OFFICIAL key lead to the race (OFFICIAL · 7 MIN; in
+a Test Drive QUIT · 4:55 quits and opens the series); DRIVE goes grey in that window.
+
+**R9. Race screen** (`race.js`, `race.css`, `lib/map.js`, `racelive.cs`, `sdkreader.cs`, fixtures): items 3, 5, 12, 13 and 14's
+race parts (GRID → +/-, QUAL in the grid relative).
+
+**P4. Pages and perf** (`perf.cs`, `review.js`, `review-laps.js` and css, `home.js`, `rig.js`, the tests): items 2, 4 (the page
+side), 8, 9, 10, 14's page parts (RIG shows only failures, CHANGE, PRACTICE in caps), and item 6's HOME part (the gold button
+from T−10).
+
+**D6. Deck** (`plugin.html`, `layout.json`, `keyart.js`, `install.ps1` 1.13.0, `official.cs` if needed, deck tests): items 4 (the
+deck side: SHOW uses the card key's number), 7, 11, 14's deck parts (SOUND, MORE), item 6's deck part (OFFICIAL · 7 MIN, QUIT ·
+4:55), item 1's FAILED · SUMMARY on the AI RACE key when irdeck backs out.
