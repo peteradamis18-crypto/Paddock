@@ -32,7 +32,7 @@ New-Item -ItemType Directory -Force (Join-Path $iso 'mydrive'), (Join-Path $iso 
 $null = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'build-irdeck.ps1') -NoDeploy 2>&1
 Check 'irdeck builds' ($LASTEXITCODE -eq 0)
 $cli = Join-Path $iso 'irdeck-cli.exe'
-Copy-Item (Join-Path $env:TEMP 'ird\irdeck-cli.exe') $cli
+Copy-Item (Join-Path $PSScriptRoot '..\.build\ird\irdeck-cli.exe') $cli
 # a pretend MY DRIVE choice for the AI race (the real one is never read: the cli's root is this folder)
 [IO.File]::WriteAllText((Join-Path $iso 'mydrive\state.ini'), "car=Toyota GR86`r`ntrack=Road Atlanta`r`nlayout=`r`n")
 $pretend = @'

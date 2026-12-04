@@ -1,4 +1,4 @@
-# deckguard-test.ps1 - the repeat guard for every deck press (W0-1, src\deckguard.cs).
+﻿# deckguard-test.ps1 - the repeat guard for every deck press (W0-1, src\deckguard.cs).
 # The Stream Deck delivers one press 2-3 times (29 ms to 1.06 s apart). OFFLINE: deckguard.cs is compiled on its own and its rules
 # are run with made-up times; then the real key exe path is checked by starting a key copy of the freshly built irdeck twice,
 # in a temp folder with its own keys.map (a command that touches nothing: `state`), and reading what it logged.
@@ -75,7 +75,7 @@ if (Test-Path $exe) { foreach ($l in & $exe) { if ($l -match '^ok (.*)$') { Chec
 
 Section '3. the real key exe (a copy of the new irdeck.exe, its own keys.map, command `state`)'
 $build = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'build-irdeck.ps1') -NoDeploy 2>&1
-$built = Join-Path $env:TEMP 'ird\irdeck.exe'
+$built = Join-Path $PSScriptRoot '..\.build\ird\irdeck.exe'
 Check 'irdeck builds (build-irdeck.ps1 -NoDeploy)' ($LASTEXITCODE -eq 0 -and (Test-Path $built)) ($build -join ' ')
 $env:PADDOCK_KEYMSG_OFF = "1"   # the key copies must not put words on the real top screen
 if (Test-Path $built) {

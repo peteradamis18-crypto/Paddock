@@ -238,7 +238,7 @@ Check 'kids: irdeck sends all of its own input through injected APIs only (SendI
 Section '6. irdeck-cli, forms that cannot touch the sim'
 $build = & powershell -ExecutionPolicy Bypass -File (Join-Path $root 'build-irdeck.ps1') -NoDeploy 2>&1
 if ($LASTEXITCODE -ne 0) { throw ('irdeck no-deploy compile failed: ' + ($build -join ' ')) }
-$cli = Join-Path $env:TEMP 'ird\irdeck-cli.exe'
+$cli = Join-Path $PSScriptRoot '..\.build\ird\irdeck-cli.exe'
 function Ir { $o = & $cli @args 2>&1 | ForEach-Object { "$_" }; [pscustomobject]@{ rc = $LASTEXITCODE; out = ($o -join "`n") } }
 $state = (Ir state).out
 # 2026-11-15: the size read from iRacing's Update window decides: download (50 MB or less, Peter's yes) or stop

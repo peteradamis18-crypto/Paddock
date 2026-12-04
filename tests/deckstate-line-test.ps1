@@ -1,4 +1,4 @@
-# deckstate-line-test.ps1 - the `irdeck state` line every safety rule reads (W0-1, src\deckstate.cs RigState).
+﻿# deckstate-line-test.ps1 - the `irdeck state` line every safety rule reads (W0-1, src\deckstate.cs RigState).
 # OFFLINE: deckstate.cs is compiled on its own and fed made-up facts; the lines it makes are read with the very patterns the scripts
 # use today (build-irdeck.ps1, deck-intro\install.ps1, tests, tools). Then the freshly built irdeck-cli prints the real line once.
 #   1. telemetry=on is never printed without the sim process (a map left by a crashed sim is not a session)
@@ -81,8 +81,8 @@ Check 'install.ps1 also refuses on the shared busy rule (Get-RigBusy from tests\
 
 Section '5. the real irdeck-cli prints the new line'
 $null = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'build-irdeck.ps1') -NoDeploy 2>&1
-$cli = Join-Path $env:TEMP 'ird\irdeck-cli.exe'
-$own = Join-Path $tmp 'irdeck-cli.exe'; Copy-Item $cli $own   # its own copy: other builders compile into %TEMP%\ird too
+$cli = Join-Path $PSScriptRoot '..\.build\ird\irdeck-cli.exe'
+$own = Join-Path $tmp 'irdeck-cli.exe'; Copy-Item $cli $own   # its own copy: each checkout builds into its own .build\ird
 $line = (& $own state | Select-Object -Last 1)
 Check "irdeck-cli state: one line with fresh= replay= event= ($line)" ($line -match '^state: sim=(True|False) ui=(True|False) telemetry=(on|off).* fresh=(True|False) replay=(True|False) event=(Test|AI|Race|Practice|Qualify|none)$')
 $simUp = [bool](Get-Process iRacingSim64DX11 -ErrorAction SilentlyContinue)

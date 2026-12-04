@@ -5,7 +5,7 @@
 # are known to do nothing without a session, plus the new --dry commands, and only when the rig is free.
 #   powershell -ExecutionPolicy Bypass -File tests\keys-test.ps1               (full: needs the rig free, writes tests\last\keys.txt)
 #   powershell -ExecutionPolicy Bypass -File tests\keys-test.ps1 -StaticOnly   (files only; fine while he races)
-#   -Cli <path>   run the dry commands with another irdeck-cli.exe (for example %TEMP%\ird\irdeck-cli.exe, a build not deployed yet)
+#   -Cli <path>   run the dry commands with another irdeck-cli.exe (for example .build\ird\irdeck-cli.exe, a build not deployed yet)
 # Checked per key: it has a command / handler that really exists, no two keys on a page do the same, every label is at
 # most 2 short lines, no key uses `confirm` (v2: every key is one press; a key that ends a session or the PC is only on
 # QUIT), a key whose feature is not built is OFF the deck. The table of every key (page, position, command, status) is the end of the output = tests\last\keys.txt.
