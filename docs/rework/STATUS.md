@@ -313,3 +313,11 @@ finding on HOME, lints over every screen plus a guide-lint, 72 px targets, RIG's
 aliases, the contract test against the old irdash; one conflict with F2 in copy-lint-offtrack resolved by keeping both blocks).
 Its tests run on main now; P2 (pages with real data, findings-live-2) started 21:52; R7 (race screen with real fields, then the
 N-cards) runs since 21:38; D4 (deck screens) still building. Wave 3 is merged except D4.
+
+21:55 D4 merged (6f7063e: the REVIEW deck screen driving the page, RIG press runs the fix, RACES one key per race with SHARE LAST
+RACE, the race countdown on the AI RACE key with DRIVE left as the plain key that works without irdash, PADDOCK / RESTARTING /
+OFFLINE words, add-on 1.11.0). Wave 3 is all on main; S1's tests on main: design-lint 98/0, guide-lint 82/0, contract 11/0, nightly
+80/0, shell 118/0, home 281/0, rig 292/0, races-page 124/0, review-card 190/0; copy-lint-offtrack was rebuilt from the F2 and S1
+versions (the merge union had cut S1's block into F2's function) and S1's duplicate Friends/phone checks dropped (F2's cover
+them). The live suite is still in deck-races-test (the test lock is shared with the builders' runs); the deploy of F2, S1, O1 and
+D4's server parts, add-on 1.11.0 and the deck pages follows it.
