@@ -439,3 +439,7 @@ PlayerCarTowTime in the race set (36 channels), the single-class map without pil
 relative). Its tests run on main; P4 (pages and perf) is the last of wave 6; the deploy follows it (irdash, add-on 1.13.0, the deck
 pages). Note from R9: OUT · LAP n shows live only while iRacing still has him on track (the shell hides the race screen 5 s after
 he leaves the car); keeping it up longer is a shell/statebuilder change for a later card.
+
+00:55 D6 and R9 green on main: bom-lint 245/0, names 14/0, deck-layout 78/0, deck-render 32/0, deck-screens 90/0, deck-polish
+65/0, deck-review 76/0, deck-airace 44/0, guide-lint 103/0, keys 98/0; racelive 66/0, sdkreader 50/0, map 151/0, race-page
+404/0, design-lint 98/0, copy-lint 18/0. Waiting for P4, then the wave-6 deploy.
