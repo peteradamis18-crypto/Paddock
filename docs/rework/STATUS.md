@@ -334,3 +334,9 @@ marks, gap trend and CATCH; race-page 358/0, map 127/0, racelive 57/0). Its serv
 on the deployed main: commentary 142/4 and replay 156/32 are test drift from D3/D4's add-on screens (a Sonnet fixer started
 22:10), keys 114/0; the rest still running. Pace from here (the meter at 26 % of the week after 16 points tonight): one wave of
 two or three builders every few hours, Sonnet where the card is mechanical.
+
+22:20 P2 merged (2c3211c: DNF · LAP 1 for abandoned restarts, 14 MIN, MY RACES without blips, NOT CLEAN laps, PROGRESS fixed
+(the page sent the car id where review.cs wanted the name), REVIEW's top line, RIG inside the margin, Fmt.lap = Fmt.time, one
+date form, the thumbnails' scrim, no reel under 30 s, the ring to the start minute, RIG's labels, the header rule, the corner
+mark; the guide's RACES paragraph). Wave 4 is on main; its tests run there now; the deploy of R7's and P2's server parts follows
+the live batch. Left from findings-live-2: item 23's map half (the corner ring in lib/map.js), to the next race card.
