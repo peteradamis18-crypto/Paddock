@@ -13,7 +13,7 @@
      Map.colour(gain)                  gain[] spread over the lap (index = lap fraction * length): + gains green, - losses red, 0 ink
      Map.marks([{ n, p }])             the numbered gold marks 1, 2, 3 at lap fractions p
      Map.cursor(p)                     the one cursor dot (the chart's cursor, as a lap fraction)
-     Map.cars([{ id, p, num, pos, color, me, lead, near, pit, off, lap }])
+     Map.cars([{ id, p, num, pos, color, me, lead, near, pit, off, lap }], { race })
                                        the race screen (PLAN 1000x section 3; polish R4): one dot per car carrying the label it is given
                                        (the race page gives the POSITION, PLAN 7 decision 1; 24 px digits on a 34 px plate, a pill when
                                        wider; tabular digits). Plates (design-system.md): multiclass = iRacing's class colour with black or
@@ -236,8 +236,10 @@ function layout(g, list) {
     g.font = '700 ' + font + 'px ' + col.font;
     const cell = g.measureText('0').width, tw = cell * num.length, w = Math.max(d, tw + 12 * dk);  // tabular: one '0' wide per digit
     const near = c.near === 'ahead' || c.near === 'behind';
-    // one ring at most: off track yellow, else the F3 lap colour (the class fill stays readable), else ahead/behind ink
-    const ring = c.off ? col['chip-off'] : c.lap === 1 ? col['lap-ahead'] : c.lap === -1 ? col['lap-behind'] : near ? col.ink : null;
+    // one ring at most: off track yellow, else the F3 lap colour (the class fill stays readable), else ahead/behind ink.
+    // The lap colours mean something only in a race (card R5: a practice map wore blue and red rings): { race: false } drops them.
+    const lap = lapOf(c);
+    const ring = c.off ? col['chip-off'] : lap === 1 ? col['lap-ahead'] : lap === -1 ? col['lap-behind'] : near ? col.ink : null;
     const room = near ? 7 * dk : 3 * dk;
     const pl = place(c);
     // fill: gold for Peter; the class colour (iRacing's own) in a multiclass race; --raise in a single-class race
@@ -302,6 +304,9 @@ function layout(g, list) {
   return order;                                                                // top first
 }
 
+// a car's lap relationship as drawn: 0 outside a race (the second guard; irdash already sends 0 there)
+function lapOf(c) { return st.lapOn === false ? 0 : c.lap === 1 || c.lap === -1 ? c.lap : 0; }
+
 function drawCars(g, list) {
   const col = st.col, k = sc(), dk = st.dk;
   const plain = list.filter(c => c.num == null || c.num === ''), numbered = list.filter(c => !(c.num == null || c.num === ''));
@@ -326,7 +331,7 @@ function drawCars(g, list) {
     g.beginPath(); g.arc(it.x, it.y, r, 0, Math.PI * 2); g.fillStyle = it.dotFill; g.fill();
     g.globalAlpha = 1;
     st.drawnList.push({ id: it.c.id, p: it.c.p, num: it.num, plain: true, x: it.x, y: it.y, hw: r, hh: r, bx: it.bx, by: it.by, me: it.me, near: it.c.near || null, pit: !!it.c.pit,
-      onPit: it.onPit, off: !!it.c.off, lap: it.c.lap || 0, lead: !!it.c.lead, fill: it.dotFill, faceW: 2 * r, faceH: 2 * r, vis: 1, moved: 0, tail: 0, cap: st.cap, rank: it.rank });
+      onPit: it.onPit, off: !!it.c.off, lap: lapOf(it.c), lead: !!it.c.lead, fill: it.dotFill, faceW: 2 * r, faceH: 2 * r, vis: 1, moved: 0, tail: 0, cap: st.cap, rank: it.rank });
   }
   // a moved plate: a short line (at most 40 px) from its edge back to where the car really is
   for (const it of items) {
@@ -364,7 +369,7 @@ function drawCars(g, list) {
     for (let q = 0; q < it.num.length; q++) g.fillText(it.num[q], x - it.tw / 2 + it.cell * (q + 0.5), y + (asc - dsc) / 2);
     g.globalAlpha = 1;
     st.drawnList.push({ id: c.id, p: c.p, num: it.num, plain: false, x, y, hw: it.w / 2, hh: r, bx: it.bx, by: it.by, me: it.me, near: c.near || null, pit: !!c.pit, onPit: it.onPit,
-      off: !!c.off, lap: c.lap || 0, lead: !!c.lead, font: it.font, fill: it.fill, digit: it.digit, edge: it.edge, ring: it.ring, ringOut: it.ringOut, cell: it.cell, textW: it.tw,
+      off: !!c.off, lap: lapOf(c), lead: !!c.lead, font: it.font, fill: it.fill, digit: it.digit, edge: it.edge, ring: it.ring, ringOut: it.ringOut, cell: it.cell, textW: it.tw,
       faceW: it.w, faceH: it.h, vis: it.vis, moved: it.moved, tail: it.tail, cap: st.cap, rank: it.rank });
   }
 }
@@ -498,7 +503,7 @@ const TrackMapView = {
   colour(gain) { if (!st) return; st.gain = gain ? Array.from(gain) : null; st.paintDirty = true; schedule(); },
   marks(list) { if (!st) return; st.markList = (list || []).filter(m => m && fin(m.p)); schedule(); },
   cursor(p) { if (!st || p === st.cur) return; st.cur = p; schedule(); },
-  cars(list) { if (!st) return; st.carList = (list || []).filter(c => c && fin(c.p)); glideIn(st.carList); schedule(); },
+  cars(list, o) { if (!st) return; st.lapOn = !(o && o.race === false); st.carList = (list || []).filter(c => c && fin(c.p)); glideIn(st.carList); schedule(); },
   unmount() {
     if (!st) return;
     clearTimeout(st.timer); if (st.raf) cancelAnimationFrame(st.raf);

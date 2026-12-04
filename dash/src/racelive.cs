@@ -8,7 +8,9 @@
 //            each car's best clean lap as time-since-the-line in 10 m buckets, read back with a monotone cubic (PCHIP); the chaser's
 //            lap is the yard-stick; CarIdxEstTime (scaled by the class est lap time, wrapped by half a lap) while a lap is missing
 //            or either car is on pit road
-//   sectors  Peter's sectors (SplitTimeInfo), crossing times interpolated between frames: this lap, last lap, his best, his class's best
+//   sectors  Peter's sectors (SplitTimeInfo), crossing times interpolated between frames: this lap, last lap, his best, his best before
+//            this lap's crossing (prev, what a crossed sector is compared to), his class's best
+//   outside races (card R5) no lap relationship (rel lap 0), and the board's order, BEST, GAP and INT all from iRacing's best lap
 //   fastest  the fastest lap of his class; grid/gained (QualifyResultsInfo); rejoin (pitloss.cs: cars within the stop's loss behind him)
 // Fed every frame from the SDK reader's thread (Feed: sectors and lap profiles need every frame); read on the state builder's
 // thread (Json). One lock. Nothing here touches iRacing or a file.
@@ -34,6 +36,8 @@ namespace IRDash
             public double PP = -1, PT; public int PSurf = -2; public bool EverIn, Tow;
             public int Sec = -1; public double SecT; public bool SecOk, SecPit;
             public double[] Cur, Last, Best;           // sector times: this lap, the last lap, the best per sector this session (NaN = none)
+            public double[] Prev;                      // the best per sector before the last crossing of it (card R5: the comparison target,
+                                                       // so a sector that just became his best reads -0.087, not ±0.000 against itself)
             public Prof Active, Ref;                   // the lap being recorded; the car's best clean lap
         }
 
@@ -100,7 +104,7 @@ namespace IRDash
             if (c.PP < 0)       // just came into the world: nothing is timed until the next line or sector line
             {
                 c.Sec = K > 1 ? SectorOf(pct) : -1; c.SecOk = false; c.Active = null;
-                if (K > 1 && c.Cur == null) { c.Cur = Nans(K); c.Best = Nans(K); }
+                if (K > 1 && c.Cur == null) { c.Cur = Nans(K); c.Best = Nans(K); c.Prev = Nans(K); }
                 return;
             }
             double pp = c.PP, dt = t - c.PT;
@@ -118,7 +122,7 @@ namespace IRDash
             // ---- sectors: every sector line passed between the two frames, in order, its time interpolated ----
             if (K > 1)
             {
-                if (c.Cur == null) { c.Cur = Nans(K); c.Best = Nans(K); }
+                if (c.Cur == null) { c.Cur = Nans(K); c.Best = Nans(K); c.Prev = Nans(K); }
                 if (pit) c.SecPit = true;
                 for (int pass = 0; pass < 2; pass++)
                     for (int k = 0; k < K; k++)
@@ -133,6 +137,7 @@ namespace IRDash
                         {
                             double st = tc - c.SecT;
                             c.Cur[done] = st;
+                            c.Prev[done] = c.Best[done];       // the best before this lap's crossing: what this sector is compared to
                             if (!c.SecPit)
                             {
                                 if (double.IsNaN(c.Best[done]) || st < c.Best[done]) c.Best[done] = st;
@@ -235,6 +240,7 @@ namespace IRDash
             RfLiveView fv = RaceField.LiveView;
             if (fv != null && fv.SessNum != (int)f.Num("SessionNum")) fv = null;
             bool hasLc = Sdk.Has(f, "CarIdxLapCompleted"), hasF2 = Sdk.Has(f, "CarIdxF2Time"), hasSurf = Sdk.Has(f, "CarIdxTrackSurface"), hasPct = Sdk.Has(f, "CarIdxLapDistPct");
+            bool hasBest = Sdk.Has(f, "CarIdxBestLapTime");
 
             // ---- every car ----
             List<Row> rows = new List<Row>(); Row mine = null;
@@ -255,6 +261,10 @@ namespace IRDash
                     double sl = At(f, "CarIdxLastLapTime", i), sbst = At(f, "CarIdxBestLapTime", i);
                     r.Last = fl != null && fl.Last > 0 ? fl.Last : (sl > 1 ? sl : -1);
                     r.Best = fl != null && fl.Best > 0 ? fl.Best : (sbst > 1 ? sbst : -1);
+                    // outside a race iRacing's positions follow ITS best lap (a lap it threw out, off track, is not one; no such lap = no
+                    // lap): the order, the BEST column, GAP and INT all from that one best (card R5: P12 1:02.162 sat above P13's 59.488
+                    // with INT -2.674). The field log's best only when the frame has no CarIdxBestLapTime at all.
+                    if (!race && hasBest) r.Best = sbst > 1 ? sbst : -1;
                     Car c = cars[i];
                     if (!r.In) r.Chip = race && c != null && c.EverIn ? "DC" : null;
                     else if (c != null && c.Tow) r.Chip = "TOW";
@@ -269,6 +279,7 @@ namespace IRDash
             bool posted = false; foreach (Row r in rows) if (r.Pos > 0) { posted = true; break; }
             Comparison<Row> inClass = delegate (Row a, Row b)
             {
+                if (!race && (a.Best > 0) != (b.Best > 0)) return a.Best > 0 ? -1 : 1;      // outside a race: the cars with no lap last
                 if (race || posted)
                 {
                     if (posted) { int pa = a.Pos > 0 ? a.Pos : 10000, pb = b.Pos > 0 ? b.Pos : 10000; if (pa != pb) return pa.CompareTo(pb); }
@@ -298,11 +309,11 @@ namespace IRDash
                         if (r != lead) r.Down = lead.Prog >= 0 && r.Prog >= 0 ? Math.Max(0, (int)Math.Floor(lead.Prog - r.Prog)) : 0;
                         r.Gap = RaceGap(f, fv, hasF2, r, lead);
                     }
-                    else r.Gap = r == lead ? (r.Best > 0 ? 0 : double.NaN) : (r.Best > 0 && lead.Best > 0 ? r.Best - lead.Best : double.NaN);
+                    else r.Gap = r == lead ? (r.Best > 0 ? 0 : double.NaN) : (r.Best > 0 && lead.Best > 0 ? Math.Max(0, r.Best - lead.Best) : double.NaN);
                     if (i > 0)
                     {
                         Row a = g[i - 1];
-                        if (a.Down == r.Down && !double.IsNaN(a.Gap) && !double.IsNaN(r.Gap)) r.Int = r.Gap - a.Gap;
+                        if (a.Down == r.Down && !double.IsNaN(a.Gap) && !double.IsNaN(r.Gap)) r.Int = race ? r.Gap - a.Gap : Math.Max(0, r.Gap - a.Gap);
                     }
                 }
             }
@@ -340,7 +351,8 @@ namespace IRDash
                     sb.Append("{\"starts\":[");
                     for (int k = 0; k < K; k++) { if (k > 0) sb.Append(','); sb.Append(starts[k].ToString("0.######", Inv)); }
                     sb.Append("],\"cur\":").Append(Arr(mc == null ? null : mc.Cur, K)).Append(",\"last\":").Append(Arr(mc == null ? null : mc.Last, K))
-                      .Append(",\"best\":").Append(Arr(mc == null ? null : mc.Best, K)).Append(",\"fast\":").Append(Arr(cf, K)).Append('}');
+                      .Append(",\"best\":").Append(Arr(mc == null ? null : mc.Best, K)).Append(",\"prev\":").Append(Arr(mc == null ? null : mc.Prev, K))
+                      .Append(",\"fast\":").Append(Arr(cf, K)).Append('}');
                 }
             }
 

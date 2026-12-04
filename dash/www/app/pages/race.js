@@ -85,6 +85,8 @@
     /* ---------------- the session part: names, numbers, class names and colours ---------------- */
     // class names: iRacing's short name, else the first car's short name (cut to 14), else CLASS 1/2/3 by speed; class colours:
     // iRacing's, else its palette slot by speed (--cls-1..4 in design.css). Never the bare word "Class" (critique-race 15).
+    // One class of one car (card R5: his GR86 practice read "CLASS · 20", the session's class name empty): the car's name ("Toyota
+    // GR86"), whatever the class is called; one class of several cars (a GT3 field): the class's name.
     session: function () {
       var s = data.state && data.state.session;
       if (s === R.sessRef) return;
@@ -96,16 +98,20 @@
         var cls = String(d.CarClassID || ''), pace = d.CarIsPaceCar === '1', spec = d.IsSpectator === '1';
         R.drivers[idx] = { idx: idx, num: d.CarNumber || '', name: shortName(d.UserName), cls: cls, pace: pace, spec: spec };
         if (pace || spec) continue;
+        var car = String(d.CarScreenNameShort || d.CarScreenName || '').trim();
+        car = car.length > 14 ? car.slice(0, 14) : car;
         if (!R.classes[cls]) {
-          var col = classColor(d.CarClassColor), car = String(d.CarScreenNameShort || '').trim();
+          var col = classColor(d.CarClassColor);
           var speed = parseFloat(d.CarClassRelSpeed), est = parseFloat(d.CarClassEstLapTime);
-          R.classes[cls] = { id: cls, name: String(d.CarClassShortName || '').trim() || (car.length > 14 ? car.slice(0, 14) : car), color: col, n: 0,
+          R.classes[cls] = { id: cls, car: car, oneCar: true, name: String(d.CarClassShortName || '').trim() || car, color: col, n: 0,
             speed: isFinite(speed) && speed > 0 ? -speed : isFinite(est) && est > 0 ? est : 1e9 + order.length };
           order.push(R.classes[cls]);
         }
+        if (car && car !== R.classes[cls].car) R.classes[cls].oneCar = false;
         R.classes[cls].n++;
       }
       order.sort(function (a, b) { return a.speed - b.speed; });
+      if (order.length === 1 && order[0].car && order[0].oneCar) order[0].name = order[0].car;
       order.forEach(function (c, k) { R.fillClass(c, k); });
       R.nClasses = order.length;
     },
@@ -170,8 +176,8 @@
       put(root, 'race' + (any ? '' : ' nodata') + (v && !fresh ? ' stale' : '') + (old ? ' old' : '') + (pit ? ' pit' : '') + (caution && !pit ? ' caution' : '') +
         (race ? '' : ' practice') + (R.multi(r) ? ' multi' : ''), 'className');
       R.drawA(r, v, now, fresh, caution, race, any, pit);
-      R.drawB(r, any);
-      R.drawMap(r);
+      R.drawB(r, any, race);
+      R.drawMap(r, race);
       R.drawD(r, v, fresh);
       R.drawE(r, now, pit, any, race, fresh);
     },
@@ -276,8 +282,9 @@
 
     /* B: the relative. Seven rows, YOU always in the middle one. F3 colour on the WHOLE row (overlays.md 2: red a lap ahead of him,
        blue a lap behind); a car in the pit lane at half strength (overlays.md 3, its F3 colour kept); in multiclass the class position
-       (critique-race 7); an out-lap's LAST is the dash, not the stale in-lap (broadcast.md 16); YOU's gap cell holds the grey dash. */
-    drawB: function (r, any) {
+       (critique-race 7); an out-lap's LAST is the dash, not the stale in-lap (broadcast.md 16); YOU's gap cell holds the grey dash.
+       Outside a race no lap colour at all (card R5: a lap up or down means nothing in practice or qualifying). */
+    drawB: function (r, any, race) {
       var rel = arr(r && r.rel), k = -1;
       for (var i = 0; i < rel.length; i++) if (rel[i] && rel[i].me) { k = i; break; }
       var bmap = R.boardMap(r), multi = R.multi(r), meI = R.meIdx();
@@ -287,7 +294,7 @@
         if (!row) { slot.el.hidden = true; slot.car = -1; continue; }
         slot.el.hidden = false;
         var w = R.who(row), b = bmap[row.idx] || {}, chip = F.chip(row.chip), me = !!row.me;
-        var tone = me ? ' me' : row.lap === 1 ? ' ahead' : row.lap === -1 ? ' behind' : '';
+        var tone = me ? ' me' : !race ? '' : row.lap === 1 ? ' ahead' : row.lap === -1 ? ' behind' : '';
         put(slot.el, 'rr' + tone + (!me && chip === 'PIT' ? ' inpit' : '') + (chip === 'DC' ? ' gone' : ''), 'className');
         var pp = multi && num(b.cp) && b.cp > 0 ? b.cp : num(row.p) && row.p > 0 ? row.p : 0;
         put(slot.p, pp ? 'P' + pp : NONE);
@@ -313,8 +320,9 @@
 
     /* C: the map. lib/map.js draws it; this page hands it one object per car (PLAN 3): { id, p, num, pos, color, me, lead, near, pit,
        off, lap }. The label (num) is the POSITION (PLAN 7 decision 1): the class position in multiclass, else the overall one, the same
-       number as the standings' first column; no position yet: no label (map.js draws a plain dot). id lets map.js glide the dot. */
-    drawMap: function (r) {
+       number as the standings' first column; no position yet: no label (map.js draws a plain dot). id lets map.js glide the dot.
+       Outside a race every lap is 0 and map.js is told so ({ race: false }, its own guard). */
+    drawMap: function (r, race) {
       var M = R.map, s = R.sessRef, wi = s && s.WeekendInfo;
       if (!M || !wi) return;
       var key = ('t' + (wi.TrackID || '0') + '-' + (wi.TrackName || 'track')).toLowerCase().replace(/[^a-z0-9_-]+/g, '-').slice(0, 80);
@@ -336,14 +344,15 @@
         var row = rows[j], p = pct[row.idx];
         if (!(num(p) && p >= 0)) continue;
         var chip = F.chip(row.chip), c = R.cls(row.cls != null ? row.cls : (R.drivers[row.idx] || {}).cls), lap = relLap[row.idx];
-        if (lap == null && myDist !== null && num(lapA[row.idx])) { var dd = lapA[row.idx] + p - myDist; lap = dd > 0.5 ? 1 : dd < -0.5 ? -1 : 0; }
+        if (!race) lap = 0;
+        else if (lap == null && myDist !== null && num(lapA[row.idx])) { var dd = lapA[row.idx] + p - myDist; lap = dd > 0.5 ? 1 : dd < -0.5 ? -1 : 0; }
         var pos = multi && num(row.cp) && row.cp > 0 ? row.cp : num(row.p) && row.p > 0 ? row.p : null;
         list.push({ id: row.idx, p: p, num: pos ? String(pos) : '', pos: pos, color: c.color.charAt(0) === '#' ? c.color : '',
           me: row.idx === me, lead: row.cp === 1 && String(row.cls) === String(mine), near: near[row.idx] || null,
           pit: chip === 'PIT' || !!onPit[row.idx], off: chip === 'OFF', lap: row.idx === me ? 0 : lap || 0 });
       }
       R.mapCars = list;
-      M.cars(list);
+      M.cars(list, { race: race !== false });
     },
 
     /* D: the delta (96 px) to the session best, or to the all-time PB when there is one, with its reference on the right (LAST, then
@@ -373,9 +382,12 @@
       var s = r && r.sectors, n = arr(s && s.starts).length || R.sectorCount() || 3, h = '';
       for (var i = 0; i < n; i++) {
         var cur = s ? arr(s.cur)[i] : null, bs = s ? arr(s.best)[i] : null, tone = '', sub = '', subCls = 'sp';
+        // the comparison target: his best BEFORE this crossing (irdash's prev, card R5), so a new best reads -0.087 and not ±0.000
+        // against itself; no prev (his first timed sector): nothing under it; an older irdash without prev: the best
+        var cmp = s && Array.isArray(s.prev) ? s.prev[i] : bs;
         if (num(cur)) {
           tone = same(cur, arr(s.fast)[i]) || cur < arr(s.fast)[i] ? ' pu' : same(cur, bs) || cur < bs ? ' gr' : '';
-          if (num(bs)) { var dl = cur - bs; sub = G(dl); subCls += same(cur, bs) ? '' : dl < 0 ? ' up' : ' down'; }
+          if (num(cmp)) { var dl = cur - cmp; sub = G(dl); subCls += same(cur, cmp) ? '' : dl < 0 ? ' up' : ' down'; }
         } else if (num(bs)) sub = F.time(bs);
         var sv = F.time(cur);
         h += '<div class="sc"><span class="sl">S' + (i + 1) + '</span><b class="sv' + (sv === NONE ? ' none' : tone) + '">' + sv + '</b><span class="' + subCls + '">' + (sub || '') + '</span></div>';
@@ -389,7 +401,7 @@
 
     /* E: every car, grouped by class under its name (critique-race 15); 44 px rows to 20 cars, 36 px above (30 px digits), down to
        32 px when class headers need the room; a field that still does not fit: the class leaders, an 8 px gap, and a window round YOU
-       (or round where he rejoins, on pit road) at 36 px. Columns: P, the mark slot (▲/▼ for 3 s after a move, else FL on the class's
+       (or round where he rejoins, on pit road) at 36 px. Columns: P, the mark slot (▲/▼ for 3 s after a move in a race, else FL on the class's
        fastest-lap holder), number, name, chip, LAST (BEST outside a race, critique-race 8), GAP to the class leader (the leader: the
        laps done, L31), INT to the car ahead in class. */
     drawE: function (r, now, pit, any, race, fresh) {
@@ -471,7 +483,8 @@
         var x = it.r, w = R.who(x), chip = F.chip(x.chip), a = it.ahead, mark = R.marks[x.idx];
         o.cls += (x.me ? ' me' : '') + (!x.me && chip === 'PIT' ? ' inpit' : '') + (chip === 'DC' ? ' gone' : '');
         o.p = num(x.cp) && x.cp > 0 ? String(x.cp) : num(x.p) && x.p > 0 ? String(x.p) : NONE;
-        if (mark && mark.d && ctx.now < mark.until) { o.mk = (mark.d > 0 ? '▲' : '▼') + Math.abs(mark.d); o.mkCls = 'mk ' + (mark.d > 0 ? 'up' : 'down'); }
+        // the ▲/▼ marks in races only (card R5: practice and qualifying reshuffle on every lap, a mark there is noise)
+        if (ctx.race && mark && mark.d && ctx.now < mark.until) { o.mk = (mark.d > 0 ? '▲' : '▼') + Math.abs(mark.d); o.mkCls = 'mk ' + (mark.d > 0 ? 'up' : 'down'); }
         else if (x.fast) { o.mk = 'FL'; o.mkCls = 'mk fl'; }
         o.nm = w.name || NONE; o.ch = chip;
         if (ctx.race) {

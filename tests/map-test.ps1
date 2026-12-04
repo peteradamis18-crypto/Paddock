@@ -330,6 +330,21 @@ T.sectors = [0, 0.1679, 0.4423, 0.7871];
   const rU = T.ring(u3.x, u3.y, u3.hh + 1.5, isRed), rD = T.ring(d1.x, d1.y, d1.hh + 1.5, isBlue);
   T.ok('9. a car a lap up has a red outline (' + Math.round(rU * 100) + ' %), a lap down a blue one (' + Math.round(rD * 100) + ' %)', rU > 0.5 && rD > 0.4);
   T.ok('9. ... and both keep their class colour as the fill', u3.fill === '#c58cff' && d1.fill === '#c58cff', u3.fill + ' ' + d1.fill);
+  // card R5: outside a race the lap colours mean nothing: the same field with { race: false } has no red or blue ring, only ahead/behind/off
+  // (the ring's own colour, not "reddish / bluish": the purple class fill of these plates is bluish too)
+  const cU = T.rgbOf(u3.ring), cD = T.rgbOf(d1.ring), isU = p => T.near(p, cU, 40), isD = p => T.near(p, cD, 40);
+  // the lap-down car whose ring shows most (one of the two may sit half under a neighbour)
+  const rd = x => x && !x.plain ? Math.max(T.ring(x.x, x.y, x.hh + 1, isD), T.ring(x.x, x.y, x.hh + 1.5, isD), T.ring(x.x, x.y, x.hh + 2, isD)) : 0;
+  const dnN = rd(d1) >= rd(by("77")) ? "101" : "77";
+  const rU0 = T.ring(u3.x, u3.y, u3.hh + 1.5, isU), rD0 = rd(by(dnN));
+  TrackMap.cars(field, { race: false }); await T.frame(); await T.frame();
+  const dq = TrackMap.drawn, byq = n => dq.find(x => x.num === n), u3q = byq('3'), d1q = byq('101'), d2q = byq('77');
+  const rUq = T.ring(u3q.x, u3q.y, u3q.hh + 1.5, isU), rDq = rd(byq(dnN));
+  T.ok('9. R5 { race: false }: no lap ring (the lap-up car ' + Math.round(rU0 * 100) + ' % -> ' + Math.round(rUq * 100) + ' % in the lap-ahead colour, the lap-down car ' + Math.round(rD0 * 100) + ' % -> ' + Math.round(rDq * 100) + ' % in the lap-behind colour), every drawn lap 0, rings only on ahead/behind/off',
+    rU0 > 0.4 && rD0 > 0.4 && rUq < 0.1 && rDq < 0.1 && dq.every(x => x.lap === 0) && dq.filter(x => x.ring && !x.near && !x.off).length === 0 && !u3q.ring && !d1q.ring && !d2q.ring && !!byq('37').ring && !!byq('22').ring);
+  TrackMap.cars(field, { race: true }); await T.frame(); await T.frame();
+  T.ok('9. R5 { race: true } (and no option, as before): the lap rings are back', !!TrackMap.drawn.find(x => x.num === '3').ring && TrackMap.drawn.find(x => x.num === '3').lap === 1);
+  TrackMap.cars(field); await T.frame(); await T.frame();
   T.ok('9. multiclass: plates are the class colours, light ones with black digits', by('27').fill === '#c58cff' && by('14').fill === '#ededed' && by('14').digit === T.css('gold-ink'), by('14').fill + ' ' + by('14').digit);
   T.ok('9. tabular digits: 11 and 50 take the same width, one 0 per digit', by('11').textW === by('50').textW && Math.abs(by('118').textW - 3 * by('118').cell) < 0.01, by('11').textW + ' ' + by('50').textW);
   const inkC = T.tok('ink', '#F2EEE4'), rI = T.ring(ah.x, ah.y, ah.hh + 5.5, p => T.near(p, inkC, 45));
