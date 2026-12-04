@@ -129,7 +129,7 @@ $run = @'
   const res = id => { const c = card(id), g = s => { const e = c.querySelector('.res ' + s); return e ? e.textContent : '(none)'; }; return c.querySelector('.res') ? [g('.pos'), g('.of'), g('.gain'), g('.inc'), g('.ir')].join(' | ') : '(no result line)'; };
   const has = (id, s, cls) => { const e = card(id).querySelector(s); return !!e && e.classList.contains(cls); };
   const colour = v => { const p = document.createElement('i'); p.style.color = 'var(' + v + ')'; document.body.appendChild(p); const c = getComputedStyle(p).color; p.remove(); return c; };
-  ok('1. H1 a finished race: P4 | of 22 | ▲5 | 2x | iR+18 (H2: places as Fmt.gained''s arrow)', res('r1') === 'P4 | of 22 | ▲5 | 2x | iR+18', res('r1'));
+  ok('1. H1 a finished race: P4 | of 22 | ▲5 | 2x | iR+18 (H2: places as the Fmt.gained arrow)', res('r1') === 'P4 | of 22 | ▲5 | 2x | iR+18', res('r1'));
   ok('1. H1 places gained and iR up are green', has('r1', '.gain', 'up') && has('r1', '.ir', 'up') && getComputedStyle(card('r1').querySelector('.gain')).color === colour('--gain'));
   ok('1. H1 P is the biggest number on the card (48 px), tabular digits', getComputedStyle(card('r1').querySelector('.pos')).fontSize === '48px' && getComputedStyle(card('r1').querySelector('.res')).fontVariantNumeric === 'tabular-nums');
   ok('1. H1 the facts line: the best lap against the PB, then the car', facts('r1') === '1:50.819PB 1:49.991 · Toyota GR86' && !has('r1', '.best', 'pb'), facts('r1'));

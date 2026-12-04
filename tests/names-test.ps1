@@ -43,7 +43,7 @@ $banned = @(
 )
 # allowlist: file + exact literal + why
 $allow = @(
-  @{ f = 'dash\www\app\shell.js'; lit = 'CLOSE'; why = 'a reason code passed to Shell.close, never shown' }
+  # (shell.js "CLOSE", the old CLOSE button's reason code, went with the button: 1000x H2)
 )
 function Literals($text, $isHtml) {
   $out = New-Object System.Collections.Generic.List[string]
