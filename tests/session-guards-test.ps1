@@ -121,8 +121,9 @@ try {
   $deb = ReadSrc 'dash\src\debrief.cs'
   Check 'DEBRIEF OPEN IN COSWORTH waits for the session to end (not only for driving)' ($deb -match 'if \(!Handles\(c\) \|\| RigState\.SessionOn\) return false;')
   Check 'KEEP in a session says why: Vault.Do sets the sentence, /api/do answers 409 with it' ($va -match 'if \(st == "SESSION"\) Refused = RigState\.NotInSession;' -and $ir -match 'if \(!ok && Vault\.Refused != null\)')
-  $www = (ReadSrc 'dash\www\v2\races.js') + (ReadSrc 'dash\www\v2\coach.js') + (ReadSrc 'dash\www\v2\debrief-v4.js') + (ReadSrc 'dash\www\v2\sessionreview.js') + (ReadSrc 'dash\www\phone\app.js')
-  Check 'RACES, the coach, the debrief, the session review and the phone say "Not while a session is on" for KEEP' (([regex]::Matches($www, '(?i)not while a session is on')).Count -ge 7)
+  # W3-1 moved RACES into the shell; D2 deleted the old coach, debrief and session review (v2\coach.js, debrief-v4.js, sessionreview.js)
+  $www = (ReadSrc 'dash\www\app\pages\races.js') + (ReadSrc 'dash\www\phone\app.js')
+  Check 'RACES and the phone say "Not while a session is on" for KEEP' (([regex]::Matches($www, '(?i)not while a session is on')).Count -ge 6)
   Check 'the clip list follows the vault when it changes (a test''s clips do not stay)' ($re -match '(?s)public static void VaultRootChanged\(\).{0,400}LoadSessions\(\);\s+LoadClips\(\);')
   $app = ReadSrc 'dash\www\phone\app.js'
   Check 'the phone app never puts the token in the address, a script cookie or localStorage, and sends X-Paddock: 1' ($app -notmatch "\?t=' \+" -and $app -notmatch 'document\.cookie' -and $app -notmatch "localStorage\.setItem\('pt'" -and $app -notmatch "q\.get\('t'\)" -and $app -match "const h = \{ 'X-Paddock': '1' \};")

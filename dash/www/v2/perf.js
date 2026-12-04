@@ -1,11 +1,11 @@
 'use strict';
-// Performance page (F3 in docs\SPEC-next.md). Shown over the idle screen (?embed=1, an iframe, opened by a Stream Deck key or from
-// the Sessions page) or on its own at /v2/perf.html. Data: /perf (last session, every session, the changes with "did it help?",
+// Performance page (F3 in docs\SPEC-next.md). RIG > MORE in the shell (?embed=1, an iframe: app\pages\rig.js) or on its own at
+// /v2/perf.html. D2 (2026-12-03): on design.css (no colour written here) and no SESSIONS link (the old library is deleted). Data: /perf (last session, every session, the changes with "did it help?",
 // Paddock's own cost) and /perf/checklist. core.js and map.js are loaded only for their helpers and the corner names (TrackInfo).
 const PF = {
   EMBED: /[?&]embed=1/.test(location.search),
-  GOLD: '#C9A24B', INK: '#f4f1ea', MUTE: '#8d8a82', LOW: '#a9a59b', GRID: 'rgba(244,241,234,.07)', AMBER: '#e0a23a',
-  FONT: 'Bahnschrift, "Segoe UI", sans-serif',
+  // D2: the plot's colours and font are read from ../app/design.css below (no colour is written in a page script)
+  GOLD: '', INK: '', MUTE: '', LOW: '', GRID: '', FONT: '',
   d: null, check: null, sig: '', checkSig: '', track: null, car: null, field: null, pts: [], marks: [], hover: null, geo: null, corners: -1, sel: null, selData: null,
 };
 
@@ -101,9 +101,9 @@ function pfRenderLast() {
   ];
   if (l.net) facts.push('<span>Ping<b>' + pfR(l.net.ping) + ' ms</b></span>', '<span>Connection<b>' + pfR(l.net.quality * 100) + ' %</b></span>');
   // W0-9 top line: the last race in one sentence (the black box's freeze line, "No freezes ...", or "still being processed")
-  const top = !PF.selData && d.summary ? '<div class="verdict" id="bbLine" style="margin:0 0 14px;max-width:none' + (/froze/.test(d.summary) ? ';color:var(--gold)' : '') + '">' + esc(d.summary) + '</div>' : '';
+  const top = !PF.selData && d.summary ? '<div class="verdict" id="bbLine" style="margin:0 0 14px;max-width:none' + (/froze/.test(d.summary) ? ';color:var(--loss)' : '') + '">' + esc(d.summary) + '</div>' : '';
   let h = top + '<div class="lbl"><span>' + (PF.selData ? 'Session <button class="back" type="button" id="backBtn">Back to the latest &rsaquo;</button>' : 'Last session') + '</span><em>' + esc(pfDay(l.ts) + ', ' + pfClock(l.ts)) + (l.type ? ' · ' + esc(pfTypeTxt(l.type)) : '') + '</em></div>' +
-    '<h1>' + esc(l.track) + (l.config ? ' <span style="color:#8d8a82;font-size:22px">' + esc(l.config) + '</span>' : '') + '<small>' + esc(l.car || '') + '</small></h1>' +
+    '<h1>' + esc(l.track) + (l.config ? ' <span class="cfg">' + esc(l.config) + '</span>' : '') + '<small>' + esc(l.car || '') + '</small></h1>' +
     '<div class="big"><div class="avg"><b>' + pfR(l.avg) + '</b><label>Average fps</label></div><div class="low"><b>' + pfR(l.low1) + '</b><label>1 % low fps</label></div>' +
     '<div class="worst"><b>' + pfR(l.worst) + '</b><label>Worst second</label></div></div>' +
     '<div class="verdict">' + esc(l.text) + '</div><div class="vs">' + vs + '</div><div class="facts">' + facts.join('') + '</div>';
@@ -197,14 +197,14 @@ function pfDraw() {
   const lines = [], first = pts[0], lastP = pts[n - 1];
   setText('trendNote', n ? n + (n === 1 ? ' session' : ' sessions') + (PF.track && first ? ' · ' + first.track : '') : '');
   $('legend').innerHTML = '<span><i class="a"></i>Average</span><span><i class="l"></i>1 % low</span><span><i class="m"></i>Change</span>';
-  g.font = '15px ' + PF.FONT; g.textBaseline = 'middle';
+  g.font = '20px ' + PF.FONT; g.textBaseline = 'middle';
   if (n < 2) {
     g.fillStyle = PF.MUTE; g.textAlign = 'left';
     const msg = n === 0 ? 'No sessions' : '1 session · ' + pfR(first.avg) + ' fps average';
     g.fillText(msg, 6, h / 2);
     PF.geo = null; return;
   }
-  const L0 = 52, R0 = 18, T0 = 34, B0 = 34, W = w - L0 - R0, H = h - T0 - B0;
+  const L0 = 60, R0 = 18, T0 = 56, B0 = 40, W = w - L0 - R0, H = h - T0 - B0;
   let lo = Infinity, hi = -Infinity;
   for (const s of pts) { lo = Math.min(lo, s.low1, s.avg); hi = Math.max(hi, s.avg, s.low1); }
   const span = Math.max(hi - lo, 8), pad = span * 0.18; lo = Math.max(0, lo - pad); hi = hi + pad;
@@ -214,10 +214,10 @@ function pfDraw() {
   // grid and y labels
   g.strokeStyle = PF.GRID; g.lineWidth = 1; g.fillStyle = PF.MUTE; g.textAlign = 'right';
   for (let v = lo; v <= hi + 1e-6; v += step) { const y = Math.round(Y(v)) + .5; g.beginPath(); g.moveTo(L0, y); g.lineTo(w - R0, y); g.stroke(); g.fillText(String(Math.round(v)), L0 - 10, y); }
-  g.textAlign = 'left'; g.fillText('fps', 4, T0 - 18);
+  g.textAlign = 'left'; g.fillText('FPS', 4, 12);
   // x labels: the first session of each new day
   g.textAlign = 'center'; let lastLabelX = -999, prevDay = '';
-  pts.forEach((s, i) => { const day = new Date(s.ts).toDateString(); if (day !== prevDay) { prevDay = day; const x = X(i); if (x - lastLabelX > 74) { g.fillStyle = PF.MUTE; g.fillText(Fmt.date(s.ts), x, h - 12); lastLabelX = x; } } });
+  pts.forEach((s, i) => { const day = new Date(s.ts).toDateString(); if (day !== prevDay) { prevDay = day; const x = X(i); if (x - lastLabelX > 96) { g.fillStyle = PF.MUTE; g.fillText(Fmt.date(s.ts), x, h - 12); lastLabelX = x; } } });
   // change markers: between the sessions either side of them
   PF.marks = [];
   const eps = PF.d.changes.slice().sort((a, b) => a.ts - b.ts); let row = 0;
@@ -226,9 +226,9 @@ function pfDraw() {
     if (k === 0) continue;                                              // before everything shown
     const x = k >= n ? X(n - 1) + W / n / 2 : (X(k - 1) + X(k)) / 2;
     PF.marks.push({ x, ep });
-    g.strokeStyle = 'rgba(201, 162, 75,.55)'; g.lineWidth = 1.5; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(Math.round(x) + .5, T0 - 8); g.lineTo(Math.round(x) + .5, T0 + H); g.stroke(); g.setLineDash([]);
+    g.globalAlpha = 0.55; g.strokeStyle = PF.GOLD; g.lineWidth = 1.5; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(Math.round(x) + .5, T0 - 8); g.lineTo(Math.round(x) + .5, T0 + H); g.stroke(); g.setLineDash([]); g.globalAlpha = 1;
     const kind = ep.kinds[0], lab = ({ graphics: 'Graphics', overlays: 'Overlays', iracing: 'iRacing update', driver: 'Driver', windows: 'Windows', priority: 'Priority', 'delta bar': 'Delta bar', paddock: 'Paddock' }[kind] || 'Change') + (ep.items.length > 1 && ep.kinds.length === 1 ? ' ×' + ep.items.length : '');
-    g.fillStyle = 'rgba(201, 162, 75,.85)'; g.font = '13px ' + PF.FONT; g.textAlign = x > w - 120 ? 'right' : 'left'; g.fillText(lab, x + (x > w - 120 ? -5 : 5), T0 - 18 + (row++ % 2) * 15); g.font = '15px ' + PF.FONT;
+    g.fillStyle = PF.GOLD; g.textAlign = x > w - 160 ? 'right' : 'left'; g.fillText(lab, x + (x > w - 160 ? -5 : 5), T0 - 34 + (row++ % 2) * 22);
   }
   // the two lines
   const draw = (key, color, wd, r) => {
@@ -242,7 +242,7 @@ function pfDraw() {
   if (si >= 0) { g.strokeStyle = PF.INK; g.lineWidth = 2; g.beginPath(); g.arc(X(si), Y(pts[si].avg), 8, 0, Math.PI * 2); g.stroke(); }
   if (PF.hover) {
     const hv = PF.hover;
-    if (hv.i != null) { const x = X(hv.i); g.strokeStyle = 'rgba(244,241,234,.35)'; g.lineWidth = 1; g.beginPath(); g.moveTo(Math.round(x) + .5, T0); g.lineTo(Math.round(x) + .5, T0 + H); g.stroke(); g.fillStyle = PF.INK; g.beginPath(); g.arc(x, Y(pts[hv.i].avg), 6, 0, Math.PI * 2); g.fill(); }
+    if (hv.i != null) { const x = X(hv.i); g.globalAlpha = 0.35; g.strokeStyle = PF.INK; g.lineWidth = 1; g.beginPath(); g.moveTo(Math.round(x) + .5, T0); g.lineTo(Math.round(x) + .5, T0 + H); g.stroke(); g.globalAlpha = 1; g.fillStyle = PF.INK; g.beginPath(); g.arc(x, Y(pts[hv.i].avg), 6, 0, Math.PI * 2); g.fill(); }
   }
 }
 
@@ -310,9 +310,13 @@ document.addEventListener('click', e => {
   if (t && t.dataset.tool) { fetch('/api/do?c=perfshow&a=' + encodeURIComponent(t.dataset.tool), { cache: 'no-store' }).catch(() => { }); }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') pfClose(); });
-$('closeBtn').hidden = true;   // pagehost draws the one CLOSE above every page
+$('closeBtn').hidden = true;   // the shell draws the one CLOSE above every page
 $('closeBtn').onclick = pfClose;
-$('sessBtn').onclick = () => { location.href = 'sessions.html' + (PF.EMBED ? '?embed=1' : ''); };
+// the plot's colours and font, from design.css (D2)
+(function () {
+  const cs = getComputedStyle(document.documentElement), tok = n => cs.getPropertyValue(n).trim();
+  PF.GOLD = tok('--gold'); PF.INK = tok('--ink'); PF.MUTE = tok('--ink-3'); PF.LOW = tok('--ink-2'); PF.GRID = tok('--rule'); PF.FONT = tok('--font');
+})();
 $('plotBox').addEventListener('mousemove', pfHover);
 $('plotBox').addEventListener('mouseleave', () => { PF.hover = null; $('tip').hidden = true; pfDraw(); });
 $('plotBox').addEventListener('click', e => {

@@ -1817,7 +1817,7 @@ namespace IRDash
         public bool HideTaskbar = true;   // keep the dashboard and sim windows above the taskbar on their monitors
         public bool SyncSimIni = false;   // write iRacing's rendererDX11Monitor.ini window position (off: never touch iRacing files)
         public bool Watchdog = true;      // restart Stream Deck if it vanishes; clear a sim that froze while loading
-        public string Page = "app/";      // dashboard page under www (W3-1: the shell, app/index.html); "v2/index.html" = the old HOME
+        public string Page = "app/";      // dashboard page under www (W3-1: the shell, app/index.html; D2 deleted the old HOME, v2/index.html)
         public bool DeltaOn = true;       // native delta bar on the middle race screen (deltabar.cs)
         public string DeltaRef = "best";  // best | optimal | session
         public string DeltaPos = "auto";  // "auto" (centred) or "x,y" / "center,y": top-left on the middle screen
@@ -1893,9 +1893,9 @@ namespace IRDash
                     case "hide_taskbar": c.HideTaskbar = v != "0"; break;
                     case "sync_sim_ini": c.SyncSimIni = v == "1"; break;
                     case "watchdog": c.Watchdog = v != "0"; break;
-                    // W3-1: the shell is the top screen. An old irdash.ini says page=v2/ (or nothing): that is the shell now. To go back
-                    // to the old HOME for a day, write page=v2/index.html (the only way to name a file here).
-                    case "page": c.Page = (v == "" || v == "v2/" || v == "v2") ? "app/" : Regex.IsMatch(v, "^([A-Za-z0-9_-]+/)?([A-Za-z0-9_-]+/?|index\\.html)$") ? v : "app/"; break;
+                    // W3-1: the shell is the top screen. An old irdash.ini says page=v2/ (or nothing): that is the shell now. D2 (2026-12-03)
+                    // deleted the old HOME, so anything under v2/ (page=v2/index.html included) is the shell too.
+                    case "page": c.Page = (v == "" || v.StartsWith("v2", StringComparison.OrdinalIgnoreCase)) ? "app/" : Regex.IsMatch(v, "^([A-Za-z0-9_-]+/)?([A-Za-z0-9_-]+/?|index\\.html)$") ? v : "app/"; break;
                     case "delta_bar": c.DeltaOn = v != "0"; break;
                     case "delta_ref": c.DeltaRef = v.ToLowerInvariant(); break;
                     case "delta_pos": c.DeltaPos = v; break;
@@ -2811,7 +2811,6 @@ namespace IRDash
             tray.Visible = true;
             ContextMenuStrip menu = new ContextMenuStrip();
             menu.Items.Add("Open dashboard", null, delegate { OpenDashboard(); });
-            menu.Items.Add("Open demo (fake race)", null, delegate { OpenDashboard("?demo=1"); });
             menu.Items.Add("Play intro", null, delegate { Showcase.Request(); });
             menu.Items.Add("Open folder", null, delegate { Process.Start("explorer.exe", "\"" + Dir + "\""); });
             menu.Items.Add(new ToolStripSeparator());
@@ -2997,8 +2996,8 @@ namespace IRDash
             if (!DashScreenFound()) { Log.W("dashboard not opened: the dashboard monitor is not there (only the race screens are)"); return; }
             Rectangle b = PickScreen().Bounds;
             string profile = Path.Combine(Dir, "browser-profile");
-            // the fake race (?demo=1) exists only on the old HOME (core.js + demo.js); the shell has none (W3-1)
-            string url = "http://localhost:" + cfg.Port + "/" + (query.StartsWith("?demo=", StringComparison.Ordinal) ? "v2/index.html" : cfg.Page) + query;
+            // D2 (2026-12-03): the old HOME (v2/index.html) and its fake race (?demo=1) are deleted; the shell is the only top screen
+            string url = "http://localhost:" + cfg.Port + "/" + cfg.Page + query;
             string args =
                 "--user-data-dir=\"" + profile + "\" --no-first-run --no-default-browser-check " +
                 "--hide-crash-restore-bubble --disable-session-crashed-bubble --disable-features=Translate " +

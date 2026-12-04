@@ -261,8 +261,7 @@ try {
   # the doctor refuses to run during a session: only the live timings are checked here, the doctor item after the session ends
   $d = J '/doctor'
   Check 'the last values reach the idle screen line' ($d.timings -match 'session loaded in 4\d s' -and $d.timings -match 'in the car in 4\d s')
-  $page = (Invoke-WebRequest -UseBasicParsing "$api/v2/index.html").Content
-  Check 'the idle screen has the rig line' ($page -match 'id="idleRig"')
+  # (D2: the old idle screen, v2\index.html, and its rig line are deleted; RIG is the shell's page, tests\rig-test.ps1)
 
   # the bar in the car
   $fgDrive = [OvT]::GetForegroundWindow()

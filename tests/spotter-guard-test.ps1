@@ -23,7 +23,8 @@ $bd = [IO.File]::ReadAllText((Join-Path $root 'build-deck.ps1'))
 $lay = [IO.File]::ReadAllText((Join-Path $root 'deck\layout.json')) | ConvertFrom-Json   # W3-4: SPOTTER is one key (tap = mute / unmute); its level is on the SOUND screen
 Check 'the SPOTTER key mutes / unmutes (spotter-tap) and the SOUND screen has the spotter level column' (@($lay.pages.MAIN | Where-Object { $_.action.args -eq 'spotter-tap' }).Count -eq 1 -and ([IO.File]::ReadAllText((Join-Path $root 'deck-intro\plugin.html')) -match "const SND_IDS = \['sim', 'spotter'"))
 Check 'the deck rules allow them' ([IO.File]::ReadAllText((Join-Path $root 'src\deckrules.cs')) -match '"spotter"')
-$top = [IO.File]::ReadAllText((Join-Path $root 'dash\www\v2\ui.js')) + [IO.File]::ReadAllText((Join-Path $root 'dash\www\v2\index.html')) + [IO.File]::ReadAllText((Join-Path $root 'dash\www\v2\core.js'))
+# D2: the top screen is the shell and its pages (the old v2 index.html and ui.js are deleted)
+$top = ((Get-ChildItem (Join-Path $root 'dash\www\app') -Recurse -Include *.js, *.html, *.css | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join ' ') + [IO.File]::ReadAllText((Join-Path $root 'dash\www\v2\race.html')) + [IO.File]::ReadAllText((Join-Path $root 'dash\www\v2\core.js'))
 Check 'no tire panel on the top screen (Peter 2026-11-02)' ($top -notmatch 'tempCL|id="tires"|tires-note')
 $cfg = Get-ChildItem "$env:LOCALAPPDATA\Britton_IT_Ltd" -Recurse -Filter user.config -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
 if ($cfg) {

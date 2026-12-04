@@ -322,10 +322,10 @@ Fake 'IsOnTrack=1&FrameRate=104&GpuUsage=0.5&CpuUsageFG=0.4&Lap=3&LapDistPct=0.3
 Start-Sleep -Seconds 2
 $lv = J '/perf/live'
 Check "/perf/live knows the usual here: $($lv.normal) fps (worked out again by hand from $($last8.Count) drives: $([math]::Round($expectedNormal, 1)))" ($lv.on -and $expectedNormal -gt 0 -and (Near $lv.normal $expectedNormal 0.15) -and $lv.track -eq 'Road Atlanta')
-Cdp-Open "$api/v2/" 1920 1080
+Cdp-Open "$api/app/index.html?intro=0" 1920 1080   # D2: the shell (the old HOME, v2/, is deleted)
 # W2-2: the small fps figure and the amber frame-rate line lived in the old in-car grid's header, which is gone; in the car the top screen
 # is the race screen now, and its stream carries only the race set (no FrameRate). /perf/live above is still the server's answer.
-Check 'in the car the race screen covers the dashboard (the pretend session counts as driving)' (Wait-Until 15 { (Cdp-Eval "typeof RaceSwitch !== 'undefined' && RaceSwitch.on && !document.getElementById('overlay').classList.contains('show')") -eq $true })
+Check 'in the car the race screen covers the dashboard (the pretend session counts as driving)' (Wait-Until 15 { (Cdp-Eval "typeof RaceSwitch !== 'undefined' && RaceSwitch.on && !document.getElementById('raceHost').hidden") -eq $true })
 Check 'no fps figure or amber line is drawn any more (retired with the grid)' ((Cdp-Eval "!document.getElementById('fpsLive') && !document.getElementById('perfWarn')") -eq $true)
 Cdp-Shot (Join-Path $shots 'perf-live-race-screen.png')
 $errs = Cdp-Eval 'JSON.stringify(window.__errs)'
@@ -367,17 +367,15 @@ Start-Sleep -Seconds 3.5
 $null = Invoke-WebRequest -UseBasicParsing "$api/api/test/end" -TimeoutSec 5
 Start-Sleep -Seconds 1
 # on top of the dashboard, as the Stream Deck key does it
-Cdp-Open "$api/v2/" 1920 1080
+Cdp-Open "$api/app/index.html?intro=0" 1920 1080   # D2: the shell; the deck key opens RIG there (shell.js NAV_TO perf -> rig; MORE hosts this page)
 Start-Sleep -Seconds 4
 $r = Get-Raw '/api/do?c=perf'
 Check 'the deck key opens it (GET /api/do?c=perf) and /perf/nav says so' ($r.code -eq 200 -and (J '/perf/nav').to -eq 'perf')
-Check 'the dashboard puts the page over itself within 5 s' (Wait-Until 5 { (Cdp-Eval "!!document.querySelector('#perfHost iframe')") -eq $true })
-Start-Sleep -Seconds 4
+Check 'the shell goes to RIG within 5 s' (Wait-Until 5 { (Cdp-Eval "window.Shell && Shell.cur === 'rig'") -eq $true })
+Start-Sleep -Seconds 2
 Cdp-Shot (Join-Path $shots 'perf-top-open.png')
 $null = Invoke-WebRequest -UseBasicParsing "$api/api/do?c=perfclose" -TimeoutSec 5
-Check 'the close key takes it away again' (Wait-Until 6 { (Cdp-Eval "!document.getElementById('perfHost')") -eq $true } -and (J '/perf/nav').to -eq '')
-$errs = Cdp-Eval 'JSON.stringify(window.__errs)'
-Check "no script errors on the dashboard page with the page over it ($errs)" ($errs -eq '[]')
+Check 'the close key clears /perf/nav again' (Wait-Until 6 { (J '/perf/nav').to -eq '' })
 Cdp-Close
 $bad1 = Get-Raw ('/api/do?c=perfshow&a=' + (Q '..\..\Windows\System32\cmd.exe')); $bad2 = Get-Raw '/api/do?c=perfshow&a=perf-nothing.cmd'; $bad3 = Get-Raw '/api/do?c=perfshow'
 Check 'the "show me the file" key refuses anything that is not one of our tools' ($bad1.code -eq 400 -and $bad2.code -eq 400 -and $bad3.code -eq 400)

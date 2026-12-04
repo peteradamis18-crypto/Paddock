@@ -79,66 +79,7 @@ function Gold-Pixels($path) {
 }
 # ---- end cdp ----
 
-# ---- pages: the real map.js (demo field on a real outline) with the internet blocked ----
-function Open-Track($name, $id) {
-  Cdp-Open "$api/v2/index.html?demo=1&track=$(Q $name)&trackid=$id"
-  $st = $null
-  for ($i = 0; $i -lt 60; $i++) {
-    Start-Sleep -Milliseconds 500
-    $st = Cdp-Eval "JSON.stringify({ pts: TrackMap.pts ? TrackMap.pts.length : 0, src: TrackInfo.raw ? TrackInfo.raw.source : '', n: TrackInfo.raw ? TrackInfo.raw.turns.length : -1, discs: TrackMap.corners ? TrackMap.corners.discs.length : -1 })"
-    if ($st -match '^\{') { $o = $st | ConvertFrom-Json; if ($o.pts -ge 200 -and $o.n -ge 0 -and $o.discs -ge 0) { Start-Sleep -Milliseconds 700; break } }
-  }
-}
-function Pages-Check {
-  $cases = @(
-    @{ name = 'roadatlanta full'; id = '127'; shot = 'c-roadatlanta-full'; want = 'lovely'; turns = 14 },
-    @{ name = 'okayama full'; id = '166'; shot = 'c-okayama-full'; want = 'lovely'; turns = 11 },
-    @{ name = 'sebring international'; id = '95'; shot = 'c-sebring-international'; want = 'lovely'; turns = 17 },
-    @{ name = 'sonoma long'; id = '98'; shot = 'c-sonoma-long-detected'; want = 'auto'; turns = 0; min = 8 },
-    @{ name = 'oxford oval'; id = '990001'; shot = 'c-oxford-oval-from-outline'; want = 'auto'; turns = 4 },
-    @{ name = 'phoenix road'; id = '990002'; shot = 'c-phoenix-road-from-outline'; want = 'auto'; turns = 0; min = 6 },
-    @{ name = 'monza full'; id = '990003'; shot = 'c-monza-full'; want = 'lovely'; turns = 8 })
-  foreach ($c in $cases) {
-    Open-Track $c.name $c.id
-    $info = (Cdp-Eval "JSON.stringify({ src: TrackInfo.raw.source, n: TrackInfo.raw.turns.length, discs: TrackMap.corners.discs.length, named: TrackMap.corners.names.length, credit: TrackInfo.raw.credit, w: document.getElementById('mapBox').clientWidth, h: document.getElementById('mapBox').clientHeight, gh: performance.getEntriesByType('resource').filter(function (e) { return /github/i.test(e.name); }).length, errs: (window.__errs || []).filter(function (m) { return /Corners|TrackInfo|TrackMap|corners/.test(m); }).length })") | ConvertFrom-Json
-    $blocked = Cdp-Eval "fetch('https://raw.githubusercontent.com/Lovely-Sim-Racing/lovely-track-data/main/data/manifest.json').then(function () { return 'reachable'; }).catch(function () { return 'blocked'; })"
-    Check "$($c.name): GitHub cannot be reached from this page, yet the corners are there ($($info.n) turns from '$($info.src)')" ($blocked -eq 'blocked' -and $info.src -eq $c.want -and $(if ($c.turns) { $info.n -eq $c.turns } else { $info.n -ge $c.min }))
-    Check "$($c.name): the page never asked GitHub for anything, and the corner code raised no errors" ($info.gh -eq 0 -and $info.errs -eq 0)
-    Check "$($c.name): every corner has its numbered disc on the map ($($info.discs) discs, $($info.named) with a name beside them)" ($info.discs -eq $info.n -and $info.discs -ge 4)
-    $rect = (Cdp-Eval "(function () { var r = document.getElementById('pMap').getBoundingClientRect(); return JSON.stringify([r.left, r.top, r.width, r.height]); })()") | ConvertFrom-Json
-    $png = Join-Path $shots ($c.shot + '.png')
-    Cdp-Shot $png $rect[0] $rect[1] $rect[2] $rect[3]
-    $gold = Gold-Pixels $png
-    Check "$($c.name): the picture $($c.shot).png shows gold discs ($gold gold pixels)" ($gold -gt (60 * $info.discs))
-    if ($c.name -eq 'roadatlanta full') {
-      $at = (Cdp-Eval "JSON.stringify([0.3, 0.99, 0.02].map(function (p) { var a = Corners.at(p); return { t: a.turn ? a.turn.n : 0, nx: a.next.n }; }))") | ConvertFrom-Json
-      Check 'Corners.at(): 30 % of the lap is in The Esses (T5) with T6 next; 99 % is in T14 with T1 next (past the line); 2 % is between corners, T1 next' ($at[0].t -eq 5 -and $at[0].nx -eq 6 -and $at[1].t -eq 14 -and $at[1].nx -eq 1 -and $at[2].t -eq 0 -and $at[2].nx -eq 1)
-      # the same drawing at the size of the brief's map and of a small card, from the same map.js
-      foreach ($z in @(@('c-roadatlanta-large', 1500, 760), @('c-roadatlanta-small', 300, 250))) {
-        $null = Cdp-Eval "(function () { S.drivers = new Map(); var old = document.getElementById('bigmap'); if (old) old.remove(); var c = document.createElement('canvas'); c.id = 'bigmap'; c.style.cssText = 'position:fixed;left:0;top:0;width:$($z[1])px;height:$($z[2])px;z-index:99999;background:#030405'; document.body.appendChild(c); TrackMap.draw(c, $($z[1]), $($z[2])); return 1; })()"
-        Start-Sleep -Milliseconds 300
-        $png2 = Join-Path $shots ($z[0] + '.png'); Cdp-Shot $png2 0 0 $z[1] $z[2]
-        $g2 = Gold-Pixels $png2
-        Check "$($z[0]).png: $($z[1]) x $($z[2]) px, discs drawn ($g2 gold pixels)" ($g2 -gt 250)
-      }
-    }
-    if ($c.name -eq 'okayama full') {
-      # a page with its own outline drawing (like the brief) gives Corners.draw its own projection of TrackMap.at(pct)
-      $null = Cdp-Eval "(function () { S.drivers = new Map(); var old = document.getElementById('bigmap'); if (old) old.remove(); var w = 1000, h = 520, pts = TrackMap.pts, x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; pts.forEach(function (p) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }); var pad = 80, tw = x1 - x0, th = y1 - y0, sA = Math.min((w - 2 * pad) / tw, (h - 2 * pad) / th), sB = Math.min((w - 2 * pad) / th, (h - 2 * pad) / tw), rot = sB > sA * 1.08, s = rot ? sB : sA; var sc = function (p) { var x = (p[0] - (x0 + x1) / 2) * s, y = -(p[1] - (y0 + y1) / 2) * s; if (rot) { var t = x; x = -y; y = t; } return [w / 2 + x, h / 2 + y]; }; var c = document.createElement('canvas'); c.id = 'bigmap'; c.width = w; c.height = h; c.style.cssText = 'position:fixed;left:0;top:0;width:' + w + 'px;height:' + h + 'px;z-index:99999;background:#030405'; document.body.appendChild(c); var g = c.getContext('2d'); g.lineJoin = 'round'; g.beginPath(); pts.forEach(function (p, i) { var q = sc(p); if (i) g.lineTo(q[0], q[1]); else g.moveTo(q[0], q[1]); }); g.closePath(); g.strokeStyle = '#171715'; g.lineWidth = 30; g.stroke(); g.strokeStyle = '#4a4740'; g.lineWidth = 11; g.stroke(); window.__r = Corners.draw(g, function (pct) { return sc(TrackMap.at(pct)); }, { data: TrackInfo.raw, w: w, h: h, ticks: false, credit: false }); return 1; })()"
-      Start-Sleep -Milliseconds 300
-      $png4 = Join-Path $shots 'c-okayama-brief-style.png'; Cdp-Shot $png4 0 0 1000 520
-      $nd = Cdp-Eval "window.__r.discs.length"
-      Check "c-okayama-brief-style.png: a page with its own projection draws all $nd discs the same way ($(Gold-Pixels $png4) gold pixels)" ($nd -eq 11 -and (Gold-Pixels $png4) -gt 700)
-    }
-    if ($c.name -eq 'sebring international') {
-      $null = Cdp-Eval "(function () { S.drivers = new Map(); var old = document.getElementById('bigmap'); if (old) old.remove(); var c = document.createElement('canvas'); c.id = 'bigmap'; c.style.cssText = 'position:fixed;left:0;top:0;width:1500px;height:760px;z-index:99999;background:#030405'; document.body.appendChild(c); TrackMap.draw(c, 1500, 760); return 1; })()"
-      Start-Sleep -Milliseconds 300
-      $png3 = Join-Path $shots 'c-sebring-large.png'; Cdp-Shot $png3 0 0 1500 760
-      Check 'c-sebring-large.png: 17 corners, several with real names, drawn big' ((Gold-Pixels $png3) -gt 1500)
-    }
-    Cdp-Close
-  }
-}
+# (Open-Track / Pages-Check opened the old HOME, v2/index.html?demo=1; unused since W4-9 and removed with the page in D2)
 # ---- end pages ----
 
 # the deploy lock: nobody rebuilds irdash while this test needs it (same rule as the other tests)

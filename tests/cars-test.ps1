@@ -236,7 +236,7 @@ try {
     Section '5. in a browser: a car with a picture shows the real file, a car without one shows nothing'
     if ($NoPage) { Note 'skipped (-NoPage)' }
     else {
-      Cdp-Open "$api/v2/"
+      Cdp-Open "$api/v2/workbench.html"   # D2: the old HOME is deleted; the Workbench is the live page that loads carpics.js
       $ready = Wait-Until "!!window.PCarPic && !!PCarPic.known()" 20
       Check 'carpics.js is on the page and has read the list of pictures' $ready
       $js = @'

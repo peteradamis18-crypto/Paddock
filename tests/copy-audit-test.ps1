@@ -104,12 +104,8 @@ function Settle($maxSec = 25) {
 $pb = 'chevyvettez06rgt3_roadatlanta full 2026-10-10 00-13-18.ibt'
 $wb = "$api/v2/workbench.html?id=$(Q $pb)&lap=7"
 $screens = @(
-  @{ n = 'home';          u = "$api/v2/";                                      w = 1920; h = 1080 },
-  @{ n = 'live';          u = "$api/v2/index.html?demo=1";                     w = 1920; h = 1080 },
-  @{ n = 'sessions';      u = "$api/v2/sessions.html";                         w = 1920; h = 1080 },
-  @{ n = 'session-laps';  u = "$api/v2/sessions.html#a=$(Q $pb)";              w = 1920; h = 1080 },
+  @{ n = 'home';          u = "$api/app/index.html?intro=0";                w = 1920; h = 1080 },   # D2: the shell (the old v2 HOME, its ?demo=1 race, Sessions and Session Review are deleted)
   @{ n = 'performance';   u = "$api/v2/perf.html";                             w = 1920; h = 1080 },
-  @{ n = 'review';        u = "$api/v2/sessionreview.html?id=$(Q $pb)&lap=7";  w = 1920; h = 1080 },
   @{ n = 'wb-driver';     u = "$wb&page=driver";                               w = 1920; h = 1080 },
   @{ n = 'wb-braking';    u = "$wb&page=braking";                              w = 1920; h = 1080 },
   @{ n = 'wb-splits';     u = "$wb&page=splits";                               w = 1920; h = 1080 },

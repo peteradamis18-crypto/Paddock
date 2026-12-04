@@ -1,6 +1,6 @@
 # cdp-lib.ps1 - the small headless-Chrome harness the page tests share (the same Cdp / Cdp-Open / Cdp-Eval / Cdp-Shot as cars-test.ps1),
 # for pages that keep a live stream open (a --virtual-time-budget screenshot never finishes then). Dot-source it:
-#   . (Join-Path $PSScriptRoot 'tools\cdp-lib.ps1');  Cdp-Open 'http://localhost:8299/v2/index.html' -Port 9391
+#   . (Join-Path $PSScriptRoot 'tools\cdp-lib.ps1');  Cdp-Open 'http://localhost:8299/app/index.html?intro=0' -Port 9391
 # Chrome runs at BelowNormal priority with its own throw-away profile; Cdp-Close stops it and removes the profile.
 $script:cdp = $null
 $script:chromeExe = @("$env:ProgramFiles\Google\Chrome\Application\chrome.exe", "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
