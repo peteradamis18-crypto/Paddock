@@ -9,6 +9,12 @@
 #   6. a label node (what Peter sees in capitals) has no lowercase letter, except the allowlist: the x on incidents (8x), iR, and the
 #      units after a number (s, m, L, mph, fps, ...)
 #   7. source: no U+2014 anywhere under dash\www\app (js and css), neither the character nor its backslash-u escape
+#   8. (W12-C) buttons and tabs are labels by tag: any text node inside button, [role=tab], [role=button], .btn or .tab must render in
+#      capitals (computed text-transform uppercase, or the text itself in capitals), whatever the 60-percent rule would say; that rule
+#      stays for every other node. A button is a label control when its text sits straight in it or is all it holds; a row or card that is
+#      a button and holds names in child elements (a track, a car) keeps the names' case
+# Glyphs: U+2013 is the one dash (no value, ranges); U+2212 is the minus of a negative number only (iR -42, -41.814: the sign sits
+# directly before a digit); U+2014 never.
 # The pages are drawn exactly as copy-lint-offtrack-test.ps1 draws them (their fixtures, headless Chrome, a pretend irdash behind fetch;
 # nothing reaches the real irdash, no port is opened). A page node is read from the DOM after it has drawn; the rules run here.
 # An allowlisted case in a file this card does not own is marked  W11-B: carry to the owner  and listed in the report.
@@ -37,7 +43,8 @@ $common = @('--headless=new', '--disable-gpu', '--no-first-run', "--user-data-di
 $DOT = [string][char]0x00B7; $EN = [string][char]0x2013; $EM = [string][char]0x2014
 # figure dash, em dash, horizontal bar; the bullets and the pipe are not separators here either (kept as char codes: this file stays ASCII)
 $BadDashRx = '[' + [char]0x2012 + [char]0x2014 + [char]0x2015 + ']'
-$BulletRx = '[|' + [char]0x2022 + [char]0x25CF + [char]0x2023 + ']'
+$MINUS = [string][char]0x2212; $MinusRx = '(?<![A-Za-z0-9])' + $MINUS + '(?=\d)'
+$BulletRx ='[|' + [char]0x2022 + [char]0x25CF + [char]0x2023 + ']'
 
 # ---------------- the rules (on a node's text; rendered = what Peter sees, after CSS text-transform) ----------------
 # the lowercase a label may keep: the x of "8x", iR, and a unit right after a number
@@ -49,19 +56,21 @@ function Rules($n) {
   # lead 2026-12-04: a run of labels joined by the dot (CAR · KIND · DATE) is counted per segment; a sentence has no dots
   $seg = $t -split [string][char]0x00B7 | ForEach-Object { (Words $_).Count } | Measure-Object -Maximum
   if ($seg.Maximum -gt 6) { $why.Add('over-six-words') }
+  # U+2212 is the minus of a negative number: only straight before a digit, and not glued to a word
+  if ([regex]::Replace($r, $MinusRx, '').Contains($MINUS)) { $why.Add('wrong-dash') }
   if ($r -match $BadDashRx -or $r -match '(^|\s)-(\s|$)|--|[A-Za-z]-$') { $why.Add('wrong-dash') }   # a lone or spaced hyphen, a doubled one, "P-" (a hyphen as "no value")
   if ($r -match '\s[|/\\]\s' -or $r -match $BulletRx -or $r -match "[A-Za-z0-9\)]\s$EN\s[A-Za-z0-9\(]") { $why.Add('wrong-separator') }
   foreach ($m in [regex]::Matches($r, '\d+:\d\d\.(\d+)')) { if ($m.Groups[1].Value.Length -ne 3) { $why.Add('lap-decimals'); break } }
   if ($n.label) {
     $x = [regex]::Replace($r, $UnitRx, ''); $x = [regex]::Replace($x, '\biR\b', '')
-    if ($x -cmatch '[a-z]') { $why.Add('label-lowercase') }
+    if ($x -cmatch '[a-z]') { if ($n.btn) { $why.Add('button-not-caps') } else { $why.Add('label-lowercase') } }
   }
   return $why
 }
 # the allowlist: page, the node's rendered text (regex, whole node), the rules it may break, and why. Nothing else is let be.
 $Allow = @(
-  @{ page = 'RIG'; text = '.*'; cls = 'rg-night'; rules = 'full-stop,over-six-words,label-lowercase'; why = "RIG's nightly log line is irdash's own report" }
-  @{ page = '*'; text = '.*'; cls = 'doctor'; rules = 'full-stop,over-six-words,label-lowercase'; why = "the Doctor's own words (data-copy=doctor)" }
+  @{ page = 'RIG'; text = '.*'; cls = 'rg-night'; rules = 'full-stop,over-six-words,label-lowercase,button-not-caps'; why = "RIG's nightly log line is irdash's own report" }
+  @{ page = '*'; text = '.*'; cls = 'doctor'; rules = 'full-stop,over-six-words,label-lowercase,button-not-caps'; why = "the Doctor's own words (data-copy=doctor)" }
 )
 function Allowed($page, $n, $rule) {
   foreach ($a in $Allow) {
@@ -94,8 +103,11 @@ window.__run = async () => {
       const tt = cs.textTransform, r = tt === 'uppercase' ? t.toUpperCase() : tt === 'lowercase' ? t.toLowerCase() : t;
       // a label shows in capitals (its CSS or its own text) and holds letters: names (Road Atlanta, a driver) keep their case
       const letters = r.replace(/[^A-Za-z]/g, ''), caps = letters.replace(/[^A-Z]/g, '');
-      const label = (tt === 'uppercase') || (letters.length >= 2 && caps.length / letters.length >= 0.6);
-      recs.push({ t, r, c: (typeof el.className === 'string' ? el.className : (el.className.baseVal || '')), label, doc: !!el.closest('[data-copy]') });
+      // a control that is a label: the text sits straight in the button, or is all the text it holds; a row or card that is a button and holds
+      // names in child elements (a track, a car) is not a label control, its names keep their case
+      const bt = el.closest('button, [role=tab], [role=button], .btn, .tab'), btn = !!bt && (el === bt || bt.textContent.replace(/\s+/g, ' ').trim() === t);
+      const label = btn || (tt === 'uppercase') || (letters.length >= 2 && caps.length / letters.length >= 0.6);
+      recs.push({ t, r, btn, c: (typeof el.className === 'string' ? el.className : (el.className.baseVal || '')), label, doc: !!el.closest('[data-copy]') });
     }
   }
   const o = document.getElementById('out'); o.textContent = 'NODES ' + JSON.stringify(recs) + '\nDONE'; o.hidden = false;
@@ -133,13 +145,16 @@ function CheckPage([string]$page, [string]$state, [string]$file, [string]$query 
 
 # ---------------- 0. the rules themselves ----------------
 Section '0. the rules bite'
-function Probe($t, $label = $false, $r = $null) { if ($null -eq $r) { $r = $t }; return ((Rules @{ t = $t; r = $r; label = $label; c = ''; doc = $false }) -join ',') }
+function Probe($t, $label = $false, $r = $null, $btn = $false) { if ($null -eq $r) { $r = $t }; return ((Rules @{ t = $t; r = $r; label = $label; btn = $btn; c = ''; doc = $false }) -join ',') }
 ok '0. a full stop at the end' ((Probe 'Press START.') -eq 'full-stop')
 ok '0. over six words' ((Probe 'ONE TWO THREE FOUR FIVE SIX SEVEN') -like '*over-six-words*' -and (Probe 'ONE TWO THREE FOUR FIVE SIX') -eq '')
 ok '0. the em dash and a spaced hyphen, not the en dash' ((Probe "PB $EM") -eq 'wrong-dash' -and (Probe 'PB - 3') -eq 'wrong-dash' -and (Probe "PB $EN $DOT 3 drives") -eq '' -and (Probe $EN) -eq '')
 ok '0. only the middle dot separates' ((Probe 'A | B') -eq 'wrong-separator' -and (Probe 'A / B') -eq 'wrong-separator' -and (Probe "ROAD ATLANTA $EN GR86") -eq 'wrong-separator' -and (Probe "ROAD ATLANTA $DOT GR86" $true) -eq '')
 ok '0. a lap time has three decimals' ((Probe '1:33.83') -eq 'lap-decimals' -and (Probe '1:33.8321') -eq 'lap-decimals' -and (Probe '1:33.832') -eq '' -and (Probe '+6.3 S') -eq '')
 ok '0. a label has no lowercase, but 8x, iR and units' ((Probe 'Last race' $true) -eq 'label-lowercase' -and (Probe 'INCIDENTS 8x' $true) -eq '' -and (Probe '+12 iR' $true) -eq '' -and (Probe 'AVG FPS 104 fps' $true) -eq '' -and (Probe 'RACE 14 laps' $true) -eq 'label-lowercase')
+
+ok '0. U+2212 is a minus before a digit, nowhere else' ((Probe "IR ${MINUS}42" $true) -eq '' -and (Probe "${MINUS}41.814") -eq '' -and (Probe "iR ${MINUS}42" $true) -eq '' -and (Probe "PB ${MINUS}") -eq 'wrong-dash' -and (Probe "A${MINUS}3") -eq 'wrong-dash')
+ok '0. a button is a label by tag: capitals or it fails' ((Probe 'Copy link' $true 'Copy link' $true) -eq 'button-not-caps' -and (Probe 'Copy link' $true 'COPY LINK' $true) -eq '' -and (Probe 'COPY LINK' $true 'COPY LINK' $true) -eq '')
 
 # ---------------- 7. source: no em dash anywhere under dash\www\app ----------------
 Section '7. source: no U+2014 under dash\www\app'
@@ -271,6 +286,21 @@ if ($homeFx) {
   $hitNodes = @($hit | ForEach-Object { ($_ -split ': ', 2)[1] } | Select-Object -Unique)
   ok "bite: HOME ($total nodes) fails on exactly the node that holds the sentence" ($hitNodes.Count -eq 1 -and $hitNodes[0] -like '*braked too early.') ($hit -join ' | ')
   ok 'bite: it fails for the sentence''s own faults (a full stop, over six words)' (($hit -join '|') -match 'full-stop' -and ($hit -join '|') -match 'over-six-words')
+}
+
+# W12-C: a button is a label by tag. The same fixture button twice: text-transform none fails on exactly that node, with the CSS rule it passes.
+$btnDir = "$tmp\btn"; New-Item -ItemType Directory -Force $btnDir | Out-Null
+foreach ($v in 'none', 'uppercase') {
+  $f = "$btnDir\bite-btn-$v.html"
+  $h = '<!doctype html><meta charset="utf-8"><style>button{text-transform:' + $v + '}</style><div id="page"><span>Road Atlanta</span> <span>RACE 14</span> <button>Copy link</button></div><pre id="out" hidden></pre>' + $collect + '<script>window.__run();</script>'
+  [IO.File]::WriteAllText($f, $h, $utf8)
+  $nodes = Collect $f
+  $hit = @(); if ($nodes) { foreach ($n in $nodes) { foreach ($rule in (Rules $n)) { $hit += "$rule`: $($n.t)" } } }
+  if ($v -eq 'none') {
+    ok "bite: a button with text-transform none fails on exactly that node ($($hit -join ' | '))" ($null -ne $nodes -and $hit.Count -eq 1 -and $hit[0] -eq 'button-not-caps: Copy link')
+  } else {
+    ok 'bite: the same button with text-transform uppercase passes' ($null -ne $nodes -and $hit.Count -eq 0) ($hit -join ' | ')
+  }
 }
 
 Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
