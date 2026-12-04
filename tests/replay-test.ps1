@@ -361,7 +361,8 @@ try {
   Req 4 3 'c=rpgroup&a=chase' 'CHASE'
   Req 5 3 'c=rpautotv' 'AUTO TV'
   Req 6 3 'c=rphideui' 'HIDE UI'
-  Req 7 3 'c=rpphoto' 'PHOTO'
+  Req 0 0 'c=rpphoto' 'PHOTO (top left: EXIT has 7,3 on every screen)'
+  $r = Reg 7 3; Check 'EXIT sits at 7,3 (red) and goes back to your own keys' ($r.t -eq 'EXIT' -and $r.a -eq 'exit' -and $r.st -eq 'stop')
   Req 6 0 'c=rpsession' 'SESSION'
   Req 7 0 'c=rplive' 'LIVE (while replaying)'
   foreach ($i in 0..4) { Req (1 + $i) 0 "c=rpjump&a=$i" "timeline fifth $($i + 1)" }
@@ -381,17 +382,17 @@ try {
   $null = Sheet 'rp-deck-slow'
   Use 'live'
   $r = Reg 7 0; Check 'live: LIVE is gold and does nothing' ($r.st -eq 'sel' -and $null -eq $r.a)
-  Check 'live: PAUSE says LIVE NOW' ((Reg 3 1).t -eq 'PAUSE' -and (Reg 3 1).s -eq 'LIVE NOW')
+  Check 'live: PAUSE says LIVE' ((Reg 3 1).t -eq 'PAUSE' -and (Reg 3 1).s -eq 'LIVE')
   Check 'live: LIVE key picture is gold' ((Look 7 0) -eq 'gold')
   $null = Sheet 'rp-deck-live'
   Use 'old'
-  Check 'an older session: the strip counts up from the start of it, the cockpit camera is gold, auto TV and hidden UI are gold' ((Reg 3 3).st -eq 'sel' -and (Reg 5 3).st -eq 'sel' -and (Reg 6 3).st -eq 'sel')
+  Check 'an older session: the strip counts up from the start of it, the cockpit camera is gold, auto TV and hidden UI are ON (toggle look)' ((Reg 3 3).st -eq 'sel' -and (Reg 5 3).st -eq 'on' -and (Reg 6 3).st -eq 'on')
   $null = Sheet 'rp-deck-older-session'
 
   # -- PICK CAR --
   Use 'play'
   Press 6 2 500
-  Check 'PICK CAR shows the list (32 keys; with 20 cars the last 4 tiles are empty)' ((Sheet 'rp-deck-pick') -eq 32 -and (Blank) -eq 4)
+  Check 'PICK CAR shows the list (32 keys; 23 car places, EXIT at 7,3; with 20 cars the last 3 tiles are empty)' ((Sheet 'rp-deck-pick') -eq 32 -and (Blank) -eq 3)
   $r = Reg 0 1; Check 'the first tile is P1 (the leader) with number and name' ($r.t -eq 'P1' -and $r.s -eq '#00 REGAN' -and $r.a -eq 'rpcar' -and $r.g -eq '19')
   $gold = Invoke-DeckJs $page "Replay.regions.filter(x => x.r >= 1 && x.style === 'sel').map(x => x.sub)"
   Check 'my car (#64 ADAMIS) is the one gold tile, last place' (@($gold).Count -eq 1 -and @($gold)[0] -eq '#64 ADAMIS' -and (Reg 3 3).t -eq 'P20')
@@ -400,7 +401,7 @@ try {
   Js "m.cars = m.cars.concat(m.cars.slice(0, 12).map((c, i) => Object.assign({}, c, { idx: 30 + i, pos: 21 + i, me: false, watch: false, num: String(100 + i) })))"
   Check 'with 32 cars there are two pages and NEXT PAGE works' ((Reg 7 0).a -eq 'picknext' -and (Reg 6 0).a -eq $null)
   Press 7 0 400
-  Check 'page 2 shows the rest (8 cars)' ((Invoke-DeckJs $page "Replay.regions.filter(x => x.r >= 1).length") -eq 8 -and (Reg 6 0).a -eq 'pickprev' -and (Reg 7 0).a -eq $null)
+  Check 'page 2 shows the rest (32 - 23 = 9 cars)' ((Invoke-DeckJs $page "Replay.regions.filter(x => x.r >= 1 && x.act === 'rpcar').length") -eq 9 -and (Reg 6 0).a -eq 'pickprev' -and (Reg 7 0).a -eq $null)
   $null = Sheet 'rp-deck-pick-page2'
   Press 6 0 400
   ClearApis; Press 2 1 500
@@ -410,18 +411,18 @@ try {
 
   # -- driving, and out of a session --
   Use 'driving'
-  Check 'driving: every key except BACK is dim and does nothing' ((Invoke-DeckJs $page "Replay.regions.filter(x => x.act && x.act !== 'back').length") -eq 0 -and (Reg 0 0).a -eq 'back')
-  Check 'driving: the strip says GET OUT OF THE CAR TO WATCH REPLAYS' ((Invoke-DeckJs $page "Replay.regions.find(x => x.r === 0 && x.c === 1).extra") -match 'GET OUT OF THE CAR')
+  Check 'driving: every key except EXIT is dim and does nothing' ((Invoke-DeckJs $page "Replay.regions.filter(x => x.act && x.act !== 'exit').length") -eq 0 -and (Reg 7 3).a -eq 'exit')
+  Check 'driving: the strip says DRIVING (one word, D3)' ((Invoke-DeckJs $page "Replay.regions.find(x => x.r === 0 && x.c === 1).extra") -match 'DRIVING')
   Check 'driving: 32 keys' ((Sheet 'rp-deck-driving') -eq 32)
   ClearApis; Press 3 1 400
   Check 'a press while driving sends nothing' (@(Apis | Where-Object { $_ -match 'c=rp' }).Count -eq 0)
   Use 'none'
-  Check 'no session: MY REPLAYS (BACK, banner, a message or the list, a note) - 32 keys' ((Sheet 'rp-deck-myreplays-empty') -eq 32)
+  Check 'no session: MY REPLAYS (banner, a message or the list, a note, EXIT at 7,3) - 32 keys' ((Sheet 'rp-deck-myreplays-empty') -eq 32)
   Js "m.replays = { count: 3, items: [ { name: 'Race at Road Atlanta', when: 'today', where: 'raygr22 24S2 Formula 1600 Trophy Week 3', mb: 340 }, { name: 'Open practice Sebring', when: 'yesterday', where: '', mb: 120 }, { name: 'subses0000012', when: '3 Oct 2026', where: 'mx5 mx52016', mb: 80 } ] }"
   Check 'with saved replays: they are listed, newest first, not pressable (iRacing opens them)' ((Invoke-DeckJs $page "Replay.regions.filter(x => x.r >= 1 && x.r <= 2 && x.text).length") -eq 3 -and (Invoke-DeckJs $page "Replay.regions.filter(x => x.r >= 1 && x.r <= 2 && x.act).length") -eq 0)
   Check 'with saved replays: 32 keys' ((Sheet 'rp-deck-myreplays-list') -eq 32)
-  Press 0 0 700
-  Check 'BACK goes back to your own keys' ((Invoke-DeckJs $page '__sd.cur') -eq 'main')
+  Press 7 3 700
+  Check 'EXIT goes back to your own keys' ((Invoke-DeckJs $page '__sd.cur') -eq 'main')
   Check 'nothing the REPLAY screen sent was a command irdash would not take (all rp...)' (@(Apis | Where-Object { $_ -match '/api/do\?c=(?!rp)' }).Count -eq 0)
 }
 finally { Stop-DeckBrowser $b }
