@@ -245,7 +245,7 @@ window.__run = async () => {
     // the pick as W8-D's AGAIN gives it (mode aiagain, car and track, no line of its own); until it lands pick() cannot make one
     const aiPick = () => ({ drive: true, mode: 'aiagain', label: 'Again', car: 'Toyota GR86', track: 'Lime Rock Park', busy: 'Choosing car' });
     const lineNow = async () => { H.drawButton(); await sleep(300); return txt('.rig .one span'); };
-    await use('ai-again'); H.pick = aiPick; H.aiAsk = 0; H.ai = null; H.aiKey = '';
+    await use('ai-again'); H.pick = aiPick; H.aiAsk = 0; H.ai = null; H.aiKey = ''; window.__req.length = 0;   // W8-E: the mount's own AGAIN already asked once
     let l = await lineNow();
     ok('W8-P an AI weekend: GR86 · Lime Rock · Low · 12 Cars · 15 Laps (the pick, the saved level, the pick\'s cars and laps), in that order', l === 'GR86' + DOT + 'Lime Rock' + DOT + 'low' + DOT + '12 cars' + DOT + '15 laps', l);
     ok('W8-P the line is in capitals on screen and fits the button', getComputedStyle(q('.rig .one span')).textTransform === 'uppercase' && q('.rig .one span').scrollWidth <= q('.rig .one').clientWidth, q('.rig .one span').scrollWidth + '/' + q('.rig .one').clientWidth);
@@ -463,6 +463,8 @@ window.__run = async () => {
     ok('3. W8-E his official race inside ten minutes: OFFICIAL · 7:00, not AGAIN', /^Official/.test(label()) && one().dataset.mode !== 'aiagain', label());
     await use('kids', aiFx(20 * 60000));
     ok('3. W8-E kids mode: AGAIN greyed and not pressable', label() === 'Again' && one().disabled && one().classList.contains('off'), label() + ' / ' + one().className);
+    await use('ai-again'); H.aiAsk = 0; H.ai = null; H.aiKey = ''; H.drawButton(); await sleep(300);
+    ok('3. W8-E the ai-again fixture through the real pick(): AGAIN with W8-P\'s line GR86 · Lime Rock · low · 12 cars · 15 laps', label() === 'Again' && one().dataset.mode === 'aiagain' && txt('.rig .one span') === 'GR86' + DOT + 'Lime Rock' + DOT + 'low' + DOT + '12 cars' + DOT + '15 laps', label() + ' / ' + txt('.rig .one span'));
     const n0 = Date.now(), A = { car: 'Toyota GR86', track: 'Lime Rock Park', at: n0 - 600000 };
     ok('3. W8-E aiAgain (pure): its own race file (same track, 30 s after) does not hide it; another track after it does; the same track 3 min after does; nothing = false',
       M.aiAgain(A, [{ startMs: A.at + 30000, track: 'Lime Rock Park' }], null, null, n0) && !M.aiAgain(A, [{ startMs: A.at + 30000, track: 'Road Atlanta' }], null, null, n0) &&
@@ -579,9 +581,8 @@ Src 'P2: MY RACES filters with Fmt.abandoned and laps >= 1, and writes every tim
 Section 'pictures'
 foreach ($s in 'rig-off', 'rig-on-idle', 'race-soon', 'session-garage', 'offline', 'kids', 'after-drive', 'after-race-pb', 'after-race-noresult', 'after-practice', 'rig-problem', 'pb-here', 'drive-loading', 'drive-failed', 'race-owned', 'race-notowned', 'flag-lights-off', 'night-found', 'ai-again') {
   $png = Join-Path $shots "home-$s.png"; Remove-Item $png -ErrorAction SilentlyContinue
-  # W8-P: the AI weekend's button is drawn with the pick W8-D's AGAIN will make (pick() here cannot make one yet)
-  $aiRun = if ($s -eq 'ai-again') { "<script type=`"module`">setTimeout(() => { const H = window.__M.Home; H.pick = () => ({ drive: true, mode: 'aiagain', label: 'Again', car: 'Toyota GR86', track: 'Lime Rock Park', busy: 'Choosing car' }); H.drawButton(); }, 1200);</script>" } else { '' }
-  $u = Page "s-$s" $s $aiRun
+  # W8-E: the AI weekend's AGAIN is pick()'s own now (the fixture's mydrive.ai), with W8-P's line under it
+  $u = Page "s-$s" $s ''
   $p = Start-Process -FilePath $chrome -ArgumentList ($common + @('--virtual-time-budget=3000', "--screenshot=$png", $u)) -NoNewWindow -PassThru -Wait -RedirectStandardError "$tmp\err-$s.txt" -RedirectStandardOutput "$tmp\so-$s.txt"
   if (Test-Path $png) { $pass++; "  ok    picture: $png" } else { $fail++; "  FAIL  no picture for $s" }
 }
