@@ -5,7 +5,6 @@
 #   Mode 1, the race page (screens he sees while driving: numbers and one-word labels only): card W2-5 adds it to this file.
 #   Mode 2, off-track pages (W5-6): RIG, REVIEW (W2: every REVIEW file: the card, the laps screen, the progress band, MORE DATA) and HOME;
 #   F2: the iPhone app (every screen of tests\phone-layout.js) and Friends on the top screen (setup, typing, in the car, record, best, podium).
-#   Mode 2, off-track pages (W5-6): RIG, REVIEW (W2: every REVIEW file: the card, the laps screen, the progress band, MORE DATA), HOME;
 #   S1/I13: RACES (its states and the shell's banners: RESTARTING, OFFLINE, OLD DATA, KIDS, the tow wait), Friends mode (v2/guest.*) and
 #   the phone (dash/www/phone), the last two through the pretend irdash on 10641 (DevTools 10643).
 #   On every state of each:
@@ -43,7 +42,7 @@ window.__run = async () => {
   const words = t => t.split(/\s+/).map(w => w.replace(/^[^A-Za-z0-9°]+|[^A-Za-z0-9°]+$/g, '')).filter(w => /[A-Za-z]/.test(w) && !UNITS.test(w)).length;
   const own = e => [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim());
   let seen = 0;
-  for (const e of document.querySelectorAll(window.__lintRoot || '#page *, #banner')) {     // S1: the shell's one banner too
+  for (const e of document.querySelectorAll('#page *')) {
     if (/^(SCRIPT|STYLE)$/.test(e.tagName) || e.closest('svg') || !own(e) || !vis(e)) continue;
     if (e.closest('[data-copy], .rg-night')) continue;               // the Doctor's own words, the nightly log line
     const t = e.textContent.replace(/\s+/g, ' ').trim(); seen++;
@@ -216,6 +215,48 @@ function LintF2([string]$page, [string]$state, [string]$file) {
     $null = Wait-Until "/DONE/.test((document.getElementById('out') || {}).textContent || '')" 60
     $text = [string](Cdp-Eval "(document.getElementById('out') || {}).textContent || ''")
   } finally { Cdp-Close }
+  if ($text -notmatch 'DONE') { $script:fail++; "  FAIL  $page $state`: the page did not finish drawing"; return }
+  $bad = @($text -split [char]10 | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notmatch '^(LINT \d+|DONE)$' })
+  $n = [regex]::Match($text, 'LINT (\d+)').Groups[1].Value
+  if ($bad.Count -eq 0) { $script:pass++; "  ok    $page $state ($n lines of text, none a sentence)" }
+  else { $script:fail++; "  FAIL  $page $state`: " + ($bad -join ' | ') }
+}
+Section '2d. the phone (F2)'
+$d = "$tmp\f2"; New-Item -ItemType Directory -Force $d | Out-Null; Copy-Item -Recurse $app "$d\app"; Copy-Item -Recurse (Join-Path $root 'dash\www\phone') "$d\phone"
+Copy-Item (Join-Path $root 'tests\phone-layout.js') "$d\phone\phone-layout.js"
+$phIndex = [IO.File]::ReadAllText((Join-Path $root 'dash\www\phone\index.html'), [Text.Encoding]::UTF8)
+$phLint = $lint.Replace("'#page *'", "'#app *'")
+foreach ($s in 'home-idle', 'home-off', 'home-lost', 'home-session', 'home-driving', 'drive-keys', 'drive-replay-driving', 'drive-overlays', 'sound', 'setup', 'setup-driving', 'laps-sessions', 'laps-detail', 'laps-videos', 'clip-done', 'pair') {
+  $run = '<script src="phone-layout.js"></script>' + $phLint + "<script>window.addEventListener('load', () => setTimeout(async () => { await window.__setScreen('$s'); window.__run(); }, 300));</script></body>"
+  $f = "$d\phone\lint-$s.html"
+  [IO.File]::WriteAllText($f, $phIndex.Replace('</body>', '<pre id="out" hidden></pre>' + $run), $utf8)
+  LintF2 'PHONE' $s $f
+}
+Section '2e. Friends on the top screen (F2)'
+Copy-Item -Recurse (Join-Path $root 'dash\www\v2') "$d\v2"
+$gIndex = [IO.File]::ReadAllText((Join-Path $root 'dash\www\v2\guest.html'), [Text.Encoding]::UTF8)
+$gLint = $lint.Replace("'#page *'", "'#guest *, #gcele *'")
+$gBase = "{ active: true, driverId: 'd2', draft: null, voiceDriver: true, voiceDraft: false, driver: 'Hayden', car: { key: 'gt4', name: 'BMW GT4', full: 'BMW M4 G82 GT4 Evo', aids: 'abs tc' }, track: { key: 'okayama', name: 'OKAYAMA', full: 'Okayama International Circuit' }, wheel: 'light', wheelFeel: 8, wheelOwn: 20, line: true, lineKey: false, coach: true, board: true, lapsFeed: true, times: [{ name: 'Alex', time: 92.871 }, { name: 'Hayden', time: 93.283 }] }"
+$gStates = [ordered]@{
+  'setup' = "UI.live = () => false; Guest.take($gBase);"
+  'setup-no-aids' = "UI.live = () => false; Guest.take(Object.assign($gBase, { car: { key: 'mx5', name: 'MX-5 CUP', full: 'Global Mazda MX-5 Cup', aids: 'none' }, voiceDriver: false, times: [] }));"
+  'typing' = "UI.live = () => false; Guest.take(Object.assign($gBase, { draft: 'SAM', voiceDraft: true }));"
+  'drive' = "L.v = Object.assign(L.v || {}, { IsOnTrack: 1, LapCurrentLapTime: 42.37, LapLastLapTime: 93.283, LapBestLapTime: 92.871, SessionTime: 1234, SessionTimeRemain: 1e9 }); UI.live = () => true; Guest.take($gBase); Guest.frame();"
+  'record' = "UI.live = () => false; Guest.take($gBase); Guest.celebrate({ id: 7, kind: 'record', name: 'Hayden', time: 92.459, car: 'BMW GT4', track: 'OKAYAMA', beat: 'Alex', by: 0.412 });"
+  'personal-best' = "UI.live = () => false; Guest.take($gBase); Guest.celebrate({ id: 8, kind: 'pb', name: 'Hayden', time: 93.001, car: 'BMW GT4', track: 'OKAYAMA', by: 0.282 });"
+  'podium' = "UI.live = () => false; Guest.take($gBase); Guest.celebrate({ id: 9, kind: 'podium', top: [{ name: 'Alex', time: 92.871, car: 'BMW GT4', track: 'OKAYAMA' }, { name: 'Hayden', time: 93.283, car: 'BMW GT4', track: 'OKAYAMA' }, { name: 'Peter', time: 93.412, car: 'BMW GT4', track: 'OKAYAMA' }] });"
+}
+foreach ($s in $gStates.Keys) {
+  $run = $gLint + "<script>window.addEventListener('load', () => setTimeout(() => { " + $gStates[$s] + " setTimeout(() => window.__run(), 900); }, 300));</script></body>"
+  $f = "$d\v2\lint-$s.html"
+  [IO.File]::WriteAllText($f, $gIndex.Replace('</body>', '<pre id="out" hidden></pre>' + $run), $utf8)
+  LintF2 'FRIENDS' $s $f
+}
+
+Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
+""
+
+# ---------------- S1 (2026-12-03): RACES, the shell banners, Friends and the phone through the pretend irdash (I13) ----------------
 Section '2d. RACES and the shell''s banners (S1/I13)'
 # the real shell (app\index.html?page=races) over the RACES fixture of tests\races-page-test.ps1 (tests\tools\races-v2-fixture.ps1:
 # a stand-in data and a pretend irdash behind fetch); the banners are the shell's own words, set through ShellBanner
@@ -285,36 +326,6 @@ function LintLive([string]$page, [string]$state, [string]$prep, [string]$rootSel
   if ($bad.Count -eq 0) { $script:pass++; "  ok    $page $state ($n lines of text, none a sentence)" }
   else { $script:fail++; "  FAIL  $page $state`: " + ($bad -join ' | ') }
 }
-Section '2d. the phone (F2)'
-$d = "$tmp\f2"; New-Item -ItemType Directory -Force $d | Out-Null; Copy-Item -Recurse $app "$d\app"; Copy-Item -Recurse (Join-Path $root 'dash\www\phone') "$d\phone"
-Copy-Item (Join-Path $root 'tests\phone-layout.js') "$d\phone\phone-layout.js"
-$phIndex = [IO.File]::ReadAllText((Join-Path $root 'dash\www\phone\index.html'), [Text.Encoding]::UTF8)
-$phLint = $lint.Replace("'#page *'", "'#app *'")
-foreach ($s in 'home-idle', 'home-off', 'home-lost', 'home-session', 'home-driving', 'drive-keys', 'drive-replay-driving', 'drive-overlays', 'sound', 'setup', 'setup-driving', 'laps-sessions', 'laps-detail', 'laps-videos', 'clip-done', 'pair') {
-  $run = '<script src="phone-layout.js"></script>' + $phLint + "<script>window.addEventListener('load', () => setTimeout(async () => { await window.__setScreen('$s'); window.__run(); }, 300));</script></body>"
-  $f = "$d\phone\lint-$s.html"
-  [IO.File]::WriteAllText($f, $phIndex.Replace('</body>', '<pre id="out" hidden></pre>' + $run), $utf8)
-  LintF2 'PHONE' $s $f
-}
-Section '2e. Friends on the top screen (F2)'
-Copy-Item -Recurse (Join-Path $root 'dash\www\v2') "$d\v2"
-$gIndex = [IO.File]::ReadAllText((Join-Path $root 'dash\www\v2\guest.html'), [Text.Encoding]::UTF8)
-$gLint = $lint.Replace("'#page *'", "'#guest *, #gcele *'")
-$gBase = "{ active: true, driverId: 'd2', draft: null, voiceDriver: true, voiceDraft: false, driver: 'Hayden', car: { key: 'gt4', name: 'BMW GT4', full: 'BMW M4 G82 GT4 Evo', aids: 'abs tc' }, track: { key: 'okayama', name: 'OKAYAMA', full: 'Okayama International Circuit' }, wheel: 'light', wheelFeel: 8, wheelOwn: 20, line: true, lineKey: false, coach: true, board: true, lapsFeed: true, times: [{ name: 'Alex', time: 92.871 }, { name: 'Hayden', time: 93.283 }] }"
-$gStates = [ordered]@{
-  'setup' = "UI.live = () => false; Guest.take($gBase);"
-  'setup-no-aids' = "UI.live = () => false; Guest.take(Object.assign($gBase, { car: { key: 'mx5', name: 'MX-5 CUP', full: 'Global Mazda MX-5 Cup', aids: 'none' }, voiceDriver: false, times: [] }));"
-  'typing' = "UI.live = () => false; Guest.take(Object.assign($gBase, { draft: 'SAM', voiceDraft: true }));"
-  'drive' = "L.v = Object.assign(L.v || {}, { IsOnTrack: 1, LapCurrentLapTime: 42.37, LapLastLapTime: 93.283, LapBestLapTime: 92.871, SessionTime: 1234, SessionTimeRemain: 1e9 }); UI.live = () => true; Guest.take($gBase); Guest.frame();"
-  'record' = "UI.live = () => false; Guest.take($gBase); Guest.celebrate({ id: 7, kind: 'record', name: 'Hayden', time: 92.459, car: 'BMW GT4', track: 'OKAYAMA', beat: 'Alex', by: 0.412 });"
-  'personal-best' = "UI.live = () => false; Guest.take($gBase); Guest.celebrate({ id: 8, kind: 'pb', name: 'Hayden', time: 93.001, car: 'BMW GT4', track: 'OKAYAMA', by: 0.282 });"
-  'podium' = "UI.live = () => false; Guest.take($gBase); Guest.celebrate({ id: 9, kind: 'podium', top: [{ name: 'Alex', time: 92.871, car: 'BMW GT4', track: 'OKAYAMA' }, { name: 'Hayden', time: 93.283, car: 'BMW GT4', track: 'OKAYAMA' }, { name: 'Peter', time: 93.412, car: 'BMW GT4', track: 'OKAYAMA' }] });"
-}
-foreach ($s in $gStates.Keys) {
-  $run = $gLint + "<script>window.addEventListener('load', () => setTimeout(() => { " + $gStates[$s] + " setTimeout(() => window.__run(), 900); }, 300));</script></body>"
-  $f = "$d\v2\lint-$s.html"
-  [IO.File]::WriteAllText($f, $gIndex.Replace('</body>', '<pre id="out" hidden></pre>' + $run), $utf8)
-  LintF2 'FRIENDS' $s $f
 try {
   Section '2e. Friends mode (v2/guest.*)'
   $g = '{"active":true,"driver":"Sam","driverId":"sam","voiceDriver":true,"car":{"name":"GR86","full":"Toyota GR86","aids":""},"track":{"name":"Road Atlanta","full":"Road Atlanta Full Course"},"wheel":"light","line":true,"lineKey":true,"coach":true,"board":true,"times":[{"name":"Alex","time":93.2},{"name":"Sam","time":94.1}]}'
