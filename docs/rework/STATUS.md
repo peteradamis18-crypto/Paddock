@@ -615,3 +615,10 @@ READY 7/7 on both pages; irdash.log 11:05:53 "gallery: continuing after r2-003-â
 (unchanged)". Not seen live: AGAIN on the deck (needs a finished AI weekend), the step word while driving, doctor's on-change rule (one
 line at 11:03 after the start). Owed live, for a moment with the screens on and Peter away: the rehearsal, one START to the race car,
 one AGAIN, QUIT after a session (W9-A's 10 s wake wait). Pushed. Finder pass 8 timed for about 13:05. Meter 46 % / 53 %.
+
+13:10 (2026-12-04) W9-A SEEN LIVE: the guarded rehearsal (`airace start --rehearse` behind tests\guard.ps1 -NeedAway) at 13:07:54 found the
+app clock 10088 s behind, waited 10 s, pressed nothing, stopped with exit 3 ("airace stopped: the iRacing app is paused"), saved
+fail-airace.png and skipped its cleanup; no start mark written (dash\start-mark.txt is still the 10:19 `mydrive start`), ai-status.txt
+empty (a rehearsal writes no record), /mydrive again ok false. The saved screen is a stale frame (its taskbar clock reads 7:56 AM at
+13:08), so the owed live checks (one START to the race car, one AGAIN, QUIT after a session) still wait for a moment with the screens on
+and Peter away. Finder pass 8 running (Sonnet) on live pictures of HOME, RACES, RIG, REVIEW and the race page taken 13:05. Meter 47 % / 54 %.

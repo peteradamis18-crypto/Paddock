@@ -437,3 +437,69 @@ feed lacks it; tests home, review-card, race-page, phone, format, design-lint, c
 log on change, `dash/src/mydrive.cs` `again {ok, car, track, trackShort, at}` ported 1:1 from home.js aiAgain(), `deck-intro/plugin.html`
 AI RACE START reads AGAIN · <track> and presses `airace again` through irdash as HOME does, `install.ps1` 1.16.0, USER-GUIDE 197; tests
 deck-airace, deck-render, deck-screens, keys, mydrive, guide-lint, names, bom-lint and the irdash tests). Sonnet builder.
+
+## 15. Wave 10 (2026-12-04 13:25, from polish/findings-pass-8.md; five builders, paced; live acceptance with the lead)
+
+Rules of section 5 and the section 8 preface apply. Decisions by the lead:
+- Finding 1 (a PAUSED word on RIG and HOME, a RESTART fix) is NOT carded: the app's pause looks like what happens when its screen is not
+  being drawn (the frame irdeck saved at 13:08 is a stale frame too), so it most likely resumes the moment Peter is at the rig; a PAUSED
+  word would then be a false alarm in the seconds after he sits down, and the iRacing app is never restarted without his yes. W9-A's
+  gate is the protection that matters (seen live 13:07: waited 10 s, pressed nothing). Revisit with irdeck.log's "app tree" lines from
+  his next START.
+- Finding 2: the add-on update expects the Stream Deck app's own second restart and says done only when the add-on is back and stays;
+  the watchdog is quiet for the update (one line names it); the deck shows no face for it (it is dead), the top screen says nothing new.
+- Finding 3 (taste): a number appears once on HOME: while GREEN FLAG IN shows the countdown, the gold button reads OFFICIAL over
+  series · track with no time (the deck's OFFICIAL key keeps its countdown, it has no big number). MY DRIVES shows five at rest and three
+  when the column has other content (a run panel, an AGAIN or FAILED line). The columns sit beside the clock as now; no new panels.
+- Finding 4: the pick's line under the gold button is never blank once the pick has a drive: without a gain row it reads
+  PB <best or —> · <n> DRIVE(S) from /mydrive all; OPT and FIND only with a gain row.
+- Findings 5, 6 and the RACES rip: REVIEW's gap chart labels lap 1 (P20 › P12 when the start position differs by 2 or more) and the end
+  (+12.653 at the last point, 3 decimals; axis labels keep one); TIME LOST drops rows under 0.020 s with their map marker and each row
+  carries n OF m like the cards; the race card shows the pace pair (mine · field, 3 decimals) when review.cs has it.
+- Finding 7: RIG names the seven under RIG READY as one row of short caps words with a dot each, from /health's apps; the mic device
+  name is drawn in caps; copy-lint catches mixed case on RIG.
+- Findings 8 and 10 and section 2: the gallery logs one line an hour with the count (and a WARN when it did not change for an hour while
+  on); ac auto logs on change plus one a day; `tests\live-shots.ps1` becomes the lead's repo tool (every page, the race page via ?race,
+  only when the sim is off). The r4/v3 cache signature gets one comment line (W10-C). AI RACE title on the key: dropped. Gap to the car
+  ahead, pit rejoin line, hook tests: not this wave.
+- Finding 9: guide-lint caps a table cell at 120 words; the START cell becomes a short row plus a list.
+- The AGAIN rule has one source: home.js reads /mydrive again and its own aiAgain() goes (W9-C's promise).
+
+**W10-B. The add-on update and the deck's second death** (`dash/src/addon.cs`, `dash/src/deckwatch.cs`; `tests/addon-install-test.ps1`
+with `addon-install-main.cs`, `tests/deckwatch-test.ps1`). Today: 11:01:57 stopped, 11:02:00 back, 11:02:01 "connected after 3 s", 11:02:04
+gone again, 11:02:18 back; the watchdog logs two "gone" and two "running again" lines and addon.cs says done after the first return. Build:
+find why the Stream Deck app exits again (it had run 0 min: its own relaunch after a plugin install is the likely reason; read its log in
+%APPDATA%\Elgato\StreamDeck\logs if that helps, never change its files); addon.cs waits up to 40 s for the add-on to connect and stay
+connected 5 s before "done" and logs the second exit as part of the update ("addon: Stream Deck restarted itself, add-on back after 17 s");
+deckwatch stays quiet while an update is on (one line "watchdog: add-on update in progress" at most) and never starts the app itself
+during the window; the /api/addon answer carries the real end. Tests: a fake process that exits twice through the AfterOldAside hook,
+the watchdog quiet window, the log lines; addon-install and deckwatch green; irdash compiles with `dash\build.ps1 -NoDeploy`. Opus.
+
+**W10-C. REVIEW numbers that exist but are not drawn** (`dash/src/review.cs` AppendRace: `hit` and `of` per corner, the pace pair if
+not already in the race record, one comment at the signature line ~175 that r = LapRules.Version and v = Review.Version; `dash/www/app/
+pages/review.js` and `review.css`: the lap-1 label, the end label, rows under 0.020 s dropped with their marker, n OF m on TIME LOST
+rows, the pace pair on the race card; `dash/www/app/lib/format.js` only if a formatter is missing; tests `review-test.ps1` with
+`review-main.cs`, `review-card-test.ps1`, format, design-lint, copy-lint, names; refreshed pictures tests/shots/rework/review-card-race.png
+and review-card-race-from-back.png). Cache: bump `Review.Version` to 4 only if the race record's shape changes. Opus.
+
+**W10-D. HOME: one source, one number, no blank line** (`dash/www/app/pages/home.js`, `home.css`; `tests/home-test.ps1`, design-lint,
+copy-lint, names; pictures tests/shots/rework/home-rest.png with five drives and home-again.png from the pretend irdash). Build: (1) delete
+`aiAgain()` (home.js:113-130) and read `again` from the state: `act = { again: true, mode: 'aiagain', label: 'Again', car: again.car,
+track: again.track, busy: STEP.setup }` when `again.ok`, FAILED still before AGAIN as on the deck; drop the races load if nothing else
+uses `H.lib.races`; home-test check 3 becomes "HOME's button follows /mydrive again" (ok true → AGAIN with car · track, ok false → START,
+failed + ok → FAILED) plus a code-shape check (no `aiAgain(`, reads `again.ok`). (2) The gold button reads OFFICIAL over series · track
+while GREEN FLAG IN shows the countdown; keep the OFFICIAL · 7 MIN form only where the big number is absent. (3) MY DRIVES: five at rest,
+three when the column holds a run panel or an AGAIN/FAILED line. (4) gainLine: PB <best or —> · <n> DRIVE(S) from `mydrive.all`'s row
+for the pick when there is no gain row; OPT · FIND only with one. Sonnet.
+
+**W10-E. RIG names its seven** (`dash/www/app/pages/rig.js`, `rig.css`; `tests/rig-test.ps1`, copy-lint; picture
+tests/shots/rework/rig-seven.png). One row under RIG READY 7/7: UI · DECK · CREWCHIEF · OVERLAYS · LIGHTS · WHEEL · BUTTKICKER, each with
+its dot (green ok, amber to look at, red off) from /health's apps, in the small grey label style; the mic device name in caps (text-
+transform, the badge stays); a copy-lint rule that RIG's labels are caps. Sonnet.
+
+**W10-F. Quiet logs, the guide cap and the lead's live-shots tool** (`dash/src/gallery.cs` and `logquiet.cs`: one gallery line an hour
+"gallery: 30 pictures in the last hour, now r2-065-…" and a WARN when it did not change for an hour while on; `dash/src/ac.cs`: the
+"looks with no change" line on change plus one a day; `tests/log-quiet-test.ps1`, `photo-order-test.ps1`; `tests/guide-lint-test.ps1`:
+a cell is at most 120 words, and `docs/USER-GUIDE.md` line 81's START cell becomes a short row plus a list under the table; new
+`tests/live-shots.ps1`: dot-sources guard.ps1, Assert-RigFree, shoots home, races, review, rig and ?race from http://localhost:8199 over
+CDP (tests/tools/cdp-lib.ps1, ports 9499+) into tests/shots/live/, prints the sizes, never presses anything). Sonnet.
