@@ -658,8 +658,9 @@
       s.el.hidden = false;
       var o = { cls: 'row', p: '', mk: '', mkCls: 'mk', pl: '', nm: '', ch: '', lt: '', ltCls: 'lt', gp: '', gpCls: 'gp', iv: '', ivCls: 'iv', plCls: null };
       if (it.kind === 'car') {
-        var x = it.r, w = R.who(x), chip = F.chip(x.chip), a = it.ahead, mark = R.marks[x.idx], lr = x.me ? 0 : ctx.laps[x.idx];
-        // R7 item 12: the F3 lap colour on position, plate and name, as in the relative
+        var x = it.r, w = R.who(x), chip = F.chip(x.chip), a = it.ahead, mark = R.marks[x.idx], lr = x.me || (ctx.multi && !(ctx.me && String(x.cls) === String(ctx.me.cls))) ? 0 : ctx.laps[x.idx];
+        // R7 item 12: the F3 lap colour on position, plate and name, as in the relative; in the standings only for his own class (a
+        // faster class a lap up is not a rival, and a column of red rows is noise; the relative keeps it on every row)
         o.cls += (x.me ? ' me' : '') + (lr === 1 ? ' lapup' : lr === -1 ? ' lapdn' : '') + (!x.me && chip === 'PIT' ? ' inpit' : '') + (chip === 'DC' ? ' gone' : '');
         // N11: the lap of its last stop (irdash's "stop") in the chip's slot while it has no chip
         if (ctx.long && !chip && num(x.stop) && x.stop > 0) o.stop = 'L' + x.stop;

@@ -303,6 +303,13 @@ try {
   ok "3. multiclass: each class has its own purple ($(@($cars | Where-Object { $_.ltColor -eq $l.tok.purple }).Count))" (@($cars | Where-Object { $_.ltColor -eq $l.tok.purple }).Count -eq 3)
   $red = @($l.B | Where-Object { $_.cls -match '\bahead\b' }); $blue = @($l.B | Where-Object { $_.cls -match '\bbehind\b' })
   ok "3. relative F3 in multiclass: faster classes a lap up in red ($(($red | ForEach-Object { $_.pl }) -join ' ')), a lapped GT3 in blue ($(($blue | ForEach-Object { $_.pl }) -join ' '))" ($red.Count -ge 2 -and $red[0].pColor -eq $l.tok.ahead -and $red[0].nmColor -eq $l.tok.ahead -and $blue.Count -ge 1)
+  # R7 item 12 (the lead's tightening): in the standings the lap colour only in his class; other classes' rows plain
+  $gt3Idx = @($mf.board | Where-Object { $_.cls -eq 4083 } | ForEach-Object { '#' + $_.num })
+  $lapRowsE = @($cars | Where-Object { $_.cls -match '\b(lapup|lapdn)\b' })
+  $wantE = @($mf.board | Where-Object { $_.cls -eq 4083 -and -not $_.me -and $_.down -ge 1 } | ForEach-Object { '#' + $_.num }) | Sort-Object
+  $otherCol = @($cars | Where-Object { $gt3Idx -notcontains $_.pl -and ($_.pColor -eq $l.tok.ahead -or $_.pColor -eq $l.tok.behind -or $_.nmColor -eq $l.tok.ahead -or $_.nmColor -eq $l.tok.behind) })
+  ok "R7 item 12 multiclass standings: lap colour only on his class (lapped GT3 $((@($lapRowsE | ForEach-Object { $_.pl }) | Sort-Object) -join ' ')); GTP and LMP2 rows plain though a lap up ($($otherCol.Count) coloured); the relative still red on them ($($red.Count))" `
+    ((((@($lapRowsE | ForEach-Object { $_.pl }) | Sort-Object) -join ',') -eq ($wantE -join ',')) -and $wantE.Count -ge 1 -and @($lapRowsE | Where-Object { $gt3Idx -notcontains $_.pl }).Count -eq 0 -and $otherCol.Count -eq 0 -and @($lapRowsE | Where-Object { $_.pColor -ne $l.tok.behind }).Count -eq 0 -and $red.Count -ge 2)
   ok "3. multiclass: the PB delta ($($l.D.num) $($l.D.ref))" ($l.D.ref -eq 'PB' -and $l.D.num -eq (G $mf.lap.deltaPb))
   ok "C: red / blue tint for the map from the relative (up $($l.C.lapUp -join ','), down $($l.C.lapDown -join ','))" ($l.C.lapUp.Count -ge 2 -and $l.C.lapDown.Count -ge 1)
   $mrel = @($mf.rel); $bad = @()
