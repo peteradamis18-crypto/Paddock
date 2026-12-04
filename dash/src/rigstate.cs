@@ -231,6 +231,7 @@ namespace IRDash
         {
             if (c == null) return false;
             if (c == "ailevel") return (a ?? "").Trim().ToLowerInvariant() == "start";      // AI LEVEL's START runs irdeck airace (UI automation)
+            if (c == "airace") return (a ?? "").Trim().ToLowerInvariant() == "again";       // W8-E: HOME's AGAIN runs irdeck airace again (the same)
             return GuardedDo.Contains(c);
         }
         public static bool IsGuardedRoute(string path, IDictionary<string, string> q)
@@ -248,7 +249,7 @@ namespace IRDash
             return false;
         }
         // the sentence to answer with (409), or null to go ahead
-        public static string GuardDo(string c, string a) { return IsGuardedDo(c, a) && RigState.SessionOn ? RigState.Refuse(c + (c == "ailevel" ? " start" : "")) : null; }
+        public static string GuardDo(string c, string a) { return IsGuardedDo(c, a) && RigState.SessionOn ? RigState.Refuse(c + (c == "ailevel" ? " start" : c == "airace" ? " again" : "")) : null; }
         public static string GuardRoute(string path, IDictionary<string, string> q) { return IsGuardedRoute(path, q) && RigState.SessionOn ? RigState.Refuse(path) : null; }
 
         // ---- the X-Paddock header rule: a web page's blind fetch('http://localhost:8199/api/do?c=...') must not work ----

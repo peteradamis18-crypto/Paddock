@@ -127,7 +127,7 @@ try {
   $null = Invoke-DeckJs $page "(() => { __sd.apiReply = null; return 1; })()"
   Press 7 3 700
   $dg = [IO.File]::ReadAllText((Join-Path $root 'src\deckguard.cs')); $ird = [IO.File]::ReadAllText((Join-Path $root 'dash\src\irdash.cs'))
-  Check 'irdash refuses ailevel start and mdstart while the kids lock is on, answering kids (DeckGuard.KidsBlocks + KidsLockOn, before any dispatch)' ($dg -match '\(v == "ailevel" && w == "start"\) \|\| v == "mdstart"' -and $ird -match 'if \(IRDeck\.DeckGuard\.KidsBlocks\(dc, da\) && KidsLockOn\(\)\) \{[^}]*Send\(s, 409, "text/plain", Encoding\.ASCII\.GetBytes\("kids"\)' -and $ird.IndexOf('DeckGuard.KidsBlocks(dc, da)') -lt $ird.IndexOf('AiLevel.Handles(dc) ? AiLevel.Do') -and $ird -match 'AiLevel\.KidsOn = KidsLockOn;')
+  Check 'irdash refuses ailevel start and mdstart while the kids lock is on, answering kids (DeckGuard.KidsBlocks + KidsLockOn, before any dispatch)' ($dg -match '\(v == "ailevel" && w == "start"\) \|\| \(v == "airace" && w == "again"\) \|\| v == "mdstart"' -and $ird -match 'if \(IRDeck\.DeckGuard\.KidsBlocks\(dc, da\) && KidsLockOn\(\)\) \{[^}]*Send\(s, 409, "text/plain", Encoding\.ASCII\.GetBytes\("kids"\)' -and $ird.IndexOf('DeckGuard.KidsBlocks(dc, da)') -lt $ird.IndexOf('AiLevel.Handles(dc) ? AiLevel.Do') -and $ird -match 'AiLevel\.KidsOn = KidsLockOn;')
 
   Section '5. a doubled press right after the deck changes page'
   # the pretend app opens SOUND, OVERLAYS and FRIENDS from keys placed where they are on MAIN (the second press lands on the new page's key there)

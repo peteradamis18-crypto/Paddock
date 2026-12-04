@@ -107,7 +107,7 @@ namespace IRDeck
         public static bool KidsBlocks(string c, string a)
         {
             string v = (c ?? "").ToLowerInvariant(), w = (a ?? "").Trim().ToLowerInvariant();
-            return (v == "ailevel" && w == "start") || v == "mdstart";
+            return (v == "ailevel" && w == "start") || (v == "airace" && w == "again") || v == "mdstart";
         }
 
         public sealed class PowerGate
