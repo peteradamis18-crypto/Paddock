@@ -157,7 +157,7 @@ if (-not (Test-Path (Join-Path $root 'ac\ac.json')) -and -not (Test-Path (Join-P
 else {
   $o = & $py -I -X utf8 (Join-Path $root 'ac\ac.py') status 2>&1 | ForEach-Object { "$_" }
   $last = @($o)[-1]   # one line comes back as a string; @() keeps it whole
-  Check 'the real AC answers status with its state and the room temperature' ($LASTEXITCODE -eq 0 -and $last -match '^AC (on|off)' -and $last -match 'room \d+°F') $last
+  Check 'the real AC answers status with its state and the room temperature' ($LASTEXITCODE -eq 0 -and $last -match '^AC (on|off)' -and $last -match 'room \d+[^\d\s]{1,3}F') $last   # the degree sign by any encoding: this file has no UTF-8 marker, so PowerShell 5.1 read a literal one as two other letters (2026-12-03 live FAIL on "room 68°F")
   Check 'state.json written for the top screen' ((Get-Item (Join-Path $root 'ac\state.json')).LastWriteTime -gt (Get-Date).AddMinutes(-1))
 }
 "$pass passed, $fail failed"
