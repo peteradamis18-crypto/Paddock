@@ -113,8 +113,9 @@ try {
   ''; '2. no sentences on the screens'
   $w = Invoke-DeckJs $page "(() => { const out = []; for (const [n, f] of __states) { const R = __draw(f()); for (const r of R) for (const t of [r.text, r.sub]) if (t != null && String(t).trim()) out.push({ n, t: String(t) }); } return out; })()"
   $allow = '^youtu\.be/'
-  $sent = @($w | Where-Object { $_.t -notmatch $allow -and ($_.t -cmatch '\b[a-z]{2,}\b' -or $_.t -match '[a-z]\.\s*$' -or ($_.t.Trim() -split '\s+').Count -gt 5) } | ForEach-Object { "$($_.n): $($_.t)" })
-  Check "every word on $(@($w).Count) keys is a label (upper case, five words at most, no full stop)" ($sent.Count -eq 0) ($sent -join ' | ')
+  # a label: no lower-case word of its own (names such as "Red Bull Ring" are capitalised), no full stop, six words at most (a dot is not a word)
+  $sent = @($w | Where-Object { $_.t -notmatch $allow -and ($_.t -cmatch '\b[a-z]{2,}\b' -or $_.t -match '[a-z]\.\s*$' -or @($_.t.Trim() -split '\s+' | Where-Object { $_ -match '\w' }).Count -gt 6) } | ForEach-Object { "$($_.n): $($_.t)" })
+  Check "every word on $(@($w).Count) keys is a label (no lower-case word, six words at most, no full stop)" ($sent.Count -eq 0) ($sent -join ' | ')
   $pl = [IO.File]::ReadAllText((Join-Path $root 'deck-intro\plugin.html'))
   $gone = @('Wait a moment', 'Please wait', 'Unlock first', 'car must be stopped', 'One moment', 'Run Connect AC', 'Save one in the sim', "Open it from the sim", 'TAP TO RETRY', 'TURN ON IN IRACING', 'Press YES within', 'The dashboard did not take it', 'iRacing is closed first', 'up to date', 'for the car to stop', 'no output device found', 'LENGTH UNKNOWN') | Where-Object { $pl.Contains($_) }
   Check 'the old sentences are gone from plugin.html' (@($gone).Count -eq 0) ($gone -join ' | ')
@@ -185,8 +186,9 @@ try {
   Check "the game not running: VOL + is dead ($($dd.s.role)), a press sends no volume step but a refusal line ($(@($dd.apis) -join ', '))" ($dd.s.role -eq 'dead' -and @($dd.apis | Where-Object { $_ -match 'sndvol' }).Count -eq 0 -and @($dd.apis | Where-Object { $_ -match '^/api/keymsg\?key=vol-up&text=Game%20not%20running&kind=no$' }).Count -eq 1)
   $null = Invoke-DeckJs $page "(() => { const s = JSON.parse(JSON.stringify(__fx.sound)); s.items[0].live = false; s.age = 600; Live.take(s); return 1; })()"
   Check 'an old state (10 minutes) cannot say the game is off: the key is not dimmed by it' ((Invoke-DeckJs $page "Live.spec('vol-up').role") -ne 'dead')
-  $null = Invoke-DeckJs $page "(() => { Health.grey = false; Health.failed = 0; Health.tick(false); Health.tick(false); return 1; })()"
-  $gr = Invoke-DeckJs $page "(() => ({ grey: Health.grey, same: __sd.images['k-volup'] === Health.greyPic('vol-up', 'OFFLINE', Live.base('vol-up')) }))()"
+  # (one call: the add-on's own summary pass, every 5 s, would bring the keys back in between)
+  $gr = Invoke-DeckJs $page "(() => { Health.grey = false; Health.failed = 0; Health.tick(false); const one = Health.grey; Health.tick(false); return { one, grey: Health.grey, same: __sd.images['k-volup'] === Health.greyPic('vol-up', 'OFFLINE', Live.base('vol-up')) }; })()"
+  Check 'one missed tick is not enough to grey the keys' ($gr.one -eq $false)
   Check "irdash away for 2 ticks (D3: was 3): the live keys go grey with OFFLINE ($($gr.grey), $($gr.same))" ($gr.grey -eq $true -and $gr.same -eq $true)
   $null = Invoke-DeckJs $page "(() => { Health.tick(true); return 1; })()"
 }

@@ -790,7 +790,7 @@ const MyDrive = new class extends Screen {
     if (m.busy === 'start') {
       // the sim is being set up: nothing to choose now (a pick would change the choice START already used)
       add(0, 0, 8, 3, 'STARTING', m.msg || '', null, null, 'amber', 2);
-      // (D3: no Please wait line: STARTING says it)
+      // (D3: no second line under STARTING: the word says it)
       add(6, 3, 1, 1, 'CANCEL', '', 'mdcancel', null, 'stop');
       R.push(exitRegion());
       return R;
@@ -1021,7 +1021,7 @@ const Replay = new class extends Screen {
       const mx = bx + bw * sn.p / 200;
       pieces(GOLD, mx);
       x.fillStyle = INK; x.fillRect(Math.min(mx, bx + bw - 3) - 1, by - 5, 3, 16);
-    }   // (no length known: the grey bar alone; the 12 px LENGTH UNKNOWN was below the 16 px floor, D3)
+    }   // (no length known: the grey bar alone; the 12 px words that said so were below the 16 px floor, D3)
   }
 
   // the two camera keys as one picture, each key whole: left = the previous camera (◀ and its name), right = the next (▶ and which view)
@@ -1133,7 +1133,7 @@ const Replay = new class extends Screen {
     add(0, 0, 8, 1, 'MY REPLAYS', rp.count ? rp.count + ' SAVED' : 'NONE', null, null, 'banner');
     if (!rp.count) add(0, 1, 8, 2, 'NO REPLAYS', '', null, null, 'dim', 2);
     else rp.items.slice(0, 8).forEach((it, i) => add((i % 4) * 2, 1 + Math.floor(i / 4), 2, 1, it.name, it.when + (it.where ? ' ' + RP.dot + ' ' + it.where : ''), null, null, '', 2));
-    add(0, 3, 7, 1, 'WATCH IN IRACING', 'REPLAY TAB', null, null, 'banner', 2);   // D3: words, not "Open it from the sim's Replay screen"
+    add(0, 3, 7, 1, 'WATCH IN IRACING', 'REPLAY TAB', null, null, 'banner', 2);   // D3: two labels, not a sentence
     R.push(exitRegion());
     return R;
   }

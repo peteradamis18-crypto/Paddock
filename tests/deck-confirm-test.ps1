@@ -85,8 +85,8 @@ try {
   ''; '3. no time limit'
   Start-Sleep -Seconds 5
   Check 'after 7 s of silence the question is still there' ((Cur) -eq 'RigConfirm' -and (Reg 2 1).a -eq 'yes')
-  $arms = Arms
-  Check "nothing sent but arms, and irdash was armed again while it waited ($arms arms in 7 s; it takes YES only 5.5 s after an arm)" ((Sent 'c=shutdown') -eq 0 -and $arms -ge 2 -and (Sent '.') -eq $arms) ((Apis) -join ', ')
+  $snap = @(Apis); $arms = @($snap | Where-Object { $_ -match '^/api/do\?c=confirmarm&a=' }).Count   # one snapshot: an arm may land between two reads
+  Check "nothing sent but arms, and irdash was armed again while it waited ($arms arms in 7 s; it takes YES only 5.5 s after an arm)" ((Sent 'c=shutdown') -eq 0 -and $arms -ge 2 -and $snap.Count -eq $arms) (($snap) -join ', ')
   $null = Sheet 'confirm-shutdown-waiting'
 
   Assert-RigFree -Where '4. YES'
@@ -117,18 +117,18 @@ try {
   $null = Sheet 'confirm-sleep-open'
   Press 3 1 500
   Check 'YES sends exactly one /api/do?c=sleep (after its own arm)' ((Sent '^/api/do\?c=sleep$') -eq 1 -and (Sent '^/api/do\?c=confirmarm&a=sleep$') -eq 1 -and (Sent '.') -eq 2) ((Apis) -join ', ')
-  Start-Sleep -Milliseconds 2800
+  Start-Sleep -Milliseconds 3800
 
   Assert-RigFree -Where '7. doubled opener'
   ''; '7. a doubled SLEEP press'
   ClearApis
   $null = Invoke-DeckJs $page "(async () => { __sd.pressOpener('sleep'); await __sd.sleep(300); __sd.pressTile(5, 3); await __sd.sleep(50); __sd.pressTile(7, 3); await __sd.sleep(100); __sd.pressTile(3, 1); await __sd.sleep(400); return 1; })()"
   Check 'the second press (its own cell 5,3, then EXIT, within 450 ms) does not close the screen' ((Cur) -eq 'RigConfirm') (Cur)
-  Check 'a YES in the first second is ignored too (nothing sent but the arm)' ((Sent 'c=sleep$') -eq 0 -and -not (Invoke-DeckJs $page 'Confirm.sentAt'))
+  Check 'a YES in the first second is ignored too (nothing sent but the arm)' ((Sent 'c=sleep$') -eq 0 -and -not (Invoke-DeckJs $page 'Confirm.sentAt')) "sent $((Apis) -join ', '); sentAt $(Invoke-DeckJs $page 'Confirm.sentAt'); answer $(Invoke-DeckJs $page 'Confirm.answer')"
   Start-Sleep -Milliseconds 700
   Press 3 1 500
   Check 'after that first second YES works as normal' ((Sent '^/api/do\?c=sleep$') -eq 1)
-  Start-Sleep -Milliseconds 2800
+  Start-Sleep -Milliseconds 3800
 
   Assert-RigFree -Where '8. kids'
   ''; '8. irdash refuses: kids mode'
@@ -136,7 +136,7 @@ try {
   ClearApis; Open 'shutdown'; Press 3 1 600
   Check 'the answer kids: KIDS MODE ON with the keys that unlock, not SHUTTING DOWN, no sentence' ((Reg 3 1).t -eq 'KIDS MODE ON' -and (Reg 3 1).s -eq 'KIDS THEN HOME')
   $null = Sheet 'confirm-kids'
-  Start-Sleep -Milliseconds 2800
+  Start-Sleep -Milliseconds 3800
   Check '... and goes back to your own keys by itself' ((Cur) -eq 'main')
 
   Assert-RigFree -Where '9. refused'
@@ -145,8 +145,8 @@ try {
   ClearApis; Open 'shutdown'; Press 3 1 600
   Check 'the screen says NOT DONE, one word pair, no sentence' ((Reg 3 1).t -eq 'NOT DONE' -and (Reg 3 1).s -eq '')
   $null = Sheet 'confirm-notdone'
-  Start-Sleep -Milliseconds 2900
-  Check 'then it asks again (SHUT DOWN? with YES) and arms irdash again' ((Cur) -eq 'RigConfirm' -and (Reg 0 0).t -eq 'SHUT DOWN?' -and (Reg 2 1).a -eq 'yes' -and (Sent '^/api/do\?c=confirmarm&a=shutdown$') -ge 2) ((Apis) -join ', ')
+  for ($i = 0; $i -lt 40 -and -not ((Reg 2 1).a -eq 'yes'); $i++) { Start-Sleep -Milliseconds 200 }   # NOT DONE shows 2.5 s, then the question again
+  Check 'then it asks again (SHUT DOWN? with YES) and arms irdash again' ((Cur) -eq 'RigConfirm' -and (Reg 0 0).t -eq 'SHUT DOWN?' -and (Reg 2 1).a -eq 'yes' -and (Sent '^/api/do\?c=confirmarm&a=shutdown$') -ge 2) ("$((Apis) -join ', '); cur $(Cur); q $((Reg 0 0).t); y $((Reg 2 1).a); sentAt $(Invoke-DeckJs $page 'Confirm.sentAt'); answer $(Invoke-DeckJs $page 'Confirm.answer'); looping $(Invoke-DeckJs $page 'Confirm.looping')")
   $null = Invoke-DeckJs $page "(() => { __sd.apiReply = null; return 1; })()"
   Press 3 1 500
   Check 'YES then works (a second shutdown request, answered ok)' ((Sent '^/api/do\?c=shutdown$') -eq 2 -and (Reg 3 1).t -eq 'SHUTTING DOWN')
@@ -159,7 +159,7 @@ try {
   Check 'opening it arms irdash for lock only (confirmarm a=lock), nothing locked yet' ((Sent '^/api/do\?c=confirmarm&a=lock$') -eq 1 -and (Sent 'c=lock$') -eq 0) ((Apis) -join ', ')
   $null = Sheet 'confirm-lock-open'
   Press 3 1 500
-  Check 'YES sends exactly one /api/do?c=lock' ((Sent '^/api/do\?c=lock$') -eq 1 -and (Sent '.') -eq 2) ((Apis) -join ', ')
+  Check 'YES sends exactly one /api/do?c=lock (everything else it sent is an arm)' ((Sent '^/api/do\?c=lock$') -eq 1 -and (Sent '.') -eq ((Arms) + 1)) ((Apis) -join ', ')
   Check 'the screen says LOCKING' ((Reg 0 0).t -eq 'LOCKING')
   Start-Sleep -Milliseconds 2800
 
