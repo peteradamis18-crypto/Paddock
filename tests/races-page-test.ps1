@@ -1,4 +1,4 @@
-# races-page-test.ps1 - offline: the RACES page on the top screen (W1-4; a page module of the shell since W3-1; card V2 of the 1000x polish
+﻿# races-page-test.ps1 - offline: the RACES page on the top screen (W1-4; a page module of the shell since W3-1; card V2 of the 1000x polish
 # wave: one card per race, critique-pages.md section 2). A copy of the shell (app\index.html?page=races) runs in headless Chrome with a
 # pretend irdash (tests\tools\races-v2-fixture.ps1): fetch answers /api/library from a fixture and the /api/do commands the way
 # library.cs does, every request is recorded, and window.data is a stand-in whose rig state the test flips.

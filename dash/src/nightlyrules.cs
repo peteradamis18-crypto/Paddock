@@ -104,9 +104,61 @@ namespace IRDash
             StringBuilder nb = new StringBuilder("[");
             for (int i = 0; i < names.Count; i++) { if (i > 0) nb.Append(','); nb.Append(Str(names[i])); }
             nb.Append(']');
+            // O1: the recorder and the deck's start page are checked now; their results are fields, and only what was not checked is listed
+            string rec = CheckResult(log, "recorder"), deck = CheckResult(log, "deck start page");
+            List<string> nc = new List<string>();
+            if (rec == "not checked") nc.Add("recorder");
+            if (deck == "not checked") nc.Add("deck start page");
+            StringBuilder ncb = new StringBuilder("[");
+            for (int i = 0; i < nc.Count; i++) { if (i > 0) ncb.Append(','); ncb.Append(Str(nc[i])); }
+            ncb.Append(']');
             return "{\"at\":" + Str(at) + ",\"text\":" + Str(text) + ",\"ok\":" + (ok ? "true" : "false") + ",\"time\":" + Str(time) +
                    ",\"found\":" + found + ",\"fixed\":" + fixedN + ",\"names\":" + nb + ",\"skipped\":" + (skipped ? "true" : "false") +
-                   ",\"failed\":" + (failed ? "true" : "false") + ",\"notChecked\":[\"recorder\",\"deck start page\"],\"open\":" + Math.Max(0, found - fixedN) + "}";
+                   ",\"failed\":" + (failed ? "true" : "false") + ",\"recorder\":" + Str(rec) + ",\"deckPage\":" + Str(deck) + ",\"notChecked\":" + ncb + ",\"open\":" + Math.Max(0, found - fixedN) + "}";
+        }
+
+        // O1: the recorder's night verdict. "ok", "off" (Peter switched it off: not a fault) or "fault: <words for the log>".
+        // waiting = sessions ended over 30 minutes ago whose video is still not joined; drive = the newest drive of 90 s or more in the
+        // telemetry (driveKnown), whether a recording covers it and whether that recording is a written (joined) video.
+        public static string RecorderVerdict(bool enabled, bool ffmpeg, bool gaveUp, int waiting, bool driveKnown, bool driveRecorded, bool driveJoined)
+        {
+            if (!enabled) return "off";
+            if (!ffmpeg) return "fault: the recorder's ffmpeg is missing";
+            if (gaveUp) return "fault: the recorder gave up (ffmpeg kept stopping)";
+            if (waiting > 0) return "fault: " + waiting + " session video" + (waiting == 1 ? " is" : "s are") + " not joined yet";
+            if (driveKnown && !driveRecorded) return "fault: the last drive was not recorded";
+            if (driveKnown && !driveJoined) return "fault: the last drive's video is not joined";
+            return "ok";
+        }
+
+        // O1: the deck's start page from the profile on disk (DeckProfile.StartPage) and whether the Stream Deck app runs: "ok" or "fault: ..."
+        public static string DeckVerdict(bool appRunning, string page)
+        {
+            if (!appRunning) return "fault: the Stream Deck app is not running";
+            if (page == "main") return "ok";
+            if (page == "no-profile") return "fault: the iRacing GT3 profile is missing";
+            if (page == "no-main") return "fault: the profile has no MAIN page";
+            if (page != null && page.StartsWith("other", StringComparison.Ordinal)) return "fault: the deck opens on " + (page.Length > 6 ? page.Substring(6) : "another page") + ", not MAIN";
+            return "fault: the start page could not be read (" + (page ?? "") + ")";
+        }
+
+        // O1: what the night's log says about one of the two checks the line could not see before: tests\nightly.ps1 writes
+        // "check recorder: ok|off|FAULT|not checked - ..." and "check deck start page: ..." lines; no log or no line = "not checked"
+        public static string CheckResult(string log, string name)
+        {
+            if (log == null) return "not checked";
+            string key = "check " + name + ": ";
+            string found = null;
+            foreach (string l in log.Split('\n'))
+            {
+                int i = l.IndexOf(key, StringComparison.Ordinal);
+                if (i < 0) continue;
+                string v = l.Substring(i + key.Length).Trim();
+                int d = v.IndexOf(" - ", StringComparison.Ordinal); if (d >= 0) v = v.Substring(0, d);
+                found = v.ToLowerInvariant();
+            }
+            if (found == "ok" || found == "off" || found == "fault" || found == "not checked") return found;
+            return "not checked";
         }
 
         // may the check's Stream Deck restart go ahead? null = yes, else the reason. Only inside a check irdash started, once per check,

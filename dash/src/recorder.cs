@@ -1146,6 +1146,44 @@ namespace IRDash
         static void PruneClips() { TrimClips(0, true); }
 
         // frees up to 'bytes' from the oldest clips nobody starred; old ones (older than the Vault's recent days) always go. Returns the bytes freed.
+        // O1 (the night check, GET /api/nightly/checks): is the recorder sound, and was the last drive recorded and joined into one video?
+        // {"verdict":"ok"|"off"|"fault: ...","enabled":..,"ffmpeg":..,"gaveUp":..,"waiting":n,"drive":{"known","recorded","joined"},"last":"<id>"}
+        public static string NightJson()
+        {
+            bool ffOk = false; try { ffOk = File.Exists(FfmpegPath); } catch { }
+            long ds, de; bool known = Vault.NewestDrive(out ds, out de);
+            int waiting = 0; bool recorded = false, joined = false; string last = "";
+            double now = WallMs(), lastStart = 0;
+            lock (gate)
+            {
+                foreach (RecSess s in finishing) if (s.EndMs > 0 && now - s.EndMs > 30 * 60000.0) waiting++;
+                List<RecSess> all = new List<RecSess>(sessions); all.AddRange(finishing);
+                foreach (RecSess s in all)
+                {
+                    if (s.StartMs > lastStart) { lastStart = s.StartMs; last = s.Id; }
+                    if (!known) continue;
+                    double end = s.EndMs > 0 ? s.EndMs : s.StartMs + s.Duration * 1000;
+                    // a recording covers the drive when their times overlap (2 minutes of slack: the .ibt's times come from its file)
+                    if (s.StartMs <= de + 120000 && end >= ds - 120000)
+                    {
+                        recorded = true;
+                        if (!finishing.Contains(s) && s.File.Length > 0 && File.Exists(s.File)) joined = true;
+                    }
+                }
+            }
+            string v = NightlyRules.RecorderVerdict(enabled, ffOk, gaveUp, waiting, known, recorded, joined);
+            return "{\"verdict\":" + Json_.S(v) + ",\"enabled\":" + (enabled ? "true" : "false") + ",\"ffmpeg\":" + (ffOk ? "true" : "false") + ",\"gaveUp\":" + (gaveUp ? "true" : "false") +
+                   ",\"waiting\":" + waiting + ",\"drive\":{\"known\":" + (known ? "true" : "false") + ",\"recorded\":" + (recorded ? "true" : "false") + ",\"joined\":" + (joined ? "true" : "false") + "},\"last\":" + Json_.S(last) + "}";
+        }
+
+        // O1: the bytes of the lap clips TrimClips may take (not KEEP, not a PB) - the vault budget counts only what can go
+        public static long UnkeptClipBytes()
+        {
+            long n = 0;
+            lock (gate) foreach (RecClip c in clips) if (!c.Keep && !c.Pb) n += c.Size;
+            return n;
+        }
+
         public static long TrimClips(long bytes, bool onlyOld)
         {
             long freed = 0; List<RecClip> gone = new List<RecClip>();
@@ -1545,6 +1583,9 @@ namespace IRDash
                     if (WallMs() > consUntil) { FinishStalled(s, "a lap or incident clip"); return; }
                     Thread.Sleep(100);
                 }
+                // O1: a blip (under 90 s, no lap) is dropped HERE, before the join: 23 of 38 sessions (2026-11-30 .. 12-02, one per RESTART)
+                // were joined by ffmpeg, saved, reported, then deleted by the library 10 minutes later. Same rule as Library.Tidy's blip.
+                if (DropBlip(s)) return;
                 s.State = "";
                 List<RecSeg> sel = new List<RecSeg>(), closed = new List<RecSeg>(); List<RecLap> lapSnapshot; List<double[]> incidentSnapshot;
                 lock (gate)
@@ -1666,6 +1707,39 @@ namespace IRDash
                 RetainSessions();
             }
             catch (Exception ex) { lock (gate) { s.FinishQueued = false; s.RetryAfterMs = WallMs() + 60000; if (wallIncidents != null) s.Incidents = wallIncidents; } Log.W("recorder: session " + s.Id + ": " + ex.Message); }
+        }
+
+        // O1: the blip rule (and Library.PurgeBlips): under 90 s, no counted lap (lap 0, the out lap, is no lap), not a recovered
+        // session, and nothing Peter asked to keep. Pure: tests\recorder-owner-test.ps1 calls it.
+        internal const double BlipMaxSec = 90;
+        internal static bool IsBlip(double durSec, int laps, bool recovered, bool kept)
+        {
+            return !recovered && !kept && durSec > 0 && durSec < BlipMaxSec && laps == 0;
+        }
+
+        // O1: a finished session that is a blip: its closed segments are deleted (never one another session still holds), it leaves the
+        // finishing list, and no video, sidecar or library entry is made. The recorder sandbox (testOn) keeps its short lapless test
+        // sessions (tests\recorder-test.ps1 sections 18-20 are 12-25 s with no lap). Returns true when it was dropped.
+        static bool DropBlip(RecSess s)
+        {
+            if (testOn) return false;
+            int laps = 0; double dur;
+            lock (gate)
+            {
+                foreach (RecLap l in s.Laps) if (l.N >= 1 && l.Counted) laps++;      // a counted lap (the out lap and an uncounted one are no lap)
+                dur = ((s.EndMs > 0 ? s.EndMs : WallMs()) - s.StartMs) / 1000.0;
+            }
+            if (s.StartMs <= 0 || !IsBlip(dur, laps, s.Recovered, s.SaveWhenDone || s.PeterKept)) return false;
+            List<RecSeg> gone = new List<RecSeg>();
+            lock (gate)
+            {
+                foreach (RecSeg g in s.Segs) if (g.Closed && !HeldByOtherSession(g, s)) gone.Add(g);
+                foreach (RecSeg g in gone) segs.Remove(g);
+                finishing.Remove(s);
+            }
+            foreach (RecSeg g in gone) { try { File.Delete(Path.Combine(RecDir, g.Name)); } catch { } }
+            Log.W("recorder: session " + s.Id + " dropped before the join - a blip (" + dur.ToString("0", Inv) + " s, no lap); " + gone.Count + " segment" + (gone.Count == 1 ? "" : "s") + " deleted, no video written");
+            return true;
         }
 
         // The wall-time span of each segment that the concat list puts in the file (same clipping as FinishSession's list).

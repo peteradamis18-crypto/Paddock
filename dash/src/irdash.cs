@@ -520,6 +520,7 @@ namespace IRDash
                         // that W0-2's Gate (above, rigstate.cs) already accepted (the add-on's secret, or 1 from a local program),
                         // kids lock off, within 5 s of that arm (DeckGuard.PowerGate). irdeck then quits iRacing, sends the deck to MAIN, powers off.
                         // The old one-press key exes (c=key&a=shutdown|sleep) are refused outright.
+                        AcAuto.Poke();   // O1: a deck or page press: Peter is here, auto-cool looks every 2 min again
                         string xp; hdr.TryGetValue("X-Paddock", out xp); bool xpOk = !string.IsNullOrEmpty(xp);   // the value was checked by Gate.HeaderRefusal
                         bool here = !asPhone;   // never from the phone or the LAN
                         if (dc == "key" && (da == "shutdown" || da == "sleep")) { Log.W("api/do: key " + da + " refused (only the CONFIRM screen ends the PC)"); Send(s, 409, "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("Not done: SHUT DOWN and SLEEP ask on the deck first."), "Access-Control-Allow-Origin: *\r\n"); return; }
@@ -644,6 +645,17 @@ namespace IRDash
                         if (!local || !Sdk.TestHook) { Send(s, 404, "text/plain", Encoding.ASCII.GetBytes("not found (the lead creates dash\\test-hook.on first)")); return; }
                         string nr = Nightly.RunNow();
                         Send(s, nr == null ? 200 : 409, "text/plain", Encoding.UTF8.GetBytes(nr == null ? "ok: the rig check is running; its line lands in tests\\nightly.txt" : nr)); return;
+                    }
+                    if (method == "GET" && path == "/api/nightly/checks")
+                    {
+                        // O1: the night check's two read-only looks: the recorder (last drive recorded and joined) and the deck's start page
+                        // (the Stream Deck app running, the profile's saved page MAIN). Reads files only; changes nothing.
+                        if (!local) { Send(s, 404, "text/plain", Encoding.ASCII.GetBytes("not found")); return; }
+                        bool sdRun = false; try { Process[] sd = Process.GetProcessesByName("StreamDeck"); sdRun = sd.Length > 0; foreach (Process p in sd) p.Dispose(); } catch { }
+                        string page = IRDeck.DeckProfile.StartPage(IRDeck.DeckProfile.ProfileDir());
+                        string dv = NightlyRules.DeckVerdict(sdRun, page);
+                        string nj = "{\"recorder\":" + Recorder.NightJson() + ",\"deck\":{\"verdict\":" + Json_.S(dv) + ",\"app\":" + (sdRun ? "true" : "false") + ",\"page\":" + Json_.S(page) + "}}";
+                        Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(nj)); return;
                     }
                     if (method == "GET" && path == "/api/nightly/deck")
                     {

@@ -74,7 +74,7 @@ try {
   ok "3. strip: the lap counter LAP 31/52 with the lap number at 56 px ($($l.A.lap), $($l.A.lapNumFs) px)" ($l.A.lap -eq 'LAP 31/52' -and $l.A.lapNumFs -eq 56)
   ok "3. strip: places gained since the start (grid 7, P4: ▲3 in green, beside the position) ($($l.A.gain))" ($l.A.gain -eq ([string][char]0x25B2 + '3') -and $l.A.gainColor -eq $l.tok.gain)
   ok "3. strip: incidents INC 4x / 17, no box, not amber (critique 9) ($($l.A.inc), border $($l.A.incBorder))" ($l.A.inc -eq 'INC 4x / 17' -and -not $l.A.incNear -and $l.A.incBorder -eq '0px' -and $l.A.incNumColor -eq $l.tok.ink)
-  ok "3. fuel: FUEL 55.0 L · 23.8 / 22 LAPS (laps of fuel against laps to go, critique 16), plain when enough ($($l.A.fuel))" ($l.A.fuel -eq 'FUEL 55.0 L · 23.8 / 22 LAPS' -and $l.A.fuelLastColor -eq $l.tok.ink)
+  ok "3. fuel: FUEL 55.0 LAPS 23.8 / 22 (two label/value pairs, R6 I16; laps of fuel against laps to go), plain when enough ($($l.A.fuel))" ($l.A.fuel -eq 'FUEL 55.0 LAPS 23.8 / 22' -and $l.A.fuelLastColor -eq $l.tok.ink)
   ok "3. strip: no elapsed clock any more ($($l.texts.Substring(0, [math]::Min(160, $l.texts.Length))))" ($l.texts -notmatch '1:02:33')
   # B: the relative
   $vis = @($l.B | Where-Object { -not $_.hidden })
@@ -151,16 +151,16 @@ try {
   foreach ($fs in 'short', 'save', 'restale') {
     $l = Show $fs; Common "fuel $fs" $l
     switch ($fs) {
-      'short' { ok "3. fuel short (the window not open yet): the laps of fuel in red ($($l.A.fuel))" ($l.A.fuel -eq 'FUEL 22.4 L · 9.7 / 22 LAPS' -and $l.A.fuelLastColor -eq $l.tok.loss)
+      'short' { ok "3. fuel short (the window not open yet): the laps of fuel in red ($($l.A.fuel))" ($l.A.fuel -eq 'FUEL 22.4 LAPS 9.7 / 22' -and $l.A.fuelLastColor -eq $l.tok.loss)
         ok "3. short: a delta behind is red digits, never a filled block ($($l.D.num))" ($l.D.num -eq '+0.187' -and $l.D.numColor -eq $l.tok.loss)
         ok "3. short: last lap not his best: plain ink ($($l.D.last))" ($l.D.lastColor -eq $l.tok.ink) }
-      'save' { ok "3. fuel save (within a lap): the laps of fuel in amber ($($l.A.fuel))" ($l.A.fuel -eq 'FUEL 49.9 L · 21.6 / 22 LAPS' -and $l.A.fuelLastColor -eq $l.tok.amber) }
-      'restale' { ok "3. after a refuel (fuel.stale): the old numbers, greyed ($($l.A.fuel))" ($l.A.fuel -eq 'FUEL 55.0 L · 23.8 / 22 LAPS' -and $l.A.fuelCls -match 'restale' -and $l.A.fuelLastColor -eq $l.tok.ink3) }
+      'save' { ok "3. fuel save (within a lap): the laps of fuel in amber ($($l.A.fuel))" ($l.A.fuel -eq 'FUEL 49.9 LAPS 21.6 / 22' -and $l.A.fuelLastColor -eq $l.tok.amber) }
+      'restale' { ok "3. after a refuel (fuel.stale): the old numbers, greyed ($($l.A.fuel))" ($l.A.fuel -eq 'FUEL 55.0 LAPS 23.8 / 22' -and $l.A.fuelCls -match 'restale' -and $l.A.fuelLastColor -eq $l.tok.ink3) }
     }
     Shot "fuel-$fs"
   }
   $l = Show 'measuring'; Common 'measuring' $l
-  ok "3. fuel measuring: FUEL and the litres only ($($l.A.fuel))" ($l.A.fuel -eq 'FUEL 60.1 L')
+  ok "3. fuel measuring: FUEL and the litres only ($($l.A.fuel))" ($l.A.fuel -eq 'FUEL 60.1')
   ok "3. measuring: lap 2, held the grid place: = in grey ($($l.A.lap) $($l.A.gain))" ($l.A.lap -eq 'LAP 2/52' -and $l.A.gain -eq '=' -and $l.A.gainColor -eq $l.tok.ink3)
   Shot 'fuel-measuring'
 
@@ -198,7 +198,7 @@ try {
   # practice and qualifying: the same layout; the strip says the session and the time left
   $l = Show 'practice' 'session-single' '{ sessNum: 0, timeRemain: 1214.5 }'; Common 'practice' $l
   ok "practice: the strip says PRACTICE and the time left ($($l.A.lap)), no places chip ($($l.A.gain))" ($l.A.lap -eq 'PRACTICE · 20:14' -and $l.A.gain -eq '')
-  ok "practice: the fuel chip has the laps of fuel, plain ($($l.A.fuel))" ($l.A.fuel -eq 'FUEL 52.4 L · 22.7 LAPS' -and $l.A.fuelLastColor -eq $l.tok.ink)
+  ok "practice: the fuel chip has the laps of fuel, plain ($($l.A.fuel))" ($l.A.fuel -eq 'FUEL 52.4 LAPS 22.7' -and $l.A.fuelLastColor -eq $l.tok.ink)
   ok "practice: the standings by best lap, gaps in thousandths ($(@($l.rows)[2].gp))" (@($l.rows)[2].gp -match '^\+\d+\.\d{3}$')
   $pf = Fx 'race-practice'; $pcars = @($l.rows | Where-Object { $_.cls -notmatch 'head' }); $ph = @($l.rows | Where-Object { $_.cls -match '\bhead\b' })[0]
   $bOk = $true; for ($i = 0; $i -lt $pcars.Count; $i++) { if ($pcars[$i].lt -ne (T $pf.board[$i].best)) { $bOk = $false } }
@@ -229,9 +229,11 @@ try {
   ok "R5 2. practice: two cars swap places, no ▲/▼ mark (the order reshuffles every lap) ($(($mk | ForEach-Object { $_.p + $_.mk }) -join ' '))" ($mk.Count -eq 0 -and @($l.rows | Where-Object { $_.p -eq '8' })[0].nm -eq (Fx 'race-practice').board[8].name)
   $null = Show 'qualifying' 'session-single' '{ sessNum: 1, timeRemain: 252 }'; $null = Cdp-Eval $swap; Start-Sleep -Milliseconds 600; $l = Cdp-Json '__look()'
   ok "R5 2. qualifying: the same, no mark" (@($l.rows | Where-Object { $_.mk -and $_.mk -ne 'FL' }).Count -eq 0)
-  $null = Show 'green'; $null = Cdp-Eval $swap; Start-Sleep -Milliseconds 600; $l = Cdp-Json '__look()'
+  # card R6 (I4): in a race only within 3 places of him (P4): the swap of P6 and P7
+  $swapNear = $swap.Replace('board[7]', 'board[5]').Replace('board[8]', 'board[6]').Replace('a.cp = 9; a.p = 9; b.cp = 8; b.p = 8', 'a.cp = 7; a.p = 7; b.cp = 6; b.p = 6').Replace('r.board[7] = b; r.board[8] = a', 'r.board[5] = b; r.board[6] = a')
+  $null = Show 'green'; $null = Cdp-Eval $swapNear; Start-Sleep -Milliseconds 600; $l = Cdp-Json '__look()'
   $mk = @($l.rows | Where-Object { $_.mk -and $_.mk -ne 'FL' })
-  ok "R5 2. a race: the same swap shows ▲1 / ▼1 ($(($mk | ForEach-Object { $_.p + $_.mk }) -join ' '))" ($mk.Count -eq 2 -and ($mk | ForEach-Object { $_.mk }) -contains ([string][char]0x25B2 + '1') -and ($mk | ForEach-Object { $_.mk }) -contains ([string][char]0x25BC + '1'))
+  ok "R5 2. a race: the same swap (P6 and P7, near him) shows ▲1 / ▼1 ($(($mk | ForEach-Object { $_.p + $_.mk }) -join ' '))" ($mk.Count -eq 2 -and ($mk | ForEach-Object { $_.mk }) -contains ([string][char]0x25B2 + '1') -and ($mk | ForEach-Object { $_.mk }) -contains ([string][char]0x25BC + '1'))
   # 3. order and signs: a car whose last lap (1:50.301, thrown out) beats its best (1:53.750), three cars with no lap
   $l = Show 'practice-best' 'session-single-gr86' '{ sessNum: 0, timeRemain: 1214.5 }'; Common 'practice-best' $l
   $bf = Fx 'race-practice-best'; $rows = @($l.rows | Where-Object { $_.cls -notmatch 'head' }); $hd = @($l.rows | Where-Object { $_.cls -match '\bhead\b' })[0]
@@ -341,7 +343,7 @@ try {
   Start-Sleep -Milliseconds 600
   $l = Cdp-Json '__look()'
   $up = @($l.rows | Where-Object { $_.mk -eq ([string][char]0x25B2 + '1') }); $dn = @($l.rows | Where-Object { $_.mk -eq ([string][char]0x25BC + '1') })
-  ok "3. a swap: the car that gained shows ▲1 in green at P31, the other ▼1 in red at P32, the rows already in their new order" ($up.Count -eq 1 -and $up[0].p -eq '31' -and $up[0].nm -eq 'Car31' -and $up[0].mkColor -eq $l.tok.gain -and $dn.Count -eq 1 -and $dn[0].p -eq '32' -and $dn[0].mkColor -eq $l.tok.loss)
+  ok "3. a swap: the car that gained shows ▲1 at P31, the other ▼1 at P32, both arrows in the ink (R6 I4), the rows already in their new order" ($up.Count -eq 1 -and $up[0].p -eq '31' -and $up[0].nm -eq 'Car31' -and $up[0].mkColor -eq $l.tok.ink -and $dn.Count -eq 1 -and $dn[0].p -eq '32' -and $dn[0].mkColor -eq $l.tok.ink)
   Start-Sleep -Milliseconds 3000
   $l = Cdp-Json '__look()'
   ok '3. the marks go after 3 s (only the FL mark is left)' (@($l.rows | Where-Object { $_.mk -and $_.mk -ne 'FL' }).Count -eq 0)
@@ -416,6 +418,103 @@ try {
   ok "R4 broadcast 12: fresh gaps are ink; a race part older than 2 s greys the gaps (relative $($l0.B[0].gpColor) -> $($l.B[0].gpColor), standings $($l0.rows[2].gpColor) -> $($l.rows[2].gpColor))" `
     ($l0.raceCls -notmatch '\bold\b' -and $l0.B[0].gpColor -eq $l.tok.ink -and $l.raceCls -match '\bold\b' -and $l.B[0].gpColor -eq $l.tok.ink3 -and $l.rows[2].gpColor -eq $l.tok.ink3 -and $l.rows[2].ivColor -eq $l.tok.ink3)
 
+  # ------------------------------------------------------------------ card R6: phases, penalties, marks, strip pairs, the new fixtures
+  Section 'R6. phases (grid, formation, lap 1, final lap, finished), penalties, the marks, the 3-car and 60-car fields'
+  $pen = "(() => { const e = document.getElementById('aPen'), m = document.getElementById('aLim'), cs = getComputedStyle(e); return { t: e.textContent, vis: !e.hidden && cs.display !== 'none', bg: cs.backgroundColor, c: cs.color, h: Math.round(e.getBoundingClientRect().height), fs: parseFloat(cs.fontSize), mh: parseFloat(getComputedStyle(m).height), fuelHidden: document.getElementById('aFuel').hidden }; })()"
+  $edit = { param($js) $null = Cdp-Eval "(() => { const r = JSON.parse(JSON.stringify(data.state.race)); $js; __push({ race: r }); return 1; })()"; Start-Sleep -Milliseconds 700; Cdp-Json '__look()' }
+  $cars = { param($l) @($l.rows | Where-Object { $_.cls -match '^row' -and $_.cls -notmatch 'head|gap|ghost|empty' }) }
+  # the grid and the parade (I3, N3)
+  $l = Show 'grid' 'session-single' '{ timeRemain: 42 }'; Common 'grid' $l
+  $gc = & $cars $l
+  ok "R6 I3/N3 grid: the strip says GRID and GREEN 0:42 from the session clock, the position from the distance order ($($l.A.pos) $($l.A.of) | $($l.A.lap))" ($l.A.lap -eq 'GRID GREEN 0:42' -and $l.A.pos -eq 'P7' -and $l.A.of -eq 'of 19')
+  ok "R6 I3 grid: no gaps in the standings (every GAP and INT the dash), the relative's distances grey, no lap clock ($(@($gc | Where-Object { $_.gp -ne $dash -or $_.iv -ne $dash }).Count) rows with a gap; rel $($l.B[0].gp) $($l.B[0].gpColor); clock $($l.D.clk))" `
+    (@($gc | Where-Object { $_.gp -ne $dash -or $_.iv -ne $dash }).Count -eq 0 -and $gc.Count -eq 19 -and $l.B[0].gpColor -eq $l.tok.ink3 -and $l.raceCls -match 'ph-grid' -and $l.D.clk -eq $dash)
+  Shot 'r6-grid'
+  $l = Show 'grid' 'session-single' '{}'
+  ok "R6 N3 grid with no usable session clock (iRacing's unlimited): GRID alone ($($l.A.lap))" ($l.A.lap -eq 'GRID')
+  $l = Show 'formation' 'session-single' '{ timeRemain: 95 }'; Common 'formation' $l
+  ok "R6 I3/N3 formation: FORMATION and GREEN 1:35 ($($l.A.lap))" ($l.A.lap -eq 'FORMATION GREEN 1:35' -and $l.raceCls -match 'ph-formation')
+  Shot 'r6-formation'
+  # lap 1 (I4: no marks until the leader has finished lap 1)
+  $l = Show 'lap1'; Common 'lap1' $l
+  ok "R6 lap 1: LAP 1/52, the delta the dash, gaps the dash ($($l.A.lap) | $($l.D.num))" ($l.A.lap -eq 'LAP 1/52' -and $l.D.num -eq $dash)
+  Shot 'r6-lap1'
+  $swap56 = "const a = r.board[5], b = r.board[6]; a.cp = 7; a.p = 7; b.cp = 6; b.p = 6; r.board[5] = b; r.board[6] = a"
+  $l = & $edit $swap56
+  ok "R6 I4 lap 1 (the class leader has 0 laps done): a swap next to him shows no mark ($(@($l.rows | Where-Object { $_.mk -and $_.mk -ne 'FL' }).Count))" (@($l.rows | Where-Object { $_.mk -and $_.mk -ne 'FL' }).Count -eq 0)
+  $null = Cdp-Eval "(() => { const r = JSON.parse(JSON.stringify(data.state.race)); r._track.forEach(c => { c[1] += 1; }); r.lapNum = 2; __push({ race: r }); __run({}); return 1; })()"; Start-Sleep -Milliseconds 600
+  $l = & $edit $swap56
+  $mk = @($l.rows | Where-Object { $_.mk -and $_.mk -ne 'FL' })
+  ok "R6 I4 the leader has finished lap 1: the same swap marks both cars, arrows in the ink ($(($mk | ForEach-Object { $_.p + $_.mk }) -join ' '))" ($mk.Count -eq 2 -and @($mk | Where-Object { $_.mkColor -ne $l.tok.ink }).Count -eq 0)
+  # I4: within 3 places of him only; never for a pit move
+  $l = Show 'green'; Start-Sleep -Milliseconds 300
+  $l = & $edit "const a = r.board[9], b = r.board[10]; a.cp = 11; a.p = 11; b.cp = 10; b.p = 10; r.board[9] = b; r.board[10] = a"
+  ok "R6 I4 a swap of P10 and P11 (6 places behind him): no mark ($(@($l.rows | Where-Object { $_.mk -and $_.mk -ne 'FL' }).Count))" (@($l.rows | Where-Object { $_.mk -and $_.mk -ne 'FL' }).Count -eq 0)
+  $l = Show 'green'; Start-Sleep -Milliseconds 300
+  $l = & $edit "const a = r.board[4], b = r.board[5]; a.chip = 'PIT'; a.cp = 6; a.p = 6; b.cp = 5; b.p = 5; r.board[4] = b; r.board[5] = a"
+  ok "R6 I4 P5 dives into the pits and P6 goes by: no mark on either ($(($l.rows | Where-Object { $_.mk -and $_.mk -ne 'FL' } | ForEach-Object { $_.p + $_.mk }) -join ' '))" (@($l.rows | Where-Object { $_.mk -and $_.mk -ne 'FL' }).Count -eq 0)
+  $l = Show 'green'; Start-Sleep -Milliseconds 300
+  $l = & $edit "r.board[5].chip = 'OUT'"
+  $l = & $edit "const a = r.board[4], b = r.board[5]; a.cp = 6; a.p = 6; b.cp = 5; b.p = 5; r.board[4] = b; r.board[5] = a"
+  $outRow = @($l.rows | Where-Object { $_.ch -eq 'OUT' })
+  ok "R6 I4 a car on its out-lap moves up: no mark on it ($($outRow.Count) OUT row, mark '$($outRow[0].mk)')" ($outRow.Count -eq 1 -and $outRow[0].p -eq '5' -and (-not $outRow[0].mk -or $outRow[0].mk -eq 'FL'))
+  # the final lap, the capped lap, an irdash from before R6
+  $l = Show 'final' 'session-single' '{ flags: 2 }'; Common 'final' $l
+  ok "R6 I3 the white flag: FINAL LAP in the strip ($($l.A.lap)); fuel still shown ($($l.A.fuel))" ($l.A.lap -eq 'FINAL LAP' -and $l.A.fuel -eq 'FUEL 55.0 LAPS 23.8 / 1')
+  Shot 'r6-final'
+  $l = & $edit "r.phase = 'green'; r.lapNum = 53"
+  ok "R6 I3 the lap never past the race's laps (lap 53 of 52 reads $($l.A.lap))" ($l.A.lap -eq 'LAP 52/52')
+  $l = & $edit "delete r.phase; delete r.pen; r.lapNum = 52"
+  ok "R6 an irdash without phase: his last lap of a lap race still says FINAL LAP ($($l.A.lap))" ($l.A.lap -eq 'FINAL LAP')
+  $l = Show 'green'
+  ok "R6 an irdash without phase, mid-race: the old look ($($l.A.lap))" ($l.A.lap -eq 'LAP 31/52' -and $l.raceCls -notmatch 'ph-')
+  # the finish (I3, N4)
+  $l = Show 'finished' 'session-single' '{ flags: 1 }'; Common 'finished' $l
+  $fz = Fx 'race-finished'; $meB = @($fz.board | Where-Object { $_.me })[0]; $p = Cdp-Json $pen
+  ok "R6 I3 finished: FINISHED in the strip, the position P4 stays gold, the fuel gone ($($l.A.lap) | $($l.A.pos))" ($l.A.lap -eq 'FINISHED' -and $l.A.pos -eq 'P4' -and $l.A.posColor -eq $l.tok.gold -and $p.fuelHidden)
+  $fin = Cdp-Eval "document.querySelector('#dSec .fin') ? document.querySelector('#dSec .fin').textContent.replace(/\s+/g, ' ').trim() : ''"
+  $want = 'FINISHED P4 ' + [char]0x25B2 + '3 · BEST ' + (T $fz.lap.best) + ' PB'
+  ok "R6 N4 zone D: the gap to the winner 96 px in the ink ($($l.D.num) $($l.D.ref)) and the finish line ($fin)" ($l.D.num -eq (G $meB.gap) -and $l.D.ref -eq 'Gap to winner' -and $l.D.numFs -eq 96 -and $l.D.numColor -eq $l.tok.ink -and -not $l.D.bar -and $fin -eq $want) "want '$want'"
+  $fc = & $cars $l; $head = @($l.rows | Where-Object { $_.cls -match '\bhead\b' })[0]
+  $gOk = $true; foreach ($b in $fz.board) { $c = @($fc | Where-Object { $_.pl -eq ('#' + $b.num) })[0]; $d = [int]$b.g - [int]$b.cp; $w = $(if ($d -gt 0) { [string][char]0x25B2 + $d } elseif ($d -lt 0) { [string][char]0x25BC + (-$d) } else { '=' }); if (-not $c -or $c.iv -ne $w) { $gOk = $false } }
+  ok "R6 I3 finished: the standings' last column is the places won from the grid (header $($head.iv); $(($fc | Select-Object -First 5 | ForEach-Object { $_.p + ':' + $_.iv }) -join ' '))" ($head.iv -eq 'Grid' -and $gOk)
+  Shot 'r6-finished'
+  $before = ($fc | ForEach-Object { $_.p + $_.nm + $_.gp + $_.ch }) -join ','
+  $l = & $edit "r.board.forEach(b => { if (b.gap != null) b.gap += 3.21; b.chip = 'PIT'; })"
+  $after = ((& $cars $l) | ForEach-Object { $_.p + $_.nm + $_.gp + $_.ch }) -join ','
+  ok "R6 I3 the board frozen after his flag: new gaps and pit chips in the cool-down change nothing" ($before -eq $after)
+  $l = & $edit "const a = r.board[5], b = r.board[6]; a.cp = 7; a.p = 7; b.cp = 6; b.p = 6; r.board[5] = b; r.board[6] = a"
+  $fc2 = & $cars $l
+  ok "R6 I3 a car behind him takes the flag at a new place: the frozen board follows that order (P6 $($fc2[5].nm), P7 $($fc2[6].nm)), still no ▲/▼ mark" ($fc2[5].nm -eq $fz.board[6].name -and $fc2[6].nm -eq $fz.board[5].name -and @($l.rows | Where-Object { $_.mk -and $_.mk -ne 'FL' }).Count -eq 0)
+  $l = & $edit "r.phase = 'green'; r.lapNum = 30"
+  ok "R6 back to racing (a new session): the delta panel and INT return ($($l.D.ref) | $(@($l.rows | Where-Object { $_.cls -match '\bhead\b' })[0].iv))" ($l.D.ref -ne 'Gap to winner' -and @($l.rows | Where-Object { $_.cls -match '\bhead\b' })[0].iv -eq 'Int')
+  # penalties (I2): set, cleared, each kind, and the older irdash
+  $l = Show 'black'; Common 'black' $l; $p = Cdp-Json $pen
+  ok "R6 I2 his black flag: BLACK · PIT filled red, black letters, in the alert slot at the limiter's size ($($p.t), $($p.bg), $($p.h) px)" ($p.vis -and $p.t -eq ('BLACK ' + [char]0xB7 + ' PIT') -and $p.bg -eq $l.tok.chips.DC -and $p.c -eq $l.tok.chipInk -and $p.h -eq 40 -and $p.fs -ge 24)
+  Shot 'r6-black'
+  Start-Sleep -Milliseconds 2500; $p = Cdp-Json $pen
+  ok "R6 I2 the chip stays (3 s later, no 2 s flash) ($($p.t))" ($p.vis -and $p.t -eq ('BLACK ' + [char]0xB7 + ' PIT'))
+  $null = & $edit "r.pen = 'repair'"; $p = Cdp-Json $pen
+  ok "R6 I2 the meatball: REPAIR · PIT filled orange ($($p.t), $($p.bg))" ($p.vis -and $p.t -eq ('REPAIR ' + [char]0xB7 + ' PIT') -and $p.bg -eq $l.tok.chips.TOW)
+  $null = & $edit "r.pen = 'dq'"; $p = Cdp-Json $pen
+  ok "R6 I2 disqualified: DQ filled red ($($p.t), $($p.bg))" ($p.vis -and $p.t -eq 'DQ' -and $p.bg -eq $l.tok.chips.DC)
+  $null = & $edit "r.pen = null; r.flags.raw = 268697604"; $p = Cdp-Json $pen
+  ok "R6 I2 iRacing clears the flag: the chip goes ($($p.vis))" (-not $p.vis)
+  $null = & $edit "delete r.pen; r.flags.raw = 268697604 | 0x10000"; $p = Cdp-Json $pen
+  ok "R6 I2 an irdash without pen: his SessionFlags in flags.raw still give BLACK · PIT ($($p.t))" ($p.vis -and $p.t -eq ('BLACK ' + [char]0xB7 + ' PIT'))
+  $null = & $edit "delete r.pen; r.flags.raw = 268697604"; $p = Cdp-Json $pen
+  ok "R6 I2 an irdash without pen, flag cleared: no chip" (-not $p.vis)
+  # the 3-car field and the 60-car, 4-class field (I17)
+  $l = Show 'three' 'session-three'; Common 'three' $l
+  $vis = @($l.B | Where-Object { -not $_.hidden }); $tc = & $cars $l
+  ok "R6 I17 three cars: the relative has the three rows (ahead, YOU, behind), the standings three cars, one class, no class plate ($(($vis | ForEach-Object { $_.p }) -join ' ') | $($tc.Count) | '$($l.A.cls)')" ($vis.Count -eq 3 -and @($vis | Where-Object { $_.cls -match '\bme\b' }).Count -eq 1 -and $tc.Count -eq 3 -and $l.A.cls -eq '' -and $l.A.pos -eq 'P2' -and $l.A.of -eq 'of 3')
+  Shot 'r6-three'
+  $l = Show 'sixty' 'session-multi4'; Common 'sixty' $l
+  $sc = & $cars $l; $heads = @($l.rows | Where-Object { $_.cls -match '\bhead\b' })
+  ok "R6 I17 sixty cars in four classes: four class headers, YOU in the window, nothing below the zone, seven relative rows, 60 map dots ($($heads.Count) heads, $($sc.Count) rows, last bottom $($l.rows[-1].bottom), map $($l.C.cars))" `
+    ($heads.Count -eq 4 -and @($sc | Where-Object { $_.cls -match '\bme\b' }).Count -eq 1 -and $l.rows[-1].bottom -le 1056 -and @($l.B | Where-Object { -not $_.hidden }).Count -eq 7 -and $l.C.cars -eq 60 -and $l.A.pos -eq 'P8' -and $l.A.of -eq 'of 20')
+  Shot 'r6-sixty'
+
   # flag flash (caught mid-flash), a flag already out when the screen comes up, no data, feed frozen
   Section '1. flag flash, no data, feed frozen'
   $l = Show 'green'
@@ -442,7 +541,7 @@ try {
   $null = Cdp-Eval "__push({ session: __fx['session-single'], race: __fx['race-green'] }); __run({}); 1"; Start-Sleep -Milliseconds 1000
   $null = Cdp-Eval "__stop(); RacePage.frameAt = performance.now() - 11500; 1"; Start-Sleep -Milliseconds 600
   $l = Cdp-Json '__look()'; Common 'frozen' $l
-  ok "frozen: the screen stays, greyed, and says 'No data 12s' ($($l.A.stale))" ($l.raceCls -match 'stale' -and $l.A.stale -eq 'No data 12s' -and $l.A.pos -eq 'P4' -and @($l.rows).Count -eq 20)
+  ok "frozen: the screen stays, greyed, and says 'NO DATA 12 S' (caps, R6 I16) ($($l.A.stale))" ($l.raceCls -match 'stale' -and $l.A.stale -eq 'NO DATA 12 S' -and $l.A.pos -eq 'P4' -and @($l.rows).Count -eq 20)
   Shot 'frozen'
 
   # ------------------------------------------------------------------ 2. cadence

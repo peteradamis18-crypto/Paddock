@@ -86,6 +86,7 @@ namespace IRDash
                 try { TunerBox.HideNow(); } catch (Exception ex) { Log.W("doctor: tuner box: " + ex.Message); }
             }
             if (RigState.SessionOn) return;      // never while a session is on (W0-2: it used to wait only while on track)
+            if (RigState.JustClosed) return;     // O1: nor in the minute after the sim closes (a closing sim is no alarm)
             try { RefreshPerf(); } catch (Exception ex) { Log.W("doctor: frame rate: " + ex.Message); }
             double age = (DateTime.Now - Program.StartedAt).TotalSeconds;
             if (!auto1 && age >= 100) { auto1 = true; Run(false); }

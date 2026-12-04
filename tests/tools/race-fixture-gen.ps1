@@ -4,8 +4,13 @@
 # SplitTimeInfo sectors into the session fixtures. Re-run after changing a fixture's spec below; the output is deterministic.
 #   "_track": [[CarIdx, CarIdxLap, CarIdxLapDistPct], ...] is for the tests' stand-in stream only (tests\tools\race-stub.js):
 #   it puts each car on the map where the board says it is. irdash never sends it; the page never reads it.
-#   powershell -ExecutionPolicy Bypass -File tests\tools\race-fixture-gen.ps1
+#   Card R6 adds the phases and the field sizes Peter meets next (findings-next I17): race-grid, race-formation, race-lap1, race-final
+#   (white flag), race-finished (chequered, cool-down lap), race-black (his black flag), race-three (3 cars, session-three) and
+#   race-sixty (60 cars in 4 classes, session-multi4); each carries "phase" (and "pen") as irdash's racelive.cs sends them.
+#   powershell -ExecutionPolicy Bypass -File tests\tools\race-fixture-gen.ps1 [-Only race-grid,race-final]   (-Only: just those, sessions untouched)
+param([string[]]$Only = @())
 $ErrorActionPreference = 'Stop'
+$Only = @($Only | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })     # -File passes "a,b" as one string
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $dir = Join-Path $root 'tests\fixtures\race'
 $inv = [Globalization.CultureInfo]::InvariantCulture
@@ -33,7 +38,9 @@ function Short($n) { $w = @(([string]$n).Trim() -split '\s+'); $s = $w[$w.Count 
 # ---------------- the sessions ----------------
 $splits = [ordered]@{ Sectors = @(0..3 | ForEach-Object { [ordered]@{ SectorNum = [string]$_; SectorStartPct = ($STARTS[$_]).ToString('0.000000', $inv) } }) }
 function Read-Json($name) { return [IO.File]::ReadAllText((Join-Path $dir "$name.json")) | ConvertFrom-Json }
-function Write-Json($name, $obj) { [IO.File]::WriteAllText((Join-Path $dir "$name.json"), (J $obj), (New-Object Text.UTF8Encoding $false)) }
+function Write-Json($name, $obj) {
+  if ($Only.Count -and ($Only -notcontains $name)) { return }        # -Only: the other files stay as they are
+  [IO.File]::WriteAllText((Join-Path $dir "$name.json"), (J $obj), (New-Object Text.UTF8Encoding $false)) }
 function Set-Key($obj, $k, $v) { if ($obj.PSObject.Properties[$k]) { $obj.$k = $v } else { $obj | Add-Member -NotePropertyName $k -NotePropertyValue $v } }
 
 $sessions = @{}
@@ -64,6 +71,37 @@ $s3.WeekendInfo | Add-Member -NotePropertyName TrackName -NotePropertyValue 'roa
 Set-Key $s3 'SplitTimeInfo' $splits
 Write-Json 'session-multi3' $s3
 $sessions['session-multi3'] = ($s3 | ConvertTo-Json -Depth 8 | ConvertFrom-Json)
+# card R6: three cars (a private race with two friends): the first three of session-single and its pace car
+$st = Read-Json 'session-single'
+$st.ver = 11; $st.DriverInfo.Drivers = @($st.DriverInfo.Drivers | Where-Object { [int]$_.CarIdx -le 2 -or $_.CarIsPaceCar -eq '1' })
+Set-Key $st 'SplitTimeInfo' $splits
+Write-Json 'session-three' $st
+$sessions['session-three'] = ($st | ConvertTo-Json -Depth 8 | ConvertFrom-Json)
+# card R6: 60 cars in 4 classes (a full IMSA-style field: GTP 12, LMP2 14, GT3 20, GT4 14), Peter (CarIdx 2, #3) in GT3
+$s4 = Read-Json 'session-single'
+$first = @('Alex', 'Ben', 'Carla', 'Dan', 'Eva', 'Finn', 'Gita', 'Hugo', 'Ines', 'Jon', 'Kai', 'Lena', 'Marco', 'Nina', 'Omar', 'Paula', 'Quinn', 'Rosa', 'Sam', 'Tomas')
+$last = @('Moreau', 'Hartley', 'Okafor', 'Lindqvist', 'Walsh', 'Rao', 'Brandt', 'Varga', 'Petrov', 'Nakamura', 'Fischer', 'Bellini', 'Kowalski', 'Haddad',
+  'Ortega', 'Murphy', 'Delgado', 'Whitaker', 'Lindgren', 'Castellano', 'Mbeki', 'Harrington', 'Solberg', 'Duarte', 'Novak', 'Ferreira', 'Tanaka', 'Schultz',
+  'Ivanova', 'Kruger', 'Laurent', 'Mancini', 'Oliveira', 'Pereira', 'Quintero', 'Rossi', 'Svensson', 'Takahashi', 'Ueda', 'Vasquez', 'Weber', 'Xu',
+  'Yilmaz', 'Zielinski', 'Abara', 'Bianchi', 'Costa', 'Dubois', 'Eriksen', 'Fontaine', 'Gallo', 'Horvat', 'Iqbal', 'Jensen', 'Kaur', 'Lopes', 'Moretti',
+  'Nilsen', 'Ostrowski', 'Papadakis')
+$clsDef4 = [ordered]@{ GTP = @('4074', '0xffda59', '98.2', 12); LMP2 = @('2523', '0x33ceff', '103.9', 14); GT3 = @('4083', '0xff5888', '110.4', 20); GT4 = @('4088', '0x53ff77', '118.6', 14) }
+$kinds = @(); foreach ($k in $clsDef4.Keys) { for ($n = 0; $n -lt $clsDef4[$k][3]; $n++) { $kinds += $k } }
+# Peter is CarIdx 2 and must be a GT3: swap the third entry with the first GT3 one
+$g3 = [array]::IndexOf($kinds, 'GT3'); $tmpK = $kinds[2]; $kinds[2] = $kinds[$g3]; $kinds[$g3] = $tmpK
+$drv4 = @()
+for ($i = 0; $i -lt 60; $i++) {
+  $c = $kinds[$i]; $def = $clsDef4[$c]
+  $nm = $(if ($i -eq 2) { 'Peter Adamis' } else { $first[$i % $first.Count] + ' ' + $last[$i] })
+  $drv4 += [ordered]@{ CarIdx = [string]$i; UserName = $nm; TeamName = $nm; CarNumber = $(if ($i -eq 2) { '3' } else { [string](100 + $i) }); CarScreenName = 'Test car'; CarScreenNameShort = 'Test car';
+    CarClassID = $def[0]; CarClassShortName = $c; CarClassColor = $def[1]; CarClassEstLapTime = $def[2]; CarIsPaceCar = '0'; IsSpectator = '0' }
+}
+$drv4 += [ordered]@{ CarIdx = '60'; UserName = 'Pace Car'; TeamName = 'Pace Car'; CarNumber = '0'; CarClassID = '11'; CarClassShortName = ''; CarClassColor = '0xffffff'; CarIsPaceCar = '1'; IsSpectator = '0' }
+$s4.ver = 12; $s4.DriverInfo.Drivers = $drv4
+$s4.WeekendInfo | Add-Member -NotePropertyName TrackName -NotePropertyValue 'roadatlanta full' -Force
+Set-Key $s4 'SplitTimeInfo' $splits
+Write-Json 'session-multi4' $s4
+$sessions['session-multi4'] = ($s4 | ConvertTo-Json -Depth 8 | ConvertFrom-Json)
 
 # ---------------- one pretend field ----------------
 # o: sess, mode race|practice|unknown, lead = @{ classId = leader's distance in laps }, mePos (class position), lapped = @{ classPos = seconds
@@ -210,6 +248,23 @@ $specs = [ordered]@{
   'race-pit-rejoin-multi' = @{ sess = 'session-multi'; mode = 'race'; lead = @{ '4083' = 33.58; '4084' = 32.71 }; mePos = 9; meChip = 'PIT'; lastIsBest = $false; delta = $null; grid = 10; rejoin = 10; seed = 79 }
   'race-unknown'     = @{ sess = 'session-single'; mode = 'unknown'; lead = @{ '4083' = 0.31 }; mePos = 7; lastIsBest = $true; delta = $null; grid = 7; seed = 83; base = 'race-measuring' }
   'race-chips'       = @{ sess = 'session-single'; mode = 'race'; lead = @{ '4083' = 30.62 }; mePos = 8; chips = @{ 6 = 'OUT'; 7 = 'OFF'; 9 = 'PIT'; 11 = 'TOW'; 16 = 'DC' }; lapped = @{ 19 = -1.87 }; lastIsBest = $false; delta = 0.415; grid = 8; seed = 89; base = 'race-green' }
+  # card R6 (findings-next I17): the phases and the field sizes
+  'race-grid'        = @{ sess = 'session-single'; mode = 'unknown'; lead = @{ '4083' = 0.972 }; mePos = 7; lastIsBest = $true; delta = $null; grid = 7; seed = 97; base = 'race-measuring'
+                          extra = @{ phase = 'grid'; lapNum = 0; toGo = 52 } }
+  'race-formation'   = @{ sess = 'session-single'; mode = 'unknown'; lead = @{ '4083' = 0.583 }; mePos = 7; lastIsBest = $true; delta = $null; grid = 7; seed = 101; base = 'race-measuring'
+                          extra = @{ phase = 'formation'; lapNum = 0; toGo = 52 } }
+  'race-lap1'        = @{ sess = 'session-single'; mode = 'race'; lead = @{ '4083' = 0.418 }; mePos = 5; lastIsBest = $true; delta = $null; grid = 7; seed = 103; base = 'race-measuring'; noLaps = $true
+                          extra = @{ phase = 'green'; toGo = 52 } }
+  'race-final'       = @{ sess = 'session-single'; mode = 'race'; lead = @{ '4083' = 51.62 }; mePos = 4; spread = 2; lastIsBest = $false; delta = -0.118; grid = 7; seed = 107; base = 'race-green'
+                          extra = @{ phase = 'final'; toGo = 1 }; raw = 0x2 }
+  'race-finished'    = @{ sess = 'session-single'; mode = 'race'; lead = @{ '4083' = 52.31 }; mePos = 4; spread = 2; lastIsBest = $false; pb = 0; delta = $null; grid = 7; seed = 109; base = 'race-green'
+                          extra = @{ phase = 'finished'; toGo = 0 }; raw = 0x1; lapNum = 53; gridRows = $true }
+  'race-black'       = @{ sess = 'session-single'; mode = 'race'; lead = @{ '4083' = 30.62 }; mePos = 4; spread = 2; lapped = @{ 18 = -0.512; 19 = 0.873 }; lastIsBest = $false; delta = 0.276; grid = 7; seed = 11; base = 'race-green'
+                          extra = @{ phase = 'green'; pen = 'black'; penFrom = 'car' }; raw = 0x10000 }
+  'race-three'       = @{ sess = 'session-three'; mode = 'race'; lead = @{ '4083' = 12.34 }; mePos = 2; lastIsBest = $false; delta = -0.124; grid = 3; seed = 113; base = 'race-green'
+                          extra = @{ phase = 'green' } }
+  'race-sixty'       = @{ sess = 'session-multi4'; mode = 'race'; lead = @{ '4074' = 33.91; '2523' = 32.62; '4083' = 31.24; '4088' = 29.83 }; mePos = 8; lastIsBest = $false; pb = 0.164; delta = 0.211; grid = 11; seed = 127; base = 'race-green'
+                          extra = @{ phase = 'green' } }
 }
 
 foreach ($name in $specs.Keys) {
@@ -218,7 +273,7 @@ foreach ($name in $specs.Keys) {
   $f = Read-Json $baseName
   foreach ($k in 'board', 'rel', 'sectors', 'fastest', 'grid', 'gained', 'rejoin', '_track') { if ($f.PSObject.Properties[$k]) { $f.PSObject.Properties.Remove($k) } }
   $m = Build $o
-  $f.multiclass = ($o.sess -ne 'session-single')
+  $f.multiclass = ($o.sess -match '^session-multi')
   if ($o.mode -eq 'unknown') { $f.pos = $null; $f.classPos = $null; $f.lapNum = 1; $f.toGo = 52; $f.fuel.measured = 0 }
   else { $f.pos = $m.pos; $f.classPos = $m.classPos; $f.lapNum = $m.lapNum }
   $f.of = $m.of; $f.classOf = $m.classOf
@@ -232,6 +287,25 @@ foreach ($name in $specs.Keys) {
   Set-Key $f 'gained' $(if ($null -ne $grid -and $null -ne $now) { [int]$grid - [int]$now } else { $null })
   Set-Key $f 'rejoin' $(if ($o.rejoin) { [int]$o.rejoin } else { $null })
   Set-Key $f '_track' $m.track
+  # card R6: lap 1 (nobody has a lap time or a gap yet)
+  if ($o.noLaps) {
+    foreach ($b in $f.board) { $b.last = $null; $b.best = $null; $b.fast = $false; $b.gap = $(if ($b.cp -eq 1) { 0 } else { $null }); $b.int = $null; $b.down = 0 }
+    foreach ($x in $f.rel) { $x.last = $null }
+    $f.fastest = $null; $f.lap.last = $null; $f.lap.best = $null; $f.lap.pb = $null; $f.lap.deltaPb = $null
+    $f.sectors.last = @($null, $null, $null, $null); $f.sectors.best = @($null, $null, $null, $null); $f.sectors.fast = @($null, $null, $null, $null)
+    if ($f.sectors.PSObject.Properties['prev']) { $f.sectors.prev = @($null, $null, $null, $null) }
+  }
+  # card R6: the flag bits as irdash's flags.raw has them (white 0x2, chequered 0x1, black 0x10000), the cool-down lap number
+  if ($null -ne $o.raw -and $f.flags) { $f.flags.raw = [long]$f.flags.raw -bor [long]$o.raw }
+  if ($o.lapNum) { $f.lapNum = $o.lapNum }
+  # card R6: after his flag irdash sends each car's grid place ("g"); Peter's is the fixture's grid, the others a fixed shuffle
+  if ($o.gridRows) {
+    $rows = @($f.board); $n = $rows.Count; $free = @(1..$n | Where-Object { $_ -ne [int]$o.grid }) | Sort-Object { ($_ * 7) % $n }; $k = 0
+    foreach ($b in $rows) { if ($b.me) { $g = [int]$o.grid } else { $g = $free[$k]; $k++ }; $b['g'] = $g }
+  }
+  if ($o.extra) { foreach ($k in $o.extra.Keys) { Set-Key $f $k $o.extra[$k] } }
+  # every R6 fixture says its phase and pen (null = nothing), as irdash sends them since R6
+  if ($name -match '^race-(grid|formation|lap1|final|finished|black|three|sixty)$') { foreach ($k in 'phase', 'pen') { if (-not $f.PSObject.Properties[$k]) { Set-Key $f $k $null } } }
   Write-Json $name $f
   "$name : P$($f.pos) of $($f.of), class P$($f.classPos)/$($f.classOf), lap $($f.lapNum), rel $(@($m.rel | ForEach-Object { '#' + $_.num + '(' + $_.lap + ',' + $_.gap + ')' }) -join ' ')"
 }

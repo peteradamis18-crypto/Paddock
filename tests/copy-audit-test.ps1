@@ -1,4 +1,4 @@
-# AU-1 copy audit: every word on a screen must mean something (docs\COPY-RULES.md).
+﻿# AU-1 copy audit: every word on a screen must mean something (docs\COPY-RULES.md).
 #   1. every screen in headless Chrome with real data (top-screen pages, Analysis workbench pages, the iPhone app):
 #      the visible text is read and checked against the banned patterns
 #   2. every text string in the served pages, the phone app, the add-on and the Rig Doctor / share overlay code

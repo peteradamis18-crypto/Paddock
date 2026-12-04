@@ -8,7 +8,7 @@
 # Every visible text node on the page is collected while it runs, and:
 #   1. no text node has more than 3 words, except a driver's or a class's name (a word = a token with a letter or a digit)
 #   2. no full stop (a "." not followed by a digit: 1:33.832 is a number), no "you", "your", "will" or "please" outside a name
-#   3. the fuel chip in the strip (1000x, PLAN 2 zone A) is one of: FUEL 22.5 L · 8.1 LAPS | FUEL 22.5 L | FUEL | PIT · 24 L
+#   3. the fuel chip in the strip (1000x, PLAN 2 zone A) is one of: FUEL 22.5 LAPS 8.1 / 21 | FUEL 22.5 | FUEL | PIT · 24 L (card R6: two label/value pairs)
 #      (GAL in place of L when his iRacing is set to imperial)
 #   4. the lint bites: the old sentences are caught
 # Every word the page showed is written to tests\last\race-words.txt.
@@ -82,6 +82,14 @@ try {
   $states += "__push({ race: __fx['race-timed'] }); __run({ timeRemain: 1330 });"
   $states += "__push({ session: __fx['session-multi3'], race: __fx['race-multiclass'] }); __run({});"
   $states += "__push({ session: __fx['session-multi'], race: __fx['race-pit-rejoin-multi'] }); __run({});"
+  # card R6: the phases, the penalties, the small and the big field
+  $states += "__push({ session: __fx['session-single'], race: __fx['race-grid'] }); __run({ timeRemain: 42 });"
+  $states += "__push({ race: __fx['race-formation'] }); __run({ timeRemain: 95 });"
+  foreach ($n in 'lap1', 'final', 'finished', 'black') { $states += "__push({ race: __fx['race-$n'] }); __run({});" }
+  $states += "__push({ race: Object.assign({}, __fx['race-black'], { pen: 'repair' }) }); __run({});"
+  $states += "__push({ race: Object.assign({}, __fx['race-black'], { pen: 'dq' }) }); __run({});"
+  $states += "__push({ session: __fx['session-three'], race: __fx['race-three'] }); __run({});"
+  $states += "__push({ session: __fx['session-multi4'], race: __fx['race-sixty'] }); __run({});"
   $states += "__push({ session: __fx['session-single'] }); __live('race-green', { wobble: 0.6, rate: 20 }); __run({ wobble: 0.4, rate: 20, move: true });"
   foreach ($s in $states) { $null = Cdp-Eval ($s + ' 1'); Start-Sleep -Milliseconds 700 }
   foreach ($fl in 'black', 'orange', 'warning', 'checkered', 'red', 'yellow', 'blue', 'white', 'green') {
@@ -115,8 +123,9 @@ try {
   $seen = Cdp-Json 'Object.keys(__seen).map(k => __seen[k])'
   $bad = @($seen | Where-Object { @($_.why).Count -gt 0 })
   ok "1-2. no sentence: nothing over 3 words outside a name, no full stop, no you / your / will / please ($(@($seen).Count) texts)" ($bad.Count -eq 0) (($bad | ForEach-Object { "'$($_.t)' [$($_.where)]: $(@($_.why) -join ', ')" }) -join '; ')
-  # 1000x: the fuel chip in the strip: FUEL 22.5 L · 8.1 / 21 LAPS (in a race: laps of fuel / laps to go, polish R4) | FUEL 22.5 L · 8.1 LAPS | FUEL 22.5 L (measuring) | FUEL (nothing yet) | PIT · 24 L (stop now: litres to add)
-  $fuelRx = '^FUEL( \d+\.\d (L|GAL))?( · \d+\.\d( / \d+)? LAPS)?$|^PIT · \d+ (L|GAL)$'
+  # 1000x: the fuel in the strip, two label/value pairs since card R6 (findings-next I16): FUEL 22.5 LAPS 8.1 / 21 (in a race: laps of fuel /
+  # laps to go) | FUEL 22.5 LAPS 8.1 | FUEL 22.5 (measuring) | FUEL (nothing yet) | PIT · 24 L (stop now: litres to add); GAL after the number in imperial
+  $fuelRx = '^FUEL( \d+\.\d( GAL)?)?( LAPS \d+\.\d( / \d+)?)?$|^PIT · \d+ (L|GAL)$'
   $fuel = @((Cdp-Json 'Object.keys(__fuel)'))
   $badF = @($fuel | Where-Object { $_ -cnotmatch $fuelRx })
   $shapes = @($fuel | ForEach-Object { $_ -replace '\d+(\.\d)?', 'n' } | Select-Object -Unique)
@@ -131,9 +140,9 @@ try {
   $caught = Cdp-Json ("(" + ($old | ConvertTo-Json -Compress) + ").map(t => __bad(t, false).length > 0)")
   ok "the old sentences are caught ($(@($caught | Where-Object { $_ }).Count) of $($old.Count))" (@($caught | Where-Object { $_ }).Count -eq $old.Count)
   ok 'a driver name and a lap time pass (Mcgillivray, 1:33.832, 4x / 17)' ((Cdp-Eval "__bad('Mcgillivray', true).length + __bad('1:33.832', false).length + __bad('4x / 17', false).length") -eq 0)
-  ok 'the fuel rule catches the old fuel words and shapes' ('23.8 laps of fuel · ~14 to go' -cnotmatch $fuelRx -and 'PIT NOW · 24 L · HAVE 22 L' -cnotmatch $fuelRx -and 'FUEL 55.0 L · 23.8 LAPS · +2.8' -cnotmatch $fuelRx -and 'FUEL 55.0 L · 23.8 LAPS' -cmatch $fuelRx -and 'FUEL 22.4 L · 9.7 / 21 LAPS' -cmatch $fuelRx -and 'PIT · 24 L' -cmatch $fuelRx)
+  ok 'the fuel rule catches the old fuel words and shapes' ('23.8 laps of fuel · ~14 to go' -cnotmatch $fuelRx -and 'PIT NOW · 24 L · HAVE 22 L' -cnotmatch $fuelRx -and 'FUEL 55.0 L · 23.8 LAPS · +2.8' -cnotmatch $fuelRx -and 'FUEL 55.0 L · 23.8 LAPS' -cnotmatch $fuelRx -and 'FUEL 55.0 LAPS 23.8' -cmatch $fuelRx -and 'FUEL 22.4 LAPS 9.7 / 21' -cmatch $fuelRx -and 'FUEL 22.4 GAL LAPS 9.7 / 21' -cmatch $fuelRx -and 'PIT · 24 L' -cmatch $fuelRx)
   # the 1000x labels (PLAN 2): each passes the 3-word / no-full-stop rule
-  $new = @('LAP', '/52', '~6 TO GO', 'CLASS P5', 'LIMITER OFF', 'Rejoin P7', 'No data 12s', 'Last', 'Gap', 'Int', 'Best', 'PB', 'S1', '+1L', ([string][char]0x25B2 + '2'), '+12.407', ([string][char]0x2212 + '0.842'), '1:50.819', '23.412', '1:12.4', ([string][char]0xB1 + '0'), 'GT3 · 12', 'INC', '4x / 17', 'OVERALL', 'GT3', 'CLASS 2', 'FL', 'L31', '=', ([string][char]0x25BC + '1'), ([string][char]0xB1 + '0.000'), '/ 21', 'LAPS')
+  $new = @('LAP', '/52', '~6 TO GO', 'CLASS P5', 'LIMITER OFF', 'Rejoin P7', 'NO DATA', '12 S', 'GRID', 'FORMATION', 'GREEN', '0:42', 'FINAL LAP', 'FINISHED', ('BLACK ' + [char]0xB7 + ' PIT'), ('REPAIR ' + [char]0xB7 + ' PIT'), 'DQ', 'Gap to winner', 'Winner', 'Grid', 'Last', 'Gap', 'Int', 'Best', 'PB', 'S1', '+1L', ([string][char]0x25B2 + '2'), '+12.407', ([string][char]0x2212 + '0.842'), '1:50.819', '23.412', '1:12.4', ([string][char]0xB1 + '0'), 'GT3 · 12', 'INC', '4x / 17', 'OVERALL', 'GT3', 'CLASS 2', 'FL', 'L31', '=', ([string][char]0x25BC + '1'), ([string][char]0xB1 + '0.000'), '/ 21', 'LAPS')
   $passN = Cdp-Json ("(" + ($new | ConvertTo-Json -Compress) + ").filter(t => __bad(t, false).length > 0)")
   ok "the new labels and number shapes pass ($($new.Count))" (@($passN).Count -eq 0) (@($passN) -join ', ')
 } catch {

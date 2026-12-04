@@ -1,4 +1,4 @@
-# design-lint-test.ps1 - offline, a few seconds: the design rules, checked by reading the files.
+﻿# design-lint-test.ps1 - offline, a few seconds: the design rules, checked by reading the files.
 #   1. no colour literal (#hex, rgb(), rgba(), hsl()) outside dash\www\app\design.css, in dash\www\app, every css / html under dash\www\v2 (D2) and on the converted list
 #   2. no font-size under 24 px on a seat page or under 20 px on a lean-in page (px / rem / em; 1 rem = 16 px; var(--t-*) is looked up)
 #   3. no second :root block in dash\www\app or on the converted list

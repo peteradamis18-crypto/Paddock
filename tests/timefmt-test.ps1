@@ -1,4 +1,4 @@
-# timefmt-test.ps1 (1000x F1) - offline: the ONE timing formatter, in JavaScript and in C#, and a lint against any other.
+﻿# timefmt-test.ps1 (1000x F1) - offline: the ONE timing formatter, in JavaScript and in C#, and a lint against any other.
 #   a. the cases below run through the real dash\www\app\lib\format.js (Fmt) in headless Chrome (a file:// page, --dump-dom)
 #   b. the same cases run through dash\src\timefmt.cs (TimeFmt) in a tiny exe built with Windows' csc (tests\timefmt-main.cs)
 #      -> both must give the expected text, so the top screen, the deck pages and irdash's own text always agree
@@ -132,13 +132,9 @@ try {
     @{ f = 'dash/www/app/lib/clock.js'; m = 'rotate\('; why = 'the analogue clock face: an angle (TAU / 60), not a time as text' },
     @{ f = 'dash/www/app/lib/clock.js'; m = 'm = now\.getMinutes\(\) \+ s / 60'; why = 'the analogue clock face: where the hands point, not a time as text' },
     @{ f = 'dash/www/v2/rawdata.js'; m = 'n\(d\.longG,'; why = 'acceleration in g with its sign, not a time' },
-    @{ f = 'dash/www/v2/sessionreview.js'; m = 'const mins = Math\.round\(\(M\.seconds'; why = 'whole minutes on track for the "17 min on track" label, not a timing figure' },
     @{ f = 'dash/src/officialcore.cs'; m = 'p\.Minutes\[i\]\.ToString\("00"'; why = 'minutes past the hour in a race schedule ("every hour at :15"), not a time of a lap' },
     @{ f = 'dash/src/rawdata.cs'; m = '/ 3600\.0 \* dt'; why = 'mph times hours = miles (distance), not a time as text' },
     @{ f = 'dash/www/app/lib/map.js'; m = 'toString\(16\)\.padStart'; why = 'a colour as hex (#rrggbb), not a time' },
-    @{ f = 'dash/www/v2/debrief-v4.js'; m = 'function clock\(ms\)'; why = 'the wall clock of the race start (a Date), not a lap or a gap' },
-    @{ f = 'dash/www/v2/home.js'; m = 'const eta = '; why = 'a countdown in words ("in 12 min", "in 1 h 05"), cut to whole minutes; not a timing figure' },
-    @{ f = 'dash/www/v2/sessions.js'; m = '\(secs / 3600\)\.toFixed\(1\)'; why = 'hours driven this week as a decimal (3.4 h), not a clock' },
     @{ f = 'dash/www/v2/workbench.js'; m = 'Math\.floor\(\(s\.h - 30\) / 60\)'; why = 'rows that fit at 60 px each: pixels, not seconds' },
     @{ f = 'dash/www/v2/player.js'; m = '\(db \+ 60\) \* 100 / 60'; why = 'the microphone level: decibels to a percentage, not a time' },
     @{ f = 'dash/src/doctor.cs'; m = 'static string Fmt\(double s\)'; why = 'a wait in words ("1 min 5 s"), rounded to whole seconds first (no 60 s carry bug)' },
