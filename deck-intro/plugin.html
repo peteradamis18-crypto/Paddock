@@ -531,41 +531,20 @@ const RigDoctor = {
 // Why not PAUSE, KIDS, BEST LAP CAR: KIDS must work with irdash down (it is half of the unlock), PAUSE has to bring the sim to the front
 // (a key started by irdash has less right to the foreground) and no summary part says "paused", BEST LAP CAR has no sim variable at all.
 // They stay key exes (layout.json): see the D3 report.
-// D4 (findings-next N8): DRIVE is a live key too. Within 60 minutes of the race irdash's DRIVE pick chose (/deck/summary mydrive.pick:
-// mode race, raceAt), it reads RACE and the time to the start (14:00, counting down each second; whole minutes while he drives, so the key
-// is still in the car) on its gold fill. A press is exactly today's DRIVE: irdash runs the same key exe (/api/do?c=key&a=smart, keys\smart.exe,
-// which asks /mydrive/pick and practises that car at that track). Outside the hour it is the plain DRIVE. Nothing starts by itself.
-// (A live key needs irdash for its press: while irdash is away DRIVE is grey like every live key, and HOME brings Paddock back.)
-const DRIVE_WINDOW_MS = 60 * 60000;
+
 const LIVE_WHAT = {
   'vol-down': { item: 'sim', cmd: 'sndvol', arg: 'sim:-5', step: -5, gap: 120, dead: 'Game not running' },
   'vol-up': { item: 'sim', cmd: 'sndvol', arg: 'sim:+5', step: 5, gap: 120, dead: 'Game not running' },
   spotter: { item: 'spotter', cmd: 'sndmute', arg: 'spotter', toggle: true, gap: 1500, dead: 'Spotter not running', key: 'spotter-tap' },
-  drive: { drive: true, cmd: 'key', arg: 'smart', gap: 1500, key: 'smart' },
 };
-// m:ss to the start: 14:00, 9:05, 0:42
-const driveClock = ms => { const s = Math.max(0, Math.ceil(ms / 1000)), m = Math.floor(s / 60); return m + ':' + String(s % 60).padStart(2, '0'); };
+
 const Live = {
   keys: new Map(),            // key context -> what (its settings say which)
   s: null, gotAt: -1e9,       // the last sound state (the summary's peek, or a fresh one after a press) and when it came
   held: {},                   // item -> { vol, mute, until }: what a press changed, shown until the real state says so
   pressedAt: {}, shown: {}, askedAt: -1e9,
-  pick: null, driving: false, flashUntil: 0,   // DRIVE: irdash's pick (summary mydrive.pick), whether he drives, the press flash
   base(what) { return KEYART.openerSpec(DECK, 'live', what) || { label: [what.toUpperCase()], glyph: '', role: 'grey' }; },
-  // the ms to the race DRIVE practises for, when it is within the hour; else 0
-  raceLeft() {
-    const p = this.pick; if (!p || p.mode !== 'race' || !p.raceAt) return 0;
-    const ms = Date.parse(p.raceAt) - Date.now();
-    return isFinite(ms) && ms > 0 && ms <= DRIVE_WINDOW_MS ? ms : 0;
-  },
-  driveSpec() {
-    const b = Object.assign({}, this.base('drive')), left = this.raceLeft();
-    if (left) Object.assign(b, { label: ['RACE', this.driving ? Math.ceil(left / 60000) + ' MIN' : driveClock(left)], glyph: '', role: 'gold' });
-    if (performance.now() < this.flashUntil) b.pressed = true;                    // rule 10: the press shows at once
-    return b;
-  },
-  // once a second from the poll loop: the countdown is the only thing that changes without a summary
-  clock() { for (const what of this.keys.values()) if (what === 'drive') { this.paint(false); return; } },
+
   // the item's state: { known, live, vol, mute }; known = the state is fresh enough to dim a key by (90 s)
   item(id) {
     const s = this.s, it = s && s.ready && (s.items || []).find(x => x.id === id), h = this.held[id], now = Date.now();
@@ -576,7 +555,6 @@ const Live = {
     return o;
   },
   spec(what) {
-    if (what === 'drive') return this.driveSpec();
     const w = LIVE_WHAT[what], b = Object.assign({}, this.base(what)), st = this.item(w ? w.item : '');
     if (!w || st.vol == null) return b;
     if (st.known && !st.live) return Object.assign(b, { role: 'dead', note: '' });            // rule 13: dead looks dead, not hidden
@@ -595,24 +573,17 @@ const Live = {
   take(s) { if (s && typeof s === 'object') { this.s = s; this.gotAt = performance.now(); } this.paint(false); },
   async tick(sum) {
     if (!this.keys.size) return;
-    // DRIVE: the pick (an old irdash without mydrive.pick.raceAt keeps the plain DRIVE) and whether he drives
-    this.pick = sum.mydrive && sum.mydrive.pick || null; this.driving = !!(sum.showcase && sum.showcase.driving);
+
     this.take(sum.sound);
     // an old state (nobody pressed a sound key for a while) cannot say whether the game is running: ask irdeck once a minute at most
-    if (this.s && [...this.keys.values()].some(w => w !== 'drive') && (this.s.age || 0) > 60 && performance.now() - this.askedAt > 60000) { this.askedAt = performance.now(); this.fetch(false); }
+    if (this.s && (this.s.age || 0) > 60 && performance.now() - this.askedAt > 60000) { this.askedAt = performance.now(); this.fetch(false); }
   },
   async fetch(peek) { try { this.take(await (await fetchT(API + '/sound' + (peek ? '?peek=1' : ''))).json()); } catch (e) { } },
   async press(ctx) {
     const what = this.keys.get(ctx), w = LIVE_WHAT[what]; if (!w) return;
     // a press can arrive 2-3 times: a volume step keeps a 0.12 s bounce floor, the spotter's on / off 1.5 s (src\deckguard.cs)
     const now = performance.now(); if (now - (this.pressedAt[what] || -1e9) < w.gap) return; this.pressedAt[what] = now;
-    if (w.drive) {
-      // the same key exe as before (irdash starts keys\smart.exe; it says on the top screen what it does); a flash on the key at once
-      this.flashUntil = now + 300; this.paint(false); later(320, () => this.paint(false));
-      log('live drive: pressed' + (this.raceLeft() ? ' (race in ' + driveClock(this.raceLeft()) + ')' : ''));
-      try { await sendCmd('/api/do?c=' + w.cmd + '&a=' + encodeURIComponent(w.arg)); } catch (e) { log('live drive: irdash not reachable'); }
-      return;
-    }
+
     const st = this.item(w.item);
     if (st.known && !st.live) { sendCmd('/api/keymsg?key=' + encodeURIComponent(w.key || what) + '&text=' + encodeURIComponent(w.dead) + '&kind=no').catch(() => { }); return; }
     if (st.vol != null) {
@@ -724,6 +695,9 @@ const Overlays = new class extends Screen {
 // AI RACE with them (irdash ailevel start -> irdeck airace start, which writes the start mark). Nothing goes to the sim before START.
 // Lists are one key per item: nothing to type (PLAN rule 6). The same choice is what DRIVE (GET IN) starts when nothing is loaded.
 // In a session the screen shows the driving keys instead. EXIT at 7,3 like every screen; BACK in a list returns to these keys.
+const RACE_WINDOW_MS = 60 * 60000;
+// m:ss to the start: 14:00, 9:05, 0:42
+const raceCountdown = ms => { const s = Math.max(0, Math.ceil(ms / 1000)), m = Math.floor(s / 60); return m + ':' + String(s % 60).padStart(2, '0'); };
 const MyDrive = new class extends Screen {
   constructor() {
     super('mydrive');
@@ -738,18 +712,32 @@ const MyDrive = new class extends Screen {
   hold(k, v) { this.local[k] = { v, until: Date.now() + 3000 }; }
   repaint() { this.shown = {}; this.relayout(); }
 
+  // D4 (findings-next N8, moved here from DRIVE by the lead: DRIVE stays the key exe that works with irdash down): within 60 minutes of
+  // the race irdash's DRIVE pick chose (/deck/summary mydrive.pick: mode race, raceAt) the AI RACE key's note line reads RACE 14:00,
+  // counting down each second (RACE 14 MIN while he drives: no seconds ticking on a key in the car). A press still opens the AI RACE
+  // screen; DRIVE practises that car at that track. Outside the hour (or an older irdash without raceAt) it is the plain AI RACE.
+  raceLeft() {
+    const p = this.pick; if (!p || p.mode !== 'race' || !p.raceAt) return 0;
+    const ms = Date.parse(p.raceAt) - Date.now();
+    return isFinite(ms) && ms > 0 && ms <= RACE_WINDOW_MS ? ms : 0;
+  }
+  raceNote() { const left = this.raceLeft(); return left ? 'RACE ' + (this.driving ? Math.ceil(left / 60000) + ' MIN' : raceCountdown(left)) : ''; }
   keyIcon(force) {
     // NO CHOICE (AI RACE pressed with no car chosen): the key says so. The screen never opens by itself (audit 11, A1).
-    const noChoice = !!(this.m && this.m.aiStatus === 'NO CHOICE' && !(this.m.choice && this.m.choice.has)), sig = noChoice ? 'nc' : 'ok';
+    const noChoice = !!(this.m && this.m.aiStatus === 'NO CHOICE' && !(this.m.choice && this.m.choice.has)), race = noChoice ? '' : this.raceNote();
+    const sig = noChoice ? 'nc' : 'ok' + race;
     if (!this.keys.size || (!force && this.keyShown === sig)) return;
     this.keyShown = sig;
-    this.paintOpener(noChoice ? 'CHOOSE ONE' : '', noChoice ? 'amber' : '');
+    this.paintOpener(noChoice ? 'CHOOSE ONE' : race, noChoice ? 'amber' : '');
   }
+  // once a second from the poll loop: the countdown is the only thing on the key that changes without a summary
+  clock() { if (this.keys.size && this.raceLeft()) this.keyIcon(false); }
 
   // runs always (even with no AI RACE key on a page): the state for instant drawing, and the speed-test request
   async keyTick() {
     // W0-5: from /deck/summary (the speed-test trigger rides in it); called with no summary it asks /mydrive itself
     const sum = arguments[0], m = sum ? sum.mydrive : await this.get('/mydrive'); if (!m) return;
+    if (sum) { this.pick = m.pick || null; this.driving = !!(sum.showcase && sum.showcase.driving); }   // D4: the race countdown on the key
     if (!this.live) this.m = m;
     const st = m.speedtest;
     if (st) {
@@ -2115,7 +2103,7 @@ async function pollLoop() {
         loadFmt();   // D3: irdash answers, so its format.js can be loaded (once)
       }
     }
-    if (!playing && !Health.grey && performance.now() - lastClock >= 1000) { lastClock = performance.now(); try { Live.clock(); } catch (e) { } }   // D4: DRIVE's countdown
+    if (!playing && !Health.grey && performance.now() - lastClock >= 1000) { lastClock = performance.now(); try { MyDrive.clock(); } catch (e) { } }   // D4: the race countdown on the AI RACE key
     await sleep(250);
   }
 }

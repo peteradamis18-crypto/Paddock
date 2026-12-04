@@ -6,14 +6,13 @@
   "screens": ["friends", "overlays", "mydrive", "replay", "sound", "ac", "races", "review", "confirm"],
   "phoneOnlyAbout": "Key exes with NO key on the deck, kept in keys.map only because the phone app (dash\\www\\phone\\app.js KEYS) still offers them. F2 (2026-12-03) shrank this to LOCK (the deck locks through its CONFIRM screen; the phone asks with a second press and runs the exe). Gone with the phone's keys: the black boxes (bb-f1 to bb-f11; F5 was the tyre box Peter had removed), pit-ws, seat-down and seat-up (the Friends screen sends its own seat commands), say-sorry, say-gg, mute, showcase, and vol-down, vol-up and spotter-tap (the phone's VOL and SPOTTER keys now send sndvol and sndmute like the deck's live keys).",
   "phoneOnly": [
-    { "exe": "lock", "args": "power lock" },
-    { "exe": "smart", "args": "smart" }
+    { "exe": "lock", "args": "power lock" }
   ],
-  "liveAbout": "D3 (2026-12-03): VOL -, VOL + and SPOTTER are add-on keys (plugin live) so they show their state: the game's level on both VOL keys, the spotter's level or OFF. A press goes to irdash /api/do (sndvol sim:-5 / sim:+5, sndmute spotter: the SOUND screen's own commands, which write the state the key reads). F2: the phone's VOL and SPOTTER keys send the same commands, so their old key exes left keys.map. D4 (2026-12-03): DRIVE is a live key too (what drive): RACE and the time to the start on its gold fill within 60 minutes of the race irdash's DRIVE pick chose; a press asks irdash to run the same key exe as before (/api/do?c=key&a=smart), so smart stays in keys.map (phoneOnly). REVIEW opens the add-on's REVIEW screen (screen review) and the top screen's REVIEW page.",
+  "liveAbout": "D3 (2026-12-03): VOL -, VOL + and SPOTTER are add-on keys (plugin live) so they show their state: the game's level on both VOL keys, the spotter's level or OFF. A press goes to irdash /api/do (sndvol sim:-5 / sim:+5, sndmute spotter: the SOUND screen's own commands, which write the state the key reads). F2: the phone's VOL and SPOTTER keys send the same commands, so their old key exes left keys.map. D4 (2026-12-03): DRIVE stays a key exe (it must work while irdash restarts); the race countdown (N8) is on the AI RACE key's note line instead. REVIEW opens the add-on's REVIEW screen (screen review) and the top screen's REVIEW page.",
   "pages": {
     "MAIN": [
       { "c": 0, "r": 0, "label": ["HOME"], "glyph": "home", "role": "white", "action": { "exe": "rig-on", "args": "rigon" } },
-      { "c": 1, "r": 0, "label": ["DRIVE"], "glyph": "play", "role": "gold", "action": { "plugin": "live", "what": "drive" } },
+      { "c": 1, "r": 0, "label": ["DRIVE"], "glyph": "play", "role": "gold", "action": { "exe": "smart", "args": "smart" } },
       { "c": 2, "r": 0, "label": ["AI RACE"], "glyph": "chip", "role": "green", "action": { "screen": "mydrive" } },
       { "c": 3, "r": 0, "label": ["OFFICIAL"], "glyph": "globe", "role": "green", "action": { "exe": "official", "args": "official" } },
       { "c": 4, "r": 0, "label": ["FRIENDS"], "glyph": "people", "role": "green", "action": { "screen": "friends" } },

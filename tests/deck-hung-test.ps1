@@ -116,7 +116,8 @@ finally {
 
 ''; '4. the add-on source'
 $plug = [IO.File]::ReadAllText((Join-Path $root 'deck-intro\plugin.html'))
-Check 'every request goes through fetchT (2 s AbortController); no bare fetch( is left' ($plug -match 'const FETCH_MS = 2000;' -and $plug -match 'new AbortController\(\)' -and ([regex]::Matches($plug, '(?<![\w.])fetch\(')).Count -eq 1)
+# a bare fetch( call; a .fetch( method call and a method of that name (D3's Live: async fetch(peek), which goes through fetchT) are not one
+Check 'every request goes through fetchT (2 s AbortController); no bare fetch( is left' ($plug -match 'const FETCH_MS = 2000;' -and $plug -match 'new AbortController\(\)' -and ([regex]::Matches($plug, '(?<![\w.])(?<!async )fetch\(')).Count -eq 1)
 Check 'MY DRIVE never opens by itself (no open({ auto: true }) left)' ($plug -notmatch 'auto: true' -and $plug -notmatch 'autoPrompted')
 Check 'the ARMED state keys and /deck/state are gone' ($plug -notmatch 'paintStateKey|pollDeckState|/deck/state|stateKeys')
 "$pass passed, $fail failed"

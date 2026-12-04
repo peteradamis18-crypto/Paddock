@@ -17,8 +17,8 @@ door; leaving the session is always the three words QUIT TO MENU.
 | Canonical name | What it is | Replaces |
 |---|---|---|
 | **HOME** | Wakes the rig and shows HOME on the top screen | RIG ON |
-| **DRIVE** | The gold key: in the car in his last car and track, one press. D4: within 60 minutes of his race it reads RACE and the time to the start (RACE 14:00, counting down) and practises that car at that track | SMART |
-| **AI RACE** | The AI race screen: car, track, AI level, START | MY DRIVE, My Drive, CAR TRACK, AI LEVEL, LAST DRIVE |
+| **DRIVE** | The gold key: in the car in his last car and track, one press. | SMART |
+| **AI RACE** | The AI race screen: car, track, AI level, START. D4: within 60 minutes of his race its note line reads RACE and the time to the start (RACE 14:00, counting down; RACE 14 MIN in the car); DRIVE then practises that car at that track | MY DRIVE, My Drive, CAR TRACK, AI LEVEL, LAST DRIVE |
 | **OFFICIAL** | Opens iRacing's official race list for his series | |
 | **FRIENDS** | The screen where a friend drives (name, car, track, wheel strength) | GUEST |
 | **KIDS** | Locks keyboard, mouse and deck (the state is called Kids mode; KIDS then HOME unlocks) | KIDS MODE (as a key) |

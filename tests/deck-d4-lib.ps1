@@ -1,7 +1,7 @@
 # deck-d4-lib.ps1 (card D4): what tests\deck-review-test.ps1 and tests\tools\d4-pictures.ps1 share. Dot-source tests\deck-harness.ps1
 # first (from the tree whose add-on is drawn: the pictures script draws the "before" from a copy of main), then this file.
-#   Build-D4Harness   the add-on page in the pretend Stream Deck app with the keys the mock lacks: RACES (5,0), REVIEW (6,0), RIG (4,0), DRIVE
-#                     (the live key, 1,0) and their profiles; pretend race pictures; anything without a pretend answer gets {} (never the real irdash)
+#   Build-D4Harness   the add-on page in the pretend Stream Deck app with the keys the mock lacks: RACES (5,0), REVIEW (6,0), RIG (4,0) (the mock's own AI RACE key is k-mydrive)
+#                     and their profiles; pretend race pictures; anything without a pretend answer gets {} (never the real irdash)
 #   New-D4Library     a RACES list: n races, the newest ended $LastEndedMin minutes ago
 #   Read-D4Review     the review engine's answers the page's own test uses (tests\fixtures\review\card-*.json)
 #   Save-D4Keys       a picture of some opener keys side by side (the deck's MAIN keys are not tiles of a profile)
@@ -9,7 +9,7 @@
 function Build-D4Harness([string]$PluginPath, [string]$OutPath) {
   $url = Build-DeckHarness $PluginPath $OutPath
   $h = [IO.File]::ReadAllText($OutPath)
-  $h = $h.Replace("TILE.RigConfirm = 'confirm';", "TILE.RigConfirm = 'confirm'; OPEN.push(['k-races', 'com.peter.rigintro.races', 5, 0], ['k-review', 'com.peter.rigintro.review', 6, 0], ['k-rig', 'com.peter.rigintro.rig', 4, 0], ['k-drive', 'com.peter.rigintro.live', 1, 0, { what: 'drive' }]); TILE.RigRaces = 'races'; TILE.RigReview = 'review';")
+  $h = $h.Replace("TILE.RigConfirm = 'confirm';", "TILE.RigConfirm = 'confirm'; OPEN.push(['k-races', 'com.peter.rigintro.races', 5, 0], ['k-review', 'com.peter.rigintro.review', 6, 0], ['k-rig', 'com.peter.rigintro.rig', 4, 0]); TILE.RigRaces = 'races'; TILE.RigReview = 'review';")
   $h = $h.Replace('M.wake = function', 'M.openKeys = () => OPEN.map(k => k[0]); M.wake = function')
   $h = $h.Replace("return realFetch(url, opt);", "return Promise.resolve(new Response('{}', { headers: { 'Content-Type': 'application/json' } }));")
   # the summary carries the pick (/mydrive) and the doctor; races pictures are drawn here (a JPEG made on a canvas)

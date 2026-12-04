@@ -1,7 +1,7 @@
-# d4-pictures.ps1 (card D4): the deck pictures before / after, through tests\deck-harness.ps1 (headless Chrome, the pretend Stream Deck app,
+﻿# d4-pictures.ps1 (card D4): the deck pictures before / after, through tests\deck-harness.ps1 (headless Chrome, the pretend Stream Deck app,
 # pretend irdash answers; nothing reaches the real irdash, Stream Deck or Windows).
 #   -Root  the tree whose add-on is drawn (a copy of main for "before"; this tree for "after")   -Tag  before | after
-# Writes tests\shots\rework\d4-<screen>-<tag>.png of THIS tree: review, races-idle, races-after, races-select, drive, offline
+# Writes tests\shots\rework\d4-<screen>-<tag>.png of THIS tree: review, races-idle, races-after, races-select, airace (with the RIG key), offline
 # (after: also offline-restarting).
 #   powershell -ExecutionPolicy Bypass -File tests\tools\d4-pictures.ps1 -Tag after
 param([string]$Root = '', [ValidateSet('before', 'after')][string]$Tag = 'after', [int]$Port = 10731)
@@ -58,16 +58,16 @@ try {
   $n = Save-DeckSheet $page (Shot 'offline'); "  offline ($n keys)"
   $null = Invoke-DeckJs $page "(async () => { window.fetch = window.__okFetch; delete Races.poll; await __sd.sleep(2500); __sd.pressTile(7, 3); await __sd.sleep(1500); return 1; })()"
 
-  # ---- DRIVE (and the RIG key's fix): the race 14 minutes away, then no race in the hour; RIG with a red dot, then pressed ----
+  # ---- AI RACE (N8: the race countdown on its note line; DRIVE stays the key exe) and the RIG key's fix: the race 14 minutes away, no race in the hour, in the car; RIG with a red dot, then pressed ----
   if ($Tag -eq 'after') {
-    $null = Invoke-DeckJs $page "(async () => { Live.paint(true); await __sd.sleep(400); window.__d1 = __sd.images['k-drive']; Live.pick = { mode: 'again', car: 'Toyota GR86', track: 'Road America' }; Live.paint(false); await __sd.sleep(400); window.__d2 = __sd.images['k-drive']; Live.driving = true; Live.pick = { mode: 'race', raceAt: '$raceAt' }; Live.paint(false); await __sd.sleep(300); window.__d3 = __sd.images['k-drive']; __sd.images['k-d1'] = window.__d1; __sd.images['k-d2'] = window.__d2; __sd.images['k-d3'] = window.__d3; return 1; })()"
+    $null = Invoke-DeckJs $page "(async () => { const k = 'k-mydrive', m = MyDrive; m.m = m.m || { ready: true }; m.pick = { mode: 'race', raceAt: '$raceAt' }; m.driving = false; m.keyIcon(true); window.__d1 = __sd.images[k]; m.pick = { mode: 'again' }; m.keyIcon(true); window.__d2 = __sd.images[k]; m.driving = true; m.pick = { mode: 'race', raceAt: '$raceAt' }; m.keyIcon(true); window.__d3 = __sd.images[k]; m.driving = false; __sd.images['k-d1'] = window.__d1; __sd.images['k-d2'] = window.__d2; __sd.images['k-d3'] = window.__d3; return 1; })()"
     $null = Invoke-DeckJs $page "(async () => { window.__r1 = __sd.images['k-rig']; Rig.driving = false; Rig.openedAt = 0; __sd.cfg.fakeFetch = true; __sd.pressOpener('rig'); await __sd.sleep(500); __sd.images['k-r1'] = window.__r1; __sd.images['k-r2'] = __sd.images['k-rig']; return 1; })()"
-    Main @('k-d1', 'k-d2', 'k-d3', 'k-r1', 'k-r2') @('RACE IN 14 MIN', 'NO RACE IN THE HOUR', 'IN THE CAR', 'RIG: 1 TO SEE', 'RIG PRESSED: FIXING') 'drive'
+    Main @('k-d1', 'k-d2', 'k-d3', 'k-r1', 'k-r2') @('RACE IN 14 MIN', 'NO RACE IN THE HOUR', 'IN THE CAR', 'RIG: 1 TO SEE', 'RIG PRESSED: FIXING') 'airace'
   } else {
-    # before: DRIVE is a key exe (the same picture whatever the schedule); the RIG key only opens the page
-    $null = Invoke-DeckJs $page "(() => { __sd.images['k-d1'] = KEYART.keyPng({ label: ['DRIVE'], glyph: 'play', role: 'gold' }); return 1; })()"
+    # before: the AI RACE key never showed the race (the same picture whatever the schedule); the RIG key only opens the page
+    $null = Invoke-DeckJs $page "(() => { __sd.images['k-d1'] = __sd.images['k-mydrive']; return 1; })()"
     $null = Invoke-DeckJs $page "(async () => { window.__r1 = __sd.images['k-rig']; __sd.pressOpener('rig'); await __sd.sleep(500); __sd.images['k-r1'] = window.__r1; __sd.images['k-r2'] = __sd.images['k-rig']; return 1; })()"
-    Main @('k-d1', 'k-d1', 'k-r1', 'k-r2') @('RACE IN 14 MIN', 'NO RACE IN THE HOUR', 'RIG: 1 TO SEE', 'RIG PRESSED') 'drive'
+    Main @('k-d1', 'k-d1', 'k-r1', 'k-r2') @('RACE IN 14 MIN', 'NO RACE IN THE HOUR', 'RIG: 1 TO SEE', 'RIG PRESSED') 'airace'
   }
   $e = @(Invoke-DeckJs $page 'window.__errs')
   if ($e.Count) { '  page errors: ' + ($e -join ' | ') }
