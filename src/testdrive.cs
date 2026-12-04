@@ -508,6 +508,13 @@ namespace IRDeck
                 if (fi < 0) { Log("airace chain: only with --fake (START runs the chain itself)"); return 1; }
                 return AiChainFake(args, fi);
             }
+            if (args.Length > 0 && args[0].Equals("record", StringComparison.OrdinalIgnoreCase))
+            {
+                // W8-E: what an AI weekend's end leaves for AGAIN, from a given outcome (tests); START and AGAIN write it themselves
+                int fi = Array.IndexOf(args, "--fake");
+                if (fi < 0) { Log("airace record: only with --fake (START and AGAIN write it themselves)"); return 1; }
+                return AiRecordFake(args, fi, pick);
+            }
             if (pick != null && !(dry || rehearse)) { Log("airace: --car / --track only with --rehearse or --dry"); return 1; }
             if (args.Length > 0 && args[0].Equals("survey-ai", StringComparison.OrdinalIgnoreCase))
             {
@@ -529,6 +536,12 @@ namespace IRDeck
             // --rehearse (lead's live check, 2026-12-04): the whole journey up to the Summary with the car and track verified; Race is never pressed,
             // the dialogs are closed again and the key says nothing. Not a START for guard.ps1.
             if (op == "start") { if (!dry && !rehearse) MarkStart("airace start"); aiRehearse = rehearse && !dry; if (pick != null) aiComboOverride = pick; try { return CmdAiraceStart(dry); } finally { aiRehearse = false; if (pick != null) aiComboOverride = null; } }   // guard.ps1 sees "about to race" before the sim appears
+            // W8-E: AGAIN (HOME's gold button after a quit): the AI weekend he last finished, through Single Race -> Last Settings -> Race
+            if (op == "again")
+            {
+                if (rehearse || pick != null) { Log("airace again: only as it is, or with --dry (START --rehearse checks the same Summary)"); return 1; }
+                try { return CmdAiraceAgain(dry); } finally { aiAllowNew = false; aiAllowContinue = false; }
+            }
             if (op == "save") { Log("airace save: not available on the New Race path"); return 1; }
             if (op == "dismiss")
             {
@@ -544,7 +557,7 @@ namespace IRDeck
                 Log("airace cap: " + words + " = " + (mb < 0 ? "no size" : mb.ToString("0.###", CultureInfo.InvariantCulture) + " MB") + " -> " + (mb >= 0 && mb <= AiUpdateCapMb ? "download" : "stop") + " (cap " + AiUpdateCapMb + " MB)");
                 return 0;
             }
-            if (op != "survey") { Log("airace: use start [--dry], survey [--out file] [--dry], dismiss or cap <words>"); return 1; }
+            if (op != "survey") { Log("airace: use start [--dry], again [--dry], survey [--out file] [--dry], dismiss or cap <words>"); return 1; }
             if (Process.GetProcessesByName("iRacingSim64DX11").Length != 0) { Log("airace survey: sim=True; stopped"); return 3; }
             AutomationElement window = FindUiWindow(); if (window == null) { Log("airace survey: iRacing UI is not up"); return 2; }
             List<UEl> current = AiElements(window);
@@ -990,26 +1003,130 @@ namespace IRDeck
                     if (fin == AiRehearsed) return 0;
                     if (fin != 0) return fin;
                 }
-                if (!WaitFor(delegate { return Process.GetProcessesByName("iRacingSim64DX11").Length != 0; }, 90000, 250, "UI CHANGED", "sim process")) return AiStop("UI CHANGED", "sim did not start", window);
-                Say("wait", "AI race loading"); MdPhase("loading", "iRacing is loading the AI race");
-                // the sim needs ~40 s to load the session; CmdGo only works once the session is up (live 2026-10-12: at 2.7 s it said "nothing to start")
-                if (!WaitFor(delegate { Tele tl = Tele.Open(); if (tl == null) return false; tl.Dispose(); return true; }, 150000, 500, "UI CHANGED", "session loaded")) return AiStop("UI CHANGED", "session did not load", window);
-                Thread.Sleep(2000);
-                MdPhase("joining", "Getting in the car");
-                int go = CmdGo(); if (go != 0) { Thread.Sleep(3000); go = CmdGo(); }
-                // J1: the race is loaded; not getting in is not "That did not work". The key says which key finishes it (amber, no beep).
-                if (go != 0 || !WaitFor(delegate { return OnTrack(); }, 120000, 250, "UI CHANGED", "IsOnTrack"))
-                {
-                    RefusalSaid = false; MdPhase("failed", "Loaded, but not in the car yet");
-                    Log("airace start: loaded, NOT in the car yet");
-                    return 0;
-                }
-                // W8-D: in the practice car. START goes on to the race car (one press for the whole AI weekend) unless PRACTICE FIRST is on.
-                if (MdPracticeFirst()) { MdPhase("done", ""); Log("airace start: START -> in the car (PRACTICE FIRST: stays in practice)"); return 0; }
-                return AiToTheRace();
+                return AiLaunchToCar(window, combo);
             }
             catch (Exception ex) { Log("airace start: " + ex.Message); return AiStop("UI CHANGED", "wizard controls changed", window); }
             finally { aiAllowNew = false; aiAllowContinue = false; aiAllowLayout = false; aiLayoutName = ""; }
+        }
+
+        // Race is pressed (or the sim is already up): wait for the sim and the session, into the practice car, then on to the race car
+        // (W8-D) unless PRACTICE FIRST is on. START and AGAIN (W8-E) share it. Each "done" in the car remembers the weekend for AGAIN.
+        static int AiLaunchToCar(AutomationElement window, MdCombo combo)
+        {
+            if (!WaitFor(delegate { return Process.GetProcessesByName("iRacingSim64DX11").Length != 0; }, 90000, 250, "UI CHANGED", "sim process")) return AiStop("UI CHANGED", "sim did not start", window);
+            Say("wait", "AI race loading"); MdPhase("loading", "iRacing is loading the AI race");
+            // the sim needs ~40 s to load the session; CmdGo only works once the session is up (live 2026-10-12: at 2.7 s it said "nothing to start")
+            if (!WaitFor(delegate { Tele tl = Tele.Open(); if (tl == null) return false; tl.Dispose(); return true; }, 150000, 500, "UI CHANGED", "session loaded")) return AiStop("UI CHANGED", "session did not load", window);
+            Thread.Sleep(2000);
+            MdPhase("joining", "Getting in the car");
+            int go = CmdGo(); if (go != 0) { Thread.Sleep(3000); go = CmdGo(); }
+            // J1: the race is loaded; not getting in is not "That did not work". The key says which key finishes it (amber, no beep).
+            if (go != 0 || !WaitFor(delegate { return OnTrack(); }, 120000, 250, "UI CHANGED", "IsOnTrack"))
+            {
+                RefusalSaid = false; MdPhase("failed", "Loaded, but not in the car yet");
+                Log("airace start: loaded, NOT in the car yet");
+                return 0;
+            }
+            // W8-D: in the practice car. START goes on to the race car (one press for the whole AI weekend) unless PRACTICE FIRST is on.
+            if (MdPracticeFirst()) { AiDone(combo); Log("airace start: START -> in the car (PRACTICE FIRST: stays in practice)"); return 0; }
+            return AiToTheRace(combo);
+        }
+
+        // W8-E: the AI weekend reached its car: phase done, and (never for a rehearsal) the car, track and layout AGAIN repeats, with when
+        static void AiDone(MdCombo combo)
+        {
+            if (aiRehearse) return;
+            bool rec = combo != null && combo.Car.Length > 0 && combo.Track.Length > 0;
+            MdAiDone(rec ? combo : null);
+            if (rec) Log("airace: AGAIN remembers " + combo.Car + " at " + combo.Track + (combo.Layout.Length > 0 ? " / " + combo.Layout : ""));
+        }
+
+        // W8-E: the AI weekend he last finished (mydrive\state.ini lastAi*), or null when there is none
+        static MdCombo AiLastRecord()
+        {
+            var st = MdState(); MdCombo c = new MdCombo();
+            c.Car = Sv(st, "lastAiCar", ""); c.Track = Sv(st, "lastAiTrack", ""); c.Layout = Sv(st, "lastAiLayout", "");
+            long at; long.TryParse(Sv(st, "lastAiAt", ""), out at);
+            if (c.Car.Length == 0 || c.Track.Length == 0 || at <= 0) return null;
+            c.When = new DateTime(at, DateTimeKind.Utc);
+            return c;
+        }
+
+        // "Lime Rock Park" -> "Lime Rock" for the key line (irdash's ShortTrack rule: the trailing filler words go)
+        static readonly string[] AiTrackTail = { "International", "Raceway", "Circuit", "Speedway", "Motorsports", "Motorsport", "Park", "Motor" };
+        static string AiTrackShort(string full)
+        {
+            var words = new List<string>((full ?? "").Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries));
+            while (words.Count > 1 && Array.Exists(AiTrackTail, delegate (string t) { return t.Equals(words[words.Count - 1], StringComparison.OrdinalIgnoreCase); })) words.RemoveAt(words.Count - 1);
+            return string.Join(" ", words.ToArray());
+        }
+
+        // W8-E (findings-pass-6 idea E): AGAIN repeats the AI weekend he last finished. iRacing keeps it as the Single Race chooser's Last
+        // Settings, so: the AI Single Player page, Single Race, Last Settings, a Summary that names that car and track, Race; then the same
+        // way to the race car as START. No wizard, no AI level (iRacing keeps both). A Summary that names another race, or no Last Settings,
+        // stops with START's own words (SUMMARY); START then runs the full wizard path.
+        static int CmdAiraceAgain(bool dry)
+        {
+            if (SessionActive() || Process.GetProcessesByName("iRacingSim64DX11").Length != 0) return Refuse("airace again: a session is running", "A session is running");
+            MdCombo combo = AiLastRecord();
+            if (combo == null) return Refuse("airace again: no AI race finished yet - nothing to repeat", "No AI race to repeat");
+            string words = "Again · " + AiTrackShort(combo.Track);
+            Log("airace again" + (dry ? " --dry" : "") + ": " + combo.Car + " at " + combo.Track + (combo.Layout.Length > 0 ? " / " + combo.Layout : "") +
+                " (finished " + combo.When.ToLocalTime().ToString("dd MMM HH:mm", CultureInfo.InvariantCulture) + ") - says " + words +
+                "; Single Race, Last Settings, the Summary must name " + combo.Car + " and " + combo.Track + ", Race, then to the race car (no wizard, no AI level)");
+            if (dry) return 0;
+            MarkStart("airace again");   // guard.ps1 sees "about to race" before the sim appears
+            Say("wait", words); MdPhase("setup", "Again: " + combo.Car + " at " + combo.Track);
+            if (FindUiWindow() == null)
+            {
+                Log("airace again: the iRacing app is not open - opening the rig first"); Say("wait", "Opening iRacing first");
+                int orc = CmdRigOn(new string[0]);
+                if (orc != 0) { AiFail("NO APP", "airace again: the iRacing app did not come up - stopped"); MdPhase("failed", AiStopWords("NO APP", "")); return orc; }
+            }
+            AutomationElement window = FindUiWindow(); if (window == null) { AiFail("UI CHANGED", "airace again: iRacing UI not found"); MdPhase("failed", AiStopWords("UI CHANGED", "iRacing UI not found")); return 3; }
+            tdUi = new IntPtr(window.Current.NativeWindowHandle);
+            if (AiDismissUpdater(window)) { Thread.Sleep(1500); aiUpdaterSeen = ""; }
+            try
+            {
+                // a wizard left open would be launched by Update as it stands (AiFinish): closed first, nothing in it is used
+                if (AiModal(window) != null) { Log("airace again: the AI Racing wizard was open - closed first"); AiCleanup(window); Thread.Sleep(1000); }
+                if (AiChooser(window) == null && AiSummary(window) == null)
+                {
+                    List<UEl> els = AiElements(window);
+                    UEl single = AiByName(els, "Single Race", ControlType.Button);
+                    if (single == null)
+                    {
+                        UEl ai = AiByName(els, "AI Single Player", ControlType.Hyperlink);
+                        if (ai == null || !AiPress(ai)) return AiStop("UI CHANGED", "AI Single Player is unavailable", window);
+                        if (!WaitFor(delegate { els = AiElements(window); single = AiByName(els, "Single Race", ControlType.Button); return single != null; }, 15000, 250, "UI CHANGED", "Single Race button")) return AiStop("UI CHANGED", "AI Single Player page did not appear", window);
+                    }
+                }
+                // AiFinish's rescue at once: Single Race, the chooser's Last Settings, the Summary checked against the record, Race
+                int fin = AiFinish(window, combo, true);
+                if (fin != 0) return fin;
+                return AiLaunchToCar(window, combo);
+            }
+            catch (Exception ex) { Log("airace again: " + ex.Message); return AiStop("UI CHANGED", "Last Settings controls changed", window); }
+        }
+
+        // tests: what an AI weekend's end leaves for AGAIN (mydrive\state.ini next to this exe), from a given outcome; no sim, no clicks.
+        //   airace record --fake done|practice|rehearse|failed --car X --track Y [--layout Z]
+        static int AiRecordFake(string[] a, int fi, MdCombo pick)
+        {
+            string how = a.Length > fi + 1 ? a[fi + 1].ToLowerInvariant() : "";
+            if (pick == null || pick.Car.Length == 0 || pick.Track.Length == 0) { Log("airace record --fake needs --car and --track"); return 1; }
+            if (how == "failed")
+            {
+                // AiStop's own words and phase (its screenshot and cleanup need the app): nothing is remembered
+                string w = AiStopWords("UI CHANGED", "the Summary shows another race (Mazda MX-5 at Okayama), not " + pick.Car + " at " + pick.Track);
+                MdPhase("failed", w); Log("airace record (fake): failed - " + w + "; AGAIN remembers nothing new");
+                return 0;
+            }
+            if (how != "done" && how != "practice" && how != "rehearse") { Log("airace record --fake: done, practice, rehearse or failed"); return 1; }
+            bool was = aiRehearse; aiRehearse = how == "rehearse";
+            try { AiDone(pick); } finally { aiRehearse = was; }
+            Log("airace record (fake): " + how + (how == "rehearse" ? " - a rehearsal writes nothing" : " - phase done"));
+            return 0;
         }
 
         // W8-D (findings-pass-6 idea D): from the practice car to the race car, the RACE key's proven body (CmdRaceNowBody: CmdSkip's
@@ -1019,20 +1136,20 @@ namespace IRDeck
         //   b) the race is up but he is not in the car: "Loaded, but not in the car yet" (DRIVE gets him in)
         //   c) GET OUT / QUIT mid-way and the sim left: done, no word
         //   e) a RACE press meanwhile: the named lock Local\irdeck-racenow says "already in progress"
-        static int AiToTheRace()
+        static int AiToTheRace(MdCombo combo)
         {
             try
             {
                 SessSnap s = Snap();
                 int hops; string plan = DeckRules.ChainPlan(s.Sessions.ToArray(), s.Num, false, out hops);
                 Log("airace start: in the " + (s.Type.Length > 0 ? s.Type : "first session") + " car - " + ChainPlanWords(plan, hops));
-                if (plan == "race") { MdPhase("done", ""); Log("airace start: in the race car (the event starts with its race)"); return 0; }
-                if (plan == "none" || plan == "far") { MdPhase("done", ""); Log("airace start: START -> in the car (no race within " + DeckRules.RaceHopsMax + " skips: stays here)"); return 0; }
+                if (plan == "race") { AiDone(combo); Log("airace start: in the race car (the event starts with its race)"); return 0; }
+                if (plan == "none" || plan == "far") { AiDone(combo); Log("airace start: START -> in the car (no race within " + DeckRules.RaceHopsMax + " skips: stays here)"); return 0; }
                 MdPhase("skipping", "To the race"); Say("wait", "To the race", 20000);
                 bool quiet = NoBeep; NoBeep = true; int rn;
                 try { rn = WithNamedLock("Local\\irdeck-racenow", "racenow", delegate { return CmdRaceNowBody(hops); }); }
                 finally { NoBeep = quiet; }
-                if (rn == 4) { MdPhase("done", ""); Log("airace start: the RACE key is already taking him to the race - left to it"); return 0; }
+                if (rn == 4) { AiDone(combo); Log("airace start: the RACE key is already taking him to the race - left to it"); return 0; }
                 if (!SessionActive()) { RefusalSaid = false; MdPhase("done", ""); Log("airace start: the event ended before the race - nothing more to do"); return 0; }
                 SessSnap n = Snap();
                 if (!DeckRules.IsRaceType(n.Type))
@@ -1048,7 +1165,7 @@ namespace IRDeck
                     Log("airace start: loaded, NOT in the car yet (the race session is up)");
                     return 0;
                 }
-                MdPhase("done", "");
+                AiDone(combo);
                 Log("airace start: in the race car");
                 return 0;
             }
@@ -1100,10 +1217,12 @@ namespace IRDeck
         // race. Now nothing on the page is pressed while any AI Racing dialog is up, and the rescue (Single Race, then Last Settings) waits for
         // eight quiet seconds with no dialog at all. 0 = the race is launching (Race pressed or the sim already up); AiRehearsed = verified and
         // closed again; anything else = stopped with words.
-        static int AiFinish(AutomationElement window, MdCombo combo)
+        static int AiFinish(AutomationElement window, MdCombo combo) { return AiFinish(window, combo, false); }
+        // W8-E: rescueNow (AGAIN) starts the quiet time eight seconds in the past, so the rescue (Single Race, then Last Settings) is its first move
+        static int AiFinish(AutomationElement window, MdCombo combo, bool rescueNow)
         {
             UEl race = null; AutomationElement summary = null; bool rescued = false, launched = false, tooBig = false, updatedAgain = false, dlFailed = false, wrongRace = false;
-            DateTime rescuedAt = DateTime.MinValue, waitFrom = DateTime.UtcNow, loggedAt = DateTime.MinValue, quietSince = DateTime.UtcNow;
+            DateTime rescuedAt = DateTime.MinValue, waitFrom = DateTime.UtcNow, loggedAt = DateTime.MinValue, quietSince = rescueNow ? DateTime.UtcNow.AddSeconds(-8) : DateTime.UtcNow;
             string wrong = "";
             WaitFor(delegate
             {
@@ -1156,7 +1275,7 @@ namespace IRDeck
                     if (!rescued)
                     {
                         UEl singleRace = AiByName(all, "Single Race", ControlType.Button) ?? AiByName(all, "Single Race", ControlType.Hyperlink);
-                        if (singleRace != null) { rescued = true; rescuedAt = DateTime.UtcNow; quietSince = DateTime.UtcNow; Log("airace start: the wizard closed and no Summary came: opening Single Race for Last Settings"); AiPress(singleRace); }
+                        if (singleRace != null) { rescued = true; rescuedAt = DateTime.UtcNow; quietSince = DateTime.UtcNow; Log(rescueNow ? "airace again: opening Single Race for Last Settings" : "airace start: the wizard closed and no Summary came: opening Single Race for Last Settings"); AiPress(singleRace); }
                     }
                     return false;
                 }

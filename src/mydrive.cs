@@ -97,6 +97,19 @@ namespace IRDeck
             MdUpdate(delegate (Dictionary<string, string> st) { st["phase"] = phase; st["msg"] = msg; st["phaseAt"] = DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture); });
         }
 
+        // W8-E: an AI weekend reached its car (START or AGAIN, in the race car or in practice with PRACTICE FIRST): phase done and, with a
+        // combo, lastAiCar / lastAiTrack / lastAiLayout / lastAiAt (utc ticks, the same as phaseAt) for HOME's AGAIN. Never on a failure.
+        static void MdAiDone(MdCombo ai)
+        {
+            MdUpdate(delegate (Dictionary<string, string> st)
+            {
+                string now = DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture);
+                st["phase"] = "done"; st["msg"] = ""; st["phaseAt"] = now;
+                if (ai == null) return;
+                st["lastAiCar"] = ai.Car; st["lastAiTrack"] = ai.Track; st["lastAiLayout"] = ai.Layout ?? ""; st["lastAiAt"] = now;
+            });
+        }
+
         // W8-D: PRACTICE FIRST, mydrive\state.ini practice=1 (off when missing): AI RACE's START stops in the practice car
         static bool MdPracticeFirst() { return Sv(MdState(), "practice", "0") == "1"; }
 

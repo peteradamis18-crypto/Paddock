@@ -594,6 +594,11 @@ namespace IRDash
                 // deck show a step while it is newer than its step time (home.js STEP_MS), so a run HOME did not start is followed too
                 if (pt > 0) sb.Append(",\"run\":{\"phase\":").Append(Json_.S(phase)).Append(",\"msg\":").Append(Json_.S(msg))
                               .Append(",\"at\":").Append(((pt - 621355968000000000L) / TimeSpan.TicksPerMillisecond).ToString(inv)).Append("}");
+                // W8-E: the AI weekend he last finished (irdeck writes it on "done" in the car), for HOME's AGAIN; left out when there is none
+                long aiAt; long.TryParse(Sv(st, "lastAiAt"), out aiAt);
+                if (aiAt > 0 && Sv(st, "lastAiCar").Length > 0 && Sv(st, "lastAiTrack").Length > 0)
+                    sb.Append(",\"ai\":{\"car\":").Append(Json_.S(Sv(st, "lastAiCar"))).Append(",\"track\":").Append(Json_.S(Sv(st, "lastAiTrack")))
+                      .Append(",\"layout\":").Append(Json_.S(Sv(st, "lastAiLayout"))).Append(",\"at\":").Append(((aiAt - 621355968000000000L) / TimeSpan.TicksPerMillisecond).ToString(inv)).Append("}");
                 sb.Append(",\"practice\":").Append(Sv(st, "practice") == "1" ? "true" : "false");   // W8-D: PRACTICE FIRST (off unless set)
                 sb.Append(",\"choice\":{\"has\":").Append(has ? "true" : "false")
                   .Append(",\"car\":").Append(Json_.S(ch.Car)).Append(",\"carShort\":").Append(Json_.S(ShortCar(ch.Car)))
@@ -619,7 +624,8 @@ namespace IRDash
                 long la; int ls; long.TryParse(Sv(st, "lastAt"), out la); int.TryParse(Sv(st, "lastSecs"), out ls);
                 int seq; int.TryParse(Sv(st, "lastSeq"), out seq);
                 if (la > 0) sb.Append(",\"last\":{\"secs\":").Append(ls).Append(",\"seq\":").Append(seq).Append(",\"age\":").Append(Math.Max(0, (int)(DateTime.UtcNow - new DateTime(la, DateTimeKind.Utc)).TotalSeconds))
-                               .Append(",\"car\":").Append(Json_.S(Sv(st, "lastCar"))).Append(",\"track\":").Append(Json_.S(Sv(st, "lastTrack"))).Append("}");
+                               .Append(",\"car\":").Append(Json_.S(Sv(st, "lastCar"))).Append(",\"track\":").Append(Json_.S(Sv(st, "lastTrack")))
+                               .Append(",\"at\":").Append(((la - 621355968000000000L) / TimeSpan.TicksPerMillisecond).ToString(inv)).Append("}");   // W8-E: when (ms), for AGAIN's "newest drive"
                 else sb.Append(",\"last\":null");
                 sb.Append(",\"pick\":").Append(PickJson());     // H2: what DRIVE starts (HOME's button says it)
                 sb.Append(",\"speedtest\":{\"seq\":").Append(speedSeq).Append(",\"which\":").Append(Json_.S(speedWhich)).Append("}");

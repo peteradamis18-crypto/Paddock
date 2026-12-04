@@ -245,7 +245,7 @@ window.__run = async () => {
     // the pick as W8-D's AGAIN gives it (mode aiagain, car and track, no line of its own); until it lands pick() cannot make one
     const aiPick = () => ({ drive: true, mode: 'aiagain', label: 'Again', car: 'Toyota GR86', track: 'Lime Rock Park', busy: 'Choosing car' });
     const lineNow = async () => { H.drawButton(); await sleep(300); return txt('.rig .one span'); };
-    await use('ai-again'); H.pick = aiPick; H.aiAsk = 0; H.ai = null; H.aiKey = '';
+    await use('ai-again'); H.pick = aiPick; H.aiAsk = 0; H.ai = null; H.aiKey = ''; window.__req.length = 0;   // W8-E: the mount's own AGAIN already asked once
     let l = await lineNow();
     ok('W8-P an AI weekend: GR86 · Lime Rock · Low · 12 Cars · 15 Laps (the pick, the saved level, the pick\'s cars and laps), in that order', l === 'GR86' + DOT + 'Lime Rock' + DOT + 'low' + DOT + '12 cars' + DOT + '15 laps', l);
     ok('W8-P the line is in capitals on screen and fits the button', getComputedStyle(q('.rig .one span')).textTransform === 'uppercase' && q('.rig .one span').scrollWidth <= q('.rig .one').clientWidth, q('.rig .one span').scrollWidth + '/' + q('.rig .one').clientWidth);
@@ -431,6 +431,47 @@ window.__run = async () => {
   await use('rig-on-idle'); window.__req.length = 0; one().click(); await sleep(50); mdr('loading', 1000); await sleep(50);
   ok('3. W8-D HOME\'s own DRIVE (H.run) still follows its own steps (the deck\'s run code leaves it alone)', !!H.run && label() === 'Choosing car', label());
 
+  // W8-E (findings-pass-6 idea E): AGAIN after a quit. irdash's mydrive.ai = the AI weekend irdeck last saw to the car (at: ms).
+  {
+    const aiFx = (ago, more) => fx => { fx.state.mydrive.ai = { car: 'Toyota GR86', track: 'Lime Rock Park', layout: 'Full Course', at: Date.now() - ago }; if (more) more(fx); };
+    const aiSub = typeof M.aiLine === 'function' ? 'GR86' + DOT + 'Lime Rock' : '';      // W8-P's line under it once that lands (no /ailevel here)
+    await use('rig-on-idle', aiFx(20 * 60000));
+    ok('3. W8-E his newest drive is the AI weekend he quit 20 min ago: the gold button says AGAIN (mode aiagain, his car and track), pressable', label() === 'Again' && one().dataset.mode === 'aiagain' && one().dataset.car === 'Toyota GR86' && one().dataset.track === 'Lime Rock Park' && !one().disabled && golds().length === 1, label() + ' / ' + one().dataset.mode);
+    ok('3. W8-E the label is AGAIN alone (the track is not repeated in it); the line under it is W8-P\'s aiLine or nothing (' + (aiSub || 'none') + ')', !/lime/i.test(label()) && txt('.rig .one span') === aiSub, txt('.rig .one'));
+    window.__req.length = 0; one().click(); await sleep(50); one().click(); await sleep(50);
+    ok('3. W8-E one press sends airace again once (a second press while busy is ignored), the button says OPENING IRACING greyed', sends().join(' ') === '/api/do?c=airace&a=again' && label() === 'Opening iRacing' && one().disabled, sends().join(' ') + ' / ' + label());
+    const seenA = [];
+    for (const ph of ['setup', 'loading', 'skipping', 'joining']) { mdr(ph, 1000); await sleep(50); seenA.push(label()); }
+    ok('3. W8-E then irdeck\'s own steps: OPENING IRACING, LOADING, TO THE RACE, IN THE CAR', seenA.join(' | ') === 'Opening iRacing | Loading | To the race | In the car', seenA.join(' | '));
+    mdr('failed', 500, 'AI race stopped: the Summary shows another race (Mazda MX-5 at Okayama), not Toyota GR86 at Lime Rock Park'); await sleep(50);
+    ok('3. W8-E the Summary named another race: FAILED · SUMMARY in red, and the gold button is back to the pick\'s way (DRIVE AGAIN, not AGAIN)', vis(q('.rig .fail')) && txt('.rig .fail') === 'Failed' + DOT + 'Summary' && getComputedStyle(q('.rig .fail')).color === RED && one().dataset.mode === 'again' && !one().disabled, txt('.rig') + ' / ' + one().dataset.mode);
+    await use('rig-on-idle', aiFx(20 * 60000, fx => { fx.state.mydrive.run = { phase: 'failed', msg: 'AI race stopped: Summary did not show the chosen car and track', at: Date.now() - 120000 }; }));
+    ok('3. W8-E a failure after the weekend, even one over a minute old (the red word gone): still not AGAIN (START\'s way, the full wizard)', label() === 'Drive again' && one().dataset.mode === 'again' && !vis(q('.rig .fail')), label());
+    await use('rig-on-idle', aiFx(12 * 3600000 - 60000));
+    ok('3. W8-E 11 h 59 after: still AGAIN', label() === 'Again', label());
+    await use('rig-on-idle', aiFx(12 * 3600000 + 1000));
+    ok('3. W8-E 12 h after: back to DRIVE AGAIN', label() === 'Drive again' && one().dataset.mode === 'again', label());
+    await use('rig-on-idle', aiFx(20 * 60000, fx => { fx.state.mydrive.last = { secs: 40, seq: 3, age: 60, car: 'Mazda MX-5 Cup', track: 'Okayama', at: Date.now() - 60000 }; }));
+    ok('3. W8-E a Test Drive since the weekend (mydrive.last.at newer): not AGAIN', label() === 'Drive again', label());
+    await use('rig-on-idle', fx => { delete fx.state.mydrive.ai; });
+    ok('3. W8-E no record (an older irdash, or no AI weekend yet): never AGAIN', label() === 'Drive again', label());
+    await use('session-garage', aiFx(20 * 60000));
+    ok('3. W8-E in a session the button is DRIVE (the deck\'s GO), never AGAIN', label() === 'Drive' && one().dataset.mode !== 'aiagain', label());
+    window.__req.length = 0; one().click(); await sleep(50);
+    ok('3. W8-E ... and its press is GO, not airace again', sends().join(' ') === '/api/do?c=key&a=go', sends().join(' '));
+    await use('race-owned', aiFx(20 * 60000, fx => { window.__now = Date.parse(fx.official.next.t) - 7 * 60000; }));
+    ok('3. W8-E his official race inside ten minutes: OFFICIAL · 7:00, not AGAIN', /^Official/.test(label()) && one().dataset.mode !== 'aiagain', label());
+    await use('kids', aiFx(20 * 60000));
+    ok('3. W8-E kids mode: AGAIN greyed and not pressable', label() === 'Again' && one().disabled && one().classList.contains('off'), label() + ' / ' + one().className);
+    await use('ai-again'); H.aiAsk = 0; H.ai = null; H.aiKey = ''; H.drawButton(); await sleep(300);
+    ok('3. W8-E the ai-again fixture through the real pick(): AGAIN with W8-P\'s line GR86 · Lime Rock · low · 12 cars · 15 laps', label() === 'Again' && one().dataset.mode === 'aiagain' && txt('.rig .one span') === 'GR86' + DOT + 'Lime Rock' + DOT + 'low' + DOT + '12 cars' + DOT + '15 laps', label() + ' / ' + txt('.rig .one span'));
+    const n0 = Date.now(), A = { car: 'Toyota GR86', track: 'Lime Rock Park', at: n0 - 600000 };
+    ok('3. W8-E aiAgain (pure): its own race file (same track, 30 s after) does not hide it; another track after it does; the same track 3 min after does; nothing = false',
+      M.aiAgain(A, [{ startMs: A.at + 30000, track: 'Lime Rock Park' }], null, null, n0) && !M.aiAgain(A, [{ startMs: A.at + 30000, track: 'Road Atlanta' }], null, null, n0) &&
+      !M.aiAgain(A, [{ startMs: A.at + 180000, track: 'Lime Rock Park' }], null, null, n0) && M.aiAgain(A, [{ startMs: A.at - 3600000, track: 'Road Atlanta' }], { at: A.at - 1 }, { phase: 'done', at: A.at }, n0) &&
+      !M.aiAgain(null, [], null, null, n0) && !M.aiAgain({ car: 'GR86', track: '', at: A.at }, [], null, null, n0));
+  }
+
   // ---------------- 4. the card's ten minutes, the session edge, requests, clean-up ----------------
   await use('rig-on-idle');
   const newRace = r => Object.assign({}, window.__fx.library.races[0], { id: r, startMs: window.__now - 1800000, finish: 6, start: 0, field: 22 });
@@ -540,9 +581,8 @@ Src 'P2: MY RACES filters with Fmt.abandoned and laps >= 1, and writes every tim
 Section 'pictures'
 foreach ($s in 'rig-off', 'rig-on-idle', 'race-soon', 'session-garage', 'offline', 'kids', 'after-drive', 'after-race-pb', 'after-race-noresult', 'after-practice', 'rig-problem', 'pb-here', 'drive-loading', 'drive-failed', 'race-owned', 'race-notowned', 'flag-lights-off', 'night-found', 'ai-again') {
   $png = Join-Path $shots "home-$s.png"; Remove-Item $png -ErrorAction SilentlyContinue
-  # W8-P: the AI weekend's button is drawn with the pick W8-D's AGAIN will make (pick() here cannot make one yet)
-  $aiRun = if ($s -eq 'ai-again') { "<script type=`"module`">setTimeout(() => { const H = window.__M.Home; H.pick = () => ({ drive: true, mode: 'aiagain', label: 'Again', car: 'Toyota GR86', track: 'Lime Rock Park', busy: 'Choosing car' }); H.drawButton(); }, 1200);</script>" } else { '' }
-  $u = Page "s-$s" $s $aiRun
+  # W8-E: the AI weekend's AGAIN is pick()'s own now (the fixture's mydrive.ai), with W8-P's line under it
+  $u = Page "s-$s" $s ''
   $p = Start-Process -FilePath $chrome -ArgumentList ($common + @('--virtual-time-budget=3000', "--screenshot=$png", $u)) -NoNewWindow -PassThru -Wait -RedirectStandardError "$tmp\err-$s.txt" -RedirectStandardOutput "$tmp\so-$s.txt"
   if (Test-Path $png) { $pass++; "  ok    picture: $png" } else { $fail++; "  FAIL  no picture for $s" }
 }

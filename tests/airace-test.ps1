@@ -94,9 +94,9 @@ $src = Get-Content (Join-Path $PSScriptRoot '..\src\testdrive.cs') -Raw
 $ird = Get-Content (Join-Path $PSScriptRoot '..\src\irdeck.cs') -Raw
 $km = Get-Content (Join-Path $PSScriptRoot '..\src\keymsg.cs') -Raw
 $mdc = Get-Content (Join-Path $PSScriptRoot '..\src\mydrive.cs') -Raw
-Check 'START chains only after the practice car (after CmdGo and IsOnTrack), PRACTICE FIRST first' ($src -match '(?s)WaitFor\(delegate \{ return OnTrack\(\); \}, 120000.*?if \(MdPracticeFirst\(\)\) \{ MdPhase\("done", ""\);.*?return AiToTheRace\(\);')
+Check 'START chains only after the practice car (after CmdGo and IsOnTrack), PRACTICE FIRST first' ($src -match '(?s)WaitFor\(delegate \{ return OnTrack\(\); \}, 120000.*?if \(MdPracticeFirst\(\)\) \{ AiDone\(combo\);.*?return AiToTheRace\(combo\);')
 Check 'the chain is the RACE key''s body under its lock, with the skip words, no beep' ($src -match 'MdPhase\("skipping", "To the race"\); Say\("wait", "To the race", 20000\);' -and $src -match 'WithNamedLock\("Local\\\\irdeck-racenow", "racenow", delegate \{ return CmdRaceNowBody\(hops\); \}\)' -and $src -match 'NoBeep = true' -and $km -match 'if \(NoBeep && kind == "no"\) kind = "wait";')
-Check 'done only in the race car; a stopped skip leaves him in practice with failed "In practice, not at the race" (amber)' ($src -match '(?s)MdPhase\("done", ""\);\s*Log\("airace start: in the race car"\);' -and $src -match 'MdPhase\("failed", "In " \+ where \+ ", not at the race"\)' -and $km -match 'airace start: in the race car", "ok", "In the car"' -and $km -match 'not at the race", "wait", "In \$1, not at the race"')
+Check 'done only in the race car; a stopped skip leaves him in practice with failed "In practice, not at the race" (amber)' ($src -match '(?s)AiDone\(combo\);\s*Log\("airace start: in the race car"\);' -and $src -match 'MdPhase\("failed", "In " \+ where \+ ", not at the race"\)' -and $km -match 'airace start: in the race car", "ok", "In the car"' -and $km -match 'not at the race", "wait", "In \$1, not at the race"')
 Check 'the RACE key''s own press is unchanged (CmdRaceNow calls the body with no chain: Skipping to the race)' ($ird -match 'static int CmdRaceNowBody\(\) \{ return CmdRaceNowBody\(0\); \}' -and $ird -match 'return WithNamedLock\("Local\\\\irdeck-racenow", "racenow", delegate \{ return CmdRaceNowBody\(\); \}\);' -and $ird -match 'else if \(hop == 1\) Say\("wait", "Skipping to the race"\);')
 Check 'PRACTICE FIRST lives in mydrive\state.ini as practice=1 (off when missing), flipped by mydrive practice' ($mdc -match 'static bool MdPracticeFirst\(\) \{ return Sv\(MdState\(\), "practice", "0"\) == "1"; \}' -and $mdc -match 'case "practice":')
 
@@ -124,6 +124,57 @@ $blk = [regex]::Match($src, '(?s)// 3\. damage off / on.*?// 4\. track and layou
 Check 'unread or not taken: DAMAGE ? once on the key line, damageSeen=?, and damage= (his choice) is never written by tdsetup' ($blk.Length -gt 0 -and $blk -notmatch 'st\["damage"\]' -and $blk -match 'TdDamageUnread\(noDamage\)' -and $blk -match 'else TdDamageUnread\(wantDisabled\)' -and $src -match 'Say\("wait", "DAMAGE \?", 15000\)' -and $src -match 'st\["damageSeen"\] = seen')
 Check 'the candidates go to the log once, in one line, only when nothing was found' ($blk -match 'if \(sw == null\) Log\("tdsetup: damage switch candidates: " \+ TdDamageCandidates\(rows\)\);' -and ([regex]::Matches($blk, 'TdDamageCandidates')).Count -eq 1)
 Check 'a new DAMAGE choice clears the question mark (not tried on iRacing''s switch yet)' ($mdc -match 'st\["damageSeen"\] = "";')
+
+Section '10. W8-E: AGAIN after a quit (airace record --fake, airace again --dry, no sim, no clicks)'
+$env:PADDOCK_TEST = '1'; $env:PADDOCK_KEYMSG_OFF = '1'
+$stIni = Join-Path (Split-Path -Parent $assemblyPath) 'mydrive\state.ini'     # the test build's own mydrive (Root = .build\ird), never the live one
+function Ird { $o = & $assemblyPath @args 2>&1 | ForEach-Object { "$_" }; [pscustomobject]@{ rc = $LASTEXITCODE; out = ($o -join "`n") } }
+function StIni { $h = @{}; if (Test-Path $stIni) { foreach ($l in [IO.File]::ReadAllLines($stIni)) { $e = $l.IndexOf('='); if ($e -gt 0) { $h[$l.Substring(0, $e)] = $l.Substring($e + 1) } } }; $h }
+function NoRecord { if (Test-Path $stIni) { [IO.File]::WriteAllLines($stIni, @([IO.File]::ReadAllLines($stIni) | Where-Object { $_ -notmatch '^lastAi' })) } }
+NoRecord
+$r = Ird airace again --dry
+Check "no record: AGAIN refuses with one plain line, nothing done (rc $($r.rc))" ($r.rc -eq 3 -and $r.out -match 'airace again: no AI race finished yet - nothing to repeat')
+$r = Ird airace record --fake rehearse --car 'Toyota GR86' --track 'Lime Rock Park'; $s = StIni
+Check 'a rehearsal (--rehearse) writes no record' ($r.rc -eq 0 -and -not $s.ContainsKey('lastAiCar') -and -not $s.ContainsKey('lastAiAt'))
+$r = Ird airace record --fake failed --car 'Toyota GR86' --track 'Lime Rock Park'; $s = StIni
+Check "a failure writes no record; its phase is failed with the Summary words (the deck's SUMMARY): $($s['msg'])" ($r.rc -eq 0 -and $s['phase'] -eq 'failed' -and $s['msg'] -match 'Summary' -and -not $s.ContainsKey('lastAiCar'))
+$before = [DateTime]::UtcNow.Ticks
+$r = Ird airace record --fake done --car 'Toyota GR86' --track 'Lime Rock Park' --layout 'Full Course'; $s = StIni
+Check 'done (in the race car): lastAiCar, lastAiTrack, lastAiLayout, lastAiAt written, the same time as phaseAt, phase done' ($r.rc -eq 0 -and $s['phase'] -eq 'done' -and $s['lastAiCar'] -eq 'Toyota GR86' -and $s['lastAiTrack'] -eq 'Lime Rock Park' -and $s['lastAiLayout'] -eq 'Full Course' -and [long]$s['lastAiAt'] -ge $before -and $s['lastAiAt'] -eq $s['phaseAt'] -and $r.out -match 'AGAIN remembers Toyota GR86 at Lime Rock Park / Full Course')
+$at1 = $s['lastAiAt']
+$r = Ird airace record --fake failed --car 'Toyota GR86' --track 'Lime Rock Park'; $s = StIni
+Check 'a later failure leaves the record as it was (HOME sees the failure is newer and shows START''s way)' ($s['lastAiAt'] -eq $at1 -and $s['phase'] -eq 'failed' -and [long]$s['phaseAt'] -gt [long]$at1)
+NoRecord
+$r = Ird airace record --fake practice --car 'BMW M2 CS Racing' --track 'Road America'; $s = StIni
+Check 'done in practice with PRACTICE FIRST on: recorded too' ($s['lastAiCar'] -eq 'BMW M2 CS Racing' -and $s['lastAiTrack'] -eq 'Road America' -and $s['lastAiLayout'] -eq '')
+$r = Ird airace record --fake done --car 'Toyota GR86' --track 'Lime Rock Park'
+$r = Ird airace again --dry
+Check "again --dry says the plan and touches nothing (rc $($r.rc))" ($r.rc -eq 0 -and $r.out -match 'airace again --dry: Toyota GR86 at Lime Rock Park' -and $r.out -match 'says Again · Lime Rock' -and $r.out -match 'Single Race, Last Settings, the Summary must name Toyota GR86 and Lime Rock Park, Race, then to the race car \(no wizard, no AI level\)')
+$r = Ird airace again --rehearse
+Check 'again has no rehearsal form (START --rehearse checks the same Summary)' ($r.rc -eq 1)
+NoRecord
+Check 'the key line: Again · Lime Rock (the trailing filler word goes); Road America stays' ((Prod 'AiTrackShort' @('Lime Rock Park')) -eq 'Lime Rock' -and (Prod 'AiTrackShort' @('Road America')) -eq 'Road America' -and (Prod 'AiTrackShort' @('Sebring International Raceway')) -eq 'Sebring')
+# the fixtures: the chooser AGAIN takes Last Settings from, and the Summary it checks against the record
+Check 'the chooser fixture offers Last Settings (what AGAIN presses)' ((Prod 'AiFixtureChooser' @($cho)) -and $cho -match 'Hyperlink\|Last Settings\|')
+Check 'a record of the race the Summary shows (GR86, Road America): AGAIN presses its Race' (Prod 'AiFixtureSummary' @($sum, 'Toyota GR86', 'Road America'))
+Check 'a record of another race (GR86, Lime Rock): the Summary does not name it, AGAIN stops' (-not (Prod 'AiFixtureSummary' @($sum, 'Toyota GR86', 'Lime Rock Park')))
+$w = Prod 'AiStopWords' @('UI CHANGED', 'the Summary shows another race (Toyota GR86 at Road America), not Toyota GR86 at Lime Rock Park')
+$w2 = Prod 'AiStopWords' @('UI CHANGED', 'Summary did not show the chosen car and track')
+Check "the stop words name the Summary (the deck and HOME read SUMMARY): $w" ($w -match 'Summary' -and $w2 -match 'Summary')
+$src = Get-Content (Join-Path $PSScriptRoot '..\src\testdrive.cs') -Raw
+$again = [regex]::Match($src, '(?s)static int CmdAiraceAgain\(bool dry\).*?\r?\n        \}').Value
+Check 'AGAIN: session refused first, then the record, the app opened like START, AiFinish''s rescue at once, then START''s way to the race car' ($again.Length -gt 0 -and $again -match '(?s)SessionActive\(\).*?AiLastRecord\(\).*?if \(dry\) return 0;.*?MarkStart\("airace again"\).*?Say\("wait", words\); MdPhase\("setup"' -and $again -match 'CmdRigOn\(new string\[0\]\)' -and $again -match 'AiFinish\(window, combo, true\)' -and $again -match 'return AiLaunchToCar\(window, combo\);')
+Check 'AGAIN never runs the wizard, New Race or the AI level' ($again -notmatch 'AiApplyLevel|aiAllowNew = true|New Race"|wizard-sidebar')
+Check 'AiFinish''s one new argument starts the quiet timer eight seconds in the past' ($src -match 'quietSince = rescueNow \? DateTime\.UtcNow\.AddSeconds\(-8\) : DateTime\.UtcNow;' -and $src -match 'static int AiFinish\(AutomationElement window, MdCombo combo\) \{ return AiFinish\(window, combo, false\); \}')
+$stop = [regex]::Match($src, '(?s)static int AiStop\(.*?\r?\n        \}').Value
+Check 'the record is written only by AiDone (never by AiStop), and AiDone writes nothing for a rehearsal' ($stop -notmatch 'lastAi|AiDone' -and $src -match '(?s)static void AiDone\(MdCombo combo\)\s*\{\s*if \(aiRehearse\) return;' -and ([regex]::Matches($src, 'MdAiDone\(')).Count -eq 1)
+$dmd = Get-Content (Join-Path $PSScriptRoot '..\dash\src\mydrive.cs') -Raw
+Check 'irdash /mydrive: the optional ai {car, track, layout, at ms} only when recorded; last carries at (ms)' ($dmd -match 'if \(aiAt > 0 && Sv\(st, "lastAiCar"\)\.Length > 0 && Sv\(st, "lastAiTrack"\)\.Length > 0\)' -and $dmd -match '",\\"ai\\":\{\\"car\\":"' -and $dmd -match '\(aiAt - 621355968000000000L\) / TimeSpan\.TicksPerMillisecond' -and $dmd -match '\(la - 621355968000000000L\) / TimeSpan\.TicksPerMillisecond')
+$rgs = Get-Content (Join-Path $PSScriptRoot '..\dash\src\rigstate.cs') -Raw
+$ail = Get-Content (Join-Path $PSScriptRoot '..\dash\src\ailevel.cs') -Raw
+Check 'irdash: /api/do airace again runs irdeck --key ai-race airace again, waits for the session to end like ailevel start, nothing else of airace' ($ail -match 'return c == "ailevel" \|\| c == "airace";' -and $ail -match 'if \(c == "airace"\) return a == "again" && Start\(AgainArgs, "Again"\);' -and $ail -match 'AgainArgs = "--key ai-race airace again"' -and $rgs -match 'if \(c == "airace"\) return \(a \?\? ""\)\.Trim\(\)\.ToLowerInvariant\(\) == "again";')
+$dg = $assembly.GetType('IRDeck.DeckGuard', $true).GetMethod('KidsBlocks', [Reflection.BindingFlags]'Public,NonPublic,Static')
+Check 'kids mode blocks airace again like ailevel start (and not other airace words)' ($dg.Invoke($null, @('airace', 'again')) -and $dg.Invoke($null, @('ailevel', 'start')) -and -not $dg.Invoke($null, @('airace', 'start')))
 
 Section '6. live UI (lead only)'
 '  live: lead runs airace start with Assert-RigFree -NeedAway; this test performs no clicks'

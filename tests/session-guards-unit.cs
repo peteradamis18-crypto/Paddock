@@ -43,7 +43,7 @@ namespace IRDash
             RigState.MarkFile = Path.Combine(Path.GetTempPath(), "no-such-start-mark-" + Guid.NewGuid().ToString("N") + ".txt");
             List<string> ran = new List<string>();
             string[][] guardedDo = { new[] { "mdfindcar", "CUP" }, new[] { "mdfindtrack", "LIME" }, new[] { "mdfindlayout", "" }, new[] { "mdstart", "" },
-                                     new[] { "ailevel", "start" }, new[] { "ovapply", "" }, new[] { "ovedit", "" }, new[] { "racedelete", "r1" }, new[] { "vkdelete", "m1" },
+                                     new[] { "ailevel", "start" }, new[] { "airace", "again" }, new[] { "ovapply", "" }, new[] { "ovedit", "" }, new[] { "racedelete", "r1" }, new[] { "vkdelete", "m1" },
                                      new[] { "raceexport", "r1" }, new[] { "racewatch", "r1" }, new[] { "db-cosworth", "x.ibt" } };
             string[][] guardedRoutes = { new[] { "/api/rec/backfill", "" }, new[] { "/api/rec/delete", "" }, new[] { "/vault/delete", "" }, new[] { "/vault/edit", "star" },
                                          new[] { "/analysis/pro/save", "" }, new[] { "/analysis/pro/delete", "" }, new[] { "/vault/open", "" }, new[] { "/share/open", "" } };

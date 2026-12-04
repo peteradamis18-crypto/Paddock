@@ -107,6 +107,18 @@ export function officialSoon(race, nowMs) {
   if (!(secs > 0 && secs <= OFFICIAL_S)) return null;
   return { secs: secs, left: window.Fmt.left(secs).text, id: race.id || '' };
 }
+// W8-E (findings-pass-6 idea E): AGAIN after a quit. irdash's mydrive.ai {car, track, layout, at ms} is the AI weekend irdeck last saw
+// to the car. AGAIN while that weekend is his newest drive and under 12 hours old: no Test Drive since (mydrive.last.at), no library drive
+// that started after it (its own race file starts about when it reached the car: two minutes' grace at the same track), and no
+// failure since (a stopped AGAIN or START: the button is START's way again). Without mydrive.ai (an older irdash): never.
+export const AGAIN_MS = 12 * 3600000;
+export function aiAgain(ai, races, last, run, nowMs) {
+  if (!ai || !ai.car || !ai.track || !num(ai.at) || !num(nowMs)) return false;
+  if (!(nowMs - ai.at < AGAIN_MS) || ai.at > nowMs + 60000) return false;
+  if (run && num(run.at) && run.at > ai.at && run.phase === 'failed') return false;
+  if (last && num(last.at) && last.at > ai.at) return false;
+  return !(races || []).some(r => r && num(r.startMs) && r.startMs > ai.at && (r.startMs > ai.at + 120000 || !sameTrack(r.track, ai.track)));
+}
 // H1 the DRIVE button's steps (MY DRIVE's phases, pushed in the state's mydrive part): two words each, and the same word names a failure
 // W8-D: skipping = AI RACE's START on its way from the practice car to the race car (TO THE RACE)
 const STEP = { pick: 'Choosing car', start: 'Opening iRacing', setup: 'Opening iRacing', loading: 'Loading', skipping: 'To the race', joining: 'In the car' };
@@ -430,7 +442,8 @@ const H = {
         if (H.deckAt) { H.busyUntil = 0; H.deckAt = 0; }
         if (run.phase === 'failed' && now - run.at < 60000 && run.at !== H.failAt) {
           const m = String(run.msg || ''), guess = /race/i.test(m) ? 'skipping' : /car/i.test(m) ? 'joining' : /load/i.test(m) ? 'loading' : 'setup';
-          H.failAt = run.at; H.failStep = STEP[H.deckStep || guess]; H.failUntil = run.at + 60000;
+          // W8-E: iRacing's Summary named another race (or Last Settings had none): FAILED · SUMMARY, the deck's own word for it
+          H.failAt = run.at; H.failStep = /summary/i.test(m) ? 'Summary' : STEP[H.deckStep || guess]; H.failUntil = run.at + 60000;
         }
         H.deckStep = '';
       }
@@ -451,7 +464,13 @@ const H = {
     // finds the series and never registers); the practice pick returns once the race's start has passed
     else if (soon)
       act = { official: true, series: soon.id, label: 'Official' + DOT + soon.left, sub: [F.seriesShort(up.series), F.trackShort(up.track)].filter(Boolean).join(DOT).slice(0, 40), busy: 'Opening iRacing' };
-    else if (p && (p.mode === 'race' || p.mode === 'again') && p.car && p.track)
+    // W8-E: his newest drive is the AI weekend he just quit (under 12 h, nothing since, no failure since): AGAIN runs it once more
+    // (irdeck airace again: Single Race, Last Settings, Race, on to the race car). No line of its own: W8-P's aiLine names it.
+    else if (aiAgain((H.st.mydrive || {}).ai, H.lib && H.lib.races, (H.st.mydrive || {}).last, run, now)) {
+      const ai = H.st.mydrive.ai;
+      act = { again: true, mode: 'aiagain', label: 'Again', car: ai.car, track: ai.track, busy: STEP.setup };
+    }
+    else if (p &&(p.mode === 'race' || p.mode === 'again') && p.car && p.track)
       // P3 (findings-pass-3 item 16): inside the race hour DRIVE practises the race's car there, and its line says so first
       act = { drive: true, mode: p.mode, label: p.mode === 'race' ? 'Drive' : 'Drive again', car: p.car, track: p.track, pre: p.mode === 'race' ? 'Practice' : '', sub: H.sub(p.car, p.track), busy: STEP.pick };
     else act = { key: 'test-drive-last', label: 'Start', busy: 'Loading' };
@@ -501,6 +520,8 @@ const H = {
       if (/^o[0-9a-f]{8}$/.test(act.series || '')) await H.send('ofdry', act.series); else await H.send('key', 'official');
       return;
     }
+    // W8-E AGAIN: one call; irdeck's phases (mydrive.run) carry the button's words from there (OPENING IRACING ... IN THE CAR)
+    if (act.again) { H.busyUntil = Date.now() + STEP_MS.start; H.busyWord = act.busy; H.drawButton(); await H.send('airace', 'again'); return; }
     if (!act.drive) { H.busyUntil = Date.now() + 25000; H.busyWord = act.busy; H.drawButton(); await H.send('key', act.key); return; }
     // DRIVE / DRIVE AGAIN: one call; irdash's MY DRIVE pick chooses the car and track and starts it (the deck's DRIVE key the same).
     // An old failure still on show (MY DRIVE keeps it 20 s) must not count as this press's result.

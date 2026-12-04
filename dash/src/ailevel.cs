@@ -18,7 +18,7 @@ namespace IRDash
 {
     static class AiLevel
     {
-        public static bool Handles(string c) { return c == "ailevel"; }
+        public static bool Handles(string c) { return c == "ailevel" || c == "airace"; }
         public static Func<bool> KidsOn;   // set by irdash (KidsLockOn): /ailevel says "kids":true so the AI RACE screen shows KIDS MODE IS ON and sends nothing
 
         // the RANGE key of the AI RACE screen (W3-4 review): one press steps adaptive -> 25-50 -> 50-75 -> 75-100 -> adaptive
@@ -81,6 +81,7 @@ namespace IRDash
         public static bool Do(string c, string a)
         {
             a = (a ?? "").Trim().ToLowerInvariant();
+            if (c == "airace") return a == "again" && Start(AgainArgs, "Again");   // W8-E: HOME's AGAIN; nothing else of airace from /api/do
             if (a == "start") return Start();
             lock (gate)
             {
@@ -113,13 +114,16 @@ namespace IRDash
         // screen ("Starting AI race · car · track", "AI race loading", "In the car", or the reason in red). Without it every Say was
         // thrown away and Peter waited a minute or more with nothing on the deck or the top screen (critique-journeys #1).
         public const string StartArgs = "--key ai-race airace start";
-        static bool Start()
+        // W8-E: HOME's AGAIN after a quit: the AI weekend he last finished, again (Single Race, Last Settings, Race: irdeck airace again)
+        public const string AgainArgs = "--key ai-race airace again";
+        static bool Start() { return Start(StartArgs, "Starting AI race"); }
+        static bool Start(string args, string first)
         {
             if (Watch.IrdeckPath == null || !File.Exists(Watch.IrdeckPath)) { Log.W("ailevel: irdeck.exe not found"); KeyMsg.Set("ai-race", "Key program missing", "no"); return false; }
             try
             {
-                KeyMsg.Set("ai-race", "Starting AI race", "wait");   // at once: irdeck needs a second or two before its own first word
-                ProcessStartInfo psi = new ProcessStartInfo(Watch.IrdeckPath, StartArgs);
+                KeyMsg.Set("ai-race", first, "wait");   // at once: irdeck needs a second or two before its own first word
+                ProcessStartInfo psi = new ProcessStartInfo(Watch.IrdeckPath, args);
                 psi.UseShellExecute = false; psi.CreateNoWindow = true; psi.WorkingDirectory = Path.GetDirectoryName(Watch.IrdeckPath);
                 Process.Start(psi);
                 return true;
