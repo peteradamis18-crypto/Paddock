@@ -33,14 +33,23 @@ eq('dur 1 h 02', F.dur(3720), '1 h 02');
 eq('dur exactly 1 h', F.dur(3600), '1 h 00');
 eq('dur seconds', F.dur(45), '45 s');
 eq('dur none', F.dur(null), F.none);
-eq('when is New York (EST in November)', F.when('2026-11-11T14:28:00Z'), 'Wed 11 Nov, 09:28');
-eq('when is New York (EDT in summer)', F.when('2026-07-04T14:28:00Z'), 'Sat 4 Jul, 10:28');
-eq('when takes a millisecond number', F.when(Date.UTC(2026, 10, 12, 14, 28)), 'Thu 12 Nov, 09:28');
+// C1 one clock: the PC's own zone (local Date parts), whatever zone this test runs in
+const L = (y, mo, d, h, mi) => new Date(y, mo, d, h, mi).getTime();
+eq('when is the PC\'s local time (November)', F.when(L(2026, 10, 11, 9, 28)), 'Wed 11 Nov, 09:28');
+eq('when is the PC\'s local time (summer)', F.when(new Date(2026, 6, 4, 10, 28).toISOString()), 'Sat 4 Jul, 10:28');
+eq('when takes a millisecond number', F.when(L(2026, 10, 12, 9, 28)), 'Thu 12 Nov, 09:28');
 eq('when bad input', F.when('nonsense'), F.none);
-eq('whenRel today', F.whenRel('2026-11-12T14:28:00Z', Date.UTC(2026, 10, 12, 20, 0)), 'Today, 09:28');
-eq('whenRel yesterday', F.whenRel('2026-11-11T14:28:00Z', Date.UTC(2026, 10, 12, 20, 0)), 'Yesterday, 09:28');
-eq('whenRel older', F.whenRel('2026-11-01T14:28:00Z', Date.UTC(2026, 10, 12, 20, 0)), 'Sun 1 Nov, 09:28');
-eq('session Practice', F.sessionName('Practice'), 'Practice');
+eq('when null is none (not 1970)', F.when(null), F.none);
+eq('whenRel today', F.whenRel(L(2026, 10, 12, 9, 28), L(2026, 10, 12, 20, 0)), 'Today, 09:28');
+eq('whenRel yesterday', F.whenRel(L(2026, 10, 11, 9, 28), L(2026, 10, 12, 20, 0)), 'Yesterday, 09:28');
+eq('whenRel older', F.whenRel(L(2026, 10, 1, 9, 28), L(2026, 10, 12, 20, 0)), 'Sun 1 Nov, 09:28');
+eq('timeOfDay 24-hour local', F.timeOfDay(L(2026, 10, 12, 18, 5)), '18:05');
+eq('timeOfDay takes a Date', F.timeOfDay(new Date(2026, 10, 12, 7, 0)), '07:00');
+eq('timeOfDay bad input', F.timeOfDay('nonsense'), F.none);
+eq('date short', F.date(L(2026, 10, 6, 12, 0)), '6 Nov');
+eq('date long (the shell header)', F.date(L(2026, 10, 13, 12, 0), true), 'Thu 13 Nov');
+eq('date takes ISO text', F.date(new Date(2026, 0, 2, 12, 0).toISOString(), true), 'Fri 2 Jan');
+eq('date bad input', F.date(undefined), F.none);eq('session Practice', F.sessionName('Practice'), 'Practice');
 eq('session warmup is practice', F.sessionName('Warmup'), 'Practice');
 eq('session Qualifying', F.sessionName('Lone Qualify'), 'Qualifying');
 eq('session Race', F.sessionName('Race'), 'Race');
@@ -69,5 +78,10 @@ $lines | ForEach-Object { '  ' + $_ }
 $pass = @($lines | Where-Object { $_ -match '^ok' }).Count; $fail = @($lines | Where-Object { $_ -match '^FAIL' }).Count
 if ($text -notmatch 'DONE') { '  FAIL  the page did not finish'; $fail++ }
 Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
+# C1 one clock: no page of the app, and none of the frames it hosts, pins a zone or formats a date by hand
+$www = Join-Path $root 'dash\www'
+$clockFiles = @(Get-ChildItem (Join-Path $www 'app') -Recurse -Filter *.js | ForEach-Object { $_.FullName }) + @('v2\perf.js', 'v2\sessions.js', 'v2\rawdata.js' | ForEach-Object { Join-Path $www $_ })
+$pinned = @($clockFiles | Where-Object { (Get-Content $_ -Raw) -match "America/New_York|toLocaleDateString|toLocaleTimeString" } | ForEach-Object { Split-Path -Leaf $_ })
+if ($pinned.Count -eq 0) { $pass++; '  ok one clock: no app page or hosted frame pins New York or formats a date by hand' } else { $fail++; '  FAIL one clock: these still format dates themselves: ' + ($pinned -join ', ') }
 "$pass passed, $fail failed."
 if ($fail -gt 0 -or $pass -eq 0) { exit 1 }

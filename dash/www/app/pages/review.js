@@ -38,9 +38,7 @@ export function lap1(s) {
 // local day, as the shell's header writes it: "Thu 13 Nov" (long) or "6 Nov" (short)
 export function day(ms, long) {
   if (!num(ms)) return '';
-  const d = new Date(ms);
-  return long ? d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '')
-    : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  return window.Fmt.date(ms, long);
 }
 // the top line's result: "P4 from P7 · +41 iRating (estimate)" when the iRating change is known, else "P4 of 19"
 export function resultLine(r) {
