@@ -4,10 +4,12 @@
   "pageOrder": ["QUIT", "MAIN"],
   "current": "MAIN",
   "screens": ["friends", "overlays", "mydrive", "replay", "sound", "ac", "races", "review", "confirm"],
-  "phoneOnlyAbout": "Key exes with NO key on the deck, kept in keys.map only because the phone app (dash\\www\\phone\\app.js KEYS) still offers them. F2 (2026-12-03) shrank this to LOCK (the deck locks through its CONFIRM screen; the phone asks with a second press and runs the exe). D5: OFFICIAL is an add-on key now (screen official: it paints the race countdown), and a press runs this same exe through irdash (/api/do?c=key&a=official), so official stays here. Gone with the phone's keys: the black boxes (bb-f1 to bb-f11; F5 was the tyre box Peter had removed), pit-ws, seat-down and seat-up (the Friends screen sends its own seat commands), say-sorry, say-gg, mute, showcase, and vol-down, vol-up and spotter-tap (the phone's VOL and SPOTTER keys now send sndvol and sndmute like the deck's live keys).",
+  "phoneOnlyAbout": "Key exes with NO key on the deck, kept in keys.map only because the phone app (dash\\www\\phone\\app.js KEYS) still offers them. F2 (2026-12-03) shrank this to LOCK (the deck locks through its CONFIRM screen; the phone asks with a second press and runs the exe). D5: OFFICIAL is an add-on key now (screen official: it paints the race countdown), and a press runs this same exe through irdash (/api/do?c=key&a=official), so official stays here. W30-C part 2: pit-tires and pit-fr too (TIRES and FAST REPAIR are add-on live keys now, their press runs the exe through irdash). Gone with the phone's keys: the black boxes (bb-f1 to bb-f11; F5 was the tyre box Peter had removed), pit-ws, seat-down and seat-up (the Friends screen sends its own seat commands), say-sorry, say-gg, mute, showcase, and vol-down, vol-up and spotter-tap (the phone's VOL and SPOTTER keys now send sndvol and sndmute like the deck's live keys).",
   "phoneOnly": [
     { "exe": "lock", "args": "power lock" },
-    { "exe": "official", "args": "official" }
+    { "exe": "official", "args": "official" },
+    { "exe": "pit-tires", "args": "pittoggle tires" },
+    { "exe": "pit-fr", "args": "pittoggle fr" }
   ],
   "liveAbout": "D3 (2026-12-03): VOL -, VOL + and SPOTTER are add-on keys (plugin live) so they show their state: the game's level on both VOL keys, the spotter's level or OFF. A press goes to irdash /api/do (sndvol sim:-5 / sim:+5, sndmute spotter: the SOUND screen's own commands, which write the state the key reads). F2: the phone's VOL and SPOTTER keys send the same commands, so their old key exes left keys.map. D4 (2026-12-03): DRIVE stays a key exe (it must work while irdash restarts); the race countdown (N8) is on the OFFICIAL key's note line (D5; D4 had it on AI RACE, whose press opens the AI picker). REVIEW opens the add-on's REVIEW screen (screen review) and the top screen's REVIEW page. W15-B (2026-12-04): TALK is a live key too (what talk): it reads LISTENING with the seconds left in red, THINKING, KEY NEEDED on amber, from irdash /api/voice; a press is /api/do?c=talk&a=toggle as the talk key exe sent (irdeck's talk command stays for the CLI; no key runs it now).",
   "pages": {
@@ -31,8 +33,8 @@
       { "c": 7, "r": 1, "label": ["QUIT"], "glyph": "door", "role": "grey", "action": { "page": "previous" } },
 
       { "c": 0, "r": 2, "label": ["FUEL TO", "FINISH"], "glyph": "pump", "role": "white", "action": { "exe": "fuel-finish", "args": "chat say #autofuel" } },
-      { "c": 1, "r": 2, "label": ["TIRES"], "glyph": "tire", "role": "white", "action": { "exe": "pit-tires", "args": "pittoggle tires" } },
-      { "c": 2, "r": 2, "label": ["FAST", "REPAIR"], "glyph": "wrench", "role": "white", "action": { "exe": "pit-fr", "args": "pittoggle fr" } },
+      { "c": 1, "r": 2, "label": ["TIRES"], "glyph": "tire", "role": "white", "action": { "plugin": "live", "what": "tires" } },
+      { "c": 2, "r": 2, "label": ["FAST", "REPAIR"], "glyph": "wrench", "role": "white", "action": { "plugin": "live", "what": "repair" } },
       { "c": 7, "r": 2, "label": ["THANKS"], "glyph": "chat", "role": "white", "action": { "exe": "say-thanks", "args": "chat say Thanks!" } },
       { "c": 6, "r": 2, "label": ["CLEAR", "PIT"], "glyph": "clear", "role": "white", "action": { "exe": "pit-clear", "args": "pit clear" } },
       { "c": 4, "r": 2, "label": ["BEST LAP", "CAR"], "glyph": "watch", "role": "white", "action": { "exe": "best-lap-car", "args": "key --sim ctrl+c" } },

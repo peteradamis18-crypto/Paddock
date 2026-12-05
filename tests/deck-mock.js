@@ -70,7 +70,7 @@
       // W0-5: the add-on's one summary, made from the routes the test gave data for (what irdash's /deck/summary carries)
       const g = k => { const f = M.fx[k]; return f === undefined ? null : (typeof f === 'function' ? f() : f); };
       const sum = { seq: 1, showcase: g('/showcase') || { play: false, seq: 0, driving: false }, overlays: g('/overlays'), guest: g('/guest'), mydrive: g('/mydrive'), doctor: g('/doctor'),
-        replay: g('/replay'), races: g('/api/rec/races'), sound: g('/sound'), ac: g('/ac') };
+        replay: g('/replay'), races: g('/api/rec/races'), sound: g('/sound'), ac: g('/ac'), pit: g('/pit') };   // W30-C part 2: the pit part (null out of the car)
       return new Promise(res => later(M.cfg.getMs, () => res(new Response(JSON.stringify(sum), { headers: { 'Content-Type': 'application/json' } }))));
     }
     if (M.cfg.fakeFetch) {
