@@ -98,12 +98,13 @@ function Min-Px([string]$t, [double]$min, [string]$rel) {
 }
 # card R8 (findings-pass-3 item 4, the lead's decision): the standings' last-stop mark PIT 14 is 20 px, 600, --ink-3, a quiet note in the
 # chip's slot (not a reading text). The ONE exception on a seat page, named by its rule; any other size there is still checked.
-$seatExempt = @{ 'dash/www/v2/race.css' = '(?m)^\.row \.ch\.stop \{ font-size: 20px; \}' }
+# W28-A (findings-pass-24 item 9): and the relative's AHEAD / BEHIND label (20 px grey, in the CATCH slot), named the same way
+$seatExempt = @{ 'dash/www/v2/race.css' = '(?m)^(\.row \.ch\.stop|\.rr \.cx\.lbl) \{ font-size: 20px;' }
 foreach ($rel in $seat) {
   $t = Strip-Comments (Read-Rel $rel) ([IO.Path]::GetExtension($rel).ToLower())
   if ($seatExempt.ContainsKey($rel)) {
     $n = [regex]::Matches($t, $seatExempt[$rel]).Count
-    if ($n -eq 1) { Ok "$rel : the one named 20 px exception is there (.row .ch.stop, the last-stop mark, card R8)" } else { Bad "$rel : the 20 px last-stop rule (.row .ch.stop { font-size: 20px; }) is missing or doubled ($n)" }
+    if ($n -eq 2) { Ok "$rel : the two named 20 px exceptions are there (.row .ch.stop, the last-stop mark, card R8; .rr .cx.lbl, AHEAD / BEHIND, W28-A)" } else { Bad "$rel : the 20 px rules (.row .ch.stop and .rr .cx.lbl) are missing or doubled ($n)" }
     $t = [regex]::Replace($t, $seatExempt[$rel], '')
   }
   $b = @(Min-Px $t 24 $rel)

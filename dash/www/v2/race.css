@@ -94,19 +94,22 @@ body { background: var(--bg); }
 /* under caution the strip's lap counter says so in amber */
 .race.caution .a-lap .word { color: var(--amber); }
 .race.caution .strip { box-shadow: inset 0 0 0 2px var(--amber); }
-/* a new flag: the strip takes the flag's colour for 2 s (the light box and the edge glow carry it after that) */
-.strip.flash, .strip.flash * { color: var(--gold-ink) !important; }
-.strip.f-yellow, .strip.f-orange { background: var(--amber); }
-.strip.f-green { background: var(--gain); }
-.strip.f-blue { background: var(--cyan); }
-.strip.f-red { background: var(--loss); }
-.strip.f-white, .strip.f-checkered { background: var(--ink); }
-.strip.f-black, .strip.f-warning { background: var(--bg); box-shadow: inset 0 0 0 2px var(--ink); }
-.strip.f-black *, .strip.f-warning * { color: var(--ink) !important; }
+/* W28-A (findings-pass-24 item 1): the flag is a chip in its own fixed slot (200 x 64 px, always reserved, right after the lap counter), in the
+   flag's colour, for as long as the light box shows the flag (the strip itself no longer flashes); it takes the lap counter's height like the
+   penalty chip, so nothing in the strip moves when it comes and goes */
+.a-flag { align-self: center; margin-top: -20px; box-sizing: border-box; flex: none; width: 200px; height: 64px; line-height: 64px; border-radius: 6px; text-align: center;
+  font-size: 40px; font-weight: 700; letter-spacing: .04em; color: var(--chip-ink); visibility: hidden; }
+.a-flag.on { visibility: visible; }
+.a-flag.f-yellow { background: var(--amber); }
+.a-flag.f-blue { background: var(--cyan); }
+.a-flag.f-red { background: var(--loss); }
+.a-flag.f-white { background: var(--ink); }
+.a-flag.f-black { background: var(--bg); color: var(--ink); box-shadow: inset 0 0 0 2px var(--ink); }
+.a-flag.f-grid { background: var(--raise); color: var(--ink-2); }
 
 /* ---------- B: the relative, seven rows of 44 px, the first lined up with the standings' header ---------- */
 .rel { left: 24px; top: 136px; width: 912px; height: 312px; padding: 0; }
-.rr { display: grid; grid-template-columns: 76px 88px minmax(0, 1fr) auto 76px 150px 150px; column-gap: 8px; align-items: baseline; align-content: center; height: 44px;
+.rr { display: grid; grid-template-columns: 76px 88px minmax(0, 1fr) auto 76px 150px 190px; column-gap: 8px; align-items: baseline; align-content: center; height: 44px;
   padding: 0 20px 0 12px; font-size: 28px; white-space: nowrap; color: var(--ink); }
 .rr + .rr { border-top: 1px solid var(--rule); }
 .rr .p { font-size: var(--t-read); font-weight: 600; text-align: right; color: var(--ink); }
@@ -135,6 +138,11 @@ body { background: var(--bg); }
 .rr .cx .k { font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); }
 .rr .cx.gain, .rr .cx.gain .k { color: var(--gain); }
 .rr .cx.loss, .rr .cx.loss .k { color: var(--loss); }
+/* W28-A (findings-pass-24 items 3 and 4): the gap to the car right ahead and right behind is the number he needs most in a race: 44 px (the
+   column is 190 px wide for it; line-height 1 keeps the row 44 px); with no CATCH mark the cx slot says AHEAD or BEHIND, 20 px grey (the second
+   named text under 24 px, tests\design-lint-test.ps1) */
+.rr .gp.nb { font-size: 44px; line-height: 1; }
+.rr .cx.lbl { font-size: 20px; font-weight: 600; letter-spacing: var(--track); color: var(--ink-3); }
 /* in the pit lane: the same colours at half strength (its chip stays full) */
 .rr.inpit > :not(.ch) { opacity: .5; }
 
@@ -152,6 +160,16 @@ body { background: var(--bg); }
 /* no delta (pit road, caution, lap 1): a quiet grey dash, no label (critique-race 4) */
 .d-delta.none b { color: var(--ink-4); font-size: var(--t-title); }
 .d-delta.none label { visibility: hidden; }
+/* W28-A (findings-pass-24 item 2): no delta in a race: the hero is the interval to the car ahead (AHEAD, 80 px) with the car behind on the second
+   line (BEHIND, 36 px); the zone is not dimmed under caution then, there is something to read; the top row is 20 px taller for the second line */
+.d-delta.iv { flex-wrap: wrap; align-items: baseline; column-gap: 16px; row-gap: 0; }
+.d-delta.iv b { font-size: 80px; color: var(--ink); }
+.d-2 { display: flex; flex-basis: 100%; align-items: baseline; gap: 16px; }
+.d-2[hidden] { display: none; }
+.d-delta .d-2 b { font-size: var(--t-read); line-height: 1.1; color: var(--ink); }
+.race .d-2 label { display: inline; }
+.split.iv .d-top { height: 120px; }
+.race.caution .split.iv { opacity: 1; }
 .race .d-delta label { display: inline; }
 .d-times { margin-left: auto; display: flex; flex-direction: column; gap: 4px; }
 .d-t { display: flex; align-items: baseline; justify-content: flex-end; gap: 16px; }
@@ -268,7 +286,7 @@ body { background: var(--bg); }
 /* ---------- the feed stopped: the screen stays, greyed ---------- */
 .race.stale .zone, .race.stale .zone * { color: var(--ink-3) !important; }
 .race.stale .row.me, .race.stale .rr.me { background: transparent; box-shadow: inset 4px 0 0 var(--ink-4); }
-.race.stale .pl, .race.stale .ch, .race.stale .d-bar i { background: var(--raise) !important; }
+.race.stale .pl, .race.stale .ch, .race.stale .a-flag, .race.stale .d-bar i { background: var(--raise) !important; }
 .race.stale .c-map { opacity: .35; }
 .race.stale .a-stale, .race.stale .a-stale * { color: var(--amber) !important; }
 

@@ -269,6 +269,11 @@ $specs = [ordered]@{
                           extra = @{ phase = 'finished'; toGo = 0 }; raw = 0x1; lapNum = 53; gridRows = $true }
   'race-black'       = @{ sess = 'session-single'; mode = 'race'; lead = @{ '4083' = 30.62 }; mePos = 4; spread = 2; lapped = @{ 18 = -0.512; 19 = 0.873 }; lastIsBest = $false; delta = 0.276; grid = 7; seed = 11; base = 'race-green'
                           extra = @{ phase = 'green'; pen = 'black'; penFrom = 'car' }; raw = 0x10000 }
+  # W28-A (findings-pass-24 items 1 and 2): a local yellow (yellow 0x8 + waving 0x100) and a blue flag (0x20) on the green race
+  'race-yellow-local' = @{ sess = 'session-single'; mode = 'race'; lead = @{ '4083' = 30.62 }; mePos = 4; spread = 2; lapped = @{ 18 = -0.512; 19 = 0.873 }; lastIsBest = $false; delta = 0.276; grid = 7; seed = 11; base = 'race-green'
+                          extra = @{ phase = 'green' }; raw = 0x108 }
+  'race-blue'        = @{ sess = 'session-single'; mode = 'race'; lead = @{ '4083' = 30.62 }; mePos = 4; spread = 2; lapped = @{ 18 = -0.512; 19 = 0.873 }; lastIsBest = $false; delta = 0.276; grid = 7; seed = 11; base = 'race-green'
+                          extra = @{ phase = 'green' }; raw = 0x20 }
   'race-three'       = @{ sess = 'session-three'; mode = 'race'; lead = @{ '4083' = 12.34 }; mePos = 2; lastIsBest = $false; delta = -0.124; grid = 3; seed = 113; base = 'race-green'
                           extra = @{ phase = 'green' } }
   'race-sixty'       = @{ sess = 'session-multi4'; mode = 'race'; lead = @{ '4074' = 33.91; '2523' = 32.62; '4083' = 31.24; '4088' = 29.83 }; mePos = 8; lastIsBest = $false; pb = 0.164; delta = 0.211; grid = 11; seed = 127; base = 'race-green'
