@@ -72,12 +72,18 @@ namespace IRDash
             Set(false, false, false, false, Mark(0.5, "START"));
             Check("a START mark closes the test hook", RigState.RealBusyWhy() == "a START key was pressed in the last 10 minutes");
 
-            Console.WriteLine("2. a free answer is never stale; a busy one is at most 2 s old");
+            Console.WriteLine("2. a free answer is fresh (the START mark within 250 ms, the sim within 1 s); a busy one is at most 2 s old");
             Set(false, false, false, false, null);
             simUp = true;                                    // the sim starts between two probes
             Check("within 250 ms of the last look the cached answer stands", !RigState.SimRunning);
             Tick(0.3);
-            Check("after that, a 'not running' answer looks again first", RigState.SimRunning);
+            Check("W21-A: 0.3 s later the sim is not looked for yet (at most once a second; it was 4 times)", !RigState.SimRunning);
+            File.WriteAllText(RigState.MarkFile, Mark(0, "START"));
+            Tick(0.3);
+            Check("W21-A: but a START press shows at once (the mark is read on every free look, 250 ms apart)", RigState.StartPressed);
+            File.Delete(RigState.MarkFile);
+            Tick(0.5);
+            Check("a second after the last sim look, a 'not running' answer looks again first", RigState.SimRunning);
             simUp = false; Tick(0.3);
             Check("a 'running' answer is not looked at again on every call (that is the prober's job)", RigState.SimRunning);
             RigState.Probe();
@@ -127,6 +133,19 @@ namespace IRDash
             Check("the rule: the sim went 59 s ago -> yes; 60 s ago -> no", RigState.ClosedWithin(t0.AddSeconds(59), false, DateTime.MinValue, false, t0, 60) && !RigState.ClosedWithin(t0.AddSeconds(60), false, DateTime.MinValue, false, t0, 60));
             Check("the rule: never connected and never a sim (irdash just started) -> not closed", !RigState.ClosedWithin(t0, false, DateTime.MinValue, false, DateTime.MinValue, 60));
             Check("the rule: a session that came ON 5 s ago is not a close", !RigState.ClosedWithin(t0.AddSeconds(5), true, t0, true, t0, 60));
+
+            Console.WriteLine("6. W21-A: a pretend minute of free answers asked 20 times a second, the real kernel list (read only)");
+            Set(false, false, false, false, null);
+            RigState.SimProbe = null;                        // the real look: SimWatch's kept pass of the kernel's process list
+            int looks0 = RigState.SimLooks; long scans0 = Proc.Scans, passes0 = SimWatch.Passes, ticks0 = RigState.ProbeTicks;
+            bool anyBusy = false;
+            for (int i = 0; i < 1200; i++) { Tick(0.05); if (RigState.Busy || RigState.SimRunning || RigState.StartPressed) anyBusy = true; }
+            int looks = RigState.SimLooks - looks0; long passes = SimWatch.Passes - passes0;
+            double ms = (RigState.ProbeTicks - ticks0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+            Console.WriteLine("  info 1200 asks: " + looks + " sim looks, " + passes + " kernel passes, " + ms.ToString("0.0") + " ms in the probe (the sim " + (anyBusy ? "IS" : "is not") + " running here)");
+            Check("at most 61 sim looks in the minute (was up to 240 from the free answers alone)", looks >= 55 && looks <= 61);
+            Check("no GetProcessesByName from RigState (Proc.Scans unchanged), and no more kernel passes than looks", Proc.Scans == scans0 && passes <= looks);
+            RigState.SimProbe = delegate { return simUp; };
 
             Console.WriteLine(pass + " passed, " + fail + " failed.");
             return fail == 0 ? 0 : 1;

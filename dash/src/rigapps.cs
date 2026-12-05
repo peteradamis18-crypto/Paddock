@@ -25,8 +25,36 @@ namespace IRDash
 
         // seams for tests/rig-apps-test.ps1 (a stub never starts or stops a real app): is it running (maxAge 0 = look now), is it installed,
         // and where SimHub keeps its device settings
-        public static Func<string, double, bool> Running = delegate (string proc, double maxAge)
-        { return maxAge <= 0 ? Proc.Running(proc) : Proc.RunningCached(proc, maxAge); };
+        public static Func<string, double, bool> Running = UpCached;
+
+        // W21-A: every app the screens list (these three, CrewChief, the overlays, the deck, iRacing's UI) is looked for in ONE pass
+        // of the kernel's list (SimWatch), at most every EverySec, never with GetProcessesByName (a .NET object per program, about
+        // 4 ms a name). A fault (an app gone) shows within 10 s. maxAge 0 (the Doctor's own check, its fix) looks now.
+        public const double EverySec = 10;
+        public static readonly string[] Watched = { "SimHubWPF", "sc-tuner", "bk-connect", "CrewChiefV4", "irdashies", "StreamDeck", "iRacingUI" };
+        public static Func<string[], int, bool[]> ProcLook = SimWatch.Each;      // names, max age of a kept pass in ms -> up per name (tests: a pretend list)
+        public static Func<DateTime> Clock;                                      // tests: a pretend clock
+        public static int Checks;                                                // list looks made (at most 6 a minute)
+        static bool[] seen; static DateTime seenAt = DateTime.MinValue;
+        static readonly object seenGate = new object();
+        static DateTime Now { get { return Clock != null ? Clock() : DateTime.UtcNow; } }
+
+        public static bool UpCached(string proc, double maxAge)
+        {
+            int i = Array.FindIndex(Watched, delegate (string w) { return string.Equals(w, proc, StringComparison.OrdinalIgnoreCase); });
+            if (i < 0 || maxAge <= 0) { bool[] one = ProcLook(new[] { proc }, 0); return one.Length > 0 && one[0]; }
+            lock (seenGate)
+            {
+                DateTime now = Now;
+                if (seen == null || (now - seenAt).TotalSeconds >= maxAge || now < seenAt)
+                {
+                    seen = ProcLook(Watched, 1000);      // a pass the sim look made in the last second answers too
+                    seenAt = now; Checks++;
+                }
+                return seen[i];
+            }
+        }
+        public static void Forget() { lock (seenGate) seen = null; }
         public static Func<string, bool> Installed = File.Exists;
         public static string SimHubDevices = @"C:\Program Files (x86)\SimHub\PluginsData\Common\Devices";
 
@@ -47,6 +75,7 @@ namespace IRDash
             Log.W("rig apps: starting " + a.Proc + " (Rig Doctor)");
             Launch(a.Exe, a.Args);
             for (int i = 0; i < waitSec * 4 && !Running(a.Proc, 0); i++) System.Threading.Thread.Sleep(250);
+            Forget();      // the screens show it up at their next look, not 10 s later
             return Running(a.Proc, 0) ? "started " + a.Proc : null;
         }
 
@@ -124,7 +153,7 @@ namespace IRDash
         {
             foreach (App a in List)
             {
-                Look l = Of(a, 5);
+                Look l = Of(a, EverySec);
                 if (!l.Installed) continue;
                 if (sb[sb.Length - 1] == '}') sb.Append(',');
                 sb.Append("{\"id\":").Append(Json_.S(a.Id)).Append(",\"name\":").Append(Json_.S(a.Name)).Append(",\"state\":").Append(Json_.S(l.State))

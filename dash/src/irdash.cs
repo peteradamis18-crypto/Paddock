@@ -884,7 +884,9 @@ namespace IRDash
             StateBuilder.PerfVersion = delegate () { return PerfStore.Version + PerfChanges.Version; };
             // the deck's own parts: made only when /deck/summary is asked (every 5 s while the deck is on MAIN)
             StateBuilder.AddDeck("replay", 1000, Replay.Json);
-            StateBuilder.AddDeck("races", 10000, Library.DeckJson);     // W1-1: the library's 40 newest (min, saved, freeGb kept for the old deck screen)
+            // W1-1: the library's 40 newest (min, saved, freeGb kept for the old deck screen). W21-A: made again when the races or review stamp
+            // moves (every library change bumps it), at the latest every 30 s (the free space); it was every 10 s, about 20 ms a make
+            StateBuilder.AddDeck("races", 30000, StateBuilder.RacesStamp, Library.DeckJson);
             StateBuilder.AddDeck("sound", 2000, delegate () { return Sound.Json(false); });
             // W5-1: the RIG page reads the AC from the push too (2 s, as the deck; 10 s in the car), and its two switches
             StateBuilder.Add("ac", 2000, 10000, delegate () { return AcAuto.Json(false); });
@@ -1866,8 +1868,8 @@ namespace IRDash
         }
 
         // Health for the dashboard's status strip.
-        // /health is polled by the pages: a held handle or a 5 s old answer, never a scan per request (W0-3)
-        static bool Cached(string name) { return Proc.RunningCached(name, 5); }
+        // /health is polled by the pages: never a scan per request (W0-3). W21-A: one pass of the kernel list for every app, at most every 10 s (rigapps.cs)
+        static bool Cached(string name) { return RigApps.UpCached(name, RigApps.EverySec); }
 
         public static string Json(bool sdConnected)
         {

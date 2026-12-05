@@ -39,7 +39,12 @@ try {
   Check '/rig/state is served, read-only, to any caller' ($src.irdash -match 'path == "/rig/state"\) \{ Send\(s, 200, "application/json", Encoding\.UTF8\.GetBytes\(RigState\.Json\(\)\), "Access-Control-Allow-Origin: \*\\r\\n"\)')
   $rs = [IO.File]::ReadAllText((Join-Path $root 'dash\src\rigstate.cs'))
   # W18-A: no held handle any more: every probe reads the kernel's process list by name (SimWatch, about 1 ms), so a reused process id cannot keep SimRunning true
-  Check 'the sim is looked for by name in the kernel''s process list on every probe (SimWatch.AnyRunning), so a reused process id cannot keep SimRunning true' ($rs -match 'return SimWatch\.AnyRunning\(simNames\);' -and $rs -match 'static readonly string\[\] simNames = \{ SimProcess \};' -and $rs -notmatch 'HasExited')
+  Check 'the sim is looked for by name in the kernel''s process list on every probe (SimWatch.AnyRunning), so a reused process id cannot keep SimRunning true' ($rs -match 'return SimWatch\.AnyRunning\(simNames, SimReuseMs\);' -and $rs -match 'static readonly string\[\] simNames = \{ SimProcess \};' -and $rs -notmatch 'HasExited')
+  # W21-A: the rig probe and the rig apps never use the .NET process scan (GetProcessesByName, about 4 ms a name); one kernel pass answers every name
+  $ra = [IO.File]::ReadAllText((Join-Path $root 'dash\src\rigapps.cs'))
+  $rsCode = [regex]::Replace($rs, '(?m)//.*$', ''); $raCode = [regex]::Replace($ra, '(?m)//.*$', '')
+  Check 'W21-A: rigstate.cs and rigapps.cs never call GetProcessesByName, Proc.ByName, Proc.Running or Proc.Held' ($rsCode -notmatch 'GetProcessesByName|Proc\.ByName|Proc\.Running|Proc\.Held' -and $raCode -notmatch 'GetProcessesByName|Proc\.ByName|Proc\.Running|Proc\.Held' -and $raCode -match 'ProcLook = SimWatch\.Each;')
+  Check 'W21-A: a free sim answer looks again at most once a second (FreeSimMs = 1000), the START mark on every free look' ($rs -match 'public const int FreeSimMs = 1000;' -and $rs -match 'if \(\(now - lastSimLook\)\.TotalMilliseconds >= FreeSimMs\) Probe\(\); else ProbeMark\(\);')
   # O1: no Rig Doctor alarm in the minute after the sim closes (2026-12-02 20:11:21 "the process (51652) has exited")
   $doc = Get-Content -Raw (Join-Path $root 'dash\src\doctor.cs'); $tk = $doc.Substring($doc.IndexOf('public static void Tick()'), 2500)
   Check 'O1: the Doctor''s own looks (Tick: first checks, the 30-minute one, the missing-app one) wait out RigState.JustClosed, right after the session test' ($tk -match 'if \(RigState\.SessionOn\) return;[^\n]*\n\s+if \(RigState\.JustClosed\) return;' -and $tk.IndexOf('RigState.JustClosed') -lt $tk.IndexOf('Run(false)'))

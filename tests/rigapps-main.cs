@@ -133,6 +133,35 @@ namespace IRDash
                 Ok("the real file is read: the saved DF-8 profile is known (ok or other, not unknown)", st == "ok" || st == "other", st);
             }
             else Console.WriteLine("  info SimHub's device folder is not on this PC: nothing to read");
+            Console.WriteLine("7. W21-A: the app checks over a pretend minute (the health part asks every 4 s)");
+            RigApps.SimHubDevices = Path.Combine(fixDir, "flags-only");
+            Rig("up", "up", "up");
+            DateTime clock = new DateTime(2026, 12, 4, 23, 30, 0, DateTimeKind.Utc);
+            RigApps.Clock = delegate { return clock; };
+            RigApps.Running = RigApps.UpCached;
+            int lists = 0;
+            RigApps.ProcLook = delegate (string[] names, int age) { lists++; bool[] r = new bool[names.Length]; for (int i = 0; i < names.Length; i++) r[i] = up.Contains(names[i]); return r; };
+            RigApps.Forget();
+            int checks0 = RigApps.Checks; int goneAt = -1;
+            for (int s = 0; s < 60; s += 4)
+            {
+                if (s == 20) up.Remove("bk-connect");                  // HaptiConnect dies at 20 s
+                if (goneAt < 0 && G(Apps(Health())["bk"], "state") == "off") goneAt = s;
+                clock = clock.AddSeconds(4);
+            }
+            int checks = RigApps.Checks - checks0;
+            Console.WriteLine("  info 15 health asks in a minute: " + checks + " app checks, " + lists + " list looks; HaptiConnect gone at 20 s shown at " + goneAt + " s");
+            Ok("at most 6 app checks a minute, each ONE list look for every app (" + checks + " checks, " + lists + " looks)", checks >= 1 && checks <= 6 && lists == checks, null);
+            Ok("an app that dies shows within 10 s (died at 20 s, shown at " + goneAt + " s)", goneAt >= 20 && goneAt <= 30, null);
+            Ok("CrewChief, the overlays, the deck and iRacing's UI are in the same one look", Array.IndexOf(RigApps.Watched, "CrewChiefV4") >= 0 && Array.IndexOf(RigApps.Watched, "irdashies") >= 0 && Array.IndexOf(RigApps.Watched, "StreamDeck") >= 0 && Array.IndexOf(RigApps.Watched, "iRacingUI") >= 0, null);
+            // the real kernel list (read only): the same minute makes no .NET process scan
+            RigApps.ProcLook = SimWatch.Each; RigApps.Forget();
+            long scans0 = Proc.Scans, passes0 = SimWatch.Passes; checks0 = RigApps.Checks;
+            for (int s = 0; s < 60; s += 4) { Health(); RigApps.UpCached("CrewChiefV4", RigApps.EverySec); clock = clock.AddSeconds(4); }
+            Console.WriteLine("  info the real list: " + (RigApps.Checks - checks0) + " app checks, " + (SimWatch.Passes - passes0) + " kernel passes, " + (Proc.Scans - scans0) + " .NET scans");
+            Ok("with the real list: no GetProcessesByName (Proc.Scans unchanged) and at most 6 kernel passes", Proc.Scans == scans0 && SimWatch.Passes - passes0 <= 6 && RigApps.Checks - checks0 <= 6, null);
+            RigApps.Clock = null;
+
             Log.Flush(2000);
             Console.WriteLine(pass + " passed, " + fail + " failed.");
             return fail;

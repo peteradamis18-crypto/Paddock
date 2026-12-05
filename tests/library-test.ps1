@@ -52,7 +52,7 @@ try {
   $rs = Get-Content (Join-Path $root 'dash\src\rigstate.cs') -Raw
   $va = Get-Content (Join-Path $root 'dash\src\vault.cs') -Raw
   $rc = Get-Content (Join-Path $root 'dash\src\recorder.cs') -Raw
-  ok '8. /deck/summary''s races part comes from Library.DeckJson' ($ir.Contains('StateBuilder.AddDeck("races", 10000, Library.DeckJson);') -and -not $ir.Contains('AddDeck("races", 10000, Recorder.RacesJson)'))
+  ok '8. /deck/summary''s races part comes from Library.DeckJson' ($ir.Contains('StateBuilder.AddDeck("races", 30000, StateBuilder.RacesStamp, Library.DeckJson);') -and -not $ir.Contains('AddDeck("races", 10000, Recorder.RacesJson)'))
   ok '8. GET /api/library and /api/library/thumb are routed' ($ir.Contains('path == "/api/library")') -and $ir.Contains('path == "/api/library/thumb"') -and $ir.Contains('"Cache-Control: max-age=86400'))
   ok '8. /api/do sends the library commands to Library.Do after the session guard' ($ir -match '(?s)Gate\.GuardDo\(dc, da\).*if \(Library\.Handles\(dc\)\)')
   ok '8. Library.Start runs at start-up after the recorder' ($ir -match '(?s)Recorder\.Init\(RootDir\); Recorder\.Start\(\);.*Library\.Start\(\);')

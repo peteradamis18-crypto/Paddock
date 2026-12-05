@@ -36,6 +36,8 @@ namespace IRDash
 
         // is a session on? (Program sets it to RigState.SessionOn; null = never). Never asked from inside RigState's own probe.
         public static Func<bool> InSession;
+        // W21-A: is a program of this name in the kernel's list? (SimWatch's shared pass; a test sets a pretend one; null = always scan)
+        public static Func<string, bool> Look = delegate (string name) { return SimWatch.AnyRunning(new[] { name }, 1000); };
         static bool Session() { try { return InSession != null && InSession(); } catch { return false; } }
 
         public static long Scans { get { return Interlocked.Read(ref scans); } }
@@ -136,6 +138,13 @@ namespace IRDash
             KeyValuePair<DateTime, bool> l; bool have;
             lock (gate) have = last.TryGetValue(name, out l);
             if (have && (Session() || (Now() - l.Key).TotalSeconds < seconds)) return l.Value;
+            // W21-A: a program that is not there costs no .NET scan: the shared kernel list (SimWatch, a pass at most a second old)
+            // says so; only one that is there is fetched by name, once, for its held handle
+            if (Look != null)
+            {
+                bool there; try { there = Look(name); } catch { there = true; }
+                if (!there) { lock (gate) last[name] = new KeyValuePair<DateTime, bool>(Now(), false); return false; }
+            }
             return Held(name) != null;
         }
 
@@ -188,38 +197,62 @@ namespace IRDash
         [DllImport("ntdll.dll")] static extern int NtQuerySystemInformation(int cls, IntPtr buf, int len, out int need);
         static readonly object bufGate = new object();
         static IntPtr buf = IntPtr.Zero; static int bufSize = 1024 * 1024;     // about 1.1 MB on the rig (490 programs); grows if needed
+        // W21-A: the kept list is one snapshot every asker shares: RigState (the sim), the rig apps (every 10 s) and Proc.RunningCached
+        // read their names out of the same pass while it is young enough (a pass is about 2 ms, reading names out of it far less)
+        static long passAt; static bool passOk;
+        public static long Passes;                           // kernel passes made (the tests count them)
 
         // true when a program with one of these names (as Process.ProcessName has it, no ".exe") is running; "" names are skipped
-        public static bool AnyRunning(string[] names)
+        public static bool AnyRunning(string[] names) { return AnyRunning(names, 0); }
+        // maxAgeMs: a pass younger than this answers (0 = a new pass now)
+        public static bool AnyRunning(string[] names, int maxAgeMs)
         {
-            List<string> want = new List<string>();
-            foreach (string n in names) if (!string.IsNullOrEmpty(n)) { want.Add(n + ".exe"); want.Add(n); }
-            if (want.Count == 0) return false;
+            foreach (bool b in Each(names, maxAgeMs)) if (b) return true;
+            return false;
+        }
+
+        // one answer per name, all from ONE pass over the kernel's list
+        public static bool[] Each(string[] names, int maxAgeMs)
+        {
+            bool[] up = new bool[names.Length];
+            List<string> want = new List<string>(); List<int> of = new List<int>();
+            for (int i = 0; i < names.Length; i++) if (!string.IsNullOrEmpty(names[i])) { want.Add(names[i] + ".exe"); of.Add(i); want.Add(names[i]); of.Add(i); }
+            if (want.Count == 0) return up;
             lock (bufGate)
             {
-                int st = 0;
-                for (int tries = 0; tries < 4; tries++)
+                long age = (Stopwatch.GetTimestamp() - passAt) * 1000 / Stopwatch.Frequency;
+                if (!passOk || maxAgeMs <= 0 || age >= maxAgeMs)
                 {
-                    if (buf == IntPtr.Zero) buf = Marshal.AllocHGlobal(bufSize);
-                    int need; st = NtQuerySystemInformation(5, buf, bufSize, out need);       // SystemProcessInformation
-                    if (st != unchecked((int)0xC0000004)) break;                              // STATUS_INFO_LENGTH_MISMATCH: grow and ask again
-                    Marshal.FreeHGlobal(buf); buf = IntPtr.Zero; bufSize = Math.Max(need, bufSize) + 256 * 1024;
+                    passOk = false;
+                    int st = 0;
+                    for (int tries = 0; tries < 4; tries++)
+                    {
+                        if (buf == IntPtr.Zero) buf = Marshal.AllocHGlobal(bufSize);
+                        int need; st = NtQuerySystemInformation(5, buf, bufSize, out need);       // SystemProcessInformation
+                        if (st != unchecked((int)0xC0000004)) break;                              // STATUS_INFO_LENGTH_MISMATCH: grow and ask again
+                        Marshal.FreeHGlobal(buf); buf = IntPtr.Zero; bufSize = Math.Max(need, bufSize) + 256 * 1024;
+                    }
+                    Passes++;
+                    if (st != 0) { for (int i = 0; i < names.Length; i++) up[i] = Slow(new[] { names[i] }); return up; }
+                    passOk = true; passAt = Stopwatch.GetTimestamp();
                 }
-                if (st != 0) return Slow(names);
                 // each entry: NextEntryOffset at 0, the image name (UNICODE_STRING) at 0x38: its length in bytes, then its text pointer
+                // (the text sits inside the same buffer, so a kept pass can be read again)
                 int textAt = IntPtr.Size == 8 ? 0x40 : 0x3C;
-                long off = 0;
-                for (int guard = 0; guard < 100000; guard++)
+                long off = 0; int left = want.Count / 2;
+                for (int guard = 0; guard < 100000 && left > 0; guard++)
                 {
                     IntPtr e = new IntPtr(buf.ToInt64() + off);
                     int bytes = Marshal.ReadInt16(e, 0x38) & 0xFFFF;
                     IntPtr text = Marshal.ReadIntPtr(e, textAt);
-                    if (text != IntPtr.Zero) foreach (string w in want) if (bytes == w.Length * 2 && Same(text, w)) return true;
+                    if (text != IntPtr.Zero)
+                        for (int k = 0; k < want.Count; k++)
+                            if (!up[of[k]] && bytes == want[k].Length * 2 && Same(text, want[k])) { up[of[k]] = true; left--; break; }
                     int next = Marshal.ReadInt32(e, 0);
                     if (next <= 0) break;
                     off += next;
                 }
-                return false;
+                return up;
             }
         }
 
