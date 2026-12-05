@@ -74,7 +74,7 @@ ok 'build.ps1 compiles ibtfile.cs and lapstore.cs' ((Get-Content (Join-Path $roo
 $js = @{}; foreach ($n in 'races.js', 'home.js', 'review.js') { $js[$n] = [IO.File]::ReadAllText((Join-Path $root ('dash\www\app\pages\' + $n))) }   # W3-1: RACES, HOME and REVIEW are the shell's pages; D2 deleted v2 sessions.js, home.js and coach.js
 $sums = @(); foreach ($n in $js.Keys) { foreach ($m in [regex]::Matches($js[$n], '[^\r\n]*Math\.min\([^)]*\.time[^\r\n]*')) { $sums += "$n : $($m.Value.Trim())" } }
 ok 'no page computes a best lap itself (Math.min over lap times in the shell''s races/home/review.js)' ($sums.Count -eq 0) ($sums -join ' | ')
-ok 'races.js says BEST and the no-value mark when nothing counted (V2: a label, not a sentence)' ($js['races.js'].Contains("'<span class=""lbl"">Best</span><span class=""best none"">' + Fmt.none") -and $js['races.js'] -match 'if \(!\(r\.best > 0\)\)')
+ok 'races.js says BEST and the no-value mark when nothing counted (V2: a label, not a sentence)' ($js['races.js'].Contains("'<span class=""lbl"">Best</span><span class=""best none"">' + Fmt.none") -and $js['races.js'] -match 'if \(!s\) return')  # current rule, races.js lapHtml: no shown lap (Fmt.shownLap null and r.best not > 0) -> "if (!s) return" Best + Fmt.none
 
 "`n$($script:pass) ok, $($script:fail) FAIL"
 if ($script:fail -gt 0) { exit 1 }

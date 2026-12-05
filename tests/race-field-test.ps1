@@ -154,7 +154,8 @@ function Open-Wb($query) {
   Start-Sleep -Milliseconds 700
 }
 function Pages() { return @(Cdp-Obj 'WB.pages()' | ForEach-Object { $_ }) }
-function FmtLap([double]$t) { $m = [math]::Floor($t / 60); $s = $t - $m * 60; return ('{0}:{1}' -f $m, $s.ToString('00.000', [Globalization.CultureInfo]::InvariantCulture)) }
+# Fmt.time / Fmt.lap (app/lib/format.js line 14-18, 107-109): rounded once to whole thousandths, under a minute 42.408 (never 0:42.408), else 1:33.832
+function FmtLap([double]$t) { $ms = [long][math]::Round($t * 1000, [MidpointRounding]::AwayFromZero); if ($ms -lt 60000) { return ('{0}.{1:000}' -f [math]::Floor($ms / 1000), ($ms % 1000)) }; return ('{0}:{1:00}.{2:000}' -f [math]::Floor($ms / 60000), ([math]::Floor($ms / 1000) % 60), ($ms % 1000)) }
 function Plus([double]$t) { return '+' + $t.ToString('0.000', [Globalization.CultureInfo]::InvariantCulture) }
 
 $swAll = [Diagnostics.Stopwatch]::StartNew()
@@ -322,7 +323,7 @@ try {
     $wantAh = if ($tw.cpos -eq 1) { '–' } elseif ($tw.aheadLaps -gt 0) { "+$($tw.aheadLaps) LAP" + $(if ($tw.aheadLaps -gt 1) { 'S' } else { '' }) } else { Plus $tw.ahead }
     if ($ce[8] -ne $wantAh) { $bad += "ahead '$($ce[8])' want '$wantAh'" }
     if ($ce[9] -ne (FmtLap $tw.best)) { $bad += 'best' }
-    $wantPit = if ($tw.pits -gt 0) { "$($tw.pits) · $(([double]$tw.pitLane).ToString('0.0', [Globalization.CultureInfo]::InvariantCulture)) s" } else { '–' }
+       # workbench-race.js line 140: Fmt.time(pitLane) + " s"wantPit = if ($tw.pits -gt 0) { "$($tw.pits) · $(FmtLap $tw.pitLane) s" } else { '–' }
     if ($ce[10] -ne $wantPit) { $bad += "pits '$($ce[10])' want '$wantPit'" }
     if ($ce[11] -ne [string]$tw.inc) { $bad += 'incidents' }
     if ($bad.Count) { $badRows += "car $($r.i): $($bad -join ', ')" }
@@ -371,10 +372,11 @@ try {
   $pt = Cdp-Obj "WB.racePoint('trace', 7, 6)"; $ptA = Cdp-Obj "WB.racePoint('trace', 8, 6, 4)";   # the car ahead is a dotted line (2 on, 3 off): at 1 px the sample can fall in a gap, and where the gaps fall moved with the chart height (W4-5 triage)
  $ptG = Cdp-Obj "WB.racePoint('trace', 3, 5)"; $pp = Cdp-Obj "WB.racePoint('pos', 7, 6)"
   $gold = { param($p) $p.rgba[0] -gt 200 -and $p.rgba[1] -gt 150 -and $p.rgba[1] -lt 235 -and $p.rgba[2] -lt 110 -and $p.rgba[3] -gt 200 }
-  $white = { param($p) $p.rgba[0] -gt 170 -and $p.rgba[1] -gt 170 -and $p.rgba[2] -gt 170 -and $p.rgba[3] -gt 150 }
+  # the others he looks at are --ink-2 #B9B4AA = rgb(185,180,170) (app/design.css line 17), a warm bone, not pure white: 170 is its blue
+  $white = { param($p) $p.rgba[0] -ge 165 -and $p.rgba[1] -ge 165 -and $p.rgba[2] -ge 165 -and $p.rgba[3] -gt 150 }
   $grey = { param($p) $p.rgba[0] -ge 35 -and $p.rgba[0] -lt 120 -and [math]::Abs($p.rgba[0] - $p.rgba[2]) -lt 30 -and $p.rgba[3] -gt 100 }
   Check "Peter's line is gold at the end of lap 6 in the race trace (rgb $($pt.rgba[0..2] -join ','))" (& $gold $pt)
-  Check "the car ahead (#8) is cool white there, and another car is thin grey (rgb $($ptA.rgba[0..2] -join ',') / $($ptG.rgba[0..2] -join ','))" ((& $white $ptA) -and (& $grey $ptG))
+  Check "the car ahead (#8) is bone white (--ink-2) there, and another car is thin grey (rgb $($ptA.rgba[0..2] -join ',') / $($ptG.rgba[0..2] -join ','))" ((& $white $ptA) -and (& $grey $ptG))
   Check "Peter is gold in the positions chart too (rgb $($pp.rgba[0..2] -join ','))" (& $gold $pp)
   $trSeries = @($ep.summary.trace | Where-Object { $_.i -eq 7 })[0]; $ptY = Cdp-Obj "WB.racePoint('trace', 7, 3)"
   $g3 = $lines.geom; $expY = [double]$g3.t + [double]$trSeries.g[2] / [double]$g3.ymax * $g3.H      # the chart's own top (W4-5 made the pad 12 px, it was 10)

@@ -148,13 +148,14 @@ try {
     # 1000x (version 3): tests\tools\race-real-timeline.cs builds the race part irdash sent on 14 Nov, before the board, rel and sectors
     # (PLAN 3) existed. With those keys missing the page must show the dash in their place and keep everything else.
     Section '2. what the screen showed (version 3, fed the older race part: no board, rel or sectors)'
-    $fuelRx = '^FUEL( \d+\.\d (L|GAL))?( · \d+\.\d LAPS)?$|^PIT · \d+ (L|GAL)$'
+    # app/pages/race.js drawFuel (line 360-400): FUEL 22.5 [GAL] [LAPS 8.1 [/ 21] [NO STOP]] or [SAVE 0.12] or [PIT LAP 37 [+1 STOP]]; PIT · 24 L when a stop is due. Litres carry no unit, GAL only in imperial.
+    $fuelRx = '^FUEL( \d+\.\d)?( GAL)?( LAPS \d+\.\d( / \d+)?( NO STOP)?)?( SAVE \d+\.\d\d)?( PIT LAP \d+( \+\d+ STOP)?)?$|^PIT · \d+( L| GAL)$'
     $M = [string][char]0x2212; $dash = [string][char]0x2013
     $racing = @($looks.Keys | Where-Object { $_ -ne 'formation' -and $_ -ne 'flag' })
     $bad = @(); $badD = @(); $badF = @(); $badM = @(); $badO = @()
     foreach ($k in $racing) {
       $l = $looks[$k]
-      if (@($l.rows).Count -ne 1 -or $l.rows[0].nm -ne $dash -or $l.A -notmatch '^P\d+ of \d+ LAP \d+') { $bad += "$k ($(@($l.rows).Count) rows '$($l.rows[0].nm)', A '$($l.A)')" }
+      if (@($l.rows).Count -ne 1 -or $l.rows[0].nm -ne $dash -or $l.A -notmatch '^P\d+ /\d+ LAP \d+') { $bad += "$k ($(@($l.rows).Count) rows '$($l.rows[0].nm)', A '$($l.A)')" }
       if (-not $l.splitVis -or $l.split -notmatch "^([+$M]\d+\.\d{3}|0\.000|$dash)$") { $badD += "$k ('$($l.split)')" }
       if ($l.fuel -cnotmatch $fuelRx) { $badF += "$k ('$($l.fuel)')" }
       if (-not $l.map -or $l.map.status -ne 'ready' -or $l.map.cars -ne $l.map.inWorld) { $badM += "$k ($($l.map | ConvertTo-Json -Compress))" }
@@ -167,7 +168,7 @@ try {
     ok 'nothing outside 1920 x 1080' ($badO.Count -eq 0) ($badO -join '; ')
     $f = $looks['formation']
     ok "formation lap: the map is up before the green (map $($f.map.status))" ($f.map.status -eq 'ready')
-    ok "the map's outline came from one /trackmap fetch, nothing else was asked for ($(Cdp-Eval 'window.__req.join(" ")'))" ((Cdp-Eval 'window.__req.length === 1 && /^\/trackmap\?key=t127-roadatlanta-full&id=127$/.test(window.__req[0])') -eq $true)
+    ok "the map's outline came from one /trackmap fetch, nothing else was asked for ($(Cdp-Eval 'window.__req.join(" ")'))" ((Cdp-Eval 'window.__req.length === 1 && /^\/trackmap\?key=t127-roadatlanta-full&id=127(&name=Road%20Atlanta)?$/.test(window.__req[0])') -eq $true)
   }
 } catch {
   $script:fail++; "  FAIL  the test stopped: $($_.Exception.Message) ($($_.InvocationInfo.PositionMessage))"

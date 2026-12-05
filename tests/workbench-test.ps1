@@ -295,7 +295,7 @@ Section '1. copies of two old sessions (the vault''s own copies)'
   Check 'the deck auto-align action runs through the same command and changes measured offset' ($offsetChecks.action -and $offsetChecks.auto)
   $hdr = Cdp-Eval 'document.getElementById("vs").textContent'
   Check 'the header shows this lap 1:19.549, the reference 1:19.575 and the gap' ($hdr -like '*1:19.549*' -and $hdr -like '*1:19.575*' -and $hdr -like '*GAP*')
-  Check 'the Workbench header shows the conditions from the selected lap, including wind direction' ((Cdp-Eval 'document.getElementById("mode").textContent') -match 'Air.*°C.*Track.*°C.*Wind.*(m/s|mph).*°.*(Clear|cloudy|Overcast).*(Dry|wet|Soaked)')
+  Check 'the Workbench header shows the conditions from the selected lap, including wind direction' ((Cdp-Eval 'document.getElementById("mode").textContent') -match 'Air.*°[CF].*Track.*°[CF].*Wind.*(m/s|mph).*°.*(Clear|cloudy|Overcast).*(Dry|wet|Soaked)')
   Note ('conditions line: ' + (Cdp-Eval '(function(){var m=document.getElementById("mode"),n=document.getElementById("nav"),a=m.getBoundingClientRect(),b=n.getBoundingClientRect();return "scroll "+m.scrollWidth+" client "+m.clientWidth+" bottom "+a.bottom+" nav top "+b.top+" text: "+m.textContent})()'))
   Check 'the conditions line fits above the lap navigator without clipping or overlap' (Cdp-Eval '(function(){var m=document.getElementById("mode"),n=document.getElementById("nav"),a=m.getBoundingClientRect(),b=n.getBoundingClientRect();return m.scrollWidth<=m.clientWidth&&a.bottom<=b.top})()')
   $st = Cdp-Json 'WB.state'
@@ -828,11 +828,11 @@ Section '1. copies of two old sessions (the vault''s own copies)'
     if ($wbReady) {
       $null = Cdp-Eval 'window.__deckSeen="";var deckCmd=WB.cmd;WB.cmd=function(c,a){window.__deckSeen=c;return deckCmd(c,a)}'
       $deckPost = (Invoke-WebRequest -UseBasicParsing 'http://localhost:8199/api/do?c=wb-offset-auto' -TimeoutSec 5).Content
-      $wbPart = $null; for ($i = 0; $i -lt 20 -and -not ($wbPart -and $wbPart.seq -eq $seq0 + 1); $i++) { Start-Sleep -Milliseconds 250; $wbPart = ((Invoke-WebRequest -UseBasicParsing 'http://localhost:8199/state' -TimeoutSec 5).Content | ConvertFrom-Json).workbench }
-      Check 'wb-offset-auto arrives in the "workbench" state part as cmd offset-auto, seq +1' ($deckPost -eq 'ok' -and $wbPart.cmd -eq 'offset-auto' -and $wbPart.seq -eq $seq0 + 1)
+      $wbPart = $null; for ($i = 0; $i -lt 20 -and -not ($wbPart -and $wbPart.seq -gt $seq0 -and $wbPart.cmd -eq 'offset-auto'); $i++) { Start-Sleep -Milliseconds 250; $wbPart = ((Invoke-WebRequest -UseBasicParsing 'http://localhost:8199/state' -TimeoutSec 5).Content | ConvertFrom-Json).workbench }
+      Check 'wb-offset-auto arrives in the "workbench" state part as cmd offset-auto, a seq higher than before (a second press from a test or the real deck in the same second may add more than 1)' ($deckPost -eq 'ok' -and $wbPart.cmd -eq 'offset-auto' -and $wbPart.seq -gt $seq0)
       Start-Sleep -Milliseconds 800
       Check 'the bare workbench page runs nothing by itself (only review-more.js forwards the state part to WB.cmd)' ((Cdp-Eval 'window.__deckSeen') -eq '')
-    } else { Check 'wb-offset-auto arrives in the "workbench" state part as cmd offset-auto, seq +1' $false }
+    } else { Check 'wb-offset-auto arrives in the "workbench" state part as cmd offset-auto, a seq higher than before (a second press from a test or the real deck in the same second may add more than 1)' $false }
     Cdp-Close
     $rmJs = [IO.File]::ReadAllText((Join-Path $root 'dash\www\app\pages\review-more.js'))
     Check 'review-more.js follows the state part and calls WB.cmd (the deck path into the page)' ($rmJs -match "ctx\.data\.on\('state'" -and $rmJs -match 'WB\.cmd')

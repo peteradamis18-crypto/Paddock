@@ -4,7 +4,7 @@
 #   2. lap table (brakeM, entry, min, minM, exit, time) per corner, 3 laps, against the raw records
 #   3. deep dive brake start == lap table brake point (it once measured a light first tap / a late blip: "brake 12 m, peak 10 %" for a 100 % stop)
 #   4. the coach: every "Braking N m earlier" card is true on the raw laps (median over its losing laps)
-#   5. HOME 'This week' hours / laps == the sum over this week's telemetry files (on-track seconds, line crossings)
+#   5. HOME This week hours / laps == the sum over this week's telemetry files (on-track seconds, full laps by the lap store rule)
 #   powershell -ExecutionPolicy Bypass -File tests\data-truth-test.ps1
 . (Join-Path $PSScriptRoot 'guard.ps1')
 Assert-RigFree
@@ -87,14 +87,24 @@ $secs = 0; $laps = 0
 foreach ($r in $files) {
   $p = Join-Path $tel $r.file; if (-not (Test-Path $p)) { continue }
   $x = [RawIbt]::Open($p, @('IsOnTrack', 'LapDistPct', 'SessionTime', 'Lap'))
-  $on = $x.ch['IsOnTrack']; $pc = $x.ch['LapDistPct']; $cnt = 0
-  for ($i = 1; $i -lt $x.records; $i++) { if ($on[$i] -ne 0) { $secs++ ; if ($on[$i - 1] -ne 0 -and $pc[$i - 1] -gt 0.9 -and $pc[$i] -lt 0.1) { $cnt++ } } }
-  # W4-9: HOME counts COMPLETED laps; the first line crossing of a file only starts lap 1, so each file with a crossing is one fewer than its crossings (every file was exactly 1 apart)
-  $laps += [math]::Max(0, $cnt - 1)
+  $on = $x.ch['IsOnTrack']; $pc = $x.ch['LapDistPct']; $lp = $x.ch['Lap']; $cnt = 0; $cur = -1; $started = $false
+  for ($i = 1; $i -lt $x.records; $i++) {
+    if ($on[$i] -eq 0) { $cur = -1; $started = $false; continue }
+    $secs++
+    if ($on[$i - 1] -eq 0) { $cur = $lp[$i]; $started = $false; continue }      # got in part-way: not a full lap
+    if ($lp[$i] -ne $lp[$i - 1]) {
+      # HOME's laps are the lap store's (dash/src/lapstore.cs, W0-6; data.cs WeekJson sums r.Laps = FileLaps.Laps.Count): FULL laps only, both ends a
+      # clean line crossing (lap counter +1, distance wraps), lap 0 (out lap) never a lap, a lap broken by leaving the car or a jump not a lap.
+      # The old count (every crossing less one per file) was 6 too high this week (78 against 72): it also counted laps begun or ended by a reset.
+      if ($lp[$i] -eq $lp[$i - 1] + 1 -and $pc[$i - 1] -gt 0.9 -and $pc[$i] -lt 0.1) { if ($started -and $cur -ge 1) { $cnt++ }; $cur = $lp[$i]; $started = $true }
+      else { $cur = $lp[$i]; $started = $false }
+    }
+  }
+  $laps += $cnt
 }
 $secs = $secs / 60
 # the cache is rebuilt when a new file appears; allow one new file between the two reads
-Check "HOME week laps $($hm.week.laps) = completed laps (line crossings less the first of each file) in this week's files ($laps)" ([math]::Abs($hm.week.laps - $laps) -le 2)
+Check "HOME week laps $($hm.week.laps) = full laps by the lap store rule (both ends a clean crossing, lap 0 out) in this week's files ($laps)" ([math]::Abs($hm.week.laps - $laps) -le 2)
 Check "HOME week hours $($hm.week.hours) = on-track time in this week's files ($([math]::Round($secs / 3600, 2)))" ([math]::Abs($hm.week.hours - $secs / 3600) -le 0.1)
 Check "HOME week starts on the Monday ($($hm.week.from))" ($hm.week.from -eq $ws.ToString('ddd d MMM', [Globalization.CultureInfo]::InvariantCulture))
 ''

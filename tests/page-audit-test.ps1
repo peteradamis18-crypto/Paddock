@@ -71,10 +71,11 @@ try {
 
   # (section 2, the old Sessions page, went with D2: v2\sessions.html is deleted; RACES is the shell's page)
 
-  Section '3. Performance: 12-hour times, plain words, a chart with a line (the Vault page is gone, W4-5)'
+  Section '3. Performance: the one 24-hour clock, plain words, a chart with a line (the Vault page is gone, W4-5)'
   $r = Page "$base/v2/perf.html?embed=1" 8000 'document.body.innerText'
   Check 'Performance shows no DriverHands / SteeringWheel / settled / Ask Claude' (-not ($r.val -match 'DriverHands|SteeringWheel|settled|Ask Claude')) ''
-  Check 'Performance times are 12-hour' ($r.val -match 'Last session[\s\S]{0,60}\d{1,2}:\d{2}\s?(AM|PM)')
+  # C1 (app/lib/format.js line 33-36): ONE CLOCK, 24-hour in the PC's zone, as the shell header shows it; perf.js pfClock = Fmt.timeOfDay -> "09:28". The old 12-hour rule was retired with the New York zone.
+  Check 'Performance times are the one 24-hour clock (HH:MM, no AM/PM)' (($r.val -match 'Last session[\s\S]{0,60}\b\d{2}:\d{2}\b') -and -not ($r.val -match 'Last session[\s\S]{0,60}\d{1,2}:\d{2}\s?(AM|PM)'))
   $pf = Invoke-RestMethod "$base/perf"
   if ($pf.last) {
     $same = @($pf.sessions | Where-Object { $_.counts -and $_.key -eq $pf.last.key -and $_.car -eq $pf.last.car }).Count
