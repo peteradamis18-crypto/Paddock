@@ -373,7 +373,7 @@ const R = {
     const why = R.sessionOn() ? 'NOT WHILE DRIVING' : '';      // the Doctor refuses for the whole session (doctor.cs Run)
     // W31-A: irdash's answer to the FIX press (its own say: FIXING, CHECKING, NOT FIXED, WAITING · PC IN USE) beside the button for 6 s
     // (the CSS clock hides it on time: rig.js has no timer); R.fixId is the item the press was for (fix() below)
-    R.fixId = r.kind === 'fault' ? ({ deck: 'streamdeck', spotter: 'crewchief', flags: 'simhub' }[r.id] || r.id) : '';
+    R.fixId = r.kind === 'fault' ? ({ deck: 'streamdeck', spotter: 'crewchief', flags: 'simhub', overlays: 'overlays_running' }[r.id] || r.id) : '';
     const fs = R.$('.rg-ready .fixsay'), fa = R.answer.fix, fage = fa ? Date.now() - fa.at : 1e9;
     fs.hidden = !(fa && fage < 6000 && r.kind === 'fault'); fs.textContent = fs.hidden ? '' : fa.word;
     b.textContent = why || 'FIX';

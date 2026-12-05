@@ -668,6 +668,7 @@ window.__run = async () => {
   const ask = (id, t) => M.docAsk({ ask: t, items: [di(id, 'bad', '', { ask: t })] });
   ok('4. W31-A docAsk labels: OVERLAYS WON\'T START, DISK 12 GB LEFT, SPOTTER WON\'T START, FLAG LIGHTS WON\'T START, never "ask Claude"', ask('overlays_running', 'Overlays would not start: ask Claude') === "OVERLAYS WON'T START" &&
     ask('disk', 'Disk nearly full: 12 GB left') === 'DISK 12 GB LEFT' && ask('crewchief', 'Spotter would not start: ask Claude') === "SPOTTER WON'T START" && ask('simhub', 'Flag lights would not start: ask Claude') === "FLAG LIGHTS WON'T START" && !/claude/i.test(ask('bk', 'ButtKicker app would not start: ask Claude')), ask('bk', 'ButtKicker app would not start: ask Claude'));
+  ok('4. W33-B docAsk leaves a label alone (VAULT DISK 12 GB LEFT), still rewrites a sentence', ask('disk', 'VAULT DISK 12 GB LEFT') === 'VAULT DISK 12 GB LEFT' && ask('disk', 'Disk nearly full: 12 GB left') === 'DISK 12 GB LEFT', ask('disk', 'VAULT DISK 12 GB LEFT'));
   ok('4. W31-A docLabel: item.short wins; voice reads VOICE · KEY NEEDED; an unknown id is its id in caps', M.docLabel({ id: 'x', short: 'Own words' }) === 'OWN WORDS' && M.docLabel({ id: 'voice', detail: 'KEY NEEDED' }) === 'VOICE' + DOT + 'KEY NEEDED' && M.docLabel({ id: 'new_thing' }) === 'NEW THING');
   window.__unmount();
   const left = Object.keys(window.__ls).filter(k => k !== 'state').reduce((s, k) => s + window.__ls[k].length, 0);
@@ -699,6 +700,22 @@ $ir = [IO.File]::ReadAllText((Join-Path $root 'dash\src\irdash.cs'))
 $ov = [IO.File]::ReadAllText((Join-Path $root 'dash\src\overlays.cs'))
 $v2p = Join-Path $root 'dash\www\v2\home.js'; $v2 = if (Test-Path $v2p) { [IO.File]::ReadAllText($v2p) } else { '' }   # D2 deleted the old HOME
 Src 'home.js is a page module (export default with mount, unmount, onState)' ($js -match 'export default \{' -and $js -match 'mount\(el, ctx\)' -and $js -match 'unmount\(\)' -and $js -match 'onState\(state, changed\)')
+# W33-B: the ids HOME and RIG can send are the ids the Doctor registered (the fixture is the registered list; doctor.cs must still match it)
+$regFix = @([IO.File]::ReadAllLines((Join-Path $root 'tests\fixtures\doctor-fixes.lst')) | Where-Object { $_ })
+$dcs = [IO.File]::ReadAllText((Join-Path $root 'dash\src\doctor.cs'))
+$regNow = [regex]::Match($dcs, '(?s)static void RegFixesNow\(\)(.*?)\r?\n        \}').Groups[1].Value
+$regSrc = @([regex]::Matches($regNow, 'fixes\["(\w+)"\]') | ForEach-Object { $_.Groups[1].Value })
+Src 'W33-B: the fixture is the Doctor''s registered list (doctor.cs RegFixesNow)' (($regSrc -join ',') -eq ($regFix -join ','))
+$dfx = @([regex]::Matches([regex]::Match($js, "DOC_FIXABLE = \[([^\]]*)\]").Groups[1].Value, "'(\w+)'") | ForEach-Object { $_.Groups[1].Value })
+Src 'W33-B: DOC_FIXABLE is exactly the registered list' ((( $dfx | Sort-Object) -join ',') -eq (($regFix | Sort-Object) -join ','))
+$afx = @{}; [regex]::Matches([regex]::Match($js, "APP_FIX = \{([^}]*)\}").Groups[1].Value, "(\w+): '(\w+)'") | ForEach-Object { $afx[$_.Groups[1].Value] = $_.Groups[2].Value }
+$rj = [IO.File]::ReadAllText((Join-Path $app 'pages\rig.js'))
+$rigMap = @{}; [regex]::Matches([regex]::Match($rj, "R\.fixId = r\.kind === 'fault' \? \(\{([^}]*)\}").Groups[1].Value, "(\w+): '(\w+)'") | ForEach-Object { $rigMap[$_.Groups[1].Value] = $_.Groups[2].Value }
+$appRows = @('deck', 'cc', 'overlays', 'simhub', 'wheel', 'bk'); $rigRows = @('deck', 'spotter', 'overlays', 'flags', 'wheel', 'bk')
+$badH = @($appRows | Where-Object { $id = $(if ($afx.ContainsKey($_)) { $afx[$_] } else { $_ }); $regFix -notcontains $id })
+$badR = @($rigRows | Where-Object { $id = $(if ($rigMap.ContainsKey($_)) { $rigMap[$_] } else { $_ }); $regFix -notcontains $id })
+Src ('W33-B: every app row HOME can send maps to a registered fix id (bad: ' + ($badH -join ',') + ')') ($badH.Count -eq 0 -and $js.Contains('APP_FIX[offApp.id]'))
+Src ('W33-B: every row RIG can send maps to a registered fix id (bad: ' + ($badR -join ',') + ')') ($badR.Count -eq 0)
 Src 'home.js has no real-world block, no phone pairing, no New York clock, no statistics tiles' ($js -notmatch '(?i)realworld|/phone|America/New_York|/career' -and $js -notmatch "'starting'")
 Src 'home.js never calls ctx.banner (the shell owns the offline and kids banners)' ($js -notmatch 'banner\(')
 Src 'home.js trusts only the server''s "his" flag for his series (not "mine", the car-familiarity flag)' ($js -match 'r\.his' -and $js -notmatch 'r\.mine\b')

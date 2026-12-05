@@ -105,7 +105,9 @@ const DOC_LABEL = { overlays_visible: 'OVERLAYS HIDDEN', overlays_running: 'OVER
   graphics: 'GRAPHICS', disk: 'DISK LOW', telemetry: 'TELEMETRY OFF', sim_priority: 'SIM PRIORITY', onedrive: 'ONEDRIVE', timings: 'TIMINGS',
   performance: 'FRAME RATE' };
 // the fixes the Doctor has (doctor.cs RegFixes); `fixable` from the Doctor JSON wins when it is there
-export const DOC_FIXABLE = ['overlays', 'overlays_running', 'crewchief', 'streamdeck', 'onedrive', 'simhub', 'wheel', 'bk'];
+export const DOC_FIXABLE = ['overlays_running', 'crewchief', 'streamdeck', 'onedrive', 'simhub', 'wheel', 'bk'];
+// the app row's id -> the id the Doctor registered its fix under (doctor.cs RegFixesNow); the rest are the same word
+export const APP_FIX = { deck: 'streamdeck', cc: 'crewchief', overlays: 'overlays_running' };
 export function docLabel(it) {
   if (!it) return '';
   if (typeof it.short === 'string' && it.short) return it.short.toUpperCase();
@@ -125,7 +127,8 @@ export function docFault(doc) {
 export function docAsk(doc) {
   const it = ((doc && doc.items) || []).find(i => i && i.ask), t = String((doc && doc.ask) || (it && it.ask) || '');
   if (!t) return '';
-  const g = /(\d+)\s*GB/i.exec(t); if (g) return 'DISK ' + g[1] + ' GB LEFT';
+  if (t === t.toUpperCase() && /[A-Z]/.test(t) && t.length <= 40) return t;      // already a label (VAULT DISK 12 GB LEFT): only sentences are rewritten
+  const g =/(\d+)\s*GB/i.exec(t); if (g) return 'DISK ' + g[1] + ' GB LEFT';
   const w = /^(.*?)\s+would not start/i.exec(t);
   if (it && /OFF$/.test(DOC_LABEL[it.id] || '')) return DOC_LABEL[it.id].replace(/ OFF$/, '') + " WON'T START";
   if (w) return w[1].toUpperCase() + " WON'T START";
@@ -463,7 +466,7 @@ const H = {
     else {
       // G1: the flag lights (SimHub), the wheel and the ButtKicker apps count too: no RIG READY while one is down
       const offApp = ['deck', 'cc', 'overlays', 'simhub', 'wheel', 'bk'].map(k => apps[k]).find(x => x && x.state !== 'ok');
-      if (offApp) { say = '<span class="bad">' + esc(offApp.name) + ' ' + (offApp.state === 'profile' ? 'profile' : 'off') + '</span>'; bad = true; canFix = offApp.state !== 'profile'; H.fixId = { deck: 'streamdeck', cc: 'crewchief' }[offApp.id] || offApp.id; }
+      if (offApp) { say = '<span class="bad">' + esc(offApp.name) + ' ' + (offApp.state === 'profile' ? 'profile' : 'off') + '</span>'; bad = true; canFix = offApp.state !== 'profile'; H.fixId = APP_FIX[offApp.id] || offApp.id; }
       else if (df) {
         // W31-A: the first Doctor finding that is not ok in its label: warn amber, bad red; FIX only when the Doctor can mend it
         say = '<span class="' + (df.tone === 'bad' ? 'bad' : 'warn') + '" data-doc="' + esc(df.id) + '">' + esc(df.label) + '</span>' + (df.more ? ' <span class="n">+' + df.more + '</span>' : '');
