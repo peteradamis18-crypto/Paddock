@@ -9,6 +9,8 @@
 //                                         docs\iracing-ui-map.raw.txt (read only; one sidebar click to get there)
 //   official register --dry <series id>   open the Official page, find that series and say which Register / Join controls
 //                                         are on its row. Never clicks them.
+//   (no words)                            the OFFICIAL key: open the Official page. Opens the rig first, never into a paused app,
+//                                         a dialog or a session (W44-A). irdash runs both forms with --key official (top-screen words).
 // UI rules are the Test Drive ones (testdrive.cs): only after the iRacing window is verified, never while a session runs,
 // and always under the same lock as My Drive so two steps never fight over the mouse.
 using System;
@@ -53,25 +55,20 @@ namespace IRDeck
             if (!OfSwitchOn()) { Log("official: switched off (official=0 in dash\\irdash.ini)"); return 1; }
             // The OFFICIAL key on the deck runs plain `official` (keys.map). It used to print this usage line and return 1 = a beep and
             // nothing else, so the key was dead. Plain `official` now opens iRacing's Official page (same press OfMap uses), never in a session.
-            if (a.Length == 0)
-            {
-                MarkStart("official");   // he joins from that page: guard.ps1 sees "about to race" before the sim appears
-                if (SessionActive()) { Log("official: a session is running - not touching iRacing"); return 3; }
-                return CmdNav(new string[] { "--button", "Official" });
-            }
+            if (a.Length == 0) return OfMap(null, true);
             switch (a[0].ToLowerInvariant())
             {
                 case "list": return OfList();
                 case "fav": return OfFav(a.Length > 1 ? a[1] : "");
                 case "scan": return a.Length > 1 && a[1].ToLowerInvariant() == "owned" ? OfScanOwned() : 1;
-                case "map": return OfMap(null);
+                case "map": return OfMap(null, false);
                 case "register":
                     {
                         bool dry = Array.IndexOf(a, "--dry") >= 0;
                         string id = ""; foreach (string t in a) if (Regex.IsMatch(t, "^o[0-9a-f]{8}$")) id = t;
                         if (!dry) { Log("official register: only --dry is built (no registering without Peter pressing a key, and that key is not built yet)"); return 1; }
                         if (id.Length == 0) { Log("official register --dry: give the series id (oXXXXXXXX, see 'official list')"); return 1; }
-                        return OfMap(id);
+                        return OfMap(id, false);
                     }
             }
             Log("official: unknown '" + a[0] + "'");
@@ -197,21 +194,37 @@ namespace IRDeck
             finally { try { ui.ReleaseMutex(); } catch { } ui.Dispose(); }
         }
 
-        // ---- map / register --dry: look at the Official page, read only ----
-        static int OfMap(string seriesId)
+        // W44-A: a dialog on top of iRacing's home (the Test Drive window, the news, an update): the same two tests as UiDialogOpen (actions.cs)
+        // on the element list this file reads. HOME's LeaveToHome closes them, so that is the key the refusal names.
+        static bool OfDialogOpen(List<UEl> els)
+        {
+            return els.Exists(delegate (UEl u) { return u.Type == ControlType.Hyperlink && u.Name == "Close"; })
+                || (els.Exists(delegate (UEl u) { return u.Type == ControlType.Hyperlink && u.Name == "Last settings"; })
+                    && els.Exists(delegate (UEl u) { return u.Type == ControlType.Hyperlink && u.Name == "Back"; }));
+        }
+
+        // ---- plain / map / register --dry: open the Official page and look at it, read only ----
+        // One gate before the one sidebar click, each step with a log line a SayTable row can read: no session, the app open (else the rig
+        // is opened as START does), the lock, a live tree (not frozen), no dialog on top, the window on the centre screen, the mark for guard.ps1.
+        static int OfMap(string seriesId, bool plain)
         {
             if (SessionActive()) { Log("official: a session is running - not touching iRacing"); return 3; }
             AutomationElement root = FindUiWindow();
-            if (root == null) { Log("official: the iRacing screen isn't open (press HOME)"); return 2; }
+            if (root == null)
+            {
+                // as START does (testdrive.cs): rigon says OPENING IRACING again every 15 s and its failure line has its own words
+                Log("official: the iRacing app is not open - opening the rig first"); Say("wait", "OPENING IRACING", 20000);
+                int orc = CmdRigOn(new string[0]);
+                if (orc != 0) return orc;
+                root = FindUiWindow();
+                if (root == null) { Log("official: the iRacing screen isn't open (press HOME)"); return 2; }
+            }
             Mutex ui = new Mutex(false, "Local\\irdeck-mydrive-ui");
             bool got = false;
             try { got = ui.WaitOne(8000); } catch (AbandonedMutexException) { got = true; }
             if (!got) { Log("official: another step is using iRacing"); ui.Dispose(); return 3; }
             try
             {
-                IntPtr uh = new IntPtr(root.Current.NativeWindowHandle); tdUi = uh;
-                if (Native.IsIconic(uh)) Native.ShowWindow(uh, 9);
-                FocusWindow(uh);
                 string wantName = "";
                 if (seriesId != null)
                 {
@@ -223,12 +236,30 @@ namespace IRDeck
                     catch { }
                     if (wantName.Length == 0) { Log("official register --dry: irdash does not list " + seriesId); return 1; }
                 }
+                // a frozen tree (the Electron app paused) is never clicked into: the same check START and HOME use
+                string why; if (!UiAwaitLive(root, "official", out why)) return Refuse("official: " + why + " - stopped, nothing pressed", UiPausedWords);
+                if (OfDialogOpen(UiAll(root))) return Refuse("official: a window is open over iRacing's home - stopped, nothing pressed", "DIALOG OPEN · PRESS HOME");
+                IntPtr uh = new IntPtr(root.Current.NativeWindowHandle); tdUi = uh;
+                if (Native.IsIconic(uh)) Native.ShowWindow(uh, 9);
+                PlaceOnCentre(uh); FocusWindow(uh);
+                MarkStart("official");   // he joins from that page: guard.ps1 sees "about to race" before the sim appears
                 // the sidebar's Official button (the OFFICIAL key on the MAIN deck page does the same)
                 int rc = CmdNav(new string[] { "--button", "Official" });
                 if (rc != 0) { Log("official: the Official button was not found in the iRacing sidebar"); return rc; }
-                Thread.Sleep(3500);
-                List<UEl> els = UiAll(root);
+                // the page is drawn within a few seconds: look every 500 ms for up to 6 s (it was a fixed 3.5 s)
+                string key = OfNorm(wantName);
+                List<UEl> els = new List<UEl>(); UEl row = null; int waited;
+                Predicate<UEl> isRow = delegate (UEl u) { return u.Name.Length > 3 && OfNorm(u.Name).StartsWith(key.Length > 14 ? key.Substring(0, 14) : key); };
+                UiWait.Until<List<UEl>>(delegate
+                {
+                    els = UiAll(root);
+                    if (els.Count < 20) return null;
+                    if (seriesId == null) return els;
+                    row = els.Find(isRow);
+                    return row != null ? els : null;
+                }, 6000, 500, out waited, null, null, null);
                 if (els.Count < 20) { Log("official: the Official page shows only " + els.Count + " elements - not reading it"); return 1; }
+                if (plain) { Log("official: the Official page is open"); return 0; }
                 if (seriesId == null)
                 {
                     StringBuilder sb = new StringBuilder();
@@ -240,8 +271,6 @@ namespace IRDeck
                     return 0;
                 }
                 // dry run: the row that names the series, and the buttons level with it
-                string key = OfNorm(wantName);
-                UEl row = els.Find(delegate (UEl u) { return u.Name.Length > 3 && OfNorm(u.Name).StartsWith(key.Length > 14 ? key.Substring(0, 14) : key); });
                 if (row == null) { Log("official register --dry: '" + wantName + "' is not on the page that is showing (nothing was clicked)"); return 1; }
                 List<string> near = new List<string>();
                 foreach (UEl u in els) if ((u.Type == ControlType.Button || u.Type == ControlType.Hyperlink) && Math.Abs(u.R.Y - row.R.Y) < 70 && u.Name.Length > 0) near.Add(u.Name);

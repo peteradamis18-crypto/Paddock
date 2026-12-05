@@ -270,6 +270,10 @@ const H = {
 
   onState(st, ch) {
     H.st = st || {}; observe(H.st);
+    // W44-A: the OFFICIAL press now speaks (irdeck --key official): its answer (ok or refused, not the "opening" wait) ends the 25 s OPENING IRACING
+    // word, so the button is gold again at once and the top line says what happened
+    const km = H.st.keymsg;
+    if (H.offSeq != null && km && km.key === 'official' && (+km.seq || 0) > H.offSeq && km.kind !== 'wait') { H.offSeq = null; H.busyUntil = 0; H.drawButton(); }
     if (H.run && (!ch || ch.mydrive || ch.rig)) H.follow();
     if (!ch || ch.health || ch.doctor || ch.rig || ch.kids || ch.session || ch.mydrive || ch.nightly) H.draw();
   },
@@ -615,7 +619,7 @@ const H = {
     if (!act || act.off || H.ctx.kidsOn() || H.run || Date.now() < H.busyUntil) return;
     H.failUntil = 0; H.failStep = '';
     if (act.official) {
-      H.busyUntil = Date.now() + 25000; H.busyWord = act.busy; H.drawButton();
+      H.busyUntil = Date.now() + 25000; H.busyWord = act.busy; H.offSeq = +((H.st.keymsg || {}).seq) || 0; H.drawButton();
       // the series page when irdash named the series; else the OFFICIAL key's own press (the Official page)
       if (/^o[0-9a-f]{8}$/.test(act.series || '')) await H.send('ofdry', act.series); else await H.send('key', 'official');
       return;

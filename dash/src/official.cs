@@ -6,7 +6,7 @@
 //   /official/import?name=x.pdf   read a season schedule PDF that was put in data\official (or Downloads)
 //   /official/owned               what is installed and what each folder is called
 //   /official/refresh             read the files again and rebuild now
-//   /api/do?c=offav&a=<series id> star / un-star a series (favourites.ini); ofopen / ofclose / ofrefresh; ofscan / ofdry (irdeck)
+//   /api/do?c=offav&a=<series id> star / un-star a series (favourites.ini); ofopen / ofclose / ofrefresh; ofscan / ofdry (irdeck; ofdry and ofrace run it with --key official so its words reach the top screen)
 // Everything lives in <root>\data\official: season.json, owned.json, schedule.json (what the screens last showed),
 // favourites.ini, profile.ini. Nothing here touches iRacing's own files (it only lists the folders), never signs in,
 // and never registers for anything: there is no register command at all in the whitelist (SPEC WS8 R6).
@@ -105,14 +105,14 @@ namespace IRDash
                     RunIrdeck("official scan owned"); return true;
                 case "ofdry":
                     if (!Regex.IsMatch(a, "^o[0-9a-f]{8}$") || Busy()) return false;
-                    RunIrdeck("official register --dry " + a); return true;
+                    RunIrdeck("--key official official register --dry " + a); return true;
                 case "ofrace":
                     {
                         // D6 (findings-pass-4 item 6): the deck's OFFICIAL key from ten minutes before his race. Out of a session it opens
                         // iRacing's Official page on that series (register --dry: finds the row, clicks nothing); in a Test Drive it first
                         // quits to the menu (QUIT TO MENU's own path: waits for the car, answers iRacing's questions). Any other session: no.
                         string id = NextId();
-                        string open = id.Length > 0 ? "official register --dry " + id : "official";
+                        string open = id.Length > 0 ? "--key official official register --dry " + id : "--key official official";
                         if (!RigState.SessionOn) { RunIrdeck(open); return true; }
                         if (!InTestDrive()) return false;
                         RunIrdeck("--key official-quit quitmain", open); return true;
