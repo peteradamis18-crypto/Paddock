@@ -323,7 +323,8 @@ try {
     $wantAh = if ($tw.cpos -eq 1) { '–' } elseif ($tw.aheadLaps -gt 0) { "+$($tw.aheadLaps) LAP" + $(if ($tw.aheadLaps -gt 1) { 'S' } else { '' }) } else { Plus $tw.ahead }
     if ($ce[8] -ne $wantAh) { $bad += "ahead '$($ce[8])' want '$wantAh'" }
     if ($ce[9] -ne (FmtLap $tw.best)) { $bad += 'best' }
-       # workbench-race.js line 140: Fmt.time(pitLane) + " s"wantPit = if ($tw.pits -gt 0) { "$($tw.pits) · $(FmtLap $tw.pitLane) s" } else { '–' }
+       # workbench-race.js line 140: Fmt.time(pitLane) + " s"
+    $wantPit = if ($tw.pits -gt 0) { "$($tw.pits) · $(FmtLap $tw.pitLane) s" } else { '–' }
     if ($ce[10] -ne $wantPit) { $bad += "pits '$($ce[10])' want '$wantPit'" }
     if ($ce[11] -ne [string]$tw.inc) { $bad += 'incidents' }
     if ($bad.Count) { $badRows += "car $($r.i): $($bad -join ', ')" }
