@@ -22,7 +22,7 @@ namespace IRDash
     {
         public string Id = "", Track = "", Config = "", Car = "", Type = "", File = "", Sidecar = "", ExportPath = "";
         public bool IsRace, InTrash;
-        public bool Kept;               // Peter pressed KEEP ("keptBy":"peter"); a race kept by AutoKeep is not "Kept" here
+        public bool Kept;               // Peter pressed KEEP ("keptBy":"peter"); a race kept by AutoKeep is not "Kept" here (FREE UP SPACE may take it). The JSON's "kept" is Saved (W14-D)
         public bool Saved;              // in vault\saved (Peter's KEEP or AutoKeep): nothing automatic removes it
         public bool Recovered;          // rebuilt from segments after a crash: its type may be unknown, so it is treated as a race
         public double StartMs, Sec, Best, DeletedMs, Created;
@@ -102,12 +102,87 @@ namespace IRDash
             return null;
         }
 
+        // W14-D: a session whose sidecar has no car or track (a recovered-* one, rebuilt from segments after irdash restarted: the
+        // 20:26 race of 2026-12-04 showed as a nameless 0-lap card) is named from the telemetry file iRacing wrote while it ran:
+        // the .ibt whose name time is nearest the session's start (10 minutes before it at most, never after its end). Car, track,
+        // layout from its YAML, the type from the session number in its last record. Remembered per session; a miss is tried again
+        // after 10 minutes. light = the list during a session: only what is remembered, no file is opened.
+        internal static string IbtDir;      // null = TrackMaps.TelemetryDir (tests point it at a fixture folder)
+        static readonly Dictionary<string, string[]> ibtNamed = new Dictionary<string, string[]>();
+        static readonly Dictionary<string, double> ibtMissAt = new Dictionary<string, double>();
+        internal static void ForgetIbtNames() { lock (ibtNamed) { ibtNamed.Clear(); ibtMissAt.Clear(); } }
+
+        internal static string[] IbtName(RecSess s, bool light)
+        {
+            lock (ibtNamed)
+            {
+                string[] c; if (ibtNamed.TryGetValue(s.Id, out c)) return c;
+                double at; if (light || (ibtMissAt.TryGetValue(s.Id, out at) && Library.Now - at < 600000)) return null;
+            }
+            string[] got = null;
+            try { got = FindIbtName(s.StartMs, s.Duration); } catch (Exception ex) { Log.W("library: telemetry name for " + s.Id + ": " + ex.Message); }
+            lock (ibtNamed) { if (got != null) { ibtNamed[s.Id] = got; ibtMissAt.Remove(s.Id); } else ibtMissAt[s.Id] = Library.Now; }
+            if (got != null) Log.W("library: session " + s.Id + " named from its telemetry file: " + got[0] + ", " + got[1] + (got[3].Length > 0 ? ", " + got[3] : ""));
+            return got;
+        }
+
+        // {car, track, config, type} or null
+        static string[] FindIbtName(double startMs, double sec)
+        {
+            string dir = IbtDir ?? TrackMaps.TelemetryDir;
+            if (startMs <= 0 || string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return null;
+            double endMs = startMs + Math.Max(60, sec) * 1000.0;
+            string best = null; double bestGap = double.MaxValue;
+            foreach (string f in Directory.GetFiles(dir, "*.ibt"))
+            {
+                Match m = Regex.Match(Path.GetFileName(f), @"(\d{4})-(\d\d)-(\d\d) (\d\d)-(\d\d)-(\d\d)\.ibt$");
+                if (!m.Success) continue;
+                double t;
+                try
+                {
+                    DateTime st = new DateTime(int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value), int.Parse(m.Groups[3].Value), int.Parse(m.Groups[4].Value), int.Parse(m.Groups[5].Value), int.Parse(m.Groups[6].Value), DateTimeKind.Local);
+                    t = (st.ToUniversalTime() - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds;
+                }
+                catch { continue; }
+                if (t < startMs - 600000 || t > endMs) continue;
+                double gap = Math.Abs(t - startMs);
+                if (gap < bestGap) { bestGap = gap; best = f; }
+            }
+            if (best == null) return null;
+            FileInfo fi = new FileInfo(best);
+            if (Career.OnlineOnly(fi) || (DateTime.UtcNow - fi.LastWriteTimeUtc).TotalSeconds < 120) return null;     // a OneDrive download / still being written
+            TrackMaps.Ibt ibt = TrackMaps.OpenIbt(best, true);
+            if (ibt == null) return null;
+            using (ibt.fs)
+            {
+                string car = LapStore.CarOf(ibt.yaml), track = TrackMaps.YamlValue(ibt.yaml, "TrackDisplayName"), config = TrackMaps.YamlValue(ibt.yaml, "TrackConfigName"), type = "";
+                if (car.Length == 0 && track.Length == 0) return null;
+                VarDef vNum;
+                if (ibt.records > 0 && ibt.vars.TryGetValue("SessionNum", out vNum))
+                {
+                    byte[] buf = new byte[ibt.bufLen]; ibt.fs.Position = ibt.dataOff + (ibt.records - 1) * (long)ibt.bufLen;
+                    if (ibt.fs.Read(buf, 0, ibt.bufLen) == ibt.bufLen) type = Career.SessionTypeOf(ibt.yaml, (int)TrackMaps.Read(buf, vNum));
+                }
+                return new string[] { car, track, config, type };
+            }
+        }
+
         internal static RaceInfo From(RecSess s) { return From(s, false); }
         internal static RaceInfo From(RecSess s, bool light)
         {
             RaceInfo r = new RaceInfo();
             r.Id = s.Id; r.Track = s.Track; r.Config = s.Config; r.Car = s.Car; r.Type = s.Type; r.IsRace = IsRaceType(s.Type);
             r.StartMs = s.StartMs; r.Sec = s.Duration; r.Kept = s.PeterKept && s.Saved; r.Saved = s.Saved; r.Recovered = s.Recovered; r.Busy = s.Saving; r.Created = s.Created;
+            if (r.Car.Length == 0 || r.Track.Length == 0)
+            {
+                string[] n = IbtName(s, light);
+                if (n != null)
+                {
+                    if (r.Car.Length == 0) r.Car = n[0];
+                    if (r.Track.Length == 0) { r.Track = n[1]; r.Config = n[2]; }
+                    if (r.Type.Length == 0) { r.Type = n[3]; r.IsRace = IsRaceType(r.Type); }
+                }
+            }
             r.File = s.File; r.Sidecar = s.File.Length > 0 ? Path.ChangeExtension(s.File, ".json") : "";
             r.Bytes = s.Bytes;
             if (r.Bytes <= 0) { try { r.Bytes = new FileInfo(s.File).Length; } catch { } }
@@ -757,7 +832,10 @@ namespace IRDash
         {
             return "\"id\":" + Json_.S(r.Id) + ",\"track\":" + Json_.S(r.Track) + ",\"config\":" + Json_.S(r.Config) + ",\"car\":" + Json_.S(r.Car) + ",\"type\":" + Json_.S(r.Type) +
                    ",\"isRace\":" + B(r.IsRace) + ",\"startMs\":" + N(r.StartMs, "0") + ",\"sec\":" + N(Math.Round(r.Sec), "0") + ",\"laps\":" + r.Laps + ",\"counted\":" + r.Counted +
-                   ",\"best\":" + (r.Best > 0 ? N(r.Best, "0.000") : "0") + ",\"fastest\":" + (r.Fastest > 0 ? N(r.Fastest, "0.000") : "0") + ",\"bestLap\":" + r.BestLap + ",\"mb\":" + N(Math.Round(r.MB), "0") + ",\"kept\":" + B(r.Kept) +
+                   ",\"best\":" + (r.Best > 0 ? N(r.Best, "0.000") : "0") + ",\"fastest\":" + (r.Fastest > 0 ? N(r.Fastest, "0.000") : "0") + ",\"bestLap\":" + r.BestLap + ",\"mb\":" + N(Math.Round(r.MB), "0") +
+                   // W14-D: kept = kept for good (vault\saved), the same word as the recorder's log ("kept for good by itself", "kept by
+                   // Peter's press"); keptBy says which: "peter" (his SAVE press) or "auto" (a race of 5 minutes or more), "" = not kept
+                   ",\"kept\":" + B(r.Saved) + ",\"keptBy\":" + Json_.S(r.Saved ? (r.Kept ? "peter" : "auto") : "") +
                    ",\"start\":" + r.Start + ",\"finish\":" + r.Finish + ",\"field\":" + r.Field +
                    ",\"inc\":" + (r.Inc >= 0 ? r.Inc.ToString(Inv) : "null") + ",\"pb\":" + (r.Pb > 0 ? N(r.Pb, "0.000") : "0") + ",\"pbNew\":" + B(r.PbNew) +
                    ",\"ir\":" + (double.IsNaN(r.Ir) ? "null" : N(Math.Round(r.Ir), "0")) +

@@ -179,6 +179,7 @@ namespace IRDash
         public string Id = "", Track = "", Config = "", Car = "", Type = "", Encoder = "";
         public double StartMs, EndMs; public int SessionNum = -99; public double UniqueId = -1;
         public bool Open = true, SaveWhenDone, Recovered, Saved, Saving, FinishQueued; public double RetryAfterMs;
+        public double ClipWaitMs, ClipWaitLast;      // W14-D: how long the session file has waited for its clips (Recorder.ClipsWaitLocked)
         public bool PeterKept;      // W1-1: Peter pressed KEEP (sidecar "keptBy":"peter"); a race kept by AutoKeep is "auto" (FREE UP SPACE may take it once shared)
         public long Bytes, Created; public double Duration;
         public List<RecSeg> Segs = new List<RecSeg>();
@@ -414,10 +415,11 @@ namespace IRDash
 
         // W0-3: the heavy work (a clip cut, an incident clip, the session file) waits on the Jobs queue until the session is over.
         // The recorder sandbox (tests\recorder-test.ps1, testOn) keeps its own worker, so its pretend session can still check the cuts.
-        static void Heavy(string name, ThreadStart a)
+        // false = the Jobs queue already holds a job of this name and refused this one (it never runs: W14-D)
+        static bool Heavy(string name, ThreadStart a)
         {
-            if (testOn) { Enqueue(a); return; }
-            Jobs.Run(name, delegate { a(); }, true);
+            if (testOn) { Enqueue(a); return true; }
+            return Jobs.Run(name, delegate { a(); }, true);
         }
 
         public static void Init(string rootDir)
@@ -984,6 +986,7 @@ namespace IRDash
 
         static void RunCut(RecCut job)
         {
+            lock (gate) if (job.Done && job.Result == "gave up") return;      // its session file went ahead without it (W14-D)
             RecLap L = job.Lap;
             BlackBox.Event("clip cut start lap " + L.N);       // the black box: was Paddock busy when the picture froze?
             try
@@ -1482,7 +1485,7 @@ namespace IRDash
 
         static void QueueFinishing()
         {
-            List<RecSess> todo = new List<RecSess>();
+            List<RecSess> todo = new List<RecSess>(); List<string> said = new List<string>();
             lock (gate)
             {
                 if (probing != 0) return;
@@ -1491,12 +1494,34 @@ namespace IRDash
                     if (s.FinishQueued || WallMs() < s.RetryAfterMs) continue;
                     bool pending = false;
                     foreach (RecSeg g in s.Segs) if (!g.Closed) { pending = true; break; }
-                    foreach (RecCut c in cuts) if (c.Lap != null && s.Laps.Contains(c.Lap) && !c.Done) { pending = true; break; }
-                    if (!pending) foreach (RecInc x in incCuts) if (x.Sess == s.Id && !x.Done) { pending = true; break; }
+                    if (!pending && ClipsWaitLocked(s, WallMs(), said)) pending = true;
                     if (!pending) todo.Add(s);
                 }
             }
+            foreach (string m in said) Log.W(m);
             foreach (RecSess s in todo) QueueFinish(s, true);
+        }
+
+        // W14-D: how long a session file waits for its own clips, counted only while the Jobs queue is free (a clip job waits behind a
+        // session like the file does). 2026-12-04 20:30:50: two incident cuts in the same second made two jobs of one name, the Jobs
+        // queue ran one, and the 20:26 race waited for the other until irdash restarted (a nameless recovered-* card).
+        internal static double ClipWaitLimitMs = 300000;
+
+        // true = a lap or incident clip of this session is still to cut and the wait is not over. When the wait is over, those clips are
+        // given up (Done, "gave up": a queued one then does nothing) and one plain line says so. Called under gate; lines go to said.
+        static bool ClipsWaitLocked(RecSess s, double now, List<string> said)
+        {
+            int n = 0;
+            foreach (RecCut c in cuts) if (c.Lap != null && s.Laps.Contains(c.Lap) && !c.Done) n++;
+            foreach (RecInc x in incCuts) if (x.Sess == s.Id && !x.Done) n++;
+            if (n == 0) { s.ClipWaitLast = 0; return false; }
+            double dt = s.ClipWaitLast > 0 ? now - s.ClipWaitLast : 0; s.ClipWaitLast = now;
+            if (dt > 0 && dt < 10000 && (testOn || Jobs.Free)) s.ClipWaitMs += dt;
+            if (s.ClipWaitMs < ClipWaitLimitMs) return true;
+            foreach (RecCut c in cuts) if (c.Lap != null && s.Laps.Contains(c.Lap) && !c.Done) { c.Done = true; c.Result = "gave up"; }
+            foreach (RecInc x in incCuts) if (x.Sess == s.Id && !x.Done) { x.Done = true; x.Result = "gave up"; }
+            said.Add("recorder: session " + s.Id + " - " + n + " clip" + (n == 1 ? "" : "s") + " of it never came after " + (s.ClipWaitMs / 1000.0).ToString("0", Inv) + " s of waiting; writing the session file without " + (n == 1 ? "it" : "them"));
+            return false;
         }
 
         static void QueueFinish(RecSess s, bool waitVideo)
@@ -1544,14 +1569,14 @@ namespace IRDash
                 // once nothing of this session is still busy.
                 if (Jobs.OnWorker)
                 {
-                    bool busyNow = waitVideo && ff != null;
+                    bool busyNow = waitVideo && ff != null; List<string> said = new List<string>();
                     lock (gate)
                     {
                         if (probing > 0) busyNow = true;
-                        foreach (RecCut c in cuts) if (c.Lap != null && s.Laps.Contains(c.Lap) && !c.Done) busyNow = true;
-                        foreach (RecInc x in incCuts) if (x.Sess == s.Id && !x.Done) busyNow = true;
+                        if (ClipsWaitLocked(s, WallMs(), said)) busyNow = true;
                         if (busyNow) { s.FinishQueued = false; s.RetryAfterMs = WallMs() + 3000; }
                     }
+                    foreach (string m in said) Log.W(m);
                     if (busyNow) { Log.W("recorder: session " + s.Id + " - a clip of it is still to cut; the session file follows it"); return; }
                 }
                 if (waitVideo)
@@ -1575,13 +1600,13 @@ namespace IRDash
                 double consUntil = WallMs() + 120000;
                 while (true)
                 {
-                    bool pend = false;
+                    bool pend = false; List<string> said = new List<string>();
                     lock (gate)
                     {
                         if (probing > 0) pend = true;
-                        foreach (RecCut c in cuts) if (c.Lap != null && s.Laps.Contains(c.Lap) && !c.Done) pend = true;
-                        foreach (RecInc x in incCuts) if (x.Sess == s.Id && !x.Done) pend = true;
+                        if (ClipsWaitLocked(s, WallMs(), said)) pend = true;
                     }
+                    foreach (string m in said) Log.W(m);
                     if (!pend) break;
                     if (WallMs() > consUntil) { FinishStalled(s, "a lap or incident clip"); return; }
                     Thread.Sleep(100);
@@ -2385,9 +2410,18 @@ namespace IRDash
         // ---------------- incident clips: 20 s before to 10 s after the incident ----------------
         static void QueueIncident(RecSess s, double now, int points)
         {
-            RecInc x = new RecInc(); x.At = now; x.S = now - 20000; x.E = now + 10000; x.Points = points; x.Sess = s.Id;
-            lock (gate) { incCuts.Add(x); s.Incidents.Add(new double[] { now, points }); }
-            Log.W("recorder: incident +" + points + " - cutting a clip around it (20 s before, 10 s after)");
+            // W14-D: a clip is named by its second (inc-<stamp>), so a second incident in the same second joins the first one's clip
+            // (2026-12-04 20:30:50: two clips of one name made one job, and the session file waited for the other for ever)
+            RecInc same = null;
+            lock (gate)
+            {
+                s.Incidents.Add(new double[] { now, points });
+                foreach (RecInc y in incCuts) if (y.Sess == s.Id && Stamp(y.At) == Stamp(now)) { same = y; break; }
+                if (same != null) { same.Points += points; same.E = Math.Max(same.E, now + 10000); }
+                else { RecInc x = new RecInc(); x.At = now; x.S = now - 20000; x.E = now + 10000; x.Points = points; x.Sess = s.Id; incCuts.Add(x); }
+            }
+            if (same != null) Log.W("recorder: incident +" + points + " in the same second - it goes in the clip already being cut");
+            else Log.W("recorder: incident +" + points + " - cutting a clip around it (20 s before, 10 s after)");
         }
 
         static void ResolveIncidents(double now)
@@ -2400,13 +2434,16 @@ namespace IRDash
                     if (x.Ready) continue;
                     bool ready = lastEnd >= x.E || (ff == null && probing == 0) || now > x.E + 30000;
                     if (!ready) continue;
-                    x.Ready = true; x.Result = ""; RecInc xx = x; Heavy("recorder incident " + Stamp(x.At), delegate () { RunIncident(xx); });
+                    x.Ready = true; x.Result = ""; RecInc xx = x;
+                    // a job of the same name already waiting is the same clip: this one is done, never waited for (W14-D)
+                    if (!Heavy("recorder incident " + Stamp(x.At), delegate () { RunIncident(xx); })) { x.Done = true; x.Result = "same clip"; }
                 }
             }
         }
 
         static void RunIncident(RecInc job)
         {
+            lock (gate) if (job.Done) return;      // given up: its session file went ahead without it (W14-D)
             BlackBox.Event("incident clip cut");
             try
             {
