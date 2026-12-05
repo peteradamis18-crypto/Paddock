@@ -1,0 +1,24 @@
+# Findings pass 25 (2026-12-05 01:12, PC clock): is Peter's guide true, and can he read it?
+
+Finder: Sonnet, read-only (USER-GUIDE.md, GLOSSARY.md, the code behind each claim). Saved by the lead; rulings at the end. W25-C's hint and W28-A's race screen were not merged when it read.
+
+1. **TALK is on the wrong row** (USER-GUIDE.md:32, :57): the guide says row 1's last key is empty and puts TALK in row 3; deck/layout.json has TALK at 7,0 (end of row 1), THANKS at 7,2. XS.
+2. **The key words he sees are missing or wrong** (:15, :37, :7, :20): HOME "it is not in a session" -> NOT DURING A SESSION (keymsg.cs:114); no OPENING IRACING / IRACING ON / IRACING DID NOT OPEN; GET OUT -> OUT OF THE CAR or STILL IN THE CAR (amber); no STILL WORKING; no DONE / NOT RIGHT NOW / DID NOT WORK fallbacks. S.
+3. **WATCH · LAST RACE listed "at once"** (:352, :343) while voice.cs:501-508 refuses it in a session (NOT NOW · SESSION ON). XS.
+4. **"Tell the lead" twice** (:343, :345), "voice model", "recorder part". -> "VOICE · NO RECORDER or MODEL · NO ACCESS: tell Claude. Nothing to press." XS.
+5. **Mixed-case words where the screen says caps** (:39, :41, :43, :99, :102, :103): RESTARTED · IN THE CAR, RESTARTED · PRESS DRIVE, PAUSED · PAUSE TO CARRY ON, RUNNING AGAIN, BACK AT THE SPOT · timing, IRACING NEEDS UPDATE · 1.2 GB, AI RACE LOADED · PRESS DRIVE, SKIPPING 1/2 / SKIPPING TO THE RACE. S.
+6. **REVIEW's rows changed in W27-A** (:231, :235, :236): AVG -> MEDIAN 1:25.501 · FIELD 1:24.584 · +0.917; BEST 1:24.499 · 20 OF 20 · +1.748 and OPTIMAL 1:23.653 · FASTEST 1:22.751 never mentioned; TIME LOST TURN 1 · 4 OF 11 CLEAN HERE · +0.208; header P1 · FROM P20 8x · +0.8 S; laps 2-4 INCIDENT; INCIDENT · L2 · T3; LED FROM L10. S.
+7. **RACES chips and words** (:143-149): NO RESULT missing; LEAD · L10, INCIDENT +1x, BEST LAP 1:24.499 · L5 chips missing; PB only on the race that set it. S.
+8. **Map** (:281, :232): the arrow, S1..Sn, NO MAP's lap bar (W28-B) not mentioned. XS.
+9. **Race screen** (:279, :283, :280): "the flag shows 2 seconds" becomes the flag chip held as long as the DF-8 box shows it, AHEAD/BEHIND as the big figure when there is no delta: only after W28-A lands.
+10. **Bottom line wording** (:212): "Paddock is not running. Press HOME on the deck." -> PADDOCK NOT RUNNING · PRESS HOME; "Reset car · waiting for the car to stop" -> RESET CAR · WAIT (shell.js:43). XS.
+11. **Order** (:3-22, :341): colours and page theory first (16 lines); TALK at :341 near the end; DRIVE :16, START :92, QUIT :72. Add a five-line "Every day" block at the top (DRIVE; AI RACE then START; TALK: press, speak, press; QUIT page then QUIT TO MENU; RIG when the dot is amber or red) and move TALK above row 1. S.
+12. **Readability**: :155, :159, :362 ask him to type or edit files (youtube_signoff=, youtube_words=claude, claude-key.txt, quiet-pc-setup.cmd) -> "ask Claude" in a "Rare things (Claude sets these up)" section; :158-159 "10,000 daily units", "Anthropic API key, 700 words in, 150 out" -> "YouTube takes about six videos a day"; 34 sentences over 40 words (:6 the colour rules is one 160-word sentence: one line per colour; :18, :223, :343, :333); jargon to drop: CSV, Pi Toolbox, .cmd, tab stops, OAuth-style sign in. S.
+13. **TEST MIC's busy word** (:269): BUSY · TRY AGAIN in the guide vs VOICE · BUSY · TRY AGAIN in the glossary (:91): one form. XS.
+
+Glossary: guide words missing from GLOSSARY.md (START, DAMAGE, PRACTICE, RANGE, AI LEVEL, TARGET, FIX, SHARE, HIGHLIGHTS, DELETE, UNDO, KEEP, TALK OVER IT, TEST MIC, NEXT MIC, PASTE KEY, NIGHT CHECK, QUIET PC, MEDIAN, CLEAN HERE, NO RESULT, LEAD · L10, DNF, DISK FULL); tonight's key words missing (NOT DURING A SESSION, OPENING IRACING, IRACING ON, IRACING DID NOT OPEN, STILL WORKING, OUT OF THE CAR, STILL IN THE CAR, DONE, NOT RIGHT NOW, DID NOT WORK, CANCEL · 3); rows with old wording (:52 TALK without STARTING and CANCEL · 3; :103 without "TRY AGAIN lasts 8 s").
+
+To add, one line each: the "Every day" block; "In the car TALK beeps: high then higher = understood, one low beep = failed. Out of the car the PC speaks."; "A high beep means TALK is listening. A lower beep means it stopped."; "TEST MIC: listens 2 seconds and says MIC OK · 34 %. NEXT MIC: picks the next microphone. The rig shows NO MIC · PLUG ONE IN until a headset is plugged in."; the prompt v3 phrases ("AI at 70", "the usual", "GR86", WHICH · SPA · SPA 2023?, LEVEL NOT SET, "replay", "friends on", "overlays off"); "TRY AGAIN lasts 8 s, then the key says TALK."; "Pressing TALK with no key opens the RIG page where PASTE KEY is."; "A held key's word stays up 20 s while it works. STILL WORKING means wait."
+
+## Lead's rulings
+- W29-B (docs only, Sonnet, S): everything above, after W25-C and W29-A merge (both touch the guide); item 9 only if W28-A has merged by then (check main). The guide stays Peter's: plain English, labels in caps as on the screen, no sentence over 20 words, nothing he must type.
