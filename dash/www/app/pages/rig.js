@@ -399,9 +399,9 @@ const R = {
     else if (v.kind === 'none') h += '<p class="line">NO RACE YET</p>';
     else {
       const rc = v.recent;
-      h += '<div class="nums"><span class="gap"></span><div class="n avg"><b>' + v.avg + '</b><span>AVG FPS</span></div>' +
+      h += '<div class="nums"><div class="n avg"><b>' + v.avg + '</b><span>AVG FPS</span></div>' +
         '<div class="n low"><b>' + (v.low == null ? '–' : v.low) + '</b><span>LOW FPS</span></div>' +
-        (rc ? '<span class="l5k">' + rc.label + '</span><b class="l5 avg">' + rc.avg + '</b><b class="l5 low">' + (rc.low == null ? '–' : rc.low) + '</b>' : '') + '</div>';
+        (rc ? '<b class="l5 avg">' + rc.avg + '</b><b class="l5 low">' + (rc.low == null ? '–' : rc.low) + '</b><span class="l5k">' + rc.label + '</span>' : '') + '</div>';
       if (v.verdict) h += '<p class="verdict"><span class="word ' + v.verdict.tone + '">' + esc(v.verdict.word) + '</span>' +
         (v.verdict.detail ? '<span class="detail">' + esc(v.verdict.detail) + '</span>' : '') + '</p>' +
         (v.verdict.cause ? '<p class="cause">' + esc(v.verdict.cause) + '</p>' : '');
