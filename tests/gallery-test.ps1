@@ -188,7 +188,9 @@ if ($m.Success -and $mL.Success) {
     # W37-A: the first minute after a start read "top routes ? 10015 ms" (a connection that sent nothing) and was taken for a busy server
     Check "W37-A: a connection with no request is named (no request), never '?': $($o.noReqRoutes)" ($o.noReqRoutes -eq '(no request) 4000 ms, /api/library 40 ms' -and $o.noReqRoutes -notmatch '\?')
     Check "W37-A: its wait is kept out of the http bucket (http $($o.noReqHttp) ms: only the real request)" ($o.noReqHttp -eq '40')
-    Check "W37-A: the first minute after a start says start: $($o.costLineStart)" ($o.costLineStart -like 'irdash cost (start): 9.33 % of one core (5600 ms cpu in 60.0 s), ui thread 410 ms cpu; gallery tick 0 ms,*; top routes none')
+    Check "W39-A: a minute with the start scan still running says scan: $($o.costLineScan)" ($o.costLineScan -like 'irdash cost (scan): 9.33 % of one core (5600 ms cpu in 60.0 s), ui thread 410 ms cpu;*')
+    Check "W39-A: after the scan the minute is plain again: $($o.costLineScanAfter)" ($o.costLineScanAfter -like 'irdash cost: 9.33 % of one core*')
+    Check "W37-A: the first minute after a start says start:$($o.costLineStart)" ($o.costLineStart -like 'irdash cost (start): 9.33 % of one core (5600 ms cpu in 60.0 s), ui thread 410 ms cpu; gallery tick 0 ms,*; top routes none')
     Check "W37-A: start = the minute began within 60 s of irdash's start, never when unknown ($($o.startMarks))" ($o.startMarks -eq 'True,True,False,False')
   }
   Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue

@@ -1538,6 +1538,10 @@ namespace IRDash
                 // the sliced scan, from the same fresh files
                 ScanFixtures(tel, fdir, wall);
                 served.SetValue(null, false); Library.ScanWaitMs = 60000; Library.ScanPauseMs = 50; sessionOn = false;
+                Library.ScanStarter = delegate (Thread th) { throw new InvalidOperationException("no thread for you"); };
+                bool failedStart = Library.StartScan();
+                Library.ScanStarter = null;
+                Ok("W39-A 20. a StartScan whose thread cannot start returns false, leaves ScanDone true and no thread kept", !failedStart && SessionIndex.ScanDone, failedStart + " " + SessionIndex.ScanDone);
                 Ok("20. the scan starts (one thread)", Library.StartScan());
                 Ok("20. a second start while it runs is refused", !Library.StartScan());
                 sw = System.Diagnostics.Stopwatch.StartNew();

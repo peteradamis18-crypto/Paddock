@@ -698,8 +698,12 @@ namespace IRDash
                 string none = DP(0, -1);
                 Ok("on track, nothing asked: all four false (" + none + ")", none == "{\"tires\":false,\"fr\":false,\"fuel\":false,\"onRoad\":false}", "");
                 bool each = true; string eachWhy = "";
-                foreach (int bit in new[] { 0x01, 0x02, 0x04, 0x08 }) { string o = DP(bit, -1); if (o != "{\"tires\":true,\"fr\":false,\"fuel\":false,\"onRoad\":false}") { each = false; eachWhy += bit + ": " + o + " "; } }
-                Ok("any one tire bit (LF 0x01, RF 0x02, LR 0x04, RR 0x08) is tires true, nothing else", each, eachWhy);
+                foreach (int bit in new[] { 0x01, 0x02, 0x04, 0x08 }) { string o = DP(bit, -1); if (o != "{\"tires\":false,\"fr\":false,\"fuel\":false,\"onRoad\":false}") { each = false; eachWhy += bit + ": " + o + " "; } }
+                Ok("W39-A: any one tire bit (LF 0x01, RF 0x02, LR 0x04, RR 0x08) alone is tires false (a press would ask for all four)", each, eachWhy);
+                string two = DP(0x03, -1), four = DP(0x0F, -1), mix = DP(0x4F, -1);
+                Ok("W39-A: two tire bits (0x03) is still tires false (" + two + ")", two == "{\"tires\":false,\"fr\":false,\"fuel\":false,\"onRoad\":false}", "");
+                Ok("W39-A: all four tire bits (0x0F) is tires true (" + four + ")", four == "{\"tires\":true,\"fr\":false,\"fuel\":false,\"onRoad\":false}", "");
+                Ok("W39-A: 0x4F is tires and fast repair true (" + mix + ")", mix == "{\"tires\":true,\"fr\":true,\"fuel\":false,\"onRoad\":false}", "");
                 string fu = DP(0x10, -1), fr = DP(0x40, -1), wt = DP(0x20, -1), all = DP(0x7F, 1);
                 Ok("fuel fill 0x10 is fuel only (" + fu + ")", fu == "{\"tires\":false,\"fr\":false,\"fuel\":true,\"onRoad\":false}", "");
                 Ok("fast repair 0x40 is fr only (" + fr + ")", fr == "{\"tires\":false,\"fr\":true,\"fuel\":false,\"onRoad\":false}", "");

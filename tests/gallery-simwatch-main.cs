@@ -115,6 +115,8 @@ static class P
         double[] nb = CostLedger.Take(1000);
         Console.WriteLine("noReqRoutes=" + CostLedger.TakeRoutes(1000));
         Console.WriteLine("noReqHttp=" + nb[CostLedger.Http].ToString("0", CultureInfo.InvariantCulture));
+        Console.WriteLine("costLineScan=" + CostLedger.Line(5600, 60.0, 410, CostLedger.Take(1000), "none", false, true));
+        Console.WriteLine("costLineScanAfter=" + CostLedger.Line(5600, 60.0, 410, CostLedger.Take(1000), "none", false, false));
         Console.WriteLine("costLineStart=" + CostLedger.Line(5600, 60.0, 410, CostLedger.Take(1000), "none", true));
         Console.WriteLine("startMarks=" + CostLedger.IsStart(8) + "," + CostLedger.IsStart(59.9) + "," + CostLedger.IsStart(61) + "," + CostLedger.IsStart(-1));
     }

@@ -498,7 +498,9 @@ namespace IRDash
         {
             if (f == null || !f.Connected || !driving || f.Num("IsReplayPlaying") != 0) return "null";
             long sv = Sdk.Has(f, "PitSvFlags") ? (long)f.Num("PitSvFlags") : 0;
-            return "{\"tires\":" + ((sv & PitTires) != 0 ? "true" : "false") + ",\"fr\":" + ((sv & PitFastRepair) != 0 ? "true" : "false")
+            // W39-A: lit only when all four are asked, because the TIRES key turns them off only then (else it asks for all four):
+            // a lit key must mean "a press switches it off"
+            return "{\"tires\":" + ((sv & PitTires) == PitTires ? "true" : "false") + ",\"fr\":" + ((sv & PitFastRepair) != 0 ? "true" : "false")
                 + ",\"fuel\":" + ((sv & PitFuel) != 0 ? "true" : "false") + ",\"onRoad\":" + (f.Num("OnPitRoad") != 0 ? "true" : "false") + "}";
         }
 
