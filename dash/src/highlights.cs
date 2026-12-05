@@ -1,6 +1,7 @@
 // HIGHLIGHTS + PACK (W1-11, docs/rework/cards/W1-11.md): "slice clips" without an editor.
-//   Highlights.Plan  the cuts of a race in a fixed order: the start, every pass involving Peter and every incident (in time order),
-//                    the best lap, the last lap. Hard cuts, no music, no transitions, at most 3 minutes.
+//   Highlights.Plan  the cuts of a race in time order: the start, the decisive pass and the largest incident (both always in, W32-A),
+//                    then his other passes (best place first, later laps first), the best lap, the last lap. Hard cuts, no music,
+//                    no transitions, at most 3 minutes.
 //   Highlights.Run   each cut by stream copy (no re-encode: seconds of disk, no CPU), then ffmpeg's concat demuxer into
 //                    <race>.highlights.mp4, checked with ffprobe. Every run goes through the recorder's tool runner (BelowNormal,
 //                    killed when a session starts).
@@ -17,8 +18,19 @@ using System.Web.Script.Serialization;
 
 namespace IRDash
 {
-    sealed class Moment { public double Sec; public string Kind = "", Label = ""; public Moment(double s, string k, string l) { Sec = s; Kind = k; Label = l; } }   // pass | passed | incident
-    sealed class HlSeg { public double From, To; public string Kind = "", Label = ""; public double Len { get { return To - From; } } }
+    sealed class Moment
+    {
+        public double Sec; public string Kind = "", Label = "";   // pass | passed | incident
+        public int Lap, Pos, Mag;                                 // W32-A: the lap, the place after it (0 = not known), an incident's size in x (0 = not known)
+        public bool Decisive;                                     // the pass that won the race (Pack.Story names it): it always gets its own cut
+        public Moment(double s, string k, string l) { Sec = s; Kind = k; Label = l; }
+    }
+    sealed class HlSeg
+    {
+        public double From, To; public string Kind = "", Label = "";
+        public string Tail = ""; public double TailAt;            // a second chapter inside the cut (the last lap's FINISH, at the line)
+        public double Len { get { return To - From; } }
+    }
 
     static class Highlights
     {
@@ -36,15 +48,25 @@ namespace IRDash
 
         // startSec: the start of lap 1 (the cut's start, -1 = unknown); bestFrom/bestTo: the best lap (0/0 = none); finish: the line (-1 = unknown)
         public static List<HlSeg> Plan(double startSec, List<Moment> moments, double bestFrom, double bestTo, double finish, double duration)
+        { return Plan(startSec, moments, bestFrom, bestTo, finish, duration, 0, 0); }
+
+        // W32-A: the reel tells the race's story. Chapter words in caps with the middle dot (START, BEST LAP · L5, LAST LAP, FINISH · P1).
+        // bestLap = the best lap's number (0 = not known), finishPos = his finishing place (0 = not known)
+        public static List<HlSeg> Plan(double startSec, List<Moment> moments, double bestFrom, double bestTo, double finish, double duration, int bestLap, int finishPos)
         {
             List<HlSeg> fixedSegs = new List<HlSeg>();
             HlSeg start = null, best = null, last = null;
             if (duration <= 0) duration = double.MaxValue;
-            if (startSec >= 0) start = Seg(startSec, startSec + StartLen, duration, "start", "Start");
-            if (finish > 0) last = Seg(finish - LastBefore, finish + LastAfter, duration, "last", "Last lap");
+            string bestWord = bestLap > 0 ? "BEST LAP · L" + bestLap.ToString(Inv) : "BEST LAP";
+            if (startSec >= 0) start = Seg(startSec, startSec + StartLen, duration, "start", "START");
+            if (finish > 0)
+            {
+                last = Seg(finish - LastBefore, finish + LastAfter, duration, "last", "LAST LAP");
+                if (last != null) { last.Tail = finishPos > 0 ? "FINISH · P" + finishPos.ToString(Inv) : "FINISH"; last.TailAt = finish - last.From; }
+            }
             if (bestTo > bestFrom && bestFrom >= 0)
             {
-                best = bestTo - bestFrom <= BestWhole ? Seg(bestFrom, bestTo + 1, duration, "best", "Best lap") : Seg(bestTo - BestTail, bestTo + 1, duration, "best", "Best lap");
+                best = bestTo - bestFrom <= BestWhole ? Seg(bestFrom, bestTo + 1, duration, "best", bestWord) : Seg(bestTo - BestTail, bestTo + 1, duration, "best", bestWord);
                 if (best != null && (Overlaps(best, last) || Overlaps(best, start))) best = null;   // the last lap was the best: it is in already
             }
             if (start != null && last != null && Overlaps(start, last)) last = null;               // a race shorter than a minute
@@ -52,30 +74,26 @@ namespace IRDash
             double budget = MaxSec;
             foreach (HlSeg s in fixedSegs) budget -= s.Len + 1;
 
-            // moments: his passes first, then the ones against him, then incidents; earlier first inside a kind
+            // two slots are reserved before anything else: the pass that won the race and the largest incident (the story's two turns);
+            // the rest: his passes first, then the ones against him, then incidents; inside a kind the best resulting place first and, on the
+            // same place, the later lap (the laps 1-4 passes from P20 still count when the room is left)
             List<Moment> ms = new List<Moment>(moments ?? new List<Moment>());
-            ms.Sort(delegate (Moment a, Moment b) { int c = Rank(a.Kind).CompareTo(Rank(b.Kind)); return c != 0 ? c : a.Sec.CompareTo(b.Sec); });
-            List<HlSeg> mid = new List<HlSeg>();
+            Moment dec = null, inc = null;
             foreach (Moment m in ms)
             {
-                HlSeg s = Seg(m.Sec - Before, m.Sec + After, duration, m.Kind, m.Label);
-                if (s == null) continue;
-                bool clash = false;
-                foreach (HlSeg f in fixedSegs) if (Overlaps(s, f)) clash = true;
-                if (clash) continue;
-                HlSeg join = null;
-                foreach (HlSeg x in mid) if (Overlaps(s, x)) { join = x; break; }
-                if (join != null)
-                {
-                    // two moments close together are one cut (a pass and the incident it caused)
-                    double from = Math.Min(join.From, s.From), to = Math.Max(join.To, s.To);
-                    if ((to - from) - join.Len > budget) continue;
-                    budget -= (to - from) - join.Len; join.From = from; join.To = to;
-                    continue;
-                }
-                if (s.Len + 1 > budget) continue;
-                budget -= s.Len + 1; mid.Add(s);
+                if (m.Decisive && dec == null) dec = m;
+                if (m.Kind == "incident" && (inc == null || Math.Max(1, m.Mag) > Math.Max(1, inc.Mag) || (Math.Max(1, m.Mag) == Math.Max(1, inc.Mag) && m.Sec < inc.Sec))) inc = m;
             }
+            ms.Sort(delegate (Moment a, Moment b)
+            {
+                int c = Rank(a.Kind).CompareTo(Rank(b.Kind)); if (c != 0) return c;
+                c = (a.Pos > 0 ? a.Pos : 999).CompareTo(b.Pos > 0 ? b.Pos : 999); if (c != 0) return c;
+                return b.Sec.CompareTo(a.Sec);
+            });
+            List<HlSeg> mid = new List<HlSeg>();
+            if (dec != null) Take(dec, fixedSegs, mid, duration, ref budget);
+            if (inc != null) Take(inc, fixedSegs, mid, duration, ref budget);
+            foreach (Moment m in ms) if (m != dec && m != inc) Take(m, fixedSegs, mid, duration, ref budget);
             mid.Sort(delegate (HlSeg a, HlSeg b) { return a.From.CompareTo(b.From); });
             List<HlSeg> all = new List<HlSeg>();
             if (start != null) all.Add(start);
@@ -83,6 +101,25 @@ namespace IRDash
             if (best != null) all.Add(best);
             if (last != null) all.Add(last);
             return all;
+        }
+
+        // one moment into the reel: its own cut, or joined to a cut it touches (a pass and the incident it caused); nothing if it does not fit
+        static void Take(Moment m, List<HlSeg> fixedSegs, List<HlSeg> mid, double duration, ref double budget)
+        {
+            HlSeg s = Seg(m.Sec - Before, m.Sec + After, duration, m.Kind, m.Label);
+            if (s == null) return;
+            foreach (HlSeg f in fixedSegs) if (Overlaps(s, f)) return;
+            HlSeg join = null;
+            foreach (HlSeg x in mid) if (Overlaps(s, x)) { join = x; break; }
+            if (join != null)
+            {
+                double from = Math.Min(join.From, s.From), to = Math.Max(join.To, s.To);
+                if ((to - from) - join.Len > budget) return;
+                budget -= (to - from) - join.Len; join.From = from; join.To = to;
+                return;
+            }
+            if (s.Len + 1 > budget) return;
+            budget -= s.Len + 1; mid.Add(s);
         }
 
         static int Rank(string k) { return k == "pass" ? 0 : k == "passed" ? 1 : 2; }
@@ -101,6 +138,7 @@ namespace IRDash
             foreach (HlSeg s in segs)
             {
                 if (c.Count == 0 || at - c[c.Count - 1].Sec >= 10) c.Add(new Chapter(at, s.Label));
+                if (s.Tail.Length > 0 && at + s.TailAt - c[c.Count - 1].Sec >= 10) c.Add(new Chapter(at + s.TailAt, s.Tail));
                 at += s.Len;
             }
             return c;
@@ -221,11 +259,41 @@ namespace IRDash
         public static double Story(RaceInfo r, RecSess s, CutPlan p, Facts f, List<Moment> moments)
         {
             f.Laps = r.Laps; f.BestLap = p != null ? p.BestLap : ""; f.BestLapN = r.BestLap; if (f.Field == 0) f.Field = r.Field;
-            foreach (RaceMarker m in r.Markers) if (m.Kind == "incident") moments.Add(new Moment(m.Sec, "incident", m.Label));
+            foreach (RaceMarker m in r.Markers) if (m.Kind == "incident") moments.Add(IncidentMoment(m));
             RfData d = FieldLog(r);
             if (d == null) return -1;
             try { return FromField(d, s, f, moments); }
             catch (Exception ex) { Log.W("pack: the field log of " + r.Id + " could not be read (" + ex.Message + ")"); return -1; }
+        }
+
+        // "INCIDENT +4x" (the recorder's marker, with a corner after a middle dot when it knows one) -> INCIDENT · 4x · T6, and its size
+        static Moment IncidentMoment(RaceMarker m)
+        {
+            string lab = (m.Label ?? "").ToUpperInvariant(), rest = "";
+            int dot = lab.IndexOf('·'); if (dot > 0) { rest = lab.Substring(dot + 1).Trim(); lab = lab.Substring(0, dot).Trim(); }
+            Match mm = Regex.Match(lab, @"\+?(\d+)\s*X");
+            int mag = mm.Success ? int.Parse(mm.Groups[1].Value, Inv) : 0;
+            Moment x = new Moment(m.Sec, "incident", "INCIDENT" + (mag > 0 ? " · " + mag.ToString(Inv) + "x" : "") + (rest.Length > 0 ? " · " + rest : ""));
+            x.Mag = mag; return x;
+        }
+
+        // his place at session time t among his class (1 = the lead): every car's progress is its laps done plus the share of the current one
+        static int RankAt(RfData d, RfCar me, double t)
+        {
+            double mine = Progress(me, t); int rank = 1;
+            foreach (RfCar c in d.Cars) if (c != me && c.Cls == me.Cls && Progress(c, t) > mine + 1e-9) rank++;
+            return rank;
+        }
+        static double Progress(RfCar c, double t)
+        {
+            double done = 0;
+            foreach (RfLap l in c.Laps)
+            {
+                if (double.IsNaN(l.S)) continue;
+                if (t >= l.S && (double.IsNaN(l.E) || t < l.E)) return (l.N - 1) + (double.IsNaN(l.E) || l.E <= l.S ? 0 : (t - l.S) / (l.E - l.S));
+                if (!double.IsNaN(l.E) && t >= l.E && l.N > done) done = l.N;
+            }
+            return done;
         }
 
         // the race's field log: a race log that overlaps the recording most (file names carry their start, so only near ones are read)
@@ -285,7 +353,7 @@ namespace IRDash
             if (s != null) foreach (double[] row in s.LapRows) if (row.Length > 1 && !double.IsNaN(row[1]) && !off.ContainsKey((int)row[0])) off[(int)row[0]] = row[1];
             int maxLap = 0; foreach (RfLap l in me.Laps) if (!double.IsNaN(l.E) && l.N > maxLap) maxLap = l.N;
 
-            RfPass decisive = null;
+            RfPass decisive = null; Moment decisiveMoment = null;
             foreach (RfPass ps in d.Passes)
             {
                 bool by = ps.By == d.Me, over = ps.Over == d.Me;
@@ -294,12 +362,28 @@ namespace IRDash
                 else if (decisive != null) decisive = null;  // ... that nobody took back
                 if (by && ps.Lap == maxLap && maxLap > 0) f.LastLapPass = true;
                 double v = VideoSec(me, off, ps.T);
-                if (v >= 0) moments.Add(new Moment(v, by ? "pass" : "passed", by ? "Pass (lap " + ps.Lap.ToString(Inv) + ")" : "Passed (lap " + ps.Lap.ToString(Inv) + ")"));
+                Moment mo = null;
+                if (v >= 0)
+                {
+                    // W32-A: PASS · P9 TO P8 · L9. His place just before (from every car's progress); a pass is one place won or lost,
+                    // so the place after is that one more or less (the log's own lap ends are too far apart to say it)
+                    int before = RankAt(d, me, ps.T - 5), after = by ? Math.Max(1, before - 1) : before + 1;
+                    string word = (by ? "PASS" : "PASSED") + " · P" + before.ToString(Inv) + " TO P" + after.ToString(Inv) + " · L" + ps.Lap.ToString(Inv);
+                    mo = new Moment(v, by ? "pass" : "passed", word); mo.Lap = ps.Lap; mo.Pos = after;
+                    moments.Add(mo);
+                }
+                if (by) decisiveMoment = mo;
+                else if (decisive == null) decisiveMoment = null;
             }
             if (decisive != null)
             {
                 int pos = 0; foreach (RfLap l in me.Laps) if (l.N == decisive.Lap) pos = l.Pos;
-                if (pos > 0) { f.PassLap = decisive.Lap; f.PassFor = pos; f.PassWhere = decisive.Where ?? ""; return VideoSec(me, off, decisive.T); }
+                if (pos > 0)
+                {
+                    f.PassLap = decisive.Lap; f.PassFor = pos; f.PassWhere = decisive.Where ?? "";
+                    if (decisiveMoment != null) decisiveMoment.Decisive = true;
+                    return VideoSec(me, off, decisive.T);
+                }
             }
             return -1;
         }
@@ -314,6 +398,20 @@ namespace IRDash
         }
         static double Best(RfCar c) { return c.ResBest > 0 ? c.ResBest : c.BestSim; }
         static int Int(Dictionary<string, object> d, string k) { object v; try { return d.TryGetValue(k, out v) && v != null ? Convert.ToInt32(v, Inv) : 0; } catch { return 0; } }
+
+        // the reel's cuts from the race's markers and the story's moments (also the test's way in)
+        internal static List<HlSeg> PlanFor(RaceInfo r, List<Moment> moments, Facts f)
+        {
+            double start = -1, finish = -1, best = -1;
+            foreach (RaceMarker m in r.Markers)
+            {
+                if (m.Kind == "start" && start < 0) start = m.Sec;
+                if (m.Kind == "finish") finish = m.Sec;
+                if (m.Kind == "best") best = m.Sec;
+            }
+            double bestFrom = best >= 0 && r.Best > 0 ? best : 0, bestTo = best >= 0 && r.Best > 0 ? best + r.Best : 0;
+            return Highlights.Plan(start >= 0 && r.Laps > 0 ? Math.Max(0, start - 3) : -1, moments, bestFrom, bestTo, finish, r.Sec, r.BestLap, f != null ? f.Finish : 0);
+        }
 
         // ---------- making it: the thumbnail, then the highlights. "ok", "YIELD" or why not ----------
         public static string Make(RaceInfo r, RecSess s, CutPlan p, Facts f, string ffmpegExe, string ffprobeExe)
@@ -341,8 +439,7 @@ namespace IRDash
             string hp = HlPath(r);
             if (!File.Exists(hp))
             {
-                double bestFrom = best >= 0 && r.Best > 0 ? best : 0, bestTo = best >= 0 && r.Best > 0 ? best + r.Best : 0;
-                List<HlSeg> segs = Highlights.Plan(start >= 0 && r.Laps > 0 ? Math.Max(0, start - 3) : -1, moments, bestFrom, bestTo, finish, r.Sec);
+                List<HlSeg> segs = PlanFor(r, moments, f);
                 if (Highlights.PlanSec(segs) < Highlights.MinSec)
                 {
                     // P2: nothing worth a reel (an abandoned start): no cut, a note that says so, the slot stays empty on RACES
