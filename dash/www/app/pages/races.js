@@ -113,13 +113,24 @@ function resultHtml(r) {
 }
 // the best lap: 1:37.385 with a PB chip when this session set it, else the PB beside it. P2 (item 7): no clean lap but a timed one:
 // the fastest timed lap in --timing-invalid with NOT CLEAN beside it; BEST – only when nothing has a time
-function lapHtml(r) {
+// W17-E: open = true on the open card only: CLEAN 18/21 takes NOT CLEAN's place and MEDIAN +0.412 sits beside FIELD (closed cards never change)
+function lapHtml(r, open) {
   const s = Fmt.shownLap ? Fmt.shownLap(r) : (r.best > 0 ? { s: r.best, t: Fmt.lap(r.best), clean: true } : null);
   if (!s) return '<span class="lbl">Best</span><span class="best none">' + Fmt.none + '</span>';
-  if (!s.clean) return '<span class="best nc">' + esc(s.t) + '</span><span class="nclbl">Not clean</span>';
+  if (!s.clean) return '<span class="best nc">' + esc(s.t) + '</span><span class="nclbl">' + (open ? cleanOf(r) || 'Not clean' : 'Not clean') + '</span>';
   const same = r.pb > 0 && Math.abs(r.pb - r.best) < 0.0005;
   return '<span class="best">' + Fmt.lap(r.best) + '</span>' +
-    (r.pbNew && (same || !(r.pb > 0)) ? '<span class="pb">PB</span>' : r.pb > 0 && !same ? '<span class="pbref"><i>PB</i> ' + Fmt.lap(r.pb) + '</span>' : fieldHtml(r));
+    (r.pbNew && (same || !(r.pb > 0)) ? '<span class="pb">PB</span>' : r.pb > 0 && !same ? '<span class="pbref"><i>PB</i> ' + Fmt.lap(r.pb) + '</span>' : fieldHtml(r)) + (open ? medianHtml(r) : '');
+}
+// W17-E: CLEAN 18/21 (clean laps of total, the debrief's cleanLaps and totalLaps); '' when either is missing
+function cleanOf(r) {
+  return typeof r.cleanLaps === 'number' && r.totalLaps > 0 && r.cleanLaps >= 0 && r.cleanLaps <= r.totalLaps ? 'Clean ' + r.cleanLaps + '/' + r.totalLaps : '';
+}
+// W17-E: MEDIAN +0.412 (his median clean lap minus his best, the debrief's pace median and best; plus = slower); '' when either is missing
+function medianHtml(r) {
+  const m = r.pace && r.pace.median;
+  if (!(m > 0) || !(r.best > 0)) return '';
+  return '<span class="pbref medref"><i>MEDIAN</i> ' + Fmt.gap(m - r.best) + '</span>';
 }
 // W11-E: where the PB chip would sit and there is none: FIELD +0.026 (his average lap minus the field's, review's pace pair; plus = slower).
 // The PB chip wins; no pace (no review for this race yet) draws nothing. A label and a number, in the dim tone.
@@ -321,7 +332,7 @@ const Races = {
           (r.config ? '<div class="o-config">' + esc(r.config) + '</div>' : '') +
           '<div class="o-car">' + esc(r.car) + '</div>' +
           resultHtml(r) +
-          '<div class="o-best">' + (r.best > 0 ? '<span class="lbl">Best</span>' + lapHtml(r) + (r.bestLap ? '<span class="lbl">Lap</span><span class="n">' + r.bestLap + '</span>' : '') : lapHtml(r)) + '</div>' +
+          '<div class="o-best">' + (r.best > 0 ? '<span class="lbl">Best</span>' + lapHtml(r, true) + (r.bestLap ? '<span class="lbl">Lap</span><span class="n">' + r.bestLap + '</span>' : '') : lapHtml(r, true)) + '</div>' +
           '<div class="o-line">' + plural(r.laps || 0, 'lap') + (r.counted ? DOT + r.counted + ' clean' : '') + DOT + Fmt.dur(r.sec) + '</div>' +
           '<div class="o-state">' + rows + '</div>' +
           (url ? '<div class="o-link"><input id="linkField" readonly value="' + esc(url) + '" aria-label="YouTube link"><button type="button" class="btn" data-act="copy">Copy link</button></div>' : '') +

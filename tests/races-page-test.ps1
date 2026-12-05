@@ -345,7 +345,8 @@ $p2Head = @'
   const mk = (id, ms, o) => Object.assign(JSON.parse(JSON.stringify(base)), { id: id, startMs: ms, state: { kind: 'none' }, hl: null, pbNew: false, pb: 0, ir: null }, o);
   window.__fx.races = window.__fx.races.concat([
     mk('ab', now - 360000, { laps: 1, counted: 0, best: 0, start: 12, finish: 12, field: 12, inc: 0, sec: 95, hl: { sec: 10, state: { kind: 'none' } } }),
-    mk('nc', now - 2 * 86400000 - 3600000, { laps: 11, counted: 0, best: 0, fastest: 98.112, start: 8, finish: 6, field: 12, inc: 4, hl: { sec: 131, state: { kind: 'none' } } }),
+    mk('nc', now - 2 * 86400000 - 3600000, { laps: 11, counted: 0, best: 0, fastest: 98.112, cleanLaps: 3, totalLaps: 11, start: 8, finish: 6, field: 12, inc: 4, hl: { sec: 131, state: { kind: 'none' } } }),
+    mk('nm', now - 10 * 86400000, { laps: 11, counted: 0, best: 0, fastest: 99.001, start: 8, finish: 6, field: 12, inc: 4 }),
     mk('lr', now - 9 * 86400000, { track: 'Lime Rock Park', best: 58.571, start: 9, finish: 4, field: 16, inc: 0 })]);
 })();
 '@
@@ -389,6 +390,29 @@ $runP2 = @'
   const fr = f5 && f5.querySelector('.fieldref'), pbRef = card('r2').querySelector('.pbref'), cs = fr && getComputedStyle(fr), cp = getComputedStyle(pbRef);
   ok('W11-E the FIELD label is the PB reference\'s size, weight and dim tone (not gold, not green)', !!fr && cs.fontSize === cp.fontSize && cs.fontWeight === cp.fontWeight && cs.color === colour('--ink-3') && cs.color !== colour('--gold'), fr ? cs.fontSize + ' ' + cs.color : '');
   ok('W11-E no pace key, no label (r4 has a PB reference, r5 no lap)', !/FIELD/.test(txt(card('r4'))) && !/FIELD/.test(txt(card('r5'))), txt(card('r4')) + ' | ' + txt(card('r5')));
+  // W17-E: MEDIAN and CLEAN on the open card only
+  const closeOpen = async () => { const b = document.querySelector('#open [data-act="close"]'); if (b) b.click(); await sleep(200); };
+  const openBest = async id => { document.querySelector('.tab[data-tab="all"]').click(); await sleep(200); card(id).click(); await sleep(200); return txt(document.querySelector('#open .o-best')); };
+  const bestOf = id => txt(card(id).querySelector('.lap'));
+  document.querySelector('.tab[data-tab="all"]').click(); await sleep(200);
+  const closed7 = bestOf('r7'), closedNc = bestOf('nc');
+  const o7 = await openBest('r7');
+  ok('W17-E the open card says MEDIAN +0.412 beside FIELD +0.026 (median clean lap minus best, three decimals)', /FIELD \+0\.026 MEDIAN \+0\.412/.test(o7), o7);
+  const mr = document.querySelector('#open .medref'), fr7 = document.querySelector('#open .fieldref');
+  ok('W17-E MEDIAN is in the dim tone, FIELD\'s size and weight', !!mr && !!fr7 && getComputedStyle(mr).color === colour('--ink-3') && getComputedStyle(mr).fontSize === getComputedStyle(fr7).fontSize && getComputedStyle(mr).fontWeight === getComputedStyle(fr7).fontWeight, mr ? getComputedStyle(mr).color : '');
+  ok('W17-E a clean best lap shows no CLEAN count (r7 has cleanLaps but its best is clean)', !/CLEAN/i.test(o7), o7);
+  await closeOpen();
+  const onc = await openBest('nc');
+  ok('W17-E a best lap that is not clean says CLEAN 3/11 in NOT CLEAN\'s place (no MEDIAN: no clean best)', /1:38\.112 CLEAN 3\/11/.test(onc) && !/NOT CLEAN|MEDIAN/i.test(onc), onc);
+  await closeOpen();
+  const onm = await openBest('nm');
+  ok('W17-E not clean and no clean-lap count: NOT CLEAN stays; neither MEDIAN nor CLEAN 3/11', /NOT CLEAN/i.test(onm) && !/MEDIAN|CLEAN \d/i.test(onm), onm);
+  await closeOpen();
+  const o1 = await openBest('r1');
+  ok('W17-E no median in the data: no MEDIAN (r1 has pace without it)', !/MEDIAN/i.test(o1), o1);
+  await closeOpen();
+  document.querySelector('.tab[data-tab="all"]').click(); await sleep(200);
+  ok('W17-E the closed cards are unchanged (no MEDIAN, NOT CLEAN stays, no CLEAN count)', bestOf('r7') === closed7 && bestOf('nc') === closedNc && !/MEDIAN|CLEAN \d/i.test(bestOf('r7') + bestOf('nc')) && /NOT CLEAN/.test(bestOf('nc')), closed7 + ' | ' + closedNc);
   // W14-F: exportMissing true shows EXPORT MISSING (amber warning chip, the share chip's slot and size); without it, no chip
   const px = el => getComputedStyle(el).fontSize, fill = v => { const p = document.createElement('i'); p.style.backgroundColor = 'var(' + v + ')'; document.body.appendChild(p); const c = getComputedStyle(p).backgroundColor; p.remove(); return c; };
   window.__markMissing('r5'); window.__markMissing('r4'); await Races.load(); await sleep(50);
@@ -440,6 +464,7 @@ $states = [ordered]@{
   'v2-races-lowdisk-after' = @($low, '')
   'races-list'      = @('', '')
   'races-field'     = @('', '')
+  'races-median'    = @('', (& $at "c('.tab[data-tab=""all""]'); c('.card[data-id=""r7""]');"))
   'races-nolaps'    = @('window.__addNoLaps();', (& $at "c('.tab[data-tab=""all""]'); c('#selBtn'); c('#selNoLaps');"))
   'races-pq'        = @('', (& $at "c('.tab[data-tab=""pq""]');"))
   'races-empty'     = @('window.__fx.races = [];', '')
