@@ -1,0 +1,24 @@
+# Findings pass 26 (2026-12-05 01:38, PC clock): the deck as Peter's hands
+
+Finder: Sonnet, read-only (plugin.html, layout.json, keyart.js, the deck parts; GETs of /deck/summary and /mydrive/lists). Saved by the lead; rulings at the end. Ranked by how often Peter meets it.
+
+1. **VOL says "Game not running" for up to 65 s after the sim starts** (plugin.html:632, :662): the sim's sound state is re-read once a minute and treated as fresh for 90 s; a press on the dead key says the sentence and never re-reads. Fix: a dead press re-fetches once and re-evaluates; the words become GAME · NOT RUNNING (:540-542). XS. deck-polish with a stale-dead fixture that turns live.
+2. **The level on VOL, SPOTTER, AC and OVERLAYS is the smallest text on the deck** (keyart.js drawKey notePx = 20*k: about 13 px on a 96 px opener key, under the 16 px floor; deck-render-test.ps1:102 checks labels only). Fix: the count face (big number under a small word) for VOL and SPOTTER (plugin.html:633-634); a note-size floor in deck-render. S.
+3. **AI RACE -> CARS hides 6 of 14 cars, his GR86 and MX-5 Cup among them** (plugin.html:992 order = GT3, GTP/LMDH, GT4, OTHER; mydrive.cs:482-491 returns GT4, GT3, GTP, CUP, SPORTS; SPORTS 4 cars and CUP 2 get no tab; only RECENT reaches them; the fixture holds one GT3 car). Fix: tabs for the classes present, his last car's class first, at most four tabs (columns 4-7) with the rest under MORE. XS. a fixture with all five classes.
+4. **REPLAY after the race is a list he cannot press** (plugin.html:1305-1309: MY REPLAYS cards with act null and a WATCH · IRACING banner; the films are under RACES). Fix: out of a session the REPLAY key opens RACES. S. deck-screens.
+5. **A deliberate second press within 0.7 s is dropped on the steppers** (:1487 every AC key once: true; :1939 RACES NEWER/OLDER; :2178 REVIEW PREV/NEXT CORNER; :2306): AC -/+ and START -/+ swallow a quick second tap with no sign. Fix: steppers use a 0.25 s floor like VOL's 0.12 s. XS. ac-screen, deck-behaviour.
+6. **BACK is in two places** (:963 AI picker and :1293 REPLAY pick at 0,0; :2029 RACES race at 0,3; EXIT at 7,3 everywhere). Fix: BACK at 6,3 on every screen. S. deck-layout.
+7. **Dim keys do nothing and say nothing** (Screen.press returns at !r.act: OVERLAYS EDIT while driving, FAVOURITES with none saved). Fix: a press on a dim key sends a keymsg of its text · sub. XS. deck-behaviour.
+8. **RECENT keys omit the layout and cut names mid-word** (:1000 car plus track only; shortLine(…,14) gives NORDSCHLEIFE I; "Legends Ford  34 Coupe" has a double space). Fix: the layout when the track has more than one; cut on a word boundary; one space. S. deck-airace.
+9. **One fact, several words**: a muted spotter reads OFF on MAIN, MUTED on SOUND and VOL, SPOTTER OFF on the top screen; game absent reads dead, "Game not running", NOT PLAYING; MAIN VOL steps 5 (:540), SOUND steps 10 (:1411). Fix: MUTED and NOT PLAYING everywhere; step 5 on both. XS-S. deck-polish.
+10. **EXIT deaf time is 0.8 s, not 1.1 s** (:36, :42): a doubled EXIT between 0.8 and 1.06 s lands on RIG (7,3), which can run the Doctor fix. Fix: SWITCH_DEAF_MS = 1100. XS. deck-behaviour.
+11. **A raw share error is a sentence** (:1695 SHARE FAILED: <err> across four keys; the sub line err.slice(0,40)). Fix: SHARE FAILED · <first word>. XS. deck-races.
+12. **FRIENDS hides extras without saying so** (:477, :483, :485 cap names at 4, cars at 7, tracks at 4: the current counts exactly; an 8th car vanishes). Fix: a MORE key or a page. S.
+13. **RACE (3,1) next to RACES (5,3)** differ by one letter; the top screen says NEXT SESSION for SKIP. Fix: RACE -> TO RACE. XS. deck-layout.
+14. **FRIENDS blinks** (:475, :512 the step label and START alternate every 0.7 s). Fix: a steady lit state. XS.
+Pit keys: do not fold them (one press is right in the car); TIRES and FAST REPAIR are toggles whose key never shows on or off: the real defect, M (pit state is not in the summary); about 12 in-car keys look the same in the menu and in the car and cannot dim (key exes): M, not worth the risk.
+
+Right: EXIT at 7,3 on all 10 screens; red only on SHUT DOWN, GET OUT, QUIT TO MENU and YES, one gold key per screen; confirmation on SHUT DOWN, SLEEP, LOCK; AI RACE then START is 2 presses, AGAIN appears after a quit, another recent drive 4 presses, the level remembered, RECENT newest first; FRIENDS 2 presses when the last choices stand; SHARE LAST RACE 2 presses; every key has a word; a press triggers an immediate summary (askNow) and VOL re-reads at 1.2 and 3 s; the doubled-press guards hold.
+
+## Lead's rulings
+- W30-A (plugin.html; Sonnet, M; add-on 1.17.6): items 1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14 and the VOL/SPOTTER count face of 2. W30-B (keyart.js, deck/layout.json, deck-render; Sonnet, XS): the note-size floor of 2 and TO RACE of 13; the lead runs deck-refresh after the merge (sim off). The pit toggles' lit state is W30-C later (pit state into the summary first).
