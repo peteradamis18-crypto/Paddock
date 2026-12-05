@@ -106,7 +106,9 @@ namespace IRDeck
             if (a.Length == 0) { Log("guest: need on|off|car|track|driver|wheel|start|reset|next|line|coach|board"); return 1; }
             // W47-A: friends mode sets the wheel light, re-sends it and its `next` runs GET OUT: none of it in an official race (findings-pass-38).
             // Every guest command is refused before it reads or writes anything.
-            if (SessOfficial()) return Refuse("guest " + a[0].ToLowerInvariant() + ": refused - an official race is on - friends mode stays off", OfficialNoWords);
+            // `guest off` is never refused: a wheel left light by a guest drive must always come back (as KIDS always unlocks)
+            string v0 = a[0].ToLowerInvariant();
+            if (v0 != "off" && SessOfficial()) return Refuse("guest " + a[0].ToLowerInvariant() + ": refused - an official race is on - friends mode stays off", OfficialNoWords);
             var ini = GuestIni();
             var st = GuestState();
             LoadOwn(st);
