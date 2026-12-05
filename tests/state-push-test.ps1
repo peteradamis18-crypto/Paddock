@@ -39,6 +39,11 @@ try {
   $mdS = [IO.File]::ReadAllText((Join-Path $root 'dash\src\mydrive.cs'))
   $mdJ = [regex]::Match($mdS, '(?s)public static string Json\(\)\s*\{(.*?)\r?\n        \}').Groups[1].Value
   ok 'the mydrive part is rebuilt only when a file it reads (state.ini, favourites.ini, results.json, the recents, ai-status.txt) or a held value changed, at rest too' ($mdJ -match 'string key = JsonKey\(\);' -and $mdJ -match 'if \(c != null && c\.Key == key\) return c\.Json;' -and $mdJ -notmatch 'SessionOn' -and $mdS -match 'Stamp\(Path\.Combine\(dir, "state\.ini"\)\)' -and $mdS -match 'Stamp\(Path\.Combine\(dir, "favourites\.ini"\)\)' -and $mdS -match 'Stamp\(Path\.Combine\(rootDir, @"dash\\career-cache\.tsv"\)\)' -and $mdS -match 'Stamp\(Path\.Combine\(rootDir, @"mydrive\\ai-status\.txt"\)\)')
+  # W30-C part 1: the pit part is a deck part at 1 s (made only when /deck/summary is asked), and the pit keys still run their own commands
+  $sbS = [IO.File]::ReadAllText((Join-Path $root 'dash\src\statebuilder.cs'))
+  ok 'the pit part is a deck part made at most every 1 s (AddDeck("pit", 1000, StateBuilder.PitPart)) and the summary names it' ($ird.Contains('StateBuilder.AddDeck("pit", 1000, StateBuilder.PitPart);') -and $sbS.Contains('new[] { "pit", "pit" }') -and -not ($ird -match 'StateBuilder\.Add\("pit"'))
+  $lay = [IO.File]::ReadAllText((Join-Path $root 'deck\layout.json'))
+  ok 'the TIRES and FAST REPAIR keys keep their commands (pittoggle tires / pittoggle fr)' ($lay.Contains('"exe": "pit-tires", "args": "pittoggle tires"') -and $lay.Contains('"exe": "pit-fr", "args": "pittoggle fr"'))
   ok 'HEAD never keeps the connection (a body sent to it would corrupt the next reply)' ($ird -match 'canKeep = \(method == "GET" \|\| method == "OPTIONS"\)')
   $core = [IO.File]::ReadAllText((Join-Path $root 'dash\www\v2\core.js'))
   ok 'the pedal trace keeps 11 s whatever the stream rate (traceMax = 330 x hz / 30)' ($core -match 'L\.traceMax = Math\.max\(30, Math\.round\(330 \* hz / 30\)\)')

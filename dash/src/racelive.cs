@@ -34,6 +34,7 @@
 //   gOld/iOld on a board row in a race: its GAP / INT has not moved for 3 s (a timing-point figure held, not live)
 //   lapOk    outside races on a flying lap: false once he has been off track since the line (iRacing will not count the lap)
 //   PitJson  for statebuilder's pit object while he is on pit road: his speed (km/h), the pit limit (session text), the pit clock
+//   DeckPit  card W30-C part 1: /deck/summary's pit part, the services he has asked for (PitSvFlags) and OnPitRoad; null out of the car
 // Fed every frame from the SDK reader's thread (Feed: sectors and lap profiles need every frame); read on the state builder's
 // thread (Json). One lock. Nothing here touches iRacing or a file.
 using System;
@@ -486,6 +487,19 @@ namespace IRDash
             lock (gate) { Car c = cars[me]; inT = c != null && c.PPit && c.PitIn >= 0 && t >= c.PitIn ? t - c.PitIn : -1; }
             sb.Append(",\"t\":").Append(inT >= 0 ? inT.ToString("0.0", Inv) : "null");
             return sb.ToString();
+        }
+
+        // W30-C part 1 (findings-pass-26, the pit keys): /deck/summary's "pit" part, what he has asked his crew for, so TIRES and FAST REPAIR
+        // can show on or off: {"tires":b,"fr":b,"fuel":b,"onRoad":b} from PitSvFlags (iRacing's irsdk_PitSvFlags: 0x01 LF, 0x02 RF,
+        // 0x04 LR, 0x08 RR tire change, 0x10 fuel fill, 0x20 windshield tearoff, 0x40 fast repair) and OnPitRoad. "null" out of the car
+        // (the race part's rule: a connected frame while he drives, not a replay). A frame without PitSvFlags reads as nothing asked.
+        public const int PitTires = 0x0F, PitFuel = 0x10, PitFastRepair = 0x40;
+        public static string DeckPit(Frame f, bool driving)
+        {
+            if (f == null || !f.Connected || !driving || f.Num("IsReplayPlaying") != 0) return "null";
+            long sv = Sdk.Has(f, "PitSvFlags") ? (long)f.Num("PitSvFlags") : 0;
+            return "{\"tires\":" + ((sv & PitTires) != 0 ? "true" : "false") + ",\"fr\":" + ((sv & PitFastRepair) != 0 ? "true" : "false")
+                + ",\"fuel\":" + ((sv & PitFuel) != 0 ? "true" : "false") + ",\"onRoad\":" + (f.Num("OnPitRoad") != 0 ? "true" : "false") + "}";
         }
 
         // R9: he is out of the race when his car has left the world after being in it (a retirement: the board's DC for him) or iRacing
