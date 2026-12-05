@@ -102,7 +102,9 @@ try {
     while (((Get-Date) - $t0).TotalSeconds -lt 7) { if ((Invoke-DeckJs $page "$obj.offline") -eq $true) { $shownMs = [int]((Get-Date) - $t0).TotalMilliseconds; break }; Start-Sleep -Milliseconds 100 }
     Start-Sleep -Milliseconds 400
     $all = (Invoke-DeckJs $page "Object.keys($obj.tiles).length === 32 && Object.keys($obj.tiles).every(p => String($obj.shown[p]).startsWith('offline:'))") -eq $true
-    Check "$($key.ToUpper()) says PADDOCK RESTARTING / OFFLINE on all 32 keys (D4) within 3 s of the press (took $shownMs ms)" ($shownMs -gt 0 -and $shownMs -le 3000 -and $all)
+    # W32-B: REPLAY asks /replay once before it opens (2 s timeout when irdash hangs), then its first poll gives up after 2 s more
+    $limitMs = if ($key -eq 'replay') { 5000 } else { 3000 }
+    Check "$($key.ToUpper()) says PADDOCK RESTARTING / OFFLINE on all 32 keys (D4) within $($limitMs / 1000) s of the press (took $shownMs ms)" ($shownMs -gt 0 -and $shownMs -le $limitMs -and $all)
     if ($key -eq 'sound') { $null = Save-DeckSheet $page (Join-Path $shots 'hung-screen-offline.png') }
     $null = Invoke-DeckJs $page "(async () => { __sd.pressTile(7, 3); await __sd.sleep(700); return 1; })()"
     Check "... and EXIT at 7,3 leaves it" ((Cur) -eq 'main') (Cur)
