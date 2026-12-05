@@ -796,3 +796,7 @@ Done: run-all self-test, session-guards, names, bom-lint green; the keys-test gr
 ### W17-E (Sonnet, S): MEDIAN and CLEAN on the RACES open card
 Files: dash/www/app/pages/races.js, the RACES css, tests/races-page-test.ps1 and the fixture. Rules above; three decimals; absent when the data is missing. Picture races-median.png.
 Done: races-page, pages-lint, design-lint, names, bom-lint green.
+
+### W17-F (Sonnet, S, added 22:45): the library feed carries median and clean laps
+Files: dash/src/library.cs (PaceJson gains "median" from the review cache's pace rows, the race item gains cleanLaps and totalLaps from the laps it already counts for counted / laps), dash/src/recorder.cs only if RacesJson is the place the item is written, tests/library-main.cs and library-test.ps1, tests/races-page-test.ps1's fixture if the shape needs it. Rule: pace {mine, field, median} where median is his median clean lap from the same review cache row (null when the cache has none); cleanLaps and totalLaps on every race item that has laps (0 allowed); nothing else changes. Test: a cache row with laps gives the median; an item with 18 clean of 21 reports both; the page's W17-E fixture shape matches the live shape.
+Done: library, races-page, names, bom-lint, dead-code green; irdash compiles -NoDeploy.
