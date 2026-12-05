@@ -413,6 +413,8 @@ When the rig is idle it shows **HOME**. It is quiet on purpose, like a good watc
 
 Home never shows while you drive. It does not show the real-world TV schedule, the phone code (it is on RIG) or statistics.
 
+When the season's last week has gone, NEXT says **SEASON OVER · NEW SEASON SOON**. Download the new season PDF into Downloads. NEXT then says **NEW SEASON · LOAD** and the gold button says **LOAD**. One press loads the new schedule. A wrong file shows **NOT A SEASON PDF** for six seconds. In a week your series does not race, NEXT says **OFF WEEK · NO RACE**. When your series races at a track you do not own, NEXT says **TRACK NOT OWNED** and names the track. Another series' race shows as one plain row, with no countdown. RIG says **SCHEDULE OLD** with a FIX that loads the PDF.
+
 ### REVIEW: the card
 
 After every drive, **REVIEW** shows one screen: what to change next time. Open it with the door, the deck key, or REVIEW on HOME's card.
