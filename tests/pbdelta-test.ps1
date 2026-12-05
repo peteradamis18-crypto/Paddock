@@ -95,6 +95,7 @@ $tel = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'iRacing\telemetr
 $refOrig = Ini 'delta_ref'; $onOrig = Ini 'delta_bar'
 $logN = (Get-Content (Join-Path $root 'dash\irdash.log') | Measure-Object).Count
 $testRef = Join-Path $root 'dash\refs\test-car__test-track-test-layout.json'
+if (Test-Path $testRef) { Remove-Item $testRef -Force -ErrorAction SilentlyContinue }   # a run that aborted earlier may have left it (08:08 and 08:14 today); the last check wants it gone
 'PB delta test'
 try {
 
