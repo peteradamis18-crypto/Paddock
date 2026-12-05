@@ -291,7 +291,7 @@ namespace IRDash
 
         static readonly Dictionary<string, int> leadLaps = new Dictionary<string, int>();
 
-        // the first lap he was in P1, from the field log's race story (Debrief.RaceStory, positionByLap); 0 = never led, or no log yet.
+        // the first lap he was in P1, read straight from the field log (Debrief.FirstLeadLap, no JSON); 0 = never led, or no log yet.
         // Read once per race and kept: the log is large and the index is rebuilt often.
         static int LeadLap(RaceInfo r)
         {
@@ -301,14 +301,7 @@ namespace IRDash
             {
                 RfData d = Pack.FieldLog(r);
                 if (d == null) return 0;
-                string story = Debrief.RaceStory(d.ToJson(false, RfSummary.Build(d), true));
-                System.Web.Script.Serialization.JavaScriptSerializer js = new System.Web.Script.Serialization.JavaScriptSerializer();
-                js.MaxJsonLength = int.MaxValue;
-                Dictionary<string, object> st = story == null ? null : js.DeserializeObject(story) as Dictionary<string, object>;
-                object[] pl = st != null && st.ContainsKey("positionByLap") ? st["positionByLap"] as object[] : null;
-                if (pl != null)
-                    for (int i = 0; i < pl.Length; i++)
-                        if (pl[i] != null && Convert.ToInt32(pl[i], Inv) == 1) { lap = i + 1; break; }
+                lap = Debrief.FirstLeadLap(d);
             }
             catch (Exception ex) { Log.W("library: the lead lap of " + r.Id + ": " + ex.Message); return 0; }
             lock (leadLaps) leadLaps[r.Id] = lap;

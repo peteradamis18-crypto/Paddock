@@ -127,6 +127,7 @@ namespace IRDash
                 if (want(13)) SameSecondCuts();
                 if (want(14)) IbtNames();
                 if (want(15)) PaceMedian();
+                if (want(16)) LeadCost();
             }
             catch (Exception ex) { Ok("the harness ran without an exception", false, ex.ToString()); }
             Console.WriteLine("DONE");
@@ -412,6 +413,47 @@ namespace IRDash
         static string CacheRow(double date, string pace, string lapRows)
         {
             return "{\"state\":\"ready\",\"v\":6,\"session\":{\"id\":\"x.ibt\",\"date\":" + date.ToString("0", Inv) + ",\"laps\":3,\"clean\":3}" + (pace.Length > 0 ? ",\"pace\":" + pace : "") + ",\"laps\":[" + lapRows + "]}";
+        }
+        // W27-B: what finding the lead lap costs. The index of the fixture races (no field logs: the read is skipped at once), and the old
+        // way (the whole log to JSON, the race story, the JSON read back) against the new one (Debrief.FirstLeadLap on the RfData) on a real
+        // race log from Peter's vault, read-only, when one is there.
+        static void LeadCost()
+        {
+            Console.WriteLine("-- 16. the cost of the lead lap (W27-B)");
+            Three();
+            System.Diagnostics.Stopwatch sw = System.Diagnostics.Stopwatch.StartNew();
+            for (int i = 0; i < 20; i++) { Reload(); SessionIndex.All(); }
+            Ok("16. index build, 3 fixture sessions, mean of 20: " + (sw.ElapsedMilliseconds / 20.0).ToString("0.0", Inv) + " ms", true);
+            string dir = @"C:\Users\peter\iRacingDeck\vault\field";
+            RfData d = null; string file = "";
+            if (Directory.Exists(dir))
+            {
+                string[] fs = Directory.GetFiles(dir, "f*.json"); Array.Sort(fs);
+                for (int i = fs.Length - 1; i >= 0 && d == null && i > fs.Length - 12; i--)
+                {
+                    try { RfData x = RfData.FromJson(File.ReadAllText(fs[i], Encoding.UTF8)); if (x != null && x.IsRace && x.Me >= 0 && x.Car(x.Me) != null && x.Cars.Count > 8) { d = x; file = Path.GetFileName(fs[i]); } } catch { }
+                }
+            }
+            if (d == null) { Ok("16. no real race log to time", true); return; }
+            int oldLap = 0, newLap = 0;
+            sw.Reset(); sw.Start();
+            for (int k = 0; k < 5; k++)
+            {
+                string story = Debrief.RaceStory(d.ToJson(false, RfSummary.Build(d), true));
+                Dictionary<string, object> st = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.DeserializeObject(story) as Dictionary<string, object>;
+                object[] pl = st["positionByLap"] as object[]; oldLap = 0;
+                for (int i = 0; i < pl.Length; i++)
+                {
+                    Dictionary<string, object> pe = pl[i] as Dictionary<string, object>;      // {lap, position, ...}
+                    if (pe != null && pe["position"] != null && Convert.ToInt32(pe["position"], Inv) == 1) { oldLap = i + 1; break; }
+                }
+            }
+            double oldMs = sw.ElapsedMilliseconds / 5.0;
+            sw.Reset(); sw.Start();
+            for (int k = 0; k < 5; k++) newLap = Debrief.FirstLeadLap(d);
+            double newMs = sw.ElapsedMilliseconds / 5.0;
+            Ok("16. lead lap of " + file + " (" + d.Cars.Count + " cars): old way " + oldMs.ToString("0.0", Inv) + " ms, new way " + newMs.ToString("0.00", Inv) + " ms (lap " + oldLap + " / " + newLap + ")", true);
+            Ok("16. the new lead lap is the story's (lap " + oldLap + ")", oldLap == newLap, oldLap + " vs " + newLap);
         }
         static string CRow(int n, double t, bool counted) { return "{\"n\":" + n + ",\"time\":" + t.ToString("0.000", Inv) + ",\"counted\":" + (counted ? "true" : "false") + ",\"why\":\"\",\"whyCode\":\"\",\"sectors\":[1,2,3],\"pb\":false}"; }
         static void PaceMedian()

@@ -40,6 +40,10 @@ $run = @'
   const card = id => document.querySelector('.rc .card[data-id="' + id + '"]');
   const cards = () => [...document.querySelectorAll('.rc .card')].map(c => c.dataset.id);
   const txt = el => el ? el.innerText.replace(/\s+/g, ' ').trim() : '(none)';
+  // W27-B: the date word follows the calendar day of the race against today (not "now minus n hours"), so it holds at 00:30 and at 18:30
+  const dayRe = id => { const d0 = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+    const diff = Math.round((d0(new Date()) - d0(new Date(window.__fx.races.find(r => r.id === id).startMs))) / 86400000);
+    return diff === 0 ? /^TODAY \d\d:\d\d$/ : diff === 1 ? /^YESTERDAY \d\d:\d\d$/ : /^(MON|TUE|WED|THU|FRI|SAT|SUN) \d{1,2} [A-Z]{3} \d\d:\d\d$/; };
   const part = (id, s) => txt(card(id) && card(id).querySelector(s));
   const vis = el => !!el && !el.hidden && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
   const req = () => window.__req.slice();
@@ -79,7 +83,7 @@ $run = @'
     getComputedStyle(card('r1').querySelector('.lap .pb')).color === colour('--timing-green') && /rgba\(0, 0, 0, 0\)|transparent/.test(getComputedStyle(card('r1').querySelector('.lap .pb')).backgroundColor), part('r1', '.lap'));
   ok('1. not a PB: the PB beside it', part('r2', '.lap') === '2:10.819 PB 2:09.991', part('r2', '.lap'));
   ok('1. no counted lap: BEST – (a label and the no-value mark, no sentence)', part('r5', '.lap') === 'BEST –' && !/clean lap/i.test(card('r5').textContent), part('r5', '.lap'));
-  ok('1. the date: TODAY 18:30 / YESTERDAY 18:30 / TUE 1 DEC 18:30 (Fmt.whenShort: caps, no comma, always the time), --ink-2 (P2 item 17), 24 px', /^TODAY \d\d:\d\d$/.test(part('r1', '.when')) && /^YESTERDAY \d\d:\d\d$/.test(part('r2', '.when')) && /^(TUE|WED|THU|FRI|SAT|SUN|MON) \d{1,2} [A-Z]{3} \d\d:\d\d$/.test(part('r3', '.when')) && !/,/.test(part('r3', '.when')) &&
+  ok('1. the date: TODAY 18:30 / YESTERDAY 18:30 / TUE 1 DEC 18:30 (Fmt.whenShort: caps, no comma, always the time), --ink-2 (P2 item 17), 24 px', dayRe('r1').test(part('r1', '.when')) && dayRe('r2').test(part('r2', '.when')) && dayRe('r3').test(part('r3', '.when')) && !/,/.test(part('r3', '.when')) &&
     getComputedStyle(card('r1').querySelector('.when')).color === colour('--ink-2') && px(card('r1').querySelector('.when')) === '24px', part('r1', '.when') + ' / ' + part('r2', '.when') + ' / ' + part('r3', '.when'));
   const want = { r1: 'ON YOUTUBE', r2: 'SHARING 41%', r3: 'WAITING', r4: 'SHARE FAILED', r5: '(none)', r6: '(none)', r7: 'ON YOUTUBE', r8: 'WAITING' };
   for (const id in want) ok('1. ' + id + ' share state: ' + want[id], part(id, '.share') === want[id], part(id, '.share'));
