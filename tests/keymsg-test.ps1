@@ -143,7 +143,7 @@ $cases = [ordered]@{
   'airace start: loaded, NOT in the car yet (the race session is up)' = 'wait|AI RACE LOADED · PRESS DRIVE'
   'airace start: START -> in the car (PRACTICE FIRST: stays in practice)' = 'ok|IN THE CAR'
   'to-the-race: finish - back at the menu, REVIEW open' = 'ok|RACE OVER · REVIEW OPEN'
-  'rigon: a session is running - not moving the iRacing UI over the sim' = 'wait|NOT IN A SESSION'
+  'rigon: a session is running - not moving the iRacing UI over the sim' = 'wait|NOT DURING A SESSION'
   'rigon: iRacing UI is on the centre screen' = 'ok|IRACING ON'
   'rigon: the iRacing UI window did not appear' = 'no|IRACING DID NOT OPEN'
   'pause: ok - Paused' = 'ok|PAUSED · PAUSE TO CARRY ON'
@@ -176,6 +176,21 @@ $cases = [ordered]@{
   'ac: AC off - room 71°F' = 'ok|AC off - room 71°F'
   "ac: AC not connected yet - run 'Connect AC' once" = "no|AC not connected yet - run 'Connect AC' once"
   'ac: AC did not answer (timed out)' = 'no|AC did not answer (timed out)'
+  'kids: locked' = 'ok|KIDS ON'
+  'kids hook: keyboard and mouse locked' = 'ok|KIDS ON'
+  'kids: unlocked' = 'ok|KIDS OFF'
+  'quitmain: back on the main screen' = 'ok|BACK AT THE MENU'
+  'quitmain: the sim has left the session' = 'ok|BACK AT THE MENU'
+  'spot: refused - this is for a Test Drive' = 'no|TEST DRIVE ONLY'
+  'spot: refused - get in the car' = 'wait|GET IN THE CAR FIRST'
+  'spot: refused - nothing saved' = 'wait|PRESS SAVE SPOT FIRST'
+  'spot: refused - iRacing is not in a session' = 'wait|NOT IN A SESSION'
+  'spot: iRacing did not move the car' = 'no|NOT SAVED · PRESS SAVE SPOT'
+  'spot: ok - back at the spot, timing 1.2 s' = 'ok|BACK AT THE SPOT · 1.2 s'
+  'pause: refused - iRacing is not in a session' = 'wait|NOT IN A SESSION'
+  'pause: ok - Running' = 'ok|RUNNING AGAIN'
+  'pause: the sim did not pause' = 'no|SIM DID NOT PAUSE'
+  'power sleep: cancelled because iRacing did not quit' = 'no|STOPPED · IRACING DID NOT QUIT'
   'power off: cancelled because iRacing did not quit' = 'no|STOPPED · IRACING DID NOT QUIT'
 }
 foreach ($k in $cases.Keys) { $w = Words $k; Check "'$k' -> '$($cases[$k])'" ($w -eq $cases[$k]) }
@@ -217,7 +232,7 @@ $sm = BodyOf $irs 'static int SmartGetIn()'
 Check 'DRIVE: a failed start keeps the start''s own reason (an iRacing download, no car chosen), else says "Drive did not start"' ($sm -match 'string why = LastLog;' -and $sm -match 'LastLog = why; if \(!KeySaysSomething\(why\)\) SayNo\("Drive did not start"\)')
 # W24-B: the first and last words of the long keys
 $act = [IO.File]::ReadAllText((Join-Path $root 'src\actions.cs')); $tdv = [IO.File]::ReadAllText((Join-Path $root 'src\testdrive.cs'))
-Check 'W24-B HOME says OPENING IRACING first (20 s), after the session and nav-only returns' ((BodyOf $irs 'static int CmdRigOn(string[] a)') -match 'if \(!boot\) Say\("wait", "OPENING IRACING", 20000\);')
+Check 'W24-B/W26-A HOME says OPENING IRACING first (20 s, only when no iRacing window yet), after the session and nav-only returns' ((BodyOf $irs 'static int CmdRigOn(string[] a)') -match 'if \(!boot && UiWindow\(\) == IntPtr\.Zero\) Say\("wait", "OPENING IRACING", 20000\);')
 Check 'W24-B QUIT TO MENU says QUITTING (20 s) before the car-stop wait' ((BodyOf $act 'static int CmdQuitMain()') -match '(?s)static int CmdQuitMain\(\)\s*\{\s*Say\("wait", "QUITTING", 20000\);[^\r\n]*\s*if \(SessionActive\(\)\)')
 $go = BodyOf $irs 'static int CmdGetOut()'
 Check 'W24-B GET OUT polls IsOnTrack for 2 s (10 x 200 ms) after Esc and says OUT OF THE CAR only when it reads false' ($go -match 'for \(int i = 0; i < 10 && still; i\+\+\) \{ still = OnTrack\(\); if \(still\) Thread\.Sleep\(200\); \}' -and $go -match 'held Esc but still in the car' -and $go.IndexOf('but still in the car') -lt $go.LastIndexOf('getout: held Esc"'))

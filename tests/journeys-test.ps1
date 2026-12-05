@@ -196,7 +196,7 @@ try {
   Check "no message says 'Ask Claude' ($($claude -join '; '))" ($claude.Count -eq 0)
   Check "no message says 'press again' or names AI RACE as the key that starts ($($again -join '; '))" ($again.Count -eq 0)
   Check 'the AI race''s stop words are short and name nothing to ask (AiStopWords), the big update says its size' ($td -match 'case "UPDATE NEEDED": return "IRACING NEEDS UPDATE" \+ size;' -and $td -match 'SayNo\(AiStopWords\(code, reason\)\)')
-  Check 'HOME in a session says NOT IN A SESSION (it was the bare "Not right now")' ($km -match '@"rigon: a session is running", "wait", "NOT IN A SESSION"')
+  Check 'HOME in a session says NOT DURING A SESSION' ($km -match '@"rigon: a session is running", "wait", "NOT DURING A SESSION"')
 
   # ---------------------------------------------------------------- 7. CONFIRM arm
   Section '7. the CONFIRM arm lasts a minute (the screen has no count any more, decision 10)'

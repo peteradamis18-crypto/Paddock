@@ -110,7 +110,7 @@ Section '4. wiring'
 $ir = [IO.File]::ReadAllText((Join-Path $root 'src\irdeck.cs'))
 $dash = [IO.File]::ReadAllText((Join-Path $root 'dash\src\irdash.cs'))
 Check 'irdeck: no verb is exempt any more (the old `verb != "media" && verb != "key"` is gone) and the guard is DeckGuard' ($ir -notmatch 'verb != "media"' -and $ir -match 'DeckGuard\.KeyRuns\(self, a, last, now, true\)' -and $ir -match 'DeckGuard\.UsesMutex\(self\)')
-Check 'W24-B: the key exe says STILL WORKING (amber, through Say) for a press that finds the mutex held after 1.2 s, then still exits 0 without running, and flushes the word' ($ir -match 'DeckGuard\.SaysStillWorking\(was, DateTime\.UtcNow\.Ticks\)\) Say\("wait", "STILL WORKING"\)' -and $ir -match 'Log\(tag \+ "repeat press ignored"\); SayFlush\(\); return 0;')
+Check 'W24-B: the key exe says STILL WORKING (amber, through Say) for a press that finds the mutex held after 1.2 s, then still exits 0 without running, and flushes the word' ($ir -match 'DeckGuard\.SaysStillWorking\(was, DateTime\.UtcNow\.Ticks\)\) Say\("wait", "STILL WORKING", 20000\)' -and $ir -match 'Log\(tag \+ "repeat press ignored"\); SayFlush\(\); return 0;')
 Check 'irdash /api/do asks DeckGuard before it dispatches anything' ($dash -match 'if \(!DeckDo\.Allow\(dc, da, DateTime\.UtcNow\.Ticks\)\)' -and $dash.IndexOf('DeckDo.Allow(dc') -lt $dash.IndexOf('bool ok = Nav.Handles'))
 Check 'both builds compile deckguard.cs' (([IO.File]::ReadAllText((Join-Path $root 'build-irdeck.ps1'))) -match 'deckguard\.cs' -and ([IO.File]::ReadAllText((Join-Path $root 'dash\build.ps1'))) -match 'deckguard\.cs')
 $cl = [IO.File]::ReadAllText((Join-Path $root 'CLAUDE.md')); $ar = [IO.File]::ReadAllText((Join-Path $root 'docs\ARCHITECTURE.md'))
