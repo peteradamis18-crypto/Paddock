@@ -394,6 +394,18 @@ window.__run = async () => {
         vr().style.width = '';
         ok('5. W38-A: SAY line is always a whole form (or hidden), never cut or an ellipsis; wide shows the full line, narrow a shorter one', wide === forms[0] && (nh || (narrow.length < wide.length && forms.includes(narrow))), seen.join(' ') + ' / ' + wide + ' / ' + narrow);
         ok('5. W38-A: the PASTE KEY button stays on the row at any width', !!vr().querySelector('.btn.pastekey'));
+        // W38-B: at the real 1920 px page, once the fonts are in and a frame ran: the span does not overflow and its text is exactly one form
+        {
+          await Promise.race([document.fonts.ready, sleep(1500)]); await sleep(150);
+          const chk = () => { const t = txt(sv()); return (t === '' && sv().hidden) || (forms.includes(t) && sv().scrollWidth <= sv().clientWidth && vr().scrollWidth <= vr().clientWidth); };
+          ok('5. W38-B: at 1920 px with the fonts loaded the SAY line does not overflow and is exactly one of the three forms (' + innerWidth + ' px)', innerWidth === 1920 && chk(), txt(sv()) + ' ' + sv().scrollWidth + '/' + sv().clientWidth);
+          window.__push({ settings: Object.assign({}, base, { voice: 'OPENAI', voiceTrack: 'Road America' }) }); await sleep(60);
+          ok('5. W38-B: after a state change (word and button change) it still fits as a whole form', chk(), txt(sv()) + ' ' + sv().scrollWidth + '/' + sv().clientWidth);
+          window.__push({ settings: Object.assign({}, base, { voice: 'KEY NEEDED', voiceKeyFile: false, voiceTrack: 'Road America' }) }); await sleep(60);
+          vr().style.width = '420px'; window.dispatchEvent(new Event('resize')); await sleep(40);
+          ok('5. W38-B: narrow row, same rule: a whole form or hidden, never overflowing', chk(), txt(sv()) + ' ' + sv().scrollWidth + '/' + sv().clientWidth);
+          vr().style.width = ''; window.dispatchEvent(new Event('resize')); await sleep(40);
+        }
         window.dispatchEvent(new Event('resize')); await sleep(40);
       }
       ok('5. sayText: the track alone, trimmed; nothing = the three phrases', M.sayText({ voiceTrack: ' Spa ' }) === 'SAY · GET OUT · VOLUME UP · PRACTICE AT Spa' && M.sayText(null) === 'SAY · GET OUT · VOLUME UP');
@@ -551,7 +563,7 @@ window.__run = async () => {
   const f = q('iframe.host');
   ok('7. PC DETAIL hosts the old Performance page in the shell\'s frame (v2/perf.html?embed=1)', !!f && f.getAttribute('src') === '../v2/perf.html?embed=1' && !!f.dataset.token, f ? f.getAttribute('src') : 'no frame');
   await use('ready'); await sleep(100);
-  ok('7. no timers started by rig.js', window.__timers.length === 0, window.__timers.join(','));
+  ok('7. no timers started by rig.js (W38-B: the one-shot frame after the fonts is not a timer)', window.__timers.filter(k => k !== 'requestAnimationFrame').length === 0, window.__timers.join(','));
   window.__unmount();
   const left = Object.keys(window.__ls).reduce((s, k) => s + window.__ls[k].length, 0);
   ok('7. unmount: no listener left (state, online, the perf and races lists)', left === 0, JSON.stringify(Object.keys(window.__ls).map(k => k + ':' + window.__ls[k].length)));
