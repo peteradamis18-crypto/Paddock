@@ -288,7 +288,7 @@ window.fetch = (url) => { url = String(url); window.__req.push(url);
   const inside = () => [...document.querySelectorAll('#open .btn, #open .keylabel, #open .state')].filter(e => { const b = e.getBoundingClientRect(); return b.width > 0 && (b.left < 0 || b.right > innerWidth + 0.5 || b.bottom > innerHeight + 0.5); }).map(e => e.textContent);
   ok('4. every key and line of the open card lies inside the screen (ready)', inside().length === 0, inside().join(' | '));
   window.__req.length = 0; click(sh); await sleep(150);
-  ok('4. that SHARE sends raceshare a=r3:c (the second video), and the TALK row says WAITING', cmds().join(' ') === '/api/do?c=raceshare&a=r3:c' && /TALK\s+WAITING/.test($('open').innerText), cmds().join(' '));
+  ok('4. that SHARE sends raceshare a=r3:c (the second video), and the TALK row says PREPARING (W32-B)', cmds().join(' ') === '/api/do?c=raceshare&a=r3:c' && /TALK\s+PREPARING/.test($('open').innerText), cmds().join(' '));
   click(document.querySelector('[data-act="close"]')); await sleep(50);
   open('r5'); await sleep(100);
   ok('4. on YouTube with commentary: TALK OVER IT gives way to a label TALK ON YOUTUBE', !document.querySelector('#open [data-act="talk"]') && /Talk on YouTube/.test(document.querySelector('#open .o-keys').textContent));

@@ -26,16 +26,18 @@ foreach ($id in 'r1', 'r2', 'r3', 'p1') { $bmp.Save("$tmp\thumbs\$id.jpg", [Draw
 $bmp.Dispose()
 
 $now = [DateTimeOffset]::Now.ToUnixTimeMilliseconds(); $h = 3600000; $d = 86400000
-function Race($id, $ms, $hl, $type = 'Race', $track = 'Road Atlanta') {
+$M = [string][char]0xB7
+# W32-B: the server sends the words (shareWord for the race and for the reel, hlWord for the card's foot); the page only shows them
+function Race($id, $ms, $hl, $type = 'Race', $track = 'Road Atlanta', $hlw = '') {
   $isRace = if ($type -match 'race' -and $type -notmatch 'qual|prac') { 'true' } else { 'false' }
   '{"id":"' + $id + '","track":"' + $track + '","config":"","car":"Toyota GR86","type":"' + $type + '","isRace":' + $isRace + ',"startMs":' + $ms +
-  ',"sec":1268,"laps":10,"counted":7,"best":93.832,"bestLap":9,"mb":1101,"kept":false,"thumb":true,"state":{"kind":"none"},"markers":[],"hl":' + $hl + '}'
+  ',"sec":1268,"laps":10,"counted":7,"best":93.832,"bestLap":9,"mb":1101,"kept":false,"thumb":true,"state":{"kind":"none"},"shareWord":"NOT SHARED","hlWord":"' + $hlw + '","markers":[],"hl":' + $hl + '}'
 }
 $races = @(
-  (Race 'r1' ($now - $h) '{"sec":161,"state":{"kind":"none"}}'),
-  (Race 'r2' ($now - $d) '{"sec":95,"state":{"kind":"shared","pct":100,"privacy":"private","url":"https://youtu.be/x"}}' -track 'Spa'),
+  (Race 'r1' ($now - $h) '{"sec":161,"state":{"kind":"none"},"shareWord":"NOT SHARED"}' -hlw 'HIGHLIGHTS 2:41'),
+  (Race 'r2' ($now - $d) ('{"sec":95,"state":{"kind":"shared","pct":100,"privacy":"private","url":"https://youtu.be/x"},"shareWord":"ON YOUTUBE ' + $M + ' PRIVATE"}') -track 'Spa' -hlw 'HIGHLIGHTS 1:35'),
   (Race 'r3' ($now - 2 * $d) 'null' -track 'Monza'),
-  (Race 'p1' ($now - 2 * $h) '{"sec":60,"state":{"kind":"none"}}' -type 'Practice'))
+  (Race 'p1' ($now - 2 * $h) '{"sec":60,"state":{"kind":"none"},"shareWord":"NOT SHARED"}' -type 'Practice'))
 $fixture = '{"storage":{"usedGb":412,"freeGb":280,"trashGb":0,"moreRaces":38,"lowSpace":false},"youtube":{"signedIn":true,"privacy":"private","template":1,"queue":0},"titles":[],"races":[' + ($races -join ',') + '],"trash":[]}'
 
 $stub = @"
@@ -79,7 +81,7 @@ $run = @'
   click(o().querySelector('[data-act="share"]')); await sleep(60);
   window.__req.length = 0; click(o().querySelector('[data-act="sharehl"]')); await sleep(200);
   ok('SHARE > HIGHLIGHTS sends raceshare a=r1:h, nothing else', cmds().join(' ') === '/api/do?c=raceshare&a=r1:h', cmds().join(' '));
-  ok('then its row says WAITING; the race row is not touched (NOT SHARED)', /HIGHLIGHTS WAITING/.test(txt(o().querySelector('.o-state'))) && /RACE NOT SHARED/.test(txt(o().querySelector('.o-state'))), txt(o().querySelector('.o-state')));
+  ok('then its row says PREPARING (W32-B); the race row is not touched (NOT SHARED)', /HIGHLIGHTS PREPARING/.test(txt(o().querySelector('.o-state'))) && /RACE NOT SHARED/.test(txt(o().querySelector('.o-state'))), txt(o().querySelector('.o-state')));
   click(o().querySelector('[data-act="close"]')); await sleep(50);
   click(card('r2')); await sleep(80);
   ok('highlights already on YouTube: the row says so', /HIGHLIGHTS ON YOUTUBE/.test(txt(o().querySelector('.o-state'))), txt(o().querySelector('.o-state')));
