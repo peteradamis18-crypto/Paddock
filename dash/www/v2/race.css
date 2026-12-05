@@ -273,3 +273,6 @@ body { background: var(--bg); }
 .race.stale .a-stale, .race.stale .a-stale * { color: var(--amber) !important; }
 
 @media (prefers-reduced-motion: reduce) { .zone, .strip, .d-bar i { transition: none; } }
+
+/* W19-C: WAITING (no session yet) shows the head only: the relative, the map, the lap panel and the right board have nothing to say */
+.race.nodata .rel, .race.nodata .mapz, .race.nodata .split, .race.nodata .stand { visibility: hidden; }

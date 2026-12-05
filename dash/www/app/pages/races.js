@@ -113,11 +113,11 @@ function resultHtml(r) {
 }
 // the best lap: 1:37.385 with a PB chip when this session set it, else the PB beside it. P2 (item 7): no clean lap but a timed one:
 // the fastest timed lap in --timing-invalid with NOT CLEAN beside it; BEST – only when nothing has a time
-// W17-E: open = true on the open card only: CLEAN 18/21 takes NOT CLEAN's place and MEDIAN +0.412 sits beside FIELD (closed cards never change)
+// W19-C: CLEAN 18/21 takes NOT CLEAN's place on every card that has the counts. W17-E: open = true on the open card only: MEDIAN +0.412 sits beside FIELD (closed cards never change)
 function lapHtml(r, open) {
   const s = Fmt.shownLap ? Fmt.shownLap(r) : (r.best > 0 ? { s: r.best, t: Fmt.lap(r.best), clean: true } : null);
   if (!s) return '<span class="lbl">Best</span><span class="best none">' + Fmt.none + '</span>';
-  if (!s.clean) return '<span class="best nc">' + esc(s.t) + '</span><span class="nclbl">' + (open ? cleanOf(r) || 'Not clean' : 'Not clean') + '</span>';
+  if (!s.clean) return '<span class="best nc">' + esc(s.t) + '</span><span class="nclbl">' + (cleanOf(r) || 'Not clean') + '</span>';
   const same = r.pb > 0 && Math.abs(r.pb - r.best) < 0.0005;
   return '<span class="best">' + Fmt.lap(r.best) + '</span>' +
     (r.pbNew && (same || !(r.pb > 0)) ? '<span class="pb">PB</span>' : r.pb > 0 && !same ? '<span class="pbref"><i>PB</i> ' + Fmt.lap(r.pb) + '</span>' : fieldHtml(r)) + (open ? medianHtml(r) : '');
@@ -272,8 +272,8 @@ const Races = {
     const st = (this.data || {}).storage, d = $('disk');
     if (st && st.lowSpace) {
       const fu = st.freeUp || { count: 0, gb: 0 };
-      d.innerHTML = '<span class="full">Disk full</span><span class="left">' + (st.freeGb | 0) + ' GB left</span>' +
-        (fu.count > 0 ? '<button type="button" class="btn gold" data-act="free">Free ' + Math.max(1, Math.round(fu.gb)) + ' GB</button>' : '<span class="left">None to free</span>');
+      d.innerHTML = '<span class="full">Disk full</span><span class="left">' + (st.freeGb | 0) + ' GB free</span>' +
+        (fu.count > 0 ? '<button type="button" class="btn gold" data-act="free">Free up ' + Math.max(1, Math.round(fu.gb)) + ' GB</button>' : '<span class="left">None to free</span>');
       d.hidden = false;
     } else { d.hidden = true; d.innerHTML = ''; }
   },
