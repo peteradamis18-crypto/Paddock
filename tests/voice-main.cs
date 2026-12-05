@@ -404,6 +404,15 @@ namespace IRDash
                 Gap(); Ini(oaUrl + "voice_key=sk-test-SECRET123\r\n", "missing.wav"); Press("toggle");
                 Ok("no recording: VOICE · NO MIC, no request", WaitState("failed", 6000) && Sv(Msg(), "text") == "VOICE \u00b7 NO MIC" && Requests() == before, Sv(Msg(), "text"));
 
+                // W17-C: no ffmpeg (vault\bin\ffmpeg.exe) is a rig fault, not the mic: NO RECORDER (no voice_capture seam: the real path)
+                if (!File.Exists(Recorder.FfmpegExe))
+                {
+                    int before2 = Requests();
+                    Gap(); File.WriteAllText(ini, "; throw-away (tests\\voice-test.ps1)\r\nvoice_speak=0\r\n" + oaUrl + "voice_key=sk-test-SECRET123\r\n"); Press("toggle");
+                    Ok("no ffmpeg: VOICE - NO RECORDER, no request", WaitState("failed", 6000) && Sv(Msg(), "text") == "VOICE · NO RECORDER" && Requests() == before2, Sv(Msg(), "text"));
+                }
+                else Ok("ffmpeg is installed here, so NO RECORDER cannot be shown (this check runs on a PC without vault\\bin\\ffmpeg.exe)", true, "");
+
                 Console.WriteLine("Section 3. the routes on irdash's real Server (port " + port + ")");
                 Gap(); Ini(oaUrl);
                 string www = Path.Combine(tmp, "www"); Directory.CreateDirectory(Path.Combine(www, "app")); File.WriteAllText(Path.Combine(www, "app\\index.html"), "<!doctype html><title>t</title>");

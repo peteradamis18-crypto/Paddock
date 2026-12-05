@@ -105,6 +105,48 @@ if ($fixBad.Count -eq 1 -and $fixBad[0] -like 'line 1 *') { Ok "the cap fails a 
 $realBad = @(Long-Cells $guide)
 if ($realBad.Count -eq 0) { Ok "every table cell in USER-GUIDE.md is at most $cellCap words" } else { Bad "USER-GUIDE.md has table cells over $cellCap words: $($realBad -join ', ') (move the detail to a list under the table)" }
 
+# W17-C: every state word the top screen or the TALK key can show is in the guide or the glossary (finder pass 15: nine were in neither).
+# The words are read from the code: voice.cs's Show("...") first arguments, its words consts, the FailWords / PressFailWords returns and
+# the plan words (p.Words = "..."), and the TALK key's labels in plugin.html (Talk.spec). A word is the capital letters before the first
+# lowercase letter or the first variable piece (DRIVE · , VOICE · , SPOTTER · , DIDN'T CATCH THAT · ); it must appear in capitals.
+$voiceCs = [IO.File]::ReadAllText((Join-Path $root 'dash\src\voice.cs'), $utf8)
+$glossary = [IO.File]::ReadAllText((Join-Path $root 'docs\GLOSSARY.md'), $utf8)
+$docText = $guide + "`n" + $glossary
+function Lead-Words([string]$lit) {
+  $m = [regex]::Match($lit, "^[A-Z0-9][A-Z0-9 '·./-]*")
+  if (-not $m.Success) { return '' }
+  return $m.Value.Trim()
+}
+function Voice-Words([string]$cs, [string]$html) {
+  $lits = New-Object 'System.Collections.Generic.List[string]'
+  $lit = '"((?:[^"\\]|\\.)*)"'
+  foreach ($m in [regex]::Matches($cs, 'Show\(\s*' + $lit)) { $lits.Add($m.Groups[1].Value) }
+  foreach ($m in [regex]::Matches($cs, 'public const string \w+\s*=\s*' + $lit)) { if ($m.Groups[1].Value -cmatch '^[A-Z]') { $lits.Add($m.Groups[1].Value) } }
+  foreach ($m in [regex]::Matches($cs, '\.Words\s*=\s*' + $lit)) { $lits.Add($m.Groups[1].Value) }
+  foreach ($fn in 'FailWords', 'PressFailWords') {
+    $f = [regex]::Match($cs, 'static string ' + $fn + '\([^)]*\)\s*\{(.*?)\n        \}', 'Singleline')
+    foreach ($m in [regex]::Matches($f.Groups[1].Value, 'return\s+' + $lit)) { $lits.Add($m.Groups[1].Value) }
+  }
+  $spec = [regex]::Match($html, 'spec\(b\)\s*\{(.*?)\n  \},', 'Singleline')
+  foreach ($m in [regex]::Matches($spec.Groups[1].Value, "label:\s*\[([^\]]*)\]")) {
+    $parts = @([regex]::Matches($m.Groups[1].Value, "'([^']*)'") | ForEach-Object { $_.Groups[1].Value })
+    if ($parts.Count) { $lits.Add($parts -join ' ') }
+  }
+  $out = New-Object 'System.Collections.Generic.List[string]'
+  foreach ($l in $lits) {
+    $w = Lead-Words ($l -replace '\\u00b7', [string][char]0xB7)
+    if ($w.Length -ge 3 -and -not $out.Contains($w)) { $out.Add($w) }
+  }
+  return $out
+}
+function Missing-Words($words, [string]$text) { return @($words | Where-Object { -not $text.Contains($_) }) }
+$vw = Voice-Words $voiceCs $plugin
+if ($vw.Count -ge 20) { Ok "the lint reads $($vw.Count) voice state words from voice.cs and the TALK key" } else { Bad "only $($vw.Count) voice words found (the reader is broken)" }
+$miss = Missing-Words $vw $docText
+if ($miss.Count -eq 0) { Ok 'every voice state word is in the guide or the glossary' } else { Bad "voice words in neither USER-GUIDE.md nor GLOSSARY.md: $($miss -join ' | ')" }
+$fixCs = 'static void X() { Show("VOICE ' + $dot + ' NOT A REAL WORD", "no", 0); }'
+if ((Missing-Words (Voice-Words $fixCs '') $docText).Count -eq 1) { Ok 'the voice-word lint fails a made-up word' } else { Bad 'the voice-word lint does not fail a made-up word' }
+
 # the lint must bite
 if (-not (Known 'NO SUCH KEY XYZ') -and (Known 'RESET CAR')) { Ok 'the lint knows RESET CAR and refuses a made-up key' } else { Bad 'the lint does not tell a real key from a made-up one' }
 

@@ -652,7 +652,7 @@ namespace IRDash
                 return true;
             }
             string ff = Recorder.FfmpegExe;
-            if (!File.Exists(ff)) { why = "NO MIC"; Log.W("voice: ffmpeg is missing (vault\\bin\\ffmpeg.exe)"); return false; }
+            if (!File.Exists(ff)) { why = "NO RECORDER"; Log.W("voice: ffmpeg is missing (vault\\bin\\ffmpeg.exe)"); return false; }
             string mic = RigPage.MicName;
             if (mic.Length == 0) { foreach (RigPage.Mic m in RigPage.Mics()) if (m.Default) mic = m.Name; }
             if (mic.Length == 0) { List<RigPage.Mic> ms = RigPage.Mics(); if (ms.Count > 0) mic = ms[0].Name; }
