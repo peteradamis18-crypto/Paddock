@@ -161,16 +161,16 @@ namespace IRDash
             Jobs.Clock = delegate { return clk; };
             RigState.ForgetRace(); nextRace = t0; Log.Lines.Clear();
             soonAt(-30);
-            Check("jobs: held while RaceSoon (Free false, the log says \"jobs: held, official race in 30 min\" once)", !Jobs.Free && !Jobs.Free && Log.Lines.FindAll(l => l == "jobs: held, official race in 30 min").Count == 1);
-            soonAt(50);
-            Check("jobs: free again after the window, said once", Jobs.Free && Jobs.Free && Log.Lines.FindAll(l => l.StartsWith("jobs: free again")).Count == 1);
+            Check("jobs: NOT held by RaceSoon before the race (\"official race in 30 min\": a Test Drive at 17:30 gets its REVIEW at once), the Doctor's HoldWhy still holds",
+                  RigState.RaceSoonWhy == "official race in 30 min" && RigState.JobsHoldWhy == null && RigState.HoldWhy == "official race in 30 min" && Jobs.Free && Log.Lines.FindAll(l => l.StartsWith("jobs: held")).Count == 0);
             nextRace = t0.AddHours(2); soonAt(20); Log.Lines.Clear();
-            Check("after the race (RaceSoonWhy \"official race 20 min ago\"): the jobs are FREE (review, highlights, share run at once), HoldWhy still holds the rest",
+            Check("jobs: NOT held after the race either (\"official race 20 min ago\")",
                   RigState.RaceSoonWhy == "official race 20 min ago" && RigState.JobsHoldWhy == null && RigState.HoldWhy == "official race 20 min ago" && Jobs.Free && Log.Lines.Count == 0);
             nextRace = t0; RigState.ForgetRace(); soonAt(50);
             watch = "loading"; RigState.WatchSimState = delegate { return watch; }; Log.Lines.Clear();
-            Check("jobs: held while the sim loads (\"jobs: held, the sim is loading\")", !Jobs.Free && Log.Lines.Contains("jobs: held, the sim is loading"));
+            Check("jobs: held while the sim loads (\"jobs: held, the sim is loading\" once)", !Jobs.Free && !Jobs.Free && Log.Lines.FindAll(l => l == "jobs: held, the sim is loading").Count == 1);
             watch = "off"; RigState.WatchSimState = null;
+            Check("jobs: free again when it has loaded, said once", Jobs.Free && Jobs.Free && Log.Lines.FindAll(l => l.StartsWith("jobs: free again")).Count == 1);
             string mark = Path.Combine(Path.GetTempPath(), "w55-start-mark-" + Guid.NewGuid().ToString("N") + ".txt");
             File.WriteAllText(mark, clk.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture) + "\tSTART");
             RigState.MarkFile = mark; RigState.Probe();

@@ -242,16 +242,15 @@ namespace IRDash
                 return RaceSoonWhy;
             }
         }
-        // the jobs' hold: the same, but only BEFORE his race. After it the review, highlights, thumbnails and the share run at once
-        // (the 20 s grace after the session): RACES and REVIEW need the review right after the race (findings-pass-41 item 5).
+        // the jobs' hold: the sim loading and the START mark only, never RaceSoon. On an ordinary evening he drives a Test Drive at 17:30
+        // and expects REVIEW seconds after it ends; a hold until his race would leave READING LAPS on the screen for 45 minutes.
         public static string JobsHoldWhy
         {
             get
             {
                 if (SimLoading) return "the sim is loading";
                 if (StartPressed) return "a START key was pressed";
-                string r = RaceSoonWhy;
-                return r != null && r.StartsWith("official race in ", StringComparison.Ordinal) ? r : null;
+                return null;
             }
         }
 

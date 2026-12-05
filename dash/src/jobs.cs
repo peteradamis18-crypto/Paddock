@@ -46,7 +46,7 @@ namespace IRDash
         static long ranCount, yieldCount;
         [ThreadStatic] static bool onWorker;
 
-        // W55: why the heavy work holds with no session on (the sim loading, a START press, his official race near); Program sets it to
+        // W55: why the heavy work holds with no session on (the sim loading, a START or OFFICIAL press; never his race hour); Program sets it to
         // RigState.HoldWhy, tests set a stub. null = nothing holds. Findings-pass-44: a 21 s recorder join ran while the sim joined.
         public static Func<string> HoldWhy;
         static string held;                                  // the hold the log last said, null = not held
@@ -121,7 +121,7 @@ namespace IRDash
             return true;
         }
 
-        // inside a whenFree job: a session has started (W55: or a hold began: the sim loading, a START press, his race near), stop after this step
+        // inside a whenFree job: a session has started (W55: or a hold began: the sim loading, a START press), stop after this step
         public static bool ShouldYield { get { return onWorker && running != null && running.WhenFree && (On() || Hold() != null); } }
         public static bool OnWorker { get { return onWorker; } }
 

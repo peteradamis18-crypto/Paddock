@@ -2868,7 +2868,7 @@ namespace IRDash
             TrackMaps.TelemetryDir = TestMode ? Path.Combine(RootDir, "telemetry") : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "iRacing\\telemetry");
             // W0-3: the heavy work waits for the session to end (jobs.cs); page polls never scan the process list during one (proc.cs)
             Jobs.SessionOn = delegate { return RigState.SessionOn; };
-            Jobs.HoldWhy = delegate { return RigState.JobsHoldWhy; };  // W55: and while the sim loads, after a START press, before his official race
+            Jobs.HoldWhy = delegate { return RigState.JobsHoldWhy; };  // W55: and while the sim loads or after a START press (never RaceSoon)
             RigState.NextRaceUtc = Official.HisRaceUtc;                // W55: RaceSoon reads his evening race (official.cs HisRaceUtc)
             Proc.InSession = delegate { return RigState.SessionOn; };
             if (Array.IndexOf(args, "--build-maps") >= 0)
