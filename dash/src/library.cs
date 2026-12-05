@@ -1721,13 +1721,26 @@ namespace IRDash
         static Thread scanThread;
         // a page or the RACES feed was answered: the dashboard's first load is done, the scan may begin
         public static void PageServed() { pageServed = true; }
+        internal static Action<Thread> ScanStarter;          // test seam: replaces t.Start() (to make it throw)
         internal static bool StartScan()
         {
-            lock (gate) { if (scanThread != null && scanThread.IsAlive) return false; SessionIndex.ScanPending(true); }
             Thread t = new Thread(ScanLoop);
             t.IsBackground = true; t.Name = "library scan"; t.Priority = ThreadPriority.BelowNormal;
-            lock (gate) scanThread = t;
-            t.Start();
+            lock (gate)
+            {
+                if (scanThread != null && scanThread.IsAlive) return false;
+                scanThread = t;      // set with the check, so a second start cannot slip in between
+                SessionIndex.ScanPending(true);
+            }
+            try { if (ScanStarter != null) ScanStarter(t); else t.Start(); }
+            catch (Exception ex)
+            {
+                // a thread that never ran would leave the lists light for good (ScanLoop's finally never comes)
+                Log.W("library: start scan could not start: " + ex.Message);
+                lock (gate) { if (scanThread == t) scanThread = null; }
+                SessionIndex.ScanPending(false);
+                return false;
+            }
             return true;
         }
         static void ScanLoop()

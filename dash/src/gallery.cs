@@ -337,11 +337,13 @@ namespace IRDash
         // to be read as a quiet minute
         public const double StartWindowS = 60;
         public static bool IsStart(double upSecsAtBegin) { return upSecsAtBegin >= 0 && upSecsAtBegin < StartWindowS; }
-        public static string Line(double cpuMs, double wallSecs, double uiCpuMs, double[] bucketMs, string topRoutes, bool start)
+        public static string Line(double cpuMs, double wallSecs, double uiCpuMs, double[] bucketMs, string topRoutes, bool start) { return Line(cpuMs, wallSecs, uiCpuMs, bucketMs, topRoutes, start, false); }
+        // W39-A: scan = the start scan still ran in the minute: "irdash cost (scan): ..." (after the start minute), so it is not read as a quiet one
+        public static string Line(double cpuMs, double wallSecs, double uiCpuMs, double[] bucketMs, string topRoutes, bool start, bool scan)
         {
             CultureInfo inv = CultureInfo.InvariantCulture;
             double pct = wallSecs > 0 ? cpuMs / (wallSecs * 10.0) : 0;          // ms over s*1000, times 100
-            StringBuilder sb = new StringBuilder((start ? "irdash cost (start): " : "irdash cost: ") + pct.ToString("0.00", inv) + " % of one core (" + cpuMs.ToString("0", inv) + " ms cpu in " + wallSecs.ToString("0.0", inv) + " s), ui thread " + uiCpuMs.ToString("0", inv) + " ms cpu;");
+            StringBuilder sb = new StringBuilder((start ? "irdash cost (start): " : scan ? "irdash cost (scan): " : "irdash cost: ") + pct.ToString("0.00", inv) + " % of one core (" + cpuMs.ToString("0", inv) + " ms cpu in " + wallSecs.ToString("0.0", inv) + " s), ui thread " + uiCpuMs.ToString("0", inv) + " ms cpu;");
             for (int i = 0; i < Names.Length; i++) sb.Append((i == 0 ? " " : ", ") + Names[i] + " " + (bucketMs != null && i < bucketMs.Length ? bucketMs[i] : 0).ToString("0", inv) + " ms");
             sb.Append("; top routes ").Append(string.IsNullOrEmpty(topRoutes) ? "none" : topRoutes);
             return sb.ToString();
@@ -679,7 +681,7 @@ namespace IRDash
             string top = CostLedger.TakeRoutes(Stopwatch.Frequency);
             double wall = (now - costAt) / (double)Stopwatch.Frequency, up = -1;
             try { using (Process self = Process.GetCurrentProcess()) up = (DateTime.Now - self.StartTime).TotalSeconds - wall; } catch { }   // W37-A: when the minute began, in irdash's life
-            Log.W(CostLedger.Line((cpu - cpuAt).TotalMilliseconds, wall, ui >= 0 && uiCpuAt >= 0 ? (ui - uiCpuAt) / 10000.0 : 0, buckets, top, CostLedger.IsStart(up)));
+            Log.W(CostLedger.Line((cpu - cpuAt).TotalMilliseconds, wall, ui >= 0 && uiCpuAt >= 0 ? (ui - uiCpuAt) / 10000.0 : 0, buckets, top, CostLedger.IsStart(up), !SessionIndex.ScanDone));
             cpuAt = cpu; costAt = now; uiCpuAt = ui;
         }
 
