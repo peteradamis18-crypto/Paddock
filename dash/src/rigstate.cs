@@ -74,11 +74,16 @@ namespace IRDash
 
         // W18-A: the gallery's kept-buffer reader (proc.cs SimWatch): the kernel's process list read into one kept buffer and the names
         // compared in place, about 1 ms. The .NET process scan it replaces cost about 10 ms every 2 s (490 programs, an object each).
+        // W21-A: a pass of the kernel's list younger than SimReuseMs answers (the gallery's, the rig apps'): the sim cannot start AND be
+        // in a session inside a second, and the START mark (read on every look) covers a press at once.
+        public const int SimReuseMs = 900;
         static readonly string[] simNames = { SimProcess };
+        public static int SimLooks;                          // how many times the sim was looked for (the tests count them)
         static bool SimAlive()
         {
+            SimLooks++;
             if (SimProbe != null) return SimProbe();
-            try { return SimWatch.AnyRunning(simNames); } catch { return false; }
+            try { return SimWatch.AnyRunning(simNames, SimReuseMs); } catch { return false; }
         }
 
         // W18-A: the probe's time (Stopwatch ticks), taken once a minute by the cost line (a field: rigstate.cs compiles on its own in tests)
@@ -111,17 +116,39 @@ namespace IRDash
                     DateTime now = Now;
                     if (s != sim) simSince = now;
                     if (m != start) startSince = now;
-                    sim = s; start = m; lastProbe = now;
+                    sim = s; start = m; lastProbe = now; lastSimLook = now;
                 }
             }
         }
 
-        // a "free" answer is never older than the moment it is asked: when the cache says no, look again now (at most 4 times a
-        // second, and only while that part is free, so never a scan per call in a race). A "busy" answer may be 2 s old: the safe side.
+        // the START mark alone (a small file: about 0.02 ms when there is none)
+        static void ProbeMark()
+        {
+            lock (probeGate)
+            {
+                long t0 = Stopwatch.GetTimestamp();
+                bool m = MarkFresh();
+                Interlocked.Add(ref ProbeTicks, Stopwatch.GetTimestamp() - t0);
+                lock (gate)
+                {
+                    DateTime now = Now;
+                    if (m != start) startSince = now;
+                    start = m; lastProbe = now;
+                }
+            }
+        }
+
+        // a "free" answer is fresh when it is asked: when the cache says no, look again now (at most 4 times a second, and only while
+        // that part is free, so never a scan per call in a race). A "busy" answer may be 2 s old: the safe side.
+        // W21-A: the START mark is read on each of those looks (a press shows within 250 ms), the sim at most once a second (FreeSimMs):
+        // the free answers were asked about 4 times a second, so the sim look ran 270 times a minute (0.5 s of CPU, STATUS 23:05).
+        public const int FreeSimMs = 1000;
+        static DateTime lastSimLook = DateTime.MinValue;
         static void FreshIfFree()
         {
-            if ((Now - lastProbe).TotalMilliseconds < 250) return;
-            try { Probe(); } catch { }
+            DateTime now = Now;
+            if ((now - lastProbe).TotalMilliseconds < 250) return;
+            try { if ((now - lastSimLook).TotalMilliseconds >= FreeSimMs) Probe(); else ProbeMark(); } catch { }
         }
 
         // ---- answers ----

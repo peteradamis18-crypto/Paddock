@@ -83,7 +83,8 @@ namespace IRDash
         {
             lock (gate)
             {
-                if (cache != null && (DateTime.UtcNow - cacheAt).TotalSeconds < 10) return cache;
+                // W21-A: the registry is read at most once a minute for the settings part (it was every 10 s); a RIG mic press reads it now
+                if (cache != null && (DateTime.UtcNow - cacheAt).TotalSeconds < 60) return cache;
                 List<Mic> m;
                 try
                 {
@@ -117,6 +118,7 @@ namespace IRDash
         {
             a = (a ?? "").Trim();
             string say = null;
+            if (c == "mic") Forget();
             List<Mic> ms = c == "mic" ? Mics() : null;
             lock (gate)
             {

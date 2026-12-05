@@ -43,6 +43,8 @@ namespace IRDash
             public string Json = "null", Cmp = null, Raw = null; public long Ver; public long At = -10000000; public volatile bool Dirty = true;
             // Raw (W18-A): the last made JSON as it came, so Stable() runs only when it changed; Makes and Stables count both (tests)
             public int Makes, Stables;
+            public long Ticks;                   // W21-A: the time its makes took (Stopwatch ticks), for PartCost
+            public Func<string> Key; public string KeyWas;      // W21-A: a deck part with a key is made again only when the key moved (or IdleMs passed)
         }
 
         static readonly object gate = new object();
@@ -63,13 +65,21 @@ namespace IRDash
         // ---- the parts ----
         public static void Add(string name, int idleMs, int driveMs, Func<string> make) { AddPart(name, idleMs, driveMs, make, false); }
         public static void AddDeck(string name, int everyMs, Func<string> make) { AddPart(name, everyMs, everyMs, make, true); }
+        // W21-A: a deck part that is made again only when key() moved (or everyMs passed, the backstop): the races list is about 20 ms a make
+        public static void AddDeck(string name, int everyMs, Func<string> key, Func<string> make)
+        {
+            AddPart(name, everyMs, everyMs, make, true);
+            lock (gate) { byName[name].Key = key; byName[name].KeyWas = null; }
+        }
+        // the races list's own stamp: it rises whenever the library may have changed (a session's files, a press, a share, a review built, the 2-minute backstop)
+        public static string RacesStamp() { return Interlocked.Read(ref lRaces).ToString(CultureInfo.InvariantCulture) + "," + Interlocked.Read(ref lReview).ToString(CultureInfo.InvariantCulture); }
         static void AddPart(string name, int idleMs, int driveMs, Func<string> make, bool deck)
         {
             lock (gate)
             {
                 Part p;
                 if (!byName.TryGetValue(name, out p)) { p = new Part(); p.Name = name; parts.Add(p); byName[name] = p; }
-                p.Make = make; p.IdleMs = idleMs; p.DriveMs = driveMs; p.Deck = deck; p.Dirty = true;
+                p.Make = make; p.IdleMs = idleMs; p.DriveMs = driveMs; p.Deck = deck; p.Dirty = true; p.Key = null; p.KeyWas = null;
             }
         }
 
@@ -119,6 +129,12 @@ namespace IRDash
         public static long TickTicks;
         // W18-A: how many times a part was made and how many of those ran Stable() (state-push-test: only when its JSON changed)
         public static string MakeCounts(string name) { Part p; lock (gate) byName.TryGetValue(name ?? "", out p); return p == null ? "" : p.Makes + "," + p.Stables; }
+        // W21-A: a part's average make in microseconds (state-push-test prints the 250 ms parts': each must stay under 1 ms)
+        public static double PartCostUs(string name)
+        {
+            Part p; lock (gate) byName.TryGetValue(name ?? "", out p);
+            return p == null || p.Makes == 0 ? 0 : p.Ticks * 1000000.0 / Stopwatch.Frequency / p.Makes;
+        }
 
         // public for the tests (state-push-test drives it without the thread)
         public static void Tick()
@@ -154,8 +170,10 @@ namespace IRDash
         static bool Make(Part p, List<Part> changed)
         {
             string j;
+            long t0 = Stopwatch.GetTimestamp();
             try { j = p.Make(); }
             catch (Exception ex) { RigState.LogOnce("state part " + p.Name, "state: " + p.Name + ": " + ex.Message); return false; }
+            finally { p.Ticks += Stopwatch.GetTimestamp() - t0; }
             if (string.IsNullOrEmpty(j)) j = "null";
             p.Makes++;
             if (j == p.Raw) return false;          // W18-A: the same words as last time: no regex over them
@@ -226,24 +244,52 @@ namespace IRDash
 
         // GET /deck/summary: the deck's opener keys. showcase is the deck's own /showcase?who=deck answer (it marks the deck as seen).
         // Deck-only parts are made here, on the asking thread, when they are older than their own interval.
+        // W21-A: the answer after "now" is kept and built again only when a part it reads or the showcase answer changed (it was built
+        // on every ask, 38 KB every 5 s); seq and now are put in front fresh each time. A keyed deck part (races) is made again only when
+        // its key moved. DeckBuilds counts the builds (state-push-test: at most one per change).
         static readonly object deckGate = new object();
+        static string deckTail, deckTailKey; static long deckStamp;
+        public static int DeckBuilds;
         public static string DeckJson(string showcase)
         {
+            string show = string.IsNullOrEmpty(showcase) ? "null" : showcase;
             lock (deckGate)
             {
                 long now = clock.ElapsedMilliseconds;
                 List<Part> due = new List<Part>();
-                lock (gate) foreach (Part p in parts) if (p.Deck && (p.Dirty || now - p.At >= p.IdleMs)) due.Add(p);
+                lock (gate)
+                    foreach (Part p in parts)
+                    {
+                        if (!p.Deck) continue;
+                        bool old = now - p.At >= p.IdleMs;
+                        if (p.Key != null && !p.Dirty && !old) { string k; try { k = p.Key(); } catch { k = null; } if (k == p.KeyWas) continue; }
+                        else if (!p.Dirty && !old) continue;
+                        due.Add(p);
+                    }
                 List<Part> changed = new List<Part>();
-                foreach (Part p in due) { p.Dirty = false; p.At = now; Make(p, changed); }
-                if (changed.Count > 0) lock (gate) { long v = seq; foreach (Part p in changed) p.Ver = v; }
-            }
-            lock (gate)
-            {
-                StringBuilder sb = new StringBuilder(16384);
-                sb.Append("{\"seq\":").Append(seq).Append(",\"now\":").Append(UnixMs).Append(",\"showcase\":").Append(string.IsNullOrEmpty(showcase) ? "null" : showcase);
-                foreach (string[] n in DeckParts) { Part p; sb.Append(",\"").Append(n[0]).Append("\":").Append(byName.TryGetValue(n[1], out p) ? p.Json : "null"); }
-                return sb.Append('}').ToString();
+                foreach (Part p in due)
+                {
+                    if (p.Key != null) { try { p.KeyWas = p.Key(); } catch { p.KeyWas = null; } }      // read before the make: a change during it is seen next time
+                    p.Dirty = false; p.At = now; Make(p, changed);
+                }
+                lock (gate)
+                {
+                    if (changed.Count > 0) { long v = seq; foreach (Part p in changed) p.Ver = v; deckStamp++; }
+                    // the key: the versions of the shared parts the summary reads, the deck parts' own stamp, and the showcase answer
+                    StringBuilder key = new StringBuilder(64);
+                    key.Append(deckStamp);
+                    foreach (string[] n in DeckParts) { Part p; key.Append(',').Append(byName.TryGetValue(n[1], out p) ? p.Ver : -1); }
+                    key.Append('|').Append(show);
+                    string ks = key.ToString();
+                    if (ks != deckTailKey || deckTail == null)
+                    {
+                        StringBuilder sb = new StringBuilder(40960);
+                        sb.Append(",\"showcase\":").Append(show);
+                        foreach (string[] n in DeckParts) { Part p; sb.Append(",\"").Append(n[0]).Append("\":").Append(byName.TryGetValue(n[1], out p) ? p.Json : "null"); }
+                        deckTail = sb.Append('}').ToString(); deckTailKey = ks; DeckBuilds++;
+                    }
+                    return "{\"seq\":" + seq.ToString(CultureInfo.InvariantCulture) + ",\"now\":" + UnixMs.ToString(CultureInfo.InvariantCulture) + deckTail;
+                }
             }
         }
         // the summary's name -> the part: the shared parts the deck reads, then its own (W4-8: the old ANALYSIS feed is gone;

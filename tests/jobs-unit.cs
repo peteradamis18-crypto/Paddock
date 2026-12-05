@@ -113,6 +113,7 @@ namespace IRDash
             long s1 = Proc.Scans;
             Check("the first look is one counted scan", s1 - s0 == 1);
             Check("the next looks use the held handle (no scan)", Proc.Running(me) && Proc.RunningCached(me, 5) && Proc.Scans == s1);
+            Func<string, bool> look = Proc.Look; Proc.Look = null;      // the old way (no shared kernel list) for these four
             Check("a missing program: one scan, then the cached answer for 5 s", !Proc.RunningCached("no-such-program-w03", 5) && !Proc.RunningCached("no-such-program-w03", 5) && Proc.Scans == s1 + 1);
             bool inSess = true; Proc.InSession = delegate { return inSess; };
             Thread.Sleep(10);
@@ -120,6 +121,10 @@ namespace IRDash
             inSess = false;
             Check("out of the session the 0 s cache looks again (counted)", !Proc.RunningCached("no-such-program-w03", 0) && Proc.Scans == s1 + 2);
             Check("Json() lists the scans per program", Proc.Json().Contains("\"no-such-program-w03\":2"));
+            Proc.Look = look;
+            long s2 = Proc.Scans, p2 = SimWatch.Passes;
+            Check("W21-A: with the shared kernel list a missing program costs no .NET scan (one SimWatch pass answers)", !Proc.RunningCached("no-such-program-w21", 0) && !Proc.RunningCached("no-such-program-w21b", 0) && Proc.Scans == s2 && SimWatch.Passes - p2 <= 1);
+            Check("W21-A: the shared list finds this program by name (" + me + ")", SimWatch.AnyRunning(new[] { me }, 1000) && SimWatch.Each(new[] { "no-such-w21", me, "" }, 1000)[1] && !SimWatch.Each(new[] { "no-such-w21", me, "" }, 1000)[0]);
 
             Console.WriteLine("7. Proc.Held from many threads at once keeps one handle (review #9)");
             Process ping = null;
@@ -182,11 +187,17 @@ namespace IRDash
             Proc.Clock = delegate { return pretend; };
             Proc.InSession = delegate { return false; };
             string nobody = "paddock_w18a_no_such_program";
+            Proc.Look = null;      // the old way: .NET scans, at most one per 10 s
             long scans0 = Proc.Scans; long ticks0 = Proc.ScanTicks; bool anyUp = false;
             for (int tick = 0; tick < 30; tick++) { if (Proc.RunningCached(nobody, 10)) anyUp = true; pretend = pretend.AddSeconds(2); }
             long minute = Proc.Scans - scans0;
             Check("30 guard ticks (one minute) made " + minute + " scans (at most 6) and never saw the program", minute >= 1 && minute <= 6 && !anyUp);
             Check("ByName times its scans (Proc.ScanTicks rose)", Proc.ScanTicks > ticks0);
+            // W21-A: the way irdash runs (the shared kernel list): the same minute makes no .NET scan at all
+            Proc.Look = look; pretend = pretend.AddSeconds(60);
+            scans0 = Proc.Scans; anyUp = false;
+            for (int tick = 0; tick < 30; tick++) { if (Proc.RunningCached(nobody + "_w21", 10)) anyUp = true; pretend = pretend.AddSeconds(2); }
+            Check("W21-A: with the shared list the same minute made " + (Proc.Scans - scans0) + " .NET scans (none) and never saw the program", Proc.Scans == scans0 && !anyUp);
             Proc.Clock = null;
 
             Log.Flush(2000);

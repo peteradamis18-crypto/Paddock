@@ -262,7 +262,57 @@ namespace IRDash
             foreach (string k in new[] { "seq", "showcase", "overlays", "guest", "mydrive", "doctor", "replay", "races", "sound", "ac" }) if (dso == null || !dso.ContainsKey(k)) dmiss.Add(k);
             Ok("/deck/summary has showcase, overlays, guest, mydrive, doctor, replay, races, sound, ac (" + (ds == null ? 0 : ds.Body.Length) + " bytes)", dmiss.Count == 0, string.Join(",", dmiss.ToArray()));
             Ok("/deck/summary is readable by the add-on (Access-Control-Allow-Origin: *)", ds != null && ds.H.ContainsKey("Access-Control-Allow-Origin"), "");
-            
+            // W21-A: the summary after "now" is kept: 12 asks (the add-on's minute) build it at most once per change, and a kept answer is quick
+            {
+                int b0 = StateBuilder.DeckBuilds; HashSet<string> tails = new HashSet<string>(); Stopwatch dw = Stopwatch.StartNew(); long worstTicks = 0;
+                for (int i = 0; i < 12; i++)
+                {
+                    long t0 = Stopwatch.GetTimestamp();
+                    string dj = StateBuilder.DeckJson(Showcase.Json("deck"));
+                    worstTicks = Math.Max(worstTicks, Stopwatch.GetTimestamp() - t0);
+                    int at = dj.IndexOf(",\"showcase\":", StringComparison.Ordinal); tails.Add(at < 0 ? dj : dj.Substring(at));
+                    Thread.Sleep(100);
+                }
+                int builds = StateBuilder.DeckBuilds - b0;
+                double worstMs = worstTicks * 1000.0 / Stopwatch.Frequency;
+                Info("12 summaries in " + dw.ElapsedMilliseconds + " ms: " + builds + " builds, " + tails.Count + " different answers, the slowest " + worstMs.ToString("0.000", CultureInfo.InvariantCulture) + " ms");
+                Ok("12 asks build the summary at most once per change (" + builds + " builds for " + tails.Count + " different answers)", builds <= tails.Count && builds <= 2, "");
+                long k0 = Stopwatch.GetTimestamp(); int kb = StateBuilder.DeckBuilds;
+                for (int i = 0; i < 12; i++) StateBuilder.DeckJson(Showcase.Json("deck"));
+                double avgMs = (Stopwatch.GetTimestamp() - k0) * 1000.0 / Stopwatch.Frequency / 12;
+                Ok("a kept summary is answered in under 1 ms (" + avgMs.ToString("0.000", CultureInfo.InvariantCulture) + " ms each, " + (StateBuilder.DeckBuilds - kb) + " builds in 12 quick asks)", avgMs < 1.0 && StateBuilder.DeckBuilds - kb <= 1, "");
+                string d1 = StateBuilder.DeckJson(Showcase.Json("deck")); Thread.Sleep(20); string d2 = StateBuilder.DeckJson(Showcase.Json("deck"));
+                Ok("each answer still carries a fresh now and the current seq", d1.StartsWith("{\"seq\":" + StateBuilder.Seq + ",\"now\":") && d2.StartsWith("{\"seq\":") && d1.Substring(0, d1.IndexOf(",\"showcase\"")) != d2.Substring(0, d2.IndexOf(",\"showcase\"")), d1.Substring(0, 60));
+                // a shared part the summary reads changes (guest): the next answer carries it
+                int gb = StateBuilder.DeckBuilds;
+                StateBuilder.Add("ac", 100, 100, delegate () { return "{\"w21\":" + DateTime.Now.Ticks + "}"; });
+                StateBuilder.Changed("ac"); Thread.Sleep(600);
+                string d3 = StateBuilder.DeckJson(Showcase.Json("deck"));
+                Ok("a part the summary reads changed: rebuilt and the new words are in it", StateBuilder.DeckBuilds > gb && d3.Contains("\"ac\":{\"w21\":"), "");
+                // a keyed deck part (races) is made again only when its key moves
+                int made = 0; string rk = "a";
+                StateBuilder.AddDeck("races", 30000, delegate () { return rk; }, delegate () { made++; return "{\"races\":[],\"n\":" + made + "}"; });
+                StateBuilder.DeckJson(null); StateBuilder.DeckJson(null); StateBuilder.DeckJson(null);
+                int madeA = made; rk = "b"; string d4 = StateBuilder.DeckJson(null); StateBuilder.DeckJson(null);
+                Ok("the races part is made once while its key stands (" + madeA + "), again when it moves (" + made + "), and the summary shows it", madeA == 1 && made == 2 && d4.Contains("\"races\":{\"races\":[],\"n\":2}"), d4.Length > 200 ? "" : d4);
+                Ok("the races stamp moves with the races list and with a review", StateBuilder.RacesStamp() != null && ((Func<bool>)delegate { string ra = StateBuilder.RacesStamp(); StateBuilder.BumpLists(false, false, true, false); string rb = StateBuilder.RacesStamp(); StateBuilder.BumpReview(); return ra != rb && rb != StateBuilder.RacesStamp(); })(), "");
+            }
+
+            Console.WriteLine("Section 6b. W21-A: the state builder's 250 ms parts each cost under 1 ms a make");
+            {
+                foreach (string n in new[] { "rig", "keymsg", "session" })
+                {
+                    string[] pc = StateBuilder.MakeCounts(n).Split(',');
+                    double us = StateBuilder.PartCostUs(n);
+                    Info("part " + n + ": " + us.ToString("0.0", CultureInfo.InvariantCulture) + " us a make over " + pc[0] + " makes");
+                    Ok("the " + n + " part costs under 1 ms a make (" + us.ToString("0.0", CultureInfo.InvariantCulture) + " us, " + pc[0] + " makes)", us > 0 && us < 1000 && int.Parse(pc[0]) >= 10, "");
+                }
+                List<string> rest = new List<string>();
+                foreach (string n in new[] { "version", "kids", "tow", "nav", "vaultNav", "perfNav", "debriefNav", "workbench", "showcase", "guest", "mydrive", "doctor", "overlays", "recorder", "health", "lists", "quiet", "settings", "deckDown", "bye" })
+                    rest.Add(n + " " + StateBuilder.PartCostUs(n).ToString("0", CultureInfo.InvariantCulture));
+                Info("the other parts, us a make: " + string.Join(", ", rest.ToArray()));
+            }
+
             Dictionary<string, object> swb = Obj(Get("/state").Body);
             swb = swb == null ? null : swb["workbench"] as Dictionary<string, object>;
             Ok("W4-8: the summary has no workbench (the old ANALYSIS feed is gone); the state's is the deck's command for the page (cmd, seq)",
