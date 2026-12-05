@@ -43,8 +43,8 @@ namespace IRDash
         public static Func<bool> ScheduleOver = delegate { return Official.SeasonOver(); };
         public static Func<string> SchedulePdf = delegate { return Official.NewestSeasonPdf(); };
         public static Func<string> ScheduleLoad = delegate { string f; return Official.ImportNewest(out f); };
-        // W55: the automatic fixes hold while the sim loads, after a START press and around his official race (null = they may run)
-        public static Func<string> HoldWhy = delegate { return RigState.HoldWhy; };
+        // W55/W56: the automatic fixes hold while the sim loads and after a START press, never for RaceSoon (null = they may run)
+        public static Func<string> HoldWhy = delegate { return RigState.JobsHoldWhy; };
         public const string NoPdfSay = "NOT FIXED · NO PDF";
 
         public const string NotFixed = "NOT FIXED", Waiting = "WAITING \u00B7 PC IN USE";
@@ -330,13 +330,13 @@ namespace IRDash
         {
             RegFixes(); bool go = false; DateTime now = DateTime.Now;
             if (PeterHere()) return false;      // W31-B: all three are app starts; no full check every 20 s while they wait for him to step away
-            if (Held() != null) return false;   // W55: nor while the fixes hold (the sim loading, a START press, his race near)
+            bool held = Held() != null;         // W56: while held t.Missing still tracks, only the start is skipped (nothing restarts the second the hold ends)
             Func<string, bool, bool> gone = delegate (string id, bool missing)
             {
                 Tries t = TriesFor(id);
                 if (!missing) { t.Missing = DateTime.MinValue; return false; }
                 if (t.Missing == DateTime.MinValue) t.Missing = now;
-                return (now - t.Missing).TotalSeconds >= 45 && !(t.N >= 3 && (now - t.Last).TotalMinutes < 120) && (t.N == 0 || (now - t.Last).TotalSeconds >= 60);
+                return !held && (now - t.Missing).TotalSeconds >= 45 && !(t.N >= 3 && (now - t.Last).TotalMinutes < 120) && (t.N == 0 || (now - t.Last).TotalSeconds >= 60);
             };
             string irdRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "irdashies");
             if (gone("overlays_running", Directory.Exists(irdRoot) && !Running("irdashies") && !Overlays.Busy)) go = true;

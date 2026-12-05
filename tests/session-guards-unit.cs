@@ -166,6 +166,10 @@ namespace IRDash
             nextRace = t0.AddHours(2); soonAt(20); Log.Lines.Clear();
             Check("jobs: NOT held after the race either (\"official race 20 min ago\")",
                   RigState.RaceSoonWhy == "official race 20 min ago" && RigState.JobsHoldWhy == null && RigState.HoldWhy == "official race 20 min ago" && Jobs.Free && Log.Lines.Count == 0);
+            // W56: RefreshRace does not run in a session; a start at or before now is the previous race, so RaceSoon holds through the race
+            nextRace = t0; RigState.ForgetRace(); soonAt(-30); clk = t0.AddMinutes(20);
+            Check("W56 RaceSoon stays true through the race with no refresh (\"official race 20 min ago\"), and ends 45 min after",
+                  RigState.RaceSoon && RigState.RaceSoonWhy == "official race 20 min ago" && (clk = t0.AddMinutes(46)) == clk && !RigState.RaceSoon);
             nextRace = t0; RigState.ForgetRace(); soonAt(50);
             watch = "loading"; RigState.WatchSimState = delegate { return watch; }; Log.Lines.Clear();
             Check("jobs: held while the sim loads (\"jobs: held, the sim is loading\" once)", !Jobs.Free && !Jobs.Free && Log.Lines.FindAll(l => l == "jobs: held, the sim is loading").Count == 1);
@@ -175,6 +179,10 @@ namespace IRDash
             File.WriteAllText(mark, clk.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture) + "\tSTART");
             RigState.MarkFile = mark; RigState.Probe();
             Check("jobs: held while the START mark is fresh (HoldWhy \"a START key was pressed\")", RigState.StartPressed && !Jobs.Free && RigState.HoldWhy == "a START key was pressed");
+            // W56: a session that connected after the press ends the mark for the jobs (a 5-minute Test Drive's REVIEW runs seconds after it ends)
+            clk = clk.AddMinutes(1); RigState.Feed(true, false, true); RigState.Feed(false, false, false);
+            Check("W56 jobs: the START mark ends at a connect since the press (JobsHoldWhy null), the Doctor's/Busy rule still sees the mark",
+                  RigState.StartPressed && RigState.JobsHoldWhy == null && RigState.HoldWhy == "a START key was pressed");
             File.Delete(mark); RigState.MarkFile = Path.Combine(Path.GetTempPath(), "no-such-start-mark-" + Guid.NewGuid().ToString("N") + ".txt"); RigState.Probe();
             Check("no hold, no session: Jobs.Free", Jobs.Free && RigState.HoldWhy == null);
             Check("a session still holds them on its own and the 20 s grace after it stays", Jobs.GraceMs == 20000);

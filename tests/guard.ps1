@@ -184,29 +184,41 @@ function Get-HisRaceSec([string]$txt) {
   if ($m.Success) { return [double]$m.Groups[1].Value }
   return $null
 }
+# W56: his race's start (UTC) from /official's text or schedule.json ("hisRace":{"t":"2026-12-06T23:15:00Z",...}); $null = none. The clock decides,
+# not a snapshot's inSec (a snapshot up to 30 min old would say "in 10 min" for a race that started).
+function Get-HisRaceT([string]$txt) {
+  $m = [regex]::Match("$txt", '"hisRace":\{"t":"([^"]*)"')
+  if (-not $m.Success) { return $null }
+  $d = [DateTime]::MinValue
+  if ([DateTime]::TryParse($m.Groups[1].Value, [Globalization.CultureInfo]::InvariantCulture, ([Globalization.DateTimeStyles]::AdjustToUniversal -bor [Globalization.DateTimeStyles]::AssumeUniversal), [ref]$d)) { return $d }
+  return $null
+}
 function Get-RaceSoonWhy {
   $inMin = $null
   if ($env:PADDOCK_TEST -eq '1' -and "$env:PADDOCK_PRETEND_RACE_IN_MIN" -ne '') {
     $v = 0.0; if ([double]::TryParse($env:PADDOCK_PRETEND_RACE_IN_MIN, [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$v)) { $inMin = $v }
   } else {
-    if (([DateTime]::UtcNow - $script:raceLookAt).TotalSeconds -lt 30) { $sec = $script:raceLook }
+    if (([DateTime]::UtcNow - $script:raceLookAt).TotalSeconds -lt 30) { $rt = $script:raceLook }
     else {
-      $sec = $null
+      $rt = $null
       try {
         $rq = [Net.HttpWebRequest]::Create('http://127.0.0.1:8199/official'); $rq.Method = 'GET'; $rq.Timeout = 2000; $rq.ReadWriteTimeout = 2000
         $rs = $rq.GetResponse(); try { $txt = (New-Object IO.StreamReader($rs.GetResponseStream(), [Text.Encoding]::UTF8)).ReadToEnd() } finally { $rs.Close() }
-        $sec = Get-HisRaceSec $txt
-      } catch { $sec = $null }
-      $script:raceLook = $sec; $script:raceLookAt = [DateTime]::UtcNow
+        $rt = Get-HisRaceT $txt
+      } catch { $rt = $null }
+      # irdash down, slow, or no hisRace yet: the schedule file irdash wrote last (data\official\schedule.json); none there = not busy for this reason
+      if ($null -eq $rt) {
+        try { $sf = Join-Path (Split-Path -Parent $PSScriptRoot) 'data\official\schedule.json'; if (Test-Path $sf) { $rt = Get-HisRaceT ([IO.File]::ReadAllText($sf)) } } catch { $rt = $null }
+      }
+      $script:raceLook = $rt; $script:raceLookAt = [DateTime]::UtcNow
     }
-    if ($null -ne $sec) { $inMin = $sec / 60.0 }
+    if ($null -ne $rt) { $inMin = ($rt - [DateTime]::UtcNow).TotalMinutes }
   }
   if ($null -eq $inMin) { return $null }
   if ($inMin -gt 0 -and $inMin -le 60) { return "an official race is $([math]::Ceiling($inMin)) min away" }
-  if ($inMin -le 0 -and $inMin -ge -45) { return "an official race ended $([math]::Floor(-$inMin)) min ago" }
+  if ($inMin -le 0 -and $inMin -ge -45) { return "an official race started $([math]::Floor(-$inMin)) min ago" }
   return $null
 }
-
 function Assert-RigFree([switch]$NeedAway, [string]$Where = '', [switch]$Offline) {   # -Offline: an offline part of a live suite (gallery -SettleOnly) may run from a worktree
   $wt = if ($Offline) { $null } else { Get-WorktreeRefusal }
   if ($wt) { if ($Where) { throw $wt }; Write-Output $wt; exit 3 }

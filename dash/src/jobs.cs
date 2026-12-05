@@ -56,10 +56,10 @@ namespace IRDash
         static string Hold() { try { return HoldWhy != null ? HoldWhy() : null; } catch { return null; } }
 
         // one look at the session: remembers when it ended (the grace period counts from there)
-        static bool FreeNow(DateTime now)
+        static bool FreeNow(DateTime now, bool askHold = true)
         {
             bool on = On();
-            string h = on ? null : Hold(), say = null; bool free;
+            string h = on ? null : askHold ? Hold() : held, say = null; bool free;   // W56: the holds are looked at only when a when-free job waits
             lock (gate)
             {
                 if (on) { wasOn = true; return false; }
@@ -152,7 +152,8 @@ namespace IRDash
                 {
                     DateTime now = Now;
                     FlushStart(now);
-                    bool free = FreeNow(now);
+                    bool anyWf = false; lock (gate) { foreach (Job q0 in queue) if (q0.WhenFree) { anyWf = true; break; } }
+                    bool free = FreeNow(now, anyWf);
                     lock (gate)
                     {
                         foreach (Job q in queue) if (!q.WhenFree || free) { j = q; break; }     // the first one that may run, in order

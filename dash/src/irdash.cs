@@ -2544,8 +2544,8 @@ namespace IRDash
                 string args = null;
                 if (Sv(State(), "cc_pending") != "")
                 {
-                    // W54: `guest voice` restarts CrewChief, so never while a session is on or the sim loads (rule 1); the first Tick after applies it
-                    if (RigState.SessionOn || RigState.SimLoading) { RigState.LogEvery("guest voice session", 3600, "guest tick: the CrewChief name waits until the session is over"); return; }
+                    // W54/W56: `guest voice` restarts CrewChief, so never in an official race, with the car on track or while the sim loads (a Test Drive with the car in the garage may); the first Tick after applies it
+                    if (RigState.Official || RigState.Driving || RigState.SimLoading) { RigState.LogEvery("guest voice session", 3600, "guest tick: the CrewChief name waits until the session is over"); return; }
                     args = "guest voice";
                 }
                 else if (!Sdk.Pretend)
