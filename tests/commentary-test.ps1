@@ -373,7 +373,7 @@ window.fetch = (url) => { url = String(url); window.__req.push(url);
       ok '4. the microphone name under it, STOP red 3 x 2, EXIT at 7,3' ((Reg 2 1).t -match 'Arctis' -and $s.a -eq 'talkstop' -and $s.st -eq 'stop' -and $s.w -eq 3 -and $s.h -eq 2 -and (Reg 7 3).a -eq 'exit') ((Reg 2 1) | ConvertTo-Json -Compress)
       Sheet 'talking'
       Set-Talk $T.silent
-      ok '4. a silent microphone: MIC SILENT / IS IT MUTED? in amber' ((Reg 5 2).t -eq 'MIC SILENT' -and (Reg 5 2).st -eq 'amber')
+      ok '4. a silent microphone: MIC MUTED in amber (W15-B: a label, no question mark)' ((Reg 5 2).t -eq 'MIC MUTED' -and (Reg 5 2).st -eq 'amber' -and -not (Reg 5 2).s)
       Sheet 'silent'
       Set-Talk $T.talking
       $null = Invoke-DeckJs $page 'window.__apis.length = 0'; Press 7 3
@@ -390,10 +390,10 @@ window.fetch = (url) => { url = String(url); window.__req.push(url);
       Set-Talk $T.ready
       $null = Invoke-DeckJs $page "(async () => { Races.sel = 'r00'; Races.relayout(); return 1; })()"; Start-Sleep -Milliseconds 400
       $r = Reg 7 2
-      ok '4. ready: SHARE COMMENTARY at 7,2 in the open view' ($r.t -eq 'SHARE' -and $r.s -eq 'COMMENTARY' -and $r.a -eq 'sharetalk') ($r | ConvertTo-Json -Compress)
+      ok '4. ready: SHARE / TALK at 7,2 in the open view (W15-B: was SHARE COMMENTARY)' ($r.t -eq 'SHARE' -and $r.s -eq 'TALK' -and $r.a -eq 'sharetalk') ($r | ConvertTo-Json -Compress)
       Sheet 'ready'
       $null = Invoke-DeckJs $page 'window.__apis.length = 0'; Press 7 2
-      ok '4. SHARE COMMENTARY sends raceshare a=r00:c' (@(Apis | Where-Object { $_ -match 'raceshare' }) -join ' ' -match 'raceshare&a=r00:c') ((Apis) -join ' | ')
+      ok '4. SHARE / TALK sends raceshare a=r00:c' (@(Apis | Where-Object { $_ -match 'raceshare' }) -join ' ' -match 'raceshare&a=r00:c') ((Apis) -join ' | ')
     } finally { Stop-DeckBrowser $b 2>$null }
   }
 } finally {

@@ -9,6 +9,9 @@
 #   7. the live keys VOL -, VOL +, SPOTTER: the level on the key, a press shows at once and sends the SOUND screen's command, a doubled press
 #      is one, a dead key (game not running) looks dead and answers on the top screen instead, irdash away = grey
 #   8. D5: the race countdown on the OFFICIAL key (14 MIN, 4:55, whole minutes in the car), AI RACE plain, a press runs the official key exe; DRIVE stays the key exe
+#   9. W15-B: TALK is a live key: the state words from a fixture /api/voice (TALK, LISTENING with the seconds left in red, THINKING, KEY NEEDED
+#      amber), the seconds count down from 10, a press is /api/do?c=talk&a=toggle once (1.5 s floor), irdash away = TALK and a press harms nothing
+#      (picture tests\shots\rework\deck-talk-live.png: LISTENING 7)
 # Pictures: tests\shots\rework\d3-test-*.png
 #   powershell -ExecutionPolicy Bypass -File tests\deck-polish-test.ps1
 $ErrorActionPreference = 'Continue'
@@ -25,12 +28,12 @@ function Check($what, $ok, $why) { if ($ok) { $script:pass++; "  ok    $what" } 
 
 $snd = New-SoundFixture
 $md = New-MyDriveFixture; $md.choice.layout = 'Full Course'
-$fx = @{ '/guest' = @{}; '/overlays' = @{}; '/replay' = @{ ready = $false }; '/doctor' = @{}; '/showcase' = @{ seq = 0; play = $false; driving = $false }; '/mydrive' = @{ ready = $false }; '/sound' = $snd; '/ac' = @{ connected = $false } }
+$fx = @{ '/guest' = @{}; '/overlays' = @{}; '/replay' = @{ ready = $false }; '/doctor' = @{}; '/showcase' = @{ seq = 0; play = $false; driving = $false }; '/mydrive' = @{ ready = $false }; '/sound' = $snd; '/ac' = @{ connected = $false }; '/api/voice' = @{ state = 'ready'; heard = ''; plan = ''; say = ''; provider = 'openai' } }
 $html = Join-Path $env:TEMP 'deck-polish-test-harness.html'
 $url = Build-DeckHarness (Join-Path $root 'deck-intro\plugin.html') $html
-# the live keys on the pretend main page (VOL -, VOL +, SPOTTER, as on MAIN); nothing reaches the real irdash
-$h = [IO.File]::ReadAllText($html).Replace("TILE.RigConfirm = 'confirm';", "TILE.RigConfirm = 'confirm'; OPEN.push(['k-voldown', 'com.peter.rigintro.live', 0, 0, { what: 'vol-down' }], ['k-volup', 'com.peter.rigintro.live', 1, 0, { what: 'vol-up' }], ['k-spotter', 'com.peter.rigintro.live', 2, 0, { what: 'spotter' }], ['k-official', 'com.peter.rigintro.official', 3, 1]);").Replace("return realFetch(url, opt);", "return Promise.resolve(new Response('{}', { headers: { 'Content-Type': 'application/json' } }));")
-Check 'the pretend deck has the three live keys and cannot reach the real irdash' ($h.Contains("'k-volup', 'com.peter.rigintro.live'") -and -not $h.Contains('return realFetch(url, opt);'))
+# the live keys on the pretend main page (VOL -, VOL +, SPOTTER, TALK, as on MAIN); nothing reaches the real irdash
+$h = [IO.File]::ReadAllText($html).Replace("TILE.RigConfirm = 'confirm';", "TILE.RigConfirm = 'confirm'; OPEN.push(['k-voldown', 'com.peter.rigintro.live', 0, 0, { what: 'vol-down' }], ['k-volup', 'com.peter.rigintro.live', 1, 0, { what: 'vol-up' }], ['k-spotter', 'com.peter.rigintro.live', 2, 0, { what: 'spotter' }], ['k-talk', 'com.peter.rigintro.live', 7, 0, { what: 'talk' }], ['k-official', 'com.peter.rigintro.official', 3, 1]);").Replace("return realFetch(url, opt);", "return Promise.resolve(new Response('{}', { headers: { 'Content-Type': 'application/json' } }));")
+Check 'the pretend deck has the four live keys and cannot reach the real irdash' ($h.Contains("'k-volup', 'com.peter.rigintro.live'") -and -not $h.Contains('return realFetch(url, opt);'))
 [IO.File]::WriteAllText($html, $h, (New-Object Text.UTF8Encoding($false)))
 $fmtFile = 'file:///' + ((Join-Path $root 'dash\www\app\lib\format.js') -replace '\\', '/')
 $sndJ = $snd | ConvertTo-Json -Depth 8 -Compress
@@ -164,7 +167,7 @@ try {
   ''; '7. the live keys VOL -, VOL +, SPOTTER'
   $null = Invoke-DeckJs $page "(async () => { Live.take(JSON.parse(JSON.stringify(__fx.sound))); Live.held = {}; Live.shown = {}; Live.paint(true); return 1; })()"
   $sp = Invoke-DeckJs $page "(() => ({ dn: Live.spec('vol-down'), up: Live.spec('vol-up'), sp: Live.spec('spotter'), keys: [...Live.keys.values()] }))()"
-  Check "the three keys are known to the add-on ($($sp.keys -join ', '))" ((($sp.keys | Sort-Object) -join ',') -eq 'spotter,vol-down,vol-up')
+  Check "the four keys are known to the add-on ($($sp.keys -join ', '))" ((($sp.keys | Sort-Object) -join ',') -eq 'spotter,talk,vol-down,vol-up')
   Check "VOL - and VOL + show the game's level ($($sp.dn.note) / $($sp.up.note)), their own words and glyphs from layout.json" ($sp.dn.note -eq '70' -and $sp.up.note -eq '70' -and ($sp.up.label -join ' ') -eq 'VOL +' -and $sp.up.glyph -eq 'volup' -and $sp.dn.role -eq 'grey')
   Check "SPOTTER shows its level while on ($($sp.sp.note), $($sp.sp.role))" ($sp.sp.note -eq 'ON 90' -and $sp.sp.role -eq 'grey')
   Check 'each key got its own picture' ((Invoke-DeckJs $page "!!(__sd.images['k-voldown'] && __sd.images['k-volup'] && __sd.images['k-spotter'])") -eq $true)
@@ -210,6 +213,37 @@ try {
   $lay = Get-Content (Join-Path $root 'deck\layout.json') -Raw | ConvertFrom-Json
   Check 'layout.json: OFFICIAL is the add-on key (screen official) and its exe stays in keys.map (phoneOnly official)' ((($lay.pages.MAIN | Where-Object { $_.label[0] -eq 'OFFICIAL' }).action.screen) -eq 'official' -and @($lay.phoneOnly | Where-Object { $_.exe -eq 'official' -and $_.args -eq 'official' }).Count -eq 1)
   Check 'DRIVE is the plain key exe (smart), not an add-on key: it works while irdash restarts' ((($lay.pages.MAIN | Where-Object { $_.label[0] -eq 'DRIVE' }).action.exe) -eq 'smart' -and [IO.File]::ReadAllText((Join-Path $root 'deck-intro\plugin.html')) -notmatch "drive: \{ drive: true")
+
+  Assert-RigFree -Where '9. TALK'
+  ''; '9. W15-B (findings-pass-13 item 4): TALK is a live key from irdash /api/voice'
+  # the state words, each from a fixture /api/voice answer read the add-on's own way (Talk.fetch)
+  $tw = Invoke-DeckJs $page "(async () => { const out = {}; for (const s of ['ready', 'listening', 'thinking', 'key', 'confirm', 'done', 'failed', 'off']) { __sd.fx['/api/voice'] = { state: s, heard: '', plan: '', say: '', provider: 'openai' }; await Talk.fetch(); const p = Live.spec('talk'); out[s] = { w: p.label.join(' ') + (p.count ? ' ' + p.count.main : ''), role: p.role, glyph: p.glyph }; } __sd.fx['/api/voice'] = { state: 'ready', heard: '', plan: '', say: '', provider: 'openai' }; await Talk.fetch(); return out; })()"
+  Check "ready: TALK with the mic, the dark key of layout.json ($($tw.ready.w), $($tw.ready.role), $($tw.ready.glyph))" ($tw.ready.w -eq 'TALK' -and $tw.ready.role -eq 'white' -and $tw.ready.glyph -eq 'mic')
+  Check "listening: LISTENING 10 in red words ($($tw.listening.w), $($tw.listening.role))" ($tw.listening.w -eq 'LISTENING 10' -and $tw.listening.role -eq 'listen')
+  Check "thinking: THINKING ($($tw.thinking.w)); key: KEY NEEDED on amber ($($tw.key.w), $($tw.key.role))" ($tw.thinking.w -eq 'THINKING' -and $tw.key.w -eq 'KEY NEEDED' -and $tw.key.role -eq 'amber')
+  Check "back to TALK otherwise (confirm $($tw.confirm.w), done $($tw.done.w), failed $($tw.failed.w), off $($tw.off.w))" (@('confirm', 'done', 'failed', 'off' | Where-Object { $tw.$_.w -ne 'TALK' -or $tw.$_.role -ne 'white' }).Count -eq 0)
+  Check 'the red is the add-on''s listen role: red words on the dark key, not a red fill (red fills are for keys that end something)' ((Invoke-DeckJs $page "KEYART.ROLE.listen.join(',')") -eq "$((Invoke-DeckJs $page 'KEYART.C.key')),$((Invoke-DeckJs $page 'KEYART.C.redSoft'))")
+  # the seconds: counted on the key from the moment listening started, 10 s cap (voice.cs stops there)
+  $cd = Invoke-DeckJs $page "(async () => { __sd.fx['/api/voice'] = { state: 'listening', heard: '', plan: '', say: '', provider: 'openai' }; Talk.st = ''; await Talk.fetch(); const at = ms => { Talk.since = performance.now() - ms; return Live.spec('talk').count.main; }; return { s0: at(0), s1: at(1100), s3: at(3200), s9: at(9500), s30: at(30000) }; })()"
+  Check "the seconds count down from the start: 10, 9 after 1.1 s, 7 after 3.2 s, 1 at 9.5 s, never 0 or past the cap ($($cd.s0) $($cd.s1) $($cd.s3) $($cd.s9) $($cd.s30))" ($cd.s0 -eq '10' -and $cd.s1 -eq '9' -and $cd.s3 -eq '7' -and $cd.s9 -eq '1' -and $cd.s30 -eq '1')
+  # the picture: LISTENING 7 as the deck gets it (the key's own setImage), and how much of it is red
+  $pic = Invoke-DeckJs $page "(async () => { Talk.since = performance.now() - 3200; Live.shown = {}; Live.paint(true); const url = __sd.images['k-talk'], same = url === KEYART.keyPng(Live.spec('talk')); const im = new Image(); await new Promise(r => { im.onload = r; im.src = url; }); const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const g = c.getContext('2d'); g.drawImage(im, 0, 0); const d = g.getImageData(0, 0, c.width, c.height).data; let red = 0, gold = 0; for (let i = 0; i < d.length; i += 4) { if (d[i] > 200 && d[i + 1] < 150 && d[i + 2] < 150) red++; if (d[i] > 150 && d[i + 1] > 120 && d[i + 2] < 100) gold++; } return { url, same, red, w: c.width }; })()"
+  Save-DataUrlPng $pic.url (Join-Path $shots 'deck-talk-live.png')
+  Check "the deck got the LISTENING 7 picture ($($pic.w) px, $($pic.red) red pixels), saved as deck-talk-live.png" ($pic.same -and $pic.red -gt 300 -and $pic.w -eq 144 -and (Test-Path (Join-Path $shots 'deck-talk-live.png')))
+  # a press: the exe key's own call, once for a doubled press (1.5 s floor), the answer's state shows at once
+  $pr = Invoke-DeckJs $page "(async () => { const v = s => ({ state: s, heard: '', plan: '', say: '', provider: 'openai' }); __sd.fx['/api/voice'] = v('ready'); await Talk.fetch(); await __sd.sleep(1600); __sd.fx['/api/voice'] = v('listening'); __sd.apiReply = p => /c=talk/.test(p) ? JSON.stringify({ ok: true, say: 'LISTENING', voice: v('listening') }) : 'ok'; window.__apis.length = 0; const t0 = __sd.fetchLog.length; __sd.pressOpener('talk'); await __sd.sleep(150); const w = Live.spec('talk'); await __sd.sleep(150); __sd.pressOpener('talk'); await __sd.sleep(700); __sd.pressOpener('talk'); await __sd.sleep(150); __sd.fx['/api/voice'] = v('thinking'); await __sd.sleep(800); const th = Live.spec('talk').label.join(' '); __sd.fx['/api/voice'] = v('ready'); await __sd.sleep(800); const back = Live.spec('talk').label.join(' '); const hdr = __sd.fetchLog.slice(t0).filter(f => /c=talk/.test(f.u)).map(f => (f.h && f.h['X-Paddock']) || ''); __sd.apiReply = null; return { apis: window.__apis.slice(), w: w.label.join(' ') + ' ' + (w.count ? w.count.main : ''), th, back, hdr }; })()"
+  Check "TALK pressed three times in 1 s: one /api/do?c=talk&a=toggle with X-Paddock ($(@($pr.apis) -join ', '))" (@($pr.apis | Where-Object { $_ -eq '/api/do?c=talk&a=toggle' }).Count -eq 1 -and @($pr.apis).Count -eq 1 -and @($pr.hdr) -contains '1')
+  Check "the key follows irdash: $($pr.w) at once, then $($pr.th), then $($pr.back)" ($pr.w -eq 'LISTENING 10' -and $pr.th -eq 'THINKING' -and $pr.back -eq 'TALK')
+  $ky = Invoke-DeckJs $page "(async () => { const v = s => ({ state: s, heard: '', plan: '', say: '', provider: 'none' }); await __sd.sleep(1600); __sd.fx['/api/voice'] = v('key'); __sd.apiReply = p => /c=talk/.test(p) ? JSON.stringify({ ok: false, say: 'VOICE · KEY NEEDED', voice: v('key') }) : 'ok'; __sd.pressOpener('talk'); await __sd.sleep(200); const s = Live.spec('talk'); __sd.apiReply = null; return { w: s.label.join(' '), role: s.role }; })()"
+  Check "no voice key: a press answers KEY NEEDED and the key turns amber ($($ky.w), $($ky.role))" ($ky.w -eq 'KEY NEEDED' -and $ky.role -eq 'amber')
+  # irdash away: a press fails quietly and the key reads TALK; grey (like every live key) with the TALK label kept
+  $aw = Invoke-DeckJs $page "(async () => { await __sd.sleep(1600); const of = window.fetch; window.fetch = (u, o) => /localhost:8199\/api\//.test(String(u)) ? Promise.reject(new TypeError('Failed to fetch')) : of(u, o); let err = ''; try { __sd.pressOpener('talk'); await __sd.sleep(200); } catch (e) { err = String(e); } window.fetch = of; const s = Live.spec('talk'); return { w: s.label.join(' '), role: s.role, err, grey: Health.greyPic('talk', 'OFFLINE', Live.base('talk')) === KEYART.keyPng(Object.assign({}, Live.base('talk'), { role: 'dead', note: 'OFFLINE', noteColor: 'faint', dot: null })), base: Live.base('talk').label.join(' ') }; })()"
+  Check "irdash away: a press does nothing harmful and the key reads $($aw.w) ($($aw.role)); its grey picture keeps the word $($aw.base)" ($aw.w -eq 'TALK' -and $aw.role -eq 'white' -and $aw.err -eq '' -and $aw.grey -and $aw.base -eq 'TALK')
+  # the request budget: idle, /api/voice is asked once a minute at most (the summary pass), never every 5 s
+  $ib = Invoke-DeckJs $page "(async () => { __sd.fx['/api/voice'] = { state: 'ready', heard: '', plan: '', say: '', provider: 'openai' }; await Talk.fetch(); await __sd.sleep(1200); const t = performance.now(); await __sd.sleep(6000); return __sd.fetchLog.filter(f => f.u === '/api/voice' && f.t >= t).length; })()"
+  Check "idle for 6 s (a summary pass in it): /api/voice asked $ib times (once a minute at most)" ($ib -eq 0)
+  $pl2 = [IO.File]::ReadAllText((Join-Path $root 'deck-intro\plugin.html'))
+  Check 'the RACES words are labels: TALK / SHARED, SHARE / TALK, MIC MUTED, FILMED (no COMMENT., SHARE COMMENTARY, MUTED?, EVERY DRIVE IS FILMED)' ($pl2 -match "'TALK', 'SHARED'" -and $pl2 -match "'SHARE', 'TALK', 'sharetalk'" -and $pl2 -match "'MIC MUTED'" -and $pl2 -match "'FILMED'" -and $pl2 -notmatch "'COMMENT\.'|'COMMENTARY'|MUTED\?|EVERY DRIVE IS FILMED")
 }
 finally { Stop-DeckBrowser $b }
 "$pass passed, $fail failed"

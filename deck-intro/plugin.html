@@ -525,7 +525,7 @@ const RigDoctor = {
   async press() { try { await sendCmd('/api/do?c=doctor'); } catch (e) { log('doctor: irdash not reachable'); } },
 };
 
-// ---------------- live keys on MAIN (D3, deck.md 2.5 and rules 8, 9, 12, 13): VOL -, VOL +, SPOTTER ----------------
+// ---------------- live keys on MAIN (D3, deck.md 2.5 and rules 8, 9, 12, 13): VOL -, VOL +, SPOTTER; TALK (W15-B) ----------------
 // These three were key exes (Stream Deck's Open action), which nobody can paint: the level was invisible. As add-on keys they show it:
 // the game's level as a number on both VOL keys, SPOTTER's level (or OFF on an amber key while muted), dim when the game / CrewChief is
 // not running (a press then answers on the top screen why, deck.md rule 13). A press goes to irdash /api/do with the SOUND screen's own
@@ -539,6 +539,55 @@ const LIVE_WHAT = {
   'vol-down': { item: 'sim', cmd: 'sndvol', arg: 'sim:-5', step: -5, gap: 120, dead: 'Game not running' },
   'vol-up': { item: 'sim', cmd: 'sndvol', arg: 'sim:+5', step: 5, gap: 120, dead: 'Game not running' },
   spotter: { item: 'spotter', cmd: 'sndmute', arg: 'spotter', toggle: true, gap: 1500, dead: 'Spotter not running', key: 'spotter-tap' },
+  // W15-B: TALK (MAIN 7,0) was a key exe with a fixed picture: up to 10 s of listening gave no sign on the deck. Its state is irdash's
+  // /api/voice (Talk below); a press is the exe's own call, /api/do?c=talk&a=toggle, with deckguard's 1.5 s on / off floor
+  talk: { voice: true, cmd: 'talk', arg: 'toggle', gap: 1500 },
+};
+
+// W15-B: what the TALK key shows, from irdash /api/voice {state: off|ready|key|listening|thinking|confirm|done|failed}:
+// LISTENING with the seconds left in red (counted here from the moment the add-on saw listening start: voice.cs stops at 10 s),
+// THINKING, KEY NEEDED on an amber key, TALK otherwise (irdash away too: then the key is grey like every live key, a press only fails).
+// /api/voice is asked every 0.5 s only while TALK is busy (after a press), else once a minute with the summary (the deck's request budget).
+const TALK_CAP_S = 10;                                       // voice.cs VoiceCore.MaxListenSec
+KEYART.ROLE.listen = [KEYART.C.key, KEYART.C.redSoft];      // red words on the dark key (a red fill is only for keys that end something)
+const Talk = {
+  st: '', since: 0, askedAt: -1e9, following: false,
+  busy() { return this.st === 'listening' || this.st === 'thinking' || this.st === 'confirm'; },
+  take(v) {
+    const s = v && typeof v.state === 'string' ? v.state : '';
+    if (s !== this.st) { this.st = s; this.since = performance.now(); }
+    Live.paint(false);
+    if (this.busy()) this.follow();
+  },
+  // 10, 9, ... 1: never 0 while irdash still says listening (its capture ends a moment after the 10 s)
+  left() { return Math.max(1, Math.min(TALK_CAP_S, Math.ceil(TALK_CAP_S - (performance.now() - this.since) / 1000))); },
+  spec(b) {
+    if (this.st === 'listening') return Object.assign(b, { label: ['LISTENING'], role: 'listen', count: { main: String(this.left()) } });
+    if (this.st === 'thinking') return Object.assign(b, { label: ['THINKING'] });
+    if (this.st === 'key') return Object.assign(b, { label: ['KEY', 'NEEDED'], role: 'amber' });
+    return b;
+  },
+  async fetch() { this.askedAt = performance.now(); try { this.take(await (await fetchT(API + '/api/voice')).json()); } catch (e) { this.take(null); } },
+  // while busy: the seconds repaint 4 times a second (paint sends a picture only when it changed), the state is asked every 0.5 s
+  async follow() {
+    if (this.following) return;
+    this.following = true;
+    try {
+      for (let i = 0; this.busy() && Live.keys.size && i < 400; i++) {   // 400 x 0.25 s: an irdash stuck on busy cannot keep it asking for ever
+        await sleep(250); Live.paint(false);
+        if (i % 2 === 1) await this.fetch();
+      }
+    } finally { this.following = false; }
+  },
+  tick() { if (!this.busy() && performance.now() - this.askedAt > 60000) this.fetch(); },
+  async press() {
+    let v = null;
+    try {
+      const r = await sendCmd('/api/do?c=' + LIVE_WHAT.talk.cmd + '&a=' + LIVE_WHAT.talk.arg);
+      try { const j = await r.json(); v = j && j.voice; } catch (e) { }       // every talk answer carries the /api/voice object (409 KEY NEEDED too)
+    } catch (e) { log('live talk: irdash not reachable'); this.take(null); return; }
+    if (v) this.take(v); else this.fetch();
+  },
 };
 
 const Live = {
@@ -558,7 +607,9 @@ const Live = {
     return o;
   },
   spec(what) {
-    const w = LIVE_WHAT[what], b = Object.assign({}, this.base(what)), st = this.item(w ? w.item : '');
+    const w = LIVE_WHAT[what], b = Object.assign({}, this.base(what));
+    if (w && w.voice) return Talk.spec(b);
+    const st = this.item(w ? w.item : '');
     if (!w || st.vol == null) return b;
     if (st.known && !st.live) return Object.assign(b, { role: 'dead', note: '' });            // rule 13: dead looks dead, not hidden
     if (w.toggle) return st.mute ? Object.assign(b, { role: 'amber', note: 'OFF' }) : Object.assign(b, { note: 'ON ' + st.vol });   // two cues: fill + word
@@ -578,6 +629,7 @@ const Live = {
     if (!this.keys.size) return;
 
     this.take(sum.sound);
+    if ([...this.keys.values()].includes('talk')) Talk.tick();
     // an old state (nobody pressed a sound key for a while) cannot say whether the game is running: ask irdeck once a minute at most
     if (this.s && (this.s.age || 0) > 60 && performance.now() - this.askedAt > 60000) { this.askedAt = performance.now(); this.fetch(false); }
   },
@@ -586,6 +638,7 @@ const Live = {
     const what = this.keys.get(ctx), w = LIVE_WHAT[what]; if (!w) return;
     // a press can arrive 2-3 times: a volume step keeps a 0.12 s bounce floor, the spotter's on / off 1.5 s (src\deckguard.cs)
     const now = performance.now(); if (now - (this.pressedAt[what] || -1e9) < w.gap) return; this.pressedAt[what] = now;
+    if (w.voice) return Talk.press();
 
     const st = this.item(w.item);
     if (st.known && !st.live) { sendCmd('/api/keymsg?key=' + encodeURIComponent(w.key || what) + '&text=' + encodeURIComponent(w.dead) + '&kind=no').catch(() => { }); return; }
@@ -1880,7 +1933,7 @@ const Races = new class extends Screen {
       const row2 = k === 'mixing' ? (t.note ? ['AFTER', 'THE', 'SESSION'] : ['A FEW', 'SECONDS']) : k === 'preparing' ? ['ON THE', 'MIDDLE', 'SCREEN'] : raceSplit(raceMic(t.mic).toUpperCase(), 4, 7);
       add(2, 1, 4, 1, k === 'talking' ? raceMic(t.mic) : row2.join(' '), '', null, null, 'hint', 0, { noflash: true, parts: { main: row2, sub: [] }, size: 18 });
       if (k !== 'mixing') add(2, 2, 3, 2, 'STOP', 'ENDS AND MIXES', 'talkstop', talking.id, 'primary', 0, { size: 28, parts: { main: ['STOP'], sub: [] } });
-      if (t.silent && k === 'talking') add(5, 2, 2, 1, 'MIC SILENT', 'MUTED?', null, null, 'amber', 0, { noflash: true, parts: { main: ['MIC', 'MUTED?'], sub: ['SILENT', ''] } });   // each key reads on its own: MIC SILENT | MUTED?
+      if (t.silent && k === 'talking') add(5, 2, 2, 1, 'MIC MUTED', '', null, null, 'amber', 0, { noflash: true, parts: { main: ['MIC', 'MUTED'], sub: [] } });   // W15-B: a label, not a question (was MIC SILENT over MUTED with a question mark)
       R.push(exitRegion());
       return R;
     }
@@ -1890,7 +1943,7 @@ const Races = new class extends Screen {
       // SHARE LAST RACE (gold: the screen's one primary key, D5); in select mode that key stays empty, so no race key moves under his finger.
       const last = this.lastRace(), slot0 = last ? 1 : 0;
       const per = 12, pages = Math.max(1, Math.ceil((races.length + slot0) / per)), pg = Math.min(this.page, pages - 1); this.page = pg;
-      if (!races.length) add(0, 0, 6, 2, this.all ? 'NO VIDEOS YET' : 'NO RACES YET', this.all ? 'EVERY DRIVE IS FILMED' : 'TRY ALL SESSIONS', null, null, 'banner', 2, { size: 28, noflash: true });
+      if (!races.length) add(0, 0, 6, 2, this.all ? 'NO VIDEOS YET' : 'NO RACES YET', this.all ? 'FILMED' : 'TRY ALL SESSIONS', null, null, 'banner', 2, { size: 28, noflash: true });
       if (last && pg === 0 && !this.selecting) add(0, 0, 1, 1, 'SHARE', 'LAST RACE', 'sharelast', last.id, 'primary', 0, { size: 26 });
       const from = pg === 0 ? 0 : pg * per - slot0, cnt = pg === 0 ? per - slot0 : per;
       races.slice(from, from + cnt).forEach((x, i) => { const k = (pg === 0 ? slot0 : 0) + i; this.card(R, x, k % 6, Math.floor(k / 6)); });
@@ -1944,9 +1997,10 @@ const Races = new class extends Screen {
     // W1-6: TALK OVER IT, and the version with his commentary once it is mixed (a second video of its own)
     const tk = (race.talk || {}).kind || 'none', tyt = ((race.talk || {}).yt || {}).kind || 'none';
     if (tk !== 'shared') add(6, 2, 1, 1, 'TALK', 'OVER IT', 'talkone', race.id, 'grey', 2, { size: 26 });
-    if (tk === 'shared') add(7, 2, 1, 1, 'COMMENT.', 'ON YOUTUBE', null, null, 'grey', 2, { size: 20, noflash: true });
-    else if (tk === 'ready' && (tyt === 'queued' || tyt === 'sharing' || tyt === 'offline' || tyt === 'signin')) add(7, 2, 1, 1, 'COMMENT.', tyt === 'sharing' ? 'SHARING ' + Math.round(race.talk.yt.pct || 0) + '%' : 'WAITING', null, null, 'grey', 2, { size: 20, noflash: true });
-    else if (tk === 'ready') add(7, 2, 1, 1, 'SHARE', 'COMMENTARY', 'sharetalk', race.id, shared ? 'primary' : 'grey', 2, { size: 24 });
+    // W15-B: one word a line, labels (was COMMENT. / ON YOUTUBE and SHARE / COMMENTARY): the talk-over version is TALK, like the key beside it
+    if (tk === 'shared') add(7, 2, 1, 1, 'TALK', 'SHARED', null, null, 'grey', 2, { size: 26, noflash: true });
+    else if (tk === 'ready' && (tyt === 'queued' || tyt === 'sharing' || tyt === 'offline' || tyt === 'signin')) add(7, 2, 1, 1, 'TALK', tyt === 'sharing' ? 'SHARING ' + Math.round(race.talk.yt.pct || 0) + '%' : 'WAITING', null, null, 'grey', 2, { size: 26, noflash: true });
+    else if (tk === 'ready') add(7, 2, 1, 1, 'SHARE', 'TALK', 'sharetalk', race.id, shared ? 'primary' : 'grey', 2, { size: 26 });
     else if (tk === 'failed') add(7, 2, 1, 1, /microphone/i.test(race.talk.error || '') ? 'NO MIC' : race.talk.error ? 'TALK' : 'STOPPED', /microphone/i.test(race.talk.error || '') ? 'NO HEADSET' : race.talk.error ? 'FAILED' : 'SESSION ON', null, null, 'amber', 2, { size: 22, noflash: true });
     add(0, 3, 1, 1, 'BACK', 'ALL RACES', 'back', null, 'grey', 2);
     if (undo) add(1, 3, 3, 1, 'DELETED ' + undo.n + ' · UNDO', '', 'undo', null, 'amber', 2, { size: 22 });
@@ -2282,7 +2336,7 @@ function connectElgatoStreamDeckSocket(port, uuid, registerEvent, info) {
     const p = e.payload && e.payload.settings && e.payload.settings.p;
     const tileScreen = !keyScreen && p && SCREENS[p];                                                     // a key of a screen's profile
     const isDocKey = e.action === UUID + '.doctor';
-    const isLive = e.action === UUID + '.live';      // D3: VOL -, VOL +, SPOTTER (settings.what says which)
+    const isLive = e.action === UUID + '.live';      // D3: VOL -, VOL +, SPOTTER; W15-B: TALK (settings.what says which)
     const pos = e.payload && e.payload.coordinates ? e.payload.coordinates.column + ',' + e.payload.coordinates.row : '';
     if (e.event === 'willAppear') {
       if (keyScreen) {
