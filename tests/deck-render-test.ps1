@@ -49,6 +49,15 @@ foreach ($p in $L.pageOrder) {
   if ($okp) { $im = [Drawing.Image]::FromFile($f); $okp = $im.Width -eq 1210 -and $im.Height -eq 610; $im.Dispose(); Copy-Item $f (Join-Path $shots "deck-$($p.ToLower()).png") -Force }
   Check "the $p contact sheet deck\preview-$p.png (8 x 4 keys) is there" $okp
 }
+# W13-V2: the TALK key (MAIN 7,0): label TALK, the mic glyph is drawn (bright pixels in the middle of the dark key), picture tests\shots\rework\deck-talk.png
+$talkSpec = $L.pages.MAIN | Where-Object { $_.c -eq 7 -and $_.r -eq 0 } | Select-Object -First 1
+$talkPng = Join-Path $deck 'keys\MAIN\7,0.png'; $bright = 0
+if (Test-Path -LiteralPath $talkPng) {
+  $bm = New-Object Drawing.Bitmap $talkPng
+  for ($yy = 20; $yy -lt 90; $yy += 2) { for ($xx = 50; $xx -lt 95; $xx += 2) { $px = $bm.GetPixel($xx, $yy); if ($px.R -gt 150 -and $px.G -gt 150) { $bright++ } } }
+  $bm.Dispose(); Copy-Item -LiteralPath $talkPng (Join-Path $shots 'deck-talk.png') -Force
+}
+Check "W13-V2: MAIN 7,0 is TALK with the mic glyph, drawn ($bright bright glyph pixels), picture deck-talk.png" ($talkSpec -and (@($talkSpec.label) -join ' ') -eq 'TALK' -and $talkSpec.glyph -eq 'mic' -and $bright -gt 40 -and (Test-Path (Join-Path $shots 'deck-talk.png')))
 
 Section '2. colour by job (pixels)'
 function Px($page, $pos, $x = 6, $y = 6) { $bm = New-Object Drawing.Bitmap (Join-Path $deck "keys\$page\$pos.png"); $c = $bm.GetPixel($x, $y); $bm.Dispose(); $c }

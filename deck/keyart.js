@@ -81,6 +81,7 @@ var KEYART = (function () {
     voldown: function (g) { speaker(g); P(g, [14, 0, 40, 0]); S(g); },
     volup: function (g) { speaker(g); P(g, [14, 0, 40, 0]); S(g); P(g, [27, -13, 27, 13]); S(g); },
     headset: function (g) { g.beginPath(); g.arc(0, 6, 32, Math.PI, 0); S(g); g.fillRect(-40, 4, 16, 30); g.fillRect(24, 4, 16, 30); },
+    mic: function (g) { g.beginPath(); g.arc(0, -12, 17, Math.PI, 0); g.lineTo(17, 6); g.arc(0, 6, 17, 0, Math.PI); g.closePath(); F(g); g.beginPath(); g.arc(0, 4, 29, 0, Math.PI); S(g); P(g, [0, 33, 0, 42]); S(g); P(g, [-16, 42, 16, 42]); S(g); },
     sliders: function (g) { var xs = [-26, 0, 26], ys = [10, -16, 4]; for (var i = 0; i < 3; i++) { P(g, [xs[i], -38, xs[i], 38]); S(g); g.fillRect(xs[i] - 11, ys[i] - 7, 22, 14); } },
     eye: function (g) { g.beginPath(); g.moveTo(-42, 0); g.quadraticCurveTo(0, -40, 42, 0); g.quadraticCurveTo(0, 40, -42, 0); g.closePath(); S(g); circle(g, 0, 0, 12); F(g); },
     film: function (g) { g.strokeRect(-36, -28, 72, 56); for (var x = -28; x <= 24; x += 13) { g.fillRect(x, -24, 6, 7); g.fillRect(x, 17, 6, 7); } P(g, [-6, -10, -6, 10, 12, 0], true); F(g); },

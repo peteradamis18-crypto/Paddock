@@ -49,6 +49,7 @@ door; leaving the session is always the three words QUIT TO MENU.
 | **EXIT** | Out of a screen or page, back to the keys; always bottom right (7,3); grey (D5: red is only for SHUT DOWN, GET OUT, QUIT TO MENU and YES) | CLOSE, Close, DONE (as a way out), GO BACK, EXIT MY DRIVE |
 | **BACK** | Inside a screen only: one step back to its list; says where (BACK · ALL RACES, BACK · TO CONTROLS) | Close (on a card) |
 | **THANKS** | Says thanks in the iRacing chat | |
+| **TALK** | Listens to what you say and does it; press again to cancel | |
 | **LOCK** | Locks the PC (asks first; grey since D6) | |
 | **QUIT TO MENU** | Leaves the iRacing session, back to iRacing's menu (on the QUIT page) | |
 | **SHUT DOWN** | Turns the PC off (asks first: a red YES and a CANCEL) | POWER OFF, SHUT DOWN PC |

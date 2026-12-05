@@ -87,14 +87,14 @@ Check 'the 0.7 s guard for add-on toggles, the 2 s fetch timeout, grey opener ke
 Section '4. the map (PLAN 4.6)'
 $minus = [string][char]0x2212
 $plan = [ordered]@{
-  '0,0' = 'HOME'; '1,0' = 'DRIVE'; '2,0' = 'AI RACE'; '3,0' = 'OFFICIAL'; '4,0' = 'FRIENDS'; '5,0' = 'KIDS'; '6,0' = 'AC'
+  '0,0' = 'HOME'; '1,0' = 'DRIVE'; '2,0' = 'AI RACE'; '3,0' = 'OFFICIAL'; '4,0' = 'FRIENDS'; '5,0' = 'KIDS'; '6,0' = 'AC'; '7,0' = 'TALK'
   '0,1' = 'GET OUT'; '1,1' = 'RESET CAR'; '2,1' = 'RESTART'; '3,1' = 'RACE'; '4,1' = 'PAUSE'; '5,1' = 'SAVE SPOT'; '6,1' = 'BACK TO SPOT'; '7,1' = 'QUIT'
   '0,2' = 'FUEL TO FINISH'; '1,2' = 'TIRES'; '2,2' = 'FAST REPAIR'; '3,2' = 'SKIP'; '4,2' = 'BEST LAP CAR'; '5,2' = 'REPLAY'; '6,2' = 'CLEAR PIT'; '7,2' = 'THANKS'
   '0,3' = "VOL $minus"; '1,3' = 'VOL +'; '2,3' = 'SPOTTER'; '3,3' = 'SOUND'; '4,3' = 'OVERLAYS'; '5,3' = 'RACES'; '6,3' = 'REVIEW'; '7,3' = 'RIG' }
 $main = @($keys | Where-Object page -eq 'MAIN'); $bad = @()
 foreach ($pos in $plan.Keys) { $c, $r = $pos.Split(',') | ForEach-Object { [int]$_ }; $k = $main | Where-Object { $_.c -eq $c -and $_.r -eq $r }; if (-not $k) { $bad += "$pos missing" } elseif ($k.name -ne $plan[$pos]) { $bad += "$pos is '$($k.name)', the plan says '$($plan[$pos])'" } }
-foreach ($k in $main) { if (-not $plan.Contains("$($k.c),$($k.r)")) { $bad += "$($k.c),$($k.r) '$($k.name)' is not in the plan (7,0 is empty since D7: MORE went)" } }
-Check 'MAIN rows 0-3 are PLAN 4.6 cell by cell (D1: SKIP back at 3,2 under RACE, CLEAR PIT moved to 6,2; D7: THANKS at 7,2, nothing at 7,0)' ($bad.Count -eq 0 -and -not ($main | Where-Object { $_.c -eq 7 -and $_.r -eq 0 }) -and -not ($keys | Where-Object { $_.name -eq 'MORE' -or $_.glyph -eq 'more' })) ($bad -join '; ')
+foreach ($k in $main) { if (-not $plan.Contains("$($k.c),$($k.r)")) { $bad += "$($k.c),$($k.r) '$($k.name)' is not in the plan" } }
+Check 'MAIN rows 0-3 are PLAN 4.6 cell by cell (D1: SKIP back at 3,2 under RACE, CLEAR PIT moved to 6,2; D7: THANKS at 7,2; W13-V2: TALK at 7,0, the one free cell)' ($bad.Count -eq 0 -and -not ($keys | Where-Object { $_.name -eq 'MORE' -or $_.glyph -eq 'more' })) ($bad -join '; ')
 function K($name) { $keys | Where-Object { $_.page -eq 'MAIN' -and $_.name -eq $name } | Select-Object -First 1 }
 Check 'the doors: HOME is rig-on, RACES opens the RACES screen, REVIEW opens the REVIEW screen (D4: it opens the page too), RIG opens the top screen''s RIG page' ((K 'HOME').a.args -eq 'rigon' -and (K 'RACES').a.screen -eq 'races' -and (K 'REVIEW').a.screen -eq 'review' -and $plug -match "sendCmd\('/api/nav\?to=review'\)" -and (K 'RIG').a.screen -eq 'rig' -and $plug -match "sendCmd\('/api/nav\?to=rig'\)")
 Check 'DRIVE is GET IN (smart, a key exe: it must work while irdash restarts); AI RACE opens the one AI RACE screen (car / track / level / START), plain again (D5)' ((K 'DRIVE').a.args -eq 'smart' -and (K 'AI RACE').a.screen -eq 'mydrive' -and $plug -notmatch 'raceNote\(' -and $plug -notmatch 'MyDrive\.clock\(\)')
@@ -110,6 +110,7 @@ $gone = @($keys | Where-Object { $_.a.args -match '^key --sim f\d+' -or $_.name 
 Check 'nothing from the gone list: the sim F-keys, SORRY / GOOD RACE, SEAT, MUTE, SHOWCASE, VAULT, ANALYSIS, WIPE, AI LEVEL, CAR TRACK' ($gone.Count -eq 0) (($gone | ForEach-Object { "$($_.page) $($_.name)" }) -join '; ')
 $leave = @($keys | Where-Object page -eq 'QUIT' | ForEach-Object { $_.name })
 Check "D7: THANKS is on MAIN's 7,2 (say-thanks); no MORE page, no MORE key ($((@($keys | Where-Object { $_.page -eq 'MAIN' -and $_.name -eq 'THANKS' }) | ForEach-Object { "$($_.c),$($_.r)" }) -join ' '))" (@($keys | Where-Object { $_.page -eq 'MAIN' -and $_.name -eq 'THANKS' -and $_.c -eq 7 -and $_.r -eq 2 -and $_.a.exe -eq 'say-thanks' }).Count -eq 1 -and @($keys | Where-Object { $_.page -eq 'MORE' }).Count -eq 0)
+Check 'W13-V2: TALK is on MAIN 7,0 (the one free cell), glyph mic, runs talk toggle through the key exe talk, white not gold (DRIVE stays the one gold key)' ((K 'TALK').c -eq 7 -and (K 'TALK').r -eq 0 -and (K 'TALK').glyph -eq 'mic' -and (K 'TALK').role -eq 'white' -and (K 'TALK').a.exe -eq 'talk' -and (K 'TALK').a.args -eq 'talk toggle' -and $verbs -contains 'talk')
 Check "QUIT is EXIT, QUIT TO MENU (two cells), SHUT DOWN, LOCK, SLEEP (D7: LOCK came from MORE) ($($leave -join ', '))" ((($leave | Sort-Object) -join ',') -eq 'EXIT,LOCK,QUIT TO MENU,QUIT TO MENU,SHUT DOWN,SLEEP')
 Check 'install.ps1: the RigAiLevel profile is gone; the rig action is there; the ailevel action stays for one release, hidden, and opens the AI RACE screen (W3-4 review: a deck not rebuilt yet has no dead key)' ($inst -notmatch "Name = 'RigAiLevel'" -and $inst -notmatch "Build-Profile 'RigAiLevel'" -and $acts -contains 'rig' -and $inst -match '(?s)UUID = "\$uuid\.ailevel".{0,400}VisibleInActionsList = \$false' -and $plug -match "e\.action === UUID \+ '\.ailevel' \? MyDrive : null" -and $plug -notmatch "switchTo\('RigAiLevel'\)")
 Check 'the ANALYSIS screen is gone from the add-on and the installer (W3-4 review)' ($plug -notmatch 'const Analysis = new class' -and $inst -notmatch '\$uuid\.analysis' -and $inst -notmatch "RigAnalysis")

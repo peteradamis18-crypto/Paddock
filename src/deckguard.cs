@@ -30,7 +30,7 @@ namespace IRDeck
             if (a == null || a.Length == 0 || a[0] == null) return false;
             string v = a[0].ToLowerInvariant();
             string w = a.Length > 1 && a[1] != null ? a[1].ToLowerInvariant() : "";
-            return (v == "appvol" && w == "mute") || v == "spotter-tap" || v == "pittoggle" || (v == "ac" && w == "toggle");
+            return (v == "appvol" && w == "mute") || v == "spotter-tap" || v == "pittoggle" || (v == "talk" && w != "status") || (v == "ac" && w == "toggle");
         }
 
         public static int GapMs(string keyName, string[] a)

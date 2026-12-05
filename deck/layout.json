@@ -19,6 +19,7 @@
       { "c": 4, "r": 0, "label": ["FRIENDS"], "glyph": "people", "role": "green", "action": { "screen": "friends" } },
       { "c": 5, "r": 0, "label": ["KIDS"], "glyph": "child", "role": "grey", "action": { "exe": "kids", "args": "kids" } },
       { "c": 6, "r": 0, "label": ["AC"], "glyph": "snow", "role": "grey", "action": { "screen": "ac" } },
+      { "c": 7, "r": 0, "label": ["TALK"], "glyph": "mic", "role": "white", "action": { "exe": "talk", "args": "talk toggle" } },
 
       { "c": 0, "r": 1, "label": ["GET OUT"], "glyph": "exit", "role": "red", "action": { "exe": "get-out", "args": "getout" } },
       { "c": 1, "r": 1, "label": ["RESET", "CAR"], "glyph": "garage", "role": "white", "action": { "exe": "tow", "args": "tow" } },
