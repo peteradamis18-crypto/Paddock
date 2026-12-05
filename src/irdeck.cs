@@ -238,7 +238,7 @@ namespace IRDeck
                 // W24-B: the running copy stamped its start; a press well after that gets a word (the stamp is read without the lock: it only decides a word)
                 long was = 0;
                 try { long.TryParse(File.ReadAllText(Path.Combine(Path.GetTempPath(), "irdeck-" + self + ".last")), out was); } catch { }
-                if (DeckGuard.SaysStillWorking(was, DateTime.UtcNow.Ticks)) Say("wait", "STILL WORKING");
+                if (DeckGuard.SaysStillWorking(was, DateTime.UtcNow.Ticks)) Say("wait", "STILL WORKING", 20000);   // W26-A: 20 s, so its 4 s default does not blank the running key's own 20 s word
                 return false;
             }
             Mutex stampLock = new Mutex(false, "Local\\irdeck-stamp-" + self);
@@ -2116,7 +2116,7 @@ namespace IRDeck
             // W3-4 review: HOME is also the door to the top screen's HOME page (the shell goes there on /api/nav?to=home). Never in a session (above).
             if (!boot) NavHome();
             if (Array.IndexOf(a, "--nav-only") >= 0) return 0;   // tests\deck-behaviour-test.ps1: only the HOME door, against a pretend dashboard
-            if (!boot) Say("wait", "OPENING IRACING", 20000);   // W24-B: HOME was silent for up to 90 s while the apps started
+            if (!boot && UiWindow() == IntPtr.Zero) Say("wait", "OPENING IRACING", 20000);   // W24-B: HOME was silent for up to 90 s while the apps started; W26-A: not when iRacing is already open (its first word is then IRACING ON)
             { string pg = DeckProfile.SetCurrentToMain(DeckProfile.ProfileDir()); if (pg != "running") Log("[rigon] deck page: " + pg); }   // a Stream Deck that is not running yet opens on MAIN
             StartApp("StreamDeck", @"C:\Program Files\Elgato\StreamDeck\StreamDeck.exe", false, "--runinbk");
             // At logon the Stream Deck app took 26-28 s to bring the deck up (3 boots on 2026-10-09; 3.5 s when started alone)

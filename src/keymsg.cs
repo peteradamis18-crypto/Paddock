@@ -111,7 +111,7 @@ namespace IRDeck
             // W24-B: HOME's first and last words (CmdRigOn says OPENING IRACING itself; a session refuses it)
             new[] { @"rigon: iRacing UI is on the centre screen", "ok", "IRACING ON" },
             new[] { @"rigon: the iRacing UI window did not appear", "no", "IRACING DID NOT OPEN" },
-            new[] { @"rigon: a session is running", "wait", "NOT IN A SESSION" },
+            new[] { @"rigon: a session is running", "wait", "NOT DURING A SESSION" },
             new[] { @"tow: back in the car", "ok", "CAR RESET TO PITS" },
             new[] { @"airace wait: IsOnTrack ready", "ok", "IN THE CAR" },
             new[] { @"go: in the car|smart: in the car|START -> in the car|back in the car in the pits", "ok", "IN THE CAR" },
