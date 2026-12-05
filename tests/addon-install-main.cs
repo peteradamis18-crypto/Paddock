@@ -165,7 +165,33 @@ static class AddonTest
         r = AddOn.Install(out code);
         late = true; System.Threading.Thread.Sleep(20);
         Check("late connect: after the 3 minutes it stays failed (" + r + ")", code == 409 && AddOn.Status().Contains("\"state\":\"failed\""));
-        AddOn.LateMinutes = 3;
+        AddOn.LateMinutes = 10;
+        // 5f. W48-A: no poll at all; the timer tick alone flips a failed record when the add-on connects at 200 s of pretend time
+        AddOn.LateTickMs = 3600000;   // the real timer is parked; the test drives the tick itself
+        Directory.Delete(staged, true); Make(staged, "1.9.4.0", "timer"); Reset(true); AddOn.WaitSeconds = 1; AddOn.AddOnConnected = delegate (DateTime since) { return false; };
+        r = AddOn.Install(out code);
+        Check("timer: the install ended failed and the timer runs", code == 409 && AddOn.LateTimerRunning);
+        DateTime realNow = DateTime.Now; double shiftSecs = 0;
+        AddOn.NowFn = delegate { return realNow.AddSeconds(shiftSecs); };
+        shiftSecs = 100; AddOn.LateTick();
+        Check("timer: still failed at 100 s with no connection, timer still running", AddOn.LateTimerRunning);
+        late = true; shiftSecs = 200; Log.Lines.Clear();
+        AddOn.AddOnConnected = delegate (DateTime since) { return late; };
+        AddOn.LateTick(); AddOn.LateTick();
+        int lateLines = 0; foreach (string ln in Log.Lines) if (ln.Contains("addon: the add-on connected ")) lateLines++;
+        string st2 = AddOn.Status();
+        Check("timer: the tick alone made it done, say 'Add-on 1.9.4.0 installed', logged once (" + st2 + ")", st2.Contains("\"state\":\"done\",\"version\":\"1.9.4.0\"") && st2.Contains("\"say\":\"Add-on 1.9.4.0 installed\"") && lateLines == 1);
+        Check("timer: stopped after the flip", !AddOn.LateTimerRunning);
+        // nothing connects in 10 minutes: stays failed, the timer stops
+        Directory.Delete(staged, true); Make(staged, "1.9.4.1", "timer2"); Reset(true); AddOn.WaitSeconds = 1; AddOn.NowFn = null;
+        late = false; AddOn.AddOnConnected = delegate (DateTime since) { return late; };
+        r = AddOn.Install(out code);
+        realNow = DateTime.Now; shiftSecs = 0; AddOn.NowFn = delegate { return realNow.AddSeconds(shiftSecs); };
+        shiftSecs = 560; AddOn.LateTick();
+        Check("timer: running just inside the 10 minutes", AddOn.LateTimerRunning);
+        shiftSecs = 660; late = true; AddOn.LateTick();
+        Check("timer: past 10 minutes it stays failed and stops, even if the add-on connects now", AddOn.Status().Contains("\"state\":\"failed\"") && !AddOn.LateTimerRunning);
+        AddOn.NowFn = null;
         // a copy that failed (not a missing connection) never flips
         Reset(true); AddOn.AfterOldAside = delegate { throw new Exception("disk went away"); };
         Directory.Delete(staged, true); Make(staged, "1.9.3.9", "late3");
