@@ -355,6 +355,12 @@ window.__run = async () => {
       getComputedStyle(one()).textTransform === 'uppercase' && !!sp && getComputedStyle(sp).textTransform === 'uppercase' && !one().disabled && golds().length === 1 && golds()[0] === one(), one().textContent);
     window.__req.length = 0; one().click(); await sleep(50);
     ok('P4 the press opens iRacing\'s Official page on that series: ofdry with the series id (irdeck official register --dry finds it, never registers); OPENING IRACING', /^o[0-9a-f]{8}$/.test(n.id || '') && sends().join(' ') === '/api/do?c=ofdry&a=' + n.id && /Opening iRacing/.test(one().textContent), sends().join(' ') + ' / ' + n.id);
+    // W44-A: irdeck now speaks for the press (key "official"): OPENING IRACING (wait) keeps the word, the answer (ok or refused) ends it
+    const seq0 = (window.data.state.keymsg || {}).seq || 0;
+    window.data.state.keymsg = { seq: seq0 + 1, key: 'official', text: 'OPENING IRACING', kind: 'wait', at: Date.now() }; push({ keymsg: true }); await sleep(50);
+    const keptWord = /Opening iRacing/.test(one().textContent);
+    window.data.state.keymsg = { seq: seq0 + 2, key: 'official', text: 'IRACING APP PAUSED', kind: 'no', at: Date.now() }; push({ keymsg: true }); await sleep(50);
+    ok('W44-A the button keeps OPENING IRACING while irdeck says it is opening, and goes back to OFFICIAL the moment the press answers (page open or refused)', keptWord && label() === 'Official' && !one().disabled, one().textContent);
     H.busyUntil = 0; H.drawButton(); window.__now = at(window.__fx) - 6 * 60000 - 30000; await sleep(1100);
     ok('P5 W10-D the hero counts down alone: OFFICIAL without the time, the hero 6:30', label() === 'Official' && txt('.now .nx.big .v') === '6:30', label() + ' / ' + txt('.now .nx.big .v'));
     // P5 (findings-pass-5 section 1 item 6, PLAN 12): one countdown source, the hero and the button flip in the same second

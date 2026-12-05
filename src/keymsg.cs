@@ -95,6 +95,14 @@ namespace IRDeck
         // W24-B: every shown text is a LABEL: caps, no sentence, at most 5 words, no full stop (tests\keymsg-test.ps1 lints it). $1 / $2 are
         // captured from the log line and keep their own case; the middle dot separates a state from its detail.
         static readonly string[][] SayTable = new string[][] {
+            // W44-A: the OFFICIAL press (plain `official` and `official register --dry`, both run with --key official). First, so no series name in
+            // the row line ("has no ...", "pressed [..]") can win over them; each is the LAST line its path logs.
+            new[] { @"official: the Official page is open|official register --dry: row '", "ok", "OFFICIAL PAGE OPEN" },
+            new[] { @"official register --dry: '.*' is not on the page that is showing", "no", "SERIES NOT ON PAGE" },
+            new[] { @"official: another step is using iRacing", "wait", "IRACING BUSY" },
+            new[] { @"official: the Official page shows only", "no", "PAGE DID NOT LOAD" },
+            new[] { @"official: the Official button was not found", "no", "OFFICIAL BUTTON NOT FOUND" },
+            new[] { @"official: a session is running", "no", "NOT DURING A SESSION" },
             new[] { @"already in the car", "ok", "ALREADY IN THE CAR" },
             // W9-A: every press into a paused iRacing app is refused (Press, TdClick, tdfind / tdsetup / quitmain): the same words as AiStopWords
             new[] { @"the iRacing app is paused", "no", "IRACING APP PAUSED" },
