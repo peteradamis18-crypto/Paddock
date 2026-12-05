@@ -35,12 +35,14 @@ static class AiLevelUnit
     static void Run()
     {
         Check("it handles the ailevel command and nothing else", AiLevel.Handles("ailevel") && !AiLevel.Handles("sndvol") && !AiLevel.Handles(null));
+        Check("W45-B: no level file -> the field log line gets nothing extra", AiLevel.Describe() == "");
         string j = Json();
         Check("no file yet: adaptive, low (iRacing's own start-up setting), and 25 to 50 if you switch to a range", j.Contains("\"mode\":\"adaptive\"") && j.Contains("\"level\":\"low\"") && j.Contains("\"min\":25") && j.Contains("\"max\":50"));
 
         Check("HIGH is saved", AiLevel.Do("ailevel", "high") && Saved().Contains("\"level\":\"high\"") && Saved().Contains("\"mode\":\"adaptive\""));
         Check("the top screen is told", KeyMsg.Last.Contains("NEXT AI RACE \u00B7 ADAPTIVE \u00B7 HIGH"));
         Check("LOW then MEDIUM", AiLevel.Do("ailevel", "low") && Saved().Contains("\"level\":\"low\"") && AiLevel.Do("ailevel", "medium") && Saved().Contains("\"level\":\"medium\""));
+        Check("W45-B: the field log words come from the saved level", AiLevel.Describe() == " · AI adaptive level medium (25-50)");
         Check("a word that is not a level is refused and changes nothing", !AiLevel.Do("ailevel", "extreme") && Saved().Contains("\"level\":\"medium\""));
         Check("a command injection through the argument is refused", !AiLevel.Do("ailevel", "low; del *") && !AiLevel.Do("ailevel", "") && !AiLevel.Do("ailevel", null));
 

@@ -138,6 +138,7 @@ namespace IRDash
         // irdash's own readers only (delta bar, timings, restart gate); no other program sees anything.
         static bool fakeUp; static Thread fakePump; static string fakeYaml = ""; static int fakeSess = 1;
         static volatile bool realUp;
+        public static DateTime LastSimGone = DateTime.MinValue;      // W45-B: when "iRacing disconnected" was logged (the gallery says "closing" for 3 s after)
         static readonly Dictionary<string, double> fakeVals = new Dictionary<string, double>();
         public static bool TestHook { get { return File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "test-hook.on")) && RealBusy() == null; } }
         // true while the pretend session is on: the REPLAY screen then records its SDK messages instead of broadcasting them (replay.cs)
@@ -336,7 +337,7 @@ namespace IRDash
 
         static void Idle(ref DateTime lastIdle, ref bool wasConnected)
         {
-            if (wasConnected) { Log.W("iRacing disconnected"); wasConnected = false; realUp = false; Timings.OnDisconnected(); }
+            if (wasConnected) { LastSimGone = DateTime.Now; Log.W("iRacing disconnected"); wasConnected = false; realUp = false; Timings.OnDisconnected(); }
             if ((DateTime.Now - lastIdle).TotalMilliseconds < 1000 || fakeUp) return;
             lastIdle = DateTime.Now;
             long p0 = System.Diagnostics.Stopwatch.GetTimestamp();

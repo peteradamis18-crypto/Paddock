@@ -182,6 +182,7 @@ namespace IRDash
         public double ClipWaitMs, ClipWaitLast;      // W14-D: how long the session file has waited for its clips (Recorder.ClipsWaitLocked)
         public bool DiskHeld;       // W32-C: finished but kept as segments (under MinFreeGb free); RACES shows SEGMENTS · DISK while any is
         public string OpenFacts = "";      // W32-C: what the begun sidecar (rec\open-<id>.json) last said, so it is written only when it changes
+        public bool LeftPits = true;   // W45-A: the car was off pit road at some sample (false only for a session begun here that never left; unknown = true, never drop on a guess)
         public bool PeterKept;      // W1-1: Peter pressed KEEP (sidecar "keptBy":"peter"); a race kept by AutoKeep is "auto" (FREE UP SPACE may take it once shared)
         public long Bytes, Created; public double Duration;
         public List<RecSeg> Segs = new List<RecSeg>();
@@ -688,6 +689,7 @@ namespace IRDash
 
             int lap = (int)f.Num("Lap"); double pct = f.Num("LapDistPct"), ct = f.Num("LapCurrentLapTime");
             bool pit = f.Num("OnPitRoad") != 0; int surf = (int)f.Num("PlayerTrackSurface");
+            if (!pit && surf != 1) { lock (gate) { if (openSess != null) openSess.LeftPits = true; } }      // W45-A: once true, never cleared in a session (only reached in the car; surf 1 = the pit stall, where OnPitRoad may read false for a frame)
             double sinceLine = (ct >= 0 && ct < 1500) ? ct * 1000.0 : 0;
             double dt = lastTrackMs > 0 ? now - lastTrackMs : 0;        // time since the last frame looked at: long after a hitch in the sim or a busy moment here
             bool crossed = false;
@@ -1455,11 +1457,11 @@ namespace IRDash
             s.Car = ci.Car; s.Track = ci.Track; s.Config = ci.Config; s.Type = SessionTypeName(f);
             s.StartMs = now; s.Created = (long)now; s.Encoder = source == "test" ? "libx264" : encoder;
             string slug = Combo.Slug(ci.Track); if (slug.Length == 0) slug = "session"; if (slug.Length > 30) slug = slug.Substring(0, 30);
-            s.Id = Stamp(now) + "-" + slug;
+            s.Id = Stamp(now) + "-" + slug; s.LeftPits = false;      // W45-A: the tracker sets it the first time the car is off pit road
             lock (gate) openSess = s;
             AdoptRun(s);
             // W33-D: with a car the track slot is always written (empty when not known), so a car name holding ", " never reads as a track
-            Log.W("recorder: session " + s.Id + " started (" + (s.Car.Length > 0 ? s.Car + ", " + s.Track + ", " : s.Track.Length > 0 ? s.Track + ", " : "") + (s.Type.Length > 0 ? s.Type : "session") + ")");
+            Log.W("recorder: session " + s.Id + " started (" + (s.Car.Length > 0 ? s.Car + ", " + s.Track + ", " : s.Track.Length > 0 ? s.Track + ", " : "") + (s.Type.Length > 0 ? s.Type : "session") + ") at " + DateTime.Now.ToString("HH:mm:ss", Inv));      // W45-B: the id is UTC; this is the clock the rest of the log uses
             SaveOpen(s);
         }
 
@@ -1777,9 +1779,11 @@ namespace IRDash
         // O1: the blip rule (and Library.PurgeBlips): under 90 s, no counted lap (lap 0, the out lap, is no lap), not a recovered
         // session, and nothing Peter asked to keep. Pure: tests\recorder-owner-test.ps1 calls it.
         internal const double BlipMaxSec = 90;
-        internal static bool IsBlip(double durSec, int laps, bool recovered, bool kept)
+        internal static bool IsBlip(double durSec, int laps, bool recovered, bool kept) { return IsBlip(durSec, laps, recovered, kept, true); }
+        // W45-A: no counted lap and the car never left pit road is a blip whatever its length (2026-12-05 14:51: 96 s in the pits kept as a recording)
+        internal static bool IsBlip(double durSec, int laps, bool recovered, bool kept, bool leftPits)
         {
-            return !recovered && !kept && durSec > 0 && durSec < BlipMaxSec && laps == 0;
+            return !recovered && !kept && durSec > 0 && laps == 0 && (durSec < BlipMaxSec || !leftPits);
         }
 
         // O1: a finished session that is a blip: its closed segments are deleted (never one another session still holds), it leaves the
@@ -1794,7 +1798,7 @@ namespace IRDash
                 foreach (RecLap l in s.Laps) if (l.N >= 1 && l.Counted) laps++;      // a counted lap (the out lap and an uncounted one are no lap)
                 dur = ((s.EndMs > 0 ? s.EndMs : WallMs()) - s.StartMs) / 1000.0;
             }
-            if (s.StartMs <= 0 || !IsBlip(dur, laps, s.Recovered, s.SaveWhenDone || s.PeterKept)) return false;
+            if (s.StartMs <= 0 || !IsBlip(dur, laps, s.Recovered && s.LeftPits, s.SaveWhenDone || s.PeterKept, s.LeftPits)) return false;
             List<RecSeg> gone = new List<RecSeg>();
             lock (gate)
             {
@@ -1804,7 +1808,7 @@ namespace IRDash
             }
             foreach (RecSeg g in gone) { try { File.Delete(Path.Combine(RecDir, g.Name)); } catch { } }
             DropOpen(s.Id);
-            Log.W("recorder: session " + s.Id + " dropped before the join - a blip (" + dur.ToString("0", Inv) + " s, no lap); " + gone.Count + " segment" + (gone.Count == 1 ? "" : "s") + " deleted, no video written");
+            Log.W("recorder: session " + s.Id + " dropped before the join - a blip (" + dur.ToString("0", Inv) + " s, no lap" + (s.LeftPits ? "" : ", never left the pits") + "); " + gone.Count + " segment" + (gone.Count == 1 ? "" : "s") + " deleted, no video written");
             return true;
         }
 
@@ -2638,7 +2642,7 @@ namespace IRDash
             return "{\"id\":" + Json_.S(s.Id) + ",\"startMs\":" + s.StartMs.ToString("0", Inv) + ",\"endMs\":" + s.EndMs.ToString("0", Inv) +
                    ",\"uniqueId\":" + (s.UniqueId > 0 ? s.UniqueId.ToString("0", Inv) : "null") + ",\"sessionNum\":" + (s.SessionNum >= 0 ? s.SessionNum.ToString(Inv) : "null") +
                    ",\"track\":" + Json_.S(s.Track) + ",\"config\":" + Json_.S(s.Config) + ",\"car\":" + Json_.S(s.Car) + ",\"sessionType\":" + Json_.S(s.Type) +
-                   ",\"start\":" + s.StartPos + ",\"finish\":" + s.FinishPos + ",\"field\":" + s.FieldSize + ",\"laps\":" + lb + ",\"incidents\":" + ib + "}";
+                   ",\"leftPits\":" + (s.LeftPits ? "true" : "false") + ",\"start\":" + s.StartPos + ",\"finish\":" + s.FinishPos + ",\"field\":" + s.FieldSize + ",\"laps\":" + lb + ",\"incidents\":" + ib + "}";
         }
 
         // the begun sidecar, written only when what it says changed (the end time alone is not a change: the segments give it)
@@ -2666,7 +2670,7 @@ namespace IRDash
             double uid = DN(d, "uniqueId"), sn = DN(d, "sessionNum");
             o.UniqueId = double.IsNaN(uid) ? -1 : uid; o.SessionNum = double.IsNaN(sn) ? -99 : (int)sn;
             o.Track = DS(d, "track"); o.Config = DS(d, "config"); o.Car = DS(d, "car"); o.Type = DS(d, "sessionType");
-            o.StartPos = (int)DD(d, "start"); o.FinishPos = (int)DD(d, "finish"); o.FieldSize = (int)DD(d, "field");
+            o.LeftPits = !d.ContainsKey("leftPits") || DB(d, "leftPits"); o.StartPos = (int)DD(d, "start"); o.FinishPos = (int)DD(d, "finish"); o.FieldSize = (int)DD(d, "field");
             System.Collections.IList laps = d.ContainsKey("laps") ? d["laps"] as System.Collections.IList : null;
             if (laps != null) foreach (object x in laps)
             {
@@ -2720,7 +2724,7 @@ namespace IRDash
         }
 
         static readonly Regex LogRx = new Regex(@"^(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d):(\d\d)  (.*)$");
-        static readonly Regex StartedRx = new Regex(@"^recorder: session (\S+) started \((.*)\)$");
+        static readonly Regex StartedRx = new Regex(@"^recorder: session (\S+) started \((.*)\)(?: at \d\d:\d\d:\d\d)?$");
         static readonly Regex LapRx = new Regex(@"^recorder: lap (\d+) ((?:\d+:)?\d+\.\d{3}) \(from (\d\d):(\d\d):(\d\d)\.(\d{3})\) (counted|not counted)(.*)$");
         static readonly Regex IncRx = new Regex(@"^recorder: incident \+(\d+) ");
 
@@ -2826,7 +2830,7 @@ namespace IRDash
                 if (o == null) { o = FactsFromLog(RecoveryLog(), s.StartMs, s.EndMs); from = "its log lines"; }
                 if (o == null) { Log.W("recorder: " + s.Id + " - nothing is known of the session it was (no begun sidecar, no log line)"); return; }
                 s.Car = o.Car; s.Track = o.Track; s.Config = o.Config; s.Type = o.Type; s.UniqueId = o.UniqueId; s.SessionNum = o.SessionNum;
-                s.StartPos = o.StartPos; s.FinishPos = o.FinishPos; s.FieldSize = o.FieldSize; s.Laps = o.Laps; s.Incidents = o.Incidents;
+                s.LeftPits = o.LeftPits; s.StartPos = o.StartPos; s.FinishPos = o.FinishPos; s.FieldSize = o.FieldSize; s.Laps = o.Laps; s.Incidents = o.Incidents;
                 int counted = 0; foreach (RecLap l in o.Laps) if (l.N >= 1 && l.Counted) counted++;
                 Log.W("recorder: " + s.Id + " is session " + o.Id + " (from " + from + "): " + (o.FinishPos > 0 ? "P" + o.FinishPos + " of " + o.FieldSize + (o.StartPos > 0 ? " from P" + o.StartPos : "") : "no result") + ", " + o.Laps.Count + " laps (" + counted + " counted), " + o.Incidents.Count + " incidents");
             }

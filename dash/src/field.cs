@@ -606,7 +606,7 @@ namespace IRDash
         static double DblOf(string s, double dflt) { double v; if (s == null) return dflt; int sp = s.IndexOf(' '); if (sp > 0) s = s.Substring(0, sp); return double.TryParse(s, NumberStyles.Float, Inv, out v) ? v : dflt; }
         static int Lead(string chunk) { Match m = Regex.Match(chunk, "^\\s*(-?\\d+)"); int n; return m.Success && int.TryParse(m.Groups[1].Value, out n) ? n : -1; }
 
-        sealed class Drv { public int Idx; public string Name = "", Team = "", Num = "", Car = "", Cls = "", ClsName = "", Color = "", Lic = "", Path = "", Design = ""; public int IR; public bool Pace, Spec; }
+        sealed class Drv { public int Idx; public string Name = "", Team = "", Num = "", Car = "", Cls = "", ClsName = "", Color = "", Lic = "", Path = "", Design = ""; public int IR; public bool Pace, Spec, Ai; }
 
         // CarDesignStr "17,391C83,111111,CCFF00" -> "17,391c83,111111,ccff00" (lower case, 1 to 3 hex colours); anything else -> "" (the page then paints the class colour)
         internal static string DesignOf(string raw)
@@ -634,7 +634,7 @@ namespace IRDash
                 string col = Val(parts[i], "CarClassColor"); d.Color = Regex.IsMatch(col, "^0x[0-9a-fA-F]{6}$") ? "#" + col.Substring(2).ToLowerInvariant() : "";
                 d.Path = Val(parts[i], "CarPath"); d.Design = DesignOf(Val(parts[i], "CarDesignStr"));
                 d.IR = IntOf(Val(parts[i], "IRating"), 0); d.Lic = Val(parts[i], "LicString");
-                d.Pace = Val(parts[i], "CarIsPaceCar") == "1"; d.Spec = Val(parts[i], "IsSpectator") == "1";
+                d.Pace = Val(parts[i], "CarIsPaceCar") == "1"; d.Spec = Val(parts[i], "IsSpectator") == "1"; d.Ai = Val(parts[i], "CarIsAI") == "1";
                 l.Add(d);
             }
             return l;
@@ -707,8 +707,8 @@ namespace IRDash
 
             public static Live Start(Frame f, string yaml, int snum, int sub, double t, bool pretend)
             {
-                int me; List<Drv> ds = ReadDrivers(yaml, out me); int real = 0;
-                foreach (Drv d in ds) if (!d.Pace && !d.Spec) real++;
+                int me; List<Drv> ds = ReadDrivers(yaml, out me); int real = 0; bool anyAi = false;
+                foreach (Drv d in ds) if (!d.Pace && !d.Spec) { real++; if (d.Ai) anyAi = true; }
                 if (real < 2) return null;
                 Live l = new Live(); l.SessNum = snum; l.Sub = sub; l.Pretend = pretend; l.LastT = -1; l.firstT = t;
                 l.startRealMs = pretend && testClockMs > 0 ? testClockMs : NowMs();
@@ -733,7 +733,7 @@ namespace IRDash
                 for (int i = 0; i < d0.Corners.Count; i++) { l.bounds[2 * i] = Wrap01(d0.Corners[i].P0); l.bounds[2 * i + 1] = Wrap01(d0.Corners[i].P1); }
                 for (int i = 0; i < 64; i++) for (int j = 0; j < 64; j++) l.pairD[i, j] = double.NaN;
                 l.Refresh(f.SessionVersion, yaml);
-                Log.W("field: logging session " + snum + " (" + d0.SessType + ") of " + d0.Track + ": " + l.Cars.Count + " cars, " + d0.Corners.Count + " corners (" + d0.CornerSrc + ") -> " + d0.Id);
+                Log.W("field: logging session " + snum + " (" + d0.SessType + ") of " + d0.Track + ": " + l.Cars.Count + " cars, " + d0.Corners.Count + " corners (" + d0.CornerSrc + ") -> " + d0.Id + (anyAi ? AiLevel.Describe() : ""));
                 return l;
             }
             static double Wrap01(double p) { p = p - Math.Floor(p); return p >= 1 ? 0 : p; }
