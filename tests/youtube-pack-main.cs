@@ -111,6 +111,18 @@ namespace IRDash
             Ok("2. under YouTube's 5000", d.Length < 5000);
             Facts z = F("Toyota GR86", "Road Atlanta", 15, 15, 24); z.Incidents = 0;
             Ok("2. P15 to P15 says so plainly, no gain", Cuts.About(z).StartsWith("Started P15, finished P15 of 24. No incidents."), Cuts.About(z));
+            // W51: an official race says so in line 2 and in the tags, the limit goes with the incidents; an AI field says AI race; no limit keeps "4x incidents"
+            Facts of = F("Toyota GR86", "Road America", 20, 12, 20); of.Config = "Full Course"; of.Laps = 11; of.Incidents = 4; of.IncLimit = 17; of.Official = true; of.Sof = 1450; of.Series = "GR86 CUP"; of.IrChange = 18;
+            string ofA = Cuts.About(of); string[] ofP = ofA.Split(new string[] { "\n\n" }, StringSplitOptions.None);
+            Ok("2. W51 an official race: line 2 says OFFICIAL, the series, SOF 1450 and 20 cars", ofP[1].Contains(" · OFFICIAL · GR86 CUP · SOF 1450 · 20 cars") && !ofP[1].Contains("iRacing GR86"), ofP[1]);
+            Ok("2. W51 4x of 17 incidents when the limit is known", ofP[0].Contains("4x of 17 incidents."), ofP[0]);
+            Ok("2. W51 the series is a tag", string.Join("|", Cuts.Tags(of).ToArray()).Contains("GR86 CUP"), string.Join("|", Cuts.Tags(of).ToArray()));
+            Ok("2. W51 the series fills the title slot", Cuts.Title(3, of).StartsWith("GR86 CUP: "), Cuts.Title(3, of));
+            Facts ai = F("Toyota GR86", "Road America", 7, 3, 12); ai.Incidents = 2; ai.Ai = true;
+            string aiA = Cuts.About(ai);
+            Ok("2. W51 an AI race says AI race, never OFFICIAL, and 2x incidents with no limit", aiA.Contains(" · AI race") && !aiA.Contains("OFFICIAL") && aiA.Contains("2x incidents.") && !aiA.Contains(" of 17"), aiA);
+            Facts plain = F("Toyota GR86", "Road America", 7, 3, 12); plain.Incidents = 2;
+            Ok("2. W51 a plain race (Test Drive) is unchanged: no OFFICIAL, no AI race, no SOF", !Cuts.About(plain).Contains("OFFICIAL") && !Cuts.About(plain).Contains("AI race") && !Cuts.About(plain).Contains("SOF"), Cuts.About(plain));
             List<string> tags = Cuts.Tags(f);
             Ok("2. tags: track, car, series, iRacing, sim racing", string.Join("|", tags.ToArray()) == "Road Atlanta|Toyota GR86|GR86 Cup|iRacing|sim racing", string.Join("|", tags.ToArray()));
             File.WriteAllText(YouTube.IniFile, "youtube_signoff=Thanks for watching\r\n");

@@ -622,12 +622,12 @@ const PhoneApp = {
     const j = d.data, m = j.meta || {}, e = x => this.esc(x);
     // W8-P item 4: the track by its name (as REVIEW says it); the layout only when the name does not already hold it
     const tn = String(m.track || m.trackName || ''), cfgIn = m.config && tn.toLowerCase().indexOf(String(m.config).toLowerCase()) < 0;
-    let h = '<div class="card"><span class="lbl">' + e(this.kind(m.type)) + '</span><b class="big2">' + e(tn) + (cfgIn ? ' \u00b7 ' + e(m.config) : '') + '</b><div class="sub">' + e(this.when(m.startMs)) + '</div></div>';
+    let h = '<div class="card"><span class="lbl">' + e(d.rv && d.rv.race && d.rv.session && d.rv.session.result && window.Fmt && window.Fmt.raceKind ? window.Fmt.raceKind(d.rv.session.result) : this.kind(m.type)) + '</span><b class="big2">' + e(tn) + (cfgIn ? ' \u00b7 ' + e(m.config) : '') + '</b><div class="sub">' + e(this.when(m.startMs)) + '</div></div>';
     if (d.rv && d.rv.race) return h + this.reviewRows(d.rv, j) + this.debriefBar(j, d);
     if (j.race && j.result) {
       const r = j.result, rows = [];
       // the one result line (PLAN 7 decision 12): P8 /12 \u25b24 3x iR +18, drawn from Fmt.result's parts
-      if (r.finishPosition > 0) h += '<div class="card"><span class="lbl">Result</span>' + this.resultHtml({ finish: r.finishPosition, field: r.fieldSize || r.field, start: r.startPosition, inc: r.incidents, ir: r.iratingChange }) + '</div>';
+      if (r.finishPosition > 0) h += '<div class="card"><span class="lbl">Result</span>' + this.resultHtml({ finish: r.finishPosition, field: r.fieldSize || r.field, start: r.startPosition, inc: r.incidents, incLimit: r.incLimit, official: r.official, sof: r.sof, ir: r.iratingChange }) + '</div>';
       // one class: CLASS would only repeat the result's position
       if (r.classPosition > 0 && r.classPosition !== r.finishPosition) rows.push(['CLASS', 'P' + r.classPosition]);
       if (typeof r.gapToWinner === 'number') rows.push(['GAP TO P1', this.gap(r.gapToWinner)]);
@@ -674,10 +674,10 @@ const PhoneApp = {
     const rs = s.result || {}, F = window.Fmt;
     if (rs.finish > 0 && F && F.result) {
       const cost = num(r.incidentCost) && r.incidentCost >= 0.1 ? ['+' + Math.floor(Math.round(r.incidentCost * 10) / 10) + '.' + (Math.round(r.incidentCost * 10) % 10), 'S'].join(' ') : '';
-      h += '<div class="card"><span class="lbl">Result</span><div class="res">' + F.result({ finish: rs.finish, field: rs.field, start: rs.start, inc: rs.inc, ir: rs.irating }).map(x =>
+      h += '<div class="card"><span class="lbl">' + 'Result' + '</span><div class="res">' + F.result({ finish: rs.finish, field: rs.field, start: rs.start, inc: rs.inc, incLimit: rs.incLimit, official: rs.official, sof: rs.sof, ir: rs.irating }).map(x =>
         '<span class="' + x.k + '">' + e(x.t) + '</span>' + (x.k === 'inc' && cost ? '<span class="inc">' + e(cost) + '</span>' : '')).join('') + '</div></div>';
     } else if (j.result && j.result.finishPosition > 0) {
-      h += '<div class="card"><span class="lbl">Result</span>' + this.resultHtml({ finish: j.result.finishPosition, field: j.result.fieldSize, start: j.result.startPosition, inc: j.result.incidents, ir: j.result.iratingChange }) + '</div>';
+      h += '<div class="card"><span class="lbl">Result</span>' + this.resultHtml({ finish: j.result.finishPosition, field: j.result.fieldSize, start: j.result.startPosition, inc: j.result.incidents, incLimit: j.result.incLimit, official: j.result.official, sof: j.result.sof, ir: j.result.iratingChange }) + '</div>';
     }
     const p = r.pace, bt = s.best && typeof s.best === 'object' ? s.best.time : s.best, pace = [];
     if (p && num(p.mine)) {

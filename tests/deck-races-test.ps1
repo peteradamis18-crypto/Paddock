@@ -286,6 +286,21 @@ try {
   Check 'state line (4..7, 1): NOT SHARED, grey, one key 4 wide; SHARE gold (primary); DELETE amber (D5); WATCH grey (D6: green only starts a session); KEPT grey (this one is kept)' ((Reg 4 1).t -eq 'NOT SHARED' -and (Reg 4 1).w -eq 4 -and (Reg 4 1).st -eq 'grey' -and (Reg 0 2).t -eq 'SHARE' -and (Reg 0 2).st -eq 'primary' -and (Reg 1 2).t -eq 'DELETE' -and (Reg 1 2).st -eq 'amber' -and (Reg 2 2).t -eq 'WATCH' -and (Reg 2 2).st -eq 'grey' -and (Reg 3 2).t -eq 'KEPT')
   Check 'BACK at (6,3) and EXIT at (7,3); no link key (not shared)' ((Reg 6 3).t -eq 'BACK' -and (Reg 7 3).t -eq 'EXIT' -and $null -eq (Reg 4 2))
   $null = Sheet 'open-notshared'
+  # W51 (findings-pass-41 item 5): the open card says OFFICIAL / AI RACE / RACE from the library row's keys (the list card stays P12, no word)
+  foreach ($kind in @('official', 'ai', 'plain')) {
+    $lk = New-Lib 7 0
+    foreach ($row in $lk.races) { if ($row.id -eq 'r00') { if ($kind -eq 'official') { $row.official = $true; $row.ai = $false; $row.sof = 1450; $row.series = 'GR86 CUP' } elseif ($kind -eq 'ai') { $row.official = $false; $row.ai = $true; $row.sof = 0; $row.series = '' } } }
+    Reload $lk
+    Press 0 0 300
+    $null = WaitFor "Races.regions.find(x => x.c === 0 && x.r === 0).w === 4"
+    $want = @{ official = 'OFFICIAL'; ai = 'AI RACE'; plain = 'RACE' }[$kind]
+    Check "W51 the open card of a $kind race says $want ($((Reg 5 0).s))" ((Reg 5 0).s -eq $want)
+    if ($kind -eq 'official') { $null = Sheet 'open-official' }
+  }
+  Reload $lib
+  Press 0 0 300
+  $null = WaitFor "Races.regions.find(x => x.c === 0 && x.r === 0).extra.endsWith('I')"
+  Start-Sleep -Milliseconds 500
   ClearApis; Press 0 2 500
   Check 'SHARE sends raceshare a=r00' ((@(Apis) | Where-Object { $_ -match 'c=raceshare&a=r00$' }).Count -eq 1)
   ClearApis; Press 2 2 300

@@ -135,6 +135,24 @@ try {
   $rr = Invoke-DeckJs $page "[rvResult({ type: 'Race', result: { finish: 11, start: 2 } }), rvResult({ type: 'Race', result: { finish: 5, start: 5 } }), rvResult({ type: 'Race', result: { finish: 0 } }), rvResult({ type: 'Qualify', laps: 3 })].map(x => x.main + '/' + x.sub)"
   Check "the result's forms: $(@($rr) -join ', ')" ((@($rr) -join ',') -eq ('P11/' + [char]0x25BC + '9,P5/=,P' + [char]0x2013 + '/,QUALI/3 LAPS'))
   $null = Sheet 'race'
+  # W51 (findings-pass-41 items 3-4): FROM P20 on key 0 when he started last; key 3 says OFFICIAL over SOF 1450 (AI RACE over nothing; nothing for a plain race)
+  $offJ = Read-D4Review $root 'card-race-official'
+  $null = Invoke-DeckJs $page "(() => { window.__rvOff = $offJ; const a = JSON.parse(JSON.stringify(window.__rvOff)); a.session.result.official = false; a.session.result.ai = true; window.__rvAi = a; const p = JSON.parse(JSON.stringify(window.__rvOff)); p.session.result.official = false; p.session.result.ai = false; window.__rvPlain = p; return 1; })()"
+  Use '__rvOff'
+  $k0 = Reg 0 0; $k3 = Reg 3 0
+  Check "W51 key 0 of a race that started last says P12 over FROM P20 ($($k0.t) / $($k0.s))" ($k0.t -eq 'P12' -and $k0.s -eq 'FROM P20')
+  Check "W51 key 3 says OFFICIAL over SOF 1450 ($($k3.t) / $($k3.s)); never on key 0" ($k3.t -eq 'OFFICIAL' -and $k3.s -eq 'SOF 1450' -and $k0.t -notmatch 'OFFICIAL')
+  $null = Sheet 'official'
+  $k3sz = Invoke-DeckJs $page "(() => { const r = Review.regions.find(x => x.c === 3 && x.r === 0); return r && r.size; })()"
+  Check "W51 key 3 is drawn at 16 px ($k3sz)" ($k3sz -eq 16)
+  Use '__rvAi'; $k3 = Reg 3 0
+  Check "W51 an AI race: key 3 says AI RACE over nothing ($($k3.t) / $($k3.s))" ($k3.t -eq 'AI RACE' -and -not $k3.s)
+  Use '__rvPlain'; $k3 = Reg 3 0
+  Check 'W51 a plain race: key 3 says nothing' ($k3 -eq $null -or -not $k3.t)
+  Use '__rvRace'; $k3 = Reg 3 0
+  Check 'W51 the old race fixture (started 7th of an unknown field): key 3 says nothing, key 0 keeps the arrow' (($k3 -eq $null -or -not $k3.t) -and (Reg 0 0).s -eq ([string][char]0x25B2 + '3'))
+  Use '__rv8'; $k3 = Reg 3 0
+  Check 'W51 a practice: key 3 says nothing' ($k3 -eq $null -or -not $k3.t)
   Use '__rvNolap'
   Check 'no full lap: one label, NO FULL LAP; no SHOW, no arrows; EXIT' ((Reg 0 1).t -eq 'NO FULL LAP' -and (Invoke-DeckJs $page "Review.regions.filter(r => r.act && r.act !== 'exit').length") -eq 0 -and (Reg 7 3).a -eq 'exit')
   $null = Sheet 'nolap'

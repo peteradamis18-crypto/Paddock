@@ -2144,7 +2144,7 @@ const Races = new class extends Screen {
         }
       } });
     add(4, 0, 1, 1, name, race.car || '', null, null, 'banner', 2, { noflash: true });
-    add(5, 0, 1, 1, raceWhen(race.startMs), raceShortType(race.type).replace(' · ', '') || 'RACE', null, null, 'banner', 2, { noflash: true });
+    add(5, 0, 1, 1, raceWhen(race.startMs), raceShortType(race.type).replace(' · ', '') || (race.official ? 'OFFICIAL' : race.ai ? 'AI RACE' : 'RACE'), null, null, 'banner', 2, { noflash: true });
     add(6, 0, 1, 1, raceMin(race) + ' MIN', race.laps + ' LAPS', null, null, 'banner', 0, { size: 28, noflash: true });
     add(7, 0, 1, 1, lapTime(race.best), 'BEST LAP', null, null, 'banner', 0, { size: 22, noflash: true });
     add(4, 1, 4, 1, state.long, '', state.k === 'signin' ? 'ytsignin' : null, null, state.style, 2, { size: 26, noflash: state.k !== 'signin' });
@@ -2198,10 +2198,16 @@ const rvSecs = x => typeof x === 'number' && isFinite(x) ? '+' + (Math.round(Mat
 // D6 (findings-pass-4 item 11): the REVIEW screen's key 0. A race: P11 over the places gained (▲9, ▼3, = held: Fmt.arrow's form; an unknown
 // finish P–). Practice, qualifying, a test: its kind over its laps (PRACTICE · 10 LAPS as two lines).
 const rvResult = s => {
-  const r = (s && s.result) || {}, f = Math.round(+r.finish), st = Math.round(+r.start);
+  const r = (s && s.result) || {}, f = Math.round(+r.finish), st = Math.round(+r.start), fd = Math.round(+r.field);
   if (!isRace({ type: s && s.type })) return { race: false, main: raceShortType(s && s.type).replace(' · ', '') || 'DRIVE', sub: s && s.laps > 0 ? s.laps + ' LAPS' : '' };
   const d = f > 0 && st > 0 ? st - f : null;
-  return { race: true, main: f > 0 ? 'P' + f : 'P–', sub: d == null ? '' : d > 0 ? '▲' + d : d < 0 ? '▼' + (-d) : '=' };
+  return { race: true, main: f > 0 ? 'P' + f : 'P–', sub: d == null ? '' : st === fd ? 'FROM P' + st : d > 0 ? '▲' + d : d < 0 ? '▼' + (-d) : '=' };
+};
+// W51: key 3 of the review row: OFFICIAL over SOF 1450, or AI RACE over nothing; a plain race and everything else says nothing (the top screen's raceKind)
+const rvKind = s => {
+  const r = (s && s.result) || {}, sof = Math.round(+r.sof);
+  if (!s || !isRace({ type: s.type })) return null;
+  return r.official ? { main: 'OFFICIAL', sub: sof > 0 ? 'SOF ' + sof : '' } : r.ai ? { main: 'AI RACE', sub: '' } : null;
 };
 const rvClock = ms => { const d = new Date(ms); return isFinite(d) ? String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') : ''; };
 // D5 idea B: the drives ◀ DRIVE / DRIVE ▶ step through: irdash's library list (the RACES list, every session it filmed), newest first,
@@ -2339,6 +2345,7 @@ const Review = new class extends Screen {
     add(0, 0, 1, 1, res.main, res.sub, null, null, 'banner', { noflash: true, size: res.race ? 34 : 22 });
     add(1, 0, 1, 1, track, '', null, null, 'banner', { noflash: true, size: 24 });   // D7: the track is one key (ROAD ATL), the day beside it
     if (s.date > 0) add(2, 0, 1, 1, raceShortDay(s.date), rvClock(s.date), null, null, 'banner', { noflash: true, size: 22 });
+    const rk = rvKind(s); if (rk) add(3, 0, 1, 1, rk.main, rk.sub, null, null, 'banner', { noflash: true, size: 16 });   // W51: never on key 0 (OFFICIAL · P12 does not fit there)
     driveKeys();
     const noLap = !(j.laps && j.laps.length) && !(j.cards || []).length && !j.race;
     if (s.id && !noLap) add(5, 3, 1, 1, 'LAPS', '', 'laps', s.id, 'grey', { size: 26 });     // D5 (item 9): the page's LAPS button (none without a lap, as the page)

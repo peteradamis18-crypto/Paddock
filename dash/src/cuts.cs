@@ -38,6 +38,10 @@ namespace IRDash
         public int Incidents = -1;               // his incident points (-1 = unknown)
         public int IrChange = int.MinValue;      // iRating change (MinValue = unknown: not official, or no rated field)
         public int IrBefore;                     // his iRating before the race (0 = unknown)
+        // W51: what kind of race it was (the review result's keys): an official race with its series label and strength of field, a field with AI cars, the incident limit
+        public bool Official, Ai;
+        public int Sof;                          // strength of field (0 = unknown; only an official race has one)
+        public int IncLimit;                     // the incident limit (0 = none or not known)
         public bool FastestLap;                  // his best lap was the quickest of his class
         public bool LastLapPass;                 // he passed a car on the last lap
         public int Laps;                         // laps he drove (0 = unknown)
@@ -320,13 +324,25 @@ namespace IRDash
                 a.Append(" The move that decided it: the pass for P" + f.PassFor.ToString(Inv) + " on lap " + f.PassLap.ToString(Inv) + (Clean(f.PassWhere).Length > 0 ? " at " + Clean(f.PassWhere) : "") + ".");
             if (f.FastestLap) a.Append(" Fastest lap of the race.");
             if (f.Incidents == 0) a.Append(" No incidents.");
-            else if (f.Incidents > 0) a.Append(" " + f.Incidents.ToString(Inv) + "x incidents.");
+            else if (f.Incidents > 0) a.Append(" " + f.Incidents.ToString(Inv) + "x" + (f.IncLimit > 0 ? " of " + f.IncLimit.ToString(Inv) : "") + " incidents.");
             a.Append("\n\n");
             string cfg = Clean(f.Config);
             if (cfg.Equals("Full Course", StringComparison.OrdinalIgnoreCase) || cfg.Equals("Full", StringComparison.OrdinalIgnoreCase)) cfg = "";
             string line = Clean(f.Car) + " at " + Clean(f.Track) + (cfg.Length > 0 ? " (" + cfg + ")" : "");
             string d = DateText(f); if (d.Length > 0) line += ", " + d;
-            if (Clean(f.Series).Length > 0) line += " · iRacing " + Clean(f.Series);
+            // W51: an official race says so, with its series, strength of field and cars; an AI field says AI race (a real race and an AI one read alike on YouTube before)
+            if (f.Official)
+            {
+                line += " · OFFICIAL";
+                if (Clean(f.Series).Length > 0) line += " · " + Clean(f.Series);
+                if (f.Sof > 0) line += " · SOF " + f.Sof.ToString(Inv);
+                if (f.Field > 0) line += " · " + f.Field.ToString(Inv) + " cars";
+            }
+            else
+            {
+                if (Clean(f.Series).Length > 0) line += " · iRacing " + Clean(f.Series);
+                if (f.Ai) line += " · AI race";
+            }
             if (f.Laps > 0) line += " · " + f.Laps.ToString(Inv) + (f.Laps == 1 ? " lap" : " laps");
             if (f.BestLap.Length > 0) line += " · best " + f.BestLap + (f.BestLapN > 0 ? " (lap " + f.BestLapN.ToString(Inv) + ")" : "");
             // W46-B: the change is the community formula's estimate, not iRacing's number: a public text says so, and gives no from-to span

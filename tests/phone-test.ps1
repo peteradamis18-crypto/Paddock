@@ -1026,6 +1026,19 @@ true
   $rendered = @($r.rows | ForEach-Object { $_.b }) + @($r.rows | ForEach-Object { $_.s })
   $stray = @($rendered | Where-Object { $_ -and $_ -notmatch '^(TURN \d|INCIDENT|\d+ OF \d+ CLEAN HERE$|\d+ OF \d+ )' -and ($words -notcontains $_) -and $_ -notmatch '^[+]\d' })
   Check "W34-B lint: every label and tail drawn is one of those words, a corner or a figure ($($stray -join ', '))" ($stray.Count -eq 0)
+  # W51 (findings-pass-41 items 1-2): an official race on the phone says OFFICIAL . GR86 CUP, SOF, 4x / 17 and FROM P20 (a start-equals-field race)
+  $offRaw = [IO.File]::ReadAllText((Join-Path $root 'tests\fixtures\review\card-race-official.json'), [Text.Encoding]::UTF8)
+  $null = Cdp-Eval "window.__rvOff = $offRaw; true"
+  $o = Cdp-JsonAsync "window.__rvRows(window.__rvOff)"
+  Write-Output "  official: $($o.head) // labels $(@($o.lbls) -join ' / ')"
+  Check "W51 the label reads OFFICIAL $dot GR86 CUP ($(@($o.lbls) -join ' / '))" (@($o.lbls) -contains ("OFFICIAL $dot GR86 CUP"))
+  Check "W51 the result line carries FROM P20, SOF 1450 and 4x / 17 ($($o.head))" (($o.head -match 'FROM P20') -and ($o.head -match 'SOF 1450') -and ($o.head -match '4x\s*/\s*17'))
+  $w51Dir = Join-Path $root 'tests\shots\rework'; New-Item -ItemType Directory -Force $w51Dir | Out-Null
+  Cdp-Shot (Join-Path $w51Dir 'w51-phone-debrief.png')
+  $null = Cdp-Eval "(() => { const rv = JSON.parse(JSON.stringify(window.__rvOff)); rv.session.result.official = false; rv.session.result.ai = true; rv.session.result.series = ''; rv.session.result.sof = null; rv.session.result.incLimit = null; window.__rvAi = rv; return true; })()"
+  $ai = Cdp-JsonAsync "window.__rvRows(window.__rvAi)"
+  Check "W51 an AI field says AI RACE with no SOF and 4x alone ($(@($ai.lbls) -join ' / '), $($ai.head))" ((@($ai.lbls) -contains 'AI RACE') -and ($ai.head -notmatch 'SOF') -and ($ai.head -notmatch '/ 17'))
+  $null = Cdp-Eval "window.PhoneApp.db.rv = null; true"
   # no race in the review: today's /debrief rows stay
   $f = Cdp-JsonAsync "window.__rvRows(null)"
   Check "W34-B a review with no race falls back to the /debrief rows ($($f.lbls -join ', '))" (($f.lbls -contains 'Position by lap') -and ($f.lbls -contains 'Result') -and (@($f.rows | ForEach-Object { $_.b }) -contains 'GAP TO P1'))
