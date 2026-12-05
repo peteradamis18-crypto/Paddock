@@ -203,7 +203,10 @@ namespace IRDash
             // position by lap is the fallback when the log has no first-lap position
             int startN = int.MaxValue; RfLap first = null;
             foreach (RfLap l in me.Laps) if (l.N < startN) { startN = l.N; first = l; }
-            int startPos = first != null ? first.Pos : 0;
+            // W46-A: the parade order at the green comes first (a late joiner's grid; PlaceRule still puts a qualifying row above it)
+            bool mixed = false; foreach (RfCar c in d.Cars) if (c.Cls != me.Cls) { mixed = true; break; }
+            int parade = mixed && d.ParadeCPos > 0 ? d.ParadeCPos : d.ParadePos;
+            int startPos = d.IsRace && parade > 0 ? parade : first != null ? first.Pos : 0;
             if (startPos <= 0)
             {
                 foreach (object o in A(G(sm, "trace")))

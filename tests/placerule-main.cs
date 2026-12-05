@@ -82,6 +82,22 @@ namespace IRDash
             Ok("3. no session info: REVIEW falls back to the first crossing (6) and the log order (4)", Convert.ToInt32(rvNo["startPosition"]) == 6 && Convert.ToInt32(rvNo["finishPosition"]) == 4);
             Ok("3. PlaceRule.Start/Finish: known wins, else the fallback, else 0", PlaceRule.Start(7, 6) == 7 && PlaceRule.Start(0, 6) == 6 && PlaceRule.Start(0, 0) == 0 && PlaceRule.Finish(5, 4) == 5 && PlaceRule.Finish(0, 4) == 4);
 
+            // W46-A: a late joiner. His qualifying row belongs to a car that is not there; the field log kept his parade place (P20 here)
+            int qb = yaml.IndexOf("QualifyResultsInfo:"), qe = yaml.IndexOf("CameraInfo:");
+            string late = yaml.Substring(0, qb) + System.Text.RegularExpressions.Regex.Replace(yaml.Substring(qb, qe - qb), "(?m)^(\\s+CarIdx: )6(\\r?)$", "${1}63$2") + yaml.Substring(qe);
+            Ok("4. (a late joiner) the session info has no grid for car 6", RacePlace.Grid(late, 6) == 0, RacePlace.Grid(late, 6).ToString());
+            RfData dp = RfData.FromJson(logText); dp.ParadePos = 20; dp.ParadeCPos = 20;
+            string withParade = dp.ToJson(false, RfSummary.Build(dp), true);
+            RfData back = RfData.FromJson(withParade);
+            Ok("4. the field log keeps the parade place (pp / pcp) through its JSON", back.ParadePos == 20 && back.ParadeCPos == 20 && withParade.Contains("\"pp\":20,\"pcp\":20"), back.ParadePos + "/" + back.ParadeCPos);
+            Ok("4. an older log (no pp) reads 0", d.ParadePos == 0 && d.ParadeCPos == 0);
+            Dictionary<string, object> rvLate = Review(withParade, late, 2);
+            Ok("4. REVIEW: no qualifying row -> FROM P20 (the parade), not the first crossing (6)", Convert.ToInt32(rvLate["startPosition"]) == 20 && Convert.ToInt32(rvLate["positionsGained"]) == 16, rvLate["startPosition"] + " gained " + rvLate["positionsGained"]);
+            Dictionary<string, object> rvQual = Review(withParade, yaml, 2);
+            Ok("4. REVIEW: a qualifying row still wins over the parade (P6)", Convert.ToInt32(rvQual["startPosition"]) == 6, rvQual["startPosition"].ToString());
+            Dictionary<string, object> rvNoYaml = Review(withParade, "", 2);
+            Ok("4. no session info at all: the parade place (20) before the first crossing (6)", Convert.ToInt32(rvNoYaml["startPosition"]) == 20, rvNoYaml["startPosition"].ToString());
+
             Console.WriteLine("DONE");
             return fails == 0 ? 0 : 1;
         }

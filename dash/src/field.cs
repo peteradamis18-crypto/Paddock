@@ -59,7 +59,7 @@ namespace IRDash
 
     // 1000x R1: the live view of the field log (RaceField.LiveView): per car what the race screen's board needs
     sealed class RfLive { public int Idx, Done; public double Last = -1, Best = -1; public bool OnPit, Finished, Out; public double[] Line; }
-    sealed class RfLiveView { public int SessNum; public bool Race; public double T; public RfLive[] Cars = new RfLive[64]; }
+    sealed class RfLiveView { public int SessNum, ParadePos, ParadeCPos; public bool Race, Green; public double T; public RfLive[] Cars = new RfLive[64]; }      // W46-A: his parade place (0 = none)
 
     sealed class RfPit { public int InLap, OutLap; public double TIn, TOut = double.NaN, Stall; }
     sealed class RfPass { public double T, Pct; public int Lap, By, Over; public string Where = ""; }
@@ -81,6 +81,9 @@ namespace IRDash
         public long StartMs, EndMs;
         public double LengthM, GreenT = double.NaN, FlagT = double.NaN, T0, EndT;
         public int SessNum, Me = -1, Samples;
+        // W46-A: his overall and class place (CarIdxPosition / ClassPosition) at the last sample of a Race in SessionState 1 to 3, fixed at the
+        // green: the grid of a late joiner who has no row in QualifyResultsInfo (0 = not seen; a qualifying row still wins, PlaceRule)
+        public int ParadePos, ParadeCPos;
         public int MeInc = -1;                                         // his own incident count (PlayerCarMyIncidentCount) at the end of the log; -1 = a log from before it was kept (the sim's results text often says 0)
         public bool Official, Complete;
         public bool IsRace { get { return Regex.IsMatch(SessType ?? "", "race", RegexOptions.IgnoreCase); } }
@@ -106,7 +109,7 @@ namespace IRDash
               .Append(",\"sessNum\":").Append(SessNum).Append(",\"sessType\":").Append(Json_.S(SessType)).Append(",\"sessName\":").Append(Json_.S(SessName))
               .Append(",\"sessLaps\":").Append(Json_.S(SessLaps)).Append(",\"official\":").Append(B(Official)).Append(",\"isRace\":").Append(B(IsRace))
               .Append(",\"me\":").Append(Me).Append(",\"t0\":").Append(N(T0, "0.000")).Append(",\"endT\":").Append(N(EndT, "0.000"))
-              .Append(",\"greenT\":").Append(N(GreenT, "0.000")).Append(",\"flagT\":").Append(N(FlagT, "0.000")).Append(",\"samples\":").Append(Samples)
+              .Append(",\"greenT\":").Append(N(GreenT, "0.000")).Append(",\"pp\":").Append(ParadePos).Append(",\"pcp\":").Append(ParadeCPos).Append(",\"flagT\":").Append(N(FlagT, "0.000")).Append(",\"samples\":").Append(Samples)
               .Append(",\"mi\":").Append(MeInc).Append(",\"complete\":").Append(B(Complete)).Append(",\"cornerSrc\":").Append(Json_.S(CornerSrc));
             sb.Append(",\"corners\":[");
             for (int i = 0; i < Corners.Count; i++)
@@ -174,6 +177,7 @@ namespace IRDash
             r.Id = Sn(G(d, "id")); r.StartMs = (long)Dn(G(d, "startMs")); r.EndMs = (long)Dn(G(d, "endMs")); r.Track = Sn(G(d, "track")); r.Config = Sn(G(d, "config")); r.TrackName = Sn(G(d, "trackName"));
             r.TrackId = Sn(G(d, "trackId")); r.Key = Sn(G(d, "key")); r.LengthM = Dn(G(d, "lengthM")); r.SessNum = In(G(d, "sessNum")); r.SessType = Sn(G(d, "sessType")); r.SessName = Sn(G(d, "sessName"));
             r.SessLaps = Sn(G(d, "sessLaps")); r.Official = In(G(d, "official")) != 0; r.Me = In(G(d, "me")); r.T0 = Dn(G(d, "t0")); r.EndT = Dn(G(d, "endT")); r.GreenT = Dn(G(d, "greenT")); r.FlagT = Dn(G(d, "flagT"));
+            r.ParadePos = In(G(d, "pp")); r.ParadeCPos = In(G(d, "pcp"));
             r.Samples = In(G(d, "samples")); r.MeInc = d.ContainsKey("mi") ? In(G(d, "mi")) : -1; r.Complete = In(G(d, "complete")) != 0; r.CornerSrc = Sn(G(d, "cornerSrc"));
             foreach (object o in A(G(d, "corners")))
             {
@@ -492,9 +496,18 @@ namespace IRDash
         static Live cur; static DateTime discSince = DateTime.MinValue; static int errors;
         // 1000x R1: the session being logged, as the race screen reads it (racelive.cs); null when nothing is logged
         public static volatile RfLiveView LiveView;
+        // W46-A: { session number, overall place, class place } of his parade order at the green of the race being logged (null = none yet)
+        static volatile int[] greenParade;
+        // the recorder's START for a driver with no qualifying row: his parade place, only once the green has fixed it; 0 = none
+        public static int ParadeGrid(int sessNum, bool classPlace)
+        {
+            int[] g = greenParade;
+            if (g == null || g[0] != sessNum) return 0;
+            return classPlace && g[2] > 0 ? g[2] : g[1];
+        }
         // racelive-test only: one frame through the sampler, as the loop hands it over (no thread, no test hook)
         internal static void TestTick(Frame f) { Tick(f, true); }
-        internal static void TestReset() { cur = null; LiveView = null; active = false; subVer = -1; idleVer = -1; }
+        internal static void TestReset() { cur = null; LiveView = null; greenParade = null; active = false; subVer = -1; idleVer = -1; }
         static void Run()
         {
             long lastSeq = -1;
@@ -698,6 +711,7 @@ namespace IRDash
         {
             public RfData D = new RfData(); public int SessNum, Sub, Ver = -1, PendVer = -1; public bool Pretend, FlushDue, AnyLap; public string PendYaml;
             public double LastT = -1; public int State = -1;
+            string lastYaml = "";                                                   // W46-A: the session text last read (a reference, no copy), for the grid check at the green
             public Dictionary<int, LCar> Cars = new Dictionary<int, LCar>(); public List<LCar> Order = new List<LCar>();
             double[] bounds = new double[0]; double[,] pairD = new double[64, 64]; double[,] pairT = new double[64, 64];
             double finishRef = double.NaN; int sessLaps; int maxDone = -1, passErrors;
@@ -710,6 +724,7 @@ namespace IRDash
                 int me; List<Drv> ds = ReadDrivers(yaml, out me); int real = 0; bool anyAi = false;
                 foreach (Drv d in ds) if (!d.Pace && !d.Spec) { real++; if (d.Ai) anyAi = true; }
                 if (real < 2) return null;
+                greenParade = null;
                 Live l = new Live(); l.SessNum = snum; l.Sub = sub; l.Pretend = pretend; l.LastT = -1; l.firstT = t;
                 l.startRealMs = pretend && testClockMs > 0 ? testClockMs : NowMs();
                 RfData d0 = l.D; d0.StartMs = l.startRealMs; d0.T0 = t; d0.SessNum = snum;
@@ -741,7 +756,7 @@ namespace IRDash
             // the session text again (a driver joined, the results moved on)
             public void Refresh(int ver, string yaml)
             {
-                Ver = ver; int me; List<Drv> ds = ReadDrivers(yaml, out me); D.Me = me;
+                Ver = ver; lastYaml = yaml ?? ""; int me; List<Drv> ds = ReadDrivers(yaml, out me); D.Me = me;
                 foreach (Drv d in ds)
                 {
                     drivers[d.Idx] = d;
@@ -783,11 +798,17 @@ namespace IRDash
                 int st = (int)f.Num("SessionState");
                 if (st != State)
                 {
-                    if (st == 4 && double.IsNaN(D.GreenT) && (State >= 0 && State < 4)) D.GreenT = t;
+                    if (st == 4 && double.IsNaN(D.GreenT) && (State >= 0 && State < 4)) { D.GreenT = t; ParadeAtGreen(); }
                     if (st >= 5 && double.IsNaN(D.FlagT)) { D.FlagT = t; if (double.IsNaN(finishRef)) finishRef = t; }
                     State = st;
                 }
                 bool race = D.IsRace;
+                // W46-A: until the green his place in the parade order is kept from every sample; the last one before state 4 is his grid
+                if (race && D.Me >= 0 && st >= 1 && st <= 3 && double.IsNaN(D.GreenT))
+                {
+                    double pp = Read(f, vPos, D.Me), pc = Read(f, vCPos, D.Me);
+                    if (!double.IsNaN(pp) && pp > 0) { D.ParadePos = (int)pp; D.ParadeCPos = !double.IsNaN(pc) && pc > 0 ? (int)pc : 0; }
+                }
                 if (race && D.Me >= 0 && State >= 3) { double mi = f.Num("PlayerCarMyIncidentCount"); if (!double.IsNaN(mi) && mi >= 0 && (int)mi > D.MeInc) D.MeInc = (int)mi; }      // his own counter: the results text can say 0 for a race that cost him 13
                 // one odd car must not stop the log of the others: a car that throws is skipped for this sample (logged three times at most)
                 foreach (LCar c in Order) { try { SampleCar(f, t, dt, discont, c, race); } catch (Exception ex) { c.PPct = -1; if (c.Errors++ < 3) Log.W("field: car " + c.Idx + ": " + ex.Message); } }
@@ -798,11 +819,22 @@ namespace IRDash
                 try { LiveView = View(t); } catch (Exception ex) { if (passErrors++ < 3) Log.W("field: live view: " + ex.Message); }
             }
 
+            // W46-A: at the green, a driver with no qualifying row starts from the parade order; the log says so once
+            void ParadeAtGreen()
+            {
+                if (!D.IsRace || D.Me < 0 || D.ParadePos <= 0) return;
+                greenParade = new int[] { SessNum, D.ParadePos, D.ParadeCPos };       // kept after the log ends, for the recorder's last look
+                string y = PendYaml != null && PendVer != Ver ? PendYaml : lastYaml;
+                if (RacePlace.Grid(y, D.Me) > 0) return;
+                int shown = RacePlace.IsMulti(y) && D.ParadeCPos > 0 ? D.ParadeCPos : D.ParadePos;
+                Log.W("grid: P" + shown + " from the parade order (not in the qualifying results)");
+            }
+
             // 1000x R1: what the race screen needs from this log, as it stands after this sample (racelive.cs reads it from another
             // thread: a new object each time, never changed after, so no lock)
             RfLiveView View(double t)
             {
-                RfLiveView v = new RfLiveView(); v.SessNum = SessNum; v.T = t; v.Race = D.IsRace;
+                RfLiveView v = new RfLiveView(); v.SessNum = SessNum; v.T = t; v.Race = D.IsRace; v.ParadePos = D.ParadePos; v.ParadeCPos = D.ParadeCPos; v.Green = !double.IsNaN(D.GreenT);
                 foreach (LCar c in Order)
                 {
                     if (!c.Seen || c.Idx < 0 || c.Idx >= v.Cars.Length) continue;
@@ -976,7 +1008,7 @@ namespace IRDash
             {
                 RfData d = new RfData();
                 d.Id = D.Id; d.StartMs = D.StartMs; d.EndMs = D.EndMs; d.Track = D.Track; d.Config = D.Config; d.TrackName = D.TrackName; d.TrackId = D.TrackId; d.Key = D.Key; d.LengthM = D.LengthM;
-                d.SessNum = D.SessNum; d.SessType = D.SessType; d.SessName = D.SessName; d.SessLaps = D.SessLaps; d.Official = D.Official; d.Me = D.Me; d.T0 = D.T0; d.EndT = D.EndT; d.GreenT = D.GreenT; d.FlagT = D.FlagT;
+                d.SessNum = D.SessNum; d.SessType = D.SessType; d.SessName = D.SessName; d.SessLaps = D.SessLaps; d.Official = D.Official; d.Me = D.Me; d.T0 = D.T0; d.EndT = D.EndT; d.GreenT = D.GreenT; d.FlagT = D.FlagT; d.ParadePos = D.ParadePos; d.ParadeCPos = D.ParadeCPos;
                 d.Samples = D.Samples; d.MeInc = D.MeInc; d.Complete = complete; d.CornerSrc = D.CornerSrc; d.Corners = D.Corners; d.Passes = new List<RfPass>(D.Passes);
                 int nb = bounds.Length;
                 foreach (LCar c in Order)
