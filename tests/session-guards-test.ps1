@@ -170,6 +170,21 @@ try {
   $have = @(& $exe keys | Sort-Object)
   Check "the phone's in-session list is exactly its own pit, chat, volume, black-box and in-car buttons ($($want.Count))" ((Compare-Object $want $have).Count -eq 0) "want $($want -join ',') have $($have -join ',')"
   if ($kmPath) { $notDeck = @($have | Where-Object { $_ -notin $deckKeys }); Check "every one of them is a deck key in keys.map ($kmPath)" ($notDeck.Count -eq 0) ($notDeck -join ',') } else { '  skip  keys\keys.map not found (a worktree has no keys folder)' }
+  # W47-B (findings-pass-38): nothing on the deck can hurt him in an official race
+  $sk = ReadSrc 'dash\src\sdkreader.cs'; $rp = ReadSrc 'dash\src\replay.cs'
+  Check 'W47-B the SDK reader feeds WeekendInfo Official: 1 once per session version, and false with no session (RigState.FeedOfficial)' ($sk -match 's\.Official = Str\(wi, "Official"\)\.Trim\(\) == "1";' -and $sk -match 'RigState\.FeedOfficial\(s != null && s\.Official\);' -and $sk -match 'parsedYaml = null; RigState\.FeedOfficial\(false\); return; \}')
+  Check 'W47-B irdash hands the watcher''s sim state to RigState (a loading sim counts as a session for the guards)' ($ir -match 'RigState\.WatchSimState = delegate \(\) \{ return Watch\.SimState; \};')
+  $gdo = [regex]::Match($ir, '(?s)public static bool Do\(string c, string a\)\s*\{.*?\n        \}').Value
+  Check 'W47-B Guest.Do refuses every guest command in an official race FIRST (before irdeck is looked for): a log line and NOT IN AN OFFICIAL RACE on the top screen' ($gdo -match '(?s)^public static bool Do.*?if \(IsCommand\(c\) && RigState\.Official\)\s*\{\s*RigState\.LogOnce\("guest official " \+ c,[^;]*;\s*KeyMsg\.Set\("friends", RigState\.NotOfficial, "no"\);\s*return false;\s*\}\s*if \(Watch\.IrdeckPath == null')
+  $cmds = @([regex]::Matches([regex]::Match($gdo, '(?s)switch \(c\)(.*?)default:').Groups[1].Value, 'case "([a-z]+)":') | ForEach-Object { $_.Groups[1].Value } | Sort-Object)
+  $set = @([regex]::Matches([regex]::Match($ir, 'Commands = new HashSet<string> \{([^}]*)\}').Groups[1].Value, '"([a-z]+)"') | ForEach-Object { $_.Groups[1].Value } | Sort-Object)
+  Check "W47-B Guest.IsCommand is exactly Do's switch ($($cmds.Count) commands)" ($cmds.Count -gt 10 -and (Compare-Object $cmds $set).Count -eq 0) "switch $($cmds -join ',') set $($set -join ',')"
+  Check 'W47-B Guest.Tick never sends guest hold in an official race (it set the guest''s light wheel every 15 s), and logs why' ($ir -match 'if \(need && RigState\.Official\) RigState\.LogEvery\("guest hold official", [^;]*;\s*else if \(need\) args = "guest hold";' -and ([regex]::Matches($ir, 'args = "guest hold"')).Count -eq 1)
+  Check 'W47-B /guest carries official (the add-on''s FRIENDS screen reads it)' ($ir -match '",\\"official\\":" \+ \(RigState\.Official \? "true" : "false"\)')
+  Check 'W47-B REPLAY pressed while driving: still 400, and NOT WHILE DRIVING on the top screen' ($rp -match 'nothing sent"\); KeyMsg\.Set\("replay", "NOT WHILE DRIVING", "no"\); return false; \}')
+  Check 'W47-B the /api/do refusal puts the guard''s label on the top screen (no sentence of its own)' ($ir -match 'if \(dg != null\) \{ KeyMsg\.Set\([^;]*dg, "no"\);' -and $ir -notmatch 'Not while a session is on')
+  $fr = [regex]::Match($pl, '(?s)const Friends = new class extends Screen \{.*?\n\};').Value
+  Check 'W47-B the add-on''s FRIENDS: in an official race no guest on (or off) is sent, the top screen gets the word, the screen is the refusal and EXIT' ($fr -match "if \(this\.official\(\)\) \{ if \(!\(opts && opts\.test\)\) sendCmd\('/api/keymsg\?key=friends&text=' \+ encodeURIComponent\('NOT IN AN OFFICIAL RACE'\)" -and $fr -match "else if \(!\(opts && opts\.test\)\) this\.cmd\('on', '', '/api/guest/do'\);" -and $fr -match "if \(!\(opts && opts\.test\) && !this\.official\(\)\) this\.cmd\('off'" -and $fr -match "(?s)if \(g\.official\) \{.*?text: 'NOT IN AN OFFICIAL RACE'.*?R\.push\(exitRegion\(\)\);\s*return R;" -and $fr -match 'official\(\) \{ return !!\(this\.g && this\.g\.official\); \}')
   Check 'the phone''s spot buttons send the deck''s key names (spot-save, spot-back; reset-save / reset-run are no deck keys)' ($app -match "\['ses', 'spot-save'" -and $app -match "\['ses', 'spot-back'" -and $app -notmatch 'reset-save|reset-run')
 }
 finally {

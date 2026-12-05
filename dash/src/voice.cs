@@ -44,6 +44,7 @@
 //   replay (rpback10), pause, fuel, tires, repair, clearpit, thanks, skip (the deck keys' own exes through /api/do?c=key), overlays and
 //        friends (state on|off)   at once; pause and the pit keys only in a session (NOT IN A SESSION)
 //   restart_race  in a session when the car is not moving (the RESTART key's own rule); NOT WHILE DRIVING while it moves
+//   W47-B: restart_race, skip, pause and friends in an official race: NOT IN AN OFFICIAL RACE (failed), the say names it, nothing pressed
 //   unknown       DIDN'T CATCH THAT · his words; the say is a reprompt from his lists ("Try: practice at Road America.")
 //   The lists text is cut to the tracks he drives most when it passes 2000 tokens (4 characters a token).
 // The key is never logged, never answered, never in a request body. One request per press, no retries, the wav deleted after it.
@@ -504,6 +505,10 @@ namespace IRDash
         public static bool NeedsSession(string intent) { return intent == "pause" || intent == "fuel" || intent == "tires" || intent == "repair" || intent == "clearpit"; }
         // W25-B: the RESTART key waits for a car that is moving (DeckRules.StopWait: in the car and faster than 1 m/s): that is "driving"
         public static bool CarMoving(bool driving, double speed) { return driving && speed > 1.0; }
+        // W47-B (findings-pass-38): what irdeck refuses in an official race (RESTART, SKIP, PAUSE, FRIENDS) is refused here first, before
+        // "Restarting the race." is said; the words and the say name why
+        public const string NotOfficial = "NOT IN AN OFFICIAL RACE", NotOfficialSay = "Not in an official race.";
+        public static bool NeedsNotOfficial(string intent) { return intent == "restart_race" || intent == "skip" || intent == "pause" || intent == "friends"; }
         // W15-C: these act on the last race; share and highlights go to YouTube, so they need its sign-in too
         public static bool NeedsRace(string intent) { return intent == "share" || intent == "highlights" || intent == "watch"; }
         public static bool NeedsSignIn(string intent) { return intent == "share" || intent == "highlights"; }
@@ -1186,6 +1191,7 @@ namespace IRDash
                 }
                 if (VoiceCore.NeedsNoSession(p.Intent) && SessionOn()) { Done(VoiceCore.NotNow, "", "voice: " + p.Intent + " refused: a session is on"); return; }
                 if (VoiceCore.NeedsSession(p.Intent) && !SessionOn()) { Done(VoiceCore.NotInSession, "", "voice: " + p.Intent + " refused: no session"); return; }
+                if (VoiceCore.NeedsNotOfficial(p.Intent) && Official()) { Refused(my, VoiceCore.NotOfficial, VoiceCore.NotOfficialSay, "voice: " + p.Intent + " refused: an official race"); return; }
                 if (p.Intent == "restart_race" && CarMoving()) { Done(VoiceCore.NotWhileDriving, "", "voice: restart_race refused: the car is moving"); return; }
                 if (VoiceCore.NeedsSignIn(p.Intent) && !signedIn) { Done(VoiceCore.NotSignedIn, "", "voice: " + p.Intent + " refused: YouTube is not signed in"); return; }
                 // W32-D: the promise comes after the check: no highlights, waiting or already shared = the word, nothing pressed or said
@@ -1226,6 +1232,13 @@ namespace IRDash
             Show(words, kind == "" ? "no" : kind, kind == "" ? 6000 : 0);
             if (kind == "") Cue("no");     // W25-A: a failure word in the car is a low earcon
         }
+        // W47-B: a refusal that names why out loud (out of the car; in the car Speak is silent and Fail's low earcon plays): failed, nothing pressed
+        static void Refused(int my, string words, string sayIt, string why)
+        {
+            lock (gate) { if (my != gen) return; say = sayIt; }
+            Speak(my, sayIt);
+            Fail(words, why);
+        }
         static string SafeLibrary() { try { Func<string> f = LibraryJson; return f != null ? f() : Library.Json(); } catch { return "{}"; } }
         static string SafeLists() { try { Func<string> f = ListsJson; return f != null ? f() : MyDrive.ListsJson(); } catch { return "{}"; } }
         // the same answer the Doctor's apps row and the deck's guards give: the sim app live, starting or loading, or the SDK in a session
@@ -1235,6 +1248,12 @@ namespace IRDash
             if (TestMode) return Setting("voice_moving", "0") == "1";
             double speed = 0; try { speed = Sdk.Latest.Num("Speed"); } catch { }
             return VoiceCore.CarMoving(Program.IsDriving, speed);
+        }
+        // W47-B: an official race (RigState.Official, WeekendInfo Official: 1). Test seam: voice_official=1 (test mode only)
+        static bool Official()
+        {
+            if (TestMode) return Setting("voice_official", "0") == "1";
+            try { return RigState.Official; } catch { return false; }
         }
         static bool SessionOn()
         {

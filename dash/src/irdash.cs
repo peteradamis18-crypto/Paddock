@@ -2416,7 +2416,7 @@ namespace IRDash
         {
             lock (gate)
             {
-                if (Dir == null) return "{\"active\":false}";
+                if (Dir == null) return "{\"active\":false,\"official\":" + (RigState.Official ? "true" : "false") + "}";
                 var ini = Ini(); var st = State();
                 bool active = Sv(st, "active") == "1";
                 string car = Sv(st, "car"), track = Sv(st, "track"), drv = Sv(st, "driver");
@@ -2445,6 +2445,7 @@ namespace IRDash
                 Frame lf = Sdk.Latest;
                 return "{\"active\":" + (active ? "true" : "false") +
                        ",\"session\":" + (lf.Connected ? "true" : "false") + ",\"driving\":" + (Program.IsDriving ? "true" : "false") +
+                       ",\"official\":" + (RigState.Official ? "true" : "false") +      // W47-B: the add-on's FRIENDS screen refuses (NOT IN AN OFFICIAL RACE)
                        ",\"event\":" + ((DateTime.Now - eventAt).TotalSeconds < 30 ? eventJson : "null") +
                        ",\"driverId\":" + Json_.S(drv) + ",\"draft\":" + (Draft == null ? "null" : Json_.S(Draft)) +
                        ",\"voiceDriver\":" + (VoiceKnown(drv) ? "true" : "false") + ",\"voiceDraft\":" + (VoiceKnown(Draft) ? "true" : "false") + ",\"carList\":[" + string.Join(",", cars.ToArray()) + "],\"trackList\":[" + string.Join(",", tracks.ToArray()) + "]" +
@@ -2481,6 +2482,13 @@ namespace IRDash
         // A press on the Stream Deck friends screen: run the matching irdeck command (whitelisted, no free text).
         public static bool Do(string c, string a)
         {
+            // W47-B (findings-pass-38): in an official race friends mode set his wheel light and re-sent it every 15 s; no guest command runs there
+            if (IsCommand(c) && RigState.Official)
+            {
+                RigState.LogOnce("guest official " + c, "guest: " + c + " refused: an official race (WeekendInfo Official: 1)");
+                KeyMsg.Set("friends", RigState.NotOfficial, "no");
+                return false;
+            }
             if (Watch.IrdeckPath == null || !File.Exists(Watch.IrdeckPath)) return false;
             a = Regex.IsMatch(a ?? "", "^[A-Za-z0-9_-]{0,40}$") ? (a ?? "") : "";
             string args;
@@ -2503,6 +2511,9 @@ namespace IRDash
             Process.Start(psi);
             return true;
         }
+        // the commands Do runs (its switch): /api/do falls through to Do for any command no other module took, so only these are refused
+        static readonly HashSet<string> Commands = new HashSet<string> { "on", "off", "start", "reset", "next", "line", "coach", "board", "car", "track", "driver", "wheel", "adddriver", "deldriver", "getout", "seatdown", "seatup", "voldown", "volup" };
+        public static bool IsCommand(string c) { return c != null && Commands.Contains(c); }
 
         // Every 15 s: finish a CrewChief name that waited for the car to stop, put Peter's wheel back once a
         // session is up and he is not in the car, or send a guest wheel that never went out and a racing line iRacing reset.
@@ -2538,7 +2549,9 @@ namespace IRDash
                             string want = Sv(st, "line"); if (want == "") want = "1";
                             string on = Sv(st, "line_on"); if (on == "") on = "0";
                             if (want != on && lf.Num("Speed") < 1.0) need = true;
-                            if (need) args = "guest hold";
+                            // W47-B: never in an official race (it set the guest's light wheel); said once a session
+                            if (need && RigState.Official) RigState.LogEvery("guest hold official", 3 * 3600, "guest tick: friends mode is on in an official race: the wheel hold is skipped");
+                            else if (need) args = "guest hold";
                         }
                     }
                 }
@@ -2899,6 +2912,7 @@ namespace IRDash
                 Log.W("test mode: port " + cfg.Port + ", data under " + RootDir + " - no window, no watchdog, no delta bar, no capture");
             }
             RigState.Start();      // the sim process and the START mark, every 2 s on its own thread (rigstate.cs)
+            RigState.WatchSimState = delegate () { return Watch.SimState; };      // W47-B: a loading sim counts as a session for the guarded commands
             Jobs.Start();          // W0-3: watches the session from now on (the grace period after a session is never skipped)
             StateBuilder.SessionEnded = delegate () { Review.QueueLast(); QuietPC.SessionEnded(); };      // W4-1: the newest finished session's review builds itself when the session ends; W5-2: Quiet PC hands everything back
             StateBuilder.SessionStarted = QuietPC.SessionStarted; QuietPC.Start();      // W5-2: Quiet PC on when a session starts; at start, off if a crash left the PC quiet

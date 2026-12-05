@@ -76,6 +76,7 @@ try {
     ['friends', () => { Friends.g = __fx.friends; Friends.kb = null; return Friends; }],
     ['friends-session', () => { Friends.g = Object.assign({}, __fx.friends, { session: true, driving: true }); return Friends; }],
     ['friends-keyboard', () => { Friends.g = __fx.friends; Friends.kb = 'SA'; return Friends; }],
+    ['friends-official', () => { Friends.g = Object.assign({}, __fx.friends, { session: true, official: true }); Friends.kb = null; return Friends; }],
     ['overlays', () => { Overlays.o = __fx.overlays; return Overlays; }],
     ['overlays-waiting', () => { Overlays.o = Object.assign({}, __fx.overlays, { waiting: true }); return Overlays; }],
     ['mydrive', () => { MyDrive.m = __fx.mydrive; MyDrive.lvl = { ready: true, level: 'medium', mode: 'fixed', kids: false }; MyDrive.view = 'home'; return MyDrive; }],
@@ -391,6 +392,30 @@ try {
   Check "the step label and START do not blink: the same styles 0, 0.7 and 1.4 s apart ($($fr.styles)); START is the same gold when it is the step ($($fr.startStyle))" ($fr.steady -eq $true -and $fr.startSame -eq $true -and $fr.startStyle -match 'primary' -and $fr.styles -match '0,1:stepOn' -and $fr.styles -match '0,0:label' -and $fr.styles -match 'primary')
   Save-DataUrlPng $fr.png (Join-Path $shots 'w30a-friends-steady-more.png')
   Check 'picture w30a-friends-steady-more.png saved (FRIENDS with MORE on WHO, CAR and TRACK, CAR lit steady)' (Test-Path (Join-Path $shots 'w30a-friends-steady-more.png'))
+
+  # ================= 12. W47-B (findings-pass-38): FRIENDS in an official race =================
+  Assert-RigFree -Where '12. W47-B FRIENDS official'
+  ''; '12. W47-B: FRIENDS in an official race refuses and sends no guest on'
+  $of = Invoke-DeckJs $page "(async () => { const o = {}; const guestDo = () => window.__apis.filter(p => /guest[/]do/.test(p));
+    Friends.g = Object.assign({}, __fx.friends, { session: true, driving: true, official: true }); __sd.fx['/guest'] = Friends.g; Friends.kb = null; Friends.local = {};
+    window.__apis.length = 0; await Friends.open(); await __sd.sleep(300);
+    o.openApis = window.__apis.slice(); o.on = guestDo().length;
+    Friends.relayout(); o.regions = Friends.regions.map(r => r.c + ',' + r.r + ' ' + r.w + 'x' + r.h + ' ' + r.text + ' ' + (r.act || '-') + ' ' + r.style);
+    window.__apis.length = 0; for (const [c, r] of [[0, 0], [3, 1], [6, 2], [0, 3], [4, 3]]) { switchedAt = -1e9; await Friends.press(c, r); } await __sd.sleep(300); o.pressApis = window.__apis.slice();
+    Friends.pressedKey = null; Friends.drawCanvas(); o.png = Friends.canvas.toDataURL('image/png');
+    window.__apis.length = 0; switchedAt = -1e9; Friends.exit(); await __sd.sleep(300); o.off = guestDo().length;
+    Friends.g = Object.assign({}, __fx.friends, { session: true, driving: true, official: false }); __sd.fx['/guest'] = Friends.g; Friends.relayout(); o.normal = Friends.regions.map(r => r.text).join('|');
+    window.__apis.length = 0; switchedAt = -1e9; await Friends.open(); await __sd.sleep(300); o.onNormal = guestDo().filter(p => /c=on/.test(p)).length;
+    Friends.exit({ test: true }); await __sd.sleep(300); __sd.fx['/guest'] = {}; return o; })()"
+  Check "official: opening FRIENDS sends no guest on, and puts NOT IN AN OFFICIAL RACE on the top screen ($(@($of.openApis) -join ', '))" ($of.on -eq 0 -and @($of.openApis | Where-Object { $_ -match '^/api/keymsg\?key=friends&text=NOT%20IN%20AN%20OFFICIAL%20RACE&kind=no$' }).Count -eq 1)
+  Check "official: the screen is the refusal over three rows and EXIT, nothing else ($(@($of.regions) -join ' | '))" (@($of.regions).Count -eq 2 -and $of.regions[0] -eq '0,0 8x3 NOT IN AN OFFICIAL RACE - amber' -and $of.regions[1] -match '^7,3 1x1 EXIT exit')
+  Check "official: presses on the refusal and the empty row send nothing ($(@($of.pressApis) -join ', '))" (@($of.pressApis).Count -eq 0)
+  Check "official: EXIT sends no guest off ($($of.off))" ($of.off -eq 0)
+  Check "not official (an AI race, a Test Drive): the usual in-car keys and guest on when it opens ($($of.onNormal))" ($of.normal -match 'NEXT DRIVER' -and $of.normal -match 'GET OUT' -and $of.onNormal -eq 1)
+  Save-DataUrlPng $of.png (Join-Path $shots 'w47b-friends-official.png')
+  Check 'picture w47b-friends-official.png saved (FRIENDS: NOT IN AN OFFICIAL RACE, EXIT)' (Test-Path (Join-Path $shots 'w47b-friends-official.png'))
+  $insV = [regex]::Match([IO.File]::ReadAllText((Join-Path $root 'deck-intro\install.ps1')), "\$ver = '([0-9.]+)'").Groups[1].Value
+  Check "the add-on's version is 1.17.10 ($insV): the lead installs it with tools\addon-update.ps1" ($insV -eq '1.17.10')
 }
 finally { Stop-DeckBrowser $b }
 "$pass passed, $fail failed"

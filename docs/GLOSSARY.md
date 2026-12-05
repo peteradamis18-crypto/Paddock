@@ -137,7 +137,9 @@ W29-B (2026-12-05): every word the guide uses, and the words the top screen says
 | **DISK FULL** | RACES: the disk is nearly full. A gold FREE key deletes the oldest races already on YouTube | |
 | **AHEAD / BEHIND** | Race screen: the gap to the car ahead (the big number when there is no delta) and to the car behind | |
 | **YELLOW / DEBRIS / BLUE / RED / BLACK / WHITE / GRID** | Race screen: the flag chip. It stays as long as iRacing shows the flag | |
-| **NOT DURING A SESSION** | HOME does nothing in a session, so it cannot cover the sim | |
+| **NOT DURING A SESSION** | HOME does nothing in a session, so it cannot cover the sim. W47-B: also every deck press that clicks in iRacing, restarts an app or moves big files, while a session is on | |
+| **IRACING LOADING** | W47-B: the same presses while the sim is still loading (no session yet) | |
+| **NOT IN AN OFFICIAL RACE** | W47-B: FRIENDS, its wheel and TALK's restart, skip, pause and friends in an official iRacing race | |
 | **OPENING IRACING** | HOME is starting the apps. IRACING ON follows; IRACING DID NOT OPEN if it never came | |
 | **IRACING ON** | HOME: the iRacing app is on the middle screen | |
 | **IRACING DID NOT OPEN** | HOME: the app window never appeared | |
@@ -159,7 +161,7 @@ W29-B (2026-12-05): every word the guide uses, and the words the top screen says
 | **SAY · GET OUT · VOLUME UP ...** | The same hint on the RIG page's VOICE row | |
 | **WHICH · SPA · SPA 2023?** | TALK: two names fit. Say a longer name. Nothing starts | |
 | **LEVEL NOT SET** | TALK: the AI level could not be set. The drive still goes | |
-| **NOT WHILE DRIVING** | TALK RESTART with the car moving. Also the RIG page FIX in a session | |
+| **NOT WHILE DRIVING** | TALK RESTART with the car moving. Also the RIG page FIX in a session, and a REPLAY key while he drives | |
 | **NOT IN A SESSION** | TALK pause and the pit words need a session | |
 | **BUSY · TRY AGAIN** | TEST MIC: TALK is listening, so the test waits. The TALK key's own word is VOICE · BUSY · TRY AGAIN | |
 
