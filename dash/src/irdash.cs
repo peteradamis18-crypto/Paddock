@@ -518,7 +518,7 @@ namespace IRDash
                         {
                             Log.W("api/do: repeat press ignored: " + dc);
                             // W1-1: a repeated library press gets the first press's JSON answer again (the page parses it)
-                            int rc = 200; string rj = Library.Handles(dc) ? Library.Recent(dc, da, out rc) : null;
+                            int rc = 200; string rj = Library.Handles(dc) ? Library.Recent(dc, da, out rc) : dc == "doctorfix" ? Doctor.LastPress() : null;      // W31-B: FIX's answer again
                             if (rj != null) Send(s, rc, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(rj), "Access-Control-Allow-Origin: *\r\n");
                             else Send(s, 200, "text/plain", Encoding.ASCII.GetBytes("ok"), "Access-Control-Allow-Origin: *\r\n");
                             return;
@@ -544,6 +544,7 @@ namespace IRDash
                             Send(s, pk ? 200 : 409, "text/plain; charset=utf-8", Encoding.UTF8.GetBytes(pk ? "ok" : why == "kids" ? "kids" : "Not done: the PC is turned off or put to sleep only from the CONFIRM screen on the deck (" + why + ")."), "Access-Control-Allow-Origin: *\r\n"); return;
                         }
                         // W1-1: the RACES library answers in JSON with the words the page shows ("say": "Deleted 3 races")
+                        if (dc == "doctorfix") { int fc; string fj = Doctor.Press(da, out fc); Send(s, fc, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(fj), "Access-Control-Allow-Origin: *\r\n"); return; }      // W31-B: FIX on HOME and RIG answers FIXING or NOT FIXED
                         if (AddOn.Handles(dc)) { int ac; string aj = AddOn.Do(dc, da, out ac); Send(s, ac, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(aj), "Access-Control-Allow-Origin: *\r\n"); return; }      // W1-8: the add-on installs itself
                         if (Library.Handles(dc)) { int lc; string lj = Library.Do(dc, da, out lc); Send(s, lc, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(lj), "Access-Control-Allow-Origin: *\r\n"); return; }
                         if (RigPage.Handles(dc)) { int rc2; string rj2 = RigPage.Do(dc, da, out rc2); Send(s, rc2, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(rj2), "Access-Control-Allow-Origin: *\r\n"); return; }      // W5-1: RIG's two switches

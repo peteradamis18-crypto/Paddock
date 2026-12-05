@@ -126,6 +126,8 @@ try {
       # an add-on older than the one on disk is "ok" to the Doctor (it installs itself when Stream Deck restarts) but worth a word
       if ($it.id -eq 'streamdeck' -and $it.state -eq 'ok' -and [string]$it.detail -match 'ready to install') { Fault 'add-on update' 'the Stream Deck add-on is out of date'; Say "doctor item: $($it.detail)"; continue }
       if ($it.state -eq 'ok') { continue }
+      # W31-B: the add-on line is said just above (streamdeck); VOICE (KEY NEEDED / NO MIC) waits on Peter and HOME shows it: not a night fault
+      if ($it.id -in @('addon', 'voice')) { Say "doctor item: $($it.name): $($it.detail)"; continue }
       if ($it.id -eq 'streamdeck' -and [string]$it.detail -match 'silent|asleep' -and (Locked)) { Say "doctor item: $($it.detail) - not a fault, the PC is locked"; $script:notChecked.Add('the Stream Deck add-on (the PC is locked)'); continue }
       Say "doctor item: $($it.name) [$($it.state)]: $($it.detail) - $($it.fix)"
       if ($it.state -eq 'bad' -and $mapped.ContainsKey([string]$it.id) -and $was.ContainsKey($mapped[[string]$it.id])) { continue }   # "not running" is said already, in its own words

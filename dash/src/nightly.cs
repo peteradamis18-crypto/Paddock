@@ -19,7 +19,7 @@ namespace IRDash
     {
         [StructLayout(LayoutKind.Sequential)] struct LII { public uint cbSize; public uint dwTime; }
         [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LII p);
-        static double IdleMinutes() { LII l = new LII(); l.cbSize = 8; if (!GetLastInputInfo(ref l)) return 0; return ((uint)Environment.TickCount - l.dwTime) / 60000.0; }
+        internal static double IdleMinutes() { LII l = new LII(); l.cbSize = 8; if (!GetLastInputInfo(ref l)) return 0; return ((uint)Environment.TickCount - l.dwTime) / 60000.0; }
 
         static readonly object gate = new object();
         static bool running;

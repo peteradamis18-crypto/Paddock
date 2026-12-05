@@ -22,7 +22,26 @@ namespace IRDash
     static class Doctor
     {
         // Ask: the one short line the idle screen may show for this item (empty = it does not need you)
-        sealed class Item { public string Id, Name, State, Detail, Fix, Ask = "", Done = ""; }
+        // Say: a one-label state of the fix itself (WAITING · PC IN USE), empty when there is none
+        sealed class Item { public string Id, Name, State, Detail, Fix, Ask = "", Done = "", Say = ""; }
+
+        // ---- test seams (W31-B): tests\doctor-test.ps1 swaps these in a throw-away exe, so no real app, mic or disk is asked ----
+        public static Func<bool> SessionNow = delegate { return Program.IsDriving || Sdk.Latest.Connected || RigState.SessionOn; };
+        public static Func<double> Uptime = delegate { return Showcase.UptimeSec; };          // seconds since Windows started (the rig logs on by itself)
+        public static Func<double> IdleSec = delegate { return Nightly.IdleMinutes() * 60; };   // the same keyboard/mouse reading the nightly check waits on
+        public static Action RunCheck = delegate { Run(false); };                              // what a FIX press starts
+        public static Func<string> VoiceProvider = delegate { return Voice.Provider(); };       // off | none | openai | gemini
+        public static Func<int> MicCount = delegate { return RigPage.Mics().Count; };
+        public static Func<string> FfmpegFile = delegate { return Recorder.FfmpegExe; };
+        public static Func<string, double> FreeGb = RealFreeGb;                                 // free space on the drive of a path, -1 = no such drive
+        public static Func<string> VaultDir = delegate { return Vault.Root ?? Path.Combine(Program.RootDir ?? "", "vault"); };
+        public static Func<string[]> WritableDirs = delegate { return new[] { TrackMaps.TelemetryDir, Path.Combine(VaultDir(), "field") }; };
+        public static readonly string[] WritableNames = { "TELEMETRY", "FIELD LOG" };
+        public static Func<string> AddonInstalledDir = delegate { return Path.Combine(AddOn.PluginsDir ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Elgato\StreamDeck\Plugins"), "com.peter.rigintro.sdPlugin"); };
+        public static Func<string> AddonStagedDir = delegate { return AddOn.StagedDir ?? Path.Combine(root ?? "", @"deck-intro\build\com.peter.rigintro.sdPlugin"); };
+
+        public const string NotFixed = "NOT FIXED", Waiting = "WAITING \u00B7 PC IN USE";
+        public const double HereIdleSec = 120, LogonGraceSec = 600;      // 2 minutes without input; the first 10 minutes after logon the apps are meant to come up
 
         static readonly object gate = new object();
         static List<Item> items = new List<Item>();
@@ -33,7 +52,7 @@ namespace IRDash
         static string lastCounts = "", lastDay = "";   // the last counts line written, and the day it was written
         static string lastFix = ""; static DateTime lastFixAt = DateTime.MinValue;
 
-        public static void Init(string rootDir, string dashDir) { root = rootDir; dash = dashDir; TunerBox.OwnerFile = Path.Combine(dashDir, "tuner-owner.txt"); }
+        public static void Init(string rootDir, string dashDir) { root = rootDir; dash = dashDir; TunerBox.OwnerFile = Path.Combine(dashDir, "tuner-owner.txt"); RegFixes(); }
 
         // show = also put the list on the top screen for a minute (never while you are driving)
         public static void Run(bool show)
@@ -120,6 +139,14 @@ namespace IRDash
 
         static List<Item> RunChecks()
         {
+            RegChecks();
+            List<Item> l = new List<Item>();
+            foreach (Check c in checks) l.Add(RunOne(c));
+            return l;
+        }
+
+        static void RegChecks()
+        {
             lock (checks)
                 if (checks.Count == 0)
                 {
@@ -141,10 +168,27 @@ namespace IRDash
                     Reg("onedrive", "iRacing files on this PC", CheckOneDrive);
                     Reg("timings", "Start and load times", delegate { return Mk("timings", "Start and load times", "ok", Timings.Summary(), ""); });
                     Reg("performance", "Frame rate", CheckPerf);
+                    // W31-B: warn-only, none has a fix (the add-on update is the lead's: it restarts Stream Deck)
+                    Reg("voice", "Voice", CheckVoice);
+                    Reg("recorder", "Recorder", CheckRecorder);
+                    Reg("vault_disk", "Vault disk", CheckVaultDisk);
+                    Reg("folders", "Folders writable", CheckFolders);
+                    Reg("addon", "Stream Deck add-on", CheckAddon);
                 }
-            List<Item> l = new List<Item>();
-            foreach (Check c in checks) l.Add(RunOne(c));
-            return l;
+        }
+
+        // ---- for tests\doctor-test.ps1 only: a throw-away exe with the seams above swapped; nothing here runs in irdash ----
+        static string[] Row(Item i) { return new[] { i.Id, i.Name, i.State, i.Detail, i.Fix, i.Ask, i.Say }; }
+        internal static string[] CheckForTest(string id) { RegChecks(); foreach (Check c in checks) if (c.Id == id) return Row(RunOne(c)); return null; }
+        internal static void TriesForTest(string id, int n, double secsAgo) { Tries t = TriesFor(id); t.N = n; t.Last = n == 0 ? DateTime.MinValue : DateTime.Now.AddSeconds(-secsAgo); lock (asked) asked.Clear(); }
+        internal static void StubFixesForTest(Func<string, string> f) { RegFixes(); foreach (Fix x in fixes.Values) { string id = x.Id; x.Do = delegate { return f(id); }; } }
+        internal static string[] GiveupsForTest() { RegFixes(); List<string> l = new List<string>(); foreach (Fix x in fixes.Values) if (x.Giveup.Length > 0) l.Add(x.Giveup); return l.ToArray(); }
+        internal static string[] ApplyForTest(string id, string state) { List<Item> l = new List<Item>(); l.Add(Mk(id, id, state, "pretend", "pretend")); return Row(ApplyFixes(l)[0]); }
+        internal static string JsonForTest(string[][] rows)
+        {
+            List<Item> l = new List<Item>(); foreach (string[] r in rows) l.Add(Mk(r[0], r[0], r[1], "pretend", "pretend"));
+            lock (gate) { items = l; ranAt = DateTime.Now; }
+            return Json();
         }
 
         // ---- the fixes ----
@@ -160,24 +204,97 @@ namespace IRDash
 
         static void RegFixes()
         {
-            if (fixes.Count > 0) return;
-            fixes["overlays_running"] = new Fix { Id = "overlays_running", Do = FixOverlays, Giveup = "Overlays would not start: ask Claude" };
-            fixes["crewchief"] = new Fix { Id = "crewchief", Do = FixCrewChief, Giveup = "Spotter would not start: ask Claude" };
-            fixes["streamdeck"] = new Fix { Id = "streamdeck", Do = FixStreamDeck, GapMin = 60, Giveup = "Stream Deck would not start: ask Claude" };
+            lock (fixes) { if (fixes.Count > 0) return; RegFixesNow(); }
+        }
+        static void RegFixesNow()
+        {
+            // the Giveup is the label HOME and RIG show once the tries are used up (W31-B: a label, never "ask Claude")
+            fixes["overlays_running"] = new Fix { Id = "overlays_running", Do = FixOverlays, Giveup = "OVERLAYS WON'T START" };
+            fixes["crewchief"] = new Fix { Id = "crewchief", Do = FixCrewChief, Giveup = "SPOTTER WON'T START" };
+            fixes["streamdeck"] = new Fix { Id = "streamdeck", Do = FixStreamDeck, GapMin = 60, Giveup = "STREAM DECK WON'T START" };
             fixes["onedrive"] = new Fix { Id = "onedrive", Do = FixOneDrive, Giveup = "" };
             // G1: started from their known exe when installed and not running, nothing more (rigapps.cs StartIfDown); the flag profile has no fix
-            fixes["simhub"] = new Fix { Id = "simhub", Do = delegate { return RigApps.StartIfDown("simhub", 25); }, Giveup = "Flag lights would not start: ask Claude" };
-            fixes["wheel"] = new Fix { Id = "wheel", Do = delegate { return RigApps.StartIfDown("wheel", 20); }, Giveup = "Wheel app would not start: ask Claude" };
-            fixes["bk"] = new Fix { Id = "bk", Do = delegate { return RigApps.StartIfDown("bk", 20); }, Giveup = "ButtKicker app would not start: ask Claude" };
+            fixes["simhub"] = new Fix { Id = "simhub", Do = delegate { return RigApps.StartIfDown("simhub", 25); }, Giveup = "FLAG LIGHTS WON'T START" };
+            fixes["wheel"] = new Fix { Id = "wheel", Do = delegate { return RigApps.StartIfDown("wheel", 20); }, Giveup = "WHEEL APP WON'T START" };
+            fixes["bk"] = new Fix { Id = "bk", Do = delegate { return RigApps.StartIfDown("bk", 20); }, Giveup = "BUTTKICKER WON'T START" };
         }
 
+        // W31-B: the fixes that start or restart an app. They open windows on his screens, so they wait while Peter is at the PC
+        // (he may have closed CrewChief on purpose), except in the first 10 minutes after logon, when the apps are meant to come up.
+        static readonly HashSet<string> AppFixes = new HashSet<string> { "overlays_running", "crewchief", "streamdeck", "simhub", "wheel", "bk" };
+        static bool PeterHere() { return Uptime() >= LogonGraceSec && IdleSec() < HereIdleSec; }
+
         // no sim session and not driving (the sim program itself may be sitting idle: the iRacing UI keeps it warm)
-        static bool CanFix() { return root != null && !Program.IsDriving && !Sdk.Latest.Connected && Showcase.UptimeSec > 150; }
+        static bool CanFix() { return root != null && !SessionNow() && Uptime() > 150; }
+
+        static bool Spent(Tries t) { return t.N >= 3 && (DateTime.Now - t.Last).TotalMinutes < 120; }
+
+        // why a fix is not tried now, as a short code (null = try it). asked: Peter pressed FIX for it, and his press is his yes (no idle wait)
+        static string WhyNot(string id, bool asked)
+        {
+            Fix fx; if (!fixes.TryGetValue(id ?? "", out fx)) return "nofix";
+            Tries t = TriesFor(id);
+            bool can = CanFix();
+            bool spent = Spent(t);
+            // W5-5: the Stream Deck fix is tried at most once an hour (three tries in four minutes helped nothing on 2026-11-14)
+            bool hourly = fx.GapMin > 0 && t.N > 0 && (DateTime.Now - t.Last).TotalMinutes < fx.GapMin;
+            bool soon = t.N > 0 && (DateTime.Now - t.Last).TotalSeconds < 60;
+            if (!can || spent || hourly || soon)
+                return !can ? (SessionNow() ? "session" : root == null ? "notready" : "uptime") : spent ? "spent" : hourly ? "hourly" : "soon";
+            if (!asked && AppFixes.Contains(id) && PeterHere()) return "here";
+            return null;
+        }
+        static string Reason(string why)
+        {
+            switch (why)
+            {
+                case "nofix": return "no fix for it";
+                case "session": return "a session is on";
+                case "uptime": return "the PC started under 150 s ago";
+                case "notready": return "the Doctor is not started";
+                case "spent": return "3 tries used, the next after 120 min";
+                case "hourly": return "tried within the hour (Stream Deck)";
+                case "soon": return "tried under 60 s ago";
+                case "here": return "Peter is at the PC";
+            }
+            return why;
+        }
+
+        // FIX pressed on HOME or RIG (/api/do?c=doctorfix&a=<item id>). Answers at once in JSON: FIXING (the check runs and fixes it)
+        // or NOT FIXED with the reason in the log, never silence.
+        static readonly Dictionary<string, DateTime> asked = new Dictionary<string, DateTime>();
+        static string lastPress = "{\"ok\":false,\"say\":\"\",\"why\":\"\"}";
+        public static string LastPress() { lock (asked) return lastPress; }
+        static bool Asked(string id) { DateTime t; lock (asked) return asked.TryGetValue(id, out t) && (DateTime.Now - t).TotalMinutes < 2; }
+        public static string Press(string id, out int code)
+        {
+            code = 200; RegFixes();
+            id = (id ?? "").Trim().ToLowerInvariant();
+            string why = null, say = "FIXING";
+            if (id.Length == 0) say = "CHECKING";
+            else if (!Regex.IsMatch(id, "^[a-z0-9_]{1,40}$")) { code = 400; why = "nofix"; }
+            else why = WhyNot(id, true);
+            if (why != null)
+            {
+                say = NotFixed;
+                Log.W("doctor: fix " + (code == 400 ? "?" : id) + " not fixed: " + Reason(why));
+                if (why == "nofix" && code == 200 && CanFix()) RunCheck();      // a cable plugged back in shows on the next look
+            }
+            else
+            {
+                if (id.Length > 0) { lock (asked) asked[id] = DateTime.Now; Log.W("doctor: fix " + id + " pressed"); }
+                RunCheck();
+            }
+            string j = "{\"ok\":" + (why == null ? "true" : "false") + ",\"say\":" + Json_.S(say) + ",\"why\":" + Json_.S(why ?? "") + "}";
+            lock (asked) lastPress = j;
+            return j;
+        }
 
         // the programs the doctor can start, as cheap process checks (no files read): true when one has been gone for 45 s
         static bool QuickMissing()
         {
             RegFixes(); bool go = false; DateTime now = DateTime.Now;
+            if (PeterHere()) return false;      // W31-B: all three are app starts; no full check every 20 s while they wait for him to step away
             Func<string, bool, bool> gone = delegate (string id, bool missing)
             {
                 Tries t = TriesFor(id);
@@ -193,20 +310,28 @@ namespace IRDash
             return go;
         }
 
+        static readonly HashSet<string> waitSaid = new HashSet<string>();     // the items whose "waits, Peter is at the PC" is in the log already
+
         static List<Item> ApplyFixes(List<Item> list)
         {
             RegFixes();
-            bool can = CanFix();
             for (int k = 0; k < list.Count; k++)
             {
                 Item it = list[k]; Fix fx; Tries t = TriesFor(it.Id);
-                if (it.State == "ok") { t.N = 0; t.Missing = DateTime.MinValue; continue; }
+                if (it.State == "ok") { t.N = 0; t.Missing = DateTime.MinValue; lock (waitSaid) waitSaid.Remove(it.Id); continue; }
                 if (!fixes.TryGetValue(it.Id, out fx)) continue;
-                bool spent = t.N >= 3 && (DateTime.Now - t.Last).TotalMinutes < 120;
-                // W5-5: the Stream Deck fix is tried at most once an hour (three tries in four minutes helped nothing on 2026-11-14)
-                bool hourly = fx.GapMin > 0 && t.N > 0 && (DateTime.Now - t.Last).TotalMinutes < fx.GapMin;
-                if (!can || spent || hourly || (t.N > 0 && (DateTime.Now - t.Last).TotalSeconds < 60))
-                { if (spent && fx.Giveup.Length > 0) it.Ask = fx.Giveup; continue; }
+                string why = WhyNot(it.Id, Asked(it.Id));
+                if (why == "here")
+                {
+                    // W31-B: no try used; said once per wait in the log, and the item reads the Waiting label
+                    it.Say = Waiting;
+                    bool first; lock (waitSaid) first = waitSaid.Add(it.Id);
+                    if (first) Log.W("doctor: fix " + it.Id + " waits, Peter is at the PC");
+                    continue;
+                }
+                if (why != null) { if (Spent(t) && fx.Giveup.Length > 0) it.Ask = fx.Giveup; continue; }
+                lock (waitSaid) waitSaid.Remove(it.Id);
+                lock (asked) asked.Remove(it.Id);
                 // W11-A: same lock, same rule as the watchdog (DeckWatch.Building): no start, no try used, one log line per lock
                 if (it.Id == "streamdeck")
                 {
@@ -509,9 +634,101 @@ namespace IRDash
             double tel = 0; int files = 0;
             try { foreach (string f in Directory.GetFiles(TrackMaps.TelemetryDir, "*.ibt")) { tel += new FileInfo(f).Length; files++; } } catch { }
             string detail = where + " has " + free.ToString("0") + " GB free" + (files > 0 ? "; telemetry files take " + (tel / 1073741824.0).ToString("0.0", CultureInfo.InvariantCulture) + " GB (" + files + " files)" : "");
-            if (free < 15) { Item low = Mk("disk", "Disk space", "bad", detail, "Delete old .ibt files in Documents\\iRacing\\telemetry"); low.Ask = "Disk nearly full: " + free.ToString("0") + " GB left"; return low; }
-            if (free < 40) return Mk("disk", "Disk space", "warn", detail, "Delete old .ibt files in Documents\\iRacing\\telemetry");
-            return Mk("disk", "Disk space", "ok", detail, "");
+            string st = DiskState(free);
+            Item it = Mk("disk", "Disk space", st, detail, "Delete old .ibt files in Documents\\iRacing\\telemetry");
+            if (st == "bad") it.Ask = "DISK " + Gb(free) + " GB LEFT";
+            return it;
+        }
+
+        // one rule for the iRacing drive and the vault drive: under 40 GB is worth a look, under 15 GB needs him
+        public static string DiskState(double gb) { return gb < 15 ? "bad" : gb < 40 ? "warn" : "ok"; }
+        static string Gb(double gb) { return Math.Floor(gb).ToString("0", CultureInfo.InvariantCulture); }
+        static double RealFreeGb(string path)
+        {
+            try
+            {
+                string r = Path.GetPathRoot(path ?? ""); if (string.IsNullOrEmpty(r)) return -1;
+                DriveInfo di = new DriveInfo(r); if (!di.IsReady) return -1;
+                return di.AvailableFreeSpace / 1073741824.0;
+            }
+            catch { return -1; }
+        }
+
+        // ---- W31-B: the checks the nightly had and the Doctor did not; each warns only, none has a fix ----
+        // VOICE: TALK needs a key and a microphone (voice.cs Provider, the RIG page's mic list)
+        static Item CheckVoice()
+        {
+            string p = VoiceProvider() ?? "none"; int mics = MicCount();
+            if (p == "off") return Mk("voice", "Voice", "ok", "VOICE OFF", "");
+            if (p == "none") return Mk("voice", "Voice", "warn", "KEY NEEDED", "Press PASTE KEY on the deck");
+            if (mics <= 0) return Mk("voice", "Voice", "warn", "NO MIC", "Plug in the headset");
+            return Mk("voice", "Voice", "ok", p.ToUpperInvariant() + " \u00B7 " + mics + (mics == 1 ? " MIC" : " MICS"), "");
+        }
+
+        // the recorder and the voice both need vault\bin\ffmpeg.exe
+        static Item CheckRecorder()
+        {
+            string f = FfmpegFile();
+            bool there = false; try { there = !string.IsNullOrEmpty(f) && File.Exists(f); } catch { }
+            return there ? Mk("recorder", "Recorder", "ok", "RECORDER READY", "") : Mk("recorder", "Recorder", "warn", "NO RECORDER", "vault\\bin\\ffmpeg.exe is missing");
+        }
+
+        // the videos and the field logs live on the vault's drive, which may not be the iRacing drive
+        static Item CheckVaultDisk()
+        {
+            double gb = FreeGb(VaultDir());
+            if (gb < 0) return Mk("vault_disk", "Vault disk", "warn", "VAULT DRIVE MISSING", "Plug in the vault drive");
+            string st = DiskState(gb);
+            Item it = Mk("vault_disk", "Vault disk", st, "VAULT DISK " + Gb(gb) + " GB", "Delete old races on the RACES page");
+            if (st == "bad") it.Ask = "VAULT DISK " + Gb(gb) + " GB LEFT";
+            return it;
+        }
+
+        // the .ibt folder (iRacing writes it, the maps and REVIEW read it) and the field logs (field.cs writes them every leader lap):
+        // a probe file written and deleted at once, so a folder that turned read-only shows before a race is lost
+        static Item CheckFolders()
+        {
+            string[] dirs = WritableDirs();
+            for (int i = 0; i < dirs.Length && i < WritableNames.Length; i++)
+                if (!CanWrite(dirs[i], i > 0)) return Mk("folders", "Folders writable", "warn", "FOLDER NOT WRITABLE \u00B7 " + WritableNames[i], "Check the folder's permissions and the drive");
+            return Mk("folders", "Folders writable", "ok", "FOLDERS WRITABLE", "");
+        }
+        // make: the folder is ours (the field logs) and may be made now, as field.cs would; iRacing's own telemetry folder is never made here
+        static bool CanWrite(string dir, bool make)
+        {
+            if (string.IsNullOrEmpty(dir)) return false;
+            string f = null;
+            try
+            {
+                if (!Directory.Exists(dir)) { if (!make) return false; Directory.CreateDirectory(dir); }
+                f = Path.Combine(dir, "paddock-probe-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".tmp");
+                File.WriteAllText(f, "probe");
+                File.Delete(f);
+                return true;
+            }
+            catch { try { if (f != null && File.Exists(f)) File.Delete(f); } catch { } return false; }
+        }
+
+        // the add-on: a newer build staged than installed is said, never installed here (the update restarts Stream Deck: the lead's)
+        static Item CheckAddon()
+        {
+            string inst = AddOn.Version(AddonInstalledDir()), staged = AddOn.Version(AddonStagedDir());
+            if (inst == "") return Mk("addon", "Stream Deck add-on", "warn", "ADD-ON MISSING", "The add-on installs from deck-intro");
+            if (staged != "" && Newer(staged, inst)) return Mk("addon", "Stream Deck add-on", "warn", "ADD-ON " + staged + " READY", "The update restarts Stream Deck");
+            return Mk("addon", "Stream Deck add-on", "ok", "ADD-ON " + inst, "");
+        }
+        // 1.17.10 is newer than 1.17.9 (by number, part by part; a missing part is 0)
+        public static bool Newer(string a, string b)
+        {
+            string[] x = a.Split('.'), y = b.Split('.');
+            for (int i = 0; i < Math.Max(x.Length, y.Length); i++)
+            {
+                long p = 0, q = 0;
+                if (i < x.Length) long.TryParse(x[i], out p);
+                if (i < y.Length) long.TryParse(y[i], out q);
+                if (p != q) return p > q;
+            }
+            return false;
         }
 
         static Item CheckTelemetry()
@@ -529,11 +746,31 @@ namespace IRDash
         // A freeze in the last race shows in amber with the black box sentence (lap, place, likely cause).
         static Item CheckPerf()
         {
-            bool froze; string line = Perf.Summary(out froze);
+            string pending; PerfRow last = Perf.LastSession(PerfStore.All(), PerfFiles.List(), PerfReports.SimBusy, out pending);
+            bool froze = pending == null && last != null && last.V >= 2 && last.FrzLen > 0;      // the same rule as Perf.Summary
             int look = PerfCheck.AttentionCount();
-            // 2026-11-14 (W5-4 night run): amber only for a FREEZE. The checklist's advisory ("N things to look at") stays in the words, never a thing of its own:
+            // 2026-11-14 (W5-4 night run): amber only for a FREEZE. The checklist's advisory ("N to check") stays in the words, never a thing of its own:
             // the nightly line and RIG count amber items, and a smooth race must not read as a fault every morning.
-            return Mk("performance", "Frame rate", froze ? "warn" : "ok", line, froze ? "Open the Performance page" : "");
+            return Mk("performance", "Frame rate", froze ? "warn" : "ok", PerfLabel(pending != null, PerfReports.State == "done", last, look), froze ? "Open the Performance page" : "");
+        }
+
+        // W31-B: the frame-rate line as a label: SMOOTH, middle dot, 3 TO CHECK; FREEZE, middle dot, LAP 12; GPU LIMIT (the Performance page keeps the sentences)
+        public static string PerfLabel(bool pending, bool reportsDone, PerfRow last, int look)
+        {
+            string s;
+            if (pending) s = "REPORT PENDING";
+            else if (last == null) s = reportsDone ? "NO REPORT YET" : "REPORTS PREPARING";
+            else if (last.V >= 2 && last.FrzLen > 0) s = "FREEZE" + (last.FrzLap >= 0 ? " \u00B7 LAP " + ((int)last.FrzLap).ToString(CultureInfo.InvariantCulture) : "");
+            else
+                switch (last.Verdict)
+                {
+                    case "held": s = "HELD LIMIT"; break;
+                    case "gpu": s = "GPU LIMIT"; break;
+                    case "cpu": s = "CPU LIMIT"; break;
+                    default: s = "SMOOTH"; break;
+                }
+            if (look > 0 && last != null && !pending) s += " \u00B7 " + look + " TO CHECK";
+            return s;
         }
 
         // Once a minute with the sim closed (Tick's 20 s timer runs on the UI thread, so the work goes to a background thread): the
@@ -708,6 +945,7 @@ namespace IRDash
         // ---- JSON for the top screen ----
         public static string Json()
         {
+            RegFixes();
             lock (gate)
             {
                 CultureInfo inv = CultureInfo.InvariantCulture;
@@ -716,7 +954,9 @@ namespace IRDash
                 foreach (Item i in items)
                 {
                     if (i.State == "ok") ok++; else if (i.State == "warn") warn++; else bad++;
-                    js.Add("{\"id\":" + Json_.S(i.Id) + ",\"name\":" + Json_.S(i.Name) + ",\"state\":" + Json_.S(i.State) + ",\"detail\":" + Json_.S(i.Detail) + ",\"fix\":" + Json_.S(i.Fix) + ",\"done\":" + Json_.S(i.Done) + ",\"ask\":" + Json_.S(i.Ask) + "}");
+                    // W31-B: fixable = the Doctor has a fix for this item (the pages show FIX only then); say = the fix's own state label
+                    js.Add("{\"id\":" + Json_.S(i.Id) + ",\"name\":" + Json_.S(i.Name) + ",\"state\":" + Json_.S(i.State) + ",\"detail\":" + Json_.S(i.Detail) + ",\"fix\":" + Json_.S(i.Fix) + ",\"done\":" + Json_.S(i.Done) + ",\"ask\":" + Json_.S(i.Ask) +
+                           ",\"fixable\":" + (fixes.ContainsKey(i.Id) ? "true" : "false") + ",\"say\":" + Json_.S(i.Say) + "}");
                     if (i.Ask.Length > 0 && ask.Length == 0) ask = i.Ask;
                 }
                 string head = ranAt == DateTime.MinValue ? (running ? "Checking the rig" : "Not checked yet")
@@ -878,8 +1118,8 @@ namespace IRDash
             }
         }
 
-        // a wait in words (not a timing figure): rounded to whole seconds FIRST so 119.6 is "2 min 0 s", never "1 min 60 s"
-        static string Fmt(double s) { long t = (long)Math.Round(s); return t < 60 ? t + " s" : (t / 60) + " min " + (t % 60) + " s"; }
+        // a wait as a clock (W31-B: 1:13): rounded to whole seconds FIRST so 119.6 is 2:00, never 1:60
+        static string Fmt(double s) { return TimeFmt.Clock(Math.Round(s)); }
 
         // newest value of each event (read again only when the file changes: the screens ask every 1.5 s)
         static string latestKey; static Dictionary<string, KeyValuePair<string, double>> latestCache = new Dictionary<string, KeyValuePair<string, double>>();
@@ -906,20 +1146,18 @@ namespace IRDash
             }
         }
 
-        // one plain-English line for the idle screen and Rig Doctor
+        // one line of labels for RIG and Rig Doctor (W31-B): LOADED 0:51 \u00B7 IN CAR 0:55 \u00B7 SIM CLOSES 0:08 \u00B7 IRACING READY \u00B7 1:13 AFTER LOGON
         public static string Summary()
         {
             Dictionary<string, KeyValuePair<string, double>> d = Latest();
             KeyValuePair<string, double> v;
-            List<string> start = new List<string>();
-            if (d.TryGetValue("start_to_session", out v)) start.Add("session loaded in " + Fmt(v.Value));
-            if (d.TryGetValue("start_to_car", out v)) start.Add("in the car in " + Fmt(v.Value));
-            else if (d.TryGetValue("session_to_car", out v)) start.Add("in the car " + Fmt(v.Value) + " after loading");
             List<string> parts = new List<string>();
-            if (start.Count > 0) parts.Add("Last start: " + string.Join(", ", start.ToArray()));
-            if (d.TryGetValue("sim_exit", out v)) parts.Add("sim closes in " + Fmt(v.Value));
-            if (d.TryGetValue("boot_ui", out v)) parts.Add("iRacing ready " + Fmt(v.Value) + " after Windows starts");
-            return parts.Count > 0 ? string.Join(" \u00B7 ", parts.ToArray()) : "No start timed yet";
+            if (d.TryGetValue("start_to_session", out v)) parts.Add("LOADED " + Fmt(v.Value));
+            if (d.TryGetValue("start_to_car", out v)) parts.Add("IN CAR " + Fmt(v.Value));
+            else if (d.TryGetValue("session_to_car", out v)) parts.Add("IN CAR " + Fmt(v.Value) + " AFTER LOAD");
+            if (d.TryGetValue("sim_exit", out v)) parts.Add("SIM CLOSES " + Fmt(v.Value));
+            if (d.TryGetValue("boot_ui", out v)) parts.Add("IRACING READY \u00B7 " + Fmt(v.Value) + " AFTER LOGON");
+            return parts.Count > 0 ? string.Join(" \u00B7 ", parts.ToArray()) : "NO START TIMED";
         }
 
         public static string Json()

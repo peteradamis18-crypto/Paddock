@@ -136,7 +136,6 @@ try {
     @{ f = 'dash/www/app/lib/map.js'; m = 'toString\(16\)\.padStart'; why = 'a colour as hex (#rrggbb), not a time' },
     @{ f = 'dash/www/v2/workbench.js'; m = 'Math\.floor\(\(s\.h - 30\) / 60\)'; why = 'rows that fit at 60 px each: pixels, not seconds' },
     @{ f = 'dash/www/v2/player.js'; m = '\(db \+ 60\) \* 100 / 60'; why = 'the microphone level: decibels to a percentage, not a time' },
-    @{ f = 'dash/src/doctor.cs'; m = 'static string Fmt\(double s\)'; why = 'a wait in words ("1 min 5 s"), rounded to whole seconds first (no 60 s carry bug)' },
     @{ f = 'dash/src/deepdive.cs'; m = '"minutes\\":'; why = 'a JSON number of minutes, not text' },
     @{ f = 'dash/src/home.cs'; m = '"mins\\":'; why = 'a JSON number of minutes, not text' },
     @{ f = 'dash/src/irdash.cs'; m = '"todayMin\\":|\{\\"hours\\":'; why = 'JSON numbers of hours and minutes, not text' },
