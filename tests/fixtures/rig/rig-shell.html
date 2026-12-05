@@ -89,6 +89,11 @@ window.fetch = (u) => { u = String(u); window.__req.push(u);
       const p = /^AIza/.test(t) ? 'GEMINI' : 'OPENAI'; S.voice = p; S.voiceKeyFile = true;
       return J({ ok: true, say: 'VOICE · ' + p, provider: p, voice: p, keyFile: true });
     }
+    if (c === 'talk' && a === 'testmic') {
+      // W22-B: window.__testmic = { code, say } is what irdash answers (default: the mic hears 34 %); no real mic
+      const t = window.__testmic || { code: 200, say: 'MIC OK · 34 %' };
+      return J({ ok: t.code === 200, say: t.say, voice: S.voice || '' }, t.code);
+    }
     if (c === 'startupsound' || c === 'mic') {
       // the same rules as dash/src/rigpage.cs
       let say = null;

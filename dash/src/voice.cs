@@ -24,6 +24,8 @@
 //   tone; nothing in 1.5 s = VOICE · NO MIC; a press under 100 ms of audio = DIDN'T CATCH THAT; under 2 % peak = TOO QUIET; the
 //   provider's error code picks KEY WRONG / NO CREDIT / BUSY · TRY AGAIN / MODEL · NO ACCESS / NO ANSWER; no layout said = the
 //   layout of his last drive at that track.
+// W22-B (PLAN section 28): /api/do?c=talk&a=testmic opens the picked mic for 2 s and answers MIC OK · 34 % / MIC · TOO QUIET · 1 % /
+//   VOICE · NO MIC / VOICE · NO RECORDER / NOT NOW · SESSION ON / BUSY · TRY AGAIN; no model is asked, no key is needed, TALK is untouched.
 // The key is never logged, never answered, never in a request body. One request per press, no retries, the wav deleted after it.
 // System.Speech is loaded by name (dash\build.ps1 references it too): the test harnesses that compile every dash\src file need no extra reference.
 // C# 5 only (Windows' csc).
@@ -671,12 +673,81 @@ namespace IRDash
             w.Flush(); return buf.ToArray();
         }
 
+        // W22-B TEST MIC: /api/do?c=talk&a=testmic. The picked mic opens for 2 s with the same ffmpeg arguments, nothing is sent to any
+        // model (no key needed), nothing is spoken, the TALK key and its banner are not touched; the peak says whether it hears.
+        public const int TestMicMs = 2000;
+        static bool testing;
+        static string TestMic(out int code)
+        {
+            code = 409;
+            if (SessionOn()) return Answer(false, VoiceCore.NotNow);
+            lock (gate)
+            {
+                if (state == "listening" || state == "thinking" || state == "confirm" || testing) return Answer(false, "BUSY · TRY AGAIN");
+                testing = true;
+            }
+            string wav = (WavPath ?? Path.Combine(Path.GetTempPath(), "paddock-voice.wav")) + ".test.wav";
+            try
+            {
+                string why;
+                string words = TestMicRun(wav, out why);
+                if (words == VoiceCore.NoMic || words == VoiceCore.NoRecorder) Log.W("voice: test mic: " + (words == VoiceCore.NoRecorder ? "no recorder" : "no mic (" + why + ")"));
+                else Log.W("voice: test mic: " + words);
+                if (words.StartsWith("MIC OK", StringComparison.Ordinal)) code = 200;
+                return Answer(code == 200, words);
+            }
+            catch (Exception ex) { Log.W("voice: test mic: " + ex.GetType().Name); return Answer(false, VoiceCore.NoMic); }
+            finally { try { if (File.Exists(wav)) File.Delete(wav); } catch { } lock (gate) testing = false; }
+        }
+        static string TestMicRun(string wav, out string why)
+        {
+            why = "";
+            try { if (File.Exists(wav)) File.Delete(wav); } catch { }
+            string cap = TestMode ? Setting("voice_capture", "") : "";
+            bool pretend = cap.StartsWith("file:", StringComparison.OrdinalIgnoreCase);
+            string ff = Recorder.FfmpegExe;
+            if (!pretend && !File.Exists(ff)) return VoiceCore.NoRecorder;
+            if (!pretend && TestMode) { why = "test mode records no real mic"; return VoiceCore.NoMic; }
+            string listing = TestMode ? PretendDevices() : DeviceListing(ff);
+            if (listing == null) { why = "ffmpeg did not list devices"; return VoiceCore.NoMic; }
+            List<string> devs = VoiceCore.ParseDevices(listing);
+            string want = RigPage.MicName;
+            if (want.Length == 0 && !TestMode) { try { foreach (RigPage.Mic m in RigPage.Mics()) if (m.Default) want = m.Name; } catch { } }
+            string mic = VoiceCore.PickMic(devs, want);
+            if (mic == null) { why = "no capture device"; return VoiceCore.NoMic; }
+            Rec rec = pretend ? Rec.Pretend(cap.Substring(5).Trim(), wav, SettingInt("voice_capture_ms", 0), SettingInt("voice_capture_hold", 0)) : Rec.Ffmpeg(ff, mic, wav);
+            if (rec == null) { why = "ffmpeg did not start"; return VoiceCore.NoMic; }
+            Stopwatch sw = Stopwatch.StartNew();
+            bool open = false, noAudio = false;
+            int code;
+            try
+            {
+                while (true)
+                {
+                    if (!open && FileSize(wav) > VoiceCore.WavHeader) open = true;
+                    if (rec.Exited || sw.ElapsedMilliseconds >= TestMicMs) break;
+                    if (!open && sw.ElapsedMilliseconds >= VoiceCore.StartWaitMs) { noAudio = true; break; }
+                    Thread.Sleep(50);
+                }
+            }
+            finally { rec.Stop(); code = rec.Code; rec.Close(); }
+            string tail = rec.Tail();
+            string tl = tail.Length > 0 ? "; ffmpeg said: " + tail : "";
+            if (noAudio) { why = "nothing from the mic in 1.5 s" + tl; return VoiceCore.NoMic; }
+            if (FileSize(wav) < VoiceCore.WavHeader + VoiceCore.MinAudioBytes) { why = "ffmpeg ended (" + code.ToString(CultureInfo.InvariantCulture) + ") with no audio" + tl; return VoiceCore.NoMic; }
+            double peak = VoiceCore.PeakPercent(File.ReadAllBytes(wav));
+            string pk = peak < 0 ? "" : " · " + Math.Round(peak).ToString("0", CultureInfo.InvariantCulture) + " %";
+            if (peak >= 0 && peak < VoiceCore.SilenceFloorPct) return "MIC · TOO QUIET" + pk;
+            return "MIC OK" + pk;
+        }
+
         // the /api/do?c=talk press
         public static string Do(string a, out int code)
         {
             a = (a ?? "").Trim().ToLowerInvariant();
             code = 200;
             if (a == "status") return Answer(true, "");
+            if (a == "testmic") return TestMic(out code);     // W22-B
             if (a != "toggle" && a != "cancel") { code = 400; return Answer(false, ""); }
             string p = Provider();
             lock (gate)

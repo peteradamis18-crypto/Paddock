@@ -364,7 +364,27 @@ window.__run = async () => {
     ok('5. voiceText: lowercase from irdash is shown in caps, nothing = the one dash', vt({ voice: 'openai' }).word === 'OPENAI' && vt(null).word === '–' && vt({}).word === '–');
     window.__push({ settings: JSON.parse(JSON.stringify(window.__server.settings)) }); await sleep(60);
   }
-  // W14-B: PASTE KEY on the VOICE row (only while KEY NEEDED); irdash reads the PC's clipboard (here the fixture's window.__clip)
+  // W22-B: TEST MIC on the MIC row; irdash opens the mic for 2 s (here the fixture's window.__testmic answer) and the say shows 6 s
+  {
+    const tb = () => setRow('mic').querySelector('.btn.testmic'), sy = () => setRow('mic').querySelector('.micsay'), nb = () => setRow('mic').querySelector('.btn:not(.testmic)');
+    ok('5. TEST MIC: on the MIC row after NEXT MIC, in NEXT MIC\'s look (outlined action, same height and type size)', !!tb() && txt(tb()) === 'TEST MIC' && tb().matches('.btn.act') && tb().getBoundingClientRect().height === nb().getBoundingClientRect().height && getComputedStyle(tb()).fontSize === getComputedStyle(nb()).fontSize && !sy());
+    for (const [code, say, good] of [[200, 'MIC OK · 34 %', true], [409, 'MIC · TOO QUIET · 1 %', false], [409, 'VOICE · NO MIC', false], [409, 'NOT NOW · SESSION ON', false], [409, 'BUSY · TRY AGAIN', false]]) {
+      window.__testmic = { code, say }; window.__req.length = 0;
+      tb().click(); await sleep(150);
+      ok('5. TEST MIC answered "' + say + '": one /api/do?c=talk&a=testmic, the say beside the button (' + (good ? 'plain' : 'red') + '), NEXT MIC and the mic name still there', doReq().join() === '/api/do?c=talk&a=testmic' && !!sy() && vis(sy()) && txt(sy()) === say && sy().matches('.status-chip') && sy().matches('.c-bad') === !good && !!tb() && !!setRow('mic').querySelector('.mic'), doReq().join(' ') + ' / ' + txt(setRow('mic')));
+    }
+    const an = getComputedStyle(sy());
+    ok('5. ... the say goes after 6 s by the CSS animation (rig-gone, delay ' + an.animationDelay + '), no timer in rig.js', an.animationName === 'rig-gone' && Math.abs(parseFloat(an.animationDelay) - 6) < 0.3, an.animationName + ' ' + an.animationDelay);
+    const anim = sy().getAnimations()[0];
+    if (anim) anim.currentTime = 5900;
+    const at59 = vis(sy());
+    if (anim) anim.currentTime = 6100;
+    ok('5. ... still there at 5.9 s, gone at 6.1 s, the button stays', !!anim && at59 && !vis(sy()) && !!tb() && vis(tb()), anim ? at59 + '' : 'no animation');
+    window.__testmic = null; window.__req.length = 0;
+    window.__push({ settings: JSON.parse(JSON.stringify(window.__server.settings)) }); await sleep(6300);
+    window.__push({ settings: JSON.parse(JSON.stringify(window.__server.settings)) }); await sleep(60);
+    ok('5. ... a redraw after the 6 s leaves the say out', !sy(), txt(setRow('mic')));
+  }  // W14-B: PASTE KEY on the VOICE row (only while KEY NEEDED); irdash reads the PC's clipboard (here the fixture's window.__clip)
   {
     const vr = () => setRow('voice'), pk = () => vr().querySelector('.btn.pastekey'), nk = () => vr().querySelector('.nokey');
     const S0 = JSON.parse(JSON.stringify(window.__server.settings));
@@ -466,11 +486,11 @@ window.__run = async () => {
     const withKey = stops().length;
     window.__push({ settings: Object.assign({}, S0k, { voice: 'KEY NEEDED', voiceKeyFile: false }) }); await sleep(60);
     const noKey = stops().map(b => txt(b));
-    ok('6. W15-E tab stops of the main view: 7 with a key kept, 8 while PASTE KEY shows', withKey === 7 && noKey.length === 8 && noKey.indexOf('PASTE KEY') >= 0, withKey + ' / ' + noKey.join(','));
+    ok('6. W15-E tab stops of the main view: 8 with a key kept (W22-B: TEST MIC), 9 while PASTE KEY shows', withKey === 8 && noKey.length === 9 && noKey.indexOf('PASTE KEY') >= 0 && noKey.indexOf('TEST MIC') >= 0, withKey + ' / ' + noKey.join(','));
     window.__push({ settings: S0k }); await sleep(60);
   }
   const names = stops().map(b => txt(b));
-  ok('6. all good: 7 tab stops (S1/I14: the AC controls are their own screen), in reading order (left column, then the right column top to bottom); each switch is one stop', names.join(',') === 'PC DETAIL,CHANGE,ON,NEXT MIC,EMPTY TRASH,PRIVATE,TITLES', names.length + ': ' + names.join(','));
+  ok('6. all good: 8 tab stops (S1/I14: the AC controls are their own screen; W22-B: TEST MIC), in reading order (left column, then the right column top to bottom); each switch is one stop', names.join(',') === 'PC DETAIL,CHANGE,ON,NEXT MIC,TEST MIC,EMPTY TRASH,PRIVATE,TITLES', names.length + ': ' + names.join(','));
   await use('deck-down');
   ok('6. one fault: FIX is the first tab stop', stops()[0] === q('.fix'), stops().map(b => txt(b)).join(','));
   // the arrows move a switch (the ARIA radio group), one press
@@ -547,6 +567,7 @@ Src 'PC DETAIL uses the shell''s host frame (lib/host.js) on v2/perf.html?embed=
 # decision 11: every selector in rig.css starts with the page's root class (the unscoped .dot rule restyled the shell header)
 $css = [regex]::Replace($cs, '(?s)/\*.*?\*/', '')
 $css = [regex]::Replace($css, '(?s)@keyframes[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}', '')      # W14-B: keyframe steps are not selectors
+Src 'W22-B TEST MIC: the one press /api/do?c=talk&a=testmic through data.fetch, its say animated away by rig-gone' ($code.Contains("data.fetch('/api/do?c=talk&a=testmic')") -and $cs -match 'micsay\s*\{\s*animation: rig-gone')
 Src 'W14-B PASTE KEY: the one press /api/do?c=voicekey&a=paste through data.fetch, the word NO KEY ON CLIPBOARD, its keyframes named rig-*' ($code.Contains("data.fetch('/api/do?c=voicekey&a=paste')") -and $code.Contains("'NO KEY ON CLIPBOARD'") -and $cs -match '@keyframes rig-gone')
 $sels = @(); foreach ($mm in [regex]::Matches($css, '(?s)([^{}]+)\{[^{}]*\}')) { foreach ($s in $mm.Groups[1].Value.Split(',')) { $t = $s.Trim(); if ($t) { $sels += $t } } }
 $bad = @($sels | Where-Object { $_ -notmatch '^\.rig(?![\w-])' })

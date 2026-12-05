@@ -7,7 +7,7 @@
 #   powershell -ExecutionPolicy Bypass -File tests\run-all.ps1 -List     (prints the plan and the live list, runs nothing)
 #   powershell -ExecutionPolicy Bypass -File tests\run-all.ps1 -Changed  (a card's run, W17-D: the fast lints plus every suite whose
 #        $touches match a file changed since origin/main or changed in the working tree; prints which suites and why. -Changed -List: plan only)
-#   powershell -ExecutionPolicy Bypass -File tests\run-all.ps1 -Nightly  (the away slot: the long suites first, then the full set)
+#   powershell -ExecutionPolicy Bypass -File tests\run-all.ps1 -Nightly  (the away slot: the six fast lints, worktree-guard, voice, voicekey, the long suites with the recorder last, then the rest; -Nightly -List shows the order)
 # The default run (no switch) is the full registered set: the lead runs it once before a deploy.
 # Left out on purpose (the $live table below, each with its reason): tests that start the real sim, click the iRacing app,
 # run the key exes or irdeck-cli, or hold the test hook; run those by hand with Peter away. The self-test checks that
@@ -364,6 +364,17 @@ $live = @(
 $fast = @('bom-lint', 'names', 'design-lint', 'dead-code', 'guide-lint', 'ignore')
 $long = [ordered]@{ 'recorder' = 545; 'race-page' = 288; 'shell' = 155; 'deck-airace' = 107; 'mydrive' = 107; 'review-card' = 74; 'copy-lint' = 71 }
 
+# W22-B the nightly order: the six fast lints first (a typo costs seconds, not an hour), then the worktree guard, then voice and voicekey
+# (the suites a card most often breaks), then the long suites with the recorder LAST (545 s; the most likely to hit a lock or a busy rig),
+# then everything else in the table's order. Every registered suite appears once.
+function Get-NightlyOrder($table) {
+  $seq = @($fast) + @('worktree-guard', 'voice', 'voicekey') + @($long.Keys | Where-Object { $_ -ne 'recorder' }) + @('recorder')
+  $out = New-Object Collections.Generic.List[object]
+  foreach ($n in $seq) { $e = @($table | Where-Object { $_.n -eq $n }) | Select-Object -First 1; if ($e -and -not $out.Contains($e)) { $out.Add($e) } }
+  foreach ($e in $table) { if (-not $out.Contains($e)) { $out.Add($e) } }
+  return $out.ToArray()
+}
+
 # the files changed since $Base (the merge base, so main moving on does not count) plus the working tree's changed and new files
 function Get-ChangedFiles {
   $set = New-Object Collections.Generic.List[string]
@@ -455,6 +466,13 @@ if ($SelfTest) {
   $lcRx = '\((?![1-5]\d\d\))\d+(?:\)|:(?!\d))'   # an HTTP status (403) and a lap time (1:23.4) are not counts
   Account 'bite: the literal-count pattern sees (11: and (32), not ($n), (403) or (1:23.456)' (('x (11: y' -match $lcRx) -and ('x (32) y' -match $lcRx) -and ('x ($n) y' -notmatch $lcRx) -and ('x (403) y' -notmatch $lcRx) -and ('x (1:23.456) y' -notmatch $lcRx))
   foreach ($h in @($lc | Where-Object { $_.file -notin 'session-guards-test.ps1', 'keys-test.ps1' })) { Write-Host ("  info  literal count in a check title: {0}:{1} {2}" -f $h.file, $h.line, $h.text) }
+  # W22-B the nightly order
+  $no = @(Get-NightlyOrder $all | ForEach-Object { $_.n })
+  $firstN = @($fast) + @('worktree-guard', 'voice', 'voicekey')
+  Account 'nightly: the six fast lints, then worktree-guard, voice, voicekey, first and in that order' (($no[0..($firstN.Count - 1)] -join ',') -eq ($firstN -join ',') -and $fast.Count -eq 6) ('(' + ($no[0..8] -join ',') + ')')
+  $ri = $no.IndexOf('recorder'); $lastLong = @($long.Keys | ForEach-Object { $no.IndexOf($_) } | Measure-Object -Maximum).Maximum
+  Account 'nightly: the recorder is the last of the long suites, and the long suites follow voicekey' ($ri -eq $lastLong -and @($long.Keys | Where-Object { $no.IndexOf($_) -lt $firstN.Count }).Count -eq 0 -and @($long.Keys | Where-Object { $no.IndexOf($_) -gt $ri }).Count -eq 0) ("(recorder at $ri, the last long at $lastLong)")
+  Account 'nightly: every registered suite once, none lost' ($no.Count -eq $all.Count -and @($no | Group-Object | Where-Object { $_.Count -gt 1 }).Count -eq 0 -and @($regN | Where-Object { $no -notcontains $_ }).Count -eq 0) ("(" + $no.Count + " of " + $all.Count + ")")
   Write-Host ("  plan: registered {0} of {1} test files ({2} live or manual)" -f $all.Count, $files.Count, $live.Count)
   if ($bad -gt 0) { exit 1 }
   Write-Host 'selftest ok'
@@ -476,9 +494,9 @@ if ($Changed) {   # a card's run: the fast lints plus the suites its files touch
   if ($List) { exit 0 }
   $all = @($picked | ForEach-Object { $_.t })
 }
-elseif ($Nightly) {   # the away slot: the long suites first while the PC is quiet, then the rest of the full set
-  $all = @(@($all | Where-Object { $long.Contains($_.n) }) + @($all | Where-Object { -not $long.Contains($_.n) }))
-  $planLine = 'nightly: the long suites first ({0}, about {1} min), then the full set; {2}' -f (@($long.Keys) -join ', '), [Math]::Round((@($long.Values) | Measure-Object -Sum).Sum / 60), $planLine
+elseif ($Nightly) {   # the away slot (W22-B): the lints, then voice, then the long suites with the recorder last, then the rest
+  $all = @(Get-NightlyOrder $all)
+  $planLine = 'nightly: six fast lints, worktree-guard, voice, voicekey, then the long suites ({0}, about {1} min), then the rest; {2}' -f ((@($long.Keys | Where-Object { $_ -ne 'recorder' }) + 'recorder') -join ', '), [Math]::Round((@($long.Values) | Measure-Object -Sum).Sum / 60), $planLine
   if ($List) { $planLine; foreach ($t in $all) { '  {0,-20} {1}{2}' -f $t.n, ($t.f + $(if ($t.a.Count) { ' ' + ($t.a -join ' ') } else { '' })), $(if ($long.Contains($t.n)) { "   [long, about $($long[$t.n]) s]" } elseif ($t.away) { '   [waits for Peter away]' } else { '' }) }; exit 0 }
 }
 if ($List) {   # the plan, nothing runs

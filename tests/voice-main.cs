@@ -518,6 +518,38 @@ namespace IRDash
                 }
                 else Ok("ffmpeg is installed here, so NO RECORDER cannot be shown (this check runs on a PC without vault\\bin\\ffmpeg.exe)", true, "");
 
+                // W22-B TEST MIC: the picked mic opens for 2 s; no model, no key, nothing spoken, the TALK key's banner untouched
+                {
+                    int tmReq = Requests(); double pk1 = VoiceCore.PeakPercent(wavBytes), pkq = VoiceCore.PeakPercent(File.ReadAllBytes(Path.Combine(fixtures, "silent.wav")));
+                    string midot = "·";
+                    Gap(); Clear(); ClearTones(); ClearSaid(); Ini(oaUrl); Voice.LastMic = "";      // no voice_key: the test needs none
+                    string bannerBefore = Sv(Msg(), "text") + "|" + Sv(Msg(), "kind"); string stBefore = State();
+                    r = Press("testmic"); Dictionary<string, object> tj = Obj(r.Substring(4));
+                    Ok("W22-B TEST MIC with a loud capture and no key: 200, ok, say MIC OK · <peak> %", r.StartsWith("200 ") && Sv(tj, "ok") == "True" && Sv(tj, "say") == "MIC OK " + midot + " " + Math.Round(pk1).ToString("0") + " %" && Math.Round(pk1) > 2, r);
+                    Ok("W22-B ... no request to any model, nothing spoken, no tone, the TALK banner and state untouched, the test wav deleted",
+                        Requests() == tmReq && Said().Count == 0 && Tones().Count == 0 && Sv(Msg(), "text") + "|" + Sv(Msg(), "kind") == bannerBefore && State() == stBefore && !File.Exists(wav + ".test.wav") && Did().Count == 0, Requests() + " " + Sv(Msg(), "text"));
+                    Ok("W22-B ... the same device pick as a press is not stored (LastMic is TALK's)", Voice.LastMic == "", Voice.LastMic);
+                    Ini(oaUrl, "silent.wav"); r = Press("testmic"); tj = Obj(r.Substring(4));
+                    Ok("W22-B a quiet capture: 409, MIC · TOO QUIET · <peak> %", r.StartsWith("409 ") && Sv(tj, "ok") == "False" && Sv(tj, "say") == "MIC " + midot + " TOO QUIET " + midot + " " + Math.Round(pkq).ToString("0") + " %", r);
+                    Ini(oaUrl + "voice_devices=none\r\n"); r = Press("testmic");
+                    Ok("W22-B no capture device: VOICE · NO MIC (409), and the reason is in the log", r.StartsWith("409 ") && r.Contains("\"say\":\"VOICE " + midot + " NO MIC\""), r);
+                    Log.Flush(3000); Ok("W22-B ... the log says why (no capture device) and never the key", File.ReadAllText(Log.FilePath).Contains("voice: test mic: no mic (no capture device)"), "");
+                    Ini(oaUrl, "missing.wav"); r = Press("testmic");
+                    Ok("W22-B the recorder cannot start: VOICE · NO MIC", r.StartsWith("409 ") && r.Contains("\"say\":\"VOICE " + midot + " NO MIC\""), r);
+                    Ini(oaUrl + "voice_capture_ms=4000\r\n"); System.Diagnostics.Stopwatch tsw = System.Diagnostics.Stopwatch.StartNew(); r = Press("testmic");
+                    Ok("W22-B no audio from the mic: VOICE · NO MIC after about 1.5 s", r.Contains("\"say\":\"VOICE " + midot + " NO MIC\"") && tsw.ElapsedMilliseconds >= 1400 && tsw.ElapsedMilliseconds < 3500, tsw.ElapsedMilliseconds + " ms " + r);
+                    Ini(oaUrl + "voice_capture_ms=100\r\nvoice_capture_hold=5000\r\n"); tsw.Restart(); r = Press("testmic");
+                    Ok("W22-B a mic that keeps going is stopped after 2 s", r.StartsWith("200 ") && tsw.ElapsedMilliseconds >= 1900 && tsw.ElapsedMilliseconds < 4000, tsw.ElapsedMilliseconds + " ms");
+                    Watch.SimState = "live"; Ini(oaUrl); Clear(); Voice.LastMic = "x"; r = Press("testmic");
+                    Ok("W22-B a session is on: NOT NOW · SESSION ON (409), the mic never opened", r.StartsWith("409 ") && r.Contains("\"say\":\"NOT NOW " + midot + " SESSION ON\"") && Voice.LastMic == "x", r);
+                    Watch.SimState = "off";
+                    Gap(); Clear(); Ini(oaUrl + "voice_key=sk-test-SECRET123\r\nvoice_capture_ms=3000\r\n"); Press("toggle");
+                    r = Press("testmic");
+                    Ok("W22-B while TALK is listening: BUSY · TRY AGAIN (409), TALK goes on", r.StartsWith("409 ") && r.Contains("\"say\":\"BUSY " + midot + " TRY AGAIN\"") && State() == "listening", r + " " + State());
+                    Press("cancel"); Gap(); Clear(); Ini(oaUrl);
+                    Ok("W22-B after the cancel the test works again", Press("testmic").StartsWith("200 "), "");
+                }
+
                 Console.WriteLine("Section 3. the routes on irdash's real Server (port " + port + ")");
                 Gap(); Ini(oaUrl);
                 string www = Path.Combine(tmp, "www"); Directory.CreateDirectory(Path.Combine(www, "app")); File.WriteAllText(Path.Combine(www, "app\\index.html"), "<!doctype html><title>t</title>");
