@@ -1226,7 +1226,7 @@ true
   Check 'the phone omits redundant Actions and unhelpful No debrief copy' ($txt -notmatch 'Actions|No debrief')
   # W9-B (findings-pass-7 item 5): debrief.cs's result now carries fieldSize; started last of the field (START skips qualifying) is P11 · FROM P20
   $fromBack = [string](Cdp-Eval "(() => { const r = PhoneApp.db.data.result, keep = Object.assign({}, r); Object.assign(r, { finishPosition: 11, startPosition: 20, fieldSize: 20, classPosition: 11 }); PhoneApp.render(); const e = document.querySelector('#main .res'), t = e ? e.textContent : '', up = !!(e && e.querySelector('.from.up')); PhoneApp.db.data.result = keep; PhoneApp.render(); return t + '|' + up; })()")
-  Check "W9-B the RESULT card from the back of the grid: P11 · FROM P20, no triangle, no /20, the result's green ($fromBack)" ($fromBack -eq ('P11' + [char]0xB7 + ' FROM P202xiR +12|true'))
+  Check "W9-B the RESULT card from the back of the grid: P11 · FROM P20, no triangle, no /20, the result's green ($fromBack)" ($fromBack -eq ('P11' + [char]0xB7 + ' FROM P202xiR EST +12|true'))
   $fromMid = [string](Cdp-Eval "(() => { const r = PhoneApp.db.data.result, keep = Object.assign({}, r); Object.assign(r, { finishPosition: 3, startPosition: 7, fieldSize: 20 }); PhoneApp.render(); const e = document.querySelector('#main .res'), t = e ? e.textContent : ''; PhoneApp.db.data.result = keep; PhoneApp.render(); return t; })()")
   Check "W9-B the RESULT card from P7 of 20 keeps the triangle: P3 /20 ▲4 ($fromMid)" ($fromMid -match ('^P3/20' + [char]0x25B2 + '4'))
   $btns = Cdp-Json "Array.from(document.querySelectorAll('#main [data-db]')).map(b => ({ db: b.dataset.db, id: b.dataset.dbid, label: b.textContent.trim() }))"
