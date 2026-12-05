@@ -128,6 +128,7 @@ namespace IRDash
                 if (want(14)) IbtNames();
                 if (want(15)) PaceMedian();
                 if (want(16)) LeadCost();
+                if (want(17)) KeepsResult();
             }
             catch (Exception ex) { Ok("the harness ran without an exception", false, ex.ToString()); }
             Console.WriteLine("DONE");
@@ -537,6 +538,12 @@ namespace IRDash
             Ok("14. /api/library names it", Regex.IsMatch(j, "\"id\":\"recovered-w14d\",\"track\":\"Road America\",\"config\":\"Short West\",\"car\":\"Toyota GR86\",\"type\":\"Race\""), j.Length > 400 ? j.Substring(0, 400) : j);
             SessionIndex.Forget(); SessionIndex.Get("recovered-w14d"); SessionIndex.Forget(); SessionIndex.Get("recovered-w14d");
             Ok("14. W15-F: two listings, one 'named from its telemetry file' log line", SessionIndex.IbtLogLines == 1, SessionIndex.IbtLogLines.ToString(Inv));
+            // W32-C: the name goes into the sidecar once, so a restart reads it from there and the line is never said again (25 times on 12-04)
+            string sideW = File.ReadAllText(Path.Combine(Sess, "recovered-w14d.json"));
+            Ok("14. W32-C: the .ibt name (car, track, layout, type) is written into the sidecar", sideW.Contains("\"track\":\"Road America\",\"config\":\"Short West\",\"car\":\"Toyota GR86\",\"sessionType\":\"Race\"") && sideW.Contains("\"recovered\":true"), sideW.Length > 300 ? sideW.Substring(0, 300) : sideW);
+            Reload(); SessionIndex.ForgetIbtNames(); SessionIndex.Forget();      // a restart: the in-memory names are gone
+            RaceInfo again = SessionIndex.Get("recovered-w14d");
+            Ok("14. W32-C: after a restart the name comes from the sidecar and the 'named' line is not said again", again != null && again.Car == "Toyota GR86" && again.Config == "Short West" && again.IsRace && SessionIndex.IbtLogLines == 0, again == null ? "missing" : again.Car + " / lines " + SessionIndex.IbtLogLines);
             Ok("14. W15-F: thumbnail line without result text has no empty place", SessionIndex.ThumbLine("x", "", 8.0) == "pack: x thumbnail made (the frame at 8.0 s)", SessionIndex.ThumbLine("x", "", 8.0));
             Ok("14. W15-F: thumbnail line with result text", SessionIndex.ThumbLine("x", "P12 → P11", 8.0) == "pack: x thumbnail made (P12 → P11, the frame at 8.0 s)", SessionIndex.ThumbLine("x", "P12 → P11", 8.0));
             RaceInfo none = SessionIndex.Get("recovered-none");
@@ -558,6 +565,129 @@ namespace IRDash
             Ok("14. FREE UP SPACE still tells them apart (only his press protects a shared race)", SessionIndex.Get("k-peter").Kept && !SessionIndex.Get("k-auto").Kept);
         }
 
+        // ---------------- W32-C: the recorder keeps the result ----------------
+        static readonly DateTime Epoch0 = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        static string LogAt(double ms, string text) { return Epoch0.AddMilliseconds(ms).ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", Inv) + "  " + text; }
+        static string ClockAt(double ms) { return Epoch0.AddMilliseconds(ms).ToLocalTime().ToString("HH:mm:ss.fff", Inv); }
+        static string StampOf(double ms) { return (string)typeof(Recorder).GetMethod("Stamp", Any).Invoke(null, new object[] { ms }); }
+        // leftover pretend segments in vault\rec, named the way the recorder names them (rec-<UTC stamp>-<ms>.ts)
+        static void Leftovers(double t0, int n)
+        {
+            string rec = Path.Combine(Vlt, "rec"); try { if (Directory.Exists(rec)) Directory.Delete(rec, true); } catch { } Directory.CreateDirectory(rec);
+            for (int i = 0; i < n; i++) { double st = t0 + i * 12000.0; File.WriteAllText(Path.Combine(rec, "rec-" + StampOf(st) + "-000.ts"), "mock segment start=0.000000 " + new string('x', 980)); }
+        }
+        static Dictionary<string, object> SideOf(string dir, string id) { string f = Path.Combine(dir, id + ".json"); return File.Exists(f) ? Parse(File.ReadAllText(f)) : null; }
+        static int IntOf(Dictionary<string, object> d, string k) { return d != null && d.ContainsKey(k) && d[k] != null ? Convert.ToInt32(d[k]) : -1; }
+        static string StrOf(Dictionary<string, object> d, string k) { return d != null && d.ContainsKey(k) && d[k] != null ? Convert.ToString(d[k], Inv) : ""; }
+        static int CountOf(Dictionary<string, object> d, string k) { object[] a = d != null && d.ContainsKey(k) ? d[k] as object[] : null; return a == null ? -1 : a.Length; }
+
+        static void KeepsResult()
+        {
+            Console.WriteLine("-- 17. the recorder keeps the result (W32-C)");
+            Clean(); DiskFrom(500, 1000, true);
+            typeof(Recorder).GetField("freeOverride", Any).SetValue(null, (long)(900 * Gb));
+            double t0 = Math.Floor(Recorder.WallMs() / 1000.0) * 1000.0 - 3 * 3600000.0, ss = t0 - 2000;
+            string id = StampOf(ss) + "-road-america", later = StampOf(t0 + 400000) + "-road-america";
+            // the shape of irdash.log on 12-04: a qualifying before, the 20:26 race (P4 of 19 from P4), a race after it, a restart
+            string log = string.Join("\r\n", new string[] {
+                LogAt(t0 - 1200000, "recorder: session " + StampOf(t0 - 1200000) + "-road-america started (Toyota GR86, Road America, Lone Qualify)"),
+                LogAt(t0 - 1000000, "recorder: session " + StampOf(t0 - 1200000) + "-road-america ended (the session changed) - P20 of 20 from P20"),
+                LogAt(ss, "recorder: session " + id + " started (Toyota GR86, Road America, Race)"),
+                LogAt(ss + 1000, "recorder: started ffmpeg #4 (hevc_nvenc, screen output 0)"),
+                LogAt(ss + 60000, "recorder: lap 0 59.733 (from " + ClockAt(ss + 300) + ") not counted (reset or tow) - no clip (not a session best, not a personal best)"),
+                LogAt(ss + 100000, "recorder: incident +1 - cutting a clip around it (20 s before, 10 s after)"),
+                LogAt(ss + 104000, "recorder: incident +2 within 10 s of the last - it goes in the same clip"),
+                LogAt(ss + 146000, "recorder: lap 1 1:24.499 (from " + ClockAt(ss + 60500) + ") counted - a personal best, cutting its clip"),
+                LogAt(ss + 231000, "recorder: lap 2 1:25.125 (from " + ClockAt(ss + 145000) + ") counted - no clip (not a session best, not a personal best)"),
+                LogAt(ss + 317000, "recorder: lap 3 1:25.961 (from " + ClockAt(ss + 230100) + ") not counted (incident in the lap) - no clip (not a session best, not a personal best)"),
+                LogAt(ss + 320000, "recorder: session " + id + " ended (the sim closed) - P4 of 19 from P4"),
+                LogAt(ss + 400000, "recorder: lap 1 1:30.000 (from " + ClockAt(ss + 300000) + ") counted - no clip"),
+                LogAt(t0 + 400000, "recorder: session " + later + " started (Toyota GR86, Road America, Race)"),
+                LogAt(t0 + 900000, "recorder: session " + later + " ended (the sim closed) - P1 of 20 from P20"),
+                LogAt(t0 + 1000000, "irdash starting on port 8199") });
+
+            // a. the log lines alone (pure)
+            RecSess o = Recorder.FactsFromLog(log, t0, t0 + 36000);
+            int counted = 0, pbs = 0; if (o != null) foreach (RecLap l in o.Laps) { if (l.Counted) counted++; if (l.Why == "pb") pbs++; }
+            Ok("17a. the log names the session the leftovers were (" + id + "): car, track, type", o != null && o.Id == id && o.Car == "Toyota GR86" && o.Track == "Road America" && o.Type == "Race", o == null ? "none" : o.Id + " | " + o.Car + " | " + o.Track + " | " + o.Type);
+            Ok("17a. its result: P4 of 19 from P4", o != null && o.FinishPos == 4 && o.FieldSize == 19 && o.StartPos == 4, o == null ? "" : o.FinishPos + "/" + o.FieldSize + "/" + o.StartPos);
+            Ok("17a. its laps (0-3, two counted, lap 1 the PB, its wall start to the ms) and its two incidents; nothing after its end line", o != null && o.Laps.Count == 4 && counted == 2 && pbs == 1 && Math.Abs(o.Laps[1].Start - (ss + 60500)) < 1 && Math.Abs(o.Laps[1].Time - 84.499) < 0.0005 && o.Incidents.Count == 2 && o.Incidents[1][1] == 2, o == null ? "" : o.Laps.Count + " laps, " + counted + " counted, " + pbs + " pb, lap 1 start off by " + (o.Laps.Count > 1 ? (o.Laps[1].Start - (ss + 60500)).ToString("0.0", Inv) + " ms, " + o.Laps[1].Time.ToString("0.000", Inv) + " s" : "-") + ", " + o.Incidents.Count + " incidents");
+            Ok("17a. no started line near the leftovers: nothing is made up", Recorder.FactsFromLog(log, t0 + 3 * 3600000.0, t0 + 3 * 3600000.0 + 30000) == null);
+
+            // b. the restart: leftover segments + that log -> the recovered session carries the result (12-04: NO RESULT)
+            Recorder.RecoveryLogText = log;
+            Leftovers(t0, 3);
+            bool salvaged = (bool)RecCall("FinishLeftovers");
+            string rid = "recovered-" + StampOf(t0);
+            Dictionary<string, object> rs = SideOf(Sess, rid);
+            Ok("17b. the leftovers become one recovered session; its id keeps the segments' stamp (" + rid + ")", salvaged && rs != null && StrOf(rs, "id") == rid && rs.ContainsKey("recovered") && (bool)rs["recovered"], salvaged + " / " + (rs == null ? "no sidecar" : StrOf(rs, "id")));
+            Ok("17b. its sidecar has the result from the log: start 4, finish 4, field 19", IntOf(rs, "start") == 4 && IntOf(rs, "finish") == 4 && IntOf(rs, "field") == 19, IntOf(rs, "start") + "/" + IntOf(rs, "finish") + "/" + IntOf(rs, "field"));
+            Ok("17b. and the car, track, type, laps (1-3) and incidents", StrOf(rs, "car") == "Toyota GR86" && StrOf(rs, "track") == "Road America" && StrOf(rs, "sessionType") == "Race" && CountOf(rs, "laps") == 3 && CountOf(rs, "incidents") == 2, StrOf(rs, "car") + " " + CountOf(rs, "laps") + " laps " + CountOf(rs, "incidents") + " inc");
+            Reload();
+            RaceInfo rr = SessionIndex.Get(rid);
+            Ok("17b. RACES shows P4 of 19 from P4, a race (never NO RESULT)", rr != null && rr.IsRace && rr.Finish == 4 && rr.Field == 19 && rr.Start == 4, rr == null ? "missing" : rr.Finish + "/" + rr.Field);
+
+            // c. the begun sidecar (written while the session ran) wins over the log
+            double t1 = t0 + 3600000.0;
+            Leftovers(t1, 3);
+            RecSess open = new RecSess(); open.Id = StampOf(t1 - 1500) + "-road-atlanta"; open.StartMs = t1 - 1500; open.EndMs = t1 + 30000;
+            open.Car = "Mazda MX-5 Cup"; open.Track = "Road Atlanta"; open.Config = "Full Course"; open.Type = "Race"; open.StartPos = 7; open.FinishPos = 3; open.FieldSize = 12; open.UniqueId = 4242; open.SessionNum = 2;
+            RecLap ol = new RecLap(); ol.N = 1; ol.Start = t1 + 1000; ol.Time = 98.1; ol.Counted = true; ol.Resolved = true; open.Laps.Add(ol);
+            open.Incidents.Add(new double[] { t1 + 5000, 2 });
+            RecCall("SaveOpen", open);
+            string openFile = Path.Combine(Path.Combine(Vlt, "rec"), "open-" + open.Id + ".json");
+            Ok("17c. an open session's facts are on disk (rec\\open-<id>.json)", File.Exists(openFile));
+            DateTime before = File.GetLastWriteTimeUtc(openFile); Thread.Sleep(30); RecCall("SaveOpen", open);
+            Ok("17c. written again only when they change", File.GetLastWriteTimeUtc(openFile) == before);
+            salvaged = (bool)RecCall("FinishLeftovers");
+            string rid2 = "recovered-" + StampOf(t1);
+            Dictionary<string, object> rs2 = SideOf(Sess, rid2);
+            Ok("17c. the recovered session takes them: P3 of 12 from P7, MX-5 at Road Atlanta, its session identity, 1 lap, 1 incident", salvaged && IntOf(rs2, "finish") == 3 && IntOf(rs2, "field") == 12 && IntOf(rs2, "start") == 7 && StrOf(rs2, "car") == "Mazda MX-5 Cup" && StrOf(rs2, "config") == "Full Course" && IntOf(rs2, "uniqueId") == 4242 && CountOf(rs2, "laps") == 1 && CountOf(rs2, "incidents") == 1, rs2 == null ? "no sidecar" : IntOf(rs2, "finish") + "/" + IntOf(rs2, "field") + " " + StrOf(rs2, "car"));
+            Recorder.RecoveryLogText = null;
+            try { Directory.Delete(Path.Combine(Vlt, "rec"), true); } catch { }
+
+            // d. incidents within 10 s are one clip (12-04 20:36:30 and :31 made two 32 MB clips of the same 30 s)
+            List<RecInc> inc = (List<RecInc>)RecGet("incCuts");
+            double at = Math.Floor(Recorder.WallMs() / 1000.0) * 1000.0 - 600000 + 200;
+            RecSess m = new RecSess(); m.Id = "w32c-merge";
+            RecCall("QueueIncident", m, at, 1); RecCall("QueueIncident", m, at + 4000, 1); RecCall("QueueIncident", m, at + 9000, 2); RecCall("QueueIncident", m, at + 25000, 1);
+            List<RecInc> mine = inc.FindAll(delegate (RecInc x) { return x.Sess == "w32c-merge"; });
+            Ok("17d. four incidents (0, +4, +9, +25 s): two clips; the first holds three (4 points) and runs to 10 s after the third", mine.Count == 2 && mine[0].Points == 4 && Math.Abs(mine[0].E - (at + 19000)) < 1 && mine[1].Points == 1, mine.Count + " clips" + (mine.Count > 0 ? ", " + mine[0].Points + " points" : ""));
+            Ok("17d. the session still counts every incident", m.Incidents.Count == 4);
+            RecSess cap = new RecSess(); cap.Id = "w32c-cap";
+            for (int k = 0; k < 6; k++) RecCall("QueueIncident", cap, at + k * 9000.0, 1);
+            List<RecInc> capped = inc.FindAll(delegate (RecInc x) { return x.Sess == "w32c-cap"; });
+            Ok("17d. a chain every 9 s stops at a 60 s clip and starts the next", capped.Count == 2 && capped[0].E - capped[0].S <= 60000 && capped[0].Points == 4, capped.Count + " clips");
+            inc.RemoveAll(delegate (RecInc x) { return x.Sess == "w32c-merge" || x.Sess == "w32c-cap"; });
+
+            // e. one disk figure: the recorder's 50 GB is RACES' low space too
+            Ok("17e. one figure: Recorder.MinFreeGb = the library's = 50 GB", Recorder.MinFreeGb == 50 && Recorder.LibMinFreeGb == 50);
+            DiskFrom(49, 1000, true); bool low49 = Library.Storage().LowSpace;
+            DiskFrom(51, 1000, true); bool low51 = Library.Storage().LowSpace;
+            Ok("17e. 49 GB free of 1000 is low (15 % would have said 150); 51 GB is not", low49 && !low51);
+            DiskFrom(500, 1000, true);
+
+            // f. a race kept as segments for lack of disk: SEGMENTS · DISK on RACES until it is written
+            double t2 = Math.Floor(Recorder.WallMs() / 1000.0) * 1000.0 - 5 * 3600000.0;
+            RecSess held = PretendSession("w32c-disk", t2);
+            typeof(Recorder).GetField("freeOverride", Any).SetValue(null, (long)(40 * Gb));
+            RecCall("FinishSession", held, false);
+            Library.Store sh = Library.Storage();
+            Ok("17f. under 50 GB the race stays as segments and is counted (storage.segments 1)", held.DiskHeld && !File.Exists(Path.Combine(Sess, "w32c-disk.json")) && sh.Segments == 1 && Library.Json().Contains("\"segments\":1"), held.DiskHeld + " / " + sh.Segments);
+            typeof(Recorder).GetField("freeOverride", Any).SetValue(null, (long)(900 * Gb));
+            held.RetryAfterMs = 0; RecCall("FinishSession", held, false);
+            Ok("17f. with space back it is written and the chip goes", File.Exists(Path.Combine(Sess, "w32c-disk.json")) && !held.DiskHeld && Library.Storage().Segments == 0);
+
+            // g. the debrief's door to the recorder's own incident clip
+            string cd = ClipDirOf(); Directory.CreateDirectory(cd);
+            double ia = t2 + 100000; string iid = "inc-" + StampOf(ia);
+            File.WriteAllBytes(Path.Combine(cd, iid + ".mp4"), new byte[2048]);
+            File.WriteAllText(Path.Combine(cd, iid + ".json"), "{\"id\":\"" + iid + "\",\"kind\":\"incident\",\"points\":2,\"session\":\"w32c-disk\",\"atMs\":" + ia.ToString("0", Inv) + ",\"startMs\":" + (ia - 20000).ToString("0", Inv) + ",\"endMs\":" + (ia + 10000).ToString("0", Inv) + ",\"duration\":30}", new UTF8Encoding(false));
+            Ok("17g. a moment inside the recorder's clip finds it; another session's or a later moment does not", Recorder.IncidentClipFor("w32c-disk", ia + 3000) == iid && Recorder.IncidentClipFor("w32c-disk", ia + 40000) == "" && Recorder.IncidentClipFor("other", ia) == "", Recorder.IncidentClipFor("w32c-disk", ia + 3000));
+            try { File.Delete(Path.Combine(cd, iid + ".mp4")); File.Delete(Path.Combine(cd, iid + ".json")); } catch { }
+            typeof(Recorder).GetField("freeOverride", Any).SetValue(null, -1L);
+        }
+
         static void FreeUp()
         {
             Console.WriteLine("-- 4. free up space");
@@ -571,7 +701,7 @@ namespace IRDash
                 Fix(Sess, "s2", "Race", now - 8 * Day, 1200, (long)(3 * Gb), false);
                 Fix(Sess, "s3", "Race", now - 7 * Day, 1200, (long)(3 * Gb), false);
                 Fix(Sess, "s4", "Race", now - 6 * Day, 1200, (long)(3 * Gb), false);
-                Reload(); DiskFrom(10, 100, false);
+                Reload(); DiskFrom(45, 1000, false);      // W32-C: 5 GB short of the one 50 GB figure
             };
             setup();
             Library.ShareState = null;
@@ -582,17 +712,17 @@ namespace IRDash
             shared = delegate (string id) { return id == "a0" || id == "s1" || id == "s2" || id == "k0" ? "{\"kind\":\"shared\",\"privacy\":\"private\",\"url\":\"https://youtu.be/x\"}" : id == "s3" ? "{\"kind\":\"sharing\",\"pct\":41}" : "{\"kind\":\"none\"}"; };
             Library.ShareState = shared;
             j = D("racefree", "", out code);
-            Ok("4. oldest shared first, for good, until 15 % free: the auto-kept a0 and s1 go (\"Freed 6 GB: 2 shared races\"), s2 stays", code == 200 && j.Contains("Freed 6 GB: 2 shared races") && Gone("a0") && Gone("s1") && In(Sess, "s2"), j);
+            Ok("4. oldest shared first, for good, until 50 GB is free (the recorder's figure): the auto-kept a0 and s1 go (\"Freed 6 GB: 2 shared races\"), s2 stays", code == 200 && j.Contains("Freed 6 GB: 2 shared races") && Gone("a0") && Gone("s1") && In(Sess, "s2"), j);
             Ok("4. not via the trash, and the Videos\\Paddock link went too", Library.TrashList().Count == 0 && !File.Exists(lk));
             Ok("4. a shared race Peter kept by a press, a sharing one and an unshared one stay", In(Saved, "k0") && In(Sess, "s3") && In(Sess, "s4"));
 
             setup();
             Library.ShareState = delegate (string id) { return id == "s1" || id == "s2" || id == "s3" ? "{\"kind\":\"shared\"}" : "{\"kind\":\"none\"}"; };
             Library.FreeResult fr = Library.FreeUpSpace();
-            Ok("4. three shared: oldest first, it stops at 15 % free (s1, s2 gone; s3 stays)", fr.Count == 2 && Gone("s1") && Gone("s2") && In(Sess, "s3"), fr.Say);
-            setup(); DiskFrom(20, 100, false);
+            Ok("4. three shared: oldest first, it stops at 50 GB free (s1, s2 gone; s3 stays)", fr.Count == 2 && Gone("s1") && Gone("s2") && In(Sess, "s3"), fr.Say);
+            setup(); DiskFrom(60, 1000, false);
             fr = Library.FreeUpSpace();
-            Ok("4. already 20 % free: nothing deleted", fr.Count == 0 && In(Sess, "s1"), fr.Say);
+            Ok("4. already 60 GB free: nothing deleted", fr.Count == 0 && In(Sess, "s1"), fr.Say);
             Library.ShareState = null;
             DiskFrom(500, 1000, true);
         }
@@ -605,16 +735,16 @@ namespace IRDash
             Fix(Saved, "b", "Race", now - 2 * Day, 1200, (long)(4 * Gb), true);
             Fix(Sess, "c", "Practice", now - 1 * Day, 1200, (long)(1 * Gb), false);
             TrashFix("t", "Practice", now - Day, (long)(0.5 * Gb));
-            Reload(); DiskFrom(30, 100, true);
+            Reload(); DiskFrom(60, 200, true);
             Library.Store st = Library.Storage();
             Ok("5. used = the listed sessions (7 GB)", st.Used == (long)(7 * Gb), (st.Used / Gb) + "");
-            Ok("5. free and the volume from the disk (30 / 100 GB)", st.Free == (long)(30 * Gb) && st.Total == (long)(100 * Gb));
+            Ok("5. free and the volume from the disk (60 / 200 GB)", st.Free == (long)(60 * Gb) && st.Total == (long)(200 * Gb));
             Ok("5. trash = 0.5 GB", st.Trash == (long)(0.5 * Gb));
-            Ok("5. moreRaces = free / the average race (30 / 3 = 10)", st.MoreRaces == 10, st.MoreRaces + "");
-            Ok("5. 30 % free is not low", !st.LowSpace);
+            Ok("5. moreRaces = free / the average race (60 / 3 = 20)", st.MoreRaces == 20, st.MoreRaces + "");
+            Ok("5. W32-C: 60 GB free is not low (the one figure is 50 GB, not 15 % of the volume)", !st.LowSpace);
             DiskFrom(14, 100, true); st = Library.Storage();
-            Ok("5. 14 % free is low; moreRaces 4", st.LowSpace && st.MoreRaces == 4, st.MoreRaces + "");
-            Ok("5. /api/library storage: usedGb 7, freeGb 14, trashGb 1 (0.5 rounds up), moreRaces 4, lowSpace true (+ W1-4: freeUp when low)", Library.Json().StartsWith("{\"storage\":{\"usedGb\":7,\"freeGb\":14,\"trashGb\":1,\"moreRaces\":4,\"lowSpace\":true,\"freeUp\":{"), Library.Json().Substring(0, 120));
+            Ok("5. 14 GB free is low; moreRaces 4", st.LowSpace && st.MoreRaces == 4, st.MoreRaces + "");
+            Ok("5. /api/library storage: usedGb 7, freeGb 14, trashGb 1 (0.5 rounds up), moreRaces 4, lowSpace true (+ W1-4: freeUp when low)", Library.Json().StartsWith("{\"storage\":{\"usedGb\":7,\"freeGb\":14,\"trashGb\":1,\"moreRaces\":4,\"lowSpace\":true,\"segments\":0,\"freeUp\":{"), Library.Json().Substring(0, 140));
             Clean(); DiskFrom(12, 100, true); st = Library.Storage();
             Ok("5. no race yet: the average is 1.2 GB (12 / 1.2 = 10)", st.MoreRaces == 10, st.MoreRaces + "");
             DiskFrom(500, 1000, true);
@@ -1144,13 +1274,13 @@ namespace IRDash
 
                 Ok("9.17 raceshare and ytsignin wait for the session to end; the two settings do not", Gate.IsGuardedDo("raceshare", "x") && Gate.IsGuardedDo("ytsignin", "") && !Gate.IsGuardedDo("ytprivacy", "public") && !Gate.IsGuardedDo("yttemplate", "3"));
 
-                // FREE UP SPACE says what it would delete: 100 GB free of 1000 (under 15 %), two old shared races of 5 GB, one kept
+                // FREE UP SPACE says what it would delete: 40 GB free (under the 50 GB figure, W32-C), two old shared races of 5 GB, one kept
                 Clean();
                 Fix(Sess, "s1", "Race", now - 9 * Day, 1200, (long)(5 * Gb), false);
                 Fix(Sess, "s2", "Race", now - 8 * Day, 1200, (long)(5 * Gb), false);
                 Fix(Saved, "s3", "Race", now - 7 * Day, 1200, (long)(5 * Gb), true); PeterKeeps(Saved, "s3");
                 Reload();
-                DiskFrom(100, 1000, true);
+                DiskFrom(40, 1000, true);
                 Library.ShareState = delegate (string id) { return "{\"kind\":\"shared\"}"; };
                 Dictionary<string, object> fs = Parse(Library.Json())["storage"] as Dictionary<string, object>;
                 Dictionary<string, object> fu = fs == null ? null : fs["freeUp"] as Dictionary<string, object>;

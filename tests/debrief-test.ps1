@@ -29,7 +29,9 @@ $cores = [Environment]::ProcessorCount
 if ($cores -gt 2) { $mask = [int64]0; for ($i = 0; $i -lt 2; $i++) { $mask = $mask -bor ([int64]1 -shl ($cores - 1 - $i)) }; $me.ProcessorAffinity = [IntPtr]$mask }
 
 $raceId = 'f20261011-220050-2'                                                # a real race log in vault\field (Peter, 20 cars, 6 laps)
-$realField = Join-Path $root "vault\field\$raceId.json"
+# the real race log and ffmpeg live in the main checkout's vault (not in git): a worktree reads them from there, read-only
+$dataRoot = if (Test-Path (Join-Path $root 'vault\field')) { $root } else { $script:LiveRoot }
+$realField = Join-Path $dataRoot "vault\field\$raceId.json"
 $pracName = 'bmwz4gt3_roadatlanta full 2026-10-11 21-48-35.ibt'                # a real practice session with no race log
 $www = Join-Path $root 'dash\www\v2'
 $shots = Join-Path $PSScriptRoot 'shots'; New-Item -ItemType Directory -Force $shots | Out-Null
@@ -119,7 +121,13 @@ try {
   $asm.GetType('IRDash.Log').GetField('FilePath').SetValue($null, [string]$script:dbLog)     # W16-D: the cut summary line is read back below
   $asm.GetType('IRDash.RaceField').GetMethod('Init').Invoke($null, [object[]]@([string]$root)) | Out-Null
   $asm.GetType('IRDash.Vault').GetField('Root').SetValue($null, [string]$vf)     # the engine reads only the scratch vault
-  $asm.GetType('IRDash.Corners').GetField('DataRoot', $bf).SetValue($null, [string]$root)   # D-02: the project's corner data (Corners.LoadCorners caches per track)
+  $cornerRoot = $root
+  if ($dataRoot -ne $root) {
+    # a worktree has no data\ (not in git): a scratch copy of the main checkout's corner data (the engine may write data\corners\auto)
+    $cornerRoot = Join-Path $work 'corner-data'; New-Item -ItemType Directory -Force (Join-Path $cornerRoot 'data') | Out-Null
+    Copy-Item -Recurse (Join-Path $dataRoot 'data\corners') (Join-Path $cornerRoot 'data\corners')
+  }
+  $asm.GetType('IRDash.Corners').GetField('DataRoot', $bf).SetValue($null, [string]$cornerRoot)   # D-02: the project's corner data (Corners.LoadCorners caches per track)
   $asm.GetType('IRDash.TrackMaps').GetField('TelemetryDir').SetValue($null, [string](Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'iRacing\telemetry'))
   $db = $asm.GetType('IRDash.Debrief').GetMethod('Route', $bf)
   $script:sdkFake = $asm.GetType('IRDash.Sdk').GetMethod('FakeSet', $bf)
@@ -257,7 +265,7 @@ try {
   # pair cut from the recorder's own clips. A scratch vault holds two recorder-style clips tied to laps 7 (the PB)
   # and 8 (his lap) of the Corvette Road Atlanta session; Recorder.ClipFor finds each lap's clip and the engine cuts
   # the corner pair with ffmpeg -c copy on a BelowNormal thread. All offline (no deploy, no window).
-  $ffmpeg = Join-Path $root 'vault\bin\ffmpeg.exe'; $ffprobe = Join-Path $root 'vault\bin\ffprobe.exe'
+  $ffmpeg = Join-Path $dataRoot 'vault\bin\ffmpeg.exe'; $ffprobe = Join-Path $dataRoot 'vault\bin\ffprobe.exe'
   $pbName = 'chevyvettez06rgt3_roadatlanta full 2026-10-10 00-13-18.ibt'
   $tel = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'iRacing\telemetry'
   Check 'ffmpeg and ffprobe are here, and the real PB telemetry file' ((Test-Path $ffmpeg) -and (Test-Path $ffprobe) -and (Test-Path -LiteralPath (Join-Path $tel $pbName)))
@@ -284,7 +292,13 @@ try {
   MkClip 'rec-20261010-001500-l7' 7 79.549
   MkClip 'rec-20261010-001500-l8' 8 79.878
   # point the engine at this vault, the real telemetry folder and the project's corner data
-  $asm.GetType('IRDash.Program').GetField('Dir', $bf).SetValue($null, [string](Join-Path $root 'dash'))
+  $engineRoot = $root
+  if ($dataRoot -ne $root) {
+    # a worktree has no vault\bin: the engine's ffmpeg (Recorder.FfmpegExe = <root>\vault\bin) is a hard link in a scratch root
+    $engineRoot = Join-Path $work 'root'; New-Item -ItemType Directory -Force (Join-Path $engineRoot 'dash'), (Join-Path $engineRoot 'vault\bin') | Out-Null
+    foreach ($x in 'ffmpeg.exe', 'ffprobe.exe') { New-Item -ItemType HardLink -Path (Join-Path $engineRoot "vault\bin\$x") -Target (Join-Path $dataRoot "vault\bin\$x") | Out-Null }
+  }
+  $asm.GetType('IRDash.Program').GetField('Dir', $bf).SetValue($null, [string](Join-Path $engineRoot 'dash'))
   $asm.GetType('IRDash.TrackMaps').GetField('TelemetryDir').SetValue($null, [string]$tel)
   $asm.GetType('IRDash.Vault').GetField('Root').SetValue($null, [string]$dvVault)
   $asm.GetType('IRDash.Vault').GetMethod('Load', $bf).Invoke($null, @()) | Out-Null
@@ -429,6 +443,20 @@ try {
     $f = Join-Path $dvClips ($x.videoId + '.mp4')
     Check "incident lap $($x.lap) $($x.corner): the clip is cut and playable ($([math]::Round((Dur $f),1)) s)" ((Test-Path $f) -and ((Dur $f) -gt 0.5))
   }
+  # W32-C: when the recorder already cut this moment (vault\clips\inc-<stamp>, 20 s before to 10 s after), the debrief plays that
+  # clip and cuts no copy of its own (12-04: five more clips of the same moments an hour later, ~300 MB)
+  $incWall = [double]$m7.startMs + $incA * 1000.0
+  $incId = 'inc-' + (New-Object DateTime 1970, 1, 1, 0, 0, 0, ([DateTimeKind]::Utc)).AddMilliseconds($incWall).ToString('yyyyMMdd-HHmmss')
+  Copy-Item $script:srcMp4 (Join-Path $dvClips "$incId.mp4") -Force
+  $ij = [ordered]@{ id = $incId; kind = 'incident'; points = 2; session = $recId; atMs = [long]$incWall; startMs = [long]($incWall - 20000); endMs = [long]($incWall + 10000); duration = 30.0; rotation = 0; audio = 'none'; created = 0 }
+  [IO.File]::WriteAllText((Join-Path $dvClips "$incId.json"), ($ij | ConvertTo-Json -Compress), (New-Object Text.UTF8Encoding($false)))
+  $ownCut = Join-Path $dvClips ('debrief-inc-' + $recId + '-0.mp4')
+  Remove-Item $ownCut -Force -ErrorAction SilentlyContinue
+  $ri3 = DbLap $pbName '8'; $inc3 = @($ri3.obj.incidents)
+  Check "W32-C: the incident the recorder already cut plays its clip ($($inc3[0].videoId), $($inc3[0].status)), not a new cut" ($inc3.Count -eq 4 -and $inc3[0].videoId -eq $incId -and $inc3[0].status -eq 'ready')
+  Start-Sleep -Seconds 2
+  Check 'W32-C: no second copy of that moment is cut' (-not (Test-Path $ownCut))
+  Remove-Item (Join-Path $dvClips "$incId.*") -Force -ErrorAction SilentlyContinue
 
   # =====================================================================================================
   # (13, the one-press bar on the debrief-v4 screen, went with D2: that screen lived on the old HOME, v2\index.html + debrief-v4.js, both deleted)

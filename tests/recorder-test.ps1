@@ -955,11 +955,17 @@ if (Test-Path $seed) {
   $null = J '/vault/test/rec?cmd=free&bytes=-1'
   Remove-Item (Join-Path $recDir ("rec-$stamp-500.ts")) -Force -ErrorAction SilentlyContinue
   Copy-Item $seed (Join-Path $recDir ("rec-$stamp-500.ts")) -Force
+  # W32-C: what the session wrote while it ran (rec\open-<id>.json, the begun sidecar) comes back with the leftovers: its result
+  $segMs = [double](([DateTime]::ParseExact($stamp, 'yyyyMMdd-HHmmss', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]'AssumeUniversal,AdjustToUniversal') - (New-Object DateTime 1970, 1, 1, 0, 0, 0, ([DateTimeKind]::Utc))).TotalMilliseconds) + 500
+  $openId = 'w32c-open-race'
+  [IO.File]::WriteAllText((Join-Path $recDir "open-$openId.json"), ('{"id":"' + $openId + '","startMs":' + [long]($segMs - 2000) + ',"endMs":' + [long]($segMs + 60000) + ',"uniqueId":null,"sessionNum":null,"track":"Road America","config":"","car":"Toyota GR86","sessionType":"Race","start":4,"finish":4,"field":19,"laps":[],"incidents":[]}'), (New-Object Text.UTF8Encoding($false)))
   $null = J '/vault/test/rec?cmd=reload'
   $rs = J '/vault/test/rec?cmd=start'
   $rec = @($rs.sessions | Where-Object { $_.recovered -eq $true })
   Check 'the leftover segment becomes one recovered session' ($rec.Count -eq 1 -and $rec[0].laps -eq 0)
   Check 'its sidecar says recovered:true with no laps' ((Get-Content (Join-Path $sessDir ($rec[0].id + '.json')) -Raw | ConvertFrom-Json).recovered -eq $true)
+  $rj = Get-Content (Join-Path $sessDir ($rec[0].id + '.json')) -Raw | ConvertFrom-Json
+  Check "W32-C: the recovered session keeps the result its begun sidecar held (P$($rj.finish) of $($rj.field) from P$($rj.start), $($rj.car))" ($rj.finish -eq 4 -and $rj.field -eq 19 -and $rj.start -eq 4 -and $rj.car -eq 'Toyota GR86' -and $rec[0].id -like 'recovered-*')
   Check 'the leftover .ts is gone' (@(Get-ChildItem $recDir -Filter *.ts -ErrorAction SilentlyContinue).Count -eq 0)
 } else { Note 'no source segment available for the salvage test' }
 }

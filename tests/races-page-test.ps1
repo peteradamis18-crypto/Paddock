@@ -289,6 +289,13 @@ $run = @'
   ok('6. nothing shared to free: DISK FULL · 6 GB FREE · NONE TO FREE, no key', !$('disk').querySelector('.btn') && txt($('disk')) === 'DISK FULL 6 GB FREE NONE TO FREE', txt($('disk')));
   window.__fx.storage = { usedGb: 412, freeGb: 280, trashGb: 14, moreRaces: 38, lowSpace: false }; await Races.load();
   ok('6. space again: the disk line goes', !vis($('disk')));
+  // W32-C: a race the recorder kept as segments for lack of disk (storage.segments) is one amber chip in the disk row
+  window.__fx.storage = { usedGb: 900, freeGb: 42, trashGb: 0, moreRaces: 30, lowSpace: true, segments: 1, freeUp: { count: 0, gb: 0 } }; await Races.load();
+  ok('6. W32-C: kept as segments: DISK FULL 42 GB FREE NONE TO FREE and the amber chip SEGMENTS · DISK', txt($('disk')) === 'DISK FULL 42 GB FREE NONE TO FREE SEGMENTS · DISK' && !!$('disk').querySelector('.seg.c-wait'), txt($('disk')));
+  window.__fx.storage = { usedGb: 412, freeGb: 280, trashGb: 14, moreRaces: 38, lowSpace: false, segments: 1 }; await Races.load();
+  ok('6. W32-C: space back, the race not joined yet: the chip alone', vis($('disk')) && txt($('disk')) === 'SEGMENTS · DISK', txt($('disk')));
+  window.__fx.storage = { usedGb: 412, freeGb: 280, trashGb: 14, moreRaces: 38, lowSpace: false, segments: 0 }; await Races.load();
+  ok('6. W32-C: joined: the disk line goes', !vis($('disk')));
 
   // 7. offline, driving, sign-in
   const n7 = cards().length;

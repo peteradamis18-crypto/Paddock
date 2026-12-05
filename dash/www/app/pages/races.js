@@ -272,12 +272,15 @@ const Races = {
       $('barDelete').textContent = 'Delete ' + n; $('barDelete').disabled = n === 0;
     }
     const st = (this.data || {}).storage, d = $('disk');
+    // W32-C: a race the recorder kept as segments for lack of disk (storage.segments) is one amber chip, low space or not
+    const seg = st && st.segments > 0 ? '<span class="' + chipCls('ask') + ' seg">Segments' + DOT + 'Disk</span>' : '';
     if (st && st.lowSpace) {
       const fu = st.freeUp || { count: 0, gb: 0 };
       d.innerHTML = '<span class="full">Disk full</span><span class="left">' + (st.freeGb | 0) + ' GB free</span>' +
-        (fu.count > 0 ? '<button type="button" class="btn gold" data-act="free">Free up ' + Math.max(1, Math.round(fu.gb)) + ' GB</button>' : '<span class="left">None to free</span>');
+        (fu.count > 0 ? '<button type="button" class="btn gold" data-act="free">Free up ' + Math.max(1, Math.round(fu.gb)) + ' GB</button>' : '<span class="left">None to free</span>') + seg;
       d.hidden = false;
-    } else { d.hidden = true; d.innerHTML = ''; }
+    } else if (seg) { d.innerHTML = seg; d.hidden = false; }
+    else { d.hidden = true; d.innerHTML = ''; }
   },
 
   drawGrid() {
