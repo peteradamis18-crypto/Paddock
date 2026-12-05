@@ -888,6 +888,8 @@ namespace IRDash
             // moves (every library change bumps it), at the latest every 30 s (the free space); it was every 10 s, about 20 ms a make
             StateBuilder.AddDeck("races", 30000, StateBuilder.RacesStamp, Library.DeckJson);
             StateBuilder.AddDeck("sound", 2000, delegate () { return Sound.Json(false); });
+            // W30-C part 1: what he has asked his crew for (TIRES, FAST REPAIR, fuel) and pit road, for the pit keys; null out of the car
+            StateBuilder.AddDeck("pit", 1000, StateBuilder.PitPart);
             // W5-1: the RIG page reads the AC from the push too (2 s, as the deck; 10 s in the car), and its two switches
             StateBuilder.Add("ac", 2000, 10000, delegate () { return AcAuto.Json(false); });
             StateBuilder.Add("settings", 1000, 5000, RigPage.Json);

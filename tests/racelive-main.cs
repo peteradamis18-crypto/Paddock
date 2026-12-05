@@ -69,12 +69,14 @@ namespace IRDash
             public void D(string n, double v) { Add(n, 5, 1, BitConverter.GetBytes(v)); }
             public void I(string n, int v) { Add(n, 2, 1, BitConverter.GetBytes(v)); }
             public void B(string n, bool v) { Add(n, 1, 1, new[] { (byte)(v ? 1 : 0) }); }
+            public void U(string n, int v) { Add(n, 3, 1, BitConverter.GetBytes(v)); }      // irsdk_bitField (PitSvFlags)
             public void AF(string n, double[] v) { byte[] b = new byte[256]; for (int i = 0; i < 64; i++) Array.Copy(BitConverter.GetBytes((float)v[i]), 0, b, i * 4, 4); Add(n, 4, 64, b); }
             public void AI(string n, int[] v) { byte[] b = new byte[256]; for (int i = 0; i < 64; i++) Array.Copy(BitConverter.GetBytes(v[i]), 0, b, i * 4, 4); Add(n, 2, 64, b); }
             public void AB(string n, bool[] v) { byte[] b = new byte[64]; for (int i = 0; i < 64; i++) b[i] = (byte)(v[i] ? 1 : 0); Add(n, 1, 64, b); }
             public Frame Done() { data.AddRange(new byte[8]); F.Data = data.ToArray(); return F; }
         }
 
+        static int pitSv = -1, pitMe = -1;      // W30-C part 1: PitSvFlags (-1 = no channel) and his OnPitRoad (-1 = from the log)
         static int me, raceSess = 2; static double greenT, flagT, est = 91.2545; static string yaml;
         static readonly Dictionary<int, double> bestOv = new Dictionary<int, double>(), lastOv = new Dictionary<int, double>();
         static double[][] ibtCh; static double[] ibtT;
@@ -132,7 +134,8 @@ namespace IRDash
             if (!double.IsNaN(cur)) b.D("LapCurrentLapTime", cur);
             double sd = Ibt(1, t), sok = Ibt(2, t);
             b.D("LapDeltaToSessionBestLap", double.IsNaN(sd) ? -0.1234 : sd); b.B("LapDeltaToSessionBestLap_OK", double.IsNaN(sok) ? true : sok != 0);
-            b.D("LapLastLapTime", last[me]); b.D("LapBestLapTime", best[me]); b.B("OnPitRoad", pit[me]); b.I("SessionFlags", 0x10000000);
+            b.D("LapLastLapTime", last[me]); b.D("LapBestLapTime", best[me]); b.B("OnPitRoad", pitMe >= 0 ? pitMe != 0 : pit[me]); b.I("SessionFlags", 0x10000000);
+            if (pitSv >= 0) b.U("PitSvFlags", pitSv);      // W30-C part 1: the log has no pit service flags; section 9 sets them
             b.D("SessionTimeRemain", Math.Max(0, 1200 - t)); b.I("SessionLapsRemainEx", 32767); b.D("FuelLevel", 30); b.I("PlayerCarMyIncidentCount", 2);
             return b.Done();
         }
@@ -685,6 +688,32 @@ namespace IRDash
                     Dictionary<string, object> r1 = W8(2003.5, sn, 0.97, 2, true, 20, 0), r2 = W8(2004, sn, 0.03, 2, true, 20, 0), r3 = W8(2004.5, sn, 0.08, 3, false, 40, 0);
                     Ok(nm + ": a lap begun on pit road (an out-lap) is not a flying lap: no lapOk (" + K8(r2, "lapOk") + " " + K8(r3, "lapOk") + ")", K8(r2, "lapOk") == "absent" && K8(r3, "lapOk") == "absent", "");
                 }
+            }
+
+            Console.WriteLine("Section 9. card W30-C part 1: the deck's pit part (PitSvFlags and OnPitRoad on the 14 Nov frames)");
+            {
+                // the field log has no PitSvFlags and he never pitted that night: the flags and his pit road are set on the replayed frames
+                raceSess = 2; double tp = greenT + 300;
+                Func<int, int, string> DP = delegate (int sv, int road) { pitSv = sv; pitMe = road; try { return RaceLive.DeckPit(Make(tp, true, double.NaN, null), true); } finally { pitSv = -1; pitMe = -1; } };
+                string none = DP(0, -1);
+                Ok("on track, nothing asked: all four false (" + none + ")", none == "{\"tires\":false,\"fr\":false,\"fuel\":false,\"onRoad\":false}", "");
+                bool each = true; string eachWhy = "";
+                foreach (int bit in new[] { 0x01, 0x02, 0x04, 0x08 }) { string o = DP(bit, -1); if (o != "{\"tires\":true,\"fr\":false,\"fuel\":false,\"onRoad\":false}") { each = false; eachWhy += bit + ": " + o + " "; } }
+                Ok("any one tire bit (LF 0x01, RF 0x02, LR 0x04, RR 0x08) is tires true, nothing else", each, eachWhy);
+                string fu = DP(0x10, -1), fr = DP(0x40, -1), wt = DP(0x20, -1), all = DP(0x7F, 1);
+                Ok("fuel fill 0x10 is fuel only (" + fu + ")", fu == "{\"tires\":false,\"fr\":false,\"fuel\":true,\"onRoad\":false}", "");
+                Ok("fast repair 0x40 is fr only (" + fr + ")", fr == "{\"tires\":false,\"fr\":true,\"fuel\":false,\"onRoad\":false}", "");
+                Ok("the windshield tearoff 0x20 alone lights nothing (" + wt + ")", wt == "{\"tires\":false,\"fr\":false,\"fuel\":false,\"onRoad\":false}", "");
+                Ok("everything asked, on pit road: all four true (" + all + ")", all == "{\"tires\":true,\"fr\":true,\"fuel\":true,\"onRoad\":true}", "");
+                string noCh = DP(-1, 1);
+                Ok("a frame without PitSvFlags: nothing asked, onRoad from OnPitRoad (" + noCh + ")", noCh == "{\"tires\":false,\"fr\":false,\"fuel\":false,\"onRoad\":true}", "");
+                pitSv = 0x4F; Frame fo = Make(tp, true, double.NaN, null); pitSv = -1;
+                string outCar = RaceLive.DeckPit(fo, false), nullF = RaceLive.DeckPit(null, true);
+                Frame fd = new Frame(); string disc = RaceLive.DeckPit(fd, true);
+                Ok("not in the car (not driving), no frame, the sim not connected: null (" + outCar + " " + nullF + " " + disc + ")", outCar == "null" && nullF == "null" && disc == "null", "");
+                FB rb = new FB(yaml); rb.B("IsReplayPlaying", true); rb.U("PitSvFlags", 0x4F); rb.B("OnPitRoad", true); rb.B("IsOnTrack", true);
+                string rep = RaceLive.DeckPit(rb.Done(), true);
+                Ok("an in-sim replay is not the car: null (" + rep + ")", rep == "null", "");
             }
 
             Console.WriteLine("  " + pass + " passed, " + fail + " failed");

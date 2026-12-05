@@ -259,8 +259,9 @@ namespace IRDash
             Reply ds = Get("/deck/summary");
             Dictionary<string, object> dso = ds == null ? null : Obj(ds.Body);
             List<string> dmiss = new List<string>();
-            foreach (string k in new[] { "seq", "showcase", "overlays", "guest", "mydrive", "doctor", "replay", "races", "sound", "ac" }) if (dso == null || !dso.ContainsKey(k)) dmiss.Add(k);
-            Ok("/deck/summary has showcase, overlays, guest, mydrive, doctor, replay, races, sound, ac (" + (ds == null ? 0 : ds.Body.Length) + " bytes)", dmiss.Count == 0, string.Join(",", dmiss.ToArray()));
+            foreach (string k in new[] { "seq", "showcase", "overlays", "guest", "mydrive", "doctor", "replay", "races", "sound", "ac", "pit" }) if (dso == null || !dso.ContainsKey(k)) dmiss.Add(k);
+            Ok("/deck/summary has showcase, overlays, guest, mydrive, doctor, replay, races, sound, ac, pit (" + (ds == null ? 0 : ds.Body.Length) + " bytes)", dmiss.Count == 0, string.Join(",", dmiss.ToArray()));
+            Ok("W30-C: out of the car (no sim here) the pit part is null", dso != null && dso.ContainsKey("pit") && dso["pit"] == null, dso == null || !dso.ContainsKey("pit") ? "missing" : J.Serialize(dso["pit"]));
             Ok("/deck/summary is readable by the add-on (Access-Control-Allow-Origin: *)", ds != null && ds.H.ContainsKey("Access-Control-Allow-Origin"), "");
             // W21-A: the summary after "now" is kept: 12 asks (the add-on's minute) build it at most once per change, and a kept answer is quick
             {
@@ -296,6 +297,44 @@ namespace IRDash
                 int madeA = made; rk = "b"; string d4 = StateBuilder.DeckJson(null); StateBuilder.DeckJson(null);
                 Ok("the races part is made once while its key stands (" + madeA + "), again when it moves (" + made + "), and the summary shows it", madeA == 1 && made == 2 && d4.Contains("\"races\":{\"races\":[],\"n\":2}"), d4.Length > 200 ? "" : d4);
                 Ok("the races stamp moves with the races list and with a review", StateBuilder.RacesStamp() != null && ((Func<bool>)delegate { string ra = StateBuilder.RacesStamp(); StateBuilder.BumpLists(false, false, true, false); string rb = StateBuilder.RacesStamp(); StateBuilder.BumpReview(); return ra != rb && rb != StateBuilder.RacesStamp(); })(), "");
+            }
+            // W30-C part 1: the pit part in the car (irdash's own registration, StateBuilder.PitPart, over a test frame): the four bools from
+            // PitSvFlags and OnPitRoad, made at most once a second and only when the summary is asked
+            {
+                int reads = 0, psv = 0x01 | 0x10; bool road = false;
+                StateBuilder.PitFrame = delegate ()
+                {
+                    reads++;
+                    Frame f = new Frame(); f.Connected = true; f.Data = new byte[24]; f.Vars = new Dictionary<string, VarDef>();
+                    VarDef a1 = new VarDef(); a1.Name = "PitSvFlags"; a1.Type = 3; a1.Count = 1; a1.Offset = 0; f.Vars[a1.Name] = a1;
+                    VarDef a2 = new VarDef(); a2.Name = "OnPitRoad"; a2.Type = 1; a2.Count = 1; a2.Offset = 8; f.Vars[a2.Name] = a2;
+                    Array.Copy(BitConverter.GetBytes(psv), 0, f.Data, 0, 4); f.Data[8] = (byte)(road ? 1 : 0);
+                    return f;
+                };
+                StateBuilder.DrivingProbe = delegate () { return true; };
+                try
+                {
+                    Thread.Sleep(1100);      // the out-of-car make above is a second old: the next ask makes it again
+                    Dictionary<string, object> pa = Obj(StateBuilder.DeckJson(null)), pp = pa == null ? null : pa["pit"] as Dictionary<string, object>;
+                    Ok("in the car: pit has tires, fr, fuel, onRoad (LF tire + fuel asked, off pit road: true, false, true, false) " + J.Serialize(pp),
+                        pp != null && pp.Count == 4 && true.Equals(pp["tires"]) && false.Equals(pp["fr"]) && true.Equals(pp["fuel"]) && false.Equals(pp["onRoad"]), "");
+                    // the 1 s cadence: 25 asks over 2.5 s (the add-on asks every 5 s; quicker here) make it at most 3 times
+                    int r0 = reads; psv = 0x40; road = true;
+                    Stopwatch cw = Stopwatch.StartNew(); string seen = null; long seenAt = -1;
+                    for (int i = 0; i < 25; i++)
+                    {
+                        string dj = StateBuilder.DeckJson(null);
+                        if (seen == null && dj.Contains("\"pit\":{\"tires\":false,\"fr\":true,\"fuel\":false,\"onRoad\":true}")) { seen = dj; seenAt = cw.ElapsedMilliseconds; }
+                        Thread.Sleep(100);
+                    }
+                    int made = reads - r0;
+                    Info("pit part: " + made + " makes in 25 asks over " + cw.ElapsedMilliseconds + " ms; the change (fast repair, pit road) showed after " + seenAt + " ms");
+                    Ok("the pit part is made at most once a second while the summary is asked (" + made + " makes in 2.5 s)", made >= 2 && made <= 3, "");
+                    Ok("a change (fast repair asked, on pit road) is in the summary at the next make, within 1.3 s (1 s + one ask)", seen != null && seenAt <= 1300, "at " + seenAt);
+                    int r1 = reads; Thread.Sleep(2200);
+                    Ok("not asked, not made (" + (reads - r1) + " makes in 2.2 s without an ask)", reads == r1, "");
+                }
+                finally { StateBuilder.PitFrame = null; StateBuilder.DrivingProbe = null; }
             }
 
             Console.WriteLine("Section 6b. W21-A: the state builder's 250 ms parts each cost under 1 ms a make");

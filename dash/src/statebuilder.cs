@@ -295,7 +295,7 @@ namespace IRDash
         // the summary's name -> the part: the shared parts the deck reads, then its own (W4-8: the old ANALYSIS feed is gone;
         // the page's "workbench" part, the deck's last command for the page, is in /state, not here)
         static readonly string[][] DeckParts = { new[] { "overlays", "overlays" }, new[] { "guest", "guest" }, new[] { "mydrive", "mydrive" }, new[] { "doctor", "doctor" },
-            new[] { "replay", "replay" }, new[] { "races", "races" }, new[] { "sound", "sound" }, new[] { "ac", "ac" } };
+            new[] { "replay", "replay" }, new[] { "races", "races" }, new[] { "sound", "sound" }, new[] { "ac", "ac" }, new[] { "pit", "pit" } };
 
         // ---- the lists an open page shows (Sessions, Vault, My Races, Performance): a number that rises when the list may have changed ----
         static long lSessions, lVault, lRaces, lPerf, lReview, lastBackstop;
@@ -442,6 +442,10 @@ namespace IRDash
             return n;
         }
         public static string RacePart() { return RacePart(Sdk.Latest, Sdk.Session, Driving()); }
+        // W30-C part 1: the deck's pit part (racelive.cs DeckPit), a deck part (made only while /deck/summary is asked, at most every 1 s).
+        // PitFrame: the tests' frame (null = the SDK reader's latest).
+        public static Func<Frame> PitFrame;
+        public static string PitPart() { Func<Frame> pf = PitFrame; return RaceLive.DeckPit(pf != null ? pf() : Sdk.Latest, Driving()); }
         // 1000x R1: the frame and session handed in, so tests/racelive-test.ps1 can make the part from a replayed race without the reader
         public static string RacePart(Frame f, SdkSession s, bool driving)
         {
