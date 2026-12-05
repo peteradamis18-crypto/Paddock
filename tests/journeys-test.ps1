@@ -137,7 +137,7 @@ try {
   Clear-Log; $r = Ir forward --dash-only
   $q = @(Reqs | Where-Object { $_ -match '^GET /api/focus' })
   Check "the fallback request: GET /api/focus?w=sim with X-Paddock: 1 ($($q -join ' / '))" ($q.Count -eq 1 -and $q[0] -match '^GET /api/focus\?w=sim HTTP' -and $q[0] -match '\[xp\]$' -and $r.out -match 'irdash says 409 behind') $r.out
-  Check 'the words come only after all of that, and never say "press again"' ($km -match 'NotInFrontWords = "iRacing behind another window"' -and @([regex]::Matches($km, 'new\[\] \{ @"(?:[^"]|"")*", "\w+", "([^"]*)" \}') | Where-Object { $_.Groups[1].Value -match 'press again' }).Count -eq 0 -and $km -match 'MovingWords = "Car still moving after 15 s"')
+  Check 'the words come only after all of that, and never say "press again"' ($km -match 'NotInFrontWords = "IRACING BEHIND ANOTHER WINDOW"' -and @([regex]::Matches($km, 'new\[\] \{ @"(?:[^"]|"")*", "\w+", "([^"]*)" \}') | Where-Object { $_.Groups[1].Value -match 'press again' }).Count -eq 0 -and $km -match 'MovingWords = "CAR STILL MOVING · 15 S"')
 
   # ---------------------------------------------------------------- 4. RACE in a Test Drive, FINISH after the flag
   Section '4. RACE (and SKIP) in a Test Drive start the AI race; RACE after the flag finishes'
@@ -195,7 +195,7 @@ try {
   $again = @($words | Where-Object { $_ -match 'press again|Press AI RACE' })
   Check "no message says 'Ask Claude' ($($claude -join '; '))" ($claude.Count -eq 0)
   Check "no message says 'press again' or names AI RACE as the key that starts ($($again -join '; '))" ($again.Count -eq 0)
-  Check 'the AI race''s stop words are short and name nothing to ask (AiStopWords), the big update says its size' ($td -match 'case "UPDATE NEEDED": return "iRacing needs an update" \+ size;' -and $td -match 'SayNo\(AiStopWords\(code, reason\)\)')
+  Check 'the AI race''s stop words are short and name nothing to ask (AiStopWords), the big update says its size' ($td -match 'case "UPDATE NEEDED": return "IRACING NEEDS UPDATE" \+ size;' -and $td -match 'SayNo\(AiStopWords\(code, reason\)\)')
   Check 'HOME in a session says NOT IN A SESSION (it was the bare "Not right now")' ($km -match '@"rigon: a session is running", "wait", "NOT IN A SESSION"')
 
   # ---------------------------------------------------------------- 7. CONFIRM arm

@@ -148,13 +148,13 @@ try {
   Section '4. kids mode while in the car'
   $r = Press 'kids' 30
   Check 'KIDS locks (lock file, hook running)' ((Test-Path (Join-Path $root 'dash\kids.lock')) -and $r.log -match 'kids: locked')
-  Check "the top screen says 'Kids mode on'" (Said $r 'Kids mode on')
+  Check "the top screen says 'KIDS ON'" (Said $r 'KIDS ON')
   TopShot 'kids-on'
   Start-Sleep -Milliseconds 900
   $r = Press 'get-out' 30
   Start-Sleep -Seconds 2
   Check 'GET OUT is ignored while locked (still in the car)' ((Sess).onTrack -and $r.log -match 'kids mode: ignored')
-  Check "the top screen says 'Kids mode is on'" (Said $r 'Kids mode is on')
+  Check "the top screen says 'KIDS ON · UNLOCK FIRST'" (Said $r 'KIDS ON · UNLOCK FIRST')
   Start-Sleep -Milliseconds 900
   $r = Press 'smart' 60
   Check 'GET IN is allowed while locked (already in the car)' ($r.log -notmatch 'kids mode: ignored' -and $r.log -match 'already in the car')
@@ -164,7 +164,7 @@ try {
   Check "the top screen says 'Press HOME within 4 seconds to unlock'" (Said $r 'Press HOME within 4 seconds to unlock')
   $r = Press 'rig-on' 30
   Check 'HOME within 4 s unlocks, and RIG ON itself does not run' (-not (Test-Path (Join-Path $root 'dash\kids.lock')) -and $r.log -match 'kids: unlocked \(KIDS then HOME\)' -and $r.log -notmatch 'rigon: ')
-  Check "the top screen says 'Kids mode off'" (Said $r 'Kids mode off')
+  Check "the top screen says 'KIDS OFF'" (Said $r 'KIDS OFF')
   Start-Sleep -Seconds 1
   Check 'the hook process is gone' (-not (Get-CimInstance Win32_Process -Filter "Name='irdeck.exe' or Name='kids.exe' or Name='kids-leave.exe'" | Where-Object { $_.CommandLine -match 'kids hook' }))
 

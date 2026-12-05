@@ -23,7 +23,7 @@ namespace IRDeck
         {
             if (IsLiveExe()) return true;
             Log(what + ": not from here (" + AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\') + (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("PADDOCK_TEST")) ? "" : ", PADDOCK_TEST set") + ") - nothing done");
-            SayNo("Not from here");
+            SayNo("NOT FROM HERE");
             return false;
         }
         // where irdash answers; IRDECK_DASH points a test at a pretend irdash (tests\journeys-test.ps1)
@@ -42,8 +42,8 @@ namespace IRDeck
         // Peter said "restart session doesn't even work".
         // J1: no "press again" any more. The words come only after every bring-forward step and irdash's own try failed (Fore.Bring,
         // BringSimForward), and a car still rolling after the 15 s wait is said as it is (the keys wait for the car; pressing again does not help).
-        const string NotInFrontWords = "iRacing behind another window";
-        const string MovingWords = "Car still moving after 15 s";
+        const string NotInFrontWords = "IRACING BEHIND ANOTHER WINDOW";
+        const string MovingWords = "CAR STILL MOVING · 15 S";
         // S2 (findings-pass-5 item 2): RESTART speaks at once and its line stays up until the next step replaces it (showMs 20 s, the most
         // irdash keeps one): it was silent for 3.6 s, and its "restarted" line came 3 s before he was in (a wasted DRIVE press 4 of 9 times)
         const string RestartSay = "RESTARTING";
@@ -51,8 +51,10 @@ namespace IRDeck
         const string RestartGetInSay = "GETTING IN";
         const int RestartShowMs = 20000;
         static int Refuse(string logLine, string words) { Log(logLine); SayNo(words); return 3; }
+        // HOME waits up to 90 s (180 x 500 ms) for iRacing; every 30th pass (15 s) its word is said again so the 20 s cap never blanks it
+        static bool RigOnSayAgain(int pass) { return pass > 0 && pass % 30 == 0; }
         static void SayNo(string words) { Say("no", words); RefusalSaid = true; }
-        static string GoFailWords() { return "Could not get in the car"; }
+        static string GoFailWords() { return "COULD NOT GET IN"; }
         // true when the SayTable has its own words for this log line
         static bool KeySaysSomething(string line)
         {
@@ -199,7 +201,7 @@ namespace IRDeck
                 return;
             }
             if (KeyMsgSent) return;     // a waiting message already said it
-            Say(rc == 0 ? "ok" : rc == 3 ? "wait" : "no", rc == 0 ? "Done" : rc == 3 ? "Not right now" : rc == 2 ? "iRacing is not open" : "That did not work");
+            Say(rc == 0 ? "ok" : rc == 3 ? "wait" : "no", rc == 0 ? "DONE" : rc == 3 ? "NOT RIGHT NOW" : rc == 2 ? "IRACING IS NOT OPEN" : "DID NOT WORK");
         }
     }
 }

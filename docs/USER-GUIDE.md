@@ -5,7 +5,7 @@ The main page has four rows: **before you drive → in a session → pit and car
 Every key is one press. No key asks you to press twice. Each key works out where you are and does the right thing from there.
 Every key looks the same way: a black key with one picture and one word. The colour says the job: **gold** is the one you most likely want (DRIVE on the main page; on each deck screen only its one main key: **DRIVE** or **NEXT DRIVER** on FRIENDS, **DRIVE** on MY DRIVE, **START** on AI RACE, **PLAY** or **PAUSE** on REPLAY, the count on OVERLAYS), **green** starts a session (AI RACE, OFFICIAL, FRIENDS and RACE on the main page), **red** ends something (only SHUT DOWN, GET OUT, QUIT TO MENU and YES; GET OUT is red wherever you find it), **amber** is a softer end (SLEEP), a wait or a warning (never a key that does something), **grey** is a setting (SAVE, SAVE AS, ALL OFF, RESET CAR), the way back (EXIT), LOCK, or a key that only shows or plays something (WATCH, LIVE). On the deck's screens a switch that is on, or the one you chose, is white with black words (a switch also has a small dot); one that is off is dark with a thin outline.
 Every press shows one short line on the top screen, so you can see it was heard and what it did: the keys on the main page, and the keys on the deck's own screens too (START on AI RACE, YES on SHUT DOWN, GET OUT and RESET CAR on the AI RACE and friends screens). A short low beep means the key was heard but nothing could happen (for example, no session is running). If the Stream Deck app stops, Paddock starts it again by itself and the top screen says **DECK RESTARTING** while it comes back.
-If another window has the keyboard when you press a key for iRacing, the key brings iRacing to the front itself; you never have to press twice. Only if Windows still refuses does the top screen say **iRacing behind another window**.
+If another window has the keyboard when you press a key for iRacing, the key brings iRacing to the front itself; you never have to press twice. Only if Windows still refuses does the top screen say **IRACING BEHIND ANOTHER WINDOW**.
 The keys that end things are not on the main page. They are on the **QUIT** page. QUIT TO MENU is one press there. SHUT DOWN and SLEEP ask once more: a red **YES** and a grey **CANCEL**, side by side. There is no time limit: take as long as you like, and nothing happens until you press YES.
 Every screen that opens on the deck has its red **EXIT** in the same place: bottom right. Right after the deck changes page (EXIT included), the keys that open a screen ignore presses for about a second, so a key that sends its press twice never presses the key underneath on the new page (a doubled EXIT never opens RIG).
 
@@ -56,7 +56,7 @@ The last key of this row is empty on purpose: it used to open a second page, and
 | **THANKS** | Sends "Thanks!" in the race chat. |
 | **TALK** | Press, speak, press again. It shows what it heard and does it (it also stops by itself after 10 seconds). |
 
-When a key cannot do its job, the top screen says why in red for 8 seconds (for example **Car still moving after 15 s**). The words name a key only when that key exists.
+When a key cannot do its job, the top screen says why in red for 8 seconds (for example **CAR STILL MOVING · 15 S**). The words name a key only when that key exists.
 
 ## Main page, row 4 — sound, and the screens after a drive
 | Key | What it does |
@@ -96,13 +96,13 @@ Everything for an AI race on one page. Nothing starts until you press **START**.
 
 - It starts the AI race with the car, track and level you picked, gets you in the practice car, skips practice and qualifying, and puts you in the race car. If the iRacing app is closed, it opens it first. The deck goes back to the main page a moment later.
 - While it works, START and the AI RACE key on the main page are grey with the step under them: **OPENING**, **LOADING**, **SKIPPING**, **IN THE CAR**. They are gold again once you are in the race car.
-- The top screen says each step (**Starting AI race · car · track**, **AI race loading**, **To the race**, then TO THE RACE 1/2 and 2/2 for each skip, **In the car**). HOME's gold button shows the same step, whether you pressed START on the deck or DRIVE on HOME.
+- The top screen says each step (**STARTING AI RACE · car · track**, **AI RACE LOADING**, TO THE RACE, then TO THE RACE 1/2 and 2/2 for each skip, **IN THE CAR**). HOME's gold button shows the same step, whether you pressed START on the deck or DRIVE on HOME.
 - If a skip does not work, you stay in the practice car: START reads **FAILED** · **PRACTICE** and RACE on the main page finishes it.
 - If it stops, START reads **FAILED** with the reason in two words (**SUMMARY**, **NO CAR**, **UPDATE**) for a few seconds. The AI RACE key on the main page says **FAILED** too. Press START to try again.
 - The top screen says why in red (for example **iRacing needs an update (1.2 GB)**: Paddock downloads small updates by itself, never a big one).
 - If the race loaded but you are not in the car, it says **AI race loaded · press DRIVE**.
 - Once it has you in the car, Paddock remembers that race. After you quit, HOME's gold button says AGAIN, and one press there runs the same race again (same car, track and AI) straight to the race car.
-- In kids mode the screen only says KIDS MODE IS ON.
+- In kids mode the screen only says KIDS ON.
 
 The car and track you pick here are what **DRIVE** on the main page starts next (unless one of your races is within the hour).
 

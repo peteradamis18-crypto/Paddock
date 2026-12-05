@@ -306,7 +306,7 @@ namespace IRDeck
                 double mb = AiUpdateMb(dl.Name);
                 if (mb < 0 || mb > AiUpdateCapMb) { Log("airace: iRacing's Update window is up (" + dl.Name + "): over the " + AiUpdateCapMb + " MB cap, not downloaded"); return 2; }
                 Log("airace: iRacing's Update window is up (" + dl.Name + "): pressing Download (Peter 2026-11-15: small updates under " + AiUpdateCapMb + " MB are fine)");
-                Say("wait", "iRacing update first (" + dl.Name.Substring(9).Trim() + ")");
+                Say("wait", "IRACING UPDATE FIRST · " + dl.Name.Substring(9).Trim());
                 aiAllowDownload = true; try { aiUpdaterAccepted = AiPress(dl); } finally { aiAllowDownload = false; }
                 return aiUpdaterAccepted ? 1 : 2;
             }
@@ -995,25 +995,26 @@ namespace IRDeck
         static string AiStopWords(string code, string reason)
         {
             Match m = Regex.Match(reason ?? "", @"\(([^)]*\d[^)]*)\)");
-            string size = m.Success ? " (" + m.Groups[1].Value.Replace("Download", "").Trim() + ")" : "";
+            string size = m.Success ? " · " + m.Groups[1].Value.Replace("Download", "").Trim() : "";
             switch (code)
             {
-                case "UPDATE NEEDED": return "iRacing needs an update" + size;
-                case "UPDATE FAILED": return "iRacing's download failed";
-                case "CAR NOT FOUND": return "Car not in iRacing's list";
-                case "TRACK NOT FOUND": return "Track not in iRacing's list";
-                case "NO APP": return "iRacing did not open";
+                case "UPDATE NEEDED": return "IRACING NEEDS UPDATE" + size;
+                case "UPDATE FAILED": return "IRACING DOWNLOAD FAILED";
+                case "CAR NOT FOUND": return "CAR NOT IN IRACING'S LIST";
+                case "TRACK NOT FOUND": return "TRACK NOT IN IRACING'S LIST";
+                case "NO APP": return "IRACING DID NOT OPEN";
                 case "APP PAUSED": return "IRACING APP PAUSED";   // W9-A: the app's own clock stood still; nothing was pressed after that
             }
-            if ((reason ?? "").IndexOf("after its update", StringComparison.Ordinal) >= 0) return "iRacing updated · press START again";
-            return "AI race stopped: " + reason;
+            if ((reason ?? "").IndexOf("after its update", StringComparison.Ordinal) >= 0) return "IRACING UPDATED · PRESS START AGAIN";
+            // the deck reads SUMMARY from the words (aiFailWord), so a Summary mismatch says so; the long reason stays in the log
+            return "AI RACE STOPPED · " + ((reason ?? "").IndexOf("Summary", StringComparison.OrdinalIgnoreCase) >= 0 ? "SUMMARY" : code);
         }
 
         static int CmdAiraceStart(bool dry)
         {
-            if (SessionActive() || Process.GetProcessesByName("iRacingSim64DX11").Length != 0) return Refuse("airace start: a session is running", "A session is running");
+            if (SessionActive() || Process.GetProcessesByName("iRacingSim64DX11").Length != 0) return Refuse("airace start: a session is running", "A SESSION IS RUNNING");
             MdCombo combo = AiCombo();
-            if (combo == null || combo.Car.Length == 0 || combo.Track.Length == 0) { AiFail("NO CHOICE", "airace start: no MY DRIVE or last driven car and track"); SayNo("Choose a car and track first"); return 3; }
+            if (combo == null || combo.Car.Length == 0 || combo.Track.Length == 0) { AiFail("NO CHOICE", "airace start: no MY DRIVE or last driven car and track"); SayNo("CHOOSE A CAR AND TRACK"); return 3; }
             Log("airace start" + (dry ? " --dry" : "") + ": " + combo.Car + " at " + combo.Track + (combo.Layout.Length > 0 ? " / " + combo.Layout : ""));
             if (dry)
             {
@@ -1024,12 +1025,12 @@ namespace IRDeck
             }
             if (!aiRehearse) MdClearAiStatus();   // W9-A: a stop word from an earlier START is never kept (a new failure writes its own)
             // J1: START on the AI RACE screen speaks (irdash runs it with --key ai-race) and HOME's button follows the steps (MdPhase)
-            if (!aiRehearse) { Say("wait", "Starting AI race · " + combo.Car + " · " + combo.Track); MdPhase("setup", "Setting up the AI race: " + combo.Car + " at " + combo.Track); }
+            if (!aiRehearse) { Say("wait", "STARTING AI RACE · " + combo.Car + " · " + combo.Track); MdPhase("setup", "Setting up the AI race: " + combo.Car + " at " + combo.Track); }
             if (aiRehearse && FindUiWindow() == null) { Log("airace rehearse: the iRacing app is not open; nothing to rehearse"); return 2; }
             // W3-4 review: START on the AI RACE screen with the iRacing app closed used to stop with "UI CHANGED". Open it first, as GET IN does.
             if (FindUiWindow() == null)
             {
-                Log("airace start: the iRacing app is not open - opening the rig first"); Say("wait", "Opening iRacing first", 20000);
+                Log("airace start: the iRacing app is not open - opening the rig first"); Say("wait", "OPENING IRACING", 20000);
                 int orc = CmdRigOn(new string[0]);
                 if (orc != 0) { AiFail("NO APP", "airace start: the iRacing app did not come up - stopped"); return orc; }
             }
@@ -1207,7 +1208,7 @@ namespace IRDeck
         static int AiLaunchToCar(AutomationElement window, MdCombo combo)
         {
             if (!WaitFor(delegate { return Process.GetProcessesByName("iRacingSim64DX11").Length != 0; }, 90000, 250, "UI CHANGED", "sim process")) return AiStop("UI CHANGED", "sim did not start", window);
-            Say("wait", "AI race loading"); MdPhase("loading", "iRacing is loading the AI race");
+            Say("wait", "AI RACE LOADING"); MdPhase("loading", "iRacing is loading the AI race");
             // the sim needs ~40 s to load the session; CmdGo only works once the session is up (live 2026-10-12: at 2.7 s it said "nothing to start")
             if (!WaitFor(delegate { Tele tl = Tele.Open(); if (tl == null) return false; tl.Dispose(); return true; }, 150000, 500, "UI CHANGED", "session loaded")) return AiStop("UI CHANGED", "session did not load", window);
             Thread.Sleep(2000);
@@ -1261,10 +1262,10 @@ namespace IRDeck
         // stops with START's own words (SUMMARY); START then runs the full wizard path.
         static int CmdAiraceAgain(bool dry)
         {
-            if (SessionActive() || Process.GetProcessesByName("iRacingSim64DX11").Length != 0) return Refuse("airace again: a session is running", "A session is running");
+            if (SessionActive() || Process.GetProcessesByName("iRacingSim64DX11").Length != 0) return Refuse("airace again: a session is running", "A SESSION IS RUNNING");
             MdCombo combo = AiLastRecord();
-            if (combo == null) return Refuse("airace again: no AI race finished yet - nothing to repeat", "No AI race to repeat");
-            string words = "Again · " + AiTrackShort(combo.Track);
+            if (combo == null) return Refuse("airace again: no AI race finished yet - nothing to repeat", "NO AI RACE TO REPEAT");
+            string words = "AGAIN · " + AiTrackShort(combo.Track);
             Log("airace again" + (dry ? " --dry" : "") + ": " + combo.Car + " at " + combo.Track + (combo.Layout.Length > 0 ? " / " + combo.Layout : "") +
                 " (finished " + combo.When.ToLocalTime().ToString("dd MMM HH:mm", CultureInfo.InvariantCulture) + ") - says " + words +
                 "; Single Race, Last Settings, the Summary must name " + combo.Car + " and " + combo.Track + ", Race, then to the race car (no wizard, no AI level)");
@@ -1274,7 +1275,7 @@ namespace IRDeck
             Say("wait", words); MdPhase("setup", "Again: " + combo.Car + " at " + combo.Track);
             if (FindUiWindow() == null)
             {
-                Log("airace again: the iRacing app is not open - opening the rig first"); Say("wait", "Opening iRacing first", 20000);
+                Log("airace again: the iRacing app is not open - opening the rig first"); Say("wait", "OPENING IRACING", 20000);
                 int orc = CmdRigOn(new string[0]);
                 if (orc != 0) { AiFail("NO APP", "airace again: the iRacing app did not come up - stopped"); MdPhase("failed", AiStopWords("NO APP", "")); return orc; }
             }
@@ -1341,7 +1342,7 @@ namespace IRDeck
                 Log("airace start: in the " + (s.Type.Length > 0 ? s.Type : "first session") + " car - " + ChainPlanWords(plan, hops));
                 if (plan == "race") { AiDone(combo); Log("airace start: in the race car (the event starts with its race)"); return 0; }
                 if (plan == "none" || plan == "far") { AiChainEnd(combo, plan, hops); return 0; }
-                MdPhase("skipping", "Skipping"); Say("wait", "Skipping", 20000);
+                MdPhase("skipping", "Skipping"); Say("wait", "SKIPPING", 20000);
                 bool quiet = NoBeep; NoBeep = true; int rn;
                 try { rn = WithNamedLock("Local\\irdeck-racenow", "racenow", delegate { return CmdRaceNowBody(hops); }); }
                 finally { NoBeep = quiet; }
