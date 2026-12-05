@@ -52,7 +52,7 @@ const docKeys = new Set();      // the RIG DOCTOR key(s), if you put one on a pr
 const ONCE_ACTS = new Set(['ovtoggle', 'deltaon', 'mddamage', 'mdpractice', 'mdstar', 'line', 'coach', 'board', 'rpplay', 'rphideui', 'rpautotv']);
 // W30-A: steppers (AC -/+, START -/+, RACES NEWER/OLDER, REVIEW PREV/NEXT CORNER and DRIVE) step again on a deliberate second tap: a
 // doubled press arrives within 0.2 s, a second tap on purpose later than 0.25 s (the 0.7 s rule dropped it with no sign)
-const STEP_ACTS = new Set(['actemp', 'acstart', 'page', 'step', 'drive']);
+const STEP_ACTS = new Set(['actemp', 'acstart', 'page', 'step', 'drive', 'more', 'pickmore']);
 const STEP_GAP_MS = 250;
 
 function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
@@ -1210,7 +1210,12 @@ const Replay = new class extends Screen {
   async open(opts) {
     if (!deviceId) return;
     // W30-A: out of a session the films are the thing to watch, and they live on RACES (MY REPLAYS was a list nobody could press); in a session it stays iRacing's replay
-    if (!(opts && opts.test) && this.r && this.r.ready !== false && this.r.inSession === false) { Races.open(); return; }
+    // W32-B: asked now, never from the summary (up to a minute old): a session begun in the last minute still gets iRacing's replay; no answer = iRacing's replay
+    if (!(opts && opts.test)) {
+      let fresh = null; try { fresh = await this.get('/replay'); } catch (e) { fresh = null; }
+      if (fresh) this.r = fresh;
+      if (fresh && fresh.ready !== false && fresh.inSession === false) { Races.open(); return; }
+    }
     Perf.begin('replay');
     this.pick = null;
     this.switchTo('RigReplay'); Perf.mark('replay', 'switchSent');
@@ -1769,20 +1774,15 @@ const isRace = x => x.isRace !== undefined ? !!x.isRace : /race/i.test(x.type ||
 const raceShortType = t => /race/i.test(t || '') ? '' : /qual/i.test(t || '') ? 'QUALI · ' : /prac|warm/i.test(t || '') ? 'PRACTICE · ' : /test|offline/i.test(t || '') ? 'TEST · ' : t ? String(t).toUpperCase() + ' · ' : '';
 const raceMin = x => Math.max(1, Math.round((x.sec != null ? x.sec : (x.min || 0) * 60) / 60));
 const RED = C.redText, AMBER = C.amber;
-const errWord = e => ((String(e || '').match(/[A-Za-z0-9]+/) || [''])[0]).toUpperCase().slice(0, 12);
+// W32-B: the share words are irdash's, never spelled here (library.cs ShareWordOf: SHARING 42 %, WAITING · NO INTERNET, ON YOUTUBE · PRIVATE,
+// SHARE FAILED · QUOTA, ...). word = the server's word for the race; this only picks the colours and cuts the word in two for a one-key label
+// (before the middle dot, else before its first space after the verb: SHARING / 42 %).
+const wordParts = w => { const s = String(w || ''), i = s.indexOf(' · '); if (i >= 0) return [s.slice(0, i), s.slice(i + 3)]; const m = /^(\S+) (.+)$/.exec(s); return m ? [m[1], m[2]] : [s, '']; };
 // the one state line of a race, in the colour-by-job language: amber = busy or needs you (D5: busy was gold), green = done, red = broke, grey = nothing
 const raceState = x => {
-  const st = x.state || {}, k = st.kind || 'none', pct = Math.round(st.pct || 0), err = String(st.error || '').trim();
-  switch (k) {
-    case 'sharing': return { k, word: 'SHARING ' + pct + '%', long: 'SHARING ' + pct + '%', col: AMBER, style: 'amber' };
-    // W30-A: an error is one word in capitals (the first one), never its sentence, on the key and under it
-    case 'queued': return { k, word: 'WAITING', long: 'WAITING TO SHARE', why: errWord(err), col: AMBER, style: 'amber' };
-    case 'shared': return { k, word: 'ON YT', long: 'ON YOUTUBE' + (st.privacy === 'public' ? '' : ' (PRIVATE)'), col: GREEN, style: 'go' };
-    case 'failed': return { k, word: (err.split(/\s+/)[0] || 'FAILED').toUpperCase().slice(0, 9), long: 'SHARE FAILED' + (errWord(err) ? ' · ' + errWord(err) : ''), col: RED, style: 'amber' };
-    case 'signin': return { k, word: 'SIGN IN', long: 'SIGN IN TO YOUTUBE', col: AMBER, style: 'amber' };
-    case 'offline': return { k, word: 'OFFLINE', long: 'NO INTERNET', col: C.muted, style: 'grey' };
-  }
-  return { k: 'none', word: '', long: 'NOT SHARED', col: C.muted, style: 'grey' };
+  const st = x.state || {}, k = st.kind || 'none', word = String(x.shareWord || '');
+  const look = { sharing: ['amber', AMBER], queued: ['amber', AMBER], shared: ['go', GREEN], failed: ['amber', RED], signin: ['amber', AMBER], offline: ['grey', C.muted] }[k] || ['grey', C.muted];
+  return { k, word, long: word, parts: wordParts(word), col: look[1], style: look[0] };
 };
 // W1-6 TALK OVER IT: a race being talked over (the screen becomes the talking view), its counter, the microphone's name in short
 // ("Default - Microphone (2- Arctis Nova 7P)" -> "ARCTIS NOVA 7P")
@@ -1915,7 +1915,7 @@ const Races = new class extends Screen {
     if (a === 'sharelast') {
       const x = this.list().find(y => y.id === r.arg); if (!x) return;
       const ans = await this.doCmd('raceshare', x.id);
-      if (ans.ok && !(ans.j && ans.j.signin)) x.state = { kind: 'queued', pct: 0 };
+      if (ans.ok && !(ans.j && ans.j.signin)) { x.state = { kind: 'queued', pct: 0 }; x.shareWord = 'PREPARING'; }
       this.say(this.words(ans, ans.ok ? 'SHARING STARTED' : 'NOT SHARED'), ans.ok ? 'go' : 'amber');
       this.relayout(); await this.after(); return;
     }
@@ -2078,7 +2078,7 @@ const Races = new class extends Screen {
       return R;
     }
     // one race: the picture across 4 x 2 keys, the facts, its state, what to do with it
-    const state = raceState(race), big = this.thumb(race, 600), shared = state.k === 'shared', busy = state.k === 'sharing' || state.k === 'queued';
+    const state = raceState(race), big = this.thumb(race, 600), shared = state.k === 'shared', busy = state.k === 'sharing' || state.k === 'queued' || state.k === 'offline';
     const name = raceKeyTrack(race.track || 'RECOVERED');   // D7: one key, not the whole name over four
     add(0, 0, 4, 2, name, '', null, null, 'card', 0, { noflash: true, extra: 'big' + race.id + (big ? 'I' : 'D'),
       paint: (g, px, py, pw, ph) => {
@@ -2093,10 +2093,10 @@ const Races = new class extends Screen {
     add(5, 0, 1, 1, raceWhen(race.startMs), raceShortType(race.type).replace(' · ', '') || 'RACE', null, null, 'banner', 2, { noflash: true });
     add(6, 0, 1, 1, raceMin(race) + ' MIN', race.laps + ' LAPS', null, null, 'banner', 0, { size: 28, noflash: true });
     add(7, 0, 1, 1, lapTime(race.best), 'BEST LAP', null, null, 'banner', 0, { size: 22, noflash: true });
-    add(4, 1, 4, 1, state.long, state.why || '', state.k === 'signin' ? 'ytsignin' : null, null, state.style, 2, { size: 26, noflash: state.k !== 'signin' });
-    if (shared) add(0, 2, 1, 1, 'ON YOUTUBE', 'SHARED', null, null, 'grey', 2, { size: 18, noflash: true });
-    else if (busy) add(0, 2, 1, 1, state.k === 'sharing' ? 'SHARING' : 'WAITING', state.k === 'sharing' ? state.word.replace('SHARING ', '') : 'TO SHARE', null, null, 'grey', 2, { size: 22, noflash: true });
-    else add(0, 2, 1, 1, 'SHARE', 'ON YOUTUBE', 'shareone', race.id, 'primary', 2, { size: 26 });
+    add(4, 1, 4, 1, state.long, '', state.k === 'signin' ? 'ytsignin' : null, null, state.style, 2, { size: 26, noflash: state.k !== 'signin' });
+    if (shared) add(0, 2, 1, 1, state.parts[0], state.parts[1], null, null, 'grey', 2, { size: 18, noflash: true });
+    else if (busy) add(0, 2, 1, 1, state.parts[0], state.parts[1], null, null, 'grey', 2, { size: 22, noflash: true });
+    else add(0, 2, 1, 1, 'SHARE', 'TO YOUTUBE', 'shareone', race.id, 'primary', 2, { size: 26 });
     add(1, 2, 1, 1, 'DELETE', 'CAN UNDO', 'trashone', race.id, 'amber', 2, { size: 26 });
     add(2, 2, 1, 1, 'WATCH', 'MIDDLE SCREEN', 'racewatch', race.id, 'grey', 2, { size: 26 });   // D6: grey (green starts a session; SHARE is the gold)
     if (race.kept) add(3, 2, 1, 1, 'KEPT', 'FOR GOOD', null, null, 'grey', 2, { size: 26, noflash: true });
@@ -2109,7 +2109,7 @@ const Races = new class extends Screen {
     if (tk !== 'shared') add(6, 2, 1, 1, 'TALK', 'OVER IT', 'talkone', race.id, 'grey', 2, { size: 26 });
     // W15-B: one word a line, labels (was COMMENT. / ON YOUTUBE and SHARE / COMMENTARY): the talk-over version is TALK, like the key beside it
     if (tk === 'shared') add(7, 2, 1, 1, 'TALK', 'SHARED', null, null, 'grey', 2, { size: 26, noflash: true });
-    else if (tk === 'ready' && (tyt === 'queued' || tyt === 'sharing' || tyt === 'offline' || tyt === 'signin')) add(7, 2, 1, 1, 'TALK', tyt === 'sharing' ? 'SHARING ' + Math.round(race.talk.yt.pct || 0) + '%' : 'WAITING', null, null, 'grey', 2, { size: 26, noflash: true });
+    else if (tk === 'ready' && (tyt === 'queued' || tyt === 'sharing' || tyt === 'offline' || tyt === 'signin')) add(7, 2, 1, 1, 'TALK', race.talkWord || '', null, null, 'grey', 2, { size: 26, noflash: true });
     else if (tk === 'ready') add(7, 2, 1, 1, 'SHARE', 'TALK', 'sharetalk', race.id, shared ? 'primary' : 'grey', 2, { size: 26 });
     else if (tk === 'failed') add(7, 2, 1, 1, /microphone/i.test(race.talk.error || '') ? 'NO MIC' : race.talk.error ? 'TALK' : 'STOPPED', /microphone/i.test(race.talk.error || '') ? 'NO HEADSET' : race.talk.error ? 'FAILED' : 'SESSION ON', null, null, 'amber', 2, { size: 22, noflash: true });
     add(6, 3, 1, 1, 'BACK', 'ALL RACES', 'back', null, 'grey', 2);   // W30-A: BACK at 6,3 on every screen that has one

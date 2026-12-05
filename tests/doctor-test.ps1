@@ -156,9 +156,10 @@ namespace IRDash
             Doctor.VaultDir = delegate { return vault; }; Doctor.FreeGb = delegate (string p) { asked = p; return gb; };
             r = Doctor.CheckForTest("vault_disk"); Ok("vault drive 12 GB free: bad VAULT DISK 12 GB, ask VAULT DISK 12 GB LEFT (it measured the vault's path)", r[2] == "bad" && r[3] == "VAULT DISK 12 GB" && r[5] == "VAULT DISK 12 GB LEFT" && asked == vault, J(r));
             gb = 30.7; r = Doctor.CheckForTest("vault_disk"); Ok("30.7 GB: warn VAULT DISK 30 GB, no ask", r[2] == "warn" && r[3] == "VAULT DISK 30 GB" && r[5] == "", J(r));
-            gb = 40; r = Doctor.CheckForTest("vault_disk"); Ok("40 GB: ok", r[2] == "ok" && r[3] == "VAULT DISK 40 GB", J(r));
+            gb = 45; r = Doctor.CheckForTest("vault_disk"); Ok("45 GB: warn (W32-B: the recorder's 50 GB figure, not 40)", r[2] == "warn" && r[3] == "VAULT DISK 45 GB", J(r));
+            gb = 50; r = Doctor.CheckForTest("vault_disk"); Ok("50 GB: ok", r[2] == "ok" && r[3] == "VAULT DISK 50 GB", J(r));
             gb = -1; r = Doctor.CheckForTest("vault_disk"); Ok("no such drive: warn VAULT DRIVE MISSING", r[2] == "warn" && r[3] == "VAULT DRIVE MISSING", J(r));
-            Ok("the same 40 / 15 GB rule as the iRacing drive (DiskState: 14.9 bad, 15 warn, 39.9 warn, 40 ok)", Doctor.DiskState(14.9) == "bad" && Doctor.DiskState(15) == "warn" && Doctor.DiskState(39.9) == "warn" && Doctor.DiskState(40) == "ok", "");
+            Ok("the same 50 / 15 GB rule as the iRacing drive, one constant (DiskState: 14.9 bad, 15 warn, 49.9 warn, 50 ok = Recorder.MinFreeGb)", Doctor.DiskState(14.9) == "bad" && Doctor.DiskState(15) == "warn" && Doctor.DiskState(49.9) == "warn" && Doctor.DiskState(50) == "ok" && Recorder.MinFreeGb == 50, "");
             string tel = Path.Combine(tmp, "telemetry"), field = Path.Combine(vault, "field"); Directory.CreateDirectory(tel);
             string[] dirs = { tel, field }; Doctor.WritableDirs = delegate { return dirs; };
             r = Doctor.CheckForTest("folders");

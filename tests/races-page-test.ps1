@@ -85,7 +85,7 @@ $run = @'
   ok('1. no counted lap: BEST – (a label and the no-value mark, no sentence)', part('r5', '.lap') === 'BEST –' && !/clean lap/i.test(card('r5').textContent), part('r5', '.lap'));
   ok('1. the date: TODAY 18:30 / YESTERDAY 18:30 / TUE 1 DEC 18:30 (Fmt.whenShort: caps, no comma, always the time), --ink-2 (P2 item 17), 24 px', dayRe('r1').test(part('r1', '.when')) && dayRe('r2').test(part('r2', '.when')) && dayRe('r3').test(part('r3', '.when')) && !/,/.test(part('r3', '.when')) &&
     getComputedStyle(card('r1').querySelector('.when')).color === colour('--ink-2') && px(card('r1').querySelector('.when')) === '24px', part('r1', '.when') + ' / ' + part('r2', '.when') + ' / ' + part('r3', '.when'));
-  const want = { r1: 'ON YOUTUBE', r2: 'SHARING 41%', r3: 'WAITING', r4: 'SHARE FAILED', r5: '(none)', r6: '(none)', r7: 'ON YOUTUBE', r8: 'WAITING' };
+  const want = { r1: 'ON YOUTUBE ' + DOT + ' PRIVATE', r2: 'SHARING 41 %', r3: 'WAITING', r4: 'SHARE FAILED ' + DOT + ' YOUTUBE', r5: '(none)', r6: '(none)', r7: 'ON YOUTUBE ' + DOT + ' PUBLIC', r8: 'WAITING ' + DOT + ' NO INTERNET' };
   for (const id in want) ok('1. ' + id + ' share state: ' + want[id], part(id, '.share') === want[id], part(id, '.share'));
   // S1/I15: the share state is the one status chip (the race screen's look: black capitals on a colour block)
   const sc = (id, bg, ink) => { const e = card(id).querySelector('.share'); return e.classList.contains('status-chip') && getComputedStyle(e).backgroundColor === fill(bg) && getComputedStyle(e).color === colour(ink); };
@@ -95,7 +95,7 @@ $run = @'
   { const yt = card('r1').querySelector('.share'), dot = yt.querySelector('.ydot'), bg = getComputedStyle(yt).backgroundColor;
     ok('1. P3 ON YOUTUBE: an --ink-2 word with a green (--gain) dot, no fill, not a status chip (r1 and r7)', ['r1', 'r7'].every(id => { const e = card(id).querySelector('.share'); return !e.classList.contains('status-chip') && getComputedStyle(e).color === colour('--ink-2') && (getComputedStyle(e).backgroundColor === 'rgba(0, 0, 0, 0)'); }) &&
       !!dot && getComputedStyle(dot).backgroundColor === fill('--gain') && Math.round(dot.getBoundingClientRect().width) === 16, bg + ' ' + getComputedStyle(yt).color + ' ' + (dot && getComputedStyle(dot).backgroundColor)); }
-  ok('1. not shared says nothing; "private" never on a card', !card('r5').querySelector('.share') && cards().every(id => !/private/i.test(card(id).textContent)));
+  ok('1. not shared says nothing on the card (W32-B: a shared race says ON YOUTUBE · PRIVATE or PUBLIC, the feed word with its privacy)', !card('r5').querySelector('.share') && /PRIVATE$/.test(part('r1', '.share')) && /PUBLIC$/.test(part('r7', '.share')));
   ok('1. the foot: short track · short car, HIGHLIGHTS 2:28 at the right', part('r1', '.c-foot .where') === 'Virginia ' + DOT + ' MX-5 Cup' && part('r1', '.c-foot .hl') === 'HIGHLIGHTS 2:28' && part('r3', '.where') === 'Sebring ' + DOT + ' 718 Cayman GT4' && part('r2', '.where') === 'Road America ' + DOT + ' GR86', part('r1', '.c-foot') + ' / ' + part('r3', '.where'));
   ok('1. no clip: no HIGHLIGHTS on the card; never a separate highlights card', !card('r2').querySelector('.hl') && !document.querySelector('.rc .card.hl') && cards().length === new Set(cards()).size);
   ok('1. track names are never the whole long name, never cut with an ellipsis', cards().every(id => !/International|…/.test(card(id).textContent)));
@@ -192,7 +192,7 @@ $run = @'
   ok('4. signed in: no sign-in line', !vis($('rcBanner')));
   window.__req.length = 0;
   click($('barShare')); await sleep(500);
-  ok('4. signed in: SHARE sends raceshare a=r5|r6 once; both say WAITING; select mode ends', cmds().join(' ') === '/api/do?c=raceshare&a=r5|r6' && part('r5', '.share') === 'WAITING' && part('r6', '.share') === 'WAITING' && !vis($('sel')), cmds().join(' '));
+  ok('4. signed in: SHARE sends raceshare a=r5|r6 once; both say PREPARING; select mode ends', cmds().join(' ') === '/api/do?c=raceshare&a=r5|r6' && part('r5', '.share') === 'PREPARING' && part('r6', '.share') === 'PREPARING' && !vis($('sel')), cmds().join(' '));
   await Races.load();
 
   click($('selBtn')); click(card('r6')); click(card('r7')); await sleep(50);
@@ -239,13 +239,13 @@ $run = @'
   click(o.querySelector('[data-act="watchhl"]')); await sleep(120);
   ok('5. WATCH sends racewatch a=r1, HIGHLIGHTS racewatch a=r1:h (the clip)', cmds().join(' ') === '/api/do?c=racewatch&a=r1 /api/do?c=racewatch&a=r1:h', cmds().join(' '));
   window.__req.length = 0; click(o.querySelector('[data-act="share"]')); await sleep(60);
-  ok('5. SHARE with highlights: the pick (race already on YouTube: a label) HIGHLIGHTS 2:28 · CANCEL; nothing sent yet', keys().join('|') === 'RACE ' + DOT + ' ON YOUTUBE|HIGHLIGHTS 2:28|CANCEL' && cmds().length === 0, keys().join('|'));
+  ok('5. SHARE with highlights: the pick (race already on YouTube: a label) HIGHLIGHTS 2:28 · CANCEL; nothing sent yet', keys().join('|') === 'RACE ' + DOT + ' ON YOUTUBE ' + DOT + ' PRIVATE|HIGHLIGHTS 2:28|CANCEL' && cmds().length === 0, keys().join('|'));
   esc(); await sleep(50);
   ok('5. Esc closes the pick first (the card stays)', vis(o) && keys()[0] === 'WATCH');
   click(o.querySelector('[data-act="share"]')); await sleep(50);
   click(o.querySelector('[data-act="sharehl"]')); await sleep(500);
-  ok('5. HIGHLIGHTS in the pick sends raceshare a=r1:h; the row says WAITING; the keys are back', cmds().join(' ') === '/api/do?c=raceshare&a=r1:h' && /HIGHLIGHTS WAITING/.test(srows()) && keys()[0] === 'WATCH', cmds().join(' ') + ' / ' + srows());
-  ok('5. nothing left to share: a label in SHARE\'s place (never a dead key)', !o.querySelector('[data-act="share"]') && keys()[2] === 'ON YOUTUBE', keys().join('|'));
+  ok('5. HIGHLIGHTS in the pick sends raceshare a=r1:h; the row says PREPARING; the keys are back', cmds().join(' ') === '/api/do?c=raceshare&a=r1:h' && /HIGHLIGHTS PREPARING/.test(srows()) && keys()[0] === 'WATCH', cmds().join(' ') + ' / ' + srows());
+  ok('5. nothing left to share: a label in SHARE\'s place (never a dead key)', !o.querySelector('[data-act="share"]') && keys()[2] === 'ON YOUTUBE ' + DOT + ' PRIVATE', keys().join('|'));
   esc(); await sleep(50);
   ok('5. Esc returns to the grid', !vis(o) && cards().length > 0);
   await Races.load();
@@ -258,16 +258,28 @@ $run = @'
   ok('5. BACK closes it', !vis(o));
   await Races.load();
   click(card('r4')); await sleep(60);
-  ok('5. no highlights: an empty slot where HIGHLIGHTS goes (the keys never move); SHARED FAILED row with the reason in a few words', keys().join('|') === 'WATCH|(slot)|SHARE|TALK OVER IT|REVIEW|DELETE' &&
-    srows() === 'RACE SHARE FAILED YouTube turned the video down', keys().join('|') + ' / ' + srows());
+  ok('5. no highlights: an empty slot where HIGHLIGHTS goes (the keys never move); SHARE FAILED with its first reason word', keys().join('|') === 'WATCH|(slot)|SHARE|TALK OVER IT|REVIEW|DELETE' &&
+    srows() === 'RACE SHARE FAILED ' + DOT + ' YOUTUBE', keys().join('|') + ' / ' + srows());
   window.__req.length = 0; click(o.querySelector('[data-act="share"]')); await sleep(500);
   ok('5. no highlights: SHARE shares the race at once', cmds().join(' ') === '/api/do?c=raceshare&a=r4', cmds().join(' '));
   click(o.querySelector('[data-act="close"]')); await sleep(50); await Races.load();
   click(card('r2')); await sleep(60);
-  ok('5. sharing: SHARING 41% where SHARE was; no COPY LINK yet', keys()[2] === 'SHARING 41%' && !o.querySelector('[data-act="copy"]'), keys().join('|'));
+  ok('5. sharing: SHARING 41 % where SHARE was; no COPY LINK yet', keys()[2] === 'SHARING 41 %' && !o.querySelector('[data-act="copy"]'), keys().join('|'));
   click(o.querySelector('[data-act="close"]')); await sleep(50);
   click(card('r8')); await sleep(60);
-  ok('5. no internet: RACE WAITING, reason NO INTERNET... in words', /^RACE WAITING No internet$/.test(srows()), srows());
+  ok('5. no internet: RACE WAITING · NO INTERNET (the reason is in the word)', srows() === 'RACE WAITING ' + DOT + ' NO INTERNET', srows());
+  // W32-B: every word irdash sends is shown as it comes: the open card's row says it whole, the card's chip says it too (not for a race nothing was pressed on)
+  { const r = Races.find('r8'), M = ' ' + DOT + ' '; let bad = [];
+    [['none', 'SIGN IN'], ['none', 'NOT SHARED'], ['queued', 'PREPARING'], ['sharing', 'SHARING 42 %'], ['offline', 'WAITING' + M + 'NO INTERNET'], ['queued', 'WAITING' + M + '9 AM'],
+     ['shared', 'ON YOUTUBE' + M + 'PUBLIC'], ['shared', 'ON YOUTUBE' + M + 'PRIVATE'], ['failed', 'SHARE FAILED' + M + 'QUOTA'], ['signin', 'SIGN IN']].forEach(([k, w]) => {
+      r.state = { kind: k, pct: 42 }; r.shareWord = w; Races.draw();
+      const chip = part('r8', '.share');
+      if (srows() !== 'RACE ' + w || chip !== (k === 'none' ? '(none)' : w)) bad.push(k + ' ' + w + ' -> ' + srows() + ' / ' + chip);
+    });
+    ok('5. W32-B each shareWord from the feed shows whole on the open card and the card (' + bad.length + ' wrong)', bad.length === 0, bad.join(' ; '));
+    r.hlWord = 'HIGHLIGHTS' + M + 'MAKING'; Races.draw();
+    ok('5. W32-B hlWord HIGHLIGHTS · MAKING shows in the card\'s foot for a race with no reel; an empty hlWord shows nothing', part('r8', '.c-foot .hl') === 'HIGHLIGHTS' + M + 'MAKING' && (r.hlWord = '', Races.draw(), part('r8', '.c-foot .hl') === '(none)'), part('r8', '.c-foot .hl'));
+    r.state = { kind: 'offline' }; r.shareWord = 'WAITING' + M + 'NO INTERNET'; Races.draw(); }
   window.__req.length = 0; click(o.querySelector('[data-act="delete"]')); await sleep(300);
   ok('5. DELETE on the open card trashes that race and closes the card', cmds().join(' ') === '/api/do?c=racetrash&a=r8' && !vis(o) && !card('r8'), cmds().join(' '));
   click($('undo').querySelector('[data-act="undo"]')); await sleep(300); Races.hideUndo();
@@ -354,11 +366,11 @@ if ($text -notmatch 'DONE') { '  FAIL  the page test did not finish'; $fail++ }
 Assert-RigFree -Where 'P2'
 $p2Head = @'
 (function () { const now = Date.now(), base = window.__fx.races[0];
-  const mk = (id, ms, o) => Object.assign(JSON.parse(JSON.stringify(base)), { id: id, startMs: ms, state: { kind: 'none' }, hl: null, pbNew: false, pb: 0, ir: null }, o);
+  const mk = (id, ms, o) => Object.assign(JSON.parse(JSON.stringify(base)), { id: id, startMs: ms, state: { kind: 'none' }, shareWord: 'NOT SHARED', hlWord: '', hl: null, pbNew: false, pb: 0, ir: null }, o);
   window.__fx.races = window.__fx.races.concat([
     mk('nr', now - 11 * 86400000, { laps: 0, counted: 0, best: 0, start: 0, finish: 0, field: 0, inc: null, sec: 256 }),
     mk('ab', now - 360000, { laps: 1, counted: 0, best: 0, start: 12, finish: 12, field: 12, inc: 0, sec: 95, hl: { sec: 10, state: { kind: 'none' } } }),
-    mk('nc', now - 2 * 86400000 - 3600000, { laps: 11, counted: 0, best: 0, fastest: 98.112, cleanLaps: 3, totalLaps: 11, start: 8, finish: 6, field: 12, inc: 4, hl: { sec: 131, state: { kind: 'none' } } }),
+    mk('nc', now - 2 * 86400000 - 3600000, { laps: 11, counted: 0, best: 0, fastest: 98.112, cleanLaps: 3, totalLaps: 11, start: 8, finish: 6, field: 12, inc: 4, hl: { sec: 131, state: { kind: 'none' } }, hlWord: 'HIGHLIGHTS 2:11' }),
     mk('nm', now - 10 * 86400000, { laps: 11, counted: 0, best: 0, fastest: 99.001, start: 8, finish: 6, field: 12, inc: 4 }),
     mk('lr', now - 9 * 86400000, { track: 'Lime Rock Park', best: 58.571, start: 9, finish: 4, field: 16, inc: 0 })]);
 })();

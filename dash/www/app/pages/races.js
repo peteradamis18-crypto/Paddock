@@ -53,29 +53,19 @@ const HL_MIN = 30;                          // P2 (item 18): no highlight reel u
 // the model, not the maker: Mazda MX-5 Cup -> MX-5 Cup, Porsche 718 Cayman GT4 Clubsport MR -> 718 Cayman GT4
 const carShort = c => { const w = String(c || '').trim().split(/\s+/).filter(Boolean); return w.length < 2 ? w.join(' ') : w.slice(1, 4).join(' '); };
 
-// ---------------- the share state: a small caps label (the card), the same words plus the reason (the open card) ----------------
-// none = nothing said on the card. cls: done | busy | wait | bad | ask; on the card and the open card's rows it is the one status chip
-// (S1/I15, design.css .status-chip: done green, ask amber, bad red, busy and wait plain)
-function shareLabel(s) {
-  s = s || { kind: 'none' };
-  switch (s.kind) {
-    case 'shared': return { t: 'On YouTube', cls: 'done' };
-    case 'sharing': return { t: 'Sharing ' + (s.pct | 0) + '%', cls: 'busy' };
-    case 'queued': case 'offline': return { t: 'Waiting', cls: 'wait' };
-    case 'failed': return { t: 'Share failed', cls: 'bad' };
-    case 'signin': return { t: 'Sign in', cls: 'ask' };
-  }
-  return null;
+// ---------------- the share state: ONE word from irdash (W32-B, library.cs ShareWordOf), shown as it comes ----------------
+// The words (SHARING 42 %, WAITING · NO INTERNET, ON YOUTUBE · PRIVATE, SHARE FAILED · QUOTA, ...) are the server's, the same on the
+// deck and in the voice; this file only picks the chip's colour from the state's kind. cls: done | busy | wait | bad | ask
+// (S1/I15, design.css .status-chip: done green, ask amber, bad red, busy and wait plain). null = nothing said on the card.
+const SHARE_CLS = { shared: 'done', sharing: 'busy', queued: 'wait', offline: 'wait', failed: 'bad', signin: 'ask' };
+function shareLabel(s, word) {
+  const cls = SHARE_CLS[(s || {}).kind];
+  return cls && word ? { t: word, cls } : null;
 }
-// why it waits or failed, in a few words (the open card only)
-function shareWhy(s) {
-  s = s || {};
-  const t = String(s.error || '');
-  if (/upload limit|daily limit/i.test(t)) return 'YouTube limit · after 9';
-  if (s.kind === 'offline' || /no internet/i.test(t)) return 'No internet';
-  if (s.kind === 'failed') return t.split(/\.\s/)[0].replace(/\.$/, '') || '';
-  return '';
-}
+// the open card's row: the word whatever the state (a race nothing was pressed on says NOT SHARED, or SIGN IN)
+const shareRow = (s, word) => shareLabel(s, word) || { t: word || '', cls: word === SHARE_ASK ? 'ask' : 'wait' };
+const SHARE_ASK = 'SIGN IN';                  // the server's word for "not signed in" (library.cs WordSignIn): only its colour is picked here
+const SHARE_NOW = 'PREPARING';              // what a press says until the next list: the server's word for "the second copy is being cut"
 const chipCls = c => 'status-chip' + (c === 'done' ? ' c-ok' : c === 'bad' ? ' c-bad' : c === 'ask' ? ' c-wait' : '');
 // MB as a size: one decimal GB from 1 GB up
 const sizeLabel = mb => mb >= 1024 ? (mb / 1024).toFixed(1) + ' GB' : Math.round(mb) + ' MB';
@@ -93,11 +83,12 @@ function talkLine(r) {
   const t = talkOf(r), yt = t.yt || { kind: 'none' };
   switch (t.kind) {
     case 'ready':
-      if (yt.kind === 'sharing') return { t: 'Sharing ' + (yt.pct | 0) + '%', cls: 'busy' };
-      if (yt.kind === 'queued' || yt.kind === 'offline' || yt.kind === 'signin') return { t: 'Waiting', cls: 'wait' };
-      if (yt.kind === 'failed') return { t: 'Share failed', cls: 'bad', share: true };
+      // the talk-over video's word is irdash's too (r.talkWord, the same list as the race's)
+      if (yt.kind === 'sharing') return { t: r.talkWord || '', cls: 'busy' };
+      if (yt.kind === 'queued' || yt.kind === 'offline' || yt.kind === 'signin') return { t: r.talkWord || '', cls: 'wait' };
+      if (yt.kind === 'failed') return { t: r.talkWord || '', cls: 'bad', share: true };
       return { t: 'Ready', cls: 'done', share: true };       // a stall figure goes to irdash's log, not on the screen
-    case 'shared': return { t: 'On YouTube', cls: 'done' };
+    case 'shared': return { t: r.talkWord || '', cls: 'done' };
     case 'failed': return t.error ? { t: 'Failed', cls: 'bad', why: t.error.split(/\.\s/)[0].replace(/\.$/, '') } : t.note ? { t: 'Stopped', cls: 'wait' } : null;
   }
   return null;
@@ -147,7 +138,7 @@ const picHtml = r => r.thumb ? '<img class="pic" alt="" loading="lazy" src="' + 
 // one race, one card: date · state / result / best lap / track · car · highlights. The card is the button.
 function cardHtml(r, on, selecting) {
   // W14-F: a race whose exported video left Videos\Paddock says EXPORT MISSING in the share chip's slot (warning tone); the card stays as it is
-  const sl = r.exportMissing ? { t: 'Export missing', cls: 'ask' } : shareLabel(r.state), h = hlOf(r);
+  const sl = r.exportMissing ? { t: 'Export missing', cls: 'ask' } : shareLabel(r.state, r.shareWord);
   return '<button type="button" class="card' + (on ? ' on' : '') + (r.thumb ? '' : ' nothumb') + '" data-id="' + esc(r.id) + '"' +
     (selecting ? ' aria-pressed="' + on + '"' : '') + '>' + picHtml(r) +
     (selecting ? '<i class="tick"></i>' : '') +
@@ -157,7 +148,7 @@ function cardHtml(r, on, selecting) {
     resultHtml(r) +
     '<span class="lap">' + lapHtml(r) + '</span>' +
     '<span class="c-foot"><span class="where">' + esc(Fmt.trackShort(r.track)) + (r.car ? DOT + esc(carShort(r.car)) : '') + '</span>' +
-      (h ? '<span class="hl">Highlights ' + mmss(h.sec) + '</span>' : '') + '</span>' +
+      (r.hlWord ? '<span class="hl">' + esc(r.hlWord) + '</span>' : '') + '</span>' +
     '</button>';
 }
 
@@ -322,10 +313,8 @@ const Races = {
     // the state rows: RACE, HIGHLIGHTS, TALK (a label and a value; the reason under it in a few words)
     const row = (lbl, v, why, extra) => '<div class="srow"><span class="lbl">' + lbl + '</span><span class="val ' + v.cls + '">' + esc(v.t) + '</span>' + (extra || '') +
       (why ? '<span class="why">' + esc(why) + '</span>' : '') + '</div>';
-    const rs = shareLabel(r.state) || { t: 'Not shared', cls: 'wait' };
-    if (isShared(r)) rs.t += DOT + (r.state.privacy === 'public' ? 'Public' : 'Private');
-    const hs = h ? (shareLabel(h.state) || { t: 'Not shared', cls: 'wait' }) : null;
-    const rows = row('Race', rs, shareWhy(r.state)) + (h ? row('Highlights', hs, shareWhy(h.state)) : '') +
+    // W32-B: the server's word says it all (the reason is in it: WAITING · 9 AM, SHARE FAILED · QUOTA), so the open card has no second line
+    const rows = row('Race', shareRow(r.state, r.shareWord)) + (h ? row('Highlights', shareRow(h.state, h.shareWord)) : '') +
       (tl ? row('Talk', tl, tl.why, tl.share ? '<button type="button" class="btn" data-act="sharetalk">Share talk</button>' : '') : '');
     o.innerHTML =
       '<div class="o-top"><button type="button" class="btn" data-act="close">Back</button></div>' +
@@ -354,9 +343,9 @@ const Races = {
   // with highlights it opens the pick (RACE / HIGHLIGHTS), without it shares the race; nothing left to share: a label in its place.
   keys(r) {
     const h = hlOf(r), t = talkOf(r), raceOk = canShare(r), hlOk = hlCan(h);
-    const st = shareLabel(r.state);
+    const st = shareRow(r.state, r.shareWord);
     const share = raceOk || hlOk ? '<button type="button" class="btn gold" data-act="share">Share</button>'
-      : '<div class="keylabel ' + (st ? st.cls : 'wait') + '">' + esc(st ? st.t : 'Waiting') + '</div>';
+      : '<div class="keylabel ' + st.cls + '">' + esc(st.t) + '</div>';
     return '<div class="o-keys">' +
       '<button type="button" class="btn" data-act="watch">Watch</button>' +
       (h ? '<button type="button" class="btn" data-act="watchhl">Highlights</button>' : '<div class="slot"></div>') +
@@ -369,10 +358,10 @@ const Races = {
   },
   // SHARE with highlights: which video. The one already on its way is a label (never twice).
   pickRow(r) {
-    const h = hlOf(r), one = (ok, act, name, s) => ok ? '<button type="button" class="btn pickkey" data-act="' + act + '">' + name + '</button>'
-      : '<div class="keylabel ' + ((shareLabel(s) || {}).cls || 'wait') + '">' + name.split(' ')[0] + DOT + esc((shareLabel(s) || { t: 'Waiting' }).t) + '</div>';
-    return '<div class="o-keys pick">' + one(canShare(r), 'sharerace', 'Race ' + mmss(r.sec), r.state) +
-      (h ? one(hlCan(h), 'sharehl', 'Highlights ' + mmss(h.sec), h.state) : '') +
+    const h = hlOf(r), one = (ok, act, name, s, word) => ok ? '<button type="button" class="btn pickkey" data-act="' + act + '">' + name + '</button>'
+      : '<div class="keylabel ' + shareRow(s, word).cls + '">' + name.split(' ')[0] + DOT + esc(shareRow(s, word).t) + '</div>';
+    return '<div class="o-keys pick">' + one(canShare(r), 'sharerace', 'Race ' + mmss(r.sec), r.state, r.shareWord) +
+      (h ? one(hlCan(h), 'sharehl', 'Highlights ' + mmss(h.sec), h.state, h.shareWord) : '') +
       '<button type="button" class="btn" data-act="pickcancel">Cancel</button></div>';
   },
 
@@ -504,8 +493,8 @@ const Races = {
       const r = await this.cmd('raceshare', ids.join('|'));
       if (r.json.signin) this.signinWanted = true;   // not signed in: nothing was cut; the banner's key comes first
       if (r.ok && !r.json.signin) {
-        // the card says WAITING at once; the next list from irdash carries the real state
-        ids.forEach(id => { const x = this.find(id); if (x && canShare(x)) x.state = { kind: 'queued', pct: 0 }; });
+        // the card says PREPARING at once; the next list from irdash carries the real state
+        ids.forEach(id => { const x = this.find(id); if (x && canShare(x)) { x.state = { kind: 'queued', pct: 0 }; x.shareWord = SHARE_NOW; } });
         this.ticks.clear(); this.selecting = false;
       }
       this.draw();
@@ -536,7 +525,7 @@ const Races = {
   async shareTalk(r) {
     const a = await this.cmd('raceshare', r.id + ':c');
     if (a.json.signin) this.signinWanted = true;
-    if (a.ok && !a.json.signin) { r.talk = Object.assign({}, talkOf(r), { yt: { kind: 'queued', pct: 0 } }); }
+    if (a.ok && !a.json.signin) { r.talk = Object.assign({}, talkOf(r), { yt: { kind: 'queued', pct: 0 } }); r.talkWord = SHARE_NOW; }
     this.draw();
     this.toast(esc(a.json.say || (a.ok ? 'Sharing talk' : 'Share failed')), !a.ok && !a.json.signin);
   },
@@ -546,7 +535,7 @@ const Races = {
     const r = this.find(id); if (!r || !r.hl) return;
     const a = await this.cmd('raceshare', id + ':h');
     if (a.json.signin) this.signinWanted = true;
-    if (a.ok && !a.json.signin) r.hl = Object.assign({}, r.hl, { state: { kind: 'queued', pct: 0 } });
+    if (a.ok && !a.json.signin) r.hl = Object.assign({}, r.hl, { state: { kind: 'queued', pct: 0 }, shareWord: SHARE_NOW });
     this.draw();
     this.toast(esc(a.json.say || (a.ok ? 'Sharing highlights' : 'Share failed')), !a.ok && !a.json.signin);
   },

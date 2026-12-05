@@ -59,14 +59,27 @@ Check 'the pretend page has the RACES key and the pretend picture route, and can
 $tracks = @('Road Atlanta', 'Watkins Glen International', 'Circuit de Spa-Francorchamps', 'Nurburgring Nordschleife', 'Lime Rock Park', 'Mount Panorama', 'Laguna Seca', 'Daytona')
 $now = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
 # n races, newest first by number (r00 newest); every $practiceEvery-th is practice; the list is handed over OLDEST FIRST so the screen has to sort
-function New-Lib($n, $practiceEvery = 0, $states = @{}, $noThumb = @(), $kept = @(), $extra = @{}) {
+# W32-B: the words irdash sends (library.cs ShareWordOf), made here from the pretend state the way the server makes them
+function Get-ShareWord($st) {
+  $m = ' ' + [char]0xB7 + ' '; $e = [string]$st.error
+  switch ($st.kind) {
+    'sharing' { return 'SHARING ' + [int]$st.pct + ' %' }
+    'queued' { if ($e) { return 'WAITING' + $m + (([regex]::Match($e, '[A-Za-z0-9]+').Value).ToUpper()) } else { return 'WAITING' } }
+    'offline' { return 'WAITING' + $m + 'NO INTERNET' }
+    'shared' { return 'ON YOUTUBE' + $m + $(if ($st.privacy -eq 'public') { 'PUBLIC' } else { 'PRIVATE' }) }
+    'failed' { $w = ([regex]::Match($e, '[A-Za-z0-9]+').Value).ToUpper(); return 'SHARE FAILED' + $(if ($w) { $m + $w } else { '' }) }
+    'signin' { return 'SIGN IN' }
+  }
+  return 'NOT SHARED'
+}
+function New-Lib($n,$practiceEvery = 0, $states = @{}, $noThumb = @(), $kept = @(), $extra = @{}) {
   $rows = @()
   for ($i = 0; $i -lt $n; $i++) {
     $id = 'r{0:d2}' -f $i; $prac = $practiceEvery -gt 0 -and ($i % $practiceEvery) -eq ($practiceEvery - 1)
     $st = if ($states.ContainsKey($id)) { $states[$id] } else { @{ kind = 'none' } }
     $rows += @{ id = $id; track = $tracks[$i % $tracks.Count]; config = ''; car = 'Toyota GR86'; type = $(if ($prac) { 'Practice' } else { 'Race' }); isRace = (-not $prac)
       startMs = ($now - $i * 3600000); sec = 1260 + $i; laps = 10; counted = 9; best = 93.832; bestLap = 4; mb = 1100; kept = ($kept -contains $id); thumb = (-not ($noThumb -contains $id))
-      state = $st; min = 21; saved = ($kept -contains $id) }
+      state = $st; shareWord = (Get-ShareWord $st); talkWord = ''; hlWord = ''; min = 21; saved = ($kept -contains $id) }
   }
   [array]::Reverse($rows)
   $lib = @{ storage = @{ usedGb = 412; freeGb = 283; trashGb = 0; moreRaces = 38; lowSpace = $false }; races = $rows }
@@ -93,7 +106,7 @@ try {
     const u = new URL('http://x' + p), c = u.searchParams.get('c'), a = u.searchParams.get('a') || '', n = a.split('|').length;
     if (c === 'racetrash') return a.indexOf('r05') >= 0 ? JSON.stringify({ batch: '', count: 0, say: 'Not deleted: it is still being recorded' }) : JSON.stringify({ batch: 'b-' + n, count: n, mb: 100, say: 'Deleted ' + n + ' races' });
     if (c === 'raceundo') return JSON.stringify({ ok: true, count: 2, say: '2 races are back' });
-    if (c === 'raceshare') { const L = __sd.fx['/api/library']; if (window.__queueOnShare && L && L.races) L.races.forEach(r => { if (a.split('|').indexOf(r.id) >= 0) r.state = { kind: 'queued', pct: 0 }; }); return JSON.stringify({ ok: true, say: 'Sharing ' + n + ' races' }); }
+    if (c === 'raceshare') { const L = __sd.fx['/api/library']; if (window.__queueOnShare && L && L.races) L.races.forEach(r => { if (a.split('|').indexOf(r.id) >= 0) { r.state = { kind: 'queued', pct: 0 }; r.shareWord = 'PREPARING'; } }); return JSON.stringify({ ok: true, say: 'Sharing ' + n + ' races' }); }
     return 'ok';
   };
   return 1;
@@ -281,32 +294,32 @@ try {
   Check 'BACK returns to the list' ((Reg 0 0).a -eq 'pick' -and (Reg 0 0).w -eq 1)
   # r01 sharing 41 %
   Press 1 0 500
-  Check 'sharing: the state line says SHARING 41% in amber (D5: busy is amber); SHARE is grey and sends nothing' ((Reg 4 1).t -eq 'SHARING 41%' -and (Reg 4 1).st -eq 'amber' -and (Reg 0 2).st -eq 'grey' -and $null -eq (Reg 0 2).a -and (Reg 3 2).t -eq 'KEEP' -and (Reg 3 2).a -eq 'recsave')
+  Check 'sharing: the state line says SHARING 41 % in amber (D5: busy is amber); SHARE is grey and sends nothing' ((Reg 4 1).t -eq 'SHARING 41 %' -and (Reg 0 2).t -eq 'SHARING' -and (Reg 0 2).s -eq '41 %' -and (Reg 4 1).st -eq 'amber' -and (Reg 0 2).st -eq 'grey' -and $null -eq (Reg 0 2).a -and (Reg 3 2).t -eq 'KEEP' -and (Reg 3 2).a -eq 'recsave')
   $null = Sheet 'open-sharing'
   ClearApis; Press 0 2 300; Check 'a press on the grey SHARE key sends nothing' (@(Apis).Count -eq 0)
   Press 6 3 300
   # r02 shared (private)
   Press 2 0 500
-  Check 'shared (private): ON YOUTUBE (PRIVATE) in green, SHARE grey, the short link on a 2 wide key' ((Reg 4 1).t -eq 'ON YOUTUBE (PRIVATE)' -and (Reg 4 1).st -eq 'go' -and (Reg 0 2).t -eq 'ON YOUTUBE' -and (Reg 0 2).st -eq 'grey' -and (Reg 4 2).t -eq 'youtu.be/AbC123xyz' -and (Reg 4 2).w -eq 2 -and (Reg 5 2).t -eq 'youtu.be/AbC123xyz')
+  Check 'shared (private): ON YOUTUBE · PRIVATE in green, SHARE grey, the short link on a 2 wide key' ((Reg 4 1).t -eq ('ON YOUTUBE ' + [char]0xB7 + ' PRIVATE') -and (Reg 4 1).st -eq 'go' -and (Reg 0 2).t -eq 'ON YOUTUBE' -and (Reg 0 2).s -eq 'PRIVATE' -and (Reg 0 2).st -eq 'grey' -and (Reg 4 2).t -eq 'youtu.be/AbC123xyz' -and (Reg 4 2).w -eq 2 -and (Reg 5 2).t -eq 'youtu.be/AbC123xyz')
   $null = Sheet 'open-shared'
   Press 6 3 300
   # r03 failed
   Press 3 0 500
   Check 'failed: the state line is amber (D5: red only ends things) and says why' ((Reg 4 1).st -eq 'amber' -and (Reg 4 1).t -eq ('SHARE FAILED ' + [char]0xB7 + ' QUOTA') -and (Reg 0 2).t -eq 'SHARE' -and (Reg 0 2).a -eq 'shareone')
-  # W30-A (findings-pass-26 item 10): an error is one word in capitals, never its sentence, on the key and under it (WAITING TO SHARE)
-  $ew = Invoke-DeckJs $page "(() => ({ f: raceState({ state: { kind: 'failed', error: 'Quota exceeded for today' } }).long, q: raceState({ state: { kind: 'queued', error: 'Quota exceeded for today' } }).why, f0: raceState({ state: { kind: 'failed' } }).long, w: errWord('  upload failed: 403') }))()"
-  Check "SHARE FAILED reads SHARE FAILED $([char]0xB7) QUOTA, WAITING TO SHARE says QUOTA under it, no error sentence ($($ew.f) / $($ew.q) / $($ew.f0) / $($ew.w))" ($ew.f -eq ('SHARE FAILED ' + [char]0xB7 + ' QUOTA') -and $ew.q -eq 'QUOTA' -and $ew.f0 -eq 'SHARE FAILED' -and $ew.w -eq 'UPLOAD' -and $ew.f -notmatch 'EXCEEDED|today')
+  # W32-B (findings-pass-28 item 2): the deck holds no share words of its own: raceState shows the feed's shareWord as it comes, cut in two for a key
+  $ew = Invoke-DeckJs $page "(() => { const M = ' ' + String.fromCharCode(0xB7) + ' '; const s = (kind, w) => raceState({ state: { kind }, shareWord: w }); return { f: s('failed', 'SHARE FAILED' + M + 'QUOTA').long, q: s('queued', 'WAITING' + M + '9 AM').parts.join('|'), p: s('sharing', 'SHARING 42 %').parts.join('|'), n: s('none', 'NOT SHARED').long, e: raceState({ state: { kind: 'none' } }).long }; })()"
+  Check "the state line is the server's word (SHARE FAILED $([char]0xB7) QUOTA), a key cuts it in two (WAITING|9 AM, SHARING|42 %), no word means none ($($ew.f) / $($ew.q) / $($ew.p) / '$($ew.e)')" ($ew.f -eq ('SHARE FAILED ' + [char]0xB7 + ' QUOTA') -and $ew.q -eq 'WAITING|9 AM' -and $ew.p -eq 'SHARING|42 %' -and $ew.n -eq 'NOT SHARED' -and $ew.e -eq '')
   Press 6 3 300
   # r04 signin
   Press 4 0 500
-  Check 'signin: SIGN IN TO YOUTUBE in amber' ((Reg 4 1).t -eq 'SIGN IN TO YOUTUBE' -and (Reg 4 1).st -eq 'amber' -and (Reg 4 1).a -eq 'ytsignin')
+  Check 'signin: the server word SIGN IN in amber (W32-B), a press on it signs in' ((Reg 4 1).t -eq 'SIGN IN' -and (Reg 4 1).st -eq 'amber' -and (Reg 4 1).a -eq 'ytsignin')
   $null = Sheet 'open-signin'
   ClearApis; Press 4 1 500
   Check 'pressing the sign-in line sends ytsignin' ((@(Apis) | Where-Object { $_ -match 'c=ytsignin' }).Count -eq 1)
   Press 6 3 300
   # r05 shared public via a watch?v= link, not in RACES? (it is a race)
   Press 5 0 500
-  Check 'shared (public): ON YOUTUBE, link key from a watch?v= address' ((Reg 4 1).t -eq 'ON YOUTUBE' -and (Reg 4 2).t -eq 'youtu.be/PubVid99')
+  Check 'shared (public): ON YOUTUBE, link key from a watch?v= address' ((Reg 4 1).t -eq ('ON YOUTUBE ' + [char]0xB7 + ' PUBLIC') -and (Reg 4 2).t -eq 'youtu.be/PubVid99')
   Press 6 3 300
   # DELETE from an open race
   Press 0 0 400

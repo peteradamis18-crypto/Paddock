@@ -203,6 +203,31 @@ try {
   # W29-A: iRacing writes incident counts with a lower-case x right after a digit (8x); only that is let through, a word is not
   $xRule = { param($s) (($s -creplace '(?<=[0-9])x(?![A-Za-z])', 'X') -cne $s.ToUpper()) }
   ok 'C. W29-A the caps rule lets a lower-case x after a digit through (INCIDENT +2x, 8x) and nothing else (3 x, 2xl, Stream deck)' (-not (& $xRule 'INCIDENT +2x') -and -not (& $xRule '8x') -and (& $xRule 'INCIDENT 3 x') -and (& $xRule 'TYRE 2xl') -and (& $xRule 'Stream deck'))
+
+  # W32-B (findings-pass-28 item 5): ONE word list for the share state. The server (library.cs ShareWordOf and its Word* constants) spells
+  # every word; the RACES page (races.js) and the deck's RACES screen (plugin.html, from "const isRace" to the REVIEW screen) show what
+  # the feed sends and hold no WAITING / ON YT / ON YOUTUBE / OFFLINE string of their own (a comment may name them).
+  Section 'D. one share word list (W32-B)'
+  $libCs = [IO.File]::ReadAllText((Join-Path $root 'dash\src\library.cs'), [Text.Encoding]::UTF8)
+  $serverWords = @([regex]::Matches(($libCs -replace '(?s)^.*?public const string WordSignIn', 'public const string WordSignIn' -replace '(?s)const double HlMinSec.*$', ''), '"([A-Z][A-Z \\u00B7]+)"') | ForEach-Object { $_.Groups[1].Value.Replace(([string][char]92 + 'u00B7'), [string][char]0xB7) })
+  ok 'D. the server list holds the share words (SIGN IN, NOT SHARED, PREPARING, WAITING, ON YOUTUBE, SHARE FAILED, HIGHLIGHTS · MAKING)' (($serverWords -contains 'SIGN IN') -and ($serverWords -contains 'NOT SHARED') -and ($serverWords -contains 'PREPARING') -and ($serverWords -contains 'WAITING') -and ($serverWords -contains 'ON YOUTUBE') -and ($serverWords -contains 'SHARE FAILED') -and ($serverWords -contains ('HIGHLIGHTS ' + [char]0xB7 + ' MAKING'))) ($serverWords -join ' | ')
+  $strings = {
+    param($text)
+    $code = [regex]::Replace($text, '(?m)^\s*//.*$|(?m)\s//\s.*$|(?s)/\*.*?\*/|(?s)<!--.*?-->', '')
+    @([regex]::Matches($code, "'((?:[^'\\\r\n]|\\.)*)'") | ForEach-Object { $_.Groups[1].Value })
+  }
+  $own = '^(WAITING|Waiting|ON YT|ON YOUTUBE|On YouTube|OFFLINE)\b|^OFFLINE$'
+  $pageJs = [IO.File]::ReadAllText((Join-Path $root 'dash\www\app\pages\races.js'), [Text.Encoding]::UTF8)
+  $deckAll = [IO.File]::ReadAllText((Join-Path $root 'deck-intro\plugin.html'), [Text.Encoding]::UTF8)
+  $deckRaces = [regex]::Match($deckAll, '(?s)const isRace = x =>.*?REVIEW screen \(D4').Value
+  $pageOwn = @(& $strings $pageJs | Where-Object { $_ -cmatch $own -and $_ -cnotmatch '^OFFLINE . OLD DATA$' })
+  $deckOwn = @(& $strings $deckRaces | Where-Object { $_ -cmatch $own })
+  ok "D. races.js holds no WAITING / ON YT / ON YOUTUBE / OFFLINE string of its own ($($pageOwn -join ', '))" ($pageJs.Length -gt 1000 -and $pageOwn.Count -eq 0)
+  ok "D. the deck's RACES screen holds none either ($($deckOwn -join ', '))" ($deckRaces.Length -gt 1000 -and $deckOwn.Count -eq 0)
+  ok 'D. the lint bites: a made-up literal in either place is caught' (@(& $strings "x = 'WAITING';" | Where-Object { $_ -cmatch $own }).Count -eq 1 -and @(& $strings "y = 'ON YT';" | Where-Object { $_ -cmatch $own }).Count -eq 1 -and @(& $strings "z = 'SHARING';  // WAITING" | Where-Object { $_ -cmatch $own }).Count -eq 0)
+  ok 'D. both surfaces read the word the server sends (shareWord / hlWord / talkWord)' ($pageJs.Contains('r.shareWord') -and $pageJs.Contains('r.hlWord') -and $pageJs.Contains('r.talkWord') -and $deckRaces.Contains('x.shareWord') -and $deckRaces.Contains('race.talkWord'))
+  $voiceCs = [IO.File]::ReadAllText((Join-Path $root 'dash\src\voice.cs'), [Text.Encoding]::UTF8)
+  ok 'D. the voice says the feed''s word for a race on its way (shareWord), keeping WAITING only as its fallback' ($voiceCs.Contains('S(r, "shareWord")') -and $voiceCs.Contains('S(r, "hl.shareWord")'))
 } catch {
   $script:fail++; "  FAIL  the test stopped: $($_.Exception.Message) ($($_.InvocationInfo.PositionMessage))"
 } finally { Cdp-Close }

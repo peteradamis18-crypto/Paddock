@@ -640,8 +640,8 @@ namespace IRDash
             return it;
         }
 
-        // one rule for the iRacing drive and the vault drive: under 40 GB is worth a look, under 15 GB needs him
-        public static string DiskState(double gb) { return gb < 15 ? "bad" : gb < 40 ? "warn" : "ok"; }
+        // one rule for the iRacing drive and the vault drive: under the recorder's own figure (Recorder.MinFreeGb, 50 GB) is worth a look, under 15 GB needs him
+        public static string DiskState(double gb) { return gb < 15 ? "bad" : gb < Recorder.MinFreeGb ? "warn" : "ok"; }
         static string Gb(double gb) { return Math.Floor(gb).ToString("0", CultureInfo.InvariantCulture); }
         static double RealFreeGb(string path)
         {

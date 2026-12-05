@@ -129,6 +129,7 @@ namespace IRDash
                 if (want(15)) PaceMedian();
                 if (want(16)) LeadCost();
                 if (want(17)) KeepsResult();
+                if (want(18)) ShareWords();
             }
             catch (Exception ex) { Ok("the harness ran without an exception", false, ex.ToString()); }
             Console.WriteLine("DONE");
@@ -580,6 +581,66 @@ namespace IRDash
         static int IntOf(Dictionary<string, object> d, string k) { return d != null && d.ContainsKey(k) && d[k] != null ? Convert.ToInt32(d[k]) : -1; }
         static string StrOf(Dictionary<string, object> d, string k) { return d != null && d.ContainsKey(k) && d[k] != null ? Convert.ToString(d[k], Inv) : ""; }
         static int CountOf(Dictionary<string, object> d, string k) { object[] a = d != null && d.ContainsKey(k) ? d[k] as object[] : null; return a == null ? -1 : a.Length; }
+
+        // 18. W32-B: one word for the share state, from the feed (shareWord per race, hlWord, the highlights' and talk's own words)
+        static void ShareWords()
+        {
+            Console.WriteLine("-- 18. one word for the share state (W32-B)");
+            string M = " · ";
+            DateTime nine = new DateTime(2026, 12, 6, 9, 0, 0), noon = new DateTime(2026, 12, 6, 12, 0, 0), eve = new DateTime(2026, 12, 5, 21, 30, 0);
+            Func<string, bool, bool, DateTime, string> W = Library.ShareWordOf;
+            Ok("18a. not signed in, nothing pressed: SIGN IN", W("{\"kind\":\"none\"}", false, false, DateTime.MinValue) == "SIGN IN");
+            Ok("18a. signed in, nothing pressed: NOT SHARED", W("{\"kind\":\"none\"}", false, true, DateTime.MinValue) == "NOT SHARED");
+            Ok("18a. the second copy is being cut: PREPARING", W("{\"kind\":\"queued\",\"pct\":0}", true, true, DateTime.MinValue) == "PREPARING");
+            Ok("18a. uploading: SHARING 42 % (the whole percent)", W("{\"kind\":\"sharing\",\"pct\":42}", false, true, DateTime.MinValue) == "SHARING 42 %");
+            Ok("18a. queued at YouTube, no reason: WAITING", W("{\"kind\":\"queued\",\"pct\":0}", false, true, DateTime.MinValue) == "WAITING");
+            Ok("18a. offline: WAITING · NO INTERNET", W("{\"kind\":\"offline\",\"error\":\"No internet, waiting\"}", false, true, DateTime.MinValue) == "WAITING" + M + "NO INTERNET");
+            Ok("18a. the daily-limit hold: WAITING · 9 AM from the retry hour, 12 PM at noon, 9 AM when unknown",
+               W("{\"kind\":\"queued\",\"pct\":0,\"error\":\"" + IRDash.YouTube.MsgDailyWait + "\"}", false, true, nine) == "WAITING" + M + "9 AM" &&
+               W("{\"kind\":\"queued\",\"error\":\"daily limit\"}", false, true, noon) == "WAITING" + M + "12 PM" &&
+               W("{\"kind\":\"queued\",\"error\":\"daily limit\"}", false, true, DateTime.MinValue) == "WAITING" + M + "9 AM" &&
+               W("{\"kind\":\"queued\",\"error\":\"daily limit\"}", false, true, eve) == "WAITING" + M + "9 PM");
+            Ok("18a. on YouTube: ON YOUTUBE · PRIVATE / PUBLIC", W("{\"kind\":\"shared\",\"privacy\":\"private\"}", false, true, DateTime.MinValue) == "ON YOUTUBE" + M + "PRIVATE" && W("{\"kind\":\"shared\",\"privacy\":\"public\"}", false, true, DateTime.MinValue) == "ON YOUTUBE" + M + "PUBLIC");
+            Ok("18a. failed: SHARE FAILED · the first word of the reason in caps; no reason, no word",
+               W("{\"kind\":\"failed\",\"error\":\"Quota exceeded for today\"}", false, true, DateTime.MinValue) == "SHARE FAILED" + M + "QUOTA" && W("{\"kind\":\"failed\",\"error\":\"\"}", false, true, DateTime.MinValue) == "SHARE FAILED");
+            Ok("18a. a record held for the sign-in: SIGN IN", W("{\"kind\":\"signin\",\"error\":\"Sign in to YouTube\"}", false, true, DateTime.MinValue) == "SIGN IN");
+            Ok("18a. no word has a lower-case letter, an em dash or a full stop",
+               !Regex.IsMatch(W("{\"kind\":\"failed\",\"error\":\"upload failed. Try again\"}", false, true, DateTime.MinValue) + Library.WordMaking, "[a-z—.]"));
+            double end = 1000000;
+            Ok("18b. HIGHLIGHTS 2:46 for a 166 s reel, 1:05 for 65 s", Library.HlWordOf(true, 166, end, end + 1) == "HIGHLIGHTS 2:46" && Library.HlWordOf(true, 65, end, end + 1) == "HIGHLIGHTS 1:05");
+            Ok("18b. MAKING only for a race, no reel, ended in the last 10 minutes (9:59 yes, 10:01 no, before the end no)",
+               Library.HlWordOf(true, 0, end, end + 599000) == "HIGHLIGHTS" + M + "MAKING" && Library.HlWordOf(true, 0, end, end + 601000) == "" && Library.HlWordOf(true, 0, end, end - 5000) == "" && Library.HlWordOf(false, 0, end, end + 1000) == "");
+            Ok("18b. a reel under 30 s is not announced", Library.HlWordOf(true, 20, end, end + 1000) == "");
+
+            // the feed: shareWord on every race, hlWord MAKING for the one that just ended, the hl and talk words
+            Clean();
+            Fix(Sess, "w32new", "Race", now - 15 * 60000.0, 600, 1024 * 1024, false);       // ended 5 minutes ago
+            Fix(Sess, "w32old", "Race", now - 40 * 60000.0, 600, 1024 * 1024, false);       // ended 30 minutes ago
+            Fix(Sess, "w32prac", "Practice", now - 14 * 60000.0, 600, 1024 * 1024, false);
+            Reload();
+            Library.YouTubeJson = delegate { return "{\"signedIn\":false,\"privacy\":\"private\",\"template\":1}"; };
+            Library.ShareState = null;
+            Dictionary<string, object> f = Item(Library.Json(), "w32new");
+            Ok("18c. the feed: signed out, nothing pressed: shareWord SIGN IN", f != null && (string)f["shareWord"] == "SIGN IN", f == null ? "none" : (string)f["shareWord"]);
+            Ok("18c. the feed: a race that ended 5 minutes ago with no reel: hlWord HIGHLIGHTS · MAKING", f != null && (string)f["hlWord"] == "HIGHLIGHTS" + M + "MAKING", f == null ? "" : (string)f["hlWord"]);
+            Ok("18c. the feed: the race of 30 minutes ago has no hlWord, a practice has none", (string)Item(Library.Json(), "w32old")["hlWord"] == "" && (string)Item(Library.Json(), "w32prac")["hlWord"] == "");
+            Library.YouTubeJson = delegate { return "{\"signedIn\":true,\"privacy\":\"private\",\"template\":1}"; };
+            Ok("18c. the feed: signed in: NOT SHARED", (string)Item(Library.Json(), "w32old")["shareWord"] == "NOT SHARED");
+            Library.ShareState = delegate (string id) { return id == "w32old" ? "{\"kind\":\"sharing\",\"pct\":42}" : id == "w32new" ? "{\"kind\":\"shared\",\"pct\":100,\"privacy\":\"public\",\"url\":\"https://youtu.be/x\"}" : id == "w32new:c" ? "{\"kind\":\"offline\",\"error\":\"No internet, waiting\"}" : "{\"kind\":\"none\"}"; };
+            f = Item(Library.Json(), "w32new");
+            Ok("18c. the feed: shared public: ON YOUTUBE · PUBLIC; sharing: SHARING 42 %; its talk video offline: talkWord WAITING · NO INTERNET",
+               (string)f["shareWord"] == "ON YOUTUBE" + M + "PUBLIC" && (string)Item(Library.Json(), "w32old")["shareWord"] == "SHARING 42 %" && (string)f["talkWord"] == "WAITING" + M + "NO INTERNET" && (string)Item(Library.Json(), "w32old")["talkWord"] == "");
+            Library.ShareState = delegate (string id) { return id == "w32old" ? "{\"kind\":\"queued\",\"pct\":0,\"error\":\"" + IRDash.YouTube.MsgDailyWait + "\"}" : "{\"kind\":\"none\"}"; };
+            Ok("18c. the feed: the daily-limit hold says WAITING · and an hour", ((string)Item(Library.Json(), "w32old")["shareWord"]).StartsWith("WAITING" + M) && Regex.IsMatch((string)Item(Library.Json(), "w32old")["shareWord"], " (9 AM|[0-9]+ [AP]M)$"));
+            Library.ShareState = null; Library.YouTubeJson = null;
+            Ok("18c. the deck's summary carries the same word", Library.DeckJson().Contains("\"shareWord\":\"SIGN IN\"") || Library.DeckJson().Contains("\"shareWord\":\"NOT SHARED\""));
+        }
+        static Dictionary<string, object> Item(string json, string id)
+        {
+            Dictionary<string, object> d = Parse(json); object[] races = d == null ? null : d["races"] as object[];
+            if (races != null) foreach (object o in races) { Dictionary<string, object> r = o as Dictionary<string, object>; if (r != null && (string)r["id"] == id) return r; }
+            return null;
+        }
 
         static void KeepsResult()
         {

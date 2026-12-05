@@ -615,8 +615,10 @@ namespace IRDash
 
         // the race's share state: YouTube's record when it has one; before that, "queued" from the SHARE press while the cut is made
         // (pendingShare), or the plain reason a cut failed
-        static string StateJson(string id)
+        static string StateJson(string id) { bool cutting; return StateJson(id, out cutting); }
+        static string StateJson(string id, out bool cutting)
         {
+            cutting = false;
             Func<string, string> h = ShareState;
             string j = "";
             if (h != null) { try { j = (h(id) ?? "").Trim(); } catch { j = ""; } }
@@ -624,10 +626,65 @@ namespace IRDash
             if (Regex.IsMatch(j, "\"kind\"\\s*:\\s*\"none\""))
                 lock (shareGate)
                 {
-                    if (pendingShare.Contains(id)) return "{\"kind\":\"queued\",\"pct\":0}";
+                    if (pendingShare.Contains(id)) { cutting = true; return "{\"kind\":\"queued\",\"pct\":0}"; }
                     string err; if (cutFailed.TryGetValue(id, out err)) return "{\"kind\":\"failed\",\"error\":" + Json_.S(err) + "}";
                 }
             return j;
+        }
+
+        // ---- W32-B: ONE word for the share state, from here; the RACES page, the deck's RACES screen and the voice show it as it comes ----
+        // (findings-pass-28 items 2, 3, 5). Caps, the middle dot, no sentence. Nothing else in Paddock spells these words.
+        public const string WordSignIn = "SIGN IN", WordNotShared = "NOT SHARED", WordPreparing = "PREPARING", WordWaiting = "WAITING",
+                            WordOnYouTube = "ON YOUTUBE", WordFailed = "SHARE FAILED", WordMaking = "HIGHLIGHTS \u00B7 MAKING", WordHighlights = "HIGHLIGHTS";
+        public const double HlMinSec = 30, HlMakingMs = 10 * 60000;      // no reel under 30 s; a race that ended in the last 10 minutes has its reel coming
+        const string Mid = " \u00B7 ";
+
+        static string JStr(string j, string key)
+        {
+            Match m = Regex.Match(j ?? "", "\"" + key + "\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
+            return m.Success ? m.Groups[1].Value.Replace("\\\"", "\"").Replace("\\\\", "\\") : "";
+        }
+        static string FirstWord(string t) { Match m = Regex.Match(t ?? "", "[A-Za-z0-9]+"); string w = m.Success ? m.Value.ToUpperInvariant() : ""; return w.Length > 12 ? w.Substring(0, 12) : w; }
+        // 9 AM, 12 PM: the hour the daily-limit hold ends (YouTube's retry time; 9 AM when it is not known yet)
+        static string HourWord(DateTime retry)
+        {
+            int h = retry == DateTime.MinValue ? 9 : retry.Hour;
+            return (h % 12 == 0 ? 12 : h % 12).ToString(Inv) + (h < 12 ? " AM" : " PM");
+        }
+        // the word for one share state ({"kind":..}), a race or its highlights. cutting = the second copy is being cut (the press has no YouTube
+        // record yet); signedIn only matters for a race nothing was pressed on.
+        internal static string ShareWordOf(string state, bool cutting, bool signedIn, DateTime retry)
+        {
+            string kind = JStr(state, "kind"), err = JStr(state, "error");
+            switch (kind)
+            {
+                case "shared": return WordOnYouTube + Mid + (JStr(state, "privacy") == "public" ? "PUBLIC" : "PRIVATE");
+                case "sharing":
+                    { Match m = Regex.Match(state ?? "", "\"pct\"\\s*:\\s*(\\d+)"); return "SHARING " + (m.Success ? int.Parse(m.Groups[1].Value, Inv) : 0).ToString(Inv) + " %"; }
+                case "queued":
+                    if (cutting) return WordPreparing;
+                    if (Regex.IsMatch(err, "daily limit|upload limit", RegexOptions.IgnoreCase)) return WordWaiting + Mid + HourWord(retry);
+                    if (Regex.IsMatch(err, "no internet", RegexOptions.IgnoreCase)) return WordWaiting + Mid + "NO INTERNET";
+                    return WordWaiting;
+                case "offline": return WordWaiting + Mid + "NO INTERNET";
+                case "failed": { string w = FirstWord(err); return WordFailed + (w.Length > 0 ? Mid + w : ""); }
+                case "signin": return WordSignIn;
+            }
+            return signedIn ? WordNotShared : WordSignIn;
+        }
+        // the highlights word: the reel's length, or MAKING for a race that ended in the last 10 minutes with no reel yet, else ""
+        internal static string HlWordOf(bool isRace, double sec, double endMs, double nowMs)
+        {
+            if (!isRace) return "";
+            if (sec >= HlMinSec) { int s = (int)Math.Round(sec); return WordHighlights + " " + (s / 60).ToString(Inv) + ":" + (s % 60).ToString("00", Inv); }
+            if (sec <= 0 && nowMs - endMs >= 0 && nowMs - endMs <= HlMakingMs) return WordMaking;
+            return "";
+        }
+        static string WordFor(string id, string state, bool cutting)
+        {
+            DateTime retry = DateTime.MinValue;
+            if (JStr(state, "kind") == "queued" && !cutting) { try { retry = IRDash.YouTube.RetryAt(id); } catch { } }
+            return ShareWordOf(state, cutting, SignedIn(), retry);
         }
 
         public sealed class FreeResult { public int Count; public long Bytes; public string Say = ""; }
@@ -883,7 +940,7 @@ namespace IRDash
                    ",\"start\":" + r.Start + ",\"finish\":" + r.Finish + ",\"field\":" + r.Field +
                    ",\"inc\":" + (r.Inc >= 0 ? r.Inc.ToString(Inv) : "null") + ",\"pb\":" + (r.Pb > 0 ? N(r.Pb, "0.000") : "0") + ",\"pbNew\":" + B(r.PbNew) +
                    ",\"ir\":" + (double.IsNaN(r.Ir) ? "null" : N(Math.Round(r.Ir), "0")) +
-                   ",\"thumb\":" + B(HasThumb(r.Id)) + ",\"state\":" + StateJson(r.Id) + ",\"talk\":" + Commentary.StateJson(r.Id) + ",\"hl\":" + HlJson(r) + PaceJson(r.StartMs);
+                   ",\"thumb\":" + B(HasThumb(r.Id)) + ShareJson(r) + ",\"talk\":" + Commentary.StateJson(r.Id) + PaceJson(r.StartMs);
         }
 
         // W11-E: how he paced against the field in this race, from the review cache (dash\data\review\<ibt>.json: session.date = the
@@ -953,15 +1010,24 @@ namespace IRDash
         }
 
         // W1-11: the HIGHLIGHTS card under a race: its length and its own YouTube state (null = no highlights yet)
-        static string HlJson(RaceInfo r)
+        static string HlJson(RaceInfo r, double sec)
         {
-            if (!r.IsRace) return "null";
-            double sec = 0; try { sec = Pack.HlSec(r); } catch { }
-            if (sec <= 0) return "null";
+            if (!r.IsRace || sec <= 0) return "null";
             string st = "{\"kind\":\"none\"}";
             Func<string, string> h = ShareState;
             if (h != null) { try { string j = (h(r.Id + ":h") ?? "").Trim(); if (j.StartsWith("{")) st = j; } catch { } }
-            return "{\"sec\":" + N(Math.Round(sec), "0") + ",\"state\":" + st + "}";
+            return "{\"sec\":" + N(Math.Round(sec), "0") + ",\"state\":" + st + ",\"shareWord\":" + Json_.S(WordFor(r.Id + ":h", st, false)) + "}";
+        }
+        // W32-B: the race's state, its one word, the highlights card and its word (shareWord / hlWord: the words every screen shows)
+        static string ShareJson(RaceInfo r)
+        {
+            bool cutting; string st = StateJson(r.Id, out cutting);
+            double sec = 0; if (r.IsRace) { try { sec = Pack.HlSec(r); } catch { } }
+            string tw = "", ts = ""; Func<string, string> h = ShareState;     // the talk-over video's own word (its row and the deck's TALK key)
+            if (h != null) { try { ts = (h(r.Id + ":c") ?? "").Trim(); } catch { ts = ""; } }
+            if (ts.StartsWith("{") && JStr(ts, "kind").Length > 0 && JStr(ts, "kind") != "none") tw = WordFor(r.Id + ":c", ts, false);
+            return ",\"state\":" + st + ",\"shareWord\":" + Json_.S(WordFor(r.Id, st, cutting)) + ",\"talkWord\":" + Json_.S(tw) + ",\"hl\":" + HlJson(r, sec) +
+                   ",\"hlWord\":" + Json_.S(HlWordOf(r.IsRace, sec, r.StartMs + r.Sec * 1000.0, Now));
         }
 
         static string YouTube()

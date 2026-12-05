@@ -72,7 +72,7 @@ try {
   $lib = Get-Content (Join-Path $root 'dash\src\library.cs') -Raw
   ok '7. the pack runs in the whenFree thumbnail job and SHARE, never while a session is on' ($lib.Contains('if (!yielded && !Packs(all))') -and $lib.Contains('if (Jobs.ShouldYield) return false;'))
   $js = Get-Content (Join-Path $root 'dash\www\app\pages\races.js') -Raw -Encoding UTF8
-  ok '7. the highlights on the race card say "HIGHLIGHTS 2:41" and nothing more (a label and a number; V2: inside the race card)' ($js.Contains("'<span class=""hl"">Highlights ' + mmss(h.sec) + '</span>'"))
+  ok '7. the highlights on the race card say the feed word (HIGHLIGHTS 2:41, HIGHLIGHTS then MAKING: a label and a number, W32-B; V2: inside the race card)' ($js.Contains("'<span class=""hl"">' + esc(r.hlWord) + '</span>'"))
   $ug = Get-Content (Join-Path $root 'docs\USER-GUIDE.md') -Raw
   ok '7. USER-GUIDE says what the model costs per race' ($ug -match 'youtube_words=claude' -and $ug -match 'per race')
 } finally {
