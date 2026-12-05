@@ -2483,8 +2483,9 @@ namespace IRDash
         public static bool Do(string c, string a)
         {
             // W47-B (findings-pass-38): in an official race friends mode set his wheel light and re-sent it every 15 s; no guest command runs there
-            // `off` always goes through: a wheel left light by a guest drive must come back (as the irdeck side and KIDS' unlock do)
-            if (IsCommand(c) && c != "off" && RigState.Official)
+            // only the friends-mode verbs are refused. off / restore / voice put his own settings back, and voldown / volup / seatdown / seatup / getout
+            // are the in-session MY DRIVE keys that fall through /api/do to here: all of them go through (a wheel left light must always come back)
+            if (IsRefusedOfficial(c) && RigState.Official)
             {
                 RigState.LogOnce("guest official " + c, "guest: " + c + " refused: an official race (WeekendInfo Official: 1)");
                 KeyMsg.Set("friends", RigState.NotOfficial, "no");
@@ -2515,6 +2516,9 @@ namespace IRDash
         // the commands Do runs (its switch): /api/do falls through to Do for any command no other module took, so only these are refused
         static readonly HashSet<string> Commands = new HashSet<string> { "on", "off", "start", "reset", "next", "line", "coach", "board", "car", "track", "driver", "wheel", "adddriver", "deldriver", "getout", "seatdown", "seatup", "voldown", "volup" };
         public static bool IsCommand(string c) { return c != null && Commands.Contains(c); }
+        // the friends-mode verbs, refused in an official race (the rest of Commands always go through)
+        static readonly HashSet<string> RefusedOfficial = new HashSet<string> { "on", "start", "reset", "next", "line", "coach", "board", "car", "track", "driver", "wheel", "adddriver", "deldriver" };
+        public static bool IsRefusedOfficial(string c) { return c != null && RefusedOfficial.Contains(c); }
 
         // Every 15 s: finish a CrewChief name that waited for the car to stop, put Peter's wheel back once a
         // session is up and he is not in the car, or send a guest wheel that never went out and a racing line iRacing reset.

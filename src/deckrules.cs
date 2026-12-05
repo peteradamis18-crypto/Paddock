@@ -35,10 +35,10 @@ namespace IRDeck
         {
             return yaml != null && System.Text.RegularExpressions.Regex.IsMatch(yaml, @"^\s*Official:\s*1\b", System.Text.RegularExpressions.RegexOptions.Multiline);
         }
-        // GET OUT and RESET CAR stay out of an official race until the green: SessionState 2 = warmup, 3 = parade laps (1 = get in car)
+        // GET OUT and RESET CAR stay out of an official race until the green: SessionState 1 = cars gridding, 2 = warmup, 3 = parade laps
         public static bool BeforeGreen(bool official, string sessionType, int sessionState)
         {
-            return official && IsRaceType(sessionType) && (sessionState == 2 || sessionState == 3);
+            return official && IsRaceType(sessionType) && (sessionState >= 1 && sessionState <= 3);
         }
         // TO RACE's "finish" (quit to the menu) in an official race waits for his own flag: the cool-down (6), or after the checkered (5)
         // his car stopped (under 2 m/s) or on pit road. Anywhere else (Test Drive, AI race) the old rule stands: finish whenever it is over.

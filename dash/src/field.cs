@@ -84,6 +84,7 @@ namespace IRDash
         // W46-A: his overall and class place (CarIdxPosition / ClassPosition) at the last sample of a Race in SessionState 1 to 3, fixed at the
         // green: the grid of a late joiner who has no row in QualifyResultsInfo (0 = not seen; a qualifying row still wins, PlaceRule)
         public int ParadePos, ParadeCPos;
+        public bool GridRow;                                           // W50: he has a qualifying row (RacePlace.Grid): that grid is his start, the parade place is not used
         public int IncLimit;                                           // W46-B: WeekendOptions IncidentLimit (0 = unlimited or a log from before it was kept)
         public bool AiKnown;                                           // W46-C: the log says which cars are AI (false = a log from before; nobody is marked)
         public int MeInc = -1;                                         // his own incident count (PlayerCarMyIncidentCount) at the end of the log; -1 = a log from before it was kept (the sim's results text often says 0)
@@ -111,7 +112,7 @@ namespace IRDash
               .Append(",\"sessNum\":").Append(SessNum).Append(",\"sessType\":").Append(Json_.S(SessType)).Append(",\"sessName\":").Append(Json_.S(SessName))
               .Append(",\"sessLaps\":").Append(Json_.S(SessLaps)).Append(",\"official\":").Append(B(Official)).Append(",\"isRace\":").Append(B(IsRace))
               .Append(",\"me\":").Append(Me).Append(",\"t0\":").Append(N(T0, "0.000")).Append(",\"endT\":").Append(N(EndT, "0.000"))
-              .Append(",\"greenT\":").Append(N(GreenT, "0.000")).Append(",\"pp\":").Append(ParadePos).Append(",\"pcp\":").Append(ParadeCPos).Append(",\"incLim\":").Append(IncLimit).Append(",\"aiKnown\":").Append(B(AiKnown)).Append(",\"flagT\":").Append(N(FlagT, "0.000")).Append(",\"samples\":").Append(Samples)
+              .Append(",\"greenT\":").Append(N(GreenT, "0.000")).Append(",\"pp\":").Append(ParadePos).Append(",\"pcp\":").Append(ParadeCPos).Append(",\"gr\":").Append(B(GridRow)).Append(",\"incLim\":").Append(IncLimit).Append(",\"aiKnown\":").Append(B(AiKnown)).Append(",\"flagT\":").Append(N(FlagT, "0.000")).Append(",\"samples\":").Append(Samples)
               .Append(",\"mi\":").Append(MeInc).Append(",\"complete\":").Append(B(Complete)).Append(",\"cornerSrc\":").Append(Json_.S(CornerSrc));
             sb.Append(",\"corners\":[");
             for (int i = 0; i < Corners.Count; i++)
@@ -180,7 +181,7 @@ namespace IRDash
             r.Id = Sn(G(d, "id")); r.StartMs = (long)Dn(G(d, "startMs")); r.EndMs = (long)Dn(G(d, "endMs")); r.Track = Sn(G(d, "track")); r.Config = Sn(G(d, "config")); r.TrackName = Sn(G(d, "trackName"));
             r.TrackId = Sn(G(d, "trackId")); r.Key = Sn(G(d, "key")); r.LengthM = Dn(G(d, "lengthM")); r.SessNum = In(G(d, "sessNum")); r.SessType = Sn(G(d, "sessType")); r.SessName = Sn(G(d, "sessName"));
             r.SessLaps = Sn(G(d, "sessLaps")); r.Official = In(G(d, "official")) != 0; r.Me = In(G(d, "me")); r.T0 = Dn(G(d, "t0")); r.EndT = Dn(G(d, "endT")); r.GreenT = Dn(G(d, "greenT")); r.FlagT = Dn(G(d, "flagT"));
-            r.ParadePos = In(G(d, "pp")); r.ParadeCPos = In(G(d, "pcp")); r.IncLimit = In(G(d, "incLim")); r.AiKnown = In(G(d, "aiKnown")) != 0;
+            r.ParadePos = In(G(d, "pp")); r.ParadeCPos = In(G(d, "pcp")); r.GridRow = In(G(d, "gr")) != 0; r.IncLimit = In(G(d, "incLim")); r.AiKnown = In(G(d, "aiKnown")) != 0;
             r.Samples = In(G(d, "samples")); r.MeInc = d.ContainsKey("mi") ? In(G(d, "mi")) : -1; r.Complete = In(G(d, "complete")) != 0; r.CornerSrc = Sn(G(d, "cornerSrc"));
             foreach (object o in A(G(d, "corners")))
             {
@@ -828,7 +829,7 @@ namespace IRDash
                 if (!D.IsRace || D.Me < 0 || D.ParadePos <= 0) return;
                 greenParade = new int[] { SessNum, D.ParadePos, D.ParadeCPos };       // kept after the log ends, for the recorder's last look
                 string y = PendYaml != null && PendVer != Ver ? PendYaml : lastYaml;
-                if (RacePlace.Grid(y, D.Me) > 0) return;
+                if (RacePlace.Grid(y, D.Me) > 0) { D.GridRow = true; return; }
                 int shown = RacePlace.IsMulti(y) && D.ParadeCPos > 0 ? D.ParadeCPos : D.ParadePos;
                 Log.W("grid: P" + shown + " from the parade order (not in the qualifying results)");
             }

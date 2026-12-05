@@ -205,7 +205,8 @@ namespace IRDash
             foreach (RfLap l in me.Laps) if (l.N < startN) { startN = l.N; first = l; }
             // W46-A: the parade order at the green comes first (a late joiner's grid; PlaceRule still puts a qualifying row above it)
             bool mixed = false; foreach (RfCar c in d.Cars) if (c.Cls != me.Cls) { mixed = true; break; }
-            int parade = mixed && d.ParadeCPos > 0 ? d.ParadeCPos : d.ParadePos;
+            // W50: only when there is no qualifying row for him (GridRow, set at the green); the grid is his start otherwise
+            int parade = d.GridRow ? 0 : mixed && d.ParadeCPos > 0 ? d.ParadeCPos : d.ParadePos;
             int startPos = d.IsRace && parade > 0 ? parade : first != null ? first.Pos : 0;
             if (startPos <= 0)
             {
@@ -239,7 +240,7 @@ namespace IRDash
             foreach (object o in tower) { Dictionary<string, object> t = O(o); RfCar c = t != null ? d.Car(I(G(t, "i"))) : null; if (c != null && c.Cls == focus) fieldSize++; }
 
             sb.Append(",\"result\":{\"finishPosition\":").Append(finish).Append(",\"classPosition\":").Append(classPos)
-              .Append(",\"startPosition\":").Append(startPos).Append(",\"fieldSize\":").Append(fieldSize).Append(",\"positionsGained\":").Append(startPos - finish)
+              .Append(",\"startPosition\":").Append(startPos).Append(",\"fieldSize\":").Append(fieldSize).Append(",\"positionsGained\":").Append(startPos - (mixed && classPos > 0 ? classPos : finish))
               .Append(",\"iratingChange\":").Append(double.IsNaN(irChange) ? "null" : ((int)Math.Round(irChange)).ToString(Inv))
               .Append(",\"gapToWinner\":").Append(double.IsNaN(gapWinner) ? "null" : N(gapWinner, "0.000")).Append(",\"gapLaps\":").Append(gapLaps)
               .Append(",\"incidents\":").Append(Math.Max(fileInc, mt != null ? Math.Max(me.ResInc, I(G(mt, "inc"))) : me.ResInc)).Append(",\"cleanLaps\":").Append(clean).Append(",\"totalLaps\":").Append(totalLaps)

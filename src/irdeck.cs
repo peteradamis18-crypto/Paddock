@@ -2135,7 +2135,7 @@ namespace IRDeck
             // W47-A (findings-pass-38 item 7): after a race whose sim has gone, iRacing leaves its results page up and nothing closed it but QUIT TO MENU.
             // Out of a session (above) and with the results page showing, HOME closes it with LeaveToHome's verified close (Back / the unnamed X),
             // then goes on as before. A paused app says so (rc 3, its own words); any other result carries on with the normal work.
-            if (!boot && UiWindow() != IntPtr.Zero)
+            if (!boot && UiWindow() != IntPtr.Zero && !SimLoading())   // never move or click the app while the sim is loading
             {
                 AutomationElement rr0 = FindUiWindow();
                 if (rr0 != null && UiResultsUp(rr0))

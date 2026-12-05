@@ -95,7 +95,7 @@ namespace IRDash
 
                 LapTrace v = new LapTrace();
                 v.Path = lap.Path; v.File = lap.File; v.Car = lap.Car; v.Track = lap.Track; v.Config = lap.Config;
-                v.Lap = lap.Lap; v.LengthM = L; v.Skip = lap.Skip.Length > 0 ? lap.Skip : "partial"; v.Clean = false;
+                v.Lap = lap.Lap; v.SessionNum = lap.SessionNum; v.LengthM = L; v.Skip = lap.Skip.Length > 0 ? lap.Skip : "partial"; v.Clean = false;
                 v.SectorAt = lap.SectorAt; v.SectorFrom = lap.SectorFrom; v.RecA = lap.RecA; v.RecB = lap.RecB;
                 v.OffSamples = lap.OffSamples; v.OffAny = lap.OffAny;
                 v.Partial = true; v.CovA = covA; v.CovB = covB; v.T0 = t0;
