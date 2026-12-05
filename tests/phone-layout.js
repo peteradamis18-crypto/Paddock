@@ -55,6 +55,33 @@
   }
 
   async function ready(ms) { await sleep(ms || 450); const A = PhoneApp; for (let i = 0; i < 30 && A.polling; i++) await sleep(50); }
+  // W41-A: window.__reset(hold) puts the page and the mock back to one known state; a check calls it before it starts and again to leave it so.
+  // THE CAUSE of the order flake: the state outlived the check that made it. (1) the mock's `mode` (closure above) stayed 'pair' or 'driving';
+  // (2) the page's own 2 s heartbeat (setInterval -> poll, no handle) kept running under every check: answered with a state while
+  // PhoneApp.paired was 'need' or false it flips paired to true and redraws, wiping the pairing screen, error line and 'need' flag the check
+  // is about to read; answered by needPair() while paired was true it writes FORGOTTEN BY THE PC into the next check (so the cold-open and
+  // FORGOTTEN checks pass or fail by where the 2 s beat falls, i.e. by their order and by how long the checks before them slept);
+  // (3) a poll already in flight when a check starts lands in the middle of it; (4) __pairCase/__coldOpen stub window.fetch; a run that
+  // threw left it stubbed; (5) dbTimer, dbBusy, dbWaitUntil, wasConnected, db, sessions of the debrief tests outlived them.
+  // The fix: the heartbeat is wrapped once so window.__hbHold stops it (__setScreen drives its own poll through P(), unaffected), an
+  // in-flight poll is waited out, and all of the above is reset. localStorage, sessionStorage and cookies are cleared too (the app keeps
+  // its token in an HttpOnly cookie only, so nothing is expected there; this makes a leak impossible rather than unlikely).
+  window.__realFetch = window.__realFetch || window.fetch;
+  function P() { const A = PhoneApp; return (A.__pollReal || A.poll).apply(A, arguments); }
+  window.__reset = async function (hold) {
+    const A = PhoneApp;
+    if (!A.__pollReal) { A.__pollReal = A.poll; A.poll = function () { return window.__hbHold ? Promise.resolve() : A.__pollReal.apply(A, arguments); }; }
+    window.__hbHold = true;
+    for (let i = 0; i < 100 && A.polling; i++) await sleep(50);
+    A.polling = false; window.fetch = window.__realFetch;
+    clearTimeout(A.dbTimer); A.dbTimer = 0; A.dbBusy = false; A.dbWaitUntil = 0;
+    mode = 'idle'; shareMode = 'none'; A.mock = mockFn; A.paired = true; A.pairErr = ''; A.skelName = ''; A.db = null; A.sessions = null; A.sessionsAt = 0;
+    A.wasConnected = false; A.st = null; A.lost = false; A.page = 'home'; A.phonesOpen = false; mockLog.length = 0; window.__allowDebrief = false;
+    try { localStorage.clear(); sessionStorage.clear(); } catch (e) { }
+    try { document.cookie.split(';').forEach(c => { const n = c.split('=')[0].trim(); if (n) document.cookie = n + '=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/'; }); } catch (e) { }
+    window.__hbHold = !!hold;
+    return true;
+  };
   window.__setScreen = async function (name) {
     const A = PhoneApp;
     if (!A.__sd) { A.__sd = A.startDebrief; A.startDebrief = function () { if (window.__allowDebrief) return A.__sd.apply(A, arguments); }; }   // W34-A: a fixture screen stays where it was put
@@ -66,14 +93,14 @@
     const home = { 'home-idle': 'idle', 'home-session': 'session', 'home-driving': 'driving', 'home-off': 'off', 'home-lost': 'lost' };
     mode = home[name] || (name === 'drive-keys-driving' ? 'driving' : name === 'setup-driving' ? 'driving' : 'idle');
     A.st = null; A.lost = false; A.polling = false; A.snd = null; A.md = null; A.ov = null; A.rp = null;
-    await A.poll();
+    await P();
     if (home[name]) {
       if (name === 'home-session') { A.phonesOpen = true; A.phones = null; }
       A.show('home'); if (A.phonesOpen) await A.loadPhones(); await ready();
-      if (name === 'home-lost') { A.polling = false; await A.poll(); }
+      if (name === 'home-lost') { A.polling = false; await P(); }
     } else if (name.indexOf('drive-keys') === 0) { A.driveSeg = 'keys'; A.show('drive'); await ready(); }
     else if (name === 'drive-replay') { A.driveSeg = 'replay'; A.show('drive'); await ready(); }
-    else if (name === 'drive-replay-driving') { mode = 'driving'; A.st = null; A.polling = false; await A.poll(); A.driveSeg = 'replay'; A.show('drive'); await ready(); }
+    else if (name === 'drive-replay-driving') { mode = 'driving'; A.st = null; A.polling = false; await P(); A.driveSeg = 'replay'; A.show('drive'); await ready(); }
     else if (name === 'drive-overlays') { A.driveSeg = 'overlays'; A.show('drive'); await ready(); }
     else if (name === 'sound') { A.show('sound'); await ready(900); }
     else if (name === 'setup' || name === 'setup-driving') { A.q = 'porsche'; A.show('setup'); await ready(900); }

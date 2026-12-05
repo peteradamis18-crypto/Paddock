@@ -19,7 +19,7 @@
 #                 Phone.Route / Refusal on a throw-away folder (no listener, no port, no irdash): each pairing refusal's code and label, the pc
 #                 field, the 90-day expiry (401 code revoked), FORGET's answer, the replay guard (W35-B: a replay yes, live on track no, the garage yes),
 #                 the clock sanity of the 90-day forget and torn tick values (W35-B), the one log line.
-param([switch]$LayoutOnly, [switch]$Unit, [string]$Api = '', [string[]]$Size = @(), [string[]]$Screen = @())   # -Size 375x667,852x393 / -Screen setup,clip: only those (to look at one thing quickly)
+param([switch]$LayoutOnly, [switch]$Unit, [switch]$Reverse, [string]$Api = '', [string[]]$Size = @(), [string[]]$Screen = @())   # -Size 375x667,852x393 / -Screen setup,clip: only those (to look at one thing quickly)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'guard.ps1')
 if ($Unit) {
@@ -825,10 +825,6 @@ true
   $h450 = Cdp-JsonAsync "window.__strip(450)"
   Check "W36-A a 450-lap strip buckets 2 laps a bar: $($h450.bars) bars all inside, no sideways scroll, FINISH P2 kept, narrowest $([math]::Round($h450.minW,2)) px" ($h450.bars -eq 225 -and $h450.inside -and -not $h450.wide -and $h450.minW -ge 1 -and $h450.ends -match 'FINISH . P2$') ($h450 | ConvertTo-Json -Compress)
   Cdp-Shot (Join-Path $shots 'phone3-strip-450-laps-375.png')
-  $null = Cdp-Eval "window.__setScreen('laps-debrief').then(() => true)"
-  $null = Cdp-Eval "window.__setScreen('laps-debrief').then(() => true)"
-  $dl = Cdp-JsonAsync "window.__dbLeave()"
-  Check "W36-A leaving the page clears the debrief retry: armed $($dl.armed), loads stay $($dl.c1) after 5.6 s on HOME (got $($dl.c2))" ($dl.armed -and $dl.c1 -eq 1 -and $dl.c2 -eq 1) ($dl | ConvertTo-Json -Compress)
   # (2) the tab bar: every label fits its own column at 375 px (AI RACE is the long one)
   $null = Cdp-Eval "window.__setScreen('home-idle').then(() => true)"
   $tabs = Cdp-Json "Array.from(document.querySelectorAll('#tabs button')).map(b => { const s = b.querySelector('span'), br = b.getBoundingClientRect(), sr = s.getBoundingClientRect(); return { t: s.textContent.trim(), colW: br.width, textW: sr.width, fits: sr.left >= br.left - 0.5 && sr.right <= br.right + 0.5 && s.scrollWidth <= Math.ceil(sr.width) + 1 }; })"
@@ -843,7 +839,6 @@ true
   $lv = Cdp-Json "Array.from(document.querySelectorAll('.snd .nm span')).map(e => e.textContent.trim())"
   Check "W34-A the SOUND levels are bare numbers, no % ($($lv -join ', '))" ($lv.Count -ge 4 -and @($lv | Where-Object { $_ -match '%' }).Count -eq 0 -and @($lv | Where-Object { $_ -match '^\d+$' }).Count -ge 3)
   # (5) the pairing screen: the hint on one line, each refusal a label (the server's code, else its sentence), a forgotten phone says so
-  $null = Cdp-Eval "window.__setScreen('pair').then(() => true)"
   $null = Cdp-Eval @'
 window.__pairCase = async body => {
   const A = PhoneApp, real = window.fetch;
@@ -866,30 +861,81 @@ window.__forgotten = async () => { const A = PhoneApp; A.paired = true; A.pairEr
 window.__hint = () => { const p = document.querySelector('.pair p.hint'); if (!p) return { t: '' }; const cs = getComputedStyle(p); return { t: p.textContent.trim(), lines: Math.round(p.getBoundingClientRect().height / parseFloat(cs.lineHeight)), fits: p.scrollWidth <= p.clientWidth + 1, above: p.getBoundingClientRect().bottom <= document.getElementById('pairCode').getBoundingClientRect().top }; };
 true
 '@
-  $hint = Cdp-Json "window.__hint()"
-  Check "W34-A the pairing hint is one line above the field ('$($hint.t)')" ($hint.t -eq 'SCAN THE CODE ON THE TOP SCREEN' -and $hint.lines -eq 1 -and $hint.fits -and $hint.above) ($hint | ConvertTo-Json -Compress)
-  $pairCases = [ordered]@{
-    wrong = @{ body = '{"ok":false,"code":"wrong","why":"x"}'; want = 'WRONG CODE' }
-    expired = @{ body = '{"ok":false,"code":"expired","why":"x"}'; want = "CODE EXPIRED $dot SCAN AGAIN" }
-    locked = @{ body = '{"ok":false,"code":"locked","why":"x"}'; want = "LOCKED $dot TRY IN 60 S" }
-    revoked = @{ body = '{"ok":false,"code":"revoked","why":"x"}'; want = 'FORGOTTEN BY THE PC' }
-    sentence = @{ body = '{"ok":false,"why":"That code is not right or has expired. Scan the code on the top screen again."}'; want = 'WRONG CODE' }
-  }
+  # W41-A: every check below is a block that starts from a reset page and mock (window.__reset, tests\phone-layout.js: its comment names the
+  # cause) and leaves it reset, so they pass in any order; -Reverse runs them last to first to prove it.
+  function Reset-Page($hold) { $null = Cdp-Eval ("window.__reset(" + $(if ($hold) { 'true' } else { 'false' }) + ")") }
   $pairShots = @()
-  foreach ($k in $pairCases.Keys) {
-    $got = [string](Cdp-Eval "window.__pairCase($($pairCases[$k].body))")
-    Check "W34-A pairing refusal '$k' reads $($pairCases[$k].want)" ($got -eq $pairCases[$k].want) "got '$got'"
-    $f = Join-Path $shots "phone3-pair-$k-375.png"; Cdp-Shot $f; $pairShots += $f
+  $e7 = [ordered]@{}
+  $e7['leave'] = {
+    Reset-Page $false
+    $null = Cdp-Eval "window.__setScreen('laps-debrief').then(() => true)"
+    $dl = Cdp-JsonAsync "window.__dbLeave()"
+    Check "W36-A leaving the page clears the debrief retry: armed $($dl.armed), loads stay $($dl.c1) after 5.6 s on HOME (got $($dl.c2))" ($dl.armed -and $dl.c1 -eq 1 -and $dl.c2 -eq 1) ($dl | ConvertTo-Json -Compress)
+    Reset-Page $false
   }
-  $null = Cdp-Eval "window.__setScreen('home-idle').then(() => true)"
-  $gone = [string](Cdp-Eval "window.__forgotten()")
-  Check 'W34-A a paired phone the PC forgot (a 401 after pairing) reads FORGOTTEN BY THE PC' ($gone -eq 'FORGOTTEN BY THE PC') "got '$gone'"
-  $f = Join-Path $shots 'phone3-pair-forgotten-375.png'; Cdp-Shot $f; $pairShots += $f
-  $co = Cdp-JsonAsync "window.__coldOpen('revoked')"
-  Check 'W35-B a cold open, never paired in this page, a mock 401 with code revoked: FORGOTTEN BY THE PC (not a bare pairing screen)' ($co.need -and $co.thrown -eq 'pair' -and $co.err -eq 'FORGOTTEN BY THE PC') ($co | ConvertTo-Json -Compress)
-  $f = Join-Path $shots 'phone3-pair-coldopen-revoked-375.png'; Cdp-Shot $f
-  $cb = Cdp-JsonAsync "window.__coldOpen('')"
-  Check 'W35-B a cold open with a plain 401 (no code): the bare pairing screen, no error line' ($cb.need -and $cb.err -eq '') ($cb | ConvertTo-Json -Compress)
+  $e7['hint'] = {
+    Reset-Page $true
+    $null = Cdp-Eval "window.__setScreen('pair').then(() => true)"
+    $hint = Cdp-Json "window.__hint()"
+    Check "W34-A the pairing hint is one line above the field ('$($hint.t)')" ($hint.t -eq 'SCAN THE CODE ON THE TOP SCREEN' -and $hint.lines -eq 1 -and $hint.fits -and $hint.above) ($hint | ConvertTo-Json -Compress)
+    Reset-Page $false
+  }
+  $e7['refusals'] = {
+    Reset-Page $true
+    $null = Cdp-Eval "window.__setScreen('pair').then(() => true)"
+    $pairCases = [ordered]@{
+      wrong = @{ body = '{"ok":false,"code":"wrong","why":"x"}'; want = 'WRONG CODE' }
+      expired = @{ body = '{"ok":false,"code":"expired","why":"x"}'; want = "CODE EXPIRED $dot SCAN AGAIN" }
+      locked = @{ body = '{"ok":false,"code":"locked","why":"x"}'; want = "LOCKED $dot TRY IN 60 S" }
+      revoked = @{ body = '{"ok":false,"code":"revoked","why":"x"}'; want = 'FORGOTTEN BY THE PC' }
+      sentence = @{ body = '{"ok":false,"why":"That code is not right or has expired. Scan the code on the top screen again."}'; want = 'WRONG CODE' }
+    }
+    foreach ($k in $pairCases.Keys) {
+      $got = [string](Cdp-Eval "window.__pairCase($($pairCases[$k].body))")
+      Check "W34-A pairing refusal '$k' reads $($pairCases[$k].want)" ($got -eq $pairCases[$k].want) "got '$got'"
+      $f = Join-Path $shots "phone3-pair-$k-375.png"; Cdp-Shot $f; $pairShots += $f
+    }
+    Reset-Page $false
+  }
+  $e7['forgotten'] = {
+    Reset-Page $false
+    $null = Cdp-Eval "window.__setScreen('home-idle').then(() => true)"
+    Reset-Page $true
+    $gone = [string](Cdp-Eval "window.__forgotten()")
+    Check 'W34-A a paired phone the PC forgot (a 401 after pairing) reads FORGOTTEN BY THE PC' ($gone -eq 'FORGOTTEN BY THE PC') "got '$gone'"
+    $f = Join-Path $shots 'phone3-pair-forgotten-375.png'; Cdp-Shot $f; $pairShots += $f
+    Reset-Page $false
+  }
+  $e7['cold-revoked'] = {
+    Reset-Page $false
+    $null = Cdp-Eval "window.__setScreen('home-idle').then(() => true)"
+    Reset-Page $true
+    $co = Cdp-JsonAsync "window.__coldOpen('revoked')"
+    Check 'W35-B a cold open, never paired in this page, a mock 401 with code revoked: FORGOTTEN BY THE PC (not a bare pairing screen)' ($co.need -and $co.thrown -eq 'pair' -and $co.err -eq 'FORGOTTEN BY THE PC') ($co | ConvertTo-Json -Compress)
+    $f = Join-Path $shots 'phone3-pair-coldopen-revoked-375.png'; Cdp-Shot $f
+    Reset-Page $false
+  }
+  $e7['cold-plain'] = {
+    Reset-Page $false
+    $null = Cdp-Eval "window.__setScreen('home-idle').then(() => true)"
+    Reset-Page $true
+    $cb = Cdp-JsonAsync "window.__coldOpen('')"
+    Check 'W35-B a cold open with a plain 401 (no code): the bare pairing screen, no error line' ($cb.need -and $cb.err -eq '') ($cb | ConvertTo-Json -Compress)
+    Reset-Page $false
+  }
+  $e7['back'] = {
+    Reset-Page $false
+    $null = Cdp-Eval "PhoneApp.paired = true; window.__setScreen('laps-debrief').then(() => true)"
+    $h901 = Cdp-JsonAsync "window.__strip(901, [5, 6, 7, 8])"
+    $tt = Cdp-Json "Array.from(document.querySelectorAll('.bars.strip i')).map(x => x.title).filter(t => /^L(901|5)\b/.test(t))"
+    Check "W39-B the 901-lap strip titles: one-lap bucket 'L901 P..', all-missing bucket 'L5-8' ($(@($tt) -join ' | '))" ((@($tt | Where-Object { $_ -match '^L901 P\d+$' }).Count -eq 1) -and (@($tt | Where-Object { $_ -eq 'L5-8' }).Count -eq 1) -and (@($tt | Where-Object { $_ -match '901-901' }).Count -eq 0))
+    $dbk = Cdp-JsonAsync "window.__dbBack()"
+    Check "W39-B leave LAPS at 1 s with no debrief, return, wait 6 s: dropped, no skeleton; a loading debrief with no timer reloads and ends Not ready, never a skeleton ($($dbk | ConvertTo-Json -Compress))" ($dbk.dropped -and $dbk.sk1 -eq 0 -and $dbk.rearmed -and $dbk.sk2 -eq 0 -and $dbk.notReady) ($dbk | ConvertTo-Json -Compress)
+    Reset-Page $false
+  }
+  $e7keys = @($e7.Keys); if ($Reverse) { [array]::Reverse($e7keys) }
+  Write-Output "  (W41-A order: $($e7keys -join ', '))"
+  foreach ($k7 in $e7keys) { . $e7[$k7] }
   # one contact sheet of the six pairing pictures
   $bmp = New-Object Drawing.Bitmap (6 * 248 + 8), (667 + 30 + 16); $g = [Drawing.Graphics]::FromImage($bmp); $g.Clear([Drawing.Color]::FromArgb(8, 8, 10)); $g.InterpolationMode = 'HighQualityBicubic'
   $font = New-Object Drawing.Font 'Segoe UI', 10; $br2 = New-Object Drawing.SolidBrush ([Drawing.Color]::FromArgb(212, 175, 55)); $i = 0
@@ -897,13 +943,6 @@ true
   $g.Dispose(); $bmp.Save((Join-Path $shots 'phone3-sheet-pairing-labels.png'), [Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
   Check 'W34-A contact sheet phone3-sheet-pairing-labels.png written' (Test-Path (Join-Path $shots 'phone3-sheet-pairing-labels.png'))
   Check 'W34-A no JS errors at 375 px' ($script:cdp.errors.Count -eq 0) ($script:cdp.errors -join ' | ')
-  # W39-B: last in this section, so its long waits cannot shift the heartbeat under the pairing checks above
-  $null = Cdp-Eval "PhoneApp.paired = true; window.__setScreen('laps-debrief').then(() => true)"
-  $h901 = Cdp-JsonAsync "window.__strip(901, [5, 6, 7, 8])"
-  $tt = Cdp-Json "Array.from(document.querySelectorAll('.bars.strip i')).map(x => x.title).filter(t => /^L(901|5)\b/.test(t))"
-  Check "W39-B the 901-lap strip titles: one-lap bucket 'L901 P..', all-missing bucket 'L5-8' ($(@($tt) -join ' | '))" ((@($tt | Where-Object { $_ -match '^L901 P\d+$' }).Count -eq 1) -and (@($tt | Where-Object { $_ -eq 'L5-8' }).Count -eq 1) -and (@($tt | Where-Object { $_ -match '901-901' }).Count -eq 0))
-  $dbk = Cdp-JsonAsync "window.__dbBack()"
-  Check "W39-B leave LAPS at 1 s with no debrief, return, wait 6 s: dropped, no skeleton; a loading debrief with no timer reloads and ends Not ready, never a skeleton ($($dbk | ConvertTo-Json -Compress))" ($dbk.dropped -and $dbk.sk1 -eq 0 -and $dbk.rearmed -and $dbk.sk2 -eq 0 -and $dbk.notReady) ($dbk | ConvertTo-Json -Compress)
   Cdp-Close
   # (6) landscape with the keyboard: the tab bar steps aside while the search field has focus, so the field and the list keep the room
   foreach ($kb in @(@{ w = 852; h = 393; tag = 'landscape' }, @{ w = 852; h = 193; tag = 'keyboard-up' })) {
