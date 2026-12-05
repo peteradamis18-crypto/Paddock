@@ -253,6 +253,7 @@ window.__run = async () => {
     const lk = q('.rg-last .k'), sm = q('.rg-last .verdict .word');
     ok('2. W13-B the big AVG figure, LAST RACE, SMOOTH and the LAST 5 figures share one left edge by x (not 200)', !!a && !!lk && !!sm && Math.abs(X(a) - X(lk)) < 1.5 && Math.abs(X(sm) - X(lk)) < 1.5 && Math.abs(X(a5) - X(lk)) < 1.5, [X(a), X(lk), X(sm), X(a5), X(a5.nextElementSibling)].join(' '));
     ok('2. W13-B LAST 5 word is dimmer than the figures and not a new label line (nothing left of the figures in that row)', getComputedStyle(rc).color !== getComputedStyle(a5).color && getComputedStyle(rc).color !== INK && X(a5) <= X(lk) + 1.5, getComputedStyle(rc).color);
+    ok('2. W15-E LAST 5 word sits 24 px (at most 32) after the second figure, same baseline, dim', (rc.getBoundingClientRect().left - l5.getBoundingClientRect().right) >= 20 && (rc.getBoundingClientRect().left - l5.getBoundingClientRect().right) <= 32 && Math.abs(rc.getBoundingClientRect().bottom - l5.getBoundingClientRect().bottom) < 8, String(rc.getBoundingClientRect().left - l5.getBoundingClientRect().right));
     ok('2. W12-E LAST 5 row: the dim tone (ink-2 as the place, never ink) and smaller than the big figures', !!a5 && getComputedStyle(a5).color === getComputedStyle(where).color && getComputedStyle(a5).color !== INK && getComputedStyle(l5).color === getComputedStyle(a5).color && parseFloat(getComputedStyle(a5).fontSize) < parseFloat(getComputedStyle(a).fontSize), a5 ? getComputedStyle(a5).color : '');
     ok('2. W12-E LAST 5 row: before the verdict and above PC DETAIL', !!a5 && a5.getBoundingClientRect().bottom <= q('.rg-last .verdict').getBoundingClientRect().top + 1 && a5.getBoundingClientRect().bottom <= q('.rg-last .btn.more').getBoundingClientRect().top, '');
     ok('2. W11-D: no chip and no count of things to check', !/TO CHECK|THINGS|LOOK AT/i.test(txt('.rig')) && !q('.rg-last .chip'), txt('.rg-last'));
@@ -459,6 +460,15 @@ window.__run = async () => {
 
   // ---------------- 6. tab stops (ergonomics rule 24: at most 7; RIG holds more, see the card's report) ----------------
   await use('ready');
+  {
+    const S0k = JSON.parse(JSON.stringify(window.__server.settings));
+    window.__push({ settings: Object.assign({}, S0k, { voice: 'OPENAI', voiceKeyFile: true }) }); await sleep(60);
+    const withKey = stops().length;
+    window.__push({ settings: Object.assign({}, S0k, { voice: 'KEY NEEDED', voiceKeyFile: false }) }); await sleep(60);
+    const noKey = stops().map(b => txt(b));
+    ok('6. W15-E tab stops of the main view: 7 with a key kept, 8 while PASTE KEY shows', withKey === 7 && noKey.length === 8 && noKey.indexOf('PASTE KEY') >= 0, withKey + ' / ' + noKey.join(','));
+    window.__push({ settings: S0k }); await sleep(60);
+  }
   const names = stops().map(b => txt(b));
   ok('6. all good: 7 tab stops (S1/I14: the AC controls are their own screen), in reading order (left column, then the right column top to bottom); each switch is one stop', names.join(',') === 'PC DETAIL,CHANGE,ON,NEXT MIC,EMPTY TRASH,PRIVATE,TITLES', names.length + ': ' + names.join(','));
   await use('deck-down');

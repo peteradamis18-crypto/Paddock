@@ -28,7 +28,7 @@
    so it never reads as a time of day beside the clock face */
 .home .nx.big.cd .v .u { margin-left: 16px; font-size: var(--t-read); font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; color: var(--ink-3); }
 .home .nx .when { font-size: var(--t-body); line-height: 1.3; font-weight: 600; color: var(--ink-3); letter-spacing: var(--track); text-transform: uppercase; }
-.home .nx.big.cd .when { margin-bottom: 16px; }
+.home .nx.big.cd .when { margin-bottom: 16px; font-size: var(--t-read); line-height: 1.15; }   /* W15-E: one size with the SAT and TOMORROW rows under it */
 /* a later start of the same series at the same track: SAT 18:15, nothing else */
 .home .nx.rep { margin-bottom: 16px; }
 .home .nx.rep .t { text-transform: uppercase; color: var(--ink-2); }
@@ -46,6 +46,8 @@
 .home .mr .lapt { font-size: var(--t-title); line-height: 1; font-weight: 600; color: var(--ink); }
 .home .mr .pl { font-size: var(--t-body); line-height: 1.2; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; color: var(--ink-3); }
 .home .mr .kind { font-size: var(--t-read); line-height: 1.2; font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; color: var(--ink); }
+.home .mr .ir { font-size: var(--t-read); line-height: 1; }
+.home .mr .ir:not(.up):not(.down) { color: var(--ink-2); }
 .home .mr .of, .home .mr .up, .home .mr .down, .home .mr .same { font-size: var(--t-read); line-height: 1; }
 .home .mr .of { color: var(--ink-2); margin-left: -8px; }
 .home .mr .of.laps { margin-left: 0; text-transform: uppercase; }

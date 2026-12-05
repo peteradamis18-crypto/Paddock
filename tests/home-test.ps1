@@ -51,6 +51,8 @@ $shellSrc = & $read 'shell.html'
 $statesJs = & $read 'states.js'
 # W12-E: the picture state for a pick with drives and no PB: the line under DRIVE is just the count
 $statesJs += "`nwindow.__setups['nopb'] = fx => { window.__setups['rig-on-idle'](fx); fx.state.mydrive.all = [{ id: 'r1', car: 'Toyota GR86', carShort: 'GR86', track: 'Road Atlanta', trackShort: 'Road Atlanta', n: 1, ago: 'yesterday', chosen: true }]; fx.home.pbs = []; };"
+# W15-E: the picture state for the iR change on the MY DRIVES race rows (with the countdown and its three upcoming rows at one size)
+$statesJs += "`nwindow.__setups['ir'] = fx => { window.__setups['race-owned'](fx); const rs = fx.library.races.filter(r => r.isRace && r.finish > 0); rs.forEach((r, i) => { r.ir = i === 0 ? 41 : i === 1 ? -23 : null; }); };"
 $common = @('--headless=new', '--disable-gpu', '--no-first-run', "--user-data-dir=$tmp\prof", '--allow-file-access-from-files', '--window-size=1920,1080', '--hide-scrollbars', '--force-device-scale-factor=1')
 function Page([string]$name, [string]$state, [string]$run) {
   $setup = $statesJs + "`nwindow.__base = JSON.stringify(window.__fx);" + $(if ($state) { "`ntry { sessionStorage.clear(); } catch (e) { }`nwindow.__setups['$state'](window.__fx);" } else { '' })
@@ -157,6 +159,8 @@ window.__run = async () => {
     if (st === 'race-owned' || st === 'race-notowned') {
       const n = window.__fx.official.next, nt = Date.parse(n.t);
       ok('1. H2/P2 ' + st + ': 55 minutes before: GREEN FLAG IN 55 MIN, TODAY ' + M.localTime(nt) + ' under it; the clock keeps the ring off (over 30 min) and has no readout', txt('.now .lbl') === 'Green flag in' && txt('.now .nx.big .v') === '55MIN' && txt('.now .nx.big .when') === 'TODAY ' + M.localTime(nt) && lastSet().readout === null && lastSet().ring === null, txt('.now') + ' ' + JSON.stringify(lastSet()));
+      { const sz = [q('.now .nx.big .when')].concat([...document.querySelectorAll('#page .now .nx:not(.big) .t')]).filter(Boolean).map(e => getComputedStyle(e).fontSize);
+        ok('1. W15-E the upcoming rows under GREEN FLAG IN (TODAY 21:15, TOMORROW, SUN) share one computed font size', sz.length >= 2 && sz.every(s => s === sz[0]), sz.join(',')); }
       if (st === 'race-owned') {
         ok('1. H2/P3 a race he owns: the button is DRIVE and its line says it will practise: PRACTICE · ' + F.carShort(n.car) + DOT + F.trackShort(n.track) + ' (car and track 28 characters at most)', label() === 'Drive' && txt('.rig .one span') === 'Practice' + DOT + F.carShort(n.car) + DOT + F.trackShort(n.track) && txt('.rig .one span').length <= 28 + ('Practice' + DOT).length && one().dataset.mode === 'race' && one().dataset.car === n.car, one().textContent);
         { const sp = q('.rig .one span'); ok('1. P3 the DRIVE line fits the button on one line (nothing cut)', !!sp && sp.scrollWidth <= sp.clientWidth + 1 && sp.getBoundingClientRect().right <= one().getBoundingClientRect().right && sp.getClientRects().length === 1, sp && sp.scrollWidth + '/' + sp.clientWidth); }
@@ -288,6 +292,16 @@ window.__run = async () => {
   }
   await use('rig-on-idle', fx => { fx.library.races.forEach(r => { r.track = ''; }); });
   ok('P2 (item 4) a row with no track name has no orphan separator: just the time', [...document.querySelectorAll('#page .mine .mr .d')].every(d => !/·/.test(d.textContent) && /\d\d:\d\d$/.test(d.textContent)), [...document.querySelectorAll('#page .mine .mr .d')].map(d => d.textContent).join(' | '));
+  // W15-E: the iRating change after FROM Pn / the position, as REVIEW shows it (sign, gain and loss colours); absent when the library has none
+  await use('rig-on-idle', fx => { const rs = fx.library.races.filter(r => r.isRace && r.finish > 0); rs.forEach(r => { r.ir = null; }); if (rs[0]) rs[0].ir = 41; if (rs[1]) rs[1].ir = -23; if (rs[2]) rs[2].ir = 0; });
+  {
+    const rows = [...document.querySelectorAll('#page .mine .mr')].filter(r => r.querySelector('.pos')), ir = r => r.querySelector('.ir');
+    const t = r => ir(r) ? ir(r).textContent.trim() : '';
+    ok('1. W15-E a race row carries the iR change after the place: iR +41 in the gain colour, iR −23 in the loss colour, iR 0 dim', rows.length >= 3 && t(rows[0]) === 'iR +41' && getComputedStyle(ir(rows[0])).color === colour('--gain') && t(rows[1]) === 'iR −23' && getComputedStyle(ir(rows[1])).color === colour('--loss') && t(rows[2]) === 'iR 0' && getComputedStyle(ir(rows[2])).color === colour('--ink-2'), rows.map(t).join('|'));
+    ok('1. W15-E the iR text sits after the place and its FROM / arrow on the same line; a practice row has none', rows.every(r => !ir(r) || (ir(r).previousElementSibling && ir(r).getBoundingClientRect().left >= ir(r).previousElementSibling.getBoundingClientRect().right - 1 && Math.abs(ir(r).getBoundingClientRect().bottom - r.querySelector('.pos').getBoundingClientRect().bottom) < 14)) && ![...document.querySelectorAll('#page .mine .mr .lapt')].some(l => l.closest('.mr').querySelector('.ir')));
+  }
+  await use('rig-on-idle', fx => { fx.library.races.forEach(r => { r.ir = null; }); });
+  ok('1. W15-E no iR change in the library: no iR text on any row', document.querySelectorAll('#page .mine .mr').length >= 3 && !document.querySelector('#page .mine .mr .ir'), String(document.querySelectorAll('#page .mine .mr .ir').length));
   // Fmt.whenShort (item 16): the one short form of a drive's time
   {
     const N = new Date(2026, 11, 3, 21, 0).getTime(), at = (dd, h, m) => new Date(2026, 11, 3 + dd, h, m).getTime();
@@ -668,7 +682,7 @@ Src 'P2: MY RACES filters with Fmt.abandoned and laps >= 1, and writes every tim
 
 # ---------------- one picture per state ----------------
 Section 'pictures'
-foreach ($s in 'rig-off', 'rig-on-idle', 'race-soon', 'session-garage', 'offline', 'kids', 'after-drive', 'after-race-pb', 'after-race-noresult', 'after-practice', 'rig-problem', 'pb-here', 'drive-loading', 'drive-failed', 'race-owned', 'race-notowned', 'flag-lights-off', 'night-found', 'ai-again', 'rest', 'again', 'gain-from', 'nopb') {
+foreach ($s in 'rig-off', 'rig-on-idle', 'race-soon', 'session-garage', 'offline', 'kids', 'after-drive', 'after-race-pb', 'after-race-noresult', 'after-practice', 'rig-problem', 'pb-here', 'drive-loading', 'drive-failed', 'race-owned', 'race-notowned', 'flag-lights-off', 'night-found', 'ai-again', 'rest', 'again', 'gain-from', 'nopb', 'ir') {
   $png = Join-Path $shots "home-$s.png"; Remove-Item $png -ErrorAction SilentlyContinue
   # W8-E: the AI weekend's AGAIN is pick()'s own now (the fixture's mydrive.ai), with W8-P's line under it
   $u = Page "s-$s" $s ''
