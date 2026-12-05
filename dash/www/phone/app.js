@@ -106,13 +106,14 @@ const PhoneApp = {
     let r;
     try { r = await fetch(u, ac ? { cache: 'no-store', headers: h, signal: ac.signal } : { cache: 'no-store', headers: h }); }
     finally { if (tm) clearTimeout(tm); }
-    if (r.status === 401) { this.needPair(); throw new Error('pair'); }
+    // W35-B: the 401 body first: its code says whether the PC forgot this phone, which a cold open cannot know any other way
+    if (r.status === 401) { let j = null; try { j = await r.json(); } catch (e) { } this.needPair(j && j.code); throw new Error('pair'); }
     return r;
   },
   async json(url) { return (await this.api(url)).json(); },
 
-  // a phone that was paired a moment ago and now gets a 401 was forgotten on the PC (a cold open has no error to show)
-  needPair() { if (this.paired !== 'need') { if (this.paired === true) this.pairErr = 'FORGOTTEN BY THE PC'; this.paired = 'need'; this.skelName = ''; this.render(); } },
+  // a phone the PC forgot (the server's code revoked, W34-C) or one paired a moment ago that now gets a 401 says so; a phone that never paired gets a bare pairing screen
+  needPair(code) { if (this.paired !== 'need') { if (this.paired === true || code === 'revoked') this.pairErr = 'FORGOTTEN BY THE PC'; this.paired = 'need'; this.skelName = ''; this.render(); } },
   // the refusal as a label: the server's code when it sends one (W34-C), else its sentence (phone.cs says one sentence for wrong and expired today)
   pairWhy(j) {
     const c = String((j && j.code) || '').toLowerCase(), w = String((j && j.why) || '').toLowerCase();
@@ -601,6 +602,8 @@ const PhoneApp = {
       }
     } catch (e) { if (e.message === 'pair') return; }
     if (this.db === d && Date.now() < this.dbWaitUntil) setTimeout(() => this.loadDebrief(), 3000);
+    // W35-B: one more try 5 s after the minute is up (the Wi-Fi back, the file read late) before it says Not ready
+    else if (this.db === d && !d.data && !d.retried) { d.retried = true; setTimeout(() => this.loadDebrief(), 5000); }
     else if (this.db === d && !d.data) { d.loading = false; d.failed = true; if (this.page === 'laps') this.render(); }
   },
   dbRow(k, v, cls) { return '<div class="row static"><div><b>' + this.esc(k) + '</b></div><em class="' + (cls || '') + '">' + this.esc(v) + '</em></div>'; },
@@ -703,10 +706,18 @@ const PhoneApp = {
   },
   // POSITION BY LAP as one strip: a bar per lap (P1 the tallest, gold), START and FINISH under the ends, LED FROM under it when he led
   // (ledAt: the lap REVIEW says he first led, W34-B; 0 = the first lap in P1)
+  // W35-B: one bar per lap from L1 to the last, so the strip stays to scale: a lap with no position draws dim; the gap shrinks with
+  // the lap count (2 px up to 40 laps, 1 px up to 100, none beyond) so 200 laps still fit 375 px
   lapStrip(pos, ledAt) {
     const worst = Math.max.apply(null, pos.map(x => x.position)), led = ledAt > 0 ? { lap: ledAt } : pos.filter(x => x.position === 1)[0];
-    const bar = x => '<i class="' + (x.position === 1 ? 'p1' : '') + '" style="height:' + (worst > 1 ? Math.round(100 - (x.position - 1) / (worst - 1) * 78) : 100) + '%" title="L' + x.lap + ' P' + x.position + '"></i>';
-    return '<div class="card"><span class="lbl">Position by lap</span><div class="bars strip" role="img" aria-label="Position by lap">' + pos.map(bar).join('') + '</div>' +
+    const byLap = {}; pos.forEach(x => { byLap[x.lap] = x; });
+    const last = Math.min(1000, Math.max.apply(null, pos.map(x => x.lap))), all = [];
+    for (let l = 1; l <= last; l++) all.push(byLap[l] || { lap: l, position: 0 });
+    const gap = all.length <= 40 ? 2 : all.length <= 100 ? 1 : 0;
+    const bar = x => x.position > 0
+      ? '<i class="' + (x.position === 1 ? 'p1' : '') + '" style="height:' + (worst > 1 ? Math.round(100 - (x.position - 1) / (worst - 1) * 78) : 100) + '%" title="L' + x.lap + ' P' + x.position + '"></i>'
+      : '<i class="nopos" style="height:22%" title="L' + x.lap + '"></i>';
+    return '<div class="card"><span class="lbl">Position by lap</span><div class="bars strip" style="gap:' + gap + 'px" role="img" aria-label="Position by lap">' + all.map(bar).join('') + '</div>' +
       '<div class="ends"><span>START · P' + pos[0].position + '</span><span>FINISH · P' + pos[pos.length - 1].position + '</span></div>' +
       (led ? '<div class="led">LED FROM L' + led.lap + '</div>' : '') + '</div>';
   },

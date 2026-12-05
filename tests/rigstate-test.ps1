@@ -26,7 +26,7 @@ try {
   $src.irdash += [IO.File]::ReadAllText((Join-Path $root 'dash\src\sdkreader.cs'))   # W2-1: the Sdk class (Publish, RealBusy) moved to sdkreader.cs
   $build = [IO.File]::ReadAllText((Join-Path $root 'dash\build.ps1'))
   Check 'rigstate.cs and log.cs are in dash\build.ps1' ($build -match 'src\\rigstate\.cs' -and $build -match 'src\\log\.cs')
-  Check 'every SDK frame feeds it (Sdk.Publish)' ($src.irdash -match 'RigState\.Feed\(f\.Connected, f\.Connected && f\.Num\("IsOnTrack"\) != 0, fakeUp\)')
+  Check 'every SDK frame feeds it (Sdk.Publish), with its replay flag (W35-B)' ($src.irdash -match 'RigState\.Feed\(f\.Connected, f\.Connected && f\.Num\("IsOnTrack"\) != 0, fakeUp, f\.Connected && f\.Num\("IsReplayPlaying"\) != 0\)')
   Check 'its prober is started with irdash' ($src.irdash -match 'RigState\.Start\(\);')
   Check 'Program.IsDriving is a one-line forwarder (dozens of callers)' ($src.irdash -match 'public static bool IsDriving \{ get \{ return RigState\.Driving; \} \}')
   Check 'Sdk.RealBusy is a one-line forwarder (more than five callers)' ($src.irdash -match 'public static string RealBusy\(\) \{ return RigState\.RealBusyWhy\(\); \}')

@@ -33,7 +33,7 @@ namespace IRDash
         static bool Publish(Frame f, bool fake)
         {
             lock (gate) { if (fake && !fakeUp) return false; f.Seq = ++seq; latest = f; lastFrameAt = DateTime.UtcNow; Monitor.PulseAll(gate); }
-            RigState.Feed(f.Connected, f.Connected && f.Num("IsOnTrack") != 0, fakeUp);     // the one "is he busy" answer (rigstate.cs)
+            RigState.Feed(f.Connected, f.Connected && f.Num("IsOnTrack") != 0, fakeUp, f.Connected && f.Num("IsReplayPlaying") != 0);     // the one "is he busy" answer (rigstate.cs)
             // W2-1: after the frame is out, so a new YAML never holds a frame back; Sdk.Session follows one frame late at a version change
             ParseSession(f);
             FeedFuel(f);

@@ -71,8 +71,8 @@ namespace IRDash
                         string[] p = l.Split('\t');
                         if (p.Length < 5 || p[1].Length != 64) continue;
                         Device d = new Device(); d.Id = p[0]; d.Hash = p[1]; d.Name = p[2];
-                        long t; d.Since = long.TryParse(p[3], out t) ? new DateTime(t, DateTimeKind.Utc) : DateTime.UtcNow;
-                        d.Seen = long.TryParse(p[4], out t) ? new DateTime(t, DateTimeKind.Utc) : d.Since;
+                        DateTime t; d.Since = UtcOf(p[3], out t) ? t : Now;
+                        d.Seen = UtcOf(p[4], out t) ? t : d.Since;
                         devices.Add(d);
                     }
                 }
@@ -83,8 +83,8 @@ namespace IRDash
                     if (File.Exists(ForgottenFile))
                         foreach (string l in File.ReadAllLines(ForgottenFile))
                         {
-                            string[] p = l.Split('\t'); long t;
-                            if (p.Length >= 2 && p[0].Length == 64 && long.TryParse(p[1], out t)) forgotten[p[0]] = t;
+                            string[] p = l.Split('\t'); DateTime t;
+                            if (p.Length >= 2 && p[0].Length == 64 && UtcOf(p[1], out t)) forgotten[p[0]] = t.Ticks;
                         }
                 }
                 catch (Exception ex) { Log.W("phone: forgotten: " + ex.Message); }
@@ -92,16 +92,53 @@ namespace IRDash
             }
         }
 
+        // W35-B: a tick value from a file that does not parse or is outside DateTime's range is skipped (a torn or hand-edited line must
+        // never throw on the request path: Refusal calls Prune)
+        static bool UtcOf(string s, out DateTime t)
+        {
+            t = DateTime.MinValue; long v;
+            try
+            {
+                if (!long.TryParse((s ?? "").Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out v) || v < 0 || v > DateTime.MaxValue.Ticks) return false;
+                t = new DateTime(v, DateTimeKind.Utc); return true;
+            }
+            catch { return false; }
+        }
+
+        // W35-B: the forget trusts the wall clock only when it looks sane. A forward jump (a dead CMOS battery, an NTP fix) would make every
+        // phone look 90 days unseen and forget them all; a missed forget costs nothing, a wrong one makes Peter pair again. So Prune skips when
+        // now is earlier than the newest Seen or than the device or forgotten file's last write (the clock was wrong then, or is now), or when
+        // the wall clock has moved apart from the monotonic one since irdash started (it jumped while we ran; checked until the next start).
+        public static Func<DateTime> Clock;      // test seam: null = the real clock
+        static DateTime Now { get { return Clock != null ? Clock() : DateTime.UtcNow; } }
+        static DateTime wallAtStart = DateTime.UtcNow; static readonly Stopwatch monoSinceStart = Stopwatch.StartNew();
+        static bool ClockSane(DateTime now)
+        {
+            try
+            {
+                if (Math.Abs(((DateTime.UtcNow - wallAtStart) - monoSinceStart.Elapsed).TotalMinutes) > 60) return false;
+                DateTime newest = DateTime.MinValue;
+                foreach (Device d in devices) if (d.Seen > newest) newest = d.Seen;
+                foreach (string f in new[] { TokenFile, ForgottenFile })
+                    if (File.Exists(f)) { DateTime w = File.GetLastWriteTimeUtc(f); if (w > newest) newest = w; }
+                return now.AddMinutes(1) >= newest;      // a minute of slack: a file written a moment ago, a coarse file system clock
+            }
+            catch { return false; }
+        }
+
         // a phone not seen for ForgetDays goes (its hash joins the forgotten list); a forgotten hash older than a year goes (its cookie is dead by then)
         static void Prune()
         {
             lock (gate)
             {
-                DateTime now = DateTime.UtcNow; int n = 0;
-                foreach (Device d in devices.ToArray())
-                    if ((now - d.Seen).TotalDays > ForgetDays) { devices.Remove(d); forgotten[d.Hash] = now.Ticks; n++; Log.W("phone: forgot " + d.Id + " (not seen for " + ForgetDays + " days)"); }
+                DateTime now = Now; int n = 0;
+                List<Device> due = new List<Device>();
+                foreach (Device d in devices) if ((now - d.Seen).TotalDays > ForgetDays) due.Add(d);
                 List<string> old = new List<string>();
-                foreach (KeyValuePair<string, long> kv in forgotten) if ((now - new DateTime(kv.Value, DateTimeKind.Utc)).TotalDays > 366) old.Add(kv.Key);
+                foreach (KeyValuePair<string, long> kv in forgotten)
+                    if (kv.Value >= 0 && kv.Value <= DateTime.MaxValue.Ticks && (now - new DateTime(kv.Value, DateTimeKind.Utc)).TotalDays > 366) old.Add(kv.Key);
+                if ((due.Count == 0 && old.Count == 0) || !ClockSane(now)) return;      // the sanity check (file times) only when someone is due
+                foreach (Device d in due) { devices.Remove(d); forgotten[d.Hash] = now.Ticks; n++; Log.W("phone: forgot " + d.Id + " (not seen for " + ForgetDays + " days)"); }
                 foreach (string h in old) forgotten.Remove(h);
                 if (n > 0) SaveDevices();
                 if (n > 0 || old.Count > 0) SaveForgotten();
@@ -304,8 +341,9 @@ namespace IRDash
                 foreach (Device d in devices)
                     if (d.Hash == h)
                     {
-                        if ((DateTime.UtcNow - d.Seen).TotalDays > ForgetDays) { Prune(); break; }      // unseen too long: forgotten now, answered below
-                        if ((DateTime.UtcNow - d.Seen).TotalMinutes > 5) { d.Seen = DateTime.UtcNow; SaveDevices(); }
+                        // unseen too long: forgotten now, answered below (unless Prune found the clock not sane: then the phone still works)
+                        if ((Now - d.Seen).TotalDays > ForgetDays) { Prune(); if (!devices.Contains(d)) break; }
+                        if ((Now - d.Seen).TotalMinutes > 5) { d.Seen = Now; SaveDevices(); }
                         id = d.Id;
                         return null;
                     }
