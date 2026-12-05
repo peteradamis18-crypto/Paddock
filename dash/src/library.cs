@@ -104,6 +104,10 @@ namespace IRDash
         static volatile bool scanPending;
         static readonly HashSet<string> scanned = new HashSet<string>();
         internal static bool ScanDone { get { return !scanPending; } }
+        // W42-A: set when the scan thread works a session, taken (and cleared) by the cost line each minute
+        static volatile bool scanWorked;
+        internal static bool ScanWorked { set { scanWorked = value; } }
+        internal static bool TakeScanWorked() { bool w = scanWorked; scanWorked = false; return w; }
         internal static int ScanCount { get { lock (scanned) return scanned.Count; } }
         internal static void ScanPending(bool on)
         {
@@ -1756,6 +1760,7 @@ namespace IRDash
                 {
                     while (!Jobs.Free) Thread.Sleep(1000);
                     long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+                    SessionIndex.ScanWorked = true;      // W42-A: the cost line reads (scan) only if the thread worked a slice, not if it only waited
                     try { SessionIndex.ScanOne(s); } catch (Exception ex) { Log.W("library: start scan of " + s.Id + ": " + ex.Message); }
                     long dt = System.Diagnostics.Stopwatch.GetTimestamp() - t0; work += dt;
                     try { CostLedger.Add(CostLedger.JobsRun, dt); } catch { }      // the cost line counts it as background work

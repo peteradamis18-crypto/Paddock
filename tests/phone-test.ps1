@@ -134,6 +134,25 @@ namespace IRDash
             foreach (object o in (System.Collections.IList)G("devices")) o.GetType().GetField("Seen").SetValue(o, DateTime.UtcNow.AddDays(-400));      // the held call touched Seen
             ans = Phone.Refusal(D("X-Paddock-Token", t400), out id);
             Ok("W36-A/W39-B after 24 h of monotonic time with the clock stable, the forget runs again (no restart needed; 401 code revoked)", ans != null && ans.Contains("\"revoked\""), ans);
+            // W42-A: a PC that sleeps every night drifts every day (2 h here, 100 simulated days). A running hold is not renewed by the next
+            // drift, so it ends and the 90-day forget runs on a call between two drifts (10 h of monotonic time in, 12 h on).
+            string t100 = new string('6', 48); long d100 = DateTime.UtcNow.AddDays(-1).Ticks;      /* recent: Init must not forget it */ double wallOff = 0; int forgotDay = -1; bool wrongEarly = false;
+            File.WriteAllText(tokens, "dddd0100\t" + Sha(t100) + "\tNightly\t" + d100 + "\t" + d100 + "\r\n"); File.Delete(fgf);
+            Phone.Init(dir, dash); F("holdUntil", TimeSpan.Zero);
+            Phone.Clock = () => DateTime.UtcNow.AddHours(wallOff);
+            for (int day = 1; day <= 100 && forgotDay < 0; day++)
+            {
+                wallOff += 2; Phone.MonoAdd = Phone.MonoAdd + TimeSpan.FromHours(10);      // the drift call: the wall clock ran 2 h ahead of the monotonic one
+                foreach (object o in (System.Collections.IList)G("devices")) o.GetType().GetField("Seen").SetValue(o, DateTime.UtcNow.AddDays(-400));
+                ans = Phone.Refusal(D("X-Paddock-Token", t100), out id);
+                if (ans != null) wrongEarly = true;      // the drift call itself never forgets
+                Phone.MonoAdd = Phone.MonoAdd + TimeSpan.FromHours(12);
+                foreach (object o in (System.Collections.IList)G("devices")) o.GetType().GetField("Seen").SetValue(o, DateTime.UtcNow.AddDays(-400));
+                ans = Phone.Refusal(D("X-Paddock-Token", t100), out id);
+                if (ans != null && ans.Contains("\"revoked\"")) forgotDay = day;
+            }
+            Phone.Clock = null;
+            Ok("W42-A a 2 h drift once per simulated day for 100 days: the running hold is not renewed, the 90-day forget still runs (day " + forgotDay + ")", forgotDay > 0 && !wrongEarly, forgotDay + " " + wrongEarly + " " + ans);
             string tY = new string('8', 48); long dY = DateTime.UtcNow.AddDays(-1).Ticks;
             File.WriteAllText(tokens, "yyyy0001\t" + Sha(tY) + "\tYear\t" + dY + "\t" + dY + "\r\n"); File.Delete(fgf);
             Phone.Clock = () => DateTime.UtcNow.AddDays(400);      // the clock fixed a year forward: every phone looks unseen

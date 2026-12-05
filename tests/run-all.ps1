@@ -375,6 +375,16 @@ function Get-NightlyOrder($table) {
   return $out.ToArray()
 }
 
+# W42-A: the phone suite runs its checks last to first (-Reverse) on odd days of the month, so order-dependence shows within two nights
+function Test-ReverseNight([datetime]$d) { return ($d.Day % 2) -eq 1 }
+function Get-NightlyArgs($table, [datetime]$d) {
+  $out = New-Object Collections.Generic.List[object]
+  foreach ($e in $table) {
+    if ($e.n -eq 'phone' -and (Test-ReverseNight $d)) { $c = @{}; foreach ($k in $e.Keys) { $c[$k] = $e[$k] }; $c.a = @($e.a) + '-Reverse'; $out.Add($c) } else { $out.Add($e) }
+  }
+  return $out.ToArray()
+}
+
 # the files changed since $Base (the merge base, so main moving on does not count) plus the working tree's changed and new files
 function Get-ChangedFiles {
   $set = New-Object Collections.Generic.List[string]
@@ -473,6 +483,11 @@ if ($SelfTest) {
   $ri = $no.IndexOf('recorder'); $lastLong = @($long.Keys | ForEach-Object { $no.IndexOf($_) } | Measure-Object -Maximum).Maximum
   Account 'nightly: the recorder is the last of the long suites, and the long suites follow voicekey' ($ri -eq $lastLong -and @($long.Keys | Where-Object { $no.IndexOf($_) -lt $firstN.Count }).Count -eq 0 -and @($long.Keys | Where-Object { $no.IndexOf($_) -gt $ri }).Count -eq 0) ("(recorder at $ri, the last long at $lastLong)")
   Account 'nightly: every registered suite once, none lost' ($no.Count -eq $all.Count -and @($no | Group-Object | Where-Object { $_.Count -gt 1 }).Count -eq 0 -and @($regN | Where-Object { $no -notcontains $_ }).Count -eq 0) ("(" + $no.Count + " of " + $all.Count + ")")
+  # W42-A: the alternate-night rule: odd days of the month run phone-test -Reverse, even days in order
+  $ph = @($all | Where-Object { $_.n -eq 'phone' } | Select-Object -First 1)[0]
+  $odd = @(Get-NightlyArgs $all ([datetime]'2026-12-05') | Where-Object { $_.n -eq 'phone' })[0]; $even = @(Get-NightlyArgs $all ([datetime]'2026-12-06') | Where-Object { $_.n -eq 'phone' })[0]
+  Account 'nightly: phone-test runs with -Reverse on odd days of the month and in order on even days (31st odd, 1st odd)' (($odd.a -contains '-Reverse') -and -not ($even.a -contains '-Reverse') -and (Test-ReverseNight ([datetime]'2026-12-31')) -and (Test-ReverseNight ([datetime]'2026-12-01')) -and -not (Test-ReverseNight ([datetime]'2026-12-30'))) ('(odd: ' + ($odd.a -join ' ') + '; even: ' + ($even.a -join ' ') + ')')
+  Account 'nightly: the alternate-night rule leaves the table itself alone and only phone changes' ($ph.a.Count -eq 0 -and @(Get-NightlyArgs $all ([datetime]'2026-12-05') | Where-Object { $_.n -ne 'phone' -and $_.a -contains '-Reverse' }).Count -eq 0) ''
   Write-Host ("  plan: registered {0} of {1} test files ({2} live or manual)" -f $all.Count, $files.Count, $live.Count)
   if ($bad -gt 0) { exit 1 }
   Write-Host 'selftest ok'
@@ -495,7 +510,7 @@ if ($Changed) {   # a card's run: the fast lints plus the suites its files touch
   $all = @($picked | ForEach-Object { $_.t })
 }
 elseif ($Nightly) {   # the away slot (W22-B): the lints, then voice, then the long suites with the recorder last, then the rest
-  $all = @(Get-NightlyOrder $all)
+  $all = @(Get-NightlyArgs @(Get-NightlyOrder $all) (Get-Date))
   $planLine = 'nightly: six fast lints, worktree-guard, voice, voicekey, then the long suites ({0}, about {1} min), then the rest; {2}' -f ((@($long.Keys | Where-Object { $_ -ne 'recorder' }) + 'recorder') -join ', '), [Math]::Round((@($long.Values) | Measure-Object -Sum).Sum / 60), $planLine
   if ($List) { $planLine; foreach ($t in $all) { '  {0,-20} {1}{2}' -f $t.n, ($t.f + $(if ($t.a.Count) { ' ' + ($t.a -join ' ') } else { '' })), $(if ($long.Contains($t.n)) { "   [long, about $($long[$t.n]) s]" } elseif ($t.away) { '   [waits for Peter away]' } else { '' }) }; exit 0 }
 }
