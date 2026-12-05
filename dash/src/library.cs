@@ -1039,13 +1039,22 @@ namespace IRDash
         }
         // W46-C: what kind of race it was, from the same review cache row as the pace (joined by start time within two minutes):
         // ,"official":true,"ai":false,"sof":1450,"series":"GR86 CUP"; no row (no review yet, or one from before W46) = no keys
+        static PaceRow FindKind(double startMs)
+        {
+            try
+            {
+                if (startMs <= 0) return null;
+                PaceRow best = null; double bd = 120000.0 + 1;
+                foreach (PaceRow p in PaceRows()) { double d = Math.Abs(p.Date - startMs); if (p.HasKind && d <= 120000.0 && d < bd) { best = p; bd = d; } }
+                return best;
+            }
+            catch { return null; }
+        }
         internal static string KindJson(double startMs)
         {
             try
             {
-                if (startMs <= 0) return "";
-                PaceRow best = null; double bd = 120000.0 + 1;
-                foreach (PaceRow p in PaceRows()) { double d = Math.Abs(p.Date - startMs); if (p.HasKind && d <= 120000.0 && d < bd) { best = p; bd = d; } }
+                PaceRow best = FindKind(startMs);
                 if (best == null) return "";
                 return ",\"official\":" + B(best.Official) + ",\"ai\":" + B(best.Ai) + ",\"sof\":" + (best.Official && best.Sof > 0 ? best.Sof.ToString(Inv) : "0") + ",\"series\":" + Json_.S(best.Official ? best.Series : "");
             }
@@ -1222,6 +1231,9 @@ namespace IRDash
         {
             Facts f = new Facts();
             f.Car = r.Car ?? ""; f.Track = r.Track ?? ""; f.Config = r.Config ?? ""; f.Series = "";
+            // W51: the kind of race and its series from the review cache row of this race (none yet = a plain race to the titles)
+            PaceRow kr = r.IsRace ? FindKind(r.StartMs) : null;
+            if (kr != null) { f.Official = kr.Official; f.Ai = kr.Ai; f.Sof = kr.Official ? kr.Sof : 0; f.Series = kr.Official ? kr.Series : ""; }
             f.Finish = r.Finish; f.Start = r.Start;
             if (r.StartMs > 0) f.Date = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddMilliseconds(r.StartMs).ToLocalTime();
             return f;

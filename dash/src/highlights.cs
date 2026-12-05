@@ -339,6 +339,11 @@ namespace IRDash
                 f.Start = PlaceRule.Start(f.Start, Int(res, "startPosition"));
                 object ir; if (res.TryGetValue("iratingChange", out ir) && ir != null) f.IrChange = Convert.ToInt32(ir, Inv);
                 object inc; if (res.TryGetValue("incidents", out inc) && inc != null && Convert.ToInt32(inc, Inv) >= 0) f.Incidents = Convert.ToInt32(inc, Inv);
+                // W51: the kind of race, from the same result (official, AI cars, strength of field, the incident limit); the series label as REVIEW finds it
+                object of2; if (res.TryGetValue("official", out of2) && of2 is bool) f.Official = (bool)of2;
+                object ai2; if (res.TryGetValue("ai", out ai2) && ai2 is bool) f.Ai = (bool)ai2;
+                f.Sof = f.Official ? Int(res, "sof") : 0; f.IncLimit = Int(res, "incLimit");
+                if (f.Official && f.Series.Length == 0 && f.Date != default(DateTime)) f.Series = Official.SeriesLabelFor(f.Car, f.Track, f.Date.ToUniversalTime());
             }
             if (st != null)
             {
