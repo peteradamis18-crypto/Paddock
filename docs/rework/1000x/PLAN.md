@@ -635,3 +635,34 @@ Done: voice, rig, pages-lint, design-lint, copy-lint, names, bom-lint, dead-code
 ### W13-V2 (Sonnet, S): the TALK key
 Files: `src/irdeck.cs` (a `talk` command: GET `/api/do?c=talk&a=toggle`, the top-screen word comes from irdash; rc 0; the refusal words `VOICE · KEY NEEDED` pass through from irdash's answer), `keys/` (the TALK key exe follows how the other key copies are made by `build-irdeck.ps1`: add the name where the list of key copies lives), `build-deck.ps1` (one TALK key on the MAIN page, a microphone glyph in the existing icon style, placed where the lead's deck layout rules put a new action key: read the layout rules in the file's header and `docs/rework/PLAN.md`'s deck section; do not move other keys), `tests/keys-test.ps1` (the talk command's dry form), `tests/deck-layout-test.ps1` / `deck-render-test.ps1` (the key renders, the label is TALK), `docs/USER-GUIDE.md` key table (one row). Do not run keys-test or build-irdeck or build-deck (the lead does); render the key picture with the deck-render test's existing renderer (`deck-talk.png`).
 Done: deck-layout, deck-render, deck-polish, names, bom-lint green; irdeck's source compiles (the lead builds).
+
+## 19. Wave 13 (2026-12-04 20:35, from findings-pass-11.md; small cards, one Sonnet builder each)
+
+Lead decisions (the finder's text is in `polish/findings-pass-11.md`):
+- The 18:23 Charlotte session was a practice (99 s) and a lone qualify (192 s) with no laps, not a race: REVIEW keeping Lime Rock is right; nothing to card.
+- Finding 3: `tests\run-all.ps1` registers 42 of 158 test files and last ran in October. Every `tests\*-test.ps1` is either registered or named in a live/manual list with its reason; run-all says `registered N of M`; a `-List` switch prints the plan without running.
+- Finding 4: the two drawing-alignment failures are a start-point offset (Virginia North 2.5 % of a lap, Sebring Club 7.5 %); the test fits the best start shift and prints it; a shift over 1 % is an info line. Whether `FromIracing` must apply the shift when the drawing is the map in use is the next pass's question (report the offsets for every track that has both).
+- Finding 5: RIG's big figures go flush left with LAST RACE and SMOOTH; `LAST 5` trails the second row in the dim tone (after the voice core lands, it owns rig.js now).
+- Plain words: perf.cs's "N things to look at on the Performance page." names a page that is now PC DETAIL and reads like a second count beside the Doctor's "0 to look at"; it becomes `N to check on PC DETAIL` (no full stop; "to look at" stays the Doctor's own word). The phone's toast "Not while a session is on." becomes the label `NOT NOW · SESSION ON`; the builder fixes every other toast with a full stop or a sentence the same way and lists them.
+- Housekeeping: the two untracked telemetry maps (Charlotte Roval 2025, Road America 2026 west) are committed like the other sixteen.
+- Peter's open call (asked, not carded): recordings with 0 laps under 5 minutes and no kept clip to the trash by themselves (18 files, 7.5 GB).
+
+### W13-A (Sonnet, S): run-all knows every test
+Files: `tests/run-all.ps1` only (and its self-test lines inside it).
+Every `tests\*-test.ps1` is registered or listed in `$live` with a one-line reason (starts the real sim, clicks the iRacing app, puts windows on the screens, runs the key exes, needs Peter away: read each test's header and its guard use, `-NeedAway`, `Enter-TestLock`, `-Live`, `-PeterIsAway`). Order: the fast lints first (bom-lint, names, design-lint, copy-lint, pages-lint, dead-code, guide-lint), then the page suites, then the long ones; `gallery -StaticOnly`, `race-page` as it is. Prints `registered N of M (K live or manual: ...)` at the start; `-List` prints the plan and exits 0 without running anything. The self-test asserts: no test file unaccounted for, no name twice, every registered file exists. Do NOT run the whole suite (hours); run `-List` and the self-test, and one short registered suite to prove the runner still runs.
+Done: `run-all -List` lists 158 accounted for, the self-test lines green, names, bom-lint green.
+
+### W13-C (Sonnet, S): the drawing test fits the start point
+Files: `tests/iracing-maps-test.ps1` only.
+For each track with both a drawing and a telemetry map, fit the drawing at the best start shift (0.5 % steps over the lap, the smallest rms wins), print `start offset n.n %` in the check's words, pass when the fitted rms is under 40 m, and print an info line when the shift is over 1 % (the drawing's zero differs from iRacing's lap-percent zero). The report lists every track's offset so the lead can decide whether `FromIracing` must apply it.
+Done: iracing-maps 24+/0 (the two data failures become passes with their offsets shown), bom-lint, names green.
+
+### W13-D (Sonnet, S): plain words in the Doctor's frame-rate line and the phone's toasts
+Files: `dash/src/perf.cs` (line ~176), `dash/www/phone/app.js` (toasts), the tests that cover them (grep the texts under tests\; `tests/phone-test.ps1`, the perf words test).
+perf.cs: `N to check on PC DETAIL` (no full stop, one or many the same). Phone: `NOT NOW · SESSION ON`, and every other toast with a full stop or more than six words becomes a label the same way (list each before/after in the report). Tests follow; the phone test's section 9 flake rule from W11-A stays.
+Done: phone, perf words test, pages-lint, copy-lint, names, bom-lint green; irdash compiles `-NoDeploy`.
+
+### W13-B (Sonnet, S, after W13-V1 merges): RIG figures flush left
+Files: `dash/www/app/pages/rig.js`, `rig.css`, `tests/rig-test.ps1`.
+The big AVG and LOW figures share the left edge with LAST RACE and SMOOTH; the second row keeps `122` under `114` and `97` under `79`; the words `LAST 5` trail that row in the dim tone. Picture `rig-last5-flush.png`; the test asserts the left edges by x.
+Done: rig, pages-lint, design-lint, names, bom-lint green.
