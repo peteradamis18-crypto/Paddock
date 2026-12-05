@@ -156,17 +156,17 @@ namespace IRDash
                 NoFile(); Clip(AI); o = Obj(Paste(out code)); q = Last();
                 Ok("W19-A an AIza key: one GET /v1beta/models with the key in x-goog-api-key (not in the query), 200 keeps it", code == 200 && q.Line.StartsWith("GET /v1beta/models ") && q.H.ContainsKey("x-goog-api-key") && q.H["x-goog-api-key"] == AI && !q.H.ContainsKey("Authorization") && q.Line.IndexOf("key=", StringComparison.Ordinal) < 0 && File.Exists(keyFile), code + " " + q.Line);
                 NoFile(); Clip(SKBAD); o = Obj(Paste(out code));
-                Ok("W19-A OpenAI refuses the key (401 invalid_api_key): 403, say VOICE · KEY WRONG, nothing kept, the row still KEY NEEDED", code == 403 && !Bv(o, "ok") && Sv(o, "say") == "VOICE · KEY WRONG" && Sv(o, "provider") == "" && !File.Exists(keyFile) && Voice.RigWords() == "KEY NEEDED", code + " " + Sv(o, "say"));
+                Ok("W19-A OpenAI refuses the key (401 invalid_api_key): 403, say KEY WRONG · PASTE AGAIN, nothing kept, the row still KEY NEEDED", code == 403 && !Bv(o, "ok") && Sv(o, "say") == "KEY WRONG · PASTE AGAIN" && Sv(o, "provider") == "" && !File.Exists(keyFile) && Voice.RigWords() == "KEY NEEDED", code + " " + Sv(o, "say"));
                 Clip(AIBAD); o = Obj(Paste(out code));
-                Ok("W19-A Gemini refuses the key (400 API_KEY_INVALID): 403, VOICE · KEY WRONG, nothing kept", code == 403 && Sv(o, "say") == "VOICE · KEY WRONG" && !File.Exists(keyFile), code + " " + Sv(o, "say"));
+                Ok("W19-A Gemini refuses the key (400 API_KEY_INVALID): 403, KEY WRONG · PASTE AGAIN, nothing kept", code == 403 && Sv(o, "say") == "KEY WRONG · PASTE AGAIN" && !File.Exists(keyFile), code + " " + Sv(o, "say"));
                 File.WriteAllText(keyFile, AI); Clip(SKBAD); o = Obj(Paste(out code));
                 Ok("W19-A a refused key never replaces the key already kept", code == 403 && File.ReadAllText(keyFile) == AI, File.ReadAllText(keyFile).Length + "");
                 NoFile(); Clip(SKBUSY); o = Obj(Paste(out code));
                 Ok("W19-A the provider is busy (429 rate limit): 502, VOICE · BUSY · TRY AGAIN, nothing kept", code == 502 && Sv(o, "say") == "VOICE · BUSY · TRY AGAIN" && !File.Exists(keyFile), code + " " + Sv(o, "say"));
                 File.WriteAllText(ini, "; throw-away\r\nvoice_speak=0\r\nvoicekey_url=http://127.0.0.1:1\r\n"); Clip(SK); o = Obj(Paste(out code));
-                Ok("W19-A no route (nothing answers): 502, VOICE · NO ANSWER, nothing kept", code == 502 && Sv(o, "say") == "VOICE · NO ANSWER" && !File.Exists(keyFile), code + " " + Sv(o, "say"));
+                Ok("W19-A no route (nothing answers): 502, NO ANSWER · TRY AGAIN, nothing kept", code == 502 && Sv(o, "say") == "NO ANSWER · TRY AGAIN" && !File.Exists(keyFile), code + " " + Sv(o, "say"));
                 n0 = Requests(); File.WriteAllText(ini, "; throw-away\r\nvoice_speak=0\r\n"); Clip(SK); o = Obj(Paste(out code));
-                Ok("W19-A test mode without voicekey_url never asks the network: NO ANSWER, nothing kept, no request", code == 502 && Sv(o, "say") == "VOICE · NO ANSWER" && !File.Exists(keyFile) && Requests() == n0, code + " " + Sv(o, "say"));
+                Ok("W19-A test mode without voicekey_url never asks the network: NO ANSWER, nothing kept, no request", code == 502 && Sv(o, "say") == "NO ANSWER · TRY AGAIN" && !File.Exists(keyFile) && Requests() == n0, code + " " + Sv(o, "say"));
                 NoFile(); File.WriteAllText(ini, "; throw-away\r\nvoice_speak=0\r\n" + U);
 
                 Console.WriteLine("Section 2c. W22-A: a restricted key is kept (403 insufficient_permissions), a wrong one is not");
@@ -174,9 +174,9 @@ namespace IRDash
                 NoFile(); Clip(SKRES); o = Obj(Paste(out code));
                 Ok("W22-A OpenAI 403 insufficient_permissions on the models check: the key is KEPT, the answer is OK with the provider", code == 200 && Bv(o, "ok") && Sv(o, "provider") == "OPENAI" && File.Exists(keyFile) && File.ReadAllText(keyFile) == SKRES, code + " " + Sv(o, "say"));
                 NoFile(); Clip(SKFORB); o = Obj(Paste(out code));
-                Ok("W22-A OpenAI 403 invalid_api_key: refused as VOICE · KEY WRONG, nothing kept", code == 403 && Sv(o, "say") == "VOICE · KEY WRONG" && !File.Exists(keyFile), code + " " + Sv(o, "say"));
+                Ok("W22-A OpenAI 403 invalid_api_key: refused as KEY WRONG · PASTE AGAIN, nothing kept", code == 403 && Sv(o, "say") == "KEY WRONG · PASTE AGAIN" && !File.Exists(keyFile), code + " " + Sv(o, "say"));
                 NoFile(); Clip(SKBAD); o = Obj(Paste(out code));
-                Ok("W22-A OpenAI 401 still refuses (KEY WRONG, nothing kept)", code == 403 && Sv(o, "say") == "VOICE · KEY WRONG" && !File.Exists(keyFile), code + " " + Sv(o, "say"));
+                Ok("W22-A OpenAI 401 still refuses (KEY WRONG, nothing kept)", code == 403 && Sv(o, "say") == "KEY WRONG · PASTE AGAIN" && !File.Exists(keyFile), code + " " + Sv(o, "say"));
                 Log.Flush(3000); string klog = File.ReadAllText(Log.FilePath);
                 Ok("W22-A the log says the key was kept and the models check was refused (the code only, no key, no body)", klog.Contains("voicekey: kept; the models check was refused (insufficient_permissions), the first TALK will say") && klog.IndexOf("TESTONLY", StringComparison.Ordinal) < 0 && klog.IndexOf("BODYTEXT", StringComparison.Ordinal) < 0, "");
                 NoFile();

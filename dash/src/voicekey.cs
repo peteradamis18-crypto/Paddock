@@ -11,7 +11,7 @@
 // empty; a test never reads the real clipboard.
 // The voice core reads the ini and the file on every call (no cache), so the row's word changes at once: nothing to refresh.
 // W19-A (PLAN section 25): before it is kept the key is checked with one GET to the provider's models list (free): 200 keeps it;
-//   KEY WRONG (403: 401 / 403 / 400 API_KEY_INVALID), BUSY / NO CREDIT / NO ANSWER (502; no network = NO ANSWER) keep nothing.
+//   KEY WRONG · PASTE AGAIN (403: 401 / 403 / 400 API_KEY_INVALID), BUSY / NO CREDIT · TOP UP / NO ANSWER · TRY AGAIN (502; no network = NO ANSWER) keep nothing.
 //   Test seam: voicekey_url= in the ini (the test's pretend models route); test mode without it never asks the network (NO ANSWER).
 // C# 5 only (Windows' csc).
 using System;
@@ -75,9 +75,9 @@ namespace IRDash
             if (restricted) Log.W("voicekey: kept; the models check was refused (" + (errCode.Length > 0 ? errCode : "no code") + "), the first TALK will say");
             if (st != 200 && !restricted)
             {
-                string words = st == 0 ? "VOICE " + (char)0xB7 + " NO ANSWER" : VoiceCore.FailWords(st, errCode);
+                string words = st == 0 ? VoiceCore.NoAnswer : VoiceCore.FailWords(st, errCode);
                 Log.W("voicekey: a " + p + " key not kept (" + (st == 0 ? "no answer" : "HTTP " + st + (errCode.Length > 0 ? " " + errCode : "")) + ")");
-                code = words.EndsWith("KEY WRONG") ? 403 : 502;
+                code = words == VoiceCore.KeyWrong ? 403 : 502;
                 return Answer(false, words, "", Words(), HasFile());
             }
             try { File.WriteAllText(FilePath, key, new UTF8Encoding(false)); }
