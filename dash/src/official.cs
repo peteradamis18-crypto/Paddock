@@ -978,5 +978,39 @@ namespace IRDash
             s = Regex.Replace(s, @"\b(Series|Challenge|Cup)\b", "$1");
             return s.Trim();
         }
+
+        // W46-C: the series as a label on REVIEW, RACES and HOME: the deck's short name (no "by SIMAGIC"), no brand in front, at most three
+        // words, in caps. "Toyota GR86 Cup by SIMAGIC" -> GR86 CUP, "Global Mazda MX-5 Fanatec Cup" -> MX-5 FANATEC CUP
+        public static string SeriesLabel(string full)
+        {
+            string s = TinySeries(OfficialCore.ShortName(full));
+            s = Regex.Replace(s, @"\s*-\s*Fixed$", "", RegexOptions.IgnoreCase).Trim();
+            foreach (string b in Brands) if (s.StartsWith(b + " ", StringComparison.OrdinalIgnoreCase) && s.Length - b.Length - 1 >= 4) { s = s.Substring(b.Length + 1); break; }
+            string[] w = s.Split(new char[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            if (w.Length > 3) { string[] k = new string[3]; Array.Copy(w, k, 3); w = k; }
+            return string.Join(" ", w).ToUpperInvariant();
+        }
+
+        // W46-C: which series a race was, as a label. A session never names its series (WeekendInfo has a SeriesID, the season schedule
+        // has none), so it is the schedule's one honest link (SeriesOfRaces): the car, the track and the week. "" = no series or more than one.
+        internal static List<OfSeries> SeriesOverride;       // tests: the schedule to match against
+        public static string SeriesLabelFor(string car, string track, DateTime utc)
+        {
+            try
+            {
+                List<OfSeries> all = SeriesOverride;
+                if (all == null)
+                {
+                    if (string.IsNullOrEmpty(dir)) return "";
+                    lock (gate) { LoadSeason(); all = series; }
+                }
+                OfficialCore.SessionHint h = new OfficialCore.SessionHint(); h.When = utc; h.Car = car ?? ""; h.Track = track ?? ""; h.Race = true;
+                HashSet<string> keys = OfficialCore.SeriesOfRaces(all, new OfficialCore.SessionHint[] { h }, 1);
+                if (keys.Count != 1) return "";
+                foreach (OfSeries s in all) if (keys.Contains(s.Key)) return SeriesLabel(s.Name);
+            }
+            catch (Exception ex) { Log.W("official: series of a race: " + ex.Message); }
+            return "";
+        }
     }
 }

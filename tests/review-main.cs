@@ -241,6 +241,7 @@ namespace IRDash
                 Ok("3. W11-C a recording of another session: incidents null", race13c != null && race13c.ContainsKey("incidents") && race13c["incidents"] == null);
                 File.WriteAllText(Path.Combine(sess, "20261113-212702-road-atlanta.json"), sc.ToString(), new UTF8Encoding(false));
                 Ok("3. the result carries the incidents as a number or null (W2)", (G(s13, "result") as Dictionary<string, object>).ContainsKey("inc"), Short(new JavaScriptSerializer().Serialize(G(s13, "result"))));
+                { Dictionary<string, object> rr = G(s13, "result") as Dictionary<string, object>; Ok("3. W46-B/C the result carries incLimit (number or null), official and ai (true/false), sof (number or null) and series (text)", rr != null && rr.ContainsKey("incLimit") && rr["official"] is bool && rr["ai"] is bool && rr.ContainsKey("sof") && rr["series"] is string && (rr["incLimit"] == null || I(rr["incLimit"]) > 0) && ((bool)rr["official"] || (string)rr["series"] == ""), Short(new JavaScriptSerializer().Serialize(rr))); }
                 Cards("3", r13, I(G(s13, "clean")) >= 3);
                 Console.WriteLine("info 13nov clean " + S(G(s13, "clean")) + " best " + new JavaScriptSerializer().Serialize(G(s13, "best")) + " cleanAir " + (air == null ? "none" : S(G(air, "sample"))));
             }

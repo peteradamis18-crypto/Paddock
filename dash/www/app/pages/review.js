@@ -45,12 +45,12 @@ export function day(ms, long) {
   if (!num(ms)) return '';
   return window.Fmt.date(ms, long);
 }
-// the top line's result, one line everywhere (Fmt.result, decision 12; RACES draws the same parts): P4 /19 ▲3 3x iR +41 as
-// [{k:'pos',t:'P4'},{k:'of',t:'/19'},{k:'up',t:'▲3'},{k:'inc',t:'3x'},{k:'ir',cls:'up',t:'iR +41'}]. review.cs: irating is the change.
+// the top line's result, one line everywhere (Fmt.result, decision 12; RACES draws the same parts): P4 /19 ▲3 3x iR EST +41 as
+// [{k:'pos',t:'P4'},{k:'of',t:'/19'},{k:'up',t:'▲3'},{k:'inc',t:'3x'},{k:'ir',cls:'up',t:'iR EST +41'}]. review.cs: irating is the change.
 export function resultParts(r, F) {
   if (!r || !(r.finish > 0)) return [];
   F = F || window.Fmt;
-  return F.result({ finish: r.finish, field: r.field, start: r.start, inc: r.inc, ir: r.irating });
+  return F.result({ finish: r.finish, field: r.field, start: r.start, inc: r.inc, ir: r.irating, incLimit: r.incLimit, official: r.official, sof: r.sof });      // W46-B/C: 4x / 17, SOF 1450
 }
 // W18-C: what his incident laps cost, as the head's tail: 8x · +4.2 S. One decimal because it is an axis-style figure (the S as the gap
 // axis writes it, +4.2 S), not a timing; '' when review.cs v7 sent none (a v6 answer, null) or it is under 0.1 s.
@@ -392,8 +392,14 @@ const R = {
     const noLap = !(j.laps && j.laps.length) && !cards.length && !race;
     const subj = noLap ? null : subjectFor(j, R.pickN);       // D4: the deck's subject when it picked one
     const subjN = subj && subj.corner ? subj.corner.n : null, subjClip = subj ? subj.clip || null : null;
-    let res = race || /race/i.test(s.type || '') ? resultParts(s.result, F) : [];
+    const isRace = !!race || /race/i.test(s.type || '');
+    // W46-C: SOF rides on the sub line with the kind (the result line at 48 px would push the track name out)
+    let res = isRace ? resultParts(s.result, F).filter(x => x.k !== 'sof') : [];
     if (!res.length) res = noResultParts(s, F);          // P2 item 9: DNF · LAP 1, or 1 LAP, in the result slot
+    const sof = isRace ? (resultParts(s.result, F).find(x => x.k === 'sof') || {}).t || '' : '';
+    // the sub line: TOYOTA GR86 · RACE (or AI RACE) · when; an official race OFFICIAL · GR86 CUP · SOF 1450 · when (the series names
+    // the car), or TOYOTA GR86 · OFFICIAL · SOF 1450 · when when no series matched
+    const kindParts = !isRace ? [s.car, F.sessionName(s.type)] : s.result && s.result.official && s.result.series ? [F.raceKind(s.result), sof] : [s.car, F.raceKind(s.result), sof];
     const incCost = race ? incidentCostText(race) : '';
     const plan = planParts(subj);
     // P2 (item 9 / 16): the sub line ends with the kind and the one short time: Mazda MX-5 Cup · RACE · TODAY 20:54
@@ -401,7 +407,7 @@ const R = {
     // P5 (findings-pass-4 item 4, pass-5 1.4): the title in caps like every label on REVIEW: LIME ROCK PARK, TOYOTA GR86 · RACE · TODAY 20:54
     box.innerHTML =
       '<header class="rv-top"><div class="what"><span class="trk">' + esc(String(s.track || '').toUpperCase()) + '</span>' + (s.config ? '<span class="cfg">' + esc(String(s.config).toUpperCase()) + '</span>' : '') +
-      '<span class="sub">' + esc([s.car, F.sessionName(s.type), when].filter(Boolean).join(DOT).toUpperCase()) + '</span></div>' +
+      '<span class="sub">' + esc(kindParts.concat([when]).filter(Boolean).join(DOT).toUpperCase()) + '</span></div>' +
       (res.length ? '<div class="res">' + res.map(x => '<span class="r-' + esc(x.k) + (x.cls ? ' ' + esc(x.cls) : '') + '">' + esc(x.k === 'inc' && incCost ? x.t + DOT + incCost : x.t) + '</span>').join('') + '</div>' : '') + '</header>' +
       '<div class="rv-main"><section class="rv-map" aria-label="Track map"><div class="map-host"></div>' + R.mapKey(j, noLap) + '</section>' +
       '<section class="rv-right">' + (noLap ? R.noLap() : race ? R.story(race, s.result, subjN, bestPairs(s.best, j.optimal, s.date, F, race.bestRank)) : R.cardsHtml(cards, j, subjN)) + '</section></div>' +

@@ -63,6 +63,7 @@
 .home .after .tp .pos { font-size: var(--t-display); line-height: 1; font-weight: 700; color: var(--ink); }
 .home .after .tp .of { font-size: var(--t-read); color: var(--ink-2); margin-left: -8px; }
 .home .after .tp .up, .home .after .tp .down, .home .after .tp .same { font-size: var(--t-read); }
+.home .after .tc .sof { color: var(--ink-2); }      /* W46-C: SOF 1450 of an official race, first of the facts row: read, not flagged */
 .home .after .tc { display: flex; gap: 28px; margin-top: 10px; font-size: var(--t-read); line-height: 1.2; font-variant-numeric: tabular-nums; }
 .home .after .tc .ir i { font-style: normal; font-size: var(--t-body); color: var(--ink-3); margin-right: 6px; }
 .home .after .tb { margin-top: 10px; font-size: var(--t-read); line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap; }

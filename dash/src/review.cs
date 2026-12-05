@@ -823,6 +823,9 @@ namespace IRDash
                 string sj = log != null ? Debrief.RaceStory(log) : null;
                 if (sj != null) story = new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength = int.MaxValue }.DeserializeObject(sj) as Dictionary<string, object>;
                 PlaceRule.Apply(story, yaml, sn);     // W1-12: the same start and finish place the YouTube pack uses
+                // W46-C: an official race names its series (the schedule's car + track + week match; "" when none or not official)
+                Dictionary<string, object> sr = story != null && story.ContainsKey("result") ? story["result"] as Dictionary<string, object> : null;
+                if (sr != null) { object of; sr["series"] = sr.TryGetValue("official", out of) && of is bool && (bool)of ? Official.SeriesLabelFor(fl.Car, fl.Track, fl.StartUtc) : ""; }
                 if (story != null) { Review.Check(); RaceExtras(story, log, file, best != null ? best.N : 0, fl.Track, laps, cs); }
             }
 
@@ -1048,7 +1051,13 @@ namespace IRDash
             Func<string, string> num = delegate (string k) { object o; return r.TryGetValue(k, out o) && o != null ? Convert.ToString(o, Inv) : "null"; };
             object irv; story.TryGetValue("myIR", out irv);
             sb.Append("{\"finish\":").Append(num("finishPosition")).Append(",\"start\":").Append(num("startPosition")).Append(",\"field\":").Append(story.ContainsKey("field") ? Convert.ToString(story["field"], Inv) : "null")
-              .Append(",\"inc\":").Append(num("incidents")).Append(",\"irating\":").Append(num("iratingChange")).Append(",\"ir\":").Append(irv != null && Convert.ToInt32(irv, Inv) > 0 ? Convert.ToString(irv, Inv) : "null").Append('}');
+              .Append(",\"inc\":").Append(num("incidents")).Append(",\"irating\":").Append(num("iratingChange")).Append(",\"ir\":").Append(irv != null && Convert.ToInt32(irv, Inv) > 0 ? Convert.ToString(irv, Inv) : "null");
+            // W46-B/C: the incident limit (null = none or not known), official, a field with AI cars, the strength of field, the series label
+            Func<string, bool> flag = delegate (string k) { object o; return r.TryGetValue(k, out o) && o is bool && (bool)o; };
+            Func<string, int> whole = delegate (string k) { object o; if (!r.TryGetValue(k, out o) || o == null) return 0; try { return Convert.ToInt32(o, Inv); } catch { return 0; } };
+            object so; string series = r.TryGetValue("series", out so) && so != null ? Convert.ToString(so, Inv) : "";
+            sb.Append(",\"incLimit\":").Append(whole("incLimit") > 0 ? whole("incLimit").ToString(Inv) : "null").Append(",\"official\":").Append(flag("official") ? "true" : "false")
+              .Append(",\"ai\":").Append(flag("ai") ? "true" : "false").Append(",\"sof\":").Append(whole("sof") > 0 ? whole("sof").ToString(Inv) : "null").Append(",\"series\":").Append(Json_.S(series)).Append('}');
         }
 
         // W11-C: what the race story gains from the field log and the recording, kept in the story for AppendRace.

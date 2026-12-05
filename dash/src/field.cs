@@ -69,7 +69,7 @@ namespace IRDash
         public int Idx, IR, FinalPos, FinalCPos, ResPos, ResLaps, ResInc, ResBestLap, Off;
         public string Num = "", Name = "", Team = "", Car = "", Cls = "", ClsName = "", Color = "", Lic = "", Reason = "";
         public string Path = "", Design = "";                          // P4: iRacing's CarPath and the livery "pattern,colour1,colour2,colour3" (hex); "" in a log from before P4 -> the page paints the class colour
-        public bool Me, Gone, Finished;
+        public bool Me, Gone, Finished, Ai;                         // W46-C: Ai = CarIsAI (an AI RACE; never in the strength of field)
         public double GoneT = double.NaN, ResBest = -1, OffS, BestSim = -1;
         public List<RfLap> Laps = new List<RfLap>();
         public List<RfPit> Pits = new List<RfPit>();
@@ -84,6 +84,8 @@ namespace IRDash
         // W46-A: his overall and class place (CarIdxPosition / ClassPosition) at the last sample of a Race in SessionState 1 to 3, fixed at the
         // green: the grid of a late joiner who has no row in QualifyResultsInfo (0 = not seen; a qualifying row still wins, PlaceRule)
         public int ParadePos, ParadeCPos;
+        public int IncLimit;                                           // W46-B: WeekendOptions IncidentLimit (0 = unlimited or a log from before it was kept)
+        public bool AiKnown;                                           // W46-C: the log says which cars are AI (false = a log from before; nobody is marked)
         public int MeInc = -1;                                         // his own incident count (PlayerCarMyIncidentCount) at the end of the log; -1 = a log from before it was kept (the sim's results text often says 0)
         public bool Official, Complete;
         public bool IsRace { get { return Regex.IsMatch(SessType ?? "", "race", RegexOptions.IgnoreCase); } }
@@ -109,7 +111,7 @@ namespace IRDash
               .Append(",\"sessNum\":").Append(SessNum).Append(",\"sessType\":").Append(Json_.S(SessType)).Append(",\"sessName\":").Append(Json_.S(SessName))
               .Append(",\"sessLaps\":").Append(Json_.S(SessLaps)).Append(",\"official\":").Append(B(Official)).Append(",\"isRace\":").Append(B(IsRace))
               .Append(",\"me\":").Append(Me).Append(",\"t0\":").Append(N(T0, "0.000")).Append(",\"endT\":").Append(N(EndT, "0.000"))
-              .Append(",\"greenT\":").Append(N(GreenT, "0.000")).Append(",\"pp\":").Append(ParadePos).Append(",\"pcp\":").Append(ParadeCPos).Append(",\"flagT\":").Append(N(FlagT, "0.000")).Append(",\"samples\":").Append(Samples)
+              .Append(",\"greenT\":").Append(N(GreenT, "0.000")).Append(",\"pp\":").Append(ParadePos).Append(",\"pcp\":").Append(ParadeCPos).Append(",\"incLim\":").Append(IncLimit).Append(",\"aiKnown\":").Append(B(AiKnown)).Append(",\"flagT\":").Append(N(FlagT, "0.000")).Append(",\"samples\":").Append(Samples)
               .Append(",\"mi\":").Append(MeInc).Append(",\"complete\":").Append(B(Complete)).Append(",\"cornerSrc\":").Append(Json_.S(CornerSrc));
             sb.Append(",\"corners\":[");
             for (int i = 0; i < Corners.Count; i++)
@@ -131,6 +133,7 @@ namespace IRDash
                   .Append(",\"rp\":").Append(c.ResPos).Append(",\"rl\":").Append(c.ResLaps).Append(",\"ri\":").Append(c.ResInc).Append(",\"rbl\":").Append(c.ResBestLap)
                   .Append(",\"rb\":").Append(c.ResBest > 0 ? N(c.ResBest, "0.0000") : "null").Append(",\"rs\":").Append(Json_.S(c.Reason))
                   .Append(",\"off\":").Append(c.Off).Append(",\"offS\":").Append(N(c.OffS, "0.0")).Append(",\"bs\":").Append(c.BestSim > 0 ? N(c.BestSim, "0.0000") : "null");
+                if (c.Ai) sb.Append(",\"ai\":1");
                 sb.Append(",\"L\":[");
                 for (int j = 0; j < c.Laps.Count; j++)
                 {
@@ -177,7 +180,7 @@ namespace IRDash
             r.Id = Sn(G(d, "id")); r.StartMs = (long)Dn(G(d, "startMs")); r.EndMs = (long)Dn(G(d, "endMs")); r.Track = Sn(G(d, "track")); r.Config = Sn(G(d, "config")); r.TrackName = Sn(G(d, "trackName"));
             r.TrackId = Sn(G(d, "trackId")); r.Key = Sn(G(d, "key")); r.LengthM = Dn(G(d, "lengthM")); r.SessNum = In(G(d, "sessNum")); r.SessType = Sn(G(d, "sessType")); r.SessName = Sn(G(d, "sessName"));
             r.SessLaps = Sn(G(d, "sessLaps")); r.Official = In(G(d, "official")) != 0; r.Me = In(G(d, "me")); r.T0 = Dn(G(d, "t0")); r.EndT = Dn(G(d, "endT")); r.GreenT = Dn(G(d, "greenT")); r.FlagT = Dn(G(d, "flagT"));
-            r.ParadePos = In(G(d, "pp")); r.ParadeCPos = In(G(d, "pcp"));
+            r.ParadePos = In(G(d, "pp")); r.ParadeCPos = In(G(d, "pcp")); r.IncLimit = In(G(d, "incLim")); r.AiKnown = In(G(d, "aiKnown")) != 0;
             r.Samples = In(G(d, "samples")); r.MeInc = d.ContainsKey("mi") ? In(G(d, "mi")) : -1; r.Complete = In(G(d, "complete")) != 0; r.CornerSrc = Sn(G(d, "cornerSrc"));
             foreach (object o in A(G(d, "corners")))
             {
@@ -191,7 +194,7 @@ namespace IRDash
                 RfCar k = new RfCar(); k.Idx = In(G(c, "i")); k.Num = Sn(G(c, "num")); k.Name = Sn(G(c, "name")); k.Team = Sn(G(c, "team")); k.Car = Sn(G(c, "car")); k.Cls = Sn(G(c, "cls")); k.ClsName = Sn(G(c, "cn"));
                 k.Color = Sn(G(c, "col")); k.Path = Sn(G(c, "path")); k.Design = Sn(G(c, "dz")); k.IR = In(G(c, "ir")); k.Lic = Sn(G(c, "lic")); k.Me = In(G(c, "me")) != 0; k.Gone = In(G(c, "gone")) != 0; k.GoneT = Dn(G(c, "goneT")); k.Finished = In(G(c, "fin")) != 0;
                 k.FinalPos = In(G(c, "fp")); k.FinalCPos = In(G(c, "fcp")); k.ResPos = In(G(c, "rp")); k.ResLaps = In(G(c, "rl")); k.ResInc = In(G(c, "ri")); k.ResBestLap = In(G(c, "rbl"));
-                double rb = Dn(G(c, "rb")); k.ResBest = double.IsNaN(rb) ? -1 : rb; k.Reason = Sn(G(c, "rs")); k.Off = In(G(c, "off")); k.OffS = Dn(G(c, "offS")); if (double.IsNaN(k.OffS)) k.OffS = 0; double bsv = Dn(G(c, "bs")); k.BestSim = double.IsNaN(bsv) ? -1 : bsv;
+                double rb = Dn(G(c, "rb")); k.ResBest = double.IsNaN(rb) ? -1 : rb; k.Reason = Sn(G(c, "rs")); k.Off = In(G(c, "off")); k.OffS = Dn(G(c, "offS")); if (double.IsNaN(k.OffS)) k.OffS = 0; double bsv = Dn(G(c, "bs")); k.BestSim = double.IsNaN(bsv) ? -1 : bsv; k.Ai = In(G(c, "ai")) != 0;
                 foreach (object lo in A(G(c, "L")))
                 {
                     object[] a = A(lo); if (a.Length < 8) continue;
@@ -731,7 +734,7 @@ namespace IRDash
                 d0.Id = "f" + new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddMilliseconds(l.startRealMs).ToLocalTime().ToString("yyyyMMdd-HHmmss", Inv) + "-" + snum;
                 string wk = Section(yaml, "WeekendInfo");
                 d0.Track = Val(wk, "TrackDisplayName"); d0.Config = Val(wk, "TrackConfigName"); d0.TrackName = Val(wk, "TrackName"); d0.TrackId = Val(wk, "TrackID");
-                d0.Key = TrackMaps.MakeKey(d0.TrackId, d0.TrackName); d0.LengthM = LengthOf(yaml); d0.Official = Val(wk, "Official") == "1";
+                d0.Key = TrackMaps.MakeKey(d0.TrackId, d0.TrackName); d0.LengthM = LengthOf(yaml); d0.Official = Val(wk, "Official") == "1"; d0.IncLimit = IntOf(Val(wk, "IncidentLimit"), 0); d0.AiKnown = true;
                 try
                 {
                     CornerSet cs = Analysis.FieldCorners(d0.Track, d0.TrackName, d0.Config, d0.TrackId);
@@ -766,7 +769,7 @@ namespace IRDash
                 foreach (KeyValuePair<int, LCar> kv in Cars)
                 {
                     Drv d; if (!drivers.TryGetValue(kv.Key, out d)) continue; RfCar m = kv.Value.M;
-                    m.Idx = d.Idx; m.Num = d.Num; m.Name = d.Name; m.Team = d.Team; m.Car = d.Car; m.Cls = d.Cls; m.ClsName = d.ClsName.Length > 0 ? d.ClsName : ""; m.Color = d.Color; m.Path = d.Path; m.Design = d.Design; m.IR = d.IR; m.Lic = d.Lic; m.Me = d.Idx == me;
+                    m.Idx = d.Idx; m.Num = d.Num; m.Name = d.Name; m.Team = d.Team; m.Car = d.Car; m.Cls = d.Cls; m.ClsName = d.ClsName.Length > 0 ? d.ClsName : ""; m.Color = d.Color; m.Path = d.Path; m.Design = d.Design; m.IR = d.IR; m.Lic = d.Lic; m.Me = d.Idx == me; m.Ai = d.Ai;
                 }
                 string type, name, laps; List<Res> rs; ReadSession(yaml, SessNum, out type, out name, out laps, out rs);
                 D.SessType = type; D.SessName = name; D.SessLaps = laps; sessLaps = IntOf(laps, 0);
@@ -1008,14 +1011,14 @@ namespace IRDash
             {
                 RfData d = new RfData();
                 d.Id = D.Id; d.StartMs = D.StartMs; d.EndMs = D.EndMs; d.Track = D.Track; d.Config = D.Config; d.TrackName = D.TrackName; d.TrackId = D.TrackId; d.Key = D.Key; d.LengthM = D.LengthM;
-                d.SessNum = D.SessNum; d.SessType = D.SessType; d.SessName = D.SessName; d.SessLaps = D.SessLaps; d.Official = D.Official; d.Me = D.Me; d.T0 = D.T0; d.EndT = D.EndT; d.GreenT = D.GreenT; d.FlagT = D.FlagT; d.ParadePos = D.ParadePos; d.ParadeCPos = D.ParadeCPos;
+                d.SessNum = D.SessNum; d.SessType = D.SessType; d.SessName = D.SessName; d.SessLaps = D.SessLaps; d.Official = D.Official; d.Me = D.Me; d.T0 = D.T0; d.EndT = D.EndT; d.GreenT = D.GreenT; d.FlagT = D.FlagT; d.ParadePos = D.ParadePos; d.ParadeCPos = D.ParadeCPos; d.IncLimit = D.IncLimit; d.AiKnown = D.AiKnown;
                 d.Samples = D.Samples; d.MeInc = D.MeInc; d.Complete = complete; d.CornerSrc = D.CornerSrc; d.Corners = D.Corners; d.Passes = new List<RfPass>(D.Passes);
                 int nb = bounds.Length;
                 foreach (LCar c in Order)
                 {
                     if (!c.Seen) continue;
                     RfCar m = c.M, r = new RfCar();
-                    r.Idx = m.Idx; r.Num = m.Num; r.Name = m.Name; r.Team = m.Team; r.Car = m.Car; r.Cls = m.Cls; r.ClsName = m.ClsName; r.Color = m.Color; r.Path = m.Path; r.Design = m.Design; r.IR = m.IR; r.Lic = m.Lic; r.Me = m.Me;
+                    r.Idx = m.Idx; r.Num = m.Num; r.Name = m.Name; r.Team = m.Team; r.Car = m.Car; r.Cls = m.Cls; r.ClsName = m.ClsName; r.Color = m.Color; r.Path = m.Path; r.Design = m.Design; r.IR = m.IR; r.Lic = m.Lic; r.Me = m.Me; r.Ai = m.Ai;
                     r.FinalPos = c.Pos; r.FinalCPos = c.CPos; r.Finished = c.Finished; r.Off = c.OffLaps.Count; r.OffS = c.OffS; r.BestSim = c.BestSim;
                     Res rs; if (results.TryGetValue(c.Idx, out rs)) { r.ResPos = rs.Pos; r.ResLaps = rs.Laps; r.ResInc = rs.Inc; r.ResBest = rs.Fast; r.ResBestLap = rs.FastLap; r.Reason = rs.Reason; }
                     if (!double.IsNaN(c.GoneSince) && D.EndT - c.GoneSince >= 30) { r.Gone = true; r.GoneT = c.GoneSince; }

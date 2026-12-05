@@ -427,23 +427,25 @@ const H = {
       .map(p => (p.k === 'pos' ? '<b class="pos">' : '<span class="' + p.k + '">') + (p.k.split(' ')[0] === 'ir' ? H.irText(p.t) : esc(p.t)) + (p.k === 'pos' ? '</b>' : '</span>')).join('');
   },
   // W16-E: the sign of an iR change sits in its own box of one fixed width (CSS .sg), so the gap from "iR" to the first digit is the same
-  // for + and the wider U+2212 minus. "iR +41" stays the text; a 0 has no sign and no box.
+  // for + and the wider U+2212 minus. "iR EST +41" stays the text (W46-B: the change is an estimate); a 0 has no sign and no box.
   irText(t) {
-    const m = /^(iR )?([+−])(\d+)$/.exec(t);
+    const m = /^(iR (?:EST )?)?([+−])(\d+)$/.exec(t);
     return m ? esc(m[1] || '') + '<span class="sg">' + m[2] + '</span>' + m[3] : esc(t);
   },
   // H1 the result tile after a drive (1000x audit top-20 #10), labels and numbers only: the kind; the finish large with places gained;
   // incidents and the iRating change when known; the best lap against his PB in that car there (green with PB when this drive set it).
   // A practice or qualifying: its laps instead of a finish. Unknown values are left out, a race with no result yet shows P–.
   tile(a) {
-    const F = H.ctx.Fmt, kind = a.isRace ? 'Race' : F.sessionName(a.type);
+    // W46-C: the kind says which race: OFFICIAL · GR86 CUP, AI RACE or RACE (Fmt.raceKind); a practice or qualifying its session name
+    const F = H.ctx.Fmt, kind = a.isRace ? F.raceKind(a) : F.sessionName(a.type);
     let h = '<div class="tl">' + esc(kind) + '</div>';
-    // H2: the place row is Fmt.result's (P3 /19 ▲6), the same line as RACES and REVIEW; incidents and iR under it
+    // H2: the place row is Fmt.result's (P3 /19 ▲6), the same line as RACES and REVIEW; under it SOF 1450 (an official race, W46-C: the
+    // place row has no room once it reads P12 · FROM P20), the incidents and iR
     if (a.isRace) h += '<div class="tp">' + H.resultHtml(a, ['pos', 'of', 'up', 'down', 'same']) + '</div>';
     const chips = [];
     if (!a.isRace) chips.push('<span>' + (a.laps || 0) + ' laps</span>');
-    F.result(a).filter(p => /^(inc|ir)/.test(p.k)).forEach(p => chips.push(p.k === 'inc' ? '<span class="inc">' + esc(p.t) + '</span>'
-      : '<span class="' + p.k + '"><i>iR</i>' + H.irText(p.t.replace(/^iR /, '')) + '</span>'));
+    F.result(a).filter(p => /^(sof|inc|ir)/.test(p.k)).forEach(p => chips.push(p.k === 'sof' ? '<span class="sof">' + esc(p.t) + '</span>' : p.k === 'inc' ? '<span class="inc">' + esc(p.t) + '</span>'
+      : '<span class="' + p.k + '"><i>iR EST</i>' + H.irText(p.t.replace(/^iR (EST )?/, '')) + '</span>'));
     if (chips.length) h += '<div class="tc">' + chips.join('') + '</div>';
     if (a.best > 0) {
       const same = a.pb > 0 && Math.abs(a.pb - a.best) < 0.0005;

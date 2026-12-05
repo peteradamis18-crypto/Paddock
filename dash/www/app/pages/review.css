@@ -10,8 +10,8 @@
 /* the top line: where, what, when; the result row on the right, the first thing read (3.3) */
 .rv .rv-top { flex: none; display: flex; align-items: baseline; gap: 32px; min-height: 58px; }
 .rv .rv-top .what { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 20px; white-space: nowrap; overflow: hidden; }
-.rv .rv-top .trk { font-size: var(--t-read); line-height: 1.2; overflow: hidden; text-overflow: ellipsis; }
-.rv .rv-top .cfg { font-size: var(--t-body); letter-spacing: var(--track); color: var(--ink-3); }
+.rv .rv-top .trk { flex: none; max-width: 60%; font-size: var(--t-read); line-height: 1.2; overflow: hidden; text-overflow: ellipsis; }      /* W46-C: the name keeps its room; the sub line gives way first */
+.rv .rv-top .cfg { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--t-body); letter-spacing: var(--track); color: var(--ink-3); }
 .rv .rv-top .sub { font-size: var(--t-body); color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; }
 .rv .rv-top .res { flex: none; display: flex; align-items: baseline; gap: 16px; font-size: var(--t-banner); line-height: 1.2; white-space: nowrap; }
 /* Fmt.result's parts, coloured as RACES colours them: pos ink, of ink-2, up / down gain / loss, same ink-3, inc ink-2, iR by its sign */
@@ -20,8 +20,8 @@
 .rv .res .r-up, .rv .res .r-ir.up { color: var(--gain); }
 .rv .res .r-down, .rv .res .r-ir.down { color: var(--loss); }
 .rv .res .r-same { color: var(--ink-3); }
-.rv .res .r-inc, .rv .res .r-ir { font-size: var(--t-read); }
-.rv .res .r-inc, .rv .res .r-ir:not(.up):not(.down) { color: var(--ink-2); }
+.rv .res .r-inc, .rv .res .r-ir, .rv .res .r-sof { font-size: var(--t-read); }
+.rv .res .r-inc, .rv .res .r-sof, .rv .res .r-ir:not(.up):not(.down) { color: var(--ink-2); }
 /* P2 (findings-live-2 item 9): no result: DNF (an abandoned restart, --ink-3) with its lap, or the laps driven (1 LAP), in the slot */
 .rv .res .r-dnf { font-weight: 600; color: var(--ink-3); }
 .rv .res .r-lapn, .rv .res .r-laps { font-size: var(--t-read); font-weight: 600; letter-spacing: var(--track); color: var(--ink-3); }

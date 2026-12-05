@@ -155,8 +155,8 @@
   // 4, 22 -> P4 of 22; 4 -> P4; 0 or unknown -> –
   F.place = (finish, field) => { const p = int(finish), n = int(field); return p > 0 ? 'P' + p + (n > 0 ? ' of ' + n : '') : none; };
   // (F.gained, places gained from the start, is in the H2 block below: the arrow form, ▲5 ▼3 =)
-  // incident points: 2 -> 2x; unknown (null) -> –
-  F.inc = n => { const v = int(n); return v >= 0 ? v + 'x' : none; };
+  // incident points: 2 -> 2x; unknown (null) -> –. W46-B: with the session's limit, 4, 17 -> 4x / 17 (no limit or unknown: 4x)
+  F.inc = (n, limit) => { const v = int(n), l = int(limit); return v >= 0 ? v + 'x' + (l > 0 ? ' / ' + l : '') : none; };
   // a whole-number change: 18 -> +18, -7 -> −7; unknown -> –
   F.change = n => { const v = int(n); return isNaN(v) ? none : signed(v); };
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -170,9 +170,12 @@
   F.arrow = n => { const v = int(n); return isNaN(v) ? none : v > 0 ? '▲' + v : v < 0 ? '▼' + (-v) : '='; };
   // places gained from the start (replaces H1's signed form, "0" read as a score): 9 -> 4 is ▲5, 2 -> 5 is ▼3, held is =; unknown -> –
   F.gained = (start, finish) => { const s = int(start), f = int(finish); return s > 0 && f > 0 ? F.arrow(s - f) : none; };
-  // One race, one line: P8 /12 ▲4 3x iR +18. The parts, each with its kind:
-  //   pos (--ink), of (--ink-2), up (--gain) / down (--loss) / same (--ink-3), inc, ir up / ir down / ir.
-  // Unknown values are left out; an unknown finish is P– and nothing else about the place. r: { finish, field, start, inc, ir }.
+  // One race, one line: P8 /12 ▲4 3x iR EST +18. The parts, each with its kind:
+  //   pos (--ink), of (--ink-2), up (--gain) / down (--loss) / same (--ink-3), sof, inc, ir up / ir down / ir.
+  // Unknown values are left out; an unknown finish is P– and nothing else about the place. r: { finish, field, start, inc, ir }
+  // and, W46-B/C, incLimit (4x / 17), official and sof (SOF 1450 after the place, official races only).
+  // W46-B: the iRating change is the community formula's estimate (debrief.cs), never iRacing's own number: iR EST +18, as the
+  // progress page's iR EST.
   F.result = r => {
     r = r || {};
     const p = int(r.finish), n = int(r.field), s = int(r.start), parts = [];
@@ -185,9 +188,17 @@
       if (p > 0 && n > 0) parts.push({ k: 'of', t: '/' + n });
       if (p > 0 && s > 0) parts.push({ k: s > p ? 'up' : s < p ? 'down' : 'same', t: F.arrow(s - p) });
     }
-    const i = int(r.inc); if (r.inc != null && i >= 0) parts.push({ k: 'inc', t: i + 'x' });
-    const ir = int(r.ir); if (r.ir != null && !isNaN(ir)) parts.push({ k: 'ir' + (ir > 0 ? ' up' : ir < 0 ? ' down' : ''), t: 'iR ' + F.change(ir) });
+    const sof = int(r.sof); if (r.official && p > 0 && sof > 0) parts.push({ k: 'sof', t: 'SOF ' + sof });
+    const i = int(r.inc); if (r.inc != null && i >= 0) parts.push({ k: 'inc', t: F.inc(i, r.incLimit) });
+    const ir = int(r.ir); if (r.ir != null && !isNaN(ir)) parts.push({ k: 'ir' + (ir > 0 ? ' up' : ir < 0 ? ' down' : ''), t: 'iR EST ' + F.change(ir) });
     return parts;
+  };
+  // W46-C: what kind of race, as the label before the result: OFFICIAL · GR86 CUP (the series when irdash matched one), AI RACE (AI cars
+  // in the field), else RACE. r: { official, series, ai } (a library row or REVIEW's result)
+  F.raceKind = r => {
+    r = r || {};
+    if (r.official) return 'OFFICIAL' + (r.series ? ' · ' + String(r.series).toUpperCase() : '');
+    return r.ai ? 'AI RACE' : 'RACE';
   };
   F.resultText = r => F.result(r).map(x => x.t).join(' ');
   // Short track names: "Virginia International Raceway" -> Virginia, "Road America" stays, "Sebring International Raceway" -> Sebring.
