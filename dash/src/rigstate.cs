@@ -24,7 +24,7 @@ namespace IRDash
         public const string NotInSession = "Not while a session is on.";
 
         static readonly object gate = new object();
-        static volatile bool connected, onTrack, pretend, sim, start;
+        static volatile bool connected, onTrack, pretend, sim, start, replay;
         static DateTime connectedSince = DateTime.MinValue, drivingSince = DateTime.MinValue, simSince = DateTime.MinValue, startSince = DateTime.MinValue;
         static DateTime lastProbe = DateTime.MinValue;
         static long lastFrameTicks;      // the last connected frame: frames still arriving means the sim is there, whatever its program is called
@@ -38,9 +38,10 @@ namespace IRDash
         static DateTime Now { get { return Clock != null ? Clock() : DateTime.UtcNow; } }
 
         // ---- inputs ----
-        // every SDK frame (Sdk.Publish): cheap, no scans, no files
-        public static void Feed(bool isConnected, bool isOnTrack, bool isPretend)
+        // every SDK frame (Sdk.Publish): cheap, no scans, no files. isReplay: the frame's IsReplayPlaying (W35-B, the phone's REPLAY tab)
+        public static void Feed(bool isConnected, bool isOnTrack, bool isPretend, bool isReplay = false)
         {
+            replay = isConnected && isReplay;
             if (isConnected) lastFrameTicks = Now.Ticks;
             bool track = isConnected && isOnTrack;
             if (isConnected != connected || track != onTrack)
@@ -157,6 +158,7 @@ namespace IRDash
         // "connected" with no new frames: that is not a session. A renamed sim program (a future DX12 build) with frames flowing still is.
         public static bool SessionOn { get { if (!connected) return false; if (pretend || (Now.Ticks - lastFrameTicks) < 2 * TimeSpan.TicksPerSecond) return true; if (!sim) FreshIfFree(); return sim; } }
         public static bool Driving { get { return onTrack && SessionOn; } }
+        public static bool Replaying { get { return replay && SessionOn; } }      // a replay he started (IsReplayPlaying), even of an on-track moment
         public static bool StartPressed { get { if (!start) FreshIfFree(); return start; } }
         public static bool Busy { get { return SessionOn || SimRunning || StartPressed; } }
 
@@ -408,15 +410,19 @@ namespace IRDash
             "say-thanks" };                                                                            // chat
         static readonly HashSet<string> PhoneSessionKeys = new HashSet<string>(PhoneSessionKeyList, StringComparer.OrdinalIgnoreCase);
         static readonly HashSet<string> PhoneSessionCmds = new HashSet<string> { "sndmute", "sndvol", "sndpreset", "deltaon", "deltaref" };
-        public static bool PhoneMayWhileSession(string c, string a) { return PhoneMayWhileSession(c, a, RigState.SessionOn, RigState.Driving); }
-        // W34-C: the REPLAY tab (SDK replay messages) needs inSession && !onTrack, said here, not left to replay.cs's own "driving" (on track and
-        // not replaying): in the car nothing moves the view he is looking at, even a replay he started; the garage and a tow are a session
-        // off the track, where the replay is his to drive
-        public static bool PhoneMayWhileSession(string c, string a, bool inSession, bool onTrack)
+        public static bool PhoneMayWhileSession(string c, string a) { return PhoneMayWhileSession(c, a, RigState.SessionOn, RigState.Driving, RigState.Replaying); }
+        // W35-B: the REPLAY tab (rp*, SDK replay messages), said here, not left to replay.cs's own "driving". In a replay of an on-track
+        // moment IsOnTrack can still read true, so the replay flag decides first. The deck keys' own guard is unchanged.
+        //   session  replay flag  on track   rp* from the phone
+        //   no       -            -          no  (replay.cs needs a session anyway)
+        //   yes      on           any        yes (a replay he started: the view is his to drive)
+        //   yes      off          yes        no  (live in the car: nothing moves the view he drives with)
+        //   yes      off          no         yes (the garage, a tow)
+        public static bool PhoneMayWhileSession(string c, string a, bool inSession, bool onTrack, bool replaying)
         {
             if (c == null) return false;
             if (c == "key") return PhoneSessionKeys.Contains((a ?? "").Trim());
-            if (c.StartsWith("rp", StringComparison.Ordinal)) return inSession && !onTrack;
+            if (c.StartsWith("rp", StringComparison.Ordinal)) return inSession && (replaying || !onTrack);
             return PhoneSessionCmds.Contains(c);
         }
     }

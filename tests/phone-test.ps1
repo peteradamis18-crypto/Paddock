@@ -17,7 +17,8 @@
 # Sections 1-6 never while Peter races (guard.ps1).
 #   -Unit         (W34-C) the phone's server offline: dash\src compiled with the C# below into a throw-away exe in %TEMP% that drives
 #                 Phone.Route / Refusal on a throw-away folder (no listener, no port, no irdash): each pairing refusal's code and label, the pc
-#                 field, the 90-day expiry (401 code revoked), FORGET's answer, the replay guard (inSession && !onTrack), the one log line.
+#                 field, the 90-day expiry (401 code revoked), FORGET's answer, the replay guard (W35-B: a replay yes, live on track no, the garage yes),
+#                 the clock sanity of the 90-day forget and torn tick values (W35-B), the one log line.
 param([switch]$LayoutOnly, [switch]$Unit, [string]$Api = '', [string[]]$Size = @(), [string[]]$Screen = @())   # -Size 375x667,852x393 / -Screen setup,clip: only those (to look at one thing quickly)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'guard.ps1')
@@ -112,6 +113,39 @@ namespace IRDash
             Ok("a phone that goes 91 days unseen while irdash runs: 401 code revoked, its row gone", ans != null && ans.Contains("\"revoked\"") && !Phone.Route("/phone/devices", D(), D(), false, 8199, out code, out extra).Contains("bbbb0089"), ans);
             Ok("Phone.ForgetDays is 90", Phone.ForgetDays == 90, "");
 
+            Console.WriteLine("2b. W35-B: the clock and torn tick values");
+            string tokens = Path.Combine(dash, "phone-tokens.txt"), fgf = Path.Combine(dash, "phone-forgotten.txt");
+            string t400 = new string('c', 48); long d400 = DateTime.UtcNow.AddDays(-400).Ticks;
+            File.WriteAllText(tokens, "cccc0400\t" + Sha(t400) + "\tClock\t" + d400 + "\t" + d400 + "\r\n");
+            Phone.Clock = () => DateTime.UtcNow.AddHours(-2);      // now is earlier than the file's last write: the clock is not to be trusted
+            Phone.Init(dir, dash);
+            ans = Phone.Refusal(D("X-Paddock-Token", t400), out id);
+            fg = File.Exists(fgf) ? File.ReadAllText(fgf) : "";
+            Ok("a Seen 400 days back, now earlier than the device file: forgets nobody (the phone still works, its hash not in phone-forgotten.txt)", ans == null && id == "cccc0400" && !fg.Contains(Sha(t400)), ans + " " + id);
+            Phone.Clock = null;
+            foreach (object o in (System.Collections.IList)G("devices")) o.GetType().GetField("Seen").SetValue(o, DateTime.UtcNow.AddDays(-400));
+            F("wallAtStart", DateTime.UtcNow.AddDays(-2));      // the wall clock moved 2 days more than the monotonic one since start: it jumped
+            ans = Phone.Refusal(D("X-Paddock-Token", t400), out id);
+            Ok("the wall clock jumped while irdash ran: forgets nobody", ans == null && id == "cccc0400", ans);
+            F("wallAtStart", DateTime.UtcNow - ((System.Diagnostics.Stopwatch)G("monoSinceStart")).Elapsed);
+            foreach (object o in (System.Collections.IList)G("devices")) o.GetType().GetField("Seen").SetValue(o, DateTime.UtcNow.AddDays(-400));
+            ans = Phone.Refusal(D("X-Paddock-Token", t400), out id);
+            Ok("the same phone with a sane clock: forgotten (401 code revoked)", ans != null && ans.Contains("\"revoked\""), ans);
+            string tA = new string('d', 48), tB = new string('e', 48), tC = new string('f', 48), tG = new string('9', 48), tS = new string('7', 48);
+            File.WriteAllText(fgf, Sha(tA) + "\t9999999999999999999\r\n" + Sha(tB) + "\t9000000000000000000\r\n" + Sha(tC) + "\t-5\r\n" + Sha(tG) + "\t" + DateTime.UtcNow.Ticks + "\r\n");
+            File.WriteAllText(tokens, "eeee0001\t" + Sha(tS) + "\tTorn\t9999999999999999999\t9000000000000000000\r\n");
+            string threw = "";
+            try { Phone.Init(dir, dash); } catch (Exception ex) { threw = ex.Message; }
+            var fd = (Dictionary<string, long>)G("forgotten");
+            Ok("a forgotten line with ticks 9999999999999999999 (and one out of range, one negative) is skipped, the good one kept, no exception", threw == "" && fd.Count == 1 && fd.ContainsKey(Sha(tG)), threw + " " + fd.Count);
+            Ok("those skipped hashes are plain never-paired phones ({pair:true}), the good one is revoked", Phone.Refusal(D("X-Paddock-Token", tA), out id) == Phone.NeedPair && Phone.Refusal(D("X-Paddock-Token", tB), out id) == Phone.NeedPair && Phone.Refusal(D("X-Paddock-Token", tG), out id).Contains("\"revoked\""), "");
+            Ok("a device line with torn Since and Seen loads (Seen falls back) and works", Phone.Refusal(D("X-Paddock-Token", tS), out id) == null && id == "eeee0001", id);
+            fd[new string('0', 64)] = long.MaxValue; threw = "";
+            try { Phone.Route("/phone/devices", D(), D(), false, 8199, out code, out extra); } catch (Exception ex) { threw = ex.Message; }
+            Ok("a tick value past DateTime's range in memory: Prune on the request path does not throw", threw == "", threw);
+            fd.Remove(new string('0', 64));
+            File.Delete(tokens); File.Delete(fgf); Phone.Init(dir, dash);      // the sections below start with no phone
+
             Console.WriteLine("3. where the PC is, and RIG's PHONE row");
             r = Obj(Phone.PcJson(8199));
             Ok("pc: {ip, port 8199}", r != null && r.ContainsKey("ip") && r["ip"] is string && (int)r["port"] == 8199, Phone.PcJson(8199));
@@ -119,10 +153,18 @@ namespace IRDash
             Ok("RigJson before the permission: allowed false, ip empty, paired 0", r != null && !(bool)r["allowed"] && (string)r["ip"] == "" && (int)r["paired"] == 0, Phone.RigJson());
 
             Console.WriteLine("4. the replay guard and the log line");
-            Ok("rp* with inSession && !onTrack (the garage, a tow): allowed", Gate.PhoneMayWhileSession("rpplay", null, true, false) && Gate.PhoneMayWhileSession("rplive", null, true, false), "");
-            Ok("rp* on track: refused (nothing moves the view he drives with)", !Gate.PhoneMayWhileSession("rpplay", null, true, true) && !Gate.PhoneMayWhileSession("rpjump", "5", true, true), "");
-            Ok("rp* without a session: not this guard's yes (replay.cs needs a session anyway)", !Gate.PhoneMayWhileSession("rpplay", null, false, false), "");
-            Ok("keys and SOUND are as before, whatever the track", Gate.PhoneMayWhileSession("key", "tow", true, true) && !Gate.PhoneMayWhileSession("key", "rig-on", true, false) && Gate.PhoneMayWhileSession("sndvol", "50", true, true), "");
+            // W35-B the rule table: (session, on track, replay flag) -> rp* from the phone
+            Ok("rp* live on track, no replay: refused (nothing moves the view he drives with)", !Gate.PhoneMayWhileSession("rpplay", null, true, true, false) && !Gate.PhoneMayWhileSession("rpjump", "5", true, true, false), "");
+            Ok("rp* in a replay he started, even of an on-track moment: allowed", Gate.PhoneMayWhileSession("rpplay", null, true, true, true) && Gate.PhoneMayWhileSession("rplive", null, true, true, true) && Gate.PhoneMayWhileSession("rpjump", "5", true, false, true), "");
+            Ok("rp* in the garage or a tow (off track, no replay): allowed", Gate.PhoneMayWhileSession("rpplay", null, true, false, false) && Gate.PhoneMayWhileSession("rplive", null, true, false, false), "");
+            Ok("rp* without a session: not this guard's yes, replay flag or not (replay.cs needs a session anyway)", !Gate.PhoneMayWhileSession("rpplay", null, false, false, false) && !Gate.PhoneMayWhileSession("rpplay", null, false, true, true), "");
+            Ok("keys and SOUND are as before, whatever the track or the replay", Gate.PhoneMayWhileSession("key", "tow", true, true, false) && !Gate.PhoneMayWhileSession("key", "rig-on", true, false, true) && Gate.PhoneMayWhileSession("sndvol", "50", true, true, false) && !Gate.PhoneMayWhileSession("rig-on", null, true, false, true), "");
+            RigState.Feed(true, true, true, true);
+            bool inReplay = RigState.Replaying && Gate.PhoneMayWhileSession("rpplay", null);
+            RigState.Feed(true, true, true, false);
+            bool live = !RigState.Replaying && !Gate.PhoneMayWhileSession("rpplay", null);
+            RigState.Feed(false, false, false);
+            Ok("the SDK frame's replay flag reaches the guard (RigState.Feed): on track in a replay yes, on track live no", inReplay && live, inReplay + " " + live);
             Ok("one line: phone: <short id> <command> <key>", Phone.CommandLine("1a2b3c4d", "key", "pit-tires") == "phone: 1a2b3c4d key pit-tires", Phone.CommandLine("1a2b3c4d", "key", "pit-tires"));
             Ok("typed text, a name or a token never reaches the line", Phone.CommandLine("1a2b3c4d", "mdfindcar", "Peter Smith") == "phone: 1a2b3c4d mdfindcar" && Phone.CommandLine(tok, "x y", tok) == "phone: ? ?", Phone.CommandLine(tok, "x y", tok));
             Log.Flush(3000);
@@ -157,7 +199,9 @@ namespace IRDash
     UCheck 'irdash: the 401 body is Phone.Refusal''s (code revoked for a forgotten phone)' ($ir -match 'string pr = Phone\.Open\(path\) \? null : Phone\.Refusal\(hdr, out phoneId\);' -and $ir -match 'if \(pr != null\) \{ Send\(s, 401, "application/json", Encoding\.UTF8\.GetBytes\(pr\)')
     UCheck '/phone/state carries pc (PcJson)' ($ph -match 'sb\.Append\(",\\"pc\\":"\)\.Append\(PcJson\(port\)\);')
     UCheck 'the old sentence is gone' ($ph -notmatch 'That code is not right')
-    UCheck 'irdash''s session guard still asks the two-argument form, which passes SessionOn and Driving' ($rs -match 'PhoneMayWhileSession\(string c, string a\) \{ return PhoneMayWhileSession\(c, a, RigState\.SessionOn, RigState\.Driving\); \}' -and $rs -match 'return inSession && !onTrack;')
+    UCheck 'irdash''s session guard still asks the two-argument form, which passes SessionOn, Driving and Replaying (W35-B)' ($rs -match 'PhoneMayWhileSession\(string c, string a\) \{ return PhoneMayWhileSession\(c, a, RigState\.SessionOn, RigState\.Driving, RigState\.Replaying\); \}' -and $rs -match 'return inSession && \(replaying \|\| !onTrack\);')
+    $sk = [IO.File]::ReadAllText((Join-Path $root 'dash\src\sdkreader.cs')); $rp = [IO.File]::ReadAllText((Join-Path $root 'dash\src\replay.cs'))
+    UCheck 'W35-B every SDK frame feeds its IsReplayPlaying to RigState; the deck''s own replay guard (replay.cs Driving) is unchanged' ($sk -match 'RigState\.Feed\(f\.Connected, f\.Connected && f\.Num\("IsOnTrack"\) != 0, fakeUp, f\.Connected && f\.Num\("IsReplayPlaying"\) != 0\);' -and $rp -match 's\.Driving = s\.OnTrack && !s\.Replaying;' -and $rp -match 'if \(s\.Driving\) \{ Log\.W\("replay: " \+ c \+ " - you are driving, nothing sent"\); return false; \}')
   } finally { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
   ''; "phone-test -Unit: $($script:ok) ok, $($script:fail) FAIL"
   if ($script:fail -gt 0) { exit 1 }
@@ -697,9 +741,9 @@ try {
   $null = Cdp-Eval $layoutJs
   # (1) POSITION BY LAP: one strip, a bar per lap, P1 the tallest, START and FINISH at the ends, LED FROM under it; 20 and 40 laps
   $null = Cdp-Eval @'
-window.__strip = async n => {
+window.__strip = async (n, holes) => {
   const A = PhoneApp, pos = [];
-  for (let i = 1; i <= n; i++) pos.push({ lap: i, position: i <= 4 ? 6 - i : i > n - 5 ? 2 : (i % 7 === 0 ? 2 : 1) });
+  for (let i = 1; i <= n; i++) pos.push({ lap: i, position: (holes || []).indexOf(i) >= 0 ? 0 : i <= 4 ? 6 - i : i > n - 5 ? 2 : (i % 7 === 0 ? 2 : 1) });
   A.db.data.positionByLap = pos; A.skelName = ''; A.render(); await new Promise(r => setTimeout(r, 200));
   const b = document.querySelector('.bars.strip'), br = b.getBoundingClientRect(), bars = Array.from(b.children), hs = x => x.getBoundingClientRect().height;
   const p1 = bars.filter(x => x.classList.contains('p1')), rest = bars.filter(x => !x.classList.contains('p1')), sc = document.getElementById('scroll');
@@ -707,7 +751,19 @@ window.__strip = async n => {
     tallest: p1.length > 0 && rest.length > 0 && Math.min.apply(null, p1.map(hs)) > Math.max.apply(null, rest.map(hs)),
     first: bars[0].getBoundingClientRect().left - br.left, minW: Math.min.apply(null, bars.map(x => x.getBoundingClientRect().width)), ends: document.querySelector('.ends').innerText.replace(/\s+/g, ' '),
     led: (document.querySelector('.led') || {}).textContent || '', rows: Array.from(document.querySelectorAll('#main .row.static')).filter(x => /^LAP \d/i.test(x.textContent.trim())).length,
-    wide: sc.scrollWidth > sc.clientWidth || document.documentElement.scrollWidth > window.innerWidth, h: b.closest('.card').getBoundingClientRect().height, expLed: (pos.filter(x => x.position === 1)[0] || {}).lap };
+    wide: sc.scrollWidth > sc.clientWidth || document.documentElement.scrollWidth > window.innerWidth, h: b.closest('.card').getBoundingClientRect().height, expLed: (pos.filter(x => x.position === 1)[0] || {}).lap,
+    dim: bars.filter(x => x.classList.contains('nopos')).map(x => bars.indexOf(x) + 1), dimOp: bars.filter(x => x.classList.contains('nopos')).map(x => +getComputedStyle(x).opacity),
+    maxW: Math.max.apply(null, bars.map(x => x.getBoundingClientRect().width)), gap: getComputedStyle(b).columnGap };
+};
+// W35-B: a failed debrief load tries once more 5 s after its minute is up, then says Not ready
+window.__dbRetry = async () => {
+  const A = PhoneApp, realJson = A.json, sleep = ms => new Promise(r => setTimeout(r, ms)); let calls = 0;
+  A.json = async u => { if (u === '/sessions') calls++; throw new Error('offline'); };
+  const d = { loading: true }; A.db = d; A.sessions = null; A.dbWaitUntil = 0;
+  try {
+    A.loadDebrief(); await sleep(400); const c1 = calls, f1 = !!d.failed;
+    await sleep(5400); return { c1: c1, f1: f1, c2: calls, f2: !!d.failed };
+  } finally { A.json = realJson; A.db = null; }
 };
 true
 '@
@@ -718,6 +774,15 @@ true
   $s40 = Cdp-JsonAsync "window.__strip(40)"
   Check "W34-A the strip for 40 laps fits 375 px (40 bars all inside, narrowest $([math]::Round($s40.minW,1)) px, no sideways scroll)" ($s40.bars -eq 40 -and $s40.inside -and -not $s40.wide -and $s40.minW -ge 1) ($s40 | ConvertTo-Json -Compress)
   Cdp-Shot (Join-Path $shots 'phone3-strip-40-laps-375.png')
+  # W35-B: a lap with no position keeps its bar (dim), so the strip stays to scale; the gap shrinks with the lap count so 200 laps fit
+  $h40 = Cdp-JsonAsync "window.__strip(40, [7, 20])"
+  Check "W35-B a 40-lap strip with laps 7 and 20 missing: still 40 bars, those two dim ($($h40.dim -join ', ')), all the same width, gap $($h40.gap)" ($h40.bars -eq 40 -and $h40.inside -and (($h40.dim -join ',') -eq '7,20') -and @($h40.dimOp | Where-Object { $_ -ge 0.5 }).Count -eq 0 -and ($h40.maxW - $h40.minW) -lt 1 -and -not $h40.wide -and $h40.gap -eq '2px') ($h40 | ConvertTo-Json -Compress)
+  Cdp-Shot (Join-Path $shots 'phone3-strip-40-laps-gaps-375.png')
+  $h200 = Cdp-JsonAsync "window.__strip(200, [100])"
+  Check "W35-B a 200-lap strip with lap 100 missing fits 375 px: 200 bars all inside, lap 100 dim, narrowest $([math]::Round($h200.minW,2)) px, gap $($h200.gap), no sideways scroll" ($h200.bars -eq 200 -and $h200.inside -and (($h200.dim -join ',') -eq '100') -and -not $h200.wide -and $h200.minW -ge 1 -and $h200.gap -eq '0px') ($h200 | ConvertTo-Json -Compress)
+  Cdp-Shot (Join-Path $shots 'phone3-strip-200-laps-375.png')
+  $dr = Cdp-JsonAsync "window.__dbRetry()"
+  Check "W35-B a failed debrief load tries once more after 5 s, then Not ready (loads $($dr.c1) then $($dr.c2))" ($dr.c1 -eq 1 -and -not $dr.f1 -and $dr.c2 -eq 2 -and $dr.f2) ($dr | ConvertTo-Json -Compress)
   # (2) the tab bar: every label fits its own column at 375 px (AI RACE is the long one)
   $null = Cdp-Eval "window.__setScreen('home-idle').then(() => true)"
   $tabs = Cdp-Json "Array.from(document.querySelectorAll('#tabs button')).map(b => { const s = b.querySelector('span'), br = b.getBoundingClientRect(), sr = s.getBoundingClientRect(); return { t: s.textContent.trim(), colW: br.width, textW: sr.width, fits: sr.left >= br.left - 0.5 && sr.right <= br.right + 0.5 && s.scrollWidth <= Math.ceil(sr.width) + 1 }; })"
@@ -740,6 +805,16 @@ window.__pairCase = async body => {
   try { A.paired = 'need'; A.pairErr = ''; A.skelName = ''; await A.pair('123456'); } finally { window.fetch = real; }
   await new Promise(r => setTimeout(r, 150));
   return (document.querySelector('.pair .err') || {}).textContent || '';
+};
+// W35-B: a cold open (this page never paired) whose first request gets a 401: the body's code decides the words
+window.__coldOpen = async code => {
+  const A = PhoneApp, real = window.fetch, mk = A.mock;
+  window.fetch = async () => ({ ok: false, status: 401, json: async () => (code ? { pair: true, code: code, label: 'FORGOTTEN BY THE PC' } : { pair: true }) });
+  A.mock = null; A.paired = false; A.pairErr = ''; A.skelName = '';
+  let thrown = '';
+  try { await A.api('/phone/state'); } catch (e) { thrown = e.message; } finally { window.fetch = real; A.mock = mk; }
+  await new Promise(r => setTimeout(r, 150));
+  return { err: (document.querySelector('.pair .err') || {}).textContent || '', need: A.paired === 'need', thrown: thrown };
 };
 window.__forgotten = async () => { const A = PhoneApp; A.paired = true; A.pairErr = ''; A.needPair(); await new Promise(r => setTimeout(r, 150)); return (document.querySelector('.pair .err') || {}).textContent || ''; };
 window.__hint = () => { const p = document.querySelector('.pair p.hint'); if (!p) return { t: '' }; const cs = getComputedStyle(p); return { t: p.textContent.trim(), lines: Math.round(p.getBoundingClientRect().height / parseFloat(cs.lineHeight)), fits: p.scrollWidth <= p.clientWidth + 1, above: p.getBoundingClientRect().bottom <= document.getElementById('pairCode').getBoundingClientRect().top }; };
@@ -764,6 +839,11 @@ true
   $gone = [string](Cdp-Eval "window.__forgotten()")
   Check 'W34-A a paired phone the PC forgot (a 401 after pairing) reads FORGOTTEN BY THE PC' ($gone -eq 'FORGOTTEN BY THE PC') "got '$gone'"
   $f = Join-Path $shots 'phone3-pair-forgotten-375.png'; Cdp-Shot $f; $pairShots += $f
+  $co = Cdp-JsonAsync "window.__coldOpen('revoked')"
+  Check 'W35-B a cold open, never paired in this page, a mock 401 with code revoked: FORGOTTEN BY THE PC (not a bare pairing screen)' ($co.need -and $co.thrown -eq 'pair' -and $co.err -eq 'FORGOTTEN BY THE PC') ($co | ConvertTo-Json -Compress)
+  $f = Join-Path $shots 'phone3-pair-coldopen-revoked-375.png'; Cdp-Shot $f
+  $cb = Cdp-JsonAsync "window.__coldOpen('')"
+  Check 'W35-B a cold open with a plain 401 (no code): the bare pairing screen, no error line' ($cb.need -and $cb.err -eq '') ($cb | ConvertTo-Json -Compress)
   # one contact sheet of the six pairing pictures
   $bmp = New-Object Drawing.Bitmap (6 * 248 + 8), (667 + 30 + 16); $g = [Drawing.Graphics]::FromImage($bmp); $g.Clear([Drawing.Color]::FromArgb(8, 8, 10)); $g.InterpolationMode = 'HighQualityBicubic'
   $font = New-Object Drawing.Font 'Segoe UI', 10; $br2 = New-Object Drawing.SolidBrush ([Drawing.Color]::FromArgb(212, 175, 55)); $i = 0
