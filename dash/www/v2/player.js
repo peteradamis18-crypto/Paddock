@@ -129,7 +129,7 @@ const P = {
     this.timers.forEach(t => clearInterval(t)); this.timers = [];
     const v = $('v'); try { v.pause(); } catch (e) { }
     $('bar').hidden = true; $('warn').hidden = true;
-    this.say('Saving what you said…');
+    this.say('SAVING');
     await new Promise(res => { if (this.rec.state === 'inactive') return res(); this.rec.onstop = res; try { this.rec.stop(); } catch (e) { res(); } });
     const secs = this.t0 ? (performance.now() - this.t0) / 1000 : 0;
     const D = this.t1 && this.t0 ? (this.t1 - this.t0) / 1000 - this.c1 : 0;
@@ -143,8 +143,8 @@ const P = {
     for (let i = 0; i < 3 && !this.out.posted; i++) {      // a dropped connection is tried again; an answer is final
       try { const r = await send(url, { method: 'POST', body: blob, headers: { 'Content-Type': 'audio/webm' } }); this.out.posted = r.status; ok = r.ok; } catch (e) { await new Promise(r => setTimeout(r, 700)); }
     }
-    if (ok) this.say('Mixing your commentary. Paddock closes this in a moment.', 'It is ready on the RACES page in a few seconds.', 'done');
-    else this.say('What you said could not be saved', 'Press TALK OVER IT again.', 'bad');
+    if (ok) this.say('MIXING', '', 'done');
+    else this.say('NOT SAVED', 'TALK OVER IT AGAIN', 'bad');
   },
 
   end() {

@@ -629,7 +629,7 @@ namespace IRDash
             if (r.V < 2) return where + ": avg " + P(r.Avg) + " fps (not checked for freezes yet). " + Short(r);
             string frz = Freeze(r);
             if (frz.Length > 0) return where + ". " + frz + " Average " + P(r.Avg) + " fps.";
-            return "No freezes in your last race (avg " + P(r.Avg) + " fps): " + where + ". " + Short(r);
+            return "No freezes in the last race (avg " + P(r.Avg) + " fps): " + where + ". " + Short(r);
         }
 
         // one sentence: what limited the frame rate (a freeze comes first)

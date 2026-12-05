@@ -439,7 +439,7 @@ namespace IRDash
             if (Showcase.DeckPollAge > 150)
             {
                 if (PcLocked()) return Mk("streamdeck", "Stream Deck", "ok", "Running \u00B7 Rig Intro add-on asleep (the PC is locked)", "");
-                if (Showcase.UptimeSec < 600) return Mk("streamdeck", "Stream Deck", "ok", "Running \u00B7 waiting for the Rig Intro add-on (Paddock just started)", "");
+                if (Showcase.UptimeSec < 600) return Mk("streamdeck", "Stream Deck", "ok", "Running \u00B7 Rig Intro add-on starting", "");
                 return Mk("streamdeck", "Stream Deck", "warn", "Rig Intro add-on silent for over 2 min", "Close and open the Stream Deck app");
             }
             return Mk("streamdeck", "Stream Deck", "ok", "Running \u00B7 Rig Intro add-on " + installed, "");
