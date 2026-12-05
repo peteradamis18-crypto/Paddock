@@ -127,7 +127,10 @@ namespace IRDash
                     // W39-B: and hold the forget off for 24 h of monotonic time after that: a sleep then costs a day's delay of the 90-day
                     // forget, but a year's jump forward (a dead clock battery fixed) is re-baselined with every phone looking unseen and must
                     // not forget them on the very next call. A missed forget costs nothing; a wrong one makes Peter pair again.
-                    wallAtStart = Now; monoSinceStart.Restart(); holdUntil = monoAlways.Elapsed + MonoAdd + TimeSpan.FromHours(24); return false;
+                    // W42-A: a hold that is already running is not extended: a PC that sleeps every night drifts every day, and a hold
+                    // renewed each time would never end (the 90-day forget would never run again).
+                    TimeSpan mono = monoAlways.Elapsed + MonoAdd;
+                    wallAtStart = Now; monoSinceStart.Restart(); if (mono >= holdUntil) holdUntil = mono + TimeSpan.FromHours(24); return false;
                 }
                 if (monoAlways.Elapsed + MonoAdd < holdUntil) return false;
                 DateTime newest = DateTime.MinValue;

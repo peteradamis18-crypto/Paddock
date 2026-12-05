@@ -681,7 +681,7 @@ namespace IRDash
             string top = CostLedger.TakeRoutes(Stopwatch.Frequency);
             double wall = (now - costAt) / (double)Stopwatch.Frequency, up = -1;
             try { using (Process self = Process.GetCurrentProcess()) up = (DateTime.Now - self.StartTime).TotalSeconds - wall; } catch { }   // W37-A: when the minute began, in irdash's life
-            Log.W(CostLedger.Line((cpu - cpuAt).TotalMilliseconds, wall, ui >= 0 && uiCpuAt >= 0 ? (ui - uiCpuAt) / 10000.0 : 0, buckets, top, CostLedger.IsStart(up), !SessionIndex.ScanDone));
+            Log.W(CostLedger.Line((cpu - cpuAt).TotalMilliseconds, wall, ui >= 0 && uiCpuAt >= 0 ? (ui - uiCpuAt) / 10000.0 : 0, buckets, top, CostLedger.IsStart(up), SessionIndex.TakeScanWorked() && !SessionIndex.ScanDone));
             cpuAt = cpu; costAt = now; uiCpuAt = ui;
         }
 

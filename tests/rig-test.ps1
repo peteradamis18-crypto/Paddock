@@ -405,6 +405,15 @@ window.__run = async () => {
           vr().style.width = '420px'; window.dispatchEvent(new Event('resize')); await sleep(40);
           ok('5. W38-B: narrow row, same rule: a whole form or hidden, never overflowing', chk(), txt(sv()) + ' ' + sv().scrollWidth + '/' + sv().clientWidth);
           vr().style.width = ''; window.dispatchEvent(new Event('resize')); await sleep(40);
+          // W42-A: the row overflows by itself (a stand-in for a long word, chip or button) while the span fits: the shortest form stays
+          {
+            const junk = document.createElement('span'); junk.style.cssText = 'position:absolute;left:3000px;top:0;width:10px;height:1px'; vr().style.position = 'relative'; vr().appendChild(junk);
+            window.dispatchEvent(new Event('resize')); await sleep(60);
+            const t = txt(sv()), rowOver = vr().scrollWidth > vr().clientWidth;
+            ok('5. W42-A: a row that overflows by itself, the span fitting: the shortest SAY form stays (not hidden)', rowOver && !sv().hidden && t === forms[2] && sv().scrollWidth <= sv().clientWidth, t + ' hidden=' + sv().hidden + ' rowOver=' + rowOver);
+            junk.remove(); vr().style.position = ''; window.dispatchEvent(new Event('resize')); await sleep(60);
+            ok('5. W42-A: and when the overflow is gone the line is still a whole form', !sv().hidden && forms.includes(txt(sv())), txt(sv()));
+          }
         }
         window.dispatchEvent(new Event('resize')); await sleep(40);
       }

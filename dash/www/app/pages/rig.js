@@ -499,9 +499,9 @@ const R = {
   fitSay() {
     if (!R.$('.rg-sw .say')) return;
     R.fitNow();
-    if (R.fitWait) return;
-    R.fitWait = true;
-    const again = () => { R.fitWait = false; if (R.el) R.fitNow(); };
+    if (R.fitWait && Date.now() - R.fitWait < 3000) return;      // W42-A: a frame that never came (a hidden tab) frees the wait after 3 s, no timer
+    R.fitWait = Date.now();
+    const again = () => { R.fitWait = 0; if (R.el) R.fitNow(); };
     const frame = () => { if (typeof requestAnimationFrame === 'function') requestAnimationFrame(again); else again(); };
     const fr = typeof document !== 'undefined' && document.fonts && document.fonts.ready;
     if (fr && fr.then) fr.then(frame, frame); else frame();
@@ -516,6 +516,10 @@ const R = {
       // the span's own clip, and the whole row's content (the gaps between word, line, chip and button count here)
       if (el.scrollWidth <= el.clientWidth && row.scrollWidth <= row.clientWidth) return;
     }
+    // W42-A: the shortest form that fails only the row test (the word, the chip or the button overflows by itself) is kept while the
+    // span itself fits: an unrelated overflow must not hide the line
+    el.textContent = forms[forms.length - 1];
+    if (el.scrollWidth <= el.clientWidth) return;
     el.textContent = ''; el.hidden = true;
   },
   // the VOICE row's inside: the word, NO KEY ON CLIPBOARD for 6 s after a paste that found none (a CSS animation hides it on time,

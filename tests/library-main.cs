@@ -1553,12 +1553,14 @@ namespace IRDash
                 sessionOn = true; Library.PageServed();
                 Thread.Sleep(1500);
                 Ok("20. a page was served, but a session is on: still nothing scanned", SessionIndex.ScanCount == 0 && !SessionIndex.ScanDone && SessionIndex.IbtLogLines == 0, SessionIndex.ScanCount.ToString(Inv));
+                Ok("W42-A 20. the scan thread only waited (a session is on): the cost line's scan mark is not set", !SessionIndex.TakeScanWorked(), "");
                 string during = Library.Json();
                 Ok("20. the feed during the session answers with what it knows (no file read: still nameless)", during.Contains("\"id\":\"recovered-scan\",\"track\":\"\""));
                 sessionOn = false;
                 sw = System.Diagnostics.Stopwatch.StartNew();
                 bool done = Wait(delegate { return SessionIndex.ScanDone; }, 20000);
                 double scanWall = sw.Elapsed.TotalMilliseconds;
+                Ok("W42-A 20. the thread worked sessions: the scan mark is set once, then taken (cleared)", SessionIndex.TakeScanWorked() && !SessionIndex.TakeScanWorked(), "");
                 Ok("20. the session ended: the scan runs to the end", done, SessionIndex.ScanCount.ToString(Inv));
                 Ok("20. the log line: " + Library.ScanLine, Regex.IsMatch(Library.ScanLine, "^library: start scan 9 sessions in [0-9]+\\.[0-9][0-9] s \\(sliced\\)$"), Library.ScanLine);
                 string after = Library.Json();
