@@ -81,6 +81,14 @@ window.fetch = (u) => { u = String(u); window.__req.push(u);
   const m = /^\/api\/do\?c=([a-z]+)(?:&a=(.*))?$/.exec(u);
   if (m) {
     const c = m[1], a = decodeURIComponent(m[2] || ''), S = window.__server.settings;
+    if (c === 'voicekey') {
+      // W14-B: the same rule as dash/src/voicekey.cs; window.__clip is the pretend clipboard (never the real one)
+      const t = String(window.__clip == null ? '' : window.__clip).trim();
+      if (a !== 'paste') return J({ ok: false, say: 'NOT DONE', provider: '', voice: S.voice || '', keyFile: !!S.voiceKeyFile }, 400);
+      if (!/^(sk-|AIza)\S+$/.test(t) || t.length < 20 || t.length > 200) return J({ ok: false, say: 'NO KEY ON CLIPBOARD', provider: '', voice: S.voice || '', keyFile: !!S.voiceKeyFile }, 409);
+      const p = /^AIza/.test(t) ? 'GEMINI' : 'OPENAI'; S.voice = p; S.voiceKeyFile = true;
+      return J({ ok: true, say: 'VOICE · ' + p, provider: p, voice: p, keyFile: true });
+    }
     if (c === 'startupsound' || c === 'mic') {
       // the same rules as dash/src/rigpage.cs
       let say = null;

@@ -2,7 +2,7 @@
    Three looks, each with one meaning (the control model, decision 9):
      STATUS  label + value (+ a dot), never pressable: the apps, the night check, the AC's mode and fan, the room, LAST RACE, DISK
      SWITCH  one connected pill, pick one of two; the current segment is filled in ink: POWER, AUTO-COOL, START-UP SOUND, YOUTUBE
-     ACTION  an outlined button that does something once: the presets, NEXT MIC, EMPTY TRASH, TITLES, PC DETAIL; the stepper is an
+     ACTION  an outlined button that does something once: the presets, NEXT MIC, PASTE KEY, EMPTY TRASH, TITLES, PC DETAIL; the stepper is an
              action pair around a status ([−] 72°F [+]). Gold only for FIX when something is wrong (the page's one primary).
    Layout (1920 x 992 under the header): the ready band (dot + RIG READY, or the first fault in red + gold FIX); left column: only the
    apps that are wrong (P4: none when all is well), NIGHT CHECK, QUIET PC (only when set up), LAST RACE with PC DETAIL; right
@@ -193,6 +193,9 @@ export function voiceText(s) {
   if (!w) return { word: '–', tone: ' off' };
   return { word: w, tone: w === 'KEY NEEDED' ? ' amber' : w === 'OFF' ? ' off' : '' };
 }
+// W14-B PASTE KEY: only while irdash says KEY NEEDED (no key in irdash.ini, none in dash\voice.key); gone once a key is kept
+export function pasteKeyShown(s) { return voiceText(s).word === 'KEY NEEDED' && !(s && s.voiceKeyFile === true); }
+export const KEY_WORD_MS = 6000;          // NO KEY ON CLIPBOARD stays this long
 // the mic: { name, isDefault, missing } (Windows' default is the word DEFAULT after the name, never a dot: one symbol, one meaning)
 export function micText(s) {
   if (!s) return { name: '–', isDefault: false, missing: false };
@@ -253,13 +256,13 @@ const setRow = (id, label, inner) => '<div class="rg-set" data-row="' + id + '">
 // ---------------------------------------------------------------- the page
 const R = {
   el: null, ctx: null, offs: [], frame: null, st: {}, perf: null, perfFailed: false, lib: null, libFailed: false, gen: 0, libGen: 0, stale: false,
-  answer: { ac: '', sw: '', disk: '', yt: '' }, inFlight: {}, confirm: false, view: 'main',
+  answer: { ac: '', sw: '', disk: '', yt: '', key: null }, inFlight: {}, confirm: false, view: 'main',
 
   $(c) { return R.el ? R.el.querySelector(c) : null; },
 
   mount(el, ctx) {
     R.el = el; R.ctx = ctx; R.offs = []; R.st = {}; R.perf = null; R.perfFailed = false; R.lib = null; R.libFailed = false;
-    R.answer = { ac: '', sw: '', disk: '', yt: '' }; R.inFlight = {}; R.confirm = false; R.view = 'main';
+    R.answer = { ac: '', sw: '', disk: '', yt: '', key: null }; R.inFlight = {}; R.confirm = false; R.view = 'main';
     if ((ctx.opts || {}).screen === 'more') { R.frame = hostFrame(el, '../v2/perf.html?embed=1', 'Performance'); return; }
     if (!document.querySelector('link[data-page="rig"]')) {
       const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('./rig.css', import.meta.url).href; l.dataset.page = 'rig';
@@ -443,8 +446,17 @@ const R = {
         (R.answer.sw ? '<span class="val bad">' + esc(R.answer.sw) + '</span>' : '')) +
       setRow('mic', 'MIC', '<span class="mic">' + esc(mic.name) + '</span>' + (mic.isDefault ? '<span class="tag status-chip">DEFAULT</span>' : '') +
         (mic.missing ? '<span class="tag status-chip c-bad bad">NOT PLUGGED IN</span>' : '') + act('NEXT MIC', { c: 'mic', a: 'next', off: !s })) +
-      // W13-V1: TALK's row, a status (no button): which model answers, or why it cannot
-      setRow('voice', 'VOICE', (v => '<span class="val' + v.tone + '">' + esc(v.word) + '</span>')(voiceText(s)));
+      // W13-V1: TALK's row, a status: which model answers, or why it cannot; W14-B: PASTE KEY while the word is KEY NEEDED
+      setRow('voice', 'VOICE', R.voiceRow(s));
+  },
+  // the VOICE row's inside: the word, NO KEY ON CLIPBOARD for 6 s after a paste that found none (a CSS animation hides it on time,
+  // no timer here; a redraw after the 6 s leaves it out), PASTE KEY in the NEXT MIC look while no key is kept
+  voiceRow(s) {
+    const v = voiceText(s), k = R.answer.key, age = k ? Date.now() - k.at : 1e9;
+    let h = '<span class="val' + v.tone + '">' + esc(v.word) + '</span>';
+    if (age < KEY_WORD_MS) h += '<span class="tag status-chip c-bad bad nokey" style="animation-delay:' + (KEY_WORD_MS - age) + 'ms">' + esc(k.word) + '</span>';
+    if (pasteKeyShown(s)) h += act('PASTE KEY', { c: 'voicekey', a: 'paste', cls: 'pastekey', off: !s || !!R.inFlight['voicekey|paste'] });
+    return h;
   },
 
   drawDisk() {
@@ -526,6 +538,7 @@ const R = {
     }
     if (R.inFlight[key]) return;
     R.inFlight[key] = true;
+    if (c === 'voicekey') return R.pasteKey(key);
     const ac = /^ac/.test(c);
     const url = '/api/do?c=' + encodeURIComponent(c) + (a ? '&a=' + encodeURIComponent(a) : '');
     Promise.resolve(R.ctx.data.fetch(url)).then(async r => {
@@ -533,11 +546,25 @@ const R = {
       try { t = await r.text(); j = JSON.parse(t); } catch (e) { j = null; }
       if (ac) R.answer.ac = r.ok ? 'SENT' : r.status === 409 ? 'NOT NOW' : 'NOT DONE';
       else {
-        if (j && j.mics) R.st.settings = { startupSound: j.startupSound, mic: j.mic, mics: j.mics, voice: j.voice };      // the answer carries the settings as they are now
+        if (j && j.mics) R.st.settings = { startupSound: j.startupSound, mic: j.mic, mics: j.mics, voice: j.voice, voiceKeyFile: j.voiceKeyFile };      // the answer carries the settings as they are now
         R.answer.sw = r.ok ? '' : 'NOT DONE';
       }
     }, () => { if (ac) R.answer.ac = 'NO ANSWER'; else R.answer.sw = 'NO ANSWER'; })
       .then(() => { delete R.inFlight[key]; if (R.el) { R.drawAc(); R.drawSw(); R.greyIfStale(); } });
+  },
+  // W14-B PASTE KEY: irdash reads the PC's clipboard once (voicekey.cs); its answer names the provider, so the row changes at once
+  // (OPENAI / GEMINI, the button gone); no key there: NO KEY ON CLIPBOARD for 6 s, nothing kept
+  pasteKey(key) {
+    R.drawSw();      // the button greys while irdash looks
+    Promise.resolve(R.ctx.data.fetch('/api/do?c=voicekey&a=paste')).then(async r => {
+      let j = null;
+      try { j = JSON.parse(await r.text()); } catch (e) { j = null; }
+      if (r.ok && j && j.ok && j.provider) {
+        R.answer.key = null;
+        R.st.settings = Object.assign({}, R.st.settings || {}, { voice: j.voice || j.provider, voiceKeyFile: true });
+      } else R.answer.key = { word: r.status === 409 ? 'NO KEY ON CLIPBOARD' : 'NOT DONE', at: Date.now() };
+    }, () => { R.answer.key = { word: 'NO ANSWER', at: Date.now() }; })
+      .then(() => { delete R.inFlight[key]; if (R.el) { R.drawSw(); R.greyIfStale(); } });
   },
 };
 

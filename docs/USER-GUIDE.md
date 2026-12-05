@@ -338,6 +338,8 @@ The phone has the same keys as the deck, with the same words, nothing more: **HO
 
 Press TALK, say it ("practice at Road America in the GR86", "show the rig page", "get out"), and stop talking: it ends by itself, or press TALK again. The top screen shows what it heard and what it will do (DRIVE · PRACTICE · GR86 · ROAD AMERICA) and does it three seconds later; press TALK inside those three seconds to cancel. Page changes and volume happen at once. The PC says it back, except while you are in the car. If it shows DIDN'T CATCH THAT, say it again. VOICE · KEY NEEDED means the voice service is not set up yet; the RIG page's VOICE row says the same.
 
+To set it up: copy your OpenAI or Gemini key (select it and press Ctrl+C), then press PASTE KEY on the RIG page's VOICE row. The row then says OPENAI or GEMINI and the button goes. NO KEY ON CLIPBOARD means what you copied was not a key: copy the key again and press PASTE KEY.
+
 ## What happens by itself
 
 - The PC starts the rig when you log on. Stream Deck comes up first, then the dashboard, the wheel, the haptics, the overlays, the spotter, and the iRacing app.

@@ -11,7 +11,7 @@
 #   3. NIGHT CHECK from the structured part (03:00 · OK / 2 FIXED / 1 FOUND / SKIPPED from an older irdash's line); QUIET PC only when set up
 #   4. the AC in the three looks: AC status, POWER switch, TARGET stepper, AUTO-COOL switch, PRESET actions; no cycling MODE / FAN buttons;
 #      each press once; the switch's current side sends nothing; not connected = one status
-#   5. START-UP SOUND switch, MIC (name + DEFAULT, NEXT MIC), VOICE (W13-V1: a status, no button), DISK (free + trash, EMPTY TRASH asks once with EMPTY 6 GB / CANCEL),
+#   5. START-UP SOUND switch, MIC (name + DEFAULT, NEXT MIC), VOICE (W13-V1: a status; W14-B: PASTE KEY while KEY NEEDED, NO KEY ON CLIPBOARD for 6 s), DISK (free + trash, EMPTY TRASH asks once with EMPTY 6 GB / CANCEL),
 #      YOUTUBE (PRIVATE│PUBLIC switch, TITLES picks one of the looks), the same /api/do presses RACES sends
 #   6. the control model on every state: every control is a switch segment, an outlined action or FIX; nothing else filled; the
 #      tab stops (counted, in reading order)
@@ -363,6 +363,48 @@ window.__run = async () => {
     ok('5. voiceText: lowercase from irdash is shown in caps, nothing = the one dash', vt({ voice: 'openai' }).word === 'OPENAI' && vt(null).word === '–' && vt({}).word === '–');
     window.__push({ settings: JSON.parse(JSON.stringify(window.__server.settings)) }); await sleep(60);
   }
+  // W14-B: PASTE KEY on the VOICE row (only while KEY NEEDED); irdash reads the PC's clipboard (here the fixture's window.__clip)
+  {
+    const vr = () => setRow('voice'), pk = () => vr().querySelector('.btn.pastekey'), nk = () => vr().querySelector('.nokey');
+    const S0 = JSON.parse(JSON.stringify(window.__server.settings));
+    const need = async () => { window.__server.settings = Object.assign(JSON.parse(JSON.stringify(S0)), { voice: 'KEY NEEDED', voiceKeyFile: false }); window.__push({ settings: JSON.parse(JSON.stringify(window.__server.settings)) }); await sleep(60); };
+    const shownFor = [];
+    for (const w of ['OPENAI', 'GEMINI', 'OFF', '']) { window.__push({ settings: Object.assign({}, S0, { voice: w }) }); await sleep(40); shownFor.push(w + ':' + !!pk()); }
+    ok('5. PASTE KEY: no button for OPENAI, GEMINI, OFF or an older irdash', shownFor.every(x => /:false$/.test(x)), shownFor.join(' '));
+    await need();
+    const mb = setRow('mic').querySelector('.btn');
+    ok('5. PASTE KEY: shown while the word is KEY NEEDED, after the word, in NEXT MIC\'s look (outlined action, same height and type size)', !!pk() && vis(pk()) && txt(pk()) === 'PASTE KEY' && pk().matches('.btn.act') &&
+      pk().getBoundingClientRect().height === mb.getBoundingClientRect().height && getComputedStyle(pk()).fontSize === getComputedStyle(mb).fontSize &&
+      txt(vr().querySelector('.val')) === 'KEY NEEDED', pk() ? txt(vr()) + ' ' + pk().className : txt(vr()));
+    ok('5. pasteKeyShown: KEY NEEDED without a key file only', M.pasteKeyShown({ voice: 'KEY NEEDED' }) && !M.pasteKeyShown({ voice: 'KEY NEEDED', voiceKeyFile: true }) && !M.pasteKeyShown({ voice: 'OPENAI', voiceKeyFile: true }) && !M.pasteKeyShown(null));
+    for (const clip of ['Please paste your key here, thanks', '']) {
+      window.__req.length = 0; window.__clip = clip;
+      pk().click(); await sleep(150);
+      ok('5. PASTE KEY with ' + (clip ? 'a sentence' : 'nothing') + ' on the clipboard: one /api/do?c=voicekey&a=paste', doReq().join() === '/api/do?c=voicekey&a=paste', doReq().join(' '));
+      ok('5. ... NO KEY ON CLIPBOARD as a red chip beside KEY NEEDED, the button still there', !!nk() && vis(nk()) && txt(nk()) === 'NO KEY ON CLIPBOARD' && nk().matches('.status-chip.c-bad') && !/rgba\(0, 0, 0, 0\)|transparent/.test(getComputedStyle(nk()).backgroundColor) && txt(vr().querySelector('.val')) === 'KEY NEEDED' && !!pk(), txt(vr()));
+    }
+    look('VOICE KEY NEEDED with NO KEY ON CLIPBOARD', false);
+    const an = getComputedStyle(nk());
+    ok('5. ... the word goes after 6 s by a CSS animation (no timer in rig.js): rig-gone, delay ' + an.animationDelay, an.animationName === 'rig-gone' && Math.abs(parseFloat(an.animationDelay) - 6) < 0.3, an.animationName + ' ' + an.animationDelay);
+    // headless Chrome renders no frames here, so the animation's clock is moved by hand: still shown at 5.9 s, gone at 6.1 s
+    const anim = nk().getAnimations()[0];
+    if (anim) anim.currentTime = 5900;
+    const at59 = vis(nk());
+    if (anim) anim.currentTime = 6100;
+    ok('5. ... still there at 5.9 s; at 6.1 s NO KEY ON CLIPBOARD is gone, KEY NEEDED and PASTE KEY stay', !!anim && at59 && !vis(nk()) && txt(vr().querySelector('.val')) === 'KEY NEEDED' && !!pk() && vis(pk()), anim ? at59 + ' ' + getComputedStyle(nk()).visibility : 'no animation');
+    await sleep(6300);
+    window.__push({ settings: JSON.parse(JSON.stringify(window.__server.settings)) }); await sleep(60);
+    ok('5. ... a redraw after the 6 s leaves the word out', !nk(), txt(vr()));
+    const SK = 'sk-proj-TESTONLY0123456789abcdefXYZ', AI = 'AIzaSyTESTONLY0123456789abcdefghijk';
+    for (const [key, word] of [[SK, 'OPENAI'], [AI, 'GEMINI']]) {
+      await need(); window.__req.length = 0; window.__clip = '  ' + key + '\n';
+      pk().click(); await sleep(150);
+      ok('5. PASTE KEY with ' + (word === 'OPENAI' ? 'an sk-' : 'an AIza') + ' key on the clipboard: one press, the row says ' + word + ' at once, the button and any red word gone',
+        doReq().join() === '/api/do?c=voicekey&a=paste' && txt(vr().querySelector('.val')) === word && getComputedStyle(vr().querySelector('.val')).color === INK && !pk() && !nk(), doReq().join(' ') + ' / ' + txt(vr()));
+      ok('5. ... the key is nowhere on the page', document.getElementById('page').innerHTML.indexOf('TESTONLY') < 0);
+    }
+    window.__clip = ''; window.__req.length = 0; window.__server.settings = S0; window.__push({ settings: JSON.parse(JSON.stringify(S0)) }); await sleep(60);
+  }
   sOff().click(); await sleep(150);
   ok('5. OFF: /api/do?c=startupsound&a=off once; read back: OFF lit, no sentence', doReq().join() === '/api/do?c=startupsound&a=off' && sOff().classList.contains('on') && !sOn().classList.contains('on') && !/Start-up sound off/.test(txt('.rig')), doReq().join(' ') + ' / ' + txt(setRow('sound')));
   const next = async () => { setRow('mic').querySelector('.btn').click(); await sleep(150); return txt(setRow('mic').querySelector('.mic')) + (setRow('mic').querySelector('.tag') ? ' ' + txt(setRow('mic').querySelector('.tag')) : ''); };
@@ -494,6 +536,8 @@ Src 'no colour literal in rig.js or rig.css' (($js + $cs) -notmatch '(?i)#[0-9a-
 Src 'PC DETAIL uses the shell''s host frame (lib/host.js) on v2/perf.html?embed=1' ($js.Contains("from '../lib/host.js'") -and $js.Contains("'../v2/perf.html?embed=1'"))
 # decision 11: every selector in rig.css starts with the page's root class (the unscoped .dot rule restyled the shell header)
 $css = [regex]::Replace($cs, '(?s)/\*.*?\*/', '')
+$css = [regex]::Replace($css, '(?s)@keyframes[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}', '')      # W14-B: keyframe steps are not selectors
+Src 'W14-B PASTE KEY: the one press /api/do?c=voicekey&a=paste through data.fetch, the word NO KEY ON CLIPBOARD, its keyframes named rig-*' ($code.Contains("data.fetch('/api/do?c=voicekey&a=paste')") -and $code.Contains("'NO KEY ON CLIPBOARD'") -and $cs -match '@keyframes rig-gone')
 $sels = @(); foreach ($mm in [regex]::Matches($css, '(?s)([^{}]+)\{[^{}]*\}')) { foreach ($s in $mm.Groups[1].Value.Split(',')) { $t = $s.Trim(); if ($t) { $sels += $t } } }
 $bad = @($sels | Where-Object { $_ -notmatch '^\.rig(?![\w-])' })
 Src "every selector in rig.css starts with .rig ($($sels.Count) selectors$(if ($bad.Count) { '; not: ' + ($bad -join ' | ') }))" ($sels.Count -gt 20 -and $bad.Count -eq 0)
@@ -558,6 +602,16 @@ $png = Join-Path $shots 'rig-voice.png'; Remove-Item $png -ErrorAction SilentlyC
 $u = Page 's-voice' "window.__setup = { state: 'ready', perf: 'perf-12nov', online: true, opts: {} };" "<script>window.__run = () => window.__push({ settings: Object.assign({}, window.data.state.settings, { voice: 'OPENAI' }) });</script>"
 $null = Start-Process -FilePath $chrome -ArgumentList ($common + @('--virtual-time-budget=4000', "--screenshot=$png", $u)) -NoNewWindow -PassThru -Wait -RedirectStandardError "$tmp\err-voice.txt" -RedirectStandardOutput "$tmp\so-voice.txt"
 if (Test-Path $png) { $pass++; "  ok    picture: $png" } else { $fail++; "  FAIL  no picture rig-voice.png" }
+# W14-B: the VOICE row with no key (KEY NEEDED and PASTE KEY), then after a paste that found no key (rig-pastekey.png, rig-pastekey-nokey.png)
+$pk = "window.__setup = { state: 'ready', perf: 'perf-12nov', online: true, opts: {} };"
+$pkNeed = "window.__server.settings.voice = 'KEY NEEDED'; window.__push({ settings: Object.assign({}, window.data.state.settings, { voice: 'KEY NEEDED' }) });"
+foreach ($v in @(@('rig-pastekey', "<script>window.__run = () => { $pkNeed };</script>"),
+                 @('rig-pastekey-nokey', "<script>window.__run = () => { $pkNeed window.__clip = 'not a key'; setTimeout(() => document.querySelector('#page .pastekey').click(), 100); };</script>"))) {
+  $png = Join-Path $shots ($v[0] + '.png'); Remove-Item $png -ErrorAction SilentlyContinue
+  $u = Page ('s-' + $v[0]) $pk $v[1]
+  $null = Start-Process -FilePath $chrome -ArgumentList ($common + @('--virtual-time-budget=3000', "--screenshot=$png", $u)) -NoNewWindow -PassThru -Wait -RedirectStandardError "$tmp\err-$($v[0]).txt" -RedirectStandardOutput "$tmp\so-$($v[0]).txt"
+  if (Test-Path $png) { $pass++; "  ok    picture: $png" } else { $fail++; "  FAIL  no picture $($v[0]).png" }
+}
 Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
 "$pass passed, $fail failed."
 if ($fail -gt 0 -or $pass -eq 0) { exit 1 }

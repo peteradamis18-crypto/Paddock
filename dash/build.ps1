@@ -27,6 +27,7 @@ $src += @("$d\src\quietpc.cs")   # W5-2: Quiet PC (Windows Update, search and On
 $src += @("$d\src\rigapps.cs")   # G1: SimHub (+ its DF-8 flag profile), Simucube Tuner and the ButtKicker app in health and Rig Doctor
 $src += @("$d\src\timefmt.cs")   # 1000x F1: the one lap / gap / clock formatter (same rules as www\app\lib\format.js)
 $src += @("$d\src\voice.cs")   # W13-V1: TALK (the mic, one cheap model request, the deck's own presses, Windows' voice)
+$src += @("$d\src\voicekey.cs")   # W14-B: PASTE KEY on RIG (the clipboard once, into dash\voice.key)
 $src += @("$d\src\acrules.cs")   # O1: auto-cool's interval (10 min when nobody is about or 23:00-07:00) and its hourly log line
 # W13-V1: Windows' own voice (no install). voice.cs loads it by name, so the test harnesses that compile dash\src need no reference;
 # naming it here makes the build fail loudly on a PC without it.
