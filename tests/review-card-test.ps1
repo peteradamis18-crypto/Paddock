@@ -326,7 +326,7 @@ window.__run = async () => {
         [pk[0], bk[0], pk[1], bk[1]].map(e => Math.round(box(e.querySelector('.k')).l) + '/' + Math.round(box(e.querySelector('.v')).l)).join(' '));
       ok('2. W11-C ... and the pace pair keeps its look: AVG 1:34.112 · FIELD 1:33.703, +0.409 in red', pk.map(e => txt(e.querySelector('.k')) + ' ' + txt(e.querySelector('.v'))).join('|') === 'AVG 1:34.112|FIELD 1:33.703' && txt('.pace .pd') === '+0.409' && q('.pace .pd').classList.contains('loss'), txt('.pace'));
       // W12-B (finding 8): race.bestRank {rank 5, of 19, fastest 93.521}: BEST 1:33.977 · P5 OF 19, then OPTIMAL 1:33.412 · FASTEST 1:33.521
-      ok('2. W12-B the BEST row: BEST 1:33.977 · P5 OF 19 | OPTIMAL 1:33.412 · FASTEST 1:33.521', bk.map(txt).join('|') === 'BEST 1:33.977 · P5 OF 19|OPTIMAL 1:33.412 · FASTEST 1:33.521', bk.map(txt).join('|'));
+      ok('2. W12-B the BEST row: BEST 1:33.977 · P5 OF 19 | OPTIMAL 1:33.412 · FASTEST 1:33.521 · +0.456', bk.map(txt).join('|') === 'BEST 1:33.977 · P5 OF 19|OPTIMAL 1:33.412 · FASTEST 1:33.521 · +0.456', bk.map(txt).join('|'));
       ok('2. W12-B the rank and FASTEST are the tails (24 px), FIELD still over OPTIMAL, +0.409 over FASTEST\'s column, the row inside the right half',
         bk.every(e => getComputedStyle(e.querySelector('.r')).fontSize === '24px') && col(pk[1].querySelector('.r'), bk[1].querySelector('.r')) && box('.bests').r <= box('.rv-right').r + 1 && box('.pace').r <= box('.rv-right').r + 1 &&
         qa('.paces .r-v, .paces .v, .paces .pd').every(e => box(e).r <= box('.rv-right').r + 1), JSON.stringify(box('.bests')) + ' right ' + box('.rv-right').r);
@@ -340,7 +340,7 @@ window.__run = async () => {
     ok('2. W12-B a v5 answer without bestRank: BEST 1:33.977 | OPTIMAL 1:33.412, no rank, no FASTEST', qa('.bests .sp').map(txt).join('|') === 'BEST 1:33.977|OPTIMAL 1:33.412' && !/ OF |FASTEST/.test(txt('.paces')) && qa('.bests .r').every(e => e.textContent === ''), txt('.bests'));
     // W12-B: a rank but no optimal of this race: FASTEST stands where OPTIMAL sits
     await use('card-race', {}, () => { const r = window.__fx['card-race'] = JSON.parse(RACE0); r.optimal = null; });
-    ok('2. W12-B bestRank and no optimal: BEST 1:33.977 · P5 OF 19 | FASTEST 1:33.521 (in OPTIMAL\'s place)', qa('.bests .sp').map(txt).join('|') === 'BEST 1:33.977 · P5 OF 19|FASTEST 1:33.521' && txt(qa('.bests .sp')[1].querySelector('.k')) === 'FASTEST', txt('.bests'));
+    ok('2. W12-B bestRank and no optimal: BEST 1:33.977 · P5 OF 19 | FASTEST 1:33.521 (in OPTIMAL\'s place)', qa('.bests .sp').map(txt).join('|') === 'BEST 1:33.977 · P5 OF 19|FASTEST 1:33.521 · +0.456' && txt(qa('.bests .sp')[1].querySelector('.k')) === 'FASTEST', txt('.bests'));
     // the field file missing (ahead null, bestRank null), no verified recording (incidents null)
     await use('card-race', {}, () => { const r = window.__fx['card-race'] = JSON.parse(RACE0); r.race.ahead = null; r.race.incidents = null; r.race.bestRank = null; });
     ok('2. W11-C ahead null and incidents null: no AHEAD strip, no tick; W12-B bestRank null: no rank', !q('.ah-strip') && !q('.ae') && !q('.pos .inc') && !/ OF |FASTEST/.test(txt('.paces')));
@@ -350,9 +350,27 @@ window.__run = async () => {
     // he led laps 9-12 and the last lap: the line breaks where no car was ahead, and the label says the last lap had none (AHEAD –)
     await use('card-race', {}, () => { const r = window.__fx['card-race'] = JSON.parse(RACE0); r.race.ahead = [1.2, 0.9, 1.6, 0.6, 1.1, 1.8, 2.4, 0.4, null, null, null, null, 0.3, 0.6, null]; });
     ok('2. W12-B laps led break the AHEAD line (two pieces) and a last lap led reads AHEAD – (the none dash)', qa('.ah-strip .ah').length === 2 && qa('.ah-strip .ah').map(e => e.getAttribute('points').trim().split(/\s+/).length).join() === '8,2' && txt('.ah-strip .ae') === 'AHEAD ' + F.none && !q('.pos .ah'), qa('.ah-strip .ah').map(e => e.getAttribute('points')).join(' | ') + ' ' + txt('.ah-strip .ae'));
+    // W14-C (findings-pass-12 finding 6): he finished P1. Led from lap 10 to the end: the strip reads LED FROM L10 and the gap chart's end label LEADER
+    await use('card-race', {}, () => { const r = window.__fx['card-race'] = JSON.parse(RACE0); r.race.positions = [7, 6, 5, 4, 3, 3, 2, 2, 2, 2, 1, 1, 1, 1, 1]; r.race.gaps = [3, 2.5, 2, 1.8, 1.5, 1.2, 0.9, 0.7, 0.5, 0.2, 0, 0, 0, 0, 0]; r.race.ahead = [1.2, 0.9, 1.6, 0.6, 1.1, 1.8, 2.4, 0.4, 0.5, 0.3, null, null, null, null, null]; });
+    ok('2. W14-C led from lap 10 to the end: strip LED FROM L10, gap end label LEADER, no +0.000 and no none dash', txt('.ah-strip .ae') === 'LED FROM L10' && txt('.ge') === 'LEADER' && !/\+0\.000/.test(txt('.story')) && !txt('.ah-strip .ae').includes(F.none), txt('.ah-strip .ae') + ' / ' + txt('.ge'));
+    // he led every lap: LEADER on both, the strip kept for its label (no line: nobody was ahead)
+    await use('card-race', {}, () => { const r = window.__fx['card-race'] = JSON.parse(RACE0); r.session.result.start = 1; r.session.result.finish = 1; r.race.positions = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]; r.race.gaps = r.race.positions.map(() => 0); r.race.ahead = r.race.positions.map(() => null); });
+    ok('2. W14-C led every lap: strip LEADER, gap end label LEADER, no +0.000', txt('.ah-strip .ae') === 'LEADER' && txt('.ge') === 'LEADER' && !/\+0\.000/.test(txt('.story')), txt('.ah-strip .ae') + ' / ' + txt('.ge'));
+    // he never led at the end (the fixture as read): the words are today's
+    await use('card-race', {}, () => { window.__fx['card-race'] = JSON.parse(RACE0); });
+    ok('2. W14-C never P1 at the end: the strip keeps AHEAD +5.176 and the end label its number, no LEADER', /^AHEAD \+\d+\.\d{3}$/.test(txt('.ah-strip .ae')) && !/LEADER|LED FROM/.test(txt('.story')), txt('.ah-strip .ae') + ' / ' + txt('.ge'));
+    ok('2. W14-C ledFrom / ledLabel / aheadLabel: the first lap of the last leading run, grid slot skipped, null unless P1 at the end',
+      JSON.stringify(M.ledFrom([7, 6, 2, 1, 1, 1], 7)) === '{"from":3,"every":false}' && JSON.stringify(M.ledFrom([1, 1, 1, 1], 1)) === '{"from":1,"every":true}' && JSON.stringify(M.ledFrom([1, 1, 2, 1, 1], null)) === '{"from":4,"every":false}' &&
+      M.ledFrom([7, 6, 2], 7) === null && M.ledFrom([1], null) === null && M.ledFrom(null, null) === null && M.ledLabel({ from: 10, every: false }) === 'LED FROM L10' && M.ledLabel({ every: true }) === 'LEADER' && M.ledLabel(null) === '' &&
+      M.aheadLabel([{ lap: 3, g: 0.5 }], 3, { from: 2, every: false }) === 'LED FROM L2' && M.aheadLabel([{ lap: 3, g: 0.5 }], 3) === 'AHEAD +0.500');
+    // W14-C (finding 7): FASTEST carries his gap to it; nothing when he is the fastest; a hair under the half-millisecond is nothing too
+    ok('2. W14-C FASTEST gap: his best minus the fastest, thousandths, a plus sign (1:22.751 · +1.748); alone when he is the fastest',
+      JSON.stringify(M.bestPairs({ time: 84.499 }, null, 5, F, { rank: 20, of: 20, fastest: 82.751 })) === '[["BEST","1:24.499",["P20 OF 20"]],["FASTEST","1:22.751 · +1.748"]]' &&
+      JSON.stringify(M.bestPairs({ time: 82.751 }, null, 5, F, { rank: 1, of: 20, fastest: 82.751 })) === '[["BEST","1:22.751",["P1 OF 20"]],["FASTEST","1:22.751"]]' &&
+      JSON.stringify(M.bestPairs({ time: 82.7514 }, null, 5, F, { rank: 1, of: 20, fastest: 82.751 })) === '[["BEST","1:22.751",["P1 OF 20"]],["FASTEST","1:22.751"]]');
     // an optimal made with another day's sectors (an "ever" reference) is not this race's: no row
     await use('card-race', {}, () => { const r = window.__fx['card-race'] = JSON.parse(RACE0); r.optimal.from[1].date = 1794000000000; });
-    ok('2. W11-C an optimal built partly from another day: no OPTIMAL (W12-B: the rank row stays, FASTEST in OPTIMAL\'s place)', !/OPTIMAL/.test(txt('.paces')) && qa('.bests .sp').map(txt).join('|') === 'BEST 1:33.977 · P5 OF 19|FASTEST 1:33.521', txt('.bests'));
+    ok('2. W11-C an optimal built partly from another day: no OPTIMAL (W12-B: the rank row stays, FASTEST in OPTIMAL\'s place)', !/OPTIMAL/.test(txt('.paces')) && qa('.bests .sp').map(txt).join('|') === 'BEST 1:33.977 · P5 OF 19|FASTEST 1:33.521 · +0.456', txt('.bests'));
     await use('card-race', {}, () => { const r = window.__fx['card-race'] = JSON.parse(RACE0); r.optimal.from[1].date = 1794000000000; delete r.race.bestRank; });
     ok('2. W11-C ... and without a rank (v5): no BEST row at all', !q('.bests'), txt('.bests'));
     // the live Lime Rock race with all of it: the labels and ticks find clear spots
@@ -362,7 +380,7 @@ window.__run = async () => {
     checkLook('W11-C the live Lime Rock race, v5', '.show');
     // W12-B: the same race as v6 sends it, with the field log's rank (his 58.571 P10 of 20, the fastest 58.085)
     await use('card-race', {}, () => { LIVE(); window.__fx['card-race'].race.bestRank = { rank: 10, of: 20, fastest: 58.085 }; });
-    ok('2. W12-B live race v6: BEST 58.571 · P10 OF 20 | OPTIMAL 57.694 · FASTEST 58.085; AHEAD +5.176; the strip\'s top 6 s (5.176 rounded up)', qa('.bests .sp').map(txt).join('|') === 'BEST 58.571 · P10 OF 20|OPTIMAL 57.694 · FASTEST 58.085' && txt('.ah-strip .ae') === 'AHEAD +5.176' &&
+    ok('2. W12-B live race v6: BEST 58.571 · P10 OF 20 | OPTIMAL 57.694 · FASTEST 58.085; AHEAD +5.176; the strip\'s top 6 s (5.176 rounded up)', qa('.bests .sp').map(txt).join('|') === 'BEST 58.571 · P10 OF 20|OPTIMAL 57.694 · FASTEST 58.085 · +0.486' && txt('.ah-strip .ae') === 'AHEAD +5.176' &&
       M.aheadTop(M.aheadSeries(window.__fx['card-race'].race)) === 6 && clearOf('.ge') === '' && clearOf('.g1') === '', [txt('.bests'), txt('.ah-strip .ae'), clearOf('.ge'), clearOf('.g1')].join(' / '));
     checkLook('W12-B the live Lime Rock race, v6', '.show');
     // the fullest race card: three rows, a clean-air card at another corner, AHEAD, ticks and BEST · OPTIMAL: all of it fits the right half
@@ -376,8 +394,8 @@ window.__run = async () => {
       JSON.stringify(M.aheadSeries({ ahead: [0.5, null, 1.25, 2] })) === JSON.stringify([{ lap: 1, g: 0.5 }, { lap: 3, g: 1.25 }, { lap: 4, g: 2 }]) && M.aheadSeries({ ahead: [1, 2] }).length === 0 && M.aheadSeries({ ahead: null }).length === 0 && M.aheadSeries({}).length === 0 &&
       M.aheadLabel([{ g: 0.812 }]) === 'AHEAD +0.812' && M.aheadLabel([]) === '' && M.aheadLabel([{ lap: 3, g: 0.5 }], 3) === 'AHEAD +0.500' && M.aheadLabel([{ lap: 3, g: 0.5 }], 4) === 'AHEAD ' + F.none &&
       M.aheadTop([{ g: 5.176 }]) === 6 && M.aheadTop([{ g: 2 }]) === 2 && M.aheadTop([{ g: 0.3 }]) === 1 &&
-      JSON.stringify(M.bestPairs({ time: 58.571 }, { time: 57.694, from: [{ date: 5 }] }, 5, F, { rank: 10, of: 20, fastest: 58.085 })) === '[["BEST","58.571",["P10 OF 20"]],["OPTIMAL","57.694",["FASTEST","58.085"]]]' &&
-      JSON.stringify(M.bestPairs({ time: 58.571 }, null, 5, F, { rank: 10, of: 20, fastest: 58.085 })) === '[["BEST","58.571",["P10 OF 20"]],["FASTEST","58.085"]]' &&
+      JSON.stringify(M.bestPairs({ time: 58.571 }, { time: 57.694, from: [{ date: 5 }] }, 5, F, { rank: 10, of: 20, fastest: 58.085 })) === '[["BEST","58.571",["P10 OF 20"]],["OPTIMAL","57.694",["FASTEST","58.085 · +0.486"]]]' &&
+      JSON.stringify(M.bestPairs({ time: 58.571 }, null, 5, F, { rank: 10, of: 20, fastest: 58.085 })) === '[["BEST","58.571",["P10 OF 20"]],["FASTEST","58.085 · +0.486"]]' &&
       M.bestPairs({ time: 58.571 }, null, 5, F, null) === null && M.bestPairs({ time: 58.571 }, null, 5, F, { rank: 0, of: 20 }) === null &&
       M.incidentLaps({ incidents: [{ lap: 3 }, { lap: 3 }, { lap: 0 }, { lap: 10 }, { lap: 2 }] }).join() === '2,3,10' && M.incidentLaps({ incidents: null }).length === 0 &&
       JSON.stringify(M.bestPairs({ lap: 9, time: 58.571 }, { time: 57.694, from: [{ date: 5 }] }, 5, F)) === '[["BEST","58.571"],["OPTIMAL","57.694"]]' &&
@@ -708,6 +726,9 @@ $shotsList = @(
   # W12-B: the fullest card (three rows, clean air, BEST · P5 OF 19, OPTIMAL · FASTEST, the AHEAD strip, ticks) and tonight's Lime Rock as v6 sends it
   @('full', "window.__setup = { fx: 'card-race', online: true, opts: {} }; window.__fx['card-race'].race.cleanAir.corner = { n: 7, label: 'T7', name: '', detected: false, p0: 0.4, pa: 0.42, p1: 0.44 };"),
   @('ahead-strip', "window.__setup = { fx: 'card-race', online: true, opts: {} }; (r => { r.session.result.start = 20; r.session.result.field = 20; r.session.result.finish = 11; r.race.positions = [12,11,10,10,10,12,11,11,11,11,11,11,11,11,11,11]; r.race.gaps = [5.578,5.463,5.730,5.698,5.845,7.924,8.383,8.588,7.968,8.241,9.634,10.909,11.158,11.792,11.921,12.653]; r.race.pits = []; r.race.pace = { mine: 59.420, field: 59.394, cars: 20 }; r.race.corners = [{ n: 3, label: 'Uphill', name: 'Uphill', lost: 0.412, hit: 10, of: 10, clip: null }, { n: 1, label: 'Big Bend', name: 'Big Bend', lost: 0.204, hit: 9, of: 10, clip: null }]; r.race.cleanAir = null; r.race.ahead = [0.879,0.094,2.654,2.118,2.283,0.673,0.944,0.857,0.527,1.043,2.002,3.069,3.536,4.875,4.486,5.176]; r.race.incidents = [{ lap: 1, corner: 'Uphill' }, { lap: 6, corner: 'Diving Turn' }, { lap: 14, corner: 'West Bend' }, { lap: 15, corner: 'Big Bend' }, { lap: 16, corner: 'Big Bend' }]; r.race.bestRank = { rank: 10, of: 20, fastest: 58.085 }; r.session.best = { lap: 9, time: 58.571 }; r.session.date = 1796346835000; r.optimal = { time: 57.694, from: [{ sector: 1, lap: 9, date: 1796346835000 }] }; })(window.__fx['card-race']);"),
+  # W14-C: he won. Led from lap 10 (LED FROM L10, LEADER at the chart's end), and led every lap (LEADER)
+  @('led-from', "window.__setup = { fx: 'card-race', online: true, opts: {} }; (r => { r.session.result.start = 20; r.session.result.field = 20; r.session.result.finish = 1; r.race.positions = [20,16,12,9,8,8,7,5,3,2,1,1,1,1,1]; r.race.gaps = [12.9,11,9.5,8,7,6.5,5,4,2.5,1,0,0,0,0,0]; r.race.ahead = [1.2,0.9,1.6,0.6,1.1,1.8,2.4,0.4,0.5,0.3,null,null,null,null,null]; r.race.bestRank = { rank: 20, of: 20, fastest: 93.521 }; })(window.__fx['card-race']);"),
+  @('leader', "window.__setup = { fx: 'card-race', online: true, opts: {} }; (r => { r.session.result.start = 1; r.session.result.field = 20; r.session.result.finish = 1; r.race.positions = [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]; r.race.gaps = r.race.positions.map(() => 0); r.race.ahead = r.race.positions.map(() => null); r.race.bestRank = { rank: 1, of: 20, fastest: 93.977 }; })(window.__fx['card-race']);"),
   @('race-watch', "window.__setup = { fx: 'card-race', online: true, opts: {}, watch: '.cr-watch' };"),
   @('nolap', "window.__setup = { fx: 'card-nolap', online: true, opts: {} };"),
   @('working', "window.__setup = { fx: 'card-working', online: true, opts: {} };"),

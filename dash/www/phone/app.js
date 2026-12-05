@@ -665,9 +665,9 @@ const PhoneApp = {
       const r = await this.api(go);
       if (!r.ok) {
         this.flash(el, false);
-        let msg = what === 'deepdive' ? 'Open on top screen' : 'Failed';
-        if (r.status === 409 || (this.st && this.st.driving)) msg = 'Not while driving';
-        else if (r.status === 404) msg = 'File gone';
+        let msg = what === 'deepdive' ? 'OPEN ON TOP SCREEN' : 'FAILED';
+        if (r.status === 409 || (this.st && this.st.driving)) msg = 'NOT WHILE DRIVING';
+        else if (r.status === 404) msg = 'FILE GONE';
         this.toast(msg, true); return false;
       }
       this.toast({ save: 'Saved', share: 'Queued', cosworth: 'Cosworth', deepdive: 'Top screen' }[what] || 'Done');

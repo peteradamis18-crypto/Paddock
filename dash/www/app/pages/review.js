@@ -142,7 +142,17 @@ export function aheadSeries(r) {
 }
 // W12-B (findings-pass-10 finding 2): the strip's label names it at its end: AHEAD and the last lap's gap; a last lap he led has no
 // car ahead, so the none dash (AHEAD –); no series, no label
-export const aheadLabel = (s, laps) => { if (!s || !s.length) return ''; const e = laps == null || s[s.length - 1].lap === laps ? endLabel(s) : ''; return 'AHEAD ' + (e || window.Fmt.none); };
+// W14-C (findings-pass-12 finding 6): when he is P1 at the end the words are LEADER (never +0.000, never the none dash); the strip reads
+// LED FROM L10 (the first lap of his final leading run) or LEADER when he led every lap; the gap chart's end label reads LEADER.
+// pos = the place by lap (the grid slot first when grid is set): { from, every } or null when he did not finish P1
+export function ledFrom(pos, grid) {
+  const p = (pos || []).slice(grid ? 1 : 0);
+  if (p.length < 2 || p[p.length - 1] !== 1) return null;
+  let i = p.length - 1; while (i > 0 && p[i - 1] === 1) i--;
+  return { from: i + 1, every: i === 0 };
+}
+export const ledLabel = led => !led ? '' : led.every ? 'LEADER' : 'LED FROM L' + led.from;
+export const aheadLabel = (s, laps, led) => { if (led) return ledLabel(led); if (!s || !s.length) return ''; const e = laps == null || s[s.length - 1].lap === laps ? endLabel(s) : ''; return 'AHEAD ' + (e || window.Fmt.none); };
 // W12-B: the AHEAD strip's own scale: 0 at the bottom, the largest gap rounded up to a whole second at the top (1 s at least)
 export const aheadTop = s => Math.max(1, Math.ceil(Math.max.apply(null, (s || []).map(v => v.g).concat([0])) - 1e-9));
 // W11-C (finding 7): the laps with an incident (review.cs v5 race.incidents [{lap, corner}]), each once: one tick per lap
@@ -160,7 +170,9 @@ export function bestPairs(best, opt, date, F, br) {
   const optOk = !!opt && num(opt.time) && opt.time <= bt + 0.0005 && !(opt.from || []).some(f => f && num(f.date) && num(date) && f.date !== date);
   const rk = br && num(br.rank) && br.rank > 0 && num(br.of) && br.of >= br.rank ? br : null;
   if (!optOk && !rk) return null;
-  const fast = rk && num(rk.fastest) ? ['FASTEST', F.lap(rk.fastest)] : null;
+  // W14-C (finding 7): FASTEST carries his gap to it (his best minus the fastest, thousandths, a plus sign); nothing when he is the fastest
+  const fg = rk && num(rk.fastest) && bt - rk.fastest > 0.0005 ? DOT + F.gap(bt - rk.fastest) : '';
+  const fast = rk && num(rk.fastest) ? ['FASTEST', F.lap(rk.fastest) + fg] : null;
   const out = [rk ? ['BEST', F.lap(bt), ['P' + rk.rank + ' OF ' + rk.of]] : ['BEST', F.lap(bt)]];
   if (optOk) out.push(fast ? ['OPTIMAL', F.lap(opt.time), fast] : ['OPTIMAL', F.lap(opt.time)]);
   else if (fast) out.push(fast);
@@ -475,7 +487,7 @@ const R = {
     // W12-B: with the AHEAD strip under the lap labels a full card's chart gives up the strip's height (the card must still fit, the
     // map never shrinks; with room to spare the chart keeps it), and the right column widens to hold the strip's label (AHEAD +5.176)
     // so the strip keeps the chart's laps
-    const ah = (ahead || []).filter(v => v.lap <= laps.length), al = ah.length ? aheadLabel(ah, laps.length) : '';
+    const led = laps.length >= 3 ? ledFrom(laps, grid) : null, ah = (ahead || []).filter(v => v.lap <= laps.length), al = led ? ledLabel(led) : ah.length ? aheadLabel(ah, laps.length) : '';
     const W = 872, H = al && full ? 124 - STRIP_H : 124, padL = 72, padR = Math.max(gap ? AXIS_W : 72, al ? stripLabelW(al) + 8 : 0), padT = tl.length ? 24 : 16, padB = 16;
     const lo = Math.min.apply(null, pos), hi = Math.max.apply(null, pos), span = Math.max(1, hi - lo);
     const x = i => pos.length === 1 ? (padL + W - padR) / 2 : padL + i * (W - padL - padR) / (pos.length - 1);
@@ -504,7 +516,7 @@ const R = {
       gl = '<polyline class="gp" points="' + on.map(v => xl(v.lap).toFixed(1) + ',' + gy(v.g).toFixed(1)).join(' ') + '"/>';
       obst.push.apply(obst, along(on.map(v => [xl(v.lap), gy(v.g)]), 4));
       // the end of the gap line: its number left of the last point, above it when there is room (never into the axis on the right)
-      const et = laps.length >= 3 ? endLabel(on) : '', last = on[on.length - 1];
+      const et = laps.length >= 3 ? (led ? 'LEADER' : endLabel(on)) : '', last = on[on.length - 1];
       if (et && last) {
         const w = cw(et), ex = xl(last.lap), ey = gy(last.g), s = labelSpot(steps(ex - 12 - w, -8, 16), w, LH, ey - 6 - LH, obst, inner);
         if (s) {
@@ -533,7 +545,7 @@ const R = {
       const runs = ah.reduce((rs, v, i) => { if (i && v.lap === ah[i - 1].lap + 1) rs[rs.length - 1].push(v); else rs.push([v]); return rs; }, []);
       strip = '<div class="ah-strip" style="height:' + STRIP_H + 'px"><svg class="ah-s" width="' + W + '" height="' + STRIP_H + '" viewBox="0 0 ' + W + ' ' + STRIP_H + '" aria-label="Gap to the car ahead by lap">' +
         runs.map(run => { const p = run.map(v => [xl(v.lap), sy(v.g)]); return '<polyline class="ah" points="' + (p.length === 1 ? [p[0], p[0]] : p).map(a => a[0].toFixed(1) + ',' + a[1].toFixed(1)).join(' ') + '"/>'; }).join('') +
-        '</svg><span class="ae"><span class="k">AHEAD</span> <span class="v">' + esc(al.slice(6)) + '</span></span></div>';
+        '</svg><span class="ae">' + (led ? (led.every ? '' : '<span class="k">LED FROM</span> ') + '<span class="v">' + esc(led.every ? al : al.slice(9)) + '</span>' : '<span class="k">AHEAD</span> <span class="v">' + esc(al.slice(6)) + '</span>') + '</span></div>';
     }
     return '<div class="pos-wrap" style="height:' + H + 'px"><svg class="pos" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" aria-label="Position by lap">' + gl + gp +
       '<polyline class="ln" points="' + pts + '"/>' + ti + pos.map((p, i) => '<circle class="pt' + (grid && i === 0 ? ' grid' : '') + '" data-lap="' + (grid ? i : i + 1) + '" data-p="' + p + '" cx="' + x(i).toFixed(1) + '" cy="' + y(p).toFixed(1) + '" r="6"/>').join('') +
