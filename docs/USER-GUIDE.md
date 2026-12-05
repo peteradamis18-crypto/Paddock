@@ -238,7 +238,7 @@ Whatever you press here, the top screen follows. Both always talk about the same
 
 While Paddock reads your laps the screen says **READING LAPS**. After a drive with no full lap it says **NO FULL LAP**.
 
-After an official race, REVIEW, RACES and HOME say **OFFICIAL**, the series (**GR86 CUP**) and **SOF 1450**: the strength of the field, higher is harder. A race against the computer says **AI RACE**. **iR EST +18** is Paddock's estimate of your iRating change, not iRacing's own number. **4x / 17** is your incident points against the race's limit. If you joined after qualifying, **FROM P20** is the place you lined up in for the start.
+After an official race, REVIEW, RACES and HOME say **OFFICIAL**, the series (**GR86 CUP**) and **SOF 1450**. SOF is the strength of the field: higher is harder. A race against the computer says **AI RACE**. **iR EST +18** is Paddock's estimate of your iRating change, not iRacing's own number. **4x / 17** is your incident points against the race's limit. If you joined after qualifying, **FROM P20** is the place you lined up in for the start.
 
 ## When Paddock restarts
 Every deck screen and key that needs Paddock says so: **RESTARTING** (amber) for the first 30 seconds. Nothing to press. It comes back by itself.
