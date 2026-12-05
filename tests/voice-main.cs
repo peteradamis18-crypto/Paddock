@@ -407,6 +407,11 @@ namespace IRDash
                 Gap(); Ini(oaUrl + "voice=off\r\nvoice_key=sk-test-SECRET123\r\n");
                 r = Press("toggle");
                 Ok("voice=off: 409 VOICE · OFF, RIG says OFF, no request", r.StartsWith("409 ") && Sv(Msg(), "text") == "VOICE \u00b7 OFF" && Voice.RigWords() == "OFF" && Requests() == 0, r);
+                Ok("W33-C voice=off: the state reads off", Sv(Obj(Voice.Json()), "state") == "off", Voice.Json());
+                Gap(); Ini(oaUrl + "voice_key=sk-test-SECRET123\r\n");
+                Ok("W33-C the provider is back: the state reads ready (off repaired like key)", Sv(Obj(Voice.Json()), "state") == "ready", Voice.Json());
+                Ok("W33-C press timeout: 20 s for quit, skip, restart-race, get-out; 5 s for the rest", Voice.PressTimeoutMs("key", "quit-main") == 20000 && Voice.PressTimeoutMs("key", "skip-session") == 20000 && Voice.PressTimeoutMs("key", "restart-race") == 20000 && Voice.PressTimeoutMs("key", "get-out") == 20000 && Voice.PressTimeoutMs("key", "say-thanks") == 5000 && Voice.PressTimeoutMs("mdstart", "") == 5000, "");
+                Gap(); Ini(oaUrl + "voice=off\r\nvoice_key=sk-test-SECRET123\r\n");
                 Ok("a word TALK does not know: 400; status changes nothing", Press("loud").StartsWith("400 ") && Press("status").StartsWith("200 "), "");
 
                 // OpenAI, drive: picks now, START after 3 s
@@ -464,6 +469,7 @@ namespace IRDash
                     Press("toggle");
                     bool doneAt = WaitState("done", 8000); km = Msg();
                     Thread.Sleep(3300);
+                    Ok("W33-C session on, " + it + ": /api/voice say is empty beside NOT NOW", Sv(Obj(Voice.Json()), "say") == "", Voice.Json());
                     Ok("session on, " + it + ": NOT NOW · SESSION ON on the top screen (red), no window, nothing pressed, nothing said", doneAt && Sv(km, "text") == "NOT NOW · SESSION ON" && Sv(km, "kind") == "no" && Did().Count == 0 && Says().Count == 0, Sv(km, "text") + " / " + string.Join(" ", Did().ToArray()));
                 }
                 Ok("W15-C: in a session the library is not even read for share, highlights or watch", libReads == readsBefore, libReads + "/" + readsBefore);
@@ -673,6 +679,7 @@ namespace IRDash
                 Answer(OpenAiEnvelope(unknown), 0, 200); Press("toggle"); WaitState("done", 8000); km = Msg();
                 string hw = VoiceCore.Heard("what is the weather like on mars this afternoon and will it rain on the track later");
                 Ok("unknown: DIDN'T CATCH THAT · his words (cut at 60), red for 6 s, nothing pressed", Sv(km, "text") == "DIDN'T CATCH THAT \u00b7 " + hw && Sv(km, "kind") == "no" && Sv(km, "showMs") == "6000" && Did().Count == 0, Sv(km, "text"));
+                Ok("W33-C unknown: /api/voice say is empty beside DIDN'T CATCH THAT", Sv(Obj(Voice.Json()), "say") == "", Voice.Json());
                 Ok("W25-B unknown: the say is a reprompt from his lists (\"Try: practice at Road America.\"), the words stay DIDN'T CATCH THAT", Says().Count > 0 && Says()[Says().Count - 1] == "say: Try: practice at Road America.", string.Join(" | ", Says().ToArray()));
                 Gap(); Clear();
                 Answer(OpenAiEnvelope("```json\n{\"heard\":\"go home\",\"intent\":\"show\",\"args\":{\"page\":\"home\"},\"say\":\"Home.\"}\n```"), 0, 200); Press("toggle"); WaitState("done", 8000);

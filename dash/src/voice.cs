@@ -939,6 +939,8 @@ namespace IRDash
                 string st = state;
                 string prov = Provider();
                 if (st == "key" && prov != "none" && prov != "off") st = "ready";
+                // W33-C: OFF is read the same way: once the provider is no longer off (the setting is back on), the state is ready
+                if (st == "off" && prov != "off") st = "ready";
                 // W25-A: a finished press (failed or done) fades to ready after 30 s; the next press starts from ready anyway
                 if ((st == "failed" || st == "done") && (DateTime.UtcNow - stateAt).TotalMilliseconds >= DecayMs) st = "ready";
                 string left = "";
@@ -1219,7 +1221,7 @@ namespace IRDash
         static void Done(string words, string kind, string logLine)
         {
             if (logLine != null) Log.W(logLine);
-            SetState("done"); lock (gate) plan = words;
+            SetState("done"); lock (gate) { plan = words; if (kind == "") say = ""; }     // W33-C: a refusal never shows a promise beside it
             Show(words, kind == "" ? "no" : kind, kind == "" ? 6000 : 0);
             if (kind == "") Cue("no");     // W25-A: a failure word in the car is a low earcon
         }
@@ -1459,6 +1461,13 @@ namespace IRDash
 
         // ---- the presses: the deck's own /api/do (every guard applies); test mode only logs them ----
         // returns the answer code (200 = done; a refusal's own code, e.g. 409; -1 = no answer); the log line names it
+        // W33-C: the key route (phone.cs Do) only starts the key exe and answers at once (nobody waits for it), so 5 s is enough for most;
+        // the keys that wait on the car stopping or the sim answering get 20 s so a busy server is not read as a failed press
+        public static int PressTimeoutMs(string c, string a)
+        {
+            if (c == "key" && (a == "quit-main" || a == "skip-session" || a == "restart-race" || a == "get-out")) return 20000;
+            return 5000;
+        }
         static int Press(string c, string a)
         {
             string line = "c=" + c + (a.Length > 0 ? "&a=" + a : "");
@@ -1473,7 +1482,7 @@ namespace IRDash
             {
                 string port = Setting("port", "8199");
                 HttpWebRequest req = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:" + port + "/api/do?c=" + Uri.EscapeDataString(c) + (a.Length > 0 ? "&a=" + Uri.EscapeDataString(a) : ""));
-                req.Timeout = 5000; req.Proxy = null; req.Headers["X-Paddock"] = "1";
+                req.Timeout = PressTimeoutMs(c, a); req.Proxy = null; req.Headers["X-Paddock"] = "1";
                 using (HttpWebResponse r = (HttpWebResponse)req.GetResponse()) { Log.W("voice: did " + line + " (" + (int)r.StatusCode + ")"); return (int)r.StatusCode; }
             }
             catch (WebException ex) { HttpWebResponse r = ex.Response as HttpWebResponse; Log.W("voice: " + line + " refused (" + (r != null ? ((int)r.StatusCode).ToString(CultureInfo.InvariantCulture) : ex.Status.ToString()) + ")"); return r != null ? (int)r.StatusCode : -1; }
