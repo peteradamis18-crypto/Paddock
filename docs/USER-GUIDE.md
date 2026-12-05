@@ -334,6 +334,10 @@ The phone has the same keys as the deck, with the same words, nothing more: **HO
 
 **See it in iRacing.** In the analysis, every event on a lap (ABS, lock-up, wheel slip) and every pass in a race has a small **SEE IN iRACING** button. It takes iRacing's own replay to that moment, three seconds before, on your car (or the car that passed you), playing. The button only shows while iRacing has that same session open and you are out of the car; otherwise it stays hidden.
 
+## TALK: say what you want to drive
+
+Press TALK, say it ("practice at Road America in the GR86", "show the rig page", "get out"), and stop talking: it ends by itself, or press TALK again. The top screen shows what it heard and what it will do (DRIVE · PRACTICE · GR86 · ROAD AMERICA) and does it three seconds later; press TALK inside those three seconds to cancel. Page changes and volume happen at once. The PC says it back, except while you are in the car. If it shows DIDN'T CATCH THAT, say it again. VOICE · KEY NEEDED means the voice service is not set up yet; the RIG page's VOICE row says the same.
+
 ## What happens by itself
 
 - The PC starts the rig when you log on. Stream Deck comes up first, then the dashboard, the wheel, the haptics, the overlays, the spotter, and the iRacing app.

@@ -1,0 +1,125 @@
+# voice-test.ps1 - offline (W13-V1): TALK, irdash's voice core (dash\src\voice.cs; PLAN 1000x section 18).
+# No real mic, no cloud, no key: PADDOCK_TEST=1 makes the mic a wav file (tests\fixtures\voice\one-second.wav, voice_capture=file:),
+# points the one request at the harness's own pretend backend on 127.0.0.1:8298 (8299 if that is taken), keeps Windows' voice silent
+# and turns every press into a "voice: would do ..." log line. A throw-away exe built from dash\src + tests\voice-main.cs.
+#   1-4. (the harness) the prompt with his lists, both request shapes, the reader, the plan; a whole press for drive (pick now, START
+#        after 3 s), a cancel inside the 3 s (TALK again, or cancel), show, unknown, a fenced answer, a timeout, an HTTP error, no key,
+#        voice off, no recording; /api/voice, /api/do?c=talk and /api/settings on irdash's real Server (test port 8377); the log
+#   5. source: the wiring, the seams only in test mode, the key in no log line, ffmpeg's arguments, C# 5, no em dash, the guide
+#   6. picture: the top-screen word in the shell (pretend irdash, headless Chrome): tests\shots\rework\voice-word.png
+#   powershell -ExecutionPolicy Bypass -File tests\voice-test.ps1
+. (Join-Path $PSScriptRoot 'guard.ps1')
+Assert-RigFree
+try { [Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'BelowNormal' } catch { }
+$env:PADDOCK_TEST = '1'; $env:PADDOCK_KEYMSG_OFF = '1'
+$root = Split-Path -Parent $PSScriptRoot
+$script:pass = 0; $script:fail = 0
+function ok($what, $cond, $why = '') { if ($cond) { $script:pass++; "  ok    $what" } else { $script:fail++; "  FAIL  $what $why" } }
+function Section($t) { Assert-RigFree -Where $t; $t }
+$MD = [char]0xB7
+$shots = Join-Path $root 'tests\shots\rework'; New-Item -ItemType Directory -Force $shots | Out-Null
+$tmp = Join-Path $env:TEMP ('voice-test-' + [guid]::NewGuid().ToString('N').Substring(0, 8)); New-Item -ItemType Directory -Force $tmp | Out-Null
+'TALK voice core test (W13-V1)'
+
+function PortFree([int]$p) { try { $l = New-Object Net.Sockets.TcpListener([Net.IPAddress]::Loopback, $p); $l.Start(); $l.Stop(); return $true } catch { return $false } }
+
+try {
+  Section '1-4. the harness (dash\src + tests\voice-main.cs)'
+  $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+  $b = Get-Content (Join-Path $root 'dash\build.ps1') -Raw
+  $srcs = @([regex]::Matches($b, '"\$d\\src\\([A-Za-z0-9_]+\.cs)"') | ForEach-Object { Join-Path $root ('dash\src\' + $_.Groups[1].Value) })
+  $srcs += @([regex]::Matches($b, '"\.\.\\src\\([A-Za-z0-9_]+\.cs)"') | ForEach-Object { Join-Path $root ('src\' + $_.Groups[1].Value) })
+  ok 'dash\build.ps1 names voice.cs once' (($srcs -match '\\voice\.cs$').Count -eq 1)
+  $srcs += (Join-Path $PSScriptRoot 'voice-main.cs')
+  $exe = Join-Path $tmp 'voice.exe'
+  # no System.Speech reference here on purpose: voice.cs loads it by name, so every harness that compiles dash\src still builds
+  $cout = & $csc /nologo /target:exe /optimize+ /platform:anycpu /main:IRDash.VoiceMain "/out:$exe" /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Management.dll /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.Security.dll @srcs 2>&1 | Out-String
+  ok "the harness ($($srcs.Count) files) compiles (C# 5) without a System.Speech reference" (Test-Path $exe) ($cout -split "`n" | Select-String 'error' | Select-Object -First 5 | Out-String)
+  if (Test-Path $exe) {
+    # the pretend backend's port: 8298, else 8299; another builder may hold both for a while
+    $bp = 0
+    for ($try = 0; $try -lt 3 -and -not $bp; $try++) {
+      foreach ($p in 8298, 8299) { if (PortFree $p) { $bp = $p; break } }
+      if (-not $bp) { '  waiting: ports 8298 and 8299 are taken, trying again in 2 minutes'; Start-Sleep -Seconds 120 }
+    }
+    ok "a free port for the pretend backend ($bp)" ($bp -gt 0)
+    $sp = 8377
+    if ($bp) {
+      $psi = New-Object Diagnostics.ProcessStartInfo $exe
+      $psi.Arguments = "$sp $bp `"$(Join-Path $root 'tests\fixtures\voice')`" `"$tmp`""
+      $psi.UseShellExecute = $false; $psi.RedirectStandardOutput = $true; $psi.CreateNoWindow = $true
+      $psi.EnvironmentVariables['PADDOCK_TEST'] = '1'; $psi.EnvironmentVariables['PADDOCK_KEYMSG_OFF'] = '1'
+      $pr = [Diagnostics.Process]::Start($psi); try { $pr.PriorityClass = 'BelowNormal' } catch { }
+      $out = $pr.StandardOutput.ReadToEnd(); $null = $pr.WaitForExit(180000)
+      foreach ($l in ($out -split "`r?`n")) {
+        if ($l -match '^\s+ok\s+(.*)$') { $script:pass++; "  ok    $($Matches[1])" }
+        elseif ($l -match '^\s+FAIL\s+(.*)$') { $script:fail++; "  FAIL  $($Matches[1])" }
+        elseif ($l -match '^Section') { $l }
+      }
+      ok 'the harness ran to the end' ($out -match 'result: \d+ ok') ($out.Substring([Math]::Max(0, $out.Length - 400)))
+      ok 'no paddock-voice.wav left behind' (-not (Test-Path (Join-Path $tmp 'paddock-voice.wav')))
+    }
+  }
+
+  Section '5. source'
+  $v = [IO.File]::ReadAllText((Join-Path $root 'dash\src\voice.cs'))
+  $ir = [IO.File]::ReadAllText((Join-Path $root 'dash\src\irdash.cs'))
+  $rp = [IO.File]::ReadAllText((Join-Path $root 'dash\src\rigpage.cs'))
+  ok 'irdash.cs: /api/do?c=talk goes to Voice.Do (a JSON answer, before the 0.7 s repeat guard) and GET /api/voice to Voice.Json' ($ir -match 'if \(dc == "talk"\) \{ int vc; string vj = Voice\.Do\(da, out vc\);' -and $ir -match 'path == "/api/voice"\) \{ Send\(s, 200, "application/json; charset=utf-8", Encoding\.UTF8\.GetBytes\(Voice\.Json\(\)\)' -and $ir.IndexOf('if (dc == "talk")') -lt $ir.IndexOf('if (!DeckDo.Allow(dc, da'))
+  ok 'rigpage.cs: /api/settings carries the VOICE row''s word from Voice.RigWords' ($rp -match 'Voice\.RigWords\(\)' -and $rp -match '"\],\\"voice\\":"')
+  $speech = Join-Path $env:WINDIR 'Microsoft.NET\assembly\GAC_MSIL\System.Speech\v4.0_4.0.0.0__31bf3856ad364e35\System.Speech.dll'
+  ok "dash\build.ps1 references System.Speech (Windows' own voice) and it is on this PC" ($b -match '"/r:\$speech"' -and $b -match [regex]::Escape('GAC_MSIL\System.Speech\v4.0_4.0.0.0__31bf3856ad364e35\System.Speech.dll') -and (Test-Path $speech))
+  ok 'the test seams (voice_capture, voice_url) are read only with PADDOCK_TEST=1' ($v -match 'string cap = TestMode \? Setting\("voice_capture", ""\) : "";' -and $v -match 'string url = TestMode \? Setting\("voice_url", ""\) : "";' -and $v -match 'Environment\.GetEnvironmentVariable\("PADDOCK_TEST"\) == "1"')
+  ok 'test mode presses nothing: Press and Page only log "would do"' ($v -match '(?s)static void Press\(string c, string a\)\s*\{\s*string line[^\n]*\n\s*if \(TestMode\) \{ lock \(WouldDo\) WouldDo\.Add\(line\); Log\.W\("voice: would do " \+ line\); return; \}' -and $v -match 'if \(TestMode\) \{ lock \(WouldDo\) WouldDo\.Add\("nav=" \+ page\);')
+  ok 'the presses are the deck''s own /api/do on 127.0.0.1 with X-Paddock (every guard applies)' ($v -match '"http://127\.0\.0\.1:" \+ port \+ "/api/do\?c="' -and $v -match 'req\.Headers\["X-Paddock"\] = "1"')
+  $keyLog = @([regex]::Matches($v, 'Log\.W\([^;]*') | Where-Object { $_.Value -match '\+\s*key\b|\bkey\s*\+|Key\(\)' })
+  ok 'no log line is built from the key' ($keyLog.Count -eq 0) ($keyLog -join ' | ')
+  ok 'the key only in a header: Bearer for OpenAI, x-goog-api-key for Gemini' ($v -match 'req\.Headers\["x-goog-api-key"\] = key; else req\.Headers\["Authorization"\] = "Bearer " \+ key;' -and $v -notmatch 'key=" \+ key' -and $v -notmatch '\?key=')
+  ok 'one request, no retry: Ask is called once per press' (([regex]::Matches($v, '\bAsk\(provider')).Count -eq 1)
+  ok 'ffmpeg: dshow, the RIG mic (else Windows'' default), 16 kHz mono, 1.2 s of silence ends it, 15 s at most, hidden at BelowNormal, "q" to close the wav' ($v -match '-f dshow -i audio=' -and $v -match '-t 15 -ac 1 -ar 16000' -and $v -match 'silencedetect=n=-35dB:d=1\.2' -and $v -match 'RigPage\.MicName' -and $v -match 'psi\.CreateNoWindow = true' -and $v -match 'ProcessPriorityClass\.BelowNormal' -and $v -match 'StandardInput\.Write\("q"\)' -and $v -match 'Recorder\.FfmpegExe')
+  ok 'Windows'' voice: System.Speech by name, silent in the car, with voice_speak=0 and in test mode' ($v -match 'System\.Speech\.Synthesis\.SpeechSynthesizer, System\.Speech' -and $v -match 'TestMode \|\| Setting\("voice_speak", "1"\) == "0" \|\| Program\.IsDriving')
+  ok 'timeouts: 20 s for the request, 3 s for the window; a deck press repeated within 1 s is one press' ($v -match 'TimeoutMs = 20000, ConfirmMs = 3000' -and $v -match 'TotalMilliseconds < 1000\) return Answer')
+  $cs5 = @('\$"', '\?\.', 'nameof\(', '\bout var\b', '\basync\b', '\bawait\b', '\)\s*=>')
+  $bad = @($cs5 | Where-Object { $v -match $_ -or ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'voice-main.cs')) -match $_) })
+  ok 'C# 5 only in voice.cs and voice-main.cs' ($bad.Count -eq 0) ($bad -join ' ')
+  $em = [string][char]0x2014
+  ok 'no em dash (U+2014) in voice.cs, rig.js, rig.css or the guide section' (-not $v.Contains($em) -and -not ([IO.File]::ReadAllText((Join-Path $root 'dash\www\app\pages\rig.js'))).Contains($em) -and -not ([IO.File]::ReadAllText((Join-Path $root 'dash\www\app\pages\rig.css'))).Contains($em))
+  $g = [IO.File]::ReadAllText((Join-Path $root 'docs\USER-GUIDE.md'), [Text.Encoding]::UTF8)
+  $gs = [regex]::Match($g, '(?s)## TALK.*?(?=\r?\n## |\z)').Value
+  ok 'docs\USER-GUIDE.md has a short TALK section (press, speak, it shows and does it; press again to cancel)' ($gs.Length -gt 0 -and $gs -match 'press' -and $gs -match 'cancel' -and -not $gs.Contains($em))
+
+  Section '6. the top-screen word (shell, pretend irdash, headless Chrome)'
+  $tools = Join-Path $root 'tests\tools'
+  . (Join-Path $tools 'cdp-lib.ps1')
+  $PORT = 8384; $CTL = $PORT + 1; $CDP = 9454
+  $fx = Join-Path $tmp 'fixtures'; Copy-Item -Recurse (Join-Path $root 'tests\fixtures\irdash') $fx
+  $pex = Join-Path $tools 'bin\pretend-irdash.exe'
+  & (Join-Path $tools 'pretend-irdash.ps1') -Port $PORT -Stop | Out-Null
+  $null = & (Join-Path $tools 'pretend-irdash.ps1') -Port $PORT -Www (Join-Path $root 'dash\www'); & (Join-Path $tools 'pretend-irdash.ps1') -Port $PORT -Stop | Out-Null   # builds it when its source is newer
+  $pret = Start-Process -FilePath $pex -ArgumentList @("$PORT", '--fixtures', "`"$fx`"", '--www', "`"$(Join-Path $root 'dash\www')`"") -WindowStyle Hidden -PassThru
+  try { $pret.PriorityClass = 'BelowNormal' } catch { }
+  function Get-J($url) { try { return Invoke-RestMethod -Uri $url -TimeoutSec 5 } catch { return $null } }
+  for ($i = 0; $i -lt 40 -and -not (Get-J "http://localhost:$CTL/__stats"); $i++) { Start-Sleep -Milliseconds 150 }
+  try {
+    Cdp-Open "http://localhost:$PORT/app/index.html?intro=0" -Port $CDP
+    ok 'the shell is up on HOME' (Wait-Until 'window.Shell && Shell.cur === "home" && data.online && document.getElementById("page").children.length > 0' 12)
+    $words = "DRIVE $MD PRACTICE $MD GR86 $MD ROAD AMERICA $MD FULL COURSE"
+    $at = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+    $null = Get-J ("http://localhost:$CTL/__push?part=keymsg&json=" + [uri]::EscapeDataString('{"seq":971,"key":"talk","text":"' + ($words -replace [string]$MD, ([string][char]92 + 'u00b7')) + '","kind":"wait","at":' + $at + ',"ageMs":0,"showMs":4000}'))
+    ok "TALK's word on the top screen: $words" (Wait-Until "document.getElementById('banner').textContent === '$words' && !document.getElementById('banner').hidden" 4) (Cdp-Eval 'document.getElementById("banner").textContent')
+    Cdp-Shot (Join-Path $shots 'voice-word.png')
+    ok 'picture tests\shots\rework\voice-word.png' (Test-Path (Join-Path $shots 'voice-word.png'))
+    $null = Wait-Until "document.getElementById('banner').hidden || document.getElementById('banner').textContent !== '$words'" 6
+    $no = "DIDN'T CATCH THAT $MD what is the weather like on mars"
+    $null = Get-J ("http://localhost:$CTL/__push?part=keymsg&json=" + [uri]::EscapeDataString('{"seq":972,"key":"talk","text":"' + ($no -replace [string]$MD, ([string][char]92 + 'u00b7')) + '","kind":"no","at":' + ([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()) + ',"ageMs":0,"showMs":6000}'))
+    ok "DIDN'T CATCH THAT with his words" (Wait-Until ("document.getElementById('banner').textContent === " + (ConvertTo-Json $no)) 4) (Cdp-Eval 'document.getElementById("banner").textContent')
+    Cdp-Shot (Join-Path $shots 'voice-word-unknown.png')
+  } finally {
+    Cdp-Close
+    try { Stop-Process -Id $pret.Id -Force -ErrorAction SilentlyContinue } catch { }
+  }
+} finally {
+  Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+}
+"voice-test: $($script:pass) ok, $($script:fail) FAIL"
+if ($script:fail -gt 0) { exit 1 }

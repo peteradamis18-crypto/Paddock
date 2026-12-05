@@ -6,7 +6,7 @@
              action pair around a status ([−] 72°F [+]). Gold only for FIX when something is wrong (the page's one primary).
    Layout (1920 x 992 under the header): the ready band (dot + RIG READY, or the first fault in red + gold FIX); left column: only the
    apps that are wrong (P4: none when all is well), NIGHT CHECK, QUIET PC (only when set up), LAST RACE with PC DETAIL; right
-   column, one row of 88 px each with a 240 px label: AC (its status and one CHANGE button), START-UP SOUND, MIC, DISK, YOUTUBE. The AC
+   column, one row of 88 px each with a 240 px label: AC (its status and one CHANGE button), START-UP SOUND, MIC, VOICE, DISK, YOUTUBE. The AC
    button opens the AC's own screen (S1/I14: POWER, TARGET, AUTO-COOL, PRESET there, BACK or Esc back), so the main screen has at
    most 7 tab stops when all is well (FIX makes 8 while something is wrong: it is the primary, focused first).
    DISK and YOUTUBE moved here from RACES (decision 8): the same /api/library facts and the same /api/do presses RACES used
@@ -186,6 +186,13 @@ export function quiet(q) {
   };
 }
 
+// W13-V1 the VOICE row: irdash's word (OPENAI, GEMINI, KEY NEEDED, OFF); KEY NEEDED amber (a wait for the lead, not a fault), OFF dim,
+// an older irdash without the word the one dash
+export function voiceText(s) {
+  const w = s && typeof s.voice === 'string' && s.voice ? s.voice.toUpperCase() : '';
+  if (!w) return { word: '–', tone: ' off' };
+  return { word: w, tone: w === 'KEY NEEDED' ? ' amber' : w === 'OFF' ? ' off' : '' };
+}
 // the mic: { name, isDefault, missing } (Windows' default is the word DEFAULT after the name, never a dot: one symbol, one meaning)
 export function micText(s) {
   if (!s) return { name: '–', isDefault: false, missing: false };
@@ -435,7 +442,9 @@ const R = {
       setRow('sound', 'START-UP SOUND', sw('START-UP SOUND', [['ON', 'startupsound', 'on', snd === true], ['OFF', 'startupsound', 'off', snd === false]], !s) +
         (R.answer.sw ? '<span class="val bad">' + esc(R.answer.sw) + '</span>' : '')) +
       setRow('mic', 'MIC', '<span class="mic">' + esc(mic.name) + '</span>' + (mic.isDefault ? '<span class="tag status-chip">DEFAULT</span>' : '') +
-        (mic.missing ? '<span class="tag status-chip c-bad bad">NOT PLUGGED IN</span>' : '') + act('NEXT MIC', { c: 'mic', a: 'next', off: !s }));
+        (mic.missing ? '<span class="tag status-chip c-bad bad">NOT PLUGGED IN</span>' : '') + act('NEXT MIC', { c: 'mic', a: 'next', off: !s })) +
+      // W13-V1: TALK's row, a status (no button): which model answers, or why it cannot
+      setRow('voice', 'VOICE', (v => '<span class="val' + v.tone + '">' + esc(v.word) + '</span>')(voiceText(s)));
   },
 
   drawDisk() {
@@ -524,7 +533,7 @@ const R = {
       try { t = await r.text(); j = JSON.parse(t); } catch (e) { j = null; }
       if (ac) R.answer.ac = r.ok ? 'SENT' : r.status === 409 ? 'NOT NOW' : 'NOT DONE';
       else {
-        if (j && j.mics) R.st.settings = { startupSound: j.startupSound, mic: j.mic, mics: j.mics };      // the answer carries the settings as they are now
+        if (j && j.mics) R.st.settings = { startupSound: j.startupSound, mic: j.mic, mics: j.mics, voice: j.voice };      // the answer carries the settings as they are now
         R.answer.sw = r.ok ? '' : 'NOT DONE';
       }
     }, () => { if (ac) R.answer.ac = 'NO ANSWER'; else R.answer.sw = 'NO ANSWER'; })

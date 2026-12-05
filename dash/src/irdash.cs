@@ -507,6 +507,7 @@ namespace IRDash
                         if (dg == null && asPhone && RigState.SessionOn && !Gate.PhoneMayWhileSession(dc, da)) dg = RigState.Refuse("phone " + dc + (dc == "key" ? " " + da : ""));
                         if (dg != null) { KeyMsg.Set(Regex.IsMatch(dc ?? "", "^[a-z0-9_-]{1,40}$") ? dc : "", dg, "no"); Send(s, 409, "text/plain; charset=utf-8", Encoding.UTF8.GetBytes(dg), "Access-Control-Allow-Origin: *\r\n"); return; }
                         Vault.Refused = null;
+                        if (dc == "talk") { int vc; string vj = Voice.Do(da, out vc); Send(s, vc, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(vj), "Access-Control-Allow-Origin: *\r\n"); return; }      // W13-V1: TALK (voice.cs; its own 1 s repeat rule, always a JSON answer)
                         // W0-1: one repeat guard for every press that reaches irdash (src\deckguard.cs): the same command + argument within 0.7 s is the same press
                         if (!DeckDo.Allow(dc, da, DateTime.UtcNow.Ticks))
                         {
@@ -580,6 +581,7 @@ namespace IRDash
                         Send(s, wc, wc == 200 ? "application/octet-stream" : "application/json; charset=utf-8", wb, "Access-Control-Allow-Origin: *\r\n"); return;
                     }
                     if (method == "GET" && path == "/workbench/cmd") { Send(s, 200, "application/json", Encoding.UTF8.GetBytes(Workbench.Json()), "Access-Control-Allow-Origin: *\r\n"); return; }   // the deck's last wb-* command for the page (the page reads the same command through the state part "workbench")
+                    if (method == "GET" && path == "/api/voice") { Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(Voice.Json()), "Access-Control-Allow-Origin: *\r\n"); return; }   // W13-V1: what TALK is doing (voice.cs)
                     if (method == "GET" && path == "/api/settings") { Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(RigPage.Json()), "Access-Control-Allow-Origin: *\r\n"); return; }   // W5-1: start-up sound and the mic (rigpage.cs)
                     if (method == "GET" && path == "/ac") { Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(AcAuto.Json(ParseQuery(query).ContainsKey("live"))), "Access-Control-Allow-Origin: *\r\n"); return; }   // the AC screen (ac.cs)
                     if (method == "GET" && path == "/ailevel") { Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(AiLevel.Json()), "Access-Control-Allow-Origin: *\r\n"); return; }   // the AI LEVEL deck screen (ailevel.cs)
