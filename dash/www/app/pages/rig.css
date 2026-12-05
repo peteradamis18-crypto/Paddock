@@ -112,6 +112,9 @@
 .rig .rg-set .mic ~ .btn { margin-left: auto; }
 .rig .rg-set .val ~ .btn { margin-left: auto; }
 .rig .rg-set .val ~ .btn ~ .btn { margin-left: 0; }
+/* W14-B: NO KEY ON CLIPBOARD goes on its own after 6 s (the page sets the delay left; no timer in rig.js) */
+.rig .rg-set .nokey { animation: rig-gone 0s linear 6s forwards; }
+@keyframes rig-gone { to { visibility: hidden; } }
 
 /* SWITCH: one connected pill on --raise; the current segment filled in ink */
 .rig .sw { flex: none; display: inline-flex; padding: 0; border: 2px solid var(--line); border-radius: 36px; background: var(--raise); overflow: hidden; }

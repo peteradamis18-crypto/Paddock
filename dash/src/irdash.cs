@@ -508,6 +508,7 @@ namespace IRDash
                         if (dg != null) { KeyMsg.Set(Regex.IsMatch(dc ?? "", "^[a-z0-9_-]{1,40}$") ? dc : "", dg, "no"); Send(s, 409, "text/plain; charset=utf-8", Encoding.UTF8.GetBytes(dg), "Access-Control-Allow-Origin: *\r\n"); return; }
                         Vault.Refused = null;
                         if (dc == "talk") { int vc; string vj = Voice.Do(da, out vc); Send(s, vc, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(vj), "Access-Control-Allow-Origin: *\r\n"); return; }      // W13-V1: TALK (voice.cs; its own 1 s repeat rule, always a JSON answer)
+                        if (dc == "voicekey") { int kc; string kj = VoiceKey.Do(da, !asPhone, out kc); Send(s, kc, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(kj), "Access-Control-Allow-Origin: *\r\n"); return; }      // W14-B: PASTE KEY (voicekey.cs; a repeat writes the same file, always a JSON answer)
                         // W0-1: one repeat guard for every press that reaches irdash (src\deckguard.cs): the same command + argument within 0.7 s is the same press
                         if (!DeckDo.Allow(dc, da, DateTime.UtcNow.Ticks))
                         {
