@@ -112,6 +112,8 @@ namespace IRDeck
 
         static int CmdPause()
         {
+            // W47-A: an official race cannot be paused (the sim ignores it, then said SIM DID NOT PAUSE after a key was sent into the race)
+            if (SessOfficial()) return Refuse("pause: refused - an official race is on - nothing sent", NoPauseWords);
             if (Tele.Open() == null) { Log("pause: refused - iRacing is not in a session"); return 3; }
             bool was = SimClockStands();
             if (!BringSimForward()) return Refuse("pause: could not bring the sim to the front", NotInFrontWords);

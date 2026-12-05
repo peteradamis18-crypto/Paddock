@@ -38,8 +38,9 @@ namespace IRDeck
         static SessSnap Snap()
         {
             SessSnap s = new SessSnap();
-            Tele t = Tele.Open(); if (t == null) return s;
-            using (t)
+            bool fixture = SessFixtureRead(s);
+            Tele t = fixture ? null : Tele.Open(); if (t == null && !fixture) return s;
+            if (t != null) using (t)
             {
                 s.Live = true; s.Num = (int)t.Num("SessionNum"); s.State = (int)t.Num("SessionState"); s.Time = t.Num("SessionTime"); s.Remain = t.Num("SessionTimeRemain");
                 s.Speed = t.Num("Speed"); s.Frame = (int)t.Num("ReplayFrameNum"); s.Ffb = t.Has("SteeringWheelMaxForceNm") ? t.Num("SteeringWheelMaxForceNm") : -1; s.OnTrack = t.Bool("IsOnTrack"); s.OnPit = t.Bool("OnPitRoad"); s.Replay = t.Bool("IsReplayPlaying");
@@ -55,6 +56,55 @@ namespace IRDeck
             }
             return s;
         }
+
+        // W47-A: a pretend session for tests only. PADDOCK_TEST=1 and PADDOCK_SESSION_FIXTURE=<file>: "name=value" lines (State, Num, Speed,
+        // OnTrack, OnPit), then a line "---", then the session info YAML. Without both variables this is always false (a real run never reads it).
+        static bool SessFixtureRead(SessSnap s)
+        {
+            try
+            {
+                if (Environment.GetEnvironmentVariable("PADDOCK_TEST") != "1") return false;
+                string p = Environment.GetEnvironmentVariable("PADDOCK_SESSION_FIXTURE");
+                if (string.IsNullOrEmpty(p) || !File.Exists(p)) return false;
+                bool yaml = false; StringBuilder y = new StringBuilder();
+                foreach (string line in File.ReadAllLines(p))
+                {
+                    if (yaml) { y.Append(line).Append("\n"); continue; }
+                    if (line.Trim() == "---") { yaml = true; continue; }
+                    int e = line.IndexOf('='); if (e <= 0) continue;
+                    string k = line.Substring(0, e).Trim().ToLowerInvariant(), v = line.Substring(e + 1).Trim();
+                    double d; double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out d);
+                    if (k == "state") s.State = (int)d; else if (k == "num") s.Num = (int)d; else if (k == "speed") s.Speed = d;
+                    else if (k == "ontrack") s.OnTrack = d != 0; else if (k == "onpit") s.OnPit = d != 0;
+                }
+                s.Live = true; s.Info = y.ToString();
+                return true;
+            }
+            catch { return false; }
+        }
+
+        static bool SessFixtureOn()
+        {
+            string p = Environment.GetEnvironmentVariable("PADDOCK_SESSION_FIXTURE");
+            return Environment.GetEnvironmentVariable("PADDOCK_TEST") == "1" && !string.IsNullOrEmpty(p) && File.Exists(p);
+        }
+
+        // W47-A: the two facts the refusals read. Both come from one Snap (telemetry + the session info YAML).
+        // SessOfficial: a session is on and its info says "Official: 1" (WeekendInfo). A Test Drive and an AI race say 0.
+        static bool SessOfficial() { SessSnap s = Snap(); return s.Live && DeckRules.IsOfficialInfo(s.Info); }
+        // SessState: the telemetry's SessionState (-1 = no session; 1 get in car, 2 warmup, 3 parade laps, 4 racing, 5 checkered, 6 cool down)
+        // and the type of the sub-session that is running ("Race", "Qualify", "Practice", ...).
+        static int SessState(out string type) { SessSnap s = Snap(); type = s.Type; return s.Live ? s.State : -1; }
+        // GET OUT / RESET CAR before the green flag of an official race: refused, nothing sent
+        static bool SessBeforeGreen() { SessSnap s = Snap(); return s.Live && DeckRules.BeforeGreen(DeckRules.IsOfficialInfo(s.Info), s.Type, s.State); }
+        // The sim process runs but the SDK is not connected: iRacing is loading (an official race can take minutes). PADDOCK_TEST=1 with
+        // PADDOCK_PRETEND_SIM_LOADING=1 pretends the process, so a test can see the refusal without a sim.
+        static bool SimProcRunning()
+        {
+            if (Environment.GetEnvironmentVariable("PADDOCK_TEST") == "1" && Environment.GetEnvironmentVariable("PADDOCK_PRETEND_SIM_LOADING") == "1") return true;
+            return Process.GetProcessesByName("iRacingSim64DX11").Length > 0;
+        }
+        static bool SimLoading() { if (!SimProcRunning()) return false; Tele t = Tele.Open(); if (t == null) return true; t.Dispose(); return false; }
 
         static int CmdSess() { Log("sess: " + Snap().ToString()); return 0; }
 
@@ -461,6 +511,43 @@ namespace IRDeck
         // (The Test Drive window's Close link is called Back in iRacing's newer UI, so Last settings + Back counts too.)
         static bool UiDialogOpen(List<Cand> c) { return Pick(c, L("Close"), "hyperlink", false) != null || (Pick(c, L("Last settings"), "hyperlink", false) != null && Pick(c, L("Back"), "hyperlink", false) != null); }
 
+        // W47-A: what stands over iRacing's Home and the one verified way to close it, taken out of LeaveToHome's loop so OFFICIAL's gate
+        // (official.cs) closes a window the same way HOME / QUIT TO MENU do. `c` is a fresh Scan of the iRacing UI.
+        //   0  nothing is over Home: nothing pressed
+        //   1  pressed the verified close: the results page's Back / unnamed X (SafeResultsClose; never the window's own Close), or a window's
+        //      Close / Back link (UiDialogOpen: the news, the Test Drive window, an update)
+        //   2  the results page is up but its close control is not verified yet: nothing pressed (the caller looks again)
+        // It sleeps after the press (1 s for the results, 0.9 s for a window) so the caller's next Scan sees the page after the click.
+        static int CloseOverHome(string tag, List<Cand> c, ref bool shotResults, ref int windows)
+        {
+            if (UiResultsOpen(c))
+            {
+                if (!shotResults) { ShotSim(tag + "-results"); shotResults = true; }
+                Cand close = ResultsDismiss(c);
+                // Verified first: the results tabs are up, and this control is Back or the unnamed X,
+                // not the window's own Close (CLAUDE.md rule 4).
+                if (!SafeResultsClose(close)) { Log(tag + ": the results window is open but its close control is not verified yet"); Thread.Sleep(700); return 2; }
+                string how = close.Name.Length == 0 ? "the top-right X" : close.Name;
+                Log(tag + ": closing the results window (" + how + " at " + ((int)close.R.X).ToString(CultureInfo.InvariantCulture) + "," + ((int)close.R.Y).ToString(CultureInfo.InvariantCulture) + ")");
+                Press(close); Thread.Sleep(1000); return 1;
+            }
+            if (UiDialogOpen(c))
+            {
+                string what = Pick(c, L("View Results"), "hyperlink", false) != null ? "the news window" : Pick(c, L("Last settings"), "hyperlink", false) != null ? "the Test Drive window" : "a window over Home";
+                ShotSim(tag + "-window" + (++windows));
+                Log(tag + ": closing " + what); Press(Pick(c, L("Close", "Back"), "hyperlink", true)); Thread.Sleep(900); return 1;
+            }
+            return 0;
+        }
+        // One look, one verified close: true when a close was pressed (the caller then looks again and decides whether it worked).
+        static bool CloseOverHome(AutomationElement root, string tag)
+        {
+            bool shot = false; int windows = 0;
+            return CloseOverHome(tag, Scan(root), ref shot, ref windows) == 1;
+        }
+        // is the results page up (OFFICIAL's gate reads it with LeaveToHome's own test)
+        static bool UiResultsUp(AutomationElement root) { return UiResultsOpen(Scan(root)); }
+
         // The iRacing UI on the centre screen at Home: closes what it puts in the way after a session (the results of a race,
         // the Test Drive window), presses Home, and only reports success once Home has stayed up for a few seconds
         // (the results page can open a few seconds after the sim has gone).
@@ -476,23 +563,7 @@ namespace IRDeck
             while (root != null && DateTime.Now < end)
             {
                 List<Cand> c = Scan(root);
-                if (UiResultsOpen(c))
-                {
-                    if (!shotResults) { ShotSim(tag + "-results"); shotResults = true; }
-                    Cand close = ResultsDismiss(c);
-                    // Verified first: the results tabs are up, and this control is Back or the unnamed X,
-                    // not the window's own Close (CLAUDE.md rule 4).
-                    if (!SafeResultsClose(close)) { Log(tag + ": the results window is open but its close control is not verified yet"); stable = 0; Thread.Sleep(700); continue; }
-                    string how = close.Name.Length == 0 ? "the top-right X" : close.Name;
-                    Log(tag + ": closing the results window (" + how + " at " + ((int)close.R.X).ToString(CultureInfo.InvariantCulture) + "," + ((int)close.R.Y).ToString(CultureInfo.InvariantCulture) + ")");
-                    Press(close); stable = 0; Thread.Sleep(1000); continue;
-                }
-                if (UiDialogOpen(c))
-                {
-                    string what = Pick(c, L("View Results"), "hyperlink", false) != null ? "the news window" : Pick(c, L("Last settings"), "hyperlink", false) != null ? "the Test Drive window" : "a window over Home";
-                    ShotSim(tag + "-window" + (++windows));
-                    Log(tag + ": closing " + what); Press(Pick(c, L("Close", "Back"), "hyperlink", true)); stable = 0; Thread.Sleep(900); continue;
-                }
+                if (CloseOverHome(tag, c, ref shotResults, ref windows) != 0) { stable = 0; continue; }   // W47-A: the loop body that closes what is over Home, shared with OFFICIAL
                 if (UiOnHome(c))
                 {
                     if (Process.GetProcessesByName("iRacingSim64DX11").Length > 0) { stable = 0; Thread.Sleep(600); continue; }   // the sim is still closing

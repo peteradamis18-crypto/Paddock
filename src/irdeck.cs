@@ -632,7 +632,7 @@ namespace IRDeck
 
         static string SmartPlan()
         {
-            bool simProc = Process.GetProcessesByName("iRacingSim64DX11").Length > 0;
+            bool simProc = SimProcRunning();
             bool ui = Process.GetProcessesByName("iRacingUI").Length > 0;
             bool session = SessionActive();
             return DeckRules.GetInPlan(ui, simProc, session, session && OnTrack(), simProc && !session && StartedRecently(4));
@@ -660,6 +660,8 @@ namespace IRDeck
         {
             string plan = SmartPlan();
             Log("smart: get in plan = " + plan);
+            // W47-A: the sim runs but its SDK is not up (an official race loading): nothing is started or clicked over it
+            if (plan == "loading") return Refuse("smart: refused - iRacing is loading, nothing started over it", LoadingSay);
             if (plan == "already") { Log("smart: already in the car"); return 0; }
             if (plan == "go")
             {
@@ -951,6 +953,8 @@ namespace IRDeck
         // reset you at speed and Peter does not have to time his press.
         static int CmdGetOut()
         {
+            // W47-A: not out of the car before the green flag of an official race (warmup / parade laps), whoever pressed it (key, voice, FRIENDS)
+            if (SessBeforeGreen()) return Refuse("getout: refused - not before the green flag of an official race", BeforeGreenWords);
             Tele t = Tele.Open();
             if (t == null) { Log("getout: no sim session running"); return 3; }
             bool inCar; double speed;
@@ -1240,6 +1244,8 @@ namespace IRDeck
 
         static int CmdTowBody()
         {
+            // W47-A: RESET CAR (a tow) is no way out of an official race before the green flag
+            if (SessBeforeGreen()) return Refuse("tow: refused - not before the green flag of an official race", BeforeGreenWords);
             Tele t = Tele.Open();
             if (t == null) return Refuse("tow: no sim session running", "NO SESSION RUNNING");
             bool inCar; double speed;
@@ -1375,11 +1381,15 @@ namespace IRDeck
 
         static int CmdRestartRaceBody()
         {
-            Say("wait", RestartSay, RestartShowMs);   // S2: the moment it is pressed (it was silent 3.6 s; 12 repeat presses at 20:40:56)
+            // W47-A: the checks that can refuse (no session, not a Test Drive or an AI race) come BEFORE RESTARTING is said: a refused press
+            // said RESTARTING and then ONLY AI RACES RESTART (findings-pass-38). They only read the telemetry (a few ms), so the word is still instant.
             if (!SessionActive()) return Refuse("restartrace: no session is running - nothing to restart (GET IN starts one)", "NO RACE · GET IN");
             string info;
             bool ai = IsAiSession(out info);
-            if (System.Text.RegularExpressions.Regex.IsMatch(info, @"EventType:\s*Test"))
+            bool testDrive = System.Text.RegularExpressions.Regex.IsMatch(info, @"EventType:\s*Test");
+            if (!testDrive && !ai) return Refuse("restartrace: only AI races can be restarted - use RESET CAR", "ONLY AI RACES RESTART");
+            Say("wait", RestartSay, RestartShowMs);   // S2: the moment it is pressed (it was silent 3.6 s; 12 repeat presses at 20:40:56)
+            if (testDrive)
             {
                 // test drive: tow back to the pits (it waits for a rolling car), then make sure Peter is in the car
                 Log("restartrace: Test Drive - back to the pits and into the car");
@@ -1388,7 +1398,6 @@ namespace IRDeck
                 if (trc == 0 && SessionActive() && !OnTrack()) trc = CmdGo();
                 return RestartFinish(trc, RestartRetryGo, OnTrack, true);   // own words: the top screen says "Back in the pits", not "Race restarted"
             }
-            if (!ai) return Refuse("restartrace: only AI races can be restarted - use RESET CAR", "ONLY AI RACES RESTART");
             // a rolling car is waited for (up to 15 s), the same as GET OUT
             bool inCar = false; double speed = 0;
             Tele t0 = Tele.Open();
@@ -1523,11 +1532,15 @@ namespace IRDeck
                 return 0;
             }
             bool dry = Array.IndexOf(a, "--dry") >= 0;
-            if (!SessionActive()) return Refuse("to-the-race: no session is running", "NO SESSION RUNNING");
+            if (!SessionActive() && !(dry && SessFixtureOn())) return Refuse("to-the-race: no session is running", "NO SESSION RUNNING");   // W47-A: a test's pretend session is read by --dry only
             SessSnap s = Snap();
             bool test = System.Text.RegularExpressions.Regex.IsMatch(s.Info, @"EventType:\s*Test");
             string plan = DeckRules.ToTheRacePlan(s.Ai, DeckRules.RaceAhead(s.Sessions.ToArray(), s.Num), test, DeckRules.RaceOver(s.Type, s.State));
             Log("to-the-race" + (dry ? " --dry" : "") + ": " + (s.Type.Length > 0 ? s.Type : "this session") + " -> " + PlanWords(plan));
+            // W47-A: in an official race "finish" quits to the menu, so it waits for his OWN flag: the cool-down, or his car stopped / in the pits after the
+            // checkered. The leader's flag (state 5 with him still racing) must not end his race (findings-pass-38).
+            if (plan == "finish" && !DeckRules.FinishAllowed(DeckRules.IsOfficialInfo(s.Info), s.State, s.Speed, s.OnPit))
+                return Refuse("to-the-race: refused - his own flag has not come yet (state " + s.State + ", " + s.Speed.ToString("0.0", CultureInfo.InvariantCulture) + " m/s)", FinishLapWords);
             if (dry) return 0;
             if (plan == "airace") return TestDriveToAiRace(s);
             if (plan == "finish") return FinishToReview();
@@ -2036,6 +2049,9 @@ namespace IRDeck
         static int CmdPower(string[] a)
         {
             string c = a.Length > 0 ? a[0].ToLowerInvariant() : "";
+            // W47-A: LOCK asked, then locked Windows with the sim running (findings-pass-38): not in any session, a loading sim included
+            // (SHUT DOWN / SLEEP keep their own rule: they ask, then quit iRacing cleanly)
+            if (c == "lock" && (SessionActive() || SimLoading() || (SessFixtureOn() && Snap().Live))) return Refuse("power lock: refused - a session is on", NotDuringWords);
             bool ends = c == "off" || c == "restart" || c == "sleep";
             // Ending the PC only through the CONFIRM screen: irdash passes --confirmed after the YES. A key copy (an old keys\shutdown.exe
             // whose keys.map line still says power off) or a plain `irdeck power off` does nothing, whatever keys.map says.
@@ -2116,6 +2132,19 @@ namespace IRDeck
             // W3-4 review: HOME is also the door to the top screen's HOME page (the shell goes there on /api/nav?to=home). Never in a session (above).
             if (!boot) NavHome();
             if (Array.IndexOf(a, "--nav-only") >= 0) return 0;   // tests\deck-behaviour-test.ps1: only the HOME door, against a pretend dashboard
+            // W47-A (findings-pass-38 item 7): after a race whose sim has gone, iRacing leaves its results page up and nothing closed it but QUIT TO MENU.
+            // Out of a session (above) and with the results page showing, HOME closes it with LeaveToHome's verified close (Back / the unnamed X),
+            // then goes on as before. A paused app says so (rc 3, its own words); any other result carries on with the normal work.
+            if (!boot && UiWindow() != IntPtr.Zero)
+            {
+                AutomationElement rr0 = FindUiWindow();
+                if (rr0 != null && UiResultsUp(rr0))
+                {
+                    Log("rigon: the results page is open - closing it first");
+                    int lrc = LeaveToHome("rigon", 3);
+                    if (lrc == 3) return lrc;
+                }
+            }
             if (!boot && UiWindow() == IntPtr.Zero) Say("wait", "OPENING IRACING", 20000);   // W24-B: HOME was silent for up to 90 s while the apps started; W26-A: not when iRacing is already open (its first word is then IRACING ON)
             { string pg = DeckProfile.SetCurrentToMain(DeckProfile.ProfileDir()); if (pg != "running") Log("[rigon] deck page: " + pg); }   // a Stream Deck that is not running yet opens on MAIN
             StartApp("StreamDeck", @"C:\Program Files\Elgato\StreamDeck\StreamDeck.exe", false, "--runinbk");
