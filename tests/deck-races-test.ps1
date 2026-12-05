@@ -396,6 +396,13 @@ try {
   $lib = Ended (New-Lib 1) 'r00' 200   # one race only: the fixture's others start later and would be the newest
   Reload $lib
   Check 'more than 3 hours after the race: no SHARE LAST RACE' ((Reg 0 0).a -eq 'pick' -and (Reg 0 0).g -eq 'r00')
+  # W35-C regression: signed out (irdash's word SIGN IN, state kind none) on a race an hour old: the key stays and a press signs in
+  $lib = Ended (New-Lib 1) 'r00' 60; foreach ($x in $lib.races) { if ($x.id -eq 'r00') { $x['shareWord'] = 'SIGN IN' } }
+  Reload $lib
+  Check 'shareWord SIGN IN with state kind none, a race an hour old: SHARE LAST RACE is still the first key' ((Reg 0 0).t -eq 'SHARE' -and (Reg 0 0).a -eq 'sharelast' -and (Reg 0 0).g -eq 'r00') ((Reg 0 0) | ConvertTo-Json -Compress)
+  ClearApis; Press 0 0 600
+  $ap = @(Apis)
+  Check 'its press is ytsignin and shares nothing' (@($ap | Where-Object { $_ -match 'c=ytsignin' }).Count -eq 1 -and @($ap | Where-Object { $_ -match 'c=raceshare' }).Count -eq 0) ($ap -join ' ')
   $e = @(Invoke-DeckJs $page 'window.__errs')
   Check 'no page errors' ($e.Count -eq 0) ($e -join ' | ')
 }

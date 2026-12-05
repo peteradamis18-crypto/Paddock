@@ -574,6 +574,11 @@ const LIVE_WHAT = {
   // W15-B: TALK (MAIN 7,0) was a key exe with a fixed picture: up to 10 s of listening gave no sign on the deck. Its state is irdash's
   // /api/voice (Talk below); a press is the exe's own call, /api/do?c=talk&a=toggle, with deckguard's 1.5 s on / off floor
   talk: { voice: true, cmd: 'talk', arg: 'toggle', gap: 1500 },
+  // W30-C part 2: TIRES and FAST REPAIR were key exes whose key never showed on or off. The state is /deck/summary's pit part
+  // ({tires, fr, fuel, onRoad}, null out of the car); a press is what the exe sent (/api/do?c=key&a=pit-tires, the deck's own route).
+  // A toggle: deckguard's 1.5 s floor for pit toggles (a press arrives 2-3 times), so a repeat cannot switch it back
+  tires: { pit: 'tires', arg: 'pit-tires', gap: 1500, key: 'pit-tires' },
+  repair: { pit: 'fr', arg: 'pit-fr', gap: 1500, key: 'pit-fr' },
 };
 
 // W15-B: what the TALK key shows, from irdash /api/voice {state: off|ready|key|listening|thinking|confirm|done|failed}:
@@ -643,6 +648,7 @@ const Live = {
   keys: new Map(),            // key context -> what (its settings say which)
   s: null, gotAt: -1e9,       // the last sound state (the summary's peek, or a fresh one after a press) and when it came
   held: {},                   // item -> { vol, mute, until }: what a press changed, shown until the real state says so
+  pit: null,                  // the summary's pit part: {tires, fr, fuel, onRoad}; null = out of the car (or no summary yet)
   pressedAt: {}, shown: {}, askedAt: -1e9,
   base(what) { return KEYART.openerSpec(DECK, 'live', what) || { label: [what.toUpperCase()], glyph: '', role: 'grey' }; },
 
@@ -658,6 +664,11 @@ const Live = {
   spec(what) {
     const w = LIVE_WHAT[what], b = Object.assign({}, this.base(what));
     if (w && w.voice) return Talk.spec(b);
+    if (w && w.pit) {
+      // out of the car: the bare dim picture with its word (a press says NOT IN THE CAR); asked for: lit green with ON; else the plain key
+      if (!this.pit) return Object.assign(b, { role: 'dead' });
+      return this.pitOn(w.pit) ? Object.assign(b, { role: 'green', note: 'ON' }) : b;
+    }
     const st = this.item(w ? w.item : '');
     if (!w || st.vol == null) return b;
     if (st.known && !st.live) return Object.assign(b, { role: 'dead', note: '' });            // rule 13: dead looks dead, not hidden
@@ -665,6 +676,13 @@ const Live = {
     if (st.mute) return Object.assign(b, { role: 'amber', count: { main: 'MUTED' } });
     if (w.toggle) return Object.assign(b, { count: { main: String(st.vol), unit: 'ON' } });   // two cues: the number and ON
     return Object.assign(b, { count: { main: String(st.vol) } });
+  },
+  // is the service asked for: what a press just changed (until irdash's pit part says the same, or 3 s), else the real flag
+  pitOn(k) {
+    const h = this.held['pit-' + k], real = !!(this.pit && this.pit[k]);
+    if (h && Date.now() < h.until && h.on !== real) return h.on;
+    if (h) delete this.held['pit-' + k];
+    return real;
   },
   paint(force) {
     if (Health.grey) return;
@@ -679,17 +697,30 @@ const Live = {
   async tick(sum) {
     if (!this.keys.size) return;
 
+    this.pit = sum.pit && typeof sum.pit === 'object' ? sum.pit : null;
     this.take(sum.sound);
     if ([...this.keys.values()].includes('talk')) Talk.tick();
     // an old state (nobody pressed a sound key for a while) cannot say whether the game is running: ask irdeck once a minute at most
     if (this.s && (this.s.age || 0) > 60 && performance.now() - this.askedAt > 60000) { this.askedAt = performance.now(); this.fetch(false); }
   },
   async fetch(peek) { try { this.take(await (await fetchT(API + '/sound' + (peek ? '?peek=1' : ''))).json()); } catch (e) { } },
+  // TIRES / FAST REPAIR: out of the car nothing is sent; else the key flips at once (rule 9), the summary is asked now, and a refusal (409)
+  // or a dead irdash puts the last real state back (W24-A) with the reason on the top screen
+  async pressPit(what, w) {
+    const say = t => sendCmd('/api/keymsg?key=' + encodeURIComponent(w.key) + '&text=' + encodeURIComponent(t) + '&kind=no').catch(() => { });
+    if (!this.pit) { say('NOT IN THE CAR'); return; }
+    this.held['pit-' + w.pit] = { on: !this.pitOn(w.pit), until: Date.now() + 3000 }; this.paint(false);
+    let r = null;
+    try { r = await sendCmd('/api/do?c=key&a=' + encodeURIComponent(w.arg)); } catch (e) { log('live ' + what + ': irdash not reachable'); }
+    if (!r || !r.ok) { delete this.held['pit-' + w.pit]; this.paint(false); say(r ? 'NOT NOW' : 'NO ANSWER'); return; }
+    askNow = true;                                                                  // the real flag from the next summary, not in 5 s
+  },
   async press(ctx) {
     const what = this.keys.get(ctx), w = LIVE_WHAT[what]; if (!w) return;
     // a press can arrive 2-3 times: a volume step keeps a 0.12 s bounce floor, the spotter's on / off 1.5 s (src\deckguard.cs)
     const now = performance.now(); if (now - (this.pressedAt[what] || -1e9) < w.gap) return; this.pressedAt[what] = now;
     if (w.voice) return Talk.press();
+    if (w.pit) return this.pressPit(what, w);
 
     let st = this.item(w.item);
     if (st.known && !st.live) {
@@ -1860,7 +1891,7 @@ const Races = new class extends Screen {
   lastRace() {
     const x = this.list().filter(isRace)[0]; if (!x) return null;
     const end = (x.startMs || 0) + (x.sec != null ? x.sec : (x.min || 0) * 60) * 1000, k = raceState(x).k;
-    return Date.now() - end < LAST_RACE_MS && Date.now() >= end - 60000 && (k === 'none' || k === 'failed') && !raceTalking(x) ? x : null;
+    return Date.now() - end < LAST_RACE_MS && Date.now() >= end - 60000 && (k === 'none' || k === 'failed' || k === 'signin') && !raceTalking(x) ? x : null;   // signed out (the SIGN IN word): the key stays, and its press signs in
   }
 
   busy() {
@@ -1918,6 +1949,7 @@ const Races = new class extends Screen {
     // SHARE LAST RACE: the page's SHARE for that one race (raceshare a=<id>); it says WAITING at once, the next list has the real state
     if (a === 'sharelast') {
       const x = this.list().find(y => y.id === r.arg); if (!x) return;
+      if (raceState(x).k === 'signin') { this.say('SIGN IN · MIDDLE SCREEN', 'go'); this.relayout(); await this.cmd('ytsignin'); await this.after(); return; }   // signed out: the key signs in
       const ans = await this.doCmd('raceshare', x.id);
       if (ans.ok && !(ans.j && ans.j.signin)) { x.state = { kind: 'queued', pct: 0 }; x.shareWord = 'PREPARING'; }
       this.say(this.words(ans, ans.ok ? 'SHARING STARTED' : 'NOT SHARED'), ans.ok ? 'go' : 'amber');

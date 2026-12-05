@@ -32,7 +32,7 @@ $fx = @{ '/guest' = @{}; '/overlays' = @{}; '/replay' = @{ ready = $false }; '/d
 $html = Join-Path $env:TEMP 'deck-polish-test-harness.html'
 $url = Build-DeckHarness (Join-Path $root 'deck-intro\plugin.html') $html
 # the live keys on the pretend main page (VOL -, VOL +, SPOTTER, TALK, as on MAIN); nothing reaches the real irdash
-$h = [IO.File]::ReadAllText($html).Replace("TILE.RigConfirm = 'confirm';", "TILE.RigConfirm = 'confirm'; OPEN.push(['k-voldown', 'com.peter.rigintro.live', 0, 0, { what: 'vol-down' }], ['k-volup', 'com.peter.rigintro.live', 1, 0, { what: 'vol-up' }], ['k-spotter', 'com.peter.rigintro.live', 2, 0, { what: 'spotter' }], ['k-talk', 'com.peter.rigintro.live', 7, 0, { what: 'talk' }], ['k-official', 'com.peter.rigintro.official', 3, 1]);").Replace("return realFetch(url, opt);", "return Promise.resolve(new Response('{}', { headers: { 'Content-Type': 'application/json' } }));")
+$h = [IO.File]::ReadAllText($html).Replace("TILE.RigConfirm = 'confirm';", "TILE.RigConfirm = 'confirm'; OPEN.push(['k-voldown', 'com.peter.rigintro.live', 0, 0, { what: 'vol-down' }], ['k-volup', 'com.peter.rigintro.live', 1, 0, { what: 'vol-up' }], ['k-spotter', 'com.peter.rigintro.live', 2, 0, { what: 'spotter' }], ['k-talk', 'com.peter.rigintro.live', 7, 0, { what: 'talk' }], ['k-tires', 'com.peter.rigintro.live', 1, 2, { what: 'tires' }], ['k-repair', 'com.peter.rigintro.live', 2, 2, { what: 'repair' }], ['k-official', 'com.peter.rigintro.official', 3, 1]);").Replace("return realFetch(url, opt);", "return Promise.resolve(new Response('{}', { headers: { 'Content-Type': 'application/json' } }));")
 Check 'the pretend deck has the four live keys and cannot reach the real irdash' ($h.Contains("'k-volup', 'com.peter.rigintro.live'") -and -not $h.Contains('return realFetch(url, opt);'))
 [IO.File]::WriteAllText($html, $h, (New-Object Text.UTF8Encoding($false)))
 $fmtFile = 'file:///' + ((Join-Path $root 'dash\www\app\lib\format.js') -replace '\\', '/')
@@ -167,7 +167,7 @@ try {
   ''; '7. the live keys VOL -, VOL +, SPOTTER'
   $null = Invoke-DeckJs $page "(async () => { Live.take(JSON.parse(JSON.stringify(__fx.sound))); Live.held = {}; Live.shown = {}; Live.paint(true); return 1; })()"
   $sp = Invoke-DeckJs $page "(() => ({ dn: Live.spec('vol-down'), up: Live.spec('vol-up'), sp: Live.spec('spotter'), keys: [...Live.keys.values()] }))()"
-  Check "the four keys are known to the add-on ($($sp.keys -join ', '))" ((($sp.keys | Sort-Object) -join ',') -eq 'spotter,talk,vol-down,vol-up')
+  Check "the six live keys are known (W30-C part 2: TIRES and FAST REPAIR) to the add-on ($($sp.keys -join ', '))" ((($sp.keys | Sort-Object) -join ',') -eq 'repair,spotter,talk,tires,vol-down,vol-up')
   Check "VOL - and VOL + show the game's level ($($sp.dn.count.main) / $($sp.up.count.main)), their own words and glyphs from layout.json" ($sp.dn.count.main -eq '70' -and $sp.up.count.main -eq '70' -and ($sp.up.label -join ' ') -eq 'VOL +' -and $sp.up.glyph -eq 'volup' -and $sp.dn.role -eq 'grey')
   Check "SPOTTER shows its level while on ($($sp.sp.count.main) $($sp.sp.count.unit), $($sp.sp.role))" ($sp.sp.count.main -eq '90' -and $sp.sp.count.unit -eq 'ON' -and $sp.sp.role -eq 'grey')
   Check 'each key got its own picture' ((Invoke-DeckJs $page "!!(__sd.images['k-voldown'] && __sd.images['k-volup'] && __sd.images['k-spotter'])") -eq $true)
@@ -288,6 +288,42 @@ try {
   Check "OVERLAYS and FRIENDS drop their shown press after a 409 (held $($hdo.ov409), local $($hdo.fr409))" ($hdo.ov409 -eq 0 -and $hdo.fr409 -eq 0)
   $pl2 = [IO.File]::ReadAllText((Join-Path $root 'deck-intro\plugin.html'))
   Check 'the RACES words are labels: TALK / SHARED, SHARE / TALK, MIC MUTED, FILMED (no COMMENT., SHARE COMMENTARY, MUTED?, EVERY DRIVE IS FILMED)' ($pl2 -match "'TALK', 'SHARED'" -and $pl2 -match "'SHARE', 'TALK', 'sharetalk'" -and $pl2 -match "'MIC MUTED'" -and $pl2 -match "'FILMED'" -and $pl2 -notmatch "'COMMENT\.'|'COMMENTARY'|MUTED\?|EVERY DRIVE IS FILMED")
+
+  # W30-C part 2: TIRES and FAST REPAIR are live keys with a lit state from /deck/summary's pit part
+  Assert-RigFree -Where '9c. W30-C pit keys'
+  ''; '9c. W30-C part 2: TIRES and FAST REPAIR (dim out of the car, plain when not asked for, lit green ON when asked for)'
+  $pf = Invoke-DeckJs $page "(() => { const o = {}; const f = (p, w) => { Live.pit = p; Live.held = {}; const s = Live.spec(w); return s.role + '|' + (s.note || '') + '|' + s.label.join(' '); };
+    o.out = [f(null, 'tires'), f(null, 'repair')]; o.off = [f({ tires: false, fr: false, fuel: false, onRoad: false }, 'tires'), f({ tires: false, fr: false, fuel: false, onRoad: false }, 'repair')];
+    o.on = [f({ tires: true, fr: false, fuel: false, onRoad: false }, 'tires'), f({ tires: true, fr: false, fuel: false, onRoad: false }, 'repair')]; o.fr = [f({ tires: false, fr: true, fuel: false, onRoad: true }, 'tires'), f({ tires: false, fr: true, fuel: false, onRoad: true }, 'repair')];
+    return o; })()"
+  Check "out of the car: both keys are the bare dim picture with their word ($($pf.out -join ', '))" ($pf.out[0] -eq 'dead||TIRES' -and $pf.out[1] -eq 'dead||FAST REPAIR')
+  Check "not asked for: the plain keys, no ON ($($pf.off -join ', '))" ($pf.off[0] -eq 'white||TIRES' -and $pf.off[1] -eq 'white||FAST REPAIR')
+  Check "asked for: lit green with ON, each key on its own flag ($($pf.on -join ', ') / $($pf.fr -join ', '); on the pit road the state stays)" ($pf.on[0] -eq 'green|ON|TIRES' -and $pf.on[1] -eq 'white||FAST REPAIR' -and $pf.fr[0] -eq 'white||TIRES' -and $pf.fr[1] -eq 'green|ON|FAST REPAIR')
+  # the press: the same call as the key exe, flips at once, asks the summary now, the real state takes over; a doubled press is one
+  $pp = Invoke-DeckJs $page "(async () => { await __sd.sleep(1600); const o = {}; const pit = (t, r, n) => ({ tires: t, fr: r, fuel: false, onRoad: !!n });
+    __sd.fx['/pit'] = pit(false, false); Live.pit = pit(false, false); Live.held = {}; Live.paint(true); window.__apis.length = 0; const t0 = __sd.fetchLog.length;
+    __sd.pressOpener('tires'); await __sd.sleep(40); o.early = Live.spec('tires').role; __sd.pressOpener('tires'); await __sd.sleep(30);
+    __sd.fx['/pit'] = pit(true, false); await __sd.sleep(900);
+    o.apis = window.__apis.filter(p => /c=key/.test(p)); o.hdr = __sd.fetchLog.slice(t0).filter(f => /c=key/.test(f.u)).map(f => (f.h && f.h['X-Paddock']) || '');
+    o.sums = __sd.fetchLog.slice(t0).filter(f => /^[/]deck[/]summary/.test(f.u)).length; o.real = Live.pit && Live.pit.tires; o.after = Live.spec('tires').role; o.held = Object.keys(Live.held).length;
+    return o; })()"
+  Check "TIRES pressed (doubled 30 ms later): lit at once ($($pp.early)), one /api/do?c=key&a=pit-tires with X-Paddock ($(@($pp.apis) -join ', ')), the summary asked now ($($pp.sums)), the real flag takes over ($($pp.after))" ($pp.early -eq 'green' -and @($pp.apis).Count -eq 1 -and @($pp.apis)[0] -eq '/api/do?c=key&a=pit-tires' -and @($pp.hdr) -contains '1' -and $pp.sums -ge 1 -and $pp.real -eq $true -and $pp.after -eq 'green')
+  # a 409 or a dead irdash puts the last real state back and the top screen says why
+  $p4 = Invoke-DeckJs $page "(async () => { await __sd.sleep(1600); const o = {}; const pit = { tires: false, fr: false, fuel: false, onRoad: false };
+    __sd.fx['/pit'] = pit; Live.pit = pit; Live.held = {}; Live.paint(true); __sd.cfg.apiMs = 300; __sd.apiStatus = p => /c=key/.test(p) ? 409 : 200; window.__apis.length = 0;
+    __sd.pressOpener('repair'); await __sd.sleep(100); o.early = Live.spec('repair').role; await __sd.sleep(900); o.back = Live.spec('repair').role; o.msg = window.__apis.filter(p => /keymsg/.test(p));
+    __sd.apiStatus = null; await __sd.sleep(1600); window.__apis.length = 0;
+    const of = window.fetch; window.fetch = (u, p) => /localhost:8199\/api\//.test(String(u)) ? Promise.reject(new TypeError('Failed to fetch')) : of(u, p); __sd.pressOpener('repair'); await __sd.sleep(400); window.fetch = of; o.dead = Live.spec('repair').role;
+    __sd.cfg.apiMs = 15; return o; })()"
+  Check "FAST REPAIR refused (409): lit at once ($($p4.early)), the last real state back ($($p4.back)), and the top screen says NOT NOW ($(@($p4.msg) -join ', ')); a dead irdash puts it back too ($($p4.dead))" ($p4.early -eq 'green' -and $p4.back -eq 'white' -and @($p4.msg).Count -eq 1 -and @($p4.msg)[0] -match 'key=pit-fr&text=NOT%20NOW&kind=no' -and $p4.dead -eq 'white')
+  # out of the car: nothing is sent, the top screen says NOT IN THE CAR
+  $p5 = Invoke-DeckJs $page "(async () => { await __sd.sleep(1600); __sd.fx['/pit'] = null; Live.pit = null; Live.held = {}; window.__apis.length = 0; __sd.pressOpener('tires'); await __sd.sleep(250); return { apis: window.__apis.slice(), role: Live.spec('tires').role }; })()"
+  Check "out of the car: no pit command goes out and the top screen says NOT IN THE CAR ($(@($p5.apis) -join ', '))" (@($p5.apis | Where-Object { $_ -match 'c=key' }).Count -eq 0 -and @($p5.apis | Where-Object { $_ -match '^/api/keymsg\?key=pit-tires&text=NOT%20IN%20THE%20CAR&kind=no$' }).Count -eq 1 -and $p5.role -eq 'dead')
+  $null = Invoke-DeckJs $page "(async () => { const pits = [null, { tires: false, fr: false, fuel: false, onRoad: false }, { tires: true, fr: true, fuel: false, onRoad: false }]; const cv = document.createElement('canvas'); cv.width = 6 * 150; cv.height = 150; const g = cv.getContext('2d'); g.fillStyle = '#333'; g.fillRect(0, 0, cv.width, cv.height); let i = 0;
+    for (const p of pits) { Live.pit = p; Live.held = {}; Live.shown = {}; Live.paint(true); await __sd.sleep(60); for (const k of ['k-tires', 'k-repair']) { await new Promise(res => { const im = new Image(); im.onload = () => { g.drawImage(im, i * 150 + 6, 6, 138, 138); res(); }; im.src = __sd.images[k]; }); i++; } }
+    window.__pitPng = cv.toDataURL('image/png'); Live.pit = null; return 1; })()"
+  Save-DataUrlPng (Invoke-DeckJs $page 'window.__pitPng') (Join-Path $shots 'w30c-pit-keys.png')
+  Check 'picture w30c-pit-keys.png saved (TIRES and FAST REPAIR: out of the car dim, not asked for, both lit green ON)' (Test-Path (Join-Path $shots 'w30c-pit-keys.png'))
 
   # W17-A (findings-pass-15 section 1): the deck's other screens speak one vocabulary
   Assert-RigFree -Where '10. W17-A words'
