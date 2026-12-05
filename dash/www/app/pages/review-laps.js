@@ -406,7 +406,7 @@ const P = {
     const rv = P.rv, root = P.$('.rl');
     root.classList.toggle('stale', !!P.err && !!rv);
     // labels, never sentences (W2, audit item 12); the shell's banner says what to press
-    if (P.err && !rv) return P.msg('PADDOCK NOT RUNNING');
+    if (P.err && !rv) return P.msg('PADDOCK OFFLINE');
     if (P.err) return;                                // offline with a review on screen: it stays, greyed
     if (!rv || rv.state === 'working') return P.msg('READING LAPS');
     if (!P.laps().length) return P.msg('NO FULL LAP', 'TRACES AFTER 1 LAP');

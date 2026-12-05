@@ -21,7 +21,7 @@ const CLIP_SECONDS = 10;                    // WATCH plays this much of the corn
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const num = x => typeof x === 'number' && isFinite(x);
 const MINUS = '−';
-const memo = {};                            // the last ready answer per drive: shown greyed while Paddock is not running
+const memo = {};                            // the last ready answer per drive: shown greyed while Paddock is offline
 
 // ---------------------------------------------------------------- pure helpers (the test imports them)
 // One corner-name form on the map, the list and the bar: "T5" -> "Turn 5", "T9a" -> "Turn 9a"; a name from the corner list follows
@@ -361,7 +361,7 @@ const R = {
     document.body.classList.remove('page-bar');
     box.classList.toggle('stale', R.stale && !!j);
     // nothing seen before: Paddock off (the shell's banner says so) or Paddock on but the answer failed (asked again on the list's change)
-    if (!j) { box.innerHTML = !R.stale ? '' : R.line(R.ctx.data.online === false ? 'PADDOCK NOT RUNNING' : 'REVIEW NOT READ'); return; }
+    if (!j) { box.innerHTML = !R.stale ? '' : R.line(R.ctx.data.online === false ? 'PADDOCK OFFLINE' : 'REVIEW NOT READ'); return; }
     if (j.state === 'working') { box.innerHTML = R.line('READING LAPS'); return; }
     if (j.state !== 'ready' || !j.session) { box.innerHTML = R.line('DRIVE NOT READ'); return; }
     const s = j.session, race = j.race || null, F = R.ctx.Fmt;

@@ -40,9 +40,9 @@ const PhoneApp = {
   GROUP_ORDER: ['car', 'ses', 'pit', 'talk', 'vol', 'pc'],
   // the REPLAY deck screen (replay.cs), six keys a row of two lines; dim while he drives, as the deck does
   REPLAY: [
-    ['Play', [['rpplay', 'Play / pause'], ['rpback10', '−10 s'], ['rprew', 'Rewind'], ['rpfast', 'Forward'], ['rpslow', 'Slow motion'], ['rplive', 'Live']]],
-    ['Jump', [['rplapprev', 'Lap ‹'], ['rplapnext', 'Lap ›'], ['rpincprev', 'Incident ‹'], ['rpincnext', 'Incident ›'], ['rpmyinc', 'My last incident'], ['rpphoto', 'Photo']]],
-    ['Camera', [['rpmycar', 'My car'], ['rpahead', 'Car ahead'], ['rpbehind', 'Car behind'], ['rpleader', 'Leader'], ['rpcamnext', 'Next camera'], ['rphideui', 'Hide menus']]]
+    ['Play', [['rpplay', 'Play / pause'], ['rpback10', 'Back 10 s'], ['rprew', 'Rewind'], ['rpfast', 'Fast'], ['rpslow', 'Slow mo'], ['rplive', 'Live']]],
+    ['Jump', [['rplapprev', '◀ Lap'], ['rplapnext', 'Lap ▶'], ['rpincprev', 'Incident ‹'], ['rpincnext', 'Incident ›'], ['rpmyinc', 'My last incident'], ['rpphoto', 'Photo']]],
+    ['Camera', [['rpmycar', 'My car'], ['rpahead', 'Car ahead'], ['rpbehind', 'Car behind'], ['rpleader', 'Leader'], ['rpcamnext', 'Next camera'], ['rphideui', 'Hide UI']]]
   ],
   PRESETS: ['race', 'practice', 'quali', 'minimal', 'friends'],
   SND_PRESETS: [['race', 'Race'], ['cruise', 'Cruise'], ['night', 'Night']],

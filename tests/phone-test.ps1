@@ -368,8 +368,8 @@ try {
     'restart-race' = '^restart$'; 'skip-session' = '^skip$'; 'quit-main' = '^quit to menu$'; 'fuel-finish' = '^fuel to finish$'; 'pit-tires' = '^tires$'; 'pit-clear' = '^clear pit$'; 'pit-fr' = '^fast repair$';
     'say-thanks' = '^thanks$'; 'lock' = '^lock$' }
   $lt = [regex]::Unescape('‹'); $gt = [regex]::Unescape('›'); $minus = [regex]::Unescape('−')
-  $cmdWords = @{ rpplay = '^play / pause$'; rpback10 = "^${minus}10 s$"; rprew = '^rewind$'; rpfast = '^forward$'; rpslow = '^slow motion$'; rplive = '^live$'; rplapprev = "^lap ${lt}$"; rplapnext = "^lap ${gt}$"; rpincprev = "^incident ${lt}$"; rpincnext = "^incident ${gt}$";
-    rpmyinc = '^my last incident$'; rpphoto = '^photo$'; rpmycar = '^my car$'; rpahead = '^car ahead$'; rpbehind = '^car behind$'; rpleader = '^leader$'; rpcamnext = '^next camera$'; rphideui = '^hide menus$';
+  $cmdWords = @{ rpplay = '^play / pause$'; rpback10 = '^back 10 s$'; rprew = '^rewind$'; rpfast = '^fast$'; rpslow = '^slow mo$'; rplive = '^live$'; rplapprev = '^◀ lap$'; rplapnext = '^lap ▶$'; rpincprev = "^incident ${lt}$"; rpincnext = "^incident ${gt}$";
+    rpmyinc = '^my last incident$'; rpphoto = '^photo$'; rpmycar = '^my car$'; rpahead = '^car ahead$'; rpbehind = '^car behind$'; rpleader = '^leader$'; rpcamnext = '^next camera$'; rphideui = '^hide ui$';
     deltaon = '^delta bar$'; deltaref = '^vs$'; sndmute = '^mute$'; mdstart = '^start$'; mdcancel = '^cancel$'; mdgetout = '^get out$'; mdtow = '^reset car$'; mddamage = '^damage$'; mdstar = '^favourite$'; mdclear = '^clear$'; mdfindlayout = '^layout$' }
   $sizes = @(
     @{ n = '375x667'; w = 375; h = 667; top = 20; bottom = 0; left = 0; right = 0; end = $true },        # iPhone SE: status bar only, no home indicator

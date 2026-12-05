@@ -262,7 +262,7 @@ const Races = {
     if (sel) {
       const picked = [...this.ticks].map(id => this.find(id)).filter(Boolean);
       const shareable = picked.filter(canShare).length;
-      $('barCount').textContent = n ? n + ' picked' : 'Pick races';
+      $('barCount').textContent = n ? n + ' picked' : '0 picked';
       $('selShared').hidden = !this.shown().some(isShared);
       const nl = this.noLaps(); $('selNoLaps').hidden = nl.length === 0;
       if (nl.length) $('selNoLaps').textContent = 'No laps ' + nl.length + DOT + sizeLabel(nl.reduce((a, r) => a + (r.mb || 0), 0));
@@ -273,7 +273,7 @@ const Races = {
     if (st && st.lowSpace) {
       const fu = st.freeUp || { count: 0, gb: 0 };
       d.innerHTML = '<span class="full">Disk full</span><span class="left">' + (st.freeGb | 0) + ' GB left</span>' +
-        (fu.count > 0 ? '<button type="button" class="btn gold" data-act="free">Free ' + Math.max(1, Math.round(fu.gb)) + ' GB</button>' : '<span class="left">Share races first</span>');
+        (fu.count > 0 ? '<button type="button" class="btn gold" data-act="free">Free ' + Math.max(1, Math.round(fu.gb)) + ' GB</button>' : '<span class="left">None to free</span>');
       d.hidden = false;
     } else { d.hidden = true; d.innerHTML = ''; }
   },
@@ -288,7 +288,7 @@ const Races = {
     g.innerHTML = show.map(r => cardHtml(r, this.ticks.has(r.id), this.selecting)).join('');
   },
 
-  // offline is the shell's banner ("Paddock is not running"); a list that would not load while irdash answers is this page's one
+  // offline is the shell's banner ("Paddock offline"); a list that would not load while irdash answers is this page's one
   // line (ctx.banner). Here only the sign-in that sharing needs (once a race is ticked or opened).
   drawBanner() {
     const b = $('rcBanner'), yt = this.youtube();

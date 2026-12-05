@@ -235,7 +235,7 @@ window.__run = async () => {
   ok('1. working: when irdash says the review list changed, it asks again and the laps show', window.__req[0] === '/api/review?id=last' && qa('.lap-btn[data-lap]').length === 8 && !vis(q('.rl-msg')), window.__req.join(' | '));
 
   await use('two', {}, true);
-  ok('1. offline: one label (the shell banner says what to press); no chips', msgText() === 'PADDOCK NOT RUNNING' && qa('.lap-btn').length === 0, msgText());
+  ok('1. offline: one label (the shell banner says what to press); no chips', msgText() === 'PADDOCK OFFLINE' && qa('.lap-btn').length === 0, msgText());
   sm = small(); ok('1. offline: no text under 24 px', sm.length === 0, sm.join('; '));
   window.__offline = false; window.__req.length = 0; window.__emit('online', true); await sleep(400);
   ok('1. offline: back online it loads by itself', qa('.lap-btn[data-lap]').length === 8 && window.__req.length === 3, window.__req.join(' | '));
