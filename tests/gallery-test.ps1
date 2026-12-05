@@ -235,7 +235,11 @@ $standExe = Join-Path $env:TEMP 'irdash-test-gal.exe'; $standProc = $null
 $on0 = $g0.on; $mode0 = $g0.mode; $logN = (Get-Content (Join-Path $root 'dash\irdash.log') | Measure-Object).Count
 $mineDir = Join-Path $galDir 'mine'; $mineMade = @(); $mineDirMade = $false
 $irdash = Get-Process irdash | Select-Object -First 1
-function Cpu($seconds) {   # % of one core used by irdash over the next N seconds
+function Cpu($seconds, [switch]$Steady) {   # % of one core used by irdash over the next N seconds
+  # -Steady (lead 2026-12-04, STATUS 19:55): irdash has small periodic jobs (the ac look is 1.2 s of CPU every 2 min, the recorder's and the
+  # phone's timers); one 10 s window catches them or not, and the steady-state checks swung 2.6 to 5.3 % between three runs. For a steady
+  # state take four 3 s slices and return the median (N is ignored); the crossfade keeps the plain window, it is a burst by design.
+  if ($Steady) { $rates = @(); for ($k = 0; $k -lt 4; $k++) { $rates += (Cpu 3) }; $s = @($rates | Sort-Object); return [math]::Round(($s[1] + $s[2]) / 2, 2) }
   $p = Get-Process -Id $irdash.Id; $t0 = $p.TotalProcessorTime; $w0 = Get-Date
   Start-Sleep -Seconds $seconds
   $p = Get-Process -Id $irdash.Id; $t1 = $p.TotalProcessorTime
@@ -445,7 +449,7 @@ try {
   $dd = [GalT]::Dist([GalT]::Sig($bl), [GalT]::Sig($srcL)); $bl.Dispose(); $srcL.Dispose()
   Check "the left screen no longer shows the last gallery picture (colour difference $([math]::Round($dd, 1)))" ($dd -gt 4)
   Start-Sleep -Seconds 3
-  $cpuHidden = Cpu 10
+  $cpuHidden = Cpu 12 -Steady
   $memHidden = MemMb
   "        irdash CPU with the gallery hidden: $cpuHidden % of one core, memory $memHidden MB (was $memShown MB with the pictures up)"
   Check "the pictures' memory was given back (private memory $memShown MB showing, $memHidden MB hidden)" ($memHidden -le $memShown)
@@ -456,12 +460,12 @@ try {
 
   Section '8. CPU and memory with the real timing (a change every 120 s, 5 s fade) against the gallery switched off'
   [void](Api 'galoff'); Start-Sleep -Seconds 2
-  $cpuOff = Cpu 12; $memOff = MemMb
+  $cpuOff = Cpu 12 -Steady; $memOff = MemMb
   [void](Api 'galtiming' ''); [void](Api 'galon'); $null = WaitFor { (J '/gallery').shown } 8
   $jt = J '/gallery'
   Check "the ini timing is back (every $($jt.secs) s, $($jt.fade) s fade)" ($jt.secs -ge 30 -and $jt.secs -le 600)
   $null = WaitFor { (J '/gallery').phase -eq 0 } 20; Start-Sleep -Seconds 2
-  $cpuIdle = Cpu 10; $memShow = MemMb
+  $cpuIdle = Cpu 12 -Steady; $memShow = MemMb
   [void](Api 'galnext'); Start-Sleep -Milliseconds 800
   $cpuFade = Cpu 10                                  # inside the 5 s crossfade and the captions fading
   "        irdash CPU: gallery off $cpuOff %, hidden by the sim $cpuHidden %, showing and still $cpuIdle %, crossfading $cpuFade % of one core; memory off $memOff MB, showing $memShow MB"
