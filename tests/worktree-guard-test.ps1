@@ -124,7 +124,7 @@ Assert-RigFree -Where '5. W55: Get-RigBusy around his official race (PADDOCK_PRE
 $prevTest = $env:PADDOCK_TEST
 try {
   $env:PADDOCK_TEST = '1'
-  $want = @{ '30' = 'an official race is 30 min away'; '59.5' = 'an official race is 60 min away'; '90' = $null; '61' = $null; '-20' = 'an official race ended 20 min ago'; '-44' = 'an official race ended 44 min ago'; '-50' = $null; '-46' = $null }
+  $want = @{ '30' = 'an official race is 30 min away'; '59.5' = 'an official race is 60 min away'; '90' = $null; '61' = $null; '-20' = 'an official race started 20 min ago'; '-44' = 'an official race started 44 min ago'; '-50' = $null; '-46' = $null }
   foreach ($k in '30', '59.5', '90', '61', '-20', '-44', '-50', '-46') {
     $env:PADDOCK_PRETEND_RACE_IN_MIN = $k
     $b = Get-RigBusy
@@ -146,7 +146,16 @@ try {
   Check 'Get-HisRaceSec reads "hisRace":{"t":...,"inSec":-120} as -120, 1800 as 1800' ((Get-HisRaceSec '{"next":null,"hisRace":{"t":"2026-12-06T23:15:00Z","inSec":-120},"events":[]}') -eq -120 -and (Get-HisRaceSec ',"hisRace":{"t":"2026-12-06T23:15:00Z","inSec":1800}') -eq 1800)
   Check 'Get-HisRaceSec: "hisRace":null and a text without it (an older irdash) are no race' ($null -eq (Get-HisRaceSec '{"hisRace":null}') -and $null -eq (Get-HisRaceSec '{"next":{"countdownSeconds":900}}'))
   $gsrc = Get-Content (Join-Path $PSScriptRoot 'guard.ps1') -Raw
-  Check 'the guard asks GET http://127.0.0.1:8199/official with a 2 s timeout, at most every 30 s, and irdash down is not busy' ($gsrc -match "HttpWebRequest\]::Create\('http://127\.0\.0\.1:8199/official'\); \`$rq\.Method = 'GET'; \`$rq\.Timeout = 2000" -and $gsrc -match 'TotalSeconds -lt 30\) \{ \$sec = \$script:raceLook \}' -and $gsrc -match '\} catch \{ \$sec = \$null \}')
+  Check 'the guard asks GET http://127.0.0.1:8199/official with a 2 s timeout, at most every 30 s, and irdash down is not busy' ($gsrc -match "HttpWebRequest\]::Create\('http://127\.0\.0\.1:8199/official'\); \`$rq\.Method = 'GET'; \`$rq\.Timeout = 2000" -and $gsrc -match 'TotalSeconds -lt 30\) \{ \$rt = \$script:raceLook \}' -and $gsrc -match '\} catch \{ \$rt = \$null \}')
+  # W56: the clock decides (the start time t, not a snapshot's inSec), and the file irdash wrote last is the fallback
+  Check 'Get-HisRaceT reads "t" as UTC; none or null is no race' ((Get-HisRaceT '{"hisRace":{"t":"2026-12-06T23:15:00Z","inSec":99999}}') -eq [DateTime]::new(2026, 12, 6, 23, 15, 0, [DateTimeKind]::Utc) -and $null -eq (Get-HisRaceT '{"hisRace":null}') -and $null -eq (Get-HisRaceT '{"next":null}'))
+  $env:PADDOCK_TEST = '0'
+  $script:raceLookAt = [DateTime]::UtcNow; $script:raceLook = [DateTime]::UtcNow.AddMinutes(-20)
+  Check 'a race that started 20 min ago by the clock: "started 20 min ago" (no network: the 30 s cache)' ((Get-RaceSoonWhy) -eq 'an official race started 20 min ago')
+  $script:raceLook = [DateTime]::UtcNow.AddMinutes(30)
+  Check 'a race 30 min ahead by the clock: "30 min away"' ((Get-RaceSoonWhy) -eq 'an official race is 30 min away')
+  $script:raceLookAt = [DateTime]::MinValue; $script:raceLook = $null
+  Check 'when the GET fails, is slow or has no hisRace yet, data\official\schedule.json is read ("hisRace":{"t":...}); none there = not busy' ($gsrc -match "data\\official\\schedule\.json" -and $gsrc -match 'if \(\$null -eq \$rt\) \{' -and $gsrc -match 'Get-HisRaceT \(\[IO\.File\]::ReadAllText\(\$sf\)\)')
   Check 'build.ps1, addon-update.ps1 and deck-refresh.ps1 use the guard (Get-RigBusy / Assert-RigFree)' ((Get-Content (Join-Path $root 'dash\build.ps1') -Raw) -match '\$busy = Get-RigBusy' -and (Get-Content (Join-Path $root 'tools\addon-update.ps1') -Raw) -match '\$busy = Get-RigBusy' -and (Get-Content (Join-Path $root 'tools\deck-refresh.ps1') -Raw) -match 'guard\.ps1''\); Assert-RigFree')
 } finally {
   Remove-Item Env:\PADDOCK_PRETEND_RACE_IN_MIN -ErrorAction SilentlyContinue

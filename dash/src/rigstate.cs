@@ -30,7 +30,7 @@ namespace IRDash
 
         static readonly object gate = new object();
         static volatile bool connected, onTrack, pretend, sim, start, replay;
-        static DateTime connectedSince = DateTime.MinValue, drivingSince = DateTime.MinValue, simSince = DateTime.MinValue, startSince = DateTime.MinValue;
+        static DateTime connectedSince = DateTime.MinValue, drivingSince = DateTime.MinValue, simSince = DateTime.MinValue, startSince = DateTime.MinValue, lastConnectAt = DateTime.MinValue, markAt = DateTime.MinValue;   // W56: the last time a session connected; when the START mark was written
         static DateTime lastProbe = DateTime.MinValue;
         static long lastFrameTicks;      // the last connected frame: frames still arriving means the sim is there, whatever its program is called
         static Thread prober;
@@ -56,7 +56,7 @@ namespace IRDash
                 lock (gate)
                 {
                     DateTime now = Now;
-                    if (isConnected != connected) connectedSince = now;
+                    if (isConnected != connected) { connectedSince = now; if (isConnected) lastConnectAt = now; }
                     if (track != onTrack) drivingSince = now;
                     connected = isConnected; onTrack = track;
                 }
@@ -105,8 +105,10 @@ namespace IRDash
                 string mark = MarkFile;
                 if (string.IsNullOrEmpty(mark) || !File.Exists(mark)) return false;
                 string[] p = File.ReadAllText(mark).Split('\t'); long t;
-                return p.Length > 1 && p[1].Trim() != "TEST" && long.TryParse(p[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out t) &&
+                bool fresh = p.Length > 1 && p[1].Trim() != "TEST" && long.TryParse(p[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out t) &&
                        (Now - new DateTime(t, DateTimeKind.Utc)).TotalMinutes < 10;
+                if (fresh) markAt = new DateTime(long.Parse(p[0], CultureInfo.InvariantCulture), DateTimeKind.Utc);     // W56: when the press was written
+                return fresh;
             }
             catch { return false; }
         }
@@ -230,7 +232,7 @@ namespace IRDash
             }
             return null;
         }
-        public static string RaceSoonWhy { get { DateTime n, p; lock (gate) { n = raceNext; p = racePrev; } return RaceWindow(Now, n, p); } }
+        public static string RaceSoonWhy { get { DateTime n, p, now = Now; lock (gate) { n = raceNext; p = racePrev; } if (n != DateTime.MinValue && n <= now) { if (n > p) p = n; n = DateTime.MinValue; } return RaceWindow(now, n, p); } }   // W56: a start at or before now is the previous race: RefreshRace does not run in a session
         public static bool RaceSoon { get { return RaceSoonWhy != null; } }
         // what holds the jobs and the Doctor's automatic fixes (a session holds them on its own)
         public static string HoldWhy
@@ -249,7 +251,8 @@ namespace IRDash
             get
             {
                 if (SimLoading) return "the sim is loading";
-                if (StartPressed) return "a START key was pressed";
+                // W56: the mark ends when a session has connected since the press (a 5-minute Test Drive's REVIEW runs seconds after it ends)
+                if (StartPressed && !(lastConnectAt != DateTime.MinValue && lastConnectAt > markAt)) return "a START key was pressed";
                 return null;
             }
         }
