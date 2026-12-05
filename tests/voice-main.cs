@@ -342,6 +342,21 @@ namespace IRDash
                 Ok("W15-C not signed in, watch still plans: the window, then racewatch <id>", WaitState("confirm", 8000) && Sv(Msg(), "text") == "WATCH · LAST RACE" && WaitState("done", 4000) && WaitDid(1, 2000) && Did()[0] == "c=racewatch&a=" + RaceId, string.Join(" ", Did().ToArray()));
                 libNow = libLast;
 
+                // W16-D: the route refuses the press after the window (the pretend backend answers 409): the words say what did not happen
+                Gap(); Ini(oaUrl + "voice_key=sk-test-SECRET123\r\nvoice_press_status=409\r\n");
+                string[][] refused = { new[] { "share", "NOT SHARED", "c=raceshare&a=" + RaceId }, new[] { "highlights", "NOT SHARED", "c=raceshare&a=" + RaceId + ":h" }, new[] { "watch", "NOT PLAYED", "c=racewatch&a=" + RaceId } };
+                foreach (string[] rf in refused)
+                {
+                    Gap(); Clear(); Answer(OpenAiEnvelope(Ans(rf[0])), 0, 200); Press("toggle");
+                    bool rw = WaitState("confirm", 8000) && WaitState("done", 4000) && WaitDid(1, 2000); Thread.Sleep(300); km = Msg();
+                    Ok("W16-D " + rf[0] + " refused after the window: " + rf[1] + " (red), one press only", rw && Sv(km, "text") == rf[1] && Sv(km, "kind") == "no" && Did()[0] == rf[2], Sv(km, "text") + " / " + string.Join(" ", Did().ToArray()));
+                }
+                Gap(); Clear(); Answer(OpenAiEnvelope(drive), 0, 200); Press("toggle");
+                bool dw = WaitState("confirm", 8000) && WaitState("done", 4000) && WaitDid(1, 2000); Thread.Sleep(300); km = Msg();
+                Ok("W16-D a drive whose press is refused: NOT STARTED (red), the rest of its presses are not sent", dw && Sv(km, "text") == "NOT STARTED" && Sv(km, "kind") == "no" && Did().Count == 1 && Did()[0].StartsWith("c=mdpick"), Sv(km, "text") + " / " + string.Join(" ", Did().ToArray()));
+                Ok("W16-D the words for each intent", VoiceCore.PressFailWords("share") == "NOT SHARED" && VoiceCore.PressFailWords("highlights") == "NOT SHARED" && VoiceCore.PressFailWords("watch") == "NOT PLAYED" && VoiceCore.PressFailWords("drive") == "NOT STARTED", "");
+                Gap(); Ini(oaUrl + "voice_key=sk-test-SECRET123\r\n"); Clear();
+
                 // silence or noise by level: nothing is sent
                 Gap(); Clear(); int sent = Requests(); Ini(oaUrl + "voice_key=sk-test-SECRET123\r\n", "silent.wav");
                 Press("toggle");
@@ -419,6 +434,7 @@ namespace IRDash
                     log.Contains("voice: share refused: a session is on") && log.Contains("voice: highlights refused: a session is on") && log.Contains("voice: watch refused: a session is on"), "");
                 Ok("W15-C log: heard -> share <id>, would do c=raceshare, and the sign-in refusal", log.Contains("\"share my last race\" -> share " + RaceId) && log.Contains("voice: would do c=raceshare&a=" + RaceId + ":h") && log.Contains("voice: would do c=racewatch&a=" + RaceId) &&
                     log.Contains("voice: share refused: YouTube is not signed in") && log.Contains("voice: highlights refused: YouTube is not signed in"), "");
+                Ok("W16-D log: a refused press names the answer code (voice: c=raceshare&a=<id> refused (409)), and a drive's first refusal ends it", log.Contains("voice: c=raceshare&a=" + RaceId + " refused (409)") && log.Contains("voice: c=raceshare&a=" + RaceId + ":h refused (409)") && log.Contains("voice: c=racewatch&a=" + RaceId + " refused (409)") && log.Contains("voice: c=mdpick&a=") && System.Text.RegularExpressions.Regex.IsMatch(log, "voice: c=mdpick&a=\\S+ refused \\(409\\)"), "");
                 Ok("test mode: every press only logged (voice: would do c=mdstart)", log.Contains("voice: would do c=mdstart") && log.Contains("voice: would do nav=rig"), "");
                 Ok("the key never appears in the log", log.IndexOf("SECRET123", StringComparison.Ordinal) < 0 && log.IndexOf("SECRET456", StringComparison.Ordinal) < 0 && log.IndexOf("sk-test", StringComparison.Ordinal) < 0, "");
                 Ok("the key never appears in an answer", Voice.Json().IndexOf("SECRET", StringComparison.Ordinal) < 0 && Get("/api/voice")[1].IndexOf("SECRET", StringComparison.Ordinal) < 0, "");

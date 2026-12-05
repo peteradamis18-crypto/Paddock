@@ -25,6 +25,7 @@ namespace IRDash
             Log.FilePath = Path.Combine(tmp, "jobs-unit.log");
             Jobs.SessionOn = delegate { return on; };
             Jobs.GraceMs = 1500;           // the real one is 20 s
+            Jobs.StartWindowS = 2;         // W16-D: the real one is 60 s; "free one" below ran inside it
             Jobs.Start();
 
             Console.WriteLine("1. a job queued while free runs at once");
