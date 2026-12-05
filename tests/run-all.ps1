@@ -4,10 +4,12 @@
 # Waits (up to -WaitMinutes, default 90) while the sim runs, a START was pressed in the last 10 minutes, or another test
 # or deploy holds dash\deploy.lock. Tests that need Peter away (gallery live part) run only when he has had no input
 # for 10 minutes. friends-live's real Test Drive is in that script and only runs when he is away.
-# Left out on purpose: tests that start the real sim (mydrive-test live parts,
-# replay-test -Live): run those by hand with Peter away.
+#   powershell -ExecutionPolicy Bypass -File tests\run-all.ps1 -List     (prints the plan and the live list, runs nothing)
+# Left out on purpose (the $live table below, each with its reason): tests that start the real sim, click the iRacing app,
+# run the key exes or irdeck-cli, or hold the test hook; run those by hand with Peter away. The self-test checks that
+# every tests\*-test.ps1 is registered or in $live.
 # Output of each test: tests\last\<name>.txt. Summary: tests\run-all.last.txt (one line per test, FAIL lines listed).
-param([string[]]$Only, [int]$WaitMinutes = 90, [switch]$SelfTest)
+param([string[]]$Only, [int]$WaitMinutes = 90, [switch]$SelfTest, [switch]$List)
 $ErrorActionPreference = 'Continue'
 $root = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'guard.ps1')
@@ -27,30 +29,59 @@ function Get-TestTally($text, $rc) {
   if ([int]$rc -ne 0 -and $failN -lt 1) { $failN = 1; $bumped = $true }
   return @{ ok = $okN; fail = $failN; line = $line; have = $have; bumped = $bumped }
 }
-if ($SelfTest) {
-  $bad = 0
-  function Expect($name, $text, $rc, $ok, $fail) {
-    $t = Get-TestTally $text $rc
-    if ($t.ok -ne $ok -or $t.fail -ne $fail) { Write-Host "  FAIL  $name (got $($t.ok) passed, $($t.fail) failed)"; $script:bad++ }
-    else { Write-Host "  ok    $name" }
-  }
-  Expect 'a non-zero exit with 0 failed counts as a failure' @('31 passed, 0 failed') 1 31 1
-  Expect 'FAIL text is not the count' @('  FAIL  swallowed', '4 passed, 0 failed') 0 4 0
-  Expect 'the script''s own failure count is kept' @('5 passed, 2 failed') 1 5 2
-  Expect 'the ok, failed form is kept' @('3 ok, 1 failed') 0 3 1
-  Expect 'the ok, FAIL form is kept (corners-test)' @('75 ok, 0 FAIL') 0 75 0
-  Expect 'a FAIL line alone is still not a count' @('  FAIL  12 ok, x') 1 0 1
-  if ($bad -gt 0) { exit 1 }
-  Write-Host 'selftest ok'
-  exit 0
-}
-
-New-Item -ItemType Directory -Force (Join-Path $PSScriptRoot 'last') | Out-Null
-[Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'BelowNormal'
-$mx = New-Object Threading.Mutex($false, 'Local\paddock-run-all'); if (-not $mx.WaitOne(0)) { 'run-all is already running.'; exit 0 }
-
-# name, script, extra arguments, needs Peter away (10 min without input)
+# name, script, extra arguments, needs Peter away (10 min without input). Order: the fast lints, the fast offline checks, the old suites, the page suites (headless Chrome),
+# the long ones (real .ibt copies, compiles, ffmpeg), then the two that wait for Peter to be away. Every tests\*-test.ps1 is here or in $live below (the self-test checks).
 $all = @(
+  @{ n = 'bom-lint'; f = 'bom-lint-test.ps1'; a = @(); away = $false },        # every script with non-ASCII text carries the BOM
+  @{ n = 'names'; f = 'names-test.ps1'; a = @(); away = $false },              # one name per job, deck titles vs GLOSSARY
+  @{ n = 'design-lint'; f = 'design-lint-test.ps1'; a = @(); away = $false },  # design rules by reading files
+  @{ n = 'dead-code'; f = 'dead-code-test.ps1'; a = @(); away = $false },      # deleted files stay deleted
+  @{ n = 'guide-lint'; f = 'guide-lint-test.ps1'; a = @(); away = $false },    # every key the guide names exists
+  @{ n = 'ignore'; f = 'ignore-test.ps1'; a = @(); away = $false },            # .gitignore keeps rig-only files out
+  @{ n = 'bugsweep-static'; f = 'bugsweep-static-test.ps1'; a = @(); away = $false }, # offline: source reading, a compile of one .cs, or a throw-away copy
+  @{ n = 'log-bugs'; f = 'log-bugs-test.ps1'; a = @(); away = $false },        # offline: source reading, a compile of one .cs, or a throw-away copy
+  @{ n = 'log-quiet'; f = 'log-quiet-test.ps1'; a = @(); away = $false },      # offline: source reading, a compile of one .cs, or a throw-away copy
+  @{ n = 'log-roll'; f = 'log-roll-test.ps1'; a = @(); away = $false },        # offline: source reading, a compile of one .cs, or a throw-away copy
+  @{ n = 'crash-handler'; f = 'crash-handler-test.ps1'; a = @(); away = $false }, # offline: source reading, a compile of one .cs, or a throw-away copy
+  @{ n = 'units-source'; f = 'units-source-test.ps1'; a = @(); away = $false }, # offline: source reading, a compile of one .cs, or a throw-away copy
+  @{ n = 'timefmt'; f = 'timefmt-test.ps1'; a = @(); away = $false },          # offline: source reading, a compile of one .cs, or a throw-away copy
+  @{ n = 'fuel'; f = 'fuel-test.ps1'; a = @(); away = $false },                # offline: source reading, a compile of one .cs, or a throw-away copy
+  @{ n = 'pitloss'; f = 'pitloss-test.ps1'; a = @(); away = $false },          # offline: source reading, a compile of one .cs, or a throw-away copy
+  @{ n = 'laprules'; f = 'laprules-test.ps1'; a = @(); away = $false },        # offline: source reading, a compile of one .cs, or a throw-away copy
+  @{ n = 'placerule'; f = 'placerule-test.ps1'; a = @(); away = $false },      # offline: source reading, a compile of one .cs, or a throw-away copy
+  @{ n = 'identity'; f = 'identity-test.ps1'; a = @(); away = $false },        # offline: source reading, a compile of one .cs, or a throw-away copy
+  @{ n = 'mydrive-again'; f = 'mydrive-again-test.ps1'; a = @(); away = $false }, # offline: source reading, a compile of one .cs, or a throw-away copy
+  @{ n = 'drivepick'; f = 'drivepick-test.ps1'; a = @(); away = $false },      # offline: source reading, a compile of one .cs, or a throw-away copy
+  @{ n = 'photo-order'; f = 'photo-order-test.ps1'; a = @(); away = $false },  # offline: source reading, a compile of one .cs, or a throw-away copy
+  @{ n = 'pickname'; f = 'pickname-test.ps1'; a = @(); away = $false },        # offline: source reading, a compile of one .cs, or a throw-away copy
+  @{ n = 'jobs'; f = 'jobs-test.ps1'; a = @(); away = $false },                # offline: source reading, a compile of one .cs, or a throw-away copy
+  @{ n = 'rigstate'; f = 'rigstate-test.ps1'; a = @(); away = $false },        # offline: source reading, a compile of one .cs, or a throw-away copy
+  @{ n = 'sdkreader'; f = 'sdkreader-test.ps1'; a = @(); away = $false },      # offline: source reading, a compile of one .cs, or a throw-away copy
+  @{ n = 'state-push'; f = 'state-push-test.ps1'; a = @(); away = $false },    # offline: source reading, a compile of one .cs, or a throw-away copy
+  @{ n = 'rigpage'; f = 'rigpage-test.ps1'; a = @(); away = $false },          # offline: source reading, a compile of one .cs, or a throw-away copy
+  @{ n = 'spot'; f = 'spot-test.ps1'; a = @(); away = $false },                # offline: source reading, a compile of one .cs, or a throw-away copy
+  @{ n = 'spotter-guard'; f = 'spotter-guard-test.ps1'; a = @(); away = $false }, # offline: source reading, a compile of one .cs, or a throw-away copy
+  @{ n = 'session-guards'; f = 'session-guards-test.ps1'; a = @(); away = $false }, # offline: source reading, a compile of one .cs, or a throw-away copy
+  @{ n = 'uiwait'; f = 'uiwait-test.ps1'; a = @(); away = $false },            # offline: source reading, a compile of one .cs, or a throw-away copy
+  @{ n = 'deckwatch'; f = 'deckwatch-test.ps1'; a = @(); away = $false },      # offline: source reading, a compile of one .cs, or a throw-away copy
+  @{ n = 'deckprofile'; f = 'deckprofile-test.ps1'; a = @(); away = $false },  # offline: source reading, a compile of one .cs, or a throw-away copy
+  @{ n = 'deck-refresh'; f = 'deck-refresh-test.ps1'; a = @(); away = $false }, # offline: source reading, a compile of one .cs, or a throw-away copy
+  @{ n = 'build-irdeck'; f = 'build-irdeck-test.ps1'; a = @(); away = $false }, # offline: source reading, a compile of one .cs, or a throw-away copy
+  @{ n = 'addon-install'; f = 'addon-install-test.ps1'; a = @(); away = $false }, # offline: source reading, a compile of one .cs, or a throw-away copy
+  @{ n = 'hud-flag'; f = 'hud-flag-test.ps1'; a = @(); away = $false },        # offline: source reading, a compile of one .cs, or a throw-away copy
+  @{ n = 'df8-flags'; f = 'df8-flags-test.ps1'; a = @(); away = $false },      # offline: source reading, a compile of one .cs, or a throw-away copy
+  @{ n = 'df8-simhub-engine'; f = 'df8-simhub-engine-test.ps1'; a = @(); away = $false }, # offline: source reading, a compile of one .cs, or a throw-away copy
+  @{ n = 'quietpc'; f = 'quietpc-test.ps1'; a = @(); away = $false },          # offline: source reading, a compile of one .cs, or a throw-away copy
+  @{ n = 'nvml'; f = 'nvml-test.ps1'; a = @(); away = $false },                # offline: source reading, a compile of one .cs, or a throw-away copy
+  @{ n = 'ops-o1'; f = 'ops-o1-test.ps1'; a = @(); away = $false },            # offline: source reading, a compile of one .cs, or a throw-away copy
+  @{ n = 'youtube-guide'; f = 'youtube-guide-test.ps1'; a = @(); away = $false }, # offline: source reading, a compile of one .cs, or a throw-away copy
+  @{ n = 'cuts'; f = 'cuts-test.ps1'; a = @(); away = $false },                # offline: source reading, a compile of one .cs, or a throw-away copy
+  @{ n = 'restart-spotter'; f = 'restart-spotter-test.ps1'; a = @(); away = $false }, # offline: source reading, a compile of one .cs, or a throw-away copy
+  @{ n = 'keymsg'; f = 'keymsg-test.ps1'; a = @(); away = $false },            # offline: source reading, a compile of one .cs, or a throw-away copy
+  @{ n = 'rig-apps'; f = 'rig-apps-test.ps1'; a = @(); away = $false },        # offline: source reading, a compile of one .cs, or a throw-away copy
+  @{ n = 'doctor-deck'; f = 'doctor-deck-test.ps1'; a = @(); away = $false },  # offline: source reading, a compile of one .cs, or a throw-away copy
+  @{ n = 'perf-verdict'; f = 'perf-verdict-test.ps1'; a = @(); away = $false }, # offline: source reading, a compile of one .cs, or a throw-away copy
+  @{ n = 'ailevel'; f = 'ailevel-test.ps1'; a = @(); away = $false },          # offline: source reading, a compile of one .cs, or a throw-away copy
   @{ n = 'corners';   f = 'corners-test.ps1';   a = @();                  away = $false },
   @{ n = 'gpsmap';    f = 'gpsmap-test.ps1';    a = @();                  away = $false },   # P0-05: real GPS track maps from .ibt Lat/Lon/Alt (offline copies + the measured line in map.js headless; needs the deployed irdash for its live route check)
   @{ n = 'perf';      f = 'perf-test.ps1';      a = @();                  away = $false },
@@ -62,11 +93,9 @@ $all = @(
   @{ n = 'tow-wait';  f = 'tow-wait-test.ps1';  a = @();                  away = $false },
   @{ n = 'harness';   f = 'harness-check-test.ps1'; a = @();               away = $false },
   @{ n = 'guard-lock'; f = 'guard-lock-test.ps1'; a = @();                 away = $false },   # the cross-test lock (guard.ps1 Enter-TestLock): child copies take turns on a private mutex, no rig
-  @{ n = 'friends-live'; f = 'friends-live-test.ps1'; a = @();             away = $true },
   @{ n = 'replay';    f = 'replay-test.ps1';    a = @();                  away = $false },
   @{ n = 'mydrive';   f = 'mydrive-test.ps1';   a = @('-DeckOnly');       away = $false },
   @{ n = 'deckspeed'; f = 'deck-speed-test.ps1'; a = @();                 away = $false },
-  # added by the lead 2026-10-10: these tests existed but were never in the sweep
   @{ n = 'doctor';    f = 'doctor-test.ps1';    a = @();                  away = $false },
   @{ n = 'official';  f = 'official-test.ps1';  a = @();                  away = $false },
   @{ n = 'vault';     f = 'vault-test.ps1';     a = @();                  away = $false },
@@ -93,8 +122,131 @@ $all = @(
   @{ n = 'nightly';   f = 'nightly-test.ps1';   a = @();                  away = $false },   # W5-4: the 03:00 night check (offline: the script against a pretend irdash and a stand-in irdeck-cli, the clock rules with fake clocks, the wiring); the real night run is tests\nightly.ps1 by irdash's own clock
   @{ n = 'rig-leftovers'; f = 'rig-leftovers-test.ps1'; a = @();            away = $false },   # P5: the Simucube Tuner's blank box hidden (stand-in programs), MOST TO GAIN (scratch copies vs an independent computation), the iRacing UI window finder (the live part needs the deployed irdash)
   @{ n = 'cars';      f = 'cars-test.ps1';      a = @();                  away = $false },   # CP-1: iRacing's own car pictures (paddock\cars): the files and manifest, his cars' mapping from his .ibt files, served by irdash, the on-demand fetch refused during a session (sandbox), the pictures in a browser (needs the deployed irdash)
+  @{ n = 'ac-screen'; f = 'ac-screen-test.ps1'; a = @(); away = $false },      # offline: headless Chrome on static files or a pretend irdash on its own port
+  @{ n = 'chart'; f = 'chart-test.ps1'; a = @(); away = $false },              # offline: headless Chrome on static files or a pretend irdash on its own port
+  @{ n = 'clock'; f = 'clock-test.ps1'; a = @(); away = $false },              # offline: headless Chrome on static files or a pretend irdash on its own port
+  @{ n = 'deck-airace'; f = 'deck-airace-test.ps1'; a = @(); away = $false },  # offline: headless Chrome on static files or a pretend irdash on its own port
+  @{ n = 'deck-confirm'; f = 'deck-confirm-test.ps1'; a = @(); away = $false }, # offline: headless Chrome on static files or a pretend irdash on its own port
+  @{ n = 'deck-hung'; f = 'deck-hung-test.ps1'; a = @(); away = $false },      # offline: headless Chrome on static files or a pretend irdash on its own port
+  @{ n = 'deck-layout'; f = 'deck-layout-test.ps1'; a = @(); away = $false },  # offline: headless Chrome on static files or a pretend irdash on its own port
+  @{ n = 'deck-polish'; f = 'deck-polish-test.ps1'; a = @(); away = $false },  # offline: headless Chrome on static files or a pretend irdash on its own port
+  @{ n = 'deck-races'; f = 'deck-races-test.ps1'; a = @(); away = $false },    # offline: headless Chrome on static files or a pretend irdash on its own port
+  @{ n = 'deck-reconnect'; f = 'deck-reconnect-test.ps1'; a = @(); away = $false }, # offline: headless Chrome on static files or a pretend irdash on its own port
+  @{ n = 'deck-render'; f = 'deck-render-test.ps1'; a = @(); away = $false },  # offline: headless Chrome on static files or a pretend irdash on its own port
+  @{ n = 'deck-review'; f = 'deck-review-test.ps1'; a = @(); away = $false },  # offline: headless Chrome on static files or a pretend irdash on its own port
+  @{ n = 'friends-page'; f = 'friends-page-test.ps1'; a = @(); away = $false }, # offline: headless Chrome on static files or a pretend irdash on its own port
+  @{ n = 'format'; f = 'format-test.ps1'; a = @(); away = $false },            # offline: headless Chrome on static files or a pretend irdash on its own port
+  @{ n = 'map'; f = 'map-test.ps1'; a = @(); away = $false },                  # offline: headless Chrome on static files or a pretend irdash on its own port
+  @{ n = 'races-page'; f = 'races-page-test.ps1'; a = @(); away = $false },    # offline: headless Chrome on static files or a pretend irdash on its own port
+  @{ n = 'races-screen'; f = 'races-screen-test.ps1'; a = @(); away = $false }, # offline: headless Chrome on static files or a pretend irdash on its own port
+  @{ n = 'races-hl'; f = 'races-hl-test.ps1'; a = @(); away = $false },        # offline: headless Chrome on static files or a pretend irdash on its own port
+  @{ n = 'review-card'; f = 'review-card-test.ps1'; a = @(); away = $false },  # offline: headless Chrome on static files or a pretend irdash on its own port
+  @{ n = 'review-laps'; f = 'review-laps-test.ps1'; a = @(); away = $false },  # offline: headless Chrome on static files or a pretend irdash on its own port
+  @{ n = 'review-last'; f = 'review-last-test.ps1'; a = @(); away = $false },  # offline: headless Chrome on static files or a pretend irdash on its own port
+  @{ n = 'review-progress'; f = 'review-progress-test.ps1'; a = @(); away = $false }, # offline: headless Chrome on static files or a pretend irdash on its own port
+  @{ n = 'rig'; f = 'rig-test.ps1'; a = @(); away = $false },                  # offline: headless Chrome on static files or a pretend irdash on its own port
+  @{ n = 'race-page'; f = 'race-page-test.ps1'; a = @(); away = $false },      # offline: headless Chrome on static files or a pretend irdash on its own port
+  @{ n = 'racelive'; f = 'racelive-test.ps1'; a = @(); away = $false },        # offline: headless Chrome on static files or a pretend irdash on its own port
+  @{ n = 'shell'; f = 'shell-test.ps1'; a = @(); away = $false },              # offline: headless Chrome on static files or a pretend irdash on its own port
+  @{ n = 'startup'; f = 'startup-test.ps1'; a = @(); away = $false },          # offline: headless Chrome on static files or a pretend irdash on its own port
+  @{ n = 'page-audit'; f = 'page-audit-test.ps1'; a = @(); away = $false },    # offline: headless Chrome on static files or a pretend irdash on its own port
+  @{ n = 'reload'; f = 'reload-test.ps1'; a = @(); away = $false },            # offline: headless Chrome on static files or a pretend irdash on its own port
+  @{ n = 'request-rate'; f = 'request-rate-test.ps1'; a = @(); away = $false }, # offline: headless Chrome on static files or a pretend irdash on its own port
+  @{ n = 'contract-old-irdash'; f = 'contract-old-irdash-test.ps1'; a = @(); away = $false }, # offline: headless Chrome on static files or a pretend irdash on its own port
+  @{ n = 'coach'; f = 'coach-test.ps1'; a = @(); away = $false },              # offline: real .ibt copies, a compile or ffmpeg; slower
+  @{ n = 'debrief'; f = 'debrief-test.ps1'; a = @(); away = $false },          # offline: real .ibt copies, a compile or ffmpeg; slower
+  @{ n = 'commentary'; f = 'commentary-test.ps1'; a = @(); away = $false },    # offline: real .ibt copies, a compile or ffmpeg; slower
+  @{ n = 'brakepoint'; f = 'brakepoint-test.ps1'; a = @(); away = $false },    # offline: real .ibt copies, a compile or ffmpeg; slower
+  @{ n = 'lockup'; f = 'lockup-test.ps1'; a = @(); away = $false },            # offline: real .ibt copies, a compile or ffmpeg; slower
+  @{ n = 'data-truth'; f = 'data-truth-test.ps1'; a = @(); away = $false },    # offline: real .ibt copies, a compile or ffmpeg; slower
+  @{ n = 'race-truth'; f = 'race-truth-test.ps1'; a = @(); away = $false },    # offline: real .ibt copies, a compile or ffmpeg; slower
+  @{ n = 'lap-truth'; f = 'lap-truth-test.ps1'; a = @(); away = $false },      # offline: real .ibt copies, a compile or ffmpeg; slower
+  @{ n = 'raw-data'; f = 'raw-data-test.ps1'; a = @(); away = $false },        # offline: real .ibt copies, a compile or ffmpeg; slower
+  @{ n = 'realworld'; f = 'realworld-test.ps1'; a = @(); away = $false },      # offline: real .ibt copies, a compile or ffmpeg; slower
+  @{ n = 'library'; f = 'library-test.ps1'; a = @(); away = $false },          # offline: real .ibt copies, a compile or ffmpeg; slower
+  @{ n = 'blackbox'; f = 'blackbox-test.ps1'; a = @(); away = $false },        # offline: real .ibt copies, a compile or ffmpeg; slower
+  @{ n = 'cpu-growth'; f = 'cpu-growth-test.ps1'; a = @(); away = $false },    # offline: real .ibt copies, a compile or ffmpeg; slower
+  @{ n = 'tools'; f = 'tools-test.ps1'; a = @(); away = $false },              # offline: real .ibt copies, a compile or ffmpeg; slower
+  @{ n = 'trackmap'; f = 'trackmap-test.ps1'; a = @(); away = $false },        # offline: real .ibt copies, a compile or ffmpeg; slower
+  @{ n = 'recorder-owner'; f = 'recorder-owner-test.ps1'; a = @(); away = $false }, # offline: real .ibt copies, a compile or ffmpeg; slower
+  @{ n = 'recorder-safety'; f = 'recorder-safety-test.ps1'; a = @(); away = $false }, # offline: real .ibt copies, a compile or ffmpeg; slower
+  @{ n = 'youtube'; f = 'youtube-test.ps1'; a = @(); away = $false },          # offline: real .ibt copies, a compile or ffmpeg; slower
+  @{ n = 'youtube-pack'; f = 'youtube-pack-test.ps1'; a = @(); away = $false }, # offline: real .ibt copies, a compile or ffmpeg; slower
+  @{ n = 'pi-check'; f = 'pi-check-test.ps1'; a = @(); away = $false },        # offline: real .ibt copies, a compile or ffmpeg; slower
+  @{ n = 'iracing-maps'; f = 'iracing-maps-test.ps1'; a = @(); away = $false }, # offline: real .ibt copies, a compile or ffmpeg; slower
+  @{ n = 'units'; f = 'units-test.ps1'; a = @(); away = $false },              # offline: real .ibt copies, a compile or ffmpeg; slower
+  @{ n = 'guestlaps'; f = 'guestlaps-test.ps1'; a = @(); away = $false },      # offline: real .ibt copies, a compile or ffmpeg; slower
+  @{ n = 'friends-live'; f = 'friends-live-test.ps1'; a = @();             away = $true },
   @{ n = 'gallery';   f = 'gallery-test.ps1';   a = @('-PeterIsAway');    away = $true }
 )
+
+# Not run by run-all (start the real sim, click the iRacing app, run the key exes or irdeck-cli, or hold the test hook): run by hand with Peter away. n, file, why.
+$live = @(
+  @{ n = 'airace'; f = 'airace-test.ps1'; why = 'real AI RACE: -NeedAway, clicks the iRacing app through irdeck-cli, starts the sim' },
+  @{ n = 'audio'; f = 'audio-test.ps1'; why = 'Enter-TestLock + irdash test hook, real loopback capture and windows' },
+  @{ n = 'cosworth'; f = 'cosworth-test.ps1'; why = 'Enter-TestLock, opens the real Pi Toolbox on this PC' },
+  @{ n = 'kids'; f = 'kids-test.ps1'; why = 'Enter-TestLock, a real keyboard and mouse hook (kids mode) and key exes' },
+  @{ n = 'server-load'; f = 'server-load-test.ps1'; why = 'starts a real irdash copy in test mode and drives the test hook' },
+  @{ n = 'deckguard'; f = 'deckguard-test.ps1'; why = 'starts real key exe copies of irdeck twice' },
+  @{ n = 'deckpower'; f = 'deckpower-test.ps1'; why = 'runs the real irdeck-cli and irdeck (power step dry-run only)' },
+  @{ n = 'deckstate-line'; f = 'deckstate-line-test.ps1'; why = 'runs the real irdeck-cli state' },
+  @{ n = 'deck-behaviour'; f = 'deck-behaviour-test.ps1'; why = 'section 6 runs the real irdeck-cli' },
+  @{ n = 'journeys'; f = 'journeys-test.ps1'; why = 'runs irdeck-cli forms against the running irdash' },
+  @{ n = 'state-log'; f = 'state-log-test.ps1'; why = 'runs a copy of the real irdeck-cli' },
+  @{ n = 'ac'; f = 'ac-test.ps1'; why = 'runs the real irdeck-cli and may reach the real AC unit' }
+)
+
+if ($SelfTest) {
+  $bad = 0
+  function Expect($name, $text, $rc, $ok, $fail) {
+    $t = Get-TestTally $text $rc
+    if ($t.ok -ne $ok -or $t.fail -ne $fail) { Write-Host "  FAIL  $name (got $($t.ok) passed, $($t.fail) failed)"; $script:bad++ }
+    else { Write-Host "  ok    $name" }
+  }
+  Expect 'a non-zero exit with 0 failed counts as a failure' @('31 passed, 0 failed') 1 31 1
+  Expect 'FAIL text is not the count' @('  FAIL  swallowed', '4 passed, 0 failed') 0 4 0
+  Expect 'the script''s own failure count is kept' @('5 passed, 2 failed') 1 5 2
+  Expect 'the ok, failed form is kept' @('3 ok, 1 failed') 0 3 1
+  Expect 'the ok, FAIL form is kept (corners-test)' @('75 ok, 0 FAIL') 0 75 0
+  Expect 'a FAIL line alone is still not a count' @('  FAIL  12 ok, x') 1 0 1
+  # the table knows every test file (2026-12-04, W13-A): registered, or in $live with a reason
+  function Account($name, $okNow, $detail) {
+    if (-not $okNow) { Write-Host "  FAIL  $name $detail"; $script:bad++ } else { Write-Host "  ok    $name" }
+  }
+  $files = @(Get-ChildItem (Join-Path $PSScriptRoot '*-test.ps1') | ForEach-Object { $_.Name })
+  $known = @(@($all | ForEach-Object { $_.f }) + @($live | ForEach-Object { $_.f }))
+  $names = @(@($all | ForEach-Object { $_.n }) + @($live | ForEach-Object { $_.n }))
+  $miss = @($files | Where-Object { $known -notcontains $_ })
+  Account 'no test file is unaccounted for' ($miss.Count -eq 0) ('(' + ($miss -join ', ') + ')')
+  $dupN = @($names | Group-Object | Where-Object { $_.Count -gt 1 } | ForEach-Object { $_.Name })
+  Account 'no name is listed twice' ($dupN.Count -eq 0) ('(' + ($dupN -join ', ') + ')')
+  $dupF = @($known | Group-Object | Where-Object { $_.Count -gt 1 } | ForEach-Object { $_.Name })
+  Account 'no file is listed twice (registered and live)' ($dupF.Count -eq 0) ('(' + ($dupF -join ', ') + ')')
+  $gone = @($known | Where-Object { $files -notcontains $_ })
+  Account 'every listed file exists' ($gone.Count -eq 0) ('(' + ($gone -join ', ') + ')')
+  $noWhy = @($live | Where-Object { -not $_.why })
+  Account 'every live test has a reason' ($noWhy.Count -eq 0) ('(' + (($noWhy | ForEach-Object { $_.n }) -join ', ') + ')')
+  Write-Host ("  plan: registered {0} of {1} test files ({2} live or manual)" -f $all.Count, $files.Count, $live.Count)
+  if ($bad -gt 0) { exit 1 }
+  Write-Host 'selftest ok'
+  exit 0
+}
+$testFileCount = @(Get-ChildItem (Join-Path $PSScriptRoot '*-test.ps1')).Count
+$planLine = 'registered {0} of {1} ({2} live or manual: {3})' -f $all.Count, $testFileCount, $live.Count, (($live | ForEach-Object { $_.n }) -join ', ')
+if ($List) {   # the plan, nothing runs
+  $planLine
+  ''
+  'run in this order:'
+  foreach ($t in $all) { '  {0,-20} {1}{2}{3}' -f $t.n, $t.f, $(if ($t.a.Count) { ' ' + ($t.a -join ' ') } else { '' }), $(if ($t.away) { '   [waits for Peter away]' } else { '' }) }
+  ''
+  'live or manual (not run by run-all):'
+  foreach ($t in $live) { '  {0,-20} {1}: {2}' -f $t.n, $t.f, $t.why }
+  exit 0
+}
+New-Item -ItemType Directory -Force (Join-Path $PSScriptRoot 'last') | Out-Null
+[Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'BelowNormal'
+$mx = New-Object Threading.Mutex($false, 'Local\paddock-run-all'); if (-not $mx.WaitOne(0)) { 'run-all is already running.'; exit 0 }
+
 if ($Only) { $Only = @($Only | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ }); $all = @($all | Where-Object { $Only -contains $_.n }) }   # -File passes 'a,b' as one string
 
 function Rig-Wait($needAway) {
@@ -114,6 +266,7 @@ function Rig-Wait($needAway) {
 $env:PADDOCK_RUN_ALL = '1'   # tests that write their own tests\last file (keys-test) leave it to this redirect
 $sum = New-Object Collections.Generic.List[string]
 $sum.Add("run-all started $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')")
+$sum.Add($planLine); $planLine
 foreach ($t in $all) {
   $skip = Rig-Wait $t.away
   if ($skip) { $sum.Add(('{0,-10} SKIPPED: {1}' -f $t.n, $skip)); continue }
