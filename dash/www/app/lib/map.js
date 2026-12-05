@@ -39,6 +39,11 @@
                                        lap fraction is interpolated on every animation frame between two calls (the gap between the last
                                        two calls, at most 250 ms; PLAN 7 decision 5), the labels change only when the page calls.
                                        A car with no num is a small plain dot (REVIEW's race story; 14 px for a race car with an id).
+     W28-B: a 24 px --ink-3 arrow outside the start line (the way he drives: path order, or his own lap fraction's growth over the first
+                                       frames), S1 / S2 / S3 (20 px caps) outside each sector start, both on the side away from the centre and clear of
+                                       every dot (tests: Map.arrow, Map.sectorLook). No outline at all: a straight lap bar (start line at the left,
+                                       dots at their lap fraction, him gold, the cars right ahead / behind with P n, sector ticks) and a small
+                                       20 px NO MAP in the corner (test: Map.bar).
      Map.unmount()
      Map.drawn                         (tests) the dots of the last frame: { id, p, num, x, y, hw, hh, bx, by, me, near, pit, onPit, off, lap,
                                        plain, ring, vis ... }
@@ -164,6 +169,7 @@ function pitPieces(s) {
 function buildOutline() {
   const g = canvasFor(st.layer), k = sc(), col = st.col;
   st.scr = st.pts.map(toScreen);
+  st.cen = [st.scr.reduce((a, q) => a + q[0], 0) / st.scr.length, st.scr.reduce((a, q) => a + q[1], 0) / st.scr.length];   // 'outside the line' = away from this
   st.pitScr = null;
   if (st.pit) {
     st.pitScr = pitPath();
@@ -447,6 +453,116 @@ function glideNow(now) {
   return { list, moving };
 }
 
+// W28-B: which way and where. A 24 px arrow just outside the start line pointing the way he drives, and S1 / S2 / S3 (20 px caps) just
+// outside each sector start, always on the side away from the track's centre. Each moves outward until it covers no dot, no label and
+// no piece of the road (a clear spot, else the first one). The direction is the path order (the drawing runs in driving order, and so
+// does the lap fraction) unless his own car's lap fraction, seen growing or shrinking over the first frames, says otherwise.
+function guides(g, list) {
+  st.arrowDrawn = null; st.sectorDrawn = [];
+  if (!st.scr || !st.cen) return;
+  const col = st.col, k = sc(), cv = st.cen;
+  // what a guide must not cover: every dot as drawn, and the small plain cars (not in drawnList)
+  const obs = st.drawnList.map(d => ({ x: d.x, y: d.y, hw: d.hw + 3, hh: d.hh + 3 }));
+  for (const c of list) if (c.num == null || c.num === '') { const q = place(c).b, r = (c.me ? 13 : 9) * st.dk + 4; obs.push({ x: q[0], y: q[1], hw: r, hh: r }); }
+  const hits = (x, y, hw, hh) => {
+    if (x - hw < 0 || x + hw > st.w || y - hh < 0 || y + hh > st.h) return true;
+    for (const o of obs) if (Math.abs(o.x - x) < o.hw + hw && Math.abs(o.y - y) < o.hh + hh) return true;
+    for (const q of st.scr) if (Math.abs(q[0] - x) < hw + 5 && Math.abs(q[1] - y) < hh + 5) return true;
+    return false;
+  };
+  // a spot for a box at lap fraction p: out from the road's edge along its normal (away from the centre), further out until clear, then the inside
+  const spot = (p, from, hw, hh) => {
+    const a = where(p), n = normal(p), sgn = n[0] * (a[0] - cv[0]) + n[1] * (a[1] - cv[1]) >= 0 ? 1 : -1;
+    let first = null;
+    // (a box that is clear further out is wanted, but a slide along the road beats going to the inside)
+    for (const side of [1, -1]) for (const extra of [0, 8, 16, 28, 44, 64]) for (const slide of [0, 16, -16, 32, -32]) {
+      const o = from + extra, x = a[0] + n[0] * sgn * side * o - n[1] * slide, y = a[1] + n[1] * sgn * side * o + n[0] * slide;
+      if (!first) first = [x, y];
+      if (!hits(x, y, hw, hh)) return [x, y, side];
+    }
+    return [first[0], first[1], 1];
+  };
+  const a0 = where(0), t = [where(0.002)[0] - where(-0.002)[0], where(0.002)[1] - where(-0.002)[1]], tm = Math.hypot(t[0], t[1]) || 1, dir = st.dir || 1;
+  const tx = t[0] / tm * dir, ty = t[1] / tm * dir, L0 = 21 * k;
+  const ap = spot(0, L0 + 6 + 12, 12, 12);
+  g.beginPath(); g.moveTo(ap[0] + tx * 12, ap[1] + ty * 12);
+  g.lineTo(ap[0] - tx * 12 - ty * 10, ap[1] - ty * 12 + tx * 10); g.lineTo(ap[0] - tx * 5, ap[1] - ty * 5); g.lineTo(ap[0] - tx * 12 + ty * 10, ap[1] - ty * 12 - tx * 10); g.closePath();
+  g.fillStyle = col['ink-3']; g.fill();
+  obs.push({ x: ap[0], y: ap[1], hw: 15, hh: 15 });
+  st.arrowDrawn = { x: ap[0], y: ap[1], size: 24, ang: Math.round(Math.atan2(ty, tx) * 1800 / Math.PI) / 10, dir, from: st.dirFrom, color: col['ink-3'], start: [a0[0], a0[1]] };
+  // S1, S2, S3 ...: each sector's name where it starts (S1 at the start line); only when the sector lines are known
+  const ticks = st.sectorList.filter(s => s > 0.0005 && s < 0.9995).sort((x, y) => x - y);
+  if (!ticks.length) return;
+  g.font = '700 20px ' + col.font; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = col['ink-3'];
+  [0].concat(ticks).slice(0, 9).forEach((p, i) => {
+    const txt = 'S' + (i + 1), hw = g.measureText(txt).width / 2 + 3, hh = 12, L = (p === 0 ? 21 : 16) * k;
+    const sp = spot(p, L + 6 + hh, hw, hh);
+    g.fillText(txt, sp[0], sp[1] + 1);
+    obs.push({ x: sp[0], y: sp[1], hw, hh });
+    st.sectorDrawn.push({ n: i + 1, text: txt, p, x: sp[0], y: sp[1], hw, hh, size: 20, color: col['ink-3'], side: sp[2] });
+  });
+}
+
+// W28-B: no drawing at all (NO MAP): a straight lap bar across the zone instead of a blank. The start line is the left end, the dots sit
+// at their lap fraction, his gold; he and the cars right ahead and behind carry their position (P n, 20 px) above the bar; the sector
+// ticks stand at their fractions with S1 / S2 / S3 under them. The map's ring rule: one ring at most (off track, a lap up / down, else
+// ahead / behind).
+function drawBar(g, list) {
+  const col = st.col, W = st.w, H = st.h, dk = st.dk, pad = Math.max(40, Math.round(19 * dk) + 20), x0 = pad, x1 = W - pad, y = Math.round(H / 2);
+  const X = p => x0 + (((p % 1) + 1) % 1) * (x1 - x0);
+  st.drawnList = []; st.barDrawn = { x0, x1, y, dots: [], ticks: [], labels: [], sectors: [] };
+  const B = st.barDrawn;
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  g.beginPath(); g.moveTo(x0, y); g.lineTo(x1, y); g.lineWidth = 9; g.strokeStyle = col['ink-4']; g.stroke();
+  const ticks = st.sectorList.filter(s => s > 0.0005 && s < 0.9995).sort((a, b) => a - b);
+  g.lineCap = 'butt';
+  for (const s of ticks) { g.beginPath(); g.moveTo(X(s), y - 16); g.lineTo(X(s), y + 16); g.lineWidth = 4; g.strokeStyle = col['ink-3']; g.stroke(); B.ticks.push({ p: s, x: X(s) }); }
+  g.beginPath(); g.moveTo(x0, y - 21); g.lineTo(x0, y + 21); g.lineWidth = 5; g.strokeStyle = col.ink; g.stroke(); B.ticks.push({ p: 0, x: x0 });
+  g.lineCap = 'round';
+  // under the bar: the arrow (rightwards, the lap fraction grows that way) on the start line, then S1 / S2 / S3
+  const ay = y + 21 + 6 + 12;
+  g.beginPath(); g.moveTo(x0 + 12, ay); g.lineTo(x0 - 12, ay - 10); g.lineTo(x0 - 5, ay); g.lineTo(x0 - 12, ay + 10); g.closePath(); g.fillStyle = col['ink-3']; g.fill();
+  B.arrow = { x: x0, y: ay, size: 24, ang: 0, color: col['ink-3'] };
+  g.font = '700 20px ' + col.font; g.textAlign = 'center'; g.textBaseline = 'middle';
+  if (ticks.length) [0].concat(ticks).slice(0, 9).forEach((p, i) => {
+    const txt = 'S' + (i + 1), ly = ay + 12 + 14;
+    g.fillStyle = col['ink-3']; g.fillText(txt, X(p), ly + 1);
+    B.sectors.push({ n: i + 1, text: txt, p, x: X(p), y: ly, size: 20 });
+  });
+  const meC = list.find(c => c.me);
+  const dots = list.filter(c => fin(c.p)).map(c => {
+    const near = c.near === 'ahead' || c.near === 'behind', lap = lapOf(c), me = !!c.me;
+    const ring = c.off ? col['chip-off'] : lap === 1 ? col['lap-ahead'] : lap === -1 ? col['lap-behind'] : near ? col.ink : null;
+    const r = me ? 13 : near ? 10 : 7, pos = fin(c.pos) ? c.pos : parseInt(c.num, 10);
+    return { c, me, near, ring, r, x: X(c.p), pos, rank: me ? 0 : near ? 1 : 2, fill: me ? col.gold : !meC || String(c.color || '') === String(meC.color || '') ? col['ink-3'] : (c.color || col['ink-3']) };
+  }).sort((a, b) => b.rank - a.rank);                                          // him last: on top
+  for (const d of dots) {
+    g.globalAlpha = d.c.pit && !d.me ? 0.5 : 1;
+    g.beginPath(); g.arc(d.x, y, d.r + 2, 0, Math.PI * 2); g.fillStyle = col.bg; g.fill();
+    g.beginPath(); g.arc(d.x, y, d.r, 0, Math.PI * 2); g.fillStyle = d.fill; g.fill();
+    if (d.ring) { g.beginPath(); g.arc(d.x, y, d.r + 5, 0, Math.PI * 2); g.lineWidth = 3; g.strokeStyle = d.ring; g.stroke(); }
+    g.globalAlpha = 1;
+    B.dots.push({ id: d.c.id, p: d.c.p, x: d.x, y, r: d.r, me: d.me, near: d.c.near || null, ring: d.ring, fill: d.fill, pit: !!d.c.pit });
+  }
+  // P n above him and the cars right ahead and behind, on one row; a label that would touch one already placed slides sideways, away from
+  // his, so behind / him / ahead read in bar order (at most 160 px from its dot); no room: left out
+  const placed = [], cy = y - 13 - 10 - 11, meX = (dots.find(d => d.me) || {}).x;
+  g.font = '700 20px ' + col.font; g.textBaseline = 'middle'; g.textAlign = 'center';
+  for (const d of dots.slice().reverse()) {
+    if (!(d.me || d.near) || !fin(d.pos) || cy - 11 < 0) continue;
+    const txt = 'P' + d.pos, hw = g.measureText(txt).width / 2 + 3, away = meX != null && d.x < meX ? -1 : 1;
+    let lx = null;
+    for (let s = 0; s <= 160; s += 4) {
+      const x = Math.min(W - hw, Math.max(hw, d.x + s * away));
+      if (!placed.some(o => Math.abs(o.x - x) < o.hw + hw + 2)) { lx = x; break; }
+    }
+    if (lx == null) continue;
+    g.fillStyle = d.me ? col.gold : col.ink; g.fillText(txt, lx, cy + 1);
+    placed.push({ x: lx, hw });
+    B.labels.push({ text: txt, x: lx, y: cy, hw, hh: 11, me: d.me, size: 20 });
+  }
+}
+
 function draw() {
   if (!st) return;
   st.raf = 0;
@@ -456,7 +572,11 @@ function draw() {
   if (cv.width !== Math.round(st.w * dpr) || cv.height !== Math.round(st.h * dpr)) { cv.width = Math.round(st.w * dpr); cv.height = Math.round(st.h * dpr); }
   const g = cv.getContext('2d');
   g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height);
-  if (!st.pts) return;
+  if (!st.pts) {
+    // NO MAP: the lap bar (W28-B), its dots still gliding
+    if (st.status === 'missing') { const gl0 = glideNow(performance.now()); g.setTransform(dpr, 0, 0, dpr, 0, 0); drawBar(g, gl0.list); if (gl0.moving) schedule(); }
+    return;
+  }
   if (st.layerDirty) { buildOutline(); st.layerDirty = false; st.paintDirty = true; }
   if (st.paintDirty) { buildColour(); st.paintDirty = false; }
   g.drawImage(st.layer, 0, 0); g.drawImage(st.paint, 0, 0);
@@ -464,6 +584,7 @@ function draw() {
   const col = st.col, k = sc();
   const gl = glideNow(performance.now());
   drawCars(g, gl.list);
+  guides(g, gl.list);
   if (gl.moving) schedule();                                                 // still gliding: the next animation frame draws again
   // the numbered marks (REVIEW's corners), big enough from the seat. Card R8 (findings-live-2 item 23): the card's look, not gold (gold is
   // the one button): a 3 px --ink ring round a dark centre with --ink digits; the selected corner (the bottom bar's subject, { sel: true })
@@ -494,6 +615,18 @@ function onVisible() { if (st && st.waiting && !document.hidden) schedule(); }
 function say(text) { st.word.textContent = text; st.word.hidden = !text; }
 function sectorList(a) { return Array.isArray(a) ? a.filter(fin).map(v => ((v % 1) + 1) % 1) : []; }
 
+// W28-B: the way he drives, read from his own lap fraction over the first frames (a step of 0.0005 to 5 % of a lap counts; a tow or a
+// reset does not). Until five such steps agree, the path order stands (the drawing runs in driving order).
+function trackDir(me) {
+  if (!me || st.dirFrom === 'car') return;
+  const last = st.dirLast; st.dirLast = me.p;
+  if (!fin(last)) return;
+  let d = me.p - last; d -= Math.round(d);
+  if (Math.abs(d) < 0.0005 || Math.abs(d) > 0.05) return;
+  st.dirSum += d; st.dirN++;
+  if (st.dirN >= 5 && Math.abs(st.dirSum) > 0.002) { st.dir = st.dirSum > 0 ? 1 : -1; st.dirFrom = 'car'; }
+}
+
 async function load(key) {
   let data = null;
   try {
@@ -512,6 +645,9 @@ async function load(key) {
   st.tries++;
   if (st.tries < 2) { st.status = 'retrying'; st.timer = setTimeout(() => load(key), RETRY_MS); return; }
   st.status = 'missing'; say('NO MAP');
+  // a small label in the corner (20 px caps); the rest of the zone is the lap bar
+  st.word.style.cssText = 'position:absolute;left:12px;top:8px;font-size:20px;font-weight:700;letter-spacing:0.04em;color:var(--ink-3, var(--muted))';
+  schedule();
 }
 
 const TrackMapView = {
@@ -527,6 +663,7 @@ const TrackMapView = {
     el.append(cv, word);
     st = { el, cv, word, key: o.key || '', id: o.id != null ? String(o.id) : '', name: o.name || '', size: o.size, pad: o.pad, pts: null, pit: null, pitScr: null, source: '', view: null,
       layer: document.createElement('canvas'), paint: document.createElement('canvas'), layerDirty: true, paintDirty: true, sectorList: sectorList(o.sectors),
+      dir: 1, dirFrom: 'path', dirSum: 0, dirN: 0, dirLast: NaN, arrowDrawn: null, sectorDrawn: [], barDrawn: null, cen: null,
       gain: null, markList: [], carList: [], drawnList: [], glide: new Map(), spots: {}, cur: NaN, raf: 0, timer: 0, tries: 0, status: 'loading', frames: 0, token: {}, col: {}, dk: 1 };
     for (const k of Object.keys(TOKENS)) st.col[k] = tokOr(k);
     st.col.font = tok('font') || 'sans-serif';
@@ -547,7 +684,7 @@ const TrackMapView = {
   colour(gain) { if (!st) return; st.gain = gain ? Array.from(gain) : null; st.paintDirty = true; schedule(); },
   marks(list) { if (!st) return; st.markList = (list || []).filter(m => m && fin(m.p)); schedule(); },
   cursor(p) { if (!st || p === st.cur) return; st.cur = p; schedule(); },
-  cars(list, o) { if (!st) return; st.lapOn = !(o && o.race === false); st.start = !!(o && o.start); st.meOff = (o && o.me) || null; st.carList = (list || []).filter(c => c && fin(c.p)); glideIn(st.carList); schedule(); },
+  cars(list, o) { if (!st) return; st.lapOn = !(o && o.race === false); st.start = !!(o && o.start); st.meOff = (o && o.me) || null; st.carList = (list || []).filter(c => c && fin(c.p)); trackDir(st.carList.find(c => c.me)); glideIn(st.carList); schedule(); },
   unmount() {
     if (!st) return;
     clearTimeout(st.timer); if (st.raf) cancelAnimationFrame(st.raf);
@@ -560,6 +697,9 @@ const TrackMapView = {
   normal(p) { return st && st.pts ? normal(p) : null; },
   get drawn() { return st ? st.drawnList.map(d => Object.assign({}, d)) : []; },
   get markLook() { return st && st.markDrawn ? st.markDrawn.map(d => Object.assign({}, d)) : []; },   // (tests) the marks of the last frame
+  get arrow() { return st && st.arrowDrawn ? Object.assign({}, st.arrowDrawn) : null; },                       // (tests) the start-line arrow of the last frame
+  get sectorLook() { return st && st.sectorDrawn ? st.sectorDrawn.map(d => Object.assign({}, d)) : []; },      // (tests) the S1 / S2 / S3 labels
+  get bar() { return st && st.barDrawn && st.status === 'missing' ? st.barDrawn : null; },                      // (tests) the NO MAP lap bar of the last frame
   get pitLane() { return !!(st && st.pitScr); },
   get view() { const v = st && st.view; return v ? { ang: Math.round(v.ang * 180 / Math.PI), gain: v.gain, fill: v.fill.slice() } : null; },
   get status() { return st ? st.status : ''; },
