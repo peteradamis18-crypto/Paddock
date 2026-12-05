@@ -82,7 +82,8 @@
 .rig .rg-last .k { margin: 0; display: flex; align-items: baseline; gap: 24px; }
 .rig .rg-last .k .where { color: var(--ink-2); }
 .rig .rg-last .nums { display: grid; grid-template-columns: max-content max-content max-content; column-gap: 32px; row-gap: 8px; align-items: baseline; }
-.rig .rg-last .nums .l5k { font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); color: var(--ink-3); }
+.rig .rg-last .nums .l5, .rig .rg-last .nums .l5k { grid-row: 2; }
+.rig .rg-last .nums .l5k { grid-column: 3; font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); color: var(--ink-3); }
 .rig .rg-last .nums .l5 { font-size: var(--t-read); font-weight: 600; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .rig .rg-last .n { display: flex; flex-direction: column; gap: 4px; }
 .rig .rg-last .n b { font-size: var(--t-display); font-weight: 600; line-height: 1; color: var(--ink); }
