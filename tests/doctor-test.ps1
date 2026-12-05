@@ -160,7 +160,7 @@ namespace IRDash
             gb = 50; r = Doctor.CheckForTest("vault_disk"); Ok("50 GB: ok", r[2] == "ok" && r[3] == "VAULT DISK 50 GB", J(r));
             Ok("vault rule is the recorder's figure (VaultState: 14.9 bad, 15 warn, 49.9 warn, 50 ok)", Doctor.VaultState(14.9) == "bad" && Doctor.VaultState(15) == "warn" && Doctor.VaultState(49.9) == "warn" && Doctor.VaultState(50) == "ok", "");
             gb = -1; r = Doctor.CheckForTest("vault_disk"); Ok("no such drive: warn VAULT DRIVE MISSING", r[2] == "warn" && r[3] == "VAULT DRIVE MISSING", J(r));
-            Ok("the same 50 / 15 GB rule as the iRacing drive, one constant (DiskState: 14.9 bad, 15 warn, 49.9 warn, 50 ok = Recorder.MinFreeGb)", Doctor.DiskState(14.9) == "bad" && Doctor.DiskState(15) == "warn" && Doctor.DiskState(49.9) == "warn" && Doctor.DiskState(50) == "ok" && Recorder.MinFreeGb == 50, "");
+            Ok("W35-A: the iRacing drive warns at 40 GB (DiskState: 14.9 bad, 15 warn, 39 warn, 40 ok, 45 ok; VaultState 45 warn)", Doctor.DiskState(14.9) == "bad" && Doctor.DiskState(15) == "warn" && Doctor.DiskState(39) == "warn" && Doctor.DiskState(40) == "ok" && Doctor.DiskState(45) == "ok" && Doctor.VaultState(45) == "warn", "");
             string tel = Path.Combine(tmp, "telemetry"), field = Path.Combine(vault, "field"); Directory.CreateDirectory(tel);
             string[] dirs = { tel, field }; Doctor.WritableDirs = delegate { return dirs; };
             r = Doctor.CheckForTest("folders");
@@ -181,8 +181,13 @@ namespace IRDash
             Ok("a normal telemetry folder reads ok, and five checks made zero new files there", r[2] == "ok" && seen == 0 && Directory.GetFiles(ptel).Length == 1, J(r) + " seen=" + seen);
             File.SetAttributes(ptel, FileAttributes.ReadOnly | FileAttributes.Directory);
             r = Doctor.CheckForTest("folders");
-            Ok("a read-only telemetry folder: warn FOLDER NOT WRITABLE " + D + " TELEMETRY, still no file made", r[2] == "warn" && r[3] == "FOLDER NOT WRITABLE " + D + " TELEMETRY" && seen == 0, J(r));
+            Ok("W35-A: a telemetry folder with the R attribute reads ok, no file made", r[2] == "ok" && seen == 0, J(r));
             File.SetAttributes(ptel, FileAttributes.Directory); fsw.Dispose();
+            Ok("the R attribute is cleared afterwards", (new DirectoryInfo(ptel).Attributes & FileAttributes.ReadOnly) == 0, "");
+            Doctor.AclRead = delegate (DirectoryInfo d) { throw new InvalidOperationException("no acl"); };
+            r = Doctor.CheckForTest("folders");
+            Ok("W35-A: an ACL read that throws reads ok (unknown, not NOT WRITABLE)", r[2] == "ok", J(r));
+            Doctor.AclRead = delegate (DirectoryInfo d) { return d.GetAccessControl(); };
             dirs = new string[] { null, field }; r = Doctor.CheckForTest("folders");
             Ok("telemetry dir null: warn TELEMETRY FOLDER NOT SET (not NOT WRITABLE)", r[2] == "warn" && r[3] == "TELEMETRY FOLDER NOT SET", J(r));
             dirs = new[] { "", field }; r = Doctor.CheckForTest("folders");
