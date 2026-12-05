@@ -121,7 +121,7 @@ window.__run = async () => {
       ok('1. zones at PLAN 4.1: clock 600-1320 x 120-840, NOW 96-560, MY RACES 1360-1824, RIG 96-1824 x 900-1000', JSON.stringify(Z) === JSON.stringify({ now: { l: 96, t: 120, r: 560, b: 840 }, dial: { l: 600, t: 120, r: 1320, b: 840 }, mine: { l: 1360, t: 120, r: 1824, b: 840 }, rig: { l: 96, t: 900, r: 1824, b: 1000 } }), JSON.stringify(Z));
       const pk = window.__fx.state.mydrive.pick;
       ok('1. H2 rig on, idle (no race within the hour): DRIVE AGAIN with irdash\'s pick (his last car and track) short under it: GR86 · Road Atlanta', /^Drive again/.test(one().textContent) && txt('.rig .one span') === 'GR86' + DOT + 'Road Atlanta' && one().dataset.car === pk.car && one().dataset.mode === 'again' && !one().disabled, one().textContent);
-      ok('1. H2 rig on, idle: RIG READY and how many it checked (4/4 here), no app list; green dot; the words in --ink', txt('.rig .line') === 'Rig ready 4/4' && q('.rig .dot').className === 'dot' && getComputedStyle(q('.rig .line .ok')).color === getComputedStyle(document.body).color && getComputedStyle(q('.rig .line .ok')).textTransform === 'uppercase', txt('.rig .line'));
+      ok('1. H2 rig on, idle: RIG READY and how many it checked (4/4 here), no app list; green dot; the words in --ink', txt('.rig .line') === 'Rig ready APPS 4/4' && q('.rig .dot').className === 'dot' && getComputedStyle(q('.rig .line .ok')).color === getComputedStyle(document.body).color && getComputedStyle(q('.rig .line .ok')).textTransform === 'uppercase', txt('.rig .line'));
       ok('1. a doctor warning (frame rate) does not nag on HOME; no FIX IT', !vis(q('.rig .fix')));
       ok('1. the clock is mounted at 720 px in the centre zone', window.__clockCalls().some(c => c[0] === 'mount' && c[1].size === 720) && q('.dial canvas') !== null);
       const nt = Date.parse(window.__fx.official.next.t);
@@ -233,15 +233,15 @@ window.__run = async () => {
     if (st === 'rig-problem') {
       ok('1. a rig problem: its name and the state in words (OVERLAYS OFF, no sentence), a red dot and FIX IT (outlined, not gold)', txt('.rig .line') === 'Overlays off' && q('.rig .dot').className === 'dot bad' && vis(q('.rig .fix')) && getComputedStyle(q('.rig .fix')).backgroundColor !== GOLD, txt('.rig .line'));
       window.data.state.health.apps.find(a => a.id === 'overlays').state = 'ok'; push({ health: true }); await sleep(50);
-      ok('1. H2 a fault only the Doctor sees: its name in words, FIX IT', txt('.rig .line') === window.data.state.doctor.items.find(i => i.state === 'bad').name && vis(q('.rig .fix')), txt('.rig .line'));
+      ok('1. H2 a fault only the Doctor sees: its label (OVERLAYS OFF), FIX', /^OVERLAYS OFF/.test(txt('.rig .line')) && vis(q('.rig .fix')), txt('.rig .line'));
       window.data.state.health.apps.find(a => a.id === 'overlays').state = 'off';
       window.__req.length = 0; q('.rig .fix').click(); await sleep(50); q('.rig .fix').click(); await sleep(50);
-      ok('1. FIX IT asks the doctor once, the way that does not put the old list on screen (doctorcheck)', sends().join(' ') === '/api/do?c=doctorcheck', sends().join(' '));
+      ok('1. FIX IT asks the doctor once, the way that does not put the old list on screen (doctorfix with the item id)', sends().join(' ') === '/api/do?c=doctorfix&a=overlays_running', sends().join(' '));
       window.data.state.doctor.running = true; push({ doctor: true }); await sleep(50);
       ok('1. while the doctor runs: CHECKING, FIX IT shown but not pressable', /^Checking$/.test(txt('.rig .line')) && vis(q('.rig .fix')) && q('.rig .fix').disabled, txt('.rig .line'));
       window.data.state.doctor.running = false; window.data.state.doctor.items = window.data.state.doctor.items.filter(i => i.state !== 'bad');
       window.data.state.health.apps.find(a => a.id === 'overlays').state = 'ok'; window.data.state.doctor.ask = 'Overlays would not start: ask Claude'; push({ doctor: true, health: true }); await sleep(50);
-      ok('1. something only he can do (the doctor\'s ask): the sentence, and no FIX IT', txt('.rig .line') === window.data.state.doctor.ask && !vis(q('.rig .fix')), txt('.rig .line'));
+      ok('1. something only he can do (the doctor\'s ask): its label OVERLAYS WONT START, no FIX', txt('.rig .line') === "OVERLAYS WON'T START" && !vis(q('.rig .fix')), txt('.rig .line'));
     }
   }
 
@@ -618,11 +618,11 @@ window.__run = async () => {
   window.data.state.health.apps.pop(); window.data.state.health.apps.push({ id: 'simhub', name: 'Flag lights', state: 'profile', why: 'wrong profile' }); push({ health: true }); await sleep(50);
   ok('4. G1: a wrong flag profile: FLAG LIGHTS PROFILE, no FIX IT', txt('.rig .line') === 'Flag lights profile' && !vis(q('.rig .fix')), txt('.rig .line'));
   window.data.state.health.apps.pop(); window.data.state.health.apps.push({ id: 'simhub', name: 'Flag lights', state: 'ok', why: 'running' }); push({ health: true }); await sleep(50);
-  ok('4. G1: the flag lights up again: RIG READY 5/5 (the flag lights counted)', txt('.rig .line') === 'Rig ready 5/5', txt('.rig .line'));
+  ok('4. G1: the flag lights up again: RIG READY 5/5 (the flag lights counted)', txt('.rig .line') === 'Rig ready APPS 5/5', txt('.rig .line'));
   // S1/I7: an unfixed night finding is a fault on the RIG line until a FIX IT check after it, or the next clean night
   await use('night-found');
   ok('4. S1 night check found the spotter off and could not start it: SPOTTER in the loss colour, red dot, FIX IT (no RIG READY)', txt('.rig .line') === 'spotter' && getComputedStyle(q('.rig .line .bad')).textTransform === 'uppercase' && q('.rig .dot').className === 'dot bad' && vis(q('.rig .fix')) && !!q('.rig .line [data-night]'), txt('.rig .line'));
-  window.__req.length = 0; q('.rig .fix').click(); await sleep(100);
+  H.fixAt = 0; H.fixSig = ''; H.drawRig(); window.__req.length = 0; q('.rig .fix').click(); await sleep(100);
   ok('4. S1 FIX IT on a night finding asks the Doctor (doctorcheck), the same press as any fault', window.__req.some(u => u === '/api/do?c=doctorcheck'), window.__req.join(' '));
   window.data.state.doctor = Object.assign({}, window.data.state.doctor, { ranAt: '2026-11-14T12:20:00', bad: 0 }); push({ doctor: true }); await sleep(50);
   ok('4. S1 a Doctor check after the night with nothing wrong: fixed, RIG READY again', /^Rig ready/.test(txt('.rig .line')) && !vis(q('.rig .fix')), txt('.rig .line'));
@@ -636,6 +636,39 @@ window.__run = async () => {
   window.data.state.nightly = null; push({ nightly: true }); await sleep(50);
   ok('4. S1 no night part at all (an irdash before W5-4): the old look, RIG READY', /^Rig ready/.test(txt('.rig .line')), txt('.rig .line'));
   ok('4. S1 nightFault: open from irdash wins; skipped / failed are no fault', M.nightFault({ ok: false, open: 0, found: 1, fixed: 0 }, null) === null && M.nightFault({ ok: false, skipped: true, text: 'Rig check 03:00: skipped, Peter was at the PC' }, null) === null && M.nightFault({ ok: false, open: 1, names: ['Disk'] }, null).name === 'Disk');
+  // W31-A: the Doctor's findings as labels on the rig line; FIX only when fixable; NOT FIXED; NIGHT NOT DONE; a PB from another layout
+  ok('4. W31-A bestHere: a single PB on another layout gives no line; the same layout, or a PB that names none, does', M.bestHere([{ car: 'A', track: 'Road America', config: 'Short West', best: 84.499 }], 'A', 'Road America', 'Full Course') === null &&
+    M.bestHere([{ car: 'A', track: 'Road America', config: 'Full Course', best: 90 }], 'A', 'Road America', 'Full Course').best === 90 && M.bestHere([{ car: 'A', track: 'Road America', config: '', best: 91 }], 'A', 'Road America', 'Full Course').best === 91);
+  const di = (id, state, detail, extra) => Object.assign({ id: id, name: 'A sentence name', state: state, detail: detail || '', fix: '', done: '', ask: '' }, extra || {});
+  const keep = window.data.state.doctor.items.slice();
+  window.data.state.doctor.items = keep.concat([di('telemetry', 'warn', 'iRacing is not saving telemetry')]); push({ doctor: true }); await sleep(50);
+  ok('4. W31-A a warn item: its label TELEMETRY OFF, amber (not red), amber dot, no FIX (the Doctor cannot mend it)', txt('.rig .line') === 'TELEMETRY OFF' && !!q('.rig .line .warn') && getComputedStyle(q('.rig .line .warn')).color !== LOSS && q('.rig .dot').className === 'dot warn' && !vis(q('.rig .fix')), txt('.rig .line') + ' / ' + q('.rig .dot').className);
+  window.data.state.doctor.items = keep.concat([di('disk', 'bad', 'C: has 12 GB free; telemetry files take 3.0 GB (4 files)')]); push({ doctor: true }); await sleep(50);
+  ok('4. W31-A a bad item: DISK 12 GB in red, a red dot, no FIX (disk is not fixable)', txt('.rig .line') === 'DISK 12 GB' && !!q('.rig .line .bad') && getComputedStyle(q('.rig .line .bad')).color === LOSS && q('.rig .dot').className === 'dot bad' && !vis(q('.rig .fix')), txt('.rig .line'));
+  window.data.state.doctor.items = keep.concat([di('onedrive', 'warn', 'x')]); push({ doctor: true }); await sleep(50);
+  ok('4. W31-A a fixable item (onedrive): ONEDRIVE amber and the one word FIX', txt('.rig .line') === 'ONEDRIVE' && vis(q('.rig .fix')) && q('.rig .fix').textContent === 'Fix', txt('.rig .line') + ' / ' + q('.rig .fix').textContent);
+  window.data.state.doctor.items = keep.concat([di('disk', 'warn', 'C: has 30 GB free', { fixable: true })]); push({ doctor: true }); await sleep(50);
+  ok('4. W31-A the Doctor\'s own `fixable` flag wins over the id list', vis(q('.rig .fix')));
+  window.data.state.doctor.items = keep.concat([di('onedrive', 'warn', 'x', { fixable: false })]); push({ doctor: true }); await sleep(50);
+  ok('4. W31-A fixable:false on a known id: no FIX', !vis(q('.rig .fix')));
+  window.data.state.doctor.items = keep.concat([di('onedrive', 'warn', 'x')]); push({ doctor: true }); await sleep(50);
+  H.fixAt = 0; H.fixSay = ''; H.drawRig(); window.__fixSay = 'NOT FIXED'; window.__req.length = 0; q('.rig .fix').click(); await sleep(150);
+  ok('4. W31-A FIX presses doctorfix with the item id (onedrive), the same on both pages', window.__req.join(' ') === '/api/do?c=doctorfix&a=onedrive', window.__req.join(' '));
+  ok('4. W31-A the Doctor\'s own say (NOT FIXED) is the button for 6 s, greyed', q('.rig .fix').textContent.toUpperCase() === 'NOT FIXED' && q('.rig .fix').disabled, q('.rig .fix').textContent);
+  await sleep(6300);
+  ok('4. W31-A after 6 s the say is gone: FIX again', q('.rig .fix').textContent === 'Fix' && !q('.rig .fix').disabled, q('.rig .fix').textContent);
+  window.__fixSay = undefined;
+  window.data.state.doctor.items = keep; push({ doctor: true }); await sleep(50);
+  const lt = ms => { const d = new Date(Date.now() - ms), p = x => String(x).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes()); };
+  window.data.state.nightly = { at: lt(5 * 3600e3), text: 'Rig check 03:00: skipped, Peter was at the PC', ok: false, skipped: true }; push({ nightly: true }); await sleep(50);
+  ok('4. W31-A a skipped night (5 h ago): NIGHT NOT DONE in amber, no FIX', txt('.rig .line') === 'Night not done' && getComputedStyle(q('.rig .line .warn')).textTransform === 'uppercase' && !!q('.rig .line .warn') && !vis(q('.rig .fix')), txt('.rig .line'));
+  window.data.state.nightly = { at: lt(30 * 3600e3), text: 'Rig check 03:00: did not finish', ok: false, failed: true }; push({ nightly: true }); await sleep(50);
+  ok('4. W31-A a failed night older than 24 h: back to RIG READY', /^Rig ready/.test(txt('.rig .line')), txt('.rig .line'));
+  window.data.state.nightly = null; push({ nightly: true }); await sleep(50);
+  const ask = (id, t) => M.docAsk({ ask: t, items: [di(id, 'bad', '', { ask: t })] });
+  ok('4. W31-A docAsk labels: OVERLAYS WON\'T START, DISK 12 GB LEFT, SPOTTER WON\'T START, FLAG LIGHTS WON\'T START, never "ask Claude"', ask('overlays_running', 'Overlays would not start: ask Claude') === "OVERLAYS WON'T START" &&
+    ask('disk', 'Disk nearly full: 12 GB left') === 'DISK 12 GB LEFT' && ask('crewchief', 'Spotter would not start: ask Claude') === "SPOTTER WON'T START" && ask('simhub', 'Flag lights would not start: ask Claude') === "FLAG LIGHTS WON'T START" && !/claude/i.test(ask('bk', 'ButtKicker app would not start: ask Claude')), ask('bk', 'ButtKicker app would not start: ask Claude'));
+  ok('4. W31-A docLabel: item.short wins; voice reads VOICE · KEY NEEDED; an unknown id is its id in caps', M.docLabel({ id: 'x', short: 'Own words' }) === 'OWN WORDS' && M.docLabel({ id: 'voice', detail: 'KEY NEEDED' }) === 'VOICE' + DOT + 'KEY NEEDED' && M.docLabel({ id: 'new_thing' }) === 'NEW THING');
   window.__unmount();
   const left = Object.keys(window.__ls).filter(k => k !== 'state').reduce((s, k) => s + window.__ls[k].length, 0);
   ok('4. unmount: no listeners left (online, onList; one state watcher stays for the drive edge), the second timer stopped, the clock unmounted', left === 0 && (window.__ls.state || []).length <= 2 && H.tick === 0 && window.__clockCalls().slice(-1)[0][0] === 'unmount', left + ' ' + (window.__ls.state || []).length + ' ' + H.tick);

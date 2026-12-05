@@ -77,11 +77,13 @@
 /* RIG: RIG READY 7/7 or the fault in words, FIX IT when a fix can mend it, and the one button (the only gold fill on the screen) */
 .home .rig .dot { width: 16px; height: 16px; border-radius: 50%; background: var(--gain); flex: none; }
 .home .rig .dot.bad { background: var(--loss); }
+.home .rig .dot.warn { background: var(--amber); }
 .home .rig .dot.off { background: var(--dim); }
 .home .rig .line { flex: 1; margin: 0; font-size: var(--t-read); line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.home .rig .line .ok, .home .rig .line .bad, .home .rig .line .w { font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; }
+.home .rig .line .ok, .home .rig .line .bad, .home .rig .line .warn, .home .rig .line .w { font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; }
 .home .rig .line .ok { color: var(--ink); }
 .home .rig .line .bad { color: var(--loss); }
+.home .rig .line .warn { color: var(--amber); }
 .home .rig .line .n { color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .home .rig .line .w { color: var(--ink-3); }
 .home .rig .fix { flex: none; min-height: 72px; }      /* a target from the seat: 72 px (ergonomics.md 23) */

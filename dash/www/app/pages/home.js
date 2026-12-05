@@ -74,7 +74,9 @@ export function bestHere(pbs, car, track, layout) {
   const sameCar = p => lc(p.car) === lc(car) || (lc(p.car).length > 3 && lc(car).length > 3 && (lc(p.car).indexOf(lc(car)) >= 0 || lc(car).indexOf(lc(p.car)) >= 0));
   const hits = pbs.filter(p => p && p.best > 0 && sameCar(p) && sameTrack(p.track + ' ' + (p.config || ''), track + ' ' + (layout || '')));
   if (!hits.length) return null;
-  return hits.find(p => layout && lc(p.config) === lc(layout)) || (hits.length === 1 || !layout ? hits[0] : null);
+  if (!layout) return hits[0];
+  // W31-A: the race names a layout: only that layout's PB, or one with no layout named (a single-layout track); another layout's best is no reference
+  return hits.find(p => lc(p.config) === lc(layout)) || hits.find(p => !lc(p.config)) || null;
 }
 // S1/I7: what the night check found and did not fix is a fault on the RIG line (its name and FIX IT) until a FIX IT check after it
 // comes back clean, or the next night is clean (its line replaces this one). irdash's "open" (found - fixed) when it sends it; an
@@ -95,6 +97,47 @@ export function nightFault(n, doc) {
   const at = Date.parse(n.at || ''), ran = doc && doc.ranAt ? Date.parse(doc.ranAt) : NaN;
   if (isFinite(at) && isFinite(ran) && ran > at && !(doc.bad > 0) && !(doc.items || []).some(i => i.state && i.state !== 'ok' && i.state !== 'warn')) return null;
   return { name: (names && names[0]) || 'Night check', more: Math.max(0, open - 1) };
+}
+// W31-A: the Doctor's findings as labels, one map for HOME and RIG (the Doctor's own names and Ask are sentences: never shown).
+// An item's own short label (item.short) wins; else this map by id; else the id in caps.
+const DOC_LABEL = { overlays_visible: 'OVERLAYS HIDDEN', overlays_running: 'OVERLAYS OFF', crewchief: 'SPOTTER OFF', simhub: 'FLAG LIGHTS OFF',
+  simhub_profile: 'FLAG PROFILE', wheel: 'WHEEL OFF', bk: 'BUTTKICKER OFF', streamdeck: 'STREAM DECK OFF', irdash: 'PADDOCK', screens: 'SCREENS',
+  graphics: 'GRAPHICS', disk: 'DISK LOW', telemetry: 'TELEMETRY OFF', sim_priority: 'SIM PRIORITY', onedrive: 'ONEDRIVE', timings: 'TIMINGS',
+  performance: 'FRAME RATE' };
+// the fixes the Doctor has (doctor.cs RegFixes); `fixable` from the Doctor JSON wins when it is there
+export const DOC_FIXABLE = ['overlays', 'overlays_running', 'crewchief', 'streamdeck', 'onedrive', 'simhub', 'wheel', 'bk'];
+export function docLabel(it) {
+  if (!it) return '';
+  if (typeof it.short === 'string' && it.short) return it.short.toUpperCase();
+  if (it.id === 'disk') { const m = /(\d+(?:\.\d+)?)\s*GB free/i.exec(it.detail || ''); if (m) return 'DISK ' + Math.round(+m[1]) + ' GB'; }
+  if (it.id === 'voice') { const d = String(it.detail || '').trim().toUpperCase(); return 'VOICE' + DOT + (/^[A-Z ]{3,14}$/.test(d) ? d : 'KEY NEEDED'); }
+  return DOC_LABEL[it.id] || String(it.id || 'CHECK').replace(/_/g, ' ').toUpperCase();
+}
+export function docFixable(it) { return !!it && (typeof it.fixable === 'boolean' ? it.fixable : DOC_FIXABLE.includes(it.id)); }
+// the first Doctor item that is not ok: { id, label, tone: 'bad' | 'warn', fix, more } or null; a bad one outranks a warn that came first
+export function docFault(doc) {
+  const bad = ((doc && doc.items) || []).filter(i => i && i.state && i.state !== 'ok');
+  if (!bad.length) return null;
+  const f = bad.find(i => i.state === 'bad') || bad[0];
+  return { id: f.id, label: docLabel(f), tone: f.state === 'bad' ? 'bad' : 'warn', fix: docFixable(f), more: bad.length - 1 };
+}
+// doc.ask (the Doctor's help-me sentence) as a label: OVERLAYS WON'T START, DISK 12 GB LEFT; '' when there is none
+export function docAsk(doc) {
+  const it = ((doc && doc.items) || []).find(i => i && i.ask), t = String((doc && doc.ask) || (it && it.ask) || '');
+  if (!t) return '';
+  const g = /(\d+)\s*GB/i.exec(t); if (g) return 'DISK ' + g[1] + ' GB LEFT';
+  const w = /^(.*?)\s+would not start/i.exec(t);
+  if (it && /OFF$/.test(DOC_LABEL[it.id] || '')) return DOC_LABEL[it.id].replace(/ OFF$/, '') + " WON'T START";
+  if (w) return w[1].toUpperCase() + " WON'T START";
+  return it ? docLabel(it) : 'CHECK THE RIG';
+}
+// W31-A: a night that was skipped or did not finish is NIGHT NOT DONE for 24 h (amber, nothing to press)
+export function nightNotDone(n, nowMs) {
+  if (!n || n.ok) return false;
+  const body = String(n.text || '').replace(/^Rig check(\s+\d\d:\d\d)?:\s*/, '');
+  if (!(n.skipped || n.failed || /^skipped/.test(body) || /^did not finish/.test(body))) return false;
+  const at = Date.parse(n.at || '');
+  return isFinite(at) && num(nowMs) && nowMs - at >= 0 && nowMs - at < 24 * 3600e3;
 }
 // P4 (findings-pass-4 item 6, PLAN 11's decision): from ten minutes before his official race the gold button leads to the race.
 // null outside the window; else { secs, left, id: the series id irdash sends }. P5 (findings-pass-5 item 6 of section 1, PLAN 12): ONE
@@ -176,7 +219,7 @@ const H = {
   off: null, lib: null, home: null,          // /official, /api/library, /home
   act: null, busyUntil: 0, failUntil: 0, failStep: '', busyWord: '', dry: false, sent: [],
   run: null, runTimer: 0,                    // H1: DRIVE (his last car) in progress: { car, track, step, stale, ran }; one watchdog per step
-  shownRing: undefined, shownHero: undefined, offAsked: 0, fixAt: 0,
+  shownRing: undefined, shownHero: undefined, offAsked: 0, fixAt: 0, fixSig: '', say: '', fixId: '', fixSay: '', fixSayUntil: 0,
 
   now() { if (Clock && Clock.now) { const v = Clock.now(); return v instanceof Date ? v.getTime() : +v; } return Date.now(); },
   $(c) { return H.el ? H.el.querySelector(c) : null; },
@@ -195,7 +238,7 @@ const H = {
       '<section class="zone dial" aria-label="Clock"></section>' +
       '<section class="zone mine" aria-label="My drives"><h2 class="lbl">My drives</h2><div class="after" hidden></div><div class="rows"></div></section>' +
       '<section class="zone rig" aria-label="Rig"><span class="dot"></span><p class="line"></p>' +
-      '<button type="button" class="btn fix" hidden>Fix it</button><span class="fail" hidden></span>' +
+      '<button type="button" class="btn fix" hidden>Fix</button><span class="fail" hidden></span>' +
       '<span class="go"><button type="button" class="btn gold one" hidden></button><span class="gain" hidden></span></span></section>' +
       '</div>';
     H.$('.fix').addEventListener('click', () => H.fix());
@@ -411,35 +454,53 @@ const H = {
     const apps = H.apps(), doc = H.st.doctor || null;
     // H2 (critique-pages 1.6): all good is RIG READY and how many of the seven it checked (7/7), no app list; a fault is its name in
     // the loss colour (FLAG LIGHTS OFF) with FIX IT. Words in caps, no sentences.
-    let say = null, bad = false, canFix = false;                  // (the caps are the stylesheet's: the words stay plain here)
+    let say = null, bad = false, canFix = false, warn = false;   // (the caps are the stylesheet's: the words stay plain here)
     if (!H.online) { dot.className = 'dot off'; fix.hidden = true; line.innerHTML = '<span class="w">Paddock off</span>'; return; }
-    if (doc && doc.running) { dot.className = 'dot off'; line.innerHTML = '<span class="w">Checking</span>'; fix.hidden = false; fix.disabled = true; return; }
+    if (doc && doc.running) { dot.className = 'dot off'; line.innerHTML = '<span class="w">Checking</span>'; fix.hidden = false; fix.disabled = true; fix.textContent = 'Fix'; return; }
+    const df = docFault(doc), ask = docAsk(doc);
     if (apps.ui && apps.ui.state !== 'ok') { say = '<span class="bad">Rig off</span>'; bad = true; }
-    else if (doc && doc.ask) { say = '<span data-copy="doctor">' + esc(doc.ask) + '</span>'; bad = true; }          // only he can do this one: the Doctor's words, no FIX IT
+    else if (ask) { say = '<span class="bad" data-copy="doctor">' + esc(ask) + '</span>'; bad = true; }          // only he can do this one: the label, no FIX
     else {
-      const worst = doc && (doc.items || []).find(i => i.state && i.state !== 'ok' && i.state !== 'warn');
       // G1: the flag lights (SimHub), the wheel and the ButtKicker apps count too: no RIG READY while one is down
       const offApp = ['deck', 'cc', 'overlays', 'simhub', 'wheel', 'bk'].map(k => apps[k]).find(x => x && x.state !== 'ok');
-      if (offApp) { say = '<span class="bad">' + esc(offApp.name) + ' ' + (offApp.state === 'profile' ? 'profile' : 'off') + '</span>'; bad = true; canFix = offApp.state !== 'profile'; }
-      else if (worst) { say = '<span class="bad">' + esc(worst.name) + '</span>'; bad = true; canFix = true; }
-      else {
+      if (offApp) { say = '<span class="bad">' + esc(offApp.name) + ' ' + (offApp.state === 'profile' ? 'profile' : 'off') + '</span>'; bad = true; canFix = offApp.state !== 'profile'; H.fixId = { deck: 'streamdeck', cc: 'crewchief' }[offApp.id] || offApp.id; }
+      else if (df) {
+        // W31-A: the first Doctor finding that is not ok in its label: warn amber, bad red; FIX only when the Doctor can mend it
+        say = '<span class="' + (df.tone === 'bad' ? 'bad' : 'warn') + '" data-doc="' + esc(df.id) + '">' + esc(df.label) + '</span>' + (df.more ? ' <span class="n">+' + df.more + '</span>' : '');
+        bad = df.tone === 'bad'; warn = !bad; canFix = df.fix; H.fixId = df.id;
+      } else {
         // S1/I7: the night check's unfixed finding (an older irdash without the nightly part: nothing changes)
         const nf = nightFault(H.st.nightly, doc);
-        if (nf) { say = '<span class="bad" data-night="1">' + esc(nf.name) + '</span>' + (nf.more ? ' <span class="n">+' + nf.more + '</span>' : ''); bad = true; canFix = true; }
+        if (nf) { say = '<span class="bad" data-night="1">' + esc(nf.name) + '</span>' + (nf.more ? ' <span class="n">+' + nf.more + '</span>' : ''); bad = true; canFix = true; H.fixId = ''; }
+        else if (nightNotDone(H.st.nightly, Date.now())) { say = '<span class="warn" data-night="skip">Night not done</span>'; warn = true; }
       }
     }
-    if (!say) { const n = rigCount(apps); say = '<span class="ok">Rig ready</span>' + (n ? ' <span class="n">' + n + '</span>' : ''); }
-    dot.className = 'dot' + (bad ? ' bad' : '');
-    line.innerHTML = say;
-    fix.hidden = !canFix; fix.disabled = H.ctx.kidsOn() || !!H.rig().sessionOn || Date.now() - H.fixAt < 5000;
+    if (!say) { const n = rigCount(apps); say = '<span class="ok">Rig ready</span>' + (n ? ' <span class="n">APPS ' + n + '</span>' : ''); }
+    // the Doctor's answer to the FIX press (its own `say`: FIXING, CHECKING, NOT FIXED, WAITING · PC IN USE) shows on the button for 6 s
+    const answer = H.fixSay && Date.now() < H.fixSayUntil ? H.fixSay : '';
+    dot.className = 'dot' + (bad ? ' bad' : warn ? ' warn' : '');
+    line.innerHTML = say; H.say = say;
+    fix.hidden = !canFix; fix.textContent = answer || 'Fix';
+    fix.disabled = H.ctx.kidsOn() || !!H.rig().sessionOn || !!answer || Date.now() - H.fixAt < 6000;
   },
-  // FIX IT: the doctor checks again and makes the fixes it safely can (it never acts while a session is on); it says
-  // "Checking the rig" on its own push while it runs
+  // FIX: the doctor checks again and makes the fixes it safely can (it never acts while a session is on); it says "Checking the rig" on
+  // its own push while it runs. W31-A: one route, /api/do doctorfix with the item's id (doctorcheck only for a night finding, which has no
+  // item); irdash answers JSON at once with its `say`, which the button shows for 6 s (a throttled or refused fix is never silent)
   async fix() {
     const b = H.$('.fix'); if (!b || b.disabled) return;
     H.fixAt = Date.now(); b.disabled = true;
-    await H.send('doctorcheck', '');
-    setTimeout(() => { if (H.el) H.drawRig(); }, 5000);
+    const c = H.fixId ? 'doctorfix' : 'doctorcheck', a = H.fixId || '';
+    H.sent.push({ c: c, a: a });
+    let say = '';
+    if (!H.dry) {
+      try {
+        const r = await H.ctx.data.fetch('/api/do?c=' + c + (a ? '&a=' + encodeURIComponent(a) : ''));
+        const j = JSON.parse(await r.text()); say = j && typeof j.say === 'string' ? j.say.toUpperCase() : '';
+      } catch (e) { say = ''; }
+    }
+    if (!say || !H.el) return;
+    H.fixSay = say; H.fixSayUntil = Date.now() + 6000; H.drawRig();
+    setTimeout(() => { if (H.el) H.drawRig(); }, 6100);
   },
 
   // ---- the one button: RIG ON when the iRacing UI is off; DRIVE (the deck's GO) once a session is loaded; else what irdash's MY DRIVE
