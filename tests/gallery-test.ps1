@@ -132,6 +132,10 @@ if ($m.Success) {
     Check "gallery: one screen for 2 s, no stop and no start ($($o.gal_flip2) = stops,starts,first start at s)" ($o.gal_flip2 -eq '0,0,0.0')
     Check "gallery: one screen for 4 s, one stop and one start ($($o.gal_hold4))" ($o.gal_hold4 -eq '1,1,0.0')
     Check "gallery: a layout the same all along starts at once and never stops ($($o.gal_steady))" ($o.gal_steady -eq '0,0,0.0')
+    # W16-B: the gallery's real cadence (a tick every 1.2 s showing, 2.0 s hidden) with the same 3 s rule
+    Check "real cadence: one screen for 2 s, no stop and no start ($($o.cad_flip2) = stops,starts,stop delay,start delay)" ($o.cad_flip2 -eq '0,0,-1.0,-1.0')
+    Check "real cadence: one screen for 8 s, one stop 3.6 s and one start 4.0 s after the tick that first saw the change, so within 4 s ($($o.cad_hold8))" ($o.cad_hold8 -eq '1,1,3.6,4.0')
+    Check "real cadence: a layout the same all along never stops ($($o.cad_steady))" ($o.cad_steady -eq '0,0,-1.0,-1.0')
     Check "dashboard: one screen for 2 s, no move ($($o.dash_flip2) = moves,first move at s,where)" ($o.dash_flip2 -eq '0,-1.0,320,-1080')
     Check "dashboard: one screen for 4 s, no move ($($o.dash_hold4))" ($o.dash_hold4 -eq '0,-1.0,320,-1080')
     Check "dashboard: one screen for 20 s, still no move ($($o.dash_hold20))" ($o.dash_hold20 -eq '0,-1.0,320,-1080')
@@ -148,27 +152,35 @@ Check 'the dashboard move reads plainly: moved dashboard to X,Y WxH (no .NET rec
 
 # W14-E: the 0.6 s tick while showing cost 2 points of a core (STATUS 21:45): a full .NET process read on every tick.
 # The SimWatch part is compiled on its own with tests\gallery-simwatch-main.cs (pretend clock; the real looks only read).
-Section '0b. the tick looks at the processes at most once a second and never repaints a still picture (W14-E)'
+# W16-B: a tick every 1.2 s showing and 2.0 s hidden with a look on every tick; the per-state tick line and the "irdash cost" line.
+Section '0b. one process look per tick (1.2 s showing, 2.0 s hidden), never a repaint, and the two test-mode lines (W14-E, W16-B)'
 $m = [regex]::Match($galSrc, '(?s)// ---- SimWatch \(W14-E\) begin.*?// ---- SimWatch end ----')
-Check 'gallery.cs holds the one SimWatch class between its markers' $m.Success
-if ($m.Success) {
+$mL = [regex]::Match($galSrc, '(?s)// ---- CostLedger \(W16-B\) begin.*?// ---- CostLedger end ----')
+Check 'gallery.cs holds the one SimWatch class and the cost ledger between their markers' ($m.Success -and $mL.Success)
+if ($m.Success -and $mL.Success) {
   $tmp = Join-Path $env:TEMP ('paddock-simwatch-' + [Guid]::NewGuid().ToString('N').Substring(0, 8)); New-Item -ItemType Directory -Force $tmp | Out-Null
-  $part = "using System;`r`nusing System.Collections.Generic;`r`nusing System.Diagnostics;`r`nusing System.Runtime.InteropServices;`r`nnamespace IRDash`r`n{`r`n" + $m.Value + "`r`n}`r`n"
+  $part = "using System;`r`nusing System.Collections.Generic;`r`nusing System.Diagnostics;`r`nusing System.Globalization;`r`nusing System.Runtime.InteropServices;`r`nusing System.Text;`r`nusing System.Threading;`r`nnamespace IRDash`r`n{`r`n" + $m.Value + "`r`n" + $mL.Value + "`r`n}`r`n"
   [IO.File]::WriteAllText((Join-Path $tmp 'simwatch.cs'), $part)
   $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
   $cOut = & $csc /nologo /target:exe "/out:$tmp\simwatch.exe" (Join-Path $tmp 'simwatch.cs') (Join-Path $PSScriptRoot 'gallery-simwatch-main.cs') 2>&1
-  Check 'the SimWatch part and its driver compile on their own' ($LASTEXITCODE -eq 0)
+  Check 'the SimWatch and ledger parts and their driver compile on their own' ($LASTEXITCODE -eq 0)
   if ($LASTEXITCODE -ne 0) { $cOut | ForEach-Object { "        $_" } }
   else {
     $o = @{}; foreach ($ln in (& "$tmp\simwatch.exe")) { $kv = $ln -split '=', 2; $o[$kv[0]] = $kv[1] }
-    Check "showing: 100 ticks of 0.6 s (60 s) look at the processes at most 60 times ($($o.showing60))" ([int]$o.showing60 -ge 30 -and [int]$o.showing60 -le 60)
-    Check "hidden: 60 s of ticks look at most 20 times ($($o.hidden60))" ([int]$o.hidden60 -ge 10 -and [int]$o.hidden60 -le 20)
+    Check "the watch tick is 1200 ms showing and 2000 ms hidden ($($o.showTickMs), $($o.hideTickMs))" ($o.showTickMs -eq '1200' -and $o.hideTickMs -eq '2000')
+    Check "showing: a pretend minute of 1.2 s ticks looks on every tick, 50 looks ($($o.showing60); $($o.showing60j) with ticks 15 ms early or late)" ($o.showing60 -eq '50' -and $o.showing60j -eq '50')
+    Check "hidden: a pretend minute of 2.0 s ticks looks on every tick, 30 looks ($($o.hidden60); $($o.hidden60j) with jitter)" ($o.hidden60 -eq '30' -and $o.hidden60j -eq '30')
+    Check "an extra Evaluate between ticks (a deck command) adds no look ($($o.extras60) in a minute)" ($o.extras60 -eq '50')
     Check "the sim is seen within 1.2 s of starting, so the gallery is gone inside 2 s ($($o.worstSeen) s worst)" ([double]::Parse($o.worstSeen, [Globalization.CultureInfo]::InvariantCulture) -le 1.21)
     Check "the stand-in test command looks again at once ($($o.recheck) looks)" ($o.recheck -eq '2')
     Check 'the process list from Windows finds a running program by name, not a made-up one, and skips empty names' ($o.findSelf -eq 'True' -and $o.findNone -eq 'False' -and $o.findEmpty -eq 'False')
     "        one look: $($o.snapMs) ms of CPU now, $($o.oldMs) ms the old way (GetProcessesByName)"
     $perSecNew = [math]::Round([double]::Parse($o.snapMs, [Globalization.CultureInfo]::InvariantCulture) / 1.2, 2); $perSecOld = [math]::Round([double]::Parse($o.oldMs, [Globalization.CultureInfo]::InvariantCulture) / 0.6, 2)
     Check "while showing the process looks cost under 3 ms of CPU a second, about half or less of before ($perSecNew ms/s now, $perSecOld ms/s before)" ($perSecNew -lt 3.0 -and $perSecNew -le $perSecOld * 0.6)
+    Check "the tick line counts per state: $($o.tickLine)" ($o.tickLine -eq 'gallery: showing 40 ticks 3.15 ms avg 48.00 ms max, hidden 10 ticks 1.00 ms avg 1.00 ms max, 2 starts/stops, 40 looks')
+    Check "a state with no ticks says so: $($o.tickLineEmpty)" ($o.tickLineEmpty -eq 'gallery: showing 0 ticks, hidden 0 ticks, 0 starts/stops, 0 looks')
+    Check "the cost line: $($o.costLine)" ($o.costLine -eq 'irdash cost: 2.61 % of one core (1566 ms cpu in 60.0 s), ui thread 410 ms cpu; gallery tick 125 ms, guard loop 301 ms, doctor 12 ms, jobs 0 ms')
+    Check 'the buckets are empty again after the minute is taken' ($o.costEmpty -eq 'True')
   }
   Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
 }
@@ -181,7 +193,23 @@ Check 'the tick path asks SimWatch, not a raw scan' ($tick -match 'simWatch\.Run
 Check 'the tick path never repaints or moves a window (no Invalidate, Refresh, Update, SetWindowPos, EnumWindows)' ($tick -notmatch '\.Invalidate\(|\.Refresh\(|\.Update\(\)|SetWindowPos|EnumWindows')
 Check 'nothing in the gallery repaints a picture on a timer: the only Invalidate is when a new picture is put in (ApplyPair)' (([regex]::Matches($galSrc, '\.Invalidate\(')).Count -eq 1 -and $galSrc -match 'ow\.Invalidate\(\); ow\.Update\(\);' -and $galSrc -notmatch '\.Refresh\(\)')
 Check 'the fade timer stops when a change is finished' ($galSrc -match 'if \(phase == 0 \|\| left == null\) \{ fadeTimer\.Stop\(\); return; \}')
-Check 'each tick is timed; the minute line is written only in test mode (PADDOCK_TEST=1 or the test hook)' ($galSrc -match 'TickCost\(Stopwatch\.GetTimestamp\(\) - t0\)' -and $galSrc -match 'if \(testEnv \|\| Sdk\.TestHook\)' -and $galSrc -match '"gallery: tick "')
+Check 'each tick is timed under the state it started in; the minute lines are written only in test mode (PADDOCK_TEST=1 or the test hook)' ($galSrc -match 'bool showing = running;' -and $galSrc -match 'TickCost\(showing, Stopwatch\.GetTimestamp\(\) - t0\)' -and $galSrc -match '(?s)if \(testEnv \|\| Sdk\.TestHook\)[^{]*\{\s*Log\.W\(tickLedger\.Line\(.*?CostLine\(\);' -and ([regex]::Matches($galSrc, 'CostLine\(\)')).Count -eq 2)
+# W16-B: the cadence is the ledger's constants, set where the show starts and stops (and at start-up: hidden)
+Check 'the watch tick: 1200 ms set in StartShow, 2000 ms in StopShow and at start-up; no other interval for it' ($galSrc -match 'watch\.Interval = SimWatch\.ShowingTickMs;' -and ([regex]::Matches($galSrc, 'watch\.Interval = SimWatch\.HiddenTickMs;')).Count -eq 2 -and $galSrc -match 'watch = new System\.Windows\.Forms\.Timer\(\); watch\.Interval = SimWatch\.HiddenTickMs;' -and ([regex]::Matches($galSrc, 'watch\.Interval = \d')).Count -eq 0)
+# W16-B: /gallery's shown is false only once every window is disposed (the window part's check needs no wait after it)
+$stopBody = [regex]::Match($galSrc, '(?s)static void StopShow\(string reason\)\s*\{(.*?)\r?\n        \}').Groups[1].Value
+$startBody = [regex]::Match($galSrc, '(?s)static bool StartShow\(\)\s*\{(.*?)\r?\n        \}').Groups[1].Value
+$downAt = $stopBody.IndexOf('windowsUp = false;'); $lastDispose = $stopBody.LastIndexOf('.Dispose();'); $runOff = $stopBody.IndexOf('running = false;')
+Check "StopShow: running goes false first (the timers' guard), windowsUp false only after the last Dispose ($runOff < $lastDispose < $downAt)" ($runOff -ge 0 -and $lastDispose -gt $runOff -and $downAt -gt $lastDispose)
+$upAt = $startBody.IndexOf('windowsUp = true;'); $handlesAt = $startBody.LastIndexOf('.Handle')
+Check "StartShow: windowsUp true only after the windows' handles exist ($handlesAt < $upAt)" ($handlesAt -ge 0 -and $upAt -gt $handlesAt)
+Check '/gallery''s shown reports windowsUp (not running), and windowsUp is volatile and set nowhere else' ($galSrc -match '",\\"shown\\":" \+ \(windowsUp \? "true" : "false"\)' -and $galSrc -match 'static volatile bool windowsUp;' -and ([regex]::Matches($galSrc, 'windowsUp = ')).Count -eq 2)
+$galLead = [IO.File]::ReadAllText((Join-Path $root 'tests\gallery-test.ps1'))
+Check 'the window part checks "its windows are gone" without the one-second wait' ($galLead.IndexOf('$null = Wait' + 'For { (@($hnow') -lt 0 -and $galLead.IndexOf('$gone = @($hnow') -gt 0)
+# W16-B: the buckets the cost line reads: the guard loop and the Doctor's tick (irdash.cs), the jobs runner (jobs.cs keeps its own count so it still compiles alone)
+$jobsSrc = [IO.File]::ReadAllText((Join-Path $root 'dash\src\jobs.cs'))
+Check 'the guard loop and the Doctor''s tick add to their buckets' ($irSrc -match 'CostLedger\.Add\(CostLedger\.GuardLoop, Stopwatch\.GetTimestamp\(\) - t0\)' -and $irSrc -match 'CostLedger\.Add\(CostLedger\.DoctorTick, Stopwatch\.GetTimestamp\(\) - d0\)')
+Check 'the jobs runner counts its time in jobs.cs and the cost line takes it' ($jobsSrc -match 'Interlocked\.Add\(ref RunTicks, sw\.ElapsedTicks\)' -and $jobsSrc -notmatch 'CostLedger' -and $galSrc -match 'CostLedger\.Add\(CostLedger\.JobsRun, Interlocked\.Exchange\(ref Jobs\.RunTicks, 0\)\)')
 if ($SettleOnly) { "settle part done: $pass ok, $fail FAIL, $pend pending"; if ($fail) { exit 1 } else { exit 0 } }
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -476,9 +504,7 @@ try {
   $sw = [Diagnostics.Stopwatch]::StartNew()
   $t = WaitFor { -not (J '/gallery').shown } 5 50
   Check "the gallery is hidden $([math]::Round($sw.Elapsed.TotalSeconds, 2)) s after the sim program starts (limit 2 s) - why: $((J '/gallery').why)" ($t -ge 0 -and $t -le 2.0 -and (J '/gallery').why -eq 'sim')
-  # lead 2026-12-04 (W14-E run): StopShow runs on the UI thread and /gallery can answer shown=false a few ms before the last window is
-  # disposed; the rule is "gone within 2 s", so give the handles up to one second after the hide before judging
-  $null = WaitFor { (@($hnow | Where-Object { [GalT]::IsWindow([IntPtr][int64]$_) }).Count -eq 0) -and (@([GalT]::Order() | Where-Object { $_ -like '*|irdash gallery|*' }).Count -eq 0) } 1 50
+  # W16-B: shown is false only after StopShow has disposed every window (windowsUp), so the handles are judged at once
   $gone = @($hnow | Where-Object { [GalT]::IsWindow([IntPtr][int64]$_) }).Count
   $stillThere = @([GalT]::Order() | Where-Object { $_ -like '*|irdash gallery|*' }).Count
   Check 'its windows are gone, not just hidden (nothing left to cost the screen anything)' ($gone -eq 0 -and $stillThere -eq 0)

@@ -1,6 +1,8 @@
-// Drives SimWatch (W14-E, the SimWatch part of dash\src\gallery.cs) for tests\gallery-test.ps1: a pretend clock and a pretend
-// process list count how often the gallery's 0.6 s tick looks at the processes; then a few real looks (read only) time the
-// kernel's process list. No window is made, moved or looked at. Prints one name=value per line.
+// Drives SimWatch (W14-E) and the cost ledger (W16-B), the two parts of dash\src\gallery.cs between their markers, for
+// tests\gallery-test.ps1: a pretend clock and a pretend process list count how often the gallery's watch tick looks at the
+// processes at its real cadence (1.2 s showing, 2.0 s hidden); then a few real looks (read only) time the kernel's process
+// list; then the two test-mode log lines are made from known numbers. No window is made, moved or looked at.
+// Prints one name=value per line.
 using System;
 using System.Diagnostics;
 using System.Globalization;
@@ -10,11 +12,26 @@ static class P
     static readonly DateTime T0 = new DateTime(2026, 12, 4, 22, 0, 0);
     static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
-    // 60 s of 0.6 s ticks: how many looks
-    static int Looks(bool showing)
+    // a pretend minute of watch ticks at the gallery's own interval for that state; jitter: every other tick fires 15 ms early
+    // (a timer is not exact): how many looks
+    static int Looks(bool showing, int jitterMs)
     {
         SimWatch w = new SimWatch(); w.Find = delegate (string[] n) { return false; };
-        for (int i = 0; i < 100; i++) w.Running(new string[] { "iRacingSim64DX11", "" }, showing, T0.AddSeconds(i * 0.6));
+        int every = showing ? SimWatch.ShowingTickMs : SimWatch.HiddenTickMs;
+        for (int ms = 0, i = 0; ms < 60000; ms += every + (i % 2 == 0 ? -jitterMs : jitterMs), i++)
+            w.Running(new string[] { "iRacingSim64DX11", "" }, showing, T0.AddMilliseconds(ms));
+        return w.Scans;
+    }
+
+    // an extra Evaluate between ticks (a deck command, galon) must not add a look
+    static int LooksWithExtras()
+    {
+        SimWatch w = new SimWatch(); w.Find = delegate (string[] n) { return false; };
+        for (int ms = 0; ms < 60000; ms += SimWatch.ShowingTickMs)
+        {
+            w.Running(new string[] { "x" }, true, T0.AddMilliseconds(ms));
+            w.Running(new string[] { "x" }, true, T0.AddMilliseconds(ms + 300));
+        }
         return w.Scans;
     }
 
@@ -23,9 +40,10 @@ static class P
     {
         SimWatch w = new SimWatch(); bool sim = false;
         w.Find = delegate (string[] n) { return sim; };
+        double step = SimWatch.ShowingTickMs / 1000.0;
         for (int i = 0; i < 200; i++)
         {
-            double t = i * 0.6;
+            double t = i * step;
             sim = t >= at;
             if (w.Running(new string[] { "iRacingSim64DX11" }, true, T0.AddSeconds(t))) return t - at;
         }
@@ -34,8 +52,13 @@ static class P
 
     static void Main()
     {
-        Console.WriteLine("showing60=" + Looks(true));
-        Console.WriteLine("hidden60=" + Looks(false));
+        Console.WriteLine("showTickMs=" + SimWatch.ShowingTickMs);
+        Console.WriteLine("hideTickMs=" + SimWatch.HiddenTickMs);
+        Console.WriteLine("showing60=" + Looks(true, 0));
+        Console.WriteLine("hidden60=" + Looks(false, 0));
+        Console.WriteLine("showing60j=" + Looks(true, 15));
+        Console.WriteLine("hidden60j=" + Looks(false, 15));
+        Console.WriteLine("extras60=" + LooksWithExtras());
         double worst = 0;
         for (double at = 10; at < 12.4; at += 0.05) worst = Math.Max(worst, Seen(at));
         Console.WriteLine("worstSeen=" + worst.ToString("0.00", Inv));
@@ -59,5 +82,21 @@ static class P
         self.Refresh(); double oldMs = (self.TotalProcessorTime - c0).TotalMilliseconds / 200;
         Console.WriteLine("snapMs=" + snapMs.ToString("0.00", Inv));
         Console.WriteLine("oldMs=" + oldMs.ToString("0.00", Inv));
+
+        // W16-B: the per-state tick line, from known tick costs (a pretend 1000 Hz clock: one tick = 1 ms)
+        TickLedger tl = new TickLedger();
+        for (int i = 0; i < 40; i++) tl.Add(true, i == 7 ? 48 : 2);
+        for (int i = 0; i < 10; i++) tl.Add(false, 1);
+        tl.Flips = 2;
+        Console.WriteLine("tickLine=" + tl.Line(40, 1000));
+        tl.Reset();
+        Console.WriteLine("tickLineEmpty=" + tl.Line(0, 1000));
+        // the cost line: buckets added from several threads, taken once (and empty after)
+        CostLedger.Take(1000);
+        CostLedger.Add(CostLedger.GalleryTick, 125); CostLedger.Add(CostLedger.GuardLoop, 300); CostLedger.Add(CostLedger.GuardLoop, 1);
+        CostLedger.Add(CostLedger.DoctorTick, 12); CostLedger.Add(CostLedger.JobsRun, 0);
+        Console.WriteLine("costLine=" + CostLedger.Line(1566, 60.0, 410, CostLedger.Take(1000)));
+        double[] after = CostLedger.Take(1000);
+        Console.WriteLine("costEmpty=" + (after[0] == 0 && after[1] == 0 && after[2] == 0 && after[3] == 0));
     }
 }

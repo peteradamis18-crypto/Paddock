@@ -2973,7 +2973,9 @@ namespace IRDash
             while (true)
             {
                 Thread.Sleep(2000);
+                long t0 = Stopwatch.GetTimestamp();
                 try { GuardTick(ui, noBrowser); } catch (Exception ex) { Log.W("guard: " + ex.Message); }
+                CostLedger.Add(CostLedger.GuardLoop, Stopwatch.GetTimestamp() - t0);      // W16-B: the test-mode "irdash cost" line
             }
         }
 
@@ -3009,7 +3011,7 @@ namespace IRDash
             try { SimPriority.Tick(Sdk.Latest.Connected); } catch (Exception ex) { Log.W("sim priority: " + ex.Message); }
             try { Nav.Tick(Driving); } catch { }
             // test mode: the doctor closes and hides real windows on his screens, so it does not run in a test copy
-            if (!Program.TestMode) { try { Doctor.Tick(); } catch (Exception ex) { Log.W("doctor: " + ex.Message); } }
+            if (!Program.TestMode) { long d0 = Stopwatch.GetTimestamp(); try { Doctor.Tick(); } catch (Exception ex) { Log.W("doctor: " + ex.Message); } CostLedger.Add(CostLedger.DoctorTick, Stopwatch.GetTimestamp() - d0); }
             if (!Program.TestMode) { try { Nightly.Tick(); } catch (Exception ex) { Log.W("nightly: " + ex.Message); } }   // W5-4: 03:00, rig free, PC left alone
             try { YouTube.PickUpClient(); } catch { }   // 2026-11-14: Google's client file from Downloads while there is no client yet (one look in 10 s)
         }
