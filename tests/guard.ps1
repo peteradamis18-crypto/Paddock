@@ -3,6 +3,7 @@
 # CrewChief stopped 10 s before his session ended). Tests must never run while he is racing or about to.
 #
 #   Assert-RigFree              stop now if the sim is running or a START key was pressed in the last 10 minutes
+#                               (W55: or his official race is 60 min away to 45 min gone: Get-RaceSoonWhy)
 #   Assert-RigFree -NeedAway    also require 10 minutes with no keyboard/mouse input (for tests that start the real sim
 #                               or click in the iRacing app themselves: actions, mydrive, friends -Live)
 #   Assert-RigFree -Where 'x'   use between sections; throws (so the test's finally block puts everything back)
@@ -168,6 +169,41 @@ function Get-RigBusy {
       if ($age -lt 10 -and -not $env:RIG_TEST_OWNS_SIM) { return "a START key was pressed $([math]::Round($age, 1)) minutes ago" }
     }
   }
+  return (Get-RaceSoonWhy)
+}
+
+# W55 (findings-pass-44): deploys, tests, add-on installs and deck-refresh were not blocked before the sim starts. From 60 min before
+# to 45 min after his race they are: his race = /official hisRace (irdash's official.cs HisRaceUtc: the first race of his series at or
+# after the evening hour, the same one RigState.RaceSoon reads; his series races every 30 min, so HOME's next race would block all day).
+# One short GET (2 s) at most every 30 s per process; irdash down or an older irdash without hisRace = not busy for this reason.
+# PADDOCK_PRETEND_RACE_IN_MIN (read only when PADDOCK_TEST=1; negative = started that long ago) lets the guard's own test prove it.
+$script:raceLook = $null; $script:raceLookAt = [DateTime]::MinValue
+# the seconds to his race from /official's text ("hisRace":{"t":"...","inSec":-120}); $null = none, or an older irdash without it
+function Get-HisRaceSec([string]$txt) {
+  $m = [regex]::Match("$txt", '"hisRace":\{"t":"[^"]*","inSec":(-?\d+)\}')
+  if ($m.Success) { return [double]$m.Groups[1].Value }
+  return $null
+}
+function Get-RaceSoonWhy {
+  $inMin = $null
+  if ($env:PADDOCK_TEST -eq '1' -and "$env:PADDOCK_PRETEND_RACE_IN_MIN" -ne '') {
+    $v = 0.0; if ([double]::TryParse($env:PADDOCK_PRETEND_RACE_IN_MIN, [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$v)) { $inMin = $v }
+  } else {
+    if (([DateTime]::UtcNow - $script:raceLookAt).TotalSeconds -lt 30) { $sec = $script:raceLook }
+    else {
+      $sec = $null
+      try {
+        $rq = [Net.HttpWebRequest]::Create('http://127.0.0.1:8199/official'); $rq.Method = 'GET'; $rq.Timeout = 2000; $rq.ReadWriteTimeout = 2000
+        $rs = $rq.GetResponse(); try { $txt = (New-Object IO.StreamReader($rs.GetResponseStream(), [Text.Encoding]::UTF8)).ReadToEnd() } finally { $rs.Close() }
+        $sec = Get-HisRaceSec $txt
+      } catch { $sec = $null }
+      $script:raceLook = $sec; $script:raceLookAt = [DateTime]::UtcNow
+    }
+    if ($null -ne $sec) { $inMin = $sec / 60.0 }
+  }
+  if ($null -eq $inMin) { return $null }
+  if ($inMin -gt 0 -and $inMin -le 60) { return "an official race is $([math]::Ceiling($inMin)) min away" }
+  if ($inMin -le 0 -and $inMin -ge -45) { return "an official race ended $([math]::Floor(-$inMin)) min ago" }
   return $null
 }
 

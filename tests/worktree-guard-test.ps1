@@ -119,5 +119,38 @@ foreach ($n in 'friends-test', 'pbdelta-test', 'workbench-test', 'overlays-test'
   if (Test-Path (Join-Path $PSScriptRoot "$n.ps1")) { Check "$n.ps1 is not refused by its text (the wrappers cover it at the moment of sending)" (-not (Test-SendsToLive (Join-Path $PSScriptRoot "$n.ps1"))) }
 }
 Check 'no .cs harness sends to 8199 (it is only an asserted string in them)' (-not (Select-String -Path (Join-Path $PSScriptRoot '*-main.cs') -Pattern 'HttpWebRequest|WebClient|HttpClient' | Where-Object { $_.Line -match '8199' }))
+
+Assert-RigFree -Where '5. W55: Get-RigBusy around his official race (PADDOCK_PRETEND_RACE_IN_MIN; the live irdash is not asked)'
+$prevTest = $env:PADDOCK_TEST
+try {
+  $env:PADDOCK_TEST = '1'
+  $want = @{ '30' = 'an official race is 30 min away'; '59.5' = 'an official race is 60 min away'; '90' = $null; '61' = $null; '-20' = 'an official race ended 20 min ago'; '-44' = 'an official race ended 44 min ago'; '-50' = $null; '-46' = $null }
+  foreach ($k in '30', '59.5', '90', '61', '-20', '-44', '-50', '-46') {
+    $env:PADDOCK_PRETEND_RACE_IN_MIN = $k
+    $b = Get-RigBusy
+    $w = $want[$k]
+    if ($w) { Check "race in $k min: busy, ""$w""" ($b -eq $w) } else { Check "race in $k min: not busy for this reason ($b)" ($null -eq $b -or $b -notmatch 'official race') }
+  }
+  # Assert-RigFree stops a suite in the window (a stand-in run in its own process; it sends nothing)
+  $env:PADDOCK_PRETEND_RACE_IN_MIN = '30'
+  $f8 = Join-Path $env:TEMP 'wtguard-race.ps1'
+  Set-Content $f8 ('. "' + (Join-Path $PSScriptRoot 'guard.ps1') + '"' + "`r`n" + 'Assert-RigFree' + "`r`n" + '"stand-in ran"') -Encoding ASCII
+  $o8 = (@(& $ps -NoProfile -ExecutionPolicy Bypass -File $f8 2>&1 | ForEach-Object { "$_" })) -join "`n"; $c8 = $LASTEXITCODE
+  Remove-Item $f8 -ErrorAction SilentlyContinue
+  Check 'Assert-RigFree in the window: "NOT SAFE TO TEST: an official race is 30 min away", exit 3, nothing ran' ($o8 -match 'NOT SAFE TO TEST: an official race is 30 min away' -and $o8 -notmatch 'stand-in ran' -and $c8 -eq 3)
+  # the seam is read only in test mode; outside it the live answer counts (whatever it is, it is never the pretend 30)
+  $env:PADDOCK_TEST = '0'; $script:raceLookAt = [DateTime]::MinValue
+  $b0 = Get-RigBusy
+  Check "PADDOCK_TEST is not 1: the pretend race is ignored ($b0)" ($b0 -ne 'an official race is 30 min away')
+  # the /official text: hisRace with its signed seconds; none, or an older irdash, is no race
+  Check 'Get-HisRaceSec reads "hisRace":{"t":...,"inSec":-120} as -120, 1800 as 1800' ((Get-HisRaceSec '{"next":null,"hisRace":{"t":"2026-12-06T23:15:00Z","inSec":-120},"events":[]}') -eq -120 -and (Get-HisRaceSec ',"hisRace":{"t":"2026-12-06T23:15:00Z","inSec":1800}') -eq 1800)
+  Check 'Get-HisRaceSec: "hisRace":null and a text without it (an older irdash) are no race' ($null -eq (Get-HisRaceSec '{"hisRace":null}') -and $null -eq (Get-HisRaceSec '{"next":{"countdownSeconds":900}}'))
+  $gsrc = Get-Content (Join-Path $PSScriptRoot 'guard.ps1') -Raw
+  Check 'the guard asks GET http://127.0.0.1:8199/official with a 2 s timeout, at most every 30 s, and irdash down is not busy' ($gsrc -match "HttpWebRequest\]::Create\('http://127\.0\.0\.1:8199/official'\); \`$rq\.Method = 'GET'; \`$rq\.Timeout = 2000" -and $gsrc -match 'TotalSeconds -lt 30\) \{ \$sec = \$script:raceLook \}' -and $gsrc -match '\} catch \{ \$sec = \$null \}')
+  Check 'build.ps1, addon-update.ps1 and deck-refresh.ps1 use the guard (Get-RigBusy / Assert-RigFree)' ((Get-Content (Join-Path $root 'dash\build.ps1') -Raw) -match '\$busy = Get-RigBusy' -and (Get-Content (Join-Path $root 'tools\addon-update.ps1') -Raw) -match '\$busy = Get-RigBusy' -and (Get-Content (Join-Path $root 'tools\deck-refresh.ps1') -Raw) -match 'guard\.ps1''\); Assert-RigFree')
+} finally {
+  Remove-Item Env:\PADDOCK_PRETEND_RACE_IN_MIN -ErrorAction SilentlyContinue
+  $env:PADDOCK_TEST = $prevTest
+}
 "worktree-guard-test: $pass ok, $fail FAIL"
 exit $(if ($fail) { 1 } else { 0 })
