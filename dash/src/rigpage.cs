@@ -2,7 +2,7 @@
 // else (YouTube privacy and the title template stay on RACES: one place per setting).
 //   ini (dash\irdash.ini, through Config.SetKey like every key): startup_sound=on|off (default on), mic=<the mic's name> (default
 //   empty = Windows' default recording device)
-//   GET /api/settings  -> {"startupSound":true,"mic":"<name or empty>","mics":[{"name":"...","default":bool}],"voice":"OPENAI|GEMINI|KEY NEEDED|OFF","voiceKeyFile":bool}  (also the state part "settings")
+//   GET /api/settings  -> {"startupSound":true,"mic":"<name or empty>","mics":[{"name":"...","default":bool}],"voice":"OPENAI|GEMINI|KEY NEEDED|OFF","voiceKeyFile":bool,"voiceTrack":"<newest track>"}  (also the state part "settings")
 //   /api/do?c=startupsound&a=on|off      /api/do?c=mic&a=next|default|<name>  (an unknown name is refused: 400)
 // The mic list is read from the registry (HKLM ...\MMDevices\Audio\Capture, read only): no process and no COM, so it is cheap enough
 // for a 1 s state part; it is cached 10 s anyway (a headset plugged in shows within 10 s).
@@ -110,7 +110,9 @@ namespace IRDash
             string voice; try { voice = Voice.RigWords(); } catch { voice = ""; }
             // W14-B: whether dash\voice.key holds a key (PASTE KEY shows only while the word is KEY NEEDED)
             bool keyFile; try { keyFile = VoiceKey.HasFile(); } catch { keyFile = false; }
-            return sb.Append("],\"voice\":").Append(Json_.S(voice)).Append(",\"voiceKeyFile\":").Append(keyFile ? "true" : "false").Append('}').ToString();
+            // W25-C: the track of his newest drive, for the VOICE row's SAY line (voice.cs)
+            string vtrack; try { vtrack = Voice.HintTrack(); } catch { vtrack = ""; }
+            return sb.Append("],\"voice\":").Append(Json_.S(voice)).Append(",\"voiceKeyFile\":").Append(keyFile ? "true" : "false").Append(",\"voiceTrack\":").Append(Json_.S(vtrack)).Append('}').ToString();
         }
 
         // a press on RIG: the answer is the settings as they are now plus one sentence for the page; 400 for an argument it does not know

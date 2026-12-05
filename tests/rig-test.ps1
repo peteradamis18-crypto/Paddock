@@ -362,6 +362,19 @@ window.__run = async () => {
     ok('5. VOICE: nothing pressed by showing it', doReq().length === 0, doReq().join(' '));
     const vt = M.voiceText;
     ok('5. voiceText: lowercase from irdash is shown in caps, nothing = the one dash', vt({ voice: 'openai' }).word === 'OPENAI' && vt(null).word === '–' && vt({}).word === '–');
+    // W25-C: the SAY line, dim, beside the word: his newest track in its own case, the rest caps; no track yet = the first three phrases
+    {
+      const sv = () => vr().querySelector('.say'), base = Object.assign({}, window.__server.settings, { voice: 'OPENAI' });
+      window.__push({ settings: Object.assign({}, base, { voiceTrack: '' }) }); await sleep(60);
+      ok('5. VOICE: SAY line without a drive yet: SAY · GET OUT · VOLUME UP', sv() && txt(sv()) === 'SAY · GET OUT · VOLUME UP', sv() ? txt(sv()) : 'no line');
+      window.__push({ settings: Object.assign({}, base, { voiceTrack: 'Road America' }) }); await sleep(60);
+      ok('5. VOICE: SAY line with his newest track in its own case', txt(sv()) === 'SAY · GET OUT · VOLUME UP · PRACTICE AT Road America', txt(sv()));
+      ok('5. VOICE: the SAY line is dim (ink-3, not ink), no sentence, no em dash, text-transform none (the name keeps its case)', getComputedStyle(sv()).color !== INK && getComputedStyle(sv()).textTransform === 'none' && !/—|[.!?]/.test(txt(sv())), getComputedStyle(sv()).color);
+      ok('5. VOICE: the word is still first and the SAY line adds no button', txt(vv()) === 'OPENAI' && !vr().querySelector('button') && vr().querySelector('.val').nextElementSibling === sv());
+      window.__push({ settings: Object.assign({}, base, { voice: 'KEY NEEDED', voiceKeyFile: false, voiceTrack: 'Road America' }) }); await sleep(60);
+      ok('5. VOICE: next to PASTE KEY the SAY line stays, the button stays at the right end', !!sv() && !!vr().querySelector('.btn.pastekey') && vr().querySelector('.btn.pastekey').getBoundingClientRect().left > sv().getBoundingClientRect().right - 1);
+      ok('5. sayText: the track alone, trimmed; nothing = the three phrases', M.sayText({ voiceTrack: ' Spa ' }) === 'SAY · GET OUT · VOLUME UP · PRACTICE AT Spa' && M.sayText(null) === 'SAY · GET OUT · VOLUME UP');
+    }
     window.__push({ settings: JSON.parse(JSON.stringify(window.__server.settings)) }); await sleep(60);
   }
   // W22-B: TEST MIC on the MIC row; irdash opens the mic for 2 s (here the fixture's window.__testmic answer) and the say shows 6 s

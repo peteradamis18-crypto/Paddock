@@ -279,6 +279,28 @@ try {
   Push 'keymsg' ('{"seq":908,"key":"fuel","text":"LISTENING","kind":"ok","at":' + $at + ',"ageMs":0}')
   ok 'W18-B: the same word as a plain key line (not amber) has no bar' (Wait-Until "document.getElementById('banner').textContent === 'LISTENING' && document.getElementById('banner').dataset.listen === ''" 3)
   ok 'W18-B: and it goes with the 4 s' (Wait-Until 'document.getElementById("banner").hidden' 6)
+  # W25-C: the hint (irdash's /api/voice `hint`, from his own drives) sits dim under the word while the mic starts or listens, nowhere else
+  [IO.File]::WriteAllText((Join-Path $fx 'api_voice.json'), ('{"state":"ready","heard":"","plan":"","say":"","provider":"openai","hint":"TRY ' + $MD + ' PRACTICE AT Road America IN THE MX-5 Cup"}'), (New-Object Text.UTF8Encoding($false)))
+  $HINT = "TRY $MD PRACTICE AT Road America IN THE MX-5 Cup"
+  $bn = 'document.getElementById("banner")'
+  $at = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+  Push 'keymsg' ('{"seq":910,"key":"talk","text":"LISTENING","kind":"wait","at":' + $at + ',"ageMs":0,"showMs":11000}')
+  ok 'W25-C: LISTENING shows the hint under the word (data-hint, the banner text is still the one word)' (Wait-Until "$bn.textContent === 'LISTENING' && $bn.dataset.hint === '$HINT'" 4) (Cdp-Eval "$bn.dataset.hint")
+  ok 'W25-C: the hint is drawn dim (ink-3), at the read size (36 px), the names in their own case, under the word' ((Cdp-Eval "(() => { const h = getComputedStyle($bn, '::before'), t = document.createElement('i'); t.style.color = 'var(--ink-3)'; document.body.appendChild(t); const c = getComputedStyle(t).color; t.remove(); return h.content.indexOf('Road America IN THE MX-5 Cup') > 0 && h.color === c && h.fontSize === '36px' && h.textTransform === 'none' && h.position === 'absolute'; })()") -eq $true)
+  Cdp-Shot (Join-Path $shots 'voice-listening-hint.png')
+  $at = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+  Push 'keymsg' ('{"seq":911,"key":"talk","text":"STARTING","kind":"wait","at":' + $at + ',"ageMs":0,"showMs":3000}')
+  ok 'W25-C: STARTING shows it too' (Wait-Until "$bn.textContent === 'STARTING' && $bn.dataset.hint === '$HINT'" 3) (Cdp-Eval "$bn.dataset.hint")
+  $at = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+  Push 'keymsg' ('{"seq":912,"key":"talk","text":"THINKING","kind":"wait","at":' + $at + ',"ageMs":0,"showMs":20000}')
+  ok 'W25-C: THINKING has no hint' (Wait-Until "$bn.textContent === 'THINKING' && $bn.dataset.hint === undefined" 3) (Cdp-Eval "$bn.dataset.hint")
+  $at = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+  Push 'keymsg' ('{"seq":913,"key":"talk","text":"CANCELLED","kind":"ok","at":' + $at + ',"ageMs":0}')
+  ok 'W25-C: a plain key line has no hint' (Wait-Until "$bn.textContent === 'CANCELLED' && $bn.dataset.hint === undefined" 3) (Cdp-Eval "$bn.dataset.hint")
+  $at = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+  Push 'keymsg' ('{"seq":914,"key":"fuel","text":"LISTENING","kind":"ok","at":' + $at + ',"ageMs":0}')
+  ok 'W25-C: the same word as a plain key line (not a wait) has no hint' (Wait-Until "$bn.textContent === 'LISTENING' && $bn.dataset.hint === undefined" 3) (Cdp-Eval "$bn.dataset.hint")
+  ok 'W25-C: and the banner goes with its 4 s' (Wait-Until "$bn.hidden" 6)
   # S2: the Stream Deck app gone or restarting (irdash's optional deckDown part): DECK RESTARTING in amber, over a key line; null clears it
   Push 'deckDown' '{"down":true}'
   ok "the deck down (deckDown.down): ""DECK RESTARTING"" in amber" (Wait-Until "$kind === 'deck' && document.getElementById('banner').textContent === 'DECK RESTARTING'" 3) (Cdp-Eval 'document.getElementById("banner").textContent')

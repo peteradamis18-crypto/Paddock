@@ -113,9 +113,12 @@
 .rig .rg-set .mic { min-width: 0; font-size: var(--t-body); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rig .rg-set .mic ~ .btn { margin-left: auto; }
 .rig .rg-set .mic ~ .btn ~ .btn { margin-left: 0; }
+.rig .rg-set .say { flex: 0 1 auto; min-width: 0; font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-transform: none; }
 .rig .rg-set .val ~ .btn { margin-left: auto; }
 .rig .rg-set .val ~ .btn ~ .btn { margin-left: 0; }
 /* W14-B: NO KEY ON CLIPBOARD goes on its own after 6 s (the page sets the delay left; no timer in rig.js) */
+/* W25-C: the row is tight while NO KEY ON CLIPBOARD shows (its space stays after it fades): the SAY line gives way, never the button */
+.rig .rg-set .nokey ~ .say { display: none; }
 .rig .rg-set .nokey, .rig .rg-set .micsay { animation: rig-gone 0s linear 6s forwards; }
 @keyframes rig-gone { to { visibility: hidden; } }
 

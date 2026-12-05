@@ -58,4 +58,9 @@ body.race-on .shell-top, body.race-on #page { visibility: hidden; }
 /* W18-B: LISTENING carries a thin gold bar under the word that empties over its 10 s (a CSS animation; the page has no timer for it) */
 .shell-banner[data-listen="1"]::after { content: ""; position: absolute; left: 24px; right: 24px; bottom: 10px; height: 4px; border-radius: 2px;
   background: var(--gold); transform-origin: left center; animation: listen-bar 10s linear forwards; }
+/* W25-C: the hint under STARTING / LISTENING (shell.js sets data-hint from /api/voice): dim, the read size, the names in their own case;
+   the banner grows to hold it, the word stays centred in the part above */
+.shell-banner[data-hint] { min-height: 136px; padding-bottom: 60px; }
+.shell-banner[data-hint]::before { content: attr(data-hint); position: absolute; left: 24px; right: 24px; bottom: 20px; text-align: center; text-transform: none;
+  font-size: var(--t-read); line-height: 1.2; font-weight: 400; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; }
 @keyframes listen-bar { from { transform: scaleX(1); } to { transform: scaleX(0); } }

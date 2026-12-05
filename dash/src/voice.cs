@@ -12,7 +12,7 @@
 //   /api/do?c=talk&a=status   the state, changes nothing
 //   every answer: {"ok":bool,"say":"<the top-screen words, empty = nothing new>","voice":{the /api/voice object}}; 409 = refused
 //   (VOICE · KEY NEEDED, VOICE · OFF), 400 = an argument it does not know
-//   GET /api/voice  {"state":"off|ready|key|listening|thinking|confirm|done|failed","heard":"...","plan":"...","say":"...","provider":"openai|gemini|none|off"}
+//   GET /api/voice  {"state":"off|ready|key|listening|thinking|confirm|done|failed","heard":"...","plan":"...","say":"...","provider":"openai|gemini|none|off","hint":"TRY · PRACTICE AT <TRACK> IN THE <CAR>"}
 // ini (dash\irdash.ini): voice=on|off (default on), voice_key= (sk-... = OpenAI, AIza... = Gemini; empty: dash\voice.key, else KEY NEEDED),
 //   voice_model= (default gpt-4o-mini-audio-preview / gemini-2.5-flash), voice_speak=1|0 (default 1: Windows' own voice says it back).
 //   Test seams, only with PADDOCK_TEST=1: voice_capture=file:<wav> (no ffmpeg), voice_url=<pretend backend>; the dispatcher then logs
@@ -791,6 +791,7 @@ namespace IRDash
             return p;
         }
         static string Arg(Answer a, string k) { string v; return a.Args.TryGetValue(k, out v) ? v ?? "" : ""; }
+        public static string ShortName(Lists l, string name) { return Short(l, name); }
         static string Short(Lists l, string name) { string s; return l.Short.TryGetValue(name, out s) && !string.IsNullOrEmpty(s) ? s : name; }
 
         // his own words, the one lowercase line: one line, 60 characters at most, cut at a word
@@ -876,10 +877,37 @@ namespace IRDash
             return p == "off" ? "OFF" : p == "none" ? "KEY NEEDED" : p.ToUpperInvariant();
         }
 
+        // W25-C: the hint shown dim under LISTENING and on the RIG page, from his newest drive (the `last` intent's source), else the first
+        // track of his lists. Worked out only when the lists change (MyDrive.ListsJson is itself cached on two file stamps): the poll
+        // costs a string compare. Never spoken (the mic would hear it).
+        static string hintFor = null, hintText = "", hintTrack = "";
+        static void HintRefresh()
+        {
+            string j = SafeLists();
+            if (hintFor != null && string.Equals(j, hintFor, StringComparison.Ordinal)) return;
+            string text = "", track = "";
+            try
+            {
+                VoiceCore.Lists l = VoiceCore.ReadLists(j);
+                string[] rec = l.Recent.Count > 0 ? l.Recent[0] : null;
+                string t = rec != null ? rec[1] : l.Tracks.Count > 0 ? l.Tracks[0] : "";
+                if (t.Length > 0)
+                {
+                    track = VoiceCore.ShortName(l, t);
+                    text = "TRY · PRACTICE AT " + track + (rec != null && rec[0].Length > 0 ? " IN THE " + VoiceCore.ShortName(l, rec[0]) : "");
+                }
+            }
+            catch { }
+            hintFor = j; hintText = text; hintTrack = track;
+        }
+        // the RIG page's SAY line wants the track alone (rigpage.cs: voiceTrack)
+        public static string HintTrack() { lock (gate) { HintRefresh(); return hintTrack; } }
+
         public static string Json()
         {
             lock (gate)
             {
+                HintRefresh();
                 // W24-A: a pasted key clears KEY NEEDED without a press; the confirm state says whole seconds left of the window
                 string st = state;
                 string prov = Provider();
@@ -888,7 +916,7 @@ namespace IRDash
                 if ((st == "failed" || st == "done") && (DateTime.UtcNow - stateAt).TotalMilliseconds >= DecayMs) st = "ready";
                 string left = "";
                 if (st == "confirm") { int l = (int)Math.Ceiling((confirmUntil - DateTime.UtcNow).TotalSeconds); if (l < 0) l = 0; left = ",\"left\":" + l.ToString(CultureInfo.InvariantCulture); }
-                return "{\"state\":" + VoiceCore.Q(st) + left + ",\"heard\":" + VoiceCore.Q(heard) + ",\"plan\":" + VoiceCore.Q(plan) + ",\"say\":" + VoiceCore.Q(say) + ",\"provider\":" + VoiceCore.Q(prov) + "}";
+                return "{\"state\":" + VoiceCore.Q(st) + left + ",\"heard\":" + VoiceCore.Q(heard) + ",\"plan\":" + VoiceCore.Q(plan) + ",\"say\":" + VoiceCore.Q(say) + ",\"provider\":" + VoiceCore.Q(prov) + ",\"hint\":" + VoiceCore.Q(hintText) + "}";
             }
         }
         static string Answer(bool ok, string words) { return "{\"ok\":" + (ok ? "true" : "false") + ",\"say\":" + VoiceCore.Q(words) + ",\"voice\":" + Json() + "}"; }

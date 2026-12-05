@@ -475,6 +475,23 @@ const Banner = {
     this.shown = sig;
     el.textContent = text; el.className = 'banner shell-banner' + (kind ? ' ' + kind : ''); el.dataset.kind = kind; el.hidden = !text;
     el.dataset.listen = kind === 'key-wait' && text === 'LISTENING' ? '1' : '';      // W18-B: the 10 s bar under the word (CSS only)
+    this.drawHint(el, kind === 'key-wait' && (text === 'LISTENING' || text === 'STARTING'));
+  },
+  // W25-C: the dim hint under the word (irdash's /api/voice `hint`, from his own drives) while the mic starts or listens, nowhere else;
+  // a data attribute drawn by CSS, so the banner's text stays the one word, and never spoken
+  drawHint(el, on) {
+    const seq = this.hintSeq = (this.hintSeq || 0) + 1;      // an answer that comes after the banner moved on is dropped
+    if (!on) { delete el.dataset.hint; return; }
+    if (this.hint) el.dataset.hint = this.hint;
+    try {
+      const p = data.fetch('/api/voice');
+      if (p && p.then) p.then(r => (r && r.ok && r.json ? r.json() : null)).then(j => {
+        if (!j || typeof j.hint !== 'string') return;
+        this.hint = j.hint;
+        if (seq !== this.hintSeq) return;
+        if (j.hint) el.dataset.hint = j.hint; else delete el.dataset.hint;
+      }, () => { });
+    } catch (e) { }
   },
 };
 
