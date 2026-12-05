@@ -6,6 +6,25 @@ Owner: Peter. He is disabled: every feature must be one press (Stream Deck) or a
 
 ---
 
+## Status, 2026-12-05 04:41 (W40-A)
+
+This file is the 2026-10 spec. The rework (`docs\rework\PLAN.md`, `docs\rework\1000x\PLAN.md`, ledger in `docs\rework\STATUS.md`) built or replaced most of it. Keep reading sections 1, 2 and 5 for the rules. Before you build any workstream below, look it up in STATUS.md: it may already be live in another form. WS8 (official racing) stays off (`official=0`). WS10 to WS12 stay parked (Peter, 2026-10-09).
+
+Done (waves 21 to 39, all merged and live): ~~idle-cost cuts and the cost line~~, ~~the TALK key's honest states, TEST MIC and prompt v3~~, ~~the hint under LISTENING~~, ~~every key's first word and every irdash word as a label~~, ~~REVIEW's figures (`Review.Version` 8) and RACES's rows~~, ~~the race screen's flag chip, AHEAD hero and LAP VALID~~, ~~the Doctor's `fixable` / `say`, the VOICE, RECORDER, VAULT DISK, FOLDERS and ADD-ON items and the 2-minute rule~~, ~~RIG and HOME telling the truth~~, ~~the deck screens (add-on 1.17.6)~~, ~~the highlights' story and one share word per race~~, ~~the recorder keeps the result (`open-<id>.json`)~~, ~~the phone's pairing words, 90-day forget and clock rules~~, ~~the sliced start scan~~, ~~W30-C part 1 and part 2: the pit part and the TIRES and FAST REPAIR live keys (add-on 1.17.9)~~. The code is described in `docs\ARCHITECTURE.md`, "How it is after waves 21 to 39".
+
+Still open:
+
+| Item | What is left | Who |
+|---|---|---|
+| The first real voice round trip | A microphone plugged in and a key pasted (RIG: TEST MIC, PASTE KEY), then one real TALK press. Its log line gives the seconds and the tokens. | Peter, then the lead |
+| The did-you-mean guess (M) | When a car or track fits nothing, offer the nearest name. Today two fits ask WHICH and no fit says DIDN'T CATCH THAT. Not taken in wave 25. | a card |
+| Press-and-hold with release-to-send (M) | TALK is press, press. A hold-to-talk variant was not taken in wave 25. | a card |
+| OFFICIAL or DRIVE on HOME | HOME swaps DRIVE for OFFICIAL half of every hour. Peter chose it; he is to say whether DRIVE should stay. | Peter's decision |
+| The live check of the sliced start scan | The cost line reads right after the start (`(start)`, then `(scan)`), but nobody has yet opened RACES in the first minute with Peter's real library to see the list fill in. | the lead, sim off |
+| Cosmetic notes | Two cost-bucket titles (findings-pass-33). | a card |
+
+---
+
 ## 1. What exists (architecture)
 
 | Part | Where | What |

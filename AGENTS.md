@@ -25,8 +25,9 @@ no gimmicks. User-facing text is plain English.
   + UNDO in `tools\` instead). Never bypass the Simucube / Control Box torque-off or e-stop.
 - **Packaged-app redirect:** start GUI apps and installers through `explorer.exe` (see CLAUDE.md rule 3).
 - **iRacing UI automation:** verify the page/dialog before every click; never type outside a verified field.
-- **Deck add-on and MAIN page:** never run `deck-intro\install.ps1` or `build-deck.ps1` yourself — Peter must click
-  Install and the lead batches these. Write the exact change in your report.
+- **Deck add-on and MAIN page:** never run `deck-intro\install.ps1`, `tools\addon-update.ps1`, `build-deck.ps1` or
+  `tools\deck-refresh.ps1` yourself — the lead batches these (the add-on installs itself, no click). Write the exact
+  change in your report.
 - **Deploying irdash:** only `dash\build.ps1` (it refuses while unsafe — exit 2 means "not now, try later").
   Never kill irdash, irdashies, CrewChief or Stream Deck by hand.
 - **Work while he races is fine** (edit code, compile with `-NoDeploy`, offline tests on OLD .ibt files) at BelowNormal
@@ -69,3 +70,28 @@ Then tick the card's status line in `docs/TASKS.md` (`Status: done YYYY-MM-DD` o
 - No real asset available = clean typography only, and write in NEEDS PETER what is needed. Do not improvise.
 - Any new visual element: picture side by side with a reference product (iRacing UI, F1 TV, Pi Toolbox), an independent
   critique "would this ship in a premium product?", and the lead's look - before it goes live on Peter's screens.
+
+## Builder rules as briefed in waves 21 to 39 (2026-12-04 and 05)
+You work in your own git worktree on your own branch. The lead merges. These rules came from real mistakes.
+- **Merge main first:** `git merge --ff-only main` (else `git merge main`). Plain arguments in git commands; the sandbox refuses `$(...)`.
+- **Your commit message file lives in your own worktree folder,** never in the shared scratchpad or Temp. A builder once committed
+  another card's message from the shared folder. Write it fresh, no BOM (a Bash heredoc), start it with the card id (`W40-A: ...`),
+  end it with the Co-Authored-By line you were given, commit with `git -c user.name=... -c user.email=... commit -F <file>`, and check
+  it with `git log -1`. Do not merge or push.
+- **Read every FINAL line yourself** (`NN ok, M FAIL`) of every suite you run. Do not wait on a notice, and do not report green from
+  a run you did not read. One builder reported suites whose final lines he never read; the lead ran them again.
+- **Never write under `Documents\iRacing`, not even a probe file** (rule 2 of CLAUDE.md). Read folder attributes and access rules instead.
+- **Never act on the PC:** do not run `irdeck.exe`, `irdeck-cli.exe` (not even `state`), `keys\*.exe`, `build-irdeck.ps1`,
+  `build-deck.ps1`, `tools\deck-refresh.ps1`, `tools\addon-update.ps1` or any `tools\*.ps1` that touches an app. Do not start, stop, move
+  or click an app or window, and send no keys. The live irdash (`http://127.0.0.1:8199`) is GET only: no `/api/do`, no POST.
+  Set `PADDOCK_TEST=1` and `PADDOCK_KEYMSG_OFF=1` in every test runner. Never run `tests\keys-test.ps1`.
+- **A worktree lacks the key exes and `data\`.** Suites that need them (`deck-screens`, `deck-behaviour`, the other deck suites) cannot
+  run in your worktree, and from a worktree the guard refuses live suites (`NOT RUN: worktree`). Run what you can (`-NoCli` where a suite
+  has it), say in the report what you could not run, and the lead runs the rest with the exes copied in. Never commit exes, logs, pictures or keys.
+- **C# 5 only** (no `$"..."`, `?.`, `nameof`, expression bodies, `out var`).
+- **Words on screens are labels:** caps, no sentence, at most 5 words, `·` between parts (`WAITING · PC IN USE`). `keymsg-test`,
+  `copy-lint` and `guide-lint` check this. Use iRacing's lower-case x for incidents (`8x`).
+- **PowerShell 5.1 tests:** read a refused request's body from `$_.ErrorDetails.Message` (see `Http` in `tests\phone-test.ps1`).
+- **Docs:** plain English, short sentences, no em dash, keep `git diff --stat` small. Bug in a doc you cannot resolve from the source:
+  list it in the report with its line.
+- **Report in under 250 words:** what changed (files, headings), anything you could not do, the suite counts verbatim, branch and commit hash.

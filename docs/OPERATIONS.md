@@ -306,7 +306,7 @@ Add-on, after `deck-intro\plugin.html` changes (W1-8, 2026-11-14: irdash install
 powershell -ExecutionPolicy Bypass -File C:\Users\peter\iRacingDeck\tools\addon-update.ps1
 ```
 
-It stages the folder (`install.ps1 -Stage` builds `deck-intro\build\com.peter.rigintro.sdPlugin` and stops), then asks irdash (`/api/do?c=addoninstall`, header `X-Paddock: 1`). irdash, which runs outside the Claude app's AppData redirect (CLAUDE.md rule 3), swaps the folder into `%APPDATA%\Elgato\StreamDeck\Plugins` (copy to `.new`, installed to `.old`, `.new` into place, a failure puts the old one back), stops Stream Deck, sets the deck to MAIN, starts it and waits up to 30 s for the add-on to connect. The last line is `Add-on x.y.z.w installed and running` (exit 0); anything else exits 1 and says why (`copied, but it has not connected yet - look at the deck`). Same version already installed = nothing is restarted. `GET /api/addon` says `{"installed","staged","connected"}`; irdash.log has the `addon:` lines. It refuses during a session (guarded command). The deck blinks off and back on MAIN within about 20 s.
+It stages the folder (`install.ps1 -Stage` builds `deck-intro\build\com.peter.rigintro.sdPlugin` and stops), then asks irdash (`/api/do?c=addoninstall`, header `X-Paddock: 1`). irdash, which runs outside the Claude app's AppData redirect (CLAUDE.md rule 3), swaps the folder into `%APPDATA%\Elgato\StreamDeck\Plugins` (copy to `.new`, installed to `.old`, `.new` into place, a failure puts the old one back), stops Stream Deck, sets the deck to MAIN, starts it and waits for the add-on to connect. The last line is `Add-on x.y.z.w installed and running` (exit 0); anything else exits 1 and says why (`copied, but it has not connected yet - look at the deck`). The real connect took 40 to 141 s on the nights of 2026-12-04 and 05, longer than the script's wait. That line is then not a failure: irdash flips the install record to done when the add-on connects within 3 minutes (`addon: ... update done` in `dash\irdash.log`; `GET /api/addon` says `connected:true`). Same version already installed = nothing is restarted. `GET /api/addon` says `{"installed","staged","connected"}`; irdash.log has the `addon:` lines. It refuses during a session (guarded command). The deck blinks off and back on MAIN within about 20 s.
 
 The package route (`deck-intro\install.ps1` without `-Stage`, opens a `.streamDeckPlugin`, Peter clicks Install) is only for a brand-new PC: a hand-copied folder never gets the bundled profiles registered; an update over an existing install keeps them.
 
@@ -335,3 +335,32 @@ The CIM start keeps Stream Deck out of a packaged app's private AppData. Success
 - Do not kill irdash, irdashies, CrewChief or Stream Deck by hand during a session. Section 9 is the recover path when the rig is free.
 - Do not run a test that fails `Assert-RigFree`. Exit 3 means stop.
 **Use `powershell -ExecutionPolicy Bypass -File tools\deck-refresh.ps1`** for the deck pages (W3-4): it first makes the key pictures (`build-deck.ps1 -Preview`, headless Chrome) while Stream Deck still runs and stops with Stream Deck untouched if that fails; then it closes Stream Deck, runs `build-deck.ps1 -NoRender`, starts it, and CHECKS that the build printed `built:`, that the profile lists exactly the page ids the build printed (`pages:`), and that every page (QUIT, MAIN) kept one picture per key (Stream Deck sometimes dropped the MAIN page at start; it retries up to 4 times). A `NOT DONE` line from build-deck (a key left off because the installed add-on lacks its action: run addon-update first) makes it exit 1.
+
+## 12. How deploys and checks were run, waves 21 to 39 (2026-12-04 and 05)
+
+This is what the lead did every time, all with the sim off. Section 1 still decides when.
+
+**Deploy only what changed.** There are four separate deploys. `dash\www` needs none: a merge to main is live on the next dashboard reload. irdash C# needs `dash\build.ps1`. irdeck C# needs `build-irdeck.ps1` (it overwrites every `keys\*.exe`). The add-on needs `tools\addon-update.ps1`; a layout change also needs `tools\deck-refresh.ps1`, which kills the Stream Deck app for about 15 s. Do not run one because another ran.
+
+**irdash.** Deploy with the sim off and no START in the last 10 minutes. Check `/health` answers at once afterwards. The restart clears the add-on's install record (it then reads null) and the add-on reconnects within seconds.
+
+**The add-on.** Bump `$ver` in `deck-intro\install.ps1`, run `tools\addon-update.ps1` (section 10). Connect takes 40 to 141 s and the record flips to done by itself. Never deploy irdash in the 3 minutes after an add-on install: the restart clears the record before the late flip. After a layout change run `tools\deck-refresh.ps1` once the add-on is connected, and look at the deck pictures.
+
+**The night window.** The nightly check runs at 03:00 and restarts Stream Deck on purpose. Keep 02:55 to 03:15 free of live suites: it writes `skipped, another test was using the rig` if a test holds `dash\test-hook.on` or `dash\deploy.lock`. A skipped night is re-run by hand: with `dash\test-hook.on` present, the sim off and the PC left alone for 10 minutes, `GET /api/nightly/run` with header `X-Paddock: 1`, then delete the hook file and read the last line of `tests\nightly.txt`. HOME then stops saying NIGHT NOT DONE.
+
+**The sweep after a word wave.** A wave that rewords labels can break suites its builders never ran (two `spot-test` expectations broke on 2026-12-05). After such a wave the lead runs `tests\run-all.ps1 -Only <names>` for the suites no builder ran, and reads every FINAL line. `-Changed -List` shows which suites a diff touches.
+
+**Builders' worktrees lack the key exes and data.** A git worktree has no `irdeck.exe`, `irdeck-cli.exe`, `keys\*.exe` or `data\` (they are ignored by git). `deck-screens`, `deck-behaviour` and the other deck suites need them. The lead copies `irdeck.exe`, `irdeck-cli.exe` and `keys\` into the worktree, runs those suites, and removes the copies. A suite that calls the live irdash from a worktree stops with `NOT RUN: worktree (live irdash is main's)` unless the lead sets `PADDOCK_LIVE_FROM_WORKTREE=1`; `Get-LiveRoot` in `tests\guard.ps1` finds main's hook and lock from a worktree. Never commit those copies.
+
+**A refused request in a PowerShell 5.1 test.** Windows PowerShell's `Invoke-WebRequest` consumes a 4xx body before the `catch`, so reading the response stream gives an empty string. Read it from `$_.ErrorDetails.Message` first (the `Http` helper in `tests\phone-test.ps1` does). Three phone checks looked red on 2026-12-05 for that reason alone.
+
+**The nightly test order** (`run-all.ps1 -Nightly`): the six fast lints, `worktree-guard`, `voice`, `voicekey`, the long suites with `recorder` last, then the rest. `-Nightly -List` prints it. A test hook, `dash\deploy.lock` and a live suite never overlap the 03:00 check.
+
+**Morning checks** (GET or a picture only; from findings-pass-21):
+
+1. `/health`: Stream Deck, iRacing UI, CrewChief, overlays, SimHub, wheel and ButtKicker all ok, sim off.
+2. `GET /api/addon`: `connected:true` and the installed version equals `$ver`.
+3. `tests\nightly.txt`: the last line ends `all good`. If it says skipped or did not finish, see the night window above.
+4. One picture of the top screen after HOME (labels in caps; `tests\live-shots.ps1` is GET only).
+5. `irdeck.log`: the `rigon:` and `tunerbox:` lines after the first HOME press; the `[key]` lines after his first presses (a first run of a rebuilt key exe can be slow while Windows scans it).
+6. `dash\irdash.log`: no `403` on `/api/voice`, one `library: start scan ... (sliced)` line after the start.
