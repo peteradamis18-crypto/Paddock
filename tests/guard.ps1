@@ -86,6 +86,17 @@ function Get-LiveRoot {
 $script:LiveRoot = Get-LiveRoot
 $script:guardRoot = $script:LiveRoot
 
+# W43-B: the W20-A rule only sees suites that read the hook or the lock; friends-test drove the live irdash from a worktree
+# without either. A suite whose own (non-comment) text names the live port 8199 together with a route that does something
+# (/api/do, /api/guest/do, /api/keymsg, /api/doctor/run, /api/nightly/run, /api/open, /api/test, /phone/pair, /phone/revoke) or a POST is
+# refused. A suite that only GETs /state, /health, /api/library ... or talks to a pretend irdash on 8298/8299 still runs.
+function Test-SendsToLive([string]$path) {
+  if (Select-String -LiteralPath $path -Pattern '^# paddock-offline:' -Quiet) { return $false }
+  $t = (@(Get-Content -LiteralPath $path) | Where-Object { $_ -notmatch '^\s*#' }) -join "`n"
+  if ($t -notmatch '(localhost|127\.0\.0\.1|\[::1\]):8199|\$port\s*=\s*8199') { return $false }
+  return [bool]($t -match '/api/(do|guest/do|keymsg|doctor/run|nightly/run|open|test)\b|/phone/(pair|revoke)\b|-Method\s+[''"]?POST')
+}
+
 # W20-A: a suite that calls /api/do on the live irdash (port 8199) from a worktree would press the real rig's irdash with a
 # worktree's idea of the hook and lock. It stops with "NOT RUN: worktree" unless the lead sets PADDOCK_LIVE_FROM_WORKTREE=1.
 function Get-WorktreeRefusal {
@@ -93,7 +104,9 @@ function Get-WorktreeRefusal {
   if (-not (Test-InWorktree)) { return $null }
   $s = $null
   foreach ($f in (Get-PSCallStack)) { if ($f.ScriptName -and ((Split-Path -Leaf $f.ScriptName) -ne 'guard.ps1')) { $s = $f.ScriptName; break } }
+  if ($s -and (Test-Path -LiteralPath $s) -and (Select-String -LiteralPath $s -Pattern '^# paddock-offline:' -Quiet)) { return $null }   # W43-B: a suite that declares it only carries such text
   if ($s -and (Test-Path -LiteralPath $s) -and (Select-String -LiteralPath $s -Pattern '^[^#]*LiveRoot[^#]*(test-hook\.on|deploy\.lock)' -Quiet)) { return "NOT RUN: worktree (live irdash is main's)" }
+  if ($s -and (Test-Path -LiteralPath $s) -and (Test-SendsToLive $s)) { return "NOT RUN: worktree (this suite sends to the live irdash)" }
   return $null
 }
 
