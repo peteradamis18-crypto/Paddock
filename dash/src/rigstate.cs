@@ -242,6 +242,18 @@ namespace IRDash
                 return RaceSoonWhy;
             }
         }
+        // the jobs' hold: the same, but only BEFORE his race. After it the review, highlights, thumbnails and the share run at once
+        // (the 20 s grace after the session): RACES and REVIEW need the review right after the race (findings-pass-41 item 5).
+        public static string JobsHoldWhy
+        {
+            get
+            {
+                if (SimLoading) return "the sim is loading";
+                if (StartPressed) return "a START key was pressed";
+                string r = RaceSoonWhy;
+                return r != null && r.StartsWith("official race in ", StringComparison.Ordinal) ? r : null;
+            }
+        }
 
         // O1: the minute after the sim closes (the session ended or the sim program went) is not looked at by Rig Doctor: 2026-12-02 20:11:21,
         // one second after "iRacing disconnected", it read the closing sim's priority ("the process has exited") and raised a false alarm.
