@@ -127,6 +127,7 @@ namespace IRDash
                 if (want(13)) SameSecondCuts();
                 if (want(14)) IbtNames();
                 if (want(15)) PaceMedian();
+                if (want(16)) LeadCost();
             }
             catch (Exception ex) { Ok("the harness ran without an exception", false, ex.ToString()); }
             Console.WriteLine("DONE");
@@ -162,8 +163,15 @@ namespace IRDash
             string kinds = "", labels = "", secs = "";
             foreach (RaceMarker m in r.Markers) { kinds += m.Kind + ","; labels += m.Label + "|"; secs += m.Sec.ToString("0.###", Inv) + ","; }
             Ok("1. markers in order: start, incident, pit, best, finish", kinds == "start,incident,pit,best,finish,", kinds);
-            Ok("1. marker labels", labels == "Start|Incident +2x|Pit (lap 3)|Best lap 1:33.832 (lap 4)|Finish|", labels);
+            Ok("1. marker labels", labels == "START|INCIDENT +2X|PIT \u00B7 L3|BEST LAP 1:33.832 \u00B7 L4|FINISH|", labels);
             Ok("1. marker seconds (lap 1's offset, the incident, lap 3, lap 4, the last lap's end)", secs == "10,150,205.5,304.5,398.332,", secs);
+            // W27-B: the lead marker (first lap in P1 from the race story) sits at that lap's offset; 0 or a lap with no row = none
+            RecSess lrs = Recorder.LibFind("r-race");
+            List<RaceMarker> lm = SessionIndex.Markers(lrs, r.Best, r.BestLap, 2);
+            string lk = ""; foreach (RaceMarker m in lm) lk += m.Kind + ":" + m.Label + "|";
+            Ok("1. W27-B a lead lap adds LEAD · L2 at lap 2's offset, in time order", lk == "start:START|lead:LEAD · L2|incident:INCIDENT +2X|pit:PIT · L3|best:BEST LAP 1:33.832 · L4|finish:FINISH|", lk);
+            Ok("1. W27-B no lead lap (0), or a lap with no row: no LEAD marker", SessionIndex.Markers(lrs, r.Best, r.BestLap, 0).Count == 5 && SessionIndex.Markers(lrs, r.Best, r.BestLap, 9).Count == 5);
+            Ok("1. W27-B every label is caps, no em dash", labels == labels.ToUpperInvariant() && labels.IndexOf('—') < 0);
             Ok("1. a session with one uncounted lap has start + finish only", p.Markers.Count == 2 && p.Markers[0].Kind == "start" && p.Markers[1].Kind == "finish", p.Markers.Count + "");
             string rj = Recorder.RacesJson();
             Ok("1. RacesJson (the old deck list) comes from the index: 3 races, min and freeGb", Regex.Matches(rj, "\"id\":").Count == 3 && rj.Contains("\"min\":10") && rj.Contains("\"freeGb\":") && rj.IndexOf("p-prac") < rj.IndexOf("r-race"));
@@ -406,6 +414,47 @@ namespace IRDash
         {
             return "{\"state\":\"ready\",\"v\":6,\"session\":{\"id\":\"x.ibt\",\"date\":" + date.ToString("0", Inv) + ",\"laps\":3,\"clean\":3}" + (pace.Length > 0 ? ",\"pace\":" + pace : "") + ",\"laps\":[" + lapRows + "]}";
         }
+        // W27-B: what finding the lead lap costs. The index of the fixture races (no field logs: the read is skipped at once), and the old
+        // way (the whole log to JSON, the race story, the JSON read back) against the new one (Debrief.FirstLeadLap on the RfData) on a real
+        // race log from Peter's vault, read-only, when one is there.
+        static void LeadCost()
+        {
+            Console.WriteLine("-- 16. the cost of the lead lap (W27-B)");
+            Three();
+            System.Diagnostics.Stopwatch sw = System.Diagnostics.Stopwatch.StartNew();
+            for (int i = 0; i < 20; i++) { Reload(); SessionIndex.All(); }
+            Ok("16. index build, 3 fixture sessions, mean of 20: " + (sw.ElapsedMilliseconds / 20.0).ToString("0.0", Inv) + " ms", true);
+            string dir = @"C:\Users\peter\iRacingDeck\vault\field";
+            RfData d = null; string file = "";
+            if (Directory.Exists(dir))
+            {
+                string[] fs = Directory.GetFiles(dir, "f*.json"); Array.Sort(fs);
+                for (int i = fs.Length - 1; i >= 0 && d == null && i > fs.Length - 12; i--)
+                {
+                    try { RfData x = RfData.FromJson(File.ReadAllText(fs[i], Encoding.UTF8)); if (x != null && x.IsRace && x.Me >= 0 && x.Car(x.Me) != null && x.Cars.Count > 8) { d = x; file = Path.GetFileName(fs[i]); } } catch { }
+                }
+            }
+            if (d == null) { Ok("16. no real race log to time", true); return; }
+            int oldLap = 0, newLap = 0;
+            sw.Reset(); sw.Start();
+            for (int k = 0; k < 5; k++)
+            {
+                string story = Debrief.RaceStory(d.ToJson(false, RfSummary.Build(d), true));
+                Dictionary<string, object> st = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.DeserializeObject(story) as Dictionary<string, object>;
+                object[] pl = st["positionByLap"] as object[]; oldLap = 0;
+                for (int i = 0; i < pl.Length; i++)
+                {
+                    Dictionary<string, object> pe = pl[i] as Dictionary<string, object>;      // {lap, position, ...}
+                    if (pe != null && pe["position"] != null && Convert.ToInt32(pe["position"], Inv) == 1) { oldLap = i + 1; break; }
+                }
+            }
+            double oldMs = sw.ElapsedMilliseconds / 5.0;
+            sw.Reset(); sw.Start();
+            for (int k = 0; k < 5; k++) newLap = Debrief.FirstLeadLap(d);
+            double newMs = sw.ElapsedMilliseconds / 5.0;
+            Ok("16. lead lap of " + file + " (" + d.Cars.Count + " cars): old way " + oldMs.ToString("0.0", Inv) + " ms, new way " + newMs.ToString("0.00", Inv) + " ms (lap " + oldLap + " / " + newLap + ")", true);
+            Ok("16. the new lead lap is the story's (lap " + oldLap + ")", oldLap == newLap, oldLap + " vs " + newLap);
+        }
         static string CRow(int n, double t, bool counted) { return "{\"n\":" + n + ",\"time\":" + t.ToString("0.000", Inv) + ",\"counted\":" + (counted ? "true" : "false") + ",\"why\":\"\",\"whyCode\":\"\",\"sectors\":[1,2,3],\"pb\":false}"; }
         static void PaceMedian()
         {
@@ -594,7 +643,7 @@ namespace IRDash
             Dictionary<string, object> st = r == null ? null : r["state"] as Dictionary<string, object>;
             Ok("6. state with no hook: {\"kind\":\"none\"}", st != null && (string)st["kind"] == "none");
             object[] mk = r == null ? null : r["markers"] as object[];
-            Ok("6. markers have sec, kind, label", mk != null && mk.Length == 5 && Missing(mk[0] as Dictionary<string, object>, "sec,kind,label") == "" && (string)((Dictionary<string, object>)mk[3])["label"] == "Best lap 1:33.832 (lap 4)");
+            Ok("6. markers have sec, kind, label", mk != null && mk.Length == 5 && Missing(mk[0] as Dictionary<string, object>, "sec,kind,label") == "" && (string)((Dictionary<string, object>)mk[3])["label"] == "BEST LAP 1:33.832 \u00B7 L4");
             object[] tr = d["trash"] as object[];
             Ok("6. trash names: id, track, car, type, startMs, mb, deletedMs, daysLeft", tr != null && tr.Length == 1 && Missing(tr[0] as Dictionary<string, object>, "id,track,car,type,startMs,mb,deletedMs,daysLeft") == "");
 
@@ -746,7 +795,7 @@ namespace IRDash
             Ok("11. the PB of the car at the track is the quickest lap of all its sessions (92.500)", J("h-race", "pb") == "92.500" && J("h-old", "pb") == "92.500", J("h-race", "pb") + " / " + J("h-old", "pb"));
             Ok("11. a race slower than an earlier session did not set a PB", J("h-race", "pbNew") == "False", J("h-race", "pbNew"));
             Ok("11. the race with 92.500 set a new PB", J("h-pb", "pbNew") == "True", J("h-pb", "pbNew"));
-            Ok("11. the first session of the combo set a PB too", J("h-old", "pbNew") == "True", J("h-old", "pbNew"));
+            Ok("11. W27-B: an earlier session a later one beat did not set the PB (no PB chip)", J("h-old", "pbNew") == "False", J("h-old", "pbNew"));
             Ok("11. the vault fills the place the session info lacked: P4 of 22", J("h-pb", "finish") == "4" && J("h-pb", "field") == "22", J("h-pb", "finish") + " of " + J("h-pb", "field"));
             Ok("11. and the iRating change, rounded (+18)", J("h-pb", "ir") == "18", J("h-pb", "ir"));
             Ok("11. no vault row: no iRating change (null), no place", J("h-race", "ir") == "null" && J("h-race", "finish") == "0", J("h-race", "ir") + " " + J("h-race", "finish"));

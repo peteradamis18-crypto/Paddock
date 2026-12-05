@@ -238,6 +238,10 @@
   const F = root.Fmt;
   const pos = x => typeof x === 'number' && isFinite(x) && x > 0;
   F.abandoned = r => !!r && !!r.isRace && !pos(r.best) && (r.laps || 0) <= 1;
+  // W27-B (findings-pass-23 item 7): a race with no data at all (start AND finish both 0, no lap time, at most one lap: a recovered
+  // file, a session that never got going) has NO RESULT. DNF is for the real abandoned restart: the sim listed him (a start or a
+  // finish place) and the race ended early. A row that does not carry start and finish (review's) is not told apart: still DNF.
+  F.noResult = r => !!r && F.abandoned(r) && typeof r.start === 'number' && typeof r.finish === 'number' && !(r.start > 0) && !(r.finish > 0);
   // { s, t, clean } or null when nothing has a time
   F.shownLap = r => {
     if (!r) return null;

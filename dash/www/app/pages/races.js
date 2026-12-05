@@ -107,6 +107,8 @@ function talkLine(r) {
 function resultHtml(r) {
   if (!r.isRace) return '<span class="res pq"><span class="kind">' + esc(Fmt.sessionName(r.type)) + '</span><b class="laps">' + plural(r.laps || 0, 'lap') + '</b></span>';
   // P2: an abandoned restart is DNF (96 px, --ink-3) and the lap it stopped on; no /12, no =, no incidents
+  // W27-B: no start, no finish, no lap time: NO RESULT (the label of a practice row, --ink-3), never DNF · LAP 1
+  if (Fmt.noResult && Fmt.noResult(r)) return '<span class="res pq"><span class="kind">NO RESULT</span></span>';
   if (abandoned(r)) return '<span class="res dnf"><b class="pos">DNF</b><span class="lapn">Lap ' + Math.max(1, r.laps || 0) + '</span></span>';
   return '<span class="res">' + Fmt.result(r).map(p => p.k === 'pos' ? '<b class="pos">' + esc(p.t) + '</b>'
     : '<span class="' + p.k + (p.cls ? ' ' + p.cls : '') + '">' + esc(p.t) + '</span>').join('') + '</span>';

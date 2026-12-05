@@ -27,6 +27,14 @@ eq('delta plus', F.delta(0.123), '+0.123');
 eq('delta minus is the real minus sign', F.delta(-0.123), MINUS + '0.123');
 eq('delta zero', F.delta(0), '0.000');
 eq('delta none', F.delta(undefined), F.none);
+// W27-B: no start, no finish, no lap time = NO RESULT; the real abandoned restart (a place, one lap, no time) stays DNF; both are "not a finish"
+eq('noResult: a race with 0/0, no lap time, no laps', F.noResult({ isRace: true, start: 0, finish: 0, laps: 0, best: 0 }), true);
+eq('noResult: the recovered 256 s file is also abandoned (kept out of RACES)', F.abandoned({ isRace: true, start: 0, finish: 0, laps: 0, best: 0 }), true);
+eq('noResult: a restart with a start place is DNF, not NO RESULT', F.noResult({ isRace: true, start: 12, finish: 12, laps: 1, best: 0 }), false);
+eq('noResult: a finish place alone is DNF too', F.noResult({ isRace: true, start: 0, finish: 9, laps: 1, best: 0 }), false);
+eq('noResult: a row without start and finish (review) is not told apart', F.noResult({ isRace: true, laps: 1, best: 0 }), false);
+eq('noResult: a race with a lap time is a result', F.noResult({ isRace: true, start: 0, finish: 0, laps: 14, best: 97.1 }), false);
+eq('noResult: a practice is no race', F.noResult({ isRace: false, start: 0, finish: 0, laps: 0, best: 0 }), false);
 eq('delta over a minute', F.delta(-62.5), MINUS + '1:02.500');
 eq('dur 12 min', F.dur(720), '12 min');
 eq('dur 1 h 02', F.dur(3720), '1 h 02');
