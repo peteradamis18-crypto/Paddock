@@ -1,12 +1,12 @@
-400|KEY WRONG|{"error":{"code":400,"message":"API key not valid. Please pass a valid API key. BODYTEXT","status":"INVALID_ARGUMENT","details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"API_KEY_INVALID","domain":"googleapis.com"}]}}
-401|KEY WRONG|{"error":{"message":"Incorrect API key provided: sk-test-****. BODYTEXT","type":"invalid_request_error","param":null,"code":"invalid_api_key"}}
-429|NO CREDIT|{"error":{"message":"You exceeded your current quota, please check your plan and billing details. BODYTEXT","type":"insufficient_quota","param":null,"code":"insufficient_quota"}}
-429|BUSY · TRY AGAIN|{"error":{"message":"Rate limit reached for gpt-4o-mini-audio-preview. BODYTEXT","type":"requests","param":null,"code":"rate_limit_exceeded"}}
-429|BUSY · TRY AGAIN|{"error":{"code":429,"message":"Resource has been exhausted (e.g. check quota). BODYTEXT","status":"RESOURCE_EXHAUSTED"}}
-404|MODEL · NO ACCESS|{"error":{"message":"The model gpt-4o-mini-audio-preview does not exist or you do not have access to it. BODYTEXT","type":"invalid_request_error","param":null,"code":"model_not_found"}}
-404|MODEL · NO ACCESS|{"error":{"code":404,"message":"models/gemini-9 is not found for API version v1beta. BODYTEXT","status":"NOT_FOUND"}}
-400|NO ANSWER|{"error":{"code":400,"message":"Invalid audio. BODYTEXT","status":"INVALID_ARGUMENT"}}
-403|KEY WRONG|{"error":{"code":403,"message":"Permission denied. BODYTEXT","status":"PERMISSION_DENIED"}}
-402|NO CREDIT|{"error":{"message":"BODYTEXT"}}
-500|NO ANSWER|{"error":{"message":"BODYTEXT"}}
-429|BUSY · TRY AGAIN|not json at all BODYTEXT
+400|KEY WRONG · PASTE AGAIN|{"error":{"code":400,"message":"API key not valid. Please pass a valid API key. BODYTEXT","status":"INVALID_ARGUMENT","details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"API_KEY_INVALID","domain":"googleapis.com"}]}}
+401|KEY WRONG · PASTE AGAIN|{"error":{"message":"Incorrect API key provided: sk-test-****. BODYTEXT","type":"invalid_request_error","param":null,"code":"invalid_api_key"}}
+429|NO CREDIT · TOP UP|{"error":{"message":"You exceeded your current quota, please check your plan and billing details. BODYTEXT","type":"insufficient_quota","param":null,"code":"insufficient_quota"}}
+429|VOICE · BUSY · TRY AGAIN|{"error":{"message":"Rate limit reached for gpt-4o-mini-audio-preview. BODYTEXT","type":"requests","param":null,"code":"rate_limit_exceeded"}}
+429|VOICE · BUSY · TRY AGAIN|{"error":{"code":429,"message":"Resource has been exhausted (e.g. check quota). BODYTEXT","status":"RESOURCE_EXHAUSTED"}}
+404|VOICE · MODEL · NO ACCESS|{"error":{"message":"The model gpt-4o-mini-audio-preview does not exist or you do not have access to it. BODYTEXT","type":"invalid_request_error","param":null,"code":"model_not_found"}}
+404|VOICE · MODEL · NO ACCESS|{"error":{"code":404,"message":"models/gemini-9 is not found for API version v1beta. BODYTEXT","status":"NOT_FOUND"}}
+400|NO ANSWER · TRY AGAIN|{"error":{"code":400,"message":"Invalid audio. BODYTEXT","status":"INVALID_ARGUMENT"}}
+403|KEY WRONG · PASTE AGAIN|{"error":{"code":403,"message":"Permission denied. BODYTEXT","status":"PERMISSION_DENIED"}}
+402|NO CREDIT · TOP UP|{"error":{"message":"BODYTEXT"}}
+500|NO ANSWER · TRY AGAIN|{"error":{"message":"BODYTEXT"}}
+429|VOICE · BUSY · TRY AGAIN|not json at all BODYTEXT

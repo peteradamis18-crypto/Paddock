@@ -1964,7 +1964,7 @@ namespace IRDeck
                     string word = "";
                     try { using (var sr = new System.IO.StreamReader(ex.Response.GetResponseStream())) word = SayOf(sr.ReadToEnd()); } catch { }
                     if (word.Length > 60 || word.IndexOf('<') >= 0 || word.IndexOf('{') >= 0) word = "";   // a page or JSON is not a word for a key
-                    if (word.Length == 0) word = "VOICE · NO ANSWER";
+                    if (word.Length == 0) word = "NO ANSWER · TRY AGAIN";
                     return Refuse("talk " + what + ": irdash said no (" + word + ")", word);
                 }
                 Log("talk " + what + ": irdash is not reachable (" + ex.Message + ")");

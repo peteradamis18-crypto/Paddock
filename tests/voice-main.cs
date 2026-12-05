@@ -100,6 +100,17 @@ namespace IRDash
         static string Press(string a) { int code; string j = Voice.Do(a, out code); return code + " " + j; }
         static void Gap() { Thread.Sleep(1100); }     // TALK's own repeat rule: a second toggle within 1 s is the same press
         static List<string> Said() { lock (Voice.Spoken) return new List<string>(Voice.Spoken); }
+        static List<string> Says() { List<string> r = new List<string>(); foreach (string x in Said()) if (x.StartsWith("say: ", StringComparison.Ordinal)) r.Add(x); return r; }     // the words said, without the barge-in cancels
+        static string LogText() { Log.Flush(3000); return File.ReadAllText(Log.FilePath); }
+        static int CountOf(string text, string part) { int n = 0, at = 0; while ((at = text.IndexOf(part, at, StringComparison.Ordinal)) >= 0) { n++; at += part.Length; } return n; }
+        // W25-A: a stand-in for System.Speech's synthesizer: the same two members voice.cs reaches by reflection (no speaker, nothing real)
+        public sealed class FakeSynth
+        {
+            public int Rate { get; set; }
+            public string Chosen = "";
+            public void SelectVoice(string name) { if (name == "Missing Voice") throw new ArgumentException("not installed"); Chosen = name; }
+        }
+        static int Left() { return Directory.GetFiles(Path.GetDirectoryName(wav), "paddock-voice-*.wav").Length; }     // W25-A: the per-press wavs left behind
         static void ClearSaid() { lock (Voice.Spoken) Voice.Spoken.Clear(); }
         static List<string> Tones() { lock (Voice.Tones) return new List<string>(Voice.Tones); }
         static void ClearTones() { lock (Voice.Tones) Voice.Tones.Clear(); }
@@ -225,11 +236,11 @@ namespace IRDash
                 foreach (string[] e in errors)
                 {
                     int st = int.Parse(e[0]); string code = VoiceCore.ErrorCode(e[2]), w = VoiceCore.FailWords(st, code);
-                    Ok("W19-A provider words: HTTP " + st + " " + (code.Length > 0 ? code : "(no code)") + " = VOICE \u00b7 " + e[1] + " (only the code is kept, never the message)", w == "VOICE \u00b7 " + e[1] && code.IndexOf("BODYTEXT", StringComparison.Ordinal) < 0 && code.Length <= 40, w + " / " + code);
+                    Ok("W19-A provider words: HTTP " + st + " " + (code.Length > 0 ? code : "(no code)") + " = " + e[1] + " (only the code is kept, never the message)", w == e[1] && code.IndexOf("BODYTEXT", StringComparison.Ordinal) < 0 && code.Length <= 40, w + " / " + code);
                 }
                 Ok("W19-A provider words with no body: 401 / 403 KEY WRONG, 402 NO CREDIT, 429 BUSY, 404 MODEL, 0 and 500 NO ANSWER",
-                    VoiceCore.FailWords(401, "") == "VOICE \u00b7 KEY WRONG" && VoiceCore.FailWords(403, null) == "VOICE \u00b7 KEY WRONG" && VoiceCore.FailWords(402, "") == "VOICE \u00b7 NO CREDIT" &&
-                    VoiceCore.FailWords(429, "") == "VOICE \u00b7 BUSY \u00b7 TRY AGAIN" && VoiceCore.FailWords(404, "") == "VOICE \u00b7 MODEL \u00b7 NO ACCESS" && VoiceCore.FailWords(500, "") == "VOICE \u00b7 NO ANSWER" && VoiceCore.FailWords(0, "") == "VOICE \u00b7 NO ANSWER", "");
+                    VoiceCore.FailWords(401, "") == "KEY WRONG \u00b7 PASTE AGAIN" && VoiceCore.FailWords(403, null) == "KEY WRONG \u00b7 PASTE AGAIN" && VoiceCore.FailWords(402, "") == "NO CREDIT \u00b7 TOP UP" &&
+                    VoiceCore.FailWords(429, "") == "VOICE \u00b7 BUSY \u00b7 TRY AGAIN" && VoiceCore.FailWords(404, "") == "VOICE \u00b7 MODEL \u00b7 NO ACCESS" && VoiceCore.FailWords(500, "") == "NO ANSWER \u00b7 TRY AGAIN" && VoiceCore.FailWords(0, "") == "NO ANSWER \u00b7 TRY AGAIN", "");
                 Ok("W19-A the error code: letters, digits, _ . - only (a hostile code is cut down), \"\" for junk", VoiceCore.ErrorCode("{\"error\":{\"code\":\"bad code <script> with spaces\"}}") == "badcodescriptwithspaces" && VoiceCore.ErrorCode("junk") == "" && VoiceCore.ErrorCode(null) == "", VoiceCore.ErrorCode("{\"error\":{\"code\":\"bad code <script> with spaces\"}}"));
 
                 // W19-A: the mic from ffmpeg's own list (tests\fixtures\voice\devices-*.stderr: new ffmpeg, old ffmpeg, this rig today)
@@ -279,7 +290,7 @@ namespace IRDash
                 Voice.IniPath = ini; Voice.WavPath = wav; Voice.ListsJson = delegate () { return lists; };
                 RigPage.IniPath = ini;      // the MIC setting (mic=) is read from the throw-away ini too
                 Voice.LibraryJson = delegate () { Interlocked.Increment(ref libReads); return libNow; };
-                Ok("the request timeout is 20 s and the window 3 s (the defaults)", Voice.TimeoutMs == 20000 && Voice.ConfirmMs == 3000, Voice.TimeoutMs + "/" + Voice.ConfirmMs);
+                Ok("W25-A the request timeout is 12 s (was 20) and the window 3 s (the defaults)", Voice.TimeoutMs == 12000 && Voice.ConfirmMs == 3000, Voice.TimeoutMs + "/" + Voice.ConfirmMs);
                 string oaUrl = "voice_url=http://127.0.0.1:" + bp + "/v1/chat/completions\r\n";
 
                 // no key: KEY NEEDED and nothing sent
@@ -307,10 +318,10 @@ namespace IRDash
                     VoiceCore.S(qb, "messages.1.content.1.input_audio.data") == b64 && VoiceCore.S(qb, "messages.1.content.0.text").Contains("Road America (Full Course; Bend)") && VoiceCore.S(qb, "messages.0.content") == VoiceCore.Rules && q.Body.IndexOf("SECRET123", StringComparison.Ordinal) < 0, "");
                 List<string> d = Did(); km = Msg();
                 Ok("nothing moves in the window: no pick, no START", d.Count == 0, string.Join(" ", d.ToArray()));
-                Ok("Windows' voice says the model's words in the window (the speak seam)", Said().Count == 1 && Said()[0] == "say: Road America, GR86, practice. Starting.", string.Join(" | ", Said().ToArray()));
+                Ok("Windows' voice says the model's words in the window (the speak seam)", Says().Count == 1 && Says()[0] == "say: Road America, GR86, practice. Starting.", string.Join(" | ", Says().ToArray()));
                 Ok("the top screen: DRIVE · PRACTICE · GR86 · ROAD AMERICA · FULL COURSE (amber, a wait)", Sv(km, "key") == "talk" && Sv(km, "text") == "DRIVE \u00b7 PRACTICE \u00b7 GR86 \u00b7 ROAD AMERICA \u00b7 FULL COURSE" && Sv(km, "kind") == "wait", Sv(km, "text"));
                 Ok("/api/voice's fields: heard, plan, say, provider", Sv(Obj(Voice.Json()), "heard") == "practice at road america in the gr86" && Sv(Obj(Voice.Json()), "plan").StartsWith("DRIVE") && Sv(Obj(Voice.Json()), "provider") == "openai" && Sv(Obj(Voice.Json()), "say") == "Road America, GR86, practice. Starting.", Voice.Json());
-                Ok("the wav is deleted after the answer", !File.Exists(wav), wav);
+                Ok("the wav is deleted after the answer", Left() == 0, Left() + " paddock-voice-*.wav left");
                 Thread.Sleep(1500);
                 Ok("1.5 s in: still nothing pressed", Did().Count == 0, string.Join(" ", Did().ToArray()));
                 Ok("after 3 s: the pick (car, track, layout) then START (the deck's mdstart), in that order, state done", WaitState("done", 3000) && WaitDid(4, 2000) &&
@@ -335,7 +346,7 @@ namespace IRDash
                     Thread.Sleep(3500);
                     Ok("cancelled by " + how + ": his MY DRIVE pick untouched and START never pressed (nothing at all)", Did().Count == 0 && State() == "ready", string.Join(" ", Did().ToArray()));
                     List<string> sd = Said();
-                    Ok("cancelled by " + how + ": the speech is cancelled (SpeakAsyncCancelAll) and nothing is said after it", sd.Count == 2 && sd[0].StartsWith("say: ") && sd[1] == "cancel", string.Join(" | ", sd.ToArray()));
+                    Ok("cancelled by " + how + ": the barge-in stops the old say first, then the model's words, then the cancel stops the speech (SpeakAsyncCancelAll) and nothing is said after it", sd.Count == 3 && sd[0] == "cancel" && sd[1].StartsWith("say: ") && sd[2] == "cancel", string.Join(" | ", sd.ToArray()));
                 }
 
                 // a session is on (the sim app live, as the Doctor's apps row reads it): drive, restart_race and again answer NOT NOW
@@ -348,7 +359,7 @@ namespace IRDash
                     Press("toggle");
                     bool doneAt = WaitState("done", 8000); km = Msg();
                     Thread.Sleep(3300);
-                    Ok("session on, " + it + ": NOT NOW · SESSION ON on the top screen (red), no window, nothing pressed, nothing said", doneAt && Sv(km, "text") == "NOT NOW · SESSION ON" && Sv(km, "kind") == "no" && Did().Count == 0 && Said().Count == 0, Sv(km, "text") + " / " + string.Join(" ", Did().ToArray()));
+                    Ok("session on, " + it + ": NOT NOW · SESSION ON on the top screen (red), no window, nothing pressed, nothing said", doneAt && Sv(km, "text") == "NOT NOW · SESSION ON" && Sv(km, "kind") == "no" && Did().Count == 0 && Says().Count == 0, Sv(km, "text") + " / " + string.Join(" ", Did().ToArray()));
                 }
                 Ok("W15-C: in a session the library is not even read for share, highlights or watch", libReads == readsBefore, libReads + "/" + readsBefore);
                 Gap(); Clear(); Answer(OpenAiEnvelope("{\"heard\":\"get out\",\"intent\":\"getout\",\"args\":{},\"say\":\"Getting out.\"}"), 0, 200);
@@ -369,7 +380,7 @@ namespace IRDash
                     Gap(); Clear(); ClearSaid(); Answer(OpenAiEnvelope(Ans(rc[0])), 0, 200);
                     Press("toggle");
                     bool win = WaitState("confirm", 8000); km = Msg();
-                    Ok("W15-C " + rc[0] + ": " + rc[1] + " in the 3 s window (amber), nothing pressed yet, says \"" + rc[3] + "\"", win && Sv(km, "text") == rc[1] && Sv(km, "kind") == "wait" && Did().Count == 0 && Said().Count == 1 && Said()[0] == "say: " + rc[3], Sv(km, "text") + " / " + string.Join(" | ", Said().ToArray()));
+                    Ok("W15-C " + rc[0] + ": " + rc[1] + " in the 3 s window (amber), nothing pressed yet, says \"" + rc[3] + "\"", win && Sv(km, "text") == rc[1] && Sv(km, "kind") == "wait" && Did().Count == 0 && Says().Count == 1 && Says()[0] == "say: " + rc[3], Sv(km, "text") + " / " + string.Join(" | ", Says().ToArray()));
                     Ok("W15-C " + rc[0] + ": after the window one press, " + rc[2], WaitState("done", 4000) && WaitDid(1, 2000) && Did()[0] == rc[2], string.Join(" ", Did().ToArray()));
                     Gap(); Clear(); ClearSaid(); Answer(OpenAiEnvelope(Ans(rc[0])), 0, 200);
                     Press("toggle");
@@ -393,7 +404,7 @@ namespace IRDash
                 {
                     Gap(); Clear(); ClearSaid(); Answer(OpenAiEnvelope(Ans(it)), 0, 200); Press("toggle");
                     bool od = WaitState("done", 8000); km = Msg(); Thread.Sleep(3300);
-                    Ok("W15-C not signed in, " + it + ": VOICE · NOT SIGNED IN (red), no window, nothing pressed, nothing said", od && Sv(km, "text") == "VOICE · NOT SIGNED IN" && Sv(km, "kind") == "no" && Did().Count == 0 && Said().Count == 0, Sv(km, "text") + " / " + string.Join(" ", Did().ToArray()));
+                    Ok("W15-C not signed in, " + it + ": VOICE · NOT SIGNED IN (red), no window, nothing pressed, nothing said", od && Sv(km, "text") == "VOICE · NOT SIGNED IN" && Sv(km, "kind") == "no" && Did().Count == 0 && Says().Count == 0, Sv(km, "text") + " / " + string.Join(" ", Did().ToArray()));
                 }
                 Gap(); Clear(); Answer(OpenAiEnvelope(Ans("watch")), 0, 200); Press("toggle");
                 Ok("W15-C not signed in, watch still plans: the window, then racewatch <id>", WaitState("confirm", 8000) && Sv(Msg(), "text") == "WATCH · LAST RACE" && WaitState("done", 4000) && WaitDid(1, 2000) && Did()[0] == "c=racewatch&a=" + RaceId, string.Join(" ", Did().ToArray()));
@@ -426,8 +437,8 @@ namespace IRDash
                 Press("toggle");
                 bool quietDone = WaitState("done", 6000); km = Msg();
                 Thread.Sleep(300);
-                Ok("W19-A a quiet-room capture (peak under 2 %): TOO QUIET at once (not DIDN'T CATCH THAT), no request, nothing pressed", quietDone && Sv(km, "text") == "TOO QUIET" && Sv(km, "kind") == "no" && Requests() == sent && Did().Count == 0, Sv(km, "text") + " " + Requests() + "/" + sent);
-                Ok("the wav is deleted after a silent capture too", !File.Exists(wav), "");
+                Ok("W19-A a quiet-room capture (peak under 2 %): TOO QUIET at once (not DIDN'T CATCH THAT), no request, nothing pressed", quietDone && Sv(km, "text") == "TOO QUIET · SPEAK UP" && Sv(km, "kind") == "no" && Requests() == sent && Did().Count == 0, Sv(km, "text") + " " + Requests() + "/" + sent);
+                Ok("the wav is deleted after a silent capture too", Left() == 0, Left() + " paddock-voice-*.wav left");
 
                 // Gemini, show: the page at once
                 Gap(); Clear(); Ini("voice_url=http://127.0.0.1:" + bp + "/v1beta/models\r\nvoice_key=AIzaTEST-SECRET456\r\n");
@@ -453,29 +464,29 @@ namespace IRDash
                 Ok("a fenced answer works the same (nav=home)", Did().Count == 1 && Did()[0] == "nav=home", string.Join(" ", Did().ToArray()));
                 Gap(); Clear(); Voice.TimeoutMs = 1500;
                 Answer(OpenAiEnvelope(drive), 4000, 200); Press("toggle");
-                Ok("no answer in time (the timeout, 1.5 s here): VOICE · NO ANSWER in red, state failed, nothing pressed", WaitState("failed", 6000) && Sv(Msg(), "text") == "VOICE \u00b7 NO ANSWER" && Sv(Msg(), "kind") == "no" && Did().Count == 0, State() + " " + Sv(Msg(), "text"));
-                Ok("the wav is deleted after a failure too", !File.Exists(wav), "");
-                Voice.TimeoutMs = 20000; Thread.Sleep(3000);
+                Ok("no answer in time (the timeout, 1.5 s here): NO ANSWER · TRY AGAIN in red, state failed, nothing pressed", WaitState("failed", 6000) && Sv(Msg(), "text") == "NO ANSWER \u00b7 TRY AGAIN" && Sv(Msg(), "kind") == "no" && Did().Count == 0, State() + " " + Sv(Msg(), "text"));
+                Ok("the wav is deleted after a failure too", Left() == 0, Left() + " paddock-voice-*.wav left");
+                Voice.TimeoutMs = 12000; Thread.Sleep(3000);
                 // W19-A: the pretend backend refuses with each provider's real error body (errors.list): the body's code picks the words
                 foreach (string[] e in errors)
                 {
                     int code = int.Parse(e[0]);
                     Gap(); Clear(); int n0 = Requests(); Answer(e[2], 0, code); Press("toggle");
-                    string want = "VOICE · " + e[1];
+                    string want = e[1];
                     bool f = WaitState("failed", 6000); Thread.Sleep(300);
                     Ok("W19-A the provider answers " + code + " " + VoiceCore.ErrorCode(e[2]) + ": " + want + " in red, one request, no retry, nothing pressed", f && Sv(Msg(), "text") == want && Sv(Msg(), "kind") == "no" && Requests() == n0 + 1 && Did().Count == 0, State() + " " + Sv(Msg(), "text"));
                 }
                 Thread.Sleep(500);
                 int before = Requests();
                 Gap(); Ini(oaUrl + "voice_key=sk-test-SECRET123\r\n", "missing.wav"); Press("toggle");
-                Ok("no recording (ffmpeg did not start): VOICE · NO MIC, no request", WaitState("failed", 6000) && Sv(Msg(), "text") == "VOICE · NO MIC" && Requests() == before, Sv(Msg(), "text"));
+                Ok("no recording (ffmpeg did not start): NO MIC · CHECK HEADSET, no request", WaitState("failed", 6000) && Sv(Msg(), "text") == "NO MIC · CHECK HEADSET" && Requests() == before, Sv(Msg(), "text"));
 
                 // W19-A: the mic at press time, from the device list seam (voice_devices=)
                 string key1 = oaUrl + "voice_key=sk-test-SECRET123\r\n";
                 Gap(); Clear(); ClearTones(); Ini(key1 + "voice_devices=none\r\n"); before = Requests(); Press("toggle");
-                Ok("W19-A an empty device list (this rig's listing today): VOICE · NO MIC, no tone, no request", WaitState("failed", 6000) && Sv(Msg(), "text") == "VOICE · NO MIC" && Requests() == before && Tones().Count == 0, Sv(Msg(), "text"));
+                Ok("W19-A an empty device list (this rig's listing today): NO MIC · PLUG ONE IN, no tone, no request", WaitState("failed", 6000) && Sv(Msg(), "text") == "NO MIC · PLUG ONE IN" && Requests() == before && Tones().Count == 0, Sv(Msg(), "text"));
                 Gap(); Ini(key1 + "voice_devices=fail\r\n"); Press("toggle");
-                Ok("W19-A ffmpeg cannot list devices (it did not start): VOICE · NO MIC, no request", WaitState("failed", 6000) && Sv(Msg(), "text") == "VOICE · NO MIC" && Requests() == before, Sv(Msg(), "text"));
+                Ok("W19-A ffmpeg cannot list devices (it did not start): NO MIC · CHECK HEADSET, no request", WaitState("failed", 6000) && Sv(Msg(), "text") == "NO MIC · CHECK HEADSET" && Requests() == before, Sv(Msg(), "text"));
                 Gap(); Clear(); Voice.LastMic = ""; Ini(key1 + "mic=Microphone (Arctis Nova Pro Wireless)\r\nvoice_devices=file:" + Path.Combine(fixtures, "devices-new.stderr") + "\r\n"); Answer(OpenAiEnvelope(show), 0, 200); Press("toggle");
                 Ok("W19-A the MIC setting (the registry's full name) picks ffmpeg's cut-short device name, and the press goes on", WaitState("done", 8000) && Voice.LastMic == "Microphone (Arctis Nova Pro Wir" && Did().Count == 1 && Did()[0] == "nav=rig", Voice.LastMic);
                 Gap(); Clear(); Voice.LastMic = ""; Ini(key1 + "mic=Blue Yeti\r\nvoice_devices=file:" + Path.Combine(fixtures, "devices-old.stderr") + "\r\n"); Answer(OpenAiEnvelope(show), 0, 200); Press("toggle");
@@ -510,7 +521,7 @@ namespace IRDash
                 // nothing arrives within 1.5 s: NO MIC
                 Gap(); Clear(); ClearTones(); before = Requests(); Ini(key1 + "voice_capture_ms=4000\r\n"); System.Diagnostics.Stopwatch nm = System.Diagnostics.Stopwatch.StartNew(); Press("toggle");
                 bool nmFail = WaitState("failed", 4000); long nmAt = nm.ElapsedMilliseconds;
-                Ok("W19-A no audio within 1.5 s: VOICE · NO MIC (after about 1.5 s, not 10), no tone, no request", nmFail && Sv(Msg(), "text") == "VOICE · NO MIC" && nmAt >= 1400 && nmAt < 3500 && Tones().Count == 0 && Requests() == before, nmAt + " ms " + Sv(Msg(), "text"));
+                Ok("W19-A no audio within 1.5 s: NO MIC · CHECK HEADSET (after about 1.5 s, not 10), no tone, no request", nmFail && Sv(Msg(), "text") == "NO MIC · CHECK HEADSET" && nmAt >= 1400 && nmAt < 3500 && Tones().Count == 0 && Requests() == before, nmAt + " ms " + Sv(Msg(), "text"));
                 // W22-A: ffmpeg's last words are in the NO MIC log line (the pretend capture says them through the seam)
                 Gap(); Clear(); ClearTones(); Ini(key1 + "voice_capture_ms=4000\r\nvoice_capture_stderr=first line|[dshow @ 0] Could not run graph (device in use)|[in#0 @ 0] Error opening input: I/O error|" + new string('z', 200) + "\r\n"); Press("toggle");
                 bool tailFail = WaitState("failed", 4000); Log.Flush(3000); string tlog = File.ReadAllText(Log.FilePath);
@@ -551,12 +562,12 @@ namespace IRDash
                     Ini(oaUrl, "silent.wav"); r = Press("testmic"); tj = Obj(r.Substring(4));
                     Ok("W22-B a quiet capture: 409, MIC · TOO QUIET · <peak> %", r.StartsWith("409 ") && Sv(tj, "ok") == "False" && Sv(tj, "say") == "MIC " + midot + " TOO QUIET " + midot + " " + Math.Round(pkq).ToString("0") + " %", r);
                     Ini(oaUrl + "voice_devices=none\r\n"); r = Press("testmic");
-                    Ok("W22-B no capture device: VOICE · NO MIC (409), and the reason is in the log", r.StartsWith("409 ") && r.Contains("\"say\":\"VOICE " + midot + " NO MIC\""), r);
+                    Ok("W22-B no capture device: NO MIC · PLUG ONE IN (409), and the reason is in the log", r.StartsWith("409 ") && r.Contains("\"say\":\"NO MIC " + midot + " PLUG ONE IN\""), r);
                     Log.Flush(3000); Ok("W22-B ... the log says why (no capture device) and never the key", File.ReadAllText(Log.FilePath).Contains("voice: test mic: no mic (no capture device)"), "");
                     Ini(oaUrl, "missing.wav"); r = Press("testmic");
-                    Ok("W22-B the recorder cannot start: VOICE · NO MIC", r.StartsWith("409 ") && r.Contains("\"say\":\"VOICE " + midot + " NO MIC\""), r);
+                    Ok("W22-B the recorder cannot start: NO MIC · CHECK HEADSET", r.StartsWith("409 ") && r.Contains("\"say\":\"NO MIC " + midot + " CHECK HEADSET\""), r);
                     Ini(oaUrl + "voice_capture_ms=4000\r\n"); System.Diagnostics.Stopwatch tsw = System.Diagnostics.Stopwatch.StartNew(); r = Press("testmic");
-                    Ok("W22-B no audio from the mic: VOICE · NO MIC after about 1.5 s", r.Contains("\"say\":\"VOICE " + midot + " NO MIC\"") && tsw.ElapsedMilliseconds >= 1400 && tsw.ElapsedMilliseconds < 3500, tsw.ElapsedMilliseconds + " ms " + r);
+                    Ok("W22-B no audio from the mic: NO MIC · CHECK HEADSET after about 1.5 s", r.Contains("\"say\":\"NO MIC " + midot + " CHECK HEADSET\"") && tsw.ElapsedMilliseconds >= 1400 && tsw.ElapsedMilliseconds < 3500, tsw.ElapsedMilliseconds + " ms " + r);
                     Ini(oaUrl + "voice_capture_ms=100\r\nvoice_capture_hold=5000\r\n"); tsw.Restart(); r = Press("testmic");
                     Ok("W22-B a mic that keeps going is stopped after 2 s", r.StartsWith("200 ") && tsw.ElapsedMilliseconds >= 1900 && tsw.ElapsedMilliseconds < 4000, tsw.ElapsedMilliseconds + " ms");
                     Watch.SimState = "live"; Ini(oaUrl); Clear(); Voice.LastMic = "x"; r = Press("testmic");
@@ -567,6 +578,126 @@ namespace IRDash
                     Ok("W22-B while TALK is listening: BUSY · TRY AGAIN (409), TALK goes on", r.StartsWith("409 ") && r.Contains("\"say\":\"BUSY " + midot + " TRY AGAIN\"") && (State() == "starting" || State() == "listening"), r + " " + State());
                     Press("cancel"); Gap(); Clear(); Ini(oaUrl);
                     Ok("W22-B after the cancel the test works again", Press("testmic").StartsWith("200 "), "");
+                }
+
+                // ======== W25-A: the small truths ========
+                {
+                    string[] w25words = { VoiceCore.NoMicNone, VoiceCore.NoMicHeadset, VoiceCore.KeyWrong, VoiceCore.NoCredit, VoiceCore.TooQuiet, VoiceCore.NoAnswer };
+                    bool w25form = true; string w25bad = "";
+                    foreach (string wd in w25words)
+                    {
+                        string[] wparts = wd.Replace(" · ", " ").Split(' ');     // the middle dot is a separator, not a word
+                        if (wparts.Length > 5 || wd != wd.ToUpperInvariant() || !wd.Contains("·") || wd.IndexOf((char)0x2014) >= 0) { w25form = false; w25bad += wd + "; "; }
+                    }
+                    Ok("W25-A the failure words end in the next step: caps, the middle dot, 5 words or fewer", w25form && VoiceCore.NoMicNone == "NO MIC · PLUG ONE IN" && VoiceCore.NoMicHeadset == "NO MIC · CHECK HEADSET" && VoiceCore.KeyWrong == "KEY WRONG · PASTE AGAIN" &&
+                        VoiceCore.NoCredit == "NO CREDIT · TOP UP" && VoiceCore.TooQuiet == "TOO QUIET · SPEAK UP" && VoiceCore.NoAnswer == "NO ANSWER · TRY AGAIN", w25bad);
+
+                    // 1 + 2: no key: KEY NEEDED also opens RIG (where PASTE KEY is); the press silences the last say first
+                    Gap(); Clear(); ClearSaid(); Ini(oaUrl);
+                    r = Press("toggle");
+                    Ok("W25-A a KEY NEEDED press also opens RIG (the show intent's own page door), and it still says VOICE · KEY NEEDED (409)", r.StartsWith("409 ") && r.Contains("KEY NEEDED") && Did().Count == 1 && Did()[0] == "nav=rig", r + " / " + string.Join(" ", Did().ToArray()));
+                    Ok("W25-A ... and the barge-in stop came first (Spoken: cancel)", Said().Count >= 1 && Said()[0] == "cancel", string.Join(" | ", Said().ToArray()));
+                    Gap(); Clear(); ClearSaid(); Ini(key1);
+                    Answer(OpenAiEnvelope(show), 0, 200); Press("toggle"); bool w25a = WaitState("done", 8000);
+                    Gap(); Answer(OpenAiEnvelope(show), 0, 200); Press("toggle"); bool w25b = WaitState("done", 8000); Thread.Sleep(200);
+                    List<string> w25s = Said();
+                    Ok("W25-A barge-in: every new press stops the last say before it listens (Spoken: cancel, say, cancel, say)", w25a && w25b && w25s.Count == 4 && w25s[0] == "cancel" && w25s[1].StartsWith("say: ") && w25s[2] == "cancel" && w25s[3].StartsWith("say: "), string.Join(" | ", w25s.ToArray()));
+
+                    // 3: in the car nothing is spoken; an ok earcon when a plan is accepted, a low no earcon on a failure
+                    Gap(); Clear(); ClearSaid(); ClearTones(); Ini(key1 + "voice_incar=1\r\n");
+                    Answer(OpenAiEnvelope(show), 0, 200); Press("toggle"); bool w25c = WaitState("done", 8000); Thread.Sleep(200);
+                    Ok("W25-A in the car: a plan accepted = nothing spoken and the ok earcon after the start and stop tones", w25c && Says().Count == 0 && Tones().Count == 3 && Tones()[0] == "start" && Tones()[1] == "stop" && Tones()[2] == "ok", string.Join(" ", Tones().ToArray()) + " / " + string.Join(" | ", Said().ToArray()));
+                    Gap(); Clear(); ClearTones(); Answer(OpenAiEnvelope(unknown), 0, 200); Press("toggle"); bool w25d = WaitState("done", 8000); Thread.Sleep(200);
+                    Ok("W25-A in the car: DIDN'T CATCH THAT (a failure word in Done) = the low no earcon", w25d && Tones().Count == 3 && Tones()[2] == "no", string.Join(" ", Tones().ToArray()));
+                    Gap(); Clear(); ClearTones(); Answer(OpenAiEnvelope(show), 0, 401); Press("toggle"); bool w25e = WaitState("failed", 8000); Thread.Sleep(200);
+                    Ok("W25-A in the car: a provider refusal (Fail) = the low no earcon", w25e && Tones().Count == 3 && Tones()[2] == "no", string.Join(" ", Tones().ToArray()));
+                    Gap(); Clear(); ClearTones(); ClearSaid(); Ini(key1); Answer(OpenAiEnvelope(show), 0, 200); Press("toggle"); WaitState("done", 8000); Thread.Sleep(200);
+                    Ok("W25-A out of the car: no earcons (start, stop only) and the say is recorded", Tones().Count == 2 && Says().Count == 1, string.Join(" ", Tones().ToArray()));
+
+                    // 5: the warm HEAD is logged, not sent, once per press with a key; never while a session is on
+                    int warm0 = CountOf(LogText(), "voice: warm api.openai.com");
+                    Gap(); Clear(); Ini(key1); Answer(OpenAiEnvelope(show), 0, 200); Press("toggle"); WaitState("done", 8000);
+                    int warm1 = CountOf(LogText(), "voice: warm api.openai.com");
+                    Gap(); Clear(); Ini("voice_url=http://127.0.0.1:" + bp + "/v1beta/models\r\nvoice_key=AIzaTEST-SECRET456\r\n"); Answer(GeminiEnvelope(show), 0, 200); Press("toggle"); WaitState("done", 8000);
+                    string w25log1 = LogText();
+                    Ok("W25-A the warm HEAD during LISTENING is only logged in test mode: voice: warm api.openai.com / generativelanguage.googleapis.com", warm1 == warm0 + 1 && w25log1.Contains("voice: warm generativelanguage.googleapis.com"), warm0 + "/" + warm1);
+                    Watch.SimState = "live"; Gap(); Clear(); Ini(key1); Answer(OpenAiEnvelope(show), 0, 200); Press("toggle"); WaitState("done", 8000);
+                    int warm2 = CountOf(LogText(), "voice: warm api.openai.com"); Watch.SimState = "off";
+                    Ok("W25-A no warm HEAD while a session is on", warm2 == warm1, warm1 + "/" + warm2);
+
+                    // 6: the voice name through reflection: Rate 1, SelectVoice, a name that is not installed is logged once
+                    Ini(oaUrl + "voice_say_voice=Zira Fake\r\n"); FakeSynth fs1 = new FakeSynth(); Voice.ApplySynth(fs1);
+                    Ok("W25-A voice_say_voice= picks the voice by name (SelectVoice) and the rate is 1", fs1.Rate == 1 && fs1.Chosen == "Zira Fake", fs1.Rate + " " + fs1.Chosen);
+                    Ini(oaUrl + "voice_say_voice=Missing Voice\r\n"); FakeSynth fs2 = new FakeSynth(), fs3 = new FakeSynth(); Voice.ApplySynth(fs2); Voice.ApplySynth(fs3);
+                    Ok("W25-A a voice that is not installed: the default stays, logged once", fs2.Chosen == "" && fs3.Chosen == "" && fs2.Rate == 1 && CountOf(LogText(), "voice: say voice \"Missing Voice\" is not installed") == 1, fs2.Chosen);
+                    Ini(oaUrl); FakeSynth fs4 = new FakeSynth(); Voice.ApplySynth(fs4);
+                    Ok("W25-A no voice_say_voice= : the default voice, the rate still 1", fs4.Chosen == "" && fs4.Rate == 1, fs4.Chosen);
+                    Gap(); ClearSaid(); Ini(key1 + "voice_say_voice=Test Voice Z\r\n"); Answer(OpenAiEnvelope(show), 0, 200); Press("toggle"); WaitState("done", 8000); Thread.Sleep(200);
+                    List<string> w25v = Said();
+                    Ok("W25-A the synthesizer is created during LISTENING (before the say), once per name", w25v.Count >= 3 && w25v[0] == "cancel" && w25v[1] == "voice: Test Voice Z" && w25v[2].StartsWith("say: "), string.Join(" | ", w25v.ToArray()));
+
+                    // 7: the token usage in the log line
+                    string oaUse = "\"usage\":{\"prompt_tokens\":1210,\"completion_tokens\":42,\"prompt_tokens_details\":{\"audio_tokens\":800}}";
+                    string gmUse = "\"usageMetadata\":{\"promptTokenCount\":930,\"candidatesTokenCount\":31,\"promptTokensDetails\":[{\"modality\":\"TEXT\",\"tokenCount\":130},{\"modality\":\"AUDIO\",\"tokenCount\":800}]}";
+                    string oaEnv = OpenAiEnvelope(show), gmEnv = GeminiEnvelope(show);
+                    Ok("W25-A VoiceCore.Usage: OpenAI prompt+completion with the audio detail, Gemini the same, none reported = \"\"", VoiceCore.Usage("openai", oaEnv.Substring(0, oaEnv.Length - 1) + "," + oaUse + "}") == "tokens 1210+42 (audio 800)" && VoiceCore.Usage("gemini", gmEnv.Substring(0, gmEnv.Length - 1) + "," + gmUse + "}") == "tokens 930+31 (audio 800)" && VoiceCore.Usage("openai", oaEnv) == "" && VoiceCore.Usage("gemini", "junk") == "" &&
+                        VoiceCore.Usage("openai", oaEnv.Substring(0, oaEnv.Length - 1) + ",\"usage\":{\"prompt_tokens\":5,\"completion_tokens\":2}}") == "tokens 5+2", "");
+                    Gap(); Clear(); Ini(key1); Answer(oaEnv.Substring(0, oaEnv.Length - 1) + "," + oaUse + "}", 0, 200); Press("toggle"); WaitState("done", 8000);
+                    Gap(); Clear(); Ini("voice_url=http://127.0.0.1:" + bp + "/v1beta/models\r\nvoice_key=AIzaTEST-SECRET456\r\n"); Answer(gmEnv.Substring(0, gmEnv.Length - 1) + "," + gmUse + "}", 0, 200); Press("toggle"); WaitState("done", 8000);
+                    string w25log2 = LogText();
+                    Ok("W25-A the voice log line carries the tokens: (n s, peak 18 %, tokens 1210+42 (audio 800)) for OpenAI and tokens 930+31 for Gemini", System.Text.RegularExpressions.Regex.IsMatch(w25log2, "voice: heard \"[^\"]*\" -> show rig \\(\\d+\\.\\d s, peak 18 %, tokens 1210\\+42 \\(audio 800\\)\\)") && System.Text.RegularExpressions.Regex.IsMatch(w25log2, "-> show rig \\(\\d+\\.\\d s, peak 18 %, tokens 930\\+31 \\(audio 800\\)\\)"), "");
+
+                    // 8: TALK refuses while TEST MIC runs
+                    Gap(); Clear(); Ini(key1 + "voice_capture_ms=100\r\nvoice_capture_hold=5000\r\n");
+                    string w25tm = ""; Thread w25t = new Thread(delegate () { w25tm = Press("testmic"); }); w25t.Start(); Thread.Sleep(400);
+                    r = Press("toggle"); string w25st = State();
+                    w25t.Join(8000);
+                    Ok("W25-A TALK during TEST MIC: 409 BUSY · TRY AGAIN, nothing started, the state untouched", r.StartsWith("409 ") && r.Contains("\"say\":\"BUSY · TRY AGAIN\"") && w25st != "starting" && w25st != "listening" && w25tm.StartsWith("200 "), r + " " + w25st + " / " + w25tm);
+                    Gap(); Ini(key1); Thread.Sleep(100);
+
+                    // 8b: a cancel during a slow listing starts no ffmpeg (no capture, no wav)
+                    Gap(); Clear(); Ini(key1 + "voice_list_ms=1200\r\n"); int rs0 = Voice.RecStarts;
+                    Press("toggle"); Thread.Sleep(300); r = Press("cancel"); Thread.Sleep(1600);
+                    Ok("W25-A a cancel during the device listing: no capture is started, no wav is made, the state is ready", Voice.RecStarts == rs0 && Left() == 0 && State() == "ready" && r.Contains("CANCELLED"), Voice.RecStarts + "/" + rs0 + " " + Left() + " " + State());
+                    // the wav is named per press: paddock-voice-<gen>.wav; an older run's cleanup never hits a newer press's file
+                    Gap(); Clear(); Ini(key1 + "voice_capture_ms=100\r\nvoice_capture_hold=4000\r\n");
+                    Press("toggle"); Thread.Sleep(500);
+                    string[] wf1 = Directory.GetFiles(Path.GetDirectoryName(wav), "paddock-voice*.wav");
+                    Press("cancel"); Thread.Sleep(300); Gap(); Press("toggle"); Thread.Sleep(900);
+                    string[] wf2 = Directory.GetFiles(Path.GetDirectoryName(wav), "paddock-voice*.wav");
+                    Ok("W25-A the wav is named per press (paddock-voice-<gen>.wav, never paddock-voice.wav); the old press's cleanup leaves the new press's file alone",
+                        wf1.Length == 1 && System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(wf1[0]), "^paddock-voice-\\d+\\.wav\\z") && wf2.Length == 1 && System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(wf2[0]), "^paddock-voice-\\d+\\.wav\\z") && wf1[0] != wf2[0] && !File.Exists(wav), string.Join(",", wf1) + " / " + string.Join(",", wf2));
+                    Press("cancel"); Thread.Sleep(600); Gap();
+
+                    // 8c: the peak skips the first 300 ms: a beep there then silence is TOO QUIET; the same audio over its whole length is not
+                    byte[] beep = (byte[])wavBytes.Clone();
+                    for (int bi = 44 + 6400; bi < beep.Length; bi++) beep[bi] = 0;      // the first 200 ms keep the tone, the rest is silence
+                    string beepWav = Path.Combine(tmp, "beep-then-silence.wav"); File.WriteAllBytes(beepWav, beep);
+                    Ok("W25-A the peak with a beep in the first 300 ms then silence: under the floor with the skip, over it without", VoiceCore.PeakPercent(beep) > 10 && VoiceCore.PeakPercent(beep, VoiceCore.BeepSkipMs) < VoiceCore.SilenceFloorPct && VoiceCore.PeakPercent(wavBytes, VoiceCore.BeepSkipMs) > 10 && VoiceCore.PeakPercent(full, 0) > 99 && VoiceCore.PeakPercent(cut, 300) == 0, VoiceCore.PeakPercent(beep) + "/" + VoiceCore.PeakPercent(beep, 300));
+                    Gap(); Clear(); Ini(key1, beepWav); int w25sent = Requests(); Press("toggle"); bool w25q = WaitState("done", 6000); km = Msg(); Thread.Sleep(200);
+                    Ok("W25-A a press whose only sound is the start beep: TOO QUIET · SPEAK UP, nothing sent", w25q && Sv(km, "text") == "TOO QUIET · SPEAK UP" && Requests() == w25sent, Sv(km, "text"));
+                    File.Delete(beepWav);
+
+                    // 8d: dash\voice.key wins over voice_key= in irdash.ini; the log says which, never the key
+                    string keyFile25 = Path.Combine(tmp, "voice.key");
+                    Gap(); Ini(key1);
+                    File.WriteAllText(keyFile25, "AIzaTEST-FILEKEY789");
+                    string w25prov = Voice.RigWords(); string w25p2 = Voice.Provider();
+                    File.Delete(keyFile25);
+                    string w25prov2 = Voice.RigWords();
+                    string w25log3 = LogText();
+                    Ok("W25-A dash\\voice.key over a stale voice_key= in irdash.ini: GEMINI with both, OPENAI once the file is gone", w25prov == "GEMINI" && w25p2 == "gemini" && w25prov2 == "OPENAI", w25prov + " " + w25prov2);
+                    Ok("W25-A the log says the source once per change and never the key", w25log3.Contains("voice: key from voice.key (irdash.ini also has voice_key=, not used)") && w25log3.Contains("voice: key from irdash.ini") && w25log3.IndexOf("FILEKEY", StringComparison.Ordinal) < 0, "");
+
+                    // 8e: failed and done fade to ready after 30 s (a shortened cap here)
+                    Ok("W25-A the decay is 30 s by default", Voice.DecayMs == 30000, Voice.DecayMs + "");
+                    Gap(); Clear(); Ini(key1 + "voice_devices=none\r\n"); Press("toggle"); bool w25f = WaitState("failed", 6000);
+                    Voice.DecayMs = 1500; string w25at = State(); Thread.Sleep(1700); string w25after = State();
+                    Ok("W25-A failed fades to ready after the decay (Json reports ready)", w25f && w25at == "failed" && w25after == "ready" && Sv(Obj(Voice.Json()), "state") == "ready", w25at + " -> " + w25after);
+                    Voice.DecayMs = 30000; Gap(); Clear(); Ini(key1); Answer(OpenAiEnvelope(show), 0, 200); Press("toggle"); bool w25g = WaitState("done", 6000);
+                    Voice.DecayMs = 1500; string w25d1 = State(); Thread.Sleep(1700); string w25d2 = State(); Voice.DecayMs = 30000;
+                    Ok("W25-A done fades to ready too", w25g && w25d1 == "done" && w25d2 == "ready", w25d1 + " -> " + w25d2);
+                    Gap(); Ini(oaUrl);
                 }
 
                 Console.WriteLine("Section 3. the routes on irdash's real Server (port " + port + ")");
