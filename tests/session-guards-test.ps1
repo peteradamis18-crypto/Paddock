@@ -7,6 +7,7 @@
 #        header fetch. Nothing reaches the real irdash (8199).
 #   9    irdash.cs, phone.cs, vault.cs, recorder.cs, doctor.cs, plugin.html and irdeck are wired to those rules (source).
 #   powershell -ExecutionPolicy Bypass -File tests\session-guards-test.ps1
+# paddock-offline: 8199 appears only inside source text this suite lints, never as a request (W43-B guard opt-out)
 . (Join-Path $PSScriptRoot 'guard.ps1')
 Assert-RigFree
 try { [Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'BelowNormal' } catch { }

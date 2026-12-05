@@ -1,4 +1,5 @@
 # worktree-guard-test.ps1 - W20-A: tests find the live root; a suite that would call the live irdash's /api/do from a worktree
+# paddock-offline: the stand-in suites below carry 8199 text only to be refused or let through; nothing here sends to the live irdash
 # stops with "NOT RUN: worktree". Offline: the pretend-worktree seam (PADDOCK_PRETEND_WORKTREE=1) is used, nothing touches the rig.
 #   powershell -ExecutionPolicy Bypass -File tests\worktree-guard-test.ps1
 . (Join-Path $PSScriptRoot 'guard.ps1')
@@ -49,5 +50,41 @@ try {
   Remove-Item Env:\PADDOCK_PRETEND_WORKTREE -ErrorAction SilentlyContinue
   Remove-Item Env:\PADDOCK_LIVE_FROM_WORKTREE -ErrorAction SilentlyContinue
 }
+Assert-RigFree -Where '4. W43-B: a suite that sends to the live port is refused from a worktree'
+$g = ('. "' + (Join-Path $PSScriptRoot 'guard.ps1') + '"' + "`r`n" + 'Assert-RigFree' + "`r`n")
+$standIns = [ordered]@{
+  'post'   = @(('$u = "http://localhost:8199/api/guest/' + 'do?c=on"'), 'refused')
+  'get'    = @('$u = "http://localhost:8199/state"; $v = "http://localhost:8199/api/library"', 'runs')
+  'pretend'= @(('$u = "http://localhost:8299/api/' + 'do?c=x"'), 'runs')
+  'method' = @(('Invoke-RestMethod "http://127.0.0.1:8199/doctor" -Method ' + 'POST'), 'refused')
+  'comment'= @(('# http://localhost:8199/api/' + 'do?c=x is only named in a comment'), 'runs')
+}
+$env:PADDOCK_PRETEND_WORKTREE = '1'
+try {
+  foreach ($k in $standIns.Keys) {
+    $f = Join-Path $env:TEMP "wtguard-w43-$k.ps1"
+    Set-Content $f ($g + $standIns[$k][0] + "`r`n" + '"stand-in ran"') -Encoding ASCII
+    $o = (@(& $ps -NoProfile -ExecutionPolicy Bypass -File $f 2>&1 | ForEach-Object { "$_" })) -join "`n"
+    if ($standIns[$k][1] -eq 'refused') {
+      Check "stand-in '$k' is refused (this suite sends to the live irdash)" ($o -match 'NOT RUN: worktree \(this suite sends to the live irdash\)' -and $o -notmatch 'stand-in ran')
+      $env:PADDOCK_LIVE_FROM_WORKTREE = '1'
+      $o2 = (@(& $ps -NoProfile -ExecutionPolicy Bypass -File $f 2>&1 | ForEach-Object { "$_" })) -join "`n"
+      Remove-Item Env:\PADDOCK_LIVE_FROM_WORKTREE -ErrorAction SilentlyContinue
+      Check "stand-in '$k' runs with the lead's switch" ($o2 -match 'stand-in ran')
+    } else {
+      Check "stand-in '$k' runs" ($o -match 'stand-in ran' -and $o -notmatch 'NOT RUN')
+    }
+    Remove-Item $f -ErrorAction SilentlyContinue
+  }
+} finally {
+  Remove-Item Env:\PADDOCK_PRETEND_WORKTREE -ErrorAction SilentlyContinue
+  Remove-Item Env:\PADDOCK_LIVE_FROM_WORKTREE -ErrorAction SilentlyContinue
+}
+# the real live suites are refused by their TEXT (never run here)
+foreach ($n in 'friends-test', 'replay-test', 'pbdelta-test', 'workbench-test', 'share-test', 'overlays-test', 'data-test') {
+  Check "$n.ps1 is classified as sending to the live irdash" (Test-SendsToLive (Join-Path $PSScriptRoot "$n.ps1"))
+}
+Check 'this suite and the offline pretend-irdash suites are not classified' (-not (Test-SendsToLive $MyInvocation.MyCommand.Path) -and -not (Test-SendsToLive (Join-Path $PSScriptRoot 'commentary-test.ps1')))
+
 "worktree-guard-test: $pass ok, $fail FAIL"
 exit $(if ($fail) { 1 } else { 0 })
