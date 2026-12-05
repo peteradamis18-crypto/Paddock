@@ -27,9 +27,13 @@
 .rig .rg-ready .dot { width: 24px; height: 24px; }
 .rig .rg-ready .say { margin: 0; font-size: var(--t-title); font-weight: 600; letter-spacing: var(--track); line-height: 1.1; color: var(--ink); }
 .rig .rg-ready.fault .say { color: var(--loss); }
+.rig .rg-ready.fault.warn .say { color: var(--amber); }
 .rig .rg-ready.wait .say, .rig .rg-ready.checking .say { color: var(--ink-3); }
 .rig .rg-ready .also { flex: 1; font-size: var(--t-read); color: var(--ink-3); }
 .rig .rg-ready .fix { min-width: 240px; }
+/* W31-A: irdash's answer to FIX (its own say), 6 s, hidden by the CSS clock (no timer in rig.js) */
+.rig .rg-ready .fixsay { font-size: var(--t-read); font-weight: 600; letter-spacing: var(--track); color: var(--amber); animation: rig-gone 0s linear 6s forwards; }
+.rig .rg-ready .fixsay[hidden] { display: none; }
 
 /* W10-E: the seven apps by name under the title, small grey caps with a dot each; a word that is not fine takes its dot's colour.
    The negative top margin keeps LAST RACE close under the band (the row adds 32 px, not 56). */
@@ -68,6 +72,7 @@
 .rig .rg-night .w.off { color: var(--ink-3); }
 .rig .rg-night .w.bad { color: var(--loss); }
 .rig .rg-night .w.amber { color: var(--amber); }
+.rig .rg-night .tm.amber { color: var(--amber); }
 /* what the night found, on its own line under the value (never cut short) */
 .rig .rg-night .names { flex-basis: 100%; padding-left: 256px; font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); color: var(--ink-2); }
 .rig .rg-quiet { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 0 16px; }
@@ -111,6 +116,7 @@
 .rig .rg-set .btn.pm { width: 72px; padding: 0; font-size: var(--t-read); }
 .rig .rg-set .room { margin-left: 16px; font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); color: var(--ink-3); white-space: nowrap; }
 .rig .rg-set .mic { min-width: 0; font-size: var(--t-body); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rig .rg-set .mic.none { color: var(--loss); font-weight: 600; letter-spacing: var(--track); }
 .rig .rg-set .mic ~ .btn { margin-left: auto; }
 .rig .rg-set .mic ~ .btn ~ .btn { margin-left: 0; }
 .rig .rg-set .say { flex: 0 1 auto; min-width: 0; font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-transform: none; }

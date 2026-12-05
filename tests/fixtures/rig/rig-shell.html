@@ -14,6 +14,7 @@ const H = (deck, cc, ov, ui, sim, dev) => ({ apps: [{ id: 'deck', name: 'Stream 
   .concat(cc ? [{ id: 'cc', name: 'CrewChief', state: cc }] : []).concat(ov ? [{ id: 'overlays', name: 'Overlays', state: ov }] : []).concat(DEV(dev)), events: [] });
 const SET = { startupSound: true, mic: '', mics: [{ name: 'Headset (Arctis 7P+)', default: true }, { name: 'Microphone (Realtek USB2.0 Audio)', default: false }] };
 const AC = { connected: true, read: true, on: true, mode: 2, fan: 102, target_c: 22, target_f: 72, room_f: 75, auto: true, paused: false, on_above_f: 76, off_below_f: 72, busy: false, age: 3 };
+const AT3 = (() => { const d = new Date(), p = x => String(x).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T03:00'; })();      // today's 03:00: a fresh night (never older than 30 h)
 const QUIET = { setup: true, on: true, since: 1794590000000, say: 'Quiet while you race: Windows Update, search and OneDrive paused.',
   items: [{ id: 'update', name: 'Windows Update', state: 'paused' }, { id: 'search', name: 'Search indexing', state: 'paused' }, { id: 'onedrive', name: 'OneDrive', state: 'paused' }, { id: 'simprio', name: 'Sim priority', state: 'on' }] };
 window.__states = {
@@ -24,12 +25,12 @@ window.__states = {
   'in-session': { health: H('ok', 'ok', 'off', 'ok', 'live'), doctor: { running: false }, rig: { sessionOn: true, driving: true }, settings: SET, ac: AC },
   'not-installed': { health: H('ok', null, null), doctor: { running: false }, rig: {}, settings: SET, ac: { connected: false } },
   checking: { health: H('down', 'ok', 'ok'), doctor: { running: true }, rig: {}, settings: SET, ac: AC },
-  'quiet-on': { health: H('ok', 'ok', 'ok'), doctor: { running: false }, rig: {}, settings: SET, ac: AC, quiet: QUIET, nightly: { at: '2026-11-14T03:00', text: 'Rig check 03:00: all good', ok: true, time: '03:00', found: 0, fixed: 0, names: [], skipped: false, failed: false } },
+  'quiet-on': { health: H('ok', 'ok', 'ok'), doctor: { running: false }, rig: {}, settings: SET, ac: AC, quiet: QUIET, nightly: { at: AT3, text: 'Rig check 03:00: all good', ok: true, time: '03:00', found: 0, fixed: 0, names: [], skipped: false, failed: false } },
   // G2: the night check as nightlyrules.cs sends it now (found / fixed), and an older irdash's line alone
-  'night-fixed': { health: H('ok', 'ok', 'ok'), doctor: { running: false }, rig: {}, settings: SET, ac: AC, nightly: { at: '2026-11-14T03:00', text: 'Rig check 03:00: 2 things: Stream Deck, spotter', ok: false, time: '03:00', found: 2, fixed: 2, names: ['Stream Deck', 'spotter'], skipped: false, failed: false } },
-  'seven': { health: H('ok', 'ok', 'ok', 'ok', 'off', { simhub: ['profile', 'wrong profile'], bk: ['off', 'not running'] }), doctor: { running: false }, rig: {}, settings: SET, ac: AC, nightly: { at: '2026-11-14T03:00', text: 'Rig check 03:00: all good', ok: true, time: '03:00', found: 0, fixed: 0, names: [], skipped: false, failed: false } },
-  'night-found':{ health: H('ok', 'ok', 'ok'), doctor: { running: false }, rig: {}, settings: SET, ac: AC, nightly: { at: '2026-11-14T03:00', text: 'Rig check 03:00: 1 thing: Disk', ok: false, time: '03:00', found: 1, fixed: 0, names: ['Disk'], skipped: false, failed: false } },
-  'night-old': { health: H('ok', 'ok', 'ok'), doctor: { running: false }, rig: {}, settings: SET, ac: AC, nightly: { at: '2026-11-14T03:00', text: 'Rig check 03:00: skipped, Peter was at the PC', ok: false } },
+  'night-fixed': { health: H('ok', 'ok', 'ok'), doctor: { running: false }, rig: {}, settings: SET, ac: AC, nightly: { at: AT3, text: 'Rig check 03:00: 2 things: Stream Deck, spotter', ok: false, time: '03:00', found: 2, fixed: 2, names: ['Stream Deck', 'spotter'], skipped: false, failed: false } },
+  'seven': { health: H('ok', 'ok', 'ok', 'ok', 'off', { simhub: ['profile', 'wrong profile'], bk: ['off', 'not running'] }), doctor: { running: false }, rig: {}, settings: SET, ac: AC, nightly: { at: AT3, text: 'Rig check 03:00: all good', ok: true, time: '03:00', found: 0, fixed: 0, names: [], skipped: false, failed: false } },
+  'night-found':{ health: H('ok', 'ok', 'ok'), doctor: { running: false }, rig: {}, settings: SET, ac: AC, nightly: { at: AT3, text: 'Rig check 03:00: 1 thing: Disk', ok: false, time: '03:00', found: 1, fixed: 0, names: ['Disk'], skipped: false, failed: false } },
+  'night-old': { health: H('ok', 'ok', 'ok'), doctor: { running: false }, rig: {}, settings: SET, ac: AC, nightly: { at: AT3, text: 'Rig check 03:00: skipped, Peter was at the PC', ok: false } },
   'quiet-off': { health: H('ok', 'ok', 'ok'), doctor: { running: false }, rig: {}, settings: SET, ac: AC, quiet: { setup: false } },
   'ac-off': { health: H('ok', 'ok', 'ok'), doctor: { running: false }, rig: {}, settings: SET, ac: { connected: false } },
   // G1: the device apps
@@ -77,7 +78,7 @@ window.fetch = (u) => { u = String(u); window.__req.push(u);
   if (window.__fail) return Promise.reject(new TypeError('Failed to fetch'));
   if (u === '/perf') return window.__setup.perf === 'fail' ? J('{"error":"x"}', 500) : J(window.__fx[window.__setup.perf]);
   if (u === '/api/library') { const L = window.__setup.lib; return L === 'fail' ? J('{"error":"x"}', 500) : J(window.__libs[L] || window.__libs.normal); }
-  if (u === '/api/doctor/run?quiet=1') { setTimeout(() => window.__push({ doctor: { running: true } }), 0); return J('ok'); }
+  if (u.indexOf('/api/do?c=doctorfix&a=') === 0) { setTimeout(() => window.__push({ doctor: { running: true } }), 0); return J({ ok: true, say: window.__fixSay === undefined ? 'FIXING' : window.__fixSay }); }
   const m = /^\/api\/do\?c=([a-z]+)(?:&a=(.*))?$/.exec(u);
   if (m) {
     const c = m[1], a = decodeURIComponent(m[2] || ''), S = window.__server.settings;

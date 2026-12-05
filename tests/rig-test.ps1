@@ -123,8 +123,8 @@ window.__run = async () => {
     await use('iracing-open');
     const apps = {}; (window.data.state.health.apps || []).forEach(a => { apps[a.id] = a; });
     const want = HM.rigCount(apps);
-    ok('1. W9-B ready, iRacing open: RIG READY ' + want + ', HOME\'s own count (home.js rigCount), --ink-3 beside the title', /^(\d+)\/\1$/.test(want) && txt('.rg-ready .also') === want && txt('.rg-ready .say') + ' ' + txt('.rg-ready .also') === 'RIG READY ' + want && getComputedStyle(q('.rg-ready .also')).color !== INK, txt('.rg-ready') + ' / ' + want);
-    ok('1. W9-B ready() carries the count (pure)', M.ready({ apps: [{ id: 'deck', state: 'ok' }, { id: 'ui', state: 'ok' }, { id: 'cc', state: 'ok' }] }).count === '3/3' && M.ready({ apps: [{ id: 'deck', state: 'ok' }, { id: 'ui', state: 'off' }] }).count === '');
+    ok('1. W9-B ready, iRacing open: RIG READY APPS ' + want + ', HOME\'s own count (home.js rigCount), --ink-3 beside the title', /^(\d+)\/\1$/.test(want) && txt('.rg-ready .also') === 'APPS ' + want && txt('.rg-ready .say') + ' ' + txt('.rg-ready .also') === 'RIG READY APPS ' + want && getComputedStyle(q('.rg-ready .also')).color !== INK, txt('.rg-ready') + ' / ' + want);
+    ok('1. W9-B ready() carries the count (pure)', M.ready({ apps: [{ id: 'deck', state: 'ok' }, { id: 'ui', state: 'ok' }, { id: 'cc', state: 'ok' }] }).count === 'APPS 3/3' && M.ready({ apps: [{ id: 'deck', state: 'ok' }, { id: 'ui', state: 'off' }] }).count === '');
     await use('ready');
   }
   // P4 (findings-pass-4 item 14): all well = RIG READY and nothing under it (seven green dots said RIG READY seven more times)
@@ -181,7 +181,7 @@ window.__run = async () => {
     getComputedStyle(row('deck')).backgroundColor === RAISE && getComputedStyle(row('deck').querySelector('.nm')).color === INK && row('deck').getBoundingClientRect().width > 700, txt(row('deck')));
   look('one fault', true);
   q('.fix').click(); q('.fix').click(); await sleep(150);
-  ok('1. FIX asks the Doctor once (/api/doctor/run?quiet=1), then the band says "CHECKING"', doReq().join() === '/api/doctor/run?quiet=1' && txt('.rg-ready .say') === 'CHECKING' && q('.fix').hidden, doReq().join(' ') + ' / ' + txt('.rg-ready'));
+  ok('1. FIX asks the Doctor once (/api/do?c=doctorfix&a=streamdeck), then the band says "CHECKING"', doReq().join() === '/api/do?c=doctorfix&a=streamdeck' && txt('.rg-ready .say') === 'CHECKING' && q('.fix').hidden, doReq().join(' ') + ' / ' + txt('.rg-ready'));
   await use('two-faults');
   ok('1. two faults (Spotter and Overlays off): the first one wins with "+1", one FIX', txt('.rg-ready .say') === 'SPOTTER OFF' && txt('.rg-ready .also') === '+1' && rowWord('spotter') === 'OFF' && rowWord('overlays') === 'OFF' && qa('.fix').length === 1, txt('.rg-ready'));
   look('two faults', true);
@@ -213,7 +213,7 @@ window.__run = async () => {
     look(st, fx);
   }
   await use('flags-off'); q('.fix').click(); await sleep(150);
-  ok('1b. flags-off: FIX asks the Doctor once (/api/doctor/run?quiet=1), nothing else', doReq().join() === '/api/doctor/run?quiet=1', doReq().join(' '));
+  ok('1b. flags-off: FIX asks the Doctor once (/api/do?c=doctorfix&a=simhub), nothing else', doReq().join() === '/api/do?c=doctorfix&a=simhub', doReq().join(' '));
   await use('devices-off');
   ok('1b. all three device apps down: the flag lights come first, "+2", all three rows red', txt('.rg-ready .say') === 'FLAG LIGHTS OFF' && txt('.rg-ready .also') === '+2' && ['flags', 'wheel', 'bk'].every(x => rowDot(x) === 'bad'), txt('.rg-ready') + ' / ' + qa('.rg-row').map(r => txt(r)).join(' | '));
   look('devices-off', true);
@@ -542,10 +542,47 @@ window.__run = async () => {
   ok('9. verdict: the processor the limit = "CPU LIMIT" amber with "CPU 91%"; nothing known = null', (() => { const v = M.verdict({ verdict: 'cpu', gpu: 60, cpu: 91 }); return v.word === 'CPU LIMIT' && v.tone === 'amber' && v.detail === 'CPU 91%'; })() && M.verdict({ verdict: 'close' }) === null);
   ok('9. ready: deck down wins over spotter off, "+1"', (() => { const r = M.ready({ apps: [{ id: 'deck', state: 'down' }, { id: 'cc', state: 'off' }] }); return r.text === 'STREAM DECK OFF' && r.more === 1; })());
   ok('9. ready (G1): a wrong flag profile is a fault without FIX; the device apps left out are not a fault', (() => { const r = M.ready({ apps: [{ id: 'deck', state: 'ok' }, { id: 'simhub', state: 'profile', why: 'wrong profile' }] }); return r.kind === 'fault' && r.text === 'FLAG LIGHTS WRONG PROFILE' && r.fix === false; })() && M.ready({ apps: [{ id: 'deck', state: 'ok' }] }).kind === 'ready');
-  ok('9. night: ok / fixed / found / skipped / failed / the line only', M.night({ at: '2026-11-15T03:00', ok: true, time: '03:00', found: 0, fixed: 0 }).value === '03:00 · OK' &&
+  // ---------------- W31-A: the Doctor's findings, the day on an old night, NO MIC, FIX ----------------
+  await use('ready');
+  const dI = (id, state, detail, x) => Object.assign({ id: id, name: 'A sentence', state: state, detail: detail || '', fix: '', done: '', ask: '' }, x || {});
+  window.__push({ doctor: { running: false, items: [dI('telemetry', 'warn', 'not saving telemetry')] } }); await sleep(60);
+  ok('W31-A a warn Doctor item is the fault line: TELEMETRY OFF in amber, an amber dot, no FIX (not fixable)', txt('.rg-ready .say') === 'TELEMETRY OFF' && getComputedStyle(q('.rg-ready .say')).color === AMBER && q('.rg-ready .dot').classList.contains('amber') && q('.fix').hidden, txt('.rg-ready'));
+  window.__push({ doctor: { running: false, items: [dI('disk', 'bad', 'C: has 12 GB free; telemetry files take 3.0 GB'), dI('telemetry', 'warn', 'x')] } }); await sleep(60);
+  ok('W31-A a bad item is red and first: DISK 12 GB +1, red dot, no FIX', txt('.rg-ready .say') === 'DISK 12 GB' && txt('.rg-ready .also') === '+1' && getComputedStyle(q('.rg-ready .say')).color === RED && q('.rg-ready .dot').classList.contains('bad') && q('.fix').hidden, txt('.rg-ready'));
+  window.__push({ doctor: { running: false, items: [dI('voice', 'warn', 'KEY NEEDED')] } }); await sleep(60);
+  ok('W31-A the voice finding: VOICE · KEY NEEDED', txt('.rg-ready .say') === 'VOICE · KEY NEEDED', txt('.rg-ready .say'));
+  window.__push({ doctor: { running: false, ask: 'Overlays would not start: ask Claude', items: [dI('overlays_running', 'bad', '', { ask: 'Overlays would not start: ask Claude' })] } }); await sleep(60);
+  ok('W31-A the Doctor\'s ask is a label, never a sentence: OVERLAYS WON\'T START, no FIX', txt('.rg-ready .say') === 'OVERLAYS WON\'T START' && q('.fix').hidden && !/claude/i.test(txt('.rig')), txt('.rg-ready .say'));
+  window.__push({ doctor: { running: false, items: [dI('onedrive', 'warn', 'x')] } }); await sleep(60);
+  ok('W31-A a fixable item (onedrive): FIX shown, the word FIX, a gold button', !q('.fix').hidden && q('.fix').textContent === 'FIX' && txt('.rg-ready .say') === 'ONEDRIVE', txt('.rg-ready'));
+  window.__push({ doctor: { running: false, items: [dI('onedrive', 'warn', 'x', { fixable: false })] } }); await sleep(60);
+  ok('W31-A the Doctor\'s fixable:false wins over the id list: no FIX', q('.fix').hidden);
+  window.__push({ doctor: { running: false, items: [dI('onedrive', 'warn', 'x')] } }); await sleep(60);
+  window.__req.length = 0; q('.fix').click(); await sleep(100);
+  ok('W31-A FIX is the doctorfix route with the item id, once', doReq().join() === '/api/do?c=doctorfix&a=onedrive', doReq().join(' '));
+  window.__push({ doctor: { running: false, items: [dI('onedrive', 'warn', 'x')] } }); await sleep(60);
+  const fsay = () => q('.rg-ready .fixsay');
+  ok('W31-A irdash\'s own say (FIXING) shows beside the FIX button after the press, in amber', !fsay().hidden && fsay().textContent === 'FIXING' && getComputedStyle(fsay()).color === AMBER, fsay().textContent);
+  ok('W31-A the say leaves by a CSS clock after 6 s (rig.js has no timer)', getComputedStyle(fsay()).animationName === 'rig-gone' && getComputedStyle(fsay()).animationDelay === '6s', getComputedStyle(fsay()).animationDelay);
+  window.__fixSay = 'WAITING · PC IN USE'; window.__push({ doctor: { running: false, items: [dI('onedrive', 'warn', 'x')] } }); await sleep(60);
+  q('.fix').click(); await sleep(150); window.__push({ doctor: { running: false, items: [dI('onedrive', 'warn', 'x')] } }); await sleep(60);
+  ok('W31-A a waiting say is shown as irdash sends it, never a label of ours: WAITING · PC IN USE', fsay().textContent === 'WAITING · PC IN USE', fsay().textContent);
+  window.__fixSay = undefined;
+  window.__push({ doctor: { running: false, items: [] } }); await sleep(60);
+  const old3 = new Date(Date.now() - 72 * 3600e3), dd = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'][old3.getDay()], p2 = x => String(x).padStart(2, '0');
+  const oldAt = old3.getFullYear() + '-' + p2(old3.getMonth() + 1) + '-' + p2(old3.getDate()) + 'T03:00';
+  window.__push({ nightly: { at: oldAt, ok: true, time: '03:00', found: 0, fixed: 0 } }); await sleep(60);
+  ok('W31-A a night older than 30 h shows its day: ' + dd + ' 03:00 in amber, then OK', txt('.rg-night .val') === dd + ' 03:00 · OK' && getComputedStyle(q('.rg-night .tm')).color === AMBER, txt('.rg-night .val'));
+  const AT3_ = (() => { const d = new Date(); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + 'T03:00'; })();
+  window.__push({ nightly: { at: AT3_, ok: true, time: '03:00', found: 0, fixed: 0 } }); await sleep(60);
+  ok('W31-A a fresh night keeps the bare time in ink', txt('.rg-night .val') === '03:00 · OK' && getComputedStyle(q('.rg-night .tm')).color === INK, txt('.rg-night .val'));
+  window.__push({ settings: Object.assign({}, window.data.state.settings, { mic: '', mics: [] }) }); await sleep(60);
+  ok('W31-A no microphone: the MIC row says NO MIC in red, TEST MIC greyed', txt('.rg-set[data-row="mic"] .mic') === 'NO MIC' && getComputedStyle(q('.rg-set[data-row="mic"] .mic')).color === RED && !/DEFAULT/.test(txt('.rg-set[data-row="mic"]')) && q('.testmic').disabled, txt('.rg-set[data-row="mic"]'));
+  ok('W31-A micText pure: an empty list is none; a list is not', M.micText({ mic: '', mics: [] }).none === true && !M.micText({ mic: '', mics: [{ name: 'X', default: true }] }).none);
+  ok('9. night: ok / fixed / found / skipped / failed / the line only', M.night({ at: '2026-11-15T03:00', ok: true, time: '03:00', found: 0, fixed: 0 }, Date.parse('2026-11-15T12:00')).value === '03:00 · OK' &&
     M.night({ at: 'x', ok: false, time: '03:04', found: 2, fixed: 2, names: ['a', 'b'] }).value === '03:04 · 2 FIXED' && M.night({ ok: false, time: '03:00', found: 2, fixed: 1, names: [] }).value === '03:00 · 2 FOUND' &&
     M.night({ ok: false, time: '03:00', found: 0, fixed: 0, skipped: true }).tone === 'off' && M.night({ ok: false, time: '03:00', found: 0, fixed: 0, failed: true }).value === '03:00 · NOT DONE' &&
-    M.night({ at: '2026-11-15T03:00', ok: false, text: 'Rig check 03:00: 2 things: Stream Deck, spotter' }).value === '03:00 · 2 FOUND' && M.night(null) === null);
+    M.night({ at: '2026-11-15T03:00', ok: false, text: 'Rig check 03:00: 2 things: Stream Deck, spotter' }, Date.parse('2026-11-15T12:00')).value === '03:00 · 2 FOUND' && M.night(null) === null);
   ok('9. disk: "236 GB FREE · 6 GB TRASH"; under 1 GB of trash it is not said', M.disk({ freeGb: 236.4, trashGb: 6.2 }).value === '236 GB FREE · 6 GB TRASH' && M.disk({ freeGb: 236.4, trashGb: 0.3 }).value === '236 GB FREE' && M.disk(null) === null);
   ok('9. trackShort: "Virginia International Raceway" -> "Virginia", "Road America" stays', M.trackShort('Virginia International Raceway') === 'Virginia' && M.trackShort('Road America') === 'Road America');
   out.push('DONE');

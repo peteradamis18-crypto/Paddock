@@ -16,7 +16,7 @@
    are asked at mount and again only when irdash says their list changed (onList 'perf' / 'races') or after a press here. No timers.
    Offline (data.online false): what is on screen greys and nothing is pressed or asked. */
 import { hostFrame } from '../lib/host.js';
-import { rigCount } from './home.js';          // W9-B: RIG READY 7/7, HOME's own count
+import { rigCount, docFault, docAsk } from './home.js';          // W9-B: RIG READY 7/7, HOME's own count; W31-A: the Doctor's findings as HOME reads them
 
 const DOT = ' · ';
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -90,7 +90,12 @@ export function ready(h, doctor) {
   if (!bad.length) {
     const m = {}; h.apps.forEach(a => { if (a && a.id) m[a.id] = a; });
     const n = rigCount(m), p = n.split('/');
-    return { kind: 'ready', text: 'RIG READY', count: n && p[0] === p[1] ? n : '' };
+    // W31-A: the Doctor's first finding that is not ok is the fault (warn amber, bad red), in HOME's labels; a help-me (ask) has no FIX
+    const ask = docAsk(doctor);
+    if (ask) return { kind: 'fault', text: ask, id: 'ask', fix: false, tone: 'bad', more: 0 };
+    const df = docFault(doctor);
+    if (df) return { kind: 'fault', text: df.label, id: df.id, fix: df.fix, tone: df.tone, more: df.more };
+    return { kind: 'ready', text: 'RIG READY', count: n && p[0] === p[1] ? 'APPS ' + n : '' };
   }
   const b = bad[0], a = app(h, b.id === 'flags' ? 'simhub' : b.id === 'spotter' ? 'cc' : b.id);
   const word = b.word === 'not running' ? 'OFF' : up(b.word);
@@ -99,9 +104,13 @@ export function ready(h, doctor) {
 
 // the night check (nightlyrules.cs: {at, time, ok, found, fixed, names, skipped, failed}): { value, tone, names } or null.
 // An older irdash sends only {at, text, ok}: the same fields are read from its line.
-export function night(n) {
+export function night(n, nowMs) {
   if (!n || !(n.at || n.text || n.time)) return null;
-  const t = n.time || (/T(\d\d:\d\d)/.exec(n.at || '') || [])[1] || '';
+  let t = n.time || (/T(\d\d:\d\d)/.exec(n.at || '') || [])[1] || '';
+  // W31-A: a run older than 30 h shows its day (THU 03:00) in amber: a 3-day-old OK must not look fresh
+  const ran = Date.parse(n.at || ''), now = typeof nowMs === 'number' ? nowMs : Date.now();
+  const old = isFinite(ran) && now - ran > 30 * 3600e3;
+  if (old && t) t = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'][new Date(ran).getDay()] + ' ' + t;
   let found = n.found, fixed = n.fixed, names = n.names, skipped = n.skipped, failed = n.failed;
   if (!num(found)) {
     const body = String(n.text || '').replace(/^Rig check(\s+\d\d:\d\d)?:\s*/, ''), m = /^(\d+) things?:\s*(.*)$/.exec(body);
@@ -110,7 +119,7 @@ export function night(n) {
   }
   const at = t ? t + DOT : '';
   // P2 (findings-live-2 item 20): the time is a fact (--ink), only the word carries the state colour: { time, word } beside value
-  const v = (word, tone, nm) => ({ value: at + word, time: t, word: word, tone: tone, names: nm || '' });
+  const v = (word, tone, nm) => ({ value: at + word, time: t, old: old, word: word, tone: tone, names: nm || '' });
   if (n.ok) return v('OK', 'ok');
   if (skipped) return v('SKIPPED', 'off');
   if (failed) return v('NOT DONE', 'bad');
@@ -205,6 +214,8 @@ export const KEY_WORD_MS = 6000;          // NO KEY ON CLIPBOARD stays this long
 // the mic: { name, isDefault, missing } (Windows' default is the word DEFAULT after the name, never a dot: one symbol, one meaning)
 export function micText(s) {
   if (!s) return { name: '–', isDefault: false, missing: false };
+  // W31-A: Windows lists no microphone at all: NO MIC in red, not the word DEFAULT (TEST MIC is greyed)
+  if (Array.isArray(s.mics) && !s.mics.length) return { name: 'NO MIC', isDefault: false, missing: false, none: true };
   const mics = s.mics || [];
   if (!s.mic) { const d = mics.find(m => m.default); return { name: d ? micShort(d.name) : 'Windows', isDefault: true, missing: false }; }
   return { name: micShort(s.mic), isDefault: false, missing: !mics.some(m => String(m.name).toLowerCase() === String(s.mic).toLowerCase()) };
@@ -262,20 +273,20 @@ const setRow = (id, label, inner) => '<div class="rg-set" data-row="' + id + '">
 // ---------------------------------------------------------------- the page
 const R = {
   el: null, ctx: null, offs: [], frame: null, st: {}, perf: null, perfFailed: false, lib: null, libFailed: false, gen: 0, libGen: 0, stale: false,
-  answer: { ac: '', sw: '', disk: '', yt: '', key: null }, inFlight: {}, confirm: false, view: 'main',
+  answer: { ac: '', sw: '', disk: '', yt: '', key: null, fix: null }, inFlight: {}, confirm: false, view: 'main', fixId: '',
 
   $(c) { return R.el ? R.el.querySelector(c) : null; },
 
   mount(el, ctx) {
     R.el = el; R.ctx = ctx; R.offs = []; R.st = {}; R.perf = null; R.perfFailed = false; R.lib = null; R.libFailed = false;
-    R.answer = { ac: '', sw: '', disk: '', yt: '', key: null }; R.inFlight = {}; R.confirm = false; R.view = 'main';
+    R.answer = { ac: '', sw: '', disk: '', yt: '', key: null, fix: null }; R.inFlight = {}; R.confirm = false; R.view = 'main';
     if ((ctx.opts || {}).screen === 'more') { R.frame = hostFrame(el, '../v2/perf.html?embed=1', 'Performance'); return; }
     if (!document.querySelector('link[data-page="rig"]')) {
       const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('./rig.css', import.meta.url).href; l.dataset.page = 'rig';
       document.head.appendChild(l);
     }
     el.innerHTML = '<div class="rig">' +
-      '<section class="rg-ready"><i class="dot off"></i><p class="say"></p><span class="also"></span><button type="button" class="btn gold fix" hidden>FIX</button></section>' +
+      '<section class="rg-ready"><i class="dot off"></i><p class="say"></p><span class="also"></span><span class="fixsay" hidden></span><button type="button" class="btn gold fix" hidden>FIX</button></section>' +
       '<section class="rg-seven"></section>' +
       '<div class="rg-main"><div class="rg-left"><section class="rg-rows"></section><section class="rg-night" hidden></section>' +
       '<section class="rg-quiet" hidden></section><section class="rg-last"></section></div>' +
@@ -353,13 +364,18 @@ const R = {
   },
 
   drawReady() {
-    const r = ready(R.st.health, R.st.doctor), box = R.$('.rg-ready'), b = R.$('.fix');
-    box.className = 'rg-ready ' + r.kind; box.dataset.fault = r.id || '';
-    box.querySelector('.dot').className = 'dot ' + (r.kind === 'ready' ? 'ok' : r.kind === 'fault' ? 'bad' : 'off');
+    const r = ready(R.st.health, R.st.doctor), box = R.$('.rg-ready'), b = R.$('.fix'), warn = r.tone === 'warn';
+    box.className = 'rg-ready ' + r.kind + (warn ? ' warn' : ''); box.dataset.fault = r.id || '';
+    box.querySelector('.dot').className = 'dot ' + (r.kind === 'ready' ? 'ok' : r.kind === 'fault' ? (warn ? 'amber' : 'bad') : 'off');
     R.$('.rg-ready .say').textContent = r.text;
     R.$('.rg-ready .also').textContent = r.more ? '+' + r.more : r.count || '';
     b.hidden = r.kind !== 'fault' || r.fix === false;
     const why = R.sessionOn() ? 'NOT WHILE DRIVING' : '';      // the Doctor refuses for the whole session (doctor.cs Run)
+    // W31-A: irdash's answer to the FIX press (its own say: FIXING, CHECKING, NOT FIXED, WAITING · PC IN USE) beside the button for 6 s
+    // (the CSS clock hides it on time: rig.js has no timer); R.fixId is the item the press was for (fix() below)
+    R.fixId = r.kind === 'fault' ? ({ deck: 'streamdeck', spotter: 'crewchief', flags: 'simhub' }[r.id] || r.id) : '';
+    const fs = R.$('.rg-ready .fixsay'), fa = R.answer.fix, fage = fa ? Date.now() - fa.at : 1e9;
+    fs.hidden = !(fa && fage < 6000 && r.kind === 'fault'); fs.textContent = fs.hidden ? '' : fa.word;
     b.textContent = why || 'FIX';
     b.disabled = !!why || R.stale || !!R.inFlight.fix;
     b.classList.toggle('gold', !b.disabled);                    // gold is "press this one": a key that cannot be pressed is not gold
@@ -386,7 +402,7 @@ const R = {
     const v = night(R.st.nightly), box = R.$('.rg-night');
     box.hidden = !v;
     // P2 (item 20): 03:00 in --ink, the word (OK) in its state colour, no dot: the word says it, colour only on the word
-    box.innerHTML = v ? '<span class="k">NIGHT CHECK</span><span class="val">' + (v.time ? '<span class="tm">' + esc(v.time) + '</span> <span class="sep">' + DOT.trim() + '</span> ' : '') +
+    box.innerHTML = v ? '<span class="k">NIGHT CHECK</span><span class="val">' + (v.time ? '<span class="tm' + (v.old ? ' amber' : '') + '">' + esc(v.time) + '</span> <span class="sep">' + DOT.trim() + '</span> ' : '') +
       '<span class="w ' + v.tone + '">' + esc(v.word) + '</span></span>' +
       (v.names ? '<span class="names">' + esc(v.names) + '</span>' : '') : '';
   },
@@ -450,7 +466,7 @@ const R = {
     box.innerHTML =
       setRow('sound', 'START-UP SOUND', sw('START-UP SOUND', [['ON', 'startupsound', 'on', snd === true], ['OFF', 'startupsound', 'off', snd === false]], !s) +
         (R.answer.sw ? '<span class="val bad">' + esc(R.answer.sw) + '</span>' : '')) +
-      setRow('mic', 'MIC', '<span class="mic">' + esc(mic.name) + '</span>' + (mic.isDefault ? '<span class="tag status-chip">DEFAULT</span>' : '') +
+      setRow('mic', 'MIC', '<span class="mic' + (mic.none ? ' none' : '') + '">' + esc(mic.name) + '</span>' + (mic.isDefault ? '<span class="tag status-chip">DEFAULT</span>' : '') +
         (mic.missing ? '<span class="tag status-chip c-bad bad">NOT PLUGGED IN</span>' : '') + act('NEXT MIC', { c: 'mic', a: 'next', off: !s }) + R.testMicBits(s)) +
       // W13-V1: TALK's row, a status: which model answers, or why it cannot; W14-B: PASTE KEY while the word is KEY NEEDED
       setRow('voice', 'VOICE', R.voiceRow(s));
@@ -461,7 +477,7 @@ const R = {
   // VOICE · NO MIC ...; the answer's say shows 6 s beside the button the way NO KEY ON CLIPBOARD does (a CSS animation hides it on time)
   testMicBits(s) {
     const m = R.answer.mic, age = m ? Date.now() - m.at : 1e9;
-    let h = act('TEST MIC', { c: 'talk', a: 'testmic', cls: 'testmic', off: !s || !!R.inFlight['talk|testmic'] });
+    let h = act('TEST MIC', { c: 'talk', a: 'testmic', cls: 'testmic', off: !s || micText(s).none || !!R.inFlight['talk|testmic'] });
     if (age < KEY_WORD_MS) h += '<span class="tag status-chip micsay' + (m.good ? '"' : ' c-bad bad"') + ' style="animation-delay:' + (KEY_WORD_MS - age) + 'ms">' + esc(m.word) + '</span>';
     return h;
   },
@@ -520,7 +536,13 @@ const R = {
   fix() {
     if (R.stale || R.inFlight.fix || R.sessionOn()) return;
     R.inFlight.fix = true; R.drawReady();
-    Promise.resolve(R.ctx.data.fetch('/api/doctor/run?quiet=1')).catch(() => null).then(() => { R.inFlight.fix = false; if (R.el) R.drawReady(); });
+    // W31-A: the one route, doctorfix with the item's id; irdash answers JSON at once and its say shows beside the button for 6 s
+    const id = R.fixId;
+    Promise.resolve(R.ctx.data.fetch('/api/do?c=doctorfix&a=' + encodeURIComponent(id))).then(async r => {
+      let j = null; try { j = JSON.parse(await r.text()); } catch (e) { j = null; }
+      if (j && typeof j.say === 'string' && j.say) R.answer.fix = { word: j.say.toUpperCase(), at: Date.now() };
+      const sp = R.$('.rg-ready .fixsay'); if (sp) { sp.style.animation = 'none'; void sp.offsetWidth; sp.style.animation = ''; }       // restarts the 6 s CSS clock
+    }, () => null).then(() => { R.inFlight.fix = false; if (R.el) R.drawReady(); });
   },
   step(b) {
     if (R.stale || b.disabled) return;
