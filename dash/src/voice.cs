@@ -509,6 +509,37 @@ namespace IRDash
         static void Show(string words, string kind, int ms) { try { KeyMsg.Set("talk", words, kind, ms); } catch { } }
         static void SetState(string s) { lock (gate) state = s; }
 
+        // W18-B: a short beep through the default output when listening starts (880 Hz) and when it stops (440 Hz), 80 ms each.
+        // voice_tone=0 turns it off. Test mode plays nothing: Tones records "start" / "stop" instead.
+        public static readonly List<string> Tones = new List<string>();
+        static void Tone(string which)
+        {
+            if (Setting("voice_tone", "1") == "0") return;
+            if (TestMode) { lock (Tones) Tones.Add(which); return; }
+            try
+            {
+                string f = Path.Combine(Path.GetTempPath(), "paddock-tone-" + which + ".wav");
+                if (!File.Exists(f)) File.WriteAllBytes(f, ToneWav(which == "start" ? 880 : 440, 80));
+                new System.Media.SoundPlayer(f).Play();      // plays in the background on the default output
+            }
+            catch (Exception ex) { Log.W("voice: tone: " + ex.Message); }
+        }
+        // a 16-bit mono 22.05 kHz wav of one sine beep, 8 ms fades so it does not click
+        static byte[] ToneWav(int hz, int ms)
+        {
+            int rate = 22050, n = rate * ms / 1000, fade = rate * 8 / 1000;
+            MemoryStream buf = new MemoryStream(); BinaryWriter w = new BinaryWriter(buf);
+            w.Write(Encoding.ASCII.GetBytes("RIFF")); w.Write(36 + n * 2); w.Write(Encoding.ASCII.GetBytes("WAVEfmt "));
+            w.Write(16); w.Write((short)1); w.Write((short)1); w.Write(rate); w.Write(rate * 2); w.Write((short)2); w.Write((short)16);
+            w.Write(Encoding.ASCII.GetBytes("data")); w.Write(n * 2);
+            for (int i = 0; i < n; i++)
+            {
+                double env = Math.Min(1.0, Math.Min(i, n - 1 - i) / (double)fade);
+                w.Write((short)(Math.Sin(2 * Math.PI * hz * i / rate) * 9000 * env));
+            }
+            w.Flush(); return buf.ToArray();
+        }
+
         // the /api/do?c=talk press
         public static string Do(string a, out int code)
         {
@@ -541,6 +572,7 @@ namespace IRDash
                 gen++; stopAsked = false; state = "listening"; heard = ""; plan = ""; say = "";
                 int my = gen;
                 Show("LISTENING", "wait", (VoiceCore.MaxListenSec + 1) * 1000);
+                Tone("start");
                 Thread t = new Thread(delegate () { Run(my); });
                 t.IsBackground = true; t.Priority = ThreadPriority.BelowNormal; t.Name = "Voice"; t.Start();
             }
@@ -557,6 +589,7 @@ namespace IRDash
             {
                 string why;
                 bool got = Capture(wav, my, out why);
+                Tone("stop");
                 if (!Live(my)) return;
                 if (why != null || !got) { Fail("VOICE · " + (why ?? "NO MIC"), "capture: " + (why ?? "NO MIC")); return; }
                 byte[] bytes = File.ReadAllBytes(wav);

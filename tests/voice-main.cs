@@ -101,6 +101,8 @@ namespace IRDash
         static void Gap() { Thread.Sleep(1100); }     // TALK's own repeat rule: a second toggle within 1 s is the same press
         static List<string> Said() { lock (Voice.Spoken) return new List<string>(Voice.Spoken); }
         static void ClearSaid() { lock (Voice.Spoken) Voice.Spoken.Clear(); }
+        static List<string> Tones() { lock (Voice.Tones) return new List<string>(Voice.Tones); }
+        static void ClearTones() { lock (Voice.Tones) Voice.Tones.Clear(); }
         // the presses after the window are made just after the state turns done: wait for them
         static bool WaitDid(int n, int ms) { DateTime until = DateTime.UtcNow.AddMilliseconds(ms); while (DateTime.UtcNow < until && Did().Count < n) Thread.Sleep(20); return Did().Count == n; }
         // the three examples in the rules: each answer reads as drive, show, unknown
@@ -248,6 +250,7 @@ namespace IRDash
                 Gap(); Ini(oaUrl + "voice_key=sk-test-SECRET123\r\n"); Clear();
                 Ok("RIG says OPENAI with an sk- key", Voice.RigWords() == "OPENAI", Voice.RigWords());
                 Answer(OpenAiEnvelope(drive), 0, 200);
+                Ok("W18-B: no key / off / refused presses made no tone", Tones().Count == 0, string.Join(" ", Tones().ToArray()));
                 r = Press("toggle");
                 Ok("TALK: 200 LISTENING", r.StartsWith("200 ") && r.Contains("\"say\":\"LISTENING\""), r);
                 Ok("the drive answer: the 3 s window (state confirm)", WaitState("confirm", 8000), State());
@@ -266,6 +269,13 @@ namespace IRDash
                 Ok("after 3 s: the pick (car, track, layout) then START (the deck's mdstart), in that order, state done", WaitState("done", 3000) && WaitDid(4, 2000) &&
                     Did()[0] == "c=mdpick&a=" + VoiceCore.Id('c', "Toyota GR86") && Did()[1] == "c=mdpick&a=" + VoiceCore.Id('t', "Road America") && Did()[2] == "c=mdpick&a=" + VoiceCore.Id('l', "Road America|Full Course") && Did()[3] == "c=mdstart", string.Join(" ", Did().ToArray()));
 
+                Ok("W18-B: one press (listen, then answer): two tones, start then stop, nothing played (the seam)", Tones().Count == 2 && Tones()[0] == "start" && Tones()[1] == "stop", string.Join(" ", Tones().ToArray()));
+                // voice_tone=0: no tone at all
+                Gap(); Clear(); ClearSaid(); ClearTones(); Ini(oaUrl + "voice_key=sk-test-SECRET123\r\nvoice_tone=0\r\n"); Answer(OpenAiEnvelope(drive), 0, 200);
+                Press("toggle");
+                bool toneOffWin = WaitState("confirm", 8000);
+                Ok("W18-B: voice_tone=0: the press works and makes no tone", toneOffWin && Tones().Count == 0, string.Join(" ", Tones().ToArray()));
+                Gap(); Press("cancel"); Thread.Sleep(300); Gap(); Ini(oaUrl + "voice_key=sk-test-SECRET123\r\n"); Clear();
                 // cancel inside the 3 s: a second TALK press, then the cancel argument
                 foreach (string how in new[] { "toggle", "cancel" })
                 {

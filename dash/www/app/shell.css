@@ -55,3 +55,7 @@ body.race-on .shell-top, body.race-on #page { visibility: hidden; }
 /* Friends mode: over the pages and the race screen, under the banner */
 #guestHost { position: fixed; inset: 0; z-index: 930; }
 #guestHost iframe { width: 100%; height: 100%; border: 0; display: block; background: transparent; }
+/* W18-B: LISTENING carries a thin gold bar under the word that empties over its 10 s (a CSS animation; the page has no timer for it) */
+.shell-banner[data-listen="1"]::after { content: ""; position: absolute; left: 24px; right: 24px; bottom: 10px; height: 4px; border-radius: 2px;
+  background: var(--gold); transform-origin: left center; animation: listen-bar 10s linear forwards; }
+@keyframes listen-bar { from { transform: scaleX(1); } to { transform: scaleX(0); } }

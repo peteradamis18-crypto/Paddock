@@ -149,6 +149,30 @@ static class AddonTest
         };
         r = AddOn.Install(out code);
         Check("flapping app: 409 'not connected yet' and the log counts the exits (" + r + ")", code == 409 && r.Contains("has not connected yet") && At("addon: Stream Deck started but the add-on has not stayed connected after ") >= 0 && Log.Lines[At("addon: Stream Deck started but")].Contains("went away"));
+        // 5e. W18-B: that failed record flips to done when the add-on connects within 3 minutes of the install's start, not before
+        Check("late connect: before it connects the record stays failed", AddOn.Status().Contains("\"state\":\"failed\""));
+        bool late = false;
+        Func<DateTime, bool> keepConn = AddOn.AddOnConnected;
+        AddOn.AddOnConnected = delegate (DateTime since) { return late; };
+        Check("late connect: still failed while the add-on is not connected", AddOn.Status().Contains("\"state\":\"failed\"") && !AddOn.Status().Contains("\"state\":\"done\""));
+        late = true;
+        string st = AddOn.Status();
+        Check("late connect: connected within 3 minutes -> state done, an end time, version kept (" + st + ")", st.Contains("\"state\":\"done\",\"version\":\"1.9.3.7\"") && !st.Contains("\"ended\":\"\"") && st.Contains("\"say\":\"Add-on 1.9.3.7 installed\""));
+        Check("late connect: logged", At("addon: the add-on connected ") >= 0);
+        // outside the 3 minutes: stays failed
+        AddOn.LateMinutes = 0; late = false;
+        Directory.Delete(staged, true); Make(staged, "1.9.3.8", "late2"); Reset(true); AddOn.WaitSeconds = 1; AddOn.AddOnConnected = delegate (DateTime since) { return false; };
+        r = AddOn.Install(out code);
+        late = true; System.Threading.Thread.Sleep(20);
+        Check("late connect: after the 3 minutes it stays failed (" + r + ")", code == 409 && AddOn.Status().Contains("\"state\":\"failed\""));
+        AddOn.LateMinutes = 3;
+        // a copy that failed (not a missing connection) never flips
+        Reset(true); AddOn.AfterOldAside = delegate { throw new Exception("disk went away"); };
+        Directory.Delete(staged, true); Make(staged, "1.9.3.9", "late3");
+        r = AddOn.Install(out code); AddOn.AfterOldAside = null;
+        Check("late connect: a failed copy is not turned into done by a connect", code == 409 && AddOn.Status().Contains("\"state\":\"failed\""));
+        AddOn.AddOnConnected = keepConn;
+        Directory.Delete(staged, true); Make(staged, "1.9.3.7", "flap");
         AddOn.WaitSeconds = 3;
         AddOn.DeckRunning = delegate
         {

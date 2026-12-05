@@ -37,6 +37,7 @@ namespace IRDash
         static string lastState = "", lastVersion = "", lastSay = "";
         static DateTime lastStart = DateTime.MinValue, lastEnd = DateTime.MinValue;
         static double lastSecs; static int lastExits;
+        static bool lateOk;                              // W18-B: the failed was only "not connected within the wait" (not a copy that failed)
 
         static string Plugins { get { return PluginsDir ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Elgato\StreamDeck\Plugins"); } }
         static string Installed { get { return Path.Combine(Plugins, Uuid + ".sdPlugin"); } }
@@ -74,6 +75,7 @@ namespace IRDash
         public static string Status()
         {
             string u = "null";
+            LateConnect();
             lock (gate)
             {
                 if (lastState != "")
@@ -81,6 +83,23 @@ namespace IRDash
                       + ",\"secs\":" + Math.Round(lastSecs).ToString("0", CultureInfo.InvariantCulture) + ",\"exits\":" + lastExits + ",\"say\":" + Json_.S(lastSay) + "}";
             }
             return "{\"installed\":" + Json_.S(Version(Installed)) + ",\"staged\":" + Json_.S(Version(Staged)) + ",\"connected\":" + (Connected() ? "true" : "false") + ",\"update\":" + u + "}";
+        }
+        // W18-B: an install that said "failed" after its wait is done after all when the add-on connects within LateMinutes of the
+        // install's start (the poll must be newer than the start, so an old connection cannot count)
+        public static double LateMinutes = 3;
+        static void LateConnect()
+        {
+            DateTime t0;
+            lock (gate) { if (lastState != "failed" || !lateOk || lastStart == DateTime.MinValue || (DateTime.Now - lastStart).TotalMinutes > LateMinutes) return; t0 = lastStart; }
+            bool up; try { up = AddOnSince(t0); } catch { up = false; }
+            if (!up) return;
+            lock (gate)
+            {
+                if (lastState != "failed" || lastStart != t0) return;
+                lastState = "done"; lastEnd = DateTime.Now; lastSecs = (lastEnd - lastStart).TotalSeconds;
+                lastSay = "Add-on " + lastVersion + " installed";
+                Log.W("addon: the add-on connected " + Math.Round(lastSecs).ToString("0", CultureInfo.InvariantCulture) + " s after the install began: update done");
+            }
         }
         static string Clock(DateTime t) { return t == DateTime.MinValue ? "" : t.ToString("HH:mm:ss", CultureInfo.InvariantCulture); }
 
@@ -102,7 +121,7 @@ namespace IRDash
         {
             lock (gate)
             {
-                lastState = state; lastVersion = ver; lastSay = say; lastExits = exits;
+                lastState = state; lastVersion = ver; lastSay = say; lastExits = exits; lateOk = false;
                 if (state == "installing") { lastStart = DateTime.Now; lastEnd = DateTime.MinValue; lastSecs = 0; }
                 else { lastEnd = DateTime.Now; lastSecs = t0 == DateTime.MinValue ? 0 : (lastEnd - t0).TotalSeconds; }
             }
@@ -173,7 +192,7 @@ namespace IRDash
                 }
                 Log.W("addon: Stream Deck started but the add-on has not stayed connected after " + secs + " s" + (exits > 0 ? " (the app went away " + exits + (exits == 1 ? " time" : " times") + ")" : ""));
                 code = 409; string s3 = "Add-on " + sv + " copied, but it has not connected yet - look at the deck";
-                Mark("failed", sv, s3, exits, t0); return Say(s3);
+                Mark("failed", sv, s3, exits, t0); lock (gate) lateOk = true; return Say(s3);
             }
             catch (Exception ex)
             {
