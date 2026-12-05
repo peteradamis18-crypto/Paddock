@@ -38,6 +38,8 @@ $all = @(
   @{ n = 'dead-code'; f = 'dead-code-test.ps1'; a = @(); away = $false },      # deleted files stay deleted
   @{ n = 'guide-lint'; f = 'guide-lint-test.ps1'; a = @(); away = $false },    # every key the guide names exists
   @{ n = 'ignore'; f = 'ignore-test.ps1'; a = @(); away = $false },            # .gitignore keeps rig-only files out
+  @{ n = 'voice'; f = 'voice-test.ps1'; a = @(); away = $false },              # W15: offline, compiles voice.cs's pure parts, pretend backend on 127.0.0.1
+  @{ n = 'voicekey'; f = 'voicekey-test.ps1'; a = @(); away = $false },        # W15: offline, PASTE KEY with a fixture clipboard; the key never reaches a log
   @{ n = 'bugsweep-static'; f = 'bugsweep-static-test.ps1'; a = @(); away = $false }, # offline: source reading, a compile of one .cs, or a throw-away copy
   @{ n = 'log-bugs'; f = 'log-bugs-test.ps1'; a = @(); away = $false },        # offline: source reading, a compile of one .cs, or a throw-away copy
   @{ n = 'log-quiet'; f = 'log-quiet-test.ps1'; a = @(); away = $false },      # offline: source reading, a compile of one .cs, or a throw-away copy

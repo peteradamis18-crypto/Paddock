@@ -54,7 +54,7 @@ The last key of this row is empty on purpose: it used to open a second page, and
 | **REPLAY** | Opens the replay screen on the deck. |
 | **CLEAR PIT** | Clears everything from your pit stop request. |
 | **THANKS** | Sends "Thanks!" in the race chat. |
-| **TALK** | Press, speak, it shows and does it; press again to cancel. |
+| **TALK** | Press, speak, press again. It shows what it heard and does it (it also stops by itself after 10 seconds). |
 
 When a key cannot do its job, the top screen says why in red for 8 seconds (for example **Car still moving after 15 s**). The words name a key only when that key exists.
 
@@ -146,6 +146,8 @@ Paddock films every session you drive, start to finish, with the game and spotte
 - **SELECT** (top right) turns on ticking: tick cards and the row offers **SHARE 3**, **DELETE 3** and **CANCEL**. Hold SHIFT and tick another card to tick everything in between. Switching tabs clears the ticks. **ALL SHARED** ticks every race that is already on YouTube (handy for freeing space).
 - **DELETE** works at once, with no question. The races go to the trash and a note says "Deleted 3 races · UNDO" for 8 seconds: press **UNDO** to bring them back. The trash empties itself after 14 days.
 - **SHARE**: Paddock cuts off the out lap and the time after the finish, names the video (see YouTube titles below), adds chapters (start, incidents, pit stops, best lap, finish) and uploads it. All of this waits until you are out of the car, so it never slows a session. A race goes to YouTube only once.
+- **NO LAPS** (a button next to SELECT, like **NO LAPS 3 · 4.2 GB**): ticks the races with no lap on record and shows what they take on disk, so you can delete them together.
+- **EXPORT MISSING:** a race whose exported video is gone from the Videos folder shows **EXPORT MISSING** where the share chip would be. The card still opens.
 - **A card opened** shows the race big: **WATCH** (plays it on the middle screen, from the start), **HIGHLIGHTS**, **SHARE** (the race or its highlights), **TALK OVER IT** (see below), **REVIEW** (what to change next time, for that race) and **DELETE**. Under them the moments of the race in time order. When it is on YouTube, its link is there with **COPY LINK**. **BACK** or Esc goes back.
 - **DISK FULL:** only when the disk is nearly full, the row says **DISK FULL** and how much is left, with one gold **FREE** key: it deletes the oldest races that are already on YouTube, never a race you kept.
 - **YouTube, once:** if Paddock is not signed in to YouTube yet, a line with **SIGN IN** appears as soon as you share. Press it once and sign in to Google, then press SHARE again. Until then nothing is cut.
@@ -161,8 +163,8 @@ Paddock films every session you drive, start to finish, with the game and spotte
 the middle screen with the game sound, and Paddock records what you say from the same moment. The deck shows **TALKING 03:12**, your
 microphone's name and one big red **STOP**; the top screen shows the same. Talk as long as you like and press **STOP** (or let the race
 play to the end). Paddock then mixes it by itself in a few seconds: the game goes quieter while you talk. The race then says
-**With commentary: ready** with **SHARE WITH COMMENTARY** (on the deck: **SHARE COMMENTARY**). One press puts it on YouTube as a second video
-named "... (with commentary)"; the first video stays as it is.
+**With commentary: ready** with **SHARE WITH COMMENTARY** One press puts it on YouTube as a second video
+named "... (with commentary)"; the first video stays as it is. **TALK OVER IT** is the one name for all of this; the deck's keys once said COMMENT. and SHARE COMMENTARY for the same thing.
 - "No microphone found. Plug in the headset and press again." means Windows sees no microphone: plug it in and press TALK OVER IT again.
 - "The microphone is silent. Is it muted?" (amber) means it hears nothing for 5 seconds: check the mute button. The recording goes on.
 - If a session starts while you talk, Paddock stops at once and keeps what you said. **EXIT** on the deck does not stop a talk; STOP does.
@@ -231,13 +233,14 @@ After every drive, **REVIEW** (the door, the deck key, or REVIEW on HOME's card)
 - **On the right, under TIME LOST: up to three cards**, the corner where you lost the most time first. Each card: the corner (**Turn 5**), what happened as a label and a number (**BRAKE 14 M EARLY**, **MIN SPEED −4 MPH**), one thing to try (**TRY BRAKE AT 100 M**), the time it cost to the thousandth (**0.312**) and how often (**6 OF 8 LAPS**). Press a card to see that corner on the laps screen.
 - With fewer than 3 clean laps there is one card with the numbers and no advice: too few laps to be sure. It says so (**2 CLEAN LAPS**).
 - **After a race** the right side tells the race instead: **POSITION**, your place lap by lap from your grid slot (**START**); your average lap against the field's (**AVG 1:34.112 · FIELD 1:33.703 · +0.409**); **TIME LOST**, the three corners that cost you most, each with **WATCH** when that lap was recorded; and at most one card from a lap in clean air (**CLEAN AIR**, **MIN SPEED −3 MPH**, **LAP 12**).
+- **After a race, the gap line** ends with **LED FROM L10** (the lap you took the lead for good) or **LEADER** when you led every lap. **FASTEST** is the quickest lap anyone set, shown beside your best with how far you were from it; it is left out when your best is the fastest.
 - **At the bottom:** the plan for next time (**NEXT TIME · TURN 5 · BRAKE AT 100 M · 0.312**), which lap everything is compared with (**VS LAP 9 · 1:33.832**, or **VS BEST HERE** with the day, track temperature and fuel when this drive had too few clean laps), and the buttons, all about that same corner: **LAPS** (the laps screen, the whole lap), **SHOW TURN 5** in gold (the laps screen at that corner) and **WATCH** (your own video of that corner, 10 seconds; no WATCH button when that lap was not recorded). After a race the plan is the clean-air card's corner. Esc or the video's own **BACK** puts it away (if the video cannot be found it says **NO VIDEO**).
 - **No full lap yet:** it says **NO FULL LAP** (**CORNERS AFTER 1 LAP**); there is nothing to press.
 - While Paddock reads your laps (a minute or so after a long session) it says **READING LAPS** and fills in by itself. When Paddock is not running, the last review shows greyed out.
 
 **Sessions & laps.** Every session you have driven: date, car, track, how long, best lap. Filter by car or track. Tap a session to see the laps, then one lap against another: speed, throttle, brake, and where time went. Your best at each car and track is listed, with the same comparison against the field and real IMSA times.
 
-**Performance** (RIG's MORE). The last session's frame rate, the slowest places on the track, what else was using the PC, whether a change you made helped, and a short checklist of what is already right. Nothing on this page changes the graphics.
+**PC DETAIL** (RIG's MORE). The last session's frame rate, the slowest places on the track, what else was using the PC, whether a change you made helped, and a short checklist of what is already right. Nothing on this page changes the graphics.
 
 ### REVIEW: the laps
 
@@ -260,8 +263,9 @@ Three kinds of thing, each always looks the same: **words** you only read (a lab
 - **The seven programs** in two short columns: iRacing, Stream Deck, Spotter, Overlays, Flag lights, Wheel, ButtKicker. A green dot means running and says nothing more; a problem row is shaded with the word in red (**NOT RUNNING**, **WRONG PROFILE**). iRacing closed is a grey dot and never a problem; **NOT INSTALLED** in grey means that program is not on this PC.
 - **NIGHT CHECK:** **03:00 · OK** (the time in white, OK in green), **03:00 · 2 FIXED** (FIXED in amber) with what it fixed under it (**STREAM DECK · SPOTTER**), **03:00 · 1 FOUND** in red when it found something it could not fix, **03:00 · SKIPPED** when you were at the PC.
 - **QUIET PC** (only once it is set up): **ON** while you race, with Windows Update, search indexing, OneDrive and sim priority each with a green dot when quiet. It switches itself; there is nothing to press.
-- **LAST RACE**, two big numbers: **AVG FPS** and **LOW FPS** (the worst second), then one label: **SMOOTH** (a small green label) with **GPU 50%  CPU 37%**, or **FROZE 4 S** in red with where (**LAP 9 · START/FINISH**, and **LIKELY: COACH DAVE DELTA** when the black box caught the cause). Just after a race it says **READING**. **PC DETAIL** under it opens the full Performance page (every session's frame rate, what else was running, the checklist); CLOSE or Esc goes back.
+- **LAST RACE**, two big numbers: **AVG FPS** and **LOW FPS** (the worst second), then one label: **SMOOTH** (a small green label) with **GPU 50%  CPU 37%**, or **FROZE 4 S** in red with where (**LAP 9 · START/FINISH**, and **LIKELY: COACH DAVE DELTA** when the black box caught the cause). Just after a race it says **READING**. **PC DETAIL** under it opens the full PC DETAIL page (every session's frame rate, what else was running, the checklist); CLOSE or Esc goes back.
 - **AC** (right side): what it is doing in words (**COOL · FAN AUTO**, **OFF**, **SENDING**); **POWER** switch ON│OFF; **TARGET** **−** 72°F **+** with the room temperature; **AUTO-COOL** switch ON│OFF; **PRESET** buttons **MAX COOL**, **COMFORT**, **QUIET**. Mode and fan are changed on the deck's AC screen. **NOT CONNECTED** until the AC is set up.
+- **VOICE**: **OPENAI** or **GEMINI** when TALK has its key, **KEY NEEDED** when it has none (**PASTE KEY** puts it there, see TALK below), **OFF** when voice is switched off. Words only.
 - **START-UP SOUND** switch ON│OFF (the five tones when the screen starts; never at night anyway). **MIC**: the microphone TALK OVER IT records, **DEFAULT** after it when it is Windows' own choice; **NEXT MIC** goes through the mics that are plugged in, then back to Windows' own choice.
 - **DISK** (moved here from RACES): **236 GB FREE · 6 GB TRASH** and **EMPTY TRASH**. Emptying cannot be undone, so it asks once: **EMPTY 6 GB** (red) or **CANCEL**. Grey while you are in a session.
 - **YOUTUBE** (moved here from RACES): a switch **PRIVATE│PUBLIC** for new uploads, and **TITLES**: the ways a shared race can be named; press one (**IN USE** marks the current one), **BACK** returns.
@@ -336,9 +340,9 @@ The phone has the same keys as the deck, with the same words, nothing more: **HO
 
 ## TALK: say what you want to drive
 
-Press TALK, say it ("practice at Road America in the GR86", "show the rig page", "get out"), and stop talking: it ends by itself, or press TALK again. The top screen shows what it heard and what it will do (DRIVE · PRACTICE · GR86 · ROAD AMERICA) and does it three seconds later; press TALK inside those three seconds to cancel. Page changes and volume happen at once. The PC says it back, except while you are in the car. If it shows DIDN'T CATCH THAT, say it again. VOICE · KEY NEEDED means the voice service is not set up yet; the RIG page's VOICE row says the same.
+Press TALK, say it ("practice at Road America in the GR86", "show the rig page", "get out"), then press TALK again. It also stops by itself after 10 seconds. The top screen shows what it heard and what it will do (DRIVE · PRACTICE · GR86 · ROAD AMERICA) and does it three seconds later; press TALK inside those three seconds to cancel. Page changes and volume happen at once. The PC says it back, except while you are in the car. If it shows DIDN'T CATCH THAT, say it again. **NOT NOW · SESSION ON** means you are in a session: drive, restart and again wait until you are out (getting out and the pages still work). **VOICE · KEY WRONG** means the key was refused: copy the right one and press PASTE KEY. **VOICE · NO CREDIT** means the key's account has run out of credit: top it up with OpenAI or Google. VOICE · KEY NEEDED means the voice service is not set up yet; the RIG page's VOICE row says the same.
 
-To set it up: copy your OpenAI or Gemini key (select it and press Ctrl+C), then press PASTE KEY on the RIG page's VOICE row. The row then says OPENAI or GEMINI and the button goes. NO KEY ON CLIPBOARD means what you copied was not a key: copy the key again and press PASTE KEY.
+To set it up: copy your OpenAI or Gemini key (select it and press Ctrl+C), then press PASTE KEY (a button on the RIG page's VOICE row). The row then says OPENAI or GEMINI and the button goes. NO KEY ON CLIPBOARD means what you copied was not a key: copy the key again and press PASTE KEY.
 
 ## What happens by itself
 
