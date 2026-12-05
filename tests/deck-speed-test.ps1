@@ -66,6 +66,8 @@ if ($Live) {
 # ---------------- harness run ----------------
 if ((& (Join-Path $root 'irdeck-cli.exe') state) -match 'onTrack=True') { 'You are in the car - run this out of the car.'; exit 1 }
 $plugins = [ordered]@{ 'old 1.4.0.0' = (Join-Path $root 'tests\deck-speed-baseline\plugin-1.4.0.0.html'); 'new' = (Join-Path $root 'deck-intro\plugin.html') }
+# W43-A1: the 1.4.0.0 baseline is a local file (gitignored): without it (a fresh checkout, a worktree) only the new add-on is measured, and every check is on the new one
+if (-not (Test-Path $plugins['old 1.4.0.0'])) { 'SKIP  the old 1.4.0.0 comparison column: tests\deck-speed-baseline\plugin-1.4.0.0.html is not in this checkout (gitignored)'; $plugins.Remove('old 1.4.0.0') }
 $fx = @{ '/guest' = (J '/guest'); '/overlays' = (J '/overlays'); '/showcase' = @{ seq = 0; play = $false; driving = $false } }
 $fx['/guest'].wheel = 'light'; $fx['/guest'].session = $false; $fx['/guest'].active = $false
 . (Join-Path $root 'tests\deck-fixtures.ps1')
@@ -90,7 +92,7 @@ function Run-Scenarios($name, $pluginPath, [switch]$Visible) {
       $idle = Invoke-DeckJs $page "(async () => { __sd.pngCalls = 0; __sd.pngMs = 0; const t0 = performance.now(); const i0 = __sd.imgLog.length; await __sd.sleep(8000); return { png: __sd.pngCalls, pngMs: Math.round(__sd.pngMs), pictures: __sd.imgLog.length - i0, guest: __sd.fetchTimes('/guest', t0), overlays: __sd.fetchTimes('/overlays', t0), mydrive: __sd.fetchTimes('/mydrive', t0) }; })()"
       $r["$which-idle"] = $idle
       if ($which -eq 'friends') {
-        # press FULL (wheel): how fast the press shows, when the white flash ends, when the choice shows gold
+        # press FULL (wheel): how fast the press shows, when the white flash ends, when the choice shows (chosen = filled ink)
         $null = Invoke-DeckJs $page "(() => { const g = __sd.fx['/guest']; g.wheel = 'light'; __sd.onApi = p => { if (p.includes('c=wheel')) __sd.later(150, () => { g.wheel = 'full'; }); }; return 1; })()"
         $tl = Invoke-DeckJs $page "(async () => { const t0 = performance.now(); __sd.pressTile(7, 2); await __sd.sleep(5000); return await __sd.timeline(__sd.tileCtx(7, 2), t0); })()"
         $r['friends-press'] = @($tl)
@@ -109,9 +111,9 @@ function Run-Scenarios($name, $pluginPath, [switch]$Visible) {
 
 function Gaps($times) { $t = @($times); if ($t.Count -lt 2) { return 0 }; $m = 0; for ($i = 1; $i -lt $t.Count; $i++) { $m = [math]::Max($m, $t[$i] - $t[$i - 1]) }; [math]::Round($m) }
 function Flash($tl) {
-  $t = @($tl); $w = @($t | Where-Object { $_.look -eq 'white' })[0]; $g = @($t | Where-Object { $_.look -eq 'gold' })[0]
+  $t = @($tl); $w = @($t | Where-Object { $_.look -eq 'white' })[0]; $g = @($t | Where-Object { $_.look -eq 'ink' })[0]
   $e = if ($w) { @($t | Where-Object { $_.ms -gt $w.ms -and $_.look -ne 'white' })[0] } else { $null }
-  @{ first = $(if ($t.Count) { $t[0].ms } else { -1 }); white = $(if ($w) { $w.ms } else { -1 }); end = $(if ($e) { $e.ms } else { -1 }); gold = $(if ($g) { $g.ms } else { -1 }) }
+  @{ first = $(if ($t.Count) { $t[0].ms } else { -1 }); white = $(if ($w) { $w.ms } else { -1 }); end = $(if ($e) { $e.ms } else { -1 }); chosen = $(if ($g) { $g.ms } else { -1 }) }
 }
 function Ms($v) { if ($v -lt 0) { 'never' } else { $v } }
 
@@ -122,6 +124,7 @@ foreach ($k in $plugins.Keys) { "  running the $k add-on ..."; $res[$k] = Run-Sc
 '                                          old 1.4.0.0       new'
 function Row($label, $o, $n) { '  {0,-38} {1,12}  {2,12}' -f $label, $o, $n }
 $o = $res['old 1.4.0.0']; $n = $res['new']
+if (-not $o) { $o = $n }   # W43-A1: no baseline file here: the old column repeats the new numbers (only the checks below, all on the new add-on, count)
 Row 'page is in the background' $o.visibility $n.visibility
 foreach ($w in 'friends', 'overlays') {
   Row "$w : press -> profile switch asked (ms)" ([math]::Round($o["$w-open"].switchSentMs)) ([math]::Round($n["$w-open"].switchSentMs))
@@ -136,14 +139,14 @@ $fo = Flash $o['friends-press']; $fn = Flash $n['friends-press']
 Row 'friends : press first changes the key (ms)' (Ms $fo.first) (Ms $fn.first)
 Row 'friends : white press flash shows (ms)' (Ms $fo.white) (Ms $fn.white)
 Row 'friends : flash ends (ms)' (Ms $fo.end) (Ms $fn.end)
-Row 'friends : chosen wheel turns gold (ms)' (Ms $fo.gold) (Ms $fn.gold)
+Row 'friends : chosen wheel turns ink (ms)' (Ms $fo.chosen) (Ms $fn.chosen)
 Row 'my drive : press -> all 32 pictures (ms)' '-' ([math]::Round($n['mydrive-open'].allPicturesMs))
 ''
 Check 'new: FRIENDS shows all 32 keys within 40 ms of the deck being ready' ($n['friends-open'].allPicturesMs - $n['friends-open'].firstAppearMs -lt 40 -and $n['friends-open'].allPicturesMs -gt 0)
 Check 'new: OVERLAYS shows all 32 keys within 40 ms of the deck being ready' ($n['overlays-open'].allPicturesMs - $n['overlays-open'].firstAppearMs -lt 40 -and $n['overlays-open'].allPicturesMs -gt 0)
 Check 'new: MY DRIVE shows all 32 keys within 40 ms of the deck being ready' ($n['mydrive-open'].allPicturesMs - $n['mydrive-open'].firstAppearMs -lt 40 -and $n['mydrive-open'].allPicturesMs -gt 0)
 Check 'new: the press flash ends within 450 ms in a background page (old: needs a throttled timer)' ($fn.end -gt 0 -and $fn.end -lt 450)
-Check 'new: the chosen wheel shows gold within 450 ms (old waits for the next slow look)' ($fn.gold -gt 0 -and $fn.gold -lt 450)
+Check 'new: the chosen wheel shows (ink, the chosen look since D5; it was gold) within 450 ms (old waits for the next slow look)' ($fn.chosen -gt 0 -and $fn.chosen -lt 450)
 Check 'new: an open screen looks again about every 0.7 s, never slower than 1.2 s' (@($n['friends-idle'].guest).Count -ge 9 -and (Gaps $n['friends-idle'].guest) -lt 1200)
 Check 'new: an unchanged screen makes almost no PNG pictures (cached)' ($n['friends-idle'].png -le 6 -and $n['overlays-idle'].png -le 6)
 Check 'new: no key picture is re-sent while nothing changes' ($n['overlays-idle'].pictures -le 4)
@@ -171,11 +174,11 @@ if ($Long) {
       $null = Invoke-DeckJs $pg "(async () => { await __sd.measureOpen('friends'); await __sd.sleep(800); const g = __sd.fx['/guest']; g.wheel = 'light'; __sd.onApi = p => { if (p.includes('c=wheel')) __sd.later(150, () => { g.wheel = 'full'; }); }; return 1; })()"
       $tl = Invoke-DeckJs $pg "(async () => { const t0 = performance.now(); __sd.pressTile(7, 2); await __sd.sleep(70000); return await __sd.timeline(__sd.tileCtx(7, 2), t0); })()"
       $f = Flash $tl
-      "  {0,-12} white flash {1} ms, flash ends {2} ms, chosen turns gold {3} ms" -f $k, $f.white, $f.end, $f.gold
+      "  {0,-12} white flash {1} ms, flash ends {2} ms, chosen turns gold {3} ms" -f $k, $f.white, $f.end, $f.chosen
       $res["long-$k"] = $f
     }
     $fl = $res['long-new']
-    Check 'new: after 5+ minutes in the background the press still shows within 450 ms' ($fl.gold -gt 0 -and $fl.gold -lt 450)
+    Check 'new: after 5+ minutes in the background the press still shows within 450 ms' ($fl.chosen -gt 0 -and $fl.chosen -lt 450)
   }
   finally { Stop-DeckBrowser $bL }
 }

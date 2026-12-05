@@ -85,11 +85,17 @@ function FindTrack($track) {
   }
   return $null
 }
-$expect = @{ 'Tsukuba Circuit 2k Full' = 'Tsukuba Circuit'; 'Nordschleife Industriefahrten' = 'Nordschleife' }
+# W43-A1: the session's name and iRacing's list disagree for these too (dash\src\officialcore.cs lines 342-343); START still finds the one row by the cut-words step below, so the shown name only has to contain the part that matched
+$expect = @{ 'Tsukuba Circuit 2k Full' = 'Tsukuba Circuit'; 'Nordschleife Industriefahrten' = 'Nordschleife'; 'Snetterton Racing Circuit' = 'Snetterton'; 'WeatherTech Raceway Laguna Seca' = 'WeatherTech Raceway' }
 $cache = Join-Path $root 'dash\career-cache.tsv'
-$combos = [IO.File]::ReadAllLines($cache, [Text.Encoding]::UTF8) | ForEach-Object { $p = $_ -split "`t"; if ($p.Count -ge 17) { [pscustomobject]@{ Track = $p[7]; Layout = $p[16]; Fuel = $p[15] } } } | Sort-Object Track, Layout -Unique
-Check "tracks and layouts in his history: $(@($combos).Count)" (@($combos).Count -ge 10)
-Check 'layout column holds names, never the fuel-laps number (columns 15 / 16 of the cache)' (@($combos | Where-Object { $_.Layout -match '^\d+$' }).Count -eq 0)
+$haveCache = Test-Path $cache   # W43-A1: dash\career-cache.tsv is Peter's own history (gitignored *.tsv): not in a fresh checkout or a worktree
+$combos = @()
+if ($haveCache) { $combos = [IO.File]::ReadAllLines($cache, [Text.Encoding]::UTF8) | ForEach-Object { $p = $_ -split "`t"; if ($p.Count -ge 17) { [pscustomobject]@{ Track = $p[7]; Layout = $p[16]; Fuel = $p[15] } } } | Sort-Object Track, Layout -Unique }
+if (-not $haveCache) { '  SKIP  tracks and layouts in his history: dash\career-cache.tsv is not in this checkout (his own data, gitignored); the fixed cases of the other sections still run' }
+else {
+  Check "tracks and layouts in his history: $(@($combos).Count)" (@($combos).Count -ge 10)
+  Check 'layout column holds names, never the fuel-laps number (columns 15 / 16 of the cache)' (@($combos | Where-Object { $_.Layout -match '^\d+$' }).Count -eq 0)
+}
 foreach ($c in $combos) {
   $r = FindTrack $c.Track
   $shown = if ($r) { $r[0] -replace ' button$', '' } else { '' }
@@ -97,23 +103,23 @@ foreach ($c in $combos) {
   Check "$($c.Track)$(if ($c.Layout) { ' / ' + $c.Layout }) -> '$shown'" ($r -and ([PickTrack]::TrackKey($shown) -like ('*' + [PickTrack]::TrackKey($want) + '*'))) 'not found in iRacing''s track names'
 }
 
-'4. LAST DRIVE ids: home.js (JavaScript) and irdash / irdeck (C#) must agree'
-$js = [IO.File]::ReadAllText((Join-Path $root 'dash\www\app\pages\home.js'))   # D2: HOME is the shell's page (v2\home.js is deleted)
-$fn = [regex]::Match($js, '(?s)fnv\(kind, text\) \{.*?\r?\n  \},').Value
+'4. LAST DRIVE ids: irdash / irdeck (C#) against an independent FNV-1a'
+# W43-A1: RETIRED the JavaScript half (home.js fnv, run in JScript and compared with MdId). HOME no longer makes ids: since H2 it sends mddrive and draws
+# state.mydrive.pick, and the deck's add-on makes none either (plugin.html hash() has no caller), so the ids are made in one place only, MdId in
+# src\mydrive.cs. The check that stays: MdId is FNV-1a over the lower-cased text (kind letter + 8 hex), written here again by hand.
+$js = [IO.File]::ReadAllText((Join-Path $root 'dash\www\app\pages\home.js'))
+Check 'home.js makes no ids of its own any more (no fnv, no mdpick: the ids come from irdash)' ($js -notmatch 'fnv\(kind, text\)' -and $js -notmatch "'mdpick'")
 $idc = [regex]::Match([IO.File]::ReadAllText((Join-Path $root 'src\mydrive.cs')), '(?s)static string MdId\(char kind, string text\).*?\r?\n        \}').Value
-Check 'fnv (home.js) and MdId (src\mydrive.cs) found' ($fn.Length -gt 0 -and $idc.Length -gt 0)
+Check 'MdId (src\mydrive.cs) found' ($idc.Length -gt 0)
 Add-Type -Language CSharp -TypeDefinition ("using System; using System.Globalization; public static class IdC { public " + ($idc -replace 'static string', 'static string') + " }")
-$wsh = Join-Path $env:TEMP 'pickname-fnv.js'
-$body = ($fn -replace '^fnv\(kind, text\) \{', 'function fnv(kind, text) {' -replace '\},\s*$', '}' -replace '\bconst\b|\blet\b', 'var' -replace 'Math\.imul', 'imul')
-$polyfill = 'function imul(a,b){var ah=(a>>>16)&0xffff,al=a&0xffff,bh=(b>>>16)&0xffff,bl=b&0xffff;return((al*bl)+(((ah*bl+al*bh)<<16)>>>0)|0);}'
+function RefId([string]$kind, [string]$text) {
+  [uint64]$h = 2166136261
+  foreach ($c in $text.ToLowerInvariant().ToCharArray()) { $h = $h -bxor [uint64][int]$c; $h = ($h * 16777619) % 4294967296 }
+  return $kind + ([uint32]$h).ToString('x8')
+}
 $cases = @($combos | ForEach-Object { 'x|' + $_.Track }) + @('Porsche 718 Cayman GT4|Road America', 'Chevrolet Corvette Z06 GT3.R|Road Atlanta', ('Car|N' + [char]0xFC + 'rburgring Nordschleife'), 'Car|Track "quoted" O''Reilly')
-$lines = ($cases | ForEach-Object { 'WScript.Echo(fnv("r", ' + (ConvertTo-Json $_ -Compress) + '));' }) -join "`r`n"
-[IO.File]::WriteAllText($wsh, $polyfill + "`r`n" + $body + "`r`n" + $lines, [Text.Encoding]::Unicode)
-$out = @(& cscript //nologo $wsh)
-Check 'JScript ran the real fnv' ($out.Count -eq $cases.Count) "got $($out.Count) of $($cases.Count)"
-for ($i = 0; $i -lt [Math]::Min($out.Count, $cases.Count); $i++) { $cs = [IdC]::MdId([char]'r', $cases[$i]); if ($out[$i].Trim() -ne $cs) { Check "id for '$($cases[$i])' agrees" $false "js=$($out[$i]) c#=$cs" } }
-Check "all $($cases.Count) ids agree (js = c#)" (@(0..([Math]::Min($out.Count, $cases.Count) - 1) | Where-Object { $out[$_].Trim() -ne [IdC]::MdId([char]'r', $cases[$_]) }).Count -eq 0)
-Remove-Item $wsh -ErrorAction SilentlyContinue
+Check "all $($cases.Count) ids agree (MdId = the hand-written FNV-1a)" (@(0..($cases.Count - 1) | Where-Object { [IdC]::MdId([char]'r', $cases[$_]) -ne (RefId 'r' $cases[$_]) }).Count -eq 0)
+Check 'one known id: FNV-1a of "a" is e40c292c' ([IdC]::MdId([char]'r', 'a') -eq 're40c292c')
 
 '5. layouts: the session info''s name against iRacing''s Test Drive menu (2026-11-01: Sonoma "Sports Car Course" vs "Sportscar")'
 $lk = [regex]::Match($src, '(?s)internal static string LayoutKey\(string s\).*?\r?\n        \}').Value
@@ -132,7 +138,8 @@ Check 'Road America: "Full Course" is "Full Course"' ((L @('Full Course', 'Full 
 Check '"Grand Prix Circuit" is "Grand Prix"' ((L @('Grand Prix', 'National') 'Grand Prix Circuit') -eq 'Grand Prix')
 Check 'a layout iRacing does not offer = nothing picked' ($null -eq (L $sonoma 'Nordschleife'))
 Check 'no layout asked = nothing picked here (tdsetup takes the first one)' ($null -eq (L $sonoma ''))
-Check 'START retries the card read before giving up (2026-11-01 13:28 "cards not found")' ($src -match 'for \(int i = 0; i < 8 && cards == null; i\+\+\)')
+$uw = [IO.File]::ReadAllText((Join-Path $root 'src\uiwait.cs'))
+Check 'START retries the card read before giving up (2026-11-01 13:28 "cards not found"; W43-A1: since D5 it is UiWait, a look every 300 ms for up to 6 s, logged)' ($src -match 'cards = UiWait\.Until<Cards>\(delegate \{ els = UiAll\(root\);[^\r\n]*UiWait\.MaxMs, UiWait\.StepMs' -and $src -match 'Test Drive cards not found - stopped' -and $uw -match 'MaxMs = 6000' -and $uw -match 'StepMs = 300')
 Check 'the first card read after the dialog opens retries too (2026-11-13 16:48 "dialog open, 416 elements, cards not found")' ($src -match 'for \(int i = 0; i < 8 && \(cards == null \|\| cards\.CarName == null \|\| cards\.TrackName == null\); i\+\+\) \{ Thread\.Sleep\(300\); els = UiAll\(root\); if \(Find\(els, isLast\) == null\) break; cards = ReadCards\(els\); \}')
 Check 'the layout list accepts MenuItem rows too (2026-11-14 live: iRacing offers Full Course / Club / Short as MenuItems)' ($src -match 'ControlType[.]Hyperlink [|][|] u[.]Type == ControlType[.]MenuItem')
 Check 'every layout menu iRacing shows is saved for the deck (mydrive\track-layouts.tsv)' ($src -match 'TdRememberLayouts\(words\[1\], offered\)' -and $src -match 'TdRememberLayouts\(track, names\)')

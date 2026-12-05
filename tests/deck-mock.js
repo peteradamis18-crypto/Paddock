@@ -74,7 +74,7 @@
       return new Promise(res => later(M.cfg.getMs, () => res(new Response(JSON.stringify(sum), { headers: { 'Content-Type': 'application/json' } }))));
     }
     if (M.cfg.fakeFetch) {
-      // an /api/ path the test gave data for is a read (the RACES list: /api/rec/races); any other /api/ path is a command
+      // an /api/ path the test gave data for is a read (the RACES list: /api/library); any other /api/ path is a command
       if (path.startsWith('/api/') && M.fx[path.split('?')[0]] === undefined) return new Promise(res => later(M.cfg.apiMs, () => { if (M.onApi) M.onApi(path); res(new Response(M.apiReply ? (M.apiReply(path, opt) || 'ok') : 'ok', { status: M.apiStatus ? (M.apiStatus(path) || 200) : 200 })); }));
       const fx = M.fx[path.split('?')[0]];
       // W16-A: the real gate (rigstate.cs ChangesState) refuses a GET of /api/voice without the add-on's X-Paddock header (403)
@@ -124,12 +124,12 @@
     return { switchSentMs: M.switchSent ? M.switchSent - t0 : -1, firstAppearMs: M.firstAppearAt ? M.firstAppearAt - t0 : -1, firstPictureMs: first ? first - t0 : -1, allPicturesMs: all ? all - t0 : -1, t0 };
   };
 
-  // what a picture mostly looks like at its corner: white = the press flash, gold = chosen, dark = normal
+  // what a picture mostly looks like at its corner: white = the press flash, ink = chosen (keyart.js sel: filled ink since D5; it was gold before; W43-A1), gold = a gold key, dark = normal
   M.classify = function (url) {
     return new Promise(res => {
       const im = new Image();
       im.onload = () => { const c = document.createElement('canvas'); c.width = c.height = 96; const g = c.getContext('2d'); g.drawImage(im, 0, 0); const d = g.getImageData(8, 8, 1, 1).data; const [r, gr, b] = d;
-        res(r > 240 && gr > 240 && b > 240 ? 'white' : r > 180 && gr > 140 && gr < 215 && b < 100 && r - b > 100 ? 'gold' : r < 50 && gr < 50 && b < 50 ? 'dark' : r + ',' + gr + ',' + b); };
+        res(r > 240 && gr > 240 && b > 240 ? 'white' : r > 235 && gr > 232 && b > 220 && b <= 240 ? 'ink' : r > 180 && gr > 140 && gr < 215 && b < 100 && r - b > 100 ? 'gold' : r < 50 && gr < 50 && b < 50 ? 'dark' : r + ',' + gr + ',' + b); };
       im.onerror = () => res('?');
       im.src = url;
     });

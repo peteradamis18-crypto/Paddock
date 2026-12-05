@@ -184,7 +184,7 @@ try {
   $null = Invoke-DeckJs $page "(async () => { Rig.fixAt = 0; Rig.openedAt = 0; Rig.driving = true; Rig.keyIcon(true); return 1; })()"
   ClearApis; $null = Invoke-DeckJs $page "(async () => { __sd.pressOpener('rig'); await __sd.sleep(400); return 1; })()"
   $a = @(Apis)
-  Check 'while he drives: no fix is asked for (the Doctor refuses in a session); the top screen says why' (@($a | Where-Object { $_ -match 'doctor/run' }).Count -eq 0 -and @($a | Where-Object { $_ -match '^/api/keymsg\?key=rig&text=Fix: not while driving&kind=no$' }).Count -eq 1) ($a -join ' ')
+  Check 'while he drives: no fix is asked for (the Doctor refuses in a session); the top screen says why (plugin.html Rig.open: the word is NOT WHILE DRIVING since the labels went to capitals)' (@($a | Where-Object { $_ -match 'doctor/run' }).Count -eq 0 -and @($a | Where-Object { $_ -match '^/api/keymsg\?key=rig&text=NOT WHILE DRIVING&kind=no$' }).Count -eq 1) ($a -join ' ')
   $null = Invoke-DeckJs $page "(async () => { Rig.driving = false; Rig.fixAt = performance.now() - 31000; Rig.fixFrom = '2026-12-03T21:00:00'; Rig.keyIcon(false); return 1; })()"
   Check 'FIXING... never stays: 30 s at most' ((Invoke-DeckJs $page 'Rig.keyShown') -notmatch 'FIXING')
 

@@ -96,7 +96,7 @@ Section '3. the top screen line, not a race-screen popup'
 $ui = Get-Content (Join-Path $root 'dash\www\app\shell.js') -Raw   # D2: the shell's one banner (v2\ui.js and style.css are deleted)
 $css = Get-Content (Join-Path $root 'dash\www\app\shell.css') -Raw
 $guestCss = Get-Content (Join-Path $root 'dash\www\v2\guest.css') -Raw
-Check 'the dashboard says it is waiting for the car to stop' ($ui -match 'Reset car .{1,4} waiting for the car to stop')
+Check 'the dashboard says it is waiting for the car to stop (W43-A1: a label, shell.js TOW_TEXT: RESET CAR, a dot, WAIT, since the no-sentences rule of 2026-11-14)' ($ui -match "TOW_TEXT = 'RESET CAR .{1,3} WAIT'" -and $ui -match 'kind = .tow.; text = TOW_TEXT')
 Check 'that line is one bar above the Friends view' ($css -match '\.shell-banner \{[^}]*z-index:\s*990' -and $css -match '#guestHost \{[^}]*z-index:\s*930')
 Check 'the race-screen delta bar does not say it' ((Get-Content (Join-Path $root 'dash\src\deltabar.cs') -Raw) -notmatch 'waiting for the car to stop')
 Check 'the deck add-on was not changed for this' ((Get-Content (Join-Path $root 'deck-intro\plugin.html') -Raw) -notmatch 'waiting for the car to stop')
@@ -115,7 +115,7 @@ if ($httpErr) {
   Note $httpErr
 } else {
   Check 'the top screen is not showing the line when nothing is waiting' ($idle.on -eq $false)
-  Check 'the running dashboard page has the calm line' ($page -match 'waiting for the car to stop')
+  Check 'the running dashboard page has the calm line (RESET CAR and WAIT, W43-A1)' ($page -match "TOW_TEXT = 'RESET CAR .{1,3} WAIT'")
 }
 
 Section '4. live stationary tow'
