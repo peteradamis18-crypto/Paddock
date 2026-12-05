@@ -108,7 +108,7 @@ Check 'every key sits inside the 8 x 4 grid, one key per cell' (@($deck | Where-
 
 # MAIN is PLAN 4.6's map (W3-4, deck\layout.json; decided by the lead 2026-11-14 under Peter's "build everything"): same cell, same word
 $approved = [ordered]@{
-  '0,0' = 'HOME'; '1,0' = 'DRIVE'; '2,0' = 'AI RACE'; '3,0' = 'OFFICIAL'; '4,0' = 'FRIENDS'; '5,0' = 'KIDS'; '6,0' = 'AC'; '7,0' = 'TALK'
+  '0,0' = 'HOME'; '1,0' = 'DRIVE'; '2,0' = 'AI RACE'; '3,0' = 'OFFICIAL'; '4,0' = 'FRIENDS'; '5,0' = 'KIDS'; '6,0' = 'AC'; '7,0' = 'live:talk'
   '0,1' = 'GET OUT'; '1,1' = 'RESET CAR'; '2,1' = 'RESTART'; '3,1' = 'RACE'; '4,1' = 'PAUSE'; '5,1' = 'SAVE SPOT'; '6,1' = 'BACK TO SPOT'; '7,1' = 'QUIT'
   '0,2' = 'FUEL TO FINISH'; '1,2' = 'TIRES'; '2,2' = 'FAST REPAIR'; '3,2' = 'SKIP'; '4,2' = 'BEST LAP CAR'; '5,2' = 'REPLAY'; '6,2' = 'CLEAR PIT'; '7,2' = 'THANKS'
   '0,3' = 'VOL -'; '1,3' = 'VOL +'; '2,3' = 'SPOTTER'; '3,3' = 'SOUND'; '4,3' = 'OVERLAYS'; '5,3' = 'RACES'; '6,3' = 'REVIEW'; '7,3' = 'RIG' }
@@ -125,7 +125,7 @@ foreach ($k in $main) { if (-not $approved.Contains("$($k.col),$($k.row)")) { $b
 Check 'MAIN is PLAN 4.6''s map, cell by cell (D1: SKIP at 3,2 under RACE, CLEAR PIT at 6,2; D7: THANKS at 7,2; W13-V2: TALK at 7,0 where MORE was)' ($bad.Count -eq 0) ($bad -join '; ')
 $talkSrc = [IO.File]::ReadAllText((Join-Path $root 'src\irdeck.cs'))
 $talkK = $main | Where-Object { $_.col -eq 7 -and $_.row -eq 0 } | Select-Object -First 1
-Check 'W13-V2: TALK is MAIN 7,0 and runs talk toggle (keys.map talk=talk toggle)' ($talkK -and $talkK.label -eq 'TALK' -and $talkK.what -eq 'talk=talk toggle')
+Check 'W15-B: TALK is MAIN 7,0, a live add-on key (what talk; the talk command stays in irdeck for the CLI)' ($talkK -and $talkK.kind -eq 'live' -and $talkK.what -eq 'talk')
 Check 'W13-V2: the talk command asks irdash /api/do?c=talk, has a --dry form, rc 0 on 200, and passes irdash''s refusal word on a 4xx (rc 3 through Refuse)' ($talkSrc.Contains('static int CmdTalk') -and $talkSrc.Contains('case "talk": return CmdTalk') -and $talkSrc.Contains('/api/do?c=talk&a=') -and $talkSrc.Contains('talk " + what + " (dry): irdash answers') -and $talkSrc -match 'return Refuse\("talk " \+ what')
 $thanks = $main | Where-Object { $_.col -eq 7 -and $_.row -eq 2 } | Select-Object -First 1
 Check 'D7: THANKS is MAIN 7,2 and runs say-thanks (the MORE page is gone)' ($thanks -and $thanks.label -eq 'THANKS' -and $thanks.what -eq 'say-thanks=chat say Thanks!')

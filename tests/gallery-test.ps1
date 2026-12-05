@@ -476,6 +476,9 @@ try {
   $sw = [Diagnostics.Stopwatch]::StartNew()
   $t = WaitFor { -not (J '/gallery').shown } 5 50
   Check "the gallery is hidden $([math]::Round($sw.Elapsed.TotalSeconds, 2)) s after the sim program starts (limit 2 s) - why: $((J '/gallery').why)" ($t -ge 0 -and $t -le 2.0 -and (J '/gallery').why -eq 'sim')
+  # lead 2026-12-04 (W14-E run): StopShow runs on the UI thread and /gallery can answer shown=false a few ms before the last window is
+  # disposed; the rule is "gone within 2 s", so give the handles up to one second after the hide before judging
+  $null = WaitFor { (@($hnow | Where-Object { [GalT]::IsWindow([IntPtr][int64]$_) }).Count -eq 0) -and (@([GalT]::Order() | Where-Object { $_ -like '*|irdash gallery|*' }).Count -eq 0) } 1 50
   $gone = @($hnow | Where-Object { [GalT]::IsWindow([IntPtr][int64]$_) }).Count
   $stillThere = @([GalT]::Order() | Where-Object { $_ -like '*|irdash gallery|*' }).Count
   Check 'its windows are gone, not just hidden (nothing left to cost the screen anything)' ($gone -eq 0 -and $stillThere -eq 0)
