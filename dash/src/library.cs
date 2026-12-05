@@ -66,6 +66,7 @@ namespace IRDash
         static string Key(List<RecSess> all)
         {
             StringBuilder k = new StringBuilder(Library.Version.ToString(Inv));
+            k.Append('#').Append(ScanCount.ToString(Inv));      // W37-A: each slice of the start scan makes the next full list fresh
             foreach (RecSess s in all) k.Append('|').Append(s.Id).Append(s.Saved ? 'S' : 's').Append(s.PeterKept ? 'P' : 'p').Append(s.Saving ? 'B' : 'b').Append(s.Bytes).Append('/').Append(s.LapRows.Count).Append(s.File);
             return k.ToString();
         }
@@ -95,6 +96,28 @@ namespace IRDash
             return new List<RaceInfo>(all);
         }
         internal static void Forget() { lock (cacheGate) cache = null; }
+
+        // W37-A: the start scan (Library.StartScan). From irdash's start until the scan has reached a session, the full list gives that
+        // session only what is already known (a name in memory or in its sidecar, a lead lap already read, the sidecar's laps), so the
+        // first /api/library answers at once (4.1 s at 23:34 on 12-04) and fills in as the scan goes. Not pending = every session is
+        // read in full as before (the tests, and irdash once the scan is over).
+        static volatile bool scanPending;
+        static readonly HashSet<string> scanned = new HashSet<string>();
+        internal static bool ScanDone { get { return !scanPending; } }
+        internal static int ScanCount { get { lock (scanned) return scanned.Count; } }
+        internal static void ScanPending(bool on)
+        {
+            lock (scanned) { scanPending = on; scanned.Clear(); }
+            Forget();
+        }
+        static bool Deep(string id) { if (!scanPending) return true; lock (scanned) return !scanPending || scanned.Contains(id); }
+        // one slice: this session's files are read now (the .ibt name, the field log's lead lap, the telemetry laps) and remembered
+        internal static void ScanOne(RecSess s)
+        {
+            lock (scanned) scanned.Add(s.Id);
+            if (s.File.Length == 0 || !System.IO.File.Exists(s.File)) return;
+            From(s, false);
+        }
 
         public static RaceInfo Get(string id)
         {
@@ -186,9 +209,10 @@ namespace IRDash
             RaceInfo r = new RaceInfo();
             r.Id = s.Id; r.Track = s.Track; r.Config = s.Config; r.Car = s.Car; r.Type = s.Type; r.IsRace = IsRaceType(s.Type);
             r.StartMs = s.StartMs; r.Sec = s.Duration; r.Kept = s.PeterKept && s.Saved; r.Saved = s.Saved; r.Recovered = s.Recovered; r.Busy = s.Saving; r.Created = s.Created;
+            bool deep = !light && Deep(s.Id);       // W37-A: false = only what is known now, no file is read (the start scan has not reached it)
             if (r.Car.Length == 0 || r.Track.Length == 0)
             {
-                string[] n = IbtName(s, light);
+                string[] n = IbtName(s, !deep);
                 if (n != null)
                 {
                     if (r.Car.Length == 0) r.Car = n[0];
@@ -201,13 +225,13 @@ namespace IRDash
             if (r.Bytes <= 0) { try { r.Bytes = new FileInfo(s.File).Length; } catch { } }
             try { r.ExportPath = Recorder.LibExportPath(s); } catch { }
             int laps, counted, bestN; double best, fastest;
-            Recorder.RaceLaps(s, !light, out laps, out counted, out best, out bestN, out fastest);
+            Recorder.RaceLaps(s, deep, out laps, out counted, out best, out bestN, out fastest);
             r.Laps = laps; r.Counted = counted; r.Best = best; r.BestLap = bestN; r.Fastest = fastest;
             r.Start = s.StartPos; r.Finish = s.FinishPos; r.Field = s.FieldSize;
             if (s.IncKnown) { double inc = 0; foreach (double[] x in s.Incidents) if (x.Length >= 2 && !double.IsNaN(x[1])) inc += x[1]; r.Inc = (int)Math.Round(inc); }
             if (!light)
             {
-                r.Markers = Markers(s, best, bestN, r.IsRace ? LeadLap(r) : 0);
+                r.Markers = Markers(s, best, bestN, r.IsRace ? LeadLap(r, deep) : 0);
                 // H1: the vault's reading of the race's telemetry file fills a place the session info never gave, and adds the iRating change
                 if (r.IsRace)
                 {
@@ -300,7 +324,9 @@ namespace IRDash
         // the first lap he was in P1, read straight from the field log (Debrief.FirstLeadLap, no JSON); 0 = never led, or no log yet.
         // Kept while the log is the same length and write time (the log is large and the index is rebuilt often). W33-D: a race under
         // 10 minutes old is never kept (its log may still be being written), and "no log" is kept for 60 s, not read on every rebuild.
-        internal static int LeadLap(RaceInfo r)
+        internal static int LeadLap(RaceInfo r) { return LeadLap(r, true); }
+        // read = false: only a lap already read (W37-A, before the start scan reaches the race); 0 when none is known yet
+        internal static int LeadLap(RaceInfo r, bool read)
         {
             double now = Recorder.WallMs();
             lock (leadLaps)
@@ -308,6 +334,7 @@ namespace IRDash
                 LeadSeen c;
                 if (leadLaps.TryGetValue(r.Id, out c))
                 {
+                    if (!read) return c.Lap;
                     if (c.File == null) { if (now < c.RetryAt) return c.Lap; }
                     else
                     {
@@ -317,6 +344,7 @@ namespace IRDash
                     leadLaps.Remove(r.Id);
                 }
             }
+            if (!read) return 0;
             int lap = 0; string file = null;
             try
             {
@@ -1681,6 +1709,57 @@ namespace IRDash
             code = 404; return "{\"say\":\"Unknown command\"}";
         }
 
+        // ---------------- W37-A: the start scan ----------------
+        // At 23:34 on 12-04 the first minute after a start cost 5.6 s of CPU against 1.5 to 2.2 s in a quiet one: the first full list
+        // read every session's files at once (the .ibt naming, the field logs' lead laps, the telemetry laps) inside /api/library (4.1 s).
+        // Now one BelowNormal thread reads them one session at a time with a short pause between, once a page has been served (or 20 s
+        // after start), and never while a session is on (Jobs.Free: the session and its grace period). The feed answers at once with
+        // what it knows meanwhile; the version moves at the end, so the page and the deck read it again.
+        internal static int ScanWaitMs = 20000, ScanPauseMs = 150;
+        internal static string ScanLine = "";               // the log line of the last scan (tests)
+        static volatile bool pageServed;
+        static Thread scanThread;
+        // a page or the RACES feed was answered: the dashboard's first load is done, the scan may begin
+        public static void PageServed() { pageServed = true; }
+        internal static bool StartScan()
+        {
+            lock (gate) { if (scanThread != null && scanThread.IsAlive) return false; SessionIndex.ScanPending(true); }
+            Thread t = new Thread(ScanLoop);
+            t.IsBackground = true; t.Name = "library scan"; t.Priority = ThreadPriority.BelowNormal;
+            lock (gate) scanThread = t;
+            t.Start();
+            return true;
+        }
+        static void ScanLoop()
+        {
+            int n = 0; long work = 0;
+            try
+            {
+                System.Diagnostics.Stopwatch since = System.Diagnostics.Stopwatch.StartNew();
+                while (!pageServed && since.ElapsedMilliseconds < ScanWaitMs) Thread.Sleep(100);
+                List<RecSess> all = Recorder.LibFinished();
+                all.Sort(delegate (RecSess a, RecSess b) { return b.StartMs.CompareTo(a.StartMs); });     // the newest races fill in first
+                foreach (RecSess s in all)
+                {
+                    while (!Jobs.Free) Thread.Sleep(1000);
+                    long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+                    try { SessionIndex.ScanOne(s); } catch (Exception ex) { Log.W("library: start scan of " + s.Id + ": " + ex.Message); }
+                    long dt = System.Diagnostics.Stopwatch.GetTimestamp() - t0; work += dt;
+                    try { CostLedger.Add(CostLedger.JobsRun, dt); } catch { }      // the cost line counts it as background work
+                    n++;
+                    Thread.Sleep(ScanPauseMs);
+                }
+            }
+            catch (Exception ex) { Log.W("library: start scan: " + ex.Message); }
+            finally
+            {
+                SessionIndex.ScanPending(false);
+                Changed();
+                ScanLine = "library: start scan " + n + " sessions in " + (work / (double)System.Diagnostics.Stopwatch.Frequency).ToString("0.00", Inv) + " s (sliced)";
+                Log.W(ScanLine);
+            }
+        }
+
         // ---------------- start: once a minute the tidy and the missing thumbnails go on the Jobs queue (both wait for the session to end) ----------------
         static Timer tick;
         public static void Start()
@@ -1688,12 +1767,15 @@ namespace IRDash
             if (tick != null) return;
             try { ResumeShares(); } catch (Exception ex) { Log.W("library: " + ex.Message); }      // W1-4: shares pressed before a restart (they wait for the session to end)
             try { Jobs.Routine("library blips", delegate { PurgeBlips(); }); } catch (Exception ex) { Log.W("library: " + ex.Message); }   // O1: old blips to the trash, once
+            // the test server (--test) keeps the eager list: its suites read the feed right after start (tests\library-test.ps1 section 20 drives the scan)
+            if (!Program.TestMode) StartScan();
             tick = new Timer(delegate
             {
                 try
                 {
                     Jobs.Routine("library tidy", Tidy);
-                    if (Jobs.Free && ThumbsMissing()) QueueThumbs();
+                    // W37-A: the thumbnails and the newest five packs wait for the start scan (the first minute was 5.6 s of CPU)
+                    if (Jobs.Free && SessionIndex.ScanDone && ThumbsMissing()) QueueThumbs();
                 }
                 catch (Exception ex) { Log.W("library: " + ex.Message); }
             }, null, 15000, 60000);
