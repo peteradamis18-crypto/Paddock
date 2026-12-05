@@ -336,7 +336,7 @@ namespace IRDash
             {
                 string t = Thumb.Make(ffmpegExe, r.File, at, f, tp);
                 if (t != "ok") return t;
-                Log.W("pack: " + r.Id + " thumbnail made (" + Thumb.BigText(f) + ", the frame at " + at.ToString("0.0", Inv) + " s)");
+                Log.W(SessionIndex.ThumbLine(r.Id, Thumb.BigText(f), at));
             }
             string hp = HlPath(r);
             if (!File.Exists(hp))
