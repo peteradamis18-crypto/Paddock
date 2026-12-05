@@ -499,7 +499,7 @@ window.__run = async () => {
 
   // offline: no answer yet -> one label; then the last answer greyed
   await use('card-practice-8', {}, () => { for (const k in M.Review.memo) delete M.Review.memo[k]; window.__offline(true); });
-  ok('1. offline at mount, nothing seen yet: one label, no request (the shell\'s banner says why)', txt('.rv') === 'PADDOCK NOT RUNNING' && window.__req.length === 0 && window.__banners.length === 0, txt('.rv') + ' / ' + window.__req.join(' '));
+  ok('1. offline at mount, nothing seen yet: one label, no request (the shell\'s banner says why)', txt('.rv') === 'PADDOCK OFFLINE' && window.__req.length === 0 && window.__banners.length === 0, txt('.rv') + ' / ' + window.__req.join(' '));
   window.__offline(false); await sleep(300);
   ok('1. Paddock back: the review is asked for once and shown', qa('.card').length === 3 && window.__req.filter(u => u === '/api/review?id=last').length === 1, window.__req.join(' '));
   window.__unmount(); window.__fail = true; window.__offline(true); window.__req.length = 0; window.__mount({}); await sleep(300);

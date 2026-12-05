@@ -2,7 +2,7 @@
 # against the pretend irdash (tests\tools\pretend-irdash.exe) on 8341 (control 8342; never 8199, and clear of the 8297-8312 other tests use):
 #   1. the four doors mount their page, one at a time; RACES shows the W1-4 grid; Esc (also inside RIG's frame and REVIEW's clip) and
 #      the HOME door go HOME (no CLOSE since 1000x H2; the doors end at 1872 px on every page); the deck's nav push opens a page; /api/nav?to=home is sent on close; the hash follows (and leads)
-#   2. offline (S1/I5): irdash's goodbye or a dropped stream says RESTARTING in amber for 30 s, then OFFLINE - PRESS HOME in red; the doors still
+#   2. offline (S1/I5): irdash's goodbye or a dropped stream says RESTARTING in amber for 30 s, then PADDOCK OFFLINE - PRESS HOME in red; the doors still
 #      switch; back online it clears within 5 s; the banners are labels (S1/I6) and a key line shows over the tow line;
 #      kids, a key message, the tow wait and the page's own line take the one banner in that order
 #   3. driving: rig.driving + fresh frames -> the race screen, the page unmounted (listeners counted); a replay, stale frames or
@@ -34,7 +34,7 @@ $fx = Join-Path $tmp 'fixtures'; Copy-Item -Recurse (Join-Path $root 'tests\fixt
 $exe = Join-Path $tools 'bin\pretend-irdash.exe'
 $PORT = 8341; $CTL = $PORT + 1; $CDP = 9441
 $MD = [char]0xB7       # the middle dot, spelled by code (this file has no BOM: Windows PowerShell 5.1 reads a literal one as two ANSI characters)
-$OFFLINE = "OFFLINE $MD PRESS HOME"; $RESTARTING = 'RESTARTING'
+$OFFLINE = "PADDOCK OFFLINE $MD PRESS HOME"; $RESTARTING = 'RESTARTING'
 'SHELL test (W3-1)'
 
 # three races for the RACES door (the W1-4 list as library.cs sends it)

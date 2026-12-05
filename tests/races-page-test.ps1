@@ -131,8 +131,8 @@ $run = @'
   ok('4. SELECT is an outline key, 64 px', getComputedStyle($('selBtn')).backgroundColor !== GOLD && $('selBtn').offsetHeight >= 64);
   window.__req.length = 0;
   click($('selBtn')); await sleep(50);
-  ok('4. SELECT: a tick box on every card; the tabs give way to PICK RACES · SHARE 0 · DELETE 0 · CANCEL', cards().every(id => !!card(id).querySelector('.tick')) && !vis($('tabs')) && vis($('sel')) && !vis($('selBtn')) &&
-    txt($('barCount')) === 'PICK RACES' && txt($('barShare')) === 'SHARE 0' && $('barShare').disabled && $('barDelete').disabled && vis($('barCancel')), txt($('sel')));
+  ok('4. SELECT: a tick box on every card; the tabs give way to 0 PICKED · SHARE 0 · DELETE 0 · CANCEL', cards().every(id => !!card(id).querySelector('.tick')) && !vis($('tabs')) && vis($('sel')) && !vis($('selBtn')) &&
+    txt($('barCount')) === '0 PICKED' && txt($('barShare')) === 'SHARE 0' && $('barShare').disabled && $('barDelete').disabled && vis($('barCancel')), txt($('sel')));
   ok('4. ALL SHARED is there (two races are shared)', vis($('selShared')) && txt($('selShared')) === 'ALL SHARED');
   click(card('r1')); await sleep(50);
   ok('4. in select mode a card press ticks it (does not open it)', card('r1').classList.contains('on') && !vis($('open')) && txt($('barCount')) === '1 PICKED' && txt($('barDelete')) === 'DELETE 1' && txt($('barShare')) === 'SHARE 0', txt($('sel')));
@@ -154,7 +154,7 @@ $run = @'
   click(document.querySelector('.tab[data-tab="races"]')); await sleep(30);
   // (the tabs are hidden in select mode; a tab switch from code clears the ticks)
   Races.setTab('all'); await sleep(50);
-  ok('4. a tab switch clears the ticks', !document.querySelector('.rc .card.on') && txt($('barCount')) === 'PICK RACES');
+  ok('4. a tab switch clears the ticks', !document.querySelector('.rc .card.on') && txt($('barCount')) === '0 PICKED');
   Races.setTab('races'); click($('barCancel')); await sleep(50);
 
   // W12-A: NO LAPS chip: z1 957 MB, z2 kept, z3 2400 MB, all with 0 laps
@@ -281,14 +281,14 @@ $run = @'
   window.__req.length = 0; click($('disk').querySelector('.btn')); await sleep(150);
   ok('6. FREE sends racefree', cmds().join(' ') === '/api/do?c=racefree', cmds().join(' '));
   window.__fx.storage.freeUp = { count: 0, gb: 0 }; await Races.load();
-  ok('6. nothing shared to free: DISK FULL · 6 GB LEFT · SHARE RACES FIRST, no key', !$('disk').querySelector('.btn') && txt($('disk')) === 'DISK FULL 6 GB LEFT SHARE RACES FIRST', txt($('disk')));
+  ok('6. nothing shared to free: DISK FULL · 6 GB LEFT · NONE TO FREE, no key', !$('disk').querySelector('.btn') && txt($('disk')) === 'DISK FULL 6 GB LEFT NONE TO FREE', txt($('disk')));
   window.__fx.storage = { usedGb: 412, freeGb: 280, trashGb: 14, moreRaces: 38, lowSpace: false }; await Races.load();
   ok('6. space again: the disk line goes', !vis($('disk')));
 
   // 7. offline, driving, sign-in
   const n7 = cards().length;
   window.__rig.online = false; window.__emit('online'); await sleep(50);
-  ok('7. offline: one banner, the shell banner (S1: RESTARTING first, then OFFLINE - PRESS HOME); the cards stay', vis($('banner')) && /^(RESTARTING|OFFLINE . PRESS HOME)$/.test($('banner').textContent) && !vis($('rcBanner')) && cards().length === n7, $('banner').textContent);
+  ok('7. offline: one banner, the shell banner (S1: RESTARTING first, then PADDOCK OFFLINE - PRESS HOME); the cards stay', vis($('banner')) && /^(RESTARTING|PADDOCK OFFLINE . PRESS HOME)$/.test($('banner').textContent) && !vis($('rcBanner')) && cards().length === n7, $('banner').textContent);
   window.__rig.online = true; window.__emit('online'); await sleep(50);
   ok('7. back online: the banner goes', !vis($('banner')));
   window.__rig.driving = true; window.__emit('state'); await sleep(50);

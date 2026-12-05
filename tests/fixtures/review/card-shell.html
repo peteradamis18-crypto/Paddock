@@ -39,7 +39,7 @@ const ctx = o => ({ data: window.data, Fmt: window.Fmt, opts: o || {}, go: (n, x
   kidsOn: () => false, driving: () => false, banner: t => window.__banners.push(t) });
 window.__mount = o => { review.mount(page, ctx(o === undefined ? window.__setup.opts : o)); };
 window.__unmount = () => { review.unmount(); page.innerHTML = ''; };
-window.__offline = on => { window.data.online = !on; const b = document.getElementById('banner'); b.hidden = !on; b.textContent = on ? 'OFFLINE · PRESS HOME' : ''; window.__emit('online', !on); };
+window.__offline = on => { window.data.online = !on; const b = document.getElementById('banner'); b.hidden = !on; b.textContent = on ? 'PADDOCK OFFLINE · PRESS HOME' : ''; window.__emit('online', !on); };
 window.data.on('state', (s, c) => review.onState(s, c));
 window.__M = M; window.__review = review;
 const sleep = ms => new Promise(r => setTimeout(r, ms));

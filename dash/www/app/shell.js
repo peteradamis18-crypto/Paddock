@@ -12,7 +12,7 @@
 //     line (ctx.banner, for page-only lines), in that order, one at a time (S1/I6: the newest key line shows over the tow line for its
 //     8 s, so a refusal is never hidden). Labels, not sentences. Offline (S1/I5): the first 30 s after the stream drops say RESTARTING
 //     in amber with nothing to press (every deploy and watchdog restart is one; irdash says "restarting" in its bye part before a
-//     planned exit when it can, and then the word shows at once); only after 30 s OFFLINE · PRESS HOME;
+//     planned exit when it can, and then the word shows at once); only after 30 s PADDOCK OFFLINE · PRESS HOME;
 //   - the flag (app/lib/flags.js, the light box's table) and its edge glow; the start-up (W3-2's Startup.init plays in #startup).
 // Page modules: app/pages/<name>.js export default { name, title, mount(el, ctx), unmount(), onState(state, changed) }, with
 // ctx = { data, Fmt, go, close, banner, kidsOn(), driving(), opts }. ctx.data is the one connection with the page's own
@@ -21,7 +21,7 @@
 //     request), and at once at T-10 before his next official race (/official, the race HOME counts down to; only a page opened before
 //     T-10 goes, so a page he opens after it stays); never while he drives or a guest is on (the drive's end goes HOME or to the deck's page).
 // Timers here: none while nothing happens. One-shot only: the 5 s wait after driving, the stale-frame look (only while frames
-// come), the key message's 4 s, the 3 s grace before "not running" at load, the date at midnight, a celebration's end, the idle
+// come), the key message's 4 s, the 3 s grace before "offline" at load, the date at midnight, a celebration's end, the idle
 // return (one timer for the next of: 30 min after the last press, T-10).
 // Tests: ?page=<door> opens that door first, ?race=1 shows the race screen whatever the rig says, ?intro=0 never plays the start-up.
 // Shell.log says what moved the screen and why ("home:nav:nav#52", "home:press:esc", "home:press:sessions-close").
@@ -38,7 +38,7 @@ const STALE_MS = 3000, OFF_WAIT_MS = 5000, KEYMSG_MS = 4000, KEYMSG_NO_MS = 8000
 // how long a key message stays: irdash's showMs when it sends one (1-20 s), else 8 s for a refusal and 4 s for the rest
 function keyShowMs(m) { const v = +m.showMs; return v >= 1000 && v <= 20000 ? v : m.kind === 'no' ? KEYMSG_NO_MS : KEYMSG_MS; }
 // labels, not sentences (S1/I6; tests\copy-lint-offtrack-test.ps1 reads them): irdash's own kids sentence is not shown
-const OFFLINE_TEXT = 'OFFLINE · PRESS HOME';
+const OFFLINE_TEXT = 'PADDOCK OFFLINE · PRESS HOME';
 const RESTART_TEXT = 'RESTARTING';
 const TOW_TEXT = 'RESET CAR · WAIT';
 const KIDS_TEXT = 'KIDS · LOCKED · KIDS THEN HOME';
