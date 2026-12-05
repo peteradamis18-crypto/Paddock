@@ -40,6 +40,10 @@ $run = @'
   const card = id => document.querySelector('.rc .card[data-id="' + id + '"]');
   const cards = () => [...document.querySelectorAll('.rc .card')].map(c => c.dataset.id);
   const txt = el => el ? el.innerText.replace(/\s+/g, ' ').trim() : '(none)';
+  // W27-B: the date word follows the calendar day of the race against today (not "now minus n hours"), so it holds at 00:30 and at 18:30
+  const dayRe = id => { const d0 = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+    const diff = Math.round((d0(new Date()) - d0(new Date(window.__fx.races.find(r => r.id === id).startMs))) / 86400000);
+    return diff === 0 ? /^TODAY \d\d:\d\d$/ : diff === 1 ? /^YESTERDAY \d\d:\d\d$/ : /^(MON|TUE|WED|THU|FRI|SAT|SUN) \d{1,2} [A-Z]{3} \d\d:\d\d$/; };
   const part = (id, s) => txt(card(id) && card(id).querySelector(s));
   const vis = el => !!el && !el.hidden && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
   const req = () => window.__req.slice();
@@ -79,7 +83,7 @@ $run = @'
     getComputedStyle(card('r1').querySelector('.lap .pb')).color === colour('--timing-green') && /rgba\(0, 0, 0, 0\)|transparent/.test(getComputedStyle(card('r1').querySelector('.lap .pb')).backgroundColor), part('r1', '.lap'));
   ok('1. not a PB: the PB beside it', part('r2', '.lap') === '2:10.819 PB 2:09.991', part('r2', '.lap'));
   ok('1. no counted lap: BEST – (a label and the no-value mark, no sentence)', part('r5', '.lap') === 'BEST –' && !/clean lap/i.test(card('r5').textContent), part('r5', '.lap'));
-  ok('1. the date: TODAY 18:30 / YESTERDAY 18:30 / TUE 1 DEC 18:30 (Fmt.whenShort: caps, no comma, always the time), --ink-2 (P2 item 17), 24 px', /^TODAY \d\d:\d\d$/.test(part('r1', '.when')) && /^YESTERDAY \d\d:\d\d$/.test(part('r2', '.when')) && /^(TUE|WED|THU|FRI|SAT|SUN|MON) \d{1,2} [A-Z]{3} \d\d:\d\d$/.test(part('r3', '.when')) && !/,/.test(part('r3', '.when')) &&
+  ok('1. the date: TODAY 18:30 / YESTERDAY 18:30 / TUE 1 DEC 18:30 (Fmt.whenShort: caps, no comma, always the time), --ink-2 (P2 item 17), 24 px', dayRe('r1').test(part('r1', '.when')) && dayRe('r2').test(part('r2', '.when')) && dayRe('r3').test(part('r3', '.when')) && !/,/.test(part('r3', '.when')) &&
     getComputedStyle(card('r1').querySelector('.when')).color === colour('--ink-2') && px(card('r1').querySelector('.when')) === '24px', part('r1', '.when') + ' / ' + part('r2', '.when') + ' / ' + part('r3', '.when'));
   const want = { r1: 'ON YOUTUBE', r2: 'SHARING 41%', r3: 'WAITING', r4: 'SHARE FAILED', r5: '(none)', r6: '(none)', r7: 'ON YOUTUBE', r8: 'WAITING' };
   for (const id in want) ok('1. ' + id + ' share state: ' + want[id], part(id, '.share') === want[id], part(id, '.share'));
@@ -229,7 +233,8 @@ $run = @'
   ok('5. the state rows: RACE ON YOUTUBE · PRIVATE | HIGHLIGHTS NOT SHARED', srows() === 'RACE ON YOUTUBE ' + DOT + ' PRIVATE | HIGHLIGHTS NOT SHARED', srows());
   ok('5. shared: the link and COPY LINK', !!o.querySelector('[data-act="copy"]') && $('linkField').value === 'https://youtu.be/abc123');
   const chips = [...o.querySelectorAll('.mark')].map(c => c.textContent);      // S1: the moments are .mark (a chip is a status)
-  ok('5. the moments: every marker with its time, one dot each', chips.length === 5 && chips[0] === '0:00 Start' && o.querySelectorAll('.rail .dot').length === 5, chips.join('|'));
+  ok('5. the moments: every marker with its time, one dot each', chips.length === 5 && chips[0] === '0:00 START' && o.querySelectorAll('.rail .dot').length === 5, chips.join('|'));
+  ok('W27-B the moments are caps: .marks is text-transform uppercase, every label caps with the middle dot, no em dash, no sentence', getComputedStyle(o.querySelector('.marks')).textTransform === 'uppercase' && chips.every(c => c === c.toUpperCase() && c.indexOf(String.fromCharCode(0x2014)) < 0) && chips.join('|') === '0:00 START|6:53 INCIDENT +2X|10:55 PIT ' + DOT + ' L6|13:00 BEST LAP 1:37.385 ' + DOT + ' L3|20:48 FINISH', chips.join('|'));
   click(o.querySelector('[data-act="watch"]')); await sleep(120);
   click(o.querySelector('[data-act="watchhl"]')); await sleep(120);
   ok('5. WATCH sends racewatch a=r1, HIGHLIGHTS racewatch a=r1:h (the clip)', cmds().join(' ') === '/api/do?c=racewatch&a=r1 /api/do?c=racewatch&a=r1:h', cmds().join(' '));
@@ -344,6 +349,7 @@ $p2Head = @'
 (function () { const now = Date.now(), base = window.__fx.races[0];
   const mk = (id, ms, o) => Object.assign(JSON.parse(JSON.stringify(base)), { id: id, startMs: ms, state: { kind: 'none' }, hl: null, pbNew: false, pb: 0, ir: null }, o);
   window.__fx.races = window.__fx.races.concat([
+    mk('nr', now - 11 * 86400000, { laps: 0, counted: 0, best: 0, start: 0, finish: 0, field: 0, inc: null, sec: 256 }),
     mk('ab', now - 360000, { laps: 1, counted: 0, best: 0, start: 12, finish: 12, field: 12, inc: 0, sec: 95, hl: { sec: 10, state: { kind: 'none' } } }),
     mk('nc', now - 2 * 86400000 - 3600000, { laps: 11, counted: 0, best: 0, fastest: 98.112, cleanLaps: 3, totalLaps: 11, start: 8, finish: 6, field: 12, inc: 4, hl: { sec: 131, state: { kind: 'none' } } }),
     mk('nm', now - 10 * 86400000, { laps: 11, counted: 0, best: 0, fastest: 99.001, start: 8, finish: 6, field: 12, inc: 4 }),
@@ -367,6 +373,8 @@ $runP2 = @'
   const ab = card('ab');
   ok('P2 (item 1) ALL keeps it, newest first', !!ab && cards()[0] === 'ab', cards().join(','));
   ok('P2 (item 1) its P row is DNF (96 px, 600, --ink-3) + LAP 1 (36 px --ink-3): no /12, no =, no incidents', !!ab && txt(ab.querySelector('.res')) === 'DNF LAP 1' && getComputedStyle(ab.querySelector('.res .pos')).fontSize === '96px' && getComputedStyle(ab.querySelector('.res .pos')).fontWeight === '600' && getComputedStyle(ab.querySelector('.res .pos')).color === colour('--ink-3') && getComputedStyle(ab.querySelector('.res .lapn')).fontSize === '36px' && getComputedStyle(ab.querySelector('.res .lapn')).color === colour('--ink-3') && !ab.querySelector('.res .of, .res .same, .res .inc'), ab ? txt(ab.querySelector('.res')) : '');
+  const nr = card('nr');
+  ok('W27-B (pass-23 item 7) a race with no start, no finish and no lap shows NO RESULT, never DNF LAP 1; the real abandoned restart above keeps DNF', !!nr && txt(nr.querySelector('.res')) === 'NO RESULT' && !/DNF|LAP/.test(txt(nr.querySelector('.res'))) && !Fmt.noResult(window.__fx.races.find(r => r.id === 'ab')) && Fmt.noResult(window.__fx.races.find(r => r.id === 'nr')), nr ? txt(nr.querySelector('.res')) : 'no card');
   ok('P2 (item 18) a 10 s highlight reel is not offered (no HIGHLIGHTS 0:10)', !!ab && !ab.querySelector('.hl') && !/HIGHLIGHTS/i.test(txt(ab)), ab ? txt(ab) : '');
   const nc = card('nc');
   ok('P2 (item 7) no clean lap but a timed one: the fastest lap in --timing-invalid + NOT CLEAN 24 px --ink-3 (W19-C: CLEAN 3/11 in place of NOT CLEAN when the counts exist)', !!nc && txt(nc.querySelector('.lap')) === '1:38.112 CLEAN 3/11' && getComputedStyle(nc.querySelector('.best.nc')).color === colour('--timing-invalid') && getComputedStyle(nc.querySelector('.nclbl')).fontSize === '24px' && getComputedStyle(nc.querySelector('.nclbl')).color === colour('--ink-3'), nc ? txt(nc.querySelector('.lap')) : '');

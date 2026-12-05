@@ -204,7 +204,7 @@ namespace IRDash
             if (s.IncKnown) { double inc = 0; foreach (double[] x in s.Incidents) if (x.Length >= 2 && !double.IsNaN(x[1])) inc += x[1]; r.Inc = (int)Math.Round(inc); }
             if (!light)
             {
-                r.Markers = Markers(s, best, bestN);
+                r.Markers = Markers(s, best, bestN, r.IsRace ? LeadLap(r) : 0);
                 // H1: the vault's reading of the race's telemetry file fills a place the session info never gave, and adds the iRating change
                 if (r.IsRace)
                 {
@@ -249,12 +249,17 @@ namespace IRDash
                     if (pb <= 0 || x[1] < pb) pb = x[1];
                     if (r.Best > 0 && x[0] < r.StartMs - 60000 && x[1] < r.Best - 0.0005) beaten = true;
                 }
-                r.Pb = pb; r.PbNew = r.Best > 0 && !beaten;
+                // W27-B: the chip is for the session that holds the PB; an earlier session that a later one beat did not set it
+                r.Pb = pb; r.PbNew = r.Best > 0 && !beaten && r.Best <= pb + 0.0005;
             }
         }
 
         // the moments of a race for the OPEN card's timeline and the YouTube chapters, from the sidecar (offsets in seconds into the video)
-        public static List<RaceMarker> Markers(RecSess s, double best, int bestN)
+        public static List<RaceMarker> Markers(RecSess s, double best, int bestN) { return Markers(s, best, bestN, 0); }
+
+        // W27-B: caps and the middle dot (INCIDENT +1X, BEST LAP 1:24.499 \u00B7 L5, PIT \u00B7 L3, LEAD \u00B7 L10); leadLap = the first lap he was
+        // in P1 (the race story's position by lap), 0 = never led or not known
+        public static List<RaceMarker> Markers(RecSess s, double best, int bestN, int leadLap)
         {
             List<RaceMarker> m = new List<RaceMarker>();
             double start = 0; double[] last = null;
@@ -264,21 +269,43 @@ namespace IRDash
                 if ((int)r[0] == 1) start = r[1];
                 if (last == null || r[1] > last[1]) last = r;
             }
-            Add(m, start, "start", "Start");
+            Add(m, start, "start", "START");
             foreach (double[] r in s.Incidents)
             {
                 if (r.Length < 2 || double.IsNaN(r[0])) continue;
-                Add(m, r[0], "incident", "Incident +" + ((int)r[1]).ToString(Inv) + "x");
+                Add(m, r[0], "incident", "INCIDENT +" + ((int)r[1]).ToString(Inv) + "X");
             }
             foreach (double[] r in s.LapRows)
-                if (r.Length > 7 && r[7] == 1 && !double.IsNaN(r[1])) Add(m, r[1], "pit", "Pit (lap " + ((int)r[0]).ToString(Inv) + ")");
+                if (r.Length > 7 && r[7] == 1 && !double.IsNaN(r[1])) Add(m, r[1], "pit", "PIT \u00B7 L" + ((int)r[0]).ToString(Inv));
             if (best > 0 && bestN > 0)
                 foreach (double[] r in s.LapRows)
-                    if ((int)r[0] == bestN && !double.IsNaN(r[1])) { Add(m, r[1], "best", "Best lap " + PbRef.Lap(best) + " (lap " + bestN.ToString(Inv) + ")"); break; }
-            if (last != null && last[2] > 0) Add(m, last[1] + last[2], "finish", "Finish");
+                    if ((int)r[0] == bestN && !double.IsNaN(r[1])) { Add(m, r[1], "best", "BEST LAP " + PbRef.Lap(best) + " \u00B7 L" + bestN.ToString(Inv)); break; }
+            if (leadLap > 0)
+                foreach (double[] r in s.LapRows)
+                    if ((int)r[0] == leadLap && r.Length > 1 && !double.IsNaN(r[1])) { Add(m, r[1], "lead", "LEAD \u00B7 L" + leadLap.ToString(Inv)); break; }
+            if (last != null && last[2] > 0) Add(m, last[1] + last[2], "finish", "FINISH");
             // in time order; on the same second the start comes first and the finish last
             m.Sort(delegate (RaceMarker a, RaceMarker b) { int c = a.Sec.CompareTo(b.Sec); return c != 0 ? c : a.Order.CompareTo(b.Order); });
             return m;
+        }
+
+        static readonly Dictionary<string, int> leadLaps = new Dictionary<string, int>();
+
+        // the first lap he was in P1, read straight from the field log (Debrief.FirstLeadLap, no JSON); 0 = never led, or no log yet.
+        // Read once per race and kept: the log is large and the index is rebuilt often.
+        static int LeadLap(RaceInfo r)
+        {
+            lock (leadLaps) { int c; if (leadLaps.TryGetValue(r.Id, out c)) return c; }
+            int lap = 0;
+            try
+            {
+                RfData d = Pack.FieldLog(r);
+                if (d == null) return 0;
+                lap = Debrief.FirstLeadLap(d);
+            }
+            catch (Exception ex) { Log.W("library: the lead lap of " + r.Id + ": " + ex.Message); return 0; }
+            lock (leadLaps) leadLaps[r.Id] = lap;
+            return lap;
         }
 
         static void Add(List<RaceMarker> m, double sec, string kind, string label)

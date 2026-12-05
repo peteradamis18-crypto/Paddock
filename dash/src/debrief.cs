@@ -121,6 +121,31 @@ namespace IRDash
             return sb.ToString();
         }
 
+        // W27-B: the first lap he was in P1 of his class, straight from the log (no JSON): the same rule as the summary's position by lap
+        // (field.cs trace "p": 1 + the cars of his class that crossed the line of that lap before him); 0 = never, or he is not in the log
+        internal static int FirstLeadLap(RfData d)
+        {
+            RfCar me = d != null && d.Me >= 0 ? d.Car(d.Me) : null;
+            if (me == null) return 0;
+            List<Dictionary<int, double>> others = new List<Dictionary<int, double>>();
+            foreach (RfCar c in d.Cars)
+            {
+                if (c.Idx == d.Me || c.Cls != me.Cls) continue;
+                Dictionary<int, double> by = new Dictionary<int, double>();
+                foreach (RfLap l in c.Laps) if (!double.IsNaN(l.E)) by[l.N] = l.E;
+                others.Add(by);
+            }
+            int first = 0;
+            foreach (RfLap l in me.Laps)
+            {
+                if (double.IsNaN(l.E) || (first > 0 && l.N >= first)) continue;
+                bool led = true;
+                foreach (Dictionary<int, double> by in others) { double e; if (by.TryGetValue(l.N, out e) && e < l.E) { led = false; break; } }
+                if (led) first = l.N;
+            }
+            return first;
+        }
+
         // W4-1: the race story for the review engine (review.cs) from a field log reply (RaceField.LogFor): result, position by lap and
         // pace against the field, the same numbers as /debrief, plus the field size of his class, his iRating before the race and the laps
         // he drove in clean air (no car within 2 s ahead of him at the line where the lap began and where it ended). No clips, no files.

@@ -26,6 +26,12 @@
 //   layout of his last drive at that track.
 // W22-B (PLAN section 28): /api/do?c=talk&a=testmic opens the picked mic for 2 s and answers MIC OK · 34 % / MIC · TOO QUIET · 1 % /
 //   VOICE · NO MIC / VOICE · NO RECORDER / NOT NOW · SESSION ON / BUSY · TRY AGAIN; no model is asked, no key is needed, TALK is untouched.
+// W25-A (PLAN section 31): KEY NEEDED also opens RIG; a new press silences the last say; in the car nothing is spoken but an ok earcon
+//   (880 then 1100 Hz) or a low no earcon (330 Hz) plays; failure words end in the next step (NO MIC · PLUG ONE IN / CHECK HEADSET,
+//   KEY WRONG · PASTE AGAIN, NO CREDIT · TOP UP, TOO QUIET · SPEAK UP, NO ANSWER · TRY AGAIN); the request times out at 12 s; a HEAD to
+//   the provider warms the connection while he talks; voice_say_voice= picks the SAPI voice; the log line carries the token usage;
+//   dash\voice.key wins over voice_key=; the wav is named per press; failed and done fade to ready after 30 s.
+//   Test seams: voice_incar=1 (pretend in the car). Voice.RecStarts, Voice.DecayMs, Voice.ApplySynth (a fake synthesizer).
 // The key is never logged, never answered, never in a request body. One request per press, no retries, the wav deleted after it.
 // System.Speech is loaded by name (dash\build.ps1 references it too): the test harnesses that compile every dash\src file need no extra reference.
 // C# 5 only (Windows' csc).
@@ -270,24 +276,30 @@ namespace IRDash
                    " -ac 1 -ar 16000 -flush_packets 1 -y \"" + wav + "\"";
         }
         // the loudest 16-bit sample of a wav as a percentage of full scale; -1 = not a 16-bit PCM wav it can read (then it is sent as is)
-        public static double PeakPercent(byte[] w)
+        public static double PeakPercent(byte[] w) { return PeakPercent(w, 0); }
+        // W25-A: skipMs of audio at the start are not counted: the start beep plays after the wav began growing and, through open
+        // speakers, lands in the capture; it must not lift a silent press over the floor (the sent audio is unchanged). A clip shorter
+        // than the skip has nothing left to measure: 0.
+        public const int BeepSkipMs = 300;
+        public static double PeakPercent(byte[] w, int skipMs)
         {
             try
             {
                 if (w == null || w.Length < 12 || Encoding.ASCII.GetString(w, 0, 4) != "RIFF" || Encoding.ASCII.GetString(w, 8, 4) != "WAVE") return -1;
-                int bits = 0, at = 12;
+                int bits = 0, at = 12, rate = 16000, chans = 1;
                 while (at + 8 <= w.Length)
                 {
                     string id = Encoding.ASCII.GetString(w, at, 4);
                     long size = BitConverter.ToUInt32(w, at + 4);
                     int start = at + 8;
-                    if (id == "fmt " && start + 16 <= w.Length) bits = BitConverter.ToInt16(w, start + 14);
+                    if (id == "fmt " && start + 16 <= w.Length) { bits = BitConverter.ToInt16(w, start + 14); rate = BitConverter.ToInt32(w, start + 4); chans = BitConverter.ToInt16(w, start + 2); }
                     if (id == "data")
                     {
                         if (bits != 16) return -1;
                         long end = Math.Min(w.Length, start + size);     // a wav cut short (ffmpeg stopped hard) still has its samples
                         int peak = 0;
-                        for (long i = start; i + 1 < end; i += 2)
+                        long from = start + (long)Math.Max(1, chans) * 2 * ((long)Math.Max(0, rate) * Math.Max(0, skipMs) / 1000);
+                        for (long i = from; i + 1 < end; i += 2)
                         {
                             int v = BitConverter.ToInt16(w, (int)i); if (v < 0) v = -v;
                             if (v > peak) peak = v;
@@ -372,9 +384,16 @@ namespace IRDash
 
         // ---- the words while the mic opens and for a capture that cannot be sent (W19-A) ----
         public const string Starting = "STARTING";
-        public const string NoMic = "VOICE · NO MIC";
+        // W25-A: a failure word ends in the next step (5 words or fewer). NO MIC has two: no device in the listing at all, or one that
+        // would not open / gave no audio. The same two words are TEST MIC's.
+        public const string NoMicNone = "NO MIC · PLUG ONE IN";
+        public const string NoMicHeadset = "NO MIC · CHECK HEADSET";
         public const string NoRecorder = "VOICE · NO RECORDER";
-        public const string TooQuiet = "TOO QUIET";
+        public const string TooQuiet = "TOO QUIET · SPEAK UP";
+        public const string KeyWrong = "KEY WRONG · PASTE AGAIN";
+        public const string NoCredit = "NO CREDIT · TOP UP";
+        public const string NoAnswer = "NO ANSWER · TRY AGAIN";
+        public static bool IsNoMic(string words) { return words == NoMicNone || words == NoMicHeadset; }
 
         // ---- words for a provider's refusal: the error body's code decides (W19-A), the HTTP status only when it names none ----
         // OpenAI: {"error":{"code":"invalid_api_key"|"insufficient_quota"|"model_not_found"|"rate_limit_exceeded","type":...}};
@@ -382,13 +401,13 @@ namespace IRDash
         public static string FailWords(int status, string code)
         {
             string c = (code ?? "").ToLowerInvariant();
-            if (c == "api_key_invalid" || c == "invalid_api_key") return "VOICE · KEY WRONG";
-            if (c == "insufficient_quota") return "VOICE · NO CREDIT";
+            if (c == "api_key_invalid" || c == "invalid_api_key") return KeyWrong;
+            if (c == "insufficient_quota") return NoCredit;
             if (status == 404 || c == "model_not_found") return "VOICE · MODEL · NO ACCESS";
             if (status == 429 || c == "resource_exhausted" || c == "rate_limit_exceeded") return "VOICE · BUSY · TRY AGAIN";
-            if (status == 401 || status == 403) return "VOICE · KEY WRONG";
-            if (status == 402) return "VOICE · NO CREDIT";
-            return "VOICE · NO ANSWER";
+            if (status == 401 || status == 403) return KeyWrong;
+            if (status == 402) return NoCredit;
+            return NoAnswer;
         }
         // the one code an error body names (the telling ones first), letters, digits, _ . - only, 40 at most: the only part of a
         // provider's error that is ever logged ("" = none)
@@ -444,6 +463,25 @@ namespace IRDash
         {
             object o = Parse(envelope);
             return provider == "gemini" ? S(o, "candidates.0.content.parts.0.text") : S(o, "choices.0.message.content");
+        }
+
+        // W25-A: the token usage the provider reports, for the log: "tokens 1210+42" (prompt+answer), then " (audio 800)" when the
+        // answer splits it out. OpenAI: usage.prompt_tokens / completion_tokens / prompt_tokens_details.audio_tokens; Gemini:
+        // usageMetadata.promptTokenCount / candidatesTokenCount / promptTokensDetails[modality AUDIO].tokenCount. "" = none reported.
+        public static string Usage(string provider, string envelope)
+        {
+            object o = Parse(envelope);
+            bool gem = provider == "gemini";
+            string pin = S(o, gem ? "usageMetadata.promptTokenCount" : "usage.prompt_tokens"), pout = S(o, gem ? "usageMetadata.candidatesTokenCount" : "usage.completion_tokens");
+            if (pin.Length == 0 && pout.Length == 0) return "";
+            string audio = "";
+            if (gem)
+            {
+                List<object> det = Get(o, "usageMetadata.promptTokensDetails") as List<object>;
+                if (det != null) foreach (object d in det) if (string.Equals(S(d, "modality"), "AUDIO", StringComparison.OrdinalIgnoreCase)) audio = S(d, "tokenCount");
+            }
+            else audio = S(o, "usage.prompt_tokens_details.audio_tokens");
+            return "tokens " + (pin.Length > 0 ? pin : "0") + "+" + (pout.Length > 0 ? pout : "0") + (audio.Length > 0 ? " (audio " + audio + ")" : "");
         }
 
         public sealed class Answer { public string Heard = "", Intent = "unknown", Say = ""; public Dictionary<string, string> Args = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); }
@@ -584,12 +622,18 @@ namespace IRDash
         public static string IniPath, WavPath;
         public static Func<string> ListsJson;
         public static Func<string> LibraryJson;                               // W15-C: /api/library's answer (null = Library.Json, the route's own)
-        public static int TimeoutMs = 20000, ConfirmMs = 3000;
+        // W25-A: 12 s (was 20): a model that has not answered in 12 s will not make the press useful (a 4 s clip answers in 1 to 3 s)
+        public static int TimeoutMs = 12000, ConfirmMs = 3000;
+        public static int DecayMs = 30000;      // W25-A: failed and done read as ready after this long (the test shortens it)
         public static readonly List<string> WouldDo = new List<string>();     // test mode: the presses it would have made
         static bool TestMode { get { return Environment.GetEnvironmentVariable("PADDOCK_TEST") == "1"; } }
 
         static readonly object gate = new object();
-        static string state = "ready", heard = "", plan = "", say = "";
+        static string heard = "", plan = "", say = "";
+        // W25-A: every change of state is stamped (the property), so failed and done can fade to ready after DecayMs
+        static string stateV = "ready";
+        static DateTime stateAt = DateTime.UtcNow;
+        static string state { get { return stateV; } set { stateV = value; stateAt = DateTime.UtcNow; } }
         static int gen;                         // a cancel or a new press makes the older work stop at its next look
         static bool stopAsked;
         static DateTime confirmUntil = DateTime.MinValue;   // W24-A: the end of the 3 s window, for the poll's `left`
@@ -617,12 +661,17 @@ namespace IRDash
             catch { }
             return def;
         }
+        // W25-A: dash\voice.key (the one PASTE KEY writes) wins over voice_key= in irdash.ini: the pasted key is the one he meant, and a
+        // stale ini key must not hide it. The source is logged once per change, never the key.
+        static string keySource = "";
         static string Key()
         {
-            string k = Setting("voice_key", "");
-            if (k.Length > 0) return k;
-            try { string f = Path.Combine(Path.GetDirectoryName(Ini) ?? "", "voice.key"); if (File.Exists(f)) return File.ReadAllText(f).Trim(); } catch { }
-            return "";
+            string fk = "";
+            try { string f = Path.Combine(Path.GetDirectoryName(Ini) ?? "", "voice.key"); if (File.Exists(f)) fk = File.ReadAllText(f).Trim(); } catch { }
+            string ik = Setting("voice_key", "");
+            string src = fk.Length > 0 ? (ik.Length > 0 ? "voice.key (irdash.ini also has voice_key=, not used)" : "voice.key") : ik.Length > 0 ? "irdash.ini" : "";
+            if (src != keySource) { keySource = src; if (src.Length > 0) Log.W("voice: key from " + src); }
+            return fk.Length > 0 ? fk : ik;
         }
         static bool On { get { return Setting("voice", "on").ToLowerInvariant() != "off"; } }
         public static string Provider() { return !On ? "off" : VoiceCore.ProviderOf(Key()); }
@@ -641,6 +690,8 @@ namespace IRDash
                 string st = state;
                 string prov = Provider();
                 if (st == "key" && prov != "none" && prov != "off") st = "ready";
+                // W25-A: a finished press (failed or done) fades to ready after 30 s; the next press starts from ready anyway
+                if ((st == "failed" || st == "done") && (DateTime.UtcNow - stateAt).TotalMilliseconds >= DecayMs) st = "ready";
                 string left = "";
                 if (st == "confirm") { int l = (int)Math.Ceiling((confirmUntil - DateTime.UtcNow).TotalSeconds); if (l < 0) l = 0; left = ",\"left\":" + l.ToString(CultureInfo.InvariantCulture); }
                 return "{\"state\":" + VoiceCore.Q(st) + left + ",\"heard\":" + VoiceCore.Q(heard) + ",\"plan\":" + VoiceCore.Q(plan) + ",\"say\":" + VoiceCore.Q(say) + ",\"provider\":" + VoiceCore.Q(prov) + "}";
@@ -661,26 +712,37 @@ namespace IRDash
             try
             {
                 string f = Path.Combine(Path.GetTempPath(), "paddock-tone-" + which + ".wav");
-                if (!File.Exists(f)) File.WriteAllBytes(f, ToneWav(which == "start" ? 880 : 440, 80));
+                if (!File.Exists(f))
+                {
+                    // W25-A earcons for the car: ok = 880 then 1100 Hz, 80 ms each; no = one low 330 Hz, 120 ms
+                    if (which == "ok") File.WriteAllBytes(f, ToneWav(new[] { 880, 1100 }, 80));
+                    else if (which == "no") File.WriteAllBytes(f, ToneWav(new[] { 330 }, 120));
+                    else File.WriteAllBytes(f, ToneWav(new[] { which == "start" ? 880 : 440 }, 80));
+                }
                 new System.Media.SoundPlayer(f).Play();      // plays in the background on the default output
             }
             catch (Exception ex) { Log.W("voice: tone: " + ex.Message); }
         }
-        // a 16-bit mono 22.05 kHz wav of one sine beep, 8 ms fades so it does not click
-        static byte[] ToneWav(int hz, int ms)
+        // a 16-bit mono 22.05 kHz wav of sine beeps one after the other (ms each), 8 ms fades so they do not click
+        static byte[] ToneWav(int[] hzs, int ms)
         {
-            int rate = 22050, n = rate * ms / 1000, fade = rate * 8 / 1000;
+            int rate = 22050, each = rate * ms / 1000, n = each * hzs.Length, fade = rate * 8 / 1000;
             MemoryStream buf = new MemoryStream(); BinaryWriter w = new BinaryWriter(buf);
             w.Write(Encoding.ASCII.GetBytes("RIFF")); w.Write(36 + n * 2); w.Write(Encoding.ASCII.GetBytes("WAVEfmt "));
             w.Write(16); w.Write((short)1); w.Write((short)1); w.Write(rate); w.Write(rate * 2); w.Write((short)2); w.Write((short)16);
             w.Write(Encoding.ASCII.GetBytes("data")); w.Write(n * 2);
-            for (int i = 0; i < n; i++)
-            {
-                double env = Math.Min(1.0, Math.Min(i, n - 1 - i) / (double)fade);
-                w.Write((short)(Math.Sin(2 * Math.PI * hz * i / rate) * 9000 * env));
-            }
+            foreach (int hz in hzs)
+                for (int i = 0; i < each; i++)
+                {
+                    double env = Math.Min(1.0, Math.Min(i, each - 1 - i) / (double)fade);
+                    w.Write((short)(Math.Sin(2 * Math.PI * hz * i / rate) * 9000 * env));
+                }
             w.Flush(); return buf.ToArray();
         }
+        // W25-A: in the car nothing is spoken (CrewChief owns the sound) and he is not looking at the top screen, so the answer is a
+        // short earcon instead: ok when a plan is accepted, a low no when a press fails. Test seam: voice_incar=1 (test mode only).
+        static bool InCar { get { return Program.IsDriving || (TestMode && Setting("voice_incar", "0") == "1"); } }
+        static void Cue(string which) { if (InCar) Tone(which); }
 
         // W22-B TEST MIC: /api/do?c=talk&a=testmic. The picked mic opens for 2 s with the same ffmpeg arguments, nothing is sent to any
         // model (no key needed), nothing is spoken, the TALK key and its banner are not touched; the peak says whether it hears.
@@ -700,12 +762,12 @@ namespace IRDash
             {
                 string why;
                 string words = TestMicRun(wav, out why);
-                if (words == VoiceCore.NoMic || words == VoiceCore.NoRecorder) Log.W("voice: test mic: " + (words == VoiceCore.NoRecorder ? "no recorder" : "no mic (" + why + ")"));
+                if (VoiceCore.IsNoMic(words) || words == VoiceCore.NoRecorder) Log.W("voice: test mic: " + (words == VoiceCore.NoRecorder ? "no recorder" : "no mic (" + why + ")"));
                 else Log.W("voice: test mic: " + words);
                 if (words.StartsWith("MIC OK", StringComparison.Ordinal)) code = 200;
                 return Answer(code == 200, words);
             }
-            catch (Exception ex) { Log.W("voice: test mic: " + ex.GetType().Name); return Answer(false, VoiceCore.NoMic); }
+            catch (Exception ex) { Log.W("voice: test mic: " + ex.GetType().Name); return Answer(false, VoiceCore.NoMicHeadset); }
             finally { try { if (File.Exists(wav)) File.Delete(wav); } catch { } lock (gate) testing = false; }
         }
         static string TestMicRun(string wav, out string why)
@@ -716,16 +778,16 @@ namespace IRDash
             bool pretend = cap.StartsWith("file:", StringComparison.OrdinalIgnoreCase);
             string ff = Recorder.FfmpegExe;
             if (!pretend && !File.Exists(ff)) return VoiceCore.NoRecorder;
-            if (!pretend && TestMode) { why = "test mode records no real mic"; return VoiceCore.NoMic; }
+            if (!pretend && TestMode) { why = "test mode records no real mic"; return VoiceCore.NoMicHeadset; }
             string listing = TestMode ? PretendDevices() : DeviceListing(ff);
-            if (listing == null) { why = "ffmpeg did not list devices"; return VoiceCore.NoMic; }
+            if (listing == null) { why = "ffmpeg did not list devices"; return VoiceCore.NoMicHeadset; }
             List<string> devs = VoiceCore.ParseDevices(listing);
             string want = RigPage.MicName;
             if (want.Length == 0 && !TestMode) { try { foreach (RigPage.Mic m in RigPage.Mics()) if (m.Default) want = m.Name; } catch { } }
             string mic = VoiceCore.PickMic(devs, want);
-            if (mic == null) { why = "no capture device"; return VoiceCore.NoMic; }
+            if (mic == null) { why = "no capture device"; return VoiceCore.NoMicNone; }
             Rec rec = pretend ? Rec.Pretend(cap.Substring(5).Trim(), wav, SettingInt("voice_capture_ms", 0), SettingInt("voice_capture_hold", 0)) : Rec.Ffmpeg(ff, mic, wav);
-            if (rec == null) { why = "ffmpeg did not start"; return VoiceCore.NoMic; }
+            if (rec == null) { why = "ffmpeg did not start"; return VoiceCore.NoMicHeadset; }
             Stopwatch sw = Stopwatch.StartNew();
             bool open = false, noAudio = false;
             int code;
@@ -742,8 +804,8 @@ namespace IRDash
             finally { rec.Stop(); code = rec.Code; rec.Close(); }
             string tail = rec.Tail();
             string tl = tail.Length > 0 ? "; ffmpeg said: " + tail : "";
-            if (noAudio) { why = "nothing from the mic in 1.5 s" + tl; return VoiceCore.NoMic; }
-            if (FileSize(wav) < VoiceCore.WavHeader + VoiceCore.MinAudioBytes) { why = "ffmpeg ended (" + code.ToString(CultureInfo.InvariantCulture) + ") with no audio" + tl; return VoiceCore.NoMic; }
+            if (noAudio) { why = "nothing from the mic in 1.5 s" + tl; return VoiceCore.NoMicHeadset; }
+            if (FileSize(wav) < VoiceCore.WavHeader + VoiceCore.MinAudioBytes) { why = "ffmpeg ended (" + code.ToString(CultureInfo.InvariantCulture) + ") with no audio" + tl; return VoiceCore.NoMicHeadset; }
             double peak = VoiceCore.PeakPercent(File.ReadAllBytes(wav));
             string pk = peak < 0 ? "" : " · " + Math.Round(peak).ToString("0", CultureInfo.InvariantCulture) + " %";
             if (peak >= 0 && peak < VoiceCore.SilenceFloorPct) return "MIC · TOO QUIET" + pk;
@@ -766,6 +828,8 @@ namespace IRDash
                     // a deck press can arrive 2-3 times up to 1 s apart: one press, not start-then-stop
                     if ((DateTime.UtcNow - lastToggle).TotalMilliseconds < 1000) return Answer(true, "");
                     lastToggle = DateTime.UtcNow;
+                    // W25-A: TEST MIC holds the mic for 2 s; a second dshow capture on top of it would end in NO MIC
+                    if (testing) { code = 409; return Answer(false, "BUSY · TRY AGAIN"); }
                 }
                 bool busy = state == "starting" || state == "listening" || state == "thinking" || state == "confirm";
                 if (a == "cancel" || (busy && state != "listening" && state != "starting"))
@@ -778,8 +842,15 @@ namespace IRDash
                     return Answer(true, "CANCELLED");
                 }
                 if (state == "listening" || state == "starting") { stopAsked = true; return Answer(true, "THINKING"); }
-                if (p == "off") { state = "off"; Show("VOICE · OFF", "no", 0); code = 409; return Answer(false, "VOICE · OFF"); }
-                if (p == "none") { state = "key"; Log.W("voice: no key (voice_key in irdash.ini)"); Show("VOICE · KEY NEEDED", "no", 0); code = 409; return Answer(false, "VOICE · KEY NEEDED"); }
+                // W25-A barge-in: a new press silences the last say first (the headset mic would hear it); under the gate like the cancel's
+                StopSpeech();
+                if (p == "off") { state = "off"; Show("VOICE · OFF", "no", 0); Cue("no"); code = 409; return Answer(false, "VOICE · OFF"); }
+                if (p == "none")
+                {
+                    state = "key"; Log.W("voice: no key (voice_key in irdash.ini)"); Show("VOICE · KEY NEEDED", "no", 0); Cue("no");
+                    Page("rig");     // W25-A: and the RIG page, where PASTE KEY is (the same door the show intent uses)
+                    code = 409; return Answer(false, "VOICE · KEY NEEDED");
+                }
                 gen++; stopAsked = false; state = "starting"; heard = ""; plan = ""; say = "";
                 int my = gen;
                 // W19-A: STARTING until the mic is really open (the wav grows past its header); Capture then shows LISTENING and
@@ -791,11 +862,18 @@ namespace IRDash
             return Answer(true, VoiceCore.Starting);
         }
         static bool Live(int my) { lock (gate) return my == gen; }
+        // W25-A: the wav is named per press (paddock-voice-<gen>.wav): an older run's delete can never hit a newer press's file
+        static string WavFor(int my)
+        {
+            string b = WavPath ?? Path.Combine(Path.GetTempPath(), "paddock-voice.wav");
+            return Path.Combine(Path.GetDirectoryName(b) ?? "", Path.GetFileNameWithoutExtension(b) + "-" + my.ToString(CultureInfo.InvariantCulture) + Path.GetExtension(b));
+        }
+        public static int RecStarts;     // test seam: how many captures were really started
 
         // one press: listen, ask once, show, do
         static void Run(int my)
         {
-            string wav = WavPath ?? Path.Combine(Path.GetTempPath(), "paddock-voice.wav");
+            string wav = WavFor(my);
             Stopwatch sw = new Stopwatch();
             try
             {
@@ -805,12 +883,13 @@ namespace IRDash
                 string got = Capture(wav, my, out why, out toned, out size);
                 if (toned) Tone("stop");
                 if (!Live(my)) return;
-                if (got == "nomic") { Fail(VoiceCore.NoMic, "capture: no mic (" + why + ")"); return; }
+                if (got == "nodevice") { Fail(VoiceCore.NoMicNone, "capture: no mic (" + why + ")"); return; }
+                if (got == "nomic") { Fail(VoiceCore.NoMicHeadset, "capture: no mic (" + why + ")"); return; }
                 if (got == "norecorder") { Fail(VoiceCore.NoRecorder, "capture: no recorder"); return; }
                 // W19-A: a press too short to hold 100 ms of audio is a mishear, not a missing mic
                 if (got == "short") { Done(VoiceCore.DidntCatch, "", "voice: too short (" + size.ToString(CultureInfo.InvariantCulture) + " bytes, under 100 ms of audio): nothing sent"); return; }
                 byte[] bytes = File.ReadAllBytes(wav);
-                double peak = VoiceCore.PeakPercent(bytes);
+                double peak = VoiceCore.PeakPercent(bytes, VoiceCore.BeepSkipMs);     // W25-A: not the start beep's first 300 ms
                 string pk = VoiceCore.PeakWords(peak);
                 // silence or noise by level: nothing is sent, TOO QUIET at once (W19-A: not the same words as a mishear; no request, no cost)
                 if (peak >= 0 && peak < VoiceCore.SilenceFloorPct) { Done(VoiceCore.TooQuiet, "", "voice: too quiet (" + pk + ", under " + VoiceCore.SilenceFloorPct.ToString("0", CultureInfo.InvariantCulture) + " %): nothing sent"); return; }
@@ -828,6 +907,7 @@ namespace IRDash
                 try { File.Delete(wav); } catch { }
                 if (!Live(my)) return;
                 // the error body's code (only the code, never the body) picks the words: KEY WRONG, NO CREDIT, BUSY, MODEL, NO ANSWER
+                if (envelope != null) { string us = VoiceCore.Usage(provider, envelope); if (us.Length > 0) pk += ", " + us; }     // W25-A: the tokens go in the log line
                 if (envelope == null) { Fail(VoiceCore.FailWords(status, errCode), "no answer from " + provider + " (" + why + (errCode.Length > 0 ? " " + errCode : "") + ", " + Secs(sw) + ", " + pk + ")"); return; }
                 VoiceCore.Answer ans = VoiceCore.ReadAnswer(VoiceCore.ModelText(provider, envelope));
                 string h = VoiceCore.Heard(ans.Heard);
@@ -854,6 +934,7 @@ namespace IRDash
                     if (Press(c[0], c[1]) != 200) { if (Live(my)) Done(VoiceCore.PressFailWords(p.Intent), "", null); return; }
                 if (p.Page.Length > 0 && !Page(p.Page)) { if (Live(my)) Done(VoiceCore.PressFailWords(p.Intent), "", null); return; }
                 Speak(my, p.Say);
+                Cue("ok");     // W25-A: in the car, the plan was accepted: an earcon (nothing is spoken there)
                 if (!p.Confirm) { Done(p.Words, "ok", null); return; }
                 // 3 s on screen: a TALK press now cancels (Do bumps gen); nothing has moved yet
                 DateTime until = DateTime.UtcNow.AddMilliseconds(ConfirmMs);
@@ -871,16 +952,17 @@ namespace IRDash
                 foreach (string[] c in p.Later)
                     if (Press(c[0], c[1]) != 200) { if (Live(my)) Done(VoiceCore.PressFailWords(p.Intent), "", null); return; }
             }
-            catch (Exception ex) { if (Live(my)) Fail("VOICE · NO ANSWER", ex.GetType().Name + ": " + ex.Message); }
+            catch (Exception ex) { if (Live(my)) Fail(VoiceCore.NoAnswer, ex.GetType().Name + ": " + ex.Message); }
             finally { try { if (File.Exists(wav)) File.Delete(wav); } catch { } }
         }
         static string Secs(Stopwatch sw) { return (sw.ElapsedMilliseconds / 1000.0).ToString("0.0", CultureInfo.InvariantCulture) + " s"; }
-        static void Fail(string words, string why) { Log.W("voice: " + why); SetState("failed"); lock (gate) plan = words; Show(words, "no", 0); }
+        static void Fail(string words, string why) { Log.W("voice: " + why); SetState("failed"); lock (gate) plan = words; Show(words, "no", 0); Cue("no"); }
         static void Done(string words, string kind, string logLine)
         {
             if (logLine != null) Log.W(logLine);
             SetState("done"); lock (gate) plan = words;
             Show(words, kind == "" ? "no" : kind, kind == "" ? 6000 : 0);
+            if (kind == "") Cue("no");     // W25-A: a failure word in the car is a low earcon
         }
         static string SafeLibrary() { try { Func<string> f = LibraryJson; return f != null ? f() : Library.Json(); } catch { return "{}"; } }
         static string SafeLists() { try { Func<string> f = ListsJson; return f != null ? f() : MyDrive.ListsJson(); } catch { return "{}"; } }
@@ -914,11 +996,14 @@ namespace IRDash
             string want = RigPage.MicName;
             if (want.Length == 0 && !TestMode) { try { foreach (RigPage.Mic m in RigPage.Mics()) if (m.Default) want = m.Name; } catch { } }
             string mic = VoiceCore.PickMic(devs, want);
-            if (mic == null) { why = "no capture device"; return "nomic"; }
+            if (mic == null) { why = "no capture device"; return "nodevice"; }
             LastMic = mic;
             Log.W("voice: mic " + mic + " (of " + devs.Count.ToString(CultureInfo.InvariantCulture) + ", want=" + want + ", " + (VoiceCore.MicMatched(devs, want, mic) ? "matched" : "fallback") + ")");
             // W22-A: a listing that outlasted the banner's early part: show STARTING again so it does not lapse before the mic opens
             if (listMs > 1000) lock (gate) { if (my == gen) Show(VoiceCore.Starting, "wait", VoiceCore.StartingMs); }
+            // W25-A: a cancel during the listing (up to 1.5 s) must not start ffmpeg: a second press would meet two on one wav
+            if (!Live(my)) return "cancelled";
+            RecStarts++;
             Rec rec = pretend ? Rec.Pretend(cap.Substring(5).Trim(), wav, SettingInt("voice_capture_ms", 0), SettingInt("voice_capture_hold", 0)) : Rec.Ffmpeg(ff, mic, wav);
             if (rec == null) { why = "ffmpeg did not start"; return "nomic"; }
             Stopwatch sw = Stopwatch.StartNew();
@@ -933,7 +1018,7 @@ namespace IRDash
                     {
                         open = true;
                         lock (gate) { if (my == gen) { state = "listening"; Show("LISTENING", "wait", (VoiceCore.MaxListenSec + 1) * 1000); toned = true; } }
-                        if (toned) Tone("start");
+                        if (toned) { Tone("start"); WarmUp(my); }
                         Log.W("voice: listening (mic open after " + (sw.ElapsedMilliseconds / 1000.0).ToString("0.0", CultureInfo.InvariantCulture) + " s)");
                     }
                     if (asked || rec.Exited) break;
@@ -1140,23 +1225,83 @@ namespace IRDash
         // test mode: what it would have said ("say: ...") and every cancel ("cancel"), in order; nothing is spoken
         public static readonly List<string> Spoken = new List<string>();
         static object synth;
+        static readonly object synthLock = new object();
+        static string notedVoice = "", badVoice = "";
+        // the synthesizer, created once (during the first LISTENING, so the first say is not slow); null = not available
+        static object EnsureSynth()
+        {
+            lock (synthLock)
+            {
+                if (TestMode)
+                {
+                    // test mode creates nothing and opens no speaker: it only notes which voice it would pick, once per name
+                    string want = Setting("voice_say_voice", "");
+                    if (want.Length > 0 && want != notedVoice) { notedVoice = want; lock (Spoken) Spoken.Add("voice: " + want); Log.W("voice: say voice " + want); }
+                    return null;
+                }
+                if (synth != null) return synth;
+                Type t = Type.GetType("System.Speech.Synthesis.SpeechSynthesizer, System.Speech, Version=4.0.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35");
+                if (t == null) { Log.W("voice: System.Speech is missing"); return null; }
+                object s = Activator.CreateInstance(t);
+                t.GetMethod("SetOutputToDefaultAudioDevice").Invoke(s, null);
+                ApplySynth(s);
+                synth = s;
+                return s;
+            }
+        }
+        // W25-A: Rate 1 (a little brisker than the default) and the voice named in voice_say_voice= (irdash.ini), through reflection
+        // like the rest; a name that is not installed is logged once and the default voice stays
+        public static void ApplySynth(object s)
+        {
+            try { s.GetType().GetProperty("Rate").SetValue(s, 1, null); } catch (Exception ex) { Log.W("voice: say rate: " + ex.Message); }
+            string name = Setting("voice_say_voice", "");
+            if (name.Length == 0) return;
+            try { s.GetType().GetMethod("SelectVoice", new[] { typeof(string) }).Invoke(s, new object[] { name }); }
+            catch (Exception)
+            {
+                if (badVoice != name) { badVoice = name; Log.W("voice: say voice \"" + name + "\" is not installed (the default stays)"); }
+            }
+        }
+        // W25-A: when LISTENING starts (the second or so he talks): create the synthesizer and warm the connection to the provider with a
+        // HEAD (2 s at most, errors ignored), so the answer's request meets an open connection. Never while a session is on; in test
+        // mode the HEAD is only logged ("voice: warm <host>"), never sent.
+        static void WarmUp(int my)
+        {
+            if (TestMode) { Warm(my); return; }
+            Thread t = new Thread(delegate () { Warm(my); });
+            t.IsBackground = true; t.Priority = ThreadPriority.BelowNormal; t.Name = "VoiceWarm"; t.Start();
+        }
+        static void Warm(int my)
+        {
+            try
+            {
+                if (!InCar && (TestMode || Setting("voice_speak", "1") != "0")) EnsureSynth();
+                string prov = VoiceCore.ProviderOf(Key());
+                string host = prov == "gemini" ? "generativelanguage.googleapis.com" : prov == "openai" ? "api.openai.com" : "";
+                if (host.Length == 0 || !Live(my) || SessionOn()) return;
+                if (TestMode) { Log.W("voice: warm " + host); return; }
+                try
+                {
+                    HttpWebRequest req = (HttpWebRequest)WebRequest.Create("https://" + host + "/");
+                    req.Method = "HEAD"; req.Timeout = 2000; req.ReadWriteTimeout = 2000; req.Proxy = null;
+                    using (req.GetResponse()) { }
+                }
+                catch (WebException ex) { try { if (ex.Response != null) ex.Response.Close(); } catch { } }
+            }
+            catch (Exception) { }
+        }
         static void Speak(int my, string text)
         {
             if (string.IsNullOrEmpty(text)) return;
+            if (InCar) return;      // W25-A: CrewChief owns the sound there; Cue() gives the earcon
             if (TestMode) { lock (gate) { if (my == gen) lock (Spoken) Spoken.Add("say: " + text); } return; }
-            if (Setting("voice_speak", "1") == "0" || Program.IsDriving) return;
+            if (Setting("voice_speak", "1") == "0") return;
             try
             {
-                if (synth == null)
-                {
-                    Type t = Type.GetType("System.Speech.Synthesis.SpeechSynthesizer, System.Speech, Version=4.0.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35");
-                    if (t == null) { Log.W("voice: System.Speech is missing"); return; }
-                    object s = Activator.CreateInstance(t);
-                    t.GetMethod("SetOutputToDefaultAudioDevice").Invoke(s, null);
-                    synth = s;
-                }
+                object s = EnsureSynth();
+                if (s == null) return;
                 // under the gate: a cancel (which takes the gate) either comes first and this says nothing, or comes after and stops it
-                lock (gate) { if (my != gen) return; synth.GetType().GetMethod("SpeakAsync", new[] { typeof(string) }).Invoke(synth, new object[] { text }); }
+                lock (gate) { if (my != gen) return; s.GetType().GetMethod("SpeakAsync", new[] { typeof(string) }).Invoke(s, new object[] { text }); }
             }
             catch (Exception ex) { Log.W("voice: speak: " + ex.Message); }
         }

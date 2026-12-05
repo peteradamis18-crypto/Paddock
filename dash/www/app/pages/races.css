@@ -162,7 +162,7 @@
 .rc .rail { position: relative; height: 28px; }
 .rc .rail::before { content: ''; position: absolute; left: 0; right: 0; top: 12px; height: 4px; background: var(--line); border-radius: 2px; }
 .rc .rail .dot { position: absolute; top: 4px; width: 20px; height: 20px; margin-left: -10px; border-radius: 50%; background: var(--ink); border: 3px solid var(--bg); }
-.rc .marks { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px 28px; font-size: var(--t-body); color: var(--ink-2); }
+.rc .marks { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px 28px; font-size: var(--t-body); color: var(--ink-2); text-transform: uppercase; }
 .rc .mark { display: flex; align-items: center; gap: 10px; }
 .rc .mark::before { content: ''; width: 14px; height: 14px; border-radius: 50%; background: var(--ink); flex: none; }
 .rc .mark b { color: var(--ink); font-weight: 600; }
@@ -171,6 +171,7 @@
 .rc .k-pit.dot, .rc .k-pit::before { background: var(--cyan); }
 .rc .k-best.dot, .rc .k-best::before { background: var(--timing-purple); }
 .rc .k-finish.dot, .rc .k-finish::before { background: var(--ink-2); }
+.rc .k-lead.dot, .rc .k-lead::before { background: var(--gain); }
 
 /* the toast: "Deleted 3 races · UNDO", 8 s */
 .rc .toast { text-transform: uppercase; position: fixed; left: 50%; bottom: 150px; transform: translateX(-50%); z-index: 40; display: flex; align-items: center; gap: 12px; max-width: 1600px;
