@@ -85,10 +85,10 @@ function Hot($path) {
 Assert-RigFree
 function Section($title) { Assert-RigFree -Where $title; $title }
 Enter-TestLock 'pbdelta'   # one live test at a time (tests\guard.ps1); released in finally
-$lock = Join-Path $root 'dash\deploy.lock'
+$lock = Join-Path $script:LiveRoot 'dash\deploy.lock'
 for ($i = 0; $i -lt 20 -and (Test-Path $lock) -and ((Get-Date) - (Get-Item $lock).LastWriteTime).TotalMinutes -lt 15; $i++) { 'waiting for the deploy lock (' + (Get-Content $lock) + ')'; Start-Sleep -Seconds 60 }
 Set-Content $lock ('pbdelta ' + (Get-Date).ToString('HH:mm:ss'))
-$hook = Join-Path $root 'dash\test-hook.on'
+$hook = Join-Path $script:LiveRoot 'dash\test-hook.on'
 $tel = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'iRacing\telemetry'
 $refOrig = Ini 'delta_ref'; $onOrig = Ini 'delta_bar'
 $logN = (Get-Content (Join-Path $root 'dash\irdash.log') | Measure-Object).Count

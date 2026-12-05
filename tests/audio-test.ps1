@@ -159,7 +159,7 @@ Check "the two streams are the same length within 100 ms (video $(F3 $s.vdur) s,
 }
 
 # =====================================================================================================
-$hook = Join-Path $root 'dash\test-hook.on'; $lock = Join-Path $root 'dash\deploy.lock'
+$hook = Join-Path $script:LiveRoot 'dash\test-hook.on'; $lock = Join-Path $script:LiveRoot 'dash\deploy.lock'
 $tdir = Join-Path $root 'vault-test'; $recDir = Join-Path $tdir 'vault\rec'; $clipDir = Join-Path $tdir 'vault\clips'; $sessDir = Join-Path $tdir 'vault\sessions'
 $live = $false
 if (Want 2) {

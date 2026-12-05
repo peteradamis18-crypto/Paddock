@@ -163,8 +163,8 @@ function Qr-Decode($rows) {
   return @{ text = [Text.Encoding]::UTF8.GetString($out); mode = $mode; ec = $ec; mask = $mask; bch = $bchOk; rs = $rsOk; finders = $finders; ver = $ver }
 }
 
-$lock = Join-Path $root 'dash\deploy.lock'
-$hook = Join-Path $root 'dash\test-hook.on'
+$lock = Join-Path $script:LiveRoot 'dash\deploy.lock'
+$hook = Join-Path $script:LiveRoot 'dash\test-hook.on'
 # other builders' tests run at the same time and remove the hook file in their own cleanup: put it back before every use
 function Hook-On { if (-not (Test-Path $hook)) { New-Item -ItemType File -Force $hook | Out-Null; Start-Sleep -Milliseconds 300 } }
 $deck = Get-Content (Join-Path $root 'deck\layout.json') -Raw   # the deck's keys live in deck\layout.json since W3-4 (build-deck.ps1 only draws them); phoneOnly keys are listed there too

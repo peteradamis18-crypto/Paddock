@@ -81,7 +81,7 @@ function Wait-Until($seconds, [scriptblock]$cond) { for ($i = 0; $i -lt $seconds
 
 # ---- the deploy lock: nobody rebuilds irdash while this test needs it ----
 Enter-TestLock 'perf'   # one live test at a time (tests\guard.ps1); released in finally
-$lock = Join-Path $root 'dash\deploy.lock'
+$lock = Join-Path $script:LiveRoot 'dash\deploy.lock'
 if ($live) {
   for ($i = 0; $i -lt 20 -and (Test-Path $lock) -and ((Get-Date) - (Get-Item $lock).LastWriteTime).TotalMinutes -lt 15; $i++) { 'waiting for the deploy lock (' + (Get-Content $lock) + ')'; Start-Sleep -Seconds 60 }
   Set-Content $lock ('perf ' + (Get-Date).ToString('HH:mm:ss'))
@@ -89,7 +89,7 @@ if ($live) {
 }
 
 $tel = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'iRacing\telemetry'
-$hook = Join-Path $root 'dash\test-hook.on'
+$hook = Join-Path $script:LiveRoot 'dash\test-hook.on'
 $logN = (Get-Content (Join-Path $root 'dash\irdash.log') | Measure-Object).Count
 $procsFile = Join-Path $root 'data\perf-procs.tsv'; $procsBefore = if (Test-Path $procsFile) { (Get-Item $procsFile).Length } else { -1 }
 $testProcs = @()

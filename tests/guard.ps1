@@ -49,7 +49,53 @@ public static class RigLock {
 }
 '@ -ErrorAction SilentlyContinue
 
-$script:guardRoot = Split-Path -Parent $PSScriptRoot
+# W20-A (finder pass 17): the live irdash, dash\test-hook.on, dash\deploy.lock and dash\start-mark.txt belong to the MAIN
+# checkout. A test run from a git worktree used to look for them in its own folder, so it never saw another test's hook or
+# lock. Get-LiveRoot returns the main checkout's folder (the parent of git's common dir when that differs from the git dir),
+# else this checkout's own folder. Every suite builds the hook and lock paths from $script:LiveRoot.
+# PADDOCK_PRETEND_WORKTREE=1 makes the guard behave as if it ran in a worktree (for its own test).
+function Get-WorktreeMain {
+  $own = Split-Path -Parent $PSScriptRoot
+  try {
+    $o = @(& git -C $own rev-parse --path-format=absolute --git-common-dir --git-dir 2>$null)
+    if ($LASTEXITCODE -eq 0 -and $o.Count -ge 2) {
+      $common = ([string]$o[0]).Trim().Replace('/', '\').TrimEnd('\'); $gd = ([string]$o[1]).Trim().Replace('/', '\').TrimEnd('\')
+      if ($common -and $gd -and $common -ne $gd) { return (Split-Path -Parent $common) }
+      return $null
+    }
+  } catch { }
+  # no git on the path: a worktree's .git is a FILE that says "gitdir: <main>\.git\worktrees\<name>"
+  $dotGit = Join-Path $own '.git'
+  if (Test-Path -LiteralPath $dotGit -PathType Leaf) {
+    $t = [IO.File]::ReadAllText($dotGit)
+    if ($t -match 'gitdir:\s*(.+?)[\\/]\.git[\\/]worktrees[\\/]') { return $Matches[1].Trim().Replace('/', '\') }
+  }
+  return $null
+}
+function Test-InWorktree {
+  if ($env:PADDOCK_PRETEND_WORKTREE -eq '1') { return $true }
+  return [bool](Get-WorktreeMain)
+}
+function Get-LiveRoot {
+  $own = Split-Path -Parent $PSScriptRoot
+  if ($env:PADDOCK_PRETEND_WORKTREE -eq '1') { return $own }
+  $main = Get-WorktreeMain
+  if ($main) { return $main }
+  return $own
+}
+$script:LiveRoot = Get-LiveRoot
+$script:guardRoot = $script:LiveRoot
+
+# W20-A: a suite that calls /api/do on the live irdash (port 8199) from a worktree would press the real rig's irdash with a
+# worktree's idea of the hook and lock. It stops with "NOT RUN: worktree" unless the lead sets PADDOCK_LIVE_FROM_WORKTREE=1.
+function Get-WorktreeRefusal {
+  if ($env:PADDOCK_LIVE_FROM_WORKTREE -eq '1') { return $null }
+  if (-not (Test-InWorktree)) { return $null }
+  $s = $null
+  foreach ($f in (Get-PSCallStack)) { if ($f.ScriptName -and ((Split-Path -Leaf $f.ScriptName) -ne 'guard.ps1')) { $s = $f.ScriptName; break } }
+  if ($s -and (Test-Path -LiteralPath $s) -and (Select-String -LiteralPath $s -Pattern '^[^#]*/api/do' -Quiet)) { return "NOT RUN: worktree (live irdash is main's)" }
+  return $null
+}
 
 function Get-RigBusy {
   if (-not $env:RIG_TEST_OWNS_SIM -and (Get-Process iRacingSim64DX11 -ErrorAction SilentlyContinue)) { return 'the iRacing sim is running' }
@@ -66,6 +112,8 @@ function Get-RigBusy {
 }
 
 function Assert-RigFree([switch]$NeedAway, [string]$Where = '') {
+  $wt = Get-WorktreeRefusal
+  if ($wt) { if ($Where) { throw $wt }; Write-Output $wt; exit 3 }
   $why = Get-RigBusy
   if (-not $why -and $NeedAway) {
     $idle = [RigGuard]::IdleMinutes()

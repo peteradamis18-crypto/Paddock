@@ -33,7 +33,7 @@ $me = Get-Process -Id $PID; $me.PriorityClass = 'BelowNormal'
 
 $ffmpeg = Join-Path $root 'vault\bin\ffmpeg.exe'; $ffprobe = Join-Path $root 'vault\bin\ffprobe.exe'
 $tdir = Join-Path $root 'vault-test'; $srcDir = Join-Path $tdir 'src'; $clipDir = Join-Path $tdir 'vault\clips'
-$hook = Join-Path $root 'dash\test-hook.on'; $lock = Join-Path $root 'dash\deploy.lock'
+$hook = Join-Path $script:LiveRoot 'dash\test-hook.on'; $lock = Join-Path $script:LiveRoot 'dash\deploy.lock'
 $tmp = Join-Path $env:TEMP ('share-test-' + [guid]::NewGuid().ToString('N').Substring(0, 8)); New-Item -ItemType Directory -Force $tmp | Out-Null
 $chrome = 'C:\Program Files\Google\Chrome\Application\chrome.exe'
 $tel = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'iRacing\telemetry'

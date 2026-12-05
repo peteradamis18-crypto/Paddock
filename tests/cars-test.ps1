@@ -30,7 +30,7 @@ function Section($title) { Assert-RigFree -Where $title; $title }
 $swAll = [Diagnostics.Stopwatch]::StartNew()
 Add-Type -AssemblyName System.Drawing
 $dir = Join-Path $root 'paddock\cars'
-$hook = Join-Path $root 'dash\test-hook.on'; $lock = Join-Path $root 'dash\deploy.lock'
+$hook = Join-Path $script:LiveRoot 'dash\test-hook.on'; $lock = Join-Path $script:LiveRoot 'dash\deploy.lock'
 $testDir = Join-Path $root 'paddock\cars-test'
 $tel = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'iRacing\telemetry'
 $chrome = 'C:\Program Files\Google\Chrome\Application\chrome.exe'

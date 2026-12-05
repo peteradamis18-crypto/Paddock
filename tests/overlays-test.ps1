@@ -229,7 +229,7 @@ for ($i = 0; $i -lt 30; $i++) { if ((J '/overlays').running -eq $true) { break }
 Check 'one press brings the overlays app back' ((J '/overlays').running -eq $true)
 
 Section '7. a pretend session (only irdash sees it; iRacing and the other programs see nothing): start and load times, the delta bar in the car, the restart gate'
-$hook = Join-Path $root 'dash\test-hook.on'; $mark = Join-Path $root 'dash\start-mark.txt'
+$hook = Join-Path $script:LiveRoot 'dash\test-hook.on'; $mark = Join-Path $root 'dash\start-mark.txt'
 $markBefore = if (Test-Path $mark) { [IO.File]::ReadAllText($mark) } else { $null }
 $logN = (Get-Content (Join-Path $root 'dash\irdash.log') | Measure-Object).Count
 $minus = [string][char]0x2212

@@ -278,7 +278,7 @@ if (-not $live) {
   Check 'an unknown gallery command is refused' ((Api 'galbogus') -ne 200)
   Check 'a wrong mode is refused' ((Api 'galmode' 'sideways') -ne 200)
   # (only when no other test has switched the hook on: with it on these commands are accepted and would change the live gallery)
-  if (-not (Test-Path (Join-Path $root 'dash\test-hook.on'))) { Check 'the test-only commands are refused while the test hook is off' ((Api 'galsim' 'irdash-test-x') -eq 400 -and (Api 'galtiming' '3,1') -eq 400) }
+  if (-not (Test-Path (Join-Path $script:LiveRoot 'dash\test-hook.on'))) { Check 'the test-only commands are refused while the test hook is off' ((Api 'galsim' 'irdash-test-x') -eq 400 -and (Api 'galtiming' '3,1') -eq 400) }
   else { "        (another test has the test hook on, so the test-only commands are not tried now)" }
 }
 if ($live) {
@@ -299,16 +299,16 @@ if (-not $live) { "gallery test (pictures only): $pass ok, $fail FAIL, $pend pen
 $race = @([System.Windows.Forms.Screen]::AllScreens | Where-Object { $_.Bounds.Width -eq 2560 -and $_.Bounds.Height -eq 1440 } | Sort-Object { $_.Bounds.X })
 Enter-TestLock 'gallery'   # one live test at a time (tests\guard.ps1), before the hook check below; released in finally
 $why = Get-RigBusy
-if (-not $why -and (Test-Path (Join-Path $root 'dash\test-hook.on'))) { $why = 'another test has the test hook on (a pretend session would hide the gallery); run this again when it has finished' }
+if (-not $why -and (Test-Path (Join-Path $script:LiveRoot 'dash\test-hook.on'))) { $why = 'another test has the test hook on (a pretend session would hide the gallery); run this again when it has finished' }
 if (-not $why -and -not $PeterIsAway) { $idle = [RigGuard]::IdleMinutes(); if ($idle -lt 10) { $why = "Peter used the PC $([math]::Round($idle, 1)) minutes ago (the window part puts pictures on his side screens and plays the intro once; it waits until he has been away 10 minutes)" } }
 if ($why) { Pending "the window part was not run: $why"; "gallery test: $pass ok, $fail FAIL, $pend pending"; if ($fail) { exit 1 } else { exit 4 } }
 if ($race.Count -ne 3) { Pending "the window part was not run: the three race screens are not there ($($race.Count) of 2560x1440 found)"; "gallery test: $pass ok, $fail FAIL, $pend pending"; if ($fail) { exit 1 } else { exit 4 } }
 $SL = $race[0].Bounds; $SM = $race[1].Bounds; $SR = $race[2].Bounds
 
-$lock = Join-Path $root 'dash\deploy.lock'
+$lock = Join-Path $script:LiveRoot 'dash\deploy.lock'
 for ($i = 0; $i -lt 20 -and (Test-Path $lock) -and ((Get-Date) - (Get-Item $lock).LastWriteTime).TotalMinutes -lt 15; $i++) { 'waiting for the deploy lock (' + (Get-Content $lock) + ')'; Start-Sleep -Seconds 60 }
 Set-Content $lock ('gallery ' + (Get-Date).ToString('HH:mm:ss'))
-$hook = Join-Path $root 'dash\test-hook.on'
+$hook = Join-Path $script:LiveRoot 'dash\test-hook.on'
 $standExe = Join-Path $env:TEMP 'irdash-test-gal.exe'; $standProc = $null
 $on0 = $g0.on; $mode0 = $g0.mode; $logN = (Get-Content (Join-Path $root 'dash\irdash.log') | Measure-Object).Count
 $mineDir = Join-Path $galDir 'mine'; $mineMade = @(); $mineDirMade = $false

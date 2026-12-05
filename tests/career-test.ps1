@@ -42,7 +42,7 @@ $vaultBoth = '2026-10-10 13-28-11'; $vaultOnly = '2026-10-07 21-31-29'
 $pbStamp = '2026-10-10 00-13-18'; $pbName = $prefix + $pbStamp + '.ibt'
 $work = Join-Path $env:TEMP ('career-test-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
 $apiBase = 'http://localhost:8199'
-$hook = Join-Path $root 'dash\test-hook.on'; $lock = Join-Path $root 'dash\deploy.lock'
+$hook = Join-Path $script:LiveRoot 'dash\test-hook.on'; $lock = Join-Path $script:LiveRoot 'dash\deploy.lock'
 $hookMade = $false; $lockMade = $false
 
 # an independent reader (straight from the .ibt, nothing of Paddock's): the lap time iRacing wrote for a lap, and iRacing's own best lap of the file

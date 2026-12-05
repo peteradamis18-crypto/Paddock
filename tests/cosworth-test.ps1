@@ -132,10 +132,10 @@ function Cdp-Close() {
 function Wait-Page($expr, $secs = 30) { for ($i = 0; $i -lt ($secs * 4); $i++) { $v = Cdp-Eval $expr; if ($v -eq $true) { return $true }; Start-Sleep -Milliseconds 250 }; return $false }
 
 Enter-TestLock 'cosworth'   # one live test at a time (tests\guard.ps1); released in finally
-$lock = Join-Path $root 'dash\deploy.lock'
+$lock = Join-Path $script:LiveRoot 'dash\deploy.lock'
 for ($i = 0; $i -lt 20 -and (Test-Path $lock) -and ((Get-Date) - (Get-Item $lock).LastWriteTime).TotalMinutes -lt 15; $i++) { 'waiting for the deploy lock (' + (Get-Content $lock) + ')'; Start-Sleep -Seconds 60 }
 Set-Content $lock ('cosworth ' + (Get-Date).ToString('HH:mm:ss'))
-$hook = Join-Path $root 'dash\test-hook.on'
+$hook = Join-Path $script:LiveRoot 'dash\test-hook.on'
 $tdir = Join-Path $root 'vault-test'; $src = Join-Path $tdir 'src'
 $tel = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'iRacing\telemetry'
 $fA = 'chevyvettez06rgt3_roadatlanta full 2026-10-09 14-58-37.ibt'
