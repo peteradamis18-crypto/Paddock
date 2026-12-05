@@ -54,6 +54,7 @@ The last key of this row is empty on purpose: it used to open a second page, and
 | **REPLAY** | Opens the replay screen on the deck. |
 | **CLEAR PIT** | Clears everything from your pit stop request. |
 | **THANKS** | Sends "Thanks!" in the race chat. |
+| **TALK** | Press, speak, it shows and does it; press again to cancel. |
 
 When a key cannot do its job, the top screen says why in red for 8 seconds (for example **Car still moving after 15 s**). The words name a key only when that key exists.
 

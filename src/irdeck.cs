@@ -350,6 +350,7 @@ namespace IRDeck
                 case "spotter": return CmdSpotter();
                 case "sound": return CmdSound(Slice(a, 1));   // sound.cs: the SOUND deck screen (levels, mute, presets; never the default device)
                 case "dash": return CmdDash(Slice(a, 1));     // a key that irdash handles (TV VIEW, KEEP LAP)
+                case "talk": return CmdTalk(Slice(a, 1));     // the TALK key: irdash listens and answers with its own word (W13-V2)
                 case "ffb": return CmdFfb(Slice(a, 1));
                 case "open": return CmdOpen(Slice(a, 1));
                 case "hotkey": return CmdHotkey(Slice(a, 1));
@@ -1914,6 +1915,41 @@ namespace IRDeck
                 return 1;
             }
             catch (Exception ex) { Log("dash " + c + ": " + ex.Message); return 1; }
+        }
+
+        // talk [toggle|cancel|status] [--dry] : the TALK key (W13-V2). irdash does the listening and puts its own word on the top screen
+        // (LISTENING, CANCELLED, VOICE · KEY NEEDED); a 4xx answer carries the refusal word, which this key passes on (red line, rc 3).
+        static int CmdTalk(string[] a)
+        {
+            string what = "toggle";
+            foreach (string s in a) if (s != null && !s.StartsWith("--")) { what = s.ToLowerInvariant(); break; }
+            if (what != "toggle" && what != "cancel" && what != "status") { Log("talk: need toggle, cancel or status"); return 1; }
+            bool dry = Array.IndexOf(a, "--dry") >= 0;
+            try
+            {
+                using (var wc = new System.Net.WebClient())
+                {
+                    wc.Proxy = null; wc.Headers["X-Paddock"] = "1";   // no proxy lookup: it adds seconds; irdash refuses a command without the header
+                    if (dry) { wc.DownloadString(DashBase() + "/health"); Log("talk " + what + " (dry): irdash answers, nothing was pressed"); return 0; }
+                    string word = (wc.DownloadString(DashBase() + "/api/do?c=talk&a=" + what) ?? "").Trim();
+                    Log("talk " + what + ": " + (word.Length > 0 ? word : "done"));
+                }
+                return 0;
+            }
+            catch (System.Net.WebException ex)
+            {
+                if (ex.Response != null)
+                {
+                    string word = "";
+                    try { using (var sr = new System.IO.StreamReader(ex.Response.GetResponseStream())) word = (sr.ReadToEnd() ?? "").Trim(); } catch { }
+                    if (word.Length > 60 || word.IndexOf('<') >= 0 || word.IndexOf('{') >= 0) word = "";   // a page or JSON is not a word for a key
+                    if (word.Length == 0) word = "VOICE · NO ANSWER";
+                    return Refuse("talk " + what + ": irdash said no (" + word + ")", word);
+                }
+                Log("talk " + what + ": irdash is not reachable (" + ex.Message + ")");
+                return 1;
+            }
+            catch (Exception ex) { Log("talk: " + ex.Message); return 1; }
         }
 
         // ffb +1 / -1 : iRacing's wheel strength (max force, Nm) via the official SDK.
