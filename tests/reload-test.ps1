@@ -50,9 +50,9 @@ try {
   # perf.html never calls Conn.start, so core.js's own rule (v2/core.js line 456) only runs in guest.html. LIVE: needs the current irdash on 8199.
   Cdp-Open "$api/app/index.html?intro=0"; Start-Sleep -Seconds 6
   # stand in for live frames: on track, a frame every 0.5 s (Race.inCar = a fresh frame with IsOnTrack)
-  $null = Cdp-Eval "window.__mark = 1; window.__feed = setInterval(() => { Race.v = { IsOnTrack: 1, IsReplayPlaying: 0 }; Race.frameAt = performance.now(); }, 500); 1"
+  $null = Cdp-Eval "window.__mark = 1; window.__feed = setInterval(() => { ShellRace.v = { IsOnTrack: 1, IsReplayPlaying: 0 }; ShellRace.frameAt = performance.now(); }, 500); 1"
   Start-Sleep -Seconds 1
-  Check 'the stand-in frames make the shell think he is in the car (Race.inCar)' ((Cdp-Eval "Race.inCar() === true") -eq $true)
+  Check 'the stand-in frames make the shell think he is in the car (Race.inCar)' ((Cdp-Eval "ShellRace.inCar() === true") -eq $true)
   Touch; Start-Sleep -Seconds 17
   Check 'the page kept the old version while driving' ((Cdp-Eval "window.__mark === 1") -eq $true)
 
