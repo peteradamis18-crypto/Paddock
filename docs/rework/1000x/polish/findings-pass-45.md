@@ -1,0 +1,18 @@
+# Findings pass 45 (2026-12-05 18:12, PC clock): review of waves 54 and 55
+
+Reviewer: Opus, read-only. Nothing misfires badly tomorrow between 17:15 and 19:00: the race window is computed right (local date, the evening hour to UTC, today's race ends the window 45 min after its start and then rolls to tomorrow's; the off week gives no race; no schedule gives MinValue), a FIX press still works in it, KeepDash still reopens a closed dashboard out of a session, Recover still clears a stuck launch outside the window, Jobs keep the 20 s grace and held jobs requeue.
+
+1. **No automatic app restart in the whole race hour** (doctor.cs:269, 333: HoldWhy includes RaceSoon): if CrewChief, SimHub or the overlays die between 17:15 and 18:05 nothing restarts them until Peter presses FIX; the logon grace is held too. The danger pass 44 named (a fix landing while the sim joins) is covered by SimLoading and the START mark alone. Fix: Doctor.HoldWhy = RigState.JobsHoldWhy. XS. PLAUSIBLE (the lead's call: accepted).
+2. **A paused session-file join starts ffmpeg a second time** (recorder.cs:1706: `rc != 0` catches rc -1 = paused): the stray ffmpeg is killed within 250 ms and the join retries 60 s later, but W55 now pauses jobs at the START press and while the sim loads, so it lands at the worst moment. Fix: `rc != 0 && rc != -1` as the lap-cut code does. XS. CONFIRMED.
+3. **The tooling guard lets everything through when irdash cannot answer** (guard.ps1:183, 199: down, slow, or no schedule loaded yet → null): deploys and tests run inside the window; inSec comes from a snapshot up to 60 s old. Fix: compare hisRace.t with the clock and fall back to data\official\schedule.json's hisRace when the GET fails (rewritten at least every 30 min; today 23:15Z). S. PLAUSIBLE.
+4. **A short Test Drive delays its review by up to 10 minutes** (rigstate.cs:247: JobsHoldWhy holds the full 10 min after START even after the session came and went). Fix: skip the mark once a session has connected since the press. XS. CONFIRMED.
+5. RaceSoon reads false during the race itself (rigstate.cs:205, 233: RefreshRace does not run in a session, racePrev never moves past 18:15); nothing acts on it in a session. Fix: count raceNext <= now as the previous race. XS. CONFIRMED, low.
+6. The guard's refusal says "ended N min ago" for a race that started N min ago. Fix: "started". XS. CONFIRMED.
+7. An app can be restarted the second the window closes (doctor.cs:333: QuickMissing returns before gone() updates t.Missing while held, so at 19:00:00 an app missing since before the hold counts as gone 45 s+). Fix: run gone() and only skip the start. XS. PLAUSIBLE, low.
+8. A friend's CrewChief name set in the pits waits the whole session (irdash.cs:2548: Tick skips `guest voice` for any session; not a regression). Fix: skip only on Official || Driving || SimLoading. XS. PLAUSIBLE, low.
+9. Slightly more process scanning with the sim off (jobs.cs:62, 155: FreeNow every 0.5 s now checks the holds, a sim scan about once a second instead of every 2 s). Fix: check the holds only when a when-free job is queued. XS. CONFIRMED, low.
+
+Right: the window's day boundary, zone and roll-over; the off week; the /official snapshot and the lock order; the FIX press path; KeepDash; Recover outside the window; the 20 s grace and requeue; the pretend seam inert without PADDOCK_TEST; -Offline unchanged; /official needs no header, ~40 KB; W54's refusals, NO PDF, single-class gain, the cc_pending clear and the two throttles; no C# 6; no label over 5 words.
+
+## Lead's rulings
+- W56 (Sonnet, S; dash/src/doctor.cs, recorder.cs, rigstate.cs, irdash.cs, jobs.cs, tests/guard.ps1): items 1-9. Merge tonight; deploy after 19:00 when the guard reopens.
