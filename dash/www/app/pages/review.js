@@ -52,6 +52,12 @@ export function resultParts(r, F) {
   F = F || window.Fmt;
   return F.result({ finish: r.finish, field: r.field, start: r.start, inc: r.inc, ir: r.irating });
 }
+// W18-C: what his incident laps cost, as the head's tail: 8x · +4.2 S. One decimal because it is an axis-style figure (the S as the gap
+// axis writes it, +4.2 S), not a timing; '' when review.cs v7 sent none (a v6 answer, null) or it is under 0.1 s.
+export function incidentCostText(r) {
+  const c = r && r.incidentCost;
+  return num(c) && c >= 0.1 ? '+' + c.toFixed(1) + ' S' : '';
+}
 // the result slot when the drive has no result (P2, findings-live-2 item 9): an abandoned restart is DNF and the lap it stopped on,
 // anything else its laps ("1 LAP", "14 LAPS"); [] when the drive has a result or nothing to say
 export function noResultParts(s, F) {
@@ -371,6 +377,7 @@ const R = {
     const subjN = subj && subj.corner ? subj.corner.n : null, subjClip = subj ? subj.clip || null : null;
     let res = race || /race/i.test(s.type || '') ? resultParts(s.result, F) : [];
     if (!res.length) res = noResultParts(s, F);          // P2 item 9: DNF · LAP 1, or 1 LAP, in the result slot
+    const incCost = race ? incidentCostText(race) : '';
     const plan = planParts(subj);
     // P2 (item 9 / 16): the sub line ends with the kind and the one short time: Mazda MX-5 Cup · RACE · TODAY 20:54
     const when = num(s.date) ? (F.whenShort ? F.whenShort(s.date) : day(s.date, true)) : '';
@@ -378,7 +385,7 @@ const R = {
     box.innerHTML =
       '<header class="rv-top"><div class="what"><span class="trk">' + esc(String(s.track || '').toUpperCase()) + '</span>' + (s.config ? '<span class="cfg">' + esc(String(s.config).toUpperCase()) + '</span>' : '') +
       '<span class="sub">' + esc([s.car, F.sessionName(s.type), when].filter(Boolean).join(DOT).toUpperCase()) + '</span></div>' +
-      (res.length ? '<div class="res">' + res.map(x => '<span class="r-' + esc(x.k) + (x.cls ? ' ' + esc(x.cls) : '') + '">' + esc(x.t) + '</span>').join('') + '</div>' : '') + '</header>' +
+      (res.length ? '<div class="res">' + res.map(x => '<span class="r-' + esc(x.k) + (x.cls ? ' ' + esc(x.cls) : '') + '">' + esc(x.k === 'inc' && incCost ? x.t + DOT + incCost : x.t) + '</span>').join('') + '</div>' : '') + '</header>' +
       '<div class="rv-main"><section class="rv-map" aria-label="Track map"><div class="map-host"></div>' + R.mapKey(j, noLap) + '</section>' +
       '<section class="rv-right">' + (noLap ? R.noLap() : race ? R.story(race, s.result, subjN, bestPairs(s.best, j.optimal, s.date, F, race.bestRank)) : R.cardsHtml(cards, j, subjN)) + '</section></div>' +
       (noLap ? '' :

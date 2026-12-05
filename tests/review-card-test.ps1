@@ -198,7 +198,7 @@ window.__run = async () => {
   const RACE0 = JSON.stringify(FX['card-race']);
   await use('card-race'); j = FX['card-race'];
   checkLook('race', '.show');
-  ok('1. race: the result row leads the top line, Fmt.result\'s one line: P4 /19 ▲3 3x iR +41, 48 px, P in ink', qa('.rv-top .res span').map(txt).join(' ') === 'P4 /19 ▲3 3x iR +41' && getComputedStyle(q('.res .r-pos')).fontSize === '48px' && getComputedStyle(q('.res .r-pos')).color !== GOLD && box('.rv-top .res').r >= 1920 - 64 - 1, qa('.rv-top .res span').map(txt).join(' '));
+  ok('1. race: the result row leads the top line, Fmt.result\'s one line: P4 /19 ▲3 3x · +4.2 S iR +41, 48 px, P in ink', qa('.rv-top .res span').map(txt).join(' ') === 'P4 /19 ▲3 3x · +4.2 S iR +41' && getComputedStyle(q('.res .r-pos')).fontSize === '48px' && getComputedStyle(q('.res .r-pos')).color !== GOLD && box('.rv-top .res').r >= 1920 - 64 - 1, qa('.rv-top .res span').map(txt).join(' '));
   ok('1. P2 race: RACE and the one short time end the top line (MAZDA... · RACE · FRI 13 NOV 20:27)', txt('.rv-top .sub').endsWith('· RACE · ' + Fmt.whenShort(j.session.date)), txt('.rv-top .sub'));
   ok('2. race story: point 0 is the grid slot (P7, START), then one point per lap (' + j.race.positions.length + '), P1 side up (3.9)', (() => { const p = qa('.pos .pt'); if (p.length !== j.race.positions.length + 1) return false; if (p.map(x => +x.dataset.p).join() !== [j.session.result.start].concat(j.race.positions).join()) return false; if (!p[0].classList.contains('grid')) return false; const y7 = +p[0].getAttribute('cy'), y4 = +p[p.length - 1].getAttribute('cy'); return y4 < y7; })(), qa('.pos .pt').map(x => x.dataset.p).join());
   ok('2. race story: START under the first point, LAP 15 under the last, a P label at every place (P4 P5 P6 P7)', qa('.pos-x span').map(txt).join('|') === 'START|LAP 15' && qa('.pos-wrap .yl').map(txt).join(' ') === 'P4 P5 P6 P7' &&
@@ -318,7 +318,7 @@ window.__run = async () => {
       ok('2. W11-C incident ticks: one per lap with an incident (laps 3 and 10; two in lap 3 = one tick; lap 0 none), gold, above that lap\'s dot', ticks.map(t => t.dataset.lap).join() === '3,10' &&
         ticks.every(t => { const d = dotAt(+t.dataset.lap); return Math.abs(+t.getAttribute('x1') - +d.getAttribute('cx')) < 0.2 && +t.getAttribute('y2') < +d.getAttribute('cy') - 7 && getComputedStyle(t).stroke === G; }), ticks.map(t => t.dataset.lap + '@' + t.getAttribute('y1')).join(' '));
       ok('2. W11-C a tick touches no label (P column, axis, end labels) and stays inside the chart box', ticks.every(t => { const b = box(t); return !qa('.pos-wrap .gl, .pos-wrap .yl, .pos-wrap .gx').some(o => meet(box(o), b)) && b.t >= box('.pos-wrap').t - 1; }), ticks.map(t => JSON.stringify(box(t))).join(' '));
-      ok('2. W11-C no word for incidents on the chart (the tick is the mark; 3x stays in the result)', !/INC/.test(txt('.st-pos')) && qa('.rv-top .res span').map(txt).some(t => t === '3x'), txt('.st-pos'));
+      ok('2. W11-C no word for incidents on the chart (the tick is the mark; 3x stays in the result)', !/INC/.test(txt('.st-pos')) && qa('.rv-top .res span').map(txt).some(t => t === '3x · +4.2 S'), txt('.st-pos'));
       const pk = qa('.pace .sp'), bk = qa('.bests .sp');
       ok('2. W11-C BEST 1:33.977 · OPTIMAL 1:33.412 under the pace pair, as stat pairs', bk.map(e => txt(e.querySelector('.k')) + ' ' + txt(e.querySelector('.v'))).join('|') === 'BEST 1:33.977|OPTIMAL 1:33.412' && box('.bests').t >= box('.pace').b - 1, txt('.bests'));
       const col = (a, b) => Math.abs(box(a).l - box(b).l) < 1.5;
@@ -344,6 +344,19 @@ window.__run = async () => {
     // the field file missing (ahead null, bestRank null), no verified recording (incidents null)
     await use('card-race', {}, () => { const r = window.__fx['card-race'] = JSON.parse(RACE0); r.race.ahead = null; r.race.incidents = null; r.race.bestRank = null; });
     ok('2. W11-C ahead null and incidents null: no AHEAD strip, no tick; W12-B bestRank null: no rank', !q('.ah-strip') && !q('.ae') && !q('.pos .inc') && !/ OF |FASTEST/.test(txt('.paces')));
+    // W18-C: the head's 8x grows its cost (8x · +4.2 S: one decimal, the axis form); a v6 answer, a null or under 0.1 s keeps 8x alone;
+    // a long track name gives way (ellipsis) and the head's right edge stays inside the card
+    const head = () => qa('.rv-top .res span').map(txt).join(' ');
+    await use('card-race', {}, () => { const r = window.__fx['card-race'] = JSON.parse(RACE0); r.session.result.inc = 8; r.race.incidentCost = 4.2; r.session.track = 'Autodromo Internazionale Enzo e Dino Ferrari'; r.session.config = 'Grand Prix Circuit'; });
+    ok('2. W18-C the head says 8x · +4.2 S in the 8x\'s own span and size, its right edge inside the card at 1920 px with a long track name', head() === 'P4 /19 ▲3 8x · +4.2 S iR +41' && txt('.res .r-inc') === '8x · +4.2 S' && getComputedStyle(q('.res .r-inc')).fontSize === getComputedStyle(q('.res .r-ir')).fontSize &&
+      box('.rv-top .res').r <= box('.rv-top').r + 1 && box('.rv-top').r <= 1920 && box('.rv-top .what').r <= box('.rv-top .res').l + 1, head() + ' ' + JSON.stringify(box('.rv-top .res')) + ' top ' + box('.rv-top').r);
+    checkLook('W18-C the head with the incident cost', '.show');
+    await use('card-race', {}, () => { const r = window.__fx['card-race'] = JSON.parse(RACE0); r.session.result.inc = 8; delete r.race.incidentCost; r.v = 6; });
+    ok('2. W18-C a v6 answer (no incidentCost): 8x alone', head() === 'P4 /19 ▲3 8x iR +41', head());
+    await use('card-race', {}, () => { const r = window.__fx['card-race'] = JSON.parse(RACE0); r.session.result.inc = 8; r.race.incidentCost = null; });
+    ok('2. W18-C incidentCost null: 8x alone', head() === 'P4 /19 ▲3 8x iR +41', head());
+    await use('card-race', {}, () => { const r = window.__fx['card-race'] = JSON.parse(RACE0); r.session.result.inc = 8; r.race.incidentCost = 0.06; });
+    ok('2. W18-C incidentCost under 0.1 s: 8x alone', head() === 'P4 /19 ▲3 8x iR +41', head());
     // every value null (he led every lap): no strip
     await use('card-race', {}, () => { const r = window.__fx['card-race'] = JSON.parse(RACE0); r.race.ahead = r.race.positions.map(() => null); });
     ok('2. W12-B ahead all null: no AHEAD strip, the chart keeps its 124 px', !q('.ah-strip') && q('.pos').getAttribute('height') === '124');
@@ -412,6 +425,7 @@ window.__run = async () => {
       JSON.stringify(M.bestPairs({ time: 58.571 }, null, 5, F, { rank: 10, of: 20, fastest: 58.085 })) === '[["BEST","58.571",["P10 OF 20"]],["FASTEST","58.085 · +0.486"]]' &&
       M.bestPairs({ time: 58.571 }, null, 5, F, null) === null && M.bestPairs({ time: 58.571 }, null, 5, F, { rank: 0, of: 20 }) === null &&
       M.incidentLaps({ incidents: [{ lap: 3 }, { lap: 3 }, { lap: 0 }, { lap: 10 }, { lap: 2 }] }).join() === '2,3,10' && M.incidentLaps({ incidents: null }).length === 0 &&
+      M.incidentCostText({ incidentCost: 4.2 }) === '+4.2 S' && M.incidentCostText({ incidentCost: 4.249 }) === '+4.2 S' && M.incidentCostText({ incidentCost: 0.099 }) === '' && M.incidentCostText({ incidentCost: null }) === '' && M.incidentCostText({}) === '' && M.incidentCostText(null) === '' &&
       JSON.stringify(M.bestPairs({ lap: 9, time: 58.571 }, { time: 57.694, from: [{ date: 5 }] }, 5, F)) === '[["BEST","58.571"],["OPTIMAL","57.694"]]' &&
       M.bestPairs({ time: 58.571 }, null, 5, F) === null && M.bestPairs(null, { time: 57.694 }, 5, F) === null && M.bestPairs({ time: 58.571 }, { time: 57.694, from: [{ date: 4 }] }, 5, F) === null && M.bestPairs({ time: 58.571 }, { time: 58.9 }, 5, F) === null,
       [M.rowSample({ hit: 10, of: 10 }), JSON.stringify(M.gapAxis([{ g: 12.653 }]).labels), M.aheadLabel([{ g: 0.812 }])].join(' '));
@@ -463,13 +477,13 @@ window.__run = async () => {
   oneSubject('race without clips', 1, null);
   window.__fx['card-race'] = JSON.parse(RACE0);
   await use('card-race', {}, () => { window.__fx['card-race'].session.result.irating = null; });
-  ok('1. race without the iRating change: P4 /19 ▲3 3x', qa('.rv-top .res span').map(txt).join(' ') === 'P4 /19 ▲3 3x', qa('.rv-top .res span').map(txt).join(' '));
+  ok('1. race without the iRating change: P4 /19 ▲3 3x · +4.2 S', qa('.rv-top .res span').map(txt).join(' ') === 'P4 /19 ▲3 3x · +4.2 S', qa('.rv-top .res span').map(txt).join(' '));
   await use('card-race', {}, () => { window.__fx['card-race'].session.result.irating = -12; });
-  ok('1. race with a loss: P4 /19 ▲3 3x iR −12', qa('.rv-top .res span').map(txt).join(' ') === 'P4 /19 ▲3 3x iR −12', qa('.rv-top .res span').map(txt).join(' '));
+  ok('1. race with a loss: P4 /19 ▲3 3x · +4.2 S iR −12', qa('.rv-top .res span').map(txt).join(' ') === 'P4 /19 ▲3 3x · +4.2 S iR −12', qa('.rv-top .res span').map(txt).join(' '));
   window.__fx['card-race'].session.result.irating = 41;
   // W9-B (findings-pass-7 item 5): started last of 19 (START skips qualifying) is P4 · FROM P19, not ▲15; started P7 keeps ▲3 (above)
   await use('card-race', {}, () => { window.__fx['card-race'].session.result.start = 19; });
-  ok('1. W9-B race from the back of the grid: P4 · FROM P19 3x iR +41, no triangle, no /19, FROM in the result\'s green', qa('.rv-top .res span').map(txt).join(' ') === 'P4 · FROM P19 3x iR +41' && !/▲/.test(txt('.rv-top .res')) && getComputedStyle(q('.res .from')).color === getComputedStyle(q('.res .r-up')).color && q('.res .from').classList.contains('r-up'), qa('.rv-top .res span').map(txt).join(' '));
+  ok('1. W9-B race from the back of the grid: P4 · FROM P19 3x · +4.2 S iR +41, no triangle, no /19, FROM in the result\'s green', qa('.rv-top .res span').map(txt).join(' ') === 'P4 · FROM P19 3x · +4.2 S iR +41' && !/▲/.test(txt('.rv-top .res')) && getComputedStyle(q('.res .from')).color === getComputedStyle(q('.res .r-up')).color && q('.res .from').classList.contains('r-up'), qa('.rv-top .res span').map(txt).join(' '));
   window.__fx['card-race'] = JSON.parse(RACE0);
   // W9-B: fewer than 3 laps with a gap, or none at all: no gap line, no axis, the label is POSITION
   await use('card-race', {}, () => { const r = window.__fx['card-race'] = JSON.parse(RACE0); r.race.gaps = [null, 2.1, null, null, 3.0]; });
@@ -675,7 +689,8 @@ $rcs = [IO.File]::ReadAllText((Join-Path $root 'dash\src\review.cs'))
 $ar = [regex]::Match($rcs, '(?s)static void AppendRace\(.*?\r?\n        \}').Value
 Src 'W9-B review.cs AppendRace emits "gaps" (gapToLeader per lap, null where missing) and "pits" (the laps with pitStop) beside positions' ($ar -match '\\"gaps\\":\[' -and $ar -match '\\"pits\\":\[' -and $ar -match '"gapToLeader"' -and $ar -match '"pitStop"' -and $ar -match 'Append\("null"\)')
 Src 'W10-C review.cs AppendRace emits "hit" and "of" per corner, drops rows under RaceRowMin (0.020), and the signature line says what r and v are' ($ar -match '\\"hit\\":' -and $ar -match '\\"of\\":' -and $ar -match 'med < RaceRowMin' -and $rcs -match 'const double RaceRowMin = 0\.020' -and $rcs -match '// r = LapRules\.Version .*v = Review\.Version')
-Src 'W11-C review.cs AppendRace emits "ahead" (null without a field log) and "incidents" (null without a verified recording); W12-B "bestRank" (null without a field log), Review.Version 6, the answer shape in one comment at AppendRace' ($ar -match '\\"ahead\\":' -and $ar -match '\\"incidents\\":' -and $ar -match '\\"bestRank\\":' -and $rcs -match 'public const int Version = 6;' -and $rcs -match '(?s)// The race record of /api/review \(v 6\).*?ahead \[s\].*?incidents \[\{lap, corner\}\].*?bestRank \{rank, of, fastest\}.*?static void AppendRace' -and $rcs.Contains('Debrief.RaceIncidents(file, bestLap, track, corners)') -and $rcs.Contains('internal static string BestRank(RfData d)'))
+Src 'W11-C review.cs AppendRace emits "ahead" (null without a field log) and "incidents" (null without a verified recording); W12-B "bestRank" (null without a field log), Review.Version 6, the answer shape in one comment at AppendRace' ($ar -match '\\"ahead\\":' -and $ar -match '\\"incidents\\":' -and $ar -match '\\"bestRank\\":' -and $rcs -match 'public const int Version = 7;' -and $rcs -match '(?s)// The race record of /api/review \(v 7\).*?ahead \[s\].*?incidents \[\{lap, corner\}\].*?bestRank \{rank, of, fastest\}.*?static void AppendRace' -and $rcs.Contains('Debrief.RaceIncidents(file, bestLap, track, corners)') -and $rcs.Contains('internal static string BestRank(RfData d)'))
+Src 'W18-C review.cs AppendRace emits "incidentCost" (null without one) and RaceExtras sums IncidentCost over the incident laps' ($ar -match '\\"incidentCost\\":' -and $rcs.Contains('internal static double IncidentCost(List<KeyValuePair<int, string>> inc, List<LapRec> laps)') -and $rcs.Contains('double cost = IncidentCost(inc, laps);'))
 Src 'W12-B review.css: no AHEAD line on the gap chart, no dashed key; the strip has its own rule' ($cs -notmatch '\.pos \.ah\b' -and $cs -notmatch 'ae-k' -and $cs -notmatch 'stroke-dasharray' -and $cs -match '\.rv \.ah-strip \{')
 $dcs = [IO.File]::ReadAllText((Join-Path $root 'dash\src\debrief.cs'))
 Src 'W11-C debrief.cs: one accessor for the race incidents, verified recordings only, and the debrief''s own incident list uses the same lap rule' ($dcs -match 'internal static List<KeyValuePair<int, string>> RaceIncidents\(' -and $dcs -match 'if \(sess == null \|\| assoc != "verified"\) return null;' -and ([regex]::Matches($dcs, 'IncidentLap\(laps, ')).Count -eq 2)
