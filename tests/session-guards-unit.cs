@@ -101,6 +101,8 @@ namespace IRDash
             Check("mdstart, AI LEVEL START, AGAIN and a guarded route -> 409 IRACING LOADING, nothing ran (" + string.Join(" | ", loadRes) + ")",
                   Array.TrueForAll(loadRes, delegate (string x) { return x == "409 IRACING LOADING"; }) && ran.Count == 0);
             Check("a pick or a toggle still goes while it loads (mdpick, ovtoggle)", ApiDo("mdpick", "c00000001", false, ran) == "200 ok" && ApiDo("ovtoggle", "relative", false, ran) == "200 ok");
+            ran.Clear();
+            Check("W53: /official/import is a guarded route: a loading sim -> 409 IRACING LOADING, nothing ran", Route("/official/import", null, ran) == "409 IRACING LOADING" && Gate.IsGuardedRoute("/official/import", null) && ran.Count == 0);
             simUp = false; RigState.Probe(); ran.Clear();
             foreach (string w in new[] { "starting", "loading", "stuck" })
             {

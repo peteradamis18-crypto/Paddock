@@ -627,6 +627,7 @@ static class T
         Dictionary<string, string> q = new Dictionary<string, string>(); if (name != null) q["name"] = name;
         return Official.Route(path, q, out code);
     }
+    static int AltCopies(string dir, string text) { int n = 0; foreach (string f in Directory.GetFiles(dir, "season-2026s4*.json")) if (File.ReadAllText(f) == text) n++; return n; }
     static string Say(string j) { return j == null ? "" : S(Parse(j)["say"]); }
 
     static void Roll(string root)
@@ -750,7 +751,34 @@ static class T
         Check("a later page Peter pinned himself (2027-s2) is asked as it is", asked.Count >= 1 && asked[0] == "https://www.iracing.com/seasons/2027-s2/", string.Join(" ", asked.ToArray()));
         Sdk.FakeBusy = "pretend session"; try { File.Delete(Path.Combine(dir, "fetch.txt")); } catch { } asked.Clear();
         Check("never in a session: busy, nothing asked", Official.FetchIfAllowed() == "busy" && asked.Count == 0);
-        Sdk.FakeBusy = null; Official.TestTransport = null; WriteProfile(dir, "no", "");
+        Sdk.FakeBusy = null;
+
+        // W53 (1): a PDF link pinned as scheduleurl, the season over: the next season's page is asked, not the PDF (fake fetcher only)
+        Check("W53: the 2026 S4 schedule is back and over", Official.ImportPath(old, "fixture") == null && Official.SeasonOver());
+        WriteProfile(dir, "yes", "https://www.iracing.com/files/2026-season-4-schedule.pdf"); try { File.Delete(Path.Combine(dir, "fetch.txt")); } catch { } asked.Clear();
+        Official.FetchIfAllowed();
+        Check("W53: scheduleurl is a PDF link, the season over: it asks /seasons/2027-s1/ first (" + string.Join(" ", asked.ToArray()) + ")", asked.Count >= 1 && asked[0] == "https://www.iracing.com/seasons/2027-s1/");
+        Official.TestTransport = null; WriteProfile(dir, "no", "");
+
+        // W53 (4): a kept season is never overwritten; the same text is not kept twice; a season with no number still archives
+        string sj = Path.Combine(dir, "season.json"), kept = Path.Combine(dir, "season-2026s4.json"), kept2 = Path.Combine(dir, "season-2026s4-2.json"), kept3 = Path.Combine(dir, "season-2026s4-3.json");
+        string keptBefore = File.ReadAllText(kept);
+        string rollp = Path.Combine(root, "roll53.pdf"); File.WriteAllBytes(rollp, S1RollPdf());
+        string alt = "{\"season\":\"2026 Season 4\",\"source\":\"alt\",\"series\":[]}";
+        File.WriteAllText(sj, alt); Check("W53: import over a different 2026 S4 file", Official.ImportPath(rollp, "fixture") == null);
+        Check("W53: season-2026s4.json is not overwritten; the different one is season-2026s4-2.json", File.ReadAllText(kept) == keptBefore && AltCopies(dir, alt) == 1," files: " + string.Join(",", Array.ConvertAll(Directory.GetFiles(dir, "season*"), delegate (string x) { return Path.GetFileName(x); })) + " keptSame=" + (File.ReadAllText(kept) == keptBefore));
+        File.WriteAllText(sj, alt); Official.ImportPath(rollp, "fixture");
+        Check("W53: the identical file again is skipped (still one copy)", AltCopies(dir, alt) == 1);
+        File.WriteAllText(sj, "{\"season\":\"Old Times\",\"series\":[]}"); Official.ImportPath(rollp, "fixture");
+        Check("W53: a season name without a number still archives (season-oldtimes or season-old)", Directory.GetFiles(dir, "season-old*.json").Length >= 1);
+
+        // W53 (5): a PDF that exists but is locked answers 423 PDF IN USE, not NO PDF
+        string lk = Path.Combine(dir, "locked.pdf"); File.WriteAllBytes(lk, FixturePdf());
+        int lcode; string lr;
+        using (FileStream hold = new FileStream(lk, FileMode.Open, FileAccess.Read, FileShare.None)) { lr = RouteJ("/official/import", "locked.pdf", out lcode); }
+        Check("W53: a locked PDF: 423 PDF IN USE", lcode == 423 && Say(lr) == "PDF IN USE", lcode + " " + lr);
+        File.Delete(lk);
+        Official.TestTransport = null; WriteProfile(dir, "no", "");
     }
 
     // tests\home-test.ps1: /official for HOME, made by this same code (the "his" flags are the server's, not typed by hand)

@@ -108,6 +108,14 @@ namespace IRDash
             Dictionary<string, object> rvMix = StoryResult(RfData.FromJson(dm.ToJson(false, RfSummary.Build(dm), true)));
             Ok("6. a mixed field: START is the class parade place (12) and the gain is class against class (12 - class place)", Convert.ToInt32(rvMix["startPosition"]) == 12 && Convert.ToInt32(rvMix["positionsGained"]) == 12 - Convert.ToInt32(rvMix["classPosition"]), rvMix["startPosition"] + " gained " + rvMix["positionsGained"] + " class " + rvMix["classPosition"]);
 
+            // W53: a mixed field, overall P18 on lap 1 but class P5: the gain is class against class
+            RfData dq = RfData.FromJson(logText); dq.GridRow = true; dq.ParadePos = 0; dq.ParadeCPos = 0;
+            foreach (RfCar c in dq.Cars) if (!c.Me) { c.Cls = c.Cls + "X"; break; }
+            RfLap fl = null; foreach (RfLap l in dq.Car(dq.Me).Laps) if (fl == null || l.N < fl.N) fl = l;
+            fl.Pos = 18; fl.CPos = 5;
+            Dictionary<string, object> rvQ = StoryResult(RfData.FromJson(dq.ToJson(false, RfSummary.Build(dq), true)));
+            Ok("7. mixed field, qualifying row: START is the lap-1 class place (5), not the overall 18; the gain is class against class", Convert.ToInt32(rvQ["startPosition"]) == 5 && Convert.ToInt32(rvQ["positionsGained"]) == 5 - Convert.ToInt32(rvQ["classPosition"]), rvQ["startPosition"] + " gained " + rvQ["positionsGained"] + " class " + rvQ["classPosition"]);
+
             // W46-B/C: what the story's result says about the race itself (the 21:27 race was a real official GR86 race: Official 1, no AI)
             RfData dk = RfData.FromJson(logText); dk.IncLimit = 17;
             Dictionary<string, object> rk = StoryResult(dk);

@@ -302,6 +302,7 @@ namespace IRDash
                 case "/vault/delete":
                 case "/vault/open": case "/share/open":                  // open Explorer / Pi Toolbox / the folder on his screens
                 case "/analysis/pro/save": case "/analysis/pro/delete":
+                case "/official/import":                                 // W53: a loading sim refuses it too (it keeps its own 409 NOT WHILE DRIVING)
                     return true;
                 case "/vault/edit":
                     { string v; return q != null && q.TryGetValue("star", out v) && v == "1"; }   // a star copies the 78 MB telemetry file
@@ -310,7 +311,12 @@ namespace IRDash
         }
         // the label to answer with (409), or null to go ahead. W47-B: a sim that is loading (its program runs, no SDK yet) counts as a session
         public static string GuardDo(string c, string a) { return IsGuardedDo(c, a) ? Guard(c + (c == "ailevel" ? " start" : c == "airace" ? " again" : "")) : null; }
-        public static string GuardRoute(string path, IDictionary<string, string> q) { return IsGuardedRoute(path, q) ? Guard(path) : null; }
+        // W53: /official/import keeps its own 409 NOT WHILE DRIVING for a running session; the gate only adds IRACING LOADING
+        public static string GuardRoute(string path, IDictionary<string, string> q)
+        {
+            if (path == "/official/import" && RigState.SessionOn) return null;
+            return IsGuardedRoute(path, q) ? Guard(path) : null;
+        }
         static string Guard(string what) { return RigState.SessionOn ? RigState.Refuse(what) : RigState.SimLoading ? RigState.RefuseLoading(what) : null; }
 
         // ---- the X-Paddock header rule: a web page's blind fetch('http://localhost:8199/api/do?c=...') must not work ----
