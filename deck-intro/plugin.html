@@ -548,11 +548,15 @@ const LIVE_WHAT = {
 // LISTENING with the seconds left in red (counted here from the moment the add-on saw listening start: voice.cs stops at 10 s),
 // THINKING, KEY NEEDED on an amber key, TALK otherwise (irdash away too: then the key is grey like every live key, a press only fails).
 // /api/voice is asked every 0.5 s only while TALK is busy (after a press), else once a minute with the summary (the deck's request budget).
-const TALK_CAP_S = 10;                                       // voice.cs VoiceCore.MaxListenSec
+const TALK_START_MS = 500;                                   // W21-B: STARTING after a press, then LISTENING with the countdown
+const TALK_CAP_S = 10;                                      // voice.cs VoiceCore.MaxListenSec
 KEYART.ROLE.listen = [KEYART.C.key, KEYART.C.redSoft];      // red words on the dark key (a red fill is only for keys that end something)
 const Talk = {
-  st: '', since: 0, askedAt: -1e9, following: false,
-  busy() { return this.st === 'listening' || this.st === 'thinking' || this.st === 'confirm'; },
+  st: '', since: 0, askedAt: -1e9, following: false, pressAt: -1e9,
+  // W21-B: /api/voice says listening from the press, the mic opens 0.3 to 1 s later (voice.cs shows STARTING): no field says so yet,
+  // so the key reads STARTING for TALK_START_MS after its own press (a "starting" state from irdash wins at once)
+  starting() { return this.st === 'starting' || (this.st === 'listening' && performance.now() - this.pressAt < TALK_START_MS); },
+  busy() { return this.st === 'starting' || this.st === 'listening' || this.st === 'thinking' || this.st === 'confirm'; },
   take(v) {
     const s = v && typeof v.state === 'string' ? v.state : '';
     if (s !== this.st) { this.st = s; this.since = performance.now(); }
@@ -560,8 +564,9 @@ const Talk = {
     if (this.busy()) this.follow();
   },
   // 10, 9, ... 1: never 0 while irdash still says listening (its capture ends a moment after the 10 s)
-  left() { return Math.max(1, Math.min(TALK_CAP_S, Math.ceil(TALK_CAP_S - (performance.now() - this.since) / 1000))); },
+  left() { return Math.max(1, Math.min(TALK_CAP_S, Math.ceil(TALK_CAP_S - (performance.now() - Math.max(this.since, this.pressAt + TALK_START_MS)) / 1000))); },
   spec(b) {
+    if (this.starting()) return Object.assign(b, { label: ['STARTING'] });                      // the dark key, no countdown yet
     if (this.st === 'listening') return Object.assign(b, { label: ['LISTENING'], role: 'listen', count: { main: String(this.left()) } });
     if (this.st === 'thinking') return Object.assign(b, { label: ['THINKING'] });
     if (this.st === 'key') return Object.assign(b, { label: ['KEY', 'NEEDED'], role: 'amber' });
@@ -588,7 +593,8 @@ const Talk = {
       const r = await sendCmd('/api/do?c=' + LIVE_WHAT.talk.cmd + '&a=' + LIVE_WHAT.talk.arg);
       try { const j = await r.json(); v = j && j.voice; } catch (e) { }       // every talk answer carries the /api/voice object (409 KEY NEEDED too)
     } catch (e) { log('live talk: irdash not reachable'); this.take(null); return; }
-    if (v) this.take(v); else this.fetch();
+    if (v) { if (v.state === 'listening' && this.st !== 'listening') this.pressAt = performance.now(); this.take(v); } else this.fetch();
+    later(TALK_START_MS + 20, () => Live.paint(false));          // STARTING turns into LISTENING 10 on time, even with a slow poll
   },
 };
 
