@@ -353,7 +353,7 @@ New-Item -ItemType Directory -Force $tmp | Out-Null
 $ownExe = Join-Path $tmp 'stray-own.exe'
 $otherExe = Join-Path $tmp 'stray-other.exe'
 $ownerFile = Join-Path $root 'dash\stray-owner.txt'
-$title = 'C:\Users\peter\AppData\Local\irdashiespp-0.0.0-testirdashies.exe'
+$title = 'C:\Users\peter\AppData\Local\irdashies\app-0.0.0-test\irdashies.exe'
 $text = 'Windows cannot access the specified device, path, or file. The overlays app was updating.'
 $decoyTitle = 'C:\Windows\System32\notepad.exe'
 $src = @'
