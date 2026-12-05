@@ -357,7 +357,7 @@ const H = {
       // with its number as a race leads with its place: the best clean lap at 56 px --ink, PRACTICE · 5 LAPS beside it at 24 px --ink-3
       // (no best lap: PRACTICE 56 px + its laps)
       const nl = (r.laps || 0) + ((r.laps || 0) === 1 ? ' lap' : ' laps');
-      const head = r.isRace && r.finish > 0 ? H.resultHtml(r, ['pos', 'of', 'up', 'down', 'same'])
+      const head = r.isRace && r.finish > 0 ? H.resultHtml(r, ['pos', 'of', 'up', 'down', 'same', 'ir'])    // W15-E: the iR change as REVIEW shows it, after FROM Pn
         : r.isRace ? '<b class="kind">Race</b>'
         : r.best > 0 ? '<b class="lapt">' + esc(F.lap(r.best)) + '</b><span class="pl">' + esc(F.sessionName(r.type) + DOT + nl) + '</span>'
         : '<b class="kind pq">' + esc(F.sessionName(r.type)) + '</b><span class="of laps">' + esc(nl) + '</span>';

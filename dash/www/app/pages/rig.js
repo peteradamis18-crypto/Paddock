@@ -8,7 +8,8 @@
    apps that are wrong (P4: none when all is well), NIGHT CHECK, QUIET PC (only when set up), LAST RACE with PC DETAIL; right
    column, one row of 88 px each with a 240 px label: AC (its status and one CHANGE button), START-UP SOUND, MIC, VOICE, DISK, YOUTUBE. The AC
    button opens the AC's own screen (S1/I14: POWER, TARGET, AUTO-COOL, PRESET there, BACK or Esc back), so the main screen has at
-   most 7 tab stops when all is well (FIX makes 8 while something is wrong: it is the primary, focused first).
+   most 7 tab stops with a key kept (PASTE KEY makes 8 while it shows: no key yet; FIX adds one while something is wrong, it is the
+   primary, focused first). tests/rig-test.ps1 counts the main view's stops in both states.
    DISK and YOUTUBE moved here from RACES (decision 8): the same /api/library facts and the same /api/do presses RACES used
    (raceempty, ytprivacy, yttemplate). EMPTY TRASH cannot be undone, so it asks once with a differently named key (EMPTY 6 GB · CANCEL).
    A page module for the shell (W3-1): mount(el, ctx), unmount(). Every part comes through ctx.data.on('state'); /perf and /api/library
@@ -404,7 +405,7 @@ const R = {
       const rc = v.recent;
       h += '<div class="nums"><div class="n avg"><b>' + v.avg + '</b><span>AVG FPS</span></div>' +
         '<div class="n low"><b>' + (v.low == null ? '–' : v.low) + '</b><span>LOW FPS</span></div>' +
-        (rc ? '<b class="l5 avg">' + rc.avg + '</b><b class="l5 low">' + (rc.low == null ? '–' : rc.low) + '</b><span class="l5k">' + rc.label + '</span>' : '') + '</div>';
+        (rc ? '<b class="l5 avg">' + rc.avg + '</b><span class="l5w"><b class="l5 low">' + (rc.low == null ? '–' : rc.low) + '</b><span class="l5k">' + rc.label + '</span></span>' : '') + '</div>';
       if (v.verdict) h += '<p class="verdict"><span class="word ' + v.verdict.tone + '">' + esc(v.verdict.word) + '</span>' +
         (v.verdict.detail ? '<span class="detail">' + esc(v.verdict.detail) + '</span>' : '') + '</p>' +
         (v.verdict.cause ? '<p class="cause">' + esc(v.verdict.cause) + '</p>' : '');
