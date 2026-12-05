@@ -259,3 +259,13 @@ h2 small { margin-left: 8px; font-size: var(--p-label); letter-spacing: .04em; c
 }
 @media (min-width: 560px) { .opts { max-width: 520px; } }
 @media (prefers-reduced-motion: reduce) { .sk, .tile.again::after { animation: none; } }
+
+/* W34-A: POSITION BY LAP as one strip (a bar per lap, P1 gold; 40 laps fit 375 px), the pairing hint, the tab bar stepping aside while typing */
+.bars.strip { gap: 2px; height: 96px; overflow: hidden; }
+.bars.strip i { min-width: 1px; }
+.bars.strip i.p1 { background: var(--gold); }
+.ends { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; font-size: var(--p-label); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); font-weight: 600; }
+.led { margin-top: 6px; font-size: var(--p-label); letter-spacing: .06em; text-transform: uppercase; color: var(--gold); font-weight: 600; }
+.pair p.hint { letter-spacing: .02em; white-space: nowrap; }
+.row.phones { margin-top: 24px; }
+body.typing #tabs { display: none; }

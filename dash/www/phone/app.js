@@ -62,6 +62,9 @@ const PhoneApp = {
     document.addEventListener('touchstart', () => { this.touchAt = Date.now(); }, { passive: true });
     const up = () => { this.touchAt = 0; if (this.later) { this.later = false; this.render(); } };
     document.addEventListener('touchend', up, { passive: true }); document.addEventListener('touchcancel', up, { passive: true });
+    // W34-A: the tab bar steps aside while the search field has focus (landscape with the keyboard open had no room left)
+    document.addEventListener('focusin', e => { if (e.target && e.target.id === 'findText') document.body.classList.add('typing'); });
+    document.addEventListener('focusout', e => { if (e.target && e.target.id === 'findText') document.body.classList.remove('typing'); });
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') this.poll(); });
     window.addEventListener('popstate', () => this.closeDetail());
     this.fitKeyboard();
@@ -108,7 +111,17 @@ const PhoneApp = {
   },
   async json(url) { return (await this.api(url)).json(); },
 
-  needPair() { if (this.paired !== 'need') { this.paired = 'need'; this.skelName = ''; this.render(); } },
+  // a phone that was paired a moment ago and now gets a 401 was forgotten on the PC (a cold open has no error to show)
+  needPair() { if (this.paired !== 'need') { if (this.paired === true) this.pairErr = 'FORGOTTEN BY THE PC'; this.paired = 'need'; this.skelName = ''; this.render(); } },
+  // the refusal as a label: the server's code when it sends one (W34-C), else its sentence (phone.cs says one sentence for wrong and expired today)
+  pairWhy(j) {
+    const c = String((j && j.code) || '').toLowerCase(), w = String((j && j.why) || '').toLowerCase();
+    if (c === 'locked' || /locked|too many|try again in/.test(w)) return 'LOCKED · TRY IN 60 S';
+    if (c === 'revoked' || /forgot|revoked/.test(w)) return 'FORGOTTEN BY THE PC';
+    if (c === 'expired') return 'CODE EXPIRED · SCAN AGAIN';
+    if (c === 'wrong') return 'WRONG CODE';
+    return /expired/.test(w) && !/not right/.test(w) ? 'CODE EXPIRED · SCAN AGAIN' : 'WRONG CODE';
+  },
 
   async pair(code) {
     this.pairErr = '';
@@ -117,7 +130,7 @@ const PhoneApp = {
       const ac = typeof AbortController === 'undefined' ? null : new AbortController(), tm = ac ? setTimeout(() => ac.abort(), 10000) : 0;
       let r; try { r = await fetch(u, ac ? { cache: 'no-store', signal: ac.signal } : { cache: 'no-store' }); } finally { if (tm) clearTimeout(tm); }
       const j = await r.json();
-      if (!r.ok || !j.ok) { this.pairErr = j.why || 'WRONG CODE'; this.paired = 'need'; this.skelName = ''; this.render(); return false; }
+      if (!r.ok || !j.ok) { this.pairErr = this.pairWhy(j); this.paired = 'need'; this.skelName = ''; this.render(); return false; }
       this.forget(); this.devId = j.id; this.paired = true; this.skelName = ''; this.toast('PAIRED');
       this.render(); this.poll(); return true;
     } catch (e) { this.pairErr = 'PC NOT FOUND · HOME WI-FI'; this.paired = 'need'; this.skelName = ''; this.render(); return false; }
@@ -133,13 +146,9 @@ const PhoneApp = {
       this.paintStrip();
       // D-05: a session just ended (the PC was connected and now is not): show the debrief mirror within 60 s
       const conn = !!(this.st && this.st.connected);
-      if (conn) {
-        this.dbCheckedOffline = false;
-        if (this.db) { this.db = null; if (this.page === 'laps') this.renderLaps(); }
-      }
-      if (!conn && !this.st.driving && ((this.wasConnected) || !this.dbCheckedOffline)) {
-        this.dbCheckedOffline = true; this.startDebrief();
-      }
+      // W34-A: a cold open (the first poll finds no session) stays on HOME; only connected true -> false opens the debrief
+      if (conn && this.db) { this.db = null; if (this.page === 'laps') this.renderLaps(); }
+      if (this.wasConnected && !conn && !this.st.driving) this.startDebrief();
       this.wasConnected = conn;
       const pg = this.page;
       if (pg === 'home') this.renderHome();
@@ -242,6 +251,7 @@ const PhoneApp = {
     if (p === 'clips') { p = 'laps'; this.lapSeg = 'videos'; }       // the old name of the Videos part of Laps
     if (this.page === 'setup' && p !== 'setup') this.send('mdclose', '');
     this.page = p; this.detail = null; this.clip = null; this.from = ''; this.skelName = '';
+    document.body.classList.remove('typing');
     clearTimeout(this.shareTimer);
     document.querySelectorAll('#tabs button').forEach(b => { const on = b.dataset.nav === p; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     document.getElementById('scroll').scrollTop = 0;
@@ -295,7 +305,7 @@ const PhoneApp = {
   },
 
   pairHtml() {
-    return '<div class="pair"><img class="q" src="icon.png" alt=""><h1>Pair phone</h1><p>Code · top screen · RIG</p>' +
+    return '<div class="pair"><img class="q" src="icon.png" alt=""><h1>Pair phone</h1><p class="hint">SCAN THE CODE ON THE TOP SCREEN</p>' +
       '<input id="pairCode" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="000000" autocomplete="one-time-code" aria-label="Pairing code">' +
       '<button type="button" class="go" data-pair-go="1" data-local="1">PAIR</button>' + (this.pairErr ? '<div class="err">' + this.esc(this.pairErr) + '</div>' : '') + '</div>';
   },
@@ -320,7 +330,7 @@ const PhoneApp = {
     if (sess) {
       h += '<div class="card"><span class="lbl">' + (inCar ? 'In car' : s.replay ? 'Replay' : 'Session') + '</span><b class="big2">' + e(this.track(s.track) || 'iRacing') + '</b>' +
         '<div class="sub">' + [this.car(s.car), s.session, s.pits ? 'PIT' : '', s.towWait ? 'RESET WAITING' : ''].filter(Boolean).map(e).join(' · ') + '</div>' +
-        '<div class="stats"><div><b>' + (s.pos > 0 ? 'P' + s.pos : this.none()) + '</b><span>Class</span></div><div><b>' + (s.lap > 0 ? s.lap : this.none()) + '</b><span>Lap</span></div><div><b>' + this.inc(s.inc) + '</b><span>Inc</span></div><div><b>' + this.lap(s.best) + '</b><span>Best</span></div></div></div>';
+        '<div class="stats"><div><b>' + (s.pos > 0 ? 'P' + s.pos : this.none()) + '</b><span>POS</span></div><div><b>' + (s.lap > 0 ? s.lap : this.none()) + '</b><span>Lap</span></div><div><b>' + this.inc(s.inc) + '</b><span>INCIDENTS</span></div><div><b>' + this.lap(s.best) + '</b><span>Best</span></div></div></div>';
     }
     if (inCar) {
       h += '<h2>Pit</h2><div class="grid">' + this.keyTiles(['fuel-finish', 'pit-tires', 'pit-fr', 'pit-clear']) + '</div>';
@@ -331,7 +341,7 @@ const PhoneApp = {
     const last = !inCar && this.sessions && ((this.lastFile && this.sessions.find(x => x.file === this.lastFile)) || this.sessions.filter(x => this.counts(x))[0]);
     if (last) h += '<h2>Last session</h2><button type="button" class="row' + (last.pb ? ' pb' : '') + '" data-pick="' + e(last.file) + '" data-local="1"><div><b>' + e(this.track(last.track)) + '</b><span>' + e(this.car(last.car)) + ' · ' + e(this.kind1(last.type)) + ' · ' + e(this.when(last.ts)) + '</span></div><em>' + (last.best ? this.lap(last.best) : '') + '</em></button>';
     const n = s.phone && s.phone.paired != null ? s.phone.paired : '';
-    h += '<h2>Phones</h2><button type="button" class="row" data-phones="1" data-local="1"><div><b>PAIRED</b></div><em>' + (this.phonesOpen ? 'HIDE' : n) + '</em></button>';
+    h += '<button type="button" class="row phones" data-phones="1" data-local="1"><div><b>PAIRED PHONES</b></div><em>' + (this.phonesOpen ? 'HIDE' : n) + '</em></button>';
     if (this.phonesOpen) h += '<div class="list" style="margin-top:8px">' + (this.phones ? this.phones.map(x => '<button type="button" class="row" data-forget="' + e(x.id) + '" data-local="1"><div><b>' + e(x.name) + '</b><span>' + e(x.since) + ' · ' + e(String(x.seen).replace(/^\w+ now$/, 'now')) + '</span></div><em class="arm">FORGET</em></button>').join('') : this.skeleton([64])) + '</div>';
     this.part('hBody', h);
     this.setDock(this.big('key', act[0], busy ? 'STARTING' : act[1], { cls: busy ? 'busy' : '', busy: !inCar, next: !busy }));
@@ -413,7 +423,7 @@ const PhoneApp = {
     h += '<h2>Levels</h2>';
     for (const it of s.items || []) {
       const live = it.live !== false, nm = this.esc(it.name), off = live ? '' : ' disabled';
-      h += '<div class="snd' + (it.mute ? ' muted' : '') + '"><div class="nm"><b>' + nm + '</b><span>' + (live ? (it.mute ? 'Muted' : it.vol + ' %') : 'Idle') + '</span></div>' +
+      h += '<div class="snd' + (it.mute ? ' muted' : '') + '"><div class="nm"><b>' + nm + '</b><span>' + (live ? (it.mute ? 'Muted' : it.vol) : 'Idle') + '</span></div>' +
         '<div class="ctl"><button type="button" data-c="sndvol" data-a="' + it.id + ':-10" aria-label="' + nm + ' down"' + off + '>−</button><div class="bar"><i style="width:' + (live ? it.vol : 0) + '%"></i></div>' +
         '<button type="button" data-c="sndvol" data-a="' + it.id + ':+10" aria-label="' + nm + ' up"' + off + '>+</button>' +
         '<button type="button" class="m' + (it.mute ? ' on' : '') + '" data-c="sndmute" data-a="' + it.id + '"' + off + '>Mute</button></div></div>';
@@ -611,7 +621,7 @@ const PhoneApp = {
       if (typeof r.cleanLaps === 'number') rows.push(['CLEAN LAPS', r.cleanLaps + ' /' + r.totalLaps]);
       if (rows.length) h += '<div class="card"><span class="lbl">Detail</span><div class="list" style="margin-top:6px">' + rows.map(x => this.dbRow(x[0], x[1])).join('') + '</div></div>';
       const positions = (j.positionByLap || []).filter(x => x && x.lap > 0 && x.position > 0);
-      if (positions.length) h += '<div class="card"><span class="lbl">Position by lap</span><div class="list" style="margin-top:6px">' + positions.map(x => this.dbRow('LAP ' + x.lap, 'P' + x.position)).join('') + '</div></div>';
+      if (positions.length) h += this.lapStrip(positions);
     } else if (j.practice) {
       const p = j.practice, rows = [];
       if (typeof p.best === 'number') rows.push(['BEST', this.lap(p.best)]);
@@ -637,6 +647,14 @@ const PhoneApp = {
     const inc = (j.incidents || []).filter(r => r.lap > 0);
     if (inc.length) h += '<div class="card"><span class="lbl">Incidents</span><div class="list" style="margin-top:6px">' + inc.map(r => this.dbRow([r.lap ? 'LAP ' + r.lap : '', r.corner, r.type].filter(Boolean).join(' \u00b7 '), '')).join('') + '</div></div>';
     return h + this.debriefBar(j, d);
+  },
+  // POSITION BY LAP as one strip: a bar per lap (P1 the tallest, gold), START and FINISH under the ends, LED FROM under it when he led
+  lapStrip(pos) {
+    const worst = Math.max.apply(null, pos.map(x => x.position)), led = pos.filter(x => x.position === 1)[0];
+    const bar = x => '<i class="' + (x.position === 1 ? 'p1' : '') + '" style="height:' + (worst > 1 ? Math.round(100 - (x.position - 1) / (worst - 1) * 78) : 100) + '%" title="L' + x.lap + ' P' + x.position + '"></i>';
+    return '<div class="card"><span class="lbl">Position by lap</span><div class="bars strip" role="img" aria-label="Position by lap">' + pos.map(bar).join('') + '</div>' +
+      '<div class="ends"><span>START · P' + pos[0].position + '</span><span>FINISH · P' + pos[pos.length - 1].position + '</span></div>' +
+      (led ? '<div class="led">LED FROM L' + led.lap + '</div>' : '') + '</div>';
   },
   debriefBar(j, d) {
     const b = j.bar || {}, dd = b.deepDive || {}, id = j.id || d.file || '', e = x => this.esc(x);
