@@ -112,16 +112,24 @@ namespace IRDash
         public static Func<DateTime> Clock;      // test seam: null = the real clock
         static DateTime Now { get { return Clock != null ? Clock() : DateTime.UtcNow; } }
         static DateTime wallAtStart = DateTime.UtcNow; static readonly Stopwatch monoSinceStart = Stopwatch.StartNew();
+        // W39-B: a monotonic clock that is never restarted, with a test seam (MonoAdd), so the 24 h hold below can be driven by a test
+        static readonly Stopwatch monoAlways = Stopwatch.StartNew(); public static TimeSpan MonoAdd = TimeSpan.Zero;
+        static TimeSpan holdUntil = TimeSpan.Zero;
         static bool ClockSane(DateTime now)
         {
             try
             {
-                if (Math.Abs(((DateTime.UtcNow - wallAtStart) - monoSinceStart.Elapsed).TotalMinutes) > 60)
+                // W39-B: the wall clock is read through Now (the test seam), like Prune's own time, so a test can move it
+                if (Math.Abs(((Now - wallAtStart) - monoSinceStart.Elapsed).TotalMinutes) > 60)
                 {
                     // W36-A: skip this once, then trust the clock as it is now. A latch would switch the 90-day forget off until a restart after
                     // one overnight sleep (the wall clock runs on, the stopwatch may not); a real jump is caught the one time it happens.
-                    wallAtStart = DateTime.UtcNow; monoSinceStart.Restart(); return false;
+                    // W39-B: and hold the forget off for 24 h of monotonic time after that: a sleep then costs a day's delay of the 90-day
+                    // forget, but a year's jump forward (a dead clock battery fixed) is re-baselined with every phone looking unseen and must
+                    // not forget them on the very next call. A missed forget costs nothing; a wrong one makes Peter pair again.
+                    wallAtStart = Now; monoSinceStart.Restart(); holdUntil = monoAlways.Elapsed + MonoAdd + TimeSpan.FromHours(24); return false;
                 }
+                if (monoAlways.Elapsed + MonoAdd < holdUntil) return false;
                 DateTime newest = DateTime.MinValue;
                 foreach (Device d in devices) if (d.Seen > newest) newest = d.Seen;
                 foreach (string f in new[] { TokenFile, ForgottenFile })

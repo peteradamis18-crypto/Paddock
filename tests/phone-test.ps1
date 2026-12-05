@@ -129,7 +129,19 @@ namespace IRDash
             Ok("the wall clock jumped while irdash ran: forgets nobody", ans == null && id == "cccc0400", ans);
             foreach (object o in (System.Collections.IList)G("devices")) o.GetType().GetField("Seen").SetValue(o, DateTime.UtcNow.AddDays(-400));
             ans = Phone.Refusal(D("X-Paddock-Token", t400), out id);
-            Ok("W36-A the jump skipped the forget once and re-baselined: the next call, with the clock stable, forgets (no restart needed; 401 code revoked)", ans != null && ans.Contains("\"revoked\""), ans);
+            Ok("W39-B after the re-baseline the forget is held off 24 h of monotonic time: the next call, clock stable, still forgets nobody", ans == null && id == "cccc0400", ans);
+            Phone.MonoAdd = Phone.MonoAdd + TimeSpan.FromHours(25);
+            foreach (object o in (System.Collections.IList)G("devices")) o.GetType().GetField("Seen").SetValue(o, DateTime.UtcNow.AddDays(-400));      // the held call touched Seen
+            ans = Phone.Refusal(D("X-Paddock-Token", t400), out id);
+            Ok("W36-A/W39-B after 24 h of monotonic time with the clock stable, the forget runs again (no restart needed; 401 code revoked)", ans != null && ans.Contains("\"revoked\""), ans);
+            string tY = new string('8', 48); long dY = DateTime.UtcNow.AddDays(-1).Ticks;
+            File.WriteAllText(tokens, "yyyy0001\t" + Sha(tY) + "\tYear\t" + dY + "\t" + dY + "\r\n"); File.Delete(fgf);
+            Phone.Clock = () => DateTime.UtcNow.AddDays(400);      // the clock fixed a year forward: every phone looks unseen
+            Phone.Init(dir, dash);
+            bool kept = true; string last3 = "";
+            for (int i = 0; i < 3; i++) { last3 = Phone.Refusal(D("X-Paddock-Token", tY), out id); if (last3 != null || id != "yyyy0001") kept = false; }
+            Phone.Clock = null;
+            Ok("W39-B the clock 400 days forward, three Prunes: nothing forgotten (the phone still works)", kept, last3);
             string tA = new string('d', 48), tB = new string('e', 48), tC = new string('f', 48), tG = new string('9', 48), tS = new string('7', 48);
             File.WriteAllText(fgf, Sha(tA) + "\t9999999999999999999\r\n" + Sha(tB) + "\t9000000000000000000\r\n" + Sha(tC) + "\t-5\r\n" + Sha(tG) + "\t" + DateTime.UtcNow.Ticks + "\r\n");
             File.WriteAllText(tokens, "eeee0001\t" + Sha(tS) + "\tTorn\t9999999999999999999\t9000000000000000000\r\n");
@@ -776,10 +788,25 @@ window.__dbLeave = async () => {
     return { c1: c1, armed: armed, c2: calls };
   } finally { A.json = realJson; A.loadDebrief = realLoad; A.db = null; }
 };
+// W39-B: a session ends, he leaves LAPS at 1 s and comes back: a debrief or NOT READY after 6 s, never a skeleton; a loading debrief with no timer starts its load again
+window.__dbBack = async () => {
+  const A = PhoneApp, realJson = A.json, sleep = ms => new Promise(r => setTimeout(r, ms)); let calls = 0;
+  A.json = async u => { throw new Error('offline'); };
+  const realLoad = A.loadDebrief; A.loadDebrief = function () { calls++; return realLoad.apply(this, arguments); };
+  try {
+    A.db = null; A.sessions = null; A.page = 'laps'; A.startDebrief(); await sleep(1000);
+    A.show('home'); const dropped = A.db === null; A.show('laps'); await sleep(6000);
+    const sk1 = document.querySelectorAll('#main .sk').length;
+    A.show('home'); A.db = { loading: true }; A.dbWaitUntil = 0; A.sessions = null; const c0 = calls;
+    A.show('laps'); A.db = { loading: true }; A.dbWaitUntil = 0; A.skelName = ''; A.render(); await sleep(6500);
+    const sk2 = document.querySelectorAll('#main .sk').length, txt = document.getElementById('main').innerText;
+    return { dropped: dropped, sk1: sk1, rearmed: calls > c0, sk2: sk2, notReady: /Not ready/i.test(txt) };
+  } finally { A.json = realJson; A.loadDebrief = realLoad; A.db = null; A.dbBusy = false; clearTimeout(A.dbTimer); A.dbTimer = 0; }
+};
 true
 '@
   $null = Cdp-Eval "window.__setScreen('laps-debrief').then(() => true)"
-  $s20 = Cdp-JsonAsync "window.__strip(20)"
+  $s20 =Cdp-JsonAsync "window.__strip(20)"
   Check "W34-A the strip for a 20-lap fixture: 20 bars, P1 the tallest, START $dot P5 and FINISH $dot P2 under the ends, LED FROM L$($s20.expLed), no row per lap, card $([math]::Round($s20.h)) px" ($s20.bars -eq 20 -and $s20.inside -and $s20.tallest -and $s20.ends -eq "START $dot P5 FINISH $dot P2" -and $s20.led -eq "LED FROM L$($s20.expLed)" -and $s20.rows -eq 0 -and -not $s20.wide -and $s20.h -lt 260) ($s20 | ConvertTo-Json -Compress)
   Cdp-Shot (Join-Path $shots 'phone3-strip-20-laps-375.png')
   $s40 = Cdp-JsonAsync "window.__strip(40)"
@@ -798,6 +825,7 @@ true
   $h450 = Cdp-JsonAsync "window.__strip(450)"
   Check "W36-A a 450-lap strip buckets 2 laps a bar: $($h450.bars) bars all inside, no sideways scroll, FINISH P2 kept, narrowest $([math]::Round($h450.minW,2)) px" ($h450.bars -eq 225 -and $h450.inside -and -not $h450.wide -and $h450.minW -ge 1 -and $h450.ends -match 'FINISH . P2$') ($h450 | ConvertTo-Json -Compress)
   Cdp-Shot (Join-Path $shots 'phone3-strip-450-laps-375.png')
+  $null = Cdp-Eval "window.__setScreen('laps-debrief').then(() => true)"
   $null = Cdp-Eval "window.__setScreen('laps-debrief').then(() => true)"
   $dl = Cdp-JsonAsync "window.__dbLeave()"
   Check "W36-A leaving the page clears the debrief retry: armed $($dl.armed), loads stay $($dl.c1) after 5.6 s on HOME (got $($dl.c2))" ($dl.armed -and $dl.c1 -eq 1 -and $dl.c2 -eq 1) ($dl | ConvertTo-Json -Compress)
@@ -869,6 +897,13 @@ true
   $g.Dispose(); $bmp.Save((Join-Path $shots 'phone3-sheet-pairing-labels.png'), [Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
   Check 'W34-A contact sheet phone3-sheet-pairing-labels.png written' (Test-Path (Join-Path $shots 'phone3-sheet-pairing-labels.png'))
   Check 'W34-A no JS errors at 375 px' ($script:cdp.errors.Count -eq 0) ($script:cdp.errors -join ' | ')
+  # W39-B: last in this section, so its long waits cannot shift the heartbeat under the pairing checks above
+  $null = Cdp-Eval "PhoneApp.paired = true; window.__setScreen('laps-debrief').then(() => true)"
+  $h901 = Cdp-JsonAsync "window.__strip(901, [5, 6, 7, 8])"
+  $tt = Cdp-Json "Array.from(document.querySelectorAll('.bars.strip i')).map(x => x.title).filter(t => /^L(901|5)\b/.test(t))"
+  Check "W39-B the 901-lap strip titles: one-lap bucket 'L901 P..', all-missing bucket 'L5-8' ($(@($tt) -join ' | '))" ((@($tt | Where-Object { $_ -match '^L901 P\d+$' }).Count -eq 1) -and (@($tt | Where-Object { $_ -eq 'L5-8' }).Count -eq 1) -and (@($tt | Where-Object { $_ -match '901-901' }).Count -eq 0))
+  $dbk = Cdp-JsonAsync "window.__dbBack()"
+  Check "W39-B leave LAPS at 1 s with no debrief, return, wait 6 s: dropped, no skeleton; a loading debrief with no timer reloads and ends Not ready, never a skeleton ($($dbk | ConvertTo-Json -Compress))" ($dbk.dropped -and $dbk.sk1 -eq 0 -and $dbk.rearmed -and $dbk.sk2 -eq 0 -and $dbk.notReady) ($dbk | ConvertTo-Json -Compress)
   Cdp-Close
   # (6) landscape with the keyboard: the tab bar steps aside while the search field has focus, so the field and the list keep the room
   foreach ($kb in @(@{ w = 852; h = 393; tag = 'landscape' }, @{ w = 852; h = 193; tag = 'keyboard-up' })) {

@@ -251,7 +251,8 @@ const PhoneApp = {
   show(p) {
     if (p === 'clips') { p = 'laps'; this.lapSeg = 'videos'; }       // the old name of the Videos part of Laps
     if (this.page === 'setup' && p !== 'setup') this.send('mdclose', '');
-    clearTimeout(this.dbTimer);      // W36-A: a left page never fetches the debrief again
+    clearTimeout(this.dbTimer); this.dbTimer = 0; this.dbBusy = false;      // W36-A: a left page never fetches the debrief again
+    if (this.page === 'laps' && p !== 'laps' && this.db && !this.db.data) this.db = null;   // W39-B: and one with nothing in it is dropped, so no skeleton waits for a fetch that will not come
     this.page = p; this.detail = null; this.clip = null; this.from = ''; this.skelName = '';
     document.body.classList.remove('typing');
     clearTimeout(this.shareTimer);
@@ -568,6 +569,8 @@ const PhoneApp = {
   renderLaps() {
     if (this.detail) { this.skel('laps-detail', '<div id="lBody"></div>'); this.part('lBody', this.detailHtml()); this.setDock(this.backDock(this.from ? 'Home' : 'Sessions')); return; }
     if (this.clip) { this.skel('laps-clip', '<div id="lBody"></div>'); this.part('lBody', this.clipHtml()); this.setDock(this.backDock('Videos')); this.paintShare(); return; }
+    // W39-B: a debrief still loading with no fetch pending (its page was left and came back) starts the load again, so a skeleton never stays
+    if (this.db && this.db.loading && !this.db.data && !this.db.failed && !this.dbBusy && !this.dbTimer) this.loadDebrief();
     if (this.db) { this.skel('laps-debrief', '<div id="lBody"></div>'); this.part('lBody', this.debriefHtml()); this.setDock(this.backDock('Sessions')); return; }
     this.skel('laps', '<div id="lSeg"></div><div id="lBody"></div>');
     this.part('lSeg', this.seg('laps', [['sessions', 'Sessions'], ['videos', 'Videos']], this.lapSeg));
@@ -587,6 +590,7 @@ const PhoneApp = {
   },
   async loadDebrief() {
     const d = this.db; if (!d) return;
+    this.dbTimer = 0; this.dbBusy = true;      // W39-B: renderLaps re-arms only when none is running or waiting
     try {
       if (!this.sessions || Date.now() - this.sessionsAt > 8000) { const sj = await this.json('/sessions'); this.sessions = sj.sessions || []; this.lastFile = sj.last || ''; this.sessionsAt = Date.now(); }
       const newest = (this.lastFile && (this.sessions || []).find(s => s.file === this.lastFile)) || (this.sessions || []).filter(s => this.counts(s))[0];
@@ -596,12 +600,14 @@ const PhoneApp = {
           d.data = j; d.file = newest.file; d.loading = false;
           try { const v = await this.json('/vault'); d.cw = !!(v && v.cosworth && v.cosworth.installed); } catch (e) { }
           // W34-B: the rows are REVIEW's: the same JSON the top screen reads; none (no race, still working, offline) = today's /debrief rows
-          try { const rv = await this.json('/api/review?id=' + encodeURIComponent(newest.file)); d.rv = rv && rv.state === 'ready' && rv.race ? rv : null; } catch (e) { if (e.message === 'pair') return; d.rv = null; }
+          try { const rv = await this.json('/api/review?id=' + encodeURIComponent(newest.file)); d.rv = rv && rv.state === 'ready' && rv.race ? rv : null; } catch (e) { if (e.message === 'pair') { this.dbBusy = false; return; } d.rv = null; }
+          this.dbBusy = false;
           if (this.db === d && this.page === 'laps') this.render();
           return;
         }
       }
-    } catch (e) { if (e.message === 'pair') return; }
+    } catch (e) { if (e.message === 'pair') { this.dbBusy = false; return; } }
+    this.dbBusy = false;
     if (this.db === d && Date.now() < this.dbWaitUntil) this.dbTimer = setTimeout(() => this.loadDebrief(), 3000);
     // W35-B: one more try 5 s after the minute is up (the Wi-Fi back, the file read late) before it says Not ready
     else if (this.db === d && !d.data && !d.retried) { d.retried = true; this.dbTimer = setTimeout(() => this.loadDebrief(), 5000); }
@@ -722,8 +728,8 @@ const PhoneApp = {
     }
     const gap = bars.length <= 40 ? 2 : bars.length <= 100 ? 1 : 0;
     const bar = x => x.position > 0
-      ? '<i class="' + (x.position === 1 ? 'p1' : '') + '" style="height:' + (worst > 1 ? Math.round(100 - (x.position - 1) / (worst - 1) * 78) : 100) + '%" title="L' + x.lap + (x.to ? '-' + x.to : '') + ' P' + x.position + '"></i>'
-      : '<i class="nopos" style="height:22%" title="L' + x.lap + '"></i>';
+      ? '<i class="' + (x.position === 1 ? 'p1' : '') + '" style="height:' + (worst > 1 ? Math.round(100 - (x.position - 1) / (worst - 1) * 78) : 100) + '%" title="L' + x.lap + (x.to && x.to !== x.lap ? '-' + x.to : '') + ' P' + x.position + '"></i>'
+      : '<i class="nopos" style="height:22%" title="L' + x.lap + (x.to && x.to !== x.lap ? '-' + x.to : '') + '"></i>';
     return '<div class="card"><span class="lbl">Position by lap</span><div class="bars strip" style="gap:' + gap + 'px" role="img" aria-label="Position by lap">' + bars.map(bar).join('') + '</div>' +
       '<div class="ends"><span>START · P' + pos[0].position + '</span><span>FINISH · P' + pos[pos.length - 1].position + '</span></div>' +
       (led ? '<div class="led">LED FROM L' + led.lap + '</div>' : '') + '</div>';
