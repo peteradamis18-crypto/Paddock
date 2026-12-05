@@ -309,6 +309,10 @@ try {
   # W32-B (findings-pass-28 item 2): the deck holds no share words of its own: raceState shows the feed's shareWord as it comes, cut in two for a key
   $ew = Invoke-DeckJs $page "(() => { const M = ' ' + String.fromCharCode(0xB7) + ' '; const s = (kind, w) => raceState({ state: { kind }, shareWord: w }); return { f: s('failed', 'SHARE FAILED' + M + 'QUOTA').long, q: s('queued', 'WAITING' + M + '9 AM').parts.join('|'), p: s('sharing', 'SHARING 42 %').parts.join('|'), n: s('none', 'NOT SHARED').long, e: raceState({ state: { kind: 'none' } }).long }; })()"
   Check "the state line is the server's word (SHARE FAILED $([char]0xB7) QUOTA), a key cuts it in two (WAITING|9 AM, SHARING|42 %), no word means none ($($ew.f) / $($ew.q) / $($ew.p) / '$($ew.e)')" ($ew.f -eq ('SHARE FAILED ' + [char]0xB7 + ' QUOTA') -and $ew.q -eq 'WAITING|9 AM' -and $ew.p -eq 'SHARING|42 %' -and $ew.n -eq 'NOT SHARED' -and $ew.e -eq '')
+  # W35-C: no shareWord in the feed (an older irdash, a mock): a local word per kind; and a SIGN IN word is always a press (ytsignin)
+  $fb = Invoke-DeckJs $page "(() => { const s = kind => raceState({ state: { kind } }); const n = raceState({ state: { kind: 'none' }, shareWord: 'SIGN IN' }); return { sh: s('sharing').long, q: s('queued').long, ok: s('shared').long, f: s('failed').long, si: s('signin').long, off: s('offline').long, none: s('none').long, nk: n.k }; })()"
+  Check "no shareWord: a local word per kind ($($fb.sh) / $($fb.q) / $($fb.ok) / $($fb.f) / $($fb.si) / $($fb.off) / '$($fb.none)')" ($fb.sh -eq 'SHARING' -and $fb.q -eq 'WAITING' -and $fb.ok -eq 'ON YOUTUBE' -and $fb.f -eq 'SHARE FAILED' -and $fb.si -eq 'SIGN IN' -and $fb.off -eq ('WAITING ' + [char]0xB7 + ' NO INTERNET') -and $fb.none -eq '')
+  Check 'the SIGN IN word is clickable even when the state kind is none (signed out, nothing pressed)' ($fb.nk -eq 'signin')
   Press 6 3 300
   # r04 signin
   Press 4 0 500

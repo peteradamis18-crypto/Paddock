@@ -602,9 +602,21 @@ namespace IRDash
                W("{\"kind\":\"queued\",\"error\":\"daily limit\"}", false, true, DateTime.MinValue) == "WAITING" + M + "9 AM" &&
                W("{\"kind\":\"queued\",\"error\":\"daily limit\"}", false, true, eve) == "WAITING" + M + "9 PM");
             Ok("18a. on YouTube: ON YOUTUBE · PRIVATE / PUBLIC", W("{\"kind\":\"shared\",\"privacy\":\"private\"}", false, true, DateTime.MinValue) == "ON YOUTUBE" + M + "PRIVATE" && W("{\"kind\":\"shared\",\"privacy\":\"public\"}", false, true, DateTime.MinValue) == "ON YOUTUBE" + M + "PUBLIC");
-            Ok("18a. failed: SHARE FAILED · the first word of the reason in caps; no reason, no word",
-               W("{\"kind\":\"failed\",\"error\":\"Quota exceeded for today\"}", false, true, DateTime.MinValue) == "SHARE FAILED" + M + "QUOTA" && W("{\"kind\":\"failed\",\"error\":\"\"}", false, true, DateTime.MinValue) == "SHARE FAILED");
-            Ok("18a. a record held for the sign-in: SIGN IN", W("{\"kind\":\"signin\",\"error\":\"Sign in to YouTube\"}", false, true, DateTime.MinValue) == "SIGN IN");
+            // W35-C: the real Halt messages (youtube.cs) each map to one fixed word; a message nothing matches has no word
+            string[,] halts = {
+                { "The race video file is gone", "FILE GONE" }, { "The race video file is empty", "FILE GONE" }, { "The race video file got shorter while it was being sent", "FILE GONE" },
+                { "YouTube rejected the video (duplicate)", "REJECTED" }, { "YouTube deleted the video", "REJECTED" }, { "YouTube rejected the video", "REJECTED" },
+                { "YouTube kept losing the upload. Press Share to try again", "LOST" },
+                { "YouTube took the video but did not say its address. Look in YouTube Studio", "UNCONFIRMED" }, { "YouTube took the video but did not confirm it. Look in YouTube Studio", "UNCONFIRMED" },
+                { IRDash.YouTube.MsgQuota, "QUOTA" },
+                { "YouTube refused the upload (forbidden)", "" }, { "Something odd happened", "" }, { "", "" } };
+            bool tableOk = true; string tableBad = "";
+            for (int i = 0; i < halts.GetLength(0); i++)
+            {
+                string got = W("{\"kind\":\"failed\",\"error\":\"" + halts[i, 0] + "\"}", false, true, DateTime.MinValue), want = "SHARE FAILED" + (halts[i, 1].Length > 0 ? M + halts[i, 1] : "");
+                if (got != want) { tableOk = false; tableBad += "[" + halts[i, 0] + " -> " + got + "] "; }
+            }
+            Ok("18a. failed: every real Halt message gives its fixed word (FILE GONE, REJECTED, LOST, UNCONFIRMED, QUOTA); no match = SHARE FAILED alone", tableOk, tableBad);            Ok("18a. a record held for the sign-in: SIGN IN", W("{\"kind\":\"signin\",\"error\":\"Sign in to YouTube\"}", false, true, DateTime.MinValue) == "SIGN IN");
             Ok("18a. no word has a lower-case letter, an em dash or a full stop",
                !Regex.IsMatch(W("{\"kind\":\"failed\",\"error\":\"upload failed. Try again\"}", false, true, DateTime.MinValue) + Library.WordMaking, "[a-z—.]"));
             double end = 1000000;
@@ -623,7 +635,12 @@ namespace IRDash
             Library.ShareState = null;
             Dictionary<string, object> f = Item(Library.Json(), "w32new");
             Ok("18c. the feed: signed out, nothing pressed: shareWord SIGN IN", f != null && (string)f["shareWord"] == "SIGN IN", f == null ? "none" : (string)f["shareWord"]);
-            Ok("18c. the feed: a race that ended 5 minutes ago with no reel: hlWord HIGHLIGHTS · MAKING", f != null && (string)f["hlWord"] == "HIGHLIGHTS" + M + "MAKING", f == null ? "" : (string)f["hlWord"]);
+            // W35-C: the sign-in is read once per list, however many races and words there are
+            Library.ShareState = delegate (string id) { return "{\"kind\":\"queued\",\"pct\":0}"; };
+            int reads0 = Library.SignedInReads; Library.Json(); int readsJson = Library.SignedInReads - reads0;
+            reads0 = Library.SignedInReads; Library.DeckJson(); int readsDeck = Library.SignedInReads - reads0;
+            Library.ShareState = null;
+            Ok("18c. SignedIn is read once per list (Json " + readsJson + ", DeckJson " + readsDeck + ")", readsJson == 1 && readsDeck == 1);            Ok("18c. the feed: a race that ended 5 minutes ago with no reel: hlWord HIGHLIGHTS · MAKING", f != null && (string)f["hlWord"] == "HIGHLIGHTS" + M + "MAKING", f == null ? "" : (string)f["hlWord"]);
             Ok("18c. the feed: the race of 30 minutes ago has no hlWord, a practice has none", (string)Item(Library.Json(), "w32old")["hlWord"] == "" && (string)Item(Library.Json(), "w32prac")["hlWord"] == "");
             Library.YouTubeJson = delegate { return "{\"signedIn\":true,\"privacy\":\"private\",\"template\":1}"; };
             Ok("18c. the feed: signed in: NOT SHARED", (string)Item(Library.Json(), "w32old")["shareWord"] == "NOT SHARED");
@@ -786,7 +803,13 @@ namespace IRDash
                 RaceInfo y = new RaceInfo(); y.Id = "w33d-young"; y.IsRace = true; y.StartMs = wall - 5 * 60000.0; y.Sec = 120;
                 LeadLog(fdir, y.StartMs, new double[] { 50, 100 }, new double[] { 60, 110 }, 0);
                 int b1 = SessionIndex.LeadLap(y);
-                Ok("18b. a race 5 minutes old: lap 1 read, nothing kept", b1 == 1 && !seen.ContainsKey(y.Id), b1 + " / kept " + seen.ContainsKey(y.Id));
+                Ok("18b. a race 5 minutes old: lap 1 read, held for 30 s only (no file kept, retry 30 s on)", b1 == 1 && seen.ContainsKey(y.Id) && seen[y.Id].File == null && Math.Abs(seen[y.Id].RetryAt - (Recorder.WallMs() + SessionIndex.LeadYoungRetryMs)) < 5000, b1 + " / kept " + seen.ContainsKey(y.Id));
+                LeadLog(fdir, y.StartMs, new double[] { 50, 100, 150 }, new double[] { 60, 110, 140 }, 0);
+                int b2 = SessionIndex.LeadLap(y);
+                Ok("18b. inside the 30 s the held lap is answered (not read again)", b2 == 1, b2.ToString(Inv));
+                seen[y.Id].RetryAt = 0;
+                int b3 = SessionIndex.LeadLap(y);
+                Ok("18b. after the 30 s it is read again (lap 1 from the longer log), and still not kept for good", b3 == 1 && seen.ContainsKey(y.Id) && seen[y.Id].File == null, b3.ToString(Inv));
 
                 // c. no log yet: 0, kept for 60 s (no folder read on every rebuild), then read again
                 RaceInfo n = new RaceInfo(); n.Id = "w33d-none"; n.IsRace = true; n.StartMs = wall - 6 * 3600000.0; n.Sec = 600;
