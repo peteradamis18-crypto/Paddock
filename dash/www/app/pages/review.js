@@ -131,7 +131,8 @@ export function gapSeries(r) {
 // gridline ticks, the middle and the foot, each with its sign and unit: ['+4.2 S', '+8.4 S'] (a scale; the end label is the time)
 export function gapAxis(gaps) {
   const hi = Math.max.apply(null, gaps.map(x => x.g)), top = Math.max(0.2, Math.ceil(hi * 10 - 1e-9) / 10);
-  return { top, labels: ['+' + (top / 2).toFixed(1) + ' S', '+' + top.toFixed(1) + ' S'] };
+  // W15-D (finding 11a): when the largest gap is under 0.5 s the scale is noise beside a flat line: no ticks
+  return { top, labels: hi < 0.5 ? [] : ['+' + (top / 2).toFixed(1) + ' S', '+' + top.toFixed(1) + ' S'] };
 }
 // W11-C: the gap to the car directly ahead at his crossing, lap by lap (review.cs v5 race.ahead; null = he led or not known):
 // [{lap, g}], empty under 3 laps or when the answer has none (no field log: the line is not drawn)
@@ -172,7 +173,8 @@ export function bestPairs(best, opt, date, F, br) {
   if (!optOk && !rk) return null;
   // W14-C (finding 7): FASTEST carries his gap to it (his best minus the fastest, thousandths, a plus sign); nothing when he is the fastest
   const fg = rk && num(rk.fastest) && bt - rk.fastest > 0.0005 ? DOT + F.gap(bt - rk.fastest) : '';
-  const fast = rk && num(rk.fastest) ? ['FASTEST', F.lap(rk.fastest) + fg] : null;
+  // W15-D (finding 11b): he holds the fastest lap (gap under 0.0005): BEST already says so by its rank, the pair is omitted
+  const fast = rk && num(rk.fastest) && bt - rk.fastest >= 0.0005 ? ['FASTEST', F.lap(rk.fastest) + fg] : null;
   const out = [rk ? ['BEST', F.lap(bt), ['P' + rk.rank + ' OF ' + rk.of]] : ['BEST', F.lap(bt)]];
   if (optOk) out.push(fast ? ['OPTIMAL', F.lap(opt.time), fast] : ['OPTIMAL', F.lap(opt.time)]);
   else if (fast) out.push(fast);
@@ -488,7 +490,9 @@ const R = {
     // map never shrinks; with room to spare the chart keeps it), and the right column widens to hold the strip's label (AHEAD +5.176)
     // so the strip keeps the chart's laps
     const led = laps.length >= 3 ? ledFrom(laps, grid) : null, ah = (ahead || []).filter(v => v.lap <= laps.length), al = led ? ledLabel(led) : ah.length ? aheadLabel(ah, laps.length) : '';
-    const W = 872, H = al && full ? 124 - STRIP_H : 124, padL = 72, padR = Math.max(gap ? AXIS_W : 72, al ? stripLabelW(al) + 8 : 0), padT = tl.length ? 24 : 16, padB = 16;
+    // W15-D (finding 11a): the gap chart's end label already says LEADER, so the strip does not say it again (LED FROM L10 stays)
+    const alShow = gap && led && led.every ? '' : al;
+    const W = 872, H = al && full ? 124 - STRIP_H : 124, padL = 72, padR = Math.max(gap ? AXIS_W : 72, alShow ? stripLabelW(alShow) + 8 : 0), padT = tl.length ? 24 : 16, padB = 16;
     const lo = Math.min.apply(null, pos), hi = Math.max.apply(null, pos), span = Math.max(1, hi - lo);
     const x = i => pos.length === 1 ? (padL + W - padR) / 2 : padL + i * (W - padL - padR) / (pos.length - 1);
     const y = p => padT + (p - lo) / span * (H - padT - padB);
@@ -545,7 +549,7 @@ const R = {
       const runs = ah.reduce((rs, v, i) => { if (i && v.lap === ah[i - 1].lap + 1) rs[rs.length - 1].push(v); else rs.push([v]); return rs; }, []);
       strip = '<div class="ah-strip" style="height:' + STRIP_H + 'px"><svg class="ah-s" width="' + W + '" height="' + STRIP_H + '" viewBox="0 0 ' + W + ' ' + STRIP_H + '" aria-label="Gap to the car ahead by lap">' +
         runs.map(run => { const p = run.map(v => [xl(v.lap), sy(v.g)]); return '<polyline class="ah" points="' + (p.length === 1 ? [p[0], p[0]] : p).map(a => a[0].toFixed(1) + ',' + a[1].toFixed(1)).join(' ') + '"/>'; }).join('') +
-        '</svg><span class="ae">' + (led ? (led.every ? '' : '<span class="k">LED FROM</span> ') + '<span class="v">' + esc(led.every ? al : al.slice(9)) + '</span>' : '<span class="k">AHEAD</span> <span class="v">' + esc(al.slice(6)) + '</span>') + '</span></div>';
+        '</svg><span class="ae">' + (!alShow ? '' : led ? (led.every ? '' : '<span class="k">LED FROM</span> ') + '<span class="v">' + esc(led.every ? al : al.slice(9)) + '</span>' : '<span class="k">AHEAD</span> <span class="v">' + esc(al.slice(6)) + '</span>') + '</span></div>';
     }
     return '<div class="pos-wrap" style="height:' + H + 'px"><svg class="pos" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" aria-label="Position by lap">' + gl + gp +
       '<polyline class="ln" points="' + pts + '"/>' + ti + pos.map((p, i) => '<circle class="pt' + (grid && i === 0 ? ' grid' : '') + '" data-lap="' + (grid ? i : i + 1) + '" data-p="' + p + '" cx="' + x(i).toFixed(1) + '" cy="' + y(p).toFixed(1) + '" r="6"/>').join('') +
