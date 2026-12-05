@@ -302,6 +302,27 @@ namespace IRDash
             return list;
         }
 
+        // W49: "2026 Season 4" (or a page /seasons/2026-s4/) -> "2026s4", the name of the kept copy season-2026s4.json; "" = no season in it
+        public static string SeasonSlug(string nameOrUrl)
+        {
+            Match m = Regex.Match(nameOrUrl ?? "", @"(20\d\d)(?:\s+Season\s+|-s)([1-4])(?![0-9])", RegexOptions.IgnoreCase);
+            return m.Success ? m.Groups[1].Value + "s" + m.Groups[2].Value : "";
+        }
+
+        // W49: the season page after this one: 2026 Season 4 -> https://www.iracing.com/seasons/2027-s1/ (seasons 1-4, then the next year). "" = unknown
+        public static string NextSeasonPage(string nameOrUrl) { return SeasonPage(nameOrUrl, 1); }
+        // ahead 0 = that season's own page, 1 = the next one
+        public static string SeasonPage(string nameOrUrl, int ahead)
+        {
+            string s = SeasonSlug(nameOrUrl); if (s.Length == 0) return "";
+            int y = int.Parse(s.Substring(0, 4), CultureInfo.InvariantCulture), n = int.Parse(s.Substring(5), CultureInfo.InvariantCulture);
+            for (int i = 0; i < ahead; i++) { if (n == 4) { y++; n = 1; } else n++; }
+            return "https://www.iracing.com/seasons/" + y.ToString(CultureInfo.InvariantCulture) + "-s" + n.ToString(CultureInfo.InvariantCulture) + "/";
+        }
+
+        // W49: a season page (the one FetchIfAllowed may move on from), not a PDF link
+        public static bool IsSeasonPage(string url) { return Regex.IsMatch(url ?? "", @"^https://www\.iracing\.com/seasons/20\d\d-s[1-4]/?$", RegexOptions.IgnoreCase); }
+
         // "not published" when the page has no PDF and no series table. Never invents a start.
         public static string SeasonPublishedState(string html)
         {
@@ -316,7 +337,10 @@ namespace IRDash
         // W3-3: the series of his last `lastN` races, found by what he drove: the car, the track and the week. A race in a GR86 at
         // Road Atlanta during the week the GR Cup ran there was a GR Cup race. A recording never names its series, so this is the
         // one honest link; races that match no series week (AI races, last season) simply add nothing.
-        public static HashSet<string> SeriesOfRaces(List<OfSeries> all, IEnumerable<SessionHint> sessions, int lastN)
+        public static HashSet<string> SeriesOfRaces(List<OfSeries> all, IEnumerable<SessionHint> sessions, int lastN) { return SeriesOfRaces(all, sessions, lastN, null); }
+        // W49 (findings-pass-39 item 8): two series with his car at the same track in one week both fit a race; when one of them is in
+        // `prefer` (his saved series, mine.txt) only that one counts, so mine.txt does not grow the other
+        public static HashSet<string> SeriesOfRaces(List<OfSeries> all, IEnumerable<SessionHint> sessions, int lastN, HashSet<string> prefer)
         {
             HashSet<string> k = new HashSet<string>();
             if (all == null || sessions == null) return k;
@@ -326,6 +350,7 @@ namespace IRDash
             for (int i = 0; i < races.Count && i < lastN; i++)
             {
                 string car = Norm(races[i].Car);
+                List<OfSeries> fit = new List<OfSeries>();
                 foreach (OfSeries s in all)
                 {
                     OfWeek w = WeekAt(s, races[i].When);
@@ -333,8 +358,14 @@ namespace IRDash
                     bool carOk = false;
                     if (s.CarsKnown) { foreach (string c in s.Cars) if (SameCar(c, races[i].Car)) { carOk = true; break; } }
                     else carOk = car.Length >= 6 && Norm(w.Track + " " + w.Layout).Contains(car);      // "See race week for cars": the week's cell names them
-                    if (carOk) k.Add(s.Key);
+                    if (carOk) fit.Add(s);
                 }
+                if (fit.Count > 1 && prefer != null && prefer.Count > 0)
+                {
+                    List<OfSeries> his = fit.FindAll(delegate (OfSeries s) { return IsHisSeries(s, prefer); });
+                    if (his.Count > 0) fit = his;
+                }
+                foreach (OfSeries s in fit) k.Add(s.Key);
             }
             return k;
         }

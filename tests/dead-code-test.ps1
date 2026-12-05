@@ -65,8 +65,9 @@ Check 'no app page loads pagehost.js, nav.js, ui.js, core.js or intro.js' (-not 
 '3. dash\src has none of the deleted routes'
 $src = (Get-ChildItem (Join-Path $root 'dash\src') -Filter *.cs | ForEach-Object { Get-Content -LiteralPath $_.FullName -Raw }) -join "`n"
 $routes = @('"/timings"', '/api/delta/preview', '"/cars/status"', '/corners/detect', '/corners/audit', '"/tv"', '"/tv/data"',
-            '"/analysis/gain"', '"/field/status"', '"/official/import"', 'path.StartsWith("/maps/"', 'TvView', 'Tv.Start', 'Tv.Json')
+            '"/analysis/gain"', '"/field/status"', 'path.StartsWith("/maps/"', 'TvView', 'Tv.Start', 'Tv.Json')
 foreach ($r in $routes) { Check "no .cs under dash\src contains $r" (-not $src.Contains($r)) }
+# W49 (findings-pass-39 item 1): /official/import was deleted as dead (no caller); it is back as HOME's LOAD and the Doctor's SCHEDULE OLD fix
 # W3-3 (PLAN 10 item 6): the real-world calendar is not fetched or served any more; realworld.cs itself goes in wave 6
 $irSrc = Get-Content -LiteralPath (Join-Path $root 'dash\src\irdash.cs') -Raw
 Check 'irdash.cs no longer routes /realworld or starts RealWorld (W3-3)' (-not $irSrc.Contains('path == "/realworld"') -and -not $irSrc.Contains('RealWorld.Init(') -and -not $irSrc.Contains('RealWorld.Route('))

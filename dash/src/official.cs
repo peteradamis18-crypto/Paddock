@@ -3,7 +3,8 @@
 // "Races every 2 hours at :15 past") and from what is installed on this PC (cars and tracks he owns). The pure parts
 // (PDF reading, patterns, ownership, eligibility) are in officialcore.cs; this file is the irdash side:
 //   /official                     the JSON for the idle-screen "Race weekend" panel and the OFFICIAL deck screen
-//   /official/import?name=x.pdf   read a season schedule PDF that was put in data\official (or Downloads)
+//   /official/import?name=x.pdf   read a season schedule PDF that was put in data\official (or Downloads); no name = the newest one
+//                                 that looks like a season schedule (W49: HOME's LOAD and the Doctor's SCHEDULE OLD fix). Never a download.
 //   /official/owned               what is installed and what each folder is called
 //   /official/refresh             read the files again and rebuild now
 //   /api/do?c=offav&a=<series id> star / un-star a series (favourites.ini); ofopen / ofclose / ofrefresh; ofscan / ofdry (irdeck; ofdry and ofrace run it with --key official so its words reach the top screen)
@@ -183,7 +184,17 @@ namespace IRDash
                 if (path == "/official/refresh") { dirty = true; ownedBuilt = DateTime.MinValue; return Json(null); }
                 if (path == "/official/owned") { EnsureData(); return OwnedJson(); }
                 // D6: what the deck's OFFICIAL key needs in the ten minutes before his race: in a session, in a Test Drive, the series id
-                if (path == "/official/race") { bool on = RigState.SessionOn; return "{\"session\":" + (on ? "true" : "false") + ",\"test\":" + (on && InTestDrive() ? "true" : "false") + ",\"id\":" + Json_.S(NextId()) + "}"; }
+                // W49: over = the last week of the season has gone (the deck's OFFICIAL key then says NEW SEASON)
+                if (path == "/official/race") { bool on = RigState.SessionOn; return "{\"session\":" + (on ? "true" : "false") + ",\"test\":" + (on && InTestDrive() ? "true" : "false") + ",\"id\":" + Json_.S(NextId()) + ",\"over\":" + (SeasonOver() ? "true" : "false") + "}"; }
+                // W49: GET, as the header says. Reads a PDF already on this PC; never downloads. Not in a session (the parse takes a moment).
+                if (path == "/official/import")
+                {
+                    string nm; q.TryGetValue("name", out nm); nm = (nm ?? "").Trim();
+                    if (Busy()) { code = 409; return ImportAnswer(NotNow, nm); }
+                    string file = nm, why = nm.Length > 0 ? ImportFile(nm) : ImportNewest(out file);
+                    code = why == null ? 200 : why == NoPdf ? 404 : why == BadName ? 400 : 422;
+                    return ImportAnswer(why, file);
+                }
             }
             catch (Exception ex) { Log.W("official route: " + ex.Message); code = 500; return "{\"ok\":false}"; }
             return null;
@@ -247,24 +258,8 @@ namespace IRDash
             if (st == seasonStamp) return;
             try
             {
-                Dictionary<string, object> root = Ser().DeserializeObject(File.ReadAllText(f, Encoding.UTF8)) as Dictionary<string, object>;
-                List<OfSeries> list = new List<OfSeries>();
-                foreach (object o in (IList)root["series"])
-                {
-                    Dictionary<string, object> d = (Dictionary<string, object>)o;
-                    OfSeries s = new OfSeries();
-                    s.Id = Str(d, "id"); s.Name = Str(d, "name"); s.Short = Str(d, "short"); s.Key = Str(d, "key"); s.Lic = Str(d, "lic"); s.LicText = Str(d, "licText"); s.Freq = Str(d, "freq");
-                    foreach (object c in (IList)d["cars"]) s.Cars.Add(Convert.ToString(c, Inv));
-                    foreach (object wo in (IList)d["weeks"])
-                    {
-                        Dictionary<string, object> wd = (Dictionary<string, object>)wo;
-                        OfWeek w = new OfWeek();
-                        w.N = int.Parse(Str(wd, "n"), Inv); w.Start = DateTime.SpecifyKind(DateTime.ParseExact(Str(wd, "start"), "yyyy-MM-dd", Inv), DateTimeKind.Utc);
-                        w.Track = Str(wd, "track"); w.Layout = Str(wd, "layout"); w.Length = Str(wd, "len");
-                        s.Weeks.Add(w);
-                    }
-                    list.Add(s);
-                }
+                Dictionary<string, object> root;
+                List<OfSeries> list = ReadSeasonJson(File.ReadAllText(f, Encoding.UTF8), out root);
                 series = list; seasonStamp = st;
                 seasonName = Str(root, "season"); seasonSource = Str(root, "source");
                 DateTime.TryParse(Str(root, "importedAt"), Inv, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out seasonImported);
@@ -273,6 +268,62 @@ namespace IRDash
                 mineLogged = null;      // the next build names his series again (at start-up and with every new schedule)
             }
             catch (Exception ex) { Log.W("official: season.json unreadable: " + ex.Message); }
+        }
+
+        // season.json (and a kept season-*.json) -> the series; root = the whole file (season name, source, importedAt)
+        static List<OfSeries> ReadSeasonJson(string text, out Dictionary<string, object> root)
+        {
+            root = Ser().DeserializeObject(text) as Dictionary<string, object>;
+            List<OfSeries> list = new List<OfSeries>();
+            foreach (object o in (IList)root["series"])
+            {
+                Dictionary<string, object> d = (Dictionary<string, object>)o;
+                OfSeries s = new OfSeries();
+                s.Id = Str(d, "id"); s.Name = Str(d, "name"); s.Short = Str(d, "short"); s.Key = Str(d, "key"); s.Lic = Str(d, "lic"); s.LicText = Str(d, "licText"); s.Freq = Str(d, "freq");
+                foreach (object c in (IList)d["cars"]) s.Cars.Add(Convert.ToString(c, Inv));
+                foreach (object wo in (IList)d["weeks"])
+                {
+                    Dictionary<string, object> wd = (Dictionary<string, object>)wo;
+                    OfWeek w = new OfWeek();
+                    w.N = int.Parse(Str(wd, "n"), Inv); w.Start = DateTime.SpecifyKind(DateTime.ParseExact(Str(wd, "start"), "yyyy-MM-dd", Inv), DateTimeKind.Utc);
+                    w.Track = Str(wd, "track"); w.Layout = Str(wd, "layout"); w.Length = Str(wd, "len");
+                    s.Weeks.Add(w);
+                }
+                list.Add(s);
+            }
+            return list;
+        }
+
+        // W49 (findings-pass-39 item 7): the seasons kept before an import (season-2026s4.json ...), so a past race keeps its series label.
+        // Read again only when a file changes; the folder is listed at most once a minute (REVIEW and RACES ask per race).
+        sealed class Kept { public DateTime Stamp; public List<OfSeries> List = new List<OfSeries>(); }
+        static readonly Dictionary<string, Kept> kept = new Dictionary<string, Kept>(StringComparer.OrdinalIgnoreCase);
+        static string[] keptFiles = new string[0]; static DateTime keptListed = DateTime.MinValue;
+        static List<List<OfSeries>> KeptSeasons()
+        {
+            List<List<OfSeries>> r = new List<List<OfSeries>>();
+            if (string.IsNullOrEmpty(dir)) return r;
+            if ((DateTime.UtcNow - keptListed).TotalSeconds >= 60 || keptListed > DateTime.UtcNow)
+            {
+                try { keptFiles = Directory.Exists(dir) ? Directory.GetFiles(dir, "season-*.json") : new string[0]; } catch { keptFiles = new string[0]; }
+                Array.Sort(keptFiles, StringComparer.OrdinalIgnoreCase);
+                keptListed = DateTime.UtcNow;
+            }
+            foreach (string f in keptFiles)
+            {
+                try
+                {
+                    DateTime st = File.GetLastWriteTimeUtc(f); Kept k;
+                    if (!kept.TryGetValue(f, out k) || k.Stamp != st)
+                    {
+                        Dictionary<string, object> root; k = new Kept(); k.Stamp = st; k.List = ReadSeasonJson(File.ReadAllText(f, Encoding.UTF8), out root);
+                        kept[f] = k;
+                    }
+                    r.Add(k.List);
+                }
+                catch (Exception ex) { Log.W("official: " + Path.GetFileName(f) + " unreadable: " + ex.Message); }
+            }
+            return r;
         }
 
         static string SeasonJson(List<OfSeries> list, string name, string source)
@@ -294,14 +345,96 @@ namespace IRDash
             return sb.Append("]}").ToString();
         }
 
-        // Read a schedule PDF that is already on this PC (data\official or Downloads). Returns null when it worked, else why not.
+        // ---- W49: the import of a season PDF that is already on this PC (Peter downloads it; Paddock never does without his yes) ----
+        // The answers are labels for HOME, RIG and the route: null = loaded.
+        public const string NoPdf = "NO PDF", NotSeasonPdf = "NOT A SEASON PDF", BadName = "BAD NAME", NotNow = "NOT WHILE DRIVING";
+        public static string DownloadsOverride;          // tests: a folder of their own instead of the user's Downloads
+        static string DownloadsDir() { return DownloadsOverride ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads"); }
+        static bool PdfNameOk(string name) { return Regex.IsMatch(name ?? "", @"^[A-Za-z0-9._ ()+-]{1,120}\.pdf$", RegexOptions.IgnoreCase); }
+        // iRacing's own names: "2027 Season 1 Schedule.pdf", "iRacing_2027_S1_Schedule.pdf", "2027-s1.pdf"
+        static readonly Regex SeasonPdfRx = new Regex(@"season|schedule|20\d\d[ _.-]?s[1-4](?![0-9])", RegexOptions.IgnoreCase);
+        static readonly HashSet<string> refusedPdfs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);    // file|time that did not parse: not offered again
+        static string PdfSig(string f) { try { return f + "|" + File.GetLastWriteTimeUtc(f).Ticks; } catch { return f; } }
+
+        // the newest *.pdf in data\official or Downloads whose name looks like a season schedule, saved after the schedule now loaded
+        // (the PDF it came from is older) and not refused before. "" = none.
+        static string NewestSeasonPdfPath()
+        {
+            DateTime best = DateTime.MinValue, since; string bp = "";
+            lock (gate) { LoadSeason(); since = seasonImported; }
+            foreach (string d in new string[] { dir, DownloadsDir() })
+            {
+                string[] fs;
+                try { if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) continue; fs = Directory.GetFiles(d, "*.pdf"); } catch { continue; }
+                foreach (string f in fs)
+                {
+                    string n = Path.GetFileName(f);
+                    if (!PdfNameOk(n) || !SeasonPdfRx.IsMatch(n)) continue;
+                    DateTime t; try { t = File.GetLastWriteTimeUtc(f); } catch { continue; }
+                    if (since != DateTime.MinValue && t <= since) continue;
+                    lock (gate) if (refusedPdfs.Contains(PdfSig(f))) continue;
+                    if (t > best) { best = t; bp = f; }
+                }
+            }
+            return bp;
+        }
+        public static string NewestSeasonPdf() { if (!enabled) return ""; string p = NewestSeasonPdfPath(); return p.Length > 0 ? Path.GetFileName(p) : ""; }
+
+        // the newest season PDF found here (HOME's LOAD, the Doctor's fix, /official/import with no name)
+        public static string ImportNewest(out string file)
+        {
+            file = "";
+            string p = NewestSeasonPdfPath();
+            if (p.Length == 0) { Log.W("official: import - no season PDF in data\\official or Downloads"); return NoPdf; }
+            file = Path.GetFileName(p);
+            return ImportAt(p, file);
+        }
+
+        // Read a schedule PDF that is already on this PC (data\official or Downloads). null = it worked, else the label why not.
         static string ImportFile(string name)
         {
-            if (!Regex.IsMatch(name, @"^[A-Za-z0-9._ -]{3,80}\.pdf$")) return "Give the file name of the PDF (letters, digits and dots only).";
+            if (!PdfNameOk(name)) { Log.W("official: import refused - not a PDF file name"); return BadName; }
             string f = P(name);
-            if (!File.Exists(f)) f = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), @"Downloads\" + name);
-            if (!File.Exists(f)) return "I can't find " + name + " in data\\official or Downloads.";
-            return ImportBytes(File.ReadAllBytes(f), "file " + name);
+            if (!File.Exists(f)) f = Path.Combine(DownloadsDir(), name);
+            if (!File.Exists(f)) { Log.W("official: import - " + name + " is not in data\\official or Downloads"); return NoPdf; }
+            return ImportAt(f, name);
+        }
+
+        static string ImportAt(string f, string name)
+        {
+            byte[] b;
+            try { b = File.ReadAllBytes(f); } catch (Exception ex) { Log.W("official: import " + name + ": " + ex.Message); return NoPdf; }
+            string why = ImportBytes(b, "file " + name);
+            if (why == null) return null;
+            lock (gate) refusedPdfs.Add(PdfSig(f));
+            Log.W("official: import " + name + " refused - " + why);
+            return NotSeasonPdf;
+        }
+
+        static string ImportAnswer(string why, string file)
+        {
+            string name; lock (gate) name = seasonName;
+            return "{\"ok\":" + (why == null ? "true" : "false") + ",\"say\":" + Json_.S(why ?? "LOADED") + ",\"file\":" + Json_.S(file ?? "") + ",\"season\":" + Json_.S(why == null ? name : "") + "}";
+        }
+
+        // W49 (item 7): before a new schedule replaces season.json, the old one is kept as season-<slug>.json (season-2026s4.json), so
+        // REVIEW and RACES still name the series of a race from that season. The same season again is not kept twice.
+        static void KeepSeason(string newName)
+        {
+            string f = P("season.json");
+            try
+            {
+                if (!File.Exists(f)) return;
+                string text = File.ReadAllText(f, Encoding.UTF8);
+                Match m = Regex.Match(text, "\"season\"\\s*:\\s*\"([^\"]*)\"");
+                string old = m.Success ? m.Groups[1].Value : "", slug = OfficialCore.SeasonSlug(old);
+                if (old.Length > 0 && old == newName) return;
+                if (slug.Length == 0) slug = "old";
+                File.Copy(f, P("season-" + slug + ".json"), true);
+                keptListed = DateTime.MinValue;
+                Log.W("official: kept the old schedule as season-" + slug + ".json");
+            }
+            catch (Exception ex) { Log.W("official: keeping the old schedule: " + ex.Message); }
         }
 
         // For tools and tests: read a PDF from any path. null = it worked.
@@ -319,7 +452,7 @@ namespace IRDash
             if (list.Count < MinSeries) return "I could not read the schedule in that PDF (" + list.Count + " series found).";
             string name = "";
             foreach (OfSeries s in list) { Match m = Regex.Match(s.Name, @"20\d\d Season( \d)?"); if (m.Success) { name = m.Value; break; } }
-            lock (gate) { WriteFile("season.json", SeasonJson(list, name, source)); seasonStamp = DateTime.MinValue; dirty = true; }
+            lock (gate) { KeepSeason(name); WriteFile("season.json", SeasonJson(list, name, source)); seasonStamp = DateTime.MinValue; dirty = true; }
             Log.W("official: imported " + list.Count + " series (" + name + ") from " + source);
             EnsureData();
             return null;
@@ -379,7 +512,7 @@ namespace IRDash
             if (list.Count < MinSeries) return "I could not read the schedule in that page (" + list.Count + " series found).";
             string name = "";
             foreach (OfSeries s in list) { Match m = Regex.Match(s.Name, @"20\d\d Season( \d)?"); if (m.Success) { name = m.Value; break; } }
-            lock (gate) { WriteFile("season.json", SeasonJson(list, name, source)); seasonStamp = DateTime.MinValue; dirty = true; }
+            lock (gate) { KeepSeason(name); WriteFile("season.json", SeasonJson(list, name, source)); seasonStamp = DateTime.MinValue; dirty = true; }
             Log.W("official: imported " + list.Count + " series (" + name + ") from " + source);
             EnsureData();
             return null;
@@ -393,6 +526,16 @@ namespace IRDash
             string url = Pv("scheduleurl");
             if (!SeasonPageUrlOk(url)) return "url";
             if (FetchBusy()) return "busy";
+            // W49 (item 1): once the season is over the pinned page is last season's; his yes stays a yes, so look at the next season's page
+            // (2026 Season 4 -> /seasons/2027-s1/), and once that season is loaded at its own page (never back to an older season, which
+            // would replace the new schedule with the old one). Same once-a-day stamp and session rule; profile.ini is not changed.
+            bool over; string sname;
+            lock (gate) { LoadSeason(); over = OverAt(DateTime.UtcNow); sname = seasonName; }
+            if (OfficialCore.IsSeasonPage(url))
+            {
+                string want = sname.Length > 0 ? OfficialCore.SeasonPage(sname, over ? 1 : 0) : over ? OfficialCore.NextSeasonPage(url) : "";
+                if (want.Length > 0 && string.CompareOrdinal(OfficialCore.SeasonSlug(want), OfficialCore.SeasonSlug(url)) > 0) url = want;     // a later page Peter pinned himself stays
+            }
             string stampFile = P("fetch.txt");
             try { if (File.Exists(stampFile) && (DateTime.UtcNow - File.GetLastWriteTimeUtc(stampFile)).TotalHours < 24) return "fresh"; } catch { }
             try { File.WriteAllText(stampFile, DateTime.UtcNow.ToString("o", Inv)); } catch { }
@@ -783,6 +926,40 @@ namespace IRDash
 
         static string LicWord(string l) { return l == "R" ? "Rookie" : l == "P" ? "Pro" : "Class " + l; }
 
+        // the end of the season: the end of the last week of any series (week 13 included); MinValue = no schedule
+        static DateTime SeasonEnd() { DateTime end = DateTime.MinValue; foreach (OfSeries s in series) foreach (OfWeek w in s.Weeks) if (w.Start.AddDays(7) > end) end = w.Start.AddDays(7); return end; }
+        static bool OverAt(DateTime nowUtc) { DateTime end = SeasonEnd(); return end != DateTime.MinValue && nowUtc >= end; }
+        // W49: the last week has gone (HOME's SEASON OVER, the deck's NEW SEASON, the Doctor's SCHEDULE OLD)
+        public static bool SeasonOver() { if (!enabled) return false; lock (gate) { LoadSeason(); return OverAt(DateTime.UtcNow); } }
+
+        // W49 (item 6): a renamed series ("Toyota GR86 Cup by SIMAGIC" -> "Toyota GR86 Cup") matches no key in mine.txt. When none of his
+        // saved keys is in this schedule, the one-car series whose car is his car counts as his: his car = the one car of his saved series
+        // in a kept season, else the car of his newest rated race. Fixed and open both there: the open one. "" = none or not one.
+        static string renamedLogged = "";
+        static string RenamedSeries()
+        {
+            if (savedMine.Count == 0) return "";
+            foreach (OfSeries s in series) if (OfficialCore.IsHisSeries(s, savedMine)) return "";
+            string car = "";
+            foreach (List<OfSeries> l in KeptSeasons())
+            {
+                foreach (OfSeries s in l) if (s.Cars.Count == 1 && OfficialCore.IsHisSeries(s, savedMine)) { car = s.Cars[0]; break; }
+                if (car.Length > 0) break;
+            }
+            if (car.Length == 0)
+            {
+                OfficialCore.SessionHint last = null;
+                foreach (OfficialCore.SessionHint h in careerSessions) if (h.Race && h.Car.Length > 0 && (last == null || h.When > last.When)) last = h;
+                if (last != null) car = last.Car;
+            }
+            if (car.Length == 0) return "";
+            List<OfSeries> c = series.FindAll(delegate (OfSeries s) { return s.Cars.Count == 1 && OfficialCore.SameCar(s.Cars[0], car); });
+            if (c.Count > 1) { List<OfSeries> open = c.FindAll(delegate (OfSeries s) { return s.Short.IndexOf("Fixed", StringComparison.OrdinalIgnoreCase) < 0; }); if (open.Count > 0) c = open; }
+            if (c.Count != 1) return "";
+            if (renamedLogged != c[0].Key) { renamedLogged = c[0].Key; Log.W("official: no saved series of his is in this schedule; " + c[0].Short + " counts as his (the one series for his " + car + ")"); }
+            return c[0].Key;
+        }
+
         static string Build(DateTime nowUtc, bool fake)
         {
             TimeZoneInfo tz = TimeZoneInfo.Local;
@@ -812,8 +989,9 @@ namespace IRDash
             // It picks HOME's next race and sorts his series first; the day and deck lists keep filtering on the favourites alone,
             // as before, so the OFFICIAL deck screen does not shrink to one series by surprise.
             HashSet<string> hisAll = new HashSet<string>(his);
-            HashSet<string> found = OfficialCore.SeriesOfRaces(series, careerSessions, 10);
+            HashSet<string> found = OfficialCore.SeriesOfRaces(series, careerSessions, 10, savedMine);     // W49: a two-series week keeps his one
             hisAll.UnionWith(found); hisAll.UnionWith(savedMine);       // mine.txt: the ones found before (they outlive a season change)
+            string renamed = RenamedSeries(); if (renamed.Length > 0) hisAll.Add(renamed);      // W49: his series under a new name
             if (!fake) { SaveMine(found); LogMine(hisAll); }            // a test's pretend clock never writes or logs
             curHis = hisAll;
 
@@ -879,8 +1057,23 @@ namespace IRDash
             if (nextRace == null && races.Count > 0) nextRace = races[0];
 
             bool weekend = (nowLocal.DayOfWeek == DayOfWeek.Friday && nowLocal.Hour >= 17) || nowLocal.DayOfWeek == DayOfWeek.Saturday || nowLocal.DayOfWeek == DayOfWeek.Sunday;
-            DateTime end = DateTime.MinValue; foreach (OfSeries s in series) foreach (OfWeek w in s.Weeks) if (w.Start.AddDays(7) > end) end = w.Start.AddDays(7);
+            DateTime end = SeasonEnd();
             bool endsSoon = end != DateTime.MinValue && nowUtc >= end;
+            // W49 (findings-pass-39 items 2-5): why HOME has no race of his to count down to. over = the season has gone; race = his next race
+            // is in "next"; track = a week of his series at a track he does not own (statusTrack); off = no race of his this week (the off
+            // week); other = none of his series is known and "next" is just the soonest race he can enter (a plain NEXT row, never the hero)
+            string status = endsSoon ? "over" : nextMine ? "race" : "", statusTrack = "";
+            if (status.Length == 0)
+            {
+                DateTime firstWeek = DateTime.MaxValue;
+                foreach (OfSeries s in series)
+                {
+                    if (!OfficialCore.IsHisSeries(s, hisAll)) continue;
+                    foreach (OfWeek w in s.Weeks)
+                        if (w.Start.AddDays(7) > nowUtc && w.Start < to && w.Start < firstWeek && OfficialCore.Blocked(s, w, q) == "track") { firstWeek = w.Start; statusTrack = w.Track; }
+                }
+                status = statusTrack.Length > 0 ? "track" : hisAll.Count > 0 || nextRace == null ? "off" : "other";
+            }
 
             sb.Append(",\"loaded\":true,\"view\":").Append(Json_.S(weekend ? "weekend" : "today"));
             sb.Append(",\"asOfUtc\":").Append(Json_.S(Iso(fake ? nowUtc : (snapBuilt == DateTime.MinValue ? DateTime.UtcNow : snapBuilt))));
@@ -894,6 +1087,8 @@ namespace IRDash
             sb.Append(",\"mine\":[");
             for (int i = 0; i < mineKeys.Count; i++) sb.Append(i > 0 ? "," : "").Append(Json_.S(mineKeys[i]));
             sb.Append("],\"nextMine\":").Append(nextMine ? "true" : "false");
+            // pdf: the season PDF found on this PC while the season is over (HOME: NEW SEASON - LOAD), "" = none
+            sb.Append(",\"status\":").Append(Json_.S(status)).Append(",\"statusTrack\":").Append(Json_.S(statusTrack)).Append(",\"pdf\":").Append(Json_.S(endsSoon ? NewestSeasonPdf() : ""));
             sb.Append(",\"next\":").Append(nextRace == null ? "null" : RaceJson(nextRace, null, q, pat(nextRace.S), owned, isFam, 0, nowUtc, tz));
             // special events from today to three weeks ahead (dates only)
             List<Special> soon = specials.FindAll(delegate (Special s) { return s.To >= today && s.From <= today.AddDays(21) && (s.Track.Length == 0 || OfficialCore.OwnsTrack(owned, s.Track)); });   // only ones at tracks he owns
@@ -993,24 +1188,42 @@ namespace IRDash
 
         // W46-C: which series a race was, as a label. A session never names its series (WeekendInfo has a SeriesID, the season schedule
         // has none), so it is the schedule's one honest link (SeriesOfRaces): the car, the track and the week. "" = no series or more than one.
+        // W49 (items 7, 8): every kept season too (season-*.json: a race of last season keeps its label after an import); two series that
+        // fit one race: the one in mine.txt (his) wins.
         internal static List<OfSeries> SeriesOverride;       // tests: the schedule to match against
         public static string SeriesLabelFor(string car, string track, DateTime utc)
         {
             try
             {
-                List<OfSeries> all = SeriesOverride;
-                if (all == null)
+                List<List<OfSeries>> seasons = new List<List<OfSeries>>(); HashSet<string> his = new HashSet<string>();
+                if (string.IsNullOrEmpty(dir) && SeriesOverride == null) return "";
+                lock (gate)
                 {
-                    if (string.IsNullOrEmpty(dir)) return "";
-                    lock (gate) { LoadSeason(); all = series; }
+                    if (!string.IsNullOrEmpty(dir)) { LoadSeason(); LoadMine(); his.UnionWith(savedMine); his.UnionWith(curHis); }
+                    seasons.Add(SeriesOverride ?? series);
+                    seasons.AddRange(KeptSeasons());
                 }
                 OfficialCore.SessionHint h = new OfficialCore.SessionHint(); h.When = utc; h.Car = car ?? ""; h.Track = track ?? ""; h.Race = true;
-                HashSet<string> keys = OfficialCore.SeriesOfRaces(all, new OfficialCore.SessionHint[] { h }, 1);
-                if (keys.Count != 1) return "";
-                foreach (OfSeries s in all) if (keys.Contains(s.Key)) return SeriesLabel(s.Name);
+                OfficialCore.SessionHint[] one = new OfficialCore.SessionHint[] { h };
+                List<OfSeries> fit = new List<OfSeries>();
+                foreach (List<OfSeries> all in seasons)
+                {
+                    HashSet<string> keys = OfficialCore.SeriesOfRaces(all, one, 1);
+                    foreach (OfSeries s in all) if (keys.Contains(s.Key)) fit.Add(s);
+                }
+                string label = OneLabel(fit);
+                if (label == null) label = OneLabel(fit.FindAll(delegate (OfSeries s) { return OfficialCore.IsHisSeries(s, his); }));
+                return label ?? "";
             }
             catch (Exception ex) { Log.W("official: series of a race: " + ex.Message); }
             return "";
+        }
+        // the one label these series share; null = none, or more than one (the same series in two kept files is one label)
+        static string OneLabel(List<OfSeries> l)
+        {
+            string label = null;
+            foreach (OfSeries s in l) { string x = SeriesLabel(s.Name); if (label == null) label = x; else if (label != x) return null; }
+            return label;
         }
     }
 }
