@@ -563,7 +563,7 @@ const R = {
       if (r.ok && j && j.ok && j.provider) {
         R.answer.key = null;
         R.st.settings = Object.assign({}, R.st.settings || {}, { voice: j.voice || j.provider, voiceKeyFile: true });
-      } else R.answer.key = { word: r.status === 409 ? 'NO KEY ON CLIPBOARD' : 'NOT DONE', at: Date.now() };
+      } else R.answer.key = { word: (j && j.say) ? j.say : (r.status === 409 ? 'NO KEY ON CLIPBOARD' : 'NOT DONE'), at: Date.now() };   // W19-A: KEY WRONG, BUSY · TRY AGAIN, NO ANSWER come as the answer's say
     }, () => { R.answer.key = { word: 'NO ANSWER', at: Date.now() }; })
       .then(() => { delete R.inFlight[key]; if (R.el) { R.drawSw(); R.greyIfStale(); } });
   },
