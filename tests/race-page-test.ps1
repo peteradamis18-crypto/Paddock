@@ -147,6 +147,7 @@ try {
   # in this fixture the car ahead (#61) and behind (#64) on track are both a lap down: their one ring is the F3 blue, outside the plate
   ok "R4 14. one ring at most: the cars ahead and behind ringed outside the plate (here a lap down: blue), no dashed leader ring ($($near.Count) near: $(($near | ForEach-Object { $_.ring }) -join ' '), $($rings.Count) ringed)" `
     ($near.Count -eq 2 -and @($near | Where-Object { $_.ring -ne $tk[1] }).Count -eq 0 -and @($rings | Where-Object { $tk -notcontains $_.ring }).Count -eq 0)
+  ok "green (W19-C): once a session is running the four panels show again" ((Cdp-Eval "(() => ['zB','zC','zD','zE'].every(i => getComputedStyle(document.getElementById(i)).visibility === 'visible'))()") -eq $true)
   Shot 'green'
 
   # fuel states
@@ -842,6 +843,7 @@ try {
   ok "waiting: the drive is a quiet label: ink-2, 36 px, caps, on the word's line ($($w.col) / $($w.fs) / bottoms $([math]::Round($w.wordTop)) $([math]::Round($w.dvTop)))" ($w.col -eq $w.ink2 -and $w.fs -eq '36px' -and $w.tt -eq 'uppercase' -and [math]::Abs($w.wordTop - $w.dvTop) -lt 12)
   ok "waiting: nothing else changes (the dashes, FUEL, the empty standings, nodata) ($($l.A.pos) | $($l.D.last) | $($l.rows[0].nm))" ($l.A.pos -eq $dash -and $l.A.fuel -eq 'FUEL' -and $l.D.last -eq $dash -and $l.D.num -eq $dash -and $l.rows[0].nm -eq $dash -and $l.raceCls -match 'nodata')
   ok "waiting: the drive is inside the strip (zone A)" ((Cdp-Eval "(() => { const a = document.getElementById('zA').getBoundingClientRect(), d = document.querySelector('#aLap .dv').getBoundingClientRect(); return d.left >= a.left && d.right <= a.right && d.top >= a.top && d.bottom <= a.bottom; })()") -eq $true)
+  ok "waiting (W19-C): the relative, the map, the lap panel and the right board are hidden; the head with WAITING and the drive stays" ((Cdp-Eval "(() => ['zB','zC','zD','zE'].every(i => getComputedStyle(document.getElementById(i)).visibility === 'hidden') && getComputedStyle(document.getElementById('zA')).visibility === 'visible' && document.querySelector('#aLap .dv') !== null)()") -eq $true)
   Shot 'waiting'
   $null = Cdp-Eval "__push({ session: __fx['session-single-gr86'] }); 1"; Start-Sleep -Milliseconds 700
   $w = Cdp-Json $wjs

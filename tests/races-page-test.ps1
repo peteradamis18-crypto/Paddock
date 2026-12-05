@@ -275,13 +275,13 @@ $run = @'
   ok('6. storage and YouTube settings are not on RACES (they are on RIG): no storage line, EMPTY NOW, MAKE PUBLIC, YOUTUBE TITLES', gone.length === 0 && !/GB used|Uploads are|Empty now|YouTube titles/i.test(document.querySelector('.rc').textContent), gone.join(','));
   ok('6. space is fine: no disk line', !vis($('disk')));
   window.__fx.storage = { usedGb: 812, freeGb: 6, trashGb: 0, moreRaces: 5, lowSpace: true, freeUp: { count: 6, gb: 7.2 } }; await Races.load();
-  ok('6. space is low: DISK FULL (--loss) · 6 GB LEFT · gold FREE 7 GB, in the row (the grid does not move)', vis($('disk')) && txt($('disk')) === 'DISK FULL 6 GB LEFT FREE 7 GB' && getComputedStyle($('disk').querySelector('.full')).color === colour('--loss') &&
+  ok('6. space is low: DISK FULL (--loss) · 6 GB FREE · gold FREE UP 7 GB, in the row (the grid does not move)', vis($('disk')) && txt($('disk')) === 'DISK FULL 6 GB FREE FREE UP 7 GB' && getComputedStyle($('disk').querySelector('.full')).color === colour('--loss') &&
     Math.round(card('r1').getBoundingClientRect().top - document.querySelector('.rc').getBoundingClientRect().top) === 112, txt($('disk')));
-  ok('6. FREE is the one gold on the list', golds().join('|') === 'Free 7 GB', golds().join('|'));
+  ok('6. FREE is the one gold on the list', golds().join('|') === 'Free up 7 GB', golds().join('|'));
   window.__req.length = 0; click($('disk').querySelector('.btn')); await sleep(150);
   ok('6. FREE sends racefree', cmds().join(' ') === '/api/do?c=racefree', cmds().join(' '));
   window.__fx.storage.freeUp = { count: 0, gb: 0 }; await Races.load();
-  ok('6. nothing shared to free: DISK FULL · 6 GB LEFT · NONE TO FREE, no key', !$('disk').querySelector('.btn') && txt($('disk')) === 'DISK FULL 6 GB LEFT NONE TO FREE', txt($('disk')));
+  ok('6. nothing shared to free: DISK FULL · 6 GB FREE · NONE TO FREE, no key', !$('disk').querySelector('.btn') && txt($('disk')) === 'DISK FULL 6 GB FREE NONE TO FREE', txt($('disk')));
   window.__fx.storage = { usedGb: 412, freeGb: 280, trashGb: 14, moreRaces: 38, lowSpace: false }; await Races.load();
   ok('6. space again: the disk line goes', !vis($('disk')));
 
@@ -369,7 +369,7 @@ $runP2 = @'
   ok('P2 (item 1) its P row is DNF (96 px, 600, --ink-3) + LAP 1 (36 px --ink-3): no /12, no =, no incidents', !!ab && txt(ab.querySelector('.res')) === 'DNF LAP 1' && getComputedStyle(ab.querySelector('.res .pos')).fontSize === '96px' && getComputedStyle(ab.querySelector('.res .pos')).fontWeight === '600' && getComputedStyle(ab.querySelector('.res .pos')).color === colour('--ink-3') && getComputedStyle(ab.querySelector('.res .lapn')).fontSize === '36px' && getComputedStyle(ab.querySelector('.res .lapn')).color === colour('--ink-3') && !ab.querySelector('.res .of, .res .same, .res .inc'), ab ? txt(ab.querySelector('.res')) : '');
   ok('P2 (item 18) a 10 s highlight reel is not offered (no HIGHLIGHTS 0:10)', !!ab && !ab.querySelector('.hl') && !/HIGHLIGHTS/i.test(txt(ab)), ab ? txt(ab) : '');
   const nc = card('nc');
-  ok('P2 (item 7) no clean lap but a timed one: the fastest lap in --timing-invalid + NOT CLEAN 24 px --ink-3 (never BEST –)', !!nc && txt(nc.querySelector('.lap')) === '1:38.112 NOT CLEAN' && getComputedStyle(nc.querySelector('.best.nc')).color === colour('--timing-invalid') && getComputedStyle(nc.querySelector('.nclbl')).fontSize === '24px' && getComputedStyle(nc.querySelector('.nclbl')).color === colour('--ink-3'), nc ? txt(nc.querySelector('.lap')) : '');
+  ok('P2 (item 7) no clean lap but a timed one: the fastest lap in --timing-invalid + NOT CLEAN 24 px --ink-3 (W19-C: CLEAN 3/11 in place of NOT CLEAN when the counts exist)', !!nc && txt(nc.querySelector('.lap')) === '1:38.112 CLEAN 3/11' && getComputedStyle(nc.querySelector('.best.nc')).color === colour('--timing-invalid') && getComputedStyle(nc.querySelector('.nclbl')).fontSize === '24px' && getComputedStyle(nc.querySelector('.nclbl')).color === colour('--ink-3'), nc ? txt(nc.querySelector('.lap')) : '');
   ok('P2 (item 7) BEST – only when nothing has a time (r5: no best, no fastest)', txt(card('r5').querySelector('.lap')) === 'BEST ' + Fmt.none, txt(card('r5').querySelector('.lap')));
   ok('P2 (item 14) a lap under a minute is 58.571, never 0:58.571', /^58\.571/.test(txt(card('lr').querySelector('.lap'))), txt(card('lr').querySelector('.lap')));
   const w = cards().map(id => txt(card(id).querySelector('.c-top .when')).replace(/ · KEPT$/, ''));
@@ -412,7 +412,7 @@ $runP2 = @'
   ok('W17-E no median in the data: no MEDIAN (r1 has pace without it)', !/MEDIAN/i.test(o1), o1);
   await closeOpen();
   document.querySelector('.tab[data-tab="all"]').click(); await sleep(200);
-  ok('W17-E the closed cards are unchanged (no MEDIAN, NOT CLEAN stays, no CLEAN count)', bestOf('r7') === closed7 && bestOf('nc') === closedNc && !/MEDIAN|CLEAN \d/i.test(bestOf('r7') + bestOf('nc')) && /NOT CLEAN/.test(bestOf('nc')), closed7 + ' | ' + closedNc);
+  ok('W19-C the closed cards: the card with counts says CLEAN 3/11 (no NOT CLEAN), the one without keeps NOT CLEAN, a clean best has no count, no MEDIAN', bestOf('r7') === closed7 && bestOf('nc') === closedNc && /CLEAN 3\/11/i.test(bestOf('nc')) && !/NOT CLEAN/i.test(bestOf('nc')) && !/MEDIAN|CLEAN \d/i.test(bestOf('r7')) && /NOT CLEAN/i.test(bestOf('nm')), closed7 + ' | ' + closedNc);
   // W14-F: exportMissing true shows EXPORT MISSING (amber warning chip, the share chip's slot and size); without it, no chip
   const px = el => getComputedStyle(el).fontSize, fill = v => { const p = document.createElement('i'); p.style.backgroundColor = 'var(' + v + ')'; document.body.appendChild(p); const c = getComputedStyle(p).backgroundColor; p.remove(); return c; };
   window.__markMissing('r5'); window.__markMissing('r4'); await Races.load(); await sleep(50);
@@ -477,6 +477,7 @@ $states = [ordered]@{
   'races-offline'   = @('', (& $at "window.__rig.online = false; window.__emit('online');"))
   'races-driving'   = @('', (& $at "window.__rig.driving = true; window.__emit('state');"))
   'races-lowspace-none' = @($low.Replace('count: 6, gb: 7.2', 'count: 0, gb: 0'), '')
+  'races-clean-closed' = @('', (& $at "c('.tab[data-tab=""all""]');"))
 }
 foreach ($s in $states.Keys) {
   $png = Join-Path $shots "$s.png"; Remove-Item $png -ErrorAction SilentlyContinue
