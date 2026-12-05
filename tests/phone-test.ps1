@@ -175,7 +175,7 @@ function Assert-RigFreeIf { if (-not $LayoutOnly) { Assert-RigFree -Where 'layou
 # a request that reports the status code instead of throwing
 function Http($u, $headers = @{}) {
   try { $r = Invoke-WebRequest -UseBasicParsing $u -Headers $headers -TimeoutSec 30; return @{ code = [int]$r.StatusCode; body = $r.Content; headers = $r.Headers } }
-  catch { $resp = $_.Exception.Response; if ($resp) { $sr = New-Object IO.StreamReader($resp.GetResponseStream()); return @{ code = [int]$resp.StatusCode; body = $sr.ReadToEnd(); headers = @{} } }; return @{ code = 0; body = $_.Exception.Message; headers = @{} } }
+  catch { $resp = $_.Exception.Response; if ($resp) { $ed = ""; try { if ($_.ErrorDetails -and $_.ErrorDetails.Message) { $ed = [string]$_.ErrorDetails.Message } } catch { }; $bd = $ed; if ($bd.Length -eq 0) { try { $st = $resp.GetResponseStream(); if ($st.CanSeek) { $st.Position = 0 }; $sr = New-Object IO.StreamReader($st); $bd = $sr.ReadToEnd() } catch { } }; return @{ code = [int]$resp.StatusCode; body = $bd; headers = @{} } }; return @{ code = 0; body = $_.Exception.Message; headers = @{} } }
 }
 # a bare request with any Host header (Invoke-WebRequest will not set Host): the status code only
 function RawStatus($path, $hostHeader, $extra = '') {
