@@ -982,9 +982,18 @@ namespace IRDeck
         {
             List<string> args = new List<string>();
             args.Add(Array.IndexOf(a, "--button") >= 0 ? "--type=button" : "--type=hyperlink");
-            foreach (string t in a) if (t != "--button") args.Add(t);
+            foreach (string t in a) if (t != "--button" && t != "--hyperlink-first") args.Add(t);
             if (UiWindow() == IntPtr.Zero) { Log("nav: iRacing UI is not running (press HOME)"); return 2; }
-            int rc = CmdUi(args.ToArray(), false);
+            int rc = 1;
+            if (Array.IndexOf(a, "--hyperlink-first") >= 0 && Array.IndexOf(a, "--button") >= 0)
+            {
+                // W52-A 2026-12-05: OFFICIAL has been a Hyperlink since 21 Oct, so looking for a Button first cost 5 s a press: Hyperlink first, the Button below as before.
+                List<string> hl = new List<string>(); hl.Add("--type=hyperlink");
+                foreach (string t in a) if (t != "--button" && t != "--hyperlink-first") hl.Add(t);
+                hl.Add("--timeout=2500");
+                rc = CmdUi(hl.ToArray(), false);
+            }
+            if (rc != 0) rc = CmdUi(args.ToArray(), false);
             if (rc != 0 && Array.IndexOf(a, "--button") >= 0)
             {
                 // iRacing's UI is not consistent about what a sidebar entry is: OFFICIAL is a Hyperlink there, not a Button

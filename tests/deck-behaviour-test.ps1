@@ -254,7 +254,7 @@ Check 'the repeat check comes after the no-session check and before the sim is f
 $nav = Body $ir 'static int CmdNav(string[] a)'
 Check 'nav --button X: with no Button, the same exact name as a Hyperlink, then a TabItem; says which' ($nav -match '"hyperlink", "tabitem"' -and $nav -match '--type=" \+ alt' -and $nav -match 'is a " \+ alt \+ " in this iRacing, not a button')
 Check 'nav never falls back for "Test Drive" (inside its dialog that Hyperlink launches the drive)' ($nav -match 'Equals\("Test Drive"' -and $nav -match 'names\.Clear\(\)')
-Check 'OFFICIAL still goes through nav --button Official' ((Src 'src\official.cs') -match 'CmdNav\(new string\[\] \{ "--button", "Official" \}\)')
+Check 'OFFICIAL still goes through nav --button Official' ((Src 'src\official.cs') -match 'CmdNav\(new string\[\] \{ "--button", "--hyperlink-first", "Official" \}\)')
 $tds = Body $td 'static int CmdTdSetup(string[] a)'
 Check 'tdsetup: the damage switch panel failing no longer stops the start; it logs and goes on to the track' ($tds -match "damage switch not reachable - starting with iRacing's current damage setting" -and $tds -match '3\. damage off / on' -and $tds.IndexOf('damage switch not reachable') -lt $tds.IndexOf('// 4. track and layout'))
 Check 'tdsetup: it still stops when the Test Drive window itself is gone (not just the switch)' ($tds -match 'if \(!DialogOpen\(els\) \|\| ReadCards\(els\) == null\) return 1;')
