@@ -158,7 +158,7 @@ try {
   ok "R8 6. no time left that reads as a wall clock but the timed race's clock (10:00 or more as m:ss: n MIN instead) ($($wall -join ', '))" ($wall.Count -eq 0)
   ok "R8 4. no bare L-number (the leader's LAP 18, the last stop PIT 14) ($($lnum -join ', '))" ($lnum.Count -eq 0)
   $heads = @($seen | Where-Object { $_.name -and $_.where -match '^p\b' } | ForEach-Object { $_.t })
-  $low = @($heads | Where-Object { $_ -cne $_.ToUpper() })
+  $low = @($heads | Where-Object { (($_ -creplace '(?<=[0-9])x(?![A-Za-z])', 'X') -cne $_.ToUpper()) })
   ok "R8 15. every class header and class plate in capitals ($($heads -join ', '))" ($heads.Count -ge 3 -and $low.Count -eq 0 -and @($txt | Where-Object { $_ -ceq 'Test car' }).Count -eq 0) ($low -join ', ')
   $need = @('MIN', 'LAPS', 'CATCH', 'CAUGHT', 'QUAL', 'TEST CAR', 'PIT')
   $got = @($need | Where-Object { $txt -ccontains $_ -or ($_ -eq 'QUAL' -and $txt -ccontains 'Qual') })
@@ -195,11 +195,14 @@ try {
   $labels += @([regex]::Matches($rigCode, "\['([A-Z][^']*)',\s*'(?:ac|startup|ytprivacy)[a-z]*'") | ForEach-Object { $_.Groups[1].Value })
   $labels += @([regex]::Matches($rigCode, "SEVEN = \[(.*?)\];") | ForEach-Object { [regex]::Matches($_.Groups[1].Value, "'[a-z]+',\s*'([^']+)'") | ForEach-Object { $_.Groups[1].Value } })
   $labels = @($labels | Sort-Object -Unique)
-  $lowL = @($labels | Where-Object { $_ -cne $_.ToUpper() })
+  $lowL = @($labels | Where-Object { (($_ -creplace '(?<=[0-9])x(?![A-Za-z])', 'X') -cne $_.ToUpper()) })
   ok "C. every RIG label written in rig.js is caps ($($labels.Count) labels: $($labels -join ', '))" ($labels.Count -ge 20 -and $lowL.Count -eq 0) ($lowL -join ', ')
   ok 'C. the seven apps are named UI DECK CREWCHIEF OVERLAYS LIGHTS WHEEL BUTTKICKER' (($labels -contains 'CREWCHIEF') -and ($labels -contains 'BUTTKICKER') -and ($labels -contains 'LIGHTS') -and ($labels -contains 'UI'))
   ok 'C. the mic device name is caps by CSS (text-transform on .mic), its DEFAULT badge stays' ($rigCss -match '\.rig \.rg-set \.mic \{[^}]*text-transform:\s*uppercase' -and $rigCode.Contains('>DEFAULT</span>'))
   ok 'C. the rule bites: a mixed-case label is caught, a track name is not a label' ((@('Stream Deck', 'Mic') | Where-Object { $_ -cne $_.ToUpper() }).Count -eq 2 -and 'ROAD ATLANTA' -ceq 'ROAD ATLANTA'.ToUpper())
+  # W29-A: iRacing writes incident counts with a lower-case x right after a digit (8x); only that is let through, a word is not
+  $xRule = { param($s) (($s -creplace '(?<=[0-9])x(?![A-Za-z])', 'X') -cne $s.ToUpper()) }
+  ok 'C. W29-A the caps rule lets a lower-case x after a digit through (INCIDENT +2x, 8x) and nothing else (3 x, 2xl, Stream deck)' (-not (& $xRule 'INCIDENT +2x') -and -not (& $xRule '8x') -and (& $xRule 'INCIDENT 3 x') -and (& $xRule 'TYRE 2xl') -and (& $xRule 'Stream deck'))
 } catch {
   $script:fail++; "  FAIL  the test stopped: $($_.Exception.Message) ($($_.InvocationInfo.PositionMessage))"
 } finally { Cdp-Close }

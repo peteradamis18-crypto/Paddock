@@ -162,7 +162,7 @@
 .rc .rail { position: relative; height: 28px; }
 .rc .rail::before { content: ''; position: absolute; left: 0; right: 0; top: 12px; height: 4px; background: var(--line); border-radius: 2px; }
 .rc .rail .dot { position: absolute; top: 4px; width: 20px; height: 20px; margin-left: -10px; border-radius: 50%; background: var(--ink); border: 3px solid var(--bg); }
-.rc .marks { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px 28px; font-size: var(--t-body); color: var(--ink-2); text-transform: uppercase; }
+.rc .marks { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px 28px; font-size: var(--t-body); color: var(--ink-2); }   /* W29-A: the labels arrive in caps; no transform, so iRacing's lower-case x in INCIDENT +2x stays */ 
 .rc .mark { display: flex; align-items: center; gap: 10px; }
 .rc .mark::before { content: ''; width: 14px; height: 14px; border-radius: 50%; background: var(--ink); flex: none; }
 .rc .mark b { color: var(--ink); font-weight: 600; }

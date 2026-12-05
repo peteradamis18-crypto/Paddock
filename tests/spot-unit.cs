@@ -64,7 +64,7 @@ static class SpotUnit
         List<SpotResult> d = Drive(c, ref pct, 30, 12.0, true);      // 240 m at 30 m/s = 8.0 s
         Check("the try finishes at the corner exit", d.Count == 1 && d[0].N == 1);
         Check("... timed to the frame (8.00 s, got " + (d.Count == 1 ? d[0].Seconds.ToString("0.000") : "-") + ")", d.Count == 1 && Math.Abs(d[0].Seconds - 8.0) < 0.03);
-        Check("the first try is the one to beat", d.Count == 1 && double.IsNaN(d[0].BestBefore) && d[0].NewBest && SpotCore.Say(d[0]).Contains("the one to beat"));
+        Check("the first try is the one to beat", d.Count == 1 && double.IsNaN(d[0].BestBefore) && d[0].NewBest && SpotCore.Say(d[0]).Contains("TARGET"));
 
         // ---- second try, slower; a reset made by hand (no flag) is recognised by the jump + same speed ----
         pct = spot + 0.2; Drive(c, ref pct, 40, 1.0, true);
@@ -72,13 +72,13 @@ static class SpotUnit
         Check("a reset pressed by hand (jump back to the spot at the saved speed) starts a try", c.Running && c.Starts == 2);
         pct = spot; d = Drive(c, ref pct, 28.8, 14.0, true);          // 240 / 28.8 = 8.333 s
         Check("second try slower: best stays, delta is plus", d.Count == 1 && d[0].N == 2 && !d[0].NewBest && Math.Abs(d[0].Delta - (d[0].Seconds - 8.0)) < 0.03 && d[0].Delta > 0.25);
-        Check("... the line says best and the plus", SpotCore.Say(d[0]).Contains("best 8.00") && SpotCore.Say(d[0]).Contains("(+0.3"));
+        Check("... the line says best and the plus", SpotCore.Say(d[0]).Contains("TRY 2") && SpotCore.Say(d[0]).Contains("\u00B7 +0.3"));
 
         // ---- third try faster = best yet ----
         pct = spot + 0.2; Drive(c, ref pct, 40, 1.0, true);
         Frame(c, spot, 40);
         pct = spot; d = Drive(c, ref pct, 32, 12.0, true);            // 7.5 s
-        Check("a faster try is best yet", d.Count == 1 && d[0].NewBest && d[0].N == 3 && Math.Abs(d[0].Seconds - 7.5) < 0.03 && SpotCore.Say(d[0]).Contains("best yet (−0.5"));   // the real minus sign (timefmt.cs)
+        Check("a faster try is best yet", d.Count == 1 && d[0].NewBest && d[0].N == 3 && Math.Abs(d[0].Seconds - 7.5) < 0.03 && SpotCore.Say(d[0]).Contains("BEST −0.5"));   // the real minus sign (timefmt.cs)
 
         // ---- a jump that is NOT a reset to the spot starts nothing ----
         int starts = c.Starts;

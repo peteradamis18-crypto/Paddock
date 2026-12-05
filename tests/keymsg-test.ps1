@@ -105,6 +105,48 @@ Check "W24-D label lint: $($sayLits.Count) Say / SayNo / Refuse literals and *Wo
 # the Kids refusal is one text in irdeck and irdash (irdash answers it first for a key that goes through /api/do)
 $kidsSaid = @($sayLits | Where-Object { $_[1] -match '^KIDS ON · UNLOCK FIRST$|^Kids mode is on' } | ForEach-Object { $_[1] } | Sort-Object -Unique)
 Check "W24-D the Kids refusal says the same in irdeck and irdash ($($kidsSaid -join ' / '))" ($kidsSaid.Count -eq 1 -and $kidsSaid[0] -ceq 'KIDS ON · UNLOCK FIRST')
+# W29-A: irdash's own words are labels too: every literal that reaches KeyMsg.Set in dash\src\*.cs (voice.cs is W25's own check) is caps, no full
+# stop, at most 5 words (a value spliced in counts as one: <v>). Read: the KeyMsg.Set second argument, Start(args, "first line"),
+# ac.cs's said, SpotCore.Say's returns and AiLevel.Summary's two returns (the words they hand to KeyMsg.Set).
+function KeyMsgLits([string]$name, [string]$text) {
+  $out = New-Object System.Collections.ArrayList
+  $add = {
+    param($expr)
+    $t = ''
+    foreach ($p in @($expr -split ' \+ ')) { $p = $p.Trim(); if ($p.StartsWith('"') -and $p.EndsWith('"') -and $p.Length -ge 2) { $t += $p.Substring(1, $p.Length - 2) } else { $t += '<v>' } }
+    if ($expr.Contains([string][char]34)) { [void]$out.Add(@($name, [regex]::Unescape($t))) }
+  }
+  $ls = $text -split "`n"
+  for ($i = 0; $i -lt $ls.Count; $i++) {
+    $ln = $ls[$i]
+    foreach ($m in [regex]::Matches($ln, 'KeyMsg\.Set\((?:"[\w-]+"|dc|kk|Regex\.IsMatch\([^)]*\) \? dc : ""), (.+?), (?:"(?:ok|wait|no)"|r\.NewBest|kd)')) { & $add $m.Groups[1].Value }
+    foreach ($m in [regex]::Matches($ln, 'Start\(\w+, ("[^"]*")\)')) { & $add $m.Groups[1].Value }
+    foreach ($m in [regex]::Matches($ln, 'string said = ("[^;]*);')) { & $add $m.Groups[1].Value.TrimEnd(')', ' ') }
+    foreach ($m in [regex]::Matches($ln, 'return ("TRY [^;]*);')) { & $add $m.Groups[1].Value }
+    $sm = [regex]::Match($ln, 'return s\.Mode == "range" \? (.+?) : (.+?);')
+    if ($sm.Success) { & $add $sm.Groups[1].Value; & $add $sm.Groups[2].Value }
+  }
+  ,$out
+}
+function KeyMsgBad($lits) {
+  $bad = @()
+  foreach ($l in $lits) {
+    $shown = $l[1].Replace('·', [string][char]0xB7)
+    $bare = $shown.Replace('<v>', '')
+    $nWords = @($shown -split '\s+' | Where-Object { $_ -and $_ -ne [string][char]0xB7 }).Count
+    if ($bare -cmatch '[a-z]' -or $bare.Contains('.') -or $bare.Contains(':') -or $nWords -gt 5 -or $shown.Contains([string][char]0x2014)) { $bad += "$($l[0]) '$shown'" }
+  }
+  ,$bad
+}
+$kmLits = New-Object System.Collections.ArrayList
+foreach ($f in Get-ChildItem (Join-Path $root 'dash\src') -Filter *.cs) { if ($f.Name -ne 'voice.cs') { foreach ($l in (KeyMsgLits $f.Name ([IO.File]::ReadAllText($f.FullName)))) { [void]$kmLits.Add($l) } } }
+$kmBad = KeyMsgBad $kmLits
+Check "W29-A label lint: $($kmLits.Count) KeyMsg literals in dash\src are caps, no full stop, at most 5 words ($($kmBad.Count) not: $(($kmBad | Select-Object -First 8) -join ' / '))" ($kmLits.Count -ge 12 -and $kmBad.Count -eq 0)
+# the old words, quoted: the rule must catch every one (it counted 5 on the real source before W29-A)
+$oldSrc = 'KeyMsg.Set("ailevel", "Next AI race: " + Summary(s), "ok");' + "`n" + 'KeyMsg.Set("ai-race", "Key program missing", "no"); x' + "`n" + 'KeyMsg.Set("ai-race", "AI race did not start", "no");' + "`n" + 'static bool Start() { return Start(StartArgs, "Starting AI race"); }' + "`n" + 'string said = "AC: " + last.Substring(5);'
+$oldBad = KeyMsgBad (KeyMsgLits 'old' $oldSrc)
+Check "W29-A the lint bites: the old words are all caught ($($oldBad.Count) of 5)" ($oldBad.Count -eq 5)
+Check 'W29-A the words: NEXT AI RACE (twice), KEY PROGRAM MISSING, AI RACE DID NOT START, STARTING AI RACE' (@($kmLits | Where-Object { $_[1] -ceq 'NEXT AI RACE · <v>' -or $_[1] -ceq 'KEY PROGRAM MISSING' -or $_[1] -ceq 'AI RACE DID NOT START' -or $_[1] -ceq 'STARTING AI RACE' }).Count -eq 5)
 # from a fresh process "localhost" tries IPv6 first: 2.1 s per request, so every key message was lost (live 2026-10-23)
 $lh = @(Get-ChildItem (Join-Path $root 'src') -Filter *.cs | Select-String -Pattern 'http://localhost:8199' | ForEach-Object { "$($_.Filename):$($_.LineNumber)" })
 Check "irdeck talks to irdash at 127.0.0.1, never localhost ($($lh -join ', '))" ($lh.Count -eq 0 -and $say -match '"http://127\.0\.0\.1:8199"' -and $say -match 'DashBase\(\) \+ "/api/keymsg\?key="')   # J1: IRDECK_DASH points a test at a pretend irdash

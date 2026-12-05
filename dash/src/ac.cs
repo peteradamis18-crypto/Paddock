@@ -89,7 +89,7 @@ namespace IRDash
             string last = RunPy("auto");
             if (last.StartsWith("AUTO ", StringComparison.Ordinal))
             {
-                string said = "AC: " + last.Substring(5);
+                string said = "AC \u00B7 " + last.Substring(5).ToUpperInvariant().Replace(" - ", " \u00B7 ");
                 Log.W("ac auto: " + said);
                 KeyMsg.Set("ac-auto", said, "ok");
             }
