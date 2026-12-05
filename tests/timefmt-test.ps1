@@ -129,6 +129,8 @@ try {
   ok 'the lint flags every old hand-rolled formatter (3 JS, 4 C# lines from before this card)' ($missed.Count -eq 0) ($missed -join ' | ')
   # file (forward slashes, from the repo root), a regex the LINE must match, and why it is not a timing figure
   $allow = @(
+    @{ f = 'dash/www/app/pages/review.js'; m = 'c\.toFixed\(1\) \+ '' S'''; why = 'the incident cost (+0.8 S) is an estimate in seconds, one decimal by the lead ruling (findings-pass-19 item 10): not a lap time' },
+    @{ f = 'dash/www/app/pages/review.js'; m = 'top\.toFixed\(1\) \+ '' S'''; why = 'the incident cost chart labels: the same estimate, one decimal' },
     @{ f = 'dash/www/app/lib/clock.js'; m = 'rotate\('; why = 'the analogue clock face: an angle (TAU / 60), not a time as text' },
     @{ f = 'dash/www/app/lib/clock.js'; m = 'm = now\.getMinutes\(\) \+ s / 60'; why = 'the analogue clock face: where the hands point, not a time as text' },
     @{ f = 'dash/src/officialcore.cs'; m = 'p\.Minutes\[i\]\.ToString\("00"'; why = 'minutes past the hour in a race schedule ("every hour at :15"), not a time of a lap' },
