@@ -196,6 +196,11 @@ export function voiceText(s) {
 }
 // W14-B PASTE KEY: only while irdash says KEY NEEDED (no key in irdash.ini, none in dash\voice.key); gone once a key is kept
 export function pasteKeyShown(s) { return voiceText(s).word === 'KEY NEEDED' && !(s && s.voiceKeyFile === true); }
+// W25-C: what he can say, dim beside the word; the track keeps its own case (the others are labels in caps), never spoken
+export function sayText(s) {
+  const t = s && typeof s.voiceTrack === 'string' ? s.voiceTrack.trim() : '';
+  return 'SAY · GET OUT · VOLUME UP' + (t ? ' · PRACTICE AT ' + t : '');
+}
 export const KEY_WORD_MS = 6000;          // NO KEY ON CLIPBOARD stays this long
 // the mic: { name, isDefault, missing } (Windows' default is the word DEFAULT after the name, never a dot: one symbol, one meaning)
 export function micText(s) {
@@ -464,6 +469,7 @@ const R = {
     const v = voiceText(s), k = R.answer.key, age = k ? Date.now() - k.at : 1e9;
     let h = '<span class="val' + v.tone + '">' + esc(v.word) + '</span>';
     if (age < KEY_WORD_MS) h += '<span class="tag status-chip c-bad bad nokey" style="animation-delay:' + (KEY_WORD_MS - age) + 'ms">' + esc(k.word) + '</span>';
+    h += '<span class="say">' + esc(sayText(s)) + '</span>';
     if (pasteKeyShown(s)) h += act('PASTE KEY', { c: 'voicekey', a: 'paste', cls: 'pastekey', off: !s || !!R.inFlight['voicekey|paste'] });
     return h;
   },
@@ -556,7 +562,7 @@ const R = {
       try { t = await r.text(); j = JSON.parse(t); } catch (e) { j = null; }
       if (ac) R.answer.ac = r.ok ? 'SENT' : r.status === 409 ? 'NOT NOW' : 'NOT DONE';
       else {
-        if (j && j.mics) R.st.settings = { startupSound: j.startupSound, mic: j.mic, mics: j.mics, voice: j.voice, voiceKeyFile: j.voiceKeyFile };      // the answer carries the settings as they are now
+        if (j && j.mics) R.st.settings = { startupSound: j.startupSound, mic: j.mic, mics: j.mics, voice: j.voice, voiceKeyFile: j.voiceKeyFile, voiceTrack: j.voiceTrack };      // the answer carries the settings as they are now
         R.answer.sw = r.ok ? '' : 'NOT DONE';
       }
     }, () => { if (ac) R.answer.ac = 'NO ANSWER'; else R.answer.sw = 'NO ANSWER'; })

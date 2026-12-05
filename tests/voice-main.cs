@@ -686,11 +686,11 @@ namespace IRDash
                 // W24-A: the poll tells the truth: starting -> listening -> thinking -> confirm (with left) -> done, and key -> ready when a key appears
                 Gap(); Clear(); ClearTones(); Ini(key1 + "voice_capture_ms=500\r\nvoice_capture_hold=300\r\n"); Answer(OpenAiEnvelope(drive), 500, 200);
                 Press("toggle");
-                List<string> seq = new List<string>(); List<string> lefts = new List<string>(); string lastSt = "";
+                List<string> seq = new List<string>(); List<string> lefts = new List<string>(); string lastSt = ""; int noHint = 0, polls = 0; string hintSeen = "";
                 DateTime seqEnd = DateTime.UtcNow.AddSeconds(12);
                 while (DateTime.UtcNow < seqEnd)
                 {
-                    Dictionary<string, object> vj = Obj(Voice.Json()); string st = Sv(vj, "state");
+                    Dictionary<string, object> vj = Obj(Voice.Json()); string st = Sv(vj, "state"); polls++; if (!vj.ContainsKey("hint")) noHint++; else hintSeen = Sv(vj, "hint");
                     if (st != lastSt) { seq.Add(st); lastSt = st; }
                     if (st == "confirm") { string lf = Sv(vj, "left"); if (lefts.Count == 0 || lefts[lefts.Count - 1] != lf) lefts.Add(lf); }
                     if (st == "done") break;
@@ -698,8 +698,21 @@ namespace IRDash
                 }
                 Ok("W24-A the poll's states in order: starting, listening, thinking, confirm, done", string.Join(",", seq.ToArray()) == "starting,listening,thinking,confirm,done", string.Join(",", seq.ToArray()));
                 Ok("W24-A the confirm state carries left = whole seconds of the 3 s window (3, 2, 1) and no other state carries it", lefts.Count >= 3 && lefts[0] == "3" && lefts.Contains("2") && lefts.Contains("1") && !Obj(Voice.Json()).ContainsKey("left"), string.Join(",", lefts.ToArray()));
+                // W25-C: the hint, present in every state the poll passed through, from his newest drive; the fallback; the track alone for RIG
+                Ok("W25-C /api/voice carries hint in every state of a press (" + polls + " polls: starting, listening, thinking, confirm, done)", polls > 20 && noHint == 0 && hintSeen.StartsWith("TRY · PRACTICE AT "), polls + " polls, " + noHint + " without");
+                Func<string> listsWas = Voice.ListsJson;
+                Voice.ListsJson = delegate () { return listsRecent; };
+                Ok("W25-C the hint from a pretend recents list: his newest drive (MX-5 Cup at Road America), labels in caps, the names in their own case",
+                    Sv(Obj(Voice.Json()), "hint") == "TRY · PRACTICE AT Road America IN THE MX-5 Cup" && Voice.HintTrack() == "Road America", Sv(Obj(Voice.Json()), "hint"));
+                Voice.ListsJson = delegate () { return "{\"recent\":[{\"car\":\"Toyota GR86\",\"track\":\"Lime Rock Park\",\"layout\":\"Grand Prix\",\"last\":\"2026-12-05T10:00:00Z\"},{\"car\":\"Mazda MX-5 Cup\",\"track\":\"Road America\",\"last\":\"2026-12-06T10:00:00Z\"}],\"cars\":[{\"name\":\"Toyota GR86\",\"short\":\"GR86\"},{\"name\":\"Mazda MX-5 Cup\",\"short\":\"MX-5 Cup\"}],\"tracks\":[{\"name\":\"Lime Rock Park\",\"short\":\"LIME ROCK\"},{\"name\":\"Road America\",\"short\":\"Road America\"}]}"; };
+                Ok("W25-C the hint follows the lists when they change (not stuck on the first answer)", Sv(Obj(Voice.Json()), "hint") == "TRY · PRACTICE AT Road America IN THE MX-5 Cup", Sv(Obj(Voice.Json()), "hint"));
+                Voice.ListsJson = delegate () { return "{\"recent\":[],\"cars\":[],\"tracks\":[{\"name\":\"Road America\",\"short\":\"Road America\"},{\"name\":\"Lime Rock Park\",\"short\":\"LIME ROCK\"}]}"; };
+                Ok("W25-C no drive yet: TRY · PRACTICE AT <the first track of his lists>", Sv(Obj(Voice.Json()), "hint") == "TRY · PRACTICE AT Road America" && Voice.HintTrack() == "Road America", Sv(Obj(Voice.Json()), "hint"));
+                Voice.ListsJson = delegate () { return "{}"; };
+                Ok("W25-C no lists at all: the field is still there, empty (and no em dash anywhere in a hint)", Obj(Voice.Json()).ContainsKey("hint") && Sv(Obj(Voice.Json()), "hint") == "" && Voice.HintTrack() == "", Voice.Json());
+                Voice.ListsJson = listsWas;
                 Gap(); Ini(oaUrl); r = Press("toggle");
-                Ok("W24-A no key: the press is refused (KEY NEEDED) and the poll says key", r.StartsWith("409 ") && State() == "key", r + " " + State());
+                Ok("W24-A no key: the press is refused (KEYNEEDED) and the poll says key", r.StartsWith("409 ") && State() == "key", r + " " + State());
                 Ini(oaUrl + "voice_key=sk-test-SECRET123\r\n");
                 Ok("W24-A a pasted key clears KEY NEEDED without a press: the poll says ready", State() == "ready", State());
                 // nothing arrives within 1.5 s: NO MIC
@@ -900,6 +913,7 @@ namespace IRDash
                 g = Get("/api/do?c=talk&a=sing");
                 Ok("GET /api/do?c=talk&a=sing: 400", g[0] == "400", g[0]);
                 g = Get("/api/settings"); o = Obj(g[1]);
+                Ok("W25-C the route carries hint, and /api/settings carries voiceTrack (the VOICE row's SAY line)", Obj(Get("/api/voice")[1]).ContainsKey("hint") && o != null && o.ContainsKey("voiceTrack"), g[1]);
                 Ok("GET /api/settings carries the VOICE row's word (KEY NEEDED)", g[0] == "200" && Sv(o, "voice") == "KEY NEEDED", g[1]);
                 Ini(oaUrl + "voice_key=sk-test-SECRET123\r\n");
                 Ok("... and OPENAI once a key is set", Sv(Obj(Get("/api/settings")[1]), "voice") == "OPENAI", "");
