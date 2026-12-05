@@ -124,6 +124,8 @@ namespace IRDash
                 if (want(10)) Positions();
                 if (want(11)) Results();
                 if (want(12)) OldBlips();
+                if (want(13)) SameSecondCuts();
+                if (want(14)) IbtNames();
             }
             catch (Exception ex) { Ok("the harness ran without an exception", false, ex.ToString()); }
             Console.WriteLine("DONE");
@@ -295,6 +297,158 @@ namespace IRDash
             bool listed = false; foreach (RaceInfo r in SessionIndex.All()) if (r.Id == "blip-race" || r.Id == "blip-plain") listed = true;
             Ok("12. neither page's list (the index) shows them any more", !listed);
             Ok("12. a second start-up finds nothing more", Library.PurgeBlips() == 0);
+        }
+
+        // ---------------- W14-D: the duplicate incident cut and the nameless session ----------------
+        static object RecGet(string f) { return typeof(Recorder).GetField(f, Any).GetValue(null); }
+        static string ClipDirOf() { return (string)typeof(Recorder).GetProperty("ClipDir", Any).GetValue(null, null); }
+        static string IncClip(double at) { return Path.Combine(ClipDirOf(), "inc-" + (string)typeof(Recorder).GetMethod("Stamp", Any).Invoke(null, new object[] { at }) + ".mp4"); }
+        static bool RunGivenUp(RecInc x) { typeof(Recorder).GetMethod("RunIncident", Any).Invoke(null, new object[] { x }); return true; }
+        static object RecCall(string m, params object[] a) { return typeof(Recorder).GetMethod(m, Any).Invoke(null, a); }
+
+        // a finished session of 200 s in 20 closed pretend segments (vault\rec), waiting in the recorder's finishing list
+        static RecSess PretendSession(string id, double startMs)
+        {
+            string rec = Path.Combine(Vlt, "rec"); Directory.CreateDirectory(rec);
+            RecSess s = new RecSess(); s.Id = id; s.Car = "Toyota GR86"; s.Track = "Road America"; s.Config = "Short West"; s.Type = "Race";
+            s.StartMs = startMs; s.EndMs = startMs + 200000; s.Open = false;
+            List<RecSeg> segs = (List<RecSeg>)RecGet("segs");
+            for (int i = 0; i < 20; i++)
+            {
+                RecSeg g = new RecSeg(); g.Run = 77; g.Name = "seg-" + id + "-" + i.ToString("00000") + ".ts"; g.Closed = true; g.Size = 1000; g.Enc = "hevc_nvenc";
+                g.BaseMs = startMs; g.Start = startMs + i * 10000.0; g.End = g.Start + 10000.0; g.FirstPts = 0;
+                File.WriteAllText(Path.Combine(rec, g.Name), "mock segment start=" + (i * 10.0).ToString("0.000000", Inv) + " " + new string('x', 980));
+                lock (segs) segs.Add(g);
+                s.Segs.Add(g);
+            }
+            List<RecSess> fin = (List<RecSess>)RecGet("finishing"); fin.Add(s);
+            return s;
+        }
+        // the recorder's housekeeping, as its loop runs it every 0.4 s once the screen recorder has stopped
+        static bool Housekeep(string sidecar, int ms)
+        {
+            return Wait(delegate { RecCall("ResolveIncidents", Recorder.WallMs()); RecCall("QueueFinishing"); return File.Exists(sidecar); }, ms);
+        }
+
+        // 2026-12-04 20:30:50: two incident cuts in the same second, one clip, and the 20:26 race never got its session file
+        static void SameSecondCuts()
+        {
+            Console.WriteLine("-- 13. two incident cuts in one second still end with the session file (W14-D)");
+            Clean();
+            typeof(Recorder).GetField("freeOverride", Any).SetValue(null, (long)(900 * Gb));
+            List<RecInc> inc = (List<RecInc>)RecGet("incCuts");
+            double t0 = Math.Floor(Recorder.WallMs() / 1000.0) * 1000.0 - 400000;
+
+            // a. through the recorder's own door: the second cut joins the first one's clip
+            RecSess a = PretendSession("w14d-a", t0);
+            double at = t0 + 100000.4;
+            sessionOn = true;
+            RecCall("QueueIncident", a, at, 1); RecCall("QueueIncident", a, at + 0.3, 1);
+            int mine = 0; RecInc one = null; foreach (RecInc x in inc) if (x.Sess == "w14d-a") { mine++; one = x; }
+            Ok("13a. two cuts in the same second make one clip job, with both points", mine == 1 && one.Points == 2, mine + " jobs");
+            Ok("13a. the session still counts both incidents", a.Incidents.Count == 2, "" + a.Incidents.Count);
+            sessionOn = false;
+            string sideA = Path.Combine(Sess, "w14d-a.json");
+            Ok("13a. the session file is written", Housekeep(sideA, 30000), "no " + sideA);
+            Ok("13a. one incident clip, cut once", File.Exists(IncClip(at)) && one.Done && one.Result == "ok", one.Result);
+            Ok("13a. the sidecar lists both incidents", File.Exists(sideA) && Regex.Matches(File.ReadAllText(sideA), "\"count\":").Count == 2, File.Exists(sideA) ? File.ReadAllText(sideA) : "");
+
+            // b. two clip jobs of one name (the way they were made on 2026-12-04): the Jobs queue refuses the second, and nobody waits for it
+            RecSess b = PretendSession("w14d-b", t0 + 1000);
+            double bt = t0 + 120000.2;
+            RecInc b1 = new RecInc(); b1.At = bt; b1.S = bt - 20000; b1.E = bt + 10000; b1.Points = 1; b1.Sess = "w14d-b";
+            RecInc b2 = new RecInc(); b2.At = bt + 0.5; b2.S = bt - 20000; b2.E = bt + 10000; b2.Points = 1; b2.Sess = "w14d-b";
+            inc.Add(b1); inc.Add(b2);
+            sessionOn = true;      // the Jobs queue holds both until the session is over
+            RecCall("ResolveIncidents", Recorder.WallMs());
+            Ok("13b. the second job of the same name is refused and marked the same clip (never waited for)", b2.Done && b2.Result == "same clip" && !b1.Done, b1.Result + " / " + b2.Result);
+            sessionOn = false;
+            string sideB = Path.Combine(Sess, "w14d-b.json");
+            Ok("13b. the session file is written", Housekeep(sideB, 30000), "no " + sideB);
+
+            // c. a clip that never comes (no job at all): after the bounded wait the session file goes ahead and says so
+            double oldLimit = Recorder.ClipWaitLimitMs; Recorder.ClipWaitLimitMs = 1500;
+            RecSess c = PretendSession("w14d-c", t0 + 2000);
+            RecInc lost = new RecInc(); lost.At = t0 + 150000; lost.S = lost.At - 20000; lost.E = lost.At + 10000; lost.Points = 4; lost.Sess = "w14d-c"; lost.Ready = true;
+            inc.Add(lost);
+            string sideC = Path.Combine(Sess, "w14d-c.json");
+            bool cOk = Wait(delegate { RecCall("QueueFinishing"); return File.Exists(sideC); }, 30000);
+            Recorder.ClipWaitLimitMs = oldLimit;
+            Ok("13c. a clip that never comes holds the session file only for the bounded wait", cOk && lost.Done && lost.Result == "gave up", lost.Result);
+            Ok("13c. the waits are counted per session (a and b did not give up anything)", one.Result == "ok" && b1.Result == "ok", one.Result + " / " + b1.Result);
+            Ok("13c. a given-up clip job that runs later does nothing", RunGivenUp(lost) && lost.Result == "gave up" && !File.Exists(IncClip(lost.At)));
+            typeof(Recorder).GetField("freeOverride", Any).SetValue(null, -1L);
+            inc.Clear();
+        }
+
+        // a tiny .ibt: header, one variable (SessionNum), the session YAML, one record (session 2)
+        static void WriteIbt(string path, string yaml, int sessionNum)
+        {
+            byte[] y = Encoding.ASCII.GetBytes(yaml + "\0");
+            int varOff = 144, yamlOff = 288, dataOff = 288 + y.Length + 16, bufLen = 4;
+            byte[] f = new byte[dataOff + bufLen];
+            Array.Copy(BitConverter.GetBytes(2), 0, f, 0, 4); Array.Copy(BitConverter.GetBytes(60), 0, f, 8, 4);
+            Array.Copy(BitConverter.GetBytes(y.Length), 0, f, 16, 4); Array.Copy(BitConverter.GetBytes(yamlOff), 0, f, 20, 4);
+            Array.Copy(BitConverter.GetBytes(1), 0, f, 24, 4); Array.Copy(BitConverter.GetBytes(varOff), 0, f, 28, 4);
+            Array.Copy(BitConverter.GetBytes(1), 0, f, 32, 4); Array.Copy(BitConverter.GetBytes(bufLen), 0, f, 36, 4); Array.Copy(BitConverter.GetBytes(dataOff), 0, f, 52, 4);
+            Array.Copy(BitConverter.GetBytes(1), 0, f, 140, 4);
+            Array.Copy(BitConverter.GetBytes(2), 0, f, varOff, 4); Array.Copy(BitConverter.GetBytes(0), 0, f, varOff + 4, 4); Array.Copy(BitConverter.GetBytes(1), 0, f, varOff + 8, 4);
+            byte[] nm = Encoding.ASCII.GetBytes("SessionNum"); Array.Copy(nm, 0, f, varOff + 16, nm.Length);
+            Array.Copy(y, 0, f, yamlOff, y.Length);
+            Array.Copy(BitConverter.GetBytes(sessionNum), 0, f, dataOff, 4);
+            File.WriteAllBytes(path, f);
+            File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddHours(-1));
+        }
+
+        static void IbtNames()
+        {
+            Console.WriteLine("-- 14. a nameless session is named from its .ibt; kept is one word in the log and the JSON (W14-D)");
+            Clean();
+            string tel = Path.Combine(Root, "telemetry-w14d"); try { if (Directory.Exists(tel)) Directory.Delete(tel, true); } catch { } Directory.CreateDirectory(tel);
+            SessionIndex.IbtDir = tel; SessionIndex.ForgetIbtNames();
+            DateTime ibtLocal = DateTime.Now.AddHours(-2); ibtLocal = new DateTime(ibtLocal.Year, ibtLocal.Month, ibtLocal.Day, ibtLocal.Hour, ibtLocal.Minute, ibtLocal.Second, DateTimeKind.Local);
+            double ibtMs = (ibtLocal.ToUniversalTime() - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds;
+            string yaml = "---\nWeekendInfo:\n TrackName: roadamerica 2026 west\n TrackDisplayName: Road America\n TrackConfigName: Short West\n" +
+                          "SessionInfo:\n Sessions:\n - SessionNum: 0\n   SessionType: Practice\n - SessionNum: 1\n   SessionType: Lone Qualify\n - SessionNum: 2\n   SessionType: Race\n" +
+                          "DriverInfo:\n DriverCarIdx: 3\n Drivers:\n - CarIdx: 0\n   CarScreenName: Safety Car\n - CarIdx: 3\n   CarScreenName: Toyota GR86\n\n...\n";
+            WriteIbt(Path.Combine(tel, "toyotagr86_roadamerica 2026 west " + ibtLocal.ToString("yyyy-MM-dd HH-mm-ss", Inv) + ".ibt"), yaml, 2);
+            // an older file of another car, 30 minutes before: not this session's
+            WriteIbt(Path.Combine(tel, "mx5 mx52016_charlotte " + ibtLocal.AddMinutes(-30).ToString("yyyy-MM-dd HH-mm-ss", Inv) + ".ibt"), yaml.Replace("Toyota GR86", "Global Mazda MX-5 Cup").Replace("Road America", "Charlotte"), 0);
+            // the recovered session (no car, no track, no type) starts 2 s after the file; a second one has no telemetry at all
+            Fix(Sess, "recovered-w14d", "", ibtMs + 2000, 256, 1000, false, "", "", ibtMs + 300000);
+            Fix(Sess, "recovered-none", "", ibtMs - 5 * 3600000.0, 256, 1000, false, "", "", ibtMs);
+            foreach (string id in new string[] { "recovered-w14d", "recovered-none" })
+            {
+                Patch(Sess, id, "\"track\":\"Road Atlanta\",\"config\":\"Full Course\",\"car\":\"Toyota GR86\"", "\"track\":\"\",\"config\":\"\",\"car\":\"\"");
+                Patch(Sess, id, "\"recovered\":false", "\"recovered\":true");
+            }
+            Reload();
+            RaceInfo light = null; foreach (RaceInfo r in SessionIndex.All(true)) if (r.Id == "recovered-w14d") light = r;
+            Ok("14. the deck's light list opens no file: still nameless until the full list has read it", light != null && light.Car == "", light == null ? "missing" : light.Car);
+            SessionIndex.Forget();
+            RaceInfo got = SessionIndex.Get("recovered-w14d");
+            Ok("14. car, track and layout come from the .ibt's YAML", got != null && got.Car == "Toyota GR86" && got.Track == "Road America" && got.Config == "Short West", got == null ? "missing" : got.Car + " | " + got.Track + " | " + got.Config);
+            Ok("14. the type comes from the session in its last record (Race): a race card", got != null && got.Type == "Race" && got.IsRace, got == null ? "" : got.Type);
+            Ok("14. the date stays the session's own start", got != null && Math.Abs(got.StartMs - (ibtMs + 2000)) < 1, got == null ? "" : got.StartMs.ToString(Inv));
+            string j = Library.Json();
+            Ok("14. /api/library names it", Regex.IsMatch(j, "\"id\":\"recovered-w14d\",\"track\":\"Road America\",\"config\":\"Short West\",\"car\":\"Toyota GR86\",\"type\":\"Race\""), j.Length > 400 ? j.Substring(0, 400) : j);
+            RaceInfo none = SessionIndex.Get("recovered-none");
+            Ok("14. a session with no .ibt near it stays as it was", none != null && none.Car == "" && none.Track == "", none == null ? "missing" : none.Car);
+            SessionIndex.IbtDir = null; SessionIndex.ForgetIbtNames();
+
+            // kept: one meaning, "kept for good" (vault\saved), by his SAVE press or by the race rule; keptBy says which
+            Clean();
+            Fix(Saved, "k-peter", "Race", now - 3 * 3600000, 1200, 1000, true); PeterKeeps(Saved, "k-peter");
+            Fix(Saved, "k-auto", "Race", now - 2 * 3600000, 1200, 1000, true);
+            Fix(Sess, "k-none", "Practice", now - 1 * 3600000, 600, 1000, false);
+            Reload();
+            Dictionary<string, object> d = Parse(Library.Json());
+            Dictionary<string, Dictionary<string, object>> by = new Dictionary<string, Dictionary<string, object>>();
+            foreach (object o in (object[])d["races"]) { Dictionary<string, object> x = (Dictionary<string, object>)o; by[(string)x["id"]] = x; }
+            Ok("14. kept by his press: kept true, keptBy peter", (bool)by["k-peter"]["kept"] && (string)by["k-peter"]["keptBy"] == "peter");
+            Ok("14. kept for good by the race rule (the log's \"kept for good by itself\"): kept true, keptBy auto", (bool)by["k-auto"]["kept"] && (string)by["k-auto"]["keptBy"] == "auto");
+            Ok("14. not kept: kept false, keptBy empty", !(bool)by["k-none"]["kept"] && (string)by["k-none"]["keptBy"] == "");
+            Ok("14. FREE UP SPACE still tells them apart (only his press protects a shared race)", SessionIndex.Get("k-peter").Kept && !SessionIndex.Get("k-auto").Kept);
         }
 
         static void FreeUp()
