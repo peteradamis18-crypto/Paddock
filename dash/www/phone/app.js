@@ -593,6 +593,8 @@ const PhoneApp = {
         if (j && j.ok) {
           d.data = j; d.file = newest.file; d.loading = false;
           try { const v = await this.json('/vault'); d.cw = !!(v && v.cosworth && v.cosworth.installed); } catch (e) { }
+          // W34-B: the rows are REVIEW's: the same JSON the top screen reads; none (no race, still working, offline) = today's /debrief rows
+          try { const rv = await this.json('/api/review?id=' + encodeURIComponent(newest.file)); d.rv = rv && rv.state === 'ready' && rv.race ? rv : null; } catch (e) { if (e.message === 'pair') return; d.rv = null; }
           if (this.db === d && this.page === 'laps') this.render();
           return;
         }
@@ -611,6 +613,7 @@ const PhoneApp = {
     // W8-P item 4: the track by its name (as REVIEW says it); the layout only when the name does not already hold it
     const tn = String(m.track || m.trackName || ''), cfgIn = m.config && tn.toLowerCase().indexOf(String(m.config).toLowerCase()) < 0;
     let h = '<div class="card"><span class="lbl">' + e(this.kind(m.type)) + '</span><b class="big2">' + e(tn) + (cfgIn ? ' \u00b7 ' + e(m.config) : '') + '</b><div class="sub">' + e(this.when(m.startMs)) + '</div></div>';
+    if (d.rv && d.rv.race) return h + this.reviewRows(d.rv, j) + this.debriefBar(j, d);
     if (j.race && j.result) {
       const r = j.result, rows = [];
       // the one result line (PLAN 7 decision 12): P8 /12 \u25b24 3x iR +18, drawn from Fmt.result's parts
@@ -648,9 +651,60 @@ const PhoneApp = {
     if (inc.length) h += '<div class="card"><span class="lbl">Incidents</span><div class="list" style="margin-top:6px">' + inc.map(r => this.dbRow([r.lap ? 'LAP ' + r.lap : '', r.corner, r.type].filter(Boolean).join(' \u00b7 '), '')).join('') + '</div></div>';
     return h + this.debriefBar(j, d);
   },
+  // W34-B: the debrief as REVIEW's race card reads it (review.js: story, bestPairs, pacePairs, rowSample, incidentText, ledLabel). The words
+  // are RV; tests\phone-test.ps1 checks each is one review.js also shows, so the two cannot drift. Time in thousandths, gaps signed.
+  RV: { median: 'MEDIAN', field: 'FIELD', best: 'BEST', optimal: 'OPTIMAL', fastest: 'FASTEST', clean: 'CLEAN HERE', incident: 'INCIDENT', led: 'LED FROM' },
+  reviewRows(rv, j) {
+    const e = x => this.esc(x), W = this.RV, DOT = ' · ', num = x => typeof x === 'number' && isFinite(x), r = rv.race, s = rv.session || {};
+    // a row: the label, an optional tail under it (with its colour), the figure at the right; the 64 px row is the tap target size
+    const row = (k, tail, v, cls, tcls) => '<div class="row static"><div><b>' + e(k) + '</b>' + (tail ? '<span class="' + (tcls || '') + '">' + e(tail) + '</span>' : '') + '</div><em class="' + (cls || '') + '">' + e(v) + '</em></div>';
+    const card = (t, rows) => rows.length ? '<div class="card"><span class="lbl">' + t + '</span><div class="list" style="margin-top:6px">' + rows.join('') + '</div></div>' : '';
+    let h = '';
+    // the header: P1 · FROM P20 8x · +0.8 S (the result line, then what the incident laps cost, one decimal as REVIEW writes it)
+    const rs = s.result || {}, F = window.Fmt;
+    if (rs.finish > 0 && F && F.result) {
+      const cost = num(r.incidentCost) && r.incidentCost >= 0.1 ? ['+' + Math.floor(Math.round(r.incidentCost * 10) / 10) + '.' + (Math.round(r.incidentCost * 10) % 10), 'S'].join(' ') : '';
+      h += '<div class="card"><span class="lbl">Result</span><div class="res">' + F.result({ finish: rs.finish, field: rs.field, start: rs.start, inc: rs.inc, ir: rs.irating }).map(x =>
+        '<span class="' + x.k + '">' + e(x.t) + '</span>' + (x.k === 'inc' && cost ? '<span class="inc">' + e(cost) + '</span>' : '')).join('') + '</div></div>';
+    } else if (j.result && j.result.finishPosition > 0) {
+      h += '<div class="card"><span class="lbl">Result</span>' + this.resultHtml({ finish: j.result.finishPosition, field: j.result.fieldSize, start: j.result.startPosition, inc: j.result.incidents, ir: j.result.iratingChange }) + '</div>';
+    }
+    const p = r.pace, bt = s.best && typeof s.best === 'object' ? s.best.time : s.best, pace = [];
+    if (p && num(p.mine)) {
+      pace.push(row(W.median, '', this.lap(p.mine)));
+      if (num(p.field)) pace.push(row(W.field, this.gap(p.mine - p.field), this.lap(p.field), '', p.mine - p.field > 0.0005 ? 'loss' : p.mine - p.field < -0.0005 ? 'gain' : ''));
+    }
+    // BEST carries its place in the class and the gap to the fastest; OPTIMAL only when this race's own sectors made it and it is not slower than BEST
+    const rk = r.bestRank && num(r.bestRank.rank) && r.bestRank.rank > 0 && num(r.bestRank.of) && r.bestRank.of >= r.bestRank.rank ? r.bestRank : null;
+    const opt = rv.optimal, optOk = num(bt) && !!opt && num(opt.time) && opt.time <= bt + 0.0005 && !(opt.from || []).some(f => f && num(f.date) && num(s.date) && f.date !== s.date);
+    if (num(bt)) {
+      const gap = rk && num(rk.fastest) && bt - rk.fastest > 0.0005 ? DOT + this.gap(bt - rk.fastest) : '';
+      if (rk || optOk) pace.push(row(W.best, rk ? rk.rank + ' OF ' + rk.of + gap : '', this.lap(bt)));
+      if (optOk) pace.push(row(W.optimal, '', this.lap(opt.time)));
+      if (rk && num(rk.fastest) && bt - rk.fastest >= 0.0005) pace.push(row(W.fastest, '', this.lap(rk.fastest)));
+    }
+    h += card('Pace', pace);
+    // TIME LOST: the corners that cost 0.020 s or more, the three costliest, each with the laps it was clean on
+    const lost = (r.corners || []).filter(c => num(c.lost) && c.lost >= 0.020).slice(0, 3).map(c => {
+      const lb = String(c.label || '').trim(), nm = String(c.name || '').trim(), m = /^T(\d+)([a-z]?)$/i.exec(lb);
+      const base = m ? 'Turn ' + m[1] + m[2].toLowerCase() : lb || (c.n ? 'Turn ' + c.n : nm);
+      const name = (base + (nm && nm.toLowerCase() !== base.toLowerCase() ? DOT + nm : '')).toUpperCase();
+      const tail = num(c.cleanHere) && c.cleanOf > 0 && c.cleanHere <= c.cleanOf ? c.cleanHere + ' OF ' + c.cleanOf + ' ' + W.clean : '';
+      return row(name, tail, this.gap(Math.abs(c.lost)), 'loss');
+    });
+    h += card('Time lost', lost);
+    // INCIDENT · L2 · T3: one row per lap with an incident, its turns after the lap
+    const laps = [], turns = {};
+    (r.incidents || []).forEach(x => { if (x && num(x.lap) && x.lap >= 1) { if (laps.indexOf(x.lap) < 0) laps.push(x.lap); const t = String(x.corner || '').trim().toUpperCase(); (turns[x.lap] = turns[x.lap] || []); if (t && turns[x.lap].indexOf(t) < 0) turns[x.lap].push(t); } });
+    h += card('Incidents', laps.sort((a, b) => a - b).map(l => row([W.incident, 'L' + l].concat(turns[l]).join(DOT), '', '')));
+    const pos = (r.positions || []).map((q, i) => ({ lap: i + 1, position: q })).filter(x => x.position > 0);
+    if (pos.length) h += this.lapStrip(pos, num(r.ledFrom) && r.ledFrom > 0 ? r.ledFrom : 0);
+    return h;
+  },
   // POSITION BY LAP as one strip: a bar per lap (P1 the tallest, gold), START and FINISH under the ends, LED FROM under it when he led
-  lapStrip(pos) {
-    const worst = Math.max.apply(null, pos.map(x => x.position)), led = pos.filter(x => x.position === 1)[0];
+  // (ledAt: the lap REVIEW says he first led, W34-B; 0 = the first lap in P1)
+  lapStrip(pos, ledAt) {
+    const worst = Math.max.apply(null, pos.map(x => x.position)), led = ledAt > 0 ? { lap: ledAt } : pos.filter(x => x.position === 1)[0];
     const bar = x => '<i class="' + (x.position === 1 ? 'p1' : '') + '" style="height:' + (worst > 1 ? Math.round(100 - (x.position - 1) / (worst - 1) * 78) : 100) + '%" title="L' + x.lap + ' P' + x.position + '"></i>';
     return '<div class="card"><span class="lbl">Position by lap</span><div class="bars strip" role="img" aria-label="Position by lap">' + pos.map(bar).join('') + '</div>' +
       '<div class="ends"><span>START · P' + pos[0].position + '</span><span>FINISH · P' + pos[pos.length - 1].position + '</span></div>' +

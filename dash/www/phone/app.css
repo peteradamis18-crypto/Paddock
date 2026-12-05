@@ -153,6 +153,7 @@ h2 small { margin-left: 8px; font-size: var(--p-label); letter-spacing: .04em; c
 .row em { flex: none; font-style: normal; font-size: var(--p-big); color: var(--ink); letter-spacing: .02em; text-transform: uppercase; font-variant-numeric: tabular-nums; }
 .row em.ago { font-size: var(--p-body); color: var(--ink-2); }   /* a day, not a time: the list's names keep the room */
 .row em.gain { color: var(--gain); } .row em.loss { color: var(--loss); }
+.row span.gain { color: var(--gain); } .row span.loss { color: var(--loss); }   /* W34-B: a tail that is a gap (FIELD +0.917) */
 .row.sel { border-color: var(--gold); } .row.sel b { color: var(--gold); }
 .row.pb em { color: var(--timing-purple); }
 .row.static { pointer-events: none; }
