@@ -2,7 +2,7 @@
 // else (YouTube privacy and the title template stay on RACES: one place per setting).
 //   ini (dash\irdash.ini, through Config.SetKey like every key): startup_sound=on|off (default on), mic=<the mic's name> (default
 //   empty = Windows' default recording device)
-//   GET /api/settings  -> {"startupSound":true,"mic":"<name or empty>","mics":[{"name":"...","default":bool}]}  (also the state part "settings")
+//   GET /api/settings  -> {"startupSound":true,"mic":"<name or empty>","mics":[{"name":"...","default":bool}],"voice":"OPENAI|GEMINI|KEY NEEDED|OFF"}  (also the state part "settings")
 //   /api/do?c=startupsound&a=on|off      /api/do?c=mic&a=next|default|<name>  (an unknown name is refused: 400)
 // The mic list is read from the registry (HKLM ...\MMDevices\Audio\Capture, read only): no process and no COM, so it is cheap enough
 // for a 1 s state part; it is cached 10 s anyway (a headset plugged in shows within 10 s).
@@ -105,7 +105,9 @@ namespace IRDash
             sb.Append("{\"startupSound\":").Append(StartupSound ? "true" : "false").Append(",\"mic\":").Append(Json_.S(MicName)).Append(",\"mics\":[");
             List<Mic> ms = Mics();
             for (int i = 0; i < ms.Count; i++) sb.Append(i > 0 ? "," : "").Append("{\"name\":").Append(Json_.S(ms[i].Name)).Append(",\"default\":").Append(ms[i].Default ? "true" : "false").Append('}');
-            return sb.Append("]}").ToString();
+            // W13-V1: TALK's row (voice.cs): OPENAI / GEMINI / KEY NEEDED / OFF
+            string voice; try { voice = Voice.RigWords(); } catch { voice = ""; }
+            return sb.Append("],\"voice\":").Append(Json_.S(voice)).Append('}').ToString();
         }
 
         // a press on RIG: the answer is the settings as they are now plus one sentence for the page; 400 for an argument it does not know

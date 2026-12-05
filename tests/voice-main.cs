@@ -1,0 +1,289 @@
+// Entry point for tests\voice-test.ps1 only (W13-V1): compiled together with dash\src\*.cs (csc /main:IRDash.VoiceMain) into a
+// throw-away exe in %TEMP%. PADDOCK_TEST=1 (set by the test): the mic is a wav file (voice_capture=file:), the one request goes to
+// this program's own pretend backend on 127.0.0.1 (voice_url=), Windows' voice is silent and every press is only logged ("would do").
+// It also runs irdash's real Server on a test port (never 8199) for /api/voice and /api/do?c=talk. No real mic, no cloud, no key.
+//   voice.exe <server port> <backend port> <fixtures dir> <temp dir>
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Threading;
+using System.Web.Script.Serialization;
+
+namespace IRDash
+{
+    static class VoiceMain
+    {
+        static int pass, fail, port;
+        static void Ok(string what, bool cond, string why) { if (cond) { pass++; Console.WriteLine("  ok   " + what); } else { fail++; Console.WriteLine("  FAIL " + what + (string.IsNullOrEmpty(why) ? "" : "  (" + why + ")")); } }
+        static readonly JavaScriptSerializer J = new JavaScriptSerializer();
+        static Dictionary<string, object> Obj(string j) { try { return J.DeserializeObject(j) as Dictionary<string, object>; } catch { return null; } }
+        static string Sv(Dictionary<string, object> d, string k) { object v; return d != null && d.TryGetValue(k, out v) && v != null ? Convert.ToString(v) : ""; }
+
+        // ---- the pretend model backend: one answer per request, in order; every request kept ----
+        sealed class Req { public string Line = "", Body = ""; public Dictionary<string, string> H = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); }
+        sealed class Res { public int Delay, Code = 200; public string Body = ""; }
+        static readonly List<Req> got = new List<Req>();
+        static readonly Queue<Res> answers = new Queue<Res>();
+        static TcpListener backend;
+        static void Backend(int bp)
+        {
+            backend = new TcpListener(IPAddress.Loopback, bp); backend.Start();
+            Thread t = new Thread(delegate ()
+            {
+                while (true)
+                {
+                    TcpClient c; try { c = backend.AcceptTcpClient(); } catch { return; }
+                    ThreadPool.QueueUserWorkItem(delegate { Serve(c); });
+                }
+            });
+            t.IsBackground = true; t.Start();
+        }
+        static void Serve(TcpClient c)
+        {
+            try
+            {
+                using (c)
+                {
+                    NetworkStream s = c.GetStream();
+                    MemoryStream head = new MemoryStream(); int b, m = 0;
+                    while ((b = s.ReadByte()) >= 0) { head.WriteByte((byte)b); m = (b == '\r' || b == '\n') ? m + 1 : 0; if (m == 4) break; }
+                    string[] lines = Encoding.ASCII.GetString(head.ToArray()).Split(new[] { "\r\n" }, StringSplitOptions.RemoveEmptyEntries);
+                    Req r = new Req(); r.Line = lines.Length > 0 ? lines[0] : "";
+                    for (int i = 1; i < lines.Length; i++) { int k = lines[i].IndexOf(':'); if (k > 0) r.H[lines[i].Substring(0, k).Trim()] = lines[i].Substring(k + 1).Trim(); }
+                    string cl; int n = r.H.TryGetValue("Content-Length", out cl) ? int.Parse(cl) : 0;
+                    byte[] body = new byte[n]; int at = 0; while (at < n) { int x = s.Read(body, at, n - at); if (x <= 0) break; at += x; }
+                    r.Body = Encoding.UTF8.GetString(body, 0, at);
+                    Res res; lock (got) { got.Add(r); res = answers.Count > 0 ? answers.Dequeue() : new Res { Code = 500, Body = "{}" }; }
+                    if (res.Delay > 0) Thread.Sleep(res.Delay);
+                    byte[] o = Encoding.UTF8.GetBytes(res.Body);
+                    byte[] h = Encoding.ASCII.GetBytes("HTTP/1.1 " + res.Code + " X\r\nContent-Type: application/json\r\nContent-Length: " + o.Length + "\r\nConnection: close\r\n\r\n");
+                    s.Write(h, 0, h.Length); s.Write(o, 0, o.Length);
+                }
+            }
+            catch { }
+        }
+        static string OpenAiEnvelope(string text) { return "{\"id\":\"x\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":" + VoiceCore.Q(text) + "}}]}"; }
+        static string GeminiEnvelope(string text) { return "{\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":" + VoiceCore.Q(text) + "}]}}]}"; }
+        static void Answer(string body, int delay, int code) { lock (got) answers.Enqueue(new Res { Body = body, Delay = delay, Code = code }); }
+        static int Requests() { lock (got) return got.Count; }
+        static Req Last() { lock (got) return got.Count > 0 ? got[got.Count - 1] : new Req(); }
+
+        // ---- irdash's real Server on the test port ----
+        static string[] Get(string target)
+        {
+            using (TcpClient c = new TcpClient("127.0.0.1", port))
+            {
+                c.ReceiveTimeout = 5000;
+                NetworkStream s = c.GetStream();
+                byte[] req = Encoding.ASCII.GetBytes("GET " + target + " HTTP/1.1\r\nHost: localhost:" + port + "\r\nX-Paddock: 1\r\nConnection: close\r\n\r\n");
+                s.Write(req, 0, req.Length);
+                MemoryStream ms = new MemoryStream(); byte[] b = new byte[8192]; int n;
+                try { while ((n = s.Read(b, 0, b.Length)) > 0) ms.Write(b, 0, n); } catch (IOException) { }
+                string all = Encoding.UTF8.GetString(ms.ToArray());
+                int h = all.IndexOf("\r\n\r\n", StringComparison.Ordinal);
+                return new[] { all.Length > 12 ? all.Substring(9, 3) : "0", h >= 0 ? all.Substring(h + 4) : "" };
+            }
+        }
+
+        static string ini, wav, fixtures;
+        // the ini reader takes the first line of a key (as RigPage.Get and Config.SetKey do), so a test that wants another mic file gives it here
+        static void Ini(string lines) { Ini(lines, "one-second.wav"); }
+        static void Ini(string lines, string mic) { File.WriteAllText(ini, "; throw-away (tests\\voice-test.ps1)\r\nvoice_capture=file:" + Path.Combine(fixtures, mic) + "\r\nvoice_speak=0\r\n" + lines); }
+        static string State() { return Sv(Obj(Voice.Json()), "state"); }
+        static bool WaitState(string want, int ms) { DateTime until = DateTime.UtcNow.AddMilliseconds(ms); while (DateTime.UtcNow < until) { if (State() == want) return true; Thread.Sleep(20); } return State() == want; }
+        static Dictionary<string, object> Msg() { return Obj(KeyMsg.Current()); }
+        static List<string> Did() { lock (Voice.WouldDo) return new List<string>(Voice.WouldDo); }
+        static void Clear() { lock (Voice.WouldDo) Voice.WouldDo.Clear(); }
+        static string Press(string a) { int code; string j = Voice.Do(a, out code); return code + " " + j; }
+        static void Gap() { Thread.Sleep(1100); }     // TALK's own repeat rule: a second toggle within 1 s is the same press
+
+        static int Main(string[] a)
+        {
+            port = int.Parse(a[0]); int bp = int.Parse(a[1]); fixtures = a[2]; string tmp = a[3];
+            ini = Path.Combine(tmp, "irdash.ini"); wav = Path.Combine(tmp, "paddock-voice.wav");
+            Log.FilePath = Path.Combine(tmp, "voice-test.log");
+            string lists = File.ReadAllText(Path.Combine(fixtures, "lists.json"));
+            string drive = File.ReadAllText(Path.Combine(fixtures, "answer-drive.json")).Trim(), show = File.ReadAllText(Path.Combine(fixtures, "answer-show.json")).Trim(),
+                   unknown = File.ReadAllText(Path.Combine(fixtures, "answer-unknown.json")).Trim();
+            byte[] wavBytes = File.ReadAllBytes(Path.Combine(fixtures, "one-second.wav"));
+            string b64 = Convert.ToBase64String(wavBytes);
+            try
+            {
+                Console.WriteLine("Section 1. the pure part (prompt, bodies, reader, plan)");
+                Ok("the fixture wav is 1 s of 16 kHz mono 16-bit (32044 bytes, RIFF/WAVE)", wavBytes.Length == 32044 && Encoding.ASCII.GetString(wavBytes, 0, 4) == "RIFF" && BitConverter.ToInt32(wavBytes, 24) == 16000 && BitConverter.ToInt16(wavBytes, 22) == 1, wavBytes.Length.ToString());
+                VoiceCore.Lists L = VoiceCore.ReadLists(lists);
+                Ok("MY DRIVE's lists read: 3 cars, 3 tracks, Road America's two layouts", L.Cars.Count == 3 && L.Tracks.Count == 3 && L.Layouts["Road America"].Count == 2, L.Cars.Count + "/" + L.Tracks.Count);
+                string prompt = VoiceCore.Prompt(L);
+                bool allNames = true; foreach (string n in new[] { "Toyota GR86", "Mazda MX-5 Cup", "BMW Z4 GT3", "Road America (Full Course; Bend)", "Virginia International Raceway (North; Full Course)", "Lime Rock Park (Grand Prix)" }) if (prompt.IndexOf(n, StringComparison.Ordinal) < 0) allNames = false;
+                Ok("the prompt holds his cars and his tracks with their layouts", allNames, prompt);
+                Ok("the prompt names the kinds, the pages, every intent, the JSON shape and \"unknown\"", prompt.Contains("practice|race|ai race") && prompt.Contains("home|races|review|rig") &&
+                    prompt.Contains("drive:") && prompt.Contains("show:") && prompt.Contains("getout:") && prompt.Contains("restart_race:") && prompt.Contains("again:") && prompt.Contains("volume:") && prompt.Contains("spotter:") &&
+                    prompt.Contains("\"heard\"") && prompt.Contains("\"intent\"") && prompt.Contains("\"args\"") && prompt.Contains("\"say\"") && prompt.Contains("or \"unknown\""), "");
+                Ok("an empty list says none (no names to invent)", VoiceCore.Prompt(VoiceCore.ReadLists("{}")).Contains("Cars: none") && VoiceCore.Prompt(VoiceCore.ReadLists("not json")).Contains("Tracks (layouts in brackets): none"), "");
+
+                object ob = VoiceCore.Parse(VoiceCore.OpenAiBody(VoiceCore.OpenAiModel, prompt, b64));
+                Ok("OpenAI body: model gpt-4o-mini-audio-preview, temperature 0, max_tokens 200, the prompt as system, the wav as input_audio (base64, wav)",
+                    VoiceCore.S(ob, "model") == "gpt-4o-mini-audio-preview" && VoiceCore.S(ob, "temperature") == "0" && VoiceCore.S(ob, "max_tokens") == "200" &&
+                    VoiceCore.S(ob, "messages.0.role") == "system" && VoiceCore.S(ob, "messages.0.content") == prompt && VoiceCore.S(ob, "messages.1.content.0.type") == "input_audio" &&
+                    VoiceCore.S(ob, "messages.1.content.0.input_audio.data") == b64 && VoiceCore.S(ob, "messages.1.content.0.input_audio.format") == "wav", "");
+                object gb = VoiceCore.Parse(VoiceCore.GeminiBody(prompt, b64));
+                Ok("Gemini body: the prompt as system_instruction, inline_data audio/wav base64, temperature 0, 200 tokens, JSON out, no thinking",
+                    VoiceCore.S(gb, "system_instruction.parts.0.text") == prompt && VoiceCore.S(gb, "contents.0.parts.0.inline_data.mime_type") == "audio/wav" &&
+                    VoiceCore.S(gb, "contents.0.parts.0.inline_data.data") == b64 && VoiceCore.S(gb, "generationConfig.temperature") == "0" && VoiceCore.S(gb, "generationConfig.maxOutputTokens") == "200" &&
+                    VoiceCore.S(gb, "generationConfig.responseMimeType") == "application/json" && VoiceCore.S(gb, "generationConfig.thinkingConfig.thinkingBudget") == "0", "");
+                Ok("the provider comes from the key: sk-... OpenAI, AIza... Gemini, empty none", VoiceCore.ProviderOf("sk-proj-abc") == "openai" && VoiceCore.ProviderOf(" AIzaXYZ ") == "gemini" && VoiceCore.ProviderOf("") == "none" && VoiceCore.ProviderOf(null) == "none", "");
+                Ok("the model text out of each provider's answer", VoiceCore.ModelText("openai", OpenAiEnvelope("hi")) == "hi" && VoiceCore.ModelText("gemini", GeminiEnvelope("yo")) == "yo" && VoiceCore.ModelText("openai", "junk") == "", "");
+
+                VoiceCore.Answer ans = VoiceCore.ReadAnswer("```json\n" + drive + "\n```");
+                Ok("the answer inside a code fence is read: drive, car, track, layout, kind, heard, say", ans.Intent == "drive" && ans.Args["car"] == "Toyota GR86" && ans.Args["track"] == "Road America" && ans.Args["layout"] == "Full Course" && ans.Args["kind"] == "practice" && ans.Heard == "practice at road america in the gr86" && ans.Say.StartsWith("Road America"), ans.Intent);
+                Ok("a sentence around the JSON, escapes and unicode are read too", VoiceCore.ReadAnswer("Sure! {\"heard\":\"a \\\"b\\\" \\u00e9\",\"intent\":\"Show\",\"args\":{\"page\":\"rig\"}} done").Heard == "a \"b\" \u00e9" && VoiceCore.ReadAnswer("{\"intent\":\"Show\"}").Intent == "show", "");
+                Ok("no JSON, broken JSON or no intent = unknown", VoiceCore.ReadAnswer("I cannot help").Intent == "unknown" && VoiceCore.ReadAnswer("{\"intent\": \"drive\", ").Intent == "unknown" && VoiceCore.ReadAnswer("{\"heard\":\"x\"}").Intent == "unknown" && VoiceCore.ReadAnswer(null).Intent == "unknown", "");
+
+                VoiceCore.Plan p = VoiceCore.MakePlan(ans, L);
+                Ok("MY DRIVE's ids: the same hash (the real recent id of GR86 at Road America is r6d620960)", VoiceCore.Id('r', "Toyota GR86|Road America") == "r6d620960", VoiceCore.Id('r', "Toyota GR86|Road America"));
+                Ok("drive practice: pick the car, the track, the layout now (MY DRIVE's mdpick); START (mdstart) after the 3 s window",
+                    p.Intent == "drive" && p.Confirm && p.Now.Count == 3 && p.Now[0][0] == "mdpick" && p.Now[0][1] == VoiceCore.Id('c', "Toyota GR86") && p.Now[1][1] == VoiceCore.Id('t', "Road America") &&
+                    p.Now[2][1] == VoiceCore.Id('l', "Road America|Full Course") && p.Later.Count == 1 && p.Later[0][0] == "mdstart", p.Log);
+                Ok("drive words: DRIVE · PRACTICE · GR86 · ROAD AMERICA · FULL COURSE (labels, caps, dots)", p.Words == "DRIVE \u00b7 PRACTICE \u00b7 GR86 \u00b7 ROAD AMERICA \u00b7 FULL COURSE", p.Words);
+                Ok("say back: the model's words, 12 at most", p.Say == "Road America, GR86, practice. Starting." && VoiceCore.Words12("one two three four five six seven eight nine ten eleven twelve thirteen") == "one two three four five six seven eight nine ten eleven twelve", p.Say);
+                VoiceCore.Answer ai = VoiceCore.ReadAnswer("{\"intent\":\"drive\",\"args\":{\"kind\":\"AI race\",\"car\":\"mazda mx-5 cup\",\"track\":\"Virginia International Raceway\",\"layout\":\"unknown\"}}");
+                VoiceCore.Plan pa = VoiceCore.MakePlan(ai, L);
+                Ok("drive an AI race: names matched without case, no layout said = none picked, the AI RACE screen's START (ailevel start)", pa.Intent == "drive" && pa.Now.Count == 2 && pa.Later[0][0] == "ailevel" && pa.Later[0][1] == "start" && pa.Words == "DRIVE \u00b7 AI RACE \u00b7 MX-5 CUP \u00b7 VIRGINIA", pa.Words);
+                Ok("a car or track not in his lists, or \"unknown\" = DIDN'T CATCH THAT, nothing pressed",
+                    VoiceCore.MakePlan(VoiceCore.ReadAnswer("{\"intent\":\"drive\",\"args\":{\"car\":\"Ferrari 499P\",\"track\":\"Road America\"}}"), L).Intent == "unknown" &&
+                    VoiceCore.MakePlan(VoiceCore.ReadAnswer("{\"intent\":\"drive\",\"args\":{\"car\":\"Toyota GR86\",\"track\":\"unknown\"}}"), L).Now.Count == 0, "");
+                VoiceCore.Plan ps = VoiceCore.MakePlan(VoiceCore.ReadAnswer(show), L);
+                Ok("show rig: the page at once (no window), words RIG", ps.Intent == "show" && ps.Page == "rig" && !ps.Confirm && ps.Now.Count == 0 && ps.Words == "RIG", ps.Words);
+                Ok("show a page that is not a door = unknown", VoiceCore.MakePlan(VoiceCore.ReadAnswer("{\"intent\":\"show\",\"args\":{\"page\":\"garage\"}}"), L).Intent == "unknown", "");
+                VoiceCore.Plan pv = VoiceCore.MakePlan(VoiceCore.ReadAnswer("{\"intent\":\"volume\",\"args\":{\"dir\":\"up\"}}"), L), pso = VoiceCore.MakePlan(VoiceCore.ReadAnswer("{\"intent\":\"spotter\",\"args\":{\"dir\":\"off\"}}"), L);
+                Ok("volume up = the VOL key's own press (sndvol sim:+5) at once; spotter off = SPOTTER's mute (sndmute spotter)", pv.Now.Count == 1 && pv.Now[0][0] == "sndvol" && pv.Now[0][1] == "sim:+5" && !pv.Confirm && pso.Now[0][0] == "sndmute" && pso.Now[0][1] == "spotter" && pso.Words == "SPOTTER \u00b7 OFF", pv.Words);
+                VoiceCore.Plan pg = VoiceCore.MakePlan(VoiceCore.ReadAnswer("{\"intent\":\"getout\"}"), L), pr = VoiceCore.MakePlan(VoiceCore.ReadAnswer("{\"intent\":\"restart race\"}"), L), pg2 = VoiceCore.MakePlan(VoiceCore.ReadAnswer("{\"intent\":\"again\"}"), L);
+                Ok("getout / restart_race / again: the deck's GET OUT, RESTART RACE and HOME's AGAIN, after the 3 s window", pg.Confirm && pg.Later[0][0] == "key" && pg.Later[0][1] == "get-out" && pr.Later[0][1] == "restart-race" && pg2.Later[0][0] == "airace" && pg2.Later[0][1] == "again", pr.Intent);
+                Ok("highlights, share and anything else = unknown for now", VoiceCore.MakePlan(VoiceCore.ReadAnswer("{\"intent\":\"highlights\"}"), L).Intent == "unknown" && VoiceCore.MakePlan(VoiceCore.ReadAnswer("{\"intent\":\"volume\",\"args\":{\"dir\":\"max\"}}"), L).Intent == "unknown", "");
+                string h = VoiceCore.Heard("  What is the WEATHER like on Mars this afternoon and will it rain on the track later ");
+                Ok("his words: one lowercase line, 60 characters at most, cut at a word (" + h + ")", h.Length <= 60 && h == h.ToLowerInvariant() && h.StartsWith("what is the weather") && !h.EndsWith(" "), h);
+
+                Console.WriteLine("Section 2. a press, start to end (file mic, pretend backend on " + bp + ")");
+                Backend(bp);
+                Voice.IniPath = ini; Voice.WavPath = wav; Voice.ListsJson = delegate () { return lists; };
+                Ok("the request timeout is 20 s and the window 3 s (the defaults)", Voice.TimeoutMs == 20000 && Voice.ConfirmMs == 3000, Voice.TimeoutMs + "/" + Voice.ConfirmMs);
+                string oaUrl = "voice_url=http://127.0.0.1:" + bp + "/v1/chat/completions\r\n";
+
+                // no key: KEY NEEDED and nothing sent
+                Ini(oaUrl);
+                string r = Press("toggle"); Dictionary<string, object> km = Msg();
+                Ok("no key: 409, VOICE · KEY NEEDED on the top screen (red), state key, RIG says KEY NEEDED", r.StartsWith("409 ") && r.Contains("\"say\":\"VOICE \u00b7 KEY NEEDED\"") && Sv(km, "text") == "VOICE \u00b7 KEY NEEDED" && Sv(km, "kind") == "no" && State() == "key" && Voice.RigWords() == "KEY NEEDED", r);
+                Thread.Sleep(300);
+                Ok("no key: no request was made", Requests() == 0, Requests().ToString());
+                Gap(); Ini(oaUrl + "voice=off\r\nvoice_key=sk-test-SECRET123\r\n");
+                r = Press("toggle");
+                Ok("voice=off: 409 VOICE · OFF, RIG says OFF, no request", r.StartsWith("409 ") && Sv(Msg(), "text") == "VOICE \u00b7 OFF" && Voice.RigWords() == "OFF" && Requests() == 0, r);
+                Ok("a word TALK does not know: 400; status changes nothing", Press("loud").StartsWith("400 ") && Press("status").StartsWith("200 "), "");
+
+                // OpenAI, drive: picks now, START after 3 s
+                Gap(); Ini(oaUrl + "voice_key=sk-test-SECRET123\r\n"); Clear();
+                Ok("RIG says OPENAI with an sk- key", Voice.RigWords() == "OPENAI", Voice.RigWords());
+                Answer(OpenAiEnvelope(drive), 0, 200);
+                r = Press("toggle");
+                Ok("TALK: 200 LISTENING", r.StartsWith("200 ") && r.Contains("\"say\":\"LISTENING\""), r);
+                Ok("the drive answer: the 3 s window (state confirm)", WaitState("confirm", 8000), State());
+                Req q = Last(); object qb = VoiceCore.Parse(q.Body);
+                Ok("one POST to the OpenAI path with the key as Bearer", Requests() == 1 && q.Line.StartsWith("POST /v1/chat/completions ") && q.H.ContainsKey("Authorization") && q.H["Authorization"] == "Bearer sk-test-SECRET123" && !q.H.ContainsKey("x-goog-api-key"), q.Line);
+                Ok("the body: the model, temperature 0, the wav as base64, the prompt with his lists, never the key", VoiceCore.S(qb, "model") == "gpt-4o-mini-audio-preview" && VoiceCore.S(qb, "temperature") == "0" &&
+                    VoiceCore.S(qb, "messages.1.content.0.input_audio.data") == b64 && VoiceCore.S(qb, "messages.0.content").Contains("Road America (Full Course; Bend)") && q.Body.IndexOf("SECRET123", StringComparison.Ordinal) < 0, "");
+                List<string> d = Did(); km = Msg();
+                Ok("the pick is made at once (car, track, layout), START not yet", d.Count == 3 && d[0] == "c=mdpick&a=" + VoiceCore.Id('c', "Toyota GR86") && d[1] == "c=mdpick&a=" + VoiceCore.Id('t', "Road America") && d[2] == "c=mdpick&a=" + VoiceCore.Id('l', "Road America|Full Course"), string.Join(" ", d.ToArray()));
+                Ok("the top screen: DRIVE · PRACTICE · GR86 · ROAD AMERICA · FULL COURSE (amber, a wait)", Sv(km, "key") == "talk" && Sv(km, "text") == "DRIVE \u00b7 PRACTICE \u00b7 GR86 \u00b7 ROAD AMERICA \u00b7 FULL COURSE" && Sv(km, "kind") == "wait", Sv(km, "text"));
+                Ok("/api/voice's fields: heard, plan, say, provider", Sv(Obj(Voice.Json()), "heard") == "practice at road america in the gr86" && Sv(Obj(Voice.Json()), "plan").StartsWith("DRIVE") && Sv(Obj(Voice.Json()), "provider") == "openai" && Sv(Obj(Voice.Json()), "say") == "Road America, GR86, practice. Starting.", Voice.Json());
+                Ok("the wav is deleted after the answer", !File.Exists(wav), wav);
+                Thread.Sleep(1500);
+                Ok("1.5 s in: still no START", !Did().Contains("c=mdstart"), string.Join(" ", Did().ToArray()));
+                Ok("after 3 s: START (the deck's mdstart), state done", WaitState("done", 3000) && Did().Contains("c=mdstart") && Did().Count == 4, string.Join(" ", Did().ToArray()));
+
+                // cancel inside the 3 s: a second TALK press, then the cancel argument
+                foreach (string how in new[] { "toggle", "cancel" })
+                {
+                    Gap(); Clear(); Answer(OpenAiEnvelope(drive), 0, 200);
+                    Press("toggle");
+                    bool inWin = WaitState("confirm", 8000);
+                    Thread.Sleep(how == "toggle" ? 1100 : 300);
+                    r = Press(how);
+                    Ok("a TALK " + how + " inside the 3 s: CANCELLED on the top screen", inWin && r.Contains("\"say\":\"CANCELLED\"") && Sv(Msg(), "text") == "CANCELLED", r);
+                    Thread.Sleep(3500);
+                    Ok("cancelled by " + how + ": START never pressed (only the pick)", !Did().Contains("c=mdstart") && Did().Count == 3 && State() == "ready", string.Join(" ", Did().ToArray()));
+                }
+
+                // Gemini, show: the page at once
+                Gap(); Clear(); Ini("voice_url=http://127.0.0.1:" + bp + "/v1beta/models\r\nvoice_key=AIzaTEST-SECRET456\r\n");
+                Ok("RIG says GEMINI with an AIza key", Voice.RigWords() == "GEMINI", Voice.RigWords());
+                Answer(GeminiEnvelope(show), 0, 200);
+                Press("toggle");
+                Ok("show: done at once (no window)", WaitState("done", 8000), State());
+                q = Last(); qb = VoiceCore.Parse(q.Body);
+                Ok("one POST to models/gemini-2.5-flash:generateContent with the key in x-goog-api-key, no Authorization", q.Line.StartsWith("POST /v1beta/models/gemini-2.5-flash:generateContent ") && q.H.ContainsKey("x-goog-api-key") && q.H["x-goog-api-key"] == "AIzaTEST-SECRET456" && !q.H.ContainsKey("Authorization"), q.Line);
+                Ok("the Gemini body: inline_data audio/wav with the wav, temperature 0, never the key", VoiceCore.S(qb, "contents.0.parts.0.inline_data.mime_type") == "audio/wav" && VoiceCore.S(qb, "contents.0.parts.0.inline_data.data") == b64 && VoiceCore.S(qb, "generationConfig.temperature") == "0" && q.Body.IndexOf("SECRET456", StringComparison.Ordinal) < 0, "");
+                Ok("show rig: the page request (nav=rig), RIG on the top screen", Did().Count == 1 && Did()[0] == "nav=rig" && Sv(Msg(), "text") == "RIG" && Sv(Msg(), "kind") == "ok", string.Join(" ", Did().ToArray()));
+                Gap(); Clear(); Ini("voice_url=http://127.0.0.1:" + bp + "/v1beta/models/\r\nvoice_key=AIzaTEST-SECRET456\r\nvoice_model=gemini-2.0-flash-lite\r\n");
+                Answer(GeminiEnvelope(show), 0, 200); Press("toggle"); WaitState("done", 8000);
+                Ok("voice_model= picks another model", Last().Line.StartsWith("POST /v1beta/models/gemini-2.0-flash-lite:generateContent "), Last().Line);
+
+                // unknown, a fenced answer, a timeout, an error
+                Gap(); Clear(); Ini(oaUrl + "voice_key=sk-test-SECRET123\r\n");
+                Answer(OpenAiEnvelope(unknown), 0, 200); Press("toggle"); WaitState("done", 8000); km = Msg();
+                string hw = VoiceCore.Heard("what is the weather like on mars this afternoon and will it rain on the track later");
+                Ok("unknown: DIDN'T CATCH THAT · his words (cut at 60), red for 6 s, nothing pressed", Sv(km, "text") == "DIDN'T CATCH THAT \u00b7 " + hw && Sv(km, "kind") == "no" && Sv(km, "showMs") == "6000" && Did().Count == 0, Sv(km, "text"));
+                Gap(); Clear();
+                Answer(OpenAiEnvelope("```json\n{\"heard\":\"go home\",\"intent\":\"show\",\"args\":{\"page\":\"home\"},\"say\":\"Home.\"}\n```"), 0, 200); Press("toggle"); WaitState("done", 8000);
+                Ok("a fenced answer works the same (nav=home)", Did().Count == 1 && Did()[0] == "nav=home", string.Join(" ", Did().ToArray()));
+                Gap(); Clear(); Voice.TimeoutMs = 1500;
+                Answer(OpenAiEnvelope(drive), 4000, 200); Press("toggle");
+                Ok("no answer in time (the timeout, 1.5 s here): VOICE · NO ANSWER in red, state failed, nothing pressed", WaitState("failed", 6000) && Sv(Msg(), "text") == "VOICE \u00b7 NO ANSWER" && Sv(Msg(), "kind") == "no" && Did().Count == 0, State() + " " + Sv(Msg(), "text"));
+                Ok("the wav is deleted after a failure too", !File.Exists(wav), "");
+                Voice.TimeoutMs = 20000; Thread.Sleep(3000);
+                Gap(); Clear(); Answer("{\"error\":{\"message\":\"bad key\"}}", 0, 401); Press("toggle");
+                Ok("an HTTP error (401): VOICE · NO ANSWER, one request, no retry", WaitState("failed", 6000) && Sv(Msg(), "text") == "VOICE \u00b7 NO ANSWER", State());
+                Thread.Sleep(500);
+                int before = Requests();
+                Gap(); Ini(oaUrl + "voice_key=sk-test-SECRET123\r\n", "missing.wav"); Press("toggle");
+                Ok("no recording: VOICE · NO MIC, no request", WaitState("failed", 6000) && Sv(Msg(), "text") == "VOICE \u00b7 NO MIC" && Requests() == before, Sv(Msg(), "text"));
+
+                Console.WriteLine("Section 3. the routes on irdash's real Server (port " + port + ")");
+                Gap(); Ini(oaUrl);
+                string www = Path.Combine(tmp, "www"); Directory.CreateDirectory(Path.Combine(www, "app")); File.WriteAllText(Path.Combine(www, "app\\index.html"), "<!doctype html><title>t</title>");
+                RigPage.IniPath = ini;
+                Server srv = new Server(port, www, Path.GetTempPath());
+                srv.Start();
+                Thread.Sleep(1500);
+                string[] g = Get("/api/voice"); Dictionary<string, object> o = Obj(g[1]);
+                Ok("GET /api/voice: 200 {state, heard, plan, say, provider}", g[0] == "200" && o != null && o.ContainsKey("state") && o.ContainsKey("heard") && o.ContainsKey("plan") && o.ContainsKey("say") && Sv(o, "provider") == "none", g[0] + " " + g[1]);
+                g = Get("/api/do?c=talk&a=status"); o = Obj(g[1]);
+                Ok("GET /api/do?c=talk&a=status: 200 JSON {ok, say, voice: {state ...}}", g[0] == "200" && o != null && o.ContainsKey("ok") && o.ContainsKey("say") && o["voice"] is Dictionary<string, object> && ((Dictionary<string, object>)o["voice"]).ContainsKey("state"), g[0] + " " + g[1]);
+                g = Get("/api/do?c=talk&a=toggle"); o = Obj(g[1]);
+                Ok("GET /api/do?c=talk&a=toggle with no key: 409 JSON, say VOICE · KEY NEEDED", g[0] == "409" && o != null && Sv(o, "say") == "VOICE \u00b7 KEY NEEDED" && Sv(o["voice"] as Dictionary<string, object>, "state") == "key", g[0] + " " + g[1]);
+                g = Get("/api/do?c=talk&a=sing");
+                Ok("GET /api/do?c=talk&a=sing: 400", g[0] == "400", g[0]);
+                g = Get("/api/settings"); o = Obj(g[1]);
+                Ok("GET /api/settings carries the VOICE row's word (KEY NEEDED)", g[0] == "200" && Sv(o, "voice") == "KEY NEEDED", g[1]);
+                Ini(oaUrl + "voice_key=sk-test-SECRET123\r\n");
+                Ok("... and OPENAI once a key is set", Sv(Obj(Get("/api/settings")[1]), "voice") == "OPENAI", "");
+
+                Console.WriteLine("Section 4. the log");
+                Log.Flush(3000);
+                string log = File.ReadAllText(Log.FilePath);
+                Ok("the log says what was heard and done: voice: heard \"...\" -> drive practice Toyota GR86 Road America (Full Course) (n s)", System.Text.RegularExpressions.Regex.IsMatch(log, "voice: heard \"practice at road america in the gr86\" -> drive practice Toyota GR86 Road America \\(Full Course\\) \\(\\d+\\.\\d s\\)"), "");
+                Ok("the log says why there was no answer (timed out, HTTP 401)", log.Contains("timed out after 1 s") && log.Contains("HTTP 401"), "");
+                Ok("test mode: every press only logged (voice: would do c=mdstart)", log.Contains("voice: would do c=mdstart") && log.Contains("voice: would do nav=rig"), "");
+                Ok("the key never appears in the log", log.IndexOf("SECRET123", StringComparison.Ordinal) < 0 && log.IndexOf("SECRET456", StringComparison.Ordinal) < 0 && log.IndexOf("sk-test", StringComparison.Ordinal) < 0, "");
+                Ok("the key never appears in an answer", Voice.Json().IndexOf("SECRET", StringComparison.Ordinal) < 0 && Get("/api/voice")[1].IndexOf("SECRET", StringComparison.Ordinal) < 0, "");
+            }
+            catch (Exception ex) { fail++; Console.WriteLine("  FAIL the run stopped: " + ex); }
+            finally { try { if (backend != null) backend.Stop(); } catch { } }
+            Console.WriteLine("result: " + pass + " ok, " + fail + " FAIL");
+            Environment.Exit(fail > 0 ? 1 : 0);
+            return 0;
+        }
+    }
+}

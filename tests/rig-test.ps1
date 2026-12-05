@@ -11,7 +11,7 @@
 #   3. NIGHT CHECK from the structured part (03:00 · OK / 2 FIXED / 1 FOUND / SKIPPED from an older irdash's line); QUIET PC only when set up
 #   4. the AC in the three looks: AC status, POWER switch, TARGET stepper, AUTO-COOL switch, PRESET actions; no cycling MODE / FAN buttons;
 #      each press once; the switch's current side sends nothing; not connected = one status
-#   5. START-UP SOUND switch, MIC (name + DEFAULT, NEXT MIC), DISK (free + trash, EMPTY TRASH asks once with EMPTY 6 GB / CANCEL),
+#   5. START-UP SOUND switch, MIC (name + DEFAULT, NEXT MIC), VOICE (W13-V1: a status, no button), DISK (free + trash, EMPTY TRASH asks once with EMPTY 6 GB / CANCEL),
 #      YOUTUBE (PRIVATE│PUBLIC switch, TITLES picks one of the looks), the same /api/do presses RACES sends
 #   6. the control model on every state: every control is a switch segment, an outlined action or FIX; nothing else filled; the
 #      tab stops (counted, in reading order)
@@ -341,6 +341,25 @@ window.__run = async () => {
   const sOn = () => seg('sound', 'ON'), sOff = () => seg('sound', 'OFF');
   ok('5. START-UP SOUND: a switch, ON lit (ink), OFF not', sOn().classList.contains('on') && getComputedStyle(sOn()).backgroundColor === INK && !sOff().classList.contains('on') && sOn().getAttribute('aria-checked') === 'true');
   ok('5. MIC: the device name (P2: short, Arctis 7P+), then "DEFAULT" as a grey label (no dot), NEXT MIC beside it', txt(setRow('mic').querySelector('.mic')) === 'Arctis 7P+' && txt(setRow('mic').querySelector('.tag')) === 'DEFAULT' && !setRow('mic').querySelector('.dot') && txt(setRow('mic').querySelector('.btn')) === 'NEXT MIC', txt(setRow('mic')));
+  // W13-V1: the VOICE row under MIC, a status with no button: irdash's word, KEY NEEDED amber, OFF dim, an older irdash the one dash
+  {
+    const vr = () => setRow('voice'), vv = () => vr() ? vr().querySelector('.val') : null;
+    const rows = qa('.rg-sw .rg-set').map(r => r.dataset.row).join(',');
+    ok('5. VOICE: a row right under MIC (' + rows + ')', rows === 'sound,mic,voice', rows);
+    ok('5. VOICE: label VOICE, no button, an older irdash (no word) shows the one dash', vr() && txt(vr().querySelector('.k')) === 'VOICE' && !vr().querySelector('button') && txt(vv()) === '–', vr() ? txt(vr()) : 'no row');
+    const words = [];
+    for (const w of ['OPENAI', 'GEMINI', 'KEY NEEDED', 'OFF']) {
+      window.__push({ settings: Object.assign({}, window.__server.settings, { voice: w }) }); await sleep(60);
+      words.push([txt(vv()), getComputedStyle(vv()).color]);
+    }
+    ok('5. VOICE: OPENAI and GEMINI in ink', words[0][0] === 'OPENAI' && words[1][0] === 'GEMINI' && words[0][1] === INK && words[1][1] === INK, JSON.stringify(words));
+    ok('5. VOICE: KEY NEEDED in amber (a wait, not a red fault)', words[2][0] === 'KEY NEEDED' && words[2][1] === AMBER, JSON.stringify(words[2]));
+    ok('5. VOICE: OFF dimmed (not ink, not red)', words[3][0] === 'OFF' && words[3][1] !== INK && words[3][1] !== RED, JSON.stringify(words[3]));
+    ok('5. VOICE: nothing pressed by showing it', doReq().length === 0, doReq().join(' '));
+    const vt = M.voiceText;
+    ok('5. voiceText: lowercase from irdash is shown in caps, nothing = the one dash', vt({ voice: 'openai' }).word === 'OPENAI' && vt(null).word === '–' && vt({}).word === '–');
+    window.__push({ settings: JSON.parse(JSON.stringify(window.__server.settings)) }); await sleep(60);
+  }
   sOff().click(); await sleep(150);
   ok('5. OFF: /api/do?c=startupsound&a=off once; read back: OFF lit, no sentence', doReq().join() === '/api/do?c=startupsound&a=off' && sOff().classList.contains('on') && !sOn().classList.contains('on') && !/Start-up sound off/.test(txt('.rig')), doReq().join(' ') + ' / ' + txt(setRow('sound')));
   const next = async () => { setRow('mic').querySelector('.btn').click(); await sleep(150); return txt(setRow('mic').querySelector('.mic')) + (setRow('mic').querySelector('.tag') ? ' ' + txt(setRow('mic').querySelector('.tag')) : ''); };
@@ -531,6 +550,11 @@ try {
   $g.Dispose(); $bmp.Save($sheet); $bmp.Dispose()
 } catch { }
 if (Test-Path $sheet) { $pass++; "  ok    G1 contact sheet: $sheet" } else { $fail++; "  FAIL  no G1 contact sheet" }
+# W13-V1: the VOICE row as irdash sends it with an OpenAI key (rig-voice.png)
+$png = Join-Path $shots 'rig-voice.png'; Remove-Item $png -ErrorAction SilentlyContinue
+$u = Page 's-voice' "window.__setup = { state: 'ready', perf: 'perf-12nov', online: true, opts: {} };" "<script>window.__run = () => window.__push({ settings: Object.assign({}, window.data.state.settings, { voice: 'OPENAI' }) });</script>"
+$null = Start-Process -FilePath $chrome -ArgumentList ($common + @('--virtual-time-budget=4000', "--screenshot=$png", $u)) -NoNewWindow -PassThru -Wait -RedirectStandardError "$tmp\err-voice.txt" -RedirectStandardOutput "$tmp\so-voice.txt"
+if (Test-Path $png) { $pass++; "  ok    picture: $png" } else { $fail++; "  FAIL  no picture rig-voice.png" }
 Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
 "$pass passed, $fail failed."
 if ($fail -gt 0 -or $pass -eq 0) { exit 1 }
