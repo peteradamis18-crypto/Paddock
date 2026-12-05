@@ -1,0 +1,19 @@
+# Findings pass 31 (2026-12-05 03:30, PC clock): an adversarial review of the merges since 02:30 (W33-A to W34-C)
+
+Reviewer: Sonnet, read-only. Saved by the lead; rulings at the end. No merge acts on the PC outside its paths, writes iRacing's files or touches Windows settings. W33-A's rerun, W33-B, W33-C found clean.
+
+1. **W33-A doctor.cs AccessAllows (~:713): a denied read still raises a false FOLDER NOT WRITABLE · TELEMETRY** (the catch returns false; the ReadOnly attribute is not enforced on directories and redirected known folders carry it; me.Groups includes deny-only groups so an Administrators allow counts). Fix: the catch returns true (unknown is not bad), drop the ReadOnly check, skip deny-only groups. XS.
+2. **W34-C phone.cs Prune (~:95-109): the 90-day forget trusts the wall clock**: one forward jump (CMOS battery, an NTP fix) forgets every phone and writes their hashes to phone-forgotten.txt; a corrupt tick value throws on the request path. Fix: skip Prune when now is earlier than the newest Seen or the files' write times; clamp ticks in a try. S.
+3. **W32-B library.cs ShareWordOf / FirstWord: the share-failed word is the first word of a sentence** ("The race video file is gone" -> SHARE FAILED · THE; "YouTube rejected the video" -> · YOUTUBE). Fix: map each Halt message to a fixed word (FILE GONE, REJECTED, LOST, UNCONFIRMED, QUOTA), none when nothing matches. S.
+4. **W34-C rigstate.cs PhoneMayWhileSession: the phone's REPLAY tab may be refused while he watches a replay** (inSession && !onTrack; in a replay of an on-track moment onTrack may read true: a live check for the lead). Fix if so: allow rp* when the replay flag is on; keep the refusal for live driving. XS.
+5. **W32-B doctor.cs DiskState: the iRacing drive's warn moved from 40 to 50 GB** (that drive holds the sim and the .ibt files, not the vault). Fix: 40 for the iRacing drive, Recorder.MinFreeGb for the vault only. XS.
+6. **W32-B plugin.html raceState: the deck word is blank or not clickable** when the feed has no shareWord (an older irdash, a mock) and the SIGN IN word carries no ytsignin action (only kind signin did). Fix: a local fallback word per kind; SIGN IN sets the action. XS.
+7. **W34-C phone/app.js api (~:109): the server's code revoked is never read**: a cold-open phone that was forgotten gets a bare pairing screen. Fix: on 401 parse code before needPair. XS.
+8. **W33-D library.cs LeadLap: a race under 10 minutes old is never cached** (every rebuild re-parses its field log). Fix: cache with a 30 s retry. XS.
+9. **W32-B library.cs WordFor: SignedIn() runs YouTubeJson and a regex per race per word on every list.** Fix: once per list. XS.
+10. **W34-A phone/app.js lapStrip: laps with no position close up (not to scale); bars clip past about 170 laps; a failed startDebrief is not retried.** Fix: size the gap by lap count; keep a bar per lap. XS.
+
+Clean: W33-A's rerun runs exactly once per press, a press in a session drops it, asked clears on ok, the field-folder probe is deleted on every path, no file in the telemetry folder; W33-C's timeout table, off -> ready, say cleared; W33-B's maps and docAsk pass-through; W34-C's pairing lock, codes escaped, the forgotten file holds hashes only, Prune cheap on the request path, the command log holds id and command only; W32-B's whole percent, the 9 AM hour from local RetryAt, HlWordOf on the race end time, Replay.open's fallback, STEP_ACTS, the copy-lint list, the voice fallback; W34-A's edge on reload; W33-D's cache key, log order (newest line wins), the comma name.
+
+## Lead's rulings
+- W35-A (doctor.cs; Sonnet, XS): items 1, 5. W35-B (phone.cs, rigstate.cs, phone/app.js; Opus, S): items 2, 4 (allow rp* when the replay flag is on), 7, 10. W35-C (library.cs, plugin.html; Sonnet, S; add-on 1.17.8): items 3, 6, 8, 9.
