@@ -108,7 +108,8 @@ body { background: var(--bg); }
 .a-flag.on { visibility: visible; }
 .a-flag.f-yellow { background: var(--amber); }
 .a-flag.f-blue { background: var(--cyan); }
-.a-flag.f-red { background: var(--loss); }
+.a-flag.f-red, .a-flag.f-set { background: var(--loss); }
+.a-flag.f-green { background: var(--gain); }
 .a-flag.f-white { background: var(--ink); }
 .a-flag.f-black { background: var(--bg); color: var(--ink); box-shadow: inset 0 0 0 2px var(--ink); }
 .a-flag.f-grid { background: var(--raise); color: var(--ink-2); }

@@ -55,6 +55,7 @@ namespace IRDash
         {
             public string Path = "", File = "", Car = "", Track = "", Config = "", Skip = "", Sig = "";
             public int Lap, Metres;
+            public int SessionNum = -1;               // iRacing's SessionNum of the lap (-1 = unknown): with Lap it is the lap's key, a race lap 3 is not practice lap 3
             public int RecA, RecB;                    // the lap's records in the file [RecA, RecB): workbench.cs reads any channel from them
             public double T0, Computed;               // line-crossing time and the unpinned lap time (set for full laps)
             public double LengthM, Time, Official, Drift;
@@ -348,12 +349,12 @@ namespace IRDash
                 byte[] hh = new byte[8]; t.fs.Position = 112; t.fs.Read(hh, 0, 8); s.HeaderTicks = BitConverter.ToInt64(hh, 0);
                 if (s.LengthM < 200) throw new IOException("the file does not say how long the track is");
                 VarDef vSt = V(t, "SessionTime"), vPct = V(t, "LapDistPct"), vLap = V(t, "Lap"), vOn = V(t, "IsOnTrack"), vPit = V(t, "OnPitRoad"), vSurf = V(t, "PlayerTrackSurface"),
-                       vSpd = V(t, "Speed"), vThr = V(t, "Throttle"), vBrk = V(t, "Brake"), vLlt = V(t, "LapLastLapTime"), vBest = V(t, "LapBestLapTime");
+                       vSpd = V(t, "Speed"), vThr = V(t, "Throttle"), vBrk = V(t, "Brake"), vLlt = V(t, "LapLastLapTime"), vBest = V(t, "LapBestLapTime"), vSn = V(t, "SessionNum");
                 if (vSt == null || vPct == null || vLap == null || vOn == null || vSpd == null) throw new IOException("this file has no lap data");
                 int n = (int)Math.Min(t.records, 2000000L);
                 double[] st = new double[n]; float[] pct = new float[n], spd = new float[n], thr = new float[n], brk = new float[n], llt = new float[n];
                 FileLaps truth = LapStore.ForFile(path);               // W0-6: the one lap truth (counted, iRacing's time) for this file
-                int[] lap = new int[n]; byte[] fl = new byte[n];
+                int[] lap = new int[n], sn = new int[n]; byte[] fl = new byte[n];      // sn: iRacing's SessionNum per record (-1 = the file has none): a lap is (session, lap number), the counter starts again in each session
                 int per = Math.Max(1, (4 << 20) / t.bufLen); byte[] buf = new byte[per * t.bufLen];
                 t.fs.Position = t.dataOff;
                 int i = 0;
@@ -366,7 +367,7 @@ namespace IRDash
                     for (int k = 0; k < recs; k++, i++)
                     {
                         int o = k * t.bufLen;
-                        st[i] = At(buf, o, vSt); pct[i] = (float)At(buf, o, vPct); lap[i] = (int)At(buf, o, vLap);
+                        st[i] = At(buf, o, vSt); pct[i] = (float)At(buf, o, vPct); lap[i] = (int)At(buf, o, vLap); sn[i] = vSn == null ? -1 : (int)At(buf, o, vSn);
                         spd[i] = (float)At(buf, o, vSpd); thr[i] = (float)At(buf, o, vThr); brk[i] = (float)At(buf, o, vBrk); llt[i] = (float)At(buf, o, vLlt);
                         int surf = vSurf == null ? 3 : (int)At(buf, o, vSurf);
                         fl[i] = (byte)((At(buf, o, vOn) != 0 ? 1 : 0) | (vPit != null && At(buf, o, vPit) != 0 ? 2 : 0) | (surf == 0 ? 4 : 0));
@@ -379,7 +380,7 @@ namespace IRDash
                 {
                     if ((fl[k] & 1) == 0) { k++; continue; }
                     int j = k + 1;
-                    while (j < n && (fl[j] & 1) != 0 && lap[j] == lap[k] && st[j] - st[j - 1] < 0.5) j++;
+                    while (j < n && (fl[j] & 1) != 0 && lap[j] == lap[k] && sn[j] == sn[k] && st[j] - st[j - 1] < 0.5) j++;
                     runs.Add(new int[] { k, j }); k = j;
                 }
                 for (int r = 0; r < runs.Count; r++)
@@ -402,11 +403,12 @@ namespace IRDash
                     if (!full && secs < 2) continue;   // a reset blip, not a lap
                     LapTrace lapTr = new LapTrace();
                     lapTr.Path = path; lapTr.File = s.File; lapTr.Car = s.Car; lapTr.Track = s.Track; lapTr.Config = s.Config;
-                    lapTr.Lap = lap[a]; lapTr.LengthM = s.LengthM; lapTr.Skip = skip; lapTr.Clean = skip.Length == 0;
+                    lapTr.Lap = lap[a]; lapTr.SessionNum = sn[a]; lapTr.LengthM = s.LengthM; lapTr.Skip = skip; lapTr.Clean = skip.Length == 0;
                     lapTr.SectorAt = s.SectorAt; lapTr.SectorFrom = s.SectorFrom;
                     lapTr.RecA = a; lapTr.RecB = b;
                     lapTr.OffSamples = off; lapTr.OffAny = off > 0;      // PlayerTrackSurface 0 at any record of the lap (the C-30 rule above needs 45 of them to call the lap not clean)
                     lapTr.Truth = full ? LapStore.LapAt(truth, a) : null;      // W0-6: iRacing's time and whether it counted come from the lap store only
+                    if (lapTr.SessionNum < 0 && lapTr.Truth != null) lapTr.SessionNum = lapTr.Truth.SessionNum;
                     if (full)
                     {
                         double t0 = Cross(st, pct, a), t1 = Cross(st, pct, b), computed = t1 - t0;
@@ -681,7 +683,7 @@ namespace IRDash
         }
 
         // ---------------- reference, optimal, goal ----------------
-        static bool SameLap(LapTrace a, LapTrace b) { return a != null && b != null && a.Lap == b.Lap && string.Equals(a.Path, b.Path, StringComparison.OrdinalIgnoreCase); }
+        static bool SameLap(LapTrace a, LapTrace b) { return a != null && b != null && a.Lap == b.Lap && a.SessionNum == b.SessionNum && string.Equals(a.Path, b.Path, StringComparison.OrdinalIgnoreCase); }
 
         static bool Better(LapTrace a, LapTrace b)
         {

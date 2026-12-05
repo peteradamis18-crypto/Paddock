@@ -40,7 +40,7 @@ namespace IRDash
         static volatile int crSlowMs;                         // test hook only: a pause after every file, so a test can step in while the reader is busy
 
         // a lap that counts, with what the page needs from it: iRacing's own time, its sector times, the seconds through every corner of the corner list
-        sealed class CrLap { public int N; public double Time; public double[] Sec, Cor; public bool Pure = true; }      // Pure: no off-track record at all - only such laps are joined into the theoretical best (L-1b)
+        sealed class CrLap { public int N, Session = -1; public string Type = ""; public double Time; public double[] Sec, Cor; public bool Pure = true; }      // Pure: no off-track record at all - only such laps are joined into the theoretical best (L-1b)
 
         // what one telemetry file contributes. Worked out once (the file never changes), kept in memory and on disk.
         sealed class CrFile
@@ -294,6 +294,8 @@ namespace IRDash
             return null;
         }
 
+        static long CrKeyOf(LapTrace lap) { return (long)(lap.SessionNum + 1) * 1000000L + lap.Lap; }
+
         // reads the .ibt (or takes the lap store's copy when the workbench has it open) and keeps what the career needs
         static CrFile CrCompute(CrMeta m, CornerSet cs, string sig)
         {
@@ -310,13 +312,14 @@ namespace IRDash
                 int ns = f.SectorAt.Length;
                 string type = Career.SessionTypeOf(s.Yaml, -1);
                 if (type.Length == 0) type = TrackMaps.YamlValue(s.Yaml, "EventType");
-                f.Type = type;
-                HashSet<int> full = new HashSet<int>(), seen = new HashSet<int>();
+                f.Type = type;      // the file's own type becomes the last session that kept a lap (below); the session being recorded when none did
+                // a lap is (session, lap number): the lap counter starts again in each session of a file, so race lap 3 is not practice lap 3
+                HashSet<long> full = new HashSet<long>(), seen = new HashSet<long>();
                 long recs = 0;
                 foreach (LapTrace lap in s.Laps)
                 {
                     recs += Math.Max(0, lap.RecB - lap.RecA);
-                    if (lap.Tm != null) full.Add(lap.Lap);
+                    if (lap.Tm != null) full.Add(CrKeyOf(lap));
                 }
                 f.Full = full.Count;
                 f.Seconds = Math.Round(recs / (double)TickRate(m.Path), 1);
@@ -324,12 +327,12 @@ namespace IRDash
                 {
                     // the same lap the Session Review keeps: one per lap number, timed by iRacing, with its sectors ...
                     if (!Timed(lap) || lap.SectorT == null || lap.SectorT.Length != ns || lap.Mini == null || lap.Mini.Length != 24) continue;
-                    if (seen.Contains(lap.Lap)) continue;
+                    if (seen.Contains(CrKeyOf(lap))) continue;
                     // ... and one iRacing itself counted (LapRules, analysis.cs): it announces a time for a lap with a brief off-track too (our C-30 rule forgives under 0.75 s) but does not
                     // count it - its own best lap of the session stays slower or empty (this file: 80.039 announced, LapBestLapTime stayed 80.916). Such a lap is real data, but it is left out here.
                     if (!Counted(lap)) { f.Uncounted++; continue; }
-                    seen.Add(lap.Lap);
-                    CrLap cl = new CrLap(); cl.N = lap.Lap; cl.Time = lap.Time; cl.Pure = Pure(lap);     // exact: nothing is rounded before the page shows it, so memory, disk and the Session Review agree to the last digit
+                    seen.Add(CrKeyOf(lap));
+                    CrLap cl = new CrLap(); cl.N = lap.Lap; cl.Session = lap.SessionNum; cl.Type = lap.SessionNum >= 0 ? Career.SessionTypeOf(s.Yaml, lap.SessionNum) : type; cl.Time = lap.Time; cl.Pure = Pure(lap);     // exact: nothing is rounded before the page shows it, so memory, disk and the Session Review agree to the last digit
                     cl.Sec = new double[ns]; for (int i = 0; i < ns; i++) cl.Sec[i] = lap.SectorT[i];
                     if (f.Turns > 0)
                     {
@@ -339,7 +342,8 @@ namespace IRDash
                     }
                     f.Valid.Add(cl);
                 }
-                f.Valid.Sort(delegate (CrLap a, CrLap b) { return a.N.CompareTo(b.N); });
+                f.Valid.Sort(delegate (CrLap a, CrLap b) { int c = a.Session.CompareTo(b.Session); return c != 0 ? c : a.N.CompareTo(b.N); });
+                if (f.Valid.Count > 0 && f.Valid[f.Valid.Count - 1].Type.Length > 0) f.Type = f.Valid[f.Valid.Count - 1].Type;
             }
             catch (Exception ex)
             {
@@ -392,14 +396,14 @@ namespace IRDash
         static string CrJson(CrFile f)
         {
             StringBuilder sb = new StringBuilder(2048);
-            sb.Append("{\"v\":").Append(CrVersion).Append(",\"ticks\":").Append(f.Ticks.ToString(Inv)).Append(",\"size\":").Append(f.Size.ToString(Inv));
+            sb.Append("{\"v\":").Append(CrVersion).Append(",\"st\":1,\"ticks\":").Append(f.Ticks.ToString(Inv)).Append(",\"size\":").Append(f.Size.ToString(Inv));
             sb.Append(",\"car\":").Append(Json_.S(f.Car)).Append(",\"track\":").Append(Json_.S(f.Track)).Append(",\"config\":").Append(Json_.S(f.Config)).Append(",\"type\":").Append(Json_.S(f.Type));
             sb.Append(",\"lengthM\":").Append(F(f.LengthM, "0.0")).Append(",\"seconds\":").Append(F(f.Seconds, "0.0")).Append(",\"full\":").Append(f.Full).Append(",\"unc\":").Append(f.Uncounted).Append(",\"turns\":").Append(f.Turns);
             sb.Append(",\"cornerSig\":").Append(Json_.S(f.CornerSig)).Append(",\"sectorAt\":").Append(CrNums(f.SectorAt, "R")).Append(",\"laps\":[");
             for (int i = 0; i < f.Valid.Count; i++)
             {
                 CrLap l = f.Valid[i]; if (i > 0) sb.Append(',');
-                sb.Append('[').Append(l.N).Append(',').Append(CrN(l.Time, "R")).Append(',').Append(CrNums(l.Sec, "R")).Append(',').Append(l.Cor == null ? "null" : CrNums(l.Cor, "R")).Append(',').Append(l.Pure ? 1 : 0).Append(']');
+                sb.Append('[').Append(l.N).Append(',').Append(CrN(l.Time, "R")).Append(',').Append(CrNums(l.Sec, "R")).Append(',').Append(l.Cor == null ? "null" : CrNums(l.Cor, "R")).Append(',').Append(l.Pure ? 1 : 0).Append(',').Append(l.Session).Append(',').Append(Json_.S(l.Type)).Append(']');
             }
             return sb.Append("]}").ToString();
         }
@@ -413,6 +417,7 @@ namespace IRDash
             JavaScriptSerializer js = new JavaScriptSerializer(); js.MaxJsonLength = int.MaxValue;
             Dictionary<string, object> d = js.DeserializeObject(json) as Dictionary<string, object>;
             if (d == null || (int)CrD(d.ContainsKey("v") ? d["v"] : null) != CrVersion) return null;
+            if (!d.ContainsKey("st")) return null;      // worked out before laps were keyed by session: do it again (a file with several sessions lost laps)
             CrFile f = new CrFile();
             f.Ticks = (long)CrD(d["ticks"]); f.Size = (long)CrD(d["size"]);
             f.Car = Convert.ToString(d["car"], Inv); f.Track = Convert.ToString(d["track"], Inv); f.Config = Convert.ToString(d["config"], Inv); f.Type = Convert.ToString(d["type"], Inv);
@@ -422,6 +427,7 @@ namespace IRDash
             {
                 object[] a = CrArr(lo); if (a.Length < 4) continue;
                 CrLap l = new CrLap(); l.N = (int)CrD(a[0]); l.Time = CrD(a[1]); l.Sec = CrDs(a[2]); l.Cor = a[3] == null ? null : CrDs(a[3]); l.Pure = a.Length < 5 || CrD(a[4]) != 0;
+                if (a.Length >= 7) { l.Session = (int)CrD(a[5]); l.Type = Convert.ToString(a[6], Inv); }
                 f.Valid.Add(l);
             }
             return f;
