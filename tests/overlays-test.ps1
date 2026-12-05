@@ -1,4 +1,4 @@
-# Overlays screen, delta bar and Rig Doctor end-to-end test (out of the car; no iRacing session needed).
+﻿# Overlays screen, delta bar and Rig Doctor end-to-end test (out of the car; no iRacing session needed).
 # Drives the same requests the Stream Deck add-on sends (through irdash, which runs irdeck outside the Claude app),
 # reads irdashies' real config.json back, checks the focus is never taken, and saves pictures of the top screen,
 # the middle race screen and the deck screen (drawn by the real add-on code in headless Chrome) to tests\shots.
@@ -199,6 +199,8 @@ Get-Process irdashies -ErrorAction SilentlyContinue | Stop-Process -Force; Start
 Check 'the screen shows overlays are off' ((J '/overlays').running -eq $false)
 
 Section '6. Rig Doctor sees it and says what to press'
+# W31-B: the Doctor starts an app only when the PC has had no input for 2 minutes; away for 10 minutes is the same rule with room to spare
+Assert-RigFree -NeedAway -Where 'Rig Doctor starts the overlays app'
 # a leftover pretend session makes the doctor refuse to start anything; this check is out of a session
 try { $null = Invoke-WebRequest -UseBasicParsing "$api/api/test/end" -TimeoutSec 5 } catch { }
 Start-Sleep -Milliseconds 500
@@ -206,7 +208,8 @@ $null = Invoke-WebRequest -UseBasicParsing "$api/api/doctor/run" -TimeoutSec 8
 # 120 x 0.5 s: the doctor's run waits behind the jobs that follow a pretend session (about 41 s seen), so 40 s was too short
 for ($i = 0; $i -lt 120; $i++) { Start-Sleep -Milliseconds 500; $d = J '/doctor'; if (-not $d.running -and $d.ranAt -and $d.age -le 20) { break } }
 $ids6 = @('overlays_visible', 'overlays_running', 'crewchief', 'streamdeck', 'irdash', 'screens', 'graphics', 'disk', 'telemetry', 'sim_priority', 'onedrive', 'timings', 'performance')
-Check 'thirteen checks, all of the ones in the spec (and the sim priority, OneDrive and frame rate ones from the data and performance tools)' ((@($d.items | ForEach-Object id | Sort-Object) -join ',') -eq (($ids6 | Sort-Object) -join ','))
+# later waves added items (flag lights, wheel, ButtKicker, W31-B voice / recorder / vault disk / folders / add-on): the thirteen of the spec must all still be there
+Check 'the thirteen checks of the spec are all there (and the sim priority, OneDrive and frame rate ones from the data and performance tools)' (@($ids6 | Where-Object { $d.items.id -notcontains $_ }).Count -eq 0)
 Check 'every check is green, amber or red with a plain sentence' (@($d.items | Where-Object { $_.state -notin 'ok', 'warn', 'bad' -or $_.detail.Length -lt 8 }).Count -eq 0)
 Check 'every amber or red check says what to press or do' (@($d.items | Where-Object { $_.state -ne 'ok' -and $_.fix.Length -lt 8 }).Count -eq 0)
 $ov = $d.items | Where-Object id -eq 'overlays_running'
@@ -326,7 +329,7 @@ Check 'the test hook is switched off again' (-not (Test-Path $hook))
 Start-Sleep -Seconds 22
 $null = Invoke-WebRequest -UseBasicParsing "$api/api/doctor/run?quiet=1" -TimeoutSec 8
 for ($i = 0; $i -lt 120; $i++) { Start-Sleep -Milliseconds 500; $d = J '/doctor'; if (-not $d.running -and $d.age -le 10) { break } }
-Check 'the last values reach Rig Doctor' ($d.timings -match 'in the car in 4\d s' -and ($d.items | Where-Object id -eq 'timings').detail -match 'in the car in 4\d s')
+Check 'the last values reach Rig Doctor (W31-B labels: IN CAR 0:4x)' ($d.timings -match 'IN CAR 0:4\d' -and ($d.items | Where-Object id -eq 'timings').detail -match 'IN CAR 0:4\d')
 Check 'a quiet check does not ask to put the list on the screen' ($d.showSeq -eq $seq0)
 
 Section '8. delta bar settings (out of the car the bar shows sample values for a few seconds, so you can see where it sits)'

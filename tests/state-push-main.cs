@@ -301,7 +301,7 @@ namespace IRDash
             // W30-C part 1: the pit part in the car (irdash's own registration, StateBuilder.PitPart, over a test frame): the four bools from
             // PitSvFlags and OnPitRoad, made at most once a second and only when the summary is asked
             {
-                int reads = 0, psv = 0x01 | 0x10; bool road = false;
+                int reads = 0, psv = 0x0F | 0x10; bool road = false;
                 StateBuilder.PitFrame = delegate ()
                 {
                     reads++;
@@ -316,7 +316,7 @@ namespace IRDash
                 {
                     Thread.Sleep(1100);      // the out-of-car make above is a second old: the next ask makes it again
                     Dictionary<string, object> pa = Obj(StateBuilder.DeckJson(null)), pp = pa == null ? null : pa["pit"] as Dictionary<string, object>;
-                    Ok("in the car: pit has tires, fr, fuel, onRoad (LF tire + fuel asked, off pit road: true, false, true, false) " + J.Serialize(pp),
+                    Ok("in the car: pit has tires, fr, fuel, onRoad (all four tires + fuel asked (W39-A: tires means all four), off pit road: true, false, true, false) " + J.Serialize(pp),
                         pp != null && pp.Count == 4 && true.Equals(pp["tires"]) && false.Equals(pp["fr"]) && true.Equals(pp["fuel"]) && false.Equals(pp["onRoad"]), "");
                     // the 1 s cadence: 25 asks over 2.5 s (the add-on asks every 5 s; quicker here) make it at most 3 times
                     int r0 = reads; psv = 0x40; road = true;
