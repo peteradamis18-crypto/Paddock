@@ -368,7 +368,7 @@ function Fixed-Lines { @(Get-Content (Join-Path $root 'dash\irdash.log') | Selec
 # in a session (pretend) nothing is started
 Set-Content $hook 'on for the test'
 Fake 'IsOnTrack=0&OnPitRoad=0&SessionNum=2&PlayerCarIdx=0&Speed=0'; Start-Sleep -Milliseconds 800
-Guard 'before stopping the overlays app'; Get-Process irdashies -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep -Seconds 1
+Assert-RigFree -NeedAway -Where 'Rig Doctor starts the overlays app (W31-B: only when the PC is idle 2 min)'; Guard 'before stopping the overlays app'; Get-Process irdashies -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep -Seconds 1
 $x = Doctor-Now 40
 Check 'overlays app stopped during a session: the doctor leaves it (nothing is started while a session runs)' (($x.items | Where-Object id -eq 'overlays_running').state -ne 'ok' -and -not (Get-Process irdashies -ErrorAction SilentlyContinue))
 $null = Invoke-WebRequest -UseBasicParsing "$api/api/test/end" -TimeoutSec 5; Start-Sleep -Seconds 3
@@ -407,7 +407,7 @@ if ($stateBefore -match '(?m)^active=0' -and $own) {
 # the doctor finds a missing program by itself, without anybody pressing anything (needs irdash to have run 6 minutes)
 $age = ((Get-Date) - (Get-Process irdash | Sort-Object StartTime | Select-Object -First 1).StartTime).TotalMinutes
 if ($age -ge 6) {
-  Guard 'before stopping the overlays app'; Get-Process irdashies -ErrorAction SilentlyContinue | Stop-Process -Force; $t0 = Get-Date; $back = $false
+  Assert-RigFree -NeedAway -Where 'Rig Doctor starts the overlays app (W31-B: only when the PC is idle 2 min)'; Guard 'before stopping the overlays app'; Get-Process irdashies -ErrorAction SilentlyContinue | Stop-Process -Force; $t0 = Get-Date; $back = $false
   for ($i = 0; $i -lt 200 -and -not $back; $i++) { Start-Sleep -Milliseconds 750; $back = [bool](Get-Process irdashies -ErrorAction SilentlyContinue) }
   $secs = [math]::Round(((Get-Date) - $t0).TotalSeconds)
   Check "overlays app gone and nobody pressing anything: back by itself after $secs s (not before 45 s, in case it is only restarting)" ($back -and $secs -ge 40 -and $secs -le 140)
