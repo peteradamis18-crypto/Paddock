@@ -349,7 +349,12 @@ window.__run = async () => {
   {
     const vr = () => setRow('voice'), vv = () => vr() ? vr().querySelector('.val') : null;
     const rows = qa('.rg-sw .rg-set').map(r => r.dataset.row).join(',');
-    ok('5. VOICE: a row right under MIC (' + rows + ')', rows === 'sound,mic,voice', rows);
+    ok('5. VOICE: a row right under MIC, PHONE under it (' + rows + ')', rows === 'sound,mic,voice,phone', rows);
+    // W34-C: the PHONE row: where the phone finds the PC and how many are paired, a status with no button
+    const pr = () => setRow('phone');
+    ok('5. PHONE: label PHONE, 192.168.7.13 · 2 PAIRED in ink, no button', pr() && txt(pr().querySelector('.k')) === 'PHONE' && txt(pr().querySelector('.val')) === '192.168.7.13 · 2 PAIRED' && getComputedStyle(pr().querySelector('.val')).color === INK && !pr().querySelector('button'), pr() ? txt(pr()) : 'no row');
+    const pt = M.phoneText;
+    ok('5. phoneText: OFF before the permission, NO HOME WI-FI without an address (amber), an older irdash the one dash, 0 PAIRED', pt({ phone: { allowed: false } }).word === 'OFF' && pt({ phone: { allowed: true, ip: '' } }).word === 'NO HOME WI-FI' && pt({ phone: { allowed: true, ip: '' } }).tone === ' amber' && pt({}).word === '–' && pt(null).word === '–' && pt({ phone: { allowed: true, ip: '10.0.0.5', paired: 0 } }).word === '10.0.0.5 · 0 PAIRED');
     ok('5. VOICE: label VOICE, no button, an older irdash (no word) shows the one dash', vr() && txt(vr().querySelector('.k')) === 'VOICE' && !vr().querySelector('button') && txt(vv()) === '–', vr() ? txt(vr()) : 'no row');
     const words = [];
     for (const w of ['OPENAI', 'GEMINI', 'KEY NEEDED', 'OFF']) {

@@ -210,6 +210,15 @@ export function sayText(s) {
   const t = s && typeof s.voiceTrack === 'string' ? s.voiceTrack.trim() : '';
   return 'SAY · GET OUT · VOLUME UP' + (t ? ' · PRACTICE AT ' + t : '');
 }
+// W34-C the PHONE row: the address the phone app uses now and how many phones are paired (192.168.7.13 · 2 PAIRED); OFF until
+// tools\phone-allow.cmd ran; NO HOME WI-FI when allowed but no home adapter has an address; an older irdash the one dash
+export function phoneText(s) {
+  const p = s && s.phone;
+  if (!p || typeof p !== 'object') return { word: '–', tone: ' off' };
+  if (!p.allowed) return { word: 'OFF', tone: ' off' };
+  if (!p.ip) return { word: 'NO HOME WI-FI', tone: ' amber' };
+  return { word: p.ip + DOT + (Number(p.paired) || 0) + ' PAIRED', tone: '' };
+}
 export const KEY_WORD_MS = 6000;          // NO KEY ON CLIPBOARD stays this long
 // the mic: { name, isDefault, missing } (Windows' default is the word DEFAULT after the name, never a dot: one symbol, one meaning)
 export function micText(s) {
@@ -469,7 +478,9 @@ const R = {
       setRow('mic', 'MIC', '<span class="mic' + (mic.none ? ' none' : '') + '">' + esc(mic.name) + '</span>' + (mic.isDefault ? '<span class="tag status-chip">DEFAULT</span>' : '') +
         (mic.missing ? '<span class="tag status-chip c-bad bad">NOT PLUGGED IN</span>' : '') + act('NEXT MIC', { c: 'mic', a: 'next', off: !s }) + R.testMicBits(s)) +
       // W13-V1: TALK's row, a status: which model answers, or why it cannot; W14-B: PASTE KEY while the word is KEY NEEDED
-      setRow('voice', 'VOICE', R.voiceRow(s));
+      setRow('voice', 'VOICE', R.voiceRow(s)) +
+      // W34-C: where the phone finds the PC (after a new DHCP address this is the one to scan again), a status, no button
+      setRow('phone', 'PHONE', '<span class="val' + phoneText(s).tone + '">' + esc(phoneText(s).word) + '</span>');
   },
   // the VOICE row's inside: the word, NO KEY ON CLIPBOARD for 6 s after a paste that found none (a CSS animation hides it on time,
   // no timer here; a redraw after the 6 s leaves it out), PASTE KEY in the NEXT MIC look while no key is kept
@@ -584,7 +595,7 @@ const R = {
       try { t = await r.text(); j = JSON.parse(t); } catch (e) { j = null; }
       if (ac) R.answer.ac = r.ok ? 'SENT' : r.status === 409 ? 'NOT NOW' : 'NOT DONE';
       else {
-        if (j && j.mics) R.st.settings = { startupSound: j.startupSound, mic: j.mic, mics: j.mics, voice: j.voice, voiceKeyFile: j.voiceKeyFile, voiceTrack: j.voiceTrack };      // the answer carries the settings as they are now
+        if (j && j.mics) R.st.settings = { startupSound: j.startupSound, mic: j.mic, mics: j.mics, voice: j.voice, voiceKeyFile: j.voiceKeyFile, voiceTrack: j.voiceTrack, phone: j.phone };      // the answer carries the settings as they are now
         R.answer.sw = r.ok ? '' : 'NOT DONE';
       }
     }, () => { if (ac) R.answer.ac = 'NO ANSWER'; else R.answer.sw = 'NO ANSWER'; })

@@ -408,11 +408,15 @@ namespace IRDash
             "say-thanks" };                                                                            // chat
         static readonly HashSet<string> PhoneSessionKeys = new HashSet<string>(PhoneSessionKeyList, StringComparer.OrdinalIgnoreCase);
         static readonly HashSet<string> PhoneSessionCmds = new HashSet<string> { "sndmute", "sndvol", "sndpreset", "deltaon", "deltaref" };
-        public static bool PhoneMayWhileSession(string c, string a)
+        public static bool PhoneMayWhileSession(string c, string a) { return PhoneMayWhileSession(c, a, RigState.SessionOn, RigState.Driving); }
+        // W34-C: the REPLAY tab (SDK replay messages) needs inSession && !onTrack, said here, not left to replay.cs's own "driving" (on track and
+        // not replaying): in the car nothing moves the view he is looking at, even a replay he started; the garage and a tow are a session
+        // off the track, where the replay is his to drive
+        public static bool PhoneMayWhileSession(string c, string a, bool inSession, bool onTrack)
         {
             if (c == null) return false;
             if (c == "key") return PhoneSessionKeys.Contains((a ?? "").Trim());
-            if (c.StartsWith("rp", StringComparison.Ordinal)) return true;      // the REPLAY tab: SDK replay messages only
+            if (c.StartsWith("rp", StringComparison.Ordinal)) return inSession && !onTrack;
             return PhoneSessionCmds.Contains(c);
         }
     }
