@@ -25,7 +25,7 @@ function Api($c, $a) { $u = "$api/api/do?c=$c" + $(if ($a) { "&a=$a" } else { ''
 function Fake($q) { $null = Invoke-WebRequest -UseBasicParsing "$api/api/test/frame?$q" -TimeoutSec 8 }
 function Q($s) { [uri]::EscapeDataString($s) }
 function Ini($key) { $m = Select-String -Path (Join-Path $root 'dash\irdash.ini') -Pattern "^$key=(.*)$" | Select-Object -First 1; if ($m) { $m.Matches[0].Groups[1].Value } else { $null } }
-function Set-Ref($want) { for ($i = 0; $i -lt 6; $i++) { if ((J '/overlays').delta.ref -eq $want) { return }; Api 'deltaref'; Start-Sleep -Milliseconds 500 } }
+function Set-Ref($want) { for ($i = 0; $i -lt 6; $i++) { if ((J '/overlays').delta.ref -eq $want) { return }; Api 'deltaref'; Start-Sleep -Milliseconds 850 } }
 function State { J '/pbref/state' }
 $minus = [string][char]0x2212
 
@@ -167,14 +167,15 @@ for ($g = 10; $g -le 980; $g += 10) {
   if (-not $shotDone -and $g -ge 500) { $shotDone = $true; [void][PbT]::GetWindowRect($hb, [ref]$r); $null = Shot 'pb-live' ($r.L - 20) ($r.T - 10) (($r.R - $r.L) + 40) (($r.B - $r.T) + 20) }
 }
 Check "replaying the reference lap itself: the delta stays within 0.01 s (worst $([math]::Round($worst, 4)) s over $n samples, $bad without a value)" ($worst -lt 0.01 -and $bad -eq 0 -and $n -gt 30)
-Check 'the bar text is a signed delta and the predicted lap, about the reference time' ((J '/overlays').delta.text -match "^[+$minus]0\.0\d\d \d:\d\d\.\d{3}$")
+Check 'the bar text is a signed delta and the predicted lap, about the reference time' ((J '/overlays').delta.text -match "^[+$minus]?0\.0\d\d \d:\d\d\.\d{3}$")   # a level reading is "0.000", never signed (deltabar.cs DeltaText via TimeFmt.Gap; format.js delta)
 Check 'the real bar window is not the front window' ([PbT]::GetForegroundWindow() -ne $hb)
 
 # the VS key: pb > best > optimal > session > pb (a personal best exists here)
-$seq = @(); for ($i = 0; $i -lt 4; $i++) { Api 'deltaref'; Start-Sleep -Milliseconds 450; $seq += (J '/overlays').delta.ref }
+# presses 850 ms apart: irdash /api/do drops the same command within 0.7 s (DeckDo.Allow, irdash.cs line 531); at 450 ms the 2026-12-05 sweep saw best > best > optimal > optimal
+$seq = @(); for ($i = 0; $i -lt 4; $i++) { Api 'deltaref'; Start-Sleep -Milliseconds 850; $seq += (J '/overlays').delta.ref }
 Check "the VS key cycles $($seq -join ' > ')" (($seq -join ',') -eq 'best,optimal,session,pb')
 Check 'and the choice is saved in irdash.ini' ((Ini 'delta_ref') -eq 'pb')
-Api 'deltaref'; Start-Sleep -Milliseconds 400; $ovb = J '/overlays'
+Api 'deltaref'; Start-Sleep -Milliseconds 850; $ovb = J '/overlays'
 Check 'on BEST the label and the active reference change, the PB is still listed' ($ovb.delta.ref -eq 'best' -and $ovb.delta.label -eq 'VS BEST' -and $ovb.delta.pb -ne $null)
 Set-Ref 'pb'
 
@@ -270,8 +271,9 @@ if (Test-Path -LiteralPath $f7p) {
 }
 # a reference file from before the lap rule that is quicker than the quickest lap iRacing counted is not used; live references, newer files and the made-up test car are kept
 $rdT = $asm.GetType('IRDash.RefData'); $nc = (T 'PbRef').GetMethod('NotCounted', $bf)
+$lrv = [int]($asm.GetType('IRDash.LapRules').GetField('Version').GetValue($null))   # the current lap rules version (4 since W0-6; the check had a hard-coded 3 as "a new one")
 function Legacy($time, $src, $rules) { $r = [Activator]::CreateInstance($rdT); $r.Time = $time; $r.Source = $src; $r.Rules = $rules; return $r }
-Check 'an old ibt reference quicker than the best counted lap (79.0 against 79.549) is "not counted" and is built again; a live one, a new one, a slower one, and any when the career knows no best are kept' ($nc.Invoke($null, [object[]]@((Legacy 79.0 'ibt' 0), [double]79.549)) -eq $true -and $nc.Invoke($null, [object[]]@((Legacy 79.0 'live' 0), [double]79.549)) -eq $false -and $nc.Invoke($null, [object[]]@((Legacy 79.0 'ibt' 3), [double]79.549)) -eq $false -and $nc.Invoke($null, [object[]]@((Legacy 79.549 'ibt' 0), [double]79.549)) -eq $false -and $nc.Invoke($null, [object[]]@((Legacy 80.1 'ibt' 0), [double]79.549)) -eq $false -and $nc.Invoke($null, [object[]]@((Legacy 79.0 'ibt' 0), [double]0)) -eq $false)
+Check 'an old ibt reference quicker than the best counted lap (79.0 against 79.549) is "not counted" and is built again; a live one, a new one, a slower one, and any when the career knows no best are kept' ($nc.Invoke($null, [object[]]@((Legacy 79.0 'ibt' 0), [double]79.549)) -eq $true -and $nc.Invoke($null, [object[]]@((Legacy 79.0 'live' 0), [double]79.549)) -eq $false -and $nc.Invoke($null, [object[]]@((Legacy 79.0 'ibt' $lrv), [double]79.549)) -eq $false -and $nc.Invoke($null, [object[]]@((Legacy 79.549 'ibt' 0), [double]79.549)) -eq $false -and $nc.Invoke($null, [object[]]@((Legacy 80.1 'ibt' 0), [double]79.549)) -eq $false -and $nc.Invoke($null, [object[]]@((Legacy 79.0 'ibt' 0), [double]0)) -eq $false)
 $ciT = $asm.GetType('IRDash.Combo+Info'); $ci = [Activator]::CreateInstance($ciT); $ci.Car = $refObj.Car; $ci.Track = $refObj.Track; $ci.Config = $refObj.Config
 $ibtPath = [IO.Path]::Combine($tel, [string]$refObj.File)
 $lapJson = (T 'IbtLaps').GetMethod('LapJson', $bf).Invoke($null, [object[]]@($ibtPath, [int]$refObj.Lap)) | ConvertFrom-Json

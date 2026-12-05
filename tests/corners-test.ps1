@@ -105,7 +105,8 @@ Check 'the index lists every iRacing track in Lovely''s manifest and says which 
 $readme = Get-Content (Join-Path $lovelyDir 'README.txt') -Raw
 Check 'the credit and licence note is kept with them (CC BY-NC-SA 4.0, source, no edits)' ($readme -match 'CC BY-NC-SA 4\.0' -and $readme -match 'Lovely-Sim-Racing/lovely-track-data' -and $readme -match 'Lovely Sim Racing')
 $ra = Get-Content (Join-Path $lovelyDir 'roadatlanta-full.json') -Raw -Encoding UTF8 | ConvertFrom-Json
-Check 'Road Atlanta is the file as published: 14 corner entries, pit lane 0.94 / 0.131' (@($ra.turn).Count -eq 14 -and $ra.pitentry -eq 0.94 -and $ra.pitexit -eq 0.131)
+# the file is untracked (data/corners/lovely is kept on Peter's PC); its pit lane is whatever the published file says (0.957 / 0.088 on 2026-12-05), so the check reads it and the endpoint is compared with it below
+Check 'Road Atlanta is the file as published: 14 corner entries, a pit lane given as two fractions of the lap' (@($ra.turn).Count -eq 14 -and $ra.pitentry -gt 0 -and $ra.pitentry -lt 1 -and $ra.pitexit -gt 0 -and $ra.pitexit -lt 1)
 
 Section '1b. the SIMRacingApps outline copies (Peter said yes to these, 2026-10-10)'
 $libDir = Join-Path $root 'data\corners\library'
@@ -131,7 +132,7 @@ foreach ($x in $t) {
 }
 Check 'each turn has n, name, pct0, pctApex, pct1 and source; the apex lies inside its stretch; the list runs in lap order' ($okShape -and (@($t | ForEach-Object { $_.n }) -join ',') -eq (1..14 -join ','))
 Check 'numbers are lap order: The Esses is T5, and "Turn 5" (the circuit''s own number) is T6 with official=5' ($t[4].name -eq 'The Esses' -and $t[5].name -eq '' -and $t[5].official -eq '5' -and $t[10].official -eq '10A')
-Check 'pit lane and sectors: pit in 0.94, pit out 0.131, four sectors starting at the line' (Near $r.pitIn 0.94 0.0001 -and (Near $r.pitOut 0.131 0.0001) -and @($r.sectors).Count -eq 4 -and $r.sectors[0] -eq 0 -and $r.sf -eq 0)
+Check 'pit lane and sectors: pit in and out as in the file itself (pitentry / pitexit), four sectors starting at the line' (Near $r.pitIn $ra.pitentry 0.0001 -and (Near $r.pitOut $ra.pitexit 0.0001) -and @($r.sectors).Count -eq 4 -and $r.sectors[0] -eq 0 -and $r.sf -eq 0)
 Check 'with an outline on file the dot goes to the tightest point of Lovely''s stretch (not always the middle)' (@($t | Where-Object { [math]::Abs($_.pctApex - ($_.pct0 + $(if ($_.pct1 -ge $_.pct0) { $_.pct1 - $_.pct0 } else { $_.pct1 + 1 - $_.pct0 }) / 2)) -gt 0.002 }).Count -ge 3)
 $o = J ('/corners?track=' + (Q 'Road Atlanta') + '&config=' + (Q 'Full Course'))
 Check 'asking by the display name and layout (no id, no key) finds Road Atlanta too' ($o.source -eq 'lovely' -and @($o.turns).Count -eq 14 -and $o.turns[4].name -eq 'The Esses')

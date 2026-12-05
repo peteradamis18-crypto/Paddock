@@ -326,8 +326,8 @@ try {
   $dl = Cdp-Obj "(function(){ var a = document.querySelector('#shareBox a[download]'), s = document.querySelector('#shareBox [data-share-send]'), ra = a.getBoundingClientRect(), rs = s.getBoundingClientRect(); return { href: a.getAttribute('href'), name: a.getAttribute('download'), text: a.textContent, ha: ra.height, hs: rs.height, scroll: document.documentElement.scrollWidth - window.innerWidth }; })()"
   Check 'then Save share video (a download of /share/video, a proper file name) and Share, both 44 px or more, no sideways scroll' ($dl.href -eq "/share/video?id=$idC" -and $dl.name -match '^paddock-.*-share\.mp4$' -and $dl.ha -ge 44 -and $dl.hs -ge 44 -and $dl.scroll -le 0)
   $null = Cdp-Eval "Object.defineProperty(navigator, 'canShare', { value: undefined, configurable: true }); document.querySelector('#shareBox [data-share-send]').click(); true"
-  $null = Wait-Until "document.getElementById('toast') && !document.getElementById('toast').hidden && /Saved to Files/.test(document.getElementById('toast').textContent)" 20
-  Check 'on plain http (no share sheet) Share saves the file and says so in plain words: "Saved to Files"' ((Cdp-Eval "document.getElementById('toast').textContent") -match 'Saved to Files')
+  $null = Wait-Until "document.getElementById('toast') && !document.getElementById('toast').hidden && /IN FILES/.test(document.getElementById('toast').textContent)" 20
+  Check 'on plain http (no share sheet) Share saves the file and says so with the phone toast IN FILES (F2; phone/app.js line 933/942)' ((Cdp-Eval "document.getElementById('toast').textContent") -match "IN FILES")
   Cdp-Shot (Join-Path $shots 'share-phone-ready.png')
   Check 'no JS error in the phone app' ($script:cdp.errors.Count -eq 0)
   Cdp-Close

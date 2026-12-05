@@ -46,15 +46,19 @@ function Touch() { (Get-Item $core).LastWriteTimeUtc = [DateTime]::UtcNow }
 
 try {
   Section '1. while he drives (fresh frames, on track) a new version waits'
-  Cdp-Open "$api/v2/perf.html"; Start-Sleep -Seconds 5   # D2: the old HOME is deleted; RIG > MORE (perf.html) is the live page with core.js's reload rule
-  # stand in for live frames: on track, a frame every 0.5 s
-  $null = Cdp-Eval "window.__mark = 1; window.__feed = setInterval(() => { L.v = Object.assign({}, L.v, { IsOnTrack: 1, IsReplayPlaying: 0 }); L.connected = true; L.lastFrameAt = performance.now(); }, 500); 1"
-  Start-Sleep -Seconds 1; Touch; Start-Sleep -Seconds 17
+  # The top screen's reload rule is the shell's (app/shell.js line 231: data.reloadOnVersion(() => this.block || Race.inCar()), STALE_MS 3 s);
+  # perf.html never calls Conn.start, so core.js's own rule (v2/core.js line 456) only runs in guest.html. LIVE: needs the current irdash on 8199.
+  Cdp-Open "$api/app/index.html?intro=0"; Start-Sleep -Seconds 6
+  # stand in for live frames: on track, a frame every 0.5 s (Race.inCar = a fresh frame with IsOnTrack)
+  $null = Cdp-Eval "window.__mark = 1; window.__feed = setInterval(() => { Race.v = { IsOnTrack: 1, IsReplayPlaying: 0 }; Race.frameAt = performance.now(); }, 500); 1"
+  Start-Sleep -Seconds 1
+  Check 'the stand-in frames make the shell think he is in the car (Race.inCar)' ((Cdp-Eval "Race.inCar() === true") -eq $true)
+  Touch; Start-Sleep -Seconds 17
   Check 'the page kept the old version while driving' ((Cdp-Eval "window.__mark === 1") -eq $true)
 
   Section '2. after the session (the last frame still says on track, but it is old) the new version loads'
   $null = Cdp-Eval "clearInterval(window.__feed); 1"
-  Start-Sleep -Seconds 17
+  Start-Sleep -Seconds 36   # the frames go stale after 3 s; the version is looked at again every 15 s
   Check 'the page reloaded itself once the frames stopped' ((Cdp-Eval "typeof window.__mark === 'undefined'") -eq $true)
 }
 finally { Cdp-Close }

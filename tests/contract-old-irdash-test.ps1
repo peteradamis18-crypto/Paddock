@@ -116,13 +116,14 @@ try {
   Section '3. REVIEW'
   $k = @($rev.cards).Count
   Look 'review' "document.querySelectorAll('#page .rv .card').length > 0 || !!document.querySelector('#page .rv .nolap')" 'REVIEW' `
-    "(document.querySelectorAll('#page .rv .card').length === $k && [...document.querySelectorAll('#page .rv .card .c-name')].every(e => /^Turn \d/.test(e.textContent.trim())) && [...document.querySelectorAll('#page .rv .card .lost')].every(e => /^\d+\.\d{3}$/.test(e.textContent.trim()))) === true" `
+    "(document.querySelectorAll('#page .rv .card').length === $k && [...document.querySelectorAll('#page .rv .card .c-name')].every(e => /^turn \d/i.test(e.textContent.trim())) && [...document.querySelectorAll('#page .rv .card .lost')].every(e => /^\+\d+\.\d{3}$/.test(e.textContent.trim()))) === true" `
     "the $k cards of the v1 review, each with its corner and its time lost in thousandths (no W2 fields: the cause words fall back)"
 
   Section '4. RIG'
-  Look 'rig' "document.querySelectorAll('#page .rig .rg-row').length === 7" 'RIG' `
-    "(document.querySelectorAll('#page .rig .rg-row').length === 7 && !!document.querySelector('#page .rig .rg-night') && !document.querySelector('#page .rig .rg-night').hidden && /FOUND/.test(document.querySelector('#page .rig .rg-night').textContent)) === true" `
-    'the seven rows, and the night check read from the old line (1 FOUND)'
+  # P4 (rig.js line 407 drawRows): all well = NO .rg-row (only a fault or a stuck app gets a row); the seven apps are one .rg-seven line of 7 .sv
+  Look 'rig' "!!document.querySelector('#page .rig .rg-night') && !document.querySelector('#page .rig .rg-night').hidden" 'RIG' `
+    "(document.querySelectorAll('#page .rig .rg-row').length === 0 && document.querySelectorAll('#page .rig .rg-seven .sv').length === 7 &&!!document.querySelector('#page .rig .rg-night') && !document.querySelector('#page .rig .rg-night').hidden && /FOUND/.test(document.querySelector('#page .rig .rg-night').textContent)) === true" `
+    'no fault rows (P4: all well draws none), the seven-apps line, and the night check read from the old line (1 FOUND)'
 
   Section '5. the race screen''s state'
   Push 'session' ($pj.session | ConvertTo-Json -Depth 30 -Compress)
