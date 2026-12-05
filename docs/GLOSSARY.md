@@ -3,7 +3,7 @@
 Rule (C1, 2026-12-03): **the word on the Stream Deck key wins.** The deck, the top screen, the add-on screens, the key messages
 (`src/keymsg.cs`) and the guide all use the canonical name below, and never the words in the last column. Code names (`mydrive`,
 `get-out`, `best-lap-car`, `quit-main`) may stay as they are; only words Peter reads must follow this table.
-`tests/names-test.ps1` checks that every key title in `deck/layout.json` is in this table and that the replaced words do not
+`tests/names-test.ps1` checks that every key title in the deck layout file is in this table and that the replaced words do not
 come back in what Peter reads.
 
 The ways out are five different jobs, so they are five different words: **GET OUT** (of the car), **QUIT TO MENU** (out of
@@ -49,14 +49,14 @@ door; leaving the session is always the three words QUIT TO MENU.
 | **EXIT** | Out of a screen or page, back to the keys; always bottom right (7,3); grey (D5: red is only for SHUT DOWN, GET OUT, QUIT TO MENU and YES) | CLOSE, Close, DONE (as a way out), GO BACK, EXIT MY DRIVE |
 | **BACK** | Inside a screen only: one step back to its list; says where (BACK · ALL RACES, BACK · TO CONTROLS) | Close (on a card) |
 | **THANKS** | Says thanks in the iRacing chat | |
-| **TALK** | Listens to what you say and does it: press, speak, press again (it stops by itself after 10 s). W15-B: the key shows LISTENING with the seconds left (red), THINKING, KEY NEEDED (amber); on a race in RACES, TALK is the talk-over version (TALK OVER IT, SHARE / TALK, TALK / SHARED) | COMMENT., SHARE COMMENTARY (on a key) |
+| **TALK** | Listens to what you say and does it: press, speak, press again (it stops by itself after 10 s). W15-B: the key shows STARTING, LISTENING with the seconds left (red), THINKING, CANCEL · 3 while a plan waits, TRY AGAIN (TRY AGAIN lasts 8 s, then the key says TALK), KEY NEEDED (amber); on a race in RACES, TALK is the talk-over version (TALK OVER IT, SHARE / TALK, TALK / SHARED) | COMMENT., SHARE COMMENTARY (on a key) |
 | **LOCK** | Locks the PC (asks first; grey since D6) | |
 | **QUIT TO MENU** | Leaves the iRacing session, back to iRacing's menu (on the QUIT page) | |
 | **SHUT DOWN** | Turns the PC off (asks first: a red YES and a CANCEL) | POWER OFF, SHUT DOWN PC |
 | **SLEEP** | Puts the PC to sleep (asks first; amber, one empty key away from SHUT DOWN) | SLEEP PC |
 
-D4 (2026-12-03): the words of the add-on's REVIEW and RACES screens and the offline words. They are keys of add-on screens (not
-`deck/layout.json` titles) and use the top screen's own button words.
+D4 (2026-12-03): the words of the add-on's REVIEW and RACES screens and the offline words. They are keys of add-on screens (not key titles of
+the deck layout) and use the top screen's own button words.
 
 | Canonical name | What it is | Replaces |
 |---|---|---|
@@ -84,12 +84,12 @@ D4 (2026-12-03): the words of the add-on's REVIEW and RACES screens and the offl
 | **THINKING** | TALK sent what it heard and waits for the plan | |
 | **NO MIC · PLUG ONE IN** | Windows lists no microphone at all: plug in the headset | |
 | **NO MIC · CHECK HEADSET** | A microphone is listed but would not open or gave no sound within 1.5 s (is the headset on?) | |
-| **VOICE · NO RECORDER** | The recorder part (ffmpeg) is missing from the PC: a rig fault, not the mic | |
+| **VOICE · NO RECORDER** | The recorder is missing from the PC: a rig fault, not the mic. Tell Claude | |
 | **KEY WRONG · PASTE AGAIN** | The voice service refused the key; copy it again and press PASTE KEY | |
 | **NO CREDIT · TOP UP** | The key's account has run out of credit | |
 | **NO ANSWER · TRY AGAIN** | The voice service did not answer within 12 s | |
 | **VOICE · BUSY · TRY AGAIN** | The voice service is busy for a moment; press TALK again shortly | |
-| **VOICE · MODEL · NO ACCESS** | The key works but its account cannot use the voice model | |
+| **VOICE · MODEL · NO ACCESS** | The key works but its account cannot use the voice model. Tell Claude | |
 | **TOO QUIET · SPEAK UP** | TALK heard almost nothing; speak closer to the microphone | |
 | **DRIVE · ...** | A plan from TALK: practice or AI race with car, track, layout; it starts in three seconds unless TALK is pressed (the key says CANCEL) | |
 | **GET OUT / RESTART / AGAIN** | Plans from TALK: leave the car, restart the race, run the last AI race again | |
@@ -100,4 +100,68 @@ D4 (2026-12-03): the words of the add-on's REVIEW and RACES screens and the offl
 | **NOT NOW · SESSION ON** | TALK will not start or restart a drive while a session is on | |
 | **NOT SHARED / NOT PLAYED / NOT STARTED / NOT DONE** | A TALK plan failed when it ran | |
 | **DIDN'T CATCH THAT** | TALK did not understand; the words after it are what it heard, in lower case (the one place lower case is allowed) | |
-| **CANCEL / TRY AGAIN / KEY NEEDED** | What the TALK key itself says: stop the waiting plan, press to try again, no key yet | |
+| **CANCEL / TRY AGAIN / KEY NEEDED** | What the TALK key itself says: stop the waiting plan, press to try again, no key yet. TRY AGAIN lasts 8 s, then the key says TALK | |
+
+W29-B (2026-12-05): every word the guide uses, and the words the top screen says after a key press (the key messages in
+`src/keymsg.cs`). Screen words are written in capitals as the screen shows them.
+
+| Canonical name | What it is | Replaces |
+|---|---|---|
+| **START** | The AI RACE screen's big gold key: one press to the race car. After a quit, HOME's gold button says AGAIN | |
+| **DAMAGE** | AI RACE screen: damage on or off for the drive (OFF ? when Paddock could not set it) | |
+| **PRACTICE** | AI RACE screen: START stops in the practice car. Also the RACES tab and the review's kind of session | |
+| **RANGE** | AI RACE screen: a fixed AI skill range (25-50, 50-75, 75-100), then back to Adaptive | |
+| **AI LEVEL** | AI RACE screen: LOW, MEDIUM, HIGH. The top screen says NEXT AI RACE · 65 TO 75 | |
+| **TARGET** | AC screen: the temperature the AC aims for | |
+| **FIX** | RIG page's gold button, only when something is wrong. FIX IT is HOME's | |
+| **SHARE** | Puts a race, its highlights or a lap on YouTube. The count shows when races are ticked (SHARE 3) | |
+| **HIGHLIGHTS** | The short highlights video of a race (HIGHLIGHTS 2:28) | |
+| **DELETE** | Sends a race to the trash. UNDO brings it back for a few seconds | |
+| **UNDO** | Brings back what was just deleted | |
+| **KEEP** | Keeps a practice or qualifying video for good | |
+| **TALK OVER IT** | Records Peter's voice over a race. The deck shows TALKING 03:12 and STOP | |
+| **TEST MIC** | RIG page: listens 2 seconds and says MIC OK · 34 %. It sends nothing anywhere | |
+| **NEXT MIC** | RIG page: picks the next microphone, then back to Windows' own. With none: NO MIC · PLUG ONE IN | |
+| **PASTE KEY** | RIG page's VOICE row: takes the voice key from the clipboard. KEY NEEDED opens RIG, where it is | |
+| **NIGHT CHECK** | RIG page: what the 03:00 check found (OK, 2 FIXED, 1 FOUND, SKIPPED) | |
+| **QUIET PC** | RIG page: ON while he races, Windows chores paused | |
+| **MEDIAN** | REVIEW and RACES: his middle lap of the race. It sits beside FIELD | AVG |
+| **FIELD** | REVIEW and RACES: the field's lap beside his MEDIAN | |
+| **BEST** | REVIEW: his best lap, with the rank (20 OF 20) and the gap to the quickest (+1.748) | |
+| **OPTIMAL** | REVIEW: his best bits joined into one lap. FASTEST is the quickest lap anyone set | |
+| **CLEAN HERE** | REVIEW card: how often it happened in his clean laps (4 OF 11 CLEAN HERE) | |
+| **INCIDENT** | REVIEW: INCIDENT · L2 · T3 is the lap and turn. RACES moments: INCIDENT +1x | |
+| **NO RESULT** | RACES card: a session with no start, finish or lap time | |
+| **LEAD · L10** | RACES moment: the lap he first led. REVIEW says LED FROM L10, or LEADER when he led every lap | |
+| **DNF** | RACES: a race he left after the first lap. DNF · LAP 1 | |
+| **DISK FULL** | RACES: the disk is nearly full. A gold FREE key deletes the oldest races already on YouTube | |
+| **AHEAD / BEHIND** | Race screen: the gap to the car ahead (the big number when there is no delta) and to the car behind | |
+| **YELLOW / DEBRIS / BLUE / RED / BLACK / WHITE / GRID** | Race screen: the flag chip. It stays as long as iRacing shows the flag | |
+| **NOT DURING A SESSION** | HOME does nothing in a session, so it cannot cover the sim | |
+| **OPENING IRACING** | HOME is starting the apps. IRACING ON follows; IRACING DID NOT OPEN if it never came | |
+| **IRACING ON** | HOME: the iRacing app is on the middle screen | |
+| **IRACING DID NOT OPEN** | HOME: the app window never appeared | |
+| **OUT OF THE CAR** | GET OUT worked | |
+| **STILL IN THE CAR** | GET OUT held Esc but iRacing kept him in (amber) | |
+| **STILL WORKING** | He pressed a key again while it was still running (amber). Wait; the press did nothing | |
+| **DONE / NOT RIGHT NOW / DID NOT WORK** | The fallback words after a key: it worked, it cannot run now, it tried and failed | |
+| **RESTARTED · IN THE CAR / RESTARTED · PRESS DRIVE** | RESTART finished; the second (amber) means DRIVE gets him in | |
+| **PAUSED · PAUSE TO CARRY ON / RUNNING AGAIN** | PAUSE froze the race / carried on | |
+| **BACK AT THE SPOT · TRY 3 · 9.82 · +0.21** | BACK TO SPOT: the try number, its time and the gap to his best try | |
+| **TEST DRIVE ONLY** | SAVE SPOT and BACK TO SPOT only work in a Test Drive | |
+| **IRACING NEEDS UPDATE · 1.2 GB** | A big iRacing update must come first; Paddock never downloads a big one | |
+| **AI RACE LOADED · PRESS DRIVE** | The race loaded but he is not in the car | |
+| **SKIPPING** | START's step while it skips practice and qualifying (SKIPPING 1/2, 2/2) | |
+| **PADDOCK NOT RUNNING · PRESS HOME** | The bottom line when the top screen cannot reach Paddock | |
+| **RESET CAR · WAIT** | The bottom line while the car stops | |
+| **CANCEL · 3** | TALK key while a plan waits: counts 3, 2, 1. A press stops the plan | |
+| **TRY · PRACTICE AT ...** | TALK's hint under LISTENING: one thing to say, from his own drives. Never spoken | |
+| **SAY · GET OUT · VOLUME UP ...** | The same hint on the RIG page's VOICE row | |
+| **WHICH · SPA · SPA 2023?** | TALK: two names fit. Say a longer name. Nothing starts | |
+| **LEVEL NOT SET** | TALK: the AI level could not be set. The drive still goes | |
+| **NOT WHILE DRIVING** | TALK RESTART with the car moving. Also the RIG page FIX in a session | |
+| **NOT IN A SESSION** | TALK pause and the pit words need a session | |
+| **BUSY · TRY AGAIN** | TEST MIC: TALK is listening, so the test waits. The TALK key's own word is VOICE · BUSY · TRY AGAIN | |
+
+TALK sounds: a high beep means TALK is listening and a lower beep means it stopped. In the car the PC does not speak: a high
+beep then a higher one means understood, one low beep means failed. Out of the car the PC speaks.

@@ -162,5 +162,41 @@ if ((Names-File 'the `x.cs` file' 'x.cs') -and -not (Names-File 'the `xx.cs` fil
 # the lint must bite
 if (-not (Known 'NO SUCH KEY XYZ') -and (Known 'RESET CAR')) { Ok 'the lint knows RESET CAR and refuses a made-up key' } else { Bad 'the lint does not tell a real key from a made-up one' }
 
+# W29-B: the guide reads in one breath. No sentence over 20 words (outside code spans, headings and table rules; a full stop, ! ? or ;
+# ends a sentence, and so does a table cell or a list line), and none of the words only a programmer knows. The glossary gets the jargon check too.
+$sentenceCap = 20
+$jargon = 'CSV', 'Pi Toolbox', '\.cmd\b', 'tab stops?', 'OAuth', 'SDK', 'API', 'JSON', 'telemetry', 'ffmpeg', 'SAPI', 'regex'
+function Long-Sentences([string]$text, [int]$cap) {
+  $bad = @()
+  $n = 0; $inFence = $false
+  foreach ($line in ($text -split "`n")) {
+    $n++
+    if ($line -match '^\s*```') { $inFence = -not $inFence; continue }
+    if ($inFence -or $line -match '^\s*#' -or $line -match '^\s*\|[\s:|-]+\|?\s*$') { continue }
+    $l = [regex]::Replace($line, '`[^`]*`', ' ')
+    $l = $l -replace '\*\*', ''
+    foreach ($cell in ($l -split '(?<!\\)\|')) {
+      foreach ($s in ($cell -split '(?<=[.!?;])\s+')) {
+        $w = @($s -split '\s+' | Where-Object { $_ -match '[A-Za-z0-9]' }).Count
+        if ($w -gt $cap) { $bad += "line $n ($w words)" }
+      }
+    }
+  }
+  return $bad
+}
+function Jargon-Hits([string]$text) {
+  $plain = [regex]::Replace($text, '(?s)```.*?```', ' ')
+  return @($jargon | Where-Object { [regex]::IsMatch($plain, '(?i)(?<![A-Za-z])' + $_ + '(?![A-Za-z])') })
+}
+$sFix = @(Long-Sentences ("Short one here. " + ((1..21 | ForEach-Object { 'word' }) -join ' ') + ".`n- " + ((1..20 | ForEach-Object { 'word' }) -join ' ') + ".") $sentenceCap)
+if ($sFix.Count -eq 1 -and $sFix[0] -like 'line 1 *') { Ok 'the sentence cap fails a 21-word sentence and passes a 20-word one' } else { Bad "the sentence cap does not tell 21 words from 20 ($($sFix -join '; '))" }
+if ((Jargon-Hits 'Export the CSV to the folder') -contains 'CSV' -and (Jargon-Hits 'a file Claude keeps').Count -eq 0) { Ok 'the jargon check finds CSV and passes plain words' } else { Bad 'the jargon check does not tell jargon from plain words' }
+$sReal = @(Long-Sentences $guide $sentenceCap)
+if ($sReal.Count -eq 0) { Ok "no sentence in USER-GUIDE.md is over $sentenceCap words" } else { Bad "USER-GUIDE.md has $($sReal.Count) sentences over $sentenceCap words: $(($sReal | Select-Object -First 12) -join ', ')" }
+$jg = @(Jargon-Hits $guide); $jl = @(Jargon-Hits $glossary)
+if ($jg.Count -eq 0) { Ok 'USER-GUIDE.md has none of the jargon words' } else { Bad "USER-GUIDE.md still says: $($jg -join ', ')" }
+if ($jl.Count -eq 0) { Ok 'GLOSSARY.md has none of the jargon words' } else { Bad "GLOSSARY.md still says: $($jl -join ', ')" }
+if (-not $guide.Contains([string][char]0x2014)) { Ok 'USER-GUIDE.md has no em dash' } else { Bad 'USER-GUIDE.md has an em dash (use a colon, a comma or the middle dot)' }
+
 "guide-lint: $pass ok, $fail FAIL"
 if ($fail -gt 0) { exit 1 }
