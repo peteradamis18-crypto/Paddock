@@ -116,6 +116,18 @@ namespace IRDash
             }
         }
 
+        // W45-B: for the field log: " · AI adaptive level low (25-50)" from level.json, "" when there is no file (read only, never writes)
+        internal static string Describe()
+        {
+            try
+            {
+                if (!File.Exists(Path_())) return "";
+                St s = Load();
+                return " \u00B7 AI " + s.Mode + " level " + s.Level + " (" + s.Min + "-" + s.Max + ")";
+            }
+            catch { return ""; }
+        }
+
         static string Summary(St s)
         {
             return s.Mode == "range" ? s.Min + " TO " + s.Max : "ADAPTIVE \u00B7 " + s.Level.ToUpperInvariant();

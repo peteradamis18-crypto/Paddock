@@ -765,7 +765,7 @@ namespace IRDash
             if (!wanted) { text = "switched off (gallery=0)"; return "off"; }
             if (Showcase.IntroActive) { text = "the start-up intro is playing"; return "intro"; }
             if (Sdk.Latest.Connected) { text = "a session is running"; return "session"; }
-            if (SimRunning()) { text = "the sim is running"; return "sim"; }
+            if (SimRunning()) { text = (DateTime.Now - Sdk.LastSimGone).TotalSeconds < 3 ? "the sim is closing" : "the sim is running"; return "sim"; }
             if (!steady) { text = whyText; return why; }        // a layout change not yet 3 s old: carry on as before
             Rectangle l, r; string reason;
             if (!FindSides(out l, out r, out reason)) { text = "the screens are not as expected: " + reason; return "screens"; }

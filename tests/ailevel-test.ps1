@@ -23,6 +23,10 @@ else {
 }
 Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
 
+Section '1b. W45-B: the field log line names the AI level'
+$fieldSrc = ReadText 'dash\src\field.cs'
+Check 'field.cs adds AiLevel.Describe() to "field: logging session" only when a real driver is CarIsAI' ($fieldSrc -match 'Val\(parts\[i\], "CarIsAI"\) == "1"' -and $fieldSrc -match 'if \(d\.Ai\) anyAi = true' -and $fieldSrc -match 'field: logging session[^\r\n]*\(anyAi \? AiLevel\.Describe\(\) : ""\)')
+
 Section '2. wiring'
 $dash = ReadText 'dash\src\irdash.cs'; $db = ReadText 'dash\build.ps1'; $plug = ReadText 'deck-intro\plugin.html'; $inst = ReadText 'deck-intro\install.ps1'; $bd = ReadText 'build-deck.ps1'
 Check 'irdash serves GET /ailevel' ($dash -match 'path == "/ailevel".{0,200}AiLevel\.Json\(\)')

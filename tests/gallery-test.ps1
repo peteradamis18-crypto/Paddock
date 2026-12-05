@@ -232,6 +232,8 @@ Check 'the window part checks "its windows are gone" without the one-second wait
 $jobsSrc = [IO.File]::ReadAllText((Join-Path $root 'dash\src\jobs.cs'))
 Check 'the guard loop and the Doctor''s tick add to their buckets' ($irSrc -match 'CostLedger\.Add\(CostLedger\.GuardLoop, Stopwatch\.GetTimestamp\(\) - t0\)' -and $irSrc -match 'CostLedger\.Add\(CostLedger\.DoctorTick, Stopwatch\.GetTimestamp\(\) - d0\)')
 Check 'the jobs runner counts its time in jobs.cs and the cost line takes it' ($jobsSrc -match 'Interlocked\.Add\(ref RunTicks, sw\.ElapsedTicks\)' -and $jobsSrc -notmatch 'CostLedger' -and $galSrc -match 'CostLedger\.Add\(CostLedger\.JobsRun, Interlocked\.Exchange\(ref Jobs\.RunTicks, 0\)\)')
+# W45-B: one second after "iRacing disconnected" the sim process is still exiting: say "closing", not "running" (2026-12-05 14:53:15)
+Check 'W45-B: "not showing - the sim is closing" within 3 s of "iRacing disconnected" (Sdk.LastSimGone), else "the sim is running"' ($galSrc -match '\(DateTime\.Now - Sdk\.LastSimGone\)\.TotalSeconds < 3 \? "the sim is closing" : "the sim is running"' -and $sdkSrc -match 'LastSimGone = DateTime\.Now; Log\.W\("iRacing disconnected"\)')
 if ($SettleOnly) { "settle part done: $pass ok, $fail FAIL, $pend pending"; if ($fail) { exit 1 } else { exit 0 } }
 
 # ---------------------------------------------------------------------------------------------------------------

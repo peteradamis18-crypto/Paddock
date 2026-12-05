@@ -85,6 +85,29 @@ namespace IRDash
             RecSess sandbox = Sess("SANDBOX", now - 300000, 20);
             Ok("1. the recorder sandbox (tests\\recorder-test.ps1: 12-25 s test sessions with no lap) keeps its sessions", !Drop(sandbox), "");
             testOn.SetValue(null, false);
+            // W45-A: zero counted laps and the car never left pit road is a blip whatever its length (2026-12-05 14:51: 96 s in the pits)
+            Ok("1. W45-A rule: 95 s / 0 laps / never left the pits -> a blip; left the pits -> kept; 60 s -> a blip either way", Recorder.IsBlip(95, 0, false, false, false) && !Recorder.IsBlip(95, 0, false, false, true) && Recorder.IsBlip(60, 0, false, false, true) && Recorder.IsBlip(60, 0, false, false, false), "");
+            Ok("1. W45-A rule: a lap, a SAVE/KEEP, or a recovered session with unknown pits is never a blip", !Recorder.IsBlip(95, 1, false, false, false) && !Recorder.IsBlip(95, 0, false, true, false) && !Recorder.IsBlip(95, 0, true, false, false), "");
+            RecSess pits = Sess("PITS", now - 125000, 95); pits.LeftPits = false; pits.Laps.Add(Lap(0)); pits.Segs.Add(Seg("rec-5-1.ts", now - 125000, now - 115000));
+            Ok("1. W45-A: a 95 s session that never left the pits is dropped, its segments deleted", Drop(pits) && !File.Exists(Path.Combine(rec, "rec-5-1.ts")) && !Finishing().Contains(pits) && !Directory.Exists(Path.Combine(Vault.Root, "sessions")), "");
+            Ok("1. W45-A: one log line gives the reason 'never left the pits'", LogText().Contains("recorder: session PITS dropped before the join - a blip (95 s, no lap, never left the pits); 1 segment deleted, no video written"), LogText());
+            RecSess outl = Sess("OUTLAP", now - 125000, 95); outl.LeftPits = true; outl.Segs.Add(Seg("rec-5-2.ts", now - 125000, now - 115000));
+            Ok("1. W45-A: 95 s with no lap after the car left the pits (an out-lap crash) is kept", !Drop(outl) && File.Exists(Path.Combine(rec, "rec-5-2.ts")), "");
+            RecSess recNever = Sess("RECNEVER", now - 125000, 95); recNever.Recovered = true; recNever.LeftPits = false; recNever.Segs.Add(Seg("rec-5-3.ts", now - 125000, now - 115000));
+            Ok("1. W45-A: a recovered session whose facts say it never left the pits is dropped the same way", Drop(recNever) && !File.Exists(Path.Combine(rec, "rec-5-3.ts")), "");
+            System.Web.Script.Serialization.JavaScriptSerializer js = new System.Web.Script.Serialization.JavaScriptSerializer();
+            MethodInfo ofd = typeof(Recorder).GetMethod("OpenFromDict", Any);
+            RecSess oldFacts = (RecSess)ofd.Invoke(null, new object[] { (Dictionary<string, object>)js.DeserializeObject("{\"id\":\"X\",\"startMs\":1,\"laps\":[],\"incidents\":[]}") });
+            RecSess newFacts = (RecSess)ofd.Invoke(null, new object[] { (Dictionary<string, object>)js.DeserializeObject("{\"id\":\"X\",\"startMs\":1,\"leftPits\":false,\"laps\":[],\"incidents\":[]}") });
+            Ok("1. W45-A: a facts file without leftPits counts as left-pits (never drop on a guess); leftPits:false is read", oldFacts.LeftPits && !newFacts.LeftPits, "");
+            RecSess jsess = new RecSess(); jsess.Id = "J"; jsess.LeftPits = false;
+            string oj = (string)typeof(Recorder).GetMethod("OpenJson", Any).Invoke(null, new object[] { jsess });
+            Ok("1. W45-A: the begun sidecar writes leftPits", oj.Contains("\"leftPits\":false"), oj);
+            // W45-B: the "started" line ends with the local clock; the recovery's log reader still takes it (and the old wording)
+            double idMs = (double)typeof(Recorder).GetMethod("IdStartMs", Any).Invoke(null, new object[] { "20261205-195135-road-america" });
+            RecSess fl1 = Recorder.FactsFromLog("2026-12-05 14:51:35  recorder: session 20261205-195135-road-america started (Toyota GR86, Road America, Practice) at 14:51:35\n", idMs, idMs + 60000);
+            RecSess fl2 = Recorder.FactsFromLog("2026-12-05 14:51:35  recorder: session 20261205-195135-road-america started (Toyota GR86, Road America, Practice)\n", idMs, idMs + 60000);
+            Ok("1. W45-B: a recovery reads the 'started ... at HH:mm:ss' line and the older one alike", fl1 != null && fl1.Car == "Toyota GR86" && fl1.Track == "Road America" && fl1.Type == "Practice" && fl2 != null && fl2.Type == "Practice", "");
             Finishing().Clear(); Segs().Clear();
 
             // ---------------- 2. the vault prune ----------------
