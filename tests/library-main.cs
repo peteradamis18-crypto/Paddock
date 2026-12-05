@@ -131,6 +131,7 @@ namespace IRDash
                 if (want(17)) KeepsResult();
                 if (want(18)) RecorderEdges();
                 if (want(19)) ShareWords();
+                if (want(20)) StartScan();
             }
             catch (Exception ex) { Ok("the harness ran without an exception", false, ex.ToString()); }
             Console.WriteLine("DONE");
@@ -1476,6 +1477,103 @@ namespace IRDash
                 Library.ShareState = null; Library.YouTubeJson = null; Library.Enqueued = null; Library.CutTool = null; Cuts.Ffmpeg = null; Cuts.Ffprobe = null; sessionOn = false;
                 DiskFrom(500, 1000, true);
             }
+        }
+
+        // W37-A: the start scan. A library of eight races with field logs (the lead lap) and a nameless recovered session with its .ibt:
+        // the eager first list (every file read inside the first /api/library) against the sliced scan (the feed answers with what it
+        // knows, the scan waits for the first page and for the session to end, then reads one session at a time).
+        static void ScanFixtures(string tel, string fdir, double wall)
+        {
+            Clean();
+            foreach (string d in new string[] { tel, fdir }) { try { if (Directory.Exists(d)) Directory.Delete(d, true); } catch { } Directory.CreateDirectory(d); }
+            for (int i = 0; i < 8; i++)
+            {
+                double st = wall - (3 + i * 0.75) * 3600000.0;
+                Fix(Sess, "scan-r" + i, "Race", st, 600, 1000, false, RaceLaps(), "", st);
+                LeadLog(fdir, st, new double[] { 100, 200, 300 }, new double[] { 90, 190, 310 }, 2000);
+            }
+            DateTime ibtLocal = Epoch0.AddMilliseconds(wall - 1.5 * 3600000.0).ToLocalTime(); ibtLocal = new DateTime(ibtLocal.Year, ibtLocal.Month, ibtLocal.Day, ibtLocal.Hour, ibtLocal.Minute, ibtLocal.Second, DateTimeKind.Local);
+            double ibtMs = (ibtLocal.ToUniversalTime() - Epoch0).TotalMilliseconds;
+            string yaml = "---\nWeekendInfo:\n TrackName: roadamerica 2026 west\n TrackDisplayName: Road America\n TrackConfigName: Short West\n" +
+                          "SessionInfo:\n Sessions:\n - SessionNum: 0\n   SessionType: Practice\n - SessionNum: 1\n   SessionType: Lone Qualify\n - SessionNum: 2\n   SessionType: Race\n" +
+                          "DriverInfo:\n DriverCarIdx: 3\n Drivers:\n - CarIdx: 0\n   CarScreenName: Safety Car\n - CarIdx: 3\n   CarScreenName: Toyota GR86\n\n...\n";
+            WriteIbt(Path.Combine(tel, "toyotagr86_roadamerica 2026 west " + ibtLocal.ToString("yyyy-MM-dd HH-mm-ss", Inv) + ".ibt"), yaml, 2);
+            Fix(Sess, "recovered-scan", "", ibtMs + 2000, 256, 1000, false, "", "", ibtMs + 300000);
+            Patch(Sess, "recovered-scan", "\"track\":\"Road Atlanta\",\"config\":\"Full Course\",\"car\":\"Toyota GR86\"", "\"track\":\"\",\"config\":\"\",\"car\":\"\"");
+            Patch(Sess, "recovered-scan", "\"recovered\":false", "\"recovered\":true");
+            Reload();
+            SessionIndex.ForgetIbtNames(); lock (SessionIndex.leadLaps) SessionIndex.leadLaps.Clear(); SessionIndex.Forget();
+        }
+        // a LEAD marker on lap 3 (the fixture's races) anywhere in the feed
+        static bool HasLead(string j)
+        {
+            object[] races = Parse(j)["races"] as object[];
+            if (races == null) return false;
+            foreach (object o in races)
+            {
+                object[] mk = ((Dictionary<string, object>)o)["markers"] as object[];
+                if (mk == null) continue;
+                foreach (object m in mk) { string l = (string)((Dictionary<string, object>)m)["label"]; if (l.StartsWith("LEAD ") && l.EndsWith(" L3")) return true; }
+            }
+            return false;
+        }
+        static void StartScan()
+        {
+            Console.WriteLine("-- 20. the start scan: sliced, after the first page, never in a session; the same feed as the eager list (W37-A)");
+            double wall = Math.Floor(Recorder.WallMs() / 1000.0) * 1000.0;
+            string tel = Path.Combine(Root, "telemetry-w37a"), fdir = Path.Combine(Root, "field-w37a");
+            FieldInfo served = typeof(Library).GetField("pageServed", Any);
+            int waitWas = Library.ScanWaitMs, pauseWas = Library.ScanPauseMs;
+            SessionIndex.IbtDir = tel; Pack.FieldDirOverride = fdir;
+            try
+            {
+                // the eager list: every file read inside the first answer (as before W37-A)
+                ScanFixtures(tel, fdir, wall);
+                SessionIndex.ScanPending(false);
+                System.Diagnostics.Stopwatch sw = System.Diagnostics.Stopwatch.StartNew();
+                string eager = Library.Json();
+                double eagerMs = sw.Elapsed.TotalMilliseconds;
+                Ok("20. the eager list names the recovered session and finds the lead laps (the fixture is real work)", eager.Contains("\"id\":\"recovered-scan\",\"track\":\"Road America\"") && HasLead(eager), eager.Length > 300 ? eager.Substring(0, 300) : eager);
+
+                // the sliced scan, from the same fresh files
+                ScanFixtures(tel, fdir, wall);
+                served.SetValue(null, false); Library.ScanWaitMs = 60000; Library.ScanPauseMs = 50; sessionOn = false;
+                Ok("20. the scan starts (one thread)", Library.StartScan());
+                Ok("20. a second start while it runs is refused", !Library.StartScan());
+                sw = System.Diagnostics.Stopwatch.StartNew();
+                string first = Library.Json();
+                double firstMs = sw.Elapsed.TotalMilliseconds;
+                Ok("20. the first feed answers before the scan: the recovered session nameless for now, no lead lap yet", !SessionIndex.ScanDone && first.Contains("\"id\":\"recovered-scan\",\"track\":\"\"") && !HasLead(first), first.Length > 300 ? first.Substring(0, 300) : first);
+                Thread.Sleep(700);
+                Ok("20. no page served yet (and under 20 s): nothing scanned", SessionIndex.ScanCount == 0 && !SessionIndex.ScanDone, SessionIndex.ScanCount.ToString(Inv));
+                sessionOn = true; Library.PageServed();
+                Thread.Sleep(1500);
+                Ok("20. a page was served, but a session is on: still nothing scanned", SessionIndex.ScanCount == 0 && !SessionIndex.ScanDone && SessionIndex.IbtLogLines == 0, SessionIndex.ScanCount.ToString(Inv));
+                string during = Library.Json();
+                Ok("20. the feed during the session answers with what it knows (no file read: still nameless)", during.Contains("\"id\":\"recovered-scan\",\"track\":\"\""));
+                sessionOn = false;
+                sw = System.Diagnostics.Stopwatch.StartNew();
+                bool done = Wait(delegate { return SessionIndex.ScanDone; }, 20000);
+                double scanWall = sw.Elapsed.TotalMilliseconds;
+                Ok("20. the session ended: the scan runs to the end", done, SessionIndex.ScanCount.ToString(Inv));
+                Ok("20. the log line: " + Library.ScanLine, Regex.IsMatch(Library.ScanLine, "^library: start scan 9 sessions in [0-9]+\\.[0-9][0-9] s \\(sliced\\)$"), Library.ScanLine);
+                string after = Library.Json();
+                Ok("20. the sliced scan ends with the same feed as the eager list", after == eager, Diff(eager, after));
+                Ok("20. the name was said once and kept in the sidecar", SessionIndex.IbtLogLines == 1 && File.ReadAllText(Path.Combine(Sess, "recovered-scan.json")).Contains("\"track\":\"Road America\""), SessionIndex.IbtLogLines.ToString(Inv));
+                Console.WriteLine("-- 20. timings: eager first /api/library " + eagerMs.ToString("0.0", Inv) + " ms; sliced first /api/library " + firstMs.ToString("0.0", Inv) + " ms; the scan " + scanWall.ToString("0", Inv) + " ms of wall after the session (" + Library.ScanLine + ")");
+                Ok("20. the first answer of the sliced start is quicker than the eager one (" + firstMs.ToString("0.0", Inv) + " ms against " + eagerMs.ToString("0.0", Inv) + " ms)", firstMs < eagerMs, "");
+            }
+            finally
+            {
+                SessionIndex.ScanPending(false); served.SetValue(null, false); Library.ScanWaitMs = waitWas; Library.ScanPauseMs = pauseWas; sessionOn = false;
+                SessionIndex.IbtDir = null; Pack.FieldDirOverride = null; SessionIndex.ForgetIbtNames(); lock (SessionIndex.leadLaps) SessionIndex.leadLaps.Clear();
+            }
+        }
+        static string Diff(string a, string b)
+        {
+            int i = 0; while (i < a.Length && i < b.Length && a[i] == b[i]) i++;
+            int from = Math.Max(0, i - 60);
+            return "first difference at " + i + ": eager ..." + a.Substring(from, Math.Min(160, a.Length - from)) + " | sliced ..." + b.Substring(from, Math.Min(160, b.Length - from));
         }
     }
 }

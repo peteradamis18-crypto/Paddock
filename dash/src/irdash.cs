@@ -367,8 +367,19 @@ namespace IRDash
             return false;
         }
 
+        // W37-A: a connection that sends nothing (a browser's spare connection opened ahead of need) used to sit in ReadHead until the
+        // 5-s read timeout: 10 s of wall in the first minute's cost line under the route "?". It is let go after 2 s now (a browser
+        // opens a new one when it needs it, as it did after the 5 s) and the ledger names it "(no request)", outside the http bucket.
+        const int FirstByteMs = 2000;
+        static bool FirstByte(TcpClient c)
+        {
+            if (c.Client.Available > 0) return true;
+            return c.Client.Poll(FirstByteMs * 1000, SelectMode.SelectRead) && c.Client.Available > 0;
+        }
+
         void HandleOne(TcpClient c, NetworkStream s)
         {
+                if (!FirstByte(c)) return;      // nothing came (costPath stays null: "(no request)")
                 {
                     string head = ReadHead(s);
                     if (head == null) return;
@@ -615,7 +626,7 @@ namespace IRDash
                     // W1-1: the RACES library (library.cs), read-only, with the Vault on or off
                     if (method == "GET" && path == "/api/addon") { Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(AddOn.Status()), "Access-Control-Allow-Origin: *\r\n"); return; }      // W1-8
                     if ((path == "/api/library/video" || path.StartsWith("/api/talk/", StringComparison.Ordinal)) && Commentary.Route(s, method, path, ParseQuery(query), hdr)) return;   // W1-6 TALK OVER IT: the player's video, its events and the voice
-                    if (method == "GET" && path == "/api/library") { Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(Library.Json()), "Access-Control-Allow-Origin: *\r\n"); return; }
+                    if (method == "GET" && path == "/api/library") { Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(Library.Json()), "Access-Control-Allow-Origin: *\r\n"); Library.PageServed(); return; }
                     if (method == "GET" && path == "/api/library/thumb")
                     {
                         var tq = ParseQuery(query); string tid, tw; tq.TryGetValue("id", out tid); tq.TryGetValue("w", out tw);
@@ -823,7 +834,7 @@ namespace IRDash
                     string ver = StateBuilder.Version;
                     // W0-5: a page names its scripts and styles with ?v=<version> (added here), so those can be kept by the browser for good:
                     // any change to a file changes the version, the page reloads and asks for the new names. Without ?v= nothing is kept.
-                    if (ct.StartsWith("text/html", StringComparison.Ordinal)) fb = Encoding.UTF8.GetBytes(Versioned(Encoding.UTF8.GetString(fb), ver));
+                    if (ct.StartsWith("text/html", StringComparison.Ordinal)) { fb = Encoding.UTF8.GetBytes(Versioned(Encoding.UTF8.GetString(fb), ver)); Library.PageServed(); }     // W37-A: the start scan waits for the first page
                     bool forever = Regex.IsMatch(query, "(^|&)v=[0-9]+(&|$)");
                     Send(s, 200, ct, fb, forever ? "Cache-Control: public, max-age=31536000, immutable\r\n" : "");
                 }

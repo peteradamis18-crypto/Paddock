@@ -294,10 +294,14 @@ namespace IRDash
         public static void Add(int bucket, long stopwatchTicks) { Interlocked.Add(ref sums[bucket], stopwatchTicks); }
 
         // one HTTP request: the HTTP bucket and its route (at most 64 routes a minute are told apart; the rest are "other")
+        // W37-A: a connection that sent no request (path null) is "(no request)", and its wait is not http work: kept out of the bucket
+        // (10 s of wall under "?" in the first minute at 23:34 on 12-04 read as if the server had been busy)
+        public const string NoRequest = "(no request)";
         public static void AddHttp(string path, long stopwatchTicks)
         {
-            Interlocked.Add(ref sums[Http], stopwatchTicks);
-            string key = string.IsNullOrEmpty(path) ? "?" : path;
+            bool none = string.IsNullOrEmpty(path);
+            if (!none) Interlocked.Add(ref sums[Http], stopwatchTicks);
+            string key = none ? NoRequest : path;
             lock (routeGate)
             {
                 long n;
@@ -328,11 +332,16 @@ namespace IRDash
 
         // "irdash cost: 2.61 % of one core (1566 ms cpu in 60.0 s), ui thread 410 ms cpu; gallery tick 125 ms, guard loop 300 ms, doctor 12 ms,
         // jobs 0 ms, state 80 ms, pictures 0 ms, rig probe 2 ms, scans 60 ms, http 30 ms, sdk 5 ms, recorder 3 ms; top routes /state 9 ms, ..."
-        public static string Line(double cpuMs, double wallSecs, double uiCpuMs, double[] bucketMs, string topRoutes)
+        public static string Line(double cpuMs, double wallSecs, double uiCpuMs, double[] bucketMs, string topRoutes) { return Line(cpuMs, wallSecs, uiCpuMs, bucketMs, topRoutes, false); }
+        // W37-A: start = the minute began within StartWindowS of irdash's start (start-up work in it): "irdash cost (start): ...", never
+        // to be read as a quiet minute
+        public const double StartWindowS = 60;
+        public static bool IsStart(double upSecsAtBegin) { return upSecsAtBegin >= 0 && upSecsAtBegin < StartWindowS; }
+        public static string Line(double cpuMs, double wallSecs, double uiCpuMs, double[] bucketMs, string topRoutes, bool start)
         {
             CultureInfo inv = CultureInfo.InvariantCulture;
             double pct = wallSecs > 0 ? cpuMs / (wallSecs * 10.0) : 0;          // ms over s*1000, times 100
-            StringBuilder sb = new StringBuilder("irdash cost: " + pct.ToString("0.00", inv) + " % of one core (" + cpuMs.ToString("0", inv) + " ms cpu in " + wallSecs.ToString("0.0", inv) + " s), ui thread " + uiCpuMs.ToString("0", inv) + " ms cpu;");
+            StringBuilder sb = new StringBuilder((start ? "irdash cost (start): " : "irdash cost: ") + pct.ToString("0.00", inv) + " % of one core (" + cpuMs.ToString("0", inv) + " ms cpu in " + wallSecs.ToString("0.0", inv) + " s), ui thread " + uiCpuMs.ToString("0", inv) + " ms cpu;");
             for (int i = 0; i < Names.Length; i++) sb.Append((i == 0 ? " " : ", ") + Names[i] + " " + (bucketMs != null && i < bucketMs.Length ? bucketMs[i] : 0).ToString("0", inv) + " ms");
             sb.Append("; top routes ").Append(string.IsNullOrEmpty(topRoutes) ? "none" : topRoutes);
             return sb.ToString();
@@ -668,7 +677,9 @@ namespace IRDash
             CostGather();
             double[] buckets = CostLedger.Take(Stopwatch.Frequency);
             string top = CostLedger.TakeRoutes(Stopwatch.Frequency);
-            Log.W(CostLedger.Line((cpu - cpuAt).TotalMilliseconds, (now - costAt) / (double)Stopwatch.Frequency, ui >= 0 && uiCpuAt >= 0 ? (ui - uiCpuAt) / 10000.0 : 0, buckets, top));
+            double wall = (now - costAt) / (double)Stopwatch.Frequency, up = -1;
+            try { using (Process self = Process.GetCurrentProcess()) up = (DateTime.Now - self.StartTime).TotalSeconds - wall; } catch { }   // W37-A: when the minute began, in irdash's life
+            Log.W(CostLedger.Line((cpu - cpuAt).TotalMilliseconds, wall, ui >= 0 && uiCpuAt >= 0 ? (ui - uiCpuAt) / 10000.0 : 0, buckets, top, CostLedger.IsStart(up)));
             cpuAt = cpu; costAt = now; uiCpuAt = ui;
         }
 

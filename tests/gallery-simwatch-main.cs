@@ -110,5 +110,12 @@ static class P
         CostLedger.AddHttp("/r69", 100);
         Console.WriteLine("routesCap=" + CostLedger.TakeRoutes(1000));
         CostLedger.Take(1000);
+        // W37-A: a connection that sent nothing is "(no request)" and its 2 s wait stays out of the http bucket; the start mark
+        CostLedger.AddHttp(null, 2000); CostLedger.AddHttp("", 2000); CostLedger.AddHttp("/api/library", 40);
+        double[] nb = CostLedger.Take(1000);
+        Console.WriteLine("noReqRoutes=" + CostLedger.TakeRoutes(1000));
+        Console.WriteLine("noReqHttp=" + nb[CostLedger.Http].ToString("0", CultureInfo.InvariantCulture));
+        Console.WriteLine("costLineStart=" + CostLedger.Line(5600, 60.0, 410, CostLedger.Take(1000), "none", true));
+        Console.WriteLine("startMarks=" + CostLedger.IsStart(8) + "," + CostLedger.IsStart(59.9) + "," + CostLedger.IsStart(61) + "," + CostLedger.IsStart(-1));
     }
 }
