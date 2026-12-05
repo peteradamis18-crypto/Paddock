@@ -51,6 +51,7 @@ static class T {
     C("a key still running (mutex taken) never runs twice", !DeckGuard.KeyRuns("get-out", A("getout"), 0, 638000000000000000L, false));
     C("fast keys do not wait for the mutex", DeckGuard.KeyRuns("vol-up", A("appvol game +5"), 0, 638000000000000000L, false) && !DeckGuard.UsesMutex("vol-up") && DeckGuard.UsesMutex("ghost"));
     C("a stamp from the future (clock went back) does not block", DeckGuard.KeyRuns("get-out", A("getout"), 638000000000000000L + Ms(5000), 638000000000000000L, true));
+    C("W24-B: a press that finds the key still running says STILL WORKING only when its start is older than 1.2 s (0.3 s and 1.0 s stay silent)", DeckGuard.StillWorkingMs == 1200 && !DeckGuard.SaysStillWorking(0, 638000000000000000L) && !DeckGuard.SaysStillWorking(638000000000000000L, 638000000000000000L + Ms(300)) && !DeckGuard.SaysStillWorking(638000000000000000L, 638000000000000000L + Ms(1000)) && DeckGuard.SaysStillWorking(638000000000000000L, 638000000000000000L + Ms(1300)) && !DeckGuard.SaysStillWorking(638000000000000000L + Ms(5000), 638000000000000000L));
     C("the limits are 0.7 s, 1.5 s and 0.12 s", DeckGuard.RepeatMs == 700 && DeckGuard.ToggleMs == 1500 && DeckGuard.BounceMs == 120);
 
     DeckGuard.DoMemory m = new DeckGuard.DoMemory(); long t0 = 638000000000000000L;
@@ -109,6 +110,7 @@ Section '4. wiring'
 $ir = [IO.File]::ReadAllText((Join-Path $root 'src\irdeck.cs'))
 $dash = [IO.File]::ReadAllText((Join-Path $root 'dash\src\irdash.cs'))
 Check 'irdeck: no verb is exempt any more (the old `verb != "media" && verb != "key"` is gone) and the guard is DeckGuard' ($ir -notmatch 'verb != "media"' -and $ir -match 'DeckGuard\.KeyRuns\(self, a, last, now, true\)' -and $ir -match 'DeckGuard\.UsesMutex\(self\)')
+Check 'W24-B: the key exe says STILL WORKING (amber, through Say) for a press that finds the mutex held after 1.2 s, then still exits 0 without running, and flushes the word' ($ir -match 'DeckGuard\.SaysStillWorking\(was, DateTime\.UtcNow\.Ticks\)\) Say\("wait", "STILL WORKING"\)' -and $ir -match 'Log\(tag \+ "repeat press ignored"\); SayFlush\(\); return 0;')
 Check 'irdash /api/do asks DeckGuard before it dispatches anything' ($dash -match 'if \(!DeckDo\.Allow\(dc, da, DateTime\.UtcNow\.Ticks\)\)' -and $dash.IndexOf('DeckDo.Allow(dc') -lt $dash.IndexOf('bool ok = Nav.Handles'))
 Check 'both builds compile deckguard.cs' (([IO.File]::ReadAllText((Join-Path $root 'build-irdeck.ps1'))) -match 'deckguard\.cs' -and ([IO.File]::ReadAllText((Join-Path $root 'dash\build.ps1'))) -match 'deckguard\.cs')
 $cl = [IO.File]::ReadAllText((Join-Path $root 'CLAUDE.md')); $ar = [IO.File]::ReadAllText((Join-Path $root 'docs\ARCHITECTURE.md'))

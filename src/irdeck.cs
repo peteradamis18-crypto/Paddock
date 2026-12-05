@@ -209,7 +209,7 @@ namespace IRDeck
                 string p = Path.Combine(Root, "irdeck.log");
                 // keep the history: at 1 MB the log moves to irdeck.log.1 (it used to be DELETED at 200 kB, so only 3 days of presses survived)
                 if (File.Exists(p) && new FileInfo(p).Length > 1000000) { string old = p + ".1"; try { if (File.Exists(old)) File.Delete(old); File.Move(p, old); } catch { } }
-                if (!s.StartsWith("[") && s.IndexOf("repeat press ignored", StringComparison.Ordinal) < 0) LastLog = s;
+                if (!s.StartsWith("[") && (s.IndexOf("repeat press ignored", StringComparison.Ordinal) < 0 || s.StartsWith("chat say"))) LastLog = s;   // W24-B: a chat key's repeat says the key's own word (the SayTable row "chat say: .*repeat")
                 File.AppendAllText(p, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff") + "  " + s + "\r\n");
             }
             catch { }
@@ -233,7 +233,14 @@ namespace IRDeck
         {
             bool mutexFree = true;
             if (DeckGuard.UsesMutex(self)) keyMutex = new Mutex(true, "Local\\irdeck-key-" + self, out mutexFree);
-            if (!mutexFree) return false;
+            if (!mutexFree)
+            {
+                // W24-B: the running copy stamped its start; a press well after that gets a word (the stamp is read without the lock: it only decides a word)
+                long was = 0;
+                try { long.TryParse(File.ReadAllText(Path.Combine(Path.GetTempPath(), "irdeck-" + self + ".last")), out was); } catch { }
+                if (DeckGuard.SaysStillWorking(was, DateTime.UtcNow.Ticks)) Say("wait", "STILL WORKING");
+                return false;
+            }
             Mutex stampLock = new Mutex(false, "Local\\irdeck-stamp-" + self);
             bool locked = false;
             try
@@ -283,7 +290,7 @@ namespace IRDeck
                 // DeckGuard (src\deckguard.cs): a repeat is dropped while the same key still runs (mutex) or within 0.7 s of its last start
                 // (1.5 s for on/off keys). Every verb, `key` and `media` included. Only VOL, SPOTTER level and SEAT, tapped quickly on purpose,
                 // skip the mutex and keep a 0.12 s bounce floor.
-                if (!KeyGuardPasses(self, a)) { Log(tag + "repeat press ignored"); return 0; }
+                if (!KeyGuardPasses(self, a)) { Log(tag + "repeat press ignored"); SayFlush(); return 0; }
             }
             // J1: a deck press that irdash runs for the add-on's screens (AI RACE's START, SHUT DOWN / SLEEP / LOCK after YES, MY DRIVE and
             // FRIENDS keys) comes as `irdeck --key <id> <command>`, so it speaks on the top screen like a key exe (before this, KeyId was
@@ -663,7 +670,7 @@ namespace IRDeck
             }
             if (plan == "wait-load")
             {
-                Log("smart: iRacing is still loading the session - waiting for it"); Say("wait", "iRacing is loading - getting in when ready");
+                Log("smart: iRacing is still loading the session - waiting for it"); Say("wait", "iRacing is loading - getting in when ready", 20000);
                 for (int i = 0; i < 300 && !SessionActive(); i++) Thread.Sleep(500);
                 if (!SessionActive()) { Log("smart: the session did not load - look at the iRacing screen"); SayNo("Session did not load"); return 1; }
                 Thread.Sleep(3000);
@@ -674,7 +681,7 @@ namespace IRDeck
             }
             if (plan == "open-then-start")
             {
-                Log("smart: the iRacing app is not open - opening the rig first"); Say("wait", "Opening iRacing first");
+                Log("smart: the iRacing app is not open - opening the rig first"); Say("wait", "Opening iRacing first", 20000);
                 int orc = CmdRigOn(new string[0]);
                 if (orc != 0) { Log("smart: the rig did not come up - stopped"); SayNo("iRacing did not open"); return orc; }
                 if (SessionActive()) return SmartGetIn();   // a session came up by itself meanwhile
@@ -848,6 +855,7 @@ namespace IRDeck
             {
                 if (OnTrack()) { Log("go: already in the car"); return 0; }
                 if (!BringSimForward()) return Refuse("go: could not bring the sim to the front - not clicking", NotInFrontWords);   // J1: a click on whatever covers the sim did nothing (or worse)
+                Say("wait", RestartGetInSay, 20000);   // W24-B: the wait for the session screen and the press can take 40 s; then "In the car"
                 DateTime end = DateTime.Now.AddSeconds(40);   // the session screen may still be loading
                 int presses = 0;
                 while (DateTime.Now < end)
@@ -957,6 +965,10 @@ namespace IRDeck
             }
             if (!BringSimForward()) return Refuse("getout: could not bring the sim to the front", NotInFrontWords);
             SendCombo("esc", 1800);
+            // W24-B: say OUT OF THE CAR only when iRacing agrees (up to 2 s, every 200 ms); a held Esc that did not take says so
+            bool still = true;
+            for (int i = 0; i < 10 && still; i++) { still = OnTrack(); if (still) Thread.Sleep(200); }
+            if (still) { Log("getout: held Esc but still in the car"); return 0; }   // the SayTable row says STILL IN THE CAR (amber)
             Log("getout: held Esc");
             return 0;
         }
@@ -2104,6 +2116,7 @@ namespace IRDeck
             // W3-4 review: HOME is also the door to the top screen's HOME page (the shell goes there on /api/nav?to=home). Never in a session (above).
             if (!boot) NavHome();
             if (Array.IndexOf(a, "--nav-only") >= 0) return 0;   // tests\deck-behaviour-test.ps1: only the HOME door, against a pretend dashboard
+            if (!boot) Say("wait", "OPENING IRACING", 20000);   // W24-B: HOME was silent for up to 90 s while the apps started
             { string pg = DeckProfile.SetCurrentToMain(DeckProfile.ProfileDir()); if (pg != "running") Log("[rigon] deck page: " + pg); }   // a Stream Deck that is not running yet opens on MAIN
             StartApp("StreamDeck", @"C:\Program Files\Elgato\StreamDeck\StreamDeck.exe", false, "--runinbk");
             // At logon the Stream Deck app took 26-28 s to bring the deck up (3 boots on 2026-10-09; 3.5 s when started alone)
@@ -2132,7 +2145,7 @@ namespace IRDeck
             StartApp("iRacingUI", @"C:\Program Files (x86)\iRacing\ui\iRacingUI.exe", false, null);
             IntPtr ui = IntPtr.Zero;
             for (int i = 0; i < 180 && (ui = UiWindow()) == IntPtr.Zero; i++) Thread.Sleep(500);
-            if (ui == IntPtr.Zero) { Log("rigon: the iRacing UI window did not appear"); return 1; }
+            if (ui == IntPtr.Zero) { Log("rigon: the iRacing UI window did not appear"); return 1; }   // the SayTable row says IRACING DID NOT OPEN (W24-B)
             Thread.Sleep(3000);
             PlaceOnCentre(ui); FocusWindow(ui);
             Log("rigon: iRacing UI is on the centre screen");
@@ -2262,7 +2275,7 @@ namespace IRDeck
                 string last = "";
                 try { last = File.ReadAllText(stampFile); } catch { }
                 long now = DateTime.UtcNow.Ticks;
-                if (DeckRules.ChatIsRepeat(last, text, now, DeckRules.ChatRepeatMs)) { Log("chat say: the same message was sent a moment ago - repeat press ignored"); return true; }
+                if (DeckRules.ChatIsRepeat(last, text, now, DeckRules.ChatRepeatMs)) { Log("chat say: the same message was sent a moment ago - repeat press ignored (" + text + ")"); return true; }
                 try { File.WriteAllText(stampFile, DeckRules.ChatStamp(text, now)); } catch { }
                 return false;
             }
@@ -2292,7 +2305,7 @@ namespace IRDeck
                     break;
                 default: Log("chat: unknown " + a[0]); return 1;
             }
-            Log("chat " + a[0] + " sent");
+            Log("chat " + a[0] + " sent" + (a[0].ToLowerInvariant() == "say" ? " (" + string.Join(" ", Slice(a, 1)) + ")" : ""));   // W24-B: the text tells the SayTable which key (#autofuel = FUEL TO FINISH, Thanks! = THANKS)
             return 0;
         }
 

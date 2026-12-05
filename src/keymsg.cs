@@ -90,82 +90,95 @@ namespace IRDeck
         }
 
         // log wording -> {kind, plain words}. First match wins; $1 copies a captured part.
+        // W24-B: every shown text is a LABEL: caps, no sentence, at most 5 words, no full stop (tests\keymsg-test.ps1 lints it). $1 / $2 are
+        // captured from the log line and keep their own case; the middle dot separates a state from its detail.
         static readonly string[][] SayTable = new string[][] {
-            new[] { @"already in the car", "ok", "Already in the car" },
+            new[] { @"already in the car", "ok", "ALREADY IN THE CAR" },
             // W9-A: every press into a paused iRacing app is refused (Press, TdClick, tdfind / tdsetup / quitmain): the same words as AiStopWords
             new[] { @"the iRacing app is paused", "no", "IRACING APP PAUSED" },
-            new[] { @"restart: test drive - back in the car", "ok", "Back in the pits, in the car" },
+            new[] { @"restart: test drive - back in the car", "ok", "BACK IN THE PITS" },
             // J1: RESTART says GETTING IN (S2; the old line said "restarted" too early) the moment the session starts over, then one of these two. Getting back in failed once
             // (2026-12-02 18:53) and the screen said "That did not work" although the restart had worked: now it is amber, with the key to press.
-            new[] { @"restart: back in the car", "ok", "Restarted · in the car" },
-            new[] { @"restart: NOT in the car yet", "wait", "Restarted · press DRIVE" },
-            new[] { @"airace start: loaded, NOT in the car yet", "wait", "AI race loaded · press DRIVE" },
+            new[] { @"restart: back in the car", "ok", "RESTARTED · IN THE CAR" },
+            new[] { @"restart: NOT in the car yet", "wait", "RESTARTED · PRESS DRIVE" },
+            new[] { @"airace start: loaded, NOT in the car yet", "wait", "AI RACE LOADED · PRESS DRIVE" },
             // W8-D: START goes on from the practice car to the race car; a skip that stops leaves him in practice (amber, RACE finishes it)
-            new[] { @"airace start: in the race car", "ok", "In the car" },
-            new[] { @"airace start: in (\w+(?:-\w+)?), not at the race", "wait", "In $1, not at the race" },            new[] { @"to-the-race: finish - back at the menu", "ok", "Race over · REVIEW open" },
-            new[] { @"rigon: a session is running", "wait", "Not during a session" },
-            new[] { @"tow: back in the car", "ok", "Car reset to the pits" },
-            new[] { @"airace wait: IsOnTrack ready", "ok", "In the car" },
-            new[] { @"go: in the car|smart: in the car|START -> in the car|back in the car in the pits", "ok", "In the car" },
-            new[] { @"getout: held Esc", "ok", "Out of the car" },
-            new[] { @"you are not in the car", "ok", "Already out of the car" },
-            new[] { @"could not bring the sim to the front|iRacing is not in front", "no", "iRacing behind another window" },   // D1: was only logged (RESTART 22:42:55); J1: after every step and irdash's try
-            new[] { @"refused: the car is moving", "no", "Stop the car first" },
-            new[] { @"did not stop|never stopped|still moving", "no", "The car did not stop" },
-            new[] { @"skip: now in session \d+ \((.+)\)", "ok", "Next session: $1" },
-            new[] { @"racenow: only an AI race", "no", "Only AI races jump ahead" },
-            new[] { @"racenow: (in the race, in the car|already in the race|the race session is up)", "ok", "Race starting" },
-            new[] { @"racenow: still in", "no", "Could not reach the race" },
-            new[] { @"Test Drive has no next session", "ok", "Test drive ended" },
-            new[] { @"official sessions cannot be skipped", "no", "Official races cannot skip" },
-            new[] { @"the session did not advance", "no", "Session did not skip" },
-            new[] { @"the session did not start over", "no", "Restart did not happen" },
+            new[] { @"airace start: in the race car", "ok", "IN THE CAR" },
+            new[] { @"airace start: in (\w+(?:-\w+)?), not at the race", "wait", "IN $1 · NOT AT RACE" },
+            new[] { @"to-the-race: finish - back at the menu", "ok", "RACE OVER · REVIEW OPEN" },
+            // W24-B: HOME's first and last words (CmdRigOn says OPENING IRACING itself; a session refuses it)
+            new[] { @"rigon: iRacing UI is on the centre screen", "ok", "IRACING ON" },
+            new[] { @"rigon: the iRacing UI window did not appear", "no", "IRACING DID NOT OPEN" },
+            new[] { @"rigon: a session is running", "wait", "NOT IN A SESSION" },
+            new[] { @"tow: back in the car", "ok", "CAR RESET TO PITS" },
+            new[] { @"airace wait: IsOnTrack ready", "ok", "IN THE CAR" },
+            new[] { @"go: in the car|smart: in the car|START -> in the car|back in the car in the pits", "ok", "IN THE CAR" },
+            // W24-B: GET OUT says OUT OF THE CAR only when IsOnTrack really went false (CmdGetOut polls 2 s); this row must come first
+            new[] { @"getout: held Esc but still in the car", "wait", "STILL IN THE CAR" },
+            new[] { @"getout: held Esc", "ok", "OUT OF THE CAR" },
+            new[] { @"you are not in the car", "ok", "ALREADY OUT OF THE CAR" },
+            new[] { @"could not bring the sim to the front|iRacing is not in front", "no", "IRACING BEHIND ANOTHER WINDOW" },   // D1: was only logged (RESTART 22:42:55); J1: after every step and irdash's try
+            new[] { @"refused: the car is moving", "no", "STOP THE CAR FIRST" },
+            new[] { @"did not stop|never stopped|still moving", "no", "CAR DID NOT STOP" },
+            new[] { @"skip: now in session \d+ \((.+)\)", "ok", "NEXT SESSION · $1" },
+            new[] { @"racenow: only an AI race", "no", "ONLY AI RACES JUMP AHEAD" },
+            new[] { @"racenow: (in the race, in the car|already in the race|the race session is up)", "ok", "RACE STARTING" },
+            new[] { @"racenow: still in", "no", "COULD NOT REACH THE RACE" },
+            new[] { @"Test Drive has no next session", "ok", "TEST DRIVE ENDED" },
+            new[] { @"official sessions cannot be skipped", "no", "OFFICIAL RACES CANNOT SKIP" },
+            new[] { @"the session did not advance", "no", "SESSION DID NOT SKIP" },
+            new[] { @"the session did not start over", "no", "RESTART DID NOT HAPPEN" },
             new[] { @"the session started over", "wait", "GETTING IN" },   // S2: not "restarted" yet: he is not in the car
-            new[] { @"only AI races can be restarted", "no", "Only AI races restart" },
-            new[] { @"quitmain: back on the main screen|the sim has left the session", "ok", "Back at the menu" },
-            new[] { @"no sim session running|no session is running|no session running", "no", "No session running" },
-            new[] { @"chat say sent", "ok", "Sent" },
-            new[] { @"chat say: .*repeat", "ok", "Sent" },
-            new[] { @"pit clear sent", "ok", "Pit stop cleared" },
-            new[] { @"pit: (.+)", "ok", "Pit: $1" },
-            new[] { @"only takes pit commands while you are in the car", "wait", "Get in the car first" },
-            new[] { @"appvol game: (\d+)%", "ok", "Game volume $1 %" },
-            new[] { @"appvol spotter: (\d+)%", "ok", "Spotter volume $1 %" },
-            new[] { @"appvol mute: \S+ muted", "ok", "Spotter muted" },
-            new[] { @"appvol mute: \S+ sound back on", "ok", "Spotter on" },
-            new[] { @"not making sound right now|no audio from", "no", "No game sound right now" },
-            new[] { @"kids: press HOME", "wait", "Press HOME within 4 seconds to unlock" },
-            new[] { @"kids: locked|kids hook: keyboard and mouse locked", "ok", "Kids mode on" },
-            new[] { @"kids: unlocked", "ok", "Kids mode off" },
-            new[] { @"(spot|pause): refused - iRacing is not in a session", "wait", "iRacing is not in a session" },
-            new[] { @"spot: refused - this is for a Test Drive", "no", "Test Drive only (Active Reset)" },
-            new[] { @"spot: refused - get in the car", "wait", "Get in the car first" },
-            new[] { @"spot: refused - nothing saved", "wait", "Press SAVE SPOT first" },
+            new[] { @"only AI races can be restarted", "no", "ONLY AI RACES RESTART" },
+            new[] { @"quitmain: back on the main screen|the sim has left the session", "ok", "BACK AT THE MENU" },
+            new[] { @"no sim session running|no session is running|no session running", "no", "NO SESSION RUNNING" },
+            // W24-B: the chat keys say their own word (the log line carries the text: #autofuel = FUEL TO FINISH, Thanks! = THANKS); a repeat says the same word
+            new[] { @"chat say(?: sent|: .*repeat).*#autofuel", "ok", "FUEL TO FINISH" },
+            new[] { @"chat say(?: sent|: .*repeat).*thanks", "ok", "THANKS" },
+            new[] { @"chat say sent", "ok", "SENT" },
+            new[] { @"chat say: .*repeat", "ok", "SENT" },
+            new[] { @"pit clear sent", "ok", "PIT STOP CLEARED" },
+            new[] { @"pit: (.+)", "ok", "PIT · $1" },
+            new[] { @"only takes pit commands while you are in the car", "wait", "GET IN THE CAR FIRST" },
+            new[] { @"appvol game: (\d+)%", "ok", "GAME VOLUME $1 %" },
+            new[] { @"appvol spotter: (\d+)%", "ok", "SPOTTER VOLUME $1 %" },
+            new[] { @"appvol mute: \S+ muted", "ok", "SPOTTER MUTED" },
+            new[] { @"appvol mute: \S+ sound back on", "ok", "SPOTTER ON" },
+            new[] { @"not making sound right now|no audio from", "no", "NO GAME SOUND NOW" },
+            new[] { @"kids: press HOME", "wait", "HOME TO UNLOCK · 4 S" },
+            new[] { @"kids: locked|kids hook: keyboard and mouse locked", "ok", "KIDS ON" },
+            new[] { @"kids: unlocked", "ok", "KIDS OFF" },
+            new[] { @"(spot|pause): refused - iRacing is not in a session", "wait", "NOT IN A SESSION" },
+            new[] { @"spot: refused - this is for a Test Drive", "no", "TEST DRIVE ONLY" },
+            new[] { @"spot: refused - get in the car", "wait", "GET IN THE CAR FIRST" },
+            new[] { @"spot: refused - nothing saved", "wait", "PRESS SAVE SPOT FIRST" },
             new[] { @"spot: refused - (.+)", "no", "$1" },
-            new[] { @"spot: iRacing did not move the car", "no", "Nothing saved in iRacing - press SAVE SPOT" },
-            new[] { @"spot: ok - back at the spot, timing (.+)", "ok", "Back at the spot - timing $1" },
+            new[] { @"spot: iRacing did not move the car", "no", "NOT SAVED · PRESS SAVE SPOT" },
+            new[] { @"spot: ok - back at the spot, timing (.+)", "ok", "BACK AT THE SPOT · $1" },
             new[] { @"spot: ok - (.+)", "ok", "$1" },
-            new[] { @"pause: ok - Paused", "ok", "Paused · PAUSE to carry on" },
-            new[] { @"pause: ok - Running", "ok", "Running again" },
-            new[] { @"pause: the sim did not", "no", "The sim did not pause here" },
-            new[] { @"key ctrl\+c sent", "ok", "Best lap car switched" },
-            new[] { @"power \w+: cancelled", "no", "Stopped: iRacing did not quit" },
-            new[] { @"^power off$", "ok", "PC turning off in 5 seconds" },
-            new[] { @"^power sleep$", "ok", "PC going to sleep" },
-            new[] { @"^power lock$", "ok", "PC locked" },
+            new[] { @"pause: ok - Paused", "ok", "PAUSED · PAUSE TO CARRY ON" },
+            new[] { @"pause: ok - Running", "ok", "RUNNING AGAIN" },
+            new[] { @"pause: the sim did not", "no", "SIM DID NOT PAUSE" },
+            new[] { @"key ctrl\+c sent", "ok", "BEST LAP CAR SWITCHED" },
+            new[] { @"power \w+: cancelled", "no", "STOPPED · IRACING DID NOT QUIT" },
+            new[] { @"^power off$", "ok", "PC TURNING OFF · 5 S" },
+            new[] { @"^power sleep$", "ok", "PC GOING TO SLEEP" },
+            new[] { @"^power lock$", "ok", "PC LOCKED" },
             new[] { @"^ac: (AC did not answer.*|AC not connected.*|AC is not answering|AC control is not installed)$", "no", "$1" },
             new[] { @"^ac: (AC (on|off).*)$", "ok", "$1" },
-            new[] { @"mydrive: START|starting your last drive", "wait", "Starting your last drive" },
-            new[] { @"choose a car and track first", "no", "Choose a car and track first" },
-            new[] { @"The Test Drive window isn't open|iRacing UI is not running|press HOME", "no", "iRacing is not open" },
+            // W24-B: MY DRIVE logs the car and track; the row keeps them (STARTING · car · track), else just STARTING LAST DRIVE
+            new[] { @"mydrive: START (.+?) at (.+?)(?: \(|, damage|$)", "wait", "STARTING · $1 · $2" },
+            new[] { @"mydrive: START|starting your last drive", "wait", "STARTING LAST DRIVE" },
+            new[] { @"choose a car and track first", "no", "CHOOSE A CAR AND TRACK" },
+            new[] { @"The Test Drive window isn't open|iRacing UI is not running|press HOME", "no", "IRACING IS NOT OPEN" },
             // J1: no "Ask Claude" (nothing Peter can press) and no key that does not exist (AI RACE only opens a screen; START starts)
-            new[] { @"iRacing asks to download a big update first \((.+?)\)", "no", "iRacing needs an update ($1)" },   // 2026-11-15: the AI race's launch waits on iRacing's content check; small ones (under 50 MB) the key accepts (Peter), big ones need his yes
-            new[] { @"iRacing's own download failed \((.+?)\)", "no", "iRacing's download failed ($1)" },   // journey run 8: iRacing's updater said "Download failed"
-            new[] { @"iRacing did not start the race after its update", "no", "iRacing updated · press START again" },
-            new[] { @"to-the-race refused: a Test Drive has no race", "no", "Test Drive has no race" },   // before "has no " below (deck-v2-live 2026-11-14: the car rule won and the screen said "could not find that car")
-            new[] { @"is not in the list|has no ", "no", "iRacing could not find that car" },
-            new[] { @"pressed \[\w+\] (.+)", "ok", "Opened $1" },
-            new[] { @"not found: (.+?) \(", "no", "Could not find $1" },
+            new[] { @"iRacing asks to download a big update first \((.+?)\)", "no", "IRACING NEEDS UPDATE · $1" },   // 2026-11-15: the AI race's launch waits on iRacing's content check; small ones (under 50 MB) the key accepts (Peter), big ones need his yes
+            new[] { @"iRacing's own download failed \((.+?)\)", "no", "DOWNLOAD FAILED · $1" },   // journey run 8: iRacing's updater said "Download failed"
+            new[] { @"iRacing did not start the race after its update", "no", "IRACING UPDATED · PRESS START AGAIN" },
+            new[] { @"to-the-race refused: a Test Drive has no race", "no", "TEST DRIVE HAS NO RACE" },   // before "has no " below (deck-v2-live 2026-11-14: the car rule won and the screen said "could not find that car")
+            new[] { @"is not in the list|has no ", "no", "COULD NOT FIND THAT CAR" },
+            new[] { @"pressed \[\w+\] (.+)", "ok", "OPENED · $1" },
+            new[] { @"not found: (.+?) \(", "no", "NOT FOUND · $1" },
         };
 
         static void SayResult(int rc)
@@ -178,7 +191,9 @@ namespace IRDeck
                 Match m = Regex.Match(line, r[0], RegexOptions.IgnoreCase);
                 if (!m.Success) continue;
                 string text = r[2];
-                for (int g = 1; g < m.Groups.Count; g++) text = text.Replace("$" + g, m.Groups[g].Value.Trim());
+                // a session name caught by (\w+) ("practice") is shown in caps with the rest of the label; car and track names keep their own case
+                bool capsGroups = r[0].Contains(@"(\w+");
+                for (int g = 1; g < m.Groups.Count; g++) text = text.Replace("$" + g, capsGroups ? m.Groups[g].Value.Trim().ToUpperInvariant() : m.Groups[g].Value.Trim());
                 if (text.Length > 70) text = text.Substring(0, 70);
                 Say(r[1], text);
                 return;

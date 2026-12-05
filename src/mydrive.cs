@@ -504,7 +504,7 @@ namespace IRDeck
                 bool damageOn = Sv(st0, "damage", "on") == "on";
                 try { File.WriteAllText(Path.Combine(Root, @"dash\start-mark.txt"), pressed.Ticks + "\t" + MarkLabel("mydrive start")); } catch { }   // irdash times START -> session -> in the car (dash\timings.tsv)
                 MdPhase("setup", "Setting up " + c.Car + " at " + c.Track);
-                Log("mydrive: START " + c.Car + " at " + c.Track + (c.Layout != "" ? " (" + c.Layout + ")" : "") + ", damage " + (damageOn ? "on" : "off")); Say("wait", "Starting " + c.Car + " at " + c.Track);
+                Log("mydrive: START " + c.Car + " at " + c.Track + (c.Layout != "" ? " (" + c.Layout + ")" : "") + ", damage " + (damageOn ? "on" : "off")); Say("wait", "STARTING · " + c.Car + " · " + c.Track);
                 var args = new List<string> { c.Car, c.Track };
                 if (c.Layout != "") args.Add(c.Layout);
                 args.Add(damageOn ? "--damage-on" : "--damage-off");

@@ -49,72 +49,92 @@ Section '2b. irdeck log line -> top-screen words'
 $say = [IO.File]::ReadAllText((Join-Path $root 'src\keymsg.cs'))
 $rows = @([regex]::Matches($say, 'new\[\] \{ @"((?:[^"]|"")*)", "(\w+)", "([^"]*)" \}') | ForEach-Object { , @($_.Groups[1].Value.Replace('""', '"'), $_.Groups[2].Value, $_.Groups[3].Value) })
 function Words($line) {
-  foreach ($r in $rows) { $m = [regex]::Match($line, $r[0], 'IgnoreCase'); if ($m.Success) { $t = $r[2]; for ($g = 1; $g -lt $m.Groups.Count; $g++) { $t = $t.Replace('$' + $g, $m.Groups[$g].Value.Trim()) }; return $r[1] + '|' + $t } }
+  foreach ($r in $rows) { $m = [regex]::Match($line, $r[0], 'IgnoreCase'); if ($m.Success) { $t = $r[2]; for ($g = 1; $g -lt $m.Groups.Count; $g++) { $v = $m.Groups[$g].Value.Trim(); if ($r[0].Contains('(\w+')) { $v = $v.ToUpperInvariant() }; $t = $t.Replace('$' + $g, $v) }; return $r[1] + '|' + $t } }
   return ''
 }
 Check "the table was read ($($rows.Count) rows)" ($rows.Count -ge 30)
+# W24-B: every SayTable row's shown text is a LABEL (the top screen shows numbers and labels, not sentences): caps, no full stop, at most 5
+# words. A <placeholder> or $1 (captured from the log line) may be any case and counts as one word; the middle dot is a separator, not a word.
+$labelBad = @()
+foreach ($r in $rows) {
+  $shown = $r[2]
+  $bare = [regex]::Replace([regex]::Replace($shown, '<[^>]*>', ''), '\$\d', '')
+  $nWords = @($shown -split '\s+' | Where-Object { $_ -and $_ -ne [string][char]0xB7 -and $_ -ne '-' }).Count
+  if ($bare -cmatch '[a-z]' -or $shown.Contains('.') -or $nWords -gt 5 -or $shown.Contains([string][char]0x2014)) { $labelBad += $shown }
+}
+Check "W24-B label lint: every SayTable row is caps, no full stop, at most 5 words ($($labelBad.Count) not: $(($labelBad | Select-Object -First 6) -join ' / '))" ($labelBad.Count -eq 0)
 # from a fresh process "localhost" tries IPv6 first: 2.1 s per request, so every key message was lost (live 2026-10-23)
 $lh = @(Get-ChildItem (Join-Path $root 'src') -Filter *.cs | Select-String -Pattern 'http://localhost:8199' | ForEach-Object { "$($_.Filename):$($_.LineNumber)" })
 Check "irdeck talks to irdash at 127.0.0.1, never localhost ($($lh -join ', '))" ($lh.Count -eq 0 -and $say -match '"http://127\.0\.0\.1:8199"' -and $say -match 'DashBase\(\) \+ "/api/keymsg\?key="')   # J1: IRDECK_DASH points a test at a pretend irdash
 Check 'the last message gets up to 800 ms to leave before the key exe exits' ($say -match 'int ms = 800 - ')
 $cases = [ordered]@{
-  'go: in the car (press 2)' = 'ok|In the car'
-  'smart: in the car' = 'ok|In the car'
-  'airace wait: IsOnTrack ready in 0 ms' = 'ok|In the car'
-  'smart: already in the car' = 'ok|Already in the car'
-  'tow: back in the car in the pits' = 'ok|Car reset to the pits'
-  'mydrive: START -> in the car in 34 s' = 'ok|In the car'
-  'chat say sent' = 'ok|Sent'
-  'pit: fast repair on' = 'ok|Pit: fast repair on'
-  'pit clear sent' = 'ok|Pit stop cleared'
-  'getout: held Esc' = 'ok|Out of the car'
-  'getout: you are not in the car' = 'ok|Already out of the car'
-  'skip refused: the car is still moving - slow down and press again' = 'no|The car did not stop'
-  'getout refused: the car is still moving (6.1 m/s) after 15 s - slow down and press again' = 'no|The car did not stop'
-  'tow refused: the car is moving (4.2 m/s)' = 'no|Stop the car first'
-  'quitmain refused: the car is still moving - slow down and press again' = 'no|The car did not stop'
-  'skip: now in session 2 (Race) - the first Next did it' = 'ok|Next session: Race'
-  'restart: back in the car' = 'ok|Restarted · in the car'
-  'restart: NOT in the car yet' = 'wait|Restarted · press DRIVE'   # J1: amber, the key to press; never "That did not work"
-  'airace start: loaded, NOT in the car yet' = 'wait|AI race loaded · press DRIVE'
+  'go: in the car (press 2)' = 'ok|IN THE CAR'
+  'smart: in the car' = 'ok|IN THE CAR'
+  'airace wait: IsOnTrack ready in 0 ms' = 'ok|IN THE CAR'
+  'smart: already in the car' = 'ok|ALREADY IN THE CAR'
+  'tow: back in the car in the pits' = 'ok|CAR RESET TO PITS'
+  'mydrive: START -> in the car in 34 s' = 'ok|IN THE CAR'
+  'chat say sent (Thanks!)' = 'ok|THANKS'
+  'chat say sent (#autofuel)' = 'ok|FUEL TO FINISH'
+  'chat say: the same message was sent a moment ago - repeat press ignored (Thanks!)' = 'ok|THANKS'
+  'chat say: the same message was sent a moment ago - repeat press ignored (#autofuel)' = 'ok|FUEL TO FINISH'
+  'chat say: the same message was sent a moment ago - repeat press ignored (GG)' = 'ok|SENT'
+  'chat say sent (GG)' = 'ok|SENT'
+  'pit: fast repair on' = 'ok|PIT · fast repair on'
+  'pit clear sent' = 'ok|PIT STOP CLEARED'
+  'getout: held Esc' = 'ok|OUT OF THE CAR'
+  'getout: held Esc but still in the car' = 'wait|STILL IN THE CAR'
+  'getout: you are not in the car' = 'ok|ALREADY OUT OF THE CAR'
+  'skip refused: the car is still moving - slow down and press again' = 'no|CAR DID NOT STOP'
+  'getout refused: the car is still moving (6.1 m/s) after 15 s - slow down and press again' = 'no|CAR DID NOT STOP'
+  'tow refused: the car is moving (4.2 m/s)' = 'no|STOP THE CAR FIRST'
+  'quitmain refused: the car is still moving - slow down and press again' = 'no|CAR DID NOT STOP'
+  'skip: now in session 2 (Race) - the first Next did it' = 'ok|NEXT SESSION · Race'
+  'restart: back in the car' = 'ok|RESTARTED · IN THE CAR'
+  'restart: NOT in the car yet' = 'wait|RESTARTED · PRESS DRIVE'   # J1: amber, the key to press; never "That did not work"
+  'airace start: loaded, NOT in the car yet' = 'wait|AI RACE LOADED · PRESS DRIVE'
   # W8-D: START from the practice car to the race car (the two new rows), and what its other last lines say
-  'airace start: in the race car' = 'ok|In the car'
-  'airace start: in the race car (the event starts with its race)' = 'ok|In the car'
-  'airace start: in practice, not at the race - RACE finishes it (rc 1)' = 'wait|In practice, not at the race'
-  'airace start: in qualifying, not at the race - RACE finishes it (rc 1)' = 'wait|In qualifying, not at the race'
-  'airace start: loaded, NOT in the car yet (the race session is up)' = 'wait|AI race loaded · press DRIVE'
-  'airace start: START -> in the car (PRACTICE FIRST: stays in practice)' = 'ok|In the car'
-  'to-the-race: finish - back at the menu, REVIEW open' = 'ok|Race over · REVIEW open'
-  'rigon: a session is running - not moving the iRacing UI over the sim' = 'wait|Not during a session'
-  'pause: ok - Paused' = 'ok|Paused · PAUSE to carry on'
-  'iRacing asks to download a big update first (Download 1.2 GB)' = 'no|iRacing needs an update (Download 1.2 GB)'
+  'airace start: in the race car' = 'ok|IN THE CAR'
+  'airace start: in the race car (the event starts with its race)' = 'ok|IN THE CAR'
+  'airace start: in practice, not at the race - RACE finishes it (rc 1)' = 'wait|IN PRACTICE · NOT AT RACE'
+  'airace start: in qualifying, not at the race - RACE finishes it (rc 1)' = 'wait|IN QUALIFYING · NOT AT RACE'
+  'airace start: loaded, NOT in the car yet (the race session is up)' = 'wait|AI RACE LOADED · PRESS DRIVE'
+  'airace start: START -> in the car (PRACTICE FIRST: stays in practice)' = 'ok|IN THE CAR'
+  'to-the-race: finish - back at the menu, REVIEW open' = 'ok|RACE OVER · REVIEW OPEN'
+  'rigon: a session is running - not moving the iRacing UI over the sim' = 'wait|NOT IN A SESSION'
+  'rigon: iRacing UI is on the centre screen' = 'ok|IRACING ON'
+  'rigon: the iRacing UI window did not appear' = 'no|IRACING DID NOT OPEN'
+  'pause: ok - Paused' = 'ok|PAUSED · PAUSE TO CARRY ON'
+  'iRacing asks to download a big update first (Download 1.2 GB)' = 'no|IRACING NEEDS UPDATE · Download 1.2 GB'
   'restartrace: the session started over' = 'wait|GETTING IN'
-  'restartrace: the session did not start over (screen saved to x.png)' = 'no|Restart did not happen'
-  'restart: test drive - back in the car in the pits' = 'ok|Back in the pits, in the car'
-  'restartrace: iRacing is not in front - not clicking' = 'no|iRacing behind another window'
-  'skip: could not bring the sim to the front' = 'no|iRacing behind another window'
-  'tow: could not bring the sim to the front' = 'no|iRacing behind another window'
-  'skip refused: official sessions cannot be skipped' = 'no|Official races cannot skip'
-  'skip: the session did not advance after 2 Next clicks (screen saved to x.png)' = 'no|Session did not skip'
-  'to-the-race refused: a Test Drive has no race (QUIT TO MENU is on LEAVE)' = 'no|Test Drive has no race'
-  'racenow: in the race, in the car' = 'ok|Race starting'
-  'racenow: only an AI race can be fast-forwarded to its race (a Test Drive has no race, official sessions cannot be skipped)' = 'no|Only AI races jump ahead'
-  'racenow: still in Practice after 4 skips - stopped' = 'no|Could not reach the race'
-  'racenow: no session is running' = 'no|No session running'
-  'power lock' = 'ok|PC locked'
-  'appvol game: 40% (3 session(s))' = 'ok|Game volume 40 %'
-  'appvol spotter: 35% (1 session(s))' = 'ok|Spotter volume 35 %'
-  'appvol mute: CrewChiefV4 muted (1 session(s))' = 'ok|Spotter muted'
-  'appvol mute: CrewChiefV4 sound back on (1 session(s))' = 'ok|Spotter on'
-  'appvol mute: CrewChiefV4 is not making sound right now' = 'no|No game sound right now'
-  'kids: press HOME within 4 seconds to unlock' = 'wait|Press HOME within 4 seconds to unlock'
-  'power off' = 'ok|PC turning off in 5 seconds'
-  'power sleep' = 'ok|PC going to sleep'
+  'restartrace: the session did not start over (screen saved to x.png)' = 'no|RESTART DID NOT HAPPEN'
+  'restart: test drive - back in the car in the pits' = 'ok|BACK IN THE PITS'
+  'restartrace: iRacing is not in front - not clicking' = 'no|IRACING BEHIND ANOTHER WINDOW'
+  'skip: could not bring the sim to the front' = 'no|IRACING BEHIND ANOTHER WINDOW'
+  'tow: could not bring the sim to the front' = 'no|IRACING BEHIND ANOTHER WINDOW'
+  'skip refused: official sessions cannot be skipped' = 'no|OFFICIAL RACES CANNOT SKIP'
+  'skip: the session did not advance after 2 Next clicks (screen saved to x.png)' = 'no|SESSION DID NOT SKIP'
+  'to-the-race refused: a Test Drive has no race (QUIT TO MENU is on LEAVE)' = 'no|TEST DRIVE HAS NO RACE'
+  'racenow: in the race, in the car' = 'ok|RACE STARTING'
+  'racenow: only an AI race can be fast-forwarded to its race (a Test Drive has no race, official sessions cannot be skipped)' = 'no|ONLY AI RACES JUMP AHEAD'
+  'racenow: still in Practice after 4 skips - stopped' = 'no|COULD NOT REACH THE RACE'
+  'racenow: no session is running' = 'no|NO SESSION RUNNING'
+  'power lock' = 'ok|PC LOCKED'
+  'appvol game: 40% (3 session(s))' = 'ok|GAME VOLUME 40 %'
+  'appvol spotter: 35% (1 session(s))' = 'ok|SPOTTER VOLUME 35 %'
+  'appvol mute: CrewChiefV4 muted (1 session(s))' = 'ok|SPOTTER MUTED'
+  'appvol mute: CrewChiefV4 sound back on (1 session(s))' = 'ok|SPOTTER ON'
+  'appvol mute: CrewChiefV4 is not making sound right now' = 'no|NO GAME SOUND NOW'
+  'kids: press HOME within 4 seconds to unlock' = 'wait|HOME TO UNLOCK · 4 S'
+  'mydrive: START Ferrari 296 GT3 at Spa-Francorchamps (Grand Prix Pits), damage on' = 'wait|STARTING · Ferrari 296 GT3 · Spa-Francorchamps'
+  'mydrive: START Mazda MX-5 at Lime Rock Park, damage off' = 'wait|STARTING · Mazda MX-5 · Lime Rock Park'
+  'power off' = 'ok|PC TURNING OFF · 5 S'
+  'power sleep' = 'ok|PC GOING TO SLEEP'
   'ac: AC on - cooling to 70°F - fan auto - room 75°F' = 'ok|AC on - cooling to 70°F - fan auto - room 75°F'
   'ac: AC off - room 71°F' = 'ok|AC off - room 71°F'
   "ac: AC not connected yet - run 'Connect AC' once" = "no|AC not connected yet - run 'Connect AC' once"
   'ac: AC did not answer (timed out)' = 'no|AC did not answer (timed out)'
-  'power off: cancelled because iRacing did not quit' = 'no|Stopped: iRacing did not quit'
+  'power off: cancelled because iRacing did not quit' = 'no|STOPPED · IRACING DID NOT QUIT'
 }
 foreach ($k in $cases.Keys) { $w = Words $k; Check "'$k' -> '$($cases[$k])'" ($w -eq $cases[$k]) }
 Check 'a line nobody planned for falls through to the result code (no row matches it)' ((Words 'zz unrelated text 123') -eq '')
@@ -144,6 +164,16 @@ Check 'not in front: FocusSimFor is BringSimForward (src\foreground.cs for 3 s, 
 Check 'a successful RESTART says "Restarted · in the car" (and "Restarted · press DRIVE" in amber when not in the car yet; J1)' ((Words 'restart: back in the car') -eq 'ok|Restarted · in the car' -and (Words 'restartrace: the session started over') -eq 'wait|GETTING IN' -and (Words 'restart: NOT in the car yet') -eq 'wait|Restarted · press DRIVE')
 $sm = BodyOf $irs 'static int SmartGetIn()'
 Check 'DRIVE: a failed start keeps the start''s own reason (an iRacing download, no car chosen), else says "Drive did not start"' ($sm -match 'string why = LastLog;' -and $sm -match 'LastLog = why; if \(!KeySaysSomething\(why\)\) SayNo\("Drive did not start"\)')
+# W24-B: the first and last words of the long keys
+$act = [IO.File]::ReadAllText((Join-Path $root 'src\actions.cs')); $tdv = [IO.File]::ReadAllText((Join-Path $root 'src\testdrive.cs'))
+Check 'W24-B HOME says OPENING IRACING first (20 s), after the session and nav-only returns' ((BodyOf $irs 'static int CmdRigOn(string[] a)') -match 'if \(!boot\) Say\("wait", "OPENING IRACING", 20000\);')
+Check 'W24-B QUIT TO MENU says QUITTING (20 s) before the car-stop wait' ((BodyOf $act 'static int CmdQuitMain()') -match '(?s)static int CmdQuitMain\(\)\s*\{\s*Say\("wait", "QUITTING", 20000\);[^\r\n]*\s*if \(SessionActive\(\)\)')
+$go = BodyOf $irs 'static int CmdGetOut()'
+Check 'W24-B GET OUT polls IsOnTrack for 2 s (10 x 200 ms) after Esc and says OUT OF THE CAR only when it reads false' ($go -match 'for \(int i = 0; i < 10 && still; i\+\+\) \{ still = OnTrack\(\); if \(still\) Thread\.Sleep\(200\); \}' -and $go -match 'held Esc but still in the car' -and $go.IndexOf('but still in the car') -lt $go.LastIndexOf('getout: held Esc"'))
+Check 'W24-B DRIVE''s go path says GETTING IN (20 s) before the press and "In the car"' ((BodyOf $irs 'static int CmdGo()') -match 'Say\("wait", RestartGetInSay, 20000\);')
+Check 'W24-B the long waits keep their word 20 s (iRacing is loading, Opening iRacing first x3)' (([regex]::Matches($irs, 'Say\("wait", "(iRacing is loading - getting in when ready|Opening iRacing first)", 20000\)')).Count -eq 2 -and ([regex]::Matches($tdv, 'Say\("wait", "Opening iRacing first", 20000\)')).Count -eq 2)
+Check 'W24-B the chat repeat line keeps LastLog for chat only, and the sent lines carry the text for the FUEL TO FINISH / THANKS rows' ($irs -match 's\.StartsWith\("chat say"\)\)\) LastLog = s;' -and $irs -match 'repeat press ignored \(" \+ text \+ "\)"' -and $irs -match '" sent" \+ \(a\[0\]\.ToLowerInvariant\(\) == "say"')
+Check 'W24-B AI level and MY DRIVE words are labels' ($tdv -match 'Say\("wait", "AI LEVEL · IRACING''S"\)' -and [IO.File]::ReadAllText((Join-Path $root 'src\mydrive.cs')) -match 'Say\("wait", "STARTING · " \+ c\.Car \+ " · " \+ c\.Track\)')
 
 # ---------------------------------------------------------------- 3. the page, in headless Chrome
 Section '3. the page: the shell''s banner (D2 deleted the old v2 page; tests\shell-test.ps1 shows the message and pictures it, shell-keymsg.png)'

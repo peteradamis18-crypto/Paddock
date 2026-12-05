@@ -181,8 +181,10 @@ try {
   $ok = @('PC', 'AC', 'AI', 'MB', 'GB', 'KB', 'OK', 'UI', 'TV', 'FFB', 'SDK', 'IR', 'NEXT', 'L', 'CAR STOPPING', 'IRACING APP PAUSED')   # not keys: units and short names; S2: RESTART's CAR STOPPING is a state, like RESTARTING and GETTING IN; W9-A: IRACING APP PAUSED is the app's state (AiStopWords)
   $bad = @()
   foreach ($w in $words) {
-    foreach ($x in [regex]::Matches($w, '\b[A-Z][A-Z0-9]+(?: [A-Z][A-Z0-9]+)*\b')) {
-      $p = $x.Value
+    # W24-B: a label is all caps, so only the key it names is checked: the words after PRESS ("PRESS SAVE SPOT FIRST" -> SAVE SPOT)
+    $scan = if ($w -ceq $w.ToUpperInvariant()) { [regex]::Matches($w, 'PRESS ([A-Z][A-Z0-9]*(?: [A-Z][A-Z0-9]*)*?)(?= AGAIN| FIRST|$)') } else { [regex]::Matches($w, '\b[A-Z][A-Z0-9]+(?: [A-Z][A-Z0-9]+)*\b') }
+    foreach ($x in $scan) {
+      $p = if ($x.Groups.Count -gt 1) { $x.Groups[1].Value } else { $x.Value }
       if ($ok -contains $p) { continue }
       $hit = $labels.Contains($p) -or @($labels | Where-Object { $_ -like "*$p*" }).Count -gt 0
       if (-not $hit) { $bad += "$p (in '$w')" }
@@ -194,7 +196,7 @@ try {
   Check "no message says 'Ask Claude' ($($claude -join '; '))" ($claude.Count -eq 0)
   Check "no message says 'press again' or names AI RACE as the key that starts ($($again -join '; '))" ($again.Count -eq 0)
   Check 'the AI race''s stop words are short and name nothing to ask (AiStopWords), the big update says its size' ($td -match 'case "UPDATE NEEDED": return "iRacing needs an update" \+ size;' -and $td -match 'SayNo\(AiStopWords\(code, reason\)\)')
-  Check 'HOME in a session says "Not during a session" (it was the bare "Not right now")' ($km -match '@"rigon: a session is running", "wait", "Not during a session"')
+  Check 'HOME in a session says NOT IN A SESSION (it was the bare "Not right now")' ($km -match '@"rigon: a session is running", "wait", "NOT IN A SESSION"')
 
   # ---------------------------------------------------------------- 7. CONFIRM arm
   Section '7. the CONFIRM arm lasts a minute (the screen has no count any more, decision 10)'

@@ -42,6 +42,14 @@ namespace IRDeck
         // Fast keys do not wait for the previous run (a volume step is quick, and a second tap while it runs is meant).
         public static bool UsesMutex(string keyName) { return !IsFastKey(keyName); }
 
+        // W24-B: a repeat inside RepeatMs is the same press (silent, as before). A press that finds the key still running long after its start
+        // (Peter pressed again because nothing seemed to happen) is told STILL WORKING in amber; it still does not run.
+        public const int StillWorkingMs = 1200;
+        public static bool SaysStillWorking(long lastTicks, long nowTicks)
+        {
+            return lastTicks > 0 && nowTicks >= lastTicks && nowTicks - lastTicks > TimeSpan.FromMilliseconds(StillWorkingMs).Ticks;
+        }
+
         // Does this start of a key run? lastTicks = the key's last start (0 = never), mutexFree = no copy of this key is still running.
         public static bool KeyRuns(string keyName, string[] a, long lastTicks, long nowTicks, bool mutexFree)
         {
