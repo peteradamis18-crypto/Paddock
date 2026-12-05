@@ -1716,7 +1716,7 @@ const officialCount = note => { const m = /^(\d+) MIN$/.exec(note || ''); return
 // session is a Test Drive and which series is next; it is asked only inside the ten minutes.
 const OFFICIAL_GO_MS = 10 * 60000, OFFICIAL_QUIT_MS = 5 * 60000;
 const Official = new class extends Screen {
-  constructor() { super('official'); this.pick = null; this.driving = false; this.openedAt = 0; this.session = false; this.race = null; this.raceAskedAt = -1e9; }
+  constructor() { super('official'); this.pick = null; this.driving = false; this.openedAt = 0; this.session = false; this.race = null; this.raceAskedAt = -1e9; this.over = false; this.overAskedAt = -1e9; }
   hasState() { return true; }
   raceLeft() {
     const p = this.pick; if (!p || p.mode !== 'race' || !p.raceAt) return 0;
@@ -1733,11 +1733,12 @@ const Official = new class extends Screen {
   note() { const left = this.raceLeft(); return left ? officialLeft(left, this.mode() === 'quit' ? false : this.driving) : ''; }
   keyIcon(force) {
     if (!this.keys.size) return;
-    const quit = this.mode() === 'quit', note = this.note(), sig = (quit ? 'kQ' : 'k') + note;
+    const quit = this.mode() === 'quit', note = this.note(), fresh = !quit && !note && this.over, sig = (quit ? 'kQ' : fresh ? 'kN' : 'k') + note;
     if (!force && this.keyShown === sig) return;
     this.keyShown = sig;
     const count = officialCount(note);   // D7: the number big, the unit small (no note line under a glyph)
     if (quit) this.paintOpener('', '', { label: ['QUIT'], glyph: 'menu', count });      // still the green key: it leads to the race
+    else if (fresh) this.paintOpener('', '', { label: ['NEW', 'SEASON'] });      // W49: the season is over and no race of his is within the hour
     else this.paintOpener('', '', { count });      // the key's own ink (dark on the green key); no countdown = the plain key
   }
   async keyTick(sum) {
@@ -1747,7 +1748,15 @@ const Official = new class extends Screen {
     if (left && left <= OFFICIAL_GO_MS + 60000 && performance.now() - this.raceAskedAt > 4000) {
       this.raceAskedAt = performance.now();
       try { const r = await fetchT(API + '/official/race'); this.race = r.ok ? await r.json() : null; } catch (e) { this.race = null; }
-    } else if (!left) this.race = null;
+      this.over = !!(this.race && this.race.over); this.overAskedAt = performance.now();
+    } else if (!left) {
+      this.race = null;
+      // W49: no race within the hour: irdash's /official/race says whether the season is over (NEW SEASON), asked every 5 minutes
+      if (performance.now() - this.overAskedAt > 300000) {
+        this.overAskedAt = performance.now();
+        try { const r = await fetchT(API + '/official/race'); const j = r.ok ? await r.json() : null; this.over = !!(j && j.over); } catch (e) { }
+      }
+    }
     this.keyIcon(false);
   }
   // once a second from the poll loop: the countdown is the only thing on the key that changes without a summary

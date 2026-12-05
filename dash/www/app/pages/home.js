@@ -103,9 +103,9 @@ export function nightFault(n, doc) {
 const DOC_LABEL = { overlays_visible: 'OVERLAYS HIDDEN', overlays_running: 'OVERLAYS OFF', crewchief: 'SPOTTER OFF', simhub: 'FLAG LIGHTS OFF',
   simhub_profile: 'FLAG PROFILE', wheel: 'WHEEL OFF', bk: 'BUTTKICKER OFF', streamdeck: 'STREAM DECK OFF', irdash: 'PADDOCK', screens: 'SCREENS',
   graphics: 'GRAPHICS', disk: 'DISK LOW', telemetry: 'TELEMETRY OFF', sim_priority: 'SIM PRIORITY', onedrive: 'ONEDRIVE', timings: 'TIMINGS',
-  performance: 'FRAME RATE' };
+  performance: 'FRAME RATE', schedule: 'SCHEDULE OLD' };
 // the fixes the Doctor has (doctor.cs RegFixes); `fixable` from the Doctor JSON wins when it is there
-export const DOC_FIXABLE = ['overlays_running', 'crewchief', 'streamdeck', 'onedrive', 'simhub', 'wheel', 'bk'];
+export const DOC_FIXABLE = ['overlays_running', 'crewchief', 'streamdeck', 'onedrive', 'simhub', 'wheel', 'bk', 'schedule'];
 // the app row's id -> the id the Doctor registered its fix under (doctor.cs RegFixesNow); the rest are the same word
 export const APP_FIX = { deck: 'streamdeck', cc: 'crewchief', overlays: 'overlays_running' };
 export function docLabel(it) {
@@ -153,6 +153,20 @@ export function officialSoon(race, nowMs) {
   if (!(secs > 0 && secs <= OFFICIAL_S)) return null;
   return { secs: secs, left: window.Fmt.left(secs).text, id: race.id || '' };
 }
+// W49 (findings-pass-39 items 2-5): why NEXT has no race of his, as label parts (each its own chip, at most 5 words): irdash's status
+// over (SEASON OVER · NEW SEASON SOON, or NEW SEASON · LOAD when it found the season PDF on this PC), track (TRACK NOT OWNED · ROAD
+// AMERICA), off (OFF WEEK · NO RACE); other (none of his series known) = no words, the plain NEXT row says it. An irdash from before
+// W49 sends no status: its season.over still says SEASON OVER, else OFF WEEK.
+export function offParts(o, F) {
+  if (!o || !o.loaded) return ['NO SCHEDULE'];
+  const st = o.status || (o.season && o.season.over ? 'over' : 'off');
+  if (st === 'over') return o.pdf ? ['NEW SEASON', 'LOAD'] : ['SEASON OVER', 'NEW SEASON SOON'];
+  if (st === 'track') { const t = String((F && F.trackShort ? F.trackShort(o.statusTrack || '') : o.statusTrack) || '').toUpperCase(); return t ? ['TRACK NOT OWNED', t] : ['TRACK NOT OWNED']; }
+  if (st === 'other' || st === 'race') return [];
+  return ['OFF WEEK', 'NO RACE'];
+}
+// W49: the season is over and irdash found its PDF here: the one button loads it (/official/import, never a download)
+export function canLoad(o) { return !!(o && o.loaded && o.pdf && (o.status === 'over' || (!o.status && o.season && o.season.over))); }
 // W10-D: AGAIN is irdash's one rule (dash/src/aiagain.cs, /mydrive again {ok, car, track, trackShort, at}), the one the deck's START key reads;
 // HOME does not work it out from the library any more, so the two screens cannot disagree.
 // RIG READY's count (H2): how many of the seven apps it checked are up, "7/7"; '' when irdash listed none. apps: { id: app }.
@@ -223,6 +237,7 @@ const H = {
   act: null, busyUntil: 0, failUntil: 0, failStep: '', busyWord: '', dry: false, sent: [],
   run: null, runTimer: 0,                    // H1: DRIVE (his last car) in progress: { car, track, step, stale, ran }; one watchdog per step
   shownRing: undefined, shownHero: undefined, offAsked: 0, fixAt: 0, fixSig: '', say: '', fixId: '', fixSay: '', fixSayUntil: 0,
+  loadSay: '', loadSayUntil: 0,              // W49: LOAD's refusal (NOT A SEASON PDF) in the NEXT zone for 6 s
 
   now() { if (Clock && Clock.now) { const v = Clock.now(); return v instanceof Date ? v.getTime() : +v; } return Date.now(); },
   $(c) { return H.el ? H.el.querySelector(c) : null; },
@@ -287,9 +302,9 @@ const H = {
     H.shownRing = null;
     H.draw();          // Clock.now is the clock from here on (tests fix it)
   },
-  async loadOfficial() {
+  async loadOfficial(fresh) {
     H.offAsked = H.now();
-    try { H.off = await H.ctx.data.json('/official', 60000); } catch (e) { }
+    try { H.off = await H.ctx.data.json('/official', fresh ? 0 : 60000); } catch (e) { }
     if (H.el) H.draw();
   },
   async loadLib() { try { H.lib = await H.ctx.data.json('/api/library', 0); } catch (e) { } if (H.el) { H.noteNewest(); H.draw(); } },
@@ -310,12 +325,14 @@ const H = {
     const o = H.off, rows = [], key = {};
     if (!o || !o.loaded) return rows;
     const add = r => { if (!r || !r.t) return; const k = r.series + '|' + r.t; if (key[k]) return; key[k] = 1; rows.push(r); };
-    add(o.next);
-    if (o.nextMine) (o.days || []).forEach(d => (d.rows || []).forEach(r => { if (r.his) add(r); }));
+    // W49 (item 5): only his series count down; a "next" that is not his (nextMine false) is plain() below: no hero, no gold button
+    if (o.nextMine) { add(o.next); (o.days || []).forEach(d => (d.rows || []).forEach(r => { if (r.his) add(r); })); }
     rows.sort((a, b) => Date.parse(a.t) - Date.parse(b.t));
     return rows.slice(0, 4);
   },
   upcoming() { const now = H.now(); return H.races().find(r => Date.parse(r.t) > now) || null; },
+  // W49: the soonest race he can enter when it is not his series: one plain NEXT row
+  plain() { const o = H.off; return o && o.loaded && !o.nextMine && o.next && o.next.t && Date.parse(o.next.t) > H.now() ? o.next : null; },
 
   // the series of the session he is in: only when one of his races starts at this track within an hour of the session (no guessing)
   sessionSeries(track) {
@@ -346,7 +363,16 @@ const H = {
     const cd = up ? countdown(Date.parse(up.t), now) : { hero: null };
     H.shownHero = cd.hero != null;
     const day = t => localDay(t, now);                  // (the caps are the stylesheet's)
-    if (!rows.length) { lbl.textContent = 'Next'; box.innerHTML = '<div class="none">' + (H.off && H.off.loaded ? 'NO RACE THIS WEEK' : 'NO SCHEDULE') + '</div>'; return; }
+    if (!rows.length) {
+      // W49: the reason in label chips (SEASON OVER · NEW SEASON SOON, OFF WEEK · NO RACE, TRACK NOT OWNED · ROAD AMERICA); a LOAD
+      // answer (NOT A SEASON PDF) in their place for 6 s; then the soonest race of another series as a plain row (a time, no countdown)
+      lbl.textContent = 'Next';
+      const parts = H.loadSay && Date.now() < H.loadSayUntil ? [H.loadSay] : offParts(H.off, F), pl = H.plain();
+      box.innerHTML = (parts.length ? '<div class="none">' + parts.map(p => '<span>' + esc(p) + '</span>').join(DOT) + '</div>' : '') +
+        (pl ? '<div class="nx plain" data-t="' + Date.parse(pl.t) + '"><div class="t">' + esc(localTime(Date.parse(pl.t))) + DOT + esc(pl.tiny || F.seriesShort(pl.series)) + '</div>' +
+          '<div class="d">' + (localDay(Date.parse(pl.t), now) !== 'Today' ? esc(localDay(Date.parse(pl.t), now)) + DOT : '') + esc(F.trackShort(pl.track)) + '</div></div>' : '');
+      return;
+    }
     lbl.textContent = cd.hero != null ? 'Green flag in' : up ? 'Next' + DOT + day(Date.parse(up.t)) + (up.est ? DOT + 'Est' : '') : 'Next';
     const name = r => F.seriesShort(r.series), key = r => name(r) + '|' + F.trackShort(r.track);
     box.innerHTML = rows.map(r => {
@@ -562,6 +588,8 @@ const H = {
     // finds the series and never registers); the practice pick returns once the race's start has passed
     else if (soon)
       act = { official: true, series: soon.id, label: countdown(Date.parse(up.t), H.now()).hero != null ? 'Official' : 'Official' + DOT + soon.left, sub: [F.seriesShort(up.series), F.trackShort(up.track)].filter(Boolean).join(DOT).slice(0, 40), busy: 'Opening iRacing' };
+    // W49: the season is over and its new PDF is on this PC (Downloads or data\official): LOAD reads it (irdash /official/import)
+    else if (canLoad(H.off)) act = { load: true, label: 'Load', sub: 'New season', busy: 'Loading' };
     // W8-E: his newest drive is the AI weekend he just quit (under 12 h, nothing since, no failure since): AGAIN runs it once more
     // (irdeck airace again: Single Race, Last Settings, Race, on to the race car). No line of its own: W8-P's aiLine names it.
     // a fresh failure shows on this same button (RETRY, Failed · step: drawButton), so FAILED comes before AGAIN as on the deck
@@ -610,6 +638,12 @@ const H = {
     if (until) H.wake = setTimeout(() => { if (H.el) H.drawButton(); }, until - now + 20);
   },
 
+  // W49: the newest season PDF on this PC into the schedule (tests: dry = recorded, not sent)
+  async importPdf() {
+    H.sent.push({ c: 'import', a: '' });
+    if (H.dry) return null;
+    try { const r = await H.ctx.data.fetch('/official/import'); return JSON.parse(await r.text()); } catch (e) { return null; }
+  },
   // one irdash call, the same ones the deck makes (tests: dry = recorded, not sent)
   async send(c, a) {
     H.sent.push({ c: c, a: a || '' });
@@ -624,6 +658,15 @@ const H = {
       H.busyUntil = Date.now() + 25000; H.busyWord = act.busy; H.offSeq = +((H.st.keymsg || {}).seq) || 0; H.drawButton();
       // the series page when irdash named the series; else the OFFICIAL key's own press (the Official page)
       if (/^o[0-9a-f]{8}$/.test(act.series || '')) await H.send('ofdry', act.series); else await H.send('key', 'official');
+      return;
+    }
+    // W49 LOAD: one GET; irdash answers at once (LOADED, NOT A SEASON PDF, NO PDF); the schedule is read again fresh
+    if (act.load) {
+      H.busyUntil = Date.now() + 20000; H.busyWord = act.busy; H.drawButton();
+      const j = await H.importPdf();
+      H.busyUntil = 0; H.loadSay = j && j.ok === false && j.say ? String(j.say).toUpperCase() : ''; H.loadSayUntil = Date.now() + 6000;
+      await H.loadOfficial(true);
+      if (H.el) { H.drawButton(); setTimeout(() => { if (H.el) H.drawNow(); }, 6100); }
       return;
     }
     // W8-E AGAIN: one call; irdeck's phases (mydrive.run) carry the button's words from there (OPENING IRACING ... IN THE CAR)

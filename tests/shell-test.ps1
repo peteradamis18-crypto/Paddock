@@ -531,7 +531,7 @@ ok 'W24-C toast css is uppercase' ((Get-Content -Raw (Join-Path $w24 'pages\race
 ok 'W24-C home .none css is uppercase' ((Get-Content -Raw (Join-Path $w24 'pages\home.css')) -match '\.home \.none \{ text-transform: uppercase;')
 $w24r = Get-Content -Raw (Join-Path $w24 'pages\races.js'); $w24h = Get-Content -Raw (Join-Path $w24 'pages\home.js')
 ok 'W24-C DID NOT START in the source' ($w24r.Contains("'DID NOT START'") -and -not $w24r.Contains("'Did not start'"))
-ok 'W24-C NO RACE THIS WEEK / NO SCHEDULE in the source' ($w24h.Contains("'NO RACE THIS WEEK'") -and $w24h.Contains("'NO SCHEDULE'") -and -not $w24h.Contains("'No race this week'") -and -not $w24h.Contains("'No schedule'"))
+ok 'W24-C NO SCHEDULE in caps in the source; W49: NO RACE THIS WEEK is gone, OFF WEEK · NO RACE, SEASON OVER, TRACK NOT OWNED in its place' ($w24h.Contains("'NO SCHEDULE'") -and -not $w24h.Contains("NO RACE THIS WEEK") -and $w24h.Contains("['OFF WEEK', 'NO RACE']") -and $w24h.Contains("'SEASON OVER'") -and $w24h.Contains("'TRACK NOT OWNED'") -and -not $w24h.Contains("'No schedule'"))
 foreach ($s in 'home', 'races', 'review', 'rig', 'restarting', 'offline', 'kids', 'tow', 'keymsg', 'driving', 'race-forced', 'guest', 'guest-drive', 'startup', 'idle-home') { ok "picture tests\shots\rework\shell-$s.png" (Test-Path (Join-Path $shots "shell-$s.png")) }
 "shell-test: $($script:pass) ok, $($script:fail) FAIL"
 if ($script:fail -gt 0 -or $script:pass -eq 0) { exit 1 }

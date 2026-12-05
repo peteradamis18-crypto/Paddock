@@ -41,6 +41,11 @@ static class T
     static int Main(string[] a)
     {
         string mode = a.Length > 0 ? a[0] : "unit";
+        // W49: never the user's real Downloads: a folder of the test's own (only the rollover modes make it)
+        Official.DownloadsOverride = Path.Combine(a.Length > 1 ? a[1] : Path.GetTempPath(), "Downloads-test");
+        if (mode == "roll") { Roll(a[1]); Console.WriteLine("RESULT " + pass + " " + fail); return fail == 0 ? 0 : 1; }
+        if (mode == "fetchnext") { FetchNext(a[1]); Console.WriteLine("RESULT " + pass + " " + fail); return fail == 0 ? 0 : 1; }
+        if (mode == "rollfx") { RollFx(a[1], a[2], a.Length > 3 && a[3] == "pdf"); return 0; }
         if (mode == "unit") Unit();
         else if (mode == "glue") Glue(a[1]);
         else if (mode == "source") Source(a[1], a.Length > 2 ? a[2] : a[1]);
@@ -418,6 +423,7 @@ static class T
         Official.TransportCalls = 0;
         Official.TestTransport = delegate (string u) { byte[] b; return bag.TryGetValue(u, out b) ? b : null; };
         try { File.Delete(Path.Combine(dir, "fetch.txt")); } catch { }
+        try { File.Delete(Path.Combine(dir, "season.json")); } catch { }      // W49: no schedule loaded (an ended S4 would send it on to 2027-s1)
         string gotHtml = Official.FetchIfAllowed();
         Check("HTML fallback selected only when PDF link is absent", gotHtml == null && Official.TransportCalls == 1);
         Official.TestTransport = null; WriteProfile(dir, "no", "");
@@ -565,6 +571,186 @@ static class T
         j = Parse(Official.Json(nowIso));
         mine = Arr(j["mine"]) ?? new object[0]; nx = j["next"] == null ? null : Obj(j["next"]);
         Check("nothing known: \"mine\" is empty and next falls back to the soonest race he can enter (Mazda Cup 12:10)", mine.Length == 0 && nx != null && S(nx["series"]).StartsWith("Global Mazda") && S(nx["t"]) == "2026-11-14T12:10:00Z" && S(j["nextMine"]) == "False");
+    }
+
+    // ---------------------------------------------------------------- W49: the season rollover (findings-pass-39)
+    // 2026 Season 4: his GR86 Cup (by SIMAGIC) at Road Atlanta in week 11 and at Road America in week 12 (he does not own Road America),
+    // no week 13; a Toyota Spec Challenge with the same car at the same track in week 11 (the two-series week); the MX-5 Cup at Lime Rock
+    // in weeks 11-13 (owned, not his series: the week-13 series that keeps the season open to 15 Dec). 2027 Season 1: the GR86 Cup renamed
+    // ("Toyota GR86 Cup", no sponsor), its Fixed twin, and the MX-5 Cup.
+    static readonly string Gr = "Races every 2 hours at :15 past", Mx = "Races hourly at :10";
+    public static byte[] S4RollPdf()
+    {
+        List<string[]> pg = new List<string[]>(); int y = 740; pg.Add(I(302, 18, "1"));
+        Series(pg, ref y, "Toyota GR86 Cup by SIMAGIC - 2026 Season 4", new string[] { "Toyota GR86" }, "Rookie (1.0) --> Pro/WC (4.0)", Gr, new string[][] {
+            new string[] { "11", "2026-11-24", "Road Atlanta - Full Course", "30 mins" }, new string[] { "12", "2026-12-01", "Road America - Full Course", "30 mins" } });
+        Series(pg, ref y, "Toyota Spec Challenge - 2026 Season 4", new string[] { "Toyota GR86" }, "Rookie (1.0) --> Pro/WC (4.0)", Gr, new string[][] {
+            new string[] { "11", "2026-11-24", "Road Atlanta - Full Course", "20 mins" } });
+        List<string[]> pg2 = new List<string[]>(); y = 740; pg2.Add(I(302, 18, "2"));
+        Series(pg2, ref y, "Global Mazda MX-5 Cup - 2026 Season 4", new string[] { "Global Mazda MX-5 Cup" }, "Rookie (1.0) --> Pro/WC (4.0)", Mx, new string[][] {
+            new string[] { "11", "2026-11-24", "Lime Rock Park - Full Course", "20 mins" }, new string[] { "12", "2026-12-01", "Lime Rock Park - Full Course", "20 mins" }, new string[] { "13", "2026-12-08", "Lime Rock Park - Full Course", "20 mins" } });
+        return MakePdf(new List<List<string[]>> { pg, pg2 });
+    }
+    public static byte[] S1RollPdf()
+    {
+        List<string[]> pg = new List<string[]>(); int y = 740; pg.Add(I(302, 18, "1"));
+        string[][] wk = new string[][] { new string[] { "1", "2026-12-15", "Road Atlanta - Full Course", "30 mins" }, new string[] { "2", "2026-12-22", "Lime Rock Park - Full Course", "30 mins" } };
+        Series(pg, ref y, "Toyota GR86 Cup - 2027 Season 1", new string[] { "Toyota GR86" }, "Rookie (1.0) --> Pro/WC (4.0)", Gr, wk);
+        Series(pg, ref y, "Toyota GR86 Cup - Fixed - 2027 Season 1", new string[] { "Toyota GR86" }, "Rookie (1.0) --> Pro/WC (4.0)", "Races every 2 hours at :45 past", wk);
+        List<string[]> pg2 = new List<string[]>(); y = 740; pg2.Add(I(302, 18, "2"));
+        Series(pg2, ref y, "Global Mazda MX-5 Cup - 2027 Season 1", new string[] { "Global Mazda MX-5 Cup" }, "Rookie (1.0) --> Pro/WC (4.0)", Mx, wk);
+        return MakePdf(new List<List<string[]>> { pg, pg2 });
+    }
+
+    // the pretend root: he owns the GR86, the MX-5, Road Atlanta and Lime Rock (not Road America); two rated GR86 races at Road Atlanta in
+    // week 11 (both GR86 series fit them) and an AI race in the MX-5; mine.txt already names his GR86 Cup (by SIMAGIC); S4 imported
+    static string BuildRollRoot(string root, bool mine)
+    {
+        string dir = Path.Combine(root, @"data\official");
+        Directory.CreateDirectory(dir); Directory.CreateDirectory(Path.Combine(root, "dash"));
+        foreach (string c in new string[] { "toyotagr86", "mx5\\mx52016" }) { string cd = Path.Combine(root, "iRacing\\cars\\" + c); Directory.CreateDirectory(cd); File.WriteAllText(Path.Combine(cd, Path.GetFileName(c) + ".dat"), "x"); }
+        foreach (string t in new string[] { "roadatlanta", "limerock" }) Directory.CreateDirectory(Path.Combine(root, "iRacing\\tracks\\" + t));
+        File.WriteAllText(Path.Combine(dir, "profile.ini"), "iracing=" + Path.Combine(root, "iRacing") + "\r\nevening=18\r\nautodownload=no\r\nscheduleurl=\r\n");
+        File.WriteAllText(Path.Combine(root, @"dash\career-cache.tsv"), string.Join("\n", new string[] {
+            CareerRow("toyotagr86_roadatlanta full 2026-11-25 20-15-00.ibt", U("2026-11-25 20:15"), "Toyota GR86", "Road Atlanta", "Race", "Race", 1350),
+            CareerRow("toyotagr86_roadatlanta full 2026-11-26 20-15-00.ibt", U("2026-11-26 20:15"), "Toyota GR86", "Road Atlanta", "Race", "Race", 1350),
+            CareerRow("mx52016_limerock full 2026-11-26 18-00-00.ibt", U("2026-11-26 18:00"), "Global Mazda MX-5 Cup", "Lime Rock Park", "Race", "Race", 1) }) + "\n");
+        if (mine) File.WriteAllText(Path.Combine(dir, "mine.txt"), "; his series\r\ntoyotagr86cupbysimagic\r\n");
+        OfInit(dir);
+        Official.MinSeries = 2;
+        string pdf = Path.Combine(root, "s4-roll.pdf"); File.WriteAllBytes(pdf, S4RollPdf());
+        return Official.ImportPath(pdf, "fixture");
+    }
+
+    static string RouteJ(string path, string name, out int code)
+    {
+        Dictionary<string, string> q = new Dictionary<string, string>(); if (name != null) q["name"] = name;
+        return Official.Route(path, q, out code);
+    }
+    static string Say(string j) { return j == null ? "" : S(Parse(j)["say"]); }
+
+    static void Roll(string root)
+    {
+        Console.WriteLine("14. the season rollover (W49)");
+        // the pure parts
+        Check("season slug: 2026 Season 4 -> 2026s4, a page /seasons/2027-s1/ -> 2027s1, no season -> \"\"", OfficialCore.SeasonSlug("2026 Season 4") == "2026s4" && OfficialCore.SeasonSlug("https://www.iracing.com/seasons/2027-s1/") == "2027s1" && OfficialCore.SeasonSlug("Season schedule") == "");
+        Check("next season page: 2026 Season 4 -> /seasons/2027-s1/ (the year wraps), 2027 Season 1 -> 2027-s2, 2027 Season 3 -> 2027-s4, unknown -> \"\"",
+            OfficialCore.NextSeasonPage("2026 Season 4") == "https://www.iracing.com/seasons/2027-s1/" && OfficialCore.NextSeasonPage("2027 Season 1") == "https://www.iracing.com/seasons/2027-s2/" &&
+            OfficialCore.NextSeasonPage("https://www.iracing.com/seasons/2027-s3/") == "https://www.iracing.com/seasons/2027-s4/" && OfficialCore.NextSeasonPage("") == "");
+        Check("a season page is a /seasons/20xx-sN/ page, not a PDF link", OfficialCore.IsSeasonPage("https://www.iracing.com/seasons/2026-s4/") && !OfficialCore.IsSeasonPage("https://www.iracing.com/seasons/2026-s4/schedule.pdf"));
+        List<OfSeries> s4 = OfficialCore.ParseSeason(PdfText.Extract(S4RollPdf()));
+        OfficialCore.SessionHint h = new OfficialCore.SessionHint(); h.When = U("2026-11-25 20:15"); h.Car = "Toyota GR86"; h.Track = "Road Atlanta"; h.Race = true;
+        HashSet<string> both = OfficialCore.SeriesOfRaces(s4, new OfficialCore.SessionHint[] { h }, 1), pref = OfficialCore.SeriesOfRaces(s4, new OfficialCore.SessionHint[] { h }, 1, new HashSet<string> { "toyotagr86cupbysimagic" });
+        Check("two-series week: a GR86 race at Road Atlanta in week 11 fits both GR86 series; with his saved key only his (" + string.Join(",", both.ToArray()) + " / " + string.Join(",", pref.ToArray()) + ")", both.Count == 2 && pref.Count == 1 && pref.Contains("toyotagr86cupbysimagic"));
+
+        string m = BuildRollRoot(root, true);
+        string dir = Path.Combine(root, @"data\official"), dl = Official.DownloadsOverride;
+        Check("the S4 fixture is read" + (m == null ? "" : " - " + m), m == null);
+        Dictionary<string, object> j = Parse(Official.Json("2026-11-25T12:00:00Z"));
+        Check("week 11: his GR86 Cup counts down (status race, nextMine), at Road Atlanta", S(j["status"]) == "race" && S(j["nextMine"]) == "True" && S(Obj(j["next"])["series"]).StartsWith("Toyota GR86 Cup by SIMAGIC"), S(j["status"]) + " " + S(j["nextMine"]));
+        object[] mine = Arr(j["mine"]) ?? new object[0];
+        Check("two-series week: his series is the GR86 Cup only (mine.txt wins), not the Spec Challenge he raced the same car at", mine.Length == 1 && S(mine[0]) == "toyotagr86cupbysimagic", string.Join(",", mine.Select(delegate (object o) { return S(o); }).ToArray()));
+        Official.Json(null);    // the real clock writes mine.txt
+        Check("mine.txt does not grow the other series of the two-series week", !File.ReadAllText(Path.Combine(dir, "mine.txt")).Contains("toyotaspecchallenge"));
+        Check("two-series week label: the race is GR86 CUP (his), not \"\" for two matches", Official.SeriesLabelFor("Toyota GR86", "Road Atlanta", U("2026-11-25 20:15")) == "GR86 CUP");
+
+        j = Parse(Official.Json("2026-12-02T12:00:00Z"));
+        Dictionary<string, object> nx = j["next"] == null ? null : Obj(j["next"]);
+        Check("week 12 (Road America, not owned): status track, statusTrack Road America, the week is not his race", S(j["status"]) == "track" && S(j["statusTrack"]) == "Road America" && S(j["nextMine"]) == "False", S(j["status"]) + " / " + S(j["statusTrack"]));
+        Check("a race that is not his: next is the MX-5 Cup (he can enter it), his:false, nextMine false (HOME: a plain NEXT row, no hero, no gold button)", nx != null && S(nx["series"]).StartsWith("Global Mazda") && S(nx["his"]) == "False");
+        j = Parse(Official.Json("2026-12-09T12:00:00Z"));
+        Check("week 13 (his series has none): status off (OFF WEEK), the season is not over (the MX-5 runs a week 13)", S(j["status"]) == "off" && S(Obj(j["season"])["over"]) == "False" && S(Obj(j["season"])["ends"]) == "2026-12-15", S(j["status"]));
+        j = Parse(Official.Json("2026-12-16T00:00:00Z"));
+        Check("16 Dec: season over, status over, no PDF found (pdf \"\")", S(Obj(j["season"])["over"]) == "True" && S(j["status"]) == "over" && S(j["pdf"]) == "", S(j["status"]) + " " + S(j["pdf"]));
+        Check("SeasonOver() by the real clock (5 Dec) is false for this season (ends 15 Dec)", !Official.SeasonOver() || DateTime.UtcNow >= U("2026-12-15 00:00"));
+        int code; string r;
+        r = RouteJ("/official/race", null, out code);
+        Check("/official/race carries over (" + r + ")", code == 200 && r.Contains("\"over\":"));
+
+        Console.WriteLine("15. the import route (no download)");
+        r = RouteJ("/official/import", null, out code);
+        Check("no season PDF anywhere: 404 NO PDF", code == 404 && Say(r) == "NO PDF", code + " " + r);
+        r = RouteJ("/official/import", "..\\..\\x.pdf", out code);
+        Check("a path in the name: 400 BAD NAME (only a file name in data\\official or Downloads)", code == 400 && Say(r) == "BAD NAME", code + " " + r);
+        r = RouteJ("/official/import", "missing.pdf", out code);
+        Check("a named PDF that is not there: 404 NO PDF", code == 404 && Say(r) == "NO PDF", code + " " + r);
+        Directory.CreateDirectory(dl);
+        string junk = Path.Combine(dl, "Season junk.pdf"); File.WriteAllBytes(junk, Encoding.ASCII.GetBytes("%PDF-1.4 " + new string('x', 3000))); File.SetLastWriteTimeUtc(junk, DateTime.UtcNow.AddSeconds(5));
+        File.WriteAllText(Path.Combine(dl, "holiday photos.pdf"), "%PDF-1.4 x"); File.SetLastWriteTimeUtc(Path.Combine(dl, "holiday photos.pdf"), DateTime.UtcNow.AddSeconds(9));
+        j = Parse(Official.Json("2026-12-16T00:00:00Z"));
+        Check("a PDF named like a season schedule in Downloads is offered (pdf), one with another name is not", S(j["pdf"]) == "Season junk.pdf", S(j["pdf"]));
+        string before = File.ReadAllText(Path.Combine(dir, "season.json"));
+        r = RouteJ("/official/import", null, out code);
+        Check("it is not a schedule: 422 NOT A SEASON PDF, season.json untouched", code == 422 && Say(r) == "NOT A SEASON PDF" && File.ReadAllText(Path.Combine(dir, "season.json")) == before, code + " " + r);
+        j = Parse(Official.Json("2026-12-16T00:00:00Z"));
+        Check("the refused PDF is not offered again (pdf \"\")", S(j["pdf"]) == "", S(j["pdf"]));
+        Sdk.FakeConnected = true; r = RouteJ("/official/import", null, out code); Sdk.FakeConnected = false;
+        Check("in a session: 409 NOT WHILE DRIVING", code == 409 && Say(r) == "NOT WHILE DRIVING", code + " " + r);
+        string s1 = Path.Combine(dl, "2027 Season 1 Schedule.pdf"); File.WriteAllBytes(s1, S1RollPdf()); File.SetLastWriteTimeUtc(s1, DateTime.UtcNow.AddSeconds(10));
+        j = Parse(Official.Json("2026-12-16T00:00:00Z"));
+        Check("the 2027 S1 PDF in Downloads is offered: pdf names it (HOME: NEW SEASON - LOAD)", S(j["pdf"]) == "2027 Season 1 Schedule.pdf", S(j["pdf"]));
+        r = RouteJ("/official/import", null, out code);
+        Dictionary<string, object> ans = Parse(r);
+        Check("LOAD: 200 LOADED, the file and the season it parsed (2027 Season 1)", code == 200 && S(ans["ok"]) == "True" && S(ans["say"]) == "LOADED" && S(ans["file"]) == "2027 Season 1 Schedule.pdf" && S(ans["season"]) == "2027 Season 1", r);
+        Check("the old schedule is kept as season-2026s4.json before season.json is replaced", File.Exists(Path.Combine(dir, "season-2026s4.json")) && File.ReadAllText(Path.Combine(dir, "season-2026s4.json")) == before && File.ReadAllText(Path.Combine(dir, "season.json")).Contains("2027 Season 1"));
+        j = Parse(Official.Json("2026-12-16T00:00:00Z"));
+        Check("after the load: not over, nothing offered", S(Obj(j["season"])["over"]) == "False" && S(j["pdf"]) == "", S(Obj(j["season"])["over"]));
+
+        Console.WriteLine("16. labels across seasons and names");
+        Check("archived season: a race of week 11 of S4 is still GR86 CUP after S1 replaced season.json (two series fit: his wins)", Official.SeriesLabelFor("Toyota GR86", "Road Atlanta", U("2026-11-25 20:15")) == "GR86 CUP", Official.SeriesLabelFor("Toyota GR86", "Road Atlanta", U("2026-11-25 20:15")));
+        Check("an MX-5 race at Lime Rock in week 12 of S4 is MX-5 CUP (one series, from the kept file)", Official.SeriesLabelFor("Global Mazda MX-5 Cup", "Lime Rock Park", U("2026-12-02 20:10")) == "MX-5 CUP");
+        Check("a GR86 race in week 1 of S1 at Road Atlanta: two series (the Cup and its Fixed twin) give the one label GR86 CUP", Official.SeriesLabelFor("Toyota GR86", "Road Atlanta", U("2026-12-16 20:15")) == "GR86 CUP");
+        j = Parse(Official.Json("2026-12-16T18:00:00Z"));
+        mine = Arr(j["mine"]) ?? new object[0]; nx = j["next"] == null ? null : Obj(j["next"]);
+        Check("renamed series: mine.txt holds only toyotagr86cupbysimagic, the new schedule calls it Toyota GR86 Cup: that one counts as his (the open one, not Fixed)",
+            mine.Select(delegate (object o) { return S(o); }).Contains("toyotagr86cup") && !mine.Select(delegate (object o) { return S(o); }).Contains("toyotagr86cupfixed") && S(j["nextMine"]) == "True" && nx != null && S(nx["series"]) == "Toyota GR86 Cup" && S(j["status"]) == "race",
+            string.Join(",", mine.Select(delegate (object o) { return S(o); }).ToArray()) + " / " + (nx == null ? "" : S(nx["series"])));
+    }
+
+    // tests\home-test.ps1: /official at a moment of the rollover root (pdf: a 2027 S1 PDF waits in Downloads)
+    static void RollFx(string root, string nowIso, bool pdf)
+    {
+        string m = BuildRollRoot(root, true);
+        if (m != null) { Console.WriteLine("ERROR " + m); return; }
+        if (pdf) { string dl = Official.DownloadsOverride; Directory.CreateDirectory(dl); string f = Path.Combine(dl, "2027 Season 1 Schedule.pdf"); File.WriteAllBytes(f, S1RollPdf()); File.SetLastWriteTimeUtc(f, DateTime.UtcNow.AddSeconds(10)); }
+        Console.WriteLine("JSON " + Official.Json(nowIso));
+    }
+
+    // W49 (item 1): with Peter's yes (autodownload=yes) a schedule that is over looks at the next season's page; a fake fetcher, no network
+    static void FetchNext(string root)
+    {
+        Console.WriteLine("17. the yes that keeps working: the next season's page (fake fetcher)");
+        string dir = Path.Combine(root, @"data\official"); Directory.CreateDirectory(dir);
+        OfInit(dir); Official.MinSeries = 3;
+        string old = Path.Combine(root, "old.pdf"); File.WriteAllBytes(old, FixturePdf());      // 2026 Season 4, its last week ended 20 Oct
+        Check("an S4 schedule whose last week has gone is loaded (over by the real clock)", Official.ImportPath(old, "fixture") == null && Official.SeasonOver());
+        List<string> asked = new List<string>();
+        Dictionary<string, byte[]> bag = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+        bag["https://www.iracing.com/seasons/2027-s1/"] = Encoding.UTF8.GetBytes("<html><body><a href=\"/seasons/2027-s1/schedule.pdf\">2027 Season 1</a></body></html>");
+        bag["https://www.iracing.com/seasons/2027-s1/schedule.pdf"] = S1RollPdf();
+        bag["https://www.iracing.com/seasons/2026-s4/"] = Encoding.UTF8.GetBytes("<html><body><a href=\"/seasons/2026-s4/schedule.pdf\">2026 Season 4</a></body></html>");
+        bag["https://www.iracing.com/seasons/2026-s4/schedule.pdf"] = FixturePdf();
+        Official.TestTransport = delegate (string u) { asked.Add(u); byte[] b; return bag.TryGetValue(u, out b) ? b : null; };
+        WriteProfile(dir, "no", "https://www.iracing.com/seasons/2026-s4/");
+        try { File.Delete(Path.Combine(dir, "fetch.txt")); } catch { }
+        Official.TransportCalls = 0;
+        Check("autodownload=no stays a no: nothing asked, even with the season over", Official.FetchIfAllowed() == "consent" && Official.TransportCalls == 0);
+        WriteProfile(dir, "yes", "https://www.iracing.com/seasons/2026-s4/");
+        Official.MinSeries = 2;
+        string got = Official.FetchIfAllowed();
+        Check("autodownload=yes, pinned to 2026-s4, the season over: it asks /seasons/2027-s1/ and its PDF, not the old page (" + string.Join(" ", asked.ToArray()) + ")", got == null && asked.Count == 2 && asked[0] == "https://www.iracing.com/seasons/2027-s1/" && asked[1] == "https://www.iracing.com/seasons/2027-s1/schedule.pdf");
+        Check("the new season is loaded (2027 Season 1), the old one kept as season-2026s4.json, profile.ini still names 2026-s4", File.ReadAllText(Path.Combine(dir, "season.json")).Contains("2027 Season 1") && File.Exists(Path.Combine(dir, "season-2026s4.json")) && File.ReadAllText(Path.Combine(dir, "profile.ini")).Contains("2026-s4"));
+        asked.Clear();
+        Check("once a day: a second try the same day asks nothing", Official.FetchIfAllowed() == "fresh" && asked.Count == 0);
+        try { File.Delete(Path.Combine(dir, "fetch.txt")); } catch { }
+        Official.FetchIfAllowed();
+        Check("2027 S1 loaded, not over: the next daily look is 2027-s1's own page, never back to the pinned 2026-s4 (it would put the old season back)", asked.Count >= 1 && asked[0] == "https://www.iracing.com/seasons/2027-s1/" && !asked.Contains("https://www.iracing.com/seasons/2026-s4/") && File.ReadAllText(Path.Combine(dir, "season.json")).Contains("2027 Season 1"), string.Join(" ", asked.ToArray()));
+        WriteProfile(dir, "yes", "https://www.iracing.com/seasons/2027-s2/"); try { File.Delete(Path.Combine(dir, "fetch.txt")); } catch { } asked.Clear();
+        Official.FetchIfAllowed();
+        Check("a later page Peter pinned himself (2027-s2) is asked as it is", asked.Count >= 1 && asked[0] == "https://www.iracing.com/seasons/2027-s2/", string.Join(" ", asked.ToArray()));
+        Sdk.FakeBusy = "pretend session"; try { File.Delete(Path.Combine(dir, "fetch.txt")); } catch { } asked.Clear();
+        Check("never in a session: busy, nothing asked", Official.FetchIfAllowed() == "busy" && asked.Count == 0);
+        Sdk.FakeBusy = null; Official.TestTransport = null; WriteProfile(dir, "no", "");
     }
 
     // tests\home-test.ps1: /official for HOME, made by this same code (the "his" flags are the server's, not typed by hand)

@@ -98,6 +98,27 @@ $logLine = $mo | Where-Object { $_ -match "official: Peter's series: " } | Selec
 Check "the start-up log names his series: $($logLine -replace '^\s*\[log\]\s*', '')" ($logLine -match "official: Peter's series: " -and $logLine -match 'Toyota GR Cup' -and $logLine -match 'Porsche Cup' -and $logLine -notmatch 'Mazda')
 Check 'the log line is written once, not on every rebuild' (@($mo | Where-Object { $_ -match "official: Peter's series: " }).Count -le 2)
 
+# ================= W49 the season rollover (findings-pass-39) =================
+Section '14-16. W49 season over, off week, track not owned, not his, import, kept seasons, renamed and two-series weeks'
+$rr = Join-Path $tmp 'rollroot'; New-Item -ItemType Directory -Force $rr | Out-Null
+$ro = @(& $unit roll $rr)
+$ro | Where-Object { $_ -match '^(  ok|  FAIL|\d+\.)' }
+$ro | Where-Object { $_ -match 'Unhandled|Exception' } | ForEach-Object { "  $_" }
+$res = ($ro | Where-Object { $_ -match '^RESULT' } | Select-Object -Last 1) -split ' '
+if ($res.Count -ge 3) { $script:pass += [int]$res[1]; $script:fail += [int]$res[2] } else { $script:fail++; '  FAIL  the rollover test did not finish' }
+Check 'W49: the import and its refusal are logged with the file name and the season it parsed' (($ro -match 'imported 3 series \(2027 Season 1\) from file 2027 Season 1 Schedule\.pdf').Count -ge 1 -and ($ro -match 'import Season junk\.pdf refused').Count -ge 1 -and ($ro -match 'kept the old schedule as season-2026s4\.json').Count -ge 1)
+Check 'W49: the renamed-series choice is logged once' (@($ro | Where-Object { $_ -match '\[log\] official: no saved series of his.*counts as his' }).Count -eq 1)
+Section '17. W49 the next season''s page behind autodownload=yes (fake fetcher, no network)'
+$fr = Join-Path $tmp 'fetchroot'; New-Item -ItemType Directory -Force $fr | Out-Null
+$fo = @(& $unit fetchnext $fr)
+$fo | Where-Object { $_ -match '^(  ok|  FAIL|\d+\.)' }
+$fo | Where-Object { $_ -match 'Unhandled|Exception' } | ForEach-Object { "  $_" }
+$res = ($fo | Where-Object { $_ -match '^RESULT' } | Select-Object -Last 1) -split ' '
+if ($res.Count -ge 3) { $script:pass += [int]$res[1]; $script:fail += [int]$res[2] } else { $script:fail++; '  FAIL  the next-season fetch test did not finish' }
+$odw = Get-Content "$root\dash\src\official.cs" -Raw; $rsw = Get-Content "$root\dash\src\rigstate.cs" -Raw
+Check 'W49: /official/import is a real route, needs the X-Paddock header (Gate.ChangesState) and never downloads (no GetUrlBytes on its path)' ($odw -match 'path == "/official/import"' -and $rsw -match 'case "/official/import":' -and ([regex]::Match($odw, '(?s)static string ImportAt\(.*?\n        \}').Value -notmatch 'GetUrlBytes|WebRequest'))
+Check 'W49: the test runs never read the real Downloads folder (official-unit sets DownloadsOverride first)' ((Get-Content "$root\tests\official-unit.cs" -Raw) -match 'Official\.DownloadsOverride = Path\.Combine\(a\.Length > 1')
+
 # ================= H-01 source / S4 / 2027 =================
 $fix = Join-Path $root 'data\official\fixtures'
 $srcRoot = Join-Path $tmp 'h01root'

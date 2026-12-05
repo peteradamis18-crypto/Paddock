@@ -17,7 +17,7 @@ window.data = { __paddock: true, state: window.__fx.state, online: window.__fx.o
   json(u) { return window.fetch(u).then(r => r.json()); }, fetch(u, o) { return window.fetch(u, o); } };
 window.__emit = (n, a, b) => mk(n).slice().forEach(f => f(a, b));
 window.fetch = (u) => { u = String(u); window.__req.push(u); const j = o => Promise.resolve(new Response(JSON.stringify(o)));
-  if (u === '/official') return j(window.__fx.official); if (u === '/api/library') return j(window.__fx.library); if (u === '/home') return j(window.__fx.home);
+  if (u === '/official') return j(window.__fx.official); if (u === '/official/import') { if (window.__onImport) window.__onImport(); return j(window.__importAnswer || { ok: true, say: 'LOADED', file: '2027 Season 1 Schedule.pdf', season: '2027 Season 1' }); } if (u === '/api/library') return j(window.__fx.library); if (u === '/home') return j(window.__fx.home);
   if (u === '/ailevel') return window.__fx.ailevel ? j(window.__fx.ailevel) : Promise.resolve(new Response('{}', { status: 404 })); if (u === '/mydrive') return j(window.__mydrive()); if (u.indexOf('/api/do?') === 0) return j(u.indexOf('c=doctorfix') > 0 ? { ok: true, say: window.__fixSay === undefined ? '' : window.__fixSay } : { ok: true }); return Promise.resolve(new Response('{}', { status: 404 })); };
 </script></head><body>
 <header><b>PADDOCK</b><span>Sat 14 Nov</span><nav><span class="on">HOME</span><span>RACES</span><span>REVIEW</span><span>RIG</span></nav></header>

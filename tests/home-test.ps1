@@ -46,9 +46,23 @@ $ofJson = ''
 if (Test-Path $ou) { New-Item -ItemType Directory -Force "$tmp\ofroot" | Out-Null; $ofJson = ((& $ou homefx "$tmp\ofroot" '2026-11-14T12:30:00Z') | Where-Object { $_ -like 'JSON *' } | Select-Object -First 1) -replace '^JSON ', '' }
 if ($ofJson -match '"loaded":true') { $pass++; '  ok    0. /official made by official.cs for the fixture (his series flagged by the server)' } else { $fail++; '  FAIL  0. /official could not be made from the server code'; exit 1 }
 
-$fx = 'official: ' + $ofJson + ', library: ' + (& $read 'library.json') + ', home: ' + (& $read 'home.json') + ', state: ' + (& $read 'state.json')
+# W49: /official through the season rollover, from the same server code (official-unit rollfx: his GR86 Cup by SIMAGIC; S4 week 12 at Road
+# America he does not own, no week 13 for him, the MX-5 Cup (not his) running to 15 Dec; pdf = a 2027 S1 PDF waits in Downloads)
+$w49 = @()
+foreach ($k in @(@('race', '2026-11-25T12:00:00Z', ''), @('track', '2026-12-02T12:00:00Z', ''), @('off', '2026-12-09T12:00:00Z', ''), @('over', '2026-12-16T00:00:00Z', ''), @('load', '2026-12-16T00:00:00Z', 'pdf'))) {
+  $d = Join-Path $tmp ('roll-' + $k[0]); New-Item -ItemType Directory -Force $d | Out-Null
+  $jw = ((& $ou rollfx $d $k[1] $k[2]) | Where-Object { $_ -like 'JSON *' } | Select-Object -First 1) -replace '^JSON ', ''
+  if ($jw -match '"loaded":true') { $pass++; "  ok    0. W49 /official for $($k[0]) ($($k[1])) made by official.cs" } else { $fail++; "  FAIL  0. W49 /official for $($k[0]) could not be made"; $jw = '{}' }
+  $w49 += ($k[0] + ': ' + $jw)
+}
+$fx = 'official: ' + $ofJson + ', w49: { ' + ($w49 -join ', ') + ' }, library: ' + (& $read 'library.json') + ', home: ' + (& $read 'home.json') + ', state: ' + (& $read 'state.json')
 $shellSrc = & $read 'shell.html'
 $statesJs = & $read 'states.js'
+# W49: the rollover states (the fixture's own clock moved to that moment; the rest of HOME as at rest)
+$statesJs += "`nwindow.__setups['w49-track'] = fx => { window.__setups['rig-on-idle'](fx); fx.official = fx.w49.track; window.__now = Date.parse(fx.official.next.t) - 7 * 60000; };"
+$statesJs += "`nwindow.__setups['w49-off'] = fx => { window.__setups['rig-on-idle'](fx); fx.official = fx.w49.off; window.__now = Date.parse(fx.official.next.t) - 7 * 60000; };"
+$statesJs += "`nwindow.__setups['w49-over'] = fx => { window.__setups['rig-on-idle'](fx); fx.official = fx.w49.over; window.__now = Date.parse('2026-12-16T12:00:00Z'); };"
+$statesJs += "`nwindow.__setups['w49-load'] = fx => { window.__setups['rig-on-idle'](fx); fx.official = fx.w49.load; window.__now = Date.parse('2026-12-16T12:00:00Z'); };"
 # W12-E: the picture state for a pick with drives and no PB: the line under DRIVE is just the count
 $statesJs += "`nwindow.__setups['nopb'] = fx => { window.__setups['rig-on-idle'](fx); fx.state.mydrive.all = [{ id: 'r1', car: 'Toyota GR86', carShort: 'GR86', track: 'Road Atlanta', trackShort: 'Road Atlanta', n: 1, ago: 'yesterday', chosen: true }]; fx.home.pbs = []; };"
 # W15-E: the picture state for the iR change on the MY DRIVES race rows (with the countdown and its three upcoming rows at one size)
@@ -698,6 +712,36 @@ window.__run = async () => {
   window.__req.length = 0; await sleep(3000);
   ok('4. after unmount nothing runs (no requests in 3 s)', window.__req.length === 0);
 
+  // ---------------- W49 (findings-pass-39): the season rollover ----------------
+  const prose49 = () => [...document.querySelectorAll('#page *')].filter(e => vis(e) && !e.closest('[data-copy]')).flatMap(e => [...e.childNodes].filter(n => n.nodeType === 3 && n.textContent.trim()).map(n => n.textContent.trim()))
+    .filter(w => /[a-z]\.(\s|$)|\b(you|your|please|will|press)\b/i.test(w) || w.split(/\s+/).filter(x => /[A-Za-z0-9]/.test(x)).length > 5);
+  for (const [st, words, plain] of [['w49-track', 'TRACK NOT OWNED · ROAD AMERICA', true], ['w49-off', 'OFF WEEK · NO RACE', true], ['w49-over', 'SEASON OVER · NEW SEASON SOON', false]]) {
+    await use(st);
+    const o = window.__fx.official;
+    ok('W49 ' + st + ': NEXT says ' + words + ' (each part its own label, caps)', txt('.now .none') === words && [...document.querySelectorAll('#page .now .none span')].every(s => s.textContent === s.textContent.toUpperCase()) && getComputedStyle(q('.now .none')).textTransform === 'uppercase', txt('.now'));
+    ok('W49 ' + st + ': the server said ' + o.status + (o.status === 'track' ? ' (' + o.statusTrack + ')' : ''), o.status === st.slice(4) && (st !== 'w49-track' || o.statusTrack === 'Road America'), o.status);
+    ok('W49 ' + st + ': not "NO RACE THIS WEEK" any more', !/NO RACE THIS WEEK/i.test(txt('.now')));
+    if (plain) {
+      ok('W49 ' + st + ': the race that is not his (MX-5 Cup, 7 min away) is one plain NEXT row: a time and its name, no hero, no countdown, no GREEN FLAG IN', o.nextMine === false && o.next.his === false && !!q('.now .nx.plain') && !q('.now .nx.big') && !q('.now .nx.cd') && txt('.now .lbl') === 'Next' && txt('.now .nx.plain .t').indexOf(M.localTime(Date.parse(o.next.t))) === 0, txt('.now'));
+      ok('W49 ' + st + ': no gold OFFICIAL button for it (officialSoon only for his races); one gold fill', !/^Official/.test(label()) && golds().length === 1 && H.upcoming() === null, label());
+    } else ok('W49 ' + st + ': nothing to count down to: no row, no hero, the button is not OFFICIAL or LOAD (no PDF found)', !q('.now .nx') && !/^(Official|Load)/.test(label()) && golds().length === 1, label());
+    ok('W49 ' + st + ': no sentence on HOME', prose49().length === 0, prose49().join(' | '));
+  }
+  await use('w49-load');
+  ok('W49 w49-load: NEXT says NEW SEASON · LOAD; the one gold button is LOAD over NEW SEASON', txt('.now .none') === 'NEW SEASON · LOAD' && label() === 'Load' && txt('.rig .one span') === 'New season' && golds().length === 1 && golds()[0] === one() && !one().disabled, txt('.now') + ' / ' + one().textContent);
+  ok('W49 w49-load: no sentence on HOME', prose49().length === 0, prose49().join(' | '));
+  window.__importAnswer = { ok: false, say: 'NOT A SEASON PDF', file: 'x.pdf', season: '' }; window.__req.length = 0;
+  one().click(); await sleep(300);
+  ok('W49 LOAD refused: one GET /official/import (never /api/do, never a download), then NOT A SEASON PDF in the NEXT zone; /official read again', window.__req.filter(u => u === '/official/import').length === 1 && !window.__req.some(u => /download|http/i.test(u)) && txt('.now .none') === 'NOT A SEASON PDF' && window.__req.indexOf('/official') > window.__req.indexOf('/official/import'), window.__req.join(' ') + ' / ' + txt('.now'));
+  window.__importAnswer = undefined; await use('w49-load'); window.__req.length = 0;
+  window.__onImport = () => { window.__fx.official = window.__fx.w49.race; window.__now = Date.parse(window.__fx.w49.race.next.t) - 50 * 60000; };
+  one().click(); await sleep(300); window.__onImport = null;
+  ok('W49 LOAD loaded: the schedule is read again and NEXT counts down to his race (the hero), the button is no longer LOAD', window.__req.filter(u => u === '/official/import').length === 1 && !!q('.now .nx.big') && !/^Load/.test(label()) && txt('.now .nx.big .s') === F.seriesShort(window.__fx.w49.race.next.series), txt('.now') + ' / ' + label());
+  ok('W49 offParts (pure): an irdash without status still says SEASON OVER from season.over, else OFF WEEK; not loaded NO SCHEDULE; other = no words',
+    M.offParts({ loaded: true, season: { over: true } }).join('|') === 'SEASON OVER|NEW SEASON SOON' && M.offParts({ loaded: true, season: { over: false } }).join('|') === 'OFF WEEK|NO RACE' && M.offParts({ loaded: false }).join('|') === 'NO SCHEDULE' &&
+    M.offParts({ loaded: true, status: 'other' }).length === 0 && M.offParts({ loaded: true, status: 'over', pdf: 'a.pdf' }).join('|') === 'NEW SEASON|LOAD' && M.offParts({ loaded: true, status: 'track', statusTrack: 'Road America' }, F).join('|') === 'TRACK NOT OWNED|ROAD AMERICA' &&
+    M.canLoad({ loaded: true, status: 'over', pdf: 'a.pdf' }) && !M.canLoad({ loaded: true, status: 'off', pdf: 'a.pdf' }) && !M.canLoad({ loaded: true, status: 'over', pdf: '' }));
+
   out.push('DONE');
   const o = document.getElementById('out'); o.textContent = out.join('\n'); o.hidden = false;
 };
@@ -758,7 +802,7 @@ Src 'P2: MY RACES filters with Fmt.abandoned and laps >= 1, and writes every tim
 
 # ---------------- one picture per state ----------------
 Section 'pictures'
-foreach ($s in 'rig-off', 'rig-on-idle', 'race-soon', 'session-garage', 'offline', 'kids', 'after-drive', 'after-race-pb', 'after-race-noresult', 'after-practice', 'rig-problem', 'pb-here', 'drive-loading', 'drive-failed', 'race-owned', 'race-notowned', 'flag-lights-off', 'night-found', 'ai-again', 'rest', 'again', 'gain-from', 'nopb', 'ir', 'official') {
+foreach ($s in 'rig-off', 'rig-on-idle', 'race-soon', 'session-garage', 'offline', 'kids', 'after-drive', 'after-race-pb', 'after-race-noresult', 'after-practice', 'rig-problem', 'pb-here', 'drive-loading', 'drive-failed', 'race-owned', 'race-notowned', 'flag-lights-off', 'night-found', 'ai-again', 'rest', 'again', 'gain-from', 'nopb', 'ir', 'official', 'w49-track', 'w49-off', 'w49-over', 'w49-load') {
   $png = Join-Path $shots "home-$s.png"; Remove-Item $png -ErrorAction SilentlyContinue
   # W8-E: the AI weekend's AGAIN is pick()'s own now (the fixture's mydrive.ai), with W8-P's line under it
   $u = Page "s-$s" $s ''

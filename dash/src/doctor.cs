@@ -39,6 +39,11 @@ namespace IRDash
         public static readonly string[] WritableNames = { "TELEMETRY", "FIELD LOG" };
         public static Func<string> AddonInstalledDir = delegate { return Path.Combine(AddOn.PluginsDir ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Elgato\StreamDeck\Plugins"), "com.peter.rigintro.sdPlugin"); };
         public static Func<string> AddonStagedDir = delegate { return AddOn.StagedDir ?? Path.Combine(root ?? "", @"deck-intro\build\com.peter.rigintro.sdPlugin"); };
+        // W49: the official schedule (official.cs): its last week has gone; the newest season PDF found on this PC; load it (null = loaded, else the label)
+        public static Func<bool> ScheduleOver = delegate { return Official.SeasonOver(); };
+        public static Func<string> SchedulePdf = delegate { return Official.NewestSeasonPdf(); };
+        public static Func<string> ScheduleLoad = delegate { string f; return Official.ImportNewest(out f); };
+        public const string NoPdfSay = "NOT FIXED · NO PDF";
 
         public const string NotFixed = "NOT FIXED", Waiting = "WAITING \u00B7 PC IN USE";
         public const double HereIdleSec = 120, LogonGraceSec = 600;      // 2 minutes without input; the first 10 minutes after logon the apps are meant to come up
@@ -179,6 +184,7 @@ namespace IRDash
                     Reg("vault_disk", "Vault disk", CheckVaultDisk);
                     Reg("folders", "Folders writable", CheckFolders);
                     Reg("addon", "Stream Deck add-on", CheckAddon);
+                    Reg("schedule", "Season schedule", CheckSchedule);      // W49: fixed by loading the season PDF found on this PC
                 }
         }
 
@@ -222,7 +228,18 @@ namespace IRDash
             fixes["simhub"] = new Fix { Id = "simhub", Do = delegate { return RigApps.StartIfDown("simhub", 25); }, Giveup = "FLAG LIGHTS WON'T START" };
             fixes["wheel"] = new Fix { Id = "wheel", Do = delegate { return RigApps.StartIfDown("wheel", 20); }, Giveup = "WHEEL APP WON'T START" };
             fixes["bk"] = new Fix { Id = "bk", Do = delegate { return RigApps.StartIfDown("bk", 20); }, Giveup = "BUTTKICKER WON'T START" };
+            // W49: loads the newest season PDF in Downloads or data\official (never a download); no PDF = no try used (ApplyFixes)
+            fixes["schedule"] = new Fix { Id = "schedule", Do = FixSchedule, Giveup = "" };
         }
+
+        static string FixSchedule()
+        {
+            string pdf = SchedulePdf(); if (string.IsNullOrEmpty(pdf)) return null;
+            string why = ScheduleLoad();
+            if (why != null) { Log.W("doctor: schedule: " + pdf + " not loaded - " + why); return null; }
+            return "loaded the new season from " + pdf;
+        }
+        internal static string FixScheduleForTest() { return FixSchedule(); }
 
         // W31-B: the fixes that start or restart an app. They open windows on his screens, so they wait while Peter is at the PC
         // (he may have closed CrewChief on purpose), except in the first 10 minutes after logon, when the apps are meant to come up.
@@ -261,6 +278,7 @@ namespace IRDash
                 case "hourly": return "tried within the hour (Stream Deck)";
                 case "soon": return "tried under 60 s ago";
                 case "here": return "Peter is at the PC";
+                case "nopdf": return "no season PDF in Downloads or data\\official";
             }
             return why;
         }
@@ -282,10 +300,11 @@ namespace IRDash
             string why = null, say = "FIXING";
             if (id.Length == 0) say = "CHECKING";
             else if (!Regex.IsMatch(id, "^[a-z0-9_]{1,40}$")) { code = 400; why = "nofix"; }
+            else if (id == "schedule" && string.IsNullOrEmpty(SchedulePdf())) why = "nopdf";       // W49: nothing to load; never a download
             else why = WhyNot(id, true);
             if (why != null)
             {
-                say = NotFixed;
+                say = why == "nopdf" ? NoPdfSay : NotFixed;
                 Log.W("doctor: fix " + (code == 400 ? "?" : id) + " not fixed: " + Reason(why));
                 if (why == "nofix" && code == 200 && CanFix()) RunCheck();      // a cable plugged back in shows on the next look
             }
@@ -353,6 +372,8 @@ namespace IRDash
                 // Explorer error box. Skip without using up a try, and look again on the next check.
                 if (it.Id == "overlays_running" && Overlays.StartWouldFail())
                 { Log.W("doctor: overlays app is updating or its program file is in use - not starting it yet"); continue; }
+                // W49: no season PDF on this PC: nothing to try (no try used, so his FIX works the moment a PDF is there)
+                if (it.Id == "schedule" && string.IsNullOrEmpty(SchedulePdf())) continue;
                 t.N++; t.Last = DateTime.Now;
                 string did = null;
                 try { did = fx.Do(); } catch (Exception ex) { Log.W("Rig Doctor: fixing " + it.Name + ": " + ex.Message); }
@@ -759,6 +780,15 @@ namespace IRDash
             if (staged != "" && Newer(staged, inst)) return Mk("addon", "Stream Deck add-on", "warn", "ADD-ON " + staged + " READY", "The update restarts Stream Deck");
             return Mk("addon", "Stream Deck add-on", "ok", "ADD-ON " + inst, "");
         }
+        // W49 (findings-pass-39 item 2): the official schedule's last week has gone (HOME says SEASON OVER). Warn only: FIX loads the
+        // newest season PDF found in Downloads or data\official; with none there the press says NOT FIXED · NO PDF.
+        static Item CheckSchedule()
+        {
+            if (!ScheduleOver()) return Mk("schedule", "Season schedule", "ok", "SCHEDULE CURRENT", "");      // (official=0: never over)
+            string pdf = SchedulePdf();
+            return Mk("schedule", "Season schedule", "warn", "SCHEDULE OLD", string.IsNullOrEmpty(pdf) ? "Download the new season PDF" : "Load " + pdf);
+        }
+
         // 1.17.10 is newer than 1.17.9 (by number, part by part; a missing part is 0)
         public static bool Newer(string a, string b)
         {

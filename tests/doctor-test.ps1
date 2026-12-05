@@ -59,7 +59,7 @@ namespace IRDash
             Doctor.StubFixesForTest(delegate (string id) { did.Add(id); return "pretend fix"; });
 
             Console.WriteLine("0a. fixable in the Doctor's JSON: true only for the items with a fix");
-            string[] fixable = { "overlays_running", "crewchief", "streamdeck", "onedrive", "simhub", "wheel", "bk" };
+            string[] fixable = { "overlays_running", "crewchief", "streamdeck", "onedrive", "simhub", "wheel", "bk", "schedule" };
             string[] notFixable = { "overlays_visible", "simhub_profile", "irdash", "screens", "graphics", "disk", "telemetry", "sim_priority", "timings", "performance", "voice", "recorder", "vault_disk", "folders", "addon" };
             List<string[]> rows = new List<string[]>();
             foreach (string id in fixable) rows.Add(new[] { id, "bad" });
@@ -71,9 +71,9 @@ namespace IRDash
             foreach (string id in fixable) allYes &= it.ContainsKey(id) && it[id]["fixable"] is bool && (bool)it[id]["fixable"];
             foreach (string id in notFixable) allNo &= it.ContainsKey(id) && it[id]["fixable"] is bool && !(bool)it[id]["fixable"];
             foreach (Dictionary<string, object> x in it.Values) allSay &= x.ContainsKey("say");
-            Ok("the 7 with a fix say fixable:true (overlays_running, crewchief, streamdeck, onedrive, simhub, wheel, bk)", allYes, json);
+            Ok("the 8 with a fix say fixable:true (overlays_running, crewchief, streamdeck, onedrive, simhub, wheel, bk, schedule)", allYes, json);
             Ok("the 15 others say fixable:false (screens, graphics, disk, voice, recorder, vault_disk, folders, addon ...)", allNo, json);
-            Ok("every item carries a say field (valid JSON, " + it.Count + " items)", allSay && it.Count == 22, "");
+            Ok("every item carries a say field (valid JSON, " + it.Count + " items)", allSay && it.Count == 23, "");
 
             Console.WriteLine("0b. a FIX press answers FIXING or NOT FIXED, with the reason in the log");
             int code; Dictionary<string, object> a;
@@ -227,6 +227,27 @@ namespace IRDash
             bool labels = true; string[] gs = Doctor.GiveupsForTest();
             foreach (string g in gs) labels &= System.Text.RegularExpressions.Regex.IsMatch(g, "^[A-Z0-9 '\u00B7]+$") && g.IndexOf("CLAUDE", StringComparison.Ordinal) < 0;
             Ok("every give-up ask is a label, never \"ask Claude\" (" + gs.Length + ": " + string.Join(", ", gs) + ")", labels && gs.Length == 6, "");
+
+            Console.WriteLine("0g. W49 SCHEDULE OLD: the season is over; FIX loads the newest season PDF found here; none there = NOT FIXED " + D + " NO PDF");
+            bool over = false; string spdf = "", loadWhy = null; int loads = 0;
+            Doctor.ScheduleOver = delegate { return over; }; Doctor.SchedulePdf = delegate { return spdf; };
+            Doctor.ScheduleLoad = delegate { loads++; if (loadWhy == null) over = false; return loadWhy; };
+            session = false; up = 3600; idle = 600;
+            r = Doctor.CheckForTest("schedule"); Ok("the season runs: ok SCHEDULE CURRENT, no fix line", r[2] == "ok" && r[3] == "SCHEDULE CURRENT" && r[4] == "", J(r));
+            over = true; r = Doctor.CheckForTest("schedule"); Ok("the season is over, no PDF: warn SCHEDULE OLD", r[2] == "warn" && r[3] == "SCHEDULE OLD", J(r));
+            Doctor.TriesForTest("schedule", 0, 0);
+            a = P(Doctor.Press("schedule", out code));
+            Ok("FIX with no PDF: NOT FIXED " + D + " NO PDF (why nopdf), logged, nothing loaded, never a download", code == 200 && S(a, "say") == "NOT FIXED " + D + " NO PDF" && S(a, "why") == "nopdf" && loads == 0 && LogText().Contains("doctor: fix schedule not fixed: no season PDF in Downloads or data\\official"), J(new[] { S(a, "say"), S(a, "why") }));
+            did.Clear(); r = Doctor.ApplyForTest("schedule", "warn");
+            Ok("the Doctor's own pass with no PDF tries nothing and uses no try", !did.Contains("schedule"), J(r));
+            spdf = "2027 Season 1 Schedule.pdf"; r = Doctor.CheckForTest("schedule");
+            Ok("a season PDF found: still SCHEDULE OLD, the fix line names the file", r[2] == "warn" && r[3] == "SCHEDULE OLD" && r[4].Contains(spdf), J(r));
+            a = P(Doctor.Press("schedule", out code));
+            Ok("FIX with the PDF there: FIXING (the check runs and its fix loads it)", code == 200 && S(a, "say") == "FIXING" && S(a, "ok") == "True", J(new[] { S(a, "say"), S(a, "why") }));
+            string sdone = Doctor.FixScheduleForTest();
+            Ok("the fix loads it once and the season is current again (the check then reads ok)", sdone != null && sdone.Contains(spdf) && loads == 1 && Doctor.CheckForTest("schedule")[2] == "ok", sdone);
+            over = true; loadWhy = "NOT A SEASON PDF"; sdone = Doctor.FixScheduleForTest();
+            Ok("a PDF that is not a schedule: not fixed (null), the reason logged", sdone == null && LogText().Contains("doctor: schedule: " + spdf + " not loaded - NOT A SEASON PDF"), sdone);
 
             Console.WriteLine(pass + " passed, " + fail + " failed");
             return fail;

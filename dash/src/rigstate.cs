@@ -330,6 +330,7 @@ namespace IRDash
                 case "/analysis/pro/save": case "/analysis/pro/delete":
                 case "/share/make": case "/share/open": case "/share/jump":
                 case "/phone/revoke": case "/perf/scan":
+                case "/official/import":                                  // W49: replaces the season schedule
                     return true;
             }
             return path.StartsWith("/vault/test/", StringComparison.Ordinal) || path.StartsWith("/perf/test/", StringComparison.Ordinal) || path.StartsWith("/share/test/", StringComparison.Ordinal);
