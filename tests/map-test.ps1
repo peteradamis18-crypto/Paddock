@@ -10,6 +10,8 @@
 #      (picture map-numbers.png)
 #   10. Snetterton single class (--raise plates, --ink digits, picture map-single.png; no pit lane: pit cars on the racing line,
 #       dimmed), sectors() after mount, 480 x 240 and 1600 x 900 boxes
+#   13. (W28-B) the start-line arrow (path order; his own lap fraction can turn it), S1 / S2 / S3, and the NO MAP lap bar
+#       (pictures map-direction.png, map-fallback-bar.png)
 # Pictures: tests\shots\rework\map-<state>.png. Nothing reaches irdash.
 #   powershell -ExecutionPolicy Bypass -File tests\map-test.ps1
 . (Join-Path $PSScriptRoot 'guard.ps1')
@@ -224,8 +226,8 @@ try {
   await T.wait(300);
   const w = document.querySelector('#m .map-word');
   T.ok('6. then the label NO MAP', TrackMap.status === 'missing' && w && !w.hidden && w.textContent === 'NO MAP');
-  T.ok('6. the words are 24 px or bigger', parseFloat(getComputedStyle(w).fontSize) >= 24);
-  T.ok('6. no invented track is drawn', T.around([350, 350], 340, p => p[0] > 30) === 0);
+  T.ok('6. the words are a small 20 px corner label (W28-B)', parseFloat(getComputedStyle(w).fontSize) === 20);
+  T.ok('6. no invented track is drawn (only the lap bar: a straight line, nothing off it)', !!TrackMap.bar && T.around([350, 120], 100, p => p[0] > 30) === 0);
   await T.wait(6000);
   T.ok('6. nothing more is asked after that (12 s, two requests)', __req.length === 2, __req.length);
   return T.done();
@@ -524,6 +526,94 @@ T.sectors = [0, 0.1679, 0.4423, 0.7871];
 '@).Replace('__FIX__', $fxJson).Replace('__NAME__', $fxName)
     Shot ('r9-' + $fxName) @{ x = 24; y = 24; width = 912; height = 336; scale = 1 }
   }
+
+  Section '13. W28-B: the arrow, S1 / S2 / S3 and the NO MAP lap bar (Okayama, 912 x 336)'
+  Run-Js @'
+(async () => {
+  TrackMap.unmount(); __mode = 'ok'; __req.length = 0;
+  TrackMap.mount(document.getElementById('r'), { key: 't166-okayama-full', id: 166, size: { w: 912, h: 336 }, pad: 20, sectors: T.sectors });
+  for (let i = 0; i < 40 && TrackMap.status !== 'ready'; i++) await T.wait(50);
+  const field = T.field();
+  TrackMap.cars(field); await T.frame(); await T.frame();
+  const tag = '13. ', ink3 = T.tok('ink-3');
+  const boxes = () => TrackMap.drawn.map(d => ({ x: d.x, y: d.y, hw: d.hw, hh: d.hh }));
+  const clear = (b) => !boxes().some(o => Math.abs(o.x - b.x) < o.hw + b.hw && Math.abs(o.y - b.y) < o.hh + b.hh);
+  const ar = TrackMap.arrow, s0 = TrackMap.where(0), s1 = TrackMap.where(0.004), s9 = TrackMap.where(-0.004);
+  T.ok(tag + 'an arrow is drawn, 24 px, in --ink-3', !!ar && ar.size === 24 && T.near(T.rgbOf(ar.color), ink3, 2), JSON.stringify(ar));
+  const dot = ((s1[0] - s9[0]) * Math.cos(ar.ang * Math.PI / 180) + (s1[1] - s9[1]) * Math.sin(ar.ang * Math.PI / 180));
+  T.ok(tag + 'it points the way the path (the lap fraction) runs, from the path order', dot > 0 && ar.from === 'path', dot + ' ' + ar.from);
+  T.ok(tag + 'it stands by the start line (within 70 px) and inside the picture', Math.hypot(ar.x - s0[0], ar.y - s0[1]) < 70 && ar.x > 12 && ar.x < 900 && ar.y > 12 && ar.y < 324, Math.round(ar.x) + ',' + Math.round(ar.y));
+  T.ok(tag + 'never on top of a dot', clear({ x: ar.x, y: ar.y, hw: 12, hh: 12 }));
+  T.ok(tag + 'its pixels are --ink-3', T.near(T.px([ar.x, ar.y]), ink3, 6), T.px([ar.x, ar.y]).join(','));
+  const sl = TrackMap.sectorLook;
+  T.ok(tag + 'S1 S2 S3 S4 at the four sector starts (' + sl.map(x => x.text).join(' ') + ')', sl.length === 4 && sl.every((x, i) => x.text === 'S' + (i + 1) && Math.abs(x.p - T.sectors[i]) < 1e-9));
+  T.ok(tag + 'the labels are 20 px caps in --ink-3', sl.every(x => x.size === 20 && T.near(T.rgbOf(x.color), ink3, 2)));
+  const cen = [0, 0]; for (let i = 0; i < 200; i++) { const q = TrackMap.where(i / 200); cen[0] += q[0] / 200; cen[1] += q[1] / 200; }
+  const away = sl.filter(x => { const q = TrackMap.where(x.p); return x.side === 1 && Math.hypot(x.x - cen[0], x.y - cen[1]) > Math.hypot(q[0] - cen[0], q[1] - cen[1]); });
+  T.ok(tag + 'outside the line: ' + away.length + ' of 4 on the side away from the centre (the rest where the box edge leaves no room)', away.length >= 2, sl.map(x => x.side).join(','));
+  const offRoad = sl.every(x => { for (let i = 0; i < 400; i++) { const q = TrackMap.where(i / 400); if (Math.abs(q[0] - x.x) < x.hw + 3 && Math.abs(q[1] - x.y) < x.hh + 3) return false; } return true; });
+  T.ok(tag + 'no label covers the road', offRoad);
+  T.ok(tag + 'no label covers a dot', sl.every(x => clear(x)), sl.filter(x => !clear(x)).map(x => x.text).join(' '));
+  T.ok(tag + 'no two labels, and none the arrow, overlap', sl.every((x, i) => sl.every((y, j) => i === j || Math.abs(x.x - y.x) >= x.hw + y.hw || Math.abs(x.y - y.y) >= x.hh + y.hh)) && sl.every(x => Math.abs(x.x - ar.x) >= x.hw + 12 || Math.abs(x.y - ar.y) >= x.hh + 12));
+  T.ok(tag + 'every label lies inside the picture', sl.every(x => x.x - x.hw >= 0 && x.x + x.hw <= 912 && x.y - x.hh >= 0 && x.y + x.hh <= 336));
+  T.ok(tag + 'the numbered dots are the same 24 as before', TrackMap.drawn.length === 24, TrackMap.drawn.length);
+  return T.done();
+})()
+'@
+  Shot 'direction' @{ x = 24; y = 24; width = 912; height = 336; scale = 1 }
+  Run-Js @'
+(async () => {
+  // his own lap fraction shrinking over the first frames: the drawing runs the other way round, the arrow turns
+  TrackMap.unmount();
+  TrackMap.mount(document.getElementById('r'), { key: 't166-okayama-full', id: 166, size: { w: 912, h: 336 }, pad: 20, sectors: T.sectors });
+  for (let i = 0; i < 40 && TrackMap.status !== 'ready'; i++) await T.wait(50);
+  const f = T.field(), me = f.find(c => c.me), base = me.p;
+  for (let i = 0; i < 7; i++) { me.p = base - i * 0.004; TrackMap.cars(f); await T.frame(); }
+  const ar = TrackMap.arrow, s1 = TrackMap.where(0.004), s9 = TrackMap.where(-0.004);
+  const dot = ((s1[0] - s9[0]) * Math.cos(ar.ang * Math.PI / 180) + (s1[1] - s9[1]) * Math.sin(ar.ang * Math.PI / 180));
+  T.ok('13. his lap fraction shrinking turns the arrow the other way (from his car)', dot < 0 && ar.from === 'car' && ar.dir === -1, dot + ' ' + ar.from);
+  TrackMap.unmount();
+  TrackMap.mount(document.getElementById('r'), { key: 't166-okayama-full', id: 166, size: { w: 912, h: 336 }, pad: 20, sectors: T.sectors });
+  for (let i = 0; i < 40 && TrackMap.status !== 'ready'; i++) await T.wait(50);
+  const g = T.field(), m2 = g.find(c => c.me);
+  for (let i = 0; i < 7; i++) { m2.p = base + i * 0.004; TrackMap.cars(g); await T.frame(); }
+  T.ok('13. his lap fraction growing keeps it pointing the path way (from his car)', TrackMap.arrow.dir === 1 && TrackMap.arrow.from === 'car');
+  return T.done();
+})()
+'@
+
+  Section '13b. NO MAP: the lap bar across the zone'
+  Run-Js @'
+(async () => {
+  TrackMap.unmount(); __mode = 'none'; __req.length = 0;
+  TrackMap.mount(document.getElementById('r'), { key: 't999-nowhere', id: 999, size: { w: 912, h: 336 }, pad: 20, sectors: T.sectors });
+  await T.wait(5600);
+  const f = T.field(); TrackMap.cars(f); await T.frame(); await T.frame();
+  const tag = '13b. ', b = TrackMap.bar, w = document.querySelector('#r .map-word'), gold = T.tok('gold'), me = f.find(c => c.me);
+  T.ok(tag + 'status missing and a bar is drawn across the zone', TrackMap.status === 'missing' && !!b && b.x0 < 80 && b.x1 > 832 && b.y > 100 && b.y < 240, JSON.stringify(b && [b.x0, b.x1, b.y]));
+  T.ok(tag + 'NO MAP stays as a small 20 px label in the corner', !!w && !w.hidden && w.textContent === 'NO MAP' && parseFloat(getComputedStyle(w).fontSize) === 20 && w.getBoundingClientRect().width < 150);
+  T.ok(tag + 'the start line is the left end, the sector ticks at their fractions', b.ticks.some(t => t.p === 0 && Math.abs(t.x - b.x0) < 1) && T.sectors.slice(1).every(s => b.ticks.some(t => Math.abs(t.p - s) < 1e-9 && Math.abs(t.x - (b.x0 + s * (b.x1 - b.x0))) < 1)));
+  T.ok(tag + 'S1 S2 S3 S4 under the ticks, 20 px', b.sectors.length === 4 && b.sectors.every((s, i) => s.text === 'S' + (i + 1) && s.size === 20));
+  T.ok(tag + 'the start-line arrow, 24 px, --ink-3, pointing right', b.arrow.size === 24 && b.arrow.ang === 0 && T.near(T.rgbOf(b.arrow.color), T.tok('ink-3'), 2) && T.near(T.px([b.arrow.x + 6, b.arrow.y]), T.tok('ink-3'), 6));
+  T.ok(tag + 'every car has a dot, at its lap fraction', b.dots.length === 24 && b.dots.every(d => Math.abs(d.x - (b.x0 + (((d.p % 1) + 1) % 1) * (b.x1 - b.x0))) < 0.5), b.dots.length);
+  const md = b.dots.find(d => d.me);
+  T.ok(tag + 'his dot is gold (drawn too)', !!md && T.near(T.rgbOf(md.fill), gold, 2) && T.near(T.px([md.x, md.y]), gold, 4), md && md.fill);
+  T.ok(tag + 'one ring at most, same rule as the map: ahead / behind ink, off track yellow, a lap up red, down blue', b.dots.filter(d => d.near).every(d => d.ring) && b.dots.filter(d => !d.near && !d.me).every(d => d.ring === null || [T.tok('lap-ahead', '#ff4d4d'), T.tok('lap-behind', '#4da3ff'), T.tok('chip-off', '#ffb400')].some(c => T.near(T.rgbOf(d.ring), c, 2))));
+  T.ok(tag + 'P n on him and the two cars beside him, nobody else (' + b.labels.map(l => l.text).join(' ') + ')', b.labels.length === 3 && b.labels.some(l => l.me && l.text === 'P11') && b.labels.some(l => l.text === 'P10') && b.labels.some(l => l.text === 'P12') && b.labels.every(l => l.size === 20));
+  T.ok(tag + 'no label covers a dot or another label', b.labels.every((l, i) => b.dots.every(d => Math.abs(d.x - l.x) >= l.hw + d.r + 5 || Math.abs(d.y - l.y) >= l.hh + d.r + 5) && b.labels.every((m, j) => i === j || Math.abs(l.x - m.x) >= l.hw + m.hw || Math.abs(l.y - m.y) >= 24)));
+  T.ok(tag + 'a bar, not a ring: nothing drawn above the bar but labels', T.around([456, 20], 20, p => p[0] > 30) === 0);
+  T.ok(tag + 'no page errors', !window.__errs.length, window.__errs.join(' | '));
+  return T.done();
+})()
+'@
+  Shot 'fallback-bar' @{ x = 24; y = 24; width = 912; height = 336; scale = 1 }
+  Run-Js @'
+(async () => {
+  const f = T.field(), b = TrackMap.bar; f[0].p = 0.55; TrackMap.cars(f); await T.wait(400);
+  T.ok('13b. the dots move with the cars (a second call)', Math.abs(TrackMap.bar.dots.find(d => d.me).x - (b.x0 + 0.55 * (b.x1 - b.x0))) < 1);
+  return T.done();
+})()
+'@
 } finally { Cdp-Close }
 
 Section 'source'
