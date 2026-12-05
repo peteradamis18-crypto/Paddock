@@ -689,7 +689,7 @@ namespace IRDash
 
             int lap = (int)f.Num("Lap"); double pct = f.Num("LapDistPct"), ct = f.Num("LapCurrentLapTime");
             bool pit = f.Num("OnPitRoad") != 0; int surf = (int)f.Num("PlayerTrackSurface");
-            if (!pit) { lock (gate) { if (openSess != null) openSess.LeftPits = true; } }      // W45-A: once true, never cleared in a session
+            if (!pit && surf != 1) { lock (gate) { if (openSess != null) openSess.LeftPits = true; } }      // W45-A: once true, never cleared in a session (only reached in the car; surf 1 = the pit stall, where OnPitRoad may read false for a frame)
             double sinceLine = (ct >= 0 && ct < 1500) ? ct * 1000.0 : 0;
             double dt = lastTrackMs > 0 ? now - lastTrackMs : 0;        // time since the last frame looked at: long after a hitch in the sim or a busy moment here
             bool crossed = false;
