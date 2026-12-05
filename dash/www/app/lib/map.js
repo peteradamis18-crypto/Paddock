@@ -493,7 +493,7 @@ function guides(g, list) {
   // S1, S2, S3 ...: each sector's name where it starts (S1 at the start line); only when the sector lines are known
   const ticks = st.sectorList.filter(s => s > 0.0005 && s < 0.9995).sort((x, y) => x - y);
   if (!ticks.length) return;
-  g.font = '700 20px ' + col.font; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = col['ink-3'];
+  g.font = '700 24px ' + col.font; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = col['ink-3'];
   [0].concat(ticks).slice(0, 9).forEach((p, i) => {
     const txt = 'S' + (i + 1), hw = g.measureText(txt).width / 2 + 3, hh = 12, L = (p === 0 ? 21 : 16) * k;
     const sp = spot(p, L + 6 + hh, hw, hh);
@@ -523,7 +523,7 @@ function drawBar(g, list) {
   const ay = y + 21 + 6 + 12;
   g.beginPath(); g.moveTo(x0 + 12, ay); g.lineTo(x0 - 12, ay - 10); g.lineTo(x0 - 5, ay); g.lineTo(x0 - 12, ay + 10); g.closePath(); g.fillStyle = col['ink-3']; g.fill();
   B.arrow = { x: x0, y: ay, size: 24, ang: 0, color: col['ink-3'] };
-  g.font = '700 20px ' + col.font; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = '700 24px ' + col.font; g.textAlign = 'center'; g.textBaseline = 'middle';
   if (ticks.length) [0].concat(ticks).slice(0, 9).forEach((p, i) => {
     const txt = 'S' + (i + 1), ly = ay + 12 + 14;
     g.fillStyle = col['ink-3']; g.fillText(txt, X(p), ly + 1);
@@ -547,7 +547,7 @@ function drawBar(g, list) {
   // P n above him and the cars right ahead and behind, on one row; a label that would touch one already placed slides sideways, away from
   // his, so behind / him / ahead read in bar order (at most 160 px from its dot); no room: left out
   const placed = [], cy = y - 13 - 10 - 11, meX = (dots.find(d => d.me) || {}).x;
-  g.font = '700 20px ' + col.font; g.textBaseline = 'middle'; g.textAlign = 'center';
+  g.font = '700 24px ' + col.font; g.textBaseline = 'middle'; g.textAlign = 'center';
   for (const d of dots.slice().reverse()) {
     if (!(d.me || d.near) || !fin(d.pos) || cy - 11 < 0) continue;
     const txt = 'P' + d.pos, hw = g.measureText(txt).width / 2 + 3, away = meX != null && d.x < meX ? -1 : 1;
@@ -646,7 +646,7 @@ async function load(key) {
   if (st.tries < 2) { st.status = 'retrying'; st.timer = setTimeout(() => load(key), RETRY_MS); return; }
   st.status = 'missing'; say('NO MAP');
   // a small label in the corner (20 px caps); the rest of the zone is the lap bar
-  st.word.style.cssText = 'position:absolute;left:12px;top:8px;font-size:20px;font-weight:700;letter-spacing:0.04em;color:var(--ink-3, var(--muted))';
+  st.word.style.cssText = 'position:absolute;left:12px;top:8px;font-size:24px;font-weight:700;letter-spacing:0.04em;color:var(--ink-3, var(--muted))';
   schedule();
 }
 
