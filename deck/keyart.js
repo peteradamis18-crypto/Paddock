@@ -122,21 +122,21 @@ var KEYART = (function () {
     var n = lines.length + (note ? 1 : 0), two = n >= 2;
     // one line: 30 px words and the glyph at 60 % of the key; two lines: 2 x 26 px with tighter margins, the glyph still at 50 % or more
     var pad = (two ? 5 : 10) * k, gap = (two ? 2 : 5) * k;
-    var px = (two ? 26 : 30) * k, lh = px * 1.06, notePx = 20 * k;
+    var px = (two ? 26 : 30) * k, lh = px * 1.06, notePx = 24 * k;   // W30-B: 24 px on the 144 picture is 16 px on a key shown at 96 (the floor; 20 px showed as 13)
     if (!glyph && n > 0) { px = (two ? 34 : 38) * k; lh = px * 1.08; }   // words only: bigger
     var textH = lines.length * lh + (note ? notePx * 1.1 : 0);
     var gh = n === 0 ? 0.6 * s : s - 2 * pad - gap - textH;
-    var drew = { labelPx: [], fits: true, glyph: false, glyphPct: 0 };
+    var drew = { labelPx: [], notePx: [], fits: true, glyph: false, glyphPct: 0 };
     // D7 (findings-pass-5 item 6): a countdown face (the OFFICIAL key): the word small on top, the number big, the unit small under it
     // ("14" over "MIN"; "4:55" alone). Same form as HOME's hero (Fmt.left). A glyph, when given, stays out of the way (the key says QUIT instead).
     if (spec.count && spec.count.main) {
       var cw = String(lines[0] || '').toUpperCase(), cm = String(spec.count.main), cu = spec.count.unit ? String(spec.count.unit).toUpperCase() : '';
       var cmax = s - 2 * inset - 12 * k, cpx = (cu ? 66 : 56) * k;
       g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = fg;
-      font(g, '600', 22 * k); g.fillText(cw, x + s / 2, y + 26 * k, cmax); drew.labelPx.push(22);
+      font(g, '600', 24 * k); g.fillText(cw, x + s / 2, y + 26 * k, cmax); drew.labelPx.push(24); drew.notePx.push(24);
       do { font(g, '700', cpx); cpx -= 2 * k; } while (g.measureText(cm).width > cmax && cpx > 30 * k);
       g.fillText(cm, x + s / 2, y + s * (cu ? 0.53 : 0.6), cmax);
-      if (cu) { font(g, '600', 22 * k); g.fillText(cu, x + s / 2, y + s - 24 * k, cmax); }
+      if (cu) { font(g, '600', 24 * k); g.fillText(cu, x + s / 2, y + s - 24 * k, cmax); drew.notePx.push(24); }
       drew.countPx = Math.round((cpx + 2 * k) * 144 / s);
       if (spec.dot) { g.fillStyle = DOT[spec.dot] || DOT.none; circle(g, x + s - 20 * k, y + 20 * k, 10 * k); g.fill(); }
       g.restore();
@@ -152,7 +152,7 @@ var KEYART = (function () {
     }
     if (note) {
       font(g, '400', notePx); g.fillStyle = spec.noteColor ? (C[spec.noteColor] || spec.noteColor) : (fg === C.ink ? C.soft : fg);   // D5: a plain note is ink-2, never gold
-      g.fillText(note.toUpperCase(), x + s / 2, ty + notePx * 0.55, maxW);
+      g.fillText(note.toUpperCase(), x + s / 2, ty + notePx * 0.55, maxW); drew.notePx.push(Math.round(notePx * 144 / s * 10) / 10);
     }
     if (spec.dot) { g.fillStyle = DOT[spec.dot] || DOT.none; circle(g, x + s - 20 * k, y + 20 * k, 10 * k); g.fill(); }
     g.restore();

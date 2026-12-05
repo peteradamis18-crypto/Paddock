@@ -89,7 +89,7 @@ Check 'the user guide calls the phone''s SETUP the AI RACE screen' ((Src 'docs\U
 
 Section '4. D3 (decision 10): RACE, QUIT, SHUT DOWN, SLEEP; the old words only in the Replaces column, the guide follows'
 function Row($name) { [regex]::Match($gloss, '(?m)^\| \*\*' + [regex]::Escape($name) + '\*\* \|[^|]*\|([^|]*)\|').Groups[1].Value }
-Check 'GLOSSARY rows: RACE replaces TO THE RACE, QUIT replaces LEAVE, SHUT DOWN replaces SHUT DOWN PC, SLEEP replaces SLEEP PC' ((Row 'RACE') -match 'TO THE RACE' -and (Row 'QUIT') -match 'LEAVE' -and (Row 'SHUT DOWN') -match 'SHUT DOWN PC' -and (Row 'SLEEP') -match 'SLEEP PC')
+Check 'GLOSSARY rows: TO RACE replaces TO THE RACE, QUIT replaces LEAVE, SHUT DOWN replaces SHUT DOWN PC, SLEEP replaces SLEEP PC' ((Row 'TO RACE') -match 'TO THE RACE' -and (Row 'QUIT') -match 'LEAVE' -and (Row 'SHUT DOWN') -match 'SHUT DOWN PC' -and (Row 'SLEEP') -match 'SLEEP PC')
 Check 'QUIT TO MENU no longer lists QUIT as a replaced word (QUIT is the page now); no row for TO THE RACE, LEAVE, SHUT DOWN PC, SLEEP PC' ((Row 'QUIT TO MENU') -notmatch '\bQUIT\b' -and @('TO THE RACE', 'LEAVE', 'SHUT DOWN PC', 'SLEEP PC' | Where-Object { $rows -contains $_ }).Count -eq 0)
 $guide = Src 'docs\USER-GUIDE.md'
 $old = @([regex]::Matches($guide, '\*\*(TO THE RACE|LEAVE|SHUT DOWN PC|SLEEP PC)\*\*') | ForEach-Object { $_.Value })

@@ -89,7 +89,7 @@ foreach ($p in $L.pageOrder) {
   $fillCount[$p] = @{ gold = @($g); green = @($gr) }
   "        $p fills: gold $($g.Count) ($($g -join ', ')), green $($gr.Count) ($($gr -join ', '))"
 }
-Check "MAIN: one gold fill (DRIVE) and green only on the keys that start a session ($(@($fillCount.MAIN.green | Sort-Object) -join ', '))" ((@($fillCount.MAIN.gold) -join ',') -eq 'DRIVE' -and (@($fillCount.MAIN.green | Sort-Object) -join ',') -eq 'AI RACE,FRIENDS,OFFICIAL,RACE')
+Check "MAIN: one gold fill (DRIVE) and green only on the keys that start a session ($(@($fillCount.MAIN.green | Sort-Object) -join ', '))" ((@($fillCount.MAIN.gold) -join ',') -eq 'DRIVE' -and (@($fillCount.MAIN.green | Sort-Object) -join ',') -eq 'AI RACE,FRIENDS,OFFICIAL,TO RACE')
 Check 'QUIT: no gold and no green fill at all (D7: there is no MORE page)' (@($fillCount.QUIT.gold + $fillCount.QUIT.green).Count -eq 0 -and -not $fillCount.ContainsKey('MORE'))
 $lock = Px 'QUIT' '1,3'
 Check "LOCK (QUIT 1,3, D7: it moved from MORE) is grey since D6, not amber (rgb $($lock.R),$($lock.G),$($lock.B))" (Near $lock (Tok 'grey'))
@@ -107,6 +107,10 @@ foreach ($p in $m.measure.PSObject.Properties) { foreach ($k in $p.Value.PSObjec
 } }
 Check "every label line is 26 px or more on the 144 px picture: 30 on one line, 2 x 26 on two ($n keys measured)" ($n -eq $want -and $small.Count -eq 0) ($small -join '; ')
 Check 'every label fits inside its key at that size' ($nofit.Count -eq 0) ($nofit -join '; ')
+# W30-B (findings-pass-26 item 2): a note is 16 px or more on the key AS SHOWN: openers are drawn at 144 and shown at 96 (x 2/3), so 24 px drawn
+$noteBad = @(); $nn = 0
+foreach ($f in $m.faces.PSObject.Properties) { foreach ($px in @($f.Value.notePx)) { $nn++; if ([double]$px * 96 / 144 -lt 16) { $noteBad += "$($f.Name) $px px drawn = $([Math]::Round([double]$px * 96 / 144, 1)) px shown" } } }
+Check "every note and count line is 16 px or more as shown at 96 px ($nn measured on the VOL, SPOTTER and OFFICIAL faces)" ($nn -ge 4 -and $noteBad.Count -eq 0) ($noteBad -join '; ')
 Check 'every key has its glyph (a name from the glyph set in keyart.js; the words-only half of QUIT TO MENU has none)' ($noglyph.Count -eq 0) ($noglyph -join '; ')
 Check 'every glyph is 50 % of the key or more, also on two-line keys (W3-4 review)' ($smallGlyph.Count -eq 0) ($smallGlyph -join '; ')
 

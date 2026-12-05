@@ -24,7 +24,7 @@
       { "c": 0, "r": 1, "label": ["GET OUT"], "glyph": "exit", "role": "red", "action": { "exe": "get-out", "args": "getout" } },
       { "c": 1, "r": 1, "label": ["RESET", "CAR"], "glyph": "garage", "role": "white", "action": { "exe": "tow", "args": "tow" } },
       { "c": 2, "r": 1, "label": ["RESTART"], "glyph": "restart", "role": "white", "action": { "exe": "restart-race", "args": "restartrace" } },
-      { "c": 3, "r": 1, "label": ["RACE"], "glyph": "flag", "role": "green", "action": { "exe": "to-the-race", "args": "to-the-race" } },
+      { "c": 3, "r": 1, "label": ["TO RACE"], "glyph": "flag", "role": "green", "action": { "exe": "to-the-race", "args": "to-the-race" } },
       { "c": 4, "r": 1, "label": ["PAUSE"], "glyph": "pause", "role": "white", "action": { "exe": "pause", "args": "pause" } },
       { "c": 5, "r": 1, "label": ["SAVE", "SPOT"], "glyph": "pin", "role": "white", "action": { "exe": "spot-save", "args": "spot save" } },
       { "c": 6, "r": 1, "label": ["BACK TO", "SPOT"], "glyph": "back", "role": "white", "action": { "exe": "spot-back", "args": "spot back" } },
