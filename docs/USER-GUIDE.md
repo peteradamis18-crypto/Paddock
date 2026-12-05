@@ -40,7 +40,7 @@ The last key of this row is empty on purpose: it used to open a second page, and
 | **RACE** | One press to the race. In an AI race weekend (practice or qualifying) it goes straight to the race session and puts you in the car; in the race itself it just gets you in. In a Test Drive it makes the race: it leaves the Test Drive and starts an AI race with the same car and track (the AI level from the AI RACE screen), and takes you to the race car, the same way START on the AI RACE screen does. After the chequered flag it finishes: back to the menu, and REVIEW opens on the top screen. Official sessions cannot be skipped, and it says so. |
 | **PAUSE** | Freezes an AI race or a Test Drive. Press again to carry on. The top screen says Paused or Running again. iRacing does not allow it online, and the key says so. |
 | **SAVE SPOT** | Test Drive practice loop. Remembers exactly where the car is: speed, gear, fuel, tyres (iRacing's Active Reset). Press it just before the corner you want to work on. |
-| **BACK TO SPOT** | Puts the car straight back at the saved spot, as many times as you like. Paddock times every try from the spot to the exit of the corner, and the top screen says it: Try 3: 9.82 s - best 9.61 (+0.21). Saving a new spot starts the count over. Works in a Test Drive only. |
+| **BACK TO SPOT** | Puts the car straight back at the saved spot, as many times as you like. Paddock times every try from the spot to the exit of the corner, and the top screen says it: TRY 3 · 9.82 · +0.21. Saving a new spot starts the count over. Works in a Test Drive only. |
 | **QUIT** | Opens the **QUIT** page (below). |
 
 ## Main page, row 3 — pit and car (pit keys only work while you are in the car)

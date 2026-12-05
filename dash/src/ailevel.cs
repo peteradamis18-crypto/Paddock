@@ -81,7 +81,7 @@ namespace IRDash
         public static bool Do(string c, string a)
         {
             a = (a ?? "").Trim().ToLowerInvariant();
-            if (c == "airace") return a == "again" && Start(AgainArgs, "Again");   // W8-E: HOME's AGAIN; nothing else of airace from /api/do
+            if (c == "airace") return a == "again" && Start(AgainArgs, "AGAIN");   // W8-E: HOME's AGAIN; nothing else of airace from /api/do
             if (a == "start") return Start();
             lock (gate)
             {
@@ -94,7 +94,7 @@ namespace IRDash
                     s.Mode = "range"; s.Min = lv - RangeStep; s.Max = lv + RangeStep;
                     Clamp(s);
                     try { Save(s); } catch (Exception ex) { Log.W("ailevel: could not save: " + ex.Message); return false; }
-                    KeyMsg.Set("ailevel", "Next AI race: " + Summary(s), "ok");
+                    KeyMsg.Set("ailevel", "NEXT AI RACE \u00B7 " + Summary(s), "ok");
                     return true;
                 }
                 switch (a)
@@ -111,14 +111,14 @@ namespace IRDash
                 }
                 Clamp(s);
                 try { Save(s); } catch (Exception ex) { Log.W("ailevel: could not save: " + ex.Message); return false; }
-                KeyMsg.Set("ailevel", "Next AI race: " + Summary(s), "ok");
+                KeyMsg.Set("ailevel", "NEXT AI RACE \u00B7 " + Summary(s), "ok");
                 return true;
             }
         }
 
         static string Summary(St s)
         {
-            return s.Mode == "range" ? "skill range " + s.Min + " to " + s.Max : "adaptive AI, " + s.Level + " challenge";
+            return s.Mode == "range" ? s.Min + " TO " + s.Max : "ADAPTIVE \u00B7 " + s.Level.ToUpperInvariant();
         }
 
         // AI RACE from the deck screen: the same command as the AI RACE key. J1: with --key ai-race, so irdeck's words reach the top
@@ -127,10 +127,10 @@ namespace IRDash
         public const string StartArgs = "--key ai-race airace start";
         // W8-E: HOME's AGAIN after a quit: the AI weekend he last finished, again (Single Race, Last Settings, Race: irdeck airace again)
         public const string AgainArgs = "--key ai-race airace again";
-        static bool Start() { return Start(StartArgs, "Starting AI race"); }
+        static bool Start() { return Start(StartArgs, "STARTING AI RACE"); }
         static bool Start(string args, string first)
         {
-            if (Watch.IrdeckPath == null || !File.Exists(Watch.IrdeckPath)) { Log.W("ailevel: irdeck.exe not found"); KeyMsg.Set("ai-race", "Key program missing", "no"); return false; }
+            if (Watch.IrdeckPath == null || !File.Exists(Watch.IrdeckPath)) { Log.W("ailevel: irdeck.exe not found"); KeyMsg.Set("ai-race", "KEY PROGRAM MISSING", "no"); return false; }
             try
             {
                 KeyMsg.Set("ai-race", first, "wait");   // at once: irdeck needs a second or two before its own first word
@@ -139,7 +139,7 @@ namespace IRDash
                 Process.Start(psi);
                 return true;
             }
-            catch (Exception ex) { Log.W("ailevel: " + ex.Message); KeyMsg.Set("ai-race", "AI race did not start", "no"); return false; }
+            catch (Exception ex) { Log.W("ailevel: " + ex.Message); KeyMsg.Set("ai-race", "AI RACE DID NOT START", "no"); return false; }
         }
 
         // ---------- the key list the add-on paints ----------

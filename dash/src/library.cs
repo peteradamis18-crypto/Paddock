@@ -257,7 +257,7 @@ namespace IRDash
         // the moments of a race for the OPEN card's timeline and the YouTube chapters, from the sidecar (offsets in seconds into the video)
         public static List<RaceMarker> Markers(RecSess s, double best, int bestN) { return Markers(s, best, bestN, 0); }
 
-        // W27-B: caps and the middle dot (INCIDENT +1X, BEST LAP 1:24.499 \u00B7 L5, PIT \u00B7 L3, LEAD \u00B7 L10); leadLap = the first lap he was
+        // W27-B: caps and the middle dot (INCIDENT +1x, BEST LAP 1:24.499 \u00B7 L5, PIT \u00B7 L3, LEAD \u00B7 L10); leadLap = the first lap he was
         // in P1 (the race story's position by lap), 0 = never led or not known
         public static List<RaceMarker> Markers(RecSess s, double best, int bestN, int leadLap)
         {
@@ -273,7 +273,7 @@ namespace IRDash
             foreach (double[] r in s.Incidents)
             {
                 if (r.Length < 2 || double.IsNaN(r[0])) continue;
-                Add(m, r[0], "incident", "INCIDENT +" + ((int)r[1]).ToString(Inv) + "X");
+                Add(m, r[0], "incident", "INCIDENT +" + ((int)r[1]).ToString(Inv) + "x");
             }
             foreach (double[] r in s.LapRows)
                 if (r.Length > 7 && r[7] == 1 && !double.IsNaN(r[1])) Add(m, r[1], "pit", "PIT \u00B7 L" + ((int)r[0]).ToString(Inv));

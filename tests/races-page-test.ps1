@@ -234,7 +234,7 @@ $run = @'
   ok('5. shared: the link and COPY LINK', !!o.querySelector('[data-act="copy"]') && $('linkField').value === 'https://youtu.be/abc123');
   const chips = [...o.querySelectorAll('.mark')].map(c => c.textContent);      // S1: the moments are .mark (a chip is a status)
   ok('5. the moments: every marker with its time, one dot each', chips.length === 5 && chips[0] === '0:00 START' && o.querySelectorAll('.rail .dot').length === 5, chips.join('|'));
-  ok('W27-B the moments are caps: .marks is text-transform uppercase, every label caps with the middle dot, no em dash, no sentence', getComputedStyle(o.querySelector('.marks')).textTransform === 'uppercase' && chips.every(c => c === c.toUpperCase() && c.indexOf(String.fromCharCode(0x2014)) < 0) && chips.join('|') === '0:00 START|6:53 INCIDENT +2X|10:55 PIT ' + DOT + ' L6|13:00 BEST LAP 1:37.385 ' + DOT + ' L3|20:48 FINISH', chips.join('|'));
+  ok('W27-B the moments are caps: the labels arrive in caps (W29-A: no CSS transform, a lower-case x after a digit stays), every label caps with the middle dot, no em dash, no sentence', getComputedStyle(o.querySelector('.marks')).textTransform === 'none' && chips.every(c => c.replace(/([0-9])x/g, '$1X') === c.toUpperCase() && c.indexOf(String.fromCharCode(0x2014)) < 0) && chips.join('|') === '0:00 START|6:53 INCIDENT +2x|10:55 PIT ' + DOT + ' L6|13:00 BEST LAP 1:37.385 ' + DOT + ' L3|20:48 FINISH', chips.join('|'));
   click(o.querySelector('[data-act="watch"]')); await sleep(120);
   click(o.querySelector('[data-act="watchhl"]')); await sleep(120);
   ok('5. WATCH sends racewatch a=r1, HIGHLIGHTS racewatch a=r1:h (the clip)', cmds().join(' ') === '/api/do?c=racewatch&a=r1 /api/do?c=racewatch&a=r1:h', cmds().join(' '));

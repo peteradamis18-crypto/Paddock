@@ -136,10 +136,10 @@ namespace IRDash
         // the line for the top screen
         public static string Say(SpotResult r)
         {
-            string t = "Try " + r.N + ": " + Secs(r.Seconds) + " s";
-            if (double.IsNaN(r.BestBefore)) return t + " - the one to beat";
-            if (r.NewBest) return t + " - best yet (" + TimeFmt.Gap(r.Delta) + ")";
-            return t + " - best " + Secs(r.Best) + " (" + TimeFmt.Gap(r.Delta) + ")";
+            // a label: TRY 2 \u00B7 8.30 \u00B7 +0.3 (the gap to his best; BEST first when this try is it)
+            if (double.IsNaN(r.BestBefore)) return "TRY " + r.N + " \u00B7 " + Secs(r.Seconds) + " \u00B7 TARGET";
+            if (r.NewBest) return "TRY " + r.N + " \u00B7 " + Secs(r.Seconds) + " \u00B7 BEST " + TimeFmt.Gap(r.Delta);
+            return "TRY " + r.N + " \u00B7 " + Secs(r.Seconds) + " \u00B7 " + TimeFmt.Gap(r.Delta);
         }
     }
 }

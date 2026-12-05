@@ -163,15 +163,15 @@ namespace IRDash
             string kinds = "", labels = "", secs = "";
             foreach (RaceMarker m in r.Markers) { kinds += m.Kind + ","; labels += m.Label + "|"; secs += m.Sec.ToString("0.###", Inv) + ","; }
             Ok("1. markers in order: start, incident, pit, best, finish", kinds == "start,incident,pit,best,finish,", kinds);
-            Ok("1. marker labels", labels == "START|INCIDENT +2X|PIT \u00B7 L3|BEST LAP 1:33.832 \u00B7 L4|FINISH|", labels);
+            Ok("1. marker labels", labels == "START|INCIDENT +2x|PIT \u00B7 L3|BEST LAP 1:33.832 \u00B7 L4|FINISH|", labels);
             Ok("1. marker seconds (lap 1's offset, the incident, lap 3, lap 4, the last lap's end)", secs == "10,150,205.5,304.5,398.332,", secs);
             // W27-B: the lead marker (first lap in P1 from the race story) sits at that lap's offset; 0 or a lap with no row = none
             RecSess lrs = Recorder.LibFind("r-race");
             List<RaceMarker> lm = SessionIndex.Markers(lrs, r.Best, r.BestLap, 2);
             string lk = ""; foreach (RaceMarker m in lm) lk += m.Kind + ":" + m.Label + "|";
-            Ok("1. W27-B a lead lap adds LEAD · L2 at lap 2's offset, in time order", lk == "start:START|lead:LEAD · L2|incident:INCIDENT +2X|pit:PIT · L3|best:BEST LAP 1:33.832 · L4|finish:FINISH|", lk);
+            Ok("1. W27-B a lead lap adds LEAD · L2 at lap 2's offset, in time order", lk == "start:START|lead:LEAD · L2|incident:INCIDENT +2x|pit:PIT · L3|best:BEST LAP 1:33.832 · L4|finish:FINISH|", lk);
             Ok("1. W27-B no lead lap (0), or a lap with no row: no LEAD marker", SessionIndex.Markers(lrs, r.Best, r.BestLap, 0).Count == 5 && SessionIndex.Markers(lrs, r.Best, r.BestLap, 9).Count == 5);
-            Ok("1. W27-B every label is caps, no em dash", labels == labels.ToUpperInvariant() && labels.IndexOf('—') < 0);
+            Ok("1. W27-B every label is caps, no em dash", labels.Replace("2x", "2X") == labels.ToUpperInvariant() && labels.IndexOf('—') < 0);
             Ok("1. a session with one uncounted lap has start + finish only", p.Markers.Count == 2 && p.Markers[0].Kind == "start" && p.Markers[1].Kind == "finish", p.Markers.Count + "");
             string rj = Recorder.RacesJson();
             Ok("1. RacesJson (the old deck list) comes from the index: 3 races, min and freeGb", Regex.Matches(rj, "\"id\":").Count == 3 && rj.Contains("\"min\":10") && rj.Contains("\"freeGb\":") && rj.IndexOf("p-prac") < rj.IndexOf("r-race"));

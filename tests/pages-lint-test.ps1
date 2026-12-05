@@ -152,6 +152,7 @@ ok '0. the em dash and a spaced hyphen, not the en dash' ((Probe "PB $EM") -eq '
 ok '0. only the middle dot separates' ((Probe 'A | B') -eq 'wrong-separator' -and (Probe 'A / B') -eq 'wrong-separator' -and (Probe "ROAD ATLANTA $EN GR86") -eq 'wrong-separator' -and (Probe "ROAD ATLANTA $DOT GR86" $true) -eq '')
 ok '0. a lap time has three decimals' ((Probe '1:33.83') -eq 'lap-decimals' -and (Probe '1:33.8321') -eq 'lap-decimals' -and (Probe '1:33.832') -eq '' -and (Probe '+6.3 S') -eq '')
 ok '0. a label has no lowercase, but 8x, iR and units' ((Probe 'Last race' $true) -eq 'label-lowercase' -and (Probe 'INCIDENTS 8x' $true) -eq '' -and (Probe '+12 iR' $true) -eq '' -and (Probe 'AVG FPS 104 fps' $true) -eq '' -and (Probe 'RACE 14 laps' $true) -eq 'label-lowercase')
+ok '0. W29-A iRacing''s lower-case x right after a digit passes (INCIDENT +1x), a word that starts with x does not' ((Probe 'INCIDENT +1x' $true) -eq '' -and (Probe 'INCIDENT 4x' $true) -eq '' -and (Probe 'RACE 2xl' $true) -eq 'label-lowercase' -and (Probe 'Next race' $true) -eq 'label-lowercase')
 
 ok '0. U+2212 is a minus before a digit, nowhere else' ((Probe "IR ${MINUS}42" $true) -eq '' -and (Probe "${MINUS}41.814") -eq '' -and (Probe "iR ${MINUS}42" $true) -eq '' -and (Probe "PB ${MINUS}") -eq 'wrong-dash' -and (Probe "A${MINUS}3") -eq 'wrong-dash')
 ok '0. a button is a label by tag: capitals or it fails' ((Probe 'Copy link' $true 'Copy link' $true) -eq 'button-not-caps' -and (Probe 'Copy link' $true 'COPY LINK' $true) -eq '' -and (Probe 'COPY LINK' $true 'COPY LINK' $true) -eq '')
