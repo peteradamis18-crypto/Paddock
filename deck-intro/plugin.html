@@ -409,7 +409,7 @@ const Friends = new class extends Screen {
     if (this.g) this.warm();                                         // pictures from the last known state while the deck loads the page
   }
   exit(opts) {
-    if (!(opts && opts.test) && !this.official()) this.cmd('off', '', '/api/guest/do');
+    if (!(opts && opts.test)) this.cmd('off', '', '/api/guest/do');   // `off` goes even in an official race: a wheel left light must come back
     this.switchTo('');
   }
   official() { return !!(this.g && this.g.official); }   // W47-B: irdash's /guest official (WeekendInfo Official: 1, rig.official)

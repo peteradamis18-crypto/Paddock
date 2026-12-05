@@ -410,7 +410,7 @@ try {
   Check "official: opening FRIENDS sends no guest on, and puts NOT IN AN OFFICIAL RACE on the top screen ($(@($of.openApis) -join ', '))" ($of.on -eq 0 -and @($of.openApis | Where-Object { $_ -match '^/api/keymsg\?key=friends&text=NOT%20IN%20AN%20OFFICIAL%20RACE&kind=no$' }).Count -eq 1)
   Check "official: the screen is the refusal over three rows and EXIT, nothing else ($(@($of.regions) -join ' | '))" (@($of.regions).Count -eq 2 -and $of.regions[0] -eq '0,0 8x3 NOT IN AN OFFICIAL RACE - amber' -and $of.regions[1] -match '^7,3 1x1 EXIT exit')
   Check "official: presses on the refusal and the empty row send nothing ($(@($of.pressApis) -join ', '))" (@($of.pressApis).Count -eq 0)
-  Check "official: EXIT sends no guest off ($($of.off))" ($of.off -eq 0)
+  Check "official: EXIT still sends guest off (a wheel left light must come back) ($($of.off))" ($of.off -eq 1)
   Check "not official (an AI race, a Test Drive): the usual in-car keys and guest on when it opens ($($of.onNormal))" ($of.normal -match 'NEXT DRIVER' -and $of.normal -match 'GET OUT' -and $of.onNormal -eq 1)
   Save-DataUrlPng $of.png (Join-Path $shots 'w47b-friends-official.png')
   Check 'picture w47b-friends-official.png saved (FRIENDS: NOT IN AN OFFICIAL RACE, EXIT)' (Test-Path (Join-Path $shots 'w47b-friends-official.png'))

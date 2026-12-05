@@ -2483,7 +2483,8 @@ namespace IRDash
         public static bool Do(string c, string a)
         {
             // W47-B (findings-pass-38): in an official race friends mode set his wheel light and re-sent it every 15 s; no guest command runs there
-            if (IsCommand(c) && RigState.Official)
+            // `off` always goes through: a wheel left light by a guest drive must come back (as the irdeck side and KIDS' unlock do)
+            if (IsCommand(c) && c != "off" && RigState.Official)
             {
                 RigState.LogOnce("guest official " + c, "guest: " + c + " refused: an official race (WeekendInfo Official: 1)");
                 KeyMsg.Set("friends", RigState.NotOfficial, "no");
