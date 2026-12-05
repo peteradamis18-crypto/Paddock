@@ -40,7 +40,7 @@ const PhoneApp = {
   GROUP_ORDER: ['car', 'ses', 'pit', 'talk', 'vol', 'pc'],
   // the REPLAY deck screen (replay.cs), six keys a row of two lines; dim while he drives, as the deck does
   REPLAY: [
-    ['Play', [['rpplay', 'Play / pause'], ['rpback10', 'Back 10 s'], ['rprew', 'Rewind'], ['rpfast', 'Fast'], ['rpslow', 'Slow mo'], ['rplive', 'Live']]],
+    ['Play', [['rpplay', 'Play / pause'], ['rpback10', 'Back 10 S'], ['rprew', 'Rewind'], ['rpfast', 'Fast'], ['rpslow', 'Slow mo'], ['rplive', 'Live']]],
     ['Jump', [['rplapprev', '◀ Lap'], ['rplapnext', 'Lap ▶'], ['rpincprev', 'Incident ‹'], ['rpincnext', 'Incident ›'], ['rpmyinc', 'My last incident'], ['rpphoto', 'Photo']]],
     ['Camera', [['rpmycar', 'My car'], ['rpahead', 'Car ahead'], ['rpbehind', 'Car behind'], ['rpleader', 'Leader'], ['rpcamnext', 'Next camera'], ['rphideui', 'Hide UI']]]
   ],
