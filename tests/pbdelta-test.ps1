@@ -16,6 +16,8 @@ $pass = 0; $fail = 0
 function Check($what, $ok) { if ($ok) { $script:pass++; "  ok    $what" } else { $script:fail++; "  FAIL  $what" } }
 function Near($a, $b, $tol) { [math]::Abs([double]$a - [double]$b) -le $tol }
 function J($path) { $r = Invoke-WebRequest -UseBasicParsing "$api$path" -TimeoutSec 20; [Text.Encoding]::UTF8.GetString($r.RawContentStream.ToArray()) | ConvertFrom-Json }
+# a refusal (4xx) is read, never thrown: the body comes back as .err and .code (phone-test.ps1 reads $_.ErrorDetails.Message first since W34-A)
+function Jtry($path) { try { return (J $path) } catch { $resp = $_.Exception.Response; $ed = ""; try { if ($_.ErrorDetails -and $_.ErrorDetails.Message) { $ed = [string]$_.ErrorDetails.Message } } catch { }; if ($ed.Length -eq 0 -and $resp) { try { $st = $resp.GetResponseStream(); if ($st.CanSeek) { $st.Position = 0 }; $sr = New-Object IO.StreamReader($st); $ed = $sr.ReadToEnd() } catch { } }; if ($ed.Length -eq 0) { $ed = $_.Exception.Message }; $cd = 0; if ($resp) { $cd = [int]$resp.StatusCode }; return [pscustomobject]@{ err = $ed; code = $cd } } }
 function Get-Raw($path) {
   try { $r = Invoke-WebRequest -UseBasicParsing "$api$path" -TimeoutSec 20; return @{ code = [int]$r.StatusCode; body = [Text.Encoding]::UTF8.GetString($r.RawContentStream.ToArray()) } }
   catch { $resp = $_.Exception.Response; if (-not $resp) { return @{ code = 0; body = $_.Exception.Message } }
@@ -128,11 +130,27 @@ if ($ref.source -eq 'ibt') {
 }
 
 Section '2. the same lap through the live path (a pretend session: only irdash sees it)'
+# the lap comes from the file's own lap list (a read route), never a guess: the reference's lap if the list has it, else the best counted lap, else a full lap of 15 s or more
 $origFile = if ($ref.source -eq 'ibt') { $ref.file } else { (J '/sessions').sessions | Where-Object { $_.file } | Select-Object -First 1 -ExpandProperty file }
-$origLap = if ($ref.source -eq 'ibt') { $ref.lap } else { 2 }
-$lapT = (J "/ibt/lap?file=$(Q $origFile)&lap=$origLap").t
+$lapList = Jtry "/ibt/laps?file=$(Q $origFile)"
+$origLap = 0
+if ($lapList.PSObject.Properties.Name -contains 'laps') {
+  $cand = @($lapList.laps | Where-Object { [double]$_.time -ge 15 -and -not $_.pit })
+  $want = 0; if ($ref.source -eq 'ibt') { $want = [int]$ref.lap }
+  $pickL = @($cand | Where-Object { [int]$_.n -eq $want } | Select-Object -First 1)[0]
+  if (-not $pickL) { $pickL = @($cand | Where-Object { $_.counted } | Sort-Object { [double]$_.time } | Select-Object -First 1)[0] }
+  if (-not $pickL) { $pickL = @($cand | Sort-Object { [double]$_.time } | Select-Object -First 1)[0] }
+  if ($pickL) { $origLap = [int]$pickL.n }
+}
+$lapRaw = $null; if ($origLap -gt 0) { $lapRaw = Jtry "/ibt/lap?file=$(Q $origFile)&lap=$origLap" }
+if ($lapRaw -and $lapRaw.PSObject.Properties.Name -contains 'err') { Check "the live irdash gives lap $origLap of $origFile ($($lapRaw.code) $($lapRaw.err))" $false; $origLap = 0 }
+if ($origLap -le 0) {
+  $why = 'no full lap of 15 s or more'; if ($lapList.PSObject.Properties.Name -contains 'err') { $why = $lapList.err }
+  "  SKIP  the live path: the live irdash has no usable lap in '$origFile' ($why)"
+} else {
+$lapT = $lapRaw.t
 Set-Content $hook 'on for the test'
-$m = J "/api/test/pbref?file=$(Q $origFile)&lap=$origLap"
+$m = Jtry "/api/test/pbref?file=$(Q $origFile)&lap=$origLap"
 Check "a test reference was made for 'Test Car' (lap time $($m.ref.time))" ($m.ref.key -eq 'test-car__test-track-test-layout' -and (Test-Path $testRef))
 $refT = $m.ref.time
 Fake 'IsOnTrack=0&OnPitRoad=1&Lap=1&LapDistPct=0.5&Speed=0'
@@ -213,6 +231,7 @@ Fake 'Lap=8&LapDistPct=0.002&LapCurrentLapTime=0.17'; Start-Sleep -Milliseconds 
 for ($g = 10; $g -le 990; $g += 10) { Fake ("LapDistPct=" + ($g / 1000.0).ToString('0.000', [Globalization.CultureInfo]::InvariantCulture) + "&LapCurrentLapTime=" + ($lapT[$g] * $slow / $refT).ToString('0.000', [Globalization.CultureInfo]::InvariantCulture)); Start-Sleep -Milliseconds 70 }
 Fake ("Lap=9&LapDistPct=0.003&LapCurrentLapTime=0.2&LapLastLapTime=$slow&LapBestLapTime=$fast"); Start-Sleep -Milliseconds 2200
 Check 'a fast lap that iRacing did not count (its session best is another time) leaves the reference alone' (Near (State).time $fast 0.002)
+}
 
 Section '3. pictures of the bar (drawn in memory, nothing appears on a screen)'
 $dot = [string][char]0xB7

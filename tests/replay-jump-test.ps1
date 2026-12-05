@@ -176,11 +176,13 @@ try {
   Check 'the button says SENT for a moment' ($lastJ.ok -eq $true -and $lastJ.sent -eq $true)
   # the sim goes on to another session: the buttons go away again
   $S5 = [ordered]@{}; foreach ($k in $S.Keys) { $S5[$k] = $S[$k] }; $S5['SessionUniqueID'] = $uid + 7; Fake $S5
+  # W43-D: the page asks irdash only when a page is DRAWN, at most every 3 s (workbench-share.js:23, by design: no timer), so after the sim changes session the buttons stay until the next draw: draw again, as for the first session
+  Start-Sleep -Milliseconds 3200; $null = Cdp-Eval 'WB.cmd("page", "braking"); true'; Start-Sleep -Milliseconds 800; $null = Cdp-Eval 'WB.cmd("page", "driver"); true'
   $off = Wait-Until '!document.body.classList.contains("canjump")' 12
   Check 'another session in the sim: the buttons disappear again' $off
   # a pass row has the same button (passes carry session time + the car): composed by the same code
   $null = Cdp-Eval "window.__pz = WBX.jumpBtn({ st: $(Inv $stEv), car: 5, short: true }); document.body.appendChild(window.__pz); true"
-  Fake $S; $null = Wait-Until 'document.body.classList.contains("canjump")' 12; Fresh
+  Fake $S; Start-Sleep -Milliseconds 3200; $null = Cdp-Eval 'WB.cmd("page", "braking"); true'; Start-Sleep -Milliseconds 800; $null = Cdp-Eval 'WB.cmd("page", "driver"); true'; $null = Wait-Until 'document.body.classList.contains("canjump")' 12; Fresh
   $null = Cdp-Eval "window.__pz.click(); true"; Start-Sleep -Milliseconds 900; $got = @(Sent)
   Check "the pass button (session time + CarIdx 5) sends the search at that session time and the camera on that car ($($got -join ' ; '))" ($got.Count -eq 3 -and (Near $got[0].Split(',')[2] (($stEv - 3.0) * 1000) 15) -and $got[1] -match '^1,(?!64,)\d+,')
   $src = Get-Content (Join-Path $root 'dash\www\v2\workbench-race.js') -Raw
