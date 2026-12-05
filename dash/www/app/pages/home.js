@@ -296,7 +296,7 @@ const H = {
     const cd = up ? countdown(Date.parse(up.t), now) : { hero: null };
     H.shownHero = cd.hero != null;
     const day = t => localDay(t, now);                  // (the caps are the stylesheet's)
-    if (!rows.length) { lbl.textContent = 'Next'; box.innerHTML = '<div class="none">' + (H.off && H.off.loaded ? 'No race this week' : 'No schedule') + '</div>'; return; }
+    if (!rows.length) { lbl.textContent = 'Next'; box.innerHTML = '<div class="none">' + (H.off && H.off.loaded ? 'NO RACE THIS WEEK' : 'NO SCHEDULE') + '</div>'; return; }
     lbl.textContent = cd.hero != null ? 'Green flag in' : up ? 'Next' + DOT + day(Date.parse(up.t)) + (up.est ? DOT + 'Est' : '') : 'Next';
     const name = r => F.seriesShort(r.series), key = r => name(r) + '|' + F.trackShort(r.track);
     box.innerHTML = rows.map(r => {

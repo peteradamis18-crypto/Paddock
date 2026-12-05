@@ -521,7 +521,7 @@ const Races = {
     const was = r.talk;
     r.talk = { kind: 'preparing', sec: 0 }; this.draw();       // the bar at once; the next list from irdash carries the real state
     const a = await this.cmd('racetalk', r.id);
-    if (!a.ok) { r.talk = was; this.draw(); this.toast(esc(a.json.say || 'Did not start'), true); }
+    if (!a.ok) { r.talk = was; this.draw(); this.toast(esc(a.json.say || 'DID NOT START'), true); }
   },
   async talkStop(r) {
     const a = await this.cmd('racetalkstop', r.id);
