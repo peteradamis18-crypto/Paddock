@@ -76,5 +76,8 @@ if ($chrome) {
   Remove-Item -Recurse -Force $tmp2 -ErrorAction SilentlyContinue
 } else { '  skip Chrome not found: no page check' }
 Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
+# W13-D: the frame-rate clause is a label, the same words for one or many
+$perfSrc = Get-Content (Join-Path $root 'dash\src\perf.cs') -Raw
+ok 'W13-D: the clause reads N to check on PC DETAIL, no full stop, one or many alike' ($perfSrc.Contains('" to check on PC DETAIL"') -and -not $perfSrc.Contains('to look at on the Performance page'))
 "perf-verdict-test: $script:pass ok, $script:fail FAIL"
 if ($script:fail -gt 0) { exit 1 }

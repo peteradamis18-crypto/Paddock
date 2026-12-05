@@ -819,7 +819,7 @@ const PhoneApp = {
       if (el) { el.textContent = st === 'SAVED' ? 'SAVED' : st === 'SAVED FULL' ? 'SAVED FULL' : st === 'SAVE FAILED' ? 'SAVE FAILED' : 'SAVE'; if (st === 'SAVED') el.disabled = true; }
       if (this.detail && this.detail.rec && this.detail.rec.id === id) this.detail.rec.saved = st === 'SAVED';
       if (st === 'SAVE FAILED') this.toast('SAVE FAILED', true);
-      if (st === 'SESSION') this.toast('Not while a session is on.', true);
+      if (st === 'SESSION') this.toast('NOT NOW · SESSION ON', true);
     } catch (e) { if (e.message !== 'pair') this.toast('PC NOT FOUND', true); }
   },
   async makeShare(id) {

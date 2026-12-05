@@ -173,7 +173,7 @@ namespace IRDash
             froze = last.V >= 2 && last.FrzLen > 0;
             string s = PerfText.LastLine(last);
             int look = PerfCheck.AttentionCount();
-            if (look > 0) s += " " + look + (look == 1 ? " thing" : " things") + " to look at on the Performance page.";
+            if (look > 0) s += " " + look + " to check on PC DETAIL";
             return s;
         }
 

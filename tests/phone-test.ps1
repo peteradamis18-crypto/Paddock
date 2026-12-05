@@ -753,6 +753,10 @@ finally {
   Cdp-Close
   Exit-TestLock
 }
+# W13-D: the session toast is a label, not a sentence
+$appJs = Get-Content (Join-Path (Split-Path -Parent $PSScriptRoot) 'dash\www\phone\app.js') -Raw -Encoding UTF8
+Check 'W13-D: the session toast reads NOT NOW + dot + SESSION ON' ($appJs.Contains("this.toast('NOT NOW " + [char]0xB7 + " SESSION ON'"))
+Check 'W13-D: no phone toast text ends in a full stop' (-not [regex]::IsMatch($appJs, "toast\('[^']*\.'"))
 Write-Output ''
 Write-Output "$($script:ok) passed, $($script:fail) failed"
 if ($script:fail -gt 0) { exit 1 }
