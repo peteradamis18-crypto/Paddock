@@ -759,7 +759,7 @@ Section '1. copies of two old sessions (the vault''s own copies)'
   if ($multiReady -and (Cdp-Eval '!!WB.data()') -eq $true) {
     $raw8 = [WbRaw]::All((Join-Path $work $pbName), @('LapDistPct', 'Speed')); $ix8 = Lap-Idx $raw8 8; $dist8 = $ixCursor * [double]$wMultiPage.head.step; $j8 = -1
     for ($k8 = 1; $k8 -lt $ix8.Length; $k8++) { if ($raw8['LapDistPct'][$ix8[$k8]] * [double]$wMultiPage.head.lengthM -ge $dist8) { $j8 = $k8; break } }
-    $a8 = $ix8[$j8 - 1]; $b8 = $ix8[$j8]; $f8 = ($dist8 / [double]$wMultiPage.head.lengthM - $raw8['LapDistPct'][$a8]) / ($raw8['LapDistPct'][$b8] - $raw8['LapDistPct'][$a8]); $spdF8 = [double](Cdp-Eval 'SPD_F'); $hand8 = ($raw8['Speed'][$a8] + ($raw8['Speed'][$b8] - $raw8['Speed'][$a8]) * $f8) * $spdF8   # the page shows mph unless irdash-units says km/h (workbench.js line 34-35), so use the page's own factor, not 3.6
+    $a8 = $ix8[$j8 - 1]; $b8 = $ix8[$j8]; $f8 = ($dist8 / [double]$wMultiPage.head.lengthM - $raw8['LapDistPct'][$a8]) / ($raw8['LapDistPct'][$b8] - $raw8['LapDistPct'][$a8]); $spdF8 = [double](Cdp-Eval '(function(){ try { return JSON.parse(localStorage.getItem("irdash-units")) !== true } catch (e) { return true } })() ? 2.236936 : 3.6'); $hand8 = ($raw8['Speed'][$a8] + ($raw8['Speed'][$b8] - $raw8['Speed'][$a8]) * $f8) * $spdF8   # the page shows mph unless irdash-units says km/h (workbench.js line 34-35), so use the page's own factor, not 3.6
     Note "HAND CHECK lap 8 cursor speed at $([math]::Round($dist8)) m: raw record interpolation $([math]::Round($hand8,2)), browser $lap8Km (page factor $spdF8, 3.6 = km/h, 2.2369 = mph)"
     Check 'lap 8 cursor speed readout matches an independent raw-record interpolation within 0.5 km/h' (Near $lap8Km $hand8 0.5)
   }
