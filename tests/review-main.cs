@@ -193,7 +193,9 @@ namespace IRDash
                 }
                 Ok("3. W10-C every TIME LOST row carries hit and of (0 <= hit <= of, of >= 1) and none is under 0.020 s", ho, Short(new JavaScriptSerializer().Serialize(rcs)));
                 Ok("3. W10-C a row and a card about the same corner say the same n OF m", cardsAgree, Short(new JavaScriptSerializer().Serialize(G(r13, "cards"))));
-                Ok("3. W12-B the answer is layout v 6 (old caches without bestRank are built again)", I(G(r13, "v")) == 6 && Review.Version == 6, S(G(r13, "v")));
+                Ok("3. W12-B the answer is layout v 7 (old caches without incidentCost are built again)", I(G(r13, "v")) == 7 && Review.Version == 7, S(G(r13, "v")));
+                // W18-C: incidentCost = the incident laps' time over his median clean lap (a lap under it adds nothing), from the answer's own laps
+                Ok("3. W18-C the answer carries incidentCost (a number or null, the key always there)", race.ContainsKey("incidentCost"), Short(new JavaScriptSerializer().Serialize(race)));
                 Ok("3. W12-B bestRank from the same field log: P4 OF 19, FASTEST 90.000", I(G(G(race, "bestRank"), "rank")) == 4 && I(G(G(race, "bestRank"), "of")) == 19 && j13.Contains("\"bestRank\":{\"rank\":4,\"of\":19,\"fastest\":90.000}"), new JavaScriptSerializer().Serialize(G(race, "bestRank")));
                 // W11-C: the gap to the car directly ahead at his crossing, from the same field log (made up: 0.5 s behind it in the
                 // first half, 2.5 s after), one per lap
@@ -218,6 +220,24 @@ namespace IRDash
                 Console.WriteLine("info 13nov clean " + S(G(s13, "clean")) + " best " + new JavaScriptSerializer().Serialize(G(s13, "best")) + " cleanAir " + (air == null ? "none" : S(G(air, "sample"))));
             }
 
+
+            // ---------------------------------------------------------------- 3a. W18-C the incident cost from a made-up lap list
+            Console.WriteLine("section 3a. W18-C the incident cost");
+            {
+                List<LapRec> il = new List<LapRec>();
+                double[] tm = { 120.0, 100.0, 101.0, 99.0, 100.0, 99.0, 100.0, 101.2, 100.0, 98.0, 100.0 };   // lap 1 is the start lap, not counted
+                for (int n = 1; n <= tm.Length; n++) { LapRec l = new LapRec(); l.N = n; l.Time = tm[n - 1]; l.Counted = !(n == 1 || n == 3 || n == 5 || n == 8); il.Add(l); }
+                List<KeyValuePair<int, string>> inc3 = new List<KeyValuePair<int, string>>();
+                inc3.Add(new KeyValuePair<int, string>(3, "T1")); inc3.Add(new KeyValuePair<int, string>(3, "T2")); inc3.Add(new KeyValuePair<int, string>(6, "T3")); inc3.Add(new KeyValuePair<int, string>(8, "T4")); inc3.Add(new KeyValuePair<int, string>(0, ""));
+                // lap 3 once (+1.0), lap 6 is a 99 (under the median: nothing), lap 8 +1.2, lap 0 no lap: 2.2
+                double c3 = Analysis.IncidentCost(inc3, il);
+                Ok("3a. W18-C three incident laps (one under the median adds nothing, a lap twice counts once, lap 0 none): +2.200", Math.Abs(c3 - 2.2) < 0.0005, c3.ToString(Inv));
+                Ok("3a. W18-C no incident (null list) or an empty list: NaN (the page draws nothing)", double.IsNaN(Analysis.IncidentCost(null, il)) && double.IsNaN(Analysis.IncidentCost(new List<KeyValuePair<int, string>>(), il)));
+                List<KeyValuePair<int, string>> only0 = new List<KeyValuePair<int, string>>(); only0.Add(new KeyValuePair<int, string>(0, ""));
+                Ok("3a. W18-C only a lap-0 incident: NaN", double.IsNaN(Analysis.IncidentCost(only0, il)));
+                foreach (LapRec l in il) l.Counted = false;
+                Ok("3a. W18-C no clean lap, no median: NaN", double.IsNaN(Analysis.IncidentCost(inc3, il)));
+            }
             // ---------------------------------------------------------------- 3b. W12-B the best-lap rank on the real field file shape
             Console.WriteLine("section 3b. the best-lap rank (the Lime Rock 3 Dec field log, names taken out)");
             string flr = Path.Combine(root, @"tests\fixtures\review\field-limerock.json");
