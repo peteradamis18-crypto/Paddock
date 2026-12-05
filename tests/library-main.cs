@@ -126,6 +126,7 @@ namespace IRDash
                 if (want(12)) OldBlips();
                 if (want(13)) SameSecondCuts();
                 if (want(14)) IbtNames();
+                if (want(15)) PaceMedian();
             }
             catch (Exception ex) { Ok("the harness ran without an exception", false, ex.ToString()); }
             Console.WriteLine("DONE");
@@ -398,6 +399,59 @@ namespace IRDash
             Array.Copy(BitConverter.GetBytes(sessionNum), 0, f, dataOff, 4);
             File.WriteAllBytes(path, f);
             File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddHours(-1));
+        }
+
+        // W17-F: pace {mine, field, median} and cleanLaps / totalLaps on the race item
+        static string CacheRow(double date, string pace, string lapRows)
+        {
+            return "{\"state\":\"ready\",\"v\":6,\"session\":{\"id\":\"x.ibt\",\"date\":" + date.ToString("0", Inv) + ",\"laps\":3,\"clean\":3}" + (pace.Length > 0 ? ",\"pace\":" + pace : "") + ",\"laps\":[" + lapRows + "]}";
+        }
+        static string CRow(int n, double t, bool counted) { return "{\"n\":" + n + ",\"time\":" + t.ToString("0.000", Inv) + ",\"counted\":" + (counted ? "true" : "false") + ",\"why\":\"\",\"whyCode\":\"\",\"sectors\":[1,2,3],\"pb\":false}"; }
+        static void PaceMedian()
+        {
+            Console.WriteLine("-- 15. pace median and clean laps on the race item (W17-F)");
+            Clean();
+            string saveDir = IRDash.Review.Dir; string rd = Path.Combine(Root, "review-w17f");
+            try { if (Directory.Exists(rd)) Directory.Delete(rd, true); } catch { }
+            Directory.CreateDirectory(rd); IRDash.Review.Dir = rd;
+            double t0 = now - 4 * Day;
+            // 21 laps, 18 counted (90.00, 90.02 .. 90.34; the middle two are 90.16 and 90.18), three sit out at 120 s
+            StringBuilder laps = new StringBuilder(), cache = new StringBuilder();
+            int c = 0;
+            for (int i = 1; i <= 21; i++)
+            {
+                bool ok = i != 4 && i != 9 && i != 15;
+                double tm = ok ? 90.0 + c * 0.02 : 120.0; if (ok) c++;
+                laps.Append(i > 1 ? "," : "").Append(Lap(i, 10 + i * 90, tm, ok, false));
+                cache.Append(i > 1 ? "," : "").Append(CRow(i, tm, ok));
+            }
+            Fix(Sess, "w-a", "Race", t0, 2000, 1000, false, laps.ToString(), "", t0);
+            File.WriteAllText(Path.Combine(rd, "a.json"), CacheRow(t0 + 30000, "{\"mine\":90.5,\"field\":90.3,\"cars\":20}", cache.ToString()), new UTF8Encoding(false));
+            // a race whose cache row has no clean lap, one with an odd count, one with no cache row and no laps
+            double t1 = t0 + Day;
+            Fix(Sess, "w-b", "Race", t1, 900, 1000, false, Lap(1, 10, 100, false, false) + "," + Lap(2, 110, 99, false, false), "", t1);
+            File.WriteAllText(Path.Combine(rd, "b.json"), CacheRow(t1, "{\"mine\":99.5,\"field\":98.0,\"cars\":9}", CRow(1, 100, false) + "," + CRow(2, 99, false)), new UTF8Encoding(false));
+            double t2 = t0 + 2 * Day;
+            Fix(Sess, "w-c", "Race", t2, 900, 1000, false, Lap(1, 10, 100, false, false) + "," + Lap(2, 110, 99, true, false) + "," + Lap(3, 209, 98, true, false) + "," + Lap(4, 307, 97, true, false), "", t2);
+            File.WriteAllText(Path.Combine(rd, "c.json"), CacheRow(t2, "{\"mine\":98.0,\"field\":97.0,\"cars\":9}", CRow(2, 99, true) + "," + CRow(3, 98.5, true) + "," + CRow(4, 97, true)), new UTF8Encoding(false));
+            double t3 = t0 + 3 * Day;
+            Fix(Sess, "w-d", "Race", t3, 900, 1000, false, "", "", t3);
+            Reload();
+            Dictionary<string, object> d = Parse(Library.Json());
+            Dictionary<string, Dictionary<string, object>> by = new Dictionary<string, Dictionary<string, object>>();
+            foreach (object x in (object[])d["races"]) { Dictionary<string, object> xx = x as Dictionary<string, object>; by[(string)xx["id"]] = xx; }
+            Func<string, string, string> P = delegate (string id, string k) { Dictionary<string, object> p = by[id].ContainsKey("pace") ? by[id]["pace"] as Dictionary<string, object> : null; object o; return p != null && p.TryGetValue(k, out o) ? (o == null ? "null" : Convert.ToString(o, Inv)) : "(missing)"; };
+            Func<string, string, string> J = delegate (string id, string k) { object o; return by[id].TryGetValue(k, out o) ? (o == null ? "null" : Convert.ToString(o, Inv)) : "(missing)"; };
+            Ok("15. a cache row with clean laps gives his median clean lap (90.17, the two middle laps averaged)", P("w-a", "median") == "90.170", P("w-a", "median"));
+            Ok("15. mine and field stay as they were", P("w-a", "mine") == "90.500" && P("w-a", "field") == "90.300", P("w-a", "mine") + " / " + P("w-a", "field"));
+            Ok("15. an odd count gives the middle lap (98.5)", P("w-c", "median") == "98.500", P("w-c", "median"));
+            Ok("15. a row without a clean lap gives median null", P("w-b", "median") == "null", P("w-b", "median"));
+            Ok("15. 18 clean of 21 reports both", J("w-a", "cleanLaps") == "18" && J("w-a", "totalLaps") == "21", J("w-a", "cleanLaps") + "/" + J("w-a", "totalLaps"));
+            Ok("15. no clean lap of 2 reports 0 of 2", J("w-b", "cleanLaps") == "0" && J("w-b", "totalLaps") == "2", J("w-b", "cleanLaps") + "/" + J("w-b", "totalLaps"));
+            Ok("15. an item with no laps carries neither (the page draws nothing)", J("w-d", "cleanLaps") == "(missing)" && J("w-d", "totalLaps") == "(missing)", J("w-d", "cleanLaps"));
+            Ok("15. an item with no cache row has no pace key", P("w-d", "mine") == "(missing)", P("w-d", "mine"));
+            Ok("15. the JSON shape: pace {mine, field, median} in that order", Library.Json().Contains("\"pace\":{\"mine\":90.500,\"field\":90.300,\"median\":90.170}"));
+            IRDash.Review.Dir = saveDir;
         }
 
         static void IbtNames()

@@ -6,6 +6,7 @@
 #      never twice, the cut tidy, a failed cut, ytprivacy / yttemplate / ytsignin, the five titles, storage.freeUp
 #  13. W14-D: two incident cuts in one second (one clip job, a refused same-name job, a clip that never comes) still end with the
 #      session file   14. a nameless recovered session is named from a pretend .ibt; kept = kept for good, keptBy peter / auto
+#  15. W17-F: pace.median (his median clean lap from the review cache row) and cleanLaps / totalLaps on the race item
 # A throw-away exe built from dash\src (the build.ps1 list) + tests\library-main.cs runs in tests\library-scratch\bin against a scratch
 # vault of 1-KB pretend videos with real schema-2 sidecars. Nothing touches irdash, Peter's vault or any app.
 #   powershell -ExecutionPolicy Bypass -File tests\library-test.ps1 [-Only 2,3] [-Keep]

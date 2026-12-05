@@ -842,6 +842,7 @@ namespace IRDash
         {
             return "\"id\":" + Json_.S(r.Id) + ",\"track\":" + Json_.S(r.Track) + ",\"config\":" + Json_.S(r.Config) + ",\"car\":" + Json_.S(r.Car) + ",\"type\":" + Json_.S(r.Type) +
                    ",\"isRace\":" + B(r.IsRace) + ",\"startMs\":" + N(r.StartMs, "0") + ",\"sec\":" + N(Math.Round(r.Sec), "0") + ",\"laps\":" + r.Laps + ",\"counted\":" + r.Counted +
+                   (r.Laps > 0 ? ",\"cleanLaps\":" + r.Counted + ",\"totalLaps\":" + r.Laps : "") +      // W17-F: the page's CLEAN 18/21
                    ",\"best\":" + (r.Best > 0 ? N(r.Best, "0.000") : "0") + ",\"fastest\":" + (r.Fastest > 0 ? N(r.Fastest, "0.000") : "0") + ",\"bestLap\":" + r.BestLap + ",\"mb\":" + N(Math.Round(r.MB), "0") +
                    // W14-D: kept = kept for good (vault\saved), the same word as the recorder's log ("kept for good by itself", "kept by
                    // Peter's press"); keptBy says which: "peter" (his SAVE press) or "auto" (a race of 5 minutes or more), "" = not kept
@@ -856,7 +857,7 @@ namespace IRDash
         // sim's start in ms, race.pace {mine, field} = average clean-ish lap, his and the field's). Joined by start time within two
         // minutes; no match (or a pace without both numbers) = no key. Read here, never through review.cs (its cache layout only).
         // The small answer is kept per folder state (file count + newest write), so the 10 s deck asks cost nothing.
-        sealed class PaceRow { public double Date, Mine, Field; }
+        sealed class PaceRow { public double Date, Mine, Field, Median; }      // Median 0 = none (W17-F)
         static readonly object paceGate = new object();
         static string paceSig = "";
         static List<PaceRow> paceRows = new List<PaceRow>();
@@ -869,9 +870,21 @@ namespace IRDash
                 PaceRow best = null; double bd = 120000.0 + 1;
                 foreach (PaceRow p in rows) { double d = Math.Abs(p.Date - startMs); if (d <= 120000.0 && d < bd) { best = p; bd = d; } }
                 if (best == null) return "";
-                return ",\"pace\":{\"mine\":" + best.Mine.ToString("0.000", Inv) + ",\"field\":" + best.Field.ToString("0.000", Inv) + "}";
+                return ",\"pace\":{\"mine\":" + best.Mine.ToString("0.000", Inv) + ",\"field\":" + best.Field.ToString("0.000", Inv) +
+                       ",\"median\":" + (best.Median > 0 ? best.Median.ToString("0.000", Inv) : "null") + "}";
             }
             catch { return ""; }
+        }
+        // W17-F: his median clean lap from the cache row's own laps ({"n":..,"time":..,"counted":true,..}); the row has no median field.
+        // 0 = no clean lap.
+        internal static double MedianClean(string rowJson)
+        {
+            List<double> t = new List<double>();
+            foreach (Match m in Regex.Matches(rowJson, "\\{\"n\":\\d+,\"time\":(-?[0-9.]+),\"counted\":true"))
+            { double v = double.Parse(m.Groups[1].Value, Inv); if (v > 0) t.Add(v); }
+            if (t.Count == 0) return 0;
+            t.Sort(); int h = t.Count / 2;
+            return t.Count % 2 == 1 ? t[h] : (t[h - 1] + t[h]) / 2.0;
         }
         static List<PaceRow> PaceRows()
         {
@@ -896,6 +909,7 @@ namespace IRDash
                         if (!d.Success || !p.Success) continue;
                         PaceRow row = new PaceRow();
                         row.Date = double.Parse(d.Groups[1].Value, Inv); row.Mine = double.Parse(p.Groups[1].Value, Inv); row.Field = double.Parse(p.Groups[2].Value, Inv);
+                        row.Median = MedianClean(t);
                         if (row.Mine > 0 && row.Field > 0) rows.Add(row);
                     }
                     catch { }
