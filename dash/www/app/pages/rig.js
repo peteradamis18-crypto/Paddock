@@ -210,6 +210,13 @@ export function sayText(s) {
   const t = s && typeof s.voiceTrack === 'string' ? s.voiceTrack.trim() : '';
   return 'SAY · GET OUT · VOLUME UP' + (t ? ' · PRACTICE AT ' + t : '');
 }
+// W38-A: the same line in whole parts, longest first; the row picks the longest that fits (fitSay), never a cut word
+export function sayForms(s) {
+  const f = [sayText(s)], t = s && typeof s.voiceTrack === 'string' ? s.voiceTrack.trim() : '';
+  if (t) f.push('SAY · GET OUT · VOLUME UP');
+  f.push('SAY · GET OUT');
+  return f;
+}
 // W34-C the PHONE row: the address the phone app uses now and how many phones are paired (192.168.7.13 · 2 PAIRED); OFF until
 // tools\phone-allow.cmd ran; NO HOME WI-FI when allowed but no home adapter has an address; an older irdash the one dash
 export function phoneText(s) {
@@ -326,12 +333,14 @@ const R = {
     R.offs.push(d.onList('perf', () => R.loadPerf()));
     R.offs.push(d.onList('races', () => R.loadLib()));
     if (!R.stale) { R.loadPerf(); R.loadLib(); }
+    R.onSize = () => R.fitSay(); window.addEventListener('resize', R.onSize);      // W38-A: a new width picks the form again
     R.drawAll();
   },
 
   unmount() {
     R.gen++; R.libGen++;
     if (R.onKey) { document.removeEventListener('keydown', R.onKey); R.onKey = null; }
+    if (R.onSize) { window.removeEventListener('resize', R.onSize); R.onSize = null; }
     R.offs.forEach(f => { try { if (typeof f === 'function') f(); } catch (e) { } }); R.offs = [];
     R.el = null; R.ctx = null; R.frame = null;
   },
@@ -481,6 +490,18 @@ const R = {
       setRow('voice', 'VOICE', R.voiceRow(s)) +
       // W34-C: where the phone finds the PC (after a new DHCP address this is the one to scan again), a status, no button
       setRow('phone', 'PHONE', '<span class="val' + phoneText(s).tone + '">' + esc(phoneText(s).word) + '</span>');
+    R.fitSay();
+  },
+  // W38-A: the SAY line drops its tail in whole parts until it fits beside the word and the button, hides when even SAY · GET OUT does not
+  fitSay() {
+    const el = R.$('.rg-sw .say'); if (!el) return;
+    const forms = sayForms(R.st.settings);
+    el.hidden = false;
+    for (let i = 0; i < forms.length; i++) {
+      el.textContent = forms[i];
+      if (el.scrollWidth <= el.clientWidth) return;
+    }
+    el.textContent = ''; el.hidden = true;
   },
   // the VOICE row's inside: the word, NO KEY ON CLIPBOARD for 6 s after a paste that found none (a CSS animation hides it on time,
   // no timer here; a redraw after the 6 s leaves it out), PASTE KEY in the NEXT MIC look while no key is kept
