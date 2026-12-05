@@ -1029,7 +1029,7 @@ namespace IRDeck
             // W3-4 review: START on the AI RACE screen with the iRacing app closed used to stop with "UI CHANGED". Open it first, as GET IN does.
             if (FindUiWindow() == null)
             {
-                Log("airace start: the iRacing app is not open - opening the rig first"); Say("wait", "Opening iRacing first");
+                Log("airace start: the iRacing app is not open - opening the rig first"); Say("wait", "Opening iRacing first", 20000);
                 int orc = CmdRigOn(new string[0]);
                 if (orc != 0) { AiFail("NO APP", "airace start: the iRacing app did not come up - stopped"); return orc; }
             }
@@ -1141,7 +1141,7 @@ namespace IRDeck
                     AiCleanup(window);
                     return levelSet ? 0 : 3;
                 }
-                if (!levelSet) Say("wait", "AI level could not be set - iRacing's own level is used");
+                if (!levelSet) Say("wait", "AI LEVEL · IRACING'S");
                 // Car and track are set: press Continue until the wizard closes (each press moves one step; the last starts the race).
                 // The step's elements are replaced after every press, so read them fresh each time and treat a vanished element as "not yet".
                 for (int press = 0; press < 12; press++)
@@ -1274,7 +1274,7 @@ namespace IRDeck
             Say("wait", words); MdPhase("setup", "Again: " + combo.Car + " at " + combo.Track);
             if (FindUiWindow() == null)
             {
-                Log("airace again: the iRacing app is not open - opening the rig first"); Say("wait", "Opening iRacing first");
+                Log("airace again: the iRacing app is not open - opening the rig first"); Say("wait", "Opening iRacing first", 20000);
                 int orc = CmdRigOn(new string[0]);
                 if (orc != 0) { AiFail("NO APP", "airace again: the iRacing app did not come up - stopped"); MdPhase("failed", AiStopWords("NO APP", "")); return orc; }
             }

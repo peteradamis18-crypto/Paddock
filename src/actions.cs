@@ -331,6 +331,7 @@ namespace IRDeck
         // Done only when there is no session any more and the UI really shows Home (no results page or Test Drive window over it).
         static int CmdQuitMain()
         {
+            Say("wait", "QUITTING", 20000);   // W24-B: the car-stop wait (15 s) and the quit take well over 4 s; the word stays until BACK AT THE MENU
             if (SessionActive())
             {
                 SessSnap s0 = Snap();
