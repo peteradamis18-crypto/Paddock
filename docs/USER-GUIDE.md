@@ -132,7 +132,7 @@ Paddock films every session you drive, start to finish, with the game and spotte
 |---|---|
 | a race | Opens it: track, day and time, length and laps, best lap, size on disk. |
 | **SHARE LAST RACE** (gold, the first key) | Only right after a race (the 3 hours after it) that is not on YouTube yet: one press puts it on YouTube, the same as SHARE. |
-| **SELECT** | Then a press on a race ticks it instead of opening it. **SHARE SELECTED**, **DELETE SELECTED** and **SELECT ALL SHARED** act on the ticked ones; **CANCEL** stops ticking. |
+| **SELECT** | Then a press on a race ticks it instead of opening it. **SHARE** and **DELETE** (each with the count, like SHARE 3) and **ALL SHARED** act on the ticked ones; **CANCEL** stops ticking. |
 | **SHARE ON YOUTUBE** | Puts the race on YouTube by itself: cut, named and with chapters, the same as SHARE TO YOUTUBE on the top screen (below). |
 | **DELETE** | (CAN UNDO under it.) One press: the race goes to the trash, and **UNDO** brings it back for a few seconds. The trash is emptied for good after 14 days. |
 | **WATCH** | Plays it on the middle screen. |
@@ -140,7 +140,7 @@ Paddock films every session you drive, start to finish, with the game and spotte
 | **BACK / EXIT** | Back to the list / back to your keys. |
 
 **On the top screen:** press **RACES** at the top. The RACES page shows one card per race, nine on a screen, each with a picture from the race. A card reads top to bottom: when it was (**TODAY 20:54**, **YESTERDAY 22:50**, **SAT 5 DEC 18:15**) and where it is with YouTube; your result (**P8 /12 ▲4 3x iR +18**); your best lap (with **PB** when it is a new personal best); the short track and car, and **HIGHLIGHTS 2:28** when it has a highlights video. The whole card is the button that opens the race. The YouTube words are **On YouTube**, **Sharing 41%**, **Waiting**, **Share failed** or **Sign in**; nothing means not shared. **Kept** means it stays until you delete it.
-- **No clean lap:** when iRacing counted none of your laps but one had a time, the card shows your fastest lap in grey with **NOT CLEAN**. **BEST –** only when no lap had a time.
+- **No clean lap:** when iRacing counted none of your laps but one had a time, the card shows your fastest lap in grey with **CLEAN 18/21** beside it (clean laps of all laps). **NOT CLEAN** shows only when those counts are missing. **BEST –** only when no lap had a time.
 - **A restart is not a result:** when you left a race after the first lap (the sim files you last), the card says **DNF · LAP 1**, not P12. Such a race shows under **ALL** only; RACES and HOME's MY RACES leave it out.
 - **Tabs:** **RACES** (races you raced), **PRACTICE** (practice and qualifying), **ALL** (everything).
 - **SELECT** (top right) turns on ticking: tick cards and the row offers **SHARE 3**, **DELETE 3** and **CANCEL**. Hold SHIFT and tick another card to tick everything in between. Switching tabs clears the ticks. **ALL SHARED** ticks every race that is already on YouTube (handy for freeing space).
@@ -247,7 +247,7 @@ After every drive, **REVIEW** (the door, the deck key, or REVIEW on HOME's card)
 One lap against another, the way the pros look at it. **SHOW TURN n** on a review card opens it at that corner, **LAPS** at the whole lap.
 
 - **Top left: the track map.** A dot shows where you are looking. Green is where this lap was quicker than the reference, red where it was slower.
-- **Two rows of laps.** **THIS LAP** is the lap you look at, **REFERENCE** the lap you compare it with. Press a lap to change it. Laps that count are bright; the others are dim and say why (**OUT LAP**, **IN LAP**, **OFF TRACK**). Your best lap's time is purple. With fewer than 3 clean laps there is also **BEST HERE**: your best ever with this car at this track.
+- **Two rows of laps.** **THIS LAP** is the lap you look at, **REFERENCE** the lap you compare it with. Press a lap to change it. Laps that count are bright; the others are dim and say why (**OUT LAP**, **PIT**, **OFF TRACK**). Your best lap's time is purple. With fewer than 3 clean laps there is also **BEST HERE**: your best ever with this car at this track.
 - **Under the laps:** this lap against the reference (**LAP 8 1:34.020 · VS LAP 9 1:33.832 · +0.188**), and **OPTIMAL**, your theoretical best: your best bits joined into one lap, with the laps and days they came from (**OPTIMAL 1:33.412 · LAPS 3, 7, 9 · 6 NOV – 13 NOV**).
 - **The traces**, one above the other on the same stretch of track: the **delta** in gold (going up = losing time: that is where to look), speed, throttle and brake, steering, gear. The column on the right always shows both laps' numbers at the line, big. Scroll the mouse wheel on the traces to zoom in.
 - **The corner table** under the traces: for every corner, this lap, the reference and the difference (green = quicker, red = slower) for the brake point, the minimum speed, where you were back on the throttle, and the time through the corner. What each one means is written once underneath. Press a corner to zoom to it.
