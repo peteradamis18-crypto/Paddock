@@ -313,6 +313,29 @@ namespace IRDash
                 Info("the other parts, us a make: " + string.Join(", ", rest.ToArray()));
             }
 
+            Console.WriteLine("Section 6c. W23-A: the quiet, health and recorder parts made a few times a minute");
+            {
+                Thread.Sleep(6000);      // the hot half-second looks of earlier sections have run out
+                string[] names = { "quiet", "health", "recorder" };
+                int[] m0 = new int[3]; double[] c0 = new double[3];
+                for (int i = 0; i < 3; i++) { m0[i] = int.Parse(StateBuilder.MakeCounts(names[i]).Split(',')[0]); c0[i] = StateBuilder.PartCostUs(names[i]) * m0[i]; }
+                int sb0 = Server.SlimBuilds, ck0 = RigApps.Checks;
+                Thread.Sleep(30000);
+                int[] perMin = new int[3];
+                for (int i = 0; i < 3; i++)
+                {
+                    int m1 = int.Parse(StateBuilder.MakeCounts(names[i]).Split(',')[0]);
+                    double us = (StateBuilder.PartCostUs(names[i]) * m1 - c0[i]) / Math.Max(1, m1 - m0[i]);
+                    perMin[i] = (m1 - m0[i]) * 2;
+                    Info("part " + names[i] + ": " + us.ToString("0", CultureInfo.InvariantCulture) + " us a make, " + perMin[i] + " makes a minute");
+                }
+                int slimMin = (Server.SlimBuilds - sb0) * 2, looksMin = (RigApps.Checks - ck0) * 2;
+                Info("the recorder part's real builds: " + slimMin + " a minute; the rig apps' list looks: " + looksMin + " a minute");
+                Ok("the quiet part is made at most 6 times a minute (" + perMin[0] + ")", perMin[0] <= 6, "");
+                Ok("the health part is made at most 6 times a minute while nothing changes (" + perMin[1] + ")", perMin[1] <= 6, "");
+                Ok("the recorder part is really built at most 6 times a minute while it is idle (" + slimMin + ")", slimMin <= 6, "");
+            }
+
             Dictionary<string, object> swb = Obj(Get("/state").Body);
             swb = swb == null ? null : swb["workbench"] as Dictionary<string, object>;
             Ok("W4-8: the summary has no workbench (the old ANALYSIS feed is gone); the state's is the deck's command for the page (cmd, seq)",

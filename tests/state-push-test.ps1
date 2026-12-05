@@ -30,7 +30,7 @@ try {
   # wiring that the harness cannot see at run time (no Guest folder, no recorder in it)
   $ird = [IO.File]::ReadAllText((Join-Path $root 'dash\src\irdash.cs'))
   ok 'a letter typed on the deck (/api/guest/draft) is pushed at once: StateBuilder.Changed("guest") where Guest.Draft is set' ($ird -match '(?s)Guest\.Draft = Guest\.Draft\.Substring\(0, 14\);\s*StateBuilder\.Changed\("guest"\)')
-  ok 'in the car the recorder and the rig apps are looked at every 2 s and 4 s (a recording that stalls mid-race shows within 2 s)' ($ird -match 'StateBuilder\.Add\("recorder", 3000, 2000,' -and $ird -match 'StateBuilder\.Add\("health", 4000, 4000,')
+  ok 'in the car the recorder and the rig apps are looked at at 2 s and 10 s (a recording that stalls mid-race shows within 2 s; W23-A)' ($ird -match 'StateBuilder\.Add\("recorder", 3000, 2000,' -and $ird -match 'StateBuilder\.Add\("health", 10000, 10000,')
   # W18-A: at rest nothing is looked at faster than once a second except rig, keymsg and session (the UI needs them fast)
   $fast = @([regex]::Matches($ird, 'StateBuilder\.Add\("([A-Za-z]+)", (\d+), \d+,') | Where-Object { [int]$_.Groups[2].Value -lt 1000 } | ForEach-Object { $_.Groups[1].Value })
   ok "only rig, keymsg and session are looked at faster than 1 s at rest ($($fast -join ', '))" (($fast -join ',') -eq 'rig,keymsg,session' -and $ird -match 'StateBuilder\.Add\("rig", 250, 250,' -and $ird -match 'StateBuilder\.Add\("keymsg", 250, 250,' -and $ird -match 'StateBuilder\.Add\("session", 250, 250,')

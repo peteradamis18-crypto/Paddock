@@ -31,6 +31,7 @@ namespace IRDash
         // of the kernel's list (SimWatch), at most every EverySec, never with GetProcessesByName (a .NET object per program, about
         // 4 ms a name). A fault (an app gone) shows within 10 s. maxAge 0 (the Doctor's own check, its fix) looks now.
         public const double EverySec = 10;
+        public const double HealthSec = 9;      // W23-A: the health part is made every 10 s and asks for a look older than 9 s, so a fault shows within 10 s
         public static readonly string[] Watched = { "SimHubWPF", "sc-tuner", "bk-connect", "CrewChiefV4", "irdashies", "StreamDeck", "iRacingUI" };
         public static Func<string[], int, bool[]> ProcLook = SimWatch.Each;      // names, max age of a kept pass in ms -> up per name (tests: a pretend list)
         public static Func<DateTime> Clock;                                      // tests: a pretend clock
@@ -153,7 +154,7 @@ namespace IRDash
         {
             foreach (App a in List)
             {
-                Look l = Of(a, EverySec);
+                Look l = Of(a, HealthSec);
                 if (!l.Installed) continue;
                 if (sb[sb.Length - 1] == '}') sb.Append(',');
                 sb.Append("{\"id\":").Append(Json_.S(a.Id)).Append(",\"name\":").Append(Json_.S(a.Name)).Append(",\"state\":").Append(Json_.S(l.State))
