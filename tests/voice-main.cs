@@ -111,6 +111,12 @@ namespace IRDash
             return string.Join(",", got.ToArray()) == "drive,show,unknown";
         }
 
+        // W15-C: the library fixtures (tests\fixtures\voice\library-*.json) and how often the voice read the library
+        const string RaceId = "20261204-201500-road-america";
+        static string libLast, libNone, libOut, libNow;
+        static int libReads;
+        static string Ans(string intent) { return "{\"heard\":\"" + intent + " my last race\",\"intent\":\"" + intent + "\",\"args\":{},\"say\":\"Okay.\"}"; }
+
         static int Main(string[] a)
         {
             port = int.Parse(a[0]); int bp = int.Parse(a[1]); fixtures = a[2]; string tmp = a[3];
@@ -121,6 +127,8 @@ namespace IRDash
                    unknown = File.ReadAllText(Path.Combine(fixtures, "answer-unknown.json")).Trim();
             byte[] wavBytes = File.ReadAllBytes(Path.Combine(fixtures, "one-second.wav"));
             string b64 = Convert.ToBase64String(wavBytes);
+            libLast = File.ReadAllText(Path.Combine(fixtures, "library-last.json")); libNone = File.ReadAllText(Path.Combine(fixtures, "library-none.json"));
+            libOut = File.ReadAllText(Path.Combine(fixtures, "library-signedout.json")); libNow = libLast;
             try
             {
                 Console.WriteLine("Section 1. the pure part (prompt, bodies, reader, plan)");
@@ -180,7 +188,22 @@ namespace IRDash
                 Ok("volume up = the VOL key's own press (sndvol sim:+5) at once; spotter off = SPOTTER's mute (sndmute spotter)", pv.Now.Count == 1 && pv.Now[0][0] == "sndvol" && pv.Now[0][1] == "sim:+5" && !pv.Confirm && pso.Now[0][0] == "sndmute" && pso.Now[0][1] == "spotter" && pso.Words == "SPOTTER \u00b7 OFF", pv.Words);
                 VoiceCore.Plan pg = VoiceCore.MakePlan(VoiceCore.ReadAnswer("{\"intent\":\"getout\"}"), L), pr = VoiceCore.MakePlan(VoiceCore.ReadAnswer("{\"intent\":\"restart race\"}"), L), pg2 = VoiceCore.MakePlan(VoiceCore.ReadAnswer("{\"intent\":\"again\"}"), L);
                 Ok("getout / restart_race / again: the deck's GET OUT, RESTART RACE and HOME's AGAIN, after the 3 s window", pg.Confirm && pg.Later[0][0] == "key" && pg.Later[0][1] == "get-out" && pr.Later[0][1] == "restart-race" && pg2.Later[0][0] == "airace" && pg2.Later[0][1] == "again", pr.Intent);
-                Ok("highlights, share and anything else = unknown for now", VoiceCore.MakePlan(VoiceCore.ReadAnswer("{\"intent\":\"highlights\"}"), L).Intent == "unknown" && VoiceCore.MakePlan(VoiceCore.ReadAnswer("{\"intent\":\"volume\",\"args\":{\"dir\":\"max\"}}"), L).Intent == "unknown", "");
+                Ok("share, highlights and watch with no race, and anything else = unknown", VoiceCore.MakePlan(VoiceCore.ReadAnswer("{\"intent\":\"highlights\"}"), L).Intent == "unknown" && VoiceCore.MakePlan(VoiceCore.ReadAnswer("{\"intent\":\"share\"}"), L, "").Intent == "unknown" &&
+                    VoiceCore.MakePlan(VoiceCore.ReadAnswer("{\"intent\":\"watch\"}"), L, null).Intent == "unknown" && VoiceCore.MakePlan(VoiceCore.ReadAnswer("{\"intent\":\"volume\",\"args\":{\"dir\":\"max\"}}"), L).Intent == "unknown", "");
+
+                // W15-C: share, highlights and watch of the last race
+                Ok("W15-C prompt: the three intents with their meanings", prompt.Contains("share: {} (put the last race on YouTube)\n") && prompt.Contains("highlights: {} (make and share the last race's highlights on YouTube)\n") && prompt.Contains("watch: {} (play the last race on the top screen)\n") && prompt.IndexOf("watch:", StringComparison.Ordinal) < prompt.IndexOf("unknown: {}", StringComparison.Ordinal), "");
+                bool si;
+                string lastId = VoiceCore.LastRaceId(libLast, out si); bool si2; string noneId = VoiceCore.LastRaceId(libNone, out si2); bool si3; VoiceCore.LastRaceId(libOut, out si3); bool si4;
+                Ok("W15-C: the last race is the library's first race item, signed in from its youtube tile; none = \"\"; junk = \"\", not signed in", lastId == RaceId && si && noneId == "" && si2 && !si3 && VoiceCore.LastRaceId("junk", out si4) == "" && !si4, lastId);
+                VoiceCore.Plan psh = VoiceCore.MakePlan(VoiceCore.ReadAnswer(Ans("share")), L, RaceId), phl = VoiceCore.MakePlan(VoiceCore.ReadAnswer(Ans("highlights")), L, RaceId), pw = VoiceCore.MakePlan(VoiceCore.ReadAnswer(Ans("watch")), L, RaceId);
+                Ok("W15-C plans: raceshare <id>, raceshare <id>:h, racewatch <id>, all after the 3 s window, nothing now",
+                    psh.Confirm && phl.Confirm && pw.Confirm && psh.Now.Count == 0 && phl.Now.Count == 0 && pw.Now.Count == 0 && psh.Later.Count == 1 && phl.Later.Count == 1 && pw.Later.Count == 1 &&
+                    psh.Later[0][0] == "raceshare" && psh.Later[0][1] == RaceId && phl.Later[0][0] == "raceshare" && phl.Later[0][1] == RaceId + ":h" && pw.Later[0][0] == "racewatch" && pw.Later[0][1] == RaceId, psh.Log + " / " + phl.Log + " / " + pw.Log);
+                Ok("W15-C words: SHARE · LAST RACE, HIGHLIGHTS · LAST RACE, WATCH · LAST RACE; the say text short",
+                    psh.Words == "SHARE · LAST RACE" && phl.Words == "HIGHLIGHTS · LAST RACE" && pw.Words == "WATCH · LAST RACE" && psh.Say == "Sharing the last race." && phl.Say == "Sharing the highlights." && pw.Say == "Playing the last race.", psh.Words + " | " + phl.Words + " | " + pw.Words);
+                Ok("W15-C: share, highlights and watch wait for no session; share and highlights need the sign-in, watch does not",
+                    VoiceCore.NeedsNoSession("share") && VoiceCore.NeedsNoSession("highlights") && VoiceCore.NeedsNoSession("watch") && VoiceCore.NeedsSignIn("share") && VoiceCore.NeedsSignIn("highlights") && !VoiceCore.NeedsSignIn("watch") && VoiceCore.NotSignedIn == "VOICE · NOT SIGNED IN", "");
                 string h = VoiceCore.Heard("  What is the WEATHER like on Mars this afternoon and will it rain on the track later ");
                 Ok("his words: one lowercase line, 60 characters at most, cut at a word (" + h + ")", h.Length <= 60 && h == h.ToLowerInvariant() && h.StartsWith("what is the weather") && !h.EndsWith(" "), h);
 
@@ -206,6 +229,7 @@ namespace IRDash
                 Console.WriteLine("Section 2. a press, start to end (file mic, pretend backend on " + bp + ")");
                 Backend(bp);
                 Voice.IniPath = ini; Voice.WavPath = wav; Voice.ListsJson = delegate () { return lists; };
+                Voice.LibraryJson = delegate () { Interlocked.Increment(ref libReads); return libNow; };
                 Ok("the request timeout is 20 s and the window 3 s (the defaults)", Voice.TimeoutMs == 20000 && Voice.ConfirmMs == 3000, Voice.TimeoutMs + "/" + Voice.ConfirmMs);
                 string oaUrl = "voice_url=http://127.0.0.1:" + bp + "/v1/chat/completions\r\n";
 
@@ -259,7 +283,8 @@ namespace IRDash
 
                 // a session is on (the sim app live, as the Doctor's apps row reads it): drive, restart_race and again answer NOT NOW
                 Watch.SimState = "live";
-                foreach (string it in new[] { "drive", "restart_race", "again" })
+                int readsBefore = libReads;
+                foreach (string it in new[] { "drive", "restart_race", "again", "share", "highlights", "watch" })
                 {
                     Gap(); Clear(); ClearSaid();
                     Answer(OpenAiEnvelope(it == "drive" ? drive : "{\"heard\":\"x\",\"intent\":\"" + it + "\",\"args\":{},\"say\":\"Again.\"}"), 0, 200);
@@ -268,6 +293,7 @@ namespace IRDash
                     Thread.Sleep(3300);
                     Ok("session on, " + it + ": NOT NOW · SESSION ON on the top screen (red), no window, nothing pressed, nothing said", doneAt && Sv(km, "text") == "NOT NOW · SESSION ON" && Sv(km, "kind") == "no" && Did().Count == 0 && Said().Count == 0, Sv(km, "text") + " / " + string.Join(" ", Did().ToArray()));
                 }
+                Ok("W15-C: in a session the library is not even read for share, highlights or watch", libReads == readsBefore, libReads + "/" + readsBefore);
                 Gap(); Clear(); Answer(OpenAiEnvelope("{\"heard\":\"get out\",\"intent\":\"getout\",\"args\":{},\"say\":\"Getting out.\"}"), 0, 200);
                 Press("toggle");
                 Ok("session on, getout still works: the window, then the deck's GET OUT", WaitState("confirm", 8000) && WaitState("done", 4000) && WaitDid(1, 2000) && Did()[0] == "c=key&a=get-out", string.Join(" ", Did().ToArray()));
@@ -275,6 +301,46 @@ namespace IRDash
                 Press("toggle");
                 Ok("session on, volume still works (sndvol sim:+5 at once)", WaitState("done", 8000) && Did().Count == 1 && Did()[0] == "c=sndvol&a=sim:+5", string.Join(" ", Did().ToArray()));
                 Watch.SimState = "off";
+
+                // W15-C: share, highlights and watch of the last race (library-last.json: signed in, the first race 20261204-...)
+                string[][] races = { new[] { "share", "SHARE · LAST RACE", "c=raceshare&a=" + RaceId, "Sharing the last race." },
+                                     new[] { "highlights", "HIGHLIGHTS · LAST RACE", "c=raceshare&a=" + RaceId + ":h", "Sharing the highlights." },
+                                     new[] { "watch", "WATCH · LAST RACE", "c=racewatch&a=" + RaceId, "Playing the last race." } };
+                libNow = libLast;
+                foreach (string[] rc in races)
+                {
+                    Gap(); Clear(); ClearSaid(); Answer(OpenAiEnvelope(Ans(rc[0])), 0, 200);
+                    Press("toggle");
+                    bool win = WaitState("confirm", 8000); km = Msg();
+                    Ok("W15-C " + rc[0] + ": " + rc[1] + " in the 3 s window (amber), nothing pressed yet, says \"" + rc[3] + "\"", win && Sv(km, "text") == rc[1] && Sv(km, "kind") == "wait" && Did().Count == 0 && Said().Count == 1 && Said()[0] == "say: " + rc[3], Sv(km, "text") + " / " + string.Join(" | ", Said().ToArray()));
+                    Ok("W15-C " + rc[0] + ": after the window one press, " + rc[2], WaitState("done", 4000) && WaitDid(1, 2000) && Did()[0] == rc[2], string.Join(" ", Did().ToArray()));
+                    Gap(); Clear(); ClearSaid(); Answer(OpenAiEnvelope(Ans(rc[0])), 0, 200);
+                    Press("toggle");
+                    bool w2 = WaitState("confirm", 8000);
+                    Thread.Sleep(1100);
+                    r = Press("toggle");
+                    Thread.Sleep(3500);
+                    Ok("W15-C " + rc[0] + ": a TALK inside the window cancels it, nothing pressed", w2 && r.Contains("\"say\":\"CANCELLED\"") && Did().Count == 0 && State() == "ready", r + " / " + string.Join(" ", Did().ToArray()));
+                }
+                // no race in the library: DIDN'T CATCH THAT with his words
+                libNow = libNone;
+                foreach (string it in new[] { "share", "watch" })
+                {
+                    Gap(); Clear(); Answer(OpenAiEnvelope(Ans(it)), 0, 200); Press("toggle");
+                    bool nd = WaitState("done", 8000); km = Msg(); Thread.Sleep(300);
+                    Ok("W15-C no race, " + it + ": DIDN'T CATCH THAT · " + it + " my last race, nothing pressed", nd && Sv(km, "text") == VoiceCore.DidntCatch + " · " + it + " my last race" && Sv(km, "kind") == "no" && Did().Count == 0, Sv(km, "text"));
+                }
+                // not signed in to YouTube: share and highlights refuse, watch still plays
+                libNow = libOut;
+                foreach (string it in new[] { "share", "highlights" })
+                {
+                    Gap(); Clear(); ClearSaid(); Answer(OpenAiEnvelope(Ans(it)), 0, 200); Press("toggle");
+                    bool od = WaitState("done", 8000); km = Msg(); Thread.Sleep(3300);
+                    Ok("W15-C not signed in, " + it + ": VOICE · NOT SIGNED IN (red), no window, nothing pressed, nothing said", od && Sv(km, "text") == "VOICE · NOT SIGNED IN" && Sv(km, "kind") == "no" && Did().Count == 0 && Said().Count == 0, Sv(km, "text") + " / " + string.Join(" ", Did().ToArray()));
+                }
+                Gap(); Clear(); Answer(OpenAiEnvelope(Ans("watch")), 0, 200); Press("toggle");
+                Ok("W15-C not signed in, watch still plans: the window, then racewatch <id>", WaitState("confirm", 8000) && Sv(Msg(), "text") == "WATCH · LAST RACE" && WaitState("done", 4000) && WaitDid(1, 2000) && Did()[0] == "c=racewatch&a=" + RaceId, string.Join(" ", Did().ToArray()));
+                libNow = libLast;
 
                 // silence or noise by level: nothing is sent
                 Gap(); Clear(); int sent = Requests(); Ini(oaUrl + "voice_key=sk-test-SECRET123\r\n", "silent.wav");
@@ -349,7 +415,10 @@ namespace IRDash
                 Ok("the log says what was heard and done, with the capture's peak: voice: heard \"...\" -> drive practice Toyota GR86 Road America (Full Course) (n s, peak 18 %)", System.Text.RegularExpressions.Regex.IsMatch(log, "voice: heard \"practice at road america in the gr86\" -> drive practice Toyota GR86 Road America \\(Full Course\\) \\(\\d+\\.\\d s, peak 18 %\\)"), "");
                 Ok("the log says why there was no answer (timed out, HTTP 401, HTTP 429)", log.Contains("timed out after 1 s") && log.Contains("HTTP 401") && log.Contains("HTTP 429"), "");
                 Ok("the log names the quiet capture's peak and that nothing was sent", System.Text.RegularExpressions.Regex.IsMatch(log, "voice: nothing heard \\(peak [01] %, under 2 %\\): nothing sent"), "");
-                Ok("the log names each refusal while a session is on", log.Contains("voice: drive refused: a session is on") && log.Contains("voice: restart_race refused: a session is on") && log.Contains("voice: again refused: a session is on"), "");
+                Ok("the log names each refusal while a session is on", log.Contains("voice: drive refused: a session is on") && log.Contains("voice: restart_race refused: a session is on") && log.Contains("voice: again refused: a session is on") &&
+                    log.Contains("voice: share refused: a session is on") && log.Contains("voice: highlights refused: a session is on") && log.Contains("voice: watch refused: a session is on"), "");
+                Ok("W15-C log: heard -> share <id>, would do c=raceshare, and the sign-in refusal", log.Contains("\"share my last race\" -> share " + RaceId) && log.Contains("voice: would do c=raceshare&a=" + RaceId + ":h") && log.Contains("voice: would do c=racewatch&a=" + RaceId) &&
+                    log.Contains("voice: share refused: YouTube is not signed in") && log.Contains("voice: highlights refused: YouTube is not signed in"), "");
                 Ok("test mode: every press only logged (voice: would do c=mdstart)", log.Contains("voice: would do c=mdstart") && log.Contains("voice: would do nav=rig"), "");
                 Ok("the key never appears in the log", log.IndexOf("SECRET123", StringComparison.Ordinal) < 0 && log.IndexOf("SECRET456", StringComparison.Ordinal) < 0 && log.IndexOf("sk-test", StringComparison.Ordinal) < 0, "");
                 Ok("the key never appears in an answer", Voice.Json().IndexOf("SECRET", StringComparison.Ordinal) < 0 && Get("/api/voice")[1].IndexOf("SECRET", StringComparison.Ordinal) < 0, "");

@@ -5,6 +5,10 @@
 // W14-A (PLAN section 20): nothing moves until the 3 s window ends (a DRIVE's car, track and layout picks go with its START); a cancel
 //   stops the speech; while a session is on, drive / restart_race / again answer NOT NOW · SESSION ON and press nothing (getout,
 //   volume and spotter are the in-car keys and still work); a capture whose peak is under 2 % is silence or noise and sends nothing.
+// W15-C (PLAN section 21): share, highlights and watch of the last race (the first item of /api/library's races, read in-process
+//   through Library.Json, the route's own method): raceshare <id>, raceshare <id>:h and racewatch <id> after the same 3 s window and
+//   session guard as drive; share and highlights need YouTube signed in (the RACES tile's youtube.signedIn), else VOICE · NOT SIGNED IN;
+//   no race in the list = DIDN'T CATCH THAT.
 //   /api/do?c=talk&a=status   the state, changes nothing
 //   every answer: {"ok":bool,"say":"<the top-screen words, empty = nothing new>","voice":{the /api/voice object}}; 409 = refused
 //   (VOICE · KEY NEEDED, VOICE · OFF), 400 = an argument it does not know
@@ -182,6 +186,9 @@ namespace IRDash
             "again: {} (after a race: start the last race again, same car and track)\n" +
             "volume: {\"dir\": \"up|down\"} (the game's volume)\n" +
             "spotter: {\"dir\": \"up|down|off\"}\n" +
+            "share: {} (put the last race on YouTube)\n" +
+            "highlights: {} (make and share the last race's highlights on YouTube)\n" +
+            "watch: {} (play the last race on the top screen)\n" +
             "unknown: {} (anything else, or not sure)\n" +
             "Use car, track and layout names exactly as written in his lists, or answer unknown. Never invent a name.\n" +
             "Answer unknown for noise or silence: engine sound, wind, music, breathing, a cough, or no clear words.\n" +
@@ -279,7 +286,19 @@ namespace IRDash
 
         // ---- the session guard (W14-A): these start or restart a drive; never while a session is on ----
         public const string NotNow = "NOT NOW · SESSION ON";
-        public static bool NeedsNoSession(string intent) { return intent == "drive" || intent == "restart_race" || intent == "again"; }
+        public static bool NeedsNoSession(string intent) { return intent == "drive" || intent == "restart_race" || intent == "again" || NeedsRace(intent); }
+        // W15-C: these act on the last race; share and highlights go to YouTube, so they need its sign-in too
+        public static bool NeedsRace(string intent) { return intent == "share" || intent == "highlights" || intent == "watch"; }
+        public static bool NeedsSignIn(string intent) { return intent == "share" || intent == "highlights"; }
+        public const string NotSignedIn = "VOICE · NOT SIGNED IN";
+        // the last race and the sign-in out of /api/library's answer: races[0].id ("" = no race) and youtube.signedIn (the RACES tile's)
+        public static string LastRaceId(string libraryJson, out bool signedIn)
+        {
+            object o = Parse(libraryJson);
+            object si = Get(o, "youtube.signedIn");
+            signedIn = si is bool && (bool)si;
+            return S(o, "races.0.id").Trim();
+        }
         // the sim app as the Doctor's apps row shows it (Watch.SimState), or the SDK connected (RigState.SessionOn)
         public static bool SessionOn(string simState, bool sdkSession) { return sdkSession || simState == "live" || simState == "starting" || simState == "loading"; }
         // the model's text out of either provider's answer
@@ -332,7 +351,9 @@ namespace IRDash
         static string Up(string s) { return (s ?? "").ToUpperInvariant(); }
         public const string DidntCatch = "DIDN'T CATCH THAT";
 
-        public static Plan MakePlan(Answer a, Lists l)
+        public static Plan MakePlan(Answer a, Lists l) { return MakePlan(a, l, ""); }
+        // lastRace: the id of the first race /api/library lists ("" = none: share, highlights and watch are then unknown)
+        public static Plan MakePlan(Answer a, Lists l, string lastRace)
         {
             Plan p = new Plan(); p.Say = Words12(a.Say);
             string arg; a.Args.TryGetValue("dir", out arg); arg = (arg ?? "").ToLowerInvariant();
@@ -378,6 +399,20 @@ namespace IRDash
                     else if (arg == "off") p.Now.Add(new[] { "sndmute", "spotter" });
                     else break;
                     p.Intent = "spotter"; p.Words = "SPOTTER · " + Up(arg); p.Log = "spotter " + arg; return p;
+                case "share":
+                case "highlights":
+                case "watch":
+                    {
+                        // the RACES page's own presses (races.js share, shareHl, watch), after the 3 s window
+                        string id = (lastRace ?? "").Trim();
+                        if (id.Length == 0) break;
+                        p.Intent = a.Intent; p.Confirm = true;
+                        if (a.Intent == "share") { p.Later.Add(new[] { "raceshare", id }); p.Words = "SHARE · LAST RACE"; p.Say = "Sharing the last race."; }
+                        else if (a.Intent == "highlights") { p.Later.Add(new[] { "raceshare", id + ":h" }); p.Words = "HIGHLIGHTS · LAST RACE"; p.Say = "Sharing the highlights."; }
+                        else { p.Later.Add(new[] { "racewatch", id }); p.Words = "WATCH · LAST RACE"; p.Say = "Playing the last race."; }
+                        p.Log = a.Intent + " " + id;
+                        return p;
+                    }
             }
             p = new Plan(); p.Intent = "unknown"; p.Words = DidntCatch; p.Log = "unknown"; p.Say = "";
             return p;
@@ -407,6 +442,7 @@ namespace IRDash
         // seams for tests\voice-main.cs (null / defaults = irdash's own)
         public static string IniPath, WavPath;
         public static Func<string> ListsJson;
+        public static Func<string> LibraryJson;                               // W15-C: /api/library's answer (null = Library.Json, the route's own)
         public static int TimeoutMs = 20000, ConfirmMs = 3000;
         public static readonly List<string> WouldDo = new List<string>();     // test mode: the presses it would have made
         static bool TestMode { get { return Environment.GetEnvironmentVariable("PADDOCK_TEST") == "1"; } }
@@ -534,12 +570,25 @@ namespace IRDash
                 if (!Live(my)) return;
                 if (envelope == null) { Fail(VoiceCore.FailWords(status), "no answer from " + provider + " (" + why + ", " + Secs(sw) + ", " + pk + ")"); return; }
                 VoiceCore.Answer ans = VoiceCore.ReadAnswer(VoiceCore.ModelText(provider, envelope));
-                VoiceCore.Plan p = VoiceCore.MakePlan(ans, lists);
                 string h = VoiceCore.Heard(ans.Heard);
+                // W15-C: the last race comes from the library, read only for share, highlights and watch, and never in a session
+                string lastRace = ""; bool signedIn = false;
+                if (VoiceCore.NeedsRace(ans.Intent))
+                {
+                    if (SessionOn())
+                    {
+                        Log.W("voice: heard \"" + h + "\" -> " + ans.Intent + " (" + Secs(sw) + ", " + pk + ")");
+                        lock (gate) { heard = h; plan = VoiceCore.NotNow; say = ""; }
+                        Done(VoiceCore.NotNow, "", "voice: " + ans.Intent + " refused: a session is on"); return;
+                    }
+                    lastRace = VoiceCore.LastRaceId(SafeLibrary(), out signedIn);
+                }
+                VoiceCore.Plan p = VoiceCore.MakePlan(ans, lists, lastRace);
                 Log.W("voice: heard \"" + h + "\" -> " + p.Log + " (" + Secs(sw) + ", " + pk + ")");
                 lock (gate) { heard = h; plan = p.Words; say = p.Say; }
                 if (p.Intent == "unknown") { Done(VoiceCore.DidntCatch + (h.Length > 0 ? " · " + h : ""), "", null); return; }
                 if (VoiceCore.NeedsNoSession(p.Intent) && SessionOn()) { Done(VoiceCore.NotNow, "", "voice: " + p.Intent + " refused: a session is on"); return; }
+                if (VoiceCore.NeedsSignIn(p.Intent) && !signedIn) { Done(VoiceCore.NotSignedIn, "", "voice: " + p.Intent + " refused: YouTube is not signed in"); return; }
                 foreach (string[] c in p.Now) Press(c[0], c[1]);
                 if (p.Page.Length > 0) Page(p.Page);
                 Speak(my, p.Say);
@@ -569,6 +618,7 @@ namespace IRDash
             SetState("done"); lock (gate) plan = words;
             Show(words, kind == "" ? "no" : kind, kind == "" ? 6000 : 0);
         }
+        static string SafeLibrary() { try { Func<string> f = LibraryJson; return f != null ? f() : Library.Json(); } catch { return "{}"; } }
         static string SafeLists() { try { Func<string> f = ListsJson; return f != null ? f() : MyDrive.ListsJson(); } catch { return "{}"; } }
         // the same answer the Doctor's apps row and the deck's guards give: the sim app live, starting or loading, or the SDK in a session
         static bool SessionOn()

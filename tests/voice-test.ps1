@@ -8,6 +8,9 @@
 #   W14-A: nothing moves in the window (the picks go with START), a cancel stops the speech, NOT NOW . SESSION ON for drive /
 #        restart_race / again while a session is on, press to press with a 10 s cap, the peak level (a quiet capture sends nothing),
 #        prompt v2 (rules + a text part with his lists, three examples, the noise rule), KEY WRONG / NO CREDIT
+#   W15-C: share, highlights and watch of the last race (tests\fixtures\voice\library-*.json through the Voice.LibraryJson seam): each
+#        plans raceshare <id> / raceshare <id>:h / racewatch <id> after the window, a cancel inside it plans nothing, no race =
+#        DIDN'T CATCH THAT, not signed in = NOT SIGNED IN for share and highlights (watch still plans), NOT NOW in a session
 #   5. source: the wiring, the seams only in test mode, the key in no log line, ffmpeg's arguments, C# 5, no em dash, the guide
 #   6. picture: the top-screen word in the shell (pretend irdash, headless Chrome): tests\shots\rework\voice-word.png, voice-notnow.png
 #   powershell -ExecutionPolicy Bypass -File tests\voice-test.ps1
@@ -53,7 +56,7 @@ try {
       $psi.UseShellExecute = $false; $psi.RedirectStandardOutput = $true; $psi.CreateNoWindow = $true
       $psi.EnvironmentVariables['PADDOCK_TEST'] = '1'; $psi.EnvironmentVariables['PADDOCK_KEYMSG_OFF'] = '1'
       $pr = [Diagnostics.Process]::Start($psi); try { $pr.PriorityClass = 'BelowNormal' } catch { }
-      $out = $pr.StandardOutput.ReadToEnd(); $null = $pr.WaitForExit(180000)
+      $out = $pr.StandardOutput.ReadToEnd(); $null = $pr.WaitForExit(300000)
       foreach ($l in ($out -split "`r?`n")) {
         if ($l -match '^\s+ok\s+(.*)$') { $script:pass++; "  ok    $($Matches[1])" }
         elseif ($l -match '^\s+FAIL\s+(.*)$') { $script:fail++; "  FAIL  $($Matches[1])" }
@@ -85,6 +88,8 @@ try {
   ok 'nothing moves before the window ends: a drive''s picks are in Later; the window''s end checks the session again' ($v -match 'p\.Later\.Add\(new\[\] \{ "mdpick", Id\(''c'', car\) \}\)' -and $v -notmatch 'p\.Now\.Add\(new\[\] \{ "mdpick"' -and ([regex]::Matches($v, 'NeedsNoSession\(p\.Intent\) && SessionOn\(\)')).Count -eq 2)
   ok 'the session source is the Doctor''s and the deck''s: Watch.SimState (live, starting, loading) or RigState.SessionOn' ($v -match 'sdk = RigState\.SessionOn;' -and $v -match 'VoiceCore\.SessionOn\(Watch\.SimState, sdk\)' -and $v -match 'simState == "live" \|\| simState == "starting" \|\| simState == "loading"')
   ok 'timeouts: 20 s for the request, 3 s for the window; a deck press repeated within 1 s is one press' ($v -match 'TimeoutMs = 20000, ConfirmMs = 3000' -and $v -match 'TotalMilliseconds < 1000\) return Answer')
+  ok 'W15-C: the last race from Library.Json in-process (the /api/library route''s own method, no HTTP to itself), read only for share, highlights and watch, after the session check' ($v -match 'return f != null \? f\(\) : Library\.Json\(\);' -and $v -notmatch '"/api/library' -and $v -match '(?s)if \(VoiceCore\.NeedsRace\(ans\.Intent\)\)\s*\{\s*if \(SessionOn\(\)\).*?lastRace = VoiceCore\.LastRaceId\(SafeLibrary\(\), out signedIn\);')
+  ok 'W15-C: share and highlights check the sign-in before anything is said or pressed' ($v -match 'if \(VoiceCore\.NeedsSignIn\(p\.Intent\) && !signedIn\) \{ Done\(VoiceCore\.NotSignedIn' -and $v.IndexOf('NeedsSignIn(p.Intent) && !signedIn') -lt $v.IndexOf('Speak(my, p.Say);'))
   $cs5 = @('\$"', '\?\.', 'nameof\(', '\bout var\b', '\basync\b', '\bawait\b', '\)\s*=>')
   $bad = @($cs5 | Where-Object { $v -match $_ -or ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'voice-main.cs')) -match $_) })
   ok 'C# 5 only in voice.cs and voice-main.cs' ($bad.Count -eq 0) ($bad -join ' ')
