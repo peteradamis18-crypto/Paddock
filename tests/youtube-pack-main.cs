@@ -40,6 +40,7 @@ namespace IRDash
             try { Titles(); } catch (Exception ex) { Ok("1. titles ran", false, ex.ToString()); }
             try { Description(); } catch (Exception ex) { Ok("2. description ran", false, ex.ToString()); }
             try { Story(tmp); } catch (Exception ex) { Ok("3. story ran", false, ex.ToString()); }
+            try { LeaderLaps(tmp); } catch (Exception ex) { Ok("3b. a pass while leading ran", false, ex.ToString()); }
             try { ThumbTest(tmp, ffmpeg, clip, shots); } catch (Exception ex) { Ok("4. thumbnail ran", false, ex.ToString()); }
             try { HighlightsTest(tmp, ffmpeg, ffprobe, clip); } catch (Exception ex) { Ok("5. highlights ran", false, ex.ToString()); }
             try { Tonight(tmp, shots); } catch (Exception ex) { Ok("7. tonight ran", false, ex.ToString()); }
@@ -163,6 +164,35 @@ namespace IRDash
             Pack.FieldDirOverride = Path.Combine(tmp, "nofield");
             Facts g = new Facts(); g.Car = r.Car; g.Track = r.Track;
             Ok("3. no field log: no story, nothing made up", Pack.Story(r, s, cp, g, new List<Moment>()) < 0 && g.Start == 0 && g.Finish == 0 && !g.FastestLap && g.IrChange == int.MinValue);
+        }
+
+        // W33-D: he leads from the start and laps car B on lap 2: no PASS · P1 TO P1 chapter, and lapping is not the decisive pass
+        static void LeaderLaps(string tmp)
+        {
+            string fdir = Path.Combine(tmp, "field-lead"); Directory.CreateDirectory(fdir);
+            Pack.FieldDirOverride = fdir;
+            DateTime start = new DateTime(2026, 11, 14, 20, 0, 0, DateTimeKind.Local);
+            long ms = (long)(start.ToUniversalTime() - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds;
+            RfData d = new RfData(); d.Id = "f20261114-200000-2"; d.StartMs = ms; d.EndMs = ms + 900000; d.SessType = "Race"; d.SessNum = 2; d.Official = true; d.Me = 0;
+            d.Track = "roadatlanta"; d.TrackName = "Road Atlanta"; d.Complete = true;
+            RfCar me = new RfCar(); me.Idx = 0; me.Me = true; me.Cls = "GR86"; me.Name = "Peter"; me.Num = "7"; me.Finished = true; me.ResBest = 94.85;
+            RfCar b = new RfCar(); b.Idx = 1; b.Cls = "GR86"; b.Name = "B"; b.Num = "2"; b.Finished = true; b.ResBest = 190;
+            me.Laps.Add(L(1, 100, 195, 1)); me.Laps.Add(L(2, 195, 290, 1)); me.Laps.Add(L(3, 290, 384.85, 1));
+            b.Laps.Add(L(1, 100, 300, 2)); b.Laps.Add(L(2, 300, 500, 2));
+            d.Cars.Add(me); d.Cars.Add(b);
+            RfPass p = new RfPass(); p.T = 250; p.Lap = 2; p.By = 0; p.Over = 1; p.Where = "T1"; d.Passes.Add(p);
+            File.WriteAllText(Path.Combine(fdir, d.Id + ".json"), d.ToJson(true, null, false), new UTF8Encoding(false));
+            RaceInfo r = new RaceInfo(); r.Id = "race-lead"; r.IsRace = true; r.StartMs = ms - 30000; r.Sec = 420; r.Laps = 3; r.Car = "Toyota GR86"; r.Track = "Road Atlanta";
+            r.File = Path.Combine(tmp, "sessions", "race-lead.mp4");
+            RecSess s = new RecSess(); s.Id = r.Id;
+            s.LapRows.Add(new double[] { 1, 40, 95, 1, 0, double.NaN }); s.LapRows.Add(new double[] { 2, 135, 95, 1, 0, double.NaN }); s.LapRows.Add(new double[] { 3, 230, 94.85, 1, 1, double.NaN });
+            Facts f = new Facts(); f.Car = r.Car; f.Track = r.Track;
+            List<Moment> moments = new List<Moment>();
+            Pack.Story(r, s, new CutPlan(), f, moments);
+            string words = string.Join(" | ", moments.ConvertAll<string>(delegate (Moment m) { return m.Label; }).ToArray());
+            Ok("3b. a pass while leading (lapping B on lap 2) prints no PASS · P1 TO P1 and no pass moment", !words.Contains("P1 TO P1") && !moments.Exists(delegate (Moment m) { return m.Kind == "pass"; }), words);
+            Ok("3b. and is not the decisive pass", f.PassLap == 0 && f.PassFor == 0, f.PassLap + "/" + f.PassFor);
+            Pack.FieldDirOverride = null;
         }
 
         // ---------------- 4 ----------------

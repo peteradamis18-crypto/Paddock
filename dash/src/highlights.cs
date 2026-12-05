@@ -297,24 +297,27 @@ namespace IRDash
         }
 
         // the race's field log: a race log that overlaps the recording most (file names carry their start, so only near ones are read)
-        internal static RfData FieldLog(RaceInfo r)
+        internal static RfData FieldLog(RaceInfo r) { string file; return FieldLog(r, out file); }
+        // W33-D: and the file it came from, so the library's lead-lap cache can tell when that log has grown
+        internal static RfData FieldLog(RaceInfo r, out string file)
         {
+            file = null;
             try
             {
                 if (!Directory.Exists(FieldDir) || r.StartMs <= 0) return null;
                 DateTime at = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddMilliseconds(r.StartMs).ToLocalTime();
                 double from = r.StartMs, to = r.StartMs + Math.Max(60, r.Sec) * 1000;
                 RfData best = null; double bestOv = 0;
-                foreach (string file in Directory.GetFiles(FieldDir, "f*.json"))
+                foreach (string fl in Directory.GetFiles(FieldDir, "f*.json"))
                 {
-                    Match mm = Regex.Match(Path.GetFileName(file), @"^f(\d{8}-\d{6})-\d{1,2}\.json$");
+                    Match mm = Regex.Match(Path.GetFileName(fl), @"^f(\d{8}-\d{6})-\d{1,2}\.json$");
                     DateTime t;
                     if (!mm.Success || !DateTime.TryParseExact(mm.Groups[1].Value, "yyyyMMdd-HHmmss", Inv, DateTimeStyles.AssumeLocal, out t)) continue;
                     if (Math.Abs((t - at).TotalHours) > 4) continue;
-                    RfData d = RfData.FromJson(File.ReadAllText(file, Encoding.UTF8));
+                    RfData d = RfData.FromJson(File.ReadAllText(fl, Encoding.UTF8));
                     if (d == null || !d.IsRace || d.Me < 0 || d.Car(d.Me) == null) continue;
                     double ov = Math.Min(d.EndMs, to) - Math.Max(d.StartMs, from);
-                    if (ov > bestOv) { best = d; bestOv = ov; }
+                    if (ov > bestOv) { best = d; bestOv = ov; file = fl; }
                 }
                 return best;
             }
@@ -358,6 +361,8 @@ namespace IRDash
             {
                 bool by = ps.By == d.Me, over = ps.Over == d.Me;
                 if (!by && !over) continue;
+                // W33-D: a pass while he already led was a lapped car, not a place: no PASS · P1 TO P1 chapter, never the decisive pass
+                if (by && RankAt(d, me, ps.T - 5) == 1) continue;
                 if (by) decisive = ps;                       // the last pass he made ...
                 else if (decisive != null) decisive = null;  // ... that nobody took back
                 if (by && ps.Lap == maxLap && maxLap > 0) f.LastLapPass = true;

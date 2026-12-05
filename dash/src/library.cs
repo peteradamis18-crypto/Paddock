@@ -292,22 +292,46 @@ namespace IRDash
             return m;
         }
 
-        static readonly Dictionary<string, int> leadLaps = new Dictionary<string, int>();
+        // W33-D: what LeadLap read, and from which log as it was then (File null = no log yet, asked again after RetryMs)
+        internal class LeadSeen { public string File; public long Len; public DateTime Write; public int Lap; public double RetryAt; }
+        internal static readonly Dictionary<string, LeadSeen> leadLaps = new Dictionary<string, LeadSeen>();
+        internal const double LeadRetryMs = 60000, LeadYoungMs = 600000;
 
         // the first lap he was in P1, read straight from the field log (Debrief.FirstLeadLap, no JSON); 0 = never led, or no log yet.
-        // Read once per race and kept: the log is large and the index is rebuilt often.
-        static int LeadLap(RaceInfo r)
+        // Kept while the log is the same length and write time (the log is large and the index is rebuilt often). W33-D: a race under
+        // 10 minutes old is never kept (its log may still be being written), and "no log" is kept for 60 s, not read on every rebuild.
+        internal static int LeadLap(RaceInfo r)
         {
-            lock (leadLaps) { int c; if (leadLaps.TryGetValue(r.Id, out c)) return c; }
-            int lap = 0;
+            double now = Recorder.WallMs();
+            lock (leadLaps)
+            {
+                LeadSeen c;
+                if (leadLaps.TryGetValue(r.Id, out c))
+                {
+                    if (c.File == null) { if (now < c.RetryAt) return 0; }
+                    else
+                    {
+                        try { FileInfo fi = new FileInfo(c.File); if (fi.Exists && fi.Length == c.Len && fi.LastWriteTimeUtc == c.Write) return c.Lap; }
+                        catch { }
+                    }
+                    leadLaps.Remove(r.Id);
+                }
+            }
+            int lap = 0; string file = null;
             try
             {
-                RfData d = Pack.FieldLog(r);
-                if (d == null) return 0;
-                lap = Debrief.FirstLeadLap(d);
+                RfData d = Pack.FieldLog(r, out file);
+                if (d != null) lap = Debrief.FirstLeadLap(d); else file = null;
             }
             catch (Exception ex) { Log.W("library: the lead lap of " + r.Id + ": " + ex.Message); return 0; }
-            lock (leadLaps) leadLaps[r.Id] = lap;
+            LeadSeen n = new LeadSeen(); n.Lap = lap; n.File = file;
+            if (file == null) n.RetryAt = now + LeadRetryMs;
+            else
+            {
+                if (now - (r.StartMs + r.Sec * 1000) < LeadYoungMs) return lap;      // too fresh to keep
+                try { FileInfo fi = new FileInfo(file); n.Len = fi.Length; n.Write = fi.LastWriteTimeUtc; } catch { return lap; }
+            }
+            lock (leadLaps) leadLaps[r.Id] = n;
             return lap;
         }
 

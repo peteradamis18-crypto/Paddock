@@ -1458,7 +1458,8 @@ namespace IRDash
             s.Id = Stamp(now) + "-" + slug;
             lock (gate) openSess = s;
             AdoptRun(s);
-            Log.W("recorder: session " + s.Id + " started (" + (s.Car.Length > 0 ? s.Car + ", " : "") + (s.Track.Length > 0 ? s.Track + ", " : "") + (s.Type.Length > 0 ? s.Type : "session") + ")");
+            // W33-D: with a car the track slot is always written (empty when not known), so a car name holding ", " never reads as a track
+            Log.W("recorder: session " + s.Id + " started (" + (s.Car.Length > 0 ? s.Car + ", " + s.Track + ", " : s.Track.Length > 0 ? s.Track + ", " : "") + (s.Type.Length > 0 ? s.Type : "session") + ")");
             SaveOpen(s);
         }
 
@@ -2481,6 +2482,7 @@ namespace IRDash
         // the newest incident in clip y is its end minus the 10 s after; a same-second one always joins (the clip name is its second)
         internal static bool IncJoins(RecInc y, double now)
         {
+            if (y.Ready) return false;      // W33-D: RunIncident has taken its span (S..E as it was): a later incident starts a clip of its own
             if (Stamp(y.At) == Stamp(now)) return true;
             double last = y.E - 10000;
             return now >= y.At && now - last <= IncMergeMs && (now + 10000) - y.S <= IncMaxMs;
@@ -2753,9 +2755,10 @@ namespace IRDash
             }
             if (at < 0) return null;
             RecSess o = new RecSess(); o.Open = false; o.Id = id; o.StartMs = IdStartMs(id);
-            // "Toyota GR86, Road America, Race": the car may hold a comma, the track and the type do not
+            // "Toyota GR86, Road America, Race": the car may hold a comma, the track and the type do not, so the last comma before the
+            // type ends the car. W33-D: a car with no track is written "Car, , Race" (the track slot empty), so "A, B" stays one car
             string[] parts = what.Split(new string[] { ", " }, StringSplitOptions.None);
-            if (parts.Length >= 3) { o.Car = string.Join(", ", parts, 0, parts.Length - 2); o.Track = parts[parts.Length - 2]; o.Type = parts[parts.Length - 1]; }
+            if (parts.Length >= 3) { o.Car = string.Join(", ", parts, 0, parts.Length - 2); o.Track = parts[parts.Length - 2].Trim(); o.Type = parts[parts.Length - 1]; }
             else if (parts.Length == 2) { o.Track = parts[0]; o.Type = parts[1]; }
             else o.Type = parts[0];
             if (o.Type == "session") o.Type = "";
@@ -2791,12 +2794,19 @@ namespace IRDash
         static string RecoveryLog()
         {
             if (RecoveryLogText != null) return RecoveryLogText;
+            return RecoveryLogAt(Log.FilePath);
+        }
+        // W33-D: the session's lines may sit in any of the newest logs (a long night rolls irdash.log more than once): irdash.2.log and
+        // irdash.1.log (Log's roll names), irdash.log.1 (the usual name elsewhere, read when it is there), then irdash.log; oldest first,
+        // so a session that spans a roll reads on into the next file
+        internal static string RecoveryLogAt(string f)
+        {
             StringBuilder sb = new StringBuilder();
             try
             {
-                string f = Log.FilePath; if (string.IsNullOrEmpty(f)) return "";
-                string older = Path.Combine(Path.GetDirectoryName(f), Path.GetFileNameWithoutExtension(f) + ".1" + Path.GetExtension(f));
-                foreach (string p in new string[] { older, f })
+                if (string.IsNullOrEmpty(f)) return "";
+                string dir = Path.GetDirectoryName(f), stem = Path.GetFileNameWithoutExtension(f), ext = Path.GetExtension(f);
+                foreach (string p in new string[] { Path.Combine(dir, stem + ".2" + ext), Path.Combine(dir, stem + ".1" + ext), f + ".1", f })
                 {
                     if (!File.Exists(p)) continue;
                     using (FileStream fs = new FileStream(p, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))

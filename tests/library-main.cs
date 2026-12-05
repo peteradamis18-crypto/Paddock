@@ -129,6 +129,7 @@ namespace IRDash
                 if (want(15)) PaceMedian();
                 if (want(16)) LeadCost();
                 if (want(17)) KeepsResult();
+                if (want(18)) RecorderEdges();
             }
             catch (Exception ex) { Ok("the harness ran without an exception", false, ex.ToString()); }
             Console.WriteLine("DONE");
@@ -687,6 +688,103 @@ namespace IRDash
             try { File.Delete(Path.Combine(cd, iid + ".mp4")); File.Delete(Path.Combine(cd, iid + ".json")); } catch { }
             typeof(Recorder).GetField("freeOverride", Any).SetValue(null, -1L);
         }
+
+        // W33-D: a field log for LeadLap. Lap ends (session seconds) of him and of one rival in his class; the file is named by the race start.
+        static void LeadLog(string dir, double startMs, double[] mine, double[] rival, int pad)
+        {
+            RfData d = new RfData(); d.Id = "f" + Epoch0.AddMilliseconds(startMs).ToLocalTime().ToString("yyyyMMdd-HHmmss", Inv) + "-2";
+            d.StartMs = (long)startMs; d.EndMs = (long)startMs + 900000; d.SessType = "Race"; d.SessNum = 2; d.Me = 0; d.Complete = true;
+            RfCar me = new RfCar(); me.Idx = 0; me.Me = true; me.Cls = "GR86"; me.Name = "Me" + new string('x', pad); me.Num = "7";
+            RfCar b = new RfCar(); b.Idx = 1; b.Cls = "GR86"; b.Name = "B"; b.Num = "2";
+            double s = 0; for (int i = 0; i < mine.Length; i++) { RfLap l = new RfLap(); l.N = i + 1; l.S = s; l.E = mine[i]; s = mine[i]; me.Laps.Add(l); }
+            s = 0; for (int i = 0; i < rival.Length; i++) { RfLap l = new RfLap(); l.N = i + 1; l.S = s; l.E = rival[i]; s = rival[i]; b.Laps.Add(l); }
+            d.Cars.Add(me); d.Cars.Add(b);
+            File.WriteAllText(Path.Combine(dir, d.Id + ".json"), d.ToJson(true, null, false), new UTF8Encoding(false));
+        }
+        static void RecorderEdges()
+        {
+            Console.WriteLine("-- 18. the recorder's edges (W33-D)");
+            double wall = Math.Floor(Recorder.WallMs() / 1000.0) * 1000.0;
+            string fdir = Path.Combine(Root, "field-w33d");
+            try { if (Directory.Exists(fdir)) Directory.Delete(fdir, true); } catch { }
+            Directory.CreateDirectory(fdir); Pack.FieldDirOverride = fdir;
+            Dictionary<string, SessionIndex.LeadSeen> seen = SessionIndex.leadLaps;
+            try
+            {
+                // a. an old race: read once and kept; the log grows (rewritten after the race), the lap is read again
+                RaceInfo r = new RaceInfo(); r.Id = "w33d-old"; r.IsRace = true; r.StartMs = wall - 3 * 3600000.0; r.Sec = 600;
+                LeadLog(fdir, r.StartMs, new double[] { 100, 200, 300 }, new double[] { 90, 190, 310 }, 0);
+                int a1 = SessionIndex.LeadLap(r);
+                Ok("18a. the lead lap of an old race is read (lap 3) and kept", a1 == 3 && seen.ContainsKey(r.Id) && seen[r.Id].File != null, a1.ToString(Inv));
+                LeadLog(fdir, r.StartMs, new double[] { 100, 200, 300, 400 }, new double[] { 90, 190, 290, 410 }, 40);
+                int a2 = SessionIndex.LeadLap(r);
+                Ok("18a. the log grew (a longer file): the lead lap is read again (lap 4), never the frozen 3", a2 == 4, a2.ToString(Inv));
+                Ok("18a. and kept again, keyed on the new length", seen.ContainsKey(r.Id) && seen[r.Id].Len == new FileInfo(seen[r.Id].File).Length && seen[r.Id].Lap == 4);
+
+                // b. a race under 10 minutes old is read but never kept (its log may still be being written)
+                RaceInfo y = new RaceInfo(); y.Id = "w33d-young"; y.IsRace = true; y.StartMs = wall - 5 * 60000.0; y.Sec = 120;
+                LeadLog(fdir, y.StartMs, new double[] { 50, 100 }, new double[] { 60, 110 }, 0);
+                int b1 = SessionIndex.LeadLap(y);
+                Ok("18b. a race 5 minutes old: lap 1 read, nothing kept", b1 == 1 && !seen.ContainsKey(y.Id), b1 + " / kept " + seen.ContainsKey(y.Id));
+
+                // c. no log yet: 0, kept for 60 s (no folder read on every rebuild), then read again
+                RaceInfo n = new RaceInfo(); n.Id = "w33d-none"; n.IsRace = true; n.StartMs = wall - 6 * 3600000.0; n.Sec = 600;
+                int c1 = SessionIndex.LeadLap(n);
+                Ok("18c. no field log: 0, kept as none with a retry 60 s on", c1 == 0 && seen.ContainsKey(n.Id) && seen[n.Id].File == null && Math.Abs(seen[n.Id].RetryAt - (Recorder.WallMs() + SessionIndex.LeadRetryMs)) < 5000, c1.ToString(Inv));
+                LeadLog(fdir, n.StartMs, new double[] { 100, 200 }, new double[] { 110, 190 }, 0);
+                int c2 = SessionIndex.LeadLap(n);
+                Ok("18c. the log arrives: inside the 60 s it is not read yet (still 0)", c2 == 0, c2.ToString(Inv));
+                seen[n.Id].RetryAt = 0;
+                int c3 = SessionIndex.LeadLap(n);
+                Ok("18c. after the 60 s it is read: lap 1, and kept as a log", c3 == 1 && seen.ContainsKey(n.Id) && seen[n.Id].File != null, c3.ToString(Inv));
+            }
+            finally { Pack.FieldDirOverride = null; lock (seen) { seen.Remove("w33d-old"); seen.Remove("w33d-young"); seen.Remove("w33d-none"); } }
+
+            // d. two incidents across the Ready edge: the second never extends a span RunIncident has already taken
+            List<RecInc> inc = (List<RecInc>)RecGet("incCuts");
+            double at = wall - 600000 + 200;
+            RecSess m = new RecSess(); m.Id = "w33d-ready";
+            RecCall("QueueIncident", m, at, 1);
+            RecInc first = inc.Find(delegate (RecInc x) { return x.Sess == "w33d-ready"; });
+            if (first != null) first.Ready = true;      // the pump has handed it to RunIncident
+            RecCall("QueueIncident", m, at + 4000, 2);
+            List<RecInc> two = inc.FindAll(delegate (RecInc x) { return x.Sess == "w33d-ready"; });
+            Ok("18d. an incident 4 s after one whose clip is Ready: two clips, the first's span untouched", two.Count == 2 && Math.Abs(two[0].E - (at + 10000)) < 1 && two[0].Points == 1 && two[1].Points == 2 && Math.Abs(two[1].S - (at + 4000 - 20000)) < 1, two.Count + " clips");
+            Ok("18d. before Ready the same gap joins (IncJoins)", Recorder.IncJoins(MkInc(at), at + 4000) && !Recorder.IncJoins(MkReady(at), at + 4000) && !Recorder.IncJoins(MkReady(at), at + 100));
+            inc.RemoveAll(delegate (RecInc x) { return x.Sess == "w33d-ready"; });
+
+            // e. the recovery reads every recent log file: the session in irdash.1.log, the one in irdash.log, one across the roll, irdash.log.1
+            string ld = Path.Combine(Root, "logs-w33d");
+            try { if (Directory.Exists(ld)) Directory.Delete(ld, true); } catch { }
+            Directory.CreateDirectory(ld);
+            double tA = wall - 5 * 3600000.0, tB = wall - 3 * 3600000.0, tC = wall - 4 * 3600000.0;
+            string idA = StampOf(tA) + "-a", idB = StampOf(tB) + "-b", idC = StampOf(tC) + "-c";
+            File.WriteAllText(Path.Combine(ld, "irdash.1.log"), string.Join("\r\n", new string[] {
+                LogAt(tA, "recorder: session " + idA + " started (Toyota GR86, Road America, Race)"),
+                LogAt(tA + 600000, "recorder: session " + idA + " ended (the sim closed) - P2 of 10 from P5"),
+                LogAt(tC, "recorder: session " + idC + " started (Ford GT, 2017 spec, , Race)") }) + "\r\n", new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(ld, "irdash.log"), string.Join("\r\n", new string[] {
+                LogAt(tC + 300000, "recorder: session " + idC + " ended (the sim closed) - P7 of 12 from P9"),
+                LogAt(tB, "recorder: session " + idB + " started (Mazda MX-5 Cup, Lime Rock, Race)"),
+                LogAt(tB + 600000, "recorder: session " + idB + " ended (the sim closed) - P1 of 8 from P3") }) + "\r\n", new UTF8Encoding(false));
+            string all = Recorder.RecoveryLogAt(Path.Combine(ld, "irdash.log"));
+            RecSess fa = Recorder.FactsFromLog(all, tA + 1000, tA + 30000), fb = Recorder.FactsFromLog(all, tB + 1000, tB + 30000), fc = Recorder.FactsFromLog(all, tC + 1000, tC + 30000);
+            Ok("18e. a session in irdash.1.log is found: P2 of 10 from P5", fa != null && fa.Id == idA && fa.FinishPos == 2 && fa.FieldSize == 10 && fa.StartPos == 5, fa == null ? "none" : fa.Id);
+            Ok("18e. a session in irdash.log is found: P1 of 8, MX-5 at Lime Rock", fb != null && fb.Id == idB && fb.FinishPos == 1 && fb.Car == "Mazda MX-5 Cup" && fb.Track == "Lime Rock", fb == null ? "none" : fb.Id);
+            Ok("18e. a session across the roll (started in irdash.1.log, ended in irdash.log): P7 of 12", fc != null && fc.Id == idC && fc.FinishPos == 7 && fc.FieldSize == 12, fc == null ? "none" : fc.Id + " P" + fc.FinishPos);
+            Ok("18e. a car name with \", \" and no track (\"Ford GT, 2017 spec, , Race\"): one car, no track, a race", fc != null && fc.Car == "Ford GT, 2017 spec" && fc.Track == "" && fc.Type == "Race", fc == null ? "" : fc.Car + " | " + fc.Track + " | " + fc.Type);
+            string ld2 = Path.Combine(Root, "logs-w33d-2"); try { if (Directory.Exists(ld2)) Directory.Delete(ld2, true); } catch { }
+            Directory.CreateDirectory(ld2);
+            File.WriteAllText(Path.Combine(ld2, "irdash.log.1"), LogAt(tA, "recorder: session " + idA + " started (Toyota GR86, Road America, Race)") + "\r\n" + LogAt(tA + 600000, "recorder: session " + idA + " ended (the sim closed) - P3 of 9 from P3") + "\r\n", new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(ld2, "irdash.log"), LogAt(wall, "irdash starting on port 8199") + "\r\n", new UTF8Encoding(false));
+            RecSess fd = Recorder.FactsFromLog(Recorder.RecoveryLogAt(Path.Combine(ld2, "irdash.log")), tA + 1000, tA + 30000);
+            Ok("18e. a session in irdash.log.1 is found too: P3 of 9", fd != null && fd.Id == idA && fd.FinishPos == 3 && fd.FieldSize == 9, fd == null ? "none" : fd.Id);
+            RecSess fe = Recorder.FactsFromLog(LogAt(tA, "recorder: session " + idA + " started (Road America, Race)"), tA + 1000, tA + 30000);
+            Ok("18e. a line with a track and no car still reads (track, type)", fe != null && fe.Track == "Road America" && fe.Type == "Race" && fe.Car == "");
+            try { Directory.Delete(ld, true); Directory.Delete(ld2, true); Directory.Delete(fdir, true); } catch { }
+        }
+        static RecInc MkInc(double at) { RecInc x = new RecInc(); x.At = at; x.S = at - 20000; x.E = at + 10000; x.Points = 1; x.Sess = "w33d-probe"; return x; }
+        static RecInc MkReady(double at) { RecInc x = MkInc(at); x.Ready = true; return x; }
 
         static void FreeUp()
         {
