@@ -132,14 +132,14 @@ namespace IRDash
         }
         static bool StateSaysOn() { return True(ReadFile("state.json"), "on") || True(ReadFile("onedrive.json"), "paused"); }
 
-        // ---- the real states: at most every 10 s, cached ----
+        // ---- the real states (SCM queries, OneDrive scan, sim priority): at most every 10 s, cached; W23-A: the part itself is made every 10 s ----
         static readonly Stopwatch clock = Stopwatch.StartNew();
         static long readAt = -100000;
         static string update = "unknown", search = "unknown", onedrive = "running", simprio = "unknown";
         static void ReadReal()
         {
             long now = clock.ElapsedMilliseconds;
-            if (now - readAt < 10000) return;
+            if (now - readAt < 9000) return;      // 9 s, so a part made every 10 s always gets a fresh look (a change shows within 10 s)
             readAt = now;
             update = Item(UpdateServices); search = Item(new[] { SearchService });
             bool od = true; try { od = ReadOneDrive != null ? ReadOneDrive() : OneDriveRunning(); } catch { }

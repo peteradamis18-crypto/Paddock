@@ -875,12 +875,12 @@ namespace IRDash
             AiLevel.KidsOn = KidsLockOn;   // W3-4 review: /ailevel says when kids mode is on, so the AI RACE screen shows it and sends nothing
             StateBuilder.Add("overlays", 2000, 6000, Overlays.Json);
             StateBuilder.Add("recorder", 3000, 2000, RecorderSlim);   // in the car too: a recording that stalls mid-race shows within 2 s
-            StateBuilder.Add("health", 4000, 4000, delegate () { return Watch.Json(Sdk.Latest.Connected); });
+            StateBuilder.Add("health", 10000, 10000, delegate () { return Watch.Json(Sdk.Latest.Connected); });
             StateBuilder.Add("nightly", 5000, 5000, Nightly.PartJson);   // W5-4: the last night check's one line (null until there is one)
             StateBuilder.Add("session", 250, 250, delegate () { Frame f = Sdk.Latest; return StateBuilder.SessionPart(f.Connected, f.SessionVersion, f.SessionYaml); });
             StateBuilder.Add("race", 2000, 250, StateBuilder.RacePart);     // W2-1: the race screen (null unless he drives; every 2 s then)
             StateBuilder.Add("lists", 1000, 2000, StateBuilder.ListsJson);
-            StateBuilder.Add("quiet", 1000, 1000, QuietPC.Json);     // W5-2: Quiet PC (the RIG page, W5-1)
+            StateBuilder.Add("quiet", 10000, 10000, QuietPC.Json);     // W5-2: Quiet PC (the RIG page, W5-1)
             StateBuilder.PerfVersion = delegate () { return PerfStore.Version + PerfChanges.Version; };
             // the deck's own parts: made only when /deck/summary is asked (every 5 s while the deck is on MAIN)
             StateBuilder.AddDeck("replay", 1000, Replay.Json);
@@ -898,7 +898,19 @@ namespace IRDash
         }
 
         // what HOME and the in-car REC pill read from the recorder (its full answer is /vault/recorder)
+        // W23-A: while the recorder is idle or off its answer is made again only when Recorder.SlimKey moved (a new segment, a state
+        // change), with a 10 s backstop for the free space; while it records (key null) every look makes it, so a stall shows within 2 s
+        static string slimKey, slimJson; static long slimAt = -100000; public static int SlimBuilds;
         static string RecorderSlim()
+        {
+            string key = Recorder.SlimKey();
+            long nowMs = Environment.TickCount;
+            if (key != null && slimJson != null && key == slimKey && nowMs >= slimAt && nowMs - slimAt < 10000) return slimJson;
+            string r = RecorderSlimMake();
+            slimKey = key; slimJson = r; slimAt = nowMs; SlimBuilds++;
+            return r;
+        }
+        static string RecorderSlimMake()
         {
             string j = Recorder.StatusJson();
             Func<string, string> val = delegate (string k) { Match m = Regex.Match(j, "\"" + k + "\":(true|false|-?[0-9.]+)"); return m.Success ? m.Groups[1].Value : "null"; };
@@ -1602,7 +1614,9 @@ namespace IRDash
         static int simPid = -1;
         static readonly List<KeyValuePair<DateTime, double>> cpu = new List<KeyValuePair<DateTime, double>>();
         static readonly List<DateTime> recoveries = new List<DateTime>();
-        public static string SimState = "off";
+        static string simState = "off";
+        // W23-A: the health part is made every 10 s; a change of the sim state or a new event wakes it at once
+        public static string SimState { get { return simState; } set { if (simState != value) { simState = value; try { StateBuilder.Changed("health"); } catch { } } } }
         public static string IrdeckPath;
 
         // W0-3: through Proc (counted; a program once found is watched by its handle, so a running Stream Deck costs no scan)
@@ -1612,6 +1626,7 @@ namespace IRDash
         {
             Log.W("watchdog: " + msg);
             lock (gate) { events.Add(new KeyValuePair<DateTime, string>(DateTime.Now, msg)); if (events.Count > 20) events.RemoveAt(0); }
+            try { StateBuilder.Changed("health"); } catch { }
         }
 
         public static void Tick(bool sdConnected)
@@ -1869,7 +1884,7 @@ namespace IRDash
 
         // Health for the dashboard's status strip.
         // /health is polled by the pages: never a scan per request (W0-3). W21-A: one pass of the kernel list for every app, at most every 10 s (rigapps.cs)
-        static bool Cached(string name) { return RigApps.UpCached(name, RigApps.EverySec); }
+        static bool Cached(string name) { return RigApps.UpCached(name, RigApps.HealthSec); }
 
         public static string Json(bool sdConnected)
         {

@@ -1317,6 +1317,18 @@ namespace IRDash
             return c.Json();
         }
 
+        // W23-A: what the HOME / REC pill's slim answer depends on while the recorder is NOT recording; null while it is (or a session
+        // file is open), because then the seconds and the last-segment age move every look and a stall must show within 2 s
+        public static string SlimKey()
+        {
+            lock (gate)
+            {
+                if (ff != null || openSess != null) return null;
+                double newest = 0; foreach (RecSeg s in segs) if (s.Closed && s.End > newest) newest = s.End;
+                return (enabled ? "1" : "0") + (gaveUp ? "1" : "0") + (diskPaused ? "1" : "0") + "," + newest.ToString("0", Inv) + "," + (run != null ? run.No : 0) + "," + RecAudio.State;
+            }
+        }
+
         public static string StatusJson()
         {
             lock (gate)

@@ -149,7 +149,7 @@ try {
   Section '5. irdash: the quiet part, the session hooks, sim priority (tests\quietpc-main.cs, port 8297)'
   $ird = [IO.File]::ReadAllText((Join-Path $root 'dash\src\irdash.cs'))
   ok 'irdash.cs: SessionEnded runs Review.QueueLast and QuietPC.SessionEnded; SessionStarted = QuietPC.SessionStarted; QuietPC.Start()' ($ird -match 'StateBuilder\.SessionEnded = delegate \(\) \{ Review\.QueueLast\(\); QuietPC\.SessionEnded\(\); \};' -and $ird -match 'StateBuilder\.SessionStarted = QuietPC\.SessionStarted; QuietPC\.Start\(\);')
-  ok 'irdash.cs: the quiet part every 1000 ms' ($ird -match 'StateBuilder\.Add\("quiet", 1000, 1000, QuietPC\.Json\)')
+  ok 'irdash.cs: the quiet part every 10 s (W23-A: the state files move only on a hook, which calls Changed; the services are looked at every 10 s)' ($ird -match 'StateBuilder\.Add\("quiet", 10000, 10000, QuietPC\.Json\)')
   $allSrc = (Get-ChildItem (Join-Path $root 'dash\src') -Filter *.cs | Where-Object Name -ne 'quietpc.cs' | ForEach-Object { [IO.File]::ReadAllText($_.FullName) -replace '//[^\r\n]*', '' }) -join "`n"   # code only, not the comments
   ok 'no command or route turns Quiet PC on or off (only the hooks call it)' (([regex]::Matches($allSrc, 'QuietPC\.(SessionStarted|SessionEnded|Start\(\))')).Count -eq 3 -and $allSrc -notmatch '"quiet(on|off|pc)"')
   $sb = [IO.File]::ReadAllText((Join-Path $root 'dash\src\statebuilder.cs'))
