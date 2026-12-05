@@ -109,7 +109,7 @@ class Stand {
 }
 '@
 $own = $null; $other = $null; $err = $null
-$hook = Join-Path $root 'dash\test-hook.on'
+$hook = Join-Path $script:LiveRoot 'dash\test-hook.on'
 Enter-TestLock 'doctor'   # one live test at a time; released in finally
 try {
   # ExtraOwner() only reads stray-owner.txt while the test hook is on (and no real session is)

@@ -8,10 +8,10 @@ $mx = New-Object Threading.Mutex($false, 'Local\paddock-run-all'); if (-not $mx.
 $until = (Get-Date).AddMinutes($WaitMinutes); $out = Join-Path $PSScriptRoot 'last\replay-live.txt'
 New-Item -ItemType Directory -Force (Join-Path $PSScriptRoot 'last') | Out-Null
 while ((Get-Date) -lt $until) {
-  $lock = Join-Path $root 'dash\deploy.lock'
+  $lock = Join-Path $script:LiveRoot 'dash\deploy.lock'
   $busy = Get-RigBusy
   if (-not $busy -and (Test-Path $lock) -and ((Get-Date) - (Get-Item $lock).LastWriteTime).TotalMinutes -lt 15) { $busy = 'lock' }
-  if (-not $busy -and (Test-Path (Join-Path $root 'dash\test-hook.on'))) { $busy = 'hook' }
+  if (-not $busy -and (Test-Path (Join-Path $script:LiveRoot 'dash\test-hook.on'))) { $busy = 'hook' }
   if (-not $busy -and [RigGuard]::IdleMinutes() -ge 10) { break }
   Start-Sleep -Seconds 30
 }

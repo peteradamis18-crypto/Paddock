@@ -33,7 +33,7 @@ $me = Get-Process -Id $PID; $me.PriorityClass = 'BelowNormal'
 $cores = [Environment]::ProcessorCount
 if ($cores -gt 2) { $mask = [int64]0; for ($i = 0; $i -lt 2; $i++) { $mask = $mask -bor ([int64]1 -shl ($cores - 1 - $i)) }; $me.ProcessorAffinity = [IntPtr]$mask }
 
-$hook = Join-Path $root 'dash\test-hook.on'; $lock = Join-Path $root 'dash\deploy.lock'
+$hook = Join-Path $script:LiveRoot 'dash\test-hook.on'; $lock = Join-Path $script:LiveRoot 'dash\deploy.lock'
 $tdir = Join-Path $root 'vault-test'; $fieldDir = Join-Path $tdir 'vault\field'
 $tmp = Join-Path $env:TEMP ('race-field-test-' + [guid]::NewGuid().ToString('N').Substring(0, 8)); New-Item -ItemType Directory -Force $tmp | Out-Null
 $chrome = 'C:\Program Files\Google\Chrome\Application\chrome.exe'

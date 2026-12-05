@@ -33,8 +33,8 @@ function Fake($q) { $null = Invoke-WebRequest -UseBasicParsing "$api/api/test/fr
 function Fresh { $null = J '/api/test/replaylog?clear=1' }                      # empties the recorded messages and forgets the last presses
 function Sent { $r = J '/api/test/replaylog'; $o = @(); foreach ($m in @($r.msgs)) { if ($m) { $o += "$($m.m),$($m.a),$($m.b)" } }; return $o }
 
-$hook = Join-Path $root 'dash\test-hook.on'
-$lock = Join-Path $root 'dash\deploy.lock'
+$hook = Join-Path $script:LiveRoot 'dash\test-hook.on'
+$lock = Join-Path $script:LiveRoot 'dash\deploy.lock'
 $script:lockAt = [datetime]::MinValue; $script:liveStart = $null
 # the deploy lock is re-touched every 2 minutes so build.ps1 and the other tests (which treat a lock older than 15 minutes as stale) never restart irdash under a live run
 function Touch-Lock([switch]$Force) { if ($Force -or ((Get-Date) - $script:lockAt).TotalMinutes -ge 2) { Set-Content $lock ('replay-live ' + (Get-Date).ToString('HH:mm:ss')); $script:lockAt = Get-Date } }

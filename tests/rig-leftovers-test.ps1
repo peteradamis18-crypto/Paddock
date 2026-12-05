@@ -441,7 +441,7 @@ try {
     Remove-Item -LiteralPath $ownerFile -Force -ErrorAction SilentlyContinue
     Stop-Stand $ta; Stop-Stand $tb
     # A2. the same while he drives (pretend, test hook): the 20-second look still hides it, and posting the hide moves no focus
-    $hook = Join-Path $root 'dash\test-hook.on'; $lock = Join-Path $root 'dash\deploy.lock'
+    $hook = Join-Path $script:LiveRoot 'dash\test-hook.on'; $lock = Join-Path $script:LiveRoot 'dash\deploy.lock'
     Set-Content $lock 'rig-leftovers-test'; Set-Content $hook 'on for the test'; Start-Sleep -Milliseconds 400
     $td = $null
     try {
@@ -498,7 +498,7 @@ try {
       Check '/mydrive gain: the id is one of his recent drives (so the MOST TO GAIN key can fill the choice) and the numbers are the list''s' ($ids.ContainsKey($M.gain.id) -and (Near $M.gain.gap $wantG.gap 0.0011) -and (Near $M.gain.pb $wantG.pb 0.0006))
     } else { Check '/mydrive carries gain = null because no recent drive has a gap of 10 ms or more' ($null -eq $M.gain) }
     # while he drives: 503 from the route, /mydrive still answers, nothing is started
-    $hook = Join-Path $root 'dash\test-hook.on'; $lock = Join-Path $root 'dash\deploy.lock'
+    $hook = Join-Path $script:LiveRoot 'dash\test-hook.on'; $lock = Join-Path $script:LiveRoot 'dash\deploy.lock'
     Set-Content $lock 'rig-leftovers-test'; Set-Content $hook 'on for the test'; Start-Sleep -Milliseconds 400
     try {
       $null = Invoke-WebRequest -UseBasicParsing "$apiBase/api/test/frame?IsOnTrack=1&OnPitRoad=0&SessionNum=2&PlayerCarIdx=0&Lap=4&LapDistPct=0.4&Speed=45&Gear=4&SessionFlags=0" -TimeoutSec 8

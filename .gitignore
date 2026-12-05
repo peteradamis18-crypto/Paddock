@@ -25,6 +25,8 @@
 /dash/pending/
 /dash/staging/
 /dash/refs/
+/dash/deploy.lock
+/dash/test-hook.on
 /dash/phone-allowed.txt
 /dash/probe.txt
 /dash/test-sessions.txt

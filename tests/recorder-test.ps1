@@ -83,7 +83,7 @@ public static class RecTool {
 $ffmpeg = Join-Path $root 'vault\bin\ffmpeg.exe'; $ffprobe = Join-Path $root 'vault\bin\ffprobe.exe'
 $tdir = Join-Path $root 'vault-test'; $recDir = Join-Path $tdir 'vault\rec'; $clipDir = Join-Path $tdir 'vault\clips'
 $sessDir = Join-Path $tdir 'vault\sessions'; $savedDir = Join-Path $tdir 'vault\saved'
-$hook = Join-Path $root 'dash\test-hook.on'; $lock = Join-Path $root 'dash\deploy.lock'; $logFile = Join-Path $root 'dash\irdash.log'
+$hook = Join-Path $script:LiveRoot 'dash\test-hook.on'; $lock = Join-Path $script:LiveRoot 'dash\deploy.lock'; $logFile = Join-Path $root 'dash\irdash.log'
 $tmp = Join-Path $env:TEMP ('rec-test-' + [guid]::NewGuid().ToString('N').Substring(0, 8)); New-Item -ItemType Directory -Force $tmp | Out-Null
 $chrome = 'C:\Program Files\Google\Chrome\Application\chrome.exe'
 

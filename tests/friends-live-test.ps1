@@ -159,8 +159,8 @@ function Wheel-Hit($step) {
   return $all[$all.Count - 1]
 }
 
-$lock = Join-Path $root 'dash\deploy.lock'
-$hook = Join-Path $root 'dash\test-hook.on'
+$lock = Join-Path $script:LiveRoot 'dash\deploy.lock'
+$hook = Join-Path $script:LiveRoot 'dash\test-hook.on'
 $stateFile = Join-Path $root 'guest\state.ini'
 $stateBytes = [IO.File]::ReadAllBytes($stateFile)
 $markFile = Join-Path $root 'dash\start-mark.txt'

@@ -43,6 +43,7 @@ $all = @(
   @{ n = 'dead-code'; f = 'dead-code-test.ps1'; a = @(); away = $false },      # deleted files stay deleted
   @{ n = 'guide-lint'; f = 'guide-lint-test.ps1'; a = @(); away = $false },    # every key the guide names exists
   @{ n = 'ignore'; f = 'ignore-test.ps1'; a = @(); away = $false },            # .gitignore keeps rig-only files out
+  @{ n = 'worktree-guard'; f = 'worktree-guard-test.ps1'; a = @(); away = $false },   # W20-A: tests find the live root; NOT RUN: worktree
   @{ n = 'voice'; f = 'voice-test.ps1'; a = @(); away = $false },              # W15: offline, compiles voice.cs's pure parts, pretend backend on 127.0.0.1
   @{ n = 'voicekey'; f = 'voicekey-test.ps1'; a = @(); away = $false },        # W15: offline, PASTE KEY with a fixture clipboard; the key never reaches a log
   @{ n = 'bugsweep-static'; f = 'bugsweep-static-test.ps1'; a = @(); away = $false }, # offline: source reading, a compile of one .cs, or a throw-away copy
@@ -196,6 +197,7 @@ $touches = [ordered]@{
   'design-lint' = 'tests/design-lint-test.ps1 dash/www/app/* dash/www/v2/*'
   'dead-code' = 'tests/dead-code-test.ps1 dash/www/app/* dash/src/irdash.cs dash/build.ps1 docs/ARCHITECTURE.md docs/OPERATIONS.md docs/USER-GUIDE.md docs/rework/evidence/15-wave4-facts.md deck-intro/plugin.html build-deck.ps1 dash/src/statebuilder.cs dash/www/v2/* src/s* tests/run-all.ps1 tests/fixtures/*'
   'guide-lint' = 'tests/guide-lint-test.ps1 deck/layout.json deck-intro/plugin.html docs/USER-GUIDE.md src/keymsg.cs dash/www/app/pages/race.js dash/www/app/pages/home.js dash/www/app/lib/* dash/www/app/shell.* dash/www/app/design.css dash/www/app/index.html dash/src/voice.cs docs/GLOSSARY.md'
+  'worktree-guard' = 'tests/worktree-guard-test.ps1 tests/guard.ps1 tests/gallery-test.ps1'
   'ignore' = 'tests/ignore-test.ps1 .gitignore dash/player-profile/* dash/data/* irdeck.log.1 dash/irdash.log.1 dash/maps/* overlays/presets/* dash/www/app/pages/home.js dash/src/doctor.cs'
   'voice' = 'tests/voice-test.ps1 dash/src/voice.cs dash/build.ps1 dash/src/irdash.cs dash/src/rigpage.cs dash/www/app/pages/rig.js dash/www/app/pages/rig.css docs/USER-GUIDE.md tests/voice-main.cs tests/fixtures/* tests/tools/* dash/www/app/lib/* dash/www/app/shell.* dash/www/app/design.css dash/www/app/index.html dash/src/mydrive.cs dash/src/library.cs deck-intro/plugin.html'
   'voicekey' = 'tests/voicekey-test.ps1 dash/src/voicekey.cs dash/build.ps1 dash/src/irdash.cs dash/src/rigpage.cs dash/src/voice.cs dash/www/app/pages/rig.js dash/www/app/pages/rig.css docs/USER-GUIDE.md tests/voicekey-main.cs dash/www/app/lib/* dash/www/app/shell.* dash/www/app/design.css dash/www/app/index.html'
@@ -499,9 +501,9 @@ function Rig-Wait($needAway) {
   $until = (Get-Date).AddMinutes($WaitMinutes)
   while ((Get-Date) -lt $until) {
     $why = Get-RigBusy
-    $lock = Join-Path $root 'dash\deploy.lock'
+    $lock = Join-Path $script:LiveRoot 'dash\deploy.lock'
     if (-not $why -and (Test-Path $lock) -and ((Get-Date) - (Get-Item $lock).LastWriteTime).TotalMinutes -lt 15) { $why = 'a test or deploy holds the lock (' + (Get-Content $lock) + ')' }
-    if (-not $why -and (Test-Path (Join-Path $root 'dash\test-hook.on'))) { $why = 'the test hook is on (another test is running)' }
+    if (-not $why -and (Test-Path (Join-Path $script:LiveRoot 'dash\test-hook.on'))) { $why = 'the test hook is on (another test is running)' }
     if (-not $why -and $needAway -and [RigGuard]::IdleMinutes() -lt 10) { $why = 'Peter used the PC less than 10 minutes ago' }
     if (-not $why) { return $null }
     Start-Sleep -Seconds 30

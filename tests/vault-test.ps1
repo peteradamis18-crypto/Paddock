@@ -144,10 +144,10 @@ function Wait-Page($expr, $secs = 30) { for ($i = 0; $i -lt ($secs * 4); $i++) {
 
 # the deploy lock: nobody rebuilds irdash while this test needs it (same rule as the other tests)
 Enter-TestLock 'vault'   # one live test at a time (tests\guard.ps1); released in finally
-$lock = Join-Path $root 'dash\deploy.lock'
+$lock = Join-Path $script:LiveRoot 'dash\deploy.lock'
 for ($i = 0; $i -lt 20 -and (Test-Path $lock) -and ((Get-Date) - (Get-Item $lock).LastWriteTime).TotalMinutes -lt 15; $i++) { 'waiting for the deploy lock (' + (Get-Content $lock) + ')'; Start-Sleep -Seconds 60 }
 Set-Content $lock ('vault ' + (Get-Date).ToString('HH:mm:ss'))
-$hook = Join-Path $root 'dash\test-hook.on'
+$hook = Join-Path $script:LiveRoot 'dash\test-hook.on'
 $tel = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'iRacing\telemetry'
 $tdir = Join-Path $root 'vault-test'; $src = Join-Path $tdir 'src'; $nv = Join-Path $tdir 'nvidia'
 $ffmpeg = Join-Path $root 'vault\bin\ffmpeg.exe'

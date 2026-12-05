@@ -27,7 +27,7 @@ function Sent { $r = J '/api/test/replaylog'; $o = @(); foreach ($m in @($r.msgs
 Assert-RigFree
 function Section($title) { Assert-RigFree -Where $title; $title }
 $me = Get-Process -Id $PID; $me.PriorityClass = 'BelowNormal'
-$hook = Join-Path $root 'dash\test-hook.on'; $lock = Join-Path $root 'dash\deploy.lock'
+$hook = Join-Path $script:LiveRoot 'dash\test-hook.on'; $lock = Join-Path $script:LiveRoot 'dash\deploy.lock'
 $chrome = 'C:\Program Files\Google\Chrome\Application\chrome.exe'
 $pbName = 'chevyvettez06rgt3_roadatlanta full 2026-10-10 00-13-18.ibt'
 $tel = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'iRacing\telemetry'

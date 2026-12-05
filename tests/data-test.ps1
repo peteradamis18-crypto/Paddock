@@ -123,14 +123,14 @@ function Section($title) { Assert-RigFree -Where $title; Guard $title; $title }
 
 # the deploy lock: nobody else rebuilds irdash while this test needs it
 Enter-TestLock 'data'   # one live test at a time (tests\guard.ps1); released in finally
-$lock = Join-Path $root 'dash\deploy.lock'
+$lock = Join-Path $script:LiveRoot 'dash\deploy.lock'
 for ($i = 0; $i -lt 20 -and (Test-Path $lock) -and ((Get-Date) - (Get-Item $lock).LastWriteTime).TotalMinutes -lt 15; $i++) { 'waiting for the deploy lock (' + (Get-Content $lock) + ')'; Start-Sleep -Seconds 60 }
 Set-Content $lock ('data ' + (Get-Date).ToString('HH:mm:ss'))
 
 $tel = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'iRacing\telemetry'
 $big = 'chevyvettez06rgt3_roadatlanta full 2026-10-09 10-28-32.ibt'        # 11 laps at Road Atlanta
 $race = 'chevyvettez06rgt3_roadatlanta full 2026-10-04 22-13-50.ibt'       # an AI race: its YAML has a Race session (number 2)
-$hook = Join-Path $root 'dash\test-hook.on'
+$hook = Join-Path $script:LiveRoot 'dash\test-hook.on'
 $tsvFile = Join-Path $root 'dash\timings.tsv'; $tsvBefore = if (Test-Path $tsvFile) { [IO.File]::ReadAllText($tsvFile) } else { $null }
 $logN = (Get-Content (Join-Path $root 'dash\irdash.log') | Measure-Object).Count
 $testProcs = @()

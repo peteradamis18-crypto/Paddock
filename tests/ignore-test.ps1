@@ -9,7 +9,7 @@ function Check($what, $ok) { if ($ok) { $script:pass++; "  ok    $what" } else {
 function Ignored($p) { Push-Location $root; try { & git check-ignore -q -- $p 2>$null; return ($LASTEXITCODE -eq 0) } finally { Pop-Location } }
 
 Assert-RigFree -Where '1. ignored'
-foreach ($p in 'dash/player-profile/Default/x', 'dash/data/review/x.json', 'dash/data/laps/x.json', 'irdeck.log.1', 'dash/irdash.log.1') {
+foreach ($p in 'dash/deploy.lock', 'dash/test-hook.on', 'dash/player-profile/Default/x', 'dash/data/review/x.json', 'dash/data/laps/x.json', 'irdeck.log.1', 'dash/irdash.log.1') {
   Check "ignored: $p" (Ignored $p)
 }
 Assert-RigFree -Where '2. kept'
