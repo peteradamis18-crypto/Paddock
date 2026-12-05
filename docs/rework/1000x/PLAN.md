@@ -701,3 +701,38 @@ Done: gallery -StaticOnly and -SettleOnly, deckwatch, names, bom-lint, dead-code
 ### W14-F (Sonnet, S, added 22:05): RACES shows EXPORT MISSING again
 Files: dash/www/app/pages/races.js, the RACES css if a chip style is missing, tests/races-page-test.ps1, tests/tools/races-v2-fixture.ps1, tests/recorder-safety-test.ps1 (its last check reads the old dash\www\v2\races.js and a recorder.cs pattern with s.Id that is now r.Id: point it at the app's races.js and the current pattern). The recorder marks a race whose exported video is no longer in Videos\Paddock with exportMissing true and note "export missing" (recorder.cs ~2184); since D2 the app's RACES page shows nothing for it. Rule: a chip EXPORT MISSING in the warning tone where the ON YOUTUBE / SHARE FAILED chips sit (the same slot, the same size), nothing else changes; the card stays selectable. Test: a fixture item with exportMissing true shows the chip, one without does not; recorder-safety's check passes against the app page. Picture races-export-missing.png.
 Done: races-page, recorder-safety, pages-lint, design-lint, copy-lint, names, bom-lint green.
+
+## 21. Wave 15 (2026-12-04 22:00, from findings-pass-13.md)
+
+Lead decisions:
+- The guide tells the truth about TALK (press, speak, press again; it stops by itself at 10 s) and names every new word once (NOT NOW · SESSION ON, KEY WRONG, NO CREDIT, PASTE KEY, NO LAPS, EXPORT MISSING, LEADER, LED FROM, FASTEST); PC DETAIL replaces the Performance page's name; the RIG listing gains the VOICE row; TALK OVER IT keeps one name. voice-test and voicekey-test join run-all (offline).
+- The TALK key becomes a live key in the add-on: TALK, LISTENING with the seconds left in red, THINKING, KEY NEEDED amber, from /api/voice; the press still goes through irdash's talk toggle; the three add-on sentences become labels (TALK / SHARED, MIC MUTED, FILMED). Add-on $ver bump; the lead installs it (tools\addon-update.ps1) with the sim off.
+- Voice gains share, highlights and watch of the last race (raceshare, raceshare :h, racewatch on /api/library's first race), through the 3 s window and the session guard; a YouTube sign-in check for share; DIDN'T CATCH THAT when there is no race. Words: SHARE · LAST RACE, HIGHLIGHTS · LAST RACE, WATCH · LAST RACE.
+- REVIEW: no gap ticks and one LEADER when the largest gap is under 0.5 s; the FASTEST pair is omitted when best minus fastest is under 0.0005; the right edge holds "+12.456".
+- RIG: LAST 5 sits 24 px after the second figure (at most 32 px), same baseline, dim; a main-view tab-stop test (at most 7 with a key, 8 while PASTE KEY shows; the header says so). HOME: each MY DRIVES race row carries the iRating change (iR +41) after FROM Pn, from the library; the three upcoming rows share one size.
+- Logs: one "named from its telemetry file" line per session; the pack thumbnail line without the empty place.
+- Pit keys: Peter's call (asked in the chat, not carded). The LISTENING countdown bar and the tones: next pass.
+
+### W15-A (Sonnet, S): the guide and run-all
+Files: docs/USER-GUIDE.md, tests/run-all.ps1, tests/guide-lint-test.ps1 if a rule needs it. Rules above; the guide's 120-word cap per section stays. Test: run-all -List accounts for all 160 files and its self-test passes; guide-lint green.
+Done: run-all self-test, guide-lint, names, bom-lint green.
+
+### W15-B (Opus, M): TALK as a live key, and the add-on's three sentences
+Files: deck-intro/plugin.html, deck-intro/install.ps1 ($ver bump), deck/layout.json (TALK as plugin live what talk), build-deck.ps1 only if the layout needs it, tests/deck-layout-test.ps1, tests/deck-render-test.ps1, tests/deck-behaviour-test.ps1 if it lists live keys, docs/GLOSSARY.md if a word changes. Rules: the live key reads TALK; LISTENING with the seconds left (10, 9, ...) in red while /api/voice says listening; THINKING while thinking; KEY NEEDED amber while key; the press calls irdash's talk toggle as the exe key did (same guard: 1.5 s repeat); with irdash down the key still reads TALK and a press does nothing harmful. The three sentences become labels: TALK / SHARED (COMMENT. and SHARE COMMENTARY), MIC MUTED (MIC SILENT / MUTED?), FILMED (EVERY DRIVE IS FILMED). Tests: the state words from a fixture /api/voice; the layout and render suites; a picture deck-talk-live.png (LISTENING 7).
+Done: deck-layout, deck-render, deck-polish, deck-behaviour (static parts), names, bom-lint green; the lead installs the add-on.
+
+### W15-C (Opus, M): voice share, highlights and watch
+Files: dash/src/voice.cs, tests/voice-test.ps1, tests/voice-main.cs, tests/fixtures/voice/*. Rules above; the intents join the prompt's list with one line each; MakePlan maps them; the plan words as decided; the last race from /api/library's first race item (read through the same in-process path the pages use, not HTTP to itself if a method exists); a share needs the YouTube tile's signedIn (else VOICE · NOT SIGNED IN); no race gives DIDN'T CATCH THAT. Tests: a fixture with a last race (each intent plans the right /api/do call after the window), one with none, one not signed in, the session guard.
+Done: voice, names, bom-lint, dead-code green; irdash compiles -NoDeploy.
+
+### W15-D (Sonnet, S): REVIEW rules
+Files: dash/www/app/pages/review.js, review.css, tests/review-card-test.ps1. Rules 11a-c as decided. Tests: the all-leader fixture draws no ticks and one LEADER; best equals fastest omits the pair; the right edge with "+12.456" stays inside the card. Pictures: review-card-leader.png refreshed.
+Done: review-card, pages-lint, design-lint, names, bom-lint green.
+
+### W15-E (Sonnet, S): RIG LAST 5 and tab stops, HOME iR change and row size
+Files: dash/www/app/pages/rig.js, rig.css, home.js, home.css if any, tests/rig-test.ps1, tests/home-test.ps1. Rules as decided (the iR change from the library item's field, the one REVIEW shows; sign and colour as REVIEW; absent when the library has none). Tests: the x-distance at most 32 px; the main-view tab-stop counts; the iR text on a race row; the three upcoming rows share a font size. Pictures: rig-last5-tight.png, home-ir.png.
+Done: rig, home, pages-lint, design-lint, names, bom-lint green.
+
+### W15-F (Sonnet, S): log hygiene
+Files: dash/src/library.cs, dash/src/recorder.cs (log lines only), the library and recorder tests. Rules: "named from its telemetry file" once per session (remember the id); the pack thumbnail line reads "thumbnail made (the frame at 8.0 s)" when there is no result text. Tests: the library naming test asserts one line; a thumbnail line fixture.
+Done: library, recorder-owner, names, bom-lint, dead-code green; irdash compiles -NoDeploy.
