@@ -210,6 +210,8 @@ namespace IRDash
             // W53: a mixed field counts class places on both sides (his lap-1 class place, not the overall one)
             int firstPos = first != null ? (mixed && first.CPos > 0 ? first.CPos : first.Pos) : 0;
             int startPos = d.IsRace && parade > 0 ? parade : firstPos;
+            // W54: is that start a class place? (the parade class place, or his lap-1 class place); the trace fallback below is overall
+            bool startIsClass = d.IsRace && parade > 0 ? (!d.GridRow && d.ParadeCPos > 0) : (first != null && first.CPos > 0);
             if (startPos <= 0)
             {
                 foreach (object o in A(G(sm, "trace")))
@@ -242,7 +244,7 @@ namespace IRDash
             foreach (object o in tower) { Dictionary<string, object> t = O(o); RfCar c = t != null ? d.Car(I(G(t, "i"))) : null; if (c != null && c.Cls == focus) fieldSize++; }
 
             sb.Append(",\"result\":{\"finishPosition\":").Append(finish).Append(",\"classPosition\":").Append(classPos)
-              .Append(",\"startPosition\":").Append(startPos).Append(",\"fieldSize\":").Append(fieldSize).Append(",\"positionsGained\":").Append(startPos - (mixed && classPos > 0 ? classPos : finish))
+              .Append(",\"startPosition\":").Append(startPos).Append(",\"fieldSize\":").Append(fieldSize).Append(",\"positionsGained\":").Append(mixed ? (startIsClass && classPos > 0 && startPos > 0 ? startPos - classPos : 0) : startPos - finish)
               .Append(",\"iratingChange\":").Append(double.IsNaN(irChange) ? "null" : ((int)Math.Round(irChange)).ToString(Inv))
               .Append(",\"gapToWinner\":").Append(double.IsNaN(gapWinner) ? "null" : N(gapWinner, "0.000")).Append(",\"gapLaps\":").Append(gapLaps)
               .Append(",\"incidents\":").Append(Math.Max(fileInc, mt != null ? Math.Max(me.ResInc, I(G(mt, "inc"))) : me.ResInc)).Append(",\"cleanLaps\":").Append(clean).Append(",\"totalLaps\":").Append(totalLaps)

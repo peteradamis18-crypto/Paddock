@@ -404,6 +404,8 @@ namespace IRDash
         {
             byte[] b;
             try { b = File.ReadAllBytes(f); }
+            catch (FileNotFoundException) { Log.W("official: import " + name + " - the PDF is gone"); return NoPdf; }
+            catch (DirectoryNotFoundException) { Log.W("official: import " + name + " - the PDF folder is gone"); return NoPdf; }
             catch (IOException ex) { Log.W("official: import " + name + " - the PDF is in use (" + ex.Message + ")"); return PdfInUse; }   // W53: locked by the browser or antivirus
             catch (Exception ex) { Log.W("official: import " + name + ": " + ex.Message); return NoPdf; }
             string why = ImportBytes(b, "file " + name);
@@ -461,6 +463,11 @@ namespace IRDash
             if (list.Count < MinSeries) return "I could not read the schedule in that PDF (" + list.Count + " series found).";
             string name = "";
             foreach (OfSeries s in list) { Match m = Regex.Match(s.Name, @"20\d\d Season( \d)?"); if (m.Success) { name = m.Value; break; } }
+            // W54: an older season than the loaded one never replaces it (the pinned PDF link would put last season back)
+            string haveName; lock (gate) { LoadSeason(); haveName = seasonName; }
+            string haveSlug = OfficialCore.SeasonSlug(haveName), newSlug = OfficialCore.SeasonSlug(name);
+            if (haveSlug.Length > 0 && newSlug.Length > 0 && string.CompareOrdinal(newSlug, haveSlug) < 0)
+            { Log.W("official: import refused - " + name + " is older than the loaded " + haveName + " (" + source + ")"); return "That is last season's schedule."; }
             lock (gate) { KeepSeason(name); WriteFile("season.json", SeasonJson(list, name, source)); seasonStamp = DateTime.MinValue; dirty = true; }
             Log.W("official: imported " + list.Count + " series (" + name + ") from " + source);
             EnsureData();

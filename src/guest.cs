@@ -367,20 +367,20 @@ namespace IRDeck
             using (t) return t.Bool("IsOnTrack") && t.Num("Speed") > 1.0;
         }
 
-        // Returns false when the change had to wait (car moving); the caller keeps what still has to happen.
+        // Returns false when the change had to wait (official race, car on track, sim loading); the caller keeps what still has to happen.
         static bool SetCrewChiefName(string voice, Dictionary<string, string> st)
         {
             string f = CrewChiefConfig(); if (f == null) return true;
             string cur = GetCrewChiefName();
             if (!st.ContainsKey("own_cc_name") || st["own_cc_name"] == "") st["own_cc_name"] = cur.Length > 0 ? cur : "-";
-            if (cur == voice) return true;
-            if (CarMoving()) { Log("guest: CrewChief will switch to " + (voice.Length > 0 ? voice : "no name") + " once the car stops"); st["cc_pending"] = voice.Length > 0 ? voice : "-"; return false; }
-            // never restart an app while a session is on (rule 1): keep it pending, `guest voice` finishes it afterwards
-            if (SessionActive())
+            if (cur == voice) { st["cc_pending"] = ""; return true; }   // W54: it already has the name: nothing is pending
+            // W54: hold while the session is official, the car is on track or moving, or the sim is loading (rule 1); a Test Drive with the car in the garage or no session changes it now
+            string why = SessOfficial() ? "an official race is on" : (OnTrack() || CarMoving()) ? "the car is on track" : SimLoading() ? "the sim is loading" : null;
+            if (why != null)
             {
                 st["cc_pending"] = voice.Length > 0 ? voice : "-";
                 long nowT = DateTime.UtcNow.Ticks, lastT = 0; long.TryParse(Sv(st, "cc_wait_log", "0"), out lastT);
-                if (nowT - lastT > TimeSpan.TicksPerMinute || nowT < lastT) { Log("guest voice: a session is on - the CrewChief name waits"); st["cc_wait_log"] = nowT.ToString(); }
+                if (nowT - lastT > TimeSpan.TicksPerMinute || nowT < lastT) { Log("guest voice: the CrewChief name waits - " + why); st["cc_wait_log"] = nowT.ToString(); }
                 return false;
             }
             if (!LiveOnly("guest: CrewChief name")) return false;   // restarts CrewChief: only the live install, never a copy or a test
