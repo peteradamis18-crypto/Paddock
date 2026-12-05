@@ -378,7 +378,7 @@ try {
     @{ n = '430x932'; w = 430; h = 932; top = 59; bottom = 34; left = 0; right = 0; end = $false },      # Pro Max
     @{ n = '852x393'; w = 852; h = 393; top = 0; bottom = 21; left = 59; right = 59; end = $true }       # iPhone 15 landscape
   )
-  $screens = @('home-idle', 'home-off', 'home-lost', 'home-session', 'home-driving', 'drive-keys', 'drive-replay', 'drive-replay-driving', 'drive-overlays', 'sound', 'setup', 'setup-driving', 'laps-sessions', 'laps-detail', 'laps-videos', 'clip', 'clip-done', 'pair')
+  $screens = @('home-idle', 'home-off', 'home-lost', 'home-session', 'home-driving', 'drive-keys', 'drive-replay', 'drive-replay-driving', 'drive-overlays', 'sound', 'setup', 'setup-driving', 'laps-sessions', 'laps-detail', 'laps-debrief', 'laps-videos', 'clip', 'clip-done', 'pair')
   if ($Size.Count) { $sizes = @($sizes | Where-Object { $Size -contains $_.n }) }; if ($Screen.Count) { $screens = @($screens | Where-Object { $Screen -contains $_ }) }
   $errCount = @{}; $nStates = 0; $scrolled = 0; $minLast = 999; $bannedHits = @(); $jsErr = @(); $ctlBad = @(); $ctlN = 0; $ctlScreens = 0; $insetMode = @{}; $shotFiles = @{}; $allTexts = @()
   foreach ($sz in $sizes) {
@@ -539,6 +539,111 @@ try {
   $null = Make-Sheet '430x932' 'phone2-sheet-promax.png' 6 240
   Check "$($shotFiles.Count) pictures written (tests\shots\phone2-<screen>-<size>.png)" ($shotFiles.Count -eq $screens.Count * $sizes.Count)
 
+  Section '7e. W34-A: the lap strip, the pairing labels, the tab width, the search with the keyboard up, the bare levels, the HOME words'
+  Assert-RigFreeIf
+  $dot = [string][char]0xB7
+  Cdp-Open "$api/phone/index.html?asphone=1" 375 667 (10900 + (Get-Random -Maximum 90))
+  $null = Wait-Until "typeof PhoneApp !== 'undefined' && !!document.getElementById('main')" 15
+  $null = Cdp 'Emulation.setSafeAreaInsetsOverride' @{ insets = @{ top = 20; bottom = 0; left = 0; right = 0 } }
+  $null = Cdp-Eval $layoutJs
+  # (1) POSITION BY LAP: one strip, a bar per lap, P1 the tallest, START and FINISH at the ends, LED FROM under it; 20 and 40 laps
+  $null = Cdp-Eval @'
+window.__strip = async n => {
+  const A = PhoneApp, pos = [];
+  for (let i = 1; i <= n; i++) pos.push({ lap: i, position: i <= 4 ? 6 - i : i > n - 5 ? 2 : (i % 7 === 0 ? 2 : 1) });
+  A.db.data.positionByLap = pos; A.skelName = ''; A.render(); await new Promise(r => setTimeout(r, 200));
+  const b = document.querySelector('.bars.strip'), br = b.getBoundingClientRect(), bars = Array.from(b.children), hs = x => x.getBoundingClientRect().height;
+  const p1 = bars.filter(x => x.classList.contains('p1')), rest = bars.filter(x => !x.classList.contains('p1')), sc = document.getElementById('scroll');
+  return { bars: bars.length, inside: bars.every(x => { const r = x.getBoundingClientRect(); return r.width >= 1 && r.left >= br.left - 0.5 && r.right <= br.right + 0.5; }),
+    tallest: p1.length > 0 && rest.length > 0 && Math.min.apply(null, p1.map(hs)) > Math.max.apply(null, rest.map(hs)),
+    first: bars[0].getBoundingClientRect().left - br.left, minW: Math.min.apply(null, bars.map(x => x.getBoundingClientRect().width)), ends: document.querySelector('.ends').innerText.replace(/\s+/g, ' '),
+    led: (document.querySelector('.led') || {}).textContent || '', rows: Array.from(document.querySelectorAll('#main .row.static')).filter(x => /^LAP \d/i.test(x.textContent.trim())).length,
+    wide: sc.scrollWidth > sc.clientWidth || document.documentElement.scrollWidth > window.innerWidth, h: b.closest('.card').getBoundingClientRect().height, expLed: (pos.filter(x => x.position === 1)[0] || {}).lap };
+};
+true
+'@
+  $null = Cdp-Eval "window.__setScreen('laps-debrief').then(() => true)"
+  $s20 = Cdp-JsonAsync "window.__strip(20)"
+  Check "W34-A the strip for a 20-lap fixture: 20 bars, P1 the tallest, START $dot P5 and FINISH $dot P2 under the ends, LED FROM L$($s20.expLed), no row per lap, card $([math]::Round($s20.h)) px" ($s20.bars -eq 20 -and $s20.inside -and $s20.tallest -and $s20.ends -eq "START $dot P5 FINISH $dot P2" -and $s20.led -eq "LED FROM L$($s20.expLed)" -and $s20.rows -eq 0 -and -not $s20.wide -and $s20.h -lt 260) ($s20 | ConvertTo-Json -Compress)
+  Cdp-Shot (Join-Path $shots 'phone3-strip-20-laps-375.png')
+  $s40 = Cdp-JsonAsync "window.__strip(40)"
+  Check "W34-A the strip for 40 laps fits 375 px (40 bars all inside, narrowest $([math]::Round($s40.minW,1)) px, no sideways scroll)" ($s40.bars -eq 40 -and $s40.inside -and -not $s40.wide -and $s40.minW -ge 1) ($s40 | ConvertTo-Json -Compress)
+  Cdp-Shot (Join-Path $shots 'phone3-strip-40-laps-375.png')
+  # (2) the tab bar: every label fits its own column at 375 px (AI RACE is the long one)
+  $null = Cdp-Eval "window.__setScreen('home-idle').then(() => true)"
+  $tabs = Cdp-Json "Array.from(document.querySelectorAll('#tabs button')).map(b => { const s = b.querySelector('span'), br = b.getBoundingClientRect(), sr = s.getBoundingClientRect(); return { t: s.textContent.trim(), colW: br.width, textW: sr.width, fits: sr.left >= br.left - 0.5 && sr.right <= br.right + 0.5 && s.scrollWidth <= Math.ceil(sr.width) + 1 }; })"
+  Check "W34-A every tab label fits its column at 375 px ($(@($tabs | ForEach-Object { "$($_.t) $([math]::Round($_.textW))/$([math]::Round($_.colW))" }) -join ', '))" (@($tabs | Where-Object { -not $_.fits }).Count -eq 0 -and @($tabs).Count -eq 5) (($tabs | ConvertTo-Json -Compress))
+  # (3) HOME's words: POS, INCIDENTS as a count with x, PAIRED PHONES / FORGET as the guide says
+  $null = Cdp-Eval "window.__setScreen('home-session').then(() => true)"
+  $hw = Cdp-Json "({ stats: Array.from(document.querySelectorAll('.stats span')).map(e => e.textContent.trim()), inc: (Array.from(document.querySelectorAll('.stats div')).filter(d => /INCIDENTS/i.test(d.textContent)).map(d => d.querySelector('b').textContent)[0] || ''), rows: Array.from(document.querySelectorAll('#main .row b')).map(e => e.textContent.trim()), forget: Array.from(document.querySelectorAll('#main em.arm')).map(e => e.textContent.trim()) })"
+  Check "W34-A HOME stats read POS, LAP, INCIDENTS, BEST and the incidents are a count with x ($($hw.stats -join ', '); $($hw.inc))" (($hw.stats -join ',') -eq 'POS,LAP,INCIDENTS,BEST' -and $hw.inc -match '^\d+x$')
+  Check 'W34-A the phones list says PAIRED PHONES and FORGET, the words of docs\USER-GUIDE.md' (($hw.rows -contains 'PAIRED PHONES') -and $hw.forget.Count -ge 1 -and (@($hw.forget | Where-Object { $_ -ne 'FORGET' }).Count -eq 0) -and ([IO.File]::ReadAllText((Join-Path $root 'docs\USER-GUIDE.md'), [Text.Encoding]::UTF8) -match 'Paired phones\W+Forget'))
+  # (4) SOUND levels are bare numbers like the top screen
+  $null = Cdp-Eval "window.__setScreen('sound').then(() => true)"
+  $lv = Cdp-Json "Array.from(document.querySelectorAll('.snd .nm span')).map(e => e.textContent.trim())"
+  Check "W34-A the SOUND levels are bare numbers, no % ($($lv -join ', '))" ($lv.Count -ge 4 -and @($lv | Where-Object { $_ -match '%' }).Count -eq 0 -and @($lv | Where-Object { $_ -match '^\d+$' }).Count -ge 3)
+  # (5) the pairing screen: the hint on one line, each refusal a label (the server's code, else its sentence), a forgotten phone says so
+  $null = Cdp-Eval "window.__setScreen('pair').then(() => true)"
+  $null = Cdp-Eval @'
+window.__pairCase = async body => {
+  const A = PhoneApp, real = window.fetch;
+  window.fetch = async () => ({ ok: false, status: 403, json: async () => body });
+  try { A.paired = 'need'; A.pairErr = ''; A.skelName = ''; await A.pair('123456'); } finally { window.fetch = real; }
+  await new Promise(r => setTimeout(r, 150));
+  return (document.querySelector('.pair .err') || {}).textContent || '';
+};
+window.__forgotten = async () => { const A = PhoneApp; A.paired = true; A.pairErr = ''; A.needPair(); await new Promise(r => setTimeout(r, 150)); return (document.querySelector('.pair .err') || {}).textContent || ''; };
+window.__hint = () => { const p = document.querySelector('.pair p.hint'); if (!p) return { t: '' }; const cs = getComputedStyle(p); return { t: p.textContent.trim(), lines: Math.round(p.getBoundingClientRect().height / parseFloat(cs.lineHeight)), fits: p.scrollWidth <= p.clientWidth + 1, above: p.getBoundingClientRect().bottom <= document.getElementById('pairCode').getBoundingClientRect().top }; };
+true
+'@
+  $hint = Cdp-Json "window.__hint()"
+  Check "W34-A the pairing hint is one line above the field ('$($hint.t)')" ($hint.t -eq 'SCAN THE CODE ON THE TOP SCREEN' -and $hint.lines -eq 1 -and $hint.fits -and $hint.above) ($hint | ConvertTo-Json -Compress)
+  $pairCases = [ordered]@{
+    wrong = @{ body = '{"ok":false,"code":"wrong","why":"x"}'; want = 'WRONG CODE' }
+    expired = @{ body = '{"ok":false,"code":"expired","why":"x"}'; want = "CODE EXPIRED $dot SCAN AGAIN" }
+    locked = @{ body = '{"ok":false,"code":"locked","why":"x"}'; want = "LOCKED $dot TRY IN 60 S" }
+    revoked = @{ body = '{"ok":false,"code":"revoked","why":"x"}'; want = 'FORGOTTEN BY THE PC' }
+    sentence = @{ body = '{"ok":false,"why":"That code is not right or has expired. Scan the code on the top screen again."}'; want = 'WRONG CODE' }
+  }
+  $pairShots = @()
+  foreach ($k in $pairCases.Keys) {
+    $got = [string](Cdp-Eval "window.__pairCase($($pairCases[$k].body))")
+    Check "W34-A pairing refusal '$k' reads $($pairCases[$k].want)" ($got -eq $pairCases[$k].want) "got '$got'"
+    $f = Join-Path $shots "phone3-pair-$k-375.png"; Cdp-Shot $f; $pairShots += $f
+  }
+  $null = Cdp-Eval "window.__setScreen('home-idle').then(() => true)"
+  $gone = [string](Cdp-Eval "window.__forgotten()")
+  Check 'W34-A a paired phone the PC forgot (a 401 after pairing) reads FORGOTTEN BY THE PC' ($gone -eq 'FORGOTTEN BY THE PC') "got '$gone'"
+  $f = Join-Path $shots 'phone3-pair-forgotten-375.png'; Cdp-Shot $f; $pairShots += $f
+  # one contact sheet of the six pairing pictures
+  $bmp = New-Object Drawing.Bitmap (6 * 248 + 8), (667 + 30 + 16); $g = [Drawing.Graphics]::FromImage($bmp); $g.Clear([Drawing.Color]::FromArgb(8, 8, 10)); $g.InterpolationMode = 'HighQualityBicubic'
+  $font = New-Object Drawing.Font 'Segoe UI', 10; $br2 = New-Object Drawing.SolidBrush ([Drawing.Color]::FromArgb(212, 175, 55)); $i = 0
+  foreach ($f in $pairShots) { $img = [Drawing.Image]::FromFile($f); $x = 8 + $i * 248; $g.DrawString(([IO.Path]::GetFileNameWithoutExtension($f) -replace '^phone3-pair-|-375$', ''), $font, $br2, $x, 6); $g.DrawImage($img, $x, 30, 240, [int](240 * $img.Height / $img.Width)); $img.Dispose(); $i++ }
+  $g.Dispose(); $bmp.Save((Join-Path $shots 'phone3-sheet-pairing-labels.png'), [Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
+  Check 'W34-A contact sheet phone3-sheet-pairing-labels.png written' (Test-Path (Join-Path $shots 'phone3-sheet-pairing-labels.png'))
+  Check 'W34-A no JS errors at 375 px' ($script:cdp.errors.Count -eq 0) ($script:cdp.errors -join ' | ')
+  Cdp-Close
+  # (6) landscape with the keyboard: the tab bar steps aside while the search field has focus, so the field and the list keep the room
+  foreach ($kb in @(@{ w = 852; h = 393; tag = 'landscape' }, @{ w = 852; h = 193; tag = 'keyboard-up' })) {
+    Cdp-Open "$api/phone/index.html?asphone=1" $kb.w $kb.h (10900 + (Get-Random -Maximum 90))
+    $null = Wait-Until "typeof PhoneApp !== 'undefined' && !!document.getElementById('main')" 15
+    $null = Cdp 'Emulation.setSafeAreaInsetsOverride' @{ insets = @{ top = 0; bottom = 21; left = 59; right = 59 } }
+    $null = Cdp 'Emulation.setFocusEmulationEnabled' @{ enabled = $true }   # headless: the page counts as focused, so focusin fires
+    $null = Cdp-Eval $layoutJs
+    $null = Cdp-Eval "window.__setScreen('setup').then(() => true)"
+    $before = Cdp-Json "({ tabs: getComputedStyle(document.getElementById('tabs')).display, scrollH: document.getElementById('scroll').clientHeight })"
+    $null = Cdp-Eval "document.getElementById('findText').focus(); true"
+    Start-Sleep -Milliseconds 300
+    $during = Cdp-Json "(() => { const f = document.getElementById('findText').getBoundingClientRect(); return { tabs: getComputedStyle(document.getElementById('tabs')).display, scrollH: document.getElementById('scroll').clientHeight, focused: document.activeElement.id, fieldIn: f.top >= 0 && f.bottom <= window.innerHeight, typing: document.body.classList.contains('typing') }; })()"
+    Cdp-Shot (Join-Path $shots "phone3-search-$($kb.tag)-$($kb.w)x$($kb.h).png")
+    $null = Cdp-Eval "document.getElementById('findText').blur(); true"
+    Start-Sleep -Milliseconds 300
+    $after = Cdp-Json "({ tabs: getComputedStyle(document.getElementById('tabs')).display, typing: document.body.classList.contains('typing') })"
+    Check "W34-A $($kb.w)x$($kb.h): focus in the search field hides the tab bar (list $($before.scrollH) -> $($during.scrollH) px), the field stays in view, blur brings the tabs back" ($before.tabs -ne 'none' -and $during.focused -eq 'findText' -and $during.tabs -eq 'none' -and $during.typing -and $during.scrollH -gt $before.scrollH -and $during.fieldIn -and $after.tabs -ne 'none' -and -not $after.typing) (($before, $during, $after | ConvertTo-Json -Compress))
+    Check "W34-A no JS errors at $($kb.w)x$($kb.h)" ($script:cdp.errors.Count -eq 0) ($script:cdp.errors -join ' | ')
+    Cdp-Close
+  }
+
   Section '8. SETUP search: the fragment filters the drives /mydrive offers on the phone itself (1,000 fixture drives)'
   Assert-RigFreeIf
   Cdp-Open "$api/phone/index.html?asphone=1" 393 852 (10900 + (Get-Random -Maximum 90))
@@ -559,7 +664,7 @@ try {
       choice: { has: !!ch, car: ch ? ch.car : '', carShort: ch ? ch.carShort : '', track: ch ? ch.track : '', trackShort: ch ? ch.trackShort : '', layout: ch ? ch.track : '', damage: 'off', fav: false },
       all: window.__searchState.list, recent: window.__searchState.list.slice(0, 7), favs: [], gain: null, results: null, current: null, draft: null }; };
   const st = { t: Date.now(), connected: false, onTrack: false, driving: false, replay: false, track: '', car: '', session: '', pos: 0, lap: 0, inc: 0, speed: 0, fuel: 0, best: 0, last: 0, pits: false, towWait: false, nav: { to: '', seq: 0, driving: false }, phone: { allowed: true, lan: true, paired: 1 }, health: { apps: [{ id: 'deck', name: 'Stream Deck', state: 'ok' }, { id: 'ui', name: 'iRacing UI', state: 'ok' }, { id: 'sim', name: 'Sim', state: 'off' }] } };
-  PhoneApp.dbCheckedOffline = true; PhoneApp.db = null;   // D-05: an offline poll opens the session debrief by itself; this section tests SETUP
+  PhoneApp.db = null;   // W34-A: only connected true to false opens the debrief; this section tests SETUP
   PhoneApp.mock = url => { const p = url.split('?')[0];
     if (p === '/phone/state') return st;
     if (p === '/mydrive') return window.__md();
@@ -682,7 +787,7 @@ try {
     incidents: [{ lap: 8, corner: 'T10a', type: '2x' }],
     bar: { recId: '20261012-120000-roadatlanta', saved: false, shareId: 'x.ibt:8', deepDive: { id: 'x.ibt', lap: 8, corner: 'T10a', cornerN: 10 } } };
   const sessions = { sessions: [{ file: 'x.ibt', track: 'Road Atlanta', car: 'Chevrolet Corvette Z06 GT3.R', type: 'Race', laps: 10, best: 83.328, ts: 1674300000000 }] };
-  // The phone opens after the session ended, so it has no connected-to-disconnected edge to observe.
+  // W34-A: a cold open stays on HOME; the debrief opens on the connected -> not connected edge (the test makes it below).
   window.__dbConnected = false;
   window.__dbSessionReads = 0;
   PhoneApp.mock = url => {
@@ -695,21 +800,28 @@ try {
     return null;
   };
   PhoneApp.sessions = null; PhoneApp.sessionsAt = 0;   // F2: a pretend irdash (-Api) answers /sessions from its fixture at start-up; the mirror must find the session itself
-  PhoneApp.paired = true; PhoneApp.dry = true; PhoneApp.sent = []; PhoneApp.db = null; PhoneApp.wasConnected = false; PhoneApp.dbCheckedOffline = false; PhoneApp.st = null; PhoneApp.page = 'home'; PhoneApp.skelName = '';
+  PhoneApp.paired = true; PhoneApp.dry = true; PhoneApp.sent = []; PhoneApp.db = null; PhoneApp.wasConnected = false; PhoneApp.st = null; PhoneApp.page = 'home'; PhoneApp.skelName = '';
   return true;
 })()
 '@
-  $sw9 = [Diagnostics.Stopwatch]::StartNew()
+  # W34-A item 1: a cold open (no session at the first poll, nor at the next ones) stays on HOME and reads no session
   $null = Cdp-Eval "(async () => { window.__pollGate = true; await PhoneApp.poll(); return 1; })()"
-  $shown = Wait-Until "PhoneApp.db && PhoneApp.db.data && PhoneApp.db.data.ok === true" 60
+  Start-Sleep -Seconds 5
+  Check 'W34-A a cold open with no session stays on HOME: no debrief, no session read' ((Cdp-Eval 'PhoneApp.page') -eq 'home' -and (Cdp-Eval 'PhoneApp.db === null') -eq $true -and (Cdp-Eval 'window.__dbSessionReads') -eq 0) "page=$(Cdp-Eval 'PhoneApp.page') reads=$(Cdp-Eval 'window.__dbSessionReads')"
+  $null = Cdp-Eval "window.__dbConnected = true; true"
+  $on9 = Wait-Until "PhoneApp.wasConnected === true" 10
+  Check 'W34-A with a session on, still no debrief' ($on9 -and (Cdp-Eval 'PhoneApp.db === null') -eq $true -and (Cdp-Eval 'PhoneApp.page') -eq 'home')
+  $sw9 = [Diagnostics.Stopwatch]::StartNew()
+  $null = Cdp-Eval "window.__dbConnected = false; true"
+  $shown =Wait-Until "PhoneApp.db && PhoneApp.db.data && PhoneApp.db.data.ok === true" 60
   $secs9 = $sw9.Elapsed.TotalSeconds
   if (-not $shown) { Write-Output ("  DIAG  PhoneApp.db = " + [string](Cdp-Eval "JSON.stringify(PhoneApp.db)") + " | PhoneApp.page = " + [string](Cdp-Eval "PhoneApp.page") + " | sessionReads = " + [string](Cdp-Eval "window.__dbSessionReads") + " | wasConnected = " + [string](Cdp-Eval "PhoneApp.wasConnected")) }
-  Check "opening the phone after the session ended discovers and retries the newest session within 60 s ($([math]::Round($secs9,1)) s; $((Cdp-Eval 'window.__dbSessionReads')) session reads)" ($shown -and $secs9 -le 60 -and (Cdp-Eval 'window.__dbSessionReads') -ge 2 -and -not (Cdp-Eval 'PhoneApp.wasConnected'))
+  Check "W34-A a session that just ended (connected to not) opens the debrief, and it retries the newest session within 60 s ($([math]::Round($secs9,1)) s; $((Cdp-Eval 'window.__dbSessionReads')) session reads)" ($shown -and $secs9 -le 60 -and (Cdp-Eval 'window.__dbSessionReads') -ge 2 -and -not (Cdp-Eval 'PhoneApp.wasConnected'))
   Check 'it opens in the LAPS tab' ((Cdp-Eval 'PhoneApp.page') -eq 'laps')
   $null = Cdp-Eval "PhoneApp.render(); true"
   Start-Sleep -Milliseconds 300
   $txt = [string](Cdp-Eval "document.getElementById('main').innerText")
-  Check 'the same result, pace, position-by-lap, corner and incident numbers as the top screen are on the phone' ($txt -match 'P3' -and $txt -match '1:23\.328' -and $txt -match 'Position by lap' -and $txt -match 'Lap 1\s+P7' -and $txt -match 'Lap 2\s+P6' -and $txt -match 'Lap 5\s+P3' -and $txt -match 'T10a' -and $txt -match 'Lap 8' -and $txt -match '2x')
+  Check 'the same result, pace, position-by-lap, corner and incident numbers as the top screen are on the phone' ($txt -match 'P3' -and $txt -match '1:23\.328' -and $txt -match 'Position by lap' -and $txt -match 'START . P7' -and $txt -match 'FINISH . P3' -and $txt -match 'T10a' -and $txt -match 'Lap 8' -and $txt -match '2x')
   # W8-P (findings-pass-6 item 4): the race card reads as one thing
   $lbls = Cdp-Json "Array.from(document.querySelectorAll('#main .card > .lbl')).map(e => e.textContent.trim().toUpperCase())"
   $big = [string](Cdp-Eval "document.querySelector('#main .big2').textContent.trim()")

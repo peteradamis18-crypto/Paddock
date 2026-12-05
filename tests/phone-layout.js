@@ -57,11 +57,11 @@
   async function ready(ms) { await sleep(ms || 450); const A = PhoneApp; for (let i = 0; i < 30 && A.polling; i++) await sleep(50); }
   window.__setScreen = async function (name) {
     const A = PhoneApp;
+    if (!A.__sd) { A.__sd = A.startDebrief; A.startDebrief = function () { if (window.__allowDebrief) return A.__sd.apply(A, arguments); }; }   // W34-A: a fixture screen stays where it was put
     A.dry = true; A.sent = []; A.mock = mockFn; shareMode = 'none'; mockLog.length = 0;
     A.detail = null; A.clip = null; A.from = ''; A.phonesOpen = false; A.q = ''; A.touchAt = 0; A.busyUntil = 0; A.again = {}; A.sessions = null; A.sessionsAt = 0; A.clips = null; A.db = null; A.wasConnected = false;
-    A.dbCheckedOffline = true;   // D-05: the first offline poll opens the session debrief by itself; a fixture screen must stay where it was put
     document.getElementById('toast').hidden = true;
-    if (name === 'pair') { mode = 'pair'; A.paired = 'need'; A.pairErr = 'Wrong code'; A.skelName = ''; A.render(); await ready(200); return name; }
+    if (name === 'pair') { mode = 'pair'; A.paired = 'need'; A.pairErr = 'WRONG CODE'; A.skelName = ''; A.render(); await ready(200); return name; }
     A.paired = true;
     const home = { 'home-idle': 'idle', 'home-session': 'session', 'home-driving': 'driving', 'home-off': 'off', 'home-lost': 'lost' };
     mode = home[name] || (name === 'drive-keys-driving' ? 'driving' : name === 'setup-driving' ? 'driving' : 'idle');
@@ -80,6 +80,14 @@
     else if (name === 'laps-sessions') { A.lapSeg = 'sessions'; A.show('laps'); await ready(900); }
     else if (name === 'laps-detail') { A.lapSeg = 'sessions'; A.show('laps'); await ready(700); await A.openDetail('s2.ibt'); await ready(900); }
     else if (name === 'laps-videos') { A.lapSeg = 'videos'; A.show('laps'); await ready(900); }
+    else if (name === 'laps-debrief') {
+      // W34-A: the debrief of a 34-lap race (the position strip, LED FROM); set directly, no fetch
+      const pos = []; for (let i = 1; i <= 34; i++) pos.push({ lap: i, position: i < 6 ? 9 - i : i < 14 ? 2 + (i % 3 === 0 ? 1 : 0) : i < 24 ? 1 : 3 });
+      A.lapSeg = 'sessions'; A.show('laps'); await ready(300);
+      A.db = { loading: false, file: 's1.ibt', data: { ok: true, race: true, id: 's1', meta: { track: 'Road Atlanta', type: 'Race', startMs: NOW - 3600000 },
+        result: { finishPosition: 3, startPosition: 8, classPosition: 3, fieldSize: 20, incidents: 2, iratingChange: 12, gapToWinner: 4.2, cleanLaps: 30, totalLaps: 34 }, positionByLap: pos, bar: { recId: 'r1', shareId: 's1.ibt:1' } } };
+      A.skelName = ''; A.render(); await ready(300);
+    }
     else if (name === 'clip' || name === 'clip-done' || name === 'clip-making') {
       A.lapSeg = 'videos'; A.show('laps'); await ready(900); shareMode = name === 'clip-done' ? 'done' : name === 'clip-making' ? 'making' : 'none';
       A.openClip('clip1'); await ready(900);
@@ -255,7 +263,7 @@
     const before = $('.snd .nm span').textContent; const alt = JSON.parse(JSON.stringify(A.snd)); alt.items[0].vol = 30; A.snd = alt;
     A.touchAt = Date.now(); A.render(); await sleep(60); const heldBack = $('.snd .nm span').textContent === before;
     document.dispatchEvent(new Event('touchend')); await sleep(60);
-    r.fingerHolds = heldBack && $('.snd .nm span').textContent === '30 %';
+    r.fingerHolds = heldBack && $('.snd .nm span').textContent === '30';
     // the scroll position survives a redraw
     await window.__setScreen('setup'); await sleep(300); sc.scrollTop = 200; await sleep(80); const y1 = sc.scrollTop;
     A.md.recent = A.md.recent.slice(1); await A.poll(); await sleep(100); r.scrollKept = Math.abs(sc.scrollTop - y1) <= 2 && y1 > 0;
