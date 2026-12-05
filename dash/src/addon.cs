@@ -86,17 +86,41 @@ namespace IRDash
         }
         // W18-B: an install that said "failed" after its wait is done after all when the add-on connects within LateMinutes of the
         // install's start (the poll must be newer than the start, so an old connection cannot count)
-        public static double LateMinutes = 3;
+        public static double LateMinutes = 10;
+        // W48-A: irdash drives it too (a timer after a failed install), so the flip no longer waits for someone to poll /api/addon
+        public static Func<DateTime> NowFn;              // test only: pretend time
+        public static int LateTickMs = 5000;
+        static System.Threading.Timer lateTimer;
+        static DateTime Now() { return NowFn != null ? NowFn() : DateTime.Now; }
+        static bool LateWanted()
+        {
+            lock (gate) { return lastState == "failed" && lateOk && lastStart != DateTime.MinValue && (Now() - lastStart).TotalMinutes <= LateMinutes; }
+        }
+        static void StartLateTimer()
+        {
+            lock (gate)
+            {
+                if (lateTimer != null) { lateTimer.Dispose(); lateTimer = null; }
+                lateTimer = new System.Threading.Timer(delegate { LateTick(); }, null, LateTickMs, LateTickMs);
+            }
+        }
+        public static bool LateTimerRunning { get { lock (gate) { return lateTimer != null; } } }
+        public static void LateTick()
+        {
+            try { LateConnect(); } catch { }
+            if (!LateWanted())
+                lock (gate) { if (lateTimer != null) { lateTimer.Dispose(); lateTimer = null; } }
+        }
         static void LateConnect()
         {
             DateTime t0;
-            lock (gate) { if (lastState != "failed" || !lateOk || lastStart == DateTime.MinValue || (DateTime.Now - lastStart).TotalMinutes > LateMinutes) return; t0 = lastStart; }
+            lock (gate) { if (lastState != "failed" || !lateOk || lastStart == DateTime.MinValue || (Now() - lastStart).TotalMinutes > LateMinutes) return; t0 = lastStart; }
             bool up; try { up = AddOnSince(t0); } catch { up = false; }
             if (!up) return;
             lock (gate)
             {
                 if (lastState != "failed" || lastStart != t0) return;
-                lastState = "done"; lastEnd = DateTime.Now; lastSecs = (lastEnd - lastStart).TotalSeconds;
+                lastState = "done"; lastEnd = Now(); lastSecs = (lastEnd - lastStart).TotalSeconds;
                 lastSay = "Add-on " + lastVersion + " installed";
                 Log.W("addon: the add-on connected " + Math.Round(lastSecs).ToString("0", CultureInfo.InvariantCulture) + " s after the install began: update done");
             }
@@ -192,7 +216,7 @@ namespace IRDash
                 }
                 Log.W("addon: Stream Deck started but the add-on has not stayed connected after " + secs + " s" + (exits > 0 ? " (the app went away " + exits + (exits == 1 ? " time" : " times") + ")" : ""));
                 code = 409; string s3 = "Add-on " + sv + " copied, but it has not connected yet - look at the deck";
-                Mark("failed", sv, s3, exits, t0); lock (gate) lateOk = true; return Say(s3);
+                Mark("failed", sv, s3, exits, t0); lock (gate) lateOk = true; StartLateTimer(); return Say(s3);
             }
             catch (Exception ex)
             {
