@@ -88,7 +88,7 @@ Section '4. the map (PLAN 4.6)'
 $minus = [string][char]0x2212
 $plan = [ordered]@{
   '0,0' = 'HOME'; '1,0' = 'DRIVE'; '2,0' = 'AI RACE'; '3,0' = 'OFFICIAL'; '4,0' = 'FRIENDS'; '5,0' = 'KIDS'; '6,0' = 'AC'; '7,0' = 'TALK'
-  '0,1' = 'GET OUT'; '1,1' = 'RESET CAR'; '2,1' = 'RESTART'; '3,1' = 'RACE'; '4,1' = 'PAUSE'; '5,1' = 'SAVE SPOT'; '6,1' = 'BACK TO SPOT'; '7,1' = 'QUIT'
+  '0,1' = 'GET OUT'; '1,1' = 'RESET CAR'; '2,1' = 'RESTART'; '3,1' = 'TO RACE'; '4,1' = 'PAUSE'; '5,1' = 'SAVE SPOT'; '6,1' = 'BACK TO SPOT'; '7,1' = 'QUIT'
   '0,2' = 'FUEL TO FINISH'; '1,2' = 'TIRES'; '2,2' = 'FAST REPAIR'; '3,2' = 'SKIP'; '4,2' = 'BEST LAP CAR'; '5,2' = 'REPLAY'; '6,2' = 'CLEAR PIT'; '7,2' = 'THANKS'
   '0,3' = "VOL $minus"; '1,3' = 'VOL +'; '2,3' = 'SPOTTER'; '3,3' = 'SOUND'; '4,3' = 'OVERLAYS'; '5,3' = 'RACES'; '6,3' = 'REVIEW'; '7,3' = 'RIG' }
 $main = @($keys | Where-Object page -eq 'MAIN'); $bad = @()
@@ -104,7 +104,7 @@ $red = @($keys | Where-Object { $_.role -eq 'red' } | ForEach-Object { ($_.label
 $okRed = @((Invoke-Expression ("@(" + ([regex]::Match([IO.File]::ReadAllText((Join-Path $root 'deck\keyart.js')), "var RED_KEYS = \[([^\]]*)\]").Groups[1].Value) + ")")))
 Check "only SHUT DOWN, GET OUT and QUIT TO MENU are red on the pages ($($red -join ', ')); keyart.js lists the four (with YES)" ($red.Count -gt 0 -and @($red | Where-Object { $okRed -notcontains $_ }).Count -eq 0 -and ($okRed -join ',') -eq 'SHUT DOWN,GET OUT,QUIT TO MENU,YES') ($red -join ', ')
 Check 'EXIT on QUIT is grey like the add-on''s EXIT (KEYART.EXIT role grey), the QUIT door grey, LOCK grey (D6)' (@($keys | Where-Object { $_.name -eq 'EXIT' -and $_.role -ne 'grey' }).Count -eq 0 -and @($keys | Where-Object { $_.name -eq 'EXIT' }).Count -eq 1 -and (K 'QUIT').role -eq 'grey' -and @($keys | Where-Object { $_.name -eq 'LOCK' -and $_.role -eq 'grey' }).Count -eq 1 -and [IO.File]::ReadAllText((Join-Path $root 'deck\keyart.js')) -match "var EXIT = \{ label: \['EXIT'\], glyph: 'exit', role: 'grey'")
-Check 'RACE (D3: was TO THE RACE) is there (to-the-race) and SKIP is back (skip-session = skip, D1: SKIP goes to the next session, RACE jumps to the race); RACE NOW and the NEXT SESSION name are gone' ((K 'RACE').a.args -eq 'to-the-race' -and (K 'SKIP').a.exe -eq 'skip-session' -and (K 'SKIP').a.args -eq 'skip' -and @($keys | Where-Object { $_.a.args -match '^racenow$' -or $_.name -match 'NEXT SESSION|RACE NOW' }).Count -eq 0 -and @($keys | Where-Object { $_.a.args -eq 'skip' }).Count -eq 1)
+Check 'TO RACE (D3: was TO THE RACE) is there (to-the-race) and SKIP is back (skip-session = skip, D1: SKIP goes to the next session, RACE jumps to the race); RACE NOW and the NEXT SESSION name are gone' ((K 'TO RACE').a.args -eq 'to-the-race' -and (K 'SKIP').a.exe -eq 'skip-session' -and (K 'SKIP').a.args -eq 'skip' -and @($keys | Where-Object { $_.a.args -match '^racenow$' -or $_.name -match 'NEXT SESSION|RACE NOW' }).Count -eq 0 -and @($keys | Where-Object { $_.a.args -eq 'skip' }).Count -eq 1)
 Check 'SPOTTER is one key: a tap mutes / unmutes (D3: the live key, sndmute spotter); SPOTTER - / + are gone (the level is on SOUND)' ((K 'SPOTTER').a.plugin -eq 'live' -and (K 'SPOTTER').a.what -eq 'spotter' -and @($keys | Where-Object { $_.a.args -match '^appvol (spotter|mute)' }).Count -eq 0)
 $gone = @($keys | Where-Object { $_.a.args -match '^key --sim f\d+' -or $_.name -match '^(SORRY|GOOD RACE|SEAT|MUTE|SHOWCASE|VAULT|ANALYSIS|WIPE|AI LEVEL|CAR TRACK|GHOST|LAST DRIVE|KIDS MODE|MY DRIVE)' -or $_.a.args -match '^(media mute|showcase|dash vault|pittoggle ws)' -or $_.a.screen -match 'analysis|ailevel' })
 Check 'nothing from the gone list: the sim F-keys, SORRY / GOOD RACE, SEAT, MUTE, SHOWCASE, VAULT, ANALYSIS, WIPE, AI LEVEL, CAR TRACK' ($gone.Count -eq 0) (($gone | ForEach-Object { "$($_.page) $($_.name)" }) -join '; ')
@@ -156,7 +156,7 @@ if ($dir -and (Test-Path $dir)) { Remove-Item -Recurse -Force $dir -ErrorAction 
 
 # D1 (2026-12-02): Peter "skip session was removed from my Stream Deck"; the audit's corner trap (top-20 #2) and names (#15)
 Section '6. D1: SKIP on MAIN, one safe way-back key at exitAt, LOCK asks first, one word per thing'
-$sk = K 'SKIP'; $ttrK = K 'RACE'; $rsK = K 'RESTART'
+$sk = K 'SKIP'; $ttrK = K 'TO RACE'; $rsK = K 'RESTART'
 Check "SKIP is on MAIN ($($sk.c),$($sk.r)) and runs skip-session = skip (NEXT SESSION; RACE is a different job)" ($sk -and $sk.a.exe -eq 'skip-session' -and $sk.a.args -eq 'skip' -and $sk.glyph -eq 'skip' -and $glyphs -contains 'skip')
 Check "SKIP sits next to RACE / RESTART (touching cells)" ($sk -and (([Math]::Abs($sk.c - $ttrK.c) -le 1 -and [Math]::Abs($sk.r - $ttrK.r) -le 1) -or ([Math]::Abs($sk.c - $rsK.c) -le 1 -and [Math]::Abs($sk.r - $rsK.r) -le 1)))
 Check 'skip-session is no longer phone-only, and keys.map has it once' (@($L.phoneOnly | Where-Object { $_.exe -eq 'skip-session' }).Count -eq 0 -and @($map | Where-Object { $_ -eq 'skip-session=skip' }).Count -eq 1)
@@ -176,7 +176,7 @@ Check "LOCK ($(@($lk).Count) key, $($lk.page) $($lk.c),$($lk.r)) asks first: the
 $dg = ReadText 'src\deckguard.cs'; $dashS = ReadText 'dash\src\irdash.cs'
 Check 'the add-on asks LOCK? (D3: the key''s words, YES and CANCEL); irdash arms and takes lock like sleep and starts "power lock --confirmed"' ($plug -match "lock: \{ key: \['LOCK'\], ask: 'LOCK\?', glyph: 'lock'" -and $dg -match 'IsPowerCommand\(string c\) \{ return c == "shutdown" \|\| c == "sleep" \|\| c == "lock"; \}' -and $dashS -match 'StartIrdeck\(IRDeck\.DeckGuard\.PowerArgs\(dc\)\)' -and $dg -match 'PowerArgs')   # J1: irdash builds the power command through DeckGuard.PowerArgs (with --key)
 $say = ReadText 'src\keymsg.cs'
-Check 'one word per thing: the keys say RESTART, SKIP, RACE (D3), EXIT; the top screen says GETTING IN once the session started over (S2: no "Session restarted"), no "Race restarted", no sentence about QUIT TO MENU' ($rsK.name -eq 'RESTART' -and $sk.name -eq 'SKIP' -and $ttrK.name -eq 'RACE' -and $plug -match "text: 'EXIT'" -and $say -match 'RestartGetInSay = "GETTING IN"' -and $say -notmatch '"Session restarted"' -and $say -notmatch 'Race restarted' -and $say -notmatch 'QUIT TO MENU is on LEAVE')
+Check 'one word per thing: the keys say RESTART, SKIP, TO RACE (W30-B), EXIT; the top screen says GETTING IN once the session started over (S2: no "Session restarted"), no "Race restarted", no sentence about QUIT TO MENU' ($rsK.name -eq 'RESTART' -and $sk.name -eq 'SKIP' -and $ttrK.name -eq 'TO RACE' -and $plug -match "text: 'EXIT'" -and $say -match 'RestartGetInSay = "GETTING IN"' -and $say -notmatch '"Session restarted"' -and $say -notmatch 'Race restarted' -and $say -notmatch 'QUIT TO MENU is on LEAVE')
 
 # D3 (2026-12-03, PLAN 7 decision 10): the renames and the QUIT page's two PC keys
 Section '7. D3: RACE, QUIT, SHUT DOWN / SLEEP with a gap, SLEEP amber'
@@ -185,7 +185,7 @@ Check "the QUIT page's PC keys say SHUT DOWN ($($sd.c),$($sd.r)) and SLEEP ($($s
 $between = @($keys | Where-Object { $_.page -eq 'QUIT' -and $_.r -eq $sd.r -and $_.c -gt [Math]::Min($sd.c, $sl.c) -and $_.c -lt [Math]::Max($sd.c, $sl.c) })
 Check 'one empty cell between SHUT DOWN and SLEEP, on the same row (a slip of the thumb hits nothing)' ($sd.r -eq $sl.r -and [Math]::Abs($sd.c - $sl.c) -eq 2 -and $between.Count -eq 0)
 Check 'SHUT DOWN is red, SLEEP amber (a softer end), each its own glyph (power / moon)' ($sd.role -eq 'red' -and $sl.role -eq 'amber' -and $sd.glyph -eq 'power' -and $sl.glyph -eq 'moon')
-Check 'MAIN 3,1 says RACE, MAIN 7,1 says QUIT (the door to the QUIT page); GET OUT, BEST LAP CAR and EXIT keep their words' ((K 'RACE').c -eq 3 -and (K 'RACE').r -eq 1 -and (K 'QUIT').c -eq 7 -and (K 'QUIT').a.page -eq 'previous' -and (K 'GET OUT') -and (K 'BEST LAP CAR') -and @($keys | Where-Object { $_.name -eq 'EXIT' }).Count -eq 1)
+Check 'MAIN 3,1 says TO RACE, MAIN 7,1 says QUIT (the door to the QUIT page); GET OUT, BEST LAP CAR and EXIT keep their words' ((K 'TO RACE').c -eq 3 -and (K 'TO RACE').r -eq 1 -and (K 'QUIT').c -eq 7 -and (K 'QUIT').a.page -eq 'previous' -and (K 'GET OUT') -and (K 'BEST LAP CAR') -and @($keys | Where-Object { $_.name -eq 'EXIT' }).Count -eq 1)
 Check 'no key title says TO THE RACE, LEAVE, SHUT DOWN PC or SLEEP PC any more' (@($keys | Where-Object { $_.name -match '^(TO THE RACE|LEAVE|SHUT DOWN PC|SLEEP PC)$' }).Count -eq 0)
 $bdk = ReadText 'build-deck.ps1'
 Check 'build-deck.ps1 makes one page id per page of layout.json (no page name written into the script)' ($bdk -match '\$ids = @\{\}; foreach \(\$p in \$L\.pageOrder\) \{ \$ids\[\$p\] = G \}' -and $bdk -notmatch 'LEAVE = G')

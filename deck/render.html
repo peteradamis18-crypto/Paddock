@@ -31,6 +31,12 @@
       }
       out.sheets[page] = sh.toDataURL('image/png');
     }
+    // W30-B: the faces that carry a note (opener levels, the count face), drawn at 144 and shown at 96: what each note measured
+    out.faces = {};
+    const face = (nm, spec) => { const c = document.createElement('canvas'); c.width = c.height = 144; out.faces[nm] = KEYART.drawKey(c.getContext('2d'), 0, 0, 144, spec); };
+    face('note', { label: ['VOL'], glyph: 'flag', role: 'white', note: 'ON 100' });
+    face('muted', { label: ['SPOTTER'], glyph: 'flag', role: 'white', note: 'MUTED', noteColor: 'redSoft' });
+    face('count', { label: ['OFFICIAL'], role: 'green', count: { main: '14', unit: 'MIN' } });
     out.exit96 = KEYART.keyPng(KEYART.EXIT, 96);   // tests\deck-render-test.ps1: byte-equal to the add-on's EXIT key
   } catch (e) { out.error = String(e && e.stack || e); }
   document.getElementById('out').textContent = JSON.stringify(out);

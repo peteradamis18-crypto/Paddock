@@ -26,7 +26,7 @@ door; leaving the session is always the three words QUIT TO MENU.
 | **GET OUT** | Out of the car (Esc held); the car must be stopped | |
 | **RESET CAR** | The car back to the pits (iRacing's tow / reset) | TOW |
 | **RESTART** | Starts the session again (practice or AI race) | RESTART RACE |
-| **RACE** | Jumps an AI race weekend to the race session | RACE NOW, TO THE RACE |
+| **TO RACE** | Jumps an AI race weekend to the race session | RACE NOW, TO THE RACE, RACE (until W30-B) |
 | **PAUSE** | Pauses or carries on (AI race, Test Drive) | |
 | **SAVE SPOT** | Remembers where the car is (Test Drive) | |
 | **BACK TO SPOT** | Puts the car back at the saved spot (Test Drive) | |

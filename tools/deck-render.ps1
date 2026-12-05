@@ -43,7 +43,7 @@ try {
   }
   foreach ($s in $r.sheets.PSObject.Properties) { Save $s.Value (Join-Path $Out ('preview-' + $s.Name + '.png')) }
   Save $r.exit96 (Join-Path $keysDir 'exit-96.png')
-  [IO.File]::WriteAllText((Join-Path $keysDir 'measure.json'), ((@{ measure = $r.measure; glyphs = $r.glyphs }) | ConvertTo-Json -Depth 8), $u8)
+  [IO.File]::WriteAllText((Join-Path $keysDir 'measure.json'), ((@{ measure = $r.measure; glyphs = $r.glyphs; faces = $r.faces }) | ConvertTo-Json -Depth 8), $u8)
   "rendered $n keys to $keysDir and the preview sheets deck\preview-*.png"
 }
 finally {
