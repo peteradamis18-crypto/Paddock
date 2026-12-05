@@ -333,7 +333,7 @@ const R = {
     R.offs.push(d.onList('perf', () => R.loadPerf()));
     R.offs.push(d.onList('races', () => R.loadLib()));
     if (!R.stale) { R.loadPerf(); R.loadLib(); }
-    R.onSize = () => R.fitSay(); window.addEventListener('resize', R.onSize);      // W38-A: a new width picks the form again
+    R.onSize = () => R.fitNow(); window.addEventListener('resize', R.onSize);      // W38-A: a new width picks the form again
     R.drawAll();
   },
 
@@ -492,14 +492,29 @@ const R = {
       setRow('phone', 'PHONE', '<span class="val' + phoneText(s).tone + '">' + esc(phoneText(s).word) + '</span>');
     R.fitSay();
   },
-  // W38-A: the SAY line drops its tail in whole parts until it fits beside the word and the button, hides when even SAY · GET OUT does not
+  // W38-B: the SAY line drops its tail in whole parts until it fits, hides when even SAY · GET OUT does not.
+  // W38-A measured in the same task that wrote the row: before the web fonts loaded (the fallback font is narrower, so the
+  // long form "fit" and the real font then cut it) and before the row had a layout (0 <= 0 "fits"). Now it also measures
+  // after document.fonts.ready and one frame; every draw of the row and every resize measures again.
   fitSay() {
+    if (!R.$('.rg-sw .say')) return;
+    R.fitNow();
+    if (R.fitWait) return;
+    R.fitWait = true;
+    const again = () => { R.fitWait = false; if (R.el) R.fitNow(); };
+    const frame = () => { if (typeof requestAnimationFrame === 'function') requestAnimationFrame(again); else again(); };
+    const fr = typeof document !== 'undefined' && document.fonts && document.fonts.ready;
+    if (fr && fr.then) fr.then(frame, frame); else frame();
+  },
+  fitNow() {
     const el = R.$('.rg-sw .say'); if (!el) return;
-    const forms = sayForms(R.st.settings);
-    el.hidden = false;
+    const row = el.closest('.rg-set') || el.parentNode, forms = sayForms(R.st.settings);
+    el.hidden = false; el.textContent = forms[0];      // un-hide first: a hidden span has no layout to measure
+    if (!el.offsetParent) return;     // not laid out (or the 6 s chip has the room): nothing to measure, the next run will
     for (let i = 0; i < forms.length; i++) {
       el.textContent = forms[i];
-      if (el.scrollWidth <= el.clientWidth) return;
+      // the span's own clip, and the whole row's content (the gaps between word, line, chip and button count here)
+      if (el.scrollWidth <= el.clientWidth && row.scrollWidth <= row.clientWidth) return;
     }
     el.textContent = ''; el.hidden = true;
   },
