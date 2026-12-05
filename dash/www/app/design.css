@@ -116,8 +116,8 @@ b, strong { font-weight: 600; }
 #flagGlow.white { --c: 225, 225, 225; } #flagGlow.white::after { box-shadow: inset 0 0 60px 0 rgba(var(--c), .26), inset 0 0 0 2px rgba(var(--c), .55); }
 #flagGlow.green { --c: 47, 224, 122; }
 #flagGlow.orange { --c: 255, 122, 26; }
-#flagGlow.red { --c: 255, 40, 40; animation: flagPulse 2.4s ease-in-out infinite; }
-#flagGlow.red::after { box-shadow: inset 0 0 90px 6px rgba(var(--c), .55), inset 0 0 0 3px rgba(var(--c), .85); }
+#flagGlow.red, #flagGlow.set { --c: 255, 40, 40; animation: flagPulse 2.4s ease-in-out infinite; }
+#flagGlow.red::after, #flagGlow.set::after { box-shadow: inset 0 0 90px 6px rgba(var(--c), .55), inset 0 0 0 3px rgba(var(--c), .85); }
 #flagGlow.black { --c: 235, 235, 235; animation: flagPulse 1.6s ease-in-out infinite; }
 #flagGlow.black::after { box-shadow: inset 0 0 0 5px rgba(var(--c), .85), inset 0 0 0 12px rgba(0, 0, 0, .9), inset 0 0 70px 2px rgba(var(--c), .22); }
 #flagGlow.checkered { --c: 235, 235, 235; }

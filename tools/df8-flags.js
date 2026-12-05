@@ -11,9 +11,9 @@ const SHOW_PIT_LIMITER = true;  // blue P while the pit limiter is on
 // --------------------------------------
 // FLAG TABLE START - the same text is in dash\www\app\lib\flags.js
 const FLAG_MIN_MS = 3000;       // a 1 s blue is real: every flag shows at least this long
-const FLAG_ORDER = [['black', 0x30000], ['orange', 0x100000], ['warning', 0x80000], ['checkered', 0x1], ['red', 0x10], ['yellow', 0xC148], ['blue', 0x20], ['white', 0x2], ['green', 0x4]];
+const FLAG_ORDER = [['black', 0x30000], ['orange', 0x100000], ['warning', 0x80000], ['checkered', 0x1], ['red', 0x10], ['yellow', 0xC148], ['set', 0x40000000], ['blue', 0x20], ['white', 0x2], ['green', 0x80000004]];
 // FLAG TABLE END
-const BIT = { checkered: 0x1, white: 0x2, green: 0x4, yellow: 0x8, red: 0x10, blue: 0x20, debris: 0x40, yellowWaving: 0x100, caution: 0x4000, cautionWaving: 0x8000, black: 0x10000, disqualify: 0x20000, furled: 0x80000, repair: 0x100000 };
+const BIT = { checkered: 0x1, white: 0x2, green: 0x4, yellow: 0x8, red: 0x10, blue: 0x20, debris: 0x40, yellowWaving: 0x100, caution: 0x4000, cautionWaving: 0x8000, black: 0x10000, disqualify: 0x20000, furled: 0x80000, repair: 0x100000, startHidden: 0x10000000, startReady: 0x20000000, startSet: 0x40000000, startGo: 0x80000000 };
 const OFF = '#FF000000', WHITE = '#FFFFFFFF', YELLOW = '#FFFFC800', BLUE = '#FF0050FF', ORANGE = '#FFFF8C00', GREEN = '#FF00FF00', RED = '#FFFF0000';
 const DISC = [10,11,12,13,17,18,19,20,21,22,25,26,27,28,29,30,33,34,35,36,37,38,41,42,43,44,45,46,50,51,52,53];
 const out = new Array(64).fill(OFF);
@@ -71,6 +71,8 @@ if (flag == 'checkered') {                             // moving black and white
 	if (!strobing || step(200) % 2 == 0) fill(RED);
 } else if (flag == 'yellow') {
 	if (!strobing || step(100) % 2 == 0) fill(YELLOW);
+} else if (flag == 'set') {                            // iRacing's start lights, SET: the whole matrix red and steady
+	fill(RED);
 } else if (flag == 'blue') {                           // full blue with a dark bar racing across it
 	fill(BLUE);
 	const x = step(100) % 8;

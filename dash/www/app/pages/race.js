@@ -350,6 +350,8 @@
       if (f === 'yellow') w = R.fCaut ? '' : R.fDebris ? 'DEBRIS' : 'YELLOW';
       else if (f === 'blue') w = 'BLUE';
       else if (f === 'red') w = 'RED';
+      else if (f === 'set') w = 'SET';
+      else if (f === 'green') w = (raw & 0x80000000) ? 'GREEN' : '';      // the chip only while iRacing's start-go bit is up
       else if (f === 'black') w = pn ? '' : 'BLACK';
       else if (f === 'white') w = 'WHITE';
       else if (!f && (ph === 'grid' || ph === 'formation')) { w = 'GRID'; name = 'grid'; }

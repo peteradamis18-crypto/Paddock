@@ -50,8 +50,18 @@ box.flags=new Function('f','isRace',UISRC.replace(/^\s*flags\(f\) \{/,'').replac
 const MAP={black:'black',meatball:'orange',checkered:'checkered',red:'red',yellow:'yellow',blue:'blue',white:'white',green:'green','':''};
 const list=Object.values(FL).concat([0x20000,0x8000,0x80000,0x200,0x400]); let bad=[];
 for(const x of list) for(const y of list){ const f=x|y; reset(); box.flagSt=null; box.flags(f,isRace);
-  const c=colours(bits(f),T); const name=(globalThis.__ssgFlags||{}).cur; const want=box.t==='Warning'?'warning':MAP[box.c]; if(want!==name) bad.push(f.toString(16)+':'+box.c+'/'+name); }
+  const c=colours(bits(f),T); const name=(globalThis.__ssgFlags||{}).cur; const want=box.t==='Warning'?'warning':box.t==='Set'?'set':MAP[box.c]; if(want!==name) bad.push(f.toString(16)+':'+box.c+'/'+name); }
 R.disagree=bad.slice(0,8).join(' '); R.pairs=list.length*list.length;
+// W46-D: iRacing's start lights. SET (0x40000000) is a full red matrix and a red SET chip, GO (0x80000000) is exactly green, READY alone
+// shows nothing, and caution / black still win over the start bits
+reset(); R.set=peak(bits(0x40000000),0,1000); R.set_red=colours(bits(0x40000000),T+100).filter(c=>c==='#FFFF0000').length; R.set_name=globalThis.__ssgFlags.cur;
+reset(); R.set_60s=peak(bits(0x40000000),60000,61000);
+reset(); R.go=peak(bits(0x80000000),0,1000); R.go_name=globalThis.__ssgFlags.cur;
+reset(); R.ready=lit(bits(0x20000000),T); reset(); R.hidden=lit(bits(0x10000000),T);
+reset(); R.caut_go=colours(bits(0x80004000),T).filter(c=>c==='#FFFFC800').length; R.caut_go_name=globalThis.__ssgFlags.cur;
+reset(); colours(bits(0x40010000),T); R.black_set_name=globalThis.__ssgFlags.cur;
+R.set_chip=(()=>{ box.flagSt=null; box.flags(0x40000000,isRace); return box.c+'/'+box.t; })();
+R.go_chip=(()=>{ box.flagSt=null; box.flags(0x80000000,isRace); return box.c+'/'+box.t; })();
 // Peter's real race, 2026-11-02 10:50 Laguna (the .ibt's own bit changes): lights and panel frame by frame at the box's 10 frames a second
 const REAL=[[153.22,0x20040600],[170.02,0x80040604],[170.12,0x80040004],[175.02,0x10040004],[182.42,0x10040024],[184.22,0x10040004],[214.12,0x10040000],[817.30,0x10040002],[908.77,0x10040001],[1029.25,0x100C0001],[1032.98,0x10040001],[1044.45,0x10040201]];
 reset(); box.flagSt=null; let spans=[], realBad=0;
@@ -86,6 +96,10 @@ if ($m.Success) {
   Check "the flags written as names also work ($($r.names))" ($r.names -eq 64)
   Check "raw value missing: SimHub's own signals still work ($($r.fallback))" ($r.fallback -ge 48)
   Check "raw value missing: SimHub's raw blue is read under both of its names ($($r.fallback2), $($r.fallback3))" ($r.fallback2 -ge 48 -and $r.fallback3 -ge 48)
+  Check "StartSet fills the whole matrix red and steady ($($r.set) lights, $($r.set_red) red, $($r.set_60s) after 60 s), named set, chip $($r.set_chip)" ($r.set -eq 64 -and $r.set_red -eq 64 -and $r.set_60s -eq 64 -and $r.set_name -eq 'set' -and $r.set_chip -eq 'red/Set')
+  Check "StartGo is exactly green: box $($r.go) lights named $($r.go_name), Paddock $($r.go_chip)" ($r.go -ge 32 -and $r.go_name -eq 'green' -and $r.go_chip -eq 'green/Green')
+  Check "StartReady alone ($($r.ready)) and StartHidden alone ($($r.hidden)) show nothing" ($r.ready -eq 0 -and $r.hidden -eq 0)
+  Check "caution wins over StartGo ($($r.caut_go_name), $($r.caut_go) yellow lights), black wins over StartSet ($($r.black_set_name))" ($r.caut_go_name -eq 'yellow' -and $r.caut_go -eq 64 -and $r.black_set_name -eq 'black')
   Check 'no flag = dark' ($r.none -eq 0)
   Check "pit limiter P ($($r.pit)), spotter column ($($r.spot))" ($r.pit -eq 24 -and $r.spot -eq 8)
   Check "a new white flag later on flashes again ($($r.white_again))" ($r.white_again -eq 64)
