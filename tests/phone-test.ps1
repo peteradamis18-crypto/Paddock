@@ -480,8 +480,8 @@ try {
   Check 'app.js formats no number by hand (no toFixed, toLocale*, " s" units, MB maths, own clock)' ($hand.Count -eq 0) ($hand -join ', ')
   $notFmt = @(@('lap', 'gap', 'time', 'dur', 'size', 'inc', 'whenShort', 'sessionName', 'trackShort', 'carShort') | Where-Object { $jsF -notmatch ("this\.fmt\('" + $_ + "'") })
   Check 'app.js''s number helpers are Fmt''s: lap, gap, time, dur, size, inc, whenShort (P5), sessionName, trackShort, carShort, result' ($notFmt.Count -eq 0 -and $jsF -match 'F\.result\(r\)') ($notFmt -join ', ')
-  # every number as drawn on the 390 x 844 screens: no unit " s" after a number (the replay key's -10 s is a key name), no two-decimal time, no raw seconds
-  $numBad = @($allTexts | Where-Object { $t = ($_ -split '\|', 2)[1]; ($t -match '\d s\b' -and $t -notmatch "${minus}10 s") -or $t -match '(?<![\d:])\d+\.\d\d(?!\d)' -or $t -match '(?<![:\d+−])\d{2,3}\.\d{3}\b' })
+  # every number as drawn on the 390 x 844 screens: no unit " s" after a number (the replay key's Back 10 S is the deck's key word, W17-B), no two-decimal time, no raw seconds
+  $numBad = @($allTexts | Where-Object { $t = ($_ -split '\|', 2)[1]; ($t -match '\d s\b' -and $t -notmatch '^Back 10 S$') -or $t -match '(?<![\d:])\d+\.\d\d(?!\d)' -or $t -match '(?<![:\d+−])\d{2,3}\.\d{3}\b' })
   Check "every number on the phone is Fmt's form: m:ss.mmm laps, signed thousandths, no "" s"" ($($allTexts.Count) texts on the 390 x 844 screens)" ($allTexts.Count -gt 100 -and $numBad.Count -eq 0) (($numBad | Select-Object -First 6) -join ' | ')
   # the deck's words: every key the phone shows is a canonical name in docs\GLOSSARY.md (the key's word wins)
   $gloss = @([regex]::Matches([IO.File]::ReadAllText((Join-Path $root 'docs\GLOSSARY.md'), [Text.Encoding]::UTF8), '(?m)^\| \*\*([^*]+)\*\* \|') | ForEach-Object { $_.Groups[1].Value })
