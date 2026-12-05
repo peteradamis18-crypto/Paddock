@@ -17,7 +17,7 @@ $build = Get-Content (Join-Path $root 'dash\build.ps1') -Raw
 $src = @([regex]::Matches($build, '\$d\\src\\([a-z0-9]+)\.cs') | ForEach-Object { Join-Path $root ('dash\src\' + $_.Groups[1].Value + '.cs') } | Select-Object -Unique)
 $src += (Join-Path $root 'src\deckstate.cs')
 # the deck files build.ps1 names with Join-Path (irdash.cs uses IRDeck.DeckGuard): without them the compile fails before any check runs
-foreach ($n in 'deckguard', 'deckprofile') { $p = Join-Path $root "src\$n.cs"; if ((Test-Path $p) -and ($build -match "src\\$n\.cs")) { $src += $p } }
+foreach ($n in 'deckguard', 'deckprofile', 'foreground') { $p = Join-Path $root "src\$n.cs"; if ((Test-Path $p) -and ($build -match "src\\$n\.cs")) { $src += $p } }
 ok "the build list names blackbox.cs and simsettings.cs ($($src.Count) files)" (($src -match 'blackbox\.cs').Count -eq 1 -and ($src -match 'simsettings\.cs').Count -eq 1)
 $tmp = Join-Path $env:TEMP "perf-verdict-$PID"; New-Item -ItemType Directory -Force $tmp | Out-Null
 $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
@@ -69,7 +69,7 @@ if ($chrome) {
   $m = [regex]::Match([string]$dom, '<div class="verdict" id="bbLine"[^>]*>(.*?)</div>')
   $shown = [Net.WebUtility]::HtmlDecode($m.Groups[1].Value)
   ok "the top line of the last-session card is the sentence: $shown" ($m.Success -and $shown -eq $sentence) "dom $([string]$dom.Length) chars"
-  ok 'a freeze line is drawn in gold' ($m.Success -and $m.Value -match 'color:var\(--gold\)')
+  ok 'a freeze line is drawn in the loss tone (red, as RIG draws FROZE)' ($m.Success -and $m.Value -match 'color:var\(--loss\)')
   $png = Join-Path $shots 'perf-freeze.png'; Remove-Item $png -ErrorAction SilentlyContinue
   $null = Start-Process -FilePath $chrome -ArgumentList ($common + @('--virtual-time-budget=5000', "--screenshot=$png", ('file:///' + ("$tmp2\p.html" -replace '\\', '/')))) -NoNewWindow -PassThru -RedirectStandardOutput "$tmp2\out2.txt" -RedirectStandardError "$tmp2\err2.txt" -Wait
   ok "picture: $png" (Test-Path $png)

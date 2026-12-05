@@ -1919,6 +1919,15 @@ namespace IRDeck
 
         // talk [toggle|cancel|status] [--dry] : the TALK key (W13-V2). irdash does the listening and puts its own word on the top screen
         // (LISTENING, CANCELLED, VOICE · KEY NEEDED); a 4xx answer carries the refusal word, which this key passes on (red line, rc 3).
+        // irdash answers the talk press as JSON {"ok", "say", "voice"}: the key shows the say (lead 2026-12-04, after W13-V1 and W13-V2 met)
+        static string SayOf(string body)
+        {
+            string b = (body ?? "").Trim();
+            System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(b, "\"say\":\"((?:[^\"\\]|\\.)*)\"");
+            if (!m.Success) return b.StartsWith("{") ? "" : b;
+            try { return System.Text.RegularExpressions.Regex.Unescape(m.Groups[1].Value).Trim(); } catch { return m.Groups[1].Value; }
+        }
+
         static int CmdTalk(string[] a)
         {
             string what = "toggle";
@@ -1931,7 +1940,7 @@ namespace IRDeck
                 {
                     wc.Proxy = null; wc.Headers["X-Paddock"] = "1";   // no proxy lookup: it adds seconds; irdash refuses a command without the header
                     if (dry) { wc.DownloadString(DashBase() + "/health"); Log("talk " + what + " (dry): irdash answers, nothing was pressed"); return 0; }
-                    string word = (wc.DownloadString(DashBase() + "/api/do?c=talk&a=" + what) ?? "").Trim();
+                    string word = SayOf(wc.DownloadString(DashBase() + "/api/do?c=talk&a=" + what));
                     Log("talk " + what + ": " + (word.Length > 0 ? word : "done"));
                 }
                 return 0;
@@ -1941,7 +1950,7 @@ namespace IRDeck
                 if (ex.Response != null)
                 {
                     string word = "";
-                    try { using (var sr = new System.IO.StreamReader(ex.Response.GetResponseStream())) word = (sr.ReadToEnd() ?? "").Trim(); } catch { }
+                    try { using (var sr = new System.IO.StreamReader(ex.Response.GetResponseStream())) word = SayOf(sr.ReadToEnd()); } catch { }
                     if (word.Length > 60 || word.IndexOf('<') >= 0 || word.IndexOf('{') >= 0) word = "";   // a page or JSON is not a word for a key
                     if (word.Length == 0) word = "VOICE · NO ANSWER";
                     return Refuse("talk " + what + ": irdash said no (" + word + ")", word);
