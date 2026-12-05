@@ -652,8 +652,8 @@ namespace IRDash
 
         // W33-A: the vault drive uses the recorder's one figure (Recorder.MinFreeGb, 50 GB) like the recorder and RACES; under 15 GB needs him
         public static string VaultState(double gb) { return gb < 15 ? "bad" : gb < Recorder.MinFreeGb ? "warn" : "ok"; }
-        // one rule for the iRacing drive and the vault drive: under the recorder's own figure (Recorder.MinFreeGb, 50 GB) is worth a look, under 15 GB needs him
-        public static string DiskState(double gb) { return gb < 15 ? "bad" : gb < Recorder.MinFreeGb ? "warn" : "ok"; }
+        // W35-A: the iRacing drive holds the sim and the .ibt files, so it warns at 40 GB (the vault keeps the recorder's 50); under 15 GB needs him
+        public static string DiskState(double gb) { return gb < 15 ? "bad" : gb < 40 ? "warn" : "ok"; }
         static string Gb(double gb) { return Math.Floor(gb).ToString("0", CultureInfo.InvariantCulture); }
         static double RealFreeGb(string path)
         {
@@ -709,25 +709,32 @@ namespace IRDash
         }
         // make: the folder is ours (the field logs) and may be made now, as field.cs would; iRacing's own telemetry folder is never made here
         // folder exists, is not read-only, and the user (or a group of theirs) may create files there and is not denied it. No file is touched.
+        // test seam: the ACL read
+        public static Func<DirectoryInfo, System.Security.AccessControl.DirectorySecurity> AclRead = delegate (DirectoryInfo d) { return d.GetAccessControl(); };
         static bool AccessAllows(string dir)
         {
             try
             {
                 DirectoryInfo di = new DirectoryInfo(dir);
-                if (!di.Exists || (di.Attributes & FileAttributes.ReadOnly) != 0) return false;
+                // a missing folder is not writable; ReadOnly is ignored (Windows does not enforce it for new files, redirected Documents carry it)
+                if (!di.Exists) return false;
                 System.Security.Principal.WindowsIdentity me = System.Security.Principal.WindowsIdentity.GetCurrent();
                 HashSet<string> sids = new HashSet<string>();
                 if (me.User != null) sids.Add(me.User.Value);
+                // deny-only groups (a filtered admin token) never grant anything
+                HashSet<string> denyOnly = new HashSet<string>();
+                foreach (System.Security.Claims.Claim c in me.Claims) if (c.Type == System.Security.Claims.ClaimTypes.DenyOnlySid) denyOnly.Add(c.Value);
                 if (me.Groups != null) foreach (System.Security.Principal.IdentityReference g in me.Groups) sids.Add(g.Value);
                 System.Security.AccessControl.FileSystemRights allow = 0, deny = 0, need = System.Security.AccessControl.FileSystemRights.CreateFiles;
-                foreach (System.Security.AccessControl.FileSystemAccessRule r in di.GetAccessControl().GetAccessRules(true, true, typeof(System.Security.Principal.SecurityIdentifier)))
+                foreach (System.Security.AccessControl.FileSystemAccessRule r in AclRead(di).GetAccessRules(true, true, typeof(System.Security.Principal.SecurityIdentifier)))
                 {
                     if (!sids.Contains(r.IdentityReference.Value)) continue;
-                    if (r.AccessControlType == System.Security.AccessControl.AccessControlType.Allow) allow |= r.FileSystemRights; else deny |= r.FileSystemRights;
+                    if (r.AccessControlType == System.Security.AccessControl.AccessControlType.Allow) { if (!denyOnly.Contains(r.IdentityReference.Value)) allow |= r.FileSystemRights; }
+                    else deny |= r.FileSystemRights;
                 }
                 return (allow & need) == need && (deny & need) == 0;
             }
-            catch { return false; }
+            catch { return true; } // an unreadable ACL is unknown, not "not writable"
         }
         static bool CanWrite(string dir, bool make)
         {
