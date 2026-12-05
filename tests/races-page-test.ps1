@@ -389,6 +389,13 @@ $runP2 = @'
   const fr = f5 && f5.querySelector('.fieldref'), pbRef = card('r2').querySelector('.pbref'), cs = fr && getComputedStyle(fr), cp = getComputedStyle(pbRef);
   ok('W11-E the FIELD label is the PB reference\'s size, weight and dim tone (not gold, not green)', !!fr && cs.fontSize === cp.fontSize && cs.fontWeight === cp.fontWeight && cs.color === colour('--ink-3') && cs.color !== colour('--gold'), fr ? cs.fontSize + ' ' + cs.color : '');
   ok('W11-E no pace key, no label (r4 has a PB reference, r5 no lap)', !/FIELD/.test(txt(card('r4'))) && !/FIELD/.test(txt(card('r5'))), txt(card('r4')) + ' | ' + txt(card('r5')));
+  // W14-F: exportMissing true shows EXPORT MISSING (amber warning chip, the share chip's slot and size); without it, no chip
+  const px = el => getComputedStyle(el).fontSize, fill = v => { const p = document.createElement('i'); p.style.backgroundColor = 'var(' + v + ')'; document.body.appendChild(p); const c = getComputedStyle(p).backgroundColor; p.remove(); return c; };
+  window.__markMissing('r5'); window.__markMissing('r4'); await Races.load(); await sleep(50);
+  { const e = card('r5').querySelector('.share'), f = card('r4').querySelector('.share'), g = card('r2').querySelector('.share');
+    ok('W14-F exportMissing true: the chip EXPORT MISSING, amber (warning), 24 px caps, status chip like SHARE FAILED', !!e && txt(e) === 'EXPORT MISSING' && e.classList.contains('status-chip') && getComputedStyle(e).backgroundColor === fill('--amber') && px(e) === '24px' && getComputedStyle(e).height === getComputedStyle(g).height, e ? txt(e) : 'none');
+    ok('W14-F the chip sits in the share slot (top right) and the card stays selectable', !!e && e.getBoundingClientRect().right > card('r5').getBoundingClientRect().right - 40 && card('r5').tagName === 'BUTTON' && !!card('r5').dataset.id && !!f);
+    ok('W14-F without exportMissing no such chip (r1, r2, r3, r6)', ['r1', 'r2', 'r3', 'r6'].every(id => !/EXPORT MISSING/.test(txt(card(id)))), cards().filter(id => /EXPORT MISSING/.test(txt(card(id)))).join(',')); }
   out.push('DONE');
   document.getElementById('out').textContent = out.join('\n');
 })();
@@ -438,6 +445,7 @@ $states = [ordered]@{
   'races-empty'     = @('window.__fx.races = [];', '')
   'races-open-pick' = @('', (& $at "c('.card[data-id=""r5""]'); setTimeout(() => c('#open [data-act=""share""]'), 100);"))
   'races-open-practice' = @('', (& $at "c('.tab[data-tab=""all""]'); c('.card[data-id=""p1""]');"))
+  'races-export-missing' = @('window.__markMissing("r5");', '')
   'races-open-failed'   = @('', (& $at "c('.card[data-id=""r4""]');"))
   'races-signin'    = @('window.__fx.youtube.signedIn = false;', (& $at "c('#selBtn'); c('.card[data-id=""r5""]');"))
   'races-deleted'   = @('', (& $at "c('#selBtn'); c('.card[data-id=""r2""]'); c('.card[data-id=""r3""]'); c('#barDelete');"))
