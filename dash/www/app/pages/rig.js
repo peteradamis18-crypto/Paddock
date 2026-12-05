@@ -8,7 +8,7 @@
    apps that are wrong (P4: none when all is well), NIGHT CHECK, QUIET PC (only when set up), LAST RACE with PC DETAIL; right
    column, one row of 88 px each with a 240 px label: AC (its status and one CHANGE button), START-UP SOUND, MIC, VOICE, DISK, YOUTUBE. The AC
    button opens the AC's own screen (S1/I14: POWER, TARGET, AUTO-COOL, PRESET there, BACK or Esc back), so the main screen has at
-   most 7 tab stops with a key kept (PASTE KEY makes 8 while it shows: no key yet; FIX adds one while something is wrong, it is the
+   most 8 tab stops with a key kept (W22-B: TEST MIC is the eighth; PASTE KEY makes 9 while it shows: no key yet; FIX adds one while something is wrong, it is the
    primary, focused first). tests/rig-test.ps1 counts the main view's stops in both states.
    DISK and YOUTUBE moved here from RACES (decision 8): the same /api/library facts and the same /api/do presses RACES used
    (raceempty, ytprivacy, yttemplate). EMPTY TRASH cannot be undone, so it asks once with a differently named key (EMPTY 6 GB · CANCEL).
@@ -446,12 +446,20 @@ const R = {
       setRow('sound', 'START-UP SOUND', sw('START-UP SOUND', [['ON', 'startupsound', 'on', snd === true], ['OFF', 'startupsound', 'off', snd === false]], !s) +
         (R.answer.sw ? '<span class="val bad">' + esc(R.answer.sw) + '</span>' : '')) +
       setRow('mic', 'MIC', '<span class="mic">' + esc(mic.name) + '</span>' + (mic.isDefault ? '<span class="tag status-chip">DEFAULT</span>' : '') +
-        (mic.missing ? '<span class="tag status-chip c-bad bad">NOT PLUGGED IN</span>' : '') + act('NEXT MIC', { c: 'mic', a: 'next', off: !s })) +
+        (mic.missing ? '<span class="tag status-chip c-bad bad">NOT PLUGGED IN</span>' : '') + act('NEXT MIC', { c: 'mic', a: 'next', off: !s }) + R.testMicBits(s)) +
       // W13-V1: TALK's row, a status: which model answers, or why it cannot; W14-B: PASTE KEY while the word is KEY NEEDED
       setRow('voice', 'VOICE', R.voiceRow(s));
   },
   // the VOICE row's inside: the word, NO KEY ON CLIPBOARD for 6 s after a paste that found none (a CSS animation hides it on time,
   // no timer here; a redraw after the 6 s leaves it out), PASTE KEY in the NEXT MIC look while no key is kept
+  // W22-B TEST MIC: after NEXT MIC; irdash opens the picked mic for 2 s (no model, no key) and answers MIC OK · 34 %, MIC · TOO QUIET · 1 %,
+  // VOICE · NO MIC ...; the answer's say shows 6 s beside the button the way NO KEY ON CLIPBOARD does (a CSS animation hides it on time)
+  testMicBits(s) {
+    const m = R.answer.mic, age = m ? Date.now() - m.at : 1e9;
+    let h = act('TEST MIC', { c: 'talk', a: 'testmic', cls: 'testmic', off: !s || !!R.inFlight['talk|testmic'] });
+    if (age < KEY_WORD_MS) h += '<span class="tag status-chip micsay' + (m.good ? '"' : ' c-bad bad"') + ' style="animation-delay:' + (KEY_WORD_MS - age) + 'ms">' + esc(m.word) + '</span>';
+    return h;
+  },
   voiceRow(s) {
     const v = voiceText(s), k = R.answer.key, age = k ? Date.now() - k.at : 1e9;
     let h = '<span class="val' + v.tone + '">' + esc(v.word) + '</span>';
@@ -540,6 +548,7 @@ const R = {
     if (R.inFlight[key]) return;
     R.inFlight[key] = true;
     if (c === 'voicekey') return R.pasteKey(key);
+    if (c === 'talk' && a === 'testmic') return R.testMic(key);
     const ac = /^ac/.test(c);
     const url = '/api/do?c=' + encodeURIComponent(c) + (a ? '&a=' + encodeURIComponent(a) : '');
     Promise.resolve(R.ctx.data.fetch(url)).then(async r => {
@@ -552,6 +561,16 @@ const R = {
       }
     }, () => { if (ac) R.answer.ac = 'NO ANSWER'; else R.answer.sw = 'NO ANSWER'; })
       .then(() => { delete R.inFlight[key]; if (R.el) { R.drawAc(); R.drawSw(); R.greyIfStale(); } });
+  },
+  // W22-B TEST MIC: one press, the button greys while the mic is open (2 s); the answer's say is shown for 6 s
+  testMic(key) {
+    R.drawSw();
+    Promise.resolve(R.ctx.data.fetch('/api/do?c=talk&a=testmic')).then(async r => {
+      let j = null;
+      try { j = JSON.parse(await r.text()); } catch (e) { j = null; }
+      R.answer.mic = { word: (j && j.say) ? j.say : 'NOT DONE', good: !!(r.ok && j && j.ok), at: Date.now() };
+    }, () => { R.answer.mic = { word: 'NO ANSWER', good: false, at: Date.now() }; })
+      .then(() => { delete R.inFlight[key]; if (R.el) { R.drawSw(); R.greyIfStale(); } });
   },
   // W14-B PASTE KEY: irdash reads the PC's clipboard once (voicekey.cs); its answer names the provider, so the row changes at once
   // (OPENAI / GEMINI, the button gone); no key there: NO KEY ON CLIPBOARD for 6 s, nothing kept
