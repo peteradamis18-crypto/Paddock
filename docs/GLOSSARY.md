@@ -76,3 +76,23 @@ D4 (2026-12-03): the words of the add-on's REVIEW and RACES screens and the offl
 | **SPEAKERS / HEADSET** | SOUND deck screen (D5): the line under SOUND saying where the sound goes, never the device's own name | ON REALTEK USB2.0 AUDIO, WINDOWS DEFAULT |
 | **RESTARTING** | Paddock is coming back (the first 30 s after it went away); nothing to press | DASH OFFLINE |
 | **OFFLINE** | Paddock has been away 30 s or more; an open deck screen adds PRESS HOME | DASH OFFLINE |
+| **VOICE · KEY NEEDED** | TALK has no key yet; PASTE KEY on the RIG page's VOICE row puts it there | |
+| **VOICE · OFF** | Voice is switched off | |
+| **VOICE · NOT SIGNED IN** | Share by voice needs YouTube signed in | |
+| **LISTENING** | TALK is hearing you (red on the key, with the seconds left) | |
+| **THINKING** | TALK sent what it heard and waits for the plan | |
+| **VOICE · NO MIC** | Windows sees no microphone | |
+| **VOICE · NO RECORDER** | The recorder part (ffmpeg) is missing from the PC: a rig fault, not the mic | |
+| **VOICE · KEY WRONG** | The voice service refused the key | |
+| **VOICE · NO CREDIT** | The key's account has run out of credit | |
+| **VOICE · NO ANSWER** | The voice service did not answer | |
+| **DRIVE · ...** | A plan from TALK: practice or AI race with car, track, layout; it starts in three seconds unless TALK is pressed (the key says CANCEL) | |
+| **GET OUT / RESTART / AGAIN** | Plans from TALK: leave the car, restart the race, run the last AI race again | |
+| **VOLUME · UP / DOWN** | A plan from TALK: the game volume | |
+| **SPOTTER · ...** | A plan from TALK: the spotter's level | |
+| **SHARE · LAST RACE / HIGHLIGHTS · LAST RACE / WATCH · LAST RACE** | Plans from TALK for the newest race | |
+| **CANCELLED** | A TALK plan was stopped before it ran | |
+| **NOT NOW · SESSION ON** | TALK will not start or restart a drive while a session is on | |
+| **NOT SHARED / NOT PLAYED / NOT STARTED / NOT DONE** | A TALK plan failed when it ran | |
+| **DIDN'T CATCH THAT** | TALK did not understand; the words after it are what it heard, in lower case (the one place lower case is allowed) | |
+| **CANCEL / TRY AGAIN / KEY NEEDED** | What the TALK key itself says: stop the waiting plan, press to try again, no key yet | |

@@ -165,7 +165,7 @@ microphone's name and one big red **STOP**; the top screen shows the same. Talk 
 play to the end). Paddock then mixes it by itself in a few seconds: the game goes quieter while you talk. The race then says
 **With commentary: ready** with **SHARE WITH COMMENTARY** One press puts it on YouTube as a second video
 named "... (with commentary)"; the first video stays as it is. **TALK OVER IT** is the one name for all of this; the deck's keys once said COMMENT. and SHARE COMMENTARY for the same thing.
-- "No microphone found. Plug in the headset and press again." means Windows sees no microphone: plug it in and press TALK OVER IT again.
+- **NO MIC** (red, on the key and on the top screen as **VOICE · NO MIC**) means Windows sees no microphone: plug in the headset and press again.
 - "The microphone is silent. Is it muted?" (amber) means it hears nothing for 5 seconds: check the mute button. The recording goes on.
 - If a session starts while you talk, Paddock stops at once and keeps what you said. **EXIT** on the deck does not stop a talk; STOP does.
 
@@ -341,6 +341,9 @@ The phone has the same keys as the deck, with the same words, nothing more: **HO
 ## TALK: say what you want to drive
 
 Press TALK, say it ("practice at Road America in the GR86", "show the rig page", "get out"), then press TALK again. It also stops by itself after 10 seconds. The top screen shows what it heard and what it will do (DRIVE · PRACTICE · GR86 · ROAD AMERICA) and does it three seconds later; press TALK inside those three seconds to cancel. Page changes and volume happen at once. The PC says it back, except while you are in the car. If it shows DIDN'T CATCH THAT, say it again. **NOT NOW · SESSION ON** means you are in a session: drive, restart and again wait until you are out (getting out and the pages still work). **VOICE · KEY WRONG** means the key was refused: copy the right one and press PASTE KEY. **VOICE · NO CREDIT** means the key's account has run out of credit: top it up with OpenAI or Google. VOICE · KEY NEEDED means the voice service is not set up yet; the RIG page's VOICE row says the same.
+
+**What the key and the top screen can say.** On the key: **TALK**, **LISTENING** (red, with the seconds left), **THINKING**, **CANCEL** (a plan is waiting: press to stop it), **TRY AGAIN** (it failed), **KEY NEEDED** (amber). On the top screen: **VOICE · OFF** (voice is switched off), **VOICE · KEY NEEDED**, **VOICE · NOT SIGNED IN** (YouTube is not signed in, so it cannot share), **VOICE · NO MIC** (no microphone), **VOICE · NO RECORDER** (the recorder part is missing from the PC: tell the lead), **VOICE · NO ANSWER** (the voice service did not answer: try again).
+The plans it shows before it acts: **DRIVE · PRACTICE** or **DRIVE · AI RACE** (then car, track, layout), **GET OUT**, **RESTART**, **AGAIN**, **VOLUME · UP** or **VOLUME · DOWN**, **SPOTTER ·** and the level, **SHARE · LAST RACE**, **HIGHLIGHTS · LAST RACE**, **WATCH · LAST RACE**. **CANCELLED** means you stopped it. If a plan fails after the three seconds it says **NOT SHARED**, **NOT PLAYED**, **NOT STARTED** or **NOT DONE**. **DIDN'T CATCH THAT** is followed by your own words in lower case (the one place lower case is allowed): say it again.
 
 To set it up: copy your OpenAI or Gemini key (select it and press Ctrl+C), then press PASTE KEY (a button on the RIG page's VOICE row). The row then says OPENAI or GEMINI and the button goes. NO KEY ON CLIPBOARD means what you copied was not a key: copy the key again and press PASTE KEY.
 
