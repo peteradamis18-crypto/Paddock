@@ -1012,14 +1012,14 @@ namespace IRDash
                    ",\"start\":" + r.Start + ",\"finish\":" + r.Finish + ",\"field\":" + r.Field +
                    ",\"inc\":" + (r.Inc >= 0 ? r.Inc.ToString(Inv) : "null") + ",\"pb\":" + (r.Pb > 0 ? N(r.Pb, "0.000") : "0") + ",\"pbNew\":" + B(r.PbNew) +
                    ",\"ir\":" + (double.IsNaN(r.Ir) ? "null" : N(Math.Round(r.Ir), "0")) +
-                   ",\"thumb\":" + B(HasThumb(r.Id)) + ShareJson(r) + ",\"talk\":" + Commentary.StateJson(r.Id) + PaceJson(r.StartMs);
+                   ",\"thumb\":" + B(HasThumb(r.Id)) + ShareJson(r) + ",\"talk\":" + Commentary.StateJson(r.Id) + PaceJson(r.StartMs) + KindJson(r.IsRace ? r.StartMs : 0);
         }
 
         // W11-E: how he paced against the field in this race, from the review cache (dash\data\review\<ibt>.json: session.date = the
         // sim's start in ms, race.pace {mine, field} = average clean-ish lap, his and the field's). Joined by start time within two
         // minutes; no match (or a pace without both numbers) = no key. Read here, never through review.cs (its cache layout only).
         // The small answer is kept per folder state (file count + newest write), so the 10 s deck asks cost nothing.
-        sealed class PaceRow { public double Date, Mine, Field, Median; }      // Median 0 = none (W17-F)
+        sealed class PaceRow { public double Date, Mine, Field, Median; public bool HasPace, HasKind, Official, Ai; public int Sof; public string Series = ""; }      // Median 0 = none (W17-F); W46-C: the kind of race from its result
         static readonly object paceGate = new object();
         static string paceSig = "";
         static List<PaceRow> paceRows = new List<PaceRow>();
@@ -1030,10 +1030,24 @@ namespace IRDash
                 if (startMs <= 0) return "";
                 List<PaceRow> rows = PaceRows();
                 PaceRow best = null; double bd = 120000.0 + 1;
-                foreach (PaceRow p in rows) { double d = Math.Abs(p.Date - startMs); if (d <= 120000.0 && d < bd) { best = p; bd = d; } }
+                foreach (PaceRow p in rows) { double d = Math.Abs(p.Date - startMs); if (p.HasPace && d <= 120000.0 && d < bd) { best = p; bd = d; } }
                 if (best == null) return "";
                 return ",\"pace\":{\"mine\":" + best.Mine.ToString("0.000", Inv) + ",\"field\":" + best.Field.ToString("0.000", Inv) +
                        ",\"median\":" + (best.Median > 0 ? best.Median.ToString("0.000", Inv) : "null") + "}";
+            }
+            catch { return ""; }
+        }
+        // W46-C: what kind of race it was, from the same review cache row as the pace (joined by start time within two minutes):
+        // ,"official":true,"ai":false,"sof":1450,"series":"GR86 CUP"; no row (no review yet, or one from before W46) = no keys
+        internal static string KindJson(double startMs)
+        {
+            try
+            {
+                if (startMs <= 0) return "";
+                PaceRow best = null; double bd = 120000.0 + 1;
+                foreach (PaceRow p in PaceRows()) { double d = Math.Abs(p.Date - startMs); if (p.HasKind && d <= 120000.0 && d < bd) { best = p; bd = d; } }
+                if (best == null) return "";
+                return ",\"official\":" + B(best.Official) + ",\"ai\":" + B(best.Ai) + ",\"sof\":" + (best.Official && best.Sof > 0 ? best.Sof.ToString(Inv) : "0") + ",\"series\":" + Json_.S(best.Official ? best.Series : "");
             }
             catch { return ""; }
         }
@@ -1068,11 +1082,14 @@ namespace IRDash
                         string t = File.ReadAllText(f, Encoding.UTF8);
                         Match d = Regex.Match(t, "\"date\"\\s*:\\s*(\\d+)");
                         Match p = Regex.Match(t, "\"pace\"\\s*:\\s*\\{\\s*\"mine\"\\s*:\\s*(-?[0-9.]+)\\s*,\\s*\"field\"\\s*:\\s*(-?[0-9.]+)");
-                        if (!d.Success || !p.Success) continue;
+                        // W46-C: the result's kind (review.cs AppendResult): official, AI cars, the strength of field, the series label
+                        Match k = Regex.Match(t, "\"official\":(true|false),\"ai\":(true|false),\"sof\":(null|\\d+),\"series\":\"([^\"\\\\]*)\"");
+                        if (!d.Success || (!p.Success && !k.Success)) continue;
                         PaceRow row = new PaceRow();
-                        row.Date = double.Parse(d.Groups[1].Value, Inv); row.Mine = double.Parse(p.Groups[1].Value, Inv); row.Field = double.Parse(p.Groups[2].Value, Inv);
-                        row.Median = MedianClean(t);
-                        if (row.Mine > 0 && row.Field > 0) rows.Add(row);
+                        row.Date = double.Parse(d.Groups[1].Value, Inv);
+                        if (p.Success) { row.Mine = double.Parse(p.Groups[1].Value, Inv); row.Field = double.Parse(p.Groups[2].Value, Inv); row.Median = MedianClean(t); row.HasPace = row.Mine > 0 && row.Field > 0; }
+                        if (k.Success) { row.HasKind = true; row.Official = k.Groups[1].Value == "true"; row.Ai = k.Groups[2].Value == "true"; row.Sof = k.Groups[3].Value == "null" ? 0 : int.Parse(k.Groups[3].Value, Inv); row.Series = k.Groups[4].Value; }
+                        if (row.HasPace || row.HasKind) rows.Add(row);
                     }
                     catch { }
                 }

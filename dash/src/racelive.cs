@@ -450,6 +450,8 @@ namespace IRDash
             sb.Append(",\"fastest\":").Append(fr == null ? "null" : "{\"idx\":" + fr.Idx + ",\"t\":" + T3(fr.Best) + "}");
             int[] gp; int grid = 0;
             if (race && mine != null && s.Grid.TryGetValue(me, out gp)) grid = s.Multiclass ? gp[1] : gp[0];
+            // W46-A: no qualifying row for him (a late joiner): the parade order the field log fixed at the green
+            if (race && mine != null && grid <= 0 && fv != null && fv.Green) grid = s.Multiclass && fv.ParadeCPos > 0 ? fv.ParadeCPos : fv.ParadePos;
             sb.Append(",\"grid\":").Append(grid > 0 ? grid.ToString(Inv) : "null");
             sb.Append(",\"gained\":").Append(grid > 0 && posted ? (grid - (s.Multiclass ? mine.Cp : mine.P)).ToString(Inv) : "null");
             if (race && mine != null && loss.HasValue && loss.Value > 0 && !double.IsNaN(mine.Gap))

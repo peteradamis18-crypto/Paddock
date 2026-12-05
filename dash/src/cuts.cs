@@ -329,11 +329,9 @@ namespace IRDash
             if (Clean(f.Series).Length > 0) line += " · iRacing " + Clean(f.Series);
             if (f.Laps > 0) line += " · " + f.Laps.ToString(Inv) + (f.Laps == 1 ? " lap" : " laps");
             if (f.BestLap.Length > 0) line += " · best " + f.BestLap + (f.BestLapN > 0 ? " (lap " + f.BestLapN.ToString(Inv) + ")" : "");
+            // W46-B: the change is the community formula's estimate, not iRacing's number: a public text says so, and gives no from-to span
             if (f.IrChange != int.MinValue)
-            {
-                line += " · iRating " + (f.IrChange >= 0 ? "+" : "") + f.IrChange.ToString(Inv);
-                if (f.IrBefore > 0) line += " (" + f.IrBefore.ToString(Inv) + " to " + (f.IrBefore + f.IrChange).ToString(Inv) + ")";
-            }
+                line += " · iRating about " + (f.IrChange >= 0 ? "+" : "") + f.IrChange.ToString(Inv) + " (estimated)";
             a.Append(line);
             return a.ToString();
         }

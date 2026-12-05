@@ -76,6 +76,7 @@ namespace IRDash
             public Frame Done() { data.AddRange(new byte[8]); F.Data = data.ToArray(); return F; }
         }
 
+        static bool paradeOn; static int paradeMe;      // W46-A (section 10): positions before the green, and his
         static int pitSv = -1, pitMe = -1;      // W30-C part 1: PitSvFlags (-1 = no channel) and his OnPitRoad (-1 = from the log)
         static int me, raceSess = 2; static double greenT, flagT, est = 91.2545; static string yaml;
         static readonly Dictionary<int, double> bestOv = new Dictionary<int, double>(), lastOv = new Dictionary<int, double>();
@@ -105,7 +106,8 @@ namespace IRDash
             {
                 Car c = run[k]; int i = c.Idx; double d = dist[i];
                 pct[i] = d - Math.Floor(d); lap[i] = (int)Math.Floor(d); lc[i] = Math.Max(0, (int)Math.Floor(d) - 1);
-                pos[i] = green ? k + 1 : 0; est64[i] = pct[i] * est;
+                pos[i] = green ? k + 1 : paradeOn ? run.Count - k : 0; est64[i] = pct[i] * est;      // W46-A: the made-up parade runs back to front, so it differs from the qualifying grid
+                if (!green && paradeOn && i == me) paradeMe = run.Count - k;      // W46-A: the place he lines up in (section 10)
                 pit[i] = InPit(c, t); surf[i] = pit[i] ? 2 : 3;
                 int n = DoneAt(c, t);
                 // iRacing's F2Time: behind the leader at the last line crossing (a snapshot), here from the replay's own crossings
@@ -718,6 +720,46 @@ namespace IRDash
                 FB rb = new FB(yaml); rb.B("IsReplayPlaying", true); rb.U("PitSvFlags", 0x4F); rb.B("OnPitRoad", true); rb.B("IsOnTrack", true);
                 string rep = RaceLive.DeckPit(rb.Done(), true);
                 Ok("an in-sim replay is not the car: null (" + rep + ")", rep == "null", "");
+            }
+
+            Console.WriteLine("Section 10. W46-A: a late joiner (no qualifying row) starts from the parade order");
+            {
+                // the same race, but his rows in QualifyResultsInfo and in the qualifying session's results belong to a car that is not there
+                string y0 = yaml;
+                int qi = y0.IndexOf("QualifyResultsInfo:", StringComparison.Ordinal), ci = y0.IndexOf("CameraInfo:", StringComparison.Ordinal);
+                int lq = y0.IndexOf("SessionType: Lone Qualify", StringComparison.Ordinal), rc = y0.IndexOf("SessionType: Race", StringComparison.Ordinal);
+                System.Text.RegularExpressions.Regex mine = new System.Text.RegularExpressions.Regex("(?m)^(\\s+CarIdx: )" + me + "(\\r?)$");
+                string late = y0.Substring(0, lq) + mine.Replace(y0.Substring(lq, rc - lq), "${1}63$2") + y0.Substring(rc, qi - rc) + mine.Replace(y0.Substring(qi, ci - qi), "${1}63$2") + y0.Substring(ci);
+                SdkSession sl = SdkSession.Parse(late, 1); int[] gq;
+                Ok("the made-up late joiner has no grid row (" + RacePlace.Grid(late, me) + ", s.Grid " + sl.Grid.ContainsKey(me) + ")", RacePlace.Grid(late, me) == 0 && !sl.Grid.TryGetValue(me, out gq), "");
+                // the parade: iRacing numbers the grid before the green (CarIdxPosition = the order they line up in)
+                yaml = late; paradeOn = true; paradeMe = 0;
+                RaceField.TestReset(); RaceLive.Reset();
+                long logLen = new FileInfo(Log.FilePath).Exists ? new FileInfo(Log.FilePath).Length : 0;
+                Frame f = null; Dictionary<string, object> pre = null;
+                for (double t = greenT - 30; t <= greenT + 120; t += 0.05)
+                {
+                    f = Make(t, true, double.NaN, null); RaceField.TestTick(f); RaceLive.Feed(f, sl);
+                    if (pre == null && t >= greenT - 1) pre = Part(f, sl);
+                }
+                int want = paradeMe; Dictionary<string, object> po = Part(f, sl);
+                string logTail = ""; try { using (FileStream fs = new FileStream(Log.FilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) { fs.Position = logLen; logTail = new StreamReader(fs).ReadToEnd(); } } catch { }
+                Info("his parade place " + want + "; race part grid " + po["grid"] + ", gained " + po["gained"] + ", before the green " + (pre == null ? "-" : Convert.ToString(pre["grid"])));
+                Ok("he is somewhere in the parade order (P" + want + ")", want >= 1, "");
+                Ok("before the green the race part has no grid yet (the parade order moves until the green)", pre != null && pre["grid"] == null, pre == null ? "no part" : Convert.ToString(pre["grid"]));
+                Ok("after the green the race part's grid is the parade place P" + want, po["grid"] != null && Int(po["grid"]) == want, Convert.ToString(po["grid"]));
+                Ok("and gained is filled from it (grid - place)", po["gained"] != null, Convert.ToString(po["gained"]));
+                Ok("RaceField.ParadeGrid(race session) = " + want + " for the recorder; another session number = 0", RaceField.ParadeGrid(raceSess, false) == want && RaceField.ParadeGrid(raceSess + 1, false) == 0, RaceField.ParadeGrid(raceSess, false).ToString());
+                Ok("the log says: grid: P" + want + " from the parade order (not in the qualifying results)", logTail.Contains("grid: P" + want + " from the parade order (not in the qualifying results)"), logTail.Length > 300 ? logTail.Substring(logTail.Length - 300) : logTail);
+                // the same parade with his real qualifying row: the qualifying grid wins, and the log says nothing about the parade
+                yaml = y0; RaceField.TestReset(); RaceLive.Reset();
+                logLen = new FileInfo(Log.FilePath).Length;
+                for (double t = greenT - 30; t <= greenT + 120; t += 0.05) { f = Make(t, true, double.NaN, null); RaceField.TestTick(f); RaceLive.Feed(f, s); }
+                Dictionary<string, object> pq = Part(f, s); int[] gr; s.Grid.TryGetValue(me, out gr);
+                string tail2 = ""; try { using (FileStream fs = new FileStream(Log.FilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) { fs.Position = logLen; tail2 = new StreamReader(fs).ReadToEnd(); } } catch { }
+                Ok("with a qualifying row the grid is the qualifying place (P" + (gr == null ? 0 : gr[0]) + "), not the parade (P" + want + ")", gr != null && gr[0] != want && pq["grid"] != null && Int(pq["grid"]) == gr[0], Convert.ToString(pq["grid"]));
+                Ok("and no parade line in the log", !tail2.Contains("from the parade order"), tail2);
+                paradeOn = false; yaml = y0;
             }
 
             Console.WriteLine("  " + pass + " passed, " + fail + " failed");

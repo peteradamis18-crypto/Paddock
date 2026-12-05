@@ -203,7 +203,10 @@ namespace IRDash
             // position by lap is the fallback when the log has no first-lap position
             int startN = int.MaxValue; RfLap first = null;
             foreach (RfLap l in me.Laps) if (l.N < startN) { startN = l.N; first = l; }
-            int startPos = first != null ? first.Pos : 0;
+            // W46-A: the parade order at the green comes first (a late joiner's grid; PlaceRule still puts a qualifying row above it)
+            bool mixed = false; foreach (RfCar c in d.Cars) if (c.Cls != me.Cls) { mixed = true; break; }
+            int parade = mixed && d.ParadeCPos > 0 ? d.ParadeCPos : d.ParadePos;
+            int startPos = d.IsRace && parade > 0 ? parade : first != null ? first.Pos : 0;
             if (startPos <= 0)
             {
                 foreach (object o in A(G(sm, "trace")))
@@ -239,7 +242,21 @@ namespace IRDash
               .Append(",\"startPosition\":").Append(startPos).Append(",\"fieldSize\":").Append(fieldSize).Append(",\"positionsGained\":").Append(startPos - finish)
               .Append(",\"iratingChange\":").Append(double.IsNaN(irChange) ? "null" : ((int)Math.Round(irChange)).ToString(Inv))
               .Append(",\"gapToWinner\":").Append(double.IsNaN(gapWinner) ? "null" : N(gapWinner, "0.000")).Append(",\"gapLaps\":").Append(gapLaps)
-              .Append(",\"incidents\":").Append(Math.Max(fileInc, mt != null ? Math.Max(me.ResInc, I(G(mt, "inc"))) : me.ResInc)).Append(",\"cleanLaps\":").Append(clean).Append(",\"totalLaps\":").Append(totalLaps).Append('}');
+              .Append(",\"incidents\":").Append(Math.Max(fileInc, mt != null ? Math.Max(me.ResInc, I(G(mt, "inc"))) : me.ResInc)).Append(",\"cleanLaps\":").Append(clean).Append(",\"totalLaps\":").Append(totalLaps)
+              // W46-B/C: the incident limit (0 = none or not known), an official race, a field with AI cars, the strength of field
+              .Append(",\"incLimit\":").Append(d.IncLimit > 0 ? d.IncLimit : 0).Append(",\"official\":").Append(d.Official ? "true" : "false")
+              .Append(",\"ai\":").Append(AnyAi(d) ? "true" : "false").Append(",\"sof\":").Append(Sof(d)).Append('}');
+        }
+
+        static bool AnyAi(RfData d) { foreach (RfCar c in d.Cars) if (c.Ai) return true; return false; }
+
+        // W46-C: the strength of field of the real drivers (no AI; pace car and spectators are never in the log), iRacing's own formula
+        // (data.cs Race.Sof), rounded; 0 when fewer than two drivers have a rating
+        internal static int Sof(RfData d)
+        {
+            List<double> r = new List<double>();
+            foreach (RfCar c in d.Cars) if (!c.Ai && c.IR > 0) r.Add(c.IR);
+            return r.Count >= 2 ? (int)Math.Round(Race.Sof(r)) : 0;
         }
 
         static void Positions(StringBuilder sb, RfData d, Dictionary<string, object> sm)

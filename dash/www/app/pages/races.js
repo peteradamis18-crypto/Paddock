@@ -94,14 +94,14 @@ function talkLine(r) {
   return null;
 }
 
-// H1 data, decision 12 form: P8 /12 ▲4 3x iR +18 (Fmt.result); practice and qualifying: the kind and the laps instead
-function resultHtml(r) {
+// H1 data, decision 12 form: P8 /12 ▲4 3x iR EST +18 (Fmt.result); practice and qualifying: the kind and the laps instead
+function resultHtml(r, card) {      // card: the 600 px card, whose SOF sits on the foot line (W46-C), not in the result
   if (!r.isRace) return '<span class="res pq"><span class="kind">' + esc(Fmt.sessionName(r.type)) + '</span><b class="laps">' + plural(r.laps || 0, 'lap') + '</b></span>';
   // P2: an abandoned restart is DNF (96 px, --ink-3) and the lap it stopped on; no /12, no =, no incidents
   // W27-B: no start, no finish, no lap time: NO RESULT (the label of a practice row, --ink-3), never DNF · LAP 1
   if (Fmt.noResult && Fmt.noResult(r)) return '<span class="res pq"><span class="kind">NO RESULT</span></span>';
   if (abandoned(r)) return '<span class="res dnf"><b class="pos">DNF</b><span class="lapn">Lap ' + Math.max(1, r.laps || 0) + '</span></span>';
-  return '<span class="res">' + Fmt.result(r).map(p => p.k === 'pos' ? '<b class="pos">' + esc(p.t) + '</b>'
+  return '<span class="res">' + Fmt.result(r).filter(p => !(card && p.k === 'sof')).map(p => p.k === 'pos' ? '<b class="pos">' + esc(p.t) + '</b>'
     : '<span class="' + p.k + (p.cls ? ' ' + p.cls : '') + '">' + esc(p.t) + '</span>').join('') + '</span>';
 }
 // the best lap: 1:37.385 with a PB chip when this session set it, else the PB beside it. P2 (item 7): no clean lap but a timed one:
@@ -145,9 +145,12 @@ function cardHtml(r, on, selecting) {
     '<span class="c-top"><span class="when">' + esc(whenLabel(r.startMs)) + (r.kept ? DOT + 'Kept' : '') + '</span>' +
       // P3 (findings-pass-3 item 17): ON YOUTUBE is a quiet word with a green dot, not the OUT chip's filled block
       (sl ? (isShared(r) ? '<span class="share yt"><i class="ydot"></i>' + esc(sl.t) + '</span>' : '<span class="share ' + chipCls(sl.cls) + ' ' + sl.cls + '">' + esc(sl.t) + '</span>') : '') + '</span>' +
-    resultHtml(r) +
-    '<span class="lap">' + lapHtml(r) + '</span>' +
-    '<span class="c-foot"><span class="where">' + esc(Fmt.trackShort(r.track)) + (r.car ? DOT + esc(carShort(r.car)) : '') + '</span>' +
+    resultHtml(r, true) +
+    // W46-C: the kind of race (OFFICIAL, AI RACE, RACE) at the right of the lap line, the one free place on a 600 px card (the top
+    // line's date and share state fill it); an official race's series takes the car's place on the foot line, SOF at its right
+    '<span class="lap"><span class="lt">' + lapHtml(r) + '</span>' + (r.isRace ? '<span class="kd">' + esc(Fmt.raceKind({ official: r.official, ai: r.ai })) + '</span>' : '') + '</span>' +
+    '<span class="c-foot"><span class="where">' + esc(Fmt.trackShort(r.track)) + (r.official && r.series ? DOT + esc(r.series) : r.car ? DOT + esc(carShort(r.car)) : '') + '</span>' +
+      (r.official && r.sof > 0 ? '<span class="sof">SOF ' + esc(r.sof) + '</span>' : '') +
       (r.hlWord ? '<span class="hl">' + esc(r.hlWord) + '</span>' : '') + '</span>' +
     '</button>';
 }
@@ -321,6 +324,7 @@ const Races = {
       '<div class="o-main">' +
         '<div class="o-pic' + (r.thumb ? '' : ' nothumb') + '">' + (r.thumb ? '<img alt="" src="' + esc(thumbUrl(r)) + '" onerror="this.parentNode.classList.add(\'nothumb\');this.remove()">' : '') + '<div class="ghost">' + esc(Fmt.trackShort(r.track)) + '</div></div>' +
         '<div class="o-facts">' +
+          (r.isRace ? '<div class="o-kind">' + esc(Fmt.raceKind(r)) + '</div>' : '') +
           '<div class="when">' + esc(whenLabel(r.startMs)) + (r.kept ? DOT + 'Kept' : '') + '</div>' +
           '<div class="o-track">' + esc(r.track) + '</div>' +
           (r.config ? '<div class="o-config">' + esc(r.config) + '</div>' : '') +

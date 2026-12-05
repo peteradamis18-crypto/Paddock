@@ -39,7 +39,7 @@ Copy-Item -Force (Join-Path $fix 'sub-stub.js') "$tmp\app\pages\review-progress.
 Remove-Item "$tmp\app\pages\review-more.js" -ErrorAction SilentlyContinue
 $utf8 = New-Object Text.UTF8Encoding($false)
 $read = { param($n) [IO.File]::ReadAllText((Join-Path $fix $n), [Text.Encoding]::UTF8).Trim() }
-$states = 'card-practice-8', 'card-practice-2', 'card-race', 'card-nolap', 'card-working', 'card-onelap', 'card-race-ra'
+$states = 'card-practice-8', 'card-practice-2', 'card-race', 'card-nolap', 'card-working', 'card-onelap', 'card-race-ra', 'card-race-official'
 $fx = ($states | ForEach-Object { "'$_': " + (& $read "$_.json") }) -join ",`n"
 $shellSrc = & $read 'card-shell.html'
 # the pictures (and section 5) draw with the real map (W4-2) when it is in the tree: Road Atlanta's outline as irdash sends it
@@ -198,7 +198,7 @@ window.__run = async () => {
   const RACE0 = JSON.stringify(FX['card-race']);
   await use('card-race'); j = FX['card-race'];
   checkLook('race', '.show');
-  ok('1. race: the result row leads the top line, Fmt.result\'s one line: P4 /19 ▲3 3x · +4.2 S iR +41, 48 px, P in ink', qa('.rv-top .res span').map(txt).join(' ') === 'P4 /19 ▲3 3x · +4.2 S iR +41' && getComputedStyle(q('.res .r-pos')).fontSize === '48px' && getComputedStyle(q('.res .r-pos')).color !== GOLD && box('.rv-top .res').r >= 1920 - 64 - 1, qa('.rv-top .res span').map(txt).join(' '));
+  ok('1. race: the result row leads the top line, Fmt.result\'s one line: P4 /19 ▲3 3x · +4.2 S iR EST +41, 48 px, P in ink', qa('.rv-top .res span').map(txt).join(' ') === 'P4 /19 ▲3 3x · +4.2 S iR EST +41' && getComputedStyle(q('.res .r-pos')).fontSize === '48px' && getComputedStyle(q('.res .r-pos')).color !== GOLD && box('.rv-top .res').r >= 1920 - 64 - 1, qa('.rv-top .res span').map(txt).join(' '));
   ok('1. P2 race: RACE and the one short time end the top line (MAZDA... · RACE · FRI 13 NOV 20:27)', txt('.rv-top .sub').endsWith('· RACE · ' + Fmt.whenShort(j.session.date)), txt('.rv-top .sub'));
   ok('2. race story: point 0 is the grid slot (P7, START), then one point per lap (' + j.race.positions.length + '), P1 side up (3.9)', (() => { const p = qa('.pos .pt'); if (p.length !== j.race.positions.length + 1) return false; if (p.map(x => +x.dataset.p).join() !== [j.session.result.start].concat(j.race.positions).join()) return false; if (!p[0].classList.contains('grid')) return false; const y7 = +p[0].getAttribute('cy'), y4 = +p[p.length - 1].getAttribute('cy'); return y4 < y7; })(), qa('.pos .pt').map(x => x.dataset.p).join());
   ok('2. race story: START under the first point, LAP 15 under the last, a P label at every place (P4 P5 P6 P7)', qa('.pos-x span').map(txt).join('|') === 'START|LAP 15' && qa('.pos-wrap .yl').map(txt).join(' ') === 'P4 P5 P6 P7' &&
@@ -353,15 +353,15 @@ window.__run = async () => {
     // a long track name gives way (ellipsis) and the head's right edge stays inside the card
     const head = () => qa('.rv-top .res span').map(txt).join(' ');
     await use('card-race', {}, () => { const r = window.__fx['card-race'] = JSON.parse(RACE0); r.session.result.inc = 8; r.race.incidentCost = 4.2; r.session.track = 'Autodromo Internazionale Enzo e Dino Ferrari'; r.session.config = 'Grand Prix Circuit'; });
-    ok('2. W18-C the head says 8x · +4.2 S in the 8x\'s own span and size, its right edge inside the card at 1920 px with a long track name', head() === 'P4 /19 ▲3 8x · +4.2 S iR +41' && txt('.res .r-inc') === '8x · +4.2 S' && getComputedStyle(q('.res .r-inc')).fontSize === getComputedStyle(q('.res .r-ir')).fontSize &&
+    ok('2. W18-C the head says 8x · +4.2 S in the 8x\'s own span and size, its right edge inside the card at 1920 px with a long track name', head() === 'P4 /19 ▲3 8x · +4.2 S iR EST +41' && txt('.res .r-inc') === '8x · +4.2 S' && getComputedStyle(q('.res .r-inc')).fontSize === getComputedStyle(q('.res .r-ir')).fontSize &&
       box('.rv-top .res').r <= box('.rv-top').r + 1 && box('.rv-top').r <= 1920 && box('.rv-top .what').r <= box('.rv-top .res').l + 1, head() + ' ' + JSON.stringify(box('.rv-top .res')) + ' top ' + box('.rv-top').r);
     checkLook('W18-C the head with the incident cost', '.show');
     await use('card-race', {}, () => { const r = window.__fx['card-race'] = JSON.parse(RACE0); r.session.result.inc = 8; delete r.race.incidentCost; r.v = 6; });
-    ok('2. W18-C a v6 answer (no incidentCost): 8x alone', head() === 'P4 /19 ▲3 8x iR +41', head());
+    ok('2. W18-C a v6 answer (no incidentCost): 8x alone', head() === 'P4 /19 ▲3 8x iR EST +41', head());
     await use('card-race', {}, () => { const r = window.__fx['card-race'] = JSON.parse(RACE0); r.session.result.inc = 8; r.race.incidentCost = null; });
-    ok('2. W18-C incidentCost null: 8x alone', head() === 'P4 /19 ▲3 8x iR +41', head());
+    ok('2. W18-C incidentCost null: 8x alone', head() === 'P4 /19 ▲3 8x iR EST +41', head());
     await use('card-race', {}, () => { const r = window.__fx['card-race'] = JSON.parse(RACE0); r.session.result.inc = 8; r.race.incidentCost = 0.06; });
-    ok('2. W18-C incidentCost under 0.1 s: 8x alone', head() === 'P4 /19 ▲3 8x iR +41', head());
+    ok('2. W18-C incidentCost under 0.1 s: 8x alone', head() === 'P4 /19 ▲3 8x iR EST +41', head());
     // every value null (he led every lap): no strip
     await use('card-race', {}, () => { const r = window.__fx['card-race'] = JSON.parse(RACE0); r.race.ahead = r.race.positions.map(() => null); });
     ok('2. W12-B ahead all null: no AHEAD strip, the chart keeps its 124 px', !q('.ah-strip') && q('.pos').getAttribute('height') === '124');
@@ -464,6 +464,23 @@ window.__run = async () => {
       ok('2. W27-A Road America: an incident turn shows beside its lap where it has room, each clear of lines, dots and labels; lap 3 (no turn) none',
         gi.every(e => want[e.dataset.lap] === txt(e) && clearOf(e) === '') && !gi.some(e => e.dataset.lap === '3'), gi.map(e => txt(e) + ' ' + clearOf(e)).join(' | ') || 'no label');
     }
+    // ---------------- W46-B/C: tomorrow's official GR86 Cup at Road America (card-race-official: card-race-ra with an official result,
+    // P12 from P20 of 20, 4x of a 17x limit, iR EST +18, SOF 1450, the series GR86 CUP)
+    const OF0 = JSON.stringify(FX['card-race-official']);
+    await use('card-race-official'); j = FX['card-race-official'];
+    checkLook('W46 official', '.show');
+    ok('2. W46-C official: the top line says OFFICIAL · GR86 CUP · SOF 1450 · ' + Fmt.whenShort(j.session.date) + ' (the series names the car)', txt('.rv-top .sub') === 'OFFICIAL · GR86 CUP · SOF 1450 · ' + Fmt.whenShort(j.session.date), txt('.rv-top .sub'));
+    ok('2. W46-B/C official: the result line P12 · FROM P20 4x / 17 · +0.8 S iR EST +18 (the limit after the count, iR an estimate; SOF on the sub line)', head() === 'P12 · FROM P20 4x / 17 · +0.8 S iR EST +18' && !q('.res .r-sof'), head());
+    ok('2. W46-C official: the result line stays inside the card at 1920 px and clear of the title; ROAD AMERICA is not cut', box('.rv-top .res').r <= 1920 - 64 + 1 && box('.rv-top .what').r <= box('.rv-top .res').l + 1 && q('.rv-top .trk').scrollWidth <= q('.rv-top .trk').clientWidth + 1, JSON.stringify([box('.rv-top .what'), box('.rv-top .res'), q('.rv-top .trk').scrollWidth, q('.rv-top .trk').clientWidth]));
+    await use('card-race-official', {}, () => { const r = window.__fx['card-race-official'].session.result; r.series = ''; });
+    ok('2. W46-C official with no series match: TOYOTA GR86 · OFFICIAL · SOF 1450 · when', txt('.rv-top .sub') === 'TOYOTA GR86 · OFFICIAL · SOF 1450 · ' + Fmt.whenShort(j.session.date), txt('.rv-top .sub'));
+    await use('card-race-official', {}, () => { window.__fx['card-race-official'] = JSON.parse(OF0); const r = window.__fx['card-race-official'].session.result; r.series = ''; r.sof = null; });
+    ok('2. W46-C official with no series match and no SOF: OFFICIAL alone, no SOF part', txt('.rv-top .sub') === 'TOYOTA GR86 · OFFICIAL · ' + Fmt.whenShort(j.session.date) && !q('.res .r-sof'), txt('.rv-top .sub') + ' / ' + head());
+    await use('card-race-official', {}, () => { window.__fx['card-race-official'] = JSON.parse(OF0); const r = window.__fx['card-race-official'].session.result; r.official = false; r.ai = true; r.series = ''; r.irating = null; });
+    ok('2. W46-C a race with AI cars: AI RACE, no SOF even with a figure, no iR', txt('.rv-top .sub') === 'TOYOTA GR86 · AI RACE · ' + Fmt.whenShort(j.session.date) && !q('.res .r-sof') && !/iR/.test(head()), txt('.rv-top .sub') + ' / ' + head());
+    await use('card-race-official', {}, () => { window.__fx['card-race-official'] = JSON.parse(OF0); const r = window.__fx['card-race-official'].session.result; r.official = false; r.ai = false; r.series = ''; r.incLimit = null; });
+    ok('2. W46-B/C a plain race: RACE, and with no limit the count alone (4x · +0.8 S)', txt('.rv-top .sub') === 'TOYOTA GR86 · RACE · ' + Fmt.whenShort(j.session.date) && txt('.res .r-inc') === '4x · +0.8 S', txt('.rv-top .sub') + ' / ' + head());
+    window.__fx['card-race-official'] = JSON.parse(OF0);
     window.__fx['card-race'] = JSON.parse(RACE0);
     await use('card-race'); j = FX['card-race'];
   }
@@ -514,11 +531,11 @@ window.__run = async () => {
   await use('card-race', {}, () => { window.__fx['card-race'].session.result.irating = null; });
   ok('1. race without the iRating change: P4 /19 ▲3 3x · +4.2 S', qa('.rv-top .res span').map(txt).join(' ') === 'P4 /19 ▲3 3x · +4.2 S', qa('.rv-top .res span').map(txt).join(' '));
   await use('card-race', {}, () => { window.__fx['card-race'].session.result.irating = -12; });
-  ok('1. race with a loss: P4 /19 ▲3 3x · +4.2 S iR −12', qa('.rv-top .res span').map(txt).join(' ') === 'P4 /19 ▲3 3x · +4.2 S iR −12', qa('.rv-top .res span').map(txt).join(' '));
+  ok('1. race with a loss: P4 /19 ▲3 3x · +4.2 S iR EST −12', qa('.rv-top .res span').map(txt).join(' ') === 'P4 /19 ▲3 3x · +4.2 S iR EST −12', qa('.rv-top .res span').map(txt).join(' '));
   window.__fx['card-race'].session.result.irating = 41;
   // W9-B (findings-pass-7 item 5): started last of 19 (START skips qualifying) is P4 · FROM P19, not ▲15; started P7 keeps ▲3 (above)
   await use('card-race', {}, () => { window.__fx['card-race'].session.result.start = 19; });
-  ok('1. W9-B race from the back of the grid: P4 · FROM P19 3x · +4.2 S iR +41, no triangle, no /19, FROM in the result\'s green', qa('.rv-top .res span').map(txt).join(' ') === 'P4 · FROM P19 3x · +4.2 S iR +41' && !/▲/.test(txt('.rv-top .res')) && getComputedStyle(q('.res .from')).color === getComputedStyle(q('.res .r-up')).color && q('.res .from').classList.contains('r-up'), qa('.rv-top .res span').map(txt).join(' '));
+  ok('1. W9-B race from the back of the grid: P4 · FROM P19 3x · +4.2 S iR EST +41, no triangle, no /19, FROM in the result\'s green', qa('.rv-top .res span').map(txt).join(' ') === 'P4 · FROM P19 3x · +4.2 S iR EST +41' && !/▲/.test(txt('.rv-top .res')) && getComputedStyle(q('.res .from')).color === getComputedStyle(q('.res .r-up')).color && q('.res .from').classList.contains('r-up'), qa('.rv-top .res span').map(txt).join(' '));
   window.__fx['card-race'] = JSON.parse(RACE0);
   // W9-B: fewer than 3 laps with a gap, or none at all: no gap line, no axis, the label is POSITION
   await use('card-race', {}, () => { const r = window.__fx['card-race'] = JSON.parse(RACE0); r.race.gaps = [null, 2.1, null, null, 3.0]; });
@@ -674,7 +691,7 @@ window.__run = async () => {
     const cn = txt(q('.card .c-name')), bar = qa('.plan span').map(txt).join('|');
     ok('4. the fixture corner "Left Hook": the TIME LOST card and the NEXT TIME bar say it once', cn === 'LEFT HOOK' && /^NEXT TIME\|LEFT HOOK\|/.test(bar) && !/LEFT HOOK · LEFT HOOK/i.test(document.querySelector('#page').textContent), cn + ' / ' + bar);
     window.__fx['card-practice-8'] = JSON.parse(keep); }
-  ok('4. resultParts (Fmt.result): P4 /19 ▲3 3x iR +41 / P9 /12 ▼2 / P5 = / nothing without a finish', M.resultParts({ finish: 4, start: 7, field: 19, inc: 3, irating: 41 }).map(x => x.t).join(' ') === 'P4 /19 ▲3 3x iR +41' && M.resultParts({ finish: 9, start: 7, field: 12 }).map(x => x.k).join() === 'pos,of,down' && M.resultParts({ finish: 5, start: 5 }).map(x => x.t).join(' ') === 'P5 =' && M.resultParts({ finish: 0 }).length === 0);
+  ok('4. resultParts (Fmt.result): P4 /19 ▲3 3x iR EST +41 / P9 /12 ▼2 / P5 = / nothing without a finish', M.resultParts({ finish: 4, start: 7, field: 19, inc: 3, irating: 41 }).map(x => x.t).join(' ') === 'P4 /19 ▲3 3x iR EST +41' && M.resultParts({ finish: 9, start: 7, field: 12 }).map(x => x.k).join() === 'pos,of,down' && M.resultParts({ finish: 5, start: 5 }).map(x => x.t).join(' ') === 'P5 =' && M.resultParts({ finish: 0 }).length === 0);
   ok('4. whatShort reads the fields, not the sentence: brake 14 m = BRAKE 14 M EARLY; entry 4 km/h = ENTRY −4 KM/H; no phase = NO SINGLE CAUSE', M.whatShort({ phase: 'brake', value: 14, unit: 'm', happened: 'You braked 99 m earlier' }) === 'BRAKE 14 M EARLY' && M.whatShort({ phase: 'entry', value: 4, unit: 'km/h' }) === 'ENTRY −4 KM/H' && M.whatShort({ phase: '', value: null }) === 'NO SINGLE CAUSE');
   ok('4. tipShort from advice + board: BRAKE AT 150 M / BRAKE LATER / nothing without advice', M.tipShort({ phase: 'brake', board: 150, advice: true }) === 'BRAKE AT 150 M' && M.tipShort({ phase: 'brake', board: null, advice: true }) === 'BRAKE LATER' && M.tipShort({ phase: 'brake', board: 150, advice: false }) === '');
   ok('4. subject: a race\'s clean-air card, else the first card, else the costliest corner (3.1)', M.subject({ cards: [{ rank: 1, corner: { n: 9 } }], race: { cleanAir: { corner: { n: 12 } } } }).corner.n === 12 && M.subject({ cards: [{ rank: 2, corner: { n: 3 } }, { rank: 1, corner: { n: 9 } }] }).corner.n === 9 && M.subject({ cards: [], race: { corners: [{ n: 4, label: 'T4', lost: 0.2, clip: null }] } }).corner.n === 4);
@@ -797,6 +814,8 @@ $shotsList = @(
   @('race-watch', "window.__setup = { fx: 'card-race', online: true, opts: {}, watch: '.cr-watch' };"),
   # W27-A: tonight's Road America GR86 race (won from P20) as review.cs v8 answers it
   @('race-roadamerica', "window.__setup = { fx: 'card-race-ra', online: true, opts: {} };"),
+  # W46-C: the official race (OFFICIAL · GR86 CUP, SOF 1450, 4x / 17, iR EST +18)
+  @('race-official', "window.__setup = { fx: 'card-race-official', online: true, opts: {} };"),
   @('nolap', "window.__setup = { fx: 'card-nolap', online: true, opts: {} };"),
   @('working', "window.__setup = { fx: 'card-working', online: true, opts: {} };"),
   @('offline', "window.__setup = { fx: 'card-practice-8', online: false, opts: {} };"),

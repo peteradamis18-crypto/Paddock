@@ -33,6 +33,9 @@ try {
   'Section 3. source'
   $rev = Get-Content (Join-Path $root 'dash\src\review.cs') -Raw; $hl = Get-Content (Join-Path $root 'dash\src\highlights.cs') -Raw; $pr = Get-Content (Join-Path $root 'dash\src\placerule.cs') -Raw
   ok 'review.cs and highlights.cs both use PlaceRule' ($rev -match 'PlaceRule\.Apply' -and $hl -match 'PlaceRule\.Start' -and $hl -match 'PlaceRule\.Finish')
+  $recs = Get-Content (Join-Path $root 'dash\src\recorder.cs') -Raw; $fld = Get-Content (Join-Path $root 'dash\src\field.cs') -Raw
+  ok 'W46-A the recorder asks RaceField.ParadeGrid only when the start is still 0 in a race' ($recs -match 's\.StartPos == 0 && SessionIndex\.IsRaceType\(s\.Type\)\) \{ int pg = RaceField\.ParadeGrid\(s\.SessionNum')
+  ok 'W46-A the field log keeps the parade place only in states 1 to 3 before the green' ($fld -match 'st >= 1 && st <= 3 && double\.IsNaN\(D\.GreenT\)')
   ok 'placerule.cs is C# 5 and in dash\build.ps1' ((-not ($pr -match '(^|[\s(=,+:])\$"|\?\.[A-Za-z]|\bnameof\(|out var ')) -and $buildList -match 'src\\placerule\.cs')
 } catch { ok 'the test ran without an exception' $false $_.Exception.Message }
 finally { try { Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue } catch { } }

@@ -242,6 +242,7 @@ namespace IRDash
             return d;
         }
         static bool Multi(Dictionary<int, int> cls) { HashSet<int> s = new HashSet<int>(cls.Values); return s.Count > 1; }
+        public static bool IsMulti(string yaml) { return !string.IsNullOrEmpty(yaml) && Multi(Classes(yaml)); }      // W46-A: a class place is the place in a mixed field
 
         public static void Results(string yaml, int sessionNum, int carIdx, out int pos, out int field)
         {
@@ -1444,7 +1445,13 @@ namespace IRDash
         {
             string y = s.PosYaml; s.PosYaml = ""; s.PosAt = now;
             if (y.Length == 0) return;
-            try { RacePlace.Update(s, y); } catch (Exception ex) { Log.W("recorder: could not read the race positions (" + ex.Message + ")"); }
+            try
+            {
+                RacePlace.Update(s, y);
+                // W46-A: no qualifying row for him (a late joiner): the parade order the field log fixed at the green is the start
+                if (s.StartPos == 0 && SessionIndex.IsRaceType(s.Type)) { int pg = RaceField.ParadeGrid(s.SessionNum, RacePlace.IsMulti(y)); if (pg > 0) s.StartPos = pg; }
+            }
+            catch (Exception ex) { Log.W("recorder: could not read the race positions (" + ex.Message + ")"); }
         }
 
         static void BeginSession(Frame f, double now)

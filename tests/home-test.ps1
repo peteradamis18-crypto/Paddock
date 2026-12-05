@@ -53,6 +53,8 @@ $statesJs = & $read 'states.js'
 $statesJs += "`nwindow.__setups['nopb'] = fx => { window.__setups['rig-on-idle'](fx); fx.state.mydrive.all = [{ id: 'r1', car: 'Toyota GR86', carShort: 'GR86', track: 'Road Atlanta', trackShort: 'Road Atlanta', n: 1, ago: 'yesterday', chosen: true }]; fx.home.pbs = []; };"
 # W15-E: the picture state for the iR change on the MY DRIVES race rows (with the countdown and its three upcoming rows at one size)
 $statesJs += "`nwindow.__setups['ir'] = fx => { window.__setups['race-owned'](fx); const rs = fx.library.races.filter(r => r.isRace && r.finish > 0); rs.forEach((r, i) => { r.ir = i === 0 ? 41 : i === 1 ? -23 : null; }); };"
+# W46-C: the tile after tomorrow's official race (OFFICIAL · GR86 CUP, SOF 1450, iR EST)
+$statesJs += "`nwindow.__setups['official'] = fx => { window.__setups['after-drive'](fx); Object.assign(fx.library.races[0], { official: true, ai: false, sof: 1450, series: 'GR86 CUP', start: 20, field: 20, finish: 12 }); };"
 $common = @('--headless=new', '--disable-gpu', '--no-first-run', "--user-data-dir=$tmp\prof", '--allow-file-access-from-files', '--window-size=1920,1080', '--hide-scrollbars', '--force-device-scale-factor=1')
 function Page([string]$name, [string]$state, [string]$run) {
   $setup = $statesJs + "`nwindow.__base = JSON.stringify(window.__fx);" + $(if ($state) { "`ntry { sessionStorage.clear(); } catch (e) { }`nwindow.__setups['$state'](window.__fx);" } else { '' })
@@ -198,8 +200,8 @@ window.__run = async () => {
     if (st === 'after-drive') {
       const a = window.__fx.library.races[0];
       const tile = 'kind ' + txt('.after .tl') + ' | ' + txt('.after .pos') + ' ' + txt('.after .tp .of') + ' ' + txt('.after .tp .up') + ' | ' + txt('.after .inc') + ' ' + txt('.after .ir') + ' | ' + txt('.after .best') + ' ' + txt('.after .pbref');
-      ok('1. after a race: the result tile in Fmt.result\'s form: RACE, P3 /19 ▲6 (green), 2x, iR +18 (green), 1:33.512 against PB 1:33.012, REVIEW (' + tile + ')',
-        vis(q('.after')) && tile === 'kind Race | P3 /19 ▲6 | 2x iR+18 | 1:33.512 PB 1:33.012' && q('.after .ir').classList.contains('up') && !q('.after .best').classList.contains('pb') && /review/i.test(txt('.after button')), tile);
+      ok('1. after a race: the result tile in Fmt.result\'s form: RACE, P3 /19 ▲6 (green), 2x, iR EST +18 (green), 1:33.512 against PB 1:33.012, REVIEW (' + tile + ')',
+        vis(q('.after')) && tile === 'kind RACE | P3 /19 ▲6 | 2x iR EST+18 | 1:33.512 PB 1:33.012' && q('.after .ir').classList.contains('up') && !q('.after .best').classList.contains('pb') && /review/i.test(txt('.after button')), tile);
       ok('1. after a race: the finish is the 96 px number, the rest 36 px or 24 px', getComputedStyle(q('.after .pos')).fontSize === '96px' && getComputedStyle(q('.after .tp .up')).fontSize === '36px' && getComputedStyle(q('.after .best')).fontSize === '36px', getComputedStyle(q('.after .pos')).fontSize);
       ok('1. after a race: no sentence and no file size in the tile', !/\bGB\b|\bMB\b|\.\s/.test(txt('.after')) && txt('.after').split(/\s+/).length <= 14, txt('.after'));
       ok('1. after a drive: MY RACES does not repeat the card\'s race (two rows, the older ones)', [...document.querySelectorAll('#page .mine .mr')].map(r => r.dataset.id).join() === window.__fx.library.races.slice(1, 3).map(r => r.id).join());
@@ -297,13 +299,27 @@ window.__run = async () => {
   {
     const rows = [...document.querySelectorAll('#page .mine .mr')].filter(r => r.querySelector('.pos')), ir = r => r.querySelector('.ir');
     const t = r => ir(r) ? ir(r).textContent.trim() : '';
-    ok('1. W15-E a race row carries the iR change after the place: iR +41 in the gain colour, iR −23 in the loss colour, iR 0 dim', rows.length >= 3 && t(rows[0]) === 'iR +41' && getComputedStyle(ir(rows[0])).color === colour('--gain') && t(rows[1]) === 'iR −23' && getComputedStyle(ir(rows[1])).color === colour('--loss') && t(rows[2]) === 'iR 0' && getComputedStyle(ir(rows[2])).color === colour('--ink-2'), rows.map(t).join('|'));
+    ok('1. W15-E a race row carries the iR change after the place: iR EST +41 in the gain colour, iR EST −23 in the loss colour, iR EST 0 dim', rows.length >= 3 && t(rows[0]) === 'iR EST +41' && getComputedStyle(ir(rows[0])).color === colour('--gain') && t(rows[1]) === 'iR EST −23' && getComputedStyle(ir(rows[1])).color === colour('--loss') && t(rows[2]) === 'iR EST 0' && getComputedStyle(ir(rows[2])).color === colour('--ink-2'), rows.map(t).join('|'));
     ok('1. W15-E the iR text sits after the place and its FROM / arrow on the same line; a practice row has none', rows.every(r => !ir(r) || (ir(r).previousElementSibling && ir(r).getBoundingClientRect().left >= ir(r).previousElementSibling.getBoundingClientRect().right - 1 && Math.abs(ir(r).getBoundingClientRect().bottom - r.querySelector('.pos').getBoundingClientRect().bottom) < 14)) && ![...document.querySelectorAll('#page .mine .mr .lapt')].some(l => l.closest('.mr').querySelector('.ir')));
     // W16-E: the gap from the end of "iR" to the first number is the same for + and the wider minus (within 2 px)
     const gap = e => { const a = e.firstChild, d = e.lastChild, r1 = document.createRange(), r2 = document.createRange(); r1.setStart(a, 0); r1.setEnd(a, 2); r2.setStart(d, 0); r2.setEnd(d, 1); return r2.getBoundingClientRect().left - r1.getBoundingClientRect().right; };
     const gp = gap(ir(rows[0])), gm = gap(ir(rows[1]));
-    ok('1. W16-E the gap after iR to the first number is the same for iR +41 and iR −23 (within 2 px)', gp > 0 && Math.abs(gp - gm) <= 2, gp.toFixed(1) + ' vs ' + gm.toFixed(1));
+    ok('1. W16-E the gap after iR to the first number is the same for iR EST +41 and iR EST −23 (within 2 px)', gp > 0 && Math.abs(gp - gm) <= 2, gp.toFixed(1) + ' vs ' + gm.toFixed(1));
   }
+  await use('rig-on-idle', fx => { fx.library.races.forEach(r => { r.ir = null; }); });
+  // W46-C: the tile names the kind of race; W46-B: its iR is an estimate (iR EST)
+  await use('after-drive', fx => { Object.assign(fx.library.races[0], { official: true, ai: false, sof: 1450, series: 'GR86 CUP', start: 20, field: 20, finish: 12 }); });
+  ok('1. W46-C an official race: the tile says OFFICIAL · GR86 CUP over P12 · FROM P20, then SOF 1450 (36 px --ink-2), 2x, iR EST', txt('.after .tl') === 'OFFICIAL · GR86 CUP' && txt('.after .tc .sof') === 'SOF 1450' && txt('.after .tc') === 'SOF 14502xiR EST+18' && getComputedStyle(q('.after .tc .sof')).fontSize === '36px' && getComputedStyle(q('.after .tc .sof')).color === colour('--ink-2') && txt('.after .tc .ir i') === 'iR EST' && txt('.after .tl').split(' · ').every(p => p.split(' ').length <= 5), txt('.after .tl') + ' / ' + txt('.after .tp') + ' / ' + txt('.after .tc'));
+  ok('1. W46-C the tile stays inside its box: the place row (P12 · FROM P20) and the facts row (SOF, 2x, iR EST)', ['.after .tp', '.after .tc'].every(s => q(s).scrollWidth <= q(s).clientWidth + 1 && [...q(s).children].every(k => k.getBoundingClientRect().right <= q('.after').getBoundingClientRect().right - 20)), ['.after .tp', '.after .tc'].map(s => q(s).scrollWidth + '/' + q(s).clientWidth).join(' '));
+  await use('after-drive', fx => { Object.assign(fx.library.races[0], { official: true, ai: false, sof: 0, series: '' }); });
+  ok('1. W46-C official with no series and no SOF: OFFICIAL alone, no SOF', txt('.after .tl') === 'OFFICIAL' && !q('.after .sof'), txt('.after .tl') + ' / ' + txt('.after .tc'));
+  await use('after-drive', fx => { Object.assign(fx.library.races[0], { official: false, ai: true, sof: 1450, series: '' }); });
+  ok('1. W46-C a race with AI cars: AI RACE, no SOF', txt('.after .tl') === 'AI RACE' && !q('.after .sof'), txt('.after .tl') + ' / ' + txt('.after .tc'));
+  ok('1. W46-C Fmt.raceKind: OFFICIAL · GR86 CUP / OFFICIAL / AI RACE / RACE; Fmt.inc 4, 17 = 4x / 17, 4 = 4x',
+    F.raceKind({ official: true, series: 'gr86 cup' }) === 'OFFICIAL · GR86 CUP' && F.raceKind({ official: true, series: '' }) === 'OFFICIAL' && F.raceKind({ ai: true }) === 'AI RACE' && F.raceKind({}) === 'RACE' && F.raceKind(null) === 'RACE' &&
+    F.inc(4, 17) === '4x / 17' && F.inc(4) === '4x' && F.inc(4, 0) === '4x' && F.inc(null, 17) === F.none &&
+    F.resultText({ finish: 12, field: 20, start: 14, inc: 4, incLimit: 17, ir: 18, official: true, sof: 1450 }) === 'P12 /20 ▲2 SOF 1450 4x / 17 iR EST +18' && F.resultText({ finish: 12, field: 20, start: 14, sof: 1450 }) === 'P12 /20 ▲2',
+    F.resultText({ finish: 12, field: 20, start: 14, inc: 4, incLimit: 17, ir: 18, official: true, sof: 1450 }));
   await use('rig-on-idle', fx => { fx.library.races.forEach(r => { r.ir = null; }); });
   ok('1. W15-E no iR change in the library: no iR text on any row', document.querySelectorAll('#page .mine .mr').length >= 3 && !document.querySelector('#page .mine .mr .ir'), String(document.querySelectorAll('#page .mine .mr .ir').length));
   // Fmt.whenShort (item 16): the one short form of a drive's time
@@ -321,13 +337,13 @@ window.__run = async () => {
   ok('2. H2 4:55 ahead: "4:55" (minutes and seconds, no hour)', M.countdown(T0 + 295000, T0).hero === '4:55');
   ok('2. the ring: 30:01 null, 30:00 = 0, 15:00 = 0.5, 0:01 near 1', M.countdown(T0 + 1801000, T0).ring === null && M.countdown(T0 + 1800000, T0).ring === 0 && M.countdown(T0 + 900000, T0).ring === 0.5 && M.countdown(T0 + 1000, T0).ring > 0.999);
   ok('2. started or past: no hero, no ring', M.countdown(T0, T0).hero === null && M.countdown(T0 - 5000, T0).ring === null);
-  ok('2. W9-B Fmt.result from the back of the grid (start = field): P8 · FROM P12 3x iR +18 (no triangle, no /12); last from last P12 · FROM P12; a field of one keeps the old form',
-    F.resultText({ finish: 8, field: 12, start: 12, inc: 3, ir: 18 }) === 'P8 · FROM P12 3x iR +18' && F.result({ finish: 8, field: 12, start: 12 }).map(p => p.k).join() === 'pos,up from' &&
+  ok('2. W9-B Fmt.result from the back of the grid (start = field): P8 · FROM P12 3x iR EST +18 (no triangle, no /12); last from last P12 · FROM P12; a field of one keeps the old form',
+    F.resultText({ finish: 8, field: 12, start: 12, inc: 3, ir: 18 }) === 'P8 · FROM P12 3x iR EST +18' && F.result({ finish: 8, field: 12, start: 12 }).map(p => p.k).join() === 'pos,up from' &&
     F.resultText({ finish: 12, field: 12, start: 12 }) === 'P12 · FROM P12' && F.result({ finish: 12, field: 12, start: 12 })[1].k === 'same from' && F.resultText({ finish: 1, field: 1, start: 1 }) === 'P1 /1 =',
     F.resultText({ finish: 8, field: 12, start: 12, inc: 3, ir: 18 }));
   ok('2. a part second rounds down (4:55.9 = 4:55; 12:34.9 = 12 MIN)', M.countdown(T0 + 295900, T0).hero === '4:55' && M.countdown(T0 + 754900, T0).hero === '12');
-  ok('2. H2 Fmt.result: P8 /12 ▲4 3x iR +18; held =; lost ▼2; unknown finish P– and nothing else about the place; unknown incidents and iR left out',
-    F.resultText({ finish: 8, field: 13, start: 12, inc: 3, ir: 18 }) === 'P8 /13 ▲4 3x iR +18' && F.resultText({ finish: 5, field: 9, start: 5 }) === 'P5 /9 =' && F.resultText({ finish: 7, start: 5, inc: 0, ir: -7 }) === 'P7 ▼2 0x iR −7' && F.resultText({ finish: 0, field: 12, start: 3, inc: 1 }) === 'P– 1x' && F.resultText({ finish: 2, field: 0, start: 0, inc: null, ir: null }) === 'P2',
+  ok('2. H2 Fmt.result: P8 /12 ▲4 3x iR EST +18; held =; lost ▼2; unknown finish P– and nothing else about the place; unknown incidents and iR left out',
+    F.resultText({ finish: 8, field: 13, start: 12, inc: 3, ir: 18 }) === 'P8 /13 ▲4 3x iR EST +18' && F.resultText({ finish: 5, field: 9, start: 5 }) === 'P5 /9 =' && F.resultText({ finish: 7, start: 5, inc: 0, ir: -7 }) === 'P7 ▼2 0x iR EST −7' && F.resultText({ finish: 0, field: 12, start: 3, inc: 1 }) === 'P– 1x' && F.resultText({ finish: 2, field: 0, start: 0, inc: null, ir: null }) === 'P2',
     [F.resultText({ finish: 8, field: 13, start: 12, inc: 3, ir: 18 }), F.resultText({ finish: 5, field: 9, start: 5 }), F.resultText({ finish: 7, start: 5, inc: 0, ir: -7 }), F.resultText({ finish: 0, field: 12, start: 3, inc: 1 })].join(' | '));
   ok('2. H2 Fmt.result parts carry their kinds (pos, of, up / down / same, inc, ir up)', JSON.stringify(F.result({ finish: 8, field: 13, start: 12, inc: 3, ir: 18 }).map(p => p.k)) === '["pos","of","up","inc","ir up"]');
   const shorts = ['Virginia International Raceway', 'Road America', 'Sebring International Raceway', 'Michelin Raceway Road Atlanta', 'Lime Rock Park - Full Course', 'Okayama International Circuit', 'Circuit de Spa-Francorchamps', 'Daytona International Speedway', 'Brands Hatch Circuit', 'Watkins Glen International'].map(F.trackShort);
@@ -742,7 +758,7 @@ Src 'P2: MY RACES filters with Fmt.abandoned and laps >= 1, and writes every tim
 
 # ---------------- one picture per state ----------------
 Section 'pictures'
-foreach ($s in 'rig-off', 'rig-on-idle', 'race-soon', 'session-garage', 'offline', 'kids', 'after-drive', 'after-race-pb', 'after-race-noresult', 'after-practice', 'rig-problem', 'pb-here', 'drive-loading', 'drive-failed', 'race-owned', 'race-notowned', 'flag-lights-off', 'night-found', 'ai-again', 'rest', 'again', 'gain-from', 'nopb', 'ir') {
+foreach ($s in 'rig-off', 'rig-on-idle', 'race-soon', 'session-garage', 'offline', 'kids', 'after-drive', 'after-race-pb', 'after-race-noresult', 'after-practice', 'rig-problem', 'pb-here', 'drive-loading', 'drive-failed', 'race-owned', 'race-notowned', 'flag-lights-off', 'night-found', 'ai-again', 'rest', 'again', 'gain-from', 'nopb', 'ir', 'official') {
   $png = Join-Path $shots "home-$s.png"; Remove-Item $png -ErrorAction SilentlyContinue
   # W8-E: the AI weekend's AGAIN is pick()'s own now (the fixture's mydrive.ai), with W8-P's line under it
   $u = Page "s-$s" $s ''

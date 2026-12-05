@@ -103,7 +103,8 @@ namespace IRDash
             Ok("2. paragraph 1 says what happened, the decisive lap from the field log",
                 parts[0] == "Started P15, finished P4 of 24 (+11). The move that decided it: the pass for P4 on lap 17 at T10. 2x incidents.", parts[0]);
             Ok("2. paragraph 2: car and track, date, series, laps, lap time and the iRating change",
-                parts[1] == "Toyota GR86 at Road Atlanta, 13 Nov 2026 · iRacing GR86 Cup · 20 laps · best 1:34.850 (lap 12) · iRating +38 (1650 to 1688)", parts[1]);
+                parts[1] == "Toyota GR86 at Road Atlanta, 13 Nov 2026 · iRacing GR86 Cup · 20 laps · best 1:34.850 (lap 12) · iRating about +38 (estimated)", parts[1]);
+            Ok("2. W46-B the public text says the iRating change is an estimate, with no from-to span", parts[1].Contains("iRating about +38 (estimated)") && !parts[1].Contains("1650 to") && !parts[1].Contains("1688"), parts[1]);
             Ok("2. paragraph 3: the chapters, first 0:00", parts[2].StartsWith("0:00 Start\n6:52 Incident +2x\n13:00 Best lap") && parts[2].EndsWith("20:48 Finish"), parts[2]);
             Ok("2. the sign-off from youtube_signoff= ends it", parts[3] == "Thanks for watching. Sim rig: Simucube, triple screens.");
             Ok("2. no sign-off set: none at all", !Cuts.StoryDescription(p, f, "").Contains("Thanks") && Cuts.StoryDescription(p, f, "").EndsWith("20:48 Finish"));

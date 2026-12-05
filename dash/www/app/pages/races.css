@@ -51,6 +51,8 @@
 .rc .c-top { display: flex; align-items: center; gap: 16px; min-height: 32px; font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track);
   text-transform: uppercase; line-height: 1.2; white-space: nowrap; }
 .rc .c-top .when { flex: 1; min-width: 0; color: var(--ink-2); overflow: hidden; }     /* P2 item 17: --ink-2, it sat at 2.5:1 on sky */
+.rc .lap .lt { display: flex; align-items: baseline; gap: 16px; min-width: 0; overflow: hidden; }
+.rc .lap .kd { margin-left: auto; flex: none; font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; color: var(--ink); }      /* W46-C: OFFICIAL, AI RACE or RACE */
 .rc .keylabel.done { color: var(--gain); }
 .rc .keylabel.busy { color: var(--ink); }
 .rc .keylabel.wait { color: var(--ink-3); }
@@ -58,7 +60,7 @@
 .rc .keylabel.ask { color: var(--amber); }
 
 /* line 2: the result. P 96 px leads; /12, ▲4, 3x, iR +18 at 36 px on its baseline */
-.rc .res { display: flex; align-items: baseline; gap: 20px; font-size: var(--t-read); line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rc .res { display: flex; align-items: baseline; gap: 16px; font-size: var(--t-read); line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .rc .res .pos { font-size: var(--t-display); font-weight: 600; color: var(--ink); letter-spacing: 0; }
 .rc .res .of { margin-left: -12px; color: var(--ink-2); }
 .rc .res .up { color: var(--gain); }
@@ -66,6 +68,7 @@
 .rc .res .same { color: var(--ink-3); }
 .rc .res .inc { color: var(--ink-2); }
 .rc .res .ir { color: var(--ink-2); }            /* the arrow carries the colour; iR is read, not flagged */
+.rc .res .sof { color: var(--ink-2); }           /* W46-C: SOF 1450 of an official race */
 /* practice / qualifying: the kind and the laps on the same line height as P, so every card's rows line up */
 .rc .res.pq { min-height: 96px; align-items: flex-end; gap: 24px; }
 .rc .res.pq .kind { font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; color: var(--ink-3); }
@@ -93,6 +96,7 @@
   height: 56px; margin: 0 -24px -16px; padding: 0 24px; background: color-mix(in srgb, var(--panel) 90%, transparent); }
 .rc .c-foot .where { flex: 1; min-width: 0; overflow: hidden; color: var(--ink-2); }
 .rc .c-foot .hl { color: var(--ink-2); font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; }
+.rc .c-foot .sof { flex: none; color: var(--ink-2); font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; font-variant-numeric: tabular-nums; }      /* W46-C */
 
 /* select mode: a tick box on each card (the date moves over); a ticked card keeps the --ink outline */
 .rc .card > .tick { position: absolute; top: 16px; left: 24px; width: 40px; height: 40px; border-radius: 6px; border: 3px solid var(--ink);
@@ -123,6 +127,7 @@
   letter-spacing: var(--track); text-transform: uppercase; text-align: center; padding: 0 40px; }
 .rc .o-facts { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .rc .o-facts .when { font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; color: var(--ink-3); }
+.rc .o-facts .o-kind { font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; color: var(--ink); }      /* W46-C: OFFICIAL · GR86 CUP */
 .rc .o-track { font-size: var(--t-title); line-height: 1.05; }
 .rc .o-config { font-size: var(--t-body); letter-spacing: var(--track); text-transform: uppercase; color: var(--ink-3); }
 .rc .o-car { font-size: var(--t-read); color: var(--ink-2); }

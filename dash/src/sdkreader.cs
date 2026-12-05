@@ -456,7 +456,7 @@ namespace IRDash
     // ---- W2-1: the session YAML parsed once (Sdk.Session) ----
     sealed class SdkDriver
     {
-        public int Idx, ClassId; public string Num = "", ShortName = "", UserName = "", ClassShort = "", ClassColor = ""; public bool IsPaceCar, IsSpectator;
+        public int Idx, ClassId; public string Num = "", ShortName = "", UserName = "", ClassShort = "", ClassColor = ""; public bool IsPaceCar, IsSpectator, IsAi;
         public double ClassEstLap, ClassRelSpeed;                 // 1000x R1: CarClassEstLapTime (the EstTime fallback of the relative), CarClassRelSpeed (class order)
     }
     sealed class SdkSessionRow
@@ -516,6 +516,26 @@ namespace IRDash
             if (i > 0 && (low == "jr" || low == "sr" || low == "ii" || low == "iii" || low == "iv")) i--;
             string s = w[i].TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9');
             return s.Length > 0 ? s : w[i];
+        }
+        // W46-B: twenty real drivers may share a surname. When two or more real drivers (not AI, not the pace car, not spectators) have the
+        // same one, each gets the initial of his first name: "J. Smith", "A. Smith" (the pages draw names in caps). Unique names and AI fields stay.
+        public static void TellApart(SdkDriver[] drivers)
+        {
+            if (drivers == null) return;
+            Dictionary<string, int> count = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            foreach (SdkDriver d in drivers)
+            {
+                if (d == null || d.IsPaceCar || d.IsSpectator || d.IsAi || d.ShortName.Length == 0) continue;
+                int n; count.TryGetValue(d.ShortName, out n); count[d.ShortName] = n + 1;
+            }
+            foreach (SdkDriver d in drivers)
+            {
+                int n;
+                if (d == null || d.IsPaceCar || d.IsSpectator || d.IsAi || !count.TryGetValue(d.ShortName, out n) || n < 2) continue;
+                string[] w = (d.UserName ?? "").Trim().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                if (w.Length < 2 || !char.IsLetter(w[0][0])) continue;
+                d.ShortName = char.ToUpperInvariant(w[0][0]) + ". " + d.ShortName;
+            }
         }
         // "0xffda59" -> "#ffda59"
         static string Colour(string c)
@@ -583,13 +603,14 @@ namespace IRDash
                     d.Num = Str(r, "CarNumber"); d.UserName = Str(r, "UserName");
                     d.ShortName = Surname(d.UserName);
                     d.ClassId = Int(Str(r, "CarClassID")); d.ClassShort = Str(r, "CarClassShortName"); d.ClassColor = Colour(Str(r, "CarClassColor"));
-                    d.IsPaceCar = Str(r, "CarIsPaceCar") == "1"; d.IsSpectator = Str(r, "IsSpectator") == "1";
+                    d.IsPaceCar = Str(r, "CarIsPaceCar") == "1"; d.IsSpectator = Str(r, "IsSpectator") == "1"; d.IsAi = Str(r, "CarIsAI") == "1";
                     d.ClassEstLap = Lead(Str(r, "CarClassEstLapTime")); d.ClassRelSpeed = Lead(Str(r, "CarClassRelSpeed"));
                     if (d.Idx >= s.Drivers.Length) Array.Resize(ref s.Drivers, d.Idx + 1);
                     s.Drivers[d.Idx] = d;
                     if (!d.IsPaceCar && !d.IsSpectator) seenClass.Add(d.ClassId);
                 }
             s.Multiclass = classes > 1 || seenClass.Count > 1;
+            TellApart(s.Drivers);
 
             // 1000x R1: sectors, track length, the grid
             List<double> starts = new List<double>();
