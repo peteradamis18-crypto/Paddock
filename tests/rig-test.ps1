@@ -373,11 +373,29 @@ window.__run = async () => {
       window.__push({ settings: Object.assign({}, base, { voiceTrack: '' }) }); await sleep(60);
       ok('5. VOICE: SAY line without a drive yet: SAY · GET OUT · VOLUME UP', sv() && txt(sv()) === 'SAY · GET OUT · VOLUME UP', sv() ? txt(sv()) : 'no line');
       window.__push({ settings: Object.assign({}, base, { voiceTrack: 'Road America' }) }); await sleep(60);
-      ok('5. VOICE: SAY line with his newest track in its own case', txt(sv()) === 'SAY · GET OUT · VOLUME UP · PRACTICE AT Road America', txt(sv()));
+      ok('5. VOICE: SAY line with his newest track in its own case (W38-A: sayText has it; the row shows the longest whole form that fits)', M.sayText(Object.assign({}, base, { voiceTrack: 'Road America' })) === 'SAY · GET OUT · VOLUME UP · PRACTICE AT Road America' && M.sayForms(Object.assign({}, base, { voiceTrack: 'Road America' }))[0] === 'SAY · GET OUT · VOLUME UP · PRACTICE AT Road America' && txt(sv()) !== '' && 'SAY · GET OUT · VOLUME UP · PRACTICE AT Road America'.startsWith(txt(sv())), txt(sv()));
       ok('5. VOICE: the SAY line is dim (ink-3, not ink), no sentence, no em dash, text-transform none (the name keeps its case)', getComputedStyle(sv()).color !== INK && getComputedStyle(sv()).textTransform === 'none' && !/—|[.!?]/.test(txt(sv())), getComputedStyle(sv()).color);
       ok('5. VOICE: the word is still first and the SAY line adds no button', txt(vv()) === 'OPENAI' && !vr().querySelector('button') && vr().querySelector('.val').nextElementSibling === sv());
       window.__push({ settings: Object.assign({}, base, { voice: 'KEY NEEDED', voiceKeyFile: false, voiceTrack: 'Road America' }) }); await sleep(60);
       ok('5. VOICE: next to PASTE KEY the SAY line stays, the button stays at the right end', !!sv() && !!vr().querySelector('.btn.pastekey') && vr().querySelector('.btn.pastekey').getBoundingClientRect().left > sv().getBoundingClientRect().right - 1);
+      // W38-A: wide and narrow rows: the line is one of the three whole forms (or hidden), never a cut word or an ellipsis
+      {
+        const forms = ['SAY · GET OUT · VOLUME UP · PRACTICE AT Road America', 'SAY · GET OUT · VOLUME UP', 'SAY · GET OUT'], clean = t => t === '' || forms.includes(t);
+        const seen = [];
+        for (const w of [1500, 900, 700, 600, 500, 420, 340, 260, 120]) {
+          vr().style.width = w + 'px'; window.dispatchEvent(new Event('resize')); await sleep(40);
+          const t = txt(sv()), fits = sv().scrollWidth <= sv().clientWidth;
+          seen.push(w + ':' + (sv().hidden ? 'hidden' : t.length));
+          if (!(clean(t) && fits && !/…|\.\.\./.test(t) && (!sv().hidden || t === ''))) { ok('5. W38-A: SAY line whole at row width ' + w, false, t + ' fits=' + fits); break; }
+        }
+        vr().style.width = '1500px'; window.dispatchEvent(new Event('resize')); await sleep(40);
+        const wide = txt(sv()); vr().style.width = '420px'; window.dispatchEvent(new Event('resize')); await sleep(40);
+        const narrow = txt(sv()), nh = sv().hidden;
+        vr().style.width = '';
+        ok('5. W38-A: SAY line is always a whole form (or hidden), never cut or an ellipsis; wide shows the full line, narrow a shorter one', wide === forms[0] && (nh || (narrow.length < wide.length && forms.includes(narrow))), seen.join(' ') + ' / ' + wide + ' / ' + narrow);
+        ok('5. W38-A: the PASTE KEY button stays on the row at any width', !!vr().querySelector('.btn.pastekey'));
+        window.dispatchEvent(new Event('resize')); await sleep(40);
+      }
       ok('5. sayText: the track alone, trimmed; nothing = the three phrases', M.sayText({ voiceTrack: ' Spa ' }) === 'SAY · GET OUT · VOLUME UP · PRACTICE AT Spa' && M.sayText(null) === 'SAY · GET OUT · VOLUME UP');
     }
     window.__push({ settings: JSON.parse(JSON.stringify(window.__server.settings)) }); await sleep(60);
