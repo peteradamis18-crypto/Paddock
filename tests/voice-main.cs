@@ -483,11 +483,30 @@ namespace IRDash
                 // STARTING until the wav grows past its header (the pretend mic opens after 0.6 s and records 1.5 s more), then LISTENING and the tone
                 Gap(); Clear(); ClearTones(); Ini(key1 + "voice_capture_ms=600\r\nvoice_capture_hold=1500\r\n"); Answer(OpenAiEnvelope(show), 0, 200);
                 r = Press("toggle"); Thread.Sleep(250); km = Msg(); int tonesEarly = Tones().Count; string stEarly = State();
-                Ok("W19-A before the mic opens: STARTING on the top screen, no tone yet, state listening (the key follows it)", r.Contains("\"say\":\"STARTING\"") && Sv(km, "text") == "STARTING" && Sv(km, "kind") == "wait" && tonesEarly == 0 && stEarly == "listening", Sv(km, "text") + " " + tonesEarly + " " + stEarly);
+                Ok("W19-A before the mic opens: STARTING on the top screen, no tone yet, state starting (the key follows it)", r.Contains("\"say\":\"STARTING\"") && Sv(km, "text") == "STARTING" && Sv(km, "kind") == "wait" && tonesEarly == 0 && stEarly == "starting", Sv(km, "text") + " " + tonesEarly + " " + stEarly);
                 Thread.Sleep(750); km = Msg();
                 Ok("W19-A once the wav has grown past its header: LISTENING and the start tone", Sv(km, "text") == "LISTENING" && Tones().Count == 1 && Tones()[0] == "start", Sv(km, "text") + " " + string.Join(" ", Tones().ToArray()));
                 Thread.Sleep(400); r = Press("toggle");
                 Ok("W19-A a second press stops it (THINKING) and the press goes on to the answer", r.Contains("\"say\":\"THINKING\"") && WaitState("done", 8000) && Did().Count == 1 && Did()[0] == "nav=rig" && Tones().Count == 2 && Tones()[1] == "stop", r);
+                // W24-A: the poll tells the truth: starting -> listening -> thinking -> confirm (with left) -> done, and key -> ready when a key appears
+                Gap(); Clear(); ClearTones(); Ini(key1 + "voice_capture_ms=500\r\nvoice_capture_hold=300\r\n"); Answer(OpenAiEnvelope(drive), 500, 200);
+                Press("toggle");
+                List<string> seq = new List<string>(); List<string> lefts = new List<string>(); string lastSt = "";
+                DateTime seqEnd = DateTime.UtcNow.AddSeconds(12);
+                while (DateTime.UtcNow < seqEnd)
+                {
+                    Dictionary<string, object> vj = Obj(Voice.Json()); string st = Sv(vj, "state");
+                    if (st != lastSt) { seq.Add(st); lastSt = st; }
+                    if (st == "confirm") { string lf = Sv(vj, "left"); if (lefts.Count == 0 || lefts[lefts.Count - 1] != lf) lefts.Add(lf); }
+                    if (st == "done") break;
+                    Thread.Sleep(20);
+                }
+                Ok("W24-A the poll's states in order: starting, listening, thinking, confirm, done", string.Join(",", seq.ToArray()) == "starting,listening,thinking,confirm,done", string.Join(",", seq.ToArray()));
+                Ok("W24-A the confirm state carries left = whole seconds of the 3 s window (3, 2, 1) and no other state carries it", lefts.Count >= 3 && lefts[0] == "3" && lefts.Contains("2") && lefts.Contains("1") && !Obj(Voice.Json()).ContainsKey("left"), string.Join(",", lefts.ToArray()));
+                Gap(); Ini(oaUrl); r = Press("toggle");
+                Ok("W24-A no key: the press is refused (KEY NEEDED) and the poll says key", r.StartsWith("409 ") && State() == "key", r + " " + State());
+                Ini(oaUrl + "voice_key=sk-test-SECRET123\r\n");
+                Ok("W24-A a pasted key clears KEY NEEDED without a press: the poll says ready", State() == "ready", State());
                 // nothing arrives within 1.5 s: NO MIC
                 Gap(); Clear(); ClearTones(); before = Requests(); Ini(key1 + "voice_capture_ms=4000\r\n"); System.Diagnostics.Stopwatch nm = System.Diagnostics.Stopwatch.StartNew(); Press("toggle");
                 bool nmFail = WaitState("failed", 4000); long nmAt = nm.ElapsedMilliseconds;
@@ -545,7 +564,7 @@ namespace IRDash
                     Watch.SimState = "off";
                     Gap(); Clear(); Ini(oaUrl + "voice_key=sk-test-SECRET123\r\nvoice_capture_ms=3000\r\n"); Press("toggle");
                     r = Press("testmic");
-                    Ok("W22-B while TALK is listening: BUSY · TRY AGAIN (409), TALK goes on", r.StartsWith("409 ") && r.Contains("\"say\":\"BUSY " + midot + " TRY AGAIN\"") && State() == "listening", r + " " + State());
+                    Ok("W22-B while TALK is listening: BUSY · TRY AGAIN (409), TALK goes on", r.StartsWith("409 ") && r.Contains("\"say\":\"BUSY " + midot + " TRY AGAIN\"") && (State() == "starting" || State() == "listening"), r + " " + State());
                     Press("cancel"); Gap(); Clear(); Ini(oaUrl);
                     Ok("W22-B after the cancel the test works again", Press("testmic").StartsWith("200 "), "");
                 }

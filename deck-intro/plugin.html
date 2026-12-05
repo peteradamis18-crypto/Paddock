@@ -336,9 +336,10 @@ class Screen {
   // a request that got no answer at all (refused, or the 2 s timeout) marks the screen; a bad body does not (that is not a hung irdash)
   // inside one poll, once a request got no answer the next ones are not tried (ANALYSIS asks two routes: 2 x 2 s)
   async get(path) { if (this.inPoll && this.lastFail) throw new Error('irdash not answering'); let r; try { r = await fetchT(API + path); } catch (e) { this.lastFail = true; throw e; } return await r.json(); }
+  // W24-A: true only when irdash answered with an ok status; a 409 or no answer is false, so the screen can drop what the press showed early
   async cmd(c, a, base) {
-    try { await sendCmd((base || '/api/do') + '?c=' + encodeURIComponent(c) + (a ? '&a=' + encodeURIComponent(a) : '')); }
-    catch (e) { log(this.name + ': irdash not reachable'); }
+    try { const r = await sendCmd((base || '/api/do') + '?c=' + encodeURIComponent(c) + (a ? '&a=' + encodeURIComponent(a) : '')); return !!r.ok; }
+    catch (e) { log(this.name + ': irdash not reachable'); return false; }
   }
   switchTo(profile) { switchedAt = performance.now(); send({ event: 'switchToProfile', context: pluginUUID, device: deviceId, payload: profile ? { profile } : {} }); }   // no name = your own keys
 }
@@ -426,7 +427,7 @@ const Friends = new class extends Screen {
     if (r.act === 'coach') this.hold('coach', !this.cur('coach', this.g.coach));
     if (r.act === 'board') this.hold('board', !this.cur('board', this.g.board));
     this.relayout();
-    await this.cmd(r.act, r.arg, '/api/guest/do');
+    if (!(await this.cmd(r.act, r.arg, '/api/guest/do'))) { this.local = {}; this.relayout(); }   // W24-A: refused or no answer: back to the last real state
     await this.refreshSoon(250);
   }
 
@@ -548,30 +549,40 @@ const LIVE_WHAT = {
 // LISTENING with the seconds left in red (counted here from the moment the add-on saw listening start: voice.cs stops at 10 s),
 // THINKING, KEY NEEDED on an amber key, TALK otherwise (irdash away too: then the key is grey like every live key, a press only fails).
 // /api/voice is asked every 0.5 s only while TALK is busy (after a press), else once a minute with the summary (the deck's request budget).
-const TALK_START_MS = 500;                                   // W21-B: STARTING after a press, then LISTENING with the countdown
 const TALK_CAP_S = 10;                                      // voice.cs VoiceCore.MaxListenSec
+const TALK_MISS_KEEP = 3;                                   // W24-A: failed polls the busy state survives (the fourth falls back to TALK)
+const TALK_FAILED_MS = 8000;                                // W24-A: TRY AGAIN stays this long, then TALK
 KEYART.ROLE.listen = [KEYART.C.key, KEYART.C.redSoft];      // red words on the dark key (a red fill is only for keys that end something)
 const Talk = {
-  st: '', since: 0, askedAt: -1e9, following: false, pressAt: -1e9,
-  // W21-B: /api/voice says listening from the press, the mic opens 0.3 to 1 s later (voice.cs shows STARTING): no field says so yet,
-  // so the key reads STARTING for TALK_START_MS after its own press (a "starting" state from irdash wins at once)
-  starting() { return this.st === 'starting' || (this.st === 'listening' && performance.now() - this.pressAt < TALK_START_MS); },
+  st: '', since: 0, askedAt: -1e9, following: false, misses: 0, left: 0,
+  // W24-A: irdash's /api/voice says starting from the press until the mic is open, then listening: the key follows it, no timer of its own
+  starting() { return this.st === 'starting'; },
   busy() { return this.st === 'starting' || this.st === 'listening' || this.st === 'thinking' || this.st === 'confirm'; },
   take(v) {
-    const s = v && typeof v.state === 'string' ? v.state : '';
-    if (s !== this.st) { this.st = s; this.since = performance.now(); }
+    const ok = !!v && typeof v.state === 'string';
+    if (!ok) {
+      // one missed poll must not end LISTENING or THINKING mid-capture: the busy state holds through three, the fourth falls back
+      this.misses++;
+      if (this.busy() && this.misses <= TALK_MISS_KEEP) { Live.paint(false); return; }
+    } else this.misses = 0;
+    const s = ok ? v.state : '';
+    if (s !== this.st) {
+      this.st = s; this.since = performance.now();
+      if (s === 'failed') later(TALK_FAILED_MS + 50, () => Live.paint(false));   // TRY AGAIN goes by itself after 8 s
+    }
+    this.left = ok && v.left != null ? Math.max(0, Math.min(3, parseInt(v.left, 10) || 0)) : 0;
     Live.paint(false);
     if (this.busy()) this.follow();
   },
   // 10, 9, ... 1: never 0 while irdash still says listening (its capture ends a moment after the 10 s)
-  left() { return Math.max(1, Math.min(TALK_CAP_S, Math.ceil(TALK_CAP_S - (performance.now() - Math.max(this.since, this.pressAt + TALK_START_MS)) / 1000))); },
+  secs() { return Math.max(1, Math.min(TALK_CAP_S, Math.ceil(TALK_CAP_S - (performance.now() - this.since) / 1000))); },
   spec(b) {
-    if (this.starting()) return Object.assign(b, { label: ['STARTING'] });                      // the dark key, no countdown yet
-    if (this.st === 'listening') return Object.assign(b, { label: ['LISTENING'], role: 'listen', count: { main: String(this.left()) } });
+    if (this.st === 'starting') return Object.assign(b, { label: ['STARTING'] });                // the dark key, no countdown yet
+    if (this.st === 'listening') return Object.assign(b, { label: ['LISTENING'], role: 'listen', count: { main: String(this.secs()) } });
     if (this.st === 'thinking') return Object.assign(b, { label: ['THINKING'] });
     if (this.st === 'key') return Object.assign(b, { label: ['KEY', 'NEEDED'], role: 'amber' });
-    if (this.st === 'confirm') return Object.assign(b, { label: ['CANCEL'], role: 'amber' });   // a press cancels the waiting plan
-    if (this.st === 'failed') return Object.assign(b, { label: ['TRY', 'AGAIN'] });
+    if (this.st === 'confirm') return Object.assign(b, { label: ['CANCEL · ' + Math.max(1, this.left || 3)], role: 'amber' });   // a press cancels the waiting plan; the window's seconds
+    if (this.st === 'failed' && performance.now() - this.since < TALK_FAILED_MS) return Object.assign(b, { label: ['TRY', 'AGAIN'] });
     return b;
   },
   async fetch() { this.askedAt = performance.now(); try { this.take(await (await fetchT(API + '/api/voice', 0, { 'X-Paddock': PADDOCK_SECRET })).json()); } catch (e) { this.take(null); } },
@@ -593,8 +604,7 @@ const Talk = {
       const r = await sendCmd('/api/do?c=' + LIVE_WHAT.talk.cmd + '&a=' + LIVE_WHAT.talk.arg);
       try { const j = await r.json(); v = j && j.voice; } catch (e) { }       // every talk answer carries the /api/voice object (409 KEY NEEDED too)
     } catch (e) { log('live talk: irdash not reachable'); this.take(null); return; }
-    if (v) { if (v.state === 'listening' && this.st !== 'listening') this.pressAt = performance.now(); this.take(v); } else this.fetch();
-    later(TALK_START_MS + 20, () => Live.paint(false));          // STARTING turns into LISTENING 10 on time, even with a slow poll
+    if (v) this.take(v); else this.fetch();
   },
 };
 
@@ -650,13 +660,18 @@ const Live = {
 
     const st = this.item(w.item);
     if (st.known && !st.live) { sendCmd('/api/keymsg?key=' + encodeURIComponent(w.key || what) + '&text=' + encodeURIComponent(w.dead) + '&kind=no').catch(() => { }); return; }
+    let h = null;
     if (st.vol != null) {
-      const h = { until: Date.now() + 4000 };
+      h = { until: Date.now() + 4000 };
       if (w.toggle) h.mute = !st.mute; else { h.vol = Math.max(0, Math.min(100, st.vol + w.step)); h.mute = false; }
       this.held[w.item] = h; this.paint(false);                                // rule 9: the press shows at once
-      if (w.toggle) sendCmd('/api/keymsg?key=' + encodeURIComponent(w.key) + '&text=' + encodeURIComponent(h.mute ? 'SPOTTER OFF' : 'SPOTTER ON') + '&kind=ok').catch(() => { });
     }
-    try { await sendCmd('/api/do?c=' + w.cmd + '&a=' + encodeURIComponent(w.arg)); } catch (e) { log('live ' + what + ': irdash not reachable'); }
+    let ok = false;
+    try { ok = !!(await sendCmd('/api/do?c=' + w.cmd + '&a=' + encodeURIComponent(w.arg))).ok; } catch (e) { log('live ' + what + ': irdash not reachable'); }
+    // W24-A: a refusal (409) or a dead irdash: no ON or level stays up, the key goes back to the last real state
+    if (!ok) { delete this.held[w.item]; this.paint(false); return; }
+    // the SPOTTER's ON / OFF word on the top screen goes after the command's answer, and only when it worked
+    if (h && w.toggle) sendCmd('/api/keymsg?key=' + encodeURIComponent(w.key) + '&text=' + encodeURIComponent(h.mute ? 'SPOTTER OFF' : 'SPOTTER ON') + '&kind=ok').catch(() => { });
     later(1200, () => this.fetch(true)); later(3000, () => this.fetch(true));   // then the real level (irdeck wrote it)
   },
 };
@@ -715,7 +730,7 @@ const Overlays = new class extends Screen {
     if (r.act === 'ovtoggle') { const w = this.o.widgets.find(x => x.id === r.arg); if (w) this.held[r.arg] = { on: !this.on(w), until: now + 4000 }; }
     if (r.act === 'ovsave') this.flashes['ovsave'] = now + 1800;
     this.relayout();
-    await this.cmd(r.act, r.arg);
+    if (!(await this.cmd(r.act, r.arg))) { this.held = {}; delete this.flashes['ovsave']; this.relayout(); }   // W24-A: refused or no answer: back to the last real state
     await this.refreshSoon(250);
   }
 
@@ -2357,6 +2372,7 @@ function connectElgatoStreamDeckSocket(port, uuid, registerEvent, info) {
       else if (isDocKey) { docKeys.add(e.context); RigDoctor.icon(true); }
       else if (isLive) {
         const what = (e.payload && e.payload.settings && e.payload.settings.what) || ''; Live.keys.set(e.context, LIVE_WHAT[what] ? what : 'vol-up'); delete Live.shown[e.context];
+        Live.fetch(true);      // W24-A: a key that appears asks for the level at once, not after up to 5 s with a bare picture
         if (Health.grey) send({ event: 'setImage', context: e.context, payload: { image: Health.greyPic(what, Health.word(), Live.base(Live.keys.get(e.context))), target: 0 } }); else Live.paint(false);
       }
       else if (pos) { tiles[pos] = e.context; send({ event: 'setImage', context: e.context, payload: { image: blank(), target: 0 } }); }

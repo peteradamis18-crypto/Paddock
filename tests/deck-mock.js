@@ -75,7 +75,7 @@
     }
     if (M.cfg.fakeFetch) {
       // an /api/ path the test gave data for is a read (the RACES list: /api/rec/races); any other /api/ path is a command
-      if (path.startsWith('/api/') && M.fx[path.split('?')[0]] === undefined) return new Promise(res => later(M.cfg.apiMs, () => { if (M.onApi) M.onApi(path); res(new Response(M.apiReply ? (M.apiReply(path, opt) || 'ok') : 'ok')); }));
+      if (path.startsWith('/api/') && M.fx[path.split('?')[0]] === undefined) return new Promise(res => later(M.cfg.apiMs, () => { if (M.onApi) M.onApi(path); res(new Response(M.apiReply ? (M.apiReply(path, opt) || 'ok') : 'ok', { status: M.apiStatus ? (M.apiStatus(path) || 200) : 200 })); }));
       const fx = M.fx[path.split('?')[0]];
       // W16-A: the real gate (rigstate.cs ChangesState) refuses a GET of /api/voice without the add-on's X-Paddock header (403)
       if (path.split('?')[0] === '/api/voice' && !(opt && opt.headers && opt.headers['X-Paddock'])) return new Promise(res => later(M.cfg.getMs, () => res(new Response('{"error":"refused"}', { status: 403, headers: { 'Content-Type': 'application/json' } }))));
