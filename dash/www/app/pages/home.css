@@ -46,6 +46,7 @@
 .home .mr .lapt { font-size: var(--t-title); line-height: 1; font-weight: 600; color: var(--ink); }
 .home .mr .pl { font-size: var(--t-body); line-height: 1.2; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; color: var(--ink-3); }
 .home .mr .kind { font-size: var(--t-read); line-height: 1.2; font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; color: var(--ink); }
+.home .ir .sg { display: inline-block; width: .8em; text-align: center; }
 .home .mr .ir { font-size: var(--t-read); line-height: 1; }
 .home .mr .ir:not(.up):not(.down) { color: var(--ink-2); }
 .home .mr .of, .home .mr .up, .home .mr .down, .home .mr .same { font-size: var(--t-read); line-height: 1; }
