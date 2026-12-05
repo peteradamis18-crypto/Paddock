@@ -265,6 +265,20 @@ try {
   Push 'keymsg' ('{"seq":904,"key":"skip-session","text":"Car still moving, press again","kind":"no","at":' + $at + '}')
   ok 'a refusal 5 s old from an irdash without showMs still shows (8 s for kind no)' (Wait-Until "$kind === 'key-no' && document.getElementById('banner').textContent === 'Car still moving, press again'" 2)
   ok 'and goes at its 8 s' (Wait-Until 'document.getElementById("banner").hidden' 5)
+  # W18-B: the LISTENING word carries a thin gold bar that empties over 10 s (a CSS animation); no other word has it
+  $at = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+  Push 'keymsg' ('{"seq":906,"key":"talk","text":"LISTENING","kind":"wait","at":' + $at + ',"ageMs":0,"showMs":11000}')
+  $bar = 'document.getElementById("banner").dataset.listen === "1" && getComputedStyle(document.getElementById("banner"), "::after").animationName === "listen-bar" && getComputedStyle(document.getElementById("banner"), "::after").animationDuration === "10s"'
+  ok 'W18-B: LISTENING shows the bar (::after, listen-bar, 10 s)' (Wait-Until "document.getElementById('banner').textContent === 'LISTENING' && $bar" 3) (Cdp-Eval 'document.getElementById("banner").dataset.listen')
+  ok 'W18-B: the bar is gold, thin, under the word, and the page has no timer for it' ((Cdp-Eval '(() => { const a = getComputedStyle(document.getElementById("banner"), "::after"), t = document.createElement("i"); t.style.color = "var(--gold)"; document.body.appendChild(t); const c = getComputedStyle(t).color; t.remove(); return a.height === "4px" && a.position === "absolute" && a.backgroundColor === c; })()') -eq $true)
+  Cdp-Shot (Join-Path $shots 'voice-listening-bar.png')
+  $at = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+  Push 'keymsg' ('{"seq":907,"key":"talk","text":"THINKING","kind":"wait","at":' + $at + ',"ageMs":0,"showMs":20000}')
+  ok 'W18-B: THINKING (same amber wait) has no bar' (Wait-Until "document.getElementById('banner').textContent === 'THINKING' && document.getElementById('banner').dataset.listen === '' && getComputedStyle(document.getElementById('banner'), '::after').animationName === 'none'" 3) (Cdp-Eval 'document.getElementById("banner").dataset.listen')
+  $at = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+  Push 'keymsg' ('{"seq":908,"key":"fuel","text":"LISTENING","kind":"ok","at":' + $at + ',"ageMs":0}')
+  ok 'W18-B: the same word as a plain key line (not amber) has no bar' (Wait-Until "document.getElementById('banner').textContent === 'LISTENING' && document.getElementById('banner').dataset.listen === ''" 3)
+  ok 'W18-B: and it goes with the 4 s' (Wait-Until 'document.getElementById("banner").hidden' 6)
   # S2: the Stream Deck app gone or restarting (irdash's optional deckDown part): DECK RESTARTING in amber, over a key line; null clears it
   Push 'deckDown' '{"down":true}'
   ok "the deck down (deckDown.down): ""DECK RESTARTING"" in amber" (Wait-Until "$kind === 'deck' && document.getElementById('banner').textContent === 'DECK RESTARTING'" 3) (Cdp-Eval 'document.getElementById("banner").textContent')

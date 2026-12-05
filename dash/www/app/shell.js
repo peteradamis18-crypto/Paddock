@@ -474,6 +474,7 @@ const Banner = {
     if (sig === this.shown) return;
     this.shown = sig;
     el.textContent = text; el.className = 'banner shell-banner' + (kind ? ' ' + kind : ''); el.dataset.kind = kind; el.hidden = !text;
+    el.dataset.listen = kind === 'key-wait' && text === 'LISTENING' ? '1' : '';      // W18-B: the 10 s bar under the word (CSS only)
   },
 };
 
