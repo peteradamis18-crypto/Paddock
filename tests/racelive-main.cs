@@ -621,6 +621,72 @@ namespace IRDash
                 Ok("never in the world (he has not got in yet): no out (" + K(never, "out") + ")", K(never, "out") == "absent", "");
             }
 
+            Console.WriteLine("Section 8. card W28-C (findings-pass-24 items 4, 7, 8): held gaps, the lap that will not count, the pit lane");
+            {
+                int oth = -1; for (int i = 0; i < Math.Min(64, s.Drivers.Length); i++) if (i != me && s.Drivers[i] != null && !s.Drivers[i].IsPaceCar && !s.Drivers[i].IsSpectator) { oth = i; break; }
+                // a bare frame: him and one other car (P1, on track at 0.5); his lap fraction, surface, pit road, speed (m/s) and F2Time
+                Func<double, int, double, int, bool, double, double, Dictionary<string, object>> W8 = delegate (double t, int sn, double pct, int surf, bool pit, double spd, double f2)
+                {
+                    FB b = new FB(yaml); b.D("SessionTime", t); b.I("SessionNum", sn); b.I("PlayerCarIdx", me); b.B("IsOnTrack", true); b.B("IsReplayPlaying", false);
+                    b.I("SessionState", 4); b.I("SessionFlags", 0); b.I("Lap", 5); b.I("LapCompleted", 4); b.B("OnPitRoad", pit); b.D("Speed", spd);
+                    double[] p = new double[64], f2a = new double[64]; int[] lp = new int[64], lc = new int[64], sf = new int[64], pos = new int[64]; bool[] pr = new bool[64];
+                    for (int i = 0; i < 64; i++) { p[i] = -1; lp[i] = -1; lc[i] = -1; sf[i] = -1; }
+                    p[me] = pct; lp[me] = 5; lc[me] = 4; sf[me] = surf; pr[me] = pit; f2a[me] = f2; pos[me] = 2;
+                    p[oth] = 0.5; lp[oth] = 5; lc[oth] = 4; sf[oth] = 3; pos[oth] = 1;
+                    b.AF("CarIdxLapDistPct", p); b.AI("CarIdxLap", lp); b.AI("CarIdxLapCompleted", lc); b.AI("CarIdxTrackSurface", sf); b.AB("CarIdxOnPitRoad", pr);
+                    b.AI("CarIdxPosition", pos); b.AI("CarIdxClassPosition", pos); b.AF("CarIdxF2Time", f2a); b.AF("CarIdxEstTime", new double[64]);
+                    Frame fr = b.Done(); RaceLive.Feed(fr, s);
+                    return Obj(StateBuilder.RacePart(fr, s, true));
+                };
+                Func<Dictionary<string, object>, int, string, string> BK = delegate (Dictionary<string, object> o, int idx, string k)
+                {
+                    object[] bo = Arr(o, "board"); if (bo == null) return "no board";
+                    foreach (object ro in bo) { Dictionary<string, object> r = D(ro); if (Int(r["idx"]) == idx) return r.ContainsKey(k) ? Convert.ToString(r[k], Inv) : "absent"; }
+                    return "no row";
+                };
+                Func<Dictionary<string, object>, string, string> K8 = delegate (Dictionary<string, object> o, string k) { return o == null ? "no part" : !o.ContainsKey(k) ? "absent" : Convert.ToString(o[k], Inv); };
+                Func<Dictionary<string, object>, string, string> PK = delegate (Dictionary<string, object> o, string k) { Dictionary<string, object> pt = o == null ? null : D(o["pit"]); return pt == null ? "no pit" : !pt.ContainsKey(k) ? "absent" : Convert.ToString(pt[k], Inv); };
+                Ok("the session text's pit limit: TrackPitSpeedLimit 72.42 kph = " + s.PitLimitKmh.ToString("0.00", Inv) + " km/h", Math.Abs(s.PitLimitKmh - 72.42) < 0.001, "");
+
+                // (1) item 4: a race GAP from F2Time that holds still is sent as held after 3 s; it moves: live again; the leader never held
+                RaceField.TestReset(); RaceLive.Reset();
+                Dictionary<string, object> h0 = null, h2 = null, h35 = null, hMove = null;
+                for (double t = 1000; t <= 1003.51; t += 0.25) { Dictionary<string, object> o = W8(t, 2, 0.40 + (t - 1000) * 0.001, 3, false, 45, 1.5); if (t == 1000) h0 = o; if (Math.Abs(t - 1002) < 0.01) h2 = o; h35 = o; }
+                hMove = W8(1003.75, 2, 0.404, 3, false, 45, 1.7);
+                Ok("race: his GAP 1.500 from F2Time is live at first and 2 s later (gOld " + BK(h0, me, "gOld") + " / " + BK(h2, me, "gOld") + ", gap " + BK(h2, me, "gap") + ")", BK(h0, me, "gOld") == "absent" && BK(h2, me, "gOld") == "absent" && BK(h2, me, "gap") == "1.500", "");
+                Ok("race: unmoved for 3.5 s it is held: gOld and iOld (" + BK(h35, me, "gOld") + " " + BK(h35, me, "iOld") + ")", BK(h35, me, "gOld") == "True" && BK(h35, me, "iOld") == "True", "");
+                Ok("race: F2Time moves (1.700): live again, no gOld, no iOld (" + BK(hMove, me, "gOld") + " " + BK(hMove, me, "iOld") + ", gap " + BK(hMove, me, "gap") + ")", BK(hMove, me, "gOld") == "absent" && BK(hMove, me, "iOld") == "absent" && BK(hMove, me, "gap") == "1.700", "");
+                Ok("race: the leader's 0 is never held (" + BK(h35, oth, "gOld") + ")", BK(h35, oth, "gOld") == "absent" && BK(h35, oth, "gap") == "0.000", "");
+                Ok("race: no lapOk in a race (" + K8(h35, "lapOk") + ")", K8(h35, "lapOk") == "absent", "");
+
+                // (2) item 8: on pit road his speed in km/h, the limit, the clock from the moment he drove on; off it none of the three
+                RaceLive.Reset();
+                Dictionary<string, object> p0 = W8(1010, 2, 0.90, 3, false, 50, 1.5), p1 = null, p6 = null;
+                p1 = W8(1010.5, 2, 0.905, 2, true, 22, 1.5);
+                for (double t = 1011; t <= 1016.01; t += 0.5) p6 = W8(t, 2, 0.905 + (t - 1010) * 0.001, 2, true, 19.95, 1.5);
+                Dictionary<string, object> pOut = W8(1016.5, 2, 0.92, 3, false, 30, 1.5);
+                Ok("off pit road: no kmh, limit or t in the pit object (" + PK(p0, "kmh") + " " + PK(p0, "limit") + " " + PK(p0, "t") + ")", PK(p0, "kmh") == "absent" && PK(p0, "limit") == "absent" && PK(p0, "t") == "absent", "");
+                Ok("onto pit road: 22 m/s = 79.2 km/h against 72.42, the clock 0.0 (" + PK(p1, "kmh") + " / " + PK(p1, "limit") + ", " + PK(p1, "t") + ")", PK(p1, "kmh") == "79.2" && PK(p1, "limit") == "72.42" && PK(p1, "t") == "0.0", "");
+                Ok("5.5 s later: 19.95 m/s = 71.8 km/h, the clock 5.5 (" + PK(p6, "kmh") + ", " + PK(p6, "t") + ")", PK(p6, "kmh") == "71.8" && PK(p6, "t") == "5.5", "");
+                Ok("off pit road again: the three are gone (" + PK(pOut, "kmh") + " " + PK(pOut, "t") + ")", PK(pOut, "kmh") == "absent" && PK(pOut, "t") == "absent", "");
+
+                // (3) item 7: practice, a flying lap: lapOk true from the line; off track (surface 0): false for the rest of the lap; the next lap true
+                foreach (int sn in new[] { 0, 1 })
+                {
+                    RaceField.TestReset(); RaceLive.Reset();
+                    string nm = s.For(sn).Type;
+                    Dictionary<string, object> q0 = W8(2000, sn, 0.90, 3, false, 50, 0), q1 = W8(2000.5, sn, 0.95, 3, false, 50, 0);
+                    Dictionary<string, object> q2 = W8(2001, sn, 0.01, 3, false, 50, 0), q3 = W8(2001.5, sn, 0.06, 0, false, 50, 0), q4 = W8(2002, sn, 0.10, 3, false, 50, 0);
+                    Dictionary<string, object> q5 = W8(2002.5, sn, 0.97, 3, false, 50, 0), q6 = W8(2003, sn, 0.02, 3, false, 50, 0);
+                    Ok(nm + ": the lap he came into the world on is not a flying lap: no lapOk (" + K8(q0, "lapOk") + " " + K8(q1, "lapOk") + ")", K8(q0, "lapOk") == "absent" && K8(q1, "lapOk") == "absent", "");
+                    Ok(nm + ": across the line on track: lapOk true (" + K8(q2, "lapOk") + ")", K8(q2, "lapOk") == "True", "");
+                    Ok(nm + ": off track (surface 0): false, and still false back on track (" + K8(q3, "lapOk") + " " + K8(q4, "lapOk") + " " + K8(q5, "lapOk") + ")", K8(q3, "lapOk") == "False" && K8(q4, "lapOk") == "False" && K8(q5, "lapOk") == "False", "");
+                    Ok(nm + ": the next lap starts clean: true (" + K8(q6, "lapOk") + ")", K8(q6, "lapOk") == "True", "");
+                    Dictionary<string, object> r1 = W8(2003.5, sn, 0.97, 2, true, 20, 0), r2 = W8(2004, sn, 0.03, 2, true, 20, 0), r3 = W8(2004.5, sn, 0.08, 3, false, 40, 0);
+                    Ok(nm + ": a lap begun on pit road (an out-lap) is not a flying lap: no lapOk (" + K8(r2, "lapOk") + " " + K8(r3, "lapOk") + ")", K8(r2, "lapOk") == "absent" && K8(r3, "lapOk") == "absent", "");
+                }
+            }
+
             Console.WriteLine("  " + pass + " passed, " + fail + " failed");
             Console.WriteLine("DONE");
             return fail > 0 ? 1 : 0;

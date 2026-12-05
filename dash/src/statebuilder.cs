@@ -478,7 +478,10 @@ namespace IRDash
             sb.Append(",\"inc\":{\"n\":").Append((int)f.Num("PlayerCarMyIncidentCount")).Append(",\"limit\":").Append(s.IncidentLimit > 0 ? s.IncidentLimit.ToString(CultureInfo.InvariantCulture) : "null").Append('}');
             sb.Append(",\"flags\":{\"caution\":").Append(caution ? "true" : "false").Append(",\"green\":").Append(green ? "true" : "false").Append(",\"raw\":").Append(raw).Append('}');
             sb.Append(",\"pit\":{\"onRoad\":").Append(f.Num("OnPitRoad") != 0 ? "true" : "false").Append(",\"limiter\":").Append(((long)f.Num("EngineWarnings") & 0x10) != 0 ? "true" : "false")
-              .Append(",\"loss\":").Append(loss).Append(",\"rejoin\":").Append(rejoin).Append('}');
+              .Append(",\"loss\":").Append(loss).Append(",\"rejoin\":").Append(rejoin);
+            // W28-C: on pit road his speed, the pit limit and the pit clock (racelive.cs PitJson); a failure there loses only those
+            try { sb.Append(RaceLive.PitJson(f, s, me)); } catch (Exception ex) { RigState.LogOnce("race pit", "state: race pit: " + ex.Message); }
+            sb.Append('}');
             if (Sdk.Has(f, "DisplayUnits")) LiveUnits = f.Num("DisplayUnits") != 0 ? "metric" : "imperial";      // iRacing: 1 = metric; the page converts
             sb.Append(",\"units\":").Append(IRDash.Json.Str(DisplayUnits.Current));     // C1: the one source (a file without DisplayUnits: irdash.ini, default imperial)
             sb.Append(",\"fuel\":").Append(fv.Json());

@@ -205,6 +205,7 @@
       if (ph !== 'finished') R.frozen = null;
       var start = ph === 'grid' || ph === 'formation';
       R.laps = R.lapRel(r, race && !start && ph !== 'finished');
+      R.live = race && !start && ph !== 'finished' ? R.liveInts(r) : {};
       R.drawA(r, v, now, fresh, caution, race, any, pit, ph);
       R.drawB(r, any, race, start);
       R.drawMap(r, race, start);
@@ -244,6 +245,17 @@
       put($('aPos'), head ? 'P' + head : NONE); put($('aPos'), head ? '' : 'none', 'className');
       // card R7 (findings-live-2 item 15): P4 /19, the form of Fmt.result on HOME, RACES and REVIEW (the /19 36 px --ink-2)
       put($('aOf'), head && headOf ? '/' + headOf : '');
+      // W28-C (findings-pass-24 item 7): outside races the best-lap rank matters little; the 56 px slot is his best lap (purple when it is
+      // the class's fastest) and the rank shrinks to --t-read (race.css). The lap to beat stays on zone D's right, where BEST would be: the
+      // pair reads BEST here, TO BEAT there, and the strip keeps room for the qualifying clock and the fuel
+      var prac = any && !race;
+      $('aBest').hidden = !prac;
+      if (prac) {
+        var lpA = r && r.lap && typeof r.lap === 'object' ? r.lap : null, myBest = lpA && num(lpA.best) && lpA.best > 0 ? lpA.best : null;
+        var fA = r && r.fastest, bt = F.time(myBest);
+        put($('aBestT'), bt);
+        put($('aBestT'), bt === NONE ? 'none' : fA && fA.idx === R.meIdx() && same(myBest, fA.t) ? 'pu' : '', 'className');
+      }
       $('aCls').hidden = !clsOn;
       if (clsOn) {
         var c = R.cls(me ? me.cls : ''), pl = $('aClsPl');
@@ -292,7 +304,7 @@
       $('aPen').hidden = !pn;
       put($('aPen'), pn === 'black' ? 'BLACK · PIT' : pn === 'repair' ? 'REPAIR · PIT' : pn === 'dq' ? 'DQ' : '');
       put($('aPen'), 'a-pen' + (pn ? ' p-' + pn : ''), 'className');
-      R.drawFlag(r, v, fresh, ph, pn);
+      R.drawFlag(r, v, fresh, ph, pn, race);
       // places gained since the start, once the grid is known: ▲3 / ▼1 / = right after the position (the standings' marks: one sign, one meaning)
       var g = race && r && num(r.gained) && num(r.grid) ? r.gained : null;
       $('aGain').hidden = g === null;
@@ -318,9 +330,18 @@
        for it), in the flag's colour, for as long as R.flag() names it (the shell's flag with the light box's 3 s minimum, flags.js: one
        table). Words: YELLOW (a local yellow), DEBRIS, BLUE, RED, BLACK (unless his penalty chip already says it), WHITE (last lap), GRID
        (before the green). A full-course caution has no chip: the strip's CAUTION prefix and the amber frame say it. Repair, warning,
-       the chequered flag and green have their own words elsewhere (the penalty chip, FINISHED, the phase words). */
-    drawFlag: function (r, v, fresh, ph, pn) {
-      var f = R.flag(), el = $('aFlag');
+       the chequered flag and green have their own words elsewhere (the penalty chip, FINISHED, the phase words).
+       W28-C (findings-pass-24 item 7): in practice and qualifying, on a flying lap, the slot says whether iRacing will count the lap:
+       LAP VALID (green) or LAP CUT (red, he has been off track since the line), irdash's lapOk (racelive.cs; iRacing sends no such
+       channel). It wins over a flag there: the light box and the edge glow still show the flag, nothing else says the lap is gone. */
+    drawFlag: function (r, v, fresh, ph, pn, race) {
+      var el = $('aFlag');
+      if (!race && r && typeof r.lapOk === 'boolean') {
+        put(el, r.lapOk ? 'LAP VALID' : 'LAP CUT');
+        put(el, 'a-flag on lapv f-' + (r.lapOk ? 'valid' : 'cut'), 'className');
+        return;
+      }
+      var f = R.flag();
       var raw = r && r.flags && num(r.flags.raw) ? r.flags.raw : fresh && v && num(v.SessionFlags) ? v.SessionFlags : 0;
       var caut = !!(r && r.flags && r.flags.caution) || (raw & 0xC000) !== 0;
       if (f !== R.flagWas) { R.flagWas = f; R.fDebris = false; R.fCaut = false; }       // the yellow's kind is read while it is up, kept for the minimum
@@ -441,6 +462,26 @@
         put(slot.gp, gp); put(slot.gp, 'gp' + (near ? ' nb' : '') + (gp === NONE ? ' none' : qt !== null ? ' q' : '') + tcls, 'className');
       }
     },
+    /* W28-C (findings-pass-24 item 4): one interval, two sources. The board's GAP and INT are iRacing's timing-point figures (CarIdxF2Time,
+       renewed only when a car crosses a timing line, racelive.cs RaceGap); the relative's gap is irdash's live estimate between the two
+       cars' lap profiles (racelive.cs Gap()), so between timing points they part by tenths. For his row and the rows right ahead of and
+       right behind him in his class the INT is the relative's figure (B, the standings and D's hero say the same number): the gap of
+       that car minus the gap of the car ahead of it, both on the relative on his lap. { idx: interval }; a row not covered keeps the board's. */
+    liveInts: function (r) {
+      var m = {}, me = R.meRow(r), rel = arr(r && r.rel), g = {}, byCp = {};
+      if (!me || !num(me.cp)) return m;
+      for (var i = 0; i < rel.length; i++) { var x = rel[i]; if (x && (x.me || (x.lap === 0 && num(x.gap)))) g[x.idx] = x.me ? 0 : x.gap; }
+      if (!(me.idx in g)) return m;
+      R.board(r).forEach(function (b) { if (b && String(b.cls) === String(me.cls) && num(b.cp)) byCp[b.cp] = b; });
+      [me.cp - 1, me.cp, me.cp + 1].forEach(function (cp) {
+        var c = byCp[cp], a = byCp[cp - 1];
+        // only where the board has an interval: before irdash has timed one (lap 1) the dash stays, the relative alone says the distance
+        if (!c || !a || !num(c.int) || !(c.idx in g) || !(a.idx in g) || c.down !== a.down) return;
+        var v = Math.round((g[c.idx] - g[a.idx]) * 1000) / 1000;
+        if (v >= 0) m[c.idx] = v;          // the order on track says otherwise (a pass the positions have not caught up with): the board's
+      });
+      return m;
+    },
     boardMap: function (r) { var m = {}, b = R.board(r); for (var i = 0; i < b.length; i++) if (b[i]) m[b[i].idx] = b[i]; return m; },
     // the F3 lap relationship of every car to him (1 a lap or more ahead, -1 behind, 0 racing him), once a draw, for the relative's,
     // the standings' and the map's colours alike: irdash's rel "lap" for the cars near him, the stream's laps and lap fractions for the
@@ -523,13 +564,23 @@
       // card R7 (findings-live-2 item 13): on the grid and in the formation lap there is no delta: the hero is the target, his PB in this
       // car at this track (the race part's lap.pb, irdash's PbRef), BEST HERE; no PB: the grey dash
       var here = start ? (lp && num(lp.pb) && lp.pb > 0 ? lp.pb : null) : null;
+      // W28-C (findings-pass-24 item 8): on pit road the hero is his speed against the pit limit (72 / 80 KM/H, whole km/h, red over it)
+      // with the pit clock on the second line (s.s since he drove onto pit road): irdash's pit object (racelive.cs PitJson)
+      var pr = !start && r && r.pit && r.pit.onRoad && num(r.pit.kmh) ? r.pit : null;
+      if (pr) d = null;
       // W28-A (findings-pass-24 item 2): in a race with no delta (lap 1, pit road, caution, the last lap) the hero is the interval to the car
       // ahead (AHEAD, signed like the relative: minus, he is behind it) with the car behind on the second line (BEHIND); the leader: BEHIND alone
-      var iv = race && !start && d === null ? R.intervals(r, meRow) : null;
-      put($('zD'), 'zone split' + (iv ? ' iv' : ''), 'className');
-      $('dTwo').hidden = !(iv && iv.two !== null);
-      put($('dNum2'), iv && iv.two !== null ? iv.two : '');
-      if (start) {
+      var iv = race && !start && !pr && d === null ? R.intervals(r, meRow) : null;
+      put($('zD'), 'zone split' + (iv || pr ? ' iv' : ''), 'className');
+      var two = pr ? (num(pr.t) && pr.t >= 0 ? pr.t.toFixed(1) : null) : iv ? iv.two : null;
+      $('dTwo').hidden = two === null;
+      put($('dNum2'), two !== null ? two : '');
+      put($('dRef2'), pr ? 'Pit time' : 'Behind');
+      if (pr) {
+        var kmh = Math.round(pr.kmh), lim = num(pr.limit) && pr.limit > 0 ? Math.round(pr.limit) : null;
+        put($('dRef'), 'KM/H'); put($('dNum'), kmh + (lim !== null ? ' / ' + lim : ''));
+        put($('dDelta'), 'd-delta iv pitd' + (lim !== null && kmh > lim ? ' over' : ''), 'className');
+      } else if (start) {
         put($('dRef'), 'Best here'); put($('dNum'), F.time(here));
         put($('dDelta'), 'd-delta here' + (here === null ? ' none' : ''), 'className');
       } else if (iv) {
@@ -600,8 +651,10 @@
       if (!me || !num(me.cp) || me.cp < 1) return null;
       var b = R.board(r), a = null, c = null;
       for (var i = 0; i < b.length; i++) { var x = b[i]; if (!x || String(x.cls) !== String(me.cls)) continue; if (x.cp === me.cp - 1) a = x; else if (x.cp === me.cp + 1) c = x; }
-      // a car a lap or more away has no interval to speak of (the standings say +1L there)
-      var ah = a && num(me.int) && !(me.down > a.down) ? G(-me.int) : null, bh = c && num(c.int) && !(c.down > me.down) ? G(c.int) : null;
+      // a car a lap or more away has no interval to speak of (the standings say +1L there). W28-C: the live figure where the relative has
+      // it (R.liveInts), so D says what B and the standings say
+      var L = R.live || {}, mi = me.idx in L ? L[me.idx] : me.int, ci = c && c.idx in L ? L[c.idx] : c ? c.int : null;
+      var ah = a && num(mi) && !(me.down > a.down) ? G(-mi) : null, bh = c && num(ci) && !(c.down > me.down) ? G(ci) : null;
       if (ah !== null) return { one: { k: 'Ahead', t: ah }, two: bh };
       return bh !== null ? { one: { k: 'Behind', t: bh }, two: null } : null;
     },
@@ -706,7 +759,7 @@
       // N11: a long race (over 20 laps, or a timed race whose laps done and to go add up to more): each car's last stop, PIT 12, beside its chip
       var ln = R.lapNo(r), long = race && r && ((num(r.laps) && r.laps > LONG_RACE) || (!(r.laps > 0) && num(r.toGo) && num(ln) && ln + r.toGo > LONG_RACE));
       var p2 = {}; board.forEach(function (x) { if (x && x.cp === 2) p2[String(x.cls)] = x; });
-      var ctx = { p2: p2, final: race && (ph === 'final' || done), r: r, multi: multi, now: now, race: race, v: fresh ? R.v : null, look: look, me: R.meRow(r), lapNo: ln, done: done, laps: R.laps || {}, long: !!long,
+      var ctx = { live: R.live || {}, p2: p2, final: race && (ph === 'final' || done), r: r, multi: multi, now: now, race: race, v: fresh ? R.v : null, look: look, me: R.meRow(r), lapNo: ln, done: done, laps: R.laps || {}, long: !!long,
         total: r && num(r.laps) && r.laps > 0 ? r.laps : 0,
         start: ph === 'grid' || ph === 'formation', grid: done && board.some(function (x) { return x && num(x.g); }) }, firstHead = true;
       for (var s = 0; s < R.eSlots.length; s++) {
@@ -803,11 +856,19 @@
           // (findings-pass-4 item 3): the lap he is on, counted as the strip counts (LAP 31 under LAP 31/52, not his laps done)
           var lc = ctx.race ? R.leaderLap(x, ctx) : null;
           o.gp = lc !== null ? 'LAP ' + lc : NONE; o.gpCls = 'gp' + (lc !== null ? ' lc' : '');
-          // W28-A (item 10): on the last lap and after the flag the leader's cell is his lead over P2, signed like the relative (minus: ahead)
+          // W28-A (item 10): on the last lap and after the flag the leader's cell is his lead over P2; W28-C: a lead is a plus (+4.213)
           var s2 = ctx.final ? ctx.p2[String(x.cls)] : null;
-          if (s2 && !(s2.down >= 1) && num(s2.gap) && s2.gap > 0) { o.gp = G(-s2.gap); o.gpCls = 'gp'; }
+          if (s2 && !(s2.down >= 1) && num(s2.gap) && s2.gap > 0) { o.gp = G(s2.gap); o.gpCls = 'gp'; }
         } else o.gp = x.down >= 1 ? F.lapsDown(x.down) : G(x.gap);
-        o.iv = lead ? NONE : a && num(x.down) && num(a.down) && x.down > a.down ? F.lapsDown(x.down - a.down) : G(x.int);
+        // W28-C (item 4): his row and the rows next to him take the relative's live interval (R.liveInts says why the two differ)
+        var li = !lead && ctx.live && x.idx in ctx.live ? ctx.live[x.idx] : null;
+        var lapIv = a && num(x.down) && num(a.down) && x.down > a.down;
+        o.iv = lead ? NONE : lapIv ? F.lapsDown(x.down - a.down) : G(li !== null ? li : x.int);
+        // a timing-point figure unmoved for 3 s (irdash's gOld / iOld) is held, not live: grey, as the OLD rule greys a late part
+        if (ctx.race && !ctx.done && !lead) {
+          if (x.gOld && !(x.down >= 1)) o.gpCls += ' held';
+          if (x.iOld && li === null && !lapIv) o.ivCls += ' held';
+        }
         // card R6: on the grid and in the parade no gaps (broadcast.md 2: they mean nothing yet); after the flag the places won from the
         // grid in place of INT (▲3 / ▼2 / =, irdash's "g")
         if (ctx.start) { o.gp = NONE; o.iv = NONE; }
