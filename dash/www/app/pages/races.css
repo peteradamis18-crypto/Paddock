@@ -173,7 +173,7 @@
 .rc .k-finish.dot, .rc .k-finish::before { background: var(--ink-2); }
 
 /* the toast: "Deleted 3 races · UNDO", 8 s */
-.rc .toast { position: fixed; left: 50%; bottom: 150px; transform: translateX(-50%); z-index: 40; display: flex; align-items: center; gap: 12px; max-width: 1600px;
+.rc .toast { text-transform: uppercase; position: fixed; left: 50%; bottom: 150px; transform: translateX(-50%); z-index: 40; display: flex; align-items: center; gap: 12px; max-width: 1600px;
   padding: 14px 18px 14px 32px; border-radius: 8px; background: var(--raise); border: 2px solid var(--line); font-size: var(--t-read); color: var(--ink); white-space: nowrap; }
 .rc .toast.bad { border-color: var(--loss); }
 .rc .toast.up { bottom: 250px; }                 /* above the UNDO note, which keeps its 8 s */

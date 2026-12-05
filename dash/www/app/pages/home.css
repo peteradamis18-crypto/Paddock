@@ -32,7 +32,7 @@
 /* a later start of the same series at the same track: SAT 18:15, nothing else */
 .home .nx.rep { margin-bottom: 16px; }
 .home .nx.rep .t { text-transform: uppercase; color: var(--ink-2); }
-.home .none { font-size: var(--t-read); line-height: 1.25; color: var(--ink-3); }
+.home .none { text-transform: uppercase; font-size: var(--t-read); line-height: 1.25; color: var(--ink-3); }
 
 /* MY RACES: three rows, each the button that opens REVIEW for it; the result leads (P8 /12 ▲4), the track and time under it */
 /* (no border transition: the rows exist before this file has loaded, and the browser's own button border would fade out on screen) */

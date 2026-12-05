@@ -502,6 +502,14 @@ try {
   Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
   Exit-TestLock
 }
+# W24-C: every word on the top screen is caps, in the CSS and in the source
+$w24 = Join-Path $root 'dash\www\app'
+ok 'W24-C banner css is uppercase' ((Get-Content -Raw (Join-Path $w24 'shell.css')) -match '\.shell-banner \{ text-transform: uppercase;')
+ok 'W24-C toast css is uppercase' ((Get-Content -Raw (Join-Path $w24 'pages\races.css')) -match '\.rc \.toast \{ text-transform: uppercase;')
+ok 'W24-C home .none css is uppercase' ((Get-Content -Raw (Join-Path $w24 'pages\home.css')) -match '\.home \.none \{ text-transform: uppercase;')
+$w24r = Get-Content -Raw (Join-Path $w24 'pages\races.js'); $w24h = Get-Content -Raw (Join-Path $w24 'pages\home.js')
+ok 'W24-C DID NOT START in the source' ($w24r.Contains("'DID NOT START'") -and -not $w24r.Contains("'Did not start'"))
+ok 'W24-C NO RACE THIS WEEK / NO SCHEDULE in the source' ($w24h.Contains("'NO RACE THIS WEEK'") -and $w24h.Contains("'NO SCHEDULE'") -and -not $w24h.Contains("'No race this week'") -and -not $w24h.Contains("'No schedule'"))
 foreach ($s in 'home', 'races', 'review', 'rig', 'restarting', 'offline', 'kids', 'tow', 'keymsg', 'driving', 'race-forced', 'guest', 'guest-drive', 'startup', 'idle-home') { ok "picture tests\shots\rework\shell-$s.png" (Test-Path (Join-Path $shots "shell-$s.png")) }
 "shell-test: $($script:pass) ok, $($script:fail) FAIL"
 if ($script:fail -gt 0 -or $script:pass -eq 0) { exit 1 }
