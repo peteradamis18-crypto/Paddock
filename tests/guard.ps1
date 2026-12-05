@@ -93,7 +93,7 @@ function Get-WorktreeRefusal {
   if (-not (Test-InWorktree)) { return $null }
   $s = $null
   foreach ($f in (Get-PSCallStack)) { if ($f.ScriptName -and ((Split-Path -Leaf $f.ScriptName) -ne 'guard.ps1')) { $s = $f.ScriptName; break } }
-  if ($s -and (Test-Path -LiteralPath $s) -and (Select-String -LiteralPath $s -Pattern '^[^#]*/api/do' -Quiet)) { return "NOT RUN: worktree (live irdash is main's)" }
+  if ($s -and (Test-Path -LiteralPath $s) -and (Select-String -LiteralPath $s -Pattern '^[^#]*(test-hook.on|deploy.lock)' -Quiet)) { return "NOT RUN: worktree (live irdash is main's)" }
   return $null
 }
 
@@ -111,7 +111,7 @@ function Get-RigBusy {
   return $null
 }
 
-function Assert-RigFree([switch]$NeedAway, [string]$Where = '') {
+function Assert-RigFree([switch]$NeedAway, [string]$Where = '', [switch]$Offline) {   # -Offline: an offline part of a live suite (gallery -SettleOnly) may run from a worktree
   $wt = Get-WorktreeRefusal
   if ($wt) { if ($Where) { throw $wt }; Write-Output $wt; exit 3 }
   $why = Get-RigBusy
