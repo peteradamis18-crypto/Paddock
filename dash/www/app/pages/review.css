@@ -100,9 +100,9 @@
 .rv .pos-x .pit { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; font-style: normal; }
 /* stat pairs (3.4): a caps label, then its number */
 .rv .pace { margin: 0; display: flex; align-items: baseline; gap: 40px; }
-/* W11-C: AVG · FIELD over BEST · OPTIMAL in shared columns (subgrid): each label over a label, each number over a number */
+/* W11-C: MEDIAN · FIELD over BEST · OPTIMAL in shared columns (subgrid): each label over a label, each number over a number */
 /* the fullest race card (three rows and a clean-air card) has no height to spare: the two rows sit tight (line-height 1) */
-/* W12-B: each pair is label, number and a tail cell (P10 OF 20, FASTEST 58.085, the pace row's +0.026), so six columns */
+/* W12-B: each pair is label, number and a tail cell (10 OF 20 · +0.486, FASTEST 58.085, the pace row's +0.026), so six columns */
 .rv .paces { display: grid; grid-template-columns: repeat(6, max-content); row-gap: 4px; align-items: baseline; line-height: 1; }
 .rv .paces .pace, .rv .paces .bests { margin: 0; display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; gap: 0; }
 .rv .paces .sp { display: grid; grid-column: span 3; grid-template-columns: subgrid; align-items: baseline; gap: 0; }

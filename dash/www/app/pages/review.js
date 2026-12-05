@@ -105,8 +105,11 @@ export function sampleShort(c) {
 }
 // W11-C (findings-pass-9 finding 3): a race's TIME LOST row counts clean laps, so it says so: "10 OF 10 CLEAN" (LAPS alone read
 // as a contradiction under a LAP 16 axis)
+// W27-A (findings-pass-23 item 6, the lead's ruling): per corner, how many of ALL his laps were clean there (review.cs v8 cleanHere OF
+// cleanOf, the 11 laps RACES counts): 9 OF 11 CLEAN HERE; not the coach's within-2 % sample (3 OF 4). An older answer: hit OF of
 export function rowSample(c) {
   if (!c) return '';
+  if (num(c.cleanHere) && c.cleanOf > 0 && c.cleanHere <= c.cleanOf) return c.cleanHere + ' OF ' + c.cleanOf + ' CLEAN HERE';
   if (c.hit > 0 && c.of > 0) return c.hit + ' OF ' + c.of + ' CLEAN';
   return c.onLap > 0 ? 'LAP ' + c.onLap : '';
 }
@@ -150,13 +153,17 @@ export function aheadSeries(r) {
 // W12-B (findings-pass-10 finding 2): the strip's label names it at its end: AHEAD and the last lap's gap; a last lap he led has no
 // car ahead, so the none dash (AHEAD –); no series, no label
 // W14-C (findings-pass-12 finding 6): when he is P1 at the end the words are LEADER (never +0.000, never the none dash); the strip reads
-// LED FROM L10 (the first lap of his final leading run) or LEADER when he led every lap; the gap chart's end label reads LEADER.
-// pos = the place by lap (the grid slot first when grid is set): { from, every } or null when he did not finish P1
-export function ledFrom(pos, grid) {
+// LED FROM L10 or LEADER when he led every lap; the gap chart's end label reads LEADER.
+// W27-A (the lead's ruling): the lap is the one he FIRST crossed the line in P1, as RACES' LEAD · L10: review.cs v8 sends it from the
+// field log (race.ledFrom = Debrief.FirstLeadLap); only without it (no field log) the positions say it: the first crossing in P1.
+// (W14-C took the first lap of his final leading run, and posChart handed it the laps without the grid slot it skips, so tonight's
+// Road America read L9: positions[i] is his place at the end of lap i + 1, P1 first at index 9 = lap 10.)
+// pos = the place by lap (the grid slot first when grid is set); at = race.ledFrom: { from, every } or null when he did not finish P1
+export function ledFrom(pos, grid, at) {
   const p = (pos || []).slice(grid ? 1 : 0);
   if (p.length < 2 || p[p.length - 1] !== 1) return null;
-  let i = p.length - 1; while (i > 0 && p[i - 1] === 1) i--;
-  return { from: i + 1, every: i === 0 };
+  const first = p.indexOf(1), every = p.every(x => x === 1);
+  return { from: num(at) && at > 0 ? at : first + 1, every: every && !(num(at) && at > 1) };
 }
 export const ledLabel = led => !led ? '' : led.every ? 'LEADER' : 'LED FROM L' + led.from;
 export const aheadLabel = (s, laps, led) => { if (led) return ledLabel(led); if (!s || !s.length) return ''; const e = laps == null || s[s.length - 1].lap === laps ? endLabel(s) : ''; return 'AHEAD ' + (e || window.Fmt.none); };
@@ -167,9 +174,16 @@ export function incidentLaps(r) {
   const s = new Set(); ((r && r.incidents) || []).forEach(x => { if (x && num(x.lap) && x.lap >= 1) s.add(x.lap); });
   return [...s].sort((a, b) => a - b);
 }
+// W27-A (findings-pass-23 item 9): a lap's incident with its turn (review.cs v8 names it from the review's own corners when the field log
+// has none): 'INCIDENT · L7 · T3', two turns 'INCIDENT · L7 · T3 · T4'; '' when no incident of that lap has a turn
+export function incidentText(r, lap) {
+  const ts = [];
+  ((r && r.incidents) || []).forEach(x => { const t = x && x.lap === lap ? String(x.corner || '').trim().toUpperCase() : ''; if (t && ts.indexOf(t) < 0) ts.push(t); });
+  return ts.length ? ['INCIDENT', 'L' + lap].concat(ts).join(DOT) : '';
+}
 // W11-C: his best lap of the race and the optimal lap as stat pairs [['BEST','58.571'],['OPTIMAL','57.694']]; the optimal only when it
 // is made of this race's own sectors (an "ever" reference mixes in another day) and is not slower than the best.
-// W12-B (finding 8): with race.bestRank (review.cs v6) the BEST pair carries its place in his class [..., ['P10 OF 20']] and the class's
+// W12-B (finding 8): with race.bestRank (review.cs v6) the BEST pair carries its place in his class [..., ['10 OF 20 · +0.486'] (W27-A)] and the class's
 // fastest best lap follows OPTIMAL [..., ['FASTEST', '58.085']], or stands in its place when there is no optimal. Neither: null
 export function bestPairs(best, opt, date, F, br) {
   const bt = best && typeof best === 'object' ? best.time : best;
@@ -177,11 +191,13 @@ export function bestPairs(best, opt, date, F, br) {
   const optOk = !!opt && num(opt.time) && opt.time <= bt + 0.0005 && !(opt.from || []).some(f => f && num(f.date) && num(date) && f.date !== date);
   const rk = br && num(br.rank) && br.rank > 0 && num(br.of) && br.of >= br.rank ? br : null;
   if (!optOk && !rk) return null;
-  // W14-C (finding 7): FASTEST carries his gap to it (his best minus the fastest, thousandths, a plus sign); nothing when he is the fastest
+  // W14-C (finding 7): his gap to the fastest (his best minus it, thousandths, a plus sign); nothing when he is the fastest.
+  // W27-A (findings-pass-23 items 1, 2): the gap is measured from BEST, so it sits on BEST's tail after the rank (20 OF 20 · +1.748;
+  // no P: P is a race position everywhere else) and FASTEST stands alone
   const fg = rk && num(rk.fastest) && bt - rk.fastest > 0.0005 ? DOT + F.gap(bt - rk.fastest) : '';
   // W15-D (finding 11b): he holds the fastest lap (gap under 0.0005): BEST already says so by its rank, the pair is omitted
-  const fast = rk && num(rk.fastest) && bt - rk.fastest >= 0.0005 ? ['FASTEST', F.lap(rk.fastest) + fg] : null;
-  const out = [rk ? ['BEST', F.lap(bt), ['P' + rk.rank + ' OF ' + rk.of]] : ['BEST', F.lap(bt)]];
+  const fast = rk && num(rk.fastest) && bt - rk.fastest >= 0.0005 ? ['FASTEST', F.lap(rk.fastest)] : null;
+  const out = [rk ? ['BEST', F.lap(bt), [rk.rank + ' OF ' + rk.of + fg]] : ['BEST', F.lap(bt)]];
   if (optOk) out.push(fast ? ['OPTIMAL', F.lap(opt.time), fast] : ['OPTIMAL', F.lap(opt.time)]);
   else if (fast) out.push(fast);
   return out;
@@ -229,10 +245,11 @@ export const AXIS_W = 112;
 export const STRIP_H = 28;
 export const stripLabelW = t => Math.ceil(String(t || '').length * 15);
 export const raceRows = race => ((race && race.corners) || []).filter(c => !(num(c.lost) && c.lost < ROW_MIN));
-// the race's pace against the field as stat pairs: [['AVG','1:38.112'],['FIELD','1:37.703']] and the difference (+0.409)
+// the race's pace against the field as stat pairs: [['MEDIAN','1:38.112'],['FIELD','1:37.703']] and the difference (+0.409).
+// W27-A (findings-pass-23 item 3): review.cs v8 sends the median of his counted laps (RACES' MEDIAN), so the label says MEDIAN
 export function pacePairs(p, F) {
   if (!p || !num(p.mine)) return null;
-  return { pairs: [['AVG', F.lap(p.mine)]].concat(num(p.field) ? [['FIELD', F.lap(p.field)]] : []), d: num(p.field) ? p.mine - p.field : null };
+  return { pairs: [['MEDIAN', F.lap(p.mine)]].concat(num(p.field) ? [['FIELD', F.lap(p.field)]] : []), d: num(p.field) ? p.mine - p.field : null };
 }
 // the engine's note as its label (review.cs noteCode): one short label, never the sentence
 export function noteLabel(code, clean) {
@@ -292,7 +309,7 @@ export function lint(text) {
   if (t.split(/\s+/).length > 14) return 'over 14 words';
   return null;
 }
-// W12-B: a stat pair of the race card's grid: label, number, then its tail cell (ready html, or ['P10 OF 20'] / ['FASTEST', '58.085']
+// W12-B: a stat pair of the race card's grid: label, number, then its tail cell (ready html, or ['10 OF 20 · +0.486'] / ['FASTEST', '58.085']
 // after a dot); the tail cell is always there (empty when nothing follows) so the columns stay columns
 const tail = r => !r ? '' : typeof r === 'string' ? r : '<span class="r-s">·</span> ' + (r.length > 1 ? '<span class="r-k">' + esc(r[0]) + '</span> <span class="r-v">' + esc(r[1]) + '</span>' : '<span class="r-v">' + esc(r[0]) + '</span>');
 const pair = (k, v, r) => '<span class="sp"><span class="k">' + esc(k) + '</span> <span class="v">' + esc(v) + '</span> <span class="r">' + tail(r) + '</span></span> ';
@@ -468,7 +485,7 @@ const R = {
     const corners = raceTop(r), pace = pacePairs(r.pace, F);
     const gs = gapSeries(r), gap = gs.gaps.some(x => x.lap <= pos.length) ? gs : null;     // W9-B: the gap line only under a drawn chart
     // W11-C: the pace pair and BEST · OPTIMAL share one grid, so the labels and the numbers stand in columns like a timing tower.
-    // W12-B: each pair has a tail column (P10 OF 20 after BEST, FASTEST 58.085 after OPTIMAL); the pace row's +0.026 is FIELD's tail
+    // W12-B: each pair has a tail column (10 OF 20 · +0.486 after BEST, FASTEST 58.085 after OPTIMAL); the pace row's +0.026 is FIELD's tail
     const pd = pace && pace.d != null ? '<span class="pd ' + (pace.d > 0.0005 ? 'loss' : pace.d < -0.0005 ? 'gain' : '') + '">' + esc(F.delta(pace.d)) + '</span>' : '';
     const paces = pace || bests ? '<div class="paces">' +
       (pace ? '<p class="pace">' + pace.pairs.map((p, i) => pair(p[0], p[1], i === pace.pairs.length - 1 ? pd : '')).join('') + '</p>' : '') +
@@ -477,18 +494,18 @@ const R = {
     const ah = pos.length >= 3 ? aheadSeries(r).filter(v => v.lap <= pos.length) : [];
     const head = '<div class="st-head" style="width:' + (872 - AXIS_W) + 'px"><span class="lbl">POSITION' + (gap ? DOT + 'GAP TO P1' : '') + '</span></div>';
     return '<div class="story">' +
-      (pos.length ? '<div class="st-pos">' + head + R.posChart(pos, grid, gap, ah, incidentLaps(r), corners.length >= 3 && cleanAirShown(r)) + '</div>' : '') +
+      (pos.length ? '<div class="st-pos">' + head + R.posChart(pos, grid, gap, ah, incidentLaps(r), corners.length >= 3 && cleanAirShown(r), n => incidentText(r, n), r.ledFrom) + '</div>' : '') +
       paces +
       (corners.length ? '<div class="costly"><span class="lbl">TIME LOST</span>' + corners.map((c, i) =>
         '<div class="cr' + (subjN != null && String(c.n) === String(subjN) ? ' sel' : '') + '" data-n="' + esc(c.n) + '"><span class="mk">' + (i + 1) + '</span><span class="c-name">' + esc(cornerName(c)) + '</span>' +
-        (rowSample(c) ? '<span class="c-sample cr-n">' + esc(rowSample(c)) + '</span>' : '') +      // W11-C: 10 OF 10 CLEAN (W10-C: n OF m)
+        (rowSample(c) ? '<span class="c-sample cr-n">' + esc(rowSample(c)) +'</span>' : '') +      // W11-C: 10 OF 10 CLEAN (W10-C: n OF m)
         '<span class="cr-lost">' + esc(secs(c.lost)) + '</span><span class="cr-slot">' + R.watchBtn('cr-watch', c.clip, cornerName(c) + DOT + secs(c.lost)) + '</span></div>').join('') + '</div>' : '') +
       (cleanAirShown(r) ? '<div class="cards">' + R.card(Object.assign({}, r.cleanAir, { rank: '' }), 'CLEAN AIR') + '</div>' : '') +
       '</div>';
   },
   // plain SVG, no library: P1 at the top; point 0 is the grid slot (START), then one point per lap; a label at every distinct place
   // full: the race card also holds three TIME LOST rows and a clean-air card (the one case with no height to spare)
-  posChart(laps, grid, gap, ahead, incs, full) {
+  posChart(laps, grid, gap, ahead, incs, full, incText, ledAt) {
     const pos = grid ? [grid].concat(laps) : laps.slice();
     // W11-C: the right-hand axis column is wider when it carries seconds with their unit (+12.7 S)
     // and the top is lower when an incident tick may stand above a place at the top (the tick stays inside the chart)
@@ -496,7 +513,7 @@ const R = {
     // W12-B: with the AHEAD strip under the lap labels a full card's chart gives up the strip's height (the card must still fit, the
     // map never shrinks; with room to spare the chart keeps it), and the right column widens to hold the strip's label (AHEAD +5.176)
     // so the strip keeps the chart's laps
-    const led = laps.length >= 3 ? ledFrom(laps, grid) : null, ah = (ahead || []).filter(v => v.lap <= laps.length), al = led ? ledLabel(led) : ah.length ? aheadLabel(ah, laps.length) : '';
+    const led = laps.length >= 3 ? ledFrom(pos, grid, ledAt) : null, ah = (ahead || []).filter(v => v.lap <= laps.length), al = led ? ledLabel(led) : ah.length ? aheadLabel(ah, laps.length) : '';
     // W15-D (finding 11a): the gap chart's end label already says LEADER, so the strip does not say it again (LED FROM L10 stays)
     const alShow = gap && led && led.every ? '' : al;
     const W = 872, H = al && full ? 124 - STRIP_H : 124, padL = 72, padR = Math.max(gap ? AXIS_W : 72, alShow ? stripLabelW(alShow) + 8 : 0), padT = tl.length ? 24 : 16, padB = 16;
@@ -546,8 +563,20 @@ const R = {
     const ft = lapOneLabel(grid, laps);
     if (ft) {
       const w = cw(ft), s = labelSpot(steps(x(1) + 14, 8, 16), w, LH, (y(grid) + y(laps[0]) - LH) / 2, obst, inner);
-      if (s) gx += '<span class="gx g1" style="left:' + s.l.toFixed(0) + 'px;top:' + s.t.toFixed(0) + 'px;width:' + w + 'px">' + esc(ft) + '</span>';
+      if (s) {
+        gx += '<span class="gx g1" style="left:' + s.l.toFixed(0) + 'px;top:' + s.t.toFixed(0) + 'px;width:' + w + 'px">' + esc(ft) + '</span>';
+        for (let a = s.l; a <= s.l + w; a += 4) for (let b = s.t; b <= s.t + LH; b += 7) obst.push([a, b, 1]);     // an incident's turn keeps off it
+      }
     }
+    // W27-A (findings-pass-23 item 9): an incident's turn beside its tick (INCIDENT · L7 · T3), only where it touches nothing
+    if (incText) tl.forEach(n => {
+      const it = incText(n); if (!it) return;
+      const w = cw(it), tx = xl(n), ty = y(laps[n - 1]);
+      const s = labelSpot(steps(tx + 12, 8, 12).concat(steps(tx - 12 - w, -8, 12)), w, LH, ty - 16 - LH / 2, obst, inner);
+      if (!s || s.hits) return;
+      gx += '<span class="gx gi" data-lap="' + n + '" style="left:' + s.l.toFixed(0) + 'px;top:' + s.t.toFixed(0) + 'px;width:' + w + 'px">' + esc(it) + '</span>';
+      for (let a = s.l; a <= s.l + w; a += 4) for (let b = s.t; b <= s.t + LH; b += 7) obst.push([a, b, 1]);
+    });
     // W12-B (finding 2): the gap to the car directly ahead at his crossing, in its own strip under START / LAP n: 0 at the bottom, the
     // largest gap (whole seconds) at the top, the chart's laps; one thin line in the dim tone, broken on the laps he led (no car ahead)
     let strip = '';

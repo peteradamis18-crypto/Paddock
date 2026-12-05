@@ -31,7 +31,8 @@ New-Item -ItemType Directory -Force $tmp | Out-Null
 $utf8 = New-Object Text.UTF8Encoding($false)
 $read = { param($n) [IO.File]::ReadAllText((Join-Path $fix $n), [Text.Encoding]::UTF8).Trim() }
 $fx = 'two: ' + (& $read 'review-two.json') + ', one: ' + (& $read 'review-one.json') + ', ever: ' + (& $read 'review-ever.json') +
-  ', nolap: ' + (& $read 'review-nolap.json') + ', working: ' + (& $read 'review-working.json') + ', corners: ' + (& $read 'corners.json')
+  ', nolap: ' + (& $read 'review-nolap.json') + ', working: ' + (& $read 'review-working.json') + ', corners: ' + (& $read 'corners.json') +
+  ', ra: ' + (& $read '..\card-race-ra.json')      # W27-A: tonight's Road America race as review.cs v8 answers it
 $shellSrc = & $read 'shell.html'
 # one copy of the page with W4-2's REAL app\lib\chart.js and map.js (the shell only writes down their calls; the code still runs),
 # so the page and the libraries are proved to agree. The map outline is Road Atlanta's own (dash\maps), served for /trackmap.
@@ -157,6 +158,11 @@ window.__run = async () => {
     qa('.lap-btn.dim').every(c => !/did not count|recording|formation|through the pits|iracing/i.test(c.textContent)) && M.whyWord('iRacing did not count it') === 'not counted' &&
     M.whyWord('incident in the lap') === 'incident' && M.whyWord('', 'file-end') === 'cut short' && M.whyWord('went through the pits', 'pit') === 'pit' && M.whyWord('something new') === 'not counted',
     qa('.lap-btn.dim').map(c => c.textContent.replace(/\s+/g, ' ').trim()).join(' | '));
+  // W27-A (findings-pass-23 item 4): Road America 4 Dec, laps 2, 3, 4 and 7 all had an incident; review.cs v8 writes not-best + an
+  // incident as incident, so the four chips say INCIDENT alike (v7 said NOT COUNTED on 2, 3, 4 and INCIDENT on 7); lap 1 NO TIME
+  const raWords = window.__fx.ra.laps.filter(l => !l.counted).map(l => l.n + ' ' + M.whyWord(l.why, l.whyCode).toUpperCase()).join('|');
+  ok('1. W27-A Road America: the uncounted laps read 1 NO TIME | 2 INCIDENT | 3 INCIDENT | 4 INCIDENT | 7 INCIDENT, none NOT COUNTED',
+    raWords === '1 NO TIME|2 INCIDENT|3 INCIDENT|4 INCIDENT|7 INCIDENT' && M.whyWord('iRacing did not count it', 'not-best') === 'not counted', raWords);
   // a chip press
   window.__req.length = 0; const nm = C.calls.length;
   chip(7).click(); await sleep(300);
