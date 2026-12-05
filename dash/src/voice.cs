@@ -32,6 +32,20 @@
 //   the provider warms the connection while he talks; voice_say_voice= picks the SAPI voice; the log line carries the token usage;
 //   dash\voice.key wins over voice_key=; the wav is named per press; failed and done fade to ready after 30 s.
 //   Test seams: voice_incar=1 (pretend in the car). Voice.RecStarts, Voice.DecayMs, Voice.ApplySynth (a fake synthesizer).
+// W25-B (PLAN section 31) PROMPT V3, what he can say. The prompt is the rules, then his lists, then the audio (prefix caching).
+//   Names: the model's car and track are matched exactly, in any case, by Short name, then by a unique part ("GR86", "Road America");
+//   two names that fit stay unknown and the words ask WHICH · A · B. A car or track he did not say comes from his newest drive.
+//   drive {kind, car, track, layout, ailevel}  3 s window (a car, track and layout pick, the AI level, then START); "AI at 70" is the
+//        ailevel route's number press (skill range 65 to 75); a level the route cannot take shows LEVEL NOT SET (an arg it does not know,
+//        ARG · NOT SET) and the drive still goes
+//   last          "the usual": his newest car, track and layout, DRIVE · <car> · <track>, 3 s window
+//   again, share, highlights   3 s window; quit (QUIT TO MENU) and restart_race keep it too
+//   getout, watch, show, volume, spotter   at once
+//   replay (rpback10), pause, fuel, tires, repair, clearpit, thanks, skip (the deck keys' own exes through /api/do?c=key), overlays and
+//        friends (state on|off)   at once; pause and the pit keys only in a session (NOT IN A SESSION)
+//   restart_race  in a session when the car is not moving (the RESTART key's own rule); NOT WHILE DRIVING while it moves
+//   unknown       DIDN'T CATCH THAT · his words; the say is a reprompt from his lists ("Try: practice at Road America.")
+//   The lists text is cut to the tracks he drives most when it passes 2000 tokens (4 characters a token).
 // The key is never logged, never answered, never in a request body. One request per press, no retries, the wav deleted after it.
 // System.Speech is loaded by name (dash\build.ps1 references it too): the test harnesses that compile every dash\src file need no extra reference.
 // C# 5 only (Windows' csc).
@@ -175,6 +189,10 @@ namespace IRDash
             public Dictionary<string, string> Short = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             // W19-A: the layout of his newest drive at each track, any car (MY DRIVE's recent: track, layout, last)
             public Dictionary<string, string> LastLayout = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            // W25-B: his drives, newest first: { car, track, layout } (the `last` intent takes the first)
+            public List<string[]> Recent = new List<string[]>();
+            // W25-B: how often he drove each track (MY DRIVE's count), so a long list can be cut to the ones he uses
+            public Dictionary<string, int> TrackCount = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         }
         public static Lists ReadLists(string json)
         {
@@ -182,20 +200,25 @@ namespace IRDash
             object o = Parse(json);
             List<object> recent = Get(o, "recent") as List<object>;
             Dictionary<string, string> lastAt = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            List<string[]> drives = new List<string[]>();     // { when, car, track, layout }
             if (recent != null) foreach (object x in recent)
                 {
                     string tr = S(x, "track").Trim(), lay = S(x, "layout").Trim(), when = S(x, "last");
                     string seen;
+                    if (S(x, "car").Trim().Length > 0 && tr.Length > 0) drives.Add(new[] { when, S(x, "car").Trim(), tr, lay });
                     if (tr.Length == 0 || lay.Length == 0) continue;
                     if (lastAt.TryGetValue(tr, out seen) && string.CompareOrdinal(seen, when) >= 0) continue;     // ISO times sort as text
                     lastAt[tr] = when; r.LastLayout[tr] = lay;
                 }
+            drives.Sort(delegate (string[] x, string[] y) { return string.CompareOrdinal(y[0], x[0]); });     // ISO times sort as text; stable enough for ties
+            foreach (string[] d in drives) r.Recent.Add(new[] { d[1], d[2], d[3] });
             List<object> cars = Get(o, "cars") as List<object>, tracks = Get(o, "tracks") as List<object>;
             if (cars != null) foreach (object c in cars) { string n = S(c, "name"); if (n.Length > 0 && !r.Cars.Contains(n)) { r.Cars.Add(n); r.Short[n] = S(c, "short"); } }
             if (tracks != null) foreach (object t in tracks)
                 {
                     string n = S(t, "name"); if (n.Length == 0 || r.Tracks.Contains(n)) continue;
                     r.Tracks.Add(n); r.Short[n] = S(t, "short");
+                    int cnt; if (int.TryParse(S(t, "count"), NumberStyles.Integer, CultureInfo.InvariantCulture, out cnt)) r.TrackCount[n] = cnt;
                     List<string> ls = new List<string>();
                     List<object> lo = Get(t, "layouts") as List<object>;
                     if (lo != null) foreach (object l in lo) { string x = Convert.ToString(l, CultureInfo.InvariantCulture); if (!string.IsNullOrEmpty(x)) ls.Add(x); }
@@ -211,16 +234,28 @@ namespace IRDash
             "Answer with ONE JSON object and nothing else:\n" +
             "{\"heard\": \"<his words, lowercase>\", \"intent\": \"<one intent>\", \"args\": {...}, \"say\": \"<at most 12 words to say back>\"}\n" +
             "Intents and their args:\n" +
-            "drive: {\"kind\": \"practice|race|ai race\", \"car\": \"<car>\", \"track\": \"<track>\", \"layout\": \"<layout or empty>\"} (start a new drive with this car and track; no kind said = practice)\n" +
+            "drive: {\"kind\": \"practice|race|ai race\", \"car\": \"<car>\", \"track\": \"<track>\", \"layout\": \"<layout or empty>\", \"ailevel\": \"<5 to 120, only when he says an AI level>\"} (start a new drive with this car and track; no kind said = practice; an AI level said = ai race; a car or track he did not say = empty)\n" +
+            "last: {} (the usual, same as last time, my last drive: his most recent car and track)\n" +
             "show: {\"page\": \"home|races|review|rig\"} (show that page on the top screen)\n" +
             "getout: {} (leave the car now)\n" +
-            "restart_race: {} (restart the race he is in right now, from the grid)\n" +
+            "restart_race: {} (restart the race he is in right now, from the grid; not while the car is moving)\n" +
             "again: {} (after a race: start the last race again, same car and track)\n" +
             "volume: {\"dir\": \"up|down\"} (the game's volume)\n" +
             "spotter: {\"dir\": \"up|down|off\"}\n" +
             "share: {} (put the last race on YouTube)\n" +
             "highlights: {} (make and share the last race's highlights on YouTube)\n" +
             "watch: {} (play the last race on the top screen)\n" +
+            "replay: {} (iRacing's replay: back 10 seconds)\n" +
+            "pause: {} (pause the sim)\n" +
+            "fuel: {} (fuel to the finish at the next stop)\n" +
+            "tires: {} (tires at the next stop, on or off)\n" +
+            "repair: {} (fast repair at the next stop, on or off)\n" +
+            "clearpit: {} (clear everything asked for at the next stop)\n" +
+            "overlays: {\"state\": \"on|off\"} (the on-screen overlays)\n" +
+            "friends: {\"state\": \"on|off\"} (friends mode)\n" +
+            "thanks: {} (say thanks in the chat)\n" +
+            "skip: {} (skip to the next session)\n" +
+            "quit: {} (quit to the menu)\n" +
             "unknown: {} (anything else, or not sure)\n" +
             "Use car, track and layout names exactly as written in his lists, or answer unknown. Never invent a name.\n" +
             "Answer unknown for noise or silence: engine sound, wind, music, breathing, a cough, or no clear words.\n" +
@@ -231,14 +266,40 @@ namespace IRDash
             "JSON only.";
 
         // the text part: his lists, the only names he can be answered with
-        public static string ListsText(Lists l)
+        // W25-B: about 4 characters a token; over MaxListTokens the tracks are cut to the ones he drives most (the cars are never cut)
+        public const int MaxListTokens = 2000;
+        public static int Tokens(string s) { return ((s ?? "").Length + 3) / 4; }
+        public static string ListsText(Lists l) { return ListsText(l, MaxListTokens); }
+        public static string ListsText(Lists l, int maxTokens)
+        {
+            string text = ListsTextOf(l, l.Tracks);
+            if (Tokens(text) <= maxTokens) return text;
+            List<string> byUse = new List<string>(l.Tracks);
+            Dictionary<string, int> at = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < l.Tracks.Count; i++) at[l.Tracks[i]] = i;
+            byUse.Sort(delegate (string x, string y)
+            {
+                int cx, cy; l.TrackCount.TryGetValue(x, out cx); l.TrackCount.TryGetValue(y, out cy);
+                return cx != cy ? cy.CompareTo(cx) : at[x].CompareTo(at[y]);      // most driven first, then the list's own order
+            });
+            while (byUse.Count > 0)
+            {
+                byUse.RemoveAt(byUse.Count - 1);
+                List<string> keep = new List<string>();
+                foreach (string t in l.Tracks) if (byUse.Contains(t)) keep.Add(t);
+                text = ListsTextOf(l, keep);
+                if (Tokens(text) <= maxTokens) break;
+            }
+            return text;
+        }
+        static string ListsTextOf(Lists l, List<string> tracks)
         {
             StringBuilder sb = new StringBuilder(1024);
             sb.Append("His lists (use these names exactly):\n");
             sb.Append("Cars: ").Append(l.Cars.Count == 0 ? "none" : string.Join("; ", l.Cars.ToArray())).Append('\n');
             sb.Append("Tracks (layouts in brackets):");
-            if (l.Tracks.Count == 0) sb.Append(" none");
-            foreach (string t in l.Tracks)
+            if (tracks.Count == 0) sb.Append(" none");
+            foreach (string t in tracks)
             {
                 List<string> ls; l.Layouts.TryGetValue(t, out ls);
                 sb.Append("\n- ").Append(t);
@@ -435,7 +496,14 @@ namespace IRDash
 
         // ---- the session guard (W14-A): these start or restart a drive; never while a session is on ----
         public const string NotNow = "NOT NOW · SESSION ON";
-        public static bool NeedsNoSession(string intent) { return intent == "drive" || intent == "restart_race" || intent == "again" || NeedsRace(intent); }
+        // W25-B: restart_race is not here any more: it is allowed in a session (the RESTART key's own rule: only a moving car refuses it,
+        // see CarMoving); last is a drive
+        public static bool NeedsNoSession(string intent) { return intent == "drive" || intent == "last" || intent == "again" || NeedsRace(intent); }
+        // W25-B: the pit keys and PAUSE mean nothing without a session (the key's own rule)
+        public const string NotInSession = "NOT IN A SESSION", NotWhileDriving = "NOT WHILE DRIVING";
+        public static bool NeedsSession(string intent) { return intent == "pause" || intent == "fuel" || intent == "tires" || intent == "repair" || intent == "clearpit"; }
+        // W25-B: the RESTART key waits for a car that is moving (DeckRules.StopWait: in the car and faster than 1 m/s): that is "driving"
+        public static bool CarMoving(bool driving, double speed) { return driving && speed > 1.0; }
         // W15-C: these act on the last race; share and highlights go to YouTube, so they need its sign-in too
         public static bool NeedsRace(string intent) { return intent == "share" || intent == "highlights" || intent == "watch"; }
         public static bool NeedsSignIn(string intent) { return intent == "share" || intent == "highlights"; }
@@ -445,7 +513,7 @@ namespace IRDash
         {
             if (intent == "share" || intent == "highlights") return "NOT SHARED";
             if (intent == "watch") return "NOT PLAYED";
-            if (intent == "drive") return "NOT STARTED";
+            if (intent == "drive" || intent == "last") return "NOT STARTED";
             return "NOT DONE";
         }
         // the last race and the sign-in out of /api/library's answer: races[0].id ("" = no race) and youtube.signedIn (the RACES tile's)
@@ -514,15 +582,53 @@ namespace IRDash
         public sealed class Plan
         {
             public string Intent = "unknown", Words = "", Say = "", Log = "", Page = "";
+            public string Warn = "";                                           // W25-B: LEVEL NOT SET / ARG · NOT SET (also at the end of Words; the drive still goes)
+            public bool Which;                                                 // W25-B: unknown, but Words ask WHICH of two names (shown instead of DIDN'T CATCH THAT)
             public bool Confirm;                                               // true: 3 s on screen (TALK cancels) before Later runs
             public List<string[]> Now = new List<string[]>(), Later = new List<string[]>();   // { c, a } /api/do presses
         }
-        static string Pick(List<string> names, string want)
+        // W25-B: the model's name to one of his names, in this order: the exact name, the same in any case, the car or track's Short name,
+        // then a name (or Short name) that contains it, when only one does. Two or more that contain it stay unknown and are put in
+        // `maybe` (the words then ask WHICH). null = no match. Layouts have no Short name and never ask.
+        static string Pick(Lists l, List<string> names, string want, List<string> maybe)
         {
             want = (want ?? "").Trim();
             if (want.Length == 0 || want.ToLowerInvariant() == "unknown") return null;
+            foreach (string n in names) if (n == want) return n;
             foreach (string n in names) if (string.Equals(n, want, StringComparison.OrdinalIgnoreCase)) return n;
+            foreach (string n in names) { string s; if (l != null && l.Short.TryGetValue(n, out s) && s.Length > 0 && string.Equals(s, want, StringComparison.OrdinalIgnoreCase)) return n; }
+            if (want.Length < 3) return null;
+            List<string> hit = new List<string>();
+            foreach (string n in names)
+            {
+                string s; bool in1 = n.IndexOf(want, StringComparison.OrdinalIgnoreCase) >= 0;
+                if (!in1 && l != null && l.Short.TryGetValue(n, out s) && s.Length > 0) in1 = s.IndexOf(want, StringComparison.OrdinalIgnoreCase) >= 0;
+                if (in1) hit.Add(n);
+            }
+            if (hit.Count == 1) return hit[0];
+            if (hit.Count > 1 && maybe != null) { maybe.Clear(); maybe.AddRange(hit); }
             return null;
+        }
+        // WHICH · SPA · SPA 2023? : the Short names of the first two, or the full names when the Short names are the same
+        static string WhichWords(Lists l, List<string> two)
+        {
+            string a = Short(l, two[0]), b = Short(l, two[1]);
+            if (string.Equals(a, b, StringComparison.OrdinalIgnoreCase)) { a = two[0]; b = two[1]; }
+            return "WHICH · " + Up(a) + " · " + Up(b) + "?";
+        }
+        // an arg the plan can use: empty and "unknown" are not said
+        static bool Said(string v) { v = (v ?? "").Trim(); return v.Length > 0 && v.ToLowerInvariant() != "unknown"; }
+        // W25-B: "AI at 70" -> the ailevel route's own press: a number the route takes (5 to 120: a skill range of 10 around it) or its
+        // low / medium / high; anything else is not set
+        public const string LevelNotSet = "LEVEL NOT SET", ArgNotSet = "ARG · NOT SET";
+        public static bool LevelPress(string v, out string press)
+        {
+            press = "";
+            v = (v ?? "").Trim().ToLowerInvariant();
+            if (v == "low" || v == "medium" || v == "high") { press = v; return true; }
+            int n;
+            if (v.Length > 0 && v.Length <= 3 && int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out n) && n >= 5 && n <= 120) { press = n.ToString(CultureInfo.InvariantCulture); return true; }
+            return false;
         }
         static string Up(string s) { return (s ?? "").ToUpperInvariant(); }
         public const string DidntCatch = "DIDN'T CATCH THAT";
@@ -536,27 +642,11 @@ namespace IRDash
             switch (a.Intent)
             {
                 case "drive":
+                case "last":
                     {
-                        string car = Pick(l.Cars, Arg(a, "car")), track = Pick(l.Tracks, Arg(a, "track"));
-                        if (car == null || track == null) break;
-                        List<string> ls; l.Layouts.TryGetValue(track, out ls);
-                        string layout = Pick(ls ?? new List<string>(), Arg(a, "layout"));
-                        // W19-A: no layout said and the track has more than one: the layout of his last drive there (shown in the words)
-                        string lastLay;
-                        if (layout == null && ls != null && ls.Count > 1 && l.LastLayout.TryGetValue(track, out lastLay)) layout = Pick(ls, lastLay);
-                        string kind = Arg(a, "kind").ToLowerInvariant().Replace('_', ' ');
-                        if (kind != "race" && kind != "ai race") kind = "practice";
-                        p.Intent = "drive";
-                        // the same presses MY DRIVE's lists send: the car (clears the track), the track, the layout, then START; all of
-                        // them after the 3 s window (W14-A: a cancel leaves his pick as it was)
-                        p.Later.Add(new[] { "mdpick", Id('c', car) }); p.Later.Add(new[] { "mdpick", Id('t', track) });
-                        if (layout != null) p.Later.Add(new[] { "mdpick", Id('l', track + "|" + layout) });
-                        // practice = the deck's START (a test drive of the pick); a race = the AI RACE screen's START
-                        if (kind == "practice") p.Later.Add(new[] { "mdstart", "" }); else p.Later.Add(new[] { "ailevel", "start" });
-                        p.Confirm = true;
-                        p.Words = "DRIVE · " + (kind == "practice" ? "PRACTICE" : "AI RACE") + " · " + Up(Short(l, car)) + " · " + Up(Short(l, track)) + (layout != null ? " · " + Up(layout) : "");
-                        p.Log = "drive " + kind + " " + car + " " + track + (layout != null ? " (" + layout + ")" : "");
-                        return p;
+                        Plan dp = DrivePlan(a, l);
+                        if (dp == null) break;
+                        return dp;
                     }
                 case "show":
                     {
@@ -565,8 +655,9 @@ namespace IRDash
                         p.Intent = "show"; p.Page = pg; p.Words = Up(pg); p.Log = "show " + pg;
                         return p;
                     }
-                case "getout": p.Intent = "getout"; p.Confirm = true; p.Later.Add(new[] { "key", "get-out" }); p.Words = "GET OUT"; p.Log = "getout"; return p;
-                case "restart_race": p.Intent = "restart_race"; p.Confirm = true; p.Later.Add(new[] { "key", "restart-race" }); p.Words = "RESTART"; p.Log = "restart_race"; return p;
+                // W25-B: GET OUT is the in-car key: at once (no window), the say names what is happening
+                case "getout": p.Intent = "getout"; p.Now.Add(new[] { "key", "get-out" }); p.Words = "GET OUT"; p.Say = "Getting out."; p.Log = "getout"; return p;
+                case "restart_race": p.Intent = "restart_race"; p.Confirm = true; p.Later.Add(new[] { "key", "restart-race" }); p.Words = "RESTART"; p.Say = "Restarting the race."; p.Log = "restart_race"; return p;
                 case "again": p.Intent = "again"; p.Confirm = true; p.Later.Add(new[] { "airace", "again" }); p.Words = "AGAIN"; p.Log = "again"; return p;
                 case "volume":
                     // the MAIN page's VOL keys send exactly these
@@ -585,15 +676,118 @@ namespace IRDash
                         // the RACES page's own presses (races.js share, shareHl, watch), after the 3 s window
                         string id = (lastRace ?? "").Trim();
                         if (id.Length == 0) break;
-                        p.Intent = a.Intent; p.Confirm = true;
+                        p.Intent = a.Intent; p.Confirm = a.Intent != "watch";     // W25-B: watching changes nothing, so it goes at once
                         if (a.Intent == "share") { p.Later.Add(new[] { "raceshare", id }); p.Words = "SHARE · LAST RACE"; p.Say = "Sharing the last race."; }
                         else if (a.Intent == "highlights") { p.Later.Add(new[] { "raceshare", id + ":h" }); p.Words = "HIGHLIGHTS · LAST RACE"; p.Say = "Sharing the highlights."; }
-                        else { p.Later.Add(new[] { "racewatch", id }); p.Words = "WATCH · LAST RACE"; p.Say = "Playing the last race."; }
+                        else { p.Now.Add(new[] { "racewatch", id }); p.Words = "WATCH · LAST RACE"; p.Say = "Playing the last race."; }
                         p.Log = a.Intent + " " + id;
                         return p;
                     }
+                case "overlays":
+                case "friends":
+                    {
+                        // OVERLAYS: ALL OFF (ovalloff) or the race preset (ovpreset race); FRIENDS: the Friends screen's own on / off
+                        string st = Arg(a, "state").ToLowerInvariant();
+                        if (st != "on" && st != "off") break;
+                        p.Intent = a.Intent;
+                        if (a.Intent == "overlays") { if (st == "off") p.Now.Add(new[] { "ovalloff", "" }); else p.Now.Add(new[] { "ovpreset", "race" }); p.Say = st == "off" ? "Overlays off." : "Overlays on."; }
+                        else { p.Now.Add(new[] { st, "" }); p.Say = st == "off" ? "Friends mode off." : "Friends mode on."; }
+                        p.Words = Up(a.Intent) + " · " + Up(st); p.Log = a.Intent + " " + st;
+                        return p;
+                    }
             }
-            p = new Plan(); p.Intent = "unknown"; p.Words = DidntCatch; p.Log = "unknown"; p.Say = "";
+            // W25-B: the deck keys with a plain press: intent, c, a, the words, what is said (the pit keys and PAUSE need a session, QUIT keeps the window)
+            foreach (string[] k in KeyIntents)
+                if (k[0] == a.Intent)
+                {
+                    p.Intent = a.Intent; p.Confirm = a.Intent == "quit";
+                    (p.Confirm ? p.Later : p.Now).Add(new[] { k[1], k[2] });
+                    p.Words = k[3]; p.Say = k[4]; p.Log = a.Intent;
+                    return p;
+                }
+            p = new Plan(); p.Intent = "unknown"; p.Words = DidntCatch; p.Log = "unknown"; p.Say = Reprompt(l);
+            return p;
+        }
+        // W25-B: each deck key's own press, from deck/layout.json (an exe key is /api/do?c=key&a=<exe>; REPLAY opens a screen, so it sends the
+        // screen's first button, 10 s back): intent, c, a, the top-screen words, the say
+        static readonly string[][] KeyIntents = {
+            new[] { "replay", "rpback10", "", "REPLAY", "Replaying." },
+            new[] { "pause", "key", "pause", "PAUSE", "Pausing." },
+            new[] { "fuel", "key", "fuel-finish", "FUEL TO FINISH", "Fuel to the finish." },
+            new[] { "tires", "key", "pit-tires", "TIRES", "Tires." },
+            new[] { "repair", "key", "pit-fr", "FAST REPAIR", "Fast repair." },
+            new[] { "clearpit", "key", "pit-clear", "CLEAR PIT", "Pit cleared." },
+            new[] { "thanks", "key", "say-thanks", "THANKS", "Saying thanks." },
+            new[] { "skip", "key", "skip-session", "SKIP", "Skipping." },
+            new[] { "quit", "key", "quit-main", "QUIT TO MENU", "Quitting to the menu." } };
+        // W25-B: an unknown's say: one real thing he can say, from his own lists (his newest track, else the first)
+        static string Reprompt(Lists l)
+        {
+            if (l == null) return "";
+            string t = l.Recent.Count > 0 ? l.Recent[0][1] : l.Tracks.Count > 0 ? l.Tracks[0] : "";
+            return t.Length > 0 ? "Try: practice at " + Short(l, t) + "." : "";
+        }
+
+        // W25-B: drive and last. Names are picked as Pick says; a car or track he did not say comes from his newest drive (both missing =
+        // "the usual": his newest car, track and layout). null = not understood.
+        static Plan DrivePlan(Answer a, Lists l)
+        {
+            Plan p = new Plan(); p.Say = Words12(a.Say);
+            bool last = a.Intent == "last";
+            string carArg = last ? "" : Arg(a, "car").Trim(), trackArg = last ? "" : Arg(a, "track").Trim();
+            string[] rec = l.Recent.Count > 0 ? l.Recent[0] : null;
+            string car = null, track = null, wantLayout = null;
+            bool usual = carArg.Length == 0 && trackArg.Length == 0;
+            List<string> maybe = new List<string>();
+            if (usual)
+            {
+                if (rec == null) return null;
+                car = Pick(l, l.Cars, rec[0], null); track = Pick(l, l.Tracks, rec[1], null); wantLayout = rec[2];
+            }
+            else
+            {
+                if (carArg.Length > 0) { car = Pick(l, l.Cars, carArg, maybe); if (maybe.Count > 1) return WhichPlan(l, maybe, p); }
+                if (trackArg.Length > 0) { track = Pick(l, l.Tracks, trackArg, maybe); if (maybe.Count > 1) return WhichPlan(l, maybe, p); }
+                if (carArg.Length == 0 && track != null) { foreach (string[] r in l.Recent) if (string.Equals(r[1], track, StringComparison.OrdinalIgnoreCase)) { car = Pick(l, l.Cars, r[0], null); break; } if (car == null && rec != null) car = Pick(l, l.Cars, rec[0], null); }
+                if (trackArg.Length == 0 && car != null) { foreach (string[] r in l.Recent) if (string.Equals(r[0], car, StringComparison.OrdinalIgnoreCase)) { track = Pick(l, l.Tracks, r[1], null); break; } if (track == null && rec != null) track = Pick(l, l.Tracks, rec[1], null); }
+            }
+            if (car == null || track == null) return null;
+            List<string> ls; l.Layouts.TryGetValue(track, out ls);
+            if (!usual) wantLayout = Arg(a, "layout");
+            string layout = Pick(null, ls ?? new List<string>(), wantLayout, null);
+            // W19-A: no layout said and the track has more than one: the layout of his last drive there (shown in the words)
+            string lastLay;
+            if (layout == null && ls != null && ls.Count > 1 && l.LastLayout.TryGetValue(track, out lastLay)) layout = Pick(null, ls, lastLay, null);
+            string kind = Arg(a, "kind").ToLowerInvariant().Replace('_', ' ');
+            if (kind != "race" && kind != "ai race") kind = "practice";
+            // "AI at 70": the ailevel route's own press, before START; a level it cannot take is shown (amber) and the drive still goes
+            string level = Arg(a, "ailevel").Trim(), press = "", warn = "";
+            if (Said(level)) { if (LevelPress(level, out press)) kind = "ai race"; else warn = LevelNotSet; }
+            foreach (KeyValuePair<string, string> kv in a.Args)
+            {
+                string k = kv.Key.ToLowerInvariant();
+                if (k == "kind" || k == "car" || k == "track" || k == "layout" || k == "ailevel" || !Said(kv.Value)) continue;
+                if (warn.Length == 0) warn = (k.IndexOf("level", StringComparison.Ordinal) >= 0 || k.IndexOf("skill", StringComparison.Ordinal) >= 0) ? LevelNotSet : ArgNotSet;
+            }
+            p.Intent = last ? "last" : "drive";
+            // the same presses MY DRIVE's lists send: the car (clears the track), the track, the layout, the AI level, then START; all of
+            // them after the 3 s window (W14-A: a cancel leaves his pick as it was)
+            p.Later.Add(new[] { "mdpick", Id('c', car) }); p.Later.Add(new[] { "mdpick", Id('t', track) });
+            if (layout != null) p.Later.Add(new[] { "mdpick", Id('l', track + "|" + layout) });
+            // practice = the deck's START (a test drive of the pick); a race = the AI RACE screen's START
+            if (kind == "practice") p.Later.Add(new[] { "mdstart", "" });
+            else { if (press.Length > 0) p.Later.Add(new[] { "ailevel", press }); p.Later.Add(new[] { "ailevel", "start" }); }
+            p.Confirm = true;
+            string kindWords = kind == "practice" ? (usual ? "" : "PRACTICE · ") : "AI RACE · " + (press.Length > 0 ? Up(press) + " · " : "");
+            p.Words = "DRIVE · " + kindWords + Up(Short(l, car)) + " · " + Up(Short(l, track)) + (layout != null ? " · " + Up(layout) : "") + (warn.Length > 0 ? " · " + warn : "");
+            p.Warn = warn;
+            p.Log = (last ? "last " : "drive ") + kind + (press.Length > 0 ? " level " + press : "") + " " + car + " " + track + (layout != null ? " (" + layout + ")" : "") + (warn.Length > 0 ? " [" + warn + "]" : "");
+            return p;
+        }
+        static Plan WhichPlan(Lists l, List<string> two, Plan p)
+        {
+            p.Intent = "unknown"; p.Which = true; p.Words = WhichWords(l, two); p.Log = "unknown (which: " + two[0] + " or " + two[1] + ")";
+            p.Say = Words12("Which one, " + Short(l, two[0]) + " or " + Short(l, two[1]) + "?");
             return p;
         }
         static string Arg(Answer a, string k) { string v; return a.Args.TryGetValue(k, out v) ? v ?? "" : ""; }
@@ -926,8 +1120,15 @@ namespace IRDash
                 VoiceCore.Plan p = VoiceCore.MakePlan(ans, lists, lastRace);
                 Log.W("voice: heard \"" + h + "\" -> " + p.Log + " (" + Secs(sw) + ", " + pk + ")");
                 lock (gate) { heard = h; plan = p.Words; say = p.Say; }
-                if (p.Intent == "unknown") { Done(VoiceCore.DidntCatch + (h.Length > 0 ? " · " + h : ""), "", null); return; }
+                if (p.Intent == "unknown")
+                {
+                    // W25-B: the say is a reprompt naming one real phrase from his lists; the words stay DIDN'T CATCH THAT · his words (or WHICH · A · B?)
+                    Speak(my, p.Say);
+                    Done(p.Which ? p.Words : VoiceCore.DidntCatch + (h.Length > 0 ? " · " + h : ""), "", null); return;
+                }
                 if (VoiceCore.NeedsNoSession(p.Intent) && SessionOn()) { Done(VoiceCore.NotNow, "", "voice: " + p.Intent + " refused: a session is on"); return; }
+                if (VoiceCore.NeedsSession(p.Intent) && !SessionOn()) { Done(VoiceCore.NotInSession, "", "voice: " + p.Intent + " refused: no session"); return; }
+                if (p.Intent == "restart_race" && CarMoving()) { Done(VoiceCore.NotWhileDriving, "", "voice: restart_race refused: the car is moving"); return; }
                 if (VoiceCore.NeedsSignIn(p.Intent) && !signedIn) { Done(VoiceCore.NotSignedIn, "", "voice: " + p.Intent + " refused: YouTube is not signed in"); return; }
                 // W22-A: a refused immediate press (a volume step, a page) ends the line in the failure word, never in green
                 foreach (string[] c in p.Now)
@@ -943,6 +1144,7 @@ namespace IRDash
                 while (DateTime.UtcNow < until) { if (!Live(my)) return; Thread.Sleep(50); }
                 // a session that came on inside the window still stops a drive
                 if (VoiceCore.NeedsNoSession(p.Intent) && SessionOn()) { StopSpeechIf(my); if (Live(my)) Done(VoiceCore.NotNow, "", "voice: " + p.Intent + " refused: a session is on"); return; }
+                if (p.Intent == "restart_race" && CarMoving()) { StopSpeechIf(my); if (Live(my)) Done(VoiceCore.NotWhileDriving, "", "voice: restart_race refused: the car started moving"); return; }
                 lock (gate)
                 {
                     if (my != gen) return;
@@ -967,6 +1169,13 @@ namespace IRDash
         static string SafeLibrary() { try { Func<string> f = LibraryJson; return f != null ? f() : Library.Json(); } catch { return "{}"; } }
         static string SafeLists() { try { Func<string> f = ListsJson; return f != null ? f() : MyDrive.ListsJson(); } catch { return "{}"; } }
         // the same answer the Doctor's apps row and the deck's guards give: the sim app live, starting or loading, or the SDK in a session
+        // W25-B: the RESTART key's own rule (VoiceCore.CarMoving): in the car and faster than 1 m/s. Test seam: voice_moving=1 (test mode only)
+        static bool CarMoving()
+        {
+            if (TestMode) return Setting("voice_moving", "0") == "1";
+            double speed = 0; try { speed = Sdk.Latest.Num("Speed"); } catch { }
+            return VoiceCore.CarMoving(Program.IsDriving, speed);
+        }
         static bool SessionOn()
         {
             bool sdk = false; try { sdk = RigState.SessionOn; } catch { }
