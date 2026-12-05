@@ -114,6 +114,14 @@ namespace IRDash
             long q2 = StateBuilder.Seq;
             Thread.Sleep(800);
             Ok("a part whose only change is \"age\" (made " + ticks + " times) does not move seq after its first look", StateBuilder.Seq == q2 && ticks >= 3, "seq " + q2 + " -> " + StateBuilder.Seq);
+            // W18-A: Stable() (a regex over the whole JSON) runs only when a part's words changed, not on every make
+            StateBuilder.Add("sametest", 100, 100, delegate () { return "{\"ok\":true,\"age\":5}"; });
+            StateBuilder.Changed("sametest");
+            Thread.Sleep(1000);
+            string[] mc = StateBuilder.MakeCounts("sametest").Split(',');
+            Ok("a part that says the same each time (made " + mc[0] + " times) runs Stable once (" + (mc.Length > 1 ? mc[1] : "?") + ")", mc.Length == 2 && int.Parse(mc[0]) >= 3 && mc[1] == "1", "");
+            string[] ma = StateBuilder.MakeCounts("agetest").Split(',');
+            Ok("a part whose words change each time runs Stable on each make (" + ma[0] + " makes, " + (ma.Length > 1 ? ma[1] : "?") + " Stable)", ma.Length == 2 && ma[0] == ma[1], "");
             long beforeMsg = StateBuilder.Seq;
             KeyMsg.Set("w05-test", "state push one", "ok");
             Thread.Sleep(400);

@@ -249,95 +249,6 @@ namespace IRDash
     }
     // ---- ScreenSettle end ----
 
-    // ---- SimWatch (W14-E) begin: tests\gallery-test.ps1 compiles this part on its own ----
-    // Is the sim program running? The gallery used Process.GetProcessesByName on every 0.6 s tick while it showed: Windows
-    // lists every process and thread (about 2 ms in the kernel) and .NET then builds an object for each of them, every tick
-    // (2 points of a core for a still picture, STATUS 21:45). Now: the same kernel list into one buffer that is kept, names
-    // compared in place (no .NET objects, nothing for the garbage collector).
-    // W16-B cadence: the watch tick runs every 1.2 s while showing and every 2.0 s while hidden, with one look on every tick
-    // (the sim is seen within 1.2 s, the gallery gone inside 2 s). The gates sit 0.2 s under the tick so a timer that fires a
-    // few ms early still looks; an extra Evaluate (a deck command) between ticks does not.
-    sealed class SimWatch
-    {
-        public const int ShowingTickMs = 1200, HiddenTickMs = 2000;
-        public const double ShowingEvery = (ShowingTickMs - 200) / 1000.0, HiddenEvery = (HiddenTickMs - 200) / 1000.0;
-        DateTime last = DateTime.MinValue; bool up;
-        public int Scans;                                    // how many process lists were read (the test counts them)
-        public Func<string[], bool> Find = AnyRunning;       // the test swaps in a pretend process list
-
-        public bool Running(string[] names, bool showing, DateTime now)
-        {
-            if ((now - last).TotalSeconds >= (showing ? ShowingEvery : HiddenEvery))
-            {
-                last = now; Scans++;
-                up = Find(names);
-            }
-            return up;
-        }
-
-        public void Recheck() { last = DateTime.MinValue; }
-
-        [DllImport("ntdll.dll")] static extern int NtQuerySystemInformation(int cls, IntPtr buf, int len, out int need);
-        static readonly object bufGate = new object();
-        static IntPtr buf = IntPtr.Zero; static int bufSize = 1024 * 1024;     // about 1.1 MB on the rig (490 programs); grows if needed
-
-        // true when a program with one of these names (as Process.ProcessName has it, no ".exe") is running; "" names are skipped
-        public static bool AnyRunning(string[] names)
-        {
-            List<string> want = new List<string>();
-            foreach (string n in names) if (!string.IsNullOrEmpty(n)) { want.Add(n + ".exe"); want.Add(n); }
-            if (want.Count == 0) return false;
-            lock (bufGate)
-            {
-                int st = 0;
-                for (int tries = 0; tries < 4; tries++)
-                {
-                    if (buf == IntPtr.Zero) buf = Marshal.AllocHGlobal(bufSize);
-                    int need; st = NtQuerySystemInformation(5, buf, bufSize, out need);       // SystemProcessInformation
-                    if (st != unchecked((int)0xC0000004)) break;                              // STATUS_INFO_LENGTH_MISMATCH: grow and ask again
-                    Marshal.FreeHGlobal(buf); buf = IntPtr.Zero; bufSize = Math.Max(need, bufSize) + 256 * 1024;
-                }
-                if (st != 0) return Slow(names);
-                // each entry: NextEntryOffset at 0, the image name (UNICODE_STRING) at 0x38: its length in bytes, then its text pointer
-                int textAt = IntPtr.Size == 8 ? 0x40 : 0x3C;
-                long off = 0;
-                for (int guard = 0; guard < 100000; guard++)
-                {
-                    IntPtr e = new IntPtr(buf.ToInt64() + off);
-                    int bytes = Marshal.ReadInt16(e, 0x38) & 0xFFFF;
-                    IntPtr text = Marshal.ReadIntPtr(e, textAt);
-                    if (text != IntPtr.Zero) foreach (string w in want) if (bytes == w.Length * 2 && Same(text, w)) return true;
-                    int next = Marshal.ReadInt32(e, 0);
-                    if (next <= 0) break;
-                    off += next;
-                }
-                return false;
-            }
-        }
-
-        static bool Same(IntPtr text, string w)
-        {
-            for (int i = 0; i < w.Length; i++)
-                if (char.ToUpperInvariant((char)Marshal.ReadInt16(text, i * 2)) != char.ToUpperInvariant(w[i])) return false;
-            return true;
-        }
-
-        // only if Windows refuses the list: the old, dearer way
-        static bool Slow(string[] names)
-        {
-            foreach (string n in names)
-            {
-                if (string.IsNullOrEmpty(n)) continue;
-                Process[] ps = null;
-                try { ps = Process.GetProcessesByName(n); if (ps.Length > 0) return true; }
-                catch { }
-                finally { if (ps != null) foreach (Process p in ps) p.Dispose(); }
-            }
-            return false;
-        }
-    }
-    // ---- SimWatch end ----
-
     // ---- CostLedger (W16-B) begin: tests\gallery-test.ps1 compiles this part on its own ----
     // Where irdash's time goes, for the lead's guarded runs (test mode only writes the lines). TickLedger: the gallery's watch
     // tick per state. CostLedger: Stopwatch buckets that the gallery tick, the guard loop, the Doctor's tick and the jobs
@@ -372,10 +283,40 @@ namespace IRDash
     static class CostLedger
     {
         public const int GalleryTick = 0, GuardLoop = 1, DoctorTick = 2, JobsRun = 3;
-        static readonly string[] Names = { "gallery tick", "guard loop", "doctor", "jobs" };
-        static readonly long[] sums = new long[4];
+        // W18-A: the rest of irdash's steady work. The state builder, RigState, Proc, the SDK reader and the recorder keep their own
+        // tick fields (their files compile on their own in tests); the cost line moves those in here once a minute.
+        public const int StateTick = 4, GalleryMake = 5, RigProbe = 6, ProcScans = 7, Http = 8, SdkReader = 9, RecorderLoop = 10;
+        static readonly string[] Names = { "gallery tick", "guard loop", "doctor", "jobs", "state", "pictures", "rig probe", "scans", "http", "sdk", "recorder" };
+        static readonly long[] sums = new long[11];
+        static readonly object routeGate = new object();
+        static readonly Dictionary<string, long> routes = new Dictionary<string, long>(StringComparer.Ordinal);
 
         public static void Add(int bucket, long stopwatchTicks) { Interlocked.Add(ref sums[bucket], stopwatchTicks); }
+
+        // one HTTP request: the HTTP bucket and its route (at most 64 routes a minute are told apart; the rest are "other")
+        public static void AddHttp(string path, long stopwatchTicks)
+        {
+            Interlocked.Add(ref sums[Http], stopwatchTicks);
+            string key = string.IsNullOrEmpty(path) ? "?" : path;
+            lock (routeGate)
+            {
+                long n;
+                if (!routes.TryGetValue(key, out n) && routes.Count >= 64) { key = "other"; routes.TryGetValue(key, out n); }
+                routes[key] = n + stopwatchTicks;
+            }
+        }
+
+        // the three dearest routes since the last call, and empty again: "/mydrive 40 ms, /state 9 ms, /gallery 5 ms" ("none" when none)
+        public static string TakeRoutes(long freq)
+        {
+            List<KeyValuePair<string, long>> all;
+            lock (routeGate) { all = new List<KeyValuePair<string, long>>(routes); routes.Clear(); }
+            all.Sort(delegate (KeyValuePair<string, long> a, KeyValuePair<string, long> b) { int c = b.Value.CompareTo(a.Value); return c != 0 ? c : string.CompareOrdinal(a.Key, b.Key); });
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < all.Count && i < 3; i++)
+                sb.Append(i == 0 ? "" : ", ").Append(all[i].Key).Append(' ').Append((all[i].Value * 1000.0 / freq).ToString("0", CultureInfo.InvariantCulture)).Append(" ms");
+            return sb.Length == 0 ? "none" : sb.ToString();
+        }
 
         // the buckets in ms since the last Take, and empty again
         public static double[] Take(long freq)
@@ -385,13 +326,15 @@ namespace IRDash
             return ms;
         }
 
-        // "irdash cost: 2.61 % of one core (1566 ms cpu in 60.0 s), ui thread 410 ms cpu; gallery tick 125 ms, guard loop 300 ms, doctor 12 ms, jobs 0 ms"
-        public static string Line(double cpuMs, double wallSecs, double uiCpuMs, double[] bucketMs)
+        // "irdash cost: 2.61 % of one core (1566 ms cpu in 60.0 s), ui thread 410 ms cpu; gallery tick 125 ms, guard loop 300 ms, doctor 12 ms,
+        // jobs 0 ms, state 80 ms, pictures 0 ms, rig probe 2 ms, scans 60 ms, http 30 ms, sdk 5 ms, recorder 3 ms; top routes /state 9 ms, ..."
+        public static string Line(double cpuMs, double wallSecs, double uiCpuMs, double[] bucketMs, string topRoutes)
         {
             CultureInfo inv = CultureInfo.InvariantCulture;
             double pct = wallSecs > 0 ? cpuMs / (wallSecs * 10.0) : 0;          // ms over s*1000, times 100
             StringBuilder sb = new StringBuilder("irdash cost: " + pct.ToString("0.00", inv) + " % of one core (" + cpuMs.ToString("0", inv) + " ms cpu in " + wallSecs.ToString("0.0", inv) + " s), ui thread " + uiCpuMs.ToString("0", inv) + " ms cpu;");
             for (int i = 0; i < Names.Length; i++) sb.Append((i == 0 ? " " : ", ") + Names[i] + " " + (bucketMs != null && i < bucketMs.Length ? bucketMs[i] : 0).ToString("0", inv) + " ms");
+            sb.Append("; top routes ").Append(string.IsNullOrEmpty(topRoutes) ? "none" : topRoutes);
             return sb.ToString();
         }
     }
@@ -672,14 +615,48 @@ namespace IRDash
         {
             tickLedger.Add(showing, elapsed);
             CostLedger.Add(CostLedger.GalleryTick, elapsed);
+            if (!testRanThisMinute) testRanThisMinute = TestFilesThere();
             if ((DateTime.Now - tickLogAt).TotalSeconds < 60) return;
-            if (testEnv || Sdk.TestHook)       // the hook file is looked at once a minute, never per tick
+            // the hook file and irdash.ini are looked at once a minute for the decision. W18-A: perf_cost=1 in irdash.ini writes the
+            // lines outside tests too (the lead's quiet-minute measurement); remove the key (or 0) to stop them.
+            if (testEnv || Sdk.TestHook || (IniGet("perf_cost") ?? "").Trim() == "1")
             {
-                Log.W(tickLedger.Line(simWatch.Scans - tickScans0, Stopwatch.Frequency));
-                try { CostLine(); } catch (Exception ex) { Log.W("irdash cost: " + ex.Message); }
+                // W18-A (finder pass 16): a minute in which a test held deploy.lock or test-hook.on measured the test, not the rig
+                // (the 21.43 % line at 22:22 was the gallery test's own load): no numbers for it, one short line that says why
+                if (testRanThisMinute) { Log.W(CostSkippedLine); try { CostMark(); } catch { } }
+                else
+                {
+                    Log.W(tickLedger.Line(simWatch.Scans - tickScans0, Stopwatch.Frequency));
+                    try { CostLine(); } catch (Exception ex) { Log.W("irdash cost: " + ex.Message); }
+                }
             }
-            else CostLedger.Take(Stopwatch.Frequency);     // keep the buckets from growing outside test mode
-            tickLedger.Reset(); tickScans0 = simWatch.Scans; tickLogAt = DateTime.Now;
+            else { try { CostMark(); } catch { } }     // keep the buckets from growing, and the next line's "before" fresh
+            tickLedger.Reset(); tickScans0 = simWatch.Scans; tickLogAt = DateTime.Now; testRanThisMinute = TestFilesThere();
+        }
+
+        // W18-A: did a test hold dash\deploy.lock or dash\test-hook.on at any point this minute? Looked at on every watch tick
+        // (two file checks every 1.2 to 2 s), because a short test can come and go between two minute marks.
+        const string CostSkippedLine = "irdash cost: skipped (a test ran)";
+        static bool testRanThisMinute;
+        static bool TestFilesThere()
+        {
+            try
+            {
+                string d = AppDomain.CurrentDomain.BaseDirectory;
+                return File.Exists(Path.Combine(d, "deploy.lock")) || File.Exists(Path.Combine(d, "test-hook.on"));
+            }
+            catch { return false; }
+        }
+
+        // W18-A: the parts whose files compile on their own in tests count into a field of their own; moved into the ledger here
+        static void CostGather()
+        {
+            CostLedger.Add(CostLedger.JobsRun, Interlocked.Exchange(ref Jobs.RunTicks, 0));
+            CostLedger.Add(CostLedger.StateTick, Interlocked.Exchange(ref StateBuilder.TickTicks, 0));
+            CostLedger.Add(CostLedger.RigProbe, Interlocked.Exchange(ref RigState.ProbeTicks, 0));
+            CostLedger.Add(CostLedger.ProcScans, Interlocked.Exchange(ref Proc.ScanTicks, 0));
+            CostLedger.Add(CostLedger.SdkReader, Interlocked.Exchange(ref Sdk.ReadTicks, 0));
+            CostLedger.Add(CostLedger.RecorderLoop, Interlocked.Exchange(ref Recorder.LoopTicks, 0));
         }
 
         // the whole process's CPU over the minute, the UI thread's (this tick runs on it: the delta bar's timer, the gallery and
@@ -688,16 +665,17 @@ namespace IRDash
         {
             long now = Stopwatch.GetTimestamp(), ui;
             TimeSpan cpu = CpuNow(out ui);
-            CostLedger.Add(CostLedger.JobsRun, Interlocked.Exchange(ref Jobs.RunTicks, 0));
+            CostGather();
             double[] buckets = CostLedger.Take(Stopwatch.Frequency);
-            Log.W(CostLedger.Line((cpu - cpuAt).TotalMilliseconds, (now - costAt) / (double)Stopwatch.Frequency, ui >= 0 && uiCpuAt >= 0 ? (ui - uiCpuAt) / 10000.0 : 0, buckets));
+            string top = CostLedger.TakeRoutes(Stopwatch.Frequency);
+            Log.W(CostLedger.Line((cpu - cpuAt).TotalMilliseconds, (now - costAt) / (double)Stopwatch.Frequency, ui >= 0 && uiCpuAt >= 0 ? (ui - uiCpuAt) / 10000.0 : 0, buckets, top));
             cpuAt = cpu; costAt = now; uiCpuAt = ui;
         }
 
         static void CostMark()
         {
             long ui; cpuAt = CpuNow(out ui); uiCpuAt = ui; costAt = Stopwatch.GetTimestamp();
-            CostLedger.Take(Stopwatch.Frequency); Interlocked.Exchange(ref Jobs.RunTicks, 0);
+            CostGather(); CostLedger.Take(Stopwatch.Frequency); CostLedger.TakeRoutes(Stopwatch.Frequency);
         }
 
         // the process's CPU time, and this (UI) thread's in 100 ns units (-1 if Windows will not say)
@@ -977,8 +955,10 @@ namespace IRDash
                     GalEntry e = null;
                     lock (gate) { foreach (GalEntry x in entries) if (x.Sig == null) { e = x; break; } if (e == null) { sigThread = null; return; } }
                     GalSig sg;
+                    long m0 = Stopwatch.GetTimestamp();
                     try { sg = Measure(e.Path); }
                     catch (Exception ex) { Log.W("gallery: could not measure " + e.File + " (" + ex.Message + ")"); sg = new GalSig(); sg.L = 0.4; sg.W = 0; sg.S = 0.3; }
+                    finally { CostLedger.Add(CostLedger.GalleryMake, Stopwatch.GetTimestamp() - m0); }     // W18-A: picture work in the cost line
                     lock (gate) { sigCache[e.Key] = sg; e.Sig = sg; }
                 }
             }
@@ -1169,7 +1149,15 @@ namespace IRDash
                 Thread t = new Thread(delegate ()
                 {
                     GalPic pic = null, cap = null; string err = null;
-                    try { lock (makeGate) { pic = MakePicture(job.E[kk]); if (caps) cap = MakeCaption(job.E[kk]); } }
+                    try
+                    {
+                        lock (makeGate)
+                        {
+                            long p0 = Stopwatch.GetTimestamp();      // W18-A: the decode and scale, not the wait for the gate
+                            try { pic = MakePicture(job.E[kk]); if (caps) cap = MakeCaption(job.E[kk]); }
+                            finally { CostLedger.Add(CostLedger.GalleryMake, Stopwatch.GetTimestamp() - p0); }
+                        }
+                    }
                     catch (Exception ex) { err = ex.Message; }
                     bool last;
                     lock (job)

@@ -154,9 +154,11 @@ Check 'the dashboard move reads plainly: moved dashboard to X,Y WxH (no .NET rec
 # The SimWatch part is compiled on its own with tests\gallery-simwatch-main.cs (pretend clock; the real looks only read).
 # W16-B: a tick every 1.2 s showing and 2.0 s hidden with a look on every tick; the per-state tick line and the "irdash cost" line.
 Section '0b. one process look per tick (1.2 s showing, 2.0 s hidden), never a repaint, and the two test-mode lines (W14-E, W16-B)'
-$m = [regex]::Match($galSrc, '(?s)// ---- SimWatch \(W14-E\) begin.*?// ---- SimWatch end ----')
+# W18-A: SimWatch moved to proc.cs (RigState asks it too); the cost ledger stays in gallery.cs
+$procSrc = [IO.File]::ReadAllText((Join-Path $root 'dash\src\proc.cs'))
+$m = [regex]::Match($procSrc, '(?s)// ---- SimWatch \(W14-E\) begin.*?// ---- SimWatch end ----')
 $mL = [regex]::Match($galSrc, '(?s)// ---- CostLedger \(W16-B\) begin.*?// ---- CostLedger end ----')
-Check 'gallery.cs holds the one SimWatch class and the cost ledger between their markers' ($m.Success -and $mL.Success)
+Check 'proc.cs holds the one SimWatch class and gallery.cs the cost ledger, between their markers (and no second SimWatch)' ($m.Success -and $mL.Success -and $galSrc -notmatch 'class SimWatch' -and ([regex]::Matches($procSrc, 'class SimWatch')).Count -eq 1)
 if ($m.Success -and $mL.Success) {
   $tmp = Join-Path $env:TEMP ('paddock-simwatch-' + [Guid]::NewGuid().ToString('N').Substring(0, 8)); New-Item -ItemType Directory -Force $tmp | Out-Null
   $part = "using System;`r`nusing System.Collections.Generic;`r`nusing System.Diagnostics;`r`nusing System.Globalization;`r`nusing System.Runtime.InteropServices;`r`nusing System.Text;`r`nusing System.Threading;`r`nnamespace IRDash`r`n{`r`n" + $m.Value + "`r`n" + $mL.Value + "`r`n}`r`n"
@@ -179,8 +181,10 @@ if ($m.Success -and $mL.Success) {
     Check "while showing the process looks cost under 3 ms of CPU a second, about half or less of before ($perSecNew ms/s now, $perSecOld ms/s before)" ($perSecNew -lt 3.0 -and $perSecNew -le $perSecOld * 0.6)
     Check "the tick line counts per state: $($o.tickLine)" ($o.tickLine -eq 'gallery: showing 40 ticks 3.15 ms avg 48.00 ms max, hidden 10 ticks 1.00 ms avg 1.00 ms max, 2 starts/stops, 40 looks')
     Check "a state with no ticks says so: $($o.tickLineEmpty)" ($o.tickLineEmpty -eq 'gallery: showing 0 ticks, hidden 0 ticks, 0 starts/stops, 0 looks')
-    Check "the cost line: $($o.costLine)" ($o.costLine -eq 'irdash cost: 2.61 % of one core (1566 ms cpu in 60.0 s), ui thread 410 ms cpu; gallery tick 125 ms, guard loop 301 ms, doctor 12 ms, jobs 0 ms')
-    Check 'the buckets are empty again after the minute is taken' ($o.costEmpty -eq 'True')
+    Check "the cost line (W18-A: eleven buckets and the three dearest routes): $($o.costLine)" ($o.costLine -eq 'irdash cost: 2.61 % of one core (1566 ms cpu in 60.0 s), ui thread 410 ms cpu; gallery tick 125 ms, guard loop 301 ms, doctor 12 ms, jobs 0 ms, state 80 ms, pictures 0 ms, rig probe 2 ms, scans 60 ms, http 55 ms, sdk 5 ms, recorder 3 ms; top routes /mydrive 40 ms, /state 9 ms, /gallery 5 ms')
+    Check 'the buckets and the routes are empty again after the minute is taken' ($o.costEmpty -eq 'True')
+    Check "a quiet minute says so: $($o.costLineQuiet)" ($o.costLineQuiet -eq 'irdash cost: 0.00 % of one core (0 ms cpu in 60.0 s), ui thread 0 ms cpu; gallery tick 0 ms, guard loop 0 ms, doctor 0 ms, jobs 0 ms, state 0 ms, pictures 0 ms, rig probe 0 ms, scans 0 ms, http 0 ms, sdk 0 ms, recorder 0 ms; top routes none')
+    Check "at most 64 routes are told apart, the rest are other: $($o.routesCap)" ($o.routesCap -eq 'other 106 ms, /r0 1 ms, /r1 1 ms')
   }
   Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
 }
@@ -188,12 +192,21 @@ if ($m.Success -and $mL.Success) {
 $tick = [regex]::Match($galSrc, '(?s)// ---- is it allowed to show right now\?.*?// ---- starting and stopping ----').Value
 $tickNoStart = [regex]::Replace($tick, '(?s)static DateTime StartOf\(.*?\r?\n        \}\r?\n', '')
 Check 'the tick path is found and StartOf is cut out of it' ($tick.Length -gt 0 -and $tickNoStart.Length -lt $tick.Length)
-Check 'the tick path never reads the .NET process list (only StartOf, once per sim start, and the fallback if Windows refuses the list do)' ($tickNoStart -notmatch 'GetProcesses' -and ([regex]::Matches($galSrc, 'GetProcessesByName\(')).Count -eq 2)
+Check 'the tick path never reads the .NET process list (only StartOf, once per sim start, and the fallback if Windows refuses the list do)' ($tickNoStart -notmatch 'GetProcesses' -and ([regex]::Matches($galSrc, 'GetProcessesByName\(')).Count -eq 1 -and ([regex]::Matches($m.Value, 'GetProcessesByName\(')).Count -eq 1)
 Check 'the tick path asks SimWatch, not a raw scan' ($tick -match 'simWatch\.Running\(new string\[\] \{ simName, standIn \}, running, DateTime\.Now\)')
 Check 'the tick path never repaints or moves a window (no Invalidate, Refresh, Update, SetWindowPos, EnumWindows)' ($tick -notmatch '\.Invalidate\(|\.Refresh\(|\.Update\(\)|SetWindowPos|EnumWindows')
 Check 'nothing in the gallery repaints a picture on a timer: the only Invalidate is when a new picture is put in (ApplyPair)' (([regex]::Matches($galSrc, '\.Invalidate\(')).Count -eq 1 -and $galSrc -match 'ow\.Invalidate\(\); ow\.Update\(\);' -and $galSrc -notmatch '\.Refresh\(\)')
 Check 'the fade timer stops when a change is finished' ($galSrc -match 'if \(phase == 0 \|\| left == null\) \{ fadeTimer\.Stop\(\); return; \}')
-Check 'each tick is timed under the state it started in; the minute lines are written only in test mode (PADDOCK_TEST=1 or the test hook)' ($galSrc -match 'bool showing = running;' -and $galSrc -match 'TickCost\(showing, Stopwatch\.GetTimestamp\(\) - t0\)' -and $galSrc -match '(?s)if \(testEnv \|\| Sdk\.TestHook\)[^{]*\{\s*Log\.W\(tickLedger\.Line\(.*?CostLine\(\);' -and ([regex]::Matches($galSrc, 'CostLine\(\)')).Count -eq 2)
+Check 'each tick is timed under the state it started in; the minute lines are written only in test mode (PADDOCK_TEST=1 or the test hook) or with perf_cost=1 (W18-A)' ($galSrc -match 'bool showing = running;' -and $galSrc -match 'TickCost\(showing, Stopwatch\.GetTimestamp\(\) - t0\)' -and $galSrc -match '(?s)if \(testEnv \|\| Sdk\.TestHook \|\| \(IniGet\("perf_cost"\) \?\? ""\)\.Trim\(\) == "1"\)[^{]*\{.*?Log\.W\(tickLedger\.Line\(.*?CostLine\(\);' -and ([regex]::Matches($galSrc, 'CostLine\(\)')).Count -eq 2)
+# W18-A (finder pass 16): a minute in which a test held deploy.lock or test-hook.on writes one short "skipped" line, not numbers
+$tc = [regex]::Match($galSrc, '(?s)static void TickCost\(bool showing, long elapsed\)\s*\{(.*?)\r?\n        \}').Groups[1].Value
+Check 'a minute with a test in it: "irdash cost: skipped (a test ran)" instead of the two lines; the lock and the hook file are looked for on every tick' ($galSrc -match 'const string CostSkippedLine = "irdash cost: skipped \(a test ran\)";' -and $tc -match 'if \(!testRanThisMinute\) testRanThisMinute = TestFilesThere\(\);' -and $tc -match '(?s)if \(testRanThisMinute\) \{ Log\.W\(CostSkippedLine\);.*?else\s*\{\s*Log\.W\(tickLedger\.Line' -and $tc -match 'testRanThisMinute = TestFilesThere\(\);\s*$' -and $galSrc -match 'File\.Exists\(Path\.Combine\(d, "deploy\.lock"\)\) \|\| File\.Exists\(Path\.Combine\(d, "test-hook\.on"\)\)')
+# W18-A: every new bucket is fed: the picture makers here, HTTP per route in irdash.cs, and the fields of the parts that compile alone
+$sbSrc = [IO.File]::ReadAllText((Join-Path $root 'dash\src\statebuilder.cs')); $rsSrc = [IO.File]::ReadAllText((Join-Path $root 'dash\src\rigstate.cs'))
+$sdkSrc = [IO.File]::ReadAllText((Join-Path $root 'dash\src\sdkreader.cs')); $recSrc = [IO.File]::ReadAllText((Join-Path $root 'dash\src\recorder.cs'))
+Check 'the cost line gathers the state builder, RigState, Proc, SDK reader and recorder fields' ($galSrc -match 'Interlocked\.Exchange\(ref StateBuilder\.TickTicks, 0\)' -and $galSrc -match 'Interlocked\.Exchange\(ref RigState\.ProbeTicks, 0\)' -and $galSrc -match 'Interlocked\.Exchange\(ref Proc\.ScanTicks, 0\)' -and $galSrc -match 'Interlocked\.Exchange\(ref Sdk\.ReadTicks, 0\)' -and $galSrc -match 'Interlocked\.Exchange\(ref Recorder\.LoopTicks, 0\)')
+Check 'each of those fields is added to where the work is (Tick, Probe, ByName, open try and publish, the loop body), none calls CostLedger' ($sbSrc -match 'Interlocked\.Add\(ref TickTicks' -and $rsSrc -match 'Interlocked\.Add\(ref ProbeTicks' -and $procSrc -match 'Interlocked\.Add\(ref ScanTicks' -and ([regex]::Matches($sdkSrc, 'Interlocked\.Add\(ref ReadTicks')).Count -eq 3 -and $recSrc -match 'Interlocked\.Add\(ref LoopTicks' -and ($sbSrc + $rsSrc + $procSrc + $sdkSrc + $recSrc) -notmatch 'CostLedger')
+Check 'the picture makers add to "pictures" (the decode under makeGate and Measure), HTTP per route around HandleOne' (([regex]::Matches($galSrc, 'CostLedger\.Add\(CostLedger\.GalleryMake')).Count -eq 2 -and $irSrc -match '(?s)try \{ HandleOne\(c, s\); \}\s*finally \{ CostLedger\.AddHttp\(costPath, Stopwatch\.GetTimestamp\(\) - t0\); \}' -and $irSrc -match 'costPath = path;')
 # W16-B: the cadence is the ledger's constants, set where the show starts and stops (and at start-up: hidden)
 Check 'the watch tick: 1200 ms set in StartShow, 2000 ms in StopShow and at start-up; no other interval for it' ($galSrc -match 'watch\.Interval = SimWatch\.ShowingTickMs;' -and ([regex]::Matches($galSrc, 'watch\.Interval = SimWatch\.HiddenTickMs;')).Count -eq 2 -and $galSrc -match 'watch = new System\.Windows\.Forms\.Timer\(\); watch\.Interval = SimWatch\.HiddenTickMs;' -and ([regex]::Matches($galSrc, 'watch\.Interval = \d')).Count -eq 0)
 # W16-B: /gallery's shown is false only once every window is disposed (the window part's check needs no wait after it)

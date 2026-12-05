@@ -257,6 +257,7 @@ namespace IRDash
         readonly System.Collections.Concurrent.BlockingCollection<TcpClient> waiting = new System.Collections.Concurrent.BlockingCollection<TcpClient>();
         int idleWorkers;
         [ThreadStatic] static bool canKeep, keptOpen, handedOff;
+        [ThreadStatic] static string costPath;     // W18-A: the request's path, for the cost line's per-route HTTP bucket
 
         public void Start()
         {
@@ -339,8 +340,10 @@ namespace IRDash
                 for (int n = 0; n < 1000; n++)
                 {
                     if (n > 0 && !NextRequest(c, pooled)) break;
-                    canKeep = false; keptOpen = false; handedOff = false;
-                    HandleOne(c, s);
+                    canKeep = false; keptOpen = false; handedOff = false; costPath = null;
+                    long t0 = Stopwatch.GetTimestamp();
+                    try { HandleOne(c, s); }
+                    finally { CostLedger.AddHttp(costPath, Stopwatch.GetTimestamp() - t0); }     // W18-A: HTTP in the cost line, per route
                     if (handedOff) { mine = false; return; }      // /stream: its own thread has the connection now
                     if (!keptOpen) break;
                 }
@@ -393,6 +396,7 @@ namespace IRDash
                     int q = target.IndexOf('?');
                     if (q >= 0) { path = target.Substring(0, q); query = target.Substring(q + 1); }
                     path = Uri.UnescapeDataString(path);
+                    costPath = path;
                     // the Stream Deck add-on sends X-Paddock (W0-2), so its browser asks first; only Paddock's own pages get a yes (rigstate.cs Gate)
                     if (method == "OPTIONS")
                     {
@@ -847,19 +851,23 @@ namespace IRDash
 
         // W0-5: what /state holds and how often each part is looked at (ms idle / ms while he drives). No part walks the disk or the
         // process list more often than the page used to ask for it; Changed() and Poke() make a part look at once.
+        // W18-A: at rest nothing is looked at faster than once a second except rig, keymsg and session (250 ms): the rig band and
+        // the key word answer a press Peter just made, and session is the first sign of a sim connecting. tow, nav, the three page
+        // navs and workbench went from 250/500 ms to 1 s: they change through a deck press or a command, and every such request
+        // Pokes (all parts at once, then every 0.5 s for 5 s), so a press still shows at once.
         void StartState()
         {
             StateBuilder.Add("rig", 250, 250, StateBuilder.RigJson);
             StateBuilder.Add("version", 1000, 1000, delegate () { return Json.Str(StateBuilder.Version); });
             StateBuilder.Add("kids", 1000, 2000, KidsJson);
-            StateBuilder.Add("tow", 500, 500, TowJson);
+            StateBuilder.Add("tow", 1000, 500, TowJson);
             StateBuilder.Add("keymsg", 250, 250, delegate () { return Regex.Replace(KeyMsg.Current(), ",\"ageMs\":-?[0-9]+", ""); });   // the page works the age out from "at" and "now"
             KeyMsg.Changed = delegate () { StateBuilder.Changed("keymsg"); };
-            StateBuilder.Add("nav", 500, 1000, Nav.Json);
-            StateBuilder.Add("vaultNav", 500, 1000, delegate () { return Vault.Serving ? Vault.NavJson() : "{\"enabled\":false}"; });
-            StateBuilder.Add("perfNav", 500, 1000, delegate () { int pc; return Perf.Route("/perf/nav", new Dictionary<string, string>(), out pc); });
-            StateBuilder.Add("debriefNav", 500, 1000, Debrief.NavJson);
-            StateBuilder.Add("workbench", 250, 1000, Workbench.Json);
+            StateBuilder.Add("nav", 1000, 1000, Nav.Json);
+            StateBuilder.Add("vaultNav", 1000, 1000, delegate () { return Vault.Serving ? Vault.NavJson() : "{\"enabled\":false}"; });
+            StateBuilder.Add("perfNav", 1000, 1000, delegate () { int pc; return Perf.Route("/perf/nav", new Dictionary<string, string>(), out pc); });
+            StateBuilder.Add("debriefNav", 1000, 1000, Debrief.NavJson);
+            StateBuilder.Add("workbench", 1000, 1000, Workbench.Json);
             StateBuilder.Add("showcase", 1000, 2000, Showcase.Peek);
             StateBuilder.Add("guest", 1500, 2000, Guest.Json);
             StateBuilder.Add("mydrive", 1500, 3000, MyDrive.Json);
@@ -1635,7 +1643,9 @@ namespace IRDash
             // Sim health (W0-3: no lookups at all while the sim is connected: it is live)
             if (sdConnected) { SimState = "live"; simPid = -1; cpu.Clear(); launcherAloneSince = DateTime.MinValue; return; }
             Process sim = RigState.SimRunning ? Proc.Held(RigState.SimProcess) : null;
-            bool launcher = Running("start_protected_game");
+            // W18-A: the launcher is looked for at most every 10 s (was a full process scan on every 2 s guard tick with the sim off,
+            // about 0.3 s of CPU a minute); a launcher stuck for 60 s is still caught, 10 s later at most
+            bool launcher = Proc.RunningCached("start_protected_game", 10);
             if (sim == null)
             {
                 simPid = -1; cpu.Clear();

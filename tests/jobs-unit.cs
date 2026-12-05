@@ -175,6 +175,20 @@ namespace IRDash
             on = false;
             WaitFor(delegate { return heavyRan; }, 5000);
 
+            // W18-A: the watchdog asks Proc.RunningCached("start_protected_game", 10) on every 2 s guard tick. With the sim off and the
+            // launcher not running, a pretend minute of those looks must scan the process list at most 6 times (it was 30).
+            Console.WriteLine("11. the watchdog's launcher look: at most 6 scans a minute with the sim off (W18-A)");
+            DateTime pretend = new DateTime(2026, 12, 4, 23, 0, 0, DateTimeKind.Utc);
+            Proc.Clock = delegate { return pretend; };
+            Proc.InSession = delegate { return false; };
+            string nobody = "paddock_w18a_no_such_program";
+            long scans0 = Proc.Scans; long ticks0 = Proc.ScanTicks; bool anyUp = false;
+            for (int tick = 0; tick < 30; tick++) { if (Proc.RunningCached(nobody, 10)) anyUp = true; pretend = pretend.AddSeconds(2); }
+            long minute = Proc.Scans - scans0;
+            Check("30 guard ticks (one minute) made " + minute + " scans (at most 6) and never saw the program", minute >= 1 && minute <= 6 && !anyUp);
+            Check("ByName times its scans (Proc.ScanTicks rose)", Proc.ScanTicks > ticks0);
+            Proc.Clock = null;
+
             Log.Flush(2000);
             Console.WriteLine(pass + " passed, " + fail + " failed.");
             return fail > 0 ? 1 : 0;

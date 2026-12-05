@@ -8,10 +8,13 @@
 //                             seconds, and while a session is on a program that was missing is not looked for again at all
 // Scans / Json(): how many scans, per program name (the load test fails on any scan while a session is on; the perf
 // sampler's one 5 s process read for the black box is the only one that does not come through here, on purpose).
+// W18-A: also SimWatch (the kernel's process list in one kept buffer, about 1 ms a look), shared by the gallery and RigState;
+// ScanTicks (the scans' time, for the cost line) and Clock (a pretend clock for RunningCached in tests).
 // Depends on nothing in irdash: tests\jobs-test.ps1 compiles it with jobs.cs.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 
@@ -24,6 +27,12 @@ namespace IRDash
         static readonly Dictionary<string, Process> held = new Dictionary<string, Process>(StringComparer.OrdinalIgnoreCase);
         static readonly Dictionary<string, KeyValuePair<DateTime, bool>> last = new Dictionary<string, KeyValuePair<DateTime, bool>>(StringComparer.OrdinalIgnoreCase);
         static long scans;
+        // W18-A: the time the scans took (Stopwatch ticks), taken once a minute by the cost line (gallery.cs CostGather). A field,
+        // so proc.cs still compiles on its own.
+        public static long ScanTicks;
+        // W18-A: the clock RunningCached keeps its answers by (a test sets a pretend one; null = the real clock)
+        public static Func<DateTime> Clock;
+        static DateTime Now() { return Clock != null ? Clock() : DateTime.UtcNow; }
 
         // is a session on? (Program sets it to RigState.SessionOn; null = never). Never asked from inside RigState's own probe.
         public static Func<bool> InSession;
@@ -41,7 +50,9 @@ namespace IRDash
         public static Process[] ByName(string name)
         {
             Count(name);
+            long t0 = Stopwatch.GetTimestamp();
             try { return Process.GetProcessesByName(name); } catch { return new Process[0]; }
+            finally { Interlocked.Add(ref ScanTicks, Stopwatch.GetTimestamp() - t0); }
         }
 
         // every process (counted as "*")
@@ -79,7 +90,7 @@ namespace IRDash
             }
             lock (gate)
             {
-                last[name] = new KeyValuePair<DateTime, bool>(DateTime.UtcNow, keep != null || ps.Length > 0);
+                last[name] = new KeyValuePair<DateTime, bool>(Now(), keep != null || ps.Length > 0);
                 if (keep != null)
                 {
                     // two threads may have scanned at once: the first one stored wins, the second handle is let go (review W0-3 #9)
@@ -119,12 +130,12 @@ namespace IRDash
                 bool gone; try { gone = p.HasExited; } catch { gone = true; }
                 if (!gone) return true;
                 // it ended: that is known without a scan
-                lock (gate) { Process q; if (held.TryGetValue(name, out q) && q == p) held.Remove(name); last[name] = new KeyValuePair<DateTime, bool>(DateTime.UtcNow, false); }
+                lock (gate) { Process q; if (held.TryGetValue(name, out q) && q == p) held.Remove(name); last[name] = new KeyValuePair<DateTime, bool>(Now(), false); }
                 try { p.Dispose(); } catch { }
             }
             KeyValuePair<DateTime, bool> l; bool have;
             lock (gate) have = last.TryGetValue(name, out l);
-            if (have && (Session() || (DateTime.UtcNow - l.Key).TotalSeconds < seconds)) return l.Value;
+            if (have && (Session() || (Now() - l.Key).TotalSeconds < seconds)) return l.Value;
             return Held(name) != null;
         }
 
@@ -145,4 +156,93 @@ namespace IRDash
             return sb.Append("}}").ToString();
         }
     }
+
+    // ---- SimWatch (W14-E) begin: tests\gallery-test.ps1 compiles this part on its own (W18-A: moved here from gallery.cs so RigState asks it too) ----
+    // Is the sim program running? The gallery used Process.GetProcessesByName on every 0.6 s tick while it showed: Windows
+    // lists every process and thread (about 2 ms in the kernel) and .NET then builds an object for each of them, every tick
+    // (2 points of a core for a still picture, STATUS 21:45). Now: the same kernel list into one buffer that is kept, names
+    // compared in place (no .NET objects, nothing for the garbage collector).
+    // W16-B cadence: the watch tick runs every 1.2 s while showing and every 2.0 s while hidden, with one look on every tick
+    // (the sim is seen within 1.2 s, the gallery gone inside 2 s). The gates sit 0.2 s under the tick so a timer that fires a
+    // few ms early still looks; an extra Evaluate (a deck command) between ticks does not.
+    sealed class SimWatch
+    {
+        public const int ShowingTickMs = 1200, HiddenTickMs = 2000;
+        public const double ShowingEvery = (ShowingTickMs - 200) / 1000.0, HiddenEvery = (HiddenTickMs - 200) / 1000.0;
+        DateTime last = DateTime.MinValue; bool up;
+        public int Scans;                                    // how many process lists were read (the test counts them)
+        public Func<string[], bool> Find = AnyRunning;       // the test swaps in a pretend process list
+
+        public bool Running(string[] names, bool showing, DateTime now)
+        {
+            if ((now - last).TotalSeconds >= (showing ? ShowingEvery : HiddenEvery))
+            {
+                last = now; Scans++;
+                up = Find(names);
+            }
+            return up;
+        }
+
+        public void Recheck() { last = DateTime.MinValue; }
+
+        [DllImport("ntdll.dll")] static extern int NtQuerySystemInformation(int cls, IntPtr buf, int len, out int need);
+        static readonly object bufGate = new object();
+        static IntPtr buf = IntPtr.Zero; static int bufSize = 1024 * 1024;     // about 1.1 MB on the rig (490 programs); grows if needed
+
+        // true when a program with one of these names (as Process.ProcessName has it, no ".exe") is running; "" names are skipped
+        public static bool AnyRunning(string[] names)
+        {
+            List<string> want = new List<string>();
+            foreach (string n in names) if (!string.IsNullOrEmpty(n)) { want.Add(n + ".exe"); want.Add(n); }
+            if (want.Count == 0) return false;
+            lock (bufGate)
+            {
+                int st = 0;
+                for (int tries = 0; tries < 4; tries++)
+                {
+                    if (buf == IntPtr.Zero) buf = Marshal.AllocHGlobal(bufSize);
+                    int need; st = NtQuerySystemInformation(5, buf, bufSize, out need);       // SystemProcessInformation
+                    if (st != unchecked((int)0xC0000004)) break;                              // STATUS_INFO_LENGTH_MISMATCH: grow and ask again
+                    Marshal.FreeHGlobal(buf); buf = IntPtr.Zero; bufSize = Math.Max(need, bufSize) + 256 * 1024;
+                }
+                if (st != 0) return Slow(names);
+                // each entry: NextEntryOffset at 0, the image name (UNICODE_STRING) at 0x38: its length in bytes, then its text pointer
+                int textAt = IntPtr.Size == 8 ? 0x40 : 0x3C;
+                long off = 0;
+                for (int guard = 0; guard < 100000; guard++)
+                {
+                    IntPtr e = new IntPtr(buf.ToInt64() + off);
+                    int bytes = Marshal.ReadInt16(e, 0x38) & 0xFFFF;
+                    IntPtr text = Marshal.ReadIntPtr(e, textAt);
+                    if (text != IntPtr.Zero) foreach (string w in want) if (bytes == w.Length * 2 && Same(text, w)) return true;
+                    int next = Marshal.ReadInt32(e, 0);
+                    if (next <= 0) break;
+                    off += next;
+                }
+                return false;
+            }
+        }
+
+        static bool Same(IntPtr text, string w)
+        {
+            for (int i = 0; i < w.Length; i++)
+                if (char.ToUpperInvariant((char)Marshal.ReadInt16(text, i * 2)) != char.ToUpperInvariant(w[i])) return false;
+            return true;
+        }
+
+        // only if Windows refuses the list: the old, dearer way
+        static bool Slow(string[] names)
+        {
+            foreach (string n in names)
+            {
+                if (string.IsNullOrEmpty(n)) continue;
+                Process[] ps = null;
+                try { ps = Process.GetProcessesByName(n); if (ps.Length > 0) return true; }
+                catch { }
+                finally { if (ps != null) foreach (Process p in ps) p.Dispose(); }
+            }
+            return false;
+        }
+    }
+    // ---- SimWatch end ----
 }
