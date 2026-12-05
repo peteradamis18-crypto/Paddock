@@ -29,7 +29,7 @@ namespace IRDash
 
     static class Review
     {
-        public const int Version = 7;                        // a cache written by another version is built again (7: incidentCost on the race, W18-C; 6: bestRank on the race, W12-B; 5: ahead and incidents on the race, W11-C; 4: hit / of on race corners, rows under 0.020 s dropped, W10-C; 3: gaps and pits by lap, W9-B; 2: thousandths, structured card fields, W2)
+        public const int Version = 8;                        // a cache written by another version is built again (8: pace.mine from the counted laps, incident laps, incident turns, optimal.from times, W27-A; 7: incidentCost on the race, W18-C; 6: bestRank on the race, W12-B; 5: ahead and incidents on the race, W11-C; 4: hit / of on race corners, rows under 0.020 s dropped, W10-C; 3: gaps and pits by lap, W9-B; 2: thousandths, structured card fields, W2)
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
         public static string Dir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, @"data\review");     // tests set their own
         public const string WorkingSay = "Reading your laps…";
@@ -810,6 +810,10 @@ namespace IRDash
             LapRec best = LapStore.Best(laps);
             int counted = 0; foreach (LapRec l in laps) if (l.Counted) counted++;
 
+            // a race's session and corners first: the race story names each incident's turn from them (W27-A)
+            Sess s = null; CornerSet cs = null;
+            if (type == "Race" && laps.Count > 0) { Review.Check(); s = Get(file); Review.Check(); cs = LoadCorners(s); }
+
             // the race story first (the field log): it does not need a full lap
             Dictionary<string, object> story = null;
             if (type == "Race")
@@ -819,7 +823,7 @@ namespace IRDash
                 string sj = log != null ? Debrief.RaceStory(log) : null;
                 if (sj != null) story = new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength = int.MaxValue }.DeserializeObject(sj) as Dictionary<string, object>;
                 PlaceRule.Apply(story, yaml, sn);     // W1-12: the same start and finish place the YouTube pack uses
-                if (story != null) { Review.Check(); RaceExtras(story, log, file, best != null ? best.N : 0, fl.Track, laps); }
+                if (story != null) { Review.Check(); RaceExtras(story, log, file, best != null ? best.N : 0, fl.Track, laps, cs); }
             }
 
             StringBuilder sb = new StringBuilder(16000);
@@ -841,10 +845,7 @@ namespace IRDash
                 return sb.ToString();
             }
 
-            Review.Check();
-            Sess s = Get(file);
-            Review.Check();
-            CornerSet cs = LoadCorners(s);
+            if (s == null) { Review.Check(); s = Get(file); Review.Check(); cs = LoadCorners(s); }
             Dictionary<long, LapTrace> byRec = new Dictionary<long, LapTrace>();
             foreach (LapTrace lt in s.Laps) if (lt.Tm != null && !lt.Partial) byRec[lt.RecA] = lt;
             List<LapTrace> traces = new List<LapTrace>(), countedTr = new List<LapTrace>();
@@ -992,13 +993,15 @@ namespace IRDash
             sb.Append("]}");
 
             // every full lap of the session (lap truth from the lap store), its iRacing sectors
+            List<int> incLaps = IncidentLaps(story);
             sb.Append(",\"laps\":[");
             for (int i = 0; i < laps.Count; i++)
             {
                 LapRec r = laps[i]; LapTrace lt; byRec.TryGetValue(r.StartRecord, out lt);
                 if (i > 0) sb.Append(',');
+                string why = WhyCode(r, incLaps);
                 sb.Append("{\"n\":").Append(r.N).Append(",\"time\":").Append(F(r.Time, "0.000")).Append(",\"counted\":").Append(r.Counted ? "true" : "false")
-                  .Append(",\"why\":").Append(Json_.S(r.Counted ? "" : LapRules.Words(r.Why))).Append(",\"whyCode\":").Append(Json_.S(r.Why)).Append(",\"sectors\":[");
+                  .Append(",\"why\":").Append(Json_.S(r.Counted ? "" : LapRules.Words(why))).Append(",\"whyCode\":").Append(Json_.S(why)).Append(",\"sectors\":[");
                 if (lt != null && lt.SectorT != null) for (int k = 0; k < lt.SectorT.Length; k++) { if (k > 0) sb.Append(','); sb.Append(F(lt.SectorT[k], "0.000")); }
                 sb.Append("],\"pb\":").Append(r == best ? "true" : "false").Append('}');
             }
@@ -1025,7 +1028,8 @@ namespace IRDash
                     total += src.Mini[k];
                     long dt; if (!dateOf.TryGetValue(src.Path, out dt)) dt = 0;
                     if (k > 0) from.Append(',');
-                    from.Append("{\"sector\":").Append(k + 1).Append(",\"lap\":").Append(src.Lap).Append(",\"date\":").Append(dt.ToString(Inv)).Append('}');
+                    from.Append("{\"sector\":").Append(k + 1).Append(",\"lap\":").Append(src.Lap).Append(",\"date\":").Append(dt.ToString(Inv))
+                      .Append(",\"time\":").Append(F(src.Mini[k], "0.0000")).Append('}');     // W27-A: four decimals, so the 24 still add up to time within 0.002 s
                 }
                 sb.Append("{\"time\":").Append(F(total, "0.000")).Append(",\"from\":[").Append(from).Append("]}");
             }
@@ -1051,8 +1055,11 @@ namespace IRDash
         // ahead: per lap of the chart, his gap to the car directly ahead in his class at his own line crossing (the field log
         // RaceField.LogFor joined: the same file the positions and gaps come from; a lap he led, or the log missed, is NaN).
         // incidents: the recorder sidecar's (Debrief.RaceIncidents, verified recording only); none = null.
-        static void RaceExtras(Dictionary<string, object> story, string log, string file, int bestLap, string track, List<LapRec> laps)
+        static void RaceExtras(Dictionary<string, object> story, string log, string file, int bestLap, string track, List<LapRec> laps, CornerSet cs)
         {
+            // W27-A: his pace is the median of his counted laps (RACES' MEDIAN, library.pace.median), never the field log's cm
+            double paceMine = PaceMine(laps);
+            if (!double.IsNaN(paceMine)) story["paceMine"] = paceMine;
             RfData d = log != null ? RfData.FromJson(log) : null;
             RfCar me = d != null && d.Me >= 0 ? d.Car(d.Me) : null;
             object[] pl = story.ContainsKey("positionByLap") ? story["positionByLap"] as object[] ?? new object[0] : new object[0];
@@ -1075,6 +1082,18 @@ namespace IRDash
                 string br = BestRank(d);
                 if (br != null) story["bestRank"] = br;
             }
+            List<Dictionary<string, object>> corners = IncidentCorners(d, cs);
+            List<KeyValuePair<int, string>> inc = Debrief.RaceIncidents(file, bestLap, track, corners);
+            if (inc != null) story["incidentList"] = inc;
+            double cost = IncidentCost(inc, laps);
+            if (!double.IsNaN(cost)) story["incidentCost"] = cost;
+        }
+
+        // W27-A: the corners an incident is placed in: the field log's when it has them, else the review's own turns (the log of a
+        // track with no Lovely corners has none, cornerSrc none: Road America 4 Dec showed no turn although REVIEW knew T1, T3, T4).
+        // {p0, p1, label} as Debrief.RaceIncidents reads them; the label is the one the TIME LOST rows use.
+        internal static List<Dictionary<string, object>> IncidentCorners(RfData d, CornerSet cs)
+        {
             List<Dictionary<string, object>> corners = new List<Dictionary<string, object>>();
             if (d != null)
                 foreach (RfCorner c in d.Corners)
@@ -1082,15 +1101,46 @@ namespace IRDash
                     Dictionary<string, object> x = new Dictionary<string, object>();
                     x["p0"] = c.P0; x["p1"] = c.P1; x["label"] = c.Lab; corners.Add(x);
                 }
-            List<KeyValuePair<int, string>> inc = Debrief.RaceIncidents(file, bestLap, track, corners);
-            if (inc != null) story["incidentList"] = inc;
-            double cost = IncidentCost(inc, laps);
-            if (!double.IsNaN(cost)) story["incidentCost"] = cost;
+            if (corners.Count == 0 && cs != null && cs.Turns != null)
+                foreach (CornerTurn t in cs.Turns)
+                {
+                    Dictionary<string, object> x = new Dictionary<string, object>();
+                    x["p0"] = t.P0; x["p1"] = t.P1; x["label"] = LabelOf(t); corners.Add(x);
+                }
+            return corners;
+        }
+
+        // W27-A: the median of his counted laps (the figure RACES shows as MEDIAN); NaN = no counted lap with a time
+        internal static double PaceMine(List<LapRec> laps)
+        {
+            List<double> t = new List<double>();
+            if (laps != null) foreach (LapRec l in laps) if (l.Counted && l.Time > 0) t.Add(l.Time);
+            return Median(t);
+        }
+
+        // the laps (1 and up) the recorder saw an incident in, each once
+        static List<int> IncidentLaps(Dictionary<string, object> story)
+        {
+            List<int> r = new List<int>();
+            List<KeyValuePair<int, string>> inc = story != null && story.ContainsKey("incidentList") ? story["incidentList"] as List<KeyValuePair<int, string>> : null;
+            if (inc != null) foreach (KeyValuePair<int, string> k in inc) if (k.Key >= 1 && !r.Contains(k.Key)) r.Add(k.Key);
+            return r;
+        }
+
+        // W27-A: the reason a lap shows. iRacing's "not counted" on a lap that had an incident is the incident (4 Dec laps 2, 3, 4 read
+        // NOT COUNTED while lap 7 read INCIDENT; all four had one): the lap store's flag or the recorder's incident list says so.
+        internal static string WhyCode(LapRec r, List<int> incLaps)
+        {
+            if (r == null) return "";
+            if (r.Why == "not-best" && (r.Incident || (incLaps != null && incLaps.Contains(r.N)))) return "incident";
+            return r.Why ?? "";
         }
 
         // W18-C: what his incident laps cost him: the sum, over each lap that carries an incident (lap 0 = before lap 1 is no lap), of that
         // lap's time minus the median of his clean (counted) laps; a lap under the median adds nothing. NaN = no incident lap, no timed
         // incident lap, or no median. The caller writes it to the thousandth.
+        // W27-A: a lap with no time of iRacing's, through the pits, the out lap or a part lap is skipped: its time holds the standing
+        // start or the stop, not the incident.
         internal static double IncidentCost(List<KeyValuePair<int, string>> inc, List<LapRec> laps)
         {
             if (inc == null || laps == null) return double.NaN;
@@ -1104,10 +1154,12 @@ namespace IRDash
                 if (k.Key < 1 || seen.Contains(k.Key)) continue;
                 seen.Add(k.Key);
                 foreach (LapRec l in laps)
-                    if (l.N == k.Key && l.Time > 0) { any = true; if (l.Time > med) sum += l.Time - med; break; }
+                    if (l.N == k.Key && l.Time > 0 && !NotARaceLap(l.Why)) { any = true; if (l.Time > med) sum += l.Time - med; break; }
             }
             return any ? Math.Round(sum, 3) : double.NaN;
         }
+
+        static bool NotARaceLap(string why) { return why == "no-time" || why == "pit" || why == "lap0" || why == "short"; }
 
         // W12-B: his best lap's place among the cars of his class, from the field log's result best laps (rb, the sim's own
         // results). rank = 1 + the cars strictly quicker; of = the cars of his class that set a best lap; fastest = the quickest.
@@ -1127,18 +1179,19 @@ namespace IRDash
             return "{\"rank\":" + rank.ToString(Inv) + ",\"of\":" + of.ToString(Inv) + ",\"fastest\":" + F(fastest, "0.000") + "}";
         }
 
-        // The race record of /api/review (v 7), as the page reads it. Every array runs per lap of the chart from lap 1; null = not known.
+        // The race record of /api/review (v 8), as the page reads it. Every array runs per lap of the chart from lap 1; null = not known.
         //   positions [int]      his place at each line crossing (the field log's rank in his class)
         //   gaps [s]             to the class leader at his crossing, thousandths
         //   ahead [s] | null     W11-C: to the car directly ahead in his class at his crossing; null (the key) when no field log
         //   pits [lap]           the laps he pitted
-        //   incidents [{lap, corner}] | null   W11-C: the recorder's incidents (lap 0 = before lap 1 or in a hole of the video);
+        //   incidents [{lap, corner}] | null   W11-C: the recorder's incidents (lap 0 = before lap 1 or in a hole of the video); W27-A: corner is
+        //                        the field log's turn, else the review's own (T3), "" off a turn;
         //                        null when no verified recording; the page draws one tick per lap that has any
         //   incidentCost [s] | null   W18-C: the incident laps' time over his median clean lap, summed (a lap under it adds nothing);
         //                        null when no incident lap or no median; the head says 8x · +4.2 S
-        //   bestRank {rank, of, fastest} | null   W12-B: his best lap's place in his class (BEST 58.571 · P10 OF 20) and the
-        //                        class's quickest best lap (FASTEST 58.085); null when no field log or no best lap of his
-        //   pace {mine, field, cars}           his and the field's median racing lap, the class size
+        //   bestRank {rank, of, fastest} | null   W12-B: his best lap's place in his class (BEST 58.571 · 10 OF 20 · +0.486) and the
+        //                        class's quickest best lap (OPTIMAL ... · FASTEST 58.085); null when no field log or no best lap of his
+        //   pace {mine, field, cars}           W27-A: mine = the median of his counted laps (RACES' MEDIAN), field = the class median, the class size
         //   corners [{n, label, name, lost, hit, of, clip}]   TIME LOST, at most 3, none under RaceRowMin; hit OF of clean laps
         //   cleanAir  a card or null
         // The best and optimal laps it is read with are j.session.best and j.optimal (not part of race).
@@ -1188,7 +1241,7 @@ namespace IRDash
             sb.Append(",\"bestRank\":").Append(story.ContainsKey("bestRank") ? (string)story["bestRank"] : "null");
             Dictionary<string, object> pace = story.ContainsKey("pace") ? story["pace"] as Dictionary<string, object> : null;
             Func<string, string> pv = delegate (string k) { object o; return pace != null && pace.TryGetValue(k, out o) && o != null ? Convert.ToString(o, Inv) : "null"; };
-            sb.Append(",\"pace\":{\"mine\":").Append(pv("hisMedian")).Append(",\"field\":").Append(pv("classMedian")).Append(",\"cars\":").Append(pv("n")).Append('}');
+            sb.Append(",\"pace\":{\"mine\":").Append(story.ContainsKey("paceMine") ? F((double)story["paceMine"], "0.000") : "null").Append(",\"field\":").Append(pv("classMedian")).Append(",\"cars\":").Append(pv("n")).Append('}');
             sb.Append(",\"corners\":[");
             int shown = 0;
             if (rows != null)

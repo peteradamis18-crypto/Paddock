@@ -106,6 +106,11 @@ namespace IRDash
             Ok("1. map.gain: 100 values summing to about best - lap " + mapLap, gain.Length == 100 && Math.Abs(sum - (93.832 - lapT)) < 0.05, "sum " + sum.ToString("0.000", Inv) + " vs " + (93.832 - lapT).ToString("0.000", Inv));
             Ok("1. map.marks: one per card", A(G(G(rv, "map"), "marks")).Length == cards.Length);
             Ok("1. the optimal lap is no slower than the best", D(G(G(rv, "optimal"), "time")) <= 93.832 + 0.001 && A(G(G(rv, "optimal"), "from")).Length == 24, S(G(G(rv, "optimal"), "time")));
+            // W27-A (findings-pass-23, not verified there): each of the 24 mini-sectors carries its time, and they add up to optimal.time
+            double osum = 0; bool otimes = true;
+            foreach (object o in A(G(G(rv, "optimal"), "from"))) { double t = D(G(o, "time")); if (double.IsNaN(t) || t <= 0) otimes = false; else osum += t; }
+            Ok("1. W27-A optimal.from: 24 mini-sector times summing to optimal.time within 0.002 s", otimes && Math.Abs(osum - D(G(G(rv, "optimal"), "time"))) <= 0.002,
+               "sum " + osum.ToString("0.0000", Inv) + " vs " + S(G(G(rv, "optimal"), "time")));
             Ok("1. no note on a session with 7 clean laps", G(rv, "note") == null);
             Ok("1. no field log here: race is null", G(rv, "race") == null);
             Ok("1. the cache file is written (and no .tmp is left)", File.Exists(Review.CachePath(f12)) && File.Exists(Review.CornersPath(f12)) && Directory.GetFiles(Review.Dir, "*.tmp").Length == 0);
@@ -193,7 +198,15 @@ namespace IRDash
                 }
                 Ok("3. W10-C every TIME LOST row carries hit and of (0 <= hit <= of, of >= 1) and none is under 0.020 s", ho, Short(new JavaScriptSerializer().Serialize(rcs)));
                 Ok("3. W10-C a row and a card about the same corner say the same n OF m", cardsAgree, Short(new JavaScriptSerializer().Serialize(G(r13, "cards"))));
-                Ok("3. W12-B the answer is layout v 7 (old caches without incidentCost are built again)", I(G(r13, "v")) == 7 && Review.Version == 7, S(G(r13, "v")));
+                Ok("3. W27-A the answer is layout v 8 (old caches with the cm pace and not-best incident laps are built again)", I(G(r13, "v")) == 8 && Review.Version == 8, S(G(r13, "v")));
+                // W27-A: pace.mine is the median of this race's counted laps (RACES' MEDIAN), not the field log's
+                double m13 = Analysis.PaceMine(LapStore.OfSession(fl, sn));
+                Ok("3. W27-A pace.mine = the median of the counted laps (" + m13.ToString("0.000", Inv) + ")", Math.Abs(D(G(G(race, "pace"), "mine")) - Math.Round(m13, 3)) < 0.0005, new JavaScriptSerializer().Serialize(G(race, "pace")));
+                // W27-A: the made-up field log has no corners, so the incidents are placed with the review's own (Road Atlanta's Lovely turns)
+                string icn = ""; foreach (object o in A(G(race, "incidents"))) icn += (icn.Length > 0 ? "," : "") + I(G(o, "lap")) + ":" + S(G(o, "corner"));
+                Console.WriteLine("info 13nov incident turns " + icn);
+                bool turnsOk = true; foreach (object o in A(G(race, "incidents"))) if ((I(G(o, "lap")) == 0) != (S(G(o, "corner")).Length == 0)) turnsOk = false;
+                Ok("3. W27-A with no corners in the field log every incident in a lap gets the review's own turn (1:T7, 1:T8, 4:T7); lap 0 none", turnsOk && icn == "1:T7,1:T8,4:T7,0:", icn);
                 // W18-C: incidentCost = the incident laps' time over his median clean lap (a lap under it adds nothing), from the answer's own laps
                 Ok("3. W18-C the answer carries incidentCost (a number or null, the key always there)", race.ContainsKey("incidentCost"), Short(new JavaScriptSerializer().Serialize(race)));
                 Ok("3. W12-B bestRank from the same field log: P4 OF 19, FASTEST 90.000", I(G(G(race, "bestRank"), "rank")) == 4 && I(G(G(race, "bestRank"), "of")) == 19 && j13.Contains("\"bestRank\":{\"rank\":4,\"of\":19,\"fastest\":90.000}"), new JavaScriptSerializer().Serialize(G(race, "bestRank")));
@@ -248,6 +261,57 @@ namespace IRDash
             if (lr != null) { lr.Car(lr.Me).ResBest = -1; }
             Ok("3b. no best lap of his: no rank (null)", lr != null && Analysis.BestRank(lr) == null);
             Ok("3b. no field log: no rank (null)", Analysis.BestRank(null) == null);
+
+            // ---------------------------------------------------------------- 3c. W27-A Road America 4 Dec (won from P20): the figures tell the truth
+            Console.WriteLine("section 3c. W27-A REVIEW's figures (the Road America 4 Dec race: its laps and its field log, names taken out)");
+            {
+                // the race's 11 laps as the lap store has them (live /api/review): lap 1 no time, 2-4 not counted by iRacing, 7 incident
+                double[] rt = { 87.279, 84.676, 85.027, 85.883, 84.499, 85.125, 85.961, 84.573, 85.877, 86.118, 86.796 };
+                string[] rw = { "no-time", "not-best", "not-best", "not-best", "", "", "incident", "", "", "", "" };
+                List<LapRec> ra = new List<LapRec>();
+                for (int n = 1; n <= rt.Length; n++) { LapRec l = new LapRec(); l.N = n; l.Time = rt[n - 1]; l.Why = rw[n - 1]; l.Counted = rw[n - 1].Length == 0; l.Incident = n == 7; ra.Add(l); }
+                double pm = Analysis.PaceMine(ra);
+                Ok("3c. W27-A pace.mine = the median of the 6 counted laps: 85.501 (RACES' MEDIAN, not the field log's 85.877)", Math.Abs(pm - 85.501) < 0.0005, pm.ToString("0.0000", Inv));
+                Ok("3c. W27-A no counted lap: no pace (NaN, null in the answer)", double.IsNaN(Analysis.PaceMine(new List<LapRec>())) && double.IsNaN(Analysis.PaceMine(null)));
+                // the recorder's incidents of that race: laps 2, 3, 4 and twice 7 (8x)
+                List<KeyValuePair<int, string>> ri = new List<KeyValuePair<int, string>>();
+                foreach (int n in new int[] { 2, 3, 4, 7, 7 }) ri.Add(new KeyValuePair<int, string>(n, ""));
+                List<int> il3 = new List<int> { 2, 3, 4, 7 };
+                string words = ""; foreach (LapRec l in ra) if (!l.Counted) words += (words.Length > 0 ? "," : "") + l.N + ":" + Analysis.WhyCode(l, il3);
+                Ok("3c. W27-A not counted with an incident is an incident: 1:no-time, 2-4 and 7 incident", words == "1:no-time,2:incident,3:incident,4:incident,7:incident", words);
+                Ok("3c. W27-A not-best without an incident stays not-best; the lap store's own incident flag counts too; a counted lap stays \"\"",
+                   Analysis.WhyCode(ra[1], new List<int>()) == "not-best" && Analysis.WhyCode(ra[1], null) == "not-best" && Analysis.WhyCode(ra[4], il3) == "" &&
+                   Analysis.WhyCode(new LapRec { N = 3, Why = "not-best", Incident = true }, null) == "incident" && Analysis.WhyCode(new LapRec { N = 9, Why = "pit" }, new List<int> { 9 }) == "pit");
+                double c = Analysis.IncidentCost(ri, ra);
+                Ok("3c. W27-A incidentCost tonight stays 0.842 (lap 4 +0.382, lap 7 +0.460; laps 2 and 3 under the median add nothing)", Math.Abs(c - 0.842) < 0.0005, c.ToString(Inv));
+                List<KeyValuePair<int, string>> ri1 = new List<KeyValuePair<int, string>>(ri); ri1.Add(new KeyValuePair<int, string>(1, "T1"));
+                double c1 = Analysis.IncidentCost(ri1, ra);
+                Ok("3c. W27-A a lap 1 incident adds nothing (lap 1 has no time of iRacing's: the 87.279 holds the standing start)", Math.Abs(c1 - 0.842) < 0.0005, c1.ToString(Inv));
+                List<LapRec> rp = new List<LapRec>(ra);
+                rp.Add(new LapRec { N = 12, Time = 121.5, Why = "pit" }); rp.Add(new LapRec { N = 13, Time = 9.5, Why = "short" }); rp.Add(new LapRec { N = 0, Time = 140, Why = "lap0" });
+                List<KeyValuePair<int, string>> rip = new List<KeyValuePair<int, string>>(ri); rip.Add(new KeyValuePair<int, string>(12, "")); rip.Add(new KeyValuePair<int, string>(13, ""));
+                double cp = Analysis.IncidentCost(rip, rp);
+                Ok("3c. W27-A an incident on a pit lap or a part lap adds nothing (the stop is not the incident)", Math.Abs(cp - 0.842) < 0.0005, cp.ToString(Inv));
+                List<KeyValuePair<int, string>> only1 = new List<KeyValuePair<int, string>> { new KeyValuePair<int, string>(1, "T1") };
+                Ok("3c. W27-A only a lap-1 incident: NaN (no lap to cost)", double.IsNaN(Analysis.IncidentCost(only1, ra)));
+
+                // the field log of that race (vault\field\f20261204-203313-2.json, names taken out): no corners of its own (cornerSrc none)
+                string fra = Path.Combine(root, @"tests\fixtures\review\field-roadamerica.json");
+                RfData rd = File.Exists(fra) ? RfData.FromJson(File.ReadAllText(fra)) : null;
+                Ok("3c. the Road America field log reads: 20 cars, his index 0, no corners", rd != null && rd.Cars.Count == 20 && rd.Me == 0 && rd.Corners.Count == 0, rd == null ? "no file" : rd.Cars.Count + " cars, " + rd.Corners.Count + " corners");
+                Ok("3c. its best-lap rank: 20 OF 20, the fastest 82.751 (his 84.499 minus it is the +1.748 on BEST)", Analysis.BestRank(rd) == "{\"rank\":20,\"of\":20,\"fastest\":82.751}", Analysis.BestRank(rd));
+                CornerSet raCs = new CornerSet(); raCs.Source = "auto";
+                raCs.Turns.Add(new CornerTurn { N = 1, P0 = 0.1035, Pa = 0.1225, P1 = 0.1900, Source = "auto" });
+                raCs.Turns.Add(new CornerTurn { N = 3, P0 = 0.2375, Pa = 0.2485, P1 = 0.2750, Source = "auto" });
+                raCs.Turns.Add(new CornerTurn { N = 4, P0 = 0.2920, Pa = 0.3100, P1 = 0.3375, Source = "auto" });
+                List<Dictionary<string, object>> rc = Analysis.IncidentCorners(rd, raCs);
+                string rcs = ""; foreach (Dictionary<string, object> x in rc) rcs += (rcs.Length > 0 ? "," : "") + S(x["label"]) + "@" + D(x["p0"]).ToString("0.0000", Inv) + "-" + D(x["p1"]).ToString("0.0000", Inv);
+                Ok("3c. W27-A no corners in the field log: the incidents use the review's own turns T1, T3, T4 (their lap fractions)", rcs == "T1@0.1035-0.1900,T3@0.2375-0.2750,T4@0.2920-0.3375", rcs);
+                RfData lr2 = File.Exists(flr) ? RfData.FromJson(File.ReadAllText(flr)) : null;
+                List<Dictionary<string, object>> lc = Analysis.IncidentCorners(lr2, raCs);
+                Ok("3c. W27-A a field log with its corners (Lime Rock, Lovely) keeps them (Big Bend first), the review's turns unused", lr2 != null && lc.Count == lr2.Corners.Count && lc.Count > 0 && S(lc[0]["label"]) == "Big Bend", lc.Count > 0 ? S(lc[0]["label"]) : "none");
+                Ok("3c. W27-A no field log and no turns: no corners (the incident's turn stays \"\")", Analysis.IncidentCorners(null, null).Count == 0 && Analysis.IncidentCorners(rd, new CornerSet()).Count == 0);
+            }
 
             // ---------------------------------------------------------------- 2. few laps and no full lap
             Console.WriteLine("section 2. a 2-lap session, a session with no full lap");

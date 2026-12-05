@@ -7,7 +7,7 @@
 #      (empty and greyed); the card lines as caps labels from the engine's fields, no gold words, SHOW TURN n the only gold fill, the
 #      plan bar, the reference line, labels 3 words at most in caps (names apart), every time in thousandths, no dead button, the key
 #      under the map, the wording lint on every line, nothing under 24 px, the zones not overlapping or spilling
-#   2. the race story: the result row (Fmt.result), the position chart from the grid slot, AVG / FIELD stat pairs, three clips, WATCH
+#   2. the race story: the result row (Fmt.result), the position chart from the grid slot, MEDIAN / FIELD stat pairs, three clips, WATCH
 #      plays the clip route, the clean-air card
 #   3. W2 (critique-pages 3): ONE subject for the bar, SHOW and WATCH (3.1, the live race T9a / T12b), no WATCH without a clip and a
 #      fixed slot instead (3.2), LAPS in place of MORE DATA (3.11); SHOW and a card press -> ctx.go('review', {screen:'laps', corner});
@@ -39,7 +39,7 @@ Copy-Item -Force (Join-Path $fix 'sub-stub.js') "$tmp\app\pages\review-progress.
 Remove-Item "$tmp\app\pages\review-more.js" -ErrorAction SilentlyContinue
 $utf8 = New-Object Text.UTF8Encoding($false)
 $read = { param($n) [IO.File]::ReadAllText((Join-Path $fix $n), [Text.Encoding]::UTF8).Trim() }
-$states = 'card-practice-8', 'card-practice-2', 'card-race', 'card-nolap', 'card-working', 'card-onelap'
+$states = 'card-practice-8', 'card-practice-2', 'card-race', 'card-nolap', 'card-working', 'card-onelap', 'card-race-ra'
 $fx = ($states | ForEach-Object { "'$_': " + (& $read "$_.json") }) -join ",`n"
 $shellSrc = & $read 'card-shell.html'
 # the pictures (and section 5) draw with the real map (W4-2) when it is in the tree: Road Atlanta's outline as irdash sends it
@@ -222,12 +222,12 @@ window.__run = async () => {
       M.gapSeries({ gaps: [1, 2], pits: [1] }).gaps.length === 0 && M.gapSeries({ gaps: [null, null, null, null] }).gaps.length === 0 && M.gapSeries({ positions: [3, 2, 1] }).gaps.length === 0 &&
       JSON.stringify(M.gapAxis([{ g: 0 }, { g: 8.4 }]).labels) === '["+4.2 S","+8.4 S"]');
   }
-  ok('2. race story: the pace as stat pairs, AVG 1:34.112 · FIELD 1:33.703 and +0.409 in red (3.4)', qa('.pace .sp').map(e => txt(e.querySelector('.k')) + ' ' + txt(e.querySelector('.v'))).join('|') === 'AVG 1:34.112|FIELD 1:33.703' && txt('.pace .pd') === '+0.409' && q('.pace .pd').classList.contains('loss'), txt('.pace'));
+  ok('2. race story: the pace as stat pairs, MEDIAN 1:34.112 · FIELD 1:33.703 and +0.409 in red (3.4)', qa('.pace .sp').map(e => txt(e.querySelector('.k')) + ' ' + txt(e.querySelector('.v'))).join('|') === 'MEDIAN 1:34.112|FIELD 1:33.703' && txt('.pace .pd') === '+0.409' && q('.pace .pd').classList.contains('loss'), txt('.pace'));
   // ---------------- W10-C (findings-pass-8 findings 5, 6 and the RACES rip): the numbers that existed but were not drawn ----------------
   {
     // a chart label is clear when its text touches no line, no dot, no other label, and stays between the P column and the axis
     const clearOf = sel => {
-      const e = q(sel); if (!e) return 'none';
+      const e = typeof sel === 'string' ? q(sel) : sel; if (!e) return 'none';
       const rg = document.createRange(); rg.selectNodeContents(e); const r = rg.getBoundingClientRect(), ink = { l: r.left + 1, r: r.right - 1, t: r.top + 3, b: r.bottom - 3 };
       const sv = q('.pos').getBoundingClientRect(), why = [], inB = (px, py, pad) => px > ink.l - pad && px < ink.r + pad && py > ink.t - pad && py < ink.b + pad;
       qa('.pos polyline').forEach(pl => { const p = pl.getAttribute('points').trim().split(/\s+/).map(s => s.split(',').map(Number)); let hit = false;
@@ -243,8 +243,8 @@ window.__run = async () => {
     const endOk = (near = true) => { const e = q('.ge'); if (!e) return false; const rg = document.createRange(); rg.selectNodeContents(e); const r = rg.getBoundingClientRect(), [lx, ly] = lastGap();
       return r.right <= lx - 6 && r.right >= lx - (near ? 48 : 150) && Math.abs((r.top + r.bottom) / 2 - ly) <= (near ? 48 : 96); };
     const n3 = qa('.cr .cr-n'), INK3 = getComputedStyle(q('.pos-x span')).color;
-    ok('2. W11-C TIME LOST rows say the laps are clean: 12 OF 14 CLEAN | 9 OF 14 CLEAN | 6 OF 14 CLEAN, 24 px --ink-3, between the name and the seconds',
-      n3.map(txt).join('|') === '12 OF 14 CLEAN|9 OF 14 CLEAN|6 OF 14 CLEAN' && n3.every(e => getComputedStyle(e).fontSize === '24px' && getComputedStyle(e).color === INK3 && e.classList.contains('c-sample')) &&
+    ok('2. W27-A TIME LOST rows say the race\'s clean laps of all its laps (RACES\' CLEAN 11/15): 11 OF 15 CLEAN on each row, 24 px --ink-3, between the name and the seconds',
+      n3.map(txt).join('|') === '11 OF 15 CLEAN|11 OF 15 CLEAN|11 OF 15 CLEAN' && n3.every(e => getComputedStyle(e).fontSize === '24px' && getComputedStyle(e).color === INK3 && e.classList.contains('c-sample')) &&
       qa('.cr').every(c => box(c.querySelector('.c-name')).r <= box(c.querySelector('.cr-n')).l + 1 && box(c.querySelector('.cr-n')).r <= box(c.querySelector('.cr-lost')).l + 1), n3.map(txt).join('|'));
     ok('2. W10-C the end of the gap line: +8.400 (3 decimals; the axis ticks +4.2 S / +8.4 S), left of the last point', txt('.ge') === '+8.400' && endOk() && qa('.pos-wrap .gl').map(txt).join(' / ') === '+4.2 S / +8.4 S', txt('.ge'));
     ok('2. W10-C the end label touches no line, dot or label and is not clipped at the chart\'s right edge (the axis column)', clearOf('.ge') === '', clearOf('.ge'));
@@ -263,9 +263,9 @@ window.__run = async () => {
     checkLook('W10-C the live Lime Rock race', '.show');
     ok('2. W10-C live race: lap 1 labelled P20 › P12, right of the lap-1 dot, clear of both lines', txt('.g1') === 'P20 › P12' && clearOf('.g1') === '' && box('.g1').l >= box(qa('.pos .pt')[1]).r, txt('.g1') + ' ' + clearOf('.g1'));
     ok('2. W10-C live race: the end label +12.653 at the last point, clear, inside the chart', txt('.ge') === '+12.653' && endOk() && clearOf('.ge') === '' && qa('.pos-wrap .gl').map(txt).join(' / ') === '+6.3 S / +12.7 S', txt('.ge') + ' ' + clearOf('.ge') + ' ' + qa('.pos-wrap .gl').map(txt).join(' / '));
-    ok('2. W10-C live race: ESSES +0.011 (under 0.020 s) is dropped: two TIME LOST rows, 10 OF 10 CLEAN and 9 OF 10 CLEAN', qa('.cr').length === 2 && qa('.cr .cr-n').map(txt).join('|') === '10 OF 10 CLEAN|9 OF 10 CLEAN' && !/ESSES|\+0\.011/.test(txt('.rv-right')), qa('.cr').map(txt).join(' | '));
+    ok('2. W10-C live race: ESSES +0.011 (under 0.020 s) is dropped: two TIME LOST rows, each 11 OF 15 CLEAN (W27-A)', qa('.cr').length === 2 && qa('.cr .cr-n').map(txt).join('|') === '11 OF 15 CLEAN|11 OF 15 CLEAN' && !/ESSES|\+0\.011/.test(txt('.rv-right')), qa('.cr').map(txt).join(' | '));
     ok('2. W10-C ... and its map mark goes with it (marks 1 and 2 drawn, 3 not)', (window.__mapStub.mk || []).map(m => m.n).join() === '1,2', JSON.stringify(window.__mapStub.mk));
-    ok('2. W10-C live race: the pace pair as labels and numbers, AVG 59.420 · FIELD 59.394 and +0.026 in red', qa('.pace .sp').map(e => txt(e.querySelector('.k')) + ' ' + txt(e.querySelector('.v'))).join('|') === 'AVG 59.420|FIELD 59.394' && txt('.pace .pd') === '+0.026' && q('.pace .pd').classList.contains('loss'), txt('.pace'));
+    ok('2. W10-C live race: the pace pair as labels and numbers, MEDIAN 59.420 · FIELD 59.394 and +0.026 in red', qa('.pace .sp').map(e => txt(e.querySelector('.k')) + ' ' + txt(e.querySelector('.v'))).join('|') === 'MEDIAN 59.420|FIELD 59.394' && txt('.pace .pd') === '+0.026' && q('.pace .pd').classList.contains('loss'), txt('.pace'));
     // the start 1 place off is not a story; 2 places is
     await use('card-race', {}, () => { window.__fx['card-race'] = JSON.parse(RACE0); window.__fx['card-race'].session.result.start = 8; });
     ok('2. W10-C started P8, P7 after lap 1 (1 place): no lap-1 label', !q('.g1'), txt('.g1'));
@@ -277,8 +277,8 @@ window.__run = async () => {
     await use('card-race', {}, () => { const r = window.__fx['card-race'] = JSON.parse(RACE0); r.race.gaps = [3.1, 4.0, 4.6, 5.2, 5.9, 6.3, 7.9, 7.2, 6.8, 6.5, 6.9, 7.4, 7.8, 4.1, 0.6]; r.session.result.start = 15; });
     ok('2. W10-C a gap that falls to +0.600 at the end: the end label clear, the lap-1 label clear', txt('.ge') === '+0.600' && endOk(false) && clearOf('.ge') === '' && clearOf('.g1') === '', txt('.ge') + ' ' + JSON.stringify(box('.ge')) + ' last ' + lastGap().join() + ' ' + clearOf('.ge') + ' / ' + clearOf('.g1'));
     // an answer from before v4 (no hit / of): the rows as before, no empty space
-    await use('card-race', {}, () => { const r = window.__fx['card-race'] = JSON.parse(RACE0); r.race.corners.forEach(c => { delete c.hit; delete c.of; }); });
-    ok('2. W10-C an older answer without hit / of: no n OF m, the seconds still in one column', qa('.cr .cr-n').length === 0 && qa('.cr').length === 3 && new Set(qa('.cr-lost').map(e => Math.round(e.getBoundingClientRect().right))).size === 1);
+    await use('card-race', {}, () => { const r = window.__fx['card-race'] = JSON.parse(RACE0); r.race.corners.forEach(c => { delete c.hit; delete c.of; }); delete r.session.clean; });
+    ok('2. W10-C an older answer without hit / of (W27-A: and no clean count): no n OF m, the seconds still in one column', qa('.cr .cr-n').length === 0 && qa('.cr').length === 3 && new Set(qa('.cr-lost').map(e => Math.round(e.getBoundingClientRect().right))).size === 1);
     // under 3 laps: nothing new (no gap line, no labels), as before
     await use('card-race', {}, () => { const r = window.__fx['card-race'] = JSON.parse(RACE0); r.race.positions = [5, 4]; r.race.gaps = [1.2, 2.3]; r.session.result.start = 9; });
     ok('2. W10-C a 2-lap race: no lap-1 label, no end label, no gap line', !q('.gx') && !q('.pos .gp'), qa('.gx').map(txt).join('|'));
@@ -318,15 +318,20 @@ window.__run = async () => {
       ok('2. W11-C incident ticks: one per lap with an incident (laps 3 and 10; two in lap 3 = one tick; lap 0 none), gold, above that lap\'s dot', ticks.map(t => t.dataset.lap).join() === '3,10' &&
         ticks.every(t => { const d = dotAt(+t.dataset.lap); return Math.abs(+t.getAttribute('x1') - +d.getAttribute('cx')) < 0.2 && +t.getAttribute('y2') < +d.getAttribute('cy') - 7 && getComputedStyle(t).stroke === G; }), ticks.map(t => t.dataset.lap + '@' + t.getAttribute('y1')).join(' '));
       ok('2. W11-C a tick touches no label (P column, axis, end labels) and stays inside the chart box', ticks.every(t => { const b = box(t); return !qa('.pos-wrap .gl, .pos-wrap .yl, .pos-wrap .gx').some(o => meet(box(o), b)) && b.t >= box('.pos-wrap').t - 1; }), ticks.map(t => JSON.stringify(box(t))).join(' '));
-      ok('2. W11-C no word for incidents on the chart (the tick is the mark; 3x stays in the result)', !/INC/.test(txt('.st-pos')) && qa('.rv-top .res span').map(txt).some(t => t === '3x · +4.2 S'), txt('.st-pos'));
+      // W27-A (findings-pass-23 item 9): an incident's turn beside its tick where it touches nothing (INCIDENT · L3 · T5 · T7), never a
+      // sentence; a lap with no turn keeps its tick alone; 3x stays in the result
+      const gi = qa('.pos-wrap .gi');
+      ok('2. W27-A incident turns: each label is INCIDENT · L<lap> · <turns> of a ticked lap, caps, clear of lines, dots and labels', gi.length >= 1 &&
+        gi.every(e => ['INCIDENT · L3 · T5 · T7', 'INCIDENT · L10 · T1'].indexOf(txt(e)) >= 0 && clearOf(e) === '' && ticks.some(t => t.dataset.lap === e.dataset.lap)) &&
+        qa('.rv-top .res span').map(txt).some(t => t === '3x · +4.2 S'), gi.map(e => txt(e) + ' ' + clearOf(e)).join(' | '));
       const pk = qa('.pace .sp'), bk = qa('.bests .sp');
       ok('2. W11-C BEST 1:33.977 · OPTIMAL 1:33.412 under the pace pair, as stat pairs', bk.map(e => txt(e.querySelector('.k')) + ' ' + txt(e.querySelector('.v'))).join('|') === 'BEST 1:33.977|OPTIMAL 1:33.412' && box('.bests').t >= box('.pace').b - 1, txt('.bests'));
       const col = (a, b) => Math.abs(box(a).l - box(b).l) < 1.5;
-      ok('2. W11-C the two rows stand in columns: BEST under AVG, OPTIMAL under FIELD, each number under a number', col(pk[0].querySelector('.k'), bk[0].querySelector('.k')) && col(pk[0].querySelector('.v'), bk[0].querySelector('.v')) && col(pk[1].querySelector('.k'), bk[1].querySelector('.k')) && col(pk[1].querySelector('.v'), bk[1].querySelector('.v')),
+      ok('2. W11-C the two rows stand in columns: BEST under MEDIAN, OPTIMAL under FIELD, each number under a number', col(pk[0].querySelector('.k'), bk[0].querySelector('.k')) && col(pk[0].querySelector('.v'), bk[0].querySelector('.v')) && col(pk[1].querySelector('.k'), bk[1].querySelector('.k')) && col(pk[1].querySelector('.v'), bk[1].querySelector('.v')),
         [pk[0], bk[0], pk[1], bk[1]].map(e => Math.round(box(e.querySelector('.k')).l) + '/' + Math.round(box(e.querySelector('.v')).l)).join(' '));
-      ok('2. W11-C ... and the pace pair keeps its look: AVG 1:34.112 · FIELD 1:33.703, +0.409 in red', pk.map(e => txt(e.querySelector('.k')) + ' ' + txt(e.querySelector('.v'))).join('|') === 'AVG 1:34.112|FIELD 1:33.703' && txt('.pace .pd') === '+0.409' && q('.pace .pd').classList.contains('loss'), txt('.pace'));
-      // W12-B (finding 8): race.bestRank {rank 5, of 19, fastest 93.521}: BEST 1:33.977 · P5 OF 19, then OPTIMAL 1:33.412 · FASTEST 1:33.521
-      ok('2. W12-B the BEST row: BEST 1:33.977 · P5 OF 19 | OPTIMAL 1:33.412 · FASTEST 1:33.521 · +0.456', bk.map(txt).join('|') === 'BEST 1:33.977 · P5 OF 19|OPTIMAL 1:33.412 · FASTEST 1:33.521 · +0.456', bk.map(txt).join('|'));
+      ok('2. W11-C ... and the pace pair keeps its look: MEDIAN 1:34.112 · FIELD 1:33.703, +0.409 in red', pk.map(e => txt(e.querySelector('.k')) + ' ' + txt(e.querySelector('.v'))).join('|') === 'MEDIAN 1:34.112|FIELD 1:33.703' && txt('.pace .pd') === '+0.409' && q('.pace .pd').classList.contains('loss'), txt('.pace'));
+      // W12-B (finding 8): race.bestRank {rank 5, of 19, fastest 93.521}: BEST 1:33.977 · 5 OF 19 · +0.456, then OPTIMAL 1:33.412 · FASTEST 1:33.521 (W27-A)
+      ok('2. W12-B the BEST row: BEST 1:33.977 · 5 OF 19 · +0.456 | OPTIMAL 1:33.412 · FASTEST 1:33.521 (W27-A: the gap on BEST, no P)', bk.map(txt).join('|') === 'BEST 1:33.977 · 5 OF 19 · +0.456|OPTIMAL 1:33.412 · FASTEST 1:33.521', bk.map(txt).join('|'));
       ok('2. W12-B the rank and FASTEST are the tails (24 px), FIELD still over OPTIMAL, +0.409 over FASTEST\'s column, the row inside the right half',
         bk.every(e => getComputedStyle(e.querySelector('.r')).fontSize === '24px') && col(pk[1].querySelector('.r'), bk[1].querySelector('.r')) && box('.bests').r <= box('.rv-right').r + 1 && box('.pace').r <= box('.rv-right').r + 1 &&
         qa('.paces .r-v, .paces .v, .paces .pd').every(e => box(e).r <= box('.rv-right').r + 1), JSON.stringify(box('.bests')) + ' right ' + box('.rv-right').r);
@@ -340,7 +345,7 @@ window.__run = async () => {
     ok('2. W12-B a v5 answer without bestRank: BEST 1:33.977 | OPTIMAL 1:33.412, no rank, no FASTEST', qa('.bests .sp').map(txt).join('|') === 'BEST 1:33.977|OPTIMAL 1:33.412' && !/ OF |FASTEST/.test(txt('.paces')) && qa('.bests .r').every(e => e.textContent === ''), txt('.bests'));
     // W12-B: a rank but no optimal of this race: FASTEST stands where OPTIMAL sits
     await use('card-race', {}, () => { const r = window.__fx['card-race'] = JSON.parse(RACE0); r.optimal = null; });
-    ok('2. W12-B bestRank and no optimal: BEST 1:33.977 · P5 OF 19 | FASTEST 1:33.521 (in OPTIMAL\'s place)', qa('.bests .sp').map(txt).join('|') === 'BEST 1:33.977 · P5 OF 19|FASTEST 1:33.521 · +0.456' && txt(qa('.bests .sp')[1].querySelector('.k')) === 'FASTEST', txt('.bests'));
+    ok('2. W12-B bestRank and no optimal: BEST 1:33.977 · 5 OF 19 · +0.456 | FASTEST 1:33.521 (in OPTIMAL\'s place)', qa('.bests .sp').map(txt).join('|') === 'BEST 1:33.977 · 5 OF 19 · +0.456|FASTEST 1:33.521' && txt(qa('.bests .sp')[1].querySelector('.k')) === 'FASTEST', txt('.bests'));
     // the field file missing (ahead null, bestRank null), no verified recording (incidents null)
     await use('card-race', {}, () => { const r = window.__fx['card-race'] = JSON.parse(RACE0); r.race.ahead = null; r.race.incidents = null; r.race.bestRank = null; });
     ok('2. W11-C ahead null and incidents null: no AHEAD strip, no tick; W12-B bestRank null: no rank', !q('.ah-strip') && !q('.ae') && !q('.pos .inc') && !/ OF |FASTEST/.test(txt('.paces')));
@@ -378,11 +383,11 @@ window.__run = async () => {
     {
       const card = box('.rv'), pad = parseFloat(getComputedStyle(q('.rv')).paddingRight), lim = card.r - pad + 1, rows = qa('.bests .sp, .bests .sp *, .pace .sp, .pace .sp *');
       const worst = Math.max.apply(null, rows.map(e => box(e).r));
-      ok('2. W15-D FASTEST with +12.456: the text reads 1:21.521 · +12.456 and its right edge stays inside the card\'s right padding', /FASTEST 1:21\.521 · \+12\.456/.test(txt('.bests')) && worst <= lim, txt('.bests') + ' right ' + worst + ' limit ' + lim);
+      ok('2. W15-D FASTEST with +12.456 (W27-A: on BEST): the text reads BEST 1:33.977 · 20 OF 20 · +12.456 and FASTEST 1:21.521 and its right edge stays inside the card\'s right padding', /^BEST 1:33\.977 · 20 OF 20 · \+12\.456 OPTIMAL 1:33\.412 · FASTEST 1:21\.521$/.test(txt('.bests')) && worst <= lim, txt('.bests') + ' right ' + worst + ' limit ' + lim);
     }
     // W15-D (finding 11b): he holds the fastest lap: BEST keeps its rank, FASTEST is omitted
     await use('card-race', {}, () => { const r = window.__fx['card-race'] = JSON.parse(RACE0); r.race.bestRank = { rank: 1, of: 20, fastest: r.session.best.time }; });
-    ok('2. W15-D best equals fastest: BEST keeps its rank (P1 OF 20), no FASTEST pair', !/FASTEST/.test(txt('.paces')) && /BEST 1:33\.977 · P1 OF 20/.test(txt('.bests')), txt('.bests'));
+    ok('2. W15-D best equals fastest: BEST keeps its rank (1 OF 20, no gap), no FASTEST pair', !/FASTEST/.test(txt('.paces')) && txt(qa('.bests .sp')[0]) === 'BEST 1:33.977 · 1 OF 20', txt('.bests'));
     // he never led at the end (the fixture as read): the words are today's
     await use('card-race', {}, () => { window.__fx['card-race'] = JSON.parse(RACE0); });
     ok('2. W14-C never P1 at the end: the strip keeps AHEAD +5.176 and the end label its number, no LEADER', /^AHEAD \+\d+\.\d{3}$/.test(txt('.ah-strip .ae')) && !/LEADER|LED FROM/.test(txt('.story')), txt('.ah-strip .ae') + ' / ' + txt('.ge'));
@@ -391,13 +396,13 @@ window.__run = async () => {
       M.ledFrom([7, 6, 2], 7) === null && M.ledFrom([1], null) === null && M.ledFrom(null, null) === null && M.ledLabel({ from: 10, every: false }) === 'LED FROM L10' && M.ledLabel({ every: true }) === 'LEADER' && M.ledLabel(null) === '' &&
       M.aheadLabel([{ lap: 3, g: 0.5 }], 3, { from: 2, every: false }) === 'LED FROM L2' && M.aheadLabel([{ lap: 3, g: 0.5 }], 3) === 'AHEAD +0.500');
     // W14-C (finding 7): FASTEST carries his gap to it; nothing when he is the fastest; a hair under the half-millisecond is nothing too
-    ok('2. W14-C FASTEST gap: his best minus the fastest, thousandths, a plus sign (1:22.751 · +1.748); alone when he is the fastest',
-      JSON.stringify(M.bestPairs({ time: 84.499 }, null, 5, F, { rank: 20, of: 20, fastest: 82.751 })) === '[["BEST","1:24.499",["P20 OF 20"]],["FASTEST","1:22.751 · +1.748"]]' &&
-      JSON.stringify(M.bestPairs({ time: 82.751 }, { time: 82.7 }, 5, F, { rank: 1, of: 20, fastest: 82.751 })) === '[["BEST","1:22.751",["P1 OF 20"]],["OPTIMAL","1:22.700"]]' &&
-      JSON.stringify(M.bestPairs({ time: 82.7514 }, null, 5, F, { rank: 1, of: 20, fastest: 82.751 })) === '[["BEST","1:22.751",["P1 OF 20"]]]');
+    ok('2. W14-C the gap to FASTEST: his best minus the fastest, thousandths, a plus sign, on BEST\'s tail (W27-A: 20 OF 20 · +1.748); none when he is the fastest',
+      JSON.stringify(M.bestPairs({ time: 84.499 }, null, 5, F, { rank: 20, of: 20, fastest: 82.751 })) === '[["BEST","1:24.499",["20 OF 20 · +1.748"]],["FASTEST","1:22.751"]]' &&
+      JSON.stringify(M.bestPairs({ time: 82.751 }, { time: 82.7 }, 5, F, { rank: 1, of: 20, fastest: 82.751 })) === '[["BEST","1:22.751",["1 OF 20"]],["OPTIMAL","1:22.700"]]' &&
+      JSON.stringify(M.bestPairs({ time: 82.7514 }, null, 5, F, { rank: 1, of: 20, fastest: 82.751 })) === '[["BEST","1:22.751",["1 OF 20"]]]');
     // an optimal made with another day's sectors (an "ever" reference) is not this race's: no row
     await use('card-race', {}, () => { const r = window.__fx['card-race'] = JSON.parse(RACE0); r.optimal.from[1].date = 1794000000000; });
-    ok('2. W11-C an optimal built partly from another day: no OPTIMAL (W12-B: the rank row stays, FASTEST in OPTIMAL\'s place)', !/OPTIMAL/.test(txt('.paces')) && qa('.bests .sp').map(txt).join('|') === 'BEST 1:33.977 · P5 OF 19|FASTEST 1:33.521 · +0.456', txt('.bests'));
+    ok('2. W11-C an optimal built partly from another day: no OPTIMAL (W12-B: the rank row stays, FASTEST in OPTIMAL\'s place)', !/OPTIMAL/.test(txt('.paces')) && qa('.bests .sp').map(txt).join('|') === 'BEST 1:33.977 · 5 OF 19 · +0.456|FASTEST 1:33.521', txt('.bests'));
     await use('card-race', {}, () => { const r = window.__fx['card-race'] = JSON.parse(RACE0); r.optimal.from[1].date = 1794000000000; delete r.race.bestRank; });
     ok('2. W11-C ... and without a rank (v5): no BEST row at all', !q('.bests'), txt('.bests'));
     // the live Lime Rock race with all of it: the labels and ticks find clear spots
@@ -407,7 +412,7 @@ window.__run = async () => {
     checkLook('W11-C the live Lime Rock race, v5', '.show');
     // W12-B: the same race as v6 sends it, with the field log's rank (his 58.571 P10 of 20, the fastest 58.085)
     await use('card-race', {}, () => { LIVE(); window.__fx['card-race'].race.bestRank = { rank: 10, of: 20, fastest: 58.085 }; });
-    ok('2. W12-B live race v6: BEST 58.571 · P10 OF 20 | OPTIMAL 57.694 · FASTEST 58.085; AHEAD +5.176; the strip\'s top 6 s (5.176 rounded up)', qa('.bests .sp').map(txt).join('|') === 'BEST 58.571 · P10 OF 20|OPTIMAL 57.694 · FASTEST 58.085 · +0.486' && txt('.ah-strip .ae') === 'AHEAD +5.176' &&
+    ok('2. W12-B live race v6: BEST 58.571 · 10 OF 20 · +0.486 | OPTIMAL 57.694 · FASTEST 58.085; AHEAD +5.176; the strip\'s top 6 s (5.176 rounded up)', qa('.bests .sp').map(txt).join('|') === 'BEST 58.571 · 10 OF 20 · +0.486|OPTIMAL 57.694 · FASTEST 58.085' && txt('.ah-strip .ae') === 'AHEAD +5.176' &&
       M.aheadTop(M.aheadSeries(window.__fx['card-race'].race)) === 6 && clearOf('.ge') === '' && clearOf('.g1') === '', [txt('.bests'), txt('.ah-strip .ae'), clearOf('.ge'), clearOf('.g1')].join(' / '));
     checkLook('W12-B the live Lime Rock race, v6', '.show');
     // the fullest race card: three rows, a clean-air card at another corner, AHEAD, ticks and BEST · OPTIMAL: all of it fits the right half
@@ -421,14 +426,38 @@ window.__run = async () => {
       JSON.stringify(M.aheadSeries({ ahead: [0.5, null, 1.25, 2] })) === JSON.stringify([{ lap: 1, g: 0.5 }, { lap: 3, g: 1.25 }, { lap: 4, g: 2 }]) && M.aheadSeries({ ahead: [1, 2] }).length === 0 && M.aheadSeries({ ahead: null }).length === 0 && M.aheadSeries({}).length === 0 &&
       M.aheadLabel([{ g: 0.812 }]) === 'AHEAD +0.812' && M.aheadLabel([]) === '' && M.aheadLabel([{ lap: 3, g: 0.5 }], 3) === 'AHEAD +0.500' && M.aheadLabel([{ lap: 3, g: 0.5 }], 4) === 'AHEAD ' + F.none &&
       M.aheadTop([{ g: 5.176 }]) === 6 && M.aheadTop([{ g: 2 }]) === 2 && M.aheadTop([{ g: 0.3 }]) === 1 &&
-      JSON.stringify(M.bestPairs({ time: 58.571 }, { time: 57.694, from: [{ date: 5 }] }, 5, F, { rank: 10, of: 20, fastest: 58.085 })) === '[["BEST","58.571",["P10 OF 20"]],["OPTIMAL","57.694",["FASTEST","58.085 · +0.486"]]]' &&
-      JSON.stringify(M.bestPairs({ time: 58.571 }, null, 5, F, { rank: 10, of: 20, fastest: 58.085 })) === '[["BEST","58.571",["P10 OF 20"]],["FASTEST","58.085 · +0.486"]]' &&
+      JSON.stringify(M.bestPairs({ time: 58.571 }, { time: 57.694, from: [{ date: 5 }] }, 5, F, { rank: 10, of: 20, fastest: 58.085 })) === '[["BEST","58.571",["10 OF 20 · +0.486"]],["OPTIMAL","57.694",["FASTEST","58.085"]]]' &&
+      JSON.stringify(M.bestPairs({ time: 58.571 }, null, 5, F, { rank: 10, of: 20, fastest: 58.085 })) === '[["BEST","58.571",["10 OF 20 · +0.486"]],["FASTEST","58.085"]]' &&
       M.bestPairs({ time: 58.571 }, null, 5, F, null) === null && M.bestPairs({ time: 58.571 }, null, 5, F, { rank: 0, of: 20 }) === null &&
       M.incidentLaps({ incidents: [{ lap: 3 }, { lap: 3 }, { lap: 0 }, { lap: 10 }, { lap: 2 }] }).join() === '2,3,10' && M.incidentLaps({ incidents: null }).length === 0 &&
       M.incidentCostText({ incidentCost: 4.2 }) === '+4.2 S' && M.incidentCostText({ incidentCost: 4.249 }) === '+4.2 S' && M.incidentCostText({ incidentCost: 0.099 }) === '' && M.incidentCostText({ incidentCost: null }) === '' && M.incidentCostText({}) === '' && M.incidentCostText(null) === '' &&
       JSON.stringify(M.bestPairs({ lap: 9, time: 58.571 }, { time: 57.694, from: [{ date: 5 }] }, 5, F)) === '[["BEST","58.571"],["OPTIMAL","57.694"]]' &&
       M.bestPairs({ time: 58.571 }, null, 5, F) === null && M.bestPairs(null, { time: 57.694 }, 5, F) === null && M.bestPairs({ time: 58.571 }, { time: 57.694, from: [{ date: 4 }] }, 5, F) === null && M.bestPairs({ time: 58.571 }, { time: 58.9 }, 5, F) === null,
       [M.rowSample({ hit: 10, of: 10 }), JSON.stringify(M.gapAxis([{ g: 12.653 }]).labels), M.aheadLabel([{ g: 0.812 }])].join(' '));
+    // ---------------- W27-A (findings-pass-23): tonight's Road America GR86 race, won from P20. card-race-ra is /api/review as the live
+    // irdash sent it (v7), with what v8 changes: pace.mine the median of the counted laps (85.501, RACES' MEDIAN), laps 2, 3, 4 incident,
+    // the incident turns (T1, T4, T3 are made up from the card's own turn list: the field log has none)
+    ok('4. W27-A helpers: rowSample takes the race\'s clean figure, incidentText names the turns of one lap, caps',
+      M.rowSample({ hit: 3, of: 4 }, { clean: 6, laps: 11 }) === '6 OF 11 CLEAN' && M.rowSample({ hit: 3, of: 4 }, {}) === '3 OF 4 CLEAN' && M.rowSample({ hit: 3, of: 4 }, { clean: 12, laps: 11 }) === '3 OF 4 CLEAN' &&
+      M.incidentText({ incidents: [{ lap: 7, corner: 'T3' }, { lap: 7, corner: 'T3' }, { lap: 2, corner: '' }] }, 7) === 'INCIDENT · L7 · T3' && M.incidentText({ incidents: [{ lap: 7, corner: 't3' }, { lap: 7, corner: 'Left Hook' }] }, 7) === 'INCIDENT · L7 · T3 · LEFT HOOK' &&
+      M.incidentText({ incidents: [{ lap: 2, corner: '' }] }, 2) === '' && M.incidentText({ incidents: null }, 2) === '' && M.incidentText(null, 2) === '',
+      [M.rowSample({ hit: 3, of: 4 }, { clean: 6, laps: 11 }), M.incidentText({ incidents: [{ lap: 7, corner: 'T3' }] }, 7)].join(' / '));
+    await use('card-race-ra'); j = FX['card-race-ra'];
+    checkLook('W27-A Road America', '.show');
+    ok('2. W27-A Road America: BEST 1:24.499 · 20 OF 20 · +1.748 | OPTIMAL 1:23.653 · FASTEST 1:22.751 (the gap measured from BEST, on BEST; no P on a lap rank)',
+      qa('.bests .sp').map(txt).join('|') === 'BEST 1:24.499 · 20 OF 20 · +1.748|OPTIMAL 1:23.653 · FASTEST 1:22.751', qa('.bests .sp').map(txt).join('|'));
+    ok('2. W27-A Road America: MEDIAN 1:25.501 · FIELD 1:24.584 and +0.917 in red (his counted laps\' median, RACES\' figure)',
+      qa('.pace .sp').map(e => txt(e.querySelector('.k')) + ' ' + txt(e.querySelector('.v'))).join('|') === 'MEDIAN 1:25.501|FIELD 1:24.584' && txt('.pace .pd') === '+0.917' && q('.pace .pd').classList.contains('loss'), txt('.pace'));
+    ok('2. W27-A Road America: each TIME LOST row says 6 OF 11 CLEAN (RACES\' CLEAN 6/11, not the compare set\'s 3 OF 4)',
+      qa('.cr .cr-n').map(txt).join('|') === '6 OF 11 CLEAN|6 OF 11 CLEAN|6 OF 11 CLEAN', qa('.cr .cr-n').map(txt).join('|'));
+    ok('2. W27-A Road America: the head keeps 8x · +0.8 S (IncidentCost unchanged tonight); ticks on laps 2, 3, 4, 7',
+      qa('.rv-top .res span').map(txt).some(t => t === '8x · +0.8 S') && qa('.pos line.inc').map(t => t.dataset.lap).join() === '2,3,4,7',
+      [qa('.rv-top .res span').map(txt).join(' '), qa('.pos line.inc').map(t => t.dataset.lap).join(), txt('.ah-strip .ae')].join(' / '));
+    {
+      const gi = qa('.pos-wrap .gi'), want = { 2: 'INCIDENT · L2 · T1', 4: 'INCIDENT · L4 · T4', 7: 'INCIDENT · L7 · T3' };
+      ok('2. W27-A Road America: an incident turn shows beside its lap where it has room, each clear of lines, dots and labels; lap 3 (no turn) none',
+        gi.every(e => want[e.dataset.lap] === txt(e) && clearOf(e) === '') && !gi.some(e => e.dataset.lap === '3'), gi.map(e => txt(e) + ' ' + clearOf(e)).join(' | ') || 'no label');
+    }
     window.__fx['card-race'] = JSON.parse(RACE0);
     await use('card-race'); j = FX['card-race'];
   }
@@ -689,7 +718,7 @@ $rcs = [IO.File]::ReadAllText((Join-Path $root 'dash\src\review.cs'))
 $ar = [regex]::Match($rcs, '(?s)static void AppendRace\(.*?\r?\n        \}').Value
 Src 'W9-B review.cs AppendRace emits "gaps" (gapToLeader per lap, null where missing) and "pits" (the laps with pitStop) beside positions' ($ar -match '\\"gaps\\":\[' -and $ar -match '\\"pits\\":\[' -and $ar -match '"gapToLeader"' -and $ar -match '"pitStop"' -and $ar -match 'Append\("null"\)')
 Src 'W10-C review.cs AppendRace emits "hit" and "of" per corner, drops rows under RaceRowMin (0.020), and the signature line says what r and v are' ($ar -match '\\"hit\\":' -and $ar -match '\\"of\\":' -and $ar -match 'med < RaceRowMin' -and $rcs -match 'const double RaceRowMin = 0\.020' -and $rcs -match '// r = LapRules\.Version .*v = Review\.Version')
-Src 'W11-C review.cs AppendRace emits "ahead" (null without a field log) and "incidents" (null without a verified recording); W12-B "bestRank" (null without a field log), Review.Version 6, the answer shape in one comment at AppendRace' ($ar -match '\\"ahead\\":' -and $ar -match '\\"incidents\\":' -and $ar -match '\\"bestRank\\":' -and $rcs -match 'public const int Version = 7;' -and $rcs -match '(?s)// The race record of /api/review \(v 7\).*?ahead \[s\].*?incidents \[\{lap, corner\}\].*?bestRank \{rank, of, fastest\}.*?static void AppendRace' -and $rcs.Contains('Debrief.RaceIncidents(file, bestLap, track, corners)') -and $rcs.Contains('internal static string BestRank(RfData d)'))
+Src 'W11-C review.cs AppendRace emits "ahead" (null without a field log) and "incidents" (null without a verified recording); W12-B "bestRank" (null without a field log), Review.Version 8 (W27-A), the answer shape in one comment at AppendRace' ($ar -match '\\"ahead\\":' -and $ar -match '\\"incidents\\":' -and $ar -match '\\"bestRank\\":' -and $rcs -match 'public const int Version = 8;' -and $rcs -match '(?s)// The race record of /api/review \(v 8\).*?ahead \[s\].*?incidents \[\{lap, corner\}\].*?bestRank \{rank, of, fastest\}.*?static void AppendRace' -and $rcs.Contains('Debrief.RaceIncidents(file, bestLap, track, corners)') -and $rcs.Contains('internal static string BestRank(RfData d)'))
 Src 'W18-C review.cs AppendRace emits "incidentCost" (null without one) and RaceExtras sums IncidentCost over the incident laps' ($ar -match '\\"incidentCost\\":' -and $rcs.Contains('internal static double IncidentCost(List<KeyValuePair<int, string>> inc, List<LapRec> laps)') -and $rcs.Contains('double cost = IncidentCost(inc, laps);'))
 Src 'W12-B review.css: no AHEAD line on the gap chart, no dashed key; the strip has its own rule' ($cs -notmatch '\.pos \.ah\b' -and $cs -notmatch 'ae-k' -and $cs -notmatch 'stroke-dasharray' -and $cs -match '\.rv \.ah-strip \{')
 $dcs = [IO.File]::ReadAllText((Join-Path $root 'dash\src\debrief.cs'))
@@ -752,7 +781,7 @@ $shotsList = @(
   @('race-limerock', "window.__setup = { fx: 'card-race', online: true, opts: {} }; (r => { r.session.result.start = 20; r.session.result.field = 20; r.session.result.finish = 11; r.race.positions = [12,11,10,10,10,12,11,11,11,11,11,11,11,11,11,11]; r.race.gaps = [5.578,5.463,5.730,5.698,5.845,7.924,8.383,8.588,7.968,8.241,9.634,10.909,11.158,11.792,11.921,12.653]; r.race.pits = []; r.race.pace = { mine: 59.420, field: 59.394, cars: 20 }; r.race.corners = [{ n: 3, label: 'Uphill', name: 'Uphill', lost: 0.412, hit: 10, of: 10, clip: null }, { n: 1, label: 'Big Bend', name: 'Big Bend', lost: 0.204, hit: 9, of: 10, clip: null }, { n: 2, label: 'Esses', name: 'Esses', lost: 0.011, hit: 1, of: 10, clip: null }]; r.race.cleanAir = null; r.race.ahead = [0.879,0.094,2.654,2.118,2.283,0.673,0.944,0.857,0.527,1.043,2.002,3.069,3.536,4.875,4.486,5.176]; r.race.incidents = [{ lap: 1, corner: 'Uphill' }, { lap: 6, corner: 'Diving Turn' }, { lap: 14, corner: 'West Bend' }, { lap: 15, corner: 'Big Bend' }, { lap: 16, corner: 'Big Bend' }]; r.session.best = { lap: 9, time: 58.571 }; r.session.date = 1796346835000; r.optimal = { time: 57.694, from: [{ sector: 1, lap: 9, date: 1796346835000 }] }; })(window.__fx['card-race']);"),
   # W11-C: a hard case for the new marks: he leads laps 9-12 (no car ahead there), incidents on a lap he leads and on lap 1, a pit
   @('race-ahead-ticks', "window.__setup = { fx: 'card-race', online: true, opts: {} }; (r => { r.session.result.start = 6; r.session.result.finish = 2; r.race.positions = [4,3,3,2,2,2,3,2,1,1,1,1,2,2,2]; r.race.gaps = [2.1,1.6,1.9,0.9,0.7,0.4,2.6,0.8,0,0,0,0,0.3,0.6,0.9]; r.race.ahead = [0.6,0.4,1.2,0.9,0.7,0.4,0.5,0.8,null,null,null,null,0.3,0.6,0.9]; r.race.incidents = [{ lap: 1, corner: 'T1' }, { lap: 10, corner: 'T10a' }, { lap: 10, corner: 'T12' }, { lap: 13, corner: 'T7' }]; })(window.__fx['card-race']);"),
-  # W12-B: the fullest card (three rows, clean air, BEST · P5 OF 19, OPTIMAL · FASTEST, the AHEAD strip, ticks) and tonight's Lime Rock as v6 sends it
+  # W12-B: the fullest card (three rows, clean air, BEST · 5 OF 19 · +0.456, OPTIMAL · FASTEST, the AHEAD strip, ticks) and tonight's Lime Rock as v6 sends it
   @('full', "window.__setup = { fx: 'card-race', online: true, opts: {} }; window.__fx['card-race'].race.cleanAir.corner = { n: 7, label: 'T7', name: '', detected: false, p0: 0.4, pa: 0.42, p1: 0.44 };"),
   @('ahead-strip', "window.__setup = { fx: 'card-race', online: true, opts: {} }; (r => { r.session.result.start = 20; r.session.result.field = 20; r.session.result.finish = 11; r.race.positions = [12,11,10,10,10,12,11,11,11,11,11,11,11,11,11,11]; r.race.gaps = [5.578,5.463,5.730,5.698,5.845,7.924,8.383,8.588,7.968,8.241,9.634,10.909,11.158,11.792,11.921,12.653]; r.race.pits = []; r.race.pace = { mine: 59.420, field: 59.394, cars: 20 }; r.race.corners = [{ n: 3, label: 'Uphill', name: 'Uphill', lost: 0.412, hit: 10, of: 10, clip: null }, { n: 1, label: 'Big Bend', name: 'Big Bend', lost: 0.204, hit: 9, of: 10, clip: null }]; r.race.cleanAir = null; r.race.ahead = [0.879,0.094,2.654,2.118,2.283,0.673,0.944,0.857,0.527,1.043,2.002,3.069,3.536,4.875,4.486,5.176]; r.race.incidents = [{ lap: 1, corner: 'Uphill' }, { lap: 6, corner: 'Diving Turn' }, { lap: 14, corner: 'West Bend' }, { lap: 15, corner: 'Big Bend' }, { lap: 16, corner: 'Big Bend' }]; r.race.bestRank = { rank: 10, of: 20, fastest: 58.085 }; r.session.best = { lap: 9, time: 58.571 }; r.session.date = 1796346835000; r.optimal = { time: 57.694, from: [{ sector: 1, lap: 9, date: 1796346835000 }] }; })(window.__fx['card-race']);"),
   # W14-C: he won. Led from lap 10 (LED FROM L10, LEADER at the chart's end), and led every lap (LEADER)
@@ -760,6 +789,8 @@ $shotsList = @(
   @('leader', "window.__setup = { fx: 'card-race', online: true, opts: {} }; (r => { r.session.result.start = 1; r.session.result.field = 20; r.session.result.finish = 1; r.race.positions = [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]; r.race.gaps = r.race.positions.map(() => 0); r.race.ahead = r.race.positions.map(() => null); r.race.bestRank = { rank: 1, of: 20, fastest: 93.977 }; })(window.__fx['card-race']);"),
   @('fastest-wide', "window.__setup = { fx: 'card-race', online: true, opts: {} }; (r => { r.race.bestRank = { rank: 20, of: 20, fastest: r.session.best.time - 12.456 }; })(window.__fx['card-race']);"),
   @('race-watch', "window.__setup = { fx: 'card-race', online: true, opts: {}, watch: '.cr-watch' };"),
+  # W27-A: tonight's Road America GR86 race (won from P20) as review.cs v8 answers it
+  @('race-roadamerica', "window.__setup = { fx: 'card-race-ra', online: true, opts: {} };"),
   @('nolap', "window.__setup = { fx: 'card-nolap', online: true, opts: {} };"),
   @('working', "window.__setup = { fx: 'card-working', online: true, opts: {} };"),
   @('offline', "window.__setup = { fx: 'card-practice-8', online: false, opts: {} };"),
