@@ -156,7 +156,9 @@ namespace IRDash
             Doctor.VaultDir = delegate { return vault; }; Doctor.FreeGb = delegate (string p) { asked = p; return gb; };
             r = Doctor.CheckForTest("vault_disk"); Ok("vault drive 12 GB free: bad VAULT DISK 12 GB, ask VAULT DISK 12 GB LEFT (it measured the vault's path)", r[2] == "bad" && r[3] == "VAULT DISK 12 GB" && r[5] == "VAULT DISK 12 GB LEFT" && asked == vault, J(r));
             gb = 30.7; r = Doctor.CheckForTest("vault_disk"); Ok("30.7 GB: warn VAULT DISK 30 GB, no ask", r[2] == "warn" && r[3] == "VAULT DISK 30 GB" && r[5] == "", J(r));
-            gb = 40; r = Doctor.CheckForTest("vault_disk"); Ok("40 GB: ok", r[2] == "ok" && r[3] == "VAULT DISK 40 GB", J(r));
+            gb = 45; r = Doctor.CheckForTest("vault_disk"); Ok("45 GB: warn VAULT DISK 45 GB (under the recorder's 50 GB)", r[2] == "warn" && r[3] == "VAULT DISK 45 GB", J(r));
+            gb = 50; r = Doctor.CheckForTest("vault_disk"); Ok("50 GB: ok", r[2] == "ok" && r[3] == "VAULT DISK 50 GB", J(r));
+            Ok("vault rule is the recorder's figure (VaultState: 14.9 bad, 15 warn, 49.9 warn, 50 ok)", Doctor.VaultState(14.9) == "bad" && Doctor.VaultState(15) == "warn" && Doctor.VaultState(49.9) == "warn" && Doctor.VaultState(50) == "ok", "");
             gb = -1; r = Doctor.CheckForTest("vault_disk"); Ok("no such drive: warn VAULT DRIVE MISSING", r[2] == "warn" && r[3] == "VAULT DRIVE MISSING", J(r));
             Ok("the same 40 / 15 GB rule as the iRacing drive (DiskState: 14.9 bad, 15 warn, 39.9 warn, 40 ok)", Doctor.DiskState(14.9) == "bad" && Doctor.DiskState(15) == "warn" && Doctor.DiskState(39.9) == "warn" && Doctor.DiskState(40) == "ok", "");
             string tel = Path.Combine(tmp, "telemetry"), field = Path.Combine(vault, "field"); Directory.CreateDirectory(tel);
@@ -170,6 +172,31 @@ namespace IRDash
             string afile = Path.Combine(tmp, "a-file"); File.WriteAllText(afile, "x"); dirs = new[] { tel, Path.Combine(afile, "field") };
             r = Doctor.CheckForTest("folders");
             Ok("the field log folder cannot be written: warn FOLDER NOT WRITABLE " + D + " FIELD LOG", r[2] == "warn" && r[3] == "FOLDER NOT WRITABLE " + D + " FIELD LOG", J(r));
+            // W33-A: iRacing's telemetry folder is never written: a watcher sees zero new files; read-only reads NOT WRITABLE; unset reads NOT SET
+            string ptel = Path.Combine(tmp, "iracing-telemetry"); Directory.CreateDirectory(ptel); File.WriteAllText(Path.Combine(ptel, "old.ibt"), "x");
+            dirs = new[] { ptel, field };
+            FileSystemWatcher fsw = new FileSystemWatcher(ptel); int seen = 0; fsw.Created += delegate { seen++; }; fsw.Renamed += delegate { seen++; }; fsw.EnableRaisingEvents = true;
+            for (int n = 0; n < 5; n++) r = Doctor.CheckForTest("folders");
+            System.Threading.Thread.Sleep(300);
+            Ok("a normal telemetry folder reads ok, and five checks made zero new files there", r[2] == "ok" && seen == 0 && Directory.GetFiles(ptel).Length == 1, J(r) + " seen=" + seen);
+            File.SetAttributes(ptel, FileAttributes.ReadOnly | FileAttributes.Directory);
+            r = Doctor.CheckForTest("folders");
+            Ok("a read-only telemetry folder: warn FOLDER NOT WRITABLE " + D + " TELEMETRY, still no file made", r[2] == "warn" && r[3] == "FOLDER NOT WRITABLE " + D + " TELEMETRY" && seen == 0, J(r));
+            File.SetAttributes(ptel, FileAttributes.Directory); fsw.Dispose();
+            dirs = new string[] { null, field }; r = Doctor.CheckForTest("folders");
+            Ok("telemetry dir null: warn TELEMETRY FOLDER NOT SET (not NOT WRITABLE)", r[2] == "warn" && r[3] == "TELEMETRY FOLDER NOT SET", J(r));
+            dirs = new[] { "", field }; r = Doctor.CheckForTest("folders");
+            Ok("telemetry dir empty: warn TELEMETRY FOLDER NOT SET", r[3] == "TELEMETRY FOLDER NOT SET", J(r));
+            // a press while a check runs gets a second look; asked is cleared when the item turns ok
+            Doctor.TriesForTest("crewchief", 0, 0); idle = 5; session = false; Doctor.RunningForTest(false); Doctor.Press("crewchief", out code);
+            Ok("a press with no check running sets no rerun", !Doctor.TakeRerunForTest(), "");
+            Doctor.RunningForTest(true); string pj = Doctor.Press("crewchief", out code);
+            Ok("a press during a running check sets the rerun flag (taken once, then clear)", Doctor.TakeRerunForTest() && !Doctor.TakeRerunForTest(), pj);
+            Doctor.RunningForTest(false);
+            Doctor.TriesForTest("crewchief", 0, 0); idle = 5; up = 3600; Doctor.Press("crewchief", out code);
+            did.Clear(); Doctor.ApplyForTest("crewchief", "ok"); idle = 5;
+            r = Doctor.ApplyForTest("crewchief", "bad");
+            Ok("asked is cleared when the item turns ok: a later death meets the idle rule again (WAITING)", r[6] == Doctor.Waiting && !did.Contains("crewchief"), J(r));
             string inst = Path.Combine(tmp, "installed"), staged = Path.Combine(tmp, "staged");
             Action<string, string> man = delegate (string dir, string v) { Directory.CreateDirectory(dir); File.WriteAllText(Path.Combine(dir, "manifest.json"), "{ \"Name\": \"Rig Intro\", \"Version\":  \"" + v + "\" }"); };
             Doctor.AddonInstalledDir = delegate { return inst; }; Doctor.AddonStagedDir = delegate { return staged; };

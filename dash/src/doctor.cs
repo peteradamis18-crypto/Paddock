@@ -46,7 +46,7 @@ namespace IRDash
         static readonly object gate = new object();
         static List<Item> items = new List<Item>();
         static DateTime ranAt = DateTime.MinValue, showUntil = DateTime.MinValue;
-        static bool running, autoShow, auto1, auto2;
+        static bool running, autoShow, auto1, auto2, rerun;   // rerun: a FIX press came while a check ran (W33-A)
         static int showSeq;
         static string root, dash;
         static string lastCounts = "", lastDay = "";   // the last counts line written, and the day it was written
@@ -66,6 +66,8 @@ namespace IRDash
             }
             Thread t = new Thread(delegate ()
             {
+              bool again;
+              do {
                 List<Item> list = new List<Item>();
                 try { ClearStrayDialogs(); } catch (Exception ex) { Log.W("doctor: stray dialogs: " + ex.Message); }
                 try { TunerBox.HideNow(); } catch (Exception ex) { Log.W("doctor: tuner box: " + ex.Message); }
@@ -75,7 +77,9 @@ namespace IRDash
                 foreach (Item i in list) { if (i.State == "bad") bad++; else if (i.State == "warn") warn++; }
                 lock (gate)
                 {
-                    items = list; ranAt = DateTime.Now; running = false;
+                    items = list; ranAt = DateTime.Now;
+                    // W33-A: a FIX press that came during this check gets one more look, so FIXING is never a lie
+                    again = rerun && !RigState.SessionOn; rerun = false; if (!again) running = false;
                     // a problem found a few minutes after the rig started is put in front of you once
                     if (autoShow) { autoShow = false; if ((bad > 0 || warn > 0) && Showcase.UptimeSec < 1800 && !Program.IsDriving) { showUntil = DateTime.Now.AddSeconds(45); showSeq++; } }
                 }
@@ -86,6 +90,7 @@ namespace IRDash
                     Log.W("doctor: " + counts);
                     foreach (Item i in list) if (i.State != "ok") Log.W("doctor: " + i.Name + ": " + i.Detail + " - " + i.Fix);
                 }
+              } while (again);
             });
             t.IsBackground = true; t.Start();
         }
@@ -265,6 +270,10 @@ namespace IRDash
         static readonly Dictionary<string, DateTime> asked = new Dictionary<string, DateTime>();
         static string lastPress = "{\"ok\":false,\"say\":\"\",\"why\":\"\"}";
         public static string LastPress() { lock (asked) return lastPress; }
+        // a press while a check runs: Run() would return at once, so the running thread repeats the check when it ends
+        static void NoteRerun() { lock (gate) if (running) rerun = true; }
+        internal static void RunningForTest(bool on) { lock (gate) { running = on; rerun = false; } }
+        internal static bool TakeRerunForTest() { lock (gate) { bool r = rerun; rerun = false; return r; } }
         static bool Asked(string id) { DateTime t; lock (asked) return asked.TryGetValue(id, out t) && (DateTime.Now - t).TotalMinutes < 2; }
         public static string Press(string id, out int code)
         {
@@ -283,6 +292,7 @@ namespace IRDash
             else
             {
                 if (id.Length > 0) { lock (asked) asked[id] = DateTime.Now; Log.W("doctor: fix " + id + " pressed"); }
+                NoteRerun();
                 RunCheck();
             }
             string j = "{\"ok\":" + (why == null ? "true" : "false") + ",\"say\":" + Json_.S(say) + ",\"why\":" + Json_.S(why ?? "") + "}";
@@ -318,7 +328,7 @@ namespace IRDash
             for (int k = 0; k < list.Count; k++)
             {
                 Item it = list[k]; Fix fx; Tries t = TriesFor(it.Id);
-                if (it.State == "ok") { t.N = 0; t.Missing = DateTime.MinValue; lock (waitSaid) waitSaid.Remove(it.Id); continue; }
+                if (it.State == "ok") { t.N = 0; t.Missing = DateTime.MinValue; lock (waitSaid) waitSaid.Remove(it.Id); lock (asked) asked.Remove(it.Id); continue; }   // W33-A: a later death inside the 2 minutes meets the idle rule again
                 if (!fixes.TryGetValue(it.Id, out fx)) continue;
                 string why = WhyNot(it.Id, Asked(it.Id));
                 if (why == "here")
@@ -642,6 +652,8 @@ namespace IRDash
 
         // one rule for the iRacing drive and the vault drive: under 40 GB is worth a look, under 15 GB needs him
         public static string DiskState(double gb) { return gb < 15 ? "bad" : gb < 40 ? "warn" : "ok"; }
+        // W33-A: the vault drive uses the recorder's one figure (Recorder.MinFreeGb, 50 GB) like the recorder and RACES; under 15 GB needs him
+        public static string VaultState(double gb) { return gb < 15 ? "bad" : gb < Recorder.MinFreeGb ? "warn" : "ok"; }
         static string Gb(double gb) { return Math.Floor(gb).ToString("0", CultureInfo.InvariantCulture); }
         static double RealFreeGb(string path)
         {
@@ -678,22 +690,45 @@ namespace IRDash
         {
             double gb = FreeGb(VaultDir());
             if (gb < 0) return Mk("vault_disk", "Vault disk", "warn", "VAULT DRIVE MISSING", "Plug in the vault drive");
-            string st = DiskState(gb);
+            string st = VaultState(gb);
             Item it = Mk("vault_disk", "Vault disk", st, "VAULT DISK " + Gb(gb) + " GB", "Delete old races on the RACES page");
             if (st == "bad") it.Ask = "VAULT DISK " + Gb(gb) + " GB LEFT";
             return it;
         }
 
         // the .ibt folder (iRacing writes it, the maps and REVIEW read it) and the field logs (field.cs writes them every leader lap):
-        // a probe file written and deleted at once, so a folder that turned read-only shows before a race is lost
+        // a probe file is written (and deleted) in the field log folder only; the .ibt folder is read, not written (W33-A)
         static Item CheckFolders()
         {
             string[] dirs = WritableDirs();
+            // W33-A: iRacing's telemetry folder is only looked at (attributes + access rules), never a file made there (CLAUDE.md rule 2)
+            if (dirs.Length > 0 && string.IsNullOrEmpty(dirs[0])) return Mk("folders", "Folders writable", "warn", "TELEMETRY FOLDER NOT SET", "iRacing's telemetry folder is not known yet");
             for (int i = 0; i < dirs.Length && i < WritableNames.Length; i++)
-                if (!CanWrite(dirs[i], i > 0)) return Mk("folders", "Folders writable", "warn", "FOLDER NOT WRITABLE \u00B7 " + WritableNames[i], "Check the folder's permissions and the drive");
+                if (!(i == 0 ? AccessAllows(dirs[i]) : CanWrite(dirs[i], true))) return Mk("folders", "Folders writable", "warn", "FOLDER NOT WRITABLE \u00B7 " + WritableNames[i], "Check the folder's permissions and the drive");
             return Mk("folders", "Folders writable", "ok", "FOLDERS WRITABLE", "");
         }
         // make: the folder is ours (the field logs) and may be made now, as field.cs would; iRacing's own telemetry folder is never made here
+        // folder exists, is not read-only, and the user (or a group of theirs) may create files there and is not denied it. No file is touched.
+        static bool AccessAllows(string dir)
+        {
+            try
+            {
+                DirectoryInfo di = new DirectoryInfo(dir);
+                if (!di.Exists || (di.Attributes & FileAttributes.ReadOnly) != 0) return false;
+                System.Security.Principal.WindowsIdentity me = System.Security.Principal.WindowsIdentity.GetCurrent();
+                HashSet<string> sids = new HashSet<string>();
+                if (me.User != null) sids.Add(me.User.Value);
+                if (me.Groups != null) foreach (System.Security.Principal.IdentityReference g in me.Groups) sids.Add(g.Value);
+                System.Security.AccessControl.FileSystemRights allow = 0, deny = 0, need = System.Security.AccessControl.FileSystemRights.CreateFiles;
+                foreach (System.Security.AccessControl.FileSystemAccessRule r in di.GetAccessControl().GetAccessRules(true, true, typeof(System.Security.Principal.SecurityIdentifier)))
+                {
+                    if (!sids.Contains(r.IdentityReference.Value)) continue;
+                    if (r.AccessControlType == System.Security.AccessControl.AccessControlType.Allow) allow |= r.FileSystemRights; else deny |= r.FileSystemRights;
+                }
+                return (allow & need) == need && (deny & need) == 0;
+            }
+            catch { return false; }
+        }
         static bool CanWrite(string dir, bool make)
         {
             if (string.IsNullOrEmpty(dir)) return false;
