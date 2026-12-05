@@ -832,3 +832,15 @@ Done: run-all self-test, names, bom-lint green.
 ### W19-C (Sonnet, S): the last words
 Files: dash/www/app/pages/races.js (CLEAN n/m on the closed card where NOT CLEAN sits, when the counts exist), dash/www/app/pages/race.js and dash/www/v2/race.css (the WAITING state hides the empty panels; the head stays), dash/www/app/pages/rig.js (n GB FREE · n GB TRASH is the one disk form; races.js's disk words match), tests: races-page, race-page (the waiting fixture), rig-test, pages-lint. Pictures: races-clean-closed.png, race-waiting.png.
 Done: races-page, race-page, rig, pages-lint, design-lint, names, bom-lint green.
+
+## 26. Wave 20 (2026-12-04 23:00, from findings-pass-17.md)
+
+Lead decisions: every test reads the hook and the lock from the live repo root (one Get-LiveRoot in guard.ps1: the main checkout when run from a worktree) and a test that would call /api/do on the live irdash from a worktree stops with "NOT RUN: worktree" instead; dash\deploy.lock and dash\test-hook.on are ignored by git. ARCHITECTURE.md gains the day's parts; OPERATIONS.md documents perf_cost; USER-GUIDE.md:143 says CLEAN n/m. The quiet measurement and the post-deploy pictures are the lead's.
+
+### W20-A (Sonnet, S): tests find the live root
+Files: tests/guard.ps1 (Get-LiveRoot; a Worktree flag; Assert-RigFree refuses live /api/do calls from a worktree with the words NOT RUN: worktree), the tests the finder lists (phone, perf, replay, vault, corners, cars, gallery and the rest of the about 25: grep test-hook.on and deploy.lock under tests\ and route each through the guard's root), .gitignore (/dash/deploy.lock, /dash/test-hook.on). Test: a pretend worktree run of gallery-test's static part (an env seam that says "worktree") sends no /api/do and prints NOT RUN: worktree; names and bom-lint; the touched suites' own fast parts still pass where offline.
+Done: the guard's own checks, names, bom-lint, ignore green; the lead runs the changed suites with run-all -Changed.
+
+### W20-B (Sonnet, S): docs catch-up
+Files: docs/ARCHITECTURE.md (one row or paragraph each: voice.cs and the TALK flow, voicekey.cs, SimWatch in proc.cs, CostLedger and perf_cost, the live TALK key in the add-on, the recorder's duplicate-cut and nameless-session rules, kept and keptBy), docs/OPERATIONS.md (perf_cost=1 and the skip rule; the add-on install; what a wave's tests are), docs/USER-GUIDE.md (line 143 CLEAN n/m; a read-through for any sentence a screen no longer shows). Test: guide-lint; a new check in names-test or guide-lint that every .cs file under dash\src is named once in ARCHITECTURE.md (list the missing ones; fail only on voice.cs, voicekey.cs, proc.cs).
+Done: guide-lint, names, bom-lint green.
