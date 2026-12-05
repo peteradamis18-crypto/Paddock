@@ -192,7 +192,7 @@ namespace IRDash
                     string nm; q.TryGetValue("name", out nm); nm = (nm ?? "").Trim();
                     if (Busy()) { code = 409; return ImportAnswer(NotNow, nm); }
                     string file = nm, why = nm.Length > 0 ? ImportFile(nm) : ImportNewest(out file);
-                    code = why == null ? 200 : why == NoPdf ? 404 : why == BadName ? 400 : 422;
+                    code = why == null ? 200 : why == NoPdf ? 404 : why == BadName ? 400 : why == PdfInUse ? 423 : 422;
                     return ImportAnswer(why, file);
                 }
             }
@@ -347,7 +347,7 @@ namespace IRDash
 
         // ---- W49: the import of a season PDF that is already on this PC (Peter downloads it; Paddock never does without his yes) ----
         // The answers are labels for HOME, RIG and the route: null = loaded.
-        public const string NoPdf = "NO PDF", NotSeasonPdf = "NOT A SEASON PDF", BadName = "BAD NAME", NotNow = "NOT WHILE DRIVING";
+        public const string NoPdf = "NO PDF", NotSeasonPdf = "NOT A SEASON PDF", BadName = "BAD NAME", PdfInUse = "PDF IN USE", NotNow = "NOT WHILE DRIVING";
         public static string DownloadsOverride;          // tests: a folder of their own instead of the user's Downloads
         static string DownloadsDir() { return DownloadsOverride ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads"); }
         static bool PdfNameOk(string name) { return Regex.IsMatch(name ?? "", @"^[A-Za-z0-9._ ()+-]{1,120}\.pdf$", RegexOptions.IgnoreCase); }
@@ -403,7 +403,9 @@ namespace IRDash
         static string ImportAt(string f, string name)
         {
             byte[] b;
-            try { b = File.ReadAllBytes(f); } catch (Exception ex) { Log.W("official: import " + name + ": " + ex.Message); return NoPdf; }
+            try { b = File.ReadAllBytes(f); }
+            catch (IOException ex) { Log.W("official: import " + name + " - the PDF is in use (" + ex.Message + ")"); return PdfInUse; }   // W53: locked by the browser or antivirus
+            catch (Exception ex) { Log.W("official: import " + name + ": " + ex.Message); return NoPdf; }
             string why = ImportBytes(b, "file " + name);
             if (why == null) return null;
             lock (gate) refusedPdfs.Add(PdfSig(f));
@@ -430,9 +432,16 @@ namespace IRDash
                 string old = m.Success ? m.Groups[1].Value : "", slug = OfficialCore.SeasonSlug(old);
                 if (old.Length > 0 && old == newName) return;
                 if (slug.Length == 0) slug = "old";
-                File.Copy(f, P("season-" + slug + ".json"), true);
+                // W53: a kept season is never overwritten: the same text again is skipped, a different one gets -2, -3, ...
+                string keep = "season-" + slug + ".json";
+                for (int n = 2; File.Exists(P(keep)); n++)
+                {
+                    if (File.ReadAllText(P(keep), Encoding.UTF8) == text) { Log.W("official: the old schedule is already kept as " + keep); return; }
+                    keep = "season-" + slug + "-" + n + ".json";
+                }
+                File.Copy(f, P(keep), false);
                 keptListed = DateTime.MinValue;
-                Log.W("official: kept the old schedule as season-" + slug + ".json");
+                Log.W("official: kept the old schedule as " + keep);
             }
             catch (Exception ex) { Log.W("official: keeping the old schedule: " + ex.Message); }
         }
@@ -535,6 +544,12 @@ namespace IRDash
             {
                 string want = sname.Length > 0 ? OfficialCore.SeasonPage(sname, over ? 1 : 0) : over ? OfficialCore.NextSeasonPage(url) : "";
                 if (want.Length > 0 && string.CompareOrdinal(OfficialCore.SeasonSlug(want), OfficialCore.SeasonSlug(url)) > 0) url = want;     // a later page Peter pinned himself stays
+            }
+            else if (over && sname.Length > 0)
+            {
+                // W53: a PDF link pinned in profile.ini is last season's file; once the season is over look at the next season's page
+                string next = OfficialCore.SeasonPage(sname, 1);
+                if (next.Length > 0) url = next;
             }
             string stampFile = P("fetch.txt");
             try { if (File.Exists(stampFile) && (DateTime.UtcNow - File.GetLastWriteTimeUtc(stampFile)).TotalHours < 24) return "fresh"; } catch { }

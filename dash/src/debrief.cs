@@ -207,7 +207,9 @@ namespace IRDash
             bool mixed = false; foreach (RfCar c in d.Cars) if (c.Cls != me.Cls) { mixed = true; break; }
             // W50: only when there is no qualifying row for him (GridRow, set at the green); the grid is his start otherwise
             int parade = d.GridRow ? 0 : mixed && d.ParadeCPos > 0 ? d.ParadeCPos : d.ParadePos;
-            int startPos = d.IsRace && parade > 0 ? parade : first != null ? first.Pos : 0;
+            // W53: a mixed field counts class places on both sides (his lap-1 class place, not the overall one)
+            int firstPos = first != null ? (mixed && first.CPos > 0 ? first.CPos : first.Pos) : 0;
+            int startPos = d.IsRace && parade > 0 ? parade : firstPos;
             if (startPos <= 0)
             {
                 foreach (object o in A(G(sm, "trace")))
