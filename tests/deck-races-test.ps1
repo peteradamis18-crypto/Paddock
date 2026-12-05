@@ -3,7 +3,7 @@
 # irdash answer is a pretend one (the library list, the pictures, the command answers). Nothing reaches the real irdash (port 8199) or Stream Deck.
 #   1. pages: 1, 6, 13 and 40 races fill and shrink (D4: one key per race, twelve a page), newest first, RACES ONLY hides practice
 #   2. pictures: a real JPEG on the picture key, a dark key with the gold word without one, each picture fetched once
-#   3. D4: a race key opens the race; SELECT turns the keys into ticks: SHARE SELECTED, DELETE SELECTED (cards leave at once), UNDO for 8 s, CANCEL, SELECT ALL SHARED
+#   3. D4: a race key opens the race; SELECT turns the keys into ticks: SHARE n, DELETE n (cards leave at once), UNDO for 8 s, CANCEL, ALL SHARED
 #   4. open view: the 4 x 2 picture, the facts, the state line per kind, SHARE grey when shared, SIGN IN, BACK, EXIT at 7,3 on every view
 #   5. request rate while open and idle (ceiling 0.3 / s over 20 s)
 #   6. D4: right after a race the first key is SHARE LAST RACE (gold, raceshare a=<id> as the page's SHARE); not in select mode, not once shared, not after 3 h
@@ -208,25 +208,25 @@ try {
   Press 0 3 300
   Check 'BACK returns to the list' ((Reg 0 0).a -eq 'pick' -and (Reg 0 0).w -eq 1)
   Press 0 3 400
-  Check 'SELECT: select mode; row 2 counts 0 TICKED; SHARE / DELETE SELECTED dead (no action, dim); SELECT ALL SHARED; CANCEL at (5,3)' ((Invoke-DeckJs $page 'Races.selecting') -eq $true -and (Reg 0 2).t -eq '0 TICKED' -and (Reg 0 3).t -eq 'SHARE SELECTED' -and $null -eq (Reg 0 3).a -and (Reg 0 3).st -eq 'dim' -and (Reg 2 3).st -eq 'dim' -and (Reg 4 3).a -eq 'selshared' -and (Reg 5 3).t -eq 'CANCEL' -and (Reg 7 3).a -eq 'exit')
+  Check 'SELECT: select mode; row 2 counts 0 PICKED; SHARE / DELETE dead (no action, dim); ALL SHARED; CANCEL at (5,3)' ((Invoke-DeckJs $page 'Races.selecting') -eq $true -and (Reg 0 2).t -eq '0 PICKED' -and (Reg 0 3).t -eq 'SHARE' -and $null -eq (Reg 0 3).a -and (Reg 0 3).st -eq 'dim' -and (Reg 2 3).st -eq 'dim' -and (Reg 4 3).a -eq 'selshared' -and (Reg 5 3).t -eq 'CANCEL' -and (Reg 7 3).a -eq 'exit')
   Check 'in select mode every race key shows the mode (the S mark in its look)' ((Invoke-DeckJs $page "Races.regions.filter(x => x.act === 'pick').every(x => /S/.test(x.extra.replace(/^picr\d+/, '')))") -eq $true)
   Press 0 0
-  Check 'now a press on a race key ticks it: 1 TICKED, SHARE SELECTED gold (primary), DELETE SELECTED amber (D5)' ((Ticks) -contains 'r00' -and (Reg 0 2).t -eq '1 TICKED' -and (Reg 0 3).a -eq 'sharesel' -and (Reg 0 3).st -eq 'primary' -and (Reg 0 3).w -eq 2 -and (Reg 2 3).a -eq 'trashsel' -and (Reg 2 3).st -eq 'amber' -and (Invoke-DeckJs $page 'Races.sel') -eq $null)
+  Check 'now a press on a race key ticks it: 1 PICKED, SHARE 1 gold (primary), DELETE 1 amber (D5)' ((Ticks) -contains 'r00' -and (Reg 0 2).t -eq '1 PICKED' -and (Reg 0 3).a -eq 'sharesel' -and (Reg 0 3).st -eq 'primary' -and (Reg 0 3).w -eq 2 -and (Reg 2 3).a -eq 'trashsel' -and (Reg 2 3).st -eq 'amber' -and (Invoke-DeckJs $page 'Races.sel') -eq $null)
   Check 'the ticked key has the gold frame and tick (T in its look)' ((Reg 0 0).x -match '^picr00IT')
   Press 0 0
-  Check 'a second press unticks it (still in select mode)' ((@(Ticks)).Count -eq 0 -and (Reg 0 2).t -eq '0 TICKED')
+  Check 'a second press unticks it (still in select mode)' ((@(Ticks)).Count -eq 0 -and (Reg 0 2).t -eq '0 PICKED')
   Press 0 0; Press 1 0
-  Check 'two ticked: 2 TICKED' ((Reg 0 2).t -eq '2 TICKED')
+  Check 'two ticked: 2 PICKED' ((Reg 0 2).t -eq '2 PICKED')
   $null = Sheet 'ticked-2'
   ClearApis; Press 0 3 600
   $a = @(Apis) | Where-Object { $_ -match 'c=raceshare' }
-  Check 'SHARE SELECTED sends raceshare with both ids, in tick order' (@($a).Count -eq 1 -and ($a -join '') -match 'a=r00\|r01$') ($a -join ' ')
+  Check 'SHARE n sends raceshare with both ids, in tick order' (@($a).Count -eq 1 -and ($a -join '') -match 'a=r00\|r01$') ($a -join ' ')
   Check 'the answer''s words are shown (Sharing 2 races), the ticks are cleared and select mode ends' ((Reg 0 2).t -eq 'Sharing 2 races' -and (@(Ticks)).Count -eq 0 -and (Invoke-DeckJs $page 'Races.selecting') -eq $false -and (Reg 0 3).a -eq 'select')
   Js 'Races.msg = null' 100
   Press 0 3 400; Press 0 0; Press 1 0
   ClearApis; Press 2 3 100
   $a = @(Apis) | Where-Object { $_ -match 'c=racetrash' }
-  Check 'DELETE SELECTED sends racetrash a=r00|r01' (@($a).Count -eq 1 -and ($a -join '') -match 'a=r00\|r01$') ($a -join ' ')
+  Check 'DELETE n sends racetrash a=r00|r01' (@($a).Count -eq 1 -and ($a -join '') -match 'a=r00\|r01$') ($a -join ' ')
   $c = @(Cards)
   Check 'the two races left at once: r02 is the first key now, 5 races; select mode ended' ($c[0].id -eq 'r02' -and $c.Count -eq 5 -and (Invoke-DeckJs $page 'Races.selecting') -eq $false)
   Start-Sleep -Milliseconds 400
@@ -245,7 +245,7 @@ try {
   Check 'CANCEL clears the ticks, ends select mode and sends nothing (SELECT is back)' ((@(Ticks)).Count -eq 0 -and (Invoke-DeckJs $page 'Races.selecting') -eq $false -and (Reg 0 3).a -eq 'select' -and @(Apis).Count -eq 0)
   Press 0 3 400; Press 0 0
   ClearApis; Press 4 3 300
-  Check 'SELECT ALL SHARED ticks the shared ones only (r01 r03), not the one that was ticked, and sends nothing' ((@(Ticks) | Sort-Object) -join ',' -eq 'r01,r03' -and @(Apis).Count -eq 0) ((Ticks) -join ',')
+  Check 'ALL SHARED ticks the shared ones only (r01 r03), not the one that was ticked, and sends nothing' ((@(Ticks) | Sort-Object) -join ',' -eq 'r01,r03' -and @(Apis).Count -eq 0) ((Ticks) -join ',')
   $null = Sheet 'select-shared'
   Press 5 3 300
   # the delete answer is "refused" (a race that is still being recorded): the race comes back and the words say why

@@ -170,7 +170,7 @@ try {
   Check 'AI RACE after a start that backed out: START reads FAILED in amber, no gold and no green' (@($fc.aifailed.gold).Count -eq 0 -and @($fc.aifailed.green).Count -eq 0 -and (Invoke-DeckJs $page "MyDrive.regions.find(r => r.c === 4 && r.r === 1).text") -eq 'FAILED')
   Check 'REVIEW (practice and race): one gold fill, SHOW; WATCH is there and grey, no green' (@($fc.review.gold).Count -eq 1 -and @($fc.review.gold)[0] -match '^SHOW ' -and @($fc.reviewRace.gold).Count -eq 1 -and @($fc.review.green).Count -eq 0 -and @($fc.reviewRace.green).Count -eq 0 -and (Invoke-DeckJs $page "Review.regions.some(r => r.act === 'watch' && r.style === 'grey')") -eq $true)
   Check 'SOUND: no gold and no green fill' (@($fc.sound.gold).Count -eq 0 -and @($fc.sound.green).Count -eq 0)
-  Check 'RACES: a race''s WATCH is grey (SHARE is its gold); no add-on WATCH key is green' ($plS -match "'WATCH', 'ON MIDDLE SCREEN', 'racewatch', race\.id, 'grey'" -and $plS -notmatch "'watch', cur\.n, 'go'")
+  Check 'RACES: a race''s WATCH is grey (SHARE is its gold); no add-on WATCH key is green' ($plS -match "'WATCH', 'MIDDLE SCREEN', 'racewatch', race\.id, 'grey'" -and $plS -notmatch "'watch', cur\.n, 'go'")
 
   Section '6. D7: the colour rules on FRIENDS, MY DRIVE, OVERLAYS and REPLAY (drawn, then counted from the pixels)'
   # each state drawn with the add-on's own drawing; a key counts by its bottom-right pixel: gold = the one primary, red = GET OUT only,

@@ -334,7 +334,7 @@ try {
   $r = Reg 3 3; Check 'COCKPIT exists and is not chosen; TV is gold (the camera is TV1)' ($r.st -eq '' -and (Reg 2 3).st -eq 'sel')
   $r = Reg 0 3; Check 'the camera keys show the camera name TV1 and "VIEW 3/11" (D3)' ($r.t -eq 'TV1' -and $r.s -eq 'VIEW 3/11' -and $r.a -eq 'cam')
   $r = Reg 6 0; Check 'SESSION says what a tap does (PRACTICE next)' ($r.t -eq 'SESSION' -and $r.s -eq 'TO PRACTICE')
-  $r = Reg 7 2; Check 'MY LAST INCIDENT is there' ($r.t -eq 'MY LAST INCIDENT' -and $r.a -eq 'rpmyinc')
+  $r = Reg 7 2; Check 'MY LAST INCIDENT is there' ($r.t -eq 'LAST INCIDENT' -and $r.a -eq 'rpmyinc')
   Check 'the strip (timeline) is five keys wide and pressable' ((Invoke-DeckJs $page "Replay.regions.some(r => r.c === 1 && r.r === 0 && r.w === 5 && r.act === 'rpjump')") -eq $true)
   Check 'opening REPLAY wrote a timing line' (@((Invoke-DeckJs $page '__sd.perfLines()') | Where-Object { $_ -match 'perf replay open' }).Count -ge 1)
 

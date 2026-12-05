@@ -116,7 +116,9 @@ try {
   Fx '/sound' "m.default = m.using"
   Check 'when the Windows default is the same device, the line is not shown' ($null -eq (Reg 'Sound' 5 2))
   Fx '/sound' "m.ready = false; m.off = true"
-  $r = Reg 'Sound' 0 0; Check 'irdash not updated (no /sound): SOUND NOT READY, with EXIT' ($r.t -eq 'SOUND NOT READY' -and (Reg 'Sound' 7 3).a -eq 'exit')
+  $r = Reg 'Sound' 0 0; Check 'irdash not answering /sound (W17-A): PADDOCK RESTARTING or OFFLINE like RACES and AC, with EXIT' ($r.t -match '^PADDOCK (RESTARTING|OFFLINE)$' -and (Reg 'Sound' 7 3).a -eq 'exit')
+  Fx '/sound' 'm.ready = false; m.off = false'
+  $r = Reg 'Sound' 0 0; Check 'irdash answers but the sound is not read yet: SOUND NOT READY, with EXIT' ($r.t -eq 'SOUND NOT READY' -and (Reg 'Sound' 7 3).a -eq 'exit')
   $null = Sheet 'deck-sound-notready'
   Fx '/sound' "m.ready = true; delete m.off" 100
   Press 7 3 700
@@ -306,7 +308,7 @@ if (Test-Path "$tdir\t.exe") {
 ''; '6. the two keys-test warnings are gone'
 $plug = [IO.File]::ReadAllText((Join-Path $root 'deck-intro\plugin.html'))
 Check 'MY DRIVE no longer has the dim AI RACE / coming later tile (W3-4: AI RACE is the folded screen itself now; its START key says AI RACE)' (-not ($plug -match "add\(\d+, \d+, \d+, \d+, 'AI RACE'") -and -not ($plug -match 'coming later'))
-Check 'the PHOTO key''s long line is short now' (-not $plug.Contains('SWITCH ON IN IRACING SETTINGS') -and $plug.Contains("'PHOTO', 'OFF IN IRACING'"))
+Check 'the PHOTO key''s long line is short now' (-not $plug.Contains('SWITCH ON IN IRACING SETTINGS') -and $plug.Contains("'PHOTO', 'OFF'"))
 $inst = [IO.File]::ReadAllText((Join-Path $root 'deck-intro\install.ps1'))
 Check 'install.ps1 has a higher version than 1.6.1.0 (three parts like 1.10.0 or four like 1.9.5.1) and bundles the RigSound profile with its action; the ANALYSIS screen is gone (W3-4 review)' ($inst -match "\`$ver = '1\.([7-9]|\d\d)\.\d+(\.\d+)?'" -and -not $inst.Contains("Build-Profile 'RigAnalysis'") -and -not $inst.Contains('$uuid.analysis') -and $inst.Contains("Build-Profile 'RigSound' 'sound'") -and $inst.Contains('$uuid.sound'))
 

@@ -47,7 +47,7 @@ try {
   $m = Invoke-DeckJs $page "__sd.measureOpen('ac')"
   Start-Sleep -Milliseconds 1200
   Check 'AC opens: it asked for the RigAC profile and all 32 keys have a picture' ((Cur) -eq 'RigAC' -and (Sheet 'deck-ac') -eq 32)
-  $r = Reg 0 0; Check 'POWER: AC ON, green, toggles power' ($r.t -eq 'AC ON' -and $r.st -eq 'go' -and $r.a -eq 'acpower' -and $r.w -eq 1)
+  $r = Reg 0 0; Check 'POWER: AC ON, the toggle look (never green), toggles power' ($r.t -eq 'AC ON' -and $r.st -eq 'on' -and $r.a -eq 'acpower' -and $r.w -eq 1)
   $r = Reg 1 0; Check 'the ROOM key shows nothing to press' (-not $r.a)
   Check 'every region is ONE key (text across two keys is cut by the bezels)' ((Invoke-DeckJs $page "Ac.regions.every(x => x.w === 1 && x.h === 1)") -eq $true)
   $r = Reg 3 0; Check 'COOLER - / 73 F TARGET / + WARMER on the top row' ((Reg 2 0).a -eq 'actemp' -and $r.t -match '^73.F$' -and $r.s -eq 'TARGET' -and (Reg 4 0).a -eq 'actemp')
@@ -96,7 +96,7 @@ try {
   Check 'heating: HEAT is lit amber' ((Reg 4 1).st -eq 'amber' -and (Reg 0 1).st -eq '')
   $null = Sheet 'deck-ac-heat'
   Fx 'm.mode = 2; m.connected = false'
-  Check 'not connected: one message and EXIT' ((Reg 0 0).t -eq 'AC NOT CONNECTED' -and (Reg 7 3).a -eq 'exit')
+  Check 'not connected: one message and EXIT' ((Reg 0 0).t -eq 'AC OFFLINE' -and (Reg 7 3).a -eq 'exit')
   $null = Sheet 'deck-ac-notconnected'
   Fx 'm.connected = true'
   Press 7 3 700

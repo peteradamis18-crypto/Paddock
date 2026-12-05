@@ -648,7 +648,7 @@ const Live = {
       const h = { until: Date.now() + 4000 };
       if (w.toggle) h.mute = !st.mute; else { h.vol = Math.max(0, Math.min(100, st.vol + w.step)); h.mute = false; }
       this.held[w.item] = h; this.paint(false);                                // rule 9: the press shows at once
-      if (w.toggle) sendCmd('/api/keymsg?key=' + encodeURIComponent(w.key) + '&text=' + encodeURIComponent(h.mute ? 'Spotter off' : 'Spotter on') + '&kind=ok').catch(() => { });
+      if (w.toggle) sendCmd('/api/keymsg?key=' + encodeURIComponent(w.key) + '&text=' + encodeURIComponent(h.mute ? 'SPOTTER OFF' : 'SPOTTER ON') + '&kind=ok').catch(() => { });
     }
     try { await sendCmd('/api/do?c=' + w.cmd + '&a=' + encodeURIComponent(w.arg)); } catch (e) { log('live ' + what + ': irdash not reachable'); }
     later(1200, () => this.fetch(true)); later(3000, () => this.fetch(true));   // then the real level (irdeck wrote it)
@@ -739,8 +739,8 @@ const Overlays = new class extends Screen {
     add(1, 3, 1, 1, 'ALL OFF', '', 'ovalloff', null, 'grey');
     add(2, 3, 1, 1, 'DELTA BAR', o.delta.on ? 'ON' : 'OFF', 'deltaon', null, o.delta.on ? 'on' : 'off');   // D3: a toggle has the toggle look (gold fill + lit mark when ON)
     add(3, 3, 1, 1, 'VS ' + o.delta.ref.toUpperCase(), '', 'deltaref', null, '');
-    add(4, 3, 1, 1, 'MOVE ↑', 'DELTA BAR', 'deltaup', null, '');
-    add(5, 3, 1, 1, 'MOVE ↓', 'DELTA BAR', 'deltadown', null, '');
+    add(4, 3, 1, 1, 'MOVE UP', 'DELTA BAR', 'deltaup', null, '');
+    add(5, 3, 1, 1, 'MOVE DOWN', 'DELTA BAR', 'deltadown', null, '');
     add(6, 3, 1, 1, 'RIG', 'DOCTOR', 'doctor', null, 'grey');
     R.push(exitRegion());
     return R;
@@ -994,7 +994,7 @@ const MyDrive = new class extends Screen {
     const lv = this.lvl && this.lvl.ready ? this.lvl : null;
     if (lv && lv.kids) {
       // kids mode: nothing on this screen may start a drive (irdash refuses it as well); one plain message and EXIT
-      add(0, 0, 8, 3, 'KIDS MODE ON', 'UNLOCK: KIDS THEN HOME', null, null, 'amber', 2, false, { size: 38 });
+      add(0, 0, 8, 3, 'KIDS MODE ON', 'KIDS · THEN HOME', null, null, 'amber', 2, false, { size: 38 });
       R.push(exitRegion());
       return R;
     }
@@ -1005,9 +1005,9 @@ const MyDrive = new class extends Screen {
     add(0, 1, 1, 1, has ? this.shortLine(car, 12) : 'CAR', has ? '' : 'CHOOSE ONE', null, null, has ? 'banner' : 'dim', 2, true);
     add(1, 1, 1, 1, has ? this.shortLine(track, 12) : 'TRACK', '', null, null, has ? 'banner' : 'dim', 2, true);
     add(2, 1, 1, 1, 'LAYOUT', has && layout ? this.shortLine(this.shortLayout(layout), 14) : '—', null, null, has ? 'banner' : 'dim', 2, true);
-    // W8-D item 3: iRacing's switch could not be set to it at the last start (damageSeen ?): the key says so (OFF ?), never a state not set
+    // W8-D item 3: iRacing's switch could not be set to it at the last start (damageSeen ?): the key says so (OFF · NOT SET), never a guess
     const unsure = ch.damageSeen === '?' && damage === ch.damage;
-    add(3, 1, 1, 1, 'DAMAGE', (damage === 'off' ? 'OFF' : 'ON') + (unsure ? ' ?' : ''), 'mddamage', null, damage === 'off' ? 'off' : 'on');
+    add(3, 1, 1, 1, 'DAMAGE', (damage === 'off' ? 'OFF' : 'ON') + (unsure ? ' · NOT SET' : ''), 'mddamage', null, damage === 'off' ? 'off' : 'on');
     // W8-D: PRACTICE FIRST, the one switch (off by default): on = START stops in the practice car; off = START goes on to the race car
     const practice = this.cur('practice', !!m.practice);
     add(4, 3, 1, 1, 'PRACTICE', practice ? 'FIRST' : 'OFF', 'mdpractice', null, practice ? 'on' : 'off');
@@ -1042,7 +1042,7 @@ const MyDrive = new class extends Screen {
     add(0, 1, 2, 2, fav ? '★ SAVED' : '★ SAVE', '', c.carShort ? 'mdstar' : null, null, fav ? 'sel' : 'grey', 2);   // D7: SAVE is grey (amber is a warning), saved = ink
     add(2, 1, 2, 2, 'DRIVE', m.driving ? 'IN CAR' : (joining ? 'GETTING IN' : ''), m.driving || joining ? null : 'mdstart', null, m.driving || joining ? 'grey' : 'primary');   // D7: DRIVE is the screen's one gold key
     add(4, 1, 2, 2, 'GET OUT', '', 'mdgetout', null, 'stop');   // D7: red like MAIN's GET OUT
-    add(6, 1, 2, 2, m.last ? m.last.secs + ' s' : '–', 'START → IN THE CAR', null, null, 'banner', 1);
+    add(6, 1, 2, 2, m.last ? m.last.secs + ' s' : '–', 'START TO CAR', null, null, 'banner', 1);
     add(0, 3, 2, 1, 'RESET CAR', '', 'mdtow', null, 'grey');
     add(2, 3, 1, 1, 'VOL', '−', 'voldown');
     add(3, 3, 1, 1, 'VOL', '+', 'volup');
@@ -1243,7 +1243,7 @@ const Replay = new class extends Screen {
     add(4, 2, 1, 1, 'CAR BEHIND', st.behind ? 'P' + st.behind.pos + ' ' + RP.dot + ' #' + st.behind.num : 'NONE', st.behind ? 'rpbehind' : null, null, st.behind ? '' : 'dim', 2);
     add(5, 2, 1, 1, 'LEADER', ld ? '#' + ld.num + ' ' + ld.name : '', ld ? 'rpleader' : null, null, ld && w && ld.idx === w.idx ? 'sel' : (ld ? '' : 'dim'), 2);
     add(6, 2, 1, 1, 'PICK CAR', '', (st.cars || []).length ? 'pick' : null, null, (st.cars || []).length ? '' : 'dim', 2);
-    add(7, 2, 1, 1, 'MY LAST INCIDENT', '', 'rpmyinc', null, '', 2);
+    add(7, 2, 1, 1, 'LAST INCIDENT', '', 'rpmyinc', null, '', 2);
     // row 4: how it looks
     const cname = cam.group > 0 && cam.name ? cam.name : 'NO CAMERA', csub = cam.count > 1 ? 'VIEW ' + cam.camera + '/' + cam.count : '';
     add(0, 3, 2, 1, cname, csub, 'cam', null, '', 0, { extra: 'cam' + (dr ? 'D' : ''), paint: (x, px, py, pw, ph) => this.paintCamera(x, px, py, pw, ph, cname.toUpperCase(), csub, dr) });
@@ -1254,7 +1254,7 @@ const Replay = new class extends Screen {
     add(6, 3, 1, 1, 'HIDE UI', cam.uiHidden ? 'HIDDEN' : '', 'rphideui', null, cam.uiHidden ? 'on' : 'off', 2);
     // PHOTO sits top-left (W3-4: EXIT took 7,3, the same place on every screen)
     const ph = st.photo || { state: 'idle' };
-    if (ph.capture === 0) add(0, 0, 1, 1, 'PHOTO', 'OFF IN IRACING', null, null, 'dim', 2);   // iRacing: Settings, Interface, Camera & Screen Capture (docs\replay.md)
+    if (ph.capture === 0) add(0, 0, 1, 1, 'PHOTO', 'OFF', null, null, 'dim', 2);   // iRacing: Settings, Interface, Camera & Screen Capture (docs\replay.md)
     else if (ph.state === 'working') add(0, 0, 1, 1, 'SNAP', 'TAKING IT', null, null, 'amber', 2);
     else if (ph.state === 'saved') add(0, 0, 1, 1, 'SAVED', 'GALLERY', null, null, 'sel', 2);
     else if (ph.state === 'small') add(0, 0, 1, 1, 'TAKEN', 'TOO SMALL', 'rpphoto', null, 'amber', 2);
@@ -1286,7 +1286,7 @@ const Replay = new class extends Screen {
     add(0, 0, 8, 1, 'MY REPLAYS', rp.count ? rp.count + ' SAVED' : 'NONE', null, null, 'banner');
     if (!rp.count) add(0, 1, 8, 2, 'NO REPLAYS', '', null, null, 'dim', 2);
     else rp.items.slice(0, 8).forEach((it, i) => add((i % 4) * 2, 1 + Math.floor(i / 4), 2, 1, it.name, it.when + (it.where ? ' ' + RP.dot + ' ' + it.where : ''), null, null, '', 2));
-    add(0, 3, 7, 1, 'WATCH IN IRACING', 'REPLAY TAB', null, null, 'banner', 2);   // D3: two labels, not a sentence
+    add(0, 3, 7, 1, 'WATCH · IRACING', '', null, null, 'banner', 2);   // D3: two labels, not a sentence
     R.push(exitRegion());
     return R;
   }
@@ -1377,7 +1377,8 @@ const Sound = new class extends Screen {
     const s = this.s, R = [];
     const add = (c, r, w, h, text, sub, act, arg, style, wrap, more) => { const o = { c, r, w, h, text, sub, act, arg, style: style || '', wrap: wrap || 0 }; if (more) Object.assign(o, more); R.push(o); };
     if (!s.ready) {
-      add(0, 0, 8, 3, 'SOUND NOT READY', s.off ? 'OFFLINE' : 'READING', null, null, 'amber', 2, { size: 38 });
+      if (s.off) add(0, 0, 8, 3, offWords().text, offWords().sub, null, null, 'amber', 2, { size: 38 });   // W17-A: a dead irdash says what RACES and AC say
+      else add(0, 0, 8, 3, 'SOUND NOT READY', 'READING', null, null, 'amber', 2, { size: 38 });
       R.push(exitRegion());
       return R;
     }
@@ -1464,12 +1465,12 @@ const Ac = new class extends Screen {
     const s = this.s, R = [];
     const add = (c, r, w, h, text, sub, act, arg, style, wrap, more) => { const o = { c, r, w, h, text, sub, act, arg, style: style || '', wrap: wrap || 0, once: true }; if (more) Object.assign(o, more); R.push(o); };
     if (!s.connected || !s.read) {
-      add(0, 0, 8, 3, s.offline ? offWords().text : !s.connected ? 'AC NOT CONNECTED' : 'READING THE AC', s.offline ? offWords().sub : s.connected ? '' : 'CONNECT AC ONCE', null, null, 'amber', 2, { size: 38 });   // D3: words, not sentences
+      add(0, 0, 8, 3, s.offline ? offWords().text : !s.connected ? 'AC OFFLINE' : 'AC READING', s.offline ? offWords().sub : s.connected ? '' : 'PAIR AC', null, null, 'amber', 2, { size: 38 });   // D3: words, not sentences
       R.push(exitRegion());
       return R;
     }
     // row 1, what is used most: power, the room, the target, the one-press presets
-    add(0, 0, 1, 1, s.on ? 'AC ON' : 'AC OFF', '', 'acpower', null, s.on ? 'go' : 'grey', 0, { size: 26 });
+    add(0, 0, 1, 1, s.on ? 'AC ON' : 'AC OFF', '', 'acpower', null, s.on ? 'on' : 'grey', 0, { size: 26 });
     add(1, 0, 1, 1, '', '', null, null, 'banner', 0, { extra: JSON.stringify([s.room_f, s.on, s.mode, s.busy]), noflash: true, paint: (x, px, py, pw, ph) => this.paintRoom(x, px, py, pw, ph, s) });
     add(2, 0, 1, 1, '−', 'COOLER', 'actemp', '-1', '', 0, { size: 50 });
     add(3, 0, 1, 1, s.target_f + '°F', 'TARGET', null, null, 'banner', 0, { size: 36 });
@@ -1482,7 +1483,7 @@ const Ac = new class extends Screen {
     // row 3: fan
     ACFANS.forEach(([f, arg, label], i) => add(i, 2, 1, 1, label, 'FAN', 'acfan', arg, s.on && s.fan === f ? 'sel' : '', 2));
     // row 4: auto-cool and when it starts, EXIT
-    add(0, 3, 1, 1, s.auto ? 'AUTO-COOL ON' : 'AUTO-COOL OFF', s.auto ? (s.paused ? 'PAUSED 1 HOUR' : 'STOPS ' + s.off_below_f + '°F') : '', 'acauto', null, s.auto ? (s.paused ? 'amber' : 'sel') : 'grey', 2);
+    add(0, 3, 1, 1, s.auto ? 'AUTO-COOL ON' : 'AUTO-COOL OFF', s.auto ? (s.paused ? 'PAUSED · 1 H' : 'STOPS ' + s.off_below_f + '°F') : '', 'acauto', null, s.auto ? (s.paused ? 'amber' : 'sel') : 'grey', 2);
     add(1, 3, 1, 1, '−', 'START', 'acstart', '-1', s.auto ? '' : 'dim', 0, { size: 50 });
     add(2, 3, 1, 1, s.on_above_f + '°F', 'STARTS AT', null, null, 'banner', 0, { size: 36 });
     add(3, 3, 1, 1, '+', 'START', 'acstart', '+1', s.auto ? '' : 'dim', 0, { size: 50 });
@@ -1526,7 +1527,7 @@ const Rig = new class extends Screen {
     const now = performance.now(); if (now - this.openedAt < 700) return; this.openedAt = now;
     const st = this.state();
     if ((st === 'warn' || st === 'bad') && !this.fixing()) {
-      if (this.driving) sendCmd('/api/keymsg?key=rig&text=' + encodeURIComponent('Fix: not while driving') + '&kind=no').catch(() => { });
+      if (this.driving) sendCmd('/api/keymsg?key=rig&text=' + encodeURIComponent('NOT WHILE DRIVING') + '&kind=no').catch(() => { });
       else {
         this.fixAt = now; this.fixFrom = (this.d && this.d.ranAt) || null; this.keyIcon(true);      // FIXING... at once (rule 10)
         log('rig: the dot is ' + st + ': running the fix');
@@ -1934,7 +1935,7 @@ const Races = new class extends Screen {
       // the second row: hand-written runs per key where the words are known (no word shrunk to fit, none split oddly)
       const row2 = k === 'mixing' ? (t.note ? ['AFTER', 'THE', 'SESSION'] : ['A FEW', 'SECONDS']) : k === 'preparing' ? ['ON THE', 'MIDDLE', 'SCREEN'] : raceSplit(raceMic(t.mic).toUpperCase(), 4, 7);
       add(2, 1, 4, 1, k === 'talking' ? raceMic(t.mic) : row2.join(' '), '', null, null, 'hint', 0, { noflash: true, parts: { main: row2, sub: [] }, size: 18 });
-      if (k !== 'mixing') add(2, 2, 3, 2, 'STOP', 'ENDS AND MIXES', 'talkstop', talking.id, 'primary', 0, { size: 28, parts: { main: ['STOP'], sub: [] } });
+      if (k !== 'mixing') add(2, 2, 3, 2, 'STOP', 'ENDS TALK', 'talkstop', talking.id, 'primary', 0, { size: 28, parts: { main: ['STOP'], sub: [] } });
       if (t.silent && k === 'talking') add(5, 2, 2, 1, 'MIC MUTED', '', null, null, 'amber', 0, { noflash: true, parts: { main: ['MIC', 'MUTED'], sub: [] } });   // W15-B: a label, not a question (was MIC SILENT over MUTED with a question mark)
       R.push(exitRegion());
       return R;
@@ -1945,25 +1946,25 @@ const Races = new class extends Screen {
       // SHARE LAST RACE (gold: the screen's one primary key, D5); in select mode that key stays empty, so no race key moves under his finger.
       const last = this.lastRace(), slot0 = last ? 1 : 0;
       const per = 12, pages = Math.max(1, Math.ceil((races.length + slot0) / per)), pg = Math.min(this.page, pages - 1); this.page = pg;
-      if (!races.length) add(0, 0, 6, 2, this.all ? 'NO VIDEOS YET' : 'NO RACES YET', this.all ? 'FILMED' : 'TRY ALL SESSIONS', null, null, 'banner', 2, { size: 28, noflash: true });
+      if (!races.length) add(0, 0, 6, 2, this.all ? 'NO VIDEOS YET' : 'NO RACES YET', this.all ? 'FILMED' : 'NONE · ALL', null, null, 'banner', 2, { size: 28, noflash: true });
       if (last && pg === 0 && !this.selecting) add(0, 0, 1, 1, 'SHARE', 'LAST RACE', 'sharelast', last.id, 'primary', 0, { size: 26 });
       const from = pg === 0 ? 0 : pg * per - slot0, cnt = pg === 0 ? per - slot0 : per;
       races.slice(from, from + cnt).forEach((x, i) => { const k = (pg === 0 ? slot0 : 0) + i; this.card(R, x, k % 6, Math.floor(k / 6)); });
       if (pg > 0) add(6, 0, 1, 1, 'NEWER', '◀', 'page', -1, '', 0, { size: 20 });
       if (pg < pages - 1) add(7, 0, 1, 1, 'OLDER', '▶', 'page', 1, '', 0, { size: 20 });
-      add(6, 1, 1, 1, this.all ? 'RACES ONLY' : 'ALL SESSIONS', this.all ? 'HIDE PRACTICE' : 'PRACTICE, QUALI', 'allsessions', null, 'grey', 2);
+      add(6, 1, 1, 1, this.all ? 'RACES ONLY' : 'ALL SESSIONS', this.all ? 'HIDE PRACTICE' : 'PRACTICE · QUALI', 'allsessions', null, 'grey', 2);
       if (st.lowSpace) add(7, 1, 1, 1, 'LOW', 'FREE UP', 'racefree', null, 'amber', 2, { size: 26 });
       else add(7, 1, 1, 1, (st.freeGb != null ? st.freeGb : s.freeGb) + ' GB', 'FREE', null, null, 'banner', 0, { size: 24, noflash: true });
       const n = this.ticks.size, w = undo ? 4 : 7;
       // row 2: what just happened, or in select mode how many are ticked (a count, not a hint)
       if (msg) add(0, 2, w, 1, msg.text, '', null, null, msg.style, 2, { size: 24, noflash: true });
-      else if (this.selecting) add(0, 2, w, 1, n + ' TICKED', '', null, null, 'banner', 0, { size: 30, noflash: true });
+      else if (this.selecting) add(0, 2, w, 1, n + ' PICKED', '', null, null, 'banner', 0, { size: 30, noflash: true });
       if (undo) add(4, 2, 3, 1, 'DELETED ' + undo.n + ' · UNDO', '', 'undo', null, 'amber', 2, { size: 22 });
       if (this.selecting) {
-        // nothing ticked: SHARE / DELETE SELECTED look dead and do nothing (rule 13); a doubled SELECT lands on the dead SHARE
-        add(0, 3, 2, 1, 'SHARE SELECTED', n ? n + ' ON YOUTUBE' : '', n ? 'sharesel' : null, null, n ? 'primary' : 'dim', 2, { size: 24 });
-        add(2, 3, 2, 1, 'DELETE SELECTED', n ? n + ' TO TRASH' : '', n ? 'trashsel' : null, null, n ? 'amber' : 'dim', 2, { size: 24 });
-        add(4, 3, 1, 1, 'SELECT ALL', 'SHARED', 'selshared', null, 'grey', 2);
+        // nothing ticked: SHARE / DELETE look dead and do nothing (rule 13); a doubled SELECT lands on the dead SHARE
+        add(0, 3, 2, 1, n ? 'SHARE ' + n : 'SHARE', '', n ? 'sharesel' : null, null, n ? 'primary' : 'dim', 2, { size: 24 });
+        add(2, 3, 2, 1, n ? 'DELETE ' + n : 'DELETE', '', n ? 'trashsel' : null, null, n ? 'amber' : 'dim', 2, { size: 24 });
+        add(4, 3, 1, 1, 'ALL SHARED', '', 'selshared', null, 'grey', 2);
         add(5, 3, 1, 1, 'CANCEL', '', 'done', null, 'grey', 0, { size: 24 });     // ends select mode, nothing done (races.js Cancel)
       } else if (races.length) add(0, 3, 1, 1, 'SELECT', '', 'select', null, 'grey', 0, { size: 26 });     // the top screen's word (races.js Select)
       R.push(exitRegion());
@@ -1990,12 +1991,12 @@ const Races = new class extends Screen {
     else if (busy) add(0, 2, 1, 1, state.k === 'sharing' ? 'SHARING' : 'WAITING', state.k === 'sharing' ? state.word.replace('SHARING ', '') : 'TO SHARE', null, null, 'grey', 2, { size: 22, noflash: true });
     else add(0, 2, 1, 1, 'SHARE', 'ON YOUTUBE', 'shareone', race.id, 'primary', 2, { size: 26 });
     add(1, 2, 1, 1, 'DELETE', 'CAN UNDO', 'trashone', race.id, 'amber', 2, { size: 26 });
-    add(2, 2, 1, 1, 'WATCH', 'ON MIDDLE SCREEN', 'racewatch', race.id, 'grey', 2, { size: 26 });   // D6: grey (green starts a session; SHARE is the gold)
+    add(2, 2, 1, 1, 'WATCH', 'MIDDLE SCREEN', 'racewatch', race.id, 'grey', 2, { size: 26 });   // D6: grey (green starts a session; SHARE is the gold)
     if (race.kept) add(3, 2, 1, 1, 'KEPT', 'FOR GOOD', null, null, 'grey', 2, { size: 26, noflash: true });
     else add(3, 2, 1, 1, 'KEEP', 'FOR GOOD', 'recsave', race.id, '', 2, { size: 26 });
     const link = shared && (race.state || {}).url ? /(?:youtu\.be\/|[?&]v=)([\w-]+)/.exec(race.state.url) : null;
     // parts, not text: a YouTube address is case-sensitive (the renderer capitalises) and must not cross a key gap
-    if (link) add(4, 2, 2, 1, 'youtu.be/' + link[1], 'LINK ON THE PAGE', null, null, 'banner', 0, { noflash: true, parts: { main: ['youtu.be/', link[1]], sub: ['LINK ON', 'THE PAGE'] } });
+    if (link) add(4, 2, 2, 1, 'youtu.be/' + link[1], 'LINK · PAGE', null, null, 'banner', 0, { noflash: true, parts: { main: ['youtu.be/', link[1]], sub: ['LINK ·', 'PAGE'] } });
     // W1-6: TALK OVER IT, and the version with his commentary once it is mixed (a second video of its own)
     const tk = (race.talk || {}).kind || 'none', tyt = ((race.talk || {}).yt || {}).kind || 'none';
     if (tk !== 'shared') add(6, 2, 1, 1, 'TALK', 'OVER IT', 'talkone', race.id, 'grey', 2, { size: 26 });

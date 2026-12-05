@@ -225,7 +225,7 @@ try {
   $null = Sheet 'failed-practice'
   Fx '/mydrive' "m.run = null; m.phase = ''; m.msg = ''; m.choice.damage = 'off'; m.choice.damageSeen = '?'" 300
   Js "MyDrive.fail = null; MyDrive.failSkip = null; MyDrive.local = {}; MyDrive.relayout()" 900
-  Check "item 3: iRacing's damage switch could not be set at the last start -> DAMAGE / OFF ? (never a state that was not set) ($((Reg 3 1).s))" ((Reg 3 1).t -eq 'DAMAGE' -and (Reg 3 1).s -eq 'OFF ?')
+  Check "item 3: iRacing's damage switch could not be set at the last start -> DAMAGE / OFF · NOT SET (never a state that was not set) ($((Reg 3 1).s))" ((Reg 3 1).t -eq 'DAMAGE' -and (Reg 3 1).s -eq 'OFF · NOT SET')
   $null = Sheet 'damage-unsure'
   ClearApis; Press 3 1 400
   Check 'a DAMAGE press is a new choice: ON, no question mark (it has not been tried yet)' ((Reg 3 1).s -eq 'ON')
