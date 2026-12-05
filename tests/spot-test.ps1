@@ -47,9 +47,9 @@ Check ('every spot / pause log line has a plain message' + $(if ($noMsg.Count) {
 $rows = @([regex]::Matches($say, 'new\[\] \{ @"((?:[^"]|"")*)", "(\w+)", "([^"]*)" \}') | ForEach-Object { , @($_.Groups[1].Value.Replace('""', '"'), $_.Groups[2].Value, $_.Groups[3].Value) })
 function Words($line) { foreach ($r in $rows) { $m = [regex]::Match($line, $r[0], 'IgnoreCase'); if ($m.Success) { $t = $r[2]; for ($g = 1; $g -lt $m.Groups.Count; $g++) { $t = $t.Replace('$' + $g, $m.Groups[$g].Value.Trim()) }; return $r[1] + '|' + $t } }; return '' }
 Check 'saved line reads: Spot saved - tries are timed to the exit of T5 Kettle Bottoms' ((Words 'spot: ok - Spot saved - tries are timed to the exit of T5 Kettle Bottoms') -eq 'ok|Spot saved - tries are timed to the exit of T5 Kettle Bottoms')
-Check 'AI race: Test Drive only (not "No race running")' ((Words 'spot: refused - this is for a Test Drive (iRacing''s Active Reset works there only)') -eq 'no|Test Drive only (Active Reset)')
+Check 'AI race: Test Drive only (not "No race running")' ((Words 'spot: refused - this is for a Test Drive (iRacing''s Active Reset works there only)') -eq 'no|TEST DRIVE ONLY')
 Check 'nothing saved: press SAVE SPOT first' ((Words 'spot: refused - nothing saved yet: press SAVE SPOT where you want to come back to') -eq 'wait|Press SAVE SPOT first')
-Check 'paused / running lines' ((Words 'pause: ok - Paused: press PAUSE again to carry on') -eq 'ok|Paused - press again to carry on' -and (Words 'pause: ok - Running again') -eq 'ok|Running again')
+Check 'paused / running lines' ((Words 'pause: ok - Paused: press PAUSE again to carry on') -eq 'ok|PAUSED · PAUSE TO CARRY ON' -and (Words 'pause: ok - Running again') -eq 'ok|RUNNING AGAIN')
 Check 'the finished-try line is irdash''s own message (key spot), not irdeck''s' ($glue -match 'KeyMsg\.Set\("spot"')
 Check 'irdash forgets the spot when the sim closes or the car enters the garage (iRacing forgets it too)' ($glue -match 'IsInGarage' -and $glue -match 'wasUp')
 Check 'the saved spot is the frame nearest the key press, not the frame after the sim came to the front' ($glue -match 'Math\.Abs\(s\.Ms - atMs\)')
