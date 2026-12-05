@@ -590,6 +590,37 @@ namespace IRDash
                 Thread.Sleep(300);
                 libNow = libLast;
 
+                // W32-D: the promise comes after the check. A practice (no laps) first, then a race; the race is "the last race"
+                string R1 = "{\"id\":\"20261205-100000-practice\",\"isRace\":false,\"laps\":0,\"state\":{\"kind\":\"none\"},\"hl\":null}";
+                string head = "{\"youtube\":{\"signedIn\":true},\"races\":[" + R1 + ",";
+                string rNormal = head + "{\"id\":\"" + RaceId + "\",\"laps\":11,\"state\":{\"kind\":\"none\"},\"hl\":{\"sec\":166,\"state\":{\"kind\":\"none\"}}}]}";
+                string rNoHl = head + "{\"id\":\"" + RaceId + "\",\"laps\":11,\"state\":{\"kind\":\"none\"},\"hl\":null}]}";
+                string rHl0 = head + "{\"id\":\"" + RaceId + "\",\"laps\":11,\"state\":{\"kind\":\"none\"},\"hl\":{\"sec\":0,\"state\":{\"kind\":\"none\"}}}]}";
+                string rQueued = head + "{\"id\":\"" + RaceId + "\",\"laps\":11,\"state\":{\"kind\":\"queued\"},\"hl\":{\"sec\":166,\"state\":{\"kind\":\"sharing\"}}}]}";
+                string rShared = head + "{\"id\":\"" + RaceId + "\",\"laps\":11,\"state\":{\"kind\":\"shared\"},\"hl\":{\"sec\":166,\"state\":{\"kind\":\"shared\"}}}]}";
+                bool sx;
+                Ok("W32-D the last race is the newest entry WITH laps: a practice first is skipped; only blips = no race",
+                    VoiceCore.LastRaceId(rNormal, out sx) == RaceId && sx && VoiceCore.LastRaceId("{\"races\":[" + R1 + "]}", out sx) == "", VoiceCore.LastRaceId(rNormal, out sx));
+                Ok("W32-D the checks: normal = go; no hl / hl.sec 0 = NO HIGHLIGHTS YET; queued or sharing = WAITING; shared = ALREADY ON YOUTUBE",
+                    VoiceCore.RaceCheck(rNormal, "share") == "" && VoiceCore.RaceCheck(rNormal, "highlights") == "" && VoiceCore.RaceCheck(rNoHl, "highlights") == "NO HIGHLIGHTS YET" && VoiceCore.RaceCheck(rHl0, "highlights") == "NO HIGHLIGHTS YET" &&
+                    VoiceCore.RaceCheck(rNoHl, "share") == "" && VoiceCore.RaceCheck(rQueued, "share") == "WAITING" && VoiceCore.RaceCheck(rQueued, "highlights") == "WAITING" &&
+                    VoiceCore.RaceCheck(rShared, "share") == "ALREADY ON YOUTUBE" && VoiceCore.RaceCheck(rShared, "highlights") == "ALREADY ON YOUTUBE" && VoiceCore.RaceCheck(rShared, "watch") == "", "");
+                // normal: the press goes to the race, not the practice
+                libNow = rNormal;
+                Gap(); Clear(); ClearSaid(); Answer(OpenAiEnvelope(Ans("share")), 0, 200); Press("toggle");
+                bool w32 = WaitState("confirm", 8000) && WaitState("done", 4000) && WaitDid(1, 2000);
+                Ok("W32-D normal case: share presses the race (not the practice), says it", w32 && Did()[0] == "c=raceshare&a=" + RaceId && Says().Count == 1 && Says()[0] == "say: Sharing the last race.", string.Join(" ", Did().ToArray()));
+                string[][] chk32 = { new[] { "highlights", rNoHl, "NO HIGHLIGHTS YET" }, new[] { "highlights", rHl0, "NO HIGHLIGHTS YET" }, new[] { "share", rQueued, "WAITING" }, new[] { "highlights", rQueued, "WAITING" },
+                                     new[] { "share", rShared, "ALREADY ON YOUTUBE" }, new[] { "highlights", rShared, "ALREADY ON YOUTUBE" } };
+                foreach (string[] c32 in chk32)
+                {
+                    libNow = c32[1];
+                    Gap(); Clear(); ClearSaid(); Answer(OpenAiEnvelope(Ans(c32[0])), 0, 200); Press("toggle");
+                    bool d32 = WaitState("done", 8000); km = Msg(); Thread.Sleep(3300);
+                    Ok("W32-D " + c32[0] + ": " + c32[2] + " (red), no window, nothing pressed, nothing said", d32 && Sv(km, "text") == c32[2] && Sv(km, "kind") == "no" && Did().Count == 0 && Says().Count == 0, Sv(km, "text") + " / " + string.Join(" ", Did().ToArray()));
+                }
+                libNow = libLast;
+
                 // W16-D: the route refuses the press after the window (the pretend backend answers 409): the words say what did not happen
                 Gap(); Ini(oaUrl + "voice_key=sk-test-SECRET123\r\nvoice_press_status=409\r\n");
                 string[][] refused = { new[] { "share", "NOT SHARED", "c=raceshare&a=" + RaceId }, new[] { "highlights", "NOT SHARED", "c=raceshare&a=" + RaceId + ":h" } };
