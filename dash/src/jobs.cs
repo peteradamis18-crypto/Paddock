@@ -32,6 +32,7 @@ namespace IRDash
         public static Func<bool> SessionOn;
         public static Func<DateTime> Clock;                 // tests
         public static int GraceMs = 20000;                  // after a session ends: a practice -> race visit reconnects in seconds
+        public static long RunTicks;                        // Stopwatch ticks the jobs took (W16-B); kept here so jobs.cs still compiles on its own
 
         static readonly object gate = new object();
         static readonly List<Job> queue = new List<Job>();
@@ -146,6 +147,7 @@ namespace IRDash
                     Stopwatch sw = Stopwatch.StartNew(); string err = "";
                     try { j.Work(); }
                     catch (Exception ex) { err = ex.Message; Log.W("jobs: " + j.Name + " failed: " + ex.Message); }
+                    Interlocked.Add(ref RunTicks, sw.ElapsedTicks);      // W16-B: the gallery's test-mode "irdash cost" line takes it once a minute
                     Ran r = new Ran(); r.Name = j.Name; r.WhenFree = j.WhenFree; r.At = Now; r.Error = err;
                     r.Waited = Math.Max(0, (runningSince - j.Queued).TotalSeconds); r.Took = sw.Elapsed.TotalSeconds;
                     lock (gate) { r.Yielded = yielded; running = null; recent.Add(r); if (recent.Count > 40) recent.RemoveAt(0); ranCount++; }

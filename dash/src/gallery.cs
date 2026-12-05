@@ -253,11 +253,14 @@ namespace IRDash
     // Is the sim program running? The gallery used Process.GetProcessesByName on every 0.6 s tick while it showed: Windows
     // lists every process and thread (about 2 ms in the kernel) and .NET then builds an object for each of them, every tick
     // (2 points of a core for a still picture, STATUS 21:45). Now: the same kernel list into one buffer that is kept, names
-    // compared in place (no .NET objects, nothing for the garbage collector), at most once every 0.9 s while showing (every
-    // second tick: the sim is seen within 1.2 s, the gallery gone well inside 2 s) and every 3 s while hidden.
+    // compared in place (no .NET objects, nothing for the garbage collector).
+    // W16-B cadence: the watch tick runs every 1.2 s while showing and every 2.0 s while hidden, with one look on every tick
+    // (the sim is seen within 1.2 s, the gallery gone inside 2 s). The gates sit 0.2 s under the tick so a timer that fires a
+    // few ms early still looks; an extra Evaluate (a deck command) between ticks does not.
     sealed class SimWatch
     {
-        public const double ShowingEvery = 0.9, HiddenEvery = 3.0;
+        public const int ShowingTickMs = 1200, HiddenTickMs = 2000;
+        public const double ShowingEvery = (ShowingTickMs - 200) / 1000.0, HiddenEvery = (HiddenTickMs - 200) / 1000.0;
         DateTime last = DateTime.MinValue; bool up;
         public int Scans;                                    // how many process lists were read (the test counts them)
         public Func<string[], bool> Find = AnyRunning;       // the test swaps in a pretend process list
@@ -335,6 +338,65 @@ namespace IRDash
     }
     // ---- SimWatch end ----
 
+    // ---- CostLedger (W16-B) begin: tests\gallery-test.ps1 compiles this part on its own ----
+    // Where irdash's time goes, for the lead's guarded runs (test mode only writes the lines). TickLedger: the gallery's watch
+    // tick per state. CostLedger: Stopwatch buckets that the gallery tick, the guard loop, the Doctor's tick and the jobs
+    // runner add to from their own threads, emptied once a minute into one "irdash cost" line.
+    sealed class TickLedger
+    {
+        long showSum, showMax, hideSum, hideMax; int showN, hideN;
+        public int Flips;                       // starts and stops of the show
+
+        public void Add(bool showing, long ticks)
+        {
+            if (showing) { showSum += ticks; if (ticks > showMax) showMax = ticks; showN++; }
+            else { hideSum += ticks; if (ticks > hideMax) hideMax = ticks; hideN++; }
+        }
+
+        // "gallery: showing 50 ticks 2.10 ms avg 48.00 ms max, hidden 0 ticks, 0 starts/stops, 50 looks"
+        public string Line(int looks, long freq)
+        {
+            return "gallery: " + Part("showing", showN, showSum, showMax, freq) + ", " + Part("hidden", hideN, hideSum, hideMax, freq) + ", " + Flips + " starts/stops, " + looks + " looks";
+        }
+
+        static string Part(string name, int n, long sum, long max, long freq)
+        {
+            if (n == 0) return name + " 0 ticks";
+            double ms = 1000.0 / freq;
+            return name + " " + n + " ticks " + (sum * ms / n).ToString("0.00", CultureInfo.InvariantCulture) + " ms avg " + (max * ms).ToString("0.00", CultureInfo.InvariantCulture) + " ms max";
+        }
+
+        public void Reset() { showSum = showMax = hideSum = hideMax = 0; showN = hideN = 0; Flips = 0; }
+    }
+
+    static class CostLedger
+    {
+        public const int GalleryTick = 0, GuardLoop = 1, DoctorTick = 2, JobsRun = 3;
+        static readonly string[] Names = { "gallery tick", "guard loop", "doctor", "jobs" };
+        static readonly long[] sums = new long[4];
+
+        public static void Add(int bucket, long stopwatchTicks) { Interlocked.Add(ref sums[bucket], stopwatchTicks); }
+
+        // the buckets in ms since the last Take, and empty again
+        public static double[] Take(long freq)
+        {
+            double[] ms = new double[sums.Length];
+            for (int i = 0; i < sums.Length; i++) ms[i] = Interlocked.Exchange(ref sums[i], 0) * 1000.0 / freq;
+            return ms;
+        }
+
+        // "irdash cost: 2.61 % of one core (1566 ms cpu in 60.0 s), ui thread 410 ms cpu; gallery tick 125 ms, guard loop 300 ms, doctor 12 ms, jobs 0 ms"
+        public static string Line(double cpuMs, double wallSecs, double uiCpuMs, double[] bucketMs)
+        {
+            CultureInfo inv = CultureInfo.InvariantCulture;
+            double pct = wallSecs > 0 ? cpuMs / (wallSecs * 10.0) : 0;          // ms over s*1000, times 100
+            StringBuilder sb = new StringBuilder("irdash cost: " + pct.ToString("0.00", inv) + " % of one core (" + cpuMs.ToString("0", inv) + " ms cpu in " + wallSecs.ToString("0.0", inv) + " s), ui thread " + uiCpuMs.ToString("0", inv) + " ms cpu;");
+            for (int i = 0; i < Names.Length; i++) sb.Append((i == 0 ? " " : ", ") + Names[i] + " " + (bucketMs != null && i < bucketMs.Length ? bucketMs[i] : 0).ToString("0", inv) + " ms");
+            return sb.ToString();
+        }
+    }
+    // ---- CostLedger end ----
+
     // One side screen: its two picture windows, its caption window, and what they show.
     sealed class GalSide
     {
@@ -366,7 +428,10 @@ namespace IRDash
         static SynchronizationContext ui;
         static System.Windows.Forms.Timer watch, dwell, fadeTimer;
         static volatile bool running;
-        static int gen;                       // bumped on every start/stop so late worker results are dropped
+        // W16-B: true from the moment the windows' handles exist until they are all disposed; /gallery's "shown" reads it.
+        // running is not it: StopShow clears running first on purpose (Dispose can pump messages and the timers guard on it).
+        static volatile bool windowsUp;
+        static int gen;                      // bumped on every start/stop so late worker results are dropped
         static string why = "starting";       // "" = showing; otherwise the code of why not
         static string whyText = "starting";
         static GalSide left, right;
@@ -398,18 +463,20 @@ namespace IRDash
             ui = SynchronizationContext.Current;
             LoadSettings();
             resumeAt = IniGet("gallery_at"); if (resumeAt != null) resumeAt = resumeAt.Trim(); savedAt = resumeAt ?? "";
-            watch = new System.Windows.Forms.Timer(); watch.Interval = 1000;
+            watch = new System.Windows.Forms.Timer(); watch.Interval = SimWatch.HiddenTickMs;
             watch.Tick += delegate
             {
+                bool showing = running;            // the tick counts under the state it started in
                 long t0 = Stopwatch.GetTimestamp();
                 try { Evaluate(); } catch (Exception ex) { Log.W("gallery: " + ex.Message); }
-                TickCost(Stopwatch.GetTimestamp() - t0);
+                TickCost(showing, Stopwatch.GetTimestamp() - t0);
             };
             dwell = new System.Windows.Forms.Timer();
             dwell.Tick += delegate { try { DwellTick(); } catch (Exception ex) { Log.W("gallery: " + ex.Message); } };
             fadeTimer = new System.Windows.Forms.Timer(); fadeTimer.Interval = 30;
             fadeTimer.Tick += delegate { try { FadeStep(); } catch (Exception ex) { Log.W("gallery: " + ex.Message); } };
             watch.Start();
+            try { CostMark(); } catch (Exception ex) { Log.W("gallery: " + ex.Message); }
             Log.W("gallery ready (" + (wanted ? "on" : "off") + ", both screens change together every " + secs + " s, fade " + Fade().ToString("0.0", CultureInfo.InvariantCulture) + " s, captions " + (captions ? "on" : "off") + ")");
             try { Evaluate(); } catch (Exception ex) { Log.W("gallery: " + ex.Message); }
         }
@@ -472,7 +539,7 @@ namespace IRDash
         static string JsonBody()
         {
             StringBuilder sb = new StringBuilder("{\"ready\":" + (watch != null ? "true" : "false"));
-            sb.Append(",\"on\":" + (wanted ? "true" : "false") + ",\"shown\":" + (running ? "true" : "false") + ",\"mode\":" + Json_.S(mode));
+            sb.Append(",\"on\":" + (wanted ? "true" : "false") + ",\"shown\":" + (windowsUp ? "true" : "false") + ",\"mode\":" + Json_.S(mode));
             sb.Append(",\"why\":" + Json_.S(why) + ",\"whyText\":" + Json_.S(whyText));
             int captioned = 0; lock (gate) foreach (GalEntry ce in entries) if (CaptionText(ce).Length > 0) captioned++;
             sb.Append(",\"count\":" + entries.Count + ",\"captioned\":" + captioned + ",\"creditFiles\":" + creditFiles + ",\"skipped\":" + skipped + ",\"secs\":" + secs + ",\"fade\":" + Fade().ToString("0.0#", CultureInfo.InvariantCulture));
@@ -592,20 +659,53 @@ namespace IRDash
             return simUp;
         }
 
-        // ---- the tick's own cost (W14-E): measured always (one timestamp pair), logged once a minute in test mode only ----
+        // ---- the tick's own cost (W14-E, W16-B): measured always (one timestamp pair), logged once a minute in test mode only ----
         static readonly bool testEnv = Environment.GetEnvironmentVariable("PADDOCK_TEST") == "1";
-        static long tickSum, tickMax; static int tickN, tickScans0; static DateTime tickLogAt = DateTime.Now;
+        static readonly TickLedger tickLedger = new TickLedger();
+        static int tickScans0; static DateTime tickLogAt = DateTime.Now;
+        static long costAt; static TimeSpan cpuAt; static long uiCpuAt = -1;
 
-        static void TickCost(long elapsed)
+        [DllImport("kernel32.dll")] static extern IntPtr GetCurrentThread();
+        [DllImport("kernel32.dll")] static extern bool GetThreadTimes(IntPtr h, out long created, out long exited, out long kernel, out long user);
+
+        static void TickCost(bool showing, long elapsed)
         {
-            tickSum += elapsed; if (elapsed > tickMax) tickMax = elapsed; tickN++;
+            tickLedger.Add(showing, elapsed);
+            CostLedger.Add(CostLedger.GalleryTick, elapsed);
             if ((DateTime.Now - tickLogAt).TotalSeconds < 60) return;
             if (testEnv || Sdk.TestHook)       // the hook file is looked at once a minute, never per tick
             {
-                double ms = 1000.0 / Stopwatch.Frequency;
-                Log.W("gallery: tick " + (tickSum * ms / tickN).ToString("0.00", CultureInfo.InvariantCulture) + " ms avg, " + (tickMax * ms).ToString("0.00", CultureInfo.InvariantCulture) + " ms max over " + tickN + " ticks (" + (running ? "showing" : "not showing") + ", " + (simWatch.Scans - tickScans0) + " process looks)");
+                Log.W(tickLedger.Line(simWatch.Scans - tickScans0, Stopwatch.Frequency));
+                try { CostLine(); } catch (Exception ex) { Log.W("irdash cost: " + ex.Message); }
             }
-            tickSum = 0; tickMax = 0; tickN = 0; tickScans0 = simWatch.Scans; tickLogAt = DateTime.Now;
+            else CostLedger.Take(Stopwatch.Frequency);     // keep the buckets from growing outside test mode
+            tickLedger.Reset(); tickScans0 = simWatch.Scans; tickLogAt = DateTime.Now;
+        }
+
+        // the whole process's CPU over the minute, the UI thread's (this tick runs on it: the delta bar's timer, the gallery and
+        // its fades), and the Stopwatch buckets. CostMark in Start gives the first minute its "before".
+        static void CostLine()
+        {
+            long now = Stopwatch.GetTimestamp(), ui;
+            TimeSpan cpu = CpuNow(out ui);
+            CostLedger.Add(CostLedger.JobsRun, Interlocked.Exchange(ref Jobs.RunTicks, 0));
+            double[] buckets = CostLedger.Take(Stopwatch.Frequency);
+            Log.W(CostLedger.Line((cpu - cpuAt).TotalMilliseconds, (now - costAt) / (double)Stopwatch.Frequency, ui >= 0 && uiCpuAt >= 0 ? (ui - uiCpuAt) / 10000.0 : 0, buckets));
+            cpuAt = cpu; costAt = now; uiCpuAt = ui;
+        }
+
+        static void CostMark()
+        {
+            long ui; cpuAt = CpuNow(out ui); uiCpuAt = ui; costAt = Stopwatch.GetTimestamp();
+            CostLedger.Take(Stopwatch.Frequency); Interlocked.Exchange(ref Jobs.RunTicks, 0);
+        }
+
+        // the process's CPU time, and this (UI) thread's in 100 ns units (-1 if Windows will not say)
+        static TimeSpan CpuNow(out long ui)
+        {
+            long cr, ex, k, u; ui = -1;
+            if (GetThreadTimes(GetCurrentThread(), out cr, out ex, out k, out u)) ui = k + u;
+            using (Process self = Process.GetCurrentProcess()) return self.TotalProcessorTime;     // a fresh read, once a minute
         }
 
         // when the sim program started (for the log line that shows how fast the gallery got out of the way)
@@ -735,9 +835,10 @@ namespace IRDash
                 s.H0 = h0.ToInt64(); s.H1 = h1.ToInt64();
                 if (captions) { s.Cap = new CapWin(); s.HC = s.Cap.Handle.ToInt64(); }
             }
+            windowsUp = true; tickLedger.Flips++;
             running = true; lastChangeAt = DateTime.Now; busy = false; phase = 0; pairWait = false; nextQueued = false; retries = 0; curPair = null; newPair = null; curDist = 0;
             pairQueue.Clear();
-            watch.Interval = 600;                 // while showing, look every 0.6 s so the sim starting is noticed (and the gallery gone) well inside 2 s
+            watch.Interval = SimWatch.ShowingTickMs;    // while showing, a look every 1.2 s: the sim is noticed (and the gallery gone) inside 2 s
             dwell.Interval = Math.Max(1000, secs * 1000);
             BeginPair();
             dwell.Start();
@@ -749,8 +850,8 @@ namespace IRDash
         {
             gen++;
             running = false; busy = false; phase = 0; pairWait = false;
-            watch.Interval = 1000;                // hidden: once a second is plenty
-            dwell.Stop(); fadeTimer.Stop();
+            watch.Interval = SimWatch.HiddenTickMs;     // hidden: every 2 s (ScreenSettle's 3 s rule still decides within 4 s)
+            dwell.Stop(); fadeTimer.Stop(); tickLedger.Flips++;
             foreach (GalSide s in new GalSide[] { left, right })
             {
                 if (s == null) continue;
@@ -759,6 +860,7 @@ namespace IRDash
                 if (s.NewCap != null) { s.NewCap.Dispose(); s.NewCap = null; }
                 s.Entry = null;
             }
+            windowsUp = false;                    // only now: every window is disposed, so "shown false" means gone
             Log.W("gallery: stopped (" + reason + "); " + totalChanges + " picture changes so far");
             left = null; right = null; pairQueue.Clear();
         }
