@@ -6,13 +6,16 @@
 #   powershell -ExecutionPolicy Bypass -File tests\keys-test.ps1               (full: needs the rig free, writes tests\last\keys.txt)
 #   powershell -ExecutionPolicy Bypass -File tests\keys-test.ps1 -StaticOnly   (files only; fine while he races)
 #   -Cli <path>   run the dry commands with another irdeck-cli.exe (for example .build\ird\irdeck-cli.exe, a build not deployed yet)
+#   -GridOnly     only the MAIN grid against tests\approved\main-grid.tsv, read from deck\layout.json (no build-deck, no key exes: offline)
+#   -Approve      writes tests\approved\main-grid.tsv from deck\layout.json's MAIN page and exits; its git diff is the review (W17-D)
 # Checked per key: it has a command / handler that really exists, no two keys on a page do the same, every label is at
 # most 2 short lines, no key uses `confirm` (v2: every key is one press; a key that ends a session or the PC is only on
 # QUIT), a key whose feature is not built is OFF the deck. The table of every key (page, position, command, status) is the end of the output = tests\last\keys.txt.
-param([switch]$StaticOnly, [string]$Cli = '')
+param([switch]$StaticOnly, [string]$Cli = '', [switch]$GridOnly, [switch]$Approve)
 $ErrorActionPreference = 'Continue'
 $root = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'guard.ps1')
+if ($GridOnly -or $Approve) { $StaticOnly = $true }   # files only: fine while he races
 if (-not $StaticOnly) { Assert-RigFree }
 try { [Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'BelowNormal' } catch { }
 $pass = 0; $fail = 0; $warns = 0
@@ -86,6 +89,65 @@ $plug   = ReadText 'deck-intro\plugin.html'
 $inst   = ReadText 'deck-intro\install.ps1'
 $table  = New-Object Collections.Generic.List[object]   # page, pos, label, command, status
 
+# ================= the approved MAIN grid (W17-D) =================
+# tests\approved\main-grid.tsv: one line per cell (page, col, row, approved word), rows top to bottom, CRLF, UTF-8 without BOM.
+# The words are the key labels as the layout table writes them (two lines joined by a space, ASCII). keys-test -Approve rewrites it.
+$gridFile = Join-Path $PSScriptRoot 'approved\main-grid.tsv'
+function Get-LayoutGrid {   # deck\layout.json's MAIN page, the same words build-deck.ps1 -Preview writes to layout.tsv
+  $L = (ReadText 'deck\layout.json') | ConvertFrom-Json
+  @($L.pages.MAIN | ForEach-Object {
+    $l1 = [string]$_.label[0]; $l2 = if (@($_.label).Count -gt 1) { [string]$_.label[1] } else { '' }
+    [pscustomobject]@{ col = [int]$_.c; row = [int]$_.r; word = (Ascii (($l1 + ' ' + $l2).Trim())) }
+  } | Sort-Object row, col)
+}
+function Read-ApprovedGrid {
+  $g = [ordered]@{}
+  if (-not (Test-Path -LiteralPath $gridFile)) { return $g }
+  foreach ($l in [IO.File]::ReadAllLines($gridFile, (New-Object Text.UTF8Encoding $false))) {
+    $p = $l.Split("`t"); if ($p.Count -ge 4 -and $p[0] -eq 'MAIN') { $g["$([int]$p[1]),$([int]$p[2])"] = $p[3] }
+  }
+  return $g
+}
+# every cell of $keys (col, row, word) against the approved grid; the list of differences, empty when they agree
+function Compare-Grid($keys, $approved) {
+  $diff = @()
+  foreach ($pos in $approved.Keys) {
+    $c, $r = $pos.Split(',') | ForEach-Object { [int]$_ }
+    $k = $keys | Where-Object { $_.col -eq $c -and $_.row -eq $r } | Select-Object -First 1
+    if (-not $k) { $diff += "$pos missing"; continue }
+    if ($k.word -ne $approved[$pos]) { $diff += "$pos is '$($k.word)', approved '$($approved[$pos])'" }
+  }
+  foreach ($k in $keys) { if (-not $approved.Contains("$($k.col),$($k.row)")) { $diff += "$($k.col),$($k.row) '$($k.word)' is not in the approved grid" } }
+  return $diff
+}
+if ($Approve) {
+  $old = Read-ApprovedGrid
+  $grid = @(Get-LayoutGrid)
+  New-Item -ItemType Directory -Force (Split-Path -Parent $gridFile) | Out-Null
+  $text = (($grid | ForEach-Object { "MAIN`t$($_.col)`t$($_.row)`t$($_.word)" }) -join "`r`n") + "`r`n"
+  [IO.File]::WriteAllText($gridFile, $text, (New-Object Text.UTF8Encoding $false))
+  $d = @(Compare-Grid $grid $old)
+  Say "approved: $gridFile written from deck\layout.json ($($grid.Count) cells); $($d.Count) cell(s) differ from the file before"
+  foreach ($x in $d) { Say "  changed  $x" }
+  Say 'review it with git diff tests/approved/main-grid.tsv and commit it with the layout change'
+  exit 0
+}
+if ($GridOnly) {
+  Say '1. the MAIN grid only: deck\layout.json against tests\approved\main-grid.tsv (offline)'
+  $approvedGrid = Read-ApprovedGrid
+  Check "tests\approved\main-grid.tsv exists and has cells ($($approvedGrid.Count))" ($approvedGrid.Count -gt 0) 'run keys-test -Approve'
+  $d = @(Compare-Grid @(Get-LayoutGrid) $approvedGrid)
+  Check 'MAIN in deck\layout.json is the approved grid, cell by cell' ($d.Count -eq 0) ($d -join '; ')
+  $gb = [IO.File]::ReadAllBytes($gridFile)
+  $gt = [Text.Encoding]::UTF8.GetString($gb)
+  Check 'the grid file is UTF-8 without BOM, CRLF line ends' (-not ($gb.Length -ge 3 -and $gb[0] -eq 0xEF -and $gb[1] -eq 0xBB -and $gb[2] -eq 0xBF) -and $gt.Contains("`r`n") -and ($gt -replace "`r`n", '') -notmatch "`n")
+  $bite = [ordered]@{}; foreach ($k in $approvedGrid.Keys) { $bite[$k] = $approvedGrid[$k] }; if ($bite.Contains('0,0')) { $bite['0,0'] = 'NOT A KEY' }
+  Check 'bite: a changed word in the approved grid is caught' (@(Compare-Grid @(Get-LayoutGrid) $bite).Count -eq 1)
+  Say "$pass passed, $fail failed."
+  if ($fail -gt 0) { exit 1 }
+  exit 0
+}
+
 # ================= 1. the layout =================
 Section '1. the layout: build-deck.ps1 -Preview, read back (writes only C:\Temp\preview)'
 $prev = ''
@@ -106,23 +168,9 @@ $main = @($deck | Where-Object { $_.page -eq 'MAIN' }); $leave = @($deck | Where
 Check "MAIN has keys ($($main.Count)) and QUIT has keys ($($leave.Count)); no MORE page (D7)" ($main.Count -ge 20 -and $leave.Count -eq 6 -and @($deck | Where-Object { $_.page -eq 'MORE' }).Count -eq 0)
 Check 'every key sits inside the 8 x 4 grid, one key per cell' (@($deck | Where-Object { $_.col -lt 0 -or $_.col -gt 7 -or $_.row -lt 0 -or $_.row -gt 3 }).Count -eq 0 -and @($deck | Group-Object { $_.page + ':' + $_.col + ',' + $_.row } | Where-Object { $_.Count -gt 1 }).Count -eq 0)
 
-# MAIN is PLAN 4.6's map (W3-4, deck\layout.json; decided by the lead 2026-11-14 under Peter's "build everything"): same cell, same word
-$approved = [ordered]@{
-  '0,0' = 'HOME'; '1,0' = 'DRIVE'; '2,0' = 'AI RACE'; '3,0' = 'OFFICIAL'; '4,0' = 'FRIENDS'; '5,0' = 'KIDS'; '6,0' = 'AC'; '7,0' = 'TALK'
-  '0,1' = 'GET OUT'; '1,1' = 'RESET CAR'; '2,1' = 'RESTART'; '3,1' = 'RACE'; '4,1' = 'PAUSE'; '5,1' = 'SAVE SPOT'; '6,1' = 'BACK TO SPOT'; '7,1' = 'QUIT'
-  '0,2' = 'FUEL TO FINISH'; '1,2' = 'TIRES'; '2,2' = 'FAST REPAIR'; '3,2' = 'SKIP'; '4,2' = 'BEST LAP CAR'; '5,2' = 'REPLAY'; '6,2' = 'CLEAR PIT'; '7,2' = 'THANKS'
-  '0,3' = 'VOL -'; '1,3' = 'VOL +'; '2,3' = 'SPOTTER'; '3,3' = 'SOUND'; '4,3' = 'OVERLAYS'; '5,3' = 'RACES'; '6,3' = 'REVIEW'; '7,3' = 'RIG' }
-$bad = @()
-foreach ($pos in $approved.Keys) {
-  $c, $r = $pos.Split(',') | ForEach-Object { [int]$_ }
-  $k = $main | Where-Object { $_.col -eq $c -and $_.row -eq $r } | Select-Object -First 1
-  if (-not $k) { $bad += "$pos missing"; continue }
-  $want = $approved[$pos]
-  $got = if ($k.kind -eq 'live') { 'live:' + ($k.what -replace '^session-info:', '') } else { $k.label }
-  if ($got -ne $want) { $bad += "$pos is '$got', approved '$want'" }
-}
-foreach ($k in $main) { if (-not $approved.Contains("$($k.col),$($k.row)")) { $bad += "$($k.col),$($k.row) '$($k.label)' is not in the approved grid" } }
-Check 'MAIN is PLAN 4.6''s map, cell by cell (D1: SKIP at 3,2 under RACE, CLEAR PIT at 6,2; D7: THANKS at 7,2; W13-V2: TALK at 7,0 where MORE was)' ($bad.Count -eq 0) ($bad -join '; ')
+# MAIN is the approved grid (PLAN 4.6's map, W3-4; W17-D: the cells live in tests\approved\main-grid.tsv, keys-test -Approve rewrites it): same cell, same word
+$bad = @(Compare-Grid @($main | ForEach-Object { [pscustomobject]@{ col = $_.col; row = $_.row; word = $(if ($_.kind -eq 'live') { 'live:' + ($_.what -replace '^session-info:', '') } else { $_.label }) } }) (Read-ApprovedGrid))
+Check 'MAIN is the approved grid in tests\approved\main-grid.tsv, cell by cell (build-deck''s layout.tsv)' ((Read-ApprovedGrid).Count -gt 0 -and $bad.Count -eq 0) ($bad -join '; ')
 $talkSrc = [IO.File]::ReadAllText((Join-Path $root 'src\irdeck.cs'))
 $talkK = $main | Where-Object { $_.col -eq 7 -and $_.row -eq 0 } | Select-Object -First 1
 Check 'W15-B: TALK is MAIN 7,0, a live add-on key (kind plugin, what live; the talk command stays in irdeck for the CLI)' ($talkK -and $talkK.kind -eq 'plugin' -and $talkK.what -match 'live')

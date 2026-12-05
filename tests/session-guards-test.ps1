@@ -14,7 +14,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $tmp = Join-Path $env:TEMP "session-guards-$PID"; New-Item -ItemType Directory -Force $tmp | Out-Null
 $pass = 0; $fail = 0
-function Check($what, $ok) { if ($ok) { $script:pass++; "  ok    $what" } else { $script:fail++; "  FAIL  $what" } }
+function Check($what, $ok, $why) { if ($ok) { $script:pass++; "  ok    $what" } else { $script:fail++; "  FAIL  $what" + $(if ($why) { " -> $why" } else { '' }) } }
 $server = $null
 try {
   '0. build'
@@ -111,8 +111,39 @@ try {
   Check 'phone: listens on the home network adapters only (default route or a gateway, never VPN or virtual: Gate.PhoneAdapter)' ($ph -match 'GetBestInterface' -and $ph -match 'if \(!Gate\.PhoneAdapter\(ni\.Name, ni\.Description, index >= 0 && index == best, HasGateway\(ip\)\)\) continue;')
   # W0-1 merged in: one helper (sendCmd) puts the 2 s timeout and X-Paddock: PADDOCK_SECRET on every command; cmd, the name draft, the doctor key and the CONFIRM screen use it
   Check 'the add-on sends its secret as X-Paddock with every command (cmd, the name draft, the doctor key, the CONFIRM screen)' (([regex]::Matches($pl, "\{ 'X-Paddock': PADDOCK_SECRET \}")).Count -eq 2 -and $pl -match "fetchT\(API \+ '/api/voice', 0, \{ 'X-Paddock': PADDOCK_SECRET \}\)" -and $pl -match "function sendCmd\(path\) \{\s*return fetchT\(API \+ path, 0, \{ 'X-Paddock': PADDOCK_SECRET \}\);" -and $pl -match "await sendCmd\(\(base \|\| '/api/do'\)" -and $pl -match "draft\(\) \{ sendCmd\('/api/guest/draft'" -and $pl -match "await sendCmd\('/api/do\?c=doctor'\)" -and $pl -match "const r = await sendCmd\('/api/do\?c=' \+ encodeURIComponent\(c\)" -and $pl -notmatch "fetchT\(API \+ '/api/(do|guest/draft)" -and $pl -match "const PADDOCK_SECRET = '1';")
-  $irdeck = (ReadSrc 'src\irdeck.cs') + (ReadSrc 'src\spot.cs') + (ReadSrc 'src\keymsg.cs') + (ReadSrc 'src\overlays.cs') + (ReadSrc 'src\official.cs')
-  Check 'irdeck sends X-Paddock on every call to irdash that changes something (11: W3-4 added HOME''s /api/nav?to=home; H2 and J1 on 2026-12-03 three more; W13-V2 the talk command)' (([regex]::Matches($irdeck, 'Headers\["X-Paddock"\] = "1"')).Count -eq 11)
+  # W17-D: derived per call site, no number the code owns. Every route literal in src\*.cs that irdash's Gate.ChangesState calls a change
+  # (/api/* outside ReadOnlyApi, and the named /vault, /share, /perf, /phone, /analysis routes, read from rigstate.cs) needs the header in the
+  # same function: a member starts at an 8-space indent, like every member in src\.
+  $rs = ReadSrc 'dash\src\rigstate.cs'
+  $roApi = @([regex]::Matches([regex]::Match($rs, '(?s)ReadOnlyApi = new HashSet<string> \{(.*?)\};').Groups[1].Value, '"(/api/[^"]+)"') | ForEach-Object { $_.Groups[1].Value })
+  $chg = @([regex]::Matches([regex]::Match($rs, '(?s)public static bool ChangesState\(.*?\n        \}').Value, 'case "(/[^"]+)":') | ForEach-Object { $_.Groups[1].Value })
+  $chgPre = @([regex]::Matches([regex]::Match($rs, '(?s)public static bool ChangesState\(.*?\n        \}').Value, 'path\.StartsWith\("(/(?!api/)[^"]+)"') | ForEach-Object { $_.Groups[1].Value })
+  function Test-Changes($route) { if ($route.StartsWith('/api/')) { return ($roApi -notcontains $route) }; return (($chg -contains $route) -or @($chgPre | Where-Object { $route.StartsWith($_) }).Count -gt 0) }
+  # the call sites: a quoted route, or one right after the port ("http://127.0.0.1:8199/api/do?c=" or DashBase() + "/api/nav?to=")
+  function Get-HeaderSites([string]$text, [string]$file) {
+    $rows = @()
+    $lines = $text -split "`n"
+    $heads = @(); for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i] -match '^\s{8}(?:public |private |internal )?static [^=;]*\(' -and $lines[$i] -notmatch ';\s*$') { $heads += $i } }
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+      if ($lines[$i].TrimStart().StartsWith('//')) { continue }
+      foreach ($m in [regex]::Matches($lines[$i], '(?:"|:8199)(/(?:api|vault|share|perf|phone|analysis)/[A-Za-z0-9/_\-]*)')) {
+        $route = $m.Groups[1].Value
+        if (-not (Test-Changes $route)) { continue }
+        $from = 0; $to = $lines.Count - 1
+        foreach ($h in $heads) { if ($h -le $i) { $from = $h } elseif ($to -eq $lines.Count - 1) { $to = $h - 1 } }
+        $body = ($lines[$from..$to] -join "`n")
+        $rows += [pscustomobject]@{ at = "$file`:$($i + 1)"; route = $route; ok = ($body -match 'Headers\["X-Paddock"\] = "1"') }
+      }
+    }
+    return $rows
+  }
+  $sites = @(); foreach ($f in Get-ChildItem (Join-Path $root 'src\*.cs')) { $sites += @(Get-HeaderSites ([IO.File]::ReadAllText($f.FullName)) $f.Name) }
+  $noHdr = @($sites | Where-Object { -not $_.ok })
+  Check "irdeck sends X-Paddock on every call to irdash that changes something, per call site ($($sites.Count) sites in src\*.cs: $((@($sites | ForEach-Object { $_.route } | Select-Object -Unique)) -join ', '))" ($sites.Count -gt 0 -and $noHdr.Count -eq 0) (($noHdr | ForEach-Object { "$($_.at) $($_.route)" }) -join '; ')
+  # bite: a pretend function that calls /api/do without the header is caught, a read-only route is not a site
+  $bite = "        static int A()`n        {`n            wc.DownloadString(`"http://127.0.0.1:8199/api/do?c=x`");`n        }`n        static int B()`n        {`n            wc.Headers[`"X-Paddock`"] = `"1`"; wc.DownloadString(DashBase() + `"/api/nav?to=home`");`n            wc.DownloadString(`"http://127.0.0.1:8199/api/library`");`n        }`n"
+  $bs = @(Get-HeaderSites $bite 'bite.cs')
+  Check 'bite: a call to /api/do without the header is caught, one with it passes, a read-only route is no site' ($bs.Count -eq 2 -and -not $bs[0].ok -and $bs[0].route -eq '/api/do' -and $bs[1].ok) (($bs | ForEach-Object { "$($_.at) $($_.route) $($_.ok)" }) -join '; ')
   Check 'irdash''s own second-start call sends it too' ($ir -match 'wc\.Headers\["X-Paddock"\] = "1"; wc\.DownloadString\("http://localhost:" \+ cfg\.Port \+ "/api/open"\)')
   Check 'RACES and the recorder answer whether the Vault is on or off' ($va -match 'public static bool RecorderRoute\(string path\)' -and $va -match 'if \(!Serving && !RecorderRoute\(path\)' -and $va -match 'return \(Serving \|\| RecorderCommand\(c\)\)' -and $ir -match '!Vault\.Serving && !vaultTest && !Vault\.RecorderRoute\(path\)')
   $inst = ReadSrc 'deck-intro\install.ps1'
