@@ -116,7 +116,12 @@ namespace IRDash
         {
             try
             {
-                if (Math.Abs(((DateTime.UtcNow - wallAtStart) - monoSinceStart.Elapsed).TotalMinutes) > 60) return false;
+                if (Math.Abs(((DateTime.UtcNow - wallAtStart) - monoSinceStart.Elapsed).TotalMinutes) > 60)
+                {
+                    // W36-A: skip this once, then trust the clock as it is now. A latch would switch the 90-day forget off until a restart after
+                    // one overnight sleep (the wall clock runs on, the stopwatch may not); a real jump is caught the one time it happens.
+                    wallAtStart = DateTime.UtcNow; monoSinceStart.Restart(); return false;
+                }
                 DateTime newest = DateTime.MinValue;
                 foreach (Device d in devices) if (d.Seen > newest) newest = d.Seen;
                 foreach (string f in new[] { TokenFile, ForgottenFile })
