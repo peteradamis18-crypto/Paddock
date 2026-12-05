@@ -1923,7 +1923,7 @@ namespace IRDeck
         static string SayOf(string body)
         {
             string b = (body ?? "").Trim();
-            System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(b, "\"say\":\"((?:[^\"\\]|\\.)*)\"");
+            System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(b, @"""say"":""([^""]*)""");   // the say is a label: no quotes inside
             if (!m.Success) return b.StartsWith("{") ? "" : b;
             try { return System.Text.RegularExpressions.Regex.Unescape(m.Groups[1].Value).Trim(); } catch { return m.Groups[1].Value; }
         }
