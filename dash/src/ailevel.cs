@@ -77,7 +77,7 @@ namespace IRDash
             File.Move(f + ".tmp", f);
         }
 
-        // A press on the screen. a: low | medium | high | range | min- | min+ | max- | max+ | start
+        // A press on the screen. a: low | medium | high | range | min- | min+ | max- | max+ | start | a number 5 to 120 (W25-B: the skill range around it)
         public static bool Do(string c, string a)
         {
             a = (a ?? "").Trim().ToLowerInvariant();
@@ -86,6 +86,17 @@ namespace IRDash
             lock (gate)
             {
                 St s = Load();
+                // W25-B (voice "AI at 70"): a number 5 to 120 sets the skill range around it (65 to 75), the same state the MIN / MAX keys edit
+                int lv;
+                if (a.Length > 0 && a.Length <= 3 && int.TryParse(a, NumberStyles.Integer, CultureInfo.InvariantCulture, out lv))
+                {
+                    if (lv < RangeLo + RangeStep || lv > RangeHi - RangeStep) return false;
+                    s.Mode = "range"; s.Min = lv - RangeStep; s.Max = lv + RangeStep;
+                    Clamp(s);
+                    try { Save(s); } catch (Exception ex) { Log.W("ailevel: could not save: " + ex.Message); return false; }
+                    KeyMsg.Set("ailevel", "Next AI race: " + Summary(s), "ok");
+                    return true;
+                }
                 switch (a)
                 {
                     case "low": case "medium": case "high": s.Mode = "adaptive"; s.Level = a; break;

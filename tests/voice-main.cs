@@ -99,6 +99,14 @@ namespace IRDash
         static void Clear() { lock (Voice.WouldDo) Voice.WouldDo.Clear(); }
         static string Press(string a) { int code; string j = Voice.Do(a, out code); return code + " " + j; }
         static void Gap() { Thread.Sleep(1100); }     // TALK's own repeat rule: a second toggle within 1 s is the same press
+        // W25-B: one whole press with a pretend answer that goes at once (or is refused): the top-screen words once it settles
+        static string One(string answerJson)
+        {
+            Gap(); Clear(); ClearSaid(); Answer(OpenAiEnvelope(answerJson), 0, 200);
+            Press("toggle");
+            WaitState("done", 8000); Thread.Sleep(300);
+            return Sv(Msg(), "text");
+        }
         static List<string> Said() { lock (Voice.Spoken) return new List<string>(Voice.Spoken); }
         static List<string> Says() { List<string> r = new List<string>(); foreach (string x in Said()) if (x.StartsWith("say: ", StringComparison.Ordinal)) r.Add(x); return r; }     // the words said, without the barge-in cancels
         static string LogText() { Log.Flush(3000); return File.ReadAllText(Log.FilePath); }
@@ -203,7 +211,7 @@ namespace IRDash
                 VoiceCore.Plan pv = VoiceCore.MakePlan(VoiceCore.ReadAnswer("{\"intent\":\"volume\",\"args\":{\"dir\":\"up\"}}"), L), pso = VoiceCore.MakePlan(VoiceCore.ReadAnswer("{\"intent\":\"spotter\",\"args\":{\"dir\":\"off\"}}"), L);
                 Ok("volume up = the VOL key's own press (sndvol sim:+5) at once; spotter off = SPOTTER's mute (sndmute spotter)", pv.Now.Count == 1 && pv.Now[0][0] == "sndvol" && pv.Now[0][1] == "sim:+5" && !pv.Confirm && pso.Now[0][0] == "sndmute" && pso.Now[0][1] == "spotter" && pso.Words == "SPOTTER \u00b7 OFF", pv.Words);
                 VoiceCore.Plan pg = VoiceCore.MakePlan(VoiceCore.ReadAnswer("{\"intent\":\"getout\"}"), L), pr = VoiceCore.MakePlan(VoiceCore.ReadAnswer("{\"intent\":\"restart race\"}"), L), pg2 = VoiceCore.MakePlan(VoiceCore.ReadAnswer("{\"intent\":\"again\"}"), L);
-                Ok("getout / restart_race / again: the deck's GET OUT, RESTART RACE and HOME's AGAIN, after the 3 s window", pg.Confirm && pg.Later[0][0] == "key" && pg.Later[0][1] == "get-out" && pr.Later[0][1] == "restart-race" && pg2.Later[0][0] == "airace" && pg2.Later[0][1] == "again", pr.Intent);
+                Ok("getout / restart_race / again: the deck's GET OUT (at once, W25-B), RESTART RACE and HOME's AGAIN (after the 3 s window)", !pg.Confirm && pg.Now.Count == 1 && pg.Now[0][0] == "key" && pg.Now[0][1] == "get-out" && pg.Say == "Getting out." && pr.Confirm && pr.Later[0][1] == "restart-race" && pg2.Confirm && pg2.Later[0][0] == "airace" && pg2.Later[0][1] == "again", pr.Intent);
                 Ok("share, highlights and watch with no race, and anything else = unknown", VoiceCore.MakePlan(VoiceCore.ReadAnswer("{\"intent\":\"highlights\"}"), L).Intent == "unknown" && VoiceCore.MakePlan(VoiceCore.ReadAnswer("{\"intent\":\"share\"}"), L, "").Intent == "unknown" &&
                     VoiceCore.MakePlan(VoiceCore.ReadAnswer("{\"intent\":\"watch\"}"), L, null).Intent == "unknown" && VoiceCore.MakePlan(VoiceCore.ReadAnswer("{\"intent\":\"volume\",\"args\":{\"dir\":\"max\"}}"), L).Intent == "unknown", "");
 
@@ -213,9 +221,9 @@ namespace IRDash
                 string lastId = VoiceCore.LastRaceId(libLast, out si); bool si2; string noneId = VoiceCore.LastRaceId(libNone, out si2); bool si3; VoiceCore.LastRaceId(libOut, out si3); bool si4;
                 Ok("W15-C: the last race is the library's first race item, signed in from its youtube tile; none = \"\"; junk = \"\", not signed in", lastId == RaceId && si && noneId == "" && si2 && !si3 && VoiceCore.LastRaceId("junk", out si4) == "" && !si4, lastId);
                 VoiceCore.Plan psh = VoiceCore.MakePlan(VoiceCore.ReadAnswer(Ans("share")), L, RaceId), phl = VoiceCore.MakePlan(VoiceCore.ReadAnswer(Ans("highlights")), L, RaceId), pw = VoiceCore.MakePlan(VoiceCore.ReadAnswer(Ans("watch")), L, RaceId);
-                Ok("W15-C plans: raceshare <id>, raceshare <id>:h, racewatch <id>, all after the 3 s window, nothing now",
-                    psh.Confirm && phl.Confirm && pw.Confirm && psh.Now.Count == 0 && phl.Now.Count == 0 && pw.Now.Count == 0 && psh.Later.Count == 1 && phl.Later.Count == 1 && pw.Later.Count == 1 &&
-                    psh.Later[0][0] == "raceshare" && psh.Later[0][1] == RaceId && phl.Later[0][0] == "raceshare" && phl.Later[0][1] == RaceId + ":h" && pw.Later[0][0] == "racewatch" && pw.Later[0][1] == RaceId, psh.Log + " / " + phl.Log + " / " + pw.Log);
+                Ok("W15-C plans: raceshare <id> and raceshare <id>:h after the 3 s window; W25-B racewatch <id> at once (watching changes nothing)",
+                    psh.Confirm && phl.Confirm && !pw.Confirm && psh.Now.Count == 0 && phl.Now.Count == 0 && pw.Later.Count == 0 && psh.Later.Count == 1 && phl.Later.Count == 1 && pw.Now.Count == 1 &&
+                    psh.Later[0][0] == "raceshare" && psh.Later[0][1] == RaceId && phl.Later[0][0] == "raceshare" && phl.Later[0][1] == RaceId + ":h" && pw.Now[0][0] == "racewatch" && pw.Now[0][1] == RaceId, psh.Log + " / " + phl.Log + " / " + pw.Log);
                 Ok("W15-C words: SHARE · LAST RACE, HIGHLIGHTS · LAST RACE, WATCH · LAST RACE; the say text short",
                     psh.Words == "SHARE · LAST RACE" && phl.Words == "HIGHLIGHTS · LAST RACE" && pw.Words == "WATCH · LAST RACE" && psh.Say == "Sharing the last race." && phl.Say == "Sharing the highlights." && pw.Say == "Playing the last race.", psh.Words + " | " + phl.Words + " | " + pw.Words);
                 Ok("W15-C: share, highlights and watch wait for no session; share and highlights need the sign-in, watch does not",
@@ -281,9 +289,106 @@ namespace IRDash
                 Ok("a session is on: the sim app live, starting or loading, or the SDK in a session; off and stuck are not",
                     VoiceCore.SessionOn("live", false) && VoiceCore.SessionOn("starting", false) && VoiceCore.SessionOn("loading", false) && VoiceCore.SessionOn("off", true) &&
                     !VoiceCore.SessionOn("off", false) && !VoiceCore.SessionOn("stuck", false), "");
-                Ok("drive, restart_race and again wait for no session; getout, volume, spotter and show do not",
-                    VoiceCore.NeedsNoSession("drive") && VoiceCore.NeedsNoSession("restart_race") && VoiceCore.NeedsNoSession("again") &&
+                Ok("drive, last and again wait for no session; W25-B restart_race (the car may be stopped in a session), getout, volume, spotter and show do not",
+                    VoiceCore.NeedsNoSession("drive") && VoiceCore.NeedsNoSession("last") && VoiceCore.NeedsNoSession("again") && !VoiceCore.NeedsNoSession("restart_race") &&
                     !VoiceCore.NeedsNoSession("getout") && !VoiceCore.NeedsNoSession("volume") && !VoiceCore.NeedsNoSession("spotter") && !VoiceCore.NeedsNoSession("show"), "");
+
+                // ================= W25-B: prompt v3, what he will say =================
+                Console.WriteLine("Section 1b. prompt v3 (names, the usual, the AI level, the deck keys, the reprompt, the lists cap)");
+                // the prompt names every new intent and the ailevel arg; the order is rules, lists, audio (the bodies above prove it)
+                bool v3names = true; foreach (string it in new[] { "last:", "replay:", "pause:", "fuel:", "tires:", "repair:", "clearpit:", "overlays:", "friends:", "thanks:", "skip:", "quit:" }) if (prompt.IndexOf("\n" + it, StringComparison.Ordinal) < 0) v3names = false;
+                Ok("W25-B prompt v3: last, replay, pause, fuel, tires, repair, clearpit, overlays, friends, thanks, skip, quit, the ailevel arg and restart_race's \"not while the car is moving\"",
+                    v3names && prompt.Contains("\"ailevel\": \"<5 to 120") && prompt.Contains("not while the car is moving") && prompt.Contains("the usual, same as last time"), "");
+                // Pick: exact, any case, the Short name, a unique part; two parts that fit stay unknown and the words ask WHICH
+                string pickCar = "Toyota GR86", pickTrack = "Road America";
+                string[] carSaid = { "Toyota GR86", "toyota gr86", "GR86", "gr86", "86" , "Toyota" };
+                string[] carWant = { pickCar, pickCar, pickCar, pickCar, null, pickCar };
+                for (int ci = 0; ci < carSaid.Length; ci++)
+                {
+                    VoiceCore.Plan pp = VoiceCore.MakePlan(VoiceCore.ReadAnswer("{\"intent\":\"drive\",\"args\":{\"car\":\"" + carSaid[ci] + "\",\"track\":\"Road America\"}}"), L);
+                    string gotCar = pp.Later.Count > 0 ? pp.Later[0][1] : null;
+                    Ok("W25-B Pick car \"" + carSaid[ci] + "\" " + (carWant[ci] == null ? "stays unknown (under 3 letters)" : "= " + carWant[ci] + (ci == 0 ? " (exact)" : ci == 1 ? " (any case)" : ci < 4 ? " (the Short name)" : " (a unique part)")),
+                        carWant[ci] == null ? pp.Intent == "unknown" : gotCar == VoiceCore.Id('c', carWant[ci]), pp.Words);
+                }
+                string[] trSaid = { "Lime", "raceway", "Virginia", "LIME ROCK" };
+                string[] trWant = { "Lime Rock Park", "Virginia International Raceway", "Virginia International Raceway", "Lime Rock Park" };
+                for (int ti = 0; ti < trSaid.Length; ti++)
+                {
+                    VoiceCore.Plan pp = VoiceCore.MakePlan(VoiceCore.ReadAnswer("{\"intent\":\"drive\",\"args\":{\"car\":\"GR86\",\"track\":\"" + trSaid[ti] + "\"}}"), L);
+                    Ok("W25-B Pick track \"" + trSaid[ti] + "\" = " + trWant[ti], pp.Later.Count > 1 && pp.Later[1][1] == VoiceCore.Id('t', trWant[ti]), pp.Words);
+                }
+                VoiceCore.Lists LA = VoiceCore.ReadLists("{\"recent\":[],\"cars\":[{\"name\":\"Toyota GR86\",\"short\":\"GR86\"}],\"tracks\":[{\"name\":\"Spa-Francorchamps\",\"short\":\"SPA\",\"layouts\":[]},{\"name\":\"Spa-Francorchamps 2023\",\"short\":\"SPA 2023\",\"layouts\":[]},{\"name\":\"Road America\",\"short\":\"Road America\",\"layouts\":[]}]}");
+                VoiceCore.Plan pam = VoiceCore.MakePlan(VoiceCore.ReadAnswer("{\"intent\":\"drive\",\"args\":{\"car\":\"GR86\",\"track\":\"Francorchamps\"}}"), LA);
+                Ok("W25-B Pick: two tracks contain \"Francorchamps\": unknown, nothing planned, the words WHICH · SPA · SPA 2023?, a say that names both",
+                    pam.Intent == "unknown" && pam.Which && pam.Later.Count == 0 && pam.Now.Count == 0 && pam.Words == "WHICH · SPA · SPA 2023?" && pam.Say == "Which one, SPA or SPA 2023?", pam.Words + " / " + pam.Say);
+                VoiceCore.Plan pam2 = VoiceCore.MakePlan(VoiceCore.ReadAnswer("{\"intent\":\"drive\",\"args\":{\"car\":\"GR86\",\"track\":\"Spa-Francorchamps\"}}"), LA);
+                Ok("W25-B Pick: an exact name beats a longer name that contains it (Spa-Francorchamps is not ambiguous)", pam2.Intent == "drive" && pam2.Later[1][1] == VoiceCore.Id('t', "Spa-Francorchamps"), pam2.Words);
+                Ok("W25-B Pick: a name that is in no list stays unknown (the model's invention)", VoiceCore.MakePlan(VoiceCore.ReadAnswer("{\"intent\":\"drive\",\"args\":{\"car\":\"Ferrari\",\"track\":\"Road America\"}}"), LA).Intent == "unknown", "");
+
+                // last: the usual, same as last time, a drive with no car and no track (lists-recent.json: his newest drive is the MX-5 Cup at Road America, Bend)
+                VoiceCore.Lists LRc = VoiceCore.ReadLists(listsRecent);
+                Ok("W25-B recents are read newest first", LRc.Recent.Count == 3 && LRc.Recent[0][0] == "Mazda MX-5 Cup" && LRc.Recent[0][1] == "Road America" && LRc.Recent[0][2] == "Bend" && LRc.Recent[2][1] == "Road America", LRc.Recent.Count + "");
+                VoiceCore.Plan plast = VoiceCore.MakePlan(VoiceCore.ReadAnswer("{\"heard\":\"the usual\",\"intent\":\"last\",\"args\":{},\"say\":\"Your usual.\"}"), LRc);
+                Ok("W25-B last: his newest car, track and layout, picks then START after the window, words DRIVE · MX-5 CUP · ROAD AMERICA · BEND",
+                    plast.Intent == "last" && plast.Confirm && plast.Now.Count == 0 && plast.Later.Count == 4 && plast.Later[0][1] == VoiceCore.Id('c', "Mazda MX-5 Cup") && plast.Later[1][1] == VoiceCore.Id('t', "Road America") &&
+                    plast.Later[2][1] == VoiceCore.Id('l', "Road America|Bend") && plast.Later[3][0] == "mdstart" && plast.Words == "DRIVE · MX-5 CUP · ROAD AMERICA · BEND", plast.Words);
+                VoiceCore.Plan pnone = VoiceCore.MakePlan(VoiceCore.ReadAnswer("{\"intent\":\"drive\",\"args\":{\"kind\":\"practice\",\"car\":\"\",\"track\":\"\",\"layout\":\"\"}}"), LRc);
+                Ok("W25-B a drive with no car and no track is the usual too (the same plan and words)", pnone.Intent == "drive" && pnone.Words == plast.Words && pnone.Later.Count == 4, pnone.Words);
+                VoiceCore.Plan ptr = VoiceCore.MakePlan(VoiceCore.ReadAnswer("{\"intent\":\"drive\",\"args\":{\"track\":\"Lime Rock Park\"}}"), LRc);
+                Ok("W25-B a drive with a track and no car takes the car he drove there (MX-5 Cup at Lime Rock)", ptr.Intent == "drive" && ptr.Later[0][1] == VoiceCore.Id('c', "Mazda MX-5 Cup") && ptr.Words == "DRIVE · PRACTICE · MX-5 CUP · LIME ROCK", ptr.Words);
+                Ok("W25-B last with no drives in his lists = unknown (nothing invented)", VoiceCore.MakePlan(VoiceCore.ReadAnswer("{\"intent\":\"last\"}"), LA).Intent == "unknown", "");
+                // the AI level
+                string aiBase = "{\"intent\":\"drive\",\"args\":{\"kind\":\"ai race\",\"car\":\"GR86\",\"track\":\"Virginia\",\"ailevel\":\"";
+                VoiceCore.Plan p70 = VoiceCore.MakePlan(VoiceCore.ReadAnswer(aiBase + "70\"}}"), L);
+                Ok("W25-B ailevel 70: the ailevel route's number press, then START (ailevel start), after the window; words say the level (AI RACE · 70)",
+                    p70.Intent == "drive" && p70.Later.Count == 4 && p70.Later[2][0] == "ailevel" && p70.Later[2][1] == "70" && p70.Later[3][0] == "ailevel" && p70.Later[3][1] == "start" && p70.Words == "DRIVE · AI RACE · 70 · GR86 · VIRGINIA" && p70.Warn == "", p70.Words);
+                VoiceCore.Plan p70b = VoiceCore.MakePlan(VoiceCore.ReadAnswer("{\"intent\":\"drive\",\"args\":{\"car\":\"GR86\",\"track\":\"Virginia\",\"ailevel\":\"70\"}}"), L);
+                Ok("W25-B an AI level said without a kind makes it an AI race", p70b.Words == p70.Words && p70b.Later[3][1] == "start", p70b.Words);
+                string lp; bool lok = VoiceCore.LevelPress("5", out lp) && lp == "5" && VoiceCore.LevelPress("120", out lp) && lp == "120" && VoiceCore.LevelPress(" 70 ", out lp) && lp == "70" && VoiceCore.LevelPress("Medium", out lp) && lp == "medium";
+                Ok("W25-B level values the route takes: 5 to 120 and low / medium / high", lok && !VoiceCore.LevelPress("4", out lp) && !VoiceCore.LevelPress("121", out lp) && !VoiceCore.LevelPress("-5", out lp) && !VoiceCore.LevelPress("seventy", out lp) && !VoiceCore.LevelPress("7.5", out lp) && !VoiceCore.LevelPress("", out lp), "");
+                VoiceCore.Plan p150 = VoiceCore.MakePlan(VoiceCore.ReadAnswer(aiBase + "150\"}}"), L);
+                Ok("W25-B ailevel 150 (out of range): LEVEL NOT SET shown at the end of the words, no level pressed, the drive still goes (AI RACE START)",
+                    p150.Intent == "drive" && p150.Warn == "LEVEL NOT SET" && p150.Words == "DRIVE · AI RACE · GR86 · VIRGINIA · LEVEL NOT SET" && p150.Later.Count == 3 && p150.Later[2][0] == "ailevel" && p150.Later[2][1] == "start", p150.Words);
+                VoiceCore.Plan psk = VoiceCore.MakePlan(VoiceCore.ReadAnswer("{\"intent\":\"drive\",\"args\":{\"car\":\"GR86\",\"track\":\"Virginia\",\"skill\":\"70\"}}"), L), pcl = VoiceCore.MakePlan(VoiceCore.ReadAnswer("{\"intent\":\"drive\",\"args\":{\"car\":\"GR86\",\"track\":\"Virginia\",\"weather\":\"rain\"}}"), L);
+                Ok("W25-B an arg name it does not know: a level-like name = LEVEL NOT SET, any other = ARG · NOT SET; the drive still goes (practice, mdstart); an empty one says nothing",
+                    psk.Warn == "LEVEL NOT SET" && psk.Words.EndsWith("· LEVEL NOT SET") && psk.Later[psk.Later.Count - 1][0] == "mdstart" && pcl.Warn == "ARG · NOT SET" && pcl.Words.EndsWith("· ARG · NOT SET") && pcl.Later[pcl.Later.Count - 1][0] == "mdstart" &&
+                    VoiceCore.MakePlan(VoiceCore.ReadAnswer("{\"intent\":\"drive\",\"args\":{\"car\":\"GR86\",\"track\":\"Virginia\",\"weather\":\"\"}}"), L).Warn == "", psk.Words + " | " + pcl.Words);
+                // the deck keys: intent -> the press (deck\layout.json: pit-tires is /api/do?c=key&a=pit-tires, and so on)
+                string[][] keyRows = {
+                    new[] { "replay", "rpback10", "", "REPLAY", "Replaying." }, new[] { "pause", "key", "pause", "PAUSE", "Pausing." }, new[] { "fuel", "key", "fuel-finish", "FUEL TO FINISH", "Fuel to the finish." },
+                    new[] { "tires", "key", "pit-tires", "TIRES", "Tires." }, new[] { "repair", "key", "pit-fr", "FAST REPAIR", "Fast repair." }, new[] { "clearpit", "key", "pit-clear", "CLEAR PIT", "Pit cleared." },
+                    new[] { "thanks", "key", "say-thanks", "THANKS", "Saying thanks." }, new[] { "skip", "key", "skip-session", "SKIP", "Skipping." }, new[] { "quit", "key", "quit-main", "QUIT TO MENU", "Quitting to the menu." } };
+                foreach (string[] kr in keyRows)
+                {
+                    VoiceCore.Plan pk = VoiceCore.MakePlan(VoiceCore.ReadAnswer("{\"intent\":\"" + kr[0] + "\",\"args\":{},\"say\":\"model words\"}"), L);
+                    bool win = kr[0] == "quit";
+                    Ok("W25-B " + kr[0] + ": c=" + kr[1] + (kr[2].Length > 0 ? "&a=" + kr[2] : "") + ", " + (win ? "after the 3 s window" : "at once") + ", words " + kr[3],
+                        pk.Intent == kr[0] && pk.Confirm == win && (win ? pk.Later : pk.Now).Count == 1 && (win ? pk.Now : pk.Later).Count == 0 && (win ? pk.Later : pk.Now)[0][0] == kr[1] && (win ? pk.Later : pk.Now)[0][1] == kr[2] && pk.Words == kr[3] && pk.Say == kr[4], pk.Words);
+                }
+                VoiceCore.Plan pov = VoiceCore.MakePlan(VoiceCore.ReadAnswer("{\"intent\":\"overlays\",\"args\":{\"state\":\"off\"}}"), L), pon = VoiceCore.MakePlan(VoiceCore.ReadAnswer("{\"intent\":\"overlays\",\"args\":{\"state\":\"on\"}}"), L),
+                    pfo = VoiceCore.MakePlan(VoiceCore.ReadAnswer("{\"intent\":\"friends\",\"args\":{\"state\":\"on\"}}"), L), pff = VoiceCore.MakePlan(VoiceCore.ReadAnswer("{\"intent\":\"friends\",\"args\":{\"state\":\"off\"}}"), L);
+                Ok("W25-B overlays off = ALL OFF (ovalloff), on = the race preset (ovpreset race); friends on / off = the Friends screen's own on / off; all at once",
+                    !pov.Confirm && pov.Now[0][0] == "ovalloff" && pov.Words == "OVERLAYS · OFF" && !pon.Confirm && pon.Now[0][0] == "ovpreset" && pon.Now[0][1] == "race" && pon.Words == "OVERLAYS · ON" &&
+                    !pfo.Confirm && pfo.Now[0][0] == "on" && pfo.Words == "FRIENDS · ON" && pff.Now[0][0] == "off" && pff.Words == "FRIENDS · OFF", pov.Words);
+                Ok("W25-B overlays or friends with no state said = unknown", VoiceCore.MakePlan(VoiceCore.ReadAnswer("{\"intent\":\"overlays\"}"), L).Intent == "unknown" && VoiceCore.MakePlan(VoiceCore.ReadAnswer("{\"intent\":\"friends\",\"args\":{\"state\":\"toggle\"}}"), L).Intent == "unknown", "");
+                Ok("W25-B the session rules: pause and the pit keys need a session (NOT IN A SESSION); no other intent does; restart_race is refused only by a moving car (the RESTART key's own rule: faster than 1 m/s in the car)",
+                    VoiceCore.NeedsSession("pause") && VoiceCore.NeedsSession("fuel") && VoiceCore.NeedsSession("tires") && VoiceCore.NeedsSession("repair") && VoiceCore.NeedsSession("clearpit") &&
+                    !VoiceCore.NeedsSession("replay") && !VoiceCore.NeedsSession("thanks") && !VoiceCore.NeedsSession("skip") && !VoiceCore.NeedsSession("quit") && !VoiceCore.NeedsSession("restart_race") && !VoiceCore.NeedsSession("getout") &&
+                    VoiceCore.NotInSession == "NOT IN A SESSION" && VoiceCore.NotWhileDriving == "NOT WHILE DRIVING" && VoiceCore.CarMoving(true, 30) && VoiceCore.CarMoving(true, 1.5) && !VoiceCore.CarMoving(true, 0.5) && !VoiceCore.CarMoving(false, 30), "");
+                // the reprompt
+                VoiceCore.Plan punk = VoiceCore.MakePlan(VoiceCore.ReadAnswer(unknown), L);
+                Ok("W25-B an unknown's say is a reprompt with one real phrase from his lists: \"Try: practice at Road America.\" (his newest track); the words stay DIDN'T CATCH THAT",
+                    punk.Intent == "unknown" && !punk.Which && punk.Words == "DIDN'T CATCH THAT" && punk.Say == "Try: practice at Road America." && VoiceCore.MakePlan(VoiceCore.ReadAnswer(unknown), LRc).Say == "Try: practice at Road America." &&
+                    VoiceCore.MakePlan(VoiceCore.ReadAnswer(unknown), VoiceCore.ReadLists("{}")).Say == "", punk.Say);
+                // the lists cap: about 4 characters a token, cut to the tracks he drives most when over 2000 tokens
+                StringBuilder big = new StringBuilder("{\"recent\":[],\"cars\":[{\"name\":\"Toyota GR86\",\"short\":\"GR86\"}],\"tracks\":[");
+                for (int bi = 0; bi < 400; bi++) big.Append(bi > 0 ? "," : "").Append("{\"name\":\"Track Number " + bi + " Raceway\",\"short\":\"T" + bi + "\",\"layouts\":[\"Full\",\"Short\"],\"count\":" + (bi == 399 ? 50 : bi == 0 ? 0 : 1) + "}");
+                big.Append("]}");
+                VoiceCore.Lists LB = VoiceCore.ReadLists(big.ToString());
+                string capped = VoiceCore.ListsText(LB), uncapped = VoiceCore.ListsText(LB, int.MaxValue);
+                Ok("W25-B the lists cap: " + VoiceCore.Tokens(uncapped) + " tokens cut to " + VoiceCore.Tokens(capped) + " (limit 2000): cars kept, the most driven track kept, the never-driven one dropped",
+                    VoiceCore.Tokens(uncapped) > 2000 && VoiceCore.Tokens(capped) <= 2000 && capped.Contains("Cars: Toyota GR86") && capped.Contains("Track Number 399 Raceway (Full; Short)") && !capped.Contains("Track Number 0 Raceway") && capped.EndsWith("The recording follows."), VoiceCore.Tokens(capped) + "");
+                Ok("W25-B a normal list is not cut (the same text with or without the cap), and the real shape stays under the cap", VoiceCore.ListsText(L) == VoiceCore.ListsText(L, int.MaxValue) && VoiceCore.Tokens(VoiceCore.ListsText(L)) < 2000 && VoiceCore.MaxListTokens == 2000, VoiceCore.Tokens(VoiceCore.ListsText(L)) + "");
 
                 Console.WriteLine("Section 2. a press, start to end (file mic, pretend backend on " + bp + ")");
                 Backend(bp);
@@ -349,10 +454,10 @@ namespace IRDash
                     Ok("cancelled by " + how + ": the barge-in stops the old say first, then the model's words, then the cancel stops the speech (SpeakAsyncCancelAll) and nothing is said after it", sd.Count == 3 && sd[0] == "cancel" && sd[1].StartsWith("say: ") && sd[2] == "cancel", string.Join(" | ", sd.ToArray()));
                 }
 
-                // a session is on (the sim app live, as the Doctor's apps row reads it): drive, restart_race and again answer NOT NOW
+                // a session is on (the sim app live, as the Doctor's apps row reads it): drive, last and again answer NOT NOW (W25-B: restart_race has its own rule)
                 Watch.SimState = "live";
                 int readsBefore = libReads;
-                foreach (string it in new[] { "drive", "restart_race", "again", "share", "highlights", "watch" })
+                foreach (string it in new[] { "drive", "last", "again", "share", "highlights", "watch" })
                 {
                     Gap(); Clear(); ClearSaid();
                     Answer(OpenAiEnvelope(it == "drive" ? drive : "{\"heard\":\"x\",\"intent\":\"" + it + "\",\"args\":{},\"say\":\"Again.\"}"), 0, 200);
@@ -364,17 +469,91 @@ namespace IRDash
                 Ok("W15-C: in a session the library is not even read for share, highlights or watch", libReads == readsBefore, libReads + "/" + readsBefore);
                 Gap(); Clear(); Answer(OpenAiEnvelope("{\"heard\":\"get out\",\"intent\":\"getout\",\"args\":{},\"say\":\"Getting out.\"}"), 0, 200);
                 Press("toggle");
-                Ok("session on, getout still works: the window, then the deck's GET OUT", WaitState("confirm", 8000) && WaitState("done", 4000) && WaitDid(1, 2000) && Did()[0] == "c=key&a=get-out", string.Join(" ", Did().ToArray()));
+                WaitState("done", 8000); Thread.Sleep(300);
+                Ok("session on, getout still works and (W25-B) goes at once, no window: the deck's GET OUT, the say names it", WaitState("done", 8000) && WaitDid(1, 2000) && Did()[0] == "c=key&a=get-out" && Says().Count == 1 && Says()[0] == "say: Getting out." && Sv(Msg(), "text") == "GET OUT" && Sv(Msg(), "kind") == "ok", string.Join(" ", Did().ToArray()) + " / " + Sv(Msg(), "text"));
                 Gap(); Clear(); Answer(OpenAiEnvelope("{\"heard\":\"volume up\",\"intent\":\"volume\",\"args\":{\"dir\":\"up\"},\"say\":\"\"}"), 0, 200);
                 Press("toggle");
                 Ok("session on, volume still works (sndvol sim:+5 at once)", WaitState("done", 8000) && Did().Count == 1 && Did()[0] == "c=sndvol&a=sim:+5", string.Join(" ", Did().ToArray()));
                 Watch.SimState = "off";
 
+                // ---- W25-B: one whole press per new intent (the pretend answer, the words, the WouldDo list) and the session guard ----
+                string k1 = oaUrl + "voice_key=sk-test-SECRET123\r\n";
+                Gap(); Ini(k1);
+                // intent, its args JSON, what it would do, the words, needs a session (1)
+                string[][] keyPress = {
+                    new[] { "replay", "{}", "c=rpback10", "REPLAY", "0" }, new[] { "pause", "{}", "c=key&a=pause", "PAUSE", "1" }, new[] { "fuel", "{}", "c=key&a=fuel-finish", "FUEL TO FINISH", "1" },
+                    new[] { "tires", "{}", "c=key&a=pit-tires", "TIRES", "1" }, new[] { "repair", "{}", "c=key&a=pit-fr", "FAST REPAIR", "1" }, new[] { "clearpit", "{}", "c=key&a=pit-clear", "CLEAR PIT", "1" },
+                    new[] { "overlays", "{\"state\":\"off\"}", "c=ovalloff", "OVERLAYS · OFF", "0" }, new[] { "friends", "{\"state\":\"on\"}", "c=on", "FRIENDS · ON", "0" },
+                    new[] { "thanks", "{}", "c=key&a=say-thanks", "THANKS", "0" }, new[] { "skip", "{}", "c=key&a=skip-session", "SKIP", "0" } };
+                foreach (string[] kp in keyPress)
+                {
+                    foreach (bool inSession in new[] { false, true })
+                    {
+                        Watch.SimState = inSession ? "live" : "off";
+                        string w = One("{\"heard\":\"x\",\"intent\":\"" + kp[0] + "\",\"args\":" + kp[1] + ",\"say\":\"model words\"}"); km = Msg();
+                        if (!inSession && kp[4] == "1")
+                            Ok("W25-B " + kp[0] + " out of a session: NOT IN A SESSION (red), nothing pressed", w == "NOT IN A SESSION" && Sv(km, "kind") == "no" && Did().Count == 0 && State() == "done", w + " / " + string.Join(" ", Did().ToArray()));
+                        else
+                            Ok("W25-B " + kp[0] + (inSession ? " in a session" : " out of a session") + ": at once, no window, " + kp[2] + ", " + kp[3] + " (green)", w == kp[3] && Sv(km, "kind") == "ok" && Did().Count == 1 && Did()[0] == kp[2], w + " / " + string.Join(" ", Did().ToArray()));
+                    }
+                }
+                // quit keeps the 3 s window and has no session rule (it ends the session)
+                Watch.SimState = "live"; Gap(); Clear(); Answer(OpenAiEnvelope("{\"heard\":\"quit\",\"intent\":\"quit\",\"args\":{},\"say\":\"x\"}"), 0, 200); Press("toggle");
+                bool qwin = WaitState("confirm", 8000); km = Msg(); bool qnone = Did().Count == 0;
+                Ok("W25-B quit: QUIT TO MENU in the 3 s window (amber), nothing pressed yet", qwin && Sv(km, "text") == "QUIT TO MENU" && Sv(km, "kind") == "wait" && qnone, Sv(km, "text"));
+                Ok("W25-B quit: after the window c=key&a=quit-main", WaitState("done", 4000) && WaitDid(1, 2000) && Did()[0] == "c=key&a=quit-main", string.Join(" ", Did().ToArray()));
+                // restart_race: in a session with the car stopped it goes (window, then the RESTART key); a moving car = NOT WHILE DRIVING, no window
+                Gap(); Clear(); Answer(OpenAiEnvelope("{\"heard\":\"restart\",\"intent\":\"restart_race\",\"args\":{},\"say\":\"x\"}"), 0, 200); Press("toggle");
+                bool rwin = WaitState("confirm", 8000); km = Msg();
+                Ok("W25-B restart_race in a session, car stopped: RESTART in the window (amber), nothing yet", rwin && Sv(km, "text") == "RESTART" && Sv(km, "kind") == "wait" && Did().Count == 0, Sv(km, "text"));
+                Ok("W25-B restart_race: after the window c=key&a=restart-race (the key checks the rest itself)", WaitState("done", 4000) && WaitDid(1, 2000) && Did()[0] == "c=key&a=restart-race", string.Join(" ", Did().ToArray()));
+                Gap(); Ini(k1 + "voice_moving=1\r\n");
+                string rmv = One("{\"heard\":\"restart\",\"intent\":\"restart_race\",\"args\":{},\"say\":\"x\"}"); km = Msg();
+                Ok("W25-B restart_race while the car moves: NOT WHILE DRIVING (red), no window, nothing pressed, nothing said", rmv == "NOT WHILE DRIVING" && Sv(km, "kind") == "no" && Did().Count == 0 && Says().Count == 0, rmv);
+                Watch.SimState = "off"; Gap(); Ini(k1 + "voice_moving=0\r\n");
+                Gap(); Clear(); Answer(OpenAiEnvelope("{\"heard\":\"restart\",\"intent\":\"restart_race\",\"args\":{},\"say\":\"x\"}"), 0, 200); Press("toggle");
+                Ok("W25-B restart_race with no session: allowed through (the key answers NO RACE · GET IN itself): the window, then the press", WaitState("confirm", 8000) && WaitState("done", 4000) && WaitDid(1, 2000) && Did()[0] == "c=key&a=restart-race", string.Join(" ", Did().ToArray()));
+                Gap(); Ini(k1);
+
+                // last, a drive by Short name and a part of a name, the AI level, WHICH (all through the 3 s window)
+                string[][] driveRows = {
+                    new[] { "{\"heard\":\"the usual\",\"intent\":\"last\",\"args\":{},\"say\":\"Your usual.\"}", "DRIVE · GR86 · ROAD AMERICA · FULL COURSE", "mdpick=c,mdpick=t,mdpick=l,mdstart" },
+                    new[] { "{\"heard\":\"gr86 at road america\",\"intent\":\"drive\",\"args\":{\"car\":\"gr86\",\"track\":\"america\",\"layout\":\"bend\"}}", "DRIVE · PRACTICE · GR86 · ROAD AMERICA · BEND", "mdpick=c,mdpick=t,mdpick=l,mdstart" },
+                    new[] { "{\"heard\":\"ai at 70\",\"intent\":\"drive\",\"args\":{\"kind\":\"ai race\",\"car\":\"GR86\",\"track\":\"Lime\",\"ailevel\":\"70\"}}", "DRIVE · AI RACE · 70 · GR86 · LIME ROCK", "mdpick=c,mdpick=t,ailevel=70,ailevel=start" },
+                    new[] { "{\"heard\":\"ai at 150\",\"intent\":\"drive\",\"args\":{\"kind\":\"ai race\",\"car\":\"GR86\",\"track\":\"Lime\",\"ailevel\":\"150\"}}", "DRIVE · AI RACE · GR86 · LIME ROCK · LEVEL NOT SET", "mdpick=c,mdpick=t,ailevel=start" } };
+                foreach (string[] dr in driveRows)
+                {
+                    Gap(); Clear(); ClearSaid(); Answer(OpenAiEnvelope(dr[0]), 0, 200); Press("toggle");
+                    bool dwin = WaitState("confirm", 8000); km = Msg();
+                    Ok("W25-B window: " + dr[1] + " (amber), nothing pressed yet", dwin && Sv(km, "text") == dr[1] && Sv(km, "kind") == "wait" && Did().Count == 0, Sv(km, "text"));
+                    string[] want = dr[2].Split(',');
+                    bool got4 = WaitState("done", 4000) && WaitDid(want.Length, 2000); List<string> dd = Did(); bool okSeq = got4;
+                    for (int wi = 0; wi < want.Length && okSeq; wi++)
+                    {
+                        string[] kv = want[wi].Split('='); string line = dd[wi];
+                        okSeq = kv[0] == "mdpick" ? line.StartsWith("c=mdpick&a=" + (kv[1] == "c" ? "c" : kv[1] == "t" ? "t" : "l")) : kv[0] == "mdstart" ? line == "c=mdstart" : line == "c=ailevel&a=" + kv[1];
+                    }
+                    Ok("W25-B after the window: " + dr[2], okSeq, string.Join(" ", dd.ToArray()));
+                }
+                // the ailevel press is before START (the order above), and a TALK inside the window cancels the whole drive including the level
+                Gap(); Clear(); Answer(OpenAiEnvelope(driveRows[2][0]), 0, 200); Press("toggle");
+                bool cw = WaitState("confirm", 8000); Thread.Sleep(1100); r = Press("toggle"); Thread.Sleep(3500);
+                Ok("W25-B a TALK inside the window cancels an AI race with its level: nothing pressed", cw && r.Contains("\"say\":\"CANCELLED\"") && Did().Count == 0, r + " / " + string.Join(" ", Did().ToArray()));
+                // WHICH: two tracks fit, nothing is planned, red words, the say names both
+                string listsKeep = lists;
+                lists = "{\"recent\":[],\"cars\":[{\"name\":\"Toyota GR86\",\"short\":\"GR86\"}],\"tracks\":[{\"name\":\"Spa-Francorchamps\",\"short\":\"SPA\",\"layouts\":[]},{\"name\":\"Spa-Francorchamps 2023\",\"short\":\"SPA 2023\",\"layouts\":[]}]}";
+                string wh = One("{\"heard\":\"gr86 at francorchamps\",\"intent\":\"drive\",\"args\":{\"car\":\"GR86\",\"track\":\"Francorchamps\"},\"say\":\"Going.\"}"); km = Msg();
+                Ok("W25-B two tracks fit: WHICH · SPA · SPA 2023? (red), nothing pressed, the say asks which", wh == "WHICH · SPA · SPA 2023?" && Sv(km, "kind") == "no" && Did().Count == 0 && Says().Count == 1 && Says()[0] == "say: Which one, SPA or SPA 2023?", wh + " / " + string.Join(" | ", Says().ToArray()));
+                lists = listsKeep;
+
                 // W15-C: share, highlights and watch of the last race (library-last.json: signed in, the first race 20261204-...)
                 string[][] races = { new[] { "share", "SHARE · LAST RACE", "c=raceshare&a=" + RaceId, "Sharing the last race." },
-                                     new[] { "highlights", "HIGHLIGHTS · LAST RACE", "c=raceshare&a=" + RaceId + ":h", "Sharing the highlights." },
-                                     new[] { "watch", "WATCH · LAST RACE", "c=racewatch&a=" + RaceId, "Playing the last race." } };
+                                     new[] { "highlights", "HIGHLIGHTS · LAST RACE", "c=raceshare&a=" + RaceId + ":h", "Sharing the highlights." } };
                 libNow = libLast;
+                // W25-B: watch goes at once (no window, no cancel): the press, then the words in green, the say names it
+                Gap(); Clear(); ClearSaid(); Answer(OpenAiEnvelope(Ans("watch")), 0, 200); Press("toggle");
+                bool wdone = WaitState("done", 8000) && WaitDid(1, 2000); Thread.Sleep(300); km = Msg();
+                Ok("W25-B watch at once: racewatch <id> pressed with no window, WATCH · LAST RACE (green), says \"Playing the last race.\"", wdone && Did()[0] == "c=racewatch&a=" + RaceId && Sv(km, "text") == "WATCH · LAST RACE" && Sv(km, "kind") == "ok" && Says().Count == 1 && Says()[0] == "say: Playing the last race.", Sv(km, "text") + " / " + string.Join(" ", Did().ToArray()));
                 foreach (string[] rc in races)
                 {
                     Gap(); Clear(); ClearSaid(); Answer(OpenAiEnvelope(Ans(rc[0])), 0, 200);
@@ -407,20 +586,24 @@ namespace IRDash
                     Ok("W15-C not signed in, " + it + ": VOICE · NOT SIGNED IN (red), no window, nothing pressed, nothing said", od && Sv(km, "text") == "VOICE · NOT SIGNED IN" && Sv(km, "kind") == "no" && Did().Count == 0 && Says().Count == 0, Sv(km, "text") + " / " + string.Join(" ", Did().ToArray()));
                 }
                 Gap(); Clear(); Answer(OpenAiEnvelope(Ans("watch")), 0, 200); Press("toggle");
-                Ok("W15-C not signed in, watch still plans: the window, then racewatch <id>", WaitState("confirm", 8000) && Sv(Msg(), "text") == "WATCH · LAST RACE" && WaitState("done", 4000) && WaitDid(1, 2000) && Did()[0] == "c=racewatch&a=" + RaceId, string.Join(" ", Did().ToArray()));
+                Ok("W15-C not signed in, watch still goes (W25-B: at once): racewatch <id>", WaitState("done", 8000) && WaitDid(1, 2000) && Did()[0] == "c=racewatch&a=" + RaceId, string.Join(" ", Did().ToArray()));
+                Thread.Sleep(300);
                 libNow = libLast;
 
                 // W16-D: the route refuses the press after the window (the pretend backend answers 409): the words say what did not happen
                 Gap(); Ini(oaUrl + "voice_key=sk-test-SECRET123\r\nvoice_press_status=409\r\n");
-                string[][] refused = { new[] { "share", "NOT SHARED", "c=raceshare&a=" + RaceId }, new[] { "highlights", "NOT SHARED", "c=raceshare&a=" + RaceId + ":h" }, new[] { "watch", "NOT PLAYED", "c=racewatch&a=" + RaceId } };
+                string[][] refused = { new[] { "share", "NOT SHARED", "c=raceshare&a=" + RaceId }, new[] { "highlights", "NOT SHARED", "c=raceshare&a=" + RaceId + ":h" } };
                 foreach (string[] rf in refused)
                 {
                     Gap(); Clear(); Answer(OpenAiEnvelope(Ans(rf[0])), 0, 200); Press("toggle");
                     bool rw = WaitState("confirm", 8000) && WaitState("done", 4000) && WaitDid(1, 2000); Thread.Sleep(300); km = Msg();
                     Ok("W16-D " + rf[0] + " refused after the window: " + rf[1] + " (red), one press only", rw && Sv(km, "text") == rf[1] && Sv(km, "kind") == "no" && Did()[0] == rf[2], Sv(km, "text") + " / " + string.Join(" ", Did().ToArray()));
                 }
+                Gap(); Clear(); Answer(OpenAiEnvelope(Ans("watch")), 0, 200); Press("toggle");
+                bool wr = WaitState("done", 8000) && WaitDid(1, 2000); Thread.Sleep(300); km = Msg();
+                Ok("W16-D / W25-B watch refused at once: NOT PLAYED (red), one press", wr && Sv(km, "text") == "NOT PLAYED" && Sv(km, "kind") == "no" && Did()[0] == "c=racewatch&a=" + RaceId, Sv(km, "text"));
                 Gap(); Clear(); Answer(OpenAiEnvelope(drive), 0, 200); Press("toggle");
-                bool dw = WaitState("confirm", 8000) && WaitState("done", 4000) && WaitDid(1, 2000); Thread.Sleep(300); km = Msg();
+                bool dw =WaitState("confirm", 8000) && WaitState("done", 4000) && WaitDid(1, 2000); Thread.Sleep(300); km = Msg();
                 Ok("W16-D a drive whose press is refused: NOT STARTED (red), the rest of its presses are not sent", dw && Sv(km, "text") == "NOT STARTED" && Sv(km, "kind") == "no" && Did().Count == 1 && Did()[0].StartsWith("c=mdpick"), Sv(km, "text") + " / " + string.Join(" ", Did().ToArray()));
                 Ok("W16-D the words for each intent", VoiceCore.PressFailWords("share") == "NOT SHARED" && VoiceCore.PressFailWords("highlights") == "NOT SHARED" && VoiceCore.PressFailWords("watch") == "NOT PLAYED" && VoiceCore.PressFailWords("drive") == "NOT STARTED", "");
                 Gap(); Ini(oaUrl + "voice_key=sk-test-SECRET123\r\n"); Clear();
@@ -459,6 +642,7 @@ namespace IRDash
                 Answer(OpenAiEnvelope(unknown), 0, 200); Press("toggle"); WaitState("done", 8000); km = Msg();
                 string hw = VoiceCore.Heard("what is the weather like on mars this afternoon and will it rain on the track later");
                 Ok("unknown: DIDN'T CATCH THAT · his words (cut at 60), red for 6 s, nothing pressed", Sv(km, "text") == "DIDN'T CATCH THAT \u00b7 " + hw && Sv(km, "kind") == "no" && Sv(km, "showMs") == "6000" && Did().Count == 0, Sv(km, "text"));
+                Ok("W25-B unknown: the say is a reprompt from his lists (\"Try: practice at Road America.\"), the words stay DIDN'T CATCH THAT", Says().Count > 0 && Says()[Says().Count - 1] == "say: Try: practice at Road America.", string.Join(" | ", Says().ToArray()));
                 Gap(); Clear();
                 Answer(OpenAiEnvelope("```json\n{\"heard\":\"go home\",\"intent\":\"show\",\"args\":{\"page\":\"home\"},\"say\":\"Home.\"}\n```"), 0, 200); Press("toggle"); WaitState("done", 8000);
                 Ok("a fenced answer works the same (nav=home)", Did().Count == 1 && Did()[0] == "nav=home", string.Join(" ", Did().ToArray()));
@@ -729,7 +913,7 @@ namespace IRDash
                 Ok("the log names the quiet capture's peak and that nothing was sent", System.Text.RegularExpressions.Regex.IsMatch(log, "voice: too quiet \\(peak [01] %, under 2 %\\): nothing sent"), "");
                 Ok("W19-A the log names the mic it picked and how many there were", log.Contains("voice: mic Microphone (Arctis Nova Pro Wir (of 2, want=Microphone (Arctis Nova Pro Wireless), matched)") && log.Contains("voice: mic Headset Microphone (Arctis Nova Pro Wireless) (of 1, want=Blue Yeti, fallback)") && log.Contains("voice: mic Test Mic (of 1, want="), "");
                 Ok("W19-A the log says when the mic opened, why NO MIC, and a press too short", System.Text.RegularExpressions.Regex.IsMatch(log, "voice: listening \\(mic open after 0\\.[5-9] s\\)") && log.Contains("capture: no mic (no capture device)") && log.Contains("capture: no mic (nothing from the mic in 1.5 s)") && log.Contains("capture: no mic (ffmpeg did not start)") && log.Contains("capture: no mic (ffmpeg did not list devices)") && System.Text.RegularExpressions.Regex.IsMatch(log, "voice: too short \\(1 bytes, under 100 ms of audio\\): nothing sent"), "");
-                Ok("the log names each refusal while a session is on", log.Contains("voice: drive refused: a session is on") && log.Contains("voice: restart_race refused: a session is on") && log.Contains("voice: again refused: a session is on") &&
+                Ok("the log names each refusal while a session is on", log.Contains("voice: drive refused: a session is on") && log.Contains("voice: last refused: a session is on") && log.Contains("voice: again refused: a session is on") &&
                     log.Contains("voice: share refused: a session is on") && log.Contains("voice: highlights refused: a session is on") && log.Contains("voice: watch refused: a session is on"), "");
                 Ok("W15-C log: heard -> share <id>, would do c=raceshare, and the sign-in refusal", log.Contains("\"share my last race\" -> share " + RaceId) && log.Contains("voice: would do c=raceshare&a=" + RaceId + ":h") && log.Contains("voice: would do c=racewatch&a=" + RaceId) &&
                     log.Contains("voice: share refused: YouTube is not signed in") && log.Contains("voice: highlights refused: YouTube is not signed in"), "");

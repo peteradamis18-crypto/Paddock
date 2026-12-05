@@ -15,6 +15,9 @@
 #        match, else the first; none = NO MIC), STARTING until the wav grows past its header then LISTENING and the tone, NO MIC after
 #        1.5 s with no audio, a 1-byte wav or a press stopped early = DIDN'T CATCH THAT, a quiet wav = TOO QUIET, the provider's error
 #        bodies (errors.list) = KEY WRONG / NO CREDIT / BUSY . TRY AGAIN / MODEL . NO ACCESS / NO ANSWER, the last drive's layout
+#   W25-B (prompt v3): Pick (exact, any case, Short, a unique part, WHICH for two), the usual (last), the AI level and LEVEL NOT SET, one
+#        press per new intent with the session guard (pit keys and pause only in a session, restart_race refused only by a moving car),
+#        getout and watch at once, the reprompt say, the lists cap
 #   5. source: the wiring, the seams only in test mode, the key in no log line, ffmpeg's arguments, C# 5, no em dash, the guide
 #   6. picture: the top-screen word in the shell (pretend irdash, headless Chrome): tests\shots\rework\voice-word.png, voice-notnow.png
 #   powershell -ExecutionPolicy Bypass -File tests\voice-test.ps1
@@ -103,7 +106,16 @@ try {
   ok 'the session source is the Doctor''s and the deck''s: Watch.SimState (live, starting, loading) or RigState.SessionOn' ($v -match 'sdk = RigState\.SessionOn;' -and $v -match 'VoiceCore\.SessionOn\(Watch\.SimState, sdk\)' -and $v -match 'simState == "live" \|\| simState == "starting" \|\| simState == "loading"')
   ok 'timeouts: 12 s for the request, 3 s for the window; a deck press repeated within 1 s is one press' ($v -match 'TimeoutMs = 12000, ConfirmMs = 3000' -and $v -match 'TotalMilliseconds < 1000\) return Answer')
   ok 'W15-C: the last race from Library.Json in-process (the /api/library route''s own method, no HTTP to itself), read only for share, highlights and watch, after the session check' ($v -match 'return f != null \? f\(\) : Library\.Json\(\);' -and $v -notmatch '"/api/library' -and $v -match '(?s)if \(VoiceCore\.NeedsRace\(ans\.Intent\)\)\s*\{\s*if \(SessionOn\(\)\).*?lastRace = VoiceCore\.LastRaceId\(SafeLibrary\(\), out signedIn\);')
-  ok 'W15-C: share and highlights check the sign-in before anything is said or pressed' ($v -match 'if \(VoiceCore\.NeedsSignIn\(p\.Intent\) && !signedIn\) \{ Done\(VoiceCore\.NotSignedIn' -and $v.IndexOf('NeedsSignIn(p.Intent) && !signedIn') -lt $v.IndexOf('Speak(my, p.Say);'))
+  ok 'W15-C: share and highlights check the sign-in before anything is said or pressed' ($v -match 'if \(VoiceCore\.NeedsSignIn\(p\.Intent\) && !signedIn\) \{ Done\(VoiceCore\.NotSignedIn' -and $v.IndexOf('NeedsSignIn(p.Intent) && !signedIn') -lt $v.LastIndexOf('Speak(my, p.Say);'))
+  # W25-B: every key press the voice makes is a key the deck has (deck\layout.json: the exe each MAIN / QUIT key runs), and the ailevel route takes the number
+  $layoutJson = [IO.File]::ReadAllText((Join-Path $root 'deck\layout.json'), [Text.Encoding]::UTF8)
+  $voiceKeys = @('get-out', 'restart-race', 'pause', 'fuel-finish', 'pit-tires', 'pit-fr', 'pit-clear', 'say-thanks', 'skip-session', 'quit-main')
+  $missing = @($voiceKeys | Where-Object { $layoutJson -notmatch ('"exe":\s*"' + [regex]::Escape($_) + '"') -or $v -notmatch ('"' + [regex]::Escape($_) + '"') })
+  ok 'W25-B the voice presses the deck keys by their layout.json exe names (c=key&a=<exe>): get-out restart-race pause fuel-finish pit-tires pit-fr pit-clear say-thanks skip-session quit-main' ($missing.Count -eq 0) ($missing -join ' ')
+  $al = [IO.File]::ReadAllText((Join-Path $root 'dash\src\ailevel.cs'))
+  ok 'W25-B the ailevel route takes a number from RangeLo + step to RangeHi - step (5 to 120) and sets the range around it; the voice sends the same 5 to 120' ($al -match 'lv < RangeLo \+ RangeStep \|\| lv > RangeHi - RangeStep' -and $al -match 's\.Min = lv - RangeStep; s\.Max = lv \+ RangeStep' -and $al -match 'AiLevel' -and $v -match 'n >= 5 && n <= 120')
+  ok 'W25-B restart_race: the moving-car check mirrors the key (VoiceCore.CarMoving: in the car and over 1 m/s) in both places (before and after the window); the seam voice_moving is test mode only' ($v -match 'speed > 1\.0' -and ([regex]::Matches($v, 'p\.Intent == "restart_race" && CarMoving\(\)')).Count -eq 2 -and $v -match 'if \(TestMode\) return Setting\("voice_moving", "0"\) == "1";')
+  ok 'W25-B the unknown path speaks its reprompt (Speak before Done) and the prompt keeps the order rules, lists, audio' ($v -match '(?s)if \(p\.Intent == "unknown"\)\s*\{[^}]*Speak\(my, p\.Say\);[^}]*Done\(p\.Which' -and $v -match 'OpenAiBody\(string model, string rules, string lists, string b64\)' -and $v.IndexOf('{\"role\":\"system\"') -lt $v.IndexOf('\"type\":\"input_audio'))
   $cs5 = @('\$"', '\?\.', 'nameof\(', '\bout var\b', '\basync\b', '\bawait\b', '\)\s*=>')
   $bad = @($cs5 | Where-Object { $v -match $_ -or ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'voice-main.cs')) -match $_) })
   ok 'C# 5 only in voice.cs and voice-main.cs' ($bad.Count -eq 0) ($bad -join ' ')
