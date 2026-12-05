@@ -86,13 +86,60 @@ function Get-LiveRoot {
 $script:LiveRoot = Get-LiveRoot
 $script:guardRoot = $script:LiveRoot
 
-# W43-B: the W20-A rule only sees suites that read the hook or the lock; friends-test drove the live irdash from a worktree
-# without either. A suite whose own (non-comment) text names the live port 8199 together with a route that does something
-# (/api/do, /api/guest/do, /api/keymsg, /api/doctor/run, /api/nightly/run, /api/open, /api/test, /phone/pair, /phone/revoke) or a POST is
-# refused. A suite that only GETs /state, /health, /api/library ... or talks to a pretend irdash on 8298/8299 still runs.
+# W43-B2: the guard at the moment of sending. From a worktree (without the lead's PADDOCK_LIVE_FROM_WORKTREE=1) Invoke-WebRequest and
+# Invoke-RestMethod are shadowed by the two functions below: a request to the live port 8199 (localhost, 127.0.0.1, [::1]) that is not a
+# GET of a read route is refused BEFORE any connection ("NOT RUN: worktree (a live send was refused: <method> <path>)"). Port 8298/8299
+# (the pretend irdash) and every other host pass untouched. No suite uses curl.exe (checked 2026-12-05).
+# .NET senders (HttpWebRequest, WebClient) cannot be shadowed by a function, so a suite that uses one is still judged by its TEXT
+# (Test-SendsToLive below, W43-B's rule narrowed to those few files). The .cs harnesses never send to 8199 (they run their own Server
+# on a test port; the 8199 in them is only an asserted string).
+# PADDOCK_GUARD_THROW=1 (the guard's own test) throws instead of printing the line and exiting 3; $global:PaddockRealSend, when set,
+# stands in for the real cmdlet (a seam so the test can prove nothing was sent).
+function Test-LiveSendAllowed([string]$uri, [string]$method, [bool]$hasBody) {
+  $u = $null; try { $u = [Uri]$uri } catch { return $true }
+  if (-not $u.IsAbsoluteUri -or $u.Port -ne 8199) { return $true }
+  if (-not $u.IsLoopback) { return $true }   # localhost, 127.0.0.1 and [::1]
+  if ($method -ne 'GET' -or $hasBody) { return $false }
+  $p = $u.AbsolutePath
+  if ($p -match '^/(state|health|doctor|api/library|api/review|api/addon|api/voice|api/settings|deck/summary|phone/state|phone/?$|replay|sessions|official|app/|v2/|vault/recorder|trackmap)') { return $true }
+  return [bool]($p -match '\.(js|css|html|json|png|jpg|jpeg|svg|ico|woff2?|webp|mp4|webm)$')
+}
+function Test-GuardSend([object[]]$a) {
+  $uri = $null; $method = 'GET'; $body = $false
+  $valued = 'Method','Body','ContentType','TimeoutSec','Headers','OutFile','InFile','UserAgent','Credential','WebSession','SessionVariable','MaximumRedirection','Proxy','Authentication','Token','Form','TransferEncoding','CustomMethod','Certificate','CertificateThumbprint'
+  for ($i = 0; $i -lt $a.Count; $i++) {
+    $t = $a[$i]
+    if ($t -is [string] -and $t -match '^-([A-Za-z]+):?$') {
+      $n = $Matches[1]
+      if ($n -eq 'Uri' -or ('Uri'.StartsWith($n, 'OrdinalIgnoreCase') -and $n.Length -ge 2)) { $uri = [string]$a[$i + 1]; $i++; continue }
+      $hit = $valued | Where-Object { $_.StartsWith($n, 'OrdinalIgnoreCase') } | Select-Object -First 1
+      if ($hit) {
+        if ($hit -in 'Method', 'CustomMethod') { $method = ([string]$a[$i + 1]).ToUpper() }
+        if ($hit -in 'Body', 'InFile', 'Form') { $body = $true }
+        $i++
+      }
+      continue
+    }
+    if (-not $uri) { $uri = [string]$t }
+  }
+  if ($uri -and -not (Test-LiveSendAllowed $uri $method $body)) {
+    $path = try { ([Uri]$uri).PathAndQuery } catch { $uri }
+    $msg = "NOT RUN: worktree (a live send was refused: $method $path)"
+    if ($env:PADDOCK_GUARD_THROW -eq '1') { throw $msg }
+    Write-Output $msg; exit 3
+  }
+}
+if ($env:PADDOCK_LIVE_FROM_WORKTREE -ne '1' -and (Test-InWorktree)) {
+  function global:Invoke-WebRequest { Test-GuardSend $args; if ($global:PaddockRealSend) { & $global:PaddockRealSend 'Invoke-WebRequest' } else { Microsoft.PowerShell.Utility\Invoke-WebRequest @args } }
+  function global:Invoke-RestMethod { Test-GuardSend $args; if ($global:PaddockRealSend) { & $global:PaddockRealSend 'Invoke-RestMethod' } else { Microsoft.PowerShell.Utility\Invoke-RestMethod @args } }
+}
+
+# W43-B (narrowed by W43-B2): only suites that send with .NET classes the wrappers cannot see are refused by text: their own
+# (non-comment) text names the live port 8199 with a route that does something or a POST. # paddock-offline: exempts a suite.
 function Test-SendsToLive([string]$path) {
   if (Select-String -LiteralPath $path -Pattern '^# paddock-offline:' -Quiet) { return $false }
   $t = (@(Get-Content -LiteralPath $path) | Where-Object { $_ -notmatch '^\s*#' }) -join "`n"
+  if ($t -notmatch 'HttpWebRequest|Net\.WebClient|HttpClient') { return $false }
   if ($t -notmatch '(localhost|127\.0\.0\.1|\[::1\]):8199|\$port\s*=\s*8199') { return $false }
   return [bool]($t -match '/api/(do|guest/do|keymsg|doctor/run|nightly/run|open|test)\b|/phone/(pair|revoke)\b|-Method\s+[''"]?POST')
 }
