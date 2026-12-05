@@ -42,6 +42,7 @@ namespace IRDash
             try { Story(tmp); } catch (Exception ex) { Ok("3. story ran", false, ex.ToString()); }
             try { ThumbTest(tmp, ffmpeg, clip, shots); } catch (Exception ex) { Ok("4. thumbnail ran", false, ex.ToString()); }
             try { HighlightsTest(tmp, ffmpeg, ffprobe, clip); } catch (Exception ex) { Ok("5. highlights ran", false, ex.ToString()); }
+            try { Tonight(tmp, shots); } catch (Exception ex) { Ok("7. tonight ran", false, ex.ToString()); }
             try { Model(tmp); } catch (Exception ex) { Ok("6. model hook ran", false, ex.ToString()); }
             Console.WriteLine("DONE");
             return fails == 0 ? 0 : 1;
@@ -230,8 +231,8 @@ namespace IRDash
             List<string> kinds = new List<string>(); double total = 0;
             foreach (HlSeg s in p) { kinds.Add(s.Kind + "@" + s.From.ToString("0", Inv)); total += s.Len; }
             Console.WriteLine("  plan: " + string.Join(" ", kinds.ToArray()) + " = " + total.ToString("0.0", Inv) + " s");
-            Ok("5. the order: start, the passes and incidents in time order, the best lap, the last lap",
-                string.Join(" ", kinds.ToArray()) == "start@37 pass@114 passed@194 pass@294 best@464 last@1175", string.Join(" ", kinds.ToArray()));
+            Ok("5. the order: start, the passes and incidents in time order (the largest incident keeps its own cut, the pass beside it joins it), the best lap, the last lap",
+                string.Join(" ", kinds.ToArray()) == "start@37 pass@114 passed@194 incident@294 best@464 last@1175", string.Join(" ", kinds.ToArray()));
             Ok("5. a pass inside the start is in the start already (not twice)", !kinds.Contains("pass@39"));
             Ok("5. a pass and an incident 2 s apart are one cut", p[3].From == 294 && p[3].To == 306, p[3].From + "-" + p[3].To);
             Ok("5. at most 3 minutes", total <= 180, total.ToString(Inv));
@@ -240,10 +241,10 @@ namespace IRDash
             List<HlSeg> q = Highlights.Plan(37, many, 1200, 1294, 1500, 1530);
             double qt = 0; int qp = 0, qi = 0; foreach (HlSeg s in q) { qt += s.Len; if (s.Kind == "pass") qp++; if (s.Kind == "incident" || s.Kind == "passed") qi++; }
             Ok("5. 40 moments: still at most 3 minutes, with the spare second a cut can grow", qt + q.Count <= 180 + 1, (qt + q.Count).ToString(Inv));
-            Ok("5. his passes go in first: 13 passes are more than 3 minutes hold, so no pass against him and no incident gets in", qp >= 6 && qi == 0, qp + " passes, " + qi + " others");
+            Ok("5. his passes go in first: 13 passes are more than 3 minutes hold, so no pass against him; only the reserved largest incident gets in", qp >= 6 && qi == 1, qp + " passes, " + qi + " others");
             Ok("5. the best lap that is the last lap is not shown twice", Highlights.Plan(37, null, 1170, 1200, 1200, 1230).FindAll(delegate (HlSeg s) { return s.Kind == "best"; }).Count == 0);
             List<Chapter> ch = Highlights.ChaptersOf(p);
-            Ok("5. the highlights' own chapters start at 0:00 Start", ch.Count >= 3 && ch[0].Sec == 0 && ch[0].Label == "Start", ch.Count.ToString(Inv));
+            Ok("5. the highlights' own chapters start at 0:00 START", ch.Count >= 3 && ch[0].Sec == 0 && ch[0].Label == "START", ch.Count.ToString(Inv));
 
             // a real join of the fixture clip: three cuts, hard, stream copy
             List<HlSeg> real = new List<HlSeg>();
@@ -261,6 +262,44 @@ namespace IRDash
             Highlights.Ffprobe = delegate (string args, int msx) { return "241.0\n"; };
             Ok("5. a join that came out over 3 minutes is not kept", Highlights.Run(ffmpeg, ffprobe, clip, real, Path.Combine(tmp, "long.highlights.mp4"), out sec).Contains("not kept") && !File.Exists(Path.Combine(tmp, "long.highlights.mp4")));
             Highlights.Ffprobe = null;
+        }
+
+
+        // ---------------- 7 (W32-A): the highlights tell the race's story, from the trimmed Road America field log (4 Dec 2026, won from P20) ----------------
+        static bool Covers(List<HlSeg> p, double sec) { foreach (HlSeg s in p) if (s.From <= sec && sec <= s.To) return true; return false; }
+        static void Tonight(string tmp, string shots)
+        {
+            string fix = Path.GetFullPath(Path.Combine(shots, "..", "..", "fixtures", "review", "field-roadamerica.json"));
+            string fdir = Path.Combine(tmp, "field-ra"); Directory.CreateDirectory(fdir);
+            File.Copy(fix, Path.Combine(fdir, "f20261204-203313-2.json"), true);
+            Pack.FieldDirOverride = fdir;
+            RfData d = RfData.FromJson(File.ReadAllText(fix, Encoding.UTF8));
+            RaceInfo r = new RaceInfo(); r.Id = "ra"; r.IsRace = true; r.StartMs = d.StartMs; r.Sec = 1012; r.Laps = 11; r.Best = 84.4989; r.BestLap = 5; r.Car = "Toyota GR86"; r.Track = "Road America";
+            r.File = Path.Combine(tmp, "sessions", "ra.mp4");
+            RecSess s = new RecSess(); s.Id = r.Id;
+            // video second = session time - 137 (lap 1 starts 40 s into the video)
+            double[][] laps = { new double[] { 1, 177.124 }, new double[] { 2, 264.403 }, new double[] { 3, 349.079 }, new double[] { 4, 434.106 }, new double[] { 5, 519.989 }, new double[] { 6, 604.488 },
+                                new double[] { 7, 689.613 }, new double[] { 8, 775.574 }, new double[] { 9, 860.147 }, new double[] { 10, 946.024 }, new double[] { 11, 1032.142 } };
+            foreach (double[] l in laps) s.LapRows.Add(new double[] { l[0], l[1] - 137, 85, 1, 0, double.NaN });
+            Action<double, string, string> mk = delegate (double sec, string kind, string label) { RaceMarker m = new RaceMarker(); m.Sec = sec; m.Kind = kind; m.Label = label; r.Markers.Add(m); };
+            mk(40, "start", "START"); mk(150, "incident", "INCIDENT +1x"); mk(330, "incident", "INCIDENT +4x"); mk(600, "incident", "INCIDENT +2x");
+            mk(383, "best", "BEST LAP"); mk(982, "finish", "FINISH");
+            Facts f = new Facts(); f.Car = r.Car; f.Track = r.Track;
+            List<Moment> moments = new List<Moment>();
+            double dec = Pack.Story(r, s, new CutPlan(), f, moments);
+            Ok("7. tonight: the decisive pass is the lap 9 pass, at video 730 s", Math.Abs(dec - 729.965) < 0.01, dec.ToString(Inv));
+            f.Finish = 1;
+            List<HlSeg> plan = Pack.PlanFor(r, moments, f);
+            double tot = 0; foreach (HlSeg g in plan) tot += g.Len + 1;
+            Console.WriteLine("  tonight's plan: " + string.Join(" ", plan.ConvertAll<string>(delegate (HlSeg g) { return g.Kind + "@" + g.From.ToString("0", Inv) + "+" + g.Len.ToString("0", Inv); }).ToArray()) + " = " + tot.ToString("0", Inv) + " s");
+            Ok("7. the reel holds the decisive pass", Covers(plan, dec));
+            Ok("7. the reel holds the largest incident (the 4x on lap 4)", Covers(plan, 330));
+            Ok("7. the reel stays under 3 minutes", tot <= 181, tot.ToString("0", Inv));
+            List<Chapter> ch = Highlights.ChaptersOf(plan); string words = string.Join(" | ", ch.ConvertAll<string>(delegate (Chapter c) { return c.Label; }).ToArray());
+            Console.WriteLine("  chapters: " + words);
+            Ok("7. the largest incident has its own cut, worded INCIDENT · 4x", plan.Exists(delegate (HlSeg g) { return g.Kind == "incident" && g.Label == "INCIDENT · 4x" && g.From <= 330 && 330 <= g.To; }), words);
+            Ok("7. the decisive pass is worded PASS · P.. TO P.. · L9 and has a cut of its own", plan.Exists(delegate (HlSeg g) { return Regex.IsMatch(g.Label, "^PASS · P[0-9]+ TO P[0-9]+ · L9$") && g.From <= dec && dec <= g.To; }), words);
+            Ok("7. the chapters: START first, BEST LAP · L5, LAST LAP, FINISH · P1 last, all caps, no em dash", ch.Count > 0 && ch[0].Label == "START" && words.Contains("BEST LAP · L5") && words.Contains("LAST LAP | FINISH · P1") && ch[ch.Count - 1].Label == "FINISH · P1" && !Regex.IsMatch(words.Replace("4x", ""), "[a-z]") && words.IndexOf((char)0x2014) < 0, words);
         }
 
         // ---------------- 6 ----------------
