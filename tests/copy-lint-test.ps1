@@ -219,7 +219,14 @@ try {
   $own = '^(WAITING|Waiting|ON YT|ON YOUTUBE|On YouTube|OFFLINE)\b|^OFFLINE$'
   $pageJs = [IO.File]::ReadAllText((Join-Path $root 'dash\www\app\pages\races.js'), [Text.Encoding]::UTF8)
   $deckAll = [IO.File]::ReadAllText((Join-Path $root 'deck-intro\plugin.html'), [Text.Encoding]::UTF8)
-  $deckRaces = [regex]::Match($deckAll, '(?s)const isRace = x =>.*?REVIEW screen \(D4').Value
+  $deckRacesFull = [regex]::Match($deckAll, '(?s)const isRace = x =>.*?REVIEW screen \(D4').Value
+  $deckRaces = $deckRacesFull -replace '(?m)^const SHARE_FALLBACK = .*$', ''   # W35-C: the one table of fallback words, checked on its own below
+  # W35-C: the failed words (one fixed word per Halt message) are on the server list too, and the deck's fallback table holds only server words
+  ok 'D. W35-C the server list holds the failed words (FILE GONE, REJECTED, LOST, UNCONFIRMED, QUOTA)' (($serverWords -contains 'FILE GONE') -and ($serverWords -contains 'REJECTED') -and ($serverWords -contains 'LOST') -and ($serverWords -contains 'UNCONFIRMED') -and ($serverWords -contains 'QUOTA')) ($serverWords -join ' | ')
+  $fbLine = [regex]::Match($deckRacesFull, '(?m)^const SHARE_FALLBACK = \{.*\};').Value
+  $fbWords = @([regex]::Matches($fbLine, "'([A-Z][A-Z ·]+)'") | ForEach-Object { $_.Groups[1].Value })
+  $fbBad = @($fbWords | Where-Object { $_ -cne 'SHARING' -and $serverWords -cnotcontains $_ -and $serverWords -cnotcontains ($_ -replace ' . NO INTERNET$', '') })
+  ok "D. W35-C the deck's fallback table (SHARE_FALLBACK) holds only words the server spells ($($fbWords -join ', '); not on the list: $($fbBad -join ', '))" ($fbWords.Count -ge 6 -and $fbBad.Count -eq 0)
   $pageOwn = @(& $strings $pageJs | Where-Object { $_ -cmatch $own -and $_ -cnotmatch '^OFFLINE . OLD DATA$' })
   $deckOwn = @(& $strings $deckRaces | Where-Object { $_ -cmatch $own })
   ok "D. races.js holds no WAITING / ON YT / ON YOUTUBE / OFFLINE string of its own ($($pageOwn -join ', '))" ($pageJs.Length -gt 1000 -and $pageOwn.Count -eq 0)

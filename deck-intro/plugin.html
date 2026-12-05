@@ -1779,8 +1779,12 @@ const RED = C.redText, AMBER = C.amber;
 // (before the middle dot, else before its first space after the verb: SHARING / 42 %).
 const wordParts = w => { const s = String(w || ''), i = s.indexOf(' · '); if (i >= 0) return [s.slice(0, i), s.slice(i + 3)]; const m = /^(\S+) (.+)$/.exec(s); return m ? [m[1], m[2]] : [s, '']; };
 // the one state line of a race, in the colour-by-job language: amber = busy or needs you (D5: busy was gold), green = done, red = broke, grey = nothing
+const SHARE_FALLBACK = { sharing: 'SHARING', queued: 'WAITING', shared: 'ON YOUTUBE', failed: 'SHARE FAILED', signin: 'SIGN IN', offline: 'WAITING · NO INTERNET' };
 const raceState = x => {
-  const st = x.state || {}, k = st.kind || 'none', word = String(x.shareWord || '');
+  const st = x.state || {}, kind = st.kind || 'none';
+  // W35-C: irdash's word wins; an older irdash or a mock sends none, so each kind has a local one (never a sentence)
+  const word = String(x.shareWord || SHARE_FALLBACK[kind] || '');
+  const k = word === 'SIGN IN' ? 'signin' : kind;      // the SIGN IN word is always the press that opens the sign-in
   const look = { sharing: ['amber', AMBER], queued: ['amber', AMBER], shared: ['go', GREEN], failed: ['amber', RED], signin: ['amber', AMBER], offline: ['grey', C.muted] }[k] || ['grey', C.muted];
   return { k, word, long: word, parts: wordParts(word), col: look[1], style: look[0] };
 };

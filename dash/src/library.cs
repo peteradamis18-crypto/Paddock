@@ -295,7 +295,7 @@ namespace IRDash
         // W33-D: what LeadLap read, and from which log as it was then (File null = no log yet, asked again after RetryMs)
         internal class LeadSeen { public string File; public long Len; public DateTime Write; public int Lap; public double RetryAt; }
         internal static readonly Dictionary<string, LeadSeen> leadLaps = new Dictionary<string, LeadSeen>();
-        internal const double LeadRetryMs = 60000, LeadYoungMs = 600000;
+        internal const double LeadRetryMs = 60000, LeadYoungMs = 600000, LeadYoungRetryMs = 30000;
 
         // the first lap he was in P1, read straight from the field log (Debrief.FirstLeadLap, no JSON); 0 = never led, or no log yet.
         // Kept while the log is the same length and write time (the log is large and the index is rebuilt often). W33-D: a race under
@@ -308,7 +308,7 @@ namespace IRDash
                 LeadSeen c;
                 if (leadLaps.TryGetValue(r.Id, out c))
                 {
-                    if (c.File == null) { if (now < c.RetryAt) return 0; }
+                    if (c.File == null) { if (now < c.RetryAt) return c.Lap; }
                     else
                     {
                         try { FileInfo fi = new FileInfo(c.File); if (fi.Exists && fi.Length == c.Len && fi.LastWriteTimeUtc == c.Write) return c.Lap; }
@@ -328,7 +328,12 @@ namespace IRDash
             if (file == null) n.RetryAt = now + LeadRetryMs;
             else
             {
-                if (now - (r.StartMs + r.Sec * 1000) < LeadYoungMs) return lap;      // too fresh to keep
+                if (now - (r.StartMs + r.Sec * 1000) < LeadYoungMs)      // W35-C: too fresh to keep for good: held 30 s, then read again
+                {
+                    n.File = null; n.RetryAt = now + LeadYoungRetryMs;
+                    lock (leadLaps) leadLaps[r.Id] = n;
+                    return lap;
+                }
                 try { FileInfo fi = new FileInfo(file); n.Len = fi.Length; n.Write = fi.LastWriteTimeUtc; } catch { return lap; }
             }
             lock (leadLaps) leadLaps[r.Id] = n;
@@ -659,7 +664,8 @@ namespace IRDash
         // ---- W32-B: ONE word for the share state, from here; the RACES page, the deck's RACES screen and the voice show it as it comes ----
         // (findings-pass-28 items 2, 3, 5). Caps, the middle dot, no sentence. Nothing else in Paddock spells these words.
         public const string WordSignIn = "SIGN IN", WordNotShared = "NOT SHARED", WordPreparing = "PREPARING", WordWaiting = "WAITING",
-                            WordOnYouTube = "ON YOUTUBE", WordFailed = "SHARE FAILED", WordMaking = "HIGHLIGHTS \u00B7 MAKING", WordHighlights = "HIGHLIGHTS";
+                            WordOnYouTube = "ON YOUTUBE", WordFailed = "SHARE FAILED", WordMaking = "HIGHLIGHTS \u00B7 MAKING", WordHighlights = "HIGHLIGHTS",
+                            WordFileGone = "FILE GONE", WordRejected = "REJECTED", WordLost = "LOST", WordUnconfirmed = "UNCONFIRMED", WordQuota = "QUOTA";      // W35-C: why a share failed, one word per Halt
         public const double HlMinSec = 30, HlMakingMs = 10 * 60000;      // no reel under 30 s; a race that ended in the last 10 minutes has its reel coming
         const string Mid = " \u00B7 ";
 
@@ -668,7 +674,17 @@ namespace IRDash
             Match m = Regex.Match(j ?? "", "\"" + key + "\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
             return m.Success ? m.Groups[1].Value.Replace("\\\"", "\"").Replace("\\\\", "\\") : "";
         }
-        static string FirstWord(string t) { Match m = Regex.Match(t ?? "", "[A-Za-z0-9]+"); string w = m.Success ? m.Value.ToUpperInvariant() : ""; return w.Length > 12 ? w.Substring(0, 12) : w; }
+        // W35-C: each Halt message (youtube.cs) has ONE fixed word; a message nothing matches gets none (never the first word of a sentence)
+        static string FailWord(string err)
+        {
+            string e = err ?? "";
+            if (Regex.IsMatch(e, "race video file (is gone|is empty|got shorter)", RegexOptions.IgnoreCase)) return WordFileGone;
+            if (Regex.IsMatch(e, "YouTube (rejected|deleted) the video", RegexOptions.IgnoreCase)) return WordRejected;
+            if (Regex.IsMatch(e, "kept losing the upload", RegexOptions.IgnoreCase)) return WordLost;
+            if (Regex.IsMatch(e, "did not (say its address|confirm it)", RegexOptions.IgnoreCase)) return WordUnconfirmed;
+            if (Regex.IsMatch(e, "upload limit|daily limit|quota", RegexOptions.IgnoreCase)) return WordQuota;
+            return "";
+        }
         // 9 AM, 12 PM: the hour the daily-limit hold ends (YouTube's retry time; 9 AM when it is not known yet)
         static string HourWord(DateTime retry)
         {
@@ -691,7 +707,7 @@ namespace IRDash
                     if (Regex.IsMatch(err, "no internet", RegexOptions.IgnoreCase)) return WordWaiting + Mid + "NO INTERNET";
                     return WordWaiting;
                 case "offline": return WordWaiting + Mid + "NO INTERNET";
-                case "failed": { string w = FirstWord(err); return WordFailed + (w.Length > 0 ? Mid + w : ""); }
+                case "failed": { string w = FailWord(err); return WordFailed + (w.Length > 0 ? Mid + w : ""); }
                 case "signin": return WordSignIn;
             }
             return signedIn ? WordNotShared : WordSignIn;
@@ -1067,6 +1083,11 @@ namespace IRDash
         // GET /api/library: the RACES page (W1-4)
         public static string Json()
         {
+            HoldSignedIn();
+            try { return JsonBody(); } finally { signedMemo = 0; }
+        }
+        static string JsonBody()
+        {
             List<RaceInfo> all = SessionIndex.All(), trash = TrashList();
             long tb = 0; foreach (RaceInfo r in trash) tb += r.Bytes;
             Store st = Storage(all, tb); string sj = StoreJson(st);
@@ -1099,6 +1120,11 @@ namespace IRDash
         // min, saved and freeGb stay for the old deck screen until W1-5.
         public static string DeckJson()
         {
+            HoldSignedIn();
+            try { return DeckBody(); } finally { signedMemo = 0; }
+        }
+        static string DeckBody()
+        {
             List<RaceInfo> all = SessionIndex.All(RigState.SessionOn);
             Store st = Storage(all, TrashBytesQuick());
             StringBuilder sb = new StringBuilder("{\"freeGb\":" + GbOf(st.Free) + ",\"storage\":" + StoreJson(st) + ",\"races\":[");
@@ -1127,7 +1153,16 @@ namespace IRDash
         internal static Action<string, string, string, string, string, string> Enqueued;   // tests: id, file, title, description, privacy, thumb
         const string MsgAlready = "Already on YouTube", MsgWaiting = "Already waiting for YouTube", MsgCommentary = "Talk over the race first: there is no commentary yet";
 
-        static bool SignedIn() { return Regex.IsMatch(YouTube(), "\"signedIn\"\\s*:\\s*true"); }
+        // W35-C: a list (Json / DeckJson) reads the sign-in once, not once per race per word
+        [ThreadStatic] static int signedMemo;       // 0 = not held (a lone call reads), 1 = signed out, 2 = signed in
+        internal static int SignedInReads;          // tests: how many real reads
+        static bool SignedIn()
+        {
+            if (signedMemo != 0) return signedMemo == 2;
+            SignedInReads++;
+            return Regex.IsMatch(YouTube(), "\"signedIn\"\\s*:\\s*true");
+        }
+        static void HoldSignedIn() { signedMemo = 0; signedMemo = SignedIn() ? 2 : 1; }
         static int TemplateNow() { Match m = Regex.Match(YouTube(), "\"template\"\\s*:\\s*([1-5])"); return m.Success ? int.Parse(m.Groups[1].Value, Inv) : 1; }
         static string PrivacyNow() { return Regex.IsMatch(YouTube(), "\"privacy\"\\s*:\\s*\"public\"") ? "public" : "private"; }
 
