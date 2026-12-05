@@ -565,6 +565,8 @@ const Talk = {
     if (this.st === 'listening') return Object.assign(b, { label: ['LISTENING'], role: 'listen', count: { main: String(this.left()) } });
     if (this.st === 'thinking') return Object.assign(b, { label: ['THINKING'] });
     if (this.st === 'key') return Object.assign(b, { label: ['KEY', 'NEEDED'], role: 'amber' });
+    if (this.st === 'confirm') return Object.assign(b, { label: ['CANCEL'], role: 'amber' });   // a press cancels the waiting plan
+    if (this.st === 'failed') return Object.assign(b, { label: ['TRY', 'AGAIN'] });
     return b;
   },
   async fetch() { this.askedAt = performance.now(); try { this.take(await (await fetchT(API + '/api/voice', 0, { 'X-Paddock': PADDOCK_SECRET })).json()); } catch (e) { this.take(null); } },
