@@ -748,7 +748,7 @@ namespace IRDash
         internal static string HlWordOf(bool isRace, double sec, double endMs, double nowMs)
         {
             if (!isRace) return "";
-            if (sec >= HlMinSec) { int s = (int)Math.Round(sec); return WordHighlights + " " + (s / 60).ToString(Inv) + ":" + (s % 60).ToString("00", Inv); }
+            if (sec >= HlMinSec) { int s = (int)Math.Round(sec); return WordHighlights + " " + TimeFmt.Clock(s); }   // T3: the one clock format (timefmt.cs), not a hand-made m:ss
             if (sec <= 0 && nowMs - endMs >= 0 && nowMs - endMs <= HlMakingMs) return WordMaking;
             return "";
         }
