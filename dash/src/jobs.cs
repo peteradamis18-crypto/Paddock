@@ -31,7 +31,9 @@ namespace IRDash
         // is a session on? Program sets it to RigState.SessionOn; tests set a stub. null = never.
         public static Func<bool> SessionOn;
         public static Func<DateTime> Clock;                 // tests
-        public static int GraceMs = 20000;                  // after a session ends: a practice -> race visit reconnects in seconds
+        public static int StartWindowS = 60;                // W16-D: jobs that ran in the first minute after start are logged as one line
+        static DateTime startedAt; static int startN; static double startTook; static bool startFlushed;
+        public static int GraceMs = 20000;                 // after a session ends: a practice -> race visit reconnects in seconds
 
         static readonly object gate = new object();
         static readonly List<Job> queue = new List<Job>();
@@ -126,7 +128,7 @@ namespace IRDash
 
         static void Loop()
         {
-            onWorker = true;
+            onWorker = true; startedAt = Now;
             // low CPU, very low disk and memory priority for everything this thread does (deletes, copies, file reads)
             try { Background = SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN); } catch { Background = false; }
             if (!Background) Log.W("jobs: Windows did not accept background mode for the job thread - jobs run at below-normal priority only");
@@ -136,6 +138,7 @@ namespace IRDash
                 try
                 {
                     DateTime now = Now;
+                    FlushStart(now);
                     bool free = FreeNow(now);
                     lock (gate)
                     {
@@ -150,10 +153,21 @@ namespace IRDash
                     r.Waited = Math.Max(0, (runningSince - j.Queued).TotalSeconds); r.Took = sw.Elapsed.TotalSeconds;
                     lock (gate) { r.Yielded = yielded; running = null; recent.Add(r); if (recent.Count > 40) recent.RemoveAt(0); ranCount++; }
                     if (!j.Routine || r.Waited >= 1 || r.Took >= 1 || r.Yielded || err.Length > 0)
-                        Log.W("jobs: " + j.Name + " ran (waited " + S(r.Waited) + " s, took " + S(r.Took) + " s" + (r.Yielded ? ", paused for a session" : "") + ")");
+                    {
+                        if (err.Length == 0 && !startFlushed && (Now - startedAt).TotalSeconds < StartWindowS) { startN++; startTook += r.Took; }   // W16-D: counted, summed up in one line later
+                        else Log.W("jobs: " + j.Name + " ran (waited " + S(r.Waited) + " s, took " + S(r.Took) + " s" + (r.Yielded ? ", paused for a session" : "") + ")");
+                    }
                 }
                 catch (Exception ex) { lock (gate) running = null; Log.W("jobs: " + ex.Message); Thread.Sleep(1000); }
             }
+        }
+
+        // W16-D: once the first minute is over, the start-up jobs are one line ("jobs after start: 14 ran in 3.2 s"); a failed job keeps its own line
+        static void FlushStart(DateTime now)
+        {
+            if (startFlushed || (now - startedAt).TotalSeconds < StartWindowS) return;
+            startFlushed = true;
+            if (startN > 0) Log.W("jobs after start: " + startN + " ran in " + S(startTook) + " s");
         }
 
         static string S(double v) { return v.ToString("0.0", CultureInfo.InvariantCulture); }

@@ -366,6 +366,13 @@ namespace IRDash
         static string cvPriority = "";
         // Lets the guarded test place a session start in the worker's launch window.
         internal static Action CvBeforeLaunch;
+        // W16-D: the cuts that finished since the queue was last empty are one log line ("debrief: 8 clips cut"); a failed cut keeps its own line
+        static int cvCutN;
+        internal static void CvFlushLog()
+        {
+            int n; lock (cvGate) { n = cvCutN; cvCutN = 0; }
+            if (n > 0) Log.W("debrief: " + n + (n == 1 ? " clip cut" : " clips cut"));
+        }
 
         static void CvEnsure()
         {
@@ -383,7 +390,7 @@ namespace IRDash
             {
                 CvJob j = null;
                 lock (cvGate) { foreach (CvJob o in cvJobs) if (o.State == "queued") { j = o; break; } }
-                if (j == null) { Thread.Sleep(250); continue; }
+                if (j == null) { CvFlushLog(); Thread.Sleep(250); continue; }
                 if (Program.IsDriving) { Thread.Sleep(1000); continue; }        // he is driving: not a single cut now
                 CvRun(j);
             }
@@ -407,8 +414,7 @@ namespace IRDash
                 { try { File.Delete(tmp); } catch { } lock (cvGate) { j.State = "error"; } Log.W("debrief: could not cut " + j.Id + " (" + (se ?? "").Trim() + ")"); return; }
                 if (File.Exists(j.Out)) File.Delete(j.Out);
                 File.Move(tmp, j.Out);
-                lock (cvGate) { j.State = "ready"; }
-                Log.W("debrief: corner clip " + j.Id + " cut (" + j.Dur.ToString("0.0", Inv) + " s, -c copy)");
+                lock (cvGate) { j.State = "ready"; cvCutN++; }
             }
             catch (Exception ex) { lock (cvGate) { j.State = "error"; } Log.W("debrief: corner clip " + j.Id + ": " + ex.Message); }
         }

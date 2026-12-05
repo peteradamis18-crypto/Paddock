@@ -23,6 +23,7 @@ try {
     $log = if (Test-Path "$tmp\jobs-unit.log") { Get-Content "$tmp\jobs-unit.log" -Raw } else { '' }
     Check 'one log line per job: "jobs: <name> ran (waited x s, took y s)"' ($log -match 'jobs: cut 1 ran \(waited \d+\.\d s, took \d+\.\d s\)')
     Check 'a paused job says so in the log' ($log -match 'jobs: steps paused - a session started; the rest runs after it')
+    Check 'the job that ran at start is one summary line, not its own line (W16-D)' ($log -match 'jobs after start: 1 ran in \d+\.\d s' -and $log -notmatch 'jobs: free one ran')
   } else { $out }
 
   ''; '7. wired into irdash (source)'

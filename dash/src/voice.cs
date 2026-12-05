@@ -291,6 +291,14 @@ namespace IRDash
         public static bool NeedsRace(string intent) { return intent == "share" || intent == "highlights" || intent == "watch"; }
         public static bool NeedsSignIn(string intent) { return intent == "share" || intent == "highlights"; }
         public const string NotSignedIn = "VOICE · NOT SIGNED IN";
+        // W16-D: the press after the 3 s window was refused or failed: say what did not happen (the log line names the answer code)
+        public static string PressFailWords(string intent)
+        {
+            if (intent == "share" || intent == "highlights") return "NOT SHARED";
+            if (intent == "watch") return "NOT PLAYED";
+            if (intent == "drive") return "NOT STARTED";
+            return "NOT DONE";
+        }
         // the last race and the sign-in out of /api/library's answer: races[0].id ("" = no race) and youtube.signedIn (the RACES tile's)
         public static string LastRaceId(string libraryJson, out bool signedIn)
         {
@@ -605,7 +613,9 @@ namespace IRDash
                     if (my != gen) return;
                     state = "done";
                 }
-                foreach (string[] c in p.Later) Press(c[0], c[1]);
+                // W16-D: the first press the deck's own route refuses (or that fails) ends the line in words; the rest are not sent
+                foreach (string[] c in p.Later)
+                    if (Press(c[0], c[1]) != 200) { if (Live(my)) Done(VoiceCore.PressFailWords(p.Intent), "", null); return; }
             }
             catch (Exception ex) { if (Live(my)) Fail("VOICE · NO ANSWER", ex.GetType().Name + ": " + ex.Message); }
             finally { try { if (File.Exists(wav)) File.Delete(wav); } catch { } }
@@ -707,19 +717,26 @@ namespace IRDash
         }
 
         // ---- the presses: the deck's own /api/do (every guard applies); test mode only logs them ----
-        static void Press(string c, string a)
+        // returns the answer code (200 = done; a refusal's own code, e.g. 409; -1 = no answer); the log line names it
+        static int Press(string c, string a)
         {
             string line = "c=" + c + (a.Length > 0 ? "&a=" + a : "");
-            if (TestMode) { lock (WouldDo) WouldDo.Add(line); Log.W("voice: would do " + line); return; }
+            if (TestMode)
+            {
+                int ts = 200; if (!int.TryParse(Setting("voice_press_status", "200"), out ts)) ts = 200;     // test seam: what the route answers
+                lock (WouldDo) WouldDo.Add(line);
+                Log.W(ts == 200 ? "voice: would do " + line : "voice: " + line + " refused (" + ts + ")");
+                return ts;
+            }
             try
             {
                 string port = Setting("port", "8199");
                 HttpWebRequest req = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:" + port + "/api/do?c=" + Uri.EscapeDataString(c) + (a.Length > 0 ? "&a=" + Uri.EscapeDataString(a) : ""));
                 req.Timeout = 5000; req.Proxy = null; req.Headers["X-Paddock"] = "1";
-                using (HttpWebResponse r = (HttpWebResponse)req.GetResponse()) Log.W("voice: did " + line + " (" + (int)r.StatusCode + ")");
+                using (HttpWebResponse r = (HttpWebResponse)req.GetResponse()) { Log.W("voice: did " + line + " (" + (int)r.StatusCode + ")"); return (int)r.StatusCode; }
             }
-            catch (WebException ex) { HttpWebResponse r = ex.Response as HttpWebResponse; Log.W("voice: " + line + " refused (" + (r != null ? ((int)r.StatusCode).ToString(CultureInfo.InvariantCulture) : ex.Status.ToString()) + ")"); }
-            catch (Exception ex) { Log.W("voice: " + line + ": " + ex.Message); }
+            catch (WebException ex) { HttpWebResponse r = ex.Response as HttpWebResponse; Log.W("voice: " + line + " refused (" + (r != null ? ((int)r.StatusCode).ToString(CultureInfo.InvariantCulture) : ex.Status.ToString()) + ")"); return r != null ? (int)r.StatusCode : -1; }
+            catch (Exception ex) { Log.W("voice: " + line + ": " + ex.Message); return -1; }
         }
         // a top-screen door: the same page request the deck's keys make (Nav, the "nav" state part)
         static void Page(string page)

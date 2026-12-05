@@ -115,6 +115,8 @@ try {
   $exe = Join-Path $bm.Groups[1].Value.Trim() 'irdash.exe'
   $asm = [Reflection.Assembly]::LoadFile($exe)
   $bf = [Reflection.BindingFlags]'Static,Public,NonPublic'
+  $script:dbLog = Join-Path $work 'debrief-test.log'
+  $asm.GetType('IRDash.Log').GetField('FilePath').SetValue($null, [string]$script:dbLog)     # W16-D: the cut summary line is read back below
   $asm.GetType('IRDash.RaceField').GetMethod('Init').Invoke($null, [object[]]@([string]$root)) | Out-Null
   $asm.GetType('IRDash.Vault').GetField('Root').SetValue($null, [string]$vf)     # the engine reads only the scratch vault
   $asm.GetType('IRDash.Corners').GetField('DataRoot', $bf).SetValue($null, [string]$root)   # D-02: the project's corner data (Corners.LoadCorners caches per track)
@@ -312,6 +314,15 @@ try {
   $r2 = DbLap $pbName '8'
   $cs2 = @($r2.obj.corners)
   Check 'all three corner pairs are cut (status ready)' ($cs2.Count -eq 3 -and @($cs2 | Where-Object { $_.status -ne 'ready' }).Count -eq 0)
+  # W16-D: one line for the whole batch, not one per clip; a clip that failed would keep its own line
+  Start-Sleep -Milliseconds 800
+  $asm.GetType('IRDash.Debrief').GetMethod('CvFlushLog', $bf).Invoke($null, @()) | Out-Null
+  [void]$asm.GetType('IRDash.Log').GetMethod('Flush').Invoke($null, [object[]]@([int]3000))
+  $dbText = if (Test-Path $script:dbLog) { [IO.File]::ReadAllText($script:dbLog) } else { '' }
+  $cutLines = @([regex]::Matches($dbText, 'debrief: (\d+) clips? cut'))
+  $cutSum = 0; foreach ($m in $cutLines) { $cutSum += [int]$m.Groups[1].Value }
+  Check "the cuts are logged as summary lines, not one per clip ($($cutLines.Count) line(s), $cutSum clips)" ($cutLines.Count -ge 1 -and $cutLines.Count -le 2 -and $cutSum -ge 6)
+  Check 'no per-clip "corner clip ... cut" line any more' ($dbText -notmatch 'debrief: corner clip \S+ cut')
   Check "the cuts ran BelowNormal (recorded $($r2.obj.videoPriority))" ($r2.obj.videoPriority -eq 'BelowNormal')
   foreach ($c in $cs2) {
     $v = Join-Path $dvClips ($c.videoId + '.mp4'); $rv = Join-Path $dvClips ($c.referenceId + '.mp4')
