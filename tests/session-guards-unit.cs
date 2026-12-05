@@ -125,6 +125,58 @@ namespace IRDash
             Check("the labels: NOT DURING A SESSION, IRACING LOADING, NOT IN AN OFFICIAL RACE", RigState.NotInSession == "NOT DURING A SESSION" && RigState.Loading == "IRACING LOADING" && RigState.NotOfficial == "NOT IN AN OFFICIAL RACE");
             RigState.Feed(false, false, false);
 
+            Console.WriteLine("3d. W55: RaceSoon, 60 min before to 45 min after his next official race; the jobs hold while it, a loading sim or the START mark holds");
+            DateTime t0 = new DateTime(2026, 12, 6, 23, 15, 0, DateTimeKind.Utc);      // 18:15 Eastern, the race
+            DateTime clk = t0; DateTime nextRace = t0;
+            RigState.Clock = delegate { return clk; };
+            RigState.NextRaceUtc = delegate { return nextRace; };
+            Func<double, bool> soonAt = delegate (double minFromStart) { clk = t0.AddMinutes(minFromStart); RigState.RefreshRace(true); return RigState.RaceSoon; };
+            RigState.ForgetRace();
+            Check("61 min before: not RaceSoon", !soonAt(-61));
+            Check("59 min before: RaceSoon, why \"official race in 59 min\"", soonAt(-59) && RigState.RaceSoonWhy == "official race in 59 min");
+            Check("1 min before: \"official race in 1 min\"", soonAt(-0.5) && RigState.RaceSoonWhy == "official race in 1 min");
+            // the race starts: the schedule's next moves on to the race an hour later; the start that passed is remembered
+            nextRace = t0.AddHours(2);
+            Check("44 min after (the schedule's next is 2 h later now): RaceSoon, \"official race 44 min ago\"", soonAt(44) && RigState.RaceSoonWhy == "official race 44 min ago");
+            Check("46 min after: not RaceSoon", !soonAt(46));
+            Check("/rig/state outside the window: \"raceSoon\":false,\"raceSoonWhy\":null", RigState.Json().Contains("\"raceSoon\":false,\"raceSoonWhy\":null"));
+            RigState.ForgetRace(); nextRace = t0;
+            Check("/rig/state in the window: \"raceSoon\":true,\"raceSoonWhy\":\"official race in 30 min\"", soonAt(-30) && RigState.Json().Contains("\"raceSoon\":true,\"raceSoonWhy\":\"official race in 30 min\""));
+            RigState.ForgetRace(); nextRace = DateTime.MinValue;      // Official says MinValue when the next race is not of his series (nextMine false)
+            Check("nextMine false (no race of his): not RaceSoon at any time", !soonAt(-30) && !soonAt(10));
+            RigState.ForgetRace(); nextRace = DateTime.MinValue; soonAt(-30);
+            nextRace = t0; clk = clk.AddSeconds(20); RigState.RefreshRace(false);
+            Check("cheap: the schedule is asked at most every 30 s (a race that appeared 20 s after the last look is not seen yet)", !RigState.RaceSoon);
+            clk = clk.AddSeconds(11); RigState.RefreshRace(false);
+            Check("... and it is seen at the next look, 31 s after the last", RigState.RaceSoon);
+            RigState.Feed(true, false, true); RigState.ForgetRace(); nextRace = t0; clk = t0.AddMinutes(-30); RigState.RefreshRace(false);
+            Check("not asked during a session (the window only matters around one)", !RigState.RaceSoon);
+            RigState.Feed(false, false, false);
+            Check("RigState.RaceWindow (pure): 60 min before = in 60 min, 45 min after = 45 min ago, 45.5 after = null",
+                  RigState.RaceWindow(t0.AddMinutes(-60), t0, DateTime.MinValue) == "official race in 60 min" && RigState.RaceWindow(t0.AddMinutes(45), DateTime.MinValue, t0) == "official race 45 min ago" && RigState.RaceWindow(t0.AddMinutes(45.5), DateTime.MinValue, t0) == null);
+
+            // the jobs, wired as irdash wires them (Jobs.SessionOn / Jobs.HoldWhy = RigState)
+            Jobs.SessionOn = delegate { return RigState.SessionOn; };
+            Jobs.HoldWhy = delegate { return RigState.HoldWhy; };
+            Jobs.Clock = delegate { return clk; };
+            RigState.ForgetRace(); nextRace = t0; Log.Lines.Clear();
+            soonAt(-30);
+            Check("jobs: held while RaceSoon (Free false, the log says \"jobs: held, official race in 30 min\" once)", !Jobs.Free && !Jobs.Free && Log.Lines.FindAll(l => l == "jobs: held, official race in 30 min").Count == 1);
+            soonAt(50);
+            Check("jobs: free again after the window, said once", Jobs.Free && Jobs.Free && Log.Lines.FindAll(l => l.StartsWith("jobs: free again")).Count == 1);
+            watch = "loading"; RigState.WatchSimState = delegate { return watch; }; Log.Lines.Clear();
+            Check("jobs: held while the sim loads (\"jobs: held, the sim is loading\")", !Jobs.Free && Log.Lines.Contains("jobs: held, the sim is loading"));
+            watch = "off"; RigState.WatchSimState = null;
+            string mark = Path.Combine(Path.GetTempPath(), "w55-start-mark-" + Guid.NewGuid().ToString("N") + ".txt");
+            File.WriteAllText(mark, clk.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture) + "\tSTART");
+            RigState.MarkFile = mark; RigState.Probe();
+            Check("jobs: held while the START mark is fresh (HoldWhy \"a START key was pressed\")", RigState.StartPressed && !Jobs.Free && RigState.HoldWhy == "a START key was pressed");
+            File.Delete(mark); RigState.MarkFile = Path.Combine(Path.GetTempPath(), "no-such-start-mark-" + Guid.NewGuid().ToString("N") + ".txt"); RigState.Probe();
+            Check("no hold, no session: Jobs.Free", Jobs.Free && RigState.HoldWhy == null);
+            Check("a session still holds them on its own and the 20 s grace after it stays", Jobs.GraceMs == 20000);
+            Jobs.HoldWhy = null; Jobs.SessionOn = null; Jobs.Clock = null;
+            RigState.NextRaceUtc = null; RigState.ForgetRace(); RigState.Clock = null;
+
             Console.WriteLine("4. which requests change something (they need the header)");
             Check("/api/do, /api/guest/do, /api/doctor/run, /api/keymsg, /api/open, /api/rec/delete need it", Gate.ChangesState("GET", "/api/do") && Gate.ChangesState("GET", "/api/guest/do") && Gate.ChangesState("GET", "/api/doctor/run") && Gate.ChangesState("GET", "/api/keymsg") && Gate.ChangesState("GET", "/api/open") && Gate.ChangesState("GET", "/api/rec/delete"));
             Check("/vault/edit, /vault/delete, /analysis/pro/save, /analysis/pro/delete, /share/make, /phone/revoke need it", Gate.ChangesState("GET", "/vault/edit") && Gate.ChangesState("GET", "/vault/delete") && Gate.ChangesState("GET", "/analysis/pro/save") && Gate.ChangesState("GET", "/analysis/pro/delete") && Gate.ChangesState("GET", "/share/make") && Gate.ChangesState("GET", "/phone/revoke"));

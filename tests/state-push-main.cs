@@ -98,6 +98,8 @@ namespace IRDash
             Ok("every part is there: " + string.Join(", ", want), missing.Count == 0, "missing: " + string.Join(", ", missing.ToArray()));
             Dictionary<string, object> rig = s0 != null && s0.ContainsKey("rig") ? s0["rig"] as Dictionary<string, object> : null;
             Ok("rig carries driving, sessionOn, simRunning, official (W47-B), online", rig != null && rig.ContainsKey("driving") && rig.ContainsKey("sessionOn") && rig.ContainsKey("simRunning") && rig.ContainsKey("official") && rig.ContainsKey("online"), J.Serialize(rig));
+            // W55: no race of his known to this harness (RigState.NextRaceUtc unset): raceSoon false, raceSoonWhy null
+            Ok("rig carries raceSoon (false here) and raceSoonWhy (null) (W55)", rig != null && rig.ContainsKey("raceSoon") && false.Equals(rig["raceSoon"]) && rig.ContainsKey("raceSoonWhy") && rig["raceSoonWhy"] == null, J.Serialize(rig));
             Ok("the keymsg part has no ageMs (the page works it out from at and now)", st != null && !st.Body.Contains("\"ageMs\""), "");
             Ok("lists carries sessions, vault, races, perf, review (W4-1 added review)", s0 != null && s0["lists"] is Dictionary<string, object> && ((Dictionary<string, object>)s0["lists"]).Count == 5, "");
 

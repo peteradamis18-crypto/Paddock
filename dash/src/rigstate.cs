@@ -8,6 +8,8 @@
 //   Busy         SessionOn || SimRunning || StartPressed (the same rule as tests\guard.ps1 Get-RigBusy), BusyWhy says why in one sentence
 //   Official     W47-B: SessionOn and the session YAML says WeekendInfo Official: 1 (fed by the SDK reader once per session version)
 //   SimLoading   W47-B: no SDK session yet but the sim is on its way (its program runs, or the watcher reads starting / loading)
+//   RaceSoon     W55: from 60 min before to 45 min after a race of HIS series (Official's next, the same one HOME counts down to)
+//   HoldWhy      W55: why nothing should fire by itself now (SimLoading, the START mark, RaceSoon), null = nothing holds
 // Gate (below) holds the rules every route and command asks: the session guards, the X-Paddock header rule and the phone's lists.
 // This file depends on nothing in irdash but Log, so tests\rigstate-test.ps1 and tests\session-guards-test.ps1 compile it alone.
 using System;
@@ -73,6 +75,7 @@ namespace IRDash
                 {
                     Thread.Sleep(2000);
                     try { Probe(); } catch (Exception ex) { Log.W("rig state: " + ex.Message); }
+                    try { RefreshRace(false); } catch (Exception ex) { Log.W("rig state: race look: " + ex.Message); }
                 }
             });
             prober.IsBackground = true; prober.Priority = ThreadPriority.BelowNormal; prober.Name = "RigState"; prober.Start();
@@ -189,6 +192,57 @@ namespace IRDash
         }
         public static bool Official { get { return official && SessionOn; } }
 
+        // ---- W55 (findings-pass-44): the hour around an official race of his. Before it nothing knew a race was near: a deploy, an app
+        // fix or a 720 MB upload could land while the sim joined the server. NextRaceUtc is Official's next race of HIS series (the one
+        // HOME counts down to; MinValue = none of his). It is asked by the prober every 30 s, never during a session (the window
+        // only matters around one); the start that has passed is remembered, so "N min ago" holds after the schedule moves on.
+        public static Func<DateTime> NextRaceUtc;
+        public const int RaceBeforeMin = 60, RaceAfterMin = 45, RaceLookSec = 30;
+        static DateTime raceNext = DateTime.MinValue, racePrev = DateTime.MinValue, raceLooked = DateTime.MinValue;
+        public static void RefreshRace(bool force)
+        {
+            DateTime now = Now;
+            if (!force && ((now - raceLooked).TotalSeconds < RaceLookSec || SessionOn)) return;
+            raceLooked = now;
+            DateTime n = DateTime.MinValue; Func<DateTime> f = NextRaceUtc;
+            if (f != null) { try { n = f(); } catch { n = DateTime.MinValue; } }
+            lock (gate)
+            {
+                if (raceNext != DateTime.MinValue && raceNext <= now && raceNext > racePrev) racePrev = raceNext;
+                if (n != DateTime.MinValue && n <= now && n > racePrev) racePrev = n;
+                raceNext = n > now ? n : DateTime.MinValue;
+            }
+        }
+        // tests: forget the remembered start
+        public static void ForgetRace() { lock (gate) { raceNext = DateTime.MinValue; racePrev = DateTime.MinValue; raceLooked = DateTime.MinValue; } }
+        // pure: the reason, or null outside the window. "official race in 12 min" / "official race 20 min ago"
+        public static string RaceWindow(DateTime now, DateTime next, DateTime prev)
+        {
+            if (next != DateTime.MinValue && next > now)
+            {
+                double m = (next - now).TotalMinutes;
+                if (m <= RaceBeforeMin) return "official race in " + Math.Max(1, (int)Math.Ceiling(m)) + " min";
+            }
+            if (prev != DateTime.MinValue && prev <= now)
+            {
+                double m = (now - prev).TotalMinutes;
+                if (m <= RaceAfterMin) return "official race " + (int)Math.Floor(m) + " min ago";
+            }
+            return null;
+        }
+        public static string RaceSoonWhy { get { DateTime n, p; lock (gate) { n = raceNext; p = racePrev; } return RaceWindow(Now, n, p); } }
+        public static bool RaceSoon { get { return RaceSoonWhy != null; } }
+        // what holds the jobs and the Doctor's automatic fixes (a session holds them on its own)
+        public static string HoldWhy
+        {
+            get
+            {
+                if (SimLoading) return "the sim is loading";
+                if (StartPressed) return "a START key was pressed";
+                return RaceSoonWhy;
+            }
+        }
+
         // O1: the minute after the sim closes (the session ended or the sim program went) is not looked at by Rig Doctor: 2026-12-02 20:11:21,
         // one second after "iRacing disconnected", it read the closing sim's priority ("the process has exited") and raised a false alarm.
         public const int AfterSimQuietSec = 60;
@@ -234,13 +288,14 @@ namespace IRDash
         public static string Json()
         {
             bool s = SimRunning, on = SessionOn, d = Driving, st = StartPressed;
-            string why = BusyWhy;
+            string why = BusyWhy, race = RaceSoonWhy;
             DateTime cs, ds, ss, ts; lock (gate) { cs = connectedSince; ds = drivingSince; ss = simSince; ts = startSince; }
             StringBuilder sb = new StringBuilder("{");
             sb.Append("\"simRunning\":").Append(B(s)).Append(",\"sessionOn\":").Append(B(on)).Append(",\"driving\":").Append(B(d))
               .Append(",\"startPressed\":").Append(B(st)).Append(",\"busy\":").Append(B(why != null))
               .Append(",\"busyWhy\":").Append(why == null ? "null" : "\"" + why + "\"")
               .Append(",\"pretend\":").Append(B(pretend && connected)).Append(",\"official\":").Append(B(Official))
+              .Append(",\"raceSoon\":").Append(B(race != null)).Append(",\"raceSoonWhy\":").Append(race == null ? "null" : "\"" + race + "\"")
               .Append(",\"since\":{\"simRunning\":").Append(T(ss)).Append(",\"sessionOn\":").Append(T(cs)).Append(",\"driving\":").Append(T(ds)).Append(",\"startPressed\":").Append(T(ts)).Append("}}");
             return sb.ToString();
         }

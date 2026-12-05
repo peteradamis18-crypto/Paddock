@@ -905,6 +905,16 @@ namespace IRDash
         // ---------------------------------------------------------------- the answer
         static string Iso(DateTime utc) { return utc.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", Inv); }
 
+        // W55: the start (UTC) of HOME's next race when it is of HIS series (nextMine), MinValue = none; RigState.RaceSoon asks it every
+        // 30 s out of a session. Json(null) answers from the minute's snapshot, so this rebuilds at most once a minute.
+        static DateTime nextHisUtc = DateTime.MinValue;
+        public static DateTime NextHisRaceUtc()
+        {
+            if (!enabled) return DateTime.MinValue;
+            Json(null);
+            lock (gate) return nextHisUtc;
+        }
+
         // nowOverride: ISO time for screenshots and tests; null = the real clock
         public static string Json(string nowOverride)
         {
@@ -989,6 +999,7 @@ namespace IRDash
             sb.Append(",\"tz\":").Append(Json_.S(tz.StandardName));
             if (series.Count == 0 || owned == null)
             {
+                if (!fake) nextHisUtc = DateTime.MinValue;
                 sb.Append(",\"loaded\":false,\"msg\":").Append(Json_.S(series.Count == 0 ? "No schedule yet" : "Loading"));
                 sb.Append(",\"days\":[],\"deck\":[],\"mine\":[],\"next\":null}");
                 return sb.ToString();
@@ -1069,6 +1080,7 @@ namespace IRDash
             // HOME's countdown (W3-3): the next race of his series; none coming = the next race he has a car and track for (PLAN 4.1)
             OfRace nextRace = null; bool nextMine = false;
             foreach (OfRace r in races) if (OfficialCore.IsHisSeries(r.S, hisAll)) { nextRace = r; nextMine = true; break; }
+            if (!fake) nextHisUtc = nextMine ? nextRace.Utc : DateTime.MinValue;      // W55: RigState.RaceSoon
             if (nextRace == null && races.Count > 0) nextRace = races[0];
 
             bool weekend = (nowLocal.DayOfWeek == DayOfWeek.Friday && nowLocal.Hour >= 17) || nowLocal.DayOfWeek == DayOfWeek.Saturday || nowLocal.DayOfWeek == DayOfWeek.Sunday;

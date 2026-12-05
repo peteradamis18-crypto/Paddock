@@ -647,6 +647,7 @@ namespace IRDash
             why = ""; DateTime now = DateTime.UtcNow;
             bool drv = Program.IsDriving, sim = false;
             try { sim = RigState.SimRunning; } catch (Exception) { }
+            try { drv = drv || RigState.SessionOn; } catch (Exception) { }      // W55: a session in the garage too, not only on track
             string busy = null; try { busy = Sdk.RealBusy(); } catch (Exception) { }
             lock (gate)
             {
