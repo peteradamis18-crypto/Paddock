@@ -42,7 +42,7 @@ $html = Join-Path $env:TEMP 'deck-screens-test-harness.html'
 $url = Build-DeckHarness (Join-Path $root 'deck-intro\plugin.html') $html
 $h = [IO.File]::ReadAllText($html)
 # the mock knows three opener keys: add SOUND and its profile; whatever has no pretend answer gets {} (never the real irdash)
-$h2 = $h.Replace("['k-mydrive', 'com.peter.rigintro.mydrive', 7, 1]];", "['k-mydrive', 'com.peter.rigintro.mydrive', 7, 1], ['k-sound', 'com.peter.rigintro.sound', 5, 0]];").Replace("RigMyDrive: 'mydrive',", "RigMyDrive: 'mydrive', RigSound: 'sound',").Replace("return realFetch(url, opt);", "return Promise.resolve(new Response('{}', { headers: { 'Content-Type': 'application/json' } }));")
+$h2 = $h.Replace("['k-mydrive', 'com.peter.rigintro.mydrive', 7, 1]];", "['k-mydrive', 'com.peter.rigintro.mydrive', 7, 1], ['k-sound', 'com.peter.rigintro.sound', 5, 0], ['k-replay', 'com.peter.rigintro.replay', 4, 1]];").Replace("RigMyDrive: 'mydrive',", "RigMyDrive: 'mydrive', RigSound: 'sound', RigReplay: 'replay', RigRaces: 'races',").Replace("return realFetch(url, opt);", "return Promise.resolve(new Response('{}', { headers: { 'Content-Type': 'application/json' } }));")
 Check 'the pretend Stream Deck app got the SOUND key and profile, and cannot reach the real irdash' ($h2.Contains('RigSound') -and -not $h2.Contains('return realFetch(url, opt);'))
 [IO.File]::WriteAllText($html, $h2, (New-Object Text.UTF8Encoding($false)))
 
@@ -68,7 +68,7 @@ try {
   function Req($c, $r, $re, $what, $wait = 400) { ClearApis; Press $c $r $wait; $a = @(Apis); $n = @($a | Where-Object { $_ -match $re }).Count; Check "$what -> $re" ($n -ge 1); if ($n -lt 1) { '        requests: ' + ($a -join ' ') } }
   function NoReq($c, $r, $what) { ClearApis; Press $c $r 300; Check "$what sends nothing" (@(Apis).Count -eq 0) }
   function Cur { Invoke-DeckJs $page '__sd.cur' }
-  function PickerQuality { Invoke-DeckJs $page "(() => { const a=MyDrive.regions, rows=a.filter(x=>['mdpick','pickcar','picktrack','picklayout'].includes(x.act)); return {single:a.every(x=>x.w===1&&x.h===1),twoLines:rows.every(x=>x.single),upper:a.every(x=>String(x.text||'')===String(x.text||'').toUpperCase()&&String(x.sub||'')===String(x.sub||'').toUpperCase()),lengths:a.every(x=>String(x.text||'').length<=12&&String(x.sub||'').length<=14),back:a.some(x=>x.c===0&&x.r===0&&x.text==='BACK'),exit:a.some(x=>x.c===7&&x.r===3&&x.text==='EXIT')}; })()" }
+  function PickerQuality { Invoke-DeckJs $page "(() => { const a=MyDrive.regions, rows=a.filter(x=>['mdpick','pickcar','picktrack','picklayout'].includes(x.act)); return {single:a.every(x=>x.w===1&&x.h===1),twoLines:rows.every(x=>x.single||String(x.sub||'').indexOf(' ')>0),upper:a.every(x=>String(x.text||'')===String(x.text||'').toUpperCase()&&String(x.sub||'')===String(x.sub||'').toUpperCase()),lengths:a.every(x=>String(x.text||'').length<=12&&String(x.sub||'').length<=(x.single||!x.act?14:26)),back:a.some(x=>x.c===6&&x.r===3&&x.text==='BACK'),exit:a.some(x=>x.c===7&&x.r===3&&x.text==='EXIT')}; })()" }
 
   ''; '2. the SOUND screen'
   Start-Sleep -Milliseconds 2200
@@ -79,9 +79,9 @@ try {
   $ids = 'sim', 'spotter', 'music', 'speakers', 'buttkicker'
   $bad = @(); for ($c = 0; $c -lt 5; $c++) {
     $p = Reg 'Sound' $c 1; $q = Reg 'Sound' $c 2; $mu = Reg 'Sound' $c 3
-    if (-not ($p.a -eq 'sndvol' -and $p.g -eq ($ids[$c] + ':+10') -and $q.a -eq 'sndvol' -and $q.g -eq ($ids[$c] + ':-10') -and $mu.a -eq 'sndmute' -and $mu.g -eq $ids[$c])) { $bad += $ids[$c] }
+    if (-not ($p.a -eq 'sndvol' -and $p.g -eq ($ids[$c] + ':+5') -and $q.a -eq 'sndvol' -and $q.g -eq ($ids[$c] + ':-5') -and $mu.a -eq 'sndmute' -and $mu.g -eq $ids[$c])) { $bad += $ids[$c] }
   }
-  Check 'five columns (game, spotter, music, speakers, buttkicker): + / - step 10, MUTE flips that one' ($bad.Count -eq 0)
+  Check 'five columns (game, spotter, music, speakers, buttkicker): + / - step 5 (W30-A: like the VOL keys on MAIN), MUTE flips that one' ($bad.Count -eq 0)
   $x = (Reg 'Sound' 0 0).x | ConvertFrom-Json; Check 'the top key of GAME carries its name and level (70 %, not muted)' ($x[0] -eq 'GAME' -and $x[1] -eq $true -and $x[2] -eq 70 -and $x[3] -eq $false)
   $r = Reg 'Sound' 5 0; Check "D5 (item 14): one key, SOUND over SPEAKERS or HEADSET, no device name ($($r.t) / $($r.s), $($r.w) key)" ($r.t -eq 'SOUND' -and $r.s -eq 'SPEAKERS' -and $r.w -eq 1 -and $null -eq (Reg 'Sound' 6 0) -and (Invoke-DeckJs $page "sndOut('Headphones (Arctis Nova 7P)')") -eq 'HEADSET')
   $r = Reg 'Sound' 5 2; Check 'D5: no WINDOWS DEFAULT key (dimmed jargon); Windows is never changed' ($null -eq $r)
@@ -89,15 +89,15 @@ try {
   Check "D6 (findings-pass-4 item 14): NIGHT over QUIET (one word, not ALL LOWER): $($r3.t) / $($r3.s)" ($r3.s -eq 'QUIET' -and -not ((Invoke-DeckJs $page "JSON.stringify(SND_PRESETS)") -match 'ALL LOWER'))
   $acts = (Invoke-DeckJs $page "Array.from(new Set(Sound.regions.map(r => r.act).filter(Boolean))).sort().join(',')")
   Check 'nothing of Windows is changed: the only things this screen can send are a level step, a mute and a preset (and EXIT)' ($acts -eq 'exit,sndmute,sndpreset,sndvol')
-  Req 0 1 'c=sndvol&a=sim%3A%2B10' 'GAME +'
-  Check 'the level changed at once on the key (70 -> 80) before irdash answered' (((((Reg 'Sound' 0 0).x | ConvertFrom-Json))[2]) -eq 80)
-  Req 1 2 'c=sndvol&a=spotter%3A-10' 'SPOTTER -'
+  Req 0 1 'c=sndvol&a=sim%3A%2B5' 'GAME +'
+  Check 'the level changed at once on the key (70 -> 75) before irdash answered' (((((Reg 'Sound' 0 0).x | ConvertFrom-Json))[2]) -eq 75)
+  Req 1 2 'c=sndvol&a=spotter%3A-5' 'SPOTTER -'
   Req 2 3 'c=sndmute&a=music' 'MUSIC MUTE'
   ClearApis; Js '__sd.pressTile(0, 3); __sd.pressTile(0, 3)' 500
   Check 'MUTE pressed twice within a blink sends one request (it must not un-mute itself)' (@(Apis | Where-Object { $_ -match 'c=sndmute&a=sim' }).Count -eq 1)
-  Req 0 1 'c=sndvol&a=sim%3A%2B10' 'GAME + (again: level steps are never held back)'
-  Req 3 1 'c=sndvol&a=speakers%3A%2B10' 'SPEAKERS +'
-  Req 4 2 'c=sndvol&a=buttkicker%3A-10' 'BUTTKICKER -'
+  Req 0 1 'c=sndvol&a=sim%3A%2B5' 'GAME + (again: level steps are never held back)'
+  Req 3 1 'c=sndvol&a=speakers%3A%2B5' 'SPEAKERS +'
+  Req 4 2 'c=sndvol&a=buttkicker%3A-5' 'BUTTKICKER -'
   Req 5 1 'c=sndpreset&a=race' 'RACE'
   Req 6 1 'c=sndpreset&a=cruise' 'CRUISE'
   Req 7 1 'c=sndpreset&a=night' 'NIGHT'
@@ -110,7 +110,7 @@ try {
   Check "D5: a preset none of whose sounds plays is hidden, not dimmed (game, spotter, music off: RACE $($dp.race), CRUISE $($dp.cruise), NIGHT $($dp.night) for the ButtKicker)" (-not $dp.race -and -not $dp.cruise -and $dp.night)
   $p = Reg 'Sound' 1 1; $mu = Reg 'Sound' 1 3; $x = (Reg 'Sound' 1 0).x | ConvertFrom-Json
   Check 'a sound that is not playing (the spotter): its keys are dim with nothing to press, and the top key says so' (-not $p.a -and $p.st -eq 'dim' -and -not $mu.a -and $x[1] -eq $false)
-  NoReq 1 1 'the dim SPOTTER +'
+  ClearApis; Press 1 1 300; $da = @(Apis); Check "W30-A: the dim SPOTTER + sends no sound command, only its words to the top screen as a wait line ($($da -join ' '))" ($da.Count -eq 1 -and $da[0] -match '^/api/keymsg[?]key=sound&text=.*SPOTTER.*&kind=wait$')
   Check 'the preset that matches is gold (RACE)' ((Reg 'Sound' 5 1).st -eq 'sel' -and (Reg 'Sound' 6 1).st -eq '')
   $null = Sheet 'deck-sound-muted-race'
   Fx '/sound' "m.default = m.using"
@@ -135,27 +135,27 @@ try {
   Check 'the top row has RECENT, CARS, TRACKS and FAVOURITES on single keys (no second CORVETTE key: the CAR key shows it)' ((Reg 'MyDrive' 0 0).t -eq 'RECENT' -and (Reg 'MyDrive' 1 0).t -eq 'CARS' -and (Reg 'MyDrive' 2 0).t -eq 'TRACKS' -and (Reg 'MyDrive' 3 0).t -eq 'FAVOURITES' -and (Invoke-DeckJs $page "MyDrive.regions.filter(r => /CORVETTE/.test(r.text)).length") -eq 1)
   Check 'one EXIT, at 7,3 (no BACK that also leaves)' ((Reg 'MyDrive' 7 3).t -eq 'EXIT' -and (Reg 'MyDrive' 7 3).a -eq 'exit' -and (Invoke-DeckJs $page "MyDrive.regions.filter(r => r.act === 'exit' || r.act === 'leave').length") -eq 1)
   Press 3 0 300
-  Check 'FAVOURITES opens its own one-key list' ((Reg 'MyDrive' 4 0).t -eq 'FAVOURITES' -and (Reg 'MyDrive' 0 1).a -eq 'mdpick')
+  Check 'FAVOURITES opens its own one-key list' ((Reg 'MyDrive' 3 0).t -eq 'FAVOURITES' -and (Reg 'MyDrive' 0 1).a -eq 'mdpick')
   $q=PickerQuality; Check 'FAVOURITES: one-key uppercase tiles, two text lines, BACK and EXIT' ($q.single -and $q.twoLines -and $q.upper -and $q.lengths -and $q.back -and $q.exit)
-  Press 0 0 300
+  Press 6 3 300   # BACK is at 6,3 (W30-A)
   Check 'BACK in a list returns to the AI RACE keys (it does not leave the screen)' ((Cur) -eq 'RigMyDrive' -and (Reg 'MyDrive' 0 0).t -eq 'RECENT' -and (Reg 'MyDrive' 4 1).t -eq 'START')
   Press 0 0 300
-  Check 'RECENT opens its list' ((Reg 'MyDrive' 1 0).t -eq 'RECENT' -and (Reg 'MyDrive' 1 0).st -eq 'sel' -and (Reg 'MyDrive' 0 1).t -match 'CORVETTE')
+  Check 'RECENT opens its list' ((Reg 'MyDrive' 0 0).t -eq 'RECENT' -and (Reg 'MyDrive' 0 0).st -eq 'sel' -and (Reg 'MyDrive' 0 1).t -match 'CORVETTE')
   $null = Sheet 'deck-airace-recent'
   $q=PickerQuality; Check 'RECENT: one-key uppercase tiles within 12/14 characters, BACK and EXIT' ($q.single -and $q.upper -and $q.lengths -and $q.back -and $q.exit)
-  Check 'RECENT pages forward and back (PREV / NEXT, EXIT stays at 7,3)' ((Reg 'MyDrive' 5 3).t -eq 'PREV' -and (Reg 'MyDrive' 6 3).t -eq 'NEXT' -and (Reg 'MyDrive' 7 3).t -eq 'EXIT')
-  Press 6 3 300
-  Check 'RECENT page two can return to page one' ((Reg 'MyDrive' 5 3).t -eq 'PREV')
+  Check 'RECENT pages forward and back (PREV / NEXT, EXIT stays at 7,3)' ((Reg 'MyDrive' 4 3).t -eq 'PREV' -and (Reg 'MyDrive' 5 3).t -eq 'NEXT' -and (Reg 'MyDrive' 6 3).t -eq 'BACK' -and (Reg 'MyDrive' 7 3).t -eq 'EXIT')
   Press 5 3 300
+  Check 'RECENT page two can return to page one' ((Reg 'MyDrive' 4 3).t -eq 'PREV')
+  Press 4 3 300
   'CARS -> TRACKS -> LAYOUTS'
   ClearApis
-  Press 2 0 300   # the CARS tab of the list
+  Press 1 0 300   # the CARS tab of the list
   Check 'CARS starts with class tabs and has a one-key car list' ((Reg 'MyDrive' 4 0).t -eq 'GT3' -and (Reg 'MyDrive' 0 1).w -eq 1)
   $null = Sheet 'deck-airace-cars'
   $q=PickerQuality; Check 'CARS: one-key uppercase tiles, two text lines, short lines, BACK and EXIT' ($q.single -and $q.twoLines -and $q.upper -and $q.lengths -and $q.back -and $q.exit)
   Check 'no SEARCH key and no keyboard: nothing to type (PLAN rule 6)' ((Invoke-DeckJs $page "MyDrive.regions.filter(r => /SEARCH/.test(r.text) || r.act === 'search' || r.act === 'letter').length") -eq 0)
   Press 0 1 300
-  Check 'choosing a car sends mdpick and goes on to TRACKS, nothing started' ((Reg 'MyDrive' 3 0).t -eq 'TRACKS' -and (Reg 'MyDrive' 3 0).st -eq 'sel' -and @(Apis | Where-Object { $_ -match 'c=mdpick&a=c00000001' }).Count -eq 1 -and @(Apis | Where-Object { $_ -match 'c=mdstart|c=airace|a=start' }).Count -eq 0)
+  Check 'choosing a car sends mdpick and goes on to TRACKS, nothing started' ((Reg 'MyDrive' 2 0).t -eq 'TRACKS' -and (Reg 'MyDrive' 2 0).st -eq 'sel' -and @(Apis | Where-Object { $_ -match 'c=mdpick&a=c00000001' }).Count -eq 1 -and @(Apis | Where-Object { $_ -match 'c=mdstart|c=airace|a=start' }).Count -eq 0)
   $q=PickerQuality; Check 'TRACKS: one-key uppercase tiles, two text lines, short lines, BACK and EXIT' ($q.single -and $q.twoLines -and $q.upper -and $q.lengths -and $q.back -and $q.exit)
   Press 0 1 300
   Check 'choosing a track saves it and opens its layout list' (@(Apis | Where-Object { $_ -match 'c=mdpick&a=t00000001' }).Count -eq 1 -and (Reg 'MyDrive' 0 1).t -eq 'FULL COURSE' -and (Reg 'MyDrive' 1 1).t -eq 'SHORT COURSE')
@@ -169,10 +169,26 @@ try {
   Js "MyDrive.keyTick()" 800
   Check 'NO CHOICE never switches the deck by itself (W0-1, audit 11 A1); the deck stays on your own keys' ((Cur) -eq 'main' -and @(Apis | Where-Object { $_ -match 'c=airace|c=mdstart' }).Count -eq 0)
   Js "__sd.pressOpener('mydrive')" 1500
-  Check 'NO CHOICE: a press on AI RACE opens the RECENT list without starting anything' ((Cur) -eq 'RigMyDrive' -and (Reg 'MyDrive' 1 0).t -eq 'RECENT' -and (Reg 'MyDrive' 1 0).st -eq 'sel' -and @(Apis | Where-Object { $_ -match 'c=airace|c=mdstart|a=start' }).Count -eq 0)
+  Check 'NO CHOICE: a press on AI RACE opens the RECENT list without starting anything' ((Cur) -eq 'RigMyDrive' -and (Reg 'MyDrive' 0 0).t -eq 'RECENT' -and (Reg 'MyDrive' 0 0).st -eq 'sel' -and @(Apis | Where-Object { $_ -match 'c=airace|c=mdstart|a=start' }).Count -eq 0)
   $null = Sheet 'deck-airace-empty-choice'
   Fx '/mydrive' "m.aiStatus = ''; m.choice.has = true" 100
   Js "MyDrive.exit({test:true})" 250
+
+  # ================= 3b. REPLAY out of a session opens RACES (W30-A, findings-pass-26 item 4) =================
+  try { Assert-RigFree -Where '3b. REPLAY' } catch { "$_"; throw }
+  ''; '3b. the REPLAY key: out of a session it opens RACES (the films live there); in a session it stays iRacing''s replay'
+  Start-Sleep -Milliseconds 1300
+  Js "const rp = { ready: true, inSession: false, driving: false, live: false, replays: { count: 0, items: [] } }; __sd.fx['/replay'] = rp; Replay.r = rp" 200
+  Js "__sd.pressOpener('replay')" 1200
+  Check "out of a session the REPLAY key opens RACES ($(Cur))" ((Cur) -eq 'RigRaces')
+  Press 7 3 700
+  Check 'EXIT from RACES returns to your own keys' ((Cur) -eq 'main')
+  Start-Sleep -Milliseconds 1300
+  Js "const rp = { ready: true, inSession: true, driving: false, live: false, mode: 'paused', raw: 0, session: { name: 'RACE', lap: 5, laps: 20, frac: 0.4, fromLive: 95, time: 600 }, watch: { idx: 3, pos: 4, num: '44', name: 'PETER' }, me: { idx: 3, num: '44' }, leader: { idx: 1, num: '7', name: 'SMITH' }, ahead: { pos: 3, num: '12' }, behind: { pos: 5, num: '9' }, nextSession: { name: 'QUALIFY' }, cars: [{ idx: 1, pos: 1, num: '7', name: 'SMITH' }, { idx: 3, pos: 4, num: '44', name: 'PETER', me: true }], multiClass: false, camera: { group: 1, name: 'TV1', count: 3, camera: 1, tv: true, cockpit: true, chase: true, onTv: true, autoTv: true, uiHidden: false }, photo: { state: 'idle', capture: 1 } }; __sd.fx['/replay'] = rp; Replay.r = rp" 200
+  Js "__sd.pressOpener('replay')" 1200
+  Check "in a session the REPLAY key is iRacing's replay as before ($(Cur))" ((Cur) -eq 'RigReplay')
+  Press 7 3 700
+  Check 'EXIT from REPLAY returns to your own keys' ((Cur) -eq 'main')
 }
 finally { Stop-DeckBrowser $b }
 

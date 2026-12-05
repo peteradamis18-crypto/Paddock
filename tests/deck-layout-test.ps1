@@ -82,6 +82,9 @@ foreach ($s in @($L.screens)) {
   Check "$($s.ToUpper()): EXIT at 7,3 (exitRegion), no other key of its own that leaves" ($body -match 'exitRegion\(\)' -and $own.Count -eq 0) (($own | ForEach-Object { $_.Value }) -join '; ')
 }
 Check 'a screen whose irdash stops answering leaves by the same EXIT_AT key' ($plug -match 'if \(this\.offline\) \{ if \(col === EXIT_AT\[0\] && row === EXIT_AT\[1\]\) this\.exit\(\)')
+# W30-A (findings-pass-26 item 6): BACK is at 6,3 on every screen that has one, EXIT at 7,3; no BACK anywhere else; a doubled BACK cannot flip the key under it
+$backAt = @([regex]::Matches($plug, "add\((\d), (\d), \d, \d, 'BACK', '([A-Z ]+)'") | ForEach-Object { "$($_.Groups[1].Value),$($_.Groups[2].Value) $($_.Groups[3].Value)" })
+Check "BACK sits at 6,3 on every screen that has one ($($backAt -join '; '))" ($backAt.Count -eq 3 -and @($backAt | Where-Object { $_ -notmatch '^6,3 ' }).Count -eq 0 -and $plug -match 'guardBack\(\) \{ const t = this\.regionAt\(6, 3\);')
 Check 'the 0.7 s guard for add-on toggles, the 2 s fetch timeout, grey opener keys after 2 failed ticks (D3), one summary poll only while an opener shows' ($plug -match 'now - this\.onceAt\[k\] < 700' -and $plug -match 'const FETCH_MS = 2000;' -and $plug -match 'this\.failed >= 2 && !this\.grey' -and $plug -match 'if \(!playing && openerShowing\(\)')
 
 Section '4. the map (PLAN 4.6)'
@@ -129,7 +132,7 @@ Check "D7: LOCK is on QUIT at $($lockK.c),$($lockK.r), grey, with one empty cell
 $homeKey = $keys | Where-Object { $_.page -eq 'MAIN' -and $_.a.args -eq 'rigon' }; $backs = @($keys | Where-Object { $_.page -ne 'MAIN' -and $_.a.page })
 $underBack = @($backs | ForEach-Object { $b = $_; $keys | Where-Object { $_.page -eq 'MAIN' -and $_.c -eq $b.c -and $_.r -eq $b.r } })
 Check "EXIT on QUIT is at exitAt (7,3, D1): a doubled EXIT lands on MAIN's $(($underBack | ForEach-Object { $_.name }) -join ' / '), never on HOME (rig-on brings the iRacing app forward)" ($backs.Count -eq 1 -and @($backs | Where-Object { $_.c -ne $L.exitAt[0] -or $_.r -ne $L.exitAt[1] }).Count -eq 0 -and @($underBack | Where-Object { $_.a.args -eq 'rigon' }).Count -eq 0 -and $homeKey)
-Check 'the add-on ignores presses for 0.8 s after the deck changes page (screens and opener keys), and AI RACE START leaves only after that' ($plug -match 'const SWITCH_DEAF_MS = 800;' -and $plug -match 'switchTo\(profile\) \{ switchedAt = performance\.now\(\);' -and $plug -match 'if \(deafNow\(\)\) \{ log\(this\.name' -and $plug -match 'if \(\(keyScreen \|\| isLive\) && deafNow\(\)\)' -and $plug -match 'await sleep\(SWITCH_DEAF_MS\);\s*this\.exit\(\); return;')
+Check 'the add-on ignores presses for 1.1 s after the deck changes page (screens and opener keys), and AI RACE START leaves only after that' ($plug -match 'const SWITCH_DEAF_MS = 1100;' -and $plug -match 'switchTo\(profile\) \{ switchedAt = performance\.now\(\);' -and $plug -match 'if \(deafNow\(\)\) \{ log\(this\.name' -and $plug -match 'if \(\(keyScreen \|\| isLive\) && deafNow\(\)\)' -and $plug -match 'await sleep\(SWITCH_DEAF_MS\);\s*this\.exit\(\); return;')
 
 Section '5. build-deck.ps1 -Preview reads this file'
 $before = @(git -C $root status --porcelain --untracked-files=all | Where-Object { $_ -notmatch ' deck/(keys/|preview-)' })

@@ -26,7 +26,21 @@ function Section($s) { Assert-RigFree -Where $s; ''; $s }
 $fx = @{ '/guest' = @{}; '/overlays' = @{}; '/replay' = @{ ready = $false }; '/doctor' = @{}; '/showcase' = @{ seq = 0; play = $false; driving = $false } }
 $fx['/mydrive'] = New-MyDriveFixture
 $fx['/mydrive'].choice.layout = 'Full Course'
-$fx['/mydrive/lists'] = @{ recent = @((New-MyDriveCombo 'r00000001' 'Chevrolet Corvette Z06 GT3.R' 'CORVETTE GT3' 'Road Atlanta' 'ROAD ATLANTA' 'Full Course' $true)); cars = @(@{ id = 'c00000001'; name = 'Chevrolet Corvette Z06 GT3.R'; short = 'CORVETTE GT3'; class = 'GT3' }); tracks = @(@{ id = 't00000001'; name = 'Road Atlanta'; short = 'ROAD ATLANTA'; layouts = @('Full Course') }) }
+# W30-A: the lists as the live server names them (dash\src\mydrive.cs CarClass: GT4, GT3, GTP, CUP, SPORTS), all five classes; his last drive (RECENT first) is a GR86 (SPORTS);
+# Road America has two layouts in his lists, Nordschleife one with a long name, Legends Ford a double space in its name
+$fx['/mydrive/lists'] = @{ recent = @(
+    (New-MyDriveCombo 'r00000001' 'Toyota GR86' 'GR86' 'Road America' 'Road America' 'Short West' $true),
+    (New-MyDriveCombo 'r00000002' 'Toyota GR86' 'GR86' 'Road America' 'Road America' 'Full Course' $false),
+    (New-MyDriveCombo 'r00000003' 'Legends Ford  34 Coupe' 'Legends Ford  34 Coupe' 'Nordschleife Industriefahrten' 'Nordschleife Industriefahrten' '' $false),
+    (New-MyDriveCombo 'r00000004' 'Toyota GR86' 'GR86' 'Lime Rock Park' 'LIME ROCK' 'Grand Prix' $false));
+  cars = @(@{ id = 'c00000001'; name = 'Toyota GR86'; short = 'GR86'; class = 'SPORTS' }, @{ id = 'c00000002'; name = 'Mazda MX-5 Cup'; short = 'MX-5 Cup'; class = 'SPORTS' },
+    @{ id = 'c00000003'; name = 'Legends Ford  34 Coupe'; short = 'Legends Ford  34 Coupe'; class = 'SPORTS' },
+    @{ id = 'c00000004'; name = 'Porsche 911 Cup (992.2)'; short = '911 CUP'; class = 'CUP' }, @{ id = 'c00000005'; name = 'Ferrari 296 Challenge'; short = '296 Challenge'; class = 'CUP' },
+    @{ id = 'c00000006'; name = 'Chevrolet Corvette Z06 GT3.R'; short = 'CORVETTE'; class = 'GT3' }, @{ id = 'c00000007'; name = 'BMW M4 GT3 EVO'; short = 'BMW GT3'; class = 'GT3' },
+    @{ id = 'c00000008'; name = 'Porsche 718 Cayman GT4'; short = '718 Cayman GT4'; class = 'GT4' },
+    @{ id = 'c00000009'; name = 'Cadillac V-Series.R GTP'; short = 'CADILLAC'; class = 'GTP' });
+  tracks = @(@{ id = 't00000001'; name = 'Road Atlanta'; short = 'ROAD ATLANTA'; layouts = @('Full Course') }, @{ id = 't00000002'; name = 'Road America'; short = 'Road America'; layouts = @('Short West', 'Full Course') },
+    @{ id = 't00000003'; name = 'Nordschleife Industriefahrten'; short = 'Nordschleife Industriefahrten'; layouts = @() }, @{ id = 't00000004'; name = 'Lime Rock Park'; short = 'LIME ROCK'; layouts = @('Grand Prix') }) }
 $fx['/ailevel'] = @{ ready = $true; mode = 'adaptive'; level = 'low'; min = 25; max = 50 }
 $html = Join-Path $env:TEMP 'deck-airace-test-harness.html'
 $url = Build-DeckHarness (Join-Path $root 'deck-intro\plugin.html') $html
@@ -50,7 +64,7 @@ try {
   function Cur { Invoke-DeckJs $page '__sd.cur' }
   function Sheet($name) { $null = Invoke-DeckJs $page "(() => { const s=MyDrive; if(s.live) for(const pos of Object.keys(s.tiles)) if(s.looks[pos]) __sd.images[s.tiles[pos]]=s.encode(pos); return 1; })()"; Start-Sleep -Milliseconds 800; return Save-DeckSheet $page (Join-Path $shots "airace-$name.png") }
   function Starts { @(Apis | Where-Object { $_ -match 'c=mdstart|c=airace|c=ailevel&a=start' }) }
-  function Deaf { Start-Sleep -Milliseconds 900 }   # an opener press within 0.8 s of a page change is the doubled press: wait it out
+  function Deaf { Start-Sleep -Milliseconds 1250 }   # an opener press within 1.1 s of a page change is the doubled press: wait it out
 
   Section '1. car / track / level / START on one page'
   ClearApis
@@ -270,6 +284,43 @@ try {
   Js "MyDrive.relayout()" 900
   Check 'a longer track name is cut to fit the key (one line, upper case)' ((Reg 4 1).s -eq 'ROAD ATLANTA')
   Fx '/mydrive' "delete m.again" 1600
+  Press 7 3 700
+
+  Section '6c. W30-A (findings-pass-26 items 3, 8): CARS tabs by class, his last car first, MORE; RECENT shows the layout; names cut on a word'
+  Deaf; Js "__sd.pressOpener('mydrive')" 1500
+  Press 1 0 500
+  $tabs = (4..7 | ForEach-Object { (Reg $_ 0).t }) -join ','
+  Check "five classes: three tabs and MORE in columns 4-7, in the order SPORTS, CUP, GT3 ($tabs)" ($tabs -eq 'SPORTS,CUP,GT3,MORE')
+  Check "his last car (a GR86, SPORTS) opens first: SPORTS is lit, the GR86 and the MX-5 Cup are on the first keys, two presses from AI RACE ($((Reg 4 0).st) / $((Reg 0 1).t) / $((Reg 1 1).t))" ((Reg 4 0).st -eq 'sel' -and (Reg 5 0).st -eq '' -and (Reg 0 1).t -eq 'GR86' -and (Reg 1 1).t -match 'MX-5')
+  Check 'BACK is at 6,3 (the AI picker), not 0,0; the tabs sit where the AI RACE keys RECENT, CARS, TRACKS were' ((Reg 6 3).t -eq 'BACK' -and (Reg 6 3).a -eq 'home' -and (Reg 0 0).t -eq 'RECENT' -and (Reg 1 0).t -eq 'CARS' -and (Reg 2 0).t -eq 'TRACKS')
+  $null = Sheet 'cars-tabs'
+  Press 6 0 400
+  Check "a tab press shows that class: GT3 lit, CORVETTE first ($((Reg 6 0).st) / $((Reg 0 1).t))" ((Reg 6 0).st -eq 'sel' -and (Reg 4 0).st -eq '' -and (Reg 0 1).t -eq 'CORVETTE')
+  Press 7 0 400
+  $tabs2 = (4..7 | ForEach-Object { (Reg $_ 0).t }) -join ','
+  Check "MORE pages the tabs: GT4, GTP, then MORE again ($tabs2); GT4 is open ($((Reg 4 0).st) / $((Reg 0 1).t))" ($tabs2 -eq 'GT4,GTP,,MORE' -and (Reg 4 0).st -eq 'sel' -and (Reg 0 1).t -match '718')
+  Press 5 0 400
+  Check "GTP shows its car ($((Reg 0 1).t))" ((Reg 0 1).t -eq 'CADILLAC')
+  Press 7 0 400
+  Check "MORE once more goes round to the first tabs (SPORTS open: $((Reg 4 0).t) $((Reg 4 0).st))" ((Reg 4 0).t -eq 'SPORTS' -and (Reg 4 0).st -eq 'sel')
+  Press 1 1 500
+  Check 'a car press picks it (mdpick of its id) and goes on to the tracks' (@(Apis | Where-Object { $_ -match 'c=mdpick&a=c00000002' }).Count -eq 1 -and (Reg 2 0).st -eq 'sel')
+  # the live lists have four classes (no GTP): four tabs, no MORE
+  Js "MyDrive.lists.cars = MyDrive.lists.cars.filter(x => x.class !== 'GTP'); MyDrive.listsAt = performance.now(); MyDrive.pickClass = ''; MyDrive.pickPage = 'cars'; MyDrive.relayout()" 500
+  $tabs4 = (4..7 | ForEach-Object { (Reg $_ 0).t }) -join ','
+  Check "four classes (the live lists): SPORTS, CUP, GT3, GT4 and no MORE ($tabs4)" ($tabs4 -eq 'SPORTS,CUP,GT3,GT4')
+  Check 'the class order and the last car are code, not luck: SPORTS, CUP, GT3, GT4, GTP; a class the server adds later goes last' ((Invoke-DeckJs $page "(() => { const l = MyDrive.lists; const keep = l.cars; l.cars = keep.concat([{ id: 'x', name: 'Z', class: 'DIRT' }, { id: 'y', name: 'Cad', class: 'GTP' }]); const k = MyDrive.classKeys().join(','); l.cars = keep; return k; })()") -eq 'SPORTS,CUP,GT3,GT4,GTP,DIRT')
+  # RECENT: the layout when the track has more than one in his lists; a cut on a whole word; one space
+  Press 0 0 500
+  $r1 = Reg 0 1; $r2 = Reg 1 1; $r3 = Reg 2 1; $r4 = Reg 3 1
+  Check "RECENT: the layout under the track when the track has more than one (Road America: $($r1.s) / $($r2.s))" ($r1.t -eq 'GR86' -and (($r1.s -replace [char]0xA0, '~') -eq 'ROAD~AMERICA SHORT~WEST') -and (($r2.s -replace [char]0xA0, '~') -eq 'ROAD~AMERICA FULL~COURSE'))
+  Check "RECENT: a long name is cut on a word ($($r3.t) / $($r3.s)); one space between words" ($r3.t -eq 'LEGENDS FORD' -and $r3.s -eq 'NORDSCHLEIFE')
+  Check "RECENT: a track with one layout shows no layout ($($r4.s))" ($r4.s -eq 'LIME ROCK')
+  $sl = Invoke-DeckJs $page "(() => [MyDrive.shortLine('Legends Ford  34 Coupe', 40), MyDrive.shortLine('NORDSCHLEIFE INDUSTRIEFAHRTEN', 14), MyDrive.shortLine('Superlongwordwithoutspaces', 8), MyDrive.shortLine('  a   b ', 10), MyDrive.carLines('Porsche 718 Cayman GT4').join('|')])()"
+  Check "shortLine: one space, a whole word, a lone long word cut inside ($(@($sl) -join ' / '))" ($sl[0] -eq 'LEGENDS FORD 34 COUPE' -and $sl[1] -eq 'NORDSCHLEIFE' -and $sl[2] -eq 'SUPERLON' -and $sl[3] -eq 'A B' -and $sl[4] -eq '718 CAYMAN|GT4')
+  $null = Sheet 'recent-layout'
+  Press 6 3 400
+  Check 'BACK returns to the AI RACE keys (START is there again)' ((Reg 4 1).t -eq 'START' -or (Reg 4 1).t -eq 'AGAIN')
   Press 7 3 700
 
   Section '7. irdash not answering'
