@@ -793,6 +793,57 @@ true
     Cdp-Close
   }
 
+  Section '7f. W34-B: the phone debrief is REVIEW''s (rows from /api/review, the fallback, the label lint)'
+  Assert-RigFreeIf
+  $dot = [string][char]0xB7
+  $rvRaw = [IO.File]::ReadAllText((Join-Path $root 'tests\fixtures\review\card-race-ra.json'), [Text.Encoding]::UTF8)
+  Cdp-Open "$api/phone/index.html?asphone=1" 375 667 (10900 + (Get-Random -Maximum 90))
+  $null = Wait-Until "typeof PhoneApp !== 'undefined' && !!document.getElementById('main')" 15
+  $null = Cdp 'Emulation.setSafeAreaInsetsOverride' @{ insets = @{ top = 20; bottom = 0; left = 0; right = 0 } }
+  $null = Cdp-Eval $layoutJs
+  $null = Cdp-Eval "window.__rv = $rvRaw; true"
+  $null = Cdp-Eval "window.__setScreen('laps-debrief').then(() => true)"
+  # the rows as drawn: every static row as label, tail, figure; the header; the strip's LED FROM
+  $null = Cdp-Eval @'
+window.__rvRows = async rv => {
+  const A = PhoneApp; A.db.rv = rv; A.skelName = ''; A.render(); await new Promise(r => setTimeout(r, 250));
+  const t = x => (x.textContent || '').replace(/\s+/g, ' ').trim(), rows = Array.from(document.querySelectorAll('#main .row.static'));
+  return { head: (document.querySelector('#main .res') || { textContent: '' }).textContent, lbls: Array.from(document.querySelectorAll('#main .card > .lbl')).map(t),
+    rows: rows.map(r => ({ b: t(r.querySelector('b')), s: r.querySelector('span') ? t(r.querySelector('span')) : '', em: t(r.querySelector('em')), h: r.getBoundingClientRect().height })),
+    led: (document.querySelector('.led') || {}).textContent || '', old: /CLEAN LAPS|TOP 5|CLASS BEST|GAP TO P1/.test(document.getElementById('main').innerText),
+    wide: document.getElementById('scroll').scrollWidth > document.getElementById('scroll').clientWidth };
+};
+true
+'@
+  $r = Cdp-JsonAsync "window.__rvRows(window.__rv)"
+  $line = @($r.rows | ForEach-Object { "$($_.b) | $($_.s) | $($_.em)" })
+  Write-Output "  rows: $($r.head) // $($line -join ' // ') // $($r.led)"
+  Check "W34-B the header reads P1 $dot FROM P20 8x +0.8 S ($($r.head))" ($r.head -eq ("P1$dot FROM P208x+0.8 S"))
+  Check "W34-B MEDIAN 1:25.501, FIELD 1:24.584 with +0.917" (($line -contains 'MEDIAN |  | 1:25.501') -and ($line -contains 'FIELD | +0.917 | 1:24.584'))
+  Check "W34-B BEST 1:24.499 with 20 OF 20 $dot +1.748, OPTIMAL 1:23.653, FASTEST 1:22.751" (($line -contains "BEST | 20 OF 20 $dot +1.748 | 1:24.499") -and ($line -contains 'OPTIMAL |  | 1:23.653') -and ($line -contains 'FASTEST |  | 1:22.751'))
+  Check "W34-B the TIME LOST rows, one per corner, n OF m CLEAN HERE and the loss" (($line -contains 'TURN 1 | 8 OF 11 CLEAN HERE | +0.208') -and ($line -contains 'TURN 4 | 7 OF 11 CLEAN HERE | +0.186') -and ($line -contains 'TURN 3 | 9 OF 11 CLEAN HERE | +0.096'))
+  Check "W34-B the incidents read INCIDENT $dot L2 $dot T1, a lap with no turn INCIDENT $dot L3" (($line -contains "INCIDENT $dot L2 $dot T1 |  | ") -and ($line -contains "INCIDENT $dot L3 |  | ") -and ($line -contains "INCIDENT $dot L7 $dot T3 |  | "))
+  Check "W34-B LED FROM L10 under the strip ($($r.led))" ($r.led -eq 'LED FROM L10')
+  Check "W34-B TOP 5 %, CLEAN LAPS, CLASS BEST and GAP TO P1 are gone" (-not $r.old)
+  $hmin = ($r.rows | ForEach-Object { $_.h } | Measure-Object -Minimum).Minimum
+  Check "W34-B each row is a 64 px target at least (smallest $([math]::Round($hmin,1)) px), nothing scrolls sideways" ($hmin -ge 63.5 -and -not $r.wide)
+  # the lint: the words the phone can show are review.js's own words
+  $rvJs = [IO.File]::ReadAllText((Join-Path $root 'dash\www\app\pages\review.js'), [Text.Encoding]::UTF8)
+  $words = @(([string](Cdp-Eval "Object.values(PhoneApp.RV).join('|')")) -split [regex]::Escape("|"))
+  $miss = @($words | Where-Object { -not $rvJs.Contains($_) })
+  Check "W34-B lint: every row word the phone can show is one review.js shows ($($words -join ', '))" ($words.Count -eq 8 -and $miss.Count -eq 0) ("not in review.js: $($miss -join ', ')")
+  $rendered = @($r.rows | ForEach-Object { $_.b }) + @($r.rows | ForEach-Object { $_.s })
+  $stray = @($rendered | Where-Object { $_ -and $_ -notmatch '^(TURN \d|INCIDENT|\d+ OF \d+ CLEAN HERE$|\d+ OF \d+ )' -and ($words -notcontains $_) -and $_ -notmatch '^[+]\d' })
+  Check "W34-B lint: every label and tail drawn is one of those words, a corner or a figure ($($stray -join ', '))" ($stray.Count -eq 0)
+  # no race in the review: today's /debrief rows stay
+  $f = Cdp-JsonAsync "window.__rvRows(null)"
+  Check "W34-B a review with no race falls back to the /debrief rows ($($f.lbls -join ', '))" (($f.lbls -contains 'Position by lap') -and ($f.lbls -contains 'Result') -and (@($f.rows | ForEach-Object { $_.b }) -contains 'GAP TO P1'))
+  $null = Cdp-JsonAsync "window.__rvRows(window.__rv)"
+  Cdp-Shot (Join-Path $shots 'phone3-debrief-review.png')
+  Check 'W34-B picture phone3-debrief-review.png written' (Test-Path (Join-Path $shots 'phone3-debrief-review.png'))
+  Check 'W34-B no JS errors' ($script:cdp.errors.Count -eq 0) ($script:cdp.errors -join ' | ')
+  Cdp-Close
+
   Section '8. SETUP search: the fragment filters the drives /mydrive offers on the phone itself (1,000 fixture drives)'
   Assert-RigFreeIf
   Cdp-Open "$api/phone/index.html?asphone=1" 393 852 (10900 + (Get-Random -Maximum 90))
