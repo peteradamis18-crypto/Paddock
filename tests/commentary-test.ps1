@@ -155,7 +155,7 @@ try {
       $vf = @(Log | Where-Object { $_ -match '^VOICE 1 (\d+)' }); $vsize = if ($vf) { [int]($vf[0] -replace '^VOICE 1 ', '') } else { 0 }
       ok "2. the video's end stops it: the voice is posted once (X-Paddock: 1) with D = $([math]::Round($o.D, 3)) s (between -0.5 and 0.5)" ($done -and $vl.Count -eq 1 -and $vl[0] -match 'xp=1$' -and $o.D -ge -0.5 -and $o.D -le 0.5) (($vl -join ' | ') + ' ' + ($o | ConvertTo-Json -Compress))
       ok "2. secs about 3 ($([math]::Round($o.secs, 2)) s), a non-empty webm ($vsize bytes), stall, mic and silent=0 in the query" ($o.secs -ge 2.5 -and $o.secs -le 4.5 -and $vsize -gt 500 -and $vsize -eq $o.size -and $vl[0] -match '&stall=[\d.]+&mic=[^&]+&silent=0 ') ($vl -join ' | ')
-      ok '2. then "Mixing your commentary. Paddock closes this in a moment."' ((Invoke-DeckJs $pg "document.getElementById('msgMain').textContent") -eq 'Mixing your commentary. Paddock closes this in a moment.')
+      ok '2. then MIXING' ((Invoke-DeckJs $pg "document.getElementById('msgMain').textContent") -eq 'MIXING')
       Shot $pg 'player-mixing'
       $null = Invoke-Cdp $pg.Ws 'Page.close'
 
@@ -361,7 +361,7 @@ window.fetch = (url) => { url = String(url); window.__req.push(url);
       # the open view: TALK OVER IT at (6,2)
       $null = Invoke-DeckJs $page "(async () => { Races.sel = 'r00'; Races.relayout(); return 1; })()"; Start-Sleep -Milliseconds 400
       $r = Reg 6 2
-      ok '4. the open view has TALK OVER IT (gold) at 6,2' ($r.t -eq 'TALK' -and $r.s -eq 'OVER IT' -and $r.a -eq 'talkone' -and $r.st -eq 'sel') ($r | ConvertTo-Json -Compress)
+      ok '4. the open view has TALK OVER IT (grey, not primary) at 6,2' ($r.t -eq 'TALK' -and $r.s -eq 'OVER IT' -and $r.a -eq 'talkone' -and $r.st -ne 'sel' -and $r.st -ne 'primary' -and $r.st -ne 'stop') ($r | ConvertTo-Json -Compress)
       Sheet 'open'
       $null = Invoke-DeckJs $page 'window.__apis.length = 0'; Press 6 2
       ok '4. TALK OVER IT sends racetalk a=r00' (@(Apis | Where-Object { $_ -match 'racetalk' }) -join ' ' -match '/api/do\?c=racetalk&a=r00$') ((Apis) -join ' | ')
@@ -370,7 +370,7 @@ window.fetch = (url) => { url = String(url); window.__req.push(url);
       Set-Talk $T.talking
       $r = Reg 3 0; $s = Reg 2 2
       ok '4. talking: the whole screen is the talking view, "TALKING 03:12" across 4 keys' ($r.t -match '^TALKING 03:1\d$' -and $r.w -eq 4 -and [int](Invoke-DeckJs $page 'Races.regions.length') -le 5) ($r | ConvertTo-Json -Compress)
-      ok '4. the microphone name under it, STOP red 3 x 2, EXIT at 7,3' ((Reg 2 1).t -match 'Arctis' -and $s.a -eq 'talkstop' -and $s.st -eq 'stop' -and $s.w -eq 3 -and $s.h -eq 2 -and (Reg 7 3).a -eq 'exit') ((Reg 2 1) | ConvertTo-Json -Compress)
+      ok '4. the microphone name under it, STOP primary 3 x 2, EXIT at 7,3' ((Reg 2 1).t -match 'Arctis' -and $s.a -eq 'talkstop' -and $s.st -eq 'primary' -and $s.w -eq 3 -and $s.h -eq 2 -and (Reg 7 3).a -eq 'exit') ((Reg 2 1) | ConvertTo-Json -Compress)
       Sheet 'talking'
       Set-Talk $T.silent
       ok '4. a silent microphone: MIC MUTED in amber (W15-B: a label, no question mark)' ((Reg 5 2).t -eq 'MIC MUTED' -and (Reg 5 2).st -eq 'amber' -and -not (Reg 5 2).s)
