@@ -79,13 +79,17 @@ D4 (2026-12-03): the words of the add-on's REVIEW and RACES screens and the offl
 | **VOICE · KEY NEEDED** | TALK has no key yet; PASTE KEY on the RIG page's VOICE row puts it there | |
 | **VOICE · OFF** | Voice is switched off | |
 | **VOICE · NOT SIGNED IN** | Share by voice needs YouTube signed in | |
+| **STARTING** | TALK is opening the microphone; LISTENING follows within a second or so | |
 | **LISTENING** | TALK is hearing you (red on the key, with the seconds left) | |
 | **THINKING** | TALK sent what it heard and waits for the plan | |
-| **VOICE · NO MIC** | Windows sees no microphone | |
+| **VOICE · NO MIC** | No microphone found, or it gave no sound within 1.5 s (is the headset on?) | |
 | **VOICE · NO RECORDER** | The recorder part (ffmpeg) is missing from the PC: a rig fault, not the mic | |
 | **VOICE · KEY WRONG** | The voice service refused the key | |
 | **VOICE · NO CREDIT** | The key's account has run out of credit | |
 | **VOICE · NO ANSWER** | The voice service did not answer | |
+| **VOICE · BUSY · TRY AGAIN** | The voice service is busy for a moment; press TALK again shortly | |
+| **VOICE · MODEL · NO ACCESS** | The key works but its account cannot use the voice model | |
+| **TOO QUIET** | TALK heard almost nothing; speak closer to the microphone | |
 | **DRIVE · ...** | A plan from TALK: practice or AI race with car, track, layout; it starts in three seconds unless TALK is pressed (the key says CANCEL) | |
 | **GET OUT / RESTART / AGAIN** | Plans from TALK: leave the car, restart the race, run the last AI race again | |
 | **VOLUME · UP / DOWN** | A plan from TALK: the game volume | |

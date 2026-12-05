@@ -1,0 +1,8 @@
+[dshow @ 000001f2a3b4c5d0] "Logitech BRIO" (video)
+[dshow @ 000001f2a3b4c5d0]   Alternative name "@device_pnp_\?\usb#vid_046d&pid_085e&mi_00#7&1a2b3c4d&0&0000#{65e8773d-8f56-11d0-a3b9-00a0c9223196}\global"
+[dshow @ 000001f2a3b4c5d0] "Microphone (Arctis Nova Pro Wir" (audio)
+[dshow @ 000001f2a3b4c5d0]   Alternative name "@device_cm_{33D9A762-90C8-11D0-BD43-00A0C911CE86}\wave_{0A1B2C3D-0000-0000-0000-000000000001}"
+[dshow @ 000001f2a3b4c5d0] "Line In (Realtek(R) Audio)" (audio)
+[dshow @ 000001f2a3b4c5d0]   Alternative name "@device_cm_{33D9A762-90C8-11D0-BD43-00A0C911CE86}\wave_{0A1B2C3D-0000-0000-0000-000000000002}"
+[in#0 @ 000001f2a3b4c4c0] Error opening input: Immediate exit requested
+Error opening input file dummy.
