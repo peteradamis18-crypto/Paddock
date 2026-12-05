@@ -1689,7 +1689,7 @@ namespace IRDash
                     // the anti-cheat launcher stays open with no sim only when it is showing a launch error
                     if (launcherAloneSince == DateTime.MinValue) launcherAloneSince = now;
                     SimState = "starting";
-                    if ((now - launcherAloneSince).TotalSeconds > 60) Recover("the anti-cheat launcher was stuck on a launch error");
+                    if ((now - launcherAloneSince).TotalSeconds > LauncherAloneSec) Recover("the anti-cheat launcher was stuck on a launch error");
                 }
                 else { launcherAloneSince = DateTime.MinValue; SimState = "off"; }
                 return;
@@ -1871,8 +1871,20 @@ namespace IRDash
             if (act != "") RestartDeck(act);
         }
 
+        // W55: a slow launcher on a patch day can sit alone for a minute; 180 s before it counts as stuck (was 60)
+        public const int LauncherAloneSec = 180;
+        // W55: what keeps Recover's hands off: his official race near, or a START press in the last 10 minutes (null = it may act)
+        static string RecoverHold()
+        {
+            string r = RigState.RaceSoonWhy;
+            if (r != null) return "not while an official race is near (" + r + ")";
+            return RigState.StartPressed ? "not within 10 min of a START press" : null;
+        }
+
         static void Recover(string why)
         {
+            string hold = RecoverHold();
+            if (hold != null) { RigState.LogOnce("watch recover hold", "watch: would clear a stuck launch (" + why + ") - " + hold); return; }
             if (Program.TestMode) { RigState.LogOnce("test watch recover", "test mode: the watchdog would clear a stuck launch (" + why + ") - it only looks here"); return; }
             DateTime now = DateTime.Now;
             recoveries.RemoveAll(delegate (DateTime when) { return (now - when).TotalMinutes > 60; });
@@ -2861,6 +2873,8 @@ namespace IRDash
             TrackMaps.TelemetryDir = TestMode ? Path.Combine(RootDir, "telemetry") : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "iRacing\\telemetry");
             // W0-3: the heavy work waits for the session to end (jobs.cs); page polls never scan the process list during one (proc.cs)
             Jobs.SessionOn = delegate { return RigState.SessionOn; };
+            Jobs.HoldWhy = delegate { return RigState.JobsHoldWhy; };  // W55: and while the sim loads or after a START press (never RaceSoon)
+            RigState.NextRaceUtc = Official.HisRaceUtc;                // W55: RaceSoon reads his evening race (official.cs HisRaceUtc)
             Proc.InSession = delegate { return RigState.SessionOn; };
             if (Array.IndexOf(args, "--build-maps") >= 0)
             {
@@ -3276,9 +3290,8 @@ namespace IRDash
             Rectangle b = PickScreen().Bounds;
             if (ws.Count == 0)
             {
-                // Reopen a closed dashboard, but never pop a window up while you are driving.
-                Frame f = Sdk.Latest;
-                if (f.Connected && f.Num("IsOnTrack") != 0) return;
+                // Reopen a closed dashboard, but never pop a window up in a session (W55: the garage too, not only on track) or while the sim loads.
+                if (RigState.SessionOn || RigState.SimLoading) return;
                 if ((DateTime.Now - lastAutoOpen).TotalSeconds < 20) return;
                 lastAutoOpen = DateTime.Now;
                 Post(ui, delegate

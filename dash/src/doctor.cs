@@ -43,6 +43,8 @@ namespace IRDash
         public static Func<bool> ScheduleOver = delegate { return Official.SeasonOver(); };
         public static Func<string> SchedulePdf = delegate { return Official.NewestSeasonPdf(); };
         public static Func<string> ScheduleLoad = delegate { string f; return Official.ImportNewest(out f); };
+        // W55: the automatic fixes hold while the sim loads, after a START press and around his official race (null = they may run)
+        public static Func<string> HoldWhy = delegate { return RigState.HoldWhy; };
         public const string NoPdfSay = "NOT FIXED · NO PDF";
 
         public const string NotFixed = "NOT FIXED", Waiting = "WAITING \u00B7 PC IN USE";
@@ -263,9 +265,12 @@ namespace IRDash
             bool soon = t.N > 0 && (DateTime.Now - t.Last).TotalSeconds < 60;
             if (!can || spent || hourly || soon)
                 return !can ? (SessionNow() ? "session" : root == null ? "notready" : "uptime") : spent ? "spent" : hourly ? "hourly" : "soon";
+            // W55: no fix starts by itself in the race hour or while the sim loads; his FIX press is his yes, as with "here"
+            if (!asked && Held() != null) return "race";
             if (!asked && AppFixes.Contains(id) && PeterHere()) return "here";
             return null;
         }
+        static string Held() { try { return HoldWhy(); } catch { return null; } }
         static string Reason(string why)
         {
             switch (why)
@@ -279,6 +284,7 @@ namespace IRDash
                 case "soon": return "tried under 60 s ago";
                 case "here": return "Peter is at the PC";
                 case "nopdf": return "no season PDF in Downloads or data\\official";
+                case "race": return Held() ?? "held";
             }
             return why;
         }
@@ -324,6 +330,7 @@ namespace IRDash
         {
             RegFixes(); bool go = false; DateTime now = DateTime.Now;
             if (PeterHere()) return false;      // W31-B: all three are app starts; no full check every 20 s while they wait for him to step away
+            if (Held() != null) return false;   // W55: nor while the fixes hold (the sim loading, a START press, his race near)
             Func<string, bool, bool> gone = delegate (string id, bool missing)
             {
                 Tries t = TriesFor(id);
@@ -350,6 +357,12 @@ namespace IRDash
                 if (it.State == "ok") { t.N = 0; t.Missing = DateTime.MinValue; lock (waitSaid) waitSaid.Remove(it.Id); lock (asked) asked.Remove(it.Id); continue; }   // W33-A: a later death inside the 2 minutes meets the idle rule again
                 if (!fixes.TryGetValue(it.Id, out fx)) continue;
                 string why = WhyNot(it.Id, Asked(it.Id));
+                if (why == "race")
+                {
+                    // W55: no try used; one line a minute at most for all of them
+                    RigState.LogEvery("doctor race hold", 60, "doctor: automatic fixes held, " + Reason(why) + " (" + it.Id + " not " + (AppFixes.Contains(it.Id) ? "started" : "fixed") + ")");
+                    continue;
+                }
                 if (why == "here")
                 {
                     // W31-B: no try used; said once per wait in the log, and the item reads the Waiting label

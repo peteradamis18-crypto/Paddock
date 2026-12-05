@@ -57,6 +57,7 @@ namespace IRDash
             Doctor.IdleSec = delegate { return idle; };
             Doctor.RunCheck = delegate { checks++; };
             Doctor.StubFixesForTest(delegate (string id) { did.Add(id); return "pretend fix"; });
+            Doctor.HoldWhy = delegate { return null; };      // W55: no hold unless a section sets one (never the real sim or START mark)
 
             Console.WriteLine("0a. fixable in the Doctor's JSON: true only for the items with a fix");
             string[] fixable = { "overlays_running", "crewchief", "streamdeck", "onedrive", "simhub", "wheel", "bk", "schedule" };
@@ -138,6 +139,27 @@ namespace IRDash
             Ok("a session on: nothing started", did.Count == 0, "");
             session = false; Doctor.TriesForTest("crewchief", 3, 600); r = Doctor.ApplyForTest("crewchief", "bad");
             Ok("tries used up: the ask is the label SPOTTER WON'T START", r[5] == "SPOTTER WON'T START" && did.Count == 0, J(r));
+
+            Console.WriteLine("0c2. W55: the automatic fixes hold while the sim loads, after a START press and around his official race; his FIX press still works");
+            string holdWhy = "official race in 12 min";
+            Doctor.HoldWhy = delegate { return holdWhy; };
+            foreach (string id in fixable) Doctor.TriesForTest(id, 0, 0);
+            idle = 600; up = 3600; session = false; did.Clear();
+            int lg0 = LogText().Length;
+            bool allHeld = true; foreach (string id in new[] { "crewchief", "simhub", "wheel", "bk", "streamdeck", "overlays_running", "onedrive" }) { r = Doctor.ApplyForTest(id, "bad"); allHeld &= r[6] == ""; }
+            string heldLog = LogText().Substring(lg0);
+            Ok("official race in 12 min, Peter away: no fix runs (CrewChief, SimHub, wheel, ButtKicker, Stream Deck, overlays, OneDrive), no try used", allHeld && did.Count == 0, string.Join(",", did.ToArray()));
+            Ok("one log line a minute at most: \"doctor: automatic fixes held, official race in 12 min (...)\"", Count(heldLog, "doctor: automatic fixes held, official race in 12 min (") == 1, heldLog);
+            Doctor.TriesForTest("crewchief", 0, 0); ch0 = checks;
+            a = P(Doctor.Press("crewchief", out code));
+            r = Doctor.ApplyForTest("crewchief", "bad");
+            Ok("his FIX press in the hold: FIXING, and the fix runs", S(a, "say") == "FIXING" && checks == ch0 + 1 && did.Contains("crewchief"), J(r));
+            holdWhy = "the sim is loading"; did.Clear(); Doctor.TriesForTest("simhub", 0, 0);
+            r = Doctor.ApplyForTest("simhub", "bad");
+            Ok("the sim loading holds it too", did.Count == 0, "");
+            holdWhy = null; r = Doctor.ApplyForTest("simhub", "bad");
+            Ok("no hold: the fix runs again", did.Contains("simhub"), J(r));
+            Doctor.HoldWhy = delegate { return null; };
 
             Console.WriteLine("0d. VOICE: KEY NEEDED, NO MIC, ok; never a fix");
             string prov = "none"; int mics = 2;

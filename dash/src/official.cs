@@ -912,6 +912,37 @@ namespace IRDash
         // ---------------------------------------------------------------- the answer
         static string Iso(DateTime utc) { return utc.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", Inv); }
 
+        // W55: the start (UTC) of HIS race: the first race of his series at or after the evening hour (profile.ini evening=, 18 = 6 pm,
+        // the hour the weekend lists start from), today's until 45 min after its start, then tomorrow's; MinValue = none.
+        // Not simply HOME's next race: his GR86 series races every 30 min, so "60 min before the next one" would hold every job, fix,
+        // deploy and test all day, every day. RigState.RaceSoon asks it every 30 s out of a session; Json(null) answers from the
+        // minute's snapshot, so this rebuilds at most once a minute. The start may be in the past (up to 45 min): RaceSoon says "N min ago".
+        static DateTime hisRaceUtc = DateTime.MinValue;
+        public static DateTime HisRaceUtc()
+        {
+            if (!enabled) return DateTime.MinValue;
+            Json(null);
+            lock (gate) return hisRaceUtc;
+        }
+        public const int HisRaceAfterMin = 45;
+        static DateTime HisEveningRace(DateTime nowUtc, DateTime today, int evening, TimeZoneInfo tz, OfficialCore.Query q, HashSet<string> his)
+        {
+            if (his.Count == 0) return DateTime.MinValue;
+            for (int d = 0; d < 2; d++)
+            {
+                DateTime e = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(today.AddDays(d).AddHours(evening), DateTimeKind.Unspecified), tz);
+                DateTime end = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(today.AddDays(d + 1), DateTimeKind.Unspecified), tz);
+                if (end <= e) continue;
+                foreach (OfRace r in OfficialCore.Upcoming(series, q, e, end, null))
+                {
+                    if (!OfficialCore.IsHisSeries(r.S, his)) continue;
+                    if (nowUtc <= r.Utc.AddMinutes(HisRaceAfterMin)) return r.Utc;
+                    break;       // today's has gone by more than 45 min: tomorrow's
+                }
+            }
+            return DateTime.MinValue;
+        }
+
         // nowOverride: ISO time for screenshots and tests; null = the real clock
         public static string Json(string nowOverride)
         {
@@ -996,6 +1027,7 @@ namespace IRDash
             sb.Append(",\"tz\":").Append(Json_.S(tz.StandardName));
             if (series.Count == 0 || owned == null)
             {
+                if (!fake) hisRaceUtc = DateTime.MinValue;
                 sb.Append(",\"loaded\":false,\"msg\":").Append(Json_.S(series.Count == 0 ? "No schedule yet" : "Loading"));
                 sb.Append(",\"days\":[],\"deck\":[],\"mine\":[],\"next\":null}");
                 return sb.ToString();
@@ -1076,6 +1108,8 @@ namespace IRDash
             // HOME's countdown (W3-3): the next race of his series; none coming = the next race he has a car and track for (PLAN 4.1)
             OfRace nextRace = null; bool nextMine = false;
             foreach (OfRace r in races) if (OfficialCore.IsHisSeries(r.S, hisAll)) { nextRace = r; nextMine = true; break; }
+            DateTime hisRace = HisEveningRace(nowUtc, today, evening, tz, q, hisAll);      // W55: RigState.RaceSoon and tests\guard.ps1
+            if (!fake) hisRaceUtc = hisRace;
             if (nextRace == null && races.Count > 0) nextRace = races[0];
 
             bool weekend = (nowLocal.DayOfWeek == DayOfWeek.Friday && nowLocal.Hour >= 17) || nowLocal.DayOfWeek == DayOfWeek.Saturday || nowLocal.DayOfWeek == DayOfWeek.Sunday;
@@ -1112,6 +1146,8 @@ namespace IRDash
             // pdf: the season PDF found on this PC while the season is over (HOME: NEW SEASON - LOAD), "" = none
             sb.Append(",\"status\":").Append(Json_.S(status)).Append(",\"statusTrack\":").Append(Json_.S(statusTrack)).Append(",\"pdf\":").Append(Json_.S(endsSoon ? NewestSeasonPdf() : ""));
             sb.Append(",\"next\":").Append(nextRace == null ? "null" : RaceJson(nextRace, null, q, pat(nextRace.S), owned, isFam, 0, nowUtc, tz));
+            // W55: his evening race (see HisRaceUtc); inSec < 0 = it started that long ago. tests\guard.ps1 reads it.
+            sb.Append(",\"hisRace\":").Append(hisRace == DateTime.MinValue ? "null" : "{\"t\":" + Json_.S(Iso(hisRace)) + ",\"inSec\":" + ((long)Math.Floor((hisRace - nowUtc).TotalSeconds)).ToString(Inv) + "}");
             // special events from today to three weeks ahead (dates only)
             List<Special> soon = specials.FindAll(delegate (Special s) { return s.To >= today && s.From <= today.AddDays(21) && (s.Track.Length == 0 || OfficialCore.OwnsTrack(owned, s.Track)); });   // only ones at tracks he owns
             soon.Sort(delegate (Special a, Special b) { bool oa = OfficialCore.OwnsTrack(owned, a.Track), ob = OfficialCore.OwnsTrack(owned, b.Track); if (oa != ob) return oa ? -1 : 1; return a.From.CompareTo(b.From); });

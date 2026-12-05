@@ -556,6 +556,21 @@ static class T
         Official.Json(null);      // the real clock: the log line, and mine.txt is written (his series does not depend on the clock)
         Check("the real clock keeps his series in data\\official\\mine.txt", File.Exists(Path.Combine(dir, "mine.txt")) && File.ReadAllText(Path.Combine(dir, "mine.txt")).Contains(grKey) && File.ReadAllText(Path.Combine(dir, "mine.txt")).Contains(pcKey));
 
+        // W55: hisRace = the first race of his series at or after the evening hour (18:00 local), today's until 45 min after its start,
+        // then tomorrow's. Not "next": that would be 12:15 UTC here, and his real series races every 30 min (always within the hour).
+        Func<string, Dictionary<string, object>> his = delegate (string iso) { Dictionary<string, object> jj = Parse(Official.Json(iso)); return jj["hisRace"] == null ? null : Obj(jj["hisRace"]); };
+        Dictionary<string, object> hr = his(nowIso);
+        DateTime hrT = hr == null ? DateTime.MinValue : DateTime.Parse(S(hr["t"]), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal);
+        DateTime hrLocal = hr == null ? DateTime.MinValue : TimeZoneInfo.ConvertTimeFromUtc(hrT, tz);
+        DateTime day14 = TimeZoneInfo.ConvertTimeFromUtc(U("2026-11-14 12:00"), tz).Date;
+        Check("W55 hisRace at 12:00 UTC: the first GR Cup race at or after 18:00 local that day (every 2 h, so before 20:00 local), not next (12:15 UTC)" + (hr == null ? "" : " (" + S(hr["t"]) + ", local " + hrLocal.ToString("HH:mm", CultureInfo.InvariantCulture) + ")"),
+              hr != null && hrLocal.Date == day14 && hrLocal >= day14.AddHours(18) && hrLocal < day14.AddHours(20) && hrT != U("2026-11-14 12:15"));
+        Check("W55 hisRace.inSec is the signed seconds to it", hr != null && Convert.ToInt64(hr["inSec"]) == (long)(hrT - U("2026-11-14 12:00")).TotalSeconds);
+        string iso44 = hrT.AddMinutes(44).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture), iso46 = hrT.AddMinutes(46).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
+        Dictionary<string, object> h44 = hr == null ? null : his(iso44), h46 = hr == null ? null : his(iso46);
+        Check("W55 44 min after its start: still that race, inSec -2640", h44 != null && S(h44["t"]) == S(hr["t"]) && Convert.ToInt64(h44["inSec"]) == -2640);
+        Check("W55 46 min after its start: tomorrow's evening race", h46 != null && S(h46["t"]) != S(hr["t"]) && TimeZoneInfo.ConvertTimeFromUtc(DateTime.Parse(S(h46["t"]), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal), tz).Date == day14.AddDays(1));
+
         // the season changes: his old races fall in no week of the new schedule; mine.txt keeps his series
         File.WriteAllText(cache, CareerRow("toyotagr86_lime 2026-11-05.ibt", U("2026-11-05 20:00"), "Toyota GR86", "Lime Rock Park", "Race", "Race", 1350) + "\n");
         File.SetLastWriteTimeUtc(cache, DateTime.UtcNow.AddSeconds(10));

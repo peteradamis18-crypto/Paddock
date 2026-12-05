@@ -334,10 +334,12 @@ namespace IRDash
 
         public static string RigJson()
         {
-            bool d = false, on = false, off = false; try { d = RigState.Driving; on = RigState.SessionOn; off = RigState.Official; } catch { }
+            bool d = false, on = false, off = false; string race = null; try { d = RigState.Driving; on = RigState.SessionOn; off = RigState.Official; race = RigState.RaceSoonWhy; } catch { }
             if (DrivingProbe != null) d = Driving();
             // W47-B: official = WeekendInfo Official: 1 in the session he is in (false with no session)
-            return "{\"driving\":" + (d ? "true" : "false") + ",\"sessionOn\":" + (on ? "true" : "false") + ",\"simRunning\":" + (simCached ? "true" : "false") + ",\"official\":" + (off ? "true" : "false") + ",\"online\":true}";
+            // W55: raceSoon = an official race of his is 60 min away to 45 min gone (raceSoonWhy says which, null outside)
+            return "{\"driving\":" + (d ? "true" : "false") + ",\"sessionOn\":" + (on ? "true" : "false") + ",\"simRunning\":" + (simCached ? "true" : "false") + ",\"official\":" + (off ? "true" : "false") +
+                   ",\"raceSoon\":" + (race != null ? "true" : "false") + ",\"raceSoonWhy\":" + (race == null ? "null" : Json_.S(race)) + ",\"online\":true}";
         }
 
         // ---- the www version: newest change to the dashboard files or the exe. The page reloads itself when it changes. ----

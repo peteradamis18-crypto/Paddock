@@ -46,19 +46,30 @@ namespace IRDash
         static long ranCount, yieldCount;
         [ThreadStatic] static bool onWorker;
 
+        // W55: why the heavy work holds with no session on (the sim loading, a START or OFFICIAL press; never his race hour); Program sets it to
+        // RigState.HoldWhy, tests set a stub. null = nothing holds. Findings-pass-44: a 21 s recorder join ran while the sim joined.
+        public static Func<string> HoldWhy;
+        static string held;                                  // the hold the log last said, null = not held
+
         static DateTime Now { get { return Clock != null ? Clock() : DateTime.UtcNow; } }
         static bool On() { try { return SessionOn != null && SessionOn(); } catch { return false; } }
+        static string Hold() { try { return HoldWhy != null ? HoldWhy() : null; } catch { return null; } }
 
         // one look at the session: remembers when it ended (the grace period counts from there)
         static bool FreeNow(DateTime now)
         {
             bool on = On();
+            string h = on ? null : Hold(), say = null; bool free;
             lock (gate)
             {
                 if (on) { wasOn = true; return false; }
                 if (wasOn) { wasOn = false; freeSince = now; }
-                return freeSince == DateTime.MinValue || (now - freeSince).TotalMilliseconds >= GraceMs;
+                free = freeSince == DateTime.MinValue || (now - freeSince).TotalMilliseconds >= GraceMs;
+                if (h != null) { if (held == null) say = "jobs: held, " + h; held = h; free = false; }
+                else if (held != null) { say = "jobs: free again (was held: " + held + ")"; held = null; }
             }
+            if (say != null) Log.W(say);       // once when the hold starts, once when it ends
+            return free;
         }
         public static bool Free { get { return FreeNow(Now); } }
 
@@ -110,15 +121,16 @@ namespace IRDash
             return true;
         }
 
-        // inside a whenFree job: a session has started, stop after this step
-        public static bool ShouldYield { get { return onWorker && running != null && running.WhenFree && On(); } }
+        // inside a whenFree job: a session has started (W55: or a hold began: the sim loading, a START press), stop after this step
+        public static bool ShouldYield { get { return onWorker && running != null && running.WhenFree && (On() || Hold() != null); } }
         public static bool OnWorker { get { return onWorker; } }
 
         // the rest of a job that stopped for a session: queued again, waiting for the next free moment
         public static void Again(string name, Action rest)
         {
             lock (gate) { yielded = true; yieldCount++; }
-            Log.W("jobs: " + name + " paused - a session started; the rest runs after it");
+            string h = On() ? null : Hold();
+            Log.W("jobs: " + name + " paused - " + (h == null ? "a session started" : h) + "; the rest runs after it");
             Add(name, rest, true, false, false);
         }
 
@@ -193,7 +205,7 @@ namespace IRDash
             StringBuilder sb = new StringBuilder("{");
             lock (gate)
             {
-                sb.Append("\"free\":").Append(free ? "true" : "false").Append(",\"sessionOn\":").Append(on ? "true" : "false")
+                sb.Append("\"free\":").Append(free ? "true" : "false").Append(",\"sessionOn\":").Append(on ? "true" : "false").Append(",\"held\":").Append(held == null ? "null" : Q(held))
                   .Append(",\"graceS\":").Append(S(GraceMs / 1000.0)).Append(",\"background\":").Append(Background ? "true" : "false")
                   .Append(",\"ran\":").Append(ranCount).Append(",\"yields\":").Append(yieldCount);
                 sb.Append(",\"running\":");

@@ -20,8 +20,8 @@ $server = $null
 try {
   '0. build'
   $exe = Join-Path $tmp 'guards.exe'
-  $out = & $csc /nologo /target:exe "/out:$exe" /r:System.dll /r:System.Core.dll (Join-Path $root 'dash\src\rigstate.cs') (Join-Path $root 'dash\src\proc.cs') (Join-Path $PSScriptRoot 'session-guards-unit.cs') 2>&1
-  Check 'rigstate.cs + the test harness compile' ((Test-Path $exe) -and -not ($out | Where-Object { $_ -match 'error' }))
+  $out = & $csc /nologo /target:exe "/out:$exe" /r:System.dll /r:System.Core.dll (Join-Path $root 'dash\src\rigstate.cs') (Join-Path $root 'dash\src\proc.cs') (Join-Path $root 'dash\src\jobs.cs') (Join-Path $PSScriptRoot 'session-guards-unit.cs') 2>&1
+  Check 'rigstate.cs + jobs.cs + the test harness compile' ((Test-Path $exe) -and -not ($out | Where-Object { $_ -match 'error' }))
   if (-not (Test-Path $exe)) { $out; throw 'no build' }
   foreach ($l in (& $exe unit)) { if ($l -match '^\s+ok\s') { $script:pass++; $l } elseif ($l -match '^\s+FAIL\s') { $script:fail++; $l } elseif ($l -notmatch 'passed, .* failed') { $l } }
 
@@ -191,7 +191,17 @@ try {
   Check 'W47-B the /api/do refusal puts the guard''s label on the top screen (no sentence of its own)' ($ir -match 'if \(dg != null\) \{ KeyMsg\.Set\([^;]*dg, "no"\);' -and $ir -notmatch 'Not while a session is on')
   $fr = [regex]::Match($pl, '(?s)const Friends = new class extends Screen \{.*?\n\};').Value
   Check 'W47-B the add-on''s FRIENDS: in an official race no guest on is sent (off still goes, so a light wheel comes back), the top screen gets the word, the screen is the refusal and EXIT' ($fr -match "if \(this\.official\(\)\) \{ if \(!\(opts && opts\.test\)\) sendCmd\('/api/keymsg\?key=friends&text=' \+ encodeURIComponent\('NOT IN AN OFFICIAL RACE'\)" -and $fr -match "else if \(!\(opts && opts\.test\)\) this\.cmd\('on', '', '/api/guest/do'\);" -and $fr -match "if \(!\(opts && opts\.test\)\) this\.cmd\('off', '', '/api/guest/do'\);" -and $fr -match "(?s)if \(g\.official\) \{.*?text: 'NOT IN AN OFFICIAL RACE'.*?R\.push\(exitRegion\(\)\);\s*return R;" -and $fr -match 'official\(\) \{ return !!\(this\.g && this\.g\.official\); \}')
-  Check 'the phone''s spot buttons send the deck''s key names (spot-save, spot-back; reset-save / reset-run are no deck keys)' ($app -match "\['ses', 'spot-save'" -and $app -match "\['ses', 'spot-back'" -and $app -notmatch 'reset-save|reset-run')
+  # W55 (findings-pass-44): nothing fires by itself in the hour around his official race
+  $sh = ReadSrc 'dash\src\share.cs'; $of = ReadSrc 'dash\src\official.cs'; $sbld = ReadSrc 'dash\src\statebuilder.cs'
+  Check 'W55 irdash wires RaceSoon to his evening race (Official.HisRaceUtc: the first race of his series at or after the evening hour; his series races every 30 min, so not HOME''s next), and the jobs to RigState.HoldWhy; /official carries hisRace for the tooling guard' ($ir -match 'RigState\.NextRaceUtc = Official\.HisRaceUtc;' -and $ir -match 'Jobs\.HoldWhy = delegate \{ return RigState\.JobsHoldWhy; \};' -and $of -match 'DateTime hisRace = HisEveningRace\(nowUtc, today, evening, tz, q, hisAll\);' -and $of -match 'if \(!fake\) hisRaceUtc = hisRace;' -and $of -match 'today\.AddDays\(d\)\.AddHours\(evening\)' -and $of -match 'sb\.Append\(",\\"hisRace\\":"\)')
+  Check 'W55 RigState.HoldWhy = the sim loading, the START mark, RaceSoon; the prober refreshes the race every 30 s' ($rs -match '(?s)public static string HoldWhy.*?if \(SimLoading\) return "the sim is loading";\s*if \(StartPressed\) return "a START key was pressed";\s*return RaceSoonWhy;' -and $rs -match 'try \{ RefreshRace\(false\); \}')
+  Check 'W55 /state''s rig part carries raceSoon and raceSoonWhy' ($sbld -match '",\\"raceSoon\\":" \+ \(race != null' -and $sbld -match 'race = RigState\.RaceSoonWhy;')
+  Check 'W55 the Doctor''s automatic fixes hold on HoldWhy (not after his FIX press), one line a minute; the 20 s quick look waits too' ($dr -match 'public static Func<string> HoldWhy = delegate \{ return RigState\.HoldWhy; \};' -and $dr -match 'if \(!asked && Held\(\) != null\) return "race";' -and $dr -match 'RigState\.LogEvery\("doctor race hold", 60, "doctor: automatic fixes held, "' -and $dr -match 'if \(Held\(\) != null\) return false;')
+  Check 'W55 KeepDash never reopens the dashboard in a session (the garage too) or while the sim loads' ($ir -match 'if \(RigState\.SessionOn \|\| RigState\.SimLoading\) return;' -and $ir -notmatch 'f\.Connected && f\.Num\("IsOnTrack"\) != 0')
+  $rec = [regex]::Match($ir, '(?s)static void Recover\(string why\)\s*\{.*?\n        \}').Value
+  Check 'W55 Watch.Recover is inert near his race or after a START press: "watch: would clear a stuck launch (...)" and return, before anything is killed' ($rec -match '(?s)^static void Recover\(string why\)\s*\{\s*string hold = RecoverHold\(\);\s*if \(hold != null\) \{ RigState\.LogOnce\("watch recover hold", "watch: would clear a stuck launch \(" \+ why \+ "\) - " \+ hold\); return; \}' -and $ir -match 'return "not while an official race is near \(" \+ r \+ "\)";' -and $ir -match 'RigState\.StartPressed \? "not within 10 min of a START press"')
+  Check 'W55 the launcher alone counts as stuck after 180 s (was 60)' ($ir -match 'public const int LauncherAloneSec = 180;' -and $ir -match '\(now - launcherAloneSince\)\.TotalSeconds > LauncherAloneSec')
+  Check 'W55 share.cs Allowed refuses in a session (the garage too), with its word' ($sh -match 'drv = drv \|\| RigState\.SessionOn;' -and $sh -match 'if \(drv\) \{ why = "Driving: made after the session"; return false; \}')  Check 'the phone''s spot buttons send the deck''s key names (spot-save, spot-back; reset-save / reset-run are no deck keys)' ($app -match "\['ses', 'spot-save'" -and $app -match "\['ses', 'spot-back'" -and $app -notmatch 'reset-save|reset-run')
 }
 finally {
   if ($server) { try { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue } catch { } }
