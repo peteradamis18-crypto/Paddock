@@ -666,3 +666,30 @@ Done: phone, perf words test, pages-lint, copy-lint, names, bom-lint green; irda
 Files: `dash/www/app/pages/rig.js`, `rig.css`, `tests/rig-test.ps1`.
 The big AVG and LOW figures share the left edge with LAST RACE and SMOOTH; the second row keeps `122` under `114` and `97` under `79`; the words `LAST 5` trail that row in the dim tone. Picture `rig-last5-flush.png`; the test asserts the left edges by x.
 Done: rig, pages-lint, design-lint, names, bom-lint green.
+
+## 20. Wave 14 (2026-12-04 21:35, from findings-pass-12.md; voice first)
+
+Lead decisions:
+- Voice must be safe before it is clever: nothing moves until the 3 s window ends; a cancel stops the speech; while a session is on, drive / restart_race / again answer NOT NOW · SESSION ON (getout, volume and spotter still work: they are the in-car keys); listening is press to start, press to stop, 10 s cap, no silence rule (it never fires in a loud room); the mic's peak level goes in the log line; a capture that is silence or noise by level sends nothing (DIDN'T CATCH THAT at once).
+- Prompt v2: a text part with his lists, three short examples (a drive, a page, a mishear), restart_race and again as two intents with their meaning, "answer unknown for noise or silence", JSON only; the same prompt for both providers.
+- Words: 401/403 VOICE · KEY WRONG; 402/429 VOICE · NO CREDIT; KEY NEEDED stays (it says what is missing).
+- The key's way in: PASTE KEY on RIG's VOICE row. Peter copies the key on any device, presses the button; irdash reads the PC clipboard once on its UI thread, keeps the text in dash\voice.key only when it looks like a key (sk- or AIza, no spaces, 20 to 200 characters), clears nothing else, never logs or answers the key, and the row shows OPENAI or GEMINI. A press with no key on the clipboard shows NO KEY ON CLIPBOARD for 6 s. (dash\voice.key is ignored by git: check, add if not.)
+- REVIEW: LEADER as the gap end label when he is P1 at the end; the strip's label LED FROM L10, or LEADER when he led every lap; never – or +0.000. BEST keeps its rank (P20 OF 20 beside a win is the insight: he won on racecraft, not pace) and FASTEST gains the gap: FASTEST 1:22.751 · +1.748.
+- Recorder: a duplicate incident cut in the same second never blocks the session file; a session whose file is missing still gets its car and track from the .ibt (no more nameless recovered-* cards); library kept means one thing (his SAVE press or the keep-for-good rule, named the same in the log and the JSON).
+- Not now: the LISTENING level bar, SPREAD, INCIDENTS COST, the LAST 5 word order.
+
+### W14-A (Opus, M): voice safe and clean
+Files: dash/src/voice.cs, tests/voice-test.ps1, tests/voice-main.cs, tests/fixtures/voice/*. Rules: the decisions above (window, cancel, session guard, 10 s press-to-press, peak level, prompt v2, KEY WRONG / NO CREDIT). Tests: a cancel inside 3 s leaves the MyDrive pick untouched and stops the speech (the speak call is a seam that records); with the sim state live, drive answers NOT NOW · SESSION ON and nothing is pressed while getout still is; a 10 s cap; a silent wav sends no request; 401 and 429 fixtures show their words; the prompt text contains the examples and the noise rule. Pictures: voice-notnow.png (the top-screen word).
+Done: voice, rig, pages-lint, names, bom-lint, dead-code green; irdash compiles -NoDeploy.
+
+### W14-B (Opus, M): PASTE KEY on RIG
+Files: NEW dash/src/voicekey.cs (allowed; add to build.ps1 $src), dash/src/irdash.cs (one /api/do case voicekey, a=paste), dash/src/rigpage.cs (the row's state), dash/www/app/pages/rig.js + rig.css (the PASTE KEY button on the VOICE row, hidden once a key is kept; the NO KEY ON CLIPBOARD word), tests/voicekey-test.ps1 (+ a harness), tests/rig-test.ps1, .gitignore (dash/voice.key if missing), docs/USER-GUIDE.md (two lines). Clipboard: read on irdash's UI thread (the SynchronizationContext irdash keeps for its forms; see how Post(ui, ...) is used in irdash.cs), text only; the key is written with no BOM and no newline; the voice core already reads dash\voice.key when voice_key is empty. Tests: a fixture clipboard seam (PADDOCK_TEST: voicekey_clip=<text>) with an sk- key, an AIza key, a sentence, empty: the file is written only for the two keys, the answer names the provider, the key never appears in the log or any answer. Picture: rig-pastekey.png.
+Done: voicekey, rig, pages-lint, design-lint, names, bom-lint, dead-code green; irdash compiles -NoDeploy.
+
+### W14-C (Sonnet, S): REVIEW leader words, the gap to fastest, one phone line
+Files: dash/www/app/pages/review.js, review.css if needed, tests/review-card-test.ps1, tests/fixtures/review/*, dash/www/phone/app.js (line ~669 to a label), tests/phone-test.ps1. Rules: LEADER / LED FROM L10 / LEADER-every-lap as decided; FASTEST 1:22.751 · +1.748 (his best minus the fastest, three decimals, plus sign). Tests: a fixture where he leads from lap 10, one where he leads every lap, one where he never leads (unchanged words). Pictures: review-card-leader.png.
+Done: review-card, phone, pages-lint, copy-lint-offtrack, design-lint, names, bom-lint green.
+
+### W14-D (Opus, M): the duplicate incident cut and the nameless session
+Files: dash/src/recorder.cs, dash/src/library.cs, their tests (tests/recorder-test.ps1 or the nearest; tests/library-test.ps1 or races-page fixtures), nothing else. First read the evidence: irdash.log around 20:26 to 20:36 today (recorder start, cuts at 20:30:50, the session end, the 21:04 restart's recovered-* line), the vault folders for that session, and today's /api/library items (the recovered-20261205-012701 item: 0 laps, no car). Then: two cuts in the same second produce two clips or one, but the session file is always written at the end; a session with no file still gets car, track and date from the .ibt; kept has one meaning in the log and the JSON. Tests: a pretend session with two cuts in one second ends with its file; a nameless session is named from an .ibt fixture header. Report the cause you found with line numbers.
+Done: recorder/library suites, races-page, names, bom-lint, dead-code green; irdash compiles -NoDeploy.
