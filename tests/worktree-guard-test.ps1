@@ -37,10 +37,10 @@ try {
   # a suite that never calls /api/do is not refused
   $out2 = @(& $ps -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'ignore-test.ps1') 2>&1 | ForEach-Object { "$_" })
   Check 'a suite that never calls the live irdash still runs in a pretend worktree' (($out2 -join "`n") -match 'ignore-test: \d+ ok, 0 FAIL')
-  # a stand-in suite that only has the words /api/do on a line (nothing is sent): refused, then let through by the lead's switch
-  Set-Content $tmp ('. "' + (Join-Path $PSScriptRoot 'guard.ps1') + '"' + "`r`n" + 'Assert-RigFree' + "`r`n" + '$u = "http://127.0.0.1:8199/api/' + 'do?c=x"' + "`r`n" + '"stand-in ran"') -Encoding ASCII
+  # a stand-in suite that reads the hook (a live suite) and names /api/do (nothing is sent): refused, then let through by the lead's switch
+  Set-Content $tmp ('. "' + (Join-Path $PSScriptRoot 'guard.ps1') + '"' + "`r`n" + 'Assert-RigFree' + "`r`n" + '$h = Join-Path $script:LiveRoot (' + "'dash\test-hook.on'" + ')' + "`r`n" + '$u = "http://127.0.0.1:8199/api/' + 'do?c=x"' + "`r`n" + '"stand-in ran"') -Encoding ASCII
   $o3 = @(& $ps -NoProfile -ExecutionPolicy Bypass -File $tmp 2>&1 | ForEach-Object { "$_" })
-  Check 'a stand-in suite that names the live route is refused in a pretend worktree' (($o3 -join "`n") -match 'NOT RUN: worktree' -and -not (($o3 -join "`n") -match 'stand-in ran'))
+  Check 'a stand-in suite that reads the hook (a live suite) is refused in a pretend worktree' (($o3 -join "`n") -match 'NOT RUN: worktree' -and -not (($o3 -join "`n") -match 'stand-in ran'))
   $env:PADDOCK_LIVE_FROM_WORKTREE = '1'
   $o4 = @(& $ps -NoProfile -ExecutionPolicy Bypass -File $tmp 2>&1 | ForEach-Object { "$_" })
   Check 'PADDOCK_LIVE_FROM_WORKTREE=1 lets it through' (($o4 -join "`n") -match 'stand-in ran')

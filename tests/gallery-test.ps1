@@ -103,8 +103,8 @@ public static class GalT {
 '@ -ReferencedAssemblies System.Drawing
 
 . (Join-Path $PSScriptRoot 'guard.ps1')
-Assert-RigFree
-function Section($title) { Assert-RigFree -Where $title; $title }
+Assert-RigFree -Offline:$SettleOnly   # the settle part is offline (W20-A)
+function Section($title) { Assert-RigFree -Where $title -Offline:$SettleOnly; $title }
 'Paddock gallery test'
 
 # ---------------------------------------------------------------------------------------------------------------
