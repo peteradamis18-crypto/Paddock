@@ -327,7 +327,7 @@ try {
   Check 'REPLAY opens: all 32 keys have a picture' ((Sheet 'rp-deck-replaying') -eq 32)
   Check 'every one of the 32 keys is part of the screen (nothing left blank)' ((Blank) -eq 0)
   Check 'it asked for the RigReplay profile' ((Invoke-DeckJs $page '__sd.cur') -eq 'RigReplay')
-  $r = Reg 7 0; Check 'LIVE says BACK TO NOW (green, pressable) while replaying' ($r.t -eq 'LIVE' -and $r.s -eq 'BACK TO NOW' -and $r.a -eq 'rplive' -and $r.st -eq 'go')
+  $r = Reg 7 0; Check 'LIVE says BACK TO NOW (grey since D7, pressable) while replaying' ($r.t -eq 'LIVE' -and $r.s -eq 'BACK TO NOW' -and $r.a -eq 'rplive' -and $r.st -eq 'grey')
   $r = Reg 3 1; Check 'PLAY / PAUSE says PAUSE while playing' ($r.t -eq 'PAUSE' -and $r.a -eq 'rpplay')
   $r = Reg 2 1; Check 'REWIND says what a tap does (x1 back)' ($r.t -eq 'REWIND' -and $r.s -match '^\S+ .1 BACK$' -and $r.a -eq 'rprew')
   $r = Reg 4 1; Check 'FAST says what a tap does (x2)' ($r.t -eq 'FAST' -and $r.s -match '^\S+ .2$' -and $r.a -eq 'rpfast')
@@ -339,6 +339,7 @@ try {
   Check 'opening REPLAY wrote a timing line' (@((Invoke-DeckJs $page '__sd.perfLines()') | Where-Object { $_ -match 'perf replay open' }).Count -ge 1)
 
   # -- every key sends its request --
+  Start-Sleep -Milliseconds 1300   # W43-A1: a press within 1.1 s of the profile switch is deaf (plugin.html SWITCH_DEAF_MS); the sweep's first press (START) fell inside it
   Req 0 1 'c=rpstart' 'START'
   Req 1 1 'c=rplapprev' 'LAP back'
   Req 2 1 'c=rprew' 'REWIND'
@@ -362,14 +363,14 @@ try {
   Req 5 3 'c=rpautotv' 'AUTO TV'
   Req 6 3 'c=rphideui' 'HIDE UI'
   Req 0 0 'c=rpphoto' 'PHOTO (top left: EXIT has 7,3 on every screen)'
-  $r = Reg 7 3; Check 'EXIT sits at 7,3 (red) and goes back to your own keys' ($r.t -eq 'EXIT' -and $r.a -eq 'exit' -and $r.st -eq 'stop')
+  $r = Reg 7 3; Check 'EXIT sits at 7,3 (grey since D5: going back ends nothing) and goes back to your own keys' ($r.t -eq 'EXIT' -and $r.a -eq 'exit' -and $r.st -eq 'grey')
   Req 6 0 'c=rpsession' 'SESSION'
   Req 7 0 'c=rplive' 'LIVE (while replaying)'
   foreach ($i in 0..4) { Req (1 + $i) 0 "c=rpjump&a=$i" "timeline fifth $($i + 1)" }
 
   # -- the other states --
   Use 'paused'
-  Check 'paused: REWIND and FAST become one-frame steps, PLAY is green' ((Reg 2 1).t -match 'FRAME' -and (Reg 4 1).t -match 'FRAME' -and (Reg 3 1).t -eq 'PLAY' -and (Reg 3 1).st -eq 'go')
+  Check 'paused: REWIND and FAST become one-frame steps, PLAY is the gold primary key (D7)' ((Reg 2 1).t -match 'FRAME' -and (Reg 4 1).t -match 'FRAME' -and (Reg 3 1).t -eq 'PLAY' -and (Reg 3 1).st -eq 'primary')
   $null = Sheet 'rp-deck-paused'
   Req 3 1 'c=rpplay' 'PLAY (paused)'
   Use 'fast'
@@ -383,7 +384,7 @@ try {
   Use 'live'
   $r = Reg 7 0; Check 'live: LIVE is gold and does nothing' ($r.st -eq 'sel' -and $null -eq $r.a)
   Check 'live: PAUSE says LIVE' ((Reg 3 1).t -eq 'PAUSE' -and (Reg 3 1).s -eq 'LIVE')
-  Check 'live: LIVE key picture is gold' ((Look 7 0) -eq 'gold')
+  Check 'live: LIVE key picture is the chosen ink look (keyart sel, filled ink since D5; was gold; the classifier in tests/deck-mock.js says ink)' ((Look 7 0) -eq 'ink')
   $null = Sheet 'rp-deck-live'
   Use 'old'
   Check 'an older session: the strip counts up from the start of it, the cockpit camera is gold, auto TV and hidden UI are ON (toggle look)' ((Reg 3 3).st -eq 'sel' -and (Reg 5 3).st -eq 'on' -and (Reg 6 3).st -eq 'on')
@@ -392,7 +393,7 @@ try {
   # -- PICK CAR --
   Use 'play'
   Press 6 2 500
-  Check 'PICK CAR shows the list (32 keys; 23 car places, EXIT at 7,3; with 20 cars the last 3 tiles are empty)' ((Sheet 'rp-deck-pick') -eq 32 -and (Blank) -eq 3)
+  Check 'PICK CAR shows the list (32 keys; W30-A: 22 car places a page, BACK at 6,3, EXIT at 7,3; with 20 cars the last 2 tiles are empty)' ((Sheet 'rp-deck-pick') -eq 32 -and (Blank) -eq 2)
   $r = Reg 0 1; Check 'the first tile is P1 (the leader) with number and name' ($r.t -eq 'P1' -and $r.s -eq '#00 REGAN' -and $r.a -eq 'rpcar' -and $r.g -eq '19')
   $gold = Invoke-DeckJs $page "Replay.regions.filter(x => x.r >= 1 && x.style === 'sel').map(x => x.sub)"
   Check 'my car (#64 ADAMIS) is the one gold tile, last place' (@($gold).Count -eq 1 -and @($gold)[0] -eq '#64 ADAMIS' -and (Reg 3 3).t -eq 'P20')
@@ -401,13 +402,13 @@ try {
   Js "m.cars = m.cars.concat(m.cars.slice(0, 12).map((c, i) => Object.assign({}, c, { idx: 30 + i, pos: 21 + i, me: false, watch: false, num: String(100 + i) })))"
   Check 'with 32 cars there are two pages and NEXT PAGE works' ((Reg 7 0).a -eq 'picknext' -and (Reg 6 0).a -eq $null)
   Press 7 0 400
-  Check 'page 2 shows the rest (32 - 23 = 9 cars)' ((Invoke-DeckJs $page "Replay.regions.filter(x => x.r >= 1 && x.act === 'rpcar').length") -eq 9 -and (Reg 6 0).a -eq 'pickprev' -and (Reg 7 0).a -eq $null)
+  Check 'page 2 shows the rest (32 - 22 = 10 cars, W30-A)' ((Invoke-DeckJs $page "Replay.regions.filter(x => x.r >= 1 && x.act === 'rpcar').length") -eq 10 -and (Reg 6 0).a -eq 'pickprev' -and (Reg 7 0).a -eq $null)
   $null = Sheet 'rp-deck-pick-page2'
   Press 6 0 400
   ClearApis; Press 2 1 500
   Check 'a tile sends rpcar with that car and goes back to the controls' (@(Apis | Where-Object { $_ -match 'c=rpcar&a=17' }).Count -eq 1 -and (Reg 7 0).t -eq 'LIVE')
-  Press 6 2 400; Press 0 0 400
-  Check 'BACK in the list returns to the controls (not to your keys)' ((Reg 7 0).t -eq 'LIVE' -and (Invoke-DeckJs $page '__sd.cur') -eq 'RigReplay')
+  Press 6 2 400; Press 6 3 400   # W30-A: BACK is at 6,3 on every screen that has one (the list's 22 cars took 0..5,3)
+  Check 'BACK (6,3) in the list returns to the controls (not to your keys)' ((Reg 7 0).t -eq 'LIVE' -and (Invoke-DeckJs $page '__sd.cur') -eq 'RigReplay')
 
   # -- driving, and out of a session --
   Use 'driving'

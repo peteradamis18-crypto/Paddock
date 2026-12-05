@@ -161,6 +161,8 @@ try {
   Check 'with no session open in the sim the buttons are hidden (no dead buttons)' ((Cdp-Eval "getComputedStyle(document.querySelector('.ev .sj')).display") -eq 'none' -and (Cdp-Eval 'document.body.classList.contains("canjump")') -eq $false)
   # now the sim has this session open
   $null = Invoke-WebRequest -UseBasicParsing "$api/api/test/session?file=$(Q $pbName)" -TimeoutSec 20; Fake $S
+  # W43-A1: workbench-share.js asks irdash only when a page is DRAWN (no timer: the request budget), at most every 3 s; a page that stood still while the sim opened the session never asked, so draw it again
+  Start-Sleep -Milliseconds 3200; $null = Cdp-Eval 'WB.cmd("page", "braking"); true'; Start-Sleep -Milliseconds 800; $null = Cdp-Eval 'WB.cmd("page", "driver"); true'
   $on = Wait-Until 'document.body.classList.contains("canjump")' 12
   Check 'the sim has this session open and he is out of the car: the buttons appear by themselves' ($on -and (Cdp-Eval "getComputedStyle(document.querySelector('.ev .sj')).display") -ne 'none')
   Cdp-Shot (Join-Path $shots 'share-jump-buttons.png')

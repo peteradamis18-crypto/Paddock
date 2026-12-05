@@ -57,14 +57,17 @@ $g = Guest
 Check 'car GT4' ($g.car.key -eq 'gt4'); Check 'track Okayama' ($g.track.key -eq 'okayama'); Check 'wheel medium' ($g.wheel -eq 'medium')
 Shot '3-chosen'
 
-Section '4. a lap goes on the leaderboard'
-$null = Invoke-WebRequest -UseBasicParsing "$api/api/guest/lap?t=101.234" -TimeoutSec 5
-$g = Guest; Check 'Sam 1:41.234 on the board' (@($g.times | Where-Object { $_.name -eq 'Sam' -and [math]::Abs($_.time - 101.234) -lt 0.01 }).Count -ge 1)
-Check 'first lap there is a new record' ($g.event.kind -eq 'record' -and $g.event.name -eq 'Sam')
+# W43-A1 (F2, 2026-12-03, dash\src\guestlaps.cs + irdash.cs /api/guest/lap): laps no longer come from the top screen. irdash records a clean lap from its own
+# lap feed; /api/guest/lap is answered 204 and records NOTHING (an old frame would put each lap on the board twice). So the four checks that sent
+# laps to that route (Sam 1:41.234 on the board, the first lap a new record, a slower lap no celebration, the podium with Sam first) are RETIRED here:
+# a lap needs a real or replayed telemetry feed, which this out-of-the-car test has none of. The feed is driven by tests\guestlaps-test.ps1 (offline),
+# the board / record / podium screens by tests\friends-page-test.ps1 (offline). What stays live is the contract of the old route.
+Section '4. the old lap route records nothing (F2)'
+$old = Invoke-WebRequest -UseBasicParsing "$api/api/guest/lap?t=101.234" -TimeoutSec 5
+Check 'an old frame''s /api/guest/lap is answered (204) and Sam''s 1:41.234 is not on the board' ($old.StatusCode -eq 204 -and @((Guest).times | Where-Object { $_.name -eq 'Sam' -and [math]::Abs($_.time - 101.234) -lt 0.01 }).Count -eq 0)
+$g = Guest; Check 'and no record is celebrated for it' ($g.event.kind -ne 'record' -or $g.event.name -ne 'Sam')
 Shot '4-record'
-$null = Invoke-WebRequest -UseBasicParsing "$api/api/guest/lap?t=101.900" -TimeoutSec 5
-$g = Guest; Check 'a slower lap is no celebration' ($g.event.time -eq 101.234)
-Start-Sleep 7
+Start-Sleep 2
 Shot '4-board'
 
 Section '5. guest driver'
@@ -76,7 +79,7 @@ Press 'off'; Start-Sleep 4
 $g = Guest
 Check 'friends mode is off' ($g.active -eq $false)
 Check "CrewChief says $ownName again" ((CCName) -eq $ownName)
-Check "tonight's podium shows Sam first" ($g.event.kind -eq 'podium' -and $g.event.top[0].name -eq 'Sam')
+# (W43-A1: "tonight's podium shows Sam first" retired with the laps above: no lap reached the board, so there is no podium to show)
 Shot '6-podium'
 
 # tidy up: test laps and test driver

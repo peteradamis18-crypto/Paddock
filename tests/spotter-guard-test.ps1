@@ -21,7 +21,8 @@ Check 'the spotter has a minimum level and is never lowered by it' ($ir -match '
 Check 'SPOTTER - / + keys move only CrewChief' ($ir -match 'which == "spotter" \? new string\[\] \{ "CrewChiefV4" \}')
 $bd = [IO.File]::ReadAllText((Join-Path $root 'build-deck.ps1'))
 $lay = [IO.File]::ReadAllText((Join-Path $root 'deck\layout.json')) | ConvertFrom-Json   # W3-4: SPOTTER is one key (tap = mute / unmute); its level is on the SOUND screen
-Check 'the SPOTTER key mutes / unmutes (spotter-tap) and the SOUND screen has the spotter level column' (@($lay.pages.MAIN | Where-Object { $_.action.args -eq 'spotter-tap' }).Count -eq 1 -and ([IO.File]::ReadAllText((Join-Path $root 'deck-intro\plugin.html')) -match "const SND_IDS = \['sim', 'spotter'"))
+# W43-A1: the SPOTTER key is an add-on live key since F2/D3 (layout.json plugin live / what spotter; plugin.html sends sndmute spotter); the spotter-tap key exe is gone
+Check 'the SPOTTER key mutes / unmutes (live key: sndmute spotter) and the SOUND screen has the spotter level column' (@($lay.pages.MAIN | Where-Object { $_.action.plugin -eq 'live' -and $_.action.what -eq 'spotter' }).Count -eq 1 -and ([IO.File]::ReadAllText((Join-Path $root 'deck-intro\plugin.html')) -match "spotter: \{ item: 'spotter', cmd: 'sndmute', arg: 'spotter'") -and([IO.File]::ReadAllText((Join-Path $root 'deck-intro\plugin.html')) -match "const SND_IDS = \['sim', 'spotter'"))
 Check 'the deck rules allow them' ([IO.File]::ReadAllText((Join-Path $root 'src\deckrules.cs')) -match '"spotter"')
 # D2: the top screen is the shell and its pages (the old v2 index.html and ui.js are deleted)
 $top = ((Get-ChildItem (Join-Path $root 'dash\www\app') -Recurse -Include *.js, *.html, *.css | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join ' ') + [IO.File]::ReadAllText((Join-Path $root 'dash\www\v2\race.html')) + [IO.File]::ReadAllText((Join-Path $root 'dash\www\v2\core.js'))

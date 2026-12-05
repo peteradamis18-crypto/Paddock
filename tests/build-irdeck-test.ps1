@@ -46,7 +46,7 @@ $names = @(Get-Content (Join-Path $keys2 'keys.map') -ErrorAction SilentlyContin
 $o2 = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'build-irdeck.ps1') -KeysOnly -From $new -KeysDir $keys2 2>&1 | ForEach-Object { "$_" }
 $rc2 = $LASTEXITCODE
 $newOnes = @($names | Where-Object { $f = Join-Path $keys2 "$_.exe"; (Test-Path $f) -and (Get-FileHash $f).Hash -eq $want })
-Check "every name of the new deck's keys.map gets the new exe ($($newOnes.Count) of $($names.Count), to-the-race and spotter-tap among them)" ($rc2 -eq 0 -and $names.Count -ge 20 -and $newOnes.Count -eq $names.Count -and $names -contains 'to-the-race' -and $names -contains 'spotter-tap') ($o2 -join ' | ')
+Check "every name of the new deck's keys.map gets the new exe ($($newOnes.Count) of $($names.Count), to-the-race among them; spotter-tap left keys.map with F2, the SPOTTER key is an add-on live key: W43-A1)" ($rc2 -eq 0 -and $names.Count -ge 20 -and $newOnes.Count -eq $names.Count -and $names -contains 'to-the-race' -and $names -notcontains 'spotter-tap') ($o2 -join ' | ')
 
 Section '4. the script'
 $b = [IO.File]::ReadAllText((Join-Path $root 'build-irdeck.ps1'))

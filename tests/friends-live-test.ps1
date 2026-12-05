@@ -370,8 +370,8 @@ try {
       $bmp = Grab-Top
       $pix = @{
         cur = (Pixel-Count $bmp 64 150 620 340 'white')
-        last = (Pixel-Count $bmp 64 360 250 470 'ink')
-        best = (Pixel-Count $bmp 250 360 560 470 'ink')
+        last = (Pixel-Count $bmp 64 370 170 460 'ink')   # W43-A1: the LAST and BEST columns start 124 px apart on the 1920 picture (the old box for BEST began 186 px further right and missed it)
+        best = (Pixel-Count $bmp 180 370 300 460 'ink')
         map = (Pixel-Count $bmp 64 498 1044 968 'gold')
       }
       "        map gold $($pix.map), times current $($pix.cur) last $($pix.last) best $($pix.best)"
@@ -380,7 +380,8 @@ try {
     } while ((Get-Date) -lt $untilMap)
     if ($bmp) { Save-Scaled $bmp 'friends-live-top.png'; $bmp.Dispose() }
     Check "the track map showed on the top screen within 30 seconds (gold pixels $($pix.map))" $mapOn
-    $timesOn = $pix.cur -ge 40 -and $pix.last -ge 15 -and $pix.best -ge 15
+    # W43-A1: since F2 a lap reaches the board only from irdash's lap feed, so a drive with no counted lap shows the dash under LAST and BEST: the slot is there (a time or the dash, 8+ lit points)
+    $timesOn = $pix.cur -ge 40 -and $pix.last -ge 8 -and $pix.best -ge 8
     Check "the three times are on that picture (current $($pix.cur), last $($pix.last), best $($pix.best))" $timesOn
     Shot-Screen 'friends-live-pits.png' 'mid'
     Check 'pictures of the top screen and the sim were saved' ((Test-Path (Join-Path $shots 'friends-live-top.png')) -and (Test-Path (Join-Path $shots 'friends-live-pits.png')))

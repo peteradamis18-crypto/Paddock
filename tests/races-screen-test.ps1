@@ -1,9 +1,12 @@
 ﻿# RACES screen test (2026-11-06): the deck add-on's RACES screen (deck-intro\plugin.html, class Races) in headless Chrome with a pretend
 # Stream Deck app and a pretend irdash (tests\deck-harness.ps1). OFFLINE: nothing reaches the running irdash, a video or Stream Deck.
-#   1. the RACES key opens RigRaces: the races newest first, one key each, kept ones gold, free disk space, EXIT
-#   2. a race opens on a press: track, when, length, best lap, size; WATCH / YOUTUBE / KEEP send their command
-#   3. DELETE asks first: the first press sends nothing and says PRESS AGAIN, the second (within 5 s) deletes
-#   4. more than 24 races: pages; no races: one plain message
+#   1. the RACES key opens RigRaces: the races newest first, one key each (twelve a page), SHARE LAST RACE first right after a race, free disk space, EXIT
+#   2. a race opens on a press: track, when, length, best lap; SHARE / WATCH / KEEP send their command
+#   3. DELETE leaves at once and offers UNDO (W43-A1: it no longer asks twice)
+#   4. more than 12 races: pages (OLDER / NEWER); no races: one plain message
+# W43-A1 (2026-12-05) brought this suite to the screen as it is now (plugin.html class Races): the list is irdash's /api/library (the fixture
+# served the old /api/rec/races, so every check saw PADDOCK RESTARTING); one key per race, twelve a page (D4 I9); DELETE then UNDO (the
+# PRESS AGAIN / calm-down checks are retired: the delete is undoable, nothing asks twice); KEEP FOR GOOD / KEPT; no size key any more (retired).
 # Pictures: tests\shots\deck-races*.png
 #   powershell -ExecutionPolicy Bypass -File tests\races-screen-test.ps1
 $ErrorActionPreference = 'Continue'
@@ -18,11 +21,11 @@ function Check($what, $ok, $why) { if ($ok) { $script:pass++; "  ok    $what" } 
 'RACES screen test'
 
 $now = [DateTimeOffset]::Now.ToUnixTimeMilliseconds()
-function Race($id, $track, $type, $agoMin, $min, $laps, $best, $mb, $saved) { @{ id = $id; track = $track; car = 'Porsche 718 Cayman GT4'; type = $type; startMs = $now - $agoMin * 60000; min = $min; laps = $laps; best = $best; mb = $mb; saved = $saved; exported = $false } }
+function Race($id, $track, $type, $agoMin, $min, $laps, $best, $mb, $kept) { @{ id = $id; track = $track; config = ''; car = 'Porsche 718 Cayman GT4'; type = $type; isRace = ($type -eq 'Race'); startMs = $now - $agoMin * 60000; sec = $min * 60; laps = $laps; best = $best; mb = $mb; kept = $kept; thumb = $false; finish = 8; state = @{ kind = 'none' }; talk = @{ kind = 'none'; yt = @{ kind = 'none' } } } }
 $three = @((Race 'r-today' 'Road Atlanta' 'Race' 30 20 12 87.102 1175 $true), (Race 'r-quali' 'Road Atlanta' 'Qualify' 60 10 5 87.5 500 $false), (Race 'r-old' 'Road America' 'Race' 21000 19 8 132.4 1106 $false))
 $fx = @{ '/guest' = @{}; '/overlays' = @{}; '/replay' = @{ ready = $false }; '/doctor' = @{}; '/showcase' = @{ seq = 0; play = $false; driving = $false }
   '/mydrive' = @{}; '/sound' = @{ ready = $false }; '/deck/state' = @{}; '/debrief/state' = @{ open = $false }; '/ac' = @{ connected = $false }
-  '/api/rec/races' = @{ freeGb = 298; races = $three } }
+  '/api/library' = @{ storage = @{ usedGb = 100; freeGb = 298; trashGb = 0; moreRaces = 30; lowSpace = $false }; races = $three } }   # the screen reads /api/library (Races.poll)
 $html = Join-Path $env:TEMP 'races-screen-test-harness.html'
 $url = Build-DeckHarness (Join-Path $root 'deck-intro\plugin.html') $html
 $h = [IO.File]::ReadAllText($html)
@@ -40,9 +43,10 @@ try {
   function Apis { @(Invoke-DeckJs $page 'window.__apis') }
   function ClearApis { $null = Invoke-DeckJs $page 'window.__apis.length = 0' }
   function Press($c, $r, $wait = 400) { $null = Invoke-DeckJs $page "(async () => { __sd.pressTile($c, $r); await __sd.sleep($wait); return 1; })()" }
-  function Fx($js, $wait = 2500) { $null = Invoke-DeckJs $page "(async () => { const m = __sd.fx['/api/rec/races']; $js; await __sd.sleep($wait); return 1; })()" }
+  # change the pretend library and make the screen read it at once (Races.poll waits 5 s between lists unless forced)
+  function Fx($js, $wait = 400) { $null = Invoke-DeckJs $page "(async () => { const m = __sd.fx['/api/library']; $js; Races.force = true; await Races.poll(); await __sd.sleep($wait); return 1; })()" }
   function Sheet($name) { $null = Invoke-DeckJs $page "(() => { const s=Races; if(s.live) for(const pos of Object.keys(s.tiles)) if(s.looks[pos]) __sd.images[s.tiles[pos]]=s.encode(pos); return 1; })()"; Start-Sleep -Milliseconds 1000; return Save-DeckSheet $page (Join-Path $shots "$name.png") }
-  function Reg($c, $r) { Invoke-DeckJs $page "(() => { const r = Races.regions.find(x => $c >= x.c && $c < x.c + x.w && $r >= x.r && $r < x.r + x.h); return r ? { t: String(r.text), s: String(r.sub || ''), st: r.style, a: r.act, g: r.arg, w: r.w } : null; })()" }
+  function Reg($c, $r) { Invoke-DeckJs $page "(() => { const r = Races.regions.find(x => $c >= x.c && $c < x.c + x.w && $r >= x.r && $r < x.r + x.h); return r ? { t: String(r.text), s: String(r.sub || ''), st: r.style, a: r.act, g: r.arg, w: r.w, e: String(r.extra || '') } : null; })()" }
   function Sent($re) { @(Apis | Where-Object { $_ -match 'api/do' -and $_ -match $re }).Count }
   function Cur { Invoke-DeckJs $page '__sd.cur' }
 
@@ -51,51 +55,55 @@ try {
   $null = Invoke-DeckJs $page "__sd.measureOpen('races')"
   Start-Sleep -Milliseconds 1500
   Check 'RACES opens the RigRaces profile and all 32 keys get a picture' ((Cur) -eq 'RigRaces' -and (Sheet 'deck-races') -eq 32)
-  $r = Reg 0 0; Check 'newest first: ROAD ATLANTA, TODAY, 20 MIN, gold because it is kept' ($r.t -eq 'Road Atlanta' -and $r.s -match '^TODAY \d\d:\d\d . 20 MIN$' -and $r.st -eq 'sel' -and $r.a -eq 'pick' -and $r.g -eq 'r-today') ($r | ConvertTo-Json -Compress)
-  $r = Reg 1 0; Check 'races only: the qualifying is not in the list, the older race is next' ($r.g -eq 'r-old') ($r | ConvertTo-Json -Compress)
-  $r = Reg 1 0; Check 'an older one shows its date' ($r.t -eq 'Road America' -and $r.s -match '^[A-Z]{3} \d{1,2} \d\d:\d\d . 19 MIN$') ($r | ConvertTo-Json -Compress)
-  Check 'ALL SESSIONS, free disk space and EXIT on the bottom row; no page keys' ((Reg 2 3).t -eq 'ALL SESSIONS' -and (Reg 3 3).t -eq '298 GB' -and (Reg 7 3).a -eq 'exit' -and -not (Reg 0 3) -and -not (Reg 1 3))
-  Press 2 3 500
-  $r = Reg 1 0; Check 'ALL SESSIONS shows the qualifying too, marked QUALI, and the key turns into RACES ONLY' ($r.s -match '^QUALI . TODAY' -and $r.st -eq '' -and (Reg 2 3).t -eq 'RACES ONLY') ($r | ConvertTo-Json -Compress)
+  # the race that ended 10 minutes ago and is not on YouTube is right after a race: SHARE LAST RACE is the first key (Races.lastRace), the cards follow
+  $r = Reg 0 0; Check 'right after a race the first key is SHARE LAST RACE (gold primary, shareone-style raceshare of that race)' ($r.t -eq 'SHARE' -and $r.s -eq 'LAST RACE' -and $r.a -eq 'sharelast' -and $r.g -eq 'r-today' -and $r.st -eq 'primary') ($r | ConvertTo-Json -Compress)
+  $r = Reg 1 0; Check 'newest first: ROAD ATLANTA, TODAY, one key, gold corner because it is kept (extra K), the key opens it' ($r.t -eq 'Road Atlanta' -and $r.s -eq 'TODAY' -and $r.st -eq 'card' -and $r.a -eq 'pick' -and $r.g -eq 'r-today' -and $r.e -cmatch 'K') ($r | ConvertTo-Json -Compress)
+  $r = Reg 2 0; Check 'races only: the qualifying is not in the list, the older race is next' ($r.g -eq 'r-old') ($r | ConvertTo-Json -Compress)
+  $r = Reg 2 0; Check 'an older one shows its date' ($r.t -eq 'Road America' -and $r.s -match '^[A-Z]{3} \d{1,2}$') ($r | ConvertTo-Json -Compress)
+  Check 'ALL SESSIONS, free disk space and EXIT; SELECT bottom left; no page keys for three races' ((Reg 6 1).t -eq 'ALL SESSIONS' -and (Reg 7 1).t -eq '298 GB' -and (Reg 7 3).a -eq 'exit' -and (Reg 0 3).a -eq 'select' -and -not (Reg 6 0) -and -not (Reg 7 0))
+  Press 6 1 500
+  $r = Reg 2 0; Check 'ALL SESSIONS shows the qualifying too, marked QUALI (the card top), and the key turns into RACES ONLY' ($r.g -eq 'r-quali' -and $r.e -cmatch 'QUALI' -and (Reg 6 1).t -eq 'RACES ONLY') ($r | ConvertTo-Json -Compress)
   $null = Sheet 'deck-races-all'
-  Press 2 3 500
+  Press 6 1 500
   Check 'every key is ONE key (text over two keys is cut by the bezels)' ((Invoke-DeckJs $page "Races.regions.every(x => (x.w === 1 && x.h === 1) || !x.act)") -eq $true)
 
   Assert-RigFree -Where '2. one race'
   ''; '2. one race'
-  ClearApis; Press 0 0 500
-  Check 'pressing a race opens it and sends nothing' ((Reg 0 0).t -eq 'Road Atlanta' -and (Reg 0 0).a -eq $null -and (Sent '.') -eq 0)
-  Check 'its facts: TODAY, 20 MIN / 12 LAPS, best lap 1:27.102, 1.1 GB' ((Reg 1 0).t -match '^TODAY' -and (Reg 2 0).t -eq '20 MIN' -and (Reg 2 0).s -eq '12 LAPS' -and (Reg 3 0).t -eq '1:27.102' -and (Reg 4 0).t -eq '1.1 GB')
-  Check 'SHARE ON YOUTUBE first, DELETE FROM PC next, WATCH third - plain words' ((Reg 0 1).t -eq 'SHARE' -and (Reg 0 1).s -eq 'ON YOUTUBE' -and (Reg 1 1).t -eq 'DELETE' -and (Reg 1 1).s -eq 'FROM PC' -and (Reg 2 1).t -eq 'WATCH')
-  Check 'a race that is kept has no KEEP key (races are kept by themselves)' (-not (Reg 3 1))
+  ClearApis; Press 1 0 500
+  Check 'pressing a race opens it and sends nothing' ((Reg 0 0).a -eq $null -and (Reg 0 0).t -eq 'ROAD ATL' -and (Sent '.') -eq 0)
+  Check 'its facts: TODAY, 20 MIN / 12 LAPS, best lap 1:27.102 (the size key is gone, retired)' ((Reg 5 0).t -match '^TODAY' -and (Reg 6 0).t -eq '20 MIN' -and (Reg 6 0).s -eq '12 LAPS' -and (Reg 7 0).t -eq '1:27.102' -and (Reg 7 0).s -eq 'BEST LAP')
+  Check 'SHARE TO YOUTUBE first, DELETE (CAN UNDO) next, WATCH third - plain words' ((Reg 0 2).t -eq 'SHARE' -and (Reg 0 2).s -eq 'TO YOUTUBE' -and (Reg 1 2).t -eq 'DELETE' -and (Reg 1 2).s -eq 'CAN UNDO' -and (Reg 2 2).t -eq 'WATCH')
+  Check 'a race that is kept shows KEPT FOR GOOD, not a KEEP key' ((Reg 3 2).t -eq 'KEPT' -and (Reg 3 2).a -eq $null)
   $null = Sheet 'deck-races-one'
-  ClearApis; Press 2 1 700; Check 'WATCH -> racewatch with its id' ((Sent 'c=racewatch&a=r-today') -eq 1)
+  ClearApis; Press 2 2 700; Check 'WATCH -> racewatch with its id, and the screen says where' ((Sent 'c=racewatch&a=r-today') -eq 1 -and (Reg 0 3).t -match 'MIDDLE SCREEN')
   Start-Sleep -Milliseconds 800
-  ClearApis; Press 0 1 700; Check 'SHARE -> raceexport with its id, and the screen says what to do next' ((Sent 'c=raceexport&a=r-today') -eq 1 -and (Reg 4 1).t -match 'YOUTUBE IS OPEN')
+  ClearApis; Press 0 2 700; Check 'SHARE -> raceshare with its id (the library shares it itself), and the screen says so' ((Sent 'c=raceshare&a=r-today') -eq 1 -and (Reg 0 3).t -eq 'SHARING STARTED')
 
   Assert-RigFree -Where '3. delete'
-  ''; '3. DELETE asks first'
+  ''; '3. DELETE leaves at once and can be undone'
   Start-Sleep -Milliseconds 800
-  ClearApis; Press 1 1 500
-  Check 'the first DELETE sends nothing and asks: PRESS AGAIN' ((Sent '.') -eq 0 -and (Reg 1 1).t -eq 'PRESS AGAIN' -and (Reg 1 1).st -eq 'amber')
-  $null = Sheet 'deck-races-delete-armed'
+  $null = Invoke-DeckJs $page "(() => { __sd.apiReply = p => /racetrash/.test(p) ? JSON.stringify({ ok: true, count: 1, batch: 'b1' }) : /raceundo/.test(p) ? JSON.stringify({ ok: true, say: 'RESTORED' }) : 'ok'; return 1; })()"
+  ClearApis; Press 1 2 700
+  Check 'DELETE -> racetrash with its id at once (no second press), back to the list, the race gone from it' ((Sent 'c=racetrash&a=r-today') -eq 1 -and (Reg 0 0).a -ne $null -and (Reg 1 0).g -ne 'r-today')
+  Check 'and the list offers DELETED 1 UNDO for a few seconds' ((Reg 4 2).t -eq 'DELETED 1 · UNDO' -and (Reg 4 2).a -eq 'undo')
+  $null = Sheet 'deck-races-deleted-undo'
+  ClearApis; Press 4 2 700
+  Check 'UNDO -> raceundo with the batch, and the race is back' ((Sent 'c=raceundo&a=b1') -eq 1 -and (Reg 1 0).g -eq 'r-today')
   Start-Sleep -Milliseconds 800
-  ClearApis; Press 1 1 700
-  Check 'the second DELETE within 5 s -> racedelete with its id, and back to the list' ((Sent 'c=racedelete&a=r-today') -eq 1 -and (Reg 0 0).a -eq 'pick')
-  Press 1 0 400; Start-Sleep -Milliseconds 800; ClearApis; Press 1 1 400; Start-Sleep -Milliseconds 5600
-  Check 'DELETE not pressed again within 5 s: it calms down and nothing was deleted' ((Reg 1 1).t -eq 'DELETE' -and (Sent 'racedelete') -eq 0)
-  Start-Sleep -Milliseconds 800
-  ClearApis; Press 3 1 700; Check 'KEEP on a race not kept -> recsave with its id' ((Sent 'c=recsave&a=r-old') -eq 1)
-  Press 0 3 500; Check 'BACK returns to the list' ((Reg 0 0).a -eq 'pick')
+  Press 2 0 500; Start-Sleep -Milliseconds 800
+  ClearApis; Press 3 2 700; Check 'KEEP on a race not kept -> recsave with its id' ((Sent 'c=recsave&a=r-old') -eq 1)
+  Press 6 3 500; Check 'BACK (6,3) returns to the list' ((Reg 0 0).a -eq 'sharelast' -and (Reg 1 0).a -eq 'pick')
 
   Assert-RigFree -Where '4. pages'
   ''; '4. pages and empty'
   Fx "m.races = Array.from({length: 30}, (_, i) => ({ id: 'p' + i, track: 'Track ' + i, car: 'Car', type: 'Race', startMs: Date.now() - i * 86400000, min: 20, laps: 10, best: 90, mb: 1000, saved: false, exported: false }))"
-  Check '30 races: 24 on the first page, OLDER key' ((Reg 7 2).g -eq 'p23' -and (Reg 1 3).a -eq 'page' -and -not (Reg 0 3))
-  Press 1 3 500
-  Check 'OLDER shows the next 6 and a NEWER key' ((Reg 0 0).g -eq 'p24' -and (Reg 5 0).g -eq 'p29' -and (Reg 0 3).a -eq 'page')
+  Check '30 races: 12 on the first page (two rows of six), OLDER at 7,0 and no NEWER' ((Reg 0 0).g -eq 'p0' -and (Reg 5 1).g -eq 'p11' -and (Reg 7 0).a -eq 'page' -and (Reg 7 0).t -eq 'OLDER' -and -not (Reg 6 0))
+  Press 7 0 500
+  Check 'OLDER shows the next 12 and a NEWER key' ((Reg 0 0).g -eq 'p12' -and (Reg 5 1).g -eq 'p23' -and (Reg 6 0).a -eq 'page' -and (Reg 6 0).t -eq 'NEWER' -and (Reg 7 0).t -eq 'OLDER')
+  Press 7 0 500
+  Check 'the last page has the last 6 and no OLDER' ((Reg 0 0).g -eq 'p24' -and (Reg 5 0).g -eq 'p29' -and -not (Reg 0 1) -and (Reg 6 0).t -eq 'NEWER' -and -not (Reg 7 0))
   $null = Sheet 'deck-races-page2'
-  Press 0 3 400
+  Press 6 0 400
   Fx 'm.races = []'
   Check 'no races: one plain message, EXIT still there' ((Reg 0 0).t -eq 'NO RACES YET' -and (Reg 7 3).a -eq 'exit')
   Press 7 3 700
