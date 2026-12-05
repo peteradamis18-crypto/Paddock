@@ -260,7 +260,7 @@ namespace IRDeck
                 PlaceOnCentre(uh); FocusWindow(uh);
                 MarkStart("official");   // he joins from that page: guard.ps1 sees "about to race" before the sim appears
                 // the sidebar's Official button (the OFFICIAL key on the MAIN deck page does the same)
-                int rc = CmdNav(new string[] { "--button", "Official" });
+                int rc = CmdNav(new string[] { "--button", "--hyperlink-first", "Official" });   // W52-A 2026-12-05: it is a Hyperlink in today's iRacing; the button is the fallback
                 if (rc != 0) { Log("official: the Official button was not found in the iRacing sidebar"); return rc; }
                 // the page is drawn within a few seconds: look every 500 ms for up to 6 s (it was a fixed 3.5 s)
                 string key = OfNorm(wantName);
