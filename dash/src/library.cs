@@ -110,7 +110,16 @@ namespace IRDash
         internal static string IbtDir;      // null = TrackMaps.TelemetryDir (tests point it at a fixture folder)
         static readonly Dictionary<string, string[]> ibtNamed = new Dictionary<string, string[]>();
         static readonly Dictionary<string, double> ibtMissAt = new Dictionary<string, double>();
-        internal static void ForgetIbtNames() { lock (ibtNamed) { ibtNamed.Clear(); ibtMissAt.Clear(); } }
+        internal static void ForgetIbtNames() { lock (ibtNamed) { ibtNamed.Clear(); ibtMissAt.Clear(); ibtSaid.Clear(); IbtLogLines = 0; } }
+        // W15-F: the "named from its telemetry file" line is said once per session id (three lines in one second at 21:33:08 on 12-04)
+        static readonly HashSet<string> ibtSaid = new HashSet<string>();
+        internal static int IbtLogLines;
+
+        // the pack's "thumbnail made" line: no empty place before the comma when there is no result text
+        internal static string ThumbLine(string id, string big, double at)
+        {
+            return "pack: " + id + " thumbnail made (" + (string.IsNullOrEmpty(big) ? "" : big + ", ") + "the frame at " + at.ToString("0.0", Inv) + " s)";
+        }
 
         internal static string[] IbtName(RecSess s, bool light)
         {
@@ -121,8 +130,9 @@ namespace IRDash
             }
             string[] got = null;
             try { got = FindIbtName(s.StartMs, s.Duration); } catch (Exception ex) { Log.W("library: telemetry name for " + s.Id + ": " + ex.Message); }
-            lock (ibtNamed) { if (got != null) { ibtNamed[s.Id] = got; ibtMissAt.Remove(s.Id); } else ibtMissAt[s.Id] = Library.Now; }
-            if (got != null) Log.W("library: session " + s.Id + " named from its telemetry file: " + got[0] + ", " + got[1] + (got[3].Length > 0 ? ", " + got[3] : ""));
+            bool say = false;
+            lock (ibtNamed) { if (got != null) { ibtNamed[s.Id] = got; ibtMissAt.Remove(s.Id); say = ibtSaid.Add(s.Id); if (say) IbtLogLines++; } else ibtMissAt[s.Id] = Library.Now; }
+            if (say) Log.W("library: session " + s.Id + " named from its telemetry file: " + got[0] + ", " + got[1] + (got[3].Length > 0 ? ", " + got[3] : ""));
             return got;
         }
 

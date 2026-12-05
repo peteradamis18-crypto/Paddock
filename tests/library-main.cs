@@ -432,6 +432,10 @@ namespace IRDash
             Ok("14. the date stays the session's own start", got != null && Math.Abs(got.StartMs - (ibtMs + 2000)) < 1, got == null ? "" : got.StartMs.ToString(Inv));
             string j = Library.Json();
             Ok("14. /api/library names it", Regex.IsMatch(j, "\"id\":\"recovered-w14d\",\"track\":\"Road America\",\"config\":\"Short West\",\"car\":\"Toyota GR86\",\"type\":\"Race\""), j.Length > 400 ? j.Substring(0, 400) : j);
+            SessionIndex.Forget(); SessionIndex.Get("recovered-w14d"); SessionIndex.Forget(); SessionIndex.Get("recovered-w14d");
+            Ok("14. W15-F: two listings, one 'named from its telemetry file' log line", SessionIndex.IbtLogLines == 1, SessionIndex.IbtLogLines.ToString(Inv));
+            Ok("14. W15-F: thumbnail line without result text has no empty place", SessionIndex.ThumbLine("x", "", 8.0) == "pack: x thumbnail made (the frame at 8.0 s)", SessionIndex.ThumbLine("x", "", 8.0));
+            Ok("14. W15-F: thumbnail line with result text", SessionIndex.ThumbLine("x", "P12 → P11", 8.0) == "pack: x thumbnail made (P12 → P11, the frame at 8.0 s)", SessionIndex.ThumbLine("x", "P12 → P11", 8.0));
             RaceInfo none = SessionIndex.Get("recovered-none");
             Ok("14. a session with no .ibt near it stays as it was", none != null && none.Car == "" && none.Track == "", none == null ? "missing" : none.Car);
             SessionIndex.IbtDir = null; SessionIndex.ForgetIbtNames();
