@@ -135,6 +135,9 @@ namespace IRDash
                 Thread.Sleep(1500);
                 string[] r = Get("/api/settings"); Dictionary<string, object> o = Obj(r[1]);
                 Ok("GET /api/settings: 200, start-up sound on, no mic (Windows' default), the three mics", r[0] == "200" && o != null && (bool)o["startupSound"] && (string)o["mic"] == "" && Names(o["mics"]) == "Headset (Arctis 7P+)* | Microphone (Realtek USB2.0 Audio) | Webcam Mic (C920)", r[0] + " " + r[1]);
+                // W34-C: the PHONE row's facts ride along (no phone folder here: not allowed, nothing paired)
+                Dictionary<string, object> ph = o != null && o.ContainsKey("phone") ? o["phone"] as Dictionary<string, object> : null;
+                Ok("GET /api/settings carries phone {allowed, lan, ip, port, paired} for RIG's PHONE row", ph != null && ph["allowed"] is bool && !(bool)ph["allowed"] && (string)ph["ip"] == "" && ph["paired"] is int && (int)ph["paired"] == 0 && ph.ContainsKey("port") && ph.ContainsKey("lan"), r[1]);
                 r = Get("/api/do?c=startupsound&a=off"); o = Obj(r[1]);
                 Ok("startupsound off: 200 JSON {ok, say \"Start-up sound off\", startupSound false}; the ini says startup_sound=off", r[0] == "200" && o != null && (bool)o["ok"] && (string)o["say"] == "Start-up sound off" && !(bool)o["startupSound"] && IniHas(ini, "startup_sound") == "off", r[0] + " " + r[1]);
                 o = Obj(Get("/api/settings")[1]);

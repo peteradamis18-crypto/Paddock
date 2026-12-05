@@ -112,7 +112,10 @@ namespace IRDash
             bool keyFile; try { keyFile = VoiceKey.HasFile(); } catch { keyFile = false; }
             // W25-C: the track of his newest drive, for the VOICE row's SAY line (voice.cs)
             string vtrack; try { vtrack = Voice.HintTrack(); } catch { vtrack = ""; }
-            return sb.Append("],\"voice\":").Append(Json_.S(voice)).Append(",\"voiceKeyFile\":").Append(keyFile ? "true" : "false").Append(",\"voiceTrack\":").Append(Json_.S(vtrack)).Append('}').ToString();
+            // W34-C: the PHONE row (phone.cs): the address the phone app uses now and how many phones are paired (PHONE · 192.168.7.13 · 2 PAIRED)
+            string phone; try { phone = Phone.RigJson(); } catch { phone = "null"; }
+            return sb.Append("],\"voice\":").Append(Json_.S(voice)).Append(",\"voiceKeyFile\":").Append(keyFile ? "true" : "false").Append(",\"voiceTrack\":").Append(Json_.S(vtrack))
+                     .Append(",\"phone\":").Append(phone).Append('}').ToString();
         }
 
         // a press on RIG: the answer is the settings as they are now plus one sentence for the page; 400 for an argument it does not know

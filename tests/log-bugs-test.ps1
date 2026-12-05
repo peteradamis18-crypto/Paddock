@@ -13,7 +13,7 @@ Check 'static file path: GetFullPath is guarded (NotSupportedException -> 404)' 
 
 $ph = Get-Content (Join-Path $root 'dash\src\phone.cs') -Raw
 Check 'phone: wrong tries are counted' ($ph -match '\+\+codeFails >= MaxCodeFails')
-Check 'phone: the cancelled code is not reusable (code = null)' ($ph -match 'MaxCodeFails\) \{ code = null;')
+Check 'phone: the cancelled code is not reusable (code = null; W34-C: kept in oldCodes so a late scan hears EXPIRED, never pairs)' ($ph -match 'MaxCodeFails\) \{ oldCodes\.Add\(code\); if \(oldCodes\.Count > 5\) oldCodes\.RemoveAt\(0\); code = null;')
 Check 'phone: a fresh code starts with zero wrong tries' ($ph -match 'codeUsed = false; codeUses = 0; codeFails = 0;')
 Check 'phone: at most 10 wrong tries per code' ($ph -match 'const int MaxCodeFails = (\d|10);')
 

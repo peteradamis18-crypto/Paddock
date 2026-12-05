@@ -410,11 +410,14 @@ namespace IRDash
                     // from the LAN. ?asphone=1 asks for the same treatment from this PC (stricter only; tests\phone-test.ps1).
                     bool local = Phone.IsLocal(c);
                     bool asPhone = !local || query.Contains("asphone=1");
+                    string phoneId = "";      // W34-C: the paired phone's short id, for its one log line per command
                     if (asPhone)
                     {
                         // W0-2: from the LAN only the phone app's own routes (an allow-list), and never the test hooks
                         if (!Gate.PhonePath(path) || Phone.Hidden(path, method)) { Send(s, 404, "text/plain", Encoding.ASCII.GetBytes("not found")); return; }
-                        if (!Phone.Open(path) && !Phone.TokenOk(ParseQuery(query), hdr)) { Send(s, 401, "application/json", Encoding.UTF8.GetBytes("{\"pair\":true}"), "Access-Control-Allow-Origin: *\r\n"); return; }
+                        // W34-C: a forgotten phone (FORGET, or 90 days unseen) hears code "revoked", not a bare pairing screen
+                        string pr = Phone.Open(path) ? null : Phone.Refusal(hdr, out phoneId);
+                        if (pr != null) { Send(s, 401, "application/json", Encoding.UTF8.GetBytes(pr), "Access-Control-Allow-Origin: *\r\n"); return; }
                     }
                     // W0-2: a route that changes something needs X-Paddock: 1 (or the top screen's same-origin mark): a web page's blind fetch is refused
                     if (Gate.ChangesState(method, path))
@@ -506,6 +509,7 @@ namespace IRDash
                     {
                         var dq = ParseQuery(query); string dc, da; dq.TryGetValue("c", out dc); dq.TryGetValue("a", out da);
                         if (dc == "vault") dc = "vkopen";      // the deck's VAULT key sends "vault"; it had no handler (2026-10-18), the Vault's open command is vkopen
+                        if (asPhone) Log.W(Phone.CommandLine(phoneId, dc, da));      // W34-C: one line per phone command (short id, never the token or a name)
                         // W0-2: commands that click in iRacing, restart or delete wait for the session to end; a phone keeps only its in-session list
                         string dg = Gate.GuardDo(dc, da);
                         if (dg == null && asPhone && RigState.SessionOn && !Gate.PhoneMayWhileSession(dc, da)) dg = RigState.Refuse("phone " + dc + (dc == "key" ? " " + da : ""));

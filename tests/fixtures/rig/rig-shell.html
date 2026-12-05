@@ -12,7 +12,7 @@ const DEVN = { simhub: 'Flag lights', wheel: 'Wheel', bk: 'ButtKicker' };
 const DEV = d => ['simhub', 'wheel', 'bk'].filter(k => !d || d[k] !== null).map(k => { const v = (d && d[k]) || ['ok', 'running']; return Object.assign({ id: k, name: DEVN[k], state: v[0], why: v[1] }, k === 'simhub' ? { profile: v[0] === 'profile' ? 'other' : 'ok' } : {}); });
 const H = (deck, cc, ov, ui, sim, dev) => ({ apps: [{ id: 'deck', name: 'Stream Deck', state: deck }, { id: 'ui', name: 'iRacing UI', state: ui || 'off' }, { id: 'sim', name: 'Sim', state: sim || 'off' }]
   .concat(cc ? [{ id: 'cc', name: 'CrewChief', state: cc }] : []).concat(ov ? [{ id: 'overlays', name: 'Overlays', state: ov }] : []).concat(DEV(dev)), events: [] });
-const SET = { startupSound: true, mic: '', mics: [{ name: 'Headset (Arctis 7P+)', default: true }, { name: 'Microphone (Realtek USB2.0 Audio)', default: false }] };
+const SET = { startupSound: true, mic: '', mics: [{ name: 'Headset (Arctis 7P+)', default: true }, { name: 'Microphone (Realtek USB2.0 Audio)', default: false }], phone: { allowed: true, lan: true, ip: '192.168.7.13', port: 8199, paired: 2 } };
 const AC = { connected: true, read: true, on: true, mode: 2, fan: 102, target_c: 22, target_f: 72, room_f: 75, auto: true, paused: false, on_above_f: 76, off_below_f: 72, busy: false, age: 3 };
 const AT3 = (() => { const d = new Date(), p = x => String(x).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T03:00'; })();      // today's 03:00: a fresh night (never older than 30 h)
 const QUIET = { setup: true, on: true, since: 1794590000000, say: 'Quiet while you race: Windows Update, search and OneDrive paused.',

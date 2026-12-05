@@ -15,9 +15,154 @@
 # Pictures: tests\shots\phone-*.png (live app), tests\shots\phone2-<screen>-<size>.png and phone2-sheet*.png (layout). Needs the deployed irdash.
 #   -LayoutOnly   section 7 only: static files and fixtures, never touches the sim, the hook or the rig, so it may run while Peter races.
 # Sections 1-6 never while Peter races (guard.ps1).
-param([switch]$LayoutOnly, [string]$Api = '', [string[]]$Size = @(), [string[]]$Screen = @())   # -Size 375x667,852x393 / -Screen setup,clip: only those (to look at one thing quickly)
+#   -Unit         (W34-C) the phone's server offline: dash\src compiled with the C# below into a throw-away exe in %TEMP% that drives
+#                 Phone.Route / Refusal on a throw-away folder (no listener, no port, no irdash): each pairing refusal's code and label, the pc
+#                 field, the 90-day expiry (401 code revoked), FORGET's answer, the replay guard (inSession && !onTrack), the one log line.
+param([switch]$LayoutOnly, [switch]$Unit, [string]$Api = '', [string[]]$Size = @(), [string[]]$Screen = @())   # -Size 375x667,852x393 / -Screen setup,clip: only those (to look at one thing quickly)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'guard.ps1')
+if ($Unit) {
+  Assert-RigFree -Offline      # no irdash, no hook, no port: an offline part, so it may run from a worktree
+  try { [Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'BelowNormal' } catch { }
+  $root = Split-Path -Parent $PSScriptRoot
+  $script:ok = 0; $script:fail = 0
+  function UCheck($name, $cond, $detail = '') { if ($cond) { $script:ok++; Write-Output "  ok    $name" } else { $script:fail++; Write-Output "  FAIL  $name $detail" } }
+  $tmp = Join-Path $env:TEMP ('phone-unit-' + [guid]::NewGuid().ToString('N').Substring(0, 8)); New-Item -ItemType Directory -Force $tmp | Out-Null
+  $main = @'
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
+using System.Web.Script.Serialization;
+namespace IRDash
+{
+    static class PhoneUnitMain
+    {
+        static int pass, fail;
+        static void Ok(string what, bool cond, string why) { if (cond) { pass++; Console.WriteLine("  ok    " + what); } else { fail++; Console.WriteLine("  FAIL  " + what + "  (" + why + ")"); } }
+        static readonly JavaScriptSerializer J = new JavaScriptSerializer();
+        static Dictionary<string, object> Obj(string j) { try { return J.DeserializeObject(j) as Dictionary<string, object>; } catch { return null; } }
+        static Dictionary<string, string> D(params string[] kv) { var d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); for (int i = 0; i + 1 < kv.Length; i += 2) d[kv[i]] = kv[i + 1]; return d; }
+        static void F(string name, object v) { typeof(Phone).GetField(name, BindingFlags.NonPublic | BindingFlags.Static).SetValue(null, v); }
+        static object G(string name) { return typeof(Phone).GetField(name, BindingFlags.NonPublic | BindingFlags.Static).GetValue(null); }
+        static string Sha(string s) { using (SHA256 h = SHA256.Create()) { StringBuilder sb = new StringBuilder(); foreach (byte x in h.ComputeHash(Encoding.UTF8.GetBytes(s))) sb.Append(x.ToString("x2")); return sb.ToString(); } }
+        static int code; static string extra;
+        static Dictionary<string, object> Pair(string c) { string b = Phone.Route("/phone/pair", D("code", c, "name", "Test unit"), D("User-Agent", "iPhone"), false, 8199, out code, out extra); return Obj(b); }
+        static string Fresh() { F("code", "424242"); F("codeUntil", DateTime.UtcNow.AddMinutes(10)); F("codeUsed", false); F("codeUses", 0); F("codeFails", 0); F("badTries", 0); F("lockedUntil", DateTime.MinValue); return "424242"; }
+        static string Hdr(Dictionary<string, object> p) { return p != null && p.ContainsKey("token") ? (string)p["token"] : ""; }
+
+        static int Main(string[] args)
+        {
+            string dir = args[0], dash = Path.Combine(dir, "dash"); Directory.CreateDirectory(dash);
+            Log.FilePath = Path.Combine(dir, "irdash.log");
+            Phone.Init(dir, dash);
+
+            Console.WriteLine("1. pairing refusals: a code and the label, never a sentence");
+            string c = Fresh();
+            Dictionary<string, object> r = Pair("111111");
+            Ok("a wrong code: 403 {ok:false, code wrong, label WRONG CODE}", code == 403 && r != null && !(bool)r["ok"] && (string)r["code"] == "wrong" && (string)r["label"] == "WRONG CODE", code + " " + J.Serialize(r));
+            r = Pair("");
+            Ok("no code at all: wrong too", code == 403 && (string)r["code"] == "wrong", J.Serialize(r));
+            r = Pair(c); string tok = Hdr(r);
+            Ok("the right code pairs: 200 with a 48-hex token", code == 200 && (bool)r["ok"] && tok.Length == 48, J.Serialize(r));
+            F("codeUntil", DateTime.UtcNow.AddSeconds(-1));
+            r = Pair(c);
+            Ok("the same code after its 10 minutes: code expired, label CODE EXPIRED · SCAN AGAIN", code == 403 && (string)r["code"] == "expired" && (string)r["label"] == "CODE EXPIRED · SCAN AGAIN", J.Serialize(r));
+            Fresh(); F("codeUsed", true);
+            Ok("a spent code (3 pairings): expired", (string)Pair(c)["code"] == "expired", "");
+            Fresh(); ((List<string>)G("oldCodes")).Add("515151");
+            Ok("a code the top screen replaced with a newer one: expired, and it counts no wrong try", (string)Pair("515151")["code"] == "expired" && (int)G("badTries") == 0, "");
+            Fresh();
+            string seven = ""; for (int i = 0; i < 7; i++) seven += (string)Pair("00000" + i)["code"] + " ";
+            r = Pair("000009");
+            Ok("tries 1 to 7 wrong, the 8th wrong try locks: code locked, label LOCKED · TRY IN 60 S", seven.Trim() == "wrong wrong wrong wrong wrong wrong wrong" && (string)r["code"] == "locked" && (string)r["label"] == "LOCKED · TRY IN 60 S", seven + J.Serialize(r));
+            F("code", "434343"); F("codeUntil", DateTime.UtcNow.AddMinutes(10)); F("codeUsed", false);
+            Ok("while locked even the right code: locked", (string)Pair("434343")["code"] == "locked" && code == 403, "");
+            string all = Phone.Route("/phone/pair", D("code", "1"), D("User-Agent", "x"), false, 8199, out code, out extra);
+            Ok("no sentence in a refusal (no full stop, no 'Scan the code'), the label in caps with the middle dot", all.IndexOf('.') < 0 && all.IndexOf("Scan the code", StringComparison.Ordinal) < 0 && all.IndexOf('—') < 0, all);
+            Ok("Label: wrong, expired, locked, revoked; anything else WRONG CODE", Phone.Label("wrong") == "WRONG CODE" && Phone.Label("revoked") == "FORGOTTEN BY THE PC" && Phone.Label("x") == "WRONG CODE", "");
+
+            Console.WriteLine("2. a paired phone, FORGET, and 90 days unseen");
+            string id; string ans = Phone.Refusal(D("X-Paddock-Token", tok), out id);
+            Ok("the token as a header: no refusal, the phone's short id (8 hex)", ans == null && System.Text.RegularExpressions.Regex.IsMatch(id, "^[0-9a-f]{8}$"), ans + " " + id);
+            Ok("no token: 401 body {pair:true} with no code", Phone.Refusal(D(), out id) == "{\"pair\":true}", "");
+            Ok("a token never paired: {pair:true}, no code", Phone.Refusal(D("X-Paddock-Token", new string('1', 48)), out id) == "{\"pair\":true}", "");
+            Phone.Refusal(D("X-Paddock-Token", tok), out id);
+            Phone.Route("/phone/revoke", D("id", id), D(), false, 8199, out code, out extra);
+            ans = Phone.Refusal(D("X-Paddock-Token", tok), out id); r = Obj(ans);
+            Ok("after FORGET the token: {pair:true, code revoked, label FORGOTTEN BY THE PC}", r != null && (bool)r["pair"] && (string)r["code"] == "revoked" && (string)r["label"] == "FORGOTTEN BY THE PC", ans);
+            string fg = File.Exists(Path.Combine(dash, "phone-forgotten.txt")) ? File.ReadAllText(Path.Combine(dash, "phone-forgotten.txt")) : "";
+            Ok("phone-forgotten.txt keeps the hash, never the token", fg.Contains(Sha(tok)) && !fg.Contains(tok), fg);
+
+            // a file with two phones: one seen 91 days ago, one 89
+            string t91 = new string('a', 48), t89 = new string('b', 48);
+            long now = DateTime.UtcNow.Ticks, d91 = DateTime.UtcNow.AddDays(-91).Ticks, d89 = DateTime.UtcNow.AddDays(-89).Ticks;
+            File.WriteAllText(Path.Combine(dash, "phone-tokens.txt"), "aaaa0091\t" + Sha(t91) + "\tOld phone\t" + d91 + "\t" + d91 + "\r\nbbbb0089\t" + Sha(t89) + "\tRecent\t" + d89 + "\t" + d89 + "\r\n");
+            Phone.Init(dir, dash);
+            ans = Phone.Refusal(D("X-Paddock-Token", t91), out id); r = Obj(ans);
+            Ok("a phone not seen for 91 days: 401 code revoked (forgotten when the file is read)", r != null && (string)r["code"] == "revoked", ans);
+            Ok("a phone seen 89 days ago still works", Phone.Refusal(D("X-Paddock-Token", t89), out id) == null && id == "bbbb0089", id);
+            string devs = Phone.Route("/phone/devices", D(), D(), false, 8199, out code, out extra);
+            Ok("/phone/devices: the 91-day row is gone, the 89-day one stays", !devs.Contains("aaaa0091") && devs.Contains("bbbb0089"), devs);
+            // while irdash runs: the same phone goes unseen for 91 days
+            foreach (object o in (System.Collections.IList)G("devices")) o.GetType().GetField("Seen").SetValue(o, DateTime.UtcNow.AddDays(-91));
+            ans = Phone.Refusal(D("X-Paddock-Token", t89), out id);
+            Ok("a phone that goes 91 days unseen while irdash runs: 401 code revoked, its row gone", ans != null && ans.Contains("\"revoked\"") && !Phone.Route("/phone/devices", D(), D(), false, 8199, out code, out extra).Contains("bbbb0089"), ans);
+            Ok("Phone.ForgetDays is 90", Phone.ForgetDays == 90, "");
+
+            Console.WriteLine("3. where the PC is, and RIG's PHONE row");
+            r = Obj(Phone.PcJson(8199));
+            Ok("pc: {ip, port 8199}", r != null && r.ContainsKey("ip") && r["ip"] is string && (int)r["port"] == 8199, Phone.PcJson(8199));
+            r = Obj(Phone.RigJson());
+            Ok("RigJson before the permission: allowed false, ip empty, paired 0", r != null && !(bool)r["allowed"] && (string)r["ip"] == "" && (int)r["paired"] == 0, Phone.RigJson());
+
+            Console.WriteLine("4. the replay guard and the log line");
+            Ok("rp* with inSession && !onTrack (the garage, a tow): allowed", Gate.PhoneMayWhileSession("rpplay", null, true, false) && Gate.PhoneMayWhileSession("rplive", null, true, false), "");
+            Ok("rp* on track: refused (nothing moves the view he drives with)", !Gate.PhoneMayWhileSession("rpplay", null, true, true) && !Gate.PhoneMayWhileSession("rpjump", "5", true, true), "");
+            Ok("rp* without a session: not this guard's yes (replay.cs needs a session anyway)", !Gate.PhoneMayWhileSession("rpplay", null, false, false), "");
+            Ok("keys and SOUND are as before, whatever the track", Gate.PhoneMayWhileSession("key", "tow", true, true) && !Gate.PhoneMayWhileSession("key", "rig-on", true, false) && Gate.PhoneMayWhileSession("sndvol", "50", true, true), "");
+            Ok("one line: phone: <short id> <command> <key>", Phone.CommandLine("1a2b3c4d", "key", "pit-tires") == "phone: 1a2b3c4d key pit-tires", Phone.CommandLine("1a2b3c4d", "key", "pit-tires"));
+            Ok("typed text, a name or a token never reaches the line", Phone.CommandLine("1a2b3c4d", "mdfindcar", "Peter Smith") == "phone: 1a2b3c4d mdfindcar" && Phone.CommandLine(tok, "x y", tok) == "phone: ? ?", Phone.CommandLine(tok, "x y", tok));
+            Log.Flush(3000);
+            string log = File.Exists(Log.FilePath) ? File.ReadAllText(Log.FilePath) : "";
+            Ok("the log: pairing refusals and the 90-day forget are written, no token anywhere", log.Contains("phone: pairing refused (code expired)") && log.Contains("phone: forgot aaaa0091 (not seen for 90 days)") && !log.Contains(tok) && !log.Contains(t89), log.Length + " chars");
+            Console.WriteLine("result: " + pass + " ok, " + fail + " FAIL");
+            return fail > 0 ? 1 : 0;
+        }
+    }
+}
+'@
+  try {
+    $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+    $b = Get-Content (Join-Path $root 'dash\build.ps1') -Raw
+    $srcs = @([regex]::Matches($b, '"\$d\\src\\([A-Za-z0-9_]+\.cs)"') | ForEach-Object { Join-Path $root ('dash\src\' + $_.Groups[1].Value) })
+    $srcs += @([regex]::Matches($b, '"\.\.\\src\\([A-Za-z0-9_]+\.cs)"') | ForEach-Object { Join-Path $root ('src\' + $_.Groups[1].Value) })
+    $mf = Join-Path $tmp 'phone-unit-main.cs'; [IO.File]::WriteAllText($mf, $main)
+    $exe = Join-Path $tmp 'phone-unit.exe'
+    Write-Output 'W34-C the phone''s server (offline)'
+    $cout = & $csc /nologo /target:exe /optimize+ /platform:anycpu /main:IRDash.PhoneUnitMain "/out:$exe" /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Management.dll /r:System.Web.Extensions.dll /r:System.IO.Compression.dll @($srcs + $mf) 2>&1 | Out-String
+    UCheck "dash\src ($($srcs.Count) files) and the unit compile (C# 5)" (Test-Path $exe) ($cout -split "`n" | Select-String 'error' | Select-Object -First 5 | Out-String)
+    if (Test-Path $exe) {
+      $out = & $exe $tmp | Out-String
+      foreach ($l in ($out -split "`r?`n")) {
+        if ($l -match '^\s+ok\s+(.*)$') { $script:ok++; "  ok    $($Matches[1])" } elseif ($l -match '^\s+FAIL\s+(.*)$') { $script:fail++; "  FAIL  $($Matches[1])" } elseif ($l -match '^\d\. ') { ''; $l }
+      }
+      UCheck 'the unit ran to the end' ($out -match 'result: \d+ ok')
+    }
+    ''; '5. source'
+    $ir = [IO.File]::ReadAllText((Join-Path $root 'dash\src\irdash.cs')); $ph = [IO.File]::ReadAllText((Join-Path $root 'dash\src\phone.cs')); $rs = [IO.File]::ReadAllText((Join-Path $root 'dash\src\rigstate.cs'))
+    UCheck 'irdash: one log line per phone /api/do, before the guards (a refused press is logged too)' ($ir -match 'if \(asPhone\) Log\.W\(Phone\.CommandLine\(phoneId, dc, da\)\);' -and $ir.IndexOf('Log.W(Phone.CommandLine(') -lt $ir.IndexOf('string dg = Gate.GuardDo(dc, da);'))
+    UCheck 'irdash: the 401 body is Phone.Refusal''s (code revoked for a forgotten phone)' ($ir -match 'string pr = Phone\.Open\(path\) \? null : Phone\.Refusal\(hdr, out phoneId\);' -and $ir -match 'if \(pr != null\) \{ Send\(s, 401, "application/json", Encoding\.UTF8\.GetBytes\(pr\)')
+    UCheck '/phone/state carries pc (PcJson)' ($ph -match 'sb\.Append\(",\\"pc\\":"\)\.Append\(PcJson\(port\)\);')
+    UCheck 'the old sentence is gone' ($ph -notmatch 'That code is not right')
+    UCheck 'irdash''s session guard still asks the two-argument form, which passes SessionOn and Driving' ($rs -match 'PhoneMayWhileSession\(string c, string a\) \{ return PhoneMayWhileSession\(c, a, RigState\.SessionOn, RigState\.Driving\); \}' -and $rs -match 'return inSession && !onTrack;')
+  } finally { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
+  ''; "phone-test -Unit: $($script:ok) ok, $($script:fail) FAIL"
+  if ($script:fail -gt 0) { exit 1 }
+  exit 0
+}
 if (-not $LayoutOnly) { Assert-RigFree }
 $root = Split-Path -Parent $PSScriptRoot
 # -Api (F2): a pretend irdash that serves dash\www (tests\tools\pretend-irdash.ps1 -Www); -LayoutOnly reads only static files and fixtures
@@ -197,16 +342,19 @@ try {
   for ($k = 0; $k -lt 4 -and $old.code; $k++) { if ((Http "$api/phone/pair?asphone=1&code=$($old.code)&name=Test%20prep").code -ne 200) { break } }
   $q = (Http "$api/phone/qr?test=1"); $qr = $q.body | ConvertFrom-Json
   Check 'a one-time code and the QR rows come from /phone/qr' ($q.code -eq 200 -and $qr.code -match '^\d{6}$' -and $qr.rows.Count -gt 20 -and $qr.text -like '*/phone/?pair=*') "allowed=$($qr.allowed) lan=$($qr.lan) code=$($qr.code)"
-  Check 'wrong code is refused (403)' ((Http "$api/phone/pair?asphone=1&code=000000").code -eq 403)
+  $wr = Http "$api/phone/pair?asphone=1&code=000000"; $wj = $null; try { $wj = $wr.body | ConvertFrom-Json } catch { }
+  Check 'wrong code is refused (403) with code wrong and the label WRONG CODE (W34-C, no sentence)' ($wr.code -eq 403 -and $wj.code -eq 'wrong' -and $wj.label -eq 'WRONG CODE') $wr.body
   $p = Http "$api/phone/pair?asphone=1&code=$($qr.code)&name=Test%20iPhone"; $pj = $null; try { $pj = $p.body | ConvertFrom-Json } catch { }
   Check 'right code pairs: 200 with a token' ($p.code -eq 200 -and $pj.ok -and $pj.token -match '^[0-9a-f]{48}$') "$($p.code) $($p.body)"
   Check 'the token also comes as a cookie, HttpOnly (no page script can read it, W0-2)' ("$($p.headers['Set-Cookie'])" -like 'pt=*' -and "$($p.headers['Set-Cookie'])" -match 'HttpOnly')
   $token = $pj.token
   # Safari and the iPhone Home Screen app keep separate storage: the same code pairs up to 3 devices, then it is spent
   Check 'the same code pairs a 2nd and 3rd time (Home Screen app)' ((Http "$api/phone/pair?asphone=1&code=$($qr.code)&name=Test%20Home").code -eq 200 -and (Http "$api/phone/pair?asphone=1&code=$($qr.code)&name=Test%20Home2").code -eq 200)
-  Check 'a 4th pairing with the same code is refused' ((Http "$api/phone/pair?asphone=1&code=$($qr.code)").code -eq 403)
+  $r4 = Http "$api/phone/pair?asphone=1&code=$($qr.code)"; $j4 = $null; try { $j4 = $r4.body | ConvertFrom-Json } catch { }
+  Check 'a 4th pairing with the same code is refused: code expired (W34-C)' ($r4.code -eq 403 -and $j4.code -eq 'expired') $r4.body
   Check 'token as ?t= is NOT accepted any more (it leaked into logs and history, W0-2)' ((Http ("$api/phone/state?asphone=1&" + "t=$token")).code -eq 401)
-  Check 'token as header works' ((Http "$api/phone/state?asphone=1" @{ 'X-Paddock-Token' = $token }).code -eq 200)
+  $sh = Http "$api/phone/state?asphone=1" @{ 'X-Paddock-Token' = $token }; $sj = $null; try { $sj = $sh.body | ConvertFrom-Json } catch { }
+  Check 'token as header works, and the state carries pc {ip, port} (W34-C)' ($sh.code -eq 200 -and $null -ne $sj.pc -and $sj.pc.port -eq 8199)
   Check 'token as cookie works' ((RawStatus '/phone/state?asphone=1' 'localhost:8199' "Cookie: other=1; pt=$token`r`n") -eq 200)
   Check 'a paired phone still never reaches the test hook' ((Http "$api/api/test/frame?asphone=1&IsOnTrack=1" @{ 'X-Paddock-Token' = $token }).code -eq 404)
   Check 'a paired phone gets only the phone app''s routes (W0-2 allow-list: /api/guest/do, /perf/status, /api/watch/open are 404)' ((Http "$api/api/guest/do?asphone=1&c=x" @{ 'X-Paddock-Token' = $token }).code -eq 404 -and (Http "$api/perf/status?asphone=1" @{ 'X-Paddock-Token' = $token }).code -eq 404 -and (Http "$api/api/watch/open?asphone=1" @{ 'X-Paddock-Token' = $token }).code -eq 404)
@@ -219,7 +367,8 @@ try {
   Check 'a fresh code pairs a second phone' ($token2 -match '^[0-9a-f]{48}$')
   $rv = (Http "$api/phone/revoke?id=$($me.id)&asphone=1" @{ 'X-Paddock-Token' = $token }).body | ConvertFrom-Json
   Check 'revoke removes it' ($rv.removed -eq 1)
-  Check 'the revoked token is a 401 again' ((Http "$api/phone/state?asphone=1" @{ 'X-Paddock-Token' = $token }).code -eq 401)
+  $rr = Http "$api/phone/state?asphone=1" @{ 'X-Paddock-Token' = $token }; $rj = $null; try { $rj = $rr.body | ConvertFrom-Json } catch { }
+  Check 'the revoked token is a 401 again, code revoked (FORGOTTEN BY THE PC, W34-C)' ($rr.code -eq 401 -and $rj.code -eq 'revoked') $rr.body
   Check 'the other phone still works' ((Http "$api/phone/state?asphone=1" @{ 'X-Paddock-Token' = $token2 }).code -eq 200)
   # the LAN listeners start on irdash's 30 s pass (phone.cs Sync), so right after a start they are not up yet: once Peter has
   # allowed the LAN, wait up to 75 s for them; still not up then is a FAIL, not a skip

@@ -37,6 +37,12 @@ namespace IRDash
         static string healthCache = ""; static DateTime healthAt = DateTime.MinValue;
         static Dictionary<string, string> keyMap; static DateTime keyMapAt = DateTime.MinValue;
         static readonly Regex NameRx = new Regex("^[A-Za-z0-9 ._'-]{1,24}$");
+        // W34-C: a phone not seen for 90 days is forgotten (the cookie lives a year; the PC decides). Forgotten and revoked tokens keep
+        // their hash (never the token) for a year in dash\phone-forgotten.txt, so that phone hears FORGOTTEN BY THE PC, not a bare pairing screen.
+        public const int ForgetDays = 90;
+        static readonly Dictionary<string, long> forgotten = new Dictionary<string, long>();    // token hash -> when (UTC ticks)
+        static readonly List<string> oldCodes = new List<string>();                             // the last few codes: a late scan is EXPIRED, not WRONG
+        static int lastPort;
 
         sealed class Device { public string Id = "", Hash = "", Name = ""; public DateTime Since, Seen; }
 
@@ -49,6 +55,7 @@ namespace IRDash
         // ---------------- files ----------------
         static string FlagFile { get { return Path.Combine(dashDir, "phone-allowed.txt"); } }
         static string TokenFile { get { return Path.Combine(dashDir, "phone-tokens.txt"); } }
+        static string ForgottenFile { get { return Path.Combine(dashDir, "phone-forgotten.txt"); } }
         public static bool Allowed { get { try { return File.Exists(FlagFile); } catch { return false; } } }
 
         static void LoadDevices()
@@ -70,6 +77,48 @@ namespace IRDash
                     }
                 }
                 catch (Exception ex) { Log.W("phone: tokens: " + ex.Message); }
+                forgotten.Clear();
+                try
+                {
+                    if (File.Exists(ForgottenFile))
+                        foreach (string l in File.ReadAllLines(ForgottenFile))
+                        {
+                            string[] p = l.Split('\t'); long t;
+                            if (p.Length >= 2 && p[0].Length == 64 && long.TryParse(p[1], out t)) forgotten[p[0]] = t;
+                        }
+                }
+                catch (Exception ex) { Log.W("phone: forgotten: " + ex.Message); }
+                Prune();
+            }
+        }
+
+        // a phone not seen for ForgetDays goes (its hash joins the forgotten list); a forgotten hash older than a year goes (its cookie is dead by then)
+        static void Prune()
+        {
+            lock (gate)
+            {
+                DateTime now = DateTime.UtcNow; int n = 0;
+                foreach (Device d in devices.ToArray())
+                    if ((now - d.Seen).TotalDays > ForgetDays) { devices.Remove(d); forgotten[d.Hash] = now.Ticks; n++; Log.W("phone: forgot " + d.Id + " (not seen for " + ForgetDays + " days)"); }
+                List<string> old = new List<string>();
+                foreach (KeyValuePair<string, long> kv in forgotten) if ((now - new DateTime(kv.Value, DateTimeKind.Utc)).TotalDays > 366) old.Add(kv.Key);
+                foreach (string h in old) forgotten.Remove(h);
+                if (n > 0) SaveDevices();
+                if (n > 0 || old.Count > 0) SaveForgotten();
+            }
+        }
+
+        static void SaveForgotten()
+        {
+            lock (gate)
+            {
+                try
+                {
+                    StringBuilder sb = new StringBuilder();
+                    foreach (KeyValuePair<string, long> kv in forgotten) sb.Append(kv.Key).Append('\t').Append(kv.Value).Append("\r\n");
+                    File.WriteAllText(ForgottenFile, sb.ToString());
+                }
+                catch (Exception ex) { Log.W("phone: forgotten: " + ex.Message); }
             }
         }
 
@@ -153,12 +202,14 @@ namespace IRDash
         {
             // irdash starts this loop before Phone.Init has set the folders (irdash.cs): the first pass does nothing, the next one (30 s later) does the work
             if (dashDir == null) return;
+            lastPort = port;
             List<string> want = Allowed ? LocalIps() : new List<string>();
             if (Allowed && want.Count == 0) RigState.LogEvery("phone-no-lan", 3600, "phone: allowed, but no home-network adapter to listen on (only VPN or virtual adapters, or none with a gateway): the phone cannot reach the PC");
             lock (gate)
             {
                 if (devices.Count > 0 && !File.Exists(TokenFile)) { devices.Clear(); Log.W("phone: every paired phone forgotten (tools\\phone-undo.cmd)"); }
                 else if (devices.Count == 0 && File.Exists(TokenFile)) LoadDevices();
+                else if (File.Exists(TokenFile)) Prune();      // W34-C: 90 days unseen, checked every 30 s (never after phone-undo removed the file)
                 List<string> gone = new List<string>();
                 foreach (string ip in listeners.Keys) if (!want.Contains(ip)) gone.Add(ip);
                 foreach (string ip in gone)
@@ -234,24 +285,54 @@ namespace IRDash
             return null;
         }
 
-        public static bool TokenOk(Dictionary<string, string> q, Dictionary<string, string> hdr)
+        public static bool TokenOk(Dictionary<string, string> q, Dictionary<string, string> hdr) { string id; return Refusal(hdr, out id) == null; }
+
+        // W34-C: the gate's answer for one request. null = a paired phone (id = its short id, for the log); otherwise the 401 body:
+        // {"pair":true} for a phone that never paired, plus code "revoked" and its label when this token was forgotten (FORGET or 90 days unseen)
+        public const string NeedPair = "{\"pair\":true}";
+        public static string Refusal(Dictionary<string, string> hdr, out string id)
         {
+            id = "";
             // W0-2: the header or the cookie only. ?t= put the token into logs and the browser history.
             string tok = null;
             if (hdr != null) hdr.TryGetValue("X-Paddock-Token", out tok);
             if (string.IsNullOrEmpty(tok)) tok = CookieToken(hdr);
-            if (string.IsNullOrEmpty(tok) || !Regex.IsMatch(tok, "^[0-9a-f]{48}$")) return false;
+            if (string.IsNullOrEmpty(tok) || !Regex.IsMatch(tok, "^[0-9a-f]{48}$")) return NeedPair;
             string h = Sha(tok);
             lock (gate)
             {
                 foreach (Device d in devices)
                     if (d.Hash == h)
                     {
+                        if ((DateTime.UtcNow - d.Seen).TotalDays > ForgetDays) { Prune(); break; }      // unseen too long: forgotten now, answered below
                         if ((DateTime.UtcNow - d.Seen).TotalMinutes > 5) { d.Seen = DateTime.UtcNow; SaveDevices(); }
-                        return true;
+                        id = d.Id;
+                        return null;
                     }
+                if (forgotten.ContainsKey(h)) return "{\"pair\":true,\"code\":\"revoked\",\"label\":" + Json_.S(Label("revoked")) + "}";
             }
-            return false;
+            return NeedPair;
+        }
+
+        // the pairing screen's words for each refusal code (the client maps the code; the label rides along for an app older than the code)
+        public static string Label(string why)
+        {
+            switch (why)
+            {
+                case "expired": return "CODE EXPIRED · SCAN AGAIN";
+                case "locked": return "LOCKED · TRY IN 60 S";
+                case "revoked": return "FORGOTTEN BY THE PC";
+                default: return "WRONG CODE";
+            }
+        }
+
+        // W34-C: one line per phone command: the phone's short id and the command, never the token or a name; the argument only when it
+        // is a plain word or number (a key name, a level), so text typed on the phone never reaches the log
+        public static string CommandLine(string id, string c, string a)
+        {
+            string cc = Regex.IsMatch(c ?? "", "^[a-z0-9_-]{1,40}$") ? c : "?";
+            string aa = Regex.IsMatch(a ?? "", "^[a-z0-9._+-]{1,30}$") ? " " + a : "";
+            return "phone: " + (Regex.IsMatch(id ?? "", "^[0-9a-f]{1,16}$") ? id : "?") + " " + cc + aa;
         }
 
         // ---------------- routes: /phone/* (static files fall through when this returns null) ----------------
@@ -273,8 +354,9 @@ namespace IRDash
                 case "/phone/pair":
                     {
                         string c, name, ua; q.TryGetValue("code", out c); q.TryGetValue("name", out name); hdr.TryGetValue("User-Agent", out ua);
-                        string id; string tok = Pair(c ?? "", name, ua ?? "", out name, out id);
-                        if (tok == null) { code = 403; return "{\"ok\":false,\"why\":\"That code is not right or has expired. Scan the code on the top screen again.\"}"; }
+                        string id, why; string tok = Pair(c ?? "", name, ua ?? "", out name, out id, out why);
+                        // W34-C: a code, not a sentence (wrong, expired, locked); "why" carries the label for an app older than the code
+                        if (tok == null) { code = 403; return "{\"ok\":false,\"code\":" + Json_.S(why) + ",\"label\":" + Json_.S(Label(why)) + ",\"why\":" + Json_.S(Label(why)) + "}"; }
                         extra += "Set-Cookie: pt=" + tok + "; Path=/; Max-Age=31536000; SameSite=Lax; HttpOnly\r\n";      // W0-2: no page script can read it
                         return "{\"ok\":true,\"token\":" + Json_.S(tok) + ",\"name\":" + Json_.S(name) + ",\"id\":" + Json_.S(id) + "}";
                     }
@@ -290,21 +372,29 @@ namespace IRDash
             return null;
         }
 
-        static string Pair(string c, string name, string ua, out string finalName, out string id)
+        static string Pair(string c, string name, string ua, out string finalName, out string id, out string refused)
         {
-            finalName = ""; id = "";
+            finalName = ""; id = ""; refused = "";
             lock (gate)
             {
                 // W0-2: 8 wrong codes lock pairing for 60 s, whatever code comes next (a new code alone was no lockout: the next look made one)
-                if (DateTime.UtcNow < lockedUntil) { Log.W("phone: pairing refused (locked for " + (int)(lockedUntil - DateTime.UtcNow).TotalSeconds + " s after 8 wrong codes)"); return null; }
-                if (code == null || codeUsed || DateTime.UtcNow > codeUntil || c.Trim() != code)
+                if (DateTime.UtcNow < lockedUntil) { refused = "locked"; Log.W("phone: pairing refused (locked for " + (int)(lockedUntil - DateTime.UtcNow).TotalSeconds + " s after 8 wrong codes)"); return null; }
+                string ct = c.Trim();
+                // W34-C: a code that was right once (spent, timed out, or replaced by a newer one) is EXPIRED: the phone did nothing wrong, it scans again
+                if (ct.Length > 0 && ((code != null && ct == code && (codeUsed || DateTime.UtcNow > codeUntil)) || oldCodes.Contains(ct)))
+                {
+                    refused = "expired"; Log.W("phone: pairing refused (code expired)");
+                    return null;
+                }
+                if (code == null || codeUsed || DateTime.UtcNow > codeUntil || ct != code)
                 {
                     // Anything on the home network could otherwise try all 900,000 six-digit codes inside the 10 minutes the code lives.
                     // Eight wrong tries cancel the code; the top screen makes a fresh one on its next look (QrJson), so a real phone loses a few seconds.
                     string why = c.Length > 0 ? "wrong" : "missing";
                     if (++badTries >= MaxCodeFails) { badTries = 0; lockedUntil = DateTime.UtcNow.AddSeconds(60); why += ", 8 wrong tries: pairing is locked for 60 s"; }
-                    if (code != null && !codeUsed && ++codeFails >= MaxCodeFails) { code = null; why += ", too many wrong tries: that code is cancelled"; }
+                    if (code != null && !codeUsed && ++codeFails >= MaxCodeFails) { oldCodes.Add(code); if (oldCodes.Count > 5) oldCodes.RemoveAt(0); code = null; why += ", too many wrong tries: that code is cancelled"; }
                     Log.W("phone: pairing refused (code " + why + ")");
+                    refused = DateTime.UtcNow < lockedUntil ? "locked" : "wrong";
                     return null;
                 }
                 // Safari and the Home Screen app keep separate storage, so one code may pair up to 3 times in its 10 minutes
@@ -327,8 +417,9 @@ namespace IRDash
         {
             lock (gate)
             {
+                foreach (Device d in devices) if (id == null || d.Id == id) forgotten[d.Hash] = DateTime.UtcNow.Ticks;      // W34-C: that phone hears FORGOTTEN BY THE PC
                 int n = devices.RemoveAll(delegate (Device d) { return id == null || d.Id == id; });
-                if (n > 0) { SaveDevices(); Log.W("phone: forgot " + n + " phone(s)" + (id == null ? "" : " (" + id + ")")); }
+                if (n > 0) { SaveDevices(); SaveForgotten(); Log.W("phone: forgot " + n + " phone(s)" + (id == null ? "" : " (" + id + ")")); }
                 return n;
             }
         }
@@ -337,6 +428,7 @@ namespace IRDash
         {
             lock (gate)
             {
+                Prune();
                 StringBuilder sb = new StringBuilder("{\"devices\":[");
                 for (int i = 0; i < devices.Count; i++)
                 {
@@ -356,6 +448,19 @@ namespace IRDash
             if (t.TotalHours < 1) return (int)t.TotalMinutes + " min ago";
             if (t.TotalDays < 1) return (int)t.TotalHours + " h ago";
             return (int)t.TotalDays + " days ago";
+        }
+
+        // the PC's address and port on the home network (ip "" while it has none)
+        public static string PcJson(int port) { return "{\"ip\":" + Json_.S(LanIp) + ",\"port\":" + port + "}"; }
+
+        // W34-C: RIG's PHONE row (rigpage.cs): OFF until Peter allowed the LAN, else the address the phone uses and how many phones are paired
+        public static string RigJson()
+        {
+            if (dashDir == null) return "{\"allowed\":false,\"lan\":false,\"ip\":\"\",\"port\":0,\"paired\":0}";
+            int n; lock (gate) { Prune(); n = devices.Count; }
+            bool allowed = Allowed;
+            return "{\"allowed\":" + (allowed ? "true" : "false") + ",\"lan\":" + (LanOn ? "true" : "false") + ",\"ip\":" + Json_.S(allowed ? LanIp : "") +
+                   ",\"port\":" + lastPort + ",\"paired\":" + n + "}";
         }
 
         // what the top screen shows: the state of the LAN permission and, when it is on, the QR code with a fresh one-time code
@@ -378,6 +483,7 @@ namespace IRDash
             {
                 if (code == null || codeUsed || (codeUntil - DateTime.UtcNow).TotalSeconds < 60)
                 {
+                    if (code != null) { oldCodes.Add(code); if (oldCodes.Count > 5) oldCodes.RemoveAt(0); }
                     using (RNGCryptoServiceProvider r = new RNGCryptoServiceProvider()) { byte[] b = new byte[4]; r.GetBytes(b); code = (100000 + (int)(BitConverter.ToUInt32(b, 0) % 900000u)).ToString(CultureInfo.InvariantCulture); }
                     codeUntil = DateTime.UtcNow.AddMinutes(10); codeUsed = false; codeUses = 0; codeFails = 0;
                 }
@@ -439,6 +545,8 @@ namespace IRDash
             sb.Append(",\"health\":").Append(health);
             sb.Append(",\"nav\":").Append(Nav.Json());
             sb.Append(",\"phone\":").Append(InfoJson(port));
+            // W34-C: where the PC is now; a phone whose stored address differs knows the PC moved (a new DHCP address) and asks for a fresh scan
+            sb.Append(",\"pc\":").Append(PcJson(port));
             return sb.Append('}').ToString();
         }
 
