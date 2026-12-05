@@ -1,7 +1,10 @@
 // TALK (W13-V1, docs/rework/1000x/PLAN.md section 18): one deck key; Peter speaks, the top screen shows what Paddock heard and will
 // do, and it does it through the same /api/do presses the deck keys send (so every guard applies). Nothing to type, nothing to pick.
-//   /api/do?c=talk&a=toggle   start listening; while listening: stop and send; while thinking or in the 3 s window: cancel
-//   /api/do?c=talk&a=cancel   stop whatever is going on (nothing heard is sent, nothing planned is done)
+//   /api/do?c=talk&a=toggle   start listening; while listening: stop and send (10 s at most); while thinking or in the 3 s window: cancel
+//   /api/do?c=talk&a=cancel   stop whatever is going on (nothing heard is sent, nothing planned is done, Windows' voice stops)
+// W14-A (PLAN section 20): nothing moves until the 3 s window ends (a DRIVE's car, track and layout picks go with its START); a cancel
+//   stops the speech; while a session is on, drive / restart_race / again answer NOT NOW · SESSION ON and press nothing (getout,
+//   volume and spotter are the in-car keys and still work); a capture whose peak is under 2 % is silence or noise and sends nothing.
 //   /api/do?c=talk&a=status   the state, changes nothing
 //   every answer: {"ok":bool,"say":"<the top-screen words, empty = nothing new>","voice":{the /api/voice object}}; 409 = refused
 //   (VOICE · KEY NEEDED, VOICE · OFF), 400 = an argument it does not know
@@ -9,7 +12,7 @@
 // ini (dash\irdash.ini): voice=on|off (default on), voice_key= (sk-... = OpenAI, AIza... = Gemini; empty: dash\voice.key, else KEY NEEDED),
 //   voice_model= (default gpt-4o-mini-audio-preview / gemini-2.5-flash), voice_speak=1|0 (default 1: Windows' own voice says it back).
 //   Test seams, only with PADDOCK_TEST=1: voice_capture=file:<wav> (no ffmpeg), voice_url=<pretend backend>; the dispatcher then logs
-//   "voice: would do ..." and presses nothing.
+//   "voice: would do ..." and presses nothing, and Windows' voice only records what it would say or cancel (Voice.Spoken).
 // The key is never logged, never answered, never in a request body. One request per press, no retries, the wav deleted after it.
 // System.Speech is loaded by name (dash\build.ps1 references it too): the test harnesses that compile every dash\src file need no extra reference.
 // C# 5 only (Windows' csc).
@@ -165,18 +168,34 @@ namespace IRDash
             return r;
         }
 
-        public static string Prompt(Lists l)
+        // Prompt v2 (W14-A): the rules (the same text for both providers, as the system part), then a text part with his lists, then the audio.
+        // Three examples: a drive, a page, and a mishear that must answer unknown (an engine-noise "restart" must never restart a live race).
+        public const string Rules =
+            "You control a sim racing rig by voice. First you get the driver's lists as text, then a short recording of him.\n" +
+            "Answer with ONE JSON object and nothing else:\n" +
+            "{\"heard\": \"<his words, lowercase>\", \"intent\": \"<one intent>\", \"args\": {...}, \"say\": \"<at most 12 words to say back>\"}\n" +
+            "Intents and their args:\n" +
+            "drive: {\"kind\": \"practice|race|ai race\", \"car\": \"<car>\", \"track\": \"<track>\", \"layout\": \"<layout or empty>\"} (start a new drive with this car and track; no kind said = practice)\n" +
+            "show: {\"page\": \"home|races|review|rig\"} (show that page on the top screen)\n" +
+            "getout: {} (leave the car now)\n" +
+            "restart_race: {} (restart the race he is in right now, from the grid)\n" +
+            "again: {} (after a race: start the last race again, same car and track)\n" +
+            "volume: {\"dir\": \"up|down\"} (the game's volume)\n" +
+            "spotter: {\"dir\": \"up|down|off\"}\n" +
+            "unknown: {} (anything else, or not sure)\n" +
+            "Use car, track and layout names exactly as written in his lists, or answer unknown. Never invent a name.\n" +
+            "Answer unknown for noise or silence: engine sound, wind, music, breathing, a cough, or no clear words.\n" +
+            "Examples:\n" +
+            "\"practice at road america in the gr86\" -> {\"heard\": \"practice at road america in the gr86\", \"intent\": \"drive\", \"args\": {\"kind\": \"practice\", \"car\": \"Toyota GR86\", \"track\": \"Road America\", \"layout\": \"\"}, \"say\": \"Road America, GR86, practice. Starting.\"}\n" +
+            "\"show me the rig page\" -> {\"heard\": \"show me the rig page\", \"intent\": \"show\", \"args\": {\"page\": \"rig\"}, \"say\": \"Rig.\"}\n" +
+            "\"rest art the rice\" (a mishear, not clear) -> {\"heard\": \"rest art the rice\", \"intent\": \"unknown\", \"args\": {}, \"say\": \"\"}\n" +
+            "JSON only.";
+
+        // the text part: his lists, the only names he can be answered with
+        public static string ListsText(Lists l)
         {
-            StringBuilder sb = new StringBuilder(2048);
-            sb.Append("You control a sim racing rig by voice. Listen to the driver and answer with ONE JSON object and nothing else:\n");
-            sb.Append("{\"heard\": \"<his words, lowercase>\", \"intent\": \"<one intent>\", \"args\": {...}, \"say\": \"<at most 12 words to say back>\"}\n");
-            sb.Append("Intents and their args:\n");
-            sb.Append("drive: {\"kind\": \"practice|race|ai race\", \"car\": \"<car>\", \"track\": \"<track>\", \"layout\": \"<layout or empty>\"} (no kind said = practice)\n");
-            sb.Append("show: {\"page\": \"home|races|review|rig\"}\n");
-            sb.Append("getout: {} (leave the car)\nrestart_race: {}\nagain: {} (drive the last race again)\n");
-            sb.Append("volume: {\"dir\": \"up|down\"} (the game's volume)\nspotter: {\"dir\": \"up|down|off\"}\n");
-            sb.Append("unknown: {} (anything else, or not sure)\n");
-            sb.Append("Use the names exactly as written in these lists, or \"unknown\". Never invent a name.\n");
+            StringBuilder sb = new StringBuilder(1024);
+            sb.Append("His lists (use these names exactly):\n");
             sb.Append("Cars: ").Append(l.Cars.Count == 0 ? "none" : string.Join("; ", l.Cars.ToArray())).Append('\n');
             sb.Append("Tracks (layouts in brackets):");
             if (l.Tracks.Count == 0) sb.Append(" none");
@@ -186,24 +205,83 @@ namespace IRDash
                 sb.Append("\n- ").Append(t);
                 if (ls != null && ls.Count > 0) sb.Append(" (").Append(string.Join("; ", ls.ToArray())).Append(')');
             }
-            sb.Append("\nTemperature is 0: be exact. JSON only.");
+            sb.Append("\nThe recording follows.");
             return sb.ToString();
         }
 
-        // OpenAI chat completions with the audio as an input_audio part (the key goes in the Authorization header, never here)
-        public static string OpenAiBody(string model, string prompt, string b64)
+        // OpenAI chat completions: the rules as system, then his lists as a text part and the audio as an input_audio part
+        // (the key goes in the Authorization header, never here)
+        public static string OpenAiBody(string model, string rules, string lists, string b64)
         {
             return "{\"model\":" + Q(model) + ",\"modalities\":[\"text\"],\"temperature\":0,\"max_tokens\":200,\"messages\":[" +
-                   "{\"role\":\"system\",\"content\":" + Q(prompt) + "}," +
-                   "{\"role\":\"user\",\"content\":[{\"type\":\"input_audio\",\"input_audio\":{\"data\":" + Q(b64) + ",\"format\":\"wav\"}}]}]}";
+                   "{\"role\":\"system\",\"content\":" + Q(rules) + "}," +
+                   "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":" + Q(lists) + "},{\"type\":\"input_audio\",\"input_audio\":{\"data\":" + Q(b64) + ",\"format\":\"wav\"}}]}]}";
         }
-        // Gemini generateContent with the audio inline (the key goes in the x-goog-api-key header); no thinking, so 200 tokens are all answer
-        public static string GeminiBody(string prompt, string b64)
+        // Gemini generateContent: the same rules and text part, the audio inline (the key goes in the x-goog-api-key header);
+        // no thinking, so 200 tokens are all answer
+        public static string GeminiBody(string rules, string lists, string b64)
         {
-            return "{\"system_instruction\":{\"parts\":[{\"text\":" + Q(prompt) + "}]}," +
-                   "\"contents\":[{\"role\":\"user\",\"parts\":[{\"inline_data\":{\"mime_type\":\"audio/wav\",\"data\":" + Q(b64) + "}}]}]," +
+            return "{\"system_instruction\":{\"parts\":[{\"text\":" + Q(rules) + "}]}," +
+                   "\"contents\":[{\"role\":\"user\",\"parts\":[{\"text\":" + Q(lists) + "},{\"inline_data\":{\"mime_type\":\"audio/wav\",\"data\":" + Q(b64) + "}}]}]," +
                    "\"generationConfig\":{\"temperature\":0,\"maxOutputTokens\":200,\"responseMimeType\":\"application/json\",\"thinkingConfig\":{\"thinkingBudget\":0}}}";
         }
+
+        // ---- the mic (W14-A): press to start, press to stop, 10 s at most; no silence rule (it never fires in a loud room) ----
+        public const int MaxListenSec = 10;
+        public const double SilenceFloorPct = 2.0;      // a capture whose loudest sample is under 2 % of full scale is silence or noise: nothing is sent
+        public static string FfmpegArgs(string mic, string wav)
+        {
+            return "-hide_banner -nostats -f dshow -i audio=\"" + (mic ?? "").Replace("\"", "") + "\" -t " + MaxListenSec.ToString(CultureInfo.InvariantCulture) +
+                   " -ac 1 -ar 16000 -y \"" + wav + "\"";
+        }
+        // the loudest 16-bit sample of a wav as a percentage of full scale; -1 = not a 16-bit PCM wav it can read (then it is sent as is)
+        public static double PeakPercent(byte[] w)
+        {
+            try
+            {
+                if (w == null || w.Length < 12 || Encoding.ASCII.GetString(w, 0, 4) != "RIFF" || Encoding.ASCII.GetString(w, 8, 4) != "WAVE") return -1;
+                int bits = 0, at = 12;
+                while (at + 8 <= w.Length)
+                {
+                    string id = Encoding.ASCII.GetString(w, at, 4);
+                    long size = BitConverter.ToUInt32(w, at + 4);
+                    int start = at + 8;
+                    if (id == "fmt " && start + 16 <= w.Length) bits = BitConverter.ToInt16(w, start + 14);
+                    if (id == "data")
+                    {
+                        if (bits != 16) return -1;
+                        long end = Math.Min(w.Length, start + size);     // a wav cut short (ffmpeg stopped hard) still has its samples
+                        int peak = 0;
+                        for (long i = start; i + 1 < end; i += 2)
+                        {
+                            int v = BitConverter.ToInt16(w, (int)i); if (v < 0) v = -v;
+                            if (v > peak) peak = v;
+                        }
+                        return peak * 100.0 / 32768.0;
+                    }
+                    long next = start + size + (size & 1);
+                    if (next > int.MaxValue) return -1;
+                    at = (int)next;
+                }
+            }
+            catch { }
+            return -1;
+        }
+        public static string PeakWords(double pct) { return pct < 0 ? "peak ?" : "peak " + Math.Round(pct).ToString("0", CultureInfo.InvariantCulture) + " %"; }
+
+        // ---- words for a provider's refusal (W14-A): a wrong key and no credit are his to fix, anything else is NO ANSWER ----
+        public static string FailWords(int status)
+        {
+            if (status == 401 || status == 403) return "VOICE · KEY WRONG";
+            if (status == 402 || status == 429) return "VOICE · NO CREDIT";
+            return "VOICE · NO ANSWER";
+        }
+
+        // ---- the session guard (W14-A): these start or restart a drive; never while a session is on ----
+        public const string NotNow = "NOT NOW · SESSION ON";
+        public static bool NeedsNoSession(string intent) { return intent == "drive" || intent == "restart_race" || intent == "again"; }
+        // the sim app as the Doctor's apps row shows it (Watch.SimState), or the SDK connected (RigState.SessionOn)
+        public static bool SessionOn(string simState, bool sdkSession) { return sdkSession || simState == "live" || simState == "starting" || simState == "loading"; }
         // the model's text out of either provider's answer
         public static string ModelText(string provider, string envelope)
         {
@@ -269,9 +347,10 @@ namespace IRDash
                         string kind = Arg(a, "kind").ToLowerInvariant().Replace('_', ' ');
                         if (kind != "race" && kind != "ai race") kind = "practice";
                         p.Intent = "drive";
-                        // the same presses MY DRIVE's lists send: the car (clears the track), the track, the layout; then START after 3 s
-                        p.Now.Add(new[] { "mdpick", Id('c', car) }); p.Now.Add(new[] { "mdpick", Id('t', track) });
-                        if (layout != null) p.Now.Add(new[] { "mdpick", Id('l', track + "|" + layout) });
+                        // the same presses MY DRIVE's lists send: the car (clears the track), the track, the layout, then START; all of
+                        // them after the 3 s window (W14-A: a cancel leaves his pick as it was)
+                        p.Later.Add(new[] { "mdpick", Id('c', car) }); p.Later.Add(new[] { "mdpick", Id('t', track) });
+                        if (layout != null) p.Later.Add(new[] { "mdpick", Id('l', track + "|" + layout) });
                         // practice = the deck's START (a test drive of the pick); a race = the AI RACE screen's START
                         if (kind == "practice") p.Later.Add(new[] { "mdstart", "" }); else p.Later.Add(new[] { "ailevel", "start" });
                         p.Confirm = true;
@@ -407,6 +486,7 @@ namespace IRDash
                 {
                     if (!busy) return Answer(true, "");
                     gen++; stopAsked = true; state = "ready"; plan = "";
+                    StopSpeech();     // under the gate: Speak looks at gen under it too, so nothing is said after this
                     Log.W("voice: cancelled");
                     Show("CANCELLED", "ok", 0);
                     return Answer(true, "CANCELLED");
@@ -416,7 +496,7 @@ namespace IRDash
                 if (p == "none") { state = "key"; Log.W("voice: no key (voice_key in irdash.ini)"); Show("VOICE · KEY NEEDED", "no", 0); code = 409; return Answer(false, "VOICE · KEY NEEDED"); }
                 gen++; stopAsked = false; state = "listening"; heard = ""; plan = ""; say = "";
                 int my = gen;
-                Show("LISTENING", "wait", 16000);
+                Show("LISTENING", "wait", (VoiceCore.MaxListenSec + 1) * 1000);
                 Thread t = new Thread(delegate () { Run(my); });
                 t.IsBackground = true; t.Priority = ThreadPriority.BelowNormal; t.Name = "Voice"; t.Start();
             }
@@ -432,38 +512,45 @@ namespace IRDash
             try
             {
                 string why;
-                bool spoke = Capture(wav, my, out why);
+                bool got = Capture(wav, my, out why);
                 if (!Live(my)) return;
-                if (why != null) { Fail("VOICE · " + why, "capture: " + why); return; }
-                if (!spoke) { Done(VoiceCore.DidntCatch, "", "voice: nothing heard (silence)"); return; }
+                if (why != null || !got) { Fail("VOICE · " + (why ?? "NO MIC"), "capture: " + (why ?? "NO MIC")); return; }
+                byte[] bytes = File.ReadAllBytes(wav);
+                double peak = VoiceCore.PeakPercent(bytes);
+                string pk = VoiceCore.PeakWords(peak);
+                // silence or noise by level: nothing is sent, DIDN'T CATCH THAT at once (no request, no cost)
+                if (peak >= 0 && peak < VoiceCore.SilenceFloorPct) { Done(VoiceCore.DidntCatch, "", "voice: nothing heard (" + pk + ", under " + VoiceCore.SilenceFloorPct.ToString("0", CultureInfo.InvariantCulture) + " %): nothing sent"); return; }
                 SetState("thinking");
                 Show("THINKING", "wait", 20000);
                 string key = Key(), provider = VoiceCore.ProviderOf(key);
                 string model = Setting("voice_model", ""); if (model.Length == 0) model = provider == "gemini" ? VoiceCore.GeminiModel : VoiceCore.OpenAiModel;
                 VoiceCore.Lists lists = VoiceCore.ReadLists(SafeLists());
-                string prompt = VoiceCore.Prompt(lists);
-                string b64 = Convert.ToBase64String(File.ReadAllBytes(wav));
+                string b64 = Convert.ToBase64String(bytes);
+                int status;
                 sw.Start();
-                string envelope = Ask(provider, model, key, prompt, b64, out why);
+                string envelope = Ask(provider, model, key, VoiceCore.Rules, VoiceCore.ListsText(lists), b64, out why, out status);
                 sw.Stop();
                 try { File.Delete(wav); } catch { }
                 if (!Live(my)) return;
-                if (envelope == null) { Fail("VOICE · NO ANSWER", "no answer from " + provider + " (" + why + ", " + Secs(sw) + ")"); return; }
+                if (envelope == null) { Fail(VoiceCore.FailWords(status), "no answer from " + provider + " (" + why + ", " + Secs(sw) + ", " + pk + ")"); return; }
                 VoiceCore.Answer ans = VoiceCore.ReadAnswer(VoiceCore.ModelText(provider, envelope));
                 VoiceCore.Plan p = VoiceCore.MakePlan(ans, lists);
                 string h = VoiceCore.Heard(ans.Heard);
-                Log.W("voice: heard \"" + h + "\" -> " + p.Log + " (" + Secs(sw) + ")");
+                Log.W("voice: heard \"" + h + "\" -> " + p.Log + " (" + Secs(sw) + ", " + pk + ")");
                 lock (gate) { heard = h; plan = p.Words; say = p.Say; }
                 if (p.Intent == "unknown") { Done(VoiceCore.DidntCatch + (h.Length > 0 ? " · " + h : ""), "", null); return; }
+                if (VoiceCore.NeedsNoSession(p.Intent) && SessionOn()) { Done(VoiceCore.NotNow, "", "voice: " + p.Intent + " refused: a session is on"); return; }
                 foreach (string[] c in p.Now) Press(c[0], c[1]);
                 if (p.Page.Length > 0) Page(p.Page);
-                Speak(p.Say);
+                Speak(my, p.Say);
                 if (!p.Confirm) { Done(p.Words, "ok", null); return; }
-                // 3 s on screen: a TALK press now cancels (Do bumps gen)
+                // 3 s on screen: a TALK press now cancels (Do bumps gen); nothing has moved yet
                 SetState("confirm");
                 Show(p.Words, "wait", ConfirmMs + 1000);
                 DateTime until = DateTime.UtcNow.AddMilliseconds(ConfirmMs);
                 while (DateTime.UtcNow < until) { if (!Live(my)) return; Thread.Sleep(50); }
+                // a session that came on inside the window still stops a drive
+                if (VoiceCore.NeedsNoSession(p.Intent) && SessionOn()) { StopSpeechIf(my); if (Live(my)) Done(VoiceCore.NotNow, "", "voice: " + p.Intent + " refused: a session is on"); return; }
                 lock (gate)
                 {
                     if (my != gen) return;
@@ -483,8 +570,14 @@ namespace IRDash
             Show(words, kind == "" ? "no" : kind, kind == "" ? 6000 : 0);
         }
         static string SafeLists() { try { Func<string> f = ListsJson; return f != null ? f() : MyDrive.ListsJson(); } catch { return "{}"; } }
+        // the same answer the Doctor's apps row and the deck's guards give: the sim app live, starting or loading, or the SDK in a session
+        static bool SessionOn()
+        {
+            bool sdk = false; try { sdk = RigState.SessionOn; } catch { }
+            return VoiceCore.SessionOn(Watch.SimState, sdk);
+        }
 
-        // ---- the mic: ffmpeg (dshow, 16 kHz mono) until the second press, 1.2 s of silence after speech, or 15 s ----
+        // ---- the mic: ffmpeg (dshow, 16 kHz mono) from the first press to the second, 10 s at most (ffmpeg's own -t) ----
         static bool Capture(string wav, int my, out string why)
         {
             why = null;
@@ -504,41 +597,21 @@ namespace IRDash
             if (mic.Length == 0) { foreach (RigPage.Mic m in RigPage.Mics()) if (m.Default) mic = m.Name; }
             if (mic.Length == 0) { List<RigPage.Mic> ms = RigPage.Mics(); if (ms.Count > 0) mic = ms[0].Name; }
             if (mic.Length == 0) { why = "NO MIC"; return false; }
-            ProcessStartInfo psi = new ProcessStartInfo(ff, "-hide_banner -nostats -f dshow -i audio=\"" + mic.Replace("\"", "") + "\" -t 15 -ac 1 -ar 16000 " +
-                "-af silencedetect=n=-35dB:d=1.2 -y \"" + wav + "\"");
+            ProcessStartInfo psi = new ProcessStartInfo(ff, VoiceCore.FfmpegArgs(mic, wav));
             psi.UseShellExecute = false; psi.CreateNoWindow = true; psi.RedirectStandardError = true; psi.RedirectStandardInput = true;
-            bool spoke = false, silentAtStart = false, quiet = false;
-            object lk = new object();
             using (Process p = new Process())
             {
                 p.StartInfo = psi;
-                p.ErrorDataReceived += delegate (object o, DataReceivedEventArgs e)
-                {
-                    string l = e.Data ?? "";
-                    lock (lk)
-                    {
-                        int i = l.IndexOf("silence_start:", StringComparison.Ordinal);
-                        if (i >= 0)
-                        {
-                            double t; double.TryParse(l.Substring(i + 14).Trim().Split(' ')[0], NumberStyles.Float, CultureInfo.InvariantCulture, out t);
-                            if (t < 0.3 && !spoke) silentAtStart = true; else if (spoke) quiet = true;
-                        }
-                        if (l.IndexOf("silence_end:", StringComparison.Ordinal) >= 0) spoke = true;
-                    }
-                };
+                p.ErrorDataReceived += delegate (object o, DataReceivedEventArgs e) { };     // drained, so ffmpeg never blocks on a full pipe
                 p.Start();
                 try { p.PriorityClass = ProcessPriorityClass.BelowNormal; } catch { }
                 p.BeginErrorReadLine();
                 Stopwatch sw = Stopwatch.StartNew();
-                while (!p.HasExited && sw.ElapsedMilliseconds < 16500)
+                // ffmpeg stops itself at 10 s; the second press (or a cancel) stops it sooner
+                while (!p.HasExited && sw.ElapsedMilliseconds < VoiceCore.MaxListenSec * 1000 + 1500)
                 {
                     bool stop;
-                    lock (lk)
-                    {
-                        if (sw.ElapsedMilliseconds > 1600 && !silentAtStart) spoke = true;   // sound from the first moment: silencedetect never said silence
-                        stop = quiet;
-                    }
-                    lock (gate) stop = stop || stopAsked || my != gen;
+                    lock (gate) stop = stopAsked || my != gen;
                     if (stop) break;
                     Thread.Sleep(50);
                 }
@@ -549,18 +622,18 @@ namespace IRDash
                 }
                 if (!File.Exists(wav) || new FileInfo(wav).Length < 2000) { if (my == gen) why = "NO MIC"; return false; }
             }
-            lock (lk) return spoke;
+            return true;
         }
 
-        // ---- the one request (20 s, no retries); the reason comes back in why, never the key ----
-        static string Ask(string provider, string model, string key, string prompt, string b64, out string why)
+        // ---- the one request (20 s, no retries); the reason comes back in why (and the HTTP status, 0 = none), never the key ----
+        static string Ask(string provider, string model, string key, string rules, string lists, string b64, out string why, out int status)
         {
-            why = null;
+            why = null; status = 0;
             string url = TestMode ? Setting("voice_url", "") : "";
             bool gem = provider == "gemini";
             if (url.Length == 0) url = gem ? VoiceCore.GeminiBase : VoiceCore.OpenAiUrl;
             if (gem) url = url.TrimEnd('/') + "/" + Uri.EscapeDataString(model) + ":generateContent";
-            string body = gem ? VoiceCore.GeminiBody(prompt, b64) : VoiceCore.OpenAiBody(model, prompt, b64);
+            string body = gem ? VoiceCore.GeminiBody(rules, lists, b64) : VoiceCore.OpenAiBody(model, rules, lists, b64);
             try
             {
                 HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
@@ -576,6 +649,7 @@ namespace IRDash
             catch (WebException ex)
             {
                 HttpWebResponse r = ex.Response as HttpWebResponse;
+                if (r != null) status = (int)r.StatusCode;
                 why = r != null ? "HTTP " + (int)r.StatusCode : ex.Status == WebExceptionStatus.Timeout ? "timed out after " + (TimeoutMs / 1000) + " s" : ex.Status.ToString();
                 return null;
             }
@@ -605,22 +679,38 @@ namespace IRDash
         }
 
         // ---- Windows' own voice: the say text, 12 words; never while he is in the car (CrewChief owns the sound then) ----
+        // test mode: what it would have said ("say: ...") and every cancel ("cancel"), in order; nothing is spoken
+        public static readonly List<string> Spoken = new List<string>();
         static object synth;
-        static void Speak(string text)
+        static void Speak(int my, string text)
         {
-            if (string.IsNullOrEmpty(text) || TestMode || Setting("voice_speak", "1") == "0" || Program.IsDriving) return;
+            if (string.IsNullOrEmpty(text)) return;
+            if (TestMode) { lock (gate) { if (my == gen) lock (Spoken) Spoken.Add("say: " + text); } return; }
+            if (Setting("voice_speak", "1") == "0" || Program.IsDriving) return;
             try
             {
                 if (synth == null)
                 {
                     Type t = Type.GetType("System.Speech.Synthesis.SpeechSynthesizer, System.Speech, Version=4.0.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35");
                     if (t == null) { Log.W("voice: System.Speech is missing"); return; }
-                    synth = Activator.CreateInstance(t);
-                    t.GetMethod("SetOutputToDefaultAudioDevice").Invoke(synth, null);
+                    object s = Activator.CreateInstance(t);
+                    t.GetMethod("SetOutputToDefaultAudioDevice").Invoke(s, null);
+                    synth = s;
                 }
-                synth.GetType().GetMethod("SpeakAsync", new[] { typeof(string) }).Invoke(synth, new object[] { text });
+                // under the gate: a cancel (which takes the gate) either comes first and this says nothing, or comes after and stops it
+                lock (gate) { if (my != gen) return; synth.GetType().GetMethod("SpeakAsync", new[] { typeof(string) }).Invoke(synth, new object[] { text }); }
             }
             catch (Exception ex) { Log.W("voice: speak: " + ex.Message); }
         }
+        // a cancel stops Windows' voice at once (SpeakAsyncCancelAll, through the same reflection path); the caller holds the gate
+        static void StopSpeech()
+        {
+            if (TestMode) { lock (Spoken) Spoken.Add("cancel"); return; }
+            object s = synth;
+            if (s == null) return;
+            try { s.GetType().GetMethod("SpeakAsyncCancelAll", Type.EmptyTypes).Invoke(s, null); }
+            catch (Exception ex) { Log.W("voice: speak cancel: " + ex.Message); }
+        }
+        static void StopSpeechIf(int my) { lock (gate) if (my == gen) StopSpeech(); }
     }
 }
