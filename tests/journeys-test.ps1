@@ -234,7 +234,8 @@ try {
   Check "official: KIDS refused NOT IN AN OFFICIAL RACE, nothing locked ($(Last))" ($r.rc -eq 3 -and (Last) -eq 'kids|no|NOT IN AN OFFICIAL RACE' -and $r.out -notmatch 'kids: locked') $r.out
   Clear-Log; $r = Ir --key kids kids
   Check "official: the plain KIDS key (a toggle while unlocked) is refused too ($(Last))" ($r.rc -eq 3 -and (Last) -eq 'kids|no|NOT IN AN OFFICIAL RACE') $r.out
-  foreach ($g in @('on', 'hold', 'next', 'off', 'car')) {
+  Check 'official: guest off is never refused in the source (a wheel left light by a guest drive must come back)' ((Get-Content "$rootsrcguest.cs" -Raw) -match 'if (v0 != "off" && SessOfficial()) return Refuse') ''
+  foreach ($g in @('on', 'hold', 'next', 'car')) {
     Clear-Log; $r = Ir --key friends guest $g
     Check "official: guest $g refused NOT IN AN OFFICIAL RACE, friends mode not switched on ($(Last))" ($r.rc -eq 3 -and (Last) -eq 'friends|no|NOT IN AN OFFICIAL RACE' -and $r.out -notmatch 'friends mode on') $r.out
   }
