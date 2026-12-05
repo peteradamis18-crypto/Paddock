@@ -343,7 +343,7 @@ namespace IRDash
             if (!Commands.Contains(c)) return false;
             Snap s = Read();
             if (!s.Connected) { Log.W("replay: " + c + " - no session, nothing sent"); return false; }
-            if (s.Driving) { Log.W("replay: " + c + " - you are driving, nothing sent"); return false; }
+            if (s.Driving) { Log.W("replay: " + c + " - you are driving, nothing sent"); KeyMsg.Set("replay", "NOT WHILE DRIVING", "no"); return false; }      // W47-B: the top screen says why (it was a bare 400)
             if (Echo(c + "|" + a)) return true;
             Seq q = new Seq();
             int g, cm;

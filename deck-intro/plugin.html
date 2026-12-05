@@ -403,13 +403,16 @@ const Friends = new class extends Screen {
     this.step = 'who'; this.kb = null; this.more = {};
     this.switchTo('RigFriends'); Perf.mark('friends', 'switchSent');
     this.fastUntil = performance.now() + 2500;
-    if (!(opts && opts.test)) this.cmd('on', '', '/api/guest/do');   // not waited for: the page does not need it
+    // W47-B: in an official race nothing is sent (friends mode set his wheel light); the screen says why and the top screen too
+    if (this.official()) { if (!(opts && opts.test)) sendCmd('/api/keymsg?key=friends&text=' + encodeURIComponent('NOT IN AN OFFICIAL RACE') + '&kind=no').catch(() => { }); }
+    else if (!(opts && opts.test)) this.cmd('on', '', '/api/guest/do');   // not waited for: the page does not need it
     if (this.g) this.warm();                                         // pictures from the last known state while the deck loads the page
   }
   exit(opts) {
-    if (!(opts && opts.test)) this.cmd('off', '', '/api/guest/do');
+    if (!(opts && opts.test)) this.cmd('off', '', '/api/guest/do');   // `off` goes even in an official race: a wheel left light must come back
     this.switchTo('');
   }
+  official() { return !!(this.g && this.g.official); }   // W47-B: irdash's /guest official (WeekendInfo Official: 1, rig.official)
 
   async poll() {
     this.g = await this.get('/guest');
@@ -455,6 +458,12 @@ const Friends = new class extends Screen {
   build() {
     const g = this.g, R = [], sel = (on) => on ? 'sel' : '';
     const add = (c, r, w, h, text, sub, act, arg, style) => R.push({ c, r, w, h, text, sub, act, arg, style: style || '' });
+    if (g.official) {
+      // W47-B: an official race: no friends keys at all, the refusal over three rows (the CONFIRM screen's refusal look) and EXIT
+      R.push({ c: 0, r: 0, w: 8, h: 3, text: 'NOT IN AN OFFICIAL RACE', sub: '', act: null, arg: null, style: 'amber', noflash: true, paint: raceSpan({ main: raceSplit('NOT IN AN OFFICIAL RACE', 8, 8), sub: [] }, 8, 3, 30) });
+      R.push(exitRegion());
+      return R;
+    }
     const wheel = this.cur('wheel', g.wheel), line = this.cur('line', g.line), coach = this.cur('coach', g.coach), board = this.cur('board', g.board);
     const carKey = this.cur('car', g.car.key), trackKey = this.cur('track', g.track.key), driverId = this.cur('driver', String(g.driverId).toLowerCase());
     const carName = ((g.carList || []).find(x => x.key === carKey) || g.car).name, trackName = ((g.trackList || []).find(x => x.key === trackKey) || g.track).name;

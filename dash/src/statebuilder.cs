@@ -334,9 +334,10 @@ namespace IRDash
 
         public static string RigJson()
         {
-            bool d = false, on = false; try { d = RigState.Driving; on = RigState.SessionOn; } catch { }
+            bool d = false, on = false, off = false; try { d = RigState.Driving; on = RigState.SessionOn; off = RigState.Official; } catch { }
             if (DrivingProbe != null) d = Driving();
-            return "{\"driving\":" + (d ? "true" : "false") + ",\"sessionOn\":" + (on ? "true" : "false") + ",\"simRunning\":" + (simCached ? "true" : "false") + ",\"online\":true}";
+            // W47-B: official = WeekendInfo Official: 1 in the session he is in (false with no session)
+            return "{\"driving\":" + (d ? "true" : "false") + ",\"sessionOn\":" + (on ? "true" : "false") + ",\"simRunning\":" + (simCached ? "true" : "false") + ",\"official\":" + (off ? "true" : "false") + ",\"online\":true}";
         }
 
         // ---- the www version: newest change to the dashboard files or the exe. The page reloads itself when it changes. ----

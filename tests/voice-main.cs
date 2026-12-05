@@ -521,6 +521,28 @@ namespace IRDash
                 Ok("W25-B restart_race with no session: allowed through (the key answers NO RACE · GET IN itself): the window, then the press", WaitState("confirm", 8000) && WaitState("done", 4000) && WaitDid(1, 2000) && Did()[0] == "c=key&a=restart-race", string.Join(" ", Did().ToArray()));
                 Gap(); Ini(k1);
 
+                // W47-B (findings-pass-38): in an official race (RigState.Official; seam voice_official=1) restart_race, skip, pause and friends
+                // are refused BEFORE anything is said or pressed: failed, NOT IN AN OFFICIAL RACE, the say names it (never "Restarting the race.")
+                Watch.SimState = "live"; Gap(); Ini(k1 + "voice_official=1\r\n");
+                foreach (string[] oi in new[] { new[] { "restart_race", "{}" }, new[] { "skip", "{}" }, new[] { "pause", "{}" }, new[] { "friends", "{\"state\":\"on\"}" } })
+                {
+                    Gap(); Clear(); ClearSaid(); Answer(OpenAiEnvelope("{\"heard\":\"x\",\"intent\":\"" + oi[0] + "\",\"args\":" + oi[1] + ",\"say\":\"model words\"}"), 0, 200); Press("toggle");
+                    bool failedAt = WaitState("failed", 8000); Thread.Sleep(400); km = Msg();
+                    List<string> sy = Says();
+                    Ok("W47-B " + oi[0] + " in an official race: failed, NOT IN AN OFFICIAL RACE (red), no window, nothing pressed, said only \"Not in an official race.\"",
+                       failedAt && Sv(km, "text") == "NOT IN AN OFFICIAL RACE" && Sv(km, "kind") == "no" && Did().Count == 0 && sy.Count == 1 && sy[0] == "say: Not in an official race." && Sv(Obj(Voice.Json()), "say") == "Not in an official race.",
+                       Sv(km, "text") + " / " + State() + " / " + string.Join(" ", Did().ToArray()) + " / " + string.Join(" | ", sy.ToArray()));
+                }
+                Gap(); Clear(); ClearSaid(); Answer(OpenAiEnvelope("{\"heard\":\"get out\",\"intent\":\"getout\",\"args\":{},\"say\":\"Getting out.\"}"), 0, 200); Press("toggle");
+                Ok("W47-B getout in an official race is not refused here (irdeck holds it on the grid itself): the deck's GET OUT at once", WaitState("done", 8000) && WaitDid(1, 2000) && Did()[0] == "c=key&a=get-out", string.Join(" ", Did().ToArray()));
+                // an AI race (Official: 0), same session: restart_race goes as before (the window, then the RESTART key)
+                Gap(); Ini(k1 + "voice_official=0\r\n");
+                Gap(); Clear(); ClearSaid(); Answer(OpenAiEnvelope("{\"heard\":\"restart\",\"intent\":\"restart_race\",\"args\":{},\"say\":\"x\"}"), 0, 200); Press("toggle");
+                Ok("W47-B restart_race in an AI race (not official): the window, then c=key&a=restart-race", WaitState("confirm", 8000) && WaitState("done", 4000) && WaitDid(1, 2000) && Did()[0] == "c=key&a=restart-race", string.Join(" ", Did().ToArray()));
+                Ok("W47-B the refused intents are exactly restart_race, skip, pause and friends", VoiceCore.NeedsNotOfficial("restart_race") && VoiceCore.NeedsNotOfficial("skip") && VoiceCore.NeedsNotOfficial("pause") && VoiceCore.NeedsNotOfficial("friends") &&
+                   !VoiceCore.NeedsNotOfficial("getout") && !VoiceCore.NeedsNotOfficial("quit") && !VoiceCore.NeedsNotOfficial("fuel") && !VoiceCore.NeedsNotOfficial("volume") && !VoiceCore.NeedsNotOfficial("thanks"), "");
+                Watch.SimState = "off"; Gap(); Ini(k1);
+
                 // last, a drive by Short name and a part of a name, the AI level, WHICH (all through the 3 s window)
                 string[][] driveRows = {
                     new[] { "{\"heard\":\"the usual\",\"intent\":\"last\",\"args\":{},\"say\":\"Your usual.\"}", "DRIVE · GR86 · ROAD AMERICA · FULL COURSE", "mdpick=c,mdpick=t,mdpick=l,mdstart" },
