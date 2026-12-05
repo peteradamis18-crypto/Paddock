@@ -55,7 +55,7 @@ If you leave out the car or the track, it uses the one from your last drive.
 - **NOT NOW · SESSION ON:** you are in a session. Wait until you are out.
 - **DIDN'T CATCH THAT** is followed by your own words in lower case. Say it again.
 - **CANCELLED:** you stopped the plan.
-- **NO HIGHLIGHTS YET**, **WAITING** or **ALREADY ON YOUTUBE:** the last race has no highlights, is uploading, or is already up. Nothing is pressed.
+- **NO HIGHLIGHTS YET**, **WAITING** or **ALREADY ON YOUTUBE:** the last race has none, is going up, or is up. A race on its way says its share word, such as **SHARING 42 %**. Nothing is pressed.
 - **NOT SHARED**, **NOT PLAYED**, **NOT STARTED** or **NOT DONE:** the plan failed after the three seconds.
 - **TOO QUIET · SPEAK UP:** it heard almost nothing. Speak closer to the microphone.
 - **NO MIC · PLUG ONE IN:** Windows lists no microphone. Plug in the headset.
@@ -243,7 +243,7 @@ A gold corner means kept for good. The dot top right is YouTube: green on YouTub
 | a race | Opens it: track, day and time, length and laps, best lap, size on disk. |
 | **SHARE LAST RACE** (gold, the first key) | Only in the 3 hours after a race that is not on YouTube yet. One press puts it on YouTube, the same as SHARE. |
 | **SELECT** | Then a press on a race ticks it instead of opening it. **SHARE** and **DELETE** (each with the count, like SHARE 3) and **ALL SHARED** act on the ticked ones. **CANCEL** stops ticking. |
-| **SHARE ON YOUTUBE** | Puts the race on YouTube by itself: cut, named and with chapters. It is the same as SHARE TO YOUTUBE on the top screen (below). |
+| **SHARE TO YOUTUBE** | Puts the race on YouTube by itself: cut, named and with chapters. It is the same as SHARE TO YOUTUBE on the top screen (below). |
 | **DELETE** | (CAN UNDO under it.) One press sends the race to the trash. **UNDO** brings it back for a few seconds. The trash is emptied for good after 14 days. |
 | **WATCH** | Plays it on the middle screen. |
 | **KEEP** | Only on a practice or qualifying video: keeps it for good. Races are kept by themselves. |
@@ -255,11 +255,11 @@ A card reads top to bottom:
 - When it was (**TODAY 20:54**, **YESTERDAY 22:50**, **SAT 5 DEC 18:15**) and where it is with YouTube.
 - Your result (**P8 /12 ▲4 3x iR +18**).
 - Your best lap, with **PB** only on the race that set it. Other races show your PB beside the lap.
-- The short track and car, and **HIGHLIGHTS 2:28** when it has a highlights video.
+- The short track and car, and **HIGHLIGHTS 2:28** when it has a highlights video. **HIGHLIGHTS · MAKING** shows for ten minutes after a race while the video is cut.
 - A practice, or a session with no start, finish or lap time, says **NO RESULT**.
 
 The whole card is the button that opens the race.
-The YouTube words are **On YouTube**, **Sharing 41%**, **Waiting**, **Share failed** or **Sign in**. Nothing means not shared. **Kept** means it stays until you delete it.
+One word says where it is, the same on the card, the deck and in your voice. Before you share: **NOT SHARED** or **SIGN IN**. While it goes: **PREPARING**, **SHARING 42 %**, **WAITING · NO INTERNET** or **WAITING · 9 AM**. After: **ON YOUTUBE · PRIVATE**, **ON YOUTUBE · PUBLIC** or **SHARE FAILED · QUOTA**. **Kept** means it stays until you delete it.
 
 - **No clean lap:** iRacing counted none of your laps, but one had a time. The card shows your fastest lap in grey with **CLEAN 18/21** beside it. That is clean laps of all laps.
 - **NOT CLEAN** shows only when those counts are missing. **BEST –** shows only when no lap had a time.

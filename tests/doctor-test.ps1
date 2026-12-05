@@ -160,7 +160,7 @@ namespace IRDash
             gb = 50; r = Doctor.CheckForTest("vault_disk"); Ok("50 GB: ok", r[2] == "ok" && r[3] == "VAULT DISK 50 GB", J(r));
             Ok("vault rule is the recorder's figure (VaultState: 14.9 bad, 15 warn, 49.9 warn, 50 ok)", Doctor.VaultState(14.9) == "bad" && Doctor.VaultState(15) == "warn" && Doctor.VaultState(49.9) == "warn" && Doctor.VaultState(50) == "ok", "");
             gb = -1; r = Doctor.CheckForTest("vault_disk"); Ok("no such drive: warn VAULT DRIVE MISSING", r[2] == "warn" && r[3] == "VAULT DRIVE MISSING", J(r));
-            Ok("the same 40 / 15 GB rule as the iRacing drive (DiskState: 14.9 bad, 15 warn, 39.9 warn, 40 ok)", Doctor.DiskState(14.9) == "bad" && Doctor.DiskState(15) == "warn" && Doctor.DiskState(39.9) == "warn" && Doctor.DiskState(40) == "ok", "");
+            Ok("the same 50 / 15 GB rule as the iRacing drive, one constant (DiskState: 14.9 bad, 15 warn, 49.9 warn, 50 ok = Recorder.MinFreeGb)", Doctor.DiskState(14.9) == "bad" && Doctor.DiskState(15) == "warn" && Doctor.DiskState(49.9) == "warn" && Doctor.DiskState(50) == "ok" && Recorder.MinFreeGb == 50, "");
             string tel = Path.Combine(tmp, "telemetry"), field = Path.Combine(vault, "field"); Directory.CreateDirectory(tel);
             string[] dirs = { tel, field }; Doctor.WritableDirs = delegate { return dirs; };
             r = Doctor.CheckForTest("folders");

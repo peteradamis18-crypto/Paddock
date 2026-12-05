@@ -546,11 +546,12 @@ namespace IRDash
             {
                 double sec;
                 if (!double.TryParse(S(r, "hl.sec"), NumberStyles.Float, CultureInfo.InvariantCulture, out sec) || sec <= 0) return NoHighlights;
-                return StateWords(S(r, "hl.state.kind"));
+                return StateWords(S(r, "hl.state.kind"), S(r, "hl.shareWord"));
             }
-            return intent == "share" ? StateWords(S(r, "state.kind")) : "";
+            return intent == "share" ? StateWords(S(r, "state.kind"), S(r, "shareWord")) : "";
         }
-        static string StateWords(string kind) { return kind == "queued" || kind == "sharing" ? Waiting : kind == "shared" ? AlreadyOnYouTube : ""; }
+        // W32-B: a race on its way says the feed's own word (PREPARING, SHARING 42 %, WAITING · 9 AM) when it has one: the card and the voice never differ
+        static string StateWords(string kind, string word) { return kind == "queued" || kind == "sharing" ? (word.Trim().Length > 0 ? word.Trim() : Waiting) : kind == "shared" ? AlreadyOnYouTube : ""; }
         // the sim app as the Doctor's apps row shows it (Watch.SimState), or the SDK connected (RigState.SessionOn)
         public static bool SessionOn(string simState, bool sdkSession) { return sdkSession || simState == "live" || simState == "starting" || simState == "loading"; }
         // the model's text out of either provider's answer
