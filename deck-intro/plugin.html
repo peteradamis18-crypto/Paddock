@@ -567,7 +567,7 @@ const Talk = {
     if (this.st === 'key') return Object.assign(b, { label: ['KEY', 'NEEDED'], role: 'amber' });
     return b;
   },
-  async fetch() { this.askedAt = performance.now(); try { this.take(await (await fetchT(API + '/api/voice')).json()); } catch (e) { this.take(null); } },
+  async fetch() { this.askedAt = performance.now(); try { this.take(await (await fetchT(API + '/api/voice', 0, { 'X-Paddock': PADDOCK_SECRET })).json()); } catch (e) { this.take(null); } },
   // while busy: the seconds repaint 4 times a second (paint sends a picture only when it changed), the state is asked every 0.5 s
   async follow() {
     if (this.following) return;

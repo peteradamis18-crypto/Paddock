@@ -736,3 +736,33 @@ Done: rig, home, pages-lint, design-lint, names, bom-lint green.
 ### W15-F (Sonnet, S): log hygiene
 Files: dash/src/library.cs, dash/src/recorder.cs (log lines only), the library and recorder tests. Rules: "named from its telemetry file" once per session (remember the id); the pack thumbnail line reads "thumbnail made (the frame at 8.0 s)" when there is no result text. Tests: the library naming test asserts one line; a thumbnail line fixture.
 Done: library, recorder-owner, names, bom-lint, dead-code green; irdash compiles -NoDeploy.
+
+## 22. Wave 16 (2026-12-04 22:15, from findings-pass-14.md)
+
+Lead decisions:
+- Done at once by the lead: the TALK key's /api/voice poll carries X-Paddock (add-on 1.17.1, installed 22:12); the gate stays as it is (the heard words never leave without the secret).
+- The key shows CANCEL on amber during the 3 s window and TRY AGAIN after a failure; the plugin test's pretend irdash refuses the poll without the header as the real gate does; the gate test asserts /api/voice 403 without and 200 with the secret.
+- Gallery: the tick line counts per state (showing ticks, hidden ticks, starts and stops, looks); showing Interval 1200 with a look every tick; hidden Interval 2000 with a look every tick (ScreenSettle still decides within 4 s); a volatile windowsUp flag behind shown so the test's one-second wait goes; a test-mode "irdash cost" line a minute (TotalProcessorTime delta and Stopwatch buckets per timer and job) to find the 2.6 % baseline. The memory-map probe only if verified on the rig; not this wave.
+- commentary-test's two expectations follow D5 (grey, primary); player.js's three sentences become labels; doctor.cs:442 loses "just"; the performance hit is found by running the audit and fixed or the rule relaxed, whichever is right.
+- Voice: a refused share, highlights or watch press after the window ends in NOT SHARED / NOT PLAYED with a log line. Logs: "jobs after start: N ran in T s" once; "debrief: N clips cut" once per session.
+- HOME: the same spacing after iR for + and −; the builder reports where the library's ir comes from and why today's race has none (fix only if it is a read that should have happened).
+
+### W16-A (Sonnet, S): TALK key states and the gate test
+Files: deck-intro/plugin.html (Talk.spec: confirm -> CANCEL amber, failed -> TRY AGAIN), deck-intro/install.ps1 ($ver 1.17.2), the plugin test and its pretend irdash (the 403 without the header), the gate test (grep tests\ for ReadOnlyApi or X-Paddock). Test: the countdown reaches THINKING against the pretend gate; confirm and failed words. Picture deck-talk-cancel.png.
+Done: the plugin test, deck-layout, deck-render, names, bom-lint green; the lead installs 1.17.2.
+
+### W16-B (Opus, M): gallery cost ledger and cadence
+Files: dash/src/gallery.cs, dash/src/irdash.cs and dash/src/jobs.cs only for the Stopwatch buckets (a small static class in gallery.cs or a new tests-visible one inside an existing file; no new .cs), tests/gallery-test.ps1 (part 0 and static), tests/gallery-simwatch-main.cs. Rules above. Tests: counter seams for the cadences (showing a look every 1.2 s, hidden every 2.0 s), shown false only after the windows are disposed, the per-state log line's shape, the cost line's shape. The lead's guarded run proves the numbers.
+Done: gallery -SettleOnly and -StaticOnly, deckwatch, names, bom-lint, dead-code green; irdash compiles -NoDeploy.
+
+### W16-C (Sonnet, S): stale tests and three screens
+Files: tests/commentary-test.ps1 (lines 364, 373), dash/www/v2/player.js (132, 146, 147), dash/src/doctor.cs (442), tests/copy-audit-test.ps1 and whatever the performance hit points at. Run the copy audit (headless Chrome against file shells; if it needs the live irdash, use GETs only) and make it green.
+Done: commentary, copy-audit, names, bom-lint green; irdash compiles -NoDeploy.
+
+### W16-D (Sonnet, S): voice failure words and log summaries
+Files: dash/src/voice.cs (the press after the window: a refusal ends in NOT SHARED or NOT PLAYED with a log line), tests/voice-test.ps1 and voice-main.cs, dash/src/jobs.cs (one "jobs after start: N ran in T s" line), dash/src/debrief.cs (one "debrief: N clips cut" line per session), their tests.
+Done: voice, names, bom-lint, dead-code green; irdash compiles -NoDeploy.
+
+### W16-E (Sonnet, S): HOME iR spacing and where today's iR is
+Files: dash/www/app/pages/home.js, home.css if any, tests/home-test.ps1; read-only: dash/src/library.cs and review.cs (where ir comes from). Rule: the same gap after iR for a plus and a minus (test by x); the report says when a race's ir arrives and why today's P1 row has none; fix only a read that should have happened.
+Done: home, pages-lint, names, bom-lint green.
