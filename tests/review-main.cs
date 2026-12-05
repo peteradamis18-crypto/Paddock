@@ -202,6 +202,18 @@ namespace IRDash
                 // W27-A: pace.mine is the median of this race's counted laps (RACES' MEDIAN), not the field log's
                 double m13 = Analysis.PaceMine(LapStore.OfSession(fl, sn));
                 Ok("3. W27-A pace.mine = the median of the counted laps (" + m13.ToString("0.000", Inv) + ")", Math.Abs(D(G(G(race, "pace"), "mine")) - Math.Round(m13, 3)) < 0.0005, new JavaScriptSerializer().Serialize(G(race, "pace")));
+                // W27-A (the lead's ruling on item 6): each row also says how many of ALL his laps were clean at that corner
+                bool chOk = rcs.Length > 0; string chs = "";
+                foreach (object o in rcs)
+                {
+                    int ch = I(G(o, "cleanHere")), co = I(G(o, "cleanOf"));
+                    chs += (chs.Length > 0 ? "," : "") + S(G(o, "label")) + " " + ch + "/" + co + " (coach " + I(G(o, "hit")) + "/" + I(G(o, "of")) + ")";
+                    if (ch < 0 || co < 1 || ch > co || co < I(G(o, "of")) || co > maxLap) chOk = false;
+                }
+                Console.WriteLine("info 13nov clean here " + chs);
+                Ok("3. W27-A every TIME LOST row carries cleanHere OF cleanOf: all his laps measured there (at least the coach's sample, at most the race's laps)", chOk, chs);
+                // W27-A: the made-up field log never has him in P1: ledFrom null (the key always there)
+                Ok("3. W27-A ledFrom: null when he never crossed the line in P1 (Debrief.FirstLeadLap 0)", race.ContainsKey("ledFrom") && race["ledFrom"] == null, S(G(race, "ledFrom")));
                 // W27-A: the made-up field log has no corners, so the incidents are placed with the review's own (Road Atlanta's Lovely turns)
                 string icn = ""; foreach (object o in A(G(race, "incidents"))) icn += (icn.Length > 0 ? "," : "") + I(G(o, "lap")) + ":" + S(G(o, "corner"));
                 Console.WriteLine("info 13nov incident turns " + icn);
@@ -300,6 +312,7 @@ namespace IRDash
                 RfData rd = File.Exists(fra) ? RfData.FromJson(File.ReadAllText(fra)) : null;
                 Ok("3c. the Road America field log reads: 20 cars, his index 0, no corners", rd != null && rd.Cars.Count == 20 && rd.Me == 0 && rd.Corners.Count == 0, rd == null ? "no file" : rd.Cars.Count + " cars, " + rd.Corners.Count + " corners");
                 Ok("3c. its best-lap rank: 20 OF 20, the fastest 82.751 (his 84.499 minus it is the +1.748 on BEST)", Analysis.BestRank(rd) == "{\"rank\":20,\"of\":20,\"fastest\":82.751}", Analysis.BestRank(rd));
+                Ok("3c. W27-A LED FROM comes from the log: he first crossed the line in P1 at the end of lap 10 (RACES' LEAD · L10)", Debrief.FirstLeadLap(rd) == 10, Debrief.FirstLeadLap(rd).ToString(Inv));
                 CornerSet raCs = new CornerSet(); raCs.Source = "auto";
                 raCs.Turns.Add(new CornerTurn { N = 1, P0 = 0.1035, Pa = 0.1225, P1 = 0.1900, Source = "auto" });
                 raCs.Turns.Add(new CornerTurn { N = 3, P0 = 0.2375, Pa = 0.2485, P1 = 0.2750, Source = "auto" });

@@ -243,8 +243,8 @@ window.__run = async () => {
     const endOk = (near = true) => { const e = q('.ge'); if (!e) return false; const rg = document.createRange(); rg.selectNodeContents(e); const r = rg.getBoundingClientRect(), [lx, ly] = lastGap();
       return r.right <= lx - 6 && r.right >= lx - (near ? 48 : 150) && Math.abs((r.top + r.bottom) / 2 - ly) <= (near ? 48 : 96); };
     const n3 = qa('.cr .cr-n'), INK3 = getComputedStyle(q('.pos-x span')).color;
-    ok('2. W27-A TIME LOST rows say the race\'s clean laps of all its laps (RACES\' CLEAN 11/15): 11 OF 15 CLEAN on each row, 24 px --ink-3, between the name and the seconds',
-      n3.map(txt).join('|') === '11 OF 15 CLEAN|11 OF 15 CLEAN|11 OF 15 CLEAN' && n3.every(e => getComputedStyle(e).fontSize === '24px' && getComputedStyle(e).color === INK3 && e.classList.contains('c-sample')) &&
+    ok('2. W11-C TIME LOST rows of a v7 answer (no cleanHere) say the laps are clean: 12 OF 14 CLEAN | 9 OF 14 CLEAN | 6 OF 14 CLEAN, 24 px --ink-3, between the name and the seconds',
+      n3.map(txt).join('|') === '12 OF 14 CLEAN|9 OF 14 CLEAN|6 OF 14 CLEAN' && n3.every(e => getComputedStyle(e).fontSize === '24px' && getComputedStyle(e).color === INK3 && e.classList.contains('c-sample')) &&
       qa('.cr').every(c => box(c.querySelector('.c-name')).r <= box(c.querySelector('.cr-n')).l + 1 && box(c.querySelector('.cr-n')).r <= box(c.querySelector('.cr-lost')).l + 1), n3.map(txt).join('|'));
     ok('2. W10-C the end of the gap line: +8.400 (3 decimals; the axis ticks +4.2 S / +8.4 S), left of the last point', txt('.ge') === '+8.400' && endOk() && qa('.pos-wrap .gl').map(txt).join(' / ') === '+4.2 S / +8.4 S', txt('.ge'));
     ok('2. W10-C the end label touches no line, dot or label and is not clipped at the chart\'s right edge (the axis column)', clearOf('.ge') === '', clearOf('.ge'));
@@ -263,7 +263,7 @@ window.__run = async () => {
     checkLook('W10-C the live Lime Rock race', '.show');
     ok('2. W10-C live race: lap 1 labelled P20 › P12, right of the lap-1 dot, clear of both lines', txt('.g1') === 'P20 › P12' && clearOf('.g1') === '' && box('.g1').l >= box(qa('.pos .pt')[1]).r, txt('.g1') + ' ' + clearOf('.g1'));
     ok('2. W10-C live race: the end label +12.653 at the last point, clear, inside the chart', txt('.ge') === '+12.653' && endOk() && clearOf('.ge') === '' && qa('.pos-wrap .gl').map(txt).join(' / ') === '+6.3 S / +12.7 S', txt('.ge') + ' ' + clearOf('.ge') + ' ' + qa('.pos-wrap .gl').map(txt).join(' / '));
-    ok('2. W10-C live race: ESSES +0.011 (under 0.020 s) is dropped: two TIME LOST rows, each 11 OF 15 CLEAN (W27-A)', qa('.cr').length === 2 && qa('.cr .cr-n').map(txt).join('|') === '11 OF 15 CLEAN|11 OF 15 CLEAN' && !/ESSES|\+0\.011/.test(txt('.rv-right')), qa('.cr').map(txt).join(' | '));
+    ok('2. W10-C live race: ESSES +0.011 (under 0.020 s) is dropped: two TIME LOST rows, 10 OF 10 CLEAN and 9 OF 10 CLEAN', qa('.cr').length === 2 && qa('.cr .cr-n').map(txt).join('|') === '10 OF 10 CLEAN|9 OF 10 CLEAN' && !/ESSES|\+0\.011/.test(txt('.rv-right')), qa('.cr').map(txt).join(' | '));
     ok('2. W10-C ... and its map mark goes with it (marks 1 and 2 drawn, 3 not)', (window.__mapStub.mk || []).map(m => m.n).join() === '1,2', JSON.stringify(window.__mapStub.mk));
     ok('2. W10-C live race: the pace pair as labels and numbers, MEDIAN 59.420 · FIELD 59.394 and +0.026 in red', qa('.pace .sp').map(e => txt(e.querySelector('.k')) + ' ' + txt(e.querySelector('.v'))).join('|') === 'MEDIAN 59.420|FIELD 59.394' && txt('.pace .pd') === '+0.026' && q('.pace .pd').classList.contains('loss'), txt('.pace'));
     // the start 1 place off is not a story; 2 places is
@@ -277,8 +277,8 @@ window.__run = async () => {
     await use('card-race', {}, () => { const r = window.__fx['card-race'] = JSON.parse(RACE0); r.race.gaps = [3.1, 4.0, 4.6, 5.2, 5.9, 6.3, 7.9, 7.2, 6.8, 6.5, 6.9, 7.4, 7.8, 4.1, 0.6]; r.session.result.start = 15; });
     ok('2. W10-C a gap that falls to +0.600 at the end: the end label clear, the lap-1 label clear', txt('.ge') === '+0.600' && endOk(false) && clearOf('.ge') === '' && clearOf('.g1') === '', txt('.ge') + ' ' + JSON.stringify(box('.ge')) + ' last ' + lastGap().join() + ' ' + clearOf('.ge') + ' / ' + clearOf('.g1'));
     // an answer from before v4 (no hit / of): the rows as before, no empty space
-    await use('card-race', {}, () => { const r = window.__fx['card-race'] = JSON.parse(RACE0); r.race.corners.forEach(c => { delete c.hit; delete c.of; }); delete r.session.clean; });
-    ok('2. W10-C an older answer without hit / of (W27-A: and no clean count): no n OF m, the seconds still in one column', qa('.cr .cr-n').length === 0 && qa('.cr').length === 3 && new Set(qa('.cr-lost').map(e => Math.round(e.getBoundingClientRect().right))).size === 1);
+    await use('card-race', {}, () => { const r = window.__fx['card-race'] = JSON.parse(RACE0); r.race.corners.forEach(c => { delete c.hit; delete c.of; }); });
+    ok('2. W10-C an older answer without hit / of: no n OF m, the seconds still in one column', qa('.cr .cr-n').length === 0 && qa('.cr').length === 3 && new Set(qa('.cr-lost').map(e => Math.round(e.getBoundingClientRect().right))).size === 1);
     // under 3 laps: nothing new (no gap line, no labels), as before
     await use('card-race', {}, () => { const r = window.__fx['card-race'] = JSON.parse(RACE0); r.race.positions = [5, 4]; r.race.gaps = [1.2, 2.3]; r.session.result.start = 9; });
     ok('2. W10-C a 2-lap race: no lap-1 label, no end label, no gap line', !q('.gx') && !q('.pos .gp'), qa('.gx').map(txt).join('|'));
@@ -368,8 +368,8 @@ window.__run = async () => {
     // he led laps 9-12 and the last lap: the line breaks where no car was ahead, and the label says the last lap had none (AHEAD –)
     await use('card-race', {}, () => { const r = window.__fx['card-race'] = JSON.parse(RACE0); r.race.ahead = [1.2, 0.9, 1.6, 0.6, 1.1, 1.8, 2.4, 0.4, null, null, null, null, 0.3, 0.6, null]; });
     ok('2. W12-B laps led break the AHEAD line (two pieces) and a last lap led reads AHEAD – (the none dash)', qa('.ah-strip .ah').length === 2 && qa('.ah-strip .ah').map(e => e.getAttribute('points').trim().split(/\s+/).length).join() === '8,2' && txt('.ah-strip .ae') === 'AHEAD ' + F.none && !q('.pos .ah'), qa('.ah-strip .ah').map(e => e.getAttribute('points')).join(' | ') + ' ' + txt('.ah-strip .ae'));
-    // W14-C (findings-pass-12 finding 6): he finished P1. Led from lap 10 to the end: the strip reads LED FROM L10 and the gap chart's end label LEADER
-    await use('card-race', {}, () => { const r = window.__fx['card-race'] = JSON.parse(RACE0); r.race.positions = [7, 6, 5, 4, 3, 3, 2, 2, 2, 2, 1, 1, 1, 1, 1]; r.race.gaps = [3, 2.5, 2, 1.8, 1.5, 1.2, 0.9, 0.7, 0.5, 0.2, 0, 0, 0, 0, 0]; r.race.ahead = [1.2, 0.9, 1.6, 0.6, 1.1, 1.8, 2.4, 0.4, 0.5, 0.3, null, null, null, null, null]; });
+    // W14-C (findings-pass-12 finding 6): he finished P1. First in P1 at the end of lap 10 (W27-A: positions[9], no field log here): the strip reads LED FROM L10 and the gap chart's end label LEADER
+    await use('card-race', {}, () => { const r = window.__fx['card-race'] = JSON.parse(RACE0); r.race.positions = [7, 6, 5, 4, 3, 3, 2, 2, 2, 1, 1, 1, 1, 1, 1]; r.race.gaps = [3, 2.5, 2, 1.8, 1.5, 1.2, 0.9, 0.7, 0.5, 0, 0, 0, 0, 0, 0]; r.race.ahead = [1.2, 0.9, 1.6, 0.6, 1.1, 1.8, 2.4, 0.4, 0.5, null, null, null, null, null, null]; });
     ok('2. W14-C led from lap 10 to the end: strip LED FROM L10, gap end label LEADER, no +0.000 and no none dash', txt('.ah-strip .ae') === 'LED FROM L10' && txt('.ge') === 'LEADER' && !/\+0\.000/.test(txt('.story')) && !txt('.ah-strip .ae').includes(F.none), txt('.ah-strip .ae') + ' / ' + txt('.ge'));
     // he led every lap: LEADER on both, the strip kept for its label (no line: nobody was ahead)
     await use('card-race', {}, () => { const r = window.__fx['card-race'] = JSON.parse(RACE0); r.session.result.start = 1; r.session.result.finish = 1; r.race.positions = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]; r.race.gaps = r.race.positions.map(() => 0); r.race.ahead = r.race.positions.map(() => null); });
@@ -391,8 +391,8 @@ window.__run = async () => {
     // he never led at the end (the fixture as read): the words are today's
     await use('card-race', {}, () => { window.__fx['card-race'] = JSON.parse(RACE0); });
     ok('2. W14-C never P1 at the end: the strip keeps AHEAD +5.176 and the end label its number, no LEADER', /^AHEAD \+\d+\.\d{3}$/.test(txt('.ah-strip .ae')) && !/LEADER|LED FROM/.test(txt('.story')), txt('.ah-strip .ae') + ' / ' + txt('.ge'));
-    ok('2. W14-C ledFrom / ledLabel / aheadLabel: the first lap of the last leading run, grid slot skipped, null unless P1 at the end',
-      JSON.stringify(M.ledFrom([7, 6, 2, 1, 1, 1], 7)) === '{"from":3,"every":false}' && JSON.stringify(M.ledFrom([1, 1, 1, 1], 1)) === '{"from":1,"every":true}' && JSON.stringify(M.ledFrom([1, 1, 2, 1, 1], null)) === '{"from":4,"every":false}' &&
+    ok('2. W14-C ledFrom / ledLabel / aheadLabel: W27-A: the first lap he crossed in P1 (race.ledFrom when the field log gave it), grid slot skipped, null unless P1 at the end',
+      JSON.stringify(M.ledFrom([7, 6, 2, 1, 1, 1], 7)) === '{"from":3,"every":false}' && JSON.stringify(M.ledFrom([1, 1, 1, 1], 1)) === '{"from":1,"every":true}' && JSON.stringify(M.ledFrom([1, 1, 2, 1, 1], null)) === '{"from":1,"every":false}' && JSON.stringify(M.ledFrom([20, 16, 15, 12, 8, 8, 8, 9, 9, 3, 1, 1], 20)) === '{"from":10,"every":false}' && JSON.stringify(M.ledFrom([20, 16, 15, 12, 8, 8, 8, 9, 9, 3, 1, 1], 20, 10)) === '{"from":10,"every":false}' && JSON.stringify(M.ledFrom([3, 2, 1, 1], 3, 2)) === '{"from":2,"every":false}' && M.ledFrom([3, 2, 2], 3, 2) === null &&
       M.ledFrom([7, 6, 2], 7) === null && M.ledFrom([1], null) === null && M.ledFrom(null, null) === null && M.ledLabel({ from: 10, every: false }) === 'LED FROM L10' && M.ledLabel({ every: true }) === 'LEADER' && M.ledLabel(null) === '' &&
       M.aheadLabel([{ lap: 3, g: 0.5 }], 3, { from: 2, every: false }) === 'LED FROM L2' && M.aheadLabel([{ lap: 3, g: 0.5 }], 3) === 'AHEAD +0.500');
     // W14-C (finding 7): FASTEST carries his gap to it; nothing when he is the fastest; a hair under the half-millisecond is nothing too
@@ -437,21 +437,27 @@ window.__run = async () => {
     // ---------------- W27-A (findings-pass-23): tonight's Road America GR86 race, won from P20. card-race-ra is /api/review as the live
     // irdash sent it (v7), with what v8 changes: pace.mine the median of the counted laps (85.501, RACES' MEDIAN), laps 2, 3, 4 incident,
     // the incident turns (T1, T4, T3 are made up from the card's own turn list: the field log has none)
-    ok('4. W27-A helpers: rowSample takes the race\'s clean figure, incidentText names the turns of one lap, caps',
-      M.rowSample({ hit: 3, of: 4 }, { clean: 6, laps: 11 }) === '6 OF 11 CLEAN' && M.rowSample({ hit: 3, of: 4 }, {}) === '3 OF 4 CLEAN' && M.rowSample({ hit: 3, of: 4 }, { clean: 12, laps: 11 }) === '3 OF 4 CLEAN' &&
+    ok('4. W27-A helpers: rowSample says how many of all his laps were clean at the corner (cleanHere OF cleanOf), incidentText names the turns of one lap, caps',
+      M.rowSample({ hit: 3, of: 4, cleanHere: 9, cleanOf: 11 }) === '9 OF 11 CLEAN HERE' && M.rowSample({ hit: 3, of: 4 }) === '3 OF 4 CLEAN' && M.rowSample({ hit: 3, of: 4, cleanHere: 12, cleanOf: 11 }) === '3 OF 4 CLEAN' &&
+      M.rowSample({ cleanHere: 0, cleanOf: 11 }) === '0 OF 11 CLEAN HERE' &&
       M.incidentText({ incidents: [{ lap: 7, corner: 'T3' }, { lap: 7, corner: 'T3' }, { lap: 2, corner: '' }] }, 7) === 'INCIDENT · L7 · T3' && M.incidentText({ incidents: [{ lap: 7, corner: 't3' }, { lap: 7, corner: 'Left Hook' }] }, 7) === 'INCIDENT · L7 · T3 · LEFT HOOK' &&
       M.incidentText({ incidents: [{ lap: 2, corner: '' }] }, 2) === '' && M.incidentText({ incidents: null }, 2) === '' && M.incidentText(null, 2) === '',
-      [M.rowSample({ hit: 3, of: 4 }, { clean: 6, laps: 11 }), M.incidentText({ incidents: [{ lap: 7, corner: 'T3' }] }, 7)].join(' / '));
+      [M.rowSample({ hit: 3, of: 4, cleanHere: 9, cleanOf: 11 }), M.incidentText({ incidents: [{ lap: 7, corner: 'T3' }] }, 7)].join(' / '));
+    const RA0 = JSON.stringify(FX['card-race-ra']);
     await use('card-race-ra'); j = FX['card-race-ra'];
     checkLook('W27-A Road America', '.show');
     ok('2. W27-A Road America: BEST 1:24.499 · 20 OF 20 · +1.748 | OPTIMAL 1:23.653 · FASTEST 1:22.751 (the gap measured from BEST, on BEST; no P on a lap rank)',
       qa('.bests .sp').map(txt).join('|') === 'BEST 1:24.499 · 20 OF 20 · +1.748|OPTIMAL 1:23.653 · FASTEST 1:22.751', qa('.bests .sp').map(txt).join('|'));
     ok('2. W27-A Road America: MEDIAN 1:25.501 · FIELD 1:24.584 and +0.917 in red (his counted laps\' median, RACES\' figure)',
       qa('.pace .sp').map(e => txt(e.querySelector('.k')) + ' ' + txt(e.querySelector('.v'))).join('|') === 'MEDIAN 1:25.501|FIELD 1:24.584' && txt('.pace .pd') === '+0.917' && q('.pace .pd').classList.contains('loss'), txt('.pace'));
-    ok('2. W27-A Road America: each TIME LOST row says 6 OF 11 CLEAN (RACES\' CLEAN 6/11, not the compare set\'s 3 OF 4)',
-      qa('.cr .cr-n').map(txt).join('|') === '6 OF 11 CLEAN|6 OF 11 CLEAN|6 OF 11 CLEAN', qa('.cr .cr-n').map(txt).join('|'));
-    ok('2. W27-A Road America: the head keeps 8x · +0.8 S (IncidentCost unchanged tonight); ticks on laps 2, 3, 4, 7',
-      qa('.rv-top .res span').map(txt).some(t => t === '8x · +0.8 S') && qa('.pos line.inc').map(t => t.dataset.lap).join() === '2,3,4,7',
+    await use('card-race-ra', {}, () => { delete window.__fx['card-race-ra'].race.ledFrom; });
+    ok('2. W27-A no field log (no race.ledFrom): the positions say it, the first crossing in P1 (positions[9] = lap 10): LED FROM L10', txt('.ah-strip .ae') === 'LED FROM L10', txt('.ah-strip .ae'));
+    await use('card-race-ra', {}, () => { window.__fx['card-race-ra'] = JSON.parse(RA0); });
+    // the counts per corner (8, 7, 9 of 11) are made up: the real ones need the rig's corner data, which this test does not have
+    ok('2. W27-A Road America: each TIME LOST row says how many of his 11 laps were clean at that corner (8 | 7 | 9 OF 11 CLEAN HERE), not the coach\'s 3 OF 4',
+      qa('.cr .cr-n').map(txt).join('|') === '8 OF 11 CLEAN HERE|7 OF 11 CLEAN HERE|9 OF 11 CLEAN HERE', qa('.cr .cr-n').map(txt).join('|'));
+    ok('2. W27-A Road America: the head keeps 8x · +0.8 S (IncidentCost unchanged tonight); ticks on laps 2, 3, 4, 7; LED FROM L10 (race.ledFrom, RACES\' LEAD · L10)',
+      qa('.rv-top .res span').map(txt).some(t => t === '8x · +0.8 S') && qa('.pos line.inc').map(t => t.dataset.lap).join() === '2,3,4,7' && txt('.ah-strip .ae') === 'LED FROM L10',
       [qa('.rv-top .res span').map(txt).join(' '), qa('.pos line.inc').map(t => t.dataset.lap).join(), txt('.ah-strip .ae')].join(' / '));
     {
       const gi = qa('.pos-wrap .gi'), want = { 2: 'INCIDENT · L2 · T1', 4: 'INCIDENT · L4 · T4', 7: 'INCIDENT · L7 · T3' };

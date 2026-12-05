@@ -105,11 +105,11 @@ export function sampleShort(c) {
 }
 // W11-C (findings-pass-9 finding 3): a race's TIME LOST row counts clean laps, so it says so: "10 OF 10 CLEAN" (LAPS alone read
 // as a contradiction under a LAP 16 axis)
-// W27-A (findings-pass-23 item 6): the clean figure is the race's, his counted laps of all laps (6 OF 11 CLEAN, RACES' CLEAN 6/11),
-// not the coach's compare set (the laps within 2 % of the best: 3 OF 4); s = the answer's session {clean, laps}; without it, hit OF of
-export function rowSample(c, s) {
+// W27-A (findings-pass-23 item 6, the lead's ruling): per corner, how many of ALL his laps were clean there (review.cs v8 cleanHere OF
+// cleanOf, the 11 laps RACES counts): 9 OF 11 CLEAN HERE; not the coach's within-2 % sample (3 OF 4). An older answer: hit OF of
+export function rowSample(c) {
   if (!c) return '';
-  if (s && num(s.clean) && num(s.laps) && s.laps > 0 && s.clean <= s.laps) return s.clean + ' OF ' + s.laps + ' CLEAN';
+  if (num(c.cleanHere) && c.cleanOf > 0 && c.cleanHere <= c.cleanOf) return c.cleanHere + ' OF ' + c.cleanOf + ' CLEAN HERE';
   if (c.hit > 0 && c.of > 0) return c.hit + ' OF ' + c.of + ' CLEAN';
   return c.onLap > 0 ? 'LAP ' + c.onLap : '';
 }
@@ -153,13 +153,17 @@ export function aheadSeries(r) {
 // W12-B (findings-pass-10 finding 2): the strip's label names it at its end: AHEAD and the last lap's gap; a last lap he led has no
 // car ahead, so the none dash (AHEAD –); no series, no label
 // W14-C (findings-pass-12 finding 6): when he is P1 at the end the words are LEADER (never +0.000, never the none dash); the strip reads
-// LED FROM L10 (the first lap of his final leading run) or LEADER when he led every lap; the gap chart's end label reads LEADER.
-// pos = the place by lap (the grid slot first when grid is set): { from, every } or null when he did not finish P1
-export function ledFrom(pos, grid) {
+// LED FROM L10 or LEADER when he led every lap; the gap chart's end label reads LEADER.
+// W27-A (the lead's ruling): the lap is the one he FIRST crossed the line in P1, as RACES' LEAD · L10: review.cs v8 sends it from the
+// field log (race.ledFrom = Debrief.FirstLeadLap); only without it (no field log) the positions say it: the first crossing in P1.
+// (W14-C took the first lap of his final leading run, and posChart handed it the laps without the grid slot it skips, so tonight's
+// Road America read L9: positions[i] is his place at the end of lap i + 1, P1 first at index 9 = lap 10.)
+// pos = the place by lap (the grid slot first when grid is set); at = race.ledFrom: { from, every } or null when he did not finish P1
+export function ledFrom(pos, grid, at) {
   const p = (pos || []).slice(grid ? 1 : 0);
   if (p.length < 2 || p[p.length - 1] !== 1) return null;
-  let i = p.length - 1; while (i > 0 && p[i - 1] === 1) i--;
-  return { from: i + 1, every: i === 0 };
+  const first = p.indexOf(1), every = p.every(x => x === 1);
+  return { from: num(at) && at > 0 ? at : first + 1, every: every && !(num(at) && at > 1) };
 }
 export const ledLabel = led => !led ? '' : led.every ? 'LEADER' : 'LED FROM L' + led.from;
 export const aheadLabel = (s, laps, led) => { if (led) return ledLabel(led); if (!s || !s.length) return ''; const e = laps == null || s[s.length - 1].lap === laps ? endLabel(s) : ''; return 'AHEAD ' + (e || window.Fmt.none); };
@@ -400,7 +404,7 @@ const R = {
       '<span class="sub">' + esc([s.car, F.sessionName(s.type), when].filter(Boolean).join(DOT).toUpperCase()) + '</span></div>' +
       (res.length ? '<div class="res">' + res.map(x => '<span class="r-' + esc(x.k) + (x.cls ? ' ' + esc(x.cls) : '') + '">' + esc(x.k === 'inc' && incCost ? x.t + DOT + incCost : x.t) + '</span>').join('') + '</div>' : '') + '</header>' +
       '<div class="rv-main"><section class="rv-map" aria-label="Track map"><div class="map-host"></div>' + R.mapKey(j, noLap) + '</section>' +
-      '<section class="rv-right">' + (noLap ? R.noLap() : race ? R.story(race, s.result, subjN, bestPairs(s.best, j.optimal, s.date, F, race.bestRank), s) : R.cardsHtml(cards, j, subjN)) + '</section></div>' +
+      '<section class="rv-right">' + (noLap ? R.noLap() : race ? R.story(race, s.result, subjN, bestPairs(s.best, j.optimal, s.date, F, race.bestRank)) : R.cardsHtml(cards, j, subjN)) + '</section></div>' +
       (noLap ? '' :
         '<footer class="rv-bottom"><div class="plan-box">' + (plan.length ? '<p class="plan">' + plan.map((t, i) => '<span class="' + (i === 0 ? 'pl-k' : i === plan.length - 1 && /^\+?\d/.test(t) ? 'pl-v' : 'pl-t') + '">' + esc(t) + '</span>').join(' ') + '</p>' : '') +
         '<p class="ref">' + esc(refLine(s.ref, F)) + '</p></div><div class="acts">' +
@@ -475,7 +479,7 @@ const R = {
     return '<div class="nolap"><p class="big">NO FULL LAP</p><p class="say">CORNERS AFTER 1 LAP</p></div>';
   },
   // the race story (PLAN 4.4): position by lap from the grid, pace against the field, the three costliest corners with their clips, one clean-air card
-  story(r, result, subjN, bests, ses) {
+  story(r, result, subjN, bests) {
     const pos = (r.positions || []).filter(p => p > 0), F = R.ctx.Fmt;
     const grid = result && result.start > 0 ? result.start : null;
     const corners = raceTop(r), pace = pacePairs(r.pace, F);
@@ -490,18 +494,18 @@ const R = {
     const ah = pos.length >= 3 ? aheadSeries(r).filter(v => v.lap <= pos.length) : [];
     const head = '<div class="st-head" style="width:' + (872 - AXIS_W) + 'px"><span class="lbl">POSITION' + (gap ? DOT + 'GAP TO P1' : '') + '</span></div>';
     return '<div class="story">' +
-      (pos.length ? '<div class="st-pos">' + head + R.posChart(pos, grid, gap, ah, incidentLaps(r), corners.length >= 3 && cleanAirShown(r), n => incidentText(r, n)) + '</div>' : '') +
+      (pos.length ? '<div class="st-pos">' + head + R.posChart(pos, grid, gap, ah, incidentLaps(r), corners.length >= 3 && cleanAirShown(r), n => incidentText(r, n), r.ledFrom) + '</div>' : '') +
       paces +
       (corners.length ? '<div class="costly"><span class="lbl">TIME LOST</span>' + corners.map((c, i) =>
         '<div class="cr' + (subjN != null && String(c.n) === String(subjN) ? ' sel' : '') + '" data-n="' + esc(c.n) + '"><span class="mk">' + (i + 1) + '</span><span class="c-name">' + esc(cornerName(c)) + '</span>' +
-        (rowSample(c, ses) ? '<span class="c-sample cr-n">' + esc(rowSample(c, ses)) + '</span>' : '') +      // W11-C: 10 OF 10 CLEAN (W10-C: n OF m)
+        (rowSample(c) ? '<span class="c-sample cr-n">' + esc(rowSample(c)) +'</span>' : '') +      // W11-C: 10 OF 10 CLEAN (W10-C: n OF m)
         '<span class="cr-lost">' + esc(secs(c.lost)) + '</span><span class="cr-slot">' + R.watchBtn('cr-watch', c.clip, cornerName(c) + DOT + secs(c.lost)) + '</span></div>').join('') + '</div>' : '') +
       (cleanAirShown(r) ? '<div class="cards">' + R.card(Object.assign({}, r.cleanAir, { rank: '' }), 'CLEAN AIR') + '</div>' : '') +
       '</div>';
   },
   // plain SVG, no library: P1 at the top; point 0 is the grid slot (START), then one point per lap; a label at every distinct place
   // full: the race card also holds three TIME LOST rows and a clean-air card (the one case with no height to spare)
-  posChart(laps, grid, gap, ahead, incs, full, incText) {
+  posChart(laps, grid, gap, ahead, incs, full, incText, ledAt) {
     const pos = grid ? [grid].concat(laps) : laps.slice();
     // W11-C: the right-hand axis column is wider when it carries seconds with their unit (+12.7 S)
     // and the top is lower when an incident tick may stand above a place at the top (the tick stays inside the chart)
@@ -509,7 +513,7 @@ const R = {
     // W12-B: with the AHEAD strip under the lap labels a full card's chart gives up the strip's height (the card must still fit, the
     // map never shrinks; with room to spare the chart keeps it), and the right column widens to hold the strip's label (AHEAD +5.176)
     // so the strip keeps the chart's laps
-    const led = laps.length >= 3 ? ledFrom(laps, grid) : null, ah = (ahead || []).filter(v => v.lap <= laps.length), al = led ? ledLabel(led) : ah.length ? aheadLabel(ah, laps.length) : '';
+    const led = laps.length >= 3 ? ledFrom(pos, grid, ledAt) : null, ah = (ahead || []).filter(v => v.lap <= laps.length), al = led ? ledLabel(led) : ah.length ? aheadLabel(ah, laps.length) : '';
     // W15-D (finding 11a): the gap chart's end label already says LEADER, so the strip does not say it again (LED FROM L10 stays)
     const alShow = gap && led && led.every ? '' : al;
     const W = 872, H = al && full ? 124 - STRIP_H : 124, padL = 72, padR = Math.max(gap ? AXIS_W : 72, alShow ? stripLabelW(alShow) + 8 : 0), padT = tl.length ? 24 : 16, padB = 16;

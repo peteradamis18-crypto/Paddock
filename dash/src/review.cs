@@ -839,7 +839,7 @@ namespace IRDash
                 // nothing to compare: the facts there are, and the race story when there is one
                 sb.Append(",\"ref\":null,\"result\":"); AppendResult(sb, story);
                 sb.Append(",\"conditions\":\"\"}");
-                sb.Append(",\"cards\":[],\"plan\":\"\",\"race\":"); AppendRace(sb, story, null, null, file, null);
+                sb.Append(",\"cards\":[],\"plan\":\"\",\"race\":"); AppendRace(sb, story, null, null, file, null, null);
                 sb.Append(",\"map\":{\"key\":\"\",\"id\":").Append(TrackIdNum(fl.TrackId)).Append(",\"lap\":null,\"gain\":[],\"marks\":[]}");
                 sb.Append(",\"laps\":[],\"optimal\":null,\"note\":").Append(Json_.S("No full lap yet")).Append(",\"noteCode\":\"no-lap\"}");
                 return sb.ToString();
@@ -968,7 +968,7 @@ namespace IRDash
                     }
                 }
             }
-            sb.Append(",\"race\":"); AppendRace(sb, story, rows, air, file, cs);
+            sb.Append(",\"race\":"); AppendRace(sb, story, rows, air, file, cs, story != null && rf != null ? CleanHere(rf, traces) : null);
 
             // the map: where the typical lap lost (-) or gained (+) time against the reference, per 1 % of the lap
             LapTrace mapLap = null;
@@ -1081,6 +1081,10 @@ namespace IRDash
                 story["aheadByLap"] = ahead;
                 string br = BestRank(d);
                 if (br != null) story["bestRank"] = br;
+                // W27-A: LED FROM is the lap he first crossed the line in P1, from the field log (Debrief.FirstLeadLap, the lap RACES'
+                // LEAD · L10 shows); the page falls back to its positions only when there is no field log
+                int lead = Debrief.FirstLeadLap(d);
+                if (lead > 0) story["ledFrom"] = lead;
             }
             List<Dictionary<string, object>> corners = IncidentCorners(d, cs);
             List<KeyValuePair<int, string>> inc = Debrief.RaceIncidents(file, bestLap, track, corners);
@@ -1192,10 +1196,36 @@ namespace IRDash
         //   bestRank {rank, of, fastest} | null   W12-B: his best lap's place in his class (BEST 58.571 · 10 OF 20 · +0.486) and the
         //                        class's quickest best lap (OPTIMAL ... · FASTEST 58.085); null when no field log or no best lap of his
         //   pace {mine, field, cars}           W27-A: mine = the median of his counted laps (RACES' MEDIAN), field = the class median, the class size
-        //   corners [{n, label, name, lost, hit, of, clip}]   TIME LOST, at most 3, none under RaceRowMin; hit OF of clean laps
+        //   ledFrom lap | null   W27-A: the lap he first crossed the line in P1 (Debrief.FirstLeadLap on the field log, RACES' LEAD · L10);
+        //                        null without a field log or a lap in P1 (the page then reads its positions)
+        //   corners [{n, label, name, lost, hit, of, cleanHere, cleanOf, clip}]   TIME LOST, at most 3, none under RaceRowMin; hit OF of
+        //                        the coach's laps lost there (the cards' figure); W27-A cleanHere OF cleanOf: all his laps clean there (CleanHere)
         //   cleanAir  a card or null
         // The best and optimal laps it is read with are j.session.best and j.optimal (not part of race).
-        static void AppendRace(StringBuilder sb, Dictionary<string, object> story, List<CoachRow> rows, RvCard air, string file, CornerSet cs)
+        // W27-A (the lead's ruling on findings-pass-23 item 6): per corner, how many of ALL his laps of the race with a trace were clean
+        // there: n = the laps that lost under CoachMinLoss at that corner against the reference (the reference itself is clean), of = the
+        // laps measured there (tonight 11, the laps RACES counts in CLEAN 6/11). Not the coach's within-2 % compare set (3 OF 4).
+        // corner n -> {clean, of}
+        static Dictionary<int, int[]> CleanHere(LapTrace rf, List<LapTrace> laps)
+        {
+            Dictionary<int, int[]> r = new Dictionary<int, int[]>();
+            if (rf == null || rf.Corners == null || laps == null) return r;
+            foreach (Met bm in rf.Corners)
+            {
+                int clean = 0, of = 0;
+                foreach (LapTrace l in laps)
+                {
+                    if (l.Corners == null) continue;
+                    Met a = ByN(l.Corners, bm.N); if (a == null) continue;
+                    of++;
+                    if (SameLap(l, rf) || CompareMet(a, bm, rf.LengthM).DTime < CoachMinLoss) clean++;
+                }
+                if (of > 0) r[bm.N] = new int[] { clean, of };
+            }
+            return r;
+        }
+
+        static void AppendRace(StringBuilder sb, Dictionary<string, object> story, List<CoachRow> rows, RvCard air, string file, CornerSet cs, Dictionary<int, int[]> here)
         {
             if (story == null) { sb.Append("null"); return; }
             sb.Append("{\"positions\":[");
@@ -1239,6 +1269,7 @@ namespace IRDash
             }
             sb.Append(",\"incidentCost\":").Append(story.ContainsKey("incidentCost") ? F((double)story["incidentCost"], "0.000") : "null");
             sb.Append(",\"bestRank\":").Append(story.ContainsKey("bestRank") ? (string)story["bestRank"] : "null");
+            sb.Append(",\"ledFrom\":").Append(story.ContainsKey("ledFrom") ? Convert.ToString(story["ledFrom"], Inv) : "null");
             Dictionary<string, object> pace = story.ContainsKey("pace") ? story["pace"] as Dictionary<string, object> : null;
             Func<string, string> pv = delegate (string k) { object o; return pace != null && pace.TryGetValue(k, out o) && o != null ? Convert.ToString(o, Inv) : "null"; };
             sb.Append(",\"pace\":{\"mine\":").Append(story.ContainsKey("paceMine") ? F((double)story["paceMine"], "0.000") : "null").Append(",\"field\":").Append(pv("classMedian")).Append(",\"cars\":").Append(pv("n")).Append('}');
@@ -1252,7 +1283,9 @@ namespace IRDash
                     double med = Median(r.Loss); if (shown >= 3 || double.IsNaN(med) || med < RaceRowMin) break;
                     if (shown > 0) sb.Append(',');
                     sb.Append("{\"n\":").Append(r.M.N).Append(",\"label\":").Append(Json_.S(r.M.Label)).Append(",\"name\":").Append(Json_.S(r.M.Name)).Append(",\"lost\":").Append(F(med, "0.000"))
-                      .Append(",\"hit\":").Append(r.Lost).Append(",\"of\":").Append(r.Laps).Append(",\"clip\":").Append(ClipJson(file, r.Example, r.M.P0)).Append('}');
+                      .Append(",\"hit\":").Append(r.Lost).Append(",\"of\":").Append(r.Laps);
+                    int[] h; if (here != null && here.TryGetValue(r.M.N, out h)) sb.Append(",\"cleanHere\":").Append(h[0]).Append(",\"cleanOf\":").Append(h[1]);
+                    sb.Append(",\"clip\":").Append(ClipJson(file, r.Example, r.M.P0)).Append('}');
                     shown++;
                 }
             sb.Append("],\"cleanAir\":");
