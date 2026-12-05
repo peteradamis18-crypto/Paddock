@@ -226,7 +226,7 @@ try {
   await T.wait(300);
   const w = document.querySelector('#m .map-word');
   T.ok('6. then the label NO MAP', TrackMap.status === 'missing' && w && !w.hidden && w.textContent === 'NO MAP');
-  T.ok('6. the words are a small 20 px corner label (W28-B)', parseFloat(getComputedStyle(w).fontSize) === 20);
+  T.ok('6. the words are a small 24 px corner label (W28-B)', parseFloat(getComputedStyle(w).fontSize) === 24);
   T.ok('6. no invented track is drawn (only the lap bar: a straight line, nothing off it)', !!TrackMap.bar && T.around([350, 120], 100, p => p[0] > 30) === 0);
   await T.wait(6000);
   T.ok('6. nothing more is asked after that (12 s, two requests)', __req.length === 2, __req.length);
@@ -591,7 +591,7 @@ T.sectors = [0, 0.1679, 0.4423, 0.7871];
   const f = T.field(); TrackMap.cars(f); await T.frame(); await T.frame();
   const tag = '13b. ', b = TrackMap.bar, w = document.querySelector('#r .map-word'), gold = T.tok('gold'), me = f.find(c => c.me);
   T.ok(tag + 'status missing and a bar is drawn across the zone', TrackMap.status === 'missing' && !!b && b.x0 < 80 && b.x1 > 832 && b.y > 100 && b.y < 240, JSON.stringify(b && [b.x0, b.x1, b.y]));
-  T.ok(tag + 'NO MAP stays as a small 20 px label in the corner', !!w && !w.hidden && w.textContent === 'NO MAP' && parseFloat(getComputedStyle(w).fontSize) === 20 && w.getBoundingClientRect().width < 150);
+  T.ok(tag + 'NO MAP stays as a small 24 px label in the corner', !!w && !w.hidden && w.textContent === 'NO MAP' && parseFloat(getComputedStyle(w).fontSize) === 24 && w.getBoundingClientRect().width < 150);
   T.ok(tag + 'the start line is the left end, the sector ticks at their fractions', b.ticks.some(t => t.p === 0 && Math.abs(t.x - b.x0) < 1) && T.sectors.slice(1).every(s => b.ticks.some(t => Math.abs(t.p - s) < 1e-9 && Math.abs(t.x - (b.x0 + s * (b.x1 - b.x0))) < 1)));
   T.ok(tag + 'S1 S2 S3 S4 under the ticks, 20 px', b.sectors.length === 4 && b.sectors.every((s, i) => s.text === 'S' + (i + 1) && s.size === 20));
   T.ok(tag + 'the start-line arrow, 24 px, --ink-3, pointing right', b.arrow.size === 24 && b.arrow.ang === 0 && T.near(T.rgbOf(b.arrow.color), T.tok('ink-3'), 2) && T.near(T.px([b.arrow.x + 6, b.arrow.y]), T.tok('ink-3'), 6));
