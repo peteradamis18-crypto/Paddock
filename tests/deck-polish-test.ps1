@@ -221,7 +221,15 @@ try {
   Check "ready: TALK with the mic, the dark key of layout.json ($($tw.ready.w), $($tw.ready.role), $($tw.ready.glyph))" ($tw.ready.w -eq 'TALK' -and $tw.ready.role -eq 'white' -and $tw.ready.glyph -eq 'mic')
   Check "listening: LISTENING 10 in red words ($($tw.listening.w), $($tw.listening.role))" ($tw.listening.w -eq 'LISTENING 10' -and $tw.listening.role -eq 'listen')
   Check "thinking: THINKING ($($tw.thinking.w)); key: KEY NEEDED on amber ($($tw.key.w), $($tw.key.role))" ($tw.thinking.w -eq 'THINKING' -and $tw.key.w -eq 'KEY NEEDED' -and $tw.key.role -eq 'amber')
-  Check "back to TALK otherwise (confirm $($tw.confirm.w), done $($tw.done.w), failed $($tw.failed.w), off $($tw.off.w))" (@('confirm', 'done', 'failed', 'off' | Where-Object { $tw.$_.w -ne 'TALK' -or $tw.$_.role -ne 'white' }).Count -eq 0)
+  Check "back to TALK otherwise (done $($tw.done.w), off $($tw.off.w))" (@('done', 'off' | Where-Object { $tw.$_.w -ne 'TALK' -or $tw.$_.role -ne 'white' }).Count -eq 0)
+  # W16-A: confirm shows CANCEL on the amber role (a press cancels the waiting plan), failed shows TRY AGAIN on the dark key
+  Check "confirm: CANCEL on amber ($($tw.confirm.w), $($tw.confirm.role)); failed: TRY AGAIN ($($tw.failed.w), $($tw.failed.role))" ($tw.confirm.w -eq 'CANCEL' -and $tw.confirm.role -eq 'amber' -and $tw.failed.w -eq 'TRY AGAIN' -and $tw.failed.role -eq 'white')
+  $cp = Invoke-DeckJs $page "(async () => { __sd.fx['/api/voice'] = { state: 'confirm', heard: '', plan: '', say: '', provider: 'openai' }; Talk.st = ''; await Talk.fetch(); Live.shown = {}; Live.paint(true); const url = __sd.images['k-talk']; __sd.fx['/api/voice'] = { state: 'ready', heard: '', plan: '', say: '', provider: 'openai' }; await Talk.fetch(); return { url, same: url === KEYART.keyPng(Object.assign(Live.spec('talk'), { label: ['CANCEL'], role: 'amber' })) }; })()"
+  Save-DataUrlPng $cp.url (Join-Path $shots 'deck-talk-cancel.png')
+  Check 'picture deck-talk-cancel.png saved (the key reading CANCEL)' ($cp.url -and (Test-Path (Join-Path $shots 'deck-talk-cancel.png')))
+  # W16-A: the pretend irdash answers like the real gate: GET /api/voice is 403 without X-Paddock, 200 with it
+  $gt = Invoke-DeckJs $page "(async () => { const a = await fetch('http://localhost:8199/api/voice'); const b = await fetch('http://localhost:8199/api/voice', { headers: { 'X-Paddock': PADDOCK_SECRET } }); return { a: a.status, b: b.status }; })()"
+  Check "pretend gate: GET /api/voice without the header $($gt.a), with it $($gt.b)" ($gt.a -eq 403 -and $gt.b -eq 200)
   Check 'the red is the add-on''s listen role: red words on the dark key, not a red fill (red fills are for keys that end something)' ((Invoke-DeckJs $page "KEYART.ROLE.listen.join(',')") -eq "$((Invoke-DeckJs $page 'KEYART.C.key')),$((Invoke-DeckJs $page 'KEYART.C.redSoft'))")
   # the seconds: counted on the key from the moment listening started, 10 s cap (voice.cs stops there)
   $cd = Invoke-DeckJs $page "(async () => { __sd.fx['/api/voice'] = { state: 'listening', heard: '', plan: '', say: '', provider: 'openai' }; Talk.st = ''; await Talk.fetch(); const at = ms => { Talk.since = performance.now() - ms; return Live.spec('talk').count.main; }; return { s0: at(0), s1: at(1100), s3: at(3200), s9: at(9500), s30: at(30000) }; })()"
