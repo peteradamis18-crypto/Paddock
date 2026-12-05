@@ -252,6 +252,32 @@ try {
   Check "idle for 6 s (a summary pass in it): /api/voice asked $ib times (once a minute at most)" ($ib -eq 0)
   $pl2 = [IO.File]::ReadAllText((Join-Path $root 'deck-intro\plugin.html'))
   Check 'the RACES words are labels: TALK / SHARED, SHARE / TALK, MIC MUTED, FILMED (no COMMENT., SHARE COMMENTARY, MUTED?, EVERY DRIVE IS FILMED)' ($pl2 -match "'TALK', 'SHARED'" -and $pl2 -match "'SHARE', 'TALK', 'sharetalk'" -and $pl2 -match "'MIC MUTED'" -and $pl2 -match "'FILMED'" -and $pl2 -notmatch "'COMMENT\.'|'COMMENTARY'|MUTED\?|EVERY DRIVE IS FILMED")
+
+  # W17-A (findings-pass-15 section 1): the deck's other screens speak one vocabulary
+  Assert-RigFree -Where '10. W17-A words'
+  ''; '10. W17-A: no question mark or arrow on a key, SOUND offline = offWords(), AC ON is a toggle, the select keys'
+  $pl10 = [IO.File]::ReadAllText((Join-Path $root 'deck-intro\plugin.html'))
+  $dotc = [string][char]0xB7
+  # every add(c, r, w, h, 'WORD', 'SUB', ...) call with literal words: the word and the sub
+  $lits = @([regex]::Matches($pl10, "\badd\(\s*[^,()]+,\s*[^,()]+,\s*[^,()]+,\s*[^,()]+,\s*'([^'\r\n]*)'(?:\s*,\s*'([^'\r\n]*)')?") | ForEach-Object { $_.Groups[1].Value; $_.Groups[2].Value } | Where-Object { $_ })
+  # the REPLAY step glyphs (triangles, a bar and a triangle) are the only arrows a key may hold; an arrow (U+2190-2193) never
+  $tri = '[' + [char]0x25C0 + [char]0x25B6 + ']'
+  $arr = '[' + [char]0x2190 + '-' + [char]0x2193 + ']'
+  $bad = @($lits | Where-Object { $_ -match '\?' -or $_ -match $arr -or ($_ -match $tri -and $_ -notmatch ('^(' + $tri + '+ ?)?(LAP|FRAME|[0-9A-Z ]*)?( ?' + $tri + '+)?$')) })
+  Check "no key word or sub holds a question mark or an arrow ($(@($lits).Count) literal words read)" (@($lits).Count -gt 150 -and $bad.Count -eq 0) ($bad -join ' | ')
+  $subs = @("KIDS $dotc THEN HOME", 'START TO CAR', 'LAST INCIDENT', "WATCH $dotc IRACING", 'AC OFFLINE', 'AC READING', 'PAIR AC', "PAUSED $dotc 1 H", 'ENDS TALK', "LINK $dotc PAGE", 'MIDDLE SCREEN', "NONE $dotc ALL", "PRACTICE $dotc QUALI")
+  $miss = @($subs | Where-Object { -not $pl10.Contains("'" + $_) })
+  Check 'the words of the table are in plugin.html' ($miss.Count -eq 0) ($miss -join ' | ')
+  $oldw = @('UNLOCK: KIDS THEN HOME', 'AC NOT CONNECTED', 'READING THE AC', 'CONNECT AC ONCE', 'PAUSED 1 HOUR', 'ENDS AND MIXES', 'LINK ON THE PAGE', 'ON MIDDLE SCREEN', 'TRY ALL SESSIONS', 'PRACTICE, QUALI', 'OFF IN IRACING', 'REPLAY TAB', "'MY LAST INCIDENT'", 'Fix: not while driving', "'Spotter on'", "'Spotter off'", 'TICKED', 'SHARE SELECTED', 'DELETE SELECTED', "'SELECT ALL'") | Where-Object { $pl10.Contains($_) }
+  Check 'the old words are gone' (@($oldw).Count -eq 0) (@($oldw) -join ' | ')
+  Check 'the toasts are labels: NOT WHILE DRIVING, SPOTTER OFF, SPOTTER ON' ($pl10.Contains("'NOT WHILE DRIVING'") -and $pl10.Contains("'SPOTTER OFF' : 'SPOTTER ON'"))
+  Check 'DAMAGE says OFF / ON, then NOT SET when the state was not set' ($pl10.Contains("' $dotc NOT SET'"))
+  $dw = Invoke-DeckJs $page "(() => { Sound.s = { ready: false, off: true }; const R = __draw(Sound); const o = offWords(); return { t: R[0].text, s: R[0].sub, wt: o.text, ws: o.sub }; })()"
+  Check "SOUND under a dead irdash says what RACES and AC say: offWords() ($($dw.t) / $($dw.s))" ($dw.t -eq $dw.wt -and $dw.s -eq $dw.ws -and $dw.t -match '^PADDOCK (RESTARTING|OFFLINE)$')
+  $acon = Invoke-DeckJs $page "(() => { const f = Object.assign({}, __fx.ac, { connected: true, read: true, on: true }); Ac.s = f; const R = __draw(Ac); const r = R.find(x => x.c === 0 && x.r === 0); return { t: r.text, st: r.style }; })()"
+  Check "AC ON takes the toggle look (on), never green ($($acon.t) $($acon.st))" ($acon.t -eq 'AC ON' -and $acon.st -eq 'on')
+  $sel = Invoke-DeckJs $page "(() => { Races.s = __fx.races; Races.sel = null; Races.msg = null; Races.selecting = true; const out = {}; for (const n of [0, 2]) { Races.ticks.clear(); for (let i = 0; i < n; i++) Races.ticks.add('t' + i); const R = __draw(Races); out['n' + n] = R.filter(x => x.r === 2 || x.r === 3).map(x => x.text).join('|'); } Races.selecting = false; Races.ticks.clear(); return out; })()"
+  Check "the select keys say what the page says: n PICKED, SHARE n, DELETE n, ALL SHARED ($($sel.n2))" ($sel.n2 -match '2 PICKED' -and $sel.n2 -match 'SHARE 2' -and $sel.n2 -match 'DELETE 2' -and $sel.n2 -match 'ALL SHARED' -and $sel.n0 -match '0 PICKED' -and $sel.n0 -match '(^|\|)SHARE(\||$)')
 }
 finally { Stop-DeckBrowser $b }
 "$pass passed, $fail failed"
