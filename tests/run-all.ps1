@@ -5,11 +5,16 @@
 # or deploy holds dash\deploy.lock. Tests that need Peter away (gallery live part) run only when he has had no input
 # for 10 minutes. friends-live's real Test Drive is in that script and only runs when he is away.
 #   powershell -ExecutionPolicy Bypass -File tests\run-all.ps1 -List     (prints the plan and the live list, runs nothing)
+#   powershell -ExecutionPolicy Bypass -File tests\run-all.ps1 -Changed  (a card's run, W17-D: the fast lints plus every suite whose
+#        $touches match a file changed since origin/main or changed in the working tree; prints which suites and why. -Changed -List: plan only)
+#   powershell -ExecutionPolicy Bypass -File tests\run-all.ps1 -Nightly  (the away slot: the long suites first, then the full set)
+# The default run (no switch) is the full registered set: the lead runs it once before a deploy.
 # Left out on purpose (the $live table below, each with its reason): tests that start the real sim, click the iRacing app,
 # run the key exes or irdeck-cli, or hold the test hook; run those by hand with Peter away. The self-test checks that
 # every tests\*-test.ps1 is registered or in $live.
 # Output of each test: tests\last\<name>.txt. Summary: tests\run-all.last.txt (one line per test, FAIL lines listed).
-param([string[]]$Only, [int]$WaitMinutes = 90, [switch]$SelfTest, [switch]$List)
+param([string[]]$Only, [int]$WaitMinutes = 90, [switch]$SelfTest, [switch]$List, [switch]$Changed, [switch]$Nightly, [string]$Base = 'origin/main')
+$env:PADDOCK_TEST = '1'; $env:PADDOCK_KEYMSG_OFF = '1'   # every suite it starts inherits these: no key message reaches the top screen
 $ErrorActionPreference = 'Continue'
 $root = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'guard.ps1')
@@ -182,6 +187,160 @@ $all = @(
   @{ n = 'gallery';   f = 'gallery-test.ps1';   a = @('-PeterIsAway');    away = $true }
 )
 
+# what each suite covers (W17-D): path globs from the repo root, forward slashes, matched with -like against the files changed since
+# origin/main. Read from each test's own paths, its helpers and fixtures; generous on purpose (a miss is worse than an extra run).
+# A new suite needs a line here (the self-test checks). tests/fixtures/* and tests/tools/* are shared, so a change there picks many.
+$touches = [ordered]@{
+  'bom-lint' = 'tests/bom-lint-test.ps1 tests/tools/* tests/guard.ps1 tests/*.ps1 tools/*.ps1 *.ps1'
+  'names' = 'tests/names-test.ps1 deck/layout.json src/keymsg.cs docs/GLOSSARY.md dash/src/keymsg.cs deck-intro/plugin.html dash/www/v2/perf.html dash/www/app/* docs/USER-GUIDE.md tests/guard.ps1'
+  'design-lint' = 'tests/design-lint-test.ps1 dash/www/app/* dash/www/v2/*'
+  'dead-code' = 'tests/dead-code-test.ps1 dash/www/app/* dash/src/irdash.cs dash/build.ps1 docs/ARCHITECTURE.md docs/OPERATIONS.md docs/USER-GUIDE.md docs/rework/evidence/15-wave4-facts.md deck-intro/plugin.html build-deck.ps1 dash/src/statebuilder.cs dash/www/v2/* src/s* tests/run-all.ps1 tests/fixtures/*'
+  'guide-lint' = 'tests/guide-lint-test.ps1 deck/layout.json deck-intro/plugin.html docs/USER-GUIDE.md src/keymsg.cs dash/www/app/pages/race.js dash/www/app/pages/home.js dash/www/app/lib/* dash/www/app/shell.* dash/www/app/design.css dash/www/app/index.html'
+  'ignore' = 'tests/ignore-test.ps1 .gitignore'
+  'voice' = 'tests/voice-test.ps1 dash/src/voice.cs dash/build.ps1 dash/src/irdash.cs dash/src/rigpage.cs dash/www/app/pages/rig.js dash/www/app/pages/rig.css docs/USER-GUIDE.md tests/voice-main.cs tests/fixtures/* tests/tools/* dash/www/app/lib/* dash/www/app/shell.* dash/www/app/design.css dash/www/app/index.html'
+  'voicekey' = 'tests/voicekey-test.ps1 dash/src/voicekey.cs dash/build.ps1 dash/src/irdash.cs dash/src/rigpage.cs dash/src/voice.cs dash/www/app/pages/rig.js dash/www/app/pages/rig.css docs/USER-GUIDE.md tests/voicekey-main.cs dash/www/app/lib/* dash/www/app/shell.* dash/www/app/design.css dash/www/app/index.html'
+  'bugsweep-static' = 'tests/bugsweep-static-test.ps1 dash/www/phone/app.js dash/src/phone.cs dash/src/vault.cs dash/src/irdash.cs dash/www/v2/*'
+  'log-bugs' = 'tests/log-bugs-test.ps1 dash/src/irdash.cs dash/src/phone.cs'
+  'log-quiet' = 'tests/log-quiet-test.ps1 dash/src/logquiet.cs dash/src/gallery.cs dash/src/ac.cs dash/src/doctor.cs dash/src/irdash.cs dash/build.ps1 tests/log-quiet-dump.cs'
+  'log-roll' = 'tests/log-roll-test.ps1 dash/src/log.cs dash/src/irdash.cs tests/log-roll-harness.cs'
+  'crash-handler' = 'tests/crash-handler-test.ps1 dash/src/log.cs dash/src/irdash.cs dash/src/ac.cs dash/src/recaudio.cs tests/crash-harness.cs'
+  'units-source' = 'tests/units-source-test.ps1 dash/src/statebuilder.cs dash/src/irdash.cs dash/src/review.cs dash/src/coach.cs dash/src/phone.cs dash/www/v2/core.js dash/www/app/lib/data.js dash/www/v2/workbench.js dash/www/app/pages/race.js tests/fixtures/* dash/www/app/lib/* dash/www/app/shell.* dash/www/app/design.css dash/www/app/index.html'
+  'timefmt' = 'tests/timefmt-test.ps1 dash/src/timefmt.cs dash/www/app/* dash/www/v2/* dash/build.ps1 tests/timefmt-main.cs'
+  'fuel' = 'tests/fuel-test.ps1 dash/src/fuel.cs dash/src/lapstore.cs dash/src/ibtfile.cs dash/build.ps1 tests/fuel-main.cs'
+  'pitloss' = 'tests/pitloss-test.ps1 dash/src/pitloss.cs dash/src/log.cs dash/src/ibtfile.cs dash/build.ps1 tests/pitloss-ibt.cs tests/pitloss-main.cs'
+  'laprules' = 'tests/laprules-test.ps1 dash/src/lapstore.cs dash/www/v2/* dash/build.ps1 dash/www/app/pages/* tests/lapstore-unit.cs dash/www/app/lib/* dash/www/app/shell.* dash/www/app/design.css dash/www/app/index.html'
+  'placerule' = 'tests/placerule-test.ps1 dash/src/placerule.cs dash/build.ps1 dash/src/review.cs dash/src/highlights.cs tests/placerule-main.cs tests/fixtures/*'
+  'identity' = 'tests/identity-test.ps1 dash/src/sessmatch.cs'
+  'mydrive-again' = 'tests/mydrive-again-test.ps1 dash/src/aiagain.cs dash/src/officialcore.cs dash/src/mydrive.cs dash/www/app/pages/home.js tests/mydrive-again-dump.cs dash/www/app/lib/* dash/www/app/shell.* dash/www/app/design.css dash/www/app/index.html'
+  'drivepick' = 'tests/drivepick-test.ps1 dash/src/drivepick.cs dash/src/officialcore.cs dash/src/mydrive.cs dash/src/irdash.cs src/irdeck.cs dash/www/app/pages/home.js dash/build.ps1 src/mydrive.cs tests/drivepick-unit.cs dash/www/app/lib/* dash/www/app/shell.* dash/www/app/design.css dash/www/app/index.html'
+  'photo-order' = 'tests/photo-order-test.ps1 dash/src/galorder.cs dash/src/gallery.cs tests/photo-order-dump.cs'
+  'pickname' = 'tests/pickname-test.ps1 src/testdrive.cs dash/src/officialcore.cs dash/www/app/pages/home.js src/mydrive.cs dash/src/mydrive.cs dash/www/app/lib/* dash/www/app/shell.* dash/www/app/design.css dash/www/app/index.html'
+  'jobs' = 'tests/jobs-test.ps1 dash/src/jobs.cs dash/src/proc.cs dash/src/pending.cs dash/src/zorder.cs dash/src/log.cs dash/build.ps1 dash/src/recaudio.cs dash/src/deltabar.cs dash/src/spotterguard.cs tests/jobs-unit.cs'
+  'rigstate' = 'tests/rigstate-test.ps1 dash/src/rigstate.cs dash/src/sdkreader.cs dash/build.ps1 dash/src/doctor.cs dash/src/data.cs tests/rigstate-unit.cs'
+  'sdkreader' = 'tests/sdkreader-test.ps1 dash/src/sdkreader.cs dash/build.ps1 dash/src/irdash.cs tests/sdkreader-main.cs tests/fixtures/* tests/tools/*'
+  'state-push' = 'tests/state-push-test.ps1 dash/build.ps1 dash/src/irdash.cs dash/www/v2/core.js tests/state-push-main.cs tests/fixtures/* tests/tools/*'
+  'rigpage' = 'tests/rigpage-test.ps1 dash/src/rigpage.cs dash/build.ps1 dash/www/app/pages/startup.js dash/www/v2/player.js dash/src/doctor.cs tests/rigpage-main.cs dash/www/app/lib/* dash/www/app/shell.* dash/www/app/design.css dash/www/app/index.html'
+  'spot' = 'tests/spot-test.ps1 dash/src/spotcore.cs dash/src/timefmt.cs dash/src/irdash.cs dash/src/spot.cs dash/build.ps1 build-irdeck.ps1 src/irdeck.cs src/spot.cs src/keymsg.cs tests/spot-unit.cs'
+  'spotter-guard' = 'tests/spotter-guard-test.ps1 dash/src/spotterguard.cs src/irdeck.cs dash/src/irdash.cs dash/build.ps1 build-deck.ps1 deck/layout.json deck-intro/plugin.html src/deckrules.cs dash/www/app/* dash/www/v2/race.html dash/www/v2/core.js overlays/presets/* src/overlays.cs'
+  'session-guards' = 'tests/session-guards-test.ps1 dash/src/rigstate.cs dash/src/irdash.cs dash/src/phone.cs dash/src/vault.cs dash/src/recorder.cs dash/src/doctor.cs deck-intro/plugin.html src/irdeck.cs src/spot.cs src/keymsg.cs src/overlays.cs src/official.cs deck-intro/install.ps1 dash/src/debrief.cs dash/www/app/pages/races.js dash/www/phone/app.js tests/session-guards-unit.cs dash/www/app/lib/* dash/www/app/shell.* dash/www/app/design.css dash/www/app/index.html'
+  'uiwait' = 'tests/uiwait-test.ps1 src/uiwait.cs src/testdrive.cs build-irdeck.ps1'
+  'deckwatch' = 'tests/deckwatch-test.ps1 dash/src/deckwatch.cs dash/src/irdash.cs dash/build.ps1'
+  'deckprofile' = 'tests/deckprofile-test.ps1 src/deckprofile.cs dash/src/irdash.cs src/irdeck.cs build-deck.ps1 build-irdeck.ps1 dash/build.ps1'
+  'deck-refresh' = 'tests/deck-refresh-test.ps1 tools/deck-refresh.ps1 build-deck.ps1 tools/deck-render.ps1'
+  'build-irdeck' = 'tests/build-irdeck-test.ps1 build-irdeck.ps1 build-deck.ps1 deck/layout.json'
+  'addon-install' = 'tests/addon-install-test.ps1 dash/src/addon.cs tools/addon-update.ps1 deck-intro/install.ps1 dash/build.ps1 dash/src/rigstate.cs dash/src/irdash.cs tests/addon-install-main.cs'
+  'hud-flag' = 'tests/hud-flag-test.ps1 tools/hud-flag.ps1 tools/digital-flag-back-on.cmd'
+  'df8-flags' = 'tests/df8-flags-test.ps1 tools/df8-flags.js dash/www/app/lib/flags.js dash/www/app/shell.js dash/www/app/lib/* dash/www/app/shell.* dash/www/app/design.css dash/www/app/index.html'
+  'df8-simhub-engine' = 'tests/df8-simhub-engine-test.ps1 tools/df8-flags.js'
+  'quietpc' = 'tests/quietpc-test.ps1 tools/quiet-pc.ps1 tools/quiet-pc-setup.cmd tools/quiet-pc-setup-UNDO.cmd tools/quiet-pc-hidden.vbs dash/src/irdash.cs dash/src/statebuilder.cs dash/build.ps1 tests/quietpc-main.cs'
+  'nvml' = 'tests/nvml-test.ps1 dash/src/nvml.cs tests/tools/*'
+  'ops-o1' = 'tests/ops-o1-test.ps1 dash/build.ps1 dash/src/recorder.cs dash/src/vault.cs dash/src/recaudio.cs dash/src/irdash.cs dash/src/acrules.cs dash/src/gpsmap.cs tests/ops-o1-main.cs'
+  'youtube-guide' = 'tests/youtube-guide-test.ps1 docs/YOUTUBE-SETUP.md .gitignore'
+  'cuts' = 'tests/cuts-test.ps1 dash/src/cuts.cs dash/src/proc.cs dash/src/timefmt.cs dash/build.ps1 tests/cuts-main.cs tests/fixtures/*'
+  'restart-spotter' = 'tests/restart-spotter-test.ps1 src/irdeck.cs'
+  'keymsg' = 'tests/keymsg-test.ps1 dash/src/keymsg.cs dash/www/app/shell.js dash/www/v2/* dash/src/irdash.cs dash/build.ps1 src/keymsg.cs src/irdeck.cs src/foreground.cs tests/keymsg-unit.cs dash/www/app/lib/* dash/www/app/shell.* dash/www/app/design.css dash/www/app/index.html'
+  'rig-apps' = 'tests/rig-apps-test.ps1 dash/src/rigapps.cs dash/build.ps1 dash/src/doctor.cs dash/src/irdash.cs src/irdeck.cs tests/rigapps-main.cs'
+  'doctor-deck' = 'tests/doctor-deck-test.ps1 dash/src/deckwatch.cs dash/src/doctor.cs dash/src/irdash.cs tests/doctor-deck-main.cs'
+  'perf-verdict' = 'tests/perf-verdict-test.ps1 dash/build.ps1 src/deckstate.cs dash/www/v2/* dash/src/perf.cs tests/tools/*'
+  'ailevel' = 'tests/ailevel-test.ps1 dash/src/ailevel.cs dash/src/irdash.cs dash/build.ps1 deck-intro/plugin.html deck-intro/install.ps1 build-deck.ps1 deck/layout.json src/testdrive.cs tests/ailevel-unit.cs'
+  'corners' = 'tests/corners-test.ps1 dash/src/corners.cs dash/www/v2/corners.js dash/www/v2/map.js dash/www/app/lib/map.js dash/www/app/lib/* dash/www/app/shell.* dash/www/app/design.css dash/www/app/index.html'
+  'gpsmap' = 'tests/gpsmap-test.ps1 dash/src/gpsmap.cs dash/build.ps1 dash/www/v2/map.js tests/fixtures/*'
+  'perf' = 'tests/perf-test.ps1 dash/src/perf.cs tools/perf-tools.ps1 dash/www/v2/perf.* dash/src/perfdelta.cs dash/src/bench.cs'
+  'pbdelta' = 'tests/pbdelta-test.ps1 dash/build.ps1 dash/src/deltabar.cs dash/src/refs.cs'
+  'data' = 'tests/data-test.ps1 dash/src/irdash.cs tools/keep-iracing-local.cmd tools/keep-iracing-local-UNDO.cmd dash/src/data.cs'
+  'overlays' = 'tests/overlays-test.ps1 deck-intro/plugin.html overlays/presets/quali.json overlays/presets/friends.json overlays/presets/* tests/deck-harness.ps1'
+  'dialog' = 'tests/dialog-links-test.ps1 src/testdrive.cs src/irdeck.cs src/actions.cs'
+  'friends' = 'tests/friends-test.ps1 dash/src/irdash.cs src/guest.cs dash/www/v2/guest.* deck-intro/plugin.html'
+  'tow-wait' = 'tests/tow-wait-test.ps1 src/irdeck.cs src/guest.cs dash/www/app/shell.js dash/www/app/shell.css dash/www/v2/guest.css dash/src/deltabar.cs deck-intro/plugin.html dash/src/irdash.cs dash/www/app/lib/* dash/www/app/shell.* dash/www/app/design.css dash/www/app/index.html'
+  'harness' = 'tests/harness-check-test.ps1 tests/run-all.ps1 tests/guard.ps1'
+  'guard-lock' = 'tests/guard-lock-test.ps1 tests/guard.ps1'
+  'replay' = 'tests/replay-test.ps1 dash/build.ps1 deck-intro/plugin.html docs/replay.md tests/deck-fixtures.ps1 tests/deck-harness.ps1 tests/deck-mock.js tests/fixtures/*'
+  'mydrive' = 'tests/mydrive-test.ps1 tests/deck-fixtures.ps1 tests/deck-harness.ps1 tests/fixtures/* deck-intro/plugin.html dash/src/mydrive.cs src/mydrive.cs'
+  'deckspeed' = 'tests/deck-speed-test.ps1 deck-intro/plugin.html tests/deck-fixtures.ps1 tests/deck-harness.ps1 tests/deck-mock.js tests/fixtures/*'
+  'doctor' = 'tests/doctor-test.ps1 dash/src/doctor.cs'
+  'official' = 'tests/official-test.ps1 dash/src/officialcore.cs dash/src/official.cs build-irdeck.ps1 src/s* src/official.cs dash/build.ps1 docs/official.md tests/official-unit.cs tests/fixtures/*'
+  'vault' = 'tests/vault-test.ps1 dash/build.ps1 dash/src/vault.cs dash/src/recorder.cs dash/www/v2/*'
+  'recorder' = 'tests/recorder-test.ps1 dash/src/recorder.cs tests/fixtures/*'
+  'review' = 'tests/review-test.ps1 dash/src/review.cs dash/build.ps1 dash/src/irdash.cs dash/src/statebuilder.cs dash/src/analysis.cs docs/design/drive-v1/data/corners-127.json tests/review-main.cs tests/fixtures/* tests/tools/*'
+  'quickwins' = 'tests/quickwins-test.ps1 dash/www/v2/* dash/src/debrief.cs dash/src/vault.cs'
+  'analysis' = 'tests/analysis-test.ps1 dash/src/deepdive.cs dash/build.ps1 dash/src/analysis.cs dash/src/protools.cs'
+  'workbench' = 'tests/workbench-test.ps1 dash/src/workbench.cs dash/build.ps1 dash/www/v2/workbench.js dash/www/app/pages/review-more.js tests/fixtures/* dash/www/app/lib/* dash/www/app/shell.* dash/www/app/design.css dash/www/app/index.html'
+  'review-more' = 'tests/review-more-test.ps1 dash/www/app/pages/review-more.js dash/www/v2/* dash/src/vault.cs tests/run-all.ps1 tests/fixtures/* tests/tools/* dash/www/app/lib/* dash/www/app/shell.* dash/www/app/design.css dash/www/app/index.html'
+  'race-field' = 'tests/race-field-test.ps1 dash/src/field.cs dash/www/v2/workbench-race.js dash/build.ps1 tests/race-field-gen.cs'
+  'career' = 'tests/career-test.ps1 dash/src/career.cs dash/build.ps1 dash/www/v2/workbench*'
+  'keys' = 'tests/keys-test.ps1 build-deck.ps1 deck-intro/plugin.html src/irdeck.cs dash/src/*.cs deck-intro/install.ps1 deck/layout.json tools/deck-refresh.ps1 src/official.cs docs/COPY-RULES.md src/sound.cs build-irdeck.ps1 docs/USER-GUIDE.md'
+  'session-review' = 'tests/session-review-test.ps1 dash/src/sessionreview.cs dash/www/v2/* dash/build.ps1 dash/src/irdash.cs src/deckguard.cs tests/sr-main.cs'
+  'deckscreens' = 'tests/deck-screens-test.ps1 dash/src/sound.cs deck-intro/plugin.html build-irdeck.ps1 deck-intro/install.ps1 tests/deck-fixtures.ps1 tests/deck-harness.ps1 tests/fixtures/*'
+  'home' = 'tests/home-test.ps1 dash/www/app/* dash/src/officialcore.cs dash/src/official.cs dash/src/irdash.cs dash/src/overlays.cs tests/official-unit.cs tests/fixtures/*'
+  'copy-lint-offtrack' = 'tests/copy-lint-offtrack-test.ps1 dash/www/app/* dash/maps/t127-roadatlanta-full.json dash/src/review.cs dash/src/officialcore.cs dash/src/official.cs dash/www/phone/* dash/www/phone/index.html dash/www/v2/* tests/official-unit.cs tests/phone-layout.js tests/fixtures/* tests/tools/*'
+  'phone' = 'tests/phone-test.ps1 dash/src/phone.cs dash/www/phone/* build-deck.ps1 deck/layout.json deck-intro/plugin.html tools/phone-allow.cmd docs/COPY-RULES.md dash/www/phone/app.css docs/GLOSSARY.md dash/src/rigstate.cs dash/www/phone/app.js tests/phone-layout.js tests/fixtures/* tests/tools/*'
+  'share' = 'tests/share-test.ps1 dash/src/share.cs dash/build.ps1 dash/www/v2/workbench-share.js'
+  'copy-audit' = 'tests/copy-audit-test.ps1 dash/www/v2/* dash/www/phone/* deck-intro/plugin.html'
+  'copy-lint' = 'tests/copy-lint-test.ps1 dash/www/v2/race.html dash/maps/t127-roadatlanta-full.json dash/src/fuel.cs dash/src/lapstore.cs dash/src/ibtfile.cs dash/www/app/pages/rig.js dash/www/app/pages/rig.css tests/fixtures/* tests/tools/* dash/www/app/lib/* dash/www/app/shell.* dash/www/app/design.css dash/www/app/index.html'
+  'pages-lint' = 'tests/pages-lint-test.ps1 dash/www/app/* dash/src/officialcore.cs dash/src/official.cs tests/official-unit.cs tests/fixtures/* tests/tools/*'
+  'race-real' = 'tests/race-real-test.ps1 dash/www/v2/race.html dash/src/fuel.cs dash/maps/t127-roadatlanta-full.json dash/src/lapstore.cs dash/src/ibtfile.cs tests/tools/*'
+  'replay-jump' = 'tests/replay-jump-test.ps1 dash/src/replayjump.cs dash/build.ps1 dash/www/v2/workbench-race.js'
+  'nightly' = 'tests/nightly-test.ps1 dash/src/nightlyrules.cs dash/src/irdash.cs dash/src/nightly.cs dash/build.ps1 src/deckprofile.cs dash/src/recorder.cs tests/nightly.ps1'
+  'rig-leftovers' = 'tests/rig-leftovers-test.ps1 dash/build.ps1 build-irdeck.ps1 src/irdeck.cs dash/src/*.cs'
+  'cars' = 'tests/cars-test.ps1 dash/src/cars.cs dash/www/v2/carpics.js tools/cars-build.ps1 dash/build.ps1'
+  'ac-screen' = 'tests/ac-screen-test.ps1 deck-intro/plugin.html tests/deck-harness.ps1'
+  'chart' = 'tests/chart-test.ps1 dash/src/workbench.cs dash/www/app/* tests/fixtures/*'
+  'clock' = 'tests/clock-test.ps1 dash/www/app/* tests/tools/*'
+  'deck-airace' = 'tests/deck-airace-test.ps1 deck-intro/plugin.html deck/keyart.js deck/layout.json src/deckguard.cs dash/src/irdash.cs tests/deck-fixtures.ps1 tests/deck-harness.ps1 tests/deck-mock.js tests/fixtures/*'
+  'deck-confirm' = 'tests/deck-confirm-test.ps1 deck-intro/plugin.html tests/deck-harness.ps1 tests/deck-mock.js'
+  'deck-hung' = 'tests/deck-hung-test.ps1 deck-intro/plugin.html deck/layout.json tests/deck-harness.ps1 tests/deck-mock.js'
+  'deck-layout' = 'tests/deck-layout-test.ps1 deck/layout.json build-deck.ps1 deck/preview-*.png deck-intro/plugin.html deck-intro/install.ps1 deck/keyart.js src/irdeck.cs dash/www/phone/app.js src/deckguard.cs dash/src/irdash.cs src/keymsg.cs'
+  'deck-polish' = 'tests/deck-polish-test.ps1 deck-intro/plugin.html dash/www/app/lib/format.js deck/layout.json tests/deck-fixtures.ps1 tests/deck-harness.ps1 tests/deck-mock.js tests/fixtures/* dash/www/app/lib/* dash/www/app/shell.* dash/www/app/design.css dash/www/app/index.html'
+  'deck-races' = 'tests/deck-races-test.ps1 deck-intro/plugin.html tests/deck-harness.ps1 tests/deck-mock.js tests/deck-races-nocross.js'
+  'deck-reconnect' = 'tests/deck-reconnect-test.ps1 deck-intro/plugin.html dash/src/irdash.cs dash/src/doctor.cs tests/deck-harness.ps1 tests/deck-mock.js'
+  'deck-render' = 'tests/deck-render-test.ps1 deck/preview-*.png tools/deck-render.ps1 deck/layout.json build-deck.ps1 deck-intro/plugin.html tests/deck-d4-lib.ps1 tests/deck-fixtures.ps1 tests/deck-harness.ps1 tests/fixtures/*'
+  'deck-review' = 'tests/deck-review-test.ps1 deck-intro/plugin.html deck/keyart.js deck/layout.json dash/src/workbench.cs dash/src/official.cs dash/www/app/pages/review.js tests/deck-d4-lib.ps1 tests/deck-harness.ps1 tests/deck-mock.js tests/fixtures/* dash/www/app/lib/* dash/www/app/shell.* dash/www/app/design.css dash/www/app/index.html'
+  'friends-page' = 'tests/friends-page-test.ps1 dash/www/v2/guest.* dash/www/v2/guest.js tests/tools/* dash/src/irdash.cs'
+  'format' = 'tests/format-test.ps1 dash/www/app/lib/format.js dash/www/app/lib/* dash/www/app/shell.* dash/www/app/design.css dash/www/app/index.html'
+  'map' = 'tests/map-test.ps1 dash/maps/t127-roadatlanta-full.json dash/www/app/* dash/maps/t166-okayama-full.json dash/maps/t298-snetterton-200.json tests/fixtures/*'
+  'races-page' = 'tests/races-page-test.ps1 dash/www/app/* docs/USER-GUIDE.md tests/tools/*'
+  'races-screen' = 'tests/races-screen-test.ps1 deck-intro/plugin.html dash/src/recorder.cs tests/deck-harness.ps1'
+  'races-hl' = 'tests/races-hl-test.ps1 dash/www/app/*'
+  'review-card' = 'tests/review-card-test.ps1 dash/www/app/* dash/maps/t127-roadatlanta-full.json dash/src/review.cs dash/src/debrief.cs tests/fixtures/* tests/tools/*'
+  'review-laps' = 'tests/review-laps-test.ps1 dash/src/workbench.cs dash/maps/t127-roadatlanta-full.json dash/www/app/* tests/fixtures/*'
+  'review-last' = 'tests/review-last-test.ps1 dash/build.ps1 dash/src/review.cs dash/src/perf.cs dash/src/data.cs dash/src/sessionreview.cs dash/www/phone/app.js tests/review-last-main.cs tests/fixtures/* dash/www/app/pages/review.js dash/www/app/lib/* dash/www/app/shell.* dash/www/app/design.css dash/www/app/index.html'
+  'review-progress' = 'tests/review-progress-test.ps1 dash/www/app/* tests/fixtures/*'
+  'rig' = 'tests/rig-test.ps1 dash/www/app/* dash/www/v2/* tests/fixtures/*'
+  'race-page' = 'tests/race-page-test.ps1 dash/www/v2/race.html dash/www/app/pages/race.js dash/www/app/lib/format.js dash/www/app/shell.js dash/maps/t127-roadatlanta-full.json dash/www/app/pages/home.js tests/fixtures/* tests/tools/* dash/www/app/lib/* dash/www/app/shell.* dash/www/app/design.css dash/www/app/index.html'
+  'racelive' = 'tests/racelive-test.ps1 dash/src/racelive.cs dash/src/field.cs dash/build.ps1 dash/src/statebuilder.cs dash/src/sdkreader.cs tests/racelive-main.cs tests/fixtures/*'
+  'shell' = 'tests/shell-test.ps1 tests/fixtures/* tests/tools/* dash/www/app/*'
+  'startup' = 'tests/startup-test.ps1 dash/www/app/* tests/tools/*'
+  'page-audit' = 'tests/page-audit-test.ps1 dash/www/* dash/src/irdash.cs'
+  'reload' = 'tests/reload-test.ps1 dash/www/v2/core.js dash/src/irdash.cs'
+  'request-rate' = 'tests/request-rate-test.ps1 dash/build.ps1 dash/www/v2/workbench.js deck-intro/plugin.html tests/deck-harness.ps1 tests/fixtures/* tests/tools/*'
+  'contract-old-irdash' = 'tests/contract-old-irdash-test.ps1 tests/fixtures/* tests/tools/* dash/www/app/*'
+  'coach' = 'tests/coach-test.ps1 dash/src/coach.cs dash/build.ps1'
+  'debrief' = 'tests/debrief-test.ps1 dash/src/debrief.cs dash/build.ps1 dash/www/v2/* tests/fixtures/*'
+  'commentary' = 'tests/commentary-test.ps1 dash/src/commentary.cs dash/www/v2/player.* deck-intro/plugin.html dash/build.ps1 dash/src/irdash.cs dash/www/v2/player.js dash/www/v2/player.css dash/www/app/* tests/commentary-main.cs tests/deck-harness.ps1 tests/deck-races-nocross.js'
+  'brakepoint' = 'tests/brakepoint-test.ps1 dash/src/coach.cs dash/src/deepdive.cs dash/src/analysis.cs'
+  'lockup' = 'tests/lockup-test.ps1 dash/src/deepdive.cs dash/src/analysis.cs'
+  'data-truth' = 'tests/data-truth-test.ps1 tests/fixtures/* dash/src/sessionreview.cs dash/src/coach.cs dash/src/deepdive.cs dash/src/analysis.cs dash/src/review.cs'
+  'race-truth' = 'tests/race-truth-test.ps1 tests/fixtures/* dash/src/vault.cs dash/src/debrief.cs dash/src/recorder.cs'
+  'lap-truth' = 'tests/lap-truth-test.ps1 dash/build.ps1 dash/src/ibtfile.cs dash/src/lapstore.cs tests/lap-truth-main.cs tests/live-judge-harness.cs tests/fixtures/* tests/tools/*'
+  'raw-data' = 'tests/raw-data-test.ps1 dash/build.ps1 tests/shot.ps1 tests/fixtures/* dash/src/rawdata.cs dash/www/v2/rawdata.*'
+  'realworld' = 'tests/realworld-test.ps1 dash/src/realworld.cs tests/fixtures/*'
+  'library' = 'tests/library-test.ps1 dash/src/library.cs dash/build.ps1 dash/src/irdash.cs dash/src/rigstate.cs dash/src/vault.cs dash/src/recorder.cs tests/library-main.cs'
+  'blackbox' = 'tests/blackbox-test.ps1 dash/src/blackbox.cs dash/src/irdash.cs dash/src/bench.cs dash/src/perf.cs dash/src/nvml.cs dash/src/perfdelta.cs tests/fixtures/* tests/tools/*'
+  'cpu-growth' = 'tests/cpu-growth-test.ps1 tests/fixtures/* tests/tools/* dash/www/app/*'
+  'tools' = 'tests/tools-test.ps1 dash/src/irdash.cs dash/build.ps1 tests/fixtures/* tests/tools/*'
+  'trackmap' = 'tests/trackmap-test.ps1 dash/build.ps1 dash/www/v2/map.js dash/src/gpsmap.cs dash/src/irdash.cs'
+  'recorder-owner' = 'tests/recorder-owner-test.ps1 dash/build.ps1 dash/src/recorder.cs tests/recorder-owner-main.cs'
+  'recorder-safety' = 'tests/recorder-safety-test.ps1 dash/src/recorder.cs dash/src/vault.cs dash/www/app/pages/races.js dash/www/app/lib/* dash/www/app/shell.* dash/www/app/design.css dash/www/app/index.html'
+  'youtube' = 'tests/youtube-test.ps1 dash/src/youtube.cs dash/build.ps1 dash/src/irdash.cs .gitignore tests/youtube-google.cs tests/youtube-main.cs'
+  'youtube-pack' = 'tests/youtube-pack-test.ps1 dash/src/cuts.cs dash/build.ps1 docs/youtube-words.md dash/src/words.cs .gitignore dash/src/youtube.cs dash/src/library.cs dash/www/app/pages/races.js docs/USER-GUIDE.md tests/youtube-pack-main.cs dash/www/app/lib/* dash/www/app/shell.* dash/www/app/design.css dash/www/app/index.html'
+  'pi-check' = 'tests/pi-check-test.ps1 dash/build.ps1 docs/rework/evidence/16-pi-check.md tests/fixtures/*'
+  'iracing-maps' = 'tests/iracing-maps-test.ps1 tools/extract-iracing-maps.ps1 .gitignore dash/src/irdash.cs dash/www/app/lib/map.js dash/www/app/pages/race.js dash/www/app/lib/* dash/www/app/shell.* dash/www/app/design.css dash/www/app/index.html'
+  'units' = 'tests/units-test.ps1 dash/www/v2/workbench* dash/src/workbench.cs'
+  'guestlaps' = 'tests/guestlaps-test.ps1 dash/src/guestlaps.cs dash/src/fuel.cs dash/src/lapstore.cs dash/src/ibtfile.cs dash/src/sdkreader.cs dash/src/irdash.cs dash/build.ps1 dash/www/v2/guest.js tests/guestlaps-main.cs'
+  'friends-live' = 'tests/friends-live-test.ps1 dash/www/v2/guest.* src/guest.cs dash/src/irdash.cs'
+  'gallery' = 'tests/gallery-test.ps1 dash/src/gallery.cs dash/src/irdash.cs dash/src/jobs.cs dash/build.ps1 tests/gallery-settle-main.cs tests/gallery-simwatch-main.cs'
+}
+
 # Not run by run-all (start the real sim, click the iRacing app, run the key exes or irdeck-cli, or hold the test hook): run by hand with Peter away. n, file, why.
 $live = @(
   @{ n = 'airace'; f = 'airace-test.ps1'; why = 'real AI RACE: -NeedAway, clicks the iRacing app through irdeck-cli, starts the sim' },
@@ -197,6 +356,52 @@ $live = @(
   @{ n = 'state-log'; f = 'state-log-test.ps1'; why = 'runs a copy of the real irdeck-cli' },
   @{ n = 'ac'; f = 'ac-test.ps1'; why = 'runs the real irdeck-cli and may reach the real AC unit' }
 )
+
+# W17-D: the cadence. The fast lints run in every -Changed run; the long suites (over two minutes each, findings-pass-15 section 5,
+# seconds measured 2026-12-04) run in -Changed only when their files change, and every night with -Nightly.
+$fast = @('bom-lint', 'names', 'design-lint', 'dead-code', 'guide-lint', 'ignore')
+$long = [ordered]@{ 'recorder' = 545; 'race-page' = 288; 'shell' = 155; 'deck-airace' = 107; 'mydrive' = 107; 'review-card' = 74; 'copy-lint' = 71 }
+
+# the files changed since $Base (the merge base, so main moving on does not count) plus the working tree's changed and new files
+function Get-ChangedFiles {
+  $set = New-Object Collections.Generic.List[string]
+  $lists = @(
+    @(git -C $root diff --name-only "$Base...HEAD" 2>$null),
+    @(git -C $root diff --name-only HEAD 2>$null),
+    @(git -C $root ls-files --others --exclude-standard 2>$null))
+  foreach ($l in $lists) { foreach ($f in $l) { $g = ([string]$f).Trim() -replace '\\', '/'; if ($g -and -not $set.Contains($g)) { $set.Add($g) } } }
+  return $set.ToArray()
+}
+# the -Changed plan: every fast lint, then each registered suite (in table order) whose touches match a changed file; why = the first match
+function Get-Picked($changedFiles) {
+  $rows = New-Object Collections.Generic.List[object]
+  foreach ($t in $all) {
+    $why = $null
+    if ($fast -contains $t.n) { $why = 'fast lint (always)' }
+    elseif ($touches.Contains($t.n)) {
+      foreach ($g in ($touches[$t.n] -split '\s+' | Where-Object { $_ })) {
+        $hit = @($changedFiles | Where-Object { $_ -like $g }) | Select-Object -First 1
+        if ($hit) { $why = "$hit (matches $g)"; break }
+      }
+    }
+    if ($why) { $rows.Add([pscustomobject]@{ n = $t.n; why = $why; t = $t }) }
+  }
+  return $rows.ToArray()
+}
+# a literal count in a check's title (W17-D: "a test does not carry a number the code owns"): '(11: ...' or '(32)' in the words of a Check or ok call
+function Get-LiteralCounts {
+  $hits = New-Object Collections.Generic.List[object]
+  foreach ($file in Get-ChildItem (Join-Path $PSScriptRoot '*-test.ps1')) {
+    $lines = [IO.File]::ReadAllLines($file.FullName)
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+      foreach ($m in [regex]::Matches($lines[$i], "(?<![\w\$-])(?:Check|ok)\s+(?:'((?:[^']|'')*)'|""((?:[^""``]|``.)*)"")")) {
+        $title = if ($m.Groups[1].Success) { $m.Groups[1].Value } else { $m.Groups[2].Value }
+        if ($title -match '\((?![1-5]\d\d\))\d+(?:\)|:(?!\d))') { $hits.Add([pscustomobject]@{ file = $file.Name; line = $i + 1; text = $Matches[0] }) }
+      }
+    }
+  }
+  return $hits.ToArray()
+}
 
 if ($SelfTest) {
   $bad = 0
@@ -228,6 +433,26 @@ if ($SelfTest) {
   Account 'every listed file exists' ($gone.Count -eq 0) ('(' + ($gone -join ', ') + ')')
   $noWhy = @($live | Where-Object { -not $_.why })
   Account 'every live test has a reason' ($noWhy.Count -eq 0) ('(' + (($noWhy | ForEach-Object { $_.n }) -join ', ') + ')')
+  # W17-D: the touches table, the cadence lists, the -Changed picker and the literal-count lint
+  $regN = @($all | ForEach-Object { $_.n })
+  $noT = @($regN | Where-Object { -not $touches.Contains($_) -or -not ([string]$touches[$_]).Trim() })
+  Account 'every registered suite has a touches entry' ($noT.Count -eq 0) ('(' + ($noT -join ', ') + ')')
+  $strayT = @($touches.PSBase.Keys | Where-Object { $regN -notcontains $_ })
+  Account 'every touches entry is a registered suite' ($strayT.Count -eq 0) ('(' + ($strayT -join ', ') + ')')
+  $noSelf = @($all | Where-Object { $touches.Contains($_.n) -and @($touches[$_.n] -split '\s+') -notcontains ('tests/' + $_.f) } | ForEach-Object { $_.n })
+  Account 'every touches entry names its own test file' ($noSelf.Count -eq 0) ('(' + ($noSelf -join ', ') + ')')
+  $badList = @(@($fast) + @($long.Keys) | Where-Object { $regN -notcontains $_ })
+  Account 'the fast and long lists name registered suites' ($badList.Count -eq 0) ('(' + ($badList -join ', ') + ')')
+  $pk = @(Get-Picked @('dash/src/recorder.cs') | ForEach-Object { $_.n })
+  Account 'bite: a pretend change to dash/src/recorder.cs picks the fast lints and recorder, not shell' ((@($fast | Where-Object { $pk -notcontains $_ }).Count -eq 0) -and $pk -contains 'recorder' -and $pk -notcontains 'shell') ('(' + ($pk -join ', ') + ')')
+  $pk = @(Get-Picked @('docs/rework/1000x/PLAN.md') | ForEach-Object { $_.n })
+  Account 'bite: a plan-only change picks the fast lints and nothing else' ($pk.Count -eq $fast.Count) ('(' + ($pk -join ', ') + ')')
+  $lc = @(Get-LiteralCounts)
+  $fixed = @($lc | Where-Object { $_.file -in 'session-guards-test.ps1', 'keys-test.ps1' })
+  Account 'no literal count in a check title of session-guards or keys-test (the code owns the number)' ($fixed.Count -eq 0) ('(' + (($fixed | ForEach-Object { "$($_.file):$($_.line) $($_.text)" }) -join '; ') + ')')
+  $lcRx = '\((?![1-5]\d\d\))\d+(?:\)|:(?!\d))'   # an HTTP status (403) and a lap time (1:23.4) are not counts
+  Account 'bite: the literal-count pattern sees (11: and (32), not ($n), (403) or (1:23.456)' (('x (11: y' -match $lcRx) -and ('x (32) y' -match $lcRx) -and ('x ($n) y' -notmatch $lcRx) -and ('x (403) y' -notmatch $lcRx) -and ('x (1:23.456) y' -notmatch $lcRx))
+  foreach ($h in @($lc | Where-Object { $_.file -notin 'session-guards-test.ps1', 'keys-test.ps1' })) { Write-Host ("  info  literal count in a check title: {0}:{1} {2}" -f $h.file, $h.line, $h.text) }
   Write-Host ("  plan: registered {0} of {1} test files ({2} live or manual)" -f $all.Count, $files.Count, $live.Count)
   if ($bad -gt 0) { exit 1 }
   Write-Host 'selftest ok'
@@ -235,11 +460,30 @@ if ($SelfTest) {
 }
 $testFileCount = @(Get-ChildItem (Join-Path $PSScriptRoot '*-test.ps1')).Count
 $planLine = 'registered {0} of {1} ({2} live or manual: {3})' -f $all.Count, $testFileCount, $live.Count, (($live | ForEach-Object { $_.n }) -join ', ')
+if ($Changed) {   # a card's run: the fast lints plus the suites its files touch
+  $cf = @(Get-ChangedFiles)
+  $picked = @(Get-Picked $cf)
+  $planLine = 'changed: {0} file(s) since {1} or in the working tree; picked {2} of {3} registered suites' -f $cf.Count, $Base, $picked.Count, $all.Count
+  $planLine
+  foreach ($f in $cf) { '  changed  ' + $f }
+  foreach ($p in $picked) { '  run      {0,-20} {1}{2}' -f $p.n, $p.why, $(if ($long.Contains($p.n)) { "   [long, about $($long[$p.n]) s]" } else { '' }) }
+  $liveHit = @($live | Where-Object { $cf -contains ('tests/' + $_.f) } | ForEach-Object { $_.n })
+  if ($liveHit.Count) { '  by hand  ' + ($liveHit -join ', ') + ' (live or manual: changed, not run here)' }
+  $loose = @($cf | Where-Object { $c = $_; -not @($all | Where-Object { $touches.Contains($_.n) -and @($touches[$_.n] -split '\s+' | Where-Object { $_ -and $c -like $_ }).Count }).Count })
+  foreach ($f in $loose) { '  info     no suite touches ' + $f }
+  if ($List) { exit 0 }
+  $all = @($picked | ForEach-Object { $_.t })
+}
+elseif ($Nightly) {   # the away slot: the long suites first while the PC is quiet, then the rest of the full set
+  $all = @(@($all | Where-Object { $long.Contains($_.n) }) + @($all | Where-Object { -not $long.Contains($_.n) }))
+  $planLine = 'nightly: the long suites first ({0}, about {1} min), then the full set; {2}' -f (@($long.Keys) -join ', '), [Math]::Round((@($long.Values) | Measure-Object -Sum).Sum / 60), $planLine
+  if ($List) { $planLine; foreach ($t in $all) { '  {0,-20} {1}{2}' -f $t.n, ($t.f + $(if ($t.a.Count) { ' ' + ($t.a -join ' ') } else { '' })), $(if ($long.Contains($t.n)) { "   [long, about $($long[$t.n]) s]" } elseif ($t.away) { '   [waits for Peter away]' } else { '' }) }; exit 0 }
+}
 if ($List) {   # the plan, nothing runs
   $planLine
   ''
   'run in this order:'
-  foreach ($t in $all) { '  {0,-20} {1}{2}{3}' -f $t.n, $t.f, $(if ($t.a.Count) { ' ' + ($t.a -join ' ') } else { '' }), $(if ($t.away) { '   [waits for Peter away]' } else { '' }) }
+  foreach ($t in $all) { '  {0,-20} {1}{2}{3}' -f $t.n, $t.f, $(if ($t.a.Count) { ' ' + ($t.a -join ' ') } else { '' }), $(if ($t.away) { '   [waits for Peter away]' } elseif ($long.Contains($t.n)) { "   [long, about $($long[$t.n]) s]" } else { '' }) }
   ''
   'live or manual (not run by run-all):'
   foreach ($t in $live) { '  {0,-20} {1}: {2}' -f $t.n, $t.f, $t.why }

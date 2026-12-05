@@ -1,5 +1,5 @@
 **The deck's words and pictures live in `deck\layout.json`** (W3-4). `build-deck.ps1` draws the static keys from it, but the add-on paints its opener keys (AI RACE, FRIENDS, OVERLAYS, SOUND, RACES, RIG, AC, REPLAY, SHUT DOWN / SLEEP PC) from the copy packaged with it (`layout.js`, made by `install.ps1`). So a label, glyph or colour change needs BOTH: bump `$ver`, `tools\addon-update.ps1`, then `tools\deck-refresh.ps1`. Pictures to look at first: `deck\preview-MAIN.png`, `-QUIT` (D7: the MORE page is gone; THANKS is on MAIN, LOCK on QUIT) (`tools\deck-render.ps1`).
-# Paddock — operations
+# Paddock: operations
 
 Build, deploy, test and recover. Run every command from PowerShell on this PC. The repo is `C:\Users\peter\iRacingDeck`. Nothing here needs a download, an install, or a password.
 
@@ -126,6 +126,27 @@ The process exit code is not the result. Read `tests\run-all.last.txt`.
 | `(no ok/FAIL lines: ...)` | The script produced no checks. Read `tests\last\<name>.txt`. |
 
 A clean run is every line at `0 FAIL`, no `SKIPPED`, and no `(no ok/FAIL lines)`.
+
+### How a wave's tests are run (W17-D, 2026-12-04)
+
+The full set takes hours, so a wave uses three runs:
+
+| When | Command | What runs |
+|---|---|---|
+| Each card, before its report | `tests\run-all.ps1 -Changed` | The fast lints (bom-lint, names, design-lint, dead-code, guide-lint, ignore) and every suite whose `$touches` globs match a file changed since `origin/main` or in the working tree. It prints each changed file, each picked suite with the file that picked it, and `no suite touches <file>` for the rest. `-Changed -List` prints that plan and runs nothing. |
+| Once before a deploy (lead) | `tests\run-all.ps1` | The full registered set, as before. |
+| The away slot, nightly | `tests\run-all.ps1 -Nightly` | The long suites first (recorder, race-page, shell, deck-airace, mydrive, review-card, copy-lint: about 22 minutes together), then the full set. `-Nightly -List` prints the order. |
+
+`$touches` in `run-all.ps1` lists, per suite, the source and test files it covers (path globs from the repo root, forward slashes). A new suite needs a line there; `run-all -SelfTest` fails without one. Generous is right: a miss is worse than an extra run. The self-test also lists every check title that carries a literal count such as `(11:` or `(32)`: the code owns that number, so a test derives it instead (an HTTP status like `(403)` is not a count).
+
+**Approving a MAIN grid change.** The approved MAIN grid is `tests\approved\main-grid.tsv` (page, column, row, word; one line per cell). After a change to `deck\layout.json`:
+
+```
+powershell -ExecutionPolicy Bypass -File C:\Users\peter\iRacingDeck\tests\keys-test.ps1 -Approve
+git diff tests/approved/main-grid.tsv
+```
+
+`-Approve` rewrites the file from `deck\layout.json` and prints the cells that changed. That diff is the review: commit it with the layout change. `keys-test -GridOnly` checks only the grid against the file (offline: no build-deck, no key exes). `*.tsv` is in `.gitignore`, so the first commit of the file needs `git add -f`.
 
 Tests, in order:
 
