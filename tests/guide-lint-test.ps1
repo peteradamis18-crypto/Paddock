@@ -147,6 +147,18 @@ if ($miss.Count -eq 0) { Ok 'every voice state word is in the guide or the gloss
 $fixCs = 'static void X() { Show("VOICE ' + $dot + ' NOT A REAL WORD", "no", 0); }'
 if ((Missing-Words (Voice-Words $fixCs '') $docText).Count -eq 1) { Ok 'the voice-word lint fails a made-up word' } else { Bad 'the voice-word lint does not fail a made-up word' }
 
+# W20-B: every .cs file under dash\src is named in docs\ARCHITECTURE.md (a bare `name.cs`). The missing ones are listed as info; only the
+# files the waves 13 to 19 documented must be there, so the doc cannot drop them again.
+$arch = [IO.File]::ReadAllText((Join-Path $root 'docs\ARCHITECTURE.md'), $utf8)
+$mustName = 'voice.cs', 'voicekey.cs', 'proc.cs', 'gallery.cs', 'recorder.cs', 'library.cs'
+$allCs = @(Get-ChildItem (Join-Path $root 'dash\src') -Filter *.cs | ForEach-Object { $_.Name })
+function Names-File([string]$text, [string]$f) { return [regex]::IsMatch($text, '(?<![A-Za-z0-9_.])' + [regex]::Escape($f) + '(?![A-Za-z0-9_])') }
+$notNamed = @($allCs | Where-Object { -not (Names-File $arch $_) })
+if ($allCs.Count -ge 50) { Ok "the lint sees $($allCs.Count) files under dash\src" } else { Bad "only $($allCs.Count) .cs files found under dash\src (the reader is broken)" }
+"  info  $($notNamed.Count) of $($allCs.Count) files under dash\src are not named in ARCHITECTURE.md: $($notNamed -join ', ')"
+$lost = @($mustName | Where-Object { $notNamed -contains $_ -or $allCs -notcontains $_ })
+if ($lost.Count -eq 0) { Ok 'ARCHITECTURE.md names voice.cs, voicekey.cs, proc.cs, gallery.cs, recorder.cs and library.cs' } else { Bad "ARCHITECTURE.md does not name: $($lost -join ', ')" }
+if ((Names-File 'the `x.cs` file' 'x.cs') -and -not (Names-File 'the `xx.cs` file' 'x.cs')) { Ok 'the file-name check tells x.cs from xx.cs' } else { Bad 'the file-name check does not tell x.cs from xx.cs' }
 # the lint must bite
 if (-not (Known 'NO SUCH KEY XYZ') -and (Known 'RESET CAR')) { Ok 'the lint knows RESET CAR and refuses a made-up key' } else { Bad 'the lint does not tell a real key from a made-up one' }
 

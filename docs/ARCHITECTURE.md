@@ -22,6 +22,22 @@ Three 2560×1440 race screens at x −2560 / 0 / 2560, y 0. The middle one (x 0)
 
 `dash\src\vault.cs` and `dash\src\official.cs` compile into irdash. Both stay off until `dash\irdash.ini` says `vault=1` or `official=1`. Today both are `0`. They are not part of what Peter uses.
 
+## Newer irdash parts (waves 13 to 19)
+
+One row each. The header of each file says the rest.
+
+| Part | What it is |
+|---|---|
+| `voice.cs`, the TALK flow | Peter speaks, the top screen shows what Paddock heard and will do. Path: the TALK key on MAIN (`GET /api/do?c=talk&a=toggle`) -> irdash starts `vault\bin\ffmpeg.exe` on the microphone (16 kHz mono, 10 s at most) -> one request to OpenAI or Gemini (key from `voice_key` in `irdash.ini`, else `dash\voice.key`) -> a plan (words plus presses) -> a 3 s window in which TALK cancels -> the same `/api/do` presses the deck keys send, so every guard applies. While a session is on, drive and restart answer NOT NOW and press nothing. `GET /api/voice` is the state: off, ready, key, listening, thinking, confirm, done, failed. The key is never logged or answered; the wav is deleted after the request. |
+| `voicekey.cs` (PASTE KEY) | `/api/do?c=voicekey&a=paste` reads the PC clipboard once and keeps it in `dash\voice.key` only when it looks like a key (`sk-` or `AIza`, no spaces, 20 to 200 characters). RIG's VOICE row shows the provider word at once. |
+| TALK key in the add-on | `deck-intro\plugin.html`, `Talk` in the live-key section: MAIN 7,0 is a live key, not a fixed picture. It sends the press itself and draws LISTENING with a countdown, THINKING, KEY NEEDED (amber) or TALK from `/api/voice`. It asks every 0.5 s only while busy, else once a minute with the summary. |
+| `SimWatch` in `proc.cs` | Is the sim running? The kernel's process list is read into one kept buffer (about 1 ms a look, no .NET objects). The gallery (every 1.2 s showing, 2 s hidden) and `RigState` both ask it. `Proc` also keeps `ScanTicks` for the cost line. |
+| `CostLedger` in `gallery.cs`, `perf_cost` | Where irdash's time goes. Stopwatch buckets (gallery tick, guard loop, doctor, jobs, state, pictures, rig probe, scans, http, sdk, recorder) are added from their own threads and emptied once a minute into one `irdash cost:` line in `irdash.log`: percent of one core, the UI thread, each bucket in ms, the three dearest HTTP routes. The line is written only in test mode or with `perf_cost=1` in `irdash.ini`. Skip rule: a minute in which a test held `dash\deploy.lock` or `dash\test-hook.on` writes `irdash cost: skipped (a test ran)` instead, because it measured the test. |
+| Recorder: duplicate cuts, nameless sessions | `recorder.cs`: two incident cuts in the same second go in one clip (named by its second), so the session file is never blocked; a session's file waits at most 5 minutes for its own clips, then they are given up with one log line. `library.cs`: a session with no car or track (a `recovered-*` one) is named from the `.ibt` iRacing wrote while it ran (the nearest start, at most 10 minutes before), remembered, a miss retried after 10 minutes. |
+| `kept` and `keptBy` | In the sidecar and `/api/library`. `keptBy` is `peter` (his KEEP or SAVE press), `auto` (a race of 5 minutes or more, kept by the rule), or empty. `kept` in the JSON means saved by either; FREE UP SPACE may take an `auto` one once it is shared, never a `peter` one. |
+
+Other files under `dash\src\` are named in their own headers and in the docs they link to.
+
 ## Processes and who starts them
 
 Logon task **iRacing Rig** (state Ready) runs:
