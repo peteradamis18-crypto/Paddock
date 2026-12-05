@@ -43,6 +43,12 @@ body { background: var(--bg); }
 .a-pos { display: flex; align-items: baseline; gap: 14px; }
 .a-pos b { font-size: var(--t-title); line-height: 1; color: var(--gold); }
 .a-pos span { font-size: var(--t-read); color: var(--ink-2); }
+/* W28-C (findings-pass-24 item 7): outside races the best-lap rank shrinks to --t-read and the 56 px slot is his best lap (TO BEAT is zone D's) */
+.race.practice .a-pos b { font-size: var(--t-read); }
+.a-best { display: flex; align-items: baseline; gap: 12px; font-size: var(--t-read); color: var(--ink); }
+.a-best[hidden] { display: none; }
+.a-best .k { font-size: var(--t-body); }
+.a-best b { font-size: var(--t-title); line-height: 1; color: var(--ink); }
 /* places gained since the start: ▲3 / ▼1 / = beside the position it changed (critique-race 10) */
 .a-pos .a-gain { margin-left: -2px; font-size: var(--t-read); font-weight: 600; color: var(--ink-3); }
 .a-pos .a-gain.up { color: var(--gain); }
@@ -106,6 +112,10 @@ body { background: var(--bg); }
 .a-flag.f-white { background: var(--ink); }
 .a-flag.f-black { background: var(--bg); color: var(--ink); box-shadow: inset 0 0 0 2px var(--ink); }
 .a-flag.f-grid { background: var(--raise); color: var(--ink-2); }
+/* W28-C (item 7): in practice and qualifying, on a flying lap, the same slot says LAP VALID (green) or LAP CUT (red); 30 px so LAP VALID fits 200 px */
+.a-flag.lapv { font-size: 30px; }
+.a-flag.f-valid { background: var(--gain); }
+.a-flag.f-cut { background: var(--loss); }
 
 /* ---------- B: the relative, seven rows of 44 px, the first lined up with the standings' header ---------- */
 .rel { left: 24px; top: 136px; width: 912px; height: 312px; padding: 0; }
@@ -170,6 +180,8 @@ body { background: var(--bg); }
 .race .d-2 label { display: inline; }
 .split.iv .d-top { height: 120px; }
 .race.caution .split.iv { opacity: 1; }
+/* W28-C (findings-pass-24 item 8): on pit road the hero is his speed against the limit (72 / 80 KM/H), red over it; the pit clock on line two */
+.d-delta.pitd.over b#dNum { color: var(--loss); }
 .race .d-delta label { display: inline; }
 .d-times { margin-left: auto; display: flex; flex-direction: column; gap: 4px; }
 .d-t { display: flex; align-items: baseline; justify-content: flex-end; gap: 16px; }
@@ -282,6 +294,8 @@ body { background: var(--bg); }
 
 /* ---------- a race part older than 2 s: the gaps are estimates that are not fresh, so they grey (broadcast.md 12, 30) ---------- */
 .race.old .rr .gp, .race.old .row:not(.head) .gp, .race.old .row:not(.head) .iv { color: var(--ink-3); }
+/* W28-C (findings-pass-24 item 4): one GAP or INT held from its timing point for 3 s (irdash's gOld / iOld): the same grey, that cell only */
+.race .row .gp.held, .race .row .iv.held { color: var(--ink-3); }
 
 /* ---------- the feed stopped: the screen stays, greyed ---------- */
 .race.stale .zone, .race.stale .zone * { color: var(--ink-3) !important; }

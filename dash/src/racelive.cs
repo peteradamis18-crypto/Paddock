@@ -30,6 +30,10 @@
 //   card R9 (findings-pass-4 item 12), optional for the page, sent only while true:
 //   towS     the seconds of his tow still to go (PlayerCarTowTime) in a race before his flag
 //   out      the lap he left the race on: his car left the world after being in it (a retirement), or iRacing disqualified him
+//   card W28-C (findings-pass-24 items 4, 7, 8), optional for the page, sent only while true:
+//   gOld/iOld on a board row in a race: its GAP / INT has not moved for 3 s (a timing-point figure held, not live)
+//   lapOk    outside races on a flying lap: false once he has been off track since the line (iRacing will not count the lap)
+//   PitJson  for statebuilder's pit object while he is on pit road: his speed (km/h), the pit limit (session text), the pit clock
 // Fed every frame from the SDK reader's thread (Feed: sectors and lap profiles need every frame); read on the state builder's
 // thread (Json). One lock. Nothing here touches iRacing or a file.
 using System;
@@ -59,6 +63,20 @@ namespace IRDash
             public Prof Active, Ref;                   // the lap being recorded; the car's best clean lap
             public bool PPit; public int StopLap;      // R7 N11: on pit road at the last frame; the lap of its last stop (0 = none)
             public int LapIn;                          // R9: CarIdxLap at the last frame the car was in the world (0 = never)
+            public double PitIn = -1;                  // W28-C: the sim time it last drove onto pit road (the pit clock)
+            public bool Fly, Cut;                      // W28-C: this lap began at the line on track (a flying lap); it went off track since
+        }
+
+        // W28-C: a race gap that has not moved for this long is held from its last timing point, not live (the page dims it)
+        const double GapHeld = 3.0;
+        sealed class Held { public double V = double.NaN, At; }
+        static readonly Dictionary<int, Held> gapSeen = new Dictionary<int, Held>();
+        static bool IsHeld(int idx, double v, double t)
+        {
+            Held h; if (!gapSeen.TryGetValue(idx, out h)) { h = new Held(); gapSeen[idx] = h; }
+            if (double.IsNaN(v)) { h.V = double.NaN; return false; }
+            if (double.IsNaN(h.V) || Math.Abs(v - h.V) > 0.0005 || t < h.At) { h.V = v; h.At = t; }
+            return t - h.At > GapHeld;
         }
 
         static Car[] cars = new Car[64];
@@ -71,7 +89,7 @@ namespace IRDash
         static readonly List<double> recent = new List<double>(); static double recentLast = -1;
         const int HistKeep = 4, RecentKeep = 5;
 
-        static void ClearLaps() { gapHist.Clear(); histLc = -1; recent.Clear(); recentLast = -1; }
+        static void ClearLaps() { gapHist.Clear(); histLc = -1; recent.Clear(); recentLast = -1; gapSeen.Clear(); }
 
         public static void Reset()
         {
@@ -116,6 +134,13 @@ namespace IRDash
                     if (surf != 1) c.Tow = false;
                     // R7 N11: a stop = onto pit road from the track in a race (not the first frame in the world: a pit-lane start), lap 1 on
                     if (race && pit && !c.PPit && c.PP >= 0) { int lp = (int)At(f, "CarIdxLap", i); if (lp >= 1) c.StopLap = lp; }
+                    if (pit && !c.PPit) c.PitIn = t;                 // W28-C: the pit clock starts as the car drives onto pit road
+                    // W28-C: lap validity (iRacing has no LapInvalidated channel): a lap begun at the line on track is a flying lap; off
+                    // track (surface 0) anywhere on it and iRacing will not count it in practice or qualifying
+                    if (c.PP < 0) c.Fly = false;
+                    else if (c.PP > 0.75 && pct < 0.25 && t - c.PT <= 1.5) { c.Fly = !pit && surf != 1 && surf != 2; c.Cut = false; }
+                    if (pit) c.Fly = false;
+                    if (surf == 0) c.Cut = true;
                     c.PPit = pit;
                     Step(c, d.ClassId, pct, t, pit);
                     c.PP = pct; c.PT = t; c.PSurf = surf;
@@ -249,7 +274,7 @@ namespace IRDash
         sealed class Row
         {
             public int Idx, P, Cp, Cls, Down, Pos, CPos, Stop; public SdkDriver D; public string Chip;
-            public double Pct, Prog, Gap = double.NaN, Int = double.NaN, Last = -1, Best = -1; public bool In, Pit, Fast;
+            public double Pct, Prog, Gap = double.NaN, Int = double.NaN, Last = -1, Best = -1; public bool In, Pit, Fast, GHeld, IHeld;
         }
 
         static string N3(double v) { return double.IsNaN(v) || double.IsInfinity(v) ? "null" : v.ToString("0.000", Inv); }
@@ -351,6 +376,11 @@ namespace IRDash
                         Row a = g[i - 1];
                         if (a.Down == r.Down && !double.IsNaN(a.Gap) && !double.IsNaN(r.Gap)) r.Int = race ? r.Gap - a.Gap : Math.Max(0, r.Gap - a.Gap);
                     }
+                    // W28-C (findings-pass-24 item 4): GAP and INT in a race come from timing points (F2Time, else the line crossings),
+                    // so between two points they hold still while the relative's gap (Gap(), a live estimate between the cars' lap
+                    // profiles) moves on: a figure unmoved for GapHeld seconds goes out as held ("gOld" / "iOld") and the page dims it
+                    if (race && r != lead) lock (gate) r.GHeld = IsHeld(r.Idx, r.Gap, f.Num("SessionTime"));
+                    if (race && i > 0 && !double.IsNaN(r.Int)) r.IHeld = r.GHeld || g[i - 1].GHeld;
                 }
             }
 
@@ -366,6 +396,8 @@ namespace IRDash
                       .Append(",\"chip\":").Append(r.Chip == null ? "null" : Json_.S(r.Chip)).Append(",\"down\":").Append(r.Down)
                       .Append(",\"gap\":").Append(N3(r.Gap)).Append(",\"int\":").Append(N3(r.Int)).Append(",\"last\":").Append(T3(r.Last)).Append(",\"best\":").Append(T3(r.Best))
                       .Append(",\"fast\":").Append(r.Fast ? "true" : "false").Append(",\"me\":").Append(r.Idx == me ? "true" : "false");
+                    if (r.GHeld && !double.IsNaN(r.Gap)) sb.Append(",\"gOld\":true");      // W28-C: only while held (the part stays small)
+                    if (r.IHeld) sb.Append(",\"iOld\":true");
                     // after his flag: the car's grid place (in its class in multiclass), so the page can show the places won in place of INT
                     int[] gq; if (done && s.Grid.TryGetValue(r.Idx, out gq)) { int gv = s.Multiclass ? gq[1] : gq[0]; if (gv > 0) sb.Append(",\"g\":").Append(gv); }
                     if (r.Stop > 0) sb.Append(",\"stop\":").Append(r.Stop);          // R7 N11: only cars that stopped (the part stays small)
@@ -435,6 +467,24 @@ namespace IRDash
             if (race && !done && tow > 0) sb.Append(",\"towS\":").Append(tow.ToString("0.0", Inv));
             int outLap = race && !done && mine != null ? OutLap(mine, pen) : 0;
             if (outLap > 0) sb.Append(",\"out\":").Append(outLap);
+            // W28-C (findings-pass-24 item 7): outside races, on a flying lap: is it still a lap iRacing will count (no off track since the line)
+            if (!race && mine != null && mine.In && !mine.Pit && hasSurf)
+                lock (gate) { Car mc = cars[mine.Idx]; if (mc != null && mc.Fly) sb.Append(",\"lapOk\":").Append(mc.Cut ? "false" : "true"); }
+            return sb.ToString();
+        }
+
+        // W28-C (findings-pass-24 item 8): on pit road his speed against the limit and the time since he drove onto it, for the race part's
+        // pit object: ,"kmh":71.8,"limit":72.42,"t":12.4 (nothing off pit road). km/h whatever his units: iRacing's session text gives the
+        // limit in kph. limit null when the session text has none; t null until irdash has seen him drive on.
+        public static string PitJson(Frame f, SdkSession s, int me)
+        {
+            if (f == null || s == null || f.Num("OnPitRoad") == 0 || me < 0 || me >= 64) return "";
+            StringBuilder sb = new StringBuilder(",\"kmh\":");
+            sb.Append(Sdk.Has(f, "Speed") ? Math.Max(0, f.Num("Speed") * 3.6).ToString("0.0", Inv) : "null");
+            sb.Append(",\"limit\":").Append(s.PitLimitKmh > 0 ? s.PitLimitKmh.ToString("0.00", Inv) : "null");
+            double t = f.Num("SessionTime"), inT;
+            lock (gate) { Car c = cars[me]; inT = c != null && c.PPit && c.PitIn >= 0 && t >= c.PitIn ? t - c.PitIn : -1; }
+            sb.Append(",\"t\":").Append(inT >= 0 ? inT.ToString("0.0", Inv) : "null");
             return sb.ToString();
         }
 

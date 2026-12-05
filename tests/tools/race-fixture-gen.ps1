@@ -245,13 +245,31 @@ $specs = [ordered]@{
   'race-restale'     = @{ sess = 'session-single'; mode = 'race'; lead = $single; mePos = 4; spread = 2; lapped = @{ 18 = -0.512; 19 = 0.873 }; lastIsBest = $false; delta = 0.951; grid = 5; seed = 11 }
   'race-measuring'   = @{ sess = 'session-single'; mode = 'race'; lead = @{ '4083' = 1.68 }; mePos = 6; lastIsBest = $true; delta = 0.084; grid = 6; seed = 23 }
   'race-caution'     = @{ sess = 'session-single'; mode = 'race'; lead = @{ '4083' = 32.55 }; mePos = 4; chips = @{ 3 = 'PIT'; 7 = 'PIT' }; lastIsBest = $false; delta = $null; grid = 7; seed = 31 }
-  'race-pit'         = @{ sess = 'session-single'; mode = 'race'; lead = @{ '4083' = 33.58 }; mePos = 4; meChip = 'PIT'; lastIsBest = $false; delta = $null; grid = 7; seed = 41 }
+  # W28-C (findings-pass-24 item 8): on pit road irdash's pit object carries his speed (km/h), the limit (TrackPitSpeedLimit 72.42 kph,
+  # the 14 Nov session text) and the pit clock (racelive.cs PitJson); made up here, no recorded frame set has him on pit road
+  'race-pit'         = @{ sess = 'session-single'; mode = 'race'; lead = @{ '4083' = 33.58 }; mePos = 4; meChip = 'PIT'; lastIsBest = $false; delta = $null; grid = 7; seed = 41
+                          post = { param($f) Set-Key $f.pit 'kmh' 71.8; Set-Key $f.pit 'limit' 72.42; Set-Key $f.pit 't' 12.4 } }
   'race-pit-rejoin'  = @{ sess = 'session-single'; mode = 'race'; lead = @{ '4083' = 33.58 }; mePos = 4; meChip = 'PIT'; lastIsBest = $false; delta = $null; grid = 7; rejoin = 7; seed = 41 }
   'race-pit-rejoin-far' = @{ sess = 'session-single'; mode = 'race'; lead = @{ '4083' = 33.58 }; mePos = 15; meChip = 'PIT'; lastIsBest = $false; delta = $null; grid = 12; rejoin = 17; seed = 43 }
   'race-gallons'     = @{ sess = 'session-single'; mode = 'race'; lead = @{ '4083' = 33.58 }; mePos = 4; meChip = 'PIT'; lastIsBest = $false; delta = $null; grid = 7; seed = 41 }
   'race-timed'       = @{ sess = 'session-single'; mode = 'race'; lead = @{ '4083' = 11.66 }; mePos = 4; lastIsBest = $false; pb = 0.214; delta = -0.126; grid = 9; seed = 53 }
-  'race-practice'    = @{ sess = 'session-single'; mode = 'practice'; lead = @{ '4083' = 8.9 }; mePos = 6; lastIsBest = $false; delta = 0.233; grid = $null; seed = 61; prev = $true }
-  'race-qualifying'  = @{ sess = 'session-single'; mode = 'practice'; lead = @{ '4083' = 1.9 }; mePos = 3; lastIsBest = $true; delta = -0.051; grid = $null; seed = 67 }
+  'race-practice'    = @{ sess = 'session-single'; mode = 'practice'; lead = @{ '4083' = 8.9 }; mePos = 6; lastIsBest = $false; delta = 0.233; grid = $null; seed = 61; prev = $true
+                          extra = @{ lapOk = $true } }      # W28-C (item 7): on a flying lap, still a lap iRacing counts
+  'race-qualifying'  = @{ sess = 'session-single'; mode = 'practice'; lead = @{ '4083' = 1.9 }; mePos = 3; lastIsBest = $true; delta = -0.051; grid = $null; seed = 67
+                          extra = @{ lapOk = $false } }     # W28-C (item 7): off track since the line, the lap will not count
+  # W28-C (findings-pass-24 item 4): the green race with the relative's live gaps apart from the board's timing-point intervals by tenths
+  # (P2 -4.950, P3 -2.531, P5 +1.402 against INT 3.622 / 2.375 / 2.216 / 1.219), and the far rows' figures held (gOld / iOld), as irdash
+  # sends them after 3 s without a timing point; P5's INT held too (the live figure wins there, so it is not dimmed)
+  'race-relint'      = @{ sess = 'session-single'; mode = 'race'; lead = $single; mePos = 4; spread = 2; lapped = @{ 18 = -0.512; 19 = 0.873 }; lastIsBest = $true; delta = -0.342; grid = 7; seed = 11; prev = $true; base = 'race-green'
+                          post = {
+                            param($f)
+                            $live = @{ 2 = -4.950; 3 = -2.531; 5 = 1.402 }
+                            foreach ($x in $f.rel) { if ($live.ContainsKey([int]$x.p)) { $x.gap = $live[[int]$x.p] } }
+                            foreach ($b in $f.board) {
+                              $cp = [int]$b.cp
+                              if ($cp -ge 8 -and $cp -le 12) { $b['gOld'] = $true; $b['iOld'] = $true }
+                              if ($cp -eq 5) { $b['iOld'] = $true }
+                            } } }
   'race-multiclass'  = @{ sess = 'session-multi3'; mode = 'race'; lead = @{ '4074' = 33.31; '2523' = 31.98; '4083' = 30.62 }; mePos = 5; lapped = @{ 11 = -1.204; 12 = 2.331 }; align = @{ '4074' = @(2, 1.642); '2523' = @(4, -2.118) }; spread = 3.2; meFastest = $true; lastIsBest = $true; pb = 0.318; delta = -0.207; grid = 7; seed = 71; prev = $true }
   'race-pit-rejoin-multi' = @{ sess = 'session-multi'; mode = 'race'; lead = @{ '4083' = 33.58; '4084' = 32.71 }; mePos = 9; meChip = 'PIT'; lastIsBest = $false; delta = $null; grid = 10; rejoin = 10; seed = 79 }
   'race-unknown'     = @{ sess = 'session-single'; mode = 'unknown'; lead = @{ '4083' = 0.31 }; mePos = 7; lastIsBest = $true; delta = $null; grid = 7; seed = 83; base = 'race-measuring' }

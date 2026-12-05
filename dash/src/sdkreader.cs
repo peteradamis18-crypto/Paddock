@@ -482,6 +482,7 @@ namespace IRDash
         // qualifying session's ResultsPositions
         public double[] SectorStarts = new double[0];
         public double TrackM;
+        public double PitLimitKmh;               // W28-C: WeekendInfo.TrackPitSpeedLimit ("72.42 kph"; mph turned to km/h), 0 = none
         public readonly Dictionary<int, int[]> Grid = new Dictionary<int, int[]>();
         // card R8 (findings-pass-3 item 11): each car's qualifying time by CarIdx, for the grid's QUAL column: QualifyResultsInfo's
         // FastestTime, else (a car with none there, or no QualifyResultsInfo) its best lap in the event's other sessions
@@ -533,6 +534,7 @@ namespace IRDash
             s.TrackName = Str(wi, "TrackName"); s.Config = Str(wi, "TrackConfigName");
             s.Track = Str(wi, "TrackDisplayName"); if (s.Track.Length == 0) s.Track = s.TrackName;
             s.IncidentLimit = Int(Str(Map(wi, "WeekendOptions"), "IncidentLimit"));     // "unlimited" -> 0
+            { string pl = Str(wi, "TrackPitSpeedLimit"); s.PitLimitKmh = Lead(pl) * (pl.IndexOf("mph", StringComparison.OrdinalIgnoreCase) >= 0 ? 1.609344 : 1); }
             int classes = Int(Str(wi, "NumCarClasses"));
 
             Dictionary<string, object> si = Map(y, "SessionInfo");
