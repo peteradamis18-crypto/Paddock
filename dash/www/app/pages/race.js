@@ -18,7 +18,8 @@
      - the session part: class names and colours, car numbers and names when the board has none, the sector lines.
    Cadence: drawn 4 times a second; every digit may change on a draw, a value is written only when its text changed (never twice in a draw).
    Only the map dots glide between draws (lib/map.js); nothing else moves but the 3 s ▲/▼ marks.
-   The flag itself is the shell's (the same table as the light box and the edge glow); here it is only a 2 s flash of the strip. */
+   The flag itself is the shell's (the same table as the light box and the edge glow, 3 s minimum); here it is a chip in its own fixed slot
+   in the strip, shown as long as R.flag() says it (W28-A). */
 (function () {
   'use strict';
   var F = window.Fmt, NONE = F.none;
@@ -31,7 +32,7 @@
   var G = function (s) { var t = F.gap(s); return t === '0.000' ? '±0.000' : t; };
   var TREND_MIN = 0.05;           // seconds a lap the gap must change before the relative draws a triangle
   var TICK = 260;                // a little over 250 ms: never 5 draws inside one second
-  var FLASH_MS = 2000, STALE_MS = 3000, OLD_MS = 2000, MARK_MS = 3000, GAL = 3.785412;
+  var STALE_MS = 3000, OLD_MS = 2000, MARK_MS = 3000, GAL = 3.785412;
   // E: 920 px of room; class headers 32 px (the first one 44 px when there is room, so it lines up with the relative's first row);
   // rows 44 px to 20 cars, else 36 px, else what fits down to 32 px; a bigger field: the leaders and a window round YOU at 36 px
   // card R7 (findings-live-2 item 5): a small field grows its rows (12 cars 72 px, 3 cars 72 px) in 4 px steps up to ROW_MAX, so 19 and
@@ -41,7 +42,7 @@
 
   var R = window.RacePage = {
     v: null, frameAt: 0, raceAt: 0, sessRef: null, drivers: {}, classes: {}, nClasses: 0, sessKey: null,
-    flagSeen: false, flagWas: '', flashName: '', flashUntil: 0, wasShown: false,
+    flagWas: '', fDebris: false, fCaut: false, wasShown: false,
     flagFrom: null, shownFrom: null,     // tests: where the flag and "shown" come from when the page runs on its own
     bSlots: [], eSlots: [], drawn: 0, marks: {},
     map: null, mapKey: '', mapCars: [],  // lib/map.js (an ES module, loaded once at start); the track it shows; the cars last given to it
@@ -74,7 +75,6 @@
     tick: function () {
       if (document.hidden) return;
       var sh = R.shown();
-      if (sh && !R.wasShown) R.flagSeen = false;          // coming up: a flag already out is not new
       R.wasShown = sh;
       if (!sh) return;
       try { R.draw(performance.now()); } catch (e) { console.error(e); }
@@ -280,15 +280,8 @@
           if (t2 === null && lps && num(ln) && ln > 0) h += '<span class="sep"> · </span><span class="k">LAP</span> <b>' + Math.min(ln, lps) + '</b><span class="of">/' + lps + '</span>';
         }
       }
-      // a new flag: the strip takes its colour and its name for 2 s (the light box and the edge glow carry it after that)
-      var f = R.flag();
-      if (!R.flagSeen) { R.flagSeen = true; R.flagWas = f; }      // a flag already out when the screen comes up is not new
-      if (f && f !== R.flagWas) { R.flashName = f; R.flashUntil = now + FLASH_MS; }
-      R.flagWas = f;
-      var flash = now < R.flashUntil;
-      put($('zA'), 'zone strip' + (flash ? ' flash f-' + R.flashName : ''), 'className');
-      if (flash) h = '<span class="word">' + esc(R.flagWords(R.flashName)) + '</span>';
-      else if (!any) h = '<span class="word">Waiting</span>' + R.drive();
+      // the strip keeps its look under every flag: the flag is the chip in its own slot (R.drawFlag), the lap counter never moves for it
+      if (!any) h = '<span class="word">Waiting</span>' + R.drive();
       else if (caution) h = '<span class="word">Caution</span><span class="sep"> · </span>' + h;
       put($('aLap'), h, 'innerHTML');
       // card R6 (I2) with card R9 (findings-pass-4 item 5, ergonomics 8 and 9): his penalty, a filled alarm chip (320 x 72, 40 px) that
@@ -299,6 +292,7 @@
       $('aPen').hidden = !pn;
       put($('aPen'), pn === 'black' ? 'BLACK · PIT' : pn === 'repair' ? 'REPAIR · PIT' : pn === 'dq' ? 'DQ' : '');
       put($('aPen'), 'a-pen' + (pn ? ' p-' + pn : ''), 'className');
+      R.drawFlag(r, v, fresh, ph, pn);
       // places gained since the start, once the grid is known: ▲3 / ▼1 / = right after the position (the standings' marks: one sign, one meaning)
       var g = race && r && num(r.gained) && num(r.grid) ? r.gained : null;
       $('aGain').hidden = g === null;
@@ -320,8 +314,26 @@
       put($('aStale'), stale ? '<span>NO DATA</span> <span>' + Math.round((now - R.frameAt) / 1000) + ' S</span>' : '', 'innerHTML');
       R.drawFuel(r, pit, caution, race, ph);
     },
-    flagWords: function (name) {
-      return { black: 'Black flag', orange: 'Repair', warning: 'Warning', checkered: 'Finish', red: 'Red flag', yellow: 'Yellow', blue: 'Blue flag', white: 'Last lap', green: 'Green' }[name] || name;
+    /* W28-A (findings-pass-24 item 1): the flag as a chip in its own fixed slot (200 x 64 px, right after the lap counter, so nothing moves
+       for it), in the flag's colour, for as long as R.flag() names it (the shell's flag with the light box's 3 s minimum, flags.js: one
+       table). Words: YELLOW (a local yellow), DEBRIS, BLUE, RED, BLACK (unless his penalty chip already says it), WHITE (last lap), GRID
+       (before the green). A full-course caution has no chip: the strip's CAUTION prefix and the amber frame say it. Repair, warning,
+       the chequered flag and green have their own words elsewhere (the penalty chip, FINISHED, the phase words). */
+    drawFlag: function (r, v, fresh, ph, pn) {
+      var f = R.flag(), el = $('aFlag');
+      var raw = r && r.flags && num(r.flags.raw) ? r.flags.raw : fresh && v && num(v.SessionFlags) ? v.SessionFlags : 0;
+      var caut = !!(r && r.flags && r.flags.caution) || (raw & 0xC000) !== 0;
+      if (f !== R.flagWas) { R.flagWas = f; R.fDebris = false; R.fCaut = false; }       // the yellow's kind is read while it is up, kept for the minimum
+      if (f === 'yellow') { if (caut) R.fCaut = true; else if (raw & 0x40) R.fDebris = true; }
+      var w = '', name = f;
+      if (f === 'yellow') w = R.fCaut ? '' : R.fDebris ? 'DEBRIS' : 'YELLOW';
+      else if (f === 'blue') w = 'BLUE';
+      else if (f === 'red') w = 'RED';
+      else if (f === 'black') w = pn ? '' : 'BLACK';
+      else if (f === 'white') w = 'WHITE';
+      else if (!f && (ph === 'grid' || ph === 'formation')) { w = 'GRID'; name = 'grid'; }
+      put(el, w);
+      put(el, 'a-flag' + (w ? ' on f-' + name : ''), 'className');
     },
     entries: function () { var n = 0; for (var k in R.classes) n += R.classes[k].n; return n; },
 
@@ -410,8 +422,11 @@
         // the car right ahead CATCH 9 L (--gain, he reaches it), the car right behind CAUGHT 6 L (--loss) only while it closes; within the race
         var toGo = r && num(r.toGo) && r.toGo >= 0 ? r.toGo : null;
         var cx = tr !== null && tr < 0 && num(row.catch) && row.catch >= 1 && (toGo === null || row.catch <= toGo) ? Math.round(row.catch) : 0;
-        put(slot.cx, cx ? '<span class="k">' + (s === 2 ? 'CATCH' : 'CAUGHT') + '</span> ' + cx + ' L' : '', 'innerHTML');
-        put(slot.cx, 'cx' + (cx ? (s === 2 ? ' gain' : ' loss') : ''), 'className');
+        // W28-A (items 3 and 4): the two rows next to him have the big gap (class nb, 44 px); with no CATCH mark the cx slot says which side
+        // the sign means: AHEAD (minus) / BEHIND (plus), 20 px grey
+        var near = !me && (s === 2 || s === 4), lbl = !cx && near && race && !start && !still && num(row.gap) ? (s === 2 ? 'AHEAD' : 'BEHIND') : '';
+        put(slot.cx, cx ? '<span class="k">' + (s === 2 ? 'CATCH' : 'CAUGHT') + '</span> ' + cx + ' L' : lbl, 'innerHTML');
+        put(slot.cx, 'cx' + (cx ? (s === 2 ? ' gain' : ' loss') : lbl ? ' lbl' : ''), 'className');
         // card R8 (item 11): on the grid and in the parade the distances mean nothing. Card R9 (findings-pass-4 item 14): each car's
         // QUAL time takes the gap's place there (irdash's board "q", as in the standings), the dash only without one
         // P5 (findings-pass-5 item 12): his own row too (the board's "q" for his car), the dash only without one
@@ -423,7 +438,7 @@
         // that flickers is worse than none. 0.05 s a lap is above that jitter and still small enough to show a real fight (the CATCH mark needs 0.005).
         var tcls = '';
         if (tr !== null && gp !== NONE && qt === null && Math.abs(tr) >= TREND_MIN) tcls = (tr < 0 ? ' tup' : ' tdn') + ((tr < 0) === (s === 2) ? ' good' : ' bad');
-        put(slot.gp, gp); put(slot.gp, 'gp' + (gp === NONE ? ' none' : qt !== null ? ' q' : '') + tcls, 'className');
+        put(slot.gp, gp); put(slot.gp, 'gp' + (near ? ' nb' : '') + (gp === NONE ? ' none' : qt !== null ? ' q' : '') + tcls, 'className');
       }
     },
     boardMap: function (r) { var m = {}, b = R.board(r); for (var i = 0; i < b.length; i++) if (b[i]) m[b[i].idx] = b[i]; return m; },
@@ -508,9 +523,18 @@
       // card R7 (findings-live-2 item 13): on the grid and in the formation lap there is no delta: the hero is the target, his PB in this
       // car at this track (the race part's lap.pb, irdash's PbRef), BEST HERE; no PB: the grey dash
       var here = start ? (lp && num(lp.pb) && lp.pb > 0 ? lp.pb : null) : null;
+      // W28-A (findings-pass-24 item 2): in a race with no delta (lap 1, pit road, caution, the last lap) the hero is the interval to the car
+      // ahead (AHEAD, signed like the relative: minus, he is behind it) with the car behind on the second line (BEHIND); the leader: BEHIND alone
+      var iv = race && !start && d === null ? R.intervals(r, meRow) : null;
+      put($('zD'), 'zone split' + (iv ? ' iv' : ''), 'className');
+      $('dTwo').hidden = !(iv && iv.two !== null);
+      put($('dNum2'), iv && iv.two !== null ? iv.two : '');
       if (start) {
         put($('dRef'), 'Best here'); put($('dNum'), F.time(here));
         put($('dDelta'), 'd-delta here' + (here === null ? ' none' : ''), 'className');
+      } else if (iv) {
+        put($('dRef'), iv.one.k); put($('dNum'), iv.one.t);
+        put($('dDelta'), 'd-delta iv', 'className');
       } else {
         put($('dRef'), pb ? 'PB' : 'Best');
         put($('dNum'), G(d));
@@ -570,6 +594,17 @@
       put($('dSec'), h, 'innerHTML');
       put($('dSec'), 'd-sec n' + n + (fv ? ' has5' : ''), 'className');
     },
+    // W28-A: the intervals for D's hero when there is no delta: the board's int on his row (the car ahead in his class) and on the next
+    // row (the car behind him). { one: the hero, two: the second line or null }; null when the board has neither figure.
+    intervals: function (r, me) {
+      if (!me || !num(me.cp) || me.cp < 1) return null;
+      var b = R.board(r), a = null, c = null;
+      for (var i = 0; i < b.length; i++) { var x = b[i]; if (!x || String(x.cls) !== String(me.cls)) continue; if (x.cp === me.cp - 1) a = x; else if (x.cp === me.cp + 1) c = x; }
+      // a car a lap or more away has no interval to speak of (the standings say +1L there)
+      var ah = a && num(me.int) && !(me.down > a.down) ? G(-me.int) : null, bh = c && num(c.int) && !(c.down > me.down) ? G(c.int) : null;
+      if (ah !== null) return { one: { k: 'Ahead', t: ah }, two: bh };
+      return bh !== null ? { one: { k: 'Behind', t: bh }, two: null } : null;
+    },
     // N5: the car one place ahead of him in his class with a best lap (the board's order outside races is iRacing's best-lap order)
     toBeat: function (r, meRow) {
       if (!meRow || !num(meRow.cp) || meRow.cp < 2) return null;
@@ -585,6 +620,7 @@
       var cp = me && num(me.cp) && me.cp > 0 ? me.cp : r && r.classPos > 0 ? r.classPos : r && r.pos > 0 ? r.pos : 0;
       var pos = multi ? cp : me && num(me.p) && me.p > 0 ? me.p : r && r.pos > 0 ? r.pos : cp;
       var won = cp === 1, gap = won ? 'P1' : me && me.down >= 1 ? F.lapsDown(me.down) : me && num(me.gap) && me.gap > 0 ? F.gap(me.gap) : NONE;
+      put($('zD'), 'zone split', 'className'); $('dTwo').hidden = true;
       put($('dNum'), gap); put($('dRef'), won ? 'Winner' : 'Gap to winner');
       put($('dDelta'), 'd-delta fin' + (gap === NONE ? ' none' : ''), 'className');
       put($('dBar'), 'd-bar off', 'className');
@@ -610,6 +646,7 @@
     // (no lap is being timed); LAST and BEST stay on the right
     drawGone: function (r, g) {
       var lp = r && r.lap && typeof r.lap === 'object' ? r.lap : null;
+      put($('zD'), 'zone split', 'className'); $('dTwo').hidden = true;
       put($('dNum'), g.tow ? 'TOW ' + F.clock(g.tow) : 'RETIRED · LAP ' + g.out);
       put($('dRef'), '');
       put($('dDelta'), 'd-delta gone' + (g.tow ? ' tow' : ' out'), 'className');
@@ -668,7 +705,8 @@
       put($('eRows'), look, 'className');
       // N11: a long race (over 20 laps, or a timed race whose laps done and to go add up to more): each car's last stop, PIT 12, beside its chip
       var ln = R.lapNo(r), long = race && r && ((num(r.laps) && r.laps > LONG_RACE) || (!(r.laps > 0) && num(r.toGo) && num(ln) && ln + r.toGo > LONG_RACE));
-      var ctx = { r: r, multi: multi, now: now, race: race, v: fresh ? R.v : null, look: look, me: R.meRow(r), lapNo: ln, done: done, laps: R.laps || {}, long: !!long,
+      var p2 = {}; board.forEach(function (x) { if (x && x.cp === 2) p2[String(x.cls)] = x; });
+      var ctx = { p2: p2, final: race && (ph === 'final' || done), r: r, multi: multi, now: now, race: race, v: fresh ? R.v : null, look: look, me: R.meRow(r), lapNo: ln, done: done, laps: R.laps || {}, long: !!long,
         total: r && num(r.laps) && r.laps > 0 ? r.laps : 0,
         start: ph === 'grid' || ph === 'formation', grid: done && board.some(function (x) { return x && num(x.g); }) }, firstHead = true;
       for (var s = 0; s < R.eSlots.length; s++) {
@@ -765,6 +803,9 @@
           // (findings-pass-4 item 3): the lap he is on, counted as the strip counts (LAP 31 under LAP 31/52, not his laps done)
           var lc = ctx.race ? R.leaderLap(x, ctx) : null;
           o.gp = lc !== null ? 'LAP ' + lc : NONE; o.gpCls = 'gp' + (lc !== null ? ' lc' : '');
+          // W28-A (item 10): on the last lap and after the flag the leader's cell is his lead over P2, signed like the relative (minus: ahead)
+          var s2 = ctx.final ? ctx.p2[String(x.cls)] : null;
+          if (s2 && !(s2.down >= 1) && num(s2.gap) && s2.gap > 0) { o.gp = G(-s2.gap); o.gpCls = 'gp'; }
         } else o.gp = x.down >= 1 ? F.lapsDown(x.down) : G(x.gap);
         o.iv = lead ? NONE : a && num(x.down) && num(a.down) && x.down > a.down ? F.lapsDown(x.down - a.down) : G(x.int);
         // card R6: on the grid and in the parade no gaps (broadcast.md 2: they mean nothing yet); after the flag the places won from the

@@ -172,10 +172,14 @@ try {
   ok "caution: CAUTION in amber before the lap counter ($($l.A.lap))" ($l.A.lap -eq 'Caution · LAP 33/52' -and $l.raceCls -match 'caution')
   ok "caution: the incident chip turns amber within 3 of the limit ($($l.A.inc))" ($l.A.inc -eq 'INC 15x / 17' -and $l.A.incNear -and $l.A.incNumColor -eq $l.tok.amber)
   ok "3. fuel chip under caution when short: PIT and the litres to add, amber ($($l.A.fuel))" ($l.A.fuel -eq 'PIT · 24 L' -and $l.A.fuelCls -match '\bnow\b' -and $l.A.fuelLastColor -eq $l.tok.amber)
-  ok "caution: D fades, its delta is the dash (caution laps have none) ($($l.D.op) $($l.D.num))" ([double]$l.D.op -lt 0.5 -and $l.D.num -eq $dash)
+  # W28-A (item 2): caution laps have no delta; the hero is the interval to the car ahead (his board int), and D is not dimmed any more
+  $cm = @((Fx 'race-caution').board | Where-Object { $_.me })[0]
+  ok "caution: D has no delta, so its hero is the interval to the car ahead, not dimmed ($($l.D.op) $($l.D.num) $($l.D.ref))" ([double]$l.D.op -eq 1 -and $l.D.num -eq (G (-$cm.int)) -and $l.D.ref -eq 'Ahead')
   $pits = @($l.rows | Where-Object { $_.ch -eq 'PIT' } | ForEach-Object { $_.pl })
   ok "caution: PIT chips on the cars on pit road, black letters on amber ($($pits -join ' '))" ($pits.Count -eq 2 -and @($l.rows | Where-Object { $_.ch -eq 'PIT' })[0].chBg -eq $l.tok.chips.PIT -and @($l.rows | Where-Object { $_.ch -eq 'PIT' })[0].chColor -eq $l.tok.chipInk)
-  ok "R4 4. no delta: a grey dash at 56 px, no BEST label, no bar (critique 4) ($($l.D.deltaCls), $($l.D.numFs) px, label shown $($l.D.refShown))" ($l.D.deltaCls -match '\bnone\b' -and $l.D.numColor -eq (Cdp-Eval "(() => { const e = document.createElement('i'); e.style.color = 'var(--ink-4)'; document.body.appendChild(e); const c = getComputedStyle(e).color; e.remove(); return c; })()") -and $l.D.numFs -eq 56 -and -not $l.D.refShown -and -not $l.D.bar)
+  $l = Show 'lap1'      # lap 1 before irdash has any gap: the board's intervals are all null, so the grey dash stays
+  ok "R4 4. no delta and no interval either: a grey dash at 56 px, no BEST label, no bar (critique 4) ($($l.D.deltaCls), $($l.D.numFs) px, label shown $($l.D.refShown))" ($l.D.deltaCls -match '\bnone\b' -and $l.D.numColor -eq (Cdp-Eval "(() => { const e = document.createElement('i'); e.style.color = 'var(--ink-4)'; document.body.appendChild(e); const c = getComputedStyle(e).color; e.remove(); return c; })()") -and $l.D.numFs -eq 56 -and -not $l.D.refShown -and -not $l.D.bar)
+  $l = Show 'caution'
   $pr = @($l.rows | Where-Object { $_.ch -eq 'PIT' })[0]
   ok "R4 overlays 3: a car in the pit lane at half strength in the standings, its chip full ($($pr.op))" ([double]$pr.op -eq 0.5)
   Shot 'caution'
@@ -620,9 +624,9 @@ try {
   ok "R8 5. the car right behind closing: LAST a lap time ($($l.B[4].lt)), CAUGHT $($rel[4].catch) L in the loss colour ('$($cb.t)' $($cb.c))" ($l.B[4].lt -eq (T $rel[4].last) -and $cb.t -eq ('CAUGHT ' + $rel[4].catch + ' L') -and $cb.c -eq $l.tok.loss -and $cb.k -eq $l.tok.loss)
   ok "R8 5. every relative row's LAST is a lap time or the dash, no /L rate on the screen; the other rows carry no mark ($(($l.B | Where-Object { -not $_.hidden } | ForEach-Object { $_.lt }) -join ' '); '$($c1.t)')" (@($l.B | Where-Object { -not $_.hidden -and $_.lt -ne $dash -and $_.lt -notmatch '^(\d:)?\d{1,2}\.\d{3}$' }).Count -eq 0 -and $l.texts -notmatch '/L' -and $c1.t -eq '')
   $l = & $edit "r.rel[4].trend = 0.087; r.rel[4].catch = null"
-  ok "R8 5. the car behind dropping back: no CAUGHT, LAST stays ($((& $cxOf 4).t) | $($l.B[4].lt))" ((& $cxOf 4).t -eq '' -and $l.B[4].lt -eq (T $rel[4].last))
+  ok "R8 5. the car behind dropping back: no CAUGHT (W28-A: the label BEHIND instead), LAST stays ($((& $cxOf 4).t) | $($l.B[4].lt))" ((& $cxOf 4).t -notmatch 'CAUGHT' -and $l.B[4].lt -eq (T $rel[4].last))
   $l = & $edit "r.rel[4].trend = -0.38; r.rel[4].catch = 99"
-  ok "R8 5. a car behind that would only close after the flag (99 laps, 34 to go): no CAUGHT ('$((& $cxOf 4).t)')" ((& $cxOf 4).t -eq '')
+  ok "R8 5. a car behind that would only close after the flag (99 laps, 34 to go): no CAUGHT ('$((& $cxOf 4).t)')" ((& $cxOf 4).t -notmatch 'CAUGHT')
   $l = Show 'pitcall'
   # W8-P (findings-pass-6 idea 1): a triangle after the gap to the car right ahead and right behind: up = closing, down = opening; green when
   # that is good for him (closing on the car ahead, the car behind falling back), red when not; nothing under 0.05 s a lap; no column moves
@@ -673,7 +677,7 @@ try {
   $l = & $edit "r.fuel = Object.assign({}, __fx['race-green'].fuel, { stops: 0 })"
   ok "R7 N2: no stop needed: NO STOP after the laps ($($l.A.fuel))" ($l.A.fuel -eq 'FUEL 55.0 LAPS 23.8 / 34 NO STOP')
   $l = & $edit "delete r.trend; r.rel.forEach(x => { delete x.trend; delete x.catch; }); delete r.recent; r.board.forEach(b => delete b.stop); r.fuel = __fx['race-green'].fuel"
-  ok "R7: an irdash without the R7 fields: the old look (LAST on every relative row, no CATCH, the lap clock, no stop marks, the laps figure) ($($l.B[2].lt) | $($l.D.clk) | $($l.A.fuel))" ($l.B[2].lt -eq (T $rel[2].last) -and (& $cxOf 2).t -eq '' -and $l.D.clk -match '^(\d:)?\d{1,2}\.\d$' -and @($l.rows | Where-Object { $_.ch -match '^PIT \d+$' }).Count -eq 0 -and $l.A.fuel -eq 'FUEL 55.0 LAPS 23.8 / 34')
+  ok "R7: an irdash without the R7 fields: the old look (LAST on every relative row, no CATCH, the lap clock, no stop marks, the laps figure) ($($l.B[2].lt) | $($l.D.clk) | $($l.A.fuel))" ($l.B[2].lt -eq (T $rel[2].last) -and (& $cxOf 2).t -notmatch 'CATCH' -and $l.D.clk -match '^(\d:)?\d{1,2}\.\d$' -and @($l.rows | Where-Object { $_.ch -match '^PIT \d+$' }).Count -eq 0 -and $l.A.fuel -eq 'FUEL 55.0 LAPS 23.8 / 34')
   $l = Show 'practice' 'session-single' '{ sessNum: 0, timeRemain: 1214.5 }'
   $l = & $edit "r.rel[2].trend = -0.3; r.rel[2].catch = 3; r.recent = [111.2, 110.9]"
   ok "R7 N1 outside a race: no CATCH, LAST ($($l.B[2].lt) '$((& $cxOf 2).t)'); N7: his recent laps there too ($(Cdp-Eval "document.querySelectorAll('#dSec .clk.five .lv').length"))" ($l.B[2].lt -notmatch '/L' -and (& $cxOf 2).t -eq '' -and [int](Cdp-Eval "document.querySelectorAll('#dSec .clk.five .lv').length") -eq 2)
@@ -741,6 +745,8 @@ try {
     if ($nm -match '^(practice|practice-best|qualifying|grid|formation)$') { continue }
     $s = $(if ($sessOf.ContainsKey($nm)) { $sessOf[$nm] } else { 'session-single' })
     $f = Fx $fn; $l = Show $nm $s
+    # W28-A (item 10): on the last lap and after the flag the leader's cell is his lead over P2, not the lap
+    if ($f.phase -eq 'final' -or $f.phase -eq 'finished') { $lapSeen += "$nm lead"; continue }
     $meB = @($f.board | Where-Object { $_.me })[0]; $ld = @($f.board | Where-Object { [string]$_.cls -eq [string]$meB.cls -and $_.cp -eq 1 })[0]
     $row = @($l.rows | Where-Object { $_.pl -eq ('#' + $ld.num) })[0]
     $hdr = $(if ($l.A.lap -match '^(FINAL LAP|FINISHED)$') { [string]$f.laps } elseif ($l.A.lap -match 'LAP (\d+)') { $Matches[1] } else { '?' })
@@ -807,21 +813,135 @@ try {
   $l = Cdp-Json '__look()'
   ok "W12-F 3. with a reference lap the delta has three decimals and the clock runs ($($l.D.num), clock $($l.D.clk))" ($l.D.num -match '^[+\u2212]\d\.\d{3}$' -and $l.D.clk -eq '20.5')
 
-  # flag flash (caught mid-flash), a flag already out when the screen comes up, no data, feed frozen
-  Section '1. flag flash, no data, feed frozen'
-  $l = Show 'green'
+  # W28-A (findings-pass-24 item 1): the flag is a chip in one fixed slot, in the flag's colour, for as long as R.flag() names it (the shell's
+  # flag with the light box's 3 s minimum); the strip no longer flashes; the lap counter never moves for it
+  Section '1. flag chip, no data, feed frozen'
+  $chipJs = "(() => { const e = document.getElementById('aFlag'), cs = getComputedStyle(e), r = e.getBoundingClientRect(), lap = document.getElementById('aLap').getBoundingClientRect(), z = document.getElementById('zA').getBoundingClientRect();" +
+    " return { t: e.textContent, vis: cs.visibility === 'visible', bg: cs.backgroundColor, c: cs.color, x: Math.round(r.left), w: Math.round(r.width), h: Math.round(r.height), fs: cs.fontSize, lapL: Math.round(lap.left), lapR: Math.round(lap.right), zR: Math.round(z.right), strip: document.getElementById('zA').className }; })()"
+  $l = Show 'yellow-local'
+  $c0 = Cdp-Json $chipJs; $lap0 = $l.A.lap
+  ok "W28-A flag chip: no flag, no chip; the slot is reserved (200 x 64 px) ($($c0.vis) $($c0.w)x$($c0.h))" (-not $c0.vis -and $c0.t -eq '' -and $c0.w -eq 200 -and $c0.h -eq 64)
+  $null = Cdp-Eval "window.__flag = 'yellow'; 1"; Start-Sleep -Milliseconds 700
+  $l = Cdp-Json '__look()'; Common 'flag-yellow' $l; $c1 = Cdp-Json $chipJs
+  ok "W28-A flag chip: a local yellow is YELLOW in amber, black letters, 40 px ($($c1.t) $($c1.bg) $($c1.c) $($c1.fs))" ($c1.t -eq 'YELLOW' -and $c1.vis -and $c1.bg -eq $l.tok.amber -and $c1.c -eq $l.tok.chipInk -and $c1.fs -eq '40px')
+  ok "W28-A flag chip: the strip does not flash or change colour, the lap counter says what it said ($($c1.strip) '$($l.A.lap)')" ($c1.strip -eq 'zone strip' -and $l.A.lap -eq $lap0 -and $lap0 -eq 'LAP 31/52')
+  ok "W28-A flag chip: the slot and the lap counter do not move for the chip ($($c0.x) -> $($c1.x), lap $($c0.lapL)-$($c0.lapR) -> $($c1.lapL)-$($c1.lapR))" ($c1.x -eq $c0.x -and $c1.w -eq $c0.w -and $c1.lapL -eq $c0.lapL -and $c1.lapR -eq $c0.lapR -and $c1.x + $c1.w -lt $c1.zR)
+  Shot 'w28-flag-yellow'
+  Start-Sleep -Milliseconds 3500
+  $c2 = Cdp-Json $chipJs
+  ok "W28-A flag chip: 3.5 s later (the 2 s flash is gone) the chip is still there while R.flag() names the flag ($($c2.t))" ($c2.t -eq 'YELLOW' -and $c2.vis)
+  $null = Cdp-Eval "window.__flag = ''; 1"; Start-Sleep -Milliseconds 700
+  $c3 = Cdp-Json $chipJs; $l = Cdp-Json '__look()'
+  ok "W28-A flag chip: the flag goes, the chip goes, the slot and the lap counter stay ($($c3.t) | $($c3.x) $($c3.lapL))" ($c3.t -eq '' -and -not $c3.vis -and $c3.x -eq $c0.x -and $c3.lapL -eq $c0.lapL -and $l.A.lap -eq $lap0)
+  # debris: the yellow's kind is read from iRacing's own bit (0x40) while it is up and kept for the minimum
+  $null = Cdp-Eval "window.__flag = 'yellow'; 1"; $l = & $edit "r.flags.raw = r.flags.raw | 0x40"
+  $c1 = Cdp-Json $chipJs
+  ok "W28-A flag chip: debris is DEBRIS ($($c1.t))" ($c1.t -eq 'DEBRIS' -and $c1.bg -eq $l.tok.amber)
+  $l = & $edit "r.flags.raw = r.flags.raw & ~0x40"; $c1 = Cdp-Json $chipJs
+  ok "W28-A flag chip: the debris bit gone but the flag held by the 3 s minimum: still DEBRIS ($($c1.t))" ($c1.t -eq 'DEBRIS')
+  $null = Cdp-Eval "window.__flag = ''; 1"
+  # blue
+  $l = Show 'blue'
   $null = Cdp-Eval "window.__flag = 'blue'; 1"; Start-Sleep -Milliseconds 700
-  $l = Cdp-Json '__look()'; Common 'flag' $l
-  ok "flag: a new flag gives the strip its colour and its name (blue = cyan, '$($l.A.lap)')" ($l.stripCls -match 'flash f-blue' -and $l.stripBg -eq $l.tok.cyan -and $l.A.lap -eq 'Blue flag')
-  Shot 'flag'
-  Start-Sleep -Milliseconds 1700
-  $l = Cdp-Json '__look()'
-  ok "flag: 2 s later the strip is back to normal while the flag is still out ($($l.stripCls))" ($l.stripCls -eq 'zone strip')
+  $l = Cdp-Json '__look()'; Common 'flag-blue' $l; $c1 = Cdp-Json $chipJs
+  ok "W28-A flag chip: blue is BLUE in cyan ($($c1.t) $($c1.bg))" ($c1.t -eq 'BLUE' -and $c1.bg -eq $l.tok.cyan -and $c1.vis -and $l.A.lap -eq 'LAP 31/52')
+  Shot 'w28-flag-blue'
+  Start-Sleep -Milliseconds 3500
+  ok "W28-A flag chip: blue is still named 3.5 s later, the one he must act on ($((Cdp-Json $chipJs).t))" ((Cdp-Json $chipJs).t -eq 'BLUE')
+  # red, white, black, and the ones with no chip
+  $l = Show 'green'
+  $want = [ordered]@{ red = @('RED', $l.tok.loss); white = @('WHITE', $l.tok.ink); black = @('BLACK', $null); orange = @('', $null); checkered = @('', $null); green = @('', $null); warning = @('', $null) }
+  foreach ($k in $want.Keys) {
+    $null = Cdp-Eval "window.__flag = '$k'; 1"; Start-Sleep -Milliseconds 600
+    $c1 = Cdp-Json $chipJs
+    $good = $c1.t -eq $want[$k][0] -and $c1.vis -eq ($want[$k][0] -ne '') -and ($null -eq $want[$k][1] -or $c1.bg -eq $want[$k][1])
+    ok "W28-A flag chip: flag '$k' -> '$($want[$k][0])' ($($c1.t) $($c1.bg))" $good
+  }
+  $null = Cdp-Eval "window.__flag = 'black'; 1"; Start-Sleep -Milliseconds 600
+  $c1 = Cdp-Json $chipJs
+  ok "W28-A flag chip: black is the page's own black with a 2 px ink outline and ink letters ($($c1.bg) $($c1.c))" ($c1.c -eq $l.tok.ink -and (Cdp-Eval "getComputedStyle(document.getElementById('aFlag')).boxShadow") -match '2px')
+  $l = Show 'black'; $null = Cdp-Eval "window.__flag = 'black'; 1"; Start-Sleep -Milliseconds 600
+  $l = Cdp-Json '__look()'; $c1 = Cdp-Json $chipJs
+  ok "W28-A flag chip: his penalty chip already says BLACK · PIT, so no second black chip ($($c1.t))" ($c1.t -eq '' -and -not $c1.vis)
+  # grid: before the green
+  $l = Show 'grid'; $c1 = Cdp-Json $chipJs
+  ok "W28-A flag chip: GRID before the green, in the quiet raise colour ($($c1.t) $($c1.bg))" ($c1.t -eq 'GRID' -and $c1.vis -and $c1.bg -eq $l.tok.raise)
+  Shot 'w28-flag-grid'
+  # a full-course caution: no chip, the strip keeps the CAUTION prefix
+  $l = Show 'caution'; $null = Cdp-Eval "window.__flag = 'yellow'; 1"; Start-Sleep -Milliseconds 700
+  $l = Cdp-Json '__look()'; $c1 = Cdp-Json $chipJs
+  ok "W28-A flag chip: a full-course caution keeps the CAUTION prefix and has no chip ($($l.A.lap) | '$($c1.t)')" ($l.A.lap -match '^CAUTION . LAP 33/52$' -and $c1.t -eq '' -and -not $c1.vis)
+  # the worst strip: multiclass, a flag, the fuel call
+  $l = Show 'multiclass' 'session-multi3'; $null = Cdp-Eval "window.__flag = 'blue'; 1"; Start-Sleep -Milliseconds 700
+  $l = Cdp-Json '__look()'; Common 'flag-multiclass' $l
+  ok "W28-A flag chip: in multiclass the strip still holds everything ($($l.A.lap) | $((Cdp-Json $chipJs).t))" ((Cdp-Json $chipJs).t -eq 'BLUE')
+  $null = Cdp-Eval "window.__flag = ''; 1"
+  # a flag already out when the screen comes up is shown at once (the chip is a state, not an event)
+  $l = Show 'green'
   $null = Cdp-Eval "window.__shown = false; RacePage.shownFrom = () => window.__shown; window.__flag = 'yellow'; 1"; Start-Sleep -Milliseconds 700
   $null = Cdp-Eval "window.__shown = true; 1"; Start-Sleep -Milliseconds 700
-  $l = Cdp-Json '__look()'
-  ok "flag: a flag already out when the screen comes up does not flash ($($l.stripCls))" ($l.stripCls -eq 'zone strip')
+  $l = Cdp-Json '__look()'; $c1 = Cdp-Json $chipJs
+  ok "W28-A flag chip: a flag already out when the screen comes up shows at once ($($c1.t) $($l.stripCls))" ($c1.t -eq 'YELLOW' -and $l.stripCls -eq 'zone strip')
   $null = Cdp-Eval "RacePage.shownFrom = null; window.__flag = ''; 1"
+
+  # ---- W28-A (findings-pass-24 items 2, 3, 4, 10): the interval hero, the 44 px gaps, AHEAD / BEHIND, the leader's lead
+  Section 'W28-A. no delta: the interval hero; the 44 px gaps beside him; AHEAD / BEHIND; the leader''s lead over P2'
+  $heroJs = "(() => { const q = id => document.getElementById(id), cs = e => getComputedStyle(e), two = q('dTwo'), n = q('dNum'), n2 = q('dNum2');" +
+    " return { num: n.textContent, ref: q('dRef').textContent, fs: cs(n).fontSize, color: cs(n).color, cls: q('dDelta').className, twoVis: !two.hidden && cs(two).display !== 'none', num2: n2.textContent, ref2: q('dRef2').textContent, fs2: cs(n2).fontSize," +
+    " op: cs(q('zD')).opacity, zcls: q('zD').className, refVis: cs(q('dRef')).display !== 'none' && cs(q('dRef')).visibility !== 'hidden', secs: document.querySelectorAll('#dSec .sc').length }; })()"
+  $nb = { param($f) $b = @($f.board); $me = @($b | Where-Object { $_.me })[0]; $a = @($b | Where-Object { [string]$_.cls -eq [string]$me.cls -and $_.cp -eq $me.cp - 1 })[0]; $c = @($b | Where-Object { [string]$_.cls -eq [string]$me.cls -and $_.cp -eq $me.cp + 1 })[0]; @{ me = $me; a = $a; c = $c } }
+  foreach ($nm in 'lap1', 'caution', 'pit') {
+    $l = Show $nm
+    # lap 1 has no gaps yet in the recorded frame: give the board its intervals (his row 0.80, the others 0.70 + 0.01 a place)
+    if ($nm -eq 'lap1') { $l = & $edit "r.board.forEach((b, i) => { b.gap = i * 0.7; b.int = i ? Math.round((0.7 + i * 0.01) * 1000) / 1000 : null; })" }
+    Common "w28-$nm" $l; $h = Cdp-Json $heroJs; $f = Cdp-Json 'data.state.race'; $x = & $nb $f
+    ok "W28-A hero ($nm): no delta, the hero is AHEAD and the interval to the car ahead, signed, three decimals: $($h.num) $($h.ref)" ($h.num -eq (G (-$x.me.int)) -and $h.ref -eq 'Ahead' -and $h.cls -eq 'd-delta iv' -and $h.color -eq $l.tok.ink -and $h.refVis)
+    ok "W28-A hero ($nm): the car behind on the second line, BEHIND: $($h.num2) $($h.ref2) ($($h.fs2))" ($h.twoVis -and $h.num2 -eq (G $x.c.int) -and $h.ref2 -eq 'Behind' -and $h.fs2 -eq '36px')
+    ok "W28-A hero ($nm): the hero is big, the zone is not dimmed, the sectors stay ($($h.fs), opacity $($h.op), $($h.secs) sectors)" ([double]($h.fs -replace 'px', '') -ge 72 -and $h.op -eq '1' -and $h.zcls -match 'iv' -and $h.secs -ge 3)
+  }
+  Shot 'w28-ahead-lap1'
+  $l = Show 'caution'; Shot 'w28-ahead-caution'
+  # the delta stays the hero when there is one; the interval line is gone
+  $l = Show 'green'; $h = Cdp-Json $heroJs
+  ok "W28-A hero: with a delta the delta is the hero, 96 px, no second line ($($h.num) $($h.ref) $($h.fs) two $($h.twoVis))" ($h.num -eq ($M + '0.342') -and $h.ref -eq 'Best' -and $h.fs -eq '96px' -and -not $h.twoVis -and $h.cls -notmatch '\biv\b')
+  # the leader: BEHIND alone
+  $l = Show 'lap1'
+  $l = & $edit "r.board.forEach((b, i) => { b.gap = i * 0.7; b.int = i ? Math.round((0.7 + i * 0.01) * 1000) / 1000 : null; })"
+  $l = & $edit "const me = r.board.find(x => x.me), old = r.board.find(x => x.cp === 1); old.cp = me.cp; old.p = me.p; me.cp = 1; me.p = 1; me.int = null; me.gap = 0"
+  $h = Cdp-Json $heroJs; $c2 = @((Cdp-Json 'data.state.race').board | Where-Object { $_.cp -eq 2 })[0]
+  ok "W28-A hero: when he is P1 the hero is the car behind, BEHIND, alone ($($h.num) $($h.ref) two $($h.twoVis))" ($h.ref -eq 'Behind' -and $h.num -eq (G $c2.int) -and -not $h.twoVis)
+  # last lap with no delta
+  $l = Show 'final'
+  $l = & $edit "r.lap.delta = null; r.lap.deltaPb = null"; Start-Sleep -Milliseconds 400
+  $h = Cdp-Json $heroJs; $f = Fx 'race-final'; $x = & $nb $f; Common 'w28-final' $l
+  ok "W28-A hero (last lap, no delta): AHEAD and BEHIND ($($h.num) $($h.ref) | $($h.num2) $($h.ref2))" ($h.num -eq (G (-$x.me.int)) -and $h.ref -eq 'Ahead' -and $h.twoVis -and $h.num2 -eq (G $x.c.int))
+  # the leader's cell on the last lap: the lead over P2, signed (minus: ahead of him)
+  $ldr = @($f.board | Where-Object { $_.cp -eq 1 })[0]; $p2 = @($f.board | Where-Object { $_.cp -eq 2 })[0]
+  $row = @($l.rows | Where-Object { $_.pl -eq ('#' + $ldr.num) })[0]
+  ok "W28-A leader: on the last lap his GAP cell is the lead over P2, $($row.gp) (want $(G (-$p2.gap)))" ($row.gp -eq (G (-$p2.gap)) -and $row.gpColor -eq $l.tok.ink)
+  Shot 'w28-final'
+  $l = Show 'finished'; $f = Fx 'race-finished'
+  $ldr = @($f.board | Where-Object { $_.cp -eq 1 })[0]; $p2 = @($f.board | Where-Object { $_.cp -eq 2 })[0]; $row = @($l.rows | Where-Object { $_.pl -eq ('#' + $ldr.num) })[0]
+  ok "W28-A leader: after the flag the same, $($row.gp) (want $(G (-$p2.gap)))" ($row.gp -eq (G (-$p2.gap)))
+  $l = Show 'green'; $ldr = @((Fx 'race-green').board | Where-Object { $_.cp -eq 1 })[0]; $row = @($l.rows | Where-Object { $_.pl -eq ('#' + $ldr.num) })[0]
+  ok "W28-A leader: mid-race it is still the lap he is on ($($row.gp))" ($row.gp -eq 'LAP 31')
+  # the 44 px gaps beside him, the labels
+  $relJs = "(() => [].slice.call(document.querySelectorAll('#bRows .rr')).map(r => { const g = r.querySelector('.gp'), x = r.querySelector('.cx'), cs = getComputedStyle(g), cx = getComputedStyle(x), rg = document.createRange(); rg.selectNodeContents(g); const b = rg.getBoundingClientRect(), gb = g.getBoundingClientRect();" +
+    " return { fs: cs.fontSize, h: Math.round(r.getBoundingClientRect().height), t: g.textContent, w: Math.round(b.width), colW: Math.round(gb.width), over: b.left < gb.left - 0.5 || b.right > gb.right + 0.5, cx: x.textContent, cxFs: cx.fontSize, cxColor: cx.color, cxCls: x.className, cxTT: cx.textTransform, hid: r.hidden }; }))()"
+  $l = Show 'green'; $rj = (Cdp-Json "({ rows: $relJs })").rows
+  ok "W28-A gaps: the two rows beside him are 44 px, the other gaps 32 px, every row still 44 px high ($(($rj | ForEach-Object { $_.fs }) -join ' '))" ($rj[2].fs -eq '44px' -and $rj[4].fs -eq '44px' -and @($rj | Where-Object { $_.h -ne 44 }).Count -eq 0 -and @(0, 1, 5, 6 | Where-Object { $rj[$_].fs -ne '32px' }).Count -eq 0)
+  ok "W28-A gaps: the column holds them, nothing runs out of it ($($rj[2].t) $($rj[2].w) of $($rj[2].colW) px)" (@($rj | Where-Object { $_.over }).Count -eq 0 -and $rj[2].colW -ge 190)
+  ok "W28-A labels: AHEAD and BEHIND in the CATCH slot, 20 px grey caps; none on the other rows ($($rj[2].cx) / $($rj[4].cx))" ($rj[2].cx -eq 'AHEAD' -and $rj[4].cx -eq 'BEHIND' -and $rj[2].cxFs -eq '20px' -and $rj[2].cxColor -eq $l.tok.ink3 -and $rj[4].cxColor -eq $l.tok.ink3 -and $rj[2].cxCls -match 'lbl' -and @(0, 1, 3, 5, 6 | Where-Object { $rj[$_].cx -ne '' }).Count -eq 0)
+  Common 'w28-gaps' $l
+  Shot 'w28-gaps'
+  # a CATCH mark takes the slot's label place
+  $l = & $edit "r.rel[2].trend = -0.3; r.rel[2].catch = 5; r.rel[4].trend = -0.3; r.rel[4].catch = 4"; $rj = (Cdp-Json "({ rows: $relJs })").rows
+  ok "W28-A labels: with a CATCH / CAUGHT mark the label is not there ($($rj[2].cx) / $($rj[4].cx))" ($rj[2].cx -match '^CATCH 5 L$' -and $rj[4].cx -match '^CAUGHT 4 L$' -and $rj[2].cxCls -notmatch 'lbl')
+  # a big gap still fits the column; the grid and the parade have no labels
+  $l = & $edit "r.rel[2].trend = null; r.rel[4].trend = null; r.rel[2].gap = -99.999; r.rel[4].gap = 99.999"; $rj = (Cdp-Json "({ rows: $relJs })").rows
+  ok "W28-A gaps: $($rj[2].t) / $($rj[4].t) at 44 px fit the column ($($rj[2].w) / $($rj[4].w) of $($rj[2].colW) px)" (@($rj | Where-Object { $_.over }).Count -eq 0)
+  $l = Show 'grid'; $rj = (Cdp-Json "({ rows: $relJs })").rows
+  ok "W28-A labels: none on the grid ($($rj[2].cx) / $($rj[4].cx)) and the QUAL times keep their size ($($rj[2].fs))" ($rj[2].cx -eq '' -and $rj[4].cx -eq '' -and $rj[2].fs -eq '28px')
 
   Open-Page
   Start-Sleep -Milliseconds 700

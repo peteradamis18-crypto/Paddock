@@ -84,7 +84,7 @@
     while (walk.nextNode()) {
       var n = walk.currentNode, el = n.parentElement, t = n.nodeValue.trim(); if (!t || !shown(el)) continue;
       var cs = getComputedStyle(el), fs = parseFloat(cs.fontSize), rg = document.createRange(); rg.selectNodeContents(n); var r = rg.getBoundingClientRect();
-      if (fs < 24 && !(fs === 20 && el.closest('.row .ch.stop'))) small.push(t + ' ' + fs);     // card R8: the last-stop mark is the one 20 px text
+      if (fs < 24 && !(fs === 20 && (el.closest('.row .ch.stop') || el.closest('.rr .cx.lbl')))) small.push(t + ' ' + fs);     // card R8: the last-stop mark; W28-A: AHEAD / BEHIND (the two 20 px texts)
       if (r.left < 1380 && r.right > 540 && r.bottom > 1012 && r.top < 1070) km.push(t);
       if (r.left < 0 || r.top < 0 || r.right > 1920.5 || r.bottom > 1080.5) out.push(t);
       // clipped: the text runs past its own box (ellipsis) or out of its zone
