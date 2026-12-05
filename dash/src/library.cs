@@ -132,7 +132,10 @@ namespace IRDash
             try { got = FindIbtName(s.StartMs, s.Duration); } catch (Exception ex) { Log.W("library: telemetry name for " + s.Id + ": " + ex.Message); }
             bool say = false;
             lock (ibtNamed) { if (got != null) { ibtNamed[s.Id] = got; ibtMissAt.Remove(s.Id); say = ibtSaid.Add(s.Id); if (say) IbtLogLines++; } else ibtMissAt[s.Id] = Library.Now; }
-            if (say) Log.W("library: session " + s.Id + " named from its telemetry file: " + got[0] + ", " + got[1] + (got[3].Length > 0 ? ", " + got[3] : ""));
+            // W32-C: written into the sidecar once, so the next start reads the name from there and says nothing (25 lines on 12-04)
+            bool kept = false;
+            if (say) { try { kept = Recorder.LibSetName(s, got[0], got[1], got[2], got[3]); } catch { } }
+            if (say) Log.W("library: session " + s.Id + " named from its telemetry file: " + got[0] + ", " + got[1] + (got[3].Length > 0 ? ", " + got[3] : "") + (kept ? " (kept in its sidecar)" : ""));
             return got;
         }
 
@@ -322,7 +325,9 @@ namespace IRDash
         static readonly object gate = new object();
         const double Gb = 1073741824.0;
         public const int TrashDays = 14, PracticeDays = 14;
-        const double FreeShare = 0.15;              // "low space" and the target of FREE UP SPACE: 15 % of the volume free
+        // W32-C: "low space" and the target of FREE UP SPACE are the recorder's one disk figure (Recorder.MinFreeGb, 50 GB): below it a race
+        // stays as segments, so RACES says so from the same figure (it warned at 15 % of the volume, about 39 GB here: a silent band)
+        static long LowBytes { get { return (long)(Recorder.LibMinFreeGb * Gb); } }
         const double UndoMs = 60000;                // the page offers UNDO for 8 s; the server keeps the batch for 60 s (a slow press still works)
         const double DefaultRaceBytes = 1.2 * Gb;   // "about N more races" before any race was recorded
         const double AnswerMs = 2000;               // a repeated press within 2 s gets the first press's answer again
@@ -627,7 +632,7 @@ namespace IRDash
 
         public sealed class FreeResult { public int Count; public long Bytes; public string Say = ""; }
 
-        // FREE UP SPACE: delete for good the oldest races already on YouTube ("shared"), oldest first, until 15 % of the volume is free.
+        // FREE UP SPACE: delete for good the oldest races already on YouTube ("shared"), oldest first, until the recorder's 50 GB floor is free again.
         // Never a race that is not shared (or still sharing, or failed), never one Peter kept by a press. A race kept by AutoKeep may go
         // once it is on YouTube. Measured again after every file.
         public static FreeResult FreeUpSpace()
@@ -636,7 +641,7 @@ namespace IRDash
             if (ShareState == null) { res.Say = "Nothing freed: Paddock cannot tell yet which races are on YouTube"; return res; }
             lock (gate)
             {
-                long[] d = Measure(); long target = (long)(d[1] * FreeShare);
+                long[] d = Measure(); long target = LowBytes;
                 if (d[0] >= target) { res.Say = "Nothing to free: " + (d[0] / Gb).ToString("0", Inv) + " GB is free"; return res; }
                 List<RaceInfo> all = SessionIndex.All(true);
                 all.Sort(delegate (RaceInfo a, RaceInfo b) { return a.StartMs.CompareTo(b.StartMs); });
@@ -836,7 +841,7 @@ namespace IRDash
         }
 
         // ---------------- storage ----------------
-        public sealed class Store { public long Used, Free, Total, Trash; public int MoreRaces; public bool LowSpace; }
+        public sealed class Store { public long Used, Free, Total, Trash; public int MoreRaces, Segments; public bool LowSpace; }     // Segments: W32-C, races kept as segments for lack of disk
         public static Store Storage() { List<RaceInfo> t = TrashList(); long b = 0; foreach (RaceInfo r in t) b += r.Bytes; return Storage(SessionIndex.All(), b); }
         static Store Storage(List<RaceInfo> races, long trashBytes)
         {
@@ -849,7 +854,8 @@ namespace IRDash
             st.Trash = trashBytes;
             double avg = raceCount > 0 ? (double)raceBytes / raceCount : DefaultRaceBytes;
             st.MoreRaces = (int)Math.Max(0, Math.Floor(st.Free / avg));
-            st.LowSpace = st.Total > 0 && st.Free < st.Total * FreeShare;
+            st.LowSpace = st.Total > 0 && st.Free < LowBytes;
+            st.Segments = Recorder.LibHeldForDisk();
             return st;
         }
         static string GbOf(long b) { return Math.Round(b / Gb, MidpointRounding.AwayFromZero).ToString("0", Inv); }   // half a GB in the trash shows as 1, not 0
@@ -857,7 +863,7 @@ namespace IRDash
         static string StoreJson(Store st)
         {
             return "{\"usedGb\":" + GbOf(st.Used) + ",\"freeGb\":" + GbOf(st.Free) + ",\"trashGb\":" + GbOf(st.Trash) +
-                   ",\"moreRaces\":" + st.MoreRaces.ToString(Inv) + ",\"lowSpace\":" + (st.LowSpace ? "true" : "false") + "}";
+                   ",\"moreRaces\":" + st.MoreRaces.ToString(Inv) + ",\"lowSpace\":" + (st.LowSpace ? "true" : "false") + ",\"segments\":" + st.Segments.ToString(Inv) + "}";
         }
 
         // ---------------- JSON ----------------
@@ -1414,7 +1420,7 @@ namespace IRDash
         // what FREE UP SPACE would delete now (the same choice as FreeUpSpace, without deleting): the page's "delete the 6 oldest shared races (7 GB)"
         static string FreeUpJson(List<RaceInfo> all)
         {
-            long[] d = Measure(); long target = (long)(d[1] * FreeShare), free = d[0], bytes = 0; int n = 0;
+            long[] d = Measure(); long target = LowBytes, free = d[0], bytes = 0; int n = 0;
             List<RaceInfo> old = new List<RaceInfo>(all);
             old.Sort(delegate (RaceInfo a, RaceInfo b) { return a.StartMs.CompareTo(b.StartMs); });
             foreach (RaceInfo r in old)

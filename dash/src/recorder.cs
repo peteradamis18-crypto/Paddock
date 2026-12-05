@@ -180,6 +180,8 @@ namespace IRDash
         public double StartMs, EndMs; public int SessionNum = -99; public double UniqueId = -1;
         public bool Open = true, SaveWhenDone, Recovered, Saved, Saving, FinishQueued; public double RetryAfterMs;
         public double ClipWaitMs, ClipWaitLast;      // W14-D: how long the session file has waited for its clips (Recorder.ClipsWaitLocked)
+        public bool DiskHeld;       // W32-C: finished but kept as segments (under MinFreeGb free); RACES shows SEGMENTS · DISK while any is
+        public string OpenFacts = "";      // W32-C: what the begun sidecar (rec\open-<id>.json) last said, so it is written only when it changes
         public bool PeterKept;      // W1-1: Peter pressed KEEP (sidecar "keptBy":"peter"); a race kept by AutoKeep is "auto" (FREE UP SPACE may take it once shared)
         public long Bytes, Created; public double Duration;
         public List<RecSeg> Segs = new List<RecSeg>();
@@ -300,8 +302,11 @@ namespace IRDash
         static string source = "screen";                       // "screen" (ddagrab) or "test" (a made-up picture, sandbox only)
         static Thread loop, worker;
 
-        // the free-space rule and the sandbox knobs (a test may change the knobs, nobody else)
-        const double MinFreeGb = 50;
+        // the free-space rule and the sandbox knobs (a test may change the knobs, nobody else).
+        // W32-C: ONE disk figure. Below it a finished race stays as segments, clips are skipped, recording pauses, the library's
+        // clean-up starts and RACES warns (Library.Storage reads LibMinFreeGb). Two figures (50 GB here, 15 % of the volume there,
+        // about 39 GB on Peter's disk) left a band where a race was kept as segments with no word on any screen (findings-pass-28 item 7).
+        internal const double MinFreeGb = 50;
         static int keepOverrideSec, segSecs = 10, graceSecs = 20; static double minLap = 15, testBar; static bool testBlack; static long freeOverride = -1;
 
         // the ffmpeg run
@@ -319,7 +324,7 @@ namespace IRDash
 
         // S1 whole-session video: one file per iRacing session, kept by rules, SAVE keeps one forever
         // the last 8 sessions / 60 GB: 3 / 30 GB threw away the video of his last outing within a day (2026-10-18: the 08:36 qualifying, the HOME REVIEW session, was gone by evening) with 340 GB free
-        const double RecentBudgetGb = 60, SavedBudgetGb = 150, MinFreeGbSession = 50;
+        const double RecentBudgetGb = 60, SavedBudgetGb = 150;
         static readonly List<RecSess> sessions = new List<RecSess>();     // finished sessions (on disk), newest last
         static RecSess openSess;                                          // the session being recorded now
         static readonly List<RecSess> finishing = new List<RecSess>();
@@ -828,6 +833,8 @@ namespace IRDash
                 });
             }
             if (ff == null) QueueFinishing();
+            // W32-C: the open session's facts on disk every 5 s when they changed (a restart mid-race keeps them)
+            if (now - lastOpenSave > 5000) { lastOpenSave = now; RecSess os; lock (gate) os = openSess; if (os != null) SaveOpen(os); }
             if (r != null && ff != null && !r.FirstSeg && !r.StuckSaid && now - r.StartMs > 30000)
             {
                 r.StuckSaid = true; black = true; note = "no picture came from the screen";
@@ -1452,6 +1459,7 @@ namespace IRDash
             lock (gate) openSess = s;
             AdoptRun(s);
             Log.W("recorder: session " + s.Id + " started (" + (s.Car.Length > 0 ? s.Car + ", " : "") + (s.Track.Length > 0 ? s.Track + ", " : "") + (s.Type.Length > 0 ? s.Type : "session") + ")");
+            SaveOpen(s);
         }
 
         // A run belongs to the first session it recorded for. Only a run that started before any session was known
@@ -1490,7 +1498,8 @@ namespace IRDash
             }
             if (s.PosYaml.Length > 0) ReadPlace(s, WallMs());      // the newest results not read yet: the finish
             Log.W("recorder: session " + s.Id + " ended (" + why + ")" + (s.FinishPos > 0 ? " - P" + s.FinishPos + " of " + s.FieldSize + (s.StartPos > 0 ? " from P" + s.StartPos : "") : ""));
-            if (s.Segs.Count == 0 && ff == null) { lock (gate) finishing.Remove(s); Log.W("recorder: nothing was recorded for session " + s.Id); return; }
+            if (s.Segs.Count == 0 && ff == null) { lock (gate) finishing.Remove(s); DropOpen(s.Id); Log.W("recorder: nothing was recorded for session " + s.Id); return; }
+            SaveOpen(s);      // W32-C: the finish is on disk before the session file waits for anything
             lock (gate)
             {
                 foreach (RecCut c in cuts)
@@ -1563,7 +1572,14 @@ namespace IRDash
             BlackBox.Event("session file save");
             try
             {
-                if (FreeBytes(SessDir) < (long)(MinFreeGb * 1073741824.0)) { lock (gate) s.FinishQueued = false; Log.W("recorder: session " + s.Id + " kept as segments - less than 50 GB is free"); return; }
+                if (FreeBytes(SessDir) < (long)(MinFreeGb * 1073741824.0))
+                {
+                    // said once, tried again every minute (housekeeping re-queued it every 0.4 s and said it each time)
+                    bool first; lock (gate) { s.FinishQueued = false; s.RetryAfterMs = WallMs() + 60000; first = !s.DiskHeld; s.DiskHeld = true; }
+                    if (first) Log.W("recorder: session " + s.Id + " kept as segments - less than " + MinFreeGb.ToString("0", Inv) + " GB is free");
+                    return;
+                }
+                lock (gate) s.DiskHeld = false;
                 // a SAVE pressed before a restart (or before this recovery) is still a SAVE; a recovered session has a new id, so any orphan wish is its
                 string wishFile = File.Exists(WishPath(s.Id)) ? WishPath(s.Id) : null;
                 // ...but only a wish pressed while THIS session was recording (or within 10 minutes after), never an old one
@@ -1748,6 +1764,7 @@ namespace IRDash
                 lock (gate) recState = s.Saved ? "SAVED" : s.SaveBlocked == "full" ? "SAVED FULL" : s.SaveBlocked == "failed" ? "SAVE FAILED" : recState;
                 lock (gate) { foreach (RecSeg g in sel) segs.Remove(g); sessions.RemoveAll(delegate (RecSess x) { return x.Id == s.Id; }); sessions.Add(s); finishing.Remove(s); }
                 foreach (RecSeg g in sel) { try { File.Delete(Path.Combine(RecDir, g.Name)); } catch { } }
+                DropOpen(s.Id);      // the sidecar holds it all now
                 if (s.Gaps.Count > 0) Log.W("recorder: session " + s.Id + " is partial - " + s.Gaps.Count + " gap(s) where segments were missing; laps inside a gap have no video");
                 Log.W("recorder: session " + s.Id + " written (" + s.Duration.ToString("0.0", Inv) + " s, " + (s.Bytes / 1048576) + " MB, " + s.LapRows.Count + " laps, joined in " + sw.ElapsedMilliseconds + " ms, picture not re-encoded, " + (s.Audio == "ok" ? "with sound" : s.Audio == "partial" ? "sound for part of it" : "no sound") + (s.Saved ? ", SAVED" : "") + ")");
                 if (autoRace) { string ep; Export(s.Id, out ep); }   // a normal file in Videos\Paddock: YouTube's "Select files" opens there
@@ -1785,6 +1802,7 @@ namespace IRDash
                 finishing.Remove(s);
             }
             foreach (RecSeg g in gone) { try { File.Delete(Path.Combine(RecDir, g.Name)); } catch { } }
+            DropOpen(s.Id);
             Log.W("recorder: session " + s.Id + " dropped before the join - a blip (" + dur.ToString("0", Inv) + " s, no lap); " + gone.Count + " segment" + (gone.Count == 1 ? "" : "s") + " deleted, no video written");
             return true;
         }
@@ -2211,7 +2229,7 @@ namespace IRDash
         internal static string LibSessDir { get { return SessDir; } }
         internal static string LibSavedDir { get { return SavedDir; } }
         internal static string LibFfmpegPath { get { return FfmpegPath; } }
-        internal static double LibMinFreeGb { get { return MinFreeGbSession; } }
+        internal static double LibMinFreeGb { get { return MinFreeGb; } }
         internal static List<RecSess> LibFinished() { lock (gate) return new List<RecSess>(sessions); }
         internal static RecSess LibFind(string id) { lock (gate) return FindDone(id); }
         // why a finished session may not be moved now ("" = it may): the one being recorded, finished or saved (as Delete always did)
@@ -2238,6 +2256,20 @@ namespace IRDash
                 sessions.RemoveAll(delegate (RecSess x) { return x.Id == s.Id; });
                 sessions.Add(s); sessions.Sort(delegate (RecSess a, RecSess b) { return a.StartMs.CompareTo(b.StartMs); });
             }
+        }
+        // W32-C: a name the library found in the session's .ibt goes into its sidecar once, so it is read from there after every restart
+        // (the "named from its telemetry file" line was said 25 times on 12-04: the name lived in memory only). Only the empty fields.
+        internal static bool LibSetName(RecSess s, string car, string track, string config, string type)
+        {
+            if (s == null) return false;
+            lock (gate)
+            {
+                if (s.Saving || s.Open || s.File.Length == 0 || !File.Exists(s.File) || !InActiveVault(s.File)) return false;
+                if (s.Car.Length == 0) s.Car = car ?? "";
+                if (s.Track.Length == 0) { s.Track = track ?? ""; s.Config = config ?? ""; }
+                if (s.Type.Length == 0) s.Type = type ?? "";
+            }
+            return WriteSessJson(s);
         }
         internal static bool LibInVault(string file) { return InActiveVault(file); }
         internal static string LibExportPath(RecSess s) { return Path.Combine(ExportDir, ExportName(s) + ".mp4"); }
@@ -2357,7 +2389,7 @@ namespace IRDash
                     Log.W("recorder: removed the oldest unsaved session " + s.Id + " (keeps the last " + keepSessions + " and " + (recentBudget / 1073741824.0).ToString("0", Inv) + " GB)");
                 }
 
-                long min = (long)(MinFreeGbSession * 1073741824.0), free = FreeBytes(VaultRoot);
+                long min = (long)(MinFreeGb * 1073741824.0), free = FreeBytes(VaultRoot);
                 if (free < min)
                 {
                     if (freeOverride < 0)
@@ -2430,17 +2462,57 @@ namespace IRDash
         static void QueueIncident(RecSess s, double now, int points)
         {
             // W14-D: a clip is named by its second (inc-<stamp>), so a second incident in the same second joins the first one's clip
-            // (2026-12-04 20:30:50: two clips of one name made one job, and the session file waited for the other for ever)
+            // (2026-12-04 20:30:50: two clips of one name made one job, and the session file waited for the other for ever).
+            // W32-C: an incident within IncMergeMs of the clip's last one joins it too (12-04 20:36:30 and :31 cut two 32 MB clips of
+            // almost the same 30 s); the clip then runs to 10 s after the newest one, never longer than IncMaxMs.
             RecInc same = null;
             lock (gate)
             {
                 s.Incidents.Add(new double[] { now, points });
-                foreach (RecInc y in incCuts) if (y.Sess == s.Id && Stamp(y.At) == Stamp(now)) { same = y; break; }
+                foreach (RecInc y in incCuts) if (y.Sess == s.Id && !y.Done && IncJoins(y, now)) { same = y; break; }
                 if (same != null) { same.Points += points; same.E = Math.Max(same.E, now + 10000); }
                 else { RecInc x = new RecInc(); x.At = now; x.S = now - 20000; x.E = now + 10000; x.Points = points; x.Sess = s.Id; incCuts.Add(x); }
             }
-            if (same != null) Log.W("recorder: incident +" + points + " in the same second - it goes in the clip already being cut");
+            if (same != null) Log.W("recorder: incident +" + points + " within " + (IncMergeMs / 1000).ToString("0", Inv) + " s of the last - it goes in the same clip");
             else Log.W("recorder: incident +" + points + " - cutting a clip around it (20 s before, 10 s after)");
+        }
+
+        internal const double IncMergeMs = 10000, IncMaxMs = 60000;
+        // the newest incident in clip y is its end minus the 10 s after; a same-second one always joins (the clip name is its second)
+        internal static bool IncJoins(RecInc y, double now)
+        {
+            if (Stamp(y.At) == Stamp(now)) return true;
+            double last = y.E - 10000;
+            return now >= y.At && now - last <= IncMergeMs && (now + 10000) - y.S <= IncMaxMs;
+        }
+
+        // W32-C: the recorder's own incident clip of a session around a wall time (its inc-*.json names the session and the span it
+        // covers), so the debrief plays it instead of cutting another copy of the same moment an hour later (~300 MB on 12-04).
+        // "" = none. Nearest incident wins.
+        internal static string IncidentClipFor(string sessId, double wallMs)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(sessId) || double.IsNaN(wallMs) || !Directory.Exists(ClipDir)) return "";
+                string best = ""; double bestGap = double.MaxValue;
+                foreach (string f in Directory.GetFiles(ClipDir, "inc-*.json"))
+                {
+                    try
+                    {
+                        Dictionary<string, object> d = new JavaScriptSerializer().DeserializeObject(File.ReadAllText(f, Encoding.UTF8)) as Dictionary<string, object>;
+                        if (d == null || DS(d, "session") != sessId) continue;
+                        double a = DD(d, "startMs"), e = DD(d, "endMs"), at = DD(d, "atMs");
+                        if (wallMs < a - 1000 || wallMs > e + 1000) continue;      // the clip does not show this moment
+                        string mp4 = Path.ChangeExtension(f, ".mp4");
+                        if (!File.Exists(mp4) || new FileInfo(mp4).Length < 1000) continue;
+                        double gap = Math.Abs(at - wallMs);
+                        if (gap < bestGap) { bestGap = gap; best = Path.GetFileNameWithoutExtension(f); }
+                    }
+                    catch { }
+                }
+                return best;
+            }
+            catch { return ""; }
         }
 
         static void ResolveIncidents(double now)
@@ -2519,6 +2591,238 @@ namespace IRDash
             finally { lock (gate) if (job.Result != "retry") job.Done = true; }
         }
 
+        // ---------------- W32-C: a recovered session keeps the result ----------------
+        // What happened on 2026-12-04: the 20:26 race 20261205-012659 ended at 20:31:18 "P4 of 19 from P4". Its session file waited for an
+        // incident clip: two incidents in the same second (20:30:50) had made two clip jobs of one name and the Jobs queue ran only one
+        // (fixed by W14-D at 21:28). At 20:56:20 it was still "a clip of it is still to cut; the session file follows it". At 21:00:59 a
+        // builder's test hook pretended a session was running on the LIVE irdash for 8 s (W18-A; refused from worktrees since W20-A): it
+        // paused the Jobs queue and was blamed, but it did not lose anything. The loss: the result, laps, car and track lived only in
+        // memory (the RecSess in finishing), and the restart at 21:04:55 threw them away; the recovery at 21:04:58 knew only the 26 .ts
+        // files, so P4 of 19 became recovered-20261205-012701 with 0 laps and NO RESULT. Now the open session's facts are on disk
+        // (rec\open-<id>.json, "the begun sidecar", rewritten when they change), and a recovery reads them, or failing that the session's
+        // own log lines ("started (car, track, type)", the laps, the incidents, "ended ... - P4 of 19 from P4").
+        static bool leftoversHeld;      // the leftovers could not be joined for lack of disk (RACES shows SEGMENTS · DISK)
+        internal static string RecoveryLogText;     // the tests hand in a log; null = irdash.log and the file before it
+        static double lastOpenSave;
+
+        // finished races kept as segments for lack of disk, and leftovers waiting for space: RACES' SEGMENTS · DISK chip
+        internal static int LibHeldForDisk()
+        {
+            lock (gate) { int n = leftoversHeld ? 1 : 0; foreach (RecSess x in finishing) if (x.DiskHeld) n++; return n; }
+        }
+
+        static string OpenPath(string id)
+        {
+            string safe = id ?? ""; foreach (char c in Path.GetInvalidFileNameChars()) safe = safe.Replace(c, '_');
+            return Path.Combine(RecDir, "open-" + safe + ".json");
+        }
+
+        // called under gate: what a restart must not forget (laps and incidents in wall ms, as while open)
+        static string OpenJson(RecSess s)
+        {
+            StringBuilder lb = new StringBuilder("["); bool first = true;
+            foreach (RecLap l in s.Laps)
+            {
+                if (l.N < 1 || l.Time <= 0) continue;
+                bool ok = l.Counted && !l.Dirty;
+                if (!first) lb.Append(','); first = false;
+                lb.Append("{\"n\":" + l.N + ",\"startMs\":" + l.Start.ToString("0", Inv) + ",\"time\":" + l.Time.ToString("0.000", Inv) + ",\"counted\":" + (ok ? "true" : "false") +
+                          ",\"pb\":" + (ok && (l.Why == "pb" || (l.Bar > 0 && l.Time < l.Bar - 0.0005)) ? "true" : "false") + "}");
+            }
+            lb.Append(']');
+            StringBuilder ib = new StringBuilder("[");
+            for (int i = 0; i < s.Incidents.Count; i++) { if (i > 0) ib.Append(','); ib.Append("{\"atMs\":" + s.Incidents[i][0].ToString("0", Inv) + ",\"count\":" + ((int)s.Incidents[i][1]) + "}"); }
+            ib.Append(']');
+            return "{\"id\":" + Json_.S(s.Id) + ",\"startMs\":" + s.StartMs.ToString("0", Inv) + ",\"endMs\":" + s.EndMs.ToString("0", Inv) +
+                   ",\"uniqueId\":" + (s.UniqueId > 0 ? s.UniqueId.ToString("0", Inv) : "null") + ",\"sessionNum\":" + (s.SessionNum >= 0 ? s.SessionNum.ToString(Inv) : "null") +
+                   ",\"track\":" + Json_.S(s.Track) + ",\"config\":" + Json_.S(s.Config) + ",\"car\":" + Json_.S(s.Car) + ",\"sessionType\":" + Json_.S(s.Type) +
+                   ",\"start\":" + s.StartPos + ",\"finish\":" + s.FinishPos + ",\"field\":" + s.FieldSize + ",\"laps\":" + lb + ",\"incidents\":" + ib + "}";
+        }
+
+        // the begun sidecar, written only when what it says changed (the end time alone is not a change: the segments give it)
+        static void SaveOpen(RecSess s)
+        {
+            if (s == null || s.Id.Length == 0) return;
+            string j, key;
+            lock (gate) { double e = s.EndMs; s.EndMs = 0; key = OpenJson(s); s.EndMs = e; if (key == s.OpenFacts) return; j = OpenJson(s); }
+            try
+            {
+                Directory.CreateDirectory(RecDir); string f = OpenPath(s.Id), t = f + ".tmp";
+                File.WriteAllText(t, j, new UTF8Encoding(false));
+                if (File.Exists(f)) File.Delete(f);
+                File.Move(t, f);
+                lock (gate) s.OpenFacts = key;
+            }
+            catch (Exception ex) { Log.W("recorder: could not write what session " + s.Id + " knows so far (" + ex.Message + ")"); }
+        }
+        static void DropOpen(string id) { try { string f = OpenPath(id); if (File.Exists(f)) File.Delete(f); } catch { } }
+
+        static RecSess OpenFromDict(Dictionary<string, object> d)
+        {
+            RecSess o = new RecSess(); o.Open = false;
+            o.Id = DS(d, "id"); o.StartMs = DD(d, "startMs"); o.EndMs = DD(d, "endMs");
+            double uid = DN(d, "uniqueId"), sn = DN(d, "sessionNum");
+            o.UniqueId = double.IsNaN(uid) ? -1 : uid; o.SessionNum = double.IsNaN(sn) ? -99 : (int)sn;
+            o.Track = DS(d, "track"); o.Config = DS(d, "config"); o.Car = DS(d, "car"); o.Type = DS(d, "sessionType");
+            o.StartPos = (int)DD(d, "start"); o.FinishPos = (int)DD(d, "finish"); o.FieldSize = (int)DD(d, "field");
+            System.Collections.IList laps = d.ContainsKey("laps") ? d["laps"] as System.Collections.IList : null;
+            if (laps != null) foreach (object x in laps)
+            {
+                Dictionary<string, object> r = x as Dictionary<string, object>; if (r == null) continue;
+                o.Laps.Add(FactLap((int)DD(r, "n"), DD(r, "startMs"), DD(r, "time"), DB(r, "counted"), DB(r, "pb")));
+            }
+            System.Collections.IList inc = d.ContainsKey("incidents") ? d["incidents"] as System.Collections.IList : null;
+            if (inc != null) foreach (object x in inc) { Dictionary<string, object> r = x as Dictionary<string, object>; if (r != null) o.Incidents.Add(new double[] { DD(r, "atMs"), DD(r, "count") }); }
+            return o;
+        }
+
+        static RecLap FactLap(int n, double startMs, double time, bool counted, bool pb)
+        {
+            RecLap l = new RecLap(); l.N = n; l.Start = startMs; l.Time = time; l.End = startMs + time * 1000.0;
+            l.Counted = counted; l.Resolved = true; l.Ended = true; l.Why = pb ? "pb" : "";
+            return l;
+        }
+
+        // the begun sidecar that overlaps the leftover segments most; null = none
+        static RecSess FactsFromOpen(double segStart, double segEnd)
+        {
+            RecSess best = null; double bestOv = 0;
+            try
+            {
+                if (!Directory.Exists(RecDir)) return null;
+                foreach (string f in Directory.GetFiles(RecDir, "open-*.json"))
+                {
+                    try
+                    {
+                        Dictionary<string, object> d = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.DeserializeObject(File.ReadAllText(f, Encoding.UTF8)) as Dictionary<string, object>;
+                        if (d == null) continue;
+                        RecSess o = OpenFromDict(d);
+                        double e = o.EndMs > o.StartMs ? o.EndMs : segEnd;
+                        double ov = Math.Min(e, segEnd) - Math.Max(o.StartMs - 5000, segStart);
+                        if (o.StartMs > 0 && ov > bestOv) { bestOv = ov; best = o; }
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+            return best;
+        }
+
+        // "20261205-012659-road-america" -> its start (UTC ms); 0 = not a recorder id
+        static double IdStartMs(string id)
+        {
+            Match m = Regex.Match(id ?? "", @"^(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)");
+            if (!m.Success) return 0;
+            try { return (new DateTime(int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value), int.Parse(m.Groups[3].Value), int.Parse(m.Groups[4].Value), int.Parse(m.Groups[5].Value), int.Parse(m.Groups[6].Value), DateTimeKind.Utc) - Epoch).TotalMilliseconds; }
+            catch { return 0; }
+        }
+
+        static readonly Regex LogRx = new Regex(@"^(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d):(\d\d)  (.*)$");
+        static readonly Regex StartedRx = new Regex(@"^recorder: session (\S+) started \((.*)\)$");
+        static readonly Regex LapRx = new Regex(@"^recorder: lap (\d+) ((?:\d+:)?\d+\.\d{3}) \(from (\d\d):(\d\d):(\d\d)\.(\d{3})\) (counted|not counted)(.*)$");
+        static readonly Regex IncRx = new Regex(@"^recorder: incident \+(\d+) ");
+
+        // one irdash.log line: its local time as UTC ms and the text after it
+        static bool LogLine(string raw, out DateTime local, out string body)
+        {
+            local = DateTime.MinValue; body = "";
+            Match m = LogRx.Match((raw ?? "").TrimEnd('\r'));
+            if (!m.Success) return false;
+            try { local = new DateTime(int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value), int.Parse(m.Groups[3].Value), int.Parse(m.Groups[4].Value), int.Parse(m.Groups[5].Value), int.Parse(m.Groups[6].Value), DateTimeKind.Local); }
+            catch { return false; }
+            body = m.Groups[7].Value;
+            return true;
+        }
+        static double LocalMs(DateTime local) { return (local.ToUniversalTime() - Epoch).TotalMilliseconds; }
+
+        // Pure (the tests call it): the session whose "started" line is nearest the first leftover segment (from 3 minutes before it to the
+        // last one), and what its own lines say up to its "ended" line: car, track, type, the laps, the incidents, start / finish / field.
+        internal static RecSess FactsFromLog(string text, double segStart, double segEnd)
+        {
+            if (string.IsNullOrEmpty(text) || segStart <= 0) return null;
+            string[] lines = text.Split('\n');
+            int at = -1; string id = "", what = ""; double best = double.MaxValue;
+            for (int i = 0; i < lines.Length; i++)
+            {
+                DateTime t; string body; if (!LogLine(lines[i], out t, out body)) continue;
+                Match m = StartedRx.Match(body); if (!m.Success) continue;
+                double st = IdStartMs(m.Groups[1].Value);
+                if (st <= 0 || st < segStart - 180000 || st > segEnd) continue;
+                double gap = Math.Abs(st - segStart);
+                if (gap < best) { best = gap; at = i; id = m.Groups[1].Value; what = m.Groups[2].Value; }
+            }
+            if (at < 0) return null;
+            RecSess o = new RecSess(); o.Open = false; o.Id = id; o.StartMs = IdStartMs(id);
+            // "Toyota GR86, Road America, Race": the car may hold a comma, the track and the type do not
+            string[] parts = what.Split(new string[] { ", " }, StringSplitOptions.None);
+            if (parts.Length >= 3) { o.Car = string.Join(", ", parts, 0, parts.Length - 2); o.Track = parts[parts.Length - 2]; o.Type = parts[parts.Length - 1]; }
+            else if (parts.Length == 2) { o.Track = parts[0]; o.Type = parts[1]; }
+            else o.Type = parts[0];
+            if (o.Type == "session") o.Type = "";
+            Regex endRx = new Regex("^recorder: session " + Regex.Escape(id) + @" ended \(.*?\)(?: - P(\d+) of (\d+)(?: from P(\d+))?)?\s*$");
+            for (int i = at + 1; i < lines.Length; i++)
+            {
+                DateTime t; string body; if (!LogLine(lines[i], out t, out body)) continue;
+                if (StartedRx.IsMatch(body) || body.StartsWith("irdash starting on port", StringComparison.Ordinal)) break;      // the next session, or a restart: its lines are over
+                Match e = endRx.Match(body);
+                if (e.Success)
+                {
+                    if (e.Groups[1].Success) { o.FinishPos = int.Parse(e.Groups[1].Value, Inv); o.FieldSize = int.Parse(e.Groups[2].Value, Inv); }
+                    if (e.Groups[3].Success) o.StartPos = int.Parse(e.Groups[3].Value, Inv);
+                    o.EndMs = LocalMs(t);
+                    break;
+                }
+                Match l = LapRx.Match(body);
+                if (l.Success)
+                {
+                    string[] tp = l.Groups[2].Value.Split(':');
+                    double secs = tp.Length == 2 ? int.Parse(tp[0], Inv) * 60 + double.Parse(tp[1], Inv) : double.Parse(tp[0], Inv);
+                    DateTime from = new DateTime(t.Year, t.Month, t.Day, int.Parse(l.Groups[3].Value, Inv), int.Parse(l.Groups[4].Value, Inv), int.Parse(l.Groups[5].Value, Inv), int.Parse(l.Groups[6].Value, Inv), DateTimeKind.Local);
+                    if (from > t.AddMinutes(1)) from = from.AddDays(-1);      // a lap that began before midnight
+                    o.Laps.Add(FactLap(int.Parse(l.Groups[1].Value, Inv), LocalMs(from), secs, l.Groups[7].Value == "counted", l.Groups[8].Value.StartsWith(" - a personal best", StringComparison.Ordinal)));
+                    continue;
+                }
+                Match n = IncRx.Match(body);
+                if (n.Success) o.Incidents.Add(new double[] { LocalMs(t), int.Parse(n.Groups[1].Value, Inv) });
+            }
+            return o;
+        }
+
+        static string RecoveryLog()
+        {
+            if (RecoveryLogText != null) return RecoveryLogText;
+            StringBuilder sb = new StringBuilder();
+            try
+            {
+                string f = Log.FilePath; if (string.IsNullOrEmpty(f)) return "";
+                string older = Path.Combine(Path.GetDirectoryName(f), Path.GetFileNameWithoutExtension(f) + ".1" + Path.GetExtension(f));
+                foreach (string p in new string[] { older, f })
+                {
+                    if (!File.Exists(p)) continue;
+                    using (FileStream fs = new FileStream(p, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                    using (StreamReader r = new StreamReader(fs, Encoding.UTF8)) sb.Append(r.ReadToEnd()).Append('\n');
+                }
+            }
+            catch (Exception ex) { Log.W("recorder: could not read the log for a recovery (" + ex.Message + ")"); }
+            return sb.ToString();
+        }
+
+        // the facts of the old session go into the recovered one (its id and its segments' times stay)
+        static void RecoverFacts(RecSess s)
+        {
+            try
+            {
+                RecSess o = FactsFromOpen(s.StartMs, s.EndMs); string from = "what it wrote while it ran";
+                if (o == null) { o = FactsFromLog(RecoveryLog(), s.StartMs, s.EndMs); from = "its log lines"; }
+                if (o == null) { Log.W("recorder: " + s.Id + " - nothing is known of the session it was (no begun sidecar, no log line)"); return; }
+                s.Car = o.Car; s.Track = o.Track; s.Config = o.Config; s.Type = o.Type; s.UniqueId = o.UniqueId; s.SessionNum = o.SessionNum;
+                s.StartPos = o.StartPos; s.FinishPos = o.FinishPos; s.FieldSize = o.FieldSize; s.Laps = o.Laps; s.Incidents = o.Incidents;
+                int counted = 0; foreach (RecLap l in o.Laps) if (l.N >= 1 && l.Counted) counted++;
+                Log.W("recorder: " + s.Id + " is session " + o.Id + " (from " + from + "): " + (o.FinishPos > 0 ? "P" + o.FinishPos + " of " + o.FieldSize + (o.StartPos > 0 ? " from P" + o.StartPos : "") : "no result") + ", " + o.Laps.Count + " laps (" + counted + " counted), " + o.Incidents.Count + " incidents");
+            }
+            catch (Exception ex) { Log.W("recorder: " + s.Id + " - could not read the session it was (" + ex.Message + ")"); }
+        }
+
         // Salvage: segments an earlier irdash left behind (a crash or a deploy) become one recovered session before the folder is wiped.
         static bool FinishLeftovers()
         {
@@ -2527,7 +2831,8 @@ namespace IRDash
                 if (!Directory.Exists(RecDir)) return true;
                 string[] files = Directory.GetFiles(RecDir, "*.ts");
                 if (files.Length == 0) return true;
-                if (FreeBytes(SessDir) < (long)(MinFreeGb * 1073741824.0)) return false;
+                if (FreeBytes(SessDir) < (long)(MinFreeGb * 1073741824.0)) { leftoversHeld = true; return false; }
+                leftoversHeld = false;
                 if (!RecAudio.Running) RecAudio.Adopt(RecDir);       // its sound chunks are named by their start: they come along
                 List<RecSeg> sel = new List<RecSeg>();
                 foreach (string path in files)
@@ -2553,6 +2858,7 @@ namespace IRDash
                 RecSess s = new RecSess(); s.Open = false; s.Recovered = true; s.StartMs = sel[0].Start; s.EndMs = sel[sel.Count - 1].End; s.Created = (long)WallMs();
                 s.Id = "recovered-" + Stamp(s.StartMs); s.Segs = sel;
                 Log.W("recorder: found " + sel.Count + " leftover video segments from an earlier run - keeping them as one session");
+                RecoverFacts(s);      // W32-C: the result, the name, the laps of the session these segments were (the id keeps its stamp)
                 FinishSession(s, false);
                 string finished = Path.Combine(SessDir, s.Id + ".mp4");
                 if (!File.Exists(finished)) return false;

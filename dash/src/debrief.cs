@@ -837,7 +837,11 @@ namespace IRDash
                     double timeSec = lapN > 0 ? off - lapOff : off;
                     string corner = IncidentCorner(cx, lapN, timeSec);
                     string vid = null, status = "none";
-                    if (mp4 != null && duration > 0)
+                    // W32-C: the recorder already cut this moment (inc-<stamp>, 20 s before to 10 s after): play that one, never a second
+                    // copy (12-04: 5 more clips of the same moments an hour later, ~300 MB)
+                    string own = Recorder.IncidentClipFor(recId, IncidentWall(laps, D(G(sess, "startMs")), off));
+                    if (own.Length > 0) { vid = own; status = "ready"; }
+                    else if (mp4 != null && duration > 0)
                     {
                         double s = off - 20.0, e = off + 10.0;
                         if (s < 0) s = 0; if (e > duration) e = duration;
@@ -860,6 +864,21 @@ namespace IRDash
                 return ",\"incidents\":[" + arr.ToString() + "]";
             }
             catch (Exception ex) { Log.W("debrief: incidents: " + ex.Message); return ",\"incidents\":[]"; }
+        }
+
+        // W32-C: an incident's wall time (ms) from its offset: through its lap's own wall start when the sidecar has it (a gap before
+        // the lap shifts the file), else the session's start; NaN = not known
+        static double IncidentWall(List<Dictionary<string, object>> laps, double sessStartMs, double off)
+        {
+            if (double.IsNaN(off)) return double.NaN;
+            double lapOff; int n = IncidentLap(laps, off, out lapOff);
+            if (n > 0)
+                foreach (Dictionary<string, object> p in laps)
+                {
+                    double ws = D(G(p, "startMs"));
+                    if (I(G(p, "n")) == n && !double.IsNaN(ws) && ws > 0) return ws + (off - lapOff) * 1000.0;
+                }
+            return double.IsNaN(sessStartMs) || sessStartMs <= 0 ? double.NaN : sessStartMs + off * 1000.0;
         }
 
         // the sidecar lap an incident falls in (offset seconds into the recording); 0 = before lap 1 or in a hole
