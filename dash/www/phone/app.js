@@ -148,7 +148,7 @@ const PhoneApp = {
       // D-05: a session just ended (the PC was connected and now is not): show the debrief mirror within 60 s
       const conn = !!(this.st && this.st.connected);
       // W34-A: a cold open (the first poll finds no session) stays on HOME; only connected true -> false opens the debrief
-      if (conn && this.db) { this.db = null; if (this.page === 'laps') this.renderLaps(); }
+      if (conn && this.db) { clearTimeout(this.dbTimer); this.db = null; if (this.page === 'laps') this.renderLaps(); }
       if (this.wasConnected && !conn && !this.st.driving) this.startDebrief();
       this.wasConnected = conn;
       const pg = this.page;
@@ -251,6 +251,7 @@ const PhoneApp = {
   show(p) {
     if (p === 'clips') { p = 'laps'; this.lapSeg = 'videos'; }       // the old name of the Videos part of Laps
     if (this.page === 'setup' && p !== 'setup') this.send('mdclose', '');
+    clearTimeout(this.dbTimer);      // W36-A: a left page never fetches the debrief again
     this.page = p; this.detail = null; this.clip = null; this.from = ''; this.skelName = '';
     document.body.classList.remove('typing');
     clearTimeout(this.shareTimer);
@@ -601,9 +602,9 @@ const PhoneApp = {
         }
       }
     } catch (e) { if (e.message === 'pair') return; }
-    if (this.db === d && Date.now() < this.dbWaitUntil) setTimeout(() => this.loadDebrief(), 3000);
+    if (this.db === d && Date.now() < this.dbWaitUntil) this.dbTimer = setTimeout(() => this.loadDebrief(), 3000);
     // W35-B: one more try 5 s after the minute is up (the Wi-Fi back, the file read late) before it says Not ready
-    else if (this.db === d && !d.data && !d.retried) { d.retried = true; setTimeout(() => this.loadDebrief(), 5000); }
+    else if (this.db === d && !d.data && !d.retried) { d.retried = true; this.dbTimer = setTimeout(() => this.loadDebrief(), 5000); }
     else if (this.db === d && !d.data) { d.loading = false; d.failed = true; if (this.page === 'laps') this.render(); }
   },
   dbRow(k, v, cls) { return '<div class="row static"><div><b>' + this.esc(k) + '</b></div><em class="' + (cls || '') + '">' + this.esc(v) + '</em></div>'; },
@@ -713,11 +714,17 @@ const PhoneApp = {
     const byLap = {}; pos.forEach(x => { byLap[x.lap] = x; });
     const last = Math.min(1000, Math.max.apply(null, pos.map(x => x.lap))), all = [];
     for (let l = 1; l <= last; l++) all.push(byLap[l] || { lap: l, position: 0 });
-    const gap = all.length <= 40 ? 2 : all.length <= 100 ? 1 : 0;
+    // W36-A: over 300 laps one bar covers N laps (its best position), so FINISH's bars are never clipped by the strip's width
+    const per = Math.max(1, Math.ceil(all.length / 300)), bars = [];
+    for (let i = 0; i < all.length; i += per) {
+      const g = all.slice(i, i + per), ps = g.map(x => x.position).filter(x => x > 0);
+      bars.push(per === 1 ? g[0] : { lap: g[0].lap, to: g[g.length - 1].lap, position: ps.length ? Math.min.apply(null, ps) : 0 });
+    }
+    const gap = bars.length <= 40 ? 2 : bars.length <= 100 ? 1 : 0;
     const bar = x => x.position > 0
-      ? '<i class="' + (x.position === 1 ? 'p1' : '') + '" style="height:' + (worst > 1 ? Math.round(100 - (x.position - 1) / (worst - 1) * 78) : 100) + '%" title="L' + x.lap + ' P' + x.position + '"></i>'
+      ? '<i class="' + (x.position === 1 ? 'p1' : '') + '" style="height:' + (worst > 1 ? Math.round(100 - (x.position - 1) / (worst - 1) * 78) : 100) + '%" title="L' + x.lap + (x.to ? '-' + x.to : '') + ' P' + x.position + '"></i>'
       : '<i class="nopos" style="height:22%" title="L' + x.lap + '"></i>';
-    return '<div class="card"><span class="lbl">Position by lap</span><div class="bars strip" style="gap:' + gap + 'px" role="img" aria-label="Position by lap">' + all.map(bar).join('') + '</div>' +
+    return '<div class="card"><span class="lbl">Position by lap</span><div class="bars strip" style="gap:' + gap + 'px" role="img" aria-label="Position by lap">' + bars.map(bar).join('') + '</div>' +
       '<div class="ends"><span>START · P' + pos[0].position + '</span><span>FINISH · P' + pos[pos.length - 1].position + '</span></div>' +
       (led ? '<div class="led">LED FROM L' + led.lap + '</div>' : '') + '</div>';
   },
@@ -765,7 +772,7 @@ const PhoneApp = {
   },
   async openDetail(file) {
     const sc = document.getElementById('scroll');
-    this.db = null;
+    clearTimeout(this.dbTimer); this.db = null;
     this.listY = this.detail || this.clip ? this.listY : sc.scrollTop;
     const d = this.detail = { file: file, loading: true };
     this.enterLaps();
@@ -787,7 +794,7 @@ const PhoneApp = {
     if (this.page !== 'laps') this.from = this.page;
     if (this.page !== 'laps') { this.page = 'laps'; document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.nav === 'laps')); }
   },
-  back() { if (this.db) { this.db = null; this.render(); return; } if (history.state && history.state.d) history.back(); else this.closeDetail(); },
+  back() { if (this.db) { clearTimeout(this.dbTimer); this.db = null; this.render(); return; } if (history.state && history.state.d) history.back(); else this.closeDetail(); },
   closeDetail() {
     if (!this.detail && !this.clip) return;
     this.detail = null; this.clip = null; clearTimeout(this.shareTimer); this.skelName = '';
@@ -843,7 +850,7 @@ const PhoneApp = {
   },
   openClip(id) {
     const sc = document.getElementById('scroll');
-    this.db = null;
+    clearTimeout(this.dbTimer); this.db = null;
     this.listY = this.detail || this.clip ? this.listY : sc.scrollTop;
     this.clip = (this.clips || []).find(m => m.id === id) || { id: id };
     this.enterLaps();

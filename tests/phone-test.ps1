@@ -127,10 +127,9 @@ namespace IRDash
             F("wallAtStart", DateTime.UtcNow.AddDays(-2));      // the wall clock moved 2 days more than the monotonic one since start: it jumped
             ans = Phone.Refusal(D("X-Paddock-Token", t400), out id);
             Ok("the wall clock jumped while irdash ran: forgets nobody", ans == null && id == "cccc0400", ans);
-            F("wallAtStart", DateTime.UtcNow - ((System.Diagnostics.Stopwatch)G("monoSinceStart")).Elapsed);
             foreach (object o in (System.Collections.IList)G("devices")) o.GetType().GetField("Seen").SetValue(o, DateTime.UtcNow.AddDays(-400));
             ans = Phone.Refusal(D("X-Paddock-Token", t400), out id);
-            Ok("the same phone with a sane clock: forgotten (401 code revoked)", ans != null && ans.Contains("\"revoked\""), ans);
+            Ok("W36-A the jump skipped the forget once and re-baselined: the next call, with the clock stable, forgets (no restart needed; 401 code revoked)", ans != null && ans.Contains("\"revoked\""), ans);
             string tA = new string('d', 48), tB = new string('e', 48), tC = new string('f', 48), tG = new string('9', 48), tS = new string('7', 48);
             File.WriteAllText(fgf, Sha(tA) + "\t9999999999999999999\r\n" + Sha(tB) + "\t9000000000000000000\r\n" + Sha(tC) + "\t-5\r\n" + Sha(tG) + "\t" + DateTime.UtcNow.Ticks + "\r\n");
             File.WriteAllText(tokens, "eeee0001\t" + Sha(tS) + "\tTorn\t9999999999999999999\t9000000000000000000\r\n");
@@ -765,6 +764,18 @@ window.__dbRetry = async () => {
     await sleep(5400); return { c1: c1, f1: f1, c2: calls, f2: !!d.failed };
   } finally { A.json = realJson; A.db = null; }
 };
+// W36-A: leaving the page clears the debrief's retry timer: no fetch after the page changed
+window.__dbLeave = async () => {
+  const A = PhoneApp, realJson = A.json, sleep = ms => new Promise(r => setTimeout(r, ms)); let calls = 0;
+  A.json = async u => { throw new Error('offline'); };
+  const realLoad = A.loadDebrief; A.loadDebrief = function () { calls++; return realLoad.apply(this, arguments); };      // count the debrief's own loads (other pages fetch /sessions too)
+  const d = { loading: true }; A.db = d; A.sessions = null; A.dbWaitUntil = 0;
+  try {
+    A.loadDebrief(); await sleep(400); const c1 = calls, armed = !!A.dbTimer;
+    A.show('home'); await sleep(5600);
+    return { c1: c1, armed: armed, c2: calls };
+  } finally { A.json = realJson; A.loadDebrief = realLoad; A.db = null; }
+};
 true
 '@
   $null = Cdp-Eval "window.__setScreen('laps-debrief').then(() => true)"
@@ -783,6 +794,13 @@ true
   Cdp-Shot (Join-Path $shots 'phone3-strip-200-laps-375.png')
   $dr = Cdp-JsonAsync "window.__dbRetry()"
   Check "W35-B a failed debrief load tries once more after 5 s, then Not ready (loads $($dr.c1) then $($dr.c2))" ($dr.c1 -eq 1 -and -not $dr.f1 -and $dr.c2 -eq 2 -and $dr.f2) ($dr | ConvertTo-Json -Compress)
+  $null = Cdp-Eval "window.__setScreen('laps-debrief').then(() => true)"      # __dbRetry leaves db empty
+  $h450 = Cdp-JsonAsync "window.__strip(450)"
+  Check "W36-A a 450-lap strip buckets 2 laps a bar: $($h450.bars) bars all inside, no sideways scroll, FINISH P2 kept, narrowest $([math]::Round($h450.minW,2)) px" ($h450.bars -eq 225 -and $h450.inside -and -not $h450.wide -and $h450.minW -ge 1 -and $h450.ends -match 'FINISH . P2$') ($h450 | ConvertTo-Json -Compress)
+  Cdp-Shot (Join-Path $shots 'phone3-strip-450-laps-375.png')
+  $null = Cdp-Eval "window.__setScreen('laps-debrief').then(() => true)"
+  $dl = Cdp-JsonAsync "window.__dbLeave()"
+  Check "W36-A leaving the page clears the debrief retry: armed $($dl.armed), loads stay $($dl.c1) after 5.6 s on HOME (got $($dl.c2))" ($dl.armed -and $dl.c1 -eq 1 -and $dl.c2 -eq 1) ($dl | ConvertTo-Json -Compress)
   # (2) the tab bar: every label fits its own column at 375 px (AI RACE is the long one)
   $null = Cdp-Eval "window.__setScreen('home-idle').then(() => true)"
   $tabs = Cdp-Json "Array.from(document.querySelectorAll('#tabs button')).map(b => { const s = b.querySelector('span'), br = b.getBoundingClientRect(), sr = s.getBoundingClientRect(); return { t: s.textContent.trim(), colW: br.width, textW: sr.width, fits: sr.left >= br.left - 0.5 && sr.right <= br.right + 0.5 && s.scrollWidth <= Math.ceil(sr.width) + 1 }; })"
