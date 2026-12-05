@@ -168,26 +168,38 @@ try {
   $null = Invoke-DeckJs $page "(async () => { Live.take(JSON.parse(JSON.stringify(__fx.sound))); Live.held = {}; Live.shown = {}; Live.paint(true); return 1; })()"
   $sp = Invoke-DeckJs $page "(() => ({ dn: Live.spec('vol-down'), up: Live.spec('vol-up'), sp: Live.spec('spotter'), keys: [...Live.keys.values()] }))()"
   Check "the four keys are known to the add-on ($($sp.keys -join ', '))" ((($sp.keys | Sort-Object) -join ',') -eq 'spotter,talk,vol-down,vol-up')
-  Check "VOL - and VOL + show the game's level ($($sp.dn.note) / $($sp.up.note)), their own words and glyphs from layout.json" ($sp.dn.note -eq '70' -and $sp.up.note -eq '70' -and ($sp.up.label -join ' ') -eq 'VOL +' -and $sp.up.glyph -eq 'volup' -and $sp.dn.role -eq 'grey')
-  Check "SPOTTER shows its level while on ($($sp.sp.note), $($sp.sp.role))" ($sp.sp.note -eq 'ON 90' -and $sp.sp.role -eq 'grey')
+  Check "VOL - and VOL + show the game's level ($($sp.dn.count.main) / $($sp.up.count.main)), their own words and glyphs from layout.json" ($sp.dn.count.main -eq '70' -and $sp.up.count.main -eq '70' -and ($sp.up.label -join ' ') -eq 'VOL +' -and $sp.up.glyph -eq 'volup' -and $sp.dn.role -eq 'grey')
+  Check "SPOTTER shows its level while on ($($sp.sp.count.main) $($sp.sp.count.unit), $($sp.sp.role))" ($sp.sp.count.main -eq '90' -and $sp.sp.count.unit -eq 'ON' -and $sp.sp.role -eq 'grey')
   Check 'each key got its own picture' ((Invoke-DeckJs $page "!!(__sd.images['k-voldown'] && __sd.images['k-volup'] && __sd.images['k-spotter'])") -eq $true)
   $null = Invoke-DeckJs $page "(async () => { window.__apis.length = 0; await __sd.sleep(900); __sd.pressOpener('volup'); await __sd.sleep(30); __sd.pressOpener('volup'); await __sd.sleep(60); return 1; })()"
-  $up = Invoke-DeckJs $page "(() => ({ note: Live.spec('vol-up').note, dn: Live.spec('vol-down').note, apis: window.__apis.slice(), hdr: __sd.fetchLog.filter(f => /c=sndvol/.test(f.u)).map(f => (f.h && f.h['X-Paddock']) || '') }))()"
+  $up = Invoke-DeckJs $page "(() => ({ note: Live.spec('vol-up').count.main, dn: Live.spec('vol-down').count.main, apis: window.__apis.slice(), hdr: __sd.fetchLog.filter(f => /c=sndvol/.test(f.u)).map(f => (f.h && f.h['X-Paddock']) || '') }))()"
   Check "VOL + pressed (twice within 30 ms): the key shows 75 at once on both VOL keys ($($up.note) / $($up.dn))" ($up.note -eq '75' -and $up.dn -eq '75')
   Check "one press reached irdash: /api/do?c=sndvol&a=sim:+5 with X-Paddock ($(@($up.apis) -join ', '))" (@($up.apis | Where-Object { $_ -eq '/api/do?c=sndvol&a=sim%3A%2B5' }).Count -eq 1 -and @($up.apis).Count -eq 1 -and @($up.hdr) -contains '1')
   $null = Invoke-DeckJs $page "(async () => { await __sd.sleep(200); window.__apis.length = 0; __sd.pressOpener('voldown'); await __sd.sleep(200); __sd.pressOpener('voldown'); await __sd.sleep(100); return 1; })()"
-  $dn = Invoke-DeckJs $page "(() => ({ note: Live.spec('vol-down').note, apis: window.__apis.slice() }))()"
+  $dn = Invoke-DeckJs $page "(() => ({ note: Live.spec('vol-down').count.main, apis: window.__apis.slice() }))()"
   Check "VOL - tapped twice on purpose (200 ms apart): two steps down, 75 -> 65 ($($dn.note); $(@($dn.apis) -join ', '))" ($dn.note -eq '65' -and @($dn.apis | Where-Object { $_ -eq '/api/do?c=sndvol&a=sim%3A-5' }).Count -eq 2)
   $null = Invoke-DeckJs $page "(async () => { window.__apis.length = 0; __sd.pressOpener('spotter'); await __sd.sleep(300); __sd.pressOpener('spotter'); await __sd.sleep(100); return 1; })()"
   $so = Invoke-DeckJs $page "(() => ({ s: Live.spec('spotter'), apis: window.__apis.slice() }))()"
-  Check "SPOTTER pressed (doubled 0.3 s later): OFF on an amber key at once, one sndmute spotter, and the top screen line says so ($($so.s.note), $($so.s.role); $(@($so.apis) -join ', '))" ($so.s.note -eq 'OFF' -and $so.s.role -eq 'amber' -and @($so.apis | Where-Object { $_ -eq '/api/do?c=sndmute&a=spotter' }).Count -eq 1 -and @($so.apis | Where-Object { $_ -match '^/api/keymsg\?key=spotter-tap&text=Spotter%20off&kind=ok$' }).Count -eq 1)
+  Check "SPOTTER pressed (doubled 0.3 s later): MUTED on an amber key at once, one sndmute spotter, and the top screen line says so ($($so.s.count.main), $($so.s.role); $(@($so.apis) -join ', '))" ($so.s.count.main -eq 'MUTED' -and $so.s.role -eq 'amber' -and @($so.apis | Where-Object { $_ -eq '/api/do?c=sndmute&a=spotter' }).Count -eq 1 -and @($so.apis | Where-Object { $_ -match '^/api/keymsg\?key=spotter-tap&text=SPOTTER%20MUTED&kind=ok$' }).Count -eq 1)
 
   $null = Invoke-DeckJs $page "(async () => { const cv = document.createElement('canvas'); cv.width = 3 * 150; cv.height = 150; const g = cv.getContext('2d'); g.fillStyle = '#333'; g.fillRect(0, 0, cv.width, cv.height); let i = 0; for (const k of ['k-voldown', 'k-volup', 'k-spotter']) { await new Promise(res => { const im = new Image(); im.onload = () => { g.drawImage(im, i * 150 + 6, 6, 138, 138); res(); }; im.src = __sd.images[k]; }); i++; } window.__livePng = cv.toDataURL('image/png'); return 1; })()"
   Save-DataUrlPng (Invoke-DeckJs $page 'window.__livePng') (Join-Path $shots 'd3-test-live-keys.png')
   # the game is not running (a fresh state says so): the VOL keys look dead and a press answers on the top screen instead
   $null = Invoke-DeckJs $page "(async () => { await __sd.sleep(3600); const s = JSON.parse(JSON.stringify(__fx.sound)); s.items[0].live = false; s.age = 1; __sd.fx['/sound'] = s; Live.held = {}; Live.take(s); window.__apis.length = 0; __sd.pressOpener('volup'); await __sd.sleep(150); return 1; })()"
   $dd = Invoke-DeckJs $page "(() => ({ s: Live.spec('vol-up'), apis: window.__apis.slice() }))()"
-  Check "the game not running: VOL + is dead ($($dd.s.role)), a press sends no volume step but a refusal line ($(@($dd.apis) -join ', '))" ($dd.s.role -eq 'dead' -and @($dd.apis | Where-Object { $_ -match 'sndvol' }).Count -eq 0 -and @($dd.apis | Where-Object { $_ -match '^/api/keymsg\?key=vol-up&text=Game%20not%20running&kind=no$' }).Count -eq 1)
+  Check "the game not running: VOL + is dead ($($dd.s.role)), a press sends no volume step but a refusal line ($(@($dd.apis) -join ', '))" ($dd.s.role -eq 'dead' -and @($dd.apis | Where-Object { $_ -match 'sndvol' }).Count -eq 0 -and @($dd.apis | Where-Object { $_ -match '^/api/keymsg\?key=vol-up&text=GAME%20%C2%B7%20NOT%20RUNNING&kind=no$' }).Count -eq 1)
+  # W30-A (findings-pass-26 item 1): the sound state is up to a minute old and says the game is off; the game started since. One press reads
+  # the state afresh (once) and acts: the volume step goes out and no refusal line does
+  $null = Invoke-DeckJs $page "(async () => { await __sd.sleep(1600); const dead = JSON.parse(JSON.stringify(__fx.sound)); dead.items[0].live = false; dead.age = 1; Live.held = {}; Live.take(dead); __sd.fx['/sound'] = JSON.parse(JSON.stringify(__fx.sound)); window.__apis.length = 0; window.__t0 = __sd.fetchLog.length; __sd.pressOpener('volup'); await __sd.sleep(400); return 1; })()"
+  $sd = Invoke-DeckJs $page "(() => ({ s: Live.spec('vol-up'), apis: window.__apis.slice(), reads: __sd.fetchLog.slice(window.__t0).filter(f => /^\/sound\??$/.test(f.u)).length }))()"
+  Check "W30-A: a stale-dead VOL + (the game started since): one fresh /sound read ($($sd.reads)), then the step goes out ($(@($sd.apis) -join ', ')) and no refusal line" ($sd.reads -eq 1 -and @($sd.apis | Where-Object { $_ -eq '/api/do?c=sndvol&a=sim%3A%2B5' }).Count -eq 1 -and @($sd.apis | Where-Object { $_ -match 'keymsg' }).Count -eq 0 -and $sd.s.role -ne 'dead')
+  # the count face: the small word on top, the big number under it; never the 13 px note. MUTED is one word in the same place, amber
+  $cf = Invoke-DeckJs $page "(() => { const o = {}; for (const w of ['vol-down', 'spotter']) { const s = Live.spec(w); o[w] = { note: s.note || '', main: s.count && s.count.main, label: s.label.join(' ') }; } const m = JSON.parse(JSON.stringify(__fx.sound)); m.items[0].mute = true; m.items[1].mute = true; Live.held = {}; Live.take(m); const v = Live.spec('vol-up'), p = Live.spec('spotter'); o.vm = { main: v.count && v.count.main, note: v.note || '', role: v.role }; o.sm = { main: p.count && p.count.main, note: p.note || '', role: p.role }; Live.take(JSON.parse(JSON.stringify(__fx.sound))); return o; })()"
+  Check "W30-A: VOL and SPOTTER show the level in the count face, no note ($($cf.'vol-down'.main) under $($cf.'vol-down'.label); $($cf.spotter.main) under $($cf.spotter.label))" ($cf.'vol-down'.main -match '^\d+$' -and $cf.'vol-down'.note -eq '' -and $cf.spotter.main -match '^\d+$' -and $cf.spotter.note -eq '')
+  Check "W30-A: muted reads MUTED in the same place on an amber SPOTTER ($($cf.sm.main), $($cf.sm.role)) and on VOL ($($cf.vm.main), $($cf.vm.role)); no note" ($cf.vm.main -eq 'MUTED' -and $cf.sm.main -eq 'MUTED' -and $cf.sm.role -eq 'amber' -and $cf.vm.note -eq '' -and $cf.sm.note -eq '')
+  $null = Invoke-DeckJs $page "(async () => { Live.shown = {}; Live.paint(true); await __sd.sleep(50); const cv = document.createElement('canvas'); cv.width = 3 * 150; cv.height = 150; const g = cv.getContext('2d'); g.fillStyle = '#333'; g.fillRect(0, 0, cv.width, cv.height); let i = 0; for (const k of ['k-voldown', 'k-volup', 'k-spotter']) { await new Promise(res => { const im = new Image(); im.onload = () => { g.drawImage(im, i * 150 + 6, 6, 138, 138); res(); }; im.src = __sd.images[k]; }); i++; } window.__livePng2 = cv.toDataURL('image/png'); return 1; })()"
+  Save-DataUrlPng (Invoke-DeckJs $page 'window.__livePng2') (Join-Path $shots 'w30a-vol-count-face.png')
+  Check 'picture w30a-vol-count-face.png saved (VOL -, VOL +, SPOTTER as count faces)' (Test-Path (Join-Path $shots 'w30a-vol-count-face.png'))
   $null = Invoke-DeckJs $page "(() => { const s = JSON.parse(JSON.stringify(__fx.sound)); s.items[0].live = false; s.age = 600; __sd.fx['/sound'] = s; Live.take(s); return 1; })()"
   Check 'an old state (10 minutes) cannot say the game is off: the key is not dimmed by it' ((Invoke-DeckJs $page "Live.spec('vol-up').role") -ne 'dead')
   # (one call: the add-on's own summary pass, every 5 s, would bring the keys back in between)
@@ -257,7 +269,7 @@ try {
   # W24-A: a refusal (409) or a dead irdash clears what a press showed early: VOL and SPOTTER go back to the last real level, no ON after a refusal;
   # SPOTTER's ON / OFF word goes to the top screen after the command's answer and only when it worked
   Assert-RigFree -Where '9b. W24-A held states'
-  $hd = Invoke-DeckJs $page "(async () => { await __sd.sleep(1600); await Live.fetch(true); const o = {}; const note = w => { const s = Live.spec(w); return s.note || ''; }; const km = () => window.__apis.filter(p => /keymsg/.test(p)).length;
+  $hd = Invoke-DeckJs $page "(async () => { await __sd.sleep(1600); await Live.fetch(true); const o = {}; const note = w => { const s = Live.spec(w); return s.count ? s.count.main + (s.count.unit ? ' ' + s.count.unit : '') : (s.note || ''); }; const km = () => window.__apis.filter(p => /keymsg/.test(p)).length;
     o.base = note('vol-up') + '|' + note('spotter');
     __sd.cfg.apiMs = 300; __sd.apiStatus = p => /c=sndvol|c=sndmute/.test(p) ? 409 : 200; window.__apis.length = 0;
     __sd.pressOpener('volup'); await __sd.sleep(100); o.volEarly = note('vol-up'); await __sd.sleep(500); o.vol409 = note('vol-up');
@@ -269,10 +281,10 @@ try {
     Friends.g = { drivers: [], carList: [], trackList: [], car: { key: 'a', name: 'A' }, track: { key: 'b', name: 'B' }, driverId: 'guest', driver: 'Guest', wheel: 'light', line: false, coach: false, board: false }; Friends.local = {}; await Friends.act({ act: 'line', arg: '' }); o.fr409 = Object.keys(Friends.local).length;
     __sd.apiStatus = null; __sd.cfg.apiMs = 15; return JSON.stringify(o); })()"
   $hdo = $hd | ConvertFrom-Json
-  Check "the last real levels are VOL $($hdo.base)" ($hdo.base -eq '70|ON 90')
+  Check "the last real levels are VOL $($hdo.base)" ($hdo.base -eq '70|90 ON')
   Check "VOL: the level shows at once ($($hdo.volEarly)), a 409 puts the real one back ($($hdo.vol409)), a dead irdash too ($($hdo.volDead))" ($hdo.volEarly -eq '75' -and $hdo.vol409 -eq '70' -and $hdo.volDead -eq '70')
-  Check "SPOTTER: OFF shows at once ($($hdo.spEarly)), a 409 puts ON 90 back ($($hdo.sp409)) and no top-screen word goes out ($($hdo.km409))" ($hdo.spEarly -eq 'OFF' -and $hdo.sp409 -eq 'ON 90' -and $hdo.km409 -eq 0)
-  Check "SPOTTER works: no word before the answer ($($hdo.kmEarly)), one after it ($($hdo.kmOk)), in the order $($hdo.order)" ($hdo.kmEarly -eq 0 -and $hdo.kmOk -eq 1 -and $hdo.order -eq 'do,msg' -and $hdo.spOk -eq 'OFF')
+  Check "SPOTTER: MUTED shows at once ($($hdo.spEarly)), a 409 puts 90 ON back ($($hdo.sp409)) and no top-screen word goes out ($($hdo.km409))" ($hdo.spEarly -eq 'MUTED' -and $hdo.sp409 -eq '90 ON' -and $hdo.km409 -eq 0)
+  Check "SPOTTER works: no word before the answer ($($hdo.kmEarly)), one after it ($($hdo.kmOk)), in the order $($hdo.order)" ($hdo.kmEarly -eq 0 -and $hdo.kmOk -eq 1 -and $hdo.order -eq 'do,msg' -and $hdo.spOk -eq 'MUTED')
   Check "OVERLAYS and FRIENDS drop their shown press after a 409 (held $($hdo.ov409), local $($hdo.fr409))" ($hdo.ov409 -eq 0 -and $hdo.fr409 -eq 0)
   $pl2 = [IO.File]::ReadAllText((Join-Path $root 'deck-intro\plugin.html'))
   Check 'the RACES words are labels: TALK / SHARED, SHARE / TALK, MIC MUTED, FILMED (no COMMENT., SHARE COMMENTARY, MUTED?, EVERY DRIVE IS FILMED)' ($pl2 -match "'TALK', 'SHARED'" -and $pl2 -match "'SHARE', 'TALK', 'sharetalk'" -and $pl2 -match "'MIC MUTED'" -and $pl2 -match "'FILMED'" -and $pl2 -notmatch "'COMMENT\.'|'COMMENTARY'|MUTED\?|EVERY DRIVE IS FILMED")
@@ -294,7 +306,7 @@ try {
   Check 'the words of the table are in plugin.html' ($miss.Count -eq 0) ($miss -join ' | ')
   $oldw = @('UNLOCK: KIDS THEN HOME', 'AC NOT CONNECTED', 'READING THE AC', 'CONNECT AC ONCE', 'PAUSED 1 HOUR', 'ENDS AND MIXES', 'LINK ON THE PAGE', 'ON MIDDLE SCREEN', 'TRY ALL SESSIONS', 'PRACTICE, QUALI', 'OFF IN IRACING', 'REPLAY TAB', "'MY LAST INCIDENT'", 'Fix: not while driving', "'Spotter on'", "'Spotter off'", 'TICKED', 'SHARE SELECTED', 'DELETE SELECTED', "'SELECT ALL'") | Where-Object { $pl10.Contains($_) }
   Check 'the old words are gone' (@($oldw).Count -eq 0) (@($oldw) -join ' | ')
-  Check 'the toasts are labels: NOT WHILE DRIVING, SPOTTER OFF, SPOTTER ON' ($pl10.Contains("'NOT WHILE DRIVING'") -and $pl10.Contains("'SPOTTER OFF' : 'SPOTTER ON'"))
+  Check 'the toasts are labels: NOT WHILE DRIVING, SPOTTER MUTED, SPOTTER ON' ($pl10.Contains("'NOT WHILE DRIVING'") -and $pl10.Contains("'SPOTTER MUTED' : 'SPOTTER ON'"))
   Check 'DAMAGE says OFF / ON, then NOT SET when the state was not set' ($pl10.Contains("' $dotc NOT SET'"))
   $dw = Invoke-DeckJs $page "(() => { Sound.s = { ready: false, off: true }; const R = __draw(Sound); const o = offWords(); return { t: R[0].text, s: R[0].sub, wt: o.text, ws: o.sub }; })()"
   Check "SOUND under a dead irdash says what RACES and AC say: offWords() ($($dw.t) / $($dw.s))" ($dw.t -eq $dw.wt -and $dw.s -eq $dw.ws -and $dw.t -match '^PADDOCK (RESTARTING|OFFLINE)$')
@@ -302,6 +314,47 @@ try {
   Check "AC ON takes the toggle look (on), never green ($($acon.t) $($acon.st))" ($acon.t -eq 'AC ON' -and $acon.st -eq 'on')
   $sel = Invoke-DeckJs $page "(() => { Races.s = __fx.races; Races.sel = null; Races.msg = null; Races.selecting = true; const out = {}; for (const n of [0, 2]) { Races.ticks.clear(); for (let i = 0; i < n; i++) Races.ticks.add('t' + i); const R = __draw(Races); out['n' + n] = R.filter(x => x.r === 2 || x.r === 3).map(x => x.text).join('|'); } Races.selecting = false; Races.ticks.clear(); return out; })()"
   Check "the select keys say what the page says: n PICKED, SHARE n, DELETE n, ALL SHARED ($($sel.n2))" ($sel.n2 -match '2 PICKED' -and $sel.n2 -match 'SHARE 2' -and $sel.n2 -match 'DELETE 2' -and $sel.n2 -match 'ALL SHARED' -and $sel.n0 -match '0 PICKED' -and $sel.n0 -match '(^|\|)SHARE(\||$)')
+
+  # ================= 11. W30-A (findings-pass-26 items 5, 7, 9, 11, 12): behaviour of the screens, run in the page =================
+  Assert-RigFree -Where '11. W30-A behaviour'
+  ''; '11. W30-A: steppers, dim keys, the deaf time, FRIENDS MORE and a steady lit state'
+  $null = Invoke-DeckJs $page "(() => { window.__apis.length = 0; switchedAt = -1e9; __sd.fx['/ac'] = __fx.ac; Ac.s = __fx.ac; Ac.offline = false; Ac.relayout(); return 1; })()"
+  $st = Invoke-DeckJs $page "(async () => { const n = re => window.__apis.filter(p => re.test(p)).length; window.__apis.length = 0;
+    Ac.press(2, 0); await __sd.sleep(100); Ac.press(2, 0); await __sd.sleep(400); const fast = n(/c=actemp/);
+    window.__apis.length = 0; Ac.press(4, 0); await __sd.sleep(300); Ac.press(4, 0); await __sd.sleep(400); const slow = n(/c=actemp&a=%2B1/);
+    window.__apis.length = 0; Ac.press(1, 3); await __sd.sleep(300); Ac.press(1, 3); await __sd.sleep(400); const start = n(/c=acstart/);
+    window.__apis.length = 0; Ac.press(0, 0); await __sd.sleep(300); Ac.press(0, 0); await __sd.sleep(400); const power = n(/c=acpower/);
+    return { fast, slow, start, power }; })()"
+  Check "steppers: AC - tapped twice 0.1 s apart is one step ($($st.fast)), AC + and START - tapped again after 0.3 s are two ($($st.slow), $($st.start)); the AC power toggle keeps its 0.7 s rule ($($st.power))" ($st.fast -eq 1 -and $st.slow -eq 2 -and $st.start -eq 2 -and $st.power -eq 1)
+  # a dim key does nothing and says why on the top screen, once for a doubled press
+  $dk = Invoke-DeckJs $page "(async () => { Sound.s = JSON.parse(JSON.stringify(__fx.sound)); Sound.s.items[1].live = false; Sound.s.items[1].vol = 0; Sound.local = {}; Sound.relayout(); const r = Sound.regionAt(1, 1); window.__apis.length = 0; await Sound.press(1, 1); await __sd.sleep(80); await Sound.press(1, 1); await __sd.sleep(300); return { style: r.style, act: r.act, apis: window.__apis.slice() }; })()"
+  Check "a dim key (SPOTTER + with the spotter not running): no command, its words as a wait line on the top screen, once for a doubled press ($(@($dk.apis) -join ', '))" ($dk.style -eq 'dim' -and -not $dk.act -and @($dk.apis).Count -eq 1 -and $dk.apis[0] -match '^/api/keymsg\?key=sound&text=.*SPOTTER.*&kind=wait$' -and $dk.apis[0] -notmatch 'sndvol')
+  # EXIT is deaf for 1.1 s after the deck changes page (a doubled EXIT arrives up to 1.06 s later)
+  $dd2 = Invoke-DeckJs $page "(async () => { Sound.s = JSON.parse(JSON.stringify(__fx.sound)); Sound.local = {}; Sound.relayout(); const out = { ms: SWITCH_DEAF_MS }; window.__apis.length = 0; switchedAt = performance.now() - 1000; await Sound.press(0, 1); out.at1000 = window.__apis.length; switchedAt = performance.now() - 1150; await Sound.press(0, 1); await __sd.sleep(100); out.at1150 = window.__apis.length; switchedAt = -1e9; return out; })()"
+  Check "a press 1.0 s after a page change is ignored, one at 1.15 s goes through (SWITCH_DEAF_MS $($dd2.ms): $($dd2.at1000) / $($dd2.at1150) requests)" ($dd2.ms -eq 1100 -and $dd2.at1000 -eq 0 -and $dd2.at1150 -eq 1)
+  # FRIENDS: a MORE key when the names, cars or tracks exceed the grid; the step label and START stay lit and steady
+  $fr = Invoke-DeckJs $page "(async () => { window.__apis.length = 0; const g = JSON.parse(JSON.stringify(__fx.friends)); g.drivers = ['PETER', 'SAM', 'ALEX', 'JO', 'MIA', 'KAI'];
+    g.carList = []; for (let i = 1; i <= 9; i++) g.carList.push({ key: 'c' + i, name: 'CAR ' + i, aids: '' });
+    g.trackList = []; for (let i = 1; i <= 6; i++) g.trackList.push({ key: 't' + i, name: 'TRACK ' + i });
+    Friends.g = g; Friends.kb = null; Friends.more = {}; Friends.local = {}; Friends.step = 'who'; const o = {};
+    const reg = (c, r) => { const x = Friends.regions.find(q => c >= q.c && c < q.c + q.w && r >= q.r && r < q.r + q.h); return x ? { t: x.text, s: x.sub, a: x.act } : null; };
+    Friends.relayout();
+    o.more = [reg(4, 0), reg(7, 1), reg(4, 2)]; o.names1 = [1, 2, 3].map(c => reg(c, 0).t).join(','); o.guest = reg(5, 0).t;
+    await Friends.press(4, 0); await __sd.sleep(50); o.names2 = [1, 2, 3].map(c => (reg(c, 0) || {}).t || '').join(',');
+    o.apis = window.__apis.filter(p => /guest[/]do/.test(p)).length;
+    g.drivers = ['PETER', 'SAM', 'ALEX', 'JO']; g.carList = g.carList.slice(0, 7); g.trackList = g.trackList.slice(0, 4); Friends.more = {}; Friends.relayout();
+    o.fits = [reg(4, 0).t, reg(7, 1).t, reg(4, 2).t].join(',');
+    const styles = at => { const d = Date.now; Date.now = () => at; const R = Friends.build(); Date.now = d; return R.filter(x => (x.c === 0 && x.r < 3) || x.act === 'start').map(x => x.c + ',' + x.r + ':' + x.style).join(' '); };
+    Friends.step = 'car'; const a = styles(0), b = styles(700), c = styles(1400); o.steady = a === b && b === c; o.styles = a;
+    Friends.step = 'start'; o.startStyle = styles(0); o.startSame = o.startStyle === styles(700);
+    g.drivers = ['PETER', 'SAM', 'ALEX', 'JO', 'MIA', 'KAI']; g.carList = []; for (let i = 1; i <= 9; i++) g.carList.push({ key: 'c' + i, name: 'CAR ' + i, aids: '' }); g.trackList = []; for (let i = 1; i <= 6; i++) g.trackList.push({ key: 't' + i, name: 'TRACK ' + i }); Friends.more = {}; Friends.step = 'car'; Friends.pressedKey = null; Friends.relayout(); Friends.drawCanvas(); o.png = Friends.canvas.toDataURL('image/png');
+    return o; })()"
+  Check "FRIENDS with 6 names, 9 cars and 6 tracks: MORE at the end of each row ($(($fr.more | ForEach-Object { $_.t + ' ' + $_.s }) -join ' / ')), GUEST stays at 5,0 ($($fr.guest))" ($fr.more[0].t -eq 'MORE' -and $fr.more[0].s -eq '1/2' -and $fr.more[1].t -eq 'MORE' -and $fr.more[1].s -eq '1/2' -and $fr.more[2].t -eq 'MORE' -and $fr.more[2].s -eq '1/2' -and $fr.guest -eq 'GUEST' -and $fr.names1 -eq 'PETER,SAM,ALEX')
+  Check "MORE shows the next names (JO, MIA, KAI: $($fr.names2)) and sends nothing to irdash ($($fr.apis))" ($fr.names2 -eq 'JO,MIA,KAI' -and $fr.apis -eq 0)
+  Check "exactly what fits (4 names, 7 cars, 4 tracks) has no MORE key ($($fr.fits))" ($fr.fits -notmatch 'MORE')
+  Check "the step label and START do not blink: the same styles 0, 0.7 and 1.4 s apart ($($fr.styles)); START is the same gold when it is the step ($($fr.startStyle))" ($fr.steady -eq $true -and $fr.startSame -eq $true -and $fr.startStyle -match 'primary' -and $fr.styles -match '0,1:stepOn' -and $fr.styles -match '0,0:label' -and $fr.styles -match 'primary')
+  Save-DataUrlPng $fr.png (Join-Path $shots 'w30a-friends-steady-more.png')
+  Check 'picture w30a-friends-steady-more.png saved (FRIENDS with MORE on WHO, CAR and TRACK, CAR lit steady)' (Test-Path (Join-Path $shots 'w30a-friends-steady-more.png'))
 }
 finally { Stop-DeckBrowser $b }
 "$pass passed, $fail failed"

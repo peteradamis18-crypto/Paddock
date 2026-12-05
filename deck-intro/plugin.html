@@ -31,9 +31,10 @@ const FONT = KEYART.FONT;
 const DECK = window.DECK_LAYOUT || null;
 const EXIT_AT = KEYART.exitAt(DECK);
 // the one EXIT key of every screen: same place, same grey (D5; it was red), same word, drawn by the same function as the deck pictures
-// W3-4 review: for 0.8 s after the deck changes page, presses are ignored (a doubled press used to land on the new page's key in the same
+// W3-4 review: for a moment after the deck changes page, presses are ignored (a doubled press used to land on the new page's key in the same
 // spot: SOUND -> MUTE, OVERLAYS -> MOVE, FRIENDS -> a driver, EXIT -> RIG ...). Every page change goes through Screen.switchTo or back().
-const SWITCH_DEAF_MS = 800;
+// W30-A: 1.1 s, not 0.8 s: the deck repeats a press up to 1.06 s later, so a doubled EXIT between 0.8 and 1.06 s landed on RIG (7,3).
+const SWITCH_DEAF_MS = 1100;
 let switchedAt = -1e9;
 const deafNow = () => performance.now() - switchedAt < SWITCH_DEAF_MS;
 // J1 (critique-journeys #10): EXIT on QUIT (was MORE and LEAVE) is a native Stream Deck page key, so switchedAt never starts and a doubled EXIT
@@ -49,6 +50,10 @@ const docKeys = new Set();      // the RIG DOCTOR key(s), if you put one on a pr
 // Keys that FLIP something (on/off, play/pause). A press that reaches the add-on twice must not flip it back, so Screen.press() ignores a
 // second press of the same key within 0.7 s. Only a few keys carried "once: true"; the rest were missing (2026-10-18 audit).
 const ONCE_ACTS = new Set(['ovtoggle', 'deltaon', 'mddamage', 'mdpractice', 'mdstar', 'line', 'coach', 'board', 'rpplay', 'rphideui', 'rpautotv']);
+// W30-A: steppers (AC -/+, START -/+, RACES NEWER/OLDER, REVIEW PREV/NEXT CORNER and DRIVE) step again on a deliberate second tap: a
+// doubled press arrives within 0.2 s, a second tap on purpose later than 0.25 s (the 0.7 s rule dropped it with no sign)
+const STEP_ACTS = new Set(['actemp', 'acstart', 'page', 'step', 'drive']);
+const STEP_GAP_MS = 250;
 
 function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
 function log(m) { send({ event: 'logMessage', payload: { message: 'rigintro: ' + m } }); }   // lands in the plugin log
@@ -321,16 +326,30 @@ class Screen {
     // irdash is not answering (see run()): the keys say so; the bottom-right key still leaves the screen so nobody is stuck on it
     if (this.offline) { if (col === EXIT_AT[0] && row === EXIT_AT[1]) this.exit(); return; }
     const r = this.regionAt(col, row);
+    // W30-A: a dim key does nothing but says why on the top screen (its words, as a wait line); a doubled press says it once
+    if (r && !r.act && r.style === 'dim' && !r.key) { this.dimSay(r); return; }
     if (!r || !r.act) return;
     // one press can reach the add-on two or three times within a fraction of a second: a toggle (mute, play, tile ...) must not flip back.
     // Only some keys were marked once; a doubled press on the others (OVERLAYS toggle, DELTA BAR, PLAY/PAUSE, SPEED, MAP COLOUR, VS ...)
     // sent the command twice = no change, or two steps of a cycle. ONCE_ACTS lists every toggle and cycle (see the list at the top).
-    if (r.once || ONCE_ACTS.has(r.act)) { const k = r.c + ',' + r.r, now = performance.now(); if (this.onceAt[k] && now - this.onceAt[k] < 700) return; this.onceAt[k] = now; }
+    if (r.once || ONCE_ACTS.has(r.act)) { const k = r.c + ',' + r.r, now = performance.now(); if (this.onceAt[k] && now - this.onceAt[k] < (STEP_ACTS.has(r.act) ? STEP_GAP_MS : 700)) return; this.onceAt[k] = now; }
     this.pressedKey = r.c + ',' + r.r; this.relayout();                       // shows the press at once
     later(300, () => { this.pressedKey = null; this.relayout(); });
     this.fastUntil = performance.now() + 3000;
     await this.act(r, col, row);                                              // col / row: which key of a wide region was pressed
   }
+
+  // W30-A: what a dim key says on the top screen: its words (text · sub), kind wait; the same key twice within 0.7 s says it once
+  dimSay(r) {
+    const k = 'dim' + r.c + ',' + r.r, now = performance.now();
+    if (this.onceAt[k] && now - this.onceAt[k] < 700) return;
+    this.onceAt[k] = now;
+    const words = [String(r.text || '').trim(), String(r.sub || '').trim()].filter(Boolean).join(' · ').replace(/\s+/g, ' ').toUpperCase();
+    if (!words) return;
+    sendCmd('/api/keymsg?key=' + encodeURIComponent(this.name) + '&text=' + encodeURIComponent(words) + '&kind=wait').catch(() => { });
+  }
+  // W30-A: BACK sits at 6,3 on every screen that has one; a key under it on the page it returns to (HIDE UI on REPLAY) must not take a doubled BACK
+  guardBack() { const t = this.regionAt(6, 3); if (t && t.act) switchedAt = performance.now(); }
 
   async refreshSoon(ms) { await sleep(ms); try { await this.poll(); } catch (e) { } }   // after a press: look again when irdeck has had time to act
   // a request that got no answer at all (refused, or the 2 s timeout) marks the screen; a bad body does not (that is not a hung irdash)
@@ -356,6 +375,7 @@ const Friends = new class extends Screen {
     this.g = null;
     this.step = 'who';    // the step that glows: who -> car -> track -> start
     this.kb = null;       // the name being typed on the deck keyboard, or null
+    this.more = {};       // W30-A: which page of a long WHO / CAR / TRACK row the MORE key is on
     this.local = {};      // what a press changed, shown until irdash confirms: key -> { v, until }
     this.flash = null; this.flashUntil = 0; this.lastEv = undefined;
   }
@@ -380,7 +400,7 @@ const Friends = new class extends Screen {
   async open(opts) {
     if (!deviceId) return;
     Perf.begin('friends');
-    this.step = 'who'; this.kb = null;
+    this.step = 'who'; this.kb = null; this.more = {};
     this.switchTo('RigFriends'); Perf.mark('friends', 'switchSent');
     this.fastUntil = performance.now() + 2500;
     if (!(opts && opts.test)) this.cmd('on', '', '/api/guest/do');   // not waited for: the page does not need it
@@ -418,6 +438,7 @@ const Friends = new class extends Screen {
       return;
     }
     if (r.act === 'exit') { this.exit(); return; }
+    if (r.act === 'more') { this.more[r.arg] = (this.more[r.arg] || 0) + 1; this.relayout(); return; }   // W30-A: the next page of the row; nothing is sent
     // the choice shows at once; irdash confirms a moment later
     if (r.act === 'driver') { this.step = 'car'; this.hold('driver', String(r.arg).replace(/_/g, ' ').toLowerCase()); }
     if (r.act === 'car') { this.step = 'track'; this.hold('car', r.arg); }
@@ -472,23 +493,32 @@ const Friends = new class extends Screen {
       R.push(exitRegion());
     } else {
       // choosing: numbered steps; the step to do next glows, then START
-      const step = (n, label, id) => add(0, n - 1, 1, 1, n + '  ' + label, '', null, null, this.step === id ? (this.blink ? 'stepOn' : 'stepOn2') : 'label');
+      // W30-A: the step that is next is lit and stays lit (it blinked every 0.7 s); once everything is chosen the labels are dim and START is the gold key
+      const step = (n, label, id) => add(0, n - 1, 1, 1, n + '  ' + label, '', null, null, this.step === id ? 'stepOn' : 'label');   // (START is the step after TRACK: id 'start' matches none, so every label is dim)
+      // W30-A: a row that has more than fits keeps its last key for MORE (pages of the rest, round to the first); at or under the room, no MORE
+      const pageOf = (list, room, row, id) => {
+        if (list.length <= room) return list;
+        const per = room - 1, pages = Math.ceil(list.length / per), p = (this.more[id] || 0) % pages;
+        R.push({ c: 0 + room, r: row, w: 1, h: 1, text: 'MORE', sub: (p + 1) + '/' + pages, act: 'more', arg: id, style: 'grey', once: true });
+        return list.slice(p * per, p * per + per);
+      };
       step(1, 'WHO', 'who');
-      const names = (g.drivers || []).slice(0, 4);
+      const names = pageOf(g.drivers || [], 4, 0, 'who');
       names.forEach((n, i) => add(1 + i, 0, 1, 1, n, '', 'driver', n.replace(/ /g, '_'), sel(driverId === n.toLowerCase())));
-      add(1 + names.length, 0, 1, 1, 'GUEST', '', 'driver', 'guest', sel(driverId === 'guest'));
-      add(2 + names.length, 0, 1, 1, '+ NEW', '', 'newdriver', null, 'grey');
+      const guestAt = (g.drivers || []).length > 4 ? 5 : 1 + names.length;   // W30-A: with MORE on the row GUEST and + NEW stay where they are
+      add(guestAt, 0, 1, 1, 'GUEST', '', 'driver', 'guest', sel(driverId === 'guest'));
+      add(guestAt + 1, 0, 1, 1, '+ NEW', '', 'newdriver', null, 'grey');
       add(7, 0, 1, 1, 'LINE', line ? 'ON' : 'OFF', 'line', null, line ? 'on' : 'off');   // W3-4: EXIT took 7,3 (the same place on every screen)
       step(2, 'CAR', 'car');
-      (g.carList || []).slice(0, 7).forEach((x, i) => add(1 + i, 1, 1, 1, x.name, /abs|tc/i.test(x.aids) ? 'AIDS ON' : 'NO AIDS', 'car', x.key, sel(carKey === x.key)));
+      pageOf(g.carList || [], 7, 1, 'car').forEach((x, i) => add(1 + i, 1, 1, 1, x.name, /abs|tc/i.test(x.aids) ? 'AIDS ON' : 'NO AIDS', 'car', x.key, sel(carKey === x.key)));
       step(3, 'TRACK', 'track');
-      (g.trackList || []).slice(0, 4).forEach((x, i) => add(1 + i, 2, 1, 1, x.name, '', 'track', x.key, sel(trackKey === x.key)));
+      pageOf(g.trackList || [], 4, 2, 'track').forEach((x, i) => add(1 + i, 2, 1, 1, x.name, '', 'track', x.key, sel(trackKey === x.key)));
       add(5, 2, 1, 1, 'LIGHT', 'WHEEL', 'wheel', 'light', sel(wheel === 'light'));
       add(6, 2, 1, 1, 'MEDIUM', 'WHEEL', 'wheel', 'medium', sel(wheel === 'medium'));
       add(7, 2, 1, 1, 'FULL', 'WHEEL', 'wheel', 'full', sel(wheel === 'full'));
       // D3: START over 7 keys, each word in its own key (it used to run "PETER · BMW M4 GT3 at Red Bull Ring" across the bezels)
       const startParts = { main: ['4  START'], sub: [driver, carName || '', trackName || ''].map(v => String(v).toUpperCase()).filter(Boolean) };
-      R.push({ c: 0, r: 3, w: 7, h: 1, text: '4  START', sub: '', extra: startParts.sub.join('|'), act: 'start', arg: null, style: this.step === 'start' && this.blink ? 'primaryBright' : 'primary', paint: raceSpan(startParts, 7, 1, 30) });
+      R.push({ c: 0, r: 3, w: 7, h: 1, text: '4  START', sub: '', extra: startParts.sub.join('|'), act: 'start', arg: null, style: 'primary', paint: raceSpan(startParts, 7, 1, 30) });   // W30-A: steady gold (it flickered to a brighter gold every 0.7 s)
       R.push(exitRegion());
     }
     return R;
@@ -537,9 +567,10 @@ const RigDoctor = {
 // They stay key exes (layout.json): see the D3 report.
 
 const LIVE_WHAT = {
-  'vol-down': { item: 'sim', cmd: 'sndvol', arg: 'sim:-5', step: -5, gap: 120, dead: 'Game not running' },
-  'vol-up': { item: 'sim', cmd: 'sndvol', arg: 'sim:+5', step: 5, gap: 120, dead: 'Game not running' },
-  spotter: { item: 'spotter', cmd: 'sndmute', arg: 'spotter', toggle: true, gap: 1500, dead: 'Spotter not running', key: 'spotter-tap' },
+  // W30-A: one vocabulary on the deck: GAME · NOT RUNNING (a dead key), MUTED, NOT PLAYING (the SOUND screen); labels, never a sentence
+  'vol-down': { item: 'sim', cmd: 'sndvol', arg: 'sim:-5', step: -5, gap: 120, dead: 'GAME · NOT RUNNING' },
+  'vol-up': { item: 'sim', cmd: 'sndvol', arg: 'sim:+5', step: 5, gap: 120, dead: 'GAME · NOT RUNNING' },
+  spotter: { item: 'spotter', cmd: 'sndmute', arg: 'spotter', toggle: true, gap: 1500, dead: 'SPOTTER · NOT RUNNING', key: 'spotter-tap' },
   // W15-B: TALK (MAIN 7,0) was a key exe with a fixed picture: up to 10 s of listening gave no sign on the deck. Its state is irdash's
   // /api/voice (Talk below); a press is the exe's own call, /api/do?c=talk&a=toggle, with deckguard's 1.5 s on / off floor
   talk: { voice: true, cmd: 'talk', arg: 'toggle', gap: 1500 },
@@ -630,8 +661,10 @@ const Live = {
     const st = this.item(w ? w.item : '');
     if (!w || st.vol == null) return b;
     if (st.known && !st.live) return Object.assign(b, { role: 'dead', note: '' });            // rule 13: dead looks dead, not hidden
-    if (w.toggle) return st.mute ? Object.assign(b, { role: 'amber', note: 'OFF' }) : Object.assign(b, { note: 'ON ' + st.vol });   // two cues: fill + word
-    return Object.assign(b, st.mute ? { note: 'MUTED', noteColor: 'redSoft' } : { note: String(st.vol) });
+    // W30-A: the level is the count face (the small word on top, the big number under it), never the 13 px note; MUTED is amber like the SOUND screen's
+    if (st.mute) return Object.assign(b, { role: 'amber', count: { main: 'MUTED' } });
+    if (w.toggle) return Object.assign(b, { count: { main: String(st.vol), unit: 'ON' } });   // two cues: the number and ON
+    return Object.assign(b, { count: { main: String(st.vol) } });
   },
   paint(force) {
     if (Health.grey) return;
@@ -658,8 +691,13 @@ const Live = {
     const now = performance.now(); if (now - (this.pressedAt[what] || -1e9) < w.gap) return; this.pressedAt[what] = now;
     if (w.voice) return Talk.press();
 
-    const st = this.item(w.item);
-    if (st.known && !st.live) { sendCmd('/api/keymsg?key=' + encodeURIComponent(w.key || what) + '&text=' + encodeURIComponent(w.dead) + '&kind=no').catch(() => { }); return; }
+    let st = this.item(w.item);
+    if (st.known && !st.live) {
+      // W30-A: the sound state is read once a minute, so a game started since still looks dead: one fresh read before the refusal
+      await this.fetch(false);
+      st = this.item(w.item);
+      if (st.known && !st.live) { sendCmd('/api/keymsg?key=' + encodeURIComponent(w.key || what) + '&text=' + encodeURIComponent(w.dead) + '&kind=no').catch(() => { }); return; }
+    }
     let h = null;
     if (st.vol != null) {
       h = { until: Date.now() + 4000 };
@@ -671,7 +709,7 @@ const Live = {
     // W24-A: a refusal (409) or a dead irdash: no ON or level stays up, the key goes back to the last real state
     if (!ok) { delete this.held[w.item]; this.paint(false); return; }
     // the SPOTTER's ON / OFF word on the top screen goes after the command's answer, and only when it worked
-    if (h && w.toggle) sendCmd('/api/keymsg?key=' + encodeURIComponent(w.key) + '&text=' + encodeURIComponent(h.mute ? 'SPOTTER OFF' : 'SPOTTER ON') + '&kind=ok').catch(() => { });
+    if (h && w.toggle) sendCmd('/api/keymsg?key=' + encodeURIComponent(w.key) + '&text=' + encodeURIComponent(h.mute ? 'SPOTTER MUTED' : 'SPOTTER ON') + '&kind=ok').catch(() => { });
     later(1200, () => this.fetch(true)); later(3000, () => this.fetch(true));   // then the real level (irdeck wrote it)
   },
 };
@@ -800,7 +838,7 @@ const MyDrive = new class extends Screen {
     this.local = {};                                           // what a press changed, shown until irdash confirms: key -> { v, until }
     this.stSeq = null; this.pinged = 0; this.listsAt = 0; this.lvlAt = 0;
     this.view = 'home'; this.page = 0;                         // the AI RACE keys, or a paged list ('pick')
-    this.pickPage = 'recent'; this.pickClass = 'GT3'; this.lists = null; this.pickTrack = null;
+    this.pickPage = 'recent'; this.pickClass = ''; this.lists = null; this.pickTrack = null;
   }
   hasState() { return !!this.m && this.m.ready; }
   cur(k, serverValue) { const h = this.local[k]; return h && Date.now() < h.until ? h.v : serverValue; }
@@ -861,7 +899,7 @@ const MyDrive = new class extends Screen {
     if (this.m && this.m.ready) this.warm();
     try { this.lists = await this.get('/mydrive/lists'); this.listsAt = performance.now(); } catch (e) { }
     try { this.lvl = await this.get('/ailevel'); this.lvlAt = performance.now(); } catch (e) { }
-    const classes = this.classKeys(); if (classes.length && !classes.includes(this.pickClass)) this.pickClass = classes[0];
+    this.pickClass = '';           // curClass(): his last car's class, else the first
     if (this.m && this.m.ready) this.relayout();
   }
   exit(opts) {
@@ -886,9 +924,11 @@ const MyDrive = new class extends Screen {
     if (r.act === 'exit') { this.exit(); return; }
     // moving between the AI RACE keys and the lists (nothing is sent to irdash)
     if (r.act === 'home') { this.view = 'home'; this.page = 0; this.pickTrack = null; this.repaint(); return; }
-    if (r.act === 'picktab') { this.view = 'pick'; this.pickPage = r.arg; this.page = 0; this.repaint(); return; }
+    // CARS opens on his last car's class (his GR86 and MX-5 Cup: CARS, then the car)
+    if (r.act === 'picktab') { if (r.arg === 'cars' && this.pickPage !== 'cars') this.pickClass = ''; this.view = 'pick'; this.pickPage = r.arg; this.page = 0; this.repaint(); return; }
     if (r.act === 'favs') { this.view = 'pick'; this.pickPage = 'favs'; this.page = 0; this.repaint(); return; }
     if (r.act === 'pickclass') { this.pickClass = r.arg; this.page = 0; this.repaint(); return; }
+    if (r.act === 'pickmore') { const cl = this.classKeys(), win = Math.floor(Math.max(0, cl.indexOf(this.curClass())) / 3), next = (win + 1) * 3 >= cl.length ? 0 : (win + 1) * 3; this.pickClass = cl[next]; this.page = 0; this.repaint(); return; }
     if (r.act === 'pickpageprev' || r.act === 'pickpagenext') { this.page = Math.max(0, this.page + (r.act === 'pickpagenext' ? 1 : -1)); this.repaint(); return; }
     // a pick: the car goes on to the tracks; a track (or its layout) comes back to the AI RACE keys, where START is
     if (r.act === 'pickcar') { await this.cmd('mdpick', r.arg); this.pickPage = 'tracks'; this.page = 0; this.repaint(); await this.refreshSoon(250); return; }
@@ -960,44 +1000,86 @@ const MyDrive = new class extends Screen {
   // a list, one key per item: RECENT, FAVOURITES, CARS (by class), TRACKS, a track's LAYOUTS. BACK returns to the AI RACE keys.
   buildPicker(R, add) {
     const lists = this.lists || { recent: [], cars: [], tracks: [] };
-    add(0, 0, 1, 1, 'BACK', 'AI RACE', 'home', null, 'grey');
+    // W30-A: BACK at 6,3 like every screen's; the tabs sit where the AI RACE keys RECENT, CARS, TRACKS, FAVOURITES sit (0..3, row 0)
+    add(6, 3, 1, 1, 'BACK', 'AI RACE', 'home', null, 'grey');
     if (this.pickPage !== 'layouts') {
-      add(1, 0, 1, 1, 'RECENT', '', 'picktab', 'recent', this.pickPage === 'recent' ? 'sel' : '');
-      add(2, 0, 1, 1, 'CARS', '', 'picktab', 'cars', this.pickPage === 'cars' ? 'sel' : '');
-      add(3, 0, 1, 1, 'TRACKS', '', 'picktab', 'tracks', this.pickPage === 'tracks' ? 'sel' : '');
-      if (this.pickPage === 'favs') add(4, 0, 1, 1, 'FAVOURITES', '', 'picktab', 'favs', 'sel');
-    } else add(1, 0, 1, 1, 'LAYOUT', '', null, null, 'banner');
-    let items = this.pickPage === 'recent' ? lists.recent : this.pickPage === 'favs' ? ((this.m && this.m.favs) || []) : this.pickPage === 'cars' ? (lists.cars || []).filter(x => !this.pickClass || x.class === this.pickClass) : this.pickPage === 'tracks' ? lists.tracks : (this.pickTrack ? this.pickTrack.layouts.map(x => ({ name: this.shortLayout(x), id: 'l' + this.hash(this.pickTrack.name + '|' + x) })) : []);
+      add(0, 0, 1, 1, 'RECENT', '', 'picktab', 'recent', this.pickPage === 'recent' ? 'sel' : '');
+      add(1, 0, 1, 1, 'CARS', '', 'picktab', 'cars', this.pickPage === 'cars' ? 'sel' : '');
+      add(2, 0, 1, 1, 'TRACKS', '', 'picktab', 'tracks', this.pickPage === 'tracks' ? 'sel' : '');
+      if (this.pickPage === 'favs') add(3, 0, 1, 1, 'FAVOURITES', '', 'picktab', 'favs', 'sel');
+    } else add(0, 0, 1, 1, 'LAYOUT', '', null, null, 'banner');
+    const curClass = this.curClass();
+    let items = this.pickPage === 'recent' ? lists.recent : this.pickPage === 'favs' ? ((this.m && this.m.favs) || []) : this.pickPage === 'cars' ? (lists.cars || []).filter(x => !curClass || this.clsOf(x) === curClass) : this.pickPage === 'tracks' ? lists.tracks : (this.pickTrack ? this.pickTrack.layouts.map(x => ({ name: this.shortLayout(x), id: 'l' + this.hash(this.pickTrack.name + '|' + x) })) : []);
     items = items || [];
-    let per = 21, pages = Math.max(1, Math.ceil(items.length / per));
-    if (pages > 1) { per = 19; pages = Math.max(1, Math.ceil(items.length / per)); }
+    // W30-A: 20 keys a page (rows 1-3, columns 0-6, BACK at 6,3); with more than one page PREV / NEXT take 4,3 and 5,3: 18 a page
+    let per = 20, pages = Math.max(1, Math.ceil(items.length / per));
+    if (pages > 1) { per = 18; pages = Math.max(1, Math.ceil(items.length / per)); }
     this.page = Math.min(this.page, pages - 1);
-    if (this.pickPage === 'cars') this.classKeys().forEach((cl, i) => add(i + 4, 0, 1, 1, cl, '', 'pickclass', cl, this.pickClass === cl ? 'sel' : ''));
-    const slots = []; for (let y = 1; y < 4; y++) for (let x = 0; x < 7; x++) if (!(pages > 1 && y === 3 && x >= 5)) slots.push([x, y]);
+    if (this.pickPage === 'cars') this.classTabs(add, curClass);
+    const slots = []; for (let y = 1; y < 4; y++) for (let x = 0; x < 7; x++) if (!(y === 3 && x >= (pages > 1 ? 4 : 6))) slots.push([x, y]);
     items.slice(this.page * per, this.page * per + per).forEach((it, i) => {
       const s = slots[i], recentish = this.pickPage === 'recent' || this.pickPage === 'favs', car = this.carLines(it.name || it.car || it.short || '');
       const main = recentish ? (it.carShort || this.carLines(it.car || '')[0] || it.car) : (this.pickPage === 'cars' ? car[0] : (it.short || it.name || it.car));
-      const sub = recentish ? (it.trackShort || it.track) : (this.pickPage === 'cars' ? car[1] : '');
+      let sub = recentish ? (it.trackShort || it.track) : (this.pickPage === 'cars' ? car[1] : ''), single = true;
+      // W30-A: the layout when the track has more than one in his lists (Road America: Short West, Full Course): the same track name is two drives
+      // (a no-break space inside each name keeps it whole: the track on the first line, the layout on the second)
+      if (recentish && it.layout && this.layoutCount(it.track) > 1) { sub = this.shortLine(sub, 12).replace(/ /g, ' ') + ' ' + this.shortLine(it.layout, 12).replace(/ /g, ' '); single = false; }
       const act = recentish ? 'mdpick' : this.pickPage === 'cars' ? 'pickcar' : this.pickPage === 'tracks' ? 'picktrack' : 'picklayout';
-      add(s[0], s[1], 1, 1, this.shortLine(main, 12), this.shortLine(sub || '', 14), act, it.id, '', 2, true);
+      add(s[0], s[1], 1, 1, this.shortLine(main, 12), single ? this.shortLine(sub || '', 14) : sub, act, it.id, '', 2, single);
     });
-    if (pages > 1) { add(5, 3, 1, 1, 'PREV', '', this.page ? 'pickpageprev' : null, null, this.page ? 'grey' : 'dim'); add(6, 3, 1, 1, 'NEXT', '', this.page < pages - 1 ? 'pickpagenext' : null, null, this.page < pages - 1 ? 'grey' : 'dim'); }
+    if (pages > 1) { add(4, 3, 1, 1, 'PREV', '', this.page ? 'pickpageprev' : null, null, this.page ? 'grey' : 'dim'); add(5, 3, 1, 1, 'NEXT', '', this.page < pages - 1 ? 'pickpagenext' : null, null, this.page < pages - 1 ? 'grey' : 'dim'); }
     R.push(exitRegion());
     return R;
   }
-  shortLine(s, n) { s = String(s || '').toUpperCase(); return s.length > n ? s.slice(0, n).trim() : s; }
+  // W30-A: one space between words, and a name too long is cut at the last whole word that fits (NORDSCHLEIFE INDUSTRIEFAHRTEN -> NORDSCHLEIFE);
+  // only a single word longer than the key is cut inside
+  shortLine(s, n) {
+    s = String(s || '').replace(/\s+/g, ' ').trim().toUpperCase();
+    if (s.length <= n) return s;
+    const head = s.slice(0, n + 1), i = head.lastIndexOf(' ');
+    return (i > 0 ? head.slice(0, i) : s.slice(0, n)).trim();
+  }
+  // the car classes as the server names them (dash\src\mydrive.cs CarClass), in Peter's order: his GR86 and MX-5 Cup (SPORTS) first
+  clsOf(x) { return String(x && x.class || 'OTHER').toUpperCase(); }
   classKeys() {
     const rows = (this.lists && this.lists.cars) || [], found = [];
-    rows.forEach(x => { const c = String(x.class || 'OTHER').toUpperCase(); if (!found.includes(c)) found.push(c); });
-    const order = ['GT3', 'GTP/LMDH', 'GT4', 'OTHER'];
-    return order.filter(c => found.includes(c));
+    rows.forEach(x => { const c = this.clsOf(x); if (!found.includes(c)) found.push(c); });
+    const order = ['SPORTS', 'CUP', 'GT3', 'GT4', 'GTP'];
+    return order.filter(c => found.includes(c)).concat(found.filter(c => !order.includes(c)));   // a class the server adds later still gets its tab, last
+  }
+  // the class of his last drive's car (RECENT is newest first): the CARS tab that opens first
+  lastClass() {
+    const l = this.lists || {}, last = (l.recent || [])[0];
+    if (!last) return '';
+    const name = String(last.car || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    const car = (l.cars || []).find(x => String(x.name || '').toLowerCase().replace(/\s+/g, ' ').trim() === name);
+    return car ? this.clsOf(car) : '';
+  }
+  // the class that is open: his choice, else his last car's, else the first
+  curClass() {
+    const cl = this.classKeys();
+    return cl.includes(this.pickClass) ? this.pickClass : (cl.includes(this.lastClass()) ? this.lastClass() : (cl[0] || ''));
+  }
+  // at most four tabs in columns 4-7; with more classes three tabs and MORE at 7,0, which steps to the next three (and round to the first)
+  classTabs(add, cur) {
+    const cl = this.classKeys();
+    if (cl.length <= 4) { cl.forEach((c, i) => add(4 + i, 0, 1, 1, c, '', 'pickclass', c, cur === c ? 'sel' : '')); return; }
+    const win = Math.floor(Math.max(0, cl.indexOf(cur)) / 3);
+    cl.slice(win * 3, win * 3 + 3).forEach((c, i) => add(4 + i, 0, 1, 1, c, '', 'pickclass', c, cur === c ? 'sel' : ''));
+    add(7, 0, 1, 1, 'MORE', (win + 1) + '/' + Math.ceil(cl.length / 3), 'pickmore', null, 'grey', 0, false, { once: true });
+  }
+  // how many layouts the track has in his lists (RECENT shows the layout only when there is a choice)
+  layoutCount(track) {
+    const t = String(track || '').toLowerCase(), x = ((this.lists && this.lists.tracks) || []).find(y => String(y.name || '').toLowerCase() === t);
+    return x && x.layouts ? x.layouts.length : 0;
   }
   carLines(s) {
     const n = String(s || '').toUpperCase();
     const fixed = { 'CHEVROLET CORVETTE Z06 GT3.R': ['CORVETTE', 'Z06 GT3'], 'FERRARI 296 GT3': ['FERRARI', '296 GT3'] };
     if (fixed[n]) return fixed[n];
     const clean = n.replace(/\s*\([^)]*\)/g, '').replace(/^(CHEVROLET|FERRARI|TOYOTA|PORSCHE|FORD|AUDI|BMW|MCLAREN|MERCEDES-AMG|LAMBORGHINI)\s+/, '');
-    return [this.shortLine(clean, 12), this.shortLine(clean.slice(12).trim(), 14)];
+    const first = this.shortLine(clean, 12);
+    return [first, this.shortLine(clean.replace(/\s+/g, ' ').trim().slice(first.length).trim(), 14)];   // the second line starts where the first stopped (a whole word)
   }
   shortLayout(s) { const t = { '2K FULL': '2K FULL', 'FULL COURSE': 'FULL COURSE', 'GRAND PRIX': 'GRAND PRIX', 'SHORT COURSE': 'SHORT COURSE' }; return t[String(s || '').toUpperCase()] || this.shortLine(s, 12); }
   hash(s) { let h = 2166136261; for (const c of String(s).toLowerCase()) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return ('00000000' + (h >>> 0).toString(16)).slice(-8); }
@@ -1127,6 +1209,8 @@ const Replay = new class extends Screen {
 
   async open(opts) {
     if (!deviceId) return;
+    // W30-A: out of a session the films are the thing to watch, and they live on RACES (MY REPLAYS was a list nobody could press); in a session it stays iRacing's replay
+    if (!(opts && opts.test) && this.r && this.r.ready !== false && this.r.inSession === false) { Races.open(); return; }
     Perf.begin('replay');
     this.pick = null;
     this.switchTo('RigReplay'); Perf.mark('replay', 'switchSent');
@@ -1145,7 +1229,7 @@ const Replay = new class extends Screen {
     // keys that only move around on the deck
     if (r.act === 'exit' || r.act === 'back') { this.exit(); return; }
     if (r.act === 'pick') { this.pick = { page: 0 }; this.relayout(); return; }
-    if (r.act === 'pickback') { this.pick = null; this.relayout(); return; }
+    if (r.act === 'pickback') { this.pick = null; this.relayout(); this.guardBack(); return; }   // HIDE UI sits at 6,3 under BACK: a doubled BACK must not flip it
     if (r.act === 'pickprev' || r.act === 'picknext') { this.pick.page = Math.max(0, this.pick.page + (r.act === 'picknext' ? 1 : -1)); this.relayout(); return; }
     // keys that are one command for irdash
     if (r.act === 'cam') { await this.cmd(col === r.c ? 'rpcamprev' : 'rpcamnext'); await this.refreshSoon(200); return; }
@@ -1287,17 +1371,17 @@ const Replay = new class extends Screen {
 
   // the list of cars by position: Peter in gold, the car being watched in dark gold, a colour edge per class
   buildPick(R, add, st) {
-    const cars = st.cars || [], per = 23, pages = Math.max(1, Math.ceil(cars.length / per));
+    const cars = st.cars || [], per = 22, pages = Math.max(1, Math.ceil(cars.length / per));   // W30-A: 22 a page, BACK took 6,3
     this.pick.page = Math.min(this.pick.page, pages - 1);
     const page = this.pick.page;
-    add(0, 0, 1, 1, 'BACK', 'TO CONTROLS', 'pickback', null, 'grey', 2);
-    add(1, 0, 5, 1, 'PICK A CAR', cars.length + ' CARS' + (pages > 1 ? ' ' + RP.dot + ' ' + (page + 1) + '/' + pages : ''), null, null, 'banner');
+    add(6, 3, 1, 1, 'BACK', 'TO CONTROLS', 'pickback', null, 'grey', 2);
+    add(0, 0, 6, 1, 'PICK A CAR', cars.length + ' CARS' + (pages > 1 ? ' ' + RP.dot + ' ' + (page + 1) + '/' + pages : ''), null, null, 'banner');
     add(6, 0, 1, 1, RP.left + ' PAGE', '', page > 0 ? 'pickprev' : null, null, page > 0 ? 'grey' : 'dim', 2);
     add(7, 0, 1, 1, 'PAGE ' + RP.right, '', page < pages - 1 ? 'picknext' : null, null, page < pages - 1 ? 'grey' : 'dim', 2);
     cars.slice(page * per, page * per + per).forEach((d, i) => {
       add(i % 8, 1 + Math.floor(i / 8), 1, 1, d.pos > 0 ? 'P' + d.pos : '-', '#' + d.num + ' ' + d.name, 'rpcar', String(d.idx), d.me ? 'sel' : (d.watch ? 'watch' : ''), 2, st.multiClass && d.color ? { strip: d.color } : null);
     });
-    R.push(exitRegion());   // 23 cars a page: the 24th key is EXIT
+    R.push(exitRegion());   // 22 cars a page: 6,3 is BACK and 7,3 is EXIT
     return R;
   }
 
@@ -1408,8 +1492,8 @@ const Sound = new class extends Screen {
       const it = items[id] || { id, name: id.toUpperCase(), kind: 'app', live: false, vol: 0, mute: false };
       const live = it.live, vol = this.cur(id + '.vol', it.vol), mute = this.cur(id + '.mute', it.mute);
       add(c, 0, 1, 1, '', '', null, null, 'strip', 0, { extra: JSON.stringify([it.name, live, vol, mute]), noflash: true, paint: (x, px, py, pw, ph) => this.paintLevel(x, px, py, pw, ph, it, vol, mute) });
-      add(c, 1, 1, 1, '+', it.name, live ? 'sndvol' : null, id + ':+10', live ? '' : 'dim', 0, { size: 44 });
-      add(c, 2, 1, 1, '−', it.name, live ? 'sndvol' : null, id + ':-10', live ? '' : 'dim', 0, { size: 44 });
+      add(c, 1, 1, 1, '+', it.name, live ? 'sndvol' : null, id + ':+5', live ? '' : 'dim', 0, { size: 44 });   // W30-A: 5, like MAIN's VOL keys
+      add(c, 2, 1, 1, '−', it.name, live ? 'sndvol' : null, id + ':-5', live ? '' : 'dim', 0, { size: 44 });
       // D5: MUTED is amber (a wait, like SPOTTER OFF on MAIN), not the red of SHUT DOWN
       add(c, 3, 1, 1, mute ? 'MUTED' : 'MUTE', '', live ? 'sndmute' : null, id, live ? (mute ? 'amber' : 'grey') : 'dim', 2, { once: true });
     });
@@ -1685,14 +1769,16 @@ const isRace = x => x.isRace !== undefined ? !!x.isRace : /race/i.test(x.type ||
 const raceShortType = t => /race/i.test(t || '') ? '' : /qual/i.test(t || '') ? 'QUALI · ' : /prac|warm/i.test(t || '') ? 'PRACTICE · ' : /test|offline/i.test(t || '') ? 'TEST · ' : t ? String(t).toUpperCase() + ' · ' : '';
 const raceMin = x => Math.max(1, Math.round((x.sec != null ? x.sec : (x.min || 0) * 60) / 60));
 const RED = C.redText, AMBER = C.amber;
+const errWord = e => ((String(e || '').match(/[A-Za-z0-9]+/) || [''])[0]).toUpperCase().slice(0, 12);
 // the one state line of a race, in the colour-by-job language: amber = busy or needs you (D5: busy was gold), green = done, red = broke, grey = nothing
 const raceState = x => {
   const st = x.state || {}, k = st.kind || 'none', pct = Math.round(st.pct || 0), err = String(st.error || '').trim();
   switch (k) {
     case 'sharing': return { k, word: 'SHARING ' + pct + '%', long: 'SHARING ' + pct + '%', col: AMBER, style: 'amber' };
-    case 'queued': return { k, word: 'WAITING', long: 'WAITING TO SHARE', why: err.slice(0, 40), col: AMBER, style: 'amber' };
+    // W30-A: an error is one word in capitals (the first one), never its sentence, on the key and under it
+    case 'queued': return { k, word: 'WAITING', long: 'WAITING TO SHARE', why: errWord(err), col: AMBER, style: 'amber' };
     case 'shared': return { k, word: 'ON YT', long: 'ON YOUTUBE' + (st.privacy === 'public' ? '' : ' (PRIVATE)'), col: GREEN, style: 'go' };
-    case 'failed': return { k, word: (err.split(/\s+/)[0] || 'FAILED').toUpperCase().slice(0, 9), long: 'SHARE FAILED' + (err ? ': ' + err : ''), col: RED, style: 'amber' };
+    case 'failed': return { k, word: (err.split(/\s+/)[0] || 'FAILED').toUpperCase().slice(0, 9), long: 'SHARE FAILED' + (errWord(err) ? ' · ' + errWord(err) : ''), col: RED, style: 'amber' };
     case 'signin': return { k, word: 'SIGN IN', long: 'SIGN IN TO YOUTUBE', col: AMBER, style: 'amber' };
     case 'offline': return { k, word: 'OFFLINE', long: 'NO INTERNET', col: C.muted, style: 'grey' };
   }
@@ -1822,7 +1908,7 @@ const Races = new class extends Screen {
     }
     if (a === 'select') { this.selecting = true; this.ticks.clear(); this.msg = null; this.relayout(); return; }
     if (a === 'done') { this.selecting = false; this.ticks.clear(); this.relayout(); return; }
-    if (a === 'back') { this.sel = null; this.relayout(); return; }
+    if (a === 'back') { this.sel = null; this.relayout(); this.guardBack(); return; }
     if (a === 'allsessions') { this.all = !this.all; this.page = 0; this.relayout(); return; }
     if (a === 'page') { this.page = Math.max(0, this.page + r.arg); this.relayout(); return; }
     // SHARE LAST RACE: the page's SHARE for that one race (raceshare a=<id>); it says WAITING at once, the next list has the real state
@@ -2026,9 +2112,9 @@ const Races = new class extends Screen {
     else if (tk === 'ready' && (tyt === 'queued' || tyt === 'sharing' || tyt === 'offline' || tyt === 'signin')) add(7, 2, 1, 1, 'TALK', tyt === 'sharing' ? 'SHARING ' + Math.round(race.talk.yt.pct || 0) + '%' : 'WAITING', null, null, 'grey', 2, { size: 26, noflash: true });
     else if (tk === 'ready') add(7, 2, 1, 1, 'SHARE', 'TALK', 'sharetalk', race.id, shared ? 'primary' : 'grey', 2, { size: 26 });
     else if (tk === 'failed') add(7, 2, 1, 1, /microphone/i.test(race.talk.error || '') ? 'NO MIC' : race.talk.error ? 'TALK' : 'STOPPED', /microphone/i.test(race.talk.error || '') ? 'NO HEADSET' : race.talk.error ? 'FAILED' : 'SESSION ON', null, null, 'amber', 2, { size: 22, noflash: true });
-    add(0, 3, 1, 1, 'BACK', 'ALL RACES', 'back', null, 'grey', 2);
-    if (undo) add(1, 3, 3, 1, 'DELETED ' + undo.n + ' · UNDO', '', 'undo', null, 'amber', 2, { size: 22 });
-    if (msg) add(undo ? 4 : 1, 3, undo ? 3 : 6, 1, msg.text, '', null, null, msg.style, 2, { size: 22, noflash: true });
+    add(6, 3, 1, 1, 'BACK', 'ALL RACES', 'back', null, 'grey', 2);   // W30-A: BACK at 6,3 on every screen that has one
+    if (undo) add(0, 3, 3, 1, 'DELETED ' + undo.n + ' · UNDO', '', 'undo', null, 'amber', 2, { size: 22 });
+    if (msg) add(undo ? 3 : 0, 3, undo ? 3 : 6, 1, msg.text, '', null, null, msg.style, 2, { size: 22, noflash: true });
     R.push(exitRegion());
     return R;
   }

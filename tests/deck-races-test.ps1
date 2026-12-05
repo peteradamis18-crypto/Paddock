@@ -205,7 +205,7 @@ try {
   Reload $lib
   ClearApis; Press 0 0 400
   Check 'D4: a race key has one job: a press opens the race (no tick, nothing sent)' ((Invoke-DeckJs $page 'Races.sel') -eq 'r00' -and (@(Ticks)).Count -eq 0 -and @(Apis).Count -eq 0)
-  Press 0 3 300
+  Press 6 3 300
   Check 'BACK returns to the list' ((Reg 0 0).a -eq 'pick' -and (Reg 0 0).w -eq 1)
   Press 0 3 400
   Check 'SELECT: select mode; row 2 counts 0 PICKED; SHARE / DELETE dead (no action, dim); ALL SHARED; CANCEL at (5,3)' ((Invoke-DeckJs $page 'Races.selecting') -eq $true -and (Reg 0 2).t -eq '0 PICKED' -and (Reg 0 3).t -eq 'SHARE' -and $null -eq (Reg 0 3).a -and (Reg 0 3).st -eq 'dim' -and (Reg 2 3).st -eq 'dim' -and (Reg 4 3).a -eq 'selshared' -and (Reg 5 3).t -eq 'CANCEL' -and (Reg 7 3).a -eq 'exit')
@@ -271,40 +271,43 @@ try {
   Check 'all four columns of the block show the picture (not black) and the corners differ from each other' (($st | Where-Object { $_.mean -gt 45 -and $_.col -gt 1500 }).Count -eq 4) (($st | ForEach-Object { [int]$_.mean }) -join ',')
   Check 'facts: track (D7: one key, ROAD ATL) and car, date, length and laps, best lap' ((Reg 4 0).t -eq 'ROAD ATL' -and (Reg 4 0).s -eq 'Toyota GR86' -and (Reg 5 0).t -match 'TODAY' -and (Reg 6 0).t -eq '21 MIN' -and (Reg 6 0).s -eq '10 LAPS' -and (Reg 7 0).t -eq '1:33.832' -and (Reg 7 0).s -eq 'BEST LAP')
   Check 'state line (4..7, 1): NOT SHARED, grey, one key 4 wide; SHARE gold (primary); DELETE amber (D5); WATCH grey (D6: green only starts a session); KEPT grey (this one is kept)' ((Reg 4 1).t -eq 'NOT SHARED' -and (Reg 4 1).w -eq 4 -and (Reg 4 1).st -eq 'grey' -and (Reg 0 2).t -eq 'SHARE' -and (Reg 0 2).st -eq 'primary' -and (Reg 1 2).t -eq 'DELETE' -and (Reg 1 2).st -eq 'amber' -and (Reg 2 2).t -eq 'WATCH' -and (Reg 2 2).st -eq 'grey' -and (Reg 3 2).t -eq 'KEPT')
-  Check 'BACK at (0,3) and EXIT at (7,3); no link key (not shared)' ((Reg 0 3).t -eq 'BACK' -and (Reg 7 3).t -eq 'EXIT' -and $null -eq (Reg 4 2))
+  Check 'BACK at (6,3) and EXIT at (7,3); no link key (not shared)' ((Reg 6 3).t -eq 'BACK' -and (Reg 7 3).t -eq 'EXIT' -and $null -eq (Reg 4 2))
   $null = Sheet 'open-notshared'
   ClearApis; Press 0 2 500
   Check 'SHARE sends raceshare a=r00' ((@(Apis) | Where-Object { $_ -match 'c=raceshare&a=r00$' }).Count -eq 1)
   ClearApis; Press 2 2 300
   Check 'WATCH sends racewatch' ((@(Apis) | Where-Object { $_ -match 'c=racewatch' }).Count -eq 1)
-  Press 0 3 300
+  Press 6 3 300
   Check 'BACK returns to the list' ((Reg 0 0).a -eq 'pick' -and (Reg 0 0).w -eq 1)
   # r01 sharing 41 %
   Press 1 0 500
   Check 'sharing: the state line says SHARING 41% in amber (D5: busy is amber); SHARE is grey and sends nothing' ((Reg 4 1).t -eq 'SHARING 41%' -and (Reg 4 1).st -eq 'amber' -and (Reg 0 2).st -eq 'grey' -and $null -eq (Reg 0 2).a -and (Reg 3 2).t -eq 'KEEP' -and (Reg 3 2).a -eq 'recsave')
   $null = Sheet 'open-sharing'
   ClearApis; Press 0 2 300; Check 'a press on the grey SHARE key sends nothing' (@(Apis).Count -eq 0)
-  Press 0 3 300
+  Press 6 3 300
   # r02 shared (private)
   Press 2 0 500
   Check 'shared (private): ON YOUTUBE (PRIVATE) in green, SHARE grey, the short link on a 2 wide key' ((Reg 4 1).t -eq 'ON YOUTUBE (PRIVATE)' -and (Reg 4 1).st -eq 'go' -and (Reg 0 2).t -eq 'ON YOUTUBE' -and (Reg 0 2).st -eq 'grey' -and (Reg 4 2).t -eq 'youtu.be/AbC123xyz' -and (Reg 4 2).w -eq 2 -and (Reg 5 2).t -eq 'youtu.be/AbC123xyz')
   $null = Sheet 'open-shared'
-  Press 0 3 300
+  Press 6 3 300
   # r03 failed
   Press 3 0 500
-  Check 'failed: the state line is amber (D5: red only ends things) and says why' ((Reg 4 1).st -eq 'amber' -and (Reg 4 1).t -match '^SHARE FAILED: Quota' -and (Reg 0 2).t -eq 'SHARE' -and (Reg 0 2).a -eq 'shareone')
-  Press 0 3 300
+  Check 'failed: the state line is amber (D5: red only ends things) and says why' ((Reg 4 1).st -eq 'amber' -and (Reg 4 1).t -eq ('SHARE FAILED ' + [char]0xB7 + ' QUOTA') -and (Reg 0 2).t -eq 'SHARE' -and (Reg 0 2).a -eq 'shareone')
+  # W30-A (findings-pass-26 item 10): an error is one word in capitals, never its sentence, on the key and under it (WAITING TO SHARE)
+  $ew = Invoke-DeckJs $page "(() => ({ f: raceState({ state: { kind: 'failed', error: 'Quota exceeded for today' } }).long, q: raceState({ state: { kind: 'queued', error: 'Quota exceeded for today' } }).why, f0: raceState({ state: { kind: 'failed' } }).long, w: errWord('  upload failed: 403') }))()"
+  Check "SHARE FAILED reads SHARE FAILED $([char]0xB7) QUOTA, WAITING TO SHARE says QUOTA under it, no error sentence ($($ew.f) / $($ew.q) / $($ew.f0) / $($ew.w))" ($ew.f -eq ('SHARE FAILED ' + [char]0xB7 + ' QUOTA') -and $ew.q -eq 'QUOTA' -and $ew.f0 -eq 'SHARE FAILED' -and $ew.w -eq 'UPLOAD' -and $ew.f -notmatch 'EXCEEDED|today')
+  Press 6 3 300
   # r04 signin
   Press 4 0 500
   Check 'signin: SIGN IN TO YOUTUBE in amber' ((Reg 4 1).t -eq 'SIGN IN TO YOUTUBE' -and (Reg 4 1).st -eq 'amber' -and (Reg 4 1).a -eq 'ytsignin')
   $null = Sheet 'open-signin'
   ClearApis; Press 4 1 500
   Check 'pressing the sign-in line sends ytsignin' ((@(Apis) | Where-Object { $_ -match 'c=ytsignin' }).Count -eq 1)
-  Press 0 3 300
+  Press 6 3 300
   # r05 shared public via a watch?v= link, not in RACES? (it is a race)
   Press 5 0 500
   Check 'shared (public): ON YOUTUBE, link key from a watch?v= address' ((Reg 4 1).t -eq 'ON YOUTUBE' -and (Reg 4 2).t -eq 'youtu.be/PubVid99')
-  Press 0 3 300
+  Press 6 3 300
   # DELETE from an open race
   Press 0 0 400
   ClearApis; Press 1 2 500
@@ -315,7 +318,7 @@ try {
   # EXIT at 7,3 on every view
   $views = @()
   $views += ('list: ' + (Reg 7 3).t)
-  Press 0 0 400; $views += ('open: ' + (Reg 7 3).t); Press 0 3 300
+  Press 0 0 400; $views += ('open: ' + (Reg 7 3).t); Press 6 3 300
   # the offline message is held still (the poll is paused) while it is looked at, then the screen recovers on its own
   $null = Invoke-DeckJs $page "(() => { Races.poll = async () => { }; Races.s = { offline: true, races: [] }; Races.relayout(); return 1; })()"
   $views += ('offline: ' + (Reg 7 3).t); $offReg = Reg 0 0

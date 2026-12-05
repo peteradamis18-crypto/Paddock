@@ -3,6 +3,7 @@
 # Offline: it compiles src\deckrules.cs on its own and runs every rule, reads the source for what the keys must do, and runs the
 # irdeck CLI only in forms that cannot touch the sim (no session -> refusals, --dry, --fake). No clicks, no keys, no sim.
 #   powershell -ExecutionPolicy Bypass -File tests\deck-behaviour-test.ps1
+param([switch]$NoCli)   # -NoCli: stop before section 6 (it builds irdeck and runs irdeck-cli, which a builder worktree must not)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'guard.ps1')
@@ -250,7 +251,16 @@ Check 'kids: the injected-input test switch is an environment variable, off by d
 Check 'kids: irdeck sends all of its own input through injected APIs only (SendInput, keybd_event, mouse_event)' (($ir -match 'Native\.SendInput') -and ($ir -match 'Native\.mouse_event') -and ($ir -match 'Native\.keybd_event') -and ($ir -notmatch 'SendMessage|PostMessage|WriteFile'))
 
 # ---------------------------------------------------------------- 6. offline CLI (no session => nothing to click)
+# ---------------------------------------------------------------- 5b. W30-A: the add-on's press rules, read from the page (the runtime proof is tests\deck-polish-test.ps1 section 11)
+Section '5b. the add-on''s press rules (W30-A): steppers take a second tap, a dim key says why, EXIT is deaf for 1.1 s'
+$plg = Src 'deck-intro\plugin.html'
+Check 'W30-A: SWITCH_DEAF_MS is 1100 (the deck repeats a press up to 1.06 s later: a doubled EXIT must not reach RIG at 7,3)' ($plg -match 'const SWITCH_DEAF_MS = 1100;' -and $plg -match 'const OPENER_DEAF_MS = 1100;')
+Check 'W30-A: the steppers (AC -/+, START -/+, RACES NEWER / OLDER, REVIEW PREV / NEXT CORNER and DRIVE) have a 0.25 s floor, everything else keeps 0.7 s' ($plg -match "STEP_ACTS = new Set\(\['actemp', 'acstart', 'page', 'step', 'drive'\]\)" -and $plg -match 'const STEP_GAP_MS = 250;' -and $plg -match 'STEP_ACTS\.has\(r\.act\) \? STEP_GAP_MS : 700')
+Check 'W30-A: a press on a dim key (no action) sends its text and sub to /api/keymsg as a wait line, and nothing else' ($plg -match "r && !r\.act && r\.style === 'dim' && !r\.key\) \{ this\.dimSay\(r\); return; \}" -and $plg -match "dimSay\(r\) \{[\s\S]{0,600}'&kind=wait'")
+Check 'W30-A: BACK sits at 6,3 (AI picker, REPLAY car list, RACES race) and nowhere at 0,0 or 0,3' ($plg -match "add\(6, 3, 1, 1, 'BACK', 'AI RACE'" -and $plg -match "add\(6, 3, 1, 1, 'BACK', 'TO CONTROLS'" -and $plg -match "add\(6, 3, 1, 1, 'BACK', 'ALL RACES'" -and $plg -notmatch "add\(0, [03], 1, 1, 'BACK'")
+
 Section '6. irdeck-cli, forms that cannot touch the sim'
+if ($NoCli) { Write-Host '  (section 6 skipped: -NoCli, a builder worktree never runs irdeck-cli or build-irdeck.ps1)'; Write-Host "$pass ok, $fail FAIL"; if ($fail) { exit 1 }; exit 0 }
 $build = & powershell -ExecutionPolicy Bypass -File (Join-Path $root 'build-irdeck.ps1') -NoDeploy 2>&1
 if ($LASTEXITCODE -ne 0) { throw ('irdeck no-deploy compile failed: ' + ($build -join ' ')) }
 $cli = Join-Path $PSScriptRoot '..\.build\ird\irdeck-cli.exe'
