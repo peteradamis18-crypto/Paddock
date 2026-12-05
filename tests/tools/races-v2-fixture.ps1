@@ -17,7 +17,7 @@ function New-RacesThumbs([string]$dir) {
 
 function Get-RacesFixture {
   $now = [DateTimeOffset]::Now.ToUnixTimeMilliseconds(); $h = 3600000; $d = 86400000
-  $mk = '[{"sec":0,"kind":"start","label":"Start"},{"sec":412.5,"kind":"incident","label":"Incident +2x"},{"sec":655,"kind":"pit","label":"Pit (lap 6)"},{"sec":780.1,"kind":"best","label":"Best lap 1:37.385 (lap 3)"},{"sec":1248,"kind":"finish","label":"Finish"}]'
+  $mk = '[{"sec":0,"kind":"start","label":"START"},{"sec":412.5,"kind":"incident","label":"INCIDENT +2X"},{"sec":655,"kind":"pit","label":"PIT \u00B7 L6"},{"sec":780.1,"kind":"best","label":"BEST LAP 1:37.385 \u00B7 L3"},{"sec":1248,"kind":"finish","label":"FINISH"}]'
   function New-Race($id, $ms, $state, $track, $car, $res, $hl = 'null', $type = 'Race', $best = 97.385, [switch]$nothumb, $markers = '[]') {
     $isRace = if ($type -match 'race' -and $type -notmatch 'qual|prac') { 'true' } else { 'false' }
     '{"id":"' + $id + '","track":"' + $track + '","config":"Full Course","car":"' + $car + '","type":"' + $type + '","isRace":' + $isRace + ',"startMs":' + $ms +
