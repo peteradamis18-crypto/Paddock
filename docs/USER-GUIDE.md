@@ -119,12 +119,12 @@ After a page change the keys that open a screen ignore presses for about a secon
 ## Main page, row 1: before you drive
 | Key | What it does |
 |---|---|
-| **HOME** | Starts anything the rig needs that is not running: Stream Deck, dashboard, wheel and haptics apps, iRacing. It puts the iRacing app on the middle screen. The top line says OPENING IRACING while it works, then IRACING ON. If the app never appears: IRACING DID NOT OPEN. The PC does this by itself at start-up. It also brings the top screen back to its HOME page. In a session it does nothing, so it cannot cover the sim: NOT DURING A SESSION. It is the second key to unlock **KIDS**. |
-| **DRIVE** | Always gets you in the car. With nothing running, it starts a Test Drive. On the session screen or in a replay, it presses Drive. In the car already, it does nothing. Which car and track: see the list under the table. |
+| **HOME** | Starts anything the rig needs that is not running: Stream Deck, dashboard, wheel and haptics apps, iRacing. It puts the iRacing app on the middle screen. The top line says OPENING IRACING while it works, then IRACING ON. If the app never appears: IRACING DID NOT OPEN. The PC does this by itself at start-up. It also brings the top screen back to its HOME page. In a session it does nothing, so it cannot cover the sim: NOT DURING A SESSION. Out of a session, with iRacing's results page still open after a race, one press closes the results first. It is the second key to unlock **KIDS**. |
+| **DRIVE** | Always gets you in the car. While iRacing is still loading a session it says IRACING LOADING and starts nothing. With nothing running, it starts a Test Drive. On the session screen or in a replay, it presses Drive. In the car already, it does nothing. Which car and track: see the list under the table. |
 | **AI RACE** | Opens the AI RACE screen on the deck: car, track, AI level and one big gold **START** (below). |
-| **OFFICIAL** | Opens the iRacing app on its Official racing page. It does nothing in a session. Within an hour of one of your races it counts down to the start, like HOME. It shows **14** over **MIN**, then **4:55** in the last ten minutes. It flips to minutes and seconds in the same second as HOME. In those last ten minutes a press opens the Official page on that race's series. In a Test Drive, from five minutes before, the key reads **QUIT** over **4:55**. One press takes you out to the menu and opens the series. The top screen says what the press did. It says OPENING IRACING while it starts the iRacing app first. Then it says OFFICIAL PAGE OPEN when the page is up. If the series is not on that page, it says SERIES NOT ON PAGE. If another step is busy in iRacing, it says IRACING BUSY. It says IRACING APP PAUSED if the iRacing app is frozen. It says DIALOG OPEN · PRESS HOME if a window sits over iRacing's home. In a session it says NOT DURING A SESSION. In those cases it clicks nothing. |
-| **FRIENDS** | Opens the friends screen on the deck. |
-| **KIDS** | Locks the keyboard and mouse so the kids cannot break anything. It works while they drive. The deck then answers only **DRIVE**, **RESET CAR**, **RESTART** and **VOL**. To unlock, press **KIDS**, then **HOME** within 4 seconds. |
+| **OFFICIAL** | Opens the iRacing app on its Official racing page. It does nothing in a session. Within an hour of one of your races it counts down to the start, like HOME. The top screen says what the press did (the words are in the list under the table). |
+| **FRIENDS** | Opens the friends screen on the deck. In an official race it says NOT IN AN OFFICIAL RACE and does nothing. |
+| **KIDS** | Locks the keyboard and mouse so the kids cannot break anything. It works while they drive. The deck then answers only **DRIVE**, **RESET CAR**, **RESTART** and **VOL**. To unlock, press **KIDS**, then **HOME** within 4 seconds. In an official race it will not lock: NOT IN AN OFFICIAL RACE. |
 | **AC** | Opens the **AC screen**. The key shows whether the AC is on and the room temperature. |
 | **TALK** | The last key of row 1. Press, speak, press again. See TALK above. |
 
@@ -137,14 +137,24 @@ After a page change the keys that open a screen ignore presses for about a secon
 - From ten minutes before your race, HOME's gold button reads **OFFICIAL** with HOME's countdown (**9:59**, **4:55**). It opens that race's series.
 - The top screen goes back to HOME by itself then. It also does after 30 minutes without a press, never while you drive or a friend is on. Nothing starts by itself.
 
+**What the OFFICIAL key says on the top screen:**
+
+- The countdown shows **14** over **MIN**, then **4:55** in the last ten minutes. It flips to minutes and seconds in the same second as HOME.
+- In those last ten minutes a press opens the Official page on that race's series.
+- In a Test Drive, from five minutes before, the key reads **QUIT** over **4:55**. One press takes you out to the menu and opens the series.
+- **OPENING IRACING** while it starts the iRacing app first. Then **OFFICIAL PAGE OPEN** when the page is up.
+- **SERIES NOT ON PAGE** if the series is not on that page. **IRACING BUSY** if another step is busy in iRacing. **IRACING APP PAUSED** if the app is frozen.
+- A window over iRacing's home is closed first with its own Back or Close, then the page opens. If it will not close: **WINDOW OPEN · NOT CLOSED**.
+- **IRACING LOADING** while iRacing is still loading a session. **NOT DURING A SESSION** in a session. In those cases it clicks nothing.
+
 ## Main page, row 2: in a session
 | Key | What it does |
 |---|---|
-| **GET OUT** | Gets you out of the car. If the car is still rolling, it waits for it to stop (up to 15 seconds). The top line says OUT OF THE CAR. In amber, STILL IN THE CAR means iRacing kept you in. Already out: ALREADY OUT OF THE CAR. |
-| **RESET CAR** | If the car is moving, it waits until it stops. Then it tows you to the pits and back into the car. Instant in practice. In a race, iRacing adds its tow time. |
+| **GET OUT** | Gets you out of the car. If the car is still rolling, it waits for it to stop (up to 15 seconds). The top line says OUT OF THE CAR. In amber, STILL IN THE CAR means iRacing kept you in. Already out: ALREADY OUT OF THE CAR. Before the green flag of an official race it says NOT BEFORE THE GREEN and stays in. |
+| **RESET CAR** | If the car is moving, it waits until it stops. Then it tows you to the pits and back into the car. Instant in practice. In a race, iRacing adds its tow time. In an official race, before the green flag, it says NOT BEFORE THE GREEN. |
 | **RESTART** | Restarts the AI session and puts you back in the car. The top screen says RESTARTING the moment you press. Then CAR STOPPING while it waits for a rolling car. Then GETTING IN once the session has started over. Then RESTARTED · IN THE CAR. If iRacing does not let you in, the key tries once more. If that fails too, the top screen says RESTARTED · PRESS DRIVE in amber. The restart worked. DRIVE gets you in. In a Test Drive it takes you back to the pits instead. Official sessions cannot be restarted. |
-| **TO RACE** | One press to the race. In an AI race weekend (practice or qualifying) it goes to the race session and puts you in the car. In the race itself it just gets you in. In a Test Drive it makes the race. It leaves the Test Drive and starts an AI race with the same car and track. It uses the AI level from the AI RACE screen. After the chequered flag it finishes. You go back to the menu and REVIEW opens. The top screen says RACE OVER · REVIEW OPEN. Official sessions cannot be skipped, and it says so. |
-| **PAUSE** | Freezes an AI race or a Test Drive. Press again to carry on. The top screen says PAUSED · PAUSE TO CARRY ON, then RUNNING AGAIN. iRacing does not allow it online, and the key says so. |
+| **TO RACE** | One press to the race. In an AI race weekend (practice or qualifying) it goes to the race session and puts you in the car. In the race itself it just gets you in. In a Test Drive it makes the race. It leaves the Test Drive and starts an AI race with the same car and track. It uses the AI level from the AI RACE screen. After the chequered flag it finishes. You go back to the menu and REVIEW opens. The top screen says RACE OVER · REVIEW OPEN. In an official race it waits for your own flag (FINISH YOUR LAP until then). Official sessions cannot be skipped, and it says so. |
+| **PAUSE** | Freezes an AI race or a Test Drive. Press again to carry on. The top screen says PAUSED · PAUSE TO CARRY ON, then RUNNING AGAIN. iRacing does not allow it online. In an official race it says NO PAUSE · OFFICIAL RACE and sends nothing. |
 | **SAVE SPOT** | For the Test Drive practice loop. It remembers exactly where the car is: speed, gear, fuel, tyres (iRacing's Active Reset). Press it just before the corner you want to work on. |
 | **BACK TO SPOT** | Puts the car straight back at the saved spot, as often as you like. Paddock times every try from the spot to the exit of the corner. The top screen says it: BACK AT THE SPOT · TRY 3 · 9.82 · +0.21. A new saved spot starts the count over. In a Test Drive only: elsewhere it says TEST DRIVE ONLY. |
 | **QUIT** | Opens the **QUIT** page (below). |
@@ -179,7 +189,7 @@ After a page change the keys that open a screen ignore presses for about a secon
 | **QUIT TO MENU** | Leaves the whole session and takes you back to the iRacing app's home page. It is two keys wide so it is easy to hit. One press does it. |
 | **SHUT DOWN** | Asks once: a red **YES** (with the power picture) and a grey **CANCEL**, the same size. There is no time limit. Press YES and the PC turns off. It leaves iRacing first, and it refuses if the car is moving. Press CANCEL or EXIT and nothing happens. If the PC wakes from sleep with the question still up, it closes by itself. Kids mode blocks it. |
 | **SLEEP** | Amber, one empty key to the right of SHUT DOWN. It asks once the same way: **YES** or **CANCEL**, no time limit. It leaves iRacing first, and it refuses if the car is moving. When the PC wakes up, the deck is on the main page. |
-| **LOCK** | Grey, on the left of the same row, two keys from SHUT DOWN. It asks once, like SLEEP. Press **YES** and the PC locks (Windows sign-in screen). It does not stop iRacing. |
+| **LOCK** | Grey, on the left of the same row, two keys from SHUT DOWN. It asks once, like SLEEP. Press **YES** and the PC locks (Windows sign-in screen). It does not stop iRacing. In any session it says NOT DURING A SESSION and does not lock. |
 
 ## The AI RACE screen (the AI RACE key on the main page)
 Everything for an AI race on one page. Nothing starts until you press **START**.

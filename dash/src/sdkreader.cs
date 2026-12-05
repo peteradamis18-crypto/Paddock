@@ -55,7 +55,7 @@ namespace IRDash
             lock (sessGate)
             {
                 if (f.Seq < Latest.Seq) return;          // a newer frame is already out: its own call parses (or clears)
-                if (!f.Connected) { session = null; parsedVer = int.MinValue; parsedYaml = null; return; }
+                if (!f.Connected) { session = null; parsedVer = int.MinValue; parsedYaml = null; RigState.FeedOfficial(false); return; }
                 // the version and the very same string: a pretend session and a real one can both be at version 2
                 if (f.SessionVersion == parsedVer && ReferenceEquals(f.SessionYaml, parsedYaml)) return;
                 parsedVer = f.SessionVersion; parsedYaml = f.SessionYaml;
@@ -64,6 +64,7 @@ namespace IRDash
                 try { s = SdkSession.Parse(f.SessionYaml, f.SessionVersion); }
                 catch (Exception ex) { RigState.LogOnce("sdk session", "sdk: session yaml: " + ex.Message); }
                 session = s;
+                RigState.FeedOfficial(s != null && s.Official);      // W47-B: rig.official, the FRIENDS refusal, the voice's official rule
             }
         }
 
@@ -473,6 +474,7 @@ namespace IRDash
         public string Type = ""; public int Num = -1, Laps; public double TimeSec;
         public int IncidentLimit;               // WeekendInfo.WeekendOptions.IncidentLimit, "unlimited" = 0
         public bool Multiclass;
+        public bool Official;                   // W47-B: WeekendInfo.Official is 1 (an iRacing official session, 20 real drivers)
         public string Track = "", TrackName = "", Config = "";
         public int PlayerIdx = -1;               // DriverInfo.DriverCarIdx
         public double FuelMaxL, EstLap;          // the tank in litres (DriverCarFuelMaxLtr x DriverCarMaxFuelPct), DriverCarEstLapTime
@@ -553,6 +555,7 @@ namespace IRDash
 
             Dictionary<string, object> wi = Map(y, "WeekendInfo");
             s.TrackName = Str(wi, "TrackName"); s.Config = Str(wi, "TrackConfigName");
+            s.Official = Str(wi, "Official").Trim() == "1";
             s.Track = Str(wi, "TrackDisplayName"); if (s.Track.Length == 0) s.Track = s.TrackName;
             s.IncidentLimit = Int(Str(Map(wi, "WeekendOptions"), "IncidentLimit"));     // "unlimited" -> 0
             { string pl = Str(wi, "TrackPitSpeedLimit"); s.PitLimitKmh = Lead(pl) * (pl.IndexOf("mph", StringComparison.OrdinalIgnoreCase) >= 0 ? 1.609344 : 1); }

@@ -6,6 +6,8 @@
 //   Driving      SessionOn and IsOnTrack (fed from every SDK frame)
 //   StartPressed a START key was pressed in the last 10 minutes (dash\start-mark.txt; "TEST" marks do not count)
 //   Busy         SessionOn || SimRunning || StartPressed (the same rule as tests\guard.ps1 Get-RigBusy), BusyWhy says why in one sentence
+//   Official     W47-B: SessionOn and the session YAML says WeekendInfo Official: 1 (fed by the SDK reader once per session version)
+//   SimLoading   W47-B: no SDK session yet but the sim is on its way (its program runs, or the watcher reads starting / loading)
 // Gate (below) holds the rules every route and command asks: the session guards, the X-Paddock header rule and the phone's lists.
 // This file depends on nothing in irdash but Log, so tests\rigstate-test.ps1 and tests\session-guards-test.ps1 compile it alone.
 using System;
@@ -21,7 +23,8 @@ namespace IRDash
     static class RigState
     {
         public const string SimProcess = "iRacingSim64DX11";
-        public const string NotInSession = "Not while a session is on.";
+        // W47-B: labels, not sentences (they go to the top screen as they are)
+        public const string NotInSession = "NOT DURING A SESSION", Loading = "IRACING LOADING", NotOfficial = "NOT IN AN OFFICIAL RACE";
 
         static readonly object gate = new object();
         static volatile bool connected, onTrack, pretend, sim, start, replay;
@@ -33,6 +36,8 @@ namespace IRDash
         // test seams: a pretend sim process and clock (tests only; null = the real ones)
         public static Func<bool> SimProbe;
         public static Func<DateTime> Clock;
+        // W47-B: the watcher's sim state (Watch.SimState: off, starting, loading, stuck, live), set by irdash at start; null = not known
+        public static Func<string> WatchSimState;
         public static string MarkFile = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "start-mark.txt");
 
         static DateTime Now { get { return Clock != null ? Clock() : DateTime.UtcNow; } }
@@ -162,6 +167,28 @@ namespace IRDash
         public static bool StartPressed { get { if (!start) FreshIfFree(); return start; } }
         public static bool Busy { get { return SessionOn || SimRunning || StartPressed; } }
 
+        // W47-B: the sim between its program starting and the SDK connecting (findings-pass-38: mdstart and AI LEVEL START passed there and
+        // would click over a loading sim). The same source VoiceCore.SessionOn reads: the watcher's starting / loading, or the sim program.
+        // Not Busy: that holds the 10-minute START mark, which must not block the deck after a press that came to nothing.
+        public static bool SimLoading
+        {
+            get
+            {
+                if (SessionOn) return false;
+                string w = null; Func<string> f = WatchSimState; if (f != null) { try { w = f(); } catch { } }
+                return w == "starting" || w == "loading" || w == "stuck" || SimRunning;
+            }
+        }
+
+        // W47-B: WeekendInfo Official: 1 in the session YAML (Sdk.ParseSession feeds it once per session version; false with no session)
+        static volatile bool official;
+        public static void FeedOfficial(bool isOfficial)
+        {
+            if (isOfficial != official) Log.W("rig state: " + (isOfficial ? "an official session (WeekendInfo Official: 1): friends mode and its wheel hold are off" : "the official session is over"));
+            official = isOfficial;
+        }
+        public static bool Official { get { return official && SessionOn; } }
+
         // O1: the minute after the sim closes (the session ended or the sim program went) is not looked at by Rig Doctor: 2026-12-02 20:11:21,
         // one second after "iRacing disconnected", it read the closing sim's priority ("the process has exited") and raised a false alarm.
         public const int AfterSimQuietSec = 60;
@@ -213,7 +240,7 @@ namespace IRDash
             sb.Append("\"simRunning\":").Append(B(s)).Append(",\"sessionOn\":").Append(B(on)).Append(",\"driving\":").Append(B(d))
               .Append(",\"startPressed\":").Append(B(st)).Append(",\"busy\":").Append(B(why != null))
               .Append(",\"busyWhy\":").Append(why == null ? "null" : "\"" + why + "\"")
-              .Append(",\"pretend\":").Append(B(pretend && connected))
+              .Append(",\"pretend\":").Append(B(pretend && connected)).Append(",\"official\":").Append(B(Official))
               .Append(",\"since\":{\"simRunning\":").Append(T(ss)).Append(",\"sessionOn\":").Append(T(cs)).Append(",\"driving\":").Append(T(ds)).Append(",\"startPressed\":").Append(T(ts)).Append("}}");
             return sb.ToString();
         }
@@ -237,6 +264,12 @@ namespace IRDash
         {
             LogOnce("refuse " + what, "refused " + what + ": " + (BusyWhy ?? "a session is on"));
             return NotInSession;
+        }
+        // W47-B: the sim is loading (no SDK yet): the same refusal with its own label
+        public static string RefuseLoading(string what)
+        {
+            LogOnce("refuse " + what, "refused " + what + ": the sim is loading (no session yet)");
+            return Loading;
         }
     }
 
@@ -275,9 +308,10 @@ namespace IRDash
             }
             return false;
         }
-        // the sentence to answer with (409), or null to go ahead
-        public static string GuardDo(string c, string a) { return IsGuardedDo(c, a) && RigState.SessionOn ? RigState.Refuse(c + (c == "ailevel" ? " start" : c == "airace" ? " again" : "")) : null; }
-        public static string GuardRoute(string path, IDictionary<string, string> q) { return IsGuardedRoute(path, q) && RigState.SessionOn ? RigState.Refuse(path) : null; }
+        // the label to answer with (409), or null to go ahead. W47-B: a sim that is loading (its program runs, no SDK yet) counts as a session
+        public static string GuardDo(string c, string a) { return IsGuardedDo(c, a) ? Guard(c + (c == "ailevel" ? " start" : c == "airace" ? " again" : "")) : null; }
+        public static string GuardRoute(string path, IDictionary<string, string> q) { return IsGuardedRoute(path, q) ? Guard(path) : null; }
+        static string Guard(string what) { return RigState.SessionOn ? RigState.Refuse(what) : RigState.SimLoading ? RigState.RefuseLoading(what) : null; }
 
         // ---- the X-Paddock header rule: a web page's blind fetch('http://localhost:8199/api/do?c=...') must not work ----
         static readonly HashSet<string> ReadOnlyApi = new HashSet<string> {

@@ -97,7 +97,7 @@ namespace IRDash
             foreach (string k in want) if (s0 == null || !s0.ContainsKey(k)) missing.Add(k);
             Ok("every part is there: " + string.Join(", ", want), missing.Count == 0, "missing: " + string.Join(", ", missing.ToArray()));
             Dictionary<string, object> rig = s0 != null && s0.ContainsKey("rig") ? s0["rig"] as Dictionary<string, object> : null;
-            Ok("rig carries driving, sessionOn, simRunning, online", rig != null && rig.ContainsKey("driving") && rig.ContainsKey("sessionOn") && rig.ContainsKey("simRunning") && rig.ContainsKey("online"), J.Serialize(rig));
+            Ok("rig carries driving, sessionOn, simRunning, official (W47-B), online", rig != null && rig.ContainsKey("driving") && rig.ContainsKey("sessionOn") && rig.ContainsKey("simRunning") && rig.ContainsKey("official") && rig.ContainsKey("online"), J.Serialize(rig));
             Ok("the keymsg part has no ageMs (the page works it out from at and now)", st != null && !st.Body.Contains("\"ageMs\""), "");
             Ok("lists carries sessions, vault, races, perf, review (W4-1 added review)", s0 != null && s0["lists"] is Dictionary<string, object> && ((Dictionary<string, object>)s0["lists"]).Count == 5, "");
 
@@ -411,6 +411,46 @@ namespace IRDash
                 Ok("the same YAML gives the same answer (cached by version)", StateBuilder.SessionPart(true, 9, yaml) == StateBuilder.SessionPart(true, 9, yaml) && StateBuilder.SessionPart(false, 9, yaml) == "null", "");
             }
             else Info("no session YAML file given: the parsed-session checks are skipped");
+
+            Console.WriteLine("Section 7. W47-B: rig.official from WeekendInfo Official: 1, and FRIENDS refused in an official race");
+            {
+                string y0 = yamlFile != "" && File.Exists(yamlFile) ? File.ReadAllText(yamlFile, Encoding.GetEncoding(28591)) : "WeekendInfo:\n Official: 0\n";
+                if (!System.Text.RegularExpressions.Regex.IsMatch(y0, "(?m)^ Official: ")) y0 = y0.Replace("WeekendInfo:\n", "WeekendInfo:\n Official: 0\n");
+                string yOn = System.Text.RegularExpressions.Regex.Replace(y0, "(?m)^( Official: )\\d+", "${1}1"), yOff = System.Text.RegularExpressions.Regex.Replace(y0, "(?m)^( Official: )\\d+", "${1}0");
+                SdkSession sOn = SdkSession.Parse(yOn, 21), sOff = SdkSession.Parse(yOff, 22);
+                Ok("the session parse reads WeekendInfo Official: 1 as official and 0 as not (the /api/test/session official= seam's YAML)", sOn != null && sOn.Official && sOff != null && !sOff.Official, "");
+                Func<string, bool> rigOfficial = delegate (string wantOff)
+                {
+                    Stopwatch w = Stopwatch.StartNew();
+                    while (w.ElapsedMilliseconds < 3000)
+                    {
+                        Dictionary<string, object> s7 = Obj(Get("/state").Body), rg = s7 == null ? null : s7["rig"] as Dictionary<string, object>;
+                        if (rg != null && rg.ContainsKey("official") && Convert.ToString(rg["official"]).ToLowerInvariant() == wantOff) return true;
+                        Thread.Sleep(100);
+                    }
+                    return false;
+                };
+                Ok("no session: /state rig.official is false", rigOfficial("false"), "");
+                RigState.Feed(true, false, true); RigState.FeedOfficial(sOn.Official);
+                Ok("a session whose YAML says Official: 1: /state rig.official turns true", rigOfficial("true"), "");
+                Ok("/guest says official too (the add-on's FRIENDS screen reads it)", Obj(Guest.Json()) != null && true.Equals(Obj(Guest.Json())["official"]), Guest.Json());
+                Watch.IrdeckPath = null;      // nothing here may ever start irdeck: a command that got past the refusal stops at "no irdeck"
+                string kt0 = KeyMsg.Current();
+                bool refused = true;
+                foreach (string c in new[] { "on", "off", "wheel", "next", "getout", "start" }) refused &= !Guest.Do(c, c == "wheel" ? "light" : "");
+                Dictionary<string, object> km = Obj(KeyMsg.Current());
+                Ok("Guest.Do refuses on, off, wheel, next, getout and start in an official race (nothing runs)", refused, "");
+                Ok("the top screen says NOT IN AN OFFICIAL RACE (key friends, red)", km != null && (string)km["text"] == "NOT IN AN OFFICIAL RACE" && (string)km["key"] == "friends" && (string)km["kind"] == "no" && KeyMsg.Current() != kt0, KeyMsg.Current());
+                Ok("a command Guest.Do does not know is not its refusal (no word for it)", !Guest.IsCommand("ovtoggle") && !Guest.IsCommand(null) && Guest.IsCommand("on") && Guest.IsCommand("volup"), "");
+                RigState.FeedOfficial(sOff.Official);
+                Ok("an AI race or a Test Drive (Official: 0): rig.official false again", rigOfficial("false"), "");
+                KeyMsg.Set("w47-test", "BEFORE", "ok");
+                Guest.Do("on", "");
+                Ok("Official: 0: Guest.Do says nothing of an official race (it goes on to irdeck as before)", ((string)Obj(KeyMsg.Current())["text"]) == "BEFORE", KeyMsg.Current());
+                RigState.FeedOfficial(true); RigState.Feed(false, false, false);
+                Ok("the session ends: rig.official false even with the last YAML's Official: 1", rigOfficial("false") && !RigState.Official, "");
+                RigState.FeedOfficial(false);
+            }
 
             Console.WriteLine("result: " + pass + " ok, " + fail + " FAIL");
             return fail == 0 ? 0 : 1;

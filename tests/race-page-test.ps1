@@ -872,6 +872,17 @@ try {
     $good = $c1.t -eq $want[$k][0] -and $c1.vis -eq ($want[$k][0] -ne '') -and ($null -eq $want[$k][1] -or $c1.bg -eq $want[$k][1])
     ok "W28-A flag chip: flag '$k' -> '$($want[$k][0])' ($($c1.t) $($c1.bg))" $good
   }
+  # W46-D: iRacing's start lights. SET is a red chip; GREEN only while the start-go bit (0x80000000) is up (the plain green above has none: no chip)
+  $null = Cdp-Eval "window.__flag = 'set'; 1"; Start-Sleep -Milliseconds 600
+  $c1 = Cdp-Json $chipJs
+  ok "W46-D start lights: SET is a red chip ($($c1.t) $($c1.bg))" ($c1.t -eq 'SET' -and $c1.vis -and $c1.bg -eq $l.tok.loss)
+  $null = Cdp-Eval "window.__flag = 'green'; 1"; $l = & $edit "r.flags.raw = 2147483652"; Start-Sleep -Milliseconds 600
+  $c1 = Cdp-Json $chipJs
+  ok "W46-D start lights: GREEN is a chip while the start-go bit is up ($($c1.t))" ($c1.t -eq 'GREEN' -and $c1.vis)
+  $l = & $edit "r.flags.raw = 4"; Start-Sleep -Milliseconds 600
+  $c1 = Cdp-Json $chipJs
+  ok "W46-D start lights: the start-go bit gone, the green flag has no chip ($($c1.t))" ($c1.t -eq '' -and -not $c1.vis)
+  $null = Cdp-Eval "window.__flag = ''; 1"
   $null = Cdp-Eval "window.__flag = 'black'; 1"; Start-Sleep -Milliseconds 600
   $c1 = Cdp-Json $chipJs
   ok "W28-A flag chip: black is the page's own black with a 2 px ink outline and ink letters ($($c1.bg) $($c1.c))" ($c1.c -eq $l.tok.ink -and (Cdp-Eval "getComputedStyle(document.getElementById('aFlag')).boxShadow") -match '2px')

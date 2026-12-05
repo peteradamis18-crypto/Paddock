@@ -54,12 +54,12 @@ namespace IRDash
             foreach (string[] g in guardedDo)
             {
                 string r = ApiDo(g[0], g[1], false, ran);
-                Check("/api/do?c=" + g[0] + (g[1].Length > 0 ? "&a=" + g[1] : "") + " -> 409 \"Not while a session is on.\"", r == "409 Not while a session is on.");
+                Check("/api/do?c=" + g[0] + (g[1].Length > 0 ? "&a=" + g[1] : "") + " -> 409 NOT DURING A SESSION (W47-B: a label, not a sentence)", r == "409 NOT DURING A SESSION");
             }
             foreach (string[] g in guardedRoutes)
             {
                 string r = Route(g[0], g[1] == "star" ? D("id", "x", "star", "1") : D("id", "x"), ran);
-                Check(g[0] + (g[1] == "star" ? "?star=1" : "") + " -> 409 with the sentence", r == "409 Not while a session is on.");
+                Check(g[0] + (g[1] == "star" ? "?star=1" : "") + " -> 409 NOT DURING A SESSION", r == "409 NOT DURING A SESSION");
             }
             Check("nothing of that reached the stub", ran.Count == 0);
             Check("the deck keys that only pick or toggle still work in a session (mdpick, ovtoggle, AI LEVEL low, deltaon)",
@@ -90,6 +90,38 @@ namespace IRDash
             simUp = true; RigState.Probe(); RigState.Feed(true, true, false);
             Check("a REAL session (sim program + SDK, on track) is refused the same way", ApiDo("mdfindcar", "CUP", false, ran).StartsWith("409 ") && ApiDo("key", "shutdown", true, ran).StartsWith("409 "));
             simUp = false; RigState.Probe(); RigState.Feed(false, false, false);
+
+            Console.WriteLine("3b. W47-B: the sim is loading (its program or the watcher says so, no SDK yet): a session for the guards, IRACING LOADING");
+            string watch = "off";
+            RigState.WatchSimState = delegate { return watch; };
+            ran.Clear();
+            simUp = true; RigState.Probe();
+            Check("the sim program runs, no SDK: not SessionOn, but SimLoading", !RigState.SessionOn && RigState.SimLoading);
+            string[] loadRes = { ApiDo("mdstart", "", false, ran), ApiDo("ailevel", "start", false, ran), ApiDo("airace", "again", false, ran), Route("/vault/delete", D("id", "x"), ran) };
+            Check("mdstart, AI LEVEL START, AGAIN and a guarded route -> 409 IRACING LOADING, nothing ran (" + string.Join(" | ", loadRes) + ")",
+                  Array.TrueForAll(loadRes, delegate (string x) { return x == "409 IRACING LOADING"; }) && ran.Count == 0);
+            Check("a pick or a toggle still goes while it loads (mdpick, ovtoggle)", ApiDo("mdpick", "c00000001", false, ran) == "200 ok" && ApiDo("ovtoggle", "relative", false, ran) == "200 ok");
+            simUp = false; RigState.Probe(); ran.Clear();
+            foreach (string w in new[] { "starting", "loading", "stuck" })
+            {
+                watch = w;
+                Check("the watcher says " + w + " (no sim program seen yet): mdstart -> 409 IRACING LOADING", ApiDo("mdstart", "", false, ran) == "409 IRACING LOADING" && ran.Count == 0);
+            }
+            watch = "off";
+            Check("the watcher says off and no sim program: mdstart goes (a START press that came to nothing does not block it: not Busy)", !RigState.SimLoading && ApiDo("mdstart", "", false, ran) == "200 ok");
+            simUp = true; RigState.Probe(); RigState.Feed(true, false, false); ran.Clear();
+            Check("the SDK connects: the usual label NOT DURING A SESSION, not IRACING LOADING", !RigState.SimLoading && ApiDo("mdstart", "", false, ran) == "409 NOT DURING A SESSION");
+            simUp = false; RigState.Probe(); RigState.Feed(false, false, false); RigState.WatchSimState = null;
+
+            Console.WriteLine("3c. W47-B: RigState.Official (WeekendInfo Official: 1, fed by the SDK reader)");
+            RigState.FeedOfficial(true);
+            Check("Official fed true with no session: still false (no session, no official race)", !RigState.Official);
+            RigState.Feed(true, false, true);
+            Check("Official fed true in a session: true, and /rig/state carries \"official\":true", RigState.Official && RigState.Json().Contains("\"official\":true"));
+            RigState.FeedOfficial(false);
+            Check("an AI race or a Test Drive (Official: 0): false, /rig/state \"official\":false", !RigState.Official && RigState.Json().Contains("\"official\":false"));
+            Check("the labels: NOT DURING A SESSION, IRACING LOADING, NOT IN AN OFFICIAL RACE", RigState.NotInSession == "NOT DURING A SESSION" && RigState.Loading == "IRACING LOADING" && RigState.NotOfficial == "NOT IN AN OFFICIAL RACE");
+            RigState.Feed(false, false, false);
 
             Console.WriteLine("4. which requests change something (they need the header)");
             Check("/api/do, /api/guest/do, /api/doctor/run, /api/keymsg, /api/open, /api/rec/delete need it", Gate.ChangesState("GET", "/api/do") && Gate.ChangesState("GET", "/api/guest/do") && Gate.ChangesState("GET", "/api/doctor/run") && Gate.ChangesState("GET", "/api/keymsg") && Gate.ChangesState("GET", "/api/open") && Gate.ChangesState("GET", "/api/rec/delete"));

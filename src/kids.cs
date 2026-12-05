@@ -413,8 +413,11 @@ namespace IRDeck
             if (verb == "hook") return KidsHookRun();
             if (verb == "status") { KidsStatus(); return 0; }
             if (verb == "off") { KidsTurnOff(); return 0; }
+            if (verb != "on" && verb != "toggle") { Log("kids: use on, off, or status"); return 1; }
+            // W47-A: KIDS locks the pit, chat and GET OUT keys (KidsAllows): never armed in an official race. Unlocking (a toggle while it is locked,
+            // KIDS then HOME in Main, kids off) is never refused: a lock that is already on must always come off.
+            if ((verb == "on" || !KidsLocked()) && SessOfficial()) return Refuse("kids: refused - an official race is on - nothing locked", OfficialNoWords);
             if (verb == "on") return KidsTurnOn(pretend, forSec);
-            if (verb != "toggle") { Log("kids: use on, off, or status"); return 1; }
             if (KidsBounce()) return 0;
             // Locked: the KIDS key alone no longer unlocks (a child mashing the deck hit it). It arms the unlock; HOME within 4 s finishes it
             // (two keys at opposite ends of the top row, in that order). kids off from the PC still unlocks at once.

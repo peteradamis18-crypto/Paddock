@@ -50,6 +50,14 @@ namespace IRDeck
         const string RestartStopSay = "CAR STOPPING";
         const string RestartGetInSay = "GETTING IN";
         const int RestartShowMs = 20000;
+        // W47-A (findings-pass-38): an official race is never touched by a key that is only for fun, for him alone, or that leaves the car early
+        const string OfficialNoWords = "NOT IN AN OFFICIAL RACE";
+        const string NoPauseWords = "NO PAUSE · OFFICIAL RACE";
+        const string NotDuringWords = "NOT DURING A SESSION";
+        const string BeforeGreenWords = "NOT BEFORE THE GREEN";
+        const string FinishLapWords = "FINISH YOUR LAP";
+        const string WindowStuckWords = "WINDOW OPEN · NOT CLOSED";
+        const string LoadingSay = "IRACING LOADING";   // two words: the same label the rest of Paddock shows for a loading sim
         static int Refuse(string logLine, string words) { Log(logLine); SayNo(words); return 3; }
         // HOME waits up to 90 s (180 x 500 ms) for iRacing; every 30th pass (15 s) its word is said again so the 20 s cap never blanks it
         static bool RigOnSayAgain(int pass) { return pass > 0 && pass % 30 == 0; }
@@ -103,6 +111,14 @@ namespace IRDeck
             new[] { @"official: the Official page shows only", "no", "PAGE DID NOT LOAD" },
             new[] { @"official: the Official button was not found", "no", "OFFICIAL BUTTON NOT FOUND" },
             new[] { @"official: a session is running", "no", "NOT DURING A SESSION" },
+            // W47-A: the official-race refusals and the loading sim, first so no generic row (still moving, has no, press HOME) wins over them
+            new[] { @"pause: refused - an official race is on", "no", "NO PAUSE · OFFICIAL RACE" },
+            new[] { @"refused - an official race is on", "no", "NOT IN AN OFFICIAL RACE" },
+            new[] { @"power lock: refused - a session is on", "no", "NOT DURING A SESSION" },
+            new[] { @"refused - not before the green", "no", "NOT BEFORE THE GREEN" },
+            new[] { @"refused - his own flag has not come", "no", "FINISH YOUR LAP" },
+            new[] { @"refused - iRacing is loading", "no", "IRACING LOADING" },
+            new[] { @"official: the window over iRacing's home did not close", "no", "WINDOW OPEN · NOT CLOSED" },
             new[] { @"already in the car", "ok", "ALREADY IN THE CAR" },
             // W9-A: every press into a paused iRacing app is refused (Press, TdClick, tdfind / tdsetup / quitmain): the same words as AiStopWords
             new[] { @"the iRacing app is paused", "no", "IRACING APP PAUSED" },

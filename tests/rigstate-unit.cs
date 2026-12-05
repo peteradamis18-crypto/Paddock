@@ -113,7 +113,7 @@ namespace IRDash
             Log.Lines.Clear();
             Set(true, false, false, true, null);
             string said = null; for (int i = 0; i < 5; i++) said = RigState.Refuse("mdfindcar");
-            Check("the answer is one plain sentence", said == "Not while a session is on.");
+            Check("the answer is one label (W47-B: NOT DURING A SESSION, the word HOME uses)", said == "NOT DURING A SESSION");
             Check("five refusals in a row: one log line", Log.Lines.Count == 1 && Log.Lines[0].Contains("mdfindcar") && Log.Lines[0].Contains("a session is on"));
             Tick(61); RigState.Refuse("mdfindcar");
             Check("a minute later: one more", Log.Lines.Count == 2);

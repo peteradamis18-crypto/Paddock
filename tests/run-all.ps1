@@ -115,7 +115,8 @@ $all = @(
   @{ n = 'review-more'; f = 'review-more-test.ps1'; a = @();              away = $false },   # W4-5: REVIEW > MORE DATA (the trimmed workbench in the shell's frame; pretend irdash + headless Chrome, offline)
   @{ n = 'race-field'; f = 'race-field-test.ps1'; a = @();                  away = $false },   # W6: the race field log (a pretend 20-car race through the test hook, every number against the simulation), /analysis/race, the RACE page headless (needs the deployed irdash)
   @{ n = 'career';    f = 'career-test.ps1';    a = @();                  away = $false },   # W6c: the CAREER page - every session of a car + track (copies of real Corvette files, checked against iRacing's own lap times and the Session Review engine), the cache, 503 while driving, the page headless (the live part needs the deployed irdash)
-  @{ n = 'keys';      f = 'keys-test.ps1';     a = @();                  away = $false },   # C-32: every deck key answers (its output is tests\last\keys.txt, the key table)
+  @{ n = 'career-sessions'; f = 'career-sessions-test.ps1'; a = @(); away = $false },   # W46-E: a lap is (session, lap number): a made-up two-session .ibt keeps the race's lap 3 as well as practice lap 3
+  @{ n = 'keys';      f = 'keys-test.ps1';    a = @();                  away = $false },   # C-32: every deck key answers (its output is tests\last\keys.txt, the key table)
   @{ n = 'session-review'; f = 'session-review-test.ps1'; a = @();         away = $false },   # C-40: Session Review data on copies (the page went in D2)
   @{ n = 'deckscreens'; f = 'deck-screens-test.ps1'; a = @();              away = $false },   # C-42: ANALYSIS, SOUND, RACE SETUP deck screens + irdeck sound + irdash side (all pretend, offline)
   @{ n = 'home';      f = 'home-test.ps1';      a = @();                  away = $false },   # P1: Paddock HOME on the top screen (real data, headless 1920x1080, hidden while a pretend session runs; needs the deployed irdash)
@@ -270,6 +271,7 @@ $touches = [ordered]@{
   'review-more' = 'tests/review-more-test.ps1 dash/www/app/pages/review-more.js dash/www/v2/* dash/src/vault.cs tests/run-all.ps1 tests/fixtures/* tests/tools/* dash/www/app/lib/* dash/www/app/shell.* dash/www/app/design.css dash/www/app/index.html'
   'race-field' = 'tests/race-field-test.ps1 dash/src/field.cs dash/www/v2/workbench-race.js dash/build.ps1 tests/race-field-gen.cs'
   'career' = 'tests/career-test.ps1 dash/src/career.cs dash/build.ps1 dash/www/v2/workbench*'
+  'career-sessions' = 'tests/career-sessions-test.ps1 dash/src/career.cs dash/src/analysis.cs dash/build.ps1'
   'keys' = 'tests/keys-test.ps1 build-deck.ps1 deck-intro/plugin.html src/irdeck.cs dash/src/*.cs deck-intro/install.ps1 deck/layout.json tools/deck-refresh.ps1 src/official.cs docs/COPY-RULES.md src/sound.cs build-irdeck.ps1 docs/USER-GUIDE.md'
   'session-review' = 'tests/session-review-test.ps1 dash/src/sessionreview.cs dash/www/v2/* dash/build.ps1 dash/src/irdash.cs src/deckguard.cs tests/sr-main.cs'
   'deckscreens' = 'tests/deck-screens-test.ps1 dash/src/sound.cs deck-intro/plugin.html build-irdeck.ps1 deck-intro/install.ps1 tests/deck-fixtures.ps1 tests/deck-harness.ps1 tests/fixtures/*'
