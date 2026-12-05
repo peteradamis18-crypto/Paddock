@@ -45,6 +45,11 @@ try {
   $ra = [IO.File]::ReadAllText((Join-Path $root 'dash\src\recaudio.cs')); $db = [IO.File]::ReadAllText((Join-Path $root 'dash\src\deltabar.cs')); $sg = [IO.File]::ReadAllText((Join-Path $root 'dash\src\spotterguard.cs'))
   Check 'no raw scans left in the sound capture, the delta bar, the spotter guard or the deck watchdog' ($ra -notmatch 'Process\.GetProcesses\(\)' -and $db -notmatch 'GetProcessesByName' -and $sg -notmatch 'Process\.GetProcessesByName' -and $src.irdash -match 'Process sd = Proc\.Held\("StreamDeck"\)')
   Check 'the deck log is read from where it left off, not 4 MB every 2 s' ($src.irdash -match 'fs\.Position = tailLen;')
+  # W18-A: no process-list scan on a timer faster than every 10 s
+  $rsW = [IO.File]::ReadAllText((Join-Path $root 'dash\src\rigstate.cs'))
+  $alive = [regex]::Match($rsW, '(?s)static bool SimAlive\(\)\s*\{(.*?)\r?\n        \}').Groups[1].Value
+  Check 'the watchdog looks for the anti-cheat launcher through RunningCached(name, 10), not a scan per 2 s tick (W18-A)' ($src.irdash -match 'bool launcher = Proc\.RunningCached\("start_protected_game", 10\);' -and $src.irdash -notmatch 'Running\("start_protected_game"\)')
+  Check 'RigState.SimAlive asks SimWatch.AnyRunning (the kept-buffer reader), rigstate.cs never calls GetProcessesByName (W18-A)' ($alive -match 'SimWatch\.AnyRunning\(simNames\)' -and $rsW -notmatch 'GetProcessesByName' -and $rsW -notmatch 'Process\.GetProcess')
   # review #7: the saves are written at exit
   Check 'irdash writes the waiting saves on Exit, on the SHUT DOWN key and when Windows ends the session' ($src.irdash -match 'Exit", null, delegate \{ Jobs\.Drain\(5000\);' -and $src.irdash -match 'dc == "shutdown"\) Jobs\.Drain\(5000\);' -and $src.irdash -match 'SessionEnding \+= delegate \{ Jobs\.Drain\(4000\);')
   # review #5 / #6: long jobs stop for a session, the session file never sleeps on the job thread

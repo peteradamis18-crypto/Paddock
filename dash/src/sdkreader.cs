@@ -262,12 +262,14 @@ namespace IRDash
                 {
                     if (va == null)
                     {
+                        long o0 = System.Diagnostics.Stopwatch.GetTimestamp();
                         try
                         {
                             mmf = MemoryMappedFile.OpenExisting("Local\\IRSDKMemMapFileName", MemoryMappedFileRights.Read);
                             va = mmf.CreateViewAccessor(0, 0, MemoryMappedFileAccess.Read);
                         }
                         catch { Close(ref mmf, ref va, ref ev); }
+                        Interlocked.Add(ref ReadTicks, System.Diagnostics.Stopwatch.GetTimestamp() - o0);      // W18-A: the open try (once a second with the sim off)
                         if (va != null)
                         {
                             try { ev = EventWaitHandle.OpenExisting("Local\\IRSDKDataValidEvent", EventWaitHandleRights.Synchronize); }
@@ -318,8 +320,10 @@ namespace IRDash
                     if (!wasConnected) { Log.W("iRacing connected"); wasConnected = true; realUp = true; if (fakeUp) FakeEnd(); Timings.OnConnected(); }
                     Frame f = new Frame();
                     f.Connected = true; f.Data = data; f.Vars = vars; f.SessionVersion = sessVer; f.SessionYaml = yaml;
+                    long p0 = System.Diagnostics.Stopwatch.GetTimestamp();
                     Publish(f);
                     Timings.OnFrame(f);
+                    Interlocked.Add(ref ReadTicks, System.Diagnostics.Stopwatch.GetTimestamp() - p0);      // W18-A: the publish (60 a second in the car)
                 }
                 catch (Exception ex)
                 {
@@ -335,8 +339,13 @@ namespace IRDash
             if (wasConnected) { Log.W("iRacing disconnected"); wasConnected = false; realUp = false; Timings.OnDisconnected(); }
             if ((DateTime.Now - lastIdle).TotalMilliseconds < 1000 || fakeUp) return;
             lastIdle = DateTime.Now;
+            long p0 = System.Diagnostics.Stopwatch.GetTimestamp();
             Publish(new Frame());
+            Interlocked.Add(ref ReadTicks, System.Diagnostics.Stopwatch.GetTimestamp() - p0);      // W18-A: the empty frame once a second wakes every reader
         }
+
+        // W18-A: the reader's open tries and publishes (Stopwatch ticks), taken once a minute by the cost line (gallery.cs CostGather)
+        public static long ReadTicks;
 
         static void Close(ref MemoryMappedFile mmf, ref MemoryMappedViewAccessor va, ref EventWaitHandle ev)
         {

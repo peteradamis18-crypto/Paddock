@@ -19,7 +19,7 @@ $server = $null
 try {
   '0. build'
   $exe = Join-Path $tmp 'guards.exe'
-  $out = & $csc /nologo /target:exe "/out:$exe" /r:System.dll /r:System.Core.dll (Join-Path $root 'dash\src\rigstate.cs') (Join-Path $PSScriptRoot 'session-guards-unit.cs') 2>&1
+  $out = & $csc /nologo /target:exe "/out:$exe" /r:System.dll /r:System.Core.dll (Join-Path $root 'dash\src\rigstate.cs') (Join-Path $root 'dash\src\proc.cs') (Join-Path $PSScriptRoot 'session-guards-unit.cs') 2>&1
   Check 'rigstate.cs + the test harness compile' ((Test-Path $exe) -and -not ($out | Where-Object { $_ -match 'error' }))
   if (-not (Test-Path $exe)) { $out; throw 'no build' }
   foreach ($l in (& $exe unit)) { if ($l -match '^\s+ok\s') { $script:pass++; $l } elseif ($l -match '^\s+FAIL\s') { $script:fail++; $l } elseif ($l -notmatch 'passed, .* failed') { $l } }

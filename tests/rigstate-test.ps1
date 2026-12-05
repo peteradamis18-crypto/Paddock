@@ -12,7 +12,7 @@ $pass = 0; $fail = 0
 function Check($what, $ok) { if ($ok) { $script:pass++; "  ok    $what" } else { $script:fail++; "  FAIL  $what" } }
 try {
   '0. build'
-  $out = & $csc /nologo /target:exe "/out:$tmp\rigstate-unit.exe" /r:System.dll /r:System.Core.dll /r:System.Web.Extensions.dll (Join-Path $root 'dash\src\rigstate.cs') (Join-Path $PSScriptRoot 'rigstate-unit.cs') 2>&1
+  $out = & $csc /nologo /target:exe "/out:$tmp\rigstate-unit.exe" /r:System.dll /r:System.Core.dll /r:System.Web.Extensions.dll (Join-Path $root 'dash\src\rigstate.cs') (Join-Path $root 'dash\src\proc.cs') (Join-Path $PSScriptRoot 'rigstate-unit.cs') 2>&1
   Check 'rigstate.cs compiles on its own (C# 5, Windows csc, only Log from irdash)' ((Test-Path "$tmp\rigstate-unit.exe") -and -not ($out | Where-Object { $_ -match 'error' }))
   if (Test-Path "$tmp\rigstate-unit.exe") {
     $lines = & "$tmp\rigstate-unit.exe" $tmp
@@ -38,7 +38,8 @@ try {
   Check 'the map builder asks once per build, not a scan per .ibt file (W0-3)' ($src.irdash -match 'bool simUp = RigState\.SimRunning;' -and $src.irdash -match 'return simUp && \(DateTime\.Now - fi\.LastWriteTime\)\.TotalMinutes < 30;')
   Check '/rig/state is served, read-only, to any caller' ($src.irdash -match 'path == "/rig/state"\) \{ Send\(s, 200, "application/json", Encoding\.UTF8\.GetBytes\(RigState\.Json\(\)\), "Access-Control-Allow-Origin: \*\\r\\n"\)')
   $rs = [IO.File]::ReadAllText((Join-Path $root 'dash\src\rigstate.cs'))
-  Check 'the sim is watched through a REAL handle (Handle read once when picked), so a reused process id cannot keep SimRunning true' ($rs -match 'IntPtr h = ps\[0\]\.Handle; if \(h != IntPtr\.Zero\) held = ps\[0\];' -and $rs -match 'held != null && !held\.HasExited')
+  # W18-A: no held handle any more: every probe reads the kernel's process list by name (SimWatch, about 1 ms), so a reused process id cannot keep SimRunning true
+  Check 'the sim is looked for by name in the kernel''s process list on every probe (SimWatch.AnyRunning), so a reused process id cannot keep SimRunning true' ($rs -match 'return SimWatch\.AnyRunning\(simNames\);' -and $rs -match 'static readonly string\[\] simNames = \{ SimProcess \};' -and $rs -notmatch 'HasExited')
   # O1: no Rig Doctor alarm in the minute after the sim closes (2026-12-02 20:11:21 "the process (51652) has exited")
   $doc = Get-Content -Raw (Join-Path $root 'dash\src\doctor.cs'); $tk = $doc.Substring($doc.IndexOf('public static void Tick()'), 2500)
   Check 'O1: the Doctor''s own looks (Tick: first checks, the 30-minute one, the missing-app one) wait out RigState.JustClosed, right after the session test' ($tk -match 'if \(RigState\.SessionOn\) return;[^\n]*\n\s+if \(RigState\.JustClosed\) return;' -and $tk.IndexOf('RigState.JustClosed') -lt $tk.IndexOf('Run(false)'))

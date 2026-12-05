@@ -460,6 +460,8 @@ namespace IRDash
         }
 
         // ---------------- the loop: frames in, laps out, ffmpeg up and down ----------------
+        // W18-A: the loop body's time (Stopwatch ticks), taken once a minute by the cost line (gallery.cs CostGather)
+        public static long LoopTicks;
         static void Loop()
         {
             long lastSeq = -1;
@@ -468,17 +470,22 @@ namespace IRDash
                 try
                 {
                     Frame f = Sdk.WaitNext(lastSeq, 250);
-                    bool fresh = f.Seq != lastSeq; lastSeq = f.Seq;
-                    double now = WallMs();
-                    CheckTest(now);
-                    if (enabled || testOn)
+                    long t0 = Stopwatch.GetTimestamp();      // W18-A: the body, not the wait for a frame
+                    try
                     {
-                        if (fresh) TrackLaps(f, now);
-                        if (fresh) SessionTick(f, now);
-                        Lifecycle(f, now);
+                        bool fresh = f.Seq != lastSeq; lastSeq = f.Seq;
+                        double now = WallMs();
+                        CheckTest(now);
+                        if (enabled || testOn)
+                        {
+                            if (fresh) TrackLaps(f, now);
+                            if (fresh) SessionTick(f, now);
+                            Lifecycle(f, now);
+                        }
+                        else if (ff != null) { AskStop("the recorder was switched off", now); Lifecycle(f, now); }
+                        Housekeeping(now);
                     }
-                    else if (ff != null) { AskStop("the recorder was switched off", now); Lifecycle(f, now); }
-                    Housekeeping(now);
+                    finally { Interlocked.Add(ref LoopTicks, Stopwatch.GetTimestamp() - t0); }
                 }
                 catch (Exception ex) { Log.W("recorder: " + ex.Message); Thread.Sleep(200); }
             }

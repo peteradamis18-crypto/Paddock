@@ -72,21 +72,17 @@ namespace IRDash
             prober.IsBackground = true; prober.Priority = ThreadPriority.BelowNormal; prober.Name = "RigState"; prober.Start();
         }
 
-        static Process held;     // once found, the sim is watched through its handle (HasExited costs nothing); a scan only while it is not there
+        // W18-A: the gallery's kept-buffer reader (proc.cs SimWatch): the kernel's process list read into one kept buffer and the names
+        // compared in place, about 1 ms. The .NET process scan it replaces cost about 10 ms every 2 s (490 programs, an object each).
+        static readonly string[] simNames = { SimProcess };
         static bool SimAlive()
         {
             if (SimProbe != null) return SimProbe();
-            try { if (held != null && !held.HasExited) return true; } catch { }
-            if (held != null) { try { held.Dispose(); } catch { } held = null; }
-            Process[] ps;
-            try { ps = Process.GetProcessesByName(SimProcess); } catch { return false; }
-            for (int i = 1; i < ps.Length; i++) { try { ps[i].Dispose(); } catch { } }
-            if (ps.Length == 0) return false;
-            // Reading Handle makes .NET open and KEEP a real handle: without it HasExited reopens the process by id on every look, and an id
-            // reused by another program within the 2 s between looks would keep SimRunning true. No handle (a protected process): scan each time.
-            try { IntPtr h = ps[0].Handle; if (h != IntPtr.Zero) held = ps[0]; else ps[0].Dispose(); } catch { try { ps[0].Dispose(); } catch { } }
-            return true;
+            try { return SimWatch.AnyRunning(simNames); } catch { return false; }
         }
+
+        // W18-A: the probe's time (Stopwatch ticks), taken once a minute by the cost line (a field: rigstate.cs compiles on its own in tests)
+        public static long ProbeTicks;
 
         static bool MarkFresh()
         {
@@ -107,7 +103,9 @@ namespace IRDash
         {
             lock (probeGate)
             {
+                long t0 = Stopwatch.GetTimestamp();
                 bool s = SimAlive(), m = MarkFresh();
+                Interlocked.Add(ref ProbeTicks, Stopwatch.GetTimestamp() - t0);
                 lock (gate)
                 {
                     DateTime now = Now;

@@ -40,7 +40,9 @@ namespace IRDash
         sealed class Part
         {
             public string Name; public Func<string> Make; public int IdleMs, DriveMs; public bool Deck;
-            public string Json = "null", Cmp = null; public long Ver; public long At = -10000000; public volatile bool Dirty = true;
+            public string Json = "null", Cmp = null, Raw = null; public long Ver; public long At = -10000000; public volatile bool Dirty = true;
+            // Raw (W18-A): the last made JSON as it came, so Stable() runs only when it changed; Makes and Stables count both (tests)
+            public int Makes, Stables;
         }
 
         static readonly object gate = new object();
@@ -103,13 +105,20 @@ namespace IRDash
         {
             while (true)
             {
+                long t0 = Stopwatch.GetTimestamp();
                 try { Tick(); } catch (Exception ex) { RigState.LogOnce("state tick", "state: " + ex.Message); }
+                Interlocked.Add(ref TickTicks, Stopwatch.GetTimestamp() - t0);      // W18-A: the state builder in the cost line
                 wake.WaitOne(250);
                 // at most 4 changes a second: a Changed() right after a change waits for the rest of the 250 ms
                 long gap = 250 - (clock.ElapsedMilliseconds - lastBump);
                 if (gap > 0) Thread.Sleep((int)gap);
             }
         }
+
+        // W18-A: the worker's time in Tick (Stopwatch ticks), taken once a minute by the cost line (gallery.cs CostGather)
+        public static long TickTicks;
+        // W18-A: how many times a part was made and how many of those ran Stable() (state-push-test: only when its JSON changed)
+        public static string MakeCounts(string name) { Part p; lock (gate) byName.TryGetValue(name ?? "", out p); return p == null ? "" : p.Makes + "," + p.Stables; }
 
         // public for the tests (state-push-test drives it without the thread)
         public static void Tick()
@@ -148,7 +157,11 @@ namespace IRDash
             try { j = p.Make(); }
             catch (Exception ex) { RigState.LogOnce("state part " + p.Name, "state: " + p.Name + ": " + ex.Message); return false; }
             if (string.IsNullOrEmpty(j)) j = "null";
+            p.Makes++;
+            if (j == p.Raw) return false;          // W18-A: the same words as last time: no regex over them
+            p.Stables++;
             string c = Stable(j);
+            p.Raw = j;
             if (c == p.Cmp) return false;
             lock (gate) { p.Json = j; p.Cmp = c; }
             changed.Add(p);

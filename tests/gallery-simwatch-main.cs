@@ -92,11 +92,23 @@ static class P
         tl.Reset();
         Console.WriteLine("tickLineEmpty=" + tl.Line(0, 1000));
         // the cost line: buckets added from several threads, taken once (and empty after)
-        CostLedger.Take(1000);
+        CostLedger.Take(1000); CostLedger.TakeRoutes(1000);
         CostLedger.Add(CostLedger.GalleryTick, 125); CostLedger.Add(CostLedger.GuardLoop, 300); CostLedger.Add(CostLedger.GuardLoop, 1);
         CostLedger.Add(CostLedger.DoctorTick, 12); CostLedger.Add(CostLedger.JobsRun, 0);
-        Console.WriteLine("costLine=" + CostLedger.Line(1566, 60.0, 410, CostLedger.Take(1000)));
+        // W18-A: the new buckets and the per-route HTTP time (four routes: the three dearest are named)
+        CostLedger.Add(CostLedger.StateTick, 80); CostLedger.Add(CostLedger.GalleryMake, 0); CostLedger.Add(CostLedger.RigProbe, 2);
+        CostLedger.Add(CostLedger.ProcScans, 60); CostLedger.Add(CostLedger.SdkReader, 5); CostLedger.Add(CostLedger.RecorderLoop, 3);
+        CostLedger.AddHttp("/state", 9); CostLedger.AddHttp("/mydrive", 30); CostLedger.AddHttp("/mydrive", 10); CostLedger.AddHttp("/gallery", 5); CostLedger.AddHttp("/health", 1);
+        double[] b = CostLedger.Take(1000);
+        Console.WriteLine("costLine=" + CostLedger.Line(1566, 60.0, 410, b, CostLedger.TakeRoutes(1000)));
         double[] after = CostLedger.Take(1000);
-        Console.WriteLine("costEmpty=" + (after[0] == 0 && after[1] == 0 && after[2] == 0 && after[3] == 0));
+        bool empty = after.Length == 11; foreach (double v in after) if (v != 0) empty = false;
+        Console.WriteLine("costEmpty=" + (empty && CostLedger.TakeRoutes(1000) == "none"));
+        Console.WriteLine("costLineQuiet=" + CostLedger.Line(0, 60.0, 0, CostLedger.Take(1000), CostLedger.TakeRoutes(1000)));
+        // at most 64 routes a minute are told apart; the rest count as "other"
+        for (int i = 0; i < 70; i++) CostLedger.AddHttp("/r" + i, 1);
+        CostLedger.AddHttp("/r69", 100);
+        Console.WriteLine("routesCap=" + CostLedger.TakeRoutes(1000));
+        CostLedger.Take(1000);
     }
 }
