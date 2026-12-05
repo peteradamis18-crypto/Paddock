@@ -133,7 +133,8 @@ const picHtml = r => r.thumb ? '<img class="pic" alt="" loading="lazy" src="' + 
 
 // one race, one card: date · state / result / best lap / track · car · highlights. The card is the button.
 function cardHtml(r, on, selecting) {
-  const sl = shareLabel(r.state), h = hlOf(r);
+  // W14-F: a race whose exported video left Videos\Paddock says EXPORT MISSING in the share chip's slot (warning tone); the card stays as it is
+  const sl = r.exportMissing ? { t: 'Export missing', cls: 'ask' } : shareLabel(r.state), h = hlOf(r);
   return '<button type="button" class="card' + (on ? ' on' : '') + (r.thumb ? '' : ' nothumb') + '" data-id="' + esc(r.id) + '"' +
     (selecting ? ' aria-pressed="' + on + '"' : '') + '>' + picHtml(r) +
     (selecting ? '<i class="tick"></i>' : '') +

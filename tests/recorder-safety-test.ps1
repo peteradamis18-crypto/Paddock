@@ -111,6 +111,6 @@ $body
   Check 'NO delete happened, the video file is still there' ($res -match 'deletes=0' -and $res -match 'file=True')
   Check 'the export back in place clears the mark' ($res -match 'cleared=True')
 } finally { Remove-Item $h -Recurse -Force -ErrorAction SilentlyContinue }
-Check 'the RACES list carries the mark in words ("export missing") and the top-screen page shows it' ($rec -match 'exportMissing\.Contains\(s\.Id\) \? ",\\"exportMissing\\":true,\\"note\\":\\"export missing\\""' -and ([IO.File]::ReadAllText((Join-Path $root 'dash\www\v2\races.js')) -match 'if \(r\.exportMissing\) facts\.push\(''<b>no longer in Videos'))
+Check 'the RACES list carries the mark in words ("export missing") and the top-screen page shows it' ($rec -match 'exportMissing\.Contains\(r\.Id\) \? ",\\"exportMissing\\":true,\\"note\\":\\"export missing\\""' -and ([IO.File]::ReadAllText((Join-Path $root 'dash\www\app\pages\races.js')) -match 'r\.exportMissing \? \{ t: ''Export missing'''))
 
 if ($fail) { Write-Host "$fail FAILED"; exit 1 } else { Write-Host 'all ok' }
