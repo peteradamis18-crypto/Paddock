@@ -516,14 +516,41 @@ namespace IRDash
             if (intent == "drive" || intent == "last") return "NOT STARTED";
             return "NOT DONE";
         }
-        // the last race and the sign-in out of /api/library's answer: races[0].id ("" = no race) and youtube.signedIn (the RACES tile's)
+        // W32-D: "the last race" is the newest feed entry WITH laps (never a practice without laps, an abandoned start or a blip)
+        static object LastRaceItem(object o)
+        {
+            List<object> l = Get(o, "races") as List<object>;
+            if (l == null) return null;
+            for (int i = 0; i < l.Count; i++)
+            {
+                double laps;
+                if (double.TryParse(S(l[i], "laps"), NumberStyles.Float, CultureInfo.InvariantCulture, out laps) && laps > 0 && S(l[i], "id").Trim().Length > 0) return l[i];
+            }
+            return null;
+        }
+        // the last race and the sign-in out of /api/library's answer: that race's id ("" = no race) and youtube.signedIn (the RACES tile's)
         public static string LastRaceId(string libraryJson, out bool signedIn)
         {
             object o = Parse(libraryJson);
             object si = Get(o, "youtube.signedIn");
             signedIn = si is bool && (bool)si;
-            return S(o, "races.0.id").Trim();
+            return S(LastRaceItem(o), "id").Trim();
         }
+        // W32-D: the checks before the promise: "" = go ahead, else the words; nothing is pressed or said
+        public const string NoHighlights = "NO HIGHLIGHTS YET", Waiting = "WAITING", AlreadyOnYouTube = "ALREADY ON YOUTUBE";
+        public static string RaceCheck(string libraryJson, string intent)
+        {
+            object r = LastRaceItem(Parse(libraryJson));
+            if (r == null) return "";
+            if (intent == "highlights")
+            {
+                double sec;
+                if (!double.TryParse(S(r, "hl.sec"), NumberStyles.Float, CultureInfo.InvariantCulture, out sec) || sec <= 0) return NoHighlights;
+                return StateWords(S(r, "hl.state.kind"));
+            }
+            return intent == "share" ? StateWords(S(r, "state.kind")) : "";
+        }
+        static string StateWords(string kind) { return kind == "queued" || kind == "sharing" ? Waiting : kind == "shared" ? AlreadyOnYouTube : ""; }
         // the sim app as the Doctor's apps row shows it (Watch.SimState), or the SDK connected (RigState.SessionOn)
         public static bool SessionOn(string simState, bool sdkSession) { return sdkSession || simState == "live" || simState == "starting" || simState == "loading"; }
         // the model's text out of either provider's answer
@@ -1134,7 +1161,7 @@ namespace IRDash
                 VoiceCore.Answer ans = VoiceCore.ReadAnswer(VoiceCore.ModelText(provider, envelope));
                 string h = VoiceCore.Heard(ans.Heard);
                 // W15-C: the last race comes from the library, read only for share, highlights and watch, and never in a session
-                string lastRace = ""; bool signedIn = false;
+                string lastRace = "", libJson = ""; bool signedIn = false;
                 if (VoiceCore.NeedsRace(ans.Intent))
                 {
                     if (SessionOn())
@@ -1143,7 +1170,7 @@ namespace IRDash
                         lock (gate) { heard = h; plan = VoiceCore.NotNow; say = ""; }
                         Done(VoiceCore.NotNow, "", "voice: " + ans.Intent + " refused: a session is on"); return;
                     }
-                    lastRace = VoiceCore.LastRaceId(SafeLibrary(), out signedIn);
+                    libJson = SafeLibrary(); lastRace = VoiceCore.LastRaceId(libJson, out signedIn);
                 }
                 VoiceCore.Plan p = VoiceCore.MakePlan(ans, lists, lastRace);
                 Log.W("voice: heard \"" + h + "\" -> " + p.Log + " (" + Secs(sw) + ", " + pk + ")");
@@ -1158,6 +1185,8 @@ namespace IRDash
                 if (VoiceCore.NeedsSession(p.Intent) && !SessionOn()) { Done(VoiceCore.NotInSession, "", "voice: " + p.Intent + " refused: no session"); return; }
                 if (p.Intent == "restart_race" && CarMoving()) { Done(VoiceCore.NotWhileDriving, "", "voice: restart_race refused: the car is moving"); return; }
                 if (VoiceCore.NeedsSignIn(p.Intent) && !signedIn) { Done(VoiceCore.NotSignedIn, "", "voice: " + p.Intent + " refused: YouTube is not signed in"); return; }
+                // W32-D: the promise comes after the check: no highlights, waiting or already shared = the word, nothing pressed or said
+                if (VoiceCore.NeedsSignIn(p.Intent)) { string chk = VoiceCore.RaceCheck(libJson, p.Intent); if (chk.Length > 0) { Done(chk, "", "voice: " + p.Intent + " not pressed: " + chk); return; } }
                 // W22-A: a refused immediate press (a volume step, a page) ends the line in the failure word, never in green
                 foreach (string[] c in p.Now)
                     if (Press(c[0], c[1]) != 200) { if (Live(my)) Done(VoiceCore.PressFailWords(p.Intent), "", null); return; }

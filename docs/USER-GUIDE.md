@@ -55,6 +55,7 @@ If you leave out the car or the track, it uses the one from your last drive.
 - **NOT NOW · SESSION ON:** you are in a session. Wait until you are out.
 - **DIDN'T CATCH THAT** is followed by your own words in lower case. Say it again.
 - **CANCELLED:** you stopped the plan.
+- **NO HIGHLIGHTS YET**, **WAITING** or **ALREADY ON YOUTUBE:** the last race has no highlights, is uploading, or is already up. Nothing is pressed.
 - **NOT SHARED**, **NOT PLAYED**, **NOT STARTED** or **NOT DONE:** the plan failed after the three seconds.
 - **TOO QUIET · SPEAK UP:** it heard almost nothing. Speak closer to the microphone.
 - **NO MIC · PLUG ONE IN:** Windows lists no microphone. Plug in the headset.
