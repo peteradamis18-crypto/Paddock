@@ -145,6 +145,43 @@ Check 'the gallery asks ScreenSettle before it judges the screens (WhyNot)' ($ga
 Check 'KeepDash asks ScreenSettle first (DashMayMove)' ($irSrc -match '(?s)static void KeepDash\(SynchronizationContext ui\)\s*\{\s*if \(!dashSettle\.DashMayMove\(ScreenSettle\.Screens\(\), DateTime\.Now\)\) return;')
 Check 'only one ScreenSettle class and no second 3 s rule' (([regex]::Matches($galSrc + $irSrc, 'class ScreenSettle')).Count -eq 1 -and ([regex]::Matches($galSrc + $irSrc, 'Seconds = 3\.0')).Count -eq 1)
 Check 'the dashboard move reads plainly: moved dashboard to X,Y WxH (no .NET rectangle text)' ($irSrc -match 'Log\.W\("moved dashboard to " \+ b\.X \+ "," \+ b\.Y \+ " " \+ b\.Width \+ "x" \+ b\.Height\);' -and $irSrc -notmatch 'moved dashboard back to " \+ b\)')
+
+# W14-E: the 0.6 s tick while showing cost 2 points of a core (STATUS 21:45): a full .NET process read on every tick.
+# The SimWatch part is compiled on its own with tests\gallery-simwatch-main.cs (pretend clock; the real looks only read).
+Section '0b. the tick looks at the processes at most once a second and never repaints a still picture (W14-E)'
+$m = [regex]::Match($galSrc, '(?s)// ---- SimWatch \(W14-E\) begin.*?// ---- SimWatch end ----')
+Check 'gallery.cs holds the one SimWatch class between its markers' $m.Success
+if ($m.Success) {
+  $tmp = Join-Path $env:TEMP ('paddock-simwatch-' + [Guid]::NewGuid().ToString('N').Substring(0, 8)); New-Item -ItemType Directory -Force $tmp | Out-Null
+  $part = "using System;`r`nusing System.Collections.Generic;`r`nusing System.Diagnostics;`r`nusing System.Runtime.InteropServices;`r`nnamespace IRDash`r`n{`r`n" + $m.Value + "`r`n}`r`n"
+  [IO.File]::WriteAllText((Join-Path $tmp 'simwatch.cs'), $part)
+  $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+  $cOut = & $csc /nologo /target:exe "/out:$tmp\simwatch.exe" (Join-Path $tmp 'simwatch.cs') (Join-Path $PSScriptRoot 'gallery-simwatch-main.cs') 2>&1
+  Check 'the SimWatch part and its driver compile on their own' ($LASTEXITCODE -eq 0)
+  if ($LASTEXITCODE -ne 0) { $cOut | ForEach-Object { "        $_" } }
+  else {
+    $o = @{}; foreach ($ln in (& "$tmp\simwatch.exe")) { $kv = $ln -split '=', 2; $o[$kv[0]] = $kv[1] }
+    Check "showing: 100 ticks of 0.6 s (60 s) look at the processes at most 60 times ($($o.showing60))" ([int]$o.showing60 -ge 30 -and [int]$o.showing60 -le 60)
+    Check "hidden: 60 s of ticks look at most 20 times ($($o.hidden60))" ([int]$o.hidden60 -ge 10 -and [int]$o.hidden60 -le 20)
+    Check "the sim is seen within 1.2 s of starting, so the gallery is gone inside 2 s ($($o.worstSeen) s worst)" ([double]::Parse($o.worstSeen, [Globalization.CultureInfo]::InvariantCulture) -le 1.21)
+    Check "the stand-in test command looks again at once ($($o.recheck) looks)" ($o.recheck -eq '2')
+    Check 'the process list from Windows finds a running program by name, not a made-up one, and skips empty names' ($o.findSelf -eq 'True' -and $o.findNone -eq 'False' -and $o.findEmpty -eq 'False')
+    "        one look: $($o.snapMs) ms of CPU now, $($o.oldMs) ms the old way (GetProcessesByName)"
+    $perSecNew = [math]::Round([double]::Parse($o.snapMs, [Globalization.CultureInfo]::InvariantCulture) / 1.2, 2); $perSecOld = [math]::Round([double]::Parse($o.oldMs, [Globalization.CultureInfo]::InvariantCulture) / 0.6, 2)
+    Check "while showing the process looks cost under 3 ms of CPU a second, about half or less of before ($perSecNew ms/s now, $perSecOld ms/s before)" ($perSecNew -lt 3.0 -and $perSecNew -le $perSecOld * 0.6)
+  }
+  Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+}
+# the tick path: from the "is it allowed to show" checks to "starting and stopping", without StartOf (once per sim start)
+$tick = [regex]::Match($galSrc, '(?s)// ---- is it allowed to show right now\?.*?// ---- starting and stopping ----').Value
+$tickNoStart = [regex]::Replace($tick, '(?s)static DateTime StartOf\(.*?\r?\n        \}\r?\n', '')
+Check 'the tick path is found and StartOf is cut out of it' ($tick.Length -gt 0 -and $tickNoStart.Length -lt $tick.Length)
+Check 'the tick path never reads the .NET process list (only StartOf, once per sim start, and the fallback if Windows refuses the list do)' ($tickNoStart -notmatch 'GetProcesses' -and ([regex]::Matches($galSrc, 'GetProcessesByName\(')).Count -eq 2)
+Check 'the tick path asks SimWatch, not a raw scan' ($tick -match 'simWatch\.Running\(new string\[\] \{ simName, standIn \}, running, DateTime\.Now\)')
+Check 'the tick path never repaints or moves a window (no Invalidate, Refresh, Update, SetWindowPos, EnumWindows)' ($tick -notmatch '\.Invalidate\(|\.Refresh\(|\.Update\(\)|SetWindowPos|EnumWindows')
+Check 'nothing in the gallery repaints a picture on a timer: the only Invalidate is when a new picture is put in (ApplyPair)' (([regex]::Matches($galSrc, '\.Invalidate\(')).Count -eq 1 -and $galSrc -match 'ow\.Invalidate\(\); ow\.Update\(\);' -and $galSrc -notmatch '\.Refresh\(\)')
+Check 'the fade timer stops when a change is finished' ($galSrc -match 'if \(phase == 0 \|\| left == null\) \{ fadeTimer\.Stop\(\); return; \}')
+Check 'each tick is timed; the minute line is written only in test mode (PADDOCK_TEST=1 or the test hook)' ($galSrc -match 'TickCost\(Stopwatch\.GetTimestamp\(\) - t0\)' -and $galSrc -match 'if \(testEnv \|\| Sdk\.TestHook\)' -and $galSrc -match '"gallery: tick "')
 if ($SettleOnly) { "settle part done: $pass ok, $fail FAIL, $pend pending"; if ($fail) { exit 1 } else { exit 0 } }
 
 # ---------------------------------------------------------------------------------------------------------------

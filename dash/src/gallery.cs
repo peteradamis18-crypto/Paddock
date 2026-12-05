@@ -249,6 +249,92 @@ namespace IRDash
     }
     // ---- ScreenSettle end ----
 
+    // ---- SimWatch (W14-E) begin: tests\gallery-test.ps1 compiles this part on its own ----
+    // Is the sim program running? The gallery used Process.GetProcessesByName on every 0.6 s tick while it showed: Windows
+    // lists every process and thread (about 2 ms in the kernel) and .NET then builds an object for each of them, every tick
+    // (2 points of a core for a still picture, STATUS 21:45). Now: the same kernel list into one buffer that is kept, names
+    // compared in place (no .NET objects, nothing for the garbage collector), at most once every 0.9 s while showing (every
+    // second tick: the sim is seen within 1.2 s, the gallery gone well inside 2 s) and every 3 s while hidden.
+    sealed class SimWatch
+    {
+        public const double ShowingEvery = 0.9, HiddenEvery = 3.0;
+        DateTime last = DateTime.MinValue; bool up;
+        public int Scans;                                    // how many process lists were read (the test counts them)
+        public Func<string[], bool> Find = AnyRunning;       // the test swaps in a pretend process list
+
+        public bool Running(string[] names, bool showing, DateTime now)
+        {
+            if ((now - last).TotalSeconds >= (showing ? ShowingEvery : HiddenEvery))
+            {
+                last = now; Scans++;
+                up = Find(names);
+            }
+            return up;
+        }
+
+        public void Recheck() { last = DateTime.MinValue; }
+
+        [DllImport("ntdll.dll")] static extern int NtQuerySystemInformation(int cls, IntPtr buf, int len, out int need);
+        static readonly object bufGate = new object();
+        static IntPtr buf = IntPtr.Zero; static int bufSize = 1024 * 1024;     // about 1.1 MB on the rig (490 programs); grows if needed
+
+        // true when a program with one of these names (as Process.ProcessName has it, no ".exe") is running; "" names are skipped
+        public static bool AnyRunning(string[] names)
+        {
+            List<string> want = new List<string>();
+            foreach (string n in names) if (!string.IsNullOrEmpty(n)) { want.Add(n + ".exe"); want.Add(n); }
+            if (want.Count == 0) return false;
+            lock (bufGate)
+            {
+                int st = 0;
+                for (int tries = 0; tries < 4; tries++)
+                {
+                    if (buf == IntPtr.Zero) buf = Marshal.AllocHGlobal(bufSize);
+                    int need; st = NtQuerySystemInformation(5, buf, bufSize, out need);       // SystemProcessInformation
+                    if (st != unchecked((int)0xC0000004)) break;                              // STATUS_INFO_LENGTH_MISMATCH: grow and ask again
+                    Marshal.FreeHGlobal(buf); buf = IntPtr.Zero; bufSize = Math.Max(need, bufSize) + 256 * 1024;
+                }
+                if (st != 0) return Slow(names);
+                // each entry: NextEntryOffset at 0, the image name (UNICODE_STRING) at 0x38: its length in bytes, then its text pointer
+                int textAt = IntPtr.Size == 8 ? 0x40 : 0x3C;
+                long off = 0;
+                for (int guard = 0; guard < 100000; guard++)
+                {
+                    IntPtr e = new IntPtr(buf.ToInt64() + off);
+                    int bytes = Marshal.ReadInt16(e, 0x38) & 0xFFFF;
+                    IntPtr text = Marshal.ReadIntPtr(e, textAt);
+                    if (text != IntPtr.Zero) foreach (string w in want) if (bytes == w.Length * 2 && Same(text, w)) return true;
+                    int next = Marshal.ReadInt32(e, 0);
+                    if (next <= 0) break;
+                    off += next;
+                }
+                return false;
+            }
+        }
+
+        static bool Same(IntPtr text, string w)
+        {
+            for (int i = 0; i < w.Length; i++)
+                if (char.ToUpperInvariant((char)Marshal.ReadInt16(text, i * 2)) != char.ToUpperInvariant(w[i])) return false;
+            return true;
+        }
+
+        // only if Windows refuses the list: the old, dearer way
+        static bool Slow(string[] names)
+        {
+            foreach (string n in names)
+            {
+                if (string.IsNullOrEmpty(n)) continue;
+                Process[] ps = null;
+                try { ps = Process.GetProcessesByName(n); if (ps.Length > 0) return true; }
+                catch { }
+                finally { if (ps != null) foreach (Process p in ps) p.Dispose(); }
+            }
+            return false;
+        }
+    }
+    // ---- SimWatch end ----
+
     // One side screen: its two picture windows, its caption window, and what they show.
     sealed class GalSide
     {
@@ -293,7 +379,7 @@ namespace IRDash
         static int phase;                     // 0 = still, 1 = the pictures are crossfading, 2 = the captions are fading in
         static int skipped, totalChanges, fgHits;
         static string screensNote = "";
-        static DateTime lastScan = DateTime.MinValue, lastSimCheck = DateTime.MinValue; static bool simUp;
+        static DateTime lastScan = DateTime.MinValue; static bool simUp;
         static int logged;
         // W10-F: after the first four pictures a start, one line an hour; and a WARN when the show is on but nothing changed for an hour
         static int hourPics; static DateTime hourLine = DateTime.Now, lastChangeAt = DateTime.Now, lastStaleWarn = DateTime.MinValue;
@@ -313,7 +399,12 @@ namespace IRDash
             LoadSettings();
             resumeAt = IniGet("gallery_at"); if (resumeAt != null) resumeAt = resumeAt.Trim(); savedAt = resumeAt ?? "";
             watch = new System.Windows.Forms.Timer(); watch.Interval = 1000;
-            watch.Tick += delegate { try { Evaluate(); } catch (Exception ex) { Log.W("gallery: " + ex.Message); } };
+            watch.Tick += delegate
+            {
+                long t0 = Stopwatch.GetTimestamp();
+                try { Evaluate(); } catch (Exception ex) { Log.W("gallery: " + ex.Message); }
+                TickCost(Stopwatch.GetTimestamp() - t0);
+            };
             dwell = new System.Windows.Forms.Timer();
             dwell.Tick += delegate { try { DwellTick(); } catch (Exception ex) { Log.W("gallery: " + ex.Message); } };
             fadeTimer = new System.Windows.Forms.Timer(); fadeTimer.Interval = 30;
@@ -361,7 +452,7 @@ namespace IRDash
                         if (n.Length > 0 && !System.Text.RegularExpressions.Regex.IsMatch(n, "^irdash-test-[a-z0-9-]{1,20}$")) return false;
                         standIn = n;
                         Log.W("gallery: test stand-in sim name '" + n + "'");
-                        Post(delegate { lastSimCheck = DateTime.MinValue; Evaluate(); });
+                        Post(delegate { simWatch.Recheck(); Evaluate(); });
                         return true;
                     }
             }
@@ -387,7 +478,7 @@ namespace IRDash
             sb.Append(",\"count\":" + entries.Count + ",\"captioned\":" + captioned + ",\"creditFiles\":" + creditFiles + ",\"skipped\":" + skipped + ",\"secs\":" + secs + ",\"fade\":" + Fade().ToString("0.0#", CultureInfo.InvariantCulture));
             sb.Append(",\"captions\":" + (captions ? "true" : "false") + ",\"changes\":" + totalChanges + ",\"foregroundHits\":" + fgHits + ",\"fading\":" + (phase == 1 ? "true" : "false") + ",\"phase\":" + phase);
             sb.Append(",\"pairDist\":" + curDist.ToString("0.000", CultureInfo.InvariantCulture) + ",\"pairsQueued\":" + pairQueue.Count + ",\"rounds\":" + rounds);
-            sb.Append(",\"simName\":" + Json_.S(simName) + ",\"standIn\":" + Json_.S(standIn) + ",\"screens\":" + Json_.S(screensNote));
+            sb.Append(",\"simName\":" + Json_.S(simName) + ",\"standIn\":" + Json_.S(standIn) + ",\"simLooks\":" + simWatch.Scans +",\"screens\":" + Json_.S(screensNote));
             sb.Append(",\"left\":" + SideJson(left) + ",\"right\":" + SideJson(right));
             sb.Append(",\"z\":" + ZJson());
             sb.Append("}");
@@ -490,28 +581,31 @@ namespace IRDash
             c.Post(delegate { try { a(); } catch (Exception ex) { Log.W("gallery: " + ex.Message); } }, null);
         }
 
-        // ---- is it allowed to show right now? checked once a second, always on the UI thread ----
-        static bool Exists(string procName)
-        {
-            if (procName.Length == 0) return false;
-            Process[] ps = null;
-            try { ps = Process.GetProcessesByName(procName); return ps.Length > 0; }
-            catch { return false; }
-            finally { if (ps != null) foreach (Process p in ps) p.Dispose(); }
-        }
+        // ---- is it allowed to show right now? checked every tick, always on the UI thread ----
+        static readonly SimWatch simWatch = new SimWatch();
 
         static bool SimRunning()
         {
-            // the process list costs a little, so look once a second while showing and every 3 s when not
-            double every = running ? 0.5 : 3.0;
-            if ((DateTime.Now - lastSimCheck).TotalSeconds >= every)
-            {
-                lastSimCheck = DateTime.Now;
-                bool was = simUp;
-                simUp = Exists(simName) || Exists(standIn);
-                if (simUp && !was) simStart = StartOf(simName, standIn);
-            }
+            bool was = simUp;
+            simUp = simWatch.Running(new string[] { simName, standIn }, running, DateTime.Now);
+            if (simUp && !was) simStart = StartOf(simName, standIn);      // once per sim start: the dear lookup is fine here
             return simUp;
+        }
+
+        // ---- the tick's own cost (W14-E): measured always (one timestamp pair), logged once a minute in test mode only ----
+        static readonly bool testEnv = Environment.GetEnvironmentVariable("PADDOCK_TEST") == "1";
+        static long tickSum, tickMax; static int tickN, tickScans0; static DateTime tickLogAt = DateTime.Now;
+
+        static void TickCost(long elapsed)
+        {
+            tickSum += elapsed; if (elapsed > tickMax) tickMax = elapsed; tickN++;
+            if ((DateTime.Now - tickLogAt).TotalSeconds < 60) return;
+            if (testEnv || Sdk.TestHook)       // the hook file is looked at once a minute, never per tick
+            {
+                double ms = 1000.0 / Stopwatch.Frequency;
+                Log.W("gallery: tick " + (tickSum * ms / tickN).ToString("0.00", CultureInfo.InvariantCulture) + " ms avg, " + (tickMax * ms).ToString("0.00", CultureInfo.InvariantCulture) + " ms max over " + tickN + " ticks (" + (running ? "showing" : "not showing") + ", " + (simWatch.Scans - tickScans0) + " process looks)");
+            }
+            tickSum = 0; tickMax = 0; tickN = 0; tickScans0 = simWatch.Scans; tickLogAt = DateTime.Now;
         }
 
         // when the sim program started (for the log line that shows how fast the gallery got out of the way)
