@@ -5,8 +5,11 @@
 #   1-4. (the harness) the prompt with his lists, both request shapes, the reader, the plan; a whole press for drive (pick now, START
 #        after 3 s), a cancel inside the 3 s (TALK again, or cancel), show, unknown, a fenced answer, a timeout, an HTTP error, no key,
 #        voice off, no recording; /api/voice, /api/do?c=talk and /api/settings on irdash's real Server (test port 8377); the log
+#   W14-A: nothing moves in the window (the picks go with START), a cancel stops the speech, NOT NOW . SESSION ON for drive /
+#        restart_race / again while a session is on, press to press with a 10 s cap, the peak level (a quiet capture sends nothing),
+#        prompt v2 (rules + a text part with his lists, three examples, the noise rule), KEY WRONG / NO CREDIT
 #   5. source: the wiring, the seams only in test mode, the key in no log line, ffmpeg's arguments, C# 5, no em dash, the guide
-#   6. picture: the top-screen word in the shell (pretend irdash, headless Chrome): tests\shots\rework\voice-word.png
+#   6. picture: the top-screen word in the shell (pretend irdash, headless Chrome): tests\shots\rework\voice-word.png, voice-notnow.png
 #   powershell -ExecutionPolicy Bypass -File tests\voice-test.ps1
 . (Join-Path $PSScriptRoot 'guard.ps1')
 Assert-RigFree
@@ -19,7 +22,7 @@ function Section($t) { Assert-RigFree -Where $t; $t }
 $MD = [char]0xB7
 $shots = Join-Path $root 'tests\shots\rework'; New-Item -ItemType Directory -Force $shots | Out-Null
 $tmp = Join-Path $env:TEMP ('voice-test-' + [guid]::NewGuid().ToString('N').Substring(0, 8)); New-Item -ItemType Directory -Force $tmp | Out-Null
-'TALK voice core test (W13-V1)'
+'TALK voice core test (W13-V1, W14-A)'
 
 function PortFree([int]$p) { try { $l = New-Object Net.Sockets.TcpListener([Net.IPAddress]::Loopback, $p); $l.Start(); $l.Stop(); return $true } catch { return $false } }
 
@@ -76,8 +79,11 @@ try {
   ok 'no log line is built from the key' ($keyLog.Count -eq 0) ($keyLog -join ' | ')
   ok 'the key only in a header: Bearer for OpenAI, x-goog-api-key for Gemini' ($v -match 'req\.Headers\["x-goog-api-key"\] = key; else req\.Headers\["Authorization"\] = "Bearer " \+ key;' -and $v -notmatch 'key=" \+ key' -and $v -notmatch '\?key=')
   ok 'one request, no retry: Ask is called once per press' (([regex]::Matches($v, '\bAsk\(provider')).Count -eq 1)
-  ok 'ffmpeg: dshow, the RIG mic (else Windows'' default), 16 kHz mono, 1.2 s of silence ends it, 15 s at most, hidden at BelowNormal, "q" to close the wav' ($v -match '-f dshow -i audio=' -and $v -match '-t 15 -ac 1 -ar 16000' -and $v -match 'silencedetect=n=-35dB:d=1\.2' -and $v -match 'RigPage\.MicName' -and $v -match 'psi\.CreateNoWindow = true' -and $v -match 'ProcessPriorityClass\.BelowNormal' -and $v -match 'StandardInput\.Write\("q"\)' -and $v -match 'Recorder\.FfmpegExe')
-  ok 'Windows'' voice: System.Speech by name, silent in the car, with voice_speak=0 and in test mode' ($v -match 'System\.Speech\.Synthesis\.SpeechSynthesizer, System\.Speech' -and $v -match 'TestMode \|\| Setting\("voice_speak", "1"\) == "0" \|\| Program\.IsDriving')
+  ok 'ffmpeg (W14-A): VoiceCore.FfmpegArgs (dshow, 16 kHz mono, the 10 s cap), press to press, no silence rule, the RIG mic (else Windows'' default), hidden at BelowNormal, "q" to close the wav' ($v -match 'new ProcessStartInfo\(ff, VoiceCore\.FfmpegArgs\(mic, wav\)\)' -and $v -match '-f dshow -i audio=' -and $v -match 'MaxListenSec = 10;' -and $v -match '" -ac 1 -ar 16000 -y' -and $v -notmatch 'silencedetect' -and $v -notmatch '-t 15' -and $v -match 'RigPage\.MicName' -and $v -match 'psi\.CreateNoWindow = true' -and $v -match 'ProcessPriorityClass\.BelowNormal' -and $v -match 'StandardInput\.Write\("q"\)' -and $v -match 'Recorder\.FfmpegExe')
+  ok 'Windows'' voice: System.Speech by name, silent in the car and with voice_speak=0; test mode only records (Voice.Spoken)' ($v -match 'System\.Speech\.Synthesis\.SpeechSynthesizer, System\.Speech' -and $v -match 'if \(Setting\("voice_speak", "1"\) == "0" \|\| Program\.IsDriving\) return;' -and $v -match 'if \(TestMode\) \{ lock \(gate\) \{ if \(my == gen\) lock \(Spoken\) Spoken\.Add\("say: " \+ text\); \} return; \}')
+  ok 'a cancel stops the speech: SpeakAsyncCancelAll through the same reflection path, called in the cancel branch under the gate' ($v -match 'GetMethod\("SpeakAsyncCancelAll", Type\.EmptyTypes\)\.Invoke\(s, null\)' -and $v -match 'state = "ready"; plan = "";\s*\n\s*StopSpeech\(\);')
+  ok 'nothing moves before the window ends: a drive''s picks are in Later; the window''s end checks the session again' ($v -match 'p\.Later\.Add\(new\[\] \{ "mdpick", Id\(''c'', car\) \}\)' -and $v -notmatch 'p\.Now\.Add\(new\[\] \{ "mdpick"' -and ([regex]::Matches($v, 'NeedsNoSession\(p\.Intent\) && SessionOn\(\)')).Count -eq 2)
+  ok 'the session source is the Doctor''s and the deck''s: Watch.SimState (live, starting, loading) or RigState.SessionOn' ($v -match 'sdk = RigState\.SessionOn;' -and $v -match 'VoiceCore\.SessionOn\(Watch\.SimState, sdk\)' -and $v -match 'simState == "live" \|\| simState == "starting" \|\| simState == "loading"')
   ok 'timeouts: 20 s for the request, 3 s for the window; a deck press repeated within 1 s is one press' ($v -match 'TimeoutMs = 20000, ConfirmMs = 3000' -and $v -match 'TotalMilliseconds < 1000\) return Answer')
   $cs5 = @('\$"', '\?\.', 'nameof\(', '\bout var\b', '\basync\b', '\bawait\b', '\)\s*=>')
   $bad = @($cs5 | Where-Object { $v -match $_ -or ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'voice-main.cs')) -match $_) })
@@ -114,6 +120,12 @@ try {
     $null = Get-J ("http://localhost:$CTL/__push?part=keymsg&json=" + [uri]::EscapeDataString('{"seq":972,"key":"talk","text":"' + ($no -replace [string]$MD, ([string][char]92 + 'u00b7')) + '","kind":"no","at":' + ([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()) + ',"ageMs":0,"showMs":6000}'))
     ok "DIDN'T CATCH THAT with his words" (Wait-Until ("document.getElementById('banner').textContent === " + (ConvertTo-Json $no)) 4) (Cdp-Eval 'document.getElementById("banner").textContent')
     Cdp-Shot (Join-Path $shots 'voice-word-unknown.png')
+    $null = Wait-Until ("document.getElementById('banner').hidden || document.getElementById('banner').textContent !== " + (ConvertTo-Json $no)) 8
+    $nn = "NOT NOW $MD SESSION ON"
+    $null = Get-J ("http://localhost:$CTL/__push?part=keymsg&json=" + [uri]::EscapeDataString('{"seq":973,"key":"talk","text":"' + ($nn -replace [string]$MD, ([string][char]92 + 'u00b7')) + '","kind":"no","at":' + ([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()) + ',"ageMs":0,"showMs":6000}'))
+    ok "W14-A: $nn on the top screen (drive, restart or again while a session is on)" (Wait-Until "document.getElementById('banner').textContent === '$nn' && !document.getElementById('banner').hidden" 4) (Cdp-Eval 'document.getElementById("banner").textContent')
+    Cdp-Shot (Join-Path $shots 'voice-notnow.png')
+    ok 'picture tests\shots\rework\voice-notnow.png' (Test-Path (Join-Path $shots 'voice-notnow.png'))
   } finally {
     Cdp-Close
     try { Stop-Process -Id $pret.Id -Force -ErrorAction SilentlyContinue } catch { }
