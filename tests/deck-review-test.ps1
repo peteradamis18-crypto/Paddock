@@ -134,6 +134,8 @@ try {
   Check "D6 (item 11): a race's key 0 is the result, P4 over ▲3 (started 7th): $($k0.t) / $($k0.s)" ($k0.t -eq 'P4' -and $k0.s -eq ([string][char]0x25B2 + '3'))
   $rr = Invoke-DeckJs $page "[rvResult({ type: 'Race', result: { finish: 11, start: 2 } }), rvResult({ type: 'Race', result: { finish: 5, start: 5 } }), rvResult({ type: 'Race', result: { finish: 0 } }), rvResult({ type: 'Qualify', laps: 3 })].map(x => x.main + '/' + x.sub)"
   Check "the result's forms: $(@($rr) -join ', ')" ((@($rr) -join ',') -eq ('P11/' + [char]0x25BC + '9,P5/=,P' + [char]0x2013 + '/,QUALI/3 LAPS'))
+  $r1 = Invoke-DeckJs $page "[rvResult({ type: 'Race', result: { finish: 1, start: 1, field: 1 } }), rvResult({ type: 'Race', result: { finish: 12, start: 20, field: 20 } })].map(x => x.main + '/' + x.sub)"
+  Check "W54 FROM P1 is absent in a one-car race, FROM P20 stays when he started last ($(@($r1) -join ', '))" ((@($r1) -join ',') -eq 'P1/=,P12/FROM P20')
   $null = Sheet 'race'
   # W51 (findings-pass-41 items 3-4): FROM P20 on key 0 when he started last; key 3 says OFFICIAL over SOF 1450 (AI RACE over nothing; nothing for a plain race)
   $offJ = Read-D4Review $root 'card-race-official'

@@ -2530,7 +2530,12 @@ namespace IRDash
                 if (Dir == null || (DateTime.Now - lastVoiceTry).TotalSeconds < 15) return;
                 if (Watch.IrdeckPath == null || !File.Exists(Watch.IrdeckPath)) return;
                 string args = null;
-                if (Sv(State(), "cc_pending") != "") args = "guest voice";
+                if (Sv(State(), "cc_pending") != "")
+                {
+                    // W54: `guest voice` restarts CrewChief, so never while a session is on or the sim loads (rule 1); the first Tick after applies it
+                    if (RigState.SessionOn || RigState.SimLoading) { RigState.LogEvery("guest voice session", 3600, "guest tick: the CrewChief name waits until the session is over"); return; }
+                    args = "guest voice";
+                }
                 else if (!Sdk.Pretend)
                 {
                     try { if (Process.GetProcessesByName("irdeck").Length > 0) return; } catch { }

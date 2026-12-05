@@ -2201,7 +2201,7 @@ const rvResult = s => {
   const r = (s && s.result) || {}, f = Math.round(+r.finish), st = Math.round(+r.start), fd = Math.round(+r.field);
   if (!isRace({ type: s && s.type })) return { race: false, main: raceShortType(s && s.type).replace(' · ', '') || 'DRIVE', sub: s && s.laps > 0 ? s.laps + ' LAPS' : '' };
   const d = f > 0 && st > 0 ? st - f : null;
-  return { race: true, main: f > 0 ? 'P' + f : 'P–', sub: d == null ? '' : st === fd ? 'FROM P' + st : d > 0 ? '▲' + d : d < 0 ? '▼' + (-d) : '=' };
+  return { race: true, main: f > 0 ? 'P' + f : 'P–', sub: d == null ? '' : st === fd && fd > 1 ? 'FROM P' + st : d > 0 ? '▲' + d : d < 0 ? '▼' + (-d) : '=' };
 };
 // W51: key 3 of the review row: OFFICIAL over SOF 1450, or AI RACE over nothing; a plain race and everything else says nothing (the top screen's raceKind)
 const rvKind = s => {

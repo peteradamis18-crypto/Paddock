@@ -1,4 +1,4 @@
-﻿// Offline checks for official racing (tests\official-test.ps1 compiles this with dash\src\officialcore.cs and dash\src\official.cs).
+// Offline checks for official racing (tests\official-test.ps1 compiles this with dash\src\officialcore.cs and dash\src\official.cs).
 //   official-unit unit                 the pure parts: PDF reading, patterns, ownership, eligibility
 //   official-unit glue <root>          irdash's side against a pretend root folder (made by the test script)
 //   official-unit json <root> <now>    print /official as of that time (the real files, for the picture and the invariants)
@@ -754,6 +754,7 @@ static class T
         Sdk.FakeBusy = null;
 
         // W53 (1): a PDF link pinned as scheduleurl, the season over: the next season's page is asked, not the PDF (fake fetcher only)
+        File.WriteAllText(Path.Combine(dir, "season.json"), "{\"season\":\"Pretend Season\",\"series\":[]}");   // W54: an older slug than the loaded one is refused, so nothing dated is loaded here
         Check("W53: the 2026 S4 schedule is back and over", Official.ImportPath(old, "fixture") == null && Official.SeasonOver());
         WriteProfile(dir, "yes", "https://www.iracing.com/files/2026-season-4-schedule.pdf"); try { File.Delete(Path.Combine(dir, "fetch.txt")); } catch { } asked.Clear();
         Official.FetchIfAllowed();
@@ -778,6 +779,20 @@ static class T
         using (FileStream hold = new FileStream(lk, FileMode.Open, FileAccess.Read, FileShare.None)) { lr = RouteJ("/official/import", "locked.pdf", out lcode); }
         Check("W53: a locked PDF: 423 PDF IN USE", lcode == 423 && Say(lr) == "PDF IN USE", lcode + " " + lr);
         File.Delete(lk);
+
+        // W54 (5): a PDF that vanishes between the check and the read says NO PDF, a locked one still PDF IN USE
+        object gone = typeof(Official).GetMethod("ImportAt", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).Invoke(null, new object[] { Path.Combine(dir, "vanished.pdf"), "vanished.pdf" });
+        Check("W54: a PDF gone before the read: NO PDF", gone != null && gone.ToString().Contains("NO PDF"), "" + gone);
+        object gone2 = typeof(Official).GetMethod("ImportAt", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).Invoke(null, new object[] { Path.Combine(Path.Combine(dir, "no-such-folder"), "x.pdf"), "x.pdf" });
+        Check("W54: its folder gone: NO PDF", gone2 != null && gone2.ToString().Contains("NO PDF"), "" + gone2);
+
+        // W54 (4): last season's PDF (the pinned link) never replaces the loaded newer season
+        string newer = "{\"season\":\"2027 Season 1\",\"source\":\"newer\",\"series\":[]}";
+        File.WriteAllText(sj, newer);
+        string olds4 = Path.Combine(root, "fixture-s4.pdf"); File.WriteAllBytes(olds4, FixturePdf());
+        string oldWhy = Official.ImportPath(olds4, "fixture");
+        Check("W54: a 2026 Season 4 PDF over a loaded 2027 Season 1 is refused", oldWhy != null, "" + oldWhy);
+        Check("W54: season.json is left alone by the refused import", File.ReadAllText(sj) == newer);
         Official.TestTransport = null; WriteProfile(dir, "no", "");
     }
 

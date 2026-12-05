@@ -1,4 +1,4 @@
-﻿# session-guards-test.ps1 (W0-2) - nothing that clicks in iRacing, restarts an app or moves/deletes files runs while a session is on;
+# session-guards-test.ps1 (W0-2) - nothing that clicks in iRacing, restarts an app or moves/deletes files runs while a session is on;
 # a paired phone keeps only its in-session buttons; a route that changes something needs X-Paddock: 1, so a web page's blind
 # fetch('http://localhost:8199/api/do?c=...') is refused. OFFLINE:
 #   1-7  dash\src\rigstate.cs compiled alone with tests\session-guards-unit.cs: the rules with a pretend session on and off
@@ -184,6 +184,7 @@ try {
   $okVerbs = @('off','restore','voice','voldown','volup','seatdown','seatup','getout')
   $union = @($ref + $okVerbs | Where-Object { $_ -ne 'restore' -and $_ -ne 'voice' } | Sort-Object)
   Check "W50 Do's switch = the refused friends verbs + off, voldown, volup, seatdown, seatup, getout; none of the passing verbs is refused ($($ref.Count) refused)" ($ref.Count -eq 13 -and (Compare-Object $cmds $union).Count -eq 0 -and @($ref | Where-Object { $_ -in $okVerbs }).Count -eq 0) "switch $($cmds -join ',') refused $($ref -join ',')"
+  Check 'W54 Guest.Tick skips guest voice while a session is on or the sim loads (one hourly line), and applies the pending name after' ($ir -match 'if \(Sv\(State\(\), "cc_pending"\) != ""\)\s*\{[^}]*RigState\.SessionOn \|\| RigState\.SimLoading\) \{ RigState\.LogEvery\("guest voice session", 3600, [^;]*; return; \}\s*args = "guest voice";' -and ([regex]::Matches($ir, 'args = "guest voice"')).Count -eq 1)
   Check 'W47-B Guest.Tick never sends guest hold in an official race (it set the guest''s light wheel every 15 s), and logs why' ($ir -match 'if \(need && RigState\.Official\) RigState\.LogEvery\("guest hold official", [^;]*;\s*else if \(need\) args = "guest hold";' -and ([regex]::Matches($ir, 'args = "guest hold"')).Count -eq 1)
   Check 'W47-B /guest carries official (the add-on''s FRIENDS screen reads it)' ($ir -match '",\\"official\\":" \+ \(RigState\.Official \? "true" : "false"\)')
   Check 'W47-B REPLAY pressed while driving: still 400, and NOT WHILE DRIVING on the top screen' ($rp -match 'nothing sent"\); KeyMsg\.Set\("replay", "NOT WHILE DRIVING", "no"\); return false; \}')
