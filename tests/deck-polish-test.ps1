@@ -218,6 +218,12 @@ try {
   $fl = Invoke-DeckJs $page "(() => { const ss = [1, 59, 60, 299, 300, 599, 600, 601, 659, 660, 3599]; return { fmt: !!(window.Fmt && Fmt.left), pairs: ss.map(s => [s, officialLeft(s * 1000 + 999, false), window.Fmt && Fmt.left ? Fmt.left(s).text : '']) }; })()"
   Check "D7: OFFICIAL's countdown is HOME's form at every second I tried (601 s is 10 MIN, 600 s is 10:00; $(@($fl.pairs | Where-Object { $_[0] -in 600, 601 } | ForEach-Object { $_[1] }) -join ', '))" ($fl.fmt -and @($fl.pairs | Where-Object { $_[1] -ne $_[2] }).Count -eq 0 -and (@($fl.pairs | Where-Object { $_[0] -eq 601 } | ForEach-Object { $_[1] })[0] -eq '10 MIN') -and (@($fl.pairs | Where-Object { $_[0] -eq 600 } | ForEach-Object { $_[1] })[0] -eq '10:00'))
   Check 'an hour and more away, or no race picked: the plain OFFICIAL key' ($rc.far.note -eq '' -and $rc.far.same -and $rc.none.note -eq '' -and $rc.none.same)
+  # W49 (findings-pass-39 item 2): irdash's /official/race says over: the key says NEW SEASON while no race of his is within the hour
+  $ns = Invoke-DeckJs $page "(() => { const o = Official, at = ms => new Date(Date.now() + ms).toISOString(), out = {}; const pic = spec => { o.keyIcon(true); return { note: o.note(), same: __sd.images['k-official'] === KEYART.keyPng(Object.assign({}, o.openerSpec('k-official'), { note: '', noteColor: '' }, spec)) }; }; o.driving = false; o.over = true; o.pick = { mode: 'again' }; out.none = pic({ label: ['NEW', 'SEASON'] }); o.pick = { mode: 'race', raceAt: at(75 * 60000) }; out.far = pic({ label: ['NEW', 'SEASON'] }); o.pick = { mode: 'race', raceAt: at(14 * 60000 + 59000) }; out.soon = pic({ count: officialCount('14 MIN') }); o.over = false; o.pick = { mode: 'again' }; out.back = pic({ count: null }); return out; })()"
+  Check "W49: the season over, no race within the hour (none picked, or 75 min away): the OFFICIAL key says NEW SEASON ($($ns | ConvertTo-Json -Compress))" ($ns.none.same -and $ns.none.note -eq '' -and $ns.far.same)
+  Check 'W49: a race of his within the hour still shows its countdown (14 MIN), not NEW SEASON; not over: the plain OFFICIAL key' ($ns.soon.same -and $ns.soon.note -eq '14 MIN' -and $ns.back.same)
+  $plugW49 = [IO.File]::ReadAllText((Join-Path $root 'deck-intro\plugin.html'))
+  Check 'W49: with no race within the hour the key asks irdash''s /official/race for over every 5 minutes (not every tick); NEW, SEASON fit the key (8 characters a line)' ($plugW49 -match "if \(performance\.now\(\) - this\.overAskedAt > 300000\)" -and $plugW49 -match "this\.over = !!\(j && j\.over\)" -and $plugW49 -match "label: \['NEW', 'SEASON'\]")
   $ai = Invoke-DeckJs $page "(() => { const m = MyDrive; m.m = m.m || { ready: true }; m.m.aiStatus = ''; m.keyIcon(true); return { same: __sd.images['k-mydrive'] === KEYART.keyPng(Object.assign({}, m.openerSpec('k-mydrive'), { note: '', noteColor: '' })), gone: typeof m.raceNote === 'undefined' }; })()"
   Check 'AI RACE is the plain key again (no countdown, no raceNote)' ($ai.same -and $ai.gone)
   $null = Invoke-DeckJs $page "(async () => { window.__apis.length = 0; Official.openedAt = 0; __sd.pressOpener('official'); await __sd.sleep(250); __sd.pressOpener('official'); await __sd.sleep(250); return 1; })()"
@@ -415,7 +421,7 @@ try {
   Save-DataUrlPng $of.png (Join-Path $shots 'w47b-friends-official.png')
   Check 'picture w47b-friends-official.png saved (FRIENDS: NOT IN AN OFFICIAL RACE, EXIT)' (Test-Path (Join-Path $shots 'w47b-friends-official.png'))
   $insV = [regex]::Match([IO.File]::ReadAllText((Join-Path $root 'deck-intro\install.ps1')), "\$ver = '([0-9.]+)'").Groups[1].Value
-  Check "the add-on's version is 1.17.10 ($insV): the lead installs it with tools\addon-update.ps1" ($insV -eq '1.17.10')
+  Check "the add-on's version is 1.17.11 ($insV; W49 NEW SEASON): the lead installs it with tools\addon-update.ps1" ($insV -eq '1.17.11')
 }
 finally { Stop-DeckBrowser $b }
 "$pass passed, $fail failed"

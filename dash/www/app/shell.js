@@ -254,8 +254,8 @@ const Idle = {
       const o = await data.json('/official', 60000), now = Date.now();
       let best = 0;
       if (o && o.loaded) {
-        const rows = [o.next];
-        if (o.nextMine) (o.days || []).forEach(d => (d.rows || []).forEach(r => { if (r && r.his) rows.push(r); }));
+        const rows = [];          // W49: a "next" that is not his series (nextMine false) is no reason to come back to HOME
+        if (o.nextMine) { rows.push(o.next); (o.days || []).forEach(d => (d.rows || []).forEach(r => { if (r && r.his) rows.push(r); })); }
         rows.forEach(r => { const t = r && r.t ? Date.parse(r.t) : NaN; if (isFinite(t) && t > now && (!best || t < best)) best = t; });
       }
       this.race = best;

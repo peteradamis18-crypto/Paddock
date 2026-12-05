@@ -612,8 +612,16 @@ window.__run = async () => {
   q('.fix').click(); await sleep(150); window.__push({ doctor: { running: false, items: [dI('onedrive', 'warn', 'x')] } }); await sleep(60);
   ok('W31-A a waiting say is shown as irdash sends it, never a label of ours: WAITING · PC IN USE', fsay().textContent === 'WAITING · PC IN USE', fsay().textContent);
   window.__fixSay = undefined;
+  // W49 (findings-pass-39 item 2): the season is over: SCHEDULE OLD in amber with FIX (doctor.cs fixable); with no season PDF on the PC
+  // the press answers NOT FIXED · NO PDF, shown as irdash sends it
+  window.__push({ doctor: { running: false, items: [dI('schedule', 'warn', 'SCHEDULE OLD', { fixable: true })] } }); await sleep(60);
+  ok('W49 the season is over: SCHEDULE OLD in amber, an amber dot, a gold FIX', txt('.rg-ready .say') === 'SCHEDULE OLD' && getComputedStyle(q('.rg-ready .say')).color === AMBER && q('.rg-ready .dot').classList.contains('amber') && !q('.fix').hidden && q('.fix').textContent === 'FIX', txt('.rg-ready'));
+  window.__fixSay = 'NOT FIXED · NO PDF'; window.__req.length = 0; q('.fix').click(); await sleep(150);
+  window.__push({ doctor: { running: false, items: [dI('schedule', 'warn', 'SCHEDULE OLD', { fixable: true })] } }); await sleep(60);
+  ok('W49 FIX is doctorfix with the item id schedule, once; no PDF here: NOT FIXED · NO PDF beside it', doReq().join() === '/api/do?c=doctorfix&a=schedule' && fsay().textContent === 'NOT FIXED · NO PDF', doReq().join(' ') + ' / ' + fsay().textContent);
+  window.__fixSay = undefined;
   window.__push({ doctor: { running: false, items: [] } }); await sleep(60);
-  const old3 = new Date(Date.now() - 72 * 3600e3), dd = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'][old3.getDay()], p2 = x => String(x).padStart(2, '0');
+  const old3 =new Date(Date.now() - 72 * 3600e3), dd = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'][old3.getDay()], p2 = x => String(x).padStart(2, '0');
   const oldAt = old3.getFullYear() + '-' + p2(old3.getMonth() + 1) + '-' + p2(old3.getDate()) + 'T03:00';
   window.__push({ nightly: { at: oldAt, ok: true, time: '03:00', found: 0, fixed: 0 } }); await sleep(60);
   ok('W31-A a night older than 30 h shows its day: ' + dd + ' 03:00 in amber, then OK', txt('.rg-night .val') === dd + ' 03:00 · OK' && getComputedStyle(q('.rg-night .tm')).color === AMBER, txt('.rg-night .val'));
