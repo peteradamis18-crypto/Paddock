@@ -1,0 +1,19 @@
+# Findings, pass 18 (2026-12-04 23:13 on the PC clock; report returned as text, saved by the lead)
+
+## 1. Voice after W19-A (dash/src/voice.cs, voicekey.cs on main)
+R1 (the biggest risk): LISTENING is signalled by the wav growing past 44 bytes (voice.cs:812, :309) and only the fake recorder (Rec.Pretend writes and flushes the header at once, :912) ever proved it; real ffmpeg writes through a 32 KB buffer (about 1 s of 16 kHz mono audio) after dshow's 0.3 to 0.8 s open, so the file can stay at 0 bytes for 1.3 to 1.8 s while StartWaitMs is 1500: a working mic could show VOICE · NO MIC on the first press, or LISTENING and the tone a second late with the first words lost. FfmpegArgs (:265) carries no -flush_packets 1 and no -audio_buffer_size. R2: the capture's stderr is drained and dropped (:895); a busy or exclusive-mode mic logs only "ffmpeg ended (1) with no audio" and NO MIC. Smaller: the device listing is read in the OEM code page (:855) while ffmpeg prints UTF-8, so an accented or Unicode name is mangled and PickMic silently takes devs[0] (:337); a mismatched MIC setting logs the pick but not the wanted name nor matched|fallback (:802-806); ParseDevices handles ffmpeg 7's shapes but has no verbatim real listing as a fixture; STARTING expires after 3000 ms (:677) while the device listing can take up to 3 s; p.Now and p.Page presses ignore the answer code (:733-734), so a refused volume or page press shows the plan words in green with nothing done. PASTE KEY: a restricted OpenAI project key gets 403 insufficient_permissions on /v1/models and is refused as KEY WRONG though it may work for audio chat (voicekey.cs:99-118); TLS is set once; NO ANSWER for no network is clear. Guide and glossary: STARTING, NO MIC and MODEL · NO ACCESS match the code; the deck key words line needs STARTING once 1.17.4 deploys.
+
+## 2. Regression sweep after the 23:10 deploy
+No WARN or error; the start-up set complete; the add-on connected 23:10:34; the phone listening 23:11:02; doctor 17 fine 23:12:14; /health all ok; /api/voice ready; /api/addon 1.17.3 connected; /gallery showing, 118 captioned; the 23:11 RIG and race pictures match the 23:05 STATUS. Older: "replay: photo failed (iRacing did not save a picture)" at 22:05 and 22:30 (test or live photo runs; no follow-up).
+
+## 3. Open items and who closes them
+Peter: the key; the pit keys and zero-lap auto-trash questions (asked three times). The lead with Peter present: the first real round trip (pass-13 section 3 plus STARTING and TOO QUIET); the R1 file-growth check and a real device listing (one 3 s capture). The lead with Peter away: deck pictures after 1.17.4; START / AGAIN / QUIT; the Doctor's "not starting it" line at a deck rebuild; the gallery window part. Closed by later work: the gallery on, the add-on connected, CLEAN n/m.
+
+## 4. Test suite time
+-Nightly runs the long suites first (1,347 s, about 22 min), so a lint break is found 22 minutes late. Order: the six fast lints, then worktree-guard, voice and voicekey, then the long suites with recorder last, then the rest. A wave's -Changed: 1 to 2 min of lints; a voice card 3 to 6 min; race-page adds about 5; recorder about 9; typically 5 to 9 min.
+
+## 5. One ripped idea
+TEST MIC on RIG's MIC row (Discord's input check): a 2 s capture, the peak % and the picked device, OK or TOO QUIET; no key, no cost; proves R1 and the mic choice before the first TALK.
+
+## Shortlist for wave 22
+1. Real-ffmpeg capture hardening (S): -flush_packets 1 -audio_buffer_size 50; the listing read as UTF-8; the last three stderr lines logged on nomic; want= and matched|fallback logged; the listing capped at 1.5 s; STARTING re-shown if the listing outlasts it; p.Now and p.Page answers through PressFailWords. 2. A restricted key survives PASTE KEY (S): 403 insufficient_permissions keeps the key with a log line. 3. Nightly order (S). 4. TEST MIC on RIG (S, after 1).
