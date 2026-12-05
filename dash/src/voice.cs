@@ -592,6 +592,7 @@ namespace IRDash
         static string state = "ready", heard = "", plan = "", say = "";
         static int gen;                         // a cancel or a new press makes the older work stop at its next look
         static bool stopAsked;
+        static DateTime confirmUntil = DateTime.MinValue;   // W24-A: the end of the 3 s window, for the poll's `left`
         static DateTime lastToggle = DateTime.MinValue;
 
         // ---- settings (irdash.ini, read each time: one small file) ----
@@ -635,7 +636,15 @@ namespace IRDash
         public static string Json()
         {
             lock (gate)
-                return "{\"state\":" + VoiceCore.Q(state) + ",\"heard\":" + VoiceCore.Q(heard) + ",\"plan\":" + VoiceCore.Q(plan) + ",\"say\":" + VoiceCore.Q(say) + ",\"provider\":" + VoiceCore.Q(Provider()) + "}";
+            {
+                // W24-A: a pasted key clears KEY NEEDED without a press; the confirm state says whole seconds left of the window
+                string st = state;
+                string prov = Provider();
+                if (st == "key" && prov != "none" && prov != "off") st = "ready";
+                string left = "";
+                if (st == "confirm") { int l = (int)Math.Ceiling((confirmUntil - DateTime.UtcNow).TotalSeconds); if (l < 0) l = 0; left = ",\"left\":" + l.ToString(CultureInfo.InvariantCulture); }
+                return "{\"state\":" + VoiceCore.Q(st) + left + ",\"heard\":" + VoiceCore.Q(heard) + ",\"plan\":" + VoiceCore.Q(plan) + ",\"say\":" + VoiceCore.Q(say) + ",\"provider\":" + VoiceCore.Q(prov) + "}";
+            }
         }
         static string Answer(bool ok, string words) { return "{\"ok\":" + (ok ? "true" : "false") + ",\"say\":" + VoiceCore.Q(words) + ",\"voice\":" + Json() + "}"; }
 
@@ -683,7 +692,7 @@ namespace IRDash
             if (SessionOn()) return Answer(false, VoiceCore.NotNow);
             lock (gate)
             {
-                if (state == "listening" || state == "thinking" || state == "confirm" || testing) return Answer(false, "BUSY · TRY AGAIN");
+                if (state == "starting" || state == "listening" || state == "thinking" || state == "confirm" || testing) return Answer(false, "BUSY · TRY AGAIN");
                 testing = true;
             }
             string wav = (WavPath ?? Path.Combine(Path.GetTempPath(), "paddock-voice.wav")) + ".test.wav";
@@ -758,8 +767,8 @@ namespace IRDash
                     if ((DateTime.UtcNow - lastToggle).TotalMilliseconds < 1000) return Answer(true, "");
                     lastToggle = DateTime.UtcNow;
                 }
-                bool busy = state == "listening" || state == "thinking" || state == "confirm";
-                if (a == "cancel" || (busy && state != "listening"))
+                bool busy = state == "starting" || state == "listening" || state == "thinking" || state == "confirm";
+                if (a == "cancel" || (busy && state != "listening" && state != "starting"))
                 {
                     if (!busy) return Answer(true, "");
                     gen++; stopAsked = true; state = "ready"; plan = "";
@@ -768,13 +777,13 @@ namespace IRDash
                     Show("CANCELLED", "ok", 0);
                     return Answer(true, "CANCELLED");
                 }
-                if (state == "listening") { stopAsked = true; return Answer(true, "THINKING"); }
+                if (state == "listening" || state == "starting") { stopAsked = true; return Answer(true, "THINKING"); }
                 if (p == "off") { state = "off"; Show("VOICE · OFF", "no", 0); code = 409; return Answer(false, "VOICE · OFF"); }
                 if (p == "none") { state = "key"; Log.W("voice: no key (voice_key in irdash.ini)"); Show("VOICE · KEY NEEDED", "no", 0); code = 409; return Answer(false, "VOICE · KEY NEEDED"); }
-                gen++; stopAsked = false; state = "listening"; heard = ""; plan = ""; say = "";
+                gen++; stopAsked = false; state = "starting"; heard = ""; plan = ""; say = "";
                 int my = gen;
                 // W19-A: STARTING until the mic is really open (the wav grows past its header); Capture then shows LISTENING and
-                // plays the start tone. The state is listening from the press on (a second press stops it; the TALK key follows it).
+                // plays the start tone. The state is starting from the press on, listening once the mic is open (a second press stops either; the TALK key follows it).
                 Show(VoiceCore.Starting, "wait", VoiceCore.StartingMs);
                 Thread t = new Thread(delegate () { Run(my); });
                 t.IsBackground = true; t.Priority = ThreadPriority.BelowNormal; t.Name = "Voice"; t.Start();
@@ -847,9 +856,9 @@ namespace IRDash
                 Speak(my, p.Say);
                 if (!p.Confirm) { Done(p.Words, "ok", null); return; }
                 // 3 s on screen: a TALK press now cancels (Do bumps gen); nothing has moved yet
-                SetState("confirm");
-                Show(p.Words, "wait", ConfirmMs + 1000);
                 DateTime until = DateTime.UtcNow.AddMilliseconds(ConfirmMs);
+                lock (gate) { confirmUntil = until; state = "confirm"; }
+                Show(p.Words, "wait", ConfirmMs + 1000);
                 while (DateTime.UtcNow < until) { if (!Live(my)) return; Thread.Sleep(50); }
                 // a session that came on inside the window still stops a drive
                 if (VoiceCore.NeedsNoSession(p.Intent) && SessionOn()) { StopSpeechIf(my); if (Live(my)) Done(VoiceCore.NotNow, "", "voice: " + p.Intent + " refused: a session is on"); return; }
@@ -923,7 +932,7 @@ namespace IRDash
                     if (!open && FileSize(wav) > VoiceCore.WavHeader)
                     {
                         open = true;
-                        lock (gate) { if (my == gen) { Show("LISTENING", "wait", (VoiceCore.MaxListenSec + 1) * 1000); toned = true; } }
+                        lock (gate) { if (my == gen) { state = "listening"; Show("LISTENING", "wait", (VoiceCore.MaxListenSec + 1) * 1000); toned = true; } }
                         if (toned) Tone("start");
                         Log.W("voice: listening (mic open after " + (sw.ElapsedMilliseconds / 1000.0).ToString("0.0", CultureInfo.InvariantCulture) + " s)");
                     }

@@ -107,6 +107,13 @@ try {
     $null = Invoke-DeckJs $page "(async () => { __sd.pressTile(7, 3); await __sd.sleep(700); return 1; })()"
     Check "... and EXIT at 7,3 leaves it" ((Cur) -eq 'main') (Cur)
   }
+  # W24-A: the TALK key keeps its busy state through three failed polls (a missed poll must not end LISTENING or THINKING mid-capture); the fourth falls back to TALK
+  Assert-RigFree -Where '5. TALK'
+  $tk = Invoke-DeckJs $page "(() => { const o = {}; for (const s of ['starting', 'listening', 'thinking', 'confirm']) { Talk.st = s; Talk.since = performance.now(); Talk.misses = 0; const seq = []; for (let i = 0; i < 4; i++) { Talk.take(null); seq.push(Talk.st || 'TALK'); } o[s] = seq.join(','); } Talk.st = 'listening'; Talk.misses = 0; Talk.take(null); Talk.take({ state: 'listening' }); Talk.take(null); Talk.take(null); o.reset = Talk.st; Talk.st = ''; Talk.misses = 0; Talk.take(null); o.idle = Talk.st || 'TALK'; return JSON.stringify(o); })()"
+  $tko = $tk | ConvertFrom-Json
+  Check "three failed polls keep LISTENING, the fourth falls back ($($tko.listening))" ($tko.listening -eq 'listening,listening,listening,TALK')
+  Check "the same for STARTING, THINKING and the CANCEL window ($($tko.starting) | $($tko.thinking) | $($tko.confirm))" ($tko.starting -eq 'starting,starting,starting,TALK' -and $tko.thinking -eq 'thinking,thinking,thinking,TALK' -and $tko.confirm -eq 'confirm,confirm,confirm,TALK')
+  Check "a good poll between two misses starts the count again ($($tko.reset)); an idle key falls back at once ($($tko.idle))" ($tko.reset -eq 'listening' -and $tko.idle -eq 'TALK')
 }
 finally {
   Stop-DeckBrowser $b
