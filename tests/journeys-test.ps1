@@ -115,7 +115,7 @@ try {
     Check "$($c.what): rc $($c.rc), says '$($c.last.Split('|')[2])' last ($($m -join ' / '))" ($r.rc -eq $c.rc -and $order -and $held -and $m[-1] -eq $c.last -and -not ($m -match 'did not work')) $r.out
   }
   $rr = Body $ir 'static int CmdRestartRaceBody()'
-  Check 'the real key (S2): RESTARTING is its first line (before any check), again after the car stopped and after the Prev click; GETTING IN the moment it started over, before CmdGo; then RestartFinish; no "Session restarted" left' ($rr.IndexOf('Say("wait", RestartSay, RestartShowMs);') -ge 0 -and $rr.IndexOf('Say("wait", RestartSay, RestartShowMs);') -lt $rr.IndexOf('SessionActive()') -and ([regex]::Matches($rr, 'Say\("wait", RestartSay, RestartShowMs\)')).Count -eq 3 -and $rr -match 'Say\("wait", RestartGetInSay, RestartShowMs\)' -and $rr.IndexOf('RestartGetInSay') -lt $rr.LastIndexOf('rc = CmdGo()') -and ([regex]::Matches($rr, 'RestartFinish\(')).Count -eq 2 -and $ir -notmatch 'Session restarted' -and $km -notmatch '"Session restarted"')
+  Check 'the real key (S2): RESTARTING is said right after the refusing checks (W47-A: a press that is refused never says RESTARTING), again after the car stopped and after the Prev click; GETTING IN the moment it started over, before CmdGo; then RestartFinish; no "Session restarted" left' ($rr.IndexOf('Say("wait", RestartSay, RestartShowMs);') -ge 0 -and $rr.IndexOf('Say("wait", RestartSay, RestartShowMs);') -gt $rr.IndexOf('ONLY AI RACES RESTART') -and ([regex]::Matches($rr, 'Say\("wait", RestartSay, RestartShowMs\)')).Count -eq 3 -and $rr -match 'Say\("wait", RestartGetInSay, RestartShowMs\)' -and $rr.IndexOf('RestartGetInSay') -lt $rr.LastIndexOf('rc = CmdGo()') -and ([regex]::Matches($rr, 'RestartFinish\(')).Count -eq 2 -and $ir -notmatch 'Session restarted' -and $km -notmatch '"Session restarted"')
   Check 'S2: the words are RESTARTING, CAR STOPPING (while the car is waited for), GETTING IN, held 20 s each until the next line; irdash takes ms' ($km -match 'RestartSay = "RESTARTING"' -and $km -match 'RestartStopSay = "CAR STOPPING"' -and $km -match 'RestartGetInSay = "GETTING IN"' -and $km -match 'RestartShowMs = 20000' -and $km -match '"&ms=" \+ showMs' -and (Body $ir 'static int WaitCarStopped(') -match 'if \(tag == "restartrace"\) Say\("wait", RestartStopSay, RestartShowMs\)' -and $dash -match 'KeyMsg\.Set\(kk, kt, kd, kmsN\)')
   $rf = Body $ir 'static int RestartFinish('
   Check 'RestartFinish: one more try (RestartRetryGo: fresh look at the screen), then logs "restart: NOT in the car yet" and returns 0' ($rf -match 'retry\(\)' -and $rf -match 'Log\("restart: NOT in the car yet"\);\s*return 0;' -and (Body $ir 'static int RestartRetryGo()') -match 'return CmdGo\(\)')
@@ -200,6 +200,81 @@ try {
 
   # ---------------------------------------------------------------- 7. CONFIRM arm
   Section '7. the CONFIRM arm lasts a minute (the screen has no count any more, decision 10)'
+
+  # ---------------------------------------------------------------- 8. W47-A: an official race is never touched by a key that is only for fun
+  Section '8. W47-A: an official race refuses FRIENDS, KIDS, PAUSE, LOCK, GET OUT / RESET CAR before the green, an early TO RACE finish; a loading sim refuses DRIVE and OFFICIAL'
+  $dot = [string][char]0xB7
+  $fxFile = Join-Path $tmp 'session-fixture.txt'
+  # a pretend session (PADDOCK_TEST=1 only): telemetry numbers, then the session info the way iRacing publishes it
+  function Fx([int]$state, [int]$official, [string]$type = 'Race', [double]$speed = 0, [int]$pit = 0, [int]$ai = 0, [string]$evt = 'Race') {
+    $num = @{ 'Practice' = 0; 'Open Qualify' = 1; 'Race' = 2 }[$type]
+    $y = "WeekendInfo:`n TrackName: road america`n EventType: $evt`n Official: $official`n"
+    if ($ai) { $y += "DriverInfo:`n Drivers:`n - CarIsAI: 1`n" }
+    $y += "SessionInfo:`n Sessions:`n - SessionNum: 0`n   SessionType: Practice`n - SessionNum: 1`n   SessionType: Open Qualify`n - SessionNum: 2`n   SessionType: Race`n"
+    Set-Content -LiteralPath $fxFile -Value ("state=$state`nnum=$num`nspeed=$speed`nontrack=1`nonpit=$pit`n---`n" + $y) -Encoding ASCII
+    $env:PADDOCK_SESSION_FIXTURE = $fxFile
+  }
+  function FxOff { Remove-Item Env:\PADDOCK_SESSION_FIXTURE -ErrorAction SilentlyContinue }
+  function Last { $m = @(Msgs); if ($m.Count) { $m[-1] } else { '' } }
+  # before the green (warmup 2, parade laps 3) of an official Race: GET OUT and RESET CAR refuse, nothing sent
+  foreach ($st in 2, 3) {
+    Fx $st 1; Clear-Log; $r = Ir --key getout getout
+    Check "official Race, SessionState ${st}: GET OUT refused NOT BEFORE THE GREEN, rc 3 ($(Last))" ($r.rc -eq 3 -and (Last) -eq 'getout|no|NOT BEFORE THE GREEN' -and $r.out -match 'getout: refused - not before the green flag') $r.out
+    Clear-Log; $r = Ir --key tow tow
+    Check "official Race, SessionState ${st}: RESET CAR refused NOT BEFORE THE GREEN, rc 3 ($(Last))" ($r.rc -eq 3 -and (Last) -eq 'tow|no|NOT BEFORE THE GREEN') $r.out
+  }
+  foreach ($c in @(@{ s = 4; o = 1; t = 'Race'; w = 'official Race at the green (state 4)' }, @{ s = 3; o = 1; t = 'Open Qualify'; w = 'official Qualify in state 3' }, @{ s = 3; o = 1; t = 'Practice'; w = 'official Practice in state 3' }, @{ s = 3; o = 0; t = 'Race'; w = 'an AI / Test race (Official: 0) in state 3' })) {
+    Fx $c.s $c.o $c.t; Clear-Log; $r = Ir --key getout getout
+    Check "$($c.w): GET OUT is not refused as before-the-green (the test copy then finds no real sim: rc 3 'no sim session')" ((Last) -notlike '*NOT BEFORE THE GREEN*' -and $r.out -notmatch 'not before the green' -and $r.out -match 'getout: no sim session running') $r.out
+    Clear-Log; $r = Ir --key tow tow
+    Check "$($c.w): RESET CAR is not refused as before-the-green" ((Last) -notlike '*NOT BEFORE THE GREEN*' -and $r.out -notmatch 'not before the green') $r.out
+  }
+  # KIDS and FRIENDS (every guest command): refused in an official session, nothing locked, no state file touched
+  Fx 4 1; Clear-Log; $r = Ir --key kids kids on
+  Check "official: KIDS refused NOT IN AN OFFICIAL RACE, nothing locked ($(Last))" ($r.rc -eq 3 -and (Last) -eq 'kids|no|NOT IN AN OFFICIAL RACE' -and $r.out -notmatch 'kids: locked') $r.out
+  Clear-Log; $r = Ir --key kids kids
+  Check "official: the plain KIDS key (a toggle while unlocked) is refused too ($(Last))" ($r.rc -eq 3 -and (Last) -eq 'kids|no|NOT IN AN OFFICIAL RACE') $r.out
+  foreach ($g in @('on', 'hold', 'next', 'off', 'car')) {
+    Clear-Log; $r = Ir --key friends guest $g
+    Check "official: guest $g refused NOT IN AN OFFICIAL RACE, friends mode not switched on ($(Last))" ($r.rc -eq 3 -and (Last) -eq 'friends|no|NOT IN AN OFFICIAL RACE' -and $r.out -notmatch 'friends mode on') $r.out
+  }
+  Clear-Log; $r = Ir --key pause pause
+  Check "official: PAUSE refused NO PAUSE $dot OFFICIAL RACE, nothing sent ($(Last))" ($r.rc -eq 3 -and (Last) -eq "pause|no|NO PAUSE $dot OFFICIAL RACE" -and $r.out -match 'pause: refused - an official race is on') $r.out
+  Fx 4 0 'Race' 0 0 0 'Test'; Clear-Log; $r = Ir --key pause pause
+  Check "a Test Drive: PAUSE is not refused as an official race (this copy then finds no real sim) ($(Last))" ($r.out -notmatch 'official race' -and $r.out -match 'pause: refused - iRacing is not in a session') $r.out
+  # LOCK: any session
+  foreach ($c in @(@{ o = 1; ev = 'Race'; w = 'an official race' }, @{ o = 0; ev = 'Test'; w = 'a Test Drive' })) {
+    Fx 4 $c.o 'Race' 0 0 0 $c.ev; Clear-Log; $r = Ir --key lock power lock --confirmed
+    Check "$($c.w): LOCK refused NOT DURING A SESSION, Windows not locked ($(Last))" ($r.rc -eq 3 -and (Last) -eq 'lock|no|NOT DURING A SESSION' -and $r.out -match 'power lock: refused - a session is on') $r.out
+  }
+  FxOff; Clear-Log; $r = Ir --key lock power lock --confirmed
+  Check "no session: LOCK is not refused as a session (the test copy stops at 'not from here': PADDOCK_TEST) ($(Last))" ($r.out -notmatch 'refused - a session is on' -and $r.out -match 'power lock: not from here') $r.out
+  # TO RACE's finish (--dry says it without doing it): the leader's flag with him racing refuses; his own flag lets it through
+  $fin = @(
+    @{ s = 5; sp = 40; pit = 0; o = 1; ai = 0; ev = 'Race'; ok = $false; w = 'official, checkered (5), car at 40 m/s' },
+    @{ s = 5; sp = 2.0; pit = 0; o = 1; ai = 0; ev = 'Race'; ok = $false; w = 'official, checkered (5), car at 2.0 m/s' },
+    @{ s = 5; sp = 0.4; pit = 0; o = 1; ai = 0; ev = 'Race'; ok = $true; w = 'official, checkered (5), car stopped' },
+    @{ s = 5; sp = 30; pit = 1; o = 1; ai = 0; ev = 'Race'; ok = $true; w = 'official, checkered (5), on pit road' },
+    @{ s = 6; sp = 40; pit = 0; o = 1; ai = 0; ev = 'Race'; ok = $true; w = 'official, cool-down (6)' },
+    @{ s = 5; sp = 40; pit = 0; o = 0; ai = 1; ev = 'Race'; ok = $true; w = 'an AI race (Official: 0), checkered, car at 40 m/s' })
+  foreach ($c in $fin) {
+    Fx $c.s $c.o 'Race' $c.sp $c.pit $c.ai $c.ev; Clear-Log; $r = Ir --key to-the-race to-the-race --dry
+    if ($c.ok) { Check "TO RACE finish, $($c.w): allowed (the dry run says FINISH) ($(Last))" ($r.rc -eq 0 -and $r.out -match 'to-the-race --dry: Race -> FINISH' -and (Last) -notlike '*FINISH YOUR LAP*') $r.out }
+    else { Check "TO RACE finish, $($c.w): refused FINISH YOUR LAP, nothing quit ($(Last))" ($r.rc -eq 3 -and (Last) -eq 'to-the-race|no|FINISH YOUR LAP' -and $r.out -match 'to-the-race: refused - his own flag has not come yet') $r.out }
+  }
+  FxOff
+  # the sim process runs but the SDK is not connected: DRIVE and OFFICIAL say IRACING LOADING and start / move nothing
+  $env:PADDOCK_PRETEND_SIM_LOADING = '1'
+  Clear-Log; $r = Ir smart --dry
+  Check 'a loading sim: the get-in plan is "loading" (a dry look)' ($r.out -match 'get in plan = loading') $r.out
+  Clear-Log; $r = Ir --key drive smart
+  Check "a loading sim: DRIVE refused IRACING LOADING, no Test Drive started ($(Last))" ($r.rc -eq 3 -and (Last) -eq 'drive|no|IRACING LOADING' -and $r.out -match 'smart: refused - iRacing is loading' -and $r.out -notmatch 'starting|testdrive|mydrive') $r.out
+  Clear-Log; $r = Ir --key official official
+  Check "a loading sim: OFFICIAL refused IRACING LOADING before it touches the iRacing screen ($(Last))" ($r.rc -eq 3 -and (Last) -eq 'official|no|IRACING LOADING' -and $r.out -match 'official: refused - iRacing is loading' -and $r.out -notmatch 'opening the rig') $r.out
+  Remove-Item Env:\PADDOCK_PRETEND_SIM_LOADING -ErrorAction SilentlyContinue
+  # every new log line has its word in the table (and the lines a generic row could grab first do not)
+  $kmt = Src 'src\keymsg.cs'
+  Check 'the SayTable has a row for each new refusal line, placed before the generic rows (still moving / has no / press HOME)' ($kmt.IndexOf('refused - an official race is on') -lt $kmt.IndexOf('did not stop|never stopped|still moving') -and $kmt.IndexOf('refused - iRacing is loading') -lt $kmt.IndexOf('is not in the list|has no ') -and $kmt.IndexOf('the window over iRacing') -lt $kmt.IndexOf('press HOME"'))
   Check 'DeckGuard.ArmMs = 60000' ($dg -match 'public const int ArmMs = 60000;')
 
   # ---------------------------------------------------------------- 5. doubled EXIT, in the add-on

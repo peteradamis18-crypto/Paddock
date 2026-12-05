@@ -195,7 +195,7 @@ namespace IRDeck
         }
 
         // W44-A: a dialog on top of iRacing's home (the Test Drive window, the news, an update): the same two tests as UiDialogOpen (actions.cs)
-        // on the element list this file reads. HOME's LeaveToHome closes them, so that is the key the refusal names.
+        // on the element list this file reads. W47-A: OfMap closes them itself (CloseOverHome, actions.cs) instead of naming a key.
         static bool OfDialogOpen(List<UEl> els)
         {
             return els.Exists(delegate (UEl u) { return u.Type == ControlType.Hyperlink && u.Name == "Close"; })
@@ -209,6 +209,8 @@ namespace IRDeck
         static int OfMap(string seriesId, bool plain)
         {
             if (SessionActive()) { Log("official: a session is running - not touching iRacing"); return 3; }
+            // W47-A: the sim process is up but its SDK is not (the race is loading): the iRacing screen is not moved or clicked over it
+            if (SimLoading()) return Refuse("official: refused - iRacing is loading, nothing moved or pressed", LoadingSay);
             AutomationElement root = FindUiWindow();
             if (root == null)
             {
@@ -238,8 +240,22 @@ namespace IRDeck
                 }
                 // a frozen tree (the Electron app paused) is never clicked into: the same check START and HOME use
                 string why; if (!UiAwaitLive(root, "official", out why)) return Refuse("official: " + why + " - stopped, nothing pressed", UiPausedWords);
-                if (OfDialogOpen(UiAll(root))) return Refuse("official: a window is open over iRacing's home - stopped, nothing pressed", "DIALOG OPEN · PRESS HOME");
-                IntPtr uh = new IntPtr(root.Current.NativeWindowHandle); tdUi = uh;
+                // W47-A: a window over Home (the news, the Test Drive window, an update, the results page of a race) is closed the way HOME and QUIT TO
+                // MENU close it (CloseOverHome in actions.cs: the verified Close / Back link, the results' Back / unnamed X), once; then the page is read again
+                // and the Official click goes on. HOME could not do it for him (it never reaches LeaveToHome in a session's absence), so the old word
+                // named HOME, a key that does nothing here. Only a window that is still there after the one close says WINDOW OPEN · NOT CLOSED.
+                if (OfDialogOpen(UiAll(root)) || UiResultsUp(root))
+                {
+                    IntPtr uh0 = new IntPtr(root.Current.NativeWindowHandle); tdUi = uh0;   // the close is pressed on the centre screen, as LeaveToHome does
+                    if (Native.IsIconic(uh0)) Native.ShowWindow(uh0, 9);
+                    PlaceOnCentre(uh0); FocusWindow(uh0);
+                    bool closed = CloseOverHome(root, "official");
+                    bool still = true;
+                    for (int w = 0; w < 6 && closed && still; w++) { still = OfDialogOpen(UiAll(root)) || UiResultsUp(root); if (still) Thread.Sleep(500); }
+                    if (!closed || still) return Refuse("official: the window over iRacing's home did not close - stopped, nothing more pressed", WindowStuckWords);
+                    Log("official: closed the window over iRacing's home - carrying on");
+                }
+                IntPtr uh =new IntPtr(root.Current.NativeWindowHandle); tdUi = uh;
                 if (Native.IsIconic(uh)) Native.ShowWindow(uh, 9);
                 PlaceOnCentre(uh); FocusWindow(uh);
                 MarkStart("official");   // he joins from that page: guard.ps1 sees "about to race" before the sim appears

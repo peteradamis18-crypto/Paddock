@@ -20,11 +20,33 @@ namespace IRDeck
         //   wait-load     the sim was started a moment ago and is still loading: wait for the session, then Drive
         //   open-then-start  the iRacing app is not open: open it (RIG ON), then start the last drive
         //   start         no session: start the last drive (Test Drive with the car and track of MY DRIVE)
+        //   loading       W47-A: the sim process runs, the SDK is not connected, and no start of ours is recent: iRacing is loading (an official
+        //                 race can take minutes); nothing is started or clicked over it
         public static string GetInPlan(bool ui, bool simProcess, bool session, bool onTrack, bool startedRecently)
         {
             if (session) return onTrack ? "already" : "go";
-            if (simProcess && startedRecently) return "wait-load";
+            if (simProcess) return startedRecently ? "wait-load" : "loading";
             return ui ? "start" : "open-then-start";
+        }
+
+        // W47-A (findings-pass-38): what an OFFICIAL session must not be touched by. All pure, so tests\deck-behaviour-test.ps1 runs them.
+        // The session info (YAML iRacing publishes) has "Official: 1" under WeekendInfo; a Test Drive and an AI race have 0.
+        public static bool IsOfficialInfo(string yaml)
+        {
+            return yaml != null && System.Text.RegularExpressions.Regex.IsMatch(yaml, @"^\s*Official:\s*1\b", System.Text.RegularExpressions.RegexOptions.Multiline);
+        }
+        // GET OUT and RESET CAR stay out of an official race until the green: SessionState 2 = warmup, 3 = parade laps (1 = get in car)
+        public static bool BeforeGreen(bool official, string sessionType, int sessionState)
+        {
+            return official && IsRaceType(sessionType) && (sessionState == 2 || sessionState == 3);
+        }
+        // TO RACE's "finish" (quit to the menu) in an official race waits for his own flag: the cool-down (6), or after the checkered (5)
+        // his car stopped (under 2 m/s) or on pit road. Anywhere else (Test Drive, AI race) the old rule stands: finish whenever it is over.
+        public static bool FinishAllowed(bool official, int sessionState, double speedMs, bool onPitRoad)
+        {
+            if (!official) return true;
+            if (sessionState == 6) return true;
+            return sessionState == 5 && (speedMs < 2.0 || onPitRoad);
         }
 
         // 0 = stopped or out of the car (go on), 1 = still moving (keep waiting), 2 = time is up.
