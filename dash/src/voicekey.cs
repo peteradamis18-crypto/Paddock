@@ -10,9 +10,13 @@
 // Test seam, only with PADDOCK_TEST=1: the clipboard is PADDOCK_VOICEKEY_CLIP (environment) else voicekey_clip= in the ini, else
 // empty; a test never reads the real clipboard.
 // The voice core reads the ini and the file on every call (no cache), so the row's word changes at once: nothing to refresh.
+// W19-A (PLAN section 25): before it is kept the key is checked with one GET to the provider's models list (free): 200 keeps it;
+//   KEY WRONG (403: 401 / 403 / 400 API_KEY_INVALID), BUSY / NO CREDIT / NO ANSWER (502; no network = NO ANSWER) keep nothing.
+//   Test seam: voicekey_url= in the ini (the test's pretend models route); test mode without it never asks the network (NO ANSWER).
 // C# 5 only (Windows' csc).
 using System;
 using System.IO;
+using System.Net;
 using System.Text;
 using System.Threading;
 using System.Windows.Forms;
@@ -60,10 +64,54 @@ namespace IRDash
                 code = 409; return Answer(false, NoKey, "", Words(), HasFile());
             }
             string p = ProviderWord(key);
+            // W19-A: one free GET to the provider's models list; the key is kept only when it works, so KEY WRONG shows now, not at
+            // the first TALK (only the status and the error code are ever logged)
+            string errCode;
+            int st = Check(key, out errCode);
+            if (st != 200)
+            {
+                string words = st == 0 ? "VOICE " + (char)0xB7 + " NO ANSWER" : VoiceCore.FailWords(st, errCode);
+                Log.W("voicekey: a " + p + " key not kept (" + (st == 0 ? "no answer" : "HTTP " + st + (errCode.Length > 0 ? " " + errCode : "")) + ")");
+                code = words.EndsWith("KEY WRONG") ? 403 : 502;
+                return Answer(false, words, "", Words(), HasFile());
+            }
             try { File.WriteAllText(FilePath, key, new UTF8Encoding(false)); }
             catch (Exception ex) { Log.W("voicekey: voice.key not written: " + ex.GetType().Name); code = 500; return Answer(false, "NOT DONE", "", Words(), HasFile()); }
             Log.W("voicekey: a " + p + " key kept in voice.key");
             code = 200; return Answer(true, "VOICE " + (char)0xB7 + " " + p, p, Words(), true);
+        }
+
+        // the key's check: GET the provider's models list (free) with the key in the header; the HTTP status (0 = no answer) and the
+        // error body's code. Test mode asks only voicekey_url= (the test's pretend models route), never the real cloud.
+        public const string OpenAiModels = "https://api.openai.com/v1/models";
+        public const string GeminiModels = "https://generativelanguage.googleapis.com/v1beta/models";
+        public static int CheckTimeoutMs = 8000;
+        static int Check(string key, out string errCode)
+        {
+            errCode = "";
+            bool gem = key.StartsWith("AIza", StringComparison.Ordinal);
+            string url = gem ? GeminiModels : OpenAiModels;
+            if (TestMode)
+            {
+                string b = Setting("voicekey_url").Trim();
+                if (b.Length == 0) return 0;
+                url = b.TrimEnd('/') + (gem ? "/v1beta/models" : "/v1/models");
+            }
+            try
+            {
+                HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
+                req.Method = "GET"; req.Timeout = CheckTimeoutMs; req.ReadWriteTimeout = CheckTimeoutMs; req.Proxy = null;
+                if (gem) req.Headers["x-goog-api-key"] = key; else req.Headers["Authorization"] = "Bearer " + key;
+                using (HttpWebResponse r = (HttpWebResponse)req.GetResponse()) return (int)r.StatusCode;     // the list itself is not read
+            }
+            catch (WebException ex)
+            {
+                HttpWebResponse r = ex.Response as HttpWebResponse;
+                if (r == null) return 0;
+                errCode = VoiceCore.ErrorCode(Voice.ErrorBody(r));
+                return (int)r.StatusCode;
+            }
+            catch { return 0; }
         }
 
         // the clipboard as text, once; the seam in test mode (never the real clipboard there)

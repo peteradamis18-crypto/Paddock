@@ -17,6 +17,13 @@
 //   voice_model= (default gpt-4o-mini-audio-preview / gemini-2.5-flash), voice_speak=1|0 (default 1: Windows' own voice says it back).
 //   Test seams, only with PADDOCK_TEST=1: voice_capture=file:<wav> (no ffmpeg), voice_url=<pretend backend>; the dispatcher then logs
 //   "voice: would do ..." and presses nothing, and Windows' voice only records what it would say or cancel (Voice.Spoken).
+//   W19-A seams: voice_devices= (ffmpeg's device list: file:<stderr>, none, fail, or names split by |), voice_capture_ms= (the
+//   pretend mic's delay before audio) and voice_capture_hold= (how long it keeps "recording"); test mode never records a real mic.
+// W19-A (PLAN section 25, findings-pass-16 section 4): the mic is found at press time from ffmpeg's own dshow list (the RIG MIC
+//   setting's best match, else the first device; logged), STARTING until the wav grows past its header, then LISTENING and the start
+//   tone; nothing in 1.5 s = VOICE · NO MIC; a press under 100 ms of audio = DIDN'T CATCH THAT; under 2 % peak = TOO QUIET; the
+//   provider's error code picks KEY WRONG / NO CREDIT / BUSY · TRY AGAIN / MODEL · NO ACCESS / NO ANSWER; no layout said = the
+//   layout of his last drive at that track.
 // The key is never logged, never answered, never in a request body. One request per press, no retries, the wav deleted after it.
 // System.Speech is loaded by name (dash\build.ps1 references it too): the test harnesses that compile every dash\src file need no extra reference.
 // C# 5 only (Windows' csc).
@@ -153,11 +160,28 @@ namespace IRDash
         }
 
         // ---- what he can say, from MY DRIVE's lists (/mydrive/lists: cars[].name, tracks[].name + layouts) ----
-        public sealed class Lists { public List<string> Cars = new List<string>(), Tracks = new List<string>(); public Dictionary<string, List<string>> Layouts = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase); public Dictionary<string, string> Short = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); }
+        public sealed class Lists
+        {
+            public List<string> Cars = new List<string>(), Tracks = new List<string>();
+            public Dictionary<string, List<string>> Layouts = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+            public Dictionary<string, string> Short = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            // W19-A: the layout of his newest drive at each track, any car (MY DRIVE's recent: track, layout, last)
+            public Dictionary<string, string> LastLayout = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        }
         public static Lists ReadLists(string json)
         {
             Lists r = new Lists();
             object o = Parse(json);
+            List<object> recent = Get(o, "recent") as List<object>;
+            Dictionary<string, string> lastAt = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (recent != null) foreach (object x in recent)
+                {
+                    string tr = S(x, "track").Trim(), lay = S(x, "layout").Trim(), when = S(x, "last");
+                    string seen;
+                    if (tr.Length == 0 || lay.Length == 0) continue;
+                    if (lastAt.TryGetValue(tr, out seen) && string.CompareOrdinal(seen, when) >= 0) continue;     // ISO times sort as text
+                    lastAt[tr] = when; r.LastLayout[tr] = lay;
+                }
             List<object> cars = Get(o, "cars") as List<object>, tracks = Get(o, "tracks") as List<object>;
             if (cars != null) foreach (object c in cars) { string n = S(c, "name"); if (n.Length > 0 && !r.Cars.Contains(n)) { r.Cars.Add(n); r.Short[n] = S(c, "short"); } }
             if (tracks != null) foreach (object t in tracks)
@@ -276,12 +300,88 @@ namespace IRDash
         }
         public static string PeakWords(double pct) { return pct < 0 ? "peak ?" : "peak " + Math.Round(pct).ToString("0", CultureInfo.InvariantCulture) + " %"; }
 
-        // ---- words for a provider's refusal (W14-A): a wrong key and no credit are his to fix, anything else is NO ANSWER ----
-        public static string FailWords(int status)
+        // ---- the mic at press time (W19-A): ffmpeg's own dshow list, so the name is one ffmpeg can open ----
+        public const int WavHeader = 44;                // a wav that has grown past this holds audio: the mic is open
+        public const int MinAudioBytes = 3200;          // 100 ms of 16 kHz mono 16-bit: less is a press too short to hear
+        public const int StartWaitMs = 1500;            // no audio this long after the press: the mic did not open (NO MIC)
+        public const string ListDevicesArgs = "-hide_banner -list_devices true -f dshow -i dummy";
+        // the capture devices out of ffmpeg's stderr: new ffmpeg prints [dshow @ x] "Name" (audio), old ffmpeg a "DirectShow audio
+        // devices" heading with one "Name" per line; the Alternative name lines (@device_...) are skipped
+        public static List<string> ParseDevices(string stderr)
         {
+            List<string> r = new List<string>();
+            bool audioPart = false;
+            foreach (string raw in (stderr ?? "").Split('\n'))
+            {
+                string l = raw.TrimEnd('\r');
+                if (l.IndexOf("DirectShow audio devices", StringComparison.OrdinalIgnoreCase) >= 0) { audioPart = true; continue; }
+                if (l.IndexOf("DirectShow video devices", StringComparison.OrdinalIgnoreCase) >= 0) { audioPart = false; continue; }
+                if (l.IndexOf("Alternative name", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                int q1 = l.IndexOf('"'), q2 = q1 >= 0 ? l.IndexOf('"', q1 + 1) : -1;
+                if (q2 <= q1) continue;
+                string name = l.Substring(q1 + 1, q2 - q1 - 1).Trim(), tail = l.Substring(q2 + 1).Trim();
+                bool audio = tail.Length > 0 ? tail.StartsWith("(") && tail.IndexOf("audio", StringComparison.OrdinalIgnoreCase) >= 0 : audioPart;
+                if (audio && name.Length > 0 && !name.StartsWith("@device", StringComparison.OrdinalIgnoreCase) && !r.Contains(name)) r.Add(name);
+            }
+            return r;
+        }
+        // the MIC setting's best match: the same name, then the same name in any case, then one name inside the other (dshow cuts long
+        // names to 31 characters), else the first capture device; null = no device at all
+        public static string PickMic(List<string> devices, string want)
+        {
+            if (devices == null || devices.Count == 0) return null;
+            want = (want ?? "").Trim();
+            if (want.Length > 0)
+            {
+                foreach (string d in devices) if (d == want) return d;
+                foreach (string d in devices) if (string.Equals(d, want, StringComparison.OrdinalIgnoreCase)) return d;
+                foreach (string d in devices) if (d.IndexOf(want, StringComparison.OrdinalIgnoreCase) >= 0 || want.IndexOf(d, StringComparison.OrdinalIgnoreCase) >= 0) return d;
+            }
+            return devices[0];
+        }
+
+        // ---- the words while the mic opens and for a capture that cannot be sent (W19-A) ----
+        public const string Starting = "STARTING";
+        public const string NoMic = "VOICE · NO MIC";
+        public const string NoRecorder = "VOICE · NO RECORDER";
+        public const string TooQuiet = "TOO QUIET";
+
+        // ---- words for a provider's refusal: the error body's code decides (W19-A), the HTTP status only when it names none ----
+        // OpenAI: {"error":{"code":"invalid_api_key"|"insufficient_quota"|"model_not_found"|"rate_limit_exceeded","type":...}};
+        // Gemini: {"error":{"code":400,"status":"INVALID_ARGUMENT"|"RESOURCE_EXHAUSTED"|"NOT_FOUND","details":[{"reason":"API_KEY_INVALID"}]}}
+        public static string FailWords(int status, string code)
+        {
+            string c = (code ?? "").ToLowerInvariant();
+            if (c == "api_key_invalid" || c == "invalid_api_key") return "VOICE · KEY WRONG";
+            if (c == "insufficient_quota") return "VOICE · NO CREDIT";
+            if (status == 404 || c == "model_not_found") return "VOICE · MODEL · NO ACCESS";
+            if (status == 429 || c == "resource_exhausted" || c == "rate_limit_exceeded") return "VOICE · BUSY · TRY AGAIN";
             if (status == 401 || status == 403) return "VOICE · KEY WRONG";
-            if (status == 402 || status == 429) return "VOICE · NO CREDIT";
+            if (status == 402) return "VOICE · NO CREDIT";
             return "VOICE · NO ANSWER";
+        }
+        // the one code an error body names (the telling ones first), letters, digits, _ . - only, 40 at most: the only part of a
+        // provider's error that is ever logged ("" = none)
+        public static string ErrorCode(string body)
+        {
+            object o = Parse(body);
+            List<string> found = new List<string>();
+            List<object> det = Get(o, "error.details") as List<object>;
+            if (det != null) foreach (object d in det) found.Add(S(d, "reason"));
+            string num = S(o, "error.code");
+            double dummy;
+            if (!double.TryParse(num, NumberStyles.Float, CultureInfo.InvariantCulture, out dummy)) found.Add(num);     // Gemini's code is the HTTP number
+            found.Add(S(o, "error.type")); found.Add(S(o, "error.status"));
+            foreach (string t in new[] { "API_KEY_INVALID", "invalid_api_key", "insufficient_quota", "model_not_found", "rate_limit_exceeded", "RESOURCE_EXHAUSTED" })
+                foreach (string f in found) if (string.Equals(f, t, StringComparison.OrdinalIgnoreCase)) return t;
+            foreach (string f in found) { string c = CleanCode(f); if (c.Length > 0) return c; }
+            return "";
+        }
+        static string CleanCode(string s)
+        {
+            StringBuilder sb = new StringBuilder();
+            foreach (char c in s ?? "") if (sb.Length < 40 && ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '.' || c == '-')) sb.Append(c);
+            return sb.ToString();
         }
 
         // ---- the session guard (W14-A): these start or restart a drive; never while a session is on ----
@@ -373,6 +473,9 @@ namespace IRDash
                         if (car == null || track == null) break;
                         List<string> ls; l.Layouts.TryGetValue(track, out ls);
                         string layout = Pick(ls ?? new List<string>(), Arg(a, "layout"));
+                        // W19-A: no layout said and the track has more than one: the layout of his last drive there (shown in the words)
+                        string lastLay;
+                        if (layout == null && ls != null && ls.Count > 1 && l.LastLayout.TryGetValue(track, out lastLay)) layout = Pick(ls, lastLay);
                         string kind = Arg(a, "kind").ToLowerInvariant().Replace('_', ' ');
                         if (kind != "race" && kind != "ai race") kind = "practice";
                         p.Intent = "drive";
@@ -571,12 +674,13 @@ namespace IRDash
                 if (p == "none") { state = "key"; Log.W("voice: no key (voice_key in irdash.ini)"); Show("VOICE · KEY NEEDED", "no", 0); code = 409; return Answer(false, "VOICE · KEY NEEDED"); }
                 gen++; stopAsked = false; state = "listening"; heard = ""; plan = ""; say = "";
                 int my = gen;
-                Show("LISTENING", "wait", (VoiceCore.MaxListenSec + 1) * 1000);
-                Tone("start");
+                // W19-A: STARTING until the mic is really open (the wav grows past its header); Capture then shows LISTENING and
+                // plays the start tone. The state is listening from the press on (a second press stops it; the TALK key follows it).
+                Show(VoiceCore.Starting, "wait", VoiceCore.StartWaitMs + 1500);
                 Thread t = new Thread(delegate () { Run(my); });
                 t.IsBackground = true; t.Priority = ThreadPriority.BelowNormal; t.Name = "Voice"; t.Start();
             }
-            return Answer(true, "LISTENING");
+            return Answer(true, VoiceCore.Starting);
         }
         static bool Live(int my) { lock (gate) return my == gen; }
 
@@ -588,15 +692,20 @@ namespace IRDash
             try
             {
                 string why;
-                bool got = Capture(wav, my, out why);
-                Tone("stop");
+                bool toned;
+                long size;
+                string got = Capture(wav, my, out why, out toned, out size);
+                if (toned) Tone("stop");
                 if (!Live(my)) return;
-                if (why != null || !got) { Fail("VOICE · " + (why ?? "NO MIC"), "capture: " + (why ?? "NO MIC")); return; }
+                if (got == "nomic") { Fail(VoiceCore.NoMic, "capture: no mic (" + why + ")"); return; }
+                if (got == "norecorder") { Fail(VoiceCore.NoRecorder, "capture: no recorder"); return; }
+                // W19-A: a press too short to hold 100 ms of audio is a mishear, not a missing mic
+                if (got == "short") { Done(VoiceCore.DidntCatch, "", "voice: too short (" + size.ToString(CultureInfo.InvariantCulture) + " bytes, under 100 ms of audio): nothing sent"); return; }
                 byte[] bytes = File.ReadAllBytes(wav);
                 double peak = VoiceCore.PeakPercent(bytes);
                 string pk = VoiceCore.PeakWords(peak);
-                // silence or noise by level: nothing is sent, DIDN'T CATCH THAT at once (no request, no cost)
-                if (peak >= 0 && peak < VoiceCore.SilenceFloorPct) { Done(VoiceCore.DidntCatch, "", "voice: nothing heard (" + pk + ", under " + VoiceCore.SilenceFloorPct.ToString("0", CultureInfo.InvariantCulture) + " %): nothing sent"); return; }
+                // silence or noise by level: nothing is sent, TOO QUIET at once (W19-A: not the same words as a mishear; no request, no cost)
+                if (peak >= 0 && peak < VoiceCore.SilenceFloorPct) { Done(VoiceCore.TooQuiet, "", "voice: too quiet (" + pk + ", under " + VoiceCore.SilenceFloorPct.ToString("0", CultureInfo.InvariantCulture) + " %): nothing sent"); return; }
                 SetState("thinking");
                 Show("THINKING", "wait", 20000);
                 string key = Key(), provider = VoiceCore.ProviderOf(key);
@@ -604,12 +713,14 @@ namespace IRDash
                 VoiceCore.Lists lists = VoiceCore.ReadLists(SafeLists());
                 string b64 = Convert.ToBase64String(bytes);
                 int status;
+                string errCode;
                 sw.Start();
-                string envelope = Ask(provider, model, key, VoiceCore.Rules, VoiceCore.ListsText(lists), b64, out why, out status);
+                string envelope = Ask(provider, model, key, VoiceCore.Rules, VoiceCore.ListsText(lists), b64, out why, out status, out errCode);
                 sw.Stop();
                 try { File.Delete(wav); } catch { }
                 if (!Live(my)) return;
-                if (envelope == null) { Fail(VoiceCore.FailWords(status), "no answer from " + provider + " (" + why + ", " + Secs(sw) + ", " + pk + ")"); return; }
+                // the error body's code (only the code, never the body) picks the words: KEY WRONG, NO CREDIT, BUSY, MODEL, NO ANSWER
+                if (envelope == null) { Fail(VoiceCore.FailWords(status, errCode), "no answer from " + provider + " (" + why + (errCode.Length > 0 ? " " + errCode : "") + ", " + Secs(sw) + ", " + pk + ")"); return; }
                 VoiceCore.Answer ans = VoiceCore.ReadAnswer(VoiceCore.ModelText(provider, envelope));
                 string h = VoiceCore.Heard(ans.Heard);
                 // W15-C: the last race comes from the library, read only for share, highlights and watch, and never in a session
@@ -671,57 +782,167 @@ namespace IRDash
         }
 
         // ---- the mic: ffmpeg (dshow, 16 kHz mono) from the first press to the second, 10 s at most (ffmpeg's own -t) ----
-        static bool Capture(string wav, int my, out string why)
+        // W19-A: the device is found at press time from ffmpeg's own list (the RIG MIC setting's best match, else the first); the wav is
+        // looked at every 100 ms: past its header = the mic is open (LISTENING and the start tone), nothing in 1.5 s = NO MIC.
+        // Answers "ok", "nomic" (why says which), "norecorder", "short" (under 100 ms of audio after a normal end), "cancelled".
+        public static string LastMic = "";                                   // the device the last press picked (the test reads it)
+        static string Capture(string wav, int my, out string why, out bool toned, out long size)
         {
-            why = null;
+            why = ""; toned = false; size = 0;
             try { if (File.Exists(wav)) File.Delete(wav); } catch { }
             string cap = TestMode ? Setting("voice_capture", "") : "";
-            if (cap.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
-            {
-                // test seam: the file stands in for the mic (copied, so the fixture itself is never deleted)
-                string src = cap.Substring(5).Trim();
-                if (!File.Exists(src)) { why = "NO MIC"; return false; }
-                File.Copy(src, wav, true);
-                return true;
-            }
+            bool pretend = cap.StartsWith("file:", StringComparison.OrdinalIgnoreCase);
             string ff = Recorder.FfmpegExe;
-            if (!File.Exists(ff)) { why = "NO RECORDER"; Log.W("voice: ffmpeg is missing (vault\\bin\\ffmpeg.exe)"); return false; }
-            string mic = RigPage.MicName;
-            if (mic.Length == 0) { foreach (RigPage.Mic m in RigPage.Mics()) if (m.Default) mic = m.Name; }
-            if (mic.Length == 0) { List<RigPage.Mic> ms = RigPage.Mics(); if (ms.Count > 0) mic = ms[0].Name; }
-            if (mic.Length == 0) { why = "NO MIC"; return false; }
-            ProcessStartInfo psi = new ProcessStartInfo(ff, VoiceCore.FfmpegArgs(mic, wav));
-            psi.UseShellExecute = false; psi.CreateNoWindow = true; psi.RedirectStandardError = true; psi.RedirectStandardInput = true;
-            using (Process p = new Process())
+            if (!pretend && !File.Exists(ff)) { Log.W("voice: ffmpeg is missing (vault\\bin\\ffmpeg.exe)"); return "norecorder"; }
+            if (!pretend && TestMode) { why = "test mode records no real mic"; return "nomic"; }
+            // the devices ffmpeg can open, at press time (about 0.3 s); in test mode the seam stands in for ffmpeg's list
+            string listing = TestMode ? PretendDevices() : DeviceListing(ff);
+            if (listing == null) { why = "ffmpeg did not list devices"; return "nomic"; }
+            List<string> devs = VoiceCore.ParseDevices(listing);
+            string want = RigPage.MicName;
+            if (want.Length == 0 && !TestMode) { try { foreach (RigPage.Mic m in RigPage.Mics()) if (m.Default) want = m.Name; } catch { } }
+            string mic = VoiceCore.PickMic(devs, want);
+            if (mic == null) { why = "no capture device"; return "nomic"; }
+            LastMic = mic;
+            Log.W("voice: mic " + mic + " (of " + devs.Count.ToString(CultureInfo.InvariantCulture) + ")");
+            Rec rec = pretend ? Rec.Pretend(cap.Substring(5).Trim(), wav, SettingInt("voice_capture_ms", 0), SettingInt("voice_capture_hold", 0)) : Rec.Ffmpeg(ff, mic, wav);
+            if (rec == null) { why = "ffmpeg did not start"; return "nomic"; }
+            Stopwatch sw = Stopwatch.StartNew();
+            bool open = false, noAudio = false, asked = false;
+            int code;
+            try
             {
-                p.StartInfo = psi;
-                p.ErrorDataReceived += delegate (object o, DataReceivedEventArgs e) { };     // drained, so ffmpeg never blocks on a full pipe
-                p.Start();
-                try { p.PriorityClass = ProcessPriorityClass.BelowNormal; } catch { }
-                p.BeginErrorReadLine();
-                Stopwatch sw = Stopwatch.StartNew();
-                // ffmpeg stops itself at 10 s; the second press (or a cancel) stops it sooner
-                while (!p.HasExited && sw.ElapsedMilliseconds < VoiceCore.MaxListenSec * 1000 + 1500)
+                while (true)
                 {
-                    bool stop;
-                    lock (gate) stop = stopAsked || my != gen;
-                    if (stop) break;
-                    Thread.Sleep(50);
+                    lock (gate) asked = stopAsked || my != gen;
+                    if (!open && FileSize(wav) > VoiceCore.WavHeader)
+                    {
+                        open = true;
+                        lock (gate) { if (my == gen) { Show("LISTENING", "wait", (VoiceCore.MaxListenSec + 1) * 1000); toned = true; } }
+                        if (toned) Tone("start");
+                        Log.W("voice: listening (mic open after " + (sw.ElapsedMilliseconds / 1000.0).ToString("0.0", CultureInfo.InvariantCulture) + " s)");
+                    }
+                    if (asked || rec.Exited) break;
+                    if (!open && sw.ElapsedMilliseconds >= VoiceCore.StartWaitMs) { noAudio = true; break; }
+                    if (sw.ElapsedMilliseconds > VoiceCore.MaxListenSec * 1000 + 3000) break;
+                    Thread.Sleep(100);
                 }
-                if (!p.HasExited)
-                {
-                    try { p.StandardInput.Write("q"); p.StandardInput.Flush(); } catch { }     // "q": ffmpeg closes the wav properly
-                    if (!p.WaitForExit(3000)) { try { p.Kill(); } catch { } }
-                }
-                if (!File.Exists(wav) || new FileInfo(wav).Length < 2000) { if (my == gen) why = "NO MIC"; return false; }
             }
-            return true;
+            finally { rec.Stop(); code = rec.Code; rec.Close(); }
+            if (!Live(my)) return "cancelled";
+            size = FileSize(wav);
+            if (noAudio) { why = "nothing from the mic in 1.5 s"; return "nomic"; }
+            if (size < VoiceCore.WavHeader + VoiceCore.MinAudioBytes)
+            {
+                // a press stopped early, or ffmpeg ended normally with almost nothing: a mishear; ffmpeg failing on its own: the mic
+                if (asked || code == 0) return "short";
+                why = "ffmpeg ended (" + code.ToString(CultureInfo.InvariantCulture) + ") with no audio";
+                return "nomic";
+            }
+            return "ok";
+        }
+        static long FileSize(string f) { try { FileInfo i = new FileInfo(f); return i.Exists ? i.Length : 0; } catch { return 0; } }
+        static int SettingInt(string key, int def) { int v; return int.TryParse(Setting(key, ""), NumberStyles.Integer, CultureInfo.InvariantCulture, out v) ? v : def; }
+
+        // ffmpeg's device list (its stderr), 3 s at most; null = it did not start
+        static string DeviceListing(string ff)
+        {
+            try
+            {
+                ProcessStartInfo psi = new ProcessStartInfo(ff, VoiceCore.ListDevicesArgs);
+                psi.UseShellExecute = false; psi.CreateNoWindow = true; psi.RedirectStandardError = true;
+                StringBuilder sb = new StringBuilder();
+                using (Process p = new Process())
+                {
+                    p.StartInfo = psi;
+                    p.ErrorDataReceived += delegate (object o, DataReceivedEventArgs e) { if (e.Data != null) lock (sb) sb.Append(e.Data).Append('\n'); };
+                    p.Start();
+                    p.BeginErrorReadLine();
+                    if (p.WaitForExit(3000)) p.WaitForExit();     // the second wait lets the last stderr lines arrive
+                    else { try { p.Kill(); } catch { } }
+                }
+                lock (sb) return sb.ToString();
+            }
+            catch (Exception ex) { Log.W("voice: ffmpeg device list: " + ex.GetType().Name); return null; }
+        }
+        // test seam (PADDOCK_TEST=1): voice_devices= empty = one pretend mic; file:<path> = ffmpeg's stderr from a file (missing = it did
+        // not start); fail = it did not start; none = an empty list; else names split by |
+        static string PretendDevices()
+        {
+            string d = Setting("voice_devices", "").Trim();
+            if (d.Length == 0) return "[dshow @ 0] \"Test Mic\" (audio)\n";
+            if (d == "fail") return null;
+            if (d == "none") return "[in#0 @ 0] Could not enumerate audio only devices (or none found).\n";
+            if (d.StartsWith("file:", StringComparison.OrdinalIgnoreCase)) { try { return File.ReadAllText(d.Substring(5).Trim()); } catch { return null; } }
+            StringBuilder sb = new StringBuilder();
+            foreach (string n in d.Split('|')) if (n.Trim().Length > 0) sb.Append("[dshow @ 0] \"").Append(n.Trim()).Append("\" (audio)\n");
+            return sb.ToString();
+        }
+
+        // one capture: the real ffmpeg, or (test mode) a file written the way ffmpeg writes it: the header, then the audio after
+        // voice_capture_ms, then voice_capture_hold ms more "recording" before it ends by itself (a second press ends it sooner)
+        sealed class Rec
+        {
+            Process p;
+            volatile bool done, stop;
+            public bool Exited { get { try { return p != null ? p.HasExited : done; } catch { return true; } } }
+            public int Code { get { try { return p != null ? (p.HasExited ? p.ExitCode : -1) : 0; } catch { return -1; } } }
+            public static Rec Ffmpeg(string ff, string mic, string wav)
+            {
+                ProcessStartInfo psi = new ProcessStartInfo(ff, VoiceCore.FfmpegArgs(mic, wav));
+                psi.UseShellExecute = false; psi.CreateNoWindow = true; psi.RedirectStandardError = true; psi.RedirectStandardInput = true;
+                Rec r = new Rec(); r.p = new Process(); r.p.StartInfo = psi;
+                r.p.ErrorDataReceived += delegate (object o, DataReceivedEventArgs e) { };     // drained, so ffmpeg never blocks on a full pipe
+                try { r.p.Start(); } catch (Exception ex) { Log.W("voice: ffmpeg did not start: " + ex.GetType().Name); r.p.Dispose(); return null; }
+                try { r.p.PriorityClass = ProcessPriorityClass.BelowNormal; } catch { }
+                r.p.BeginErrorReadLine();
+                return r;
+            }
+            public static Rec Pretend(string src, string wav, int delayMs, int holdMs)
+            {
+                if (!File.Exists(src)) return null;      // the file is the mic: none = ffmpeg did not start
+                byte[] all = File.ReadAllBytes(src);
+                Rec r = new Rec();
+                Thread t = new Thread(delegate ()
+                {
+                    try
+                    {
+                        using (FileStream fs = new FileStream(wav, FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete))
+                        {
+                            int head = Math.Min(all.Length, VoiceCore.WavHeader);
+                            fs.Write(all, 0, head); fs.Flush();
+                            if (r.Wait(delayMs)) { fs.Write(all, head, all.Length - head); fs.Flush(); r.Wait(holdMs); }
+                        }
+                    }
+                    catch { }
+                    r.done = true;
+                });
+                t.IsBackground = true; t.Start();
+                return r;
+            }
+            bool Wait(int ms) { Stopwatch w = Stopwatch.StartNew(); while (w.ElapsedMilliseconds < ms) { if (stop) return false; Thread.Sleep(20); } return !stop; }
+            // "q": ffmpeg closes the wav properly; 3 s, then it is killed
+            public void Stop()
+            {
+                stop = true;
+                if (p == null) { Stopwatch w = Stopwatch.StartNew(); while (!done && w.ElapsedMilliseconds < 3000) Thread.Sleep(10); return; }
+                try
+                {
+                    if (!p.HasExited)
+                    {
+                        try { p.StandardInput.Write("q"); p.StandardInput.Flush(); } catch { }
+                        if (!p.WaitForExit(3000)) { try { p.Kill(); } catch { } }
+                    }
+                }
+                catch { }
+            }
+            public void Close() { try { if (p != null) p.Dispose(); } catch { } }
         }
 
         // ---- the one request (20 s, no retries); the reason comes back in why (and the HTTP status, 0 = none), never the key ----
-        static string Ask(string provider, string model, string key, string rules, string lists, string b64, out string why, out int status)
+        static string Ask(string provider, string model, string key, string rules, string lists, string b64, out string why, out int status, out string errCode)
         {
-            why = null; status = 0;
+            why = null; status = 0; errCode = "";
             string url = TestMode ? Setting("voice_url", "") : "";
             bool gem = provider == "gemini";
             if (url.Length == 0) url = gem ? VoiceCore.GeminiBase : VoiceCore.OpenAiUrl;
@@ -742,11 +963,25 @@ namespace IRDash
             catch (WebException ex)
             {
                 HttpWebResponse r = ex.Response as HttpWebResponse;
-                if (r != null) status = (int)r.StatusCode;
+                if (r != null) { status = (int)r.StatusCode; errCode = VoiceCore.ErrorCode(ErrorBody(r)); }
                 why = r != null ? "HTTP " + (int)r.StatusCode : ex.Status == WebExceptionStatus.Timeout ? "timed out after " + (TimeoutMs / 1000) + " s" : ex.Status.ToString();
                 return null;
             }
             catch (Exception ex) { why = ex.GetType().Name; return null; }
+        }
+        // a refusal's body, 16 KB at most: only its code is ever kept (VoiceCore.ErrorCode), never logged or answered
+        public static string ErrorBody(HttpWebResponse r)
+        {
+            try
+            {
+                using (Stream st = r.GetResponseStream())
+                {
+                    MemoryStream ms = new MemoryStream(); byte[] b = new byte[4096]; int n;
+                    while (ms.Length < 16384 && (n = st.Read(b, 0, b.Length)) > 0) ms.Write(b, 0, n);
+                    return Encoding.UTF8.GetString(ms.ToArray());
+                }
+            }
+            catch { return ""; }
         }
 
         // ---- the presses: the deck's own /api/do (every guard applies); test mode only logs them ----
