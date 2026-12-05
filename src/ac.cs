@@ -18,7 +18,7 @@ namespace IRDeck
             if (Array.IndexOf(AcVerbs, verb) < 0) { Log("ac: need " + string.Join("|", AcVerbs)); return 1; }
             string py = Path.Combine(Root, @"tools\python\python.exe"), script = Path.Combine(Root, @"ac\ac.py");
             if (!File.Exists(py) || !File.Exists(script)) { Log("ac: AC control is not installed"); return 1; }
-            if (verb != "status" && verb != "auto" && verb != "pcoff") Say("wait", "Talking to the AC");   // Midea's server takes ~7 s
+            if (verb != "status" && verb != "auto" && verb != "pcoff") Say("wait", "TALKING TO THE AC");   // Midea's server takes ~7 s
             string text; int code;
             int rc = RunAcPy(py, script, verb, out text, out code);
             if (rc != 0) { Log("ac: AC did not answer (" + (rc == 2 ? "timed out" : "could not start") + ")"); return 1; }

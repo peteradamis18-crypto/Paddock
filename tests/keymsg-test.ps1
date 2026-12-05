@@ -63,6 +63,48 @@ foreach ($r in $rows) {
   if ($bare -cmatch '[a-z]' -or $shown.Contains('.') -or $nWords -gt 5 -or $shown.Contains([string][char]0x2014)) { $labelBad += $shown }
 }
 Check "W24-B label lint: every SayTable row is caps, no full stop, at most 5 words ($($labelBad.Count) not: $(($labelBad | Select-Object -First 6) -join ' / '))" ($labelBad.Count -eq 0)
+# W24-D: the words irdeck says straight from code are labels too: every Say("kind", "..."), SayNo("..."), Refuse(log, "...") literal, every
+# *Words / *Say constant, GoFailWords, AiStopWords' returns, SayResult's fallbacks, ChainHopWords and the "Again" line, read out of src\*.cs
+# (and irdash's own Kids refusal). A part of a literal built with + that is not itself a literal counts as one word (<v>). An argument that
+# is only a variable is one of the constants above.
+$sayLits = New-Object System.Collections.ArrayList
+function AddLit($where, $expr) {
+  $parts = @($expr -split ' \+ ')
+  if (-not (@($parts | Where-Object { $_.Trim().StartsWith('"') }).Count)) { return }
+  $t = ''
+  foreach ($p in $parts) { $p = $p.Trim(); if ($p.StartsWith('"') -and $p.EndsWith('"') -and $p.Length -ge 2) { $t += $p.Substring(1, $p.Length - 2) } else { $t += '<v>' } }
+  [void]$script:sayLits.Add(@($where, $t))
+}
+foreach ($f in Get-ChildItem (Join-Path $root 'src') -Filter *.cs) {
+  $ls = [IO.File]::ReadAllLines($f.FullName)
+  for ($i = 0; $i -lt $ls.Count; $i++) {
+    $ln = $ls[$i]; $at = "$($f.Name):$($i + 1)"
+    foreach ($m in [regex]::Matches($ln, 'Say\("(?:ok|wait|no)",\s*([^;]*?)(?:,\s*[\w.]+)?\)\s*[;}]')) { AddLit $at $m.Groups[1].Value }
+    foreach ($m in [regex]::Matches($ln, 'SayNo\(([^;]*?)\)\s*[;}]')) { AddLit $at $m.Groups[1].Value }
+    foreach ($m in [regex]::Matches($ln, 'Refuse\(.*,\s*("[^"]*")\)\s*;')) { AddLit $at $m.Groups[1].Value }
+    foreach ($m in [regex]::Matches($ln, 'const string \w+(?:Words|Say)\s*=\s*("[^"]*")')) { AddLit $at $m.Groups[1].Value }
+    foreach ($m in [regex]::Matches($ln, 'string \w+Words\(\)\s*\{\s*return ("[^"]*")')) { AddLit $at $m.Groups[1].Value }
+    foreach ($m in [regex]::Matches($ln, 'string words = ("[^"]*" \+ [^;]*);')) { AddLit $at $m.Groups[1].Value }
+    foreach ($m in [regex]::Matches($ln, 'ChainHopWords\(int hop, int hops\)\s*\{\s*return ([^;]*);')) { AddLit $at $m.Groups[1].Value }
+    $fb = [regex]::Match($ln, 'rc == 0 \? ("[^"]*") : rc == 3 \? ("[^"]*") : rc == 2 \? ("[^"]*") : ("[^"]*")\)')
+    if ($fb.Success) { 1..4 | ForEach-Object { AddLit $at $fb.Groups[$_].Value } }
+  }
+}
+$td0 = [IO.File]::ReadAllText((Join-Path $root 'src\testdrive.cs'))
+$a0 = $td0.IndexOf('static string AiStopWords('); $a1 = $td0.IndexOf('static int CmdAiraceStart(', $a0)
+foreach ($m in [regex]::Matches($td0.Substring($a0, $a1 - $a0), 'return ("[^"]*"(?: \+ \w+)*);')) { AddLit 'testdrive.cs:AiStopWords' $m.Groups[1].Value }
+foreach ($m in [regex]::Matches($irdash, 'KeyMsg\.Set\([^,]+, ("[^"]*"), "no"\)')) { AddLit 'irdash.cs' $m.Groups[1].Value }
+$sentenceBad = @()
+foreach ($l in $sayLits) {
+  $shown = $l[1]
+  $bare = [regex]::Replace($shown, '<[^>]*>', '')
+  $nWords = @($shown -split '\s+' | Where-Object { $_ -and $_ -ne [string][char]0xB7 -and $_ -ne '-' }).Count
+  if ($bare -cmatch '[a-z]' -or $bare.Contains('.') -or $nWords -gt 5 -or $shown.Contains([string][char]0x2014)) { $sentenceBad += "$($l[0]) '$shown'" }
+}
+Check "W24-D label lint: $($sayLits.Count) Say / SayNo / Refuse literals and *Words constants are caps, no full stop, at most 5 words ($($sentenceBad.Count) not: $(($sentenceBad | Select-Object -First 8) -join ' / '))" ($sayLits.Count -ge 60 -and $sentenceBad.Count -eq 0)
+# the Kids refusal is one text in irdeck and irdash (irdash answers it first for a key that goes through /api/do)
+$kidsSaid = @($sayLits | Where-Object { $_[1] -match '^KIDS ON · UNLOCK FIRST$|^Kids mode is on' } | ForEach-Object { $_[1] } | Sort-Object -Unique)
+Check "W24-D the Kids refusal says the same in irdeck and irdash ($($kidsSaid -join ' / '))" ($kidsSaid.Count -eq 1 -and $kidsSaid[0] -ceq 'KIDS ON · UNLOCK FIRST')
 # from a fresh process "localhost" tries IPv6 first: 2.1 s per request, so every key message was lost (live 2026-10-23)
 $lh = @(Get-ChildItem (Join-Path $root 'src') -Filter *.cs | Select-String -Pattern 'http://localhost:8199' | ForEach-Object { "$($_.Filename):$($_.LineNumber)" })
 Check "irdeck talks to irdash at 127.0.0.1, never localhost ($($lh -join ', '))" ($lh.Count -eq 0 -and $say -match '"http://127\.0\.0\.1:8199"' -and $say -match 'DashBase\(\) \+ "/api/keymsg\?key="')   # J1: IRDECK_DASH points a test at a pretend irdash
@@ -138,6 +180,15 @@ $cases = [ordered]@{
 }
 foreach ($k in $cases.Keys) { $w = Words $k; Check "'$k' -> '$($cases[$k])'" ($w -eq $cases[$k]) }
 Check 'a line nobody planned for falls through to the result code (no row matches it)' ((Words 'zz unrelated text 123') -eq '')
+# W24-D: HOME's real log tail was the centre-screen line, then HideTunerBox's own "tunerbox: ..." line, which matches no row: the banner kept
+# OPENING IRACING. The key keeps LastLog around HideTunerBox (as it does around EnsureSpotter), so the last line SayResult reads is the centre one.
+Check 'W24-D the tuner line alone says nothing, the centre-screen line says IRACING ON' ((Words 'tunerbox: no blank box to hide') -eq '' -and (Words 'rigon: iRacing UI is on the centre screen') -eq 'ok|IRACING ON')
+$irsW = [IO.File]::ReadAllText((Join-Path $root 'src\irdeck.cs'))
+Check 'W24-D HOME restores LastLog after HideTunerBox, so IRACING ON is the word said' ($irsW -match '(?s)string keepLog = LastLog; try \{ HideTunerBox\(false, ""\); \}.*?LastLog = keepLog;')
+# the wait is 180 x 500 ms; the word is said again every 30th pass (15 s), so a 60 s wait says it 1 + 3 times (irdash caps a line at 20 s)
+$sayAgain = [regex]::Match($say, 'static bool RigOnSayAgain\(int pass\) \{ return pass > 0 && pass % (\d+) == 0; \}')
+$nSays = 1; if ($sayAgain.Success) { for ($pass = 0; $pass -lt 120; $pass++) { if ($pass -gt 0 -and $pass % [int]$sayAgain.Groups[1].Value -eq 0) { $nSays++ } } }
+Check "W24-D OPENING IRACING is said again every 15 s of HOME's wait ($nSays says over a 60 s wait, at least 4)" ($sayAgain.Success -and $sayAgain.Groups[1].Value -eq '30' -and $nSays -ge 4 -and $irsW -match 'for \(int i = 0; i < 180 && \(ui = UiWindow\(\)\) == IntPtr\.Zero; i\+\+\) \{ if \(!boot && RigOnSayAgain\(i\)\) Say\("wait", "OPENING IRACING", 20000\);')
 # W8-D failure c: the sim left on the way to the race (GET OUT / QUIT): no word at all; the in-practice line on the way says nothing either
 Check 'W8-D: "the event ended before the race" and "in the Practice car - 2 skips" match no row (silent)' ((Words 'airace start: the event ended before the race - nothing more to do') -eq '' -and (Words 'airace start: in the Practice car - 2 skips, then the race car') -eq '' -and (Words 'airace start: the RACE key is already taking him to the race - left to it') -eq '')
 Check 'W8-D: during the chain a skip''s refusal is amber, never red (NoBeep turns kind no into wait)' ($say -match 'if \(NoBeep && kind == "no"\) kind = "wait";')
@@ -171,7 +222,7 @@ Check 'W24-B QUIT TO MENU says QUITTING (20 s) before the car-stop wait' ((BodyO
 $go = BodyOf $irs 'static int CmdGetOut()'
 Check 'W24-B GET OUT polls IsOnTrack for 2 s (10 x 200 ms) after Esc and says OUT OF THE CAR only when it reads false' ($go -match 'for \(int i = 0; i < 10 && still; i\+\+\) \{ still = OnTrack\(\); if \(still\) Thread\.Sleep\(200\); \}' -and $go -match 'held Esc but still in the car' -and $go.IndexOf('but still in the car') -lt $go.LastIndexOf('getout: held Esc"'))
 Check 'W24-B DRIVE''s go path says GETTING IN (20 s) before the press and "In the car"' ((BodyOf $irs 'static int CmdGo()') -match 'Say\("wait", RestartGetInSay, 20000\);')
-Check 'W24-B the long waits keep their word 20 s (iRacing is loading, Opening iRacing first x3)' (([regex]::Matches($irs, 'Say\("wait", "(iRacing is loading - getting in when ready|Opening iRacing first)", 20000\)')).Count -eq 2 -and ([regex]::Matches($tdv, 'Say\("wait", "Opening iRacing first", 20000\)')).Count -eq 2)
+Check 'W24-B the long waits keep their word 20 s (IRACING LOADING, OPENING IRACING x3)' (([regex]::Matches($irs, 'Say\("wait", "(IRACING LOADING · GETTING IN|OPENING IRACING)", 20000\)')).Count -eq 4 -and ([regex]::Matches($irs, 'RigOnSayAgain\(i\)\) Say\("wait", "OPENING IRACING", 20000\)')).Count -eq 1 -and ([regex]::Matches($tdv, 'Say\("wait", "OPENING IRACING", 20000\)')).Count -eq 2)
 Check 'W24-B the chat repeat line keeps LastLog for chat only, and the sent lines carry the text for the FUEL TO FINISH / THANKS rows' ($irs -match 's\.StartsWith\("chat say"\)\)\) LastLog = s;' -and $irs -match 'repeat press ignored \(" \+ text \+ "\)"' -and $irs -match '" sent" \+ \(a\[0\]\.ToLowerInvariant\(\) == "say"')
 Check 'W24-B AI level and MY DRIVE words are labels' ($tdv -match 'Say\("wait", "AI LEVEL · IRACING''S"\)' -and [IO.File]::ReadAllText((Join-Path $root 'src\mydrive.cs')) -match 'Say\("wait", "STARTING · " \+ c\.Car \+ " · " \+ c\.Track\)')
 
