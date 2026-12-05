@@ -374,7 +374,13 @@ const H = {
   // the one result line (Fmt.result, decision 12) as spans with HOME's classes; kinds: only those listed
   resultHtml(r, kinds) {
     return H.ctx.Fmt.result(r).filter(p => !kinds || kinds.indexOf(p.k.split(' ')[0]) >= 0)
-      .map(p => (p.k === 'pos' ? '<b class="pos">' : '<span class="' + p.k + '">') + esc(p.t) + (p.k === 'pos' ? '</b>' : '</span>')).join('');
+      .map(p => (p.k === 'pos' ? '<b class="pos">' : '<span class="' + p.k + '">') + (p.k.split(' ')[0] === 'ir' ? H.irText(p.t) : esc(p.t)) + (p.k === 'pos' ? '</b>' : '</span>')).join('');
+  },
+  // W16-E: the sign of an iR change sits in its own box of one fixed width (CSS .sg), so the gap from "iR" to the first digit is the same
+  // for + and the wider U+2212 minus. "iR +41" stays the text; a 0 has no sign and no box.
+  irText(t) {
+    const m = /^(iR )?([+−])(\d+)$/.exec(t);
+    return m ? esc(m[1] || '') + '<span class="sg">' + m[2] + '</span>' + m[3] : esc(t);
   },
   // H1 the result tile after a drive (1000x audit top-20 #10), labels and numbers only: the kind; the finish large with places gained;
   // incidents and the iRating change when known; the best lap against his PB in that car there (green with PB when this drive set it).
@@ -387,7 +393,7 @@ const H = {
     const chips = [];
     if (!a.isRace) chips.push('<span>' + (a.laps || 0) + ' laps</span>');
     F.result(a).filter(p => /^(inc|ir)/.test(p.k)).forEach(p => chips.push(p.k === 'inc' ? '<span class="inc">' + esc(p.t) + '</span>'
-      : '<span class="' + p.k + '"><i>iR</i>' + esc(p.t.replace(/^iR /, '')) + '</span>'));
+      : '<span class="' + p.k + '"><i>iR</i>' + H.irText(p.t.replace(/^iR /, '')) + '</span>'));
     if (chips.length) h += '<div class="tc">' + chips.join('') + '</div>';
     if (a.best > 0) {
       const same = a.pb > 0 && Math.abs(a.pb - a.best) < 0.0005;

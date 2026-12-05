@@ -299,6 +299,10 @@ window.__run = async () => {
     const t = r => ir(r) ? ir(r).textContent.trim() : '';
     ok('1. W15-E a race row carries the iR change after the place: iR +41 in the gain colour, iR −23 in the loss colour, iR 0 dim', rows.length >= 3 && t(rows[0]) === 'iR +41' && getComputedStyle(ir(rows[0])).color === colour('--gain') && t(rows[1]) === 'iR −23' && getComputedStyle(ir(rows[1])).color === colour('--loss') && t(rows[2]) === 'iR 0' && getComputedStyle(ir(rows[2])).color === colour('--ink-2'), rows.map(t).join('|'));
     ok('1. W15-E the iR text sits after the place and its FROM / arrow on the same line; a practice row has none', rows.every(r => !ir(r) || (ir(r).previousElementSibling && ir(r).getBoundingClientRect().left >= ir(r).previousElementSibling.getBoundingClientRect().right - 1 && Math.abs(ir(r).getBoundingClientRect().bottom - r.querySelector('.pos').getBoundingClientRect().bottom) < 14)) && ![...document.querySelectorAll('#page .mine .mr .lapt')].some(l => l.closest('.mr').querySelector('.ir')));
+    // W16-E: the gap from the end of "iR" to the first number is the same for + and the wider minus (within 2 px)
+    const gap = e => { const a = e.firstChild, d = e.lastChild, r1 = document.createRange(), r2 = document.createRange(); r1.setStart(a, 0); r1.setEnd(a, 2); r2.setStart(d, 0); r2.setEnd(d, 1); return r2.getBoundingClientRect().left - r1.getBoundingClientRect().right; };
+    const gp = gap(ir(rows[0])), gm = gap(ir(rows[1]));
+    ok('1. W16-E the gap after iR to the first number is the same for iR +41 and iR −23 (within 2 px)', gp > 0 && Math.abs(gp - gm) <= 2, gp.toFixed(1) + ' vs ' + gm.toFixed(1));
   }
   await use('rig-on-idle', fx => { fx.library.races.forEach(r => { r.ir = null; }); });
   ok('1. W15-E no iR change in the library: no iR text on any row', document.querySelectorAll('#page .mine .mr').length >= 3 && !document.querySelector('#page .mine .mr .ir'), String(document.querySelectorAll('#page .mine .mr .ir').length));
