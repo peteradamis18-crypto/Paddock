@@ -262,8 +262,10 @@ namespace IRDash
         public const double SilenceFloorPct = 2.0;      // a capture whose loudest sample is under 2 % of full scale is silence or noise: nothing is sent
         public static string FfmpegArgs(string mic, string wav)
         {
-            return "-hide_banner -nostats -f dshow -i audio=\"" + (mic ?? "").Replace("\"", "") + "\" -t " + MaxListenSec.ToString(CultureInfo.InvariantCulture) +
-                   " -ac 1 -ar 16000 -y \"" + wav + "\"";
+            // W22-A: -audio_buffer_size 50 (a dshow input option, ms: before -i) and -flush_packets 1 (output) make the wav grow as soon as
+            // dshow delivers, instead of after a 32 KB write buffer (about 1 s): the LISTENING signal is the file growing
+            return "-hide_banner -nostats -f dshow -audio_buffer_size 50 -i audio=\"" + (mic ?? "").Replace("\"", "") + "\" -t " + MaxListenSec.ToString(CultureInfo.InvariantCulture) +
+                   " -ac 1 -ar 16000 -flush_packets 1 -y \"" + wav + "\"";
         }
         // the loudest 16-bit sample of a wav as a percentage of full scale; -1 = not a 16-bit PCM wav it can read (then it is sent as is)
         public static double PeakPercent(byte[] w)
@@ -304,6 +306,23 @@ namespace IRDash
         public const int WavHeader = 44;                // a wav that has grown past this holds audio: the mic is open
         public const int MinAudioBytes = 3200;          // 100 ms of 16 kHz mono 16-bit: less is a press too short to hear
         public const int StartWaitMs = 1500;            // no audio this long after the press: the mic did not open (NO MIC)
+        public const int ListCapMs = 1500;              // W22-A: the device listing is cut off after this; what came is used
+        // W22-A: STARTING stays up for the longest listing plus the open time plus a margin (and Capture shows it again if the listing was slow)
+        public const int StartingMs = ListCapMs + StartWaitMs + 500;
+        // the last lines of a capture's stderr for the NO MIC log: the last three non-empty, each cut to 160 characters, joined by " | "
+        public static string StderrTail(List<string> lines)
+        {
+            if (lines == null) return "";
+            List<string> keep = new List<string>();
+            for (int i = lines.Count - 1; i >= 0 && keep.Count < 3; i--)
+            {
+                string t = (lines[i] ?? "").Trim();
+                if (t.Length == 0) continue;
+                if (t.Length > 160) t = t.Substring(0, 160);
+                keep.Insert(0, t);
+            }
+            return string.Join(" | ", keep.ToArray());
+        }
         public const string ListDevicesArgs = "-hide_banner -list_devices true -f dshow -i dummy";
         // the capture devices out of ffmpeg's stderr: new ffmpeg prints [dshow @ x] "Name" (audio), old ffmpeg a "DirectShow audio
         // devices" heading with one "Name" per line; the Alternative name lines (@device_...) are skipped
@@ -338,6 +357,15 @@ namespace IRDash
                 foreach (string d in devices) if (d.IndexOf(want, StringComparison.OrdinalIgnoreCase) >= 0 || want.IndexOf(d, StringComparison.OrdinalIgnoreCase) >= 0) return d;
             }
             return devices[0];
+        }
+
+        // W22-A: did the pick come from the setting (true) or is it the first-device fallback (false; also when no MIC setting is made)
+        public static bool MicMatched(List<string> devices, string want, string picked)
+        {
+            want = (want ?? "").Trim();
+            if (want.Length == 0 || picked == null) return false;
+            return picked == want || string.Equals(picked, want, StringComparison.OrdinalIgnoreCase) ||
+                   picked.IndexOf(want, StringComparison.OrdinalIgnoreCase) >= 0 || want.IndexOf(picked, StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         // ---- the words while the mic opens and for a capture that cannot be sent (W19-A) ----
@@ -676,7 +704,7 @@ namespace IRDash
                 int my = gen;
                 // W19-A: STARTING until the mic is really open (the wav grows past its header); Capture then shows LISTENING and
                 // plays the start tone. The state is listening from the press on (a second press stops it; the TALK key follows it).
-                Show(VoiceCore.Starting, "wait", VoiceCore.StartWaitMs + 1500);
+                Show(VoiceCore.Starting, "wait", VoiceCore.StartingMs);
                 Thread t = new Thread(delegate () { Run(my); });
                 t.IsBackground = true; t.Priority = ThreadPriority.BelowNormal; t.Name = "Voice"; t.Start();
             }
@@ -741,8 +769,10 @@ namespace IRDash
                 if (p.Intent == "unknown") { Done(VoiceCore.DidntCatch + (h.Length > 0 ? " · " + h : ""), "", null); return; }
                 if (VoiceCore.NeedsNoSession(p.Intent) && SessionOn()) { Done(VoiceCore.NotNow, "", "voice: " + p.Intent + " refused: a session is on"); return; }
                 if (VoiceCore.NeedsSignIn(p.Intent) && !signedIn) { Done(VoiceCore.NotSignedIn, "", "voice: " + p.Intent + " refused: YouTube is not signed in"); return; }
-                foreach (string[] c in p.Now) Press(c[0], c[1]);
-                if (p.Page.Length > 0) Page(p.Page);
+                // W22-A: a refused immediate press (a volume step, a page) ends the line in the failure word, never in green
+                foreach (string[] c in p.Now)
+                    if (Press(c[0], c[1]) != 200) { if (Live(my)) Done(VoiceCore.PressFailWords(p.Intent), "", null); return; }
+                if (p.Page.Length > 0 && !Page(p.Page)) { if (Live(my)) Done(VoiceCore.PressFailWords(p.Intent), "", null); return; }
                 Speak(my, p.Say);
                 if (!p.Confirm) { Done(p.Words, "ok", null); return; }
                 // 3 s on screen: a TALK press now cancels (Do bumps gen); nothing has moved yet
@@ -796,7 +826,9 @@ namespace IRDash
             if (!pretend && !File.Exists(ff)) { Log.W("voice: ffmpeg is missing (vault\\bin\\ffmpeg.exe)"); return "norecorder"; }
             if (!pretend && TestMode) { why = "test mode records no real mic"; return "nomic"; }
             // the devices ffmpeg can open, at press time (about 0.3 s); in test mode the seam stands in for ffmpeg's list
+            Stopwatch lsw = Stopwatch.StartNew();
             string listing = TestMode ? PretendDevices() : DeviceListing(ff);
+            long listMs = lsw.ElapsedMilliseconds;
             if (listing == null) { why = "ffmpeg did not list devices"; return "nomic"; }
             List<string> devs = VoiceCore.ParseDevices(listing);
             string want = RigPage.MicName;
@@ -804,7 +836,9 @@ namespace IRDash
             string mic = VoiceCore.PickMic(devs, want);
             if (mic == null) { why = "no capture device"; return "nomic"; }
             LastMic = mic;
-            Log.W("voice: mic " + mic + " (of " + devs.Count.ToString(CultureInfo.InvariantCulture) + ")");
+            Log.W("voice: mic " + mic + " (of " + devs.Count.ToString(CultureInfo.InvariantCulture) + ", want=" + want + ", " + (VoiceCore.MicMatched(devs, want, mic) ? "matched" : "fallback") + ")");
+            // W22-A: a listing that outlasted the banner's early part: show STARTING again so it does not lapse before the mic opens
+            if (listMs > 1000) lock (gate) { if (my == gen) Show(VoiceCore.Starting, "wait", VoiceCore.StartingMs); }
             Rec rec = pretend ? Rec.Pretend(cap.Substring(5).Trim(), wav, SettingInt("voice_capture_ms", 0), SettingInt("voice_capture_hold", 0)) : Rec.Ffmpeg(ff, mic, wav);
             if (rec == null) { why = "ffmpeg did not start"; return "nomic"; }
             Stopwatch sw = Stopwatch.StartNew();
@@ -831,12 +865,14 @@ namespace IRDash
             finally { rec.Stop(); code = rec.Code; rec.Close(); }
             if (!Live(my)) return "cancelled";
             size = FileSize(wav);
-            if (noAudio) { why = "nothing from the mic in 1.5 s"; return "nomic"; }
+            string tail = rec.Tail();
+            string tl = tail.Length > 0 ? "; ffmpeg said: " + tail : "";
+            if (noAudio) { why = "nothing from the mic in 1.5 s" + tl; return "nomic"; }
             if (size < VoiceCore.WavHeader + VoiceCore.MinAudioBytes)
             {
                 // a press stopped early, or ffmpeg ended normally with almost nothing: a mishear; ffmpeg failing on its own: the mic
                 if (asked || code == 0) return "short";
-                why = "ffmpeg ended (" + code.ToString(CultureInfo.InvariantCulture) + ") with no audio";
+                why = "ffmpeg ended (" + code.ToString(CultureInfo.InvariantCulture) + ") with no audio" + tl;
                 return "nomic";
             }
             return "ok";
@@ -851,6 +887,7 @@ namespace IRDash
             {
                 ProcessStartInfo psi = new ProcessStartInfo(ff, VoiceCore.ListDevicesArgs);
                 psi.UseShellExecute = false; psi.CreateNoWindow = true; psi.RedirectStandardError = true;
+                psi.StandardErrorEncoding = new UTF8Encoding(false);     // W22-A: ffmpeg prints UTF-8; the OEM page mangled accented names
                 StringBuilder sb = new StringBuilder();
                 using (Process p = new Process())
                 {
@@ -858,7 +895,7 @@ namespace IRDash
                     p.ErrorDataReceived += delegate (object o, DataReceivedEventArgs e) { if (e.Data != null) lock (sb) sb.Append(e.Data).Append('\n'); };
                     p.Start();
                     p.BeginErrorReadLine();
-                    if (p.WaitForExit(3000)) p.WaitForExit();     // the second wait lets the last stderr lines arrive
+                    if (p.WaitForExit(VoiceCore.ListCapMs)) p.WaitForExit();     // the second wait lets the last stderr lines arrive; W22-A: 1.5 s cap, what came is used
                     else { try { p.Kill(); } catch { } }
                 }
                 lock (sb) return sb.ToString();
@@ -869,6 +906,7 @@ namespace IRDash
         // not start); fail = it did not start; none = an empty list; else names split by |
         static string PretendDevices()
         {
+            int lag = SettingInt("voice_list_ms", 0); if (lag > 0) Thread.Sleep(lag);     // a slow listing (the STARTING re-show)
             string d = Setting("voice_devices", "").Trim();
             if (d.Length == 0) return "[dshow @ 0] \"Test Mic\" (audio)\n";
             if (d == "fail") return null;
@@ -885,6 +923,8 @@ namespace IRDash
         {
             Process p;
             volatile bool done, stop;
+            readonly List<string> tail = new List<string>();
+            public string Tail() { lock (tail) return VoiceCore.StderrTail(tail); }
             public bool Exited { get { try { return p != null ? p.HasExited : done; } catch { return true; } } }
             public int Code { get { try { return p != null ? (p.HasExited ? p.ExitCode : -1) : 0; } catch { return -1; } } }
             public static Rec Ffmpeg(string ff, string mic, string wav)
@@ -892,7 +932,8 @@ namespace IRDash
                 ProcessStartInfo psi = new ProcessStartInfo(ff, VoiceCore.FfmpegArgs(mic, wav));
                 psi.UseShellExecute = false; psi.CreateNoWindow = true; psi.RedirectStandardError = true; psi.RedirectStandardInput = true;
                 Rec r = new Rec(); r.p = new Process(); r.p.StartInfo = psi;
-                r.p.ErrorDataReceived += delegate (object o, DataReceivedEventArgs e) { };     // drained, so ffmpeg never blocks on a full pipe
+                // drained so ffmpeg never blocks on a full pipe; W22-A: the last few lines are kept for the NO MIC log
+                r.p.ErrorDataReceived += delegate (object o, DataReceivedEventArgs e) { if (e.Data != null) lock (r.tail) { r.tail.Add(e.Data); if (r.tail.Count > 6) r.tail.RemoveAt(0); } };
                 try { r.p.Start(); } catch (Exception ex) { Log.W("voice: ffmpeg did not start: " + ex.GetType().Name); r.p.Dispose(); return null; }
                 try { r.p.PriorityClass = ProcessPriorityClass.BelowNormal; } catch { }
                 r.p.BeginErrorReadLine();
@@ -903,6 +944,7 @@ namespace IRDash
                 if (!File.Exists(src)) return null;      // the file is the mic: none = ffmpeg did not start
                 byte[] all = File.ReadAllBytes(src);
                 Rec r = new Rec();
+                foreach (string sl in Setting("voice_capture_stderr", "").Split(new char[] { (char)124 }, StringSplitOptions.RemoveEmptyEntries)) r.tail.Add(sl);     // test seam: what ffmpeg would have said
                 Thread t = new Thread(delegate ()
                 {
                     try
@@ -1007,10 +1049,11 @@ namespace IRDash
             catch (Exception ex) { Log.W("voice: " + line + ": " + ex.Message); return -1; }
         }
         // a top-screen door: the same page request the deck's keys make (Nav, the "nav" state part)
-        static void Page(string page)
+        static bool Page(string page)
         {
-            if (TestMode) { lock (WouldDo) WouldDo.Add("nav=" + page); Log.W("voice: would do nav=" + page); return; }
-            if (!Nav.Set(page)) Log.W("voice: page " + page + " refused (driving)");
+            if (TestMode) { lock (WouldDo) WouldDo.Add("nav=" + page); Log.W("voice: would do nav=" + page); return true; }
+            if (!Nav.Set(page)) { Log.W("voice: page " + page + " refused (driving)"); return false; }
+            return true;
         }
 
         // ---- Windows' own voice: the say text, 12 words; never while he is in the car (CrewChief owns the sound then) ----

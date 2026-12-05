@@ -68,7 +68,12 @@ namespace IRDash
             // the first TALK (only the status and the error code are ever logged)
             string errCode;
             int st = Check(key, out errCode);
-            if (st != 200)
+            // W22-A: a restricted project key is refused 403 insufficient_permissions on the models list yet may work for audio chat:
+            // any 403 whose code is not an invalid-key code keeps the key; the first TALK says the real word. 401 and the invalid codes refuse.
+            string ec = errCode.ToLowerInvariant();
+            bool restricted = st == 403 && ec != "invalid_api_key" && ec != "api_key_invalid";
+            if (restricted) Log.W("voicekey: kept; the models check was refused (" + (errCode.Length > 0 ? errCode : "no code") + "), the first TALK will say");
+            if (st != 200 && !restricted)
             {
                 string words = st == 0 ? "VOICE " + (char)0xB7 + " NO ANSWER" : VoiceCore.FailWords(st, errCode);
                 Log.W("voicekey: a " + p + " key not kept (" + (st == 0 ? "no answer" : "HTTP " + st + (errCode.Length > 0 ? " " + errCode : "")) + ")");

@@ -74,6 +74,8 @@ namespace IRDash
                     int code = 200; string body = gem ? "{\"models\":[{\"name\":\"models/gemini-2.5-flash\"}]}" : "{\"object\":\"list\",\"data\":[{\"id\":\"gpt-4o-mini-audio-preview\"}]}";
                     if (key.Contains("BADKEY") && gem) { code = 400; body = "{\"error\":{\"code\":400,\"message\":\"API key not valid. BODYTEXT\",\"status\":\"INVALID_ARGUMENT\",\"details\":[{\"reason\":\"API_KEY_INVALID\"}]}}"; }
                     else if (key.Contains("BADKEY")) { code = 401; body = "{\"error\":{\"message\":\"Incorrect API key provided. BODYTEXT\",\"type\":\"invalid_request_error\",\"code\":\"invalid_api_key\"}}"; }
+                    else if (key.Contains("RESTRICTED")) { code = 403; body = "{\"error\":{\"message\":\"You have insufficient permissions for this operation. BODYTEXT\",\"type\":\"invalid_request_error\",\"code\":\"insufficient_permissions\"}}"; }
+                    else if (key.Contains("FORBIDDEN")) { code = 403; body = "{\"error\":{\"message\":\"Incorrect API key provided. BODYTEXT\",\"type\":\"invalid_request_error\",\"code\":\"invalid_api_key\"}}"; }
                     else if (key.Contains("BUSY")) { code = 429; body = "{\"error\":{\"message\":\"Rate limit reached. BODYTEXT\",\"code\":\"rate_limit_exceeded\"}}"; }
                     byte[] o = Encoding.UTF8.GetBytes(body);
                     byte[] h = Encoding.ASCII.GetBytes("HTTP/1.1 " + code + " X\r\nContent-Type: application/json\r\nContent-Length: " + o.Length + "\r\nConnection: close\r\n\r\n");
@@ -166,6 +168,18 @@ namespace IRDash
                 n0 = Requests(); File.WriteAllText(ini, "; throw-away\r\nvoice_speak=0\r\n"); Clip(SK); o = Obj(Paste(out code));
                 Ok("W19-A test mode without voicekey_url never asks the network: NO ANSWER, nothing kept, no request", code == 502 && Sv(o, "say") == "VOICE · NO ANSWER" && !File.Exists(keyFile) && Requests() == n0, code + " " + Sv(o, "say"));
                 NoFile(); File.WriteAllText(ini, "; throw-away\r\nvoice_speak=0\r\n" + U);
+
+                Console.WriteLine("Section 2c. W22-A: a restricted key is kept (403 insufficient_permissions), a wrong one is not");
+                const string SKRES = "sk-proj-TESTONLYRESTRICTED0123456789", SKFORB = "sk-proj-TESTONLYFORBIDDEN0123456789";
+                NoFile(); Clip(SKRES); o = Obj(Paste(out code));
+                Ok("W22-A OpenAI 403 insufficient_permissions on the models check: the key is KEPT, the answer is OK with the provider", code == 200 && Bv(o, "ok") && Sv(o, "provider") == "OPENAI" && File.Exists(keyFile) && File.ReadAllText(keyFile) == SKRES, code + " " + Sv(o, "say"));
+                NoFile(); Clip(SKFORB); o = Obj(Paste(out code));
+                Ok("W22-A OpenAI 403 invalid_api_key: refused as VOICE · KEY WRONG, nothing kept", code == 403 && Sv(o, "say") == "VOICE · KEY WRONG" && !File.Exists(keyFile), code + " " + Sv(o, "say"));
+                NoFile(); Clip(SKBAD); o = Obj(Paste(out code));
+                Ok("W22-A OpenAI 401 still refuses (KEY WRONG, nothing kept)", code == 403 && Sv(o, "say") == "VOICE · KEY WRONG" && !File.Exists(keyFile), code + " " + Sv(o, "say"));
+                Log.Flush(3000); string klog = File.ReadAllText(Log.FilePath);
+                Ok("W22-A the log says the key was kept and the models check was refused (the code only, no key, no body)", klog.Contains("voicekey: kept; the models check was refused (insufficient_permissions), the first TALK will say") && klog.IndexOf("TESTONLY", StringComparison.Ordinal) < 0 && klog.IndexOf("BODYTEXT", StringComparison.Ordinal) < 0, "");
+                NoFile();
 
                 Console.WriteLine("Section 3. the routes on irdash's real Server (port " + port + ")");
                 string www = Path.Combine(tmp, "www"); Directory.CreateDirectory(Path.Combine(www, "app")); File.WriteAllText(Path.Combine(www, "app\\index.html"), "<!doctype html><title>t</title>");

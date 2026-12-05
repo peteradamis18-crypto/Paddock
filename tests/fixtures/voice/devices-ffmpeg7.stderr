@@ -1,0 +1,10 @@
+[dshow @ 000001c8d2a4e5c0] "Integrated Camera" (video)
+[dshow @ 000001c8d2a4e5c0]   Alternative name "@device_pnp_\?\usb#vid_0bda&pid_5830&mi_00#6&2f1a9d3c&0&0000#{65e8773d-8f56-11d0-a3b9-00a0c9223196}\global"
+[dshow @ 000001c8d2a4e5c0] "Micrófono (Realtek(R) Audio)" (audio)
+[dshow @ 000001c8d2a4e5c0]   Alternative name "@device_cm_{33D9A762-90C8-11D0-BD43-00A0C911CE86}\wave_{5E1B7A44-0C2D-4F6A-9B31-7D2E8C4A9F10}"
+[dshow @ 000001c8d2a4e5c0] "Game Capture HD60 X" (audio, video)
+[dshow @ 000001c8d2a4e5c0]   Alternative name "@device_pnp_\?\usb#vid_0fd9&pid_00a0&mi_00#7&3b2c1d0e&0&0000#{65e8773d-8f56-11d0-a3b9-00a0c9223196}\global"
+[dshow @ 000001c8d2a4e5c0] "Virtual Splitter" (none)
+[dshow @ 000001c8d2a4e5c0]   Alternative name "@device_sw_{083863F1-70DE-11D0-BD40-00A0C911CE86}\{9B2C4A10-77E3-4D8F-8B6A-2F5E1C0D3A77}"
+[in#0 @ 000001c8d2a4e4c0] Error opening input: Immediate exit requested
+Error opening input file dummy.

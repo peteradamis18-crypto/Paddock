@@ -213,7 +213,7 @@ namespace IRDash
                 Ok("his words: one lowercase line, 60 characters at most, cut at a word (" + h + ")", h.Length <= 60 && h == h.ToLowerInvariant() && h.StartsWith("what is the weather") && !h.EndsWith(" "), h);
 
                 string fa = VoiceCore.FfmpegArgs("Mic (Rode \"NT\")", "C:\\t\\v.wav");
-                Ok("ffmpeg's arguments: dshow, the mic (quotes dropped), the 10 s cap (-t 10), 16 kHz mono, no silence rule", fa == "-hide_banner -nostats -f dshow -i audio=\"Mic (Rode NT)\" -t 10 -ac 1 -ar 16000 -y \"C:\\t\\v.wav\"" && VoiceCore.MaxListenSec == 10 && fa.IndexOf("silencedetect", StringComparison.Ordinal) < 0, fa);
+                Ok("ffmpeg's arguments: dshow, the mic (quotes dropped), the 10 s cap (-t 10), 16 kHz mono, no silence rule", fa == "-hide_banner -nostats -f dshow -audio_buffer_size 50 -i audio=\"Mic (Rode NT)\" -t 10 -ac 1 -ar 16000 -flush_packets 1 -y \"C:\\t\\v.wav\"" && VoiceCore.MaxListenSec == 10 && fa.IndexOf("silencedetect", StringComparison.Ordinal) < 0, fa);
                 byte[] silentBytes = File.ReadAllBytes(Path.Combine(fixtures, "silent.wav"));
                 double pkLoud = VoiceCore.PeakPercent(wavBytes), pkQuiet = VoiceCore.PeakPercent(silentBytes);
                 Ok("the peak from the samples: the tone fixture 18 %, the quiet room fixture under the 2 % floor", VoiceCore.PeakWords(pkLoud) == "peak 18 %" && pkQuiet >= 0 && pkQuiet < VoiceCore.SilenceFloorPct && VoiceCore.SilenceFloorPct == 2.0, pkLoud + " / " + pkQuiet);
@@ -243,6 +243,18 @@ namespace IRDash
                 Ok("W19-A no setting or no match: the first capture device; no device at all: null", VoiceCore.PickMic(dn, "") == dn[0] && VoiceCore.PickMic(dn, "Blue Yeti") == dn[0] && VoiceCore.PickMic(dnone, "Blue Yeti") == null && VoiceCore.PickMic(null, "") == null, "");
                 Ok("W19-A the device list is ffmpeg -hide_banner -list_devices true -f dshow -i dummy", VoiceCore.ListDevicesArgs == "-hide_banner -list_devices true -f dshow -i dummy", "");
                 Ok("W19-A the thresholds: past the 44-byte header = open, 3,200 bytes = 100 ms at 16 kHz mono, 1.5 s to open", VoiceCore.WavHeader == 44 && VoiceCore.MinAudioBytes == 3200 && VoiceCore.StartWaitMs == 1500, "");
+
+                // W22-A: the real ffmpeg 7 listing shape (UTF-8, an accented name, "(audio, video)" and "(none)" lines) and the capture's flags
+                List<string> d7 = VoiceCore.ParseDevices(File.ReadAllText(Path.Combine(fixtures, "devices-ffmpeg7.stderr"), new UTF8Encoding(false)));
+                Ok("W22-A devices, ffmpeg 7 listing: the accented name whole, the (audio, video) device in, the camera and the (none) line out", d7.Count == 2 && d7[0] == "Micr\u00f3fono (Realtek(R) Audio)" && d7[1] == "Game Capture HD60 X", string.Join(" | ", d7.ToArray()));
+                byte[] f7 = File.ReadAllBytes(Path.Combine(fixtures, "devices-ffmpeg7.stderr"));
+                Ok("W22-A the ffmpeg 7 fixture is UTF-8 without a BOM (the listing is read as UTF-8)", !(f7.Length > 2 && f7[0] == 0xEF && f7[1] == 0xBB) && Encoding.UTF8.GetString(f7).Contains("Micr\u00f3fono"), "");
+                string fa2 = VoiceCore.FfmpegArgs("Mic", "C:\\t\\v.wav");
+                int iAbs = fa2.IndexOf("-audio_buffer_size 50", StringComparison.Ordinal), iIn = fa2.IndexOf(" -i ", StringComparison.Ordinal), iFl = fa2.IndexOf("-flush_packets 1", StringComparison.Ordinal);
+                Ok("W22-A ffmpeg carries -audio_buffer_size 50 before -i (dshow's input option) and -flush_packets 1 before the output, so the wav grows at once", iAbs > 0 && iAbs < iIn && iFl > iIn && iFl < fa2.IndexOf(" -y ", StringComparison.Ordinal), fa2);
+                Ok("W22-A the listing is cut off at 1.5 s and STARTING outlasts it (cap + open time + margin)", VoiceCore.ListCapMs == 1500 && VoiceCore.StartingMs == 3500, VoiceCore.StartingMs + "");
+                Ok("W22-A the stderr tail: the last three non-empty lines, 160 characters each", VoiceCore.StderrTail(new List<string>(new[] { "a", "b", "", "c", "d" })) == "b | c | d" && VoiceCore.StderrTail(new List<string>(new[] { new string('x', 200) })).Length == 160 && VoiceCore.StderrTail(null) == "", "");
+                Ok("W22-A the pick is matched for an exact, any-case or part name, fallback for a mismatch or no setting", VoiceCore.MicMatched(dn, "Line In (Realtek(R) Audio)", "Line In (Realtek(R) Audio)") && VoiceCore.MicMatched(dn, "realtek", "Line In (Realtek(R) Audio)") && !VoiceCore.MicMatched(dn, "Blue Yeti", dn[0]) && !VoiceCore.MicMatched(dn, "", dn[0]), "");
 
                 // W19-A: no layout said, the track has two: the layout of his last drive there (any car), in the plan's words
                 VoiceCore.Lists LR = VoiceCore.ReadLists(listsRecent);
@@ -402,6 +414,13 @@ namespace IRDash
                 Ok("W16-D the words for each intent", VoiceCore.PressFailWords("share") == "NOT SHARED" && VoiceCore.PressFailWords("highlights") == "NOT SHARED" && VoiceCore.PressFailWords("watch") == "NOT PLAYED" && VoiceCore.PressFailWords("drive") == "NOT STARTED", "");
                 Gap(); Ini(oaUrl + "voice_key=sk-test-SECRET123\r\n"); Clear();
 
+                // W22-A: an immediate press the route refuses (volume, 409) shows its failure word, never green
+                Gap(); Ini(oaUrl + "voice_key=sk-test-SECRET123\r\nvoice_press_status=409\r\n"); Clear();
+                Answer(OpenAiEnvelope("{\"heard\":\"volume up\",\"intent\":\"volume\",\"args\":{\"dir\":\"up\"},\"say\":\"\"}"), 0, 200); Press("toggle");
+                bool vw = WaitState("done", 8000); Thread.Sleep(300); km = Msg();
+                Ok("W22-A volume up refused (409): NOT DONE in red, never the plan's green", vw && Sv(km, "text") == "NOT DONE" && Sv(km, "kind") == "no" && Did().Count == 1 && Did()[0] == "c=sndvol&a=sim:+5", Sv(km, "text") + " " + Sv(km, "kind") + " / " + string.Join(" ", Did().ToArray()));
+                Gap(); Ini(oaUrl + "voice_key=sk-test-SECRET123\r\n"); Clear();
+
                 // silence or noise by level: nothing is sent
                 Gap(); Clear(); int sent = Requests(); Ini(oaUrl + "voice_key=sk-test-SECRET123\r\n", "silent.wav");
                 Press("toggle");
@@ -473,6 +492,15 @@ namespace IRDash
                 Gap(); Clear(); ClearTones(); before = Requests(); Ini(key1 + "voice_capture_ms=4000\r\n"); System.Diagnostics.Stopwatch nm = System.Diagnostics.Stopwatch.StartNew(); Press("toggle");
                 bool nmFail = WaitState("failed", 4000); long nmAt = nm.ElapsedMilliseconds;
                 Ok("W19-A no audio within 1.5 s: VOICE · NO MIC (after about 1.5 s, not 10), no tone, no request", nmFail && Sv(Msg(), "text") == "VOICE · NO MIC" && nmAt >= 1400 && nmAt < 3500 && Tones().Count == 0 && Requests() == before, nmAt + " ms " + Sv(Msg(), "text"));
+                // W22-A: ffmpeg's last words are in the NO MIC log line (the pretend capture says them through the seam)
+                Gap(); Clear(); ClearTones(); Ini(key1 + "voice_capture_ms=4000\r\nvoice_capture_stderr=first line|[dshow @ 0] Could not run graph (device in use)|[in#0 @ 0] Error opening input: I/O error|" + new string('z', 200) + "\r\n"); Press("toggle");
+                bool tailFail = WaitState("failed", 4000); Log.Flush(3000); string tlog = File.ReadAllText(Log.FilePath);
+                Ok("W22-A NO MIC logs ffmpeg's last three stderr lines (160 characters each, the first line left out)", tailFail && tlog.Contains("ffmpeg said: [dshow @ 0] Could not run graph (device in use) | [in#0 @ 0] Error opening input: I/O error | " + new string('z', 160)) && !tlog.Contains("first line") && !tlog.Contains(new string('z', 161)), "");
+                // W22-A: a listing slower than 1 s shows STARTING again once it is read
+                Gap(); Clear(); ClearTones(); Ini(key1 + "voice_list_ms=1200\r\nvoice_capture_ms=300\r\nvoice_capture_hold=1500\r\n"); Answer(OpenAiEnvelope(show), 0, 200); Press("toggle");
+                Thread.Sleep(1350); km = Msg();
+                Ok("W22-A a slow listing (1.2 s): STARTING is shown again after it (the mic opens 0.3 s later)", Sv(km, "text") == "STARTING" || Sv(km, "text") == "LISTENING", Sv(km, "text"));
+                WaitState("done", 8000); Thread.Sleep(300); before = Requests();     // this one asked the pretend model once
                 // a 1-byte wav after a normal end, and a press stopped before 100 ms of audio: DIDN'T CATCH THAT, never NO MIC
                 Gap(); Clear(); Ini(key1, "one-byte.wav"); Press("toggle");
                 bool sh = WaitState("done", 6000); km = Msg();
@@ -517,7 +545,7 @@ namespace IRDash
                 Ok("the log says why there was no answer (timed out, HTTP 401 invalid_api_key, HTTP 429 insufficient_quota, HTTP 400 API_KEY_INVALID)", log.Contains("timed out after 1 s") && log.Contains("HTTP 401 invalid_api_key") && log.Contains("HTTP 429 insufficient_quota") && log.Contains("HTTP 429 rate_limit_exceeded") && log.Contains("HTTP 400 API_KEY_INVALID") && log.Contains("HTTP 404 model_not_found"), "");
                 Ok("W19-A no provider error body reaches the log (its code only)", log.IndexOf("BODYTEXT", StringComparison.Ordinal) < 0 && log.IndexOf("exceeded your current quota", StringComparison.Ordinal) < 0, "");
                 Ok("the log names the quiet capture's peak and that nothing was sent", System.Text.RegularExpressions.Regex.IsMatch(log, "voice: too quiet \\(peak [01] %, under 2 %\\): nothing sent"), "");
-                Ok("W19-A the log names the mic it picked and how many there were", log.Contains("voice: mic Microphone (Arctis Nova Pro Wir (of 2)") && log.Contains("voice: mic Headset Microphone (Arctis Nova Pro Wireless) (of 1)") && log.Contains("voice: mic Test Mic (of 1)"), "");
+                Ok("W19-A the log names the mic it picked and how many there were", log.Contains("voice: mic Microphone (Arctis Nova Pro Wir (of 2, want=Microphone (Arctis Nova Pro Wireless), matched)") && log.Contains("voice: mic Headset Microphone (Arctis Nova Pro Wireless) (of 1, want=Blue Yeti, fallback)") && log.Contains("voice: mic Test Mic (of 1, want="), "");
                 Ok("W19-A the log says when the mic opened, why NO MIC, and a press too short", System.Text.RegularExpressions.Regex.IsMatch(log, "voice: listening \\(mic open after 0\\.[5-9] s\\)") && log.Contains("capture: no mic (no capture device)") && log.Contains("capture: no mic (nothing from the mic in 1.5 s)") && log.Contains("capture: no mic (ffmpeg did not start)") && log.Contains("capture: no mic (ffmpeg did not list devices)") && System.Text.RegularExpressions.Regex.IsMatch(log, "voice: too short \\(1 bytes, under 100 ms of audio\\): nothing sent"), "");
                 Ok("the log names each refusal while a session is on", log.Contains("voice: drive refused: a session is on") && log.Contains("voice: restart_race refused: a session is on") && log.Contains("voice: again refused: a session is on") &&
                     log.Contains("voice: share refused: a session is on") && log.Contains("voice: highlights refused: a session is on") && log.Contains("voice: watch refused: a session is on"), "");
