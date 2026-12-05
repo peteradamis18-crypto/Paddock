@@ -56,6 +56,8 @@ foreach ($s in $short) {
 }
 if (-not $done) { '  info  no short old session found to check the "too few laps" answer' }
 $pz = Get-ChildItem $tel -Filter 'porsche718gt4_roadamerica 2026 full 2026-10-18 08-36-50.ibt' | Where-Object { $_.LastWriteTime -lt $old } | Select-Object -First 1
+# W50: a partial lap is its source lap's own copy (SameLap compares Lap, SessionNum and Path): it keeps the SessionNum
+Check 'W50 a partial lap copies SessionNum from its source lap (SameLap with its source)' ((Get-Content (Join-Path $root 'dash\src\partial.cs') -Raw) -match 'v\.Lap = lap\.Lap; v\.SessionNum = lap\.SessionNum;')
 if ($pz) {
   $q = Run $pz.Name; $c = $q.obj
   Check "08-36-50 (no full lap): mode $($c.mode), part of lap $($c.lap.lap) $($c.lap.cover.text), $(@($c.corners).Count) corners against the best lap ever $($c.ref.time)" ($c.ready -and $c.mode -eq 'partial' -and $c.lap.partial -and [double]$c.lap.cover.toPct -gt 0.4 -and @($c.corners).Count -ge 3 -and $c.ref.kind -match 'best ever')

@@ -509,6 +509,8 @@ namespace IRDash
         // "Restarting the race." is said; the words and the say name why
         public const string NotOfficial = "NOT IN AN OFFICIAL RACE", NotOfficialSay = "Not in an official race.";
         public static bool NeedsNotOfficial(string intent) { return intent == "restart_race" || intent == "skip" || intent == "pause" || intent == "friends"; }
+        // "friends off" puts his own wheel back, so it is never refused (only friends on is)
+        public static bool NeedsNotOfficial(string intent, string log) { return NeedsNotOfficial(intent) && !(intent == "friends" && log == "friends off"); }
         // W15-C: these act on the last race; share and highlights go to YouTube, so they need its sign-in too
         public static bool NeedsRace(string intent) { return intent == "share" || intent == "highlights" || intent == "watch"; }
         public static bool NeedsSignIn(string intent) { return intent == "share" || intent == "highlights"; }
@@ -1191,7 +1193,7 @@ namespace IRDash
                 }
                 if (VoiceCore.NeedsNoSession(p.Intent) && SessionOn()) { Done(VoiceCore.NotNow, "", "voice: " + p.Intent + " refused: a session is on"); return; }
                 if (VoiceCore.NeedsSession(p.Intent) && !SessionOn()) { Done(VoiceCore.NotInSession, "", "voice: " + p.Intent + " refused: no session"); return; }
-                if (VoiceCore.NeedsNotOfficial(p.Intent) && Official()) { Refused(my, VoiceCore.NotOfficial, VoiceCore.NotOfficialSay, "voice: " + p.Intent + " refused: an official race"); return; }
+                if (VoiceCore.NeedsNotOfficial(p.Intent, p.Log) && Official()) { Refused(my, VoiceCore.NotOfficial, VoiceCore.NotOfficialSay, "voice: " + p.Intent + " refused: an official race"); return; }
                 if (p.Intent == "restart_race" && CarMoving()) { Done(VoiceCore.NotWhileDriving, "", "voice: restart_race refused: the car is moving"); return; }
                 if (VoiceCore.NeedsSignIn(p.Intent) && !signedIn) { Done(VoiceCore.NotSignedIn, "", "voice: " + p.Intent + " refused: YouTube is not signed in"); return; }
                 // W32-D: the promise comes after the check: no highlights, waiting or already shared = the word, nothing pressed or said

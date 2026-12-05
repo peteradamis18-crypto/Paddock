@@ -535,6 +535,9 @@ namespace IRDash
                 }
                 Gap(); Clear(); ClearSaid(); Answer(OpenAiEnvelope("{\"heard\":\"get out\",\"intent\":\"getout\",\"args\":{},\"say\":\"Getting out.\"}"), 0, 200); Press("toggle");
                 Ok("W47-B getout in an official race is not refused here (irdeck holds it on the grid itself): the deck's GET OUT at once", WaitState("done", 8000) && WaitDid(1, 2000) && Did()[0] == "c=key&a=get-out", string.Join(" ", Did().ToArray()));
+                // W50: "friends off" puts his own wheel back: not refused in an official race (only friends on / start / next are)
+                Gap(); Clear(); ClearSaid(); Answer(OpenAiEnvelope("{\"heard\":\"friends off\",\"intent\":\"friends\",\"args\":{\"state\":\"off\"},\"say\":\"x\"}"), 0, 200); Press("toggle");
+                Ok("W50 friends off in an official race is not refused: c=off goes", WaitState("done", 8000) && WaitDid(1, 2000) && Did()[0] == "c=off" && VoiceCore.NeedsNotOfficial("friends", "friends on") && !VoiceCore.NeedsNotOfficial("friends", "friends off"), string.Join(" ", Did().ToArray()));
                 // an AI race (Official: 0), same session: restart_race goes as before (the window, then the RESTART key)
                 Gap(); Ini(k1 + "voice_official=0\r\n");
                 Gap(); Clear(); ClearSaid(); Answer(OpenAiEnvelope("{\"heard\":\"restart\",\"intent\":\"restart_race\",\"args\":{},\"say\":\"x\"}"), 0, 200); Press("toggle");

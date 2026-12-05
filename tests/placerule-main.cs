@@ -97,6 +97,16 @@ namespace IRDash
             Ok("4. REVIEW: a qualifying row still wins over the parade (P6)", Convert.ToInt32(rvQual["startPosition"]) == 6, rvQual["startPosition"].ToString());
             Dictionary<string, object> rvNoYaml = Review(withParade, "", 2);
             Ok("4. no session info at all: the parade place (20) before the first crossing (6)", Convert.ToInt32(rvNoYaml["startPosition"]) == 20, rvNoYaml["startPosition"].ToString());
+            // W50: the parade place is the start only when he has no qualifying row (GridRow, set at the green); a mixed field gains class place against class place
+            RfData dg = RfData.FromJson(logText); dg.ParadePos = 20; dg.ParadeCPos = 20; dg.GridRow = true;
+            string gJson = dg.ToJson(false, RfSummary.Build(dg), true);
+            Ok("6. the log keeps GridRow through its JSON (gr), an older log reads false", RfData.FromJson(gJson).GridRow && gJson.Contains("\"gr\":1") && !d.GridRow && !back.GridRow);
+            Dictionary<string, object> rvGr = StoryResult(RfData.FromJson(gJson));
+            Ok("6. a qualifying row for him: the parade place (20) is not his start, the first crossing is (" + rvNoYaml["startPosition"] + " is the parade; here 6)", Convert.ToInt32(rvGr["startPosition"]) == 6, rvGr["startPosition"].ToString());
+            RfData dm = RfData.FromJson(logText); dm.ParadePos = 20; dm.ParadeCPos = 12;
+            foreach (RfCar c in dm.Cars) if (!c.Me) { c.Cls = c.Cls + "X"; break; }
+            Dictionary<string, object> rvMix = StoryResult(RfData.FromJson(dm.ToJson(false, RfSummary.Build(dm), true)));
+            Ok("6. a mixed field: START is the class parade place (12) and the gain is class against class (12 - class place)", Convert.ToInt32(rvMix["startPosition"]) == 12 && Convert.ToInt32(rvMix["positionsGained"]) == 12 - Convert.ToInt32(rvMix["classPosition"]), rvMix["startPosition"] + " gained " + rvMix["positionsGained"] + " class " + rvMix["classPosition"]);
 
             // W46-B/C: what the story's result says about the race itself (the 21:27 race was a real official GR86 race: Official 1, no AI)
             RfData dk = RfData.FromJson(logText); dk.IncLimit = 17;

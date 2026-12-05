@@ -83,6 +83,9 @@ namespace IRDeck
             catch { return false; }
         }
 
+        // a crashed sim can leave the SDK memory "connected" while another program holds it: a session counts only with the sim process (or the test fixture)
+        static bool SessSimUp() { return SessFixtureOn() || SimProcRunning(); }
+
         static bool SessFixtureOn()
         {
             string p = Environment.GetEnvironmentVariable("PADDOCK_SESSION_FIXTURE");
@@ -91,12 +94,12 @@ namespace IRDeck
 
         // W47-A: the two facts the refusals read. Both come from one Snap (telemetry + the session info YAML).
         // SessOfficial: a session is on and its info says "Official: 1" (WeekendInfo). A Test Drive and an AI race say 0.
-        static bool SessOfficial() { SessSnap s = Snap(); return s.Live && DeckRules.IsOfficialInfo(s.Info); }
+        static bool SessOfficial() { SessSnap s = Snap(); return s.Live && SessSimUp() && DeckRules.IsOfficialInfo(s.Info); }
         // SessState: the telemetry's SessionState (-1 = no session; 1 get in car, 2 warmup, 3 parade laps, 4 racing, 5 checkered, 6 cool down)
         // and the type of the sub-session that is running ("Race", "Qualify", "Practice", ...).
         static int SessState(out string type) { SessSnap s = Snap(); type = s.Type; return s.Live ? s.State : -1; }
         // GET OUT / RESET CAR before the green flag of an official race: refused, nothing sent
-        static bool SessBeforeGreen() { SessSnap s = Snap(); return s.Live && DeckRules.BeforeGreen(DeckRules.IsOfficialInfo(s.Info), s.Type, s.State); }
+        static bool SessBeforeGreen() { SessSnap s = Snap(); return s.Live && SessSimUp() && DeckRules.BeforeGreen(DeckRules.IsOfficialInfo(s.Info), s.Type, s.State); }
         // The sim process runs but the SDK is not connected: iRacing is loading (an official race can take minutes). PADDOCK_TEST=1 with
         // PADDOCK_PRETEND_SIM_LOADING=1 pretends the process, so a test can see the refusal without a sim.
         static bool SimProcRunning()

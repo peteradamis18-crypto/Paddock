@@ -108,7 +108,8 @@ namespace IRDeck
             // Every guest command is refused before it reads or writes anything.
             // `guest off` is never refused: a wheel left light by a guest drive must always come back (as KIDS always unlocks)
             string v0 = a[0].ToLowerInvariant();
-            if (v0 != "off" && SessOfficial()) return Refuse("guest " + a[0].ToLowerInvariant() + ": refused - an official race is on - friends mode stays off", OfficialNoWords);
+            // restore and voice too: Guest.Tick runs them every 15 s to put his own wheel strength and CrewChief name back; refusing them left the wheel light and flashed NOT IN AN OFFICIAL RACE every 15 s
+            if (v0 != "off" && v0 != "restore" && v0 != "voice" && SessOfficial()) return Refuse("guest " + a[0].ToLowerInvariant() + ": refused - an official race is on - friends mode stays off", OfficialNoWords);
             var ini = GuestIni();
             var st = GuestState();
             LoadOwn(st);
