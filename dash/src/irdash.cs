@@ -343,7 +343,12 @@ namespace IRDash
                     canKeep = false; keptOpen = false; handedOff = false; costPath = null;
                     long t0 = Stopwatch.GetTimestamp();
                     try { HandleOne(c, s); }
-                    finally { CostLedger.AddHttp(costPath, Stopwatch.GetTimestamp() - t0); }     // W18-A: HTTP in the cost line, per route
+                    finally
+                    {
+                        CostLedger.AddHttp(costPath, Stopwatch.GetTimestamp() - t0);     // W18-A: HTTP in the cost line, per route
+                        // W59-B: once per start, how long the server took to answer its first request (the deploy's outage, readable)
+                        if (costPath != null) Program.NoteFirstRequest();
+                    }
                     if (handedOff) { mine = false; return; }      // /stream: its own thread has the connection now
                     if (!keptOpen) break;
                 }
@@ -408,6 +413,8 @@ namespace IRDash
                     if (q >= 0) { path = target.Substring(0, q); query = target.Substring(q + 1); }
                     path = Uri.UnescapeDataString(path);
                     costPath = path;
+                    // W59-A: a request with the add-on's secret is the add-on page alive (only it has the secret), whichever route it asks
+                    { string axp; hdr.TryGetValue("X-Paddock", out axp); if (!string.IsNullOrEmpty(axp) && axp.Length > 1 && axp != "1") { string asec = DeckSecret.Active(); if (asec != null && axp == asec) Showcase.AddOnAlive(path); } }
                     // the Stream Deck add-on sends X-Paddock (W0-2), so its browser asks first; only Paddock's own pages get a yes (rigstate.cs Gate)
                     if (method == "OPTIONS")
                     {
@@ -2687,6 +2694,11 @@ namespace IRDash
         public static double UptimeSec { get { return GetTickCount64() / 1000.0; } }
         // seconds since the Stream Deck add-on last asked us anything (it asks every 2 s); Rig Doctor uses this
         public static double DeckPollAge { get { lock (gate) return deckPollAt == DateTime.MinValue ? double.MaxValue : (DateTime.Now - deckPollAt).TotalSeconds; } }
+        // W59-A: which route last proved the add-on alive (for the install's give-up line), and the call that records any such sign:
+        // a request carrying the add-on's secret is the add-on whatever route it uses (its beat / summary go out only every 5 s)
+        static string deckRoute = "";
+        public static string DeckPollRoute { get { lock (gate) return deckRoute.Length == 0 ? "-" : deckRoute; } }
+        public static void AddOnAlive(string route) { lock (gate) { deckPollAt = DateTime.Now; deckRoute = route; } }
 
         static DateTime introUntil = DateTime.MinValue;
         // The intro is playing or about to (about 7 s long since W3-2: five lights, then the dial; the photos follow it); the side-screen gallery waits for it.
@@ -2708,14 +2720,14 @@ namespace IRDash
         public static string Peek() { lock (gate) return "{\"play\":false,\"seq\":" + seq + ",\"driving\":" + (Program.IsDriving ? "true" : "false") + "}"; }
 
         // W5-5: the add-on's heartbeat: it is alive (DeckPollAge, the "connected" line) but nothing is asked or played
-        public static void Beat() { lock (gate) { deckPollAt = DateTime.Now; if (!deckSeen) { deckSeen = true; Log.W("showcase: Stream Deck add-on connected (heartbeat)"); } } }
+        public static void Beat() { lock (gate) { deckPollAt = DateTime.Now; deckRoute = "/deck/beat"; if (!deckSeen) { deckSeen = true; Log.W("showcase: Stream Deck add-on connected (heartbeat)"); } } }
 
         public static string Json(string who)
         {
             lock (gate)
             {
                 who = (who == "deck") ? "deck" : "page";
-                if (who == "deck") deckPollAt = DateTime.Now;
+                if (who == "deck") { deckPollAt = DateTime.Now; deckRoute = "/deck/summary"; }
                 if (who == "deck" && !deckSeen) { deckSeen = true; Log.W("showcase: Stream Deck add-on connected"); }
                 bool play = false;
                 if (!Program.IsDriving && UptimeSec < 600 && !bootPlayed.Contains(who)) { play = true; bootPlayed.Add(who); introUntil = DateTime.Now.AddSeconds(8); }
@@ -2810,6 +2822,29 @@ namespace IRDash
         public static string RootDir { get { return Path.GetDirectoryName(Dir); } }   // the iRacingDeck folder
         public static string IniFile;
         public static DateTime StartedAt = DateTime.Now;
+        // W59-B: the stop line, "irdash: stopping (<why>), up N min"; the first reason to arrive wins (tray Exit before the process-exit hook)
+        public static string StopLine(string why, TimeSpan up) { return "irdash: stopping (" + why + "), up " + ((long)Math.Round(up.TotalMinutes)).ToString(CultureInfo.InvariantCulture) + " min"; }
+        static int stopLogged;
+        static string RunMarker { get { return Path.Combine(Dir, "irdash.run"); } }
+        public static void LogStop(string why)
+        {
+            if (Interlocked.Exchange(ref stopLogged, 1) != 0) return;
+            try { Log.W(StopLine(why, DateTime.Now - StartedAt)); Log.Flush(1000); } catch { }
+            if (!TestMode) { try { File.Delete(RunMarker); } catch { } }
+        }
+        // a marker left by a run that never reached LogStop = it was killed (a deploy) or crashed; then this run's marker goes down
+        static void NoteLastRun()
+        {
+            try
+            {
+                if (File.Exists(RunMarker)) Log.W("irdash: the previous run left no stop line (killed by a deploy, or crashed)");
+                File.WriteAllText(RunMarker, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
+            }
+            catch { }
+        }
+        static int firstServed;
+        public static string FirstLine(TimeSpan since) { return "http: first request served " + ((long)since.TotalMilliseconds).ToString(CultureInfo.InvariantCulture) + " ms after start"; }
+        public static void NoteFirstRequest() { if (Interlocked.Exchange(ref firstServed, 1) == 0) Log.W(FirstLine(DateTime.Now - StartedAt)); }
         const string WindowTitle = "iRacing Dash";
         static Config cfg;
         static NotifyIcon tray;
@@ -2901,6 +2936,10 @@ namespace IRDash
 
             Application.EnableVisualStyles();
             Log.W("irdash starting on port " + cfg.Port);
+            // W59-B: 2026-12-05 fifteen restarts left only "starting" lines, so a deploy's outage could not be read. An orderly stop says
+            // why and how long it ran; a kill (build.ps1's Stop-Process, a crash) cannot, so the marker file tells the next start.
+            AppDomain.CurrentDomain.ProcessExit += delegate { LogStop("process exit"); };
+            if (!TestMode) NoteLastRun();
             Nightly.Port = cfg.Port;
             Server server = new Server(cfg.Port, Path.Combine(Dir, "www"), Path.Combine(Dir, "maps"));
             // The port can still be held for a few seconds by the copy that just closed (a restart) or by a program that inherited it.
@@ -2988,6 +3027,7 @@ namespace IRDash
                 tguard.IsBackground = true; tguard.Priority = ThreadPriority.BelowNormal; tguard.Name = "Guard"; tguard.Start();
                 TestQuit.WaitOne();
                 Jobs.Drain(5000);      // the same as the tray's Exit
+                LogStop("test quit");
                 Log.W("test mode: quit");
                 Log.Flush(2000);
                 GC.KeepAlive(mutex);
@@ -3006,9 +3046,9 @@ namespace IRDash
             menu.Items.Add("Play intro", null, delegate { Showcase.Request(); });
             menu.Items.Add("Open folder", null, delegate { Process.Start("explorer.exe", "\"" + Dir + "\""); });
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("Exit", null, delegate { Jobs.Drain(5000); CloseDashboard(); tray.Visible = false; Application.Exit(); });
+            menu.Items.Add("Exit", null, delegate { LogStop("tray Exit"); Jobs.Drain(5000); CloseDashboard(); tray.Visible = false; Application.Exit(); });
             // Windows is shutting down or signing out (also after the SHUT DOWN key): the waiting saves are written first (W0-3 review #7)
-            Microsoft.Win32.SystemEvents.SessionEnding += delegate { Jobs.Drain(4000); Log.Flush(1000); };
+            Microsoft.Win32.SystemEvents.SessionEnding += delegate { LogStop("Windows session ending"); Jobs.Drain(4000); Log.Flush(1000); };
             tray.ContextMenuStrip = menu;
             tray.DoubleClick += delegate { OpenDashboard(); };
 

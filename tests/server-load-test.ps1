@@ -281,6 +281,11 @@ try {
   [void](Get '/api/test/quit' 3000); for ($i = 0; $i -lt 20 -and -not $p.HasExited; $i++) { Start-Sleep -Milliseconds 500 }
   $log = Get-Content "$dir\dash\irdash.log" -Raw
   Check 'irdash closed and wrote the Vault save first, without waiting for the grace period' ($p.HasExited -and $log -match 'jobs: vault save ran at exit')
+  # W59-B: the stop and the first answered request are in the log (2026-12-05: fifteen restarts showed only "starting")
+  Check 'W59-B: the log says "irdash: stopping (test quit), up N min" once' ((([regex]::Matches($log, 'irdash: stopping \(test quit\), up \d+ min')).Count) -eq 1)
+  Check 'W59-B: the log says "http: first request served N ms after start" once, before the stop line' ((([regex]::Matches($log, 'http: first request served \d+ ms after start')).Count) -eq 1 -and ($log.IndexOf('http: first request served') -lt $log.IndexOf('irdash: stopping')))
+  $dsrc = [IO.File]::ReadAllText((Join-Path (Split-Path -Parent $PSScriptRoot) 'dash\src\irdash.cs'))
+  Check 'W59-B: the stop line is formed from why and uptime (StopLine) and the tray Exit, session end and test quit all call LogStop' (($dsrc -match '"irdash: stopping \(" \+ why \+ "\), up " \+') -and ($dsrc -match 'LogStop\("tray Exit"\)') -and ($dsrc -match 'LogStop\("Windows session ending"\)') -and ($dsrc -match 'LogStop\("test quit"\)') -and ($dsrc -match 'ProcessExit \+= delegate \{ LogStop\("process exit"\)'))
   ''
   $summary
 }

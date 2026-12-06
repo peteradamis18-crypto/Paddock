@@ -801,7 +801,7 @@ namespace IRDash
     sealed class PerfProc
     {
         public long Start, End; public int N, Dips; public double AvgFps, Sim, Paddock, Irdash, Browser, Overlays, Crew, CostMs, Normal;
-        public string TrackKey = "", Ctx = "", OthersRaw = "";
+        public string TrackKey = "", Ctx = "", OthersRaw = "", Busiest = "";   // Busiest: W59-D, the log line's "busiest other" text (not stored in the tsv)
         public List<PerfOther> Others = new List<PerfOther>();
         public static readonly string Header = "# start\tend\tsamples\tavgFps\tsim\tpaddock\tirdash\tbrowser\toverlays\tcrewchief\tothers\tdips\tcostMs\ttrackKey\tctx\tnormal\tv";
 
@@ -858,6 +858,54 @@ namespace IRDash
         static readonly List<PerfProc> testProcs = new List<PerfProc>();          // drives made while the test hook's pretend session is on: never written to disk
         static readonly Dictionary<int, PState> procs = new Dictionary<int, PState>();
         static readonly HashSet<int> dashPids = new HashSet<int>(), knownBrowsers = new HashSet<int>();
+
+        // W59-D: 2026-12-04 an agent's `find` cost fps through four drives and the log only said "busiest other: find". For a busy shell tool the
+        // command line (first 80 chars) and the parent program's name are looked up once per program id, off the sampler's own thread.
+        static readonly HashSet<int> cmdAsked = new HashSet<int>();
+        static readonly Dictionary<string, string> shellCmd = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        internal static bool IsShellTool(string name)
+        {
+            switch ((name ?? "").ToLowerInvariant())
+            {
+                case "find": case "grep": case "rg": case "powershell": case "pwsh": case "python": case "python3": case "bash": case "node": case "cmd": case "sh": return true;
+            }
+            return false;
+        }
+        internal static string CmdText(string commandLine, string parent)
+        {
+            string c = (commandLine ?? "").Replace('\r', ' ').Replace('\n', ' ').Replace('\t', ' ').Trim();
+            if (c.Length > 80) c = c.Substring(0, 80);
+            return c.Length == 0 ? "" : c + ((parent ?? "").Length > 0 ? " <- " + parent : "");
+        }
+        // "find 87 %" and, for a shell tool with a known command line, "find 87 % [find C:\ -name x <- claude]"
+        internal static string BusiestText(string name, double avg, string cmd)
+        {
+            string t = name + " " + avg.ToString("0", Perf.Inv) + " %";
+            return IsShellTool(name) && !string.IsNullOrEmpty(cmd) ? t + " [" + cmd + "]" : t;
+        }
+        static string CmdFor(string name) { string c; lock (gate) { return shellCmd.TryGetValue(name, out c) ? c : ""; } }
+        static void AskShellCmd(int pid, string name)
+        {
+            lock (gate) { if (!cmdAsked.Add(pid)) return; }
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    string cl = "", par = "";
+                    using (ManagementObjectSearcher s = new ManagementObjectSearcher("SELECT CommandLine, ParentProcessId FROM Win32_Process WHERE ProcessId = " + pid))
+                    using (ManagementObjectCollection c = s.Get())
+                        foreach (ManagementBaseObject o in c)
+                            using (o)
+                            {
+                                cl = Convert.ToString(o["CommandLine"]);
+                                try { using (Process pr = Process.GetProcessById(Convert.ToInt32(o["ParentProcessId"]))) par = pr.ProcessName; } catch { }
+                            }
+                    string t = CmdText(cl, par);
+                    if (t.Length > 0) lock (gate) shellCmd[name] = t;
+                }
+                catch { }
+            });
+        }
         static readonly Dictionary<int, string> dashType = new Dictionary<int, string>();   // O1: the dashboard browser's programs by kind (BrowserKind)
         // O1: what a Chrome / Edge program is, from its command line: "page" (a renderer: the top screen's scripts and drawing), "gpu",
         // "utility" (network, audio ...) or "main" (the browser itself). The CPU climb over a long drive was the dashboard browser; this says which part.
@@ -1081,6 +1129,7 @@ namespace IRDash
                         if (pct > 0.05)
                         {
                             string grp = GroupOf(name, pid, simProc); double v; g.TryGetValue(grp, out v); g[grp] = v + pct;
+                            if (pct >= 3 && grp == name && IsShellTool(name)) AskShellCmd(pid, name);      // W59-D
                             if (grp == PaddockBrowser) { string k; lock (gate) { if (!dashType.TryGetValue(pid, out k)) k = "other"; } double w; split.TryGetValue(k, out w); split[k] = w + pct; }
                         }
                     }
@@ -1120,6 +1169,7 @@ namespace IRDash
         static void Open(Frame f)
         {
             seg = new Seg(); seg.Start = DateTime.Now; seg.Fake = Sdk.TestHook;
+            lock (gate) { shellCmd.Clear(); cmdAsked.Clear(); }      // W59-D: this drive's command lines only
             string y = f.SessionYaml ?? "";
             seg.TrackKey = TrackMaps.MakeKey(TrackMaps.YamlValue(y, "TrackID"), TrackMaps.YamlValue(y, "TrackName"));
             seg.Car = PerfReport.MyCar(y);
@@ -1159,6 +1209,7 @@ namespace IRDash
             StringBuilder sb = new StringBuilder();
             foreach (PerfOther o in others) { if (sb.Length > 0) sb.Append(';'); sb.Append(o.Name).Append('~').Append(o.Avg.ToString("0.#", Perf.Inv)).Append('~').Append(o.Dip.ToString("0.#", Perf.Inv)); }
             p.OthersRaw = sb.ToString();
+            p.Busiest = others.Count > 0 ? BusiestText(others[0].Name, others[0].Avg, CmdFor(others[0].Name)) : "";
             lock (gate)
             {
                 if (s.Fake) { testProcs.Add(p); return; }
@@ -1171,7 +1222,7 @@ namespace IRDash
                 catch (Exception ex) { Log.W("perf: cannot write perf-procs.tsv: " + ex.Message); }
             }
             Log.W("perf: drive over - " + p.N + " samples, " + Math.Round(p.AvgFps) + " fps, " + p.Dips + " dips, Paddock " + p.Paddock.ToString("0", Perf.Inv) + " % of a core" +
-                  (others.Count > 0 ? ", busiest other: " + others[0].Name + " " + others[0].Avg.ToString("0", Perf.Inv) + " %" : "") + SplitWords(s));
+                  (p.Busiest.Length > 0 ? ", busiest other: " + p.Busiest : "") + SplitWords(s));
         }
 
         // O1: " (Paddock program 5 %, top screen: page 12 %, gpu 4 %, main 1 %)" - where Paddock's share went in this drive
@@ -2536,9 +2587,15 @@ namespace IRDash
                         {
                             if (sb.Length > 1) sb.Append(',');
                             sb.Append("{\"samples\":").Append(p.N).Append(",\"dips\":").Append(p.Dips).Append(",\"avgFps\":").Append(Perf.N(p.AvgFps, "0.0")).Append(",\"sim\":").Append(Perf.N(p.Sim, "0.0")).Append(",\"paddock\":").Append(Perf.N(p.Paddock, "0.0"))
-                              .Append(",\"normal\":").Append(Perf.N(p.Normal, "0.0")).Append(",\"others\":").Append(Json_.S(p.OthersRaw)).Append('}');
+                              .Append(",\"normal\":").Append(Perf.N(p.Normal, "0.0")).Append(",\"others\":").Append(Json_.S(p.OthersRaw)).Append(",\"busiest\":").Append(Json_.S(p.Busiest)).Append('}');
                         }
                         return sb.Append(']').ToString();
+                    }
+                case "/perf/test/busiest":             // W59-D: pure text, a pretend busiest-other entry: ?name=find&avg=87&cmd=...
+                    {
+                        string bn, ba, bc; q.TryGetValue("name", out bn); q.TryGetValue("avg", out ba); q.TryGetValue("cmd", out bc);
+                        double bv; double.TryParse(ba ?? "0", NumberStyles.Float, Perf.Inv, out bv);
+                        return "{\"text\":" + Json_.S(PerfSampler.BusiestText(bn ?? "", bv, PerfSampler.CmdText(bc, "claude"))) + "}";
                     }
                 case "/perf/test/clear": PerfSampler.ClearTest(); return "{\"ok\":true}";
                 case "/perf/test/prio":

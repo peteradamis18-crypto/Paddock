@@ -52,6 +52,35 @@ try {
   $id = [IO.File]::ReadAllText((Join-Path $root 'dash\src\irdash.cs'))
   Check 'irdash.cs routes addoninstall (AddOn.Handles) and GET /api/addon' (($id -match 'AddOn\.Handles\(dc\)') -and ($id -match 'path == "/api/addon"'))
 
+  # W59-C: 1.17.0 asked /api/voice without X-Paddock and irdash refused it for 7 minutes (2026-12-04). Every request the add-on makes to a route that
+  # changes state (/api/* except Gate's read-only list) or with method POST must carry the header: through sendCmd, or an X-Paddock in the call itself.
+  Section '3b. plugin.html: every state-changing request carries X-Paddock (W59-C)'
+  $ro = @([regex]::Matches(([regex]::Match($rs, '(?s)ReadOnlyApi = new HashSet<string> \{(.*?)\};').Groups[1].Value), '"(/api/[^"]+)"') | ForEach-Object { $_.Groups[1].Value })
+  function Find-HeaderlessRequests($html) {
+    $bad = @()
+    foreach ($ln in ($html -split "`n")) {
+      foreach ($m in [regex]::Matches($ln, "(fetchT|fetch)\(([^\r]*)")) {
+        $call = $m.Groups[2].Value
+        if ($call -match 'X-Paddock') { continue }
+        $paths = @([regex]::Matches($call, "'(/api/[A-Za-z0-9/_-]+)") | ForEach-Object { $_.Groups[1].Value })
+        $changes = ($call -match "method\s*:\s*['""]POST['""]") -or @($paths | Where-Object { $ro -notcontains $_ }).Count -gt 0
+        if ($changes) { $bad += $ln.Trim() }
+      }
+    }
+    return $bad
+  }
+  $html = [IO.File]::ReadAllText((Join-Path $root 'deck-intro\plugin.html'), [Text.Encoding]::UTF8)
+  Check "the read-only list was read from rigstate.cs ($($ro.Count) routes, includes /api/review)" ($ro.Count -ge 5 -and $ro -contains '/api/review')
+  $bad = @(Find-HeaderlessRequests $html)
+  Check "plugin.html: no state-changing request without X-Paddock$(if ($bad.Count) { ' -> ' + $bad[0] })" ($bad.Count -eq 0)
+  Check 'plugin.html still has requests the lint can see (sendCmd, the /api/voice fetch)' (($html -match 'function sendCmd') -and ($html -match "/api/voice'"))
+  # the lint fails on a stripped copy: the /api/voice fetch without its header (what 1.17.0 shipped), and a POST without it
+  $stripped = $html.Replace("fetchT(API + '/api/voice', 0, { 'X-Paddock': PADDOCK_SECRET })", "fetchT(API + '/api/voice')")
+  Check 'negative: a copy with the /api/voice header stripped is caught' ($stripped -ne $html -and @(Find-HeaderlessRequests $stripped).Count -ge 1)
+  $post = $html + "`nfetch(API + '/anything', { method: 'POST' });`n"
+  Check 'negative: a POST fetch without the header is caught' (@(Find-HeaderlessRequests $post).Count -ge 1)
+  Check 'a POST fetch that carries the header passes' (@(Find-HeaderlessRequests ($html + "`nfetch(API + '/anything', { method: 'POST', headers: { 'X-Paddock': '1' } });`n")).Count -eq 0)
+
   Section '4. tools\addon-update.ps1 against a pretend irdash'
   $port = 18199
   $job = Start-Job -ArgumentList $port, $tmp -ScriptBlock {

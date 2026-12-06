@@ -32,6 +32,10 @@ namespace IRDash
         // after the first return. Now: connected within 40 s AND still connected 5 s later, the deck lock held the whole time.
         public static double WaitSeconds = 40, StableSeconds = 5, RestartAfterSeconds = 10;
         public static int PollMs = 500;
+        // W59-A: how fresh the add-on's last sign of life must be. Its heartbeat and summary go out every 5 s and none at all while the boot
+        // intro plays (8 s), so the old 4 s window was shorter than the 5 s StableSeconds: "connected" could never hold long enough
+        // (2026-12-05: six installs said "not stayed connected after 41-44 s"). Two beats plus the intro gap.
+        public static double AliveWindow = 15;
 
         // the last update since irdash started, for GET /api/addon (its real end, not the first return)
         static string lastState = "", lastVersion = "", lastSay = "";
@@ -67,7 +71,7 @@ namespace IRDash
 
         static bool Connected()
         {
-            try { return Showcase.DeckPollAge < 6; } catch { return false; }
+            try { return Showcase.DeckPollAge < AliveWindow; } catch { return false; }
         }
 
         // GET /api/addon; "update" is the last install since irdash started (null when none): state installing / done / failed,
@@ -214,7 +218,9 @@ namespace IRDash
                     code = 200; string s2 = "Add-on " + sv + " installed and running";
                     Mark("done", sv, s2, exits, t0); return Say(s2);
                 }
-                Log.W("addon: Stream Deck started but the add-on has not stayed connected after " + secs + " s" + (exits > 0 ? " (the app went away " + exits + (exits == 1 ? " time" : " times") + ")" : ""));
+                string lastSeen = "";
+                try { double pa = Showcase.DeckPollAge; lastSeen = pa > 86400 ? " (no request from the add-on at all)" : " (last request " + pa.ToString("0.0", CultureInfo.InvariantCulture) + " s ago via " + Showcase.DeckPollRoute + ")"; } catch { }
+                Log.W("addon: Stream Deck started but the add-on has not stayed connected after " + secs + " s" + lastSeen + (exits > 0? " (the app went away " + exits + (exits == 1 ? " time" : " times") + ")" : ""));
                 code = 409; string s3 = "Add-on " + sv + " copied, but it has not connected yet - look at the deck";
                 Mark("failed", sv, s3, exits, t0); lock (gate) lateOk = true; StartLateTimer(); return Say(s3);
             }
@@ -291,11 +297,12 @@ namespace IRDash
             if (!File.Exists(StreamDeckExe)) throw new Exception("Stream Deck is not installed");
             Process.Start(new ProcessStartInfo(StreamDeckExe, "--runinbk") { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(StreamDeckExe) });
         }
-        // the add-on asks irdash every 2 s: a poll newer than t (and fresh) proves the NEW add-on page is running in the current app
+        // any sign of life from the add-on (beat, summary, a request with its secret; Showcase.AddOnAlive): one newer than t (and fresh)
+        // proves the NEW add-on page is running in the current app
         static bool RealConnectedSince(DateTime t)
         {
             double age = Showcase.DeckPollAge;
-            return age < 4 && age < (DateTime.Now - t).TotalSeconds - 0.5;
+            return age < AliveWindow && age < (DateTime.Now - t).TotalSeconds - 0.5;
         }
     }
 }
