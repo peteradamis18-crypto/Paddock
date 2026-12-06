@@ -1084,3 +1084,36 @@ His series runs every 30 minutes, so "60 min before the next race" would hold ev
   - W59-D: the perf sampler's "busiest other" names the process's command line (first 80 chars) when it is a shell tool (find, grep, rg, powershell, python), so an agent's sweep is caught by name. Tests: perf-test with a fake busiest-other entry.
   - Branch from main; no add-on version bump (W58 takes 1.17.14); suites cannot run while the sim is open: the builder builds with -NoDeploy, writes the tests, runs bom-lint, and reports which suites the lead must run behind the guard.
 - **W59 built (2026-12-05 23:55, Sonnet):** 17f2d92 (A), 8ad10a3 (B), 4c1b4cc (C), 332968d (D) on worktree-agent-a72274ac2622a2803; the root cause of A confirmed by arithmetic (a 5 s beat against a 4 s window and a 5 s hold; the beat and summary carry no secret, so the window and the secret rule are both needed). Lead review on the branch: sound; one slip, the run marker dash\irdash.run was not ignored (rule added on main). Suites to run behind the guard after the merge and the irdash deploy (they test the live exe): tests\addon-install-test.ps1 first, then tests\server-load-test.ps1 and tests\perf-test.ps1; a real deploy logs "the previous run left no stop line" once (the old exe has no hook).
+
+## 65. The zero-AI-tell pass (2026-12-06 07:17-08:00): Peter's "full de-slopify push for the copy and UI, 0 AI tell"
+
+**What was found first.** The first copy audit (AU-1, `tests\copy-audit-test.ps1`) passed with zero hits, but it read only the v2 frames, the
+phone, the add-on and seven C# files, and its table had no first person, no reassurance, no questions, no ellipsis, no generic error, no
+marketing word, no hedge. Widened to every surface (the 1000x app, every `dash\src` string that is not a log line or code, irdeck's key
+lines, the `.cmd` windows, the docs Peter reads) and to a second table, it found 47 hard hits, 8 `.cmd` lines and 4 doc lines, with 266
+soft notes (Title Case, two sentences, Paddock naming itself, a stop at the end of a one-liner). The rules are `docs\COPY-RULES.md`,
+"Second pass: zero AI tell"; the test's `-SourceOnly` run reads files only and runs any time, sim open or not.
+
+**Rulings.** Paddock is not a person and does not chat: no "I'll try again", no "One moment", no "Is it muted?"; a one-line status is the
+fact, then ` · ` and the action, no full stop, no second sentence; a progress word has no ellipsis (SENDING, FIXING, READING, LOADING);
+REVIEW's cause and try-this lines are impersonal (`Braked 14 m earlier than the best lap`, `Brake later: at the best lap's braking point`);
+`FINISH YOUR LAP` is `FINISH THE LAP`; `DAMAGE ?` is `DAMAGE · NOT READ`; the voice assistant's spoken `say` is cleaned in code (openers
+stripped, `!` to `.`, an "I/we/your/?" say replaced by the intent's fixed words) and the prompt says so; the YouTube word filter refuses the
+second table's words and emoji. Kept on purpose: `PADDOCK OFFLINE` (the brand's own banner, ten pins), `THANKS` as the chat key's line, the
+YES / NO screens' two-word questions (`SHUT DOWN?`, `SLEEP?`, `LOCK?`), the Doctor's evidence sentences and the coach's report prose with
+their punctuation, Windows', Google's, iRacing's and SimHub's own names (exempt by name in the test), the guide's bold key names with a
+colon, "you" in the manual.
+
+**How it was built.** An integration branch `deslop-base` = main + W58 + W59 (both reviewed, unmerged because the sim never closed), so the
+builders saw the newest strings and merge back cleanly. Four Sonnet builders in worktrees, disjoint files: A the www screens (+ a visual
+pass and design-lint section 9: no backdrop-filter, no transition: all, no hover transform, no gradient outside design.css, no emoji, no
+skeleton/shimmer/spinner, no "Loading…"), B irdash's strings + voice + YouTube words, C irdeck + add-on + `.cmd` windows, D the docs + the
+audit's cut-phrase list + run-all's change detection. Every pin in tests and fixtures updated by the builder that changed the word. After
+the merges: 0 hard hits on every surface, 177 soft notes left (all judged), both programs compile without deploying. Lesson: worktrees
+made from inside a worktree with a relative path nest under it; make them from the main checkout's path.
+
+**Pending (the sim has been open since 2026-12-05 19:20; Peter was on track at 08:00).** The offline suites run in `deslop-base` by the
+parked runner the moment the guard opens (gives up at 15:00); then main fast-forwards to `deslop-base` (= a www deploy at the next
+dashboard reload), irdash deploys, irdeck rebuilds (two key lines changed), the add-on installs 1.17.14 (W59-A's live proof). Nothing
+new goes live after 15:00 today: his first official race is at 18:15. The full copy-audit (screens, against the live server) runs on main
+after the deploy. Open for Peter: none new; the six questions of NIGHT-2026-12-05 stand.
