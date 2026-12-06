@@ -233,6 +233,42 @@ foreach ($rel in ($files.Keys | Sort-Object)) {
 }
 if ($tokBad -eq 0) { Ok 'no page uses --purple, --chip-pit or --danger (design.css aliases them for older pages)' }
 
+# 9. (zero AI tell, 2026-12-06) the look has no machine habits: read every css / html / js under dash\www and refuse
+#    backdrop-filter, "transition: all", a :hover rule that moves the thing (transform), a gradient outside design.css (the one allowed
+#    is the checkered-flag mask there), an emoji, a skeleton / shimmer / spinner class, and "Loading..." / "Loading" + an ellipsis.
+Assert-RigFree -Where '9. no machine habits'
+$emojiRx = '[\u2600-\u2604\u2607-\u27BF\u2B50\u2B55]|[\uD83C-\uD83E][\uDC00-\uDFFF]'      # the copy audit's: the typographic stars / arrows / triangles used as icons stay
+$gradRx = '(?i)\b(linear|radial|conic)-gradient\s*\('
+$classRx = '(?i)class(Name)?\s*=\s*["''][^"'']*(skeleton|shimmer|spinner)'      # an attribute or className; a .css selector is read below
+$loadRx = 'Loading\.\.\.|Loading\u2026'
+function Hover-Moves([string]$css) {
+  $bad = @()
+  foreach ($m in [regex]::Matches($css, '(?s)([^{};]+)\{([^{}]*)\}')) {
+    $sel = $m.Groups[1].Value.Trim()
+    if ($sel -match ':hover' -and $m.Groups[2].Value -match '(?<![\w-])transform\s*:') { $bad += $sel }
+  }
+  return $bad
+}
+function Habits([string]$t, [string]$rel, [string]$ext) {
+  $bad = @()
+  if ($t -match '(?i)backdrop-filter') { $bad += 'backdrop-filter' }
+  if ($t -match '(?i)transition\s*:\s*all\b') { $bad += 'transition: all' }
+  if ($ext -eq '.css' -and @(Hover-Moves $t).Count) { $bad += (':hover with transform: ' + ((Hover-Moves $t) -join ' | ')) }
+  if ($rel -ne $designCss -and $t -match $gradRx) { $bad += 'a gradient outside design.css' }
+  if ($t -match $emojiRx) { $bad += 'an emoji' }
+  if ($t -match $classRx -or ($ext -eq '.css' -and $t -match '(?i)\.[\w-]*(skeleton|shimmer|spinner)\b')) { $bad += 'a skeleton / shimmer / spinner class' }
+  if ($t -match $loadRx) { $bad += 'Loading with an ellipsis' }
+  return $bad
+}
+$habitFiles = @(Get-ChildItem (Join-Path $root 'dash\www') -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -in '.css', '.js', '.html' } | ForEach-Object { $_.FullName.Substring($root.Length + 1).Replace('\', '/') })
+$habitBad = 0
+foreach ($rel in ($habitFiles | Sort-Object)) {
+  $ext = [IO.Path]::GetExtension($rel).ToLower()
+  $b = @(Habits (Strip-Comments (Read-Rel $rel) $ext) $rel $ext)
+  if ($b.Count) { $habitBad++; Bad "$rel has a machine habit: $($b -join '; ')" }
+}
+if ($habitBad -eq 0) { Ok ("none of the " + $habitFiles.Count + " css / html / js files under dash\www has a backdrop-filter, transition: all, hover transform, stray gradient, emoji, skeleton class or Loading...") }
+
 # the lint must actually bite: feed it bad text and see it complain
 Assert-RigFree -Where '4. the lint bites'
 if ((Small-Targets '.rc .srow .btn { min-height: 56px; } .x .btns { gap: 16px; height: 40px; } .y button.z { height: 64px } .ok .btn { min-height: 72px }').Count -eq 2) { Ok 'the 72 px floor catches .btn at 56 px and button at 64 px; lets .btns and a 72 px .btn be' } else { Bad ('72 px floor sample: ' + ((Small-Targets '.rc .srow .btn { min-height: 56px; } .x .btns { gap: 16px; height: 40px; } .y button.z { height: 64px } .ok .btn { min-height: 72px }') -join ' | ')) }
@@ -241,6 +277,12 @@ $sample = 'p { color: #abc; font-size: 18px; } q { background: rgba(1,2,3,.5); }
 if ([regex]::Matches($sample, $colorRx).Count -ge 2) { Ok 'sample with #abc and rgba( is caught' } else { Bad 'colour lint missed the sample' }
 if ((Unscoped '.rig .a { x: 1 } .dot, .rig .b { y: 2 } .rigx { z: 3 }' 'rig').Count -eq 2) { Ok 'an unscoped selector (.dot, .rigx) in a scoped page css is caught' } else { Bad 'scope lint missed the sample' }
 if ((Min-Px $sample 24 'x').Count -eq 1 -and (Min-Px 'a { font-size: 1.25rem }' 24 'x').Count -eq 1 -and (Min-Px 'a { font-size: var(--t-label) }' 24 'x').Count -eq 1 -and (Min-Px 'a { font-size: var(--t-body) }' 24 'x').Count -eq 0) { Ok 'small sizes in px, rem and tokens are caught' } else { Bad 'size lint missed a case' }
+$h1 = @(Habits 'a { backdrop-filter: blur(4px); }' 'dash/www/x.css' '.css'); $h2 = @(Habits 'a { transition: all .2s; }' 'dash/www/x.css' '.css')
+$h3 = @(Habits '.b:hover { transform: scale(1.05); } .c:hover { color: red; }' 'dash/www/x.css' '.css'); $h4 = @(Habits 'a { background: linear-gradient(red, blue); }' 'dash/www/x.css' '.css')
+$h5 = @(Habits 'a { mask: linear-gradient(#000 0 0); }' $designCss '.css'); $h6 = @(Habits ("x = 'Done " + [char]0xD83D + [char]0xDE80 + "'") 'dash/www/x.js' '.js')
+$h7 = @(Habits '.skeleton { } .spinner-x { }' 'dash/www/x.css' '.css'); $h8 = @(Habits 'el.className = "card shimmer"; t = "Loading..."' 'dash/www/x.js' '.js')
+$h9 = @(Habits ('t = "Loading' + [char]0x2026 + '"') 'dash/www/x.js' '.js'); $h10 = @(Habits 'a { color: var(--gold); } .b:hover { color: red; } a::after { content: "\2605"; }' 'dash/www/x.css' '.css')
+if ($h1.Count -eq 1 -and $h2.Count -eq 1 -and $h3.Count -eq 1 -and $h4.Count -eq 1 -and $h5.Count -eq 0 -and $h6.Count -eq 1 -and $h7.Count -eq 1 -and $h8.Count -eq 2 -and $h9.Count -eq 1 -and $h10.Count -eq 0) { Ok 'the habit lint catches backdrop-filter, transition: all, a hover transform, a gradient, an emoji, a skeleton / shimmer / spinner class and Loading...; lets design.css gradients, a hover colour and a typographic star be' } else { Bad ('habit lint samples: ' + (@($h1.Count, $h2.Count, $h3.Count, $h4.Count, $h5.Count, $h6.Count, $h7.Count, $h8.Count, $h9.Count, $h10.Count) -join ' ')) }
 
 "$pass passed, $fail failed."
 if ($fail -gt 0 -or $pass -eq 0) { exit 1 }

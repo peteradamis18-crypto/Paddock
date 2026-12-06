@@ -226,7 +226,7 @@ namespace IRDash
             j = D("racetalk", "t3", out code);
             Wait(delegate { return launched.Count == 3; }, 8000);
             Commentary.Event("t3", "nomic", "", out code);
-            Ok("1.21 no microphone: failed with \"No microphone found. Plug in the headset and press again.\", the player closes", Kind("t3") == "failed" && Commentary.StateJson("t3").Contains(Commentary.MsgNoMic) && Wait(delegate { lock (closed) return closed.Contains("t3"); }, 2000), Commentary.StateJson("t3"));
+            Ok("1.21 no microphone: failed with the NO MICROPHONE line, the player closes", Kind("t3") == "failed" && Commentary.StateJson("t3").Contains(Commentary.MsgNoMic) && Wait(delegate { lock (closed) return closed.Contains("t3"); }, 2000), Commentary.StateJson("t3"));
             j = D("racetalkstop", "", out code);
             Ok("1.22 STOP with nothing on: 409 \"Nothing to stop\"", code == 409 && j.Contains("Nothing to stop"), j);
 

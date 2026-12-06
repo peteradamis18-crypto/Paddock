@@ -199,7 +199,7 @@ window.__run = async () => {
       ok('1. "loaded at" does not move with the next state push', txt('.now .since') === was, txt('.now .since'));
     }
     if (st === 'offline') {
-      ok('1. offline: RIG ON, flat grey, not pressable, labelled "Paddock off"', /^Rig on/.test(one().textContent) && one().disabled && one().classList.contains('off') && /Paddock off/.test(one().textContent) && getComputedStyle(one()).opacity === '1', one().textContent);
+      ok('1. offline: RIG ON, flat grey, not pressable, labelled "Dashboard off"', /^Rig on/.test(one().textContent) && one().disabled && one().classList.contains('off') && /Dashboard off/.test(one().textContent) && getComputedStyle(one()).opacity === '1', one().textContent);
       window.__req.length = 0; one().click(); await sleep(50);
       ok('1. offline: pressing it sends nothing', sends().length === 0);
       window.data.online = true; window.__emit('online', true); await sleep(1000);

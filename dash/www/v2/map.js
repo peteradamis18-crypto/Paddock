@@ -62,7 +62,7 @@ const TrackMap = {
       this.status = '';
     } else if (!this.pts) {
       this.tries = (this.tries || 0) + 1;
-      this.status = this.building ? (this.tries > 3 ? 'No outline for this track yet' : 'Building track map') : 'Track map unavailable, retrying';
+      this.status = this.building ? (this.tries > 3 ? 'No outline for this track yet' : 'Building track map') : 'Track map unavailable · retrying';
       this.gps = null; this.gpsOverlay = false;
     }
     // keep checking: a fresh lap in your telemetry replaces a library map; with none, back off 5 s -> 30 s
