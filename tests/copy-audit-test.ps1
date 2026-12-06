@@ -217,7 +217,7 @@ try {
   $files += Get-ChildItem (Join-Path $root 'src') -Filter *.cs -File            # irdeck: only its Say lines, TdWhy and the SayTable (the rest is UI automation names and logs)
   $deckSrc = (Join-Path $root 'src')
   # exceptions, each with a reason: iRacing's own SDK variable descriptions; fake driver names for the demo
-  $skipFile = @{ 'workbench-channels.js' = 'iRacing SDK descriptions'; 'demo.js' = 'demo data' }
+  $skipFile = @{ 'workbench-channels.js' = 'iRacing SDK descriptions'; 'demo.js' = 'demo data'; 'words.cs' = 'the banned-word list and the model prompt, never shown' }
   $strRx = New-Object Text.RegularExpressions.Regex("'((?:[^'\\\r\n]|\\.)*)'|""((?:[^""\\\r\n]|\\.)*)""|``((?:[^``\\]|\\.)*)``", 'Singleline')
   $srcBad = New-Object System.Collections.Generic.List[string]; $nStr = 0; $srcSoft = New-Object System.Collections.Generic.List[string]
   foreach ($f in $files) {

@@ -206,7 +206,7 @@ namespace IRDash
             string say;
             switch (code)
             {
-                case "brake": say = "Brake later, at the best lap's braking point."; break;
+                case "brake": say = "Brake later: at the best lap's braking point."; break;
                 case "entry": say = "Carry more speed to the turn-in."; break;
                 case "min": say = "Keep more speed through the slowest point."; break;      // only what is measured: speed, not how the brake is released
                 case "pickup": say = "Back on the throttle earlier."; break;
