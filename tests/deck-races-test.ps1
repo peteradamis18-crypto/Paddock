@@ -428,6 +428,9 @@ try {
   $lib = Ended (New-Lib 1) 'r00' 3; $lib['simClosedMs'] = $closeMs
   Reload $lib
   Check 'W58 the race that ended 3 min ago, just before the close: SHARE LAST RACE is offered' ((Reg 0 0).a -eq 'sharelast' -and (Reg 0 0).g -eq 'r00') ((Reg 0 0) | ConvertTo-Json -Compress)
+  $lib = Ended (New-Lib 1) 'r00' 60; $lib['simClosedMs'] = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - 30 * 60000
+  Reload $lib
+  Check 'W58 the close was 30 min ago (a replay or a Test Drive since): the race an hour old is still offered (the 3-hour rule)' ((Reg 0 0).a -eq 'sharelast')
   $lib = Ended (New-Lib 1) 'r00' 60; $lib['simClosedMs'] = 0
   Reload $lib
   Check 'W58 no close known (irdash just started): the 3-hour rule alone, as before' ((Reg 0 0).a -eq 'sharelast')
@@ -438,7 +441,7 @@ try {
   Press 0 0 300
   $null = WaitFor "Races.regions.find(x => x.c === 0 && x.r === 0).w === 4"
   $k = Reg 4 2
-  Check 'W58 the open card has HIGHLIGHTS over 2:46 at (4,2), a press sends sharehl (gold: the race is on YouTube)' ($k.t -eq 'HIGHLIGHTS' -and $k.s -eq '2:46' -and $k.a -eq 'sharehl' -and $k.g -eq 'r00' -and $k.st -eq 'primary') ($k | ConvertTo-Json -Compress)
+  Check 'W58 the open card has SHARE over HIGHLIGHTS at (4,2), a press sends sharehl (gold: the race is on YouTube)' ($k.t -eq 'SHARE' -and $k.s -eq 'HIGHLIGHTS' -and $k.a -eq 'sharehl' -and $k.g -eq 'r00' -and $k.st -eq 'primary') ($k | ConvertTo-Json -Compress)
   $lk = Reg 5 2
   Check 'W58 the link moves one key on (5,2) and still says youtu.be' ($lk.t -match '^youtu\.be/' -and $lk.w -eq 1) ($lk | ConvertTo-Json -Compress)
   $null = Save-DeckSheet $page (Join-Path $shots 'w58-deck-race-card.png')

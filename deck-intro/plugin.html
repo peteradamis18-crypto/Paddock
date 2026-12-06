@@ -1912,7 +1912,7 @@ const Races = new class extends Screen {
     const end = (x.startMs || 0) + (x.sec != null ? x.sec : (x.min || 0) * 60) * 1000, k = raceState(x).k;
     // W58: after the sim's last close only a race that ended near it (an earlier Test Drive is not named while the new file is still being written)
     const close = (this.s && this.s.simClosedMs) || 0;
-    if (close && end < close - LAST_CLOSE_SLACK) return null;
+    if (close && Date.now() - close < 5 * 60000 && end < close - LAST_CLOSE_SLACK) return null;      // only while the close is recent (replay or a Test Drive after the race must not hide it)
     return Date.now() - end < LAST_RACE_MS && Date.now() >= end - 60000 && (k === 'none' || k === 'failed' || k === 'signin') && !raceTalking(x) ? x : null;   // signed out (the SIGN IN word): the key stays, and its press signs in
   }
 
@@ -2174,7 +2174,8 @@ const Races = new class extends Screen {
     if (hlw) {
       const can = !!hl && hl.sec >= 30 && !hlOn;
       if (hlOn) { const p = wordParts(String(hl.shareWord || SHARE_FALLBACK[hk] || '')); add(4, 2, 1, 1, 'HIGHLIGHTS', (p[0] + ' ' + p[1]).trim(), null, null, 'grey', 2, { size: 20, noflash: true }); }
-      else { const p = wordParts(hlw); add(4, 2, 1, 1, p[0], p[1], can ? 'sharehl' : null, can ? race.id : null, can && shared ? 'primary' : 'grey', 2, { size: 20, noflash: !can }); }
+      else if (can) add(4, 2, 1, 1, 'SHARE', 'HIGHLIGHTS', 'sharehl', race.id, shared && ((race.talk || {}).kind) !== 'ready' ? 'primary' : 'grey', 2, { size: 20 });      // one gold key a screen: SHARE TALK (7,2) has it when both could be
+      else { const p = wordParts(hlw); add(4, 2, 1, 1, p[0], p[1], null, null, 'grey', 2, { size: 20, noflash: true }); }
     }
     if (link) add(hlw ? 5 : 4, 2, hlw ? 1 : 2, 1, 'youtu.be/' + link[1], 'LINK · PAGE', null, null, 'banner', 0, { noflash: true, size: hlw ? 16 : undefined, parts: { main: ['youtu.be/', link[1]], sub: hlw ? [] : ['LINK ·', 'PAGE'] } });
     // W1-6: TALK OVER IT, and the version with his commentary once it is mixed (a second video of its own)

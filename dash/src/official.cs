@@ -1252,7 +1252,7 @@ namespace IRDash
         public static string SeriesLabelFor(string car, string track, DateTime utc) { return SeriesPick(car, track, utc, SeriesLabel); }
         // W58: the same series as YouTube writes it: the schedule's full name without the sponsor ("Toyota GR86 Cup by SIMAGIC" -> "Toyota GR86 Cup")
         public static string SeriesFullFor(string car, string track, DateTime utc) { return SeriesPick(car, track, utc, SeriesFull); }
-        public static string SeriesFull(string full) { return Regex.Replace(full ?? "", @"\s+by\s+.*$", "").Trim(); }
+        public static string SeriesFull(string full) { return Regex.Replace(full ?? "", @"(?i)\s+(?:presented\s+)?by\s+.*$", "").Trim(); }
         static string SeriesPick(string car, string track, DateTime utc, Func<string, string> name)
         {
             try
