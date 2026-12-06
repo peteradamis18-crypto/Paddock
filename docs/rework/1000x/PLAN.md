@@ -1117,3 +1117,23 @@ parked runner the moment the guard opens (gives up at 15:00); then main fast-for
 dashboard reload), irdash deploys, irdeck rebuilds (two key lines changed), the add-on installs 1.17.14 (W59-A's live proof). Nothing
 new goes live after 15:00 today: his first official race is at 18:15. The full copy-audit (screens, against the live server) runs on main
 after the deploy. Open for Peter: none new; the six questions of NIGHT-2026-12-05 stand.
+
+**Deployed (2026-12-06 10:01-10:15, Peter: "Deploy before 15:00").** The integration suites ran at 08:56-09:30 when the sim closed: sixteen
+reds, all fixed by 10:00 — my conflict resolution had taken builder A's whole copies of two commentary test files and so dropped builder
+B's pins in them (lesson: `git checkout --ours <file>` is the whole file, not the hunk); five pins to the new words; two guide lines over
+20 words; W58's own untested slips (its `simClosedMs` now leads the library JSON, its share-sentence check was case-insensitive and matched
+its own label, youtube test 6 expected `sharing` where W58 now says `queued`, the RACES page held `ON YOUTUBE ALREADY` itself); and the
+card test measured a 985 px viewport (headless Chrome's `--window-size` is the outer window; now 1936x1175 = the real 1920x1080, as the
+off-track lint). Then main fast-forwarded (97 files), irdash deployed (health in 2 polls), 20 of 20 key exes updated, add-on 1.17.14
+installed: `addon: Stream Deck back, add-on connected after 11 s` (W59-A's live proof; it used to say "not stayed connected"). On main:
+copy-audit 44/0 with 0 screen, source, doc and cmd hits, perf 93/0, commentary 146/0, addon-install 77/0, keymsg 159/0, deck-behaviour
+208/0, deck-races 113/0, review 138/0, youtube-pack 141/0, library 329/0, names, guide-lint 118/0, design-lint 100/0 (section 9 in).
+Two more found on main after the deploy and fixed: the perf page's "with about 22 cars" (a median: now "with 22 cars") and a short-voice
+reply ("What you said did not arrive whole") hidden on a log line. The October copy of the audit at the repo root is gone. The deck
+pictures of W58 were right but for the YouTube link pair's dangling dot (LINK · | PAGE → LINK | PAGE).
+
+**Open: W60-A (carded).** `tests\server-load-test.ps1` (its own irdash on port 8499, the 12 Nov race replayed) fails three November
+ceilings deterministically: two deletes of `vault\rec\open-*.json` during the session (the recorder's open-segment markers), 20 process
+lookups by name during the session (`quietpc.cs:157` polls OneDrive 13 times, the sim-priority check 4, the Doctor's apps 3; the W0-3
+ceiling of zero dates from full `Process.GetProcesses()` scans) and 49 threads against a ceiling of 48. Cheap lookups, but the test is
+the rig's fps guard: make them cheaper or re-justify each ceiling with a number. Not today (race day).
