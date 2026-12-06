@@ -335,7 +335,7 @@ namespace IRDash
             {
                 Tries t = TriesFor(id);
                 if (!missing) { t.Missing = DateTime.MinValue; return false; }
-                if (t.Missing == DateTime.MinValue) t.Missing = now;
+                if (t.Missing == DateTime.MinValue || held) t.Missing = now;      // W57: held re-arms, so the 45 s run again after the hold ends
                 return !held && (now - t.Missing).TotalSeconds >= 45 && !(t.N >= 3 && (now - t.Last).TotalMinutes < 120) && (t.N == 0 || (now - t.Last).TotalSeconds >= 60);
             };
             string irdRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "irdashies");

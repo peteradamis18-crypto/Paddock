@@ -156,7 +156,7 @@ namespace IRDash
                     bool free = FreeNow(now, anyWf);
                     lock (gate)
                     {
-                        foreach (Job q in queue) if (!q.WhenFree || free) { j = q; break; }     // the first one that may run, in order
+                        foreach (Job q in queue) if (!q.WhenFree || (free && anyWf)) { j = q; break; }     // the first one that may run, in order
                         if (j == null) { Monitor.Wait(gate, 500); continue; }                  // nothing may run: look again in 0.5 s
                         queue.Remove(j); running = j; runningSince = now; yielded = false;
                     }

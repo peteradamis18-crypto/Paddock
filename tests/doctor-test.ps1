@@ -305,6 +305,7 @@ try {
   Check '0. irdash routes /api/do?c=doctorfix to Doctor.Press (JSON), a repeat gets Doctor.LastPress' ($ird -match 'if \(dc == "doctorfix"\) \{ int fc; string fj = Doctor\.Press\(da, out fc\)' -and $ird -match 'dc == "doctorfix" \? Doctor\.LastPress\(\)')
   Check '0. the idle time is the nightly''s own reading (Nightly.IdleMinutes, GetLastInputInfo)' ($doc -match 'IdleSec = delegate \{ return Nightly\.IdleMinutes\(\) \* 60; \}')
   Check '0. the 20 s missing-app look waits too while Peter is here (QuickMissing: PeterHere)' ($doc -match 'static bool QuickMissing\(\)\s*\{[^}]*if \(PeterHere\(\)\) return false;')
+  Check '0. W57: held re-arms t.Missing, so an app missing through a hold waits the 45 s again after it' ($doc -match 'if \(t\.Missing == DateTime\.MinValue \|\| held\) t\.Missing = now;')
   Check '0. the iRacing drive''s ask is a label (DISK n GB LEFT), no "ask Claude" in any ask' ($doc -match 'it\.Ask = "DISK " \+ Gb\(free\) \+ " GB LEFT"' -and $code0 -notmatch 'Ask = "[^"]*[Cc]laude' -and $code0 -notmatch 'Giveup = "[^"]*[Cc]laude')
   Check '0. C# 5 only in doctor.cs (no $"", ?., nameof, out var)' ($code0 -notmatch '(^|[\s(=,+])\$"|\?\.[A-Za-z]|nameof\(|out var ')
 } finally {
