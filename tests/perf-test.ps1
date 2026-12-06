@@ -301,6 +301,14 @@ $stat = J '/perf/status'; $sp = $stat.sampler
 Check "the sampler costs $($sp.avgMs) ms per reading (median $($sp.medianWallMs) ms of wall time, worst $($sp.worstMs) ms): $($sp.pctOfCore) % of one core while the sim runs - under 0.2 %" ($sp.ticks -ge 10 -and $sp.pctOfCore -lt 0.2 -and $sp.medianWallMs -lt 25)
 Check "it looked at the dashboard's browser once, apart from that ($($sp.classified) look, $($sp.classifyCpuMs) ms)" ($sp.classified -le 3)
 Check 'drives made under the test hook are not written to perf-procs.tsv' ($procsBefore -eq $(if (Test-Path $procsFile) { (Get-Item $procsFile).Length } else { -1 }))
+# W59-D: a busy shell tool is named by what it was running, so an agent's sweep is caught by name (2026-12-04: a bare "find" hid four drives)
+$bf = J '/perf/test/busiest?name=find&avg=87&cmd=find%20C%3A%5CUsers%20-name%20%2A.cs'
+Check "a fake busiest-other 'find' carries its command line and parent ($($bf.text))" ($bf.text -eq 'find 87 % [find C:\Users -name *.cs <- claude]')
+$bl = J ('/perf/test/busiest?name=powershell&avg=64&cmd=' + [Uri]::EscapeDataString('x' * 120))
+Check "the command line is cut to 80 characters ($($bl.text))" ($bl.text -match '^powershell 64 % \[x{80} <- claude\]$')
+$bn = J '/perf/test/busiest?name=OneDrive&avg=12&cmd=whatever'
+Check "a program that is not a shell tool stays a plain name ($($bn.text))" ($bn.text -eq 'OneDrive 12 %')
+Check "the real busy powershell loop in the drive above is named with its command line ($($d.busiest))" ($d.busiest -match '^powershell \d+ % \[.*while\(\$true\)\{\}.* <- ')
 $null = Invoke-WebRequest -UseBasicParsing "$api/perf/test/clear" -TimeoutSec 5
 $sim.Kill(); $burn.Kill()
 Check 'the log says the sampler switched on and off' (Wait-Until 12 { @(Get-Content (Join-Path $root 'dash\irdash.log') | Select-Object -Skip $logN | Where-Object { $_ -match 'perf: sampler off' }).Count -ge 1 } )
