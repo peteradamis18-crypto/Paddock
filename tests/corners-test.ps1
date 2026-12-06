@@ -188,8 +188,9 @@ Check 'irdash logged what it did with "corners:" lines (and nothing failed)' (@(
 } finally {
   Cdp-Close
   # the made-up track ids of this test (990001 ...) leave nothing behind
-  Get-ChildItem (Join-Path $root 'dash\maps') -Filter 't99000*.json' -ErrorAction SilentlyContinue | ForEach-Object { Remove-Item -LiteralPath $_.FullName -ErrorAction SilentlyContinue }
-  Get-ChildItem $autoDir -Filter 't99000*.json' -ErrorAction SilentlyContinue | ForEach-Object { Remove-Item -LiteralPath $_.FullName -ErrorAction SilentlyContinue }
+  # the live irdash saves into the main checkout even when this test runs from a worktree, so both roots are swept (a t990001 map was left behind 2026-12-05)
+  foreach ($r in @($root, $script:LiveRoot) | Select-Object -Unique) { Get-ChildItem (Join-Path $r 'dash\maps') -Filter 't99000*.json' -ErrorAction SilentlyContinue | ForEach-Object { Remove-Item -LiteralPath $_.FullName -ErrorAction SilentlyContinue } }
+  foreach ($r in @($root, $script:LiveRoot) | Select-Object -Unique) { Get-ChildItem (Join-Path $r 'data\corners\auto') -Filter 't99000*.json' -ErrorAction SilentlyContinue | ForEach-Object { Remove-Item -LiteralPath $_.FullName -ErrorAction SilentlyContinue } }
   try { $null = Invoke-WebRequest -UseBasicParsing "$api/api/test/end" -TimeoutSec 5 } catch { }
   Remove-Item $hook -ErrorAction SilentlyContinue
   Remove-Item $lock -ErrorAction SilentlyContinue
