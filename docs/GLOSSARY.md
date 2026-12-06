@@ -108,7 +108,7 @@ W29-B (2026-12-05): every word the guide uses, and the words the top screen says
 | Canonical name | What it is | Replaces |
 |---|---|---|
 | **START** | The AI RACE screen's big gold key: one press to the race car. After a quit, HOME's gold button says AGAIN | |
-| **DAMAGE** | AI RACE screen: damage on or off for the drive (OFF ? when Paddock could not read it; the top screen says DAMAGE · NOT READ) | |
+| **DAMAGE** | AI RACE screen: damage on or off for the drive (OFF · NOT SET when Paddock could not read it; the top screen says DAMAGE · NOT READ) | |
 | **PRACTICE** | AI RACE screen: START stops in the practice car. Also the RACES tab and the review's kind of session | |
 | **RANGE** | AI RACE screen: a fixed AI skill range (25-50, 50-75, 75-100), then back to Adaptive | |
 | **AI LEVEL** | AI RACE screen: LOW, MEDIUM, HIGH. The top screen says NEXT AI RACE · 65 TO 75 | |

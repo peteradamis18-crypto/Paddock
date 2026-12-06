@@ -62,6 +62,7 @@ $allowExact = @{
   'High performance'     = "Windows' own name for its power plan"
   'SHUT DOWN?'           = "the YES / NO confirm screen on the deck asks its two-word question; the keys answer it"
   'SSG 8x8 Matrix - Flags Only' = "the SimHub profile's own name (tools\df8-apply.ps1 loads it by name)"
+  '"you should"'        = "a detector word in review.js's own copy check (the fault it names), never shown"
 }
 # strings that are data, never his words: Windows time zone ids, Windows performance counter names (soft notes only)
 $softSkipFile = @{ 'realworld.cs' = 'Windows time zone ids'; 'blackbox.cs' = 'Windows performance counter names' }

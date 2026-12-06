@@ -197,7 +197,7 @@ Everything for an AI race on one page. Nothing starts until you press **START**.
 |---|---|
 | **RECENT**, **CARS**, **TRACKS**, **FAVOURITES** | Lists, one key per car, track or drive. RECENT starts with your last drive. Pick a car and the tracks come up. Pick a track (and its layout, if it has more than one) and you are back on this page. **BACK** (top left in a list) comes back without choosing. Nothing to type. |
 | the car, the track, **LAYOUT** | What is chosen now. |
-| **DAMAGE** | Damage on or off for the drive. If Paddock could not read iRacing's damage switch, a question mark follows the word (OFF ?). The top screen said DAMAGE · NOT READ at that start. Check the damage in iRacing. |
+| **DAMAGE** | Damage on or off for the drive. If Paddock could not read iRacing's damage switch, the key says OFF · NOT SET. The top screen said DAMAGE · NOT READ at that start. Check the damage in iRacing. |
 | **PRACTICE** | Off (the normal way): START takes you all the way to the race car. On (white): START stops in the practice car. RACE or SKIP go on when you want. |
 | **AI LEVEL**: **LOW**, **MEDIUM**, **HIGH** | How hard the AI pushes you in the next AI race. This is iRacing's Adaptive AI: it follows your pace and keeps the race close. The gold one is what the race will use. The top screen says it, for example NEXT AI RACE · 65 TO 75. |
 | **RANGE** | A fixed skill range instead of Adaptive AI. Each press steps 25-50, 50-75, 75-100, then back to off (Adaptive). The AI LEVEL key says which one the race will use. |
@@ -291,7 +291,7 @@ One word says where it is, the same on the card, the deck and in your voice. Bef
 - **YouTube, once:** if Paddock is not signed in yet, a line with **SIGN IN** appears as soon as you share. Press it once and sign in to Google. Then press SHARE again. Until then nothing is cut.
 - **Storage and YouTube settings are on RIG**, not on RACES. The **DISK** row has the free space, the trash and **EMPTY TRASH**.
 - The **YOUTUBE** row has **PRIVATE | PUBLIC** for new uploads. **TITLES** are the ways a video can be named, shown with your latest race. Press the one you like.
-- **The YouTube words, by themselves:** when the race has a story, Paddock names the video after it. It uses the race's own numbers.
+- **The YouTube words, by themselves:** when the numbers show a climb, a win or a late pass, the video is named after it. It uses the race's own numbers.
 - Example: "P15 to P4 at Road Atlanta · Toyota GR86 · 1:34.850".
 - More: "Pole and the win at Monza", "Last to P7 at Spa".
 - And: "Last-lap pass for P5", "Recovery drive: P18 to P9".

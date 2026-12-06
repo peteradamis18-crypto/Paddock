@@ -1556,7 +1556,7 @@ namespace IRDeck
             if (tdUi != IntPtr.Zero && !UiOwnsPoint(tdUi, x, y))
             {
                 FocusWindow(tdUi); Thread.Sleep(300);
-                if (!UiOwnsPoint(tdUi, x, y)) { TdWhy = "Another window is in front of iRacing. Move it away and try again."; Log("tdsetup: another window (" + ForegroundName() + ") covers the click spot - stopped"); return false; }
+                if (!UiOwnsPoint(tdUi, x, y)) { TdWhy = "Another window is in front of iRacing \u00B7 move it away"; Log("tdsetup: another window (" + ForegroundName() + ") covers the click spot - stopped"); return false; }
             }
             Click(x, y);
             return true;
@@ -1570,7 +1570,7 @@ namespace IRDeck
             if (IRacingForeground()) return true;
             if (tdUi != IntPtr.Zero) { FocusWindow(tdUi); Thread.Sleep(250); }
             if (IRacingForeground()) return true;
-            TdWhy = "Another window is in front of iRacing. Move it away and try again.";
+            TdWhy = "Another window is in front of iRacing \u00B7 move it away";
             Log("tdsetup: not typing - " + ForegroundName() + " is in front, not iRacing");
             return false;
         }
