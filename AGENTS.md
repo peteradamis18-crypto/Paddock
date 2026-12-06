@@ -32,6 +32,9 @@ no gimmicks. User-facing text is plain English.
   Never kill irdash, irdashies, CrewChief or Stream Deck by hand.
 - **Work while he races is fine** (edit code, compile with `-NoDeploy`, offline tests on OLD .ibt files) at BelowNormal
   priority, ≤ 2 cores, downloads throttled. Everything live waits until `state` shows `sim=False`.
+- No `find`, recursive `grep`/`rg`, or file sweeps over the repo at normal priority while the sim runs (2026-12-04: an agent's `find`
+  took 89-96 % of a core through four of Peter's drives, fps down to 95). Run such sweeps when `state` shows `sim=False`, or at
+  BelowNormal priority on at most 2 cores.
 
 ## How to work (cheap, focused, verifiable)
 - For new work, read `docs/QUALITY-GATES.md` and the relevant role playbook in `docs/skills/`.
