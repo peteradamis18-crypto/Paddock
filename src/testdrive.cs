@@ -1856,14 +1856,14 @@ namespace IRDeck
                 if (!ClickEl(sel)) return null;
                 return sel;
             }
-            TdWhy = "iRacing's list has no \"" + TrackKeyName(rowName, search) + "\". Do you own it? Pick it by hand once.";
+            TdWhy = "iRacing's list has no \"" + TrackKeyName(rowName, search) + "\". Not owned, or pick it by hand once.";
             Log("tdsetup: '" + rowName + "' is not in the list (owned? spelt as in iRacing?)");
             return null;
         }
 
-        // W8-D item 3: the damage switch could not be read (not found, not readable, or it did not take): the key says DAMAGE ? once and
+        // W8-D item 3: the damage switch could not be read (not found, not readable, or it did not take): the key says DAMAGE (middle dot) NOT READ once and
         // MY DRIVE notes it (damageSeen=?), so the deck's DAMAGE key never shows a state that was not set. damage= (his choice) is not touched.
-        static void TdDamageUnread(bool wantDisabled) { Say("wait", "DAMAGE ?", 15000); TdDamageSeen(wantDisabled, "?"); }
+        static void TdDamageUnread(bool wantDisabled) { Say("wait", "DAMAGE · NOT READ", 15000); TdDamageSeen(wantDisabled, "?"); }
         // only about his own choice: a FRIENDS start that asked for another setting than MY DRIVE's DAMAGE key leaves that key alone
         static void TdDamageSeen(bool wantDisabled, string seen)
         {
@@ -2243,7 +2243,7 @@ namespace IRDeck
                             track = shorter; if (layout == "") layout = rest;
                         }
                     }
-                    if (tsel == null) { TdWhy = "iRacing has no track called " + words[1] + " in your list."; return 1; }
+                    if (tsel == null) { TdWhy = "iRacing has no track called " + words[1] + " on the list."; return 1; }
                 }
                 // the Select cell opens the list of layouts; pick the named one (exact, then close enough), or the first
                 UEl item = null; var offered = new List<string>();

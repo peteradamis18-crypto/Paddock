@@ -7,5 +7,5 @@ setlocal
 title Paddock: switch Xbox Game Bar background recording off
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0perf-tools.ps1" -Tool gamebar-off
 echo.
-echo Done - see above. perf-gamebar-off-UNDO.cmd puts it back.
+echo Done. See above. perf-gamebar-off-UNDO.cmd puts it back.
 timeout /t 15 >nul

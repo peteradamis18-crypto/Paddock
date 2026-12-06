@@ -55,7 +55,7 @@ namespace IRDeck
         const string NoPauseWords = "NO PAUSE · OFFICIAL RACE";
         const string NotDuringWords = "NOT DURING A SESSION";
         const string BeforeGreenWords = "NOT BEFORE THE GREEN";
-        const string FinishLapWords = "FINISH YOUR LAP";
+        const string FinishLapWords = "FINISH THE LAP";
         const string WindowStuckWords = "WINDOW OPEN · NOT CLOSED";
         const string LoadingSay = "IRACING LOADING";   // two words: the same label the rest of Paddock shows for a loading sim
         static int Refuse(string logLine, string words) { Log(logLine); SayNo(words); return 3; }
@@ -116,7 +116,7 @@ namespace IRDeck
             new[] { @"refused - an official race is on", "no", "NOT IN AN OFFICIAL RACE" },
             new[] { @"power lock: refused - a session is on", "no", "NOT DURING A SESSION" },
             new[] { @"refused - not before the green", "no", "NOT BEFORE THE GREEN" },
-            new[] { @"refused - his own flag has not come", "no", "FINISH YOUR LAP" },
+            new[] { @"refused - his own flag has not come", "no", "FINISH THE LAP" },
             new[] { @"refused - iRacing is loading", "no", "IRACING LOADING" },
             new[] { @"official: the window over iRacing's home did not close", "no", "WINDOW OPEN · NOT CLOSED" },
             new[] { @"already in the car", "ok", "ALREADY IN THE CAR" },

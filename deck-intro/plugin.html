@@ -1147,7 +1147,7 @@ const MyDrive = new class extends Screen {
     add(3, 0, 1, 1, 'FAVOURITES', '', favs.length ? 'favs' : null, null, favs.length ? '' : 'dim');
     add(0, 1, 1, 1, has ? this.shortLine(car, 12) : 'CAR', has ? '' : 'CHOOSE ONE', null, null, has ? 'banner' : 'dim', 2, true);
     add(1, 1, 1, 1, has ? this.shortLine(track, 12) : 'TRACK', '', null, null, has ? 'banner' : 'dim', 2, true);
-    add(2, 1, 1, 1, 'LAYOUT', has && layout ? this.shortLine(this.shortLayout(layout), 14) : '—', null, null, has ? 'banner' : 'dim', 2, true);
+    add(2, 1, 1, 1, 'LAYOUT', has && layout ? this.shortLine(this.shortLayout(layout), 14) : '–', null, null, has ? 'banner' : 'dim', 2, true);
     // W8-D item 3: iRacing's switch could not be set to it at the last start (damageSeen ?): the key says so (OFF · NOT SET), never a guess
     const unsure = ch.damageSeen === '?' && damage === ch.damage;
     add(3, 1, 1, 1, 'DAMAGE', (damage === 'off' ? 'OFF' : 'ON') + (unsure ? ' · NOT SET' : ''), 'mddamage', null, damage === 'off' ? 'off' : 'on');
@@ -1607,7 +1607,7 @@ const Ac = new class extends Screen {
     x.fillStyle = C.soft; x.font = '600 16px ' + FONT; x.fillText('ROOM', px + pw / 2, py + 15);   // D5: a title in ink-2
     x.fillStyle = INK; x.font = '600 40px ' + FONT; x.fillText(s.room_f != null ? s.room_f + '°F' : '--', px + pw / 2, py + ph / 2 + 2, pw - 8);
     x.font = '600 16px ' + FONT;
-    if (s.busy) { x.fillStyle = C.amber; x.fillText('SENDING…', px + pw / 2, py + ph - 15); }
+    if (s.busy) { x.fillStyle = C.amber; x.fillText('SENDING', px + pw / 2, py + ph - 15); }
     else { x.fillStyle = s.on ? GREEN : C.stone; x.fillText(s.on ? ACMODEWORD[s.mode] : 'AC OFF', px + pw / 2, py + ph - 15, pw - 8); }
   }
 
@@ -1646,7 +1646,7 @@ const Ac = new class extends Screen {
 // The dot is the last Rig Doctor check (green all good, amber something to look at, red a fault, grey not checked), from /deck/summary.
 // HOME stays the key exe rig-on (it must work when nothing else runs), so the rig dot lives here, on the key that opens the rig page.
 // D4 (findings-next I8): a press while the dot is amber or red also runs the fix, the same request as the RIG page's FIX
-// (/api/doctor/run?quiet=1: the Rig Doctor checks and repairs what it can), and the key says FIXING... until the check has run again
+// (/api/doctor/run?quiet=1: the Rig Doctor checks and repairs what it can), and the key says FIXING until the check has run again
 // (the doctor's ranAt moves on and it is no longer running) or 30 s at most. While he drives the Doctor refuses (doctor.cs), so the key
 // does not ask: the top screen says why, as the page's FIX says NOT WHILE DRIVING.
 const RIG_FIX_MS = 30000;
@@ -1663,7 +1663,7 @@ const Rig = new class extends Screen {
   keyIcon(force) {
     if (!this.keys.size) return;
     const d = this.d, st = this.state(), fx = this.fixing();
-    const note = fx ? 'FIXING…' : !d || !d.ranAt ? '' : d.bad + d.warn === 0 ? 'ALL GOOD' : (d.bad + d.warn) + ' TO SEE';
+    const note = fx ? 'FIXING' : !d || !d.ranAt ? '' : d.bad + d.warn === 0 ? 'ALL GOOD' : (d.bad + d.warn) + ' TO SEE';
     if (!force && this.keyShown === st + note) return;
     this.keyShown = st + note; this.paintOpener(note, fx ? 'amber' : st === 'ok' ? 'green' : st === 'none' ? '' : st === 'bad' ? 'redText' : 'amber', { dot: st });
   }
@@ -1679,7 +1679,7 @@ const Rig = new class extends Screen {
     if ((st === 'warn' || st === 'bad') && !this.fixing()) {
       if (this.driving) sendCmd('/api/keymsg?key=rig&text=' + encodeURIComponent('NOT WHILE DRIVING') + '&kind=no').catch(() => { });
       else {
-        this.fixAt = now; this.fixFrom = (this.d && this.d.ranAt) || null; this.keyIcon(true);      // FIXING... at once (rule 10)
+        this.fixAt = now; this.fixFrom = (this.d && this.d.ranAt) || null; this.keyIcon(true);      // FIXING at once (rule 10)
         log('rig: the dot is ' + st + ': running the fix');
         sendCmd('/api/doctor/run?quiet=1').catch(() => log('rig: irdash not reachable (fix)'));
         askNow = true;                                                                              // the next summary at once

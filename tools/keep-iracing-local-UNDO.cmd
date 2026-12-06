@@ -12,7 +12,7 @@ if not exist "%TARGET%\" (
   timeout /t 8 >nul
   exit /b 1
 )
-echo Taking the "always keep on this device" mark off iRacing's folder...
+echo Taking the "always keep on this device" mark off iRacing's folder
 attrib -P "%TARGET%" /D >> "%LOG%" 2>&1
 attrib -P "%TARGET%\*" /S /D >> "%LOG%" 2>&1
 powershell -NoProfile -Command "$d='%TARGET%'; $all=@(Get-Item -LiteralPath $d -Force)+@(Get-ChildItem -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue); $p=@($all | Where-Object { [int]$_.Attributes -band 0x80000 }).Count; 'still pinned: ' + $p + ' of ' + $all.Count + ' files and folders'" >> "%LOG%" 2>&1
