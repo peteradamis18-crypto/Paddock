@@ -408,6 +408,8 @@ namespace IRDash
                     if (q >= 0) { path = target.Substring(0, q); query = target.Substring(q + 1); }
                     path = Uri.UnescapeDataString(path);
                     costPath = path;
+                    // W59-A: a request with the add-on's secret is the add-on page alive (only it has the secret), whichever route it asks
+                    { string axp; hdr.TryGetValue("X-Paddock", out axp); if (!string.IsNullOrEmpty(axp) && axp.Length > 1 && axp != "1") { string asec = DeckSecret.Active(); if (asec != null && axp == asec) Showcase.AddOnAlive(path); } }
                     // the Stream Deck add-on sends X-Paddock (W0-2), so its browser asks first; only Paddock's own pages get a yes (rigstate.cs Gate)
                     if (method == "OPTIONS")
                     {
@@ -2687,6 +2689,11 @@ namespace IRDash
         public static double UptimeSec { get { return GetTickCount64() / 1000.0; } }
         // seconds since the Stream Deck add-on last asked us anything (it asks every 2 s); Rig Doctor uses this
         public static double DeckPollAge { get { lock (gate) return deckPollAt == DateTime.MinValue ? double.MaxValue : (DateTime.Now - deckPollAt).TotalSeconds; } }
+        // W59-A: which route last proved the add-on alive (for the install's give-up line), and the call that records any such sign:
+        // a request carrying the add-on's secret is the add-on whatever route it uses (its beat / summary go out only every 5 s)
+        static string deckRoute = "";
+        public static string DeckPollRoute { get { lock (gate) return deckRoute.Length == 0 ? "-" : deckRoute; } }
+        public static void AddOnAlive(string route) { lock (gate) { deckPollAt = DateTime.Now; deckRoute = route; } }
 
         static DateTime introUntil = DateTime.MinValue;
         // The intro is playing or about to (about 7 s long since W3-2: five lights, then the dial; the photos follow it); the side-screen gallery waits for it.
@@ -2708,14 +2715,14 @@ namespace IRDash
         public static string Peek() { lock (gate) return "{\"play\":false,\"seq\":" + seq + ",\"driving\":" + (Program.IsDriving ? "true" : "false") + "}"; }
 
         // W5-5: the add-on's heartbeat: it is alive (DeckPollAge, the "connected" line) but nothing is asked or played
-        public static void Beat() { lock (gate) { deckPollAt = DateTime.Now; if (!deckSeen) { deckSeen = true; Log.W("showcase: Stream Deck add-on connected (heartbeat)"); } } }
+        public static void Beat() { lock (gate) { deckPollAt = DateTime.Now; deckRoute = "/deck/beat"; if (!deckSeen) { deckSeen = true; Log.W("showcase: Stream Deck add-on connected (heartbeat)"); } } }
 
         public static string Json(string who)
         {
             lock (gate)
             {
                 who = (who == "deck") ? "deck" : "page";
-                if (who == "deck") deckPollAt = DateTime.Now;
+                if (who == "deck") { deckPollAt = DateTime.Now; deckRoute = "/deck/summary"; }
                 if (who == "deck" && !deckSeen) { deckSeen = true; Log.W("showcase: Stream Deck add-on connected"); }
                 bool play = false;
                 if (!Program.IsDriving && UptimeSec < 600 && !bootPlayed.Contains(who)) { play = true; bootPlayed.Add(who); introUntil = DateTime.Now.AddSeconds(8); }

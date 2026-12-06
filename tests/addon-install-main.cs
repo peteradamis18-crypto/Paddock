@@ -11,7 +11,15 @@ namespace IRDash
 {
     static class Log { public static List<string> Lines = new List<string>(); public static void W(string m) { Lines.Add(m); } }
     static class Json_ { public static string S(string s) { return "\"" + (s ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"") + "\""; } }
-    static class Showcase { public static double DeckPollAge = 1; }
+    // W59-A: DeckPollAge is 1 s until a test calls Sim(); then it is the time since the pretend add-on's last request (Poll)
+    static class Showcase
+    {
+        static bool sim; static DateTime at = DateTime.MinValue; static string route = "-";
+        public static void Sim(bool on) { sim = on; at = DateTime.MinValue; route = "-"; }
+        public static void Poll(string r) { at = DateTime.Now; route = r; }
+        public static double DeckPollAge { get { return !sim ? 1 : (at == DateTime.MinValue ? double.MaxValue : (DateTime.Now - at).TotalSeconds); } }
+        public static string DeckPollRoute { get { return route; } }
+    }
 }
 namespace IRDeck
 {
@@ -217,6 +225,39 @@ static class AddonTest
         Directory.Delete(staged, true); Reset(true);
         r = AddOn.Install(out code);
         Check("nothing staged: 409 and no stop (" + r + ")", code == 409 && stops == 0);
+
+        // 6b. W59-A: the REAL connected check (RealConnectedSince) against a pretend add-on that talks at its real rhythm, scaled 1:12.5
+        // (beat 5 s -> 0.4 s, StableSeconds 5 s -> 0.4 s, AliveWindow 15 s -> 1.2 s; the old 4 s window would be 0.32 s, shorter than
+        // the stable time, so it could never be satisfied). The first request comes 0.7 s after the start (the check wants a request at least 0.5 s newer than the start).
+        Func<DateTime, bool> stubConn = AddOn.AddOnConnected; AddOn.AddOnConnected = null;
+        AddOn.StableSeconds = 0.4; AddOn.AliveWindow = 1.2; AddOn.WaitSeconds = 3;
+        string[] routes = new string[] { "/deck/beat", "/api/voice" }; int[] periodsMs = new int[] { 400, 2400 };   // beat every 5 s; one other route every 30 s
+        for (int k = 0; k < 2; k++)
+        {
+            if (Directory.Exists(staged)) Directory.Delete(staged, true); Make(staged, "1.9.5." + k, "real" + k); Reset(true); Showcase.Sim(true);
+            bool talk = false; int per = periodsMs[k]; string rt = routes[k];
+            AddOn.StartDeck = delegate
+            {
+                starts++; up = true; upPolls = 0; gonePolls = -1; talk = true;
+                System.Threading.Thread th = new System.Threading.Thread(delegate () { System.Threading.Thread.Sleep(700); while (talk) { Showcase.Poll(rt); System.Threading.Thread.Sleep(per); } });
+                th.IsBackground = true; th.Start();
+            };
+            DateTime x0 = DateTime.Now; r = AddOn.Install(out code); double xs = (DateTime.Now - x0).TotalSeconds; talk = false;
+            Check("real check, " + rt + " every " + per + " ms: 200 installed and running (" + r + ")", code == 200 && r.Contains("installed and running"));
+            Check("real check, " + rt + ": done " + xs.ToString("0.00") + " s after the start (0.7 first request + 0.4 stable + under 0.6 s)", xs < 0.7 + 0.4 + 0.6);
+            Check("real check, " + rt + ": never logs 'not stayed connected'", At("addon: Stream Deck started but the add-on has not stayed connected") < 0);
+            System.Threading.Thread.Sleep(per + 50);
+        }
+        // a poll older than the start does not count: the old page's last request, 100 ms before the install's start
+        if (Directory.Exists(staged)) Directory.Delete(staged, true); Make(staged, "1.9.5.9", "stale"); Reset(true); Showcase.Sim(true); AddOn.AliveWindow = 100; AddOn.WaitSeconds = 1.2;
+        AddOn.StartDeck = delegate { starts++; up = true; upPolls = 0; gonePolls = -1; };
+        Showcase.Poll("/deck/beat"); System.Threading.Thread.Sleep(100);
+        r = AddOn.Install(out code);
+        Check("real check: a request older than the start does not count: 409 (" + r + ")", code == 409 && r.Contains("has not connected yet"));
+        string gl = Log.Lines.Find(delegate (string l) { return l.StartsWith("addon: Stream Deck started but the add-on has not stayed connected after "); });
+        Check("real check: the give-up line says how old the last request was and which route (" + gl + ")", gl != null && gl.Contains("last request ") && gl.Contains(" s ago via /deck/beat"));
+        Showcase.Sim(false); AddOn.AddOnConnected = stubConn; AddOn.AliveWindow = 15; AddOn.WaitSeconds = 3; AddOn.StableSeconds = 0.3;
+        AddOn.StartDeck = delegate { starts++; up = true; upPolls = 0; gonePolls = -1; };
 
         // 8. Do / Handles / Status shape
         Check("Handles: addoninstall only", AddOn.Handles("addoninstall") && !AddOn.Handles("raceshare"));
