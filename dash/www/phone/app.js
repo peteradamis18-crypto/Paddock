@@ -766,7 +766,7 @@ const PhoneApp = {
         else if (r.status === 404) msg = 'FILE GONE';
         this.toast(msg, true); return false;
       }
-      this.toast({ save: 'Saved', share: 'Queued', cosworth: 'Cosworth', deepdive: 'Top screen' }[what] || 'Done');
+      this.toast({ save: 'SAVED', share: 'QUEUED', cosworth: 'COSWORTH', deepdive: 'TOP SCREEN' }[what] || 'SENT');
       return true;
     } catch (e) { if (e.message !== 'pair') { this.flash(el, false); this.toast('PC NOT FOUND', true); } return false; }
   },

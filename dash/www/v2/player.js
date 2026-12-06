@@ -46,16 +46,16 @@ const P = {
 
   async go() {
     const v = $('v');
-    if (!ID) return this.say('No race was given to play');
+    if (!ID) return this.say('NO RACE TO PLAY');
     // the rig's cuts are HEVC: Chrome with the RTX 4080 plays them; a PC that cannot says so instead of showing black
-    if (!v.canPlayType(CODEC)) { this.say("This PC cannot play the video in Paddock's player", 'Watch it with WATCH instead.', 'bad'); this.ev('cannotplay'); return; }
+    if (!v.canPlayType(CODEC)) { this.say('CANNOT PLAY ON THIS PC · USE WATCH', '', 'bad'); this.ev('cannotplay'); return; }
     try {
       // irdash granted the microphone in the player's own profile (commentary.cs GrantMic): no prompt, Windows' default recording device
       this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true } });
     } catch (e) { this.stream = null; }
     if (this.stream) this.stream = await this.chosenMic(this.stream);
     const track = this.stream && this.stream.getAudioTracks()[0];
-    if (!track) { this.say('No microphone found. Plug in the headset and press again.', '', 'bad'); this.ev('nomic'); return; }
+    if (!track) { this.say('NO MICROPHONE · PLUG IN THE HEADSET', '', 'bad'); this.ev('nomic'); return; }
     this.mic = track.label || 'Microphone';
     v.src = SRC;
     // both start only when the video can play at once, so D is a small number
@@ -65,7 +65,7 @@ const P = {
       v.addEventListener('canplay', () => { clearTimeout(t); res(true); }, { once: true });
       v.addEventListener('error', () => { clearTimeout(t); res(false); }, { once: true });
     });
-    if (!ready) { this.say("This PC cannot play the video in Paddock's player", 'Watch it with WATCH instead.', 'bad'); this.ev('cannotplay'); this.end(); return; }
+    if (!ready) { this.say('CANNOT PLAY ON THIS PC · USE WATCH', '', 'bad'); this.ev('cannotplay'); this.end(); return; }
     let mime = 'audio/webm;codecs=opus'; if (!window.MediaRecorder || !MediaRecorder.isTypeSupported(mime)) mime = '';
     this.rec = mime ? new MediaRecorder(this.stream, { mimeType: mime }) : new MediaRecorder(this.stream);
     this.rec.ondataavailable = e => { if (e.data && e.data.size) this.chunks.push(e.data); };

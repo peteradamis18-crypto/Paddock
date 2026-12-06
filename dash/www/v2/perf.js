@@ -280,7 +280,7 @@ function pfRenderHelp() {
     const r = ep.result, cls = r.state === 'ok' ? r.verdict : 'few';
     h += '<div class="ep"><div class="h"><b>' + esc(pfPlain(ep.title)) + '</b><span>' + esc(pfDay(ep.ts)) + ', ' + esc(pfClock(ep.ts)) + '</span></div>' +
       (ep.detail ? '<div class="d">' + esc(pfPlain(ep.detail)) + '</div>' : '') +
-      '<div class="r ' + cls + '">' + (r.state === 'ok' ? '' : r.state === 'few' ? '' : '') + esc(r.text || 'Not enough sessions yet.') + '</div>' +
+      '<div class="r ' + cls + '">' + (r.state === 'ok' ? '' : r.state === 'few' ? '' : '') + esc(r.text || 'Not enough sessions yet') + '</div>' +
       (r.where && r.state === 'ok' ? '<div class="w">' + esc(r.where) + ' · ' + r.before.n + ' sessions before, ' + r.after.n + ' after</div>' : '') + '</div>';
   }
   el.innerHTML = h;
@@ -297,7 +297,7 @@ function pfRenderCheck() {
       '<div class="e">' + esc(pfPlain(it.evidence)) + '</div>' + (it.say ? '<div class="s">' + esc(pfPlain(it.say)) + '</div>' : '') +
       (it.tool ? '<button class="tool" type="button" data-tool="' + esc(it.tool) + '">Show ' + esc(it.tool) + '</button> <button class="tool" type="button" data-tool="' + esc(it.undo) + '">Show undo</button>' : '') + '</div></div>';
   }
-  el.innerHTML = h || '<div class="none">Nothing to check yet.</div>';
+  el.innerHTML = h || '<div class="none">No checks yet</div>';
 }
 
 /* ---------------- buttons ---------------- */

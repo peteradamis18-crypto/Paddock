@@ -451,7 +451,7 @@ const Races = {
       window.racesDone.push(url);
       const n = String(a || '').split('|').filter(Boolean).length;
       if (c === 'racetrash') return { ok: true, json: { batch: 'dry-' + window.racesDone.length, count: n, say: 'Deleted ' + plural(n, 'race') } };
-      if (c === 'raceundo') return { ok: true, json: { ok: true, say: 'Back again' } };
+      if (c === 'raceundo') return { ok: true, json: { ok: true, say: 'Restored' } };
       return { ok: true, json: { ok: true, say: '' } };
     }
     try {
@@ -483,7 +483,7 @@ const Races = {
     const ids = this.undoIds || [];
     this.hideUndo();
     const r = await this.cmd('raceundo', batch);
-    if (r.ok) { ids.forEach(id => this.goneDry.delete(id)); this.toast(esc(r.json.say || 'Back again')); }
+    if (r.ok) { ids.forEach(id => this.goneDry.delete(id)); this.toast(esc(r.json.say || 'Restored')); }
     else this.toast(esc(r.json.say || 'Undo failed'), true);
     if (!DRY) await this.load(); else this.draw();
   },

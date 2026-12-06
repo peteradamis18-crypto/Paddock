@@ -490,7 +490,7 @@ const H = {
     // H2 (critique-pages 1.6): all good is RIG READY and how many of the seven it checked (7/7), no app list; a fault is its name in
     // the loss colour (FLAG LIGHTS OFF) with FIX IT. Words in caps, no sentences.
     let say = null, bad = false, canFix = false, warn = false;   // (the caps are the stylesheet's: the words stay plain here)
-    if (!H.online) { dot.className = 'dot off'; fix.hidden = true; line.innerHTML = '<span class="w">Paddock off</span>'; return; }
+    if (!H.online) { dot.className = 'dot off'; fix.hidden = true; line.innerHTML = '<span class="w">Dashboard off</span>'; return; }
     if (doc && doc.running) { dot.className = 'dot off'; line.innerHTML = '<span class="w">Checking</span>'; fix.hidden = false; fix.disabled = true; fix.textContent = 'Fix'; return; }
     const df = docFault(doc), ask = docAsk(doc);
     if (apps.ui && apps.ui.state !== 'ok') { say = '<span class="bad">Rig off</span>'; bad = true; }
@@ -571,7 +571,7 @@ const H = {
         H.deckStep = '';
       }
     }
-    if (!H.online) return { key: 'rig-on', label: 'Rig on', off: 'Paddock off' };
+    if (!H.online) return { key: 'rig-on', label: 'Rig on', off: 'Dashboard off' };
     if (!H.st.health) return null;
     let act;
     const up = H.upcoming(), soon = officialSoon(up, H.now()), F = H.ctx.Fmt;

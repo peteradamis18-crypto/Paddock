@@ -792,7 +792,7 @@ function toggleChannel(e) {
   if (i >= 0) { S.extra.splice(i, 1); saveExtra(); buildPage(); return Promise.resolve(true); }
   if (S.extra.length >= stackCap(S.page)) { pickNote('Page full'); return Promise.resolve(false); }
   if (D.A.c[e.key] && D.A.ok[e.key] !== false) { S.extra.push(e.key); saveExtra(); buildPage(); return Promise.resolve(true); }
-  pickNote('Loading ' + e.label + '…');
+  pickNote('Loading ' + e.label);
   return fetchExtra(e.name).then(function () { S.extra.push(e.key); saveExtra(); buildPage(); return true; }, function (err) { pickNote(String(err.message || err)); return false; });
 }
 function fetchExtra(name) {
