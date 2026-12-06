@@ -189,7 +189,7 @@ try {
   $null = Invoke-DeckJs $page "(async () => { __sd.pressOpener('rig'); await __sd.sleep(80); __sd.pressOpener('rig'); await __sd.sleep(500); return 1; })()"
   $a = @(Apis)
   Check 'red dot: one press runs the page''s FIX (/api/doctor/run?quiet=1) and opens the RIG page; the doubled press is one' (@($a | Where-Object { $_ -eq '/api/doctor/run?quiet=1' }).Count -eq 1 -and @($a | Where-Object { $_ -eq '/api/nav?to=rig' }).Count -eq 1) ($a -join ' ')
-  Check 'the key says FIXING... at once (amber words, the dot unchanged)' ((Invoke-DeckJs $page 'Rig.keyShown') -eq ('bad' + 'FIXING' + [char]0x2026))
+  Check 'the key says FIXING at once (amber words, the dot unchanged)' ((Invoke-DeckJs $page 'Rig.keyShown') -eq 'badFIXING')
   $null = Save-D4Keys $page @('k-rig') @('RIG PRESSED') (Join-Path $shots 'deck-review-rig-fixing.png')
   $null = Invoke-DeckJs $page "(async () => { Rig.d = { ranAt: '2026-12-03T20:00:00', running: true, ok: 9, warn: 0, bad: 1 }; Rig.keyIcon(false); return 1; })()"
   Check 'while the check runs (same ranAt, running) it still says FIXING...' ((Invoke-DeckJs $page 'Rig.keyShown') -match 'FIXING')

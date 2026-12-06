@@ -14,7 +14,7 @@ if not exist "%TARGET%\" (
   timeout /t 8 >nul
   exit /b 1
 )
-echo Keeping iRacing's files on this PC (OneDrive: always keep on this device)...
+echo Keeping iRacing's files on this PC (OneDrive: always keep on this device)
 attrib +P "%TARGET%" /D >> "%LOG%" 2>&1
 attrib +P "%TARGET%\*" /S /D >> "%LOG%" 2>&1
 powershell -NoProfile -Command "$d='%TARGET%'; $all=@(Get-Item -LiteralPath $d -Force)+@(Get-ChildItem -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue); $p=@($all | Where-Object { [int]$_.Attributes -band 0x80000 }).Count; 'pinned: ' + $p + ' of ' + $all.Count + ' files and folders'" >> "%LOG%" 2>&1

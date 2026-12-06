@@ -8,5 +8,5 @@ setlocal
 title Paddock: Quiet PC
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0quiet-pc.ps1" -Setup
 echo.
-echo Done. Quiet PC now happens by itself in every session. quiet-pc-setup-UNDO.cmd takes it away again.
+echo Done. Quiet PC now runs in every session. quiet-pc-setup-UNDO.cmd takes it away again.
 timeout /t 15 >nul

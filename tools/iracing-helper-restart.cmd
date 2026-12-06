@@ -14,9 +14,9 @@ net session >nul 2>&1 || (
   exit /b
 )
 cd /d "C:\Program Files (x86)\iRacing"
-echo Stopping iRacing's helper service...
+echo Stopping iRacing's helper service
 call Stop_iRacingService.bat
-echo Starting it again...
+echo Starting it again
 call Start_iRacingService.bat
 echo.
 sc query iRacingService | findstr /i "STATE"

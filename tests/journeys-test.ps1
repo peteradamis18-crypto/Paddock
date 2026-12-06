@@ -262,8 +262,8 @@ try {
     @{ s = 5; sp = 40; pit = 0; o = 0; ai = 1; ev = 'Race'; ok = $true; w = 'an AI race (Official: 0), checkered, car at 40 m/s' })
   foreach ($c in $fin) {
     Fx $c.s $c.o 'Race' $c.sp $c.pit $c.ai $c.ev; Clear-Log; $r = Ir --key to-the-race to-the-race --dry
-    if ($c.ok) { Check "TO RACE finish, $($c.w): allowed (the dry run says FINISH) ($(Last))" ($r.rc -eq 0 -and $r.out -match 'to-the-race --dry: Race -> FINISH' -and (Last) -notlike '*FINISH YOUR LAP*') $r.out }
-    else { Check "TO RACE finish, $($c.w): refused FINISH YOUR LAP, nothing quit ($(Last))" ($r.rc -eq 3 -and (Last) -eq 'to-the-race|no|FINISH YOUR LAP' -and $r.out -match 'to-the-race: refused - his own flag has not come yet') $r.out }
+    if ($c.ok) { Check "TO RACE finish, $($c.w): allowed (the dry run says FINISH) ($(Last))" ($r.rc -eq 0 -and $r.out -match 'to-the-race --dry: Race -> FINISH' -and (Last) -notlike '*FINISH THE LAP*') $r.out }
+    else { Check "TO RACE finish, $($c.w): refused FINISH THE LAP, nothing quit ($(Last))" ($r.rc -eq 3 -and (Last) -eq 'to-the-race|no|FINISH THE LAP' -and $r.out -match 'to-the-race: refused - his own flag has not come yet') $r.out }
   }
   FxOff
   # the sim process runs but the SDK is not connected: DRIVE and OFFICIAL say IRACING LOADING and start / move nothing

@@ -121,7 +121,7 @@ Check "nothing names damage: none, and the candidates line lists each switch wit
 $r = Prod 'TdFixtureDamage' @("Text|Disable Car Damage||900,500,150,21`nText|Search||10,10,50,20")
 Check "a damage label with no switch beside it: none, and the label is a candidate ($r)" ($r -like "none:*Text 'Disable Car Damage'*")
 $blk = [regex]::Match($src, '(?s)// 3\. damage off / on.*?// 4\. track and layout').Value
-Check 'unread or not taken: DAMAGE ? once on the key line, damageSeen=?, and damage= (his choice) is never written by tdsetup' ($blk.Length -gt 0 -and $blk -notmatch 'st\["damage"\]' -and $blk -match 'TdDamageUnread\(noDamage\)' -and $blk -match 'else TdDamageUnread\(wantDisabled\)' -and $src -match 'Say\("wait", "DAMAGE \?", 15000\)' -and $src -match 'st\["damageSeen"\] = seen')
+Check 'unread or not taken: DAMAGE · NOT READ once on the key line, damageSeen=?, and damage= (his choice) is never written by tdsetup' ($blk.Length -gt 0 -and $blk -notmatch 'st\["damage"\]' -and $blk -match 'TdDamageUnread\(noDamage\)' -and $blk -match 'else TdDamageUnread\(wantDisabled\)' -and $src -match 'Say\("wait", "DAMAGE \\u00B7 NOT READ", 15000\)' -and $src -match 'st\["damageSeen"\] = seen')
 Check 'the candidates go to the log once, in one line, only when nothing was found' ($blk -match 'if \(sw == null\) Log\("tdsetup: damage switch candidates: " \+ TdDamageCandidates\(rows\)\);' -and ([regex]::Matches($blk, 'TdDamageCandidates')).Count -eq 1)
 Check 'a new DAMAGE choice clears the question mark (not tried on iRacing''s switch yet)' ($mdc -match 'st\["damageSeen"\] = "";')
 
