@@ -39,7 +39,7 @@ namespace IRDash
         }
         public static string BackLine(double deadSec)
         {
-            return "the Stream Deck app is running again - the deck was dead " + Math.Round(deadSec).ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " s";
+            return "the Stream Deck app is running again \u00B7 the deck was dead " + Math.Round(deadSec).ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " s";
         }
         // W11-A: the ONE age rule for dash\deck-build.lock (build-deck, deck-refresh and the add-on install touch it): fresh for 5 min.
         // The watchdog, the wake restart and the Rig Doctor all ask this; nobody keeps their own copy of the 5.

@@ -96,7 +96,7 @@ namespace IRDash
             else if (Running)
             {
                 double prog = Fwd(SpotPct, s.Pct), end = EndProg;
-                if (!s.OnTrack) Cancel("you left the car");
+                if (!s.OnTrack) Cancel("left the car");
                 else if (s.Time < tStart - 0.2) Cancel("the session clock went back");
                 else if (s.Time - tStart > MaxTrySeconds) Cancel("too long");
                 else if (prog >= end)

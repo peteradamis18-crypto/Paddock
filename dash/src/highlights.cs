@@ -151,9 +151,9 @@ namespace IRDash
             string dir = outPath + ".parts", part = outPath.Substring(0, outPath.Length - 4) + ".part.mp4";
             try
             {
-                if (segs == null || segs.Count == 0) return "Nothing to cut.";
-                if (!File.Exists(video)) return "The race video is missing.";
-                if (Ffmpeg == null && !File.Exists(ffmpegExe)) return "The video tool is missing.";
+                if (segs == null || segs.Count == 0) return "Nothing to cut";
+                if (!File.Exists(video)) return "Race video missing";
+                if (Ffmpeg == null && !File.Exists(ffmpegExe)) return "Video tool missing";
                 if (Directory.Exists(dir)) Directory.Delete(dir, true);
                 Directory.CreateDirectory(dir);
                 StringBuilder list = new StringBuilder();
@@ -178,8 +178,8 @@ namespace IRDash
                 if (Ffprobe != null) probe = Ffprobe(pargs, 60000);
                 else { string o; if (Cuts.Exec(ffprobeExe, pargs, 60000, false, out o) == 0) probe = o; }
                 double got;
-                if (probe == null || !double.TryParse(probe.Trim().Split('\n')[0].Trim(), NumberStyles.Float, Inv, out got)) { Clean(dir, part); return "The highlights could not be checked."; }
-                if (got > MaxSec + 0.5 || got < 1) { Clean(dir, part); return "The highlights came out " + N(got) + " s long, so they were not kept."; }
+                if (probe == null || !double.TryParse(probe.Trim().Split('\n')[0].Trim(), NumberStyles.Float, Inv, out got)) { Clean(dir, part); return "Highlights could not be checked"; }
+                if (got > MaxSec + 0.5 || got < 1) { Clean(dir, part); return "The highlights came out " + N(got) + " s long \u00B7 not kept"; }
                 Directory.Delete(dir, true);
                 if (File.Exists(outPath)) File.Delete(outPath);
                 File.Move(part, outPath);
@@ -427,7 +427,7 @@ namespace IRDash
         // ---------- making it: the thumbnail, then the highlights. "ok", "YIELD" or why not ----------
         public static string Make(RaceInfo r, RecSess s, CutPlan p, Facts f, string ffmpegExe, string ffprobeExe)
         {
-            if (r == null || !r.IsRace) return "Not a race.";
+            if (r == null || !r.IsRace) return "Not a race";
             List<Moment> moments = new List<Moment>();
 
             double decisive = Story(r, s, p, f, moments);

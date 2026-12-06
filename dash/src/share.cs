@@ -210,7 +210,7 @@ namespace IRDash
                         ev.SessTime = me.T0 + tLap;
                     }
                     else if (hasSt) ev.SessTime = st;
-                    else { ev.Err = "No time given."; return ev; }
+                    else { ev.Err = "No time given"; return ev; }
                     if (ev.SessTime < first - 1 || ev.SessTime > last + 1) { ev.Err = "Moment not in the file"; return ev; }
                     int rec = (int)Math.Max(0, Math.Min(t.records - 1, (long)Math.Round((ev.SessTime - first) * 60.0)));      // 60 records a second: close enough to read the session number
                     if (vSn != null) ev.SessNum = (int)ShareRecord(t, rec, vSn);

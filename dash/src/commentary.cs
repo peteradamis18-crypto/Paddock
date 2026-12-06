@@ -40,14 +40,14 @@ namespace IRDash
         public static int PrepareWaitMs = 90000;            // and open this long after the press (the cut waits behind any job): never minutes later
         public static int TidyDays = 30;                    // an unshared commentary video (about 1 GB) goes after this long
         public static int LeftoverGraceMs = 15000;          // at irdash start an old player gets this long to send what was said before it is closed
-        public const string MsgBusy = "Paddock was busy, press TALK OVER IT again";
+        public const string MsgBusy = "Dashboard busy \u00B7 press TALK OVER IT again";
         const string MicSite = "http://localhost:{0},*";    // the player profile's microphone grant (Chrome's content settings key)
         const long VoiceMaxBytes = 300L * 1024 * 1024;      // opus at ~32 kbit/s is ~15 MB an hour; anything near this is not a voice
         public const string Suffix = " (with commentary)";
-        public const string MsgNoMic = "No microphone found. Plug in the headset and press again.";
-        public const string MsgSilent = "The microphone is silent. Is it muted?";
-        public const string MsgCannotPlay = "This PC cannot play the video in Paddock's player";
-        public const string MsgSession = "Stopped: a session started. What you said is kept.";
+        public const string MsgNoMic = "NO MICROPHONE \u00B7 PLUG IN THE HEADSET";
+        public const string MsgSilent = "MIC SILENT \u00B7 CHECK MUTE";
+        public const string MsgCannotPlay = "CANNOT PLAY ON THIS PC \u00B7 USE WATCH";
+        public const string MsgSession = "Stopped: a session started \u00B7 recording kept";
         // the mix, exactly as decided (evidence 14 F); starting values, tuned by ear on the rig
         public const string Duck = "sidechaincompress=threshold=0.04:ratio=8:attack=20:release=400";
         public const string Mix2 = "amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95";
@@ -96,7 +96,7 @@ namespace IRDash
             return "[1:a]" + (delay ?? "") + "apad,asplit=2[vkey][vmix];[0:a][vkey]" + Duck + "[duck];[duck][vmix]" + Mix2 + "[a]";
         }
 
-        // the second video's title: under 70 characters with the suffix whole. The title gives way first: its last " · " part, then words.
+        // the second video's title: under 70 characters with the suffix whole. The title gives way first: its last " \u00B7 " part, then words.
         public static string TitleWith(string title)
         {
             string t = (title ?? "").Trim();
@@ -104,12 +104,12 @@ namespace IRDash
             const int Max = 69;
             while (t.Length + Suffix.Length > Max)
             {
-                int dot = t.LastIndexOf(" · ", StringComparison.Ordinal);
+                int dot = t.LastIndexOf(" \u00B7 ", StringComparison.Ordinal);
                 int sp = t.LastIndexOf(' ');
                 if (dot > 0) t = t.Substring(0, dot);
                 else if (sp > 0) t = t.Substring(0, sp);
                 else t = t.Substring(0, Max - Suffix.Length);
-                t = t.TrimEnd(' ', '·', ':', ',', '-');
+                t = t.TrimEnd(' ', '\u00B7', ':', ',', '-');
             }
             return t + Suffix;
         }
@@ -223,21 +223,21 @@ namespace IRDash
         {
             code = 200;
             if (!Library.IdOk(id)) { code = 400; return Say(false, "Pick a race first"); }
-            if (On()) { code = 409; return Say(false, "Not while a session is on. Talk over it after the session."); }
+            if (On()) { code = 409; return Say(false, "Not while a session is on \u00B7 wait for the end"); }
             RaceInfo r = SessionIndex.Get(id);
             if (r == null || r.InTrash) { code = 404; return Say(false, "That race is not here any more"); }
             string yk = KindOf(Yt(id));
-            if (yk == "shared" || yk == "sharing") { code = 409; return Say(false, "This race is already on YouTube with your commentary"); }
+            if (yk == "shared" || yk == "sharing") { code = 409; return Say(false, "Already on YouTube with the commentary"); }
             string exe = Launch != null ? "test" : (Browser != null ? Browser() : null);
-            if (exe == null) { code = 409; return Say(false, "No Chrome or Edge found, so Paddock cannot play the race"); }
+            if (exe == null) { code = 409; return Say(false, "No Chrome or Edge found \u00B7 cannot play the race"); }
             Talk t;
             lock (gate)
             {
                 foreach (Talk o in talks.Values)
                 {
                     if (o.Id == id && (o.Kind == "preparing" || o.Kind == "talking")) return Say(true, "Already talking over this race");
-                    if (o.Kind == "preparing" || o.Kind == "talking") { code = 409; return Say(false, "Already talking over another race. Press STOP first."); }
-                    if (o.Id == id && o.Kind == "mixing") { code = 409; return Say(false, "Still mixing your last commentary. One moment."); }
+                    if (o.Kind == "preparing" || o.Kind == "talking") { code = 409; return Say(false, "Already talking over another race \u00B7 press STOP first"); }
+                    if (o.Id == id && o.Kind == "mixing") { code = 409; return Say(false, "Still mixing the last commentary"); }
                 }
                 t = new Talk(); t.Id = id; t.AskedMs = Now; talks[id] = t;
             }
@@ -369,7 +369,7 @@ namespace IRDash
                 else foreach (Talk o in talks.Values) if (o.Kind == "preparing" || o.Kind == "talking") { t = o; break; }   // the deck's STOP: whatever is on
                 if (t == null || !(t.Kind == "preparing" || t.Kind == "talking"))
                 {
-                    if (t != null && t.Kind == "mixing") return Say(true, "Mixing your commentary");
+                    if (t != null && t.Kind == "mixing") return Say(true, "Mixing the commentary");
                     code = 409; return Say(false, "Nothing to stop");
                 }
                 t.StopAsked = true;
@@ -384,7 +384,7 @@ namespace IRDash
             if (!t.VoiceIn && t.StartedMs <= 0) { CloseSoon(t); Bump(); return Say(true, why == "session" ? MsgSession : "Stopped"); }
             WaitThenClose(t);
             Bump();
-            return Say(true, why == "session" ? MsgSession : "Mixing your commentary");
+            return Say(true, why == "session" ? MsgSession : "Mixing the commentary");
         }
 
         // the player sends what was said within a second of STOP (it polls /api/talk/state); then its window goes
@@ -398,7 +398,7 @@ namespace IRDash
                 if (!t.VoiceIn)
                 {
                     bool mine; lock (gate) { Talk x; mine = talks.TryGetValue(t.Id, out x) && x == t; }
-                    if (mine) Fail(t, "Nothing was recorded: the player did not send what you said. Press TALK OVER IT again.");
+                    if (mine) Fail(t, "Nothing recorded: the player sent no voice \u00B7 press TALK OVER IT again");
                 }
             });
             th.IsBackground = true; th.Name = "talk stop"; th.Start();
@@ -415,7 +415,7 @@ namespace IRDash
             lock (gate)
             {
                 Talk x; bool have = talks.TryGetValue(id ?? "", out x);
-                if (have && x.VoiceIn) { code = 409; return Say(false, "Already have what you said"); }
+                if (have && x.VoiceIn) { code = 409; return Say(false, "Voice already received"); }
                 if (have && (x.Kind == "talking" || x.Kind == "mixing")) t = x;
                 else if (have && x.Kind == "preparing") { code = 409; return Say(false, "Not talking over this race"); }
                 else
@@ -452,7 +452,7 @@ namespace IRDash
             else Keep(id, voice, m);
             WaitThenClose(t);         // VoiceIn is set: closes at once
             Bump();
-            return Say(true, "Mixing your commentary");
+            return Say(true, "Mixing the commentary");
         }
 
         static void Keep(string id, byte[] voice, Meta m)
@@ -467,7 +467,7 @@ namespace IRDash
                 WriteMeta(id, m);
                 lock (gate) { Load(); metas[id] = m; }
             }
-            catch (Exception ex) { Talk t; lock (gate) talks.TryGetValue(id, out t); if (t != null) Fail(t, "Could not keep what you said (" + ex.Message + ")"); return; }
+            catch (Exception ex) { Talk t; lock (gate) talks.TryGetValue(id, out t); if (t != null) Fail(t, "Could not keep the voice (" + ex.Message + ")"); return; }
             Jobs.Run("talk mix " + id, delegate { Mix(id); }, true);
         }
 
@@ -477,7 +477,7 @@ namespace IRDash
             if (Jobs.ShouldYield) { Jobs.Again("talk mix " + id, delegate { Mix(id); }); return; }
             Meta m; lock (gate) m = MetaOf(id);
             string voice = VoicePath(id), outPath = VideoPath(id), part = Path.Combine(Dir, id + "-commentary.part.mp4");
-            if (m == null || !File.Exists(voice)) { MixDone(id, "What you said was not found, so there is nothing to mix"); return; }
+            if (m == null || !File.Exists(voice)) { MixDone(id, "Voice file not found \u00B7 nothing to mix"); return; }
             string cut, res = Library.MakeCut(id, out cut);
             if (res == "YIELD") { Jobs.Again("talk mix " + id, delegate { Mix(id); }); return; }
             if (res != "ok") { MixDone(id, res); return; }
@@ -598,8 +598,8 @@ namespace IRDash
                 bool gone = false; try { gone = t.Player != null && t.Player.HasExited; } catch { }
                 // the cut waits behind whatever job runs: past the deadline the player must not pop up minutes after the press
                 if (t.Kind == "preparing" && t.OpenedMs <= 0 && Now - t.AskedMs > PrepareWaitMs) Fail(t, MsgBusy);
-                else if (t.Kind == "preparing" && t.OpenedMs > 0 && Now - t.OpenedMs > StartWaitMs) { Fail(t, "The player did not start. Press TALK OVER IT again."); CloseSoon(t); }
-                else if (gone && !t.VoiceIn) Fail(t, "The player was closed before STOP, so nothing was kept");
+                else if (t.Kind == "preparing" && t.OpenedMs > 0 && Now - t.OpenedMs > StartWaitMs) { Fail(t, "The player did not start \u00B7 press TALK OVER IT again"); CloseSoon(t); }
+                else if (gone && !t.VoiceIn) Fail(t, "Player closed before STOP \u00B7 nothing kept");
             }
         }
         static void EnsureWatch()

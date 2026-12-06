@@ -67,7 +67,7 @@ namespace IRDash
             if (file == null) { code = 404; return Err("no such drive"); }
             try { if (Career.OnlineOnly(new FileInfo(file))) { code = 409; return Err("Online-only in OneDrive: run tools\\keep-iracing-local.cmd"); } }
             catch { code = 404; return Err("no such drive"); }
-            if (StillWriting(file)) { code = 409; return Err("iRacing is still writing this drive. It opens when the sim is closed."); }
+            if (StillWriting(file)) { code = 409; return Err("iRacing is still writing this drive \u00B7 opens when the sim is closed"); }
             double from = double.NaN, to = double.NaN, hz = 0;
             double.TryParse(Q(q, "from"), NumberStyles.Float, Inv, out from); if (Q(q, "from").Length == 0) from = double.NaN;
             double.TryParse(Q(q, "to"), NumberStyles.Float, Inv, out to); if (Q(q, "to").Length == 0) to = double.NaN;

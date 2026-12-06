@@ -48,16 +48,16 @@ namespace IRDash
         public const string MsgSetup = "Set up YouTube first: docs\\YOUTUBE-SETUP.md";
         public const string MsgSignIn = "Sign in to YouTube";
         public const string MsgSignInAgain = "Sign in to YouTube again";
-        public const string MsgQuota = "YouTube says today's upload limit is reached. I'll try again after 9 in the morning";
+        public const string MsgQuota = "YouTube's upload limit for today is reached \u00B7 trying again after 9 in the morning";
         public const string MsgOffline = "No internet, waiting";
         public const string MsgAlready = "ON YOUTUBE ALREADY";
-        public const string MsgDailyWait = "YouTube's daily limit is reached. Trying again after 9 in the morning";
-        public const string MsgChannel = "Make a YouTube channel first: open youtube.com with your Google account";
+        public const string MsgDailyWait = "YouTube's daily limit is reached \u00B7 trying again after 9 in the morning";
+        public const string MsgChannel = "Make a YouTube channel first: open youtube.com with the Google account";
         public const string SignedInPage = "Paddock is signed in to YouTube.";
         public const string NotSignedInPage = "Paddock was not signed in to YouTube.";
         public const string FailedPage = "Paddock could not sign in to YouTube. Press Sign in to YouTube again.";
         public const string DoneTitle = "Paddock: signed in to YouTube", NotDoneTitle = "Paddock: not signed in to YouTube";   // the final page's title: Paddock closes the sign-in window it opened while it shows that
-        public const string ClosesLine = "This window closes by itself. If it stays, close it.";
+        public const string ClosesLine = "Paddock closes this window. If it stays, close it.";
         public const string GoogleTitle = "Sign in - Google Accounts";   // the title of Google's sign-in pages, as the app-mode window shows it
         public const string OldPage = "This sign-in page is out of date. On the top screen, open RACES and press Sign in to YouTube again.";
         public const string EntropyText = "Paddock YouTube token";   // extra DPAPI salt: another program of Peter's cannot just call Unprotect

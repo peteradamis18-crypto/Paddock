@@ -460,7 +460,7 @@ namespace IRDash
         {
             if (pdf.Length < 100 || pdf[0] != '%' || pdf[1] != 'P') return "That is not a PDF.";
             List<OfSeries> list = OfficialCore.ParseSeason(PdfText.Extract(pdf));
-            if (list.Count < MinSeries) return "I could not read the schedule in that PDF (" + list.Count + " series found).";
+            if (list.Count < MinSeries) return "Could not read the schedule in that PDF (" + list.Count + " series found).";
             string name = "";
             foreach (OfSeries s in list) { Match m = Regex.Match(s.Name, @"20\d\d Season( \d)?"); if (m.Success) { name = m.Value; break; } }
             // W54: an older season than the loaded one never replaces it (the pinned PDF link would put last season back)
@@ -525,7 +525,7 @@ namespace IRDash
         {
             if (OfficialCore.SeasonPublishedState(html) == "not published") return "not published";
             List<OfSeries> list = OfficialCore.ParseHtmlSeason(html);
-            if (list.Count < MinSeries) return "I could not read the schedule in that page (" + list.Count + " series found).";
+            if (list.Count < MinSeries) return "Could not read the schedule in that page (" + list.Count + " series found).";
             string name = "";
             foreach (OfSeries s in list) { Match m = Regex.Match(s.Name, @"20\d\d Season( \d)?"); if (m.Success) { name = m.Value; break; } }
             lock (gate) { KeepSeason(name); WriteFile("season.json", SeasonJson(list, name, source)); seasonStamp = DateTime.MinValue; dirty = true; }

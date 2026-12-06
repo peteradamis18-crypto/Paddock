@@ -197,7 +197,7 @@ namespace IRDash
                 for (int i = rows.Count - 1; i >= 0 && pr == null; i--) if (string.Equals(rows[i].File, reviewPick, StringComparison.OrdinalIgnoreCase)) pr = rows[i];
                 if (pf != null && (pr == null || pr.Size != pf.Size))
                 {
-                    pending = "Your last session (" + PerfText.When(pf.Start) + ") is still being processed" + (simBusy ? ": its report comes once the sim is closed." : ".");
+                    pending = "Last session (" + PerfText.When(pf.Start) + ") is still being processed" + (simBusy ? ": its report comes once the sim is closed." : ".");
                     return null;
                 }
                 if (pr != null && pr.Secs >= 30 && pr.Avg > 1) return pr;
@@ -212,7 +212,7 @@ namespace IRDash
                 PerfRow r;
                 if (!by.TryGetValue(f.Name, out r) || r.Size != f.Size)
                 {
-                    pending = "Your last session (" + PerfText.When(f.Start) + ") is still being processed" + (simBusy ? ": its report comes once the sim is closed." : ".");
+                    pending = "Last session (" + PerfText.When(f.Start) + ") is still being processed" + (simBusy ? ": its report comes once the sim is closed." : ".");
                     return null;
                 }
                 if (PerfJson.Counts(r)) return r;    // P3: a restart under 3 min is passed over too
@@ -2445,7 +2445,7 @@ namespace IRDash
 
         public static PerfItem Item()
         {
-            PerfItem it = new PerfItem("lowprio", "Lower our own programs' priority during sessions"); it.Auto = true; it.State = "info";
+            PerfItem it = new PerfItem("lowprio", "Lower Paddock's priority during sessions"); it.Auto = true; it.State = "info";
             if (!Enabled) { it.Evidence = "Off (perf_prio=0 in irdash.ini): Paddock does not change other programs' priority."; return it; }
             switch (Mode)
             {
@@ -2525,7 +2525,7 @@ namespace IRDash
                 catch { }
                 finally { p.Dispose(); }
             }
-            if (!Active) Log.W("perf: our own programs set to low priority for this session (" + targets.Count + " programs)");
+            if (!Active) Log.W("perf: Paddock programs set to low priority for this session (" + targets.Count + " programs)");
             Active = true;
         }
 
@@ -2537,7 +2537,7 @@ namespace IRDash
                 {
                     try { using (Process p = Process.GetProcessById(kv.Key)) if (p.ProcessName == kv.Value.Key && p.PriorityClass == ProcessPriorityClass.BelowNormal) p.PriorityClass = kv.Value.Value; } catch { }
                 }
-                if (was.Count > 0 || Active) Log.W("perf: our own programs back to their usual priority");
+                if (was.Count > 0 || Active) Log.W("perf: Paddock programs back to their usual priority");
                 was.Clear(); Active = false;
             }
         }

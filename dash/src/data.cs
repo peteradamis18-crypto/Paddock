@@ -181,7 +181,7 @@ namespace IRDash
                     if (!q.TryGetValue("car", out tcar)) tcar = "Test Car"; if (!q.TryGetValue("track", out ttrack)) ttrack = "Test Track"; if (!q.TryGetValue("config", out tcfg)) tcfg = "Test Layout";
                     if (path == "/api/test/pbclear")
                     {
-                        if (!PbRef.TestClear(tcar, ttrack, tcfg)) { Err(out code, out type, out body, 400, "only reference files for 'Test ...' cars and tracks can be cleared"); return true; }
+                        if (!PbRef.TestClear(tcar, ttrack, tcfg)) { Err(out code, out type, out body, 400, "only reference files for test cars and tracks can be cleared"); return true; }
                         body = Utf8("{\"ok\":true}"); return true;
                     }
                     if (!tcar.StartsWith("Test ") || !ttrack.StartsWith("Test ")) { Err(out code, out type, out body, 400, "test references use a car and a track that start with 'Test '"); return true; }
@@ -978,7 +978,7 @@ namespace IRDash
                 // O1: the sim closed between the lookup and the read (2026-12-02 20:11:21): not running is no problem
                 bool gone = ex is InvalidOperationException;      // .NET: "the process has exited" (access denied is a Win32Exception)
                 if (!gone) { try { Process[] again = Process.GetProcessesByName(ProcName); gone = again.Length == 0; foreach (Process p in again) p.Dispose(); } catch { } }
-                if (gone) return "On: the sim is not running (it just closed)";
+                if (gone) return "On: the sim has closed";
                 problem = true; return "On, but the sim's priority cannot be read (" + ex.Message + ")";
             }
         }

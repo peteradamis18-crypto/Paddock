@@ -212,7 +212,7 @@ $run = @'
   ok('4. UNDO sends raceundo a=b1 and the cards come back', cmds()[0] === '/api/do?c=raceundo&a=b1' && !!card('r6') && !!card('r7'), cmds().join(' ') + ' / ' + cards().join(','));
   window.__inUse = ['r7'];
   click($('selBtn')); click(card('r6')); click(card('r7')); click($('barDelete')); await sleep(400);
-  ok('4. one in use: it is back on the page, the other is gone; the note says so', !!card('r7') && !card('r6') && undoNote() === 'Deleted 1 race. 1 not deleted: it is in use. Try again in a minute', undoNote());
+  ok('4. one in use: it is back on the page, the other is gone; the note says so', !!card('r7') && !card('r6') && undoNote() === 'Deleted 1 race. 1 not deleted: it is in use · try again in a minute', undoNote());
   window.__inUse = [];
   click($('undo').querySelector('[data-act="undo"]')); await sleep(300);
   click($('selBtn')); click(card('r8')); click($('barDelete')); await sleep(300);

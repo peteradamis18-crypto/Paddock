@@ -46,7 +46,7 @@ Check ('every spot / pause log line has a plain message' + $(if ($noMsg.Count) {
 # the same table, first match wins, as irdeck does it: the three outcomes read right
 $rows = @([regex]::Matches($say, 'new\[\] \{ @"((?:[^"]|"")*)", "(\w+)", "([^"]*)" \}') | ForEach-Object { , @($_.Groups[1].Value.Replace('""', '"'), $_.Groups[2].Value, $_.Groups[3].Value) })
 function Words($line) { foreach ($r in $rows) { $m = [regex]::Match($line, $r[0], 'IgnoreCase'); if ($m.Success) { $t = $r[2]; for ($g = 1; $g -lt $m.Groups.Count; $g++) { $t = $t.Replace('$' + $g, $m.Groups[$g].Value.Trim()) }; return $r[1] + '|' + $t } }; return '' }
-Check 'saved line reads: Spot saved - tries are timed to the exit of T5 Kettle Bottoms' ((Words 'spot: ok - Spot saved - tries are timed to the exit of T5 Kettle Bottoms') -eq 'ok|Spot saved - tries are timed to the exit of T5 Kettle Bottoms')
+Check 'saved line reads: Spot saved · tries timed to the exit of T5 Kettle Bottoms' ((Words 'spot: ok - Spot saved · tries timed to the exit of T5 Kettle Bottoms') -eq 'ok|Spot saved · tries timed to the exit of T5 Kettle Bottoms')
 Check 'AI race: Test Drive only (not "No race running")' ((Words 'spot: refused - this is for a Test Drive (iRacing''s Active Reset works there only)') -eq 'no|TEST DRIVE ONLY')
 Check 'nothing saved: press SAVE SPOT first' ((Words 'spot: refused - nothing saved yet: press SAVE SPOT where you want to come back to') -eq 'wait|Press SAVE SPOT first')
 Check 'paused / running lines' ((Words 'pause: ok - Paused: press PAUSE again to carry on') -eq 'ok|PAUSED · PAUSE TO CARRY ON' -and (Words 'pause: ok - Running again') -eq 'ok|RUNNING AGAIN')

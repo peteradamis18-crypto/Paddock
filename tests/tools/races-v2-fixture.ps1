@@ -62,8 +62,8 @@ window.fetch = (url) => { url = String(url); window.__req.push(url);
   const c = m[1], a = decodeURIComponent(m[2] || ''), ids = a.split('|').filter(Boolean);
   if (c === 'racetrash') { const busy = ids.filter(id => (window.__inUse || []).includes(id)), go = ids.filter(id => !busy.includes(id));
     const gone = window.__fx.races.filter(r => go.includes(r.id)); window.__fx.races = window.__fx.races.filter(r => !go.includes(r.id)); window.__trash.b1 = gone;
-    if (!gone.length) return j({ batch: '', count: 0, mb: 0, say: 'Not deleted: it is in use. Try again in a minute' }, 409);
-    return j({ batch: 'b1', count: gone.length, mb: 2202, say: 'Deleted ' + gone.length + ' race' + (gone.length === 1 ? '' : 's') + (busy.length ? '. ' + busy.length + ' not deleted: it is in use. Try again in a minute' : '') }); }
+    if (!gone.length) return j({ batch: '', count: 0, mb: 0, say: 'Not deleted: it is in use · try again in a minute' }, 409);
+    return j({ batch: 'b1', count: gone.length, mb: 2202, say: 'Deleted ' + gone.length + ' race' + (gone.length === 1 ? '' : 's') + (busy.length ? '. ' + busy.length + ' not deleted: it is in use · try again in a minute' : '') }); }
   if (c === 'raceundo') { const back = window.__trash[a] || []; window.__fx.races = window.__fx.races.concat(back).sort((x, y) => y.startMs - x.startMs); delete window.__trash[a];
     return back.length ? j({ ok: true, count: back.length, say: back.length + ' races are back' }) : j({ ok: false, count: 0, say: 'Nothing to undo' }, 409); }
   if (c === 'raceshare') { const ans = window.__fx.youtube.signedIn ? j({ ok: true, count: ids.length, already: 0, signin: false, say: 'Sharing ' + ids.length + ' races' })

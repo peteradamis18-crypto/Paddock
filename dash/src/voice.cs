@@ -58,6 +58,7 @@ using System.IO;
 using System.Net;
 using System.Reflection;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 
 namespace IRDash
@@ -260,6 +261,7 @@ namespace IRDash
             "unknown: {} (anything else, or not sure)\n" +
             "Use car, track and layout names exactly as written in his lists, or answer unknown. Never invent a name.\n" +
             "Answer unknown for noise or silence: engine sound, wind, music, breathing, a cough, or no clear words.\n" +
+            "The say is the fact or the action in plain words: no Sure, Okay, Got it, Absolutely, Of course, Certainly, No problem; never I or we; no exclamation mark; no question.\n" +
             "Examples:\n" +
             "\"practice at road america in the gr86\" -> {\"heard\": \"practice at road america in the gr86\", \"intent\": \"drive\", \"args\": {\"kind\": \"practice\", \"car\": \"Toyota GR86\", \"track\": \"Road America\", \"layout\": \"\"}, \"say\": \"Road America, GR86, practice. Starting.\"}\n" +
             "\"show me the rig page\" -> {\"heard\": \"show me the rig page\", \"intent\": \"show\", \"args\": {\"page\": \"rig\"}, \"say\": \"Rig.\"}\n" +
@@ -588,6 +590,23 @@ namespace IRDash
         }
 
         public sealed class Answer { public string Heard = "", Intent = "unknown", Say = ""; public Dictionary<string, string> Args = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); }
+        // Zero AI tell (2026-12-06): the say is spoken back, so a chat opener is cut, "!" becomes ".", and a say that still talks as a person
+        // (I, we, your, a question) is replaced by the intent's fixed say (the key table) or by nothing.
+        static readonly Regex SayOpener = new Regex(@"^\s*(sure|okay|ok|got it|absolutely|of course|certainly|no problem|alright|all right)\b[\s,.!:;-]*", RegexOptions.IgnoreCase);
+        static readonly Regex SayPerson = new Regex(@"\bI\b|\bwe\b|\byour\b|\?", RegexOptions.None);
+        public static string CleanSay(string say, string intent)
+        {
+            string s = (say ?? "").Trim();
+            for (int i = 0; i < 3; i++) { Match m = SayOpener.Match(s); if (!m.Success || m.Length == 0) break; s = s.Substring(m.Length); }
+            s = s.Replace('!', '.').Trim();
+            if (s.Length > 0) s = char.ToUpperInvariant(s[0]) + s.Substring(1);
+            if (s.Length > 0 && (SayPerson.IsMatch(s) || Regex.IsMatch(s, @"\b(we|your)\b", RegexOptions.IgnoreCase)))
+            {
+                s = "";
+                foreach (string[] k in KeyIntents) if (k[0] == intent) s = k[4];
+            }
+            return s;
+        }
         // the model may wrap its JSON in a code fence or a sentence: the first { to the last }
         public static Answer ReadAnswer(string text)
         {
@@ -597,9 +616,10 @@ namespace IRDash
             if (b < 0 || e <= b) return a;
             object o = Parse(text.Substring(b, e - b + 1));
             if (!(o is Dictionary<string, object>)) return a;
-            a.Heard = S(o, "heard").Trim(); a.Say = S(o, "say").Trim();
+            a.Heard = S(o, "heard").Trim();
             string it = S(o, "intent").Trim().ToLowerInvariant().Replace(' ', '_');
             a.Intent = it.Length > 0 ? it : "unknown";
+            a.Say = CleanSay(S(o, "say"), a.Intent);
             Dictionary<string, object> args = Get(o, "args") as Dictionary<string, object>;
             if (args != null) foreach (KeyValuePair<string, object> kv in args) a.Args[kv.Key] = kv.Value == null ? "" : Convert.ToString(kv.Value, CultureInfo.InvariantCulture).Trim();
             return a;

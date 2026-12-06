@@ -1240,7 +1240,7 @@ namespace IRDash
             Ok("8.7 \"Deleted 1 race. 1 not deleted: it is still being recorded\"", code == 200 && j.Contains("Deleted 1 race. 1 not deleted: it is still being recorded"), j);
             using (FileStream hold = new FileStream(Path.Combine(Saved, "r-race.mp4"), FileMode.Open, FileAccess.Read, FileShare.None))
                 j = D("racetrash", "r-race", out code);
-            Ok("8.8 a file held open: \"It is in use. Try again in a minute\"", code == 409 && j.Contains("it is in use. Try again in a minute") && In(Saved, "r-race"), j);
+            Ok("8.8 a file held open: \"It is in use. Try again in a minute\"", code == 409 && j.Contains("it is in use \u00B7 try again in a minute") && In(Saved, "r-race"), j);
 
             // 9: undo whose sidecar cannot move back: the video goes back into the trash too (never an orphan)
             Three();
@@ -1360,7 +1360,7 @@ namespace IRDash
                 // 6. the daily limit: a failed record with a retry time shows as waiting (gold), SHARE does not cut it again or move the retry
                 long retry = (long)(DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds + 6 * 3600000L;
                 YtReload("{\"r-two\":{\"kind\":\"failed\",\"error\":" + Json_.S(YouTube.MsgQuota) + ",\"retryAtMs\":" + retry + ",\"file\":" + Json_.S(Path.Combine(cuts, "r-two-cut.mp4")) + "}}");
-                Ok("9.6 a daily-limit record reads queued with the plain words", YouTube.StateJson("r-two") == "{\"kind\":\"queued\",\"pct\":0,\"error\":\"YouTube's daily limit is reached. Trying again after 9 in the morning\"}", YouTube.StateJson("r-two"));
+                Ok("9.6 a daily-limit record reads queued with the plain words", YouTube.StateJson("r-two") == "{\"kind\":\"queued\",\"pct\":0,\"error\":\"YouTube's daily limit is reached \u00B7 trying again after 9 in the morning\"}", YouTube.StateJson("r-two"));
                 DateTime before = YouTube.RetryAt("r-two");
                 j = D("raceshare", "r-two", out code); Thread.Sleep(300);
                 Ok("9.6 SHARE on it: \"ALREADY WAITING\", no cut, the retry time unchanged", j.Contains("ALREADY WAITING") && seen.Count == 0 && YouTube.RetryAt("r-two") == before, j);
@@ -1426,7 +1426,7 @@ namespace IRDash
                 Ok("9.12 after the session it is cut again and queued", Wait(delegate { return Seen("slowcut1") != null; }, 30000) && File.Exists(Path.Combine(cuts, "slowcut1-cut.mp4")));
                 Cuts.Ffmpeg = delegate (string a2, int ms) { return -1; };
                 j = D("raceshare", "p-prac", out code);
-                Ok("9.12 a cut that times out: failed with the reason, not queued again", Wait(delegate { return Library.Json().Contains("\"kind\":\"failed\",\"error\":\"The cut took too long, so it was not used.\""); }, 15000) && !Pending().Contains("p-prac"));
+                Ok("9.12 a cut that times out: failed with the reason, not queued again", Wait(delegate { return Library.Json().Contains("\"kind\":\"failed\",\"error\":\"The cut took too long \u00B7 not used\""); }, 15000) && !Pending().Contains("p-prac"));
                 Cuts.Ffmpeg = null;
 
                 lock (seen) seen.Clear();

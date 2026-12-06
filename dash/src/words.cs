@@ -32,7 +32,8 @@ namespace IRDash
         static string KeyFile { get { return KeyFileOverride ?? Path.Combine(YouTube.Dir, "claude-key.txt"); } }
         static string PromptFile { get { return PromptFileOverride ?? Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(Path.GetFullPath(YouTube.IniFile))) ?? "", "docs", "youtube-words.md"); } }
         static readonly Dictionary<string, Draft> done = new Dictionary<string, Draft>();   // one call per race: the same race asks once
-        static readonly string[] Banned = { "insane", "unbelievable", "you won't believe", "shocking", "epic", "crazy", "destroyed", "!!", "comeback", "#1", "best ever" };
+        static readonly string[] Banned = { "insane", "unbelievable", "you won't believe", "shocking", "epic", "crazy", "destroyed", "!!", "comeback", "#1", "best ever",
+            "\u2014", "elevate", "unlock", "journey", "delve", "stunning", "incredible", "masterclass", "ultimate", "thrilling", "nail-biting", "edge of your seat", "buckle up", "let's", "let\u2019s", "showcase", "unleash" };
 
         public static string Mode()
         {
@@ -142,6 +143,7 @@ namespace IRDash
             if (t.IndexOfAny(new char[] { '<', '>' }) >= 0 || a.IndexOfAny(new char[] { '<', '>' }) >= 0) { why = "angle brackets"; return null; }
             string all = (t + " " + a).ToLowerInvariant();
             foreach (string b in Banned) if (all.Contains(b) && !(draft.Title + " " + draft.About).ToLowerInvariant().Contains(b)) { why = "clickbait (" + b + ")"; return null; }
+            if (Regex.IsMatch(all, "[\uD83C-\uD83E][\uDC00-\uDFFF]|[\u2600-\u27BF]")) { why = "emoji"; return null; }
             // no lie: every number it writes is one the facts already carry
             HashSet<string> known = new HashSet<string>();
             foreach (Match n in Regex.Matches(draft.Title + " " + draft.About, "\\d+(?:[.:]\\d+)*")) known.Add(n.Value);

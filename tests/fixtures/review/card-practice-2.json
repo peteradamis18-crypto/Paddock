@@ -4,7 +4,7 @@
   "result":{"finish":0,"start":0,"field":0,"irating":null}},
  "cards":[
   {"rank":1,"corner":{"n":5,"label":"T5","name":"","detected":false,"p0":0.31,"pa":0.33,"p1":0.35},"lost":0.418,
-   "happened":"You braked 19 m earlier than your best here","tryThis":null,"sample":"in 2 of 2 clean laps",
+   "happened":"Braked 19 m earlier than the best lap","tryThis":null,"sample":"in 2 of 2 clean laps",
    "phase":"brake","clip":{"id":"clip-20261114-100512-lap2","at":33.0},"value":19,"unit":"m","board":null,"advice":false,"hit":2,"of":2,"onLap":0}],
  "plan":null,
  "race":null,
