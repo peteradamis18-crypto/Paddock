@@ -1703,7 +1703,8 @@ namespace IRDash
                 string args = pcm != null ? head + SoundIn(pcm) + " " + SoundOut() + fin : head + " -c copy " + fin;
                 Stopwatch sw = Stopwatch.StartNew(); string so, se;
                 int rc = RunTool(FfmpegPath, args, RecDir, tmo, out so, out se);
-                if (pcm != null && rc != 0 && rc != -1)      // W56: -1 = paused: never start ffmpeg a second time; the retry in 60 s stays
+                bool pausedRun = rc == -1 && (se ?? "").StartsWith("stopped");     // W57: only a paused join skips the fallback (no second ffmpeg while a session has started); a timeout still falls back
+                if (pcm != null && rc != 0 && !pausedRun)
                 {
                     Log.W("recorder: session " + s.Id + " - the sound could not be added (" + (((se ?? "") + " " + (so ?? "")).Trim()) + "); writing the picture only");
                     try { File.Delete(tmp); } catch { }

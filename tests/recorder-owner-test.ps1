@@ -41,6 +41,7 @@ try {
   ok '4. the post-write segs.Remove is unchanged' ($rec.Contains('lock (gate) { foreach (RecSeg g in sel) segs.Remove(g); sessions.RemoveAll(delegate (RecSess x) { return x.Id == s.Id; }); sessions.Add(s); finishing.Remove(s); }'))
   ok '4. BeginSession goes through AdoptRun and no longer re-points the run itself' ($rec -match 'lock \(gate\) openSess = s;\s+AdoptRun\(s\);' -and -not $rec.Contains('if (g.Owner == run && !s.Segs.Contains(g)) s.Segs.Add(g);'))
   ok '4. AdoptRun leaves a run that already has a session alone' ($rec.Contains('if (run == null || run.Sess != null) return;'))
+  ok '4. W57: a timed-out sound join still falls back to the picture only; only a paused one (stopped) skips it' ($rec.Contains('bool pausedRun = rc == -1 && (se ?? "").StartsWith("stopped");') -and $rec.Contains('if (pcm != null && rc != 0 && !pausedRun)') -and -not $rec.Contains('rc != 0 && rc != -1)'))
 } finally {
   Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
 }

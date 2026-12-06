@@ -27,7 +27,7 @@ try {
   } else { $out }
 
   ''; '7. wired into irdash (source)'
-  $src = @{}; foreach ($f in 'irdash', 'recorder', 'vault', 'refs', 'bench', 'gain', 'career', 'official', 'overlays', 'mydrive', 'doctor', 'ac', 'perf') { $src[$f] = [IO.File]::ReadAllText((Join-Path $root "dash\src\$f.cs")) }
+  $src = @{}; foreach ($f in 'irdash', 'recorder', 'vault', 'refs', 'bench', 'gain', 'career', 'official', 'overlays', 'mydrive', 'doctor', 'ac', 'perf', 'jobs') { $src[$f] = [IO.File]::ReadAllText((Join-Path $root "dash\src\$f.cs")) }
   $build = [IO.File]::ReadAllText((Join-Path $root 'dash\build.ps1'))
   Check 'jobs.cs and proc.cs are in dash\build.ps1' ($build -match 'src\\jobs\.cs' -and $build -match 'src\\proc\.cs')
   Check 'irdash starts the queue and tells it about the session' ($src.irdash -match 'Jobs\.SessionOn = delegate \{ return RigState\.SessionOn; \};' -and $src.irdash -match 'Jobs\.Start\(\);')
@@ -55,6 +55,7 @@ try {
   # review #5 / #6: long jobs stop for a session, the session file never sleeps on the job thread
   Check 'copies, the PB build and retention stop for a session; the session file goes back instead of waiting on the job thread' ($src.vault -match 'if \(Jobs\.ShouldYield\) throw new OperationCanceledException' -and $src.refs -match 'if \(Jobs\.ShouldYield\) \{ why = "stopped: a session started"' -and $src.recorder -match 'retention paused - a session started' -and $src.recorder -match 'if \(Jobs\.OnWorker\)')
   Check 'the Vault save after a KEEP: one line now, the rest after the session' ($src.vault -match 'AppendMark\(m\)' -and $src.vault -match 'Jobs\.Save\("vault save"')
+  Check 'W57: a when-free job is picked only when the holds were asked in the same look (free && anyWf)' ($src.jobs -match '!q\.WhenFree \|\| \(free && anyWf\)')
 }
 finally { Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue }
 "$pass passed, $fail failed."
