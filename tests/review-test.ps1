@@ -47,6 +47,13 @@ try {
   ok 'irdash matches the four review paths exactly' ($ir.Contains('(path == "/api/review" || path == "/api/review/traces" || path == "/api/review/corners" || path == "/api/review/progress")') -and -not $ir.Contains('path.StartsWith("/api/review/"'))
   $sbs = Get-Content (Join-Path $root 'dash\src\statebuilder.cs') -Raw
   ok 'the review hook fires when the session ends and again when the sim closes' (([regex]::Matches($sbs, 'SessionEnded\(\)')).Count -ge 2)
+  # W58: the Race review is built again when the recorder writes a Race's session file (its sidecar holds the incidents), and written to disk
+  $recsrc = Get-Content (Join-Path $root 'dash\src\recorder.cs') -Raw
+  ok 'W58 SessionFileLanded queues a rebuild job and does not clear the memo (the old answer stays up)' ($rsrc.Contains('public static void SessionFileLanded() { Jobs.Run("review rebuild", RebuildJob, true); }') -and -not $rsrc.Contains('memo.Clear()'))
+  ok 'W58 the job builds the newest directly (BuildNow) and then drops the old memory copy' ($rsrc.Contains('string j = BuildNow(pick);') -and $rsrc.Contains('lock (memo) memo.Remove(Sig(pick));'))
+  ok 'W58 a copy on disk with incidents null (a Race) is deleted before the rebuild' ($rsrc.Contains('File.Delete(cp)') -and $rsrc.Contains('t.Contains("\"incidents\":null") && t.Contains("\"type\":\"Race\"")'))
+  ok 'W58 the recorder calls it once, after a Race''s session file is written (never in its sandbox, never for a Test Drive or practice type)' ((([regex]::Matches($recsrc, 'Review\.SessionFileLanded\(\)')).Count -eq 1) -and $recsrc -match 'if \(!testOn && SessionIndex\.IsRaceType\(s\.Type\)\) \{ try \{ Review\.SessionFileLanded\(\)')
+  ok 'W58 the rebuilt review reaches the disk: with incidents it is Lasting and not WaitsForVideo, so BuildNow saves it' ($rsrc.Contains('Save(CachePath(file), json);') -and $rsrc.Contains('static bool WaitsForVideo') -and $rsrc.Contains('"\"incidents\":null"'))
   ok 'the build runs as a whenFree job (never on a request thread)' ($rsrc.Contains('Jobs.Run("review " + Path.GetFileName(f), delegate { BuildJob(f); }, true)'))
   $an = Get-Content (Join-Path $root 'dash\src\analysis.cs') -Raw
   ok 'LoadCorners never caches an empty set' ($an.Contains('if (cs.Turns.Count > 0) lock (gate) cornerCache[key] = cs;'))

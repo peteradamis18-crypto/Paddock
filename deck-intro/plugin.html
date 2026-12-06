@@ -1844,6 +1844,7 @@ const raceClock = s => { s = Math.max(0, Math.floor(s || 0)); const m = Math.flo
 const raceMic = m => { let s = String(m || '').replace(/^(default|communications)\s*-\s*/i, '').trim(); const p = /\((?:\d+-\s*)?([^()]+)\)\s*$/.exec(s); if (p) s = p[1]; return s || 'MICROPHONE'; };
 // D4 (I9): "right after a race" = the newest race ended in the last 3 hours (its SHARE LAST RACE key)
 const LAST_RACE_MS = 3 * 3600000;
+const LAST_CLOSE_SLACK = 15 * 60000;      // W58: a race ends up to 15 minutes before the sim closes (results, cool-down)
 // the pictures on the keys: one fetch per race and size, kept (a bitmap each); fetched again only when irdash says the picture appeared
 // after not having one. While the screen is not open nothing is fetched (the idle rate stays at the summary's).
 const RaceThumbs = {
@@ -1909,13 +1910,16 @@ const Races = new class extends Screen {
   lastRace() {
     const x = this.list().filter(isRace)[0]; if (!x) return null;
     const end = (x.startMs || 0) + (x.sec != null ? x.sec : (x.min || 0) * 60) * 1000, k = raceState(x).k;
+    // W58: after the sim's last close only a race that ended near it (an earlier Test Drive is not named while the new file is still being written)
+    const close = (this.s && this.s.simClosedMs) || 0;
+    if (close && Date.now() - close < 5 * 60000 && end < close - LAST_CLOSE_SLACK) return null;      // only while the close is recent (replay or a Test Drive after the race must not hide it)
     return Date.now() - end < LAST_RACE_MS && Date.now() >= end - 60000 && (k === 'none' || k === 'failed' || k === 'signin') && !raceTalking(x) ? x : null;   // signed out (the SIGN IN word): the key stays, and its press signs in
   }
 
   busy() {
     const now = Date.now();
     if ((this.msg && now < this.msg.until) || (this.undo && now < this.undo.until)) return true;
-    return ((this.s && this.s.races) || []).some(x => { const k = (x.state || {}).kind; return k === 'sharing' || k === 'queued' || raceTalking(x); });
+    return ((this.s && this.s.races) || []).some(x => { const k = (x.state || {}).kind, h = ((x.hl || {}).state || {}).kind; return k === 'sharing' || k === 'queued' || h === 'sharing' || h === 'queued' || raceTalking(x); });
   }
   // the library list while the screen is open: every 5 s, every 1.5 s only while something is in flight (the idle ceiling is 0.3 / s);
   // an irdash that does not answer is asked every pass so the screen clears the moment it is back
@@ -2023,6 +2027,13 @@ const Races = new class extends Screen {
       const ans = await this.doCmd('racetalkstop', r.arg || '');
       if (ans.ok) { const x = this.list().find(y => y.id === r.arg); if (x && x.talk) x.talk = Object.assign({}, x.talk, { kind: x.talk.kind === 'preparing' ? 'none' : 'mixing' }); }
       else this.say(this.words(ans, 'NOTHING TO STOP'), 'amber');
+      this.relayout(); await this.after(); return;
+    }
+    // W58 SHARE HIGHLIGHTS: the reel is its own video (raceshare a=<id>:h, as the top screen's pick sends it); the message key says what irdash answered
+    if (a === 'sharehl') {
+      const ans = await this.doCmd('raceshare', r.arg + ':h');
+      if (ans.ok && !(ans.j && ans.j.signin)) { const x = this.list().find(y => y.id === r.arg); if (x && x.hl) x.hl = Object.assign({}, x.hl, { state: { kind: 'queued', pct: 0 }, shareWord: 'PREPARING' }); }
+      this.say(this.words(ans, ans.ok ? 'SHARING HIGHLIGHTS' : 'NOT SHARED'), ans.ok ? 'go' : 'amber');
       this.relayout(); await this.after(); return;
     }
     if (a === 'sharetalk') {
@@ -2157,7 +2168,16 @@ const Races = new class extends Screen {
     else add(3, 2, 1, 1, 'KEEP', 'FOR GOOD', 'recsave', race.id, '', 2, { size: 26 });
     const link = shared && (race.state || {}).url ? /(?:youtu\.be\/|[?&]v=)([\w-]+)/.exec(race.state.url) : null;
     // parts, not text: a YouTube address is case-sensitive (the renderer capitalises) and must not cross a key gap
-    if (link) add(4, 2, 2, 1, 'youtu.be/' + link[1], 'LINK · PAGE', null, null, 'banner', 0, { noflash: true, parts: { main: ['youtu.be/', link[1]], sub: ['LINK ·', 'PAGE'] } });
+    // W58: SHARE HIGHLIGHTS at 4,2 (irdash's hlWord: HIGHLIGHTS 2:46, or HIGHLIGHTS · MAKING; nothing when there is no reel). A reel on its way or on
+    // YouTube shows its own share word (no press); the link then takes the one key beside it.
+    const hlw = String(race.hlWord || ''), hl = race.hl || null, hk = ((hl || {}).state || {}).kind || 'none', hlOn = hl && hk !== 'none' && hk !== 'failed' && hk !== 'signin';
+    if (hlw) {
+      const can = !!hl && hl.sec >= 30 && !hlOn;
+      if (hlOn) { const p = wordParts(String(hl.shareWord || SHARE_FALLBACK[hk] || '')); add(4, 2, 1, 1, 'HIGHLIGHTS', (p[0] + ' ' + p[1]).trim(), null, null, 'grey', 2, { size: 20, noflash: true }); }
+      else if (can) add(4, 2, 1, 1, 'SHARE', 'HIGHLIGHTS', 'sharehl', race.id, shared && ((race.talk || {}).kind) !== 'ready' ? 'primary' : 'grey', 2, { size: 20 });      // one gold key a screen: SHARE TALK (7,2) has it when both could be
+      else { const p = wordParts(hlw); add(4, 2, 1, 1, p[0], p[1], null, null, 'grey', 2, { size: 20, noflash: true }); }
+    }
+    if (link) add(hlw ? 5 : 4, 2, hlw ? 1 : 2, 1, 'youtu.be/' + link[1], 'LINK · PAGE', null, null, 'banner', 0, { noflash: true, size: hlw ? 16 : undefined, parts: { main: ['youtu.be/', link[1]], sub: hlw ? [] : ['LINK ·', 'PAGE'] } });
     // W1-6: TALK OVER IT, and the version with his commentary once it is mixed (a second video of its own)
     const tk = (race.talk || {}).kind || 'none', tyt = ((race.talk || {}).yt || {}).kind || 'none';
     if (tk !== 'shared') add(6, 2, 1, 1, 'TALK', 'OVER IT', 'talkone', race.id, 'grey', 2, { size: 26 });

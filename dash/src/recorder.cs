@@ -1779,6 +1779,7 @@ namespace IRDash
                 if (s.Gaps.Count > 0) Log.W("recorder: session " + s.Id + " is partial - " + s.Gaps.Count + " gap(s) where segments were missing; laps inside a gap have no video");
                 Log.W("recorder: session " + s.Id + " written (" + s.Duration.ToString("0.0", Inv) + " s, " + (s.Bytes / 1048576) + " MB, " + s.LapRows.Count + " laps, joined in " + sw.ElapsedMilliseconds + " ms, picture not re-encoded, " + (s.Audio == "ok" ? "with sound" : s.Audio == "partial" ? "sound for part of it" : "no sound") + (s.Saved ? ", SAVED" : "") + ")");
                 if (autoRace) { string ep; Export(s.Id, out ep); }   // a normal file in Videos\Paddock: YouTube's "Select files" opens there
+                if (!testOn && SessionIndex.IsRaceType(s.Type)) { try { Review.SessionFileLanded(); } catch { } }   // W58: the Race review is built again with its incidents
                 RetainSessions();
             }
             catch (Exception ex) { lock (gate) { s.FinishQueued = false; s.RetryAfterMs = WallMs() + 60000; if (wallIncidents != null) s.Incidents = wallIncidents; } Log.W("recorder: session " + s.Id + ": " + ex.Message); }

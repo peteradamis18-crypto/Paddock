@@ -51,7 +51,7 @@ window.data = { __paddock: true, state: {}, seq: -1, telemetry() {}, reloadOnVer
 window.fetch = (url) => { url = String(url); window.__req.push(url);
   const j = (o, code) => Promise.resolve(new Response(typeof o === 'string' ? o : JSON.stringify(o), { status: code || 200 }));
   if (/^\/api\/library$/.test(url)) return j(JSON.parse(JSON.stringify(window.__fx)));
-  if (/^\/api\/do\?c=raceshare/.test(url)) return j({ ok: true, count: 1, signin: false, say: 'Sharing the highlights' });
+  if (/^\/api\/do\?c=raceshare/.test(url)) return j({ ok: true, count: 1, signin: false, say: 'SHARING HIGHLIGHTS' });
   return j({ ok: true, say: 'ok' }); };
 </script>
 "@

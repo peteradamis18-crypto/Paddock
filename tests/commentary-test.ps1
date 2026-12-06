@@ -254,7 +254,7 @@ window.fetch = (url) => { url = String(url); window.__req.push(url);
   if (/^\/api\/library$/.test(url)) return j(JSON.parse(JSON.stringify(window.__fx)));
   if (/c=racetalk&/.test(url)) return j({ ok: true, say: 'Getting the race ready' });
   if (/c=racetalkstop&/.test(url)) return j({ ok: true, say: 'Mixing your commentary' });
-  if (/c=raceshare&/.test(url)) return j({ ok: true, count: 1, signin: false, say: 'Sharing it with your commentary' });
+  if (/c=raceshare&/.test(url)) return j({ ok: true, count: 1, signin: false, say: 'SHARING COMMENTARY' });
   return j({ ok: true, say: '' }); };
 </script>
 "@

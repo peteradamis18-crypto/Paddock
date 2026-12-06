@@ -1249,7 +1249,11 @@ namespace IRDash
         // W49 (items 7, 8): every kept season too (season-*.json: a race of last season keeps its label after an import); two series that
         // fit one race: the one in mine.txt (his) wins.
         internal static List<OfSeries> SeriesOverride;       // tests: the schedule to match against
-        public static string SeriesLabelFor(string car, string track, DateTime utc)
+        public static string SeriesLabelFor(string car, string track, DateTime utc) { return SeriesPick(car, track, utc, SeriesLabel); }
+        // W58: the same series as YouTube writes it: the schedule's full name without the sponsor ("Toyota GR86 Cup by SIMAGIC" -> "Toyota GR86 Cup")
+        public static string SeriesFullFor(string car, string track, DateTime utc) { return SeriesPick(car, track, utc, SeriesFull); }
+        public static string SeriesFull(string full) { return Regex.Replace(full ?? "", @"(?i)\s+(?:presented\s+)?by\s+.*$", "").Trim(); }
+        static string SeriesPick(string car, string track, DateTime utc, Func<string, string> name)
         {
             try
             {
@@ -1269,18 +1273,18 @@ namespace IRDash
                     HashSet<string> keys = OfficialCore.SeriesOfRaces(all, one, 1);
                     foreach (OfSeries s in all) if (keys.Contains(s.Key)) fit.Add(s);
                 }
-                string label = OneLabel(fit);
-                if (label == null) label = OneLabel(fit.FindAll(delegate (OfSeries s) { return OfficialCore.IsHisSeries(s, his); }));
+                string label = OneLabel(fit, name);
+                if (label == null) label = OneLabel(fit.FindAll(delegate (OfSeries s) { return OfficialCore.IsHisSeries(s, his); }), name);
                 return label ?? "";
             }
             catch (Exception ex) { Log.W("official: series of a race: " + ex.Message); }
             return "";
         }
         // the one label these series share; null = none, or more than one (the same series in two kept files is one label)
-        static string OneLabel(List<OfSeries> l)
+        static string OneLabel(List<OfSeries> l, Func<string, string> name)
         {
             string label = null;
-            foreach (OfSeries s in l) { string x = SeriesLabel(s.Name); if (label == null) label = x; else if (label != x) return null; }
+            foreach (OfSeries s in l) { string x = name(s.Name); if (label == null) label = x; else if (label != x) return null; }
             return label;
         }
     }

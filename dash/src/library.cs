@@ -1150,7 +1150,7 @@ namespace IRDash
             long tb = 0; foreach (RaceInfo r in trash) tb += r.Bytes;
             Store st = Storage(all, tb); string sj = StoreJson(st);
             if (st.LowSpace) sj = sj.Substring(0, sj.Length - 1) + ",\"freeUp\":" + FreeUpJson(all) + "}";      // W1-4: the page's FREE UP SPACE key says what it would delete
-            StringBuilder sb = new StringBuilder("{\"storage\":" + sj + ",\"youtube\":" + YouTube() + ",\"titles\":" + TitlesJson(all) + ",\"races\":[");
+            StringBuilder sb = new StringBuilder("{\"simClosedMs\":" + SimClosedMs.ToString(Inv) + ",\"storage\":" + sj + ",\"youtube\":" + YouTube() + ",\"titles\":" + TitlesJson(all) + ",\"races\":[");
             bool first = true;
             foreach (RaceInfo r in Shown(all))
             {
@@ -1176,6 +1176,8 @@ namespace IRDash
         // /deck/summary's "races" (asked every 10 s, in a session too): the 40 newest, no markers, no trash list. During a session the list is
         // the cached one, or a light one from the sidecars (never the telemetry folder); the trash is summed from file sizes.
         // min, saved and freeGb stay for the old deck screen until W1-5.
+        // W58: when the sim last ended a session or closed (epoch ms, 0 = not since irdash started): the deck offers SHARE LAST RACE only for a race that ended near it
+        public static long SimClosedMs;
         public static string DeckJson()
         {
             HoldSignedIn();
@@ -1185,7 +1187,7 @@ namespace IRDash
         {
             List<RaceInfo> all = SessionIndex.All(RigState.SessionOn);
             Store st = Storage(all, TrashBytesQuick());
-            StringBuilder sb = new StringBuilder("{\"freeGb\":" + GbOf(st.Free) + ",\"storage\":" + StoreJson(st) + ",\"races\":[");
+            StringBuilder sb = new StringBuilder("{\"simClosedMs\":" + SimClosedMs.ToString(Inv) + ",\"freeGb\":" + GbOf(st.Free) + ",\"storage\":" + StoreJson(st) + ",\"races\":[");
             int n = 0;
             foreach (RaceInfo r in Shown(all))
             {
@@ -1209,7 +1211,7 @@ namespace IRDash
         internal delegate string CutFn(string mp4, string outDir, CutPlan p, out string outPath);
         internal static CutFn CutTool;                      // tests: stands in for Cuts.Run
         internal static Action<string, string, string, string, string, string> Enqueued;   // tests: id, file, title, description, privacy, thumb
-        const string MsgAlready = "Already on YouTube", MsgWaiting = "Already waiting for YouTube", MsgCommentary = "Talk over the race first: there is no commentary yet";
+        const string MsgAlready = "ON YOUTUBE ALREADY", MsgWaiting = "ALREADY WAITING", MsgCommentary = "TALK FIRST" + Mid + "NO COMMENTARY";
 
         // W35-C: a list (Json / DeckJson) reads the sign-in once, not once per race per word
         [ThreadStatic] static int signedMemo;       // 0 = not held (a lone call reads), 1 = signed out, 2 = signed in
@@ -1319,7 +1321,7 @@ namespace IRDash
             if (res.SignIn && start.Count + resend.Count + talk.Count + hl.Count > 0)
             {
                 // nothing is cut while YouTube is not signed in (a cut is 1 GB that would only wait): the banner's key comes first
-                res.Say = "Sign in to YouTube first";
+                res.Say = "SIGN IN FIRST";
                 return res;
             }
             lock (shareGate) foreach (string id in start) { pendingShare.Add(id); cutFailed.Remove(id); }
@@ -1331,14 +1333,14 @@ namespace IRDash
             if (hl.Count > 0) { Log.W("library: share pressed for the highlights of " + string.Join(", ", hl.ToArray())); Changed(); }
             res.Started += start.Count + resend.Count;
             if (talk.Count > 0) Changed();
-            if (hl.Count > 0 && start.Count + resend.Count + talk.Count == 0) { res.Say = "Sharing the highlights"; return res; }
+            if (hl.Count > 0 && start.Count + resend.Count + talk.Count == 0) { res.Say = "SHARING HIGHLIGHTS"; return res; }
             if (start.Count + resend.Count > 0) { Log.W("library: share pressed for " + Plural(res.Started) + " (" + string.Join(", ", start.ToArray()) + (resend.Count > 0 ? (start.Count > 0 ? ", " : "") + string.Join(", ", resend.ToArray()) : "") + ")"); Changed(); }
-            res.Say = res.Started > 0 && start.Count + resend.Count == 0 ? "Sharing it with your commentary"
-                : res.Started > 0 ? "Sharing " + Plural(res.Started) + (res.Already > 0 ? ". " + res.Already + " already on YouTube" : "")
+            res.Say = res.Started > 0 && start.Count + resend.Count == 0 ? "SHARING" + Mid + "COMMENTARY"
+                : res.Started > 0 ? "SHARING " + res.Started + (res.Already > 0 ? Mid + res.Already + " ON YOUTUBE" : "")
                 : res.Waiting > 0 ? MsgWaiting
                 : res.Already > 0 ? MsgAlready
                 : res.Commentary > 0 ? MsgCommentary
-                : "Nothing to share";
+                : "NOTHING TO SHARE";
             return res;
         }
 

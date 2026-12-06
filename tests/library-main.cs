@@ -1322,14 +1322,14 @@ namespace IRDash
 
                 // 1. not signed in: nothing is cut, the answer asks for the sign-in
                 j = D("raceshare", "r-race", out code);
-                Ok("9.1 not signed in: 409 \"Sign in to YouTube first\", signin true, nothing queued, no cut", code == 409 && j.Contains("\"say\":\"Sign in to YouTube first\"") && j.Contains("\"signin\":true") && Pending().Count == 0 && !Directory.Exists(cuts) && Library.Json().Contains("\"id\":\"r-race\"") && Regex.IsMatch(Library.Json(), "\"id\":\"r-race\"[^\\]]*?\"state\":\\{\"kind\":\"none\""), j);
+                Ok("9.1 not signed in: 409 \"SIGN IN FIRST\", signin true, nothing queued, no cut", code == 409 && j.Contains("\"say\":\"SIGN IN FIRST\"") && j.Contains("\"signin\":true") && Pending().Count == 0 && !Directory.Exists(cuts) && Library.Json().Contains("\"id\":\"r-race\"") && Regex.IsMatch(Library.Json(), "\"id\":\"r-race\"[^\\]]*?\"state\":\\{\"kind\":\"none\""), j);
                 signed = true;
 
                 // 2. the press answers at once; the work waits for the session to end; the list is on disk
                 sessionOn = true;
                 j = D("raceshare", "r-race|r-two|r-race|../x", out code);
                 Dictionary<string, object> d = Parse(j);
-                Ok("9.2 raceshare answers at once: 2 races, \"Sharing 2 races\"", code == 200 && d != null && Convert.ToInt32(d["count"]) == 2 && (string)d["say"] == "Sharing 2 races", j);
+                Ok("9.2 raceshare answers at once: 2 races, \"SHARING 2\"", code == 200 && d != null && Convert.ToInt32(d["count"]) == 2 && (string)d["say"] == "SHARING 2", j);
                 Ok("9.2 both say \"queued\" from the press", Regex.IsMatch(Library.Json(), "\"id\":\"r-race\"[^\\]]*?\"state\":\\{\"kind\":\"queued\"") && Regex.IsMatch(Library.Json(), "\"id\":\"r-two\"[^\\]]*?\"state\":\\{\"kind\":\"queued\""));
                 Ok("9.2 the pressed races are on disk (vault\\cuts\\pending.txt)", File.Exists(pend) && File.ReadAllText(pend).Contains("r-race") && File.ReadAllText(pend).Contains("r-two"));
                 Thread.Sleep(300);
@@ -1353,7 +1353,7 @@ namespace IRDash
                 lock (seen) seen.Clear();
                 j = D("raceshare", "r-race", out code);
                 Thread.Sleep(500);
-                Ok("9.5 a second press of a waiting race: \"Already waiting for YouTube\", no second cut", code == 200 && j.Contains("\"say\":\"Already waiting for YouTube\"") && seen.Count == 0, j);
+                Ok("9.5 a second press of a waiting race: \"ALREADY WAITING\", no second cut", code == 200 && j.Contains("\"say\":\"ALREADY WAITING\"") && seen.Count == 0, j);
                 j = Library.Do("raceshare", "r-race", out code); string j2 = Library.Do("raceshare", "r-race", out code);
                 Ok("9.5 the same press twice within 2 s gets the same answer", j == j2);
 
@@ -1363,19 +1363,19 @@ namespace IRDash
                 Ok("9.6 a daily-limit record reads queued with the plain words", YouTube.StateJson("r-two") == "{\"kind\":\"queued\",\"pct\":0,\"error\":\"YouTube's daily limit is reached. Trying again after 9 in the morning\"}", YouTube.StateJson("r-two"));
                 DateTime before = YouTube.RetryAt("r-two");
                 j = D("raceshare", "r-two", out code); Thread.Sleep(300);
-                Ok("9.6 SHARE on it: \"Already waiting for YouTube\", no cut, the retry time unchanged", j.Contains("Already waiting for YouTube") && seen.Count == 0 && YouTube.RetryAt("r-two") == before, j);
+                Ok("9.6 SHARE on it: \"ALREADY WAITING\", no cut, the retry time unchanged", j.Contains("ALREADY WAITING") && seen.Count == 0 && YouTube.RetryAt("r-two") == before, j);
 
                 // 7. a second press on an offline (or signed-out) race reaches YouTube.Enqueue with the cut it has
                 YtReload("{\"r-two\":{\"kind\":\"offline\",\"error\":\"No internet, waiting\",\"retryAtMs\":" + retry + ",\"file\":" + Json_.S(Path.Combine(cuts, "r-two-cut.mp4")) + "}}");
                 j = D("raceshare", "r-two", out code);
                 string[] o2 = Seen("r-two");
-                Ok("9.7 offline + SHARE: Enqueue again with the existing cut, no new cut", code == 200 && o2 != null && o2[1] == Path.Combine(cuts, "r-two-cut.mp4") && j.Contains("Sharing 1 race"), j);
+                Ok("9.7 offline + SHARE: Enqueue again with the existing cut, no new cut", code == 200 && o2 != null && o2[1] == Path.Combine(cuts, "r-two-cut.mp4") && j.Contains("SHARING 1"), j);
                 YtReload("{}");
 
                 Library.ShareState = delegate (string id) { return id == "r-race" ? "{\"kind\":\"shared\",\"pct\":100,\"privacy\":\"private\",\"url\":\"https://youtu.be/x\"}" : id == "r-two" ? "{\"kind\":\"sharing\",\"pct\":41}" : "{\"kind\":\"none\"}"; };
                 lock (seen) seen.Clear();
                 j = D("raceshare", "r-race|r-two", out code);
-                Ok("9.8 a shared or sharing race: 409 \"Already on YouTube\", nothing cut", code == 409 && j.Contains("\"say\":\"Already on YouTube\"") && seen.Count == 0, j);
+                Ok("9.8 a shared or sharing race: 409 \"ON YOUTUBE ALREADY\", nothing cut", code == 409 && j.Contains("\"say\":\"ON YOUTUBE ALREADY\"") && seen.Count == 0, j);
 
                 // 9. the cuts: counted in the storage line, removed when shared / nothing waits / failed for good after 2 days
                 long used0 = Library.Storage().Used;
@@ -1398,7 +1398,7 @@ namespace IRDash
                 Config.SetKey(ini, "youtube_template", "4"); Config.SetKey(ini, "youtube_privacy", "public");
                 lock (seen) seen.Clear();
                 j = D("raceshare", "q-lone", out code);
-                Ok("9.10 \"Sharing 1 race\"; template 4 and public from the settings", code == 200 && j.Contains("\"say\":\"Sharing 1 race\"") && Wait(delegate { return Seen("q-lone") != null; }, 15000) && Seen("q-lone")[2].StartsWith("Road Atlanta Toyota GR86 full race") && Seen("q-lone")[4] == "public", Seen("q-lone") != null ? Seen("q-lone")[2] + " / " + Seen("q-lone")[4] : j);
+                Ok("9.10 \"SHARING 1\"; template 4 and public from the settings", code == 200 && j.Contains("\"say\":\"SHARING 1\"") && Wait(delegate { return Seen("q-lone") != null; }, 15000) && Seen("q-lone")[2].StartsWith("Road Atlanta Toyota GR86 full race") && Seen("q-lone")[4] == "public", Seen("q-lone") != null ? Seen("q-lone")[2] + " / " + Seen("q-lone")[4] : j);
                 Config.SetKey(ini, "youtube_privacy", "private");
 
                 // 11. DELETE stops a share: a press not yet cut, and a record still queued
@@ -1436,7 +1436,7 @@ namespace IRDash
                 Library.CutTool = null;
 
                 j = D("raceshare", "r-race:c", out code);
-                Ok("9.14 raceshare a=<id>:c with no commentary yet (W1-6): 409 \"Talk over the race first\"", code == 409 && j.Contains("\"say\":\"Talk over the race first: there is no commentary yet\""), j);
+                Ok("9.14 raceshare a=<id>:c with no commentary yet (W1-6): 409 \"TALK FIRST\"", code == 409 && j.Contains("\"say\":\"TALK FIRST"), j);
 
                 j = D("ytprivacy", "public", out code);
                 Ok("9.15 ytprivacy a=public: saved as youtube_privacy=public, \"New uploads are public\"", code == 200 && j.Contains("New uploads are public") && File.ReadAllText(ini).Contains("youtube_privacy=public") && YouTube.Json().Contains("\"privacy\":\"public\""), j);

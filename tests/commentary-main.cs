@@ -198,15 +198,15 @@ namespace IRDash
 
             // SHARE COMMENTARY: a second video "... (with commentary)", its own record (<id>:c), never twice
             j = D("raceshare", "t2:c", out code);
-            Ok("1.17 no commentary yet: 409 \"Talk over the race first\"", code == 409 && j.Contains("Talk over the race first"), j);
+            Ok("1.17 no commentary yet: 409 \"TALK FIRST\"", code == 409 && j.Contains("TALK FIRST"), j);
             j = D("raceshare", "t1:c", out code);
             string[] s1 = null; lock (seen) foreach (string[] x in seen) if (x[0] == "t1:c") s1 = x;
-            Ok("1.18 raceshare a=t1:c: 200 \"Sharing it with your commentary\", queued as t1:c with the commentary file", code == 200 && j.Contains("Sharing it with your commentary") && s1 != null && s1[1] == outMp4 && YouTube.StateJson("t1:c").Contains("\"kind\":\"queued\""), j);
+            Ok("1.18 raceshare a=t1:c: 200 \"COMMENTARY\", queued as t1:c with the commentary file", code == 200 && j.Contains("COMMENTARY") && s1 != null && s1[1] == outMp4 && YouTube.StateJson("t1:c").Contains("\"kind\":\"queued\""), j);
             Ok("1.18 its title ends \" (with commentary)\" and is under 70, the same story description (W1-11: no fixed sign-off)", s1 != null && s1[2].EndsWith(" (with commentary)") && s1[2].Length < 70 && s1[2].StartsWith("Toyota GR86 at Road Atlanta") && s1[3].Contains("Toyota GR86") && s1[3].Contains("Road Atlanta") && !s1[3].Contains("Recorded with Paddock"), s1 == null ? "" : s1[2]);
             Ok("1.18 the race's own video is not shared by it", YouTube.StateJson("t1") == "{\"kind\":\"none\"}");
             Ok("1.18 the talk says ready with YouTube's queued record", Commentary.StateJson("t1").Contains("\"kind\":\"ready\"") && Commentary.StateJson("t1").Contains("\"yt\":{\"kind\":\"queued\""), Commentary.StateJson("t1"));
             j = D("raceshare", "t1:c", out code);
-            Ok("1.19 a second press: \"Already waiting for YouTube\", not queued twice", j.Contains("Already waiting for YouTube") && Count(seen, "t1:c") == 1, j);
+            Ok("1.19 a second press: \"ALREADY WAITING\", not queued twice", j.Contains("ALREADY WAITING") && Count(seen, "t1:c") == 1, j);
 
             // a session starts while he talks: Paddock stops by itself and keeps what was said
             j = D("racetalk", "t2", out code);

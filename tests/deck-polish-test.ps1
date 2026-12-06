@@ -421,7 +421,7 @@ try {
   Save-DataUrlPng $of.png (Join-Path $shots 'w47b-friends-official.png')
   Check 'picture w47b-friends-official.png saved (FRIENDS: NOT IN AN OFFICIAL RACE, EXIT)' (Test-Path (Join-Path $shots 'w47b-friends-official.png'))
   $insV = [regex]::Match([IO.File]::ReadAllText((Join-Path $root 'deck-intro\install.ps1')), "\$ver = '([0-9.]+)'").Groups[1].Value
-  Check "the add-on's version is 1.17.13 ($insV; W54 FROM P<n> only over one car): the lead installs it with tools\addon-update.ps1" ($insV -eq '1.17.13')
+  Check "the add-on's version is 1.17.14 ($insV; W58 SHARE HIGHLIGHTS, the share labels): the lead installs it with tools\addon-update.ps1" ($insV -eq '1.17.14')
 }
 finally { Stop-DeckBrowser $b }
 "$pass passed, $fail failed"

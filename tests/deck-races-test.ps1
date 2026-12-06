@@ -106,7 +106,7 @@ try {
     const u = new URL('http://x' + p), c = u.searchParams.get('c'), a = u.searchParams.get('a') || '', n = a.split('|').length;
     if (c === 'racetrash') return a.indexOf('r05') >= 0 ? JSON.stringify({ batch: '', count: 0, say: 'Not deleted: it is still being recorded' }) : JSON.stringify({ batch: 'b-' + n, count: n, mb: 100, say: 'Deleted ' + n + ' races' });
     if (c === 'raceundo') return JSON.stringify({ ok: true, count: 2, say: '2 races are back' });
-    if (c === 'raceshare') { const L = __sd.fx['/api/library']; if (window.__queueOnShare && L && L.races) L.races.forEach(r => { if (a.split('|').indexOf(r.id) >= 0) { r.state = { kind: 'queued', pct: 0 }; r.shareWord = 'PREPARING'; } }); return JSON.stringify({ ok: true, say: 'Sharing ' + n + ' races' }); }
+    if (c === 'raceshare') { const L = __sd.fx['/api/library']; if (window.__queueOnShare && L && L.races) L.races.forEach(r => { if (a.split('|').indexOf(r.id) >= 0) { r.state = { kind: 'queued', pct: 0 }; r.shareWord = 'PREPARING'; } }); return JSON.stringify({ ok: true, say: 'SHARING ' + n }); }
     return 'ok';
   };
   return 1;
@@ -234,7 +234,7 @@ try {
   ClearApis; Press 0 3 600
   $a = @(Apis) | Where-Object { $_ -match 'c=raceshare' }
   Check 'SHARE n sends raceshare with both ids, in tick order' (@($a).Count -eq 1 -and ($a -join '') -match 'a=r00\|r01$') ($a -join ' ')
-  Check 'the answer''s words are shown (Sharing 2 races), the ticks are cleared and select mode ends' ((Reg 0 2).t -eq 'Sharing 2 races' -and (@(Ticks)).Count -eq 0 -and (Invoke-DeckJs $page 'Races.selecting') -eq $false -and (Reg 0 3).a -eq 'select')
+  Check 'the answer''s words are shown (SHARING 2), the ticks are cleared and select mode ends' ((Reg 0 2).t -eq 'SHARING 2' -and (@(Ticks)).Count -eq 0 -and (Invoke-DeckJs $page 'Races.selecting') -eq $false -and (Reg 0 3).a -eq 'select')
   Js 'Races.msg = null' 100
   Press 0 3 400; Press 0 0; Press 1 0
   ClearApis; Press 2 3 100
@@ -418,6 +418,49 @@ try {
   ClearApis; Press 0 0 600
   $ap = @(Apis)
   Check 'its press is ytsignin and shares nothing' (@($ap | Where-Object { $_ -match 'c=ytsignin' }).Count -eq 1 -and @($ap | Where-Object { $_ -match 'c=raceshare' }).Count -eq 0) ($ap -join ' ')
+  # ================= 7. W58: SHARE HIGHLIGHTS, and SHARE LAST RACE against the sim's last close =================
+  Section '7. W58 SHARE HIGHLIGHTS and the last close'
+  # the sim closed 2 minutes ago: a Test Drive that ended 60 minutes ago is not named; a race that ended at the close is
+  $closeMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - 120000
+  $lib = Ended (New-Lib 1) 'r00' 60; $lib['simClosedMs'] = $closeMs
+  Reload $lib
+  Check 'W58 the sim closed 2 min ago and the newest row ended an hour ago (an earlier Test Drive): no SHARE LAST RACE' ((Reg 0 0).a -eq 'pick' -and (Reg 0 0).g -eq 'r00') ((Reg 0 0) | ConvertTo-Json -Compress)
+  $lib = Ended (New-Lib 1) 'r00' 3; $lib['simClosedMs'] = $closeMs
+  Reload $lib
+  Check 'W58 the race that ended 3 min ago, just before the close: SHARE LAST RACE is offered' ((Reg 0 0).a -eq 'sharelast' -and (Reg 0 0).g -eq 'r00') ((Reg 0 0) | ConvertTo-Json -Compress)
+  $lib = Ended (New-Lib 1) 'r00' 60; $lib['simClosedMs'] = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - 30 * 60000
+  Reload $lib
+  Check 'W58 the close was 30 min ago (a replay or a Test Drive since): the race an hour old is still offered (the 3-hour rule)' ((Reg 0 0).a -eq 'sharelast')
+  $lib = Ended (New-Lib 1) 'r00' 60; $lib['simClosedMs'] = 0
+  Reload $lib
+  Check 'W58 no close known (irdash just started): the 3-hour rule alone, as before' ((Reg 0 0).a -eq 'sharelast')
+  # the open card: HIGHLIGHTS 2:46 at (4,2)
+  $lib = New-Lib 1 0 @{ r00 = @{ kind = 'shared'; privacy = 'private'; url = 'https://youtu.be/AbC123xyz' } }
+  foreach ($row in $lib.races) { $row.official = $true; $row.series = 'GR86 CUP'; $row.hlWord = 'HIGHLIGHTS 2:46'; $row.hl = @{ sec = 166; state = @{ kind = 'none' }; shareWord = 'NOT SHARED' } }
+  Reload $lib
+  Press 0 0 300
+  $null = WaitFor "Races.regions.find(x => x.c === 0 && x.r === 0).w === 4"
+  $k = Reg 4 2
+  Check 'W58 the open card has SHARE over HIGHLIGHTS at (4,2), a press sends sharehl (gold: the race is on YouTube)' ($k.t -eq 'SHARE' -and $k.s -eq 'HIGHLIGHTS' -and $k.a -eq 'sharehl' -and $k.g -eq 'r00' -and $k.st -eq 'primary') ($k | ConvertTo-Json -Compress)
+  $lk = Reg 5 2
+  Check 'W58 the link moves one key on (5,2) and still says youtu.be' ($lk.t -match '^youtu\.be/' -and $lk.w -eq 1) ($lk | ConvertTo-Json -Compress)
+  $null = Save-DeckSheet $page (Join-Path $shots 'w58-deck-race-card.png')
+  $null = Invoke-DeckJs $page 'window.__queueOnShare = true'
+  ClearApis; Press 4 2 700
+  $a = @(Apis) | Where-Object { $_ -match 'c=raceshare' }
+  Check 'W58 the press sends raceshare a=r00:h, once' (@($a).Count -eq 1 -and ($a -join '') -match 'c=raceshare&a=r00:h$') ($a -join ' ')
+  Check 'W58 the message key says SHARING, a label' ((Reg 0 3).t -match '^SHARING') ((Reg 0 3) | ConvertTo-Json -Compress)
+  # no reel: no key; a reel being made: a label, no press; a reel on its way: its own word, no press
+  $lib = New-Lib 1; Reload $lib; Press 0 0 300
+  Check 'W58 no highlights word: nothing at (4,2)' ($null -eq (Reg 4 2))
+  $lib = New-Lib 1; foreach ($row in $lib.races) { $row.hlWord = 'HIGHLIGHTS ' + [char]0xB7 + ' MAKING'; $row.hl = $null }
+  Reload $lib; Press 0 0 300
+  $k = Reg 4 2
+  Check 'W58 a reel being made: HIGHLIGHTS over MAKING, no press' ($k.t -eq 'HIGHLIGHTS' -and $k.s -eq 'MAKING' -and -not $k.a) ($k | ConvertTo-Json -Compress)
+  $lib = New-Lib 1; foreach ($row in $lib.races) { $row.hlWord = 'HIGHLIGHTS 2:46'; $row.hl = @{ sec = 166; state = @{ kind = 'sharing'; pct = 41 }; shareWord = 'SHARING 41 %' } }
+  Reload $lib; Press 0 0 300
+  $k = Reg 4 2
+  Check 'W58 a reel on its way: its own word (SHARING 41 %), no press' ($k.t -eq 'HIGHLIGHTS' -and $k.s -eq 'SHARING 41 %' -and -not $k.a) ($k | ConvertTo-Json -Compress)
   $e = @(Invoke-DeckJs $page 'window.__errs')
   Check 'no page errors' ($e.Count -eq 0) ($e -join ' | ')
 }

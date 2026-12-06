@@ -225,6 +225,36 @@ namespace IRDash
         // the session just ended (StateBuilder.SessionEnded): the newest finished session's review, by itself
         public static void QueueLast() { Jobs.Run("review last", LastJob, true); }
 
+        // W58: the recorder wrote a Race's session file (its sidecar now holds the incidents): the review built a minute ago without them
+        // lived in memory only; it is forgotten and the newest one is built again, so the card says OFFICIAL within a minute
+        // The old answer stays up (no memo clear: the page would get 202 and flash READING LAPS) until BuildNow's new one replaces it.
+        // A copy saved to disk without incidents (he stayed in the sim over 30 min) is deleted first, or Cached would keep it for good.
+        public static void SessionFileLanded() { Jobs.Run("review rebuild", RebuildJob, true); }
+        static void RebuildJob()
+        {
+            yielding = true;
+            try
+            {
+                bool p; string pick = Last(out p);
+                if (pick != null)
+                {
+                    Check();
+                    try
+                    {
+                        string cp = CachePath(pick);
+                        if (File.Exists(cp)) { string t = File.ReadAllText(cp, Encoding.UTF8); if (t.Contains("\"incidents\":null") && t.Contains("\"type\":\"Race\"")) File.Delete(cp); }
+                    }
+                    catch (JobYield) { throw; }
+                    catch { }
+                    string j = BuildNow(pick);
+                    if (Lasting(j) && !WaitsForVideo(pick, j)) lock (memo) memo.Remove(Sig(pick));      // the new answer is on disk: the old memory copy goes
+                }
+                Bump();
+            }
+            catch (JobYield) { Jobs.Again("review rebuild", RebuildJob); }
+            finally { yielding = false; }
+        }
+
         static void LastJob()
         {
             yielding = true;
