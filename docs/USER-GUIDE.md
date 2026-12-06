@@ -5,7 +5,7 @@ Each key works out where you are and does the right thing from there.
 
 ## Every day
 
-- **DRIVE** (gold, row 1): you are in the car. Nothing else to think about.
+- **DRIVE** (gold, row 1): you are in the car.
 - **AI RACE**, then **START**: the AI race, straight to the race car.
 - **TALK** (end of row 1): press, speak, press again. It does what you said.
 - **QUIT** (row 2, end of the row): opens the end-of-day page. Then **QUIT TO MENU**.
@@ -30,7 +30,7 @@ Then **THINKING**. A waiting plan shows **CANCEL · 3** and counts down 3, 2, 1.
 After a result the key goes back to TALK by itself after 30 seconds.
 
 **What to say.** While TALK is starting or listening, a dim line shows one thing to try, from your own drives.
-It looks like **TRY · PRACTICE AT ROAD AMERICA IN THE GR86**. Before your first drive it names the first track on your list.
+It reads **TRY · PRACTICE AT ROAD AMERICA IN THE GR86**. Before your first drive it names the first track on your list.
 The RIG page's VOICE row shows **SAY · GET OUT · VOLUME UP · PRACTICE AT ROAD AMERICA**. The PC never says these out loud.
 
 **What you can say.** Short names work. "GR86" is the Toyota GR86. "Road America" or "America" is the track.
@@ -59,7 +59,7 @@ If you leave out the car or the track, it uses the one from your last drive.
 - **NOT SHARED**, **NOT PLAYED**, **NOT STARTED** or **NOT DONE:** the plan failed after the three seconds.
 - **TOO QUIET · SPEAK UP:** it heard almost nothing. Speak closer to the microphone.
 - **NO MIC · PLUG ONE IN:** Windows lists no microphone. Plug in the headset.
-- **NO MIC · CHECK HEADSET:** a microphone is there but gave no sound. Is the headset on?
+- **NO MIC · CHECK HEADSET:** a microphone is there but gave no sound. Check the headset is on.
 - **KEY WRONG · PASTE AGAIN:** the key was refused. Copy the right one and press PASTE KEY.
 - **NO CREDIT · TOP UP:** the key's account has run out of credit. Top it up with OpenAI or Google.
 - **VOICE · BUSY · TRY AGAIN:** the voice service is busy for a moment. Press TALK again shortly.
@@ -81,7 +81,7 @@ The deck has two pages: **QUIT** (one step to the left of the main page) and **M
 The main page has four rows: before you drive, in a session, pit and car, sound and the screens after.
 Every key is a black key with one picture and one word. The colour says the job.
 
-- **Gold:** the one you most likely want. DRIVE on the main page.
+- **Gold:** the main key. DRIVE on the main page.
 - **Gold on a deck screen:** its one main key. That is DRIVE or NEXT DRIVER on FRIENDS, DRIVE on MY DRIVE and START on AI RACE.
 - **Also gold:** PLAY or PAUSE on REPLAY, and the count on OVERLAYS.
 - **Green:** starts a session. AI RACE, OFFICIAL, FRIENDS and RACE on the main page.
@@ -91,8 +91,7 @@ Every key is a black key with one picture and one word. The colour says the job.
 - **Grey, also:** a key that only shows or plays something (WATCH, LIVE).
 - **On a deck screen:** a switch that is on is white with black words and a small dot. One that is off is dark with a thin outline.
 
-Every press shows one short line on the top screen, so you can see it was heard.
-That holds for the main page and for the deck's own screens too.
+Every press, on the main page or a deck screen, shows one short line on the top screen.
 If the Stream Deck app stops, Paddock starts it again by itself. The top screen says **DECK RESTARTING**.
 If another window has the keyboard, the key brings iRacing to the front itself. You never press twice.
 Only if Windows still refuses does the top screen say **IRACING BEHIND ANOTHER WINDOW**.
@@ -153,7 +152,7 @@ After a page change the keys that open a screen ignore presses for about a secon
 | **GET OUT** | Gets you out of the car. If the car is still rolling, it waits for it to stop (up to 15 seconds). The top line says OUT OF THE CAR. In amber, STILL IN THE CAR means iRacing kept you in. Already out: ALREADY OUT OF THE CAR. Before the green flag of an official race it says NOT BEFORE THE GREEN and stays in. |
 | **RESET CAR** | If the car is moving, it waits until it stops. Then it tows you to the pits and back into the car. Instant in practice. In a race, iRacing adds its tow time. In an official race, before the green flag, it says NOT BEFORE THE GREEN. |
 | **RESTART** | Restarts the AI session and puts you back in the car. The top screen says RESTARTING the moment you press. Then CAR STOPPING while it waits for a rolling car. Then GETTING IN once the session has started over. Then RESTARTED · IN THE CAR. If iRacing does not let you in, the key tries once more. If that fails too, the top screen says RESTARTED · PRESS DRIVE in amber. The restart worked. DRIVE gets you in. In a Test Drive it takes you back to the pits instead. Official sessions cannot be restarted. |
-| **TO RACE** | One press to the race. In an AI race weekend (practice or qualifying) it goes to the race session and puts you in the car. In the race itself it just gets you in. In a Test Drive it makes the race. It leaves the Test Drive and starts an AI race with the same car and track. It uses the AI level from the AI RACE screen. After the chequered flag it finishes. You go back to the menu and REVIEW opens. The top screen says RACE OVER · REVIEW OPEN. In an official race it waits for your own flag (FINISH YOUR LAP until then). Official sessions cannot be skipped, and it says so. |
+| **TO RACE** | One press to the race. In an AI race weekend (practice or qualifying) it goes to the race session and puts you in the car. In the race itself it only gets you in. In a Test Drive it makes the race. It leaves the Test Drive and starts an AI race with the same car and track. It uses the AI level from the AI RACE screen. After the chequered flag it finishes. You go back to the menu and REVIEW opens. The top screen says RACE OVER · REVIEW OPEN. In an official race it waits for your own flag (FINISH THE LAP until then). Official sessions cannot be skipped, and it says so. |
 | **PAUSE** | Freezes an AI race or a Test Drive. Press again to carry on. The top screen says PAUSED · PAUSE TO CARRY ON, then RUNNING AGAIN. iRacing does not allow it online. In an official race it says NO PAUSE · OFFICIAL RACE and sends nothing. |
 | **SAVE SPOT** | For the Test Drive practice loop. It remembers exactly where the car is: speed, gear, fuel, tyres (iRacing's Active Reset). Press it just before the corner you want to work on. |
 | **BACK TO SPOT** | Puts the car straight back at the saved spot, as often as you like. Paddock times every try from the spot to the exit of the corner. The top screen says it: BACK AT THE SPOT · TRY 3 · 9.82 · +0.21. A new saved spot starts the count over. In a Test Drive only: elsewhere it says TEST DRIVE ONLY. |
@@ -180,7 +179,7 @@ After a page change the keys that open a screen ignore presses for about a secon
 | **OVERLAYS** | Opens the overlays screen on the deck. The key shows how many overlays are on. |
 | **RACES** | Opens the **RACES screen**: every race Paddock filmed, newest first (below). |
 | **REVIEW** | Opens the review of your last drive on the top screen and the **REVIEW screen** on the deck (below). For 3 hours after a race its small line shows the time lost at your costliest corner (**+0.312**). One press opens the review on that corner. |
-| **RIG** | Opens the RIG page on the top screen. The dot on the key is the last rig check. Green is all good. Amber is something to look at. Red is something broken. Grey is not checked yet. With an amber or red dot the same press also runs the fix. The key says **FIXING…** until the check has run again. Not while you drive. |
+| **RIG** | Opens the RIG page on the top screen. The dot on the key is the last rig check. Green is all good. Amber is something to look at. Red is something broken. Grey is not checked yet. With an amber or red dot the same press also runs the fix. The key says **FIXING** until the check has run again. Not while you drive. |
 
 ## The QUIT page (one step left of the main page)
 | Key | What it does |
@@ -198,7 +197,7 @@ Everything for an AI race on one page. Nothing starts until you press **START**.
 |---|---|
 | **RECENT**, **CARS**, **TRACKS**, **FAVOURITES** | Lists, one key per car, track or drive. RECENT starts with your last drive. Pick a car and the tracks come up. Pick a track (and its layout, if it has more than one) and you are back on this page. **BACK** (top left in a list) comes back without choosing. Nothing to type. |
 | the car, the track, **LAYOUT** | What is chosen now. |
-| **DAMAGE** | Damage on or off for the drive. If Paddock could not set iRacing's damage switch, a question mark follows the word (OFF ?). The top screen said DAMAGE ? at that start. Check the damage in iRacing. |
+| **DAMAGE** | Damage on or off for the drive. If Paddock could not read iRacing's damage switch, a question mark follows the word (OFF ?). The top screen said DAMAGE · NOT READ at that start. Check the damage in iRacing. |
 | **PRACTICE** | Off (the normal way): START takes you all the way to the race car. On (white): START stops in the practice car. RACE or SKIP go on when you want. |
 | **AI LEVEL**: **LOW**, **MEDIUM**, **HIGH** | How hard the AI pushes you in the next AI race. This is iRacing's Adaptive AI: it follows your pace and keeps the race close. The gold one is what the race will use. The top screen says it, for example NEXT AI RACE · 65 TO 75. |
 | **RANGE** | A fixed skill range instead of Adaptive AI. Each press steps 25-50, 50-75, 75-100, then back to off (Adaptive). The AI LEVEL key says which one the race will use. |
@@ -211,12 +210,12 @@ Everything for an AI race on one page. Nothing starts until you press **START**.
 - If the iRacing app is closed, it opens it first. The deck goes back to the main page a moment later.
 - While it works, START and the AI RACE key are grey with the step under them. The steps are **OPENING**, **LOADING**, **SKIPPING**, **IN THE CAR**. They are gold again once you are in the race car.
 - The top screen says each step. STARTING AI RACE · car · track, then AI RACE LOADING, TO THE RACE, SKIPPING 1/2 and 2/2, IN THE CAR.
-- HOME's gold button shows the same step, whether you pressed START on the deck or DRIVE on HOME.
+- HOME's gold button shows the same step.
 - If a skip does not work, you stay in the practice car. START reads **FAILED** · **PRACTICE**, and RACE on the main page finishes it.
 - If it stops, START reads **FAILED** with the reason in two words (**SUMMARY**, **NO CAR**, **UPDATE**) for a few seconds. The AI RACE key says **FAILED** too. Press START to try again.
 - The top screen says why in red. For example IRACING NEEDS UPDATE · 1.2 GB. Paddock downloads small updates by itself, never a big one.
 - If the race loaded but you are not in the car, it says AI RACE LOADED · PRESS DRIVE.
-- Once it has you in the car, Paddock remembers that race. After you quit, HOME's gold button says AGAIN. One press runs the same race again, straight to the race car.
+- Once it has you in the car, Paddock remembers that race.
 - In kids mode the screen only says KIDS ON.
 
 The car and track you pick here are what **DRIVE** starts next. A race of yours within the hour wins.
@@ -279,7 +278,7 @@ One word says where it is, the same on the card, the deck and in your voice. Bef
 - **Tabs:** **RACES** (races you raced), **PRACTICE** (practice and qualifying), **ALL** (everything).
 - **SELECT** (top right) turns on ticking. Tick cards and the row offers **SHARE 3**, **DELETE 3** and **CANCEL**.
 - Hold SHIFT and tick another card to tick everything in between. Switching tabs clears the ticks.
-- **ALL SHARED** ticks every race that is already on YouTube. It is handy for freeing space.
+- **ALL SHARED** ticks every race that is already on YouTube. Use it to free space.
 - **DELETE** works at once, with no question. The races go to the trash. A note says "Deleted 3 races · UNDO" for 8 seconds. Press **UNDO** to bring them back.
 - **SHARE:** Paddock cuts off the out lap and the time after the finish. It names the video, adds chapters (start, incidents, pit stops, best lap, finish) and uploads it.
 - All of this waits until you are out of the car, so it never slows a session. A race goes to YouTube only once.
@@ -308,14 +307,14 @@ One word says where it is, the same on the card, the deck and in your voice. Bef
 **Talk over a race.** Put the headset on, open the race (on the deck or the top screen) and press **TALK OVER IT**.
 The race plays on the middle screen with the game sound. Paddock records what you say from the same moment.
 The deck shows **TALKING 03:12**, your microphone's name and one big red **STOP**. The top screen shows the same.
-Talk as long as you like. Press **STOP**, or let the race play to the end.
+Press **STOP** when you are done, or let the race play to the end.
 Paddock then mixes it in a few seconds. The game goes quieter while you talk.
-The race then says **With commentary: ready** with **SHARE WITH COMMENTARY**. One press puts it on YouTube as a second video named "... (with commentary)".
-The first video stays as it is. **TALK OVER IT** is the one name for all of this.
+The race then says **With commentary: ready** with **SHARE WITH COMMENTARY**. One press puts it on YouTube as a second video, with "(with commentary)" after the title.
+The first video stays as it is.
 
 - **NO MIC** is red, on the key and on the top screen. The top screen says **NO MIC · PLUG ONE IN** or **NO MIC · CHECK HEADSET**.
-- PLUG ONE IN means Windows sees no microphone. CHECK HEADSET means it will not open. Is the headset on?
-- "The microphone is silent. Is it muted?" (amber) means it heard nothing for 5 seconds. Check the mute button. The recording goes on.
+- PLUG ONE IN means Windows sees no microphone. CHECK HEADSET means it will not open: check the headset is on.
+- **MIC SILENT · CHECK MUTE** (amber) means it heard nothing for 5 seconds. Check the mute button. The recording goes on.
 - If a session starts while you talk, Paddock stops at once and keeps what you said. **EXIT** on the deck does not stop a talk. STOP does.
 
 **Without the deck:** every race is also a normal file in **Videos\Paddock**, named by date, track and car.
@@ -348,7 +347,7 @@ Each AC key takes about 7 seconds.
 ## Screens on the deck
 
 **Friends.** A friend uses the deck: their name, a car, a track, and a wheel strength (Light, Medium or Full).
-START puts them in the car with damage off. If Paddock cannot set iRacing's damage switch, the top screen says DAMAGE ?. Check it in iRacing before they drive.
+START puts them in the car with damage off. If Paddock cannot read iRacing's damage switch, the top screen says DAMAGE · NOT READ. Check it in iRacing before they drive.
 Light and Medium are easier than your wheel. Full is your normal strength. The top screen names that feel.
 EXIT FRIENDS puts your wheel back, even if the session closed first.
 While they drive, the top screen shows the track and their car as a gold dot. It also shows the current lap counting, the last lap, the best lap and the session clock.
@@ -361,8 +360,8 @@ The top screen shows each car as **AIDS ON** or **NO AIDS**. It shows the name t
 The delta bar is on this screen too: on or off, and which lap it compares (below).
 
 **Replay.** Press REPLAY. EXIT (bottom right) returns to your keys.
-You can play and pause, rewind, fast forward and use slow motion. You can jump to a lap or an incident, or go back 10 seconds.
-You can watch your car, the car ahead, the car behind, the leader, or any car in the list.
+The keys play and pause, rewind, fast forward, slow motion, jump to a lap or an incident and go back 10 seconds.
+They follow your car, the car ahead, the car behind, the leader or any car in the list.
 Out of a session the screen lists your saved replays. While you are driving the keys are dim. Get out of the car before you watch a replay. EXIT still works.
 PHOTO (top left) takes a photo without the menus. It is saved for the side screens.
 If the picture is too small, the key says so. If screen capture is off, the key tells you to switch it on in iRacing's settings.
@@ -386,14 +385,14 @@ Five seconds after you stop, HOME is back.
 
 ### The top screen: HOME
 
-When the rig is idle it shows **HOME**. It is quiet on purpose, like a good watch.
+When the rig is idle it shows **HOME**.
 
 - **In the middle: the clock**, your own local time, and nothing written on it. In the last 30 minutes before one of your races a thin gold ring closes around it.
 - **On the left: your next races.** These are the series you made favourites, and the ones Paddock recognises from your last 10 official races.
 - Each shows one label on top (**NEXT · TODAY**). Then comes the start time, big. Then the series (no sponsor name), the short track name, and your car if the series does not say it.
 - Within the hour the big number is the countdown: **GREEN FLAG IN · 14 MIN**. In the last ten minutes it is **4:55**, with **TODAY 19:15** under it.
 - A gold ring on the clock shrinks to nothing as the minute hand reaches the start minute.
-- Later starts of the same series at the same track are just the day and time (**SAT 18:15**). A race that has already started fades.
+- Later starts of the same series at the same track are only the day and time (**SAT 18:15**). A race that has already started fades.
 - When a session is loaded it says **NOW**: the session, the track, your car and when it was loaded. The countdown stops while a session is loaded.
 - **On the right: MY RACES.** Your last three drives, the result first (**P8 /12 ▲4**: your place, the field, the places gained). A practice says **PRACTICE 14 LAPS**.
 - In a race with more than one class it shows your place in your class. The short track name and when are under it (**Virginia · TODAY 20:54**).
@@ -453,7 +452,7 @@ It also says whether a change you made helped, and a short checklist of what is 
 
 ### REVIEW: the laps
 
-One lap against another, the way the pros look at it. **SHOW TURN n** on a review card opens it at that corner. **LAPS** opens the whole lap.
+One lap against another. **SHOW TURN n** on a review card opens it at that corner. **LAPS** opens the whole lap.
 
 - **Top left: the track map.** A dot shows where you are looking. Green is where this lap was quicker than the reference. Red is where it was slower.
 - **Two rows of laps.** **THIS LAP** is the lap you look at. **REFERENCE** is the lap you compare it with. Press a lap to change it.
@@ -472,7 +471,7 @@ If no lap is finished yet it says **NO FULL LAP**. While Paddock reads a new ses
 
 ### RIG
 
-One calm screen, like the warning light in a car. It only talks when something needs you.
+It only talks when something needs you.
 
 Three kinds of thing, each always looking the same:
 
@@ -495,7 +494,7 @@ What is on it:
 - **AC** (right side): what it is doing in words (**COOL · FAN AUTO**, **OFF**, **SENDING**). A **POWER** switch ON│OFF. **TARGET** **−** 72°F **+** with the room temperature. An **AUTO-COOL** switch.
 - **PRESET** buttons are **MAX COOL**, **COMFORT**, **QUIET**. Mode and fan are changed on the deck's AC screen. It says **NOT CONNECTED** until the AC is set up.
 - **VOICE:** **OPENAI** or **GEMINI** when TALK has its key. **KEY NEEDED** when it has none (**PASTE KEY** puts it there, see TALK above). **OFF** when voice is switched off. Next to the word is the dim **SAY ·** hint.
-- **START-UP SOUND** switch ON│OFF: the five tones when the screen starts. Never at night anyway.
+- **START-UP SOUND** switch ON│OFF: the five tones when the screen starts. It never plays at night.
 - **MIC:** the microphone TALK OVER IT records. **DEFAULT** after it means Windows' own choice.
 - **NEXT MIC** goes through the microphones that are plugged in, then back to Windows' own choice. With none plugged in the rig shows **NO MIC · PLUG ONE IN**.
 - **TEST MIC** listens for 2 seconds. It shows **MIC OK · 34 %**. The number is how loud it heard you.
@@ -510,7 +509,7 @@ When Paddock is not running, RIG shows the last it knew, greyed, and nothing can
 ## The race screen
 
 The top screen changes by itself the moment you drive out.
-Five or so seconds after you stop, HOME comes back. Or the page you asked for on the deck while driving. You press nothing.
+Five seconds after you stop, HOME comes back, or the page you asked for on the deck while driving.
 Stops that count: a tow, a reset, a replay, or the end of the session. Also when the sim or Paddock stops answering.
 In Friends mode your guest keeps their own screen. It shows the setup card, then their lap timer and leaderboard.
 
@@ -579,7 +578,7 @@ The old GRIP, TYRES, SUSPENSION, VIDEO, CAREER and PRO pages are gone. Your prog
 Paddock films the middle race screen while you are in the car. It is on. It keeps the last three minutes.
 When a lap is your best, the clip of that lap is kept in the Vault. Other laps are not kept after the last three minutes have passed.
 It never films while you are out of the car. It costs about 1.5 frames per second.
-Clips play from RACES and on your iPhone under **LAPS › VIDEOS**. If you ever want it off, say so.
+Clips play from RACES and on your iPhone under **LAPS › VIDEOS**. To turn it off, ask Claude.
 
 ## Your iPhone
 

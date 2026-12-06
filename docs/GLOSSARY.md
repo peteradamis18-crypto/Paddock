@@ -45,7 +45,7 @@ door; leaving the session is always the three words QUIT TO MENU.
 | **OVERLAYS** | The overlays screen | |
 | **RACES** | His recorded races (videos and results); on the deck one key per race opens it | VAULT, SESSIONS |
 | **REVIEW** | Where the time went on the last drive; D4: the key opens the page and the REVIEW deck screen that drives it. D5: for 3 hours after a race the key shows the costliest corner's time (+0.312), and a press opens REVIEW on that corner | DEBRIEF, ANALYSIS |
-| **RIG** | The rig's health and settings; D4: a press while its dot is amber or red also runs the fix (the key says FIXING…) | |
+| **RIG** | The rig's health and settings; D4: a press while its dot is amber or red also runs the fix (the key says FIXING) | |
 | **EXIT** | Out of a screen or page, back to the keys; always bottom right (7,3); grey (D5: red is only for SHUT DOWN, GET OUT, QUIT TO MENU and YES) | CLOSE, Close, DONE (as a way out), GO BACK, EXIT MY DRIVE |
 | **BACK** | Inside a screen only: one step back to its list; says where (BACK · ALL RACES, BACK · TO CONTROLS) | Close (on a card) |
 | **THANKS** | Says thanks in the iRacing chat | |
@@ -70,7 +70,7 @@ the deck layout) and use the top screen's own button words.
 | **SELECT** | RACES (deck and top screen): turns ticking on; a race key then ticks instead of opening | |
 | **CANCEL** | Ends RACES' select mode with nothing done; on the confirm screen, does not shut down, sleep or lock | DONE |
 | **SHARE LAST RACE** | RACES deck screen, the first key right after a race (gold): shares that race on YouTube, as the page's SHARE | |
-| **FIXING…** | The RIG key's line while the fix it started runs | |
+| **FIXING** | The RIG key's line while the fix it started runs | |
 | **LAPS** | REVIEW deck screen (D5, at 5,3): the page's LAPS button, the laps screen at the whole lap | |
 | **◀ DRIVE / DRIVE ▶** | REVIEW deck screen (D5, top right): the drive one older / one newer, through his last ten drives (restarts he abandoned on lap 1 are skipped); the top screen follows | |
 | **SPEAKERS / HEADSET** | SOUND deck screen (D5): the line under SOUND saying where the sound goes, never the device's own name | ON REALTEK USB2.0 AUDIO, WINDOWS DEFAULT |
@@ -108,7 +108,7 @@ W29-B (2026-12-05): every word the guide uses, and the words the top screen says
 | Canonical name | What it is | Replaces |
 |---|---|---|
 | **START** | The AI RACE screen's big gold key: one press to the race car. After a quit, HOME's gold button says AGAIN | |
-| **DAMAGE** | AI RACE screen: damage on or off for the drive (OFF ? when Paddock could not set it) | |
+| **DAMAGE** | AI RACE screen: damage on or off for the drive (OFF ? when Paddock could not read it; the top screen says DAMAGE · NOT READ) | |
 | **PRACTICE** | AI RACE screen: START stops in the practice car. Also the RACES tab and the review's kind of session | |
 | **RANGE** | AI RACE screen: a fixed AI skill range (25-50, 50-75, 75-100), then back to Adaptive | |
 | **AI LEVEL** | AI RACE screen: LOW, MEDIUM, HIGH. The top screen says NEXT AI RACE · 65 TO 75 | |
