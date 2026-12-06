@@ -335,7 +335,9 @@ try {
   Check "$nApi server replies read as UTF-8, no broken characters" ($moji.Count -eq 0 -and $nApi -ge 8) ($moji -join ', ')
 
   Section '3. the cut phrases are gone'
-  $gone = @('Outline from your own telemetry', 'Get in when you are ready', 'Last time here', 'Good morning', 'Good evening', 'Good afternoon', 'VS YOUR NEXT BEST', 'Two line crossings', 'the curve explains', 'Surface = mean')
+  $gone = @('Outline from your own telemetry', 'Get in when you are ready', 'Last time here', 'Good morning', 'Good evening', 'Good afternoon', 'VS YOUR NEXT BEST', 'Two line crossings', 'the curve explains', 'Surface = mean',
+    # second pass (2026-12-06, zero AI tell): first person, questions, ellipsis on progress words, addressing him, chatty lines
+    'One moment.', 'Is it muted?', 'I''ll try again', 'I could not read', 'SENDING…', 'FIXING…', 'Reading your laps…', 'Getting the race ready…', 'FINISH YOUR LAP', 'DAMAGE ?', 'Your last session (', 'closes by itself', 'follows your pace', 'Still mixing your', 'What you said')
   $all = ''; if (Test-Path (Join-Path $last 'copy-audit-text.txt')) { $all = [IO.File]::ReadAllText((Join-Path $last 'copy-audit-text.txt')) }
   foreach ($g in $gone) {
     $inSrc = $false
