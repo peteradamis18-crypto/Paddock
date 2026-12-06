@@ -1426,7 +1426,7 @@ namespace IRDash
                 Ok("9.12 after the session it is cut again and queued", Wait(delegate { return Seen("slowcut1") != null; }, 30000) && File.Exists(Path.Combine(cuts, "slowcut1-cut.mp4")));
                 Cuts.Ffmpeg = delegate (string a2, int ms) { return -1; };
                 j = D("raceshare", "p-prac", out code);
-                Ok("9.12 a cut that times out: failed with the reason, not queued again", Wait(delegate { return Library.Json().Contains("\"kind\":\"failed\",\"error\":\"The cut took too long, so it was not used.\""); }, 15000) && !Pending().Contains("p-prac"));
+                Ok("9.12 a cut that times out: failed with the reason, not queued again", Wait(delegate { return Library.Json().Contains("\"kind\":\"failed\",\"error\":\"The cut took too long \u00B7 not used\""); }, 15000) && !Pending().Contains("p-prac"));
                 Cuts.Ffmpeg = null;
 
                 lock (seen) seen.Clear();

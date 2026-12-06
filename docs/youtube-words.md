@@ -9,7 +9,7 @@ title and the first two paragraphs. Model `claude-sonnet-5-5`, at most 400 outpu
 answer away and keeps its own words when the answer:
 
 - has a number the facts do not have (a place, a lap time, a lap number, an iRating change),
-- has a clickbait word (insane, unbelievable, shocking, epic, crazy, destroyed, comeback, "you won't believe", "!!"),
+- has a clickbait word (insane, unbelievable, shocking, epic, crazy, destroyed, comeback, "you won't believe", "!!"), a machine-sounding word (elevate, unlock, journey, delve, stunning, incredible, masterclass, ultimate, thrilling, nail-biting, "edge of your seat", "buckle up", "let's", showcase, unleash), an em dash or an emoji,
 - has a title under 10 or over 100 characters, or a description over 3000,
 - is not the JSON asked for, or the model stopped for any reason other than finishing.
 
@@ -26,6 +26,8 @@ Rules:
 - Use only the facts given. Never add a place, a time, a lap number, a rating or an event that is not in FACTS or the drafts.
 - No clickbait: no "insane", "unbelievable", "shocking", "epic", "crazy", "you won't believe", no "comeback" unless he gained
   places, no exclamation marks in a row, no capitals for shouting, no emoji.
+- No machine-sounding words: no "elevate", "unlock", "journey", "delve", "stunning", "incredible", "masterclass", "ultimate",
+  "thrilling", "nail-biting", "edge of your seat", "buckle up", "let's", "showcase", "unleash", and no em dash. Plain race words only.
 - The title leads with the result (the places, the win, the podium) and names the track; under 70 characters.
 - The description is two short paragraphs: what happened in the race, then the car, the track and the lap time
   (and the iRating change when it is given). No hashtags, no links, no calls to subscribe.

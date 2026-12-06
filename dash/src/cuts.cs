@@ -417,7 +417,7 @@ namespace IRDash
                 Func<string, int, int> run = Ffmpeg;
                 int code = run != null ? run(FfmpegArgs(inPath, outPath, p), 30 * 60 * 1000) : Exec(ffmpegPath, FfmpegArgs(inPath, outPath, p), 30 * 60 * 1000, true, out err);
                 if (code == Yielded) { TryDelete(outPath); return "YIELD"; }
-                if (code == -1) { TryDelete(outPath); return "The cut took too long, so it was not used."; }
+                if (code == -1) { TryDelete(outPath); return "The cut took too long \u00B7 not used"; }
                 if (code != 0 || !File.Exists(outPath)) { TryDelete(outPath); return "The cut did not work (the video tool stopped)."; }
 
                 string probe;
@@ -426,10 +426,10 @@ namespace IRDash
                 int pc; if (pr != null) { probe = pr(pargs, 60 * 1000); pc = probe == null ? 1 : 0; } else pc = Exec(ffprobePath, pargs, 60 * 1000, false, out probe);
                 double got;
                 if (pc != 0 || !double.TryParse((probe ?? "").Trim().Split('\n')[0].Trim(), NumberStyles.Float, Inv, out got))
-                { TryDelete(outPath); return "The cut could not be checked, so it was not used."; }
+                { TryDelete(outPath); return "The cut could not be checked \u00B7 not used"; }
                 double want = p.EndSec - p.StartSec;
                 if (Math.Abs(got - want) > 2)
-                { TryDelete(outPath); return "The cut came out the wrong length (" + N(got) + " s, expected " + N(want) + " s), so it was not used."; }
+                { TryDelete(outPath); return "The cut came out the wrong length (" + N(got) + " s, expected " + N(want) + " s) \u00B7 not used"; }
                 return "ok";
             }
             catch (Exception ex) { return "The cut did not work (" + ex.Message + ")."; }

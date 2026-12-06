@@ -629,12 +629,12 @@ namespace IRDash
                     List<Formula> l = LoadFormulas(carKey, scratch);
                     if (op == "formulas") return Utf8(FormulasJson(carKey, l));
                     string name = CleanText(Q(q, "name"), 40);
-                    if (name.Length == 0) { code = 400; return Utf8(Err("Give the channel a name.")); }
+                    if (name.Length == 0) { code = 400; return Utf8(Err("Give the channel a name")); }
                     Formula old = null; foreach (Formula x in l) if (string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase)) old = x;
                     if (op == "delete") { if (old != null) l.Remove(old); SaveFormulas(carKey, scratch, l); return Utf8(FormulasJson(carKey, l)); }
                     string expr = CleanText(Q(q, "expr"), 400, false), unit = CleanText(Q(q, "unit"), 12);
                     if (expr.Length == 0) { code = 400; return Utf8(Err("Type a formula, for example Speed * 3.6 or abs(SteeringWheelAngle).")); }
-                    if (old == null && l.Count >= 12) { code = 400; return Utf8(Err("12 maths channels is the most for one car: remove one first.")); }
+                    if (old == null && l.Count >= 12) { code = 400; return Utf8(Err("12 maths channels is the most for one car: remove one first")); }
                     if (old == null) { old = new Formula(); l.Add(old); }
                     old.Name = name; old.Unit = unit; old.Expr = expr;
                     SaveFormulas(carKey, scratch, l);

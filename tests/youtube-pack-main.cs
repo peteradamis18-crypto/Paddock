@@ -385,6 +385,12 @@ namespace IRDash
             Facts f3 = F("Toyota GR86", "Road Atlanta", 15, 6, 24); Draft d3 = new Draft(Cuts.StoryTitle(f3), Cuts.About(f3));
             Words.Ask = delegate (string b) { return good.Replace("P4", "P6").Replace("From P15", "INSANE comeback P15"); };
             Ok("6. clickbait ('insane', 'comeback') is thrown away", Words.Improve(f3, d3).Source == "templates");
+            Facts f3b = F("Toyota GR86", "Road Atlanta", 15, 9, 24); Draft d3b = new Draft(Cuts.StoryTitle(f3b), Cuts.About(f3b));
+            Words.Ask = delegate (string b) { return good.Replace("P4", "P9").Replace("From P15", "A stunning journey from P15"); };
+            Ok("6. machine words ('stunning', 'journey') are thrown away", Words.Improve(f3b, d3b).Source == "templates");
+            Facts f3c = F("Toyota GR86", "Road Atlanta", 15, 10, 24); Draft d3c = new Draft(Cuts.StoryTitle(f3c), Cuts.About(f3c));
+            Words.Ask = delegate (string b) { return good.Replace("P4", "P10").Replace("From P15", "From P15 \u2014 up the order"); };
+            Ok("6. an em dash is thrown away", Words.Improve(f3c, d3c).Source == "templates");
             Facts f4 = F("Toyota GR86", "Road Atlanta", 15, 7, 24); Draft d4 = new Draft(Cuts.StoryTitle(f4), Cuts.About(f4));
             Words.Ask = delegate (string b) { throw new System.Net.WebException("no internet"); };
             Ok("6. no internet: the templates stand", Words.Improve(f4, d4).Source == "templates");
