@@ -50,7 +50,7 @@ namespace IRDash
         public const string MsgSignInAgain = "Sign in to YouTube again";
         public const string MsgQuota = "YouTube says today's upload limit is reached. I'll try again after 9 in the morning";
         public const string MsgOffline = "No internet, waiting";
-        public const string MsgAlready = "Already on YouTube";
+        public const string MsgAlready = "ON YOUTUBE ALREADY";
         public const string MsgDailyWait = "YouTube's daily limit is reached. Trying again after 9 in the morning";
         public const string MsgChannel = "Make a YouTube channel first: open youtube.com with your Google account";
         public const string SignedInPage = "Paddock is signed in to YouTube.";
@@ -284,7 +284,7 @@ namespace IRDash
                 Load();
                 Rec r = Find(raceId);
                 if (r != null && (r.Kind == "shared" || r.Kind == "sharing")) { message = MsgAlready; return false; }   // never twice
-                if (r != null && (r.Kind == "queued" || r.Kind == "offline")) { message = "Already waiting to go to YouTube"; r.RetryAtMs = 0; }   // a second press tries now
+                if (r != null && (r.Kind == "queued" || r.Kind == "offline")) { message = "ALREADY WAITING"; r.RetryAtMs = 0; }   // a second press tries now
                 else
                 {
                     if (r == null) { r = new Rec(); r.Race = raceId; recs.Add(r); }
@@ -1013,7 +1013,7 @@ namespace IRDash
                 if (r.Kind == "shared") Thumbnail(r);
                 return NEXT;
             }
-            catch (YieldNow) { Log.W("youtube: " + r.Race + " upload paused at " + r.Pct + "% - a session started"); return YIELD; }
+            catch (YieldNow) { lock (gate) { if (r.Kind == "sharing") { r.Kind = "queued"; Save(); } } Bump(); Log.W("youtube: " + r.Race + " upload paused at " + r.Pct + "% - a session started"); return YIELD; }
             catch (Halt h)
             {
                 if (h.Kind == "signout") { DeleteToken(); Log.W("youtube: Google ended the sign-in - press Sign in to YouTube again"); AllPending("signin", MsgSignInAgain); return STOP; }

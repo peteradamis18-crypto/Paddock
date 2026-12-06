@@ -344,6 +344,7 @@ namespace IRDash
                 object ai2; if (res.TryGetValue("ai", out ai2) && ai2 is bool) f.Ai = (bool)ai2;
                 f.Sof = f.Official ? Int(res, "sof") : 0; f.IncLimit = Int(res, "incLimit");
                 if (f.Official && f.Series.Length == 0 && f.Date != default(DateTime)) f.Series = Official.SeriesLabelFor(f.Car, f.Track, f.Date.ToUniversalTime());
+                if (f.Official && f.Date != default(DateTime)) f.SeriesFull = Official.SeriesFullFor(f.Car, f.Track, f.Date.ToUniversalTime());      // W58: YouTube says "Toyota GR86 Cup", the screens GR86 CUP
             }
             if (st != null)
             {

@@ -47,6 +47,11 @@ try {
   ok 'irdash matches the four review paths exactly' ($ir.Contains('(path == "/api/review" || path == "/api/review/traces" || path == "/api/review/corners" || path == "/api/review/progress")') -and -not $ir.Contains('path.StartsWith("/api/review/"'))
   $sbs = Get-Content (Join-Path $root 'dash\src\statebuilder.cs') -Raw
   ok 'the review hook fires when the session ends and again when the sim closes' (([regex]::Matches($sbs, 'SessionEnded\(\)')).Count -ge 2)
+  # W58: the Race review is built again when the recorder writes a Race's session file (its sidecar holds the incidents), and written to disk
+  $recsrc = Get-Content (Join-Path $root 'dash\src\recorder.cs') -Raw
+  ok 'W58 Review.SessionFileLanded forgets the in-memory review and queues the newest again' ($rsrc -match 'public static void SessionFileLanded\(\) \{ lock \(memo\) memo\.Clear\(\); QueueLast\(\); \}')
+  ok 'W58 the recorder calls it once, after a Race''s session file is written (never in its sandbox, never for a Test Drive or practice type)' ((([regex]::Matches($recsrc, 'Review\.SessionFileLanded\(\)')).Count -eq 1) -and $recsrc -match 'if \(!testOn && SessionIndex\.IsRaceType\(s\.Type\)\) \{ try \{ Review\.SessionFileLanded\(\)')
+  ok 'W58 the rebuilt review reaches the disk: with incidents it is Lasting and not WaitsForVideo, so BuildNow saves it' ($rsrc.Contains('Save(CachePath(file), json);') -and $rsrc.Contains('static bool WaitsForVideo') -and $rsrc.Contains('"\"incidents\":null"'))
   ok 'the build runs as a whenFree job (never on a request thread)' ($rsrc.Contains('Jobs.Run("review " + Path.GetFileName(f), delegate { BuildJob(f); }, true)'))
   $an = Get-Content (Join-Path $root 'dash\src\analysis.cs') -Raw
   ok 'LoadCorners never caches an empty set' ($an.Contains('if (cs.Turns.Count > 0) lock (gate) cornerCache[key] = cs;'))

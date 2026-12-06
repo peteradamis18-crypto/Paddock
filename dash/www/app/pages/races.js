@@ -491,7 +491,7 @@ const Races = {
   async share(ids) {
     if (this.sharing) return;                       // a second click before the answer is the same press
     ids = ids.filter(id => { const r = this.find(id); return r && canShare(r); });
-    if (!ids.length) return this.toast('Already on YouTube');
+    if (!ids.length) return this.toast('ON YOUTUBE ALREADY');
     this.sharing = true;
     try {
       const r = await this.cmd('raceshare', ids.join('|'));
@@ -502,7 +502,7 @@ const Races = {
         this.ticks.clear(); this.selecting = false;
       }
       this.draw();
-      this.toast(esc(r.json.say || (r.ok ? 'Sharing ' + plural(ids.length, 'race') : 'Share failed')), !r.ok && !r.json.signin);
+      this.toast(esc(r.json.say || (r.ok ? 'SHARING ' + ids.length : 'Share failed')), !r.ok && !r.json.signin);
     } finally { this.sharing = false; }
   },
 

@@ -225,6 +225,10 @@ namespace IRDash
         // the session just ended (StateBuilder.SessionEnded): the newest finished session's review, by itself
         public static void QueueLast() { Jobs.Run("review last", LastJob, true); }
 
+        // W58: the recorder wrote a Race's session file (its sidecar now holds the incidents): the review built a minute ago without them
+        // lived in memory only; it is forgotten and the newest one is built again, so the card says OFFICIAL within a minute
+        public static void SessionFileLanded() { lock (memo) memo.Clear(); QueueLast(); }
+
         static void LastJob()
         {
             yielding = true;

@@ -188,7 +188,7 @@ $run = @'
   window.__req.length = 0;
   click($('barShare')); click($('barShare')); await sleep(600);
   ok('4. two quick presses on SHARE send one raceshare a=r5|r6', cmds().join(' ') === '/api/do?c=raceshare&a=r5|r6', cmds().join(' '));
-  ok('4. refused (sign in first): the cards stay not shared, select mode stays', /Sign in to YouTube first/.test(toast()) && !card('r5').querySelector('.share') && vis($('sel')), toast());
+  ok('4. refused (sign in first): the cards stay not shared, select mode stays', /SIGN IN FIRST/.test(toast()) && !card('r5').querySelector('.share') && vis($('sel')), toast());
   window.__req.length = 0; click($('rcBanner').querySelector('.btn')); await sleep(150);
   ok('4. SIGN IN sends ytsignin', cmds().join(' ') === '/api/do?c=ytsignin', cmds().join(' '));
   click($('barCancel')); await sleep(50);

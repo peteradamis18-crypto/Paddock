@@ -2938,7 +2938,7 @@ namespace IRDash
             RigState.Start();      // the sim process and the START mark, every 2 s on its own thread (rigstate.cs)
             RigState.WatchSimState = delegate () { return Watch.SimState; };      // W47-B: a loading sim counts as a session for the guarded commands
             Jobs.Start();          // W0-3: watches the session from now on (the grace period after a session is never skipped)
-            StateBuilder.SessionEnded = delegate () { Review.QueueLast(); QuietPC.SessionEnded(); };      // W4-1: the newest finished session's review builds itself when the session ends; W5-2: Quiet PC hands everything back
+            StateBuilder.SessionEnded = delegate () { Library.SimClosedMs = (long)(DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds; Review.QueueLast(); QuietPC.SessionEnded(); };      // W4-1: the newest finished session's review builds itself when the session ends; W5-2: Quiet PC hands everything back
             StateBuilder.SessionStarted = QuietPC.SessionStarted; QuietPC.Start();      // W5-2: Quiet PC on when a session starts; at start, off if a crash left the PC quiet
             Thread sdk = new Thread(Sdk.Run);
             sdk.IsBackground = true;

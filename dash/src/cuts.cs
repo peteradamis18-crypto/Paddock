@@ -30,7 +30,7 @@ namespace IRDash
 
     class Facts
     {
-        public string Car = "", Track = "", Config = "", Series = "";
+        public string Car = "", Track = "", Config = "", Series = "", SeriesFull = "";
         public DateTime Date;        // default(DateTime) = unknown
         public int Finish, Start;    // 0 = unknown
         // W1-11: the race's story (from the field log and the REVIEW engine's numbers; every one may be unknown)
@@ -334,7 +334,7 @@ namespace IRDash
             if (f.Official)
             {
                 line += " · OFFICIAL";
-                if (Clean(f.Series).Length > 0) line += " · " + Clean(f.Series);
+                if (Clean(SeriesName(f)).Length > 0) line += " · " + Clean(SeriesName(f));
                 if (f.Sof > 0) line += " · SOF " + f.Sof.ToString(Inv);
                 if (f.Field > 0) line += " · " + f.Field.ToString(Inv) + " cars";
             }
@@ -364,11 +364,13 @@ namespace IRDash
 
         public static string StoryDescription(CutPlan p, Facts f, string signoff) { return About(f) + "\n\n" + Chapters(p.Chapters, signoff); }
 
+        // W58: YouTube gets the schedule's full series name ("Toyota GR86 Cup"); the screens keep the label (GR86 CUP)
+        static string SeriesName(Facts f) { return !string.IsNullOrEmpty(f.SeriesFull) ? f.SeriesFull : f.Series; }
         // track, car, series, "iRacing", "sim racing" (YouTube: 500 characters in all)
         public static List<string> Tags(Facts f)
         {
             List<string> t = new List<string>();
-            foreach (string x in new string[] { Clean(f.Track), Clean(f.Car), Clean(f.Series), "iRacing", "sim racing" })
+            foreach (string x in new string[] { Clean(f.Track), Clean(f.Car), Clean(SeriesName(f)), "iRacing", "sim racing" })
             {
                 string v = x.Replace(",", " ").Replace("<", "").Replace(">", "").Replace("\"", "").Trim();
                 if (v.Length == 0 || v.Length > 100) continue;

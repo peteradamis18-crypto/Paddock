@@ -67,7 +67,7 @@ window.fetch = (url) => { url = String(url); window.__req.push(url);
   if (c === 'raceundo') { const back = window.__trash[a] || []; window.__fx.races = window.__fx.races.concat(back).sort((x, y) => y.startMs - x.startMs); delete window.__trash[a];
     return back.length ? j({ ok: true, count: back.length, say: back.length + ' races are back' }) : j({ ok: false, count: 0, say: 'Nothing to undo' }, 409); }
   if (c === 'raceshare') { const ans = window.__fx.youtube.signedIn ? j({ ok: true, count: ids.length, already: 0, signin: false, say: 'Sharing ' + ids.length + ' races' })
-      : j({ ok: false, count: 0, already: 0, signin: true, say: 'Sign in to YouTube first' }, 409);
+      : j({ ok: false, count: 0, already: 0, signin: true, say: 'SIGN IN FIRST' }, 409);
     return new Promise(res => setTimeout(() => res(ans), 300)); }      // a slow answer: a second click lands before it
   if (c === 'ytsignin') return j({ ok: true, say: 'Google sign-in opened in the browser' });
   if (c === 'racefree') return j({ ok: true, count: 6, gb: 7.2, say: 'Freed 7 GB: 6 shared races' });

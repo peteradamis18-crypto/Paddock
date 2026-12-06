@@ -117,6 +117,13 @@ namespace IRDash
             Ok("2. W51 an official race: line 2 says OFFICIAL, the series, SOF 1450 and 20 cars", ofP[1].Contains(" · OFFICIAL · GR86 CUP · SOF 1450 · 20 cars") && !ofP[1].Contains("iRacing GR86"), ofP[1]);
             Ok("2. W51 4x of 17 incidents when the limit is known", ofP[0].Contains("4x of 17 incidents."), ofP[0]);
             Ok("2. W51 the series is a tag", string.Join("|", Cuts.Tags(of).ToArray()).Contains("GR86 CUP"), string.Join("|", Cuts.Tags(of).ToArray()));
+            // W58: YouTube gets the schedule's full series name, the screens keep the label
+            Ok("2. W58 the sponsor suffix is trimmed: Toyota GR86 Cup by SIMAGIC -> Toyota GR86 Cup", Official.SeriesFull("Toyota GR86 Cup by SIMAGIC") == "Toyota GR86 Cup" && Official.SeriesFull("Global Mazda MX-5 Fanatec Cup") == "Global Mazda MX-5 Fanatec Cup", Official.SeriesFull("Toyota GR86 Cup by SIMAGIC"));
+            Ok("2. W58 the label is still GR86 CUP for the screens", Official.SeriesLabel("Toyota GR86 Cup by SIMAGIC") == "GR86 CUP", Official.SeriesLabel("Toyota GR86 Cup by SIMAGIC"));
+            of.SeriesFull = "Toyota GR86 Cup"; string ofF = Cuts.About(of).Split(new string[] { "\n\n" }, StringSplitOptions.None)[1];
+            Ok("2. W58 line 2 names the full series: OFFICIAL · Toyota GR86 Cup · SOF 1450", ofF.Contains(" · OFFICIAL · Toyota GR86 Cup · SOF 1450 · 20 cars") && !ofF.Contains("GR86 CUP"), ofF);
+            Ok("2. W58 the tag is the full name", Cuts.Tags(of).Contains("Toyota GR86 Cup") && !Cuts.Tags(of).Contains("GR86 CUP"), string.Join("|", Cuts.Tags(of).ToArray()));
+            Ok("2. W58 the title slot keeps the label", Cuts.Title(3, of).StartsWith("GR86 CUP: "), Cuts.Title(3, of));
             Ok("2. W51 the series fills the title slot", Cuts.Title(3, of).StartsWith("GR86 CUP: "), Cuts.Title(3, of));
             Facts ai = F("Toyota GR86", "Road America", 7, 3, 12); ai.Incidents = 2; ai.Ai = true;
             string aiA = Cuts.About(ai);
