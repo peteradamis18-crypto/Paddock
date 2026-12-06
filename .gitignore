@@ -26,6 +26,7 @@
 /dash/staging/
 /dash/refs/
 /dash/deploy.lock
+/dash/irdash.run
 /dash/test-hook.on
 /dash/phone-allowed.txt
 /dash/probe.txt
