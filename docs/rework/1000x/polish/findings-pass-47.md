@@ -1,0 +1,12 @@
+# Findings pass 47 (2026-12-05 19:12, PC clock): review of wave 56
+
+Reviewer: Opus, read-only. No regression that would misfire tomorrow: the 17:15 hold (Get-HisRaceT parses 23:15Z as UTC; the 30 s cache stores the time and the minutes come from UtcNow; the fallback file holds hisRace; both failing = not busy for this reason), the race-window maths (today's race kept until 45 min after its start; a past start becomes the previous race until 19:00) and the START-mark rule (markAt and lastConnectAt both UTC; strict >; a pretend session cannot end a real hold because tests are refused within 10 min of a press) all trace correctly; the Doctor's fixes at 17:15-18:05 never disturb a Test Drive (CanFix refuses on SessionNow) and still need 2 min no input.
+
+1. **A session video whose sound join times out never falls back to picture-only** (recorder.cs:1706, 1270-1271: RunBytes returns -1 for "paused" and for "timed out"; excluding every -1 drops the quick picture-only copy and retries the same join every 60 s, each up to tmo (about 22 min for an hour's race) on the Jobs thread). Fix: exclude only the paused case (`se == "stopped: a session started"`), keep the fallback on a timeout. XS. CONFIRMED path, plausible trigger.
+2. **QuickMissing does not do what its comment says** (doctor.cs:333-339: gone() never re-arms t.Missing while held, so an app missing since 18:20 is restarted the second the hold ends; W56 only clears t.Missing for an app that came back). Fix: while held, `t.Missing = now` after the reset so the 45 s run again after the hold. XS. CONFIRMED, low.
+3. A when-free job queued between the anyWf read and the pick is run with a stale `held` (jobs.cs:155-158); ShouldYield stops it within 250 ms. Fix: `if (!q.WhenFree || (free && anyWf))`. XS. PLAUSIBLE, very low.
+
+Right: the guard's parse, cache and fallback; HisEveningRace keeps today's race until 45 min after; RaceSoonWhy's roll; markAt / lastConnectAt UTC and strict; Doctor CanFix on SessionNow, SimLoading and the 2-min rule; Jobs' `held` cannot block a later job and "free again" still logs once; Guest.Tick's Driving (IsOnTrack + SessionOn) agrees with irdeck's hold; lap and incident cuts already retry -1; AnyCPU 64-bit DateTime writes atomic; C# 5; the stand-in title still matches "irdashies".
+
+## Lead's rulings
+- W57 (Sonnet, XS; dash/src/recorder.cs, doctor.cs, jobs.cs): items 1-3. Deploy before 23:00 (ahead of the night sweep).
