@@ -265,7 +265,7 @@ namespace IRDash
             bool soon = t.N > 0 && (DateTime.Now - t.Last).TotalSeconds < 60;
             if (!can || spent || hourly || soon)
                 return !can ? (SessionNow() ? "session" : root == null ? "notready" : "uptime") : spent ? "spent" : hourly ? "hourly" : "soon";
-            // W55: no fix starts by itself in the race hour or while the sim loads; his FIX press is his yes, as with "here"
+            // W55/W56: no fix starts by itself while the sim loads or within the START mark (RaceSoon does not hold them, W56: a spotter that dies at 17:30 is restarted); his FIX press is his yes, as with "here"
             if (!asked && Held() != null) return "race";
             if (!asked && AppFixes.Contains(id) && PeterHere()) return "here";
             return null;
