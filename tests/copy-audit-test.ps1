@@ -342,7 +342,16 @@ try {
   $all = ''; if (Test-Path (Join-Path $last 'copy-audit-text.txt')) { $all = [IO.File]::ReadAllText((Join-Path $last 'copy-audit-text.txt')) }
   foreach ($g in $gone) {
     $inSrc = $false
-    foreach ($f in $files) { if ($skipFile.ContainsKey($f.Name)) { continue }; if ([IO.File]::ReadAllText($f.FullName) -match [regex]::Escape($g)) { $inSrc = $true; break } }
+    # 2026-12-06: the files are read as section 2 reads them (comments and log lines out): a cut phrase in a comment or a log line is history, not copy
+    foreach ($f in $files) {
+      if ($skipFile.ContainsKey($f.Name)) { continue }
+      $raw = [IO.File]::ReadAllText($f.FullName).Replace("`r`n", "`n")
+      $raw = [regex]::Replace($raw, '(?s)/\*.*?\*/', ' ')
+      $raw = [regex]::Replace($raw, '(?m)^\s*//.*$', '')
+      $raw = [regex]::Replace($raw, '(?<=\s)//\s.*$', '', 'Multiline')
+      if ($f.Extension -eq '.cs') { $raw = [regex]::Replace($raw, '(?m)^.*\b(?:Log\.|Log\(|LogOnce|LogEvery)\b.*$', '') }
+      if ($raw -match [regex]::Escape($g)) { $inSrc = $true; break }
+    }
     Check "'$g' is not on any screen or in any served file" (-not $inSrc -and $all.IndexOf($g, [StringComparison]::OrdinalIgnoreCase) -lt 0)
   }
 

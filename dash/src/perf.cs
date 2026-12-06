@@ -874,6 +874,12 @@ namespace IRDash
         internal static string CmdText(string commandLine, string parent)
         {
             string c = (commandLine ?? "").Replace('\r', ' ').Replace('\n', ' ').Replace('\t', ' ').Trim();
+            // the words that say what it was doing: the exe's folder and the shell boilerplate go first, so the 80 characters that are
+            // kept hold the -File / -Command part (2026-12-06: "powershell.exe -NoProfile -WindowSt" named nothing)
+            c = Regex.Replace(c, @"^""?(?:[A-Za-z]:\\[^""\s]*\\)?([\w.-]+\.exe)""?\s*", "$1 ");
+            c = Regex.Replace(c, @"\s-(?:NoProfile|NonInteractive|NoLogo|nop|noni|Sta|Mta|NoExit)\b", "", RegexOptions.IgnoreCase);
+            c = Regex.Replace(c, @"\s-(?:ExecutionPolicy|ep|WindowStyle|w)\s+\w+", "", RegexOptions.IgnoreCase);
+            c = Regex.Replace(c, @"\s+", " ").Trim();
             if (c.Length > 80) c = c.Substring(0, 80);
             return c.Length == 0 ? "" : c + ((parent ?? "").Length > 0 ? " <- " + parent : "");
         }
@@ -1862,7 +1868,7 @@ namespace IRDash
             return s.Count % 2 == 1 ? s[s.Count / 2] : (s[s.Count / 2 - 1] + s[s.Count / 2]) / 2;
         }
         static int FieldClass(double f) { return f <= 1.5 ? 0 : f <= 8 ? 1 : f <= 20 ? 2 : 3; }
-        static string FieldText(int c, double med) { return c == 0 ? "driving alone" : "with about " + (int)Math.Round(med) + " cars"; }
+        static string FieldText(int c, double med) { return c == 0 ? "driving alone" : "with " + (int)Math.Round(med) + " cars"; }   // the typical field (a median): a number, no rounding word (COPY-RULES second pass)
 
         // changes that happened one after another with no real drive in between are one tuning session
         public static List<PerfEpisode> Episodes(List<PerfChange> changes, List<PerfRow> rows)

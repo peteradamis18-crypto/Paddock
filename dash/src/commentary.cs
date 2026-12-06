@@ -664,7 +664,11 @@ namespace IRDash
                 if (!long.TryParse((cl ?? "").Trim(), NumberStyles.Integer, Inv, out len) || len <= 0 || len > VoiceMaxBytes) { Reply(s, 400, Say(false, "Nothing was recorded")); return true; }
                 byte[] body = new byte[len]; int got = 0;
                 try { while (got < len) { int n = s.Read(body, got, (int)Math.Min(256 * 1024, len - got)); if (n <= 0) break; got += n; } } catch (IOException) { }
-                if (got < len) { Log.W("commentary: the voice of " + id + " came in short (" + got + " of " + len + " bytes)"); Reply(s, 400, Say(false, "What you said did not arrive whole")); return true; }
+                if (got < len)
+                {
+                    Log.W("commentary: the voice of " + id + " came in short (" + got + " of " + len + " bytes)");
+                    Reply(s, 400, Say(false, "Voice did not arrive whole \u00B7 press TALK OVER IT again")); return true;   // its own line: the copy audit reads it (a Log line is skipped)
+                }
                 double d = Dbl(Q(q, "D")), secs = Dbl(Q(q, "secs"));
                 double stall = Dbl(Q(q, "stall")); if (double.IsNaN(stall)) stall = 0;
                 int c; string j = OnVoice(id, body, d, secs, Q(q, "mic"), Q(q, "silent") == "1" || Q(q, "silent") == "true", stall, out c);
