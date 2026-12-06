@@ -248,7 +248,7 @@ namespace IRDash
             string win = Path.Combine(tmp, "race-2.thumb.jpg");
             if (Thumb.Make(ffmpeg, clip, 8, F("BMW M4 GT3", "Monza", 1, 1, 20), win) == "ok")
                 using (Bitmap bm = new Bitmap(win)) bm.Save(Path.Combine(shots, "yt-thumb-win.png"), System.Drawing.Imaging.ImageFormat.Png);
-            Ok("4. a missing video says so, makes nothing", Thumb.Make(ffmpeg, Path.Combine(tmp, "none.mp4"), 5, f, Path.Combine(tmp, "x.jpg")) == "The race video is missing." && !File.Exists(Path.Combine(tmp, "x.jpg")));
+            Ok("4. a missing video says so, makes nothing", Thumb.Make(ffmpeg, Path.Combine(tmp, "none.mp4"), 5, f, Path.Combine(tmp, "x.jpg")) == "Race video missing" && !File.Exists(Path.Combine(tmp, "x.jpg")));
             Thumb.Ffmpeg = delegate (string args, int ms) { return Cuts.Yielded; };
             Ok("4. a session starting stops it (YIELD, nothing left)", Thumb.Make(ffmpeg, clip, 5, f, Path.Combine(tmp, "y.jpg")) == "YIELD" && !File.Exists(Path.Combine(tmp, "y.jpg")));
             Thumb.Ffmpeg = null;

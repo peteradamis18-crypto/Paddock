@@ -119,7 +119,7 @@ static class AddonTest
         // 5. connect timeout -> 409 with the look-at-the-deck words, files stay in place
         Reset(false);
         r = AddOn.Install(out code);
-        Check("connect timeout: 409 'copied, but it has not connected yet - look at the deck' (" + r + ")", code == 409 && r.Contains("Add-on 1.9.3.0 copied, but it has not connected yet - look at the deck"));
+        Check("connect timeout: 409 'copied, but it has not connected yet \u00B7 look at the deck' (" + r + ")", code == 409 && r.Contains("Add-on 1.9.3.0 copied, but it has not connected yet \u00B7 look at the deck"));
         Check("connect timeout: the new files are in place", Same(staged, inst) && polls > 0);
         Check("connect timeout: /api/addon update = failed, with the words", AddOn.Status().Contains("\"state\":\"failed\"") && AddOn.Status().Contains("has not connected yet"));
 

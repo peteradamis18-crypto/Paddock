@@ -38,8 +38,8 @@ namespace IRDash
             string frame = outJpg + ".frame.png", part = outJpg + ".part.jpg";
             try
             {
-                if (!File.Exists(video)) return "The race video is missing.";
-                if (Ffmpeg == null && !File.Exists(ffmpegExe)) return "The video tool is missing.";
+                if (!File.Exists(video)) return "Race video missing";
+                if (Ffmpeg == null && !File.Exists(ffmpegExe)) return "Video tool missing";
                 Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(outJpg)));
                 TryDelete(frame);
                 string args = "-v error -y -ss " + Math.Max(0, atSec).ToString("0.000", Inv) + " -i \"" + video + "\" -frames:v 1" +

@@ -152,8 +152,8 @@ namespace IRDash
             try
             {
                 if (segs == null || segs.Count == 0) return "Nothing to cut.";
-                if (!File.Exists(video)) return "The race video is missing.";
-                if (Ffmpeg == null && !File.Exists(ffmpegExe)) return "The video tool is missing.";
+                if (!File.Exists(video)) return "Race video missing";
+                if (Ffmpeg == null && !File.Exists(ffmpegExe)) return "Video tool missing";
                 if (Directory.Exists(dir)) Directory.Delete(dir, true);
                 Directory.CreateDirectory(dir);
                 StringBuilder list = new StringBuilder();

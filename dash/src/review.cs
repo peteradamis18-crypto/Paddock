@@ -32,7 +32,7 @@ namespace IRDash
         public const int Version = 8;                        // a cache written by another version is built again (8: pace.mine from the counted laps, incident laps, incident turns, optimal.from times, W27-A; 7: incidentCost on the race, W18-C; 6: bestRank on the race, W12-B; 5: ahead and incidents on the race, W11-C; 4: hit / of on race corners, rows under 0.020 s dropped, W10-C; 3: gaps and pits by lap, W9-B; 2: thousandths, structured card fields, W2)
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
         public static string Dir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, @"data\review");     // tests set their own
-        public const string WorkingSay = "Reading your laps…";
+        public const string WorkingSay = "READING";
         public const string DefaultUnits = "imperial";      // Peter's iRacing is set to imperial (until the live SDK says otherwise)
         public const string TraceChannels = "Speed,Throttle,Brake,SteeringWheelAngle,Gear,Lat,Lon";
 
@@ -527,7 +527,7 @@ namespace IRDash
 
         // ================================================================================ the words
         // The "never say" list (PLAN 4.4, docs\research 12): the first rule a line breaks, or null. Lint is for a card's main line
-        // ("T5: You braked 14 m earlier than your best lap"): it also needs a corner and a number. LintLine is for "try this" and the plan.
+        // ("T5: Braked 14 m earlier than the best lap"): it also needs a corner and a number. LintLine is for "try this" and the plan.
         static readonly Regex Corner = new Regex(@"\b(T\d+[a-z]?|Turn \d+[a-z]?)\b", RegexOptions.IgnoreCase);
         public static string Lint(string text) { return LintText(text, true); }
         public static string LintLine(string text) { return LintText(text, false); }
@@ -691,11 +691,11 @@ namespace IRDash
             string sp = Whole(Math.Abs(SpeedIn(v, imperial)));
             switch (code)
             {
-                case "brake": return "You braked " + Whole(Math.Abs(v)) + " m earlier than your best lap";
-                case "entry": return "You turned in " + sp + " " + u + " slower than your best lap";
-                case "min": return "You were " + sp + " " + u + " slower at the slowest point";
-                case "pickup": return "Full throttle came " + Whole(Math.Abs(v)) + " m later than your best lap";
-                case "exit": return "You left the corner " + sp + " " + u + " slower than your best lap";
+                case "brake": return "Braked " + Whole(Math.Abs(v)) + " m earlier than the best lap";
+                case "entry": return "Turned in " + sp + " " + u + " slower than the best lap";
+                case "min": return sp + " " + u + " slower at the slowest point";
+                case "pickup": return "Full throttle " + Whole(Math.Abs(v)) + " m later than the best lap";
+                case "exit": return "Left the corner " + sp + " " + u + " slower than the best lap";
             }
             return "No single input explains the " + lost.ToString("0.000", Inv) + " s here";
         }
@@ -714,7 +714,7 @@ namespace IRDash
         {
             switch (code)
             {
-                case "brake": { string b = Board(refM, L); return b.Length > 0 ? "Brake at the " + b + " m board" : "Brake later, at your best lap's braking point"; }
+                case "brake": { string b = Board(refM, L); return b.Length > 0 ? "Brake at the " + b + " m board" : "Brake later: at the best lap's braking point"; }
                 case "entry": return "Carry more speed to the turn-in";
                 case "min": return "Keep more speed through the slowest point";
                 case "pickup": return "Back on the throttle earlier";
@@ -962,7 +962,7 @@ namespace IRDash
                 if (rows.Count > 0 && Median(rows[0].Loss) > 0)
                 {
                     RvCard c = MakeCard(rows[0], 1, false, rf, imperial); c.Rank = 1;
-                    c.Sample = counted == 0 ? "on your quickest full lap" : "in " + rows[0].Lost + " of " + rows[0].Laps + " clean " + Plural(rows[0].Laps, "lap");
+                    c.Sample = counted == 0 ? "on the quickest full lap" : "in " + rows[0].Lost + " of " + rows[0].Laps + " clean " + Plural(rows[0].Laps, "lap");
                     if (counted == 0) c.OnLap = rows[0].Example != null ? rows[0].Example.Lap : 0; else { c.Hit = rows[0].Lost; c.Of = rows[0].Laps; }
                     cards.Add(c);
                 }

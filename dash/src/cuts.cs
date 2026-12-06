@@ -407,8 +407,8 @@ namespace IRDash
             outPath = Path.Combine(outDir, Path.GetFileNameWithoutExtension(inPath) + "-cut.mp4");
             try
             {
-                if (!File.Exists(inPath)) return "The race video is missing.";
-                if (Ffmpeg == null && !File.Exists(ffmpegPath)) return "The video tool is missing.";
+                if (!File.Exists(inPath)) return "Race video missing";
+                if (Ffmpeg == null && !File.Exists(ffmpegPath)) return "Video tool missing";
                 Directory.CreateDirectory(outDir);
                 if (FreeBytes(outDir) < NeedFreeBytes) return "Not enough space for the cut (needs 10 GB free)";
                 try { if (File.Exists(outPath)) File.Delete(outPath); } catch { }

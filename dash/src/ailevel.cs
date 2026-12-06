@@ -1,5 +1,5 @@
 // AI LEVEL deck screen, irdash side: how hard the AI is for the next AI RACE. iRacing's AI Opponents step has two ways to set it
-// (iracing.com/ai-racing): ADAPTIVE AI, where the AI follows your pace and you pick Low, Medium or High challenge, and FIXED SKILL RANGE,
+// (iracing.com/ai-racing): ADAPTIVE AI, where the AI follows pace and you pick Low, Medium or High challenge, and FIXED SKILL RANGE,
 // where you give a minimum and maximum skill and every opponent is spread inside it.
 // This file keeps the choice in <root>\ai\level.json ({"mode":"adaptive|range","level":"low|medium|high","min":N,"max":N}); irdeck reads that file
 // when AI RACE gets to the AI Opponents step (src\testdrive.cs AiApplyLevel). The screen itself is drawn by the add-on from the key list
@@ -172,11 +172,11 @@ namespace IRDash
             // every label sits on ONE key: the deck's bezels between keys cut through text spread over two keys (found on the AC screen, 2026-10-23)
             Reg(b, 0, 0, 1, 1, "AI LEVEL", "next AI race", null, null, "banner", 2);
             Reg(b, 1, 0, 1, 1, ad ? "ADAPTIVE" : "RANGE", ad ? s.Level.ToUpperInvariant() : s.Min + " - " + s.Max, null, null, "gold", 2);
-            Reg(b, 0, 1, 1, 1, "ADAPTIVE", "follows your pace", "ailevel", "adaptive", ad ? "sel" : "label", 2);
+            Reg(b, 0, 1, 1, 1, "ADAPTIVE", "follows pace", "ailevel", "adaptive", ad ? "sel" : "label", 2);
             Reg(b, 1, 1, 1, 1, "LOW", "easier", "ailevel", "low", ad && s.Level == "low" ? "sel" : "", 2);
             Reg(b, 2, 1, 1, 1, "MEDIUM", "", "ailevel", "medium", ad && s.Level == "medium" ? "sel" : "", 2);
             Reg(b, 3, 1, 1, 1, "HIGH", "harder", "ailevel", "high", ad && s.Level == "high" ? "sel" : "", 2);
-            Reg(b, 0, 2, 1, 1, "RANGE", "you set the skill", "ailevel", "range", rg ? "sel" : "label", 2);
+            Reg(b, 0, 2, 1, 1, "RANGE", "set by hand", "ailevel", "range", rg ? "sel" : "label", 2);
             Reg(b, 1, 2, 1, 1, "MIN", "lower", "ailevel", "min-", "", 2);
             Reg(b, 2, 2, 1, 1, s.Min.ToString(CultureInfo.InvariantCulture), "slowest AI", null, null, rg ? "on" : "off", 1);
             Reg(b, 3, 2, 1, 1, "MIN", "higher", "ailevel", "min+", "", 2);

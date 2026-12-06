@@ -123,7 +123,7 @@ namespace IRDash
                 core.Save(at.Pct, at.Speed, endPct, where);
                 savedAt = DateTime.UtcNow;
             }
-            return Reply(true, "Spot saved - tries are timed " + where);
+            return Reply(true, "Spot saved \u00B7 tries timed " + where);
         }
 
         static double TrackLengthM(string yaml)

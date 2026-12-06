@@ -87,7 +87,7 @@ function LintCdp([string]$page, [string]$state, [string]$file) {
 Section '0. the lint itself'
 # the old words must fail it, the Doctor's own words must not
 $f = "$tmp\self.html"
-[IO.File]::WriteAllText($f, '<!doctype html><html><head><meta charset="utf-8"></head><body><main id="page"><p>You braked 14 m earlier than your best lap</p>' +
+[IO.File]::WriteAllText($f, '<!doctype html><html><head><meta charset="utf-8"></head><body><main id="page"><p>Braked 14 m earlier than the best lap</p>' +
   '<p>The rig is off. Press RIG ON.</p><p>Turn in at the one hundred metre board and keep it flat</p><p>NEXT TIME · Turn 5 · brake 100 m · 0.31 s</p>' +
   '<p data-copy="doctor">Your spotter is muted. Press SPOTTER to hear it again, then try once more.</p></main><pre id="out" hidden></pre>' + $lint + '<script>window.__run();</script></body></html>', $utf8)
 $null = Start-Process -FilePath $chrome -ArgumentList ($common + @('file:///' + ($f -replace '\\', '/'))) -NoNewWindow -PassThru -Wait -RedirectStandardOutput "$f.out" -RedirectStandardError "$f.err"

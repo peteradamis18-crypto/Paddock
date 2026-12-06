@@ -324,7 +324,7 @@ namespace IRDash
                 int tag = (ushort)Marshal.ReadInt16(mix, 0), ch = Marshal.ReadInt16(mix, 2), rate = Marshal.ReadInt32(mix, 4), bits = Marshal.ReadInt16(mix, 14);
                 if (tag == 0xFFFE) tag = Marshal.ReadInt32(mix, 24);
                 bool isFloat = tag == 3 && bits == 32, isPcm = tag == 1 && bits == 16;
-                if (rate != Rate || ch < 1 || !(isFloat || isPcm)) { Release(c); return Fail(s, "the sound device runs at " + rate + " Hz, " + bits + " bit - only 48 kHz is recorded"); }
+                if (rate != Rate || ch < 1 || !(isFloat || isPcm)) { Release(c); return Fail(s, "the sound device runs at " + rate + " Hz, " + bits + " bit \u00B7 only 48 kHz is recorded"); }
                 hr = c.Initialize(0, LOOPBACK, 10000000, 0, mix, IntPtr.Zero);
                 if (hr < 0) { Release(c); return Fail(s, "the sound device would not start (" + Hr(hr) + ")"); }
                 return Finish(s, c, isFloat, ch);

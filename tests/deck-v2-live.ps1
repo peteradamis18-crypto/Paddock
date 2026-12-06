@@ -121,7 +121,7 @@ try {
   Section '3b. the practice loop (Test Drive): SAVE SPOT, BACK TO SPOT, BEST LAP CAR, PAUSE'
   $r = Press 'spot-save' 60
   Check 'SAVE SPOT saves the spot (the dashboard finds the track corner it times to)' ($r.log -match 'spot: ok - Spot saved')
-  Check "the top screen says 'Spot saved - tries are timed ...'" ($r.msgKey -eq 'spot-save' -and $r.msg -like 'Spot saved*')
+  Check "the top screen says 'Spot saved · tries timed ...'" ($r.msgKey -eq 'spot-save' -and $r.msg -like 'Spot saved*')
   $st = (Invoke-WebRequest -UseBasicParsing 'http://127.0.0.1:8199/api/spot?cmd=status' -TimeoutSec 5).Content | ConvertFrom-Json
   Check "the dashboard holds the spot and says where tries end ('$($st.where)')" ($st.saved -eq $true -and $st.where.Length -gt 0)
   $r = Press 'spot-back' 60

@@ -89,7 +89,7 @@ change" with the wobble. Never a guess from different tracks or cars.
 Everything is **detected read-only** (the power plan, Game Mode and Game Bar come from registry reads; GPU scheduling is asked of
 Windows' graphics kernel; iRacing's graphics file is read, never written). Items, each with its evidence:
 - *Paddock's own programs* and *CrewChief*: their measured CPU over the last drives. CrewChief is **never touched**.
-- *Lower our own programs' priority during sessions* (the one automatic fix that is ours): see below.
+- *Lower Paddock's priority during sessions* (the one automatic fix that is ours): see below.
 - *Other programs during dips* and *OneDrive*: which program was busy when the frame rate dipped, in how many drives.
 - *Windows power plan*, *Game Mode*: the existing `RIG TUNE.cmd` fixes both (and `UNDO rig tune.cmd`).
 - *Xbox Game Bar background recording*: if on, `tools\perf-gamebar-off.cmd` (+ `perf-gamebar-off-UNDO.cmd`).

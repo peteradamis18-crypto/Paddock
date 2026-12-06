@@ -404,7 +404,7 @@ namespace IRDash
             on = true;
             string id12 = "id=" + Uri.EscapeDataString(Path.GetFileName(f12));
             string w = Route("/api/review", id12, out code);
-            Ok("4. not built yet: 202 working, \"Reading your laps...\"", code == 202 && S(G(Obj(w), "state")) == "working" && S(G(Obj(w), "say")) == Review.WorkingSay, code + " " + w);
+            Ok("4. not built yet: 202 working, \"READING\"", code == 202 && S(G(Obj(w), "state")) == "working" && S(G(Obj(w), "say")) == Review.WorkingSay, code + " " + w);
             Thread.Sleep(1500);
             string st = Jobs.Status();
             w = Route("/api/review", id12, out code);
@@ -455,14 +455,14 @@ namespace IRDash
                 "T3: An error on the way in cost 0.3 s",
                 "T2: Bad exit, 4 mph slower",
                 "T7: You should brake 10 m later",
-                "T1: You braked 14 m earlier than your best lap and then again later in the corner",
-                "You braked 14 m earlier than your best lap",
-                "T5: You braked earlier than your best lap",
+                "T1: Braked 14 m earlier than the best lap and then again later in the corner",
+                "Braked 14 m earlier than the best lap",
+                "T5: Braked earlier than the best lap",
                 "T4: Your exit was 20 percent slower",
                 "T6: A terrible entry, 5 mph down" };
             int caught = 0; foreach (string n in never) { string r = Review.Lint(n); if (r != null) caught++; else Console.WriteLine("info not caught: " + n); }
             Ok("6. Lint catches all 10 never-say sentences", caught == 10, caught + " of 10");
-            Ok("6. Lint passes a good card line", Review.Lint("T5: You braked 14 m earlier than your best lap") == null);
+            Ok("6. Lint passes a good card line", Review.Lint("T5: Braked 14 m earlier than the best lap") == null);
             Ok("6. LintLine passes \"Brake at the 100 m board\" and the plan shape", Review.LintLine("Brake at the 100 m board") == null && Review.Lint("Next time: Turn 5, brake at the 100 m board, check the entry speed") == null);
             Console.WriteLine("DONE");
             return 0;

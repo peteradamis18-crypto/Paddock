@@ -45,7 +45,7 @@ namespace IRDash
             foreach (string w in Wheels4) a("slip" + w, "Wheel slip " + w, "%", "(" + w + "speed - Speed) / Speed * 100");
             a("slipFront", "Front wheel slip", "%", "(slipLF + slipRF) / 2"); a("slipRear", "Rear wheel slip", "%", "(slipLR + slipRR) / 2");
             foreach (string w in Wheels4) a("ride" + w, "Ride height " + w, "mm", w + "rideHeight * 1000");
-            a("rake", "Rake", "mm", "rear ride height - front ride height");
+            a("rake", "Rake", "mm", "rear ride height minus front ride height");
             foreach (string w in Wheels4) a("defl" + w, "Damper position " + w, "mm", w + "shockDefl * 1000");
             foreach (string w in Wheels4) a("vel" + w, "Damper speed " + w, "mm/s", w + "shockVel * 1000");
             return l;

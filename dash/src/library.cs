@@ -767,7 +767,7 @@ namespace IRDash
         public static FreeResult FreeUpSpace()
         {
             FreeResult res = new FreeResult();
-            if (ShareState == null) { res.Say = "Nothing freed: Paddock cannot tell yet which races are on YouTube"; return res; }
+            if (ShareState == null) { res.Say = "Nothing freed \u00B7 YouTube status of the races unknown"; return res; }
             lock (gate)
             {
                 long[] d = Measure(); long target = LowBytes;
@@ -1410,7 +1410,7 @@ namespace IRDash
             path = CutPath(id);
             if (File.Exists(path)) return "ok";
             RaceInfo r = SessionIndex.Get(id);
-            if (r == null || r.InTrash) return "The race video is missing.";
+            if (r == null || r.InTrash) return "Race video missing";
             string title, desc; CutPlan p = Words(r, out title, out desc);
             string made, res = Cut(r.File, CutDir, p, out made);
             if (res == "ok") { path = made; Log.W("library: " + id + " cut for TALK OVER IT (" + p.Why + ")"); }
@@ -1454,7 +1454,7 @@ namespace IRDash
             Func<RaceInfo, string> t = PackTool;
             if (t != null) return t(r);
             if (Recorder.Mock) return "no ffmpeg in the mock";
-            if (!File.Exists(Recorder.FfmpegExe)) return "The video tool is missing.";
+            if (!File.Exists(Recorder.FfmpegExe)) return "Video tool missing";
             if (IRDash.Thumb.Ffmpeg == null) IRDash.Thumb.Ffmpeg = CutFfmpeg;
             if (Highlights.Ffmpeg == null) Highlights.Ffmpeg = CutFfmpeg;
             string side = "{}";
@@ -1554,7 +1554,7 @@ namespace IRDash
             CutFn t = CutTool;
             if (t != null) return t(mp4, outDir, p, out outPath);
             outPath = "";
-            if (!Recorder.Mock && !File.Exists(Recorder.FfmpegExe)) return "The video tool is missing.";
+            if (!Recorder.Mock && !File.Exists(Recorder.FfmpegExe)) return "Video tool missing";
             if (Cuts.Ffmpeg == null) Cuts.Ffmpeg = CutFfmpeg;
             return Cuts.Run(Recorder.FfmpegExe, Recorder.FfprobeExe, mp4, outDir, p, out outPath);
         }
@@ -1635,9 +1635,9 @@ namespace IRDash
             {
                 case "RECORDING": return "it is still being recorded";
                 case "BUSY": return "it is still being saved, try again in a minute";
-                case "IN USE": return "it is in use. Try again in a minute";
-                case "NOT HERE": return "it is not in this Paddock's video folder";
-                case "NO NOTE": return "the trash could not be written. Try again in a minute";
+                case "IN USE": return "it is in use \u00B7 try again in a minute";
+                case "NOT HERE": return "it is not in the video folder";
+                case "NO NOTE": return "the trash could not be written \u00B7 try again in a minute";
             }
             return "it was not found";
         }

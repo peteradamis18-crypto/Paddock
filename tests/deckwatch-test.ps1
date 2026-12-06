@@ -44,7 +44,7 @@ namespace IRDash {
       DateTime up0 = new DateTime(2026, 12, 3, 19, 30, 0), last = new DateTime(2026, 12, 3, 20, 3, 58);
       C("S2: the exit line says when it was last seen running and how long it had run", DeckWatch.GoneLine(last, up0) == "the Stream Deck app is gone (last seen running 20:03:58, it had run 34 min)");
       C("S2: never seen running: says so, no run time", DeckWatch.GoneLine(DateTime.MinValue, DateTime.MinValue) == "the Stream Deck app is gone (last seen running never)");
-      C("S2: the return says how long the deck was dead", DeckWatch.BackLine(18.4) == "the Stream Deck app is running again - the deck was dead 18 s");
+      C("S2: the return says how long the deck was dead", DeckWatch.BackLine(18.4) == "the Stream Deck app is running again \u00B7 the deck was dead 18 s");
       C("S2: DECK RESTARTING: gone 2 s or more, or the watchdog's own restart running; not for one missed tick, not while it runs", DeckWatch.ShowDown(false, 2, false) && DeckWatch.ShowDown(true, 0, true) && !DeckWatch.ShowDown(false, 1.9, false) && !DeckWatch.ShowDown(true, 0, false));
       // W10-B: the exit watch, tick by tick (2 s), outside and inside the quiet window (deck-build.lock fresh)
       C("W10-B: the window's line from the lock: addon.cs writes 'addon 1.16.0', deck-refresh a time; no lock, no window", DeckWatch.QuietLine(true, "addon 1.16.0") == "add-on update in progress" && DeckWatch.QuietLine(true, "2026-12-04T11:02:03.0000000-05:00") == "deck rebuild in progress" && DeckWatch.QuietLine(false, "addon 1.16.0") == null);
@@ -52,7 +52,7 @@ namespace IRDash {
       DeckExit x = new DeckExit(); var lines = new System.Collections.Generic.List<string>();
       Func<int, bool, string, string> tick = delegate (int sec, bool up, string quiet) { string l = x.Step(up, t.AddSeconds(sec), false, quiet, true); if (l != null) lines.Add(l); return l; };
       tick(0, true, null); tick(2, true, null);
-      C("S2 kept: a crash outside any window says gone once, then the return with its dead time", tick(4, false, null) == "the Stream Deck app is gone (last seen running 10:00:02, it had run 0 min)" && tick(6, false, null) == null && tick(10, true, null) == "the Stream Deck app is running again - the deck was dead 6 s");
+      C("S2 kept: a crash outside any window says gone once, then the return with its dead time", tick(4, false, null) == "the Stream Deck app is gone (last seen running 10:00:02, it had run 0 min)" && tick(6, false, null) == null && tick(10, true, null) == "the Stream Deck app is running again \u00B7 the deck was dead 6 s");
       // today's install: 11:01:57 stop, 11:02:00 back, 11:02:04 gone again, 11:02:18 back - all inside the lock
       lines.Clear(); string Q = "add-on update in progress";
       tick(100, true, null); tick(102, false, Q); tick(104, false, Q); tick(106, true, Q); tick(108, true, Q); tick(110, false, Q); tick(112, false, Q); tick(124, true, Q); tick(126, true, Q);
@@ -61,7 +61,7 @@ namespace IRDash {
       C("W10-B: a new window says its own one line, and GoneAt still tracks a gone app in it (the top screen's DECK RESTARTING keeps working)", x.Step(false, t.AddSeconds(132), false, Q, true) == Q && x.GoneAt == t.AddSeconds(132) && x.Step(false, t.AddSeconds(134), false, Q, true) == null);
       lines.Clear(); x = new DeckExit(); tick(200, true, null); tick(202, false, Q); tick(204, false, Q);
       C("W10-B: the window ends with the app still gone: the gone line is said then, once, with when it was last seen", tick(206, false, null) == "the Stream Deck app is gone (last seen running 10:03:20, it had run 0 min)" && tick(208, false, null) == null);
-      C("W10-B: ...and its return after the window says how long it was really dead", tick(216, true, null) == "the Stream Deck app is running again - the deck was dead 14 s");
+      C("W10-B: ...and its return after the window says how long it was really dead", tick(216, true, null) == "the Stream Deck app is running again \u00B7 the deck was dead 14 s");
       DeckExit o = new DeckExit(); o.Step(true, t, false, null, true);
       C("S2 kept: the watchdog's own restart says no gone/back line (it says its own)", o.Step(false, t.AddSeconds(2), true, null, true) == null && o.Step(true, t.AddSeconds(8), true, null, true) == null);
       DeckExit n = new DeckExit();
