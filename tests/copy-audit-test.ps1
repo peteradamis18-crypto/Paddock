@@ -5,6 +5,10 @@
 #      is checked against the same patterns (the states that are not on screen right now: errors, driving, empty)
 #   3. a picture of every screen, tests\shots\audit-<tag>-<screen>.png, and a contact sheet tests\shots\audit-<tag>.png
 #   -Tag before   only report (the state before the audit); default 'after' fails on a hit
+#   2026-12-06 (Peter: "0 AI tell"): section 2 reads EVERY surface (dash\www app + v2 + phone, the add-on, every dash\src and src .cs
+#   string that can reach him, the .cmd windows) against the second table too (first person, reassurance, questions, ellipsis, generic
+#   errors, marketing words, hedges, label prefixes, rounding words); 2d reads the docs he reads (USER-GUIDE, NIGHT-*) with the prose
+#   table; a soft list (title case, two sentences, Paddock naming itself, a full stop at the end) is written, not failed.
 # Needs the deployed irdash (real sessions). Never runs while Peter races (guard.ps1).
 param([string]$Tag = 'after', [switch]$NoShots, [switch]$SheetOnly, [switch]$SourceOnly, [switch]$SkipPhone, [string]$OnlyScreen = '')   # -SkipPhone: leave the iPhone app out while its own builder is polishing it
 $ErrorActionPreference = 'Stop'
@@ -31,11 +35,50 @@ $banned = [ordered]@{
   'emoji'              = $emoji
   'broken character'   = '[\u00C2\u00C3]'   # raw UTF-8 in a .cs file read as ANSI shows as A-circumflex + dot: write non-ASCII as \u escapes in C#
   'how it is computed' = '(?i)outline from|from your own|sampled \d|explains \d|is the mean|mean over|worked out from|last time here|first time here|as of last'
+  # ---- the second table (2026-12-06): Paddock is not a person and does not chat ----
+  'first person'       = "(?i)\bI(?:'ll|'m|'ve|'d|â€™ll|â€™m|â€™ve|â€™d)\b|\bI\s+(?:am|will|could|can|cannot|tried|try|found|did|have|had|was|need|think|hope|see|could not|can't|couldn't|won't|don't)\b|\b(?:we|we're|we've|we'll|our|ours|let me|myself)\b"
+  'reassurance'        = "(?i)\b(?:one moment|hang on|hold on|please|sorry|don[â€™']t worry|no worries|great|awesome|nice|well done|congrat\w*|enjoy\w*|good luck|happy racing|thank you|thanks for|oops|whoops|uh[- ]oh|hmm+|sure thing|got it|absolutely|of course|certainly|no problem|all done|all set)\b"
+  'generic error'      = '(?i)something went wrong|an error occurred|unexpected error|try again later|please try again|contact support|unknown error|\berror:'
+  'marketing word'     = '(?i)\b(?:seamless\w*|effortless\w*|elevat\w+|unlock(?:s|ed|ing)? (?:your|the (?:full|true|power|potential)|new|more)|supercharg\w*|delv(?:e|es|ing)|robust|leverag\w+|streamlin\w+|comprehensive|tailored|curated|crafted|stunning|beautiful\w*|powerful|intelligent|AI-powered|powered by|delight\w*|at a glance|next level|game[- ]chang\w+|hassle\w*|in no time|with ease|dive in|explore|discover|empower\w*|personali[sz]ed|customi[sz]ed|your very own|at your fingertips|peace of mind|take control|ultimate|premium|exclusive|immersive|cutting[- ]edge|state[- ]of[- ]the[- ]art|real[- ]time|intuitive|user[- ]friendly|easy to use|more than just|say goodbye|introducing|welcome to|good to go|meet your|experience|smart)\b'
+  'hedge'              = '(?i)\b(?:it looks like|looks like|seems?|appears? to|may have|might|possibly|probably|unfortunately|successfully|hopefully|perhaps)\b'
+  'label prefix'       = '(?i)^\s*(?:note|tip|pro tip|remember|important|warning|hint|fyi|heads up)\s*[:!-]'
+  'ellipsis'           = '\u2026|\.\.\.'
+  'etc'                = '(?i)\b(?:etc\.?|and so on|and more|much more)\b'
+  'rounding word'      = '(?i)\b(?:about|roughly|approximately|around) \d'
 }
+# listed in tests\last\copy-audit-soft.txt for a reader's judgment, never a FAIL: the house style is caps for a label or a state and
+# sentence case for a word or a line (Leader, Gap to winner), never Title Case; one line is one clause; Paddock does not name itself on
+# its own screens (it does on a browser page or a .cmd window, once)
+$soft = [ordered]@{
+  'title case'      = '^(?:[A-Z][a-z]+ ){2,}[A-Z][a-z]+$'
+  'two sentences'   = '[a-z]\.\s+[A-Z][a-z]'
+  'names itself'    = '\bPaddock\b'
+  'ends in a stop'  = '[a-z]\.$'
+}
+# exact strings that are right as they are, each with its reason
+$allowExact = @{
+  'Thanks!'              = "Peter's own chat line (the THANKS key sends it to the other drivers)"
+  'Ultimate performance' = "Windows' own name for its power plan (perf.cs reads it back)"
+  'High performance'     = "Windows' own name for its power plan"
+  'SHUT DOWN?'           = "the YES / NO confirm screen on the deck asks its two-word question; the keys answer it"
+  'SSG 8x8 Matrix - Flags Only' = "the SimHub profile's own name (tools\df8-apply.ps1 loads it by name)"
+}
+# strings that are data, never his words: Windows time zone ids, Windows performance counter names (soft notes only)
+$softSkipFile = @{ 'realworld.cs' = 'Windows time zone ids'; 'blackbox.cs' = 'Windows performance counter names' }
 function Banned-Hits([string]$t) {
   $h = @()
+  if ($allowExact.ContainsKey($t.Trim())) { return $h }
   foreach ($k in $banned.Keys) { if ([regex]::IsMatch($t, $banned[$k])) { $h += $k } }
+  # a question put to him (Is it muted?) is a tell: state the fact and the action. Only in a text of two words or more that is not a query string
+  if ($t -match '\?' -and $t -match '[A-Za-z]{2,}\s+[A-Za-z]{2,}' -and $t -notmatch '[/=&{}\\]') { $h += 'question to him' }
   return $h
+}
+function Soft-Hits([string]$t) { $h = @(); foreach ($k in $soft.Keys) { if ([regex]::IsMatch($t, $soft[$k])) { $h += $k } }; return $h }
+# a string that is code or data, not words he reads: a path, a regex, JSON, an identifier, a file name, a query string, a C# escape
+# other than \uXXXX (those are decoded first: "Running \u00B7 all overlays off" is read with its dot)
+function Decode-Cs([string]$s) { return [regex]::Replace($s, '\\u([0-9A-Fa-f]{4})', { param($m) [string][char][Convert]::ToInt32($m.Groups[1].Value, 16) }) }
+function Code-Like([string]$s) {
+  return ($s -match '\\(?!u[0-9A-Fa-f]{4})' -or $s -match '\(\?|://|^[/#.]|^--|^-[a-z]|\.(?:cs|js|json|exe|ps1|cmd|png|jpg|mp4|ibt|ini|txt|md|html|css|dll|log|wav|svg)\b|[A-Za-z0-9]=[A-Za-z0-9"''$]|^\w+(?:/\w+)+$|^[a-z]+(?:[A-Z][a-z0-9]*)+$|^[A-Z][A-Za-z]+(?:\.[A-Z]\w+)+$|\$\d|%[sd]|^\s*[\[\]()]|"\s*:|\{\s*"|^\s*[A-Za-z_]+\s*:\s*\{|\w\|\w.*\|\w|[A-Za-z)] [*/] [A-Za-z(]')
 }
 
 # ---- headless Chrome with the DevTools protocol (same harness as home-test, its own port) ----
@@ -165,14 +208,17 @@ try {
 
   Section '2. every text string in the served pages, the phone app, the add-on and the C# texts'
   $files = @()
+  $files += Get-ChildItem (Join-Path $root 'dash\www\app') -Recurse -File | Where-Object { $_.Extension -in '.js', '.html' }   # 2026-12-06: the 1000x shell and its pages
   $files += Get-ChildItem (Join-Path $root 'dash\www\v2') -File | Where-Object { $_.Extension -in '.js', '.html' }
   if (-not $SkipPhone) { $files += Get-ChildItem (Join-Path $root 'dash\www\phone') -File | Where-Object { $_.Extension -in '.js', '.html' } }
   $files += Get-Item (Join-Path $root 'deck-intro\plugin.html')
-  foreach ($cs in 'doctor.cs', 'share.cs', 'replayjump.cs', 'deltabar.cs', 'gallery.cs', 'home.cs', 'phone.cs') { $files += Get-Item (Join-Path $root "dash\src\$cs") }
+  $files += Get-ChildItem (Join-Path $root 'dash\src') -Filter *.cs -File       # 2026-12-06: every irdash string that is not a log line or code
+  $files += Get-ChildItem (Join-Path $root 'src') -Filter *.cs -File            # irdeck: only its Say lines, TdWhy and the SayTable (the rest is UI automation names and logs)
+  $deckSrc = (Join-Path $root 'src')
   # exceptions, each with a reason: iRacing's own SDK variable descriptions; fake driver names for the demo
   $skipFile = @{ 'workbench-channels.js' = 'iRacing SDK descriptions'; 'demo.js' = 'demo data' }
   $strRx = New-Object Text.RegularExpressions.Regex("'((?:[^'\\\r\n]|\\.)*)'|""((?:[^""\\\r\n]|\\.)*)""|``((?:[^``\\]|\\.)*)``", 'Singleline')
-  $srcBad = New-Object System.Collections.Generic.List[string]; $nStr = 0
+  $srcBad = New-Object System.Collections.Generic.List[string]; $nStr = 0; $srcSoft = New-Object System.Collections.Generic.List[string]
   foreach ($f in $files) {
     if ($skipFile.ContainsKey($f.Name)) { continue }
     $txt = [IO.File]::ReadAllText($f.FullName).Replace("`r`n", "`n")
@@ -186,8 +232,17 @@ try {
       $g = if ($m.Groups[1].Success) { $m.Groups[1] } elseif ($m.Groups[2].Success) { $m.Groups[2] } else { $m.Groups[3] }
       $s = $g.Value
       if ($s.Length -lt 4 -or $s -notmatch '[A-Za-z]{3}') { continue }
-      if ($isCs) { $ls = $txt.LastIndexOf("`n", $m.Index) + 1; $le = $txt.IndexOf("`n", $m.Index); if ($le -lt 0) { $le = $txt.Length }; if ($txt.Substring($ls, $le - $ls) -match 'Log\.|Console\.|Debug\.') { continue } }   # log lines are for the log file, not a screen
+      if ($isCs) {
+        $ls = $txt.LastIndexOf("`n", $m.Index) + 1; $le = $txt.IndexOf("`n", $m.Index); if ($le -lt 0) { $le = $txt.Length }; $line = $txt.Substring($ls, $le - $ls)
+        if ($line -match 'Log\.|Log\(|LogOnce|LogEvery|Console\.|Debug\.|Trace|throw new|Regex|IsMatch\(|IndexOf\(|StartsWith\(|EndsWith\(|\.Contains\(|\.Equals\(|Path\.Combine|ProcessStartInfo|UserAgent|Environment\.|Registry|\.Headers|ContentType|GetValue\(|Sv\(|Q\(q,') { continue }   # log lines, matching code, paths, headers
+        if ($f.DirectoryName -eq $deckSrc -and $line -notmatch 'Say\(|Say[A-Z]\w*\(|TdWhy|\["msg"\]|^\s*new\[\] \{ @"') { continue }   # irdeck: what the top screen shows after a key
+        if ($line -match '(?i)banned|clickbait') { continue }                                   # the list of words a model may NOT use is not his words
+        if ($m.Index -gt 0 -and $txt[$m.Index - 1] -eq '@') { continue }                         # a verbatim @"..." string: the log pattern a SayTable row matches, not what it shows
+        $s = Decode-Cs $s
+      }
       $s = [regex]::Replace($s, '<[^>]*>', ' ')
+      if (Code-Like $s) { continue }
+      if (-not $softSkipFile.ContainsKey($f.Name)) { foreach ($sk in (Soft-Hits $s)) { $srcSoft.Add("$($f.Name) '$($s.Trim())' <- $sk") } }
       $nStr++
       $h = Banned-Hits $s
       if ($h.Count) { $ln = ($txt.Substring(0, $m.Index) -split "`n").Count; $srcBad.Add("$($f.Name):$ln '$($s.Trim())' <- $($h -join ', ')") }
@@ -201,6 +256,24 @@ try {
   Check "$nStr text strings in $($files.Count) files, none banned" ($srcBad.Count -eq 0) (($srcBad | Select-Object -First 15) -join ' | ')
   [IO.File]::WriteAllLines((Join-Path $last 'copy-audit-source-hits.txt'), $srcBad, [Text.Encoding]::UTF8)
   Write-Output "  ($($srcBad.Count) source hits listed in tests\last\copy-audit-source-hits.txt)"
+  [IO.File]::WriteAllLines((Join-Path $last 'copy-audit-soft.txt'), $srcSoft, [Text.Encoding]::UTF8)
+  Write-Output "  info  $($srcSoft.Count) soft notes (title case, two sentences, Paddock naming itself, a stop at the end) in tests\last\copy-audit-soft.txt"
+
+  # 2026-12-06: the .cmd windows Peter double-clicks (tools\*.cmd): every echo line, the same table
+  $cmdBad = New-Object System.Collections.Generic.List[string]; $nCmd = 0
+  foreach ($c in (Get-ChildItem (Join-Path $root 'tools') -Filter *.cmd -File)) {
+    $i = 0
+    foreach ($ln in [IO.File]::ReadAllLines($c.FullName)) {
+      $i++
+      if ($ln -notmatch '^\s*(?:@)?echo\s+(.+)$') { continue }
+      $e = $Matches[1] -replace '\s*>>?\s*"[^"]*"\s*$', '' -replace '%[^%]+%', 'X'
+      if ($e -match '^(?:off|on|\.)$' -or $e -notmatch '[A-Za-z]{3}') { continue }
+      $nCmd++
+      $h = Banned-Hits $e
+      if ($h.Count) { $cmdBad.Add("$($c.Name):$i '$e' <- $($h -join ', ')") }
+    }
+  }
+  Check "$nCmd .cmd window lines, none banned" ($cmdBad.Count -eq 0) (($cmdBad | Select-Object -First 12) -join ' | ')
 
   # D3 (2026-12-03): the Stream Deck add-on's keys are labels, never sentences (deck.md 26-27; no-sentences-on-screens). Every string in
   # plugin.html that could reach a key is read (log lines and comments are not): no sentence (a capitalised run of three or more lower-case
@@ -222,6 +295,38 @@ try {
     }
   }
   Check "$pN add-on strings read, no sentence on a key" ($pHits.Count -eq 0) (($pHits | Select-Object -First 12) -join ' | ')
+
+  # 2026-12-06: the docs Peter reads (docs\USER-GUIDE.md, docs\rework\NIGHT-*.md) are prose, so sentences and "you" are right there;
+  # the machine-prose habits are not. Fenced code and backtick spans are left out (paths and commands live there).
+  Section '2d. the docs Peter reads: no machine prose (USER-GUIDE, NIGHT-*)'
+  $docBanned = [ordered]@{
+    'em dash'            = '\u2014'
+    'filler'             = "(?i)\b(?:simply|ensure\w*|note that|importantly|it[â€™']s worth|worth noting|in short|in other words|that said|keep in mind|make sure|be sure to|feel free|don[â€™']t hesitate|not only|this means|this ensures|in summary|overall,|to sum up|here[â€™']s|let[â€™']s|basically|essentially|actually|of course|obviously|clearly|interestingly|notably|pro tip|did you know|and so on|etc\.|seamless\w*|robust|leverag\w+|streamlin\w+|comprehensive|delv(?:e|es|ing)|elevat\w+|empower\w*|journey|insights?)\b"
+    'minimiser just'     = '(?i)\bjust\b(?! (?:before|after|once|then|now|as|like|under|over|past|short|about|in time|yet|this|that|the one|one))'
+    'label prefix'       = '(?i)^\s*(?:>\s*)?\*{0,2}(?:note|tip|pro tip|remember|important|warning)\*{0,2}\s*:'
+    'exclamation'        = '[A-Za-z0-9\)\]]!(?:\s|$)'
+    'emoji'              = $emoji
+    'ellipsis'           = '\u2026|\.\.\.'
+    'question heading'   = '^#+ .*\?\s*$'
+  }
+  $docFiles = @(Get-Item (Join-Path $root 'docs\USER-GUIDE.md')) + @(Get-ChildItem (Join-Path $root 'docs\rework') -Filter 'NIGHT-*.md' -File)
+  $docBad = New-Object System.Collections.Generic.List[string]; $nDoc = 0
+  foreach ($d in $docFiles) {
+    $fence = $false; $i = 0
+    foreach ($ln in [IO.File]::ReadAllLines($d.FullName, [Text.Encoding]::UTF8)) {
+      $i++
+      if ($ln -match '^\s*```') { $fence = -not $fence; continue }
+      if ($fence) { continue }
+      $p = [regex]::Replace($ln, '`[^`]*`', ' ') -replace 'Thanks!', 'Thanks'   # code spans out; his chat line is his
+      if ($p -notmatch '[A-Za-z]{3}') { continue }
+      $nDoc++
+      $h = @(); foreach ($k in $docBanned.Keys) { if ([regex]::IsMatch($p, $docBanned[$k])) { $h += $k } }
+      if ($h.Count) { $docBad.Add("$($d.Name):$i <- $($h -join ', '): $($p.Trim().Substring(0, [Math]::Min(110, $p.Trim().Length)))") }
+    }
+  }
+  Check "$nDoc doc lines in $($docFiles.Count) files, no machine prose" ($docBad.Count -eq 0) (($docBad | Select-Object -First 12) -join ' | ')
+  [IO.File]::WriteAllLines((Join-Path $last 'copy-audit-doc-hits.txt'), $docBad, [Text.Encoding]::UTF8)
+  Write-Output "  ($($docBad.Count) doc hits listed in tests\last\copy-audit-doc-hits.txt)"
 
   Section '2b. no broken characters in what the server sends (every reply decoded as UTF-8)'
   $api2 = @('/home', '/career', '/brief', '/perf', '/perf/checklist', '/sessions', '/vault/list', '/official', '/health', '/overlays', '/analysis/session?id=' + (Q $pb), '/analysis/career?id=' + (Q $pb), '/vault/review', '/bench?car=x&track=y', '/doctor', '/rig/doctor')
@@ -267,6 +372,6 @@ try {
 }
 Write-Output ''
 $total = ($hitsByScreen.Values | Measure-Object -Sum).Sum
-Write-Output "copy-audit-test ($Tag): $script:ok passed, $script:fail failed. screen hits: $total, source hits: $($srcBad.Count)"
+Write-Output "copy-audit-test ($Tag): $script:ok passed, $script:fail failed. screen hits: $total, source hits: $($srcBad.Count), doc hits: $($docBad.Count), cmd hits: $($cmdBad.Count), soft notes: $($srcSoft.Count)"
 if ($Tag -eq 'before') { exit 0 }
 if ($script:fail -gt 0) { exit 1 }
