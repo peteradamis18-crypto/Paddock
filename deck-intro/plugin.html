@@ -2177,7 +2177,7 @@ const Races = new class extends Screen {
       else if (can) add(4, 2, 1, 1, 'SHARE', 'HIGHLIGHTS', 'sharehl', race.id, shared && ((race.talk || {}).kind) !== 'ready' ? 'primary' : 'grey', 2, { size: 20 });      // one gold key a screen: SHARE TALK (7,2) has it when both could be
       else { const p = wordParts(hlw); add(4, 2, 1, 1, p[0], p[1], null, null, 'grey', 2, { size: 20, noflash: true }); }
     }
-    if (link) add(hlw ? 5 : 4, 2, hlw ? 1 : 2, 1, 'youtu.be/' + link[1], 'LINK · PAGE', null, null, 'banner', 0, { noflash: true, size: hlw ? 16 : undefined, parts: { main: ['youtu.be/', link[1]], sub: hlw ? [] : ['LINK ·', 'PAGE'] } });
+    if (link) add(hlw ? 5 : 4, 2, hlw ? 1 : 2, 1, 'youtu.be/' + link[1], 'LINK · PAGE', null, null, 'banner', 0, { noflash: true, size: hlw ? 16 : undefined, parts: { main: ['youtu.be/', link[1]], sub: hlw ? [] : ['LINK', 'PAGE'] } });
     // W1-6: TALK OVER IT, and the version with his commentary once it is mixed (a second video of its own)
     const tk = (race.talk || {}).kind || 'none', tyt = ((race.talk || {}).yt || {}).kind || 'none';
     if (tk !== 'shared') add(6, 2, 1, 1, 'TALK', 'OVER IT', 'talkone', race.id, 'grey', 2, { size: 26 });
