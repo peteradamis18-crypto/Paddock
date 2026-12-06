@@ -221,7 +221,7 @@ namespace IRDash
                 string lastSeen = "";
                 try { double pa = Showcase.DeckPollAge; lastSeen = pa > 86400 ? " (no request from the add-on at all)" : " (last request " + pa.ToString("0.0", CultureInfo.InvariantCulture) + " s ago via " + Showcase.DeckPollRoute + ")"; } catch { }
                 Log.W("addon: Stream Deck started but the add-on has not stayed connected after " + secs + " s" + lastSeen + (exits > 0? " (the app went away " + exits + (exits == 1 ? " time" : " times") + ")" : ""));
-                code = 409; string s3 = "Add-on " + sv + " copied, but it has not connected yet \u00B7 look at the deck";
+                code = 409; string s3 = "Add-on " + sv + " copied, but it has not connected yet: look at the deck";
                 Mark("failed", sv, s3, exits, t0); lock (gate) lateOk = true; StartLateTimer(); return Say(s3);
             }
             catch (Exception ex)

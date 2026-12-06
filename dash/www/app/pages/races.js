@@ -491,7 +491,7 @@ const Races = {
   async share(ids) {
     if (this.sharing) return;                       // a second click before the answer is the same press
     ids = ids.filter(id => { const r = this.find(id); return r && canShare(r); });
-    if (!ids.length) return this.toast('ON YOUTUBE ALREADY');
+    if (!ids.length) return this.toast('NOTHING TO SHARE');   // the server's own label for it (library.cs); the page holds no share word of its own (copy-lint D)
     this.sharing = true;
     try {
       const r = await this.cmd('raceshare', ids.join('|'));

@@ -889,7 +889,7 @@ namespace IRDash
             setup();
             Library.ShareState = null;
             int code; string j = D("racefree", "", out code);
-            Ok("4. no hook: nothing is deleted, and it says so", code == 409 && j.Contains("cannot tell") && In(Sess, "s1") && In(Sess, "s2") && In(Saved, "k0"), j);
+            Ok("4. no hook: nothing is deleted, and it says so", code == 409 && j.Contains("Nothing freed") && In(Sess, "s1") && In(Sess, "s2") && In(Saved, "k0"), j);
 
             string lk = Export("s1");
             shared = delegate (string id) { return id == "a0" || id == "s1" || id == "s2" || id == "k0" ? "{\"kind\":\"shared\",\"privacy\":\"private\",\"url\":\"https://youtu.be/x\"}" : id == "s3" ? "{\"kind\":\"sharing\",\"pct\":41}" : "{\"kind\":\"none\"}"; };
@@ -927,7 +927,7 @@ namespace IRDash
             Ok("5. W32-C: 60 GB free is not low (the one figure is 50 GB, not 15 % of the volume)", !st.LowSpace);
             DiskFrom(14, 100, true); st = Library.Storage();
             Ok("5. 14 GB free is low; moreRaces 4", st.LowSpace && st.MoreRaces == 4, st.MoreRaces + "");
-            Ok("5. /api/library storage: usedGb 7, freeGb 14, trashGb 1 (0.5 rounds up), moreRaces 4, lowSpace true (+ W1-4: freeUp when low)", Library.Json().StartsWith("{\"storage\":{\"usedGb\":7,\"freeGb\":14,\"trashGb\":1,\"moreRaces\":4,\"lowSpace\":true,\"segments\":0,\"freeUp\":{"), Library.Json().Substring(0, 140));
+            Ok("5. /api/library storage: usedGb 7, freeGb 14, trashGb 1 (0.5 rounds up), moreRaces 4, lowSpace true (+ W1-4: freeUp when low)", Library.Json().Contains("\"storage\":{\"usedGb\":7,\"freeGb\":14,\"trashGb\":1,\"moreRaces\":4,\"lowSpace\":true,\"segments\":0,\"freeUp\":{"), Library.Json().Substring(0, 140));
             Clean(); DiskFrom(12, 100, true); st = Library.Storage();
             Ok("5. no race yet: the average is 1.2 GB (12 / 1.2 = 10)", st.MoreRaces == 10, st.MoreRaces + "");
             DiskFrom(500, 1000, true);

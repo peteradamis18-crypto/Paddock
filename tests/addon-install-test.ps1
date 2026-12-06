@@ -96,7 +96,7 @@ try {
   }
   Start-Sleep -Milliseconds 1500
   $upd = Join-Path $root 'tools\addon-update.ps1'
-  foreach ($case in @(@('Add-on 1.9.2.0 installed and running', 200, 0), @('Add-on 1.9.2.0 copied, but it has not connected yet ' + [char]0xB7 + ' look at the deck', 409, 1), @('Add-on 1.9.2.0 is already installed', 200, 0))) {   # 5dfa2e9: nothing to do is not a failure
+  foreach ($case in @(@('Add-on 1.9.2.0 installed and running', 200, 0), @('Add-on 1.9.2.0 copied, but it has not connected yet: look at the deck', 409, 1), @('Add-on 1.9.2.0 is already installed', 200, 0))) {   # 5dfa2e9: nothing to do is not a failure
     [IO.File]::WriteAllText("$tmp\say.txt", $case[0]); [IO.File]::WriteAllText("$tmp\code.txt", [string]$case[1]); Remove-Item "$tmp\seen.txt" -ErrorAction SilentlyContinue
     $o = (& powershell -ExecutionPolicy Bypass -File $upd -Port $port) -join "`n"; $ec = $LASTEXITCODE
     Check "'$($case[0])': words printed, exit code $($case[2])" (($o -match [regex]::Escape($case[0])) -and ($ec -eq $case[2]))

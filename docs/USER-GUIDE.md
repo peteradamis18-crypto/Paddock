@@ -291,7 +291,7 @@ One word says where it is, the same on the card, the deck and in your voice. Bef
 - **YouTube, once:** if Paddock is not signed in yet, a line with **SIGN IN** appears as soon as you share. Press it once and sign in to Google. Then press SHARE again. Until then nothing is cut.
 - **Storage and YouTube settings are on RIG**, not on RACES. The **DISK** row has the free space, the trash and **EMPTY TRASH**.
 - The **YOUTUBE** row has **PRIVATE | PUBLIC** for new uploads. **TITLES** are the ways a video can be named, shown with your latest race. Press the one you like.
-- **The YouTube words, by themselves:** when the numbers show a climb, a win or a late pass, the video is named after it. It uses the race's own numbers.
+- **The YouTube words, by themselves:** a climb, a win or a late pass names the video, from the race's own numbers.
 - Example: "P15 to P4 at Road Atlanta · Toyota GR86 · 1:34.850".
 - More: "Pole and the win at Monza", "Last to P7 at Spa".
 - And: "Last-lap pass for P5", "Recovery drive: P18 to P9".
@@ -360,7 +360,7 @@ The top screen shows each car as **AIDS ON** or **NO AIDS**. It shows the name t
 The delta bar is on this screen too: on or off, and which lap it compares (below).
 
 **Replay.** Press REPLAY. EXIT (bottom right) returns to your keys.
-The keys play and pause, rewind, fast forward, slow motion, jump to a lap or an incident and go back 10 seconds.
+The keys play, pause, rewind, fast forward and slow motion. They jump to a lap or an incident, or back 10 seconds.
 They follow your car, the car ahead, the car behind, the leader or any car in the list.
 Out of a session the screen lists your saved replays. While you are driving the keys are dim. Get out of the car before you watch a replay. EXIT still works.
 PHOTO (top left) takes a photo without the menus. It is saved for the side screens.

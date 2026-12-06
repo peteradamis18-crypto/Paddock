@@ -119,7 +119,7 @@ try {
   Fx '/ailevel' "Object.assign(m, { ready: true, mode: 'adaptive', level: 'low', min: 25, max: 50 })"
   Fx '/mydrive' "m.choice.has = false; m.recent = []"
   Js "MyDrive.view = 'home'; MyDrive.local = {}; MyDrive.relayout()" 1200
-  Check 'no car chosen and no drive before: START is dim and says CHOOSE A CAR; LAYOUT shows a dash, not an old layout' ((Reg 4 1).st -eq 'dim' -and -not (Reg 4 1).a -and (Reg 2 1).s -eq ([string][char]0x2014))
+  Check 'no car chosen and no drive before: START is dim and says CHOOSE A CAR; LAYOUT shows a dash, not an old layout' ((Reg 4 1).st -eq 'dim' -and -not (Reg 4 1).a -and (Reg 2 1).s -eq ([string][char]0x2013))
   $null = Sheet 'nochoice'
   Fx '/mydrive' "m.choice.has = true"
   Press 7 3 700

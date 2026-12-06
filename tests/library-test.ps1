@@ -57,7 +57,7 @@ try {
   $vcs = Get-Content (Join-Path $root 'dash\src\voice.cs') -Raw
   ok 'W58 8. the share messages are labels: SIGN IN FIRST, ALREADY WAITING, ON YOUTUBE ALREADY, NOTHING TO SHARE, TALK FIRST + NO COMMENTARY' ($lbw.Contains('res.Say = "SIGN IN FIRST";') -and $lbw.Contains('MsgWaiting = "ALREADY WAITING"') -and $lbw.Contains('MsgAlready = "ON YOUTUBE ALREADY"') -and $lbw.Contains(': "NOTHING TO SHARE";') -and $lbw.Contains('MsgCommentary = "TALK FIRST" + Mid + "NO COMMENTARY"'))
   ok 'W58 8. SHARING 1 (and the count already on YouTube when both)' ($lbw.Contains('"SHARING " + res.Started + (res.Already > 0 ? Mid + res.Already + " ON YOUTUBE" : "")'))
-  ok 'W58 8. no old sentence is left in the share answers' (-not ($lbw -match 'Sign in to YouTube first|Already waiting for YouTube|Talk over the race first|"Nothing to share"'))
+  ok 'W58 8. no old sentence is left in the share answers' (-not ($lbw -cmatch 'Sign in to YouTube first|Already waiting for YouTube|Talk over the race first|"Nothing to share"'))
   ok 'W58 8. voice keeps its own spoken sentences (it never reads the share answer)' ($vcs.Contains('p.Say = "Sharing the last race."') -and $vcs.Contains('p.Say = "Sharing the highlights."') -and -not $vcs.Contains('res.Say') -and -not $vcs.Contains('MsgAlready'))
   ok 'W58 8. the deck gets the sim''s last close (simClosedMs) in both lists, set when a session ends' ((([regex]::Matches($lbw, 'simClosedMs')).Count -ge 2) -and $ir.Contains('Library.SimClosedMs ='))
   ok '8. /deck/summary''s races part comes from Library.DeckJson' ($ir.Contains('StateBuilder.AddDeck("races", 30000, StateBuilder.RacesStamp, Library.DeckJson);') -and -not $ir.Contains('AddDeck("races", 10000, Recorder.RacesJson)'))

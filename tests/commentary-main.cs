@@ -95,13 +95,13 @@ namespace IRDash
             Ok("1.2 D = 0: neither", !z.Contains("-ss ") && !z.Contains("adelay") && z.Contains("\"" + want + "\""), z);
             Ok("1.3 video copied, sound AAC 192k, hvc1 tag, faststart, the mix mapped", z.Contains("-map 0:v:0 -map \"[a]\" -c:v copy -c:a aac -b:a 192k -tag:v hvc1 -movflags +faststart \"C:\\c\\out.mp4\""), z);
 
-            string t69 = "Porsche 911 GT3 Cup (992) at Road Atlanta · iRacing Fixed · 13 Nov 2026";
+            string t69 = "Porsche 911 GT3 Cup (992) at Road Atlanta \u00B7 iRacing Fixed \u00B7 13 Nov 2026";
             while (t69.Length < 69) t69 += "x"; if (t69.Length > 69) t69 = t69.Substring(0, 69);
             string tw = Commentary.TitleWith(t69);
             Ok("1.4 a 69-character title: shortened first, the suffix whole, under 70", tw.EndsWith(" (with commentary)") && tw.Length < 70 && tw.StartsWith("Porsche 911 GT3 Cup (992) at Road Atlanta"), tw + " (" + tw.Length + ")");
             string shortT = Commentary.TitleWith("Toyota GR86 at Road Atlanta");
             Ok("1.4 a short title keeps every word", shortT == "Toyota GR86 at Road Atlanta (with commentary)", shortT);
-            string dated = Commentary.TitleWith("Toyota GR86 at Road Atlanta Full Course Grand Prix · 13 Nov 2026");
+            string dated = Commentary.TitleWith("Toyota GR86 at Road Atlanta Full Course Grand Prix \u00B7 13 Nov 2026");
             Ok("1.4 the date goes before any word of the title", dated == "Toyota GR86 at Road Atlanta Full Course Grand Prix (with commentary)", dated);
 
             foreach (string k in new string[] { "none", "preparing", "talking", "mixing", "ready", "shared", "failed" })
@@ -179,7 +179,7 @@ namespace IRDash
             Ok("1.14 STOP with a session on: 200, mixing at once", code == 200 && Kind("t1") == "mixing", j);
             Ok("1.14 the player is told to stop", Commentary.PlayerState("t1").Contains("\"stop\":true"));
             j = D("racetalkstop", "t1", out code);
-            Ok("1.14 STOP pressed twice: the second is answered \"Mixing your commentary\", nothing else changes", code == 200 && j.Contains("Mixing your commentary") && Kind("t1") == "mixing", j);
+            Ok("1.14 STOP pressed twice: the second is answered \"Mixing the commentary\", nothing else changes", code == 200 && j.Contains("Mixing the commentary") && Kind("t1") == "mixing", j);
             byte[] voice = File.ReadAllBytes(Path.Combine(Media, "voice-late.webm"));
             j = Commentary.OnVoice("t1", voice, 0.5, 2.9, "Arctis Nova 7P", false, out code);
             Ok("1.15 the voice comes in: 200", code == 200, j);
@@ -226,7 +226,7 @@ namespace IRDash
             j = D("racetalk", "t3", out code);
             Wait(delegate { return launched.Count == 3; }, 8000);
             Commentary.Event("t3", "nomic", "", out code);
-            Ok("1.21 no microphone: failed with the NO MICROPHONE line, the player closes", Kind("t3") == "failed" && Commentary.StateJson("t3").Contains(Commentary.MsgNoMic) && Wait(delegate { lock (closed) return closed.Contains("t3"); }, 2000), Commentary.StateJson("t3"));
+            Ok("1.21 no microphone: failed with \"NO MICROPHONE \u00B7 PLUG IN THE HEADSET\", the player closes", Kind("t3") == "failed" && Commentary.StateJson("t3").Contains(Commentary.MsgNoMic) && Wait(delegate { lock (closed) return closed.Contains("t3"); }, 2000), Commentary.StateJson("t3"));
             j = D("racetalkstop", "", out code);
             Ok("1.22 STOP with nothing on: 409 \"Nothing to stop\"", code == 409 && j.Contains("Nothing to stop"), j);
 

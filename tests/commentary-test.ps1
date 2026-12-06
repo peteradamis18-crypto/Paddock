@@ -18,6 +18,7 @@ try { [Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'BelowNormal' }
 $ErrorActionPreference = 'Continue'
 $root = Split-Path -Parent $PSScriptRoot
 $script:pass = 0; $script:fail = 0
+$MD = [char]0xB7       # the middle dot by code (this file has no BOM)
 function ok($what, $cond, $why = '') { if ($cond) { $script:pass++; "  ok    $what" } else { $script:fail++; "  FAIL  $what $(if ($why) { '-> ' + $why })" } }
 function Section($t) { Assert-RigFree -Where $t; $t }
 function Want($n) { return (-not $Only) -or (($Only -split ',') -contains "$n") }
@@ -110,7 +111,7 @@ try {
           } elseif ($path -eq '/api/talk/voice') {
             $n++; $fs = [IO.File]::Create((Join-Path $ctl "voice-$n.webm")); $rq.InputStream.CopyTo($fs); $fs.Close()
             Add-Content (Join-Path $ctl 'log.txt') ("VOICE $n " + (Get-Item (Join-Path $ctl "voice-$n.webm")).Length)
-            $bytes = [Text.Encoding]::UTF8.GetBytes('{"ok":true,"say":"Mixing your commentary"}')
+            $bytes = [Text.Encoding]::UTF8.GetBytes('{"ok":true,"say":"Mixing the commentary"}')
           } else { $code = 404 }
         } catch { $code = 500 }
         if ($null -eq $bytes) { $bytes = [Text.Encoding]::UTF8.GetBytes('not found') }
@@ -165,14 +166,14 @@ try {
       $null = Invoke-Cdp $pg.Ws 'Page.enable'
       $null = Invoke-Cdp $pg.Ws 'Page.addScriptToEvaluateOnNewDocument' @{ source = "navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('none', 'NotFoundError'));" }
       $null = Invoke-Cdp $pg.Ws 'Page.navigate' @{ url = "http://localhost:$port/v2/player.html?id=c1&codec=$avc" }
-      $nm = WaitJs $pg "document.getElementById('msgMain') && document.getElementById('msgMain').textContent === 'NO MICROPHONE \u00b7 PLUG IN THE HEADSET'" 8
+      $nm = WaitJs $pg "document.getElementById('msgMain') && document.getElementById('msgMain').textContent === 'NO MICROPHONE $MD PLUG IN THE HEADSET'" 8
       Start-Sleep -Milliseconds 400
-      ok '2. no microphone: "NO MICROPHONE - PLUG IN THE HEADSET" and irdash is told (ev=nomic)' ($nm -and ((Log) -match '^POST /api/talk/event\?id=c1&ev=nomic xp=1$')) ((Log) -join ' | ')
+      ok '2. no microphone: "NO MICROPHONE and PLUG IN THE HEADSET" and irdash is told (ev=nomic)' ($nm -and ((Log) -match '^POST /api/talk/event\?id=c1&ev=nomic xp=1$')) ((Log) -join ' | ')
       Shot $pg 'player-nomic'
       $null = Invoke-Cdp $pg.Ws 'Page.close'
       $bad = [uri]::EscapeDataString('video/mp4; codecs="nothing.1"')
       $pg = New-DeckPage $b "http://localhost:$port/v2/player.html?id=d1&codec=$bad"
-      $cp = WaitJs $pg "document.getElementById('msgMain').textContent === 'CANNOT PLAY ON THIS PC \u00b7 USE WATCH'" 8
+      $cp = WaitJs $pg "document.getElementById('msgMain').textContent === `"CANNOT PLAY ON THIS PC $MD USE WATCH`"" 8
       Start-Sleep -Milliseconds 400
       ok '2. a PC that cannot play it says so (ev=cannotplay), nothing is recorded' ($cp -and ((Log) -match '^POST /api/talk/event\?id=d1&ev=cannotplay') -and -not ((Log) -match 'talk/voice\?id=d1')) ((Log) -join ' | ')
       Shot $pg 'player-cannotplay'
@@ -186,7 +187,7 @@ try {
       $pg = New-DeckPage $b "http://localhost:$port/v2/player.html?id=b1&codec=$avc"
       $st = WaitJs $pg 'window.player && player.out.started' 10
       $sil = WaitJs $pg "!document.getElementById('warn').hidden" 9
-      ok '2. a silent microphone for 5 s: "MIC SILENT - CHECK MUTE" and irdash is told (ev=silent); the recording goes on' ($st -and $sil -and ((Log) -match '^POST /api/talk/event\?id=b1&ev=silent xp=1$') -and (Invoke-DeckJs $pg "player.rec.state") -eq 'recording') ((Log) -join ' | ')
+      ok '2. a silent microphone for 5 s: "MIC SILENT and CHECK MUTE" and irdash is told (ev=silent); the recording goes on' ($st -and $sil -and ((Log) -match '^POST /api/talk/event\?id=b1&ev=silent xp=1$') -and (Invoke-DeckJs $pg "player.rec.state") -eq 'recording') ((Log) -join ' | ')
       ok '2. the meter turns amber (not just empty)' ((Invoke-DeckJs $pg "(() => { const m = document.getElementById('meter'); if (!m.classList.contains('silent')) return false; const s = getComputedStyle(m).backgroundColor; m.classList.remove('silent'); const n = getComputedStyle(m).backgroundColor; m.classList.add('silent'); return s !== n; })()") -eq $true)
       Shot $pg 'player-silent'
       Set-Content (Join-Path $ctl 'stop.txt') '1'
@@ -234,11 +235,11 @@ try {
       talking   = '{"kind":"talking","sec":192,"mic":"Microphone (Arctis Nova 7P)","silent":false,"url":"","error":"","note":"","yt":{"kind":"none"}}'
       silent    = '{"kind":"talking","sec":75,"mic":"Microphone (Arctis Nova 7P)","silent":true,"url":"","error":"","note":"","yt":{"kind":"none"}}'
       mixing    = '{"kind":"mixing","sec":312,"mic":"Microphone (Arctis Nova 7P)","silent":false,"url":"","error":"","note":"","yt":{"kind":"none"}}'
-      session   = '{"kind":"mixing","sec":312,"mic":"Microphone (Arctis Nova 7P)","silent":false,"url":"","error":"","note":"Stopped: a session started. What you said is kept.","yt":{"kind":"none"}}'
+      session   = '{"kind":"mixing","sec":312,"mic":"Microphone (Arctis Nova 7P)","silent":false,"url":"","error":"","note":"Stopped: a session started ' + $MD + ' recording kept","yt":{"kind":"none"}}'
       ready     = '{"kind":"ready","sec":312,"mic":"Microphone (Arctis Nova 7P)","silent":false,"url":"","error":"","note":"","yt":{"kind":"none"}}'
       sharing   = '{"kind":"ready","sec":312,"mic":"","silent":false,"url":"","error":"","note":"","yt":{"kind":"sharing","pct":41}}'
       shared    = '{"kind":"shared","sec":312,"mic":"","silent":false,"url":"https://youtu.be/talk123","error":"","note":"","yt":{"kind":"shared","pct":100,"privacy":"private","url":"https://youtu.be/talk123"}}'
-      failed    = '{"kind":"failed","sec":0,"mic":"","silent":false,"url":"","error":"NO MICROPHONE \u00b7 PLUG IN THE HEADSET","note":"","yt":{"kind":"none"}}'
+      failed    = '{"kind":"failed","sec":0,"mic":"","silent":false,"url":"","error":"NO MICROPHONE ' + $MD + ' PLUG IN THE HEADSET","note":"","yt":{"kind":"none"}}'
     }
     $T.stall = '{"kind":"ready","sec":312,"mic":"","silent":false,"url":"","error":"","note":"","stall":1.4,"yt":{"kind":"none"}}'
     $races = @((Race 'r1' ($now - $h) $T.none), (Race 'r2' ($now - 2 * $h) $T.talking), (Race 'r3' ($now - 3 * $h) $T.ready), (Race 'r4' ($now - 4 * $h) $T.mixing),
@@ -253,7 +254,7 @@ window.fetch = (url) => { url = String(url); window.__req.push(url);
   const j = (o, code) => Promise.resolve(new Response(JSON.stringify(o), { status: code || 200 }));
   if (/^\/api\/library$/.test(url)) return j(JSON.parse(JSON.stringify(window.__fx)));
   if (/c=racetalk&/.test(url)) return j({ ok: true, say: 'Getting the race ready' });
-  if (/c=racetalkstop&/.test(url)) return j({ ok: true, say: 'Mixing your commentary' });
+  if (/c=racetalkstop&/.test(url)) return j({ ok: true, say: 'Mixing the commentary' });
   if (/c=raceshare&/.test(url)) return j({ ok: true, count: 1, signin: false, say: 'SHARING COMMENTARY' });
   return j({ ok: true, say: '' }); };
 </script>
@@ -304,7 +305,7 @@ window.fetch = (url) => { url = String(url); window.__req.push(url);
     $src = [IO.File]::ReadAllText((Join-Path $www 'index.html'))
     $base = '<base href="file:///' + ($www -replace '\\', '/') + '/">'
     $utf8 = New-Object Text.UTF8Encoding($false)
-    $common = @('--headless=new', '--disable-gpu', '--no-first-run', "--user-data-dir=$tmp\prof", '--allow-file-access-from-files', '--window-size=1920,1080', '--hide-scrollbars', '--mute-audio')
+    $common = @('--headless=new', '--disable-gpu', '--no-first-run', "--user-data-dir=$tmp\prof", '--allow-file-access-from-files', '--window-size=1936,1175', '--hide-scrollbars', '--mute-audio')   # headless=new sizes the OUTER window: 1936x1175 is a 1920x1080 viewport, the top screen (as copy-lint-offtrack)
     function Page([string]$name, [string]$head, [string]$body) {
       $x = $src.Replace('<head>', '<head>' + $base + $stub + $(if ($head) { '<script>' + $head + '</script>' } else { '' }))
       if ($body) { $x = $x.Replace('</body>', $body + '</body>') }
@@ -349,7 +350,7 @@ window.fetch = (url) => { url = String(url); window.__req.push(url);
       Start-Sleep -Milliseconds 600
       Start-DeckAddon $page @{ '/guest' = @{}; '/overlays' = @{}; '/replay' = @{ ready = $false }; '/doctor' = @{}; '/showcase' = @{ seq = 0; play = $false; driving = $false }; '/mydrive' = @{ ready = $false }; '/sound' = @{ ready = $false }; '/ac' = @{ connected = $false } }
       Start-Sleep -Milliseconds 1500   # J1: an opener key is deaf for 1.1 s after it appears
-      $null = Invoke-DeckJs $page "(() => { __sd.fx['/api/library'] = $(Lib $T.none); window.__apis = []; __sd.onApi = p => window.__apis.push(p); __sd.apiReply = p => JSON.stringify({ ok: true, say: /racetalkstop/.test(p) ? 'Mixing your commentary' : /racetalk/.test(p) ? 'Getting the race ready' : 'Sharing it with your commentary' }); return 1; })()"
+      $null = Invoke-DeckJs $page "(() => { __sd.fx['/api/library'] = $(Lib $T.none); window.__apis = []; __sd.onApi = p => window.__apis.push(p); __sd.apiReply = p => JSON.stringify({ ok: true, say: /racetalkstop/.test(p) ? 'Mixing the commentary' : /racetalk/.test(p) ? 'Getting the race ready' : 'Sharing it with your commentary' }); return 1; })()"
       $null = Invoke-DeckJs $page "__sd.measureOpen('races')"; Start-Sleep -Milliseconds 1500
       function Set-Talk($tk) { $null = Invoke-DeckJs $page "(async () => { __sd.fx['/api/library'] = $(Lib $tk); Races.force = true; await Races.poll(); return 1; })()"; Start-Sleep -Milliseconds 500 }
       function Reg($c, $r) { Invoke-DeckJs $page "(() => { const r = Races.regions.find(x => $c >= x.c && $c < x.c + x.w && $r >= x.r && $r < x.r + x.h); return r ? { t: r.text, s: r.sub, st: r.style, a: r.act, g: r.arg, w: r.w, h: r.h } : null; })()" }

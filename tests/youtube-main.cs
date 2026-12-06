@@ -274,7 +274,7 @@ namespace IRDash
             Thread.Sleep(1000);
             PretendGoogle.Up u4 = UpFor("race r4");
             Ok("6. the job stopped within one chunk", u4 != null && u4.Chunks <= 2, u4 == null ? "no upload" : u4.Chunks + " chunks");
-            Ok("6. session-r4.json is kept and r4 shows sharing", File.Exists(Sess("r4")) && Kind("r4") == "sharing", YouTube.StateJson("r4"));
+            Ok("6. session-r4.json is kept and r4 shows queued (W58: the card says WAITING while the session is on)", File.Exists(Sess("r4")) && Kind("r4") == "queued", YouTube.StateJson("r4"));
             Ok("6. Jobs says the upload is queued again, not running", !Jobs.Status().Contains("\"running\":{\"name\":\"youtube upload\"") && Jobs.Status().Contains("\"queued\":[{\"name\":\"youtube upload\""));
             g.AfterChunk = null;
             YouTube.Enqueue("r9", file, "race r9", "", "private", "");
