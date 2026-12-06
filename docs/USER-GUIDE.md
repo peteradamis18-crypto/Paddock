@@ -291,7 +291,7 @@ One word says where it is, the same on the card, the deck and in your voice. Bef
 - **YouTube, once:** if Paddock is not signed in yet, a line with **SIGN IN** appears as soon as you share. Press it once and sign in to Google. Then press SHARE again. Until then nothing is cut.
 - **Storage and YouTube settings are on RIG**, not on RACES. The **DISK** row has the free space, the trash and **EMPTY TRASH**.
 - The **YOUTUBE** row has **PRIVATE | PUBLIC** for new uploads. **TITLES** are the ways a video can be named, shown with your latest race. Press the one you like.
-- **The YouTube words, by themselves:** a climb, a win or a late pass names the video, from the race's own numbers.
+- **The YouTube words, by themselves:** a climb, a win or a late pass names the video, from its own numbers.
 - Example: "P15 to P4 at Road Atlanta · Toyota GR86 · 1:34.850".
 - More: "Pole and the win at Monza", "Last to P7 at Spa".
 - And: "Last-lap pass for P5", "Recovery drive: P18 to P9".
