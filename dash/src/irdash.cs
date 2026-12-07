@@ -571,7 +571,7 @@ namespace IRDash
                         if (Library.Handles(dc)) { int lc; string lj = Library.Do(dc, da, out lc); Send(s, lc, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(lj), "Access-Control-Allow-Origin: *\r\n"); return; }
                         if (RigPage.Handles(dc)) { int rc2; string rj2 = RigPage.Do(dc, da, out rc2); Send(s, rc2, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(rj2), "Access-Control-Allow-Origin: *\r\n"); return; }      // W5-1: RIG's two switches
                         bool ok = Nav.Handles(dc ?? "") ? Nav.Do(dc, da) : Overlays.Handles(dc ?? "") ? Overlays.Do(dc, da) : MyDrive.Handles(dc) ? MyDrive.Do(dc, da)
-                            : Replay.Handles(dc) ? Replay.Do(dc, da) : Gallery.Handles(dc) ? Gallery.Do(dc, da) : Perf.Handles(dc) ? Perf.Do(dc, da) : Vault.Handles(dc) ? Vault.Do(dc, da) : Official.Handles(dc) ? Official.Do(dc, da) : Workbench.Handles(dc) ? Workbench.Do(dc, da) : Sound.Handles(dc) ? Sound.Do(dc, da) : AcAuto.Handles(dc) ? AcAuto.Do(dc, da) : Debrief.Handles(dc) ? Debrief.Do(dc, da) : Phone.Handles(dc) ? Phone.Do(dc, da) : AiLevel.Handles(dc) ? AiLevel.Do(dc, da) : Guest.Do(dc ?? "", da);
+                            : Replay.Handles(dc) ? Replay.Do(dc, da) : Gallery.Handles(dc) ? Gallery.Do(dc, da) : Perf.Handles(dc) ? Perf.Do(dc, da) : Vault.Handles(dc) ? Vault.Do(dc, da) : Official.Handles(dc) ? Official.Do(dc, da) : Workbench.Handles(dc) ? Workbench.Do(dc, da) : Sound.Handles(dc) ? Sound.Do(dc, da) : AcAuto.Handles(dc) ? AcAuto.Do(dc, da) : HomeAssistant.Handles(dc) ? HomeAssistant.Do(dc, da) : Debrief.Handles(dc) ? Debrief.Do(dc, da) : Phone.Handles(dc) ? Phone.Do(dc, da) : AiLevel.Handles(dc) ? AiLevel.Do(dc, da) : Guest.Do(dc ?? "", da);
                         if (!ok && Vault.Refused != null) { KeyMsg.Set(dc, Vault.Refused, "no"); Send(s, 409, "text/plain; charset=utf-8", Encoding.UTF8.GetBytes(Vault.Refused), "Access-Control-Allow-Origin: *\r\n"); return; }      // KEEP in a session: say why
                         Send(s, ok ? 200 : 400, "text/plain", Encoding.ASCII.GetBytes(ok ? "ok" : "no"), "Access-Control-Allow-Origin: *\r\n");
                         return;
@@ -610,6 +610,7 @@ namespace IRDash
                     }
                     if (method == "GET" && path == "/workbench/cmd") { Send(s, 200, "application/json", Encoding.UTF8.GetBytes(Workbench.Json()), "Access-Control-Allow-Origin: *\r\n"); return; }   // the deck's last wb-* command for the page (the page reads the same command through the state part "workbench")
                     if (method == "GET" && path == "/api/voice") { Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(Voice.Json()), "Access-Control-Allow-Origin: *\r\n"); return; }   // W13-V1: what TALK is doing (voice.cs)
+                    if (method == "GET" && path == "/api/room") { Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(HomeAssistant.Json()), "Access-Control-Allow-Origin: *\r\n"); return; }   // Local LAN Home Assistant room automation
                     if (method == "GET" && path == "/api/settings") { Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(RigPage.Json()), "Access-Control-Allow-Origin: *\r\n"); return; }   // W5-1: start-up sound and the mic (rigpage.cs)
                     if (method == "GET" && path == "/ac") { Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(AcAuto.Json(ParseQuery(query).ContainsKey("live"))), "Access-Control-Allow-Origin: *\r\n"); return; }   // the AC screen (ac.cs)
                     if (method == "GET" && path == "/ailevel") { Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(AiLevel.Json()), "Access-Control-Allow-Origin: *\r\n"); return; }   // the AI LEVEL deck screen (ailevel.cs)
@@ -2977,8 +2978,8 @@ namespace IRDash
             RigState.Start();      // the sim process and the START mark, every 2 s on its own thread (rigstate.cs)
             RigState.WatchSimState = delegate () { return Watch.SimState; };      // W47-B: a loading sim counts as a session for the guarded commands
             Jobs.Start();          // W0-3: watches the session from now on (the grace period after a session is never skipped)
-            StateBuilder.SessionEnded = delegate () { Library.SimClosedMs = (long)(DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds; Review.QueueLast(); QuietPC.SessionEnded(); };      // W4-1: the newest finished session's review builds itself when the session ends; W5-2: Quiet PC hands everything back
-            StateBuilder.SessionStarted = QuietPC.SessionStarted; QuietPC.Start();      // W5-2: Quiet PC on when a session starts; at start, off if a crash left the PC quiet
+            StateBuilder.SessionEnded = delegate () { Library.SimClosedMs = (long)(DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds; Review.QueueLast(); QuietPC.SessionEnded(); HomeAssistant.SessionEnded(); };      // W4-1: the newest finished session's review builds itself when the session ends; W5-2: Quiet PC hands everything back; HA restores ignition room lights
+            StateBuilder.SessionStarted = delegate () { QuietPC.SessionStarted(); HomeAssistant.SessionStarted(); }; QuietPC.Start();      // W5-2: Quiet PC on when a session starts; HA dims room to race mode
             Thread sdk = new Thread(Sdk.Run);
             sdk.IsBackground = true;
             sdk.Start();

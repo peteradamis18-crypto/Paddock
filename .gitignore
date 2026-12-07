@@ -67,6 +67,8 @@
 *.pem
 *.pfx
 *.key
+*.token
+/dash/ha.token
 *token*.txt
 *secret*.txt
 *credential*.txt

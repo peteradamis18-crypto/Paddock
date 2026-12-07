@@ -29,6 +29,7 @@ $src += @("$d\src\timefmt.cs")   # 1000x F1: the one lap / gap / clock formatter
 $src += @("$d\src\voice.cs")   # W13-V1: TALK (the mic, one cheap model request, the deck's own presses, Windows' voice)
 $src += @("$d\src\voicekey.cs")   # W14-B: PASTE KEY on RIG (the clipboard once, into dash\voice.key)
 $src += @("$d\src\acrules.cs")   # O1: auto-cool's interval (10 min when nobody is about or 23:00-07:00) and its hourly log line
+$src += @("$d\src\homeassistant.cs")   # Local LAN Home Assistant room lighting & scenes (race, ignition, bright, dim, off, toggle)
 # W13-V1: Windows' own voice (no install). voice.cs loads it by name, so the test harnesses that compile dash\src need no reference;
 # naming it here makes the build fail loudly on a PC without it.
 $speech = Join-Path $env:WINDIR 'Microsoft.NET\assembly\GAC_MSIL\System.Speech\v4.0_4.0.0.0__31bf3856ad364e35\System.Speech.dll'
