@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "rig": "Peter's Paddock Rig",
+  "devices": [
+    { "id": "wheel", "name": "Simucube 3 + ActivePedal", "kind": "usb", "vid": "16D0", "pid": "0D66", "app": "sc-tuner", "role": "steering-and-brake" },
+    { "id": "haptics", "name": "SensitHaptics MTC-P Extreme", "kind": "http", "vid": "1FC9", "pid": "832B", "endpoint": "http://127.0.0.1:4884", "app": "cockpit_v2", "role": "seat-haptics" },
+    { "id": "dv8", "name": "SSG Racing DV-8 7.85\" DDU", "kind": "usb", "vid": "8A83", "pid": "6C80", "screenVid": "C872", "screenPid": "1004", "app": "SimHubWPF", "role": "dash-display" },
+    { "id": "df8", "name": "SSG Racing DF-8 Lite Flag Box", "kind": "usb", "vid": "2A80", "pid": "8C08", "app": "SimHubWPF", "role": "flag-matrix" },
+    { "id": "deck", "name": "Elgato Stream Deck XL", "kind": "usb", "vid": "0FD9", "pid": "008F", "app": "StreamDeck", "role": "switchgear" },
+    { "id": "displays", "name": "3x Samsung Odyssey G5 32\" 1000R + LG 27\" Top", "kind": "edid", "model": "SAM7489", "topModel": "GSM5CD7", "role": "visuals" },
+    { "id": "room", "name": "Dell Home Assistant + Lutron/Oasis/HomePod", "kind": "http", "endpoint": "http://192.168.7.45", "media": "media_player.office_office", "role": "room-automation" },
+    { "id": "ac", "name": "Office AC Controller", "kind": "script", "script": "ac/ac.py", "targetF": 70, "role": "climate" }
+  ]
+}

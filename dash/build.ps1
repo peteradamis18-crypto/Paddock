@@ -32,6 +32,7 @@ $src += @("$d\src\acrules.cs")   # O1: auto-cool's interval (10 min when nobody 
 $src += @("$d\src\homeassistant.cs")   # Local LAN Home Assistant room lighting & scenes (race, ignition, bright, dim, off, toggle)
 $src += @("$d\src\protest.cs")         # Official race auto-incident protest packets (offender ID, .rpy timestamp, MP4 clip, Sporting Code text)
 $src += @("$d\src\shorts.cs")          # Phase 3 Viral 9:16 vertical Shorts renderer (NVENC) and LosslessCut .llc marker exporter
+$src += @("$d\src\sensitsync.cs")      # Phase 4 Per-car automatic SensitHaptics sync & unified /api/audit rig supervisor
 # W13-V1: Windows' own voice (no install). voice.cs loads it by name, so the test harnesses that compile dash\src need no reference;
 # naming it here makes the build fail loudly on a PC without it.
 $speech = Join-Path $env:WINDIR 'Microsoft.NET\assembly\GAC_MSIL\System.Speech\v4.0_4.0.0.0__31bf3856ad364e35\System.Speech.dll'

@@ -597,6 +597,9 @@ namespace IRDash
             }
             sb.Append(",\"towWait\":").Append(tow ? "true" : "false");
             sb.Append(",\"health\":").Append(health);
+            sb.Append(",\"theme\":").Append(Json_.S(RigPage.Theme));
+            sb.Append(",\"protestsReady\":").Append(Protest.ReadyCount);
+            sb.Append(",\"roomConfigured\":").Append(HomeAssistant.Configured ? "true" : "false");
             sb.Append(",\"nav\":").Append(Nav.Json());
             sb.Append(",\"phone\":").Append(InfoJson(port));
             // W34-C: where the PC is now; a phone whose stored address differs knows the PC moved (a new DHCP address) and asks for a fresh scan

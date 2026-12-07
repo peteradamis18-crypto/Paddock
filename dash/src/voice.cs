@@ -258,6 +258,9 @@ namespace IRDash
             "clearpit: {} (clear everything asked for at the next stop)\n" +
             "overlays: {\"state\": \"on|off\"} (the on-screen overlays)\n" +
             "friends: {\"state\": \"on|off\"} (friends mode)\n" +
+            "room: {\"scene\": \"race|ignition|showroom|bright|dim|off|toggle\"} (office lights or showroom demo mode)\n" +
+            "music: {\"action\": \"play|pause|toggle|next|up|down\"} (office HomePod / Apple Music playback)\n" +
+            "theme: {\"name\": \"atelier|silverstone|chrono|monza|classic|next\"} (switch cockpit and room visual theme)\n" +
             "thanks: {} (say thanks in the chat)\n" +
             "skip: {} (skip to the next session)\n" +
             "quit: {} (quit to the menu)\n" +
@@ -751,6 +754,33 @@ namespace IRDash
                         if (a.Intent == "overlays") { if (st == "off") p.Now.Add(new[] { "ovalloff", "" }); else p.Now.Add(new[] { "ovpreset", "race" }); p.Say = st == "off" ? "Overlays off." : "Overlays on."; }
                         else { p.Now.Add(new[] { st, "" }); p.Say = st == "off" ? "Friends mode off." : "Friends mode on."; }
                         p.Words = Up(a.Intent) + " · " + Up(st); p.Log = a.Intent + " " + st;
+                        return p;
+                    }
+                case "room":
+                    {
+                        string sc = Arg(a, "scene").ToLowerInvariant();
+                        if (sc != "race" && sc != "ignition" && sc != "showroom" && sc != "bright" && sc != "dim" && sc != "off" && sc != "toggle") break;
+                        p.Intent = "room"; p.Now.Add(new[] { "room", sc });
+                        p.Words = sc == "showroom" ? "SHOWROOM MODE" : ("LIGHTS · " + Up(sc));
+                        p.Say = sc == "showroom" ? "Showroom mode." : ("Lights " + sc + ".");
+                        p.Log = "room " + sc;
+                        return p;
+                    }
+                case "music":
+                    {
+                        string act = Arg(a, "action").ToLowerInvariant();
+                        string ma = act == "play" ? "music_play" : act == "pause" ? "music_pause" : act == "toggle" ? "music_toggle" : act == "next" ? "music_next" : act == "up" ? "music_vol_up" : act == "down" ? "music_vol_down" : "";
+                        if (ma.Length == 0) break;
+                        p.Intent = "music"; p.Now.Add(new[] { "room", ma });
+                        p.Words = "MUSIC · " + Up(act); p.Say = "Music " + act + "."; p.Log = "music " + act;
+                        return p;
+                    }
+                case "theme":
+                    {
+                        string th = Arg(a, "name").ToLowerInvariant();
+                        if (th != "atelier" && th != "silverstone" && th != "chrono" && th != "monza" && th != "classic" && th != "next") break;
+                        p.Intent = "theme"; p.Now.Add(new[] { "theme", th });
+                        p.Words = "THEME · " + Up(th); p.Say = "Theme " + th + "."; p.Log = "theme " + th;
                         return p;
                     }
             }

@@ -1473,6 +1473,7 @@ namespace IRDash
             AdoptRun(s);
             // W33-D: with a car the track slot is always written (empty when not known), so a car name holding ", " never reads as a track
             Log.W("recorder: session " + s.Id + " started (" + (s.Car.Length > 0 ? s.Car + ", " + s.Track + ", " : s.Track.Length > 0 ? s.Track + ", " : "") + (s.Type.Length > 0 ? s.Type : "session") + ") at " + DateTime.Now.ToString("HH:mm:ss", Inv));      // W45-B: the id is UTC; this is the clock the rest of the log uses
+            if (s.Car.Length > 0) { try { SensitSync.OnCarChanged(s.Car); } catch { } }
             SaveOpen(s);
         }
 

@@ -58,6 +58,20 @@ namespace IRDash
             }
         }
 
+        public static int ReadyCount
+        {
+            get
+            {
+                EnsureLoaded();
+                lock (gate)
+                {
+                    int n = 0;
+                    for (int i = 0; i < packets.Count; i++) if (packets[i].Status == "ready") n++;
+                    return n;
+                }
+            }
+        }
+
         public static bool Handles(string c) { return string.Equals(c, "protest", StringComparison.OrdinalIgnoreCase); }
 
         public static bool Do(string c, string a)

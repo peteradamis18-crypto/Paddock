@@ -142,7 +142,7 @@ const PhoneApp = {
     if (document.visibilityState !== 'visible' || this.polling) return;
     this.polling = true;
     try {
-      try { this.st = await this.json('/phone/state'); this.lost = false; if (this.paired !== true) { this.paired = true; this.skelName = ''; this.render(); } }
+      try { this.st = await this.json('/phone/state'); this.lost = false; if (this.st && this.st.theme) document.documentElement.dataset.theme = this.st.theme; if (this.paired !== true) { this.paired = true; this.skelName = ''; this.render(); } }
       catch (e) { if (e.message !== 'pair') { this.st = null; this.lost = true; this.paintStrip(); if (this.page === 'home') this.renderHome(); } return; }
       this.paintStrip();
       // D-05: a session just ended (the PC was connected and now is not): show the debrief mirror within 60 s
@@ -377,9 +377,24 @@ const PhoneApp = {
     const onTrack = !!(this.st || {}).onTrack;
     this.drawnOnTrack = onTrack;
     this.skel('drive', '<div id="dSeg"></div><div id="dBody"></div>');
-    this.part('dSeg', this.seg('drive', [['keys', 'Keys'], ['replay', 'Replay'], ['overlays', 'Overlays']], this.driveSeg));
-    this.part('dBody', this.driveSeg === 'replay' ? this.replayHtml(onTrack) : this.driveSeg === 'overlays' ? this.overlaysHtml() : this.keysHtml(onTrack));
+    this.part('dSeg', this.seg('drive', [['keys', 'Keys'], ['room', 'Room'], ['replay', 'Replay'], ['overlays', 'Overlays']], this.driveSeg));
+    this.part('dBody', this.driveSeg === 'room' ? this.roomHtml(onTrack) : this.driveSeg === 'replay' ? this.replayHtml(onTrack) : this.driveSeg === 'overlays' ? this.overlaysHtml() : this.keysHtml(onTrack));
     this.setDock('');
+  },
+  roomHtml(onTrack) {
+    const curTheme = (this.st && this.st.theme) || 'atelier';
+    const protests = (this.st && this.st.protestsReady) || 0;
+    const themes = [['atelier', 'Atelier'], ['silverstone', 'Silverstone'], ['chrono', 'Chrono'], ['monza', 'Monza']];
+    const lights = [['race', 'Race'], ['bright', 'Bright'], ['dim', 'Dim'], ['off', 'Off'], ['toggle', 'Toggle']];
+    const music = [['music_toggle', 'Play / Pause'], ['music_next', 'Next Track'], ['music_vol_down', 'Vol −'], ['music_vol_up', 'Vol +']];
+    let h = '<h2>Showroom</h2><div class="grid">' +
+      '<button type="button" class="tile mid go' + (onTrack ? ' dim' : '') + '" data-c="room" data-a="showroom"' + (onTrack ? ' disabled' : '') + '><b>Showroom Mode</b><span>Lights · Music · Ignition</span></button>' +
+      '<button type="button" class="tile mid" data-c="theme" data-a="next"><b>Next Theme</b><span>' + this.esc(curTheme.toUpperCase()) + '</span></button></div>';
+    h += '<h2>Theme</h2><div class="grid">' + themes.map(t => '<button type="button" class="tile mid' + (curTheme === t[0] ? ' on' : '') + '" data-c="theme" data-a="' + t[0] + '"><b>' + t[1] + '</b></button>').join('') + '</div>';
+    h += '<h2>Office Lights</h2><div class="grid">' + lights.map(l => '<button type="button" class="tile mid" data-c="room" data-a="' + l[0] + '"><b>' + l[1] + '</b></button>').join('') + '</div>';
+    h += '<h2>HomePod Music</h2><div class="grid">' + music.map(m => '<button type="button" class="tile mid" data-c="room" data-a="' + m[0] + '"><b>' + m[1] + '</b></button>').join('') + '</div>';
+    if (protests > 0) h += '<h2>Official Protests</h2><div class="card"><span class="lbl">Ready to review</span><b class="big2">' + protests + ' PACKET' + (protests === 1 ? '' : 'S') + '</b></div>';
+    return h;
   },
   keysHtml(onTrack) {
     let h = '';
