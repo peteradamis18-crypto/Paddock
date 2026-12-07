@@ -1430,7 +1430,11 @@ namespace IRDash
                         else current.IncSeen = inc;
                     }
                 }
-                if (added > 0) QueueIncident(current, now, added);
+                if (added > 0)
+                {
+                    QueueIncident(current, now, added);
+                    try { Protest.OnIncident(current.Id, f, now, added); } catch { }
+                }
                 // W3-3: his place. The session info changes every few seconds in a race; keep the newest text (a reference, no copy)
                 // and read it at most every 5 s here, and once more when the session ends (EndSession), so the finish is the last word.
                 if (f.SessionVersion != current.PosVer && f.SessionYaml.Length > 0)
@@ -2600,6 +2604,7 @@ namespace IRDash
                            ",\"startMs\":" + k0.ToString("0", Inv) + ",\"endMs\":" + endWall.ToString("0", Inv) + ",\"duration\":" + vdur.ToString("0.000", Inv) + ",\"rotation\":" + rot + ",\"audio\":" + Json_.S(aud) + ",\"created\":" + WallMs().ToString("0", Inv) + "}";
                 File.WriteAllText(Path.ChangeExtension(mp4, ".json"), j, new UTF8Encoding(false));
                 job.Result = "ok";
+                try { Protest.AttachClip(job.Sess, job.At, mp4); } catch { }
                 Log.W("recorder: incident clip saved as " + id + " (" + vdur.ToString("0.0", Inv) + " s, " + (new FileInfo(mp4).Length / 1048576) + " MB, picture not re-encoded, " + (aud == "none" ? "no sound" : "with sound") + ")");
             }
             catch (Exception ex) { if (job.Result.Length == 0) job.Result = "error"; Log.W("recorder: incident clip: " + ex.Message); }

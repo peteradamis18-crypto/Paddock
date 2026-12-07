@@ -115,7 +115,19 @@ var KEYART = (function () {
     if (spec.pressed) { bg = C.white; fg = C.black; }
     g.save();
     g.fillStyle = C.black; g.fillRect(x, y, s, s);
-    g.fillStyle = bg; g.fillRect(x + inset, y + inset, s - 2 * inset, s - 2 * inset);
+    var bx = x + inset, by = y + inset, bw = s - 2 * inset, bh = s - 2 * inset;
+    g.fillStyle = bg; g.fillRect(bx, by, bw, bh);
+    // machined motorsport switchgear bevel: subtle vertical anodized sheen + top edge chamfer + recessed inner rim
+    if (!spec.pressed && bg !== C.black) {
+      var grad = g.createLinearGradient(bx, by, bx, by + bh);
+      grad.addColorStop(0, 'rgba(255,255,255,0.09)');
+      grad.addColorStop(0.45, 'rgba(255,255,255,0.00)');
+      grad.addColorStop(1, 'rgba(0,0,0,0.18)');
+      g.fillStyle = grad; g.fillRect(bx, by, bw, bh);
+      g.strokeStyle = bg === C.key ? C.edge : 'rgba(255,255,255,0.14)';
+      g.lineWidth = Math.max(1, Math.round(1.5 * k));
+      g.strokeRect(bx + 0.75, by + 0.75, bw - 1.5, bh - 1.5);
+    }
     // show: 'glyph' / 'label' = one half of a key two cells wide (QUIT TO MENU): the picture on one key, the words on the other
     var lines = spec.show === 'glyph' ? [] : (spec.label || []).filter(function (l) { return l; }).slice(0, 2), note = spec.note ? String(spec.note) : '';
     var glyph = spec.show === 'label' ? '' : spec.glyph;

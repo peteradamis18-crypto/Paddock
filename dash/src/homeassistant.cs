@@ -75,6 +75,18 @@ namespace IRDash
             ApplyAsync("ignition", "session end");
         }
 
+        public static void TriggerIgnition(bool manual)
+        {
+            if (!Configured) return;
+            if (!manual)
+            {
+                if (!Auto) return;
+                int h = DateTime.Now.Hour;
+                if (h >= 23 || h < 7) return;   // quiet hours: never blast lights on an overnight boot
+            }
+            ApplyAsync("ignition", manual ? "cockpit ignition" : "boot ignition");
+        }
+
         static void ApplyAsync(string scene, string why)
         {
             Thread t = new Thread(delegate ()

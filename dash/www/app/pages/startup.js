@@ -62,7 +62,8 @@ function play(el, opts) {
   const sound = opts.sound !== false && !(opts.quiet == null ? isQuietHours() : opts.quiet);
   const hold = opts.hold != null ? !!opts.hold : /[?&]hold=1/.test(location.search);
   const skipOn = opts.skipOn || ['keydown', 'pointerdown'];
-  const st = { ctx: null, timers: [], clock: null, result: null, t0: performance.now() };
+  const lead = (typeof opts.startAt === 'number' && opts.startAt > 0) ? Math.min(1500, Math.max(0, opts.startAt - Date.now())) : 0;
+  const st = { ctx: null, timers: [], clock: null, result: null, t0: performance.now() + lead };
 
   el.innerHTML = '';
   el.hidden = false;
@@ -172,10 +173,10 @@ async function init(el, o) {
       off = data.on('state', function () { clearTimeout(t); setTimeout(function () { if (off) off(); }, 0); res(); });
     });
   }
-  const go = async function () {
+  const go = async function (startAt) {
     const sound = await soundOn();
     if (o.onStart) o.onStart();
-    const p = play(el, { sound: sound, quiet: isQuietHours(), skipOn: ['keydown', 'pointerdown'] });
+    const p = play(el, { sound: sound, quiet: isQuietHours(), skipOn: ['keydown', 'pointerdown'], startAt: startAt || 0 });
     if (o.onEnd) p.then(o.onEnd);
     return p;
   };
@@ -183,11 +184,11 @@ async function init(el, o) {
   let s = null;
   try { s = await (await fetch('/showcase?who=page', { cache: 'no-store' })).json(); } catch (e) { s = null; }
   if (s && s.seq != null) seq = s.seq;
-  if (force || (s && s.play && !driving(data && data.state))) go();
+  if (force || (s && s.play && !driving(data && data.state))) go(s && s.startAt);
   if (data && data.on) {
     data.on('state', function (st, ch) {
       const t = st.showcase; if (!ch.showcase || !t) return;
-      if (seq !== null && t.seq > seq && !driving(st)) go();
+      if (seq !== null && t.seq > seq && !driving(st)) go(t.startAt);
       seq = t.seq;
     });
   }

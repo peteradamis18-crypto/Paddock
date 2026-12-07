@@ -2610,24 +2610,26 @@ function poll(s) {
   if (!poll.ok) { poll.ok = true; log('connected to irdash, seq ' + s.seq + (s.play ? ', boot play' : '')); }
   const replay = seq !== null && s.seq > seq && !s.driving;
   seq = s.seq;
-  if (s.play || replay) play();
+  if (s.play || replay) play(s.startAt || 0);
 }
 
 let blankUrl = null;
 function blank() { if (!blankUrl) { const c = document.createElement('canvas'); c.width = c.height = PX; const g = c.getContext('2d'); g.fillStyle = C.black; g.fillRect(0, 0, PX, PX); blankUrl = c.toDataURL('image/png'); } return blankUrl; }
 
-async function play() {
+async function play(startAt) {
   if (playing) return;
   if (!deviceId) { log('no Stream Deck XL found'); return; }
   playing = true;
   const guard = { off: false };
   later(15000, () => { if (!guard.off) back(); });   // never leave the deck on the intro
   try {
-    log('playing on ' + deviceId);
+    log('playing on ' + deviceId + (startAt ? ' (sync startAt ' + startAt + ')' : ''));
     send({ event: 'switchToProfile', context: pluginUUID, device: deviceId, payload: { profile: 'RigIntro' } });
     for (let i = 0; i < 30 && Object.keys(tiles).length < COLS * ROWS; i++) await sleep(100);
     log(Object.keys(tiles).length + ' tiles appeared');
     if (Object.keys(tiles).length === 0) return;
+    const lead = (typeof startAt === 'number' && startAt > 0) ? Math.min(1500, Math.max(0, startAt - Date.now())) : 0;
+    if (lead > 15) await sleep(lead);
     const big = document.createElement('canvas'); big.width = W; big.height = H;
     const g = big.getContext('2d');
     const tile = document.createElement('canvas'); tile.width = tile.height = PX;

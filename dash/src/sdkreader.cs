@@ -456,7 +456,7 @@ namespace IRDash
     // ---- W2-1: the session YAML parsed once (Sdk.Session) ----
     sealed class SdkDriver
     {
-        public int Idx, ClassId; public string Num = "", ShortName = "", UserName = "", ClassShort = "", ClassColor = ""; public bool IsPaceCar, IsSpectator, IsAi;
+        public int Idx, ClassId, UserId, IRating; public string Num = "", ShortName = "", UserName = "", CarName = "", ClassShort = "", ClassColor = ""; public bool IsPaceCar, IsSpectator, IsAi;
         public double ClassEstLap, ClassRelSpeed;                 // 1000x R1: CarClassEstLapTime (the EstTime fallback of the relative), CarClassRelSpeed (class order)
     }
     sealed class SdkSessionRow
@@ -475,6 +475,7 @@ namespace IRDash
         public int IncidentLimit;               // WeekendInfo.WeekendOptions.IncidentLimit, "unlimited" = 0
         public bool Multiclass;
         public bool Official;                   // W47-B: WeekendInfo.Official is 1 (an iRacing official session, 20 real drivers)
+        public string SubSessionId = "", SessionId = "";
         public string Track = "", TrackName = "", Config = "";
         public int PlayerIdx = -1;               // DriverInfo.DriverCarIdx
         public double FuelMaxL, EstLap;          // the tank in litres (DriverCarFuelMaxLtr x DriverCarMaxFuelPct), DriverCarEstLapTime
@@ -556,6 +557,8 @@ namespace IRDash
             Dictionary<string, object> wi = Map(y, "WeekendInfo");
             s.TrackName = Str(wi, "TrackName"); s.Config = Str(wi, "TrackConfigName");
             s.Official = Str(wi, "Official").Trim() == "1";
+            s.SubSessionId = Str(wi, "SubSessionID").Trim();
+            s.SessionId = Str(wi, "SessionID").Trim();
             s.Track = Str(wi, "TrackDisplayName"); if (s.Track.Length == 0) s.Track = s.TrackName;
             s.IncidentLimit = Int(Str(Map(wi, "WeekendOptions"), "IncidentLimit"));     // "unlimited" -> 0
             { string pl = Str(wi, "TrackPitSpeedLimit"); s.PitLimitKmh = Lead(pl) * (pl.IndexOf("mph", StringComparison.OrdinalIgnoreCase) >= 0 ? 1.609344 : 1); }
@@ -601,6 +604,7 @@ namespace IRDash
                     SdkDriver d = new SdkDriver();
                     d.Idx = Int(idxS); if (d.Idx < 0 || d.Idx > 255) continue;
                     d.Num = Str(r, "CarNumber"); d.UserName = Str(r, "UserName");
+                    d.UserId = Int(Str(r, "UserID")); d.IRating = Int(Str(r, "IRating")); d.CarName = Str(r, "CarScreenName");
                     d.ShortName = Surname(d.UserName);
                     d.ClassId = Int(Str(r, "CarClassID")); d.ClassShort = Str(r, "CarClassShortName"); d.ClassColor = Colour(Str(r, "CarClassColor"));
                     d.IsPaceCar = Str(r, "CarIsPaceCar") == "1"; d.IsSpectator = Str(r, "IsSpectator") == "1"; d.IsAi = Str(r, "CarIsAI") == "1";

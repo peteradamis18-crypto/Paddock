@@ -32,14 +32,23 @@ namespace IRDash
 
         public double Num(string name)
         {
+            return NumAt(name, 0);
+        }
+
+        public double NumAt(string name, int idx)
+        {
             VarDef d;
-            if (!Connected || Vars == null || !Vars.TryGetValue(name, out d) || d.Offset < 0 || d.Offset + 8 > Data.Length) return 0;
+            if (!Connected || Vars == null || idx < 0 || !Vars.TryGetValue(name, out d)) return 0;
+            if (d.Count > 0 && idx >= d.Count) return 0;
+            int sz = d.Type <= 1 ? 1 : (d.Type == 5 ? 8 : 4);
+            int off = d.Offset + idx * sz;
+            if (off < 0 || off + sz > Data.Length) return 0;
             switch (d.Type)
             {
-                case 0: case 1: return Data[d.Offset];
-                case 2: case 3: return BitConverter.ToInt32(Data, d.Offset);
-                case 4: return BitConverter.ToSingle(Data, d.Offset);
-                case 5: return BitConverter.ToDouble(Data, d.Offset);
+                case 0: case 1: return Data[off];
+                case 2: case 3: return BitConverter.ToInt32(Data, off);
+                case 4: return BitConverter.ToSingle(Data, off);
+                case 5: return BitConverter.ToDouble(Data, off);
             }
             return 0;
         }
@@ -571,7 +580,7 @@ namespace IRDash
                         if (Library.Handles(dc)) { int lc; string lj = Library.Do(dc, da, out lc); Send(s, lc, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(lj), "Access-Control-Allow-Origin: *\r\n"); return; }
                         if (RigPage.Handles(dc)) { int rc2; string rj2 = RigPage.Do(dc, da, out rc2); Send(s, rc2, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(rj2), "Access-Control-Allow-Origin: *\r\n"); return; }      // W5-1: RIG's two switches
                         bool ok = Nav.Handles(dc ?? "") ? Nav.Do(dc, da) : Overlays.Handles(dc ?? "") ? Overlays.Do(dc, da) : MyDrive.Handles(dc) ? MyDrive.Do(dc, da)
-                            : Replay.Handles(dc) ? Replay.Do(dc, da) : Gallery.Handles(dc) ? Gallery.Do(dc, da) : Perf.Handles(dc) ? Perf.Do(dc, da) : Vault.Handles(dc) ? Vault.Do(dc, da) : Official.Handles(dc) ? Official.Do(dc, da) : Workbench.Handles(dc) ? Workbench.Do(dc, da) : Sound.Handles(dc) ? Sound.Do(dc, da) : AcAuto.Handles(dc) ? AcAuto.Do(dc, da) : HomeAssistant.Handles(dc) ? HomeAssistant.Do(dc, da) : Debrief.Handles(dc) ? Debrief.Do(dc, da) : Phone.Handles(dc) ? Phone.Do(dc, da) : AiLevel.Handles(dc) ? AiLevel.Do(dc, da) : Guest.Do(dc ?? "", da);
+                            : Replay.Handles(dc) ? Replay.Do(dc, da) : Gallery.Handles(dc) ? Gallery.Do(dc, da) : Perf.Handles(dc) ? Perf.Do(dc, da) : Vault.Handles(dc) ? Vault.Do(dc, da) : Official.Handles(dc) ? Official.Do(dc, da) : Workbench.Handles(dc) ? Workbench.Do(dc, da) : Sound.Handles(dc) ? Sound.Do(dc, da) : AcAuto.Handles(dc) ? AcAuto.Do(dc, da) : HomeAssistant.Handles(dc) ? HomeAssistant.Do(dc, da) : Protest.Handles(dc) ? Protest.Do(dc, da) : Debrief.Handles(dc) ? Debrief.Do(dc, da) : Phone.Handles(dc) ? Phone.Do(dc, da) : AiLevel.Handles(dc) ? AiLevel.Do(dc, da) : Guest.Do(dc ?? "", da);
                         if (!ok && Vault.Refused != null) { KeyMsg.Set(dc, Vault.Refused, "no"); Send(s, 409, "text/plain; charset=utf-8", Encoding.UTF8.GetBytes(Vault.Refused), "Access-Control-Allow-Origin: *\r\n"); return; }      // KEEP in a session: say why
                         Send(s, ok ? 200 : 400, "text/plain", Encoding.ASCII.GetBytes(ok ? "ok" : "no"), "Access-Control-Allow-Origin: *\r\n");
                         return;
@@ -611,6 +620,7 @@ namespace IRDash
                     if (method == "GET" && path == "/workbench/cmd") { Send(s, 200, "application/json", Encoding.UTF8.GetBytes(Workbench.Json()), "Access-Control-Allow-Origin: *\r\n"); return; }   // the deck's last wb-* command for the page (the page reads the same command through the state part "workbench")
                     if (method == "GET" && path == "/api/voice") { Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(Voice.Json()), "Access-Control-Allow-Origin: *\r\n"); return; }   // W13-V1: what TALK is doing (voice.cs)
                     if (method == "GET" && path == "/api/room") { Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(HomeAssistant.Json()), "Access-Control-Allow-Origin: *\r\n"); return; }   // Local LAN Home Assistant room automation
+                    if (method == "GET" && path == "/api/protests") { Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(Protest.Json()), "Access-Control-Allow-Origin: *\r\n"); return; }   // Official race auto-incident protest packets
                     if (method == "GET" && path == "/api/settings") { Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(RigPage.Json()), "Access-Control-Allow-Origin: *\r\n"); return; }   // W5-1: start-up sound and the mic (rigpage.cs)
                     if (method == "GET" && path == "/ac") { Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(AcAuto.Json(ParseQuery(query).ContainsKey("live"))), "Access-Control-Allow-Origin: *\r\n"); return; }   // the AC screen (ac.cs)
                     if (method == "GET" && path == "/ailevel") { Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(AiLevel.Json()), "Access-Control-Allow-Origin: *\r\n"); return; }   // the AI LEVEL deck screen (ailevel.cs)
@@ -2690,8 +2700,9 @@ namespace IRDash
     {
         [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern ulong GetTickCount64();
         static readonly object gate = new object();
-        static int seq; static bool deckSeen; static DateTime deckPollAt = DateTime.MinValue;
+        static int seq; static long startAtMs; static bool deckSeen; static DateTime deckPollAt = DateTime.MinValue;
         static readonly HashSet<string> bootPlayed = new HashSet<string>();
+        static long NowMs() { return (long)(DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalMilliseconds; }
         public static double UptimeSec { get { return GetTickCount64() / 1000.0; } }
         // seconds since the Stream Deck add-on last asked us anything (it asks every 2 s); Rig Doctor uses this
         public static double DeckPollAge { get { lock (gate) return deckPollAt == DateTime.MinValue ? double.MaxValue : (DateTime.Now - deckPollAt).TotalSeconds; } }
@@ -2715,25 +2726,44 @@ namespace IRDash
             }
         }
 
-        public static void Request() { lock (gate) if (!Program.IsDriving) { seq++; introUntil = DateTime.Now.AddSeconds(8); } StateBuilder.Changed("showcase"); }
+        public static void Request()
+        {
+            bool fire = false;
+            lock (gate) if (!Program.IsDriving) { seq++; startAtMs = NowMs() + 500; introUntil = DateTime.Now.AddSeconds(8); fire = true; }
+            if (fire) HomeAssistant.TriggerIgnition(true);
+            StateBuilder.Changed("showcase");
+        }
 
-        // W0-5: the state push's copy: seq and driving only. It never plays the boot intro (only a page's or the deck's own ask does, once).
-        public static string Peek() { lock (gate) return "{\"play\":false,\"seq\":" + seq + ",\"driving\":" + (Program.IsDriving ? "true" : "false") + "}"; }
+        // W0-5: the state push's copy: seq, startAt, and driving. It never plays the boot intro (only a page's or the deck's own ask does, once).
+        public static string Peek() { lock (gate) return "{\"play\":false,\"seq\":" + seq + ",\"startAt\":" + startAtMs + ",\"driving\":" + (Program.IsDriving ? "true" : "false") + "}"; }
 
         // W5-5: the add-on's heartbeat: it is alive (DeckPollAge, the "connected" line) but nothing is asked or played
         public static void Beat() { lock (gate) { deckPollAt = DateTime.Now; deckRoute = "/deck/beat"; if (!deckSeen) { deckSeen = true; Log.W("showcase: Stream Deck add-on connected (heartbeat)"); } } }
 
         public static string Json(string who)
         {
+            bool fireBoot = false;
+            string res;
             lock (gate)
             {
                 who = (who == "deck") ? "deck" : "page";
                 if (who == "deck") { deckPollAt = DateTime.Now; deckRoute = "/deck/summary"; }
                 if (who == "deck" && !deckSeen) { deckSeen = true; Log.W("showcase: Stream Deck add-on connected"); }
                 bool play = false;
-                if (!Program.IsDriving && UptimeSec < 600 && !bootPlayed.Contains(who)) { play = true; bootPlayed.Add(who); introUntil = DateTime.Now.AddSeconds(8); }
-                return "{\"play\":" + (play ? "true" : "false") + ",\"seq\":" + seq + ",\"driving\":" + (Program.IsDriving ? "true" : "false") + "}";
+                if (!Program.IsDriving && UptimeSec < 600 && !bootPlayed.Contains(who))
+                {
+                    play = true;
+                    bool firstBoot = bootPlayed.Count == 0;
+                    bootPlayed.Add(who);
+                    long now = NowMs();
+                    if (firstBoot || startAtMs < now - 2000) startAtMs = now + 500;
+                    introUntil = DateTime.Now.AddSeconds(8);
+                    fireBoot = firstBoot;
+                }
+                res = "{\"play\":" + (play ? "true" : "false") + ",\"seq\":" + seq + ",\"startAt\":" + startAtMs + ",\"driving\":" + (Program.IsDriving ? "true" : "false") + "}";
             }
+            if (fireBoot) HomeAssistant.TriggerIgnition(false);
+            return res;
         }
     }
 
