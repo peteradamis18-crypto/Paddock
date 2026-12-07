@@ -25,7 +25,8 @@ namespace IRDash
         const string PDesc = "{a45c254e-df1c-4efd-8020-67d146a850e0},2";        // "Headset", "Microphone"
         const string PFull = "{a45c254e-df1c-4efd-8020-67d146a850e0},14";       // the full friendly name, when Windows stored one
         const string PIface = "{b3f8fa53-0004-438e-9003-51a46e139bfc},6";       // the device it is on: "Arctis 7P+"
-        static readonly HashSet<string> Commands = new HashSet<string> { "startupsound", "mic" };
+        static readonly HashSet<string> Commands = new HashSet<string> { "startupsound", "mic", "theme" };
+        static readonly string[] ThemeOrder = new[] { "atelier", "silverstone", "chrono", "monza", "classic" };
         static readonly object gate = new object();
 
         public sealed class Mic { public string Name; public bool Default; }
@@ -35,6 +36,15 @@ namespace IRDash
 
         public static bool StartupSound { get { return Get("startup_sound", "on").ToLowerInvariant() != "off"; } }
         public static string MicName { get { return Get("mic", ""); } }
+        public static string Theme
+        {
+            get
+            {
+                string t = Get("theme", "atelier").ToLowerInvariant();
+                for (int i = 0; i < ThemeOrder.Length; i++) if (ThemeOrder[i] == t) return t;
+                return "atelier";
+            }
+        }
 
         // Windows' own name for a recording device, as Chrome shows it as the track label: "Headset (Arctis 7P+)"
         public static string NameOf(string desc, string iface, string full)
@@ -115,6 +125,7 @@ namespace IRDash
             // W34-C: the PHONE row (phone.cs): the address the phone app uses now and how many phones are paired (PHONE · 192.168.7.13 · 2 PAIRED)
             string phone; try { phone = Phone.RigJson(); } catch { phone = "null"; }
             return sb.Append("],\"voice\":").Append(Json_.S(voice)).Append(",\"voiceKeyFile\":").Append(keyFile ? "true" : "false").Append(",\"voiceTrack\":").Append(Json_.S(vtrack))
+                     .Append(",\"theme\":").Append(Json_.S(Theme))
                      .Append(",\"phone\":").Append(phone).Append('}').ToString();
         }
 
@@ -131,6 +142,26 @@ namespace IRDash
                 {
                     string v = a.ToLowerInvariant();
                     if (v == "on" || v == "off") { Save("startup_sound", v); say = v == "on" ? "Start-up sound on" : "Start-up sound off"; }
+                }
+                else if (c == "theme")
+                {
+                    string v = a.ToLowerInvariant();
+                    string pick = null;
+                    if (v == "next")
+                    {
+                        int idx = Array.IndexOf(ThemeOrder, Theme);
+                        pick = ThemeOrder[(Math.Max(0, idx) + 1) % ThemeOrder.Length];
+                    }
+                    else
+                    {
+                        for (int i = 0; i < ThemeOrder.Length; i++) if (ThemeOrder[i] == v) { pick = v; break; }
+                    }
+                    if (pick != null)
+                    {
+                        Save("theme", pick);
+                        say = "Theme: " + pick;
+                        try { HomeAssistant.ApplyThemeScene(pick); } catch { }
+                    }
                 }
                 else if (c == "mic")
                 {

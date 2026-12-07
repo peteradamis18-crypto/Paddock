@@ -8,14 +8,15 @@
    RULES (tests\design-lint-test.ps1 enforces them): 1. no colour literal (#hex, rgb, hsl) outside this file;
    2. seat pages never go under --t-body (24 px), lean-in pages never under --t-label (20 px). */
 :root {
-  --bg: #050505; --panel: #0E0E0E; --line: rgba(242, 238, 228, .16);
-  --ink: #F2EEE4; --muted: rgba(242, 238, 228, .55); --dim: rgba(242, 238, 228, .30);
-  --gold: #C9A24B; --gold-ink: #0A0A0A; --gold-dim: rgba(201, 162, 75, .50);
+  --bg: #08080A; --bg-glow: radial-gradient(120% 85% at 50% 0%, #171410 0%, #09090B 58%, #060608 100%);
+  --panel: #11100F; --line: rgba(214, 180, 108, .20);
+  --ink: #F5F1E8; --muted: rgba(245, 241, 232, .58); --dim: rgba(245, 241, 232, .32);
+  --gold: #D6B46C; --gold-ink: #0D0B08; --gold-dim: rgba(214, 180, 108, .52);
   --gain: #3DDC84; --loss: #FF6B5E;  /* --gain merged with --timing-green: one green that means "better" (polish R4, critique-race 11) */ --amber: #FFA630; --cyan: #3CCBEA;
   /* 1000x design system (docs/rework/1000x/design-system.md): surfaces and text tiers, timing colours, the F3 lap rule, status chips.
      Rules: deltas are coloured digits on black; chips are black letters on a colour block; class colours are plate fills only. */
-  --raise: #1A1A1A; --rule: rgba(242, 238, 228, .08); --ink-2: #B9B4AA; --ink-3: #8F8A82; --ink-4: #5E5B56;
-  --gold-wash: rgba(201, 162, 75, .14);
+  --raise: #1C1A18; --rule: rgba(245, 241, 232, .09); --ink-2: #BDB7AC; --ink-3: #928C83; --ink-4: #615D56;
+  --gold-wash: rgba(214, 180, 108, .15);
   --timing-purple: #B36BFF; --timing-green: #3DDC84; --timing-invalid: #8F8A82;
   --lap-ahead: #FF8A8A; --lap-behind: #6FA8FF; --lap-pit: #8F8A82;
   --chip-out: #22C55E; --chip-tow: #FF7A1A; --chip-off: #FFD400; --chip-dc: #E5484D; --chip-ink: #0A0A0A;
@@ -37,9 +38,31 @@
   --ease: cubic-bezier(.2, .8, .2, 1);         /* slow in, fast out; no bounce */
 }
 :root[data-gold="bright"] { --gold: #F2C230; --gold-ink: #0A0A0A; --gold-dim: rgba(242, 194, 48, .50); }
+:root[data-theme="silverstone"] {
+  --bg: #070C16; --bg-glow: radial-gradient(120% 85% at 50% 0%, #101B2E 0%, #070C16 60%, #050810 100%);
+  --panel: #0E1626; --raise: #182338; --line: rgba(56, 189, 248, .22); --rule: rgba(236, 242, 250, .10);
+  --ink: #ECF2FA; --muted: rgba(236, 242, 250, .58); --dim: rgba(236, 242, 250, .32);
+  --gold: #38BDF8; --gold-ink: #04121F; --gold-dim: rgba(56, 189, 248, .52); --gold-wash: rgba(56, 189, 248, .15);
+}
+:root[data-theme="chrono"] {
+  --bg: #080E0C; --bg-glow: radial-gradient(120% 85% at 50% 0%, #111F19 0%, #090E0C 60%, #060908 100%);
+  --panel: #0F1815; --raise: #182620; --line: rgba(200, 163, 85, .24); --rule: rgba(243, 239, 228, .10);
+  --ink: #F3EFE4; --muted: rgba(243, 239, 228, .58); --dim: rgba(243, 239, 228, .32);
+  --gold: #10B981; --gold-ink: #03150E; --gold-dim: rgba(16, 185, 129, .52); --gold-wash: rgba(16, 185, 129, .15);
+}
+:root[data-theme="monza"] {
+  --bg: #050506; --bg-glow: radial-gradient(120% 85% at 50% 0%, #1C0D0E 0%, #060607 58%, #030304 100%);
+  --panel: #0F0E0F; --raise: #1B191A; --line: rgba(230, 46, 45, .26); --rule: rgba(248, 248, 248, .10);
+  --ink: #F8F8F8; --muted: rgba(248, 248, 248, .58); --dim: rgba(248, 248, 248, .32);
+  --gold: #E62E2D; --gold-ink: #FFFFFF; --gold-dim: rgba(230, 46, 45, .56); --gold-wash: rgba(230, 46, 45, .16);
+}
+:root[data-theme="classic"] {
+  --bg: #050505; --bg-glow: #050505; --panel: #0E0E0E; --raise: #1A1A1A;
+  --line: rgba(242, 238, 228, .16); --gold: #C9A24B; --gold-ink: #0A0A0A; --gold-dim: rgba(201, 162, 75, .50);
+}
 
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); overflow: hidden;
+html, body { margin: 0; height: 100%; background: var(--bg); background-image: var(--bg-glow); color: var(--ink); overflow: hidden;
   font-family: var(--font); font-size: var(--t-body); font-weight: 400; font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased; color-scheme: dark; }
 button { font-family: inherit; cursor: pointer; }

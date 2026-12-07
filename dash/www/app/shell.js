@@ -218,6 +218,7 @@ const Shell = {
     ['pointerdown', 'keydown', 'wheel'].forEach(n => window.addEventListener(n, () => Idle.press(), { capture: true, passive: true }));
     window.addEventListener('hashchange', () => { const n = (/^#\/([a-z]+)/.exec(location.hash) || [])[1]; if (n && n !== this.cur) this.go(n, { from: 'press', why: 'hash' }); });
     data.on('state', (st, ch) => {
+      if (st && st.settings && st.settings.theme) document.documentElement.dataset.theme = st.settings.theme;
       Guests.state(st, ch);
       this.follow(st, ch);
       Banner.state(st, ch);

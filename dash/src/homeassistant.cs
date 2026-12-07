@@ -23,7 +23,12 @@ namespace IRDash
         public static bool Auto = true;
         public static string TokenFileOverride;
 
-        static readonly HashSet<string> Scenes = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "race", "ignition", "bright", "dim", "off", "toggle" };
+        static readonly HashSet<string> Scenes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "race", "ignition", "bright", "dim", "off", "toggle", "showroom",
+            "music_play", "music_pause", "music_toggle", "music_next", "music_vol_up", "music_vol_down"
+        };
+        const string OfficeMedia = "media_player.office_office";
         static readonly object gate = new object();
         static string lastScene = "";
         static string lastErr = "";
@@ -61,6 +66,13 @@ namespace IRDash
             if (!Configured) { Log.W("room: no dash\\ha.token configured"); return false; }
             ApplyAsync(scene, "press");
             return true;
+        }
+
+        public static void ApplyThemeScene(string theme)
+        {
+            if (!Configured || Program.IsDriving) return;
+            string t = (theme ?? "").Trim().ToLowerInvariant();
+            ApplyAsync("theme_" + t, "theme switch");
         }
 
         public static void SessionStarted()
@@ -115,17 +127,33 @@ namespace IRDash
             }
             else if (scene == "race")
             {
-                // Zero-glare race cockpit: main overhead off, subtle 15% warm ambient glow
+                // Zero-glare race cockpit: main overhead off, subtle 15% warm ambient glow, and auto-pause Office HomePod/Apple TV
+                TryCallService(tok, "media_player", "media_pause", "{\"entity_id\":\"" + OfficeMedia + "\"}");
                 CallService(tok, "light", "turn_off", "{\"entity_id\":[\"light.office_main_lights\"]}");
                 CallService(tok, "light", "turn_on", "{\"entity_id\":[\"light.office_ambient_1\",\"light.office_ambient_2\",\"light.office_ambient_3\"],\"brightness_pct\":15,\"kelvin\":2700}");
                 CallService(tok, "light", "turn_on", "{\"entity_id\":[\"light.office_glow\"],\"brightness_pct\":15}");
             }
+            else if (scene == "showroom")
+            {
+                // Unified friend-demo / walk-in showroom: theme-matched room lights + Office HomePod play + synchronized 5-light Cockpit Ignition
+                ApplyThemeLights(tok, RigPage.Theme);
+                TryCallService(tok, "media_player", "media_play", "{\"entity_id\":\"" + OfficeMedia + "\"}");
+                if (!Program.IsDriving) Showcase.Request();
+            }
+            else if (scene.StartsWith("theme_", StringComparison.Ordinal))
+            {
+                ApplyThemeLights(tok, scene.Substring(6));
+            }
+            else if (scene == "music_play") { CallService(tok, "media_player", "media_play", "{\"entity_id\":\"" + OfficeMedia + "\"}"); }
+            else if (scene == "music_pause") { CallService(tok, "media_player", "media_pause", "{\"entity_id\":\"" + OfficeMedia + "\"}"); }
+            else if (scene == "music_toggle") { CallService(tok, "media_player", "media_play_pause", "{\"entity_id\":\"" + OfficeMedia + "\"}"); }
+            else if (scene == "music_next") { CallService(tok, "media_player", "media_next_track", "{\"entity_id\":\"" + OfficeMedia + "\"}"); }
+            else if (scene == "music_vol_up") { CallService(tok, "media_player", "volume_up", "{\"entity_id\":\"" + OfficeMedia + "\"}"); }
+            else if (scene == "music_vol_down") { CallService(tok, "media_player", "volume_down", "{\"entity_id\":\"" + OfficeMedia + "\"}"); }
             else if (scene == "ignition")
             {
-                // Broadcast gold/warm cockpit ambiance
-                CallService(tok, "light", "turn_on", "{\"entity_id\":[\"light.office_main_lights\"],\"brightness_pct\":25}");
-                CallService(tok, "light", "turn_on", "{\"entity_id\":[\"light.office_ambient_1\",\"light.office_ambient_2\",\"light.office_ambient_3\"],\"brightness_pct\":60,\"kelvin\":2700}");
-                CallService(tok, "light", "turn_on", "{\"entity_id\":[\"light.office_glow\"],\"brightness_pct\":65}");
+                // Theme-matched broadcast cockpit ambiance
+                ApplyThemeLights(tok, RigPage.Theme);
             }
             else if (scene == "dim")
             {
@@ -148,6 +176,35 @@ namespace IRDash
                 cachedAt = DateTime.MinValue;
             }
             Log.W("room: applied scene '" + scene + "' (" + why + ")");
+        }
+
+        static void ApplyThemeLights(string tok, string theme)
+        {
+            if (theme == "silverstone")
+            {
+                CallService(tok, "light", "turn_off", "{\"entity_id\":[\"light.office_main_lights\"]}");
+                CallService(tok, "light", "turn_on", "{\"entity_id\":[\"light.office_ambient_1\",\"light.office_ambient_2\",\"light.office_ambient_3\"],\"brightness_pct\":45,\"kelvin\":4200}");
+                CallService(tok, "light", "turn_on", "{\"entity_id\":[\"light.office_glow\"],\"brightness_pct\":45}");
+            }
+            else if (theme == "chrono")
+            {
+                CallService(tok, "light", "turn_on", "{\"entity_id\":[\"light.office_main_lights\"],\"brightness_pct\":15}");
+                CallService(tok, "light", "turn_on", "{\"entity_id\":[\"light.office_ambient_1\",\"light.office_ambient_2\",\"light.office_ambient_3\"],\"brightness_pct\":55,\"kelvin\":2900}");
+                CallService(tok, "light", "turn_on", "{\"entity_id\":[\"light.office_glow\"],\"brightness_pct\":55}");
+            }
+            else if (theme == "monza")
+            {
+                CallService(tok, "light", "turn_off", "{\"entity_id\":[\"light.office_main_lights\"]}");
+                CallService(tok, "light", "turn_on", "{\"entity_id\":[\"light.office_ambient_1\",\"light.office_ambient_2\",\"light.office_ambient_3\"],\"brightness_pct\":35,\"kelvin\":2200}");
+                CallService(tok, "light", "turn_on", "{\"entity_id\":[\"light.office_glow\"],\"brightness_pct\":35}");
+            }
+            else
+            {
+                // Scuderia Atelier (default): warm smoked architectural gold
+                CallService(tok, "light", "turn_on", "{\"entity_id\":[\"light.office_main_lights\"],\"brightness_pct\":20}");
+                CallService(tok, "light", "turn_on", "{\"entity_id\":[\"light.office_ambient_1\",\"light.office_ambient_2\",\"light.office_ambient_3\"],\"brightness_pct\":65,\"kelvin\":2700}");
+                CallService(tok, "light", "turn_on", "{\"entity_id\":[\"light.office_glow\"],\"brightness_pct\":65}");
+            }
         }
 
         static bool AnyOfficeLightOn(string tok)
@@ -208,7 +265,9 @@ namespace IRDash
               .Append(",\"scene\":").Append(Json_.S(sc))
               .Append(",\"at\":").Append(at.ToString(System.Globalization.CultureInfo.InvariantCulture))
               .Append(",\"error\":").Append(Json_.S(err))
-              .Append(",\"scenes\":[\"race\",\"ignition\",\"bright\",\"dim\",\"off\",\"toggle\"]")
+              .Append(",\"scenes\":[\"race\",\"ignition\",\"showroom\",\"bright\",\"dim\",\"off\",\"toggle\",\"music_play\",\"music_pause\",\"music_toggle\",\"music_next\",\"music_vol_up\",\"music_vol_down\"]")
+              .Append(",\"mediaEntity\":").Append(Json_.S(OfficeMedia))
+              .Append(",\"theme\":").Append(Json_.S(RigPage.Theme))
               .Append('}');
             return sb.ToString();
         }

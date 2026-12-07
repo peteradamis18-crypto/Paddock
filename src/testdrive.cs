@@ -896,6 +896,76 @@ namespace IRDeck
             return ok;
         }
 
+        // Series-accurate AI start type: standing start for TCR, open-wheel road, Porsche Cup, MX-5/GR86/Clio/Supercars/RX;
+        // rolling start + Short Parade Lap for GT3, GT4, GTE, GTP, LMP, IMSA, NASCAR, Oval.
+        static bool AiWantsStandingStart(string carName)
+        {
+            string s = (carName ?? "").ToLowerInvariant();
+            if (s.Length == 0) return false;
+            // Explicit rolling-start classes first (avoid false positives like "911 GT3 R" vs "911 GT3 Cup")
+            if (s.Contains("gt3 cup") || s.Contains("992") || s.Contains("porsche cup")) return true;
+            if (s.Contains("gt3") || s.Contains("gt4") || s.Contains("gte") || s.Contains("gtp") || s.Contains("lmp") || s.Contains("nascar") || s.Contains("next gen") || s.Contains("xfinity") || s.Contains("arca") || s.Contains("late model") || s.Contains("truck") || s.Contains("stock car") || s.Contains("hybrid") || s.Contains("963") || s.Contains("499p") || s.Contains("arx-06")) return false;
+            string[] standing = {
+                "tcr", "touring", "civic type r", "elantra n", "rs 3 lms", "veloster n",
+                "formula", "f1", "f3", "f4", "ir-04", "sf23", "super formula", "sf lights", "fr2.0", "fr3.5",
+                "w12", "w13", "mp4-30", "skip barber", "ff1600", "vee", "lotus 49", "lotus 79", "usf 2000", "pm-18",
+                "mx-5", "miata", "gr86", "clio", "radical", "supercar", "commodore", "gen3", "rallycross", " rx"
+            };
+            for (int i = 0; i < standing.Length; i++) if (s.Contains(standing[i])) return true;
+            return false;
+        }
+
+        // Track Options step: enforce series-accurate Standing Start or Rolling Start + Short Parade Lap ON.
+        // Never blocks an AI race start if iRacing renames a Track Options control.
+        static bool AiApplyStartRules(AutomationElement window, string carName)
+        {
+            bool standing = AiWantsStandingStart(carName);
+            string wantStart = standing ? "Standing" : "Rolling";
+            AutomationElement modal = AiModal(window);
+            UEl step = modal == null ? null : AiById(AiElements(modal), "wizard-sidebar-link-set-track-options");
+            if (step == null || !AiPress(step)) { Log("airace start-rules: Track Options step unavailable - left as-is"); return false; }
+            Thread.Sleep(600);
+            bool startOk = AiPickMenu(window, "Start Type", wantStart);
+            bool paradeOk = true;
+            if (!standing)
+            {
+                // Ensure "Short Parade Lap" toggle switch on the same horizontal row is ON
+                modal = AiModal(window);
+                if (modal != null)
+                {
+                    List<UEl> els = AiElements(modal);
+                    UEl lbl = els.Find(u => u.Type == ControlType.Text && u.Name.IndexOf("Short Parade Lap", StringComparison.OrdinalIgnoreCase) >= 0 && u.R.Height > 0);
+                    if (lbl != null)
+                    {
+                        double cy = lbl.R.Y + lbl.R.Height / 2.0;
+                        UEl sw = null; double bestDx = double.MaxValue;
+                        foreach (UEl u in els)
+                        {
+                            if (!u.Id.StartsWith("toggle-switch", StringComparison.Ordinal) && u.Type != ControlType.CheckBox) continue;
+                            if (u.R.X <= lbl.R.X || Math.Abs((u.R.Y + u.R.Height / 2.0) - cy) > 18) continue;
+                            double dx = u.R.X - lbl.R.X;
+                            if (dx < bestDx) { bestDx = dx; sw = u; }
+                        }
+                        if (sw != null)
+                        {
+                            bool? on = DamageSwitchRead(sw);
+                            if (on == false)
+                            {
+                                ClickEl(sw);
+                                Thread.Sleep(250);
+                                on = DamageSwitchRead(sw);
+                            }
+                            paradeOk = (on == true);
+                        }
+                        else paradeOk = false;
+                    }
+                    else paradeOk = false;
+                }
+            }
+            Log("airace start-rules: car='" + carName + "' -> " + wantStart + " (" + (startOk ? "ok" : "unchanged") + ")" + (standing ? "" : ", Short Parade Lap (" + (paradeOk ? "ON" : "not verified") + ")"));
+            return startOk && paradeOk;
+        }
+
         // The whole job: the AI Opponents step set the way the AI LEVEL screen says. false = something did not take (logged; AI RACE says so).
         static bool AiApplyLevel(AutomationElement window)
         {
@@ -1134,6 +1204,7 @@ namespace IRDeck
                     modal = AiModal(window); if (AiPickRow(modal, combo.Track, false, null, rs => BestTrackRow(rs, u => AiRowName(u.Name), combo.Track)) == null) return AiStop("TRACK NOT FOUND", combo.Track + " is unavailable", window);
                 }
                 if (aiSurveyAi) return AiSurveyAiStep(window);
+                try { AiApplyStartRules(window, combo.Car); } catch (Exception ex) { Log("airace start-rules: " + ex.Message); }
                 bool levelSet = AiApplyLevel(window);
                 if (aiApplyOnly)
                 {
