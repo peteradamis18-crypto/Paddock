@@ -154,9 +154,9 @@ namespace IRDash
         }
         static bool OneDriveRunning()
         {
-            Process[] ps = Proc.ByName("OneDrive");
-            try { int me = Process.GetCurrentProcess().SessionId; foreach (Process p in ps) { try { if (p.SessionId == me) return true; } catch { } } return false; }
-            finally { Proc.Dispose(ps); }
+            // W60-A: use the cached kernel snapshot (SimWatch) instead of Proc.ByName (eliminates ~3,955 .NET process scans per 11h and 13 mid-session scans)
+            bool[] r = SimWatch.Each(new[] { "OneDrive" }, 1000);
+            return r != null && r.Length > 0 && r[0];
         }
 
         // the service's state without System.ServiceProcess (no new reference for every harness that compiles dash\src)

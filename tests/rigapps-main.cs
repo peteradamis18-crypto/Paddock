@@ -59,13 +59,13 @@ namespace IRDash
             Console.WriteLine("1. the three apps: names, processes, paths (the ones irdeck rigon starts)");
             Ok("simhub = SimHubWPF, C:\\Program Files (x86)\\SimHub\\SimHubWPF.exe, no arguments", RigApps.Find("simhub").Proc == "SimHubWPF" && RigApps.Find("simhub").Exe == @"C:\Program Files (x86)\SimHub\SimHubWPF.exe" && RigApps.Find("simhub").Args == "", null);
             Ok("wheel = sc-tuner, C:\\Program Files\\SimucubeTuner\\sc-tuner.exe --tray", RigApps.Find("wheel").Proc == "sc-tuner" && RigApps.Find("wheel").Exe == @"C:\Program Files\SimucubeTuner\sc-tuner.exe" && RigApps.Find("wheel").Args == "--tray", null);
-            Ok("bk = bk-connect, C:\\Program Files\\ButtKicker\\connect\\bk-connect.exe --minimized", RigApps.Find("bk").Proc == "bk-connect" && RigApps.Find("bk").Exe == @"C:\Program Files\ButtKicker\connect\bk-connect.exe" && RigApps.Find("bk").Args == "--minimized", null);
+            Ok("sensit = cockpit_v2, SensitHaptics Cockpit V2 --autostarted", RigApps.Find("sensit").Proc == "cockpit_v2" && RigApps.Find("sensit").Exe == RigApps.SensitExe && RigApps.Find("sensit").Args == "--autostarted", null);
 
             Console.WriteLine("2. health list (the RIG page's rows): ok and failing states");
             Rig("up", "up", "up");
             var h = Apps(Health());
-            Ok("all three up: simhub/wheel/bk state ok, why \"running\", names Flag lights / Wheel / ButtKicker", G(h["simhub"], "state") == "ok" && G(h["wheel"], "state") == "ok" && G(h["bk"], "state") == "ok" && G(h["bk"], "why") == "running" &&
-               G(h["simhub"], "name") == "Flag lights" && G(h["wheel"], "name") == "Wheel" && G(h["bk"], "name") == "ButtKicker", Health());
+            Ok("all three up: simhub/wheel/sensit state ok, why \"running\", names Flag lights / Wheel / Haptics", G(h["simhub"], "state") == "ok" && G(h["wheel"], "state") == "ok" && G(h["sensit"], "state") == "ok" && G(h["sensit"], "why") == "running" &&
+               G(h["simhub"], "name") == "Flag lights" && G(h["wheel"], "name") == "Wheel" && G(h["sensit"], "name") == "Haptics", Health());
             Ok("SimHub up with the Flags Only profile saved: profile \"ok\"", G(h["simhub"], "profile") == "ok", Health());
             Ok("the deck entry before them is untouched (valid JSON, 4 apps)", h.Count == 4 && h.ContainsKey("deck"), Health());
             Rig("down", "up", "up"); h = Apps(Health());
@@ -73,9 +73,9 @@ namespace IRDash
             Rig("up", "down", "up"); h = Apps(Health());
             Ok("Simucube Tuner down: wheel \"off\" / \"not running\"", G(h["wheel"], "state") == "off" && G(h["wheel"], "why") == "not running" && G(h["simhub"], "state") == "ok", Health());
             Rig("up", "up", "down"); h = Apps(Health());
-            Ok("HaptiConnect down: bk \"off\" / \"not running\"", G(h["bk"], "state") == "off" && G(h["bk"], "why") == "not running", Health());
+            Ok("Sensit Cockpit down: sensit \"off\" / \"not running\"", G(h["sensit"], "state") == "off" && G(h["sensit"], "why") == "not running", Health());
             Rig("absent", "absent", "absent"); h = Apps(Health());
-            Ok("none installed: none listed (like CrewChief and the overlays)", !h.ContainsKey("simhub") && !h.ContainsKey("wheel") && !h.ContainsKey("bk") && h.Count == 1, Health());
+            Ok("none installed: none listed (like CrewChief and the overlays)", !h.ContainsKey("simhub") && !h.ContainsKey("wheel") && !h.ContainsKey("sensit") && h.Count == 1, Health());
             RigApps.SimHubDevices = Path.Combine(fixDir, "other-profile");
             Rig("up", "up", "up"); h = Apps(Health());
             Ok("SimHub up with another flag profile saved: simhub state \"profile\", why \"wrong profile\"", G(h["simhub"], "state") == "profile" && G(h["simhub"], "why") == "wrong profile" && G(h["simhub"], "profile") == "other", Health());
@@ -86,15 +86,15 @@ namespace IRDash
             Console.WriteLine("3. Rig Doctor's items (name, state, a 2-4 word reason)");
             RigApps.SimHubDevices = Path.Combine(fixDir, "flags-only");
             Rig("up", "up", "up");
-            string[] i1 = Doctor.CheckRigAppForTest("simhub"), i2 = Doctor.CheckRigAppForTest("wheel"), i3 = Doctor.CheckRigAppForTest("bk");
-            Ok("up: \"SimHub running\" / \"Simucube Tuner running\" / \"HaptiConnect running\", state ok, no fix", i1[2] == "ok" && i1[3] == "SimHub running" && i2[3] == "Simucube Tuner running" && i3[3] == "HaptiConnect running" && i1[4] == "" && i3[2] == "ok", string.Join(" / ", i1) + " | " + string.Join(" / ", i3));
-            Ok("item names: Flag lights (SimHub), Wheel (Simucube Tuner), ButtKicker (HaptiConnect)", i1[1] == "Flag lights (SimHub)" && i2[1] == "Wheel (Simucube Tuner)" && i3[1] == "ButtKicker (HaptiConnect)", null);
+            string[] i1 = Doctor.CheckRigAppForTest("simhub"), i2 = Doctor.CheckRigAppForTest("wheel"), i3 = Doctor.CheckRigAppForTest("sensit");
+            Ok("up: \"SimHub running\" / \"Simucube Tuner running\" / \"Sensit Cockpit running\", state ok, no fix", i1[2] == "ok" && i1[3] == "SimHub running" && i2[3] == "Simucube Tuner running" && i3[3] == "Sensit Cockpit running" && i1[4] == "" && i3[2] == "ok", string.Join(" / ", i1) + " | " + string.Join(" / ", i3));
+            Ok("item names: Flag lights (SimHub), Wheel (Simucube Tuner), Haptics (Sensit)", i1[1] == "Flag lights (SimHub)" && i2[1] == "Wheel (Simucube Tuner)" && i3[1] == "Haptics (Sensit)", null);
             Rig("down", "down", "down");
-            i1 = Doctor.CheckRigAppForTest("simhub"); i2 = Doctor.CheckRigAppForTest("wheel"); i3 = Doctor.CheckRigAppForTest("bk");
-            Ok("down: state bad, \"SimHub not running\" / \"Simucube Tuner not running\" / \"HaptiConnect not running\", fix \"Press RIG ON\"", i1[2] == "bad" && i2[2] == "bad" && i3[2] == "bad" && i1[3] == "SimHub not running" && i2[3] == "Simucube Tuner not running" && i3[3] == "HaptiConnect not running" && i3[4] == "Press RIG ON", string.Join(" / ", i1));
+            i1 = Doctor.CheckRigAppForTest("simhub"); i2 = Doctor.CheckRigAppForTest("wheel"); i3 = Doctor.CheckRigAppForTest("sensit");
+            Ok("down: state bad, \"SimHub not running\" / \"Simucube Tuner not running\" / \"Sensit Cockpit not running\", fix \"Press RIG ON\"", i1[2] == "bad" && i2[2] == "bad" && i3[2] == "bad" && i1[3] == "SimHub not running" && i2[3] == "Simucube Tuner not running" && i3[3] == "Sensit Cockpit not running" && i3[4] == "Press RIG ON", string.Join(" / ", i1));
             Rig("absent", "absent", "absent");
-            i1 = Doctor.CheckRigAppForTest("bk");
-            Ok("not installed: warn \"HaptiConnect not installed\" (never installs)", i1[2] == "warn" && i1[3] == "HaptiConnect not installed", string.Join(" / ", i1));
+            i1 = Doctor.CheckRigAppForTest("sensit");
+            Ok("not installed: warn \"Sensit Cockpit not installed\" (never installs)", i1[2] == "warn" && i1[3] == "Sensit Cockpit not installed", string.Join(" / ", i1));
             string[] f1 = Doctor.CheckFlagProfileForTest();
             Ok("flag profile saved as Flags Only: ok \"Flags Only profile\"", f1[0] == "simhub_profile" && f1[2] == "ok" && f1[3] == "Flags Only profile", string.Join(" / ", f1));
             RigApps.SimHubDevices = Path.Combine(fixDir, "other-profile"); f1 = Doctor.CheckFlagProfileForTest();
@@ -106,17 +106,17 @@ namespace IRDash
             RigApps.SimHubDevices = Path.Combine(fixDir, "backup-only"); f1 = Doctor.CheckFlagProfileForTest();
             Ok("a DF-8 file only under _Backups is not read: \"Flag profile unread\"", f1[3] == "Flag profile unread", string.Join(" / ", f1));
             bool short_ = true;
-            foreach (string id in new[] { "simhub", "wheel", "bk" }) foreach (string s in new[] { "up", "down", "absent" }) { Rig(s, s, s); if (Words(Doctor.CheckRigAppForTest(id)[3]) > 4) short_ = false; }
+            foreach (string id in new[] { "simhub", "wheel", "sensit" }) foreach (string s in new[] { "up", "down", "absent" }) { Rig(s, s, s); if (Words(Doctor.CheckRigAppForTest(id)[3]) > 4) short_ = false; }
             Ok("every reason is 2-4 words", short_, null);
 
             Console.WriteLine("4. the fix: starts only an installed app that is not running, from its known exe, with rigon's arguments");
             Rig("up", "up", "up"); launched.Clear();
-            Ok("all running: nothing started", RigApps.StartIfDown("simhub", 1) == null && RigApps.StartIfDown("wheel", 1) == null && RigApps.StartIfDown("bk", 1) == null && launched.Count == 0, string.Join(",", launched));
+            Ok("all running: nothing started", RigApps.StartIfDown("simhub", 1) == null && RigApps.StartIfDown("wheel", 1) == null && RigApps.StartIfDown("sensit", 1) == null && launched.Count == 0, string.Join(",", launched));
             Rig("absent", "absent", "absent"); launched.Clear();
-            Ok("not installed: nothing started (never installs or downloads)", RigApps.StartIfDown("bk", 1) == null && launched.Count == 0, string.Join(",", launched));
+            Ok("not installed: nothing started (never installs or downloads)", RigApps.StartIfDown("sensit", 1) == null && launched.Count == 0, string.Join(",", launched));
             Rig("up", "up", "down"); launched.Clear(); launchComesUp = true;
-            string did = RigApps.StartIfDown("bk", 1);
-            Ok("HaptiConnect down: one launch of C:\\Program Files\\ButtKicker\\connect\\bk-connect.exe --minimized, \"started bk-connect\"", did == "started bk-connect" && launched.Count == 1 && launched[0] == @"C:\Program Files\ButtKicker\connect\bk-connect.exe|--minimized", did + " " + string.Join(",", launched));
+            string did = RigApps.StartIfDown("sensit", 1);
+            Ok("Sensit Cockpit down: one launch with --autostarted, \"started cockpit_v2\"", did == "started cockpit_v2" && launched.Count == 1 && launched[0] == RigApps.SensitExe + "|--autostarted", did + " " + string.Join(",", launched));
             Rig("down", "up", "up"); launched.Clear(); launchComesUp = false;
             did = RigApps.StartIfDown("simhub", 1);
             Ok("SimHub down and it does not come up: one launch, the fix reports nothing done (null)", did == null && launched.Count == 1 && launched[0] == @"C:\Program Files (x86)\SimHub\SimHubWPF.exe|", string.Join(",", launched));
@@ -145,8 +145,8 @@ namespace IRDash
             int checks0 = RigApps.Checks; int goneAt = -1;
             for (int s = 0; s < 60; s += 4)
             {
-                if (s == 20) up.Remove("bk-connect");                  // HaptiConnect dies at 20 s
-                if (goneAt < 0 && G(Apps(Health())["bk"], "state") == "off") goneAt = s;
+                if (s == 20) up.Remove("cockpit_v2");                  // Sensit Cockpit dies at 20 s
+                if (goneAt < 0 && G(Apps(Health())["sensit"], "state") == "off") goneAt = s;
                 clock = clock.AddSeconds(4);
             }
             int checks = RigApps.Checks - checks0;

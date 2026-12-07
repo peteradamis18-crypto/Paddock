@@ -174,7 +174,7 @@ function pfRenderFilters() {
   if (PF.track && !byTrack.has(PF.track)) PF.track = '';
   el.appendChild(group('Track', [chip('All', !PF.track, null, () => { PF.track = ''; PF.car = ''; pfRenderFilters(); pfDraw(); })].concat(tracks.slice(0, 6).map(([k, e]) => chip(e.name, PF.track === k, e.n, () => { PF.track = k; PF.car = ''; pfRenderFilters(); pfDraw(); })))));
   const pool = all.filter(s => !PF.track || s.key === PF.track);
-  const byCar = new Map(); for (const s of pool) byCar.set(s.car, (byCar.get(s.car) || 0) + 1);
+  const byCar = new Map(); for (const s of pool) if (s.car) byCar.set(s.car, (byCar.get(s.car) || 0) + 1);
   if (PF.car && !byCar.has(PF.car)) PF.car = '';
   if (byCar.size > 1) el.appendChild(group('Car', [chip('All', !PF.car, null, () => { PF.car = ''; pfRenderFilters(); pfDraw(); })].concat(Array.from(byCar.entries()).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([c, n]) => chip(c, PF.car === c, n, () => { PF.car = c; pfRenderFilters(); pfDraw(); })))));
   const fcs = new Map(); for (const s of pool.filter(s => !PF.car || s.car === PF.car)) { const c = pfFieldClass(s.field); fcs.set(c, (fcs.get(c) || 0) + 1); }

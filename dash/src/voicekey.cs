@@ -38,8 +38,8 @@ namespace IRDash
             for (int i = 0; i < t.Length; i++) if (char.IsWhiteSpace(t[i]) || char.IsControl(t[i])) return null;
             return t;
         }
-        // OPENAI or GEMINI (for a key that passed Looks)
-        public static string ProviderWord(string key) { return key != null && key.StartsWith("AIza", StringComparison.Ordinal) ? "GEMINI" : "OPENAI"; }
+        // OPENAI, OPENROUTER or GEMINI (for a key that passed Looks)
+        public static string ProviderWord(string key) { return key != null && key.StartsWith("AIza", StringComparison.Ordinal) ? "GEMINI" : key != null && key.StartsWith("sk-or-", StringComparison.Ordinal) ? "OPENROUTER" : "OPENAI"; }
         public static string Answer(bool ok, string say, string provider, string voice, bool keyFile)
         {
             return "{\"ok\":" + (ok ? "true" : "false") + ",\"say\":" + Json_.S(say) + ",\"provider\":" + Json_.S(provider ?? "") +
@@ -89,13 +89,15 @@ namespace IRDash
         // the key's check: GET the provider's models list (free) with the key in the header; the HTTP status (0 = no answer) and the
         // error body's code. Test mode asks only voicekey_url= (the test's pretend models route), never the real cloud.
         public const string OpenAiModels = "https://api.openai.com/v1/models";
+        public const string OpenRouterModels = "https://openrouter.ai/api/v1/models";
         public const string GeminiModels = "https://generativelanguage.googleapis.com/v1beta/models";
         public static int CheckTimeoutMs = 8000;
         static int Check(string key, out string errCode)
         {
             errCode = "";
             bool gem = key.StartsWith("AIza", StringComparison.Ordinal);
-            string url = gem ? GeminiModels : OpenAiModels;
+            bool orKey = key.StartsWith("sk-or-", StringComparison.Ordinal);
+            string url = gem ? GeminiModels : orKey ? OpenRouterModels : OpenAiModels;
             if (TestMode)
             {
                 string b = Setting("voicekey_url").Trim();

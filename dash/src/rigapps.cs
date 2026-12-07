@@ -16,10 +16,11 @@ namespace IRDash
     static class RigApps
     {
         public sealed class App { public string Id, Name, Proc, Exe, Args; }
+        public static readonly string SensitExe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"SensitHaptics Cockpit V2\cockpit_v2.exe");
         public static readonly App[] List = {
             new App { Id = "simhub", Name = "Flag lights", Proc = "SimHubWPF", Exe = @"C:\Program Files (x86)\SimHub\SimHubWPF.exe", Args = "" },
             new App { Id = "wheel", Name = "Wheel", Proc = "sc-tuner", Exe = @"C:\Program Files\SimucubeTuner\sc-tuner.exe", Args = "--tray" },
-            new App { Id = "bk", Name = "ButtKicker", Proc = "bk-connect", Exe = @"C:\Program Files\ButtKicker\connect\bk-connect.exe", Args = "--minimized" },
+            new App { Id = "sensit", Name = "Haptics", Proc = "cockpit_v2", Exe = SensitExe, Args = "--autostarted" },
         };
         public const string FlagProfile = "SSG 8x8 Matrix - Flags Only";
 
@@ -32,7 +33,7 @@ namespace IRDash
         // 4 ms a name). A fault (an app gone) shows within 10 s. maxAge 0 (the Doctor's own check, its fix) looks now.
         public const double EverySec = 10;
         public const double HealthSec = 9;      // W23-A: the health part is made every 10 s and asks for a look older than 9 s, so a fault shows within 10 s
-        public static readonly string[] Watched = { "SimHubWPF", "sc-tuner", "bk-connect", "CrewChiefV4", "irdashies", "StreamDeck", "iRacingUI" };
+        public static readonly string[] Watched = { "SimHubWPF", "sc-tuner", "cockpit_v2", "CrewChiefV4", "irdashies", "StreamDeck", "iRacingUI" };
         public static Func<string[], int, bool[]> ProcLook = SimWatch.Each;      // names, max age of a kept pass in ms -> up per name (tests: a pretend list)
         public static Func<DateTime> Clock;                                      // tests: a pretend clock
         public static int Checks;                                                // list looks made (at most 6 a minute)

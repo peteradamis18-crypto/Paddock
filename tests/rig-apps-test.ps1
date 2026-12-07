@@ -58,7 +58,7 @@ try {
   $script:pass += @($out | Where-Object { $_ -match '^\s+ok ' }).Count; $script:fail += @($out | Where-Object { $_ -match '^\s+FAIL ' }).Count
   if (-not ($out -match 'passed, .* failed')) { ok 'the harness ran to the end' $false ((Get-Content "$tmp\err.txt" -ErrorAction SilentlyContinue | Select-Object -Last 5) -join ' ') }
   $log = if (Test-Path "$tmp\rigapps.log") { [IO.File]::ReadAllText("$tmp\rigapps.log") } else { '' }
-  ok '4. every start the harness made is in the log ("rig apps: starting bk-connect (Rig Doctor)")' ($log -match 'rig apps: starting bk-connect \(Rig Doctor\)' -and $log -match 'starting sc-tuner' -and $log -match 'starting SimHubWPF')
+  ok '4. every start the harness made is in the log ("rig apps: starting cockpit_v2 (Rig Doctor)")' ($log -match 'rig apps: starting cockpit_v2 \(Rig Doctor\)' -and $log -match 'starting sc-tuner' -and $log -match 'starting SimHubWPF')
 
   Section '6. source'
   $ra = [IO.File]::ReadAllText((Join-Path $root 'dash\src\rigapps.cs'))
@@ -67,10 +67,10 @@ try {
   $ideck = [IO.File]::ReadAllText((Join-Path $root 'src\irdeck.cs'))
   $code = [regex]::Replace($ra, '(?m)//.*$', '')
   ok '6. irdash''s health list adds the three (RigApps.HealthJson inside Watch.Json)' ($ird -match 'RigApps\.HealthJson\(sb\)')
-  ok '6. the Doctor registers simhub, simhub_profile, wheel, bk' ($doc -match 'Reg\("simhub", "Flag lights \(SimHub\)"' -and $doc -match 'Reg\("simhub_profile", "Flag profile"' -and $doc -match 'Reg\("wheel", "Wheel \(Simucube Tuner\)"' -and $doc -match 'Reg\("bk", "ButtKicker \(HaptiConnect\)"')
-  ok '6. the Doctor''s fixes for them are StartIfDown only; the flag profile has no fix' ($doc -match 'fixes\["simhub"\][^\r\n]*RigApps\.StartIfDown\("simhub"' -and $doc -match 'fixes\["wheel"\][^\r\n]*RigApps\.StartIfDown\("wheel"' -and $doc -match 'fixes\["bk"\][^\r\n]*RigApps\.StartIfDown\("bk"' -and $doc -notmatch 'fixes\["simhub_profile"\]')
-  ok '6. the paths and arguments are the ones irdeck rigon starts' ($ideck.Contains('StartApp("sc-tuner", @"C:\Program Files\SimucubeTuner\sc-tuner.exe", false, "--tray")') -and $ideck.Contains('StartApp("bk-connect", @"C:\Program Files\ButtKicker\connect\bk-connect.exe", false, "--minimized")') -and $ideck.Contains('StartApp("SimHubWPF", @"C:\Program Files (x86)\SimHub\SimHubWPF.exe", false, null)') -and
-    $ra.Contains('Proc = "sc-tuner", Exe = @"C:\Program Files\SimucubeTuner\sc-tuner.exe", Args = "--tray"') -and $ra.Contains('Proc = "bk-connect", Exe = @"C:\Program Files\ButtKicker\connect\bk-connect.exe", Args = "--minimized"') -and $ra.Contains('Proc = "SimHubWPF", Exe = @"C:\Program Files (x86)\SimHub\SimHubWPF.exe", Args = ""'))
+  ok '6. the Doctor registers simhub, simhub_profile, wheel, sensit' ($doc -match 'Reg\("simhub", "Flag lights \(SimHub\)"' -and $doc -match 'Reg\("simhub_profile", "Flag profile"' -and $doc -match 'Reg\("wheel", "Wheel \(Simucube Tuner\)"' -and $doc -match 'Reg\("sensit", "Haptics \(Sensit\)"')
+  ok '6. the Doctor''s fixes for them are StartIfDown only; the flag profile has no fix' ($doc -match 'fixes\["simhub"\][^\r\n]*RigApps\.StartIfDown\("simhub"' -and $doc -match 'fixes\["wheel"\][^\r\n]*RigApps\.StartIfDown\("wheel"' -and $doc -match 'fixes\["sensit"\][^\r\n]*RigApps\.StartIfDown\("sensit"' -and $doc -notmatch 'fixes\["simhub_profile"\]')
+  ok '6. the paths and arguments are the ones irdeck rigon starts' ($ideck.Contains('StartApp("sc-tuner", @"C:\Program Files\SimucubeTuner\sc-tuner.exe", false, "--tray")') -and $ideck.Contains('StartApp("cockpit_v2"') -and $ideck.Contains('StartApp("SimHubWPF", @"C:\Program Files (x86)\SimHub\SimHubWPF.exe", false, null)') -and
+    $ra.Contains('Proc = "sc-tuner", Exe = @"C:\Program Files\SimucubeTuner\sc-tuner.exe", Args = "--tray"') -and $ra.Contains('Proc = "cockpit_v2", Exe = SensitExe, Args = "--autostarted"') -and $ra.Contains('Proc = "SimHubWPF", Exe = @"C:\Program Files (x86)\SimHub\SimHubWPF.exe", Args = ""'))
   ok '6. rigapps.cs never ends, closes, writes or downloads anything' ($code -notmatch 'Kill\(|CloseMainWindow|WriteAll|File\.Write|File\.Copy|File\.Delete|Directory\.Delete|WebClient|HttpWebRequest|Registry')
   ok '6. rigapps.cs reads SimHub''s file shared (FileShare.ReadWrite | Delete), read access only' ($code -match 'FileAccess\.Read, FileShare\.ReadWrite \| FileShare\.Delete' -and $code -notmatch 'FileAccess\.(Write|ReadWrite)')
   ok '6. C# 5 only in rigapps.cs (no $"", ?., nameof, =>-bodied members, out var)' ($code -notmatch '\$"|\?\.|nameof\(|\)\s*=>|out var ')

@@ -19,7 +19,7 @@ function rgbOf(c) { var m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(c 
 function alpha(c, a) { return 'rgba(' + rgbOf(c).join(',') + ',' + a + ')'; }
 // BOT: the lowest pixel a page may use. The page is designed for 1920x1080; inside the REVIEW door the frame is shorter (the shell's header takes 88 px) and the links of #tools
 // (72 px) sit at its foot, so the tall boxes give up SQ pixels (48 at a full 1080, 136 in the shell). Tests with ?data= keep the 1080 design.
-var BOT = Math.min(1056, window.innerHeight - 72), SQ = 1056 - BOT;
+var BOT = Math.min(1056, window.innerHeight - 92), SQ = 1056 - BOT;
 var GRAV = 9.81, PH = 20;                                   // PH: the display title line above every canvas
 var CHANS = ['Speed', 'Throttle', 'Brake', 'BrakeABSactive', 'SteeringWheelAngle', 'SteeringWheelPctTorque', 'Gear', 'RPM', 'LatAccel', 'LongAccel',
   'VelocityX', 'VelocityY', 'YawRate', 'Lat', 'Lon', 'LFspeed', 'RFspeed', 'LRspeed', 'RRspeed', 'dcBrakeBias',

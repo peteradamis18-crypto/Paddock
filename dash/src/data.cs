@@ -963,6 +963,23 @@ namespace IRDash
         {
             problem = false;
             if (Mode != "high") return "Off (sim_priority=normal in irdash.ini): the sim keeps Windows' normal priority";
+            // W60-A: never run Process.GetProcessesByName mid-session (use the held handle); when idle, check SimWatch first
+            Process held = Proc.HeldInSession(ProcName);
+            if (held != null)
+            {
+                try
+                {
+                    held.Refresh();
+                    ProcessPriorityClass c = held.PriorityClass;
+                    if (c == ProcessPriorityClass.High || c == ProcessPriorityClass.RealTime) return "On: the sim is running at High priority";
+                    if (!Sdk.Latest.Connected) return "On: the sim is running at " + c + " priority and will be raised when a session starts";
+                    problem = true;
+                    return "On, but the sim is running at " + c + " priority" + (Last.Length > 0 ? " (" + Last + ")" : "");
+                }
+                catch { }
+            }
+            bool[] up = SimWatch.Each(new[] { ProcName }, 1000);
+            if (up == null || up.Length == 0 || !up[0]) return "On: the sim is raised to High priority when a session starts";
             Process[] ps = Process.GetProcessesByName(ProcName);
             if (ps.Length == 0) return "On: the sim is raised to High priority when a session starts";
             try
@@ -977,10 +994,11 @@ namespace IRDash
             {
                 // O1: the sim closed between the lookup and the read (2026-12-02 20:11:21): not running is no problem
                 bool gone = ex is InvalidOperationException;      // .NET: "the process has exited" (access denied is a Win32Exception)
-                if (!gone) { try { Process[] again = Process.GetProcessesByName(ProcName); gone = again.Length == 0; foreach (Process p in again) p.Dispose(); } catch { } }
+                if (!gone) { try { bool[] again = SimWatch.Each(new[] { ProcName }, 0); gone = again == null || again.Length == 0 || !again[0]; } catch { } }
                 if (gone) return "On: the sim has closed";
                 problem = true; return "On, but the sim's priority cannot be read (" + ex.Message + ")";
             }
+            finally { foreach (Process p in ps) try { p.Dispose(); } catch { } }
         }
     }
 }

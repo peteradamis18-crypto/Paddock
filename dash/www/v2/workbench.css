@@ -168,7 +168,7 @@ body.canjump .pz { grid-template-columns: 78px 140px 146px 1fr 56px auto; }
 
 
 /* W4-5: the links at the foot of the page (workbench.js addTools): Pi Toolbox, Delta, CSV. Words beside each say what it does. */
-#tools { position: absolute; left: 32px; right: 32px; bottom: 12px; height: 48px; display: flex; align-items: center; gap: 40px; }
+#tools { position: absolute; left: 32px; right: 32px; bottom: 12px; height: 48px; display: flex; align-items: center; gap: 40px; background: var(--bg); padding-top: 4px; z-index: 5; }
 #tools .tool { display: flex; align-items: center; gap: 14px; white-space: nowrap; }
 #tools .tool small { font-size: 20px; color: var(--ink-3); }
 #tools .addch { padding: 9px 16px; }

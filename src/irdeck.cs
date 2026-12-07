@@ -2166,7 +2166,7 @@ namespace IRDeck
             // top-monitor dashboard; if irdash is already running, this just makes sure its window is open
             StartApp("irdash", Path.Combine(Root, @"dash\irdash.exe"), true, null);
             StartApp("sc-tuner", @"C:\Program Files\SimucubeTuner\sc-tuner.exe", false, "--tray");
-            StartApp("bk-connect", @"C:\Program Files\ButtKicker\connect\bk-connect.exe", false, "--minimized");
+            StartApp("cockpit_v2", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"SensitHaptics Cockpit V2\cockpit_v2.exe"), false, "--autostarted");
             // SimHub drives the two SSG DF-8 flag boxes (marshal flags, gear, spotter); they stay dark without it
             StartApp("SimHubWPF", @"C:\Program Files (x86)\SimHub\SimHubWPF.exe", false, null);
             // race-screen overlays (irdashies starts minimized to the tray; overlays show only while you drive)

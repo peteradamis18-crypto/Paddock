@@ -197,7 +197,7 @@ try {
   $labels = @($labels | Sort-Object -Unique)
   $lowL = @($labels | Where-Object { (($_ -creplace '(?<=[0-9])x(?![A-Za-z])', 'X') -cne $_.ToUpper()) })
   ok "C. every RIG label written in rig.js is caps ($($labels.Count) labels: $($labels -join ', '))" ($labels.Count -ge 20 -and $lowL.Count -eq 0) ($lowL -join ', ')
-  ok 'C. the seven apps are named UI DECK CREWCHIEF OVERLAYS LIGHTS WHEEL BUTTKICKER' (($labels -contains 'CREWCHIEF') -and ($labels -contains 'BUTTKICKER') -and ($labels -contains 'LIGHTS') -and ($labels -contains 'UI'))
+  ok 'C. the seven apps are named UI DECK CREWCHIEF OVERLAYS LIGHTS WHEEL HAPTICS' (($labels -contains 'CREWCHIEF') -and ($labels -contains 'HAPTICS') -and ($labels -contains 'LIGHTS') -and ($labels -contains 'UI'))
   ok 'C. the mic device name is caps by CSS (text-transform on .mic), its DEFAULT badge stays' ($rigCss -match '\.rig \.rg-set \.mic \{[^}]*text-transform:\s*uppercase' -and $rigCode.Contains('>DEFAULT</span>'))
   ok 'C. the rule bites: a mixed-case label is caught, a track name is not a label' ((@('Stream Deck', 'Mic') | Where-Object { $_ -cne $_.ToUpper() }).Count -eq 2 -and 'ROAD ATLANTA' -ceq 'ROAD ATLANTA'.ToUpper())
   # W29-A: iRacing writes incident counts with a lower-case x right after a digit (8x); only that is let through, a word is not

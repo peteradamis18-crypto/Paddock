@@ -58,7 +58,7 @@ export function rows(h) {
   };
   out.push(dev('flags', 'simhub', 'Flag lights'));
   out.push(dev('wheel', 'wheel', 'Wheel'));
-  out.push(dev('bk', 'bk', 'ButtKicker'));
+  out.push(dev('sensit', 'sensit', 'Haptics'));
   return out;
 }
 // the word a row shows: none when it is fine (a green dot says it), "NOT INSTALLED" grey, a fault in caps
@@ -66,7 +66,7 @@ export const rowWord = r => r.dot === 'ok' || (r.id === 'iracing' && r.dot === '
 
 // W10-E (findings-pass-8 item 7): the seven apps named in one row under the title, each with its own dot: ok green, off red, anything
 // else (a wrong profile) amber, not installed / not read grey. Words are the short caps names; the dot and the word share the colour.
-export const SEVEN = [['ui', 'UI'], ['deck', 'DECK'], ['cc', 'CREWCHIEF'], ['overlays', 'OVERLAYS'], ['simhub', 'LIGHTS'], ['wheel', 'WHEEL'], ['bk', 'BUTTKICKER']];
+export const SEVEN = [['ui', 'UI'], ['deck', 'DECK'], ['cc', 'CREWCHIEF'], ['overlays', 'OVERLAYS'], ['simhub', 'LIGHTS'], ['wheel', 'WHEEL'], ['sensit', 'HAPTICS']];
 export function seven(h) {
   return SEVEN.map(([id, word]) => {
     const a = app(h, id), s = a ? a.state : '';
@@ -80,7 +80,7 @@ export function seven(h) {
 // the ready band: { kind: ready|fault|checking|wait, text, id, fix, more }; labels, not sentences: "STREAM DECK OFF".
 // "RIG READY" only when every row that matters for driving is up; the first fault wins (deck, spotter, overlays, flags, wheel,
 // ButtKicker), "+1" when there is another. A wrong flag profile has no FIX: the Doctor never changes SimHub's settings.
-const DRIVE = ['deck', 'spotter', 'overlays', 'flags', 'wheel', 'bk'];
+const DRIVE = ['deck', 'spotter', 'overlays', 'flags', 'wheel', 'sensit'];
 export function ready(h, doctor) {
   if (doctor && doctor.running) return { kind: 'checking', text: 'CHECKING' };
   if (!h || !h.apps) return { kind: 'wait', text: 'READING' };

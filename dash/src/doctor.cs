@@ -165,11 +165,11 @@ namespace IRDash
                     Reg("overlays_visible", "Overlays app visible", CheckOverlaysVisible);
                     Reg("overlays_running", "Overlays running", CheckOverlaysRunning);
                     Reg("crewchief", "Spotter (CrewChief)", CheckCrewChief);
-                    // G1: the flag lights, the wheel software and the ButtKicker software (rigapps.cs)
+                    // G1: the flag lights, the wheel software and the chair haptics software (rigapps.cs)
                     Reg("simhub", "Flag lights (SimHub)", delegate { return CheckRigApp("simhub"); });
                     Reg("simhub_profile", "Flag profile", CheckFlagProfile);
                     Reg("wheel", "Wheel (Simucube Tuner)", delegate { return CheckRigApp("wheel"); });
-                    Reg("bk", "ButtKicker (HaptiConnect)", delegate { return CheckRigApp("bk"); });
+                    Reg("sensit", "Haptics (Sensit)", delegate { return CheckRigApp("sensit"); });
                     Reg("streamdeck", "Stream Deck", CheckStreamDeck);
                     Reg("irdash", "Paddock program", CheckIrdash);
                     Reg("screens", "Race screens", CheckScreens);
@@ -229,7 +229,7 @@ namespace IRDash
             // G1: started from their known exe when installed and not running, nothing more (rigapps.cs StartIfDown); the flag profile has no fix
             fixes["simhub"] = new Fix { Id = "simhub", Do = delegate { return RigApps.StartIfDown("simhub", 25); }, Giveup = "FLAG LIGHTS WON'T START" };
             fixes["wheel"] = new Fix { Id = "wheel", Do = delegate { return RigApps.StartIfDown("wheel", 20); }, Giveup = "WHEEL APP WON'T START" };
-            fixes["bk"] = new Fix { Id = "bk", Do = delegate { return RigApps.StartIfDown("bk", 20); }, Giveup = "BUTTKICKER WON'T START" };
+            fixes["sensit"] = new Fix { Id = "sensit", Do = delegate { return RigApps.StartIfDown("sensit", 20); }, Giveup = "HAPTICS WON'T START" };
             // W49: loads the newest season PDF in Downloads or data\official (never a download); no PDF = no try used (ApplyFixes)
             fixes["schedule"] = new Fix { Id = "schedule", Do = FixSchedule, Giveup = "" };
         }
@@ -245,7 +245,7 @@ namespace IRDash
 
         // W31-B: the fixes that start or restart an app. They open windows on his screens, so they wait while Peter is at the PC
         // (he may have closed CrewChief on purpose), except in the first 10 minutes after logon, when the apps are meant to come up.
-        static readonly HashSet<string> AppFixes = new HashSet<string> { "overlays_running", "crewchief", "streamdeck", "simhub", "wheel", "bk" };
+        static readonly HashSet<string> AppFixes = new HashSet<string> { "overlays_running", "crewchief", "streamdeck", "simhub", "wheel", "sensit" };
         static bool PeterHere() { return Uptime() >= LogonGraceSec && IdleSec() < HereIdleSec; }
 
         // no sim session and not driving (the sim program itself may be sitting idle: the iRacing UI keeps it warm)
@@ -548,7 +548,7 @@ namespace IRDash
 
         // G1: a device app, by its process (rigapps.cs). Detail is the 2-4 word reason RIG and HOME may show.
         static readonly Dictionary<string, string[]> RigAppWords = new Dictionary<string, string[]> {
-            { "simhub", new[] { "Flag lights (SimHub)", "SimHub" } }, { "wheel", new[] { "Wheel (Simucube Tuner)", "Simucube Tuner" } }, { "bk", new[] { "ButtKicker (HaptiConnect)", "HaptiConnect" } } };
+            { "simhub", new[] { "Flag lights (SimHub)", "SimHub" } }, { "wheel", new[] { "Wheel (Simucube Tuner)", "Simucube Tuner" } }, { "sensit", new[] { "Haptics (Sensit)", "Sensit Cockpit" } } };
         public static string[] CheckRigAppForTest(string id) { Item i = CheckRigApp(id); return new[] { i.Id, i.Name, i.State, i.Detail, i.Fix }; }
         public static string[] CheckFlagProfileForTest() { Item i = CheckFlagProfile(); return new[] { i.Id, i.Name, i.State, i.Detail, i.Fix }; }
         static Item CheckRigApp(string id)
@@ -706,7 +706,7 @@ namespace IRDash
         {
             string p = VoiceProvider() ?? "none"; int mics = MicCount();
             if (p == "off") return Mk("voice", "Voice", "ok", "VOICE OFF", "");
-            if (p == "none") return Mk("voice", "Voice", "warn", "KEY NEEDED", "Press PASTE KEY on the deck");
+            if (p == "none") return Mk("voice", "Voice", "warn", "KEY NEEDED", "Press PASTE KEY on the RIG page");
             if (mics <= 0) return Mk("voice", "Voice", "warn", "NO MIC", "Plug in the headset");
             return Mk("voice", "Voice", "ok", p.ToUpperInvariant() + " \u00B7 " + mics + (mics == 1 ? " MIC" : " MICS"), "");
         }

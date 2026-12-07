@@ -66,8 +66,9 @@ namespace IRDash
     // The pure part: the prompt, the request bodies, the JSON reader and the plan. No files, no network, no irdash state.
     static class VoiceCore
     {
-        public const string OpenAiModel = "gpt-4o-mini-audio-preview", GeminiModel = "gemini-2.5-flash";
+        public const string OpenAiModel = "gpt-4o-mini-audio-preview", GeminiModel = "gemini-2.5-flash", OpenRouterModel = "google/gemini-2.5-flash";
         public const string OpenAiUrl = "https://api.openai.com/v1/chat/completions";
+        public const string OpenRouterUrl = "https://openrouter.ai/api/v1/chat/completions";
         public const string GeminiBase = "https://generativelanguage.googleapis.com/v1beta/models";
         public static readonly string[] Pages = { "home", "races", "review", "rig" };
         public static readonly string[] Kinds = { "practice", "race", "ai race" };
@@ -76,7 +77,9 @@ namespace IRDash
         {
             key = (key ?? "").Trim();
             if (key.Length == 0) return "none";
-            return key.StartsWith("AIza", StringComparison.Ordinal) ? "gemini" : "openai";
+            if (key.StartsWith("AIza", StringComparison.Ordinal)) return "gemini";
+            if (key.StartsWith("sk-or-", StringComparison.Ordinal)) return "openrouter";
+            return "openai";
         }
 
         // ---- a small tolerant JSON reader: objects -> Dictionary, arrays -> List, strings, doubles, bools, null ----
@@ -1175,7 +1178,7 @@ namespace IRDash
                 SetState("thinking");
                 Show("THINKING", "wait", 20000);
                 string key = Key(), provider = VoiceCore.ProviderOf(key);
-                string model = Setting("voice_model", ""); if (model.Length == 0) model = provider == "gemini" ? VoiceCore.GeminiModel : VoiceCore.OpenAiModel;
+                string model = Setting("voice_model", ""); if (model.Length == 0) model = provider == "gemini" ? VoiceCore.GeminiModel : provider == "openrouter" ? VoiceCore.OpenRouterModel : VoiceCore.OpenAiModel;
                 VoiceCore.Lists lists = VoiceCore.ReadLists(SafeLists());
                 string b64 = Convert.ToBase64String(bytes);
                 int status;
@@ -1461,8 +1464,8 @@ namespace IRDash
         {
             why = null; status = 0; errCode = "";
             string url = TestMode ? Setting("voice_url", "") : "";
-            bool gem = provider == "gemini";
-            if (url.Length == 0) url = gem ? VoiceCore.GeminiBase : VoiceCore.OpenAiUrl;
+            bool gem = provider == "gemini", orProv = provider == "openrouter";
+            if (url.Length == 0) url = gem ? VoiceCore.GeminiBase : orProv ? VoiceCore.OpenRouterUrl : VoiceCore.OpenAiUrl;
             if (gem) url = url.TrimEnd('/') + "/" + Uri.EscapeDataString(model) + ":generateContent";
             string body = gem ? VoiceCore.GeminiBody(rules, lists, b64) : VoiceCore.OpenAiBody(model, rules, lists, b64);
             try
@@ -1471,6 +1474,7 @@ namespace IRDash
                 req.Method = "POST"; req.ContentType = "application/json"; req.Timeout = TimeoutMs; req.ReadWriteTimeout = TimeoutMs;
                 req.Proxy = null;
                 if (gem) req.Headers["x-goog-api-key"] = key; else req.Headers["Authorization"] = "Bearer " + key;
+                if (orProv) { req.Headers["HTTP-Referer"] = "http://localhost:8199"; req.Headers["X-Title"] = "Paddock"; }
                 byte[] data = Encoding.UTF8.GetBytes(body);
                 req.ContentLength = data.Length;
                 using (Stream s = req.GetRequestStream()) s.Write(data, 0, data.Length);
@@ -1594,7 +1598,7 @@ namespace IRDash
             {
                 if (!InCar && (TestMode || Setting("voice_speak", "1") != "0")) EnsureSynth();
                 string prov = VoiceCore.ProviderOf(Key());
-                string host = prov == "gemini" ? "generativelanguage.googleapis.com" : prov == "openai" ? "api.openai.com" : "";
+                string host = prov == "gemini" ? "generativelanguage.googleapis.com" : prov == "openrouter" ? "openrouter.ai" : prov == "openai" ? "api.openai.com" : "";
                 if (host.Length == 0 || !Live(my) || SessionOn()) return;
                 if (TestMode) { Log.W("voice: warm " + host); return; }
                 try

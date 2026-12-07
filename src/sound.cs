@@ -84,7 +84,7 @@ namespace IRDeck
             {
                 case "race": return new SndStep[] { SndSt("sim", 80, false, 0), SndSt("spotter", 100, false, 0), SndSt("music", -1, false, 1) };
                 case "cruise": return new SndStep[] { SndSt("sim", 60, false, 0), SndSt("spotter", 40, false, 0), SndSt("music", 60, false, 0) };
-                case "night": return new SndStep[] { SndSt("sim", 35, true, -1), SndSt("spotter", 45, true, -1), SndSt("music", 20, true, -1), SndSt("buttkicker", 25, true, -1) };
+                case "night": return new SndStep[] { SndSt("sim", 35, true, -1), SndSt("spotter", 45, true, -1), SndSt("music", 20, true, -1), SndSt("buttkicker", 25, true, -1), SndSt("chair", 25, true, -1) };
             }
             return null;
         }
@@ -226,13 +226,28 @@ namespace IRDeck
             return any;
         }
 
-        // the speakers: where the sim or the spotter is playing right now, else the Realtek speakers, else the first device that is not the ButtKicker
+        static bool SndIsHaptic(SndDev d)
+        {
+            if (d == null) return false;
+            return d.Name.IndexOf("buttkicker", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   d.Name.IndexOf("butt kicker", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   d.Name.IndexOf("sensit", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   d.Name.IndexOf("haptic core", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        static SndDev SndSensit(List<SndDev> devs)
+        {
+            foreach (SndDev d in devs)
+                if (d.Name.IndexOf("sensit", StringComparison.OrdinalIgnoreCase) >= 0 || d.Name.IndexOf("haptic core", StringComparison.OrdinalIgnoreCase) >= 0) return d;
+            return null;
+        }
+
+        // the speakers: where the sim or the spotter is playing right now, else the Realtek speakers, else the first device that is not a haptic device
         static SndDev SndSpeakers(List<SndDev> devs)
         {
-            SndDev bk = SndButtKicker(devs);
-            foreach (SndDev d in devs) if (d != bk && (SndHas(d, SndProcs("sim")) || SndHas(d, SndProcs("spotter")))) return d;
-            foreach (SndDev d in devs) if (d != bk && d.Name.IndexOf("realtek", StringComparison.OrdinalIgnoreCase) >= 0) return d;
-            foreach (SndDev d in devs) if (d != bk) return d;
+            foreach (SndDev d in devs) if (!SndIsHaptic(d) && (SndHas(d, SndProcs("sim")) || SndHas(d, SndProcs("spotter")))) return d;
+            foreach (SndDev d in devs) if (!SndIsHaptic(d) && d.Name.IndexOf("realtek", StringComparison.OrdinalIgnoreCase) >= 0) return d;
+            foreach (SndDev d in devs) if (!SndIsHaptic(d)) return d;
             return null;
         }
 
@@ -253,9 +268,9 @@ namespace IRDeck
         static int SndApply(List<SndDev> devs, string id, double vol, bool atMost, int mute, bool relative)
         {
             int touched = 0;
-            if (id == "speakers" || id == "buttkicker")
+            if (id == "speakers" || id == "buttkicker" || id == "chair")
             {
-                SndDev d = id == "speakers" ? SndSpeakers(devs) : SndButtKicker(devs);
+                SndDev d = id == "speakers" ? SndSpeakers(devs) : id == "chair" ? SndSensit(devs) : SndButtKicker(devs);
                 if (d == null || d.SetVol == null) return 0;
                 if (!double.IsNaN(vol)) { float nv = relative ? SndClamp(d.Vol + vol) : atMost ? Math.Min(d.Vol, SndClamp(vol)) : SndClamp(vol); d.SetVol(nv); d.Vol = nv; }
                 if (mute >= 0) { d.SetMute(mute == 1); d.Mute = mute == 1; }
@@ -272,7 +287,7 @@ namespace IRDeck
 
         static bool SndMuted(List<SndDev> devs, string id)
         {
-            if (id == "speakers" || id == "buttkicker") { SndDev d = id == "speakers" ? SndSpeakers(devs) : SndButtKicker(devs); return d != null && d.Mute; }
+            if (id == "speakers" || id == "buttkicker" || id == "chair") { SndDev d = id == "speakers" ? SndSpeakers(devs) : id == "chair" ? SndSensit(devs) : SndButtKicker(devs); return d != null && d.Mute; }
             List<SndApp> apps = SndAppsOf(devs, id);
             if (apps.Count == 0) return false;
             foreach (SndApp a in apps) if (!a.Mute) return false;
@@ -316,15 +331,29 @@ namespace IRDeck
         static bool SndLevel(List<SndDev> devs, string id, out float vol, out bool mute)
         {
             vol = 0; mute = false;
-            if (id == "speakers" || id == "buttkicker")
+            if (id == "speakers" || id == "buttkicker" || id == "chair")
             {
-                SndDev d = id == "speakers" ? SndSpeakers(devs) : SndButtKicker(devs);
+                SndDev d = id == "speakers" ? SndSpeakers(devs) : id == "chair" ? SndSensit(devs) : SndButtKicker(devs);
                 if (d == null || d.Vol < 0) return false;
                 vol = d.Vol; mute = d.Mute; return true;
             }
             List<SndApp> apps = SndAppsOf(devs, id);
             if (apps.Count == 0) return false;
-            vol = apps[0].Vol; mute = SndMuted(devs, id);
+            // When an app has sessions across multiple audio outputs (e.g. Realtek + AirPods Max), prefer the Windows default output
+            SndApp pick = apps[0];
+            if (apps.Count > 1)
+            {
+                string[] procs = SndProcs(id);
+                foreach (SndDev d in devs)
+                {
+                    if (!d.Default || SndIsHaptic(d)) continue;
+                    foreach (SndApp a in d.Apps)
+                        foreach (string p in procs)
+                            if (p.Equals(a.Proc, StringComparison.OrdinalIgnoreCase)) { pick = a; break; }
+                    if (pick != apps[0]) break;
+                }
+            }
+            vol = pick.Vol; mute = SndMuted(devs, id);
             return true;
         }
 
@@ -374,7 +403,7 @@ namespace IRDeck
             try { devs = SndRead(); }
             catch (Exception ex) { Log("sound: cannot read the audio devices: " + ex.Message); return 1; }
             string target = a.Length > 1 ? a[1].ToLowerInvariant() : "";
-            bool known = Array.IndexOf(SndTargets, target) >= 0;
+            bool known = Array.IndexOf(SndTargets, target) >= 0 || target == "chair";
             switch (sub)
             {
                 case "status": break;

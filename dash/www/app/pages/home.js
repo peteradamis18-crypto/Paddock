@@ -101,11 +101,11 @@ export function nightFault(n, doc) {
 // W31-A: the Doctor's findings as labels, one map for HOME and RIG (the Doctor's own names and Ask are sentences: never shown).
 // An item's own short label (item.short) wins; else this map by id; else the id in caps.
 const DOC_LABEL = { overlays_visible: 'OVERLAYS HIDDEN', overlays_running: 'OVERLAYS OFF', crewchief: 'SPOTTER OFF', simhub: 'FLAG LIGHTS OFF',
-  simhub_profile: 'FLAG PROFILE', wheel: 'WHEEL OFF', bk: 'BUTTKICKER OFF', streamdeck: 'STREAM DECK OFF', irdash: 'PADDOCK', screens: 'SCREENS',
+  simhub_profile: 'FLAG PROFILE', wheel: 'WHEEL OFF', sensit: 'HAPTICS OFF', streamdeck: 'STREAM DECK OFF', irdash: 'PADDOCK', screens: 'SCREENS',
   graphics: 'GRAPHICS', disk: 'DISK LOW', telemetry: 'TELEMETRY OFF', sim_priority: 'SIM PRIORITY', onedrive: 'ONEDRIVE', timings: 'TIMINGS',
   performance: 'FRAME RATE', schedule: 'SCHEDULE OLD' };
 // the fixes the Doctor has (doctor.cs RegFixes); `fixable` from the Doctor JSON wins when it is there
-export const DOC_FIXABLE = ['overlays_running', 'crewchief', 'streamdeck', 'onedrive', 'simhub', 'wheel', 'bk', 'schedule'];
+export const DOC_FIXABLE = ['overlays_running', 'crewchief', 'streamdeck', 'onedrive', 'simhub', 'wheel', 'sensit', 'schedule'];
 // the app row's id -> the id the Doctor registered its fix under (doctor.cs RegFixesNow); the rest are the same word
 export const APP_FIX = { deck: 'streamdeck', cc: 'crewchief', overlays: 'overlays_running' };
 export function docLabel(it) {
@@ -171,7 +171,7 @@ export function canLoad(o) { return !!(o && o.loaded && o.pdf && (o.status === '
 // HOME does not work it out from the library any more, so the two screens cannot disagree.
 // RIG READY's count (H2): how many of the seven apps it checked are up, "7/7"; '' when irdash listed none. apps: { id: app }.
 // The RIG page's title counts with this same function (W9-B, findings-pass-7 item 9), so the two never disagree.
-export const RIG_APPS = ['ui', 'deck', 'cc', 'overlays', 'simhub', 'wheel', 'bk'];
+export const RIG_APPS = ['ui', 'deck', 'cc', 'overlays', 'simhub', 'wheel', 'sensit'];
 export function rigCount(apps) {
   const seven = RIG_APPS.filter(k => apps && apps[k]);
   return seven.length ? seven.filter(k => apps[k].state === 'ok').length + '/' + seven.length : '';
@@ -497,7 +497,7 @@ const H = {
     else if (ask) { say = '<span class="bad" data-copy="doctor">' + esc(ask) + '</span>'; bad = true; }          // only he can do this one: the label, no FIX
     else {
       // G1: the flag lights (SimHub), the wheel and the ButtKicker apps count too: no RIG READY while one is down
-      const offApp = ['deck', 'cc', 'overlays', 'simhub', 'wheel', 'bk'].map(k => apps[k]).find(x => x && x.state !== 'ok');
+      const offApp = ['deck', 'cc', 'overlays', 'simhub', 'wheel', 'sensit'].map(k => apps[k]).find(x => x && x.state !== 'ok');
       if (offApp) { say = '<span class="bad">' + esc(offApp.name) + ' ' + (offApp.state === 'profile' ? 'profile' : 'off') + '</span>'; bad = true; canFix = offApp.state !== 'profile'; H.fixId = APP_FIX[offApp.id] || offApp.id; }
       else if (df) {
         // W31-A: the first Doctor finding that is not ok in its label: warn amber, bad red; FIX only when the Doctor can mend it
