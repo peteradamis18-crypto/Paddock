@@ -261,6 +261,8 @@ namespace IRDash
             "room: {\"scene\": \"race|ignition|showroom|bright|dim|off|toggle\"} (office lights or showroom demo mode)\n" +
             "music: {\"action\": \"play|pause|toggle|next|up|down\"} (office HomePod / Apple Music playback)\n" +
             "theme: {\"name\": \"atelier|silverstone|chrono|monza|classic|next\"} (switch cockpit and room visual theme)\n" +
+            "haptics: {\"class\": \"gt|tcr|formula|oval\"} (switch SensitHaptics seat pad profile by car class)\n" +
+            "engineer: {\"topic\": \"fuel|gaps|pace|incidents|haptics|status\"} (ask live race engineer for fuel, gaps, pace, incidents, or chair status)\n" +
             "thanks: {} (say thanks in the chat)\n" +
             "skip: {} (skip to the next session)\n" +
             "quit: {} (quit to the menu)\n" +
@@ -783,6 +785,23 @@ namespace IRDash
                         p.Words = "THEME · " + Up(th); p.Say = "Theme " + th + "."; p.Log = "theme " + th;
                         return p;
                     }
+                case "haptics":
+                    {
+                        string hc = Arg(a, "class").ToLowerInvariant();
+                        if (hc != "gt" && hc != "tcr" && hc != "formula" && hc != "oval") break;
+                        p.Intent = "haptics"; p.Now.Add(new[] { "haptics", hc });
+                        p.Words = "CHAIR · " + Up(hc); p.Say = "Chair " + hc + "."; p.Log = "haptics " + hc;
+                        return p;
+                    }
+                case "engineer":
+                    {
+                        string tp = Arg(a, "topic").ToLowerInvariant();
+                        if (tp.Length == 0) tp = "status";
+                        if (tp != "fuel" && tp != "gaps" && tp != "pace" && tp != "incidents" && tp != "haptics" && tp != "status") tp = "status";
+                        p.Intent = "engineer"; p.Now.Add(new[] { "engineer", tp });
+                        p.Words = "ENGINEER · " + Up(tp); p.Say = ""; p.Log = "engineer " + tp;
+                        return p;
+                    }
             }
             // W25-B: the deck keys with a plain press: intent, c, a, the words, what is said (the pit keys and PAUSE need a session, QUIT keeps the window)
             foreach (string[] k in KeyIntents)
@@ -904,6 +923,7 @@ namespace IRDash
         // seams for tests\voice-main.cs (null / defaults = irdash's own)
         public static string IniPath, WavPath;
         public static Func<string> ListsJson;
+        public static Func<string> LiveContext; // Phase 5: live race-engineer telemetry line injected when driving
         public static Func<string> LibraryJson;                               // W15-C: /api/library's answer (null = Library.Json, the route's own)
         // W25-A: 12 s (was 20): a model that has not answered in 12 s will not make the press useful (a 4 s clip answers in 1 to 3 s)
         public static int TimeoutMs = 12000, ConfirmMs = 3000;
@@ -1214,7 +1234,9 @@ namespace IRDash
                 int status;
                 string errCode;
                 sw.Start();
-                string envelope = Ask(provider, model, key, VoiceCore.Rules, VoiceCore.ListsText(lists), b64, out why, out status, out errCode);
+                string listsText = VoiceCore.ListsText(lists);
+                try { if (LiveContext != null) { string lc = LiveContext(); if (!string.IsNullOrEmpty(lc)) listsText = lc + "\n" + listsText; } } catch { }
+                string envelope = Ask(provider, model, key, VoiceCore.Rules, listsText, b64, out why, out status, out errCode);
                 sw.Stop();
                 try { File.Delete(wav); } catch { }
                 if (!Live(my)) return;
@@ -1640,6 +1662,19 @@ namespace IRDash
                 catch (WebException ex) { try { if (ex.Response != null) ex.Response.Close(); } catch { } }
             }
             catch (Exception) { }
+        }
+        public static void SpeakDirect(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+            if (TestMode) { lock (Spoken) Spoken.Add("eng: " + text); return; }
+            if (Setting("voice_speak", "1") == "0") return;
+            try
+            {
+                object s = EnsureSynth();
+                if (s == null) return;
+                lock (gate) { s.GetType().GetMethod("SpeakAsync", new[] { typeof(string) }).Invoke(s, new object[] { text }); }
+            }
+            catch (Exception ex) { Log.W("voice: speak direct: " + ex.Message); }
         }
         static void Speak(int my, string text)
         {

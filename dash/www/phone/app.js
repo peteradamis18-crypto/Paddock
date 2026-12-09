@@ -387,9 +387,13 @@ const PhoneApp = {
     const themes = [['atelier', 'Atelier'], ['silverstone', 'Silverstone'], ['chrono', 'Chrono'], ['monza', 'Monza']];
     const lights = [['race', 'Race'], ['bright', 'Bright'], ['dim', 'Dim'], ['off', 'Off'], ['toggle', 'Toggle']];
     const music = [['music_toggle', 'Play / Pause'], ['music_next', 'Next Track'], ['music_vol_down', 'Vol −'], ['music_vol_up', 'Vol +']];
+    const eng = [['fuel', 'Fuel'], ['gaps', 'Gaps'], ['pace', 'Pace'], ['status', 'Brief']];
+    const chair = [['gt', 'GT'], ['tcr', 'TCR'], ['formula', 'Formula'], ['oval', 'Oval']];
     let h = '<h2>Showroom</h2><div class="grid">' +
       '<button type="button" class="tile mid go' + (onTrack ? ' dim' : '') + '" data-c="room" data-a="showroom"' + (onTrack ? ' disabled' : '') + '><b>Showroom Mode</b><span>Lights · Music · Ignition</span></button>' +
       '<button type="button" class="tile mid" data-c="theme" data-a="next"><b>Next Theme</b><span>' + this.esc(curTheme.toUpperCase()) + '</span></button></div>';
+    h += '<h2>Race Engineer</h2><div class="grid">' + eng.map(e => '<button type="button" class="tile mid" data-c="engineer" data-a="' + e[0] + '"><b>' + e[1] + '</b></button>').join('') + '</div>';
+    h += '<h2>Seat Haptics</h2><div class="grid">' + chair.map(c => '<button type="button" class="tile mid" data-c="haptics" data-a="' + c[0] + '"><b>' + c[1] + '</b></button>').join('') + '</div>';
     h += '<h2>Theme</h2><div class="grid">' + themes.map(t => '<button type="button" class="tile mid' + (curTheme === t[0] ? ' on' : '') + '" data-c="theme" data-a="' + t[0] + '"><b>' + t[1] + '</b></button>').join('') + '</div>';
     h += '<h2>Office Lights</h2><div class="grid">' + lights.map(l => '<button type="button" class="tile mid" data-c="room" data-a="' + l[0] + '"><b>' + l[1] + '</b></button>').join('') + '</div>';
     h += '<h2>HomePod Music</h2><div class="grid">' + music.map(m => '<button type="button" class="tile mid" data-c="room" data-a="' + m[0] + '"><b>' + m[1] + '</b></button>').join('') + '</div>';
