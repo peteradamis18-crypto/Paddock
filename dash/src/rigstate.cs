@@ -393,7 +393,8 @@ namespace IRDash
             "/api/tow-wait", "/api/kids", "/api/rec/races", "/api/rec/sessions", "/api/rec/for", "/api/rec/session-video",
             "/api/library", "/api/library/thumb",       // W1-1: the RACES library list and its thumbnails
             "/api/library/video", "/api/talk/state", "/api/addon",
-            "/api/review", "/api/review/traces", "/api/review/corners", "/api/review/progress" };    // W4-1: the review engine only reads  // W1-6: the player's video (range requests) and its once-a-second STOP question
+            "/api/review", "/api/review/traces", "/api/review/corners", "/api/review/progress",    // W4-1: the review engine only reads
+            "/api/room", "/api/engineer", "/api/engineer/ask", "/api/coaching", "/api/haptics", "/api/audit", "/api/protests", "/api/shorts", "/api/theme" };
         public static bool ChangesState(string method, string path)
         {
             if (path == null) return false;
@@ -492,6 +493,7 @@ namespace IRDash
             "/analysis/career", "/analysis/race", "/analysis/session",
             "/share/make", "/share/status", "/share/video",
             "/api/review", "/api/review/traces", "/api/review/corners", "/api/review/progress",      // W4-1: REVIEW on the phone (read only)
+            "/api/room", "/api/engineer", "/api/engineer/ask", "/api/coaching", "/api/haptics", "/api/audit", "/api/protests", "/api/shorts", "/api/theme", "/ac",
             "/app/design.css", "/app/lib/format.js" };    // F2: the phone uses the top screen's palette and its one formatter (Fmt); nothing else under /app
         // which network adapters the phone listener uses: the default-route one or any with a gateway, never a VPN or virtual one
         // (a full-tunnel VPN takes the default route; Hyper-V, WSL, VMware and the like have private addresses nobody's phone is on)
@@ -519,7 +521,7 @@ namespace IRDash
             "fuel-finish", "pit-tires", "pit-fr", "pit-clear",                                         // pit
             "say-thanks" };                                                                            // chat
         static readonly HashSet<string> PhoneSessionKeys = new HashSet<string>(PhoneSessionKeyList, StringComparer.OrdinalIgnoreCase);
-        static readonly HashSet<string> PhoneSessionCmds = new HashSet<string> { "sndmute", "sndvol", "sndpreset", "deltaon", "deltaref" };
+        static readonly HashSet<string> PhoneSessionCmds = new HashSet<string> { "sndmute", "sndvol", "sndpreset", "deltaon", "deltaref", "room", "theme", "engineer", "haptics", "acpower", "actemp", "acmode", "acfan", "acpreset", "acauto", "acstart" };
         public static bool PhoneMayWhileSession(string c, string a) { return PhoneMayWhileSession(c, a, RigState.SessionOn, RigState.Driving, RigState.Replaying); }
         // W35-B: the REPLAY tab (rp*, SDK replay messages), said here, not left to replay.cs's own "driving". In a replay of an on-track
         // moment IsOnTrack can still read true, so the replay flag decides first. The deck keys' own guard is unchanged.

@@ -139,14 +139,15 @@ namespace IRDeck
 
         // ---------- the sim's session bar and its confirmation dialogs (the sim draws both: found by position and colour) ----------
 
-        // The middle of the session bar. It is always centred on the screen, 48 px down (at 1440p); only its size follows the
-        // coloured button when one shows (green, purple, ... - in some states, "Wait" or "Awaiting tech inspection", it is grey).
+        // The middle of the session bar. It is always centred on the screen, 48 px down (at 1440p).
+        // 2026 iRacing widened the center Drive/Race button from 480 px to 600 px, so scale must come from
+        // screen height (sa.Height / 1440.0), NEVER bw / 478.0 (which inflated scale to 1.255x and shifted clicks off-target).
         static void BarAnchor(out int cx, out int cy, out double scale, out bool coloured)
         {
             int gx, gy, bw;
             coloured = FindGreen(out gx, out gy, out bw);
             Rectangle sa = SimArea();
-            scale = coloured ? bw / 478.0 : LoadScale();
+            scale = sa.Height > 0 ? sa.Height / 1440.0 : LoadScale();
             cx = sa.X + sa.Width / 2; cy = sa.Y + (int)Math.Round(48 * scale);
         }
 
@@ -219,12 +220,42 @@ namespace IRDeck
             }
             Log("the session bar did not show itself - trying anyway");
         }
-        // The Quit button: the red power icon and "Quit" in the bar's second row, right end. (2026-10-09: offsets measured from the
-        // coloured button put the click on the very edge of it, which missed in a running race. This is its middle.) Refined to the
-        // red label itself when that is where it should be.
+        // 2026 UI refinement: locate the bright white |< Back or Next >| glyph centroid inside a bounded search box
+        // around the expected bar coordinates so minor UI shifts never miss the icon.
+        static bool FindBarPrevNext(int cx, int cy, double s, int which, ref int px, ref int py)
+        {
+            try
+            {
+                int hw = Math.Max(45, (int)Math.Round(65 * s));
+                int hh = Math.Max(22, (int)Math.Round(30 * s));
+                Rectangle r = new Rectangle(px - hw, py - hh, hw * 2, hh * 2);
+                using (Bitmap bmp = new Bitmap(r.Width, r.Height, PixelFormat.Format32bppArgb))
+                {
+                    using (Graphics g = Graphics.FromImage(bmp)) g.CopyFromScreen(r.X, r.Y, 0, 0, r.Size);
+                    long sx = 0, sy = 0; int n = 0;
+                    for (int j = 0; j < r.Height; j++)
+                        for (int i = 0; i < r.Width; i++)
+                        {
+                            Color c = bmp.GetPixel(i, j);
+                            int hi = Math.Max(c.R, Math.Max(c.G, c.B)), lo = Math.Min(c.R, Math.Min(c.G, c.B));
+                            if (lo > 175 && hi - lo < 35) { sx += i; sy += j; n++; }
+                        }
+                    if (n >= 18 && n <= 1800)
+                    {
+                        int rx = r.X + (int)(sx / n), ry = r.Y + (int)(sy / n);
+                        if (Math.Abs(rx - px) < hw && Math.Abs(ry - py) < hh) { px = rx; py = ry; return true; }
+                    }
+                }
+            }
+            catch { }
+            return false;
+        }
+
+        // The Quit button: the red power icon and "Quit" in the bar's second row, right end. (2026 UI: dx=+748, y=126 at 1440p.)
+        // Refined to the red label itself when that is where it should be.
         static void QuitSpot(int cx, int cy, double s, out int x, out int y)
         {
-            x = cx + (int)Math.Round(764 * s); y = cy + (int)Math.Round(120 * s);
+            x = cx + (int)Math.Round(748 * s); y = cy + (int)Math.Round(78 * s);
             try
             {
                 Rectangle r = new Rectangle(x - 90, y - 30, 180, 60);

@@ -77,7 +77,7 @@ namespace IRDash
             "IsReplayPlaying", "SessionNum", "DisplayUnits", "EngineWarnings",      // the race page review: replay gate, session, units, pit limiter
             "CarIdxLastLapTime", "CarIdxBestLapTime", "CarIdxLapCompleted", "CarIdxTrackSurface",      // 1000x R1 (PLAN section 3): last/best per car, laps
             "LapCurrentLapTime", "LapDeltaToSessionBestLap", "LapDeltaToSessionBestLap_OK",            // down, status chips, the running lap clock, the split
-            "PlayerCarTowTime" };                                                                     // R9 (findings-pass-4 item 12): TOW 1:12 counting down
+            "PlayerCarTowTime", "PitsOpen", "CarIdxPaceFlags", "TrackWetness", "Precipitation", "WeatherDeclaredWet" }; // R9 + 2026 edge cases: tow, pit lane open, pace flags, weather
         // the names a stream asked for: ?set=race wins over ?vars= (exactly the 24, nothing else); null = unknown set
         public static string[] SetNames(string set) { return set == "race" ? RaceSet : null; }
 

@@ -391,7 +391,14 @@ const PhoneApp = {
     const chair = [['gt', 'GT'], ['tcr', 'TCR'], ['formula', 'Formula'], ['oval', 'Oval']];
     let h = '<h2>Showroom</h2><div class="grid">' +
       '<button type="button" class="tile mid go' + (onTrack ? ' dim' : '') + '" data-c="room" data-a="showroom"' + (onTrack ? ' disabled' : '') + '><b>Showroom Mode</b><span>Lights · Music · Ignition</span></button>' +
-      '<button type="button" class="tile mid" data-c="theme" data-a="next"><b>Next Theme</b><span>' + this.esc(curTheme.toUpperCase()) + '</span></button></div>';
+      '<button type="button" class="tile mid" data-c="theme" data-a="next"><b>Next Theme</b><span>' + this.esc(curTheme.toUpperCase()) + '</span></button>' +
+      '<button type="button" class="tile mid' + (onTrack ? ' dim' : '') + '" data-c="galfetch" data-a="run"' + (onTrack ? ' disabled' : '') + '><b>Refresh Photos</b><span>Daily + Race Stills</span></button>' +
+      '<button type="button" class="tile mid" data-c="acpreset" data-a="max"><b>Max Cool AC</b><span>64°F · High Fan</span></button></div>';
+    h += '<h2>Room Temp</h2><div class="grid">' +
+      '<button type="button" class="tile mid" data-c="actemp" data-a="68"><b>68°F</b><span>Race Cool</span></button>' +
+      '<button type="button" class="tile mid" data-c="actemp" data-a="70"><b>70°F</b><span>Comfort</span></button>' +
+      '<button type="button" class="tile mid" data-c="actemp" data-a="72"><b>72°F</b><span>Office</span></button>' +
+      '<button type="button" class="tile mid" data-c="acpower" data-a=""><b>AC Power</b><span>Toggle</span></button></div>';
     h += '<h2>Race Engineer</h2><div class="grid">' + eng.map(e => '<button type="button" class="tile mid" data-c="engineer" data-a="' + e[0] + '"><b>' + e[1] + '</b></button>').join('') + '</div>';
     h += '<h2>Seat Haptics</h2><div class="grid">' + chair.map(c => '<button type="button" class="tile mid" data-c="haptics" data-a="' + c[0] + '"><b>' + c[1] + '</b></button>').join('') + '</div>';
     h += '<h2>Theme</h2><div class="grid">' + themes.map(t => '<button type="button" class="tile mid' + (curTheme === t[0] ? ' on' : '') + '" data-c="theme" data-a="' + t[0] + '"><b>' + t[1] + '</b></button>').join('') + '</div>';

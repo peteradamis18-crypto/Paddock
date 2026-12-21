@@ -14,8 +14,8 @@ namespace IRDash
 {
     static class PitLoss
     {
-        // yellow, yellow waving, caution, caution waving, red: a lap with any of these is not a green lap
-        const int NotGreen = 0x0008 | 0x0100 | 0x4000 | 0x8000 | 0x10000;
+        // yellow, red, yellow waving, caution, caution waving: a lap with any of these is not a green lap
+        const int NotGreen = 0x0008 | 0x0010 | 0x0100 | 0x4000 | 0x8000;
         const int Keep = 20;                      // samples kept per track
         const int OffLimit = 15;                 // more than ~1 s off the track in a lap (15 samples) and it is no reference lap; a brush is fine
         const double StillSec = 2.0;              // stationary this long on pit road = a real stop

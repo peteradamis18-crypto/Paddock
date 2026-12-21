@@ -360,12 +360,14 @@ const Races = {
       '<button type="button" class="btn danger" data-act="delete">Delete</button>' +
     '</div>';
   },
-  // SHARE with highlights: which video. The one already on its way is a label (never twice).
+  // SHARE with highlights: which video (+ 9:16 vertical Short & LosslessCut markers).
   pickRow(r) {
     const h = hlOf(r), one = (ok, act, name, s, word) => ok ? '<button type="button" class="btn pickkey" data-act="' + act + '">' + name + '</button>'
       : '<div class="keylabel ' + shareRow(s, word).cls + '">' + name.split(' ')[0] + DOT + esc(shareRow(s, word).t) + '</div>';
     return '<div class="o-keys pick">' + one(canShare(r), 'sharerace', 'Race ' + mmss(r.sec), r.state, r.shareWord) +
       (h ? one(hlCan(h), 'sharehl', 'Highlights ' + mmss(h.sec), h.state, h.shareWord) : '') +
+      '<button type="button" class="btn pickkey" data-act="short916">Short 9:16</button>' +
+      '<button type="button" class="btn pickkey" data-act="exportllc">Export .LLC</button>' +
       '<button type="button" class="btn" data-act="pickcancel">Cancel</button></div>';
   },
 
@@ -431,6 +433,8 @@ const Races = {
         return this.share([r.id]);
       case 'sharerace': this.pick = false; return this.share([r.id]);
       case 'sharehl': this.pick = false; return this.shareHl(r.id);
+      case 'short916': this.pick = false; return this.makeShort(r.id);
+      case 'exportllc': this.pick = false; return this.exportLlc(r.id);
       case 'pickcancel': this.pick = false; return this.draw();
       case 'review': return this.review(r);
       case 'delete': return this.del([r.id]);
@@ -542,6 +546,16 @@ const Races = {
     if (a.ok && !a.json.signin) r.hl = Object.assign({}, r.hl, { state: { kind: 'queued', pct: 0 }, shareWord: SHARE_NOW });
     this.draw();
     this.toast(esc(a.json.say || (a.ok ? 'Sharing highlights' : 'Share failed')), !a.ok && !a.json.signin);
+  },
+
+  async makeShort(id) {
+    const a = await this.cmd('short', id);
+    this.toast(esc(a.json.say || (a.ok ? 'Rendering 9:16 Short' : 'Short failed')), !a.ok);
+  },
+
+  async exportLlc(id) {
+    const a = await this.cmd('llc', id);
+    this.toast(esc(a.json.say || (a.ok ? 'LosslessCut exported' : 'Export failed')), !a.ok);
   },
 
   copy(field) {

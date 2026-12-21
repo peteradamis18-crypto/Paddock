@@ -213,9 +213,20 @@ namespace IRDash
                     case "acpower": want["power"] = Cur(st, "power") == "1" ? "0" : "1"; break;
                     case "actemp":
                         {
-                            if (a != "+1" && a != "-1") return false;
-                            double t; if (!double.TryParse(Cur(st, "temp"), NumberStyles.Float, CultureInfo.InvariantCulture, out t)) t = 22; t += a == "+1" ? 0.5 : -0.5;   // 0.5 °C = about 1 °F; a bad stored value starts from 22
-                            want["temp"] = Math.Max(16.0, Math.Min(30.0, t)).ToString("0.0", CultureInfo.InvariantCulture);
+                            if (a == "+1" || a == "-1")
+                            {
+                                double t; if (!double.TryParse(Cur(st, "temp"), NumberStyles.Float, CultureInfo.InvariantCulture, out t)) t = 22; t += a == "+1" ? 0.5 : -0.5;   // 0.5 °C = about 1 °F; a bad stored value starts from 22
+                                want["temp"] = Math.Max(16.0, Math.Min(30.0, t)).ToString("0.0", CultureInfo.InvariantCulture);
+                            }
+                            else
+                            {
+                                // Absolute °F target (60..86 °F, e.g. from Siri Shortcuts: /api/do?c=actemp&a=68)
+                                double fTarget;
+                                if (!double.TryParse(a, NumberStyles.Float, CultureInfo.InvariantCulture, out fTarget) || fTarget < 60.0 || fTarget > 86.0) return false;
+                                double cTarget = Math.Round(((fTarget - 32.0) * 5.0 / 9.0) * 2.0, MidpointRounding.AwayFromZero) / 2.0;
+                                want["temp"] = Math.Max(16.0, Math.Min(30.0, cTarget)).ToString("0.0", CultureInfo.InvariantCulture);
+                                want["mode"] = "2";
+                            }
                             if (Cur(st, "power") != "1") want["power"] = "1";
                             break;
                         }

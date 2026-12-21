@@ -580,7 +580,7 @@ namespace IRDash
                         if (Library.Handles(dc)) { int lc; string lj = Library.Do(dc, da, out lc); Send(s, lc, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(lj), "Access-Control-Allow-Origin: *\r\n"); return; }
                         if (RigPage.Handles(dc)) { int rc2; string rj2 = RigPage.Do(dc, da, out rc2); Send(s, rc2, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(rj2), "Access-Control-Allow-Origin: *\r\n"); return; }      // W5-1: RIG's two switches
                         bool ok = Nav.Handles(dc ?? "") ? Nav.Do(dc, da) : Overlays.Handles(dc ?? "") ? Overlays.Do(dc, da) : MyDrive.Handles(dc) ? MyDrive.Do(dc, da)
-                            : Replay.Handles(dc) ? Replay.Do(dc, da) : Gallery.Handles(dc) ? Gallery.Do(dc, da) : Perf.Handles(dc) ? Perf.Do(dc, da) : Vault.Handles(dc) ? Vault.Do(dc, da) : Official.Handles(dc) ? Official.Do(dc, da) : Workbench.Handles(dc) ? Workbench.Do(dc, da) : Sound.Handles(dc) ? Sound.Do(dc, da) : AcAuto.Handles(dc) ? AcAuto.Do(dc, da) : HomeAssistant.Handles(dc) ? HomeAssistant.Do(dc, da) : Protest.Handles(dc) ? Protest.Do(dc, da) : Shorts.Handles(dc) ? Shorts.Do(dc, da) : SensitSync.Handles(dc) ? SensitSync.Do(dc, da) : Engineer.Handles(dc) ? Engineer.Do(dc, da) : Debrief.Handles(dc) ? Debrief.Do(dc, da) : Phone.Handles(dc) ? Phone.Do(dc, da) : AiLevel.Handles(dc) ? AiLevel.Do(dc, da) : Guest.Do(dc ?? "", da);
+                            : Replay.Handles(dc) ? Replay.Do(dc, da) : Gallery.Handles(dc) ? Gallery.Do(dc, da) : GalFetch.Handles(dc) ? GalFetch.Do(dc, da) : Perf.Handles(dc) ? Perf.Do(dc, da) : Vault.Handles(dc) ? Vault.Do(dc, da) : Official.Handles(dc) ? Official.Do(dc, da) : Workbench.Handles(dc) ? Workbench.Do(dc, da) : Sound.Handles(dc) ? Sound.Do(dc, da) : AcAuto.Handles(dc) ? AcAuto.Do(dc, da) : HomeAssistant.Handles(dc) ? HomeAssistant.Do(dc, da) : Protest.Handles(dc) ? Protest.Do(dc, da) : Shorts.Handles(dc) ? Shorts.Do(dc, da) : SensitSync.Handles(dc) ? SensitSync.Do(dc, da) : Engineer.Handles(dc) ? Engineer.Do(dc, da) : Debrief.Handles(dc) ? Debrief.Do(dc, da) : Phone.Handles(dc) ? Phone.Do(dc, da) : AiLevel.Handles(dc) ? AiLevel.Do(dc, da) : Guest.Do(dc ?? "", da);
                         if (!ok && Vault.Refused != null) { KeyMsg.Set(dc, Vault.Refused, "no"); Send(s, 409, "text/plain; charset=utf-8", Encoding.UTF8.GetBytes(Vault.Refused), "Access-Control-Allow-Origin: *\r\n"); return; }      // KEEP in a session: say why
                         Send(s, ok ? 200 : 400, "text/plain", Encoding.ASCII.GetBytes(ok ? "ok" : "no"), "Access-Control-Allow-Origin: *\r\n");
                         return;
@@ -602,6 +602,7 @@ namespace IRDash
                         return;
                     }
                     if (method == "GET" && path == "/gallery") { Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(Gallery.Json()), "Access-Control-Allow-Origin: *\r\n"); return; }   // charset: captions have accents
+                    if (method == "GET" && path == "/api/galfetch") { Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(GalFetch.Json()), "Access-Control-Allow-Origin: *\r\n"); return; }
                     if (method == "GET" && path == "/corners")      // corner model (corners.cs, docs\corners.md)
                     {
                         int cc; string cj = Corners.Route(path, ParseQuery(query), out cc);
@@ -3104,6 +3105,7 @@ namespace IRDash
                 if (cfg.OpenOnStart && !noBrowser) OpenDashboard();
                 try { DeltaBar.Start(); } catch (Exception ex) { Log.W("delta bar: could not start: " + ex.Message); }
                 try { Gallery.Start(); } catch (Exception ex) { Log.W("gallery: could not start: " + ex.Message); }
+                try { GalFetch.Init(Path.Combine(RootDir, @"paddock\gallery")); } catch (Exception ex) { Log.W("galfetch: could not start: " + ex.Message); }
                 try { Spot.Start(); } catch (Exception ex) { Log.W("spot: could not start: " + ex.Message); }
                 // W0-3: every 2 s the checks run on their own thread and post only window moves here (the delta bar keeps this thread to itself)
                 SynchronizationContext uiNow = ui; bool nb = noBrowser;

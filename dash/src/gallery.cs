@@ -886,6 +886,8 @@ namespace IRDash
             try { files.AddRange(Directory.GetFiles(dir)); } catch { }
             string mine = Path.Combine(dir, "mine");
             try { if (Directory.Exists(mine)) files.AddRange(Directory.GetFiles(mine)); } catch { }
+            string daily = Path.Combine(dir, "daily");
+            try { if (Directory.Exists(daily)) files.AddRange(Directory.GetFiles(daily)); } catch { }
             files = GalOrder.Order(files, mine);      // newest set first, then by name: the same order every time
             foreach (string f in files)
             {
@@ -903,8 +905,8 @@ namespace IRDash
                 try { FileInfo fi = new FileInfo(f); e.Key = f + "|" + fi.Length + "|" + fi.LastWriteTimeUtc.Ticks; } catch { e.Key = f; }
                 bool isMine = string.Equals(Path.GetDirectoryName(f), mine, StringComparison.OrdinalIgnoreCase);
                 GalEntry c;
-                // a picture without a credits entry is still shown, just with no caption
-                if (!isMine && credits.TryGetValue(e.File, out c)) { e.Title = c.Title; e.Author = c.Author; e.Site = c.Site; e.Licence = c.Licence; e.Source = c.Source; e.CreditReq = c.CreditReq; }
+                // Load captions for curated, daily, and Peter's own race stills (mine\credits-mine.json)
+                if (credits.TryGetValue(e.File, out c)) { e.Title = c.Title; e.Author = c.Author; e.Site = c.Site; e.Licence = c.Licence; e.Source = c.Source; e.CreditReq = c.CreditReq; }
                 lock (gate) { GalSig sg; if (sigCache.TryGetValue(e.Key, out sg)) e.Sig = sg; }
                 list.Add(e);
             }
@@ -919,6 +921,8 @@ namespace IRDash
             Dictionary<string, GalEntry> map = new Dictionary<string, GalEntry>(StringComparer.OrdinalIgnoreCase);
             List<string> files = new List<string>();
             try { files.AddRange(Directory.GetFiles(dir, "credits*.json")); } catch { }
+            try { string d = Path.Combine(dir, "daily"); if (Directory.Exists(d)) files.AddRange(Directory.GetFiles(d, "credits*.json")); } catch { }
+            try { string m = Path.Combine(dir, "mine"); if (Directory.Exists(m)) files.AddRange(Directory.GetFiles(m, "credits*.json")); } catch { }
             files.Sort(StringComparer.OrdinalIgnoreCase);
             creditFiles = 0;
             foreach (string p in files)

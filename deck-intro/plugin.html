@@ -741,7 +741,7 @@ const Live = {
     let h = null;
     if (st.vol != null) {
       h = { until: Date.now() + 4000 };
-      if (w.toggle) h.mute = !st.mute; else { h.vol = Math.max(0, Math.min(100, st.vol + w.step)); h.mute = false; }
+      if (w.toggle) h.mute = !st.mute; else h.vol = Math.max(0, Math.min(100, st.vol + w.step));
       this.held[w.item] = h; this.paint(false);                                // rule 9: the press shows at once
     }
     let ok = false;

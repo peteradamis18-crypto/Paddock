@@ -387,11 +387,7 @@ namespace IRDash
 
         static string FormatClock(double sec)
         {
-            if (sec < 0) sec = 0;
-            int tot = (int)Math.Floor(sec);
-            int h = tot / 3600, m = (tot % 3600) / 60, s = tot % 60;
-            if (h > 0) return h.ToString("0", Inv) + ":" + m.ToString("00", Inv) + ":" + s.ToString("00", Inv);
-            return m.ToString("00", Inv) + ":" + s.ToString("00", Inv);
+            return TimeFmt.Clock(sec < 0 ? 0 : sec);
         }
 
         static string Slug(string s, int max)

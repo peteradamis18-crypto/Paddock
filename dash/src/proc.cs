@@ -85,8 +85,9 @@ namespace IRDash
             {
                 if (keep == null)
                 {
-                    // reading Handle makes .NET open and keep a real handle (otherwise HasExited would re-open by id, which Windows may reuse)
-                    try { if (ps[i].Handle != IntPtr.Zero) { keep = ps[i]; continue; } } catch { }
+                    // reading Handle makes .NET open and keep a real handle (otherwise HasExited would re-open by id, which Windows may reuse);
+                    // skip 0-thread zombie processes (e.g. hung SimHubWPF waiting on kernel handle teardown)
+                    try { if (!ps[i].HasExited && ps[i].Threads.Count > 0 && ps[i].Handle != IntPtr.Zero) { keep = ps[i]; continue; } } catch { }
                 }
                 try { ps[i].Dispose(); } catch { }
             }
@@ -243,9 +244,10 @@ namespace IRDash
                 for (int guard = 0; guard < 100000 && left > 0; guard++)
                 {
                     IntPtr e = new IntPtr(buf.ToInt64() + off);
+                    int threads = Marshal.ReadInt32(e, 4);
                     int bytes = Marshal.ReadInt16(e, 0x38) & 0xFFFF;
                     IntPtr text = Marshal.ReadIntPtr(e, textAt);
-                    if (text != IntPtr.Zero)
+                    if (threads > 0 && text != IntPtr.Zero)
                         for (int k = 0; k < want.Count; k++)
                             if (!up[of[k]] && bytes == want[k].Length * 2 && Same(text, want[k])) { up[of[k]] = true; left--; break; }
                     int next = Marshal.ReadInt32(e, 0);

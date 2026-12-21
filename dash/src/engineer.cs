@@ -131,10 +131,10 @@ namespace IRDash
             try
             {
                 string j = SensitSync.Json();
-                int idx = j.IndexOf("\"activeClass\":\"", StringComparison.Ordinal);
+                int idx = j.IndexOf("\"class\":\"", StringComparison.Ordinal);
                 if (idx >= 0)
                 {
-                    int start = idx + 15;
+                    int start = idx + 9;
                     int end = j.IndexOf('"', start);
                     if (end > start) return j.Substring(start, end - start);
                 }
@@ -209,9 +209,9 @@ namespace IRDash
                 sb.Append(".");
                 if (s.Position == 1) sb.Append(" Leading the field.");
                 else if (s.GapAheadSec.HasValue)
-                    sb.Append(" ").Append(s.GapAheadSec.Value.ToString("0.0", Inv)).Append(" seconds behind ").Append(string.IsNullOrEmpty(s.AheadName) ? "car ahead" : s.AheadName).Append(".");
+                    sb.Append(" ").Append(TimeFmt.Time(s.GapAheadSec.Value)).Append(" seconds behind ").Append(string.IsNullOrEmpty(s.AheadName) ? "car ahead" : s.AheadName).Append(".");
                 if (s.GapBehindSec.HasValue)
-                    sb.Append(" ").Append(s.GapBehindSec.Value.ToString("0.0", Inv)).Append(" ahead of ").Append(string.IsNullOrEmpty(s.BehindName) ? "car behind" : s.BehindName).Append(".");
+                    sb.Append(" ").Append(TimeFmt.Time(s.GapBehindSec.Value)).Append(" ahead of ").Append(string.IsNullOrEmpty(s.BehindName) ? "car behind" : s.BehindName).Append(".");
                 return sb.ToString();
             }
 
@@ -219,11 +219,11 @@ namespace IRDash
             {
                 if (s.BestLap <= 0 && s.LastLap <= 0) return "No timed lap yet.";
                 StringBuilder sb = new StringBuilder();
-                if (s.LastLap > 0) sb.Append("Last ").Append(FmtLap(s.LastLap));
-                if (s.BestLap > 0) sb.Append(sb.Length > 0 ? ", best " : "Best ").Append(FmtLap(s.BestLap));
-                if (Math.Abs(s.LiveDelta) >= 0.05)
+                if (s.LastLap > 0) sb.Append("Last ").Append(TimeFmt.Lap(s.LastLap));
+                if (s.BestLap > 0) sb.Append(sb.Length > 0 ? ", best " : "Best ").Append(TimeFmt.Lap(s.BestLap));
+                if (Math.Abs(s.LiveDelta) >= 0.005)
                 {
-                    sb.Append(", live delta ").Append(s.LiveDelta > 0 ? "+" : "-").Append(Math.Abs(s.LiveDelta).ToString("0.0", Inv));
+                    sb.Append(", live delta ").Append(TimeFmt.Delta(s.LiveDelta));
                 }
                 sb.Append(".");
                 return sb.ToString();
@@ -259,8 +259,8 @@ namespace IRDash
             if (s.Lap > 0) sb.Append("lap=").Append(s.Lap).Append("; ");
             if (s.LapsOfFuel.HasValue) sb.Append("fuelLaps=").Append(s.LapsOfFuel.Value.ToString("0.0", Inv)).Append("; ");
             if (s.LapsToGo.HasValue) sb.Append("lapsToGo=").Append(s.LapsToGo.Value).Append("; ");
-            if (s.GapAheadSec.HasValue) sb.Append("ahead=").Append(s.GapAheadSec.Value.ToString("0.0", Inv)).Append("s; ");
-            if (s.GapBehindSec.HasValue) sb.Append("behind=").Append(s.GapBehindSec.Value.ToString("0.0", Inv)).Append("s; ");
+            if (s.GapAheadSec.HasValue) sb.Append("ahead=").Append(TimeFmt.Time(s.GapAheadSec.Value)).Append("s; ");
+            if (s.GapBehindSec.HasValue) sb.Append("behind=").Append(TimeFmt.Time(s.GapBehindSec.Value)).Append("s; ");
             sb.Append("inc=").Append(s.Incidents).Append("x; chair=").Append(s.ChairClass);
             return sb.ToString();
         }
@@ -310,9 +310,9 @@ namespace IRDash
               .Append(",\"lapsToGo\":").Append(s.LapsToGo.HasValue ? s.LapsToGo.Value.ToString(Inv) : "null")
               .Append(",\"stopsNeeded\":").Append(s.StopsNeeded.HasValue ? s.StopsNeeded.Value.ToString(Inv) : "null")
               .Append(",\"aheadName\":").Append(Json_.S(s.AheadName))
-              .Append(",\"gapAhead\":").Append(s.GapAheadSec.HasValue ? s.GapAheadSec.Value.ToString("0.00", Inv) : "null")
+              .Append(",\"gapAhead\":").Append(s.GapAheadSec.HasValue ? s.GapAheadSec.Value.ToString("0.000", Inv) : "null")
               .Append(",\"behindName\":").Append(Json_.S(s.BehindName))
-              .Append(",\"gapBehind\":").Append(s.GapBehindSec.HasValue ? s.GapBehindSec.Value.ToString("0.00", Inv) : "null")
+              .Append(",\"gapBehind\":").Append(s.GapBehindSec.HasValue ? s.GapBehindSec.Value.ToString("0.000", Inv) : "null")
               .Append(",\"lastLap\":").Append(s.LastLap > 0 ? s.LastLap.ToString("0.000", Inv) : "null")
               .Append(",\"bestLap\":").Append(s.BestLap > 0 ? s.BestLap.ToString("0.000", Inv) : "null")
               .Append(",\"liveDelta\":").Append(s.LiveDelta.ToString("0.000", Inv))
@@ -324,14 +324,6 @@ namespace IRDash
               .Append(",\"lastAtMs\":").Append(lat)
               .Append("}");
             return sb.ToString();
-        }
-
-        static string FmtLap(double sec)
-        {
-            if (sec <= 0) return "";
-            int m = (int)(sec / 60.0);
-            double r = sec - m * 60.0;
-            return m > 0 ? (m + ":" + r.ToString("00.0", Inv)) : r.ToString("0.0", Inv);
         }
 
         static long NowMs() { return (long)(DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds; }

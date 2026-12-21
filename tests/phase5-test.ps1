@@ -23,7 +23,7 @@ namespace IRDash
         }
     }
     static class Protest { public static int ReadyCount = 2; }
-    static class SensitSync { public static string Json() { return "{\"activeClass\":\"gt\"}"; } }
+    static class SensitSync { public static string Json() { return "{\"class\":\"gt\"}"; } }
     sealed class Frame { public bool Connected; public double Num(string n) { return 0; } }
     sealed class SdkDriver { public bool IsPaceCar, IsSpectator; public string ShortName = "", CarName = ""; }
     sealed class SdkSession { public bool Official; public string Track = "", TrackName = "", Type = ""; public int IncidentLimit, PlayerIdx; public SdkDriver[] Drivers = new SdkDriver[0]; public SdkDriver Driver(int i) { return null; } }
@@ -68,10 +68,10 @@ static class Phase5Runner
         Check("Engineer fuel 1 stop needed with gallons", fuelStop.Contains("1 stop needed") && fuelStop.Contains("gallons"), fuelStop);
 
         string gaps = Engineer.Answer("gap ahead", snap);
-        Check("Engineer gaps ahead & behind", gaps.Contains("P4 of 18") && gaps.Contains("1.4 seconds behind Smith") && gaps.Contains("0.9 ahead of Jones"), gaps);
+        Check("Engineer gaps ahead & behind", gaps.Contains("P4 of 18") && gaps.Contains("1.400 seconds behind Smith") && gaps.Contains("0.900 ahead of Jones"), gaps);
 
         string pace = Engineer.Answer("pace", snap);
-        Check("Engineer pace & delta", pace.Contains("2:18.2") && pace.Contains("2:17.9") && pace.Contains("-0.3"), pace);
+        Check("Engineer pace & delta", pace.Contains("2:18.200") && pace.Contains("2:17.900") && pace.Contains("\u22120.300"), pace);
 
         string inc = Engineer.Answer("incidents", snap);
         Check("Engineer incidents & protests", inc.Contains("4x of 17x") && inc.Contains("1 protest clip ready"), inc);
@@ -135,6 +135,7 @@ Set-Content -Path (Join-Path $tmp 'Harness.cs') -Value $harness -Encoding UTF8
 $exe = Join-Path $tmp 'phase5-test.exe'
 & $csc /nologo /target:exe /optimize+ "/out:$exe" `
     (Join-Path $tmp 'Harness.cs') `
+    (Join-Path $root 'dash\src\timefmt.cs') `
     (Join-Path $root 'dash\src\ibtfile.cs') `
     (Join-Path $root 'dash\src\engineer.cs') `
     (Join-Path $root 'dash\src\coaching.cs')

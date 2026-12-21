@@ -1320,22 +1320,27 @@ namespace IRDeck
             }
             if (!FocusSimFor(FocusRetryMs)) return Refuse(tag + ": could not bring the sim to the front", NotInFrontWords);
             if (inCar) { SendCombo("esc", 1800); for (int i = 0; i < 40 && OnTrack(); i++) Thread.Sleep(250); }
+            if (OnTrack()) return Refuse(tag + ": still in the car after exit wait - not clicking", "STILL IN CAR");
             if (inCar) Thread.Sleep(1200);   // the bar slides in
             int cx, cy; double s; bool green;
             BarAnchor(out cx, out cy, out s, out green);
             if (fixedPlace && green) { s = LoadScale(); green = false; System.Drawing.Rectangle sa = SimArea(); cy = sa.Y + (int)Math.Round(48 * s); }
             int dx = which < 0 ? o[0] : o[2], dy = which < 0 ? o[1] : o[3];
+            int clickX = cx + (int)Math.Round(dx * s), clickY = cy + (int)Math.Round(dy * s);
             EnsureBar(cx, cy, s);
             // O1: wait for the bar to be ready (its button lit) before clicking - a click in the first seconds after the car stops did not land
-            if (!fixedPlace) WaitBarReady(tag, ref cx, ref cy, ref s, ref green, cx + (int)Math.Round(dx * s), cy + (int)Math.Round(dy * s));
+            if (!fixedPlace) WaitBarReady(tag, ref cx, ref cy, ref s, ref green, clickX, clickY);
+            clickX = cx + (int)Math.Round(dx * s); clickY = cy + (int)Math.Round(dy * s);
+            bool refined = FindBarPrevNext(cx, cy, s, which, ref clickX, ref clickY);
             ShotSim(tag + "-bar");
             SaveSimArea("last-" + tag + "-bar");   // always: what the screen showed at the click (2026-10-24: two RESTARTs failed and nothing showed why)
             // never click unless iRacing really is in front (a click at the bar's place on any other window does nothing, or worse)
             // 2026-12-02 22:42:55: Windows refused the focus while Peter typed in another window and RESTART only logged it. Ask again for 3 s, then say so.
             if (Native.GetForegroundWindow() != SimWindow() && !FocusSimFor(FocusRetryMs)) return Refuse(tag + ": iRacing is not in front - not clicking", NotInFrontWords);
+            if (OnTrack()) return Refuse(tag + ": back on track before click - not clicking", "STILL IN CAR");
             if (stillDue != null && !stillDue()) { Log(tag + ": the session moved on before the click - " + (which < 0 ? "Prev" : "Next") + " not clicked"); return NotClickedRc; }
-            Click(cx + (int)Math.Round(dx * s), cy + (int)Math.Round(dy * s));
-            Log(tag + ": clicked " + (which < 0 ? "Prev" : "Next") + (green ? "" : " (bar found by its fixed place" + (fixedPlace ? ")" : ": no coloured button showing)")));
+            Click(clickX, clickY);
+            Log(tag + ": clicked " + (which < 0 ? "Prev" : "Next") + " at (" + clickX + "," + clickY + ")" + (refined ? " [centroid]" : "") + (green ? "" : " (bar found by its fixed place" + (fixedPlace ? ")" : ": no coloured button showing)")));
             return 0;
         }
 
@@ -2210,7 +2215,17 @@ namespace IRDeck
         static void StartApp(string proc, string path, bool evenIfRunning, string args)
         {
             if (!LiveOnly("start " + proc)) return;   // 2026-12-03: no app is ever started from a copy or a test
-            if (!evenIfRunning && Process.GetProcessesByName(proc).Length > 0) { Log("rigon: " + proc + " already running"); return; }
+            if (!evenIfRunning)
+            {
+                bool liveProc = false;
+                Process[] existing = Process.GetProcessesByName(proc);
+                foreach (Process ep in existing)
+                {
+                    try { if (!ep.HasExited && ep.Threads.Count > 0) liveProc = true; } catch { }
+                    try { ep.Dispose(); } catch { }
+                }
+                if (liveProc) { Log("rigon: " + proc + " already running"); return; }
+            }
             if (!File.Exists(path)) { Log("rigon: not found " + path); return; }
             ProcessStartInfo psi = new ProcessStartInfo(path, args ?? "");
             psi.UseShellExecute = true; psi.WorkingDirectory = Path.GetDirectoryName(path);

@@ -23,7 +23,17 @@ var KEYART = (function () {
     gold: '#c9a24b', goldBright: '#e6c36a', goldDeep: '#8a6d17', goldDark: '#3a2f08', goldDarker: '#1e1904', goldInk: '#111111',
     green: '#1fbf5f', greenBright: '#4be38a', greenInk: '#03140a', greenNight: '#04150a', greenDot: '#2fe07a',
     red: '#c62f2f', redText: '#e0493f', redSoft: '#ff6b6b', redDot: '#ff4d4d',
-    amber: '#d98b2b', amberInk: '#140b00', amberDot: '#ffb21e'
+    amber: '#d98b2b', amberInk: '#140b00', amberDot: '#ffb21e',
+    // Bosch RaceCon functional anodized switchgear accents (dark matte #0E1014 keycap + 3 px lit bezel + tinted glyph)
+    anodized: '#0e1014', pitOrange: '#e06c1f', audioBlue: '#2f7cf6', techCyan: '#3ccbea', mediaPurple: '#b36bff'
+  };
+
+  // Functional accent color by glyph for monochrome (white/grey) keys — gives instant motorsport zone recognition without rainbow clutter
+  var ZONE_ACCENT = {
+    pump: C.pitOrange, tire: C.pitOrange, wrench: C.pitOrange, clear: C.pitOrange, garage: C.pitOrange,
+    voldown: C.audioBlue, volup: C.audioBlue, headset: C.audioBlue, sliders: C.audioBlue, mic: C.audioBlue, chat: C.audioBlue,
+    chart: C.techCyan, eye: C.techCyan, snow: C.techCyan, gauge: C.techCyan, home: C.techCyan, watch: C.techCyan,
+    film: C.mediaPurple, replay: C.mediaPurple, skip: C.mediaPurple, restart: C.mediaPurple, pause: C.mediaPurple, pin: C.mediaPurple, back: C.mediaPurple
   };
 
   // ONE table of looks for the add-on's screen keys: style name -> [fill, text]. (Was FCOLORS, OCOLORS, MCOLORS, RCOLORS, ACOLORS, SNDCOLORS.)
@@ -112,21 +122,33 @@ var KEYART = (function () {
   function drawKey(g, x, y, s, spec) {
     var k = s / 144, inset = (spec.inset || 0), role = ROLE[spec.role] || ROLE.white;
     var bg = role[0], fg = role[1];
+    var accent = (!spec.pressed && (spec.role === 'white' || spec.role === 'grey') && spec.glyph && ZONE_ACCENT[spec.glyph]) ? ZONE_ACCENT[spec.glyph] : null;
+    if (accent) bg = C.anodized;
     if (spec.pressed) { bg = C.white; fg = C.black; }
     g.save();
     g.fillStyle = C.black; g.fillRect(x, y, s, s);
     var bx = x + inset, by = y + inset, bw = s - 2 * inset, bh = s - 2 * inset;
     g.fillStyle = bg; g.fillRect(bx, by, bw, bh);
-    // machined motorsport switchgear bevel: subtle vertical anodized sheen + top edge chamfer + recessed inner rim
+    // machined motorsport switchgear bevel: subtle vertical anodized sheen + lit functional bezel
     if (!spec.pressed && bg !== C.black) {
       var grad = g.createLinearGradient(bx, by, bx, by + bh);
       grad.addColorStop(0, 'rgba(255,255,255,0.09)');
       grad.addColorStop(0.45, 'rgba(255,255,255,0.00)');
-      grad.addColorStop(1, 'rgba(0,0,0,0.18)');
+      grad.addColorStop(1, 'rgba(0,0,0,0.22)');
       g.fillStyle = grad; g.fillRect(bx, by, bw, bh);
-      g.strokeStyle = bg === C.key ? C.edge : 'rgba(255,255,255,0.14)';
-      g.lineWidth = Math.max(1, Math.round(1.5 * k));
-      g.strokeRect(bx + 0.75, by + 0.75, bw - 1.5, bh - 1.5);
+      if (accent) {
+        var rim = Math.max(2, Math.round(3.5 * k));
+        g.strokeStyle = accent;
+        g.lineWidth = rim;
+        g.strokeRect(bx + rim / 2, by + rim / 2, bw - rim, bh - rim);
+        // subtle top accent glow bar
+        g.fillStyle = accent;
+        g.fillRect(bx + rim, by + rim, bw - rim * 2, Math.max(2, Math.round(3 * k)));
+      } else {
+        g.strokeStyle = bg === C.key ? C.edge : 'rgba(255,255,255,0.14)';
+        g.lineWidth = Math.max(1, Math.round(1.5 * k));
+        g.strokeRect(bx + 0.75, by + 0.75, bw - 1.5, bh - 1.5);
+      }
     }
     // show: 'glyph' / 'label' = one half of a key two cells wide (QUIT TO MENU): the picture on one key, the words on the other
     var lines = spec.show === 'glyph' ? [] : (spec.label || []).filter(function (l) { return l; }).slice(0, 2), note = spec.note ? String(spec.note) : '';
@@ -153,7 +175,7 @@ var KEYART = (function () {
       if (spec.dot) { g.fillStyle = DOT[spec.dot] || DOT.none; circle(g, x + s - 20 * k, y + 20 * k, 10 * k); g.fill(); }
       g.restore();
       return drew;
-    }    if (glyph) { var gs = n === 0 ? gh : gh; drew.glyph = drawGlyph(g, glyph, x + s / 2, y + (n === 0 ? s / 2 : pad + gh / 2), gs, fg, bg); drew.glyphPct = Math.round(gs / s * 100); }
+    }    if (glyph) { var gs = n === 0 ? gh : gh; drew.glyph = drawGlyph(g, glyph, x + s / 2, y + (n === 0 ? s / 2 : pad + gh / 2), gs, accent || fg, bg); drew.glyphPct = Math.round(gs / s * 100); }
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = fg;
     var ty = n === 0 ? 0 : (glyph ? y + pad + gh + gap : y + (s - textH) / 2);
     var maxW = s - 2 * inset - 12 * k;

@@ -45,24 +45,24 @@ namespace IRDash
 
         public static string BuildEffectSetsJson(string cls)
         {
-            double eng = 0.34, shift = 0.22, abs = 0.72, tex = 0.36, imp = 0.76, slip = 0.88, impThresh = 0.42;
+            double eng = 0.46, shift = 0.34, abs = 0.86, tex = 0.48, imp = 0.90, slip = 1.00, impThresh = 0.40;
             double slipFront = 1.0, slipRearSeat = 1.0, slipRearBack = 0.50;
             if (cls == "tcr")
             {
                 // FWD touring: emphasize front thigh traction/wheelspin & kerb bite, tame shift kick
-                eng = 0.32; shift = 0.20; abs = 0.72; tex = 0.38; imp = 0.76; slip = 0.90; impThresh = 0.40;
+                eng = 0.42; shift = 0.30; abs = 0.86; tex = 0.50; imp = 0.90; slip = 1.00; impThresh = 0.38;
                 slipFront = 1.0; slipRearSeat = 0.85; slipRearBack = 0.40;
             }
             else if (cls == "formula")
             {
                 // Open-wheel: high road/kerb detail, crisp light shift thud, lower ABS (most open-wheel cars lack ABS)
-                eng = 0.30; shift = 0.18; abs = 0.55; tex = 0.44; imp = 0.82; slip = 0.86; impThresh = 0.36;
+                eng = 0.40; shift = 0.28; abs = 0.68; tex = 0.54; imp = 0.94; slip = 0.98; impThresh = 0.35;
                 slipFront = 1.0; slipRearSeat = 1.0; slipRearBack = 0.45;
             }
             else if (cls == "oval")
             {
                 // Stock / oval: steady V8 floor rumble, progressive tire scrub, softer kerbs
-                eng = 0.38; shift = 0.20; abs = 0.50; tex = 0.30; imp = 0.68; slip = 0.84; impThresh = 0.48;
+                eng = 0.48; shift = 0.30; abs = 0.62; tex = 0.40; imp = 0.80; slip = 0.96; impThresh = 0.45;
                 slipFront = 0.95; slipRearSeat = 1.0; slipRearBack = 0.45;
             }
 

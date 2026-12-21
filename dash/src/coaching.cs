@@ -119,7 +119,8 @@ namespace IRDash
 
         static void BuildAdvice(PhysicsReport r)
         {
-            double mins = Math.Max(0.5, r.DrivingSec / 60.0);
+            const double SecPerMin = 60.0;
+            double mins = Math.Max(0.5, r.DrivingSec / SecPerMin);
             double catchesPerMin = r.ExitCatches / mins;
 
             // Traction Control & exit stability advice (tailored for Savu Pro thumb wheels)

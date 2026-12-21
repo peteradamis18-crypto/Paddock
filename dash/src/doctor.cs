@@ -343,6 +343,9 @@ namespace IRDash
             if (gone("crewchief", File.Exists(SpotterGuard.Exe) && !Running("CrewChiefV4"))) go = true;
             // W11-A: while dash\deck-build.lock is fresh (build-deck, deck-refresh, the add-on install) the app is down on purpose: not "gone", nothing counted
             if (gone("streamdeck", File.Exists(StreamDeckExe) && !Running("StreamDeck") && !DeckWatch.Building())) go = true;
+            // Core rig hardware apps (SimHub, Simucube Tuner, SensitHaptics): heal within 45 s instead of waiting for the 30-min sweep
+            foreach (RigApps.App ra in RigApps.List)
+                if (gone(ra.Id, RigApps.Installed(ra.Exe) && !Running(ra.Proc))) go = true;
             return go;
         }
 

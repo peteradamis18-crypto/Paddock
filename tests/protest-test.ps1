@@ -282,7 +282,7 @@ namespace IRDash
 $harnessPath = Join-Path $tmp 'harness.cs'
 [IO.File]::WriteAllText($harnessPath, $harness, (New-Object Text.UTF8Encoding($false)))
 $exe = Join-Path $tmp 'protest-test.exe'
-& $csc /nologo /target:exe "/out:$exe" /r:System.dll /r:System.Core.dll /r:System.Web.Extensions.dll $harnessPath (Join-Path $root 'dash\src\protest.cs')
+& $csc /nologo /target:exe "/out:$exe" /r:System.dll /r:System.Core.dll /r:System.Web.Extensions.dll $harnessPath (Join-Path $root 'dash\src\timefmt.cs') (Join-Path $root 'dash\src\protest.cs')
 if ($LASTEXITCODE -ne 0) { throw "protest-test compile failed" }
 $outDir = Join-Path $tmp 'protests'
 & $exe $outDir

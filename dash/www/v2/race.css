@@ -75,6 +75,7 @@ body { background: var(--bg); }
   font-size: 40px; font-weight: 700; letter-spacing: .04em; color: var(--chip-ink); box-sizing: border-box; }
 .a-pen.p-black, .a-pen.p-dq { background: var(--chip-dc); }
 .a-pen.p-repair { background: var(--chip-tow); }
+.a-pen.p-slowdown { background: var(--amber); }
 /* card R6 (N3): on the grid and in the parade, the time to the green after the phase word */
 .a-lap .go { margin-left: 12px; font-size: var(--t-body); }
 .a-lap .gt { font-size: var(--t-title); line-height: 1; }

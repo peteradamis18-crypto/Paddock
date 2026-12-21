@@ -465,9 +465,23 @@ namespace IRDash
             string penFrom; string pen = Penalty(f, me, out penFrom);
             sb.Append(",\"phase\":").Append(phase == null ? "null" : Json_.S(phase)).Append(",\"pen\":").Append(pen == null ? "null" : Json_.S(pen))
               .Append(",\"penFrom\":").Append(Json_.S(penFrom));
-            // R9 (findings-pass-4 item 12): his tow and his retirement, only while they are true (the part stays small)
+            // R9 + edge cases: tow countdown works in Practice & Quali too (not just Race)
             double tow = Sdk.Has(f, "PlayerCarTowTime") ? f.Num("PlayerCarTowTime") : 0;
-            if (race && !done && tow > 0) sb.Append(",\"towS\":").Append(tow.ToString("0.0", Inv));
+            if (!done && tow > 0) sb.Append(",\"towS\":").Append(tow.ToString("0.0", Inv));
+            if (Sdk.Has(f, "PitsOpen")) sb.Append(",\"pitsOpen\":").Append(f.Num("PitsOpen") != 0 ? "true" : "false");
+            if (Sdk.Has(f, "CarIdxPaceFlags") && me >= 0 && me < 64)
+            {
+                int pf = (int)Sdk.NumAt(f, "CarIdxPaceFlags", me);
+                string pfs = (pf & 0x04) != 0 ? "free" : (pf & 0x02) != 0 ? "wave" : (pf & 0x01) != 0 ? "eol" : null;
+                if (pfs != null) sb.Append(",\"paceFlag\":").Append(Json_.S(pfs));
+            }
+            if (Sdk.Has(f, "TrackWetness") || Sdk.Has(f, "Precipitation"))
+            {
+                int wet = Sdk.Has(f, "TrackWetness") ? (int)f.Num("TrackWetness") : 0;
+                int rain = Sdk.Has(f, "Precipitation") ? (int)Math.Round(f.Num("Precipitation") * 100.0) : 0;
+                bool dw = Sdk.Has(f, "WeatherDeclaredWet") && f.Num("WeatherDeclaredWet") != 0;
+                sb.Append(",\"weather\":{\"wet\":").Append(wet).Append(",\"rain\":").Append(rain).Append(",\"declaredWet\":").Append(dw ? "true" : "false").Append('}');
+            }
             int outLap = race && !done && mine != null ? OutLap(mine, pen) : 0;
             if (outLap > 0) sb.Append(",\"out\":").Append(outLap);
             // W28-C (findings-pass-24 item 7): outside races, on a flying lap: is it still a lap iRacing will count (no off track since the line)
@@ -546,15 +560,15 @@ namespace IRDash
                 return "final";
             }
         }
-        // his black flag, meatball or disqualification: CarIdxSessionFlags for his car when the sim sends it (with his own SessionFlags, so a
-        // flag either one carries counts), else SessionFlags alone. iRacing's bits: black 0x10000, disqualify 0x20000, repair 0x100000.
+        // his black flag, meatball, slowdown or disqualification: CarIdxSessionFlags for his car when the sim sends it (with his own SessionFlags, so a
+        // flag either one carries counts), else SessionFlags alone. iRacing's bits: black 0x10000, disqualify 0x20000, furled/slowdown 0x80000, repair 0x100000, dq-black 0x200000.
         public static string Penalty(Frame f, int me, out string from)
         {
             bool car = Sdk.Has(f, "CarIdxSessionFlags") && me >= 0 && me < 64;
             from = car ? "car" : "session";
             uint all = Sdk.Has(f, "SessionFlags") ? unchecked((uint)(long)f.Num("SessionFlags")) : 0;
             if (car) all |= unchecked((uint)(long)Sdk.NumAt(f, "CarIdxSessionFlags", me));
-            return (all & 0x20000) != 0 ? "dq" : (all & 0x10000) != 0 ? "black" : (all & 0x100000) != 0 ? "repair" : null;
+            return (all & 0x220000) != 0 ? "dq" : (all & 0x10000) != 0 ? "black" : (all & 0x100000) != 0 ? "repair" : (all & 0x80000) != 0 ? "slowdown" : null;
         }
 
         // gap to the class leader in a race: iRacing's F2Time (behind the overall leader at the last timing point) when it has one,
