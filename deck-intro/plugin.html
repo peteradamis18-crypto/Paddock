@@ -579,6 +579,8 @@ const LIVE_WHAT = {
   // W30-A: one vocabulary on the deck: GAME · NOT RUNNING (a dead key), MUTED, NOT PLAYING (the SOUND screen); labels, never a sentence
   'vol-down': { item: 'sim', cmd: 'sndvol', arg: 'sim:-5', step: -5, gap: 120, dead: 'GAME · NOT RUNNING' },
   'vol-up': { item: 'sim', cmd: 'sndvol', arg: 'sim:+5', step: 5, gap: 120, dead: 'GAME · NOT RUNNING' },
+  'spot-down': { item: 'spotter', cmd: 'sndvol', arg: 'spotter:-5', step: -5, gap: 120, dead: 'SPOTTER · NOT RUNNING' },
+  'spot-up': { item: 'spotter', cmd: 'sndvol', arg: 'spotter:+5', step: 5, gap: 120, dead: 'SPOTTER · NOT RUNNING' },
   spotter: { item: 'spotter', cmd: 'sndmute', arg: 'spotter', toggle: true, gap: 1500, dead: 'SPOTTER · NOT RUNNING', key: 'spotter-tap' },
   // W15-B: TALK (MAIN 7,0) was a key exe with a fixed picture: up to 10 s of listening gave no sign on the deck. Its state is irdash's
   // /api/voice (Talk below); a press is the exe's own call, /api/do?c=talk&a=toggle, with deckguard's 1.5 s on / off floor

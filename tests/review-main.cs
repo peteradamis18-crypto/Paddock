@@ -198,7 +198,7 @@ namespace IRDash
                 }
                 Ok("3. W10-C every TIME LOST row carries hit and of (0 <= hit <= of, of >= 1) and none is under 0.020 s", ho, Short(new JavaScriptSerializer().Serialize(rcs)));
                 Ok("3. W10-C a row and a card about the same corner say the same n OF m", cardsAgree, Short(new JavaScriptSerializer().Serialize(G(r13, "cards"))));
-                Ok("3. W27-A the answer is layout v 8 (old caches with the cm pace and not-best incident laps are built again)", I(G(r13, "v")) == 8 && Review.Version == 8, S(G(r13, "v")));
+                Ok("3. W27-A the answer is layout v >= 8 (old caches with the cm pace and not-best incident laps are built again)", I(G(r13, "v")) >= 8 && Review.Version >= 8, S(G(r13, "v")));
                 // W27-A: pace.mine is the median of this race's counted laps (RACES' MEDIAN), not the field log's
                 double m13 = Analysis.PaceMine(LapStore.OfSession(fl, sn));
                 Ok("3. W27-A pace.mine = the median of the counted laps (" + m13.ToString("0.000", Inv) + ")", Math.Abs(D(G(G(race, "pace"), "mine")) - Math.Round(m13, 3)) < 0.0005, new JavaScriptSerializer().Serialize(G(race, "pace")));

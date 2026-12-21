@@ -312,7 +312,7 @@ var KEYART = (function () {
   // D5 (findings-pass-3 item 10): EXIT was the red of SHUT DOWN, GET OUT and YES; going back ends nothing, so it is grey (--raise, ink).
   var EXIT = { label: ['EXIT'], glyph: 'exit', role: 'grey', inset: 3 };
   // the only keys that may be red on the deck (red ends something): SHUT DOWN, GET OUT and QUIT TO MENU on the pages, YES on CONFIRM
-  var RED_KEYS = ['SHUT DOWN', 'GET OUT', 'QUIT TO MENU', 'YES'];
+  var RED_KEYS = ['SHUT DOWN', 'GET OUT', 'EXIT CAR', 'QUIT TO MENU', 'YES'];
 
   return { FONT: FONT, C: C, STYLE: STYLE, ROLE: ROLE, DOT: DOT, GLYPHS: GLYPHS, glyphNames: glyphNames, drawGlyph: drawGlyph, drawKey: drawKey, keyPng: keyPng,
            drawRegion: drawRegion, textLines: textLines, splitRuns: splitRuns, span: span, openerSpec: openerSpec, exitAt: exitAt, EXIT: EXIT, RED_KEYS: RED_KEYS };

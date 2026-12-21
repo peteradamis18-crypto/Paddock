@@ -607,6 +607,8 @@ namespace IRDash
                     if (method == "GET" && path == "/api/rosters") { Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(AiRosters.Json()), "Access-Control-Allow-Origin: *\r\n"); return; }
                     if (method == "GET" && path == "/api/director") { Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(TvDirector.Json()), "Access-Control-Allow-Origin: *\r\n"); return; }
                     if (method == "GET" && path == "/api/liveries") { Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(Livery.Json()), "Access-Control-Allow-Origin: *\r\n"); return; }
+                    if (method == "GET" && path == "/api/g61") { Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(Garage61.StatusJson()), "Access-Control-Allow-Origin: *\r\n"); return; }
+                    if (method == "GET" && path == "/api/g61/ref") { var gq = ParseQuery(query); string gc, gt; gq.TryGetValue("car", out gc); gq.TryGetValue("track", out gt); Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(Garage61.RefJson(gc, gt)), "Access-Control-Allow-Origin: *\r\n"); return; }
                     if (method == "GET" && path == "/corners")      // corner model (corners.cs, docs\corners.md)
                     {
                         int cc; string cj = Corners.Route(path, ParseQuery(query), out cc);
@@ -3109,7 +3111,7 @@ namespace IRDash
                 try { DeltaBar.Start(); } catch (Exception ex) { Log.W("delta bar: could not start: " + ex.Message); }
                 try { Gallery.Start(); } catch (Exception ex) { Log.W("gallery: could not start: " + ex.Message); }
                 try { GalFetch.Init(Path.Combine(RootDir, @"paddock\gallery")); } catch (Exception ex) { Log.W("galfetch: could not start: " + ex.Message); }
-                try { AiRosters.Init(); Livery.Init(); } catch (Exception ex) { Log.W("rosters/livery: " + ex.Message); }
+                try { AiRosters.Init(); Livery.Init(); Garage61.Init(Dir); } catch (Exception ex) { Log.W("rosters/livery/g61: " + ex.Message); }
                 try { Spot.Start(); } catch (Exception ex) { Log.W("spot: could not start: " + ex.Message); }
                 // W0-3: every 2 s the checks run on their own thread and post only window moves here (the delta bar keeps this thread to itself)
                 SynchronizationContext uiNow = ui; bool nb = noBrowser;
