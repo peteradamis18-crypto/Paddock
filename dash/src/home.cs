@@ -162,9 +162,9 @@ namespace IRDash
                 string me = TrackMaps.YamlValue(yaml, "DriverCarIdx");
                 int carIdx;
                 if (!int.TryParse(me, out carIdx) || carIdx < 0) return "null";
-                Match block = Regex.Match(yaml, "(?m)^\\s*- CarIdx: " + carIdx.ToString(CultureInfo.InvariantCulture) + "[ \\t]*\\r?\\n(.*?)(?=^\\s*- CarIdx:|^\\S|\\z)", RegexOptions.Singleline);
-                if (!block.Success) return "null";
-                string b = block.Groups[1].Value, col = TrackMaps.YamlValue(b, "CarClassColor");
+                string b = LapStore.DriverBlock(yaml, carIdx.ToString(CultureInfo.InvariantCulture));
+                if (b.Length == 0) return "null";
+                string col = TrackMaps.YamlValue(b, "CarClassColor");
                 number = TrackMaps.YamlValue(b, "CarNumber");
                 driverName = TrackMaps.YamlValue(b, "UserName");
                 string team = TrackMaps.YamlValue(b, "TeamName");

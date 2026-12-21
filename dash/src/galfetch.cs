@@ -1,9 +1,7 @@
-// Daily Motorsport Photography Fetcher & Peter's Race Still Extractor (dash\src\galfetch.cs):
-// Keeps Peter's 32" 1440p side gallery fresh automatically with zero slop, zero watermarks, and zero impact while driving:
-//   1. Wikimedia Commons Featured/Quality motorsport photography (zero auth, CC0 / CC BY / CC BY-SA, >= 2560x1440 landscape)
-//      saved to paddock\gallery\daily\ with credits-daily.json (throttled ~500 KB/s, capped rolling pool of 90 files).
-//   2. Auto-extracts crisp 16:9 stills from Peter's own Videos\Paddock\*.highlights.mp4 into paddock\gallery\mine\auto-*.jpg
-//      with credits-mine.json (runs only when idle via BelowNormal ffmpeg, immediately aborts if iRacing starts).
+// Daily Motorsport Photography Fetcher (dash\src\galfetch.cs):
+// Keeps Peter's 32" 1440p side gallery fresh automatically with ONLY real-world motorsport photography (never iRacing screenshots):
+//   Wikimedia Commons Featured/Quality real race car photography (zero auth, CC0 / CC BY / CC BY-SA, >= 2560x1440 landscape)
+//   saved to paddock\gallery\daily\ with credits-daily.json (throttled ~500 KB/s, paginated via wiki-cursors.json, rolling pool of 90 files).
 //   GET /api/galfetch               -> status JSON
 //   GET /api/do?c=galfetch&a=run    -> manual refresh (idle only)
 // C# 5 only (Windows' csc).
@@ -35,7 +33,13 @@ namespace IRDash
             "Category:Featured_pictures_of_automobile_racing",
             "Category:24_Hours_of_Le_Mans_race_cars",
             "Category:FIA_World_Endurance_Championship",
-            "Category:GT_World_Challenge_Europe_Endurance_Cup"
+            "Category:GT_World_Challenge_Europe_Endurance_Cup",
+            "Category:WeatherTech_SportsCar_Championship",
+            "Category:24_Hours_of_Daytona",
+            "Category:24_Hours_of_Spa",
+            "Category:24_Hours_Nürburgring",
+            "Category:Formula_One_race_cars",
+            "Category:Porsche_Supercup"
         };
 
         static readonly string[] RejectWords = {
@@ -103,10 +107,9 @@ namespace IRDash
             try
             {
                 if (RigState.Busy || Sdk.Latest.Connected) { lock (gate) lastStatus = "skipped (busy)"; return; }
-                added += ExtractOwnHighlightStills(4);
+                // Real-world race car photography only (never extract iRacing sim screenshots into background gallery)
                 if (!RigState.Busy && !Sdk.Latest.Connected) added += FetchWikimediaDaily(6);
-                PrunePool(dailyDir, "wm-*.jpg", 90);
-                PrunePool(mineDir, "auto-*.jpg", 45);
+                PrunePool(dailyDir, "wm-*.jpg", 90, Path.Combine(dailyDir, "credits-daily.json"));
                 RefreshCounts();
                 lastFetchUtc = DateTime.UtcNow;
                 WriteStamp();
@@ -154,7 +157,7 @@ namespace IRDash
                         p.WaitForExit(15000);
                         if (!p.HasExited) { try { p.Kill(); } catch { } }
                     }
-                    if (File.Exists(tmpPath) && new FileInfo(tmpPath).Length > 80000 && PassesImageCheck(tmpPath))
+                    if (File.Exists(tmpPath) && new FileInfo(tmpPath).Length > 80000 && PassesImageCheck(tmpPath, 1920, 1080))
                     {
                         if (File.Exists(outPath)) File.Delete(outPath);
                         File.Move(tmpPath, outPath);
@@ -188,87 +191,105 @@ namespace IRDash
                 HashSet<string> known = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 foreach (Dictionary<string, object> c in credits) { object f; if (c.TryGetValue("file", out f) && f != null) known.Add(f.ToString()); }
 
+                Dictionary<string, string> cursors = LoadCursors();
+                bool cursorsChanged = false;
                 int catIdx = DateTime.UtcNow.DayOfYear % WikiCategories.Length;
                 for (int step = 0; step < WikiCategories.Length && added < maxNew; step++)
                 {
                     if (RigState.Busy || Sdk.Latest.Connected) break;
                     string cat = WikiCategories[(catIdx + step) % WikiCategories.Length];
-                    string url = "https://commons.wikimedia.org/w/api.php?action=query&generator=categorymembers&gcmtitle="
-                               + Uri.EscapeDataString(cat)
-                               + "&gcmtype=file&gcmlimit=24&prop=imageinfo&iiprop=url|size|mime|extmetadata&iiurlwidth=2560&format=json";
-                    string json = GetText(url);
-                    if (string.IsNullOrEmpty(json)) continue;
-                    Dictionary<string, object> root = new JavaScriptSerializer().DeserializeObject(json) as Dictionary<string, object>;
-                    if (root == null || !root.ContainsKey("query")) continue;
-                    Dictionary<string, object> q = root["query"] as Dictionary<string, object>;
-                    Dictionary<string, object> pages = q != null && q.ContainsKey("pages") ? q["pages"] as Dictionary<string, object> : null;
-                    if (pages == null) continue;
-
-                    foreach (KeyValuePair<string, object> kv in pages)
+                    for (int pageTry = 0; pageTry < 3 && added < maxNew; pageTry++)
                     {
-                        if (added >= maxNew || RigState.Busy || Sdk.Latest.Connected) break;
-                        Dictionary<string, object> pg = kv.Value as Dictionary<string, object>;
-                        if (pg == null || !pg.ContainsKey("imageinfo")) continue;
-                        string pageTitle = pg.ContainsKey("title") ? pg["title"].ToString() : "";
-                        if (ContainsReject(pageTitle)) continue;
+                        if (RigState.Busy || Sdk.Latest.Connected) break;
+                        string curToken; cursors.TryGetValue(cat, out curToken);
+                        string url = "https://commons.wikimedia.org/w/api.php?action=query&generator=categorymembers&gcmtitle="
+                                   + Uri.EscapeDataString(cat)
+                                   + "&gcmtype=file&gcmlimit=24&prop=imageinfo&iiprop=url|size|mime|extmetadata&iiurlwidth=2560&format=json";
+                        if (!string.IsNullOrEmpty(curToken)) url += "&gcmcontinue=" + Uri.EscapeDataString(curToken);
+                        string json = GetText(url);
+                        if (string.IsNullOrEmpty(json)) break;
+                        Dictionary<string, object> root = new JavaScriptSerializer().DeserializeObject(json) as Dictionary<string, object>;
+                        if (root == null) break;
 
-                        object[] iiArr = pg["imageinfo"] as object[];
-                        if (iiArr == null || iiArr.Length == 0) continue;
-                        Dictionary<string, object> ii = iiArr[0] as Dictionary<string, object>;
-                        if (ii == null) continue;
+                        string nextToken = "";
+                        Dictionary<string, object> cont = root.ContainsKey("continue") ? root["continue"] as Dictionary<string, object> : null;
+                        if (cont != null && cont.ContainsKey("gcmcontinue") && cont["gcmcontinue"] != null) nextToken = cont["gcmcontinue"].ToString();
+                        cursors[cat] = nextToken; // empty token wraps cleanly to page 1 on future cycles
+                        cursorsChanged = true;
 
-                        string mime = ii.ContainsKey("mime") ? ii["mime"].ToString().ToLowerInvariant() : "";
-                        if (mime != "image/jpeg" && mime != "image/png") continue;
-                        int ow = ToInt(ii, "width"), oh = ToInt(ii, "height");
-                        if (ow < 2560 || oh < 1440) continue;
-                        double aspect = (double)ow / Math.Max(1, oh);
-                        if (aspect < 1.55 || aspect > 2.35) continue;
+                        if (!root.ContainsKey("query")) break;
+                        Dictionary<string, object> q = root["query"] as Dictionary<string, object>;
+                        Dictionary<string, object> pages = q != null && q.ContainsKey("pages") ? q["pages"] as Dictionary<string, object> : null;
+                        if (pages == null) break;
 
-                        string dlUrl = ii.ContainsKey("thumburl") ? ii["thumburl"].ToString() : (ii.ContainsKey("url") ? ii["url"].ToString() : "");
-                        if (string.IsNullOrEmpty(dlUrl)) continue;
-
-                        string author = "", licence = "";
-                        Dictionary<string, object> meta = ii.ContainsKey("extmetadata") ? ii["extmetadata"] as Dictionary<string, object> : null;
-                        if (meta != null)
+                        foreach (KeyValuePair<string, object> kv in pages)
                         {
-                            author = CleanMeta(meta, "Artist");
-                            licence = CleanMeta(meta, "LicenseShortName");
-                        }
-                        if (licence.Length > 0 && !(licence.IndexOf("CC", StringComparison.OrdinalIgnoreCase) >= 0 || licence.IndexOf("Public", StringComparison.OrdinalIgnoreCase) >= 0))
-                            continue;
+                            if (added >= maxNew || RigState.Busy || Sdk.Latest.Connected) break;
+                            Dictionary<string, object> pg = kv.Value as Dictionary<string, object>;
+                            if (pg == null || !pg.ContainsKey("imageinfo")) continue;
+                            string pageTitle = pg.ContainsKey("title") ? pg["title"].ToString() : "";
+                            if (ContainsReject(pageTitle)) continue;
 
-                        string slug = Regex.Replace(pageTitle.Replace("File:", ""), "[^A-Za-z0-9]+", "-").Trim('-').ToLowerInvariant();
-                        if (slug.Length > 48) slug = slug.Substring(0, 48);
-                        string fileName = "wm-" + kv.Key + "-" + slug + ".jpg";
-                        string outPath = Path.Combine(dailyDir, fileName);
-                        if (File.Exists(outPath) || known.Contains(fileName)) continue;
+                            object[] iiArr = pg["imageinfo"] as object[];
+                            if (iiArr == null || iiArr.Length == 0) continue;
+                            Dictionary<string, object> ii = iiArr[0] as Dictionary<string, object>;
+                            if (ii == null) continue;
 
-                        string tmpPath = outPath + ".part";
-                        if (DownloadThrottled(dlUrl, tmpPath) && PassesImageCheck(tmpPath))
-                        {
-                            if (File.Exists(outPath)) File.Delete(outPath);
-                            File.Move(tmpPath, outPath);
-                            Dictionary<string, object> row = new Dictionary<string, object>();
-                            row["file"] = fileName;
-                            row["title"] = CleanTitle(pageTitle);
-                            row["author"] = author;
-                            row["site"] = "Wikimedia Commons";
-                            row["licence"] = licence;
-                            row["creditRequired"] = licence.IndexOf("BY", StringComparison.OrdinalIgnoreCase) >= 0;
-                            credits.Add(row);
-                            known.Add(fileName);
-                            added++;
+                            string mime = ii.ContainsKey("mime") ? ii["mime"].ToString().ToLowerInvariant() : "";
+                            if (mime != "image/jpeg" && mime != "image/png") continue;
+                            int ow = ToInt(ii, "width"), oh = ToInt(ii, "height");
+                            if (ow < 2560 || oh < 1440) continue;
+                            double aspect = (double)ow / Math.Max(1, oh);
+                            if (aspect < 1.55 || aspect > 2.35) continue;
+
+                            string dlUrl = ii.ContainsKey("thumburl") ? ii["thumburl"].ToString() : (ii.ContainsKey("url") ? ii["url"].ToString() : "");
+                            if (string.IsNullOrEmpty(dlUrl)) continue;
+
+                            string author = "", licence = "";
+                            Dictionary<string, object> meta = ii.ContainsKey("extmetadata") ? ii["extmetadata"] as Dictionary<string, object> : null;
+                            if (meta != null)
+                            {
+                                author = CleanMeta(meta, "Artist");
+                                licence = CleanMeta(meta, "LicenseShortName");
+                            }
+                            if (licence.Length == 0 || !(licence.IndexOf("CC", StringComparison.OrdinalIgnoreCase) >= 0 || licence.IndexOf("Public", StringComparison.OrdinalIgnoreCase) >= 0))
+                                continue;
+
+                            string slug = Regex.Replace(pageTitle.Replace("File:", ""), "[^A-Za-z0-9]+", "-").Trim('-').ToLowerInvariant();
+                            if (slug.Length > 48) slug = slug.Substring(0, 48);
+                            string fileName = "wm-" + kv.Key + "-" + slug + ".jpg";
+                            string outPath = Path.Combine(dailyDir, fileName);
+                            if (File.Exists(outPath) || known.Contains(fileName)) continue;
+
+                            string tmpPath = outPath + ".part";
+                            if (DownloadThrottled(dlUrl, tmpPath) && PassesImageCheck(tmpPath, 2560, 1440))
+                            {
+                                if (File.Exists(outPath)) File.Delete(outPath);
+                                File.Move(tmpPath, outPath);
+                                Dictionary<string, object> row = new Dictionary<string, object>();
+                                row["file"] = fileName;
+                                row["title"] = CleanTitle(pageTitle);
+                                row["author"] = author;
+                                row["site"] = "Wikimedia Commons";
+                                row["licence"] = licence;
+                                row["creditRequired"] = licence.IndexOf("BY", StringComparison.OrdinalIgnoreCase) >= 0;
+                                credits.Add(row);
+                                known.Add(fileName);
+                                added++;
+                            }
+                            else { try { if (File.Exists(tmpPath)) File.Delete(tmpPath); } catch { } }
                         }
-                        else { try { if (File.Exists(tmpPath)) File.Delete(tmpPath); } catch { } }
+                        if (string.IsNullOrEmpty(nextToken)) break;
                     }
                 }
+                if (cursorsChanged) SaveCursors(cursors);
                 if (added > 0) SaveCreditsFile(Path.Combine(dailyDir, "credits-daily.json"), credits);
             }
             catch (Exception ex) { Log.W("galfetch wiki: " + ex.Message); }
             return added;
         }
 
-        static bool PassesImageCheck(string path)
+        static bool PassesImageCheck(string path, int minW, int minH)
         {
             try
             {
@@ -276,7 +297,7 @@ namespace IRDash
                 if (!fi.Exists || fi.Length < 100000) return false;
                 using (Image im = Image.FromFile(path))
                 {
-                    if (im.Width < 1920 || im.Height < 1080) return false;
+                    if (im.Width < minW || im.Height < minH) return false;
                     double aspect = (double)im.Width / Math.Max(1, im.Height);
                     if (aspect < 1.50 || aspect > 2.40) return false;
                     using (Bitmap s = new Bitmap(32, 18))
@@ -388,7 +409,32 @@ namespace IRDash
             catch { }
         }
 
-        static void PrunePool(string dir, string pattern, int keep)
+        static Dictionary<string, string> LoadCursors()
+        {
+            Dictionary<string, string> d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                string p = Path.Combine(dailyDir, "wiki-cursors.json");
+                if (!File.Exists(p)) return d;
+                Dictionary<string, object> o = new JavaScriptSerializer().DeserializeObject(File.ReadAllText(p, Encoding.UTF8)) as Dictionary<string, object>;
+                if (o != null) foreach (KeyValuePair<string, object> kv in o) d[kv.Key] = kv.Value == null ? "" : kv.Value.ToString();
+            }
+            catch { }
+            return d;
+        }
+
+        static void SaveCursors(Dictionary<string, string> d)
+        {
+            try
+            {
+                string p = Path.Combine(dailyDir, "wiki-cursors.json"), tmp = p + ".tmp";
+                File.WriteAllText(tmp, new JavaScriptSerializer().Serialize(d), new UTF8Encoding(false));
+                if (File.Exists(p)) File.Replace(tmp, p, null); else File.Move(tmp, p);
+            }
+            catch { }
+        }
+
+        static void PrunePool(string dir, string pattern, int keep, string creditsPath)
         {
             try
             {
@@ -396,7 +442,21 @@ namespace IRDash
                 string[] files = Directory.GetFiles(dir, pattern);
                 if (files.Length <= keep) return;
                 Array.Sort(files, delegate (string a, string b) { return File.GetLastWriteTimeUtc(b).CompareTo(File.GetLastWriteTimeUtc(a)); });
-                for (int i = keep; i < files.Length; i++) { try { File.Delete(files[i]); } catch { } }
+                HashSet<string> dropped = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                for (int i = keep; i < files.Length; i++)
+                {
+                    try { File.Delete(files[i]); dropped.Add(Path.GetFileName(files[i])); } catch { }
+                }
+                if (dropped.Count > 0 && !string.IsNullOrEmpty(creditsPath) && File.Exists(creditsPath))
+                {
+                    List<Dictionary<string, object>> credits = LoadCreditsFile(creditsPath);
+                    int before = credits.Count;
+                    credits.RemoveAll(delegate (Dictionary<string, object> row)
+                    {
+                        object fn; return row.TryGetValue("file", out fn) && fn != null && dropped.Contains(fn.ToString());
+                    });
+                    if (credits.Count != before) SaveCreditsFile(creditsPath, credits);
+                }
             }
             catch { }
         }

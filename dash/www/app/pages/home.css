@@ -5,7 +5,13 @@
    Gold: the one button only (labels and dates are --ink-3, states are --gain / --loss with words). */
 .home { position: fixed; left: 0; top: 0; width: 1920px; height: 1080px; pointer-events: none; }
 .home .zone { position: absolute; pointer-events: auto; }
-.home .now { left: 96px; top: 120px; width: 464px; height: 720px; }
+.home .now { left: 96px; top: 120px; width: 464px; height: 720px; display: flex; flex-direction: column; }
+.home .now .rows { flex: 1; min-height: 0; overflow: hidden; }
+.home .now .rw { flex: none; margin-top: 16px; padding-top: 16px; border-top: 2px solid var(--line); }
+.home .now .rw-k { font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; color: var(--ink-3); }
+.home .now .rw-n { margin-top: 4px; font-size: var(--t-read); line-height: 1.15; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home .now .rw-d { margin-top: 4px; font-size: var(--t-body); line-height: 1.25; color: var(--ink-2); text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home .now .rw-go { margin-top: 12px; min-height: 64px; width: 100%; }
 .home .dial { left: 600px; top: 120px; width: 720px; height: 720px; }
 .home .mine { left: 1360px; top: 120px; width: 464px; height: 720px; display: flex; flex-direction: column; }
 .home .rig { left: 96px; top: 900px; right: auto; bottom: auto; width: 1728px; height: 100px; padding: 0; display: flex; flex-direction: row; align-items: center; gap: 32px;

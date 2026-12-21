@@ -189,7 +189,8 @@ function failed(opts) {
 }
 function load() {
   const my = ++tok, opts = optsRef || {};
-  const q = '/api/review/progress?car=' + encodeURIComponent(opts.car == null ? '' : opts.car) + '&track=' + encodeURIComponent(opts.track == null ? '' : opts.track);
+  const q = '/api/review/progress?car=' + encodeURIComponent(opts.car == null ? '' : opts.car) + '&track=' + encodeURIComponent(opts.track == null ? '' : opts.track) +
+    (opts.carId ? '&carId=' + encodeURIComponent(opts.carId) : '') + (opts.trackId ? '&trackId=' + encodeURIComponent(opts.trackId) : '');
   let pr; try { pr = ctxRef.data.json(q, 0); } catch (e) { failed(opts); return; }
   Promise.resolve(pr).then(p => { if (my === tok) draw(p, opts); }, () => { if (my === tok) failed(opts); });
 }

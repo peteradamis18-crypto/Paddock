@@ -36,7 +36,8 @@ namespace IRDash
         static OfficialCore.OwnedMap owned; static DateTime ownedBuilt = DateTime.MinValue;
         static Dictionary<string, string> profile = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); static DateTime profileStamp = DateTime.MinValue;
         static List<string> favNames = new List<string>(); static DateTime favStamp = DateTime.MinValue;
-        static string careerLic = ""; static HashSet<string> familiar = new HashSet<string>(); static List<OfficialCore.SessionHint> careerSessions = new List<OfficialCore.SessionHint>(); static DateTime careerStamp = DateTime.MinValue;
+        static string careerLic = "", careerLicRoad = "", careerLicOval = "", careerLicDirt = "";
+        static HashSet<string> familiar = new HashSet<string>(); static List<OfficialCore.SessionHint> careerSessions = new List<OfficialCore.SessionHint>(); static DateTime careerStamp = DateTime.MinValue;
         static string snapJson = ""; static DateTime snapBuilt = DateTime.MinValue, snapNow = DateTime.MinValue;
         static DateTime openUntil = DateTime.MinValue;
         sealed class Special { public string Name = "", Car = "", Track = ""; public DateTime From, To; }
@@ -484,7 +485,13 @@ namespace IRDash
             if (Regex.IsMatch(url, @"^https://www\.iracing\.com/seasons/20\d\d-s[1-4]/?$", RegexOptions.IgnoreCase)) return true;
             if (Regex.IsMatch(url, @"^https://www\.iracing\.com/seasons/20\d\d-s[1-4]/[A-Za-z0-9._/%-]*$", RegexOptions.IgnoreCase)) return true;
             if (Regex.IsMatch(url, @"^https://www\.iracing\.com/[A-Za-z0-9./_%-]{8,200}\.pdf$", RegexOptions.IgnoreCase)) return true;
+            if (Regex.IsMatch(url, @"^https://members-assets\.iracing\.com/[A-Za-z0-9./_%-]{8,220}\.pdf$", RegexOptions.IgnoreCase)) return true;
             return false;
+        }
+
+        static bool IsRollingPdfUrl(string url)
+        {
+            return !string.IsNullOrEmpty(url) && Regex.IsMatch(url, @"^https://members-assets\.iracing\.com/.*SeasonSchedule\.pdf$", RegexOptions.IgnoreCase);
         }
 
         static string CacheDir() { return Path.Combine(dir, "source-cache"); }
@@ -498,28 +505,66 @@ namespace IRDash
             File.WriteAllText(Path.Combine(c, "asof.txt"), "url=" + url + "\r\nasOf=" + asOfUtc + "\r\nfile=" + name + "\r\n", new UTF8Encoding(false));
         }
 
-        static byte[] GetUrlBytes(string url)
+        static byte[] GetUrlBytes(string url, out bool notModified)
         {
+            notModified = false;
             TransportCalls++;
             if (TestTransport != null) return TestTransport(url);
+            ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
             HttpWebRequest rq = (HttpWebRequest)WebRequest.Create(url);
-            rq.UserAgent = "Paddock/1.0 (personal sim-rig tool; reads iRacing's public season schedule once a day)";
+            rq.UserAgent = "Paddock/1.0 (personal sim-rig tool; reads iRacing's public season schedule)";
             rq.Timeout = 30000; rq.ReadWriteTimeout = 30000;
-            using (HttpWebResponse rs = (HttpWebResponse)rq.GetResponse())
-            using (Stream s = rs.GetResponseStream())
-            using (MemoryStream ms = new MemoryStream())
+            string metaFile = P("fetch-meta.txt");
+            string prevUrl = "", prevEtag = "", prevMod = "";
+            try
             {
-                byte[] buf = new byte[16384]; int n;
-                while ((n = s.Read(buf, 0, buf.Length)) > 0)
+                if (File.Exists(metaFile))
+                    foreach (string raw in File.ReadAllLines(metaFile, Encoding.UTF8))
+                    {
+                        int e = raw.IndexOf('='); if (e <= 0) continue;
+                        string k = raw.Substring(0, e).Trim(), v = raw.Substring(e + 1).Trim();
+                        if (k == "url") prevUrl = v; else if (k == "etag") prevEtag = v; else if (k == "lastmod") prevMod = v;
+                    }
+            }
+            catch { }
+            if (string.Equals(prevUrl, url, StringComparison.OrdinalIgnoreCase))
+            {
+                if (prevEtag.Length > 0) rq.Headers[HttpRequestHeader.IfNoneMatch] = prevEtag;
+                DateTime ims;
+                if (prevMod.Length > 0 && DateTime.TryParse(prevMod, Inv, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out ims)) rq.IfModifiedSince = ims;
+            }
+            try
+            {
+                using (HttpWebResponse rs = (HttpWebResponse)rq.GetResponse())
+                using (Stream s = rs.GetResponseStream())
+                using (MemoryStream ms = new MemoryStream())
                 {
-                    ms.Write(buf, 0, n);
-                    if (ms.Length > 8000000) throw new IOException("too big");
-                    int wait = (int)Math.Ceiling(n / 500.0);     // ~500 KB/s
-                    if (wait > 0) Thread.Sleep(wait);
+                    byte[] buf = new byte[16384]; int n;
+                    while ((n = s.Read(buf, 0, buf.Length)) > 0)
+                    {
+                        ms.Write(buf, 0, n);
+                        if (ms.Length > 8000000) throw new IOException("too big");
+                        int wait = (int)Math.Ceiling(n / 500.0);     // ~500 KB/s
+                        if (wait > 0) Thread.Sleep(wait);
+                    }
+                    try
+                    {
+                        string et = rs.Headers["ETag"] ?? "";
+                        string lm = rs.Headers["Last-Modified"] ?? "";
+                        File.WriteAllText(metaFile, "url=" + url + "\r\netag=" + et + "\r\nlastmod=" + lm + "\r\n", new UTF8Encoding(false));
+                    }
+                    catch { }
+                    return ms.ToArray();
                 }
-                return ms.ToArray();
+            }
+            catch (WebException wex)
+            {
+                HttpWebResponse hr = wex.Response as HttpWebResponse;
+                if (hr != null && hr.StatusCode == HttpStatusCode.NotModified) { notModified = true; return null; }
+                throw;
             }
         }
+        static byte[] GetUrlBytes(string url) { bool nm; return GetUrlBytes(url, out nm); }
 
         static string ImportHtml(string html, string source)
         {
@@ -545,25 +590,35 @@ namespace IRDash
             // W49 (item 1): once the season is over the pinned page is last season's; his yes stays a yes, so look at the next season's page
             // (2026 Season 4 -> /seasons/2027-s1/), and once that season is loaded at its own page (never back to an older season, which
             // would replace the new schedule with the old one). Same once-a-day stamp and session rule; profile.ini is not changed.
-            bool over; string sname;
-            lock (gate) { LoadSeason(); over = OverAt(DateTime.UtcNow); sname = seasonName; }
+            bool over, nearEnd; string sname;
+            lock (gate)
+            {
+                LoadSeason();
+                DateTime se = SeasonEnd();
+                over = se != DateTime.MinValue && DateTime.UtcNow >= se;
+                nearEnd = over || (se != DateTime.MinValue && (se - DateTime.UtcNow).TotalDays <= 14);
+                sname = seasonName;
+            }
             if (OfficialCore.IsSeasonPage(url))
             {
                 string want = sname.Length > 0 ? OfficialCore.SeasonPage(sname, over ? 1 : 0) : over ? OfficialCore.NextSeasonPage(url) : "";
                 if (want.Length > 0 && string.CompareOrdinal(OfficialCore.SeasonSlug(want), OfficialCore.SeasonSlug(url)) > 0) url = want;     // a later page Peter pinned himself stays
             }
-            else if (over && sname.Length > 0)
+            else if (over && sname.Length > 0 && !IsRollingPdfUrl(url))
             {
-                // W53: a PDF link pinned in profile.ini is last season's file; once the season is over look at the next season's page
+                // W53: a dated PDF link pinned in profile.ini is last season's file; once the season is over look at the next season's page
                 string next = OfficialCore.SeasonPage(sname, 1);
                 if (next.Length > 0) url = next;
             }
             string stampFile = P("fetch.txt");
-            try { if (File.Exists(stampFile) && (DateTime.UtcNow - File.GetLastWriteTimeUtc(stampFile)).TotalHours < 24) return "fresh"; } catch { }
+            double minHours = nearEnd ? 6.0 : 24.0;
+            try { if (File.Exists(stampFile) && (DateTime.UtcNow - File.GetLastWriteTimeUtc(stampFile)).TotalHours < minHours) return "fresh"; } catch { }
             try { File.WriteAllText(stampFile, DateTime.UtcNow.ToString("o", Inv)); } catch { }
             try
             {
-                byte[] raw = GetUrlBytes(url);
+                bool notMod;
+                byte[] raw = GetUrlBytes(url, out notMod);
+                if (notMod) return "not modified";
                 if (raw == null || raw.Length < 8) return "empty";
                 string asOf = DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", Inv);
                 if (raw.Length >= 4 && raw[0] == '%' && raw[1] == 'P')
@@ -774,7 +829,9 @@ namespace IRDash
             DateTime st = File.Exists(f) ? File.GetLastWriteTimeUtc(f) : DateTime.MinValue;
             if (st == careerStamp) return;
             careerStamp = st;
-            HashSet<string> cars = new HashSet<string>(); string lic = ""; long licWhen = 0;
+            HashSet<string> cars = new HashSet<string>();
+            string lic = "", licRoad = "", licOval = "", licDirt = "";
+            long licWhen = 0, licRoadWhen = 0, licOvalWhen = 0, licDirtWhen = 0;
             List<OfficialCore.SessionHint> hints = new List<OfficialCore.SessionHint>();
             try
             {
@@ -801,13 +858,21 @@ namespace IRDash
                             int irr;
                             h.Race = int.TryParse(p[5], out irr) && irr > 1 && Regex.IsMatch(kind, "race", RegexOptions.IgnoreCase) && !Regex.IsMatch(kind, "qual|prac|test", RegexOptions.IgnoreCase);
                             hints.Add(h);
-                            // a rated session (iRating above the 1 that test drives carry) has his real licence class
-                            if (int.TryParse(p[5], out ir) && ir > 1 && p[11].Trim().Length > 0 && ticks > licWhen) { licWhen = ticks; lic = p[11].Trim(); }
+                            // Track each licence discipline separately so a Dirt/Oval session never overwrites his Road class (e.g. Sports Car C 2.14).
+                            if (int.TryParse(p[5], out ir) && ir > 1 && p[11].Trim().Length > 0)
+                            {
+                                string lv = p[11].Trim();
+                                if (ticks > licWhen) { licWhen = ticks; lic = lv; }
+                                string disc = OfficialCore.SessionDiscipline(h.Car, h.Track, p[0]);
+                                if (disc == "dirt") { if (ticks > licDirtWhen) { licDirtWhen = ticks; licDirt = lv; } }
+                                else if (disc == "oval") { if (ticks > licOvalWhen) { licOvalWhen = ticks; licOval = lv; } }
+                                else { if (ticks > licRoadWhen) { licRoadWhen = ticks; licRoad = lv; } }
+                            }
                         }
                     }
             }
             catch (Exception ex) { Log.W("official: career cache: " + ex.Message); }
-            familiar = cars; careerLic = lic; careerSessions = hints;
+            familiar = cars; careerLic = lic; careerLicRoad = licRoad; careerLicOval = licOval; careerLicDirt = licDirt; careerSessions = hints;
         }
 
         // ---- what is installed ----
@@ -1033,8 +1098,11 @@ namespace IRDash
                 return sb.ToString();
             }
 
-            string road = Pv("road").Length > 0 ? OfficialCore.LicLetter(Pv("road")) : OfficialCore.LicLetter(careerLic);
-            string oval = OfficialCore.LicLetter(Pv("oval")), dirt = OfficialCore.LicLetter(Pv("dirt"));
+            string road = Pv("road").Length > 0 ? OfficialCore.LicLetter(Pv("road")) : OfficialCore.LicLetter(careerLicRoad.Length > 0 ? careerLicRoad : careerLic);
+            string oval = Pv("oval").Length > 0 ? OfficialCore.LicLetter(Pv("oval")) : OfficialCore.LicLetter(careerLicOval);
+            string dirt = Pv("dirt").Length > 0 ? OfficialCore.LicLetter(Pv("dirt")) : OfficialCore.LicLetter(careerLicDirt);
+            bool ovalKnown = Pv("oval").Length > 0 || careerLicOval.Length > 0;
+            bool dirtKnown = Pv("dirt").Length > 0 || careerLicDirt.Length > 0;
             if (oval.Length == 0) oval = "R";
             if (dirt.Length == 0) dirt = "R";                       // not known: assume Rookie (shows only series a Rookie can enter)
             OfficialCore.Query q = new OfficialCore.Query(); q.Owned = owned; q.RoadLic = road; q.OvalLic = oval; q.DirtLic = dirt; q.Favs = FavKeys();
@@ -1135,7 +1203,7 @@ namespace IRDash
             sb.Append(",\"asOfUtc\":").Append(Json_.S(Iso(fake ? nowUtc : (snapBuilt == DateTime.MinValue ? DateTime.UtcNow : snapBuilt))));
             sb.Append(",\"season\":{\"name\":").Append(Json_.S(seasonName)).Append(",\"ends\":").Append(Json_.S(end == DateTime.MinValue ? "" : end.ToString("yyyy-MM-dd", Inv))).Append(",\"over\":").Append(endsSoon ? "true" : "false")
               .Append(",\"source\":").Append(Json_.S("iRacing's published season schedule")).Append(",\"loadedUtc\":").Append(Json_.S(seasonImported == DateTime.MinValue ? "" : Iso(seasonImported))).Append("}");
-            sb.Append(",\"licence\":{\"road\":").Append(Json_.S(road)).Append(",\"oval\":").Append(Json_.S(oval)).Append(",\"dirt\":").Append(Json_.S(dirt)).Append(",\"ovalKnown\":").Append(Pv("oval").Length > 0 ? "true" : "false").Append(",\"dirtKnown\":").Append(Pv("dirt").Length > 0 ? "true" : "false").Append("}");
+            sb.Append(",\"licence\":{\"road\":").Append(Json_.S(road)).Append(",\"oval\":").Append(Json_.S(oval)).Append(",\"dirt\":").Append(Json_.S(dirt)).Append(",\"ovalKnown\":").Append(ovalKnown ? "true" : "false").Append(",\"dirtKnown\":").Append(dirtKnown ? "true" : "false").Append("}");
             sb.Append(",\"owned\":{\"cars\":").Append(owned.CarFolders.Count).Append(",\"tracks\":").Append(owned.TrackFolders.Count).Append(",\"unknownCars\":").Append(owned.UnknownCars.Count).Append(",\"unknownTracks\":").Append(owned.UnknownTracks.Count).Append("}");
             sb.Append(",\"left\":{\"series\":").Append(why.Total).Append(",\"noTimes\":").Append(why.NoTimes).Append(",\"noCar\":").Append(why.NoCar).Append(",\"noTrack\":").Append(why.NoTrack).Append(",\"licence\":").Append(why.Licence).Append("}");
             sb.Append(",\"favCount\":").Append(favNames.Count).Append(",\"open\":").Append(DateTime.UtcNow < openUntil ? "true" : "false");

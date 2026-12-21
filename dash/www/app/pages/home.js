@@ -233,7 +233,7 @@ function observe(st) {
 // ---------------------------------------------------------------- the page
 const H = {
   el: null, ctx: null, offs: [], tick: 0, wake: 0, st: {}, online: true,
-  off: null, lib: null, home: null,          // /official, /api/library, /home
+  off: null, lib: null, home: null, rw: null, // /official, /api/library, /home, /api/weekend
   act: null, busyUntil: 0, failUntil: 0, failStep: '', busyWord: '', dry: false, sent: [],
   run: null, runTimer: 0,                    // H1: DRIVE (his last car) in progress: { car, track, step, stale, ran }; one watchdog per step
   shownRing: undefined, shownHero: undefined, offAsked: 0, fixAt: 0, fixSig: '', say: '', fixId: '', fixSay: '', fixSayUntil: 0,
@@ -252,7 +252,7 @@ const H = {
     }
     el.innerHTML =
       '<div class="home">' +
-      '<section class="zone now" aria-label="Next race"><h2 class="lbl">Next</h2><div class="rows"></div></section>' +
+      '<section class="zone now" aria-label="Next race"><h2 class="lbl">Next</h2><div class="rows"></div><div class="rw" hidden></div></section>' +
       '<section class="zone dial" aria-label="Clock"></section>' +
       '<section class="zone mine" aria-label="My drives"><h2 class="lbl">My drives</h2><div class="after" hidden></div><div class="rows"></div></section>' +
       '<section class="zone rig" aria-label="Rig"><span class="dot"></span><p class="line"></p>' +
@@ -271,7 +271,7 @@ const H = {
     H.offs.push(d.onList('races', () => H.loadLib()));
     H.offs.push(d.onList('sessions', () => H.loadHome()));
     H.loadClock();
-    H.loadOfficial(); H.loadLib(); H.loadHome();
+    H.loadOfficial(); H.loadLib(); H.loadHome(); H.loadWeekend();
     H.tick = setInterval(H.second, 1000);      // the countdown and the fade; it asks irdash nothing
     H.draw();
   },
@@ -319,6 +319,26 @@ const H = {
     }, () => { });
   },
   async loadHome() { try { H.home = await H.ctx.data.json('/home', 30000); } catch (e) { } if (H.el) H.draw(); },
+  async loadWeekend() { try { H.rw = await H.ctx.data.json('/api/weekend', 60000); } catch (e) { } if (H.el) H.drawWeekend(); },
+  drawWeekend() {
+    const box = H.$('.now .rw'); if (!box) return;
+    const w = H.rw;
+    if (!w || !w.ready || H.rig().sessionOn) { box.hidden = true; box.innerHTML = ''; return; }
+    const wx = w.weather ? [w.weather.tempF + '°F', w.weather.sky].filter(Boolean).join(' ') : '';
+    const meta = [w.series, w.active ? 'THIS WEEKEND' : w.dates, wx].filter(Boolean).join(DOT);
+    box.hidden = false;
+    box.innerHTML = '<div class="rw-k">REAL-WORLD WEEKEND</div>' +
+      '<div class="rw-n">' + esc(w.event) + '</div>' +
+      '<div class="rw-d">' + esc(meta) + '</div>' +
+      '<button type="button" class="btn rw-go">Race weekend</button>';
+    const b = box.querySelector('.rw-go');
+    if (b) b.addEventListener('click', () => {
+      if (H.ctx.kidsOn() || H.rig().sessionOn) return;
+      b.disabled = true; b.textContent = 'Starting';
+      H.ctx.data.fetch('/api/do?c=rwlaunch&a=go').catch(() => { });
+      setTimeout(() => { if (b) { b.disabled = false; b.textContent = 'Race weekend'; } }, 5000);
+    });
+  },
 
   // ---- NOW / NEXT: his series only ("his" is irdash's flag: favourites and the series of his own races) ----
   races() {

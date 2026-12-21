@@ -261,8 +261,8 @@ namespace IRDash
         static string CarOf(string yaml)
         {
             string me = TrackMaps.YamlValue(yaml, "DriverCarIdx");
-            Match block = Regex.Match(yaml ?? "", "- CarIdx: " + Regex.Escape(me) + "\\s*\\n(.*?)(?=\\n\\s*- CarIdx:|\\n\\S|$)", RegexOptions.Singleline);
-            return me.Length > 0 && block.Success ? TrackMaps.YamlValue(block.Groups[1].Value, "CarScreenName") : "";
+            string b = LapStore.DriverBlock(yaml, me);
+            return b.Length > 0 ? TrackMaps.YamlValue(b, "CarScreenName") : "";
         }
 
         static double LengthOf(string yaml)

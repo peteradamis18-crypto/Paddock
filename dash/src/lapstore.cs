@@ -303,13 +303,30 @@ namespace IRDash
             return st[k - 1] + (st[k] - st[k - 1]) * Math.Max(0, Math.Min(1, fr));
         }
 
+        // Scoped DriverInfo -> Drivers block for CarIdx so ResultsPositions never shadows DriverInfo (70-file YAML fix).
+        public static string DriverBlock(string yaml, string carIdx)
+        {
+            if (string.IsNullOrEmpty(yaml) || string.IsNullOrEmpty(carIdx)) return "";
+            string scope = yaml;
+            int di = yaml.IndexOf("DriverInfo:", StringComparison.Ordinal);
+            if (di >= 0)
+            {
+                int dr = yaml.IndexOf("Drivers:", di, StringComparison.Ordinal);
+                scope = dr >= 0 ? yaml.Substring(dr) : yaml.Substring(di);
+            }
+            Match block = Regex.Match(scope, @"(?m)^\s*- CarIdx:\s*" + Regex.Escape(carIdx) + @"[ \t]*\r?\n(.*?)(?=^\s*- CarIdx:|^\S|\z)", RegexOptions.Singleline);
+            if (!block.Success && di >= 0)
+                block = Regex.Match(yaml, @"(?m)^\s*- CarIdx:\s*" + Regex.Escape(carIdx) + @"[ \t]*\r?\n(.*?)(?=^\s*- CarIdx:|^\S|\z)", RegexOptions.Singleline);
+            return block.Success ? block.Groups[1].Value : "";
+        }
+
         public static string CarOf(string yaml)
         {
             Match me = Regex.Match(yaml ?? "", "^[ \\t]*DriverCarIdx:[ \\t]*(\\d+)", RegexOptions.Multiline);
             if (!me.Success) return "";
-            Match block = Regex.Match(yaml, "- CarIdx: " + me.Groups[1].Value + "\\s*\\n(.*?)(?=\\n\\s*- CarIdx:|\\n\\S|$)", RegexOptions.Singleline);
-            if (!block.Success) return "";
-            Match c = Regex.Match(block.Groups[1].Value, "^[ \\t]*CarScreenName:[ \\t]*(.*?)[ \\t\\r]*$", RegexOptions.Multiline);
+            string b = DriverBlock(yaml, me.Groups[1].Value);
+            if (b.Length == 0) return "";
+            Match c = Regex.Match(b, "^[ \\t]*CarScreenName:[ \\t]*(.*?)[ \\t\\r]*$", RegexOptions.Multiline);
             return c.Success ? c.Groups[1].Value.Trim('"') : "";
         }
 
@@ -366,6 +383,7 @@ namespace IRDash
                 FileLaps f = new FileLaps();
                 f.File = fi.Name; f.Size = fi.Length; f.Rules = LapRules.Version;
                 f.Car = Str(d, "car"); f.Track = Str(d, "track"); f.Config = Str(d, "config"); f.TrackId = Str(d, "trackId");
+                if (f.Car.Length == 0 && d.ContainsKey("lapCount") && Num(d, "lapCount") > 0) return null; // auto-heal legacy blank-car cache files
                 if (d.ContainsKey("startMs") && d["startMs"] != null) f.StartUtc = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddMilliseconds(Num(d, "startMs"));
                 object[] laps = d.ContainsKey("laps") ? d["laps"] as object[] : null;
                 if (laps != null)

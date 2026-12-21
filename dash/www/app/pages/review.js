@@ -84,17 +84,18 @@ export function refLine(ref, F) {
 // review.cs phases are brake/entry/apex/throttle/exit (older answers: min/pickup)
 const PHASE = { brake: 'brake', entry: 'entry', apex: 'min', min: 'min', throttle: 'throttle', pickup: 'throttle', exit: 'exit' };
 const UNIT = { m: 'M', mph: 'MPH', 'km/h': 'KM/H' };
-// what happened, from the card's own fields (phase, value, unit): "BRAKE 14 M EARLY", "ENTRY −4 MPH", "MIN SPEED −4 MPH"
+// what happened, from the card's own fields (phase, value, unit) or 60 Hz deep-physics cause: "BRAKE 14 M EARLY", "COAST +720 MS"
 export function whatShort(c) {
   const p = PHASE[c && c.phase] || '', v = c && num(c.value) ? Math.round(c.value) : null, u = c ? UNIT[c.unit] || '' : '';
-  if (!p || v == null || !u) return 'NO SINGLE CAUSE';
+  if (!p || v == null || !u) return (c && c.deep && c.deep.label) ? c.deep.label : 'NO SINGLE CAUSE';
   return { brake: 'BRAKE ' + v + ' M EARLY', entry: 'ENTRY ' + MINUS + v + ' ' + u, min: 'MIN SPEED ' + MINUS + v + ' ' + u,
     throttle: 'THROTTLE ' + v + ' M LATE', exit: 'EXIT ' + MINUS + v + ' ' + u }[p];
 }
-// the one tip, three words at most, only when the engine gave advice: "BRAKE AT 100 M", "MORE ENTRY SPEED"
+// the one tip, three words at most, only when the engine gave advice: "BRAKE AT 100 M", "BLEND BRAKE TO THROTTLE"
 export function tipShort(c) {
   if (!c || !c.advice) return '';
   const p = PHASE[c.phase] || '';
+  if (!p && c.deep && c.deep.try) return c.deep.try;
   return { brake: num(c.board) ? 'BRAKE AT ' + c.board + ' M' : 'BRAKE LATER', entry: 'MORE ENTRY SPEED', min: 'MORE MIN SPEED', throttle: 'THROTTLE EARLIER', exit: 'FASTER EXIT' }[p] || 'WATCH BOTH LAPS';
 }
 // how many laps the card speaks for: "6 OF 8 LAPS", or the one lap it is from: "LAP 12"
@@ -467,10 +468,13 @@ const R = {
   // was not clean (LAP 1 · NOT CLEAN on the card's lap line, P2 item 9)
   card(c, tag, sel, nc) {
     const tip = tipShort(c), sample = [sampleShort(c), nc ? 'NOT CLEAN' : ''].filter(Boolean).join(DOT);
+    const what = whatShort(c);
+    const chips = (c && c.deep && Array.isArray(c.deep.chips) ? c.deep.chips : []).filter(x => x && x !== what).slice(0, 3);
     return '<article class="card' + (sel ? ' sel' : '') + '" data-n="' + esc(c.corner.n) + '" data-rank="' + esc(c.rank || '') + '">' +
       '<div class="c-text"><div class="c-head"><span class="mk">' + esc(c.rank || '') + '</span><span class="c-name">' + esc(cornerName(c.corner)) + '</span>' +
       (tag ? '<span class="c-tag">' + esc(tag) + '</span>' : c.corner.detected ? '<span class="c-tag">DETECTED</span>' : '') + '</div>' +
-      '<p class="c-what">' + esc(whatShort(c)) + '</p>' +
+      '<p class="c-what">' + esc(what) + '</p>' +
+      (chips.length ? '<p class="c-chips">' + chips.map(ch => '<span class="c-chip">' + esc(ch) + '</span>').join('') + '</p>' : '') +
       (tip ? '<p class="c-try"><span class="try">TRY</span> <span class="tip">' + esc(tip) + '</span></p>' : '') + '</div>' +
       '<div class="c-num"><span class="lost">' + esc(secs(c.lost)) + '</span><span class="c-sample">' + esc(sample) + '</span></div></article>';
   },
@@ -645,7 +649,7 @@ const R = {
       const s = j.session;
       // P2 (item 8): the query is by NAME. It used to send the car's iRacing id ("67") as the car's name, so review.cs Progress matched
       // nothing and said NO SESSIONS YET at a track with eight MX-5 races. Names match the lap caches and the reviews exactly.
-      P.mount(band, R.ctx, { id: s.id, car: s.car, track: s.track, carName: s.car, trackName: s.track, config: s.config, corners: cards.map(c => c.corner.n) });
+      P.mount(band, R.ctx, { id: s.id, car: s.car, track: s.track, carId: s.carId || '', trackId: s.trackId || '', carName: s.car, trackName: s.track, config: s.config, corners: cards.map(c => c.corner.n) });
       R.prog = P;
     } catch (e) { console.error(e); band.hidden = true; R.$('.rv').classList.remove('has-prog'); }
   },

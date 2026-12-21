@@ -972,9 +972,17 @@ namespace IRDash
             string fk = "";
             try { string f = Path.Combine(Path.GetDirectoryName(Ini) ?? "", "voice.key"); if (File.Exists(f)) fk = File.ReadAllText(f).Trim(); } catch { }
             string ik = Setting("voice_key", "");
-            string src = fk.Length > 0 ? (ik.Length > 0 ? "voice.key (irdash.ini also has voice_key=, not used)" : "voice.key") : ik.Length > 0 ? "irdash.ini" : "";
+            string ek = "", ekSrc = "";
+            if (fk.Length == 0 && ik.Length == 0 && !TestMode)
+            {
+                string oa = (Environment.GetEnvironmentVariable("OPENAI_API_KEY") ?? "").Trim();
+                string orKey = (Environment.GetEnvironmentVariable("OPENROUTER_API_KEY") ?? "").Trim();
+                if (oa.Length >= 20) { ek = oa; ekSrc = "env OPENAI_API_KEY"; }
+                else if (orKey.Length >= 20) { ek = orKey; ekSrc = "env OPENROUTER_API_KEY"; }
+            }
+            string src = fk.Length > 0 ? (ik.Length > 0 ? "voice.key (irdash.ini also has voice_key=, not used)" : "voice.key") : ik.Length > 0 ? "irdash.ini" : ekSrc;
             if (src != keySource) { keySource = src; if (src.Length > 0) Log.W("voice: key from " + src); }
-            return fk.Length > 0 ? fk : ik;
+            return fk.Length > 0 ? fk : ik.Length > 0 ? ik : ek;
         }
         static bool On { get { return Setting("voice", "on").ToLowerInvariant() != "off"; } }
         public static string Provider() { return !On ? "off" : VoiceCore.ProviderOf(Key()); }

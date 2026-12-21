@@ -14,7 +14,9 @@ namespace IRDash
     {
         public static int SetOf(string path, string mineDir)
         {
-            if (!string.IsNullOrEmpty(mineDir) && string.Equals(Path.GetDirectoryName(path), mineDir, StringComparison.OrdinalIgnoreCase)) return 100000;
+            string dir = Path.GetDirectoryName(path) ?? "";
+            if (!string.IsNullOrEmpty(mineDir) && string.Equals(dir, mineDir, StringComparison.OrdinalIgnoreCase)) return 100000;
+            if (string.Equals(Path.GetFileName(dir), "daily", StringComparison.OrdinalIgnoreCase)) return 50000;
             Match m = Regex.Match(Path.GetFileName(path) ?? "", @"^r(\d{1,4})-", RegexOptions.IgnoreCase);
             return m.Success ? int.Parse(m.Groups[1].Value) : 0;
         }

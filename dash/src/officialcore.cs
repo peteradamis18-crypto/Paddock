@@ -232,8 +232,8 @@ namespace IRDash
                 string href = (m.Groups[1].Value ?? "").Trim();
                 if (href.StartsWith("//")) href = "https:" + href;
                 if (href.StartsWith("/")) href = "https://www.iracing.com" + href;
-                href = href.Replace("&", "&");
-                if (Regex.IsMatch(href, @"^https://(www\.)?iracing\.com/[A-Za-z0-9./_%-]+\.pdf$", RegexOptions.IgnoreCase)) return href;
+                href = href.Replace("&amp;", "&");
+                if (Regex.IsMatch(href, @"^https://((www\.)?iracing\.com|members-assets\.iracing\.com)/[A-Za-z0-9./_%-]+\.pdf$", RegexOptions.IgnoreCase)) return href;
             }
             return "";
         }
@@ -241,7 +241,7 @@ namespace IRDash
         static string HtmlCell(string raw)
         {
             string t = Regex.Replace(raw ?? "", @"<[^>]+>", " ");
-            t = t.Replace("&nbsp;", " ").Replace("&", "&").Replace("<", "<").Replace(">", ">").Replace("&#39;", "'").Replace("&quot;", "\"");
+            t = t.Replace("&nbsp;", " ").Replace("&amp;", "&").Replace("&lt;", "<").Replace("&gt;", ">").Replace("&#39;", "'").Replace("&quot;", "\"");
             return Regex.Replace(t, @"\s+", " ").Trim();
         }
 
@@ -686,6 +686,19 @@ namespace IRDash
             if (Regex.IsMatch(t, @"\bDirt\b", RegexOptions.IgnoreCase)) return "dirt";
             if (w != null && Regex.IsMatch(w.Layout, @"^Oval\b|\bOval$|Oval\b", RegexOptions.IgnoreCase)) return "oval";
             if (w != null && Regex.IsMatch(w.Track, @"(Speedway|Raceway)$") && w.Layout.Length == 0) return "oval";
+            return "road";
+        }
+
+        // Classify a recorded session (car + track + config/filename) into its licence discipline so Dirt/Oval sessions never overwrite Road.
+        public static string SessionDiscipline(string car, string track, string config)
+        {
+            string c = car ?? "", tr = track ?? "", cf = config ?? "";
+            string all = c + " " + tr + " " + cf;
+            if (Regex.IsMatch(all, @"\bDirt\b|dirt[a-z]|Limaland|Wild West|Rallycross|Off-?Road|Pro[- ]?[24]|Cross Car|Micro Sprint|Midget|VW Beetle|Subaru WRX|Fiesta RS WRC", RegexOptions.IgnoreCase)) return "dirt";
+            bool roadHint = Regex.IsMatch(tr + " " + cf, @"\b(Road|Roval|roval\d*|GP|Grand Prix|Circuit|Park|Infield|Full|Club|National|International|Chicane|Nordschleife|Nurburgring|Spa|Monza|Le Mans|Sebring|Laguna|Watkins|Virginia|Silverstone|Imola|Mugello|Algarve|Okayama|Oulton|Brands|Zolder|Zandvoort|Bathurst|Interlagos|Suzuka|Fuji)\b", RegexOptions.IgnoreCase);
+            if (Regex.IsMatch(cf, @"\bOval\b", RegexOptions.IgnoreCase) && !roadHint) return "oval";
+            if (!roadHint && Regex.IsMatch(c, @"\b(Street Stock|ARCA|NASCAR|Late Model|Super Late Model|Legends|Modified|Silver Crown|Sprint Car|SRX|Mini Stock)\b", RegexOptions.IgnoreCase)) return "oval";
+            if (!roadHint && cf.Length == 0 && Regex.IsMatch(tr, @"(Speedway|Raceway)$", RegexOptions.IgnoreCase)) return "oval";
             return "road";
         }
 
