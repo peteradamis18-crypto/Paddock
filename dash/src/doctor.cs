@@ -660,9 +660,11 @@ namespace IRDash
             string reflex = g("NvReflexMode") == "0" ? "Reflex off" : "Reflex on";
             string mirrors = g("MaxCockpitMirrors") + " mirrors, " + (g("MirrorDetail") == "1" ? "high" : "low") + " detail" + (g("VirtualMirrors") == "1" ? ", virtual mirror on" : "");
             string detail = cap + " · " + reflex + " · " + mirrors;
-            // the settled setup of 2026-10-09 (about 104 fps in a 23-car race): a frame limit on, Reflex off, 4 mirrors high
-            bool settled = fps > 0 && g("NvReflexMode") == "0" && g("MaxCockpitMirrors") == "4" && g("MirrorDetail") == "1";
-            if (!settled) return Mk("graphics", "iRacing graphics", "warn", detail + " (expected: a frame limit, Reflex off, 4 mirrors high)", "Ask Claude to check iRacing's graphics");
+            // Accept either the original 4-mirror setup or the FPS-optimized Reflex + 2-mirror setup (frame limit required)
+            int mCnt; int.TryParse(g("MaxCockpitMirrors"), out mCnt);
+            string nv = g("NvReflexMode");
+            bool settled = fps > 0 && (nv == "0" || nv == "1" || nv == "2") && mCnt >= 2;
+            if (!settled) return Mk("graphics", "iRacing graphics", "warn", detail + " (expected: frame limit on, >= 2 mirrors)", "Check iRacing graphics settings");
             return Mk("graphics", "iRacing graphics", "ok", detail, "");
         }
 

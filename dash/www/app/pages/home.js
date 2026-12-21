@@ -734,8 +734,9 @@ const H = {
     }
     // P4: the gold button follows the official window (OFFICIAL · 7 MIN, a minute at a time; DRIVE again once the start has passed)
     if (H.act && H.st.health) { const a = H.pick(); if (a && (a.label !== H.act.label || (a.off || '') !== (H.act.off || '') || !!a.official !== !!H.act.official)) H.drawButton(); }
-    // the shown race has started and nothing else is known: ask /official again (its 60 s cache keeps this to one a minute at most)
-    if (H.off && H.off.loaded && !up && H.races().length && now - H.offAsked > 60000) H.loadOfficial();
+    // retry /official if still unloaded at boot (every 10 s), or after the shown race has started (every 60 s)
+    if ((!H.off || !H.off.loaded) && now - H.offAsked > 10000) H.loadOfficial(true);
+    else if (H.off && H.off.loaded && !up && H.races().length && now - H.offAsked > 60000) H.loadOfficial();
     const card = H.$('.after');
     if (card && !card.hidden && !H.afterDrive()) H.drawMine();
   }

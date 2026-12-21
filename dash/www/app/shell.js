@@ -76,6 +76,7 @@ const Shell = {
     this.cur = name; this.curKey = key;
     this.openedBy = opts.from === 'nav' ? opts.part || 'nav' : opts.from || '';
     document.body.classList.toggle('at-home', name === 'home');
+    document.querySelectorAll('link[data-page]').forEach(l => { l.disabled = l.dataset.page !== name; });
     this.doors(name);
     if (location.hash !== '#/' + name) { try { history.replaceState(null, '', '#/' + name); } catch (e) { location.hash = '#/' + name; } }
     if (opts.from === 'press' || opts.from === 'idle') {
