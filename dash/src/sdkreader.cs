@@ -79,7 +79,16 @@ namespace IRDash
             "LapCurrentLapTime", "LapDeltaToSessionBestLap", "LapDeltaToSessionBestLap_OK",            // down, status chips, the running lap clock, the split
             "PlayerCarTowTime", "PitsOpen", "CarIdxPaceFlags", "TrackWetness", "Precipitation", "WeatherDeclaredWet" }; // R9 + 2026 edge cases: tow, pit lane open, pace flags, weather
         // the names a stream asked for: ?set=race wins over ?vars= (exactly the 24, nothing else); null = unknown set
-        public static string[] SetNames(string set) { return set == "race" ? RaceSet : null; }
+        public static string[] SetNames(string set) { return set == "race" ? RaceSet : set == "engineer" ? EngineerSet : null; }
+
+        // Wave 4: additional zero-cost live scalars for AI Race Engineer, pit macro verification, corner safety, and HA time-of-day
+        public static readonly string[] EngineerSet = {
+            "LFwearM", "RFwearM", "LRwearM", "RRwearM",
+            "LFtempCM", "RFtempCM", "LRtempCM", "RRtempCM",
+            "PitSvFlags", "PitSvFuel",
+            "SteeringWheelAngle", "LatAccel", "Brake",
+            "TrackTempCrew", "AirTemp", "Precipitation", "TrackWetness", "WeatherDeclaredWet",
+            "SessionTimeOfDay" };
 
         // one slot of an array channel (Frame.Num reads slot 0 only); 0 when the channel or the slot is not there
         public static double NumAt(Frame f, string name, int idx)
@@ -664,6 +673,100 @@ namespace IRDash
             int n = 0;
             foreach (SdkDriver d in Drivers) if (d != null && !d.IsPaceCar && !d.IsSpectator && (classId < 0 || d.ClassId == classId)) n++;
             return n;
+        }
+    }
+
+    // Wave 4: zero-cost snapshot & extension accessors for extended live iRacing shared-memory scalars on Frame
+    // (Frame itself is declared in irdash.cs; these helpers read straight out of Frame.Data with zero per-frame allocations.)
+    struct FrameScalars
+    {
+        public double LFwearM, RFwearM, LRwearM, RRwearM;
+        public double LFtempCM, RFtempCM, LRtempCM, RRtempCM;
+        public int PitSvFlags;
+        public double PitSvFuel;
+        public double SteeringWheelAngle, LatAccel, Brake;
+        public double TrackTempCrew, AirTemp, Precipitation;
+        public int TrackWetness;
+        public bool WeatherDeclaredWet;
+        public double SessionTimeOfDay;
+        public bool HasTireWear, HasTireTemp, HasPitSv, HasSteering, HasWeather, HasTimeOfDay;
+    }
+
+    static class FrameTelemetryExtensions
+    {
+        public static double LFwearM(this Frame f) { return f != null ? f.Num("LFwearM") : 0; }
+        public static double RFwearM(this Frame f) { return f != null ? f.Num("RFwearM") : 0; }
+        public static double LRwearM(this Frame f) { return f != null ? f.Num("LRwearM") : 0; }
+        public static double RRwearM(this Frame f) { return f != null ? f.Num("RRwearM") : 0; }
+
+        public static double LFtempCM(this Frame f) { return f != null ? f.Num("LFtempCM") : 0; }
+        public static double RFtempCM(this Frame f) { return f != null ? f.Num("RFtempCM") : 0; }
+        public static double LRtempCM(this Frame f) { return f != null ? f.Num("LRtempCM") : 0; }
+        public static double RRtempCM(this Frame f) { return f != null ? f.Num("RRtempCM") : 0; }
+
+        public static int PitSvFlags(this Frame f) { return f != null ? (int)f.Num("PitSvFlags") : 0; }
+        public static double PitSvFuel(this Frame f) { return f != null ? f.Num("PitSvFuel") : 0; }
+
+        public static double SteeringWheelAngle(this Frame f) { return f != null ? f.Num("SteeringWheelAngle") : 0; }
+        public static double LatAccel(this Frame f) { return f != null ? f.Num("LatAccel") : 0; }
+        public static double Brake(this Frame f) { return f != null ? f.Num("Brake") : 0; }
+
+        public static double TrackTempCrew(this Frame f) { return f != null ? f.Num("TrackTempCrew") : 0; }
+        public static double AirTemp(this Frame f) { return f != null ? f.Num("AirTemp") : 0; }
+        public static double Precipitation(this Frame f) { return f != null ? f.Num("Precipitation") : 0; }
+        public static int TrackWetness(this Frame f) { return f != null ? (int)f.Num("TrackWetness") : 0; }
+        public static bool WeatherDeclaredWet(this Frame f) { return f != null && f.Num("WeatherDeclaredWet") != 0; }
+        public static double SessionTimeOfDay(this Frame f) { return f != null ? f.Num("SessionTimeOfDay") : 0; }
+
+        // True when the car is on a straight / low-load moment safe for proactive pit radio callouts.
+        public static bool StraightSafe(this Frame f)
+        {
+            if (f == null || !f.Connected) return true;
+            if (f.Num("IsOnTrack") == 0) return true;
+            double steer = Math.Abs(f.SteeringWheelAngle());
+            double lat = Math.Abs(f.LatAccel());
+            double brk = f.Brake();
+            return steer < 0.22 && lat < 4.5 && brk < 0.08;
+        }
+
+        public static FrameScalars ReadScalars(this Frame f)
+        {
+            FrameScalars s = new FrameScalars();
+            if (f == null || !f.Connected) return s;
+            s.HasTireWear = Sdk.Has(f, "LFwearM") || Sdk.Has(f, "RFwearM") || Sdk.Has(f, "LRwearM") || Sdk.Has(f, "RRwearM");
+            if (s.HasTireWear)
+            {
+                s.LFwearM = f.Num("LFwearM"); s.RFwearM = f.Num("RFwearM");
+                s.LRwearM = f.Num("LRwearM"); s.RRwearM = f.Num("RRwearM");
+            }
+            s.HasTireTemp = Sdk.Has(f, "LFtempCM") || Sdk.Has(f, "RFtempCM") || Sdk.Has(f, "LRtempCM") || Sdk.Has(f, "RRtempCM");
+            if (s.HasTireTemp)
+            {
+                s.LFtempCM = f.Num("LFtempCM"); s.RFtempCM = f.Num("RFtempCM");
+                s.LRtempCM = f.Num("LRtempCM"); s.RRtempCM = f.Num("RRtempCM");
+            }
+            s.HasPitSv = Sdk.Has(f, "PitSvFlags") || Sdk.Has(f, "PitSvFuel");
+            if (s.HasPitSv)
+            {
+                s.PitSvFlags = (int)f.Num("PitSvFlags");
+                s.PitSvFuel = f.Num("PitSvFuel");
+            }
+            s.HasSteering = Sdk.Has(f, "SteeringWheelAngle") || Sdk.Has(f, "LatAccel") || Sdk.Has(f, "Brake");
+            if (s.HasSteering)
+            {
+                s.SteeringWheelAngle = f.Num("SteeringWheelAngle");
+                s.LatAccel = f.Num("LatAccel");
+                s.Brake = f.Num("Brake");
+            }
+            s.HasWeather = Sdk.Has(f, "TrackTempCrew") || Sdk.Has(f, "AirTemp") || Sdk.Has(f, "Precipitation") || Sdk.Has(f, "TrackWetness") || Sdk.Has(f, "WeatherDeclaredWet");
+            s.TrackTempCrew = Sdk.Has(f, "TrackTempCrew") ? f.Num("TrackTempCrew") : f.Num("TrackTemp");
+            s.AirTemp = f.Num("AirTemp");
+            s.Precipitation = f.Num("Precipitation");
+            s.TrackWetness = (int)f.Num("TrackWetness");
+            s.WeatherDeclaredWet = f.Num("WeatherDeclaredWet") != 0;
+            s.HasTimeOfDay = Sdk.Has(f, "SessionTimeOfDay");
+            s.SessionTimeOfDay = f.Num("SessionTimeOfDay");
+            return s;
         }
     }
 }

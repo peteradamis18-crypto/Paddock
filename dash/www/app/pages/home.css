@@ -1,112 +1,341 @@
-/* HOME (W3-3, docs/rework/PLAN.md 4.1; 1000x H2 finesse). Colours and sizes come from design.css only; nothing here is under 24 px.
-   Every selector starts with .home (PLAN 1000x decision 11; tests\design-lint-test.ps1 holds it).
-   The zones sit at the plan's screen positions (1920 x 1080): the clock in the middle, NOW / NEXT left, MY RACES right,
-   the RIG band at the bottom. The space between them is empty on purpose (the watch-face rule: time first, few complications).
-   Gold: the one button only (labels and dates are --ink-3, states are --gain / --loss with words). */
-.home { position: fixed; left: 0; top: 0; width: 1920px; height: 1080px; pointer-events: none; }
-.home .zone { position: absolute; pointer-events: auto; }
-.home .now { left: 96px; top: 120px; width: 464px; height: 720px; display: flex; flex-direction: column; }
-.home .now .rows { flex: 1; min-height: 0; overflow: hidden; }
-.home .now .rw { flex: none; margin-top: 16px; padding-top: 16px; border-top: 2px solid var(--line); }
-.home .now .rw-k { font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; color: var(--ink-3); }
-.home .now .rw-n { margin-top: 4px; font-size: var(--t-read); line-height: 1.15; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.home .now .rw-d { margin-top: 4px; font-size: var(--t-body); line-height: 1.25; color: var(--ink-2); text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.home .now .rw-go { margin-top: 12px; min-height: 64px; width: 100%; }
-.home .dial { left: 600px; top: 120px; width: 720px; height: 720px; }
-.home .mine { left: 1360px; top: 120px; width: 464px; height: 720px; display: flex; flex-direction: column; }
-.home .rig { left: 96px; top: 900px; right: auto; bottom: auto; width: 1728px; height: 100px; padding: 0; display: flex; flex-direction: row; align-items: center; gap: 32px;
-  border-top: 2px solid var(--line); }
+/* HOME V2 (Telemetry Precision): 3-column motorsport command deck (32% / 38% / 30%).
+   Every selector is strictly scoped under .home. Colours and type sizes come from design.css tokens only. */
+.home {
+  position: absolute;
+  inset: 0;
+  padding: 18px 24px 20px;
+  display: grid;
+  grid-template-columns: 32fr 38fr 30fr;
+  gap: 18px;
+  overflow: hidden;
+}
 
-/* one label per zone (NEXT · TODAY, GREEN FLAG IN, MY RACES): 24 px caps, the quietest ink */
-.home .lbl { margin: 0 0 24px; font-size: var(--t-body); line-height: 1.2; font-weight: 600; letter-spacing: var(--track);
-  text-transform: uppercase; color: var(--ink-3); }
+.home .hm-col {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
 
-/* NOW / NEXT: the next race large, at most three more rows; a row whose start has passed fades */
-.home .nx { margin: 0 0 28px; transition: opacity var(--enter) var(--ease); }
-.home .nx.past { opacity: .35; }
-.home .nx .t { font-size: var(--t-read); line-height: 1.15; font-variant-numeric: tabular-nums; }
-.home .nx .s { font-size: var(--t-read); line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.home .nx .d { font-size: var(--t-body); line-height: 1.35; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.home .nx.big .t { font-size: var(--t-display); line-height: 1; margin-bottom: 8px; }
-/* within the hour: the countdown is the hero (600, --ink), its start time a label line under it */
-.home .nx.big.cd .v { font-weight: 600; color: var(--ink); margin-bottom: 4px; }
-/* P2 (findings-live-2 item 3): above ten minutes the hero is whole minutes, "14" with MIN beside it (36 px caps, the quietest ink),
-   so it never reads as a time of day beside the clock face */
-.home .nx.big.cd .v .u { margin-left: 16px; font-size: var(--t-read); font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; color: var(--ink-3); }
-.home .nx .when { font-size: var(--t-body); line-height: 1.3; font-weight: 600; color: var(--ink-3); letter-spacing: var(--track); text-transform: uppercase; }
-.home .nx.big.cd .when { margin-bottom: 16px; font-size: var(--t-read); line-height: 1.15; }   /* W15-E: one size with the SAT and TOMORROW rows under it */
-/* a later start of the same series at the same track: SAT 18:15, nothing else */
-.home .nx.rep { margin-bottom: 16px; }
-.home .nx.rep .t { text-transform: uppercase; color: var(--ink-2); }
-.home .none { text-transform: uppercase; font-size: var(--t-read); line-height: 1.25; color: var(--ink-3); }
-.home .none span { white-space: nowrap; }   /* W49: a label chip (TRACK NOT OWNED, ROAD AMERICA) wraps whole, never mid-chip */
+.home .hm-card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
 
-/* MY RACES: three rows, each the button that opens REVIEW for it; the result leads (P8 /12 ▲4), the track and time under it */
-/* (no border transition: the rows exist before this file has loaded, and the browser's own button border would fade out on screen) */
-.home .mr { display: flex; flex-direction: column; justify-content: center; gap: 4px; width: 100%; min-height: 112px; margin: 0 0 16px; padding: 8px 0;
-  background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--ink); text-align: left; font: inherit; cursor: pointer; }
-.home .mr:hover, .home .mr:focus-visible { border-color: var(--line); outline: none; }
-.home .mr:active { transition: none; background: var(--raise); }
-.home .mr .res { display: flex; align-items: baseline; gap: 14px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.home .mr .pos { font-size: var(--t-title); line-height: 1; font-weight: 600; color: var(--ink); }
-/* P4 (findings-pass-4 item 10): a practice leads with its best clean lap (56 px --ink), PRACTICE · 5 LAPS beside it (24 px --ink-3) */
-.home .mr .lapt { font-size: var(--t-title); line-height: 1; font-weight: 600; color: var(--ink); }
-.home .mr .pl { font-size: var(--t-body); line-height: 1.2; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; color: var(--ink-3); }
-.home .mr .kind { font-size: var(--t-read); line-height: 1.2; font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; color: var(--ink); }
-.home .ir .sg { display: inline-block; width: .8em; text-align: center; }
-.home .mr .ir { font-size: var(--t-read); line-height: 1; }
-.home .mr .ir:not(.up):not(.down) { color: var(--ink-2); }
-.home .mr .of, .home .mr .up, .home .mr .down, .home .mr .same { font-size: var(--t-read); line-height: 1; }
-.home .mr .of { color: var(--ink-2); margin-left: -8px; }
-.home .mr .of.laps { margin-left: 0; text-transform: uppercase; }
-/* P2 (item 4): a practice row leads with its kind as large as a P (56 px, --ink-2) and its laps at 36 px */
-.home .mr .kind.pq { font-size: var(--t-title); line-height: 1; color: var(--ink-2); }
-.home .mr .d { font-size: var(--t-body); line-height: 1.3; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home .hm-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  flex: none;
+}
+.home .hm-lbl {
+  font-size: var(--t-micro);
+  font-weight: 700;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.home .hm-lbl.bad { color: var(--loss); }
+.home .hm-link {
+  background: none;
+  border: 0;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: var(--t-micro);
+  font-weight: 700;
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  color: var(--gold);
+  transition: background-color var(--fast) var(--ease);
+}
+.home .hm-link:hover { background: var(--gold-wash); }
 
-/* the after-drive card (ten minutes): the result tile with REVIEW */
-.home .after { margin: 0 0 16px; padding: 20px 24px; border: 2px solid var(--line); border-radius: 6px; background: var(--panel); }
-.home .after .tl { font-size: var(--t-body); line-height: 1.2; font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; color: var(--ink-3); }
-.home .after .tp { display: flex; align-items: baseline; gap: 18px; margin-top: 6px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.home .after .tp .pos { font-size: var(--t-display); line-height: 1; font-weight: 700; color: var(--ink); }
-.home .after .tp .of { font-size: var(--t-read); color: var(--ink-2); margin-left: -8px; }
-.home .after .tp .up, .home .after .tp .down, .home .after .tp .same { font-size: var(--t-read); }
-.home .after .tc .sof { color: var(--ink-2); }      /* W46-C: SOF 1450 of an official race, first of the facts row: read, not flagged */
-.home .after .tc { display: flex; gap: 28px; margin-top: 10px; font-size: var(--t-read); line-height: 1.2; font-variant-numeric: tabular-nums; }
-.home .after .tc .ir i { font-style: normal; font-size: var(--t-body); color: var(--ink-3); margin-right: 6px; }
-.home .after .tb { margin-top: 10px; font-size: var(--t-read); line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.home .after .tb .pbref { margin-left: 16px; font-size: var(--t-body); color: var(--ink-3); }
-.home .after .tb .pbtag { margin-left: 14px; font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); color: var(--gain); }
-.home .after .tl ~ .btn { margin-top: 20px; }
-.home .mr .up, .home .after .tp .up, .home .after .tc .up, .home .after .best.pb { color: var(--gain); }
-.home .mr .down, .home .after .tp .down, .home .after .tc .down { color: var(--loss); }
-.home .mr .same, .home .after .tp .same { color: var(--ink-3); }
-.home .nx .pb b { color: var(--ink); font-weight: 400; font-variant-numeric: tabular-nums; }
+/* ---- LEFT COLUMN: Next Official + Real-World Weekend ---- */
+.home .hm-next { flex: 1 1 auto; }
+.home .hm-next-body { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 14px; }
+.home .nx-hero { display: flex; flex-direction: column; gap: 6px; }
+.home .nx-top-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.home .nx-time { font-size: var(--t-display); font-weight: 700; line-height: .96; color: var(--ink); font-variant-numeric: tabular-nums; }
+.home .nx-time.live { font-size: var(--t-title); color: var(--gain); text-transform: uppercase; }
+.home .nx-time .u { margin-left: 8px; font-size: var(--t-read); font-weight: 600; color: var(--ink-3); }
+.home .nx-when { font-size: var(--t-label); font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; color: var(--gold); }
+.home .nx-ser { font-size: var(--t-read); font-weight: 600; color: var(--ink); line-height: 1.15; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home .nx-trk { font-size: var(--t-body); color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home .nx-meta { display: flex; align-items: center; gap: 12px; font-size: var(--t-label); color: var(--ink-2); margin-top: 4px; }
+.home .nx-pb { color: var(--gain); font-weight: 600; }
+.home .nx-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.home .nx-b {
+  padding: 4px 10px;
+  border-radius: 4px;
+  background: var(--raise);
+  border: 1px solid var(--line);
+  font-size: var(--t-micro);
+  font-weight: 600;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.home .nx-b.pb { border-color: var(--gold-dim); color: var(--gold); background: var(--gold-wash); }
+.home .nx-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
+.home .nx-empty { font-size: var(--t-read); font-weight: 600; color: var(--ink-3); text-transform: uppercase; padding: 12px 0; }
 
-/* RIG: RIG READY 7/7 or the fault in words, FIX IT when a fix can mend it, and the one button (the only gold fill on the screen) */
-.home .rig .dot { width: 16px; height: 16px; border-radius: 50%; background: var(--gain); flex: none; }
-.home .rig .dot.bad { background: var(--loss); }
-.home .rig .dot.warn { background: var(--amber); }
-.home .rig .dot.off { background: var(--dim); }
-.home .rig .line { flex: 1; margin: 0; font-size: var(--t-read); line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.home .rig .line .ok, .home .rig .line .bad, .home .rig .line .warn, .home .rig .line .w { font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; }
-.home .rig .line .ok { color: var(--ink); }
-.home .rig .line .bad { color: var(--loss); }
-.home .rig .line .warn { color: var(--amber); }
-.home .rig .line .n { color: var(--ink-3); font-variant-numeric: tabular-nums; }
-.home .rig .line .w { color: var(--ink-3); }
-.home .rig .fix { flex: none; min-height: 72px; }      /* a target from the seat: 72 px (ergonomics.md 23) */
-.home .rig .one { flex: none; min-width: 240px; max-width: 760px; height: 96px; display: flex; flex-direction: column; justify-content: center;
-  align-items: center; padding: 0 32px; font-size: var(--t-read); line-height: 1.1; }
-/* P4 (findings-pass-4 item 14): the sub line in caps too (PRACTICE · GR86 · LIME ROCK) */
-.home .rig .one span { font-size: var(--t-body); font-weight: 400; letter-spacing: var(--track); text-transform: uppercase; white-space: nowrap; text-align: center; line-height: 1.2; }
-.home .rig .one.busy { cursor: default; }
-/* W9-B (findings-pass-7 idea 2): the pick's PB · OPT · FIND, one grey label line under the button, flush with its right edge (the
-   screen's 96 px margin), in the empty strip under the band */
-.home .rig .go { flex: none; position: relative; display: flex; }
-.home .rig .go .gain { position: absolute; top: 100%; right: 0; margin-top: 8px; font-size: var(--t-body);
-  line-height: 1.2; font-weight: 400; letter-spacing: var(--track); text-transform: uppercase; color: var(--ink-3); white-space: nowrap;
-  font-variant-numeric: tabular-nums; }
-/* H1 a DRIVE that failed: the step in red beside the button, which says RETRY */
-.home .rig .fail { flex: none; font-size: var(--t-read); line-height: 1.2; font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; color: var(--loss); white-space: nowrap; }
-/* offline or kids mode: flat grey with the reason under it, never a dimmed gold that looks half pressable */
-.home .rig .one.off, .home .rig .one.off:hover { background: var(--panel); border-color: var(--line); color: var(--muted); opacity: 1; cursor: default; }
+.home .nx-more { border-top: 1px solid var(--rule); padding-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.home .nx-sub {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: baseline;
+  font-size: var(--t-label);
+  color: var(--ink-2);
+}
+.home .nx-sub.past { opacity: .4; }
+.home .nx-sub .st { color: var(--ink-3); font-weight: 600; white-space: nowrap; }
+.home .nx-sub .sn { color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home .nx-sub .sk { color: var(--ink-3); white-space: nowrap; }
+
+.home .hm-rw { flex: none; background: var(--panel); border-color: var(--gold-dim); }
+.home .rw-days { font-size: var(--t-micro); font-weight: 700; color: var(--gold); letter-spacing: var(--track); }
+.home .rw-title { font-size: var(--t-read); font-weight: 600; color: var(--ink); line-height: 1.15; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home .rw-combo { margin-top: 4px; font-size: var(--t-label); color: var(--ink-2); text-transform: uppercase; letter-spacing: .04em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home .rw-wx { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.home .rw-wx span {
+  padding: 4px 10px;
+  border-radius: 4px;
+  background: var(--raise);
+  border: 1px solid var(--line);
+  font-size: var(--t-micro);
+  font-weight: 700;
+  letter-spacing: .06em;
+  color: var(--cyan);
+}
+.home .rw-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+
+/* ---- CENTER COLUMN: Fault Strip + Studio Car Showcase + Telemetry + Career + Launchpad ---- */
+.home .hm-fault {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-radius: var(--radius);
+  background: var(--loss-wash);
+  border: 1px solid var(--loss);
+}
+.home .hm-fault .dot { width: 12px; height: 12px; border-radius: 50%; flex: none; background: var(--loss); }
+.home .hm-fault .dot.warn { background: var(--amber); }
+.home .hm-fault .f-line { flex: 1; margin: 0; font-size: var(--t-body); font-weight: 700; letter-spacing: var(--track); color: var(--loss); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home .hm-fault .f-line.warn { color: var(--amber); }
+
+.home .hm-hero { flex: 1 1 auto; padding: 0; gap: 0; }
+.home .hm-stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 280px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.home .hm-car-media {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 42px 24px 72px;
+}
+.home .hm-car-media .car-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+.home .hm-car-media .car-num {
+  position: absolute;
+  right: 20px;
+  bottom: 76px;
+  padding: 4px 12px;
+  border-radius: 4px;
+  background: var(--raise);
+  border: 1px solid var(--gold-dim);
+  color: var(--gold);
+  font-size: var(--t-read);
+  font-weight: 700;
+}
+.home .hm-car-media .car-fallback {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--ink-3);
+  text-transform: uppercase;
+}
+.home .hm-car-media .car-fallback b { font-size: var(--t-title); color: var(--ink-2); letter-spacing: var(--track); }
+.home .hm-car-media .car-fallback span { font-size: var(--t-label); letter-spacing: .16em; color: var(--gold); }
+
+.home .hm-stage-top {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 18px 0;
+}
+.home .hm-tag {
+  padding: 4px 10px;
+  border-radius: 4px;
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  font-size: var(--t-micro);
+  font-weight: 700;
+  letter-spacing: .1em;
+  color: var(--ink-2);
+}
+.home .hm-livery-pill {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 4px;
+  border: 1px solid var(--line-strong);
+  background: var(--panel);
+  color: var(--ink-2);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--t-micro);
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+.home .hm-livery-pill:hover { border-color: var(--gold); color: var(--gold); }
+.home .hm-livery-pill .sw-dot { width: 10px; height: 10px; border-radius: 2px; border: 1px solid var(--line-strong); flex: none; }
+
+.home .hm-stage-foot {
+  position: relative;
+  z-index: 2;
+  padding: 14px 20px 16px;
+  background: var(--panel);
+  border-top: 1px solid var(--rule);
+}
+.home .hm-car-title { font-size: var(--t-read); font-weight: 700; color: var(--ink); line-height: 1.1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home .hm-track-sub { margin-top: 4px; font-size: var(--t-label); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--gold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.home .hm-telem {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+}
+.home .tm-cell { padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; }
+.home .tm-cell + .tm-cell { border-left: 1px solid var(--rule); }
+.home .tm-cell span { font-size: var(--t-micro); font-weight: 700; letter-spacing: .08em; color: var(--ink-3); }
+.home .tm-cell b { font-size: var(--t-read); font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
+.home .tm-cell b.opt { color: var(--timing-purple); }
+.home .tm-cell b.find { color: var(--gain); }
+
+.home .hm-career {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+.home .cr-item { padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; text-align: center; }
+.home .cr-item + .cr-item { border-left: 1px solid var(--rule); }
+.home .cr-item span { font-size: var(--t-micro); font-weight: 600; letter-spacing: .06em; color: var(--ink-3); }
+.home .cr-item b { font-size: var(--t-body); font-weight: 700; color: var(--ink); }
+.home .cr-item b.gold { color: var(--gold); }
+
+.home .hm-launch {
+  flex: none;
+  padding: 16px 20px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.home .hm-launch .one {
+  width: 100%;
+  min-height: 64px;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 20px;
+}
+.home .hm-launch .one b { font-size: var(--t-read); line-height: 1.05; letter-spacing: .1em; }
+.home .hm-launch .one span { font-size: var(--t-micro); font-weight: 600; letter-spacing: .08em; opacity: .85; }
+.home .hm-launch .one.off { background: var(--raise); border-color: var(--line); color: var(--ink-3); }
+.home .hm-fail { font-size: var(--t-label); font-weight: 700; color: var(--loss); letter-spacing: var(--track); text-align: center; }
+.home .hm-sub-acts { display: grid; grid-template-columns: 1fr 1fr 1.35fr; gap: 10px; }
+
+/* ---- RIGHT COLUMN: Protest Alert + 60 Hz Coach + Last 5 Drives ---- */
+.home .hm-protest {
+  flex: none;
+  border-color: var(--loss);
+  background: var(--loss-wash);
+}
+.home .pr-who { font-size: var(--t-body); font-weight: 700; color: var(--ink); display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.home .pr-x { color: var(--loss); font-size: var(--t-label); }
+.home .pr-meta { margin-top: 4px; font-size: var(--t-micro); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); }
+.home .pr-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+
+.home .hm-coach { flex: none; gap: 10px; }
+.home .co-drive { padding-bottom: 10px; border-bottom: 1px solid var(--rule); }
+.home .co-res { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; font-variant-numeric: tabular-nums; }
+.home .co-res .pos { font-size: var(--t-read); font-weight: 700; color: var(--ink); }
+.home .co-res .of, .home .co-res .inc { font-size: var(--t-label); color: var(--ink-2); }
+.home .co-res .up { font-size: var(--t-label); font-weight: 700; color: var(--gain); }
+.home .co-res .down { font-size: var(--t-label); font-weight: 700; color: var(--loss); }
+.home .co-res .same { font-size: var(--t-label); color: var(--ink-3); }
+.home .co-res .ir { font-size: var(--t-label); font-weight: 600; }
+.home .co-sub { margin-top: 2px; font-size: var(--t-micro); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
+.home .co-head { font-size: var(--t-label); font-weight: 600; color: var(--ink); line-height: 1.3; }
+.home .co-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.home .co-grid div { background: var(--raise); border: 1px solid var(--rule); border-radius: var(--radius-sm); padding: 8px; text-align: center; }
+.home .co-grid span { display: block; font-size: var(--t-micro); color: var(--ink-3); font-weight: 600; }
+.home .co-grid b { display: block; margin-top: 2px; font-size: var(--t-body); font-weight: 700; color: var(--ink); }
+.home .co-grid b.warn { color: var(--amber); }
+.home .co-grid b.bad { color: var(--loss); }
+.home .co-dials { display: flex; flex-wrap: wrap; gap: 6px; }
+.home .co-dials span { padding: 3px 8px; border-radius: 4px; background: var(--bg); border: 1px solid var(--line); font-size: var(--t-micro); font-weight: 700; color: var(--cyan); }
+.home .co-empty { font-size: var(--t-label); color: var(--ink-3); line-height: 1.35; }
+.home .co-btn { width: 100%; margin-top: 2px; }
+
+.home .hm-recent { flex: 1 1 auto; }
+.home .hm-drives { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.home .dr-none { font-size: var(--t-label); color: var(--ink-3); padding: 16px 0; }
+.home .dr-row {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--rule);
+  background: var(--raise);
+  color: var(--ink);
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  transition: border-color var(--fast) var(--ease), background-color var(--fast) var(--ease);
+}
+.home .dr-row:hover, .home .dr-row:focus-visible { border-color: var(--gold-dim); background: var(--bg); }
+.home .dr-res { display: flex; align-items: baseline; gap: 8px; white-space: nowrap; overflow: hidden; }
+.home .dr-res .pos { font-size: var(--t-body); font-weight: 700; color: var(--ink); }
+.home .dr-res .of { font-size: var(--t-micro); font-weight: 600; color: var(--ink-3); }
+.home .dr-res .up { font-size: var(--t-micro); font-weight: 700; color: var(--gain); }
+.home .dr-res .down { font-size: var(--t-micro); font-weight: 700; color: var(--loss); }
+.home .dr-res .same { font-size: var(--t-micro); color: var(--ink-3); }
+.home .dr-res .ir { margin-left: auto; font-size: var(--t-micro); font-weight: 700; color: var(--ink-2); }
+.home .dr-res .ir.up { color: var(--gain); }
+.home .dr-res .ir.down { color: var(--loss); }
+.home .dr-meta { display: flex; justify-content: space-between; gap: 8px; font-size: var(--t-micro); font-weight: 600; color: var(--ink-3); text-transform: uppercase; }

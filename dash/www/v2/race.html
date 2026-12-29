@@ -8,29 +8,38 @@
 <link rel="stylesheet" href="race.css">
 </head>
 <body>
-<!-- THE RACE SCREEN, version 3 (docs/rework/1000x/PLAN.md section 2): the one in-car layout on the top screen, drawn to the broadcast
-     timing standard (thousandths, P and lap counters always, F3 lap colours, status chips, map dots labelled with the position).
-     A the strip, B the relative (three ahead, YOU, three behind), C the map, D the delta with sectors, E the standings.
-     Everything is drawn by app/pages/race.js from the one stream (the race set) and irdash's state push (the race part's board, rel,
-     sectors, fastest, grid, gained, rejoin and lap). Numbers and labels only (tests\copy-lint-test.ps1). -->
+<!-- THE RACE SCREEN, V2 Pit Wall Upgrade:
+     Zone A: position, lap/phase, penalty/flag, live Track/Air Temp & Wetness pill, Active Haptics class pill, incidents, fuel + enhanced fuel window bar.
+     Zone B: relative (3 ahead, YOU, 3 behind).
+     Zone C: expanded ~400px circuit map + Live AI Race Engineer Ticker strip (12s callout display).
+     Zone D: live delta to PB/session best, sectors, last 5 laps.
+     Zone E: full standings grouped by class. -->
 <div id="race" class="race nodata">
   <header id="zA" class="zone strip">
     <div class="a-pos"><b id="aPos">&ndash;</b><span id="aOf"></span><span class="a-gain" id="aGain" hidden></span></div>
-    <div class="a-best" id="aBest" hidden><span class="k">Best</span><b id="aBestT">&ndash;</b></div><!-- W28-C: practice and qualifying (TO BEAT is zone D's) -->
+    <div class="a-best" id="aBest" hidden><span class="k">Best</span><b id="aBestT">&ndash;</b></div>
     <div class="a-cls" id="aCls" hidden><span class="pl cl" id="aClsPl"></span><span class="k">Overall</span><b id="aOvr"></b></div>
     <div class="a-lap" id="aLap">&ndash;</div>
-    <div class="a-pen" id="aPen" hidden></div><!-- card R6: BLACK · PIT / REPAIR · PIT / DQ while iRacing shows it -->
-    <div class="a-flag" id="aFlag"></div><!-- W28-A: the flag chip, one fixed slot, shown as long as the light box shows the flag -->
+    <div class="a-pen" id="aPen" hidden></div>
+    <div class="a-flag" id="aFlag"></div>
     <div class="a-lim" id="aLim" hidden></div>
     <div class="a-fill"></div>
+    <div class="a-wx" id="aWx" hidden></div>
+    <div class="a-hapt" id="aHapt" hidden></div>
     <div class="a-stale" id="aStale" hidden></div>
     <div class="a-inc" id="aInc"><span class="k">INC</span> <span id="aIncN">&ndash;</span></div>
-    <div class="a-fuel" id="aFuel">FUEL</div>
+    <div class="a-fuel-wrap">
+      <div class="a-fuel" id="aFuel">FUEL</div>
+      <div class="a-fbar" id="aFuelBar" hidden></div>
+    </div>
   </header>
 
   <section id="zB" class="zone rel"><div id="bRows"></div></section>
 
-  <section id="zC" class="zone mapz"><div class="c-map" id="cMap"></div></section>
+  <section id="zC" class="zone mapz">
+    <div class="c-map" id="cMap"></div>
+    <div class="c-eng" id="cEng" hidden><span class="eng-tag" id="cEngTag">ENGINEER</span><span class="eng-txt" id="cEngTxt"></span></div>
+  </section>
 
   <section id="zD" class="zone split">
     <div class="d-top">
@@ -47,7 +56,7 @@
   <section id="zE" class="zone stand"><div id="eRows"></div></section>
 </div>
 
-<script src="../app/lib/data.js"></script><!-- the one connection (inside HOME it borrows HOME's stream) -->
+<script src="../app/lib/data.js"></script>
 <script src="../app/lib/format.js"></script>
 <script src="../app/pages/race.js"></script>
 </body>

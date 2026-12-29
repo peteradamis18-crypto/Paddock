@@ -29,12 +29,12 @@ namespace IRDash
 
     static class Review
     {
-        public const int Version = 9;                        // a cache written by another version is built again (9: 60 Hz deep-physics fallback eliminates NO SINGLE CAUSE, smoothed map.gain, scoped DriverBlock YAML, 2-lap habit gate; 8: W27-A; 7: W18-C; 6: W12-B; 5: W11-C; 4: W10-C; 3: W9-B; 2: W2)
+        public const int Version = 10;                       // a cache written by another version is built again (10: Pro Telemetry V2 causal physics across all rhythm laps, evidence strip, 5m delta/pedal/speed + dual GPS map, absolute median corner progress; 9: 60 Hz fallback; 8: W27-A)
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
         public static string Dir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, @"data\review");     // tests set their own
         public const string WorkingSay = "READING";
         public const string DefaultUnits = "imperial";      // Peter's iRacing is set to imperial (until the live SDK says otherwise)
-        public const string TraceChannels = "Speed,Throttle,Brake,SteeringWheelAngle,Gear,Lat,Lon";
+        public const string TraceChannels = "Speed,Throttle,Brake,BrakeABSactive,SteeringWheelAngle,Gear,Lat,Lon";
 
         [ThreadStatic] static bool yielding;               // true on the job thread while a review is being built
         public static void Check() { if (yielding && Jobs.ShouldYield) throw new JobYield(); }
@@ -445,41 +445,68 @@ namespace IRDash
             return id;
         }
 
+        sealed class EnvInfo
+        {
+            public double TrackTempF = double.NaN, AirTempF = double.NaN, FuelGal = double.NaN;
+            public string SessionType = "";
+        }
+        static readonly Dictionary<string, EnvInfo> envOf = new Dictionary<string, EnvInfo>(StringComparer.OrdinalIgnoreCase);
+
+        static EnvInfo EnvOfFile(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return new EnvInfo();
+            lock (envOf) { EnvInfo hit; if (envOf.TryGetValue(name, out hit)) return hit; }
+            EnvInfo info = new EnvInfo();
+            try
+            {
+                string path = string.IsNullOrEmpty(TrackMaps.TelemetryDir) ? null : Path.Combine(TrackMaps.TelemetryDir, name);
+                if (path != null && File.Exists(path))
+                {
+                    using (IbtFile t = IbtFile.Open(path, true))
+                    {
+                        if (t != null)
+                        {
+                            string st = "";
+                            int cn;
+                            if (int.TryParse(TrackMaps.YamlValue(t.Yaml ?? "", "CurrentSessionNum"), NumberStyles.Integer, Inv, out cn))
+                                st = Career.SessionTypeOf(t.Yaml ?? "", cn);
+                            if (st.Length == 0) st = Career.SessionTypeOf(t.Yaml ?? "", 0);
+                            info.SessionType = Analysis.ReviewTypeWord(st);
+                            long rec = t.Records > 60 ? 60 : 0;
+                            double[][] v = t.Channels(new string[] { "TrackTemp", "TrackTempCrew", "AirTemp", "FuelLevel" }, rec, 1);
+                            double tc = v[0] != null && v[0].Length > 0 ? v[0][0] : (v[1] != null && v[1].Length > 0 ? v[1][0] : double.NaN);
+                            double ac = v[2] != null && v[2].Length > 0 ? v[2][0] : double.NaN;
+                            double fl = v[3] != null && v[3].Length > 0 ? v[3][0] : double.NaN;
+                            if (!double.IsNaN(tc) && tc > -50 && tc < 90) info.TrackTempF = tc * 9.0 / 5.0 + 32.0;
+                            if (!double.IsNaN(ac) && ac > -50 && ac < 90) info.AirTempF = ac * 9.0 / 5.0 + 32.0;
+                            if (!double.IsNaN(fl) && fl >= 0) info.FuelGal = fl / 3.785411784;
+                        }
+                    }
+                }
+            }
+            catch { }
+            lock (envOf) envOf[name] = info;
+            return info;
+        }
+
+        sealed class ProgDot
+        {
+            public long Date; public double Best, Avg5;
+            public string File = "", SessionType = "";
+            public double TrackTempF = double.NaN, AirTempF = double.NaN, FuelGal = double.NaN;
+        }
+        sealed class CornerTrendPt { public long Date; public double Lost, MedianTime, BestTime; }
+
         // carId / trackId (iRacing's ids) match when given: names mix the full and the short form. The names only for a caller with no ids.
         public static string Progress(string car, string track, string carId, string trackId)
         {
             bool byCar = (carId ?? "").Length > 0, byTrack = (trackId ?? "").Length > 0;
             StringBuilder sb = new StringBuilder(4096);
             sb.Append("{\"car\":").Append(Json_.S(car)).Append(",\"track\":").Append(Json_.S(track)).Append(",\"carId\":").Append(Json_.S(carId ?? "")).Append(",\"trackId\":").Append(Json_.S(trackId ?? "")).Append(",\"sessions\":[");
-            // one dot per session: the best counted lap and the average of the 5 quickest counted laps (the lap caches: LapStore.Dir)
-            List<double[]> dots = new List<double[]>();
-            if (Directory.Exists(LapStore.Dir))
-                foreach (string f in Directory.GetFiles(LapStore.Dir, "*.json"))
-                {
-                    Dictionary<string, object> d = Obj(File.ReadAllText(f, Encoding.UTF8));
-                    if (d == null || I(G(d, "rules")) != LapRules.Version) continue;
-                    bool trackOk = byTrack ? Same(Convert.ToString(G(d, "trackId"), Inv), trackId) : (Same(Convert.ToString(G(d, "track"), Inv), track) || Same(Convert.ToString(G(d, "trackId"), Inv), track));
-                    if (!trackOk) continue;
-                    if (byCar ? CarIdOfFile(Convert.ToString(G(d, "file"), Inv)) != carId : !Same(Convert.ToString(G(d, "car"), Inv), car)) continue;
-                    List<double> t = new List<double>();
-                    foreach (object o in G(d, "laps") as object[] ?? new object[0])
-                    {
-                        Dictionary<string, object> l = o as Dictionary<string, object>;
-                        if (l != null && G(l, "counted") is bool && (bool)G(l, "counted")) { double v = D(G(l, "time")); if (v > 0) t.Add(v); }
-                    }
-                    double ms = D(G(d, "startMs"));
-                    if (t.Count == 0 || double.IsNaN(ms)) continue;
-                    t.Sort(); int n = Math.Min(5, t.Count); double s = 0; for (int i = 0; i < n; i++) s += t[i];
-                    dots.Add(new double[] { ms, t[0], s / n });
-                }
-            dots.Sort(delegate (double[] a, double[] b) { return a[0].CompareTo(b[0]); });
-            for (int i = 0; i < dots.Count; i++)
-            {
-                if (i > 0) sb.Append(',');
-                sb.Append("{\"date\":").Append(((long)dots[i][0]).ToString(Inv)).Append(",\"best\":").Append(dots[i][1].ToString("0.000", Inv)).Append(",\"avg5\":").Append(dots[i][2].ToString("0.000", Inv)).Append('}');
-            }
-            // the corner trend and the iRating line: from the reviews already built (dash\data\review\*.json)
-            SortedDictionary<int, List<double[]>> byCorner = new SortedDictionary<int, List<double[]>>(); Dictionary<int, string> labels = new Dictionary<int, string>();
+            // Map cached review metadata by session file so we attach trackTempF, airTempF, fuelGal, sessionType without reopening .ibt files
+            Dictionary<string, EnvInfo> rvEnv = new Dictionary<string, EnvInfo>(StringComparer.OrdinalIgnoreCase);
+            SortedDictionary<int, List<CornerTrendPt>> byCorner = new SortedDictionary<int, List<CornerTrendPt>>();
+            Dictionary<int, string> labels = new Dictionary<int, string>();
             List<double[]> ir = new List<double[]>();
             if (Directory.Exists(Dir))
                 foreach (string f in Directory.GetFiles(Dir, "*.json"))
@@ -491,28 +518,117 @@ namespace IRDash
                     if (byCar ? Convert.ToString(G(s, "carId"), Inv) != carId : !Same(Convert.ToString(G(s, "car"), Inv), car)) continue;
                     if (byTrack ? Convert.ToString(G(s, "trackId"), Inv) != trackId : !Same(Convert.ToString(G(s, "track"), Inv), track)) continue;
                     double ms = D(G(s, "date")); if (double.IsNaN(ms)) continue;
+                    string sid = Convert.ToString(G(s, "id"), Inv);
+                    Dictionary<string, object> envObj = G(s, "env") as Dictionary<string, object>;
+                    if (sid.Length > 0)
+                    {
+                        EnvInfo ei = new EnvInfo();
+                        ei.SessionType = Convert.ToString(G(s, "type"), Inv);
+                        if (envObj != null)
+                        {
+                            ei.TrackTempF = D(G(envObj, "trackTempF"));
+                            ei.AirTempF = D(G(envObj, "airTempF"));
+                            ei.FuelGal = D(G(envObj, "fuelGal"));
+                        }
+                        rvEnv[sid] = ei;
+                    }
+                    // Map lost-per-corner from cards for backward compatibility
+                    Dictionary<int, double> lostByN = new Dictionary<int, double>();
                     foreach (object o in G(d, "cards") as object[] ?? new object[0])
                     {
                         Dictionary<string, object> c = o as Dictionary<string, object>; Dictionary<string, object> cn = G(c, "corner") as Dictionary<string, object>;
                         if (cn == null) continue;
-                        int n = I(G(cn, "n")); double lost = D(G(c, "lost")); if (double.IsNaN(lost)) continue;
-                        if (!byCorner.ContainsKey(n)) byCorner[n] = new List<double[]>();
-                        byCorner[n].Add(new double[] { ms, lost }); labels[n] = Convert.ToString(G(cn, "label"), Inv);
+                        int n = I(G(cn, "n")); double lost = D(G(c, "lost"));
+                        if (!double.IsNaN(lost)) { lostByN[n] = lost; labels[n] = Convert.ToString(G(cn, "label"), Inv); }
+                    }
+                    // Absolute median corner times across ALL corners (fixes inverted slower = green bug!)
+                    object[] meds = G(d, "cornerMedians") as object[];
+                    if (meds != null && meds.Length > 0)
+                    {
+                        foreach (object o in meds)
+                        {
+                            Dictionary<string, object> cm = o as Dictionary<string, object>;
+                            if (cm == null) continue;
+                            int n = I(G(cm, "n")); double mt = D(G(cm, "medianTime")), bt = D(G(cm, "bestTime"));
+                            if (double.IsNaN(mt) || mt <= 0) continue;
+                            double lostVal;
+                            if (!lostByN.TryGetValue(n, out lostVal)) lostVal = !double.IsNaN(bt) && bt > 0 ? Math.Max(0, mt - bt) : 0;
+                            if (!byCorner.ContainsKey(n)) byCorner[n] = new List<CornerTrendPt>();
+                            CornerTrendPt pt = new CornerTrendPt(); pt.Date = (long)ms; pt.Lost = lostVal; pt.MedianTime = mt; pt.BestTime = double.IsNaN(bt) ? mt : bt;
+                            byCorner[n].Add(pt);
+                            string lab = Convert.ToString(G(cm, "label"), Inv);
+                            if (lab.Length > 0) labels[n] = lab;
+                        }
+                    }
+                    else
+                    {
+                        foreach (KeyValuePair<int, double> kv in lostByN)
+                        {
+                            if (!byCorner.ContainsKey(kv.Key)) byCorner[kv.Key] = new List<CornerTrendPt>();
+                            CornerTrendPt pt = new CornerTrendPt(); pt.Date = (long)ms; pt.Lost = kv.Value; pt.MedianTime = double.NaN; pt.BestTime = double.NaN;
+                            byCorner[kv.Key].Add(pt);
+                        }
                     }
                     Dictionary<string, object> res = G(s, "result") as Dictionary<string, object>;
                     double chg = D(G(res, "irating")), before = D(G(res, "ir"));
                     if (!double.IsNaN(chg) && before > 0) ir.Add(new double[] { ms, before + chg });
                 }
+
+            // one dot per session: best counted lap, avg best 5, plus trackTempF, airTempF, fuelGal, sessionType
+            List<ProgDot> dots = new List<ProgDot>();
+            if (Directory.Exists(LapStore.Dir))
+                foreach (string f in Directory.GetFiles(LapStore.Dir, "*.json"))
+                {
+                    Dictionary<string, object> d = Obj(File.ReadAllText(f, Encoding.UTF8));
+                    if (d == null || I(G(d, "rules")) != LapRules.Version) continue;
+                    bool trackOk = byTrack ? Same(Convert.ToString(G(d, "trackId"), Inv), trackId) : (Same(Convert.ToString(G(d, "track"), Inv), track) || Same(Convert.ToString(G(d, "trackId"), Inv), track));
+                    if (!trackOk) continue;
+                    string fname = Convert.ToString(G(d, "file"), Inv);
+                    if (byCar ? CarIdOfFile(fname) != carId : !Same(Convert.ToString(G(d, "car"), Inv), car)) continue;
+                    List<double> t = new List<double>();
+                    foreach (object o in G(d, "laps") as object[] ?? new object[0])
+                    {
+                        Dictionary<string, object> l = o as Dictionary<string, object>;
+                        if (l != null && G(l, "counted") is bool && (bool)G(l, "counted")) { double v = D(G(l, "time")); if (v > 0) t.Add(v); }
+                    }
+                    double ms = D(G(d, "startMs"));
+                    if (t.Count == 0 || double.IsNaN(ms)) continue;
+                    t.Sort(); int n = Math.Min(5, t.Count); double s = 0; for (int i = 0; i < n; i++) s += t[i];
+                    ProgDot pd = new ProgDot(); pd.Date = (long)ms; pd.Best = t[0]; pd.Avg5 = s / n; pd.File = fname;
+                    EnvInfo ei;
+                    if (!rvEnv.TryGetValue(fname, out ei) || double.IsNaN(ei.TrackTempF)) ei = EnvOfFile(fname);
+                    pd.TrackTempF = ei.TrackTempF; pd.AirTempF = ei.AirTempF; pd.FuelGal = ei.FuelGal; pd.SessionType = ei.SessionType;
+                    dots.Add(pd);
+                }
+            dots.Sort(delegate (ProgDot a, ProgDot b) { return a.Date.CompareTo(b.Date); });
+            for (int i = 0; i < dots.Count; i++)
+            {
+                if (i > 0) sb.Append(',');
+                ProgDot pd = dots[i];
+                sb.Append("{\"date\":").Append(pd.Date.ToString(Inv))
+                  .Append(",\"best\":").Append(pd.Best.ToString("0.000", Inv))
+                  .Append(",\"avg5\":").Append(pd.Avg5.ToString("0.000", Inv))
+                  .Append(",\"id\":").Append(Json_.S(pd.File))
+                  .Append(",\"sessionType\":").Append(Json_.S(pd.SessionType))
+                  .Append(",\"trackTempF\":").Append(double.IsNaN(pd.TrackTempF) ? "null" : pd.TrackTempF.ToString("0.0", Inv))
+                  .Append(",\"airTempF\":").Append(double.IsNaN(pd.AirTempF) ? "null" : pd.AirTempF.ToString("0.0", Inv))
+                  .Append(",\"fuelGal\":").Append(double.IsNaN(pd.FuelGal) ? "null" : pd.FuelGal.ToString("0.0", Inv))
+                  .Append('}');
+            }
             sb.Append("],\"corners\":[");
             bool first = true;
-            foreach (KeyValuePair<int, List<double[]>> kv in byCorner)
+            foreach (KeyValuePair<int, List<CornerTrendPt>> kv in byCorner)
             {
-                kv.Value.Sort(delegate (double[] a, double[] b) { return a[0].CompareTo(b[0]); });
+                kv.Value.Sort(delegate (CornerTrendPt a, CornerTrendPt b) { return a.Date.CompareTo(b.Date); });
                 if (!first) sb.Append(','); first = false;
-                sb.Append("{\"n\":").Append(kv.Key).Append(",\"label\":").Append(Json_.S(labels[kv.Key])).Append(",\"lost\":[");
-                for (int i = 0; i < kv.Value.Count; i++) { if (i > 0) sb.Append(','); sb.Append(kv.Value[i][1].ToString("0.000", Inv)); }
+                sb.Append("{\"n\":").Append(kv.Key).Append(",\"label\":").Append(Json_.S(labels.ContainsKey(kv.Key) ? labels[kv.Key] : ("T" + kv.Key.ToString(Inv)))).Append(",\"lost\":[");
+                for (int i = 0; i < kv.Value.Count; i++) { if (i > 0) sb.Append(','); sb.Append(kv.Value[i].Lost.ToString("0.000", Inv)); }
+                sb.Append("],\"medianTime\":[");
+                for (int i = 0; i < kv.Value.Count; i++) { if (i > 0) sb.Append(','); sb.Append(double.IsNaN(kv.Value[i].MedianTime) ? "null" : kv.Value[i].MedianTime.ToString("0.000", Inv)); }
+                sb.Append("],\"bestTime\":[");
+                for (int i = 0; i < kv.Value.Count; i++) { if (i > 0) sb.Append(','); sb.Append(double.IsNaN(kv.Value[i].BestTime) ? "null" : kv.Value[i].BestTime.ToString("0.000", Inv)); }
                 sb.Append("],\"dates\":[");
-                for (int i = 0; i < kv.Value.Count; i++) { if (i > 0) sb.Append(','); sb.Append(((long)kv.Value[i][0]).ToString(Inv)); }
+                for (int i = 0; i < kv.Value.Count; i++) { if (i > 0) sb.Append(','); sb.Append(kv.Value[i].Date.ToString(Inv)); }
                 sb.Append("]}");
             }
             ir.Sort(delegate (double[] a, double[] b) { return a[0].CompareTo(b[0]); });
@@ -554,6 +670,7 @@ namespace IRDash
     static partial class Analysis
     {
         internal static string ReviewFile(string id) { return ResolveFile(id); }
+        internal static string ReviewTypeWord(string t) { return TypeWord(t); }
         const double RaceRowMin = 0.020;     // W10-C: a race's TIME LOST row under this is noise (seconds a lap, median)
 
         // iRacing's id of his car (the driver block of DriverCarIdx in DriverInfo.Drivers); "" when the file does not say
@@ -571,107 +688,357 @@ namespace IRDash
             return BuildChannels(file, lap, refSpec, Review.TraceChannels, null, false, out code, "");
         }
 
+        sealed class CornerEvidence
+        {
+            public bool HasPeakBrk, HasApexOff, HasThrOnDelta, HasExitDelta;
+            public double PeakBrk, RefPeakBrk, TrailMs, RefTrailMs, CoastMs, RefCoastMs, ApexOffM, ThrOnDeltaM, ExitDeltaSpd, AbsMs, RefAbsMs, RampMs, RefRampMs, OverlapMs;
+            public int Lifts;
+        }
+
         sealed class RvCard
         {
             public CoachRow Row; public int Rank; public double Lost; public string Code = "", Phase = "", Happened = "", Try = "", Check = "", Sample = "";
             public bool CleanAir; public LapTrace Lap;
-            // the same facts as numbers (W2, audit item 16: the page lays these out and never parses the sentences): the measured
-            // difference (metres for brake / throttle, speed in Unit for entry / min / exit), the brake board, the sample counts
             public double Value = double.NaN; public string Unit = "", Board = ""; public int Hit, Of, OnLap;
-            // 60 Hz deep-physics cause & telemetry chips (eliminates NO SINGLE CAUSE when basic 5-point thresholds don't fire)
+            // 60 Hz causal physics root cause + evidence strip (measured across ALL clean rhythm laps)
             public string DeepCode = "", DeepLabel = "", DeepTry = "";
             public List<string> DeepChips = new List<string>();
+            public CornerEvidence Ev = new CornerEvidence();
         }
 
-        // Fast 60 Hz corner physics probe on the example lap vs reference lap (Brake, Throttle, ABS, Steer, LongAccel, Speed, Rear wheels)
-        sealed class DeepPhys { public double AbsSec, CoastSec, TrailSec, PeakSteerDeg, PeakBrakeG, LiftSec, SpinSec; }
-        static readonly string[] RvDeepChans = { "Brake", "Throttle", "BrakeABSactive", "SteeringWheelAngle", "LongAccel", "Speed", "LRspeed", "RRspeed" };
-
-        static DeepPhys MeasureDeepCorner(LapTrace lt, Met m)
+        sealed class DeepPhys
         {
-            DeepPhys dp = new DeepPhys();
-            if (lt == null || m == null || lt.LengthM <= 10 || lt.Metres < 20) return dp;
-            try
+            public double AbsMs, CoastMs, TrailMs, PeakSteerDeg, PeakBrakeG, LiftMs, SpinMs, PeakBrkPct, RampMs, ApexOffM;
+            public bool HasApexOff;
+        }
+
+        sealed class DeepPool
+        {
+            public DpLap RefDp;
+            public List<DpLap> CmpDps = new List<DpLap>();
+            public Dictionary<LapTrace, DpLap> ByLap = new Dictionary<LapTrace, DpLap>();
+        }
+
+        static DeepPool BuildDeepPool(LapTrace rf, List<LapTrace> compare, LapTrace mapLap)
+        {
+            DeepPool pool = new DeepPool();
+            if (rf == null || rf.Tm == null) return pool;
+            double lat0 = 0, lon0 = 0;
+            FirstLatLon(rf, out lat0, out lon0);
+            try { Review.Check(); pool.RefDp = LoadDp(rf, lat0, lon0); pool.ByLap[rf] = pool.RefDp; } catch (JobYield) { throw; } catch { }
+            List<LapTrace> want = new List<LapTrace>();
+            if (compare != null)
             {
-                int M = lt.Metres, N = M + 1; double L = lt.LengthM;
-                List<Chan> chans = new List<Chan>();
-                foreach (string nm in RvDeepChans) { Chan ch = new Chan(); ch.Key = nm; ch.Name = nm; chans.Add(ch); }
-                float[][] C = LapChannels(lt, chans, N, true);
-                bool hasBrk = chans[0].Ok, hasThr = chans[1].Ok, hasAbs = chans[2].Ok, hasStr = chans[3].Ok, hasLon = chans[4].Ok, hasSpd = chans[5].Ok, hasRear = chans[6].Ok && chans[7].Ok;
-                double z0 = m.HasBrake ? DistNorm(m.BrakeM, L) : DistNorm(m.P0 * L, L);
-                double z1 = DistNorm(m.P1 * L, L);
-                double span = Fwd(z0, z1, L);
-                if (span < 15 || span > L * 0.45) { z0 = DistNorm(m.P0 * L, L); span = Fwd(z0, z1, L); }
-                int i0 = (int)Math.Round(z0 * M / L) % M;
-                int cnt = Math.Min(M, (int)Math.Floor(span * M / L) + 1);
-                double apexD = Fwd(z0, DistNorm(m.Pa * L, L), L);
-                double postPeakThr = 0; bool afterApex = false;
-                for (int k = 0; k < cnt; k++)
+                foreach (LapTrace lt in compare)
                 {
-                    int idx = (i0 + k) % M;
-                    double d0 = idx * L / M, d1 = (idx + 1) * L / M;
-                    double dt = Math.Max(0, TAt(lt, d1) - TAt(lt, d0));
-                    if (dt <= 0 || dt > 1.0) continue;
-                    double distInZone = k * (L / M);
-                    if (distInZone >= apexD * 0.85) afterApex = true;
-                    float brk = hasBrk ? C[0][idx] : 0f;
-                    float thr = hasThr ? C[1][idx] : 0f;
-                    float abs = hasAbs ? C[2][idx] : 0f;
-                    double strDeg = hasStr ? Math.Abs(C[3][idx] * 180.0 / Math.PI) : 0;
-                    double brkG = hasLon ? (-C[4][idx] / 9.80665) : 0;
-                    float spd = hasSpd ? C[5][idx] : 0f;
-                    if (abs > 0.5f && brk > 0.10f) dp.AbsSec += dt;
-                    if (brk < 0.02f && thr < 0.05f) dp.CoastSec += dt;
-                    if (brk > 0.02f && strDeg > 10.0) dp.TrailSec += dt;
-                    if (strDeg > dp.PeakSteerDeg) dp.PeakSteerDeg = strDeg;
-                    if (brk > 0.10f && brkG > dp.PeakBrakeG) dp.PeakBrakeG = brkG;
-                    if (afterApex && hasThr)
-                    {
-                        if (thr > postPeakThr) postPeakThr = thr;
-                        else if (postPeakThr >= 0.40 && thr <= postPeakThr - 0.25) dp.LiftSec += dt;
-                    }
-                    if (hasRear && hasSpd && spd > 8.0f && thr > 0.15f && brk < 0.05f)
-                    {
-                        float rw = Math.Max(C[6][idx], C[7][idx]);
-                        if (rw > spd * 1.08f) dp.SpinSec += dt;
-                    }
+                    if (lt == null || lt.Tm == null || SameLap(lt, rf)) continue;
+                    if (!want.Contains(lt) && want.Count < 10) want.Add(lt);
                 }
             }
-            catch { }
+            if (mapLap != null && mapLap.Tm != null && !SameLap(mapLap, rf) && !want.Contains(mapLap)) want.Add(mapLap);
+            foreach (LapTrace lt in want)
+            {
+                try
+                {
+                    Review.Check();
+                    DpLap dp = LoadDp(lt, lat0, lon0);
+                    pool.ByLap[lt] = dp;
+                    if (compare != null && compare.Contains(lt)) pool.CmpDps.Add(dp);
+                }
+                catch (JobYield) { throw; }
+                catch { }
+            }
+            return pool;
+        }
+
+        static DeepPhys MeasureDeepCornerFromDp(DpLap g, DpLap rf, Met m)
+        {
+            DeepPhys dp = new DeepPhys();
+            if (g == null || m == null || g.L <= 10 || g.M < 20) return dp;
+            double L = g.L; int M = g.M;
+            double z0 = m.HasBrake ? DistNorm(m.BrakeM, L) : DistNorm(m.P0 * L, L);
+            double z1 = DistNorm(m.P1 * L, L);
+            double span = Fwd(z0, z1, L);
+            if (span < 15 || span > L * 0.45) { z0 = DistNorm(m.P0 * L, L); span = Fwd(z0, z1, L); }
+            int i0 = (int)Math.Round(z0 * M / L) % M;
+            int cnt = Math.Min(M, (int)Math.Floor(span * M / L) + 1);
+            double apexD = Fwd(z0, DistNorm(m.Pa * L, L), L);
+            double postPeakThr = 0; bool afterApex = false;
+            double absS = 0, coastS = 0, trailS = 0, liftS = 0, spinS = 0;
+            bool hasBrk = g.Has[cBrk], hasThr = g.Has[cThr], hasAbs = g.Has[cAbs], hasStr = g.Has[cStr], hasLon = g.Has[cLon], hasSpd = g.Has[cSpd], hasRear = g.Has[cLR] && g.Has[cRR];
+            for (int k = 0; k < cnt; k++)
+            {
+                int idx = (i0 + k) % M;
+                double dt = g.Dt[idx];
+                if (dt <= 0 || dt > 1.0) continue;
+                double distInZone = k * (L / M);
+                if (distInZone >= apexD * 0.85) afterApex = true;
+                float brk = hasBrk ? g.C[cBrk][idx] : 0f;
+                float thr = hasThr ? g.C[cThr][idx] : 0f;
+                float abs = hasAbs ? g.C[cAbs][idx] : 0f;
+                double strRad = hasStr ? Math.Abs(g.C[cStr][idx]) : 0;
+                double strDeg = strRad * RadDeg;
+                double brkG = hasLon ? (-g.LonS[idx] / Gs) : 0;
+                float spd = hasSpd ? g.C[cSpd][idx] : 0f;
+                if (abs > 0.5f && brk > 0.10f) absS += dt;
+                if (brk < 0.02f && thr < 0.05f) coastS += dt;
+                if (brk > 0.02f && strRad > 0.17) trailS += dt;
+                if (strDeg > dp.PeakSteerDeg) dp.PeakSteerDeg = strDeg;
+                if (brk > 0.10f && brkG > dp.PeakBrakeG) dp.PeakBrakeG = brkG;
+                if (afterApex && hasThr)
+                {
+                    if (thr > postPeakThr) postPeakThr = thr;
+                    else if (postPeakThr >= 0.35 && thr <= postPeakThr - 0.20) liftS += dt;
+                }
+                if (hasRear && hasSpd && spd > 8.0f && thr > 0.15f && brk < 0.05f)
+                {
+                    float rw = Math.Max(g.C[cLR][idx], g.C[cRR][idx]);
+                    if (rw > spd * 1.08f) spinS += dt;
+                }
+            }
+            dp.AbsMs = absS * 1000.0;
+            dp.CoastMs = coastS * 1000.0;
+            dp.TrailMs = trailS * 1000.0;
+            dp.LiftMs = liftS * 1000.0;
+            dp.SpinMs = spinS * 1000.0;
+            dp.PeakBrkPct = m.PeakBrakePct;
+            dp.RampMs = m.RampToPeakMs;
+            // Lateral GPS offset at apex (in metres, signed + left of ref line)
+            if (rf != null && g.Line && rf.Line && g.M == rf.M)
+            {
+                int ai = Ix(g, m.Pa * L);
+                double off = LineOffset(g, rf, ai);
+                if (!double.IsNaN(off) && Math.Abs(off) < 30.0) { dp.HasApexOff = true; dp.ApexOffM = off; }
+            }
             return dp;
         }
 
-        static void ApplyDeepPhysics(RvCard c, LapTrace rf, LapTrace ex, Met m, bool advice)
+        // Physics-first causal root-cause engine across ALL clean rhythm laps:
+        // Priority: 1. Line Error (> 1.5 m apex miss) -> 2. Braking Execution (early / ABS / soft bite / slow ramp / coasting)
+        //        -> 3. Mid-Corner Rotation (understeer scrub / insufficient trail-brake) -> 4. Exit Execution (wheelspin / throttle lift / late 12% pickup / late full throttle)
+        // NEVER suppressed by basic speed symptoms and NEVER emits platitudes or hallucinated brake boards.
+        static void ApplyCausalPhysics(RvCard c, LapTrace rf, List<LapTrace> compare, DeepPool pool, Met refM, bool advice, bool imperial)
         {
-            if (rf == null || ex == null || m == null) return;
-            DeepPhys a = MeasureDeepCorner(ex, m), b = MeasureDeepCorner(rf, m);
-            double dAbs = a.AbsSec - b.AbsSec;
-            double dCoast = a.CoastSec - b.CoastSec;
-            double dTrail = b.TrailSec - a.TrailSec;
-            double dSteer = a.PeakSteerDeg - b.PeakSteerDeg;
-            double dG = b.PeakBrakeG - a.PeakBrakeG;
-            double dLift = a.LiftSec - b.LiftSec;
-            double dSpin = a.SpinSec - b.SpinSec;
+            if (rf == null || refM == null) return;
+            double L = rf.LengthM;
+            DpLap rfDp = pool != null ? pool.RefDp : null;
+            DeepPhys b = rfDp != null ? MeasureDeepCornerFromDp(rfDp, null, refM) : new DeepPhys();
+            if (rfDp == null) { b.CoastMs = refM.CoastMs; b.TrailMs = refM.TrailBrakeMs; b.PeakBrkPct = refM.PeakBrakePct; b.RampMs = refM.RampToPeakMs; b.PeakSteerDeg = refM.PeakSteerDeg; }
 
-            List<KeyValuePair<double, string[]>> hits = new List<KeyValuePair<double, string[]>>();
-            if (dAbs >= 0.15) hits.Add(new KeyValuePair<double, string[]>(dAbs / 0.15, new[] { "abs", "ABS +" + Math.Round(dAbs * 1000).ToString("0", Inv) + " MS", "EASE BRAKE ON TURN-IN", "ABS active " + dAbs.ToString("0.00", Inv) + " s longer on entry", "Ease brake pressure before turn-in" }));
-            if (dCoast >= 0.15) hits.Add(new KeyValuePair<double, string[]>(dCoast / 0.15, new[] { "coast", "COAST +" + Math.Round(dCoast * 1000).ToString("0", Inv) + " MS", "BLEND BRAKE TO THROTTLE", "Coasted " + dCoast.ToString("0.00", Inv) + " s longer than the best lap", "Blend brake release straight into throttle" }));
-            if (dTrail >= 0.20) hits.Add(new KeyValuePair<double, string[]>(dTrail / 0.20, new[] { "trail", "TRAIL −" + Math.Round(dTrail * 1000).ToString("0", Inv) + " MS", "TRAIL BRAKE DEEPER", "Released brake " + dTrail.ToString("0.00", Inv) + " s earlier than best lap", "Trail brake deeper to the apex" }));
-            if (dSteer >= 15.0) hits.Add(new KeyValuePair<double, string[]>(dSteer / 15.0, new[] { "steer", "SCRUB +" + Math.Round(dSteer).ToString("0", Inv) + "° LOCK", "OPEN STEERING ON ENTRY", "Turned wheel " + Math.Round(dSteer).ToString("0", Inv) + " deg wider than best lap", "Open steering to stop front scrub" }));
-            if (dG >= 0.12) hits.Add(new KeyValuePair<double, string[]>(dG / 0.12, new[] { "pressure", "BRAKE −" + dG.ToString("0.00", Inv) + " G", "FIRMER INITIAL BRAKE", "Braked " + dG.ToString("0.00", Inv) + " G softer than best lap", "Hit firmer initial brake pressure" }));
-            if (dLift >= 0.12) hits.Add(new KeyValuePair<double, string[]>(dLift / 0.12, new[] { "lift", "THROTTLE LIFT +" + Math.Round(dLift * 1000).ToString("0", Inv) + " MS", "SMOOTH EXIT THROTTLE", "Lifted throttle " + dLift.ToString("0.00", Inv) + " s on corner exit", "Wait a beat then feed smooth throttle" }));
-            if (dSpin >= 0.10) hits.Add(new KeyValuePair<double, string[]>(dSpin / 0.10, new[] { "spin", "WHEELSPIN +" + Math.Round(dSpin * 1000).ToString("0", Inv) + " MS", "SQUEEZE EXIT THROTTLE", "Rear wheels spun " + dSpin.ToString("0.00", Inv) + " s on exit", "Squeeze throttle smoother on exit" }));
-            hits.Sort(delegate (KeyValuePair<double, string[]> x, KeyValuePair<double, string[]> y) { return y.Key.CompareTo(x.Key); });
-            if (hits.Count == 0) return;
-            for (int i = 0; i < hits.Count && i < 3; i++) c.DeepChips.Add(hits[i].Value[1]);
-            if (c.Code.Length == 0)
+            List<double> absL = new List<double>(), coastL = new List<double>(), trailL = new List<double>(), steerL = new List<double>(),
+                         brkGL = new List<double>(), liftL = new List<double>(), spinL = new List<double>(), peakBrkL = new List<double>(),
+                         rampL = new List<double>(), offL = new List<double>(), brkDL = new List<double>(), thrOnDL = new List<double>(),
+                         thrFullDL = new List<double>(), exitDL = new List<double>(), overlapL = new List<double>(), liftsL = new List<double>();
+
+            List<LapTrace> src = (compare != null && compare.Count > 0) ? compare : (c.Lap != null ? new List<LapTrace> { c.Lap } : new List<LapTrace>());
+            foreach (LapTrace lt in src)
             {
-                string[] top = hits[0].Value;
-                c.DeepCode = top[0];
-                c.DeepLabel = top[1];
-                c.DeepTry = top[2];
-                c.Happened = top[3];
-                if (advice) c.Try = top[4];
+                if (lt == null || SameLap(lt, rf) || lt.Corners == null) continue;
+                Met a = ByN(lt.Corners, refM.N);
+                if (a == null) continue;
+                peakBrkL.Add(a.PeakBrakePct); rampL.Add(a.RampToPeakMs); overlapL.Add(a.OverlapMs); liftsL.Add(a.ThrLifts);
+                if (a.HasBrake && refM.HasBrake) { double db = DeltaM(a.BrakeM, refM.BrakeM, L); if (Math.Abs(db) <= 150) brkDL.Add(db); }
+                if (a.HasThrOn && refM.HasThrOn) { double dt = DeltaM(a.ThrOnM, refM.ThrOnM, L); if (Math.Abs(dt) <= 150) thrOnDL.Add(dt); }
+                if (a.HasPickup && refM.HasPickup) { double dp = DeltaM(a.Pickup, refM.Pickup, L); if (Math.Abs(dp) <= 150) thrFullDL.Add(dp); }
+                if (a.HasExit && refM.HasExit) exitDL.Add(SpeedIn(a.Exit - refM.Exit, imperial));
+                DpLap dpLap = null;
+                if (pool != null) pool.ByLap.TryGetValue(lt, out dpLap);
+                if (dpLap != null)
+                {
+                    DeepPhys dp = MeasureDeepCornerFromDp(dpLap, rfDp, a);
+                    absL.Add(dp.AbsMs); coastL.Add(dp.CoastMs); trailL.Add(dp.TrailMs); steerL.Add(dp.PeakSteerDeg);
+                    brkGL.Add(dp.PeakBrakeG); liftL.Add(dp.LiftMs); spinL.Add(dp.SpinMs);
+                    if (dp.HasApexOff) offL.Add(dp.ApexOffM);
+                }
+                else
+                {
+                    coastL.Add(a.CoastMs); trailL.Add(a.TrailBrakeMs); steerL.Add(a.PeakSteerDeg);
+                }
+            }
+            if (coastL.Count == 0) return;
+
+            double medAbs = absL.Count > 0 ? Median(absL) : 0;
+            double medCoast = Median(coastL);
+            double medTrail = Median(trailL);
+            double medSteer = Median(steerL);
+            double medBrkG = brkGL.Count > 0 ? Median(brkGL) : 0;
+            double medLift = liftL.Count > 0 ? Median(liftL) : 0;
+            double medSpin = spinL.Count > 0 ? Median(spinL) : 0;
+            double medPeakBrk = Median(peakBrkL);
+            double medRamp = Median(rampL);
+            double medOverlap = Median(overlapL);
+            double medOff = offL.Count > 0 ? Median(offL) : double.NaN;
+            double medBrkD = brkDL.Count > 0 ? Median(brkDL) : double.NaN;
+            double medThrOnD = thrOnDL.Count > 0 ? Median(thrOnDL) : double.NaN;
+            double medThrFullD = thrFullDL.Count > 0 ? Median(thrFullDL) : double.NaN;
+            double medExitD = exitDL.Count > 0 ? Median(exitDL) : double.NaN;
+            int medLifts = liftsL.Count > 0 ? (int)Math.Round(Median(liftsL)) : 0;
+
+            // Populate Physics Evidence Strip
+            CornerEvidence ev = c.Ev;
+            ev.HasPeakBrk = refM.HasBrake || medPeakBrk > 5;
+            ev.PeakBrk = medPeakBrk; ev.RefPeakBrk = refM.PeakBrakePct;
+            ev.TrailMs = medTrail; ev.RefTrailMs = b.TrailMs;
+            ev.CoastMs = medCoast; ev.RefCoastMs = b.CoastMs;
+            ev.HasApexOff = !double.IsNaN(medOff); ev.ApexOffM = ev.HasApexOff ? medOff : 0;
+            ev.HasThrOnDelta = !double.IsNaN(medThrOnD); ev.ThrOnDeltaM = ev.HasThrOnDelta ? medThrOnD : 0;
+            ev.HasExitDelta = !double.IsNaN(medExitD); ev.ExitDeltaSpd = ev.HasExitDelta ? medExitD : 0;
+            ev.AbsMs = medAbs; ev.RefAbsMs = b.AbsMs;
+            ev.RampMs = medRamp; ev.RefRampMs = b.RampMs;
+            ev.OverlapMs = medOverlap; ev.Lifts = medLifts;
+
+            double dAbs = medAbs - b.AbsMs;
+            double dCoast = medCoast - b.CoastMs;
+            double dTrail = b.TrailMs - medTrail;
+            double dSteer = medSteer - b.PeakSteerDeg;
+            double dG = b.PeakBrakeG - medBrkG;
+            double dPeakBrk = refM.PeakBrakePct - medPeakBrk;
+            double dRamp = medRamp - b.RampMs;
+            double dLift = medLift - b.LiftMs;
+            double dSpin = medSpin - b.SpinMs;
+
+            // Build ranked physics hits (tier priority * normalized severity)
+            // Tier 1: Line Error -> Tier 2: Braking Execution -> Tier 3: Mid-Corner Rotation -> Tier 4: Exit Execution
+            // tuple: [code, shortLabel, shortTry, happenedSentence (with digit, no %, <=14w), trySentence (<=14w, no %), phaseOverride, valueStr, unitStr]
+            List<KeyValuePair<double, string[]>> hits = new List<KeyValuePair<double, string[]>>();
+
+            // 1. Line error (missed apex > 1.5 m)
+            if (ev.HasApexOff && Math.Abs(medOff) >= 1.5)
+            {
+                string om = Math.Abs(medOff).ToString("0.1", Inv);
+                hits.Add(new KeyValuePair<double, string[]>(40.0 + Math.Abs(medOff) / 1.5, new[] {
+                    "line", "APEX " + om + " M OFF LINE", "TIGHTEN TURN-IN LINE",
+                    "Apex " + om + " m off best line",
+                    "Tighten turn-in line to clip apex", "", "", "" }));
+            }
+
+            // 2. Braking Execution
+            if (dAbs >= 120.0)
+            {
+                string ms = Math.Round(dAbs).ToString("0", Inv);
+                hits.Add(new KeyValuePair<double, string[]>(30.0 + dAbs / 120.0, new[] {
+                    "abs", "ABS +" + ms + " MS", "EASE BRAKE ON TURN-IN",
+                    "ABS active " + ms + " ms longer on entry",
+                    "Ease peak brake before turn-in", "", "", "" }));
+            }
+            if (dCoast >= 140.0)
+            {
+                string ms = Math.Round(dCoast).ToString("0", Inv);
+                hits.Add(new KeyValuePair<double, string[]>(30.0 + dCoast / 140.0, new[] {
+                    "coast", "COAST +" + ms + " MS", "BLEND BRAKE TO THROTTLE",
+                    "Coasted " + ms + " ms longer between pedals",
+                    "Blend brake release straight into throttle", "", "", "" }));
+            }
+            if (!double.IsNaN(medBrkD) && medBrkD <= -7.0)
+            {
+                string bm = Whole(Math.Abs(medBrkD));
+                hits.Add(new KeyValuePair<double, string[]>(30.0 + Math.Abs(medBrkD) / 7.0, new[] {
+                    "brake", "BRAKE " + bm + " M EARLY", "BRAKE " + bm + " M LATER",
+                    "Braked " + bm + " m earlier than best lap",
+                    "Delay brake point " + bm + " m closer to apex", "brake", bm, "m" }));
+            }
+            if (dG >= 0.12 || (refM.HasBrake && dPeakBrk >= 12.0))
+            {
+                string gStr = dG >= 0.12 ? dG.ToString("0.00", Inv) + " g" : Math.Round(dPeakBrk).ToString("0", Inv) + " pts";
+                string lbl = dG >= 0.12 ? ("BRAKE -" + dG.ToString("0.00", Inv) + " G") : ("PEAK BRK -" + Math.Round(dPeakBrk).ToString("0", Inv) + " PTS");
+                hits.Add(new KeyValuePair<double, string[]>(28.0 + Math.Max(dG / 0.12, dPeakBrk / 12.0), new[] {
+                    "pressure", lbl, "FIRMER INITIAL BRAKE",
+                    "Braked " + gStr + " softer than best lap",
+                    "Hit firmer initial brake pressure", "", "", "" }));
+            }
+            if (refM.HasBrake && dRamp >= 120.0)
+            {
+                string ms = Math.Round(dRamp).ToString("0", Inv);
+                hits.Add(new KeyValuePair<double, string[]>(27.0 + dRamp / 120.0, new[] {
+                    "ramp", "RAMP +" + ms + " MS", "FASTER BRAKE RAMP",
+                    "Brake ramp " + ms + " ms slower than best lap",
+                    "Build peak brake pressure faster", "", "", "" }));
+            }
+
+            // 3. Mid-Corner Rotation
+            if (dSteer >= 14.0)
+            {
+                string dg = Math.Round(dSteer).ToString("0", Inv);
+                hits.Add(new KeyValuePair<double, string[]>(20.0 + dSteer / 14.0, new[] {
+                    "steer", "SCRUB +" + dg + "° LOCK", "OPEN STEERING ON ENTRY",
+                    "Added " + dg + " deg more lock on entry",
+                    "Open steering to cut front scrub", "", "", "" }));
+            }
+            if (dTrail >= 150.0)
+            {
+                string ms = Math.Round(dTrail).ToString("0", Inv);
+                hits.Add(new KeyValuePair<double, string[]>(20.0 + dTrail / 150.0, new[] {
+                    "trail", "TRAIL -" + ms + " MS", "TRAIL BRAKE DEEPER",
+                    "Trail-braked " + ms + " ms less into apex",
+                    "Carry light brake deeper to rotate nose", "", "", "" }));
+            }
+
+            // 4. Exit Execution
+            if (dSpin >= 90.0)
+            {
+                string ms = Math.Round(dSpin).ToString("0", Inv);
+                hits.Add(new KeyValuePair<double, string[]>(15.0 + dSpin / 90.0, new[] {
+                    "spin", "WHEELSPIN +" + ms + " MS", "SQUEEZE EXIT THROTTLE",
+                    "Rear wheels spun " + ms + " ms on exit",
+                    "Squeeze throttle smoother on exit", "", "", "" }));
+            }
+            if (dLift >= 100.0 || medLifts >= 1)
+            {
+                string ms = Math.Round(Math.Max(dLift, 100)).ToString("0", Inv);
+                hits.Add(new KeyValuePair<double, string[]>(14.0 + Math.Max(dLift / 100.0, medLifts), new[] {
+                    "lift", "THROTTLE LIFT +" + ms + " MS", "ONE SMOOTH THROTTLE",
+                    "Lifted throttle " + ms + " ms on corner exit",
+                    "Wait a beat then feed smooth throttle", "", "", "" }));
+            }
+            if (!double.IsNaN(medThrOnD) && medThrOnD >= 8.0)
+            {
+                string tm = Whole(medThrOnD);
+                hits.Add(new KeyValuePair<double, string[]>(13.0 + medThrOnD / 8.0, new[] {
+                    "thrOn", "PICKUP +" + tm + " M LATE", "PICKUP " + tm + " M EARLIER",
+                    "Throttle pickup " + tm + " m later than best lap",
+                    "Start initial throttle " + tm + " m earlier", "throttle", tm, "m" }));
+            }
+            if (!double.IsNaN(medThrFullD) && medThrFullD >= 10.0)
+            {
+                string tm = Whole(medThrFullD);
+                hits.Add(new KeyValuePair<double, string[]>(12.0 + medThrFullD / 10.0, new[] {
+                    "pickup", "FULL THR +" + tm + " M LATE", "FULL THR " + tm + " M EARLIER",
+                    "Full throttle " + tm + " m later than best lap",
+                    "Commit to full throttle " + tm + " m earlier", "throttle", tm, "m" }));
+            }
+
+            hits.Sort(delegate (KeyValuePair<double, string[]> x, KeyValuePair<double, string[]> y) { return y.Key.CompareTo(x.Key); });
+            if (hits.Count == 0)
+            {
+                // Even if no deep threshold tripped, NEVER leave a platitude
+                c.Code = ""; c.Phase = ""; c.Value = double.NaN; c.Unit = ""; c.Board = "";
+                c.Happened = "Lost " + c.Lost.ToString("0.000", Inv) + " s across corner phase";
+                c.Try = advice ? "Compare pedal and GPS traces side by side" : "";
+                c.DeepCode = "trace";
+                c.DeepLabel = "TRACE DELTA " + c.Lost.ToString("0.000", Inv) + " S";
+                c.DeepTry = "COMPARE PEDAL TRACES";
+                return;
+            }
+
+            for (int i = 0; i < hits.Count && i < 3; i++) c.DeepChips.Add(hits[i].Value[1]);
+            string[] top = hits[0].Value;
+            c.DeepCode = top[0];
+            c.DeepLabel = top[1];
+            c.DeepTry = top[2];
+            c.Happened = top[3];
+            c.Try = advice ? top[4] : "";
+            c.Board = ""; // Fake hallucinated brake board strings permanently removed
+            if (top[5].Length > 0)
+            {
+                c.Code = top[0] == "brake" ? "brake" : "pickup";
+                c.Phase = top[5];
+                double parsedV;
+                c.Value = double.TryParse(top[6], NumberStyles.Float, Inv, out parsedV) ? parsedV : double.NaN;
+                c.Unit = top[7];
+            }
+            else
+            {
+                c.Code = ""; c.Phase = ""; c.Value = double.NaN; c.Unit = "";
             }
         }
 
@@ -794,27 +1161,14 @@ namespace IRDash
             return "No single input explains the " + lost.ToString("0.000", Inv) + " s here";
         }
 
-        // the brake board nearest to the reference's braking point, counted back from the apex: 50 / 100 / 150 / 200 m
-        static string Board(Met refM, double L)
-        {
-            if (refM == null || !refM.HasBrake) return "";
-            double d = DeltaM(refM.Pa * L, refM.BrakeM, L);
-            if (d <= 0) return "";
-            int b = (int)(Math.Round(d / 50.0) * 50); if (b < 50) b = 50; if (b > 200) b = 200;
-            return b.ToString(Inv);
-        }
-
         static string TryThis(string code, Met refM, double L)
         {
             switch (code)
             {
-                case "brake": { string b = Board(refM, L); return b.Length > 0 ? "Brake at the " + b + " m board" : "Brake later: at the best lap's braking point"; }
-                case "entry": return "Carry more speed to the turn-in";
-                case "min": return "Keep more speed through the slowest point";
-                case "pickup": return "Back on the throttle earlier";
-                case "exit": return "Carry more speed onto the exit";
+                case "brake": return "Delay braking closer to best point";
+                case "pickup": return "Commit to throttle closer to apex";
             }
-            return "Watch both laps side by side";
+            return "Compare pedal and GPS traces side by side";
         }
 
         static bool Detected(CornerSet cs, int n)
@@ -867,7 +1221,7 @@ namespace IRDash
             return rows;
         }
 
-        static RvCard MakeCard(CoachRow r, int minSupport, bool advice, LapTrace rf, bool imperial)
+        static RvCard MakeCard(CoachRow r, int minSupport, bool advice, LapTrace rf, List<LapTrace> compare, DeepPool pool, bool imperial)
         {
             RvCard c = new RvCard(); c.Row = r; c.Lost = Median(r.Loss); c.Lap = r.Example;
             double v = 0; string second = "";
@@ -877,9 +1231,9 @@ namespace IRDash
             c.Try = advice ? TryThis(c.Code, r.M, rf.LengthM) : "";
             if (c.Code == "brake" || c.Code == "pickup") { c.Value = Math.Round(Math.Abs(v)); c.Unit = "m"; }
             else if (c.Code.Length > 0) { c.Value = Math.Round(Math.Abs(SpeedIn(v, imperial))); c.Unit = imperial ? "mph" : "km/h"; }
-            if (advice && c.Code == "brake") c.Board = Board(r.M, rf.LengthM);
+            c.Board = "";
             c.Check = advice ? second : "";
-            ApplyDeepPhysics(c, rf, r.Example, r.M, advice);
+            ApplyCausalPhysics(c, rf, compare, pool, r.M, advice, imperial);
             return c;
         }
 
@@ -920,6 +1274,16 @@ namespace IRDash
                 for (int i = 0; i < c.DeepChips.Count; i++) { if (i > 0) sb.Append(','); sb.Append(Json_.S(c.DeepChips[i])); }
                 sb.Append("]}");
             }
+            CornerEvidence ev = c.Ev;
+            sb.Append(",\"evidence\":{\"peakBrk\":").Append(ev.HasPeakBrk ? F(ev.PeakBrk, "0") : "null")
+              .Append(",\"refPeakBrk\":").Append(ev.HasPeakBrk ? F(ev.RefPeakBrk, "0") : "null")
+              .Append(",\"trailMs\":").Append(F(ev.TrailMs, "0")).Append(",\"refTrailMs\":").Append(F(ev.RefTrailMs, "0"))
+              .Append(",\"coastMs\":").Append(F(ev.CoastMs, "0")).Append(",\"refCoastMs\":").Append(F(ev.RefCoastMs, "0"))
+              .Append(",\"apexOffM\":").Append(ev.HasApexOff ? F(ev.ApexOffM, "0.0") : "null")
+              .Append(",\"thrOnDeltaM\":").Append(ev.HasThrOnDelta ? F(ev.ThrOnDeltaM, "0.0") : "null")
+              .Append(",\"exitDeltaMph\":").Append(ev.HasExitDelta ? F(ev.ExitDeltaSpd, "0.0") : "null")
+              .Append(",\"absMs\":").Append(F(ev.AbsMs, "0")).Append(",\"rampMs\":").Append(F(ev.RampMs, "0"))
+              .Append(",\"lifts\":").Append(ev.Lifts).Append('}');
             sb.Append('}');
         }
 
@@ -1015,7 +1379,13 @@ namespace IRDash
             else sb.Append("{\"kind\":").Append(Json_.S(refKind)).Append(",\"lap\":").Append(refRec.N).Append(",\"time\":").Append(F(refRec.Time, "0.000"))
                    .Append(",\"date\":").Append(refDate.ToString(Inv)).Append(",\"conditions\":").Append(Json_.S(refCond)).Append(",\"file\":").Append(Json_.S(Path.GetFileName(refFile))).Append('}');
             sb.Append(",\"result\":"); AppendResult(sb, story);
-            sb.Append(",\"conditions\":").Append(Json_.S(best != null ? ConditionsLine(file, best.StartRecord, imperial) : "")).Append('}');
+            double envTrackF = double.NaN, envAirF = double.NaN, envFuelG = double.NaN;
+            if (best != null) ReadEnvAt(file, best.StartRecord, out envTrackF, out envAirF, out envFuelG);
+            sb.Append(",\"conditions\":").Append(Json_.S(best != null ? ConditionsLine(file, best.StartRecord, imperial) : ""))
+              .Append(",\"env\":{\"trackTempF\":").Append(double.IsNaN(envTrackF) ? "null" : F(envTrackF, "0.0"))
+              .Append(",\"airTempF\":").Append(double.IsNaN(envAirF) ? "null" : F(envAirF, "0.0"))
+              .Append(",\"fuelGal\":").Append(double.IsNaN(envFuelG) ? "null" : F(envFuelG, "0.0"))
+              .Append("}}");
 
             // the cards
             bool haveMap = cs != null && cs.Turns != null && cs.Turns.Count > 0 && rf != null && rf.Corners.Count > 0;
@@ -1045,6 +1415,14 @@ namespace IRDash
                     if (q != null && !SameLap(q, rf)) compare.Add(q);
                 }
             }
+            // Pick typical map lap early so DeepPool loads its 60 Hz channels & GPS alongside all rhythm laps in one pass
+            LapTrace mapLap = null;
+            if (rf != null && compare.Count > 0)
+            {
+                List<double> times = new List<double>(); foreach (LapTrace lt in compare) times.Add(lt.Time);
+                double med = Median(times); foreach (LapTrace lt in compare) if (mapLap == null || Math.Abs(lt.Time - med) < Math.Abs(mapLap.Time - med)) mapLap = lt;
+            }
+            DeepPool deepPool = (haveMap && rf != null) ? BuildDeepPool(rf, compare, mapLap) : new DeepPool();
             if (haveMap && compare.Count > 0) rows = RowsAgainst(rf, compare);
             if (habits)
             {
@@ -1053,7 +1431,7 @@ namespace IRDash
                     if (cards.Count >= 3) break;
                     double med = Median(r.Loss);
                     if (double.IsNaN(med) || med < CoachMinLoss) break;
-                    RvCard c = MakeCard(r, 2, true, rf, imperial); c.Rank = cards.Count + 1;
+                    RvCard c = MakeCard(r, 2, true, rf, compare, deepPool, imperial); c.Rank = cards.Count + 1;
                     c.Sample = "in " + r.Lost + " of " + r.Laps + " clean " + Plural(r.Laps, "lap"); c.Hit = r.Lost; c.Of = r.Laps;
                     cards.Add(c);
                 }
@@ -1064,7 +1442,7 @@ namespace IRDash
                 // under 3 clean laps: the one costliest corner, with numbers and no advice
                 if (rows.Count > 0 && Median(rows[0].Loss) > 0)
                 {
-                    RvCard c = MakeCard(rows[0], 1, false, rf, imperial); c.Rank = 1;
+                    RvCard c = MakeCard(rows[0], 1, false, rf, compare, deepPool, imperial); c.Rank = 1;
                     c.Sample = counted == 0 ? "on the quickest full lap" : "in " + rows[0].Lost + " of " + rows[0].Laps + " clean " + Plural(rows[0].Laps, "lap");
                     if (counted == 0) c.OnLap = rows[0].Example != null ? rows[0].Example.Lap : 0; else { c.Hit = rows[0].Lost; c.Of = rows[0].Laps; }
                     cards.Add(c);
@@ -1080,10 +1458,10 @@ namespace IRDash
             if (habits && cards.Count > 0)
             {
                 RvCard c = cards[0];
-                // one line, a corner and a number: the board when the brake is the cause, else what the corner is worth
                 string head = "Next time: " + Spoken(c.Row.M, Detected(cs, c.Row.M.N)) + ", " + Lower1(c.Try) + (Regex.IsMatch(c.Try, @"\d") ? "" : ", worth " + F(c.Lost, "0.000") + " s");
                 plan = head + (c.Check.Length > 0 ? ", check the " + c.Check : "");
                 if (Review.Lint(plan) != null) plan = head;
+                if (Review.Lint(plan) != null) plan = "Next time: " + Spoken(c.Row.M, Detected(cs, c.Row.M.N)) + ", worth " + F(c.Lost, "0.000") + " s";
             }
             sb.Append(Json_.S(plan));
 
@@ -1100,22 +1478,13 @@ namespace IRDash
                     List<CoachRow> ar = RowsAgainst(rf, new List<LapTrace> { q });
                     if (ar.Count > 0 && Median(ar[0].Loss) >= CoachMinLoss)
                     {
-                        air = MakeCard(ar[0], 1, true, rf, imperial); air.Rank = 1; air.CleanAir = true; air.Sample = "clean-air lap " + q.Lap; air.OnLap = q.Lap;
+                        air = MakeCard(ar[0], 1, true, rf, new List<LapTrace> { q }, deepPool, imperial); air.Rank = 1; air.CleanAir = true; air.Sample = "clean-air lap " + q.Lap; air.OnLap = q.Lap;
                     }
                 }
             }
             sb.Append(",\"race\":"); AppendRace(sb, story, rows, air, file, cs, story != null && rf != null ? CleanHere(rf, traces) : null);
 
-            // the map: where the typical lap lost (-) or gained (+) time against the reference, per 1 % of the lap
-            LapTrace mapLap = null;
-            if (rf != null)
-            {
-                if (compare.Count > 0)
-                {
-                    List<double> times = new List<double>(); foreach (LapTrace lt in compare) times.Add(lt.Time);
-                    double med = Median(times); foreach (LapTrace lt in compare) if (mapLap == null || Math.Abs(lt.Time - med) < Math.Abs(mapLap.Time - med)) mapLap = lt;
-                }
-            }
+            // the map: legacy 100-bin gain (sums to best - lap) + high-res 5m fixed-scale delta5m, pedal5m, speed5m, all corners & dual GPS trajectories
             sb.Append(",\"map\":{\"key\":").Append(Json_.S(s.Key)).Append(",\"id\":").Append(TrackIdNum(s.TrackId)).Append(",\"lap\":").Append(mapLap != null ? mapLap.Lap.ToString(Inv) : "null").Append(",\"gain\":[");
             if (mapLap != null)
             {
@@ -1125,7 +1494,6 @@ namespace IRDash
                     double a = i / 100.0, b = (i + 1) / 100.0;
                     rawG[i] = Span(rf, a * rf.LengthM, b * rf.LengthM) - Span(mapLap, a * mapLap.LengthM, b * mapLap.LengthM);
                 }
-                // 3-bin circular average eliminates raw 1%-bin braking dipoles while keeping total sum mathematically identical to best - lap
                 for (int i = 0; i < 100; i++)
                 {
                     if (i > 0) sb.Append(',');
@@ -1133,9 +1501,109 @@ namespace IRDash
                     sb.Append(F(sm, "0.000"));
                 }
             }
-            sb.Append("],\"marks\":[");
-            for (int i = 0; i < cards.Count; i++) { if (i > 0) sb.Append(','); sb.Append("{\"n\":").Append(cards[i].Rank).Append(",\"p\":").Append(F(cards[i].Row.M.Pa, "0.0000")).Append(",\"label\":").Append(Json_.S(cards[i].Row.M.Label)).Append('}'); }
+            sb.Append("],\"delta5m\":[");
+            if (mapLap != null && rf != null && rf.LengthM > 10)
+            {
+                double Lm = rf.LengthM;
+                int bins = Math.Max(1, (int)Math.Ceiling(Lm / 5.0));
+                for (int i = 0; i < bins; i++)
+                {
+                    if (i > 0) sb.Append(',');
+                    double d0 = i * 5.0, d1 = Math.Min(Lm, (i + 1) * 5.0), ds = Math.Max(1.0, d1 - d0);
+                    double rate = (Span(rf, d0, d1) - Span(mapLap, d0 * mapLap.LengthM / Lm, d1 * mapLap.LengthM / Lm)) / ds;
+                    if (rate > 0.004) rate = 0.004; else if (rate < -0.004) rate = -0.004;
+                    sb.Append(F(rate, "0.0000"));
+                }
+            }
+            LapTrace mapSrc = mapLap ?? bestTr ?? (traces.Count > 0 ? traces[0] : null);
+            sb.Append("],\"pedal5m\":[");
+            if (mapSrc != null && mapSrc.LengthM > 10)
+            {
+                double Lm = mapSrc.LengthM; int bins = Math.Max(1, (int)Math.Ceiling(Lm / 5.0));
+                for (int i = 0; i < bins; i++)
+                {
+                    if (i > 0) sb.Append(',');
+                    double dm = Math.Min(Lm - 0.1, i * 5.0 + 2.5);
+                    double br = ChAt(mapSrc, mapSrc.Brk, dm), th = ChAt(mapSrc, mapSrc.Thr, dm);
+                    int code5 = (br >= 0.02 && th >= 0.05) ? 4 : (br >= 0.02 ? 1 : (th >= 0.85 ? 2 : (th >= 0.05 ? 3 : 0)));
+                    sb.Append(code5.ToString(Inv));
+                }
+            }
+            sb.Append("],\"speed5m\":[");
+            if (mapSrc != null && mapSrc.LengthM > 10)
+            {
+                double Lm = mapSrc.LengthM; int bins = Math.Max(1, (int)Math.Ceiling(Lm / 5.0));
+                for (int i = 0; i < bins; i++)
+                {
+                    if (i > 0) sb.Append(',');
+                    double dm = Math.Min(Lm - 0.1, i * 5.0 + 2.5);
+                    double sp = SpeedIn(ChAt(mapSrc, mapSrc.Spd, dm) * 3.6, imperial);
+                    sb.Append(((int)Math.Round(sp)).ToString(Inv));
+                }
+            }
+            sb.Append("],\"corners\":[");
+            if (cs != null && cs.Turns != null)
+            {
+                DpLap mDp = null;
+                if (mapLap != null) deepPool.ByLap.TryGetValue(mapLap, out mDp);
+                for (int i = 0; i < cs.Turns.Count; i++)
+                {
+                    CornerTurn ct = cs.Turns[i];
+                    if (i > 0) sb.Append(',');
+                    double cLost = double.NaN, cOff = double.NaN, cBrkP = double.NaN, cThrP = double.NaN;
+                    foreach (CoachRow rw in rows) if (rw.M.N == ct.N) { cLost = Median(rw.Loss); break; }
+                    if (mapSrc != null)
+                    {
+                        Met mm = ByN(mapSrc.Corners, ct.N);
+                        if (mm != null && mapSrc.LengthM > 10)
+                        {
+                            if (mm.HasBrake) cBrkP = DistNorm(mm.BrakeM, mapSrc.LengthM) / mapSrc.LengthM;
+                            if (mm.HasThrOn) cThrP = DistNorm(mm.ThrOnM, mapSrc.LengthM) / mapSrc.LengthM;
+                        }
+                    }
+                    if (mDp != null && deepPool.RefDp != null && mDp.Line && deepPool.RefDp.Line && mDp.M == deepPool.RefDp.M)
+                    {
+                        double off = LineOffset(mDp, deepPool.RefDp, Ix(mDp, ct.Pa * mDp.L));
+                        if (!double.IsNaN(off) && Math.Abs(off) < 30) cOff = off;
+                    }
+                    sb.Append("{\"n\":").Append(ct.N).Append(",\"label\":").Append(Json_.S(LabelOf(ct))).Append(",\"name\":").Append(Json_.S(ct.Name ?? ""))
+                      .Append(",\"p0\":").Append(F(ct.P0, "0.0000")).Append(",\"pa\":").Append(F(ct.Pa, "0.0000")).Append(",\"p1\":").Append(F(ct.P1, "0.0000"))
+                      .Append(",\"lost\":").Append(double.IsNaN(cLost) ? "null" : F(cLost, "0.000"))
+                      .Append(",\"apexOffM\":").Append(double.IsNaN(cOff) ? "null" : F(cOff, "0.0"))
+                      .Append(",\"brakeP\":").Append(double.IsNaN(cBrkP) ? "null" : F(cBrkP, "0.0000"))
+                      .Append(",\"thrOnP\":").Append(double.IsNaN(cThrP) ? "null" : F(cThrP, "0.0000")).Append('}');
+                }
+            }
+            sb.Append("],\"gps\":");
+            AppendDualGps(sb, deepPool, mapLap, rf);
+            sb.Append(",\"marks\":[");
+            for (int i = 0; i < cards.Count; i++) { if (i > 0) sb.Append(','); sb.Append("{\"n\":").Append(cards[i].Rank).Append(",\"p\":").Append(F(cards[i].Row.M.Pa, "0.0000")).Append(",\"label\":").Append(Json_.S(cards[i].Row.M.Label)).Append(",\"cn\":").Append(cards[i].Row.M.N).Append('}'); }
             sb.Append("]}");
+
+            // Absolute median corner times across ALL corners (for non-inverted Progress trends!)
+            sb.Append(",\"cornerMedians\":[");
+            List<LapTrace> medPool = countedTr.Count > 0 ? countedTr : traces;
+            if (cs != null && cs.Turns != null && medPool.Count > 0)
+            {
+                bool firstCm = true;
+                foreach (CornerTurn ct in cs.Turns)
+                {
+                    List<double> ctList = new List<double>();
+                    foreach (LapTrace lt in medPool)
+                    {
+                        Met mm = ByN(lt.Corners, ct.N);
+                        if (mm != null && mm.Time > 0.1) ctList.Add(mm.Time);
+                    }
+                    if (ctList.Count == 0) continue;
+                    ctList.Sort();
+                    if (!firstCm) sb.Append(','); firstCm = false;
+                    sb.Append("{\"n\":").Append(ct.N).Append(",\"label\":").Append(Json_.S(LabelOf(ct)))
+                      .Append(",\"medianTime\":").Append(F(Median(ctList), "0.000"))
+                      .Append(",\"bestTime\":").Append(F(ctList[0], "0.000"))
+                      .Append(",\"laps\":").Append(ctList.Count).Append('}');
+                }
+            }
+            sb.Append(']');
 
             // every full lap of the session (lap truth from the lap store), its iRacing sectors
             List<int> incLaps = IncidentLaps(story);
@@ -1180,8 +1648,57 @@ namespace IRDash
             }
             sb.Append(",\"note\":").Append(note == null ? "null" : Json_.S(note)).Append(",\"noteCode\":").Append(noteCode == null ? "null" : Json_.S(noteCode)).Append('}');
 
-            cornersJson = CornerTable(sig, imperial, traces, recOf, best, rf, refRec, refFile, cs);
+            cornersJson = CornerTable(sig, imperial, traces, recOf, best, rf, refRec, refFile, cs, deepPool);
             return sb.ToString();
+        }
+
+        static void ReadEnvAt(string path, long rec, out double trackF, out double airF, out double fuelGal)
+        {
+            trackF = double.NaN; airF = double.NaN; fuelGal = double.NaN;
+            try
+            {
+                using (IbtFile t = IbtFile.Open(path, true))
+                {
+                    if (t == null) return;
+                    double[][] v = t.Channels(new string[] { "TrackTemp", "TrackTempCrew", "AirTemp", "FuelLevel" }, Math.Max(0, rec), 1);
+                    double tc = v[0] != null && v[0].Length > 0 ? v[0][0] : (v[1] != null && v[1].Length > 0 ? v[1][0] : double.NaN);
+                    double ac = v[2] != null && v[2].Length > 0 ? v[2][0] : double.NaN;
+                    double fl = v[3] != null && v[3].Length > 0 ? v[3][0] : double.NaN;
+                    if (!double.IsNaN(tc) && tc > -50 && tc < 90) trackF = tc * 9.0 / 5.0 + 32.0;
+                    if (!double.IsNaN(ac) && ac > -50 && ac < 90) airF = ac * 9.0 / 5.0 + 32.0;
+                    if (!double.IsNaN(fl) && fl >= 0) fuelGal = fl / 3.785411784;
+                }
+            }
+            catch { }
+        }
+
+        static void AppendDualGps(StringBuilder sb, DeepPool pool, LapTrace mapLap, LapTrace rf)
+        {
+            DpLap rdp = pool != null ? pool.RefDp : null;
+            DpLap ldp = null;
+            if (pool != null && mapLap != null) pool.ByLap.TryGetValue(mapLap, out ldp);
+            if (rdp == null || !rdp.Line) { sb.Append("null"); return; }
+            int step = 3;
+            sb.Append("{\"stepM\":").Append(step).Append(",\"lengthM\":").Append(F(rdp.L, "0.0")).Append(",\"ref\":[");
+            bool first = true;
+            for (int i = 0; i < rdp.M; i += step)
+            {
+                if (!first) sb.Append(','); first = false;
+                sb.Append('[').Append(F(rdp.X[i], "0.00")).Append(',').Append(F(rdp.Y[i], "0.00")).Append(']');
+            }
+            sb.Append("],\"lap\":");
+            if (ldp == null || !ldp.Line) sb.Append("null");
+            else
+            {
+                sb.Append('['); first = true;
+                for (int i = 0; i < ldp.M; i += step)
+                {
+                    if (!first) sb.Append(','); first = false;
+                    sb.Append('[').Append(F(ldp.X[i], "0.00")).Append(',').Append(F(ldp.Y[i], "0.00")).Append(']');
+                }
+                sb.Append(']');
+            }
+            sb.Append('}');
         }
 
         static string TrackIdNum(string id) { int n; return int.TryParse(id ?? "", NumberStyles.Integer, Inv, out n) ? n.ToString(Inv) : "null"; }
@@ -1445,9 +1962,9 @@ namespace IRDash
         }
 
         // the corner table of every lap and of the reference (served by /api/review/corners from its own file)
-        static string CornerTable(string sig, bool imperial, List<LapTrace> traces, Dictionary<LapTrace, LapRec> recOf, LapRec best, LapTrace rf, LapRec refRec, string refFile, CornerSet cs)
+        static string CornerTable(string sig, bool imperial, List<LapTrace> traces, Dictionary<LapTrace, LapRec> recOf, LapRec best, LapTrace rf, LapRec refRec, string refFile, CornerSet cs, DeepPool pool)
         {
-            StringBuilder sb = new StringBuilder(8000);
+            StringBuilder sb = new StringBuilder(12000);
             sb.Append("{\"sig\":").Append(Json_.S(sig)).Append(",\"units\":").Append(Json_.S(imperial ? "mph" : "km/h")).Append(",\"best\":").Append(best != null ? best.N.ToString(Inv) : "null");
             // P3 (findings-pass-3 item 7): the column labels, never sentences (the guide holds the definitions; copy-lint scans these)
             sb.Append(",\"defs\":{\"brakeM\":\"BRAKE POINT\",\"minSpeed\":\"MIN SPEED\",\"pickupM\":\"THROTTLE ON\",\"time\":\"TIME\"}");
@@ -1457,14 +1974,16 @@ namespace IRDash
             {
                 if (lt.Corners.Count == 0) continue;
                 if (!first) sb.Append(','); first = false;
-                AppendTableLap(sb, lt, recOf[lt].N, recOf[lt].Time, null, imperial, cs);
+                DpLap ldp = null;
+                if (pool != null) pool.ByLap.TryGetValue(lt, out ldp);
+                AppendTableLap(sb, lt, recOf[lt].N, recOf[lt].Time, null, imperial, cs, ldp, pool != null ? pool.RefDp : null);
             }
             sb.Append("],\"ref\":");
-            if (rf == null || rf.Corners.Count == 0) sb.Append("null"); else AppendTableLap(sb, rf, refRec.N, refRec.Time, Path.GetFileName(refFile), imperial, cs);
+            if (rf == null || rf.Corners.Count == 0) sb.Append("null"); else AppendTableLap(sb, rf, refRec.N, refRec.Time, Path.GetFileName(refFile), imperial, cs, pool != null ? pool.RefDp : null, null);
             return sb.Append('}').ToString();
         }
 
-        static void AppendTableLap(StringBuilder sb, LapTrace lt, int n, double time, string file, bool imperial, CornerSet cs)
+        static void AppendTableLap(StringBuilder sb, LapTrace lt, int n, double time, string file, bool imperial, CornerSet cs, DpLap ldp, DpLap rdp)
         {
             sb.Append("{\"n\":").Append(n).Append(",\"time\":").Append(F(time, "0.000"));
             if (file != null) sb.Append(",\"file\":").Append(Json_.S(file));
@@ -1472,9 +1991,22 @@ namespace IRDash
             for (int i = 0; i < lt.Corners.Count; i++)
             {
                 Met m = lt.Corners[i]; if (i > 0) sb.Append(',');
-                sb.Append("{\"n\":").Append(m.N).Append(",\"label\":").Append(Json_.S(m.Label)).Append(",\"detected\":").Append(Detected(cs, m.N) ? "true" : "false")
+                double offM = double.NaN;
+                if (ldp != null && rdp != null && ldp != rdp && ldp.Line && rdp.Line && ldp.M == rdp.M)
+                {
+                    double o = LineOffset(ldp, rdp, Ix(ldp, m.Pa * ldp.L));
+                    if (!double.IsNaN(o) && Math.Abs(o) < 30.0) offM = o;
+                }
+                sb.Append("{\"n\":").Append(m.N).Append(",\"label\":").Append(Json_.S(m.Label)).Append(",\"name\":").Append(Json_.S(m.Name))
+                  .Append(",\"detected\":").Append(Detected(cs, m.N) ? "true" : "false")
                   .Append(",\"brakeM\":").Append(NZ(m.HasBrake, m.BrakeM, "0")).Append(",\"minSpeed\":").Append(NZ(m.HasMin, SpeedIn(m.Min, imperial), "0.0"))
-                  .Append(",\"pickupM\":").Append(NZ(m.HasPickup, m.Pickup, "0")).Append(",\"time\":").Append(F(m.Time, "0.000")).Append('}');
+                  .Append(",\"pickupM\":").Append(NZ(m.HasPickup, m.Pickup, "0")).Append(",\"time\":").Append(F(m.Time, "0.000"))
+                  .Append(",\"thrOnM\":").Append(NZ(m.HasThrOn, m.ThrOnM, "0")).Append(",\"thrLifts\":").Append(m.ThrLifts)
+                  .Append(",\"peakBrakePct\":").Append(F(m.PeakBrakePct, "0")).Append(",\"rampToPeakMs\":").Append(F(m.RampToPeakMs, "0"))
+                  .Append(",\"trailBrakeMs\":").Append(F(m.TrailBrakeMs, "0")).Append(",\"coastMs\":").Append(F(m.CoastMs, "0"))
+                  .Append(",\"overlapMs\":").Append(F(m.OverlapMs, "0")).Append(",\"exitSpeed\":").Append(NZ(m.HasExit, SpeedIn(m.Exit, imperial), "0.0"))
+                  .Append(",\"apexOffM\":").Append(double.IsNaN(offM) ? "null" : F(offM, "0.0"))
+                  .Append('}');
             }
             sb.Append("]}");
         }

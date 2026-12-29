@@ -106,7 +106,9 @@ namespace IRDash
         // one moment into the reel: its own cut, or joined to a cut it touches (a pass and the incident it caused); nothing if it does not fit
         static void Take(Moment m, List<HlSeg> fixedSegs, List<HlSeg> mid, double duration, ref double budget)
         {
-            HlSeg s = Seg(m.Sec - Before, m.Sec + After, duration, m.Kind, m.Label);
+            double pre = m.Kind == "battle" ? 9.0 : Before;
+            double post = m.Kind == "battle" ? 9.0 : After;
+            HlSeg s = Seg(m.Sec - pre, m.Sec + post, duration, m.Kind, m.Label);
             if (s == null) return;
             foreach (HlSeg f in fixedSegs) if (Overlaps(s, f)) return;
             HlSeg join = null;
@@ -122,7 +124,7 @@ namespace IRDash
             budget -= s.Len + 1; mid.Add(s);
         }
 
-        static int Rank(string k) { return k == "pass" ? 0 : k == "passed" ? 1 : 2; }
+        static int Rank(string k) { return k == "pass" ? 0 : k == "battle" ? 1 : k == "passed" ? 2 : 3; }
         static bool Overlaps(HlSeg a, HlSeg b) { return a != null && b != null && a.From < b.To && b.From < a.To; }
         static HlSeg Seg(double from, double to, double duration, string kind, string label)
         {
@@ -386,6 +388,10 @@ namespace IRDash
                 if (by) decisiveMoment = mo;
                 else if (decisive == null) decisiveMoment = null;
             }
+
+            // Closest Wheel-to-Wheel Battle detection: car ahead or behind within < 0.35 s for >= 15 s continuously, even without a pass
+            DetectClosestBattle(d, me, off, moments);
+
             if (decisive != null)
             {
                 int pos = 0; foreach (RfLap l in me.Laps) if (l.N == decisive.Lap) pos = l.Pos;
@@ -397,6 +403,116 @@ namespace IRDash
                 }
             }
             return -1;
+        }
+
+        // Finds the tightest sustained wheel-to-wheel battle (< 0.35 s gap to a same-class car for >= 15 s) and adds a BATTLE moment
+        static void DetectClosestBattle(RfData d, RfCar me, Dictionary<int, double> off, List<Moment> moments)
+        {
+            if (d == null || me == null || me.Laps.Count == 0 || off == null || off.Count == 0) return;
+            double tStart = double.NaN, tEnd = double.NaN;
+            foreach (RfLap l in me.Laps)
+            {
+                if (!double.IsNaN(l.S) && (double.IsNaN(tStart) || l.S < tStart)) tStart = l.S;
+                if (!double.IsNaN(l.E) && (double.IsNaN(tEnd) || l.E > tEnd)) tEnd = l.E;
+            }
+            if (double.IsNaN(tStart) || double.IsNaN(tEnd) || tEnd - tStart < 30.0) return;
+            // Skip first 12 s after green (rolling/standing start pack is covered by START)
+            double scanFrom = tStart + 12.0;
+            double bestScore = 0;
+            double bestMidT = -1;
+            double bestDur = 0;
+            double bestAvgGap = 1.0;
+            int bestLap = 0;
+
+            foreach (RfCar rival in d.Cars)
+            {
+                if (rival == null || rival == me || rival.Cls != me.Cls || rival.Laps.Count == 0) continue;
+                double runStart = -1;
+                double gapSum = 0;
+                int gapCount = 0;
+                for (double t = scanFrom; t <= tEnd; t += 1.0)
+                {
+                    RfLap myLap = LapAt(me, t);
+                    RfLap rivLap = LapAt(rival, t);
+                    bool close = false;
+                    double gapSec = 99.0;
+                    if (myLap != null && rivLap != null && !myLap.In && !myLap.Out && !rivLap.In && !rivLap.Out)
+                    {
+                        double lapDur = !double.IsNaN(myLap.Dur) && myLap.Dur > 20 ? myLap.Dur : (me.BestSim > 20 ? me.BestSim : 90.0);
+                        double pMe = Progress(me, t);
+                        double pRiv = Progress(rival, t);
+                        // Same-lap wheel-to-wheel check (ignore lapped cars > 0.5 laps apart)
+                        double dp = Math.Abs(pRiv - pMe);
+                        if (dp < 0.5)
+                        {
+                            gapSec = dp * lapDur;
+                            if (gapSec < 0.35) close = true;
+                        }
+                    }
+                    if (close)
+                    {
+                        if (runStart < 0) { runStart = t; gapSum = 0; gapCount = 0; }
+                        gapSum += gapSec;
+                        gapCount++;
+                    }
+                    else
+                    {
+                        if (runStart >= 0 && gapCount >= 15)
+                        {
+                            double dur = t - runStart;
+                            double avg = gapSum / gapCount;
+                            double score = dur / Math.Max(0.05, avg);
+                            if (score > bestScore)
+                            {
+                                bestScore = score;
+                                bestDur = dur;
+                                bestAvgGap = avg;
+                                bestMidT = runStart + dur * 0.5;
+                                RfLap ml = LapAt(me, bestMidT);
+                                bestLap = ml != null ? ml.N : 0;
+                            }
+                        }
+                        runStart = -1; gapSum = 0; gapCount = 0;
+                    }
+                }
+                if (runStart >= 0 && gapCount >= 15)
+                {
+                    double dur = tEnd - runStart;
+                    double avg = gapSum / gapCount;
+                    double score = dur / Math.Max(0.05, avg);
+                    if (score > bestScore)
+                    {
+                        bestScore = score;
+                        bestDur = dur;
+                        bestAvgGap = avg;
+                        bestMidT = runStart + dur * 0.5;
+                        RfLap ml = LapAt(me, bestMidT);
+                        bestLap = ml != null ? ml.N : 0;
+                    }
+                }
+            }
+
+            if (bestMidT > 0 && bestDur >= 15.0)
+            {
+                double v = VideoSec(me, off, bestMidT);
+                if (v >= 0)
+                {
+                    // All caps to match W32-A chapter rules
+                    string lbl = "BATTLE · " + Math.Round(bestDur).ToString("0", Inv) + "S" + (bestLap > 0 ? " · L" + bestLap.ToString(Inv) : "");
+                    Moment bm = new Moment(v, "battle", lbl);
+                    bm.Lap = bestLap;
+                    bm.Pos = RankAt(d, me, bestMidT);
+                    bm.Mag = (int)Math.Round(bestDur);
+                    moments.Add(bm);
+                }
+            }
+        }
+
+        static RfLap LapAt(RfCar c, double t)
+        {
+            foreach (RfLap l in c.Laps)
+                if (!double.IsNaN(l.S) && t >= l.S && (double.IsNaN(l.E) || t < l.E)) return l;
+            return null;
         }
 
         static double VideoSec(RfCar me, Dictionary<int, double> off, double t)

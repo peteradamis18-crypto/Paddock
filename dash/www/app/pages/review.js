@@ -84,19 +84,41 @@ export function refLine(ref, F) {
 // review.cs phases are brake/entry/apex/throttle/exit (older answers: min/pickup)
 const PHASE = { brake: 'brake', entry: 'entry', apex: 'min', min: 'min', throttle: 'throttle', pickup: 'throttle', exit: 'exit' };
 const UNIT = { m: 'M', mph: 'MPH', 'km/h': 'KM/H' };
-// what happened, from the card's own fields (phase, value, unit) or 60 Hz deep-physics cause: "BRAKE 14 M EARLY", "COAST +720 MS"
+// what happened: 60 Hz causal physics root cause FIRST, then structured brake/throttle delta (never generic speed platitudes)
 export function whatShort(c) {
+  if (c && c.deep && c.deep.label) return c.deep.label;
   const p = PHASE[c && c.phase] || '', v = c && num(c.value) ? Math.round(c.value) : null, u = c ? UNIT[c.unit] || '' : '';
-  if (!p || v == null || !u) return (c && c.deep && c.deep.label) ? c.deep.label : 'NO SINGLE CAUSE';
-  return { brake: 'BRAKE ' + v + ' M EARLY', entry: 'ENTRY ' + MINUS + v + ' ' + u, min: 'MIN SPEED ' + MINUS + v + ' ' + u,
+  if (!p || v == null || !u) return 'COMPARE PEDAL TRACES';
+  return { brake: 'BRAKE ' + v + ' M EARLY', entry: 'ENTRY ' + MINUS + v + ' ' + u, min: 'APEX ' + MINUS + v + ' ' + u,
     throttle: 'THROTTLE ' + v + ' M LATE', exit: 'EXIT ' + MINUS + v + ' ' + u }[p];
 }
-// the one tip, three words at most, only when the engine gave advice: "BRAKE AT 100 M", "BLEND BRAKE TO THROTTLE"
+// the one tip: concrete physics action only (zero platitudes, zero fake brake boards)
 export function tipShort(c) {
   if (!c || !c.advice) return '';
-  const p = PHASE[c.phase] || '';
-  if (!p && c.deep && c.deep.try) return c.deep.try;
-  return { brake: num(c.board) ? 'BRAKE AT ' + c.board + ' M' : 'BRAKE LATER', entry: 'MORE ENTRY SPEED', min: 'MORE MIN SPEED', throttle: 'THROTTLE EARLIER', exit: 'FASTER EXIT' }[p] || 'WATCH BOTH LAPS';
+  if (c.deep && c.deep.try) return c.deep.try;
+  const p = PHASE[c.phase] || '', v = c && num(c.value) ? Math.round(c.value) : null;
+  if (p === 'brake') return v ? ('DELAY BRAKE ' + v + ' M') : 'DELAY BRAKE POINT';
+  if (p === 'throttle') return v ? ('PICKUP ' + v + ' M EARLIER') : 'COMMIT THROTTLE EARLIER';
+  return 'COMPARE PEDAL TRACES';
+}
+// Physics Evidence Strip per corner (from review.cs v10 c.evidence)
+export function evidenceItems(c, unit) {
+  const ev = c && c.evidence; if (!ev) return [];
+  const u = unit === 'metric' ? 'KM/H' : 'MPH';
+  const out = [];
+  if (num(ev.peakBrk) && num(ev.refPeakBrk) && (ev.peakBrk > 5 || ev.refPeakBrk > 5))
+    out.push({ k: 'PEAK BRK', v: Math.round(ev.peakBrk) + '/' + Math.round(ev.refPeakBrk) + '%', cls: ev.refPeakBrk - ev.peakBrk >= 12 ? 'loss' : '' });
+  if (num(ev.trailMs) && (ev.trailMs > 20 || (num(ev.refTrailMs) && ev.refTrailMs > 20)))
+    out.push({ k: 'TRAIL', v: Math.round(ev.trailMs) + (num(ev.refTrailMs) ? '/' + Math.round(ev.refTrailMs) : '') + ' MS', cls: num(ev.refTrailMs) && ev.refTrailMs - ev.trailMs >= 150 ? 'loss' : '' });
+  if (num(ev.coastMs) && ev.coastMs >= 60)
+    out.push({ k: 'COAST', v: Math.round(ev.coastMs) + ' MS', cls: ev.coastMs >= 180 ? 'amber' : '' });
+  if (num(ev.apexOffM) && Math.abs(ev.apexOffM) >= 0.3)
+    out.push({ k: 'APEX', v: Math.abs(ev.apexOffM).toFixed(1) + ' M ' + (ev.apexOffM > 0 ? 'L' : 'R'), cls: Math.abs(ev.apexOffM) >= 1.5 ? 'loss' : '' });
+  if (num(ev.thrOnDeltaM) && Math.abs(ev.thrOnDeltaM) >= 3)
+    out.push({ k: 'THR-ON', v: (ev.thrOnDeltaM > 0 ? '+' : MINUS) + Math.round(Math.abs(ev.thrOnDeltaM)) + ' M', cls: ev.thrOnDeltaM >= 8 ? 'loss' : ev.thrOnDeltaM <= -5 ? 'gain' : '' });
+  if (num(ev.exitDeltaMph) && Math.abs(ev.exitDeltaMph) >= 0.5)
+    out.push({ k: 'EXIT', v: (ev.exitDeltaMph > 0 ? '+' : MINUS) + Math.abs(ev.exitDeltaMph).toFixed(1) + ' ' + u, cls: ev.exitDeltaMph <= -1.5 ? 'loss' : ev.exitDeltaMph >= 1.0 ? 'gain' : '' });
+  return out.slice(0, 6);
 }
 // how many laps the card speaks for: "6 OF 8 LAPS", or the one lap it is from: "LAP 12"
 export function sampleShort(c) {
@@ -320,18 +342,26 @@ const R = {
   el: null, ctx: null, offs: [], url: '', j: null, stale: false, gen: 0, screen: 'card',
   map: null, mapMod: null, sub: null, prog: null, vid: null, keyOff: null,
   deckSeq: null, pickN: null, wantWatch: false,     // D4: the deck's REVIEW screen (the last workbench seq seen; its subject; WATCH asked before the card was drawn)
+  mapLens: 'delta', refPick: 'session', g61: null, g61Status: '', coach: null, sessions: [],
 
   $(c) { return R.el ? R.el.querySelector(c) : null; },
 
   mount(el, ctx) {
     R.el = el; R.ctx = ctx; R.offs = []; R.j = null; R.stale = false; R.sub = null; R.prog = null; R.map = null; R.mapMod = null;
+    R.mapLens = 'delta'; R.refPick = (ctx.opts && ctx.opts.ref) || 'session'; R.g61 = null; R.g61Status = '';
     const o = ctx.opts || {};
     if (!document.querySelector('link[data-page="review"]')) {
       const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('./review.css', import.meta.url).href; l.dataset.page = 'review';
       document.head.appendChild(l);
     }
-    // Esc closes an open clip first (capture: before the shell's own Esc, which then sees it used)
-    const key = e => { if (e.key === 'Escape' && R.vid) { e.preventDefault(); R.closeWatch(); } };
+    // Esc closes an open clip first; arrows frame-step and Space pauses when WATCH V2 is open
+    const key = e => {
+      if (!R.vid) return;
+      if (e.key === 'Escape') { e.preventDefault(); R.closeWatch(); }
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); R.stepFrame(-1); }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); R.stepFrame(1); }
+      else if (e.key === ' ') { e.preventDefault(); if (R.vid.v.paused) R.vid.v.play().catch(() => { }); else R.vid.v.pause(); }
+    };
     document.addEventListener('keydown', key, true); R.keyOff = () => document.removeEventListener('keydown', key, true);
     R.screen = SUB[o.screen] ? o.screen : 'card';
     // D4: the deck's REVIEW screen sends wb-rv-subject / wb-rv-show / wb-rv-watch (the "workbench" state part); the first look only
@@ -346,7 +376,95 @@ const R = {
     R.offs.push(d.onList('review', () => { if (!R.j || R.j.state !== 'ready') R.load(); }));
     R.offs.push(d.on('online', on => { if (on && (R.stale || !R.j)) R.load(); else if (!on) { R.stale = true; R.draw(); } }));     // off: what is on screen greys, nothing more is asked
     if (d.online === false) { R.stale = true; R.draw(); }     // nothing to ask: the answer comes when Paddock is back
-    else R.load();
+    else { R.load(); R.loadExtras(); }
+  },
+
+  async loadExtras() {
+    const gen = R.gen;
+    try {
+      const [lib, coach] = await Promise.all([
+        R.ctx.data.json('/api/library', 30000).catch(() => null),
+        R.ctx.data.json('/api/coaching', 15000).catch(() => null),
+      ]);
+      if (gen !== R.gen || !R.el) return;
+      if (lib && Array.isArray(lib.races)) {
+        R.sessions = lib.races.filter(x => x && !x.inTrash).slice(0, 25);
+        R.populateSessions();
+      }
+      if (coach && coach.available) {
+        R.coach = coach;
+        R.renderCoachCard();
+      }
+    } catch (e) { }
+  },
+
+  populateSessions() {
+    const sel = R.$('.rv-sess-pick'); if (!sel || !R.sessions.length) return;
+    const cur = (R.j && R.j.session) || {}, F = R.ctx.Fmt;
+    const curMs = num(cur.date) ? cur.date : 0;
+    const opts = R.sessions.map(x => {
+      const match = curMs && num(x.startMs) && Math.abs(x.startMs - curMs) < 300000;
+      const lbl = [String(x.track || '').toUpperCase(), String(x.car || '').toUpperCase(), (x.isRace ? 'RACE' : (x.type || 'DRIVE').toUpperCase()),
+        num(x.startMs) ? day(x.startMs).toUpperCase() : '', num(x.best) && x.best > 0 ? F.lap(x.best) : ''].filter(Boolean).join(DOT);
+      return '<option value="' + esc(String(Math.round(x.startMs || 0))) + '"' + (match ? ' selected' : '') + '>' + esc(lbl) + '</option>';
+    });
+    sel.innerHTML = opts.join('');
+    sel.hidden = false;
+  },
+
+  async selectRef(mode) {
+    R.refPick = mode;
+    R.el.querySelectorAll('.rv-ref-opt').forEach(el => el.classList.toggle('on', el.dataset.ref === mode));
+    const stEl = R.$('.rv-ref-status');
+    if (mode === 'g61-target' || mode === 'g61-pro') {
+      const s = R.j && R.j.session; if (!s) return;
+      const tier = mode === 'g61-pro' ? 'pro' : 'target';
+      if (stEl) stEl.textContent = 'FETCHING G61 ' + tier.toUpperCase();
+      const q = '/api/g61/ref?car=' + encodeURIComponent(s.car || '') + '&track=' + encodeURIComponent(s.track || '')
+        + '&tier=' + tier + (s.best && num(s.best.time) ? '&best=' + s.best.time.toFixed(3) : '')
+        + (s.carId ? '&carId=' + encodeURIComponent(s.carId) : '') + (s.trackId ? '&trackId=' + encodeURIComponent(s.trackId) : '');
+      try {
+        const res = await R.ctx.data.json(q, 0);
+        R.g61 = res;
+        const pick = res && (res[tier] || res.target || res.pro);
+        if (res && res.ok && pick && num(pick.lapTime)) {
+          R.g61Status = 'G61 ' + tier.toUpperCase() + DOT + R.ctx.Fmt.lap(pick.lapTime) + (pick.driver ? DOT + String(pick.driver).toUpperCase() : '');
+        } else if (res && res.configured === false) {
+          R.g61Status = 'ADD GARAGE 61 TOKEN IN DASH\\G61.KEY';
+        } else {
+          R.g61Status = (res && res.error ? String(res.error) : 'NO G61 LAP').toUpperCase();
+        }
+      } catch (e) { R.g61Status = 'G61 UNAVAILABLE'; }
+      if (stEl) stEl.textContent = R.g61Status;
+    } else {
+      R.g61Status = '';
+      if (stEl) stEl.textContent = '';
+    }
+  },
+
+  coachHtml() {
+    const c = R.coach; if (!c || !c.available) return '';
+    const bar = (lbl, val, maxV, cls) => {
+      const pct = Math.max(0, Math.min(100, Math.round((val / maxV) * 100)));
+      return '<div class="cg-row"><span class="cg-k">' + esc(lbl) + '</span><div class="cg-trk"><div class="cg-fill ' + cls + '" style="width:' + pct + '%"></div></div><span class="cg-v">' + val.toFixed(1) + '%</span></div>';
+    };
+    const dials = [];
+    if (c.tc1 != null) dials.push('TC1 ' + c.tc1);
+    if (c.tc2 != null) dials.push('TC2 ' + c.tc2);
+    if (c.absDial != null) dials.push('ABS ' + c.absDial);
+    if (c.brakeBias != null) dials.push('BB ' + c.brakeBias.toFixed(1));
+    return '<div class="rv-coach"><div class="cg-head"><span class="lbl">60 HZ PHYSICS · SAVU PRO COACH</span>' +
+      (dials.length ? '<span class="cg-dials">' + dials.map(d => '<span class="cg-d">' + esc(d) + '</span>').join('') + '</span>' : '') +
+      '<span class="cg-catches' + (c.exitCatches >= 3 ? ' loss' : '') + '">CATCHES ' + esc(c.exitCatches) + '</span></div>' +
+      '<div class="cg-bars">' +
+      bar('TRAIL', c.trailBrakePct || 0, 50, (c.trailBrakePct || 0) >= 15 ? 'gain' : 'amber') +
+      bar('COAST', c.coastPct || 0, 30, (c.coastPct || 0) >= 14 ? 'loss' : 'gain') +
+      bar('ABS', c.absActivePct || 0, 60, (c.absActivePct || 0) >= 30 ? 'loss' : 'cyan') +
+      bar('FULL THR', c.fullThrottlePct || 0, 100, 'gain') + '</div>' +
+      '<p class="cg-tip">' + esc(String(c.headline || c.tcAdvice || '').toUpperCase()) + '</p></div>';
+  },
+  renderCoachCard() {
+    const slot = R.$('.rv-coach-slot'); if (slot) slot.innerHTML = R.coachHtml();
   },
 
   unmount() {
@@ -405,28 +523,63 @@ const R = {
     const plan = planParts(subj);
     // P2 (item 9 / 16): the sub line ends with the kind and the one short time: Mazda MX-5 Cup · RACE · TODAY 20:54
     const when = num(s.date) ? (F.whenShort ? F.whenShort(s.date) : day(s.date, true)) : '';
+    const refBar = noLap ? '' : '<div class="rv-refbar" role="group" aria-label="Reference">' +
+      [['session', 'SESSION BEST'], ['ever', 'ALL-TIME PB'], ['prev', 'PREV LAP'], ['g61-target', 'G61 TARGET'], ['g61-pro', 'G61 PRO']].map(x =>
+        '<span role="button" tabindex="0" class="rv-ref-opt' + (R.refPick === x[0] ? ' on' : '') + '" data-ref="' + x[0] + '">' + x[1] + '</span>').join('') +
+      '<span class="rv-ref-status">' + esc(R.g61Status) + '</span></div>';
+    const lensBar = noLap ? '' : '<div class="rv-lenses" role="group" aria-label="Track map lens">' +
+      [['delta', 'TIME DELTA'], ['pedal', 'PEDAL MAP'], ['speed', 'SPEED'], ['corner', 'CORNER GPS']].map(x =>
+        '<span role="button" tabindex="0" class="rv-lens' + (R.mapLens === x[0] ? ' on' : '') + '" data-lens="' + x[0] + '">' + x[1] + '</span>').join('') + '</div>';
     // P5 (findings-pass-4 item 4, pass-5 1.4): the title in caps like every label on REVIEW: LIME ROCK PARK, TOYOTA GR86 · RACE · TODAY 20:54
     box.innerHTML =
       '<header class="rv-top"><div class="what"><span class="trk">' + esc(String(s.track || '').toUpperCase()) + '</span>' + (s.config ? '<span class="cfg">' + esc(String(s.config).toUpperCase()) + '</span>' : '') +
-      '<span class="sub">' + esc(kindParts.concat([when]).filter(Boolean).join(DOT).toUpperCase()) + '</span></div>' +
+      '<span class="sub">' + esc(kindParts.concat([when]).filter(Boolean).join(DOT).toUpperCase()) + '</span>' +
+      '<select class="rv-sess-pick" aria-label="Select session" hidden></select></div>' +
       (res.length ? '<div class="res">' + res.map(x => '<span class="r-' + esc(x.k) + (x.cls ? ' ' + esc(x.cls) : '') + '">' + esc(x.k === 'inc' && incCost ? x.t + DOT + incCost : x.t) + '</span>').join('') + '</div>' : '') + '</header>' +
-      '<div class="rv-main"><section class="rv-map" aria-label="Track map"><div class="map-host"></div>' + R.mapKey(j, noLap) + '</section>' +
-      '<section class="rv-right">' + (noLap ? R.noLap() : race ? R.story(race, s.result, subjN, bestPairs(s.best, j.optimal, s.date, F, race.bestRank)) : R.cardsHtml(cards, j, subjN)) + '</section></div>' +
+      refBar +
+      '<div class="rv-main"><section class="rv-map" aria-label="Track map">' + lensBar + '<div class="map-host"></div>' + R.mapKey(j, noLap) + '</section>' +
+      '<section class="rv-right">' + (noLap ? R.noLap() : race ? R.story(race, s.result, subjN, bestPairs(s.best, j.optimal, s.date, F, race.bestRank)) : R.cardsHtml(cards, j, subjN)) +
+      (noLap ? '' : '<div class="rv-coach-slot">' + R.coachHtml() + '</div>') + '</section></div>' +
       (noLap ? '' :
         '<footer class="rv-bottom"><div class="plan-box">' + (plan.length ? '<p class="plan">' + plan.map((t, i) => '<span class="' + (i === 0 ? 'pl-k' : i === plan.length - 1 && /^\+?\d/.test(t) ? 'pl-v' : 'pl-t') + '">' + esc(t) + '</span>').join(' ') + '</p>' : '') +
         '<p class="ref">' + esc(refLine(s.ref, F)) + '</p></div><div class="acts">' +
         '<button type="button" class="btn laps">Laps</button>' +
         (subjN != null ? '<button type="button" class="btn gold show" data-n="' + esc(subjN) + '">Show ' + esc(cornerName({ label: subj.corner.label, n: subjN })) + '</button>' : '') +
-        R.watchBtn('watch', subjClip, subj ? cornerName(subj.corner) + DOT + secs(subj.lost) : '') + '</div></footer>') +
+        R.watchBtn('watch', subjClip, subj ? cornerName(subj.corner) + DOT + secs(subj.lost) : '', subj && subj.lap ? subj.lap : (s.best ? s.best.lap : 0)) + '</div></footer>') +
       '<section class="rv-progress" hidden></section>';
+    // Session picker dropdown wiring
+    R.populateSessions();
+    const sessPick = R.$('.rv-sess-pick');
+    if (sessPick) sessPick.addEventListener('change', () => { const at = +sessPick.value; if (at > 0 && !R.stale) R.ctx.go('review', { at }); });
+    // Reference switcher wiring
+    box.querySelectorAll('.rv-ref-opt').forEach(el => {
+      const fire = () => R.selectRef(el.dataset.ref);
+      el.addEventListener('click', fire);
+      el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fire(); } });
+    });
+    // Map lens switcher wiring
+    box.querySelectorAll('.rv-lens').forEach(el => {
+      const fire = () => {
+        R.mapLens = el.dataset.lens;
+        box.querySelectorAll('.rv-lens').forEach(b => b.classList.toggle('on', b.dataset.lens === R.mapLens));
+        if (R.map && R.map.setLens) {
+          if (R.mapLens === 'corner' && subjN != null && R.map.zoomCorner) R.map.zoomCorner(subjN);
+          else R.map.setLens(R.mapLens);
+        }
+        const keyEl = R.$('.map-key');
+        if (keyEl) keyEl.outerHTML = R.mapKey(j, noLap);
+      };
+      el.addEventListener('click', fire);
+      el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fire(); } });
+    });
     // presses: SHOW, a card or a race corner (that corner on screen 2), WATCH, LAPS (screen 2 at the whole lap)
     box.querySelectorAll('[data-n]').forEach(b => b.addEventListener('click', e => { if (!e.target.closest('.cr-watch')) R.showMe(+b.dataset.n); }));
     box.querySelectorAll('.watch, .cr-watch').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); R.watch(b); }));
-    const lp = R.$('.acts .laps'); if (lp) lp.addEventListener('click', () => { if (!R.stale) R.ctx.go('review', { screen: 'laps', id: s.id, at: s.id }); });
+    const lp = R.$('.acts .laps'); if (lp) lp.addEventListener('click', () => { if (!R.stale) R.ctx.go('review', { screen: 'laps', id: s.id, at: s.id, ref: R.refPick !== 'session' ? R.refPick : undefined }); });
     document.body.classList.toggle('page-bar', !!R.$('.rv-bottom'));    // the shell's banner then sits above the plan and its buttons
     if (R.stale) box.querySelectorAll('button').forEach(b => { b.disabled = true; });   // the last answer, greyed: nothing to press until Paddock is back
-    const selMk = R.$('.sel .mk'); R.mountMap(j.map, race, selMk ? selMk.textContent : null);   // R8: the subject's mark filled on the map too
-    if (!race && !noLap && !R.stale) R.mountProgress(j, cards);
+    const selMk = R.$('.sel .mk'); R.mountMap(j.map, race, selMk ? selMk.textContent : null, subjN);   // R8: the subject's mark filled on the map too
+    if (!noLap && !R.stale) R.mountProgress(j, cards, !!race);   // Progress now shown after Race sessions too!
     if (R.wantWatch && !R.stale) { R.wantWatch = false; R.watch(R.$('.acts .watch')); }     // D4: the deck's WATCH, asked from another screen
   },
   // D4: a press on the deck's REVIEW screen (dash/src/workbench.cs: rv-subject | rv-show | rv-watch, arg = the corner number).
@@ -454,14 +607,21 @@ const R = {
   },
   line(t) { return '<div class="rv-line"><p>' + esc(t) + '</p></div>'; },
   // WATCH only where there is a clip (3.2: no dead buttons); the caller keeps the slot when a row must stay aligned
-  watchBtn(cls, clip, what) {
+  watchBtn(cls, clip, what, lapNo) {
     if (!clip) return '';
-    return '<button type="button" class="btn ' + cls + '" data-clip="' + esc(clip.id) + '" data-at="' + (+clip.at || 0) + '" data-what="' + esc(what) + '">Watch</button>';
+    return '<button type="button" class="btn ' + cls + '" data-clip="' + esc(clip.id) + '" data-at="' + (+clip.at || 0) + '" data-what="' + esc(what) + '" data-lap="' + esc(lapNo || 0) + '">Watch</button>';
   },
-  // the map's key (3.10): what green and red mean, and the start / finish line
+  // the map's key (3.10): adapts to active map lens (delta / pedal / speed / corner GPS)
   mapKey(j, noLap) {
-    const coloured = !noLap && j.map && j.map.gain && j.map.gain.length;
-    return '<div class="map-key">' + (coloured ? '<span class="mk-i gain"><i></i>GAIN</span><span class="mk-i loss"><i></i>LOSS</span>' : '') +
+    if (noLap) return '<div class="map-key"><span class="mk-i sf"><i></i>S/F</span></div>';
+    if (R.mapLens === 'pedal')
+      return '<div class="map-key"><span class="mk-i loss"><i></i>BRAKE</span><span class="mk-i amb"><i></i>COAST</span><span class="mk-i gain"><i></i>THROTTLE</span><span class="mk-i cyn"><i></i>OVERLAP</span></div>';
+    if (R.mapLens === 'speed')
+      return '<div class="map-key"><span class="mk-i loss"><i></i>SLOW</span><span class="mk-i amb"><i></i>MID</span><span class="mk-i cyn"><i></i>FAST</span><span class="mk-i gain"><i></i>TOP</span></div>';
+    if (R.mapLens === 'corner')
+      return '<div class="map-key"><span class="mk-i you"><i></i>YOU (SOLID)</span><span class="mk-i cyn"><i></i>REF (DASHED)</span></div>';
+    const coloured = j.map && ((j.map.delta5m && j.map.delta5m.length) || (j.map.gain && j.map.gain.length));
+    return '<div class="map-key">' + (coloured ? '<span class="mk-i gain"><i></i>GAIN</span><span class="mk-i amb"><i></i>MILD LOSS</span><span class="mk-i loss"><i></i>HEAVY LOSS</span>' : '') +
       '<span class="mk-i sf"><i></i>S/F</span></div>';
   },
   // sel: this card's corner is the bar's subject (its mark filled, as the map's selected corner: P2 item 23); nc: the lap it is from
@@ -470,10 +630,12 @@ const R = {
     const tip = tipShort(c), sample = [sampleShort(c), nc ? 'NOT CLEAN' : ''].filter(Boolean).join(DOT);
     const what = whatShort(c);
     const chips = (c && c.deep && Array.isArray(c.deep.chips) ? c.deep.chips : []).filter(x => x && x !== what).slice(0, 3);
+    const ev = evidenceItems(c, R.j && R.j.units);
     return '<article class="card' + (sel ? ' sel' : '') + '" data-n="' + esc(c.corner.n) + '" data-rank="' + esc(c.rank || '') + '">' +
       '<div class="c-text"><div class="c-head"><span class="mk">' + esc(c.rank || '') + '</span><span class="c-name">' + esc(cornerName(c.corner)) + '</span>' +
       (tag ? '<span class="c-tag">' + esc(tag) + '</span>' : c.corner.detected ? '<span class="c-tag">DETECTED</span>' : '') + '</div>' +
       '<p class="c-what">' + esc(what) + '</p>' +
+      (ev.length ? '<p class="c-ev">' + ev.map(x => '<span class="ev-i' + (x.cls ? ' ' + x.cls : '') + '"><span class="ev-k">' + esc(x.k) + '</span> ' + esc(x.v) + '</span>').join('') + '</p>' : '') +
       (chips.length ? '<p class="c-chips">' + chips.map(ch => '<span class="c-chip">' + esc(ch) + '</span>').join('') + '</p>' : '') +
       (tip ? '<p class="c-try"><span class="try">TRY</span> <span class="tip">' + esc(tip) + '</span></p>' : '') + '</div>' +
       '<div class="c-num"><span class="lost">' + esc(secs(c.lost)) + '</span><span class="c-sample">' + esc(sample) + '</span></div></article>';
@@ -606,11 +768,11 @@ const R = {
 
   showMe(n) {
     const s = R.j && R.j.session; if (!s || R.stale) return;
-    R.ctx.go('review', { screen: 'laps', corner: n, id: s.id, at: s.id });      // at: the session, so screen 2 opens this drive
+    R.ctx.go('review', { screen: 'laps', corner: n, id: s.id, at: s.id, ref: R.refPick !== 'session' ? R.refPick : undefined });      // at: the session, so screen 2 opens this drive
   },
 
-  // ---- the map (W4-2's lib/map.js): coloured by where time went, the corners of the cards marked 1, 2, 3; top-left in its half ----
-  async mountMap(m, race, sel) {
+  // ---- the map (W4-2's lib/map.js): V2 lenses + dual-GPS corner zoom + interactive corner markers ----
+  async mountMap(m, race, sel, subjN) {
     const host = R.$('.map-host'); if (!host || !m) { if (host) host.innerHTML = '<p class="no-map">NO MAP</p>'; return; }
     const gen = R.gen;
     let M = null;
@@ -619,13 +781,29 @@ const R = {
     if (!M || !M.mount) { host.innerHTML = '<p class="no-map">NO MAP</p>'; return; }
     try {
       const r = host.getBoundingClientRect();
-      let inst = M.mount(host, { key: m.key, id: m.id, size: Math.floor(Math.min(r.width, r.height)) || 640 });
+      let inst = M.mount(host, { key: m.key, id: m.id, size: Math.floor(Math.min(r.width, r.height)) || 580 });
       if (inst && typeof inst.then === 'function') inst = await inst;
       const api = inst && typeof inst.colour === 'function' ? inst : M;
       R.map = api; R.mapMod = M;
+      if (api.setData) api.setData({ delta5m: m.delta5m, pedal5m: m.pedal5m, speed5m: m.speed5m, corners: m.corners, gps: m.gps });
       if (m.gain && m.gain.length && api.colour) api.colour(m.gain);
       const marks = raceMarks(m.marks, race);
       if (marks.length && api.marks) api.marks(marks.map(x => Object.assign({}, x, { sel: sel != null && String(x.n) === String(sel) })));
+      if (api.setLens) {
+        if (R.mapLens === 'corner' && subjN != null && api.zoomCorner) api.zoomCorner(subjN);
+        else api.setLens(R.mapLens);
+      }
+      if (api.onCornerClick) api.onCornerClick(hc => {
+        if (!hc) {
+          R.mapLens = 'delta';
+          R.el.querySelectorAll('.rv-lens').forEach(b => b.classList.toggle('on', b.dataset.lens === 'delta'));
+          return;
+        }
+        R.pickN = hc.n;
+        R.mapLens = 'corner';
+        R.el.querySelectorAll('.rv-lens').forEach(b => b.classList.toggle('on', b.dataset.lens === 'corner'));
+        if (api.zoomCorner) api.zoomCorner(hc.n);
+      });
     } catch (e) { console.error(e); host.innerHTML = '<p class="no-map">NO MAP</p>'; R.map = null; }
   },
   dropMap() {
@@ -633,22 +811,18 @@ const R = {
     try { if (a && a.unmount) a.unmount(); else if (M && M.unmount) M.unmount(); } catch (e) { console.error(e); }
   },
 
-  // ---- progress (W4-6): a band under the plan line, for this car and track; nothing when the module is not there yet ----
-  async mountProgress(j, cards) {
+  // ---- progress (W4-6): a band under the plan line, for this car and track (including after Races!) ----
+  async mountProgress(j, cards, isRace) {
     const gen = R.gen;
     let P = null;
     try { const mod = await import('./review-progress.js'); P = mod.default && mod.default.mount ? mod.default : mod; } catch (e) { P = null; }
-    // P2 (findings-live-2 item 8): with two cards or fewer the right half has room: Progress sits under the cards, above the fold,
-    // instead of a band under the plan that the screen cuts off
-    const under = cards.length <= 2, right = R.$('.rv-right');
+    const under = !isRace && cards.length <= 2, right = R.$('.rv-right');
     let band = R.$('.rv-progress');
     if (gen !== R.gen || !band || !P || !P.mount) return;
     try {
       if (under && right) { band.remove(); band = document.createElement('div'); band.className = 'rv-progress in-right'; right.appendChild(band); }
       else { band.hidden = false; R.$('.rv').classList.add('has-prog'); }     // the cards close up so all three still fit above the plan
       const s = j.session;
-      // P2 (item 8): the query is by NAME. It used to send the car's iRacing id ("67") as the car's name, so review.cs Progress matched
-      // nothing and said NO SESSIONS YET at a track with eight MX-5 races. Names match the lap caches and the reviews exactly.
       P.mount(band, R.ctx, { id: s.id, car: s.car, track: s.track, carId: s.carId || '', trackId: s.trackId || '', carName: s.car, trackName: s.track, config: s.config, corners: cards.map(c => c.corner.n) });
       R.prog = P;
     } catch (e) { console.error(e); band.hidden = true; R.$('.rv').classList.remove('has-prog'); }
@@ -667,29 +841,161 @@ const R = {
     catch (e) { console.error(e); host.innerHTML = R.line('DID NOT OPEN'); }
   },
 
-  // ---- WATCH: his own video of that corner, 10 s from the corner. clip.id is the recorder's one-lap clip (served by /vault/video),
-  //      clip.at counts from the start of that clip; a clip that will not play says so in one label ----
+  // ---- WATCH V2: unmuted by default, 0.25x/0.5x/1.0x speed, <- / -> frame step, live synced Telemetry Canvas HUD ----
   watch(b) {
     if (!b || b.disabled || !b.dataset.clip || !R.el) return;
     R.closeWatch();
-    const at = +b.dataset.at || 0, src = '/vault/video?id=' + encodeURIComponent(b.dataset.clip) + '#t=' + at.toFixed(2);
+    const at = +b.dataset.at || 0, lapNo = +b.dataset.lap || (R.j && R.j.session && R.j.session.best ? R.j.session.best.lap : 0);
+    const src = '/vault/video?id=' + encodeURIComponent(b.dataset.clip) + '#t=' + at.toFixed(2);
     const w = document.createElement('div'); w.className = 'rv-watch';
-    w.innerHTML = '<div class="w-cap">' + esc(b.dataset.what || '') + '</div><video muted playsinline preload="auto"></video>' +
-      '<div class="w-acts"><button type="button" class="btn replay">Replay</button><button type="button" class="btn close">Back</button></div>';
+    w.innerHTML = '<div class="w-cap">' + esc(b.dataset.what || '') + '</div>' +
+      '<div class="w-stage"><video playsinline preload="auto"></video><canvas class="w-hud" width="960" height="120"></canvas></div>' +
+      '<div class="w-acts">' +
+      '<button type="button" class="btn w-mute">Mute</button>' +
+      '<span role="button" tabindex="0" class="w-spd" data-spd="0.25">0.25X</span>' +
+      '<span role="button" tabindex="0" class="w-spd" data-spd="0.5">0.5X</span>' +
+      '<span role="button" tabindex="0" class="w-spd on" data-spd="1">1.0X</span>' +
+      '<span role="button" tabindex="0" class="w-step" data-step="-1">◀ -1F</span>' +
+      '<span role="button" tabindex="0" class="w-step" data-step="1">+1F ▶</span>' +
+      '<button type="button" class="btn replay">Replay</button>' +
+      '<button type="button" class="btn close">Back</button></div>';
     R.el.querySelector('.rv').appendChild(w);
-    const v = w.querySelector('video');
-    const play = () => { try { v.currentTime = at; } catch (e) { } const p = v.play(); if (p && p.catch) p.catch(() => { }); };
-    // the clip ends by itself after CLIP_SECONDS (the video's own clock, no timer)
+    const v = w.querySelector('video'), hud = w.querySelector('.w-hud'), muteBtn = w.querySelector('.w-mute');
+    v.muted = false; // Unmuted by default per WATCH V2 spec
+    const syncMuteLabel = () => { muteBtn.textContent = v.muted ? 'Unmute' : 'Mute'; };
+    const play = () => {
+      try { v.currentTime = at; } catch (e) { }
+      const p = v.play();
+      if (p && p.catch) p.catch(() => { v.muted = true; syncMuteLabel(); v.play().catch(() => { }); });
+    };
+    muteBtn.addEventListener('click', () => { v.muted = !v.muted; syncMuteLabel(); });
+    w.querySelectorAll('.w-spd').forEach(sp => {
+      const setSpd = () => { v.playbackRate = +sp.dataset.spd || 1; w.querySelectorAll('.w-spd').forEach(x => x.classList.toggle('on', x === sp)); };
+      sp.addEventListener('click', setSpd);
+    });
+    w.querySelectorAll('.w-step').forEach(sb => sb.addEventListener('click', () => R.stepFrame(+sb.dataset.step)));
     v.addEventListener('timeupdate', () => { if (v.currentTime >= at + CLIP_SECONDS) v.pause(); });
     v.addEventListener('loadedmetadata', play, { once: true });
     v.addEventListener('error', () => { const n = document.createElement('p'); n.className = 'w-none'; n.textContent = 'NO VIDEO'; v.replaceWith(n); w.querySelector('.replay').disabled = true; }, { once: true });
     w.querySelector('.replay').addEventListener('click', play);
     w.querySelector('.close').addEventListener('click', () => R.closeWatch());
     v.src = src;
-    R.vid = { w, v, src };
+    const vidObj = { w, v, hud, src, at, trace: null, raf: 0, mph: !(R.j && R.j.units === 'metric') };
+    R.vid = vidObj;
+    R.loadWatchTrace(vidObj, lapNo);
+    R.startWatchHud(vidObj);
+  },
+  stepFrame(dir) {
+    const x = R.vid; if (!x || !x.v) return;
+    try { x.v.pause(); x.v.currentTime = Math.max(0, x.v.currentTime + dir / 60); } catch (e) { }
+  },
+  async loadWatchTrace(vidObj, lapNo) {
+    const s = R.j && R.j.session; if (!s || !s.id || !lapNo) return;
+    try {
+      const r = await fetch('/api/review/traces?id=' + encodeURIComponent(s.id) + '&lap=' + lapNo, { cache: 'no-store' });
+      if (r.status !== 200 || R.vid !== vidObj) return;
+      const buf = await r.arrayBuffer();
+      const dv = new DataView(buf);
+      if (buf.byteLength < 8 || String.fromCharCode(dv.getUint8(0), dv.getUint8(1), dv.getUint8(2), dv.getUint8(3)) !== 'PWB1') return;
+      const hl = dv.getInt32(4, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, hl)));
+      const arr = {}; let pos = 8 + hl;
+      (head.arrays || []).forEach(k => { arr[k] = new Float32Array(buf, pos, head.n); pos += head.n * 4; });
+      vidObj.trace = { head, arr, n: head.n };
+    } catch (e) { }
+  },
+  startWatchHud(vidObj) {
+    const cs = getComputedStyle(document.documentElement);
+    const col = {
+      bg: cs.getPropertyValue('--bg').trim(), panel: cs.getPropertyValue('--panel').trim(),
+      ink: cs.getPropertyValue('--ink').trim(), ink3: cs.getPropertyValue('--ink-3').trim(),
+      gain: cs.getPropertyValue('--gain').trim(), loss: cs.getPropertyValue('--loss').trim(),
+      cyan: cs.getPropertyValue('--cyan').trim(), gold: cs.getPropertyValue('--gold').trim(),
+      line: cs.getPropertyValue('--line').trim(), font: cs.getPropertyValue('--font').trim() || 'sans-serif',
+    };
+    const drawHud = () => {
+      if (R.vid !== vidObj) return;
+      vidObj.raf = requestAnimationFrame(drawHud);
+      const cv = vidObj.hud, g = cv.getContext('2d'), W = cv.width, H = cv.height;
+      g.clearRect(0, 0, W, H);
+      const tr = vidObj.trace;
+      if (!tr || !tr.arr['lap.t']) return;
+      const tArr = tr.arr['lap.t'], n = tr.n, tEnd = tArr[n - 1] || 1;
+      // Map video playback time into lap seconds (wrapping cleanly against clip start)
+      const rel = Math.max(0, vidObj.v.currentTime);
+      const lapT = rel <= tEnd + 1 ? rel : (rel % tEnd);
+      let lo = 0, hi = n - 1;
+      while (lo + 1 < hi) { const mid = (lo + hi) >> 1; if (tArr[mid] <= lapT) lo = mid; else hi = mid; }
+      const i = lo;
+      const a = tr.arr, hasRef = !!a['ref.t'];
+      const spd = (a['lap.Speed'] ? a['lap.Speed'][i] : 0) * (vidObj.mph ? 2.236936 : 3.6);
+      const gear = a['lap.Gear'] ? Math.round(a['lap.Gear'][i]) : 0;
+      const brk = a['lap.Brake'] ? Math.max(0, Math.min(1, a['lap.Brake'][i])) : 0;
+      const thr = a['lap.Throttle'] ? Math.max(0, Math.min(1, a['lap.Throttle'][i])) : 0;
+      const str = a['lap.SteeringWheelAngle'] ? a['lap.SteeringWheelAngle'][i] : 0;
+      const rBrk = hasRef && a['ref.Brake'] ? Math.max(0, Math.min(1, a['ref.Brake'][i])) : null;
+      const rThr = hasRef && a['ref.Throttle'] ? Math.max(0, Math.min(1, a['ref.Throttle'][i])) : null;
+      const rStr = hasRef && a['ref.SteeringWheelAngle'] ? a['ref.SteeringWheelAngle'][i] : null;
+      const dt = hasRef ? (a['lap.t'][i] - a['ref.t'][i]) : null;
+
+      // Translucent broadcast HUD deck
+      g.globalAlpha = 0.88; g.fillStyle = col.panel; g.fillRect(0, 0, W, H);
+      g.globalAlpha = 1; g.strokeStyle = col.line; g.lineWidth = 2; g.strokeRect(1, 1, W - 2, H - 2);
+
+      // Speed + Gear
+      g.font = '700 44px ' + col.font; g.fillStyle = col.ink; g.textAlign = 'right'; g.textBaseline = 'middle';
+      g.fillText(String(Math.round(spd)), 130, 52);
+      g.font = '600 20px ' + col.font; g.fillStyle = col.ink3; g.fillText(vidObj.mph ? 'MPH' : 'KM/H', 130, 92);
+      g.fillStyle = col.bg; g.fillRect(156, 20, 68, 80); g.strokeStyle = col.gold; g.lineWidth = 2; g.strokeRect(156, 20, 68, 80);
+      g.font = '700 44px ' + col.font; g.fillStyle = col.gold; g.textAlign = 'center';
+      g.fillText(gear < 0 ? 'R' : gear === 0 ? 'N' : String(gear), 190, 62);
+
+      // Delta-T
+      if (dt != null && isFinite(dt)) {
+        g.font = '700 32px ' + col.font; g.textAlign = 'left';
+        g.fillStyle = dt > 0.005 ? col.loss : dt < -0.005 ? col.gain : col.ink;
+        g.fillText((dt >= 0 ? '+' : MINUS) + Math.abs(dt).toFixed(3) + 'S', 252, 60);
+        g.font = '600 18px ' + col.font; g.fillStyle = col.ink3; g.fillText('DELTA', 252, 92);
+      }
+
+      // Brake & Throttle bars + Ghost Ref shadow
+      const drawBar = (x, label, val, refVal, fillCol) => {
+        const bw = 44, bh = 74, by = 14;
+        g.fillStyle = col.bg; g.fillRect(x, by, bw, bh);
+        const h1 = Math.round(val * bh);
+        g.fillStyle = fillCol; g.fillRect(x + 4, by + bh - h1, bw - 8, h1);
+        if (refVal != null) {
+          const ry = by + bh - Math.round(refVal * bh);
+          g.strokeStyle = col.cyan; g.lineWidth = 3;
+          g.beginPath(); g.moveTo(x - 3, ry); g.lineTo(x + bw + 3, ry); g.stroke();
+        }
+        g.strokeStyle = col.line; g.lineWidth = 1.5; g.strokeRect(x, by, bw, bh);
+        g.font = '600 18px ' + col.font; g.fillStyle = col.ink3; g.textAlign = 'center';
+        g.fillText(label, x + bw / 2, 104);
+      };
+      drawBar(480, 'BRK', brk, rBrk, col.loss);
+      drawBar(548, 'THR', thr, rThr, col.gain);
+
+      // Steering wheel arc + Ghost Ref marker
+      const sx = 720, sy = 60, sr = 38;
+      g.beginPath(); g.arc(sx, sy, sr, 0, Math.PI * 2); g.strokeStyle = col.line; g.lineWidth = 4; g.stroke();
+      const ang = -Math.PI / 2 - str;
+      g.beginPath(); g.moveTo(sx, sy); g.lineTo(sx + Math.cos(ang) * sr, sy + Math.sin(ang) * sr);
+      g.strokeStyle = col.ink; g.lineWidth = 4; g.stroke();
+      if (rStr != null) {
+        const rAng = -Math.PI / 2 - rStr;
+        g.beginPath(); g.arc(sx + Math.cos(rAng) * sr, sy + Math.sin(rAng) * sr, 5, 0, Math.PI * 2);
+        g.fillStyle = col.cyan; g.fill();
+      }
+      g.font = '700 22px ' + col.font; g.fillStyle = col.ink; g.textAlign = 'left';
+      g.fillText(Math.round(str * 57.2958) + '°', 780, 52);
+      g.font = '600 18px ' + col.font; g.fillStyle = col.cyan;
+      g.fillText(hasRef ? '--- REF GHOST' : 'LIVE TELEMETRY', 780, 84);
+    };
+    vidObj.raf = requestAnimationFrame(drawHud);
   },
   closeWatch() {
     const x = R.vid; R.vid = null; if (!x) return;
+    if (x.raf) cancelAnimationFrame(x.raf);
     try { x.v.pause(); x.v.removeAttribute('src'); x.v.load(); } catch (e) { }
     x.w.remove();
   },

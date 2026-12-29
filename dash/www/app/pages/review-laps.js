@@ -64,15 +64,16 @@ export const rangeWord = r => r ? (r[0] === r[1] ? String(r[0]) : r[0] + '-' + r
 // optional: no irdash sends it yet). A mode whose lap is this lap, or the same lap as the mode before it, is left out.
 export function refModes(rv, lap) {
   const laps = (rv && Array.isArray(rv.laps)) ? rv.laps : [], s = (rv && rv.session) || {}, ref = s.ref || null, out = [];
-  if (ref && ref.kind === 'ever' && num(ref.time)) out.push({ mode: 'BEST', v: 'ever', n: 0, time: ref.time, ever: true });
-  else {
-    const bn = s.best && num(s.best.lap) ? s.best.lap : ref && num(ref.lap) ? ref.lap : null, b = laps.find(l => l.n === bn);
-    if (b && b.n !== lap) out.push({ mode: 'BEST', v: String(b.n), n: b.n, time: b.time });
-  }
+  const bn = s.best && num(s.best.lap) ? s.best.lap : ref && ref.kind === 'session' && num(ref.lap) ? ref.lap : null;
+  const b = laps.find(l => l.n === bn);
+  if (b && b.n !== lap) out.push({ mode: 'SESSION BEST', v: String(b.n), n: b.n, time: b.time });
+  if (ref && ref.kind === 'ever' && num(ref.time)) out.push({ mode: 'ALL-TIME PB', v: 'ever', n: 0, time: ref.time, ever: true });
   const prev = laps.filter(l => l.n < lap && isFlying(l) && !/^(pit|in)$/i.test(String(l.whyCode || '')) && l.pit !== true).pop();
-  if (prev && !out.some(o => o.v === String(prev.n))) out.push({ mode: 'PREV', v: String(prev.n), n: prev.n, time: prev.time });
+  if (prev && !out.some(o => o.v === String(prev.n))) out.push({ mode: 'PREV LAP', v: String(prev.n), n: prev.n, time: prev.time });
   const f = rv && rv.fieldRef;
   if (f && num(f.time) && f.time > 0) out.push({ mode: 'FIELD', v: 'field', n: num(f.lap) ? f.lap : 0, time: f.time, field: true });
+  out.push({ mode: 'G61 TARGET', v: 'g61-target', n: 0, time: null, g61: 'target' });
+  out.push({ mode: 'G61 PRO', v: 'g61-pro', n: 0, time: null, g61: 'pro' });
   return out;
 }
 
@@ -105,21 +106,20 @@ export function speedUnit(rv, corners) {
   return rv && rv.units === 'metric' ? 'km/h' : 'mph';
 }
 const MS_TO = { mph: 2.2369363, 'km/h': 3.6 };
-// the corner-table rows from the engine's one shape (dash/src/review.cs CornersRoute):
-//   {state, units, defs, lap:{n, time, rows:[{n,label,detected,brakeM,minSpeed,pickupM,time}]}, ref:{n, file, rows:[same]} | null}
-// n and label are the same across /api/review, /corners and /progress; the row's label is shown as given
+// the corner-table rows from the engine's one shape (dash/src/review.cs CornersRoute) + V2 physics columns
 export function cornerRows(j) {
   if (!j || !j.lap || !Array.isArray(j.lap.rows)) return [];
-  const keys = ['brakeM', 'minSpeed', 'pickupM', 'time'], other = j.ref && Array.isArray(j.ref.rows) ? j.ref.rows : [];
+  const keys = ['brakeM', 'minSpeed', 'pickupM', 'time', 'thrOnM', 'peakBrakePct', 'rampToPeakMs', 'trailBrakeMs', 'coastMs', 'overlapMs', 'exitSpeed', 'apexOffM', 'thrLifts'];
+  const other = j.ref && Array.isArray(j.ref.rows) ? j.ref.rows : [];
   const pick = (o, k) => (o && num(o[k])) ? o[k] : null;
   return j.lap.rows.map(r => {
-    const q = other.find(x => x.n === r.n), row = { n: r.n, label: r.label || ('T' + r.n), detected: !!r.detected, lap: {}, ref: {} };
+    const q = other.find(x => x.n === r.n), row = { n: r.n, label: r.label || ('T' + r.n), name: r.name || '', detected: !!r.detected, lap: {}, ref: {} };
     keys.forEach(k => { row.lap[k] = pick(r, k); row.ref[k] = pick(q, k); });
     return row;
   });
 }
-// the difference and whether it is a gain: a later brake point, a higher minimum, an earlier throttle and a shorter time are quicker
-export const BETTER = { brakeM: +1, minSpeed: +1, pickupM: -1, time: -1 };
+// the difference and whether it is a gain: a later brake point, a higher minimum/exit speed, an earlier throttle and a shorter time are quicker
+export const BETTER = { brakeM: +1, minSpeed: +1, exitSpeed: +1, pickupM: -1, thrOnM: -1, time: -1 };
 export function diff(k, a, b) {
   if (!num(a) || !num(b)) return { d: null, cls: '' };
   const d = a - b, eps = k === 'time' ? 0.0005 : 0.5;
@@ -144,14 +144,28 @@ const P = {
     }
     el.innerHTML =
       '<div class="rl">' +
-      '<section class="rl-map" aria-label="Track map"></section>' +
+      '<section class="rl-map" aria-label="Track map"><div class="rl-map-host"></div><div class="rl-map-lenses">' +
+      [['delta', 'ΔT'], ['pedal', 'PEDAL'], ['speed', 'SPD'], ['corner', 'GPS']].map(x =>
+        '<span role="button" tabindex="0" class="rl-lens' + (x[0] === 'delta' ? ' on' : '') + '" data-lens="' + x[0] + '">' + x[1] + '</span>').join('') +
+      '</div></section>' +
       '<section class="rl-top"><div class="rl-pick" aria-label="Laps"></div><div class="rl-sum"><span class="rl-vs"></span><span class="rl-opt"></span></div></section>' +
       '<section class="rl-stack" aria-label="Traces"><div class="rl-chart"></div><div class="rl-readout" aria-live="off"></div><p class="rl-noref" hidden>NO REFERENCE</p></section>' +
       '<section class="rl-corners" aria-label="Corners"><div class="rl-tblbox"><table class="tbl rl-tbl"></table></div></section>' +
       '<div class="rl-msg" hidden></div>' +
       '</div>';
-    P.stripFrom = null; P.refMode = null;
+    P.stripFrom = null; P.refMode = null; P.mapLens = 'delta'; P.g61Ref = null; P.g61Note = '';
+    P.$('.rl-map-lenses').addEventListener('click', e => {
+      const b = e.target.closest('.rl-lens'); if (!b) return;
+      P.mapLens = b.dataset.lens;
+      P.el.querySelectorAll('.rl-lens').forEach(x => x.classList.toggle('on', x.dataset.lens === P.mapLens));
+      if (P.M && P.M.setLens) {
+        if (P.mapLens === 'corner' && P.active != null && P.M.zoomCorner) P.M.zoomCorner(P.active);
+        else P.M.setLens(P.mapLens);
+      }
+    });
     P.$('.rl-pick').addEventListener('click', e => {
+      const rp = e.target.closest('.rl-ref-pill');
+      if (rp && rp.dataset.ref) { P.pick('ref', rp.dataset.ref); return; }
       const b = e.target.closest('button'); if (!b || b.disabled) return;
       if (b.dataset.page) return P.page(b.dataset.page);
       if (b.dataset.row === 'ref') return P.cycleRef();
@@ -245,72 +259,117 @@ const P = {
   },
   async loadPair() {
     const t = ++P.token, id = P.session().id || P.id(), s = P.sel;
-    const q = 'id=' + encodeURIComponent(id) + '&lap=' + s.lap + (s.ref ? '&ref=' + encodeURIComponent(s.ref) : '');
+    const isG61 = s.ref === 'g61-target' || s.ref === 'g61-pro';
+    const g61Tier = s.ref === 'g61-pro' ? 'pro' : 'target';
+    const trRefParam = isG61 ? '' : (s.ref ? '&ref=' + encodeURIComponent(s.ref) : '');
+    const q = 'id=' + encodeURIComponent(id) + '&lap=' + s.lap + trRefParam;
     clearTimeout(P.retryT); P.retryT = 0;
+    P.g61Ref = null; P.g61Note = '';
     P.busy(true);
-    let buf = null, cj = null, libs = null, working = false;
+    let buf = null, cj = null, libs = null, g61Res = null, working = false;
     try {
-      [buf, cj, libs] = await Promise.all([
-        // the engine answers 202 {"state":"working"} for a lap pair it has not built yet: not an error, ask again when it says so
+      const sess = P.session();
+      const g61Prom = isG61
+        ? P.ctx.data.json('/api/g61/ref?car=' + encodeURIComponent(sess.car || '') + '&track=' + encodeURIComponent(sess.track || '')
+            + '&tier=' + g61Tier + (sess.best && num(sess.best.time) ? '&best=' + sess.best.time.toFixed(3) : '')
+            + (sess.carId ? '&carId=' + encodeURIComponent(sess.carId) : '') + (sess.trackId ? '&trackId=' + encodeURIComponent(sess.trackId) : ''), 0).catch(() => null)
+        : Promise.resolve(null);
+      [buf, cj, libs, g61Res] = await Promise.all([
         fetch('/api/review/traces?' + q, { cache: 'no-store' }).then(r => { if (r.status === 202) { working = true; return null; } if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); }),
-        P.ctx.data.json('/api/review/corners?' + q, P.pending ? 0 : 60000).catch(() => null),   // 0 after a "working" answer: data.json would hand the same 202 back
-        P.libsLoad()]);
+        P.ctx.data.json('/api/review/corners?' + q, P.pending ? 0 : 60000).catch(() => null),
+        P.libsLoad(),
+        g61Prom]);
     } catch (e) { if (t !== P.token || !P.live) return; P.busy(false); P.pending = false; P.tr = null; P.msgStack('TRACES NOT READ'); return; }
     if (t !== P.token || !P.live) return;
     if (working || (cj && cj.state === 'working')) {
       P.busy(false); P.pending = true; P.tr = null; P.msgStack('READING LAPS');
-      // the engine bumps the review list when the job ends (onList in mount); one fallback ask after 10 s in case that event was missed
-      // once per press: the ask that fallback makes does not arm another (no polling chain)
       if (!P.fallbackUsed) P.retryT = setTimeout(() => { P.retryT = 0; P.fallbackUsed = true; if (P.live && P.pending && t === P.token) P.loadPair(); }, 10000);
       return;
     }
     P.pending = false;
     P.busy(false);
-    try { P.tr = P.traces(readPwb(buf), s); } catch (e) { P.tr = null; P.msgStack('TRACES NOT READ'); return; }
+    if (isG61) {
+      const pick = g61Res && (g61Res[g61Tier] || g61Res.target || g61Res.pro);
+      if (g61Res && g61Res.ok && pick && pick.trace) P.g61Ref = pick;
+      else if (g61Res && g61Res.configured === false) P.g61Note = 'CONFIGURE DASH\\G61.KEY';
+      else P.g61Note = (g61Res && g61Res.error ? String(g61Res.error) : 'NO G61 TRACE').toUpperCase();
+    }
+    try { P.tr = P.traces(readPwb(buf), s, P.g61Ref); } catch (e) { P.tr = null; P.msgStack('TRACES NOT READ'); return; }
     P.unit = speedUnit(P.rv, cj);
     P.rows = cornerRows(cj);
     P.drawStack(libs); P.drawMap(libs); P.drawTable(); P.drawSum();
-    // SHOW ME from the card: that corner, once
     if (!P.zoomedAtMount && num(+P.opts.corner) && P.opts.corner !== '' && P.opts.corner != null) { P.zoomedAtMount = true; P.toCorner(+P.opts.corner); }
     else P.cursor(P.cursorM);
   },
 
-  // the two laps on the 1 m grid, and the rows of the stack in W4-2's shape
-  traces(pwb, s) {
+  // Resample a Garage 61 JSON trace array onto Paddock's 1 m Float32Array grid of length n
+  resampleG61(src, n, stepMode) {
+    if (!Array.isArray(src) || !src.length) return null;
+    const out = new Float32Array(n), m = src.length;
+    for (let i = 0; i < n; i++) {
+      const f = i / Math.max(1, n - 1) * (m - 1);
+      if (stepMode) { out[i] = src[Math.min(m - 1, Math.round(f))]; continue; }
+      const lo = Math.floor(f), hi = Math.min(m - 1, lo + 1);
+      out[i] = src[lo] + (src[hi] - src[lo]) * (f - lo);
+    }
+    return out;
+  },
+
+  // Separated 5 visual lanes: Delta, Speed, Brake % (with ABS shading), Throttle % (with amber Coasting bands), Steering (+ Gear)
+  traces(pwb, s, g61Pick) {
     const h = pwb.head, a = pwb.arr, n = h.n, L = h.lengthM || h.metres || n - 1, step = L / Math.max(1, n - 1);
     const chans = h.channels || [];
     const key = rx => { const c = chans.find(c => rx.test(c.key)); return c ? c : null; };
-    const cS = key(/^speed$/i), cT = key(/^throttle$/i), cB = key(/^brake$/i), cW = key(/^steer/i), cG = key(/^gear/i);
+    const cS = key(/^speed$/i), cT = key(/^throttle$/i), cB = key(/^brake$/i), cAbs = key(/^brakeabsactive$/i), cW = key(/^steer/i), cG = key(/^gear/i);
     const has = p => !!a[p + '.t'];
     const lap = p => {
       if (!has(p)) return null;
       const o = { t: a[p + '.t'] };
       o.speed = cS ? a[p + '.' + cS.key] : null; o.thr = cT ? a[p + '.' + cT.key] : null; o.brk = cB ? a[p + '.' + cB.key] : null;
-      o.steer = cW ? a[p + '.' + cW.key] : null; o.gear = cG ? a[p + '.' + cG.key] : null;
+      o.abs = cAbs ? a[p + '.' + cAbs.key] : null; o.steer = cW ? a[p + '.' + cW.key] : null; o.gear = cG ? a[p + '.' + cG.key] : null;
       return o;
     };
-    const A = lap('lap'), R = s.ref ? lap('ref') : null;
+    const A = lap('lap');
+    let R = null;
+    if (g61Pick && g61Pick.trace) {
+      const gt = g61Pick.trace;
+      R = {
+        t: P.resampleG61(gt.t, n, false),
+        speed: P.resampleG61(gt.Speed, n, false),
+        thr: P.resampleG61(gt.Throttle, n, false),
+        brk: P.resampleG61(gt.Brake, n, false),
+        abs: null,
+        steer: P.resampleG61(gt.SteeringWheelAngle, n, false),
+        gear: P.resampleG61(gt.Gear, n, true),
+      };
+    } else if (s.ref && s.ref !== 'g61-target' && s.ref !== 'g61-pro') {
+      R = lap('ref');
+    }
     const sp = String(cS && cS.unit || 'm/s').toLowerCase(), unit = speedUnit(P.rv);
     const toU = v => sp === 'm/s' ? v * MS_TO[unit] : (sp === unit ? v : sp === 'km/h' ? v / 3.6 * MS_TO[unit] : v / 2.2369363 * MS_TO[unit]);
     const map = (arr, f) => { if (!arr) return null; const o = new Float32Array(arr.length); for (let i = 0; i < arr.length; i++) o[i] = f(arr[i]); return o; };
     const pct = v => v <= 1.001 ? v * 100 : v, deg = v => v * 57.29578;
     const steerDeg = cW && /deg/i.test(cW.unit || '') ? (v => v) : deg;
-    // P3 (item 7): gold is the one button only: this lap in --ink, the reference in --ink-2, the delta's shading gain / loss; the
-    // readout's key fits its column (BEST, not BEST HERE)
-    const lbl = { lap: 'LAP ' + s.lap, ref: s.ref === 'ever' ? 'BEST' : s.ref === 'field' ? 'FIELD' : 'LAP ' + s.ref };
-    const two = f => [{ label: lbl.lap, color: 'ink', data: f(A) }].concat(R ? [{ label: lbl.ref, color: 'ink-2', data: f(R) }] : []);
+    const lbl = {
+      lap: 'LAP ' + s.lap,
+      ref: s.ref === 'ever' ? 'PB' : s.ref === 'field' ? 'FIELD' : s.ref === 'g61-target' ? 'G61 TGT' : s.ref === 'g61-pro' ? 'G61 PRO' : 'LAP ' + s.ref,
+    };
+    const two = (f, mainCol) => [{ label: lbl.lap, color: mainCol || 'ink', data: f(A) }]
+      .concat(R ? [{ label: lbl.ref, color: 'cyan', alpha: 0.85, dash: true, data: f(R) }] : []);
     let delta = null;
-    if (R) { delta = new Float32Array(n); for (let i = 0; i < n; i++) delta[i] = A.t[i] - R.t[i]; }
+    if (R && R.t) { delta = new Float32Array(n); for (let i = 0; i < n; i++) delta[i] = A.t[i] - R.t[i]; }
+    // Coasting dead-zone mask (Brake < 2% && Throttle < 5%) for amber shading on Throttle lane
+    const coastMask = new Uint8Array(n);
+    if (A.thr && A.brk) {
+      for (let i = 0; i < n; i++) if (A.brk[i] < 0.02 && A.thr[i] < 0.05) coastMask[i] = 1;
+    }
     const rows = [
-      { key: 'delta', label: 'DELTA', unit: 's', kind: 'line', series: delta ? [{ label: lbl.lap + ' VS ' + lbl.ref, color: 'ink', data: delta }] : [], note: delta ? '' : 'NO REFERENCE' },
-      { key: 'speed', label: 'SPEED', unit: unit, series: two(l => map(l.speed, toU)) },
-      // the library's pedals row: two values a line, this lap then the reference: [throttle, throttle ref, brake, brake ref]
-      { key: 'pedals', label: 'THROTTLE + BRAKE', unit: '%', series: [{ label: 'THROTTLE ' + lbl.lap, color: 'gain', data: map(A.thr, pct) }]
-        .concat(R ? [{ label: 'THROTTLE ' + lbl.ref, color: 'ink-2', data: map(R.thr, pct) }] : [])
-        .concat([{ label: 'BRAKE ' + lbl.lap, color: 'loss', data: map(A.brk, pct) }])
-        .concat(R ? [{ label: 'BRAKE ' + lbl.ref, color: 'ink-2', data: map(R.brk, pct) }] : []) },
-      { key: 'steer', label: 'STEERING', unit: 'deg', series: two(l => map(l.steer, steerDeg)) },
-      { key: 'gear', label: 'GEAR', unit: '', kind: 'step', series: two(l => l.gear) },
+      { key: 'delta', label: 'DELTA', unit: 's', kind: 'line', series: delta ? [{ label: lbl.lap + ' VS ' + lbl.ref, color: 'gold', data: delta }] : [], note: delta ? '' : 'NO REFERENCE' },
+      { key: 'speed', label: 'SPEED', unit: unit, series: two(l => map(l.speed, toU), 'ink') },
+      { key: 'brake', label: 'BRAKE', unit: '%', min: 0, max: 100, series: two(l => map(l.brk, pct), 'loss'), bands: A.abs ? [{ mask: A.abs, color: 'loss', alpha: 0.28 }] : [] },
+      { key: 'throttle', label: 'THROTTLE', unit: '%', min: 0, max: 100, series: two(l => map(l.thr, pct), 'gain'), bands: [{ mask: coastMask, color: 'amber', alpha: 0.24 }] },
+      { key: 'steer', label: 'STEERING', unit: 'deg', series: two(l => map(l.steer, steerDeg), 'ink') },
+      { key: 'gear', label: 'GEAR', unit: '', kind: 'step', series: two(l => l.gear, 'ink') },
     ].map(r => { r.series = r.series.filter(x => x.data); return r; });
     const corners = (h.corners || []).map(c => ({ n: c.n, label: String(c.label || (c.official ? 'T' + c.official : 'T' + c.n)).toUpperCase(), name: c.name || '',
       p0: c.p0, pa: c.pa, p1: c.p1 > c.p0 ? c.p1 : 1, m0: c.p0 * L, ma: c.pa * L, m1: (c.p1 > c.p0 ? c.p1 : 1) * L }));
@@ -339,8 +398,8 @@ const P = {
     const c = P.corner(n); if (!c) return;
     P.range = [Math.max(0, c.m0 - 60), Math.min(P.tr.L, c.m1 + 60)];
     try { if (P.C && P.C.zoomCorner) P.C.zoomCorner(n); else if (P.C && P.C.setRange) P.C.setRange(P.range[0], P.range[1]); } catch (e) { }
+    if (P.M && P.mapLens === 'corner' && P.M.zoomCorner) { try { P.M.zoomCorner(n); } catch (e) { } }
     P.cursor(c.ma);
-    // the table box scrolls itself to the row; never scrollIntoView, which also scrolled the page under the header (SHOW from the card)
     const r = P.$('.rl-tbl tr[data-n="' + n + '"]'), box = P.$('.rl-tblbox');
     if (r && box) {
       const head = (P.$('.rl-tbl thead') || {}).offsetHeight || 0, top = r.offsetTop - head, bot = r.offsetTop + r.offsetHeight;
@@ -434,34 +493,37 @@ const P = {
     const arrow = (dir, r) => r ? '<button type="button" class="lap-btn pg ' + dir + '" data-page="' + dir + '" aria-label="Laps ' + esc(rangeWord(r)) + '">' +
       (dir === 'lo' ? '◀ ' + esc(rangeWord(r)) : esc(rangeWord(r)) + ' ▶') + '</button>' : '';
     const lapRow = arrow('lo', s.lo) + s.show.map(n => chip(laps.find(l => l.n === n))).join('') + arrow('hi', s.hi);
-    // REFERENCE: one chip, VS LAP 9 58.571 and its mode (BEST / PREV / FIELD); a press goes to the next mode
-    const modes = refModes(P.rv, P.sel.lap), m = modes.find(o => o.v === P.sel.ref) || null;
-    const rl = P.sel.ref == null ? null : m || laps.find(l => String(l.n) === P.sel.ref) || null;
-    let refChip;
-    if (!rl) refChip = '<button type="button" class="lap-btn ref none" data-row="ref"' + (modes.length ? '' : ' disabled') + '><span class="c-n">NO REFERENCE</span></button>';
-    else {
-      const top = rl.ever ? 'VS BEST HERE' : rl.field ? 'VS FIELD' : 'VS LAP ' + rl.n, t = num(rl.time) ? F.lap(rl.time) : F.none;
-      refChip = '<button type="button" class="lap-btn ref on' + (rl.ever ? ' ever' : '') + '" data-row="ref" data-ref="' + esc(P.sel.ref) + '">' +
-        '<span class="c-n">' + esc(top) + '</span><span class="c-t">' + esc(t) + '</span>' + (m ? '<span class="c-m">' + esc(m.mode) + '</span>' : '') + '</button>';
-    }
+    const modes = refModes(P.rv, P.sel.lap);
+    const refPills = modes.map(o => {
+      const on = o.v === P.sel.ref;
+      const tStr = num(o.time) ? ' ' + F.lap(o.time) : '';
+      return '<span role="button" tabindex="0" class="rl-ref-pill' + (on ? ' on' : '') + (o.g61 ? ' g61' : '') + '" data-ref="' + esc(o.v) + '">' + esc(o.mode + tStr) + '</span>';
+    }).join('');
     box.innerHTML = '<div class="row"><span class="lbl">THIS LAP</span><div class="laps">' + lapRow + '</div></div>' +
-      '<div class="row"><span class="lbl">REFERENCE</span><div class="laps">' + refChip + '</div></div>';
+      '<div class="row ref-row"><span class="lbl">REFERENCE</span><div class="laps rl-refs">' + (refPills || '<span class="rl-noref-lbl">NO REFERENCE</span>') + '</div></div>';
   },
-  // stat pairs (W2): LAP 7 1:34.210 · VS LAP 9 1:33.832 · +0.378, and OPTIMAL 1:33.412 · LAPS 3, 9 · 6 NOV – 14 NOV
+  // stat pairs (W2): LAP 7 1:34.210 · VS LAP 9 1:33.832 · +0.378, and OPTIMAL 1:33.412
   drawSum() {
     const vs = P.$('.rl-vs'), op = P.$('.rl-opt'); if (!vs) return;
     const F = Fmt(), laps = P.laps(), a = laps.find(l => l.n === P.sel.lap), ref = P.refInfo();
     const fr = P.rv && P.rv.fieldRef;
-    const r = P.sel.ref === 'ever' ? { n: 0, time: ref && ref.time, ever: true } : P.sel.ref === 'field' ? (fr ? { n: 0, time: fr.time, field: true } : null) : laps.find(l => String(l.n) === P.sel.ref);
+    const isG61 = P.sel.ref === 'g61-target' || P.sel.ref === 'g61-pro';
+    const r = isG61 ? (P.g61Ref ? { n: 0, time: P.g61Ref.lapTime, g61: true, driver: P.g61Ref.driver, tier: P.sel.ref === 'g61-pro' ? 'PRO' : 'TARGET' } : null)
+      : P.sel.ref === 'ever' ? { n: 0, time: ref && ref.time, ever: true }
+      : P.sel.ref === 'field' ? (fr ? { n: 0, time: fr.time, field: true } : null)
+      : laps.find(l => String(l.n) === P.sel.ref);
     let h = '';
-    // P3 (item 7): the line says what the chip says: NO TIME for a lap iRacing gave no time (no number, no delta); a lap that did not
-    // count carries the chip's word beside its time
     if (a && noTime(a)) h = pairHtml('LAP ' + a.n, 'NO TIME');
     else if (a) {
       h = pairHtml('LAP ' + a.n, F.lap(a.time)) + (a.counted ? '' : pairHtml('', lapWord(a), 'why'));
       if (r) {
-        h += pairHtml(r.ever ? 'VS BEST' + (ref && num(ref.date) ? ' ' + dayWord(ref.date).toUpperCase() : '') : r.field ? 'VS FIELD' : 'VS LAP ' + r.n, noTime(r) ? 'NO TIME' : F.lap(r.time));
+        const rLbl = r.g61 ? ('VS G61 ' + r.tier + (r.driver ? ' · ' + String(r.driver).toUpperCase() : ''))
+          : r.ever ? 'VS PB' + (ref && num(ref.date) ? ' ' + dayWord(ref.date).toUpperCase() : '')
+          : r.field ? 'VS FIELD' : 'VS LAP ' + r.n;
+        h += pairHtml(rLbl, noTime(r) ? 'NO TIME' : F.lap(r.time));
         if (num(a.time) && num(r.time) && !noTime(r)) { const d = a.time - r.time; h += '<b class="' + (d > 0.0005 ? 'loss' : d < -0.0005 ? 'gain' : '') + '">' + esc(F.delta(d)) + '</b>'; }
+      } else if (isG61 && P.g61Note) {
+        h += '<span class="k">' + esc(P.g61Note) + '</span>';
       } else h += '<span class="k">NO REFERENCE</span>';
     }
     vs.innerHTML = h;
@@ -488,17 +550,40 @@ const P = {
     } catch (e) { console.error(e); P.C = null; P.msgStack('TRACES NOT DRAWN'); }
   },
   drawMap(libs) {
-    const box = P.$('.rl-map'); if (!box || !P.tr) return;
+    const box = P.$('.rl-map-host'); if (!box || !P.tr) return;
     const Map = libs && libs.Map, mp = (P.rv && P.rv.map) || {};
     if (!Map || !Map.mount) { if (!box.firstChild) { const p = document.createElement('p'); p.className = 'rl-chartmsg'; p.textContent = 'NO MAP'; box.appendChild(p); } return; }
     try {
       if (!P.M) {
         box.replaceChildren();
-        P.map = Map.mount(box, { key: mp.key || '', id: mp.id, size: Math.min(box.clientWidth, box.clientHeight) || 300 });
+        P.map = Map.mount(box, { key: mp.key || '', id: mp.id, size: Math.min(box.clientWidth || 280, box.clientHeight || 200) || 200 });
         P.M = P.map && typeof P.map.cursor === 'function' ? P.map : Map;
+        if (P.M.onHover) P.M.onHover(p => { if (P.tr) P.cursor(p * P.tr.L); });
+        if (P.M.onCornerClick) P.M.onCornerClick(c => { if (c && c.n != null) P.toCorner(c.n); });
       }
+      if (P.M.setData) P.M.setData(P.liveMapData(mp));
       if (P.M.colour) P.M.colour(P.gain());
+      if (P.M.setLens) P.M.setLens(P.mapLens || 'delta');
     } catch (e) { console.error(e); }
+  },
+  // Live 5m fixed-scale delta5m, pedal5m, speed5m derived from the active lap pair + review GPS & corners
+  liveMapData(mp) {
+    const tr = P.tr, L = tr.L || 1, bins = Math.max(1, Math.ceil(L / 5));
+    const delta5m = new Array(bins).fill(0), pedal5m = new Array(bins).fill(0), speed5m = new Array(bins).fill(0);
+    const toU = P.unit === 'km/h' ? 3.6 : 2.2369363;
+    for (let k = 0; k < bins; k++) {
+      const i0 = Math.min(tr.n - 1, Math.round((k * 5) / tr.step));
+      const i1 = Math.min(tr.n - 1, Math.round(((k + 1) * 5) / tr.step));
+      const im = Math.min(tr.n - 1, (i0 + i1) >> 1);
+      if (tr.delta && i1 > i0) {
+        const rate = -(tr.delta[i1] - tr.delta[i0]) / Math.max(1, (i1 - i0) * tr.step);
+        delta5m[k] = Math.max(-0.004, Math.min(0.004, rate));
+      }
+      const br = tr.A.brk ? tr.A.brk[im] : 0, th = tr.A.thr ? tr.A.thr[im] : 0;
+      pedal5m[k] = (br >= 0.02 && th >= 0.05) ? 4 : (br >= 0.02 ? 1 : (th >= 0.85 ? 2 : (th >= 0.05 ? 3 : 0)));
+      speed5m[k] = tr.A.speed ? Math.round(tr.A.speed[im] * toU) : 0;
+    }
+    return { delta5m, pedal5m, speed5m, corners: mp.corners || tr.corners, gps: mp.gps || null };
   },
   // where this lap gained (+) or lost (−) against the reference, per 1 % of the lap (Map.colour's array); flat without a reference
   gain() {
@@ -510,21 +595,46 @@ const P = {
     }
     return g;
   },
+  // Upgraded 10-column Corner Breakdown Table:
+  // CORNER | Δ TIME | Δ BRAKE (m/ft) | PEAK BRK | TRAIL (ms) | COAST (ms) | V-MIN (Δ) | Δ THR-ON (m/ft) | EXIT +100M (Δ) | LINE OFFSET
   drawTable() {
     const t = P.$('.rl-tbl'); if (!t) return;
-    const hasRef = !!P.sel.ref, u = P.unit, du = distUnit(u);
-    // P3 (item 7): the unit once, in the column's header (feet when his units are imperial); the rows carry numbers only, and the four
-    // definitions live in the guide, not under the table
-    const fd = (k, d) => { if (!num(d)) return ''; if (k === 'time') return Fmt().delta(d); const r = Math.round(d); return (r > 0 ? '+' : r < 0 ? '−' : '') + Math.abs(r); };
-    const keys = ['brakeM', 'minSpeed', 'pickupM', 'time'];
-    const head1 = '<tr><th rowspan="2">CORNER</th>' + keys.map(k => '<th colspan="' + (hasRef ? 3 : 1) + '" class="grp">' + esc(NAMES[k]) + (k === 'minSpeed' ? ' (' + esc(u.toUpperCase()) + ')' : k === 'time' ? '' : ' (' + du.toUpperCase() + ')') + '</th>').join('') + '</tr>';
-    const head2 = '<tr>' + keys.map(() => hasRef ? '<th class="num">THIS</th><th class="num">REF</th><th class="num">±</th>' : '<th class="num">THIS</th>').join('') + '</tr>';
-    const body = P.rows.map(r => '<tr data-n="' + r.n + '"><td class="cn">' + esc(String(r.label).toUpperCase()) + (r.detected ? ' <span class="det">DETECTED</span>' : '') + '</td>' +
-      keys.map(k => {
-        const isD = k === 'brakeM' || k === 'pickupM', a = isD ? dist(r.lap[k], u) : r.lap[k], b = isD ? dist(r.ref[k], u) : r.ref[k], df = diff(k, a, b), plain = k === 'time' ? v => Fmt().time(v) : v => num(v) ? String(Math.round(v)) : Fmt().none;
-        return '<td class="num">' + plain(a) + '</td>' + (hasRef ? '<td class="num ref">' + plain(b) + '</td><td class="num d ' + df.cls + '">' + fd(k, df.d) + '</td>' : '');
-      }).join('') + '</tr>').join('');
-    t.innerHTML = '<thead>' + head1 + head2 + '</thead><tbody>' + (body || '<tr><td colspan="13" class="none">NO CORNER MAP</td></tr>') + '</tbody>';
+    const hasRef = !!P.sel.ref, u = P.unit, du = distUnit(u), F = Fmt(), MINUS = '−';
+    const dM = v => { if (!num(v)) return F.none; const r = Math.round(dist(v, u)); return (r > 0 ? '+' : r < 0 ? MINUS : '') + Math.abs(r); };
+    const head = '<tr><th>CORNER</th><th class="num">Δ TIME</th><th class="num">Δ BRAKE (' + du.toUpperCase() + ')</th>' +
+      '<th class="num">PEAK BRK</th><th class="num">TRAIL (MS)</th><th class="num">COAST (MS)</th>' +
+      '<th class="num">V-MIN (' + esc(u.toUpperCase()) + ')</th><th class="num">Δ THR-ON (' + du.toUpperCase() + ')</th>' +
+      '<th class="num">EXIT +100M</th><th class="num">LINE OFFSET</th></tr>';
+    const body = P.rows.map(r => {
+      const L = r.lap, R = r.ref;
+      const dt = diff('time', L.time, R.time);
+      const dBrk = diff('brakeM', L.brakeM, R.brakeM);
+      const dMin = diff('minSpeed', L.minSpeed, R.minSpeed);
+      const dThr = diff('thrOnM', L.thrOnM != null ? L.thrOnM : L.pickupM, R.thrOnM != null ? R.thrOnM : R.pickupM);
+      const dEx = diff('exitSpeed', L.exitSpeed, R.exitSpeed);
+      const pkCls = num(L.peakBrakePct) && num(R.peakBrakePct) && R.peakBrakePct - L.peakBrakePct >= 12 ? 'loss' : '';
+      const pkTxt = num(L.peakBrakePct) && L.peakBrakePct > 2 ? (Math.round(L.peakBrakePct) + '%' + (hasRef && num(R.peakBrakePct) ? ' <span class="ref">/' + Math.round(R.peakBrakePct) + '</span>' : '')) : F.none;
+      const trlCls = num(L.trailBrakeMs) && num(R.trailBrakeMs) && R.trailBrakeMs - L.trailBrakeMs >= 150 ? 'loss' : '';
+      const trlTxt = num(L.trailBrakeMs) ? Math.round(L.trailBrakeMs) + (hasRef && num(R.trailBrakeMs) ? ' <span class="ref">/' + Math.round(R.trailBrakeMs) + '</span>' : '') : F.none;
+      const cstCls = num(L.coastMs) && L.coastMs >= 200 ? 'loss' : num(L.coastMs) && L.coastMs >= 120 ? 'amb' : '';
+      const cstTxt = num(L.coastMs) ? String(Math.round(L.coastMs)) : F.none;
+      const vminTxt = num(L.minSpeed) ? (L.minSpeed.toFixed(1) + (hasRef && num(dMin.d) ? ' <span class="d ' + dMin.cls + '">(' + (dMin.d > 0 ? '+' : dMin.d < 0 ? MINUS : '') + Math.abs(dMin.d).toFixed(1) + ')</span>' : '')) : F.none;
+      const exitTxt = num(L.exitSpeed) ? (L.exitSpeed.toFixed(1) + (hasRef && num(dEx.d) ? ' <span class="d ' + dEx.cls + '">(' + (dEx.d > 0 ? '+' : dEx.d < 0 ? MINUS : '') + Math.abs(dEx.d).toFixed(1) + ')</span>' : '')) : F.none;
+      const offCls = num(L.apexOffM) && Math.abs(L.apexOffM) >= 1.5 ? 'loss' : num(L.apexOffM) && Math.abs(L.apexOffM) >= 0.8 ? 'amb' : '';
+      const offTxt = num(L.apexOffM) ? (Math.abs(L.apexOffM) >= 0.2 ? Math.abs(L.apexOffM).toFixed(1) + 'M ' + (L.apexOffM > 0 ? 'L' : 'R') : 'ON LINE') : F.none;
+      const cnLabel = String(r.label).toUpperCase() + (r.name && r.name.toUpperCase() !== String(r.label).toUpperCase() ? ' · ' + String(r.name).toUpperCase() : '');
+      return '<tr data-n="' + r.n + '"><td class="cn">' + esc(cnLabel) + (r.detected ? ' <span class="det">DET</span>' : '') + '</td>' +
+        '<td class="num d ' + dt.cls + '">' + (hasRef && num(dt.d) ? esc(F.delta(dt.d)) : (num(L.time) ? esc(F.time(L.time)) : F.none)) + '</td>' +
+        '<td class="num d ' + dBrk.cls + '">' + (hasRef && num(dBrk.d) ? esc(dM(dBrk.d)) : F.none) + '</td>' +
+        '<td class="num d ' + pkCls + '">' + pkTxt + '</td>' +
+        '<td class="num d ' + trlCls + '">' + trlTxt + '</td>' +
+        '<td class="num d ' + cstCls + '">' + cstTxt + '</td>' +
+        '<td class="num">' + vminTxt + '</td>' +
+        '<td class="num d ' + dThr.cls + '">' + (hasRef && num(dThr.d) ? esc(dM(dThr.d)) : F.none) + '</td>' +
+        '<td class="num">' + exitTxt + '</td>' +
+        '<td class="num d ' + offCls + '">' + esc(offTxt) + '</td></tr>';
+    }).join('');
+    t.innerHTML = '<thead>' + head + '</thead><tbody>' + (body || '<tr><td colspan="10" class="none">NO CORNER MAP</td></tr>') + '</tbody>';
     P.mark(P.active);
   },
   mark(n) {

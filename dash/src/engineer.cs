@@ -1,13 +1,20 @@
-// Phase 5 Live AI Race Engineer (dash\src\engineer.cs):
-// Pulls live iRacing SDK telemetry, Fuel.Live, gaps, pace, incidents, protests, and SensitHaptics state
-// to answer instant hands-free race-engineer queries (zero API latency/cost) and inject live context into Voice TALK.
-//   GET /api/engineer                -> full live race-engineer snapshot JSON
-//   GET /api/engineer/ask?q=<topic>  -> instant answer JSON (fuel | gaps | pace | incidents | haptics | status)
-//   GET /api/do?c=engineer&a=<topic> -> triggers answer and speaks it cleanly via Windows Speech
+// Phase 5 + Wave 4 Live AI Race Engineer & In-Process Verified Pit Macros (dash\src\engineer.cs):
+// Pulls live iRacing SDK telemetry, RaceLive (PCHIP gaps, 4-lap trends, catch laps, rejoin, sectors, penalties),
+// Fuel.Live, weather/wetness, tire wear/temps, PitSvFlags/PitSvFuel, corner-safety state, electronics, and SensitHaptics.
+//   GET  /api/engineer                -> legacy live race-engineer snapshot JSON
+//   GET  /api/engineer/ask?q=<topic>  -> instant answer JSON (fuel | gaps | pace | incidents | haptics | status)
+//   GET  /api/engineer/context        -> compact ~400-token rich telemetry context JSON for Pit Radio AI
+//   POST /api/pit/macro               -> <5 ms in-process IRSDK_BROADCASTMSG pit commands + 120 ms verified readback
+//   GET  /api/do?c=engineer&a=<topic> -> triggers answer and speaks it cleanly via Windows Speech
 // C# 5 only (Windows' csc).
 using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
+using System.Net.Sockets;
+using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
 
 namespace IRDash
 {
@@ -33,9 +40,41 @@ namespace IRDash
         static string lastTopic = "";
         static long lastAtMs;
 
+        // Win32 iRacing SDK broadcast for in-process <5 ms pit macros (irsdk_BroadcastPitCommand = 9)
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern uint RegisterWindowMessage(string s);
+        [DllImport("user32.dll")] static extern bool SendNotifyMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
+        static readonly IntPtr HWND_BROADCAST = new IntPtr(0xFFFF);
+        static uint bcastMsg;
+
+        // iRacing irsdk_PitCommandMode IDs
+        const int PitCmdClear = 0;
+        const int PitCmdWS = 1;
+        const int PitCmdFuel = 2;
+        const int PitCmdLF = 3;
+        const int PitCmdRF = 4;
+        const int PitCmdLR = 5;
+        const int PitCmdRR = 6;
+        const int PitCmdClearTires = 7;
+        const int PitCmdFR = 8;
+        const int PitCmdClearWS = 9;
+        const int PitCmdClearFR = 10;
+        const int PitCmdClearFuel = 11;
+
+        // iRacing irsdk_PitSvFlags bits
+        const int FlagLF = 0x01;
+        const int FlagRF = 0x02;
+        const int FlagLR = 0x04;
+        const int FlagRR = 0x08;
+        const int FlagAllTires = 0x0F;
+        const int FlagFuel = 0x10;
+        const int FlagWS = 0x20;
+        const int FlagFR = 0x40;
+
         // Optional test overrides
         public static Func<EngineerSnapshot> TestSnapshot;
         public static Action<string> SpeakHook;
+        public static Action<int, int, int> TestBcast;
+        public static int PitVerifySleepMs = 120;
 
         public static bool Handles(string c) { return string.Equals(c, "engineer", StringComparison.OrdinalIgnoreCase); }
 
@@ -59,7 +98,7 @@ namespace IRDash
             s.LastLap = f.Num("LapLastLapTime");
             s.BestLap = f.Num("LapBestLapTime");
             s.LiveDelta = f.Num("LapDeltaToSessionBestLap_OK") != 0 ? f.Num("LapDeltaToSessionBestLap") : 0;
-            double tc = f.Num("TrackTempCrew");
+            double tc = f.TrackTempCrew();
             if (tc <= 0) tc = f.Num("TrackTemp");
             s.TrackTempF = tc > 0 ? (tc * 9.0 / 5.0 + 32.0) : 0;
 
@@ -263,6 +302,694 @@ namespace IRDash
             if (s.GapBehindSec.HasValue) sb.Append("behind=").Append(TimeFmt.Time(s.GapBehindSec.Value)).Append("s; ");
             sb.Append("inc=").Append(s.Incidents).Append("x; chair=").Append(s.ChairClass);
             return sb.ToString();
+        }
+
+        // ---------------- Wave 4: Rich ~400-token Live Telemetry Context (GET /api/engineer/context) ----------------
+        public static string RichContextJson()
+        {
+            Frame f = Sdk.Latest;
+            SdkSession ss = Sdk.Session;
+            string chair = ReadChairClass();
+            if (f == null || !f.Connected)
+            {
+                return "{\"connected\":false,\"onTrack\":false,\"straightSafe\":true,\"chairClass\":" + Json_.S(chair)
+                     + ",\"protestsReady\":" + Protest.ReadyCount.ToString(Inv)
+                     + ",\"units\":" + Json_.S(DisplayUnits.Current) + "}";
+            }
+
+            FrameScalars sc = f.ReadScalars();
+            bool onTrack = f.Num("IsOnTrack") != 0;
+            bool onPit = f.Num("OnPitRoad") != 0;
+            bool inReplay = f.Num("IsReplayPlaying") != 0;
+            bool straightSafe = f.StraightSafe();
+            int me = (int)f.Num("PlayerCarIdx");
+            if (me < 0 && ss != null) me = ss.PlayerIdx;
+
+            string car = "", track = "", cfg = "", sessType = "";
+            bool official = false;
+            int incLimit = 0, field = 0, myPos = 0, myClassPos = 0;
+            double tankL = 0;
+            double? pitLossSec = null;
+            if (ss != null)
+            {
+                official = ss.Official;
+                track = string.IsNullOrEmpty(ss.Track) ? ss.TrackName : ss.Track;
+                cfg = ss.Config ?? "";
+                SdkSessionRow row = ss.For((int)f.Num("SessionNum"));
+                sessType = row != null ? (row.Type ?? "") : (ss.Type ?? "");
+                incLimit = ss.IncidentLimit;
+                tankL = ss.FuelMaxL;
+                SdkDriver md = ss.Driver(me);
+                if (md != null) car = md.CarName ?? "";
+                field = ss.Field(-1);
+                try { pitLossSec = PitLoss.For(ss.Track, ss.Config); } catch { }
+            }
+            if (me >= 0)
+            {
+                myPos = (int)Sdk.NumAt(f, "CarIdxPosition", me);
+                myClassPos = (int)Sdk.NumAt(f, "CarIdxClassPosition", me);
+            }
+
+            // Pull compact live RaceLive fields (rel with PCHIP gaps/trends/catch, sectors, rejoin, phase, penalty, tow, recent)
+            // without dumping the full 40-car board so LLM context stays tight (~400 tokens).
+            Dictionary<string, object> rl = null;
+            string rejoinStr = "null";
+            if (ss != null && me >= 0)
+            {
+                try
+                {
+                    string rawRl = RaceLive.Json(f, ss, me, pitLossSec, out rejoinStr);
+                    if (!string.IsNullOrEmpty(rawRl))
+                    {
+                        string wrapped = "{" + (rawRl[0] == ',' ? rawRl.Substring(1) : rawRl) + "}";
+                        rl = VoiceCore.Parse(wrapped) as Dictionary<string, object>;
+                    }
+                }
+                catch { rl = null; }
+            }
+
+            FuelView fv = Fuel.Live.View();
+            uint flags = unchecked((uint)(long)f.Num("SessionFlags"));
+            double speedKmh = Sdk.Has(f, "Speed") ? Math.Max(0, f.Num("Speed") * 3.6) : 0;
+            double lastLap = f.Num("LapLastLapTime");
+            double bestLap = f.Num("LapBestLapTime");
+            double liveDelta = f.Num("LapDeltaToSessionBestLap_OK") != 0 ? f.Num("LapDeltaToSessionBestLap") : 0;
+            double timeRem = Sdk.Has(f, "SessionTimeRemain") ? f.Num("SessionTimeRemain") : -1;
+            int lapsRem = Sdk.Has(f, "SessionLapsRemainEx") ? (int)f.Num("SessionLapsRemainEx") : 32767;
+
+            StringBuilder sb = new StringBuilder(1600);
+            sb.Append("{\"connected\":true")
+              .Append(",\"onTrack\":").Append(onTrack ? "true" : "false")
+              .Append(",\"onPitRoad\":").Append(onPit ? "true" : "false")
+              .Append(",\"inReplay\":").Append(inReplay ? "true" : "false")
+              .Append(",\"official\":").Append(official ? "true" : "false")
+              .Append(",\"straightSafe\":").Append(straightSafe ? "true" : "false")
+              .Append(",\"units\":").Append(Json_.S(DisplayUnits.Current))
+              .Append(",\"car\":").Append(Json_.S(car))
+              .Append(",\"track\":").Append(Json_.S(track))
+              .Append(",\"sessionType\":").Append(Json_.S(sessType))
+              .Append(",\"chairClass\":").Append(Json_.S(chair));
+
+            // Race state
+            sb.Append(",\"race\":{\"pos\":").Append(myPos)
+              .Append(",\"classPos\":").Append(myClassPos)
+              .Append(",\"field\":").Append(field)
+              .Append(",\"lap\":").Append((int)f.Num("Lap"))
+              .Append(",\"lapsRemain\":").Append(lapsRem < 32767 ? lapsRem.ToString(Inv) : "null")
+              .Append(",\"timeRemainS\":").Append(timeRem >= 0 && timeRem < 86400 ? timeRem.ToString("0.0", Inv) : "null")
+              .Append(",\"inc\":").Append((int)f.Num("PlayerCarMyIncidentCount"))
+              .Append(",\"incLimit\":").Append(incLimit)
+              .Append(",\"flag\":").Append(Json_.S(FlagLabel(flags)))
+              .Append(",\"sessionFlags\":").Append(flags.ToString(Inv))
+              .Append(",\"lastLap\":").Append(lastLap > 0 ? lastLap.ToString("0.000", Inv) : "null")
+              .Append(",\"bestLap\":").Append(bestLap > 0 ? bestLap.ToString("0.000", Inv) : "null")
+              .Append(",\"delta\":").Append(liveDelta.ToString("0.000", Inv))
+              .Append(",\"pitLossS\":").Append(pitLossSec.HasValue ? pitLossSec.Value.ToString("0.0", Inv) : "null")
+              .Append(",\"rejoinPos\":").Append(rejoinStr);
+
+            if (rl != null)
+            {
+                AppendObjField(sb, "phase", rl, "phase");
+                AppendObjField(sb, "pen", rl, "pen");
+                AppendObjField(sb, "towS", rl, "towS");
+                AppendObjField(sb, "pitsOpen", rl, "pitsOpen");
+                AppendObjField(sb, "paceFlag", rl, "paceFlag");
+                AppendObjField(sb, "grid", rl, "grid");
+                AppendObjField(sb, "gained", rl, "gained");
+                AppendObjField(sb, "recent", rl, "recent");
+                AppendCompactRel(sb, rl);
+                AppendCompactSectors(sb, rl);
+            }
+            sb.Append('}');
+
+            // Fuel model
+            sb.Append(",\"fuel\":{");
+            if (fv != null)
+            {
+                sb.Append("\"state\":").Append(Json_.S(fv.State ?? "measuring"))
+                  .Append(",\"levelL\":").Append(fv.Level.ToString("0.00", Inv))
+                  .Append(",\"tankL\":").Append(tankL > 0 ? tankL.ToString("0.0", Inv) : "null")
+                  .Append(",\"burnL\":").Append(N(fv.Burn, "0.00"))
+                  .Append(",\"lapsOfFuel\":").Append(N(fv.LapsOfFuel, "0.0"))
+                  .Append(",\"toGo\":").Append(fv.ToGo.HasValue ? fv.ToGo.Value.ToString(Inv) : "null")
+                  .Append(",\"toEndL\":").Append(N(fv.ToEnd, "0.0"))
+                  .Append(",\"spareLaps\":").Append(N(fv.Spare, "0.0"))
+                  .Append(",\"marginLaps\":").Append(N(fv.Margin, "0.0"))
+                  .Append(",\"saveL\":").Append(N(fv.Save, "0.00"))
+                  .Append(",\"stops\":").Append(fv.Burn.HasValue && fv.ToGo.HasValue ? fv.Stops.ToString(Inv) : "null")
+                  .Append(",\"stale\":").Append(fv.Stale ? "true" : "false");
+                AppendWindowSummary(sb, fv.Window);
+            }
+            else
+            {
+                sb.Append("\"state\":\"measuring\",\"levelL\":").Append(f.Num("FuelLevel").ToString("0.00", Inv));
+            }
+            sb.Append('}');
+
+            // Weather & wetness & time of day
+            double tc = sc.TrackTempCrew;
+            double ac = sc.AirTemp;
+            sb.Append(",\"weather\":{\"trackC\":").Append(tc > 0 ? tc.ToString("0.1", Inv) : "null")
+              .Append(",\"trackF\":").Append(tc > 0 ? (tc * 9.0 / 5.0 + 32.0).ToString("0.1", Inv) : "null")
+              .Append(",\"airC\":").Append(ac > -50 && sc.HasWeather ? ac.ToString("0.1", Inv) : "null")
+              .Append(",\"rainPct\":").Append(sc.HasWeather ? ((int)Math.Round(sc.Precipitation * 100.0)).ToString(Inv) : "null")
+              .Append(",\"wetness\":").Append(sc.TrackWetness)
+              .Append(",\"wetnessLabel\":").Append(Json_.S(WetnessLabel(sc.TrackWetness)))
+              .Append(",\"declaredWet\":").Append(sc.WeatherDeclaredWet ? "true" : "false")
+              .Append(",\"timeOfDayS\":").Append(sc.HasTimeOfDay ? ((int)Math.Round(sc.SessionTimeOfDay)).ToString(Inv) : "null")
+              .Append('}');
+
+            // Tires (wear 0..100% + middle carcass temps C)
+            sb.Append(",\"tires\":{\"wearPct\":");
+            if (sc.HasTireWear)
+            {
+                sb.Append("{\"lf\":").Append(Math.Round(sc.LFwearM * 100.0, 1).ToString("0.0", Inv))
+                  .Append(",\"rf\":").Append(Math.Round(sc.RFwearM * 100.0, 1).ToString("0.0", Inv))
+                  .Append(",\"lr\":").Append(Math.Round(sc.LRwearM * 100.0, 1).ToString("0.0", Inv))
+                  .Append(",\"rr\":").Append(Math.Round(sc.RRwearM * 100.0, 1).ToString("0.0", Inv)).Append('}');
+            }
+            else sb.Append("null");
+            sb.Append(",\"tempC\":");
+            if (sc.HasTireTemp)
+            {
+                sb.Append("{\"lf\":").Append(sc.LFtempCM.ToString("0.0", Inv))
+                  .Append(",\"rf\":").Append(sc.RFtempCM.ToString("0.0", Inv))
+                  .Append(",\"lr\":").Append(sc.LRtempCM.ToString("0.0", Inv))
+                  .Append(",\"rr\":").Append(sc.RRtempCM.ToString("0.0", Inv)).Append('}');
+            }
+            else sb.Append("null");
+            sb.Append('}');
+
+            // Live Pit Service state
+            int pf = sc.PitSvFlags;
+            sb.Append(",\"pitService\":{\"flags\":").Append(pf)
+              .Append(",\"fuelL\":").Append(sc.PitSvFuel.ToString("0.0", Inv))
+              .Append(",\"fuel\":").Append((pf & FlagFuel) != 0 ? "true" : "false")
+              .Append(",\"lf\":").Append((pf & FlagLF) != 0 ? "true" : "false")
+              .Append(",\"rf\":").Append((pf & FlagRF) != 0 ? "true" : "false")
+              .Append(",\"lr\":").Append((pf & FlagLR) != 0 ? "true" : "false")
+              .Append(",\"rr\":").Append((pf & FlagRR) != 0 ? "true" : "false")
+              .Append(",\"allTires\":").Append((pf & FlagAllTires) == FlagAllTires ? "true" : "false")
+              .Append(",\"ws\":").Append((pf & FlagWS) != 0 ? "true" : "false")
+              .Append(",\"fr\":").Append((pf & FlagFR) != 0 ? "true" : "false")
+              .Append('}');
+
+            // Driving & corner-safety state
+            sb.Append(",\"driving\":{\"straightSafe\":").Append(straightSafe ? "true" : "false")
+              .Append(",\"speedKmh\":").Append(speedKmh.ToString("0.0", Inv))
+              .Append(",\"steerRad\":").Append(sc.SteeringWheelAngle.ToString("0.000", Inv))
+              .Append(",\"latG\":").Append((sc.LatAccel / 9.80665).ToString("0.00", Inv))
+              .Append(",\"brake\":").Append(sc.Brake.ToString("0.00", Inv))
+              .Append('}');
+
+            // Car electronics (in-car adjustments)
+            sb.Append(",\"electronics\":{\"tc1\":").Append(OptNum(f, "dcTractionControl", "0.#"))
+              .Append(",\"tc2\":").Append(OptNum(f, "dcTractionControl2", "0.#"))
+              .Append(",\"abs\":").Append(OptNum(f, "dcABS", "0.#"))
+              .Append(",\"brakeBias\":").Append(OptNum(f, "dcBrakeBias", "0.0#"))
+              .Append('}');
+
+            sb.Append('}');
+            return sb.ToString();
+        }
+
+        // ---------------- Wave 4: In-Process Verified Pit Macros (POST /api/pit/macro) ----------------
+        // Executes IRSDK_BROADCASTMSG (msg=9) directly in-process in <5 ms, sleeps 120 ms, reads back
+        // PitSvFlags & PitSvFuel from live iRacing shared memory, and returns verified status JSON.
+        public static string ExecutePitMacro(string jsonBody)
+        {
+            Dictionary<string, object> req = VoiceCore.Parse(jsonBody ?? "{}") as Dictionary<string, object>;
+            if (req == null)
+                return PitMacroResult(false, false, new List<string>(), 0, 0, "Invalid JSON payload.");
+
+            Frame live = Sdk.Latest;
+            bool mockMode = TestBcast != null;
+            if (!mockMode && (live == null || !live.Connected))
+                return PitMacroResult(false, false, new List<string>(), 0, 0, "No active iRacing session.");
+            if (!mockMode && live.Num("IsOnTrack") == 0)
+                return PitMacroResult(false, false, new List<string>(), live.PitSvFlags(), live.PitSvFuel(), "iRacing only accepts pit commands while in the car.");
+
+            List<string> applied = new List<string>();
+            bool? expectLF = null, expectRF = null, expectLR = null, expectRR = null;
+            bool? expectFuel = null, expectWS = null, expectFR = null;
+            int? expectFuelL = null;
+
+            // 1. Clear all first if requested
+            bool doClear = GetBool(req, "clear", false);
+            if (doClear)
+            {
+                SendPitCmd(PitCmdClear, 0);
+                applied.Add("clear");
+                expectLF = false; expectRF = false; expectLR = false; expectRR = false;
+                expectFuel = false; expectWS = false; expectFR = false; expectFuelL = 0;
+            }
+
+            // 2. Tires (group string / bool / list + individual lf/rf/lr/rr overrides)
+            object tiresObj;
+            if (TryGet(req, out tiresObj, "tires", "tyres"))
+            {
+                if (tiresObj is bool)
+                {
+                    if ((bool)tiresObj)
+                    {
+                        SendPitCmd(PitCmdLF, 0); SendPitCmd(PitCmdRF, 0); SendPitCmd(PitCmdLR, 0); SendPitCmd(PitCmdRR, 0);
+                        applied.Add("tires:all");
+                        expectLF = true; expectRF = true; expectLR = true; expectRR = true;
+                    }
+                    else
+                    {
+                        SendPitCmd(PitCmdClearTires, 0);
+                        applied.Add("tires:clear");
+                        expectLF = false; expectRF = false; expectLR = false; expectRR = false;
+                    }
+                }
+                else if (tiresObj is string)
+                {
+                    string ts = ((string)tiresObj).Trim().ToLowerInvariant();
+                    if (ts == "all" || ts == "four" || ts == "4")
+                    {
+                        SendPitCmd(PitCmdLF, 0); SendPitCmd(PitCmdRF, 0); SendPitCmd(PitCmdLR, 0); SendPitCmd(PitCmdRR, 0);
+                        applied.Add("tires:all");
+                        expectLF = true; expectRF = true; expectLR = true; expectRR = true;
+                    }
+                    else if (ts == "none" || ts == "clear" || ts == "off" || ts == "0")
+                    {
+                        SendPitCmd(PitCmdClearTires, 0);
+                        applied.Add("tires:clear");
+                        expectLF = false; expectRF = false; expectLR = false; expectRR = false;
+                    }
+                    else if (ts == "left" || ts == "lefts")
+                    {
+                        SendPitCmd(PitCmdClearTires, 0); SendPitCmd(PitCmdLF, 0); SendPitCmd(PitCmdLR, 0);
+                        applied.Add("tires:left");
+                        expectLF = true; expectRF = false; expectLR = true; expectRR = false;
+                    }
+                    else if (ts == "right" || ts == "rights")
+                    {
+                        SendPitCmd(PitCmdClearTires, 0); SendPitCmd(PitCmdRF, 0); SendPitCmd(PitCmdRR, 0);
+                        applied.Add("tires:right");
+                        expectLF = false; expectRF = true; expectLR = false; expectRR = true;
+                    }
+                    else if (ts == "front" || ts == "fronts")
+                    {
+                        SendPitCmd(PitCmdClearTires, 0); SendPitCmd(PitCmdLF, 0); SendPitCmd(PitCmdRF, 0);
+                        applied.Add("tires:fronts");
+                        expectLF = true; expectRF = true; expectLR = false; expectRR = false;
+                    }
+                    else if (ts == "rear" || ts == "rears")
+                    {
+                        SendPitCmd(PitCmdClearTires, 0); SendPitCmd(PitCmdLR, 0); SendPitCmd(PitCmdRR, 0);
+                        applied.Add("tires:rears");
+                        expectLF = false; expectRF = false; expectLR = true; expectRR = true;
+                    }
+                }
+                else if (tiresObj is List<object>)
+                {
+                    List<object> tl = (List<object>)tiresObj;
+                    SendPitCmd(PitCmdClearTires, 0);
+                    expectLF = false; expectRF = false; expectLR = false; expectRR = false;
+                    foreach (object item in tl)
+                    {
+                        string k = (item == null ? "" : item.ToString()).Trim().ToLowerInvariant();
+                        if (k == "lf") { SendPitCmd(PitCmdLF, 0); applied.Add("lf"); expectLF = true; }
+                        else if (k == "rf") { SendPitCmd(PitCmdRF, 0); applied.Add("rf"); expectRF = true; }
+                        else if (k == "lr") { SendPitCmd(PitCmdLR, 0); applied.Add("lr"); expectLR = true; }
+                        else if (k == "rr") { SendPitCmd(PitCmdRR, 0); applied.Add("rr"); expectRR = true; }
+                    }
+                }
+            }
+
+            if (GetBool(req, "lf", false)) { SendPitCmd(PitCmdLF, 0); applied.Add("lf"); expectLF = true; }
+            if (GetBool(req, "rf", false)) { SendPitCmd(PitCmdRF, 0); applied.Add("rf"); expectRF = true; }
+            if (GetBool(req, "lr", false)) { SendPitCmd(PitCmdLR, 0); applied.Add("lr"); expectLR = true; }
+            if (GetBool(req, "rr", false)) { SendPitCmd(PitCmdRR, 0); applied.Add("rr"); expectRR = true; }
+
+            // 3. Fuel (explicit liters, gallons, boolean off/fill, or fuelMode="to_end" / "auto")
+            object fuelModeObj;
+            bool fuelHandled = false;
+            if (TryGet(req, out fuelModeObj, "fuelMode", "fuel_mode") && fuelModeObj is string)
+            {
+                string fm = ((string)fuelModeObj).Trim().ToLowerInvariant();
+                if (fm == "none" || fm == "clear" || fm == "off")
+                {
+                    SendPitCmd(PitCmdClearFuel, 0);
+                    applied.Add("fuel:clear");
+                    expectFuel = false; expectFuelL = 0; fuelHandled = true;
+                }
+                else if (fm == "full" || fm == "max")
+                {
+                    SdkSession ss = Sdk.Session;
+                    int fullL = ss != null && ss.FuelMaxL > 1 ? (int)Math.Ceiling(ss.FuelMaxL) : 0;
+                    SendPitCmd(PitCmdFuel, fullL);
+                    applied.Add(fullL > 0 ? ("fuel:" + fullL + "L") : "fuel:full");
+                    expectFuel = true; if (fullL > 0) expectFuelL = fullL;
+                    fuelHandled = true;
+                }
+                else if (fm == "auto" || fm == "to_end" || fm == "finish")
+                {
+                    FuelView fv = Fuel.Live.View();
+                    double needL = fv != null && fv.ToEnd.HasValue ? Math.Ceiling(fv.ToEnd.Value) : 0;
+                    if (needL <= 0)
+                    {
+                        SendPitCmd(PitCmdClearFuel, 0);
+                        applied.Add("fuel:clear");
+                        expectFuel = false; expectFuelL = 0;
+                    }
+                    else
+                    {
+                        SdkSession ss = Sdk.Session;
+                        int addL = (int)Math.Max(1, needL);
+                        if (ss != null && ss.FuelMaxL > 1 && addL > (int)Math.Ceiling(ss.FuelMaxL)) addL = (int)Math.Ceiling(ss.FuelMaxL);
+                        SendPitCmd(PitCmdFuel, addL);
+                        applied.Add("fuel:" + addL + "L");
+                        expectFuel = true; expectFuelL = addL;
+                    }
+                    fuelHandled = true;
+                }
+            }
+
+            if (!fuelHandled)
+            {
+                object fuelObj;
+                double? liters = null;
+                if (TryGet(req, out fuelObj, "fuelL", "fuel_l", "fuelLiters", "fuel_liters"))
+                {
+                    if (fuelObj is double) liters = (double)fuelObj;
+                    else if (fuelObj is bool && !(bool)fuelObj) liters = 0;
+                }
+                else if (TryGet(req, out fuelObj, "fuelGal", "fuel_gal", "fuelGallons"))
+                {
+                    if (fuelObj is double) liters = ((double)fuelObj) * 3.785411784;
+                }
+                else if (TryGet(req, out fuelObj, "fuel"))
+                {
+                    if (fuelObj is double) liters = (double)fuelObj;
+                    else if (fuelObj is bool)
+                    {
+                        if (!(bool)fuelObj) liters = 0;
+                        else { SendPitCmd(PitCmdFuel, 0); applied.Add("fuel:on"); expectFuel = true; fuelHandled = true; }
+                    }
+                }
+
+                if (!fuelHandled && liters.HasValue)
+                {
+                    int addL = (int)Math.Round(liters.Value);
+                    if (addL <= 0)
+                    {
+                        SendPitCmd(PitCmdClearFuel, 0);
+                        applied.Add("fuel:clear");
+                        expectFuel = false; expectFuelL = 0;
+                    }
+                    else
+                    {
+                        SendPitCmd(PitCmdFuel, addL);
+                        applied.Add("fuel:" + addL + "L");
+                        expectFuel = true; expectFuelL = addL;
+                    }
+                }
+            }
+
+            // 4. Windshield tearoff (ws)
+            object wsObj;
+            if (TryGet(req, out wsObj, "ws", "windshield", "tearoff") && wsObj is bool)
+            {
+                if ((bool)wsObj) { SendPitCmd(PitCmdWS, 0); applied.Add("ws:on"); expectWS = true; }
+                else { SendPitCmd(PitCmdClearWS, 0); applied.Add("ws:clear"); expectWS = false; }
+            }
+
+            // 5. Fast repair (fr)
+            object frObj;
+            if (TryGet(req, out frObj, "fr", "fastRepair", "fast_repair") && frObj is bool)
+            {
+                if ((bool)frObj) { SendPitCmd(PitCmdFR, 0); applied.Add("fr:on"); expectFR = true; }
+                else { SendPitCmd(PitCmdClearFR, 0); applied.Add("fr:clear"); expectFR = false; }
+            }
+
+            if (applied.Count == 0)
+                return PitMacroResult(false, false, applied, live != null ? live.PitSvFlags() : 0, live != null ? live.PitSvFuel() : 0, "No recognized pit commands in request.");
+
+            // Sleep 120 ms and read back live PitSvFlags & PitSvFuel from iRacing shared memory
+            if (PitVerifySleepMs > 0) Thread.Sleep(PitVerifySleepMs);
+            Frame after = Sdk.Latest;
+            int pitFlags = after != null && after.Connected ? after.PitSvFlags() : 0;
+            double pitFuelL = after != null && after.Connected ? after.PitSvFuel() : 0;
+
+            bool verified = true;
+            if (after != null && after.Connected && Sdk.Has(after, "PitSvFlags"))
+            {
+                if (expectLF.HasValue && (((pitFlags & FlagLF) != 0) != expectLF.Value)) verified = false;
+                if (expectRF.HasValue && (((pitFlags & FlagRF) != 0) != expectRF.Value)) verified = false;
+                if (expectLR.HasValue && (((pitFlags & FlagLR) != 0) != expectLR.Value)) verified = false;
+                if (expectRR.HasValue && (((pitFlags & FlagRR) != 0) != expectRR.Value)) verified = false;
+                if (expectWS.HasValue && (((pitFlags & FlagWS) != 0) != expectWS.Value)) verified = false;
+                if (expectFR.HasValue && (((pitFlags & FlagFR) != 0) != expectFR.Value)) verified = false;
+                if (expectFuel.HasValue)
+                {
+                    if (((pitFlags & FlagFuel) != 0) != expectFuel.Value) verified = false;
+                    else if (expectFuel.Value && expectFuelL.HasValue && expectFuelL.Value > 0)
+                    {
+                        double tank = Sdk.Session != null ? Sdk.Session.FuelMaxL : 0;
+                        bool tankClamped = tank > 1 && pitFuelL >= tank - 1.5 && expectFuelL.Value >= tank - 1.5;
+                        if (Math.Abs(pitFuelL - expectFuelL.Value) > 2.5 && !tankClamped) verified = false;
+                    }
+                }
+            }
+            else if (!mockMode)
+            {
+                verified = false;
+            }
+
+            string msg = (verified ? "Verified: " : "Sent (unverified): ") + string.Join(", ", applied.ToArray())
+                       + " (pitFuel=" + pitFuelL.ToString("0.0", Inv) + "L, flags=0x" + pitFlags.ToString("X", Inv) + ")";
+            Log.W("pit macro: " + msg);
+            return PitMacroResult(true, verified, applied, pitFlags, pitFuelL, msg);
+        }
+
+        // Convenience HTTP body reader for 1-line wiring in irdash.cs POST /api/pit/macro
+        public static string HandlePitMacroHttp(NetworkStream s, Dictionary<string, string> hdr)
+        {
+            string cl = "";
+            if (hdr != null) hdr.TryGetValue("Content-Length", out cl);
+            long len;
+            if (!long.TryParse((cl ?? "").Trim(), NumberStyles.Integer, Inv, out len) || len < 0 || len > 16384)
+                return ExecutePitMacro("{}");
+            if (len == 0) return ExecutePitMacro("{}");
+            byte[] buf = new byte[len];
+            int got = 0;
+            try
+            {
+                while (got < len)
+                {
+                    int n = s.Read(buf, got, (int)(len - got));
+                    if (n <= 0) break;
+                    got += n;
+                }
+            }
+            catch (IOException) { }
+            return ExecutePitMacro(Encoding.UTF8.GetString(buf, 0, got));
+        }
+
+        static void SendPitCmd(int cmd, int val)
+        {
+            if (TestBcast != null) { TestBcast(9, cmd, val); return; }
+            if (Sdk.Pretend) return;
+            if (bcastMsg == 0) bcastMsg = RegisterWindowMessage("IRSDK_BROADCASTMSG");
+            if (bcastMsg == 0) return;
+            IntPtr w = new IntPtr((int)(((ushort)9) | ((uint)(ushort)cmd << 16)));
+            SendNotifyMessage(HWND_BROADCAST, bcastMsg, w, new IntPtr(val));
+        }
+
+        static string PitMacroResult(bool ok, bool verified, List<string> applied, int pitFlags, double pitFuelL, string msg)
+        {
+            StringBuilder sb = new StringBuilder(256);
+            sb.Append("{\"ok\":").Append(ok ? "true" : "false")
+              .Append(",\"verified\":").Append(verified ? "true" : "false")
+              .Append(",\"applied\":[");
+            for (int i = 0; i < applied.Count; i++)
+            {
+                if (i > 0) sb.Append(',');
+                sb.Append(Json_.S(applied[i]));
+            }
+            sb.Append("],\"pitFlags\":").Append(pitFlags)
+              .Append(",\"pitFuelL\":").Append(pitFuelL.ToString("0.0", Inv))
+              .Append(",\"message\":").Append(Json_.S(msg))
+              .Append('}');
+            return sb.ToString();
+        }
+
+        // ---------------- RichContextJson helpers ----------------
+        static string N(double? v, string fmt)
+        {
+            return v.HasValue && !double.IsNaN(v.Value) && !double.IsInfinity(v.Value) ? v.Value.ToString(fmt, Inv) : "null";
+        }
+
+        static string OptNum(Frame f, string name, string fmt)
+        {
+            if (!Sdk.Has(f, name)) return "null";
+            double v = f.Num(name);
+            return double.IsNaN(v) || double.IsInfinity(v) ? "null" : v.ToString(fmt, Inv);
+        }
+
+        static string FlagLabel(uint flags)
+        {
+            if ((flags & 0x20000) != 0) return "dq";
+            if ((flags & 0x10000) != 0) return "black";
+            if ((flags & 0x100000) != 0) return "meatball";
+            if ((flags & 0x80000) != 0) return "slowdown";
+            if ((flags & 0x1) != 0) return "checkered";
+            if ((flags & 0x10) != 0) return "red";
+            if ((flags & 0xC000) != 0) return "caution";
+            if ((flags & 0x148) != 0) return "yellow";
+            if ((flags & 0x20) != 0) return "blue";
+            if ((flags & 0x2) != 0) return "white";
+            if ((flags & 0x80000004) != 0) return "green";
+            return "clear";
+        }
+
+        static string WetnessLabel(int w)
+        {
+            switch (w)
+            {
+                case 0: return "dry";
+                case 1: return "mostly_dry";
+                case 2: return "very_lightly_wet";
+                case 3: return "lightly_wet";
+                case 4: return "moderately_wet";
+                case 5: return "very_wet";
+                case 6: return "extremely_wet";
+                default: return "dry";
+            }
+        }
+
+        static void AppendWindowSummary(StringBuilder sb, string[] win)
+        {
+            if (win == null || win.Length == 0) { sb.Append(",\"window\":null"); return; }
+            int firstGreen = -1, lastGreen = -1, firstRed = -1;
+            for (int i = 0; i < win.Length; i++)
+            {
+                if (win[i] == "green") { if (firstGreen < 0) firstGreen = i + 1; lastGreen = i + 1; }
+                else if (win[i] == "red" && firstRed < 0) firstRed = i + 1;
+            }
+            sb.Append(",\"window\":{\"openNow\":").Append(firstGreen == 1 ? "true" : "false")
+              .Append(",\"firstGreenInLaps\":").Append(firstGreen > 0 ? firstGreen.ToString(Inv) : "null")
+              .Append(",\"lastGreenInLaps\":").Append(lastGreen > 0 ? lastGreen.ToString(Inv) : "null")
+              .Append(",\"dryInLaps\":").Append(firstRed > 0 ? firstRed.ToString(Inv) : "null").Append('}');
+        }
+
+        static void AppendObjField(StringBuilder sb, string outKey, Dictionary<string, object> src, string srcKey)
+        {
+            object v;
+            if (src == null || !src.TryGetValue(srcKey, out v) || v == null) return;
+            sb.Append(",\"").Append(outKey).Append("\":");
+            AppendJsonValue(sb, v);
+        }
+
+        static void AppendCompactRel(StringBuilder sb, Dictionary<string, object> rl)
+        {
+            object ro;
+            if (!rl.TryGetValue("rel", out ro) || !(ro is List<object>)) return;
+            List<object> list = (List<object>)ro;
+            sb.Append(",\"rel\":[");
+            bool first = true;
+            foreach (object o in list)
+            {
+                Dictionary<string, object> r = o as Dictionary<string, object>;
+                if (r == null) continue;
+                if (!first) sb.Append(',');
+                first = false;
+                sb.Append('{');
+                bool f2 = true;
+                string[] keys = { "p", "name", "num", "gap", "lap", "last", "chip", "trend", "catch", "me" };
+                for (int i = 0; i < keys.Length; i++)
+                {
+                    object v;
+                    if (!r.TryGetValue(keys[i], out v) || v == null) continue;
+                    if (!f2) sb.Append(',');
+                    f2 = false;
+                    sb.Append('"').Append(keys[i]).Append("\":");
+                    AppendJsonValue(sb, v);
+                }
+                sb.Append('}');
+            }
+            sb.Append(']');
+        }
+
+        static void AppendCompactSectors(StringBuilder sb, Dictionary<string, object> rl)
+        {
+            object so;
+            if (!rl.TryGetValue("sectors", out so) || !(so is Dictionary<string, object>)) return;
+            Dictionary<string, object> s = (Dictionary<string, object>)so;
+            sb.Append(",\"sectors\":{");
+            bool first = true;
+            string[] keys = { "cur", "last", "best", "fast" };
+            for (int i = 0; i < keys.Length; i++)
+            {
+                object v;
+                if (!s.TryGetValue(keys[i], out v) || v == null) continue;
+                if (!first) sb.Append(',');
+                first = false;
+                sb.Append('"').Append(keys[i]).Append("\":");
+                AppendJsonValue(sb, v);
+            }
+            sb.Append('}');
+        }
+
+        static void AppendJsonValue(StringBuilder sb, object v)
+        {
+            if (v == null) { sb.Append("null"); return; }
+            if (v is bool) { sb.Append(((bool)v) ? "true" : "false"); return; }
+            if (v is double)
+            {
+                double d = (double)v;
+                if (double.IsNaN(d) || double.IsInfinity(d)) sb.Append("null");
+                else if (Math.Abs(d - Math.Round(d)) < 1e-9 && Math.Abs(d) < 1e12) sb.Append(((long)Math.Round(d)).ToString(Inv));
+                else sb.Append(d.ToString("0.###", Inv));
+                return;
+            }
+            if (v is string) { sb.Append(Json_.S((string)v)); return; }
+            List<object> list = v as List<object>;
+            if (list != null)
+            {
+                sb.Append('[');
+                for (int i = 0; i < list.Count; i++) { if (i > 0) sb.Append(','); AppendJsonValue(sb, list[i]); }
+                sb.Append(']');
+                return;
+            }
+            Dictionary<string, object> dict = v as Dictionary<string, object>;
+            if (dict != null)
+            {
+                sb.Append('{');
+                bool first = true;
+                foreach (KeyValuePair<string, object> kv in dict)
+                {
+                    if (!first) sb.Append(',');
+                    first = false;
+                    sb.Append(Json_.S(kv.Key)).Append(':');
+                    AppendJsonValue(sb, kv.Value);
+                }
+                sb.Append('}');
+                return;
+            }
+            sb.Append(Json_.S(v.ToString()));
+        }
+
+        static bool TryGet(Dictionary<string, object> d, out object val, params string[] keys)
+        {
+            val = null;
+            if (d == null) return false;
+            for (int i = 0; i < keys.Length; i++)
+                if (d.TryGetValue(keys[i], out val) && val != null) return true;
+            return false;
+        }
+
+        static bool GetBool(Dictionary<string, object> d, string key, bool def)
+        {
+            object v;
+            if (d == null || !d.TryGetValue(key, out v) || v == null) return def;
+            if (v is bool) return (bool)v;
+            if (v is double) return Math.Abs((double)v) > 1e-9;
+            string s = v.ToString().Trim().ToLowerInvariant();
+            return s == "true" || s == "1" || s == "yes" || s == "on";
         }
 
         public static bool Do(string c, string a)

@@ -394,7 +394,10 @@ namespace IRDash
             "/api/library", "/api/library/thumb",       // W1-1: the RACES library list and its thumbnails
             "/api/library/video", "/api/talk/state", "/api/addon",
             "/api/review", "/api/review/traces", "/api/review/corners", "/api/review/progress",    // W4-1: the review engine only reads
-            "/api/room", "/api/engineer", "/api/engineer/ask", "/api/coaching", "/api/haptics", "/api/audit", "/api/protests", "/api/shorts", "/api/theme" };
+            "/api/room", "/api/engineer", "/api/engineer/ask", "/api/engineer/context", "/api/coaching", "/api/haptics", "/api/audit", "/api/protests", "/api/protest/clip", "/api/shorts", "/api/theme",
+            "/api/ha/flags", "/api/livery/catalog", "/api/liveries/catalog", "/api/livery/tp", "/api/liveries", "/api/g61", "/api/g61/ref",
+            "/api/weekend", "/api/rosters", "/api/director", "/api/galfetch",
+            "/api/youtube", "/api/youtube/preflight", "/api/youtube/frame", "/api/youtube/video" };
         public static bool ChangesState(string method, string path)
         {
             if (path == null) return false;

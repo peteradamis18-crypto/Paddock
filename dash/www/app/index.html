@@ -8,23 +8,35 @@
 <link rel="stylesheet" href="shell.css">
 </head>
 <body>
-<!-- THE TOP SCREEN (W3-1, docs/rework/PLAN.md 3 and 4.1): one page at a time behind four doors, one banner line, the race
-     screen while he drives. shell.js is the router; the pages are app/pages/*.js (mount / unmount). -->
+<!-- PADDOCK V2 TOP SCREEN SHELL: compact 56px persistent header with 5 Doors (HOME, GARAGE, DEBRIEF, STUDIO, COCKPIT),
+     live Steward Protest alert badge, Rig Ready 7/7 pill, and live digital clock & date. -->
 <header id="shellTop" class="shell-top">
-  <span class="brand">Paddock</span><span class="sep" aria-hidden="true">&middot;</span><span id="shellDate" class="date"></span>
+  <div class="shell-brand">
+    <span class="brand-mark" aria-hidden="true"></span>
+    <span class="brand">PADDOCK</span>
+  </div>
   <nav class="doors" aria-label="Pages">
     <button type="button" class="door" data-door="home">Home</button>
-    <button type="button" class="door" data-door="races">Races</button>
-    <button type="button" class="door" data-door="review">Review</button>
-    <button type="button" class="door" data-door="rig">Rig</button>
+    <button type="button" class="door" data-door="garage">Garage</button>
+    <button type="button" class="door" data-door="review">Debrief</button>
+    <button type="button" class="door" data-door="races">Studio</button>
+    <button type="button" class="door" data-door="rig">Cockpit</button>
   </nav>
+  <div class="shell-status">
+    <button type="button" id="shellProtests" class="st-pill st-protest" hidden></button>
+    <button type="button" id="shellRig" class="st-pill st-rig" title="Open Cockpit Health"><i class="st-dot" id="shellRigDot"></i><span id="shellRigTxt">RIG</span></button>
+    <div class="st-clock">
+      <span id="shellClock" class="clk"></span>
+      <span id="shellDate" class="date"></span>
+    </div>
+  </div>
 </header>
 <main id="page"></main>
 <div id="banner" class="banner shell-banner" role="status" aria-live="polite" hidden></div>
-<div id="raceHost" hidden></div><!-- the race screen (v2/race.html, W2-2): full screen while he drives -->
+<div id="raceHost" hidden></div><!-- the race screen (v2/race.html): full screen while he drives -->
 <div id="flagGlow" aria-hidden="true"></div>
 <div id="guestHost" hidden></div><!-- Friends mode (v2/guest.html) while a guest is on -->
-<div id="startup" hidden></div><!-- the start-up (W3-2, app/pages/startup.js) plays in here; the shell only shows and hides it -->
+<div id="startup" hidden></div><!-- the start-up (app/pages/startup.js) plays in here -->
 
 <script src="lib/data.js"></script><!-- the one connection to irdash (plain script: the race screen's frame borrows it) -->
 <script src="lib/format.js"></script>

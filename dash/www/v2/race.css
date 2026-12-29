@@ -1,111 +1,151 @@
-/* THE RACE SCREEN, version 3 (docs/rework/1000x/PLAN.md section 2; docs/rework/1000x/design-system.md; polish R4: PLAN section 7 and
-   docs/rework/1000x/polish/critique-race.md): the 1920 x 1080 top screen while he drives, read from the seat at about 1 m. Nothing under
-   24 px; colours only from design.css (tests\design-lint-test.ps1).
-   Boxes: A 24,24,1872,96 / B 24,136,912,312 / C 24,464,912,336 / D 24,816,912,240 / E 952,136,944,920.
-   Form rules (design-system.md): deltas are coloured digits on black, never a filled block; status chips are black letters on a filled
-   colour block in one fixed slot; class colours only as the filled number plate and the header band, only in multiclass; F3 lap colours
-   on the whole relative row (overlays.md 2), a pit car at half strength (overlays.md 3); no-data dashes grey; tabular digits set again on
-   anything that resets the font; each row's cells on one baseline; nothing blinks, nothing slides. */
+/* THE RACE SCREEN V2 (Pit Wall Upgrade): 1920 x 1080 top screen while driving, read from 1 m.
+   Colours only from design.css tokens.
+   Boxes: A 24,16,1872,92 / B 24,120,912,292 / C 24,424,912,400 (expanded map + 12s AI Engineer Ticker) /
+          D 24,836,912,228 / E 952,120,944,944. */
 body { background: var(--bg); }
 .race { position: relative; width: 1920px; height: 1080px; overflow: hidden; font-variant-numeric: tabular-nums; }
 .race * { font-variant-numeric: tabular-nums; }
 .race label { display: block; font-size: var(--t-body); line-height: 1.2; letter-spacing: var(--track); text-transform: uppercase;
   font-weight: 600; color: var(--ink-3); white-space: nowrap; }
-.zone { position: absolute; background: var(--panel); border-radius: 6px; overflow: hidden; transition: opacity var(--fast) var(--ease); }
+.zone { position: absolute; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; transition: opacity var(--fast) var(--ease); }
 .zone b { font-weight: 600; }
 
-/* status chips: black letters on the fill, one fixed slot so the numbers beside them never move */
-.ch { display: inline-block; justify-self: center; min-width: 64px; height: 32px; line-height: 32px; padding: 0 6px; border-radius: 4px; text-align: center;
+/* status chips */
+.ch { display: inline-block; justify-self: center; min-width: 64px; height: 30px; line-height: 30px; padding: 0 6px; border-radius: 4px; text-align: center;
   font-size: var(--t-body); font-weight: 700; letter-spacing: .04em; color: var(--chip-ink); visibility: hidden; }
 .ch.on { visibility: visible; }
-/* boxes (chip, plate) sit centred in the row; the texts share one baseline (an empty box would pull that baseline down) */
 .rr .ch, .rr .pl, .row .ch, .row .pl { align-self: center; }
 .ch.c-pit { background: var(--amber); } .ch.c-out { background: var(--chip-out); } .ch.c-tow { background: var(--chip-tow); }
 .ch.c-off { background: var(--chip-off); } .ch.c-dc { background: var(--chip-dc); }
-/* number plates: plain in a one-class race; the class colour (iRacing's own, else its palette slot) only in multiclass */
-.pl { display: grid; place-items: center; height: 34px; border-radius: 4px; background: var(--raise); color: var(--ink); font-weight: 600;
+
+/* number plates */
+.pl { display: grid; place-items: center; height: 32px; border-radius: 4px; background: var(--raise); color: var(--ink); font-weight: 600;
   font-size: var(--t-body); white-space: nowrap; }
 .pl.cl { background: var(--cls, var(--raise)); color: var(--chip-ink); }
 .pl.cl.light { color: var(--ink); }
-/* lap times: purple = class fastest, green = own best, plain ink otherwise; no value: the grey dash (critique-race 12) */
+
 .pu { color: var(--timing-purple) !important; }
 .gr { color: var(--timing-green) !important; }
 .race .none { color: var(--ink-3) !important; }
-/* names: never an ellipsis; too long for the column: condensed (overlays.md 13, broadcast.md 21) */
 .nm { overflow: hidden; text-overflow: clip; }
 .nm.cond { font-stretch: condensed; }
 
-/* ---------- A: the strip, one baseline (critique-race 19) ---------- */
-.strip { left: 24px; top: 24px; width: 1872px; height: 96px; display: flex; align-items: baseline; gap: 32px; padding: 20px 32px 0;
+/* ---------- A: the strip ---------- */
+.strip { left: 24px; top: 16px; width: 1872px; height: 92px; display: flex; align-items: center; gap: 22px; padding: 0 24px;
   white-space: nowrap; transition: background var(--fast) var(--ease), color var(--fast) var(--ease); }
 .strip .k { color: var(--ink-3); font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; }
 .strip .sep { color: var(--ink-4); }
-.a-pos { display: flex; align-items: baseline; gap: 14px; }
+.a-pos { display: flex; align-items: baseline; gap: 10px; }
 .a-pos b { font-size: var(--t-title); line-height: 1; color: var(--gold); }
 .a-pos span { font-size: var(--t-read); color: var(--ink-2); }
-/* W28-C (findings-pass-24 item 7): outside races the best-lap rank shrinks to --t-read and the 56 px slot is his best lap (TO BEAT is zone D's) */
 .race.practice .a-pos b { font-size: var(--t-read); }
-.a-best { display: flex; align-items: baseline; gap: 12px; font-size: var(--t-read); color: var(--ink); }
+.a-best { display: flex; align-items: baseline; gap: 10px; font-size: var(--t-read); color: var(--ink); }
 .a-best[hidden] { display: none; }
-.a-best .k { font-size: var(--t-body); }
+.a-best .k { font-size: var(--t-label); }
 .a-best b { font-size: var(--t-title); line-height: 1; color: var(--ink); }
-/* places gained since the start: ▲3 / ▼1 / = beside the position it changed (critique-race 10) */
 .a-pos .a-gain { margin-left: -2px; font-size: var(--t-read); font-weight: 600; color: var(--ink-3); }
 .a-pos .a-gain.up { color: var(--gain); }
 .a-pos .a-gain.down { color: var(--loss); }
-/* multiclass: the class plate, then the overall place small (critique-race 6) */
-.a-cls { display: flex; align-items: baseline; gap: 12px; font-size: var(--t-read); color: var(--ink-2); }
-.a-cls .pl { display: inline-block; height: 40px; line-height: 40px; padding: 0 12px; font-size: var(--t-body); font-weight: 700; letter-spacing: .04em; }
-.a-cls .k { font-size: var(--t-body); margin-left: 8px; }
+.a-cls { display: flex; align-items: baseline; gap: 10px; font-size: var(--t-read); color: var(--ink-2); }
+.a-cls .pl { display: inline-block; height: 36px; line-height: 36px; padding: 0 10px; font-size: var(--t-label); font-weight: 700; letter-spacing: .04em; }
+.a-cls .k { font-size: var(--t-label); margin-left: 6px; }
 .a-cls b { font-size: var(--t-read); color: var(--ink-2); }
-.a-lap { display: flex; align-items: baseline; gap: 12px; font-size: var(--t-read); color: var(--ink); }
+.a-lap { display: flex; align-items: baseline; gap: 10px; font-size: var(--t-read); color: var(--ink); }
 .a-lap b { font-size: var(--t-title); line-height: 1; }
-.a-lap .of { color: var(--ink-2); margin-left: -8px; }
+.a-lap .of { color: var(--ink-2); margin-left: -6px; }
 .a-lap .word { font-size: var(--t-title); line-height: 1; font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; }
-/* W11-D: WAITING, then the drive he is about to start (GR86 · ROAD AMERICA), a quiet label beside the word */
-.a-lap .dv { margin-left: 28px; font-size: var(--t-read); font-weight: 600; letter-spacing: var(--track); color: var(--ink-2); text-transform: uppercase; }
-/* the limiter: a chip, the strip's chip size (critique-race 20) */
-.a-lim { height: 40px; line-height: 40px; padding: 0 12px; border-radius: 4px; font-size: var(--t-body); font-weight: 700; letter-spacing: .04em; color: var(--chip-ink); }
+.a-lap .dv { margin-left: 20px; font-size: var(--t-read); font-weight: 600; letter-spacing: var(--track); color: var(--ink-2); text-transform: uppercase; }
+.a-lim { height: 38px; line-height: 38px; padding: 0 12px; border-radius: 4px; font-size: var(--t-body); font-weight: 700; letter-spacing: .04em; color: var(--chip-ink); }
 .a-lim.on { background: var(--chip-out); }
 .a-lim.off { background: var(--chip-dc); }
-/* card R6 (I2): his penalty, a filled chip for as long as iRacing shows it: red black flag and DQ, orange meatball. Card R9 (findings-pass-4
-   item 5, ergonomics.md 8 and 9): an alarm, seen without looking at it: 320 x 72 px at least, 40 px weight 700, centred in the strip, in the
-   lap counter's place (race.js hides the counter while it shows: one alert in one fixed place) */
-.a-pen { align-self: center; margin-top: -20px; min-width: 320px; height: 72px; line-height: 72px; padding: 0 24px; border-radius: 6px; text-align: center;
-  font-size: 40px; font-weight: 700; letter-spacing: .04em; color: var(--chip-ink); box-sizing: border-box; }
+.a-pen { min-width: 280px; height: 64px; line-height: 64px; padding: 0 20px; border-radius: 6px; text-align: center;
+  font-size: 36px; font-weight: 700; letter-spacing: .04em; color: var(--chip-ink); box-sizing: border-box; }
 .a-pen.p-black, .a-pen.p-dq { background: var(--chip-dc); }
 .a-pen.p-repair { background: var(--chip-tow); }
 .a-pen.p-slowdown { background: var(--amber); }
-/* card R6 (N3): on the grid and in the parade, the time to the green after the phase word */
-.a-lap .go { margin-left: 12px; font-size: var(--t-body); }
+.a-lap .go { margin-left: 10px; font-size: var(--t-label); }
 .a-lap .gt { font-size: var(--t-title); line-height: 1; }
 .a-fill { flex: 1; }
+
+/* V2 Pit Wall pills: Track/Air Temp & Wetness + Active Haptics Class */
+.a-wx {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 6px;
+  background: var(--raise);
+  border: 1px solid var(--line);
+  font-size: var(--t-body);
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.a-wx .wx-k { font-size: var(--t-micro); color: var(--ink-3); font-weight: 700; letter-spacing: var(--track); }
+.a-wx .wx-v { color: var(--ink); font-weight: 700; }
+.a-wx .wx-wet { padding: 2px 8px; border-radius: 4px; font-size: var(--t-micro); font-weight: 700; letter-spacing: .06em; background: var(--cyan-wash); color: var(--cyan); border: 1px solid var(--cyan); }
+.a-wx .wx-wet.dry { background: transparent; border-color: var(--line); color: var(--ink-3); }
+
+.a-hapt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 44px;
+  padding: 0 12px;
+  border-radius: 6px;
+  background: var(--gold-wash);
+  border: 1px solid var(--gold-dim);
+  font-size: var(--t-label);
+  font-weight: 700;
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  color: var(--gold);
+}
+.a-hapt .hk { font-size: var(--t-micro); color: var(--ink-3); }
+
 .a-stale { font-size: var(--t-read); color: var(--amber); }
-/* incidents: INC 4x / 17, no box; the digits amber within 3 of the limit (critique-race 9) */
 .a-inc { font-size: var(--t-read); color: var(--ink); }
-.a-inc .k { font-size: var(--t-body); }
+.a-inc .k { font-size: var(--t-label); }
 .a-inc.near #aIncN { color: var(--amber); }
-/* fuel: numbers 36 px, units 24 px grey (critique-race 16) */
-.a-fuel { font-size: var(--t-read); color: var(--ink); }
-.a-fuel .k { font-size: var(--t-body); }
-.a-fuel .u { font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); color: var(--ink-3); }
+
+/* Fuel + Enhanced Fuel Window bar */
+.a-fuel-wrap { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.a-fuel { font-size: var(--t-read); color: var(--ink); line-height: 1.05; }
+.a-fuel .k { font-size: var(--t-label); }
+.a-fuel .u { font-size: var(--t-label); font-weight: 600; letter-spacing: var(--track); color: var(--ink-3); }
 .a-fuel .of { color: var(--ink-2); }
-.a-fuel .pair { margin-left: 20px; }      /* card R6 (I16): FUEL 22.5  LAPS 8.1 / 21, two label/value pairs */
+.a-fuel .pair { margin-left: 16px; }
 .a-fuel .short { color: var(--loss); }
 .a-fuel .save { color: var(--amber); }
 .a-fuel.now, .a-fuel.now .k, .a-fuel.now .u, .a-fuel.now .v { color: var(--amber); font-weight: 600; }
-/* card R7 (findings-next N2): the pit call in place of the laps figure: SAVE 0.12 (amber), PIT LAP 37 (ink) +1 STOP; NO STOP after the laps */
 .a-fuel .sav { color: var(--amber); }
-.a-fuel .more { margin-left: 12px; color: var(--ink-2); }
-.a-fuel.restale, .a-fuel.restale span { color: var(--ink-3); }     /* after a refuel: the last numbers, greyed, until 3 new clean laps */
-/* under caution the strip's lap counter says so in amber */
+.a-fuel .more { margin-left: 10px; color: var(--ink-2); }
+.a-fuel.restale, .a-fuel.restale span { color: var(--ink-3); }
+
+.a-fbar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: 240px;
+  height: 10px;
+  padding: 2px;
+  border-radius: 3px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+.a-fbar i { flex: 1 1 0; height: 100%; border-radius: 1px; background: var(--raise); }
+.a-fbar i.ok, .a-fbar i.green { background: var(--gain); }
+.a-fbar i.save, .a-fbar i.amber { background: var(--amber); }
+.a-fbar i.short, .a-fbar i.red { background: var(--loss); }
+.a-fbar .f-fill { height: 100%; border-radius: 2px; background: var(--gain); }
+.a-fbar .f-fill.save { background: var(--amber); }
+.a-fbar .f-fill.short { background: var(--loss); }
+
 .race.caution .a-lap .word { color: var(--amber); }
 .race.caution .strip { box-shadow: inset 0 0 0 2px var(--amber); }
-/* W28-A (findings-pass-24 item 1): the flag is a chip in its own fixed slot (200 x 64 px, always reserved, right after the lap counter), in the
-   flag's colour, for as long as the light box shows the flag (the strip itself no longer flashes); it takes the lap counter's height like the
-   penalty chip, so nothing in the strip moves when it comes and goes */
-.a-flag { align-self: center; margin-top: -20px; box-sizing: border-box; flex: none; width: 200px; height: 64px; line-height: 64px; border-radius: 6px; text-align: center;
-  font-size: 40px; font-weight: 700; letter-spacing: .04em; color: var(--chip-ink); visibility: hidden; }
+
+.a-flag { box-sizing: border-box; flex: none; width: 184px; height: 56px; line-height: 56px; border-radius: 6px; text-align: center;
+  font-size: 34px; font-weight: 700; letter-spacing: .04em; color: var(--chip-ink); visibility: hidden; }
 .a-flag.on { visibility: visible; }
 .a-flag.f-yellow { background: var(--amber); }
 .a-flag.f-blue { background: var(--cyan); }
@@ -114,166 +154,170 @@ body { background: var(--bg); }
 .a-flag.f-white { background: var(--ink); }
 .a-flag.f-black { background: var(--bg); color: var(--ink); box-shadow: inset 0 0 0 2px var(--ink); }
 .a-flag.f-grid { background: var(--raise); color: var(--ink-2); }
-/* W28-C (item 7): in practice and qualifying, on a flying lap, the same slot says LAP VALID (green) or LAP CUT (red); 30 px so LAP VALID fits 200 px */
-.a-flag.lapv { font-size: 30px; }
+.a-flag.lapv { font-size: 26px; }
 .a-flag.f-valid { background: var(--gain); }
 .a-flag.f-cut { background: var(--loss); }
 
-/* ---------- B: the relative, seven rows of 44 px, the first lined up with the standings' header ---------- */
-.rel { left: 24px; top: 136px; width: 912px; height: 312px; padding: 0; }
-.rr { display: grid; grid-template-columns: 76px 88px minmax(0, 1fr) auto 76px 150px 190px; column-gap: 8px; align-items: baseline; align-content: center; height: 44px;
-  padding: 0 20px 0 12px; font-size: 28px; white-space: nowrap; color: var(--ink); }
+/* ---------- B: the relative (7 rows x 41 px) ---------- */
+.rel { left: 24px; top: 120px; width: 912px; height: 292px; padding: 0; }
+.rr { display: grid; grid-template-columns: 76px 88px minmax(0, 1fr) auto 76px 150px 190px; column-gap: 8px; align-items: baseline; align-content: center; height: 41px;
+  padding: 0 20px 0 12px; font-size: 26px; white-space: nowrap; color: var(--ink); }
 .rr + .rr { border-top: 1px solid var(--rule); }
 .rr .p { font-size: var(--t-read); font-weight: 600; text-align: right; color: var(--ink); }
 .rr .nm { color: var(--ink-2); }
 .rr .lt { text-align: right; color: var(--ink); }
-/* the live gap on the lap time's baseline, a step bigger, not a shout (overlays.md, relative) */
-.rr .gp { text-align: right; font-size: 32px; font-weight: 600; color: var(--ink); position: relative; }
-/* W8-P gap trend: a triangle just right of the gap, drawn in the row's right padding so no column and no number moves; up = the gap
-   closes, down = it opens; green when that is good for him (closing on the car ahead, the car behind falling back), red when not */
-.rr .gp.tup::after, .rr .gp.tdn::after { content: ""; position: absolute; left: 100%; top: 50%; margin: -9px 0 0 2px; width: 0; height: 0;
-  border-left: 8px solid transparent; border-right: 8px solid transparent; }
-.rr .gp.tup::after { border-bottom: 14px solid var(--gain); }
-.rr .gp.tdn::after { border-top: 14px solid var(--gain); }
+.rr .gp { text-align: right; font-size: 30px; font-weight: 600; color: var(--ink); position: relative; }
+.rr .gp.tup::after, .rr .gp.tdn::after { content: ""; position: absolute; left: 100%; top: 50%; margin: -8px 0 0 2px; width: 0; height: 0;
+  border-left: 7px solid transparent; border-right: 7px solid transparent; }
+.rr .gp.tup::after { border-bottom: 12px solid var(--gain); }
+.rr .gp.tdn::after { border-top: 12px solid var(--gain); }
 .rr .gp.tup.bad::after { border-bottom-color: var(--loss); }
 .rr .gp.tdn.bad::after { border-top-color: var(--loss); }
 .rr.me { background: var(--gold-wash); box-shadow: inset 4px 0 0 var(--gold); }
 .rr.me .p, .rr.me .nm { color: var(--gold); font-weight: 600; }
-/* F3 on the position, the plate and the name only (card R7, findings-live-2 item 12: the times keep their timing colours), red a lap
-   ahead of him, blue a lap behind; the standings use the same three cells (a class plate keeps its own digits) */
 .rr.ahead .p, .rr.ahead .nm, .rr.ahead .pl:not(.cl), .row.lapup .p, .row.lapup .nm, .row.lapup .pl:not(.cl) { color: var(--lap-ahead); }
 .rr.behind .p, .rr.behind .nm, .rr.behind .pl:not(.cl), .row.lapdn .p, .row.lapdn .nm, .row.lapdn .pl:not(.cl) { color: var(--lap-behind); }
 .rr .ch { color: var(--chip-ink) !important; }
-/* card R7 (findings-next N1) with card R8 (findings-pass-3 item 5): LAST stays a lap time; beside the name of the car right ahead CATCH 9 L
-   in the gain colour (he reaches it), of the car right behind CAUGHT 6 L in the loss colour while it closes; no /L rates */
-.rr .cx { font-size: 28px; font-weight: 600; color: var(--ink); }
+.rr .cx { font-size: 26px; font-weight: 600; color: var(--ink); }
 .rr .cx .k { font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); }
 .rr .cx.gain, .rr .cx.gain .k { color: var(--gain); }
 .rr .cx.loss, .rr .cx.loss .k { color: var(--loss); }
-/* W28-A (findings-pass-24 items 3 and 4): the gap to the car right ahead and right behind is the number he needs most in a race: 44 px (the
-   column is 190 px wide for it; line-height 1 keeps the row 44 px); with no CATCH mark the cx slot says AHEAD or BEHIND, 20 px grey (the second
-   named text under 24 px, tests\design-lint-test.ps1) */
-.rr .gp.nb { font-size: 44px; line-height: 1; }
+.rr .gp.nb { font-size: 40px; line-height: 1; }
 .rr .cx.lbl { font-size: 20px; font-weight: 600; letter-spacing: var(--track); color: var(--ink-3); }
-/* in the pit lane: the same colours at half strength (its chip stays full) */
 .rr.inpit > :not(.ch) { opacity: .5; }
 
-/* ---------- C: the map (lib/map.js) ---------- */
-.mapz { left: 24px; top: 464px; width: 912px; height: 336px; }
-.c-map { position: absolute; left: 0; top: 0; width: 912px; height: 336px; }
+/* ---------- C: expanded 400px Circuit Map + Live AI Race Engineer Ticker ---------- */
+.mapz { left: 24px; top: 424px; width: 912px; height: 400px; }
+.c-map { position: absolute; left: 0; top: 0; width: 912px; height: 400px; }
+.c-eng {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 10px;
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: 6px;
+  background: var(--bg);
+  border: 1px solid var(--gold);
+  box-shadow: inset 4px 0 0 var(--gold);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  z-index: 4;
+}
+.c-eng .eng-tag {
+  flex: none;
+  padding: 3px 8px;
+  border-radius: 4px;
+  background: var(--gold);
+  color: var(--gold-ink);
+  font-size: var(--t-micro);
+  font-weight: 700;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+.c-eng .eng-txt {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--t-body);
+  font-weight: 600;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
-/* ---------- D: the delta, LAST and BEST (or PB), the bar, the sectors and the lap clock ---------- */
-.split { left: 24px; top: 816px; width: 912px; height: 240px; padding: 12px 32px; }
-.d-top { display: flex; align-items: center; height: 100px; }
+/* ---------- D: delta, LAST/BEST, bar, sectors ---------- */
+.split { left: 24px; top: 836px; width: 912px; height: 228px; padding: 10px 28px; }
+.d-top { display: flex; align-items: center; height: 92px; }
 .d-delta { display: flex; align-items: baseline; gap: 16px; }
 .d-delta b { font-size: var(--t-display); line-height: 1; color: var(--ink); }
 .d-delta.ahead b { color: var(--gain); }
 .d-delta.behind b { color: var(--loss); }
-/* no delta (pit road, caution, lap 1): a quiet grey dash, no label (critique-race 4) */
 .d-delta.none b { color: var(--ink-4); font-size: var(--t-title); }
 .d-delta.none label { visibility: hidden; }
-/* W28-A (findings-pass-24 item 2): no delta in a race: the hero is the interval to the car ahead (AHEAD, 80 px) with the car behind on the second
-   line (BEHIND, 36 px); the zone is not dimmed under caution then, there is something to read; the top row is 20 px taller for the second line */
 .d-delta.iv { flex-wrap: wrap; align-items: baseline; column-gap: 16px; row-gap: 0; }
-.d-delta.iv b { font-size: 80px; color: var(--ink); }
+.d-delta.iv b { font-size: 72px; color: var(--ink); }
 .d-2 { display: flex; flex-basis: 100%; align-items: baseline; gap: 16px; }
 .d-2[hidden] { display: none; }
 .d-delta .d-2 b { font-size: var(--t-read); line-height: 1.1; color: var(--ink); }
 .race .d-2 label { display: inline; }
-.split.iv .d-top { height: 120px; }
+.split.iv .d-top { height: 112px; }
 .race.caution .split.iv { opacity: 1; }
-/* W28-C (findings-pass-24 item 8): on pit road the hero is his speed against the limit (72 / 80 KM/H), red over it; the pit clock on line two */
 .d-delta.pitd.over b#dNum { color: var(--loss); }
 .race .d-delta label { display: inline; }
 .d-times { margin-left: auto; display: flex; flex-direction: column; gap: 4px; }
-.d-t { display: flex; align-items: baseline; justify-content: flex-end; gap: 16px; }
+.d-t { display: flex; align-items: baseline; justify-content: flex-end; gap: 14px; }
 .race .d-t label { display: inline; }
-.d-t b { font-size: var(--t-read); line-height: 1.15; min-width: 170px; text-align: right; color: var(--ink); }
-.d-bar { position: relative; height: 14px; margin-top: 6px; border-radius: 3px; background: var(--bg); }
+.d-t b { font-size: var(--t-read); line-height: 1.15; min-width: 164px; text-align: right; color: var(--ink); }
+.d-bar { position: relative; height: 12px; margin-top: 6px; border-radius: 3px; background: var(--bg); }
 .d-bar i { position: absolute; top: 0; bottom: 0; left: 50%; width: 50%; transform-origin: left center; transform: scaleX(0);
   transition: transform .25s linear; background: var(--loss); }
 .d-bar.ahead i { left: auto; right: 50%; transform-origin: right center; background: var(--gain); }
 .d-bar em { position: absolute; left: 50%; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--ink-3); }
 .d-bar.off { visibility: hidden; }
-.d-sec { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); column-gap: 12px; margin-top: 12px; }
+.d-sec { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); column-gap: 12px; margin-top: 10px; }
 .d-sec .sc { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; align-items: baseline; white-space: nowrap; }
 .d-sec .sl { font-size: var(--t-body); font-weight: 600; color: var(--ink-3); }
 .d-sec .sv { font-size: var(--t-read); line-height: 1.1; text-align: left; color: var(--ink); }
-/* under a crossed sector: its delta to his best sector; under one to come: his best, the target (critique-race 18) */
-.d-sec .sp { grid-column: 2; font-size: var(--t-body); line-height: 1.2; text-align: left; color: var(--ink-3); }
+.d-sec .sp { grid-column: 2; font-size: var(--t-body); line-height: 1.15; text-align: left; color: var(--ink-3); }
 .d-sec .sp.up { color: var(--gain); }
 .d-sec .sp.down { color: var(--loss); }
 .d-sec .clk { grid-template-columns: 1fr; }
 .d-sec .clk .sv { text-align: right; color: var(--ink-3); }
-.d-sec.n5 .sv, .d-sec.n6 .sv, .d-sec.n7 .sv, .d-sec.n8 .sv { font-size: 28px; }
-/* card R6 (I3): after his flag D is the gap to the winner in the ink; card R7 (findings-live-2 item 11): FINISHED once, in the strip,
-   so nothing where the sectors were */
+.d-sec.n5 .sv, .d-sec.n6 .sv, .d-sec.n7 .sv, .d-sec.n8 .sv { font-size: 26px; }
 .d-delta.fin b { color: var(--ink); }
-.d-sec.done { display: block; margin-top: 30px; }
-/* card R9 (findings-pass-4 item 12): towed, the hero is TOW 1:12 counting down; out of the race, OUT · LAP 23 (96 px ink, no label) */
+.d-sec.done { display: block; margin-top: 24px; }
 .d-delta.gone b { color: var(--ink); white-space: nowrap; }
 .d-delta.gone label { display: none; }
-/* P5 (findings-pass-5 item 9): RETIRED · LAP 23 is longer than OUT · LAP 23 was: 72 px so LAST and BEST keep their place in zone D */
-.d-delta.gone.out b { font-size: 72px; }
-/* card R7 (item 13): on the grid and in the formation lap the hero is the target, BEST HERE and his PB here (56 px ink); his best sectors grey */
+.d-delta.gone.out b { font-size: 64px; }
 .d-delta.here b { font-size: var(--t-title); color: var(--ink); }
 .d-delta.here.none b { color: var(--ink-4); }
 .d-sec .sv.tg { color: var(--ink-3); }
-/* card R7 (N7) with card R8 (findings-pass-3 item 15): his last five laps as deltas to his best on their own line under the sectors,
-   30 px with 16 px gaps, oldest on the left (24 px run together beside the sectors); the sectors 28 px above them */
-.d-sec.has5 { grid-auto-flow: row; margin-top: 8px; row-gap: 6px; }
+.d-sec.has5 { grid-auto-flow: row; margin-top: 6px; row-gap: 4px; }
 .d-sec.has5.n2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .d-sec.has5.n3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .d-sec.has5.n4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .d-sec.has5.n5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .d-sec.has5.n6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-.d-sec.has5 .sc:not(.clk) .sv { font-size: 28px; }
+.d-sec.has5 .sc:not(.clk) .sv { font-size: 26px; }
 .d-sec.has5 .sp { line-height: 1.1; }
-.d-sec .clk.five { grid-column: 1 / -1; display: flex; align-items: baseline; justify-content: flex-start; gap: 16px; }
-.d-sec .clk.five .lv { font-size: 30px; line-height: 1; font-weight: 600; color: var(--ink); }
+.d-sec .clk.five { grid-column: 1 / -1; display: flex; align-items: baseline; justify-content: flex-start; gap: 14px; }
+.d-sec .clk.five .lv { font-size: 28px; line-height: 1; font-weight: 600; color: var(--ink); }
 .race.caution .split { opacity: .35; }
 
-/* ---------- E: the standings: 44 px rows to 20 cars, 36 px (30 px digits) above, 32-35 px when class headers need it ---------- */
-.stand { left: 952px; top: 136px; width: 944px; height: 920px; padding: 0; }
+/* ---------- E: standings ---------- */
+.stand { left: 952px; top: 120px; width: 944px; height: 944px; padding: 0; }
 #eRows { --rh: 44px; }
 .row { position: relative; display: grid; grid-template-columns: 52px 50px 80px minmax(0, 1fr) 72px 148px 132px 122px; column-gap: 6px;
   align-items: baseline; align-content: center; height: var(--rh); padding: 0 16px 0 8px; font-size: 24px; white-space: nowrap; color: var(--ink); }
-#eRows.big .row { font-size: 28px; }
-/* card R7 (findings-live-2 item 5): a small field's rows grow to 72 px; from 64 px the xl look: 32 px names, 40 px positions, 72 x 48 plates */
-#eRows.xl .row { font-size: 32px; grid-template-columns: 60px 50px 80px minmax(0, 1fr) 72px 156px 144px 124px; }
-#eRows.xl .row .p { font-size: 40px; }
-#eRows.xl .row .pl { width: 72px; height: 48px; max-height: 48px; font-size: 28px; }
-#eRows.mid .row { font-size: 26px; }
-#eRows.mid .row .p, #eRows.mid .row .lt, #eRows.mid .row .gp, #eRows.mid .row .iv { font-size: 30px; }
+#eRows.big .row { font-size: 26px; }
+#eRows.xl .row { font-size: 30px; grid-template-columns: 60px 50px 80px minmax(0, 1fr) 72px 156px 144px 124px; }
+#eRows.xl .row .p { font-size: 38px; }
+#eRows.xl .row .pl { width: 72px; height: 46px; max-height: 46px; font-size: 26px; }
+#eRows.mid .row { font-size: 24px; }
+#eRows.mid .row .p, #eRows.mid .row .lt, #eRows.mid .row .gp, #eRows.mid .row .iv { font-size: 28px; }
 .row + .row { border-top: 1px solid var(--rule); }
 .row .p { text-align: right; font-weight: 600; color: var(--ink); }
-#eRows.big .row .p { font-size: 32px; }
-#eRows.small .row .p { font-size: 28px; }
+#eRows.big .row .p { font-size: 30px; }
+#eRows.small .row .p { font-size: 26px; }
 .row .mk { font-size: var(--t-body); font-weight: 600; }
-/* card R6 (I4): the arrow is in the ink (green already means "own best" in the LAST column; the arrow's shape says up or down) */
 .row .mk.up, .row .mk.down { color: var(--ink); }
-/* after his flag: the places won from the grid in place of INT, a result (card R7, findings-live-2 item 21): ▲ --gain, ▼ --loss, = grey,
-   as Fmt.result on HOME and RACES (the live 3 s marks above stay ink) */
 .row .iv.pg { color: var(--ink-3); }
 .row .iv.pg.up { color: var(--gain); }
 .row .iv.pg.down { color: var(--loss); }
-/* N11 (long races): the lap of a car's last stop, plain grey in the chip's slot while it has no chip; card R8 (findings-pass-3 item 4):
-   PIT 14 at 20 px, 600, --ink-3 (a quiet note beside the chip; L14 read as the leader's L18 one column away). The one text under 24 px
-   on this page, by the lead's decision (tests\design-lint-test.ps1 names it) */
 .ch.stop { visibility: visible; background: none; color: var(--ink-3); font-weight: 600; letter-spacing: 0; }
 .row .ch.stop { font-size: 20px; }
-/* the holder of the class's fastest lap, all session (critique-race 13) */
 .row .mk.fl { font-weight: 700; letter-spacing: var(--track); color: var(--timing-purple); }
 .row .pl { height: calc(var(--rh) - 6px); max-height: 40px; }
 .row .nm { color: var(--ink-2); }
 .row .lt, .row .gp, .row .iv { text-align: right; }
-.row .gp.lc { font-size: var(--t-body) !important; color: var(--ink-3); }   /* the class leader's laps done (L31), grey */
+.row .gp.lc { font-size: var(--t-body) !important; color: var(--ink-3); }
 .row .ch { min-width: 60px; height: 30px; line-height: 30px; }
 .row.me { background: var(--gold-wash); box-shadow: inset 4px 0 0 var(--gold); }
 .row.me .p, .row.me .nm { color: var(--gold); font-weight: 600; }
 .row.inpit > :not(.ch) { opacity: .5; }
 .row.gone .nm, .row.gone .lt, .row.gone .gp, .row.gone .iv { color: var(--ink-3); }
-/* class header: the class name on its band; the column labels over their own columns (critique-race 5, 15) */
 .row.head { height: 32px; font-size: var(--t-body); color: var(--ink-3); letter-spacing: var(--track); text-transform: uppercase; font-weight: 600;
   box-shadow: inset 6px 0 0 var(--ink-4); }
 .row.head.tall { height: 44px; }
@@ -289,17 +333,11 @@ body { background: var(--bg); }
 .row.ghost .nm { color: var(--gold); letter-spacing: var(--track); text-transform: uppercase; font-weight: 600; }
 .row.empty-row .nm { color: var(--ink-3); }
 
-/* ---------- card R6: on the grid and in the parade the relative's gaps are distances, not racing gaps: grey ---------- */
 .race.ph-grid .rr .gp, .race.ph-formation .rr .gp { color: var(--ink-3); }
-/* card R9 (findings-pass-4 item 14): there each car's QUAL time stands in the gap's place, a lap time like the LAST column (28 px ink) */
-.race .rr .gp.q { font-size: 28px; font-weight: 400; color: var(--ink); }
-
-/* ---------- a race part older than 2 s: the gaps are estimates that are not fresh, so they grey (broadcast.md 12, 30) ---------- */
+.race .rr .gp.q { font-size: 26px; font-weight: 400; color: var(--ink); }
 .race.old .rr .gp, .race.old .row:not(.head) .gp, .race.old .row:not(.head) .iv { color: var(--ink-3); }
-/* W28-C (findings-pass-24 item 4): one GAP or INT held from its timing point for 3 s (irdash's gOld / iOld): the same grey, that cell only */
 .race .row .gp.held, .race .row .iv.held { color: var(--ink-3); }
 
-/* ---------- the feed stopped: the screen stays, greyed ---------- */
 .race.stale .zone, .race.stale .zone * { color: var(--ink-3) !important; }
 .race.stale .row.me, .race.stale .rr.me { background: transparent; box-shadow: inset 4px 0 0 var(--ink-4); }
 .race.stale .pl, .race.stale .ch, .race.stale .a-flag, .race.stale .d-bar i { background: var(--raise) !important; }
@@ -307,6 +345,4 @@ body { background: var(--bg); }
 .race.stale .a-stale, .race.stale .a-stale * { color: var(--amber) !important; }
 
 @media (prefers-reduced-motion: reduce) { .zone, .strip, .d-bar i { transition: none; } }
-
-/* W19-C: WAITING (no session yet) shows the head only: the relative, the map, the lap panel and the right board have nothing to say */
 .race.nodata .rel, .race.nodata .mapz, .race.nodata .split, .race.nodata .stand { visibility: hidden; }

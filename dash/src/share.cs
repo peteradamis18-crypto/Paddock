@@ -804,7 +804,7 @@ namespace IRDash
             string venc = enc == "libx264" ? "-c:v libx264 -preset veryfast -crf 21 -maxrate 20M -bufsize 40M -g 120 -profile:v high"
                                             : "-c:v h264_nvenc -preset p5 -tune hq -rc vbr -cq 22 -b:v 0 -maxrate 20M -bufsize 40M -g 120 -profile:v high";
             string args = "-hide_banner -y -loglevel error -i \"" + clip.File + "\" -f rawvideo -pix_fmt bgra -video_size " + ShareDraw.W + "x" + ShareDraw.SH + " -framerate 60 -i pipe:0 -i \"" + plate + "\" " +
-                          "-/filter_complex \"" + Path.Combine(tdir, "graph.txt") + "\" -map \"[o]\" -an " + venc + " -pix_fmt yuv420p -r 60 -colorspace bt709 -color_primaries bt709 -color_trc bt709 -movflags +faststart -f mp4 \"" + tmp + "\"";
+                          "-/filter_complex \"" + Path.Combine(tdir, "graph.txt") + "\" -map \"[o]\" -map 0:a? " + venc + " -pix_fmt yuv420p -r 60 -colorspace bt709 -color_primaries bt709 -color_trc bt709 -c:a aac -b:a 192k -movflags +faststart -f mp4 \"" + tmp + "\"";
             lock (gate) j.Encoder = enc;
             ProcessStartInfo psi = new ProcessStartInfo(Recorder.FfmpegExe, args); psi.UseShellExecute = false; psi.CreateNoWindow = true; psi.RedirectStandardInput = true; psi.RedirectStandardError = true; psi.WorkingDirectory = tdir;
             Process p = Process.Start(psi);

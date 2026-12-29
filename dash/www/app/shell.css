@@ -1,48 +1,200 @@
-/* The shell (W3-1): the header with the four doors, the one page area, the one banner, the race screen's layer.
-   Colours and sizes come from design.css only (tests\design-lint-test.ps1). The header is 88 px: its words sit on y 40 (PLAN 4.1).
-   The doors are --t-read (36 px): the card's 32 px is not on the type scale. The banner is --t-banner (48 px, PLAN 4.1). */
-.shell-top { position: fixed; top: 0; left: 0; right: 0; height: 88px; z-index: 50; display: flex; align-items: center; gap: 16px;
-  padding: 0 48px; pointer-events: none; }
-.shell-top > * { pointer-events: auto; }
-.shell-top .brand { font-size: var(--t-body); font-weight: 600; letter-spacing: .24em; text-transform: uppercase; color: var(--ink); }
-/* the separator is .sep, not .dot: a page's own .dot must never restyle the header (critique-pages 0.1) */
-.shell-top .sep { font-size: var(--t-body); color: var(--dim); }
-/* P2 (findings-live-2 item 16): the header's date is a label like every other date on the doors: THU 3 DEC, 600, caps, --ink-3 */
-.shell-top .date { font-size: var(--t-body); font-weight: 600; color: var(--ink-3); letter-spacing: var(--track); text-transform: uppercase; }
-.doors { margin-left: auto; display: flex; gap: 8px; }
-.door { min-height: 72px; padding: 0 24px; background: none; border: 0; border-bottom: 3px solid transparent; border-radius: 0;
-  font-size: var(--t-read); font-weight: 400; letter-spacing: var(--track); text-transform: uppercase; color: var(--muted);
-  transition: color var(--fast) var(--ease), border-color var(--fast) var(--ease); }
-.door:hover, .door:focus-visible { color: var(--ink); }
-.door.on { color: var(--gold); border-bottom-color: var(--gold); }
-/* no CLOSE (1000x H2, critique-pages 0.5): it did what the HOME door does; Esc and the deck's HOME key remain. The doors end at
-   1872 px on every page. */
-/* under the doors: the same 2 px rule on every door, HOME too (P2, findings-live-2 item 22: the header must not change between
-   doors); HOME keeps no fill, its top is empty on purpose */
-.shell-top { border-bottom: 2px solid var(--line); }
-body:not(.at-home) .shell-top { background: var(--bg); }
+/* PADDOCK V2 Shell: compact 56px persistent top header, 5 Doors, live Protest Alert + Rig Ready 7/7 + Digital Clock.
+   Colours and sizes come strictly from design.css tokens. */
+.shell-top {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 56px;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 0 24px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
 
-/* the one page. HOME gets the whole 1920 x 1080 (its zones are PLAN 4.1's screen boxes; the header floats over its empty top);
-   every other page starts under the header. contain: layout makes a page's own fixed layers (a bottom bar, an open card) sit
-   inside this box, so they never cover the doors. */
-#page { position: fixed; inset: 0; z-index: 1; contain: layout; overflow: hidden; }
-body:not(.at-home) #page { top: 88px; }
-#page > .shell-msg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: var(--t-read); color: var(--muted); }
-#page iframe.host { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: var(--bg); }
+.shell-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+}
+.shell-brand .brand-mark {
+  width: 10px;
+  height: 22px;
+  border-radius: 2px;
+  background: var(--gold);
+}
+.shell-top .brand {
+  font-size: var(--t-body);
+  font-weight: 700;
+  letter-spacing: .22em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
 
-/* the one banner line, bottom centre: under HOME's RIG band and under the race screen's delta bar (y 1000), so it covers no text there.
-   Exactly one thing at a time (shell.js picks: restarting / offline, kids, key message, tow, the page's own line). */
-.shell-banner { text-transform: uppercase; position: fixed; left: 50%; bottom: 8px; z-index: 990; transform: translateX(-50%); max-width: 1880px; min-height: 76px;
-  display: flex; align-items: center; justify-content: center; padding: 0 32px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  font-size: var(--t-banner); line-height: 1.2; pointer-events: none; box-shadow: 0 6px 28px var(--bg); }
-/* a page with its own bar at the bottom (RACES' select bar, 120 px) says so: the banner sits above it */
-body.page-bar .shell-banner { bottom: 136px; }
-/* RESTARTING (the first 30 s after the stream drops: nothing to press) in amber; OFFLINE · PRESS HOME after that in red (S1/I5) */
+.doors {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  height: 100%;
+  margin-left: 16px;
+}
+.door {
+  height: 100%;
+  padding: 0 20px;
+  background: none;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  font-size: var(--t-label);
+  font-weight: 600;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  transition: color var(--fast) var(--ease), border-color var(--fast) var(--ease), background-color var(--fast) var(--ease);
+}
+.door:hover, .door:focus-visible {
+  color: var(--ink);
+  background: var(--raise);
+}
+.door.on {
+  color: var(--gold);
+  border-bottom-color: var(--gold);
+  background: var(--gold-wash);
+}
+
+/* Right status cluster: Protest Alert, Rig Ready Pill, Digital Clock & Date */
+.shell-status {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+}
+.st-pill {
+  height: 36px;
+  padding: 0 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line-strong);
+  background: var(--raise);
+  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--t-micro);
+  font-weight: 700;
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  white-space: nowrap;
+  transition: border-color var(--fast) var(--ease), background-color var(--fast) var(--ease);
+}
+.st-pill:hover, .st-pill:focus-visible { border-color: var(--ink); }
+
+.st-pill.st-protest {
+  border-color: var(--loss);
+  background: var(--loss-wash);
+  color: var(--loss);
+}
+.st-pill.st-protest:hover { background: var(--loss); color: var(--bg); }
+
+.st-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--ink-4);
+  flex: none;
+}
+.st-dot.ok { background: var(--gain); }
+.st-dot.warn { background: var(--amber); }
+.st-dot.bad { background: var(--loss); }
+.st-pill.st-rig.bad { border-color: var(--loss); color: var(--loss); background: var(--loss-wash); }
+.st-pill.st-rig.warn { border-color: var(--amber); color: var(--amber); background: var(--amber-wash); }
+.st-pill.st-rig.ok { border-color: var(--line); color: var(--ink-2); }
+
+.st-clock {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding-left: 12px;
+  border-left: 1px solid var(--line);
+  white-space: nowrap;
+}
+.st-clock .clk {
+  font-size: var(--t-read);
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.st-clock .date {
+  font-size: var(--t-micro);
+  font-weight: 600;
+  color: var(--ink-3);
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+}
+
+/* Page mount viewport: always starts right under the 56px persistent header */
+#page {
+  position: fixed;
+  top: 56px;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+  contain: layout;
+  overflow: hidden;
+}
+#page > .shell-msg {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--t-read);
+  color: var(--muted);
+}
+#page iframe.host {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: var(--bg);
+}
+
+/* Bottom status banner */
+.shell-banner {
+  text-transform: uppercase;
+  position: fixed;
+  left: 50%;
+  bottom: 12px;
+  z-index: 990;
+  transform: translateX(-50%);
+  max-width: 1840px;
+  min-height: 60px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 28px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--t-banner);
+  font-weight: 600;
+  line-height: 1.2;
+  pointer-events: none;
+  box-shadow: 0 8px 32px var(--bg);
+}
+body.page-bar .shell-banner { bottom: 112px; }
 .shell-banner.restarting { border-color: var(--amber); color: var(--amber); }
 .shell-banner.offline { border-color: var(--loss); color: var(--loss); }
 .shell-banner.kids { border-color: var(--gold); color: var(--gold); }
 .shell-banner.tow { border-color: var(--amber); color: var(--amber); }
-.shell-banner.deck { border-color: var(--amber); color: var(--amber); }      /* S2: DECK RESTARTING, a wait like RESTARTING */
+.shell-banner.deck { border-color: var(--amber); color: var(--amber); }
 .shell-banner.key { border-color: var(--gold); }
 .shell-banner.key-wait { border-color: var(--amber); color: var(--amber); }
 .shell-banner.key-no { border-color: var(--loss); color: var(--loss); }
@@ -52,15 +204,35 @@ body.page-bar .shell-banner { bottom: 136px; }
 body.race-on .shell-top, body.race-on #page { visibility: hidden; }
 
 #startup { position: fixed; inset: 0; z-index: 1000; background: var(--bg); }
-/* Friends mode: over the pages and the race screen, under the banner */
 #guestHost { position: fixed; inset: 0; z-index: 930; }
 #guestHost iframe { width: 100%; height: 100%; border: 0; display: block; background: transparent; }
-/* W18-B: LISTENING carries a thin gold bar under the word that empties over its 10 s (a CSS animation; the page has no timer for it) */
-.shell-banner[data-listen="1"]::after { content: ""; position: absolute; left: 24px; right: 24px; bottom: 10px; height: 4px; border-radius: 2px;
-  background: var(--gold); transform-origin: left center; animation: listen-bar 10s linear forwards; }
-/* W25-C: the hint under STARTING / LISTENING (shell.js sets data-hint from /api/voice): dim, the read size, the names in their own case;
-   the banner grows to hold it, the word stays centred in the part above */
-.shell-banner[data-hint] { min-height: 136px; padding-bottom: 60px; }
-.shell-banner[data-hint]::before { content: attr(data-hint); position: absolute; left: 24px; right: 24px; bottom: 20px; text-align: center; text-transform: none;
-  font-size: var(--t-read); line-height: 1.2; font-weight: 400; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; }
+
+.shell-banner[data-listen="1"]::after {
+  content: "";
+  position: absolute;
+  left: 20px;
+  right: 20px;
+  bottom: 8px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--gold);
+  transform-origin: left center;
+  animation: listen-bar 10s linear forwards;
+}
+.shell-banner[data-hint] { min-height: 112px; padding-bottom: 48px; }
+.shell-banner[data-hint]::before {
+  content: attr(data-hint);
+  position: absolute;
+  left: 20px;
+  right: 20px;
+  bottom: 14px;
+  text-align: center;
+  text-transform: none;
+  font-size: var(--t-read);
+  line-height: 1.2;
+  font-weight: 400;
+  color: var(--ink-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 @keyframes listen-bar { from { transform: scaleX(1); } to { transform: scaleX(0); } }

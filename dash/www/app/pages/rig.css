@@ -1,158 +1,217 @@
-/* RIG (W5-1, G2). Colours and sizes from design.css only; nothing under 24 px (a seat page). Every selector starts with .rig (decision
-   11: the old unscoped .dot rule restyled the shell header's separator). The page area is 1920 x 992 under the shell's header.
-   The three looks (critique-pages.md section 4): STATUS = label (24 px caps, ink-3) + value (36 px, ink), optional 20 px dot;
-   SWITCH = one connected pill, the current segment filled in ink; ACTION = .btn outline. Targets 72 px tall, 16 px apart.
-   Gold only for FIX on a fault. */
-.rig { position: absolute; inset: 0; padding: 24px 64px; display: flex; flex-direction: column; gap: 24px; }
-.rig.stale { opacity: .45; }
-.rig .dot { flex: none; display: inline-block; width: 20px; height: 20px; border-radius: 50%; background: var(--ink-4); }
+/* COCKPIT Door V2 (dash/www/app/pages/rig.css):
+   4 unified inline control modules under persistent Rig Ready header.
+   Every selector strictly scoped under .rig. Zero raw colour literals. */
+.rig {
+  position: absolute;
+  inset: 0;
+  padding: 16px 24px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow: hidden;
+}
+.rig.stale { opacity: .48; }
+
+.rig .dot { flex: none; display: inline-block; width: 14px; height: 14px; border-radius: 50%; background: var(--ink-4); }
 .rig .dot.ok { background: var(--gain); }
 .rig .dot.bad { background: var(--loss); }
 .rig .dot.amber { background: var(--amber); }
-.rig .k { font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; color: var(--ink-3); white-space: nowrap; }
-.rig .val { font-size: var(--t-read); line-height: 1.15; color: var(--ink); white-space: nowrap; }
-.rig .val.off { color: var(--ink-3); }
-.rig .val.ok { color: var(--gain); }
-.rig .val.bad { color: var(--loss); }
-.rig .val.amber { color: var(--amber); }
-/* .tag is the one status chip now (design.css .status-chip, S1/I15): DEFAULT, NOT PLUGGED IN, EMPTYING, NOT DONE */
 
-.rig .line { margin: 0; font-size: var(--t-read); color: var(--ink-3); }
-.rig .btn { min-height: 72px; }
-.rig .btn.act { padding: 0 24px; }
-.rig .btn:disabled { opacity: .45; }
-
-/* the ready band: dot + RIG READY (ink, never gold) or the first fault in red; FIX right, the page's only gold */
-.rig .rg-ready { flex: none; display: flex; align-items: center; gap: 24px; min-height: 80px; }
-.rig .rg-ready .dot { width: 24px; height: 24px; }
-.rig .rg-ready .say { margin: 0; font-size: var(--t-title); font-weight: 600; letter-spacing: var(--track); line-height: 1.1; color: var(--ink); }
+.rig .rg-top {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.rig .rg-ready { display: flex; align-items: center; gap: 12px; }
+.rig .rg-ready .say { font-size: var(--t-read); font-weight: 700; letter-spacing: var(--track); color: var(--ink); }
 .rig .rg-ready.fault .say { color: var(--loss); }
 .rig .rg-ready.fault.warn .say { color: var(--amber); }
-.rig .rg-ready.wait .say, .rig .rg-ready.checking .say { color: var(--ink-3); }
-.rig .rg-ready .also { flex: 1; font-size: var(--t-read); color: var(--ink-3); }
-.rig .rg-ready .fix { min-width: 240px; }
-/* W31-A: irdash's answer to FIX (its own say), 6 s, hidden by the CSS clock (no timer in rig.js) */
-.rig .rg-ready .fixsay { font-size: var(--t-read); font-weight: 600; letter-spacing: var(--track); color: var(--amber); animation: rig-gone 0s linear 6s forwards; }
-.rig .rg-ready .fixsay[hidden] { display: none; }
+.rig .rg-ready .also { font-size: var(--t-label); font-weight: 600; color: var(--ink-3); }
+.rig .rg-ready .fixsay { font-size: var(--t-label); font-weight: 700; color: var(--amber); }
 
-/* W10-E: the seven apps by name under the title, small grey caps with a dot each; a word that is not fine takes its dot's colour.
-   The negative top margin keeps LAST RACE close under the band (the row adds 32 px, not 56). */
-.rig .rg-seven { flex: none; display: flex; flex-wrap: nowrap; align-items: center; gap: 0 40px; min-height: 32px; margin-top: -8px; padding: 0 16px; }
-.rig .rg-seven .sv { display: inline-flex; align-items: center; gap: 12px; font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); color: var(--ink-3); white-space: nowrap; }
-.rig .rg-seven .sv .dot { width: 16px; height: 16px; }
-.rig .rg-seven .sv.bad { color: var(--loss); }
-.rig .rg-seven .sv.amber { color: var(--amber); }
-.rig.on-ac .rg-seven { display: none; }
-/* W10-E: the mic's device name in caps (the text itself keeps its own case; the DEFAULT badge is already caps) */
-.rig .rg-set .mic { text-transform: uppercase; }
+.rig .rg-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+.rig .rg-tab {
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink-2);
+  font-size: var(--t-micro);
+  font-weight: 700;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+.rig .rg-tab:hover { border-color: var(--line-strong); color: var(--ink); }
+.rig .rg-tab.on { border-color: var(--gold); background: var(--gold-wash); color: var(--gold); }
 
-/* P2 (findings-live-2 item 10): minmax(0, 1fr), so a long value can never push the right column past the 64 px margin (it ran to 1900) */
-.rig .rg-main { flex: 1; min-height: 0; display: grid; grid-template-columns: 760px minmax(0, 1fr); gap: 64px; }
-.rig .rg-left { min-height: 0; display: flex; flex-direction: column; gap: 24px; }
-.rig .rg-right { min-height: 0; display: flex; flex-direction: column; }
+.rig .rg-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-right: 4px; }
+.rig .rg-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.rig .rg-card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.rig .rg-card.span2 { grid-column: 1 / -1; }
 
-/* the seven apps: 2 columns x 4 rows, no boxes; a fine row is a dot and a name; a fault row is filled --raise with its word in red */
-.rig .rg-rows { flex: none; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 52px; grid-auto-flow: row dense; gap: 4px 24px; }
-.rig .rg-row.bad, .rig .rg-row.amber { grid-column: span 2; }      /* a fault row takes the whole width: its word always fits */
-.rig .rg-row { display: flex; align-items: center; gap: 16px; padding: 0 16px; border-radius: 6px; min-width: 0; }
-.rig .rg-row .nm { font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); color: var(--ink-2); white-space: nowrap; }
-.rig .rg-row .wd { margin-left: auto; font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); white-space: nowrap; color: var(--ink-3); }
-.rig .rg-row.bad { background: var(--raise); }
-.rig .rg-row.bad .nm { color: var(--ink); }
-.rig .rg-row .wd.bad { color: var(--loss); }
-.rig .rg-row .wd.amber { color: var(--amber); }
+.rig .rg-ch { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.rig .rg-ch span { font-size: var(--t-micro); font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); }
+.rig .rg-ch em { font-style: normal; font-size: var(--t-micro); font-weight: 700; color: var(--gold); letter-spacing: .08em; }
+.rig .rg-ch.mt { margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--rule); }
+.rig .btn.sm { min-height: 36px; padding: 0 12px; font-size: var(--t-micro); }
+.rig .rg-empty { padding: 18px; border: 1px dashed var(--line); border-radius: var(--radius-sm); font-size: var(--t-label); color: var(--ink-3); }
 
-/* NIGHT CHECK and QUIET PC: status lines */
-.rig .rg-night { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; min-height: 52px; padding: 0 16px; }
-.rig .rg-night .k { width: 224px; }
-.rig .rg-night .val { font-size: var(--t-read); display: inline-flex; align-items: baseline; gap: 12px; color: var(--ink); }
-/* P2 (item 20): the time in --ink, the separator quiet, the word in its state colour; no dot */
-.rig .rg-night .val .sep { color: var(--ink-3); }
-.rig .rg-night .w.ok { color: var(--gain); }
-.rig .rg-night .w.off { color: var(--ink-3); }
-.rig .rg-night .w.bad { color: var(--loss); }
-.rig .rg-night .w.amber { color: var(--amber); }
-.rig .rg-night .tm.amber { color: var(--amber); }
-/* what the night found, on its own line under the value (never cut short) */
-.rig .rg-night .names { flex-basis: 100%; padding-left: 256px; font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); color: var(--ink-2); }
-.rig .rg-quiet { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 0 16px; }
-.rig .rg-quiet .qhead { display: flex; align-items: center; gap: 16px; min-height: 52px; }
-.rig .rg-quiet .qhead .k { width: 224px; }
-.rig .rg-quiet .items { display: flex; flex-wrap: wrap; gap: 8px 32px; }
-.rig .rg-quiet .it { display: inline-flex; align-items: center; gap: 12px; font-size: var(--t-body); color: var(--ink-2); white-space: nowrap; }
-.rig .rg-quiet .it em { font-style: normal; color: var(--amber); }
+/* System & Hardware */
+.rig .app-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.rig .app-tile {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--rule);
+  background: var(--raise);
+}
+.rig .app-tile.bad { border-color: var(--loss); background: var(--loss-wash); }
+.rig .app-tile.amber { border-color: var(--amber); background: var(--amber-wash); }
+.rig .app-m { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.rig .app-m b { font-size: var(--t-label); font-weight: 700; color: var(--ink); }
+.rig .app-m span { font-size: var(--t-micro); color: var(--ink-3); }
 
-/* LAST RACE: two numbers, the verdict as a label, PC DETAIL as the block's own action */
-.rig .rg-last { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding: 24px 16px 0; border-top: 2px solid var(--rule); }
-.rig .rg-last .k { margin: 0; display: flex; align-items: baseline; gap: 24px; }
-.rig .rg-last .k .where { color: var(--ink-2); }
-.rig .rg-last .nums { display: grid; grid-template-columns: max-content max-content max-content; column-gap: 32px; row-gap: 8px; align-items: baseline; }
-.rig .rg-last .nums .l5.avg { grid-row: 2; }
-/* W15-E: the word LAST 5 sits 24 px after the second figure, same baseline */
-.rig .rg-last .nums .l5w { grid-row: 2; grid-column: 2; display: flex; align-items: baseline; gap: 24px; }
-.rig .rg-last .nums .l5k { font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); color: var(--ink-3); }
-.rig .rg-last .nums .l5 { font-size: var(--t-read); font-weight: 600; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.rig .rg-last .n { display: flex; flex-direction: column; gap: 4px; }
-.rig .rg-last .n b { font-size: var(--t-display); font-weight: 600; line-height: 1; color: var(--ink); }
-.rig .rg-last .n span { font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); color: var(--ink-3); }
-.rig .rg-last .verdict { margin: 0; display: flex; align-items: baseline; gap: 24px; }
-.rig .rg-last .verdict .word { font-size: var(--t-read); font-weight: 600; letter-spacing: var(--track); }
-.rig .rg-last .verdict .word.ok { color: var(--gain); }
-/* P2 (item 20): all good is a label, not a headline: SMOOTH at 24 px caps beside GPU / CPU; a limit or a freeze keeps 36 px */
-.rig .rg-last .verdict .word.ok { font-size: var(--t-body); text-transform: uppercase; }
-.rig .rg-last .verdict .word.amber { color: var(--amber); }
-.rig .rg-last .verdict .word.bad { color: var(--loss); }
-.rig .rg-last .verdict .detail { font-size: var(--t-body); color: var(--ink-2); }
-.rig .rg-last .cause { margin: 0; font-size: var(--t-body); color: var(--ink-2); }
-.rig .rg-last .foot { margin-top: 12px; }
-/* W11-D: LAST 5 RACES 108 · 76 under the verdict, in the dim tone (the label grey, the two figures ink-2, never ink or a colour) */
+.rig .perf-nums { display: flex; gap: 28px; align-items: baseline; padding: 8px 0; }
+.rig .p-stat { display: flex; flex-direction: column; gap: 2px; }
+.rig .p-stat b { font-size: var(--t-title); font-weight: 700; color: var(--ink); line-height: 1; }
+.rig .p-stat span { font-size: var(--t-micro); font-weight: 700; color: var(--ink-3); letter-spacing: .08em; }
+.rig .perf-v { display: flex; align-items: baseline; gap: 14px; font-size: var(--t-label); color: var(--ink-2); }
+.rig .perf-v .v-w { font-weight: 700; letter-spacing: var(--track); }
+.rig .perf-v .v-w.ok { color: var(--gain); }
+.rig .perf-v .v-w.amber { color: var(--amber); }
+.rig .perf-v .v-w.bad { color: var(--loss); }
 
-/* the right column: one row per thing, 88 px (a 72 px target and a 16 px gap), a 240 px label column */
-.rig .rg-set { display: flex; align-items: center; min-height: 88px; }
-.rig .rg-set .k { flex: none; width: 240px; }
-.rig .rg-set .v { flex: 1; min-width: 0; display: flex; align-items: center; gap: 16px; }
-.rig .rg-sw, .rig .rg-disk { border-top: 2px solid var(--rule); }
-.rig .rg-set .temp { min-width: 136px; text-align: center; font-size: var(--t-read); font-weight: 600; }
-.rig .rg-set .btn.pm { width: 72px; padding: 0; font-size: var(--t-read); }
-.rig .rg-set .room { margin-left: 16px; font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); color: var(--ink-3); white-space: nowrap; }
-.rig .rg-set .mic { min-width: 0; font-size: var(--t-body); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rig .rg-set .mic.none { color: var(--loss); font-weight: 600; letter-spacing: var(--track); }
-.rig .rg-set .mic ~ .btn { margin-left: auto; }
-.rig .rg-set .mic ~ .btn ~ .btn { margin-left: 0; }
-.rig .rg-set .say { flex: 0 1 auto; min-width: 0; font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: clip; text-transform: none; }
-.rig .rg-set .val ~ .btn{ margin-left: auto; }
-.rig .rg-set .val ~ .btn ~ .btn { margin-left: 0; }
-/* W14-B: NO KEY ON CLIPBOARD goes on its own after 6 s (the page sets the delay left; no timer in rig.js) */
-/* W25-C: the row is tight while NO KEY ON CLIPBOARD shows (its space stays after it fades): the SAY line gives way, never the button */
-.rig .rg-set .nokey ~ .say { display: none; }
-.rig .rg-set .nokey, .rig .rg-set .micsay { animation: rig-gone 0s linear 6s forwards; }
-@keyframes rig-gone { to { visibility: hidden; } }
+.rig .hw-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.rig .hw-tile {
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--rule);
+  background: var(--raise);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.rig .hw-tile span { font-size: var(--t-micro); font-weight: 700; color: var(--ink-3); letter-spacing: .08em; }
+.rig .hw-tile b { font-size: var(--t-body); font-weight: 700; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rig .hw-tile b.ok { color: var(--gain); }
+.rig .hw-tile b.bad { color: var(--loss); }
+.rig .hw-tile em { font-style: normal; font-size: var(--t-micro); color: var(--ink-3); }
 
-/* SWITCH: one connected pill on --raise; the current segment filled in ink */
-.rig .sw { flex: none; display: inline-flex; padding: 0; border: 2px solid var(--line); border-radius: 36px; background: var(--raise); overflow: hidden; }
-.rig .sw .seg { min-width: 128px; min-height: 68px; padding: 0 28px; border: 0; border-radius: 34px; background: transparent; color: var(--ink-2);
-  font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); white-space: nowrap; }
-.rig .sw .seg.on { background: var(--ink); color: var(--bg); cursor: default; }
-.rig .sw .seg:not(.on):hover, .rig .sw .seg:not(.on):focus-visible { color: var(--ink); }
-.rig .sw .seg:disabled { opacity: .45; cursor: default; }
+/* Tile Buttons (Lights, Music, Themes, Haptics, Overlays) */
+.rig .btn-grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.rig .btn-grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.rig .btn-grid5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+.rig .ov-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
+.rig .tile-btn {
+  min-height: 54px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--raise);
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  text-align: center;
+}
+.rig .tile-btn.sm { min-height: 36px; padding: 0 14px; }
+.rig .tile-btn:hover { border-color: var(--line-strong); background: var(--bg); }
+.rig .tile-btn.on { border-color: var(--gold); background: var(--gold-wash); color: var(--gold); }
+.rig .tile-btn b { font-size: var(--t-label); font-weight: 700; letter-spacing: .06em; }
+.rig .tile-btn span { font-size: var(--t-micro); color: var(--ink-3); }
+.rig .tile-btn.on span { color: var(--gold); }
+.rig .tile-btn:disabled { opacity: .4; cursor: default; }
 
-/* TITLES: the five ways a shared race is named, one press each */
-.rig .rg-titles { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 24px; }
-.rig .rg-titles .thead { display: flex; align-items: center; justify-content: space-between; }
-.rig .rg-titles .tlist { display: flex; flex-direction: column; gap: 16px; }
-.rig .rg-titles .pick { display: flex; align-items: center; gap: 24px; min-height: 88px; padding: 0 32px; border: 2px solid var(--line); border-radius: 6px;
-  background: transparent; color: var(--ink); font-size: var(--t-read); text-align: left; }
-.rig .rg-titles .pick:hover, .rig .rg-titles .pick:focus-visible { border-color: var(--ink); }
-.rig .rg-titles .pick.on { background: var(--raise); }
-.rig .rg-titles .pick .tt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rig .rg-titles .pick .use { font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); color: var(--ink-3); }
+/* Inline AC */
+.rig .ac-inline { display: flex; flex-direction: column; gap: 12px; }
+.rig .ac-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.rig .ac-temp {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 16px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--bg);
+}
+.rig .ac-tval { text-align: center; display: flex; flex-direction: column; gap: 2px; }
+.rig .ac-tval b { font-size: var(--t-title); font-weight: 700; color: var(--ink); line-height: 1; }
+.rig .ac-tval span { font-size: var(--t-micro); font-weight: 700; color: var(--ink-3); letter-spacing: .08em; }
 
-/* the AC's own screen (S1/I14): AC and BACK at the top, then its rows at RIG's row size (the right column's width).
-   P3 (findings-pass-3 item 12): the title row is the screen's title (AC in the ready band's size, its status once beside it) with BACK
-   at that row's right margin; RIG READY steps aside while it is open; the rows keep their width under it. */
-.rig.on-ac .rg-ready { display: none; }
-.rig .rg-acview { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 24px; }
-.rig .rg-acview .thead { display: flex; align-items: center; gap: 40px; min-height: 80px; }
-.rig .rg-acview .thead .ttl { font-size: var(--t-title); font-weight: 600; letter-spacing: var(--track); line-height: 1.1; color: var(--ink); }
-.rig .rg-acview .thead .btn { margin-left: auto; }
-.rig .rg-acview .rg-ac { max-width: 1096px; }
+/* Key-value rows & Sound Mixer */
+.rig .rg-sub-rows { display: flex; flex-direction: column; gap: 8px; }
+.rig .kv-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--rule);
+  background: var(--raise);
+}
+.rig .kv-row > span { font-size: var(--t-micro); font-weight: 700; color: var(--ink-3); letter-spacing: .08em; }
+.rig .kv-row b { font-size: var(--t-label); font-weight: 700; color: var(--ink); }
+.rig .kv-row b.ok { color: var(--gain); }
+.rig .kv-row b.bad { color: var(--loss); }
+.rig .kv-row b.amber { color: var(--amber); }
+.rig .kv-row .sub { display: block; font-size: var(--t-micro); color: var(--ink-3); margin-top: 2px; }
+.rig .kv-acts { display: flex; gap: 8px; align-items: center; }
+.rig .kv-note { font-size: var(--t-micro); font-weight: 700; color: var(--gold); padding: 0 4px; }
+.rig .kv-note.bad { color: var(--loss); }
+
+.rig .snd-list { display: flex; flex-direction: column; gap: 8px; }
+.rig .snd-row {
+  display: grid;
+  grid-template-columns: 128px 42px 1fr 64px 42px 68px;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--rule);
+  background: var(--raise);
+}
+.rig .snd-row .sn { font-size: var(--t-micro); font-weight: 700; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rig .snd-row .sv { font-size: var(--t-micro); font-weight: 700; text-align: right; color: var(--ink); }
+.rig .snd-row.muted .sn, .rig .snd-row.muted .sv { color: var(--loss); }
+.rig .snd-row .sbar { height: 8px; border-radius: 4px; background: var(--bg); overflow: hidden; }
+.rig .snd-row .sbar i { display: block; height: 100%; background: var(--gold); }
+.rig .snd-row.muted .sbar i { background: var(--ink-4); }
+
+/* Storage, YouTube & Phones */
+.rig .rg-acts { display: flex; gap: 10px; }
+.rig .ph-list { display: flex; flex-direction: column; gap: 8px; }
+.rig .yt-list { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.rig .yt-pick {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--raise);
+  color: var(--ink);
+  text-align: left;
+  font-size: var(--t-label);
+}
+.rig .yt-pick.on { border-color: var(--gold); background: var(--gold-wash); color: var(--gold); }
+.rig .yt-pick b { font-size: var(--t-micro); letter-spacing: .1em; }

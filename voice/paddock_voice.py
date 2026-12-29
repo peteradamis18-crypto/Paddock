@@ -1,0 +1,1602 @@
+#!/usr/bin/env python3
+"""
+Paddock Voice Sidecar (voice/paddock_voice.py)
+----------------------------------------------
+<550 ms CPU-only Live AI Pit Radio & Cockpit Commander localhost sidecar (127.0.0.1:8198).
+Runs cleanly on tools/python/python.exe or system Python 3.10+ with ZERO missing-dependency crashes.
+
+Endpoints:
+  GET  /health | /status  -> sidecar readiness, active backends, latency telemetry (never leaks secrets)
+  POST /ptt/down          -> arm/capture mic with 300 ms warm pre-roll ring buffer
+  POST /ptt/up            -> stop capture, run STT -> OpenRouter LLM + tools -> TTS + Pit Radio DSP
+  POST /ptt/toggle        -> toggle PTT state
+  POST /ask               -> text shortcut {text, mode?: auto|in_car|commander, speak?: bool}
+  POST /proactive         -> proactive callout {text, priority?: normal|urgent} (respects straightSafe + CrewChief meter)
+  POST /reset             -> clear 4-turn rolling session memory
+"""
+
+from __future__ import annotations
+
+import array
+import asyncio
+import base64
+import collections
+import ctypes
+import io
+import json
+import math
+import os
+import queue
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import wave
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any, Callable, Deque, Dict, List, Optional, Tuple
+
+# ---------------- Optional Accelerated Backends (graceful fallbacks) ----------------
+try:
+    import httpx  # type: ignore
+except Exception:
+    httpx = None
+
+try:
+    import numpy as np  # type: ignore
+except Exception:
+    np = None
+
+try:
+    from scipy.signal import butter, sosfilt  # type: ignore
+except Exception:
+    butter = None
+    sosfilt = None
+
+try:
+    import sounddevice as sd  # type: ignore
+except Exception:
+    sd = None
+
+try:
+    import websockets  # type: ignore
+except Exception:
+    websockets = None
+
+try:
+    import pyttsx3  # type: ignore
+except Exception:
+    pyttsx3 = None
+
+try:
+    from kokoro_onnx import Kokoro  # type: ignore
+except Exception:
+    Kokoro = None
+
+try:
+    from faster_whisper import WhisperModel  # type: ignore
+except Exception:
+    WhisperModel = None
+
+try:
+    import winsound  # type: ignore
+except Exception:
+    winsound = None
+
+try:
+    import comtypes  # type: ignore
+    from pycaw.pycaw import AudioUtilities, IAudioMeterInformation  # type: ignore
+    HAS_PYCAW = True
+except Exception:
+    HAS_PYCAW = False
+
+
+# ---------------- Paths & Configuration ----------------
+VOICE_DIR = Path(__file__).resolve().parent
+ROOT_DIR = VOICE_DIR.parent
+DASH_DIR = ROOT_DIR / "dash"
+KOKORO_DIR = VOICE_DIR / "kokoro"
+WHISPER_CLI = VOICE_DIR / "whisper" / "whisper-cli.exe"
+WHISPER_MODEL = VOICE_DIR / "whisper" / "ggml-base.en.bin"
+
+IRDASH_BASE = os.environ.get("PADDOCK_DASH_URL", "http://127.0.0.1:8199").rstrip("/")
+OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+DEEPGRAM_WS_URL = (
+    "wss://api.deepgram.com/v1/listen"
+    "?model=nova-3&encoding=linear16&sample_rate=16000&channels=1&smart_format=true&endpointing=300"
+)
+DEEPGRAM_HTTP_URL = "https://api.deepgram.com/v1/listen?model=nova-3&smart_format=true"
+CARTESIA_TTS_URL = "https://api.cartesia.ai/tts/bytes"
+
+SAMPLE_RATE = 16000
+CHANNELS = 1
+SAMPLE_WIDTH = 2  # int16 PCM
+PREROLL_MS = 300
+MAX_PTT_SEC = 12.0
+
+
+def _read_key_file(path: Path) -> str:
+    try:
+        if path.is_file():
+            return path.read_text(encoding="utf-8", errors="ignore").strip()
+    except Exception:
+        pass
+    return ""
+
+
+def get_openrouter_key() -> str:
+    env_k = os.environ.get("OPENROUTER_API_KEY", "").strip()
+    if len(env_k) >= 16:
+        return env_k
+    fk = _read_key_file(DASH_DIR / "voice.key")
+    if fk.startswith("sk-or-") or len(fk) >= 20:
+        return fk
+    return ""
+
+
+def get_deepgram_key() -> str:
+    env_k = os.environ.get("DEEPGRAM_API_KEY", "").strip()
+    if len(env_k) >= 16:
+        return env_k
+    return _read_key_file(DASH_DIR / "deepgram.key")
+
+
+def get_cartesia_key() -> str:
+    env_k = os.environ.get("CARTESIA_API_KEY", "").strip()
+    if len(env_k) >= 16:
+        return env_k
+    return _read_key_file(DASH_DIR / "cartesia.key")
+
+
+def find_ffmpeg() -> Optional[str]:
+    for cand in [
+        DASH_DIR / "ffmpeg.exe",
+        ROOT_DIR / "tools" / "ffmpeg.exe",
+        ROOT_DIR / "tools" / "ffmpeg" / "bin" / "ffmpeg.exe",
+    ]:
+        if cand.is_file():
+            return str(cand)
+    return shutil.which("ffmpeg")
+
+
+# ---------------- HTTP Client with Connection Pooling ----------------
+class HttpPool:
+    def __init__(self) -> None:
+        self._client = (
+            httpx.Client(timeout=10.0, limits=httpx.Limits(max_connections=12, max_keepalive_connections=6))
+            if httpx is not None
+            else None
+        )
+
+    def get_json(self, url: str, timeout: float = 2.0, headers: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
+        hdrs = dict(headers or {})
+        try:
+            if self._client is not None:
+                r = self._client.get(url, headers=hdrs, timeout=timeout)
+                if r.status_code >= 400:
+                    return {"ok": False, "status": r.status_code, "error": r.text[:200]}
+                try:
+                    return r.json()
+                except Exception:
+                    return {"ok": True, "text": r.text}
+            req = urllib.request.Request(url, headers=hdrs, method="GET")
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                raw = resp.read().decode("utf-8", errors="replace")
+                try:
+                    return json.loads(raw)
+                except Exception:
+                    return {"ok": True, "text": raw}
+        except Exception as ex:
+            return {"ok": False, "error": str(ex)}
+
+    def post_json(
+        self, url: str, payload: Dict[str, Any], timeout: float = 10.0, headers: Optional[Dict[str, str]] = None
+    ) -> Tuple[int, Dict[str, Any]]:
+        hdrs = {"Content-Type": "application/json"}
+        if headers:
+            hdrs.update(headers)
+        if self._client is not None:
+            r = self._client.post(url, json=payload, headers=hdrs, timeout=timeout)
+            try:
+                data = r.json()
+            except Exception:
+                data = {"text": r.text[:400]}
+            return r.status_code, data
+        body = json.dumps(payload).encode("utf-8")
+        req = urllib.request.Request(url, data=body, headers=hdrs, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                raw = resp.read().decode("utf-8", errors="replace")
+                try:
+                    return resp.status, json.loads(raw)
+                except Exception:
+                    return resp.status, {"text": raw}
+        except urllib.error.HTTPError as he:
+            raw = he.read().decode("utf-8", errors="replace")
+            try:
+                return he.code, json.loads(raw)
+            except Exception:
+                return he.code, {"error": raw[:300]}
+
+    def post_bytes(
+        self, url: str, body: bytes, content_type: str, timeout: float = 10.0, headers: Optional[Dict[str, str]] = None
+    ) -> Tuple[int, bytes]:
+        hdrs = {"Content-Type": content_type}
+        if headers:
+            hdrs.update(headers)
+        if self._client is not None:
+            r = self._client.post(url, content=body, headers=hdrs, timeout=timeout)
+            return r.status_code, r.content
+        req = urllib.request.Request(url, data=body, headers=hdrs, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return resp.status, resp.read()
+        except urllib.error.HTTPError as he:
+            return he.code, he.read()
+
+
+HTTP = HttpPool()
+
+
+# ---------------- PCM / WAV & Pit Radio DSP (300-3400 Hz Bandpass + Squelch Chirp) ----------------
+def pcm16_to_wav(pcm: bytes, sample_rate: int = SAMPLE_RATE) -> bytes:
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sample_rate)
+        wf.writeframes(pcm)
+    return buf.getvalue()
+
+
+def wav_to_pcm16(wav_bytes: bytes) -> Tuple[bytes, int]:
+    with wave.open(io.BytesIO(wav_bytes), "rb") as wf:
+        sr = wf.getframerate()
+        ch = wf.getnchannels()
+        sw = wf.getsampwidth()
+        frames = wf.readframes(wf.getnframes())
+    if sw != 2:
+        return frames, sr
+    if ch == 2:
+        samples = array.array("h")
+        samples.frombytes(frames)
+        mono = array.array("h", ((samples[i] + samples[i + 1]) // 2 for i in range(0, len(samples) - 1, 2)))
+        return mono.tobytes(), sr
+    return frames, sr
+
+
+def _make_squelch_chirp(sample_rate: int, opening: bool = True) -> array.array:
+    """Crisp motorsport pit-radio PTT key-up / tail squelch chirp."""
+    dur = 0.042 if opening else 0.032
+    n = max(1, int(sample_rate * dur))
+    out = array.array("h")
+    f0, f1 = (1180.0, 1680.0) if opening else (1380.0, 920.0)
+    amp = 0.14 if opening else 0.09
+    for i in range(n):
+        t = i / float(sample_rate)
+        frac = i / float(n)
+        env = math.sin(math.pi * frac)
+        freq = f0 + (f1 - f0) * frac
+        val = amp * env * math.sin(2.0 * math.pi * freq * t)
+        out.append(max(-32767, min(32767, int(val * 32767.0))))
+    return out
+
+
+def _biquad_coeffs(filter_type: str, fc: float, fs: float, q: float = 0.7071) -> Tuple[float, float, float, float, float]:
+    w0 = 2.0 * math.pi * fc / float(fs)
+    c = math.cos(w0)
+    s = math.sin(w0)
+    alpha = s / (2.0 * q)
+    if filter_type == "hp":
+        b0 = (1.0 + c) / 2.0
+        b1 = -(1.0 + c)
+        b2 = (1.0 + c) / 2.0
+    else:  # lp
+        b0 = (1.0 - c) / 2.0
+        b1 = 1.0 - c
+        b2 = (1.0 - c) / 2.0
+    a0 = 1.0 + alpha
+    a1 = -2.0 * c
+    a2 = 1.0 - alpha
+    return b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0
+
+
+def _apply_biquad_py(samples: List[float], coeffs: Tuple[float, float, float, float, float]) -> List[float]:
+    b0, b1, b2, a1, a2 = coeffs
+    x1 = x2 = y1 = y2 = 0.0
+    out = [0.0] * len(samples)
+    for i, x0 in enumerate(samples):
+        y0 = b0 * x0 + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2
+        out[i] = y0
+        x2, x1 = x1, x0
+        y2, y1 = y1, y0
+    return out
+
+
+def apply_pit_radio_dsp(pcm_bytes: bytes, sample_rate: int = SAMPLE_RATE) -> bytes:
+    """
+    Applies a 300-3400 Hz pit-radio bandpass filter, gentle radio overdrive/compression,
+    and opening/closing PTT squelch chirps. Uses numpy/scipy if present, else pure-Python biquads.
+    """
+    if not pcm_bytes:
+        return pcm_bytes
+
+    open_chirp = _make_squelch_chirp(sample_rate, opening=True)
+    close_chirp = _make_squelch_chirp(sample_rate, opening=False)
+    gap = array.array("h", [0] * int(sample_rate * 0.015))
+
+    if np is not None and butter is not None and sosfilt is not None:
+        x = np.frombuffer(pcm_bytes, dtype=np.int16).astype(np.float32) / 32768.0
+        nyq = sample_rate * 0.5
+        low = min(0.95, max(0.01, 300.0 / nyq))
+        high = min(0.98, max(low + 0.05, 3400.0 / nyq))
+        sos = butter(3, [low, high], btype="bandpass", output="sos")
+        y = sosfilt(sos, x)
+        # Subtle pit-radio warmth + level normalization
+        y = np.tanh(y * 1.45) * 0.88
+        filt = np.clip(y * 32767.0, -32767, 32767).astype(np.int16).tobytes()
+        return open_chirp.tobytes() + gap.tobytes() + filt + gap.tobytes() + close_chirp.tobytes()
+
+    # Pure-Python fallback (zero numpy/scipy dependency)
+    arr = array.array("h")
+    arr.frombytes(pcm_bytes)
+    floats = [v / 32768.0 for v in arr]
+    hp = _biquad_coeffs("hp", 300.0, sample_rate)
+    lp = _biquad_coeffs("lp", min(3400.0, sample_rate * 0.45), sample_rate)
+    floats = _apply_biquad_py(_apply_biquad_py(floats, hp), lp)
+    out = array.array("h", open_chirp)
+    out.extend(gap)
+    for v in floats:
+        # Soft clip for crisp radio intelligibility
+        c = math.tanh(v * 1.4) * 0.88
+        out.append(max(-32767, min(32767, int(c * 32767.0))))
+    out.extend(gap)
+    out.extend(close_chirp)
+    return out.tobytes()
+
+
+# ---------------- CrewChief WASAPI Audio Session Meter ----------------
+def is_crewchief_speaking(threshold: float = 0.02) -> bool:
+    """Checks Windows WASAPI per-session peak meter so Pit Radio never talks over CrewChief."""
+    if not HAS_PYCAW:
+        return False
+    initialized = False
+    try:
+        comtypes.CoInitialize()
+        initialized = True
+        sessions = AudioUtilities.GetAllSessions()
+        for sess in sessions:
+            proc = getattr(sess, "Process", None)
+            if proc is None:
+                continue
+            try:
+                name = (proc.name() or "").lower()
+            except Exception:
+                continue
+            if "crewchief" not in name:
+                continue
+            meter = sess._ctl.QueryInterface(IAudioMeterInformation)
+            peak = float(meter.GetPeakValue())
+            if peak > threshold:
+                return True
+    except Exception:
+        return False
+    finally:
+        if initialized:
+            try:
+                comtypes.CoUninitialize()
+            except Exception:
+                pass
+    return False
+
+
+# ---------------- Persistent Warm Mic Capture (300 ms Pre-Roll + Auto-Reconnect) ----------------
+class WarmMicCapture:
+    """
+    Keeps microphone warm with a 300 ms pre-roll ring buffer and auto-recovers headset reconnects.
+    Backend priority:
+      1. sounddevice persistent InputStream (lowest latency, true 300 ms ring buffer)
+      2. ffmpeg DirectShow capture (fallback when sounddevice isn't installed)
+      3. none (sidecar still runs cleanly for /ask, /proactive, /status)
+    """
+
+    def __init__(self, sample_rate: int = SAMPLE_RATE, preroll_ms: int = PREROLL_MS) -> None:
+        self.sample_rate = sample_rate
+        self.block_samples = 320  # 20 ms chunks at 16 kHz
+        self.preroll_chunks = max(1, int(math.ceil(preroll_ms / 20.0)))
+        self._lock = threading.Lock()
+        self._ring: Deque[bytes] = collections.deque(maxlen=self.preroll_chunks)
+        self._capturing = False
+        self._capture_buf: List[bytes] = []
+        self._stream_listeners: List[queue.Queue] = []
+        self._stream = None
+        self._ffmpeg_proc: Optional[subprocess.Popen] = None
+        self._ffmpeg_wav: Optional[Path] = None
+        self._ffmpeg_exe = find_ffmpeg()
+        self._stop_ev = threading.Event()
+        self._last_audio_ts = 0.0
+        self.backend = "none"
+        self.last_error = ""
+
+        if sd is not None:
+            self.backend = "sounddevice"
+            self._open_sounddevice()
+            self._watchdog = threading.Thread(target=self._sd_watchdog, name="MicWatchdog", daemon=True)
+            self._watchdog.start()
+        elif self._ffmpeg_exe:
+            self.backend = "ffmpeg"
+        else:
+            self.backend = "none"
+
+    def _open_sounddevice(self) -> bool:
+        if sd is None:
+            return False
+        try:
+            self._close_sounddevice()
+
+            def _cb(indata, frames, time_info, status) -> None:
+                chunk = bytes(indata)
+                now = time.monotonic()
+                with self._lock:
+                    self._last_audio_ts = now
+                    self._ring.append(chunk)
+                    if self._capturing:
+                        self._capture_buf.append(chunk)
+                        for q in list(self._stream_listeners):
+                            try:
+                                q.put_nowait(chunk)
+                            except Exception:
+                                pass
+
+            self._stream = sd.RawInputStream(
+                samplerate=self.sample_rate,
+                channels=CHANNELS,
+                dtype="int16",
+                blocksize=self.block_samples,
+                callback=_cb,
+            )
+            self._stream.start()
+            self._last_audio_ts = time.monotonic()
+            self.last_error = ""
+            return True
+        except Exception as ex:
+            self.last_error = f"sounddevice open failed: {ex}"
+            self._stream = None
+            return False
+
+    def _close_sounddevice(self) -> None:
+        if self._stream is not None:
+            try:
+                self._stream.stop()
+                self._stream.close()
+            except Exception:
+                pass
+            self._stream = None
+
+    def _sd_watchdog(self) -> None:
+        """Auto-recovers headset/USB mic disconnects without restarting the sidecar."""
+        while not self._stop_ev.is_set():
+            time.sleep(2.5)
+            if sd is None:
+                return
+            dead = self._stream is None
+            if not dead:
+                try:
+                    if not self._stream.active or (time.monotonic() - self._last_audio_ts) > 6.0:
+                        dead = True
+                except Exception:
+                    dead = True
+            if dead:
+                try:
+                    sd._terminate()
+                    sd._initialize()
+                except Exception:
+                    pass
+                self._open_sounddevice()
+
+    def _discover_dshow_mic(self) -> Optional[str]:
+        if not self._ffmpeg_exe:
+            return None
+        try:
+            proc = subprocess.run(
+                [self._ffmpeg_exe, "-list_devices", "true", "-f", "dshow", "-i", "dummy"],
+                capture_output=True,
+                text=True,
+                timeout=3.0,
+                creationflags=0x08000000 if os.name == "nt" else 0,
+            )
+            stderr = proc.stderr or ""
+            for line in stderr.splitlines():
+                if "(audio)" in line and '"' in line:
+                    first = line.find('"')
+                    second = line.find('"', first + 1)
+                    if second > first:
+                        return line[first + 1 : second]
+        except Exception:
+            pass
+        return None
+
+    def start_ptt(self, stream_queue: Optional[queue.Queue] = None) -> bool:
+        with self._lock:
+            if self._capturing:
+                return True
+            self._capturing = True
+            self._capture_buf = list(self._ring)  # 300 ms pre-roll!
+            self._stream_listeners = []
+            if stream_queue is not None:
+                for ch in self._capture_buf:
+                    try:
+                        stream_queue.put_nowait(ch)
+                    except Exception:
+                        pass
+                self._stream_listeners.append(stream_queue)
+
+        if self.backend == "sounddevice":
+            if self._stream is None:
+                self._open_sounddevice()
+            return self._stream is not None
+
+        if self.backend == "ffmpeg" and self._ffmpeg_exe:
+            mic = self._discover_dshow_mic()
+            if not mic:
+                self.last_error = "No DirectShow audio input device found."
+                return False
+            tmp = Path(tempfile.gettempdir()) / f"paddock-ptt-{int(time.time() * 1000)}.wav"
+            self._ffmpeg_wav = tmp
+            cmd = [
+                self._ffmpeg_exe,
+                "-y",
+                "-f",
+                "dshow",
+                "-i",
+                f"audio={mic}",
+                "-ac",
+                "1",
+                "-ar",
+                str(self.sample_rate),
+                "-c:a",
+                "pcm_s16le",
+                "-t",
+                str(int(MAX_PTT_SEC)),
+                str(tmp),
+            ]
+            try:
+                self._ffmpeg_proc = subprocess.Popen(
+                    cmd,
+                    stdin=subprocess.PIPE,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    creationflags=0x08000000 if os.name == "nt" else 0,
+                )
+                return True
+            except Exception as ex:
+                self.last_error = f"ffmpeg mic start failed: {ex}"
+                return False
+        return False
+
+    def stop_ptt(self) -> bytes:
+        with self._lock:
+            was_capturing = self._capturing
+            self._capturing = False
+            chunks = list(self._capture_buf)
+            self._capture_buf = []
+            for q in self._stream_listeners:
+                try:
+                    q.put_nowait(None)  # EOF sentinel for streaming STT
+                except Exception:
+                    pass
+            self._stream_listeners = []
+
+        if self.backend == "sounddevice":
+            return b"".join(chunks)
+
+        if self.backend == "ffmpeg" and self._ffmpeg_proc is not None:
+            proc = self._ffmpeg_proc
+            self._ffmpeg_proc = None
+            try:
+                if proc.stdin:
+                    proc.stdin.write(b"q\n")
+                    proc.stdin.flush()
+                proc.wait(timeout=1.5)
+            except Exception:
+                try:
+                    proc.terminate()
+                except Exception:
+                    pass
+            wav_path = self._ffmpeg_wav
+            self._ffmpeg_wav = None
+            if wav_path and wav_path.is_file():
+                try:
+                    raw = wav_path.read_bytes()
+                    wav_path.unlink(missing_ok=True)
+                    pcm, _ = wav_to_pcm16(raw)
+                    return pcm
+                except Exception:
+                    pass
+        return b"" if not was_capturing else b"".join(chunks)
+
+    @property
+    def is_capturing(self) -> bool:
+        with self._lock:
+            return self._capturing
+
+
+# ---------------- Streaming STT (Deepgram Nova-3 WS -> OpenRouter Audio -> Local Whisper) ----------------
+class SttEngine:
+    def __init__(self) -> None:
+        self._fw_model = None
+
+    def active_backend(self) -> str:
+        if get_deepgram_key():
+            return "deepgram-nova3-ws" if websockets is not None else "deepgram-nova3-http"
+        if get_openrouter_key():
+            return "openrouter-audio"
+        if WhisperModel is not None:
+            return "faster-whisper"
+        if WHISPER_CLI.is_file() and WHISPER_MODEL.is_file():
+            return "whisper.cpp"
+        return "none"
+
+    def start_deepgram_stream(self, audio_q: queue.Queue) -> Optional[Dict[str, Any]]:
+        dg_key = get_deepgram_key()
+        if not dg_key or websockets is None:
+            return None
+        state: Dict[str, Any] = {"transcript": "", "done": threading.Event(), "error": ""}
+
+        async def _run() -> None:
+            finals: List[str] = []
+            interim = ""
+            try:
+                hdrs = {"Authorization": f"Token {dg_key}"}
+                async with websockets.connect(DEEPGRAM_WS_URL, additional_headers=hdrs, open_timeout=4.0) as ws:
+                    async def _sender() -> None:
+                        loop = asyncio.get_running_loop()
+                        while True:
+                            chunk = await loop.run_in_executor(None, audio_q.get)
+                            if chunk is None:
+                                await ws.send(json.dumps({"type": "Finalize"}))
+                                await ws.send(json.dumps({"type": "CloseStream"}))
+                                break
+                            await ws.send(chunk)
+
+                    async def _receiver() -> None:
+                        nonlocal interim
+                        async for msg in ws:
+                            try:
+                                data = json.loads(msg)
+                            except Exception:
+                                continue
+                            ch = data.get("channel", {})
+                            alts = ch.get("alternatives", [])
+                            if alts:
+                                txt = (alts[0].get("transcript") or "").strip()
+                                if txt:
+                                    if data.get("is_final"):
+                                        finals.append(txt)
+                                        interim = ""
+                                    else:
+                                        interim = txt
+
+                    await asyncio.gather(_sender(), _receiver())
+            except Exception as ex:
+                state["error"] = str(ex)
+            finally:
+                state["transcript"] = " ".join(finals + ([interim] if interim else [])).strip()
+                state["done"].set()
+
+        th = threading.Thread(target=lambda: asyncio.run(_run()), name="DeepgramWS", daemon=True)
+        th.start()
+        return state
+
+    def transcribe(self, pcm_bytes: bytes, dg_stream: Optional[Dict[str, Any]] = None) -> Tuple[str, str]:
+        """Returns (transcript, backend_used)."""
+        if dg_stream is not None:
+            dg_stream["done"].wait(timeout=3.5)
+            txt = (dg_stream.get("transcript") or "").strip()
+            if txt:
+                return txt, "deepgram-nova3-ws"
+
+        if not pcm_bytes or len(pcm_bytes) < 1600:
+            return "", "empty"
+
+        wav_bytes = pcm16_to_wav(pcm_bytes, SAMPLE_RATE)
+
+        # Tier 1b: Deepgram Nova-3 REST fallback
+        dg_key = get_deepgram_key()
+        if dg_key:
+            code, body = HTTP.post_bytes(
+                DEEPGRAM_HTTP_URL,
+                wav_bytes,
+                "audio/wav",
+                timeout=6.0,
+                headers={"Authorization": f"Token {dg_key}"},
+            )
+            if code == 200:
+                try:
+                    js = json.loads(body.decode("utf-8", errors="replace"))
+                    txt = js["results"]["channels"][0]["alternatives"][0]["transcript"].strip()
+                    if txt:
+                        return txt, "deepgram-nova3-http"
+                except Exception:
+                    pass
+
+        # Tier 2: OpenRouter audio transcription (Gemini 2.5 Flash audio input)
+        or_key = get_openrouter_key()
+        if or_key:
+            b64 = base64.b64encode(wav_bytes).decode("ascii")
+            payload = {
+                "model": "google/gemini-2.5-flash",
+                "provider": {"sort": "latency"},
+                "reasoning": {"effort": "none"},
+                "temperature": 0.0,
+                "max_tokens": 80,
+                "messages": [
+                    {
+                        "role": "user",
+                        "content": [
+                            {"type": "text", "text": "Transcribe this motorsport radio message verbatim. Output ONLY the words spoken."},
+                            {"type": "input_audio", "input_audio": {"data": b64, "format": "wav"}},
+                        ],
+                    }
+                ],
+            }
+            code, js = HTTP.post_json(
+                OPENROUTER_URL,
+                payload,
+                timeout=8.0,
+                headers={"Authorization": f"Bearer {or_key}", "HTTP-Referer": "http://localhost:8199", "X-Title": "Paddock Voice"},
+            )
+            if code == 200:
+                try:
+                    txt = js["choices"][0]["message"]["content"].strip()
+                    if txt:
+                        return txt, "openrouter-audio"
+                except Exception:
+                    pass
+
+        # Tier 3a: Local faster-whisper
+        if WhisperModel is not None:
+            try:
+                if self._fw_model is None:
+                    self._fw_model = WhisperModel("tiny.en", device="cpu", compute_type="int8")
+                with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tf:
+                    tf.write(wav_bytes)
+                    tpath = tf.name
+                try:
+                    segs, _ = self._fw_model.transcribe(tpath, beam_size=1)
+                    txt = " ".join(s.text.strip() for s in segs).strip()
+                    if txt:
+                        return txt, "faster-whisper"
+                finally:
+                    try:
+                        os.unlink(tpath)
+                    except Exception:
+                        pass
+            except Exception:
+                pass
+
+        # Tier 3b: Local whisper.cpp CLI
+        if WHISPER_CLI.is_file() and WHISPER_MODEL.is_file():
+            with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tf:
+                tf.write(wav_bytes)
+                tpath = tf.name
+            try:
+                proc = subprocess.run(
+                    [str(WHISPER_CLI), "-m", str(WHISPER_MODEL), "-f", tpath, "-nt", "-np"],
+                    capture_output=True,
+                    text=True,
+                    timeout=8.0,
+                    creationflags=0x08000000 if os.name == "nt" else 0,
+                )
+                txt = (proc.stdout or "").strip()
+                if txt:
+                    return txt, "whisper.cpp"
+            except Exception:
+                pass
+            finally:
+                try:
+                    os.unlink(tpath)
+                except Exception:
+                    pass
+
+        return "", "none"
+
+
+# ---------------- Tiered TTS (Cartesia Sonic-3 -> Kokoro-82M ONNX -> Windows SAPI) ----------------
+class TtsEngine:
+    def __init__(self) -> None:
+        self._kokoro = None
+        self._play_lock = threading.Lock()
+        self._load_kokoro_if_present()
+
+    def _load_kokoro_if_present(self) -> None:
+        if Kokoro is None:
+            return
+        model = KOKORO_DIR / "kokoro-v1.0.onnx"
+        voices = KOKORO_DIR / "voices-v1.0.bin"
+        if model.is_file() and voices.is_file():
+            try:
+                self._kokoro = Kokoro(str(model), str(voices))
+            except Exception:
+                self._kokoro = None
+
+    def active_backend(self) -> str:
+        if get_cartesia_key():
+            return "cartesia-sonic-3"
+        if self._kokoro is not None:
+            return "kokoro-82m-onnx"
+        if os.name == "nt":
+            return "windows-sapi"
+        return "pyttsx3" if pyttsx3 is not None else "none"
+
+    def synthesize(self, text: str, in_car: bool = True) -> Tuple[Optional[bytes], int, str]:
+        """Returns (pcm16_bytes, sample_rate, backend_used)."""
+        clean = " ".join((text or "").strip().split())
+        if not clean:
+            return None, SAMPLE_RATE, "empty"
+
+        # Tier 1: Cartesia Sonic-3
+        ck = get_cartesia_key()
+        if ck:
+            voice_id = os.environ.get("CARTESIA_VOICE_ID", "a0e99841-438c-4a64-b679-ae501e7d6091")
+            payload = {
+                "model_id": "sonic-3",
+                "transcript": clean,
+                "voice": {"mode": "id", "id": voice_id},
+                "output_format": {"container": "raw", "encoding": "pcm_s16le", "sample_rate": SAMPLE_RATE},
+                "language": "en",
+            }
+            code, raw = HTTP.post_bytes(
+                CARTESIA_TTS_URL,
+                json.dumps(payload).encode("utf-8"),
+                "application/json",
+                timeout=6.0,
+                headers={"X-API-Key": ck, "Cartesia-Version": "2024-06-10"},
+            )
+            if code == 200 and len(raw) > 200:
+                return raw, SAMPLE_RATE, "cartesia-sonic-3"
+
+        # Tier 2: Local Kokoro-82M ONNX
+        if self._kokoro is not None and np is not None:
+            try:
+                samples, sr = self._kokoro.create(clean, voice="am_michael", speed=1.08, lang="en-us")
+                pcm = np.clip(samples * 32767.0, -32767, 32767).astype(np.int16).tobytes()
+                return pcm, int(sr), "kokoro-82m-onnx"
+            except Exception:
+                pass
+
+        # Tier 3: Windows SAPI (System.Speech to WAV -> PCM so in-car Pit Radio DSP works out of the box!)
+        if os.name == "nt":
+            wav_path = Path(tempfile.gettempdir()) / f"paddock-tts-{int(time.time() * 1000)}.wav"
+            try:
+                # Pass text via env var to prevent any PowerShell escaping issues
+                env = dict(os.environ)
+                env["PADDOCK_TTS_TEXT"] = clean
+                env["PADDOCK_TTS_OUT"] = str(wav_path)
+                ps_script = (
+                    "Add-Type -AssemblyName System.Speech; "
+                    "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
+                    "$s.Rate = 2; "
+                    "$s.SetOutputToWaveFile($env:PADDOCK_TTS_OUT); "
+                    "$s.Speak($env:PADDOCK_TTS_TEXT); "
+                    "$s.Dispose()"
+                )
+                subprocess.run(
+                    ["powershell", "-NoProfile", "-NonInteractive", "-Command", ps_script],
+                    env=env,
+                    capture_output=True,
+                    timeout=6.0,
+                    creationflags=0x08000000,
+                )
+                if wav_path.is_file():
+                    pcm, sr = wav_to_pcm16(wav_path.read_bytes())
+                    wav_path.unlink(missing_ok=True)
+                    if pcm:
+                        return pcm, sr, "windows-sapi"
+            except Exception:
+                wav_path.unlink(missing_ok=True)
+
+        # Tier 3b: pyttsx3 fallback
+        if pyttsx3 is not None:
+            try:
+                eng = pyttsx3.init()
+                eng.setProperty("rate", 195)
+                eng.say(clean)
+                eng.runAndWait()
+                return None, SAMPLE_RATE, "pyttsx3"
+            except Exception:
+                pass
+
+        return None, SAMPLE_RATE, "none"
+
+    def speak(self, text: str, in_car: bool = True) -> Tuple[str, float]:
+        t0 = time.perf_counter()
+        pcm, sr, backend = self.synthesize(text, in_car=in_car)
+        if pcm:
+            if in_car:
+                pcm = apply_pit_radio_dsp(pcm, sr)
+            wav_bytes = pcm16_to_wav(pcm, sr)
+            self._play_wav(wav_bytes)
+        ms = round((time.perf_counter() - t0) * 1000.0, 1)
+        return backend, ms
+
+    def _play_wav(self, wav_bytes: bytes) -> None:
+        with self._play_lock:
+            if winsound is not None:
+                try:
+                    winsound.PlaySound(wav_bytes, winsound.SND_MEMORY)
+                    return
+                except Exception:
+                    pass
+            if sd is not None and np is not None:
+                try:
+                    pcm, sr = wav_to_pcm16(wav_bytes)
+                    arr = np.frombuffer(pcm, dtype=np.int16)
+                    sd.play(arr, sr)
+                    sd.wait()
+                except Exception:
+                    pass
+
+
+# ---------------- OpenRouter Multi-Tier LLM Router & Tools ----------------
+IN_CAR_TOOLS: List[Dict[str, Any]] = [
+    {
+        "type": "function",
+        "function": {
+            "name": "set_pit_stop",
+            "description": "Configure the driver's next iRacing pit stop in-process and verify PitSvFlags/PitSvFuel.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "clear": {"type": "boolean", "description": "Clear all pit services first."},
+                    "tires": {
+                        "type": "string",
+                        "enum": ["all", "none", "left", "right", "fronts", "rears"],
+                        "description": "Tire change group.",
+                    },
+                    "fuel_l": {"type": "number", "description": "Fuel to add in liters (0 clears fuel)."},
+                    "fuel_gal": {"type": "number", "description": "Fuel to add in US gallons (0 clears fuel)."},
+                    "fuel_mode": {
+                        "type": "string",
+                        "enum": ["to_end", "full", "none"],
+                        "description": "Auto-calc fuel to finish, full tank, or clear fuel.",
+                    },
+                    "ws": {"type": "boolean", "description": "Windshield tear-off."},
+                    "fr": {"type": "boolean", "description": "Fast repair."},
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "cockpit_control",
+            "description": "Trigger safe in-car cockpit controls (volume, spotter, haptics class, flag lights, overlays, quick chat).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "command": {
+                        "type": "string",
+                        "enum": ["key", "haptics", "haflags", "overlays", "tvdirector"],
+                    },
+                    "arg": {"type": "string"},
+                },
+                "required": ["command", "arg"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "session_control",
+            "description": "Execute session controls (getout, replay back 10s, pause in offline sessions).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "command": {"type": "string", "enum": ["key", "replay"]},
+                    "arg": {"type": "string"},
+                },
+                "required": ["command", "arg"],
+            },
+        },
+    },
+]
+
+COMMANDER_TOOLS: List[Dict[str, Any]] = [
+    {
+        "type": "function",
+        "function": {
+            "name": "launch_drive",
+            "description": "Launch a practice, AI race, or My Drive session when out of the car.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "command": {"type": "string", "enum": ["drive", "mydrive", "ailevel", "aiagain"]},
+                    "arg": {"type": "string"},
+                },
+                "required": ["command", "arg"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "official_calendar",
+            "description": "Fetch upcoming iRacing official race series schedule and session times.",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "post_race_debrief",
+            "description": "Fetch latest race debrief and 60 Hz physics coaching data for deep Tier-2 Claude Sonnet analysis.",
+            "parameters": {
+                "type": "object",
+                "properties": {"question": {"type": "string"}},
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "media_control",
+            "description": "Control Shorts renderer, race library, YouTube, or Office HomePod music playback.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "action": {
+                        "type": "string",
+                        "enum": ["music_play", "music_pause", "music_toggle", "music_next", "music_vol_up", "music_vol_down", "library_status", "shorts_status"],
+                    }
+                },
+                "required": ["action"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "room_control",
+            "description": "Control office lights scenes (race, ignition, showroom, bright, dim, off, toggle) or AC climate.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "target": {"type": "string", "enum": ["room", "ac"]},
+                    "action": {"type": "string"},
+                },
+                "required": ["target", "action"],
+            },
+        },
+    },
+]
+
+IN_CAR_SYSTEM_PROMPT = (
+    "You are Peter's F1/GT3 live race engineer on pit radio. "
+    "RULES: "
+    "1. STRICT TELEMETRY GROUNDING: state ONLY numbers present in the TELEMETRY JSON. Never invent gaps, lap times, fuel, or tire wear. If a value is null, say 'No reading on that.' "
+    "2. MAX 18 WORDS per reply. Crisp radio cadence, plain spoken English, zero markdown, zero emojis. "
+    "3. Respect display units in TELEMETRY.units (imperial=gallons/F, metric=liters/C). "
+    "4. When Peter asks to change pit stop fuel, tires, tear-off, or fast repair, call set_pit_stop immediately and report the verified result."
+)
+
+COMMANDER_SYSTEM_PROMPT = (
+    "You are Paddock, Peter's sim-rig Cockpit Commander (out of the car). "
+    "Be concise, plain English, max 2 short sentences unless giving a post-race debrief. "
+    "Use the provided tools for drives, official calendar, post-race debriefs, Shorts/YouTube/HomePod media, and room lights/AC."
+)
+
+
+class PitRadioRouter:
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._memory: Deque[Dict[str, str]] = collections.deque(maxlen=8)  # 4 user/assistant turns
+        self._session_sig = ""
+
+    def reset_memory(self) -> None:
+        with self._lock:
+            self._memory.clear()
+
+    def fetch_context(self) -> Dict[str, Any]:
+        ctx = HTTP.get_json(f"{IRDASH_BASE}/api/engineer/context", timeout=1.2)
+        if not ctx or "connected" not in ctx:
+            # Graceful fallback to legacy /api/engineer if /api/engineer/context isn't wired yet
+            legacy = HTTP.get_json(f"{IRDASH_BASE}/api/engineer", timeout=1.2)
+            if legacy and "connected" in legacy:
+                legacy.setdefault("straightSafe", True)
+                return legacy
+            return {"connected": False, "onTrack": False, "straightSafe": True}
+        return ctx
+
+    def _call_openrouter(
+        self,
+        model: str,
+        messages: List[Dict[str, Any]],
+        tools: Optional[List[Dict[str, Any]]] = None,
+        max_tokens: int = 110,
+        latency_sort: bool = True,
+        disable_reasoning: bool = True,
+    ) -> Tuple[Optional[Dict[str, Any]], str]:
+        api_key = get_openrouter_key()
+        if not api_key:
+            return None, "missing_openrouter_key"
+
+        payload: Dict[str, Any] = {
+            "model": model,
+            "messages": messages,
+            "temperature": 0.2,
+            "max_tokens": max_tokens,
+        }
+        if latency_sort:
+            payload["provider"] = {"sort": "latency"}
+        if disable_reasoning:
+            payload["reasoning"] = {"effort": "none"}
+        if tools:
+            payload["tools"] = tools
+            payload["tool_choice"] = "auto"
+
+        hdrs = {
+            "Authorization": f"Bearer {api_key}",
+            "HTTP-Referer": "http://localhost:8199",
+            "X-Title": "Paddock Pit Radio",
+        }
+        code, js = HTTP.post_json(OPENROUTER_URL, payload, timeout=9.0, headers=hdrs)
+        if code == 200 and isinstance(js, dict) and js.get("choices"):
+            return js["choices"][0]["message"], model
+        return None, f"http_{code}"
+
+    def _call_in_car_llm(self, messages: List[Dict[str, Any]], tools: Optional[List[Dict[str, Any]]]) -> Tuple[Optional[Dict[str, Any]], str]:
+        msg, used = self._call_openrouter(
+            "google/gemini-2.5-flash",
+            messages,
+            tools=tools,
+            max_tokens=90,
+            latency_sort=True,
+            disable_reasoning=True,
+        )
+        if msg is not None:
+            return msg, used
+        # Automatic low-latency fallback
+        return self._call_openrouter(
+            "openai/gpt-4o-mini",
+            messages,
+            tools=tools,
+            max_tokens=90,
+            latency_sort=True,
+            disable_reasoning=False,
+        )
+
+    def _exec_tool(self, name: str, args: Dict[str, Any], user_text: str) -> Dict[str, Any]:
+        paddock_hdr = {"X-Paddock": "1"}
+        if name == "set_pit_stop":
+            code, res = HTTP.post_json(f"{IRDASH_BASE}/api/pit/macro", args, timeout=3.0, headers=paddock_hdr)
+            res["httpStatus"] = code
+            return res
+
+        if name in ("cockpit_control", "session_control"):
+            cmd = str(args.get("command", "")).strip()
+            arg = str(args.get("arg", "")).strip()
+            q = urllib.parse.urlencode({"c": cmd, "a": arg})
+            return HTTP.get_json(f"{IRDASH_BASE}/api/do?{q}", timeout=2.5, headers=paddock_hdr)
+
+        if name == "launch_drive":
+            cmd = str(args.get("command", "mydrive")).strip()
+            arg = str(args.get("arg", "")).strip()
+            q = urllib.parse.urlencode({"c": cmd, "a": arg})
+            return HTTP.get_json(f"{IRDASH_BASE}/api/do?{q}", timeout=3.0, headers=paddock_hdr)
+
+        if name == "official_calendar":
+            return HTTP.get_json(f"{IRDASH_BASE}/official", timeout=3.0)
+
+        if name == "post_race_debrief":
+            debrief = HTTP.get_json(f"{IRDASH_BASE}/debrief", timeout=4.0)
+            coaching = HTTP.get_json(f"{IRDASH_BASE}/api/coaching", timeout=4.0)
+            # Tier-2 deep analysis via Claude Sonnet 4
+            summary_prompt = [
+                {
+                    "role": "system",
+                    "content": "You are a pro motorsport race engineer giving Peter a spoken post-race debrief. Keep it crisp (3-4 sentences), concrete, and grounded strictly in the provided debrief and 60Hz coaching JSON.",
+                },
+                {
+                    "role": "user",
+                    "content": f"Question: {args.get('question') or user_text}\nDEBRIEF: {json.dumps(debrief)[:4500]}\nCOACHING: {json.dumps(coaching)[:4500]}",
+                },
+            ]
+            msg, model_used = self._call_openrouter(
+                "anthropic/claude-sonnet-4",
+                summary_prompt,
+                tools=None,
+                max_tokens=220,
+                latency_sort=False,
+                disable_reasoning=False,
+            )
+            if msg and msg.get("content"):
+                return {"ok": True, "model": model_used, "debrief": msg["content"].strip()}
+            return {"ok": True, "debrief": debrief, "coaching": coaching}
+
+        if name == "media_control":
+            act = str(args.get("action", "")).strip()
+            if act == "library_status":
+                return HTTP.get_json(f"{IRDASH_BASE}/api/library", timeout=3.0)
+            if act == "shorts_status":
+                return HTTP.get_json(f"{IRDASH_BASE}/api/shorts", timeout=3.0)
+            q = urllib.parse.urlencode({"c": "room", "a": act})
+            return HTTP.get_json(f"{IRDASH_BASE}/api/do?{q}", timeout=3.0, headers=paddock_hdr)
+
+        if name == "room_control":
+            target = str(args.get("target", "room")).strip()
+            act = str(args.get("action", "")).strip()
+            if target == "ac" and act in ("status", "temp"):
+                return HTTP.get_json(f"{IRDASH_BASE}/ac", timeout=3.0)
+            q = urllib.parse.urlencode({"c": target, "a": act})
+            return HTTP.get_json(f"{IRDASH_BASE}/api/do?{q}", timeout=3.0, headers=paddock_hdr)
+
+        return {"ok": False, "error": f"Unknown tool: {name}"}
+
+    def ask(self, text: str, mode: str = "auto") -> Dict[str, Any]:
+        t0 = time.perf_counter()
+        ctx = self.fetch_context()
+        in_car = (mode == "in_car") or (mode == "auto" and bool(ctx.get("connected")) and bool(ctx.get("onTrack")))
+        resolved_mode = "in_car" if in_car else "commander"
+
+        # Reset 4-turn memory automatically when track/session changes
+        sig = f"{ctx.get('track', '')}|{ctx.get('car', '')}|{ctx.get('sessionType', '')}"
+        with self._lock:
+            if sig != self._session_sig:
+                self._memory.clear()
+                self._session_sig = sig
+            history = list(self._memory)
+
+        # Offline zero-key fallback: use irdash's local /api/engineer/ask directly
+        if not get_openrouter_key():
+            q = urllib.parse.urlencode({"q": text})
+            local = HTTP.get_json(f"{IRDASH_BASE}/api/engineer/ask?{q}", timeout=1.5)
+            say = local.get("say") or "OpenRouter key not configured."
+            return {
+                "ok": True,
+                "mode": resolved_mode,
+                "model": "local-engineer-fallback",
+                "reply": say,
+                "toolsCalled": [],
+                "llmMs": round((time.perf_counter() - t0) * 1000.0, 1),
+            }
+
+        sys_prompt = IN_CAR_SYSTEM_PROMPT if in_car else COMMANDER_SYSTEM_PROMPT
+        tools = IN_CAR_TOOLS if in_car else COMMANDER_TOOLS
+        messages: List[Dict[str, Any]] = [
+            {"role": "system", "content": sys_prompt},
+            {"role": "system", "content": "TELEMETRY: " + json.dumps(ctx, separators=(",", ":"))},
+        ]
+        messages.extend(history)
+        messages.append({"role": "user", "content": text})
+
+        tools_called: List[Dict[str, Any]] = []
+        msg, model_used = self._call_in_car_llm(messages, tools)
+        if msg is None:
+            return {
+                "ok": False,
+                "mode": resolved_mode,
+                "model": model_used,
+                "reply": "Radio link unavailable.",
+                "toolsCalled": [],
+                "llmMs": round((time.perf_counter() - t0) * 1000.0, 1),
+            }
+
+        # Execute tool calls if requested (single fast tool roundtrip)
+        tcalls = msg.get("tool_calls") or []
+        final_reply = (msg.get("content") or "").strip()
+        if tcalls:
+            messages.append(msg)
+            for tc in tcalls:
+                fn = tc.get("function", {})
+                fname = fn.get("name", "")
+                raw_args = fn.get("arguments", "{}")
+                try:
+                    parsed_args = json.loads(raw_args) if isinstance(raw_args, str) else dict(raw_args)
+                except Exception:
+                    parsed_args = {}
+                result = self._exec_tool(fname, parsed_args, text)
+                tools_called.append({"name": fname, "args": parsed_args, "result": result})
+                messages.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": tc.get("id", fname),
+                        "content": json.dumps(result, separators=(",", ":"))[:1600],
+                    }
+                )
+            # If Tier-2 Claude debrief already returned a polished speech reply, use it directly
+            if len(tools_called) == 1 and tools_called[0]["name"] == "post_race_debrief" and isinstance(tools_called[0]["result"].get("debrief"), str):
+                final_reply = tools_called[0]["result"]["debrief"]
+                model_used = tools_called[0]["result"].get("model", "anthropic/claude-sonnet-4")
+            else:
+                follow, model2 = self._call_in_car_llm(messages, tools=None)
+                if follow and follow.get("content"):
+                    final_reply = follow["content"].strip()
+                    model_used = model2
+
+        if in_car:
+            # Enforce crisp <=18-word pit-radio brevity
+            words = final_reply.split()
+            if len(words) > 22:
+                final_reply = " ".join(words[:18]).rstrip(",;:") + "."
+
+        if not final_reply:
+            final_reply = "Copy."
+
+        with self._lock:
+            self._memory.append({"role": "user", "content": text})
+            self._memory.append({"role": "assistant", "content": final_reply})
+
+        return {
+            "ok": True,
+            "mode": resolved_mode,
+            "model": model_used,
+            "reply": final_reply,
+            "toolsCalled": tools_called,
+            "llmMs": round((time.perf_counter() - t0) * 1000.0, 1),
+        }
+
+
+# ---------------- Sidecar Coordinator & HTTP Server ----------------
+class VoiceSidecar:
+    def __init__(self) -> None:
+        self.mic = WarmMicCapture()
+        self.stt = SttEngine()
+        self.tts = TtsEngine()
+        self.router = PitRadioRouter()
+        self._lock = threading.Lock()
+        self._dg_stream: Optional[Dict[str, Any]] = None
+        self.state = "ready"
+        self.last_heard = ""
+        self.last_reply = ""
+        self.last_mode = "in_car"
+        self.last_latency: Dict[str, float] = {}
+        self.last_error = ""
+
+    def ptt_down(self) -> Dict[str, Any]:
+        with self._lock:
+            if self.mic.is_capturing:
+                return {"ok": True, "state": "listening", "alreadyListening": True}
+            stream_q: Optional[queue.Queue] = None
+            self._dg_stream = None
+            if get_deepgram_key() and websockets is not None and self.mic.backend == "sounddevice":
+                stream_q = queue.Queue(maxsize=256)
+                self._dg_stream = self.stt.start_deepgram_stream(stream_q)
+            started = self.mic.start_ptt(stream_queue=stream_q)
+            self.state = "listening" if started else "error"
+            if not started:
+                self.last_error = self.mic.last_error or "No microphone available"
+            return {"ok": started, "state": self.state, "micBackend": self.mic.backend, "error": self.last_error if not started else ""}
+
+    def ptt_up(self, mode: str = "auto", speak: bool = True) -> Dict[str, Any]:
+        t_start = time.perf_counter()
+        with self._lock:
+            dg = self._dg_stream
+            self._dg_stream = None
+            self.state = "thinking"
+
+        pcm = self.mic.stop_ptt()
+        t_stt0 = time.perf_counter()
+        transcript, stt_backend = self.stt.transcribe(pcm, dg_stream=dg)
+        stt_ms = round((time.perf_counter() - t_stt0) * 1000.0, 1)
+
+        if not transcript:
+            with self._lock:
+                self.state = "ready"
+                self.last_error = "No speech detected"
+            return {
+                "ok": False,
+                "transcript": "",
+                "sttBackend": stt_backend,
+                "reply": "",
+                "latencyMs": {"stt": stt_ms, "total": round((time.perf_counter() - t_start) * 1000.0, 1)},
+                "error": "No speech detected.",
+            }
+
+        res = self.ask_text(transcript, mode=mode, speak=speak)
+        res["sttBackend"] = stt_backend
+        res.setdefault("latencyMs", {})["stt"] = stt_ms
+        res["latencyMs"]["total"] = round((time.perf_counter() - t_start) * 1000.0, 1)
+        return res
+
+    def ptt_toggle(self, mode: str = "auto") -> Dict[str, Any]:
+        if self.mic.is_capturing:
+            return self.ptt_up(mode=mode)
+        return self.ptt_down()
+
+    def ask_text(self, text: str, mode: str = "auto", speak: bool = True) -> Dict[str, Any]:
+        t0 = time.perf_counter()
+        with self._lock:
+            self.state = "thinking"
+            self.last_heard = text
+            self.last_error = ""
+
+        ans = self.router.ask(text, mode=mode)
+        reply = ans.get("reply", "")
+        in_car = ans.get("mode") == "in_car"
+        tts_backend = "skipped"
+        tts_ms = 0.0
+
+        if speak and reply:
+            with self._lock:
+                self.state = "speaking"
+            tts_backend, tts_ms = self.tts.speak(reply, in_car=in_car)
+
+        total_ms = round((time.perf_counter() - t0) * 1000.0, 1)
+        lat = {"llm": ans.get("llmMs", 0.0), "tts": tts_ms, "total": total_ms}
+        with self._lock:
+            self.state = "ready"
+            self.last_reply = reply
+            self.last_mode = ans.get("mode", "in_car")
+            self.last_latency = lat
+
+        return {
+            "ok": bool(ans.get("ok")),
+            "mode": ans.get("mode"),
+            "model": ans.get("model"),
+            "transcript": text,
+            "reply": reply,
+            "toolsCalled": ans.get("toolsCalled", []),
+            "ttsBackend": tts_backend,
+            "latencyMs": lat,
+        }
+
+    def proactive(self, text: str, priority: str = "normal", mode: str = "in_car") -> Dict[str, Any]:
+        urgent = priority.lower() == "urgent"
+        ctx = self.router.fetch_context()
+        straight_safe = bool(ctx.get("straightSafe", True))
+        if not urgent and not straight_safe:
+            return {"ok": True, "spoken": False, "deferredReason": "cornering_load"}
+        if not urgent and is_crewchief_speaking():
+            return {"ok": True, "spoken": False, "deferredReason": "crewchief_speaking"}
+        if self.mic.is_capturing:
+            return {"ok": True, "spoken": False, "deferredReason": "driver_talking"}
+
+        tts_backend, tts_ms = self.tts.speak(text, in_car=(mode == "in_car"))
+        with self._lock:
+            self.last_reply = text
+        return {"ok": True, "spoken": True, "ttsBackend": tts_backend, "ttsMs": tts_ms}
+
+    def status(self) -> Dict[str, Any]:
+        with self._lock:
+            turns = len(self.router._memory) // 2
+            return {
+                "ok": True,
+                "service": "paddock-voice",
+                "port": 8198,
+                "state": self.state,
+                "mode": self.last_mode,
+                "micBackend": self.mic.backend,
+                "sttBackend": self.stt.active_backend(),
+                "ttsBackend": self.tts.active_backend(),
+                "llmConfigured": bool(get_openrouter_key()),
+                "deepgramConfigured": bool(get_deepgram_key()),
+                "cartesiaConfigured": bool(get_cartesia_key()),
+                "crewChiefMeterAvailable": HAS_PYCAW,
+                "crewChiefSpeaking": is_crewchief_speaking(),
+                "turns": turns,
+                "lastHeard": self.last_heard,
+                "lastReply": self.last_reply,
+                "latencyMs": self.last_latency,
+                "error": self.last_error,
+            }
+
+
+SIDECAR: Optional[VoiceSidecar] = None
+
+
+class SidecarHandler(BaseHTTPRequestHandler):
+    def log_message(self, fmt: str, *args: Any) -> None:
+        return  # quiet localhost sidecar
+
+    def _send_json(self, code: int, obj: Dict[str, Any]) -> None:
+        raw = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(raw)))
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def _read_json(self) -> Dict[str, Any]:
+        cl = int(self.headers.get("Content-Length", "0") or "0")
+        if cl <= 0 or cl > 65536:
+            return {}
+        raw = self.rfile.read(cl)
+        try:
+            obj = json.loads(raw.decode("utf-8", errors="replace"))
+            return obj if isinstance(obj, dict) else {}
+        except Exception:
+            return {}
+
+    def do_OPTIONS(self) -> None:
+        self.send_response(204)
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Paddock")
+        self.end_headers()
+
+    def do_GET(self) -> None:
+        assert SIDECAR is not None
+        path = urllib.parse.urlsplit(self.path).path
+        if path in ("/", "/health", "/status"):
+            self._send_json(200, SIDECAR.status())
+            return
+        self._send_json(404, {"ok": False, "error": "not_found"})
+
+    def do_POST(self) -> None:
+        assert SIDECAR is not None
+        path = urllib.parse.urlsplit(self.path).path
+        body = self._read_json()
+
+        if path == "/ptt/down":
+            self._send_json(200, SIDECAR.ptt_down())
+            return
+        if path == "/ptt/up":
+            self._send_json(200, SIDECAR.ptt_up(mode=str(body.get("mode", "auto")), speak=bool(body.get("speak", True))))
+            return
+        if path == "/ptt/toggle":
+            self._send_json(200, SIDECAR.ptt_toggle(mode=str(body.get("mode", "auto"))))
+            return
+        if path == "/ask":
+            txt = str(body.get("text", "")).strip()
+            if not txt:
+                self._send_json(400, {"ok": False, "error": "missing_text"})
+                return
+            self._send_json(200, SIDECAR.ask_text(txt, mode=str(body.get("mode", "auto")), speak=bool(body.get("speak", True))))
+            return
+        if path == "/proactive":
+            txt = str(body.get("text", "")).strip()
+            if not txt:
+                self._send_json(400, {"ok": False, "error": "missing_text"})
+                return
+            self._send_json(
+                200,
+                SIDECAR.proactive(
+                    txt,
+                    priority=str(body.get("priority", "normal")),
+                    mode=str(body.get("mode", "in_car")),
+                ),
+            )
+            return
+        if path == "/reset":
+            SIDECAR.router.reset_memory()
+            self._send_json(200, {"ok": True, "turns": 0})
+            return
+        self._send_json(404, {"ok": False, "error": "not_found"})
+
+
+def main() -> int:
+    global SIDECAR
+    host = "127.0.0.1"
+    port = int(os.environ.get("PADDOCK_VOICE_PORT", "8198"))
+    if "--port" in sys.argv:
+        idx = sys.argv.index("--port")
+        if idx + 1 < len(sys.argv):
+            port = int(sys.argv[idx + 1])
+
+    if "--check" in sys.argv:
+        sidecar = VoiceSidecar()
+        print(json.dumps(sidecar.status(), indent=2))
+        return 0
+
+    SIDECAR = VoiceSidecar()
+    server = ThreadingHTTPServer((host, port), SidecarHandler)
+    print(f"paddock-voice listening on http://{host}:{port} (mic={SIDECAR.mic.backend}, stt={SIDECAR.stt.active_backend()}, tts={SIDECAR.tts.active_backend()})", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

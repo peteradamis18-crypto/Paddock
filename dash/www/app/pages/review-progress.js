@@ -31,33 +31,55 @@ export function cornerName(c) {
   if (m) return ('Turn ' + m[1]).toUpperCase();
   return (/^\d+$/.test(l) ? 'Turn ' + l : l).toUpperCase();
 }
-// the sessions in date order, only those with a best lap
+// the sessions in date order, only those with a best lap (keeping trackTempF, airTempF, fuelGal, sessionType, id)
 export function sessionsByDate(list) {
   return (Array.isArray(list) ? list : []).filter(s => s && num(ms(s.date)) && num(s.best) && s.best > 0)
-    .map(s => ({ date: ms(s.date), best: s.best, avg5: num(s.avg5) && s.avg5 > 0 ? s.avg5 : null }))
+    .map(s => ({
+      date: ms(s.date), best: s.best, avg5: num(s.avg5) && s.avg5 > 0 ? s.avg5 : null,
+      id: s.id || '', sessionType: s.sessionType || '',
+      trackTempF: num(s.trackTempF) ? s.trackTempF : null,
+      airTempF: num(s.airTempF) ? s.airTempF : null,
+      fuelGal: num(s.fuelGal) ? s.fuelGal : null,
+    }))
     .sort((a, b) => a.date - b.date);
 }
-// one corner's story: the last five values with their dates in order; dir = 'gain' (falling), 'loss' (rising) or 'flat'
+// one corner's story: uses ABSOLUTE medianTime across sessions when present (faster absolute corner time = lower = gain/green,
+// slower = higher = loss/red — permanently eliminates the inverted "slower = green" self-delta bug!).
 export function trend(c) {
-  const lost = (c && Array.isArray(c.lost)) ? c.lost : [], dates = (c && Array.isArray(c.dates)) ? c.dates : [];
-  const rows = lost.map((v, i) => ({ v: v, d: ms(dates[i]), i: i })).filter(r => num(r.v));
+  const dates = (c && Array.isArray(c.dates)) ? c.dates : [];
+  const med = (c && Array.isArray(c.medianTime)) ? c.medianTime : [];
+  const lost = (c && Array.isArray(c.lost)) ? c.lost : [];
+  const useAbs = med.some(v => num(v) && v > 0);
+  const src = useAbs ? med : lost;
+  const rows = src.map((v, i) => ({ v: v, d: ms(dates[i]), i: i })).filter(r => num(r.v) && (!useAbs || r.v > 0));
   if (rows.length && rows.every(r => num(r.d))) rows.sort((a, b) => a.d - b.d);
   const v = rows.slice(-5).map(r => r.v);
   const n = v.length;
-  let dir = 'flat';
-  if (n >= 2) { const a = Math.round(v[0] * 1000), b = Math.round(v[n - 1] * 1000); dir = b < a ? 'gain' : b > a ? 'loss' : 'flat'; }
-  // labels and numbers (W2, audit item 12): the corner, then its seconds lost per session in thousandths, oldest first
-  const name = n ? cornerName(c) : '', nums = v.map(x => window.Fmt.gap(x).replace(/^\+/, '')).join(' → ');      // Fmt's thousandths (S1): a gain reads −0.120
-  return { n: n, values: v, dir: dir, name: name, nums: nums, text: n ? name + ' · ' + nums : '' };
+  let dir = 'flat', delta = 0;
+  if (n >= 2) {
+    const a = Math.round(v[0] * 1000), b = Math.round(v[n - 1] * 1000);
+    delta = (b - a) / 1000;
+    dir = b < a - 5 ? 'gain' : b > a + 5 ? 'loss' : 'flat';
+  }
+  const name = n ? cornerName(c) : '';
+  const nums = useAbs
+    ? v.map(x => x.toFixed(2) + 's').join(' → ') + (n >= 2 ? ' (' + window.Fmt.gap(delta) + ')' : '')
+    : v.map(x => window.Fmt.gap(x).replace(/^\+/, '')).join(' → ');
+  return { n: n, values: v, dir: dir, delta: delta, absolute: useAbs, name: name, nums: nums, text: n ? name + ' · ' + nums : '' };
 }
-// the corners of this review that have a story, in the order of the review's cards
+// ALL corners with a trend: card corners first, then remaining corners with biggest absolute movement
 export function trendsFor(progress, corners) {
   const all = (progress && Array.isArray(progress.corners)) ? progress.corners : [];
-  const want = Array.isArray(corners) ? corners : [];
-  return want.map(n => {
-    const key = (n && typeof n === 'object') ? n.n : n;
-    return all.find(c => c && String(c.n) === String(key));
-  }).filter(Boolean).map(trend).filter(t => t.n > 0);
+  const want = (Array.isArray(corners) ? corners : []).map(n => String((n && typeof n === 'object') ? n.n : n));
+  const picked = [];
+  const seen = new Set();
+  for (const key of want) {
+    const found = all.find(c => c && String(c.n) === key);
+    if (found && !seen.has(String(found.n))) { seen.add(String(found.n)); picked.push(trend(found)); }
+  }
+  const rest = all.filter(c => c && !seen.has(String(c.n))).map(trend).filter(t => t.n >= 2)
+    .sort((a, b) => Math.abs(b.delta || 0) - Math.abs(a.delta || 0));
+  return picked.concat(rest).filter(t => t.n > 0);
 }
 // the iRating rows in date order; two or more races, or nothing
 export function iratingRows(progress) {
@@ -89,6 +111,18 @@ function libAsk() {
   let pr; try { pr = ctxRef.data.json('/api/library', 0); } catch (e) { pr = Promise.reject(e); }
   Promise.resolve(pr).then(l => libCount(l, opts.carName || opts.car, opts.trackName || opts.track), () => null)
     .then(c => { if (my !== tok || !host) return; libSeen = c; const el = host.querySelector('.rp-lib'); if (el) el.textContent = libLine(c); });
+}
+
+function sessionEnvLine(q) {
+  if (!q) return '';
+  const parts = [];
+  if (q.sessionType) parts.push(String(q.sessionType).toUpperCase());
+  parts.push(dayLabel(q.date).toUpperCase());
+  parts.push('BEST ' + lap(q.best));
+  if (num(q.trackTempF)) parts.push('TRK ' + Math.round(q.trackTempF) + '°F');
+  if (num(q.airTempF)) parts.push('AIR ' + Math.round(q.airTempF) + '°F');
+  if (num(q.fuelGal)) parts.push(q.fuelGal.toFixed(1) + ' GAL');
+  return parts.join(' · ');
 }
 
 // ---------------------------------------------------------------- the dots (SVG, real pixels)
@@ -123,8 +157,9 @@ function dotsSvg(sessions) {
   if (sessions.length > 1) s += '<polyline class="join best" points="' + sessions.map(q => X(q.date).toFixed(1) + ',' + Y(q.best).toFixed(1)).join(' ') + '"/>';
   sessions.forEach((q, i) => {
     const latest = i === sessions.length - 1;
-    if (q.avg5 != null) s += '<circle class="dot avg' + (latest ? ' latest' : '') + '" data-d="' + q.date + '" cx="' + X(q.date).toFixed(1) + '" cy="' + Y(q.avg5).toFixed(1) + '" r="' + (latest ? 10 : 7) + '"/>';
-    s += '<circle class="dot best' + (latest ? ' latest' : '') + '" data-d="' + q.date + '" cx="' + X(q.date).toFixed(1) + '" cy="' + Y(q.best).toFixed(1) + '" r="' + (latest ? 12 : 8) + '"/>';
+    const tip = esc(sessionEnvLine(q));
+    if (q.avg5 != null) s += '<circle class="dot avg' + (latest ? ' latest' : '') + '" data-idx="' + i + '" data-d="' + q.date + '" cx="' + X(q.date).toFixed(1) + '" cy="' + Y(q.avg5).toFixed(1) + '" r="' + (latest ? 10 : 7) + '"><title>' + tip + '</title></circle>';
+    s += '<circle class="dot best' + (latest ? ' latest' : '') + '" data-idx="' + i + '" data-d="' + q.date + '" cx="' + X(q.date).toFixed(1) + '" cy="' + Y(q.best).toFixed(1) + '" r="' + (latest ? 12 : 8) + '"><title>' + tip + '</title></circle>';
   });
   return s + '</svg>';
 }
@@ -164,23 +199,31 @@ function draw(p, opts) {
   } else {
     const first = sessions[0], last = sessions[sessions.length - 1], diff = last.best - first.best;
     h += '<div class="rp-grid"><div class="rp-dots">' + dotsSvg(sessions) +
-      '<p class="rp-key"><span class="sw best"></span>BEST LAP <span class="sw avg"></span>AVG BEST 5</p></div>';
+      '<p class="rp-key"><span class="sw best"></span>BEST LAP <span class="sw avg"></span>AVG BEST 5</p>' +
+      '<p class="rp-env">' + esc(sessionEnvLine(last)) + '</p></div>';
     const tr = trendsFor(p, opts && opts.corners);
     // BEST 1:35.106 · −0.798 · SINCE 6 NOV (the change in thousandths, green when quicker)
     h += '<div class="rp-side">' +
       '<p class="rp-sum">' + pair('BEST', lap(last.best)) + '<span class="chg ' + (diff < -0.0005 ? 'gain' : diff > 0.0005 ? 'loss' : 'flat') + '">' +
       esc(window.Fmt.gap(diff)) + '</span> ' + pair('SINCE', dayLabel(first.date).toUpperCase()) + '</p><div class="rp-trend">';
     const row = (t, dir) => '<p class="trend ' + dir + '"><span class="cn">' + esc(t.name) + '</span> <span class="nums">' + esc(t.nums) + '</span></p>';
-    // P3 (findings-pass-3 item 8): the trend only when it is one (two sessions or more); one session's loss repeats the card above,
-    // so the block goes, and so does the TREND NEXT SESSION placeholder
-    const moving = tr.filter(t => t.n >= 2);
-    if (moving.length) h += '<p class="rp-lbl">TIME LOST</p>' + moving.map(t => row(t, t.dir)).join('');
+    const moving = tr.filter(t => t.n >= 2).slice(0, 6);
+    if (moving.length) h += '<p class="rp-lbl">' + (moving[0].absolute ? 'MEDIAN CORNER TIME' : 'TIME LOST') + '</p>' + moving.map(t => row(t, t.dir)).join('');
     h += '</div>';
     const ir = iratingRows(p);
     if (ir.length) h += iratingHtml(ir);
     h += '</div></div>';
   }
   host.innerHTML = '<section class="rprog" aria-label="Progress">' + h + '</section>';
+  // Hover/click session dots to inspect that session's conditions (trackTempF, airTempF, fuelGal, sessionType)
+  if (sessions.length > 1) {
+    const envEl = host.querySelector('.rp-env');
+    host.querySelectorAll('.dot[data-idx]').forEach(el => {
+      const show = () => { const q = sessions[+el.dataset.idx]; if (q && envEl) envEl.textContent = sessionEnvLine(q); };
+      el.addEventListener('pointerenter', show);
+      el.addEventListener('click', show);
+    });
+  }
   if (libAsked === 'now') { libAsked = true; libAsk(); }
 }
 function failed(opts) {

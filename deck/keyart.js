@@ -31,9 +31,11 @@ var KEYART = (function () {
   // Functional accent color by glyph for monochrome (white/grey) keys — gives instant motorsport zone recognition without rainbow clutter
   var ZONE_ACCENT = {
     pump: C.pitOrange, tire: C.pitOrange, wrench: C.pitOrange, clear: C.pitOrange, garage: C.pitOrange,
-    voldown: C.audioBlue, volup: C.audioBlue, headset: C.audioBlue, sliders: C.audioBlue, mic: C.audioBlue, chat: C.audioBlue,
+    voldown: C.audioBlue, volup: C.audioBlue, headset: C.audioBlue, sliders: C.audioBlue, mic: C.audioBlue, chat: C.audioBlue, music: C.audioBlue,
     chart: C.techCyan, eye: C.techCyan, snow: C.techCyan, gauge: C.techCyan, home: C.techCyan, watch: C.techCyan,
-    film: C.mediaPurple, replay: C.mediaPurple, skip: C.mediaPurple, restart: C.mediaPurple, pause: C.mediaPurple, pin: C.mediaPurple, back: C.mediaPurple
+    thermo: C.techCyan, pitdelta: C.techCyan, shield: C.techCyan,
+    film: C.mediaPurple, replay: C.mediaPurple, skip: C.mediaPurple, restart: C.mediaPurple, pause: C.mediaPurple, pin: C.mediaPurple, back: C.mediaPurple, camera: C.mediaPurple,
+    rec: C.red, bulb: C.gold, star: C.gold, bolt: C.gold, seat: C.amber, palette: C.techCyan
   };
 
   // ONE table of looks for the add-on's screen keys: style name -> [fill, text]. (Was FCOLORS, OCOLORS, MCOLORS, RCOLORS, ACOLORS, SNDCOLORS.)
@@ -104,7 +106,18 @@ var KEYART = (function () {
     power: function (g) { g.beginPath(); g.arc(0, 4, 32, -Math.PI * 0.3, Math.PI * 1.3); S(g); P(g, [0, -40, 0, -6]); S(g); },
     door: function (g, fg, bg) { P(g, [-30, 40, -30, -40, 22, -40, 22, 40]); S(g); P(g, [-30, -40, 2, -30, 2, 46, -30, 40], true); F(g); g.fillStyle = bg; circle(g, -6, 6, 5); F(g); g.fillStyle = fg; P(g, [-44, 40, 36, 40]); S(g); },
     child: function (g) { circle(g, 0, -28, 12); F(g); P(g, [0, -14, 0, 14]); S(g); P(g, [-22, -6, 0, -2, 22, -6]); S(g); P(g, [0, 14, -14, 40]); S(g); P(g, [0, 14, 14, 40]); S(g); },
-    moon: function (g, fg, bg) { circle(g, 0, 0, 34); F(g); g.fillStyle = bg; circle(g, 18, -14, 30); F(g); g.fillStyle = fg; }
+    moon: function (g, fg, bg) { circle(g, 0, 0, 34); F(g); g.fillStyle = bg; circle(g, 18, -14, 30); F(g); g.fillStyle = fg; },
+    shield: function (g) { P(g, [0, -38, 32, -24, 28, 10, 0, 40, -28, 10, -32, -24], true); S(g); P(g, [0, -16, 0, 8]); S(g); circle(g, 0, 22, 5); F(g); },
+    thermo: function (g) { P(g, [0, -36, 0, 12]); S(g); g.lineWidth = 14; P(g, [0, -28, 0, 12]); S(g); g.lineWidth = 9; circle(g, 0, 22, 16); F(g); },
+    pitdelta: function (g) { circle(g, 0, 4, 30); S(g); P(g, [0, -36, 0, -26]); S(g); P(g, [-14, -36, 14, -36]); S(g); P(g, [-10, 12, 0, -12, 10, 12]); S(g); },
+    rec: function (g) { circle(g, 0, 0, 34); S(g); circle(g, 0, 0, 18); F(g); },
+    bulb: function (g) { g.beginPath(); g.arc(0, -10, 24, Math.PI * 0.78, Math.PI * 2.22); S(g); P(g, [-12, 12, -12, 24, 12, 24, 12, 12]); S(g); P(g, [-10, 34, 10, 34]); S(g); },
+    seat: function (g) { P(g, [-22, -34, -10, 12, 28, 12]); S(g); P(g, [-10, 12, -20, 36]); S(g); P(g, [18, 12, 26, 36]); S(g); },
+    bolt: function (g) { P(g, [8, -38, -22, 4, 2, 4, -8, 38, 22, -4, -2, -4], true); F(g); },
+    camera: function (g) { g.strokeRect(-38, -22, 54, 44); P(g, [16, -10, 38, -24, 38, 24, 16, 10], true); F(g); circle(g, -11, 0, 10); F(g); },
+    star: function (g) { var pts = []; for (var i = 0; i < 10; i++) { var r = i % 2 === 0 ? 38 : 16, a = -Math.PI / 2 + i * Math.PI / 5; pts.push(Math.cos(a) * r, Math.sin(a) * r); } P(g, pts, true); F(g); },
+    music: function (g) { P(g, [-12, 24, -12, -28, 28, -36, 28, 16]); S(g); circle(g, -20, 24, 11); F(g); circle(g, 20, 16, 11); F(g); },
+    palette: function (g) { circle(g, 0, 0, 34); S(g); circle(g, -14, -10, 6); F(g); circle(g, 4, -16, 6); F(g); circle(g, 16, -2, 6); F(g); circle(g, -8, 14, 7); F(g); }
   };
   function glyphNames() { return Object.keys(GLYPHS); }
   function drawGlyph(g, name, cx, cy, size, fg, bg) {
@@ -122,14 +135,15 @@ var KEYART = (function () {
   function drawKey(g, x, y, s, spec) {
     var k = s / 144, inset = (spec.inset || 0), role = ROLE[spec.role] || ROLE.white;
     var bg = role[0], fg = role[1];
-    var accent = (!spec.pressed && (spec.role === 'white' || spec.role === 'grey') && spec.glyph && ZONE_ACCENT[spec.glyph]) ? ZONE_ACCENT[spec.glyph] : null;
-    if (accent) bg = C.anodized;
+    var accent = (!spec.pressed && spec.bezel) ? (C[spec.bezel] || spec.bezel)
+      : (!spec.pressed && (spec.role === 'white' || spec.role === 'grey') && spec.glyph && ZONE_ACCENT[spec.glyph]) ? ZONE_ACCENT[spec.glyph] : null;
+    if (accent && (spec.role === 'white' || spec.role === 'grey' || !ROLE[spec.role])) bg = C.anodized;
     if (spec.pressed) { bg = C.white; fg = C.black; }
     g.save();
     g.fillStyle = C.black; g.fillRect(x, y, s, s);
     var bx = x + inset, by = y + inset, bw = s - 2 * inset, bh = s - 2 * inset;
     g.fillStyle = bg; g.fillRect(bx, by, bw, bh);
-    // machined motorsport switchgear bevel: subtle vertical anodized sheen + lit functional bezel
+    // machined motorsport switchgear bevel: subtle vertical anodized sheen + lit 3 px Bosch RaceCon zone bezel
     if (!spec.pressed && bg !== C.black) {
       var grad = g.createLinearGradient(bx, by, bx, by + bh);
       grad.addColorStop(0, 'rgba(255,255,255,0.09)');
@@ -137,7 +151,7 @@ var KEYART = (function () {
       grad.addColorStop(1, 'rgba(0,0,0,0.22)');
       g.fillStyle = grad; g.fillRect(bx, by, bw, bh);
       if (accent) {
-        var rim = Math.max(2, Math.round(3.5 * k));
+        var rim = Math.max(2, Math.round(3 * k));
         g.strokeStyle = accent;
         g.lineWidth = rim;
         g.strokeRect(bx + rim / 2, by + rim / 2, bw - rim, bh - rim);

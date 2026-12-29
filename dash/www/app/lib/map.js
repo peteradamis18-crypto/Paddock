@@ -55,7 +55,7 @@ const RETRY_MS = 5000;
 // token on its line stands in for it
 const TOKENS = {
   bg: [], panel: ['bg'], raise: ['panel', 'bg'], ink: [], 'ink-2': ['ink'], 'ink-3': ['muted', 'ink'], 'ink-4': ['dim', 'muted', 'ink'], muted: ['ink'], dim: ['muted', 'ink'],
-  gold: [], 'gold-ink': ['bg'], gain: ['ink'], loss: ['ink'],
+  gold: [], 'gold-ink': ['bg'], gain: ['ink'], loss: ['ink'], amber: ['gold'], cyan: ['ink-2'],
   'timing-purple': ['purple', 'gold'], 'timing-green': ['gain', 'ink'], 'lap-ahead': ['loss', 'ink'], 'lap-behind': ['cyan', 'ink'],
   'lap-pit': ['ink-3', 'muted', 'ink'], 'chip-off': ['amber', 'gold'], 'chip-pit': ['amber', 'gold'],
 };
@@ -183,14 +183,85 @@ function buildOutline() {
   tick(g, 0, 21 * k, 5.2 * k, col.ink, 1);
 }
 
-// the gain colours along the road: + green, - red, 0 ink; stronger the bigger the number (four steps, so a few strokes do it)
+// V2 track colour layer: fixed-scale 5m delta gradient, pedal map, speed heatmap, or legacy 1%-bin gain
 function buildColour() {
   const g = canvasFor(st.paint);
+  const N = st.scr ? st.scr.length : 0, k = sc();
+  if (!N) return;
+  const v2 = st.v2, lens = st.lens || 'delta';
+  const strokeRuns = (pickFn, styleFn) => {
+    g.lineWidth = 8 * k;
+    let i = 0;
+    while (i < N) {
+      const s = pickFn(i); let j = i;
+      while (j + 1 < N && pickFn(j + 1) === s) j++;
+      const stInfo = styleFn(s);
+      if (stInfo && stInfo[1] > 0) {
+        g.beginPath(); g.moveTo(st.scr[i][0], st.scr[i][1]);
+        for (let q = i + 1; q <= j + 1; q++) { const P = st.scr[q % N]; g.lineTo(P[0], P[1]); }
+        g.strokeStyle = stInfo[0]; g.globalAlpha = stInfo[1]; g.stroke();
+      }
+      i = j + 1;
+    }
+    g.globalAlpha = 1;
+  };
+
+  if (lens === 'pedal' && v2 && Array.isArray(v2.pedal5m) && v2.pedal5m.length) {
+    const arr = v2.pedal5m;
+    const mapSt = {
+      0: [st.col.amber, 0.92],   // coast dead-zone
+      1: [st.col.loss, 0.95],    // braking
+      2: [st.col.gain, 0.90],    // full throttle
+      3: [st.col['ink-2'], 0.55],// partial throttle
+      4: [st.col.cyan, 0.95],    // brake + throttle overlap
+    };
+    strokeRuns(i => arr[Math.min(arr.length - 1, Math.floor(i / N * arr.length))], s => mapSt[s] || [st.col['ink-4'], 0.4]);
+    return;
+  }
+
+  if (lens === 'speed' && v2 && Array.isArray(v2.speed5m) && v2.speed5m.length) {
+    const arr = v2.speed5m;
+    let lo = Infinity, hi = -Infinity;
+    for (let i = 0; i < arr.length; i++) { const v = arr[i]; if (fin(v)) { if (v < lo) lo = v; if (v > hi) hi = v; } }
+    if (!fin(lo) || hi <= lo) return;
+    const cLoss = toRGB(st.col.loss), cAmb = toRGB(st.col.amber), cCyn = toRGB(st.col.cyan), cGain = toRGB(st.col.gain);
+    const pal = [];
+    for (let b = 0; b < 12; b++) {
+      const t = b / 11;
+      const rgb = t < 0.33 ? mix(cLoss, cAmb, t / 0.33) : t < 0.66 ? mix(cAmb, cCyn, (t - 0.33) / 0.33) : mix(cCyn, cGain, (t - 0.66) / 0.34);
+      pal.push([css(rgb), 0.92]);
+    }
+    strokeRuns(i => {
+      const v = arr[Math.min(arr.length - 1, Math.floor(i / N * arr.length))];
+      return fin(v) ? clamp(Math.floor((v - lo) / (hi - lo) * 11.99), 0, 11) : 0;
+    }, s => pal[s]);
+    return;
+  }
+
+  // Fixed-scale 5m delta gradient (±0.004 s/m; noise < 0.0005 stays neutral charcoal; real losses amber -> crimson, gains emerald)
+  if (lens === 'delta' && v2 && Array.isArray(v2.delta5m) && v2.delta5m.length) {
+    const arr = v2.delta5m, DEAD = 0.0005, CAP = 0.004;
+    const cAmb = toRGB(st.col.amber), cLoss = toRGB(st.col.loss), cGain = toRGB(st.col.gain);
+    const style = { z: [st.col['ink-4'], 0.35] };
+    for (let q = 0; q < 6; q++) {
+      const t = q / 5;
+      style['l' + q] = [css(mix(cAmb, cLoss, t)), 0.65 + 0.35 * t];
+      style['g' + q] = [css(cGain), 0.45 + 0.55 * t];
+    }
+    strokeRuns(i => {
+      const v = arr[Math.min(arr.length - 1, Math.floor(i / N * arr.length))];
+      if (!fin(v) || Math.abs(v) < DEAD) return 'z';
+      const t = clamp((Math.abs(v) - DEAD) / (CAP - DEAD), 0, 1);
+      return (v > 0 ? 'g' : 'l') + Math.min(5, Math.floor(t * 5.99));
+    }, s => style[s]);
+    return;
+  }
+
+  // Legacy gain fallback (100-bin array)
   const gain = st.gain;
   if (!gain || !gain.length) return;
   let max = 0;
   for (let i = 0; i < gain.length; i++) if (fin(gain[i]) && Math.abs(gain[i]) > max) max = Math.abs(gain[i]);
-  const N = st.scr.length, k = sc();
   const pick = i => {
     const v = gain[Math.min(gain.length - 1, Math.floor(i / N * gain.length))];
     if (!fin(v) || max === 0 || Math.abs(v) < max * 0.05) return 'z';
@@ -198,17 +269,167 @@ function buildColour() {
   };
   const style = { z: [st.col.ink, 0.35] };
   for (let q = 0; q < 4; q++) { style['g' + q] = [st.col.gain, 0.45 + 0.55 * q / 3]; style['l' + q] = [st.col.loss, 0.45 + 0.55 * q / 3]; }
-  g.lineWidth = 7.5 * k;
-  let i = 0;
-  while (i < N) {
-    const s = pick(i); let j = i;
-    while (j + 1 < N && pick(j + 1) === s) j++;
-    g.beginPath(); g.moveTo(st.scr[i][0], st.scr[i][1]);
-    for (let q = i + 1; q <= j + 1; q++) { const P = st.scr[q % N]; g.lineTo(P[0], P[1]); }
-    g.strokeStyle = style[s][0]; g.globalAlpha = style[s][1]; g.stroke();
-    i = j + 1;
+  strokeRuns(pick, s => style[s]);
+}
+
+// Corner Zoom + Dual GPS Racing Lines lens
+function drawCornerZoom(g) {
+  const col = st.col, W = st.w, H = st.h, v2 = st.v2 || {};
+  const corners = Array.isArray(v2.corners) ? v2.corners : [];
+  let c = corners.find(x => st.zoomCornerN != null && String(x.n) === String(st.zoomCornerN));
+  if (!c && st.markList && st.markList.length) {
+    const mk = st.markList.find(m => m.sel) || st.markList[0];
+    if (mk) c = corners.find(x => (mk.cn != null && String(x.n) === String(mk.cn)) || Math.abs(x.pa - mk.p) < 0.02);
   }
+  if (!c) c = corners[0] || null;
+  if (!c) return false;
+
+  const gps = v2.gps;
+  const p0 = ((c.p0 - 0.014) % 1 + 1) % 1, p1 = ((c.p1 + 0.014) % 1 + 1) % 1;
+  const inWin = p => p1 >= p0 ? (p >= p0 && p <= p1) : (p >= p0 || p <= p1);
+
+  const slicePts = arr => {
+    if (!Array.isArray(arr) || arr.length < 10) return [];
+    const N = arr.length, out = [];
+    const i0 = Math.floor(p0 * N), i1 = Math.floor(p1 * N);
+    const cnt = i1 >= i0 ? (i1 - i0 + 1) : (N - i0 + i1 + 1);
+    for (let k = 0; k < Math.min(cnt, N); k++) {
+      const idx = (i0 + k) % N, q = arr[idx];
+      if (q && fin(q[0]) && fin(q[1])) out.push({ x: q[0], y: q[1], p: idx / N });
+    }
+    return out;
+  };
+
+  let refPts = gps && gps.ref ? slicePts(gps.ref) : [];
+  let lapPts = gps && gps.lap ? slicePts(gps.lap) : [];
+  const hasDualGps = refPts.length >= 4 && lapPts.length >= 4;
+  if (!refPts.length && st.pts) refPts = slicePts(st.pts);
+  const all = refPts.concat(lapPts);
+  if (all.length < 3) return false;
+
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const q of all) { if (q.x < x0) x0 = q.x; if (q.x > x1) x1 = q.x; if (q.y < y0) y0 = q.y; if (q.y > y1) y1 = q.y; }
+  const padT = 56, padB = 48, padX = 48;
+  const tw = Math.max(8, x1 - x0), th = Math.max(8, y1 - y0);
+  const scZ = Math.min((W - 2 * padX) / tw, (H - padT - padB) / th);
+  const mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+  const toZ = q => [W / 2 + (q.x - mx) * scZ, padT + (H - padT - padB) / 2 - (q.y - my) * scZ];
+  const ptAtP = (arr, targetP) => {
+    if (!arr.length || !fin(targetP)) return null;
+    let best = arr[0], bd = Infinity;
+    for (const q of arr) { let d = Math.abs(q.p - targetP); if (d > 0.5) d = 1 - d; if (d < bd) { bd = d; best = q; } }
+    return bd < 0.03 ? best : null;
+  };
+
+  // Subtle zoomed frame background
+  g.fillStyle = col.panel; g.fillRect(0, 0, W, H);
+  g.strokeStyle = col['ink-4']; g.lineWidth = 1.5; g.strokeRect(1, 1, W - 2, H - 2);
+
+  // Wide asphalt corridor under the racing lines
+  const rScr = refPts.map(toZ), lScr = lapPts.map(toZ);
+  const roadPts = rScr.length ? rScr : lScr;
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  g.beginPath(); roadPts.forEach((q, i) => (i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])));
+  g.strokeStyle = col['ink-4']; g.globalAlpha = 0.28; g.lineWidth = Math.max(24, Math.min(48, 12 * scZ)); g.stroke();
   g.globalAlpha = 1;
+
+  // Reference GPS line: dashed --cyan
+  if (rScr.length >= 2) {
+    g.beginPath(); rScr.forEach((q, i) => (i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])));
+    g.setLineDash([10, 7]); g.strokeStyle = col.cyan; g.lineWidth = 3.5; g.stroke(); g.setLineDash([]);
+  }
+
+  // Peter's actual GPS line: solid --ink
+  if (lScr.length >= 2) {
+    g.beginPath(); lScr.forEach((q, i) => (i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])));
+    g.strokeStyle = col.ink; g.lineWidth = 4; g.stroke();
+  }
+
+  // Key corner phase markers (Brake, Apex, Throttle-On)
+  const srcLine = lapPts.length ? lapPts : refPts;
+  const drawMarker = (pVal, label, colour, shape) => {
+    const pt = ptAtP(srcLine, pVal); if (!pt) return;
+    const [sx, sy] = toZ(pt);
+    g.fillStyle = col.bg; g.beginPath(); g.arc(sx, sy, 10, 0, Math.PI * 2); g.fill();
+    g.fillStyle = colour;
+    if (shape === 'diamond') {
+      g.beginPath(); g.moveTo(sx, sy - 8); g.lineTo(sx + 8, sy); g.lineTo(sx, sy + 8); g.lineTo(sx - 8, sy); g.closePath(); g.fill();
+    } else {
+      g.beginPath(); g.arc(sx, sy, 6.5, 0, Math.PI * 2); g.fill();
+    }
+    g.font = '700 20px ' + col.font; g.textAlign = 'left'; g.textBaseline = 'middle';
+    g.fillStyle = col.bg; g.fillText(label, sx + 13, sy + 1);
+    g.fillStyle = colour; g.fillText(label, sx + 12, sy);
+  };
+  if (fin(c.brakeP)) drawMarker(c.brakeP, 'BRK', col.loss, 'diamond');
+  if (fin(c.pa)) drawMarker(c.pa, 'APEX', col.gold, 'circle');
+  if (fin(c.thrOnP)) drawMarker(c.thrOnP, 'THR', col.gain, 'circle');
+
+  // Cursor dot if inside this zoomed corner
+  if (fin(st.cur) && inWin(st.cur)) {
+    const cp = ptAtP(srcLine, st.cur);
+    if (cp) {
+      const [cx, cy] = toZ(cp);
+      g.beginPath(); g.arc(cx, cy, 11, 0, Math.PI * 2); g.fillStyle = col.bg; g.fill();
+      g.beginPath(); g.arc(cx, cy, 7, 0, Math.PI * 2); g.fillStyle = col.ink; g.fill();
+    }
+  }
+
+  // Top header: corner name + lateral apex offset callout
+  const title = (c.label || ('T' + c.n)).toUpperCase() + (c.name ? ' · ' + String(c.name).toUpperCase() : '');
+  g.font = '700 22px ' + col.font; g.textAlign = 'left'; g.textBaseline = 'top';
+  g.fillStyle = col.ink; g.fillText(title, 16, 14);
+
+  if (fin(c.apexOffM)) {
+    const absM = Math.abs(c.apexOffM);
+    const callout = absM >= 0.4 ? ('APEX ' + absM.toFixed(1) + ' M ' + (c.apexOffM > 0 ? 'LEFT' : 'RIGHT')) : 'ON APEX LINE';
+    g.textAlign = 'right';
+    g.fillStyle = absM >= 1.5 ? col.loss : absM >= 0.8 ? col.amber : col.gain;
+    g.fillText(callout, W - 16, 14);
+  }
+
+  // Bottom legend: YOU solid vs REF dashed (and double-click hint)
+  g.font = '600 20px ' + col.font; g.textAlign = 'left'; g.textBaseline = 'bottom';
+  g.fillStyle = col.ink; g.fillText('— YOU', 16, H - 12);
+  if (hasDualGps) { g.fillStyle = col.cyan; g.fillText('--- REF', 110, H - 12); }
+  g.textAlign = 'right'; g.fillStyle = col['ink-3'];
+  g.fillText('DBL-CLICK FULL MAP', W - 16, H - 12);
+  return true;
+}
+
+// Draw interactive corner labels (T1..T14) around the full track
+function drawCornerLabels(g) {
+  st.cornerPts = [];
+  const corners = st.v2 && Array.isArray(st.v2.corners) ? st.v2.corners : [];
+  if (!corners.length || !st.cen) return;
+  const col = st.col, k = sc(), cv = st.cen;
+  g.font = '700 ' + Math.max(18, Math.round(20 * k)) + 'px ' + col.font;
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  const placed = [];
+  for (const m of st.markDrawn || []) placed.push({ x: m.x, y: m.y, r: m.r + 12 });
+  for (const c of corners) {
+    if (!fin(c.pa)) continue;
+    const a = where(c.pa), n = normal(c.pa);
+    const sgn = n[0] * (a[0] - cv[0]) + n[1] * (a[1] - cv[1]) >= 0 ? 1 : -1;
+    const off = 22 * k;
+    const x = clamp(a[0] + n[0] * sgn * off, 24, st.w - 24);
+    const y = clamp(a[1] + n[1] * sgn * off, 20, st.h - 20);
+    const nearMark = placed.some(o => Math.hypot(o.x - x, o.y - y) < o.r + 14);
+    const hov = st.hoverCorner && st.hoverCorner.n === c.n;
+    const sel = st.zoomCornerN != null && String(st.zoomCornerN) === String(c.n);
+    st.cornerPts.push({ c, x, y, r: 20 });
+    if (nearMark && !hov && !sel) continue;
+    const txt = String(c.label || ('T' + c.n)).toUpperCase();
+    g.fillStyle = hov || sel ? col.gold : col['ink-3'];
+    g.fillText(txt, x, y);
+    placed.push({ x, y, r: 14 });
+  }
+  if (st.hoverCorner) {
+    const hc = st.hoverCorner;
+    const label = (hc.label || ('T' + hc.n)).toUpperCase() + (hc.name ? ' · ' + String(hc.name).toUpperCase() : '') + (fin(hc.lost) && hc.lost > 0.005 ? '  +' + hc.lost.toFixed(3) + 'S' : '');
+    g.font = '700 20px ' + col.font; g.textAlign = 'left'; g.textBaseline = 'top';
+    g.fillStyle = col.ink; g.fillText(label, 12, 10);
+  }
 }
 
 // where a car sits: on the pit lane when it is in the pits and the outline has one, else on the racing line
@@ -577,6 +798,10 @@ function draw() {
     if (st.status === 'missing') { const gl0 = glideNow(performance.now()); g.setTransform(dpr, 0, 0, dpr, 0, 0); drawBar(g, gl0.list); if (gl0.moving) schedule(); }
     return;
   }
+  if (st.lens === 'corner' && st.v2) {
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (drawCornerZoom(g)) { st.frames++; return; }
+  }
   if (st.layerDirty) { buildOutline(); st.layerDirty = false; st.paintDirty = true; }
   if (st.paintDirty) { buildColour(); st.paintDirty = false; }
   g.drawImage(st.layer, 0, 0); g.drawImage(st.paint, 0, 0);
@@ -599,8 +824,9 @@ function draw() {
     g.lineWidth = 3; g.strokeStyle = col.ink; g.stroke();
     g.fillStyle = sel ? col.bg : col.ink; g.font = '700 ' + Math.max(26, Math.round(R * 1.3)) + 'px ' + col.font; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText(String(m.n), x, y + 1);
-    st.markDrawn.push({ n: m.n, p: m.p, x, y, r: R, sel, ring: col.ink, ringW: 3, fill: sel ? col.ink : col.panel, digit: sel ? col.bg : col.ink });
+    st.markDrawn.push({ n: m.n, cn: m.cn, label: m.label, p: m.p, x, y, r: R, sel, ring: col.ink, ringW: 3, fill: sel ? col.ink : col.panel, digit: sel ? col.bg : col.ink });
   }
+  drawCornerLabels(g);
   // the cursor: one ink dot with a dark ring, the same place as the chart's line
   if (fin(st.cur)) {
     const [x, y] = where(st.cur), r = 9 * Math.max(1, k * 0.8);
@@ -664,13 +890,56 @@ const TrackMapView = {
     st = { el, cv, word, key: o.key || '', id: o.id != null ? String(o.id) : '', name: o.name || '', size: o.size, pad: o.pad, pts: null, pit: null, pitScr: null, source: '', view: null,
       layer: document.createElement('canvas'), paint: document.createElement('canvas'), layerDirty: true, paintDirty: true, sectorList: sectorList(o.sectors),
       dir: 1, dirFrom: 'path', dirSum: 0, dirN: 0, dirLast: NaN, arrowDrawn: null, sectorDrawn: [], barDrawn: null, cen: null,
-      gain: null, markList: [], carList: [], drawnList: [], glide: new Map(), spots: {}, cur: NaN, raf: 0, timer: 0, tries: 0, status: 'loading', frames: 0, token: {}, col: {}, dk: 1 };
+      gain: null, v2: null, lens: 'delta', zoomCornerN: null, cornerPts: [], hoverCorner: null, onCornerCb: null, onHoverCb: null,
+      markList: [], carList: [], drawnList: [], glide: new Map(), spots: {}, cur: NaN, raf: 0, timer: 0, tries: 0, status: 'loading', frames: 0, token: {}, col: {}, dk: 1 };
     for (const k of Object.keys(TOKENS)) st.col[k] = tokOr(k);
     st.col.font = tok('font') || 'sans-serif';
     [st.w, st.h] = size();
     st.dk = dotScale(st.w, st.h);
     cv.style.width = st.w + 'px'; cv.style.height = st.h + 'px';
     cv.width = Math.round(st.w * (window.devicePixelRatio || 1)); cv.height = Math.round(st.h * (window.devicePixelRatio || 1));
+    // Interactive corner click, double-click zoom reset, and hover/drag trace cursor
+    const xyOf = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * (st.w / (r.width || 1)), (e.clientY - r.top) * (st.h / (r.height || 1))]; };
+    const hitCorner = (x, y) => {
+      for (const m of st.markDrawn || []) if (Math.hypot(m.x - x, m.y - y) <= m.r + 8) {
+        const c = (st.v2 && st.v2.corners || []).find(t => (m.cn != null && String(t.n) === String(m.cn)) || Math.abs(t.pa - m.p) < 0.02);
+        return c || { n: m.cn != null ? m.cn : m.n, label: m.label || ('T' + m.n), pa: m.p };
+      }
+      for (const cp of st.cornerPts || []) if (Math.hypot(cp.x - x, cp.y - y) <= cp.r + 6) return cp.c;
+      return null;
+    };
+    const nearestP = (x, y) => {
+      if (!st.scr || !st.scr.length) return NaN;
+      let bi = -1, bd = 28 * 28;
+      for (let i = 0; i < st.scr.length; i++) {
+        const dx = st.scr[i][0] - x, dy = st.scr[i][1] - y, d2 = dx * dx + dy * dy;
+        if (d2 < bd) { bd = d2; bi = i; }
+      }
+      return bi >= 0 ? bi / st.scr.length : NaN;
+    };
+    st.h_move = e => {
+      if (!st || st.lens === 'corner' || !st.scr) return;
+      const [x, y] = xyOf(e);
+      const hc = hitCorner(x, y);
+      if (hc !== st.hoverCorner) { st.hoverCorner = hc; cv.style.cursor = hc ? 'pointer' : (st.onHoverCb ? 'crosshair' : 'default'); schedule(); }
+      if (st.onHoverCb) {
+        const p = nearestP(x, y);
+        if (fin(p)) { st.cur = p; schedule(); try { st.onHoverCb(p); } catch (x2) { } }
+      }
+    };
+    st.h_click = e => {
+      if (!st || st.lens === 'corner') return;
+      const [x, y] = xyOf(e);
+      const hc = hitCorner(x, y);
+      if (hc && st.onCornerCb) { try { st.onCornerCb(hc); } catch (x2) { } }
+    };
+    st.h_dbl = () => {
+      if (!st) return;
+      if (st.lens === 'corner') { st.lens = 'delta'; st.paintDirty = true; schedule(); if (st.onCornerCb) try { st.onCornerCb(null); } catch (x2) { } }
+    };
+    cv.addEventListener('pointermove', st.h_move);
+    cv.addEventListener('click', st.h_click);
+    cv.addEventListener('dblclick', st.h_dbl);
     document.addEventListener('visibilitychange', onVisible);
     load(st.token);
     return TrackMapView;
@@ -682,6 +951,12 @@ const TrackMapView = {
     st.sectorList = s; st.layerDirty = true; schedule();
   },
   colour(gain) { if (!st) return; st.gain = gain ? Array.from(gain) : null; st.paintDirty = true; schedule(); },
+  setData(v2) { if (!st) return; st.v2 = v2 || null; st.paintDirty = true; schedule(); },
+  setLens(mode) { if (!st) return; const m = /^(delta|pedal|speed|corner)$/.test(mode) ? mode : 'delta'; if (m === st.lens) return; st.lens = m; st.paintDirty = true; schedule(); },
+  zoomCorner(n) { if (!st) return; st.zoomCornerN = n; st.lens = 'corner'; st.paintDirty = true; schedule(); },
+  resetZoom() { if (!st) return; st.lens = 'delta'; st.paintDirty = true; schedule(); },
+  onCornerClick(fn) { if (st) st.onCornerCb = typeof fn === 'function' ? fn : null; },
+  onHover(fn) { if (st) st.onHoverCb = typeof fn === 'function' ? fn : null; },
   marks(list) { if (!st) return; st.markList = (list || []).filter(m => m && fin(m.p)); schedule(); },
   cursor(p) { if (!st || p === st.cur) return; st.cur = p; schedule(); },
   cars(list, o) { if (!st) return; st.lapOn = !(o && o.race === false); st.start = !!(o && o.start); st.meOff = (o && o.me) || null; st.carList = (list || []).filter(c => c && fin(c.p)); trackDir(st.carList.find(c => c.me)); glideIn(st.carList); schedule(); },
@@ -689,12 +964,16 @@ const TrackMapView = {
     if (!st) return;
     clearTimeout(st.timer); if (st.raf) cancelAnimationFrame(st.raf);
     document.removeEventListener('visibilitychange', onVisible);
+    if (st.h_move) st.cv.removeEventListener('pointermove', st.h_move);
+    if (st.h_click) st.cv.removeEventListener('click', st.h_click);
+    if (st.h_dbl) st.cv.removeEventListener('dblclick', st.h_dbl);
     st.cv.remove(); st.word.remove();
     st = null;
   },
   // for a page that lines things up with the map (and for tests): canvas [x, y] of a lap fraction, null until the outline is in
   where(p) { return st && st.pts ? where(p) : null; },
   normal(p) { return st && st.pts ? normal(p) : null; },
+  get lens() { return st ? st.lens : 'delta'; },
   get drawn() { return st ? st.drawnList.map(d => Object.assign({}, d)) : []; },
   get markLook() { return st && st.markDrawn ? st.markDrawn.map(d => Object.assign({}, d)) : []; },   // (tests) the marks of the last frame
   get arrow() { return st && st.arrowDrawn ? Object.assign({}, st.arrowDrawn) : null; },                       // (tests) the start-line arrow of the last frame

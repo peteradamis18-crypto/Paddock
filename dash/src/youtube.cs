@@ -65,12 +65,14 @@ namespace IRDash
 
         sealed class Rec
         {
-            public string Race = "", Kind = "queued", File = "", Title = "", Desc = "", Want = "private", Thumb = "";
+            public string Race = "", Kind = "queued", File = "", Title = "", Desc = "", Want = "unlisted", Thumb = "";
+            public string PublishAt = "";   // Wave 3C: optional RFC 3339 UTC scheduled publish time (forces privacyStatus: "private")
             public string Tags = "";        // W1-11: snippet.tags, one per line
             public string ThumbSet = "";    // W1-11: "" not tried, "set", "refused" (403: the channel is not verified), "skipped" (quota), "failed"
             public string VideoId = "", Url = "", Privacy = "", UploadStatus = "", Error = "";
-            public int Pct, Tries, Restarts;
-            public long StartedMs, DoneMs, RetryAtMs;
+            public int Pct, Tries, Restarts, EtaSec;
+            public long StartedMs, DoneMs, RetryAtMs, BytesSent, BytesTotal;
+            public double Mbps;
         }
         sealed class Sess { public string Race = "", File = "", Url = "", Title = "", Privacy = ""; public long Size, Sent, StartedMs; }
         sealed class Tok { public string Refresh = "", Access = ""; public long ExpMs; }
@@ -143,7 +145,14 @@ namespace IRDash
         // Written with Config.SetKey, the one setter every irdash.ini key goes through (a flat key=value file), so the keys are
         // youtube_privacy and youtube_template.
 
-        public static string Privacy { get { string p = IniGet("youtube_privacy", "private").ToLowerInvariant(); return p == "public" ? "public" : "private"; } }
+        public static string Privacy
+        {
+            get
+            {
+                string p = IniGet("youtube_privacy", "unlisted").ToLowerInvariant();
+                return p == "public" ? "public" : p == "private" ? "private" : "unlisted";
+            }
+        }
         public static int Template { get { int n; return int.TryParse(IniGet("youtube_template", "1"), out n) && n >= 1 && n <= 5 ? n : 1; } }
 
         // W1-11: the line Peter writes once under every description (youtube_signoff=...; empty or missing = none)
@@ -152,7 +161,7 @@ namespace IRDash
         public static bool SetPrivacy(string p)
         {
             p = (p ?? "").Trim().ToLowerInvariant();
-            if (p != "private" && p != "public") return false;
+            if (p != "private" && p != "public" && p != "unlisted") return false;
             Config.SetKey(IniFile, "youtube_privacy", p); Log.W("youtube: new uploads are " + p); Bump();
             return true;
         }
@@ -182,19 +191,57 @@ namespace IRDash
 
         // ================= read side (RACES page, deck) =================
 
-        // the "state" object of /api/library for one race
+        static string StudioUrlOf(string videoId)
+        {
+            return string.IsNullOrEmpty(videoId) ? "" : "https://studio.youtube.com/video/" + videoId + "/edit";
+        }
+
+        static bool IsShortKey(string raceId)
+        {
+            return !string.IsNullOrEmpty(raceId) && raceId.EndsWith(":s", StringComparison.OrdinalIgnoreCase);
+        }
+
+        static string CleanPublishAt(string raw)
+        {
+            raw = (raw ?? "").Trim();
+            if (raw.Length == 0) return "";
+            DateTime dt;
+            if (!DateTime.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out dt))
+                return "";
+            if (dt <= DateTime.UtcNow.AddMinutes(1)) return "";
+            return dt.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
+        }
+
+        // the "state" object of /api/library for one race (with Wave 3C live telemetry: bytesSent, bytesTotal, mbps, etaSec, studioUrl)
         public static string StateJson(string raceId)
         {
+            CultureInfo inv = CultureInfo.InvariantCulture;
             lock (gate)
             {
                 Load();
                 Rec r = Find(raceId);
                 if (r == null) return "{\"kind\":\"none\"}";
+                string stu = StudioUrlOf(r.VideoId);
                 switch (r.Kind)
                 {
-                    case "shared": return "{\"kind\":\"shared\",\"pct\":100,\"privacy\":" + Json_.S(r.Privacy) + ",\"url\":" + Json_.S(r.Url) + "}";
-                    case "sharing": return "{\"kind\":\"sharing\",\"pct\":" + r.Pct.ToString(CultureInfo.InvariantCulture) + "}";
-                    case "queued": return "{\"kind\":\"queued\",\"pct\":0}";
+                    case "shared":
+                        return "{\"kind\":\"shared\",\"pct\":100,\"privacy\":" + Json_.S(r.Privacy)
+                             + ",\"url\":" + Json_.S(r.Url)
+                             + ",\"videoId\":" + Json_.S(r.VideoId)
+                             + ",\"studioUrl\":" + Json_.S(stu)
+                             + (r.PublishAt.Length > 0 ? ",\"publishAt\":" + Json_.S(r.PublishAt) : "")
+                             + ",\"bytesSent\":" + r.BytesSent.ToString(inv) + ",\"bytesTotal\":" + r.BytesTotal.ToString(inv)
+                             + ",\"mbps\":0,\"etaSec\":0}";
+                    case "sharing":
+                        return "{\"kind\":\"sharing\",\"pct\":" + r.Pct.ToString(inv)
+                             + ",\"bytesSent\":" + r.BytesSent.ToString(inv)
+                             + ",\"bytesTotal\":" + r.BytesTotal.ToString(inv)
+                             + ",\"mbps\":" + r.Mbps.ToString("0.00", inv)
+                             + ",\"etaSec\":" + r.EtaSec.ToString(inv)
+                             + ",\"studioUrl\":" + Json_.S(stu) + "}";
+                    case "queued":
+                        return "{\"kind\":\"queued\",\"pct\":0,\"bytesSent\":" + r.BytesSent.ToString(inv)
+                             + ",\"bytesTotal\":" + r.BytesTotal.ToString(inv) + ",\"mbps\":0,\"etaSec\":0}";
                     case "failed":
                         // the daily limit is not a failure: the race waits for its retry time (W1-4 review: gold, not red, and SHARE does not cut it again)
                         if (r.RetryAtMs > 0) return "{\"kind\":\"queued\",\"pct\":0,\"error\":" + Json_.S(MsgDailyWait) + "}";
@@ -235,17 +282,45 @@ namespace IRDash
 
         public static string Json()
         {
+            CultureInfo inv = CultureInfo.InvariantCulture;
             int queue = 0; bool signedIn;
+            Rec active = null;
+            StringBuilder ups = new StringBuilder("{");
             PickUpClient();
             lock (gate)
             {
                 Load();
-                foreach (Rec r in recs) if (Pending(r) || r.Kind == "signin") queue++;
+                int wrote = 0;
+                foreach (Rec r in recs)
+                {
+                    if (Pending(r) || r.Kind == "signin") queue++;
+                    if (r.Kind == "sharing" || (active == null && r.Kind == "queued")) active = r;
+                    if (wrote++ > 0) ups.Append(',');
+                    ups.Append(Json_.S(r.Race)).Append(":{\"kind\":").Append(Json_.S(r.Kind))
+                       .Append(",\"pct\":").Append(r.Pct.ToString(inv))
+                       .Append(",\"bytesSent\":").Append(r.BytesSent.ToString(inv))
+                       .Append(",\"bytesTotal\":").Append(r.BytesTotal.ToString(inv))
+                       .Append(",\"mbps\":").Append(r.Mbps.ToString("0.00", inv))
+                       .Append(",\"etaSec\":").Append(r.EtaSec.ToString(inv))
+                       .Append(",\"privacy\":").Append(Json_.S(r.Privacy.Length > 0 ? r.Privacy : r.Want))
+                       .Append(",\"publishAt\":").Append(Json_.S(r.PublishAt))
+                       .Append(",\"videoId\":").Append(Json_.S(r.VideoId))
+                       .Append(",\"url\":").Append(Json_.S(r.Url))
+                       .Append(",\"studioUrl\":").Append(Json_.S(StudioUrlOf(r.VideoId)))
+                       .Append(",\"error\":").Append(Json_.S(r.Error)).Append('}');
+                }
+                ups.Append('}');
                 signedIn = LoadToken() != null;
             }
-            return "{\"signedIn\":" + B(signedIn) + ",\"privacy\":" + Json_.S(Privacy) + ",\"template\":" + Template.ToString(CultureInfo.InvariantCulture) +
-                   ",\"queue\":" + queue.ToString(CultureInfo.InvariantCulture) + ",\"setUp\":" + B(File.Exists(ClientFile)) + ",\"signingIn\":" + B(signingIn) +
-                   ",\"units\":" + UnitsToday().ToString(CultureInfo.InvariantCulture) + ",\"unitsMax\":" + DailyUnits.ToString(CultureInfo.InvariantCulture) + "}";
+            string actJson = active == null ? "null"
+                : "{\"race\":" + Json_.S(active.Race) + ",\"kind\":" + Json_.S(active.Kind) + ",\"pct\":" + active.Pct.ToString(inv)
+                + ",\"bytesSent\":" + active.BytesSent.ToString(inv) + ",\"bytesTotal\":" + active.BytesTotal.ToString(inv)
+                + ",\"mbps\":" + active.Mbps.ToString("0.00", inv) + ",\"etaSec\":" + active.EtaSec.ToString(inv)
+                + ",\"studioUrl\":" + Json_.S(StudioUrlOf(active.VideoId)) + "}";
+            return "{\"signedIn\":" + B(signedIn) + ",\"privacy\":" + Json_.S(Privacy) + ",\"template\":" + Template.ToString(inv) +
+                   ",\"queue\":" + queue.ToString(inv) + ",\"setUp\":" + B(File.Exists(ClientFile)) + ",\"signingIn\":" + B(signingIn) +
+                   ",\"units\":" + UnitsToday().ToString(inv) + ",\"unitsMax\":" + DailyUnits.ToString(inv) +
+                   ",\"active\":" + actJson + ",\"uploads\":" + ups.ToString() + "}";
         }
 
         // when a race that hit the daily limit tries again (tests, RIG)
@@ -273,12 +348,27 @@ namespace IRDash
             return Enqueue(raceId, file, title, description, privacy, thumbJpg, null, out message);
         }
 
-        // W1-11: with snippet.tags (track, car, series, "iRacing", "sim racing")
+        // W1-11 + Wave 3C: with snippet.tags and optional scheduled publishAt (RFC 3339 UTC)
         public static bool Enqueue(string raceId, string file, string title, string description, string privacy, string thumbJpg, IList<string> tags, out string message)
         {
+            return Enqueue(raceId, file, title, description, privacy, thumbJpg, tags, "", out message);
+        }
+
+        public static bool Enqueue(string raceId, string file, string title, string description, string privacy, string thumbJpg, IList<string> tags, string publishAt, out string message)
+        {
             if (string.IsNullOrEmpty(raceId) || string.IsNullOrEmpty(file)) { message = "No race video to share"; return false; }
+            string pub = CleanPublishAt(publishAt);
             string want = (privacy ?? "").Trim().ToLowerInvariant();
-            if (want != "private" && want != "public") want = Privacy;
+            if (want != "private" && want != "public" && want != "unlisted") want = Privacy;
+            if (pub.Length > 0) want = "private"; // YouTube Data API v3 requires privacyStatus:"private" when publishAt is set
+            string cleanTitle = CleanTitle(title, file);
+            string cleanDesc = CleanDesc(description);
+            if (IsShortKey(raceId) && cleanTitle.IndexOf("#Shorts", StringComparison.OrdinalIgnoreCase) < 0 && cleanDesc.IndexOf("#Shorts", StringComparison.OrdinalIgnoreCase) < 0)
+            {
+                cleanDesc = CleanDesc(cleanDesc.Length > 0 ? (cleanDesc + "\n\n#Shorts #iRacing") : "#Shorts #iRacing");
+            }
+            long fsize = 0;
+            try { if (File.Exists(file)) fsize = new FileInfo(file).Length; } catch { }
             lock (gate)
             {
                 Load();
@@ -290,16 +380,339 @@ namespace IRDash
                     if (r == null) { r = new Rec(); r.Race = raceId; recs.Add(r); }
                     // a failed or signed-out race goes again (a half-sent one carries on from its session file)
                     r.Kind = "queued"; r.Error = ""; r.RetryAtMs = 0; r.Tries = 0; r.Restarts = 0; r.Pct = 0; r.VideoId = ""; r.Url = "";
-                    r.File = file; r.Title = CleanTitle(title, file); r.Desc = CleanDesc(description); r.Want = want; r.Thumb = thumbJpg ?? "";
+                    r.BytesSent = 0; r.BytesTotal = fsize; r.Mbps = 0; r.EtaSec = 0;
+                    r.File = file; r.Title = cleanTitle; r.Desc = cleanDesc; r.Want = want; r.PublishAt = pub; r.Thumb = thumbJpg ?? "";
                     r.Tags = CleanTags(tags); r.ThumbSet = "";
                     Save();
-                    message = "Going to YouTube when the session is over";
-                    Log.W("youtube: " + raceId + " queued (" + want + ")");
+                    message = pub.Length > 0 ? ("Scheduled for " + pub) : "Going to YouTube when the session is over";
+                    Log.W("youtube: " + raceId + " queued (" + want + (pub.Length > 0 ? ", publishAt " + pub : "") + ")");
                 }
             }
             Bump();
             Kick(0);
             return true;
+        }
+
+        // ================= Wave 3C: Studio V2 Pre-Flight Publish & HTTP Handlers =================
+
+        public static string VariantKey(string raceId, string variant)
+        {
+            string v = (variant ?? "race").Trim().ToLowerInvariant();
+            if (v == "hl" || v == "highlights") return raceId + ":h";
+            if (v == "short" || v == "shorts" || v == "9x16") return raceId + ":s";
+            if (v == "talk" || v == "commentary") return raceId + ":c";
+            if (v == "multicam" || v == "tvdir") return raceId + ":m";
+            return raceId;
+        }
+
+        public static string VariantFile(RaceInfo r, string variant)
+        {
+            if (r == null) return "";
+            string v = (variant ?? "race").Trim().ToLowerInvariant();
+            if (v == "hl" || v == "highlights") return Pack.HlPath(r);
+            if (v == "short" || v == "shorts" || v == "9x16") return Shorts.ShortPathOf(r.File);
+            if (v == "talk" || v == "commentary") return Commentary.VideoPath(r.Id);
+            if (v == "multicam" || v == "tvdir")
+            {
+                string dir = Path.GetDirectoryName(r.File) ?? "";
+                string stem = Path.GetFileNameWithoutExtension(r.File);
+                string mc = Path.Combine(dir, stem + ".multicam.mp4");
+                return File.Exists(mc) ? mc : r.File;
+            }
+            string cut = Library.CutFile(r.Id);
+            return (!string.IsNullOrEmpty(cut) && File.Exists(cut)) ? cut : r.File;
+        }
+
+        public static bool PublishWithOverrides(string raceId, string variant, string title, string description, IList<string> tags, string privacy, string publishAt, double thumbFrameSec, bool hudOverlay, out string key, out string message)
+        {
+            key = VariantKey(raceId ?? "", variant);
+            message = "";
+            if (string.IsNullOrEmpty(raceId) || !Library.IdOk(raceId)) { message = "Pick a race first"; return false; }
+            RaceInfo r = SessionIndex.Get(raceId);
+            if (r == null || r.InTrash) { message = "Race not found"; return false; }
+
+            string v = (variant ?? "race").Trim().ToLowerInvariant();
+            string file = VariantFile(r, v);
+            if (string.IsNullOrEmpty(file) || !File.Exists(file))
+            {
+                if (v == "short" || v == "shorts" || v == "9x16") message = "Render the 9:16 Short first";
+                else if (v == "hl" || v == "highlights") message = "No highlights reel for this race";
+                else if (v == "talk" || v == "commentary") message = "Record commentary first";
+                else message = "Race video file not found";
+                return false;
+            }
+
+            // Build default facts/metadata for any omitted fields
+            string side = "{}";
+            try { if (File.Exists(r.Sidecar)) side = File.ReadAllText(r.Sidecar, Encoding.UTF8); } catch { }
+            CutPlan cp = Cuts.Plan(side, r.Sec);
+            Facts f = new Facts();
+            f.Car = r.Car ?? ""; f.Track = r.Track ?? ""; f.Config = r.Config ?? "";
+            f.Finish = r.Finish; f.Start = r.Start; f.Field = r.Field; f.Laps = r.Laps; f.BestLapN = r.BestLap;
+            if (r.StartMs > 0) f.Date = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddMilliseconds(r.StartMs).ToLocalTime();
+            try { Pack.Story(r, Recorder.LibFind(r.Id), cp, f, new List<Moment>()); } catch { }
+
+            string useTitle = (title ?? "").Trim();
+            if (useTitle.Length == 0)
+            {
+                string st = Cuts.StoryTitle(f);
+                useTitle = st.Length > 0 ? st : Cuts.Title(Template, f);
+                if (v == "hl" || v == "highlights") useTitle = Library.HighlightsTitle(useTitle);
+                else if (v == "talk" || v == "commentary") useTitle = Commentary.TitleWith(useTitle);
+                else if (v == "short" || v == "shorts" || v == "9x16") useTitle = useTitle + " #Shorts";
+            }
+            string useDesc = (description ?? "").Trim();
+            if (useDesc.Length == 0)
+            {
+                List<Chapter> ch = (v == "hl" || v == "highlights") ? Pack.HlChapters(r) : cp.Chapters;
+                useDesc = Cuts.About(f) + "\n\n" + Cuts.Chapters(ch, Signoff);
+            }
+            IList<string> useTags = (tags != null && tags.Count > 0) ? tags : (IList<string>)Cuts.Tags(f);
+
+            // Optional custom thumbnail frame extraction (branded 1280x720)
+            string thumb = "";
+            try { string pt = Pack.ThumbPath(r); if (File.Exists(pt)) thumb = pt; } catch { }
+            if (thumb.Length == 0 && File.Exists(Library.ThumbPath(r.Id, false))) thumb = Library.ThumbPath(r.Id, false);
+            if (thumbFrameSec >= 0 && File.Exists(r.File) && File.Exists(Recorder.FfmpegExe) && !RigState.SessionOn)
+            {
+                try
+                {
+                    string cdir = Path.Combine(Dir, "thumbs");
+                    Directory.CreateDirectory(cdir);
+                    string customThumb = Path.Combine(cdir, r.Id + "-" + Math.Round(thumbFrameSec).ToString("0", CultureInfo.InvariantCulture) + ".jpg");
+                    string tr = Thumb.Make(Recorder.FfmpegExe, r.File, thumbFrameSec, f, customThumb);
+                    if (tr == "ok" && File.Exists(customThumb)) thumb = customThumb;
+                }
+                catch { }
+            }
+
+            if (hudOverlay)
+                Log.W("youtube: " + key + " requested with Broadcast Telemetry HUD overlay");
+
+            return Enqueue(key, file, useTitle, useDesc, privacy, thumb, useTags, publishAt, out message);
+        }
+
+        // Static HTTP router for coordinator's 1-line hook in irdash.cs:
+        //   if (path.StartsWith("/api/youtube", StringComparison.Ordinal) && YouTube.TryHandlePublish(s, method, path, ParseQuery(query), hdr)) return;
+        public static bool TryHandlePublish(NetworkStream s, string method, string path, Dictionary<string, string> q, Dictionary<string, string> hdr)
+        {
+            if (method == "GET" && path == "/api/youtube")
+            {
+                ReplyJson(s, 200, Json());
+                return true;
+            }
+            if (method == "GET" && path == "/api/youtube/preflight")
+            {
+                string id = QVal(q, "id");
+                string variant = QVal(q, "variant");
+                if (variant.Length == 0) variant = "race";
+                ReplyJson(s, 200, PreflightJson(id, variant));
+                return true;
+            }
+            if ((method == "GET" || method == "POST") && path == "/api/youtube/rewrite")
+            {
+                string id = QVal(q, "id");
+                if (id.Length == 0 && method == "POST")
+                {
+                    Dictionary<string, object> body = Parse(ReadBody(s, hdr, 65536));
+                    id = Str(body, "raceId");
+                    if (id.Length == 0) id = Str(body, "id");
+                }
+                ReplyJson(s, 200, Words.RewriteHook(id));
+                return true;
+            }
+            if (method == "GET" && path == "/api/youtube/frame")
+            {
+                string id = QVal(q, "id");
+                double sec;
+                if (!double.TryParse(QVal(q, "sec"), NumberStyles.Float, CultureInfo.InvariantCulture, out sec) || sec < 0) sec = 10;
+                byte[] jpg = ExtractPreviewFrame(id, sec);
+                if (jpg == null) ReplyBytes(s, 404, "text/plain", Encoding.ASCII.GetBytes("frame unavailable"));
+                else ReplyBytes(s, 200, "image/jpeg", jpg);
+                return true;
+            }
+            if (method == "GET" && path == "/api/youtube/video")
+            {
+                return ServeVariantVideo(s, q, hdr);
+            }
+            if (method == "POST" && path == "/api/youtube/publish")
+            {
+                string raw = ReadBody(s, hdr, 256 * 1024);
+                Dictionary<string, object> d = Parse(raw);
+                if (d == null) { ReplyJson(s, 400, "{\"ok\":false,\"message\":\"Invalid JSON payload\"}"); return true; }
+                string raceId = Str(d, "raceId");
+                string variant = Str(d, "variant"); if (variant.Length == 0) variant = "race";
+                string title = Str(d, "title");
+                string desc = Str(d, "description");
+                string privacy = Str(d, "privacy");
+                string publishAt = Str(d, "publishAt");
+                double thumbSec = -1;
+                object tf;
+                if (d.TryGetValue("thumbFrameSec", out tf) && tf != null)
+                    double.TryParse(Convert.ToString(tf, CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture, out thumbSec);
+                bool hud = false;
+                object ho;
+                if (d.TryGetValue("hudOverlay", out ho) && ho is bool) hud = (bool)ho;
+                List<string> tags = new List<string>();
+                object to;
+                if (d.TryGetValue("tags", out to) && to != null)
+                {
+                    if (to is object[]) foreach (object x in (object[])to) { string ts = Convert.ToString(x, CultureInfo.InvariantCulture).Trim(); if (ts.Length > 0) tags.Add(ts); }
+                    else foreach (string ts in Convert.ToString(to, CultureInfo.InvariantCulture).Split(',')) { string tt = ts.Trim(); if (tt.Length > 0) tags.Add(tt); }
+                }
+                string key, msg;
+                bool ok = PublishWithOverrides(raceId, variant, title, desc, tags, privacy, publishAt, thumbSec, hud, out key, out msg);
+                string res = "{\"ok\":" + B(ok) + ",\"key\":" + Json_.S(key) + ",\"message\":" + Json_.S(msg) + ",\"state\":" + StateJson(key) + "}";
+                ReplyJson(s, ok ? 200 : 409, res);
+                return true;
+            }
+            return false;
+        }
+
+        // Serves any race variant MP4 (race | hl | short | talk | multicam) with HTTP Range support
+        public static bool ServeVariantVideo(NetworkStream s, Dictionary<string, string> q, Dictionary<string, string> hdr)
+        {
+            string id = QVal(q, "id");
+            string variant = QVal(q, "variant");
+            if (variant.Length == 0 && QVal(q, "cut") == "1") variant = "race";
+            string file = null;
+            if (Library.IdOk(id))
+            {
+                RaceInfo r = SessionIndex.Get(id);
+                if (r != null) file = VariantFile(r, variant);
+            }
+            return Vault.ServeMp4(s, file, hdr);
+        }
+
+        static string PreflightJson(string raceId, string variant)
+        {
+            CultureInfo inv = CultureInfo.InvariantCulture;
+            if (!Library.IdOk(raceId)) return "{\"ok\":false,\"error\":\"Invalid race id\"}";
+            RaceInfo r = SessionIndex.Get(raceId);
+            if (r == null) return "{\"ok\":false,\"error\":\"Race not found\"}";
+
+            string side = "{}";
+            try { if (File.Exists(r.Sidecar)) side = File.ReadAllText(r.Sidecar, Encoding.UTF8); } catch { }
+            CutPlan cp = Cuts.Plan(side, r.Sec);
+            Facts f = new Facts();
+            f.Car = r.Car ?? ""; f.Track = r.Track ?? ""; f.Config = r.Config ?? "";
+            f.Finish = r.Finish; f.Start = r.Start; f.Field = r.Field; f.Laps = r.Laps; f.BestLapN = r.BestLap;
+            if (r.StartMs > 0) f.Date = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddMilliseconds(r.StartMs).ToLocalTime();
+            try { Pack.Story(r, Recorder.LibFind(r.Id), cp, f, new List<Moment>()); } catch { }
+
+            string v = (variant ?? "race").Trim().ToLowerInvariant();
+            string st = Cuts.StoryTitle(f);
+            string title = st.Length > 0 ? st : Cuts.Title(Template, f);
+            List<Chapter> ch = cp.Chapters;
+            if (v == "hl" || v == "highlights") { title = Library.HighlightsTitle(title); ch = Pack.HlChapters(r); }
+            else if (v == "talk" || v == "commentary") title = Commentary.TitleWith(title);
+            else if (v == "short" || v == "shorts" || v == "9x16") title = title.Length <= 62 ? (title + " #Shorts") : title;
+
+            string about = Cuts.About(f);
+            string chText = Cuts.Chapters(ch, Signoff);
+            string desc = about + (chText.Length > 0 ? "\n\n" + chText : "");
+            List<string> tags = Cuts.Tags(f);
+            string key = VariantKey(raceId, v);
+
+            StringBuilder chArr = new StringBuilder("[");
+            for (int i = 0; i < ch.Count; i++)
+            {
+                if (i > 0) chArr.Append(',');
+                chArr.Append("{\"sec\":").Append(ch[i].Sec.ToString("0.0", inv))
+                     .Append(",\"clock\":").Append(Json_.S(Cuts.Clock(ch[i].Sec)))
+                     .Append(",\"label\":").Append(Json_.S(ch[i].Label)).Append('}');
+            }
+            chArr.Append(']');
+
+            StringBuilder tagArr = new StringBuilder("[");
+            for (int i = 0; i < tags.Count; i++) { if (i > 0) tagArr.Append(','); tagArr.Append(Json_.S(tags[i])); }
+            tagArr.Append(']');
+
+            bool hasHl = File.Exists(Pack.HlPath(r)) && Pack.HlSec(r) >= Highlights.MinSec;
+            bool hasShort = File.Exists(Shorts.ShortPathOf(r.File));
+            bool hasTalk = Commentary.Ready(r.Id);
+
+            return "{\"ok\":true,\"raceId\":" + Json_.S(r.Id)
+                 + ",\"variant\":" + Json_.S(v)
+                 + ",\"key\":" + Json_.S(key)
+                 + ",\"title\":" + Json_.S(title)
+                 + ",\"description\":" + Json_.S(desc)
+                 + ",\"tags\":" + tagArr.ToString()
+                 + ",\"chapters\":" + chArr.ToString()
+                 + ",\"privacy\":" + Json_.S(Privacy)
+                 + ",\"state\":" + StateJson(key)
+                 + ",\"states\":{\"race\":" + StateJson(r.Id)
+                 + ",\"hl\":" + StateJson(r.Id + ":h")
+                 + ",\"short\":" + StateJson(r.Id + ":s")
+                 + ",\"talk\":" + StateJson(r.Id + ":c")
+                 + ",\"multicam\":" + StateJson(r.Id + ":m") + "}"
+                 + ",\"available\":{\"race\":" + B(File.Exists(r.File))
+                 + ",\"hl\":" + B(hasHl)
+                 + ",\"short\":" + B(hasShort)
+                 + ",\"talk\":" + B(hasTalk) + "}}";
+        }
+
+        static byte[] ExtractPreviewFrame(string raceId, double sec)
+        {
+            try
+            {
+                if (!Library.IdOk(raceId)) return null;
+                RaceInfo r = SessionIndex.Get(raceId);
+                if (r == null || string.IsNullOrEmpty(r.File) || !File.Exists(r.File)) return null;
+                string dir = Path.Combine(Dir, "preview-frames");
+                Directory.CreateDirectory(dir);
+                int sKey = (int)Math.Max(0, Math.Round(sec));
+                string outJpg = Path.Combine(dir, raceId + "-" + sKey.ToString(CultureInfo.InvariantCulture) + ".jpg");
+                if (File.Exists(outJpg)) return File.ReadAllBytes(outJpg);
+                if (RigState.SessionOn) return null;
+                string err;
+                string args = "-v error -y -ss " + sec.ToString("0.000", CultureInfo.InvariantCulture)
+                            + " -i \"" + r.File + "\" -frames:v 1 -vf \"scale=640:360:force_original_aspect_ratio=increase,crop=640:360\" -q:v 4 \"" + outJpg + "\"";
+                int rc = Recorder.LibFfmpeg(args, 20000, out err);
+                return rc == 0 && File.Exists(outJpg) ? File.ReadAllBytes(outJpg) : null;
+            }
+            catch { return null; }
+        }
+
+        static string QVal(Dictionary<string, string> q, string k) { string v; return q != null && q.TryGetValue(k, out v) ? (v ?? "") : ""; }
+
+        static string ReadBody(NetworkStream s, Dictionary<string, string> hdr, int maxBytes)
+        {
+            try
+            {
+                string cl;
+                if (hdr == null || !hdr.TryGetValue("Content-Length", out cl)) return "";
+                int len;
+                if (!int.TryParse((cl ?? "").Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out len) || len <= 0 || len > maxBytes) return "";
+                byte[] buf = new byte[len];
+                int got = 0;
+                while (got < len)
+                {
+                    int n = s.Read(buf, got, len - got);
+                    if (n <= 0) break;
+                    got += n;
+                }
+                return Encoding.UTF8.GetString(buf, 0, got);
+            }
+            catch { return ""; }
+        }
+
+        static void ReplyJson(NetworkStream s, int code, string json)
+        {
+            ReplyBytes(s, code, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(json ?? "{}"));
+        }
+
+        static void ReplyBytes(NetworkStream s, int code, string contentType, byte[] body)
+        {
+            string reason = code == 200 ? "OK" : code == 400 ? "Bad Request" : code == 404 ? "Not Found" : code == 409 ? "Conflict" : "Error";
+            string head = "HTTP/1.1 " + code.ToString(CultureInfo.InvariantCulture) + " " + reason
+                        + "\r\nContent-Type: " + contentType
+                        + "\r\nContent-Length: " + body.Length.ToString(CultureInfo.InvariantCulture)
+                        + "\r\nAccess-Control-Allow-Origin: *\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n";
+            byte[] hb = Encoding.ASCII.GetBytes(head);
+            s.Write(hb, 0, hb.Length);
+            if (body.Length > 0) s.Write(body, 0, body.Length);
+            s.Flush();
         }
 
         // DELETE of a race that is waiting (W1-4): its record goes, so the trashed race is never uploaded. Only "queued" with nothing sent
@@ -1093,6 +1506,7 @@ namespace IRDash
             lock (gate)
             {
                 if (r.StartedMs == 0) r.StartedMs = NowMs;
+                r.BytesTotal = size; r.BytesSent = next; r.Mbps = 0; r.EtaSec = 0;
                 r.Kind = "sharing"; r.Error = ""; r.RetryAtMs = 0; r.Pct = (int)Math.Min(99, next * 100 / size); Save();
             }
             Bump();
@@ -1109,11 +1523,24 @@ namespace IRDash
                     fs.Position = next;
                     int got = 0;
                     while (got < len) { int n = fs.Read(buf, got, len - got); if (n <= 0) throw new Halt("failed", "The race video file got shorter while it was being sent", 0); got += n; }
+                    System.Diagnostics.Stopwatch sw = System.Diagnostics.Stopwatch.StartNew();
                     Resp p = Authed("PUT", s.Url, "video/mp4", buf, 0, len, "bytes " + next + "-" + (next + len - 1) + "/" + size);
+                    sw.Stop();
                     if (p.Status == 308)
                     {
                         next = RangeEnd(p) + 1;          // Google's byte, even when it kept less than was sent
-                        lock (gate) { s.Sent = next; SaveSession(s); r.Tries = 0; r.Kind = "sharing"; r.Error = ""; r.Pct = (int)Math.Min(99, next * 100 / size); Save(); }
+                        double sec = Math.Max(0.05, sw.Elapsed.TotalSeconds);
+                        double instMbps = (len / 1048576.0) / sec;
+                        lock (gate)
+                        {
+                            s.Sent = next; SaveSession(s);
+                            r.Tries = 0; r.Kind = "sharing"; r.Error = "";
+                            r.BytesSent = next; r.BytesTotal = size;
+                            r.Mbps = r.Mbps > 0 ? (r.Mbps * 0.6 + instMbps * 0.4) : instMbps;
+                            r.EtaSec = r.Mbps > 0.01 ? (int)Math.Ceiling(((size - next) / 1048576.0) / r.Mbps) : 0;
+                            r.Pct = (int)Math.Min(99, next * 100 / size);
+                            Save();
+                        }
                         Bump();
                     }
                     else if (p.Status == 200 || p.Status == 201) done = p;
@@ -1149,6 +1576,7 @@ namespace IRDash
             lock (gate)
             {
                 r.VideoId = vid; r.Kind = "shared"; r.Privacy = priv.Length > 0 ? priv : r.Want; r.UploadStatus = up; r.Url = "https://youtu.be/" + vid;
+                r.BytesSent = size; r.BytesTotal = size; r.Mbps = 0; r.EtaSec = 0;
                 r.Pct = 100; r.Error = ""; r.RetryAtMs = 0; r.DoneMs = NowMs;
                 saved = Save();
             }
@@ -1162,8 +1590,10 @@ namespace IRDash
         // a new upload session; its address is on disk before the first byte goes
         static Sess Begin(Rec r, long size)
         {
+            string priv = !string.IsNullOrEmpty(r.PublishAt) ? "private" : r.Want;
+            string pubJson = !string.IsNullOrEmpty(r.PublishAt) ? (",\"publishAt\":" + Json_.S(r.PublishAt)) : "";
             string meta = "{\"snippet\":{\"title\":" + Json_.S(r.Title) + ",\"description\":" + Json_.S(r.Desc) + TagsJson(r.Tags ?? "") + ",\"categoryId\":\"20\"}," +
-                          "\"status\":{\"privacyStatus\":" + Json_.S(r.Want) + ",\"selfDeclaredMadeForKids\":false}}";
+                          "\"status\":{\"privacyStatus\":" + Json_.S(priv) + pubJson + ",\"selfDeclaredMadeForKids\":false}}";
             byte[] body = Encoding.UTF8.GetBytes(meta);
             Dictionary<string, string> h = new Dictionary<string, string>();
             h["X-Upload-Content-Length"] = size.ToString(CultureInfo.InvariantCulture); h["X-Upload-Content-Type"] = "video/mp4";
@@ -1188,10 +1618,48 @@ namespace IRDash
             return Begin(r, size);
         }
 
+        // For Shorts (:s), wait briefly for processingDetails.processingStatus == "succeeded" (when scope permits, clean fallback on 401/403)
+        static void WaitShortProcessed(Rec r)
+        {
+            if (!IsShortKey(r.Race) || string.IsNullOrEmpty(r.VideoId)) return;
+            try
+            {
+                string tk = AccessToken(false);
+                for (int attempt = 0; attempt < 6; attempt++)
+                {
+                    if (Jobs.ShouldYield || paused) return;
+                    Resp p = Call("GET", ApiUrl + "/videos?id=" + E(r.VideoId) + "&part=processingDetails", tk, null, null, 0, 0, null, null);
+                    if (p.Status == 401 || p.Status == 403 || p.Status == 404)
+                    {
+                        // youtube.upload scope does not allow videos.list read-back: clean fallback delay before thumbnails.set
+                        Thread.Sleep(2000);
+                        return;
+                    }
+                    if (p.Status == 200)
+                    {
+                        Dictionary<string, object> d = Parse(p.Body);
+                        object itemsObj;
+                        object[] items = d != null && d.TryGetValue("items", out itemsObj) ? itemsObj as object[] : null;
+                        if (items != null && items.Length > 0)
+                        {
+                            Dictionary<string, object> it = items[0] as Dictionary<string, object>;
+                            Dictionary<string, object> pd = it != null && it.ContainsKey("processingDetails") ? it["processingDetails"] as Dictionary<string, object> : null;
+                            string ps = Str(pd, "processingStatus");
+                            if (ps == "succeeded" || ps == "failed" || ps == "terminated") return;
+                        }
+                    }
+                    Thread.Sleep(2500);
+                }
+            }
+            catch { }
+        }
+
         // the race frame as the thumbnail; a refusal never spoils a shared race
         static void Thumbnail(Rec r)
         {
             if (r.Thumb.Length == 0 || !File.Exists(r.Thumb)) return;
+            if (Jobs.ShouldYield) { Log.W("youtube: thumbnail skipped - a session started"); return; }
+            WaitShortProcessed(r);
             if (Jobs.ShouldYield) { Log.W("youtube: thumbnail skipped - a session started"); return; }
             // W1-11: never let a thumbnail spend the units the next upload needs (the picture stays beside the video for Peter to drag)
             if (UnitsToday() + ThumbUnits > DailyUnits) { ThumbDone(r, "skipped"); Log.W("youtube: thumbnail of " + r.Race + " skipped - today's quota is used up"); return; }
@@ -1319,12 +1787,13 @@ namespace IRDash
                     if (x == null) continue;
                     Rec r = new Rec(); r.Race = kv.Key;
                     r.Kind = Str(x, "kind"); if (r.Kind.Length == 0) r.Kind = "queued";
-                    r.File = Str(x, "file"); r.Title = Str(x, "title"); r.Desc = Str(x, "description"); r.Want = Str(x, "want"); r.Thumb = Str(x, "thumb");
+                    r.File = Str(x, "file"); r.Title = Str(x, "title"); r.Desc = Str(x, "description"); r.Want = Str(x, "want"); r.PublishAt = Str(x, "publishAt"); r.Thumb = Str(x, "thumb");
                     r.Tags = Str(x, "tags"); r.ThumbSet = Str(x, "thumbSet");
                     r.VideoId = Str(x, "videoId"); r.Url = Str(x, "url"); r.Privacy = Str(x, "privacy"); r.UploadStatus = Str(x, "uploadStatus"); r.Error = Str(x, "error");
                     r.Pct = (int)Num(x, "pct", 0); r.Tries = (int)Num(x, "tries", 0); r.Restarts = (int)Num(x, "restarts", 0);
                     r.StartedMs = Num(x, "startedMs", 0); r.DoneMs = Num(x, "doneMs", 0); r.RetryAtMs = Num(x, "retryAtMs", 0);
-                    if (r.Want != "public") r.Want = "private";
+                    r.BytesSent = Num(x, "bytesSent", 0); r.BytesTotal = Num(x, "bytesTotal", 0);
+                    if (r.Want != "public" && r.Want != "private" && r.Want != "unlisted") r.Want = "unlisted";
                     recs.Add(r);
                 }
             }
@@ -1345,7 +1814,8 @@ namespace IRDash
                   .Append(",\"startedMs\":").Append(r.StartedMs).Append(",\"doneMs\":").Append(r.DoneMs).Append(",\"retryAtMs\":").Append(r.RetryAtMs)
                   .Append(",\"tries\":").Append(r.Tries).Append(",\"restarts\":").Append(r.Restarts)
                   .Append(",\"file\":").Append(Json_.S(r.File)).Append(",\"title\":").Append(Json_.S(r.Title)).Append(",\"description\":").Append(Json_.S(r.Desc))
-                  .Append(",\"want\":").Append(Json_.S(r.Want)).Append(",\"thumb\":").Append(Json_.S(r.Thumb))
+                  .Append(",\"want\":").Append(Json_.S(r.Want)).Append(",\"publishAt\":").Append(Json_.S(r.PublishAt)).Append(",\"thumb\":").Append(Json_.S(r.Thumb))
+                  .Append(",\"bytesSent\":").Append(r.BytesSent).Append(",\"bytesTotal\":").Append(r.BytesTotal)
                   .Append(",\"tags\":").Append(Json_.S(r.Tags)).Append(",\"thumbSet\":").Append(Json_.S(r.ThumbSet)).Append('}');
             }
             sb.Append("}");

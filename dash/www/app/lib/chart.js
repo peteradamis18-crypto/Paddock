@@ -17,7 +17,7 @@ const GAP = 12;         // between rows
 const PAD_X = 8;
 const MIN_SPAN = 40;    // metres: the closest zoom
 const FT_PER_M = 3.28084;   // x.unit 'ft': the axis and the readout in feet (the data stays in metres)
-const WEIGHT = { delta: 1.5, gear: 0.7 };
+const WEIGHT = { delta: 1.25, speed: 1.15, brake: 0.95, throttle: 0.95, steer: 0.9, gear: 0.6 };
 
 let st = null;          // the one mounted chart (REVIEW shows one stack at a time)
 
@@ -174,7 +174,7 @@ function renderLayer() {
   g.globalAlpha = 1; g.fillStyle = st.col.bg; g.fillRect(0, 0, w, h);
   const top = BAND_H, bottom = h - AXIS_H, font = st.col.font;
   const C = st.rgba || (st.rgba = {});
-  for (const k of ['bg', 'ink', 'line', 'dim', 'gain', 'loss']) if (!C[k]) C[k] = rgbaOf(st.col[k]);
+  for (const k of ['bg', 'ink', 'line', 'dim', 'gain', 'loss', 'amber', 'cyan', 'gold']) if (!C[k]) C[k] = rgbaOf(st.col[k]);
 
   // the pixel buffer for the plot area
   const OX = Math.round(st.x0 * dpr), OY = Math.round(top * dpr);
@@ -240,17 +240,32 @@ function renderLayer() {
         if (v > 0) span(c, y, z, C.loss, 0.28, cy0, cy1); else if (v < 0) span(c, z, y, C.gain, 0.28, cy0, cy1);
       }
     }
+    // Background zone shading bands (e.g. ABS engagement on Brake lane, Coasting dead-zones on Throttle lane)
+    if (Array.isArray(r.bands)) {
+      for (const bd of r.bands) {
+        if (!bd || !bd.mask || !bd.mask.length) continue;
+        const bNm = tokName(bd.color || 'amber'), bCol = C[bNm] || (C[bNm] = rgbaOf(colourOf(bNm)));
+        const bA = (bd.alpha != null ? bd.alpha : 0.22) * bCol[3];
+        const msk = bd.mask, mn = msk.length, mpp = (st.b - st.a) / PW;
+        for (let c = 0; c < PW; c++) {
+          const idx = Math.round((st.a + (c + 0.5) * mpp) / st.step);
+          if (idx >= 0 && idx < mn && msk[idx] > 0.5) span(c, cy0, cy1, bCol, bA, cy0, cy1);
+        }
+      }
+    }
     r.series.forEach((s, j) => {
       if (!s.data) return;
-      const nm = tokName(s.color || (j ? 'ink' : 'gold')), col = C[nm] || (C[nm] = rgbaOf(colourOf(nm)));
+      const nm = tokName(s.color || (j ? 'cyan' : 'gold')), col = C[nm] || (C[nm] = rgbaOf(colourOf(nm)));
       const a = (s.alpha != null ? s.alpha : 1) * col[3];
-      const half = (s.width || (r.key === 'delta' ? 4 : j % 2 ? 2.2 : 2.8)) / 2 * dpr;
+      const half = (s.width || (r.key === 'delta' ? 3.8 : j % 2 ? 2.2 : 2.8)) / 2 * dpr;
+      const dashed = !!s.dash, dashStep = Math.max(4, Math.round(6 * dpr));
       if (r.kind === 'step') { stepTrace(s.data, X, Y, half, col, a, cy0, cy1); return; }
       columns(s.data);
       const lo = st.cLo, hi = st.cHi;
       // each column also takes its neighbours' range, so a steep edge (a pedal going down) is as thick as a flat line
       const rad = Math.max(1, Math.round(half));
       for (let c = 0; c < PW; c++) {
+        if (dashed && (((c / dashStep) | 0) & 1) === 1) continue;
         let l = lo[c], hh = hi[c]; if (l !== l) continue;
         for (let q = Math.max(0, c - rad), e = Math.min(PW - 1, c + rad); q <= e; q++) { const v = lo[q]; if (v !== v) continue; if (v < l) l = v; if (hi[q] > hh) hh = hi[q]; }
         span(c, Y(hh) - half, Y(l) + half, col, a, cy0, cy1);
@@ -289,6 +304,14 @@ function compose() {
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.drawImage(st.layer, 0, 0);
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  // Click-and-drag box zoom selection overlay
+  if (st.boxZoom && fin(st.boxA) && fin(st.boxB)) {
+    const xa = xOf(Math.min(st.boxA, st.boxB)), xb = xOf(Math.max(st.boxA, st.boxB));
+    g.globalAlpha = 0.20; g.fillStyle = st.col.gold; g.fillRect(xa, BAND_H, xb - xa, st.h - AXIS_H - BAND_H);
+    g.globalAlpha = 0.9; g.strokeStyle = st.col.gold; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(xa, BAND_H); g.lineTo(xa, st.h - AXIS_H); g.moveTo(xb, BAND_H); g.lineTo(xb, st.h - AXIS_H); g.stroke();
+    g.globalAlpha = 1;
+  }
   if (st.cursor >= st.a && st.cursor <= st.b) {
     const x = Math.round(xOf(st.cursor)) + 0.5;
     g.globalAlpha = 1; g.strokeStyle = st.col.ink; g.lineWidth = 2;
@@ -431,15 +454,38 @@ export const Chart = {
       len, n: n0, step: len / Math.max(1, n0 - 1), a: 0, b: len, cursor: 0, listeners: [], col: {}, raf: 0, unit: o.x && o.x.unit === 'ft' ? 'ft' : 'm',
       layerDirty: true, dirty: true, frames: 0, layers: 0, frameMs: 0, layerMs: 0, w: 0, h: 0, box: [], roBuilt: false,
     };
-    for (const k of ['bg', 'ink', 'muted', 'dim', 'line', 'gold', 'gain', 'loss', 'panel']) st.col[k] = tok(k);
+    for (const k of ['bg', 'ink', 'muted', 'dim', 'line', 'gold', 'gain', 'loss', 'panel', 'amber', 'cyan']) st.col[k] = tok(k);
     st.col.font = tok('font') || 'sans-serif';
     st.yr = rows.map(yRange);
-    // drag moves the cursor; the wheel zooms around it (the deck's arrows arrive through the page as zoomCorner/zoomLap/setCursor)
+    // Click-and-drag box zoom (double-click resets full lap), click sets cursor, hover previews cursor, wheel zooms around cursor
     const atX = e => { const r = cv.getBoundingClientRect(); return mOf(clamp(e.clientX - r.left, st.x0, st.x1)); };
-    st.down = false;
-    st.h_down = e => { st.down = true; try { cv.setPointerCapture(e.pointerId); } catch (x) { } setCursorM(atX(e)); };
-    st.h_move = e => { if (st.down) setCursorM(atX(e)); };
-    st.h_up = () => { st.down = false; };
+    st.down = false; st.boxZoom = false; st.boxA = NaN; st.boxB = NaN; st.downX = 0;
+    st.h_down = e => {
+      if (e.button !== 0) return;
+      st.down = true; st.boxZoom = false; st.downX = e.clientX; st.boxA = atX(e); st.boxB = st.boxA;
+      try { cv.setPointerCapture(e.pointerId); } catch (x) { }
+    };
+    st.h_move = e => {
+      const m = atX(e);
+      if (st.down) {
+        if (!st.boxZoom && Math.abs(e.clientX - st.downX) >= 8) st.boxZoom = true;
+        if (st.boxZoom) { st.boxB = m; st.dirty = true; schedule(); return; }
+      }
+      setCursorM(m);
+    };
+    st.h_up = e => {
+      if (!st.down) return;
+      st.down = false;
+      if (st.boxZoom) {
+        const a = Math.min(st.boxA, st.boxB), b = Math.max(st.boxA, st.boxB);
+        st.boxZoom = false; st.boxA = NaN; st.boxB = NaN;
+        if (b - a >= 20) { setRangeM(a, b); setCursorM((a + b) / 2); }
+        else { st.dirty = true; schedule(); }
+      } else {
+        setCursorM(atX(e));
+      }
+    };
+    st.h_dbl = () => { Chart.zoomLap(); };
     st.h_wheel = e => {
       e.preventDefault();
       const f = e.deltaY > 0 ? 1.25 : 0.8, m = clamp(st.cursor, st.a, st.b);
@@ -447,6 +493,7 @@ export const Chart = {
     };
     cv.addEventListener('pointerdown', st.h_down); cv.addEventListener('pointermove', st.h_move);
     cv.addEventListener('pointerup', st.h_up); cv.addEventListener('pointercancel', st.h_up);
+    cv.addEventListener('dblclick', st.h_dbl);
     cv.addEventListener('wheel', st.h_wheel, { passive: false });
     document.addEventListener('visibilitychange', onVisible);
     st.size = { w: cv.clientWidth, h: cv.clientHeight };
@@ -470,7 +517,7 @@ export const Chart = {
   update(rows) {
     if (!st) return;
     const fresh = prep(rows || []);
-    st.rows = st.rows.map(r => { const f = fresh.find(x => x.key === r.key); return f ? Object.assign({}, r, { series: f.series }) : r; });
+    st.rows = st.rows.map(r => { const f = fresh.find(x => x.key === r.key); return f ? Object.assign({}, r, { series: f.series, bands: f.bands }) : r; });
     st.rows.forEach((r, k) => { const vals = st.ro && st.ro.rows[k] && st.ro.rows[k].vals; if (vals && vals.length !== r.series.length) st.roBuilt = false; });
     st.yr = st.rows.map(yRange);
     layout();          // a row whose series count changed (no reference -> a reference) needs new heights and readout cells
@@ -512,8 +559,8 @@ export const Chart = {
     const lapNo = info => (info ? (info.lap != null ? info.lap : info.n) : null);
     const lapLabel = (info, word) => word + (lapNo(info) != null ? ' ' + lapNo(info) : '');
     const two = (k, f, extra) => {
-      const s = [{ label: lapLabel(head.lap, 'Lap'), color: 'gold', data: map(A(k), f) }];
-      if (has) s.push({ label: lapLabel(head.ref, 'Lap'), color: 'ink', data: map(R(k), f) });
+      const s = [{ label: lapLabel(head.lap, 'Lap'), color: 'ink', data: map(A(k), f) }];
+      if (has) s.push({ label: lapLabel(head.ref, 'Lap'), color: 'cyan', alpha: 0.85, dash: true, data: map(R(k), f) });
       return s.map(x => Object.assign(x, extra || {}));
     };
     const rows = [];
@@ -523,11 +570,22 @@ export const Chart = {
       rows.push({ key: 'delta', label: 'DELTA', unit: 's', kind: 'line', series: [{ label: 'this lap', color: 'gold', data: d }] });
     }
     if (ok('Speed')) rows.push({ key: 'speed', label: 'SPEED', unit: mph ? 'mph' : 'km/h', kind: 'line', series: two('Speed', mph ? 2.236936 : 3.6) });
-    if (ok('Throttle') || ok('Brake')) {
-      const s = [];
-      if (ok('Throttle')) { s.push({ label: 'throttle', color: 'gain', data: map(A('Throttle'), 100) }); if (has) s.push({ label: 'throttle, reference', color: 'gain', alpha: 0.5, data: map(R('Throttle'), 100) }); }
-      if (ok('Brake')) { s.push({ label: 'brake', color: 'loss', data: map(A('Brake'), 100) }); if (has) s.push({ label: 'brake, reference', color: 'loss', alpha: 0.5, data: map(R('Brake'), 100) }); }
-      rows.push({ key: 'pedals', label: 'PEDALS', unit: '%', kind: 'line', min: 0, max: 100, series: s });
+    if (ok('Brake')) {
+      const s = [{ label: lapLabel(head.lap, 'Lap'), color: 'loss', data: map(A('Brake'), 100) }];
+      if (has) s.push({ label: lapLabel(head.ref, 'Lap'), color: 'cyan', alpha: 0.8, dash: true, data: map(R('Brake'), 100) });
+      const bands = ok('BrakeABSactive') && A('BrakeABSactive') ? [{ mask: A('BrakeABSactive'), color: 'loss', alpha: 0.25 }] : [];
+      rows.push({ key: 'brake', label: 'BRAKE', unit: '%', kind: 'line', min: 0, max: 100, series: s, bands });
+    }
+    if (ok('Throttle')) {
+      const s = [{ label: lapLabel(head.lap, 'Lap'), color: 'gain', data: map(A('Throttle'), 100) }];
+      if (has) s.push({ label: lapLabel(head.ref, 'Lap'), color: 'cyan', alpha: 0.8, dash: true, data: map(R('Throttle'), 100) });
+      const bands = [];
+      if (A('Throttle') && A('Brake')) {
+        const mask = new Uint8Array(n), ta = A('Throttle'), ba = A('Brake');
+        for (let i = 0; i < n; i++) if (ba[i] < 0.02 && ta[i] < 0.05) mask[i] = 1;
+        bands.push({ mask, color: 'amber', alpha: 0.24 });
+      }
+      rows.push({ key: 'throttle', label: 'THROTTLE', unit: '%', kind: 'line', min: 0, max: 100, series: s, bands });
     }
     if (ok('SteeringWheelAngle')) rows.push({ key: 'steer', label: 'STEERING', unit: 'deg', kind: 'line', series: two('SteeringWheelAngle', 57.29578) });
     if (ok('Gear')) rows.push({ key: 'gear', label: 'GEAR', unit: '', kind: 'step', series: two('Gear', 1) });

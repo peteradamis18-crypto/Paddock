@@ -258,6 +258,13 @@ namespace IRDash
                 long now = clock.ElapsedMilliseconds;
                 List<Part> due = new List<Part>();
                 lock (gate)
+                {
+                    if (!byName.ContainsKey("cockpit"))
+                    {
+                        Part cp = new Part();
+                        cp.Name = "cockpit"; cp.Make = CockpitPart; cp.IdleMs = 1000; cp.DriveMs = 1000; cp.Deck = true; cp.Dirty = true;
+                        parts.Add(cp); byName["cockpit"] = cp;
+                    }
                     foreach (Part p in parts)
                     {
                         if (!p.Deck) continue;
@@ -266,6 +273,7 @@ namespace IRDash
                         else if (!p.Dirty && !old) continue;
                         due.Add(p);
                     }
+                }
                 List<Part> changed = new List<Part>();
                 foreach (Part p in due)
                 {
@@ -295,7 +303,7 @@ namespace IRDash
         // the summary's name -> the part: the shared parts the deck reads, then its own (W4-8: the old ANALYSIS feed is gone;
         // the page's "workbench" part, the deck's last command for the page, is in /state, not here)
         static readonly string[][] DeckParts = { new[] { "overlays", "overlays" }, new[] { "guest", "guest" }, new[] { "mydrive", "mydrive" }, new[] { "doctor", "doctor" },
-            new[] { "replay", "replay" }, new[] { "races", "races" }, new[] { "sound", "sound" }, new[] { "ac", "ac" }, new[] { "pit", "pit" } };
+            new[] { "replay", "replay" }, new[] { "races", "races" }, new[] { "sound", "sound" }, new[] { "ac", "ac" }, new[] { "pit", "pit" }, new[] { "cockpit", "cockpit" } };
 
         // ---- the lists an open page shows (Sessions, Vault, My Races, Performance): a number that rises when the list may have changed ----
         static long lSessions, lVault, lRaces, lPerf, lReview, lastBackstop;
@@ -449,6 +457,180 @@ namespace IRDash
         // PitFrame: the tests' frame (null = the SDK reader's latest).
         public static Func<Frame> PitFrame;
         public static string PitPart() { Func<Frame> pf = PitFrame; return RaceLive.DeckPit(pf != null ? pf() : Sdk.Latest, Driving()); }
+
+        // Wave 2: lightweight live cockpit summary for Stream Deck XL V2 (/deck/summary -> "cockpit").
+        // Zero StringBuilder allocations while idle when roomScene / haptics / protests / recorder are unchanged.
+        public static Func<Frame> CockpitFrame;
+        static string cockpitIdleJson, cockpitIdleScene, cockpitIdleHaptics;
+        static int cockpitIdleProtests = -1;
+        static double cockpitLastSimTime = double.NaN;
+        static long cockpitSameSinceMs;
+
+        static string ExtractJsonStr(string json, string field)
+        {
+            if (string.IsNullOrEmpty(json)) return "";
+            string pat = "\"" + field + "\":\"";
+            int idx = json.IndexOf(pat, StringComparison.Ordinal);
+            if (idx < 0) return "";
+            int start = idx + pat.Length;
+            int end = json.IndexOf('"', start);
+            return end > start ? json.Substring(start, end - start) : "";
+        }
+
+        static void ReadRecorderSlim(out bool recLive, out int recSec)
+        {
+            recLive = false; recSec = 0;
+            string rj = PartJson("recorder");
+            if (string.IsNullOrEmpty(rj) || rj == "null") return;
+            recLive = rj.IndexOf("\"state\":\"recording\"", StringComparison.Ordinal) >= 0;
+            int si = rj.IndexOf("\"secs\":", StringComparison.Ordinal);
+            if (si >= 0)
+            {
+                int p = si + 7, v = 0;
+                while (p < rj.Length && rj[p] >= '0' && rj[p] <= '9') { v = v * 10 + (rj[p] - '0'); p++; }
+                recSec = v;
+            }
+        }
+
+        public static string CockpitPart()
+        {
+            Func<Frame> cf = CockpitFrame;
+            Frame f = cf != null ? cf() : Sdk.Latest;
+            bool sess = f != null && f.Connected;
+            int protests = 0;
+            try { protests = Protest.ReadyCount; } catch { }
+            string roomScene = "";
+            try { roomScene = ExtractJsonStr(HomeAssistant.Json(), "scene"); } catch { }
+            string haptics = "gt";
+            try { string h = ExtractJsonStr(SensitSync.Json(), "class"); if (h.Length > 0) haptics = h; } catch { }
+            bool recLive; int recSec;
+            ReadRecorderSlim(out recLive, out recSec);
+
+            if (!sess)
+            {
+                cockpitLastSimTime = double.NaN;
+                cockpitSameSinceMs = 0;
+                if (!recLive && cockpitIdleJson != null && protests == cockpitIdleProtests && roomScene == cockpitIdleScene && haptics == cockpitIdleHaptics)
+                    return cockpitIdleJson;
+                StringBuilder isb = new StringBuilder(320);
+                isb.Append("{\"session\":false,\"onTrack\":false,\"official\":false,\"type\":\"\",\"state\":0,\"towSec\":0,\"paused\":false")
+                   .Append(",\"lap\":0,\"lapsTotal\":null,\"remainSec\":null,\"inc\":0,\"incLimit\":0,\"protests\":").Append(protests.ToString(CultureInfo.InvariantCulture))
+                   .Append(",\"trackTempF\":null,\"wet\":false,\"pitLossSec\":null,\"fuelL\":0.0,\"fuelLaps\":null,\"spareLaps\":null")
+                   .Append(",\"pitFuelL\":0.0,\"pitFlags\":0,\"frLeft\":0,\"gapAhead\":null,\"gapBehind\":null")
+                   .Append(",\"recLive\":").Append(recLive ? "true" : "false")
+                   .Append(",\"recSec\":").Append(recSec.ToString(CultureInfo.InvariantCulture))
+                   .Append(",\"roomScene\":").Append(IRDash.Json.Str(roomScene))
+                   .Append(",\"haptics\":").Append(IRDash.Json.Str(haptics)).Append('}');
+                string res = isb.ToString();
+                if (!recLive) { cockpitIdleJson = res; cockpitIdleProtests = protests; cockpitIdleScene = roomScene; cockpitIdleHaptics = haptics; }
+                return res;
+            }
+
+            SdkSession s = Sdk.Session;
+            bool onTrack = Driving() || f.Num("IsOnTrack") != 0;
+            bool official = s != null ? s.Official : false;
+            int sessNum = (int)f.Num("SessionNum");
+            SdkSessionRow row = s != null ? s.For(sessNum) : null;
+            string type = row != null ? row.Type : (s != null ? s.Type : "");
+            int state = (int)f.Num("SessionState");
+            double towRaw = f.Num("PlayerCarTowTime");
+            int towSec = towRaw > 0.05 ? (int)Math.Ceiling(towRaw) : 0;
+
+            double simTime = f.Num("SessionTime");
+            long nowMs = clock.ElapsedMilliseconds;
+            bool isRep = f.Num("IsReplayPlaying") != 0;
+            bool paused = isRep && f.Num("ReplayPlaySpeed") == 0;
+            if (!isRep && onTrack && !official && simTime > 0)
+            {
+                if (!double.IsNaN(cockpitLastSimTime) && Math.Abs(simTime - cockpitLastSimTime) < 1e-6)
+                {
+                    if (cockpitSameSinceMs == 0) cockpitSameSinceMs = nowMs;
+                    else if (nowMs - cockpitSameSinceMs >= 1000) paused = true;
+                }
+                else { cockpitLastSimTime = simTime; cockpitSameSinceMs = nowMs; }
+            }
+            else { cockpitLastSimTime = simTime; cockpitSameSinceMs = nowMs; }
+
+            int lap = (int)f.Num("Lap");
+            int lapsTotal = row != null ? row.Laps : (s != null ? s.Laps : 0);
+            double remain = f.Num("SessionTimeRemain");
+            int inc = (int)f.Num("PlayerCarMyIncidentCount");
+            int incLimit = s != null && s.IncidentLimit > 0 ? s.IncidentLimit : 0;
+
+            double tc = f.Num("TrackTempCrew");
+            if (tc <= 0) tc = f.Num("TrackTemp");
+            double trackTempF = tc > 0 ? (tc * 9.0 / 5.0 + 32.0) : double.NaN;
+            bool wet = f.Num("TrackWetness") > 1 || f.Num("Precipitation") > 0.05;
+
+            double pitLossSec = double.NaN;
+            if (s != null && Fuel.PitLossFor != null)
+            {
+                try { double? pl = Fuel.PitLossFor(s.Track); if (pl.HasValue) pitLossSec = pl.Value; } catch { }
+            }
+
+            double fuelL = f.Num("FuelLevel");
+            FuelView fv = null;
+            try { fv = Fuel.Live.View(); } catch { }
+            double pitFuelL = f.Num("PitSvFuel");
+            int pitFlags = (int)f.Num("PitSvFlags");
+            int frLeft = (int)f.Num("FastRepairAvailable");
+
+            double gapAhead = double.NaN, gapBehind = double.NaN;
+            int me = Sdk.Has(f, "PlayerCarIdx") ? (int)f.Num("PlayerCarIdx") : (s != null ? s.PlayerIdx : -1);
+            if (me >= 0 && s != null && s.Drivers != null)
+            {
+                int myPos = (int)Sdk.NumAt(f, "CarIdxPosition", me);
+                double myF2 = Sdk.NumAt(f, "CarIdxF2Time", me);
+                if (myPos > 0 && myF2 > 0)
+                {
+                    double bestA = double.MaxValue, bestB = double.MaxValue;
+                    for (int i = 0; i < s.Drivers.Length && i < 64; i++)
+                    {
+                        if (i == me) continue;
+                        SdkDriver d = s.Drivers[i];
+                        if (d == null || d.IsPaceCar || d.IsSpectator) continue;
+                        int pos = (int)Sdk.NumAt(f, "CarIdxPosition", i);
+                        if (pos <= 0) continue;
+                        double f2 = Sdk.NumAt(f, "CarIdxF2Time", i);
+                        if (f2 <= 0) continue;
+                        if (pos == myPos - 1) { double g = Math.Abs(myF2 - f2); if (g < bestA) bestA = g; }
+                        else if (pos == myPos + 1) { double g = Math.Abs(f2 - myF2); if (g < bestB) bestB = g; }
+                    }
+                    if (bestA < 600) gapAhead = bestA;
+                    if (bestB < 600) gapBehind = bestB;
+                }
+            }
+
+            StringBuilder sb = new StringBuilder(420);
+            sb.Append("{\"session\":true,\"onTrack\":").Append(onTrack ? "true" : "false")
+              .Append(",\"official\":").Append(official ? "true" : "false")
+              .Append(",\"type\":").Append(IRDash.Json.Str(type ?? ""))
+              .Append(",\"state\":").Append(state.ToString(CultureInfo.InvariantCulture))
+              .Append(",\"towSec\":").Append(towSec.ToString(CultureInfo.InvariantCulture))
+              .Append(",\"paused\":").Append(paused ? "true" : "false")
+              .Append(",\"lap\":").Append(lap.ToString(CultureInfo.InvariantCulture))
+              .Append(",\"lapsTotal\":").Append(lapsTotal > 0 ? lapsTotal.ToString(CultureInfo.InvariantCulture) : "null")
+              .Append(",\"remainSec\":").Append(remain >= 0 && remain <= 86400 ? R(remain, "0.0") : "null")
+              .Append(",\"inc\":").Append(inc.ToString(CultureInfo.InvariantCulture))
+              .Append(",\"incLimit\":").Append(incLimit.ToString(CultureInfo.InvariantCulture))
+              .Append(",\"protests\":").Append(protests.ToString(CultureInfo.InvariantCulture))
+              .Append(",\"trackTempF\":").Append(R(trackTempF, "0.0"))
+              .Append(",\"wet\":").Append(wet ? "true" : "false")
+              .Append(",\"pitLossSec\":").Append(R(pitLossSec, "0.0"))
+              .Append(",\"fuelL\":").Append(R(fuelL, "0.0"))
+              .Append(",\"fuelLaps\":").Append(fv != null && fv.LapsOfFuel.HasValue ? R(fv.LapsOfFuel.Value, "0.0") : "null")
+              .Append(",\"spareLaps\":").Append(fv != null && fv.Spare.HasValue ? R(fv.Spare.Value, "0.0") : "null")
+              .Append(",\"pitFuelL\":").Append(R(pitFuelL, "0.0"))
+              .Append(",\"pitFlags\":").Append(pitFlags.ToString(CultureInfo.InvariantCulture))
+              .Append(",\"frLeft\":").Append(frLeft.ToString(CultureInfo.InvariantCulture))
+              .Append(",\"gapAhead\":").Append(R(gapAhead, "0.0"))
+              .Append(",\"gapBehind\":").Append(R(gapBehind, "0.0"))
+              .Append(",\"recLive\":").Append(recLive ? "true" : "false")
+              .Append(",\"recSec\":").Append(recSec.ToString(CultureInfo.InvariantCulture))
+              .Append(",\"roomScene\":").Append(IRDash.Json.Str(roomScene))
+              .Append(",\"haptics\":").Append(IRDash.Json.Str(haptics)).Append('}');
+            return sb.ToString();
+        }
         // 1000x R1: the frame and session handed in, so tests/racelive-test.ps1 can make the part from a replayed race without the reader
         public static string RacePart(Frame f, SdkSession s, bool driving)
         {

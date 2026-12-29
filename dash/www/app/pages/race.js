@@ -37,15 +37,17 @@
   // rows 44 px to 20 cars, else 36 px, else what fits down to 32 px; a bigger field: the leaders and a window round YOU at 36 px
   // card R7 (findings-live-2 item 5): a small field grows its rows (12 cars 72 px, 3 cars 72 px) in 4 px steps up to ROW_MAX, so 19 and
   // 20 cars keep 44 px; 64 px and up is the xl look (32 px names, 40 px positions, 72 x 48 plates)
-  var E_ROOM = 920, HEAD_H = 32, HEAD_TALL = 44, GAP_H = 8, ROW_BIG = 44, ROW_MID = 36, ROW_MIN = 32, ROW_WIN = 36, BIG_MAX = 20, E_SLOTS = 34, REL_ROWS = 7;
-  var ROW_MAX = 72, ROW_XL = 64, LONG_RACE = 20;
+  var E_ROOM = 944, HEAD_H = 32, HEAD_TALL = 44, GAP_H = 8, ROW_BIG = 44, ROW_MID = 36, ROW_MIN = 32, ROW_WIN = 36, BIG_MAX = 20, E_SLOTS = 34, REL_ROWS = 7;
+  var ROW_MAX = 72, ROW_XL = 64, LONG_RACE = 20, ENG_HOLD_MS = 12000;
+  var WET_NAMES = ['', 'DRY', 'M.DAMP', 'V.DAMP', 'L.WET', 'M.WET', 'V.WET', 'SOAKED'];
 
   var R = window.RacePage = {
     v: null, frameAt: 0, raceAt: 0, sessRef: null, drivers: {}, classes: {}, nClasses: 0, sessKey: null,
     flagWas: '', fDebris: false, fCaut: false, wasShown: false,
     flagFrom: null, shownFrom: null,     // tests: where the flag and "shown" come from when the page runs on its own
     bSlots: [], eSlots: [], drawn: 0, marks: {},
-    map: null, mapKey: '', mapCars: [],  // lib/map.js (an ES module, loaded once at start); the track it shows; the cars last given to it
+    map: null, mapKey: '', mapCars: [],
+    engLastAt: 0, engShowUntil: 0, engTag: '', engTxt: '', engChair: '', engTrackF: 0, engPollAt: 0, keySeen: -1,
 
     shown: function () {
       if (R.shownFrom) return !!R.shownFrom();
@@ -60,11 +62,42 @@
       var ecells = '<span class="p"></span><span class="mk"></span><span class="pl"></span><span class="nm"></span><span class="ch"></span><span class="lt"></span><span class="gp"></span><span class="iv"></span>';
       for (var j = 0; j < E_SLOTS; j++) R.eSlots.push(R.makeRow($('eRows'), 'row', ecells));
       data.on('frame', function (v) { R.frame(v); });
-      data.on('state', function (st, ch) { if (ch && ch.race) R.raceAt = performance.now(); });
-      data.telemetry('race', 15);         // its own connection asks for the race set; inside HOME, HOME asks
+      data.on('state', function (st, ch) {
+        if (ch && ch.race) R.raceAt = performance.now();
+        if (st && st.haptics && st.haptics.class) R.engChair = st.haptics.class;
+        if (ch && ch.keymsg && st.keymsg && st.keymsg.text) {
+          var s = +st.keymsg.seq || 0;
+          if (s && s !== R.keySeen && /engineer|talk|voice/i.test(String(st.keymsg.key || ''))) {
+            R.keySeen = s;
+            R.showEngineer('VOICE', String(st.keymsg.text));
+          }
+        }
+      });
+      data.telemetry('race', 15);
       try { import('../lib/map.js').then(function (m) { R.map = m.Map || m.default || null; }, function () { R.map = null; }); } catch (e) { R.map = null; }
       setInterval(R.tick, TICK);
       R.tick();
+    },
+    showEngineer: function (tag, text) {
+      if (!text) return;
+      R.engTag = String(tag || 'ENGINEER').toUpperCase();
+      R.engTxt = String(text);
+      R.engShowUntil = performance.now() + ENG_HOLD_MS;
+    },
+    pollEngineer: function (now) {
+      if (now - R.engPollAt < 4000) return;
+      R.engPollAt = now;
+      if (!data.json) return;
+      data.json('/api/engineer', 3000).then(function (j) {
+        if (!j) return;
+        if (j.chairClass) R.engChair = String(j.chairClass);
+        if (num(j.trackTempF) && j.trackTempF > 0) R.engTrackF = j.trackTempF;
+        if (j.lastAnswer && num(j.lastAtMs) && j.lastAtMs > R.engLastAt) {
+          var age = Date.now() - j.lastAtMs;
+          R.engLastAt = j.lastAtMs;
+          if (age < ENG_HOLD_MS + 3000) R.showEngineer(j.lastTopic || 'ENGINEER', j.lastAnswer);
+        }
+      }, function () { });
     },
     makeRow: function (box, cls, cells) {
       var el = document.createElement('div'); el.className = cls; el.hidden = true; el.innerHTML = cells; box.appendChild(el);
@@ -209,6 +242,8 @@
       R.drawA(r, v, now, fresh, caution, race, any, pit, ph);
       R.drawB(r, any, race, start);
       R.drawMap(r, race, start);
+      R.drawEngineer(now);
+      R.pollEngineer(now);
       var gone = ph !== 'finished' ? R.gone(r, v, fresh) : null;
       if (ph === 'finished') R.drawFinish(r); else if (gone) R.drawGone(r, gone); else R.drawD(r, v, fresh, start, race);
       R.drawE(r, now, pit, any, race, fresh, ph);
@@ -322,7 +357,44 @@
       $('aStale').hidden = !stale;
       // caps like every label (I16): the label and the seconds, two texts (a 4-word text reads as a sentence)
       put($('aStale'), stale ? '<span>NO DATA</span> <span>' + Math.round((now - R.frameAt) / 1000) + ' S</span>' : '', 'innerHTML');
+      R.drawWeather(r, v, fresh);
+      R.drawHaptics();
       R.drawFuel(r, pit, caution, race, ph);
+    },
+    drawWeather: function (r, v, fresh) {
+      var el = $('aWx'); if (!el) return;
+      var imp = !(r && r.units === 'metric');
+      var trkC = (fresh && v && num(v.TrackTempCrew) && v.TrackTempCrew > 0) ? v.TrackTempCrew
+        : (fresh && v && num(v.TrackTemp) && v.TrackTemp > 0) ? v.TrackTemp
+        : (r && r.weather && num(r.weather.trackC)) ? r.weather.trackC : null;
+      var airC = (fresh && v && num(v.AirTemp) && v.AirTemp > -50) ? v.AirTemp
+        : (r && r.weather && num(r.weather.airC)) ? r.weather.airC : null;
+      var wet = (fresh && v && num(v.TrackWetness)) ? Math.round(v.TrackWetness)
+        : (r && r.weather && num(r.weather.wetness)) ? Math.round(r.weather.wetness) : 0;
+      var trk = trkC !== null ? Math.round(imp ? trkC * 9 / 5 + 32 : trkC) : (R.engTrackF > 0 ? Math.round(imp ? R.engTrackF : (R.engTrackF - 32) * 5 / 9) : null);
+      var air = airC !== null ? Math.round(imp ? airC * 9 / 5 + 32 : airC) : null;
+      var unit = imp ? '°F' : '°C';
+      if (trk === null && air === null && wet <= 1) { el.hidden = true; return; }
+      el.hidden = false;
+      var h = '';
+      if (trk !== null) h += '<span class="wx-k">TRK</span><span class="wx-v">' + trk + unit + '</span>';
+      if (air !== null) h += '<span class="wx-k">AIR</span><span class="wx-v">' + air + unit + '</span>';
+      if (wet >= 2 && WET_NAMES[wet]) h += '<span class="wx-wet">' + WET_NAMES[wet] + '</span>';
+      else if (trk !== null) h += '<span class="wx-wet dry">DRY</span>';
+      put(el, h, 'innerHTML');
+    },
+    drawHaptics: function () {
+      var el = $('aHapt'); if (!el) return;
+      var cls = R.engChair || '';
+      if (!cls) { el.hidden = true; return; }
+      el.hidden = false;
+      put(el, '<span class="hk">SEAT</span> ' + esc(cls.toUpperCase()), 'innerHTML');
+    },
+    drawEngineer: function (now) {
+      var el = $('cEng'); if (!el) return;
+      var on = !!R.engTxt && now < R.engShowUntil;
+      el.hidden = !on;
+      if (on) { put($('cEngTag'), R.engTag); put($('cEngTxt'), R.engTxt); }
     },
     /* W28-A (findings-pass-24 item 1): the flag as a chip in its own fixed slot (200 x 64 px, right after the lap counter, so nothing moves
        for it), in the flag's colour, for as long as R.flag() names it (the shell's flag with the light box's 3 s minimum, flags.js: one
@@ -392,6 +464,26 @@
       if (f && f.stale) cls += ' restale';
       put(el, h, 'innerHTML');
       put(el, cls, 'className');
+      R.drawFuelBar(f, toGo, race, ph);
+    },
+    drawFuelBar: function (f, toGo, race, ph) {
+      var bar = $('aFuelBar'); if (!bar) return;
+      if (ph === 'finished' || !f || !num(f.lapsOfFuel)) { bar.hidden = true; return; }
+      var win = arr(f.window);
+      if (race && win.length > 0) {
+        bar.hidden = false;
+        var cells = win.slice(0, 16).map(function (c) { return '<i class="' + esc(c || '') + '"></i>'; }).join('');
+        put(bar, cells, 'innerHTML');
+        return;
+      }
+      if (toGo !== null && toGo > 0) {
+        bar.hidden = false;
+        var pct = Math.max(4, Math.min(100, Math.round((f.lapsOfFuel / toGo) * 100)));
+        var tone = f.state === 'short' ? ' short' : f.state === 'save' ? ' save' : '';
+        put(bar, '<div class="f-fill' + tone + '" style="width:' + pct + '%"></div>', 'innerHTML');
+        return;
+      }
+      bar.hidden = true;
     },
     /* card R7 (findings-next N2): the pit call in one number, from irdash's fuel window (fuel.cs Window / WindowStops: "window" one colour
        per line still to cross, "stops" the stops still needed). When a stop is needed it takes the laps figure's place:
@@ -527,7 +619,7 @@
         R.mapKey = key;
         var st = (s.SplitTimeInfo && s.SplitTimeInfo.Sectors) || [], starts = [];
         for (var q = 0; q < st.length; q++) { var x = parseFloat(st[q].SectorStartPct); if (isFinite(x)) starts.push(x); }
-        M.mount($('cMap'), { key: key, id: String(wi.TrackID || ''), name: wi.TrackDisplayName || wi.TrackName || '', size: { w: 912, h: 336 }, pad: 24, sectors: starts });
+        M.mount($('cMap'), { key: key, id: String(wi.TrackID || ''), name: wi.TrackDisplayName || wi.TrackName || '', size: { w: 912, h: 400 }, pad: 24, sectors: starts });
       }
       var v = R.v, pct = (v && v.CarIdxLapDistPct) || [], lapA = (v && v.CarIdxLap) || [], onPit = (v && v.CarIdxOnPitRoad) || [], me = R.meIdx();
       var rel = arr(r && r.rel), near = {}, k = -1, list = [], multi = R.multi(r), laps = R.laps || {};

@@ -1,142 +1,279 @@
-/* PADDOCK design system: the ONE place that owns colours, sizes and the shared parts.
-   Colours: bg (page), panel (cards), line (hairline on a panel), ink (text), muted/dim (ink at 55 % / 30 %),
-   gold (the one accent) + gold-ink (text ON gold) + gold-dim (gold borders), gain/loss (better/worse than a
-   reference; loss is also delete / cannot undo), timing-purple (session best), amber (wait, pit), cyan, focus (keyboard ring).
-   Flag colours are not tokens: they show only when a real flag shows, in the edge glow at the end of this file (W3-1 moved it here
-   from v2/data.css so no other file holds a colour).
-   Two golds: the default is the broadcast gold (Peter picked it, 2026-11-13); <html data-gold="bright"> brings back the old bright one for comparison.
-   RULES (tests\design-lint-test.ps1 enforces them): 1. no colour literal (#hex, rgb, hsl) outside this file;
-   2. seat pages never go under --t-body (24 px), lean-in pages never under --t-label (20 px). */
+/* PADDOCK Design System V2 ("Telemetry Precision"): the ONE place that owns colours, surfaces, typography and shared primitives.
+   OLED Pit-Wall Carbon palette (#060709 base, #0D0F13 panels, #151921 raised, crisp 1px rgba borders) with 4 motorsport themes
+   (atelier, silverstone, chrono, monza) as semantic accent tokens. Calibrated 1m overhead type scale with strict tabular-nums.
+   All other CSS/HTML/JS files use tokens from this file only — zero raw colour literals elsewhere. */
 :root {
-  --bg: #08080A; --bg-glow: radial-gradient(120% 85% at 50% 0%, #171410 0%, #09090B 58%, #060608 100%);
-  --panel: #11100F; --line: rgba(214, 180, 108, .20);
-  --ink: #F5F1E8; --muted: rgba(245, 241, 232, .58); --dim: rgba(245, 241, 232, .32);
-  --gold: #D6B46C; --gold-ink: #0D0B08; --gold-dim: rgba(214, 180, 108, .52);
-  --gain: #3DDC84; --loss: #FF6B5E;  /* --gain merged with --timing-green: one green that means "better" (polish R4, critique-race 11) */ --amber: #FFA630; --cyan: #3CCBEA;
-  /* 1000x design system (docs/rework/1000x/design-system.md): surfaces and text tiers, timing colours, the F3 lap rule, status chips.
-     Rules: deltas are coloured digits on black; chips are black letters on a colour block; class colours are plate fills only. */
-  --raise: #1C1A18; --rule: rgba(245, 241, 232, .09); --ink-2: #BDB7AC; --ink-3: #928C83; --ink-4: #615D56;
-  --gold-wash: rgba(214, 180, 108, .15);
-  --timing-purple: #B36BFF; --timing-green: #3DDC84; --timing-invalid: #8F8A82;
-  --lap-ahead: #FF8A8A; --lap-behind: #6FA8FF; --lap-pit: #8F8A82;
-  --chip-out: #22C55E; --chip-tow: #FF7A1A; --chip-off: #FFD400; --chip-dc: #E5484D; --chip-ink: #0A0A0A;
-  --focus: #FFFFFF;
-  /* S1/I15: one name per colour. The reds, and why there are two: --loss is every red word, number and border (time lost, a fault,
-     "cannot undo"); --chip-dc is the red FILL under black letters (a chip), darker so black on it reads 5.1:1. (--lap-ahead is pink,
-     not a red: a car lapping him.) The flag's red is the glow's, not a token.
-     Old names, still defined so an older page draws, but tests\design-lint-test.ps1 refuses them in pages: --purple (use
-     --timing-purple), --chip-pit (use --amber: the pit chip is the amber fill), --danger (use --loss: it was #FF5A4D, a second red
-     nobody could tell from --loss). */
-  --purple: var(--timing-purple); --chip-pit: var(--amber); --danger: var(--loss);
-  /* a class iRacing gives no colour: its palette slot by class speed (polish R4, critique-race 15) */
-  --cls-1: #FFDA59; --cls-2: #33CEFF; --cls-3: #FF5888; --cls-4: #AE6BFF;
+  --bg: #060709;
+  --bg-glow: radial-gradient(110% 70% at 50% 0%, #10141C 0%, #060709 60%, #040507 100%);
+  --panel: #0D0F13;
+  --raise: #151921;
+  --line: rgba(255, 255, 255, .08);
+  --line-strong: rgba(255, 255, 255, .16);
+  --rule: rgba(255, 255, 255, .06);
 
-  --t-hero: 240px; --t-display: 96px; --t-title: 56px; --t-banner: 48px; --t-read: 36px; --t-body: 24px; --t-label: 20px;   /* banner: the one line (PLAN 4.1) */
+  --ink: #F4F6FA;
+  --muted: rgba(244, 246, 250, .62);
+  --dim: rgba(244, 246, 250, .34);
+  --ink-2: #B8C1CF;
+  --ink-3: #8490A3;
+  --ink-4: #4E5766;
+
+  /* Atelier default accent: motorsport champagne gold */
+  --gold: #D6B46C;
+  --gold-ink: #08090C;
+  --gold-dim: rgba(214, 180, 108, .48);
+  --gold-wash: rgba(214, 180, 108, .13);
+
+  /* Semantic motorsport status & telemetry tokens */
+  --gain: #2EE58B;
+  --gain-wash: rgba(46, 229, 139, .14);
+  --loss: #FF554A;
+  --loss-wash: rgba(255, 85, 74, .14);
+  --amber: #FFB02E;
+  --amber-wash: rgba(255, 176, 46, .14);
+  --cyan: #38BDF8;
+  --cyan-wash: rgba(56, 189, 248, .14);
+
+  /* Broadcast timing & F3 lap colours */
+  --timing-purple: #B36BFF;
+  --timing-green: #2EE58B;
+  --timing-invalid: #8490A3;
+  --lap-ahead: #FF8A8A;
+  --lap-behind: #6FA8FF;
+  --lap-pit: #8490A3;
+
+  /* Status chips (black capitals on solid colour blocks) */
+  --chip-out: #22C55E;
+  --chip-tow: #FF7A1A;
+  --chip-off: #FFD400;
+  --chip-dc: #E5484D;
+  --chip-ink: #08090C;
+  --focus: #FFFFFF;
+
+  /* Legacy aliases kept for older v2 frames (pages must use canonical tokens above) */
+  --purple: var(--timing-purple);
+  --chip-pit: var(--amber);
+  --danger: var(--loss);
+
+  /* Multiclass fallback palette */
+  --cls-1: #FFDA59;
+  --cls-2: #33CEFF;
+  --cls-3: #FF5888;
+  --cls-4: #AE6BFF;
+
+  /* Calibrated 1m overhead typography */
+  --t-micro: 14px;
+  --t-label: 16px;
+  --t-body: 20px;
+  --t-read: 28px;
+  --t-banner: 36px;
+  --t-title: 44px;
+  --t-display: 76px;
+  --t-hero: 160px;
+
   --font: Bahnschrift, "Segoe UI Variable Display", "Segoe UI", sans-serif;
-  --track: .08em;                              /* caps labels */
-  --fast: .2s; --enter: .5s; --press: .7s;     /* state change / entrance / button press flash */
-  --ease: cubic-bezier(.2, .8, .2, 1);         /* slow in, fast out; no bounce */
+  --track: .08em;
+  --radius: 8px;
+  --radius-sm: 6px;
+  --fast: .18s;
+  --enter: .36s;
+  --press: .5s;
+  --ease: cubic-bezier(.2, .8, .2, 1);
 }
-:root[data-gold="bright"] { --gold: #F2C230; --gold-ink: #0A0A0A; --gold-dim: rgba(242, 194, 48, .50); }
+
+:root[data-gold="bright"] {
+  --gold: #F2C230;
+  --gold-ink: #08090C;
+  --gold-dim: rgba(242, 194, 48, .52);
+  --gold-wash: rgba(242, 194, 48, .15);
+}
+
 :root[data-theme="silverstone"] {
-  --bg: #070C16; --bg-glow: radial-gradient(120% 85% at 50% 0%, #101B2E 0%, #070C16 60%, #050810 100%);
-  --panel: #0E1626; --raise: #182338; --line: rgba(56, 189, 248, .22); --rule: rgba(236, 242, 250, .10);
-  --ink: #ECF2FA; --muted: rgba(236, 242, 250, .58); --dim: rgba(236, 242, 250, .32);
-  --gold: #38BDF8; --gold-ink: #04121F; --gold-dim: rgba(56, 189, 248, .52); --gold-wash: rgba(56, 189, 248, .15);
+  --bg: #05080D;
+  --bg-glow: radial-gradient(110% 70% at 50% 0%, #0D1829 0%, #05080D 60%, #030508 100%);
+  --panel: #0B1018;
+  --raise: #121B28;
+  --line: rgba(56, 189, 248, .14);
+  --line-strong: rgba(56, 189, 248, .28);
+  --rule: rgba(236, 242, 250, .07);
+  --ink: #EEF4FC;
+  --muted: rgba(238, 244, 252, .62);
+  --dim: rgba(238, 244, 252, .34);
+  --gold: #38BDF8;
+  --gold-ink: #04101C;
+  --gold-dim: rgba(56, 189, 248, .52);
+  --gold-wash: rgba(56, 189, 248, .14);
 }
+
 :root[data-theme="chrono"] {
-  --bg: #080E0C; --bg-glow: radial-gradient(120% 85% at 50% 0%, #111F19 0%, #090E0C 60%, #060908 100%);
-  --panel: #0F1815; --raise: #182620; --line: rgba(200, 163, 85, .24); --rule: rgba(243, 239, 228, .10);
-  --ink: #F3EFE4; --muted: rgba(243, 239, 228, .58); --dim: rgba(243, 239, 228, .32);
-  --gold: #10B981; --gold-ink: #03150E; --gold-dim: rgba(16, 185, 129, .52); --gold-wash: rgba(16, 185, 129, .15);
+  --bg: #050908;
+  --bg-glow: radial-gradient(110% 70% at 50% 0%, #0C1B16 0%, #050908 60%, #030605 100%);
+  --panel: #0B1210;
+  --raise: #121E1A;
+  --line: rgba(16, 185, 129, .14);
+  --line-strong: rgba(16, 185, 129, .28);
+  --rule: rgba(240, 246, 243, .07);
+  --ink: #F1F6F3;
+  --muted: rgba(241, 246, 243, .62);
+  --dim: rgba(241, 246, 243, .34);
+  --gold: #10B981;
+  --gold-ink: #03130D;
+  --gold-dim: rgba(16, 185, 129, .52);
+  --gold-wash: rgba(16, 185, 129, .14);
 }
+
 :root[data-theme="monza"] {
-  --bg: #050506; --bg-glow: radial-gradient(120% 85% at 50% 0%, #1C0D0E 0%, #060607 58%, #030304 100%);
-  --panel: #0F0E0F; --raise: #1B191A; --line: rgba(230, 46, 45, .26); --rule: rgba(248, 248, 248, .10);
-  --ink: #F8F8F8; --muted: rgba(248, 248, 248, .58); --dim: rgba(248, 248, 248, .32);
-  --gold: #E62E2D; --gold-ink: #FFFFFF; --gold-dim: rgba(230, 46, 45, .56); --gold-wash: rgba(230, 46, 45, .16);
+  --bg: #070506;
+  --bg-glow: radial-gradient(110% 70% at 50% 0%, #1C0B0D 0%, #070506 60%, #040304 100%);
+  --panel: #110C0D;
+  --raise: #1B1315;
+  --line: rgba(239, 59, 57, .16);
+  --line-strong: rgba(239, 59, 57, .32);
+  --rule: rgba(248, 244, 244, .07);
+  --ink: #F8F5F5;
+  --muted: rgba(248, 245, 245, .62);
+  --dim: rgba(248, 245, 245, .34);
+  --gold: #EF3B39;
+  --gold-ink: #FFFFFF;
+  --gold-dim: rgba(239, 59, 57, .56);
+  --gold-wash: rgba(239, 59, 57, .16);
 }
+
 :root[data-theme="classic"] {
-  --bg: #050505; --bg-glow: #050505; --panel: #0E0E0E; --raise: #1A1A1A;
-  --line: rgba(242, 238, 228, .16); --gold: #C9A24B; --gold-ink: #0A0A0A; --gold-dim: rgba(201, 162, 75, .50);
+  --bg: #050506;
+  --bg-glow: #050506;
+  --panel: #0D0E10;
+  --raise: #16181C;
+  --line: rgba(255, 255, 255, .10);
+  --gold: #C9A24B;
+  --gold-ink: #08090C;
+  --gold-dim: rgba(201, 162, 75, .50);
 }
 
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; background: var(--bg); background-image: var(--bg-glow); color: var(--ink); overflow: hidden;
-  font-family: var(--font); font-size: var(--t-body); font-weight: 400; font-variant-numeric: tabular-nums;
-  -webkit-font-smoothing: antialiased; color-scheme: dark; }
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  background-image: var(--bg-glow);
+  color: var(--ink);
+  overflow: hidden;
+  font-family: var(--font);
+  font-size: var(--t-body);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  color-scheme: dark;
+}
 button { font-family: inherit; cursor: pointer; }
+input, select { font-family: inherit; }
 [hidden] { display: none !important; }
-:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 b, strong { font-weight: 600; }
 
-/* type roles */
+/* Type roles */
 .t-hero { font-size: var(--t-hero); line-height: 1; }
-.t-display { font-size: var(--t-display); line-height: 1.05; }
-.t-title { font-size: var(--t-title); line-height: 1.1; }
-.t-read { font-size: var(--t-read); line-height: 1.2; }
-.t-body { font-size: var(--t-body); line-height: 1.35; }
+.t-display { font-size: var(--t-display); line-height: 1.02; }
+.t-title { font-size: var(--t-title); line-height: 1.08; }
+.t-read { font-size: var(--t-read); line-height: 1.18; }
+.t-body { font-size: var(--t-body); line-height: 1.32; }
 .t-label { font-size: var(--t-label); line-height: 1.2; letter-spacing: var(--track); text-transform: uppercase; font-weight: 600; }
-.muted { color: var(--muted); } .dim { color: var(--dim); } .gold { color: var(--gold); }
+.t-micro { font-size: var(--t-micro); line-height: 1.2; letter-spacing: var(--track); text-transform: uppercase; font-weight: 600; }
+.muted { color: var(--muted); }
+.dim { color: var(--dim); }
+.gold { color: var(--gold); }
 
-/* the one button: at least 72 px tall (S1/I14, ergonomics.md rule 23: a target from the seat, 22 mm on 27 in) and 16 px from the next
-   one (.btns); design-lint refuses a smaller .btn anywhere. It flashes on press and fades back over 0.7 s */
-.btns { display: flex; flex-wrap: wrap; gap: 16px; }
-.btn { min-height: 72px; padding: 0 28px; border-radius: 6px; border: 2px solid var(--line); background: transparent; color: var(--ink);
-  font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; white-space: nowrap;
-  transition: background var(--press) var(--ease), color var(--press) var(--ease), border-color var(--fast) var(--ease); }
-.btn:hover, .btn:focus-visible { border-color: var(--ink); }
+/* Shared buttons */
+.btns { display: flex; flex-wrap: wrap; gap: 12px; }
+.btn {
+  min-height: 48px;
+  padding: 0 20px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line-strong);
+  background: var(--raise);
+  color: var(--ink);
+  font-size: var(--t-label);
+  font-weight: 600;
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease), border-color var(--fast) var(--ease);
+}
+.btn:hover, .btn:focus-visible { border-color: var(--ink); background: var(--panel); }
 .btn:active { transition: none; background: var(--ink); color: var(--bg); }
-.btn.gold { background: var(--gold); border-color: var(--gold); color: var(--gold-ink); }
-.btn.gold:hover, .btn.gold:focus-visible { background: color-mix(in srgb, var(--gold) 82%, white); border-color: color-mix(in srgb, var(--gold) 82%, white); }
+.btn.gold { background: var(--gold); border-color: var(--gold); color: var(--gold-ink); font-weight: 700; }
+.btn.gold:hover, .btn.gold:focus-visible { background: color-mix(in srgb, var(--gold) 86%, white); border-color: color-mix(in srgb, var(--gold) 86%, white); color: var(--gold-ink); }
 .btn.gold:active { background: var(--ink); border-color: var(--ink); color: var(--gold-ink); }
-.btn.danger { border-color: var(--loss); color: var(--loss); }
-.btn.danger:hover, .btn.danger:focus-visible { background: color-mix(in srgb, var(--loss) 18%, transparent); }
+.btn.ghost { background: transparent; border-color: var(--line); color: var(--ink-2); }
+.btn.ghost:hover, .btn.ghost:focus-visible { border-color: var(--line-strong); color: var(--ink); background: var(--raise); }
+.btn.danger { background: var(--loss-wash); border-color: var(--loss); color: var(--loss); }
+.btn.danger:hover, .btn.danger:focus-visible { background: var(--loss); color: var(--bg); }
 .btn.danger.armed { background: var(--loss); border-color: var(--loss); color: var(--bg); }
+.btn:disabled { opacity: .4; cursor: default; }
 
-/* the one chip, .status-chip (S1/I15; the v2 frames keep .chip for their filter buttons): a status is the race screen's look everywhere - black capitals on a colour block, 40 px, never a dot with
-   words, never a button. ok green, wait/pit amber, bad red (the chip red), tow orange, off yellow; plain = --raise with ink letters. */
-.status-chip { display: inline-flex; align-items: center; height: 40px; padding: 0 12px; border-radius: 4px; flex: none; white-space: nowrap;
-  font-size: var(--t-body); font-weight: 700; letter-spacing: .04em; text-transform: uppercase; line-height: 1;
-  background: var(--raise); color: var(--ink); }
-.status-chip.c-ok { background: var(--chip-out); color: var(--chip-ink); }
-.status-chip.c-wait { background: var(--amber); color: var(--chip-ink); }
-.status-chip.c-bad { background: var(--chip-dc); color: var(--chip-ink); }
-.status-chip.c-tow { background: var(--chip-tow); color: var(--chip-ink); }
-.status-chip.c-off { background: var(--chip-off); color: var(--chip-ink); }
-.btn:disabled { opacity: .45; cursor: default; }
+/* Status chips */
+.status-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 4px;
+  flex: none;
+  white-space: nowrap;
+  font-size: var(--t-micro);
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  line-height: 1;
+  background: var(--raise);
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
+.status-chip.c-ok { background: var(--chip-out); color: var(--chip-ink); border-color: var(--chip-out); }
+.status-chip.c-wait { background: var(--amber); color: var(--chip-ink); border-color: var(--amber); }
+.status-chip.c-bad { background: var(--chip-dc); color: var(--chip-ink); border-color: var(--chip-dc); }
+.status-chip.c-tow { background: var(--chip-tow); color: var(--chip-ink); border-color: var(--chip-tow); }
+.status-chip.c-off { background: var(--chip-off); color: var(--chip-ink); border-color: var(--chip-off); }
 
-/* the one header: title left, clock or state right, one CLOSE */
-.hdr { display: flex; align-items: center; gap: 24px; min-height: 96px; }
-.hdr h1 { margin: 0; flex: 1; font-size: var(--t-title); font-weight: 400; line-height: 1.1; }
+/* Headers, tables, empty states, banner */
+.hdr { display: flex; align-items: center; gap: 20px; min-height: 64px; }
+.hdr h1 { margin: 0; flex: 1; font-size: var(--t-title); font-weight: 600; line-height: 1.08; }
 .hdr .hdr-r { font-size: var(--t-body); color: var(--muted); }
 
-/* the one table */
 .tbl { width: 100%; border-collapse: collapse; font-size: var(--t-body); }
-.tbl th { text-align: left; font-size: var(--t-label); letter-spacing: var(--track); text-transform: uppercase; font-weight: 600; color: var(--muted); padding: 10px 12px; border-bottom: 2px solid var(--line); }
-.tbl td { padding: 14px 12px; border-bottom: 2px solid var(--line); }
+.tbl th { text-align: left; font-size: var(--t-micro); letter-spacing: var(--track); text-transform: uppercase; font-weight: 600; color: var(--ink-3); padding: 10px 12px; border-bottom: 1px solid var(--line-strong); }
+.tbl td { padding: 12px; border-bottom: 1px solid var(--rule); }
 .tbl .num { text-align: right; }
 
-/* the one empty state: one label (NO DRIVES YET), at most one action; no sentence (Peter 2026-11-14) */
-.empty { padding: 56px 0; display: flex; flex-direction: column; align-items: flex-start; gap: 24px; font-size: var(--t-read); color: var(--muted); }
+.empty { padding: 40px 0; display: flex; flex-direction: column; align-items: flex-start; gap: 16px; font-size: var(--t-read); color: var(--ink-3); }
 
-/* the one banner line: offline, kids, key message */
-.banner { padding: 16px 24px; border-radius: 6px; background: var(--panel); border: 2px solid var(--gold-dim); font-size: var(--t-body); color: var(--ink); }
+.banner {
+  padding: 12px 24px;
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  border: 1px solid var(--gold-dim);
+  font-size: var(--t-body);
+  color: var(--ink);
+}
 .banner.bad { border-color: var(--loss); }
 
-/* entrance: fades in and rises 16 px (never more than 24) */
-@keyframes enter { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+/* Entrance */
+@keyframes enter { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 .enter { animation: enter var(--enter) var(--ease) both; }
 @media (prefers-reduced-motion: reduce) { .enter { animation: none; } .btn { transition: none; } }
 
-/* the flag glow (the shell's #flagGlow, the same flag as the light box and the race screen): a soft coloured edge while a session
-   is live; never takes clicks. Copied from v2/data.css (W3-1). */
+/* Flag edge glow (same flag as DF-8 light box and race screen) */
 #flagGlow { position: fixed; inset: 0; z-index: 800; pointer-events: none; opacity: 0; transition: opacity .2s ease; mix-blend-mode: screen; --c: 255, 204, 0; }
 #flagGlow.on { opacity: 1; }
 #flagGlow::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 70px 2px rgba(var(--c), .40), inset 0 0 0 2px rgba(var(--c), .70); }
 #flagGlow.yellow { --c: 255, 204, 0; }
 #flagGlow.blue { --c: 60, 140, 255; }
-#flagGlow.white { --c: 225, 225, 225; } #flagGlow.white::after { box-shadow: inset 0 0 60px 0 rgba(var(--c), .26), inset 0 0 0 2px rgba(var(--c), .55); }
+#flagGlow.white { --c: 225, 225, 225; }
+#flagGlow.white::after { box-shadow: inset 0 0 60px 0 rgba(var(--c), .26), inset 0 0 0 2px rgba(var(--c), .55); }
 #flagGlow.green { --c: 47, 224, 122; }
 #flagGlow.orange { --c: 255, 122, 26; }
 #flagGlow.red, #flagGlow.set { --c: 255, 40, 40; animation: flagPulse 2.4s ease-in-out infinite; }
@@ -145,10 +282,18 @@ b, strong { font-weight: 600; }
 #flagGlow.black::after { box-shadow: inset 0 0 0 5px rgba(var(--c), .85), inset 0 0 0 12px rgba(0, 0, 0, .9), inset 0 0 70px 2px rgba(var(--c), .22); }
 #flagGlow.checkered { --c: 235, 235, 235; }
 #flagGlow.checkered::after { box-shadow: inset 0 0 70px 2px rgba(var(--c), .20); }
-#flagGlow.checkered::before { content: ""; position: absolute; inset: 0; padding: 8px; box-sizing: border-box;
+#flagGlow.checkered::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  padding: 8px;
+  box-sizing: border-box;
   background: repeating-conic-gradient(rgba(240, 240, 240, .5) 0 25%, rgba(0, 0, 0, 0) 0 50%) 0 0 / 16px 16px;
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
-  animation: flagSweep 14s linear infinite; }
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: flagSweep 14s linear infinite;
+}
 @keyframes flagPulse { 50% { opacity: .55; } }
 @keyframes flagSweep { to { background-position: 128px 128px; } }
 @media (prefers-reduced-motion: reduce) { #flagGlow, #flagGlow::before { animation: none !important; } }

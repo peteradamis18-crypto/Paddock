@@ -74,6 +74,14 @@ namespace IRDash
 
         public static bool Handles(string c) { return string.Equals(c, "protest", StringComparison.OrdinalIgnoreCase); }
 
+        public static string ClipPath(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return null;
+            ProtestPacket p = Find(id.Trim());
+            if (p == null || string.IsNullOrEmpty(p.ClipFile) || !File.Exists(p.ClipFile)) return null;
+            return p.ClipFile;
+        }
+
         public static bool Do(string c, string a)
         {
             if (!Handles(c)) return false;

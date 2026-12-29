@@ -1,65 +1,65 @@
-/* RACES page (W1-4; card V2 of the 1000x polish wave, critique-pages.md section 2): one card per race, 600 x 272, 3 x 3 on the
-   1920 x 992 page area (the row at y 24, the grid from y 112 to 976). Colours, type sizes and the button come from ../design.css: no
-   colour and no size of its own here (tests\design-lint-test.ps1). Every rule starts with .rc (decision 11): the shell's one document
-   holds every page, so a page's class names must never reach the shell or another page. Labels are 24 px caps (the seat floor the
-   lint holds this page to; ergonomics.md: labels 24). Gold: only SHARE in the open card, SIGN IN and FREE when they are needed. */
-.rc { position: absolute; inset: 0; display: flex; flex-direction: column; min-height: 0; padding: 24px 36px 0; }
+/* STUDIO / RACES page (Wave 3C unified Broadcast Studio: Race Vault, TV Director, Steward Protests).
+   All tokens come from ../design.css: no colour literal, no font-size under --t-body (24 px), every selector starts with .rc,
+   every .btn / .tab / button stays >= 72 px tall for seat ergonomics. */
+.rc { position: absolute; inset: 0; display: flex; flex-direction: column; min-height: 0; padding: 20px 32px 0; }
 
-/* the row: tabs (or the select keys), DISK FULL when space is low, SELECT at the end. 72 px (the seat target, S1/I14). */
-.rc .bar { flex: none; height: 72px; display: flex; align-items: center; gap: 24px; }
+/* top navigation bar: 3 STUDIO sub-tabs + vault filters + disk + select */
+.rc .bar { flex: none; min-height: 76px; display: flex; align-items: center; gap: 16px; flex-wrap: nowrap; }
 .rc .bar[hidden] { display: none; }
-.rc .tabs, .rc .sel { display: flex; align-items: center; gap: 16px; }
-.rc .tabs[hidden], .rc .sel[hidden] { display: none; }
-.rc .tab { min-height: 72px; padding: 0 28px; background: none; border: 2px solid var(--line); border-radius: 36px; font-size: var(--t-body); color: var(--ink-2);
-  font-weight: 600; letter-spacing: var(--track); text-transform: uppercase;
+.rc .studio-tabs, .rc .tabs, .rc .sel { display: flex; align-items: center; gap: 12px; }
+.rc .tabs[hidden], .rc .sel[hidden], .rc .studio-tabs[hidden] { display: none; }
+.rc .bar-sep { width: 2px; height: 40px; background: var(--line); flex: none; }
+.rc .tab { min-height: 72px; padding: 0 24px; background: none; border: 2px solid var(--line); border-radius: 36px; font-size: var(--t-body); color: var(--ink-2);
+  font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; white-space: nowrap;
   transition: background var(--fast) var(--ease), color var(--fast) var(--ease), border-color var(--fast) var(--ease); }
-/* P3 (findings-pass-3 item 17): selected = an ink fill with black text; focus = the frame (a 3 px ink ring outside the pill), so
-   the two never look alike */
 .rc .tab:hover { border-color: var(--ink); color: var(--ink); }
 .rc .tab:focus-visible { outline: 3px solid var(--ink); outline-offset: 4px; color: var(--ink); }
 .rc .tab.on { background: var(--ink); border-color: var(--ink); color: var(--bg); }
-/* ON YOUTUBE on a card: an --ink-2 word with a green dot (the filled green block is the OUT chip's look) */
+.rc .tbadge { display: inline-flex; align-items: center; justify-content: center; margin-left: 10px; padding: 0 10px; min-width: 34px; height: 34px; border-radius: 17px;
+  background: var(--loss); color: var(--bg); font-size: var(--t-body); font-weight: 700; }
+.rc .tab.on .tbadge { background: var(--bg); color: var(--ink); }
 .rc .c-top .share.yt { display: inline-flex; align-items: center; gap: 10px; color: var(--ink-2); }
 .rc .c-top .share.yt .ydot { flex: none; width: 16px; height: 16px; border-radius: 50%; background: var(--gain); }
 .rc .bar .btn { font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; }
-.rc #selBtn { margin-left: auto; min-width: 168px; }
-.rc .sel .count { min-width: 200px; font-size: var(--t-read); font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; color: var(--ink); }
-.rc .disk { margin-left: auto; display: flex; align-items: center; gap: 20px; font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; }
+.rc #selBtn { margin-left: auto; min-width: 156px; }
+.rc .sel .count { min-width: 180px; font-size: var(--t-read); font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; color: var(--ink); }
+.rc .disk { margin-left: auto; display: flex; align-items: center; gap: 16px; font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; }
 .rc .disk[hidden] { display: none; }
 .rc .disk .full { color: var(--loss); }
 .rc .disk .left { color: var(--ink-2); }
 .rc .disk:not([hidden]) + #selBtn { margin-left: 0; }
 
-/* the grid: 3 x 600 + 2 x 24 = 1848 = 1920 - 2 x 36; 3 x 272 + 2 x 24 = 864 (y 112 to 976) */
+/* race vault grid: 3 x 600 cards */
 .rc .grid { flex: 1; min-height: 0; overflow-y: auto; margin-top: 16px; padding-bottom: 16px;
   display: grid; grid-template-columns: repeat(3, 600px); grid-auto-rows: 272px; gap: 24px; align-content: start; justify-content: center; }
 .rc .grid::-webkit-scrollbar { width: 0; }
 .rc .grid > .empty { grid-column: 1 / -1; padding-top: 120px; text-align: center; font-size: var(--t-read); font-weight: 600; letter-spacing: var(--track);
   text-transform: uppercase; color: var(--ink-3); }
 
-/* the card: the whole card is one button. Fill --panel, the picture under one flat scrim (no gradient), no border; focus/hover a 3 px --ink outline */
+/* race card with clean bottom-weighted gradient scrim so thumbnails pop */
 .rc .card { position: relative; width: 600px; height: 272px; padding: 16px 24px; border: 0; border-radius: 8px; overflow: hidden; background: var(--panel);
   color: var(--ink); font: inherit; text-align: left; cursor: pointer; display: flex; flex-direction: column; justify-content: space-between;
   outline: 3px solid transparent; outline-offset: -3px; transition: outline-color var(--fast) var(--ease); }
 .rc .card:hover, .rc .card:focus-visible { outline-color: var(--ink); }
 .rc .card > * { position: relative; }
 .rc .card > .pic { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-/* P2 (findings-live-2 item 17): 78 % so a recorded overlay in the picture never reads as data */
-.rc .card > .scrim { position: absolute; inset: 0; background: color-mix(in srgb, var(--bg) 78%, transparent); }
+.rc .card > .scrim { position: absolute; inset: 0;
+  background: linear-gradient(to bottom,
+    color-mix(in srgb, var(--bg) 16%, transparent) 0%,
+    color-mix(in srgb, var(--bg) 42%, transparent) 44%,
+    color-mix(in srgb, var(--bg) 90%, transparent) 100%); }
 
-/* line 1: the date (and KEPT) left, the share state right (nothing when not shared) */
 .rc .c-top { display: flex; align-items: center; gap: 16px; min-height: 32px; font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track);
   text-transform: uppercase; line-height: 1.2; white-space: nowrap; }
-.rc .c-top .when { flex: 1; min-width: 0; color: var(--ink-2); overflow: hidden; }     /* P2 item 17: --ink-2, it sat at 2.5:1 on sky */
+.rc .c-top .when { flex: 1; min-width: 0; color: var(--ink); overflow: hidden; }
 .rc .lap .lt { display: flex; align-items: baseline; gap: 16px; min-width: 0; overflow: hidden; }
-.rc .lap .kd { margin-left: auto; flex: none; font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; color: var(--ink); }      /* W46-C: OFFICIAL, AI RACE or RACE */
+.rc .lap .kd { margin-left: auto; flex: none; font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; color: var(--ink); }
 .rc .keylabel.done { color: var(--gain); }
 .rc .keylabel.busy { color: var(--ink); }
 .rc .keylabel.wait { color: var(--ink-3); }
 .rc .keylabel.bad { color: var(--loss); }
 .rc .keylabel.ask { color: var(--amber); }
 
-/* line 2: the result. P 96 px leads; /12, ▲4, 3x, iR +18 at 36 px on its baseline */
 .rc .res { display: flex; align-items: baseline; gap: 16px; font-size: var(--t-read); line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .rc .res .pos { font-size: var(--t-display); font-weight: 600; color: var(--ink); letter-spacing: 0; }
 .rc .res .of { margin-left: -12px; color: var(--ink-2); }
@@ -67,38 +67,30 @@
 .rc .res .down { color: var(--loss); }
 .rc .res .same { color: var(--ink-3); }
 .rc .res .inc { color: var(--ink-2); }
-.rc .res .ir { color: var(--ink-2); }            /* the arrow carries the colour; iR is read, not flagged */
-.rc .res .sof { color: var(--ink-2); }           /* W46-C: SOF 1450 of an official race */
-/* practice / qualifying: the kind and the laps on the same line height as P, so every card's rows line up */
+.rc .res .ir { color: var(--ink-2); }
+.rc .res .sof { color: var(--ink-2); }
 .rc .res.pq { min-height: 96px; align-items: flex-end; gap: 24px; }
 .rc .res.pq .kind { font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; color: var(--ink-3); }
 .rc .res.pq .laps { font-size: var(--t-read); font-weight: 600; text-transform: uppercase; color: var(--ink); }
-/* P2 (item 1): an abandoned restart: DNF at the P's size in --ink-3, LAP 1 at 36 px --ink-3 */
 .rc .res.dnf .pos { color: var(--ink-3); }
 .rc .res.dnf .lapn { font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; color: var(--ink-3); }
 
-/* line 3: the best lap; the word PB in green when this session set it (a word, as on the race screen: PB is not a status, S1/I15), else the PB beside it; no counted lap: BEST – */
 .rc .lap, .rc .o-best { display: flex; align-items: baseline; gap: 16px; font-size: var(--t-read); line-height: 1.15; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .rc .lap .best, .rc .o-best .best, .rc .o-best .n { color: var(--ink); }
 .rc .best.none { color: var(--ink-3); }
-/* P2 (item 7): no clean lap but a timed one: that time in --timing-invalid (Le Mans greys a lap it did not count) + NOT CLEAN */
 .rc .lap .best.nc, .rc .o-best .best.nc { color: var(--timing-invalid); }
 .rc .nclbl { font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; color: var(--ink-3); }
 .rc .lbl { font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; color: var(--ink-3); }
-.rc .pb { font-size: var(--t-body); font-weight: 700; color: var(--timing-green);
-  letter-spacing: var(--track); line-height: 1.2; }
+.rc .pb { font-size: var(--t-body); font-weight: 700; color: var(--timing-green); letter-spacing: var(--track); line-height: 1.2; }
 .rc .pbref { font-size: var(--t-body); color: var(--ink-3); }
 .rc .pbref i { font-style: normal; font-weight: 600; letter-spacing: var(--track); }
 
-/* line 4: short track · short car left, HIGHLIGHTS 2:28 right (absent without a clip) */
-/* P2 (item 17): the foot sits on a flat 56 px band of --panel at 90 % across the card's whole width, so the words never sit on sky */
 .rc .c-foot { display: flex; align-items: center; gap: 16px; font-size: var(--t-body); line-height: 1.25; white-space: nowrap;
-  height: 56px; margin: 0 -24px -16px; padding: 0 24px; background: color-mix(in srgb, var(--panel) 90%, transparent); }
+  height: 56px; margin: 0 -24px -16px; padding: 0 24px; background: color-mix(in srgb, var(--panel) 88%, transparent); }
 .rc .c-foot .where { flex: 1; min-width: 0; overflow: hidden; color: var(--ink-2); }
-.rc .c-foot .hl { color: var(--ink-2); font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; }
-.rc .c-foot .sof { flex: none; color: var(--ink-2); font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; font-variant-numeric: tabular-nums; }      /* W46-C */
+.rc .c-foot .hl { color: var(--gold); font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; }
+.rc .c-foot .sof { flex: none; color: var(--ink-2); font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; font-variant-numeric: tabular-nums; }
 
-/* select mode: a tick box on each card (the date moves over); a ticked card keeps the --ink outline */
 .rc .card > .tick { position: absolute; top: 16px; left: 24px; width: 40px; height: 40px; border-radius: 6px; border: 3px solid var(--ink);
   background: color-mix(in srgb, var(--bg) 55%, transparent); }
 .rc.selecting .c-top { padding-left: 56px; min-height: 40px; }
@@ -106,7 +98,6 @@
 .rc .card.on > .tick { background: var(--ink); }
 .rc .card.on > .tick::after { content: ''; position: absolute; left: 11px; top: 3px; width: 10px; height: 20px; border: solid var(--bg); border-width: 0 4px 4px 0; transform: rotate(45deg); }
 
-/* the sign-in line, only when sharing needs it: low over the grid (and over the open card) */
 .rc .banner { position: fixed; left: 36px; right: 36px; bottom: 24px; z-index: 30; min-height: 104px; display: flex; align-items: center; gap: 24px; padding: 0 32px;
   background: var(--raise); border: 2px solid var(--line); border-radius: 8px; }
 .rc .banner .val { flex: 1; font-size: var(--t-read); font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; color: var(--ink); }
@@ -114,45 +105,154 @@
 
 .rc .driving { flex: 1; display: flex; align-items: center; justify-content: center; font-size: var(--t-display); color: var(--muted); text-transform: uppercase; letter-spacing: var(--track); }
 
-/* the open card: one race over the grid. Picture 960 x 540 left; the facts right; six keys, 72 px; the moments under them */
-.rc .opencard { position: fixed; inset: 0; z-index: 25; background: var(--bg); padding: 24px 36px; display: flex; flex-direction: column; }
-.rc .opencard .btn { font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; }
-.rc .o-top { flex: none; height: 64px; display: flex; align-items: center; }
-.rc .o-top .btn { min-width: 168px; }
-.rc .o-main { flex: none; display: flex; gap: 48px; margin-top: 16px; }
-.rc .o-pic { position: relative; flex: none; width: 960px; height: 540px; border-radius: 8px; overflow: hidden; background: var(--panel); }
-.rc .o-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.rc .o-pic .ghost { display: none; }
-.rc .o-pic.nothumb .ghost { display: flex; position: absolute; inset: 0; align-items: center; justify-content: center; font-size: var(--t-display); color: var(--ink-4);
-  letter-spacing: var(--track); text-transform: uppercase; text-align: center; padding: 0 40px; }
-.rc .o-facts { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
-.rc .o-facts .when { font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; color: var(--ink-3); }
-.rc .o-facts .o-kind { font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; color: var(--ink); }      /* W46-C: OFFICIAL · GR86 CUP */
-.rc .o-track { font-size: var(--t-title); line-height: 1.05; }
-.rc .o-config { font-size: var(--t-body); letter-spacing: var(--track); text-transform: uppercase; color: var(--ink-3); }
-.rc .o-car { font-size: var(--t-read); color: var(--ink-2); }
-.rc .o-facts .res { margin-top: 8px; }
-.rc .o-line { font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; color: var(--ink-2); }
-/* the state rows: RACE / HIGHLIGHTS / TALK, a label column and the value; the reason under it */
-.rc .o-state { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
-.rc .srow { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 20px; min-height: 48px; }
-.rc .srow .lbl { width: 200px; flex: none; }
-.rc .srow .val { font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; }
-.rc .srow .why { flex-basis: 100%; padding-left: 220px; font-size: var(--t-body); color: var(--ink-2); }
+/* ================= SUB-TAB PANELS: TV DIRECTOR & STEWARD PROTESTS ================= */
+.rc .subpanel { flex: 1; min-height: 0; overflow-y: auto; margin-top: 16px; padding-bottom: 24px; display: flex; flex-direction: column; gap: 20px; }
+.rc .subpanel::-webkit-scrollbar { width: 0; }
+.rc .sub-hdr { display: flex; align-items: center; gap: 20px; padding: 20px 28px; background: var(--panel); border: 2px solid var(--line); border-radius: 8px; flex-wrap: wrap; }
+.rc .sub-title { font-size: var(--t-read); font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; color: var(--ink); }
+.rc .sub-meta { font-size: var(--t-body); color: var(--ink-2); text-transform: uppercase; letter-spacing: var(--track); flex: 1; min-width: 260px; }
+.rc .sub-actions { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 
-.rc .o-link { display: flex; gap: 16px; margin-top: 8px; }
-.rc .o-link input { flex: 1; min-width: 0; min-height: 72px; padding: 0 16px; background: var(--panel); border: 2px solid var(--line); border-radius: 6px; color: var(--ink);
+.rc .cam-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.rc .cam-btn { min-height: 88px; padding: 14px 20px; background: var(--panel); border: 2px solid var(--line); border-radius: 8px; color: var(--ink);
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 4px; text-align: left;
+  transition: border-color var(--fast) var(--ease), background var(--fast) var(--ease); }
+.rc .cam-btn:hover, .rc .cam-btn:focus-visible { border-color: var(--ink); }
+.rc .cam-btn.on { border-color: var(--gold); background: var(--gold-wash); }
+.rc .cam-btn .cn { font-size: var(--t-read); font-weight: 600; text-transform: uppercase; letter-spacing: var(--track); color: var(--ink); }
+.rc .cam-btn .cm { font-size: var(--t-body); color: var(--ink-3); text-transform: uppercase; letter-spacing: var(--track); }
+
+.rc .tv-story { display: flex; align-items: center; gap: 16px; padding: 18px 24px; background: var(--panel); border: 2px solid var(--line); border-radius: 8px; flex-wrap: wrap; }
+.rc .tv-select { min-height: 72px; min-width: 440px; flex: 1; padding: 0 18px; background: var(--raise); border: 2px solid var(--line); border-radius: 6px;
+  color: var(--ink); font-family: inherit; font-size: var(--t-body); }
+
+/* Steward Protests 2-column workspace */
+.rc .protest-wrap { flex: 1; min-height: 0; display: grid; grid-template-columns: 520px minmax(0, 1fr); gap: 24px; }
+.rc .protest-list { display: flex; flex-direction: column; gap: 14px; overflow-y: auto; padding-right: 4px; }
+.rc .protest-list::-webkit-scrollbar { width: 0; }
+.rc .protest-item { min-height: 112px; width: 100%; padding: 16px 20px; background: var(--panel); border: 2px solid var(--line); border-radius: 8px;
+  color: var(--ink); text-align: left; display: flex; flex-direction: column; gap: 6px;
+  transition: border-color var(--fast) var(--ease), background var(--fast) var(--ease); }
+.rc .protest-item:hover, .rc .protest-item:focus-visible { border-color: var(--ink); }
+.rc .protest-item.on { border-color: var(--gold); background: var(--gold-wash); }
+.rc .protest-item .pi-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: var(--t-body); font-weight: 600; text-transform: uppercase; letter-spacing: var(--track); }
+.rc .protest-item .pi-sub { font-size: var(--t-body); color: var(--ink-2); }
+.rc .protest-detail { background: var(--panel); border: 2px solid var(--line); border-radius: 8px; padding: 24px; display: flex; flex-direction: column; gap: 18px; overflow-y: auto; }
+.rc .protest-detail::-webkit-scrollbar { width: 0; }
+.rc .protest-video { width: 100%; max-height: 360px; border-radius: 8px; background: var(--bg); border: 2px solid var(--line); }
+.rc .suspect-card { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; padding: 18px 22px; background: var(--raise); border: 2px solid var(--line); border-radius: 8px; }
+.rc .suspect-kv { display: flex; flex-direction: column; gap: 4px; }
+.rc .suspect-kv .k { font-size: var(--t-body); color: var(--ink-3); text-transform: uppercase; letter-spacing: var(--track); }
+.rc .suspect-kv .v { font-size: var(--t-read); color: var(--ink); font-weight: 600; }
+.rc .protest-text { width: 100%; min-height: 180px; padding: 16px; background: var(--bg); border: 2px solid var(--line); border-radius: 6px;
+  color: var(--ink-2); font-family: inherit; font-size: var(--t-body); line-height: 1.35; resize: vertical; }
+
+/* ================= OPEN RACE: 2-COLUMN BROADCAST STUDIO ================= */
+.rc .opencard { position: fixed; inset: 0; z-index: 25; background: var(--bg); padding: 18px 28px 20px; display: flex; flex-direction: column; gap: 14px; overflow: hidden; }
+.rc .opencard .btn { font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; }
+.rc .o-top { flex: none; min-height: 72px; display: flex; align-items: center; gap: 16px; }
+.rc .o-top .btn { min-width: 140px; }
+.rc .o-head { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.rc .o-head-title { font-size: var(--t-read); font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rc .o-head-sub { font-size: var(--t-body); color: var(--ink-2); text-transform: uppercase; letter-spacing: var(--track); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rc .o-top-acts { display: flex; align-items: center; gap: 12px; flex: none; }
+
+.rc .studio-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.18fr) minmax(0, 0.82fr); gap: 24px; }
+.rc .studio-stage { min-height: 0; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; padding-right: 4px; }
+.rc .studio-stage::-webkit-scrollbar { width: 0; }
+.rc .studio-drawer { min-height: 0; display: flex; flex-direction: column; gap: 14px; overflow-y: auto; padding: 18px 22px; background: var(--panel); border: 2px solid var(--line); border-radius: 8px; }
+.rc .studio-drawer::-webkit-scrollbar { width: 0; }
+
+/* Format switcher pills */
+.rc .fmt-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.rc .pill { min-height: 72px; padding: 0 22px; border-radius: 36px; border: 2px solid var(--line); background: var(--panel); color: var(--ink-2);
+  font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; white-space: nowrap;
+  transition: background var(--fast) var(--ease), color var(--fast) var(--ease), border-color var(--fast) var(--ease); }
+.rc .pill:hover, .rc .pill:focus-visible { border-color: var(--ink); color: var(--ink); }
+.rc .pill.on { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+.rc .pill:disabled { opacity: .4; cursor: default; }
+
+/* Video player stage */
+.rc .player-box { position: relative; width: 100%; aspect-ratio: 16 / 9; max-height: 450px; background: var(--panel); border: 2px solid var(--line); border-radius: 8px; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.rc .player-box.portrait { max-height: 450px; }
+.rc .player-box video { width: 100%; height: 100%; object-fit: contain; background: var(--bg); display: block; }
+
+/* Trim & Shorts controls */
+.rc .trim-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 16px; background: var(--panel); border: 2px solid var(--line); border-radius: 8px; }
+.rc .trim-read { font-size: var(--t-body); color: var(--ink-2); text-transform: uppercase; letter-spacing: var(--track); font-variant-numeric: tabular-nums; margin-right: auto; }
+.rc .trim-read b { color: var(--gold); }
+.rc .shorts-prog { padding: 14px 18px; background: var(--raise); border: 2px solid var(--gold-dim); border-radius: 8px; display: flex; flex-direction: column; gap: 8px; }
+.rc .shorts-prog-top { display: flex; align-items: center; justify-content: space-between; font-size: var(--t-body); color: var(--ink); text-transform: uppercase; letter-spacing: var(--track); }
+.rc .prog-track { width: 100%; height: 12px; border-radius: 6px; background: var(--bg); overflow: hidden; }
+.rc .prog-fill { height: 100%; background: var(--gold); transition: width var(--fast) var(--ease); }
+
+/* Clickable Race Story Marker Rail */
+.rc .o-time { flex: none; padding: 12px 16px; background: var(--panel); border: 2px solid var(--line); border-radius: 8px; }
+.rc .rail { position: relative; height: 28px; }
+.rc .rail::before { content: ''; position: absolute; left: 0; right: 0; top: 12px; height: 4px; background: var(--line); border-radius: 2px; }
+.rc .rail .dot { position: absolute; top: 4px; width: 20px; height: 20px; margin-left: -10px; border-radius: 50%; background: var(--ink); border: 3px solid var(--bg); }
+.rc .marks { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px; }
+.rc .mark-btn { min-height: 72px; padding: 0 18px; border-radius: 6px; border: 2px solid var(--line); background: var(--raise); color: var(--ink-2);
+  font-size: var(--t-body); display: inline-flex; align-items: center; gap: 10px;
+  transition: border-color var(--fast) var(--ease), color var(--fast) var(--ease); }
+.rc .mark-btn:hover, .rc .mark-btn:focus-visible { border-color: var(--ink); color: var(--ink); }
+.rc .mark-btn b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.rc .mark-btn .mdot { width: 14px; height: 14px; border-radius: 50%; background: var(--ink); flex: none; }
+.rc .k-start.dot, .rc .k-start .mdot { background: var(--ink); }
+.rc .k-incident.dot, .rc .k-incident .mdot { background: var(--loss); }
+.rc .k-pit.dot, .rc .k-pit .mdot { background: var(--cyan); }
+.rc .k-best.dot, .rc .k-best .mdot { background: var(--timing-purple); }
+.rc .k-finish.dot, .rc .k-finish .mdot { background: var(--ink-2); }
+.rc .k-lead.dot, .rc .k-lead .mdot { background: var(--gain); }
+.rc .k-pass.dot, .rc .k-pass .mdot { background: var(--gain); }
+.rc .k-battle.dot, .rc .k-battle .mdot { background: var(--amber); }
+
+/* Right Pre-Flight Publish Drawer */
+.rc .dr-sec { display: flex; flex-direction: column; gap: 8px; }
+.rc .dr-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.rc .dr-lbl { font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; color: var(--ink-3); }
+.rc .ctr-cnt { font-size: var(--t-body); font-weight: 600; color: var(--gain); font-variant-numeric: tabular-nums; }
+.rc .ctr-cnt.warn { color: var(--amber); }
+.rc .ctr-cnt.over { color: var(--loss); }
+
+.rc .thumb-box { display: flex; gap: 14px; align-items: stretch; }
+.rc .thumb-prev { flex: 1; min-width: 0; aspect-ratio: 16 / 9; max-height: 184px; border-radius: 6px; overflow: hidden; border: 2px solid var(--line); background: var(--bg); position: relative; }
+.rc .thumb-prev img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.rc .thumb-picks { display: flex; flex-direction: column; gap: 8px; width: 210px; flex: none; }
+.rc .thumb-picks .btn { width: 100%; padding: 0 14px; }
+
+.rc .title-row { display: flex; gap: 10px; align-items: stretch; }
+.rc .dr-input { flex: 1; min-width: 0; min-height: 72px; padding: 0 16px; background: var(--bg); border: 2px solid var(--line); border-radius: 6px;
+  color: var(--ink); font-family: inherit; font-size: var(--t-body); }
+.rc .dr-input:focus { border-color: var(--gold); outline: none; }
+.rc .dr-area { width: 100%; min-height: 96px; padding: 12px 16px; background: var(--bg); border: 2px solid var(--line); border-radius: 6px;
+  color: var(--ink-2); font-family: inherit; font-size: var(--t-body); line-height: 1.3; resize: vertical; }
+
+.rc .vis-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.rc .vis-row .pill { padding: 0 10px; text-align: center; }
+
+.rc .hud-toggle { display: flex; align-items: center; gap: 14px; min-height: 72px; padding: 0 18px; background: var(--raise); border: 2px solid var(--line); border-radius: 6px; cursor: pointer;
+  font-size: var(--t-body); color: var(--ink); font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; }
+.rc .hud-toggle input { width: 28px; height: 28px; accent-color: var(--gold); flex: none; }
+
+.rc .chap-box { background: var(--raise); border: 2px solid var(--line); border-radius: 6px; padding: 12px 16px; }
+.rc .chap-box summary { font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; color: var(--ink-2); cursor: pointer; }
+.rc .chap-list { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 160px; overflow-y: auto; }
+.rc .chap-item { display: flex; align-items: center; gap: 12px; font-size: var(--t-body); color: var(--ink-2); }
+.rc .chap-item b { color: var(--gold); font-variant-numeric: tabular-nums; min-width: 72px; }
+
+.rc .pub-cta { width: 100%; min-height: 80px; font-size: var(--t-read); }
+.rc .pub-prog { padding: 16px 18px; background: var(--raise); border: 2px solid var(--gold); border-radius: 8px; display: flex; flex-direction: column; gap: 10px; }
+.rc .pub-prog-line { display: flex; align-items: center; justify-content: space-between; font-size: var(--t-body); font-weight: 600; color: var(--ink); text-transform: uppercase; letter-spacing: var(--track); font-variant-numeric: tabular-nums; }
+.rc .pub-done { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; background: var(--raise); border: 2px solid var(--gain); border-radius: 8px; }
+.rc .pub-done-row { display: flex; gap: 10px; flex-wrap: wrap; }
+.rc .pub-done-row .btn { flex: 1; }
+.rc .o-link { display: flex; gap: 12px; }
+.rc .o-link input { flex: 1; min-width: 0; min-height: 72px; padding: 0 16px; background: var(--bg); border: 2px solid var(--line); border-radius: 6px; color: var(--ink);
   font-family: inherit; font-size: var(--t-body); }
 
-.rc .o-keys { flex: none; display: grid; grid-template-columns: repeat(6, 1fr); gap: 24px; margin-top: 24px; align-items: start; }
-.rc .o-keys.pick { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 1fr; }
-.rc .o-keys .btn { min-height: 72px; width: 100%; }
-.rc .o-keys .slot { min-height: 72px; }
-.rc .o-keys .keylabel { min-height: 72px; display: flex; align-items: center; justify-content: center; text-align: center; line-height: 1.2;
-  font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; }
-
-/* W1-6 TALK OVER IT: while he talks, one bar instead of the keys */
-.rc .talkbar { flex: none; margin-top: 24px; min-height: 112px; display: flex; align-items: center; gap: 36px; padding: 0 36px; border-radius: 8px;
+/* W1-6 TALK OVER IT bar */
+.rc .talkbar { flex: none; min-height: 96px; display: flex; align-items: center; gap: 24px; padding: 0 28px; border-radius: 8px;
   background: var(--panel); border: 2px solid var(--line); }
 .rc .talkbar.talking { border-color: var(--loss); }
 .rc .talkbar.mixing { border-color: var(--gold-dim); }
@@ -160,29 +260,13 @@
 .rc .talkbar .t-main { flex: none; font-size: var(--t-title); line-height: 1; font-variant-numeric: tabular-nums; text-transform: uppercase; letter-spacing: var(--track); }
 .rc .talkbar .t-sub { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; font-size: var(--t-body); color: var(--ink-2); text-transform: uppercase; letter-spacing: var(--track); }
 .rc .talkbar .t-warn { font-weight: 600; color: var(--amber); }
-.rc .btn.stop { flex: none; min-height: 88px; min-width: 280px; background: var(--loss); border-color: var(--loss); color: var(--bg); font-size: var(--t-read); }
+.rc .btn.stop { flex: none; min-height: 80px; min-width: 240px; background: var(--loss); border-color: var(--loss); color: var(--bg); font-size: var(--t-read); }
 
-/* the race's moments: a rail with a dot per moment, then the moments with their time */
-.rc .o-time { flex: none; margin-top: 24px; }
-.rc .rail { position: relative; height: 28px; }
-.rc .rail::before { content: ''; position: absolute; left: 0; right: 0; top: 12px; height: 4px; background: var(--line); border-radius: 2px; }
-.rc .rail .dot { position: absolute; top: 4px; width: 20px; height: 20px; margin-left: -10px; border-radius: 50%; background: var(--ink); border: 3px solid var(--bg); }
-.rc .marks { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px 28px; font-size: var(--t-body); color: var(--ink-2); }   /* W29-A: the labels arrive in caps; no transform, so iRacing's lower-case x in INCIDENT +2x stays */ 
-.rc .mark { display: flex; align-items: center; gap: 10px; }
-.rc .mark::before { content: ''; width: 14px; height: 14px; border-radius: 50%; background: var(--ink); flex: none; }
-.rc .mark b { color: var(--ink); font-weight: 600; }
-.rc .k-start.dot, .rc .k-start::before { background: var(--ink); }
-.rc .k-incident.dot, .rc .k-incident::before { background: var(--loss); }
-.rc .k-pit.dot, .rc .k-pit::before { background: var(--cyan); }
-.rc .k-best.dot, .rc .k-best::before { background: var(--timing-purple); }
-.rc .k-finish.dot, .rc .k-finish::before { background: var(--ink-2); }
-.rc .k-lead.dot, .rc .k-lead::before { background: var(--gain); }
-
-/* the toast: "Deleted 3 races · UNDO", 8 s */
+/* toasts */
 .rc .toast { text-transform: uppercase; position: fixed; left: 50%; bottom: 150px; transform: translateX(-50%); z-index: 40; display: flex; align-items: center; gap: 12px; max-width: 1600px;
   padding: 14px 18px 14px 32px; border-radius: 8px; background: var(--raise); border: 2px solid var(--line); font-size: var(--t-read); color: var(--ink); white-space: nowrap; }
 .rc .toast.bad { border-color: var(--loss); }
-.rc .toast.up { bottom: 250px; }                 /* above the UNDO note, which keeps its 8 s */
+.rc .toast.up { bottom: 250px; }
 .rc .undo-toast { gap: 24px; }
 .rc .undo { min-height: 72px; padding: 0 28px; border-radius: 6px; border: 2px solid var(--ink); background: none; color: var(--ink); font-size: var(--t-body); font-weight: 600;
   letter-spacing: var(--track); text-transform: uppercase; }

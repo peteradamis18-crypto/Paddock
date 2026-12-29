@@ -582,26 +582,52 @@ const LIVE_WHAT = {
   'spot-down': { item: 'spotter', cmd: 'sndvol', arg: 'spotter:-5', step: -5, gap: 120, dead: 'SPOTTER · NOT RUNNING' },
   'spot-up': { item: 'spotter', cmd: 'sndvol', arg: 'spotter:+5', step: 5, gap: 120, dead: 'SPOTTER · NOT RUNNING' },
   spotter: { item: 'spotter', cmd: 'sndmute', arg: 'spotter', toggle: true, gap: 1500, dead: 'SPOTTER · NOT RUNNING', key: 'spotter-tap' },
-  // W15-B: TALK (MAIN 7,0) was a key exe with a fixed picture: up to 10 s of listening gave no sign on the deck. Its state is irdash's
-  // /api/voice (Talk below); a press is the exe's own call, /api/do?c=talk&a=toggle, with deckguard's 1.5 s on / off floor
-  talk: { voice: true, cmd: 'talk', arg: 'toggle', gap: 1500 },
-  // W30-C part 2: TIRES and FAST REPAIR were key exes whose key never showed on or off. The state is /deck/summary's pit part
-  // ({tires, fr, fuel, onRoad}, null out of the car); a press is what the exe sent (/api/do?c=key&a=pit-tires, the deck's own route).
-  // A toggle: deckguard's 1.5 s floor for pit toggles (a press arrives 2-3 times), so a repeat cannot switch it back
+  // W15-B + Wave 2: TALK (AI) supports true PTT (keyDown=down / keyUp=up) with clean fallback to toggle
+  talk: { voice: true, cmd: 'talk', arg: 'toggle', ptt: true, gap: 300 },
+  // W30-C part 2: TIRES and FAST REPAIR live pit keys
   tires: { pit: 'tires', arg: 'pit-tires', gap: 1500, key: 'pit-tires' },
   repair: { pit: 'fr', arg: 'pit-fr', gap: 1500, key: 'pit-fr' },
+  // Wave 2 Cockpit Telemetry & Bosch RaceCon Console live keys
+  session: { cockpit: 'session', cmd: 'engineer', arg: 'status', gap: 1200 },
+  incidents: { cockpit: 'incidents', cmd: 'engineer', arg: 'incidents', gap: 1200 },
+  'track-temp': { cockpit: 'track-temp', cmd: 'engineer', arg: 'status', gap: 1200 },
+  'pit-delta': { cockpit: 'pit-delta', cmd: 'engineer', arg: 'fuel', gap: 1200 },
+  'auto-fuel': { cockpit: 'auto-fuel', cmd: 'key', arg: 'fuel-finish', gap: 1200 },
+  'fuel-plus': { cockpit: 'fuel-plus', cmd: 'key', arg: 'pit-fuel-plus', gap: 350 },
+  'eng-fuel': { cockpit: 'eng-fuel', cmd: 'engineer', arg: 'fuel', gap: 1200 },
+  'eng-gaps': { cockpit: 'eng-gaps', cmd: 'engineer', arg: 'gaps', gap: 1200 },
+  'rec-live': { cockpit: 'rec-live', cmd: 'vkkeep', arg: '', gap: 1500 },
+  'room-scene': { cockpit: 'room-scene', cmd: 'room', cycle: ['race', 'bright'], gap: 800 },
+  haptics: { cockpit: 'haptics', cmd: 'haptics', cycle: ['gt', 'formula', 'oval', 'tcr'], gap: 800 },
+  ignition: { cockpit: 'ignition', cmd: 'room', arg: 'ignition', gap: 1200 },
+  // Wave 2 Paddock Launcher & Studio live keys
+  protests: { cockpit: 'protests', cmd: 'engineer', arg: 'incidents', nav: 'rig', gap: 1200 },
+  'tv-dir': { cockpit: 'tv-dir', cmd: 'tvdir', arg: 'shoot', gap: 1200 },
+  'room-race': { cockpit: 'room-race', cmd: 'room', arg: 'race', gap: 800 },
+  'room-bright': { cockpit: 'room-bright', cmd: 'room', arg: 'bright', gap: 800 },
+  showroom: { cockpit: 'showroom', cmd: 'room', arg: 'showroom', gap: 1500 },
+  'music-play': { cockpit: 'music-play', cmd: 'room', arg: 'music_toggle', gap: 700 },
+  'music-next': { cockpit: 'music-next', cmd: 'room', arg: 'music_next', gap: 500 },
+  'pod-down': { cockpit: 'pod-down', cmd: 'room', arg: 'music_vol_down', gap: 150 },
+  'pod-up': { cockpit: 'pod-up', cmd: 'room', arg: 'music_vol_up', gap: 150 },
+  theme: { cockpit: 'theme', cmd: 'theme', arg: 'next', gap: 800 },
+  garage: { cockpit: 'garage', nav: 'rig', gap: 700 }
 };
 
-// W15-B: what the TALK key shows, from irdash /api/voice {state: off|ready|key|listening|thinking|confirm|done|failed}:
-// LISTENING with the seconds left in red (counted here from the moment the add-on saw listening start: voice.cs stops at 10 s),
-// THINKING, KEY NEEDED on an amber key, TALK otherwise (irdash away too: then the key is grey like every live key, a press only fails).
-// /api/voice is asked every 0.5 s only while TALK is busy (after a press), else once a minute with the summary (the deck's request budget).
+const HAPTICS_SHORT = { gt: 'GT', formula: 'FORM', oval: 'OVAL', tcr: 'TCR' };
+const THEME_SHORT = { atelier: 'ATELIER', silverstone: 'SILVER', chrono: 'CHRONO', monza: 'MONZA', classic: 'CLASSIC' };
+const fmtMinSec = s => { s = Math.max(0, Math.floor(s || 0)); const m = Math.floor(s / 60); return m + ':' + String(s % 60).padStart(2, '0'); };
+const sessCode = t => /race/i.test(t || '') ? 'R' : /qual/i.test(t || '') ? 'Q' : /prac|warm/i.test(t || '') ? 'P' : /test/i.test(t || '') ? 'T' : 'S';
+
+// W15-B + Wave 2: TALK (AI) live key with true PTT (keyDown=down / keyUp=up) and clean fallback to toggle
 const TALK_CAP_S = 10;                                      // voice.cs VoiceCore.MaxListenSec
 const TALK_MISS_KEEP = 3;                                   // W24-A: failed polls the busy state survives (the fourth falls back to TALK)
 const TALK_FAILED_MS = 8000;                                // W24-A: TRY AGAIN stays this long, then TALK
+const TALK_PTT_HOLD_MS = 350;                               // hold >= 350 ms acts as Push-To-Talk; quick tap stays toggle
 KEYART.ROLE.listen = [KEYART.C.key, KEYART.C.redSoft];      // red words on the dark key (a red fill is only for keys that end something)
 const Talk = {
   st: '', since: 0, askedAt: -1e9, following: false, misses: 0, left: 0,
+  pttMode: 'auto', downAt: 0, downActive: false,
   // W24-A: irdash's /api/voice says starting from the press until the mic is open, then listening: the key follows it, no timer of its own
   starting() { return this.st === 'starting'; },
   busy() { return this.st === 'starting' || this.st === 'listening' || this.st === 'thinking' || this.st === 'confirm'; },
@@ -624,12 +650,12 @@ const Talk = {
   // 10, 9, ... 1: never 0 while irdash still says listening (its capture ends a moment after the 10 s)
   secs() { return Math.max(1, Math.min(TALK_CAP_S, Math.ceil(TALK_CAP_S - (performance.now() - this.since) / 1000))); },
   spec(b) {
-    if (this.st === 'starting') return Object.assign(b, { label: ['STARTING'] });                // the dark key, no countdown yet
-    if (this.st === 'listening') return Object.assign(b, { label: ['LISTENING'], role: 'listen', count: { main: String(this.secs()) } });
-    if (this.st === 'thinking') return Object.assign(b, { label: ['THINKING'] });
+    if (this.st === 'starting') return Object.assign(b, { label: ['STARTING'], bezel: 'audioBlue' });
+    if (this.st === 'listening') return Object.assign(b, { label: ['LISTENING'], role: 'listen', bezel: 'red', count: { main: String(this.secs()) } });
+    if (this.st === 'thinking') return Object.assign(b, { label: ['THINKING'], bezel: 'gold' });
     if (this.st === 'key') return Object.assign(b, { label: ['KEY', 'NEEDED'], role: 'amber' });
-    if (this.st === 'confirm') return Object.assign(b, { label: ['CANCEL · ' + Math.max(1, this.left || 3)], role: 'amber' });   // a press cancels the waiting plan; the window's seconds
-    if (this.st === 'failed' && performance.now() - this.since < TALK_FAILED_MS) return Object.assign(b, { label: ['TRY', 'AGAIN'] });
+    if (this.st === 'confirm') return Object.assign(b, { label: ['CANCEL · ' + Math.max(1, this.left || 3)], role: 'amber' });
+    if (this.st === 'failed' && performance.now() - this.since < TALK_FAILED_MS) return Object.assign(b, { label: ['TRY', 'AGAIN'], bezel: 'amber' });
     return b;
   },
   async fetch() { this.askedAt = performance.now(); try { this.take(await (await fetchT(API + '/api/voice', 0, { 'X-Paddock': PADDOCK_SECRET })).json()); } catch (e) { this.take(null); } },
@@ -645,14 +671,50 @@ const Talk = {
     } finally { this.following = false; }
   },
   tick() { if (!this.busy() && performance.now() - this.askedAt > 60000) this.fetch(); },
-  async press() {
-    let v = null;
+  async sendTalk(arg) {
+    let v = null, status = 0;
     try {
-      const r = await sendCmd('/api/do?c=' + LIVE_WHAT.talk.cmd + '&a=' + LIVE_WHAT.talk.arg);
-      try { const j = await r.json(); v = j && j.voice; } catch (e) { }       // every talk answer carries the /api/voice object (409 KEY NEEDED too)
-    } catch (e) { log('live talk: irdash not reachable'); this.take(null); return; }
-    if (v) this.take(v); else this.fetch();
+      const r = await sendCmd('/api/do?c=' + LIVE_WHAT.talk.cmd + '&a=' + encodeURIComponent(arg));
+      status = r.status;
+      try { const j = await r.json(); v = j && j.voice; } catch (e) { }
+    } catch (e) { log('live talk: irdash not reachable'); this.take(null); return { status: 0, v: null }; }
+    return { status, v };
   },
+  async press() {
+    this.downAt = performance.now();
+    this.downActive = true;
+    if (this.st === 'confirm' || this.st === 'thinking') {
+      const res = await this.sendTalk('cancel');
+      if (res.v) this.take(res.v); else this.fetch();
+      return;
+    }
+    let res;
+    if (this.pttMode !== 'toggle') {
+      res = await this.sendTalk('down');
+      if (res.status === 400) {
+        this.pttMode = 'toggle';
+        res = await this.sendTalk('toggle');
+      } else if (res.status >= 200 && res.status < 300) {
+        this.pttMode = 'ptt';
+      }
+    } else {
+      res = await this.sendTalk('toggle');
+    }
+    if (res && res.v) this.take(res.v); else if (res && res.status) this.fetch();
+  },
+  async release() {
+    if (!this.downActive) return;
+    const heldMs = performance.now() - this.downAt;
+    this.downActive = false;
+    if (heldMs < TALK_PTT_HOLD_MS) return;   // short tap stays toggle-style
+    if (this.pttMode === 'ptt') {
+      const res = await this.sendTalk('up');
+      if (res && res.v) this.take(res.v); else this.fetch();
+    } else if (this.pttMode === 'toggle' && heldMs >= 1050 && (this.st === 'listening' || this.st === 'starting')) {
+      const res = await this.sendTalk('toggle');
+      if (res && res.v) this.take(res.v); else this.fetch();
+    }
+  }
 };
 
 const Live = {
@@ -660,6 +722,9 @@ const Live = {
   s: null, gotAt: -1e9,       // the last sound state (the summary's peek, or a fresh one after a press) and when it came
   held: {},                   // item -> { vol, mute, until }: what a press changed, shown until the real state says so
   pit: null,                  // the summary's pit part: {tires, fr, fuel, onRoad}; null = out of the car (or no summary yet)
+  cockpit: null,              // Wave 2: the summary's cockpit part (live telemetry, fuel, gaps, rec, roomScene, haptics)
+  themeName: '',              // active UI theme from settings/room
+  tvDirecting: false,         // local toggle hint for TV DIR key
   pressedAt: {}, shown: {}, askedAt: -1e9,
   base(what) { return KEYART.openerSpec(DECK, 'live', what) || { label: [what.toUpperCase()], glyph: '', role: 'grey' }; },
 
@@ -672,21 +737,109 @@ const Live = {
     if (h && now < h.until) { if (h.vol != null) o.vol = h.vol; if (h.mute != null) o.mute = h.mute; o.live = true; }
     return o;
   },
+  cockpitSpec(what, b) {
+    const c = this.cockpit || {};
+    const sess = !!c.session;
+    if (what === 'session') {
+      if (!sess) return Object.assign(b, { bezel: 'techCyan', note: 'IDLE', noteColor: 'muted' });
+      const code = sessCode(c.type);
+      const val = c.remainSec != null ? fmtMinSec(c.remainSec) : (c.lapsTotal ? 'L' + c.lap + '/' + c.lapsTotal : 'L' + (c.lap || 0));
+      return Object.assign(b, { label: [code + ' · ' + val], bezel: c.paused ? 'amber' : 'techCyan', count: { main: val, unit: c.paused ? 'PAUSED' : (c.official ? 'OFFICIAL' : code) } });
+    }
+    if (what === 'incidents') {
+      if (!sess) return Object.assign(b, { bezel: 'techCyan', note: c.protests > 0 ? c.protests + ' PROTEST' : 'CLEAN', noteColor: c.protests > 0 ? 'amber' : 'muted', dot: c.protests > 0 ? 'warn' : null });
+      const lim = c.incLimit > 0 ? '/' + c.incLimit + 'x' : 'x';
+      const ratio = c.incLimit > 0 ? (c.inc || 0) / c.incLimit : 0;
+      const bez = ratio >= 0.8 ? 'red' : ratio >= 0.5 ? 'amber' : 'techCyan';
+      return Object.assign(b, { bezel: bez, count: { main: String(c.inc || 0) + lim, unit: c.protests > 0 ? c.protests + ' CLIP' : 'INC' }, dot: c.protests > 0 ? 'bad' : null });
+    }
+    if (what === 'track-temp') {
+      if (!sess || c.trackTempF == null) return Object.assign(b, { bezel: 'techCyan', note: 'NO SIM', noteColor: 'muted' });
+      const t = Math.round(c.trackTempF) + '°F';
+      return Object.assign(b, { bezel: c.wet ? 'audioBlue' : 'techCyan', count: { main: t, unit: c.wet ? 'WET' : 'DRY' } });
+    }
+    if (what === 'pit-delta') {
+      const pl = c.pitLossSec != null ? Number(c.pitLossSec).toFixed(1) + 's' : '–';
+      return Object.assign(b, { bezel: 'techCyan', count: { main: pl, unit: 'PIT LOSS' } });
+    }
+    if (what === 'auto-fuel') {
+      if (!sess) return Object.assign(b, { role: 'dead', bezel: 'pitOrange' });
+      const fl = c.fuelL != null ? Number(c.fuelL).toFixed(1) + 'L' : '–';
+      const sp = c.spareLaps != null ? ((c.spareLaps >= 0 ? '+' : '') + Number(c.spareLaps).toFixed(1)) : (c.fuelLaps != null ? Number(c.fuelLaps).toFixed(1) + 'L' : 'AUTO');
+      return Object.assign(b, { bezel: 'pitOrange', count: { main: fl, unit: sp } });
+    }
+    if (what === 'fuel-plus') {
+      if (!sess) return Object.assign(b, { role: 'dead', bezel: 'pitOrange' });
+      const pf = c.pitFuelL > 0 ? '+' + Math.round(c.pitFuelL) + 'L' : '+2L';
+      return Object.assign(b, { bezel: 'pitOrange', count: { main: pf, unit: 'PIT FUEL' } });
+    }
+    if (what === 'eng-fuel') {
+      const txt = sess && c.fuelLaps != null ? Number(c.fuelLaps).toFixed(1) + ' L' : 'ASK';
+      return Object.assign(b, { bezel: 'audioBlue', note: txt, noteColor: 'techCyan' });
+    }
+    if (what === 'eng-gaps') {
+      if (!sess || (c.gapAhead == null && c.gapBehind == null)) return Object.assign(b, { bezel: 'techCyan', note: 'GAPS', noteColor: 'soft' });
+      const a = c.gapAhead != null ? '-' + Number(c.gapAhead).toFixed(1) : '–';
+      const bh = c.gapBehind != null ? '+' + Number(c.gapBehind).toFixed(1) : '–';
+      return Object.assign(b, { bezel: 'techCyan', count: { main: a + '/' + bh, unit: 'GAPS' } });
+    }
+    if (what === 'rec-live') {
+      if (c.recLive) return Object.assign(b, { bezel: 'red', dot: 'bad', count: { main: fmtMinSec(c.recSec), unit: 'REC' } });
+      return Object.assign(b, { bezel: 'red', note: 'IDLE', noteColor: 'muted' });
+    }
+    if (what === 'room-scene') {
+      const sc = String(this.heldVal('room-scene', c.roomScene || '') || 'RACE').toUpperCase().slice(0, 8);
+      return Object.assign(b, { bezel: 'gold', note: sc, noteColor: 'goldBright' });
+    }
+    if (what === 'haptics') {
+      const hc = String(this.heldVal('haptics', c.haptics || 'gt')).toLowerCase();
+      const short = HAPTICS_SHORT[hc] || hc.toUpperCase().slice(0, 4);
+      return Object.assign(b, { bezel: 'amber', count: { main: short, unit: 'SEAT' } });
+    }
+    if (what === 'ignition') {
+      return Object.assign(b, { bezel: 'gold', note: c.onTrack ? 'STARTER' : 'LIGHTS', noteColor: 'goldBright' });
+    }
+    if (what === 'protests') {
+      const n = c.protests || 0;
+      return Object.assign(b, { bezel: n > 0 ? 'amber' : 'techCyan', dot: n > 0 ? 'warn' : null, note: n > 0 ? n + ' READY' : 'NONE', noteColor: n > 0 ? 'amber' : 'muted' });
+    }
+    if (what === 'tv-dir') {
+      return Object.assign(b, { bezel: this.tvDirecting ? 'amber' : 'mediaPurple', role: this.tvDirecting ? 'amber' : b.role, note: this.tvDirecting ? 'ON AIR' : '4-CAM' });
+    }
+    if (what === 'room-race') {
+      const on = String(this.heldVal('room-scene', c.roomScene || '')).toLowerCase() === 'race';
+      return Object.assign(b, { bezel: 'gold', dot: on ? 'ok' : null, note: on ? 'ACTIVE' : '' });
+    }
+    if (what === 'room-bright') {
+      const on = String(this.heldVal('room-scene', c.roomScene || '')).toLowerCase() === 'bright';
+      return Object.assign(b, { bezel: 'gold', dot: on ? 'ok' : null, note: on ? 'ACTIVE' : '' });
+    }
+    if (what === 'showroom') return Object.assign(b, { bezel: 'gold' });
+    if (what === 'music-play' || what === 'music-next' || what === 'pod-down' || what === 'pod-up') return Object.assign(b, { bezel: 'audioBlue' });
+    if (what === 'theme') {
+      const tn = String(this.themeName || 'atelier').toLowerCase();
+      return Object.assign(b, { bezel: 'techCyan', note: THEME_SHORT[tn] || tn.toUpperCase().slice(0, 7) });
+    }
+    if (what === 'garage') return Object.assign(b, { bezel: 'pitOrange' });
+    return b;
+  },
+  heldVal(k, fallback) { const h = this.held[k]; return h && Date.now() < h.until ? h.v : fallback; },
   spec(what) {
     const w = LIVE_WHAT[what], b = Object.assign({}, this.base(what));
     if (w && w.voice) return Talk.spec(b);
+    if (w && w.cockpit) return this.cockpitSpec(what, b);
     if (w && w.pit) {
       // out of the car: the bare dim picture with its word (a press says NOT IN THE CAR); asked for: lit green with ON; else the plain key
-      if (!this.pit) return Object.assign(b, { role: 'dead' });
-      return this.pitOn(w.pit) ? Object.assign(b, { role: 'green', note: 'ON' }) : b;
+      if (!this.pit) return Object.assign(b, { role: 'dead', bezel: 'pitOrange' });
+      return this.pitOn(w.pit) ? Object.assign(b, { role: 'green', note: 'ON' }) : Object.assign(b, { bezel: 'pitOrange' });
     }
     const st = this.item(w ? w.item : '');
     if (!w || st.vol == null) return b;
     if (st.known && !st.live) return Object.assign(b, { role: 'dead', note: '' });            // rule 13: dead looks dead, not hidden
     // W30-A: the level is the count face (the small word on top, the big number under it), never the 13 px note; MUTED is amber like the SOUND screen's
     if (st.mute) return Object.assign(b, { role: 'amber', count: { main: 'MUTED' } });
-    if (w.toggle) return Object.assign(b, { count: { main: String(st.vol), unit: 'ON' } });   // two cues: the number and ON
-    return Object.assign(b, { count: { main: String(st.vol) } });
+    if (w.toggle) return Object.assign(b, { bezel: 'audioBlue', count: { main: String(st.vol), unit: 'ON' } });   // two cues: the number and ON
+    return Object.assign(b, { bezel: 'audioBlue', count: { main: String(st.vol) } });
   },
   // is the service asked for: what a press just changed (until irdash's pit part says the same, or 3 s), else the real flag
   pitOn(k) {
@@ -706,9 +859,9 @@ const Live = {
   },
   take(s) { if (s && typeof s === 'object') { this.s = s; this.gotAt = performance.now(); } this.paint(false); },
   async tick(sum) {
-    if (!this.keys.size) return;
-
+    if (sum.cockpit && typeof sum.cockpit === 'object') this.cockpit = sum.cockpit;
     this.pit = sum.pit && typeof sum.pit === 'object' ? sum.pit : null;
+    if (!this.keys.size) return;
     this.take(sum.sound);
     if ([...this.keys.values()].includes('talk')) Talk.tick();
     // an old state (nobody pressed a sound key for a while) cannot say whether the game is running: ask irdeck once a minute at most
@@ -726,12 +879,53 @@ const Live = {
     if (!r || !r.ok) { delete this.held['pit-' + w.pit]; this.paint(false); say(r ? 'NOT NOW' : 'NO ANSWER'); return; }
     askNow = true;                                                                  // the real flag from the next summary, not in 5 s
   },
+  async pressCockpit(what, w) {
+    const c = this.cockpit || {};
+    if (what === 'ignition') {
+      const path = c.onTrack ? '/api/do?c=key&a=ignition' : '/api/do?c=room&a=ignition';
+      try { await sendCmd(path); } catch (e) { log('live ignition: irdash not reachable'); }
+      return;
+    }
+    if (what === 'tv-dir') {
+      const arg = this.tvDirecting ? 'stop' : 'shoot';
+      this.tvDirecting = !this.tvDirecting; this.paint(false);
+      try { const r = await sendCmd('/api/do?c=tvdir&a=' + arg); if (!r.ok) { this.tvDirecting = false; this.paint(false); } } catch (e) { this.tvDirecting = false; this.paint(false); }
+      return;
+    }
+    if (w.cycle) {
+      const cur = String(this.heldVal(what, what === 'haptics' ? (c.haptics || 'gt') : (c.roomScene || 'race'))).toLowerCase();
+      const idx = w.cycle.indexOf(cur);
+      const next = w.cycle[(idx + 1) % w.cycle.length];
+      this.held[what] = { v: next, until: Date.now() + 4000 };
+      if (what === 'room-scene') this.held['room-scene'] = { v: next, until: Date.now() + 4000 };
+      this.paint(false);
+      try { await sendCmd('/api/do?c=' + encodeURIComponent(w.cmd) + '&a=' + encodeURIComponent(next)); askNow = true; } catch (e) { log('live ' + what + ': irdash not reachable'); }
+      return;
+    }
+    if (what === 'room-race' || what === 'room-bright') {
+      this.held['room-scene'] = { v: w.arg, until: Date.now() + 4000 }; this.paint(false);
+    }
+    if (what === 'theme') {
+      try {
+        const r = await sendCmd('/api/do?c=theme&a=next');
+        try { const j = await r.json(); if (j && j.theme) { this.themeName = j.theme; this.paint(false); } } catch (e) { }
+      } catch (e) { log('live theme: irdash not reachable'); }
+      return;
+    }
+    if (w.cmd) {
+      try { await sendCmd('/api/do?c=' + encodeURIComponent(w.cmd) + (w.arg ? '&a=' + encodeURIComponent(w.arg) : '')); askNow = true; } catch (e) { log('live ' + what + ': irdash not reachable'); }
+    }
+    if (w.nav) {
+      try { await sendCmd('/api/nav?to=' + encodeURIComponent(w.nav)); } catch (e) { log('live ' + what + ': nav failed'); }
+    }
+  },
   async press(ctx) {
     const what = this.keys.get(ctx), w = LIVE_WHAT[what]; if (!w) return;
     // a press can arrive 2-3 times: a volume step keeps a 0.12 s bounce floor, the spotter's on / off 1.5 s (src\deckguard.cs)
     const now = performance.now(); if (now - (this.pressedAt[what] || -1e9) < w.gap) return; this.pressedAt[what] = now;
     if (w.voice) return Talk.press();
     if (w.pit) return this.pressPit(what, w);
+    if (w.cockpit) return this.pressCockpit(what, w);
 
     let st = this.item(w.item);
     if (st.known && !st.live) {
@@ -754,6 +948,10 @@ const Live = {
     if (h && w.toggle) sendCmd('/api/keymsg?key=' + encodeURIComponent(w.key) + '&text=' + encodeURIComponent(h.mute ? 'SPOTTER MUTED' : 'SPOTTER ON') + '&kind=ok').catch(() => { });
     later(1200, () => this.fetch(true)); later(3000, () => this.fetch(true));   // then the real level (irdeck wrote it)
   },
+  async release(ctx) {
+    const what = this.keys.get(ctx), w = LIVE_WHAT[what];
+    if (w && w.voice) return Talk.release();
+  }
 };
 
 // ---------------- Overlays screen ----------------
@@ -1352,9 +1550,10 @@ const Replay = new class extends Screen {
     if (!st.inSession) return this.buildReplays(R, add, st);
     if (this.pick) return this.buildPick(R, add, st);
     const mode = st.mode, paused = mode === 'paused', cam = st.camera, s = st.session;
-    // row 1: where am I
+    // row 1: where am I (4-key timeline strip + TV DIR broadcast director at 5,0)
     const sn = this.stripSnap(st);
-    add(1, 0, 5, 1, '', '', sn.p >= 0 ? 'rpjump' : null, null, 'strip', 0, { extra: JSON.stringify(sn), noflash: true, paint: (x, px, py, pw, ph) => this.paintStrip(x, px, py, pw, ph, sn) });
+    add(1, 0, 4, 1, '', '', sn.p >= 0 ? 'rpjump' : null, null, 'strip', 0, { extra: JSON.stringify(sn), noflash: true, paint: (x, px, py, pw, ph) => this.paintStrip(x, px, py, pw, ph, sn) });
+    add(5, 0, 1, 1, 'TV DIR', '4-CAM', 'tvdir', 'shoot', '', 2);
     if (st.nextSession) add(6, 0, 1, 1, 'SESSION', 'TO ' + st.nextSession.name, 'rpsession', null, '', 2);
     else add(6, 0, 1, 1, 'SESSION', 'ONLY ONE', null, null, 'dim', 2);
     if (st.live) add(7, 0, 1, 1, 'LIVE', 'NOW', null, null, 'sel', 2);
@@ -2497,9 +2696,107 @@ const Confirm = new class extends Screen {
   }
 };
 
+// ---------------- Wave 2 Dual-Context Auto-Switcher (PADDOCK <-> COCKPIT) ----------------
+// Mirrors layout.json's MAIN (Cockpit) or PADDOCK page inside bundled profiles RigCockpit / RigPaddock when
+// cockpit.session transitions (3 s debounce + manual override flag). Manual page/exit sets manualOverride until next transition.
+class ContextMirrorScreen extends Screen {
+  constructor(name, profile, pageName) {
+    super(name);
+    this.profile = profile; this.pageName = pageName; this.interval = 1500;
+  }
+  hasState() { return !!(DECK && DECK.pages && DECK.pages[this.pageName]); }
+  async open() {
+    if (!deviceId) return;
+    this.switchTo(this.profile);
+    if (this.hasState()) this.warm();
+  }
+  exit(fromAuto) {
+    if (!fromAuto) ContextSwitch.manualOverride = true;
+    this.switchTo('');
+  }
+  async poll() {
+    try {
+      const sum = await this.get('/deck/summary');
+      if (sum) {
+        if (sum.cockpit) Live.cockpit = sum.cockpit;
+        if (sum.pit !== undefined) Live.pit = sum.pit;
+        if (sum.sound) Live.take(sum.sound);
+        ContextSwitch.observe(sum.cockpit);
+      }
+    } catch (e) { }
+    this.relayout();
+  }
+  build() {
+    const ks = (DECK && DECK.pages && DECK.pages[this.pageName]) || [], R = [];
+    for (const k of ks) {
+      const a = k.action || {};
+      let spec = { label: k.label, glyph: k.glyph, role: k.role, inset: 2 };
+      if (a.plugin === 'live' && a.what) spec = Object.assign({}, Live.spec(a.what), { inset: 2 });
+      const act = a.page ? 'exit' : a.exe ? 'exe' : a.screen ? 'screen' : a.plugin === 'live' ? 'live' : a.plugin === 'doctor' ? 'doctor' : null;
+      const arg = a.exe || a.screen || a.what || null;
+      R.push({ c: k.c, r: k.r, w: 1, h: 1, text: (k.label || []).join(' '), sub: '', act, arg, style: '', wrap: 0, key: spec, extra: JSON.stringify(spec) });
+    }
+    return R;
+  }
+  async act(r) {
+    if (r.act === 'exit') { this.exit(false); return; }
+    if (r.act === 'exe') { await this.cmd('key', r.arg); return; }
+    if (r.act === 'doctor') { await RigDoctor.press(); return; }
+    if (r.act === 'screen' && SCREENS[r.arg]) { SCREENS[r.arg].open(); return; }
+    if (r.act === 'live' && LIVE_WHAT[r.arg]) {
+      const w = LIVE_WHAT[r.arg];
+      if (w.voice) await Talk.press();
+      else if (w.pit) await Live.pressPit(r.arg, w);
+      else if (w.cockpit) await Live.pressCockpit(r.arg, w);
+      else await this.cmd(w.cmd, w.arg);
+      this.relayout();
+    }
+  }
+}
+const CockpitAuto = new ContextMirrorScreen('cockpit', 'RigCockpit', 'MAIN');
+const PaddockAuto = new ContextMirrorScreen('paddock', 'RigPaddock', 'PADDOCK');
+
+const ContextSwitch = {
+  DEBOUNCE_MS: 3000,
+  lastSession: null, pendingSession: null, pendingSince: 0, manualOverride: false, lastPage: '',
+  modalOpen() {
+    return [Friends, Overlays, MyDrive, Replay, Sound, Ac, Races, Review, Confirm].some(s => s.live);
+  },
+  detectNativePage() {
+    const vals = [...Live.keys.values()];
+    if (vals.some(v => v === 'session' || v === 'auto-fuel' || v === 'eng-fuel' || v === 'rec-live')) return 'COCKPIT';
+    if (vals.some(v => v === 'protests' || v === 'tv-dir' || v === 'room-race' || v === 'music-play')) return 'PADDOCK';
+    return '';
+  },
+  noteNativeAppear() {
+    const cur = this.detectNativePage();
+    if (cur && this.lastPage && cur !== this.lastPage) this.manualOverride = true;
+    if (cur) this.lastPage = cur;
+  },
+  observe(cockpit) {
+    if (!cockpit || typeof cockpit.session !== 'boolean') return;
+    const sess = !!cockpit.session;
+    if (this.lastSession === null) { this.lastSession = sess; return; }
+    if (sess === this.lastSession) { this.pendingSession = null; return; }
+    const now = performance.now();
+    if (this.pendingSession !== sess) { this.pendingSession = sess; this.pendingSince = now; return; }
+    if (now - this.pendingSince < this.DEBOUNCE_MS) return;
+    this.lastSession = sess; this.pendingSession = null; this.manualOverride = false;
+    if (playing || this.modalOpen() || !deviceId) return;
+    const native = this.detectNativePage();
+    if (sess) {
+      if (PaddockAuto.live) { log('context: session started -> closing RigPaddock'); PaddockAuto.exit(true); }
+      else if (native === 'PADDOCK' && !CockpitAuto.live) { log('context: session started -> switching to RigCockpit'); CockpitAuto.open(); }
+    } else {
+      if (CockpitAuto.live) { log('context: session ended -> closing RigCockpit'); CockpitAuto.exit(true); }
+      else if (native === 'COCKPIT' && !PaddockAuto.live) { log('context: session ended -> switching to RigPaddock'); PaddockAuto.open(); }
+    }
+  }
+};
+
 // The deck key presses and the profile tiles belong to one of the live screens (by action / by the tile's settings.p).
 // W3-4: AI LEVEL folded into the AI RACE screen (mydrive); rig is the RIG door key; the ANALYSIS screen is gone (REVIEW on the top screen has it).
-const SCREENS = { friends: Friends, overlays: Overlays, mydrive: MyDrive, replay: Replay, sound: Sound, ac: Ac, races: Races, review: Review, confirm: Confirm, rig: Rig, official: Official };
+const SCREENS = { friends: Friends, overlays: Overlays, mydrive: MyDrive, replay: Replay, sound: Sound, ac: Ac, races: Races, review: Review, confirm: Confirm, rig: Rig, official: Official, cockpit: CockpitAuto, paddock: PaddockAuto };
 
 // ---------------- speed test (tests\deck-speed-test.ps1 -Live) ----------------
 // irdash's /mydrive says "run a test": open that screen once, time it (perf lines in the log), and go back. Nothing is changed.
@@ -2541,6 +2838,7 @@ function connectElgatoStreamDeckSocket(port, uuid, registerEvent, info) {
       else if (isDocKey) { docKeys.add(e.context); RigDoctor.icon(true); }
       else if (isLive) {
         const what = (e.payload && e.payload.settings && e.payload.settings.what) || ''; Live.keys.set(e.context, LIVE_WHAT[what] ? what : 'vol-up'); delete Live.shown[e.context];
+        ContextSwitch.noteNativeAppear();
         Live.fetch(true);      // W24-A: a key that appears asks for the level at once, not after up to 5 s with a bare picture
         if (Health.grey) send({ event: 'setImage', context: e.context, payload: { image: Health.greyPic(what, Health.word(), Live.base(Live.keys.get(e.context))), target: 0 } }); else Live.paint(false);
       }
@@ -2562,13 +2860,21 @@ function connectElgatoStreamDeckSocket(port, uuid, registerEvent, info) {
       else if (isLive) Live.press(e.context);
       else { playing = true; back(); }   // any key during (or, by any chance, after) the intro returns to your buttons
     }
+    if (e.event === 'keyUp') {
+      if (isLive) Live.release(e.context);
+      else if (tileScreen && (tileScreen === CockpitAuto || tileScreen === PaddockAuto)) {
+        const r = tileScreen.regionAt(e.payload.coordinates.column, e.payload.coordinates.row);
+        if (r && r.act === 'live' && r.arg === 'talk') Talk.release();
+      }
+    }
   };
 }
 
-// W0-5: ONE request every 5 s (/deck/summary: whether to play the intro, and what every opener key paints), and only while an
-// opener key is on the deck. It used to be six requests every 2 s, all day, also while Peter raced (audit 11, finding 6). A screen
-// that is open asks its own route at its own pace, as before; nothing is asked while no opener key is showing.
+// W0-5 + Wave 2: /deck/summary every 1.5 s while cockpit.session is true (5 s when idle), and only while an
+// opener key is on the deck. A screen that is open asks its own route at its own pace.
 const SUMMARY_MS = 5000;
+const SUMMARY_LIVE_MS = 1500;
+let cockpitSessionOn = false;
 function openerShowing() { return docKeys.size > 0 || Live.keys.size > 0 || Object.values(SCREENS).some(s => s.keys.size > 0); }
 // W5-5: with no opener key showing (PC locked and the deck asleep, or the add-on just started) the loop used to ask nothing at all, so a
 // restarted irdash never heard from the add-on until the keys came back (2026-11-14: irdash restarted 21:00 with the PC locked, add-on heard
@@ -2585,8 +2891,9 @@ async function pollLoop() {
       lastBeat = now;
       try { await (await fetchT(API + '/deck/beat')).text(); } catch (e) { }
     }
+    const sumGap = cockpitSessionOn ? SUMMARY_LIVE_MS : SUMMARY_MS;
     // looked at 4 times a second (the worker's timer, no request): the first summary comes as soon as the opener keys appear
-    if (!playing && openerShowing() && performance.now() - last >= SUMMARY_MS) {
+    if (!playing && openerShowing() && performance.now() - last >= sumGap) {
       last = performance.now();
       // the summary doubles as "is irdash answering": two passes without an answer grey the opener keys (Health)
       const before = Health.lastOk;
@@ -2595,6 +2902,8 @@ async function pollLoop() {
       catch (e) { if (!poll.warned) { poll.warned = true; log('irdash not reachable yet: ' + e); } }
       Health.tick(Health.lastOk > before && !!sum);
       if (sum) {
+        cockpitSessionOn = !!(sum.cockpit && sum.cockpit.session);
+        try { ContextSwitch.observe(sum.cockpit); } catch (e) { }
         try { poll(sum.showcase); } catch (e) { }
         for (const s of [Overlays, Friends, MyDrive, Replay, Sound, Ac, Races, Review, Confirm, Rig, Official]) { try { await s.keyTick(sum); } catch (e) { } }
         try { await RigDoctor.tick(sum); } catch (e) { }

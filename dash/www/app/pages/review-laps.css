@@ -3,12 +3,22 @@
    the trace stack across the middle with its readout column on the right, the corner table and its four definitions at the bottom.
    Every selector starts with .rl, the screen's root (PLAN 7 decision 11). */
 .rl { position: absolute; inset: 0; padding: 16px 48px 16px; display: grid; grid-template-columns: 280px minmax(0, 1fr);
-  grid-template-rows: 204px 430px minmax(0, 1fr); gap: 16px 32px; }      /* P3: 430 (was 372): the five rows fit, GEAR is not clipped; the definitions under the table went */
+  grid-template-rows: 204px 470px minmax(0, 1fr); gap: 12px 32px; }
 .rl.only-msg > section { visibility: hidden; }
 .rl.stale > section { opacity: .45; filter: grayscale(1); }
 
-/* the map: W4-2's Map draws into this box */
-.rl .rl-map { grid-column: 1; grid-row: 1; position: relative; min-height: 0; overflow: hidden; }
+/* the map: W4-2's Map draws into this box + compact lens toggles */
+.rl .rl-map { grid-column: 1; grid-row: 1; position: relative; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 4px; }
+.rl .rl-map-host { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+.rl .rl-map-lenses { flex: none; display: flex; gap: 6px; justify-content: center; }
+.rl .rl-lens { padding: 2px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--ink-3); font-size: var(--t-body); font-weight: 600; cursor: pointer; }
+.rl .rl-lens.on { border-color: var(--ink); background: var(--raise); color: var(--ink); }
+.rl .rl-refs { flex-wrap: nowrap; align-items: center; overflow-x: auto; scrollbar-width: none; }
+.rl .rl-ref-pill { flex: none; padding: 12px 16px; border: 2px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink-3); font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); cursor: pointer; white-space: nowrap; }
+.rl .rl-ref-pill:hover { border-color: var(--ink); color: var(--ink); }
+.rl .rl-ref-pill.on { border-color: var(--ink); background: var(--raise); color: var(--ink); }
+.rl .rl-ref-pill.g61.on { border-color: var(--cyan); color: var(--cyan); }
+.rl .rl-noref-lbl { color: var(--ink-3); font-size: var(--t-body); letter-spacing: var(--track); }
 
 /* the lap buttons (.lap-btn; a chip is a status, S1/I15): THIS LAP (8 at most, P4) and the one REFERENCE chip; the chosen one has an ink edge, the best lap green */
 .rl .rl-top { grid-column: 2; grid-row: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
@@ -75,7 +85,7 @@
 .rl .rl-tbl .cn { font-weight: 600; white-space: nowrap; }
 .rl .rl-tbl .det { font-weight: 600; letter-spacing: var(--track); color: var(--ink-3); }
 .rl .rl-tbl .ref { color: var(--ink-3); }
-.rl .rl-tbl .d.gain { color: var(--gain); } .rl .rl-tbl .d.loss { color: var(--loss); }
+.rl .rl-tbl .d.gain { color: var(--gain); } .rl .rl-tbl .d.loss { color: var(--loss); } .rl .rl-tbl .d.amb { color: var(--amber); }
 .rl .rl-tbl .none { color: var(--ink-3); letter-spacing: var(--track); }
 
 /* one label when there is nothing to draw: working, no full lap, Paddock not running */
