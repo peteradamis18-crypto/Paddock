@@ -26,8 +26,8 @@ namespace IRDash
         static readonly object gate = new object();
         static string realDir = "", dir = "";
         static bool sandbox;
-        static readonly Dictionary<string, string> catalog = new Dictionary<string, string>();   // key -> url
-        static readonly HashSet<string> tried = new HashSet<string>();                           // asked for in this run (a failure is not retried until irdash restarts)
+        static readonly Dictionary<string, string> catalog = new Dictionary<string, string>();     // key -> url
+        static readonly Dictionary<string, DateTime> tried = new Dictionary<string, DateTime>(); // key -> last attempt UTC (24-hour retry cooldown so transient errors self-heal)
         static readonly Queue<string> queue = new Queue<string>();
         static Thread worker;
         static int fetched, refused, failed;
@@ -144,15 +144,16 @@ namespace IRDash
             lock (gate)
             {
                 if ((DateTime.UtcNow - catalogAt).TotalMinutes > 10 || catalog.Count == 0) LoadCatalog();
+                DateTime triedAt;
                 if (!catalog.TryGetValue(key, out url)) why = "iRacing has no picture for this car on its image server list";
-                else if (tried.Contains(key)) why = "already tried";
+                else if (tried.TryGetValue(key, out triedAt) && (DateTime.UtcNow - triedAt).TotalHours < 24.0) why = "already tried";
                 else
                 {
                     string busy = Busy();
                     if (busy != null) { refused++; why = "not now: " + busy; lastWhy = why; Log.W("cars: " + key + " waits - " + busy); }
                     else
                     {
-                        tried.Add(key); queue.Enqueue(key); queued = true;
+                        tried[key] = DateTime.UtcNow; queue.Enqueue(key); queued = true;
                         if (worker == null || !worker.IsAlive) { worker = new Thread(Work); worker.IsBackground = true; worker.Priority = ThreadPriority.BelowNormal; worker.Start(); }
                     }
                 }
@@ -174,7 +175,7 @@ namespace IRDash
                     string busy = Busy();
                     if (busy != null) { refused++; lastWhy = "not now: " + busy; queue.Clear(); worker = null; Log.W("cars: fetch stopped - " + busy); return; }
                 }
-                try { Fetch(key, url, myDir); lock (gate) fetched++; }
+                try { Fetch(key, url, myDir); lock (gate) { fetched++; tried.Remove(key); } }
                 catch (Exception ex) { lock (gate) { failed++; lastWhy = key + ": " + ex.Message; } Log.W("cars: " + key + ": " + ex.Message); }
                 Thread.Sleep(1500);
             }

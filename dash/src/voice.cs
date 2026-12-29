@@ -324,7 +324,7 @@ namespace IRDash
         // (the key goes in the Authorization header, never here)
         public static string OpenAiBody(string model, string rules, string lists, string b64)
         {
-            return "{\"model\":" + Q(model) + ",\"modalities\":[\"text\"],\"temperature\":0,\"max_tokens\":200,\"messages\":[" +
+            return "{\"model\":" + Q(model) + ",\"modalities\":[\"text\"],\"temperature\":0,\"max_tokens\":500,\"reasoning\":{\"effort\":\"none\"},\"messages\":[" +
                    "{\"role\":\"system\",\"content\":" + Q(rules) + "}," +
                    "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":" + Q(lists) + "},{\"type\":\"input_audio\",\"input_audio\":{\"data\":" + Q(b64) + ",\"format\":\"wav\"}}]}]}";
         }
@@ -1659,7 +1659,7 @@ namespace IRDash
                 if (!InCar && (TestMode || Setting("voice_speak", "1") != "0")) EnsureSynth();
                 string prov = VoiceCore.ProviderOf(Key());
                 string host = prov == "gemini" ? "generativelanguage.googleapis.com" : prov == "openrouter" ? "openrouter.ai" : prov == "openai" ? "api.openai.com" : "";
-                if (host.Length == 0 || !Live(my) || SessionOn()) return;
+                if (host.Length == 0 || !Live(my)) return;
                 if (TestMode) { Log.W("voice: warm " + host); return; }
                 try
                 {

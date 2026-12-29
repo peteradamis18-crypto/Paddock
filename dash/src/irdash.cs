@@ -2737,11 +2737,11 @@ namespace IRDash
             }
         }
 
-        public static void Request()
+        public static void Request(bool triggerRoomLights = true)
         {
             bool fire = false;
             lock (gate) if (!Program.IsDriving) { seq++; startAtMs = NowMs() + 500; introUntil = DateTime.Now.AddSeconds(8); fire = true; }
-            if (fire) HomeAssistant.TriggerIgnition(true);
+            if (fire && triggerRoomLights) HomeAssistant.TriggerIgnition(true);
             StateBuilder.Changed("showcase");
         }
 

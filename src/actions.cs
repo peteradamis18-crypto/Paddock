@@ -197,7 +197,7 @@ namespace IRDeck
                 stableMs = sig != 0 && sig == lastSig ? stableMs + (now - lastMs) : 0;
                 lastSig = sig; lastMs = now;
                 bool vis = false; try { vis = BarVisible(cx, cy, s); } catch { }
-                string d = DeckRules.BarReady(coloured, vis, bright >= 12, stableMs, now);
+                string d = DeckRules.BarReady(coloured, vis, bright >= 6, stableMs, now);
                 if (d == "click") { Log(tag + ": the bar was ready after " + now + " ms (" + (coloured ? "coloured button" : "button lit, steady 1 s") + ")"); return; }
                 if (d == "late") { Log(tag + ": the bar was not ready after " + (now / 1000) + " s (glyph " + bright + " bright, bar " + (vis ? "on screen" : "not seen") + ") - clicking anyway"); return; }
                 // the bar hides itself when the mouse stays still for a few seconds: a 4 px wiggle over its middle keeps it up (as EnsureBar)
@@ -220,35 +220,32 @@ namespace IRDeck
             }
             Log("the session bar did not show itself - trying anyway");
         }
-        // 2026 UI refinement: locate the bright white |< Back or Next >| glyph centroid inside a bounded search box
-        // around the expected bar coordinates so minor UI shifts never miss the icon.
-        static bool FindBarPrevNext(int cx, int cy, double s, int which, ref int px, ref int py)
+        // 2026 UI refinement: locate Back (-1) or Advance/Next (+1) using SimVision (Windows.Media.Ocr + isolated 2026 bands).
+        static bool FindBarPrevNext(int cx, int cy, double s, int which, ref int px, ref int py, out string how)
         {
+            how = "";
             try
             {
-                int hw = Math.Max(45, (int)Math.Round(65 * s));
-                int hh = Math.Max(22, (int)Math.Round(30 * s));
-                Rectangle r = new Rectangle(px - hw, py - hh, hw * 2, hh * 2);
-                using (Bitmap bmp = new Bitmap(r.Width, r.Height, PixelFormat.Format32bppArgb))
+                Rectangle sa = SimArea();
+                using (Bitmap bmp = SimVision.CaptureArea(sa))
                 {
-                    using (Graphics g = Graphics.FromImage(bmp)) g.CopyFromScreen(r.X, r.Y, 0, 0, r.Size);
-                    long sx = 0, sy = 0; int n = 0;
-                    for (int j = 0; j < r.Height; j++)
-                        for (int i = 0; i < r.Width; i++)
-                        {
-                            Color c = bmp.GetPixel(i, j);
-                            int hi = Math.Max(c.R, Math.Max(c.G, c.B)), lo = Math.Min(c.R, Math.Min(c.G, c.B));
-                            if (lo > 175 && hi - lo < 35) { sx += i; sy += j; n++; }
-                        }
-                    if (n >= 18 && n <= 1800)
+                    Point pt;
+                    bool ok = which < 0
+                        ? SimVision.FindBackTarget(bmp, sa, out pt, out how)
+                        : SimVision.FindAdvanceOrNext(bmp, sa, out pt, out how);
+                    if (ok && pt.X > sa.X && pt.Y > sa.Y)
                     {
-                        int rx = r.X + (int)(sx / n), ry = r.Y + (int)(sy / n);
-                        if (Math.Abs(rx - px) < hw && Math.Abs(ry - py) < hh) { px = rx; py = ry; return true; }
+                        px = pt.X; py = pt.Y;
+                        return true;
                     }
                 }
             }
             catch { }
             return false;
+        }
+        static bool FindBarPrevNext(int cx, int cy, double s, int which, ref int px, ref int py)
+        {
+            string how; return FindBarPrevNext(cx, cy, s, which, ref px, ref py, out how);
         }
 
         // The Quit button: the red power icon and "Quit" in the bar's second row, right end. (2026 UI: dx=+748, y=126 at 1440p.)
@@ -384,13 +381,56 @@ namespace IRDeck
                 if (dlg != null)
                 {
                     if (OnTrack()) { Log(tag + ": a dialog is up but the car is on track - not touching it"); return n; }
+                    string ocrWord = "";
+                    int clickX = dlg.Primary.X + dlg.Primary.Width / 2, clickY = dlg.Primary.Y + dlg.Primary.Height / 2;
+                    if (tag == "quitmain")
+                    {
+                        try
+                        {
+                            Rectangle sa = SimArea();
+                            using (Bitmap bmp = SimVision.CaptureArea(sa))
+                            {
+                                Point ocrPt;
+                                if (SimVision.VerifyConfirmDialog(bmp, sa, out ocrPt, out ocrWord))
+                                {
+                                    // Prefer OCR-verified Yes/Quit button position if within dialog bounds
+                                    if (Math.Abs(ocrPt.X - clickX) < 160 && Math.Abs(ocrPt.Y - clickY) < 60) { clickX = ocrPt.X; clickY = ocrPt.Y; }
+                                }
+                            }
+                        }
+                        catch { }
+                    }
                     n++;
                     ShotSim(tag + "-dialog" + n);
-                    Log(tag + ": the sim asks to confirm (" + dlg.Kind + " button at " + dlg.Primary.X + "," + dlg.Primary.Y + ") - confirming");
+                    Log(tag + ": the sim asks to confirm (" + dlg.Kind + (ocrWord.Length > 0 ? " ocr=" + ocrWord : "") + " button at " + clickX + "," + clickY + ") - confirming");
                     if (!Fore.InFront(SimWindow()) && !BringSimForward()) { n--; Thread.Sleep(250); continue; }
-                    Click(dlg.Primary.X + dlg.Primary.Width / 2, dlg.Primary.Y + dlg.Primary.Height / 2);
+                    Click(clickX, clickY);
                     Thread.Sleep(1200);
                     continue;
+                }
+                if (tag == "quitmain")
+                {
+                    // Fallback: if colour dialog detector missed a 2026 Quit confirm dialog, OCR for "Yes"/"Quit" directly
+                    try
+                    {
+                        Rectangle sa = SimArea();
+                        using (Bitmap bmp = SimVision.CaptureArea(sa))
+                        {
+                            Point ocrPt; string ocrWord;
+                            if (SimVision.VerifyConfirmDialog(bmp, sa, out ocrPt, out ocrWord))
+                            {
+                                if (OnTrack()) { Log(tag + ": a dialog is up but the car is on track - not touching it"); return n; }
+                                n++;
+                                ShotSim(tag + "-dialog" + n);
+                                Log(tag + ": OCR verified confirm dialog (" + ocrWord + " at " + ocrPt.X + "," + ocrPt.Y + ") - confirming");
+                                if (!Fore.InFront(SimWindow()) && !BringSimForward()) { n--; Thread.Sleep(250); continue; }
+                                Click(ocrPt.X, ocrPt.Y);
+                                Thread.Sleep(1200);
+                                continue;
+                            }
+                        }
+                    }
+                    catch { }
                 }
                 Thread.Sleep(250);
             }
@@ -436,18 +476,47 @@ namespace IRDeck
                     Thread.Sleep(1200);   // the session bar slides in
                 }
                 CancelStrayDialogs("quitmain");
+                const uint WM_CLOSE = 0x0010;
+                int noDialogClicks = 0;
                 for (int attempt = 1; attempt <= 3 && SessionActive(); attempt++)
                 {
                     int cx, cy; double s; bool coloured;
                     BarAnchor(out cx, out cy, out s, out coloured);
                     EnsureBar(cx, cy, s);
                     ShotSim("quitmain-" + attempt + "-bar");
-                    int qx, qy; QuitSpot(cx, cy, s, out qx, out qy);
+                    int qx, qy; string how = "fixed";
+                    bool visHit = false;
+                    try
+                    {
+                        Rectangle sa = SimArea();
+                        using (Bitmap bmp = SimVision.CaptureArea(sa))
+                        {
+                            Point qpt;
+                            if (SimVision.FindQuitTarget(bmp, sa, out qpt, out how)) { qx = qpt.X; qy = qpt.Y; visHit = true; }
+                            else QuitSpot(cx, cy, s, out qx, out qy);
+                        }
+                    }
+                    catch { QuitSpot(cx, cy, s, out qx, out qy); }
                     Click(qx, qy);   // Quit
-                    Log("quitmain: pressed Quit at " + qx + "," + qy + (attempt > 1 ? " (try " + attempt + ")" : "") + (coloured ? "" : " (bar found by its fixed place)"));
+                    Log("quitmain: pressed Quit at " + qx + "," + qy + " [" + (visHit ? how : "spot") + "]" + (attempt > 1 ? " (try " + attempt + ")" : "") + (coloured ? "" : " (bar found by its fixed place)"));
                     int n = ConfirmDialogs(delegate { return !SessionActive(); }, n0(attempt), "quitmain");
                     if (n > 0 && SessionActive()) { for (int i = 0; i < 100 && SessionActive(); i++) Thread.Sleep(250); }   // confirmed: give the sim time to close
-                    if (n == 0 && SessionActive()) Log("quitmain: no question came after Quit");
+                    if (n == 0 && SessionActive())
+                    {
+                        noDialogClicks++;
+                        Log("quitmain: no question came after Quit");
+                        if (noDialogClicks >= 2 && !OnTrack())
+                        {
+                            IntPtr simHwnd = SimWindow();
+                            if (simHwnd != IntPtr.Zero)
+                            {
+                                Log("quitmain: 2 bar clicks produced no confirm dialog while off track - sending WM_CLOSE fallback");
+                                Native.PostMessage(simHwnd, WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
+                                int nw = ConfirmDialogs(delegate { return !SessionActive(); }, 6000, "quitmain");
+                                if (nw > 0 && SessionActive()) { for (int i = 0; i < 100 && SessionActive(); i++) Thread.Sleep(250); }
+                            }
+                        }
+                    }
                 }
                 if (SessionActive()) { Log("quitmain: the sim did not leave the session (screen saved to " + SaveSimArea("fail-quitmain") + ")"); return 1; }
                 Log("quitmain: the sim has left the session");

@@ -33,6 +33,7 @@ namespace IRDeck
     {
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern uint RegisterWindowMessage(string s);
         [DllImport("user32.dll")] public static extern bool SendNotifyMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
+        [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
         [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
         [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
         [DllImport("user32.dll")] public static extern uint SendInput(uint n, INPUT[] inputs, int size);
@@ -856,6 +857,14 @@ namespace IRDeck
             if (SessionActive())
             {
                 if (OnTrack()) { Log("go: already in the car"); return 0; }
+                double towTime = 0;
+                Tele towTele = Tele.Open();
+                if (towTele != null) using (towTele) { if (towTele.Has("PlayerCarTowTime")) towTime = towTele.Num("PlayerCarTowTime"); }
+                if (towTime > 0)
+                {
+                    int sec = (int)Math.Ceiling(towTime);
+                    return Refuse("go: car is towing (" + sec + " s remaining) - wait for tow to finish", "TOWING");
+                }
                 if (!BringSimForward()) return Refuse("go: could not bring the sim to the front - not clicking", NotInFrontWords);   // J1: a click on whatever covers the sim did nothing (or worse)
                 Say("wait", RestartGetInSay, 20000);   // W24-B: the wait for the session screen and the press can take 40 s; then "In the car"
                 DateTime end = DateTime.Now.AddSeconds(40);   // the session screen may still be loading
@@ -972,7 +981,7 @@ namespace IRDeck
             // W24-B: say OUT OF THE CAR only when iRacing agrees (up to 2 s, every 200 ms); a held Esc that did not take says so
             bool still = true;
             for (int i = 0; i < 10 && still; i++) { still = OnTrack(); if (still) Thread.Sleep(200); }
-            if (still) { Log("getout: held Esc but still in the car"); return 0; }   // the SayTable row says STILL IN THE CAR (amber)
+            if (still) { Log("getout: held Esc but still in the car"); return 1; }   // non-zero on Esc failure; SayTable still says STILL IN THE CAR (amber)
             Log("getout: held Esc");
             return 0;
         }
@@ -1278,8 +1287,8 @@ namespace IRDeck
             return rcGo;
         }
 
-        // Offsets of the AI session bar's Prev / Next buttons from the green button centre (measured at a 478 px
-        // wide green button), saved in irdeck.prevnext as "prevX,prevY,nextX,nextY" once measured.
+        // Offsets of the AI session bar's Prev / Next buttons from the bar centre (2026 UI defaults: -248,51,260,51),
+        // saved in irdeck.prevnext as "prevX,prevY,nextX,nextY" once measured.
         static int[] PrevNext()
         {
             try
@@ -1288,7 +1297,7 @@ namespace IRDeck
                 if (p.Length == 4) return new int[] { int.Parse(p[0]), int.Parse(p[1]), int.Parse(p[2]), int.Parse(p[3]) };
             }
             catch { }
-            return null;
+            return new int[] { -248, 51, 260, 51 };
         }
 
         static bool IsAiSession(out string info)
@@ -1331,7 +1340,8 @@ namespace IRDeck
             // O1: wait for the bar to be ready (its button lit) before clicking - a click in the first seconds after the car stops did not land
             if (!fixedPlace) WaitBarReady(tag, ref cx, ref cy, ref s, ref green, clickX, clickY);
             clickX = cx + (int)Math.Round(dx * s); clickY = cy + (int)Math.Round(dy * s);
-            bool refined = FindBarPrevNext(cx, cy, s, which, ref clickX, ref clickY);
+            string visHow;
+            bool refined = FindBarPrevNext(cx, cy, s, which, ref clickX, ref clickY, out visHow);
             ShotSim(tag + "-bar");
             SaveSimArea("last-" + tag + "-bar");   // always: what the screen showed at the click (2026-10-24: two RESTARTs failed and nothing showed why)
             // never click unless iRacing really is in front (a click at the bar's place on any other window does nothing, or worse)
@@ -1340,7 +1350,7 @@ namespace IRDeck
             if (OnTrack()) return Refuse(tag + ": back on track before click - not clicking", "STILL IN CAR");
             if (stillDue != null && !stillDue()) { Log(tag + ": the session moved on before the click - " + (which < 0 ? "Prev" : "Next") + " not clicked"); return NotClickedRc; }
             Click(clickX, clickY);
-            Log(tag + ": clicked " + (which < 0 ? "Prev" : "Next") + " at (" + clickX + "," + clickY + ")" + (refined ? " [centroid]" : "") + (green ? "" : " (bar found by its fixed place" + (fixedPlace ? ")" : ": no coloured button showing)")));
+            Log(tag + ": clicked " + (which < 0 ? "Prev" : "Next") + " at (" + clickX + "," + clickY + ")" + (refined ? " [" + visHow + "]" : "") + (green ? "" : " (bar found by its fixed place" + (fixedPlace ? ")" : ": no coloured button showing)")));
             return 0;
         }
 

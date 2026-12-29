@@ -174,8 +174,9 @@ namespace IRDash
                 Ok("an empty list says none (no names to invent)", VoiceCore.ListsText(VoiceCore.ReadLists("{}")).Contains("Cars: none") && VoiceCore.ListsText(VoiceCore.ReadLists("not json")).Contains("Tracks (layouts in brackets): none"), "");
 
                 object ob = VoiceCore.Parse(VoiceCore.OpenAiBody(VoiceCore.OpenAiModel, prompt, listsText, b64));
-                Ok("OpenAI body: model gpt-4o-mini-audio-preview, temperature 0, max_tokens 200, the rules as system, his lists as a text part, then the wav as input_audio (base64, wav)",
-                    VoiceCore.S(ob, "model") == "gpt-4o-mini-audio-preview" && VoiceCore.S(ob, "temperature") == "0" && VoiceCore.S(ob, "max_tokens") == "200" &&
+                Ok("OpenAI body: model gpt-4o-mini-audio-preview, temperature 0, max_tokens 500, reasoning none, the rules as system, his lists as a text part, then the wav as input_audio (base64, wav)",
+                    VoiceCore.S(ob, "model") == "gpt-4o-mini-audio-preview" && VoiceCore.S(ob, "temperature") == "0" && VoiceCore.S(ob, "max_tokens") == "500" &&
+                    VoiceCore.S(ob, "reasoning.effort") == "none" &&
                     VoiceCore.S(ob, "messages.0.role") == "system" && VoiceCore.S(ob, "messages.0.content") == prompt && VoiceCore.S(ob, "messages.1.content.0.type") == "text" && VoiceCore.S(ob, "messages.1.content.0.text") == listsText &&
                     VoiceCore.S(ob, "messages.1.content.1.type") == "input_audio" &&
                     VoiceCore.S(ob, "messages.1.content.1.input_audio.data") == b64 && VoiceCore.S(ob, "messages.1.content.1.input_audio.format") == "wav", "");
@@ -886,7 +887,7 @@ namespace IRDash
                     Ok("W25-A the warm HEAD during LISTENING is only logged in test mode: voice: warm api.openai.com / generativelanguage.googleapis.com", warm1 == warm0 + 1 && w25log1.Contains("voice: warm generativelanguage.googleapis.com"), warm0 + "/" + warm1);
                     Watch.SimState = "live"; Gap(); Clear(); Ini(key1); Answer(OpenAiEnvelope(show), 0, 200); Press("toggle"); WaitState("done", 8000);
                     int warm2 = CountOf(LogText(), "voice: warm api.openai.com"); Watch.SimState = "off";
-                    Ok("W25-A no warm HEAD while a session is on", warm2 == warm1, warm1 + "/" + warm2);
+                    Ok("W25-A warm HEAD also fires during session for low-latency pit radio", warm2 == warm1 + 1, warm1 + "/" + warm2);
 
                     // 6: the voice name through reflection: Rate 1, SelectVoice, a name that is not installed is logged once
                     Ini(oaUrl + "voice_say_voice=Zira Fake\r\n"); FakeSynth fs1 = new FakeSynth(); Voice.ApplySynth(fs1);

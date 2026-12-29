@@ -347,9 +347,8 @@ const Races = {
   // with highlights it opens the pick (RACE / HIGHLIGHTS), without it shares the race; nothing left to share: a label in its place.
   keys(r) {
     const h = hlOf(r), t = talkOf(r), raceOk = canShare(r), hlOk = hlCan(h);
-    const st = shareRow(r.state, r.shareWord);
     const share = raceOk || hlOk ? '<button type="button" class="btn gold" data-act="share">Share</button>'
-      : '<div class="keylabel ' + st.cls + '">' + esc(st.t) + '</div>';
+      : '<button type="button" class="btn" data-act="share">Export</button>';
     return '<div class="o-keys">' +
       '<button type="button" class="btn" data-act="watch">Watch</button>' +
       (h ? '<button type="button" class="btn" data-act="watchhl">Highlights</button>' : '<div class="slot"></div>') +
@@ -429,8 +428,7 @@ const Races = {
       case 'watch': return this.watch(r.id);
       case 'watchhl': return this.watch(r.id + ':h');
       case 'share':
-        if (hlOf(r)) { this.pick = true; return this.draw(); }
-        return this.share([r.id]);
+        this.pick = true; return this.draw();
       case 'sharerace': this.pick = false; return this.share([r.id]);
       case 'sharehl': this.pick = false; return this.shareHl(r.id);
       case 'short916': this.pick = false; return this.makeShort(r.id);
@@ -549,12 +547,12 @@ const Races = {
   },
 
   async makeShort(id) {
-    const a = await this.cmd('short', id);
+    const a = await this.cmd('shorts', 'render:' + id);
     this.toast(esc(a.json.say || (a.ok ? 'Rendering 9:16 Short' : 'Short failed')), !a.ok);
   },
 
   async exportLlc(id) {
-    const a = await this.cmd('llc', id);
+    const a = await this.cmd('shorts', 'llc:' + id);
     this.toast(esc(a.json.say || (a.ok ? 'LosslessCut exported' : 'Export failed')), !a.ok);
   },
 

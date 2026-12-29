@@ -367,7 +367,7 @@ namespace IRDash
             }
             if (!inPits && !valOutLap)
             {
-                if (surf == 1)
+                if (surf == 0)
                 {
                     valOffTrack = true;
                     if (pct > 0.85) valNextCut = true;

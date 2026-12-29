@@ -66,6 +66,13 @@ namespace IRDash
 
         public static void Dispose(Process[] ps) { if (ps == null) return; foreach (Process p in ps) { try { p.Dispose(); } catch { } } }
 
+        [DllImport("user32.dll")] static extern bool IsHungAppWindow(IntPtr hwnd);
+        static bool IsHung(Process p)
+        {
+            try { IntPtr h = p.MainWindowHandle; return h != IntPtr.Zero && IsHungAppWindow(h); }
+            catch { return false; }
+        }
+
         // The program's Process, kept with a real handle so the next look is HasExited (no scan). null = not running.
         // Do not dispose what this returns: Proc owns it.
         public static Process Held(string name)
@@ -74,7 +81,7 @@ namespace IRDash
             lock (gate) held.TryGetValue(name, out p);
             if (p != null)
             {
-                bool gone; try { gone = p.HasExited; } catch { gone = true; }
+                bool gone; try { gone = p.HasExited || IsHung(p); } catch { gone = true; }
                 if (!gone) return p;
                 lock (gate) { Process q; if (held.TryGetValue(name, out q) && q == p) held.Remove(name); }
                 try { p.Dispose(); } catch { }
@@ -86,21 +93,21 @@ namespace IRDash
                 if (keep == null)
                 {
                     // reading Handle makes .NET open and keep a real handle (otherwise HasExited would re-open by id, which Windows may reuse);
-                    // skip 0-thread zombie processes (e.g. hung SimHubWPF waiting on kernel handle teardown)
-                    try { if (!ps[i].HasExited && ps[i].Threads.Count > 0 && ps[i].Handle != IntPtr.Zero) { keep = ps[i]; continue; } } catch { }
+                    // skip 0-thread zombie processes and hung windows (e.g. hung SimHubWPF waiting on kernel handle teardown)
+                    try { if (!ps[i].HasExited && ps[i].Threads.Count > 0 && !IsHung(ps[i]) && ps[i].Handle != IntPtr.Zero) { keep = ps[i]; continue; } } catch { }
                 }
                 try { ps[i].Dispose(); } catch { }
             }
             lock (gate)
             {
-                last[name] = new KeyValuePair<DateTime, bool>(Now(), keep != null || ps.Length > 0);
+                last[name] = new KeyValuePair<DateTime, bool>(Now(), keep != null);
                 if (keep != null)
                 {
                     // two threads may have scanned at once: the first one stored wins, the second handle is let go (review W0-3 #9)
                     Process other;
                     if (held.TryGetValue(name, out other) && other != keep)
                     {
-                        bool otherGone; try { otherGone = other.HasExited; } catch { otherGone = true; }
+                        bool otherGone; try { otherGone = other.HasExited || IsHung(other); } catch { otherGone = true; }
                         if (!otherGone) { try { keep.Dispose(); } catch { } return other; }
                         try { other.Dispose(); } catch { }
                     }
@@ -115,7 +122,7 @@ namespace IRDash
         {
             Process p;
             lock (gate) held.TryGetValue(name, out p);
-            if (p != null) { bool gone; try { gone = p.HasExited; } catch { gone = true; } if (!gone) return p; }
+            if (p != null) { bool gone; try { gone = p.HasExited || IsHung(p); } catch { gone = true; } if (!gone) return p; }
             bool known; lock (gate) known = last.ContainsKey(name);
             if (known && Session()) return null;
             return Held(name);
@@ -130,7 +137,7 @@ namespace IRDash
             lock (gate) held.TryGetValue(name, out p);
             if (p != null)
             {
-                bool gone; try { gone = p.HasExited; } catch { gone = true; }
+                bool gone; try { gone = p.HasExited || IsHung(p); } catch { gone = true; }
                 if (!gone) return true;
                 // it ended: that is known without a scan
                 lock (gate) { Process q; if (held.TryGetValue(name, out q) && q == p) held.Remove(name); last[name] = new KeyValuePair<DateTime, bool>(Now(), false); }

@@ -27,7 +27,7 @@ namespace IRDash
         static volatile bool running;
         static DateTime lastFetchUtc = DateTime.MinValue;
         static int dailyCount, mineAutoCount, lastAdded;
-        static string lastStatus = "idle";
+        static string lastStatus = "idle", lastError = "";
 
         static readonly string[] WikiCategories = {
             "Category:Featured_pictures_of_automobile_racing",
@@ -102,19 +102,34 @@ namespace IRDash
 
         public static void RunOnce(string why)
         {
-            lock (gate) { if (running) return; running = true; lastStatus = "running"; }
+            lock (gate) { if (running) return; running = true; lastStatus = "running"; lastError = ""; }
             int added = 0;
+            bool saturated = false;
             try
             {
                 if (RigState.Busy || Sdk.Latest.Connected) { lock (gate) lastStatus = "skipped (busy)"; return; }
                 // Real-world race car photography only (never extract iRacing sim screenshots into background gallery)
-                if (!RigState.Busy && !Sdk.Latest.Connected) added += FetchWikimediaDaily(6);
+                if (!RigState.Busy && !Sdk.Latest.Connected) added += FetchWikimediaDaily(6, out saturated);
                 PrunePool(dailyDir, "wm-*.jpg", 90, Path.Combine(dailyDir, "credits-daily.json"));
                 RefreshCounts();
-                lastFetchUtc = DateTime.UtcNow;
-                WriteStamp();
-                lock (gate) { lastAdded = added; lastStatus = "ok (+" + added + ")"; }
-                Log.W("galfetch: " + why + " complete (added " + added + ", daily=" + dailyCount + ", mineAuto=" + mineAutoCount + ")");
+                if (added > 0 || (saturated && dailyCount >= 90))
+                {
+                    lastFetchUtc = DateTime.UtcNow;
+                    WriteStamp();
+                }
+                string errSnap;
+                lock (gate)
+                {
+                    lastAdded = added;
+                    errSnap = lastError;
+                    lastStatus = added > 0 ? "ok (+" + added + ")" : (errSnap.Length > 0 ? "error: " + errSnap : (saturated ? "ok (pool full)" : "ok (+0)"));
+                }
+                Log.W("galfetch: " + why + " complete (added " + added + ", daily=" + dailyCount + ", mineAuto=" + mineAutoCount + (errSnap.Length > 0 ? ", err=" + errSnap : "") + ")");
+            }
+            catch (Exception ex)
+            {
+                lock (gate) { lastError = ex.Message; lastStatus = "error: " + ex.Message; }
+                Log.W("galfetch: " + why + " failed: " + ex.Message);
             }
             finally
             {
@@ -181,9 +196,11 @@ namespace IRDash
         }
 
         // Daily zero-auth Wikimedia Commons Featured/Quality Motorsport photography
-        static int FetchWikimediaDaily(int maxNew)
+        static int FetchWikimediaDaily(int maxNew, out bool saturated)
         {
             int added = 0;
+            saturated = false;
+            int apiOk = 0, apiErr = 0;
             try
             {
                 ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; // TLS 1.2
@@ -206,8 +223,15 @@ namespace IRDash
                                    + Uri.EscapeDataString(cat)
                                    + "&gcmtype=file&gcmlimit=24&prop=imageinfo&iiprop=url|size|mime|extmetadata&iiurlwidth=2560&format=json";
                         if (!string.IsNullOrEmpty(curToken)) url += "&gcmcontinue=" + Uri.EscapeDataString(curToken);
-                        string json = GetText(url);
-                        if (string.IsNullOrEmpty(json)) break;
+                        string err;
+                        string json = GetText(url, out err);
+                        if (string.IsNullOrEmpty(json))
+                        {
+                            apiErr++;
+                            if (!string.IsNullOrEmpty(err)) lock (gate) lastError = err;
+                            break;
+                        }
+                        apiOk++;
                         Dictionary<string, object> root = new JavaScriptSerializer().DeserializeObject(json) as Dictionary<string, object>;
                         if (root == null) break;
 
@@ -284,8 +308,9 @@ namespace IRDash
                 }
                 if (cursorsChanged) SaveCursors(cursors);
                 if (added > 0) SaveCreditsFile(Path.Combine(dailyDir, "credits-daily.json"), credits);
+                if (apiErr == 0 && apiOk > 0) saturated = true;
             }
-            catch (Exception ex) { Log.W("galfetch wiki: " + ex.Message); }
+            catch (Exception ex) { lock (gate) lastError = ex.Message; Log.W("galfetch wiki: " + ex.Message); }
             return added;
         }
 
@@ -345,8 +370,9 @@ namespace IRDash
             try { return Convert.ToInt32(v, CultureInfo.InvariantCulture); } catch { return 0; }
         }
 
-        static string GetText(string url)
+        static string GetText(string url, out string err)
         {
+            err = "";
             try
             {
                 HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
@@ -355,7 +381,7 @@ namespace IRDash
                 using (HttpWebResponse r = (HttpWebResponse)req.GetResponse())
                 using (StreamReader rd = new StreamReader(r.GetResponseStream(), Encoding.UTF8)) return rd.ReadToEnd();
             }
-            catch { return ""; }
+            catch (Exception ex) { err = ex.Message; return ""; }
         }
 
         // Throttled ~500 KB/s download so it never steals bandwidth or stutters anything on the LAN
@@ -488,10 +514,11 @@ namespace IRDash
 
         public static string Json()
         {
-            string st; int dc, mc, la; bool run;
-            lock (gate) { st = lastStatus; dc = dailyCount; mc = mineAutoCount; la = lastAdded; run = running; }
+            string st, err; int dc, mc, la; bool run;
+            lock (gate) { st = lastStatus; err = lastError; dc = dailyCount; mc = mineAutoCount; la = lastAdded; run = running; }
             return "{\"running\":" + (run ? "true" : "false")
                  + ",\"status\":" + Json_.S(st)
+                 + ",\"error\":" + Json_.S(err)
                  + ",\"dailyPhotos\":" + dc.ToString(CultureInfo.InvariantCulture)
                  + ",\"mineStills\":" + mc.ToString(CultureInfo.InvariantCulture)
                  + ",\"lastAdded\":" + la.ToString(CultureInfo.InvariantCulture)

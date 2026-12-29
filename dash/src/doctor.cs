@@ -243,9 +243,10 @@ namespace IRDash
         }
         internal static string FixScheduleForTest() { return FixSchedule(); }
 
-        // W31-B: the fixes that start or restart an app. They open windows on his screens, so they wait while Peter is at the PC
-        // (he may have closed CrewChief on purpose), except in the first 10 minutes after logon, when the apps are meant to come up.
+        // W31-B: the fixes that start or restart an app. Background tray apps (SimHubWPF, sc-tuner, cockpit_v2, CrewChiefV4, irdashies)
+        // auto-heal whenever no session is active or loading (!RigState.SessionOn && !RigState.SimLoading) even if Peter is at the PC.
         static readonly HashSet<string> AppFixes = new HashSet<string> { "overlays_running", "crewchief", "streamdeck", "simhub", "wheel", "sensit" };
+        static readonly HashSet<string> TrayAutoHeal = new HashSet<string> { "simhub", "wheel", "sensit", "crewchief", "overlays_running" };
         static bool PeterHere() { return Uptime() >= LogonGraceSec && IdleSec() < HereIdleSec; }
 
         // no sim session and not driving (the sim program itself may be sitting idle: the iRacing UI keeps it warm)
@@ -267,7 +268,11 @@ namespace IRDash
                 return !can ? (SessionNow() ? "session" : root == null ? "notready" : "uptime") : spent ? "spent" : hourly ? "hourly" : "soon";
             // W55/W56: no fix starts by itself while the sim loads or within the START mark (RaceSoon does not hold them, W56: a spotter that dies at 17:30 is restarted); his FIX press is his yes, as with "here"
             if (!asked && Held() != null) return "race";
-            if (!asked && AppFixes.Contains(id) && PeterHere()) return "here";
+            if (!asked && AppFixes.Contains(id) && PeterHere())
+            {
+                bool trayOk = TrayAutoHeal.Contains(id) && !RigState.SessionOn && !RigState.SimLoading;
+                if (!trayOk) return "here";
+            }
             return null;
         }
         static string Held() { try { return HoldWhy(); } catch { return null; } }
@@ -329,7 +334,9 @@ namespace IRDash
         static bool QuickMissing()
         {
             RegFixes(); bool go = false; DateTime now = DateTime.Now;
-            if (PeterHere()) return false;      // W31-B: all three are app starts; no full check every 20 s while they wait for him to step away
+            bool here = PeterHere();
+            bool canTray = !RigState.SessionOn && !RigState.SimLoading;
+            if (here && !canTray) return false;
             bool held = Held() != null;         // W56: while held t.Missing still tracks, only the start is skipped (nothing restarts the second the hold ends)
             Func<string, bool, bool> gone = delegate (string id, bool missing)
             {
@@ -338,14 +345,17 @@ namespace IRDash
                 if (t.Missing == DateTime.MinValue || held) t.Missing = now;      // W57: held re-arms, so the 45 s run again after the hold ends
                 return !held && (now - t.Missing).TotalSeconds >= 45 && !(t.N >= 3 && (now - t.Last).TotalMinutes < 120) && (t.N == 0 || (now - t.Last).TotalSeconds >= 60);
             };
-            string irdRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "irdashies");
-            if (gone("overlays_running", Directory.Exists(irdRoot) && !Running("irdashies") && !Overlays.Busy)) go = true;
-            if (gone("crewchief", File.Exists(SpotterGuard.Exe) && !Running("CrewChiefV4"))) go = true;
+            if (!here || canTray)
+            {
+                string irdRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "irdashies");
+                if (gone("overlays_running", Directory.Exists(irdRoot) && !Running("irdashies") && !Overlays.Busy)) go = true;
+                if (gone("crewchief", File.Exists(SpotterGuard.Exe) && !Running("CrewChiefV4"))) go = true;
+                // Core rig hardware apps (SimHub, Simucube Tuner, SensitHaptics): heal within 45 s instead of waiting for the 30-min sweep
+                foreach (RigApps.App ra in RigApps.List)
+                    if (gone(ra.Id, RigApps.Installed(ra.Exe) && !Running(ra.Proc))) go = true;
+            }
             // W11-A: while dash\deck-build.lock is fresh (build-deck, deck-refresh, the add-on install) the app is down on purpose: not "gone", nothing counted
-            if (gone("streamdeck", File.Exists(StreamDeckExe) && !Running("StreamDeck") && !DeckWatch.Building())) go = true;
-            // Core rig hardware apps (SimHub, Simucube Tuner, SensitHaptics): heal within 45 s instead of waiting for the 30-min sweep
-            foreach (RigApps.App ra in RigApps.List)
-                if (gone(ra.Id, RigApps.Installed(ra.Exe) && !Running(ra.Proc))) go = true;
+            if (!here && gone("streamdeck", File.Exists(StreamDeckExe) && !Running("StreamDeck") && !DeckWatch.Building())) go = true;
             return go;
         }
 
@@ -465,7 +475,7 @@ namespace IRDash
         static string FixOneDrive()
         {
             string cmd = Path.Combine(root, @"tools\keep-iracing-local.cmd"), log = Path.Combine(root, @"tools\keep-iracing-local.log");
-            if (!File.Exists(cmd) || Process.GetProcessesByName("iRacingSim64DX11").Length > 0) return null;
+            if (!File.Exists(cmd) || Proc.Running("iRacingSim64DX11")) return null;
             DateTime t0 = DateTime.Now;
             ProcessStartInfo psi = new ProcessStartInfo("cmd.exe", "/c \"\"" + cmd + "\"\"");
             psi.UseShellExecute = false; psi.CreateNoWindow = true; psi.WorkingDirectory = Path.GetDirectoryName(cmd);
@@ -481,7 +491,7 @@ namespace IRDash
             return "set Documents\\iRacing to always stay on this PC (OneDrive)";
         }
         // ---- the checks ----
-        static bool Running(string name) { return Process.GetProcessesByName(name).Length > 0; }
+        static bool Running(string name) { return Proc.Running(name); }
 
         // A helper started through Explorer runs outside any app sandbox, so it sees what normal programs see:
         // programs started from the Claude app get private AppData copies (2026-10-09, see tools\fix-overlay-install.cmd).

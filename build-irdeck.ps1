@@ -37,9 +37,13 @@ if ($KeysOnly) {
 
 $fw = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"; $wpf = "$fw\WPF"; $out = if ($NoDeploy) { Join-Path $r '.build\ird' } else { Join-Path $env:TEMP 'ird' }   # -NoDeploy: per-checkout, so another checkout's build is never replaced
 New-Item -ItemType Directory -Force $out | Out-Null
+$winmd = "$env:WINDIR\System32\WinMetadata"
 $refs = @('-r:System.dll', '-r:System.Core.dll', '-r:System.Drawing.dll', '-r:System.Windows.Forms.dll', '-r:System.Web.Extensions.dll',
-          "-r:$wpf\UIAutomationClient.dll", "-r:$wpf\UIAutomationTypes.dll", "-r:$wpf\WindowsBase.dll")
-$src = @("$r\src\irdeck.cs", "$r\src\deckstate.cs", "$r\src\guest.cs", "$r\src\testdrive.cs", "$r\src\overlays.cs", "$r\src\mydrive.cs", "$r\src\actions.cs", "$r\src\official.cs", "$r\src\sound.cs", "$r\src\tunerbox.cs", "$r\src\kids.cs", "$r\src\deckrules.cs", "$r\src\keymsg.cs", "$r\src\ac.cs", "$r\src\spot.cs", "$r\src\deckguard.cs", "$r\src\deckprofile.cs", "$r\src\foreground.cs", "$r\src\uiwait.cs")   # add new src files here
+          "-r:$wpf\UIAutomationClient.dll", "-r:$wpf\UIAutomationTypes.dll", "-r:$wpf\WindowsBase.dll",
+          "-r:$fw\System.Runtime.dll", "-r:$fw\System.Runtime.WindowsRuntime.dll",
+          "-r:$winmd\Windows.Foundation.winmd", "-r:$winmd\Windows.Globalization.winmd", "-r:$winmd\Windows.Graphics.winmd",
+          "-r:$winmd\Windows.Media.winmd", "-r:$winmd\Windows.Storage.winmd")
+$src = @("$r\src\irdeck.cs", "$r\src\deckstate.cs", "$r\src\guest.cs", "$r\src\testdrive.cs", "$r\src\overlays.cs", "$r\src\mydrive.cs", "$r\src\actions.cs", "$r\src\simvision.cs", "$r\src\official.cs", "$r\src\sound.cs", "$r\src\tunerbox.cs", "$r\src\kids.cs", "$r\src\deckrules.cs", "$r\src\keymsg.cs", "$r\src\ac.cs", "$r\src\spot.cs", "$r\src\deckguard.cs", "$r\src\deckprofile.cs", "$r\src\foreground.cs", "$r\src\uiwait.cs")   # add new src files here
 & "$fw\csc.exe" -nologo -optimize+ -target:winexe "-out:$out\irdeck.exe" @refs @src
 if ($LASTEXITCODE -ne 0) { 'build failed (irdeck.exe)'; exit 1 }
 & "$fw\csc.exe" -nologo -optimize+ -target:exe -define:CLI "-out:$out\irdeck-cli.exe" @refs @src

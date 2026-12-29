@@ -288,6 +288,7 @@ namespace IRDash
                     OfWeek w = new OfWeek();
                     w.N = int.Parse(Str(wd, "n"), Inv); w.Start = DateTime.SpecifyKind(DateTime.ParseExact(Str(wd, "start"), "yyyy-MM-dd", Inv), DateTimeKind.Utc);
                     w.Track = Str(wd, "track"); w.Layout = Str(wd, "layout"); w.Length = Str(wd, "len");
+                    w.Weather = Str(wd, "weather"); w.SimDate = Str(wd, "simDate");
                     s.Weeks.Add(w);
                 }
                 list.Add(s);
@@ -339,7 +340,7 @@ namespace IRDash
                 for (int k = 0; k < s.Weeks.Count; k++)
                 {
                     OfWeek w = s.Weeks[k]; if (k > 0) sb.Append(',');
-                    sb.Append("{\"n\":" + w.N + ",\"start\":" + Json_.S(w.Start.ToString("yyyy-MM-dd", Inv)) + ",\"track\":" + Json_.S(w.Track) + ",\"layout\":" + Json_.S(w.Layout) + ",\"len\":" + Json_.S(w.Length) + "}");
+                    sb.Append("{\"n\":" + w.N + ",\"start\":" + Json_.S(w.Start.ToString("yyyy-MM-dd", Inv)) + ",\"track\":" + Json_.S(w.Track) + ",\"layout\":" + Json_.S(w.Layout) + ",\"len\":" + Json_.S(w.Length) + ",\"weather\":" + Json_.S(w.Weather) + ",\"simDate\":" + Json_.S(w.SimDate) + "}");
                 }
                 sb.Append("]}");
             }
@@ -613,18 +614,19 @@ namespace IRDash
             string stampFile = P("fetch.txt");
             double minHours = nearEnd ? 6.0 : 24.0;
             try { if (File.Exists(stampFile) && (DateTime.UtcNow - File.GetLastWriteTimeUtc(stampFile)).TotalHours < minHours) return "fresh"; } catch { }
-            try { File.WriteAllText(stampFile, DateTime.UtcNow.ToString("o", Inv)); } catch { }
+            Action stampFetch = delegate { try { File.WriteAllText(stampFile, DateTime.UtcNow.ToString("o", Inv)); } catch { } };
             try
             {
                 bool notMod;
                 byte[] raw = GetUrlBytes(url, out notMod);
-                if (notMod) return "not modified";
+                if (notMod) { stampFetch(); return "not modified"; }
                 if (raw == null || raw.Length < 8) return "empty";
                 string asOf = DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", Inv);
                 if (raw.Length >= 4 && raw[0] == '%' && raw[1] == 'P')
                 {
                     string why = ImportBytes(raw, url);
                     if (why != null) { Log.W("official: downloaded schedule not used - " + why); return why; }
+                    stampFetch();
                     WriteSourceCache("season.pdf", raw, url, asOf);
                     return null;
                 }
@@ -635,6 +637,7 @@ namespace IRDash
                     byte[] pdfBytes = GetUrlBytes(pdf);
                     string why = ImportBytes(pdfBytes, pdf);
                     if (why != null) { Log.W("official: downloaded schedule not used - " + why); return why; }
+                    stampFetch();
                     WriteSourceCache("season.pdf", pdfBytes, pdf, asOf);
                     try { Directory.CreateDirectory(CacheDir()); File.WriteAllBytes(Path.Combine(CacheDir(), "season.html"), raw); } catch { }
                     return null;
@@ -642,11 +645,13 @@ namespace IRDash
                 string state = OfficialCore.SeasonPublishedState(html);
                 if (state == "not published")
                 {
+                    stampFetch();
                     try { Directory.CreateDirectory(CacheDir()); File.WriteAllText(Path.Combine(CacheDir(), "asof.txt"), "url=" + url + "\r\nasOf=" + asOf + "\r\nstate=not published\r\n", new UTF8Encoding(false)); } catch { }
                     return "not published";
                 }
                 string hw = ImportHtml(html, url);
                 if (hw != null) { Log.W("official: downloaded schedule not used - " + hw); return hw; }
+                stampFetch();
                 WriteSourceCache("season.html", raw, url, asOf);
                 return null;
             }

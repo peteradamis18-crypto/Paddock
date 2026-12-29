@@ -9,6 +9,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
@@ -19,6 +20,10 @@ namespace IRDash
     {
         static string paintDir = "";
         static string custId = "845527";
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern uint RegisterWindowMessage(string s);
+        [DllImport("user32.dll")] static extern bool SendNotifyMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
+        static readonly IntPtr HWND_BROADCAST = new IntPtr(0xFFFF);
 
         public static bool Handles(string c) { return string.Equals(c, "livery", StringComparison.OrdinalIgnoreCase); }
 
@@ -80,7 +85,18 @@ namespace IRDash
                 string specSrc = Path.Combine(dir, Path.GetFileNameWithoutExtension(file) + "_spec.tga");
                 if (File.Exists(specSrc))
                     File.Copy(specSrc, Path.Combine(dir, "car_spec_" + custId + ".tga"), true);
-                Log.W("livery: applied " + file + " for " + folder + " (car_" + custId + ".tga)");
+                int carIdx = 0;
+                Frame f = Sdk.Latest;
+                if (f.Connected && !string.IsNullOrEmpty(f.SessionYaml))
+                {
+                    int parsed;
+                    if (int.TryParse(TrackMaps.YamlValue(f.SessionYaml, "DriverCarIdx"), NumberStyles.Integer, CultureInfo.InvariantCulture, out parsed) && parsed >= 0)
+                        carIdx = parsed;
+                }
+                uint msg = RegisterWindowMessage("IRSDK_BROADCASTMSG");
+                if (msg != 0)
+                    SendNotifyMessage(HWND_BROADCAST, msg, (IntPtr)(7 | (1 << 16)), (IntPtr)carIdx);
+                Log.W("livery: applied " + file + " for " + folder + " (car_" + custId + ".tga, reload carIdx=" + carIdx + ")");
                 return true;
             }
             catch (Exception ex) { Log.W("livery apply: " + ex.Message); return false; }
