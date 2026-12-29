@@ -632,7 +632,9 @@ const H = {
     const c = H.career, F = H.ctx.Fmt;
     if (!c) { box.innerHTML = ''; return; }
     const ir = c.ir > 0 ? String(c.ir) : F.none;
-    const lic = c.lic ? String(c.lic) : F.none;
+    let lic = c.lic ? String(c.lic) : F.none;
+    const offRoad = H.official && H.official.profile && H.official.profile.road;
+    if (offRoad && /^R\b/i.test(lic) && !/^R\b/i.test(offRoad)) lic = 'ROAD ' + offRoad;
     const laps = num(c.laps) ? c.laps.toLocaleString() : F.none;
     const hrs = num(c.hours) ? c.hours.toFixed(1) + 'H' : F.none;
     const races = num(c.races) ? String(c.races) : F.none;

@@ -191,12 +191,12 @@ public static class RigHungCheck {
         $step1 = if ($delta -gt 0) { "+$delta" } else { "$delta" }
         $step2 = if ($delta -gt 0) { "-$delta" } else { "+$(-$delta)" }
         $r1 = Invoke-HttpProbe ("http://127.0.0.1:8199/api/do?c=sndvol&a=$($target.id):$step1") @{ 'X-Paddock' = '1' } 3000
-        Start-Sleep -Milliseconds 900
+        Start-Sleep -Milliseconds 1400
         $s1 = Invoke-HttpProbe 'http://127.0.0.1:8199/sound' $null 3000
         $v1 = $orig
         try { $v1 = [int][Math]::Round([double](($s1.Body | ConvertFrom-Json).items | Where-Object { $_.id -eq $target.id }).vol) } catch { }
         $r2 = Invoke-HttpProbe ("http://127.0.0.1:8199/api/do?c=sndvol&a=$($target.id):$step2") @{ 'X-Paddock' = '1' } 3000
-        Start-Sleep -Milliseconds 900
+        Start-Sleep -Milliseconds 1400
         $s2 = Invoke-HttpProbe 'http://127.0.0.1:8199/sound' $null 3000
         $v2 = -1
         try { $v2 = [int][Math]::Round([double](($s2.Body | ConvertFrom-Json).items | Where-Object { $_.id -eq $target.id }).vol) } catch { }

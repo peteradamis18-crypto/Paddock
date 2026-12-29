@@ -1152,6 +1152,31 @@ namespace IRDash
             return "MIC OK" + pk;
         }
 
+        // Optional bridge to local <550ms paddock-voice sidecar on 127.0.0.1:8198
+        static string TrySidecarPtt(string action)
+        {
+            if (Program.TestMode) return null;
+            try
+            {
+                HttpWebRequest rq = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:8198/ptt/" + action);
+                rq.Method = "POST";
+                rq.Timeout = 800;
+                rq.ReadWriteTimeout = 800;
+                rq.ContentLength = 0;
+                using (HttpWebResponse rs = (HttpWebResponse)rq.GetResponse())
+                using (StreamReader sr = new StreamReader(rs.GetResponseStream(), Encoding.UTF8))
+                {
+                    if ((int)rs.StatusCode == 200)
+                    {
+                        string body = sr.ReadToEnd();
+                        if (!string.IsNullOrEmpty(body) && body.IndexOf("\"ok\":true", StringComparison.OrdinalIgnoreCase) >= 0) return body;
+                    }
+                }
+            }
+            catch { }
+            return null;
+        }
+
         // the /api/do?c=talk press
         public static string Do(string a, out int code)
         {
@@ -1159,10 +1184,20 @@ namespace IRDash
             code = 200;
             if (a == "status") return Answer(true, "");
             if (a == "testmic") return TestMic(out code);     // W22-B
-            if (a != "toggle" && a != "cancel") { code = 400; return Answer(false, ""); }
+            if (a != "toggle" && a != "cancel" && a != "down" && a != "up") { code = 400; return Answer(false, ""); }
+            if (a == "down" || a == "up")
+            {
+                string side = TrySidecarPtt(a);
+                if (side != null) return side;
+            }
             string p = Provider();
             lock (gate)
             {
+                if (a == "up")
+                {
+                    if (state == "listening" || state == "starting") { stopAsked = true; return Answer(true, "THINKING"); }
+                    return Answer(true, "");
+                }
                 if (a == "toggle")
                 {
                     // a deck press can arrive 2-3 times up to 1 s apart: one press, not start-then-stop
@@ -1170,6 +1205,11 @@ namespace IRDash
                     lastToggle = DateTime.UtcNow;
                     // W25-A: TEST MIC holds the mic for 2 s; a second dshow capture on top of it would end in NO MIC
                     if (testing) { code = 409; return Answer(false, "BUSY · TRY AGAIN"); }
+                }
+                else if (a == "down")
+                {
+                    if (testing) { code = 409; return Answer(false, "BUSY · TRY AGAIN"); }
+                    if (state == "listening" || state == "starting") return Answer(true, "");
                 }
                 bool busy = state == "starting" || state == "listening" || state == "thinking" || state == "confirm";
                 if (a == "cancel" || (busy && state != "listening" && state != "starting"))

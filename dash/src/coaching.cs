@@ -128,7 +128,7 @@ namespace IRDash
             {
                 r.TcAdvice = r.HasTc1
                     ? ("Rear stepped out " + r.ExitCatches + " times at TC1 " + r.Tc1.ToString("0", Inv) + " — try +1 to +2 clicks TC1 on your left thumb wheel.")
-                    : ("Detected " + r.ExitCatches + " rear exit catches — roll TC1 up +1 click on your left thumb wheel.");
+                    : ("Detected " + r.ExitCatches + " rear exit catches — squeeze initial throttle more gradually off the apex.");
             }
             else if (r.ExitCatches == 0 && r.HasTc1 && r.Tc1 >= 6)
             {
