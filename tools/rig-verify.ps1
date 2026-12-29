@@ -190,12 +190,14 @@ public static class RigHungCheck {
         $delta = if ($orig -le 95) { 5 } else { -5 }
         $step1 = if ($delta -gt 0) { "+$delta" } else { "$delta" }
         $step2 = if ($delta -gt 0) { "-$delta" } else { "+$(-$delta)" }
-        $r1 = Invoke-HttpProbe ("http://127.0.0.1:8199/api/do?c=sndvol&a=$($target.id):$step1") @{ 'X-Paddock' = '1' } 3000
+        $a1 = [Uri]::EscapeDataString("$($target.id):$step1")
+        $a2 = [Uri]::EscapeDataString("$($target.id):$step2")
+        $r1 = Invoke-HttpProbe ("http://127.0.0.1:8199/api/do?c=sndvol&a=$a1") @{ 'X-Paddock' = '1' } 3000
         Start-Sleep -Milliseconds 1400
         $s1 = Invoke-HttpProbe 'http://127.0.0.1:8199/sound' $null 3000
         $v1 = $orig
         try { $v1 = [int][Math]::Round([double](($s1.Body | ConvertFrom-Json).items | Where-Object { $_.id -eq $target.id }).vol) } catch { }
-        $r2 = Invoke-HttpProbe ("http://127.0.0.1:8199/api/do?c=sndvol&a=$($target.id):$step2") @{ 'X-Paddock' = '1' } 3000
+        $r2 = Invoke-HttpProbe ("http://127.0.0.1:8199/api/do?c=sndvol&a=$a2") @{ 'X-Paddock' = '1' } 3000
         Start-Sleep -Milliseconds 1400
         $s2 = Invoke-HttpProbe 'http://127.0.0.1:8199/sound' $null 3000
         $v2 = -1
