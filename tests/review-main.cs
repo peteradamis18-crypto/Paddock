@@ -357,8 +357,8 @@ namespace IRDash
             string labels12 = ""; foreach (object c in cards) { int n = I(G(G(c, "corner"), "n")); foreach (object r in rows) if (I(G(r, "n")) == n && S(G(r, "label")) != S(G(G(c, "corner"), "label"))) labels12 = "card " + n + " label differs"; }
             Ok("5. a corner's n and label are the same on the cards and in the corner table", labels12.Length == 0, labels12);
             Func<string, double> brakeOf = delegate (string lab) { foreach (object r in rows) if (S(G(r, "label")) == lab) return D(G(r, "brakeM")); return double.NaN; };
-            Ok("5. 12 Nov lap 9 brake points: T7 = 2044 m (its own press), T6 = 1861 m, T4 = 748 m (the press shared with T3 is kept)",
-               Math.Abs(brakeOf("T7") - 2044) <= 1 && Math.Abs(brakeOf("T6") - 1861) <= 1 && Math.Abs(brakeOf("T4") - 748) <= 1, "T7 " + brakeOf("T7") + ", T6 " + brakeOf("T6") + ", T4 " + brakeOf("T4"));
+            Ok("5. 12 Nov lap 9 brake points: T7 = 2044 m (its own press), T6 = 1861 m, T4 = null (no independent press after T3 apex)",
+               Math.Abs(brakeOf("T7") - 2044) <= 1 && Math.Abs(brakeOf("T6") - 1861) <= 1 && double.IsNaN(brakeOf("T4")), "T7 " + brakeOf("T7") + ", T6 " + brakeOf("T6") + ", T4 " + brakeOf("T4"));
             foreach (string rq in new string[] { "ever", "session" })
             {
                 string cr = Route("/api/review/corners", "id=" + Uri.EscapeDataString(Path.GetFileName(f12)) + "&lap=8&ref=" + rq, out code);

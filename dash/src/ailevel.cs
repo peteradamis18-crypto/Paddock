@@ -38,6 +38,49 @@ namespace IRDash
 
         static readonly object gate = new object();
         static string Path_() { return Path.Combine(Program.RootDir, @"ai\level.json"); }
+        static string StateIniPath() { return Path.Combine(Program.RootDir, @"ai\state.ini"); }
+
+        static string LoadRoster()
+        {
+            try
+            {
+                string f = StateIniPath();
+                if (!File.Exists(f)) return "";
+                foreach (string raw in File.ReadAllLines(f))
+                {
+                    string t = raw.Trim();
+                    if (t.Length == 0 || t.StartsWith(";") || t.StartsWith("#")) continue;
+                    int e = t.IndexOf('=');
+                    if (e > 0 && string.Equals(t.Substring(0, e).Trim(), "roster", StringComparison.OrdinalIgnoreCase))
+                        return t.Substring(e + 1).Trim();
+                }
+            }
+            catch { }
+            return "";
+        }
+
+        static void SaveRoster(string name)
+        {
+            string f = StateIniPath();
+            Directory.CreateDirectory(Path.GetDirectoryName(f));
+            List<string> lines = File.Exists(f) ? new List<string>(File.ReadAllLines(f)) : new List<string>();
+            bool updated = false;
+            for (int i = 0; i < lines.Count; i++)
+            {
+                string t = lines[i].TrimStart();
+                if (t.StartsWith("roster=", StringComparison.OrdinalIgnoreCase))
+                {
+                    lines[i] = "roster=" + name;
+                    updated = true;
+                    break;
+                }
+            }
+            if (!updated) lines.Add("roster=" + name);
+            string tmp = f + ".tmp";
+            File.WriteAllLines(tmp, lines.ToArray(), new UTF8Encoding(false));
+            if (File.Exists(f)) File.Delete(f);
+            File.Move(tmp, f);
+        }
 
         // Level "low" = iRacing's own start-up setting (Adaptive AI, Low): what a race gets until a key is pressed
         internal sealed class St { public string Mode = "adaptive", Level = "low"; public int Min = DefMin, Max = DefMax; }
@@ -77,15 +120,40 @@ namespace IRDash
             File.Move(f + ".tmp", f);
         }
 
-        // A press on the screen. a: low | medium | high | range | min- | min+ | max- | max+ | start | a number 5 to 120 (W25-B: the skill range around it)
+        // A press on the screen. a: low | medium | high | range | min- | min+ | max- | max+ | start | a number 5 to 120 | min-max (e.g. 25-50) | roster:<name>
         public static bool Do(string c, string a)
         {
-            a = (a ?? "").Trim().ToLowerInvariant();
+            string raw = (a ?? "").Trim();
+            a = raw.ToLowerInvariant();
             if (c == "airace") return a == "again" && Start(AgainArgs, "AGAIN");   // W8-E: HOME's AGAIN; nothing else of airace from /api/do
             if (a == "start") return Start();
+            if (raw.StartsWith("roster:", StringComparison.OrdinalIgnoreCase))
+            {
+                string rname = raw.Substring(7).Trim();
+                if (rname.Length > 0 && !Regex.IsMatch(rname, @"^[A-Za-z0-9 _.-]{1,64}$")) return false;
+                lock (gate)
+                {
+                    try { SaveRoster(rname); } catch (Exception ex) { Log.W("ailevel: could not save roster: " + ex.Message); return false; }
+                }
+                KeyMsg.Set("ailevel", rname.Length > 0 ? ("AI ROSTER \u00B7 " + rname.ToUpperInvariant()) : "AI ROSTER \u00B7 DEFAULT", "ok");
+                return true;
+            }
             lock (gate)
             {
                 St s = Load();
+                // Explicit min-max range (e.g. 25-50, 50-75, 75-100)
+                Match rm = Regex.Match(a, @"^(\d{1,3})-(\d{1,3})$");
+                if (rm.Success)
+                {
+                    int lo = int.Parse(rm.Groups[1].Value, CultureInfo.InvariantCulture);
+                    int hi = int.Parse(rm.Groups[2].Value, CultureInfo.InvariantCulture);
+                    if (lo < RangeLo || hi > RangeHi || hi < lo + RangeMinGap) return false;
+                    s.Mode = "range"; s.Min = lo; s.Max = hi;
+                    Clamp(s);
+                    try { Save(s); } catch (Exception ex) { Log.W("ailevel: could not save: " + ex.Message); return false; }
+                    KeyMsg.Set("ailevel", "NEXT AI RACE \u00B7 " + Summary(s), "ok");
+                    return true;
+                }
                 // W25-B (voice "AI at 70"): a number 5 to 120 sets the skill range around it (65 to 75), the same state the MIN / MAX keys edit
                 int lv;
                 if (a.Length > 0 && a.Length <= 3 && int.TryParse(a, NumberStyles.Integer, CultureInfo.InvariantCulture, out lv))
@@ -166,7 +234,7 @@ namespace IRDash
 
         public static string Json()
         {
-            St s; lock (gate) s = Load();
+            St s; string roster; lock (gate) { s = Load(); roster = LoadRoster(); }
             bool ad = s.Mode == "adaptive", rg = !ad;
             StringBuilder b = new StringBuilder("[");
             // every label sits on ONE key: the deck's bezels between keys cut through text spread over two keys (found on the AC screen, 2026-10-23)
@@ -187,7 +255,7 @@ namespace IRDash
             Reg(b, 7, 3, 1, 1, "EXIT", "AI LEVEL", "exit", null, "stop", 2);
             b.Append(']');
             bool kids = false; try { kids = KidsOn != null && KidsOn(); } catch { }
-            return "{\"ready\":true,\"kids\":" + (kids ? "true" : "false") + ",\"mode\":" + Json_.S(s.Mode) + ",\"level\":" + Json_.S(s.Level) + ",\"min\":" + s.Min + ",\"max\":" + s.Max + ",\"regions\":" + b + "}";
+            return "{\"ready\":true,\"kids\":" + (kids ? "true" : "false") + ",\"mode\":" + Json_.S(s.Mode) + ",\"level\":" + Json_.S(s.Level) + ",\"min\":" + s.Min + ",\"max\":" + s.Max + ",\"roster\":" + Json_.S(roster) + ",\"regions\":" + b + "}";
         }
     }
 }

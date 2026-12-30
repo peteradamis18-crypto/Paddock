@@ -1,8 +1,9 @@
 ﻿# Golden-PNG offline test for SimVision (src\simvision.cs):
-# Verifies Windows.Media.Ocr + colour targeting directly against real 2026 iRacing bar captures:
+# Verifies Windows.Media.Ocr + colour targeting directly against frozen golden 2026 iRacing bar fixtures in tests\fixtures\simvision\:
 #   - fail-quitmain.png (3-row bar with "Request new car" + green "Advance to Qualifying" + right-end "Quit")
 #   - last-restartrace-bar.png (grey "TOWING... 53" bar + center red "Quit Weekend" trap + right-end "Quit" + "Back" + "Next")
-#   - last-skip-bar.png (2-row bar + green "Advance to Qualifying" + "Back" + right-end "Quit")
+#   - skip-bar.png (2560x1440 Practice bar + green "Advance to Qualifying" + "Back" + right-end "Quit")
+#   - ontrack-nobar.png (negative test: on-track screenshot with no top bar -> FindQuitTarget must return false)
 # Pure offline test — safe to run even while iRacing is running (never touches live apps or windows).
 $ErrorActionPreference = 'Stop'
 $root  = Split-Path -Parent $PSScriptRoot
@@ -37,10 +38,11 @@ static class SimVisionRunner
     static int Main(string[] args)
     {
         string root = args[0];
+        string fixtures = Path.Combine(root, @"tests\fixtures\simvision");
         Rectangle sa1440 = new Rectangle(0, 0, 2560, 1440);
 
         // 1. fail-quitmain.png (3-row bar: Quit at bottom-right, Back at Row 2 left, green Advance at center-bottom)
-        using (Bitmap bmp = (Bitmap)Image.FromFile(Path.Combine(root, "fail-quitmain.png")))
+        using (Bitmap bmp = (Bitmap)Image.FromFile(Path.Combine(fixtures, "fail-quitmain.png")))
         {
             Point q, b, n; string qh, bh, nh;
             bool qOk = SimVision.FindQuitTarget(bmp, sa1440, out q, out qh);
@@ -60,7 +62,7 @@ static class SimVisionRunner
         }
 
         // 2. last-restartrace-bar.png (TOWING bar + center "Quit Weekend" trap + right Quit + Back + Next)
-        using (Bitmap bmp = (Bitmap)Image.FromFile(Path.Combine(root, "last-restartrace-bar.png")))
+        using (Bitmap bmp = (Bitmap)Image.FromFile(Path.Combine(fixtures, "last-restartrace-bar.png")))
         {
             Point q, b, n; string qh, bh, nh;
             bool qOk = SimVision.FindQuitTarget(bmp, sa1440, out q, out qh);
@@ -79,22 +81,22 @@ static class SimVisionRunner
                 "pt=" + n.X + "," + n.Y + " how=" + nh);
         }
 
-        // 3. last-skip-bar.png (Practice bar + green Advance + Back + right Quit)
-        using (Bitmap bmp = (Bitmap)Image.FromFile(Path.Combine(root, "last-skip-bar.png")))
+        // 3. skip-bar.png (Golden Practice bar + green Advance + Back + right Quit)
+        using (Bitmap bmp = (Bitmap)Image.FromFile(Path.Combine(fixtures, "skip-bar.png")))
         {
             Point q, b, n; string qh, bh, nh;
             bool qOk = SimVision.FindQuitTarget(bmp, sa1440, out q, out qh);
-            Check("last-skip-bar Quit inside [2020..2068, 168..182]",
+            Check("skip-bar Quit inside [2020..2068, 168..182]",
                 qOk && InBox(q, 2020, 2068, 168, 182),
                 "pt=" + q.X + "," + q.Y + " how=" + qh);
 
             bool bOk = SimVision.FindBackTarget(bmp, sa1440, out b, out bh);
-            Check("last-skip-bar Back inside [992..1080, 94..106]",
+            Check("skip-bar Back inside [992..1080, 94..106]",
                 bOk && InBox(b, 992, 1080, 94, 106),
                 "pt=" + b.X + "," + b.Y + " how=" + bh);
 
             bool nOk = SimVision.FindAdvanceOrNext(bmp, sa1440, out n, out nh);
-            Check("last-skip-bar Advance on green button [1190..1370, 166..190]",
+            Check("skip-bar Advance on green button [1190..1370, 166..190]",
                 nOk && InBox(n, 1190, 1370, 166, 190) && nh.Contains("advance"),
                 "pt=" + n.X + "," + n.Y + " how=" + nh);
         }
@@ -166,6 +168,16 @@ static class SimVisionRunner
             Check("Native 1440p muted Quit triggers Tier 2 anchor-settings-red inside [2020..2068, 166..186]",
                 qmOk && InBox(qm, 2020, 2068, 166, 186) && qhm == "anchor-settings-red",
                 "pt=" + qm.X + "," + qm.Y + " how=" + qhm);
+        }
+
+        // 7. Negative test: on-track no-bar screenshot (car on asphalt, no top bar) must return false for Quit
+        using (Bitmap nobar = (Bitmap)Image.FromFile(Path.Combine(fixtures, "ontrack-nobar.png")))
+        {
+            Point qn; string qhn;
+            bool qnOk = SimVision.FindQuitTarget(nobar, sa1440, out qn, out qhn);
+            Check("ontrack-nobar FindQuitTarget returns false (never clicks asphalt when bar absent)",
+                !qnOk,
+                "ok=" + qnOk + " pt=" + qn.X + "," + qn.Y + " how=" + qhn);
         }
 
         Console.WriteLine(string.Format("SimVision tests: {0} passed, {1} failed", pass, fail));

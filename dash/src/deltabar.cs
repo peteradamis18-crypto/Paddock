@@ -85,7 +85,7 @@ namespace IRDash
         IntPtr memDc, dib, oldObj; Bitmap surface; Graphics gfx;
         Font fBig, fMid, fSmall; StringFormat centre, left, right;
         // brushes and pens made once per surface, so drawing a frame creates nothing new
-        SolidBrush brCard, brTrack, brGreen, brRed, brAmber, brInk, brMute, brMute2, brPill, brPillBad, brPillWarn;
+        SolidBrush brCard, brTrack, brGreen, brRed, brAmber, brInk, brMute, brMute2, brPill, brPillBad, brPillWarn, brPillOk;
         Pen penEdge, penEdgeBad, penEdgeWarn, penTick, penCentre, penPill; GraphicsPath cardPath, pillPath;
         readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
         bool shown; int alpha;
@@ -96,17 +96,17 @@ namespace IRDash
         // worked out at the line (last lap time minus the delta we saw at the end of that lap)
         readonly double[] endDelta = new double[3];
         readonly double[] refTime = new double[3];
-        int trackedLap = -1;
+        int trackedLap = -1, trackedSess = -1;
 
         // Persistent Qualifying / Practice Lap Validity & Penalty state machine:
         // Latches INVALID · OFF TRACK / INVALID · CONTACT until the next clean Start/Finish crossing (plus NEXT CUT on late-lap off-track).
-        int valLap = -1, valSess = -1, valLastInc = -1;
+        int valLap = -1, valSess = -1, valLastInc = -1, valOffSamples = 0;
         bool valOffTrack, valContact, valNextCut, valOutLap;
-        string valPill = ""; int valSev = 0; // 0 = valid/none, 1 = amber (slowdown/outlap), 2 = red (invalid/black/meatball/dq)
+        string valPill = ""; int valSev = 0; // -1 = subtle green (QUAL VALID), 0 = none, 1 = amber (slowdown/caution), 2 = red (invalid/black/meatball/dq)
 
         // what the picture was last drawn from (a frame that would look the same is not drawn again)
         int drawDms = int.MinValue, drawPms = int.MinValue, drawAi = -1, drawAlpha = -1, drawLayout = -1, drawValSev = -1; bool drawOk, drawBanner, drawPreview;
-        string deltaTxt = "", predTxt = "", bannerTxt = "", drawValPill = "";
+        string deltaTxt = "", predTxt = "", bannerTxt = "", drawBannerTxt = "", drawValPill = "";
         const string PreviewBanner = "PB 1:41.234  ·  set 3 Oct";
 
         // ---- "is the bar in front of the sim?" check, once a second while driving ----
@@ -265,8 +265,16 @@ namespace IRDash
                     if (ok) { lastOk = now; double rt = RefTime(f, si); pred = rt > 0 ? rt + delta : 0; }
                 }
             }
-            // against the personal best the bar stays up on the out lap too (it shows the PB line, with no delta until the first flying lap)
-            bool want = On && (preview || (onTrack && !inPits && ((now - lastOk).TotalSeconds < 1.5 || (pbMode && PbRef.Current != null))));
+            if (!preview && onTrack)
+            {
+                UpdateValidity(f, inPits);
+            }
+            else if (!onTrack)
+            {
+                valPill = ""; valSev = 0; valOffSamples = 0;
+            }
+            // against the personal best the bar stays up on the out lap too; any warning/penalty/invalid (valSev > 0) wakes the bar even on Lap 1
+            bool want = On && (preview || (onTrack && !inPits && (valSev > 0 || (now - lastOk).TotalSeconds < 1.5 || (pbMode && PbRef.Current != null))));
 
             int target = want ? 255 : 0;
             if (alpha < target) alpha = Math.Min(target, alpha + 51);          // fade in over about 0.2 s
@@ -280,29 +288,21 @@ namespace IRDash
             timer.Interval = 33;
             EnsureSurface();
 
-            if (!preview && onTrack)
-            {
-                UpdateValidity(f, inPits);
-            }
-            else if (!onTrack)
-            {
-                valPill = ""; valSev = 0;
-            }
             string banner = null;
-            if (valSev > 0 && valPill.Length > 0) banner = valPill;
+            if (valSev != 0 && valPill.Length > 0) banner = valPill;
             else if (pbMode && PbRef.FlyingDone == 0 && !inPits) banner = preview && PbRef.Current == null ? PreviewBanner : (PbRef.Current != null ? PbRef.Current.Banner : null);
             else if (preview && pbMode) banner = PbRef.Current != null ? PbRef.Current.Banner : PreviewBanner;
-            if (banner != null && banner != bannerTxt) bannerTxt = banner;
+            bannerTxt = banner ?? "";
 
             int dms = ok ? (int)Math.Round(delta * 1000, MidpointRounding.AwayFromZero) : int.MaxValue;
             int pms = ok && pred > 0 ? (int)Math.Round(pred * 1000, MidpointRounding.AwayFromZero) : int.MaxValue;
-            bool same = dms == drawDms && pms == drawPms && ok == drawOk && ai == drawAi && alpha == drawAlpha && drawLayout == layoutVer && drawPreview == preview && drawBanner == (banner != null) && drawValSev == valSev && drawValPill == valPill && shown;
+            bool same = dms == drawDms && pms == drawPms && ok == drawOk && ai == drawAi && alpha == drawAlpha && drawLayout == layoutVer && drawPreview == preview && drawBanner == (banner != null) && drawBannerTxt == bannerTxt && drawValSev == valSev && drawValPill == valPill && shown;
             if (!same)
             {
                 if (dms != drawDms) deltaTxt = DeltaText(ok, dms);
                 if (pms != drawPms) predTxt = PredText(pms);
                 LastText = deltaTxt + (ok && predTxt.Length > 0 ? " " + predTxt : "");
-                drawDms = dms; drawPms = pms; drawOk = ok; drawAi = ai; drawAlpha = alpha; drawLayout = layoutVer; drawPreview = preview; drawBanner = banner != null; drawValSev = valSev; drawValPill = valPill;
+                drawDms = dms; drawPms = pms; drawOk = ok; drawAi = ai; drawAlpha = alpha; drawLayout = layoutVer; drawPreview = preview; drawBanner = banner != null; drawBannerTxt = bannerTxt; drawValSev = valSev; drawValPill = valPill;
                 Render(ok, dms, preview, ai, banner != null, now, true);
             }
             if (!shown)
@@ -353,10 +353,10 @@ namespace IRDash
             int inc = (int)f.Num("PlayerCarMyIncidentCount");
             if (sess != valSess)
             {
-                valSess = sess; valLap = lap; valLastInc = inc;
+                valSess = sess; valLap = lap; valLastInc = inc; valOffSamples = 0;
                 valOffTrack = false; valContact = false; valNextCut = false; valOutLap = inPits || lap <= 0;
             }
-            if (inPits) { valOutLap = true; valOffTrack = false; valContact = false; valNextCut = false; }
+            if (inPits) { valOutLap = true; valOffTrack = false; valContact = false; valNextCut = false; valOffSamples = 0; }
             if (lap != valLap)
             {
                 valLap = lap;
@@ -364,34 +364,64 @@ namespace IRDash
                 valOffTrack = valNextCut;
                 valContact = false;
                 valNextCut = false;
+                valOffSamples = 0;
             }
             if (!inPits && !valOutLap)
             {
                 if (surf == 0)
                 {
+                    valOffSamples++;
+                    if (valOffSamples >= 2)
+                    {
+                        valOffTrack = true;
+                        if (pct > 0.85) valNextCut = true;
+                    }
+                }
+                else
+                {
+                    valOffSamples = 0;
+                }
+                if (valLastInc >= 0 && inc - valLastInc >= 2)
+                {
+                    valContact = true;
+                }
+                else if (valLastInc >= 0 && inc - valLastInc >= 1)
+                {
                     valOffTrack = true;
                     if (pct > 0.85) valNextCut = true;
                 }
-                if (valLastInc >= 0 && inc - valLastInc >= 2) valContact = true;
             }
             valLastInc = inc;
 
             uint raw = Sdk.Has(f, "SessionFlags") ? unchecked((uint)(long)f.Num("SessionFlags")) : 0;
             int me = (int)f.Num("PlayerCarIdx");
             if (Sdk.Has(f, "CarIdxSessionFlags") && me >= 0 && me < 64) raw |= unchecked((uint)(long)Sdk.NumAt(f, "CarIdxSessionFlags", me));
-            bool isRace = Sdk.Session != null && !string.IsNullOrEmpty(Sdk.Session.Type) && Sdk.Session.Type.IndexOf("Race", StringComparison.OrdinalIgnoreCase) >= 0;
+            SdkSession ss = Sdk.Session;
+            SdkSessionRow srow = ss != null ? ss.For(sess) : null;
+            string stype = srow != null && !string.IsNullOrEmpty(srow.Type) ? srow.Type : (ss != null ? (ss.Type ?? "") : "");
+            bool isRace = stype.IndexOf("Race", StringComparison.OrdinalIgnoreCase) >= 0;
+            bool isQual = stype.IndexOf("Qualify", StringComparison.OrdinalIgnoreCase) >= 0;
 
             if ((raw & 0x220000) != 0) { valPill = "DISQUALIFIED"; valSev = 2; }
             else if ((raw & 0x10000) != 0) { valPill = "BLACK FLAG · PIT"; valSev = 2; }
             else if ((raw & 0x100000) != 0) { valPill = "MEATBALL · REPAIR"; valSev = 2; }
             else if ((raw & 0x80000) != 0) { valPill = "SLOW DOWN PENALTY"; valSev = 1; }
+            else if ((raw & 0xC000) != 0) { valPill = "CAUTION · YELLOW"; valSev = 1; }
             else if (!isRace && valContact) { valPill = "INVALID · CONTACT"; valSev = 2; }
             else if (!isRace && valOffTrack) { valPill = valNextCut ? "INVALID · NEXT CUT" : "INVALID · OFF TRACK"; valSev = 2; }
+            else if (isQual && !inPits && !valOutLap && !valOffTrack && !valContact) { valPill = "QUAL VALID"; valSev = -1; }
             else { valPill = ""; valSev = 0; }
         }
 
         void TrackLap(Frame f)
         {
+            int sess = (int)f.Num("SessionNum");
+            if (sess != trackedSess)
+            {
+                trackedSess = sess;
+                trackedLap = -1;
+                for (int i = 0; i < 3; i++) { endDelta[i] = 0; refTime[i] = 0; }
+            }
             int lap = (int)f.Num("Lap");
             double pct = f.Num("LapDistPct");
             if (pct > 0.97)
@@ -467,6 +497,7 @@ namespace IRDash
             brPill = new SolidBrush(Color.FromArgb(188, 8, 10, 14));
             brPillBad = new SolidBrush(Color.FromArgb(228, 190, 32, 32));
             brPillWarn = new SolidBrush(Color.FromArgb(228, 200, 128, 20));
+            brPillOk = new SolidBrush(Color.FromArgb(196, 20, 96, 54));
             penEdge = new Pen(Color.FromArgb(70, 255, 255, 255), 1f);
             penEdgeBad = new Pen(Color.FromArgb(230, 255, 61, 61), 2f);
             penEdgeWarn = new Pen(Color.FromArgb(230, 245, 166, 35), 2f);
@@ -483,9 +514,9 @@ namespace IRDash
             if (surface != null) { surface.Dispose(); surface = null; }
             if (memDc != IntPtr.Zero) { SelectObject(memDc, oldObj); DeleteDC(memDc); memDc = IntPtr.Zero; }
             if (dib != IntPtr.Zero) { DeleteObject(dib); dib = IntPtr.Zero; }
-            IDisposable[] gone = { fBig, fMid, fSmall, centre, left, right, brCard, brTrack, brGreen, brRed, brAmber, brInk, brMute, brMute2, brPill, brPillBad, brPillWarn, penEdge, penEdgeBad, penEdgeWarn, penTick, penCentre, penPill, cardPath, pillPath };
+            IDisposable[] gone = { fBig, fMid, fSmall, centre, left, right, brCard, brTrack, brGreen, brRed, brAmber, brInk, brMute, brMute2, brPill, brPillBad, brPillWarn, brPillOk, penEdge, penEdgeBad, penEdgeWarn, penTick, penCentre, penPill, cardPath, pillPath };
             foreach (IDisposable d in gone) if (d != null) d.Dispose();
-            fBig = fMid = fSmall = null; centre = left = right = null; brCard = brTrack = brGreen = brRed = brAmber = brInk = brMute = brMute2 = brPill = brPillBad = brPillWarn = null;
+            fBig = fMid = fSmall = null; centre = left = right = null; brCard = brTrack = brGreen = brRed = brAmber = brInk = brMute = brMute2 = brPill = brPillBad = brPillWarn = brPillOk = null;
             penEdge = penEdgeBad = penEdgeWarn = penTick = penCentre = penPill = null; cardPath = pillPath = null;
         }
 
@@ -529,8 +560,8 @@ namespace IRDash
             g.DrawString("+1.0", fSmall, brMute2, new RectangleF(x1 - 56, 110, 60, 16), right);
             if (banner)
             {
-                SolidBrush pb = valSev == 2 ? brPillBad : valSev == 1 ? brPillWarn : brPill;
-                SolidBrush pt = valSev > 0 ? brInk : brMute;
+                SolidBrush pb = valSev == 2 ? brPillBad : valSev == 1 ? brPillWarn : valSev < 0 ? brPillOk : brPill;
+                SolidBrush pt = valSev > 0 ? brInk : valSev < 0 ? brGreen : brMute;
                 g.FillPath(pb, pillPath); g.DrawPath(penPill, pillPath);
                 g.DrawString(bannerTxt, fSmall, pt, new RectangleF((BaseW - 250) / 2f, CardH + 6, 250, 20), centre);
             }

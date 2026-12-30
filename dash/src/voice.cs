@@ -1155,13 +1155,14 @@ namespace IRDash
         // Optional bridge to local <550ms paddock-voice sidecar on 127.0.0.1:8198
         static string TrySidecarPtt(string action)
         {
-            if (Program.TestMode) return null;
+            if (Program.TestMode || TestMode) return null;
             try
             {
                 HttpWebRequest rq = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:8198/ptt/" + action);
                 rq.Method = "POST";
-                rq.Timeout = 800;
-                rq.ReadWriteTimeout = 800;
+                rq.Timeout = 2000;
+                rq.ReadWriteTimeout = 2000;
+                rq.Proxy = null;
                 rq.ContentLength = 0;
                 using (HttpWebResponse rs = (HttpWebResponse)rq.GetResponse())
                 using (StreamReader sr = new StreamReader(rs.GetResponseStream(), Encoding.UTF8))
@@ -1177,6 +1178,26 @@ namespace IRDash
             return null;
         }
 
+        static bool TrySidecarProactive(string text)
+        {
+            if (Program.TestMode || TestMode || string.IsNullOrEmpty(text)) return false;
+            try
+            {
+                HttpWebRequest rq = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:8198/proactive");
+                rq.Method = "POST";
+                rq.ContentType = "application/json";
+                rq.Timeout = 2000;
+                rq.ReadWriteTimeout = 2000;
+                rq.Proxy = null;
+                byte[] data = Encoding.UTF8.GetBytes("{\"text\":" + VoiceCore.Q(text) + ",\"priority\":\"normal\",\"mode\":\"in_car\"}");
+                rq.ContentLength = data.Length;
+                using (Stream s = rq.GetRequestStream()) s.Write(data, 0, data.Length);
+                using (HttpWebResponse rs = (HttpWebResponse)rq.GetResponse())
+                    return (int)rs.StatusCode == 200;
+            }
+            catch { return false; }
+        }
+
         // the /api/do?c=talk press
         public static string Do(string a, out int code)
         {
@@ -1185,7 +1206,7 @@ namespace IRDash
             if (a == "status") return Answer(true, "");
             if (a == "testmic") return TestMic(out code);     // W22-B
             if (a != "toggle" && a != "cancel" && a != "down" && a != "up") { code = 400; return Answer(false, ""); }
-            if (a == "down" || a == "up")
+            if (a == "down" || a == "up" || a == "toggle")
             {
                 string side = TrySidecarPtt(a);
                 if (side != null) return side;
@@ -1716,6 +1737,13 @@ namespace IRDash
             if (string.IsNullOrEmpty(text)) return;
             if (TestMode) { lock (Spoken) Spoken.Add("eng: " + text); return; }
             if (Setting("voice_speak", "1") == "0") return;
+            if (InCar)
+            {
+                // Never speak raw Windows SAPI over CrewChief while driving: hand off to the Pit Radio sidecar (which checks CrewChief WASAPI meter + straightSafe)
+                Thread pt = new Thread(delegate () { TrySidecarProactive(text); });
+                pt.IsBackground = true; pt.Priority = ThreadPriority.BelowNormal; pt.Name = "VoiceProactive"; pt.Start();
+                return;
+            }
             try
             {
                 object s = EnsureSynth();

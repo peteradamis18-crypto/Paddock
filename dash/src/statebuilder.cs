@@ -461,7 +461,7 @@ namespace IRDash
         // Wave 2: lightweight live cockpit summary for Stream Deck XL V2 (/deck/summary -> "cockpit").
         // Zero StringBuilder allocations while idle when roomScene / haptics / protests / recorder are unchanged.
         public static Func<Frame> CockpitFrame;
-        static string cockpitIdleJson, cockpitIdleScene, cockpitIdleHaptics;
+        static string cockpitIdleJson, cockpitIdleScene, cockpitIdleHaptics, cockpitIdleTheme;
         static int cockpitIdleProtests = -1;
         static double cockpitLastSimTime = double.NaN;
         static long cockpitSameSinceMs;
@@ -503,6 +503,8 @@ namespace IRDash
             try { roomScene = ExtractJsonStr(HomeAssistant.Json(), "scene"); } catch { }
             string haptics = "gt";
             try { string h = ExtractJsonStr(SensitSync.Json(), "class"); if (h.Length > 0) haptics = h; } catch { }
+            string theme = "atelier";
+            try { if (!string.IsNullOrEmpty(RigPage.Theme)) theme = RigPage.Theme; } catch { }
             bool recLive; int recSec;
             ReadRecorderSlim(out recLive, out recSec);
 
@@ -510,9 +512,9 @@ namespace IRDash
             {
                 cockpitLastSimTime = double.NaN;
                 cockpitSameSinceMs = 0;
-                if (!recLive && cockpitIdleJson != null && protests == cockpitIdleProtests && roomScene == cockpitIdleScene && haptics == cockpitIdleHaptics)
+                if (!recLive && cockpitIdleJson != null && protests == cockpitIdleProtests && roomScene == cockpitIdleScene && haptics == cockpitIdleHaptics && theme == cockpitIdleTheme)
                     return cockpitIdleJson;
-                StringBuilder isb = new StringBuilder(320);
+                StringBuilder isb = new StringBuilder(340);
                 isb.Append("{\"session\":false,\"onTrack\":false,\"official\":false,\"type\":\"\",\"state\":0,\"towSec\":0,\"paused\":false")
                    .Append(",\"lap\":0,\"lapsTotal\":null,\"remainSec\":null,\"inc\":0,\"incLimit\":0,\"protests\":").Append(protests.ToString(CultureInfo.InvariantCulture))
                    .Append(",\"trackTempF\":null,\"wet\":false,\"pitLossSec\":null,\"fuelL\":0.0,\"fuelLaps\":null,\"spareLaps\":null")
@@ -520,9 +522,10 @@ namespace IRDash
                    .Append(",\"recLive\":").Append(recLive ? "true" : "false")
                    .Append(",\"recSec\":").Append(recSec.ToString(CultureInfo.InvariantCulture))
                    .Append(",\"roomScene\":").Append(IRDash.Json.Str(roomScene))
-                   .Append(",\"haptics\":").Append(IRDash.Json.Str(haptics)).Append('}');
+                   .Append(",\"haptics\":").Append(IRDash.Json.Str(haptics))
+                   .Append(",\"theme\":").Append(IRDash.Json.Str(theme)).Append('}');
                 string res = isb.ToString();
-                if (!recLive) { cockpitIdleJson = res; cockpitIdleProtests = protests; cockpitIdleScene = roomScene; cockpitIdleHaptics = haptics; }
+                if (!recLive) { cockpitIdleJson = res; cockpitIdleProtests = protests; cockpitIdleScene = roomScene; cockpitIdleHaptics = haptics; cockpitIdleTheme = theme; }
                 return res;
             }
 
@@ -628,7 +631,8 @@ namespace IRDash
               .Append(",\"recLive\":").Append(recLive ? "true" : "false")
               .Append(",\"recSec\":").Append(recSec.ToString(CultureInfo.InvariantCulture))
               .Append(",\"roomScene\":").Append(IRDash.Json.Str(roomScene))
-              .Append(",\"haptics\":").Append(IRDash.Json.Str(haptics)).Append('}');
+              .Append(",\"haptics\":").Append(IRDash.Json.Str(haptics))
+              .Append(",\"theme\":").Append(IRDash.Json.Str(theme)).Append('}');
             return sb.ToString();
         }
         // 1000x R1: the frame and session handed in, so tests/racelive-test.ps1 can make the part from a replayed race without the reader

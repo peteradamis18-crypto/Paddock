@@ -44,7 +44,7 @@ export function sessionsByDate(list) {
     .sort((a, b) => a.date - b.date);
 }
 // one corner's story: uses ABSOLUTE medianTime across sessions when present (faster absolute corner time = lower = gain/green,
-// slower = higher = loss/red — permanently eliminates the inverted "slower = green" self-delta bug!).
+// slower = higher = loss/red (permanently eliminates the inverted "slower = green" self-delta bug!).
 export function trend(c) {
   const dates = (c && Array.isArray(c.dates)) ? c.dates : [];
   const med = (c && Array.isArray(c.medianTime)) ? c.medianTime : [];
@@ -126,40 +126,51 @@ function sessionEnvLine(q) {
 }
 
 // ---------------------------------------------------------------- the dots (SVG, real pixels)
-function dotsSvg(sessions) {
+function dotsSvg(rawSessions) {
+  const sessions = rawSessions.slice().sort((a, b) => a.date - b.date);
   const t0 = sessions[0].date, t1 = sessions[sessions.length - 1].date, span = Math.max(t1 - t0, DAY);
   const all = []; sessions.forEach(s => { all.push(s.best); if (s.avg5 != null) all.push(s.avg5); });
   let lo = Math.min.apply(null, all), hi = Math.max.apply(null, all); if (hi - lo < 0.4) { lo -= 0.2; hi += 0.2; }
   const pad = (hi - lo) * 0.12; lo -= pad; hi += pad;
   const iw = W - PADL - PADR, ih = H - PADT - PADB;
-  const X = d => PADL + (sessions.length === 1 ? iw / 2 : (d - t0) / span * iw), Y = v => PADT + (v - lo) / (hi - lo) * ih;   // faster = higher
+  const rawX = d => PADL + (sessions.length === 1 ? iw / 2 : (d - t0) / span * iw);
+  // Enforce strictly monotonic X with minimum horizontal separation for same-day sessions (never zig-zags backward!)
+  const xs = sessions.map(q => rawX(q.date));
+  const MIN_SEP = Math.min(20, iw / Math.max(1, sessions.length));
+  for (let i = 1; i < xs.length; i++) if (xs[i] < xs[i - 1] + MIN_SEP) xs[i] = xs[i - 1] + MIN_SEP;
+  if (xs.length > 1 && xs[xs.length - 1] > W - PADR) {
+    const over = xs[xs.length - 1] - (W - PADR);
+    const total = xs[xs.length - 1] - xs[0];
+    if (total > 0) for (let i = 0; i < xs.length; i++) xs[i] = PADL + ((xs[i] - xs[0]) / total) * iw;
+    else xs[xs.length - 1] -= over;
+  }
+  const Y = v => PADT + (v - lo) / (hi - lo) * ih;   // faster = higher
   let s = '<svg class="dots" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Best lap and average of the best five, by session">';
   // two guide lines with the lap times at the left: the fastest and the slowest shown
   [lo + pad, hi - pad].forEach(v => {
     s += '<line class="grid" x1="' + PADL + '" x2="' + (W - PADR) + '" y1="' + Y(v).toFixed(1) + '" y2="' + Y(v).toFixed(1) + '"/>' +
       '<text class="ylab" x="' + (PADL - 12) + '" y="' + (Y(v) + 5).toFixed(1) + '" text-anchor="end">' + esc(lap(v)) + '</text>';
   });
-  // the dates under the axis: the first, the last and any that keep 120 px from the one before
+  // the dates under the axis: the first, the last and any that keep 110 px from the one before
   let lastX = -1e9;
   sessions.forEach((q, i) => {
-    const x = X(q.date), edge = i === 0 || i === sessions.length - 1;
+    const x = xs[i], edge = i === 0 || i === sessions.length - 1;
     if (i > 0 && x - lastX < 110) return;
     if (!edge && W - PADR - x < 110) return;
     lastX = x;
-    // P3 (findings-live-2 item 16): the label form, 25 NOV
-    // the last one ends at the drawing's right edge when centring it would cut it (the caps are wider)
     const lastOne = i === sessions.length - 1 && i > 0, lx = lastOne ? Math.min(x + 36, W - 2) : x;
     s += '<text class="xlab" x="' + lx.toFixed(1) + '" y="' + (H - 6) + '" text-anchor="' + (lastOne ? 'end' : 'middle') + '">' + esc(dayLabel(q.date).toUpperCase()) + '</text>';
   });
   // the average of the best five (a thin line joins its dots), then the best lap
-  const a5 = sessions.filter(q => q.avg5 != null);
-  if (a5.length > 1) s += '<polyline class="join avg" points="' + a5.map(q => X(q.date).toFixed(1) + ',' + Y(q.avg5).toFixed(1)).join(' ') + '"/>';
-  if (sessions.length > 1) s += '<polyline class="join best" points="' + sessions.map(q => X(q.date).toFixed(1) + ',' + Y(q.best).toFixed(1)).join(' ') + '"/>';
+  const a5Pts = [];
+  sessions.forEach((q, i) => { if (q.avg5 != null) a5Pts.push(xs[i].toFixed(1) + ',' + Y(q.avg5).toFixed(1)); });
+  if (a5Pts.length > 1) s += '<polyline class="join avg" points="' + a5Pts.join(' ') + '"/>';
+  if (sessions.length > 1) s += '<polyline class="join best" points="' + sessions.map((q, i) => xs[i].toFixed(1) + ',' + Y(q.best).toFixed(1)).join(' ') + '"/>';
   sessions.forEach((q, i) => {
     const latest = i === sessions.length - 1;
     const tip = esc(sessionEnvLine(q));
-    if (q.avg5 != null) s += '<circle class="dot avg' + (latest ? ' latest' : '') + '" data-idx="' + i + '" data-d="' + q.date + '" cx="' + X(q.date).toFixed(1) + '" cy="' + Y(q.avg5).toFixed(1) + '" r="' + (latest ? 6.5 : 4.5) + '"><title>' + tip + '</title></circle>';
-    s += '<circle class="dot best' + (latest ? ' latest' : '') + '" data-idx="' + i + '" data-d="' + q.date + '" cx="' + X(q.date).toFixed(1) + '" cy="' + Y(q.best).toFixed(1) + '" r="' + (latest ? 8 : 5.5) + '"><title>' + tip + '</title></circle>';
+    if (q.avg5 != null) s += '<circle class="dot avg' + (latest ? ' latest' : '') + '" data-idx="' + i + '" data-d="' + q.date + '" cx="' + xs[i].toFixed(1) + '" cy="' + Y(q.avg5).toFixed(1) + '" r="' + (latest ? 6.5 : 4.5) + '"><title>' + tip + '</title></circle>';
+    s += '<circle class="dot best' + (latest ? ' latest' : '') + '" data-idx="' + i + '" data-d="' + q.date + '" cx="' + xs[i].toFixed(1) + '" cy="' + Y(q.best).toFixed(1) + '" r="' + (latest ? 8 : 5.5) + '"><title>' + tip + '</title></circle>';
   });
   return s + '</svg>';
 }
@@ -198,6 +209,15 @@ function draw(p, opts) {
     h += '<p class="rp-empty">FIRST SESSION HERE</p><p class="rp-first">' + pair('BEST', lap(sessions[0].best)) + '</p>';
   } else {
     const first = sessions[0], last = sessions[sessions.length - 1], diff = last.best - first.best;
+    const temps = sessions.map(q => q.trackTempF).filter(num);
+    let tempChip = '';
+    if (temps.length >= 2) {
+      const spanT = Math.max.apply(null, temps) - Math.min.apply(null, temps);
+      if (spanT >= 10) {
+        const dtF = num(last.trackTempF) && num(first.trackTempF) ? Math.round(last.trackTempF - first.trackTempF) : Math.round(spanT);
+        tempChip = ' <span class="rp-temp-chip">ΔTRK TEMP ' + (dtF > 0 ? '+' : dtF < 0 ? '−' : '±') + Math.abs(dtF) + '°F</span>';
+      }
+    }
     h += '<div class="rp-grid"><div class="rp-dots">' + dotsSvg(sessions) +
       '<div class="rp-foot"><p class="rp-key"><span class="sw best"></span>BEST LAP <span class="sw avg"></span>AVG BEST 5</p>' +
       '<p class="rp-env">' + esc(sessionEnvLine(last)) + '</p></div></div>';
@@ -205,7 +225,7 @@ function draw(p, opts) {
     // BEST 1:35.106 · −0.798 · SINCE 6 NOV (the change in thousandths, green when quicker)
     h += '<div class="rp-side">' +
       '<p class="rp-sum">' + pair('BEST', lap(last.best)) + '<span class="chg ' + (diff < -0.0005 ? 'gain' : diff > 0.0005 ? 'loss' : 'flat') + '">' +
-      esc(window.Fmt.gap(diff)) + '</span> ' + pair('SINCE', dayLabel(first.date).toUpperCase()) + '</p><div class="rp-trend">';
+      esc(window.Fmt.gap(diff)) + '</span> ' + pair('SINCE', dayLabel(first.date).toUpperCase()) + tempChip + '</p><div class="rp-trend">';
     const row = (t, dir) => '<p class="trend ' + dir + '"><span class="cn">' + esc(t.name) + '</span> <span class="nums">' + esc(t.nums) + '</span></p>';
     const moving = tr.filter(t => t.n >= 2).slice(0, 4);
     if (moving.length) h += '<p class="rp-lbl">' + (moving[0].absolute ? 'MEDIAN CORNER TIME' : 'TIME LOST') + '</p>' + moving.map(t => row(t, t.dir)).join('');

@@ -55,12 +55,34 @@ namespace IRDash
         static string lastErr = "";
         static int commandsSent;
         static volatile bool workerBusy;
+        static Thread loopThread;
 
         // Test seams (never used in production)
         public static Action<string, string, string> TestServiceCall;
         public static Func<DateTime> TestClock;
 
         static DateTime UtcNow() { return TestClock != null ? TestClock() : DateTime.UtcNow; }
+
+        // Dedicated 250 ms background loop so 2 s Green surges and Yellow/Meatball flags react in <300 ms
+        public static void Start()
+        {
+            lock (gate)
+            {
+                if (loopThread != null) return;
+                loopThread = new Thread(delegate ()
+                {
+                    while (true)
+                    {
+                        Thread.Sleep(250);
+                        try { Tick(); } catch { }
+                    }
+                });
+                loopThread.IsBackground = true;
+                loopThread.Priority = ThreadPriority.BelowNormal;
+                loopThread.Name = "HaFlagsLoop";
+                loopThread.Start();
+            }
+        }
 
         public static bool Handles(string c) { return string.Equals(c, "haflags", StringComparison.OrdinalIgnoreCase); }
 
@@ -100,11 +122,11 @@ namespace IRDash
             Log.W("ha_flags: " + (on ? "enabled" : "disabled"));
         }
 
-        // Called periodically from irdash's tick loop (non-blocking; HTTP runs on a single background thread)
+        // Called periodically from HaFlagsLoop (250 ms) — non-blocking; HTTP runs on a single background thread
         public static void Tick()
         {
             if (!Enabled) return;
-            if (TestServiceCall == null && !HomeAssistant.Configured) return;
+            if (TestServiceCall == null && (!HomeAssistant.Configured || !HomeAssistant.Auto)) return;
 
             Frame f = Sdk.Latest;
             bool onTrack = f != null && f.Connected && f.Num("IsOnTrack") != 0 && f.Num("IsReplayPlaying") == 0;
@@ -112,10 +134,16 @@ namespace IRDash
 
             if (!onTrack)
             {
+                bool sendCalm = false;
                 lock (gate)
                 {
                     if (activeSession)
                     {
+                        if (lastDeskKey.Length > 0 && lastDeskKey != "calm" && !workerBusy)
+                        {
+                            sendCalm = true;
+                            lastSendUtc = now;
+                        }
                         activeSession = false;
                         activeFlag = "idle";
                         lastDeskKey = "";
@@ -124,6 +152,11 @@ namespace IRDash
                         wasGreen = false;
                         greenStartedUtc = DateTime.MinValue;
                     }
+                }
+                if (sendCalm)
+                {
+                    string calmBody = "{\"entity_id\":" + DeskEntitiesJson + ",\"brightness_pct\":10,\"color_temp_kelvin\":2700,\"transition\":1}";
+                    Dispatch("light", "turn_on", calmBody, "flag:calm", null, null);
                 }
                 return;
             }
@@ -168,7 +201,6 @@ namespace IRDash
                 if (needDeskChange && rateOk && !workerBusy)
                 {
                     sendDesk = true;
-                    lastDeskKey = deskState;
                     lastSendUtc = now;
                 }
                 else if (hasTod && rateOk && !workerBusy &&
@@ -181,14 +213,13 @@ namespace IRDash
                     if (ambBucket != lastAmbientKey)
                     {
                         sendAmb = true;
-                        lastAmbientKey = ambBucket;
                         lastSendUtc = now;
                     }
                 }
             }
 
-            if (sendDesk) Dispatch("light", "turn_on", deskBody, "flag:" + deskState);
-            else if (sendAmb) Dispatch("light", "turn_on", ambBody, "tod:" + ambBucket);
+            if (sendDesk) Dispatch("light", "turn_on", deskBody, "flag:" + deskState, deskState, null);
+            else if (sendAmb) Dispatch("light", "turn_on", ambBody, "tod:" + ambBucket, null, ambBucket);
         }
 
         static void ResolveDeskState(uint flags, bool pitLimiter, bool greenSurge, out string state, out string jsonBody)
@@ -267,16 +298,22 @@ namespace IRDash
             jsonBody = "{\"entity_id\":" + AmbientEntitiesJson + ",\"brightness_pct\":" + pct.ToString(Inv) + ",\"color_temp_kelvin\":" + kelvin.ToString(Inv) + "}";
         }
 
-        static void Dispatch(string domain, string service, string jsonBody, string label)
+        static void Dispatch(string domain, string service, string jsonBody, string label, string commitDeskKey, string commitAmbKey)
         {
             if (TestServiceCall != null)
             {
                 try
                 {
                     TestServiceCall(domain, service, jsonBody);
-                    lock (gate) { commandsSent++; lastErr = ""; }
+                    lock (gate)
+                    {
+                        commandsSent++;
+                        lastErr = "";
+                        if (commitDeskKey != null) lastDeskKey = commitDeskKey;
+                        if (commitAmbKey != null) lastAmbientKey = commitAmbKey;
+                    }
                 }
-                catch (Exception ex) { lock (gate) lastErr = ex.Message; }
+                catch (Exception ex) { lock (gate) { lastErr = ex.Message; if (commitDeskKey != null) lastDeskKey = ""; } }
                 return;
             }
 
@@ -288,11 +325,22 @@ namespace IRDash
                     string tok = ReadToken();
                     if (tok.Length <= 10) return;
                     CallService(tok, domain, service, jsonBody);
-                    lock (gate) { commandsSent++; lastErr = ""; }
+                    lock (gate)
+                    {
+                        commandsSent++;
+                        lastErr = "";
+                        if (commitDeskKey != null) lastDeskKey = commitDeskKey;
+                        if (commitAmbKey != null) lastAmbientKey = commitAmbKey;
+                    }
                 }
                 catch (Exception ex)
                 {
-                    lock (gate) lastErr = label + ": " + ex.Message;
+                    lock (gate)
+                    {
+                        lastErr = label + ": " + ex.Message;
+                        if (commitDeskKey != null) lastDeskKey = "";
+                        if (commitAmbKey != null) lastAmbientKey = "";
+                    }
                     RigState.LogOnce("ha_flags " + label, "ha_flags: " + label + " failed: " + ex.Message);
                 }
                 finally

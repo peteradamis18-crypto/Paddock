@@ -12,7 +12,7 @@ const NAV_TO = {
   races: 'races', studio: 'races', review: 'review', debrief: 'review', rig: 'rig', cockpit: 'rig',
   sessions: 'review', coach: 'review', vault: 'races', perf: 'rig'
 };
-const NAV_SERVER = new Set(['home', 'races', 'review', 'rig']);
+const NAV_SERVER = new Set(['home', 'garage', 'races', 'review', 'rig']);
 const NAV_PARTS = ['nav', 'vaultNav', 'perfNav'];
 const RIG_APPS = ['ui', 'deck', 'cc', 'overlays', 'simhub', 'wheel', 'sensit'];
 const STALE_MS = 3000, OFF_WAIT_MS = 5000, KEYMSG_MS = 4000, KEYMSG_NO_MS = 8000, BOOT_GRACE_MS = 3000, ECHO_MS = 3000;
@@ -379,7 +379,10 @@ const Race = {
       this.on = on;
       this.el.hidden = !on;
       document.body.classList.toggle('race-on', on);
-      if (on) Startup.stop();
+      if (on) {
+        Startup.stop();
+        try { const f = $('raceFrame'); if (f && f.contentWindow && f.contentWindow.RacePage && f.contentWindow.RacePage.onShow) f.contentWindow.RacePage.onShow(); } catch (e) { }
+      }
     }
     const block = on || Guests.driving();
     if (block !== Shell.block) {

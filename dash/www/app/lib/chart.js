@@ -186,17 +186,21 @@ function renderLayer() {
   const full0 = 0, full1 = PH;
 
   // corner bands across every row (a flat lighter fill), the corner's name at its apex along the top (canvas text)
-  g.font = '600 24px ' + font; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = '600 22px ' + font; g.textAlign = 'center'; g.textBaseline = 'middle';
   const band = pack((bg[0] + (C.ink[0] - bg[0]) * 0.06) | 0, (bg[1] + (C.ink[1] - bg[1]) * 0.06) | 0, (bg[2] + (C.ink[2] - bg[2]) * 0.06) | 0);
-  let lastRight = -1e9;
+  let lastRight = -1e9, lastApexX = -1e9;
   for (const c of st.corners) {
     const d0 = c.p0 * st.len, d1 = (c.p1 > c.p0 ? c.p1 : 1) * st.len, da = c.pa * st.len;
     if (d1 < st.a || d0 > st.b) continue;
     const xa = Math.max(0, Math.round(X(d0))), xb = Math.min(PW, Math.max(xa + 1, Math.round(X(d1))));
     for (let y = 0; y < PH; y++) P.fill(band, y * PW + xa, y * PW + xb);
-    g.globalAlpha = 0.5; g.fillStyle = st.col.ink; g.fillRect(xOf(da) - 0.5, top - 8, 1, 8);
-    const text = c.label || ('T' + c.n), tw = g.measureText(text).width, xc = clamp(xOf(da), st.x0 + tw / 2, st.x1 - tw / 2);
-    if (xc - tw / 2 > lastRight + 10) { g.globalAlpha = 1; g.fillStyle = st.col.muted; g.fillText(text, xc, top / 2); lastRight = xc + tw / 2; }
+    const xApex = xOf(da);
+    g.globalAlpha = 0.5; g.fillStyle = st.col.ink; g.fillRect(xApex - 0.5, top - 8, 1, 8);
+    const text = c.label || ('T' + c.n), tw = g.measureText(text).width, xc = clamp(xApex, st.x0 + tw / 2, st.x1 - tw / 2);
+    if (xc - lastApexX >= 38 && xc - tw / 2 > lastRight + 10) {
+      g.globalAlpha = 1; g.fillStyle = st.col.muted; g.fillText(text, xc, top / 2);
+      lastRight = xc + tw / 2; lastApexX = xc;
+    }
   }
 
   // distance grid: a round step at least 160 px apart. P4 (findings-pass-4 item 9): in feet (x.unit 'ft') round feet, at least 90 px
@@ -230,14 +234,20 @@ function renderLayer() {
     // the row's floor, and zero where zero means something (delta, steering)
     rect(0, PW, cy1 - dpr, cy1, C.line, C.line[3], cy0, cy1);
     if (yr[0] < 0 && yr[1] > 0) { const z = Y(0); rect(0, PW, z - dpr / 2, z + dpr / 2, C.dim, C.dim[3], cy0, cy1); }
-    // the delta row: the stretch where this lap is behind is shaded loss red down to zero, ahead gain green
+    // the delta row: local delta-slope shading (stronger loss wash where actively losing time dDelta/dm > 0.0012 vs softer carried wash)
     if (r.key === 'delta' && r.series[0] && r.series[0].data) {
       columns(r.series[0].data);
       const z = Y(0), lo = st.cLo, hi = st.cHi;
+      const mpp = Math.max(0.05, (st.b - st.a) / Math.max(1, PW));
+      const win = Math.max(1, Math.round(6 / mpp));
       for (let c = 0; c < PW; c++) {
         const v = (lo[c] + hi[c]) / 2; if (v !== v) continue;
+        const cPrev = Math.max(0, c - win);
+        const vPrev = (lo[cPrev] + hi[cPrev]) / 2;
+        const slope = (vPrev === vPrev && c > cPrev) ? (v - vPrev) / ((c - cPrev) * mpp) : 0;
         const y = Y(v);
-        if (v > 0) span(c, y, z, C.loss, 0.28, cy0, cy1); else if (v < 0) span(c, z, y, C.gain, 0.28, cy0, cy1);
+        if (v > 0) span(c, y, z, C.loss, slope > 0.0012 ? 0.44 : 0.16, cy0, cy1);
+        else if (v < 0) span(c, z, y, C.gain, slope < -0.0012 ? 0.36 : 0.16, cy0, cy1);
       }
     }
     // Background zone shading bands (e.g. ABS engagement on Brake lane, Coasting dead-zones on Throttle lane)
@@ -273,6 +283,20 @@ function renderLayer() {
     });
   });
   L.getContext('2d').putImageData(st.img, OX, OY);
+  // Subtle left-inset channel watermarks (ΔT, SPD, BRK, THR, STR, GEAR)
+  const WM = { delta: 'ΔT', speed: 'SPD', brake: 'BRK', throttle: 'THR', steer: 'STR', gear: 'GEAR', rpm: 'RPM' };
+  g.save();
+  g.font = '700 14px ' + font;
+  g.textAlign = 'left';
+  g.textBaseline = 'top';
+  g.fillStyle = st.col['ink-3'] || st.col.muted;
+  g.globalAlpha = 0.58;
+  st.rows.forEach((r, k) => {
+    const b = st.box[k];
+    const lbl = WM[r.key] || String(r.label || r.key || '').slice(0, 4).toUpperCase();
+    if (lbl && b && (b.y1 - b.y0) >= 24) g.fillText(lbl, st.x0 + 8, b.y0 + 5);
+  });
+  g.restore();
   P = null;
   st.layerDirty = false; st.layers++;
   st.layerMs = performance.now() - t0;
@@ -341,12 +365,15 @@ const CSS = '.chro{position:relative;font-family:var(--font);font-variant-numeri
   '.chro-row.flat{flex-direction:row;align-items:center;justify-content:space-between;column-gap:16px}' +
   '.chro-l{font-size:var(--t-body);color:var(--muted);letter-spacing:var(--track);text-transform:uppercase;font-weight:600;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}' +
   '.chro-l i{font-style:normal;text-transform:none;letter-spacing:0;font-weight:400;color:var(--dim);margin-left:8px}.chro-row.flat .chro-l i{display:none}' +
-  '.chro-vals{display:grid;grid-template-columns:repeat(2,2.6em);column-gap:20px;justify-content:end;font-size:var(--t-read);flex:none}' +
-  '.chro-v{font-size:var(--t-read);line-height:1.15;text-align:right;white-space:nowrap}.chro-v.wide{grid-column:span 2}' +
+  '.chro-vals{display:grid;grid-template-columns:repeat(2,2.4em) auto;column-gap:12px;align-items:baseline;justify-content:end;font-size:var(--t-read);flex:none}' +
+  '.chro-v{font-size:var(--t-read);line-height:1.15;text-align:right;white-space:nowrap}.chro-v.wide{grid-column:span 3}' +
+  '.chro-diff{font-size:var(--t-micro);font-weight:700;padding:2px 6px;border-radius:4px;background:var(--raise);border:1px solid var(--line);color:var(--ink-3);min-width:52px;text-align:center;white-space:nowrap}' +
+  '.chro-diff.gain{color:var(--gain);border-color:var(--gain);background:var(--gain-wash)}' +
+  '.chro-diff.loss{color:var(--loss);border-color:var(--loss);background:var(--loss-wash)}' +
   // the key (which column is which lap) sits in the top band beside the cursor's distance, never over a row: rows can run into the axis band when the stack is short
   '.chro-key{top:0;align-items:center;justify-content:flex-end}' +
   '.chro-row.flat .chro-l{white-space:normal;line-height:1.1;text-overflow:clip}' +
-  '.chro-k{font-size:var(--t-body);text-align:right;letter-spacing:var(--track);text-transform:uppercase;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}';
+  '.chro-k{font-size:var(--t-micro);text-align:right;letter-spacing:var(--track);text-transform:uppercase;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}';
 function tokName(c) { return String(c || 'ink').replace(/^var\(--|\)$/g, '').replace(/^--/, ''); }
 function placeReadout() {
   const ro = st.readout; if (!ro) return;
@@ -367,13 +394,19 @@ function placeReadout() {
         if (s.alpha != null && s.alpha < 1) v.style.opacity = String(Math.max(0.6, s.alpha));
         box.appendChild(v); return v;
       });
-      d.append(l, box); ro.appendChild(d); st.ro.rows.push({ el: d, vals });
+      let diffEl = null;
+      if (r.series.length === 2) {
+        diffEl = mk('span', 'chro-diff', '–');
+        box.appendChild(diffEl);
+      }
+      d.append(l, box); ro.appendChild(d); st.ro.rows.push({ el: d, vals, diffEl });
     });
     // which column is which lap, once, under the values (from the first row that has both laps)
     const pair = st.rows.find(r => r.key !== 'delta' && r.series.length === 2);
     if (pair) {
       const key = mk('div', 'chro-key'), box = mk('div', 'chro-vals');
       pair.series.forEach((s, j) => { const k = mk('span', 'chro-k', s.label || ''); k.style.color = 'var(--' + tokName(s.color || (j ? 'ink' : 'gold')) + ')'; box.appendChild(k); });
+      const dk = mk('span', 'chro-k', 'Δ'); dk.style.color = 'var(--ink-3)'; dk.style.minWidth = '52px'; dk.style.textAlign = 'center'; box.appendChild(dk);
       key.appendChild(box); ro.appendChild(key); st.ro.key = key;
     }
     st.roBuilt = true;
@@ -392,7 +425,26 @@ function writeReadout() {
   st.ro.m.textContent = st.unit === 'ft' ? Math.round(m * FT_PER_M) + ' ft' : Math.round(m) + ' m';
   const c = cornerAt(m);
   st.ro.c.textContent = c ? (c.label || 'T' + c.n) : '';
-  st.rows.forEach((r, k) => r.series.forEach((s, j) => { st.ro.rows[k].vals[j].textContent = fmt(r, valueAt(s.data, m, r.kind)); }));
+  st.rows.forEach((r, k) => {
+    const rowRo = st.ro.rows[k];
+    const v0 = r.series[0] ? valueAt(r.series[0].data, m, r.kind) : NaN;
+    const v1 = r.series[1] ? valueAt(r.series[1].data, m, r.kind) : NaN;
+    r.series.forEach((s, j) => { rowRo.vals[j].textContent = fmt(r, j === 0 ? v0 : j === 1 ? v1 : valueAt(s.data, m, r.kind)); });
+    if (rowRo.diffEl) {
+      if (fin(v0) && fin(v1)) {
+        const d = Math.round(v0 - v1);
+        const unitS = r.unit === '%' ? '%' : r.unit === 'deg' ? '°' : '';
+        rowRo.diffEl.textContent = d === 0 ? '0' : (d > 0 ? '+' : '−') + Math.abs(d) + unitS;
+        let cls = 'chro-diff';
+        if (r.key === 'speed' || r.key === 'throttle') cls += d > 0 ? ' gain' : d < 0 ? ' loss' : '';
+        else if (r.key === 'brake') cls += d > 2 ? ' loss' : d < -2 ? ' gain' : '';
+        rowRo.diffEl.className = cls;
+      } else {
+        rowRo.diffEl.textContent = '–';
+        rowRo.diffEl.className = 'chro-diff';
+      }
+    }
+  });
 }
 function cornerAt(m) {
   const p = m / st.len;
@@ -454,7 +506,7 @@ export const Chart = {
       len, n: n0, step: len / Math.max(1, n0 - 1), a: 0, b: len, cursor: 0, listeners: [], col: {}, raf: 0, unit: o.x && o.x.unit === 'ft' ? 'ft' : 'm',
       layerDirty: true, dirty: true, frames: 0, layers: 0, frameMs: 0, layerMs: 0, w: 0, h: 0, box: [], roBuilt: false,
     };
-    for (const k of ['bg', 'ink', 'muted', 'dim', 'line', 'gold', 'gain', 'loss', 'panel', 'amber', 'cyan']) st.col[k] = tok(k);
+    for (const k of ['bg', 'ink', 'ink-3', 'muted', 'dim', 'line', 'gold', 'gain', 'loss', 'panel', 'amber', 'cyan']) st.col[k] = tok(k);
     st.col.font = tok('font') || 'sans-serif';
     st.yr = rows.map(yRange);
     // Click-and-drag box zoom (double-click resets full lap), click sets cursor, hover previews cursor, wheel zooms around cursor

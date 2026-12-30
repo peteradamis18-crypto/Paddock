@@ -24,9 +24,12 @@ import collections
 import ctypes
 import io
 import json
+import logging
+from logging.handlers import RotatingFileHandler
 import math
 import os
 import queue
+import re
 import shutil
 import struct
 import subprocess
@@ -121,6 +124,29 @@ PREROLL_MS = 300
 MAX_PTT_SEC = 12.0
 
 
+def _setup_logger() -> logging.Logger:
+    logger = logging.getLogger("paddock_voice")
+    if logger.handlers:
+        return logger
+    logger.setLevel(logging.INFO)
+    logger.propagate = False
+    try:
+        handler = RotatingFileHandler(
+            str(VOICE_DIR / "paddock_voice.log"),
+            maxBytes=2 * 1024 * 1024,
+            backupCount=3,
+            encoding="utf-8",
+        )
+        handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+        logger.addHandler(handler)
+    except Exception:
+        logger.addHandler(logging.NullHandler())
+    return logger
+
+
+LOG = _setup_logger()
+
+
 def _read_key_file(path: Path) -> str:
     try:
         if path.is_file():
@@ -128,6 +154,32 @@ def _read_key_file(path: Path) -> str:
     except Exception:
         pass
     return ""
+
+
+def get_preferred_mic() -> str:
+    """Reads mic= from dash/irdash.ini when present (UTF-8 safe)."""
+    ini = DASH_DIR / "irdash.ini"
+    try:
+        if ini.is_file():
+            for raw in ini.read_text(encoding="utf-8", errors="replace").splitlines():
+                line = raw.strip()
+                if not line or line.startswith(";") or line.startswith("#"):
+                    continue
+                if "=" in line:
+                    k, v = line.split("=", 1)
+                    if k.strip().lower() == "mic":
+                        return v.strip()
+    except Exception:
+        pass
+    return ""
+
+
+def is_bluetooth_hfp_name(name: str) -> bool:
+    low = (name or "").lower()
+    for tok in ("airpods", "bluetooth", "hands-free", "hands free", "bth", "headset", "buds", "wh-1000", "bose", "jabra"):
+        if tok in low:
+            return True
+    return False
 
 
 def get_openrouter_key() -> str:
@@ -156,6 +208,7 @@ def get_cartesia_key() -> str:
 
 def find_ffmpeg() -> Optional[str]:
     for cand in [
+        ROOT_DIR / "vault" / "bin" / "ffmpeg.exe",
         DASH_DIR / "ffmpeg.exe",
         ROOT_DIR / "tools" / "ffmpeg.exe",
         ROOT_DIR / "tools" / "ffmpeg" / "bin" / "ffmpeg.exe",
@@ -421,18 +474,52 @@ class WarmMicCapture:
         self._ffmpeg_exe = find_ffmpeg()
         self._stop_ev = threading.Event()
         self._last_audio_ts = 0.0
+        self._sd_device_idx: Optional[int] = None
+        self._sd_device_name: str = ""
+        self._on_demand_bt: bool = False
         self.backend = "none"
         self.last_error = ""
 
         if sd is not None:
             self.backend = "sounddevice"
-            self._open_sounddevice()
-            self._watchdog = threading.Thread(target=self._sd_watchdog, name="MicWatchdog", daemon=True)
-            self._watchdog.start()
+            self._resolve_sd_device()
+            if not self._on_demand_bt:
+                self._open_sounddevice()
+                self._watchdog = threading.Thread(target=self._sd_watchdog, name="MicWatchdog", daemon=True)
+                self._watchdog.start()
+            else:
+                LOG.info("mic: Bluetooth HFP device '%s' detected -> using on-demand PTT capture", self._sd_device_name)
         elif self._ffmpeg_exe:
             self.backend = "ffmpeg"
         else:
             self.backend = "none"
+
+    def _resolve_sd_device(self) -> None:
+        if sd is None:
+            return
+        want = get_preferred_mic()
+        self._sd_device_idx = None
+        self._sd_device_name = ""
+        try:
+            devs = sd.query_devices()
+            if want:
+                wlow = want.lower()
+                for idx, d in enumerate(devs):
+                    if d.get("max_input_channels", 0) <= 0:
+                        continue
+                    nm = str(d.get("name", ""))
+                    if nm.lower() == wlow or wlow in nm.lower() or nm.lower() in wlow:
+                        self._sd_device_idx = idx
+                        self._sd_device_name = nm
+                        break
+            if self._sd_device_idx is None:
+                default_in = sd.default.device[0] if isinstance(sd.default.device, (list, tuple)) else sd.default.device
+                if default_in is not None and default_in >= 0 and default_in < len(devs):
+                    self._sd_device_idx = int(default_in)
+                    self._sd_device_name = str(devs[default_in].get("name", ""))
+        except Exception as ex:
+            LOG.warning("mic: sounddevice query failed: %s", ex)
+        self._on_demand_bt = is_bluetooth_hfp_name(self._sd_device_name or want)
 
     def _open_sounddevice(self) -> bool:
         if sd is None:
@@ -454,19 +541,23 @@ class WarmMicCapture:
                             except Exception:
                                 pass
 
-            self._stream = sd.RawInputStream(
-                samplerate=self.sample_rate,
-                channels=CHANNELS,
-                dtype="int16",
-                blocksize=self.block_samples,
-                callback=_cb,
-            )
+            kwargs: Dict[str, Any] = {
+                "samplerate": self.sample_rate,
+                "channels": CHANNELS,
+                "dtype": "int16",
+                "blocksize": self.block_samples,
+                "callback": _cb,
+            }
+            if self._sd_device_idx is not None:
+                kwargs["device"] = self._sd_device_idx
+            self._stream = sd.RawInputStream(**kwargs)
             self._stream.start()
             self._last_audio_ts = time.monotonic()
             self.last_error = ""
             return True
         except Exception as ex:
             self.last_error = f"sounddevice open failed: {ex}"
+            LOG.warning("mic: %s", self.last_error)
             self._stream = None
             return False
 
@@ -483,7 +574,7 @@ class WarmMicCapture:
         """Auto-recovers headset/USB mic disconnects without restarting the sidecar."""
         while not self._stop_ev.is_set():
             time.sleep(2.5)
-            if sd is None:
+            if sd is None or self._on_demand_bt:
                 return
             dead = self._stream is None
             if not dead:
@@ -498,7 +589,9 @@ class WarmMicCapture:
                     sd._initialize()
                 except Exception:
                     pass
-                self._open_sounddevice()
+                self._resolve_sd_device()
+                if not self._on_demand_bt:
+                    self._open_sounddevice()
 
     def _discover_dshow_mic(self) -> Optional[str]:
         if not self._ffmpeg_exe:
@@ -508,18 +601,46 @@ class WarmMicCapture:
                 [self._ffmpeg_exe, "-list_devices", "true", "-f", "dshow", "-i", "dummy"],
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=3.0,
                 creationflags=0x08000000 if os.name == "nt" else 0,
             )
             stderr = proc.stderr or ""
+            audio_devs: List[str] = []
+            in_audio = False
             for line in stderr.splitlines():
-                if "(audio)" in line and '"' in line:
+                if "DirectShow audio devices" in line:
+                    in_audio = True
+                    continue
+                if "DirectShow video devices" in line:
+                    in_audio = False
+                    continue
+                if "Alternative name" in line:
+                    continue
+                if '"' in line:
                     first = line.find('"')
                     second = line.find('"', first + 1)
                     if second > first:
-                        return line[first + 1 : second]
-        except Exception:
-            pass
+                        name = line[first + 1 : second].strip()
+                        tail = line[second + 1 :].strip()
+                        is_aud = ("(audio)" in tail.lower()) if tail else in_audio
+                        if is_aud and name and not name.lower().startswith("@device") and name not in audio_devs:
+                            audio_devs.append(name)
+            if not audio_devs:
+                return None
+            want = get_preferred_mic()
+            if want:
+                wlow = want.lower()
+                for d in audio_devs:
+                    if d == want or d.lower() == wlow:
+                        return d
+                for d in audio_devs:
+                    if wlow in d.lower() or d.lower() in wlow:
+                        return d
+            return audio_devs[0]
+        except Exception as ex:
+            LOG.warning("mic: dshow discovery failed: %s", ex)
         return None
 
     def start_ptt(self, stream_queue: Optional[queue.Queue] = None) -> bool:
@@ -527,7 +648,7 @@ class WarmMicCapture:
             if self._capturing:
                 return True
             self._capturing = True
-            self._capture_buf = list(self._ring)  # 300 ms pre-roll!
+            self._capture_buf = [] if self._on_demand_bt else list(self._ring)  # 300 ms pre-roll for wired mics
             self._stream_listeners = []
             if stream_queue is not None:
                 for ch in self._capture_buf:
@@ -539,6 +660,7 @@ class WarmMicCapture:
 
         if self.backend == "sounddevice":
             if self._stream is None:
+                self._resolve_sd_device()
                 self._open_sounddevice()
             return self._stream is not None
 
@@ -577,6 +699,7 @@ class WarmMicCapture:
                 return True
             except Exception as ex:
                 self.last_error = f"ffmpeg mic start failed: {ex}"
+                LOG.warning("mic: %s", self.last_error)
                 return False
         return False
 
@@ -594,6 +717,9 @@ class WarmMicCapture:
             self._stream_listeners = []
 
         if self.backend == "sounddevice":
+            if self._on_demand_bt:
+                # Release Bluetooth HFP immediately so Windows restores A2DP stereo game audio
+                self._close_sounddevice()
             return b"".join(chunks)
 
         if self.backend == "ffmpeg" and self._ffmpeg_proc is not None:
@@ -977,13 +1103,13 @@ IN_CAR_TOOLS: List[Dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "cockpit_control",
-            "description": "Trigger safe in-car cockpit controls (volume, spotter, haptics class, flag lights, overlays, quick chat).",
+            "description": "Trigger safe in-car cockpit controls (key, haptics class, haflags, ovpreset, ovalloff, ovtoggle, deltaon, deltaref, tvdir).",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "command": {
                         "type": "string",
-                        "enum": ["key", "haptics", "haflags", "overlays", "tvdirector"],
+                        "enum": ["key", "haptics", "haflags", "ovpreset", "ovalloff", "ovtoggle", "deltaon", "deltaref", "tvdir"],
                     },
                     "arg": {"type": "string"},
                 },
@@ -995,14 +1121,14 @@ IN_CAR_TOOLS: List[Dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "session_control",
-            "description": "Execute session controls (getout, replay back 10s, pause in offline sessions).",
+            "description": "Execute session/replay controls (key=get-out/pause, or replay rpback10/rpplay/rppause/rpfwd10/rplive).",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "command": {"type": "string", "enum": ["key", "replay"]},
+                    "command": {"type": "string", "enum": ["key", "rpback10", "rpplay", "rppause", "rpfwd10", "rplive"]},
                     "arg": {"type": "string"},
                 },
-                "required": ["command", "arg"],
+                "required": ["command"],
             },
         },
     },
@@ -1013,11 +1139,11 @@ COMMANDER_TOOLS: List[Dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "launch_drive",
-            "description": "Launch a practice, AI race, or My Drive session when out of the car.",
+            "description": "Launch a practice, AI race, or My Drive session when out of the car (mddrive, mdpick, mdstart, ailevel, airace a=again, rwlaunch).",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "command": {"type": "string", "enum": ["drive", "mydrive", "ailevel", "aiagain"]},
+                    "command": {"type": "string", "enum": ["mddrive", "mdpick", "mdstart", "ailevel", "airace", "rwlaunch"]},
                     "arg": {"type": "string"},
                 },
                 "required": ["command", "arg"],
@@ -1080,11 +1206,32 @@ COMMANDER_TOOLS: List[Dict[str, Any]] = [
 IN_CAR_SYSTEM_PROMPT = (
     "You are Peter's F1/GT3 live race engineer on pit radio. "
     "RULES: "
-    "1. STRICT TELEMETRY GROUNDING: state ONLY numbers present in the TELEMETRY JSON. Never invent gaps, lap times, fuel, or tire wear. If a value is null, say 'No reading on that.' "
-    "2. MAX 18 WORDS per reply. Crisp radio cadence, plain spoken English, zero markdown, zero emojis. "
-    "3. Respect display units in TELEMETRY.units (imperial=gallons/F, metric=liters/C). "
-    "4. When Peter asks to change pit stop fuel, tires, tear-off, or fast repair, call set_pit_stop immediately and report the verified result."
+    "1. STRICT TELEMETRY GROUNDING: state ONLY numbers present in the TELEMETRY JSON. Never invent gaps, lap times, fuel, or tire wear. If a value is null, say 'No reading.' "
+    "2. STRICT BREVITY: 5 to 15 words maximum. Crisp pit-radio cadence, plain spoken English, zero markdown, zero emojis. "
+    "3. BANNED FILLER OPENERS: NEVER begin with 'Sure', 'Copy that', 'Got it', 'Okay', 'Of course', 'Certainly', 'I've', 'I have', 'We're', or 'We are'. Start directly with the fact or action. "
+    "4. Respect display units in TELEMETRY.units (imperial=gallons/F, metric=liters/C). "
+    "5. When Peter asks to change pit stop fuel, tires, tear-off, or fast repair, call set_pit_stop immediately and report the verified result."
 )
+
+_BANNED_OPENERS_RE = re.compile(
+    r"^(?:(?:sure|copy that|got it|okay|ok|of course|certainly|roger that|understood|alright)[,!.\s:-]+|"
+    r"(?:i['\u2019]ve|i have|we['\u2019]re|we are)\s+)+",
+    re.IGNORECASE,
+)
+
+
+def clean_in_car_reply(text: str) -> str:
+    s = (text or "").replace("*", "").replace("`", "").replace("#", "")
+    s = " ".join(s.strip().split())
+    if not s:
+        return "Copy."
+    stripped = _BANNED_OPENERS_RE.sub("", s).strip()
+    if len(stripped.split()) >= 2:
+        s = stripped[0].upper() + stripped[1:] if len(stripped) > 1 else stripped.upper()
+    words = s.split()
+    if len(words) > 15:
+        s = " ".join(words[:15]).rstrip(",;:") + "."
+    return s
 
 COMMANDER_SYSTEM_PROMPT = (
     "You are Paddock, Peter's sim-rig Cockpit Commander (out of the car). "
@@ -1180,14 +1327,42 @@ class PitRadioRouter:
             return res
 
         if name in ("cockpit_control", "session_control"):
-            cmd = str(args.get("command", "")).strip()
+            cmd = str(args.get("command", "")).strip().lower()
             arg = str(args.get("arg", "")).strip()
+            # Map legacy / model-invented command aliases onto real irdash /api/do commands
+            if cmd == "tvdirector":
+                cmd = "tvdir"
+            elif cmd == "overlays":
+                alow = arg.lower()
+                if alow in ("off", "none", "alloff"):
+                    cmd, arg = "ovalloff", ""
+                elif alow in ("race", "practice", "quali", "minimal", "friends"):
+                    cmd = "ovpreset"
+                elif alow == "on":
+                    cmd, arg = "ovpreset", "race"
+                else:
+                    cmd = "ovtoggle"
+            elif cmd == "replay":
+                alow = arg.lower()
+                if alow in ("play", "pause", "live", "back10", "fwd10"):
+                    cmd, arg = "rp" + alow, ""
+                else:
+                    cmd, arg = "rpback10", ""
+            elif cmd.startswith("rp") and not arg:
+                arg = ""
             q = urllib.parse.urlencode({"c": cmd, "a": arg})
             return HTTP.get_json(f"{IRDASH_BASE}/api/do?{q}", timeout=2.5, headers=paddock_hdr)
 
         if name == "launch_drive":
-            cmd = str(args.get("command", "mydrive")).strip()
+            cmd = str(args.get("command", "mddrive")).strip().lower()
             arg = str(args.get("arg", "")).strip()
+            if cmd == "aiagain":
+                cmd, arg = "airace", "again"
+            elif cmd in ("drive", "mydrive"):
+                if arg.lower() == "start":
+                    cmd, arg = "mdstart", ""
+                else:
+                    cmd = "mddrive"
             q = urllib.parse.urlencode({"c": cmd, "a": arg})
             return HTTP.get_json(f"{IRDASH_BASE}/api/do?{q}", timeout=3.0, headers=paddock_hdr)
 
@@ -1269,9 +1444,9 @@ class PitRadioRouter:
 
         sys_prompt = IN_CAR_SYSTEM_PROMPT if in_car else COMMANDER_SYSTEM_PROMPT
         tools = IN_CAR_TOOLS if in_car else COMMANDER_TOOLS
+        merged_system = sys_prompt + "\nTELEMETRY: " + json.dumps(ctx, separators=(",", ":"))
         messages: List[Dict[str, Any]] = [
-            {"role": "system", "content": sys_prompt},
-            {"role": "system", "content": "TELEMETRY: " + json.dumps(ctx, separators=(",", ":"))},
+            {"role": "system", "content": merged_system},
         ]
         messages.extend(history)
         messages.append({"role": "user", "content": text})
@@ -1321,10 +1496,7 @@ class PitRadioRouter:
                     model_used = model2
 
         if in_car:
-            # Enforce crisp <=18-word pit-radio brevity
-            words = final_reply.split()
-            if len(words) > 22:
-                final_reply = " ".join(words[:18]).rstrip(",;:") + "."
+            final_reply = clean_in_car_reply(final_reply)
 
         if not final_reply:
             final_reply = "Copy."
@@ -1372,41 +1544,57 @@ class VoiceSidecar:
             self.state = "listening" if started else "error"
             if not started:
                 self.last_error = self.mic.last_error or "No microphone available"
+            LOG.info("ptt_down: ok=%s state=%s backend=%s", started, self.state, self.mic.backend)
             return {"ok": started, "state": self.state, "micBackend": self.mic.backend, "error": self.last_error if not started else ""}
 
     def ptt_up(self, mode: str = "auto", speak: bool = True) -> Dict[str, Any]:
-        t_start = time.perf_counter()
         with self._lock:
             dg = self._dg_stream
             self._dg_stream = None
             self.state = "thinking"
 
-        pcm = self.mic.stop_ptt()
-        t_stt0 = time.perf_counter()
-        transcript, stt_backend = self.stt.transcribe(pcm, dg_stream=dg)
-        stt_ms = round((time.perf_counter() - t_stt0) * 1000.0, 1)
+        def _worker() -> None:
+            t_start = time.perf_counter()
+            try:
+                pcm = self.mic.stop_ptt()
+                t_stt0 = time.perf_counter()
+                transcript, stt_backend = self.stt.transcribe(pcm, dg_stream=dg)
+                stt_ms = round((time.perf_counter() - t_stt0) * 1000.0, 1)
+                if not transcript:
+                    with self._lock:
+                        self.state = "ready"
+                        self.last_error = "No speech detected"
+                    LOG.info("ptt_up: empty speech (stt=%s %.1fms)", stt_backend, stt_ms)
+                    return
+                res = self.ask_text(transcript, mode=mode, speak=speak)
+                total_ms = round((time.perf_counter() - t_start) * 1000.0, 1)
+                with self._lock:
+                    lat = dict(self.last_latency)
+                    lat["stt"] = stt_ms
+                    lat["total"] = total_ms
+                    self.last_latency = lat
+                LOG.info(
+                    "ptt_up: stt=%s(%.0fms) model=%s llm=%.0fms tts=%s(%.0fms) total=%.0fms",
+                    stt_backend,
+                    stt_ms,
+                    res.get("model", ""),
+                    float(res.get("latencyMs", {}).get("llm", 0.0)),
+                    res.get("ttsBackend", ""),
+                    float(res.get("latencyMs", {}).get("tts", 0.0)),
+                    total_ms,
+                )
+            except Exception as ex:
+                LOG.exception("ptt_up worker error: %s", ex)
+                with self._lock:
+                    self.state = "ready"
+                    self.last_error = str(ex)
 
-        if not transcript:
-            with self._lock:
-                self.state = "ready"
-                self.last_error = "No speech detected"
-            return {
-                "ok": False,
-                "transcript": "",
-                "sttBackend": stt_backend,
-                "reply": "",
-                "latencyMs": {"stt": stt_ms, "total": round((time.perf_counter() - t_start) * 1000.0, 1)},
-                "error": "No speech detected.",
-            }
-
-        res = self.ask_text(transcript, mode=mode, speak=speak)
-        res["sttBackend"] = stt_backend
-        res.setdefault("latencyMs", {})["stt"] = stt_ms
-        res["latencyMs"]["total"] = round((time.perf_counter() - t_start) * 1000.0, 1)
-        return res
+        th = threading.Thread(target=_worker, name="PttUpWorker", daemon=True)
+        th.start()
+        return {"ok": True, "state": "thinking"}
 
     def ptt_toggle(self, mode: str = "auto") -> Dict[str, Any]:
-        if self.mic.is_capturing:
+        if self.mic.is_capturing and self.state == "listening":
             return self.ptt_up(mode=mode)
         return self.ptt_down()
 
@@ -1588,7 +1776,9 @@ def main() -> int:
 
     SIDECAR = VoiceSidecar()
     server = ThreadingHTTPServer((host, port), SidecarHandler)
-    print(f"paddock-voice listening on http://{host}:{port} (mic={SIDECAR.mic.backend}, stt={SIDECAR.stt.active_backend()}, tts={SIDECAR.tts.active_backend()})", flush=True)
+    msg = f"paddock-voice listening on http://{host}:{port} (mic={SIDECAR.mic.backend}, stt={SIDECAR.stt.active_backend()}, tts={SIDECAR.tts.active_backend()})"
+    LOG.info(msg)
+    print(msg, flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

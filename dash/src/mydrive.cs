@@ -136,15 +136,44 @@ namespace IRDash
                     }
                 case "mddrive":
                     {
-                        // HOME's one button (H2, decision 7): what DRIVE starts is decided here (Pick), never on the page. The choice and the
-                        // start go in the same lane, both labelled "start", so a second press or an mdstart meanwhile does nothing.
-                        if (Program.IsDriving) return true;
+                        // HOME's one button (H2, decision 7) OR explicit target (series:<id>, <car>|<track>[|<layout>], or MyDrive id).
+                        // Choice and start go in the same slow lane labelled "start" so a second press meanwhile does nothing.
+                        if (Program.IsDriving || RigState.SessionOn || RigState.SimLoading) return false;
                         lock (startGate)
                         {
                             if (slow.Has("start")) return true;
+                            Func<string, string> q = delegate (string s) { return "\"" + (s ?? "").Replace("\"", "") + "\""; };
+                            if (a.Length > 0)
+                            {
+                                if (IdRx.IsMatch(a))
+                                {
+                                    slow.Add("mydrive pick " + a + " --drive", "start");
+                                    slow.Add("mydrive start --at " + DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture), "start");
+                                    Log.W("mydrive: DRIVE (id) " + a);
+                                    return true;
+                                }
+                                string car = "", track = "", layout = "", mode = "combo";
+                                if (a.StartsWith("series:", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    mode = "series";
+                                    if (!ResolveOfficialSeries(a.Substring(7).Trim(), out car, out track, out layout)) return false;
+                                }
+                                else if (a.IndexOf('|') > 0)
+                                {
+                                    string[] cp = a.Split('|');
+                                    car = cp[0].Trim();
+                                    track = cp.Length > 1 ? cp[1].Trim() : "";
+                                    layout = cp.Length > 2 ? cp[2].Trim() : "";
+                                    if (car.Length == 0 || track.Length == 0) return false;
+                                }
+                                else return false;
+                                slow.Add("mydrive set " + q(car) + " " + q(track) + " " + q(layout) + " --drive", "start");
+                                slow.Add("mydrive start --at " + DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture), "start");
+                                Log.W("mydrive: DRIVE (" + mode + ") " + car + " at " + track + (layout.Length > 0 ? " (" + layout + ")" : ""));
+                                return true;
+                            }
                             DrivePick.Result p = Pick();
                             if (p.Mode == "none") return false;
-                            Func<string, string> q = delegate (string s) { return "\"" + (s ?? "").Replace("\"", "") + "\""; };
                             // --drive: DRIVE's own choice, not his pick (irdeck keeps his pick time, so DRIVE AGAIN stays right)
                             if (p.Id.Length > 0) slow.Add("mydrive pick " + p.Id + " --drive", "start");
                             else slow.Add("mydrive set " + q(p.Car) + " " + q(p.Track) + " " + q(p.Layout) + " --drive", "start");
@@ -253,8 +282,49 @@ namespace IRDash
 
         sealed class Combo { public string Car = "", Track = "", Layout = "", Id = ""; public DateTime When; public int Count; }   // Count: how many drives of 30 s or more (USUAL on the deck)
 
+        // Resolve a specific official series by id (e.g. "o1234abcd") or series name from Official.Json
+        static bool ResolveOfficialSeries(string want, out string car, out string track, out string layout)
+        {
+            car = ""; track = ""; layout = "";
+            if (string.IsNullOrEmpty(want) || !Official.Enabled) return false;
+            try
+            {
+                string j = Official.Json(null);
+                Dictionary<string, object> root = new JavaScriptSerializer().DeserializeObject(j) as Dictionary<string, object>;
+                if (root == null) return false;
+                List<Dictionary<string, object>> rows = new List<Dictionary<string, object>>();
+                object nx;
+                if (root.TryGetValue("next", out nx) && nx is Dictionary<string, object>) rows.Add((Dictionary<string, object>)nx);
+                object dk;
+                if (root.TryGetValue("deck", out dk) && dk is IList)
+                    foreach (object o in (IList)dk) if (o is Dictionary<string, object>) rows.Add((Dictionary<string, object>)o);
+                object dy;
+                if (root.TryGetValue("days", out dy) && dy is IList)
+                    foreach (object dayObj in (IList)dy)
+                    {
+                        Dictionary<string, object> day = dayObj as Dictionary<string, object>;
+                        object dr;
+                        if (day != null && day.TryGetValue("rows", out dr) && dr is IList)
+                            foreach (object o in (IList)dr) if (o is Dictionary<string, object>) rows.Add((Dictionary<string, object>)o);
+                    }
+                Func<Dictionary<string, object>, string, string> S = delegate (Dictionary<string, object> d, string k)
+                {
+                    object v; return d != null && d.TryGetValue(k, out v) && v != null ? Convert.ToString(v, CultureInfo.InvariantCulture).Trim() : "";
+                };
+                foreach (Dictionary<string, object> r in rows)
+                {
+                    string id = S(r, "id"), ser = S(r, "series");
+                    if (!string.Equals(id, want, StringComparison.OrdinalIgnoreCase) && !string.Equals(ser, want, StringComparison.OrdinalIgnoreCase)) continue;
+                    string c = S(r, "car"), t = S(r, "track"), l = S(r, "layout");
+                    if (c.Length > 0 && t.Length > 0) { car = c; track = t; layout = l; return true; }
+                }
+            }
+            catch (Exception ex) { Log.W("mydrive series lookup: " + ex.Message); }
+            return false;
+        }
+
         // same hash as irdeck's MdId: r = recent drive, f = favourite, s = search result
-        static string Id(char kind, string text)
+        internal static string Id(char kind, string text)
         {
             uint h = 2166136261u;
             foreach (char c in (text ?? "").ToLowerInvariant()) { h ^= c; h = unchecked(h * 16777619u); }

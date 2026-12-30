@@ -47,7 +47,7 @@
     flagFrom: null, shownFrom: null,     // tests: where the flag and "shown" come from when the page runs on its own
     bSlots: [], eSlots: [], drawn: 0, marks: {},
     map: null, mapKey: '', mapCars: [],
-    engLastAt: 0, engShowUntil: 0, engTag: '', engTxt: '', engChair: '', engTrackF: 0, engPollAt: 0, keySeen: -1,
+    engLastAt: 0, engShowUntil: 0, engTag: '', engTxt: '', engChair: '', keySeen: -1,
 
     shown: function () {
       if (R.shownFrom) return !!R.shownFrom();
@@ -64,7 +64,15 @@
       data.on('frame', function (v) { R.frame(v); });
       data.on('state', function (st, ch) {
         if (ch && ch.race) R.raceAt = performance.now();
-        if (st && st.haptics && st.haptics.class) R.engChair = st.haptics.class;
+        if (st && st.haptics) {
+          var hc = typeof st.haptics === 'string' ? st.haptics : (st.haptics.class || st.haptics.profile || '');
+          if (hc) R.engChair = String(hc);
+        }
+        if (st && st.engineer && st.engineer.lastAnswer && num(st.engineer.lastAtMs) && st.engineer.lastAtMs > R.engLastAt) {
+          var age = Date.now() - st.engineer.lastAtMs;
+          R.engLastAt = st.engineer.lastAtMs;
+          if (age < ENG_HOLD_MS + 3000) R.showEngineer(st.engineer.lastTopic || 'ENGINEER', st.engineer.lastAnswer);
+        }
         if (ch && ch.keymsg && st.keymsg && st.keymsg.text) {
           var s = +st.keymsg.seq || 0;
           if (s && s !== R.keySeen && /engineer|talk|voice/i.test(String(st.keymsg.key || ''))) {
@@ -75,29 +83,20 @@
       });
       data.telemetry('race', 15);
       try { import('../lib/map.js').then(function (m) { R.map = m.Map || m.default || null; }, function () { R.map = null; }); } catch (e) { R.map = null; }
+      document.addEventListener('visibilitychange', function () { if (!document.hidden) R.onShow(); });
       setInterval(R.tick, TICK);
       R.tick();
+    },
+    onShow: function () {
+      if (document.hidden || !R.shown()) return;
+      R.wasShown = true;
+      try { R.draw(performance.now()); } catch (e) { console.error(e); }
     },
     showEngineer: function (tag, text) {
       if (!text) return;
       R.engTag = String(tag || 'ENGINEER').toUpperCase();
       R.engTxt = String(text);
       R.engShowUntil = performance.now() + ENG_HOLD_MS;
-    },
-    pollEngineer: function (now) {
-      if (now - R.engPollAt < 4000) return;
-      R.engPollAt = now;
-      if (!data.json) return;
-      data.json('/api/engineer', 3000).then(function (j) {
-        if (!j) return;
-        if (j.chairClass) R.engChair = String(j.chairClass);
-        if (num(j.trackTempF) && j.trackTempF > 0) R.engTrackF = j.trackTempF;
-        if (j.lastAnswer && num(j.lastAtMs) && j.lastAtMs > R.engLastAt) {
-          var age = Date.now() - j.lastAtMs;
-          R.engLastAt = j.lastAtMs;
-          if (age < ENG_HOLD_MS + 3000) R.showEngineer(j.lastTopic || 'ENGINEER', j.lastAnswer);
-        }
-      }, function () { });
     },
     makeRow: function (box, cls, cells) {
       var el = document.createElement('div'); el.className = cls; el.hidden = true; el.innerHTML = cells; box.appendChild(el);
@@ -116,7 +115,17 @@
     frame: function (v) {
       R.v = v; R.frameAt = performance.now();
       var s = data.state && data.state.session, key = v.SessionNum + '|' + (s ? s.ver : '');
-      if (key !== R.sessKey) { R.sessKey = key; R.marks = {}; }
+      if (key !== R.sessKey) {
+        R.sessKey = key;
+        R.marks = {};
+        R.frozen = null;
+        R.flagWas = '';
+        R.fDebris = false;
+        R.fCaut = false;
+        R.engTxt = '';
+        R.engShowUntil = 0;
+      }
+      if (!R.wasShown && R.shown()) R.onShow();
     },
 
     /* ---------------- the session part: names, numbers, class names and colours ---------------- */
@@ -243,7 +252,6 @@
       R.drawB(r, any, race, start);
       R.drawMap(r, race, start);
       R.drawEngineer(now);
-      R.pollEngineer(now);
       var gone = ph !== 'finished' ? R.gone(r, v, fresh) : null;
       if (ph === 'finished') R.drawFinish(r); else if (gone) R.drawGone(r, gone); else R.drawD(r, v, fresh, start, race);
       R.drawE(r, now, pit, any, race, fresh, ph);
@@ -371,7 +379,7 @@
         : (r && r.weather && num(r.weather.airC)) ? r.weather.airC : null;
       var wet = (fresh && v && num(v.TrackWetness)) ? Math.round(v.TrackWetness)
         : (r && r.weather && num(r.weather.wetness)) ? Math.round(r.weather.wetness) : 0;
-      var trk = trkC !== null ? Math.round(imp ? trkC * 9 / 5 + 32 : trkC) : (R.engTrackF > 0 ? Math.round(imp ? R.engTrackF : (R.engTrackF - 32) * 5 / 9) : null);
+      var trk = trkC !== null ? Math.round(imp ? trkC * 9 / 5 + 32 : trkC) : null;
       var air = airC !== null ? Math.round(imp ? airC * 9 / 5 + 32 : airC) : null;
       var unit = imp ? '°F' : '°C';
       if (trk === null && air === null && wet <= 1) { el.hidden = true; return; }
@@ -619,7 +627,7 @@
         R.mapKey = key;
         var st = (s.SplitTimeInfo && s.SplitTimeInfo.Sectors) || [], starts = [];
         for (var q = 0; q < st.length; q++) { var x = parseFloat(st[q].SectorStartPct); if (isFinite(x)) starts.push(x); }
-        M.mount($('cMap'), { key: key, id: String(wi.TrackID || ''), name: wi.TrackDisplayName || wi.TrackName || '', size: { w: 912, h: 400 }, pad: 24, sectors: starts });
+        M.mount($('cMap'), { key: key, id: String(wi.TrackID || ''), name: wi.TrackDisplayName || wi.TrackName || '', size: { w: 912, h: 346 }, pad: 24, sectors: starts });
       }
       var v = R.v, pct = (v && v.CarIdxLapDistPct) || [], lapA = (v && v.CarIdxLap) || [], onPit = (v && v.CarIdxOnPitRoad) || [], me = R.meIdx();
       var rel = arr(r && r.rel), near = {}, k = -1, list = [], multi = R.multi(r), laps = R.laps || {};

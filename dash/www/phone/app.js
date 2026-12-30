@@ -484,7 +484,9 @@ const PhoneApp = {
     if (!o) return this.placeholderBlocks([64, 64, 64]);
     if (!o.widgets) return '<div class="empty">No overlays</div>';
     const on = x => x ? 'On' : 'Off';
-    let h = '<h2>Preset</h2><div class="grid">' + this.PRESETS.map(p => '<button type="button" class="tile mid' + (o.preset === p ? ' on' : '') + '" data-c="ovpreset" data-a="' + p + '"><b>' + p + '</b></button>').join('') + '</div>';
+    const hit = Array.isArray(o.presets) ? o.presets.find(p => p && p.match) : null;
+    const curPre = (hit && hit.id) ? String(hit.id).toLowerCase() : (o.preset ? String(o.preset).toLowerCase() : '');
+    let h = '<h2>Preset</h2><div class="grid">' + this.PRESETS.map(p => '<button type="button" class="tile mid' + (curPre === p ? ' on' : '') + '" data-c="ovpreset" data-a="' + p + '"><b>' + p + '</b></button>').join('') + '</div>';
     h += '<h2>Widgets</h2><div class="grid">' + o.widgets.map(w => '<button type="button" class="tile' + (w.on ? ' on' : '') + '" data-c="ovtoggle" data-a="' + this.esc(w.id) + '"><b>' + this.esc(w.name) + '</b><span>' + on(w.on) + '</span></button>').join('') +
       '<button type="button" class="tile' + (o.delta && o.delta.on ? ' on' : '') + '" data-c="deltaon"><b>Delta bar</b><span>' + on(o.delta && o.delta.on) + '</span></button>' +
       '<button type="button" class="tile" data-c="deltaref"><b>VS</b><span>' + this.esc(o.delta && o.delta.ref ? o.delta.ref : 'Next') + '</span></button></div>';
@@ -513,10 +515,20 @@ const PhoneApp = {
     try { const au = await this.json('/api/audit'); if (au && au.haptics) this.hapt = au.haptics; } catch (e) { }
     if (this.page === 'room') this.renderRoom();
   },
+  acPreset(a) {
+    if (!a || !a.on || a.mode !== 2) return '';
+    const f = typeof a.target_f === 'number' && isFinite(a.target_f) ? a.target_f
+      : (typeof a.target_c === 'number' && isFinite(a.target_c) ? a.target_c * 9 / 5 + 32 : NaN);
+    if (!isFinite(f)) return '';
+    if (Math.abs(f - 64.4) <= 1.5 && a.fan === 80) return 'max';
+    if (Math.abs(f - 72.5) <= 1.5 && a.fan === 102) return 'comfort';
+    if (Math.abs(f - 72.5) <= 1.5 && a.fan === 40) return 'quiet';
+    return '';
+  },
   renderRoom() {
     if (this.page !== 'room' || this.paired === 'need') return;
     const onTrack = !!(this.st || {}).onTrack, rm = this.room || {}, sc = (rm.scene || '').toLowerCase();
-    const ac = this.ac || {}, curTheme = ((this.st && this.st.theme) || 'atelier').toLowerCase();
+    const ac = this.ac || {}, pre = this.acPreset(ac), curTheme = ((this.st && this.st.theme) || 'atelier').toLowerCase();
     const curChair = ((this.hapt && this.hapt.class) || 'gt').toLowerCase(), e = x => this.esc(x);
     this.skel('room', '<div id="rBody"></div>');
 
@@ -540,8 +552,8 @@ const PhoneApp = {
         '<div class="grid" style="margin-top:10px">' +
           '<button type="button" class="tile mid' + (ac.on ? ' on' : '') + '" data-c="acpower"><b>POWER</b></button>' +
           '<button type="button" class="tile mid' + (ac.auto ? ' on' : '') + '" data-c="acauto"><b>AUTO-COOL</b></button>' +
-          '<button type="button" class="tile mid" data-c="acpreset" data-a="max"><b>MAX COOL</b></button>' +
-          '<button type="button" class="tile mid" data-c="acpreset" data-a="comfort"><b>COMFORT</b></button>' +
+          '<button type="button" class="tile mid' + (pre === 'max' ? ' on' : '') + '" data-c="acpreset" data-a="max"><b>MAX COOL</b></button>' +
+          '<button type="button" class="tile mid' + (pre === 'comfort' ? ' on' : '') + '" data-c="acpreset" data-a="comfort"><b>COMFORT</b></button>' +
         '</div></div>';
     } else {
       h += '<div class="grid">' +
@@ -616,26 +628,54 @@ const PhoneApp = {
   coachingCardHtml() {
     const c = this.coaching, e = x => this.esc(x);
     if (!c || !c.available) return '';
+    const isNum = v => typeof v === 'number' && isFinite(v);
+    const disc = String(c.discipline || '').toLowerCase();
+    const isOval = disc === 'oval' || disc === 'dirt_oval' ||
+      (!disc && /oval|speedway|talladega|martinsville|bristol|richmond|lanier|usa international|south boston|thompson|oswego|concord|myrtle|five flags|lakeland/i.test(String(c.track || '')));
+    const stats = [];
+    if (isOval) {
+      const rfPsi = isNum(c.rfPressGainPsi) ? c.rfPressGainPsi : isNum(c.rfBuildPsi) ? c.rfBuildPsi : null;
+      const fallOff = isNum(c.falloffPer10LapsSec) ? c.falloffPer10LapsSec : isNum(c.stintFallOff) ? c.stintFallOff : null;
+      const sigma = isNum(c.paceSigmaSec) ? c.paceSigmaSec : isNum(c.paceSigma) ? c.paceSigma : null;
+      if (isNum(c.peakG) && c.peakG > 0) stats.push({ k: 'PEAK G', v: c.peakG.toFixed(2) + 'G', cls: '' });
+      if (rfPsi != null) stats.push({ k: 'RF BUILD', v: (rfPsi >= 0 ? '+' : '') + rfPsi.toFixed(1) + ' PSI', cls: '' });
+      if (fallOff != null) stats.push({ k: 'FALL-OFF', v: (fallOff >= 0 ? '+' : '') + fallOff.toFixed(2) + 'S', cls: fallOff >= 0.4 ? 'loss' : '' });
+      if (sigma != null) stats.push({ k: 'PACE σ', v: sigma.toFixed(2) + 'S', cls: '' });
+      if (!stats.length) stats.push({ k: 'FULL THR', v: Math.round(c.fullThrottlePct || 0) + '%', cls: '' });
+    } else {
+      if (isNum(c.gripUtilPct) && c.gripUtilPct > 0) stats.push({ k: 'GRIP UTIL', v: Math.round(c.gripUtilPct) + '%', cls: '' });
+      if (isNum(c.peakG) && c.peakG > 0) stats.push({ k: 'PEAK G', v: c.peakG.toFixed(2) + 'G', cls: '' });
+      stats.push({ k: 'TRAIL ARC', v: Math.round(c.trailBrakePct || 0) + '%', cls: '' });
+      stats.push({ k: 'COASTING', v: Number(c.coastPct || 0).toFixed(1) + '%', cls: (c.coastPct || 0) >= 14 ? 'loss' : '' });
+      const hasAbs = c.hasAbsSystem === true || (c.hasAbsSystem !== false && (c.absDial != null || (c.absActivePct || 0) > 0));
+      if (hasAbs && stats.length < 4) stats.push({ k: 'ABS ACTIVE', v: Math.round(c.absActivePct || 0) + '%', cls: (c.absActivePct || 0) >= 30 ? 'loss' : '' });
+      if (isNum(c.exitCatches) && c.exitCatches >= 3 && stats.length < 4) stats.push({ k: 'EXIT CATCHES', v: String(c.exitCatches), cls: 'loss' });
+    }
     const dials = [];
     if (c.tc1 != null) dials.push('TC1 ' + c.tc1);
     if (c.tc2 != null) dials.push('TC2 ' + c.tc2);
-    if (c.absDial != null) dials.push('ABS ' + c.absDial);
+    if (c.hasAbsSystem !== false && c.absDial != null) dials.push('ABS ' + c.absDial);
     if (c.brakeBias != null) dials.push('BB ' + c.brakeBias + '%');
+    // Deduplicate coaching tips against headline and each other
+    const hlNorm = String(c.headline || '').trim().toLowerCase();
+    const seenTips = new Set(hlNorm ? [hlNorm] : []);
+    const tips = [c.tcAdvice, c.brakeAdvice, c.coastAdvice].filter(t => {
+      const s = String(t || '').trim();
+      if (!s) return false;
+      const k = s.toLowerCase();
+      if (seenTips.has(k)) return false;
+      seenTips.add(k);
+      return true;
+    });
     return '<div class="card coach-card">' +
-      '<span class="lbl">60 HZ PHYSICS COACH' + (c.track ? ' · ' + e(this.track(c.track)) : '') + '</span>' +
-      '<div class="coach-hl">' + e(c.headline) + '</div>' +
+      '<span class="lbl">' + (isOval ? 'OVAL STINT TELEMETRY' : 'SESSION TELEMETRY') + (c.track ? ' · ' + e(this.track(c.track)) : '') + '</span>' +
+      (c.headline ? '<div class="coach-hl">' + e(c.headline) + '</div>' : '') +
       '<div class="stats">' +
-        '<div><b>' + Math.round(c.trailBrakePct || 0) + '%</b><span>TRAIL BRAKE</span></div>' +
-        '<div><b>' + Number(c.coastPct || 0).toFixed(1) + '%</b><span>COASTING</span></div>' +
-        '<div><b>' + Math.round(c.absActivePct || 0) + '%</b><span>ABS ACTIVE</span></div>' +
-        '<div><b>' + (c.exitCatches || 0) + '</b><span>EXIT CATCHES</span></div>' +
+        stats.slice(0, 4).map(st => '<div><b' + (st.cls ? ' class="' + st.cls + '"' : '') + '>' + e(st.v) + '</b><span>' + e(st.k) + '</span></div>').join('') +
       '</div>' +
       (dials.length ? '<div class="sub">' + e(dials.join(' · ')) + '</div>' : '') +
-      '<div class="coach-tips">' +
-        (c.tcAdvice ? '<div>' + e(c.tcAdvice) + '</div>' : '') +
-        (c.brakeAdvice ? '<div>' + e(c.brakeAdvice) + '</div>' : '') +
-        (c.coastAdvice ? '<div>' + e(c.coastAdvice) + '</div>' : '') +
-      '</div></div>';
+      (tips.length ? '<div class="coach-tips">' + tips.map(t => '<div>' + e(t) + '</div>').join('') + '</div>' : '') +
+      '</div>';
   },
 
   protestsHtml() {
@@ -729,7 +769,7 @@ const PhoneApp = {
     if (!this.sessions) return this.placeholderBlocks([68, 68, 68, 68]);
     const l = this.sessions.filter(s => this.counts(s)).slice(0, 25), e = x => this.esc(x);
     if (!l.length) return '<div class="empty">No sessions</div>';
-    return '<div class="list">' + l.map(s => '<button type="button" class="row' + (s.pb ? ' pb' : '') + '" data-pick="' + e(s.file) + '" data-local="1"><div><b>' + e(this.track(s.track)) + '</b><span>' + e(this.car(s.car)) + ' · ' + e(this.kind1(s.type)) + ' · ' + e(this.when(s.ts)) + ' · ' + s.laps + ' LAPS</span></div><em>' + (s.best ? this.lap(s.best) : '') + '</em></button>').join('') + '</div>';
+    return '<div class="list">' + l.map(s => '<button type="button" class="row' + (s.pb ? ' pb' : '') + '" data-pick="' + e(s.file) + '" data-local="1"><div><b>' + e(this.track(s.track)) + '</b><span>' + e(this.car(s.car)) + ' · ' + e(this.kind1(s.type)) + ' · ' + e(this.when(s.ts)) + ' · ' + s.laps + '&nbsp;' + (s.laps === 1 ? 'LAP' : 'LAPS') + '</span></div><em>' + (s.best ? this.lap(s.best) : '') + '</em></button>').join('') + '</div>';
   },
   async openDetail(file) {
     const sc = document.getElementById('scroll');

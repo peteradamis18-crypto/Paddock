@@ -146,6 +146,7 @@ namespace IRDash
         {
             string root = IrdRoot();
             if (root == null) return false;
+            bool found = false;
             foreach (string name in new string[] { "Update", "squirrel" })
             {
                 Process[] ps;
@@ -154,13 +155,28 @@ namespace IRDash
                 {
                     try
                     {
-                        string path = p.MainModule.FileName;
-                        if (!string.IsNullOrEmpty(path) && path.StartsWith(root, StringComparison.OrdinalIgnoreCase)) return true;
+                        if (!found)
+                        {
+                            string path = p.MainModule.FileName;
+                            if (!string.IsNullOrEmpty(path) && path.StartsWith(root, StringComparison.OrdinalIgnoreCase)) found = true;
+                        }
                     }
                     catch { }
+                    finally { try { p.Dispose(); } catch { } }
                 }
+                if (found) return true;
             }
             return false;
+        }
+
+        static Version ParseAppVersion(string dirPath)
+        {
+            string name = Path.GetFileName(dirPath) ?? "";
+            string verPart = name.Length > 4 ? name.Substring(4) : "";
+            int dash = verPart.IndexOf('-');
+            if (dash >= 0) verPart = verPart.Substring(0, dash);
+            Version v;
+            return Version.TryParse(verPart, out v) ? v : new Version(0, 0);
         }
 
         public static string Exe()
@@ -171,7 +187,7 @@ namespace IRDash
                 if (root == null) return null;
                 string[] apps = Directory.GetDirectories(root, "app-*");
                 if (apps.Length == 0) return null;
-                Array.Sort(apps, delegate (string x, string y) { return new Version(Path.GetFileName(y).Substring(4)).CompareTo(new Version(Path.GetFileName(x).Substring(4))); });
+                Array.Sort(apps, delegate (string x, string y) { return ParseAppVersion(y).CompareTo(ParseAppVersion(x)); });
                 string exe = Path.Combine(apps[0], "irdashies.exe");
                 return File.Exists(exe) ? exe : null;
             }
@@ -213,6 +229,7 @@ namespace IRDash
             {
                 lastTry = DateTime.UtcNow;
                 Log.W("overlays: not restarting the overlays app while it is updating");
+                Again(8000);
                 return;
             }
             lastTry = DateTime.UtcNow;
@@ -244,10 +261,11 @@ namespace IRDash
                     if (w != null && w.ContainsKey("id")) on[Convert.ToString(w["id"])] = w.ContainsKey("enabled") && w["enabled"] is bool && (bool)w["enabled"];
                 }
                 found = true;
+                cfgKey = key; cfgOn = on;
+                return on;
             }
             catch (Exception ex) { Log.W("overlays: cannot read irdashies config: " + ex.Message); }
-            cfgKey = key; cfgOn = on;
-            return on;
+            return cfgOn;
         }
 
         // the widgets a preset switches on (read again only when its file changes); null = no such preset
@@ -300,11 +318,13 @@ namespace IRDash
             }
             // a preset is "gold" when the deck widgets are on exactly as it says
             List<string> ps = new List<string>();
+            string matchedPreset = "";
             foreach (string p in Presets)
             {
                 HashSet<string> set = PresetOn(p);
                 bool match = set != null && found;
                 if (match) foreach (string[] w in Widgets) { bool isOn = on.ContainsKey(w[0]) && on[w[0]]; if (isOn != set.Contains(w[0])) { match = false; break; } }
+                if (match && matchedPreset.Length == 0) matchedPreset = p;
                 ps.Add("{\"id\":" + Json_.S(p) + ",\"name\":" + Json_.S(p.ToUpperInvariant()) + ",\"exists\":" + (set != null ? "true" : "false") + ",\"match\":" + (match ? "true" : "false") + "}");
             }
             bool running = Proc.RunningCached("irdashies", 5);      // W0-3: a held handle or a 5 s old answer, never a scan per poll
@@ -312,7 +332,7 @@ namespace IRDash
             string saveTo = Sv(st, "preset"); if (!IsPreset(saveTo)) saveTo = "race";
             Frame f = Sdk.Latest;
             return "{\"widgets\":[" + string.Join(",", ws.ToArray()) + "],\"presets\":[" + string.Join(",", ps.ToArray()) + "]" +
-                   ",\"onCount\":" + count + ",\"saveTo\":" + Json_.S(saveTo) + ",\"running\":" + (running ? "true" : "false") +
+                   ",\"preset\":" + Json_.S(matchedPreset) + ",\"onCount\":" + count + ",\"saveTo\":" + Json_.S(saveTo) + ",\"running\":" + (running ? "true" : "false") +
                    ",\"busy\":" + (Busy ? "true" : "false") + ",\"pending\":" + (pending ? "true" : "false") +
                    ",\"waiting\":" + (pending && RigState.SessionOn ? "true" : "false") + ",\"editing\":" + (Sv(st, "editing") == "1" ? "true" : "false") +
                    ",\"driving\":" + (Program.IsDriving ? "true" : "false") + ",\"session\":" + (f.Connected ? "true" : "false") +

@@ -65,7 +65,8 @@ namespace IRDash
             public bool PPit; public int StopLap;      // R7 N11: on pit road at the last frame; the lap of its last stop (0 = none)
             public int LapIn;                          // R9: CarIdxLap at the last frame the car was in the world (0 = never)
             public double PitIn = -1;                  // W28-C: the sim time it last drove onto pit road (the pit clock)
-            public bool Fly, Cut;                      // W28-C: this lap began at the line on track (a flying lap); it went off track since
+            public bool Fly, Cut, NextCut;             // W28-C: this lap began at the line on track (a flying lap); it went off track/incident since
+            public int LastInc = -1;                   // player incident counter for unified 1x+ lap validity
         }
 
         // W28-C: a race gap that has not moved for this long is held from its last timing point, not live (the page dims it)
@@ -117,6 +118,9 @@ namespace IRDash
                 if (t <= lastT) return;          // the same sim tick again
                 lastT = t;
                 bool hasSurf = Sdk.Has(f, "CarIdxTrackSurface"), race = IsRace(f, s);
+                bool hasInc = Sdk.Has(f, "PlayerCarMyIncidentCount");
+                int meIdx = Sdk.Has(f, "PlayerCarIdx") ? (int)f.Num("PlayerCarIdx") : s.PlayerIdx;
+                int myInc = hasInc ? (int)f.Num("PlayerCarMyIncidentCount") : 0;
                 int n = Math.Min(64, s.Drivers.Length);
                 for (int i = 0; i < n; i++)
                 {
@@ -137,11 +141,24 @@ namespace IRDash
                     if (race && pit && !c.PPit && c.PP >= 0) { int lp = (int)At(f, "CarIdxLap", i); if (lp >= 1) c.StopLap = lp; }
                     if (pit && !c.PPit) c.PitIn = t;                 // W28-C: the pit clock starts as the car drives onto pit road
                     // W28-C: lap validity (iRacing has no LapInvalidated channel): a lap begun at the line on track is a flying lap; off
-                    // track (surface 0) anywhere on it and iRacing will not count it in practice or qualifying
-                    if (c.PP < 0) c.Fly = false;
-                    else if (c.PP > 0.75 && pct < 0.25 && t - c.PT <= 1.5) { c.Fly = !pit && surf != 1 && surf != 2; c.Cut = false; }
-                    if (pit) c.Fly = false;
-                    if (surf == 0) c.Cut = true;
+                    // track (surface 0) or 1x+ incident anywhere on it and iRacing will not count it in practice or qualifying
+                    if (c.PP < 0) { c.Fly = false; c.NextCut = false; }
+                    else if (c.PP > 0.75 && pct < 0.25 && t - c.PT <= 1.5) { c.Fly = !pit && surf != 1 && surf != 2; c.Cut = c.NextCut; c.NextCut = false; }
+                    if (pit) { c.Fly = false; c.Cut = false; c.NextCut = false; }
+                    if (surf == 0)
+                    {
+                        c.Cut = true;
+                        if (pct > 0.85) c.NextCut = true;
+                    }
+                    if (i == meIdx && hasInc)
+                    {
+                        if (c.LastInc >= 0 && myInc - c.LastInc >= 1 && c.Fly && !pit)
+                        {
+                            c.Cut = true;
+                            if (pct > 0.85) c.NextCut = true;
+                        }
+                        c.LastInc = myInc;
+                    }
                     c.PPit = pit;
                     Step(c, d.ClassId, pct, t, pit);
                     c.PP = pct; c.PT = t; c.PSurf = surf;
@@ -475,12 +492,19 @@ namespace IRDash
                 string pfs = (pf & 0x04) != 0 ? "free" : (pf & 0x02) != 0 ? "wave" : (pf & 0x01) != 0 ? "eol" : null;
                 if (pfs != null) sb.Append(",\"paceFlag\":").Append(Json_.S(pfs));
             }
-            if (Sdk.Has(f, "TrackWetness") || Sdk.Has(f, "Precipitation"))
+            if (Sdk.Has(f, "TrackWetness") || Sdk.Has(f, "Precipitation") || Sdk.Has(f, "TrackTempCrew") || Sdk.Has(f, "AirTemp"))
             {
                 int wet = Sdk.Has(f, "TrackWetness") ? (int)f.Num("TrackWetness") : 0;
                 int rain = Sdk.Has(f, "Precipitation") ? (int)Math.Round(f.Num("Precipitation") * 100.0) : 0;
                 bool dw = Sdk.Has(f, "WeatherDeclaredWet") && f.Num("WeatherDeclaredWet") != 0;
-                sb.Append(",\"weather\":{\"wet\":").Append(wet).Append(",\"rain\":").Append(rain).Append(",\"declaredWet\":").Append(dw ? "true" : "false").Append('}');
+                bool hasTrackC = Sdk.Has(f, "TrackTempCrew") || Sdk.Has(f, "TrackTemp");
+                double trackC = Sdk.Has(f, "TrackTempCrew") ? f.Num("TrackTempCrew") : f.Num("TrackTemp");
+                bool hasAirC = Sdk.Has(f, "AirTemp");
+                double airC = hasAirC ? f.Num("AirTemp") : 0;
+                sb.Append(",\"weather\":{\"wet\":").Append(wet).Append(",\"rain\":").Append(rain)
+                  .Append(",\"declaredWet\":").Append(dw ? "true" : "false")
+                  .Append(",\"trackC\":").Append(hasTrackC ? trackC.ToString("0.0", Inv) : "null")
+                  .Append(",\"airC\":").Append(hasAirC ? airC.ToString("0.0", Inv) : "null").Append('}');
             }
             int outLap = race && !done && mine != null ? OutLap(mine, pen) : 0;
             if (outLap > 0) sb.Append(",\"out\":").Append(outLap);

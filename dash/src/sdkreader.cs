@@ -52,6 +52,7 @@ namespace IRDash
         internal static bool PublishPumpFrame(Frame f) { return Publish(f, true); }
         static void ParseSession(Frame f)
         {
+            string carName = null;
             lock (sessGate)
             {
                 if (f.Seq < Latest.Seq) return;          // a newer frame is already out: its own call parses (or clears)
@@ -65,6 +66,11 @@ namespace IRDash
                 catch (Exception ex) { RigState.LogOnce("sdk session", "sdk: session yaml: " + ex.Message); }
                 session = s;
                 RigState.FeedOfficial(s != null && s.Official);      // W47-B: rig.official, the FRIENDS refusal, the voice's official rule
+                if (s != null && s.Me != null && !string.IsNullOrEmpty(s.Me.CarName)) carName = s.Me.CarName;
+            }
+            if (!string.IsNullOrEmpty(carName))
+            {
+                try { SensitSync.OnCarChanged(carName); } catch { }
             }
         }
 
@@ -77,7 +83,7 @@ namespace IRDash
             "IsReplayPlaying", "SessionNum", "DisplayUnits", "EngineWarnings",      // the race page review: replay gate, session, units, pit limiter
             "CarIdxLastLapTime", "CarIdxBestLapTime", "CarIdxLapCompleted", "CarIdxTrackSurface",      // 1000x R1 (PLAN section 3): last/best per car, laps
             "LapCurrentLapTime", "LapDeltaToSessionBestLap", "LapDeltaToSessionBestLap_OK",            // down, status chips, the running lap clock, the split
-            "PlayerCarTowTime", "PitsOpen", "CarIdxPaceFlags", "TrackWetness", "Precipitation", "WeatherDeclaredWet" }; // R9 + 2026 edge cases: tow, pit lane open, pace flags, weather
+            "PlayerCarTowTime", "PitsOpen", "CarIdxPaceFlags", "TrackWetness", "Precipitation", "WeatherDeclaredWet", "TrackTempCrew", "AirTemp" }; // R9 + 2026 edge cases: tow, pit lane open, pace flags, weather & temps
         // the names a stream asked for: ?set=race wins over ?vars= (exactly the 24, nothing else); null = unknown set
         public static string[] SetNames(string set) { return set == "race" ? RaceSet : set == "engineer" ? EngineerSet : null; }
 

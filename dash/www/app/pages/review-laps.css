@@ -10,8 +10,8 @@
   padding: 12px 36px 14px;
   display: grid;
   grid-template-columns: 280px minmax(0, 1fr);
-  grid-template-rows: 214px 484px minmax(0, 1fr);
-  gap: 10px 28px;
+  grid-template-rows: 210px 26px 456px minmax(0, 1fr);
+  gap: 8px 28px;
   overflow: hidden;
 }
 .rl.only-msg > section { visibility: hidden; }
@@ -24,15 +24,16 @@
   display: flex; align-items: center; justify-content: center;
   background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-sm);
 }
+.rl .rl-map-canvas { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; position: relative; }
 .rl .rl-map-host canvas, .rl .rl-map-host svg { max-width: 100%; max-height: 100%; display: block; }
-.rl .rl-map-lenses { flex: none; display: flex; gap: 6px; justify-content: center; }
+.rl .rl-map-lenses { flex: none; display: flex; gap: 4px; justify-content: center; }
 .rl .rl-lens {
-  flex: 1; text-align: center; padding: 3px 6px; border: 1px solid var(--line-strong); border-radius: 4px;
-  background: var(--panel); color: var(--ink-3); font-size: var(--t-micro); font-weight: 700; letter-spacing: var(--track);
+  flex: 1; text-align: center; padding: 3px 4px; border: 1px solid var(--line-strong); border-radius: 4px;
+  background: var(--panel); color: var(--ink-3); font-size: var(--t-micro); font-weight: 700; letter-spacing: .04em;
   cursor: pointer; transition: border-color var(--fast) var(--ease), color var(--fast) var(--ease);
 }
 .rl .rl-lens:hover { border-color: var(--ink); color: var(--ink); }
-.rl .rl-lens.on { border-color: var(--ink); background: var(--raise); color: var(--ink); }
+.rl .rl-lens.on { border-color: var(--gold); background: var(--gold-wash); color: var(--gold); }
 
 /* Top-right workbench header bar + lap & reference selectors */
 .rl .rl-top { grid-column: 2; grid-row: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 6px; overflow: hidden; }
@@ -43,7 +44,7 @@
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .rl .rl-hint { flex: none; font-size: var(--t-micro); font-weight: 600; letter-spacing: var(--track); color: var(--ink-3); white-space: nowrap; }
-.rl .rl-reset { min-height: 34px; padding: 0 12px; font-size: var(--t-micro); flex: none; border-color: var(--gold-dim); color: var(--gold); }
+.rl .rl-reset { min-height: 36px; padding: 0 12px; font-size: var(--t-micro); flex: none; border-color: var(--gold-dim); color: var(--gold); }
 .rl .rl-reset:hover { border-color: var(--gold); background: var(--gold-wash); color: var(--gold); }
 
 .rl .rl-pick { display: flex; flex-direction: column; gap: 6px; }
@@ -94,11 +95,27 @@
 .rl .rl-vs b.gain { color: var(--gain); }
 .rl .rl-vs b.loss { color: var(--loss); }
 
-/* Row 2: 6-lane telemetry stack (DELTA, SPEED, BRAKE % ABS, THROTTLE % COAST, STEERING, GEAR) + Readout */
+/* Row 2: 24-Micro-Sector Timing Ribbon */
+.rl .rl-msect {
+  grid-column: 1 / -1; grid-row: 2; display: flex; align-items: center; gap: 12px; min-height: 0;
+}
+.rl .rl-msect .ms-lbl { flex: none; font-size: var(--t-micro); font-weight: 700; letter-spacing: var(--track); color: var(--ink-3); white-space: nowrap; }
+.rl .rl-msect .ms-bar { flex: 1; display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 3px; height: 18px; }
+.rl .rl-msect .ms-pill {
+  height: 100%; border-radius: 3px; background: var(--raise); border: 1px solid var(--line); cursor: pointer;
+  transition: border-color var(--fast) var(--ease), opacity var(--fast) var(--ease);
+}
+.rl .rl-msect .ms-pill:hover { border-color: var(--ink); }
+.rl .rl-msect .ms-pill.pu { background: var(--timing-purple); border-color: var(--timing-purple); }
+.rl .rl-msect .ms-pill.gn { background: var(--gain); border-color: var(--gain); }
+.rl .rl-msect .ms-pill.am { background: var(--amber); border-color: var(--amber); }
+.rl .rl-msect .ms-pill.ls { background: var(--loss); border-color: var(--loss); }
+
+/* Row 3: 6-lane telemetry stack (DELTA, SPEED, BRAKE % ABS, THROTTLE % COAST, STEERING, GEAR) + Readout */
 .rl .rl-stack {
-  grid-column: 1 / -1; grid-row: 2; position: relative;
-  display: grid; grid-template-columns: minmax(0, 1fr) 380px; grid-template-rows: minmax(0, 1fr);
-  min-height: 0; overflow: hidden; gap: 20px; border-top: 1px solid var(--line); padding-top: 8px;
+  grid-column: 1 / -1; grid-row: 3; position: relative;
+  display: grid; grid-template-columns: minmax(0, 1fr) 412px; grid-template-rows: minmax(0, 1fr);
+  min-height: 0; overflow: hidden; gap: 20px; border-top: 1px solid var(--line); padding-top: 6px;
   transition: opacity var(--fast) var(--ease);
 }
 .rl .rl-stack.busy { opacity: .5; }
@@ -109,14 +126,14 @@
 .rl .rl-noref { position: absolute; left: 50%; top: 56px; transform: translateX(-50%); margin: 0; font-size: var(--t-body); letter-spacing: var(--track); color: var(--ink-3); pointer-events: none; }
 .rl .rl-chartmsg { margin: 0; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: var(--t-body); letter-spacing: var(--track); color: var(--ink-3); }
 
-/* Row 3: 10-column Corner Breakdown Table */
-.rl .rl-corners { grid-column: 1 / -1; grid-row: 3; min-height: 0; display: flex; flex-direction: column; border-top: 1px solid var(--line); padding-top: 6px; }
+/* Row 4: Corner Breakdown Table (exact 36px row boundaries so no row is clipped mid-line) */
+.rl .rl-corners { grid-column: 1 / -1; grid-row: 4; min-height: 0; display: flex; flex-direction: column; border-top: 1px solid var(--line); padding-top: 4px; }
 .rl .rl-tblbox { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
 .rl .rl-tbl th {
-  padding: 6px 10px; background: var(--bg); position: sticky; top: 0; z-index: 2;
+  height: 32px; padding: 0 10px; background: var(--bg); position: sticky; top: 0; z-index: 2;
   font-size: var(--t-micro); white-space: nowrap;
 }
-.rl .rl-tbl td { padding: 6px 10px; font-size: var(--t-body); line-height: 1.2; white-space: nowrap; }
+.rl .rl-tbl td { height: 36px; padding: 0 10px; font-size: var(--t-label); line-height: 1; white-space: nowrap; }
 .rl .rl-tbl tbody tr { cursor: pointer; transition: background-color var(--fast) var(--ease); }
 .rl .rl-tbl tbody tr:hover td { background: var(--panel); }
 .rl .rl-tbl tr.on td { background: var(--raise); }

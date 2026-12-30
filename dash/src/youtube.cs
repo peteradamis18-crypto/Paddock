@@ -464,8 +464,10 @@ namespace IRDash
             string useDesc = (description ?? "").Trim();
             if (useDesc.Length == 0)
             {
-                List<Chapter> ch = (v == "hl" || v == "highlights") ? Pack.HlChapters(r) : cp.Chapters;
-                useDesc = Cuts.About(f) + "\n\n" + Cuts.Chapters(ch, Signoff);
+                bool isShort = v == "short" || v == "shorts" || v == "9x16";
+                List<Chapter> ch = isShort ? new List<Chapter>() : (v == "hl" || v == "highlights") ? Pack.HlChapters(r) : cp.Chapters;
+                string chTxt = Cuts.Chapters(ch, Signoff);
+                useDesc = Cuts.About(f) + (chTxt.Length > 0 ? "\n\n" + chTxt : "");
             }
             IList<string> useTags = (tags != null && tags.Count > 0) ? tags : (IList<string>)Cuts.Tags(f);
 
@@ -485,9 +487,6 @@ namespace IRDash
                 }
                 catch { }
             }
-
-            if (hudOverlay)
-                Log.W("youtube: " + key + " requested with Broadcast Telemetry HUD overlay");
 
             return Enqueue(key, file, useTitle, useDesc, privacy, thumb, useTags, publishAt, out message);
         }
@@ -606,7 +605,7 @@ namespace IRDash
             List<Chapter> ch = cp.Chapters;
             if (v == "hl" || v == "highlights") { title = Library.HighlightsTitle(title); ch = Pack.HlChapters(r); }
             else if (v == "talk" || v == "commentary") title = Commentary.TitleWith(title);
-            else if (v == "short" || v == "shorts" || v == "9x16") title = title.Length <= 62 ? (title + " #Shorts") : title;
+            else if (v == "short" || v == "shorts" || v == "9x16") { title = title.Length <= 62 ? (title + " #Shorts") : title; ch = new List<Chapter>(); }
 
             string about = Cuts.About(f);
             string chText = Cuts.Chapters(ch, Signoff);
@@ -1530,14 +1529,14 @@ namespace IRDash
                     {
                         next = RangeEnd(p) + 1;          // Google's byte, even when it kept less than was sent
                         double sec = Math.Max(0.05, sw.Elapsed.TotalSeconds);
-                        double instMbps = (len / 1048576.0) / sec;
+                        double instMbps = (len * 8.0 / 1048576.0) / sec;
                         lock (gate)
                         {
                             s.Sent = next; SaveSession(s);
                             r.Tries = 0; r.Kind = "sharing"; r.Error = "";
                             r.BytesSent = next; r.BytesTotal = size;
                             r.Mbps = r.Mbps > 0 ? (r.Mbps * 0.6 + instMbps * 0.4) : instMbps;
-                            r.EtaSec = r.Mbps > 0.01 ? (int)Math.Ceiling(((size - next) / 1048576.0) / r.Mbps) : 0;
+                            r.EtaSec = r.Mbps > 0.01 ? (int)Math.Ceiling(((size - next) * 8.0 / 1048576.0) / r.Mbps) : 0;
                             r.Pct = (int)Math.Min(99, next * 100 / size);
                             Save();
                         }

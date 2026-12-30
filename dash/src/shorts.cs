@@ -42,6 +42,9 @@ namespace IRDash
 
         // Test seam: overrides ffmpeg invocation in unit tests (args -> exit code)
         public static Func<string, int> TestFfmpeg;
+        // Wired by irdash.cs to Pack.Story so decisive passes & wheel-to-wheel battles are scored while standalone tests stay decoupled
+        public static Func<RaceInfo, List<RaceMarker>> StoryMarkersHook;
+        static volatile bool lastYielded;
 
         public static bool Handles(string c) { return string.Equals(c, "shorts", StringComparison.OrdinalIgnoreCase); }
 
@@ -64,7 +67,8 @@ namespace IRDash
         static string EscapeDrawText(string s)
         {
             if (string.IsNullOrEmpty(s)) return "";
-            return s.Replace("\\", "\\\\").Replace(":", "\\:").Replace("'", "\\'").Replace("%", "\\%").Replace(",", "\\,").Replace("[", "\\[").Replace("]", "\\]");
+            // Replace ASCII apostrophe with Unicode right single quote (U+2019) so ffmpeg drawtext single-quoted text never breaks
+            return s.Replace("'", "\u2019").Replace("\\", "\\\\").Replace(":", "\\:").Replace("%", "\\%").Replace(",", "\\,").Replace("[", "\\[").Replace("]", "\\]");
         }
 
         static string FontSpec()
@@ -144,23 +148,37 @@ namespace IRDash
                  + vcodec + " -c:a aac -b:a 192k -movflags +faststart \"" + dstMp4 + "\"";
         }
 
-        // Auto-select the #1 highest-scoring Race Story moment from markers (decisive pass / lead > battle > overtake > start chaos > best lap > incident — NEVER blindly 00:00-00:59!)
+        // Auto-select the #1 highest-scoring Race Story moment from Pack.Story + markers (decisive pass / lead > battle > overtake > start chaos > best lap > incident — NEVER blindly 00:00-00:59!)
         public static bool PickBestWindow(RaceInfo r, out double fromSec, out double durSec, out string hookLabel)
         {
             fromSec = 0;
             durSec = DefaultShortSec;
             hookLabel = "RACE HIGHLIGHT";
-            if (r == null || r.Markers == null || r.Markers.Count == 0) return false;
+            if (r == null) return false;
+
+            List<RaceMarker> pool = new List<RaceMarker>();
+            if (r.Markers != null) pool.AddRange(r.Markers);
+            Func<RaceInfo, List<RaceMarker>> sh = StoryMarkersHook;
+            if (sh != null)
+            {
+                try
+                {
+                    List<RaceMarker> extra = sh(r);
+                    if (extra != null && extra.Count > 0) pool.AddRange(extra);
+                }
+                catch { }
+            }
+            if (pool.Count == 0) return false;
 
             double startSec = -1;
-            for (int i = 0; i < r.Markers.Count; i++)
-                if (r.Markers[i] != null && string.Equals(r.Markers[i].Kind, "start", StringComparison.OrdinalIgnoreCase)) { startSec = r.Markers[i].Sec; break; }
+            for (int i = 0; i < pool.Count; i++)
+                if (pool[i] != null && string.Equals(pool[i].Kind, "start", StringComparison.OrdinalIgnoreCase)) { startSec = pool[i].Sec; break; }
 
             RaceMarker best = null;
             int bestScore = -1;
-            for (int i = 0; i < r.Markers.Count; i++)
+            for (int i = 0; i < pool.Count; i++)
             {
-                RaceMarker m = r.Markers[i];
+                RaceMarker m = pool[i];
                 if (m == null) continue;
                 string k = (m.Kind ?? "").ToLowerInvariant();
                 string lbl = (m.Label ?? "").ToUpperInvariant();
@@ -357,16 +375,30 @@ namespace IRDash
 
         public static bool RenderVerticalSync(string srcMp4, string dstMp4, double fromSec, double durSec, string hookText, string subText)
         {
+            lastYielded = false;
             if (string.IsNullOrEmpty(srcMp4) || string.IsNullOrEmpty(dstMp4)) return false;
             string tmp = dstMp4 + ".part.mp4";
             try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
             lock (gate) { if (busy) { pct = 25; lastMsg = "Encoding 9:16 Short (NVENC)"; } }
             int rc = RunTool(BuildFfmpegArgs(srcMp4, tmp, fromSec, durSec, true, hookText, subText));
+            if (rc == -1)
+            {
+                // Yielded for sim start: NEVER fall back to CPU libx264 while iRacing is launching
+                try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+                lastYielded = true;
+                return false;
+            }
             if (rc != 0)
             {
                 try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
                 lock (gate) { if (busy) { pct = 55; lastMsg = "Encoding 9:16 Short (CPU fallback)"; } }
                 rc = RunTool(BuildFfmpegArgs(srcMp4, tmp, fromSec, durSec, false, hookText, subText));
+                if (rc == -1)
+                {
+                    try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+                    lastYielded = true;
+                    return false;
+                }
             }
             if (rc != 0 || (TestFfmpeg == null && (!File.Exists(tmp) || new FileInfo(tmp).Length < 1000)))
             {
@@ -395,12 +427,13 @@ namespace IRDash
             {
                 Log.W("shorts: rendering 9:16 Short for " + id + " (" + fromSec.ToString("0.0", Inv) + "s +" + durSec.ToString("0.0", Inv) + "s, " + hookLabel + ")");
                 bool ok = RenderVerticalSync(src, dst, fromSec, durSec, hookLabel, subText);
+                bool yld = !ok && lastYielded;
                 lock (gate)
                 {
                     pct = ok ? 100 : 0;
-                    lastMsg = ok ? ("9:16 Short ready: " + Path.GetFileName(dst)) : ("9:16 render failed for " + id);
+                    lastMsg = ok ? ("9:16 Short ready: " + Path.GetFileName(dst)) : (yld ? "yielded" : ("9:16 render failed for " + id));
                 }
-                Log.W("shorts: " + (ok ? "saved " + dst : "failed for " + id));
+                Log.W("shorts: " + (ok ? "saved " + dst : (yld ? "yielded for sim start (" + id + ")" : "failed for " + id)));
             }
             catch (Exception ex) { lock (gate) { pct = 0; lastMsg = "error: " + ex.Message; } Log.W("shorts: " + ex.Message); }
             finally { lock (gate) { busy = false; currentId = ""; } }
@@ -422,20 +455,25 @@ namespace IRDash
             try
             {
                 List<RaceInfo> all = SessionIndex.All(true);
-                int n = 0;
+                int n = 0, recentAdded = 0;
                 for (int i = 0; i < all.Count && n < 24; i++)
                 {
                     RaceInfo r = all[i];
                     if (r == null || string.IsNullOrEmpty(r.File)) continue;
                     string sp = ShortPathOf(r.File), lp = LlcPathOf(r.File);
                     bool hasShort = File.Exists(sp), hasLlc = File.Exists(lp);
-                    if (!hasShort && !hasLlc) continue;
+                    if (!hasShort && !hasLlc)
+                    {
+                        if (recentAdded >= 10 || !File.Exists(r.File)) continue;
+                        recentAdded++;
+                    }
                     long shortBytes = 0;
                     if (hasShort) { try { shortBytes = new FileInfo(sp).Length; } catch { } }
                     if (n > 0) sb.Append(',');
                     sb.Append("{\"id\":").Append(Json_.S(r.Id))
                       .Append(",\"track\":").Append(Json_.S(r.Track ?? ""))
                       .Append(",\"car\":").Append(Json_.S(r.Car ?? ""))
+                      .Append(",\"sec\":").Append(r.Sec.ToString("0.0", Inv))
                       .Append(",\"hasShort\":").Append(hasShort ? "true" : "false")
                       .Append(",\"shortFile\":").Append(Json_.S(hasShort ? sp : ""))
                       .Append(",\"shortMb\":").Append((shortBytes / 1048576.0).ToString("0.0", Inv))

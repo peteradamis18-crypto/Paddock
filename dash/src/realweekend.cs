@@ -65,6 +65,7 @@ namespace IRDash
         static double weatherTempF, weatherWindMph;
         static string weatherSky = "";
         static int fetching;
+        static int launching;
 
         public static bool Handles(string c) { return string.Equals(c, "rwlaunch", StringComparison.OrdinalIgnoreCase); }
 
@@ -141,29 +142,57 @@ namespace IRDash
 
         public static bool Do(string c, string a)
         {
-            if (!Handles(c) || RigState.SessionOn) return false;
+            if (!Handles(c) || RigState.SessionOn || RigState.SimLoading) return false;
             Ev ev = PickCurrent(DateTime.UtcNow);
             if (ev == null) return false;
-            try
+            if (Watch.IrdeckPath == null || !File.Exists(Watch.IrdeckPath)) { Log.W("realweekend: irdeck.exe not found"); return false; }
+            if (Interlocked.CompareExchange(ref launching, 1, 0) != 0) return true;
+            bool practice = string.Equals(a, "practice", StringComparison.OrdinalIgnoreCase);
+            Thread t = new Thread(delegate ()
             {
-                VoiceCore.Lists l = VoiceCore.ReadLists(MyDrive.ListsJson());
-                string car = MatchItem(l.Cars, ev.Car);
-                string track = MatchItem(l.Tracks, ev.Track);
-                if (car.Length == 0 || track.Length == 0) return false;
-                MyDrive.Do("mdpick", "c" + Fnv(car));
-                MyDrive.Do("mdpick", "t" + Fnv(track));
-                List<string> ls;
-                if (ev.Layout.Length > 0 && l.Layouts.TryGetValue(track, out ls))
+                try
                 {
-                    string lay = MatchItem(ls, ev.Layout);
-                    if (lay.Length > 0) MyDrive.Do("mdpick", "l" + Fnv(track + "|" + lay));
+                    VoiceCore.Lists l = VoiceCore.ReadLists(MyDrive.ListsJson());
+                    string car = MatchItem(l.Cars, ev.Car);
+                    string track = MatchItem(l.Tracks, ev.Track);
+                    if (car.Length > 0 && track.Length > 0)
+                    {
+                        RunIrdeckSync("mydrive pick " + MyDrive.Id('c', car), 30000);
+                        RunIrdeckSync("mydrive pick " + MyDrive.Id('t', track), 30000);
+                        List<string> ls;
+                        if (ev.Layout.Length > 0 && l.Layouts.TryGetValue(track, out ls))
+                        {
+                            string lay = MatchItem(ls, ev.Layout);
+                            if (lay.Length > 0) RunIrdeckSync("mydrive pick " + MyDrive.Id('l', track + "|" + lay), 30000);
+                        }
+                    }
+                    else
+                    {
+                        // Combo not yet in career-cache: fall back cleanly to mydrive set with the marquee car/track/layout
+                        Func<string, string> q = delegate (string s) { return "\"" + (s ?? "").Replace("\"", "") + "\""; };
+                        car = ev.Car; track = ev.Track;
+                        RunIrdeckSync("mydrive set " + q(ev.Car) + " " + q(ev.Track) + " " + q(ev.Layout), 30000);
+                    }
+                    if (RigState.SessionOn || RigState.SimLoading) return;
+                    if (practice) MyDrive.Do("mdstart", "");
+                    else AiLevel.Do("ailevel", "start");
+                    Log.W("realweekend: launched " + ev.Series + " " + ev.Name + " (" + car + " @ " + track + ")");
                 }
-                if (string.Equals(a, "practice", StringComparison.OrdinalIgnoreCase)) MyDrive.Do("mdstart", "");
-                else AiLevel.Do("ailevel", "start");
-                Log.W("realweekend: launched " + ev.Series + " " + ev.Name + " (" + car + " @ " + track + ")");
-                return true;
+                catch (Exception ex) { Log.W("realweekend launch: " + ex.Message); }
+                finally { Interlocked.Exchange(ref launching, 0); }
+            });
+            t.IsBackground = true; t.Priority = ThreadPriority.BelowNormal; t.Name = "RealWeekendLaunch"; t.Start();
+            return true;
+        }
+
+        static void RunIrdeckSync(string args, int timeoutMs)
+        {
+            System.Diagnostics.ProcessStartInfo psi = new System.Diagnostics.ProcessStartInfo(Watch.IrdeckPath, args);
+            psi.UseShellExecute = false; psi.CreateNoWindow = true; psi.WorkingDirectory = Path.GetDirectoryName(Watch.IrdeckPath);
+            using (System.Diagnostics.Process p = System.Diagnostics.Process.Start(psi))
+            {
+                if (!p.WaitForExit(timeoutMs)) { try { p.Kill(); } catch { } Log.W("realweekend: '" + args + "' took too long"); }
             }
-            catch (Exception ex) { Log.W("realweekend launch: " + ex.Message); return false; }
         }
 
         static string MatchItem(List<string> items, string want)
@@ -173,13 +202,6 @@ namespace IRDash
             string w = want.ToLowerInvariant();
             foreach (string s in items) if (s.ToLowerInvariant().Contains(w) || w.Contains(s.ToLowerInvariant())) return s;
             return "";
-        }
-
-        static string Fnv(string s)
-        {
-            uint h = 2166136261u;
-            foreach (byte b in Encoding.UTF8.GetBytes((s ?? "").ToLowerInvariant())) { h ^= b; h *= 16777619u; }
-            return h.ToString("x8", Inv);
         }
 
         public static string Json()

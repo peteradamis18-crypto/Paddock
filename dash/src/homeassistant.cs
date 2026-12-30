@@ -53,8 +53,33 @@ namespace IRDash
         static int unavailableCount = 0;
         static int showroomGen = 0;
         static bool wasPlaying = false;
+        static string pendingScene;
+        static string pendingWhy;
+        static bool workerRunning;
 
         public static bool Handles(string c) { return string.Equals(c, "room", StringComparison.OrdinalIgnoreCase); }
+
+        public static void Init()
+        {
+            try
+            {
+                string ini = Program.IniFile;
+                if (string.IsNullOrEmpty(ini) || !File.Exists(ini)) return;
+                foreach (string raw in File.ReadAllLines(ini))
+                {
+                    string t = raw.Trim();
+                    if (t.Length == 0 || t.StartsWith(";") || t.StartsWith("#")) continue;
+                    int e = t.IndexOf('=');
+                    if (e <= 0) continue;
+                    if (string.Equals(t.Substring(0, e).Trim(), "ha_auto", StringComparison.OrdinalIgnoreCase))
+                    {
+                        Auto = t.Substring(e + 1).Trim() != "0";
+                        break;
+                    }
+                }
+            }
+            catch { }
+        }
 
         static string TokenPath()
         {
@@ -80,6 +105,15 @@ namespace IRDash
         {
             if (!Handles(c)) return false;
             string scene = (a ?? "").Trim().ToLowerInvariant();
+            if (scene == "auto" || scene == "auto_toggle" || scene == "auto_on" || scene == "auto_off")
+            {
+                bool next = scene == "auto_on" ? true : scene == "auto_off" ? false : !Auto;
+                Auto = next;
+                if (!string.IsNullOrEmpty(Program.IniFile))
+                    Config.SetKey(Program.IniFile, "ha_auto", Auto ? "1" : "0");
+                Log.W("room: auto-scene " + (Auto ? "on" : "off"));
+                return true;
+            }
             if (!Scenes.Contains(scene)) return false;
             if (!Configured) { Log.W("room: no dash\\ha.token configured"); return false; }
             ApplyAsync(scene, "press");
@@ -127,12 +161,33 @@ namespace IRDash
 
         static void ApplyAsync(string scene, string why)
         {
-            Thread t = new Thread(delegate ()
+            if (scene != "showroom") Interlocked.Increment(ref showroomGen);
+            bool start = false;
+            lock (gate)
             {
-                try { Apply(scene, why); }
-                catch (Exception ex) { lock (gate) lastErr = ex.Message; Log.W("room: " + scene + " failed: " + ex.Message); }
-            });
+                pendingScene = scene;
+                pendingWhy = why;
+                if (!workerRunning) { workerRunning = true; start = true; }
+            }
+            if (!start) return;
+            Thread t = new Thread(WorkerLoop);
             t.IsBackground = true; t.Priority = ThreadPriority.BelowNormal; t.Name = "RoomHA"; t.Start();
+        }
+
+        static void WorkerLoop()
+        {
+            while (true)
+            {
+                string sc, wh;
+                lock (gate)
+                {
+                    if (pendingScene == null) { workerRunning = false; return; }
+                    sc = pendingScene; wh = pendingWhy;
+                    pendingScene = null; pendingWhy = null;
+                }
+                try { Apply(sc, wh); }
+                catch (Exception ex) { lock (gate) lastErr = ex.Message; Log.W("room: " + sc + " failed: " + ex.Message); }
+            }
         }
 
         static string GetCachedStatesRaw(string tok)

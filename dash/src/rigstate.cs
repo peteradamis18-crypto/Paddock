@@ -347,7 +347,7 @@ namespace IRDash
     {
         // ---- session guards: these click in iRacing, launch, restart or change files, so never while a session is on ----
         static readonly HashSet<string> GuardedDo = new HashSet<string> {
-            "mdfindcar", "mdfindtrack", "mdfindlayout", "mdstart",      // MY DRIVE: iRacing UI automation (irdeck mydrive)
+            "mdfindcar", "mdfindtrack", "mdfindlayout", "mdstart", "mddrive", "rwlaunch", // MY DRIVE & RealWeekend: iRacing UI automation (irdeck mydrive)
             "ovapply", "ovedit",                                         // OVERLAYS: restarts irdashies / sends its hotkey and moves focus
             "racedelete", "vkdelete",                                    // the Vault and the recorder: deletes of GB files
             "racetrash", "raceundo", "raceempty", "racefree", "ytsignin", "raceshare", // W1-1 RACES library: moves and deletes of GB files; W1-2: SIGN IN opens a browser
@@ -537,7 +537,7 @@ namespace IRDash
         {
             if (c == null) return false;
             if (c == "key") return PhoneSessionKeys.Contains((a ?? "").Trim());
-            if (c.StartsWith("rp", StringComparison.Ordinal)) return inSession && (replaying || !onTrack);
+            if (c.StartsWith("rp", StringComparison.Ordinal) || c == "tvdir") return inSession && (replaying || !onTrack);
             return PhoneSessionCmds.Contains(c);
         }
     }

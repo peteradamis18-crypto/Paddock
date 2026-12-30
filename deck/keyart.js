@@ -28,15 +28,50 @@ var KEYART = (function () {
     anodized: '#0e1014', pitOrange: '#e06c1f', audioBlue: '#2f7cf6', techCyan: '#3ccbea', mediaPurple: '#b36bff'
   };
 
-  // Functional accent color by glyph for monochrome (white/grey) keys — gives instant motorsport zone recognition without rainbow clutter
+  // Explicit 4-Zone Motorsport Bezel Discipline (pit, radio, sys, media, gold, red, none)
+  var ZONES = {
+    pit: C.pitOrange,
+    radio: C.audioBlue,
+    sys: C.techCyan,
+    media: C.mediaPurple,
+    gold: C.gold,
+    red: C.red,
+    none: null
+  };
+
+  // Backwards-compatibility fallback accent by glyph when no explicit zone/bezel is provided
   var ZONE_ACCENT = {
-    pump: C.pitOrange, tire: C.pitOrange, wrench: C.pitOrange, clear: C.pitOrange, garage: C.pitOrange,
+    pump: C.pitOrange, pump_plus: C.pitOrange, tire: C.pitOrange, wrench: C.pitOrange, clear: C.pitOrange, haptics: C.pitOrange, seat: C.pitOrange, bolt: C.pitOrange,
     voldown: C.audioBlue, volup: C.audioBlue, headset: C.audioBlue, sliders: C.audioBlue, mic: C.audioBlue, chat: C.audioBlue, music: C.audioBlue,
     chart: C.techCyan, eye: C.techCyan, snow: C.techCyan, gauge: C.techCyan, home: C.techCyan, watch: C.techCyan,
-    thermo: C.techCyan, pitdelta: C.techCyan, shield: C.techCyan,
-    film: C.mediaPurple, replay: C.mediaPurple, skip: C.mediaPurple, restart: C.mediaPurple, pause: C.mediaPurple, pin: C.mediaPurple, back: C.mediaPurple, camera: C.mediaPurple,
-    rec: C.red, bulb: C.gold, star: C.gold, bolt: C.gold, seat: C.amber, palette: C.techCyan
+    thermo: C.techCyan, pitdelta: C.techCyan, shield: C.techCyan, doctor: C.techCyan, wheel: C.techCyan, garage: C.techCyan,
+    film: C.mediaPurple, replay: C.mediaPurple, skip: C.mediaPurple, restart: C.mediaPurple, pause: C.mediaPurple, pin: C.mediaPurple, back: C.mediaPurple, camera: C.mediaPurple, rec: C.mediaPurple,
+    bulb: C.gold, sun: C.gold, star: C.gold, palette: C.gold
   };
+
+  // Cache explicit zone/bezel from window.DECK_LAYOUT so render.html (which passes label/glyph/role/show) gets exact layout zones
+  var _layoutRef = null, _layoutZones = null;
+  function layoutKeySig(label, glyph, role, show) {
+    return (label || []).join('\n') + '|' + (glyph || '') + '|' + (role || '') + '|' + (show || '');
+  }
+  function resolveLayoutZone(spec) {
+    if (typeof window === 'undefined' || !window.DECK_LAYOUT || !window.DECK_LAYOUT.pages) return undefined;
+    if (_layoutRef !== window.DECK_LAYOUT) {
+      _layoutRef = window.DECK_LAYOUT;
+      _layoutZones = {};
+      for (var p in _layoutRef.pages) {
+        var ks = _layoutRef.pages[p];
+        for (var i = 0; i < ks.length; i++) {
+          var k = ks[i];
+          if (k.bezel !== undefined || k.zone !== undefined) {
+            _layoutZones[layoutKeySig(k.label, k.glyph, k.role, k.show)] = k.bezel !== undefined ? k.bezel : k.zone;
+          }
+        }
+      }
+    }
+    var sig = layoutKeySig(spec.label, spec.glyph, spec.role, spec.show);
+    return _layoutZones.hasOwnProperty(sig) ? _layoutZones[sig] : undefined;
+  }
 
   // ONE table of looks for the add-on's screen keys: style name -> [fill, text]. (Was FCOLORS, OCOLORS, MCOLORS, RCOLORS, ACOLORS, SNDCOLORS.)
   // D3 (deck.md rule 8): a toggle shows its state by two cues. on = a filled key + a lit mark (top-right dot); off = a dark key with a thin
@@ -117,8 +152,16 @@ var KEYART = (function () {
     camera: function (g) { g.strokeRect(-38, -22, 54, 44); P(g, [16, -10, 38, -24, 38, 24, 16, 10], true); F(g); circle(g, -11, 0, 10); F(g); },
     star: function (g) { var pts = []; for (var i = 0; i < 10; i++) { var r = i % 2 === 0 ? 38 : 16, a = -Math.PI / 2 + i * Math.PI / 5; pts.push(Math.cos(a) * r, Math.sin(a) * r); } P(g, pts, true); F(g); },
     music: function (g) { P(g, [-12, 24, -12, -28, 28, -36, 28, 16]); S(g); circle(g, -20, 24, 11); F(g); circle(g, 20, 16, 11); F(g); },
-    palette: function (g) { circle(g, 0, 0, 34); S(g); circle(g, -14, -10, 6); F(g); circle(g, 4, -16, 6); F(g); circle(g, 16, -2, 6); F(g); circle(g, -8, 14, 7); F(g); }
+    palette: function (g) { circle(g, 0, 0, 34); S(g); circle(g, -14, -10, 6); F(g); circle(g, 4, -16, 6); F(g); circle(g, 16, -2, 6); F(g); circle(g, -8, 14, 7); F(g); },
+    doctor: function (g) { P(g, [0, -38, 32, -24, 28, 10, 0, 40, -28, 10, -32, -24], true); S(g); g.lineWidth = 7; P(g, [-20, 2, -10, 2, -4, -14, 4, 16, 10, 2, 20, 2]); S(g); },
+    wheel: function (g, fg, bg) { g.beginPath(); g.arc(-13, 0, 27, Math.PI * 0.5, Math.PI * 1.5); g.lineTo(13, -27); g.arc(13, 0, 27, -Math.PI * 0.5, Math.PI * 0.5); g.closePath(); S(g); P(g, [-38, 0, -12, 0]); S(g); P(g, [12, 0, 38, 0]); S(g); P(g, [0, 10, 0, 27]); S(g); g.fillRect(-13, -11, 26, 20); g.fillStyle = bg; g.fillRect(-7, -6, 14, 8); g.fillStyle = fg; },
+    pump_plus: function (g) { g.strokeRect(-36, -30, 36, 68); g.fillRect(-29, -21, 22, 16); P(g, [0, 2, 14, 2, 14, 28, 24, 28, 24, 10]); S(g); g.lineWidth = 8; P(g, [11, -22, 37, -22]); S(g); P(g, [24, -35, 24, -9]); S(g); },
+    haptics: function (g) { P(g, [0, -34, -8, -18, 0, 16, 30, 16, 36, 8]); S(g); P(g, [0, 28, 28, 28]); S(g); g.lineWidth = 7; g.beginPath(); g.arc(4, -6, 26, Math.PI * 0.78, Math.PI * 1.28); S(g); g.beginPath(); g.arc(4, -6, 40, Math.PI * 0.80, Math.PI * 1.26); S(g); },
+    lock_shield: function (g, fg, bg) { P(g, [0, -38, 34, -24, 30, 10, 0, 40, -30, 10, -34, -24], true); S(g); g.lineWidth = 6; g.beginPath(); g.arc(0, -8, 10, Math.PI, 0); S(g); P(g, [-10, -8, -10, -1]); S(g); P(g, [10, -8, 10, -1]); S(g); g.fillRect(-16, -1, 32, 22); g.fillStyle = bg; circle(g, 0, 9, 4); F(g); g.fillStyle = fg; },
+    sun: function (g) { circle(g, 0, 0, 16); F(g); g.lineWidth = 7; for (var a = 0; a < 8; a++) { var t = a * Math.PI / 4; P(g, [Math.cos(t) * 25, Math.sin(t) * 25, Math.cos(t) * 37, Math.sin(t) * 37]); S(g); } }
   };
+  GLYPHS['pump-plus'] = GLYPHS.pump_plus;
+  GLYPHS['lock-shield'] = GLYPHS.lock_shield;
   function glyphNames() { return Object.keys(GLYPHS); }
   function drawGlyph(g, name, cx, cy, size, fg, bg) {
     var f = GLYPHS[name]; if (!f) return false;
@@ -135,9 +178,24 @@ var KEYART = (function () {
   function drawKey(g, x, y, s, spec) {
     var k = s / 144, inset = (spec.inset || 0), role = ROLE[spec.role] || ROLE.white;
     var bg = role[0], fg = role[1];
-    var accent = (!spec.pressed && spec.bezel) ? (C[spec.bezel] || spec.bezel)
-      : (!spec.pressed && (spec.role === 'white' || spec.role === 'grey') && spec.glyph && ZONE_ACCENT[spec.glyph]) ? ZONE_ACCENT[spec.glyph] : null;
-    if (accent && (spec.role === 'white' || spec.role === 'grey' || !ROLE[spec.role])) bg = C.anodized;
+    var isSolid = (spec.role === 'gold' || spec.role === 'green' || spec.role === 'red' || spec.role === 'amber');
+    var accent = null;
+    if (!spec.pressed && !isSolid) {
+      if (spec.bezel) {
+        accent = ZONES.hasOwnProperty(spec.bezel) ? ZONES[spec.bezel] : (C[spec.bezel] || spec.bezel);
+      } else if (spec.zone !== undefined && spec.zone !== null) {
+        accent = ZONES.hasOwnProperty(spec.zone) ? ZONES[spec.zone] : (C[spec.zone] || null);
+      } else {
+        var lz = resolveLayoutZone(spec);
+        if (lz !== undefined) {
+          accent = ZONES.hasOwnProperty(lz) ? ZONES[lz] : (C[lz] || null);
+        } else if ((spec.role === 'white' || spec.role === 'grey' || !ROLE[spec.role]) && spec.glyph && ZONE_ACCENT[spec.glyph]) {
+          accent = ZONE_ACCENT[spec.glyph];
+        }
+      }
+      // Consistent machined anodized fill across all dark keys (fixes grey role override mismatch)
+      bg = C.anodized;
+    }
     if (spec.pressed) { bg = C.white; fg = C.black; }
     g.save();
     g.fillStyle = C.black; g.fillRect(x, y, s, s);
@@ -159,7 +217,7 @@ var KEYART = (function () {
         g.fillStyle = accent;
         g.fillRect(bx + rim, by + rim, bw - rim * 2, Math.max(2, Math.round(3 * k)));
       } else {
-        g.strokeStyle = bg === C.key ? C.edge : 'rgba(255,255,255,0.14)';
+        g.strokeStyle = isSolid ? 'rgba(0,0,0,0.4)' : C.edge;
         g.lineWidth = Math.max(1, Math.round(1.5 * k));
         g.strokeRect(bx + 0.75, by + 0.75, bw - 1.5, bh - 1.5);
       }
@@ -174,12 +232,13 @@ var KEYART = (function () {
     if (!glyph && n > 0) { px = (two ? 34 : 38) * k; lh = px * 1.08; }   // words only: bigger
     var textH = lines.length * lh + (note ? notePx * 1.1 : 0);
     var gh = n === 0 ? 0.6 * s : s - 2 * pad - gap - textH;
+    var hpad = (accent ? 18 : 12) * k;
     var drew = { labelPx: [], notePx: [], fits: true, glyph: false, glyphPct: 0 };
     // D7 (findings-pass-5 item 6): a countdown face (the OFFICIAL key): the word small on top, the number big, the unit small under it
     // ("14" over "MIN"; "4:55" alone). Same form as HOME's hero (Fmt.left). A glyph, when given, stays out of the way (the key says QUIT instead).
     if (spec.count && spec.count.main) {
       var cw = String(lines[0] || '').toUpperCase(), cm = String(spec.count.main), cu = spec.count.unit ? String(spec.count.unit).toUpperCase() : '';
-      var cmax = s - 2 * inset - 12 * k, cpx = (cu ? 66 : 56) * k;
+      var cmax = s - 2 * inset - hpad, cpx = (cu ? 66 : 56) * k;
       g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = fg;
       font(g, '600', 24 * k); g.fillText(cw, x + s / 2, y + 26 * k, cmax); drew.labelPx.push(24); drew.notePx.push(24);
       do { font(g, '700', cpx); cpx -= 2 * k; } while (g.measureText(cm).width > cmax && cpx > 30 * k);
@@ -189,10 +248,11 @@ var KEYART = (function () {
       if (spec.dot) { g.fillStyle = DOT[spec.dot] || DOT.none; circle(g, x + s - 20 * k, y + 20 * k, 10 * k); g.fill(); }
       g.restore();
       return drew;
-    }    if (glyph) { var gs = n === 0 ? gh : gh; drew.glyph = drawGlyph(g, glyph, x + s / 2, y + (n === 0 ? s / 2 : pad + gh / 2), gs, accent || fg, bg); drew.glyphPct = Math.round(gs / s * 100); }
+    }
+    if (glyph) { var gs = n === 0 ? gh : gh; var gfg = spec.role === 'dead' ? fg : (accent || fg); drew.glyph = drawGlyph(g, glyph, x + s / 2, y + (n === 0 ? s / 2 : pad + gh / 2), gs, gfg, bg); drew.glyphPct = Math.round(gs / s * 100); }
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = fg;
     var ty = n === 0 ? 0 : (glyph ? y + pad + gh + gap : y + (s - textH) / 2);
-    var maxW = s - 2 * inset - 12 * k;
+    var maxW = s - 2 * inset - hpad;
     for (var i = 0; i < lines.length; i++) {
       var t = String(lines[i]).toUpperCase();
       font(g, '600', px); if (g.measureText(t).width > maxW) drew.fits = false;   // never smaller than 20 px on the key: layout.json keeps labels to 8 characters
@@ -316,7 +376,12 @@ var KEYART = (function () {
       var ks = layout.pages[p];
       for (var i = 0; i < ks.length; i++) {
         var a = ks[i].action || {};
-        if ((a.screen === name || a.plugin === name) && (!what || !a.what || a.what === what)) return { label: ks[i].label, glyph: ks[i].glyph, role: ks[i].role };
+        if ((a.screen === name || a.plugin === name) && (!what || !a.what || a.what === what)) {
+          var sp = { label: ks[i].label, glyph: ks[i].glyph, role: ks[i].role };
+          if (ks[i].zone !== undefined) sp.zone = ks[i].zone;
+          if (ks[i].bezel !== undefined) sp.bezel = ks[i].bezel;
+          return sp;
+        }
       }
     }
     return null;
@@ -328,6 +393,6 @@ var KEYART = (function () {
   // the only keys that may be red on the deck (red ends something): SHUT DOWN, GET OUT and QUIT TO MENU on the pages, YES on CONFIRM
   var RED_KEYS = ['SHUT DOWN', 'GET OUT', 'EXIT CAR', 'QUIT TO MENU', 'YES'];
 
-  return { FONT: FONT, C: C, STYLE: STYLE, ROLE: ROLE, DOT: DOT, GLYPHS: GLYPHS, glyphNames: glyphNames, drawGlyph: drawGlyph, drawKey: drawKey, keyPng: keyPng,
+  return { FONT: FONT, C: C, ZONES: ZONES, STYLE: STYLE, ROLE: ROLE, DOT: DOT, GLYPHS: GLYPHS, glyphNames: glyphNames, drawGlyph: drawGlyph, drawKey: drawKey, keyPng: keyPng,
            drawRegion: drawRegion, textLines: textLines, splitRuns: splitRuns, span: span, openerSpec: openerSpec, exitAt: exitAt, EXIT: EXIT, RED_KEYS: RED_KEYS };
 })();

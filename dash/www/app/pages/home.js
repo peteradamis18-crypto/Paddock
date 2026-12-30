@@ -1,4 +1,4 @@
-/* HOME V2 (Telemetry Precision): 3-column motorsport command deck — no 720px analog clock.
+/* HOME V2 (Telemetry Precision): 3-column motorsport command deck without 720px analog clock.
    Left (32%): Next Official Race Hero + Real-World Motorsport Weekend Card (weather + AI Race / Practice).
    Center (38%): Studio Car Showcase + Active Livery & Trading Paints pill + PB/OPT/FIND telemetry + Career Strip + Launch Bar.
    Right (30%): Post-Drive Hero & 60 Hz Physics Coach Card + Steward Protest Alert Card + Last 5 Drives Feed.
@@ -406,10 +406,11 @@ const H = {
         if (/^o[0-9a-f]{8}$/.test(id)) H.send('ofdry', id); else H.send('key', 'official');
         return;
       }
-      const ofPrac = e.target.closest('[data-of-prac]');
+      const ofPrac = e.target.closest('[data-of-prac-id], [data-of-prac]');
       if (ofPrac) {
         if (H.ctx.kidsOn() || H.rig().sessionOn) return;
-        H.send('mddrive', '');
+        const sid = ofPrac.dataset.ofPracId || '';
+        H.send('mddrive', sid ? 'series:' + sid : '');
         return;
       }
       const rwBtn = e.target.closest('[data-rw]');
@@ -431,10 +432,14 @@ const H = {
     });
     H.$('.fix').addEventListener('click', () => H.fix());
     H.$('.one').addEventListener('click', () => H.go(H.$('.one').homeAct));
-    H.$('.hm-ai-go').addEventListener('click', () => {
+    H.$('.hm-ai-go').addEventListener('click', async () => {
       if (H.ctx.kidsOn() || H.rig().sessionOn) return;
+      const c = H.activeCombo();
+      const md = H.st.mydrive || {};
+      const match = c && Array.isArray(md.all) ? md.all.find(r => r && lc(r.car) === lc(c.car) && sameTrack(r.track, c.track)) : null;
       H.busyUntil = Date.now() + 18000; H.busyWord = 'Starting AI race'; H.drawButton();
-      H.send('ailevel', 'start');
+      if (match && match.id) await H.send('mdpick', match.id);
+      await H.send('ailevel', 'start');
     });
     H.$('.hm-of-go').addEventListener('click', () => {
       if (H.ctx.kidsOn() || H.rig().sessionOn) return;
@@ -469,7 +474,7 @@ const H = {
   },
   async loadLib() {
     try { H.lib = await H.ctx.data.json('/api/library', 0); } catch (e) { }
-    if (H.el) { H.noteNewest(); H.drawRight(); }
+    if (H.el) { H.noteNewest(); H.drawRight(); H.loadCoaching(); }
   },
   async loadHome() {
     try { H.home = await H.ctx.data.json('/home', 30000); } catch (e) { }
@@ -488,7 +493,10 @@ const H = {
     if (H.el) H.drawLiveryPill();
   },
   async loadCoaching() {
-    try { H.coaching = await H.ctx.data.json('/api/coaching', 30000); } catch (e) { }
+    const races = ((H.lib && H.lib.races) || []).filter(r => H.counts(r));
+    const latest = H.afterDrive() || races[0] || null;
+    const q = latest && latest.id ? ('/api/coaching?id=' + encodeURIComponent(latest.id)) : '/api/coaching';
+    try { H.coaching = await H.ctx.data.json(q, 30000); } catch (e) { }
     if (H.el) H.drawCoach();
   },
   async loadProtests(fresh) {
@@ -624,7 +632,7 @@ const H = {
       '</div>' +
       '<div class="nx-acts">' +
         '<button type="button" class="btn" data-of-open="' + esc(big.id || '') + '"' + (busy ? ' disabled' : '') + '>OPEN SERIES</button>' +
-        '<button type="button" class="btn ghost" data-of-prac="1"' + (busy ? ' disabled' : '') + '>PRACTICE</button>' +
+        '<button type="button" class="btn ghost" data-of-prac-id="' + esc(big.id || '') + '"' + (busy ? ' disabled' : '') + '>PRACTICE</button>' +
       '</div></div>';
 
     const soonList = H.startingSoon(big, now);
@@ -641,9 +649,8 @@ const H = {
                 '<b>' + esc(fixUtf8(r.tiny || F.seriesShort(r.series))) + '</b>' +
                 '<em>' + esc(fixUtf8(F.trackShort(r.track))) + '</em>' +
               '</span>' +
-              '<span class="nx-own">OWNED</span>' +
             '</button>' +
-            '<button type="button" class="nx-soon-prac" data-of-prac="1" title="Practice"' + (busy ? ' disabled' : '') + '>PRAC</button>' +
+            '<button type="button" class="nx-soon-prac" data-of-prac-id="' + esc(r.id || '') + '" title="Practice"' + (busy ? ' disabled' : '') + '>PRAC</button>' +
           '</div>';
         }).join('') + '</div></div>';
     } else {
@@ -721,7 +728,7 @@ const H = {
       media.dataset.sig = sig;
       const fbHtml = '<div class="car-fallback">' + carFallbackSvg(c.car) + '<b>' + esc(F.carShort(c.car || 'PADDOCK')) + '</b><span>' + (c.num ? '#' + esc(c.num) : 'STUDIO') + '</span></div>';
       if (imgSrc) {
-        media.innerHTML = '<img class="car-img" src="' + esc(imgSrc) + '" alt="' + esc(c.car) + '">' +
+        media.innerHTML = '<div class="car-pedestal"><img class="car-img" src="' + esc(imgSrc) + '" alt="' + esc(c.car) + '"><i class="car-vignette" aria-hidden="true"></i></div>' +
           (c.num ? '<span class="car-num">#' + esc(c.num) + '</span>' : '');
         const img = media.querySelector('img');
         if (img) img.onerror = () => { media.innerHTML = fbHtml; };
@@ -754,6 +761,13 @@ const H = {
     const optVal = g && g.theoretical > 0 ? F.lap(g.theoretical) : F.none;
     const gapVal = g && g.gap > 0 ? F.time(g.gap) + ' S' : allRow && allRow.n > 0 ? allRow.n + (allRow.n === 1 ? ' DRIVE' : ' DRIVES') : F.none;
     const gapLbl = g && g.gap > 0 ? 'TIME TO FIND' : 'OUTINGS HERE';
+    if (pbVal === F.none && optVal === F.none && gapVal === F.none) {
+      const trk = fixUtf8(F.trackShort(c.track) || c.track || 'THIS CIRCUIT').toUpperCase();
+      box.className = 'hm-telem first-out';
+      box.innerHTML = '<div class="tm-first"><span>FIRST OUTING AT ' + esc(trk) + '</span></div>';
+      return;
+    }
+    box.className = 'hm-telem';
     box.innerHTML =
       '<div class="tm-cell"><span>PERSONAL BEST</span><b>' + esc(pbVal) + '</b></div>' +
       '<div class="tm-cell"><span>OPTIMAL LAP</span><b class="opt">' + esc(optVal) + '</b></div>' +
@@ -766,14 +780,14 @@ const H = {
     if (!c) { box.innerHTML = ''; return; }
     const ir = c.ir > 0 ? String(c.ir) : F.none;
     let lic = c.lic ? String(c.lic) : F.none;
-    const offRoad = H.official && H.official.profile && H.official.profile.road;
+    const offRoad = H.off && H.off.profile && H.off.profile.road;
     if (offRoad && /^R\b/i.test(lic) && !/^R\b/i.test(offRoad)) lic = 'ROAD ' + offRoad;
     const laps = num(c.laps) ? c.laps.toLocaleString() : F.none;
     const hrs = num(c.hours) ? c.hours.toFixed(1) + 'H' : F.none;
     const races = num(c.races) ? String(c.races) : F.none;
     box.innerHTML =
       '<div class="cr-item"><span>LICENSE</span><b>' + esc(lic) + '</b></div>' +
-      '<div class="cr-item"><span>iRATING</span><b class="gold">' + esc(ir) + '</b></div>' +
+      '<div class="cr-item"><span>IRATING</span><b class="gold">' + esc(ir) + '</b></div>' +
       '<div class="cr-item"><span>LAPS</span><b>' + esc(laps) + '</b></div>' +
       '<div class="cr-item"><span>SEAT TIME</span><b>' + esc(hrs) + '</b></div>' +
       '<div class="cr-item"><span>RACES</span><b>' + esc(races) + '</b></div>';
@@ -820,7 +834,7 @@ const H = {
     const races = ((H.lib && H.lib.races) || []).filter(r => H.counts(r));
     const latest = a || races[0] || null;
 
-    let h = '<div class="hm-head"><span class="hm-lbl">' + (a ? 'JUST FINISHED · 60 HZ COACH' : '60 HZ PHYSICS COACH') + '</span>' +
+    let h = '<div class="hm-head"><span class="hm-lbl">' + (a ? 'JUST FINISHED · TELEMETRY' : 'LAST DRIVE TELEMETRY') + '</span>' +
       (latest ? '<button type="button" class="hm-link" data-at="' + (+latest.startMs || 0) + '">OPEN DEBRIEF →</button>' : '') + '</div>';
 
     if (latest) {
@@ -831,22 +845,46 @@ const H = {
       h += '<div class="co-drive"><div class="co-res">' + res + '</div><div class="co-sub">' + esc(F.trackShort(latest.track || '')) + DOT + esc(F.carShort(latest.car || '')) + '</div></div>';
     }
 
-    if (c && c.available) {
-      h += '<div class="co-head">' + esc(c.headline || 'Telemetry analyzed') + '</div>' +
-        '<div class="co-grid">' +
-          '<div><span>TRAIL BRAKE</span><b>' + Math.round(c.trailBrakePct || 0) + '%</b></div>' +
-          '<div><span>COASTING</span><b class="' + ((c.coastPct || 0) >= 14 ? 'warn' : '') + '">' + Number(c.coastPct || 0).toFixed(1) + '%</b></div>' +
-          '<div><span>ABS ACTIVE</span><b class="' + ((c.absActivePct || 0) >= 30 ? 'warn' : '') + '">' + Math.round(c.absActivePct || 0) + '%</b></div>' +
-          '<div><span>EXIT CATCH</span><b class="' + ((c.exitCatches || 0) >= 3 ? 'bad' : '') + '">' + (c.exitCatches || 0) + '</b></div>' +
+    const sessionMatch = !!(c && c.available && (!latest || !c.track || sameTrack(c.track, latest.track) || (c.sessionId && latest.id && c.sessionId === latest.id)));
+    if (sessionMatch) {
+      const disc = String(c.discipline || '').toLowerCase();
+      const isOval = disc === 'oval' || disc === 'dirt_oval' ||
+        (!disc && /oval|speedway|daytona.*oval|charlotte.*oval|talladega|martinsville|bristol|richmond|lanier|usa international|south boston|thompson|oswego|concord|myrtle|five flags|lakeland/i.test((c.track || '') + ' ' + (latest && latest.track || '')));
+      const cells = [];
+      if (isOval) {
+        const rfPsi = num(c.rfPressGainPsi) ? c.rfPressGainPsi : num(c.rfBuildPsi) ? c.rfBuildPsi : null;
+        const fallOff = num(c.falloffPer10LapsSec) ? c.falloffPer10LapsSec : num(c.stintFallOff) ? c.stintFallOff : null;
+        const sigma = num(c.paceSigmaSec) ? c.paceSigmaSec : num(c.paceSigma) ? c.paceSigma : null;
+        if (num(c.peakG) && c.peakG > 0) cells.push({ k: 'PEAK G', v: c.peakG.toFixed(2) + 'G', cls: '' });
+        if (rfPsi != null) cells.push({ k: 'RF BUILD', v: (rfPsi >= 0 ? '+' : '') + rfPsi.toFixed(1) + ' PSI', cls: rfPsi >= 3.5 ? 'warn' : '' });
+        if (fallOff != null) cells.push({ k: 'FALL-OFF', v: (fallOff >= 0 ? '+' : '') + fallOff.toFixed(2) + 'S', cls: fallOff >= 0.4 ? 'warn' : '' });
+        if (sigma != null) cells.push({ k: 'PACE σ', v: sigma.toFixed(2) + 'S', cls: '' });
+        if (!cells.length) {
+          cells.push({ k: 'FULL THR', v: Math.round(c.fullThrottlePct || 0) + '%', cls: '' });
+          cells.push({ k: 'STINT', v: F.dur(c.drivingSec || 0).toUpperCase(), cls: '' });
+        }
+      } else {
+        if (num(c.gripUtilPct) && c.gripUtilPct > 0) cells.push({ k: 'GRIP UTIL', v: Math.round(c.gripUtilPct) + '%', cls: '' });
+        if (num(c.peakG) && c.peakG > 0) cells.push({ k: 'PEAK G', v: c.peakG.toFixed(2) + 'G', cls: '' });
+        if (cells.length < 2 && num(c.trailBrakePct)) cells.push({ k: 'TRAIL ARC', v: Math.round(c.trailBrakePct) + '%', cls: '' });
+        if (num(c.coastPct)) cells.push({ k: 'COAST', v: Number(c.coastPct).toFixed(1) + '%', cls: c.coastPct >= 14 ? 'warn' : '' });
+        const hasAbs = c.hasAbsSystem === true || (c.hasAbsSystem !== false && (c.absDial != null || (c.absActivePct || 0) > 0));
+        if (hasAbs && cells.length < 4) cells.push({ k: 'ABS', v: Math.round(c.absActivePct || 0) + '%', cls: (c.absActivePct || 0) >= 30 ? 'warn' : '' });
+        else if (cells.length < 3 && num(c.fullThrottlePct)) cells.push({ k: 'FULL THR', v: Math.round(c.fullThrottlePct) + '%', cls: '' });
+      }
+      if (cells.length) {
+        h += '<div class="co-grid cols-' + Math.min(4, cells.length) + '">' +
+          cells.slice(0, 4).map(m => '<div><span>' + esc(m.k) + '</span><b' + (m.cls ? ' class="' + m.cls + '"' : '') + '>' + esc(m.v) + '</b></div>').join('') +
         '</div>';
+      }
       const dials = [];
       if (c.tc1 != null) dials.push('TC1 ' + c.tc1);
       if (c.tc2 != null) dials.push('TC2 ' + c.tc2);
-      if (c.absDial != null) dials.push('ABS ' + c.absDial);
+      if (c.hasAbsSystem !== false && c.absDial != null) dials.push('ABS ' + c.absDial);
       if (c.brakeBias != null) dials.push('BB ' + c.brakeBias + '%');
       if (dials.length) h += '<div class="co-dials">' + dials.map(d => '<span>' + esc(d) + '</span>').join('') + '</div>';
     } else if (!latest) {
-      h += '<div class="co-empty">Complete a stint for 60 Hz trail-brake, coast &amp; TC coaching.</div>';
+      h += '<div class="co-empty">Complete a stint to unlock session-bound grip, pedal &amp; balance telemetry.</div>';
     }
     if (latest) {
       h += '<button type="button" class="btn co-btn" data-at="' + (+latest.startMs || 0) + '">OPEN DEBRIEF</button>';
@@ -952,7 +990,7 @@ const H = {
       }
     }
     if (!H.online) return { key: 'rig-on', label: 'Rig on', off: 'Dashboard off' };
-    if (!H.st.health) return { key: 'test-drive-last', label: 'Drive / Practice', busy: 'Loading' };
+    if (!H.st.health) return { key: 'test-drive-last', label: 'Drive · Practice', busy: 'Loading' };
     let act;
     const up = H.upcoming(), soon = officialSoon(up, H.now()), F = H.ctx.Fmt;
     const wi = H.st.session && H.st.session.WeekendInfo;
@@ -965,8 +1003,8 @@ const H = {
     else if (canLoad(H.off)) act = { load: true, label: 'Load New Season', sub: 'Import schedule PDF', busy: 'Loading' };
     else if (again && again.ok === true) act = { again: true, mode: 'aiagain', label: 'Race Again', car: again.car, track: again.track, busy: STEP.setup };
     else if (p && (p.mode === 'race' || p.mode === 'again') && p.car && p.track)
-      act = { drive: true, mode: p.mode, label: p.mode === 'race' ? 'Practice Next Race' : 'Drive / Practice', car: p.car, track: p.track, layout: p.layout || '', sub: H.sub(p.car, p.track), busy: STEP.pick };
-    else act = { key: 'test-drive-last', label: 'Drive / Practice', busy: 'Loading' };
+      act = { drive: true, mode: p.mode, label: p.mode === 'race' ? 'Practice Next Race' : 'Drive · Practice', car: p.car, track: p.track, layout: p.layout || '', sub: H.sub(p.car, p.track), busy: STEP.pick };
+    else act = { key: 'test-drive-last', label: 'Drive · Practice', busy: 'Loading' };
     if (H.ctx.kidsOn()) act.off = 'Kids mode on';
     return act;
   },
@@ -1003,7 +1041,29 @@ const H = {
   async send(c, a) {
     H.sent.push({ c: c, a: a || '' });
     if (H.dry) return true;
-    try { await H.ctx.data.fetch('/api/do?c=' + encodeURIComponent(c) + (a ? '&a=' + encodeURIComponent(a) : '')); return true; } catch (e) { return false; }
+    try {
+      const r = await H.ctx.data.fetch('/api/do?c=' + encodeURIComponent(c) + (a ? '&a=' + encodeURIComponent(a) : ''));
+      if (r && r.ok) return true;
+      let say = '';
+      if (r) {
+        try {
+          const t = await r.text();
+          try { const j = JSON.parse(t); if (j && typeof j.say === 'string') say = j.say; } catch (e2) { if (t && t.length < 90 && !/^(no|ok)$/i.test(t.trim())) say = t.trim(); }
+        } catch (e3) { }
+      }
+      const msg = (say || ('COMMAND UNAVAILABLE · ' + String(c || '').toUpperCase())).toUpperCase();
+      if (H.ctx && H.ctx.banner) {
+        H.ctx.banner(msg);
+        setTimeout(() => { if (H.ctx && H.ctx.banner) H.ctx.banner(''); }, 4500);
+      }
+      return false;
+    } catch (e) {
+      if (H.ctx && H.ctx.banner) {
+        H.ctx.banner('PADDOCK NOT ANSWERING');
+        setTimeout(() => { if (H.ctx && H.ctx.banner) H.ctx.banner(''); }, 4500);
+      }
+      return false;
+    }
   },
   async go(pressedAct) {
     const act = pressedAct || H.act;

@@ -390,39 +390,79 @@ function drawCornerZoom(g) {
 
   // Bottom legend: YOU solid vs REF dashed (and double-click hint)
   g.font = '600 20px ' + col.font; g.textAlign = 'left'; g.textBaseline = 'bottom';
-  g.fillStyle = col.ink; g.fillText('— YOU', 16, H - 12);
+  g.fillStyle = col.ink; g.fillText('- YOU', 16, H - 12);
   if (hasDualGps) { g.fillStyle = col.cyan; g.fillText('--- REF', 110, H - 12); }
   g.textAlign = 'right'; g.fillStyle = col['ink-3'];
   g.fillText('DBL-CLICK FULL MAP', W - 16, H - 12);
   return true;
 }
 
-// Draw interactive corner labels (T1..T14) around the full track
+// Draw interactive corner labels (T1..T14) around the full track with 2D bounding-box collision repulsion
 function drawCornerLabels(g) {
   st.cornerPts = [];
+  if (st.hideLabels) return;
   const corners = st.v2 && Array.isArray(st.v2.corners) ? st.v2.corners : [];
   if (!corners.length || !st.cen) return;
   const col = st.col, k = sc(), cv = st.cen;
-  g.font = '700 ' + Math.max(18, Math.round(20 * k)) + 'px ' + col.font;
+  const fs = Math.max(16, Math.round(18 * k));
+  g.font = '700 ' + fs + 'px ' + col.font;
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  const placed = [];
-  for (const m of st.markDrawn || []) placed.push({ x: m.x, y: m.y, r: m.r + 12 });
+  const marks = (st.markDrawn || []).map(m => ({ x: m.x, y: m.y, hw: m.r + 8, hh: m.r + 8 }));
+  const nodes = [];
   for (const c of corners) {
     if (!fin(c.pa)) continue;
     const a = where(c.pa), n = normal(c.pa);
     const sgn = n[0] * (a[0] - cv[0]) + n[1] * (a[1] - cv[1]) >= 0 ? 1 : -1;
-    const off = 22 * k;
-    const x = clamp(a[0] + n[0] * sgn * off, 24, st.w - 24);
-    const y = clamp(a[1] + n[1] * sgn * off, 20, st.h - 20);
-    const nearMark = placed.some(o => Math.hypot(o.x - x, o.y - y) < o.r + 14);
-    const hov = st.hoverCorner && st.hoverCorner.n === c.n;
-    const sel = st.zoomCornerN != null && String(st.zoomCornerN) === String(c.n);
-    st.cornerPts.push({ c, x, y, r: 20 });
-    if (nearMark && !hov && !sel) continue;
+    const off = 24 * k;
     const txt = String(c.label || ('T' + c.n)).toUpperCase();
-    g.fillStyle = hov || sel ? col.gold : col['ink-3'];
-    g.fillText(txt, x, y);
-    placed.push({ x, y, r: 14 });
+    const tw = g.measureText(txt).width;
+    const hw = tw / 2 + 5, hh = fs / 2 + 4;
+    const x = clamp(a[0] + n[0] * sgn * off, hw + 6, st.w - hw - 6);
+    const y = clamp(a[1] + n[1] * sgn * off, hh + 6, st.h - hh - 6);
+    const hov = !!(st.hoverCorner && st.hoverCorner.n === c.n);
+    const sel = !!(st.zoomCornerN != null && String(st.zoomCornerN) === String(c.n));
+    nodes.push({ c, txt, x, y, ax: a[0], ay: a[1], hw, hh, hov, sel });
+  }
+  // 2D bounding-box collision repulsion (12 relaxation passes against sibling labels and numbered marks)
+  for (let pass = 0; pass < 12; pass++) {
+    for (let i = 0; i < nodes.length; i++) {
+      const A = nodes[i];
+      for (let j = i + 1; j < nodes.length; j++) {
+        const B = nodes[j];
+        const dx = B.x - A.x, dy = B.y - A.y;
+        const ox = (A.hw + B.hw) - Math.abs(dx), oy = (A.hh + B.hh) - Math.abs(dy);
+        if (ox > 0 && oy > 0) {
+          if (ox < oy) {
+            const push = (ox / 2 + 1) * (dx >= 0 ? 1 : -1);
+            A.x -= push; B.x += push;
+          } else {
+            const push = (oy / 2 + 1) * (dy >= 0 ? 1 : -1);
+            A.y -= push; B.y += push;
+          }
+        }
+      }
+      for (const m of marks) {
+        const dx = A.x - m.x, dy = A.y - m.y;
+        const ox = (A.hw + m.hw) - Math.abs(dx), oy = (A.hh + m.hh) - Math.abs(dy);
+        if (ox > 0 && oy > 0) {
+          if (ox < oy) A.x += (ox + 2) * (dx >= 0 ? 1 : -1);
+          else A.y += (oy + 2) * (dy >= 0 ? 1 : -1);
+        }
+      }
+      A.x = clamp(A.x, A.hw + 6, st.w - A.hw - 6);
+      A.y = clamp(A.y, A.hh + 6, st.h - A.hh - 6);
+    }
+  }
+  const drawn = [];
+  const overlaps = (A, B) => Math.abs(A.x - B.x) < (A.hw + B.hw - 2) && Math.abs(A.y - B.y) < (A.hh + B.hh - 2);
+  for (const nd of nodes) {
+    st.cornerPts.push({ c: nd.c, x: nd.x, y: nd.y, r: Math.max(18, nd.hw) });
+    const hitMark = marks.some(m => overlaps(nd, m));
+    const hitLbl = drawn.some(d => overlaps(nd, d));
+    if ((hitMark || hitLbl) && !nd.hov && !nd.sel) continue;
+    g.fillStyle = nd.hov || nd.sel ? col.gold : col['ink-3'];
+    g.fillText(nd.txt, nd.x, nd.y);
+    drawn.push(nd);
   }
   if (st.hoverCorner) {
     const hc = st.hoverCorner;
@@ -887,7 +927,7 @@ const TrackMapView = {
     word.style.cssText = 'position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:var(--t-body);color:var(--muted)';
     if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
     el.append(cv, word);
-    st = { el, cv, word, key: o.key || '', id: o.id != null ? String(o.id) : '', name: o.name || '', size: o.size, pad: o.pad, pts: null, pit: null, pitScr: null, source: '', view: null,
+    st = { el, cv, word, key: o.key || '', id: o.id != null ? String(o.id) : '', name: o.name || '', size: o.size, pad: o.pad, hideLabels: !!o.hideLabels, pts: null, pit: null, pitScr: null, source: '', view: null,
       layer: document.createElement('canvas'), paint: document.createElement('canvas'), layerDirty: true, paintDirty: true, sectorList: sectorList(o.sectors),
       dir: 1, dirFrom: 'path', dirSum: 0, dirN: 0, dirLast: NaN, arrowDrawn: null, sectorDrawn: [], barDrawn: null, cen: null,
       gain: null, v2: null, lens: 'delta', zoomCornerN: null, cornerPts: [], hoverCorner: null, onCornerCb: null, onHoverCb: null,

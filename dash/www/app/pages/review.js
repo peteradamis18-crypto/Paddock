@@ -384,86 +384,95 @@ const R = {
   async loadExtras() {
     const gen = R.gen;
     try {
-      const [lib, coach] = await Promise.all([
-        R.ctx.data.json('/api/library', 30000).catch(() => null),
-        R.ctx.data.json('/api/coaching', 15000).catch(() => null),
-      ]);
+      const lib = await R.ctx.data.json('/api/library', 30000).catch(() => null);
       if (gen !== R.gen || !R.el) return;
       if (lib && Array.isArray(lib.races)) {
         R.sessions = lib.races.filter(x => x && !x.inTrash).slice(0, 25);
         R.populateSessions();
       }
-      if (coach && coach.available) {
-        R.coach = coach;
-        R.renderCoachCard();
-      }
     } catch (e) { }
+  },
+
+  async loadSessionCoaching(session) {
+    const gen = R.gen;
+    const sid = (session && (session.id || session.file)) || '';
+    const q = sid ? ('/api/coaching?id=' + encodeURIComponent(sid)) : '/api/coaching';
+    try {
+      const coach = await R.ctx.data.json(q, 15000).catch(() => null);
+      if (gen !== R.gen || !R.el) return;
+      R.coach = coach && coach.available ? coach : null;
+      R.renderCoachCard();
+    } catch (e) {
+      if (gen === R.gen && R.el) { R.coach = null; R.renderCoachCard(); }
+    }
   },
 
   populateSessions() {
     const sel = R.$('.rv-sess-pick'); if (!sel || !R.sessions.length) return;
-    const cur = (R.j && R.j.session) || {}, F = R.ctx.Fmt;
-    const curMs = num(cur.date) ? cur.date : 0;
-    const opts = R.sessions.map(x => {
-      const match = curMs && num(x.startMs) && Math.abs(x.startMs - curMs) < 300000;
-      const lbl = [String(x.track || '').toUpperCase(), String(x.car || '').toUpperCase(), (x.isRace ? 'RACE' : (x.type || 'DRIVE').toUpperCase()),
-        num(x.startMs) ? day(x.startMs).toUpperCase() : '', num(x.best) && x.best > 0 ? F.lap(x.best) : ''].filter(Boolean).join(DOT);
-      return '<option value="' + esc(String(Math.round(x.startMs || 0))) + '"' + (match ? ' selected' : '') + '>' + esc(lbl) + '</option>';
+    const cur = (R.j && R.j.session) || {}, F = R.ctx.Fmt, o = (R.ctx && R.ctx.opts) || {};
+    const curMs = num(cur.date) ? cur.date : (num(+o.at) && +o.at > 0 ? +o.at : 0);
+    const curId = String(cur.id || o.id || '').trim().toLowerCase();
+    let matchedIdx = -1;
+    R.sessions.forEach((x, idx) => {
+      if (matchedIdx >= 0) return;
+      if (curId && x.id && String(x.id).toLowerCase() === curId) matchedIdx = idx;
+      else if (curMs && num(x.startMs) && Math.abs(x.startMs - curMs) < 300000) matchedIdx = idx;
+    });
+    const opts = R.sessions.map((x, idx) => {
+      const trk = String(F.trackShort ? F.trackShort(x.track || '') : (x.track || '')).toUpperCase();
+      const car = String(F.carShort ? F.carShort(x.car || '') : (x.car || '')).toUpperCase();
+      const dt = num(x.startMs) ? day(x.startMs).toUpperCase() : '';
+      const best = num(x.best) && x.best > 0 ? F.lap(x.best) : '';
+      const lbl = [trk, car, dt, best].filter(Boolean).join(DOT);
+      return '<option value="' + esc(String(Math.round(x.startMs || 0))) + '"' + (idx === matchedIdx ? ' selected' : '') + '>' + esc(lbl) + '</option>';
     });
     sel.innerHTML = opts.join('');
+    if (matchedIdx >= 0) sel.selectedIndex = matchedIdx;
     sel.hidden = false;
   },
 
-  async selectRef(mode) {
-    R.refPick = mode;
-    R.el.querySelectorAll('.rv-ref-opt').forEach(el => el.classList.toggle('on', el.dataset.ref === mode));
-    const stEl = R.$('.rv-ref-status');
-    if (mode === 'g61-target' || mode === 'g61-pro') {
-      const s = R.j && R.j.session; if (!s) return;
-      const tier = mode === 'g61-pro' ? 'pro' : 'target';
-      if (stEl) stEl.textContent = 'FETCHING G61 ' + tier.toUpperCase();
-      const q = '/api/g61/ref?car=' + encodeURIComponent(s.car || '') + '&track=' + encodeURIComponent(s.track || '')
-        + '&tier=' + tier + (s.best && num(s.best.time) ? '&best=' + s.best.time.toFixed(3) : '')
-        + (s.carId ? '&carId=' + encodeURIComponent(s.carId) : '') + (s.trackId ? '&trackId=' + encodeURIComponent(s.trackId) : '');
-      try {
-        const res = await R.ctx.data.json(q, 0);
-        R.g61 = res;
-        const pick = res && (res[tier] || res.target || res.pro);
-        if (res && res.ok && pick && num(pick.lapTime)) {
-          R.g61Status = 'G61 ' + tier.toUpperCase() + DOT + R.ctx.Fmt.lap(pick.lapTime) + (pick.driver ? DOT + String(pick.driver).toUpperCase() : '');
-        } else if (res && res.configured === false) {
-          R.g61Status = 'ADD GARAGE 61 TOKEN IN DASH\\G61.KEY';
-        } else {
-          R.g61Status = (res && res.error ? String(res.error) : 'NO G61 LAP').toUpperCase();
-        }
-      } catch (e) { R.g61Status = 'G61 UNAVAILABLE'; }
-      if (stEl) stEl.textContent = R.g61Status;
-    } else {
-      R.g61Status = '';
-      if (stEl) stEl.textContent = '';
-    }
-  },
-
   coachHtml() {
-    const c = R.coach; if (!c || !c.available) return '';
-    const bar = (lbl, val, maxV, cls) => {
-      const pct = Math.max(0, Math.min(100, Math.round((val / maxV) * 100)));
-      return '<div class="cg-row"><span class="cg-k">' + esc(lbl) + '</span><div class="cg-trk"><div class="cg-fill ' + cls + '" style="width:' + pct + '%"></div></div><span class="cg-v">' + val.toFixed(1) + '%</span></div>';
-    };
+    const c = R.coach, s = (R.j && R.j.session) || null;
+    if (!c || !c.available || !s) return '';
+    // Session-lock guard: hide cleanly if telemetry does not belong to the displayed session
+    if (c.sessionId && s.id && String(c.sessionId).toLowerCase() !== String(s.id).toLowerCase()) return '';
+    if (!c.sessionId && c.track && s.track) {
+      const a = String(c.track).toLowerCase().replace(/[^a-z0-9]+/g, '');
+      const b = String(s.track).toLowerCase().replace(/[^a-z0-9]+/g, '');
+      if (a && b && a.indexOf(b.slice(0, 6)) < 0 && b.indexOf(a.slice(0, 6)) < 0) return '';
+    }
+    const disc = String(c.discipline || '').toLowerCase();
+    const isOval = disc === 'oval' || disc === 'dirt_oval' ||
+      (!disc && /oval|speedway|daytona.*oval|charlotte.*oval|talladega|martinsville|bristol|richmond|lanier|usa international|south boston|thompson|oswego|concord|myrtle|five flags|lakeland/i.test(String(s.track || '') + ' ' + String(s.config || '')));
+    const items = [];
+    if (isOval) {
+      const rfPsi = num(c.rfPressGainPsi) ? c.rfPressGainPsi : num(c.rfBuildPsi) ? c.rfBuildPsi : null;
+      const fallOff = num(c.falloffPer10LapsSec) ? c.falloffPer10LapsSec : num(c.stintFallOff) ? c.stintFallOff : null;
+      const sigma = num(c.paceSigmaSec) ? c.paceSigmaSec : num(c.paceSigma) ? c.paceSigma : null;
+      if (num(c.peakG) && c.peakG > 0) items.push({ k: 'PEAK G', v: c.peakG.toFixed(2) + 'G', cls: '' });
+      if (rfPsi != null) items.push({ k: 'RF BUILD', v: (rfPsi >= 0 ? '+' : '') + rfPsi.toFixed(1) + ' PSI', cls: rfPsi >= 3.5 ? 'amber' : '' });
+      if (fallOff != null) items.push({ k: 'STINT FALL-OFF', v: (fallOff >= 0 ? '+' : '') + fallOff.toFixed(2) + 'S', cls: fallOff >= 0.4 ? 'loss' : '' });
+      if (sigma != null) items.push({ k: 'PACE σ', v: sigma.toFixed(2) + 'S', cls: '' });
+      if (!items.length) return '';
+    } else {
+      if (num(c.gripUtilPct) && c.gripUtilPct > 0) items.push({ k: 'GRIP UTIL', v: Math.round(c.gripUtilPct) + '%', cls: c.gripUtilPct >= 88 ? 'gain' : '' });
+      if (num(c.peakG) && c.peakG > 0) items.push({ k: 'PEAK G', v: c.peakG.toFixed(2) + 'G', cls: '' });
+      if (num(c.trailBrakePct)) items.push({ k: 'TRAIL ARC', v: Math.round(c.trailBrakePct) + '%', cls: '' });
+      if (num(c.coastPct)) items.push({ k: 'COAST', v: Number(c.coastPct).toFixed(1) + '%', cls: c.coastPct >= 14 ? 'amber' : '' });
+      const hasAbs = c.hasAbsSystem === true || (c.hasAbsSystem !== false && (c.absDial != null || (c.absActivePct || 0) > 0));
+      if (hasAbs) items.push({ k: 'ABS', v: Math.round(c.absActivePct || 0) + '%', cls: (c.absActivePct || 0) >= 30 ? 'loss' : '' });
+    }
+    if (!items.length) return '';
     const dials = [];
     if (c.tc1 != null) dials.push('TC1 ' + c.tc1);
     if (c.tc2 != null) dials.push('TC2 ' + c.tc2);
-    if (c.absDial != null) dials.push('ABS ' + c.absDial);
-    if (c.brakeBias != null) dials.push('BB ' + c.brakeBias.toFixed(1));
-    return '<div class="rv-coach"><div class="cg-head"><span class="lbl">60 HZ PHYSICS · SAVU PRO COACH</span>' +
-      (dials.length ? '<span class="cg-dials">' + dials.map(d => '<span class="cg-d">' + esc(d) + '</span>').join('') + '</span>' : '') +
-      '<span class="cg-catches' + (c.exitCatches >= 3 ? ' loss' : '') + '">CATCHES ' + esc(c.exitCatches) + '</span></div>' +
-      '<div class="cg-bars">' +
-      bar('TRAIL', c.trailBrakePct || 0, 50, (c.trailBrakePct || 0) >= 15 ? 'gain' : 'amber') +
-      bar('COAST', c.coastPct || 0, 30, (c.coastPct || 0) >= 14 ? 'loss' : 'gain') +
-      bar('ABS', c.absActivePct || 0, 60, (c.absActivePct || 0) >= 30 ? 'loss' : 'cyan') +
-      bar('FULL THR', c.fullThrottlePct || 0, 100, 'gain') + '</div>' +
-      '<p class="cg-tip">' + esc(String(c.headline || c.tcAdvice || '').toUpperCase()) + '</p></div>';
+    if (c.hasAbsSystem !== false && c.absDial != null) dials.push('ABS ' + c.absDial);
+    if (c.brakeBias != null) dials.push('BB ' + Number(c.brakeBias).toFixed(1) + '%');
+    return '<div class="rv-coach"><div class="cg-head"><span class="lbl">' + (isOval ? 'OVAL STINT TELEMETRY' : 'SESSION TELEMETRY') + '</span>' +
+      (dials.length ? '<span class="cg-dials">' + dials.map(d => '<span class="cg-d">' + esc(d) + '</span>').join('') + '</span>' : '') + '</div>' +
+      '<div class="cg-strip">' +
+        items.map(it => '<div class="cg-cell"><span class="cg-k">' + esc(it.k) + '</span><b class="cg-v' + (it.cls ? ' ' + it.cls : '') + '">' + esc(it.v) + '</b></div>').join('') +
+      '</div></div>';
   },
   renderCoachCard() {
     const slot = R.$('.rv-coach-slot'); if (slot) slot.innerHTML = R.coachHtml();
@@ -492,9 +501,10 @@ const R = {
     try { j = await R.ctx.data.json(url, 0); } catch (e) { j = null; }
     if (gen !== R.gen || !R.el) return;
     if (!j) { R.stale = true; R.draw(); return; }
-    R.stale = false; R.j = j;
+    R.stale = false; R.j = j; R.coach = null;
     if (j.state === 'ready') memo[url] = j;
     R.draw();
+    if (j.state === 'ready' && j.session) R.loadSessionCoaching(j.session);
   },
 
   // ---- what shows: offline (the last answer greyed, or one label), working (one label), the card, the race story, no full lap ----
@@ -525,10 +535,6 @@ const R = {
     const plan = planParts(subj);
     // P2 (item 9 / 16): the sub line ends with the kind and the one short time: Mazda MX-5 Cup · RACE · TODAY 20:54
     const when = num(s.date) ? (F.whenShort ? F.whenShort(s.date) : day(s.date, true)) : '';
-    const refBar = noLap ? '' : '<div class="rv-refbar" role="group" aria-label="Reference">' +
-      [['session', 'SESSION BEST'], ['ever', 'ALL-TIME PB'], ['prev', 'PREV LAP'], ['g61-target', 'G61 TARGET'], ['g61-pro', 'G61 PRO']].map(x =>
-        '<span role="button" tabindex="0" class="rv-ref-opt' + (R.refPick === x[0] ? ' on' : '') + '" data-ref="' + x[0] + '">' + x[1] + '</span>').join('') +
-      '<span class="rv-ref-status">' + esc(R.g61Status) + '</span></div>';
     const lensBar = noLap ? '' : '<div class="rv-lenses" role="group" aria-label="Track map lens">' +
       [['delta', 'TIME DELTA'], ['pedal', 'PEDAL MAP'], ['speed', 'SPEED'], ['corner', 'CORNER GPS']].map(x =>
         '<span role="button" tabindex="0" class="rv-lens' + (R.mapLens === x[0] ? ' on' : '') + '" data-lens="' + x[0] + '">' + x[1] + '</span>').join('') + '</div>';
@@ -536,9 +542,8 @@ const R = {
     box.innerHTML =
       '<header class="rv-top"><div class="what"><span class="trk">' + esc(String(s.track || '').toUpperCase()) + '</span>' + (s.config ? '<span class="cfg">' + esc(String(s.config).toUpperCase()) + '</span>' : '') +
       '<span class="sub">' + esc(kindParts.concat([when]).filter(Boolean).join(DOT).toUpperCase()) + '</span>' +
-      '<select class="rv-sess-pick" aria-label="Select session" hidden></select></div>' +
+      '<select class="rv-sess-pick pdk-select" aria-label="Select session" hidden></select></div>' +
       (res.length ? '<div class="res">' + res.map(x => '<span class="r-' + esc(x.k) + (x.cls ? ' ' + esc(x.cls) : '') + '">' + esc(x.k === 'inc' && incCost ? x.t + DOT + incCost : x.t) + '</span>').join('') + '</div>' : '') + '</header>' +
-      refBar +
       '<div class="rv-main"><section class="rv-map" aria-label="Track map">' + lensBar + '<div class="map-host"></div>' + R.mapKey(j, noLap) + '</section>' +
       '<section class="rv-right">' + (noLap ? R.noLap() : race ? R.story(race, s.result, subjN, bestPairs(s.best, j.optimal, s.date, F, race.bestRank)) : R.cardsHtml(cards, j, subjN)) +
       (noLap ? '' : '<div class="rv-coach-slot">' + R.coachHtml() + '</div>') + '</section></div>' +
@@ -553,12 +558,6 @@ const R = {
     R.populateSessions();
     const sessPick = R.$('.rv-sess-pick');
     if (sessPick) sessPick.addEventListener('change', () => { const at = +sessPick.value; if (at > 0 && !R.stale) R.ctx.go('review', { at }); });
-    // Reference switcher wiring
-    box.querySelectorAll('.rv-ref-opt').forEach(el => {
-      const fire = () => R.selectRef(el.dataset.ref);
-      el.addEventListener('click', fire);
-      el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fire(); } });
-    });
     // Map lens switcher wiring
     box.querySelectorAll('.rv-lens').forEach(el => {
       const fire = () => {
@@ -616,7 +615,10 @@ const R = {
   // WATCH only where there is a clip (3.2: no dead buttons); the caller keeps the slot when a row must stay aligned
   watchBtn(cls, clip, what, lapNo) {
     if (!clip) return '';
-    return '<button type="button" class="btn ' + cls + '" data-clip="' + esc(clip.id) + '" data-at="' + (+clip.at || 0) + '" data-what="' + esc(what) + '" data-lap="' + esc(lapNo || 0) + '">Watch</button>';
+    const ls = num(clip.lapStart) ? clip.lapStart : num(clip.lapStartOffset) ? clip.lapStartOffset : null;
+    return '<button type="button" class="btn ' + cls + '" data-clip="' + esc(clip.id) + '" data-at="' + (+clip.at || 0) + '"' +
+      (ls != null ? ' data-lap-start="' + ls + '"' : '') +
+      ' data-what="' + esc(what) + '" data-lap="' + esc(lapNo || 0) + '">Watch</button>';
   },
   // the map's key (3.10): adapts to active map lens (delta / pedal / speed / corner GPS)
   mapKey(j, noLap) {
@@ -640,7 +642,7 @@ const R = {
     const ev = evidenceItems(c, R.j && R.j.units);
     return '<article class="card' + (sel ? ' sel' : '') + '" data-n="' + esc(c.corner.n) + '" data-rank="' + esc(c.rank || '') + '">' +
       '<div class="c-text"><div class="c-head"><span class="mk">' + esc(c.rank || '') + '</span><span class="c-name">' + esc(cornerName(c.corner)) + '</span>' +
-      (tag ? '<span class="c-tag">' + esc(tag) + '</span>' : c.corner.detected ? '<span class="c-tag">DETECTED</span>' : '') + '</div>' +
+      (tag ? '<span class="c-tag">' + esc(tag) + '</span>' : '') + '</div>' +
       '<p class="c-what">' + esc(what) + '</p>' +
       (ev.length ? '<p class="c-ev">' + ev.map(x => '<span class="ev-i' + (x.cls ? ' ' + x.cls : '') + '"><span class="ev-k">' + esc(x.k) + '</span> ' + esc(x.v) + '</span>').join('') + '</p>' : '') +
       (chips.length ? '<p class="c-chips">' + chips.map(ch => '<span class="c-chip">' + esc(ch) + '</span>').join('') + '</p>' : '') +
@@ -855,10 +857,12 @@ const R = {
     if (!b || b.disabled || !b.dataset.clip || !R.el) return;
     R.closeWatch();
     const at = +b.dataset.at || 0, lapNo = +b.dataset.lap || (R.j && R.j.session && R.j.session.best ? R.j.session.best.lap : 0);
+    const lsRaw = b.dataset.lapStart;
+    const lapStart = lsRaw != null && lsRaw !== '' && isFinite(+lsRaw) ? +lsRaw : null;
     const src = '/vault/video?id=' + encodeURIComponent(b.dataset.clip) + '#t=' + at.toFixed(2);
     const w = document.createElement('div'); w.className = 'rv-watch';
     w.innerHTML = '<div class="w-cap">' + esc(b.dataset.what || '') + '</div>' +
-      '<div class="w-stage"><video playsinline preload="auto"></video><canvas class="w-hud" width="960" height="120"></canvas></div>' +
+      '<div class="w-stage"><video playsinline preload="auto"></video><canvas class="w-hud" width="960" height="120"' + (lapStart == null ? ' hidden' : '') + '></canvas></div>' +
       '<div class="w-acts">' +
       '<button type="button" class="btn w-mute">Mute</button>' +
       '<span role="button" tabindex="0" class="w-spd" data-spd="0.25">0.25X</span>' +
@@ -889,10 +893,12 @@ const R = {
     w.querySelector('.replay').addEventListener('click', play);
     w.querySelector('.close').addEventListener('click', () => R.closeWatch());
     v.src = src;
-    const vidObj = { w, v, hud, src, at, trace: null, raf: 0, mph: !(R.j && R.j.units === 'metric') };
+    const vidObj = { w, v, hud, src, at, lapStart, trace: null, raf: 0, mph: !(R.j && R.j.units === 'metric') };
     R.vid = vidObj;
-    R.loadWatchTrace(vidObj, lapNo);
-    R.startWatchHud(vidObj);
+    if (lapStart != null) {
+      R.loadWatchTrace(vidObj, lapNo);
+      R.startWatchHud(vidObj);
+    }
   },
   stepFrame(dir) {
     const x = R.vid; if (!x || !x.v) return;
@@ -927,11 +933,10 @@ const R = {
       const cv = vidObj.hud, g = cv.getContext('2d'), W = cv.width, H = cv.height;
       g.clearRect(0, 0, W, H);
       const tr = vidObj.trace;
-      if (!tr || !tr.arr['lap.t']) return;
+      if (vidObj.lapStart == null || !tr || !tr.arr['lap.t']) return;
       const tArr = tr.arr['lap.t'], n = tr.n, tEnd = tArr[n - 1] || 1;
-      // Map video playback time into lap seconds (wrapping cleanly against clip start)
-      const rel = Math.max(0, vidObj.v.currentTime);
-      const lapT = rel <= tEnd + 1 ? rel : (rel % tEnd);
+      const lapT = vidObj.v.currentTime - vidObj.lapStart;
+      if (!isFinite(lapT) || lapT < 0 || lapT > tEnd + 1) return;
       let lo = 0, hi = n - 1;
       while (lo + 1 < hi) { const mid = (lo + hi) >> 1; if (tArr[mid] <= lapT) lo = mid; else hi = mid; }
       const i = lo;

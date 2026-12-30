@@ -48,6 +48,9 @@ namespace IRDash
         // Test overrides (never set in production)
         public static string RootOverride;
         public static bool TestForceOfficial;
+        // Wired by irdash.cs to Sdk.Session (avoids YAML re-parse on Recorder loop) and Jobs.Save (offloads disk writes off sim loop)
+        public static Func<int, SdkSession> SessionLookup;
+        public static Action<string, Action> SaveHook;
 
         public static string RootDir
         {
@@ -121,7 +124,10 @@ namespace IRDash
         public static void OnIncident(string sessRecId, Frame f, double wallMs, int added)
         {
             if (f == null || !f.Connected || added < 2) return;   // ignore solo 1x off-tracks
-            SdkSession sess = SdkSession.Parse(f.SessionYaml, f.SessionVersion);
+            SdkSession sess = null;
+            Func<int, SdkSession> lookup = SessionLookup;
+            if (lookup != null) { try { sess = lookup(f.SessionVersion); } catch { } }
+            if (sess == null) sess = SdkSession.Parse(f.SessionYaml, f.SessionVersion);
             if (sess == null) return;
             bool isRace = SessionIndex.IsRaceType(sess.Type);
             if (!TestForceOfficial && (!sess.Official || !isRace)) return;
@@ -136,6 +142,8 @@ namespace IRDash
             List<ProtestSuspect> nearby = FindNearbyCars(sess, f, myIdx, myPct, 45.0);
 
             // Merge if another packet for the same official session happened within 12 seconds
+            ProtestPacket merged = null;
+            string mergedId = null;
             lock (gate)
             {
                 EnsureLoadedLocked();
@@ -153,11 +161,17 @@ namespace IRDash
                             prev.Nearby.AddRange(nearby);
                         }
                         prev.Description = BuildDescription(prev);
-                        SavePacket(prev);
-                        Log.W("protest: merged +" + added + "x into " + prev.Id);
-                        return;
+                        merged = prev;
+                        mergedId = prev.Id;
+                        break;
                     }
                 }
+            }
+            if (merged != null)
+            {
+                SavePacketAsync(merged);
+                Log.W("protest: merged +" + added + "x into " + mergedId);
+                return;
             }
 
             ProtestPacket p = new ProtestPacket();
@@ -184,8 +198,8 @@ namespace IRDash
             p.Folder = Path.Combine(RootDir, p.Id);
             p.Description = BuildDescription(p);
 
-            SavePacket(p);
             lock (gate) { EnsureLoadedLocked(); packets.Add(p); }
+            SavePacketAsync(p);
             string who = p.Suspect != null ? ("#" + p.Suspect.CarNum + " " + p.Suspect.UserName + " (" + p.Suspect.DistM.ToString("0.0", Inv) + " m)") : "no car within 45 m";
             Log.W("protest: prepared official race packet " + p.Id + " (+" + added + "x, lap " + lap + ", " + p.SessionTimeFmt + ", suspect: " + who + ")");
         }
@@ -224,11 +238,15 @@ namespace IRDash
             List<ProtestSuspect> res = new List<ProtestSuspect>();
             if (sess == null || f == null || myPct < 0 || myPct > 1.001) return res;
             double trackM = sess.TrackM > 100 ? sess.TrackM : 4000.0;
+            bool hasPit = f.Vars != null && f.Vars.ContainsKey("CarIdxOnPitRoad");
+            bool hasSurf = f.Vars != null && f.Vars.ContainsKey("CarIdxTrackSurface");
             for (int i = 0; i < sess.Drivers.Length; i++)
             {
                 if (i == myIdx) continue;
                 SdkDriver d = sess.Drivers[i];
                 if (d == null || d.IsPaceCar || d.IsSpectator) continue;
+                if (hasPit && f.NumAt("CarIdxOnPitRoad", i) != 0) continue;
+                if (hasSurf && (int)f.NumAt("CarIdxTrackSurface", i) <= 1) continue;
                 double pct = f.NumAt("CarIdxLapDistPct", i);
                 if (pct < 0 || pct > 1.001) continue;
                 double diff = pct - myPct;
@@ -312,9 +330,29 @@ namespace IRDash
 
         static void SavePacket(ProtestPacket p)
         {
-            Directory.CreateDirectory(p.Folder);
-            File.WriteAllText(Path.Combine(p.Folder, "PROTEST_DESCRIPTION.txt"), p.Description ?? "", new UTF8Encoding(false));
-            File.WriteAllText(Path.Combine(p.Folder, "protest.json"), PacketJson(p), new UTF8Encoding(false));
+            string folder, desc, json;
+            lock (gate) { folder = p.Folder; desc = p.Description ?? ""; json = PacketJson(p); }
+            WritePacketFiles(folder, desc, json);
+        }
+
+        static void SavePacketAsync(ProtestPacket p)
+        {
+            string id, folder, desc, json;
+            lock (gate) { id = p.Id; folder = p.Folder; desc = p.Description ?? ""; json = PacketJson(p); }
+            Action<string, Action> hook = SaveHook;
+            if (hook != null)
+            {
+                hook("protest " + id, delegate () { try { WritePacketFiles(folder, desc, json); } catch (Exception ex) { Log.W("protest: save failed: " + ex.Message); } });
+                return;
+            }
+            WritePacketFiles(folder, desc, json);
+        }
+
+        static void WritePacketFiles(string folder, string desc, string json)
+        {
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, "PROTEST_DESCRIPTION.txt"), desc ?? "", new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(folder, "protest.json"), json ?? "{}", new UTF8Encoding(false));
         }
 
         static void EnsureLoaded()
@@ -384,6 +422,26 @@ namespace IRDash
                         DistM = N(sd, "distM"),
                         Side = S(sd, "side")
                     };
+                }
+                object no;
+                if (d.TryGetValue("nearby", out no) && no is System.Collections.IList)
+                {
+                    foreach (object item in (System.Collections.IList)no)
+                    {
+                        var nd = item as Dictionary<string, object>;
+                        if (nd == null) continue;
+                        p.Nearby.Add(new ProtestSuspect
+                        {
+                            CarIdx = (int)N(nd, "carIdx"),
+                            UserId = (int)N(nd, "userId"),
+                            IRating = (int)N(nd, "iRating"),
+                            CarNum = S(nd, "carNum"),
+                            UserName = S(nd, "userName"),
+                            CarName = S(nd, "carName"),
+                            DistM = N(nd, "distM"),
+                            Side = S(nd, "side")
+                        });
+                    }
                 }
                 return p;
             }

@@ -1,6 +1,6 @@
 /* REVIEW, screen 1: the DEBRIEF overview card. Colours and sizes come from design.css tokens only.
    Zero-overlap vertical flex stack sized cleanly for 1920x1024 under the 56px shell header, with safe vertical
-   scrolling (overflow-y: auto) if content ever exceeds viewport height — siblings NEVER collide or overlap.
+   scrolling (overflow-y: auto) if content ever exceeds viewport height; siblings NEVER collide or overlap.
    Every selector starts with .rv, the page root (no rule here may reach another page). */
 .rv {
   position: absolute;
@@ -23,10 +23,8 @@
 .rv .rv-top .cfg { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--t-label); letter-spacing: var(--track); color: var(--ink-3); }
 .rv .rv-top .sub { font-size: var(--t-label); letter-spacing: var(--track); color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; }
 .rv .rv-sess-pick {
-  flex: none; max-width: 420px; padding: 5px 12px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm);
-  background: var(--panel); color: var(--ink); font-family: inherit; font-size: var(--t-label); cursor: pointer;
+  flex: none; max-width: 440px; min-height: 38px;
 }
-.rv .rv-sess-pick:hover, .rv .rv-sess-pick:focus-visible { border-color: var(--ink); }
 
 .rv .rv-top .res { flex: none; display: flex; align-items: baseline; gap: 14px; font-size: var(--t-banner); line-height: 1.1; white-space: nowrap; }
 .rv .res .r-pos { font-weight: 600; color: var(--ink); }
@@ -40,19 +38,17 @@
 .rv .res .r-lapn, .rv .res .r-laps { font-size: var(--t-read); font-weight: 600; letter-spacing: var(--track); color: var(--ink-3); }
 .rv .res .r-laps { color: var(--ink-2); }
 
-/* Reference switcher toolbar */
-.rv .rv-refbar { flex: 0 0 auto; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.rv .rv-ref-opt, .rv .rv-lens {
+/* Map lens switcher */
+.rv .rv-lens {
   display: inline-flex; align-items: center; padding: 5px 14px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm);
   background: var(--panel); color: var(--ink-3); font-size: var(--t-label); font-weight: 600; letter-spacing: var(--track);
   cursor: pointer; white-space: nowrap; transition: border-color var(--fast) var(--ease), color var(--fast) var(--ease), background-color var(--fast) var(--ease);
 }
-.rv .rv-ref-opt:hover, .rv .rv-lens:hover { border-color: var(--ink); color: var(--ink); }
-.rv .rv-ref-opt.on, .rv .rv-lens.on { border-color: var(--ink); background: var(--raise); color: var(--ink); }
-.rv .rv-ref-status { font-size: var(--t-label); font-weight: 600; letter-spacing: var(--track); color: var(--cyan); margin-left: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rv .rv-lens:hover { border-color: var(--ink); color: var(--ink); }
+.rv .rv-lens.on { border-color: var(--gold); background: var(--gold-wash); color: var(--gold); }
 .rv .rv-lenses { flex: 0 0 auto; display: flex; flex-wrap: wrap; gap: 8px; }
 
-/* Row 2: Main 2-column stage — flex: 1 0 auto guarantees it NEVER shrinks below its content and NEVER overlaps siblings */
+/* Row 2: Main 2-column stage: flex: 1 0 auto guarantees it NEVER shrinks below its content and NEVER overlaps siblings */
 .rv .rv-main { flex: 1 0 auto; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 36px; align-items: start; }
 .rv .rv-map { min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
 .rv .rv-map .map-host {
@@ -171,33 +167,30 @@
 .rv .cr-slot { flex: none; width: 140px; display: flex; justify-content: flex-end; }
 .rv .cr-slot .btn { width: 100%; min-height: 36px; padding: 0 12px; }
 
-/* 60 Hz Driving Physics & Savu Pro Dial Coach Card — strictly inside .rv-right, zero overflow */
+/* Session-Locked, Discipline-Aware Telemetry Strip: strictly inside .rv-right, zero overflow */
 .rv .rv-coach-slot { flex: 0 0 auto; min-width: 0; }
 .rv .rv-coach-slot:empty { display: none; }
 .rv .rv-coach {
-  padding: 10px 16px; border: 1px solid var(--line-strong); border-radius: var(--radius);
-  background: var(--panel); display: flex; flex-direction: column; gap: 7px;
+  padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--panel); box-shadow: var(--bevel); display: flex; flex-direction: column; gap: 10px;
 }
 .rv .rv-coach .cg-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.rv .rv-coach .cg-head .lbl { margin: 0; flex: 1; min-width: 180px; }
+.rv .rv-coach .cg-head .lbl { margin: 0; flex: 1; min-width: 160px; }
 .rv .rv-coach .cg-dials { display: inline-flex; gap: 6px; flex-wrap: wrap; }
 .rv .rv-coach .cg-d {
   padding: 2px 8px; border: 1px solid var(--line); border-radius: 4px;
-  background: var(--raise); font-size: var(--t-micro); font-weight: 700; color: var(--cyan); white-space: nowrap;
+  background: var(--raise); font-size: var(--t-micro); font-weight: 700; color: var(--ink-2); white-space: nowrap;
 }
-.rv .rv-coach .cg-catches { font-size: var(--t-micro); font-weight: 700; letter-spacing: var(--track); color: var(--ink-2); white-space: nowrap; }
-.rv .rv-coach .cg-catches.loss { color: var(--loss); }
-.rv .rv-coach .cg-bars { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 20px; }
-.rv .rv-coach .cg-row { display: grid; grid-template-columns: 92px 1fr 64px; align-items: center; gap: 8px; font-size: var(--t-label); }
-.rv .rv-coach .cg-k { font-size: var(--t-micro); font-weight: 600; letter-spacing: var(--track); color: var(--ink-3); }
-.rv .rv-coach .cg-trk { height: 10px; border-radius: 4px; background: var(--bg); overflow: hidden; border: 1px solid var(--line); }
-.rv .rv-coach .cg-fill { height: 100%; background: var(--ink); }
-.rv .rv-coach .cg-fill.gain { background: var(--gain); }
-.rv .rv-coach .cg-fill.loss { background: var(--loss); }
-.rv .rv-coach .cg-fill.amber { background: var(--amber); }
-.rv .rv-coach .cg-fill.cyan { background: var(--cyan); }
-.rv .rv-coach .cg-v { text-align: right; color: var(--ink); font-size: var(--t-label); font-variant-numeric: tabular-nums; }
-.rv .rv-coach .cg-tip { margin: 0; font-size: var(--t-micro); color: var(--ink-2); letter-spacing: var(--track); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rv .rv-coach .cg-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); gap: 8px; }
+.rv .rv-coach .cg-cell {
+  background: var(--raise); border: 1px solid var(--rule); border-radius: var(--radius-sm);
+  padding: 8px 10px; display: flex; flex-direction: column; gap: 2px;
+}
+.rv .rv-coach .cg-k { font-size: var(--t-micro); font-weight: 700; letter-spacing: var(--track); color: var(--ink-3); }
+.rv .rv-coach .cg-v { font-size: var(--t-body); font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
+.rv .rv-coach .cg-v.gain { color: var(--gain); }
+.rv .rv-coach .cg-v.loss { color: var(--loss); }
+.rv .rv-coach .cg-v.amber { color: var(--amber); }
 
 /* No full lap & status screens */
 .rv .nolap { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; padding-top: 100px; }
@@ -206,7 +199,7 @@
 .rv .rv-line { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
 .rv .rv-line p { margin: 0; font-size: var(--t-read); letter-spacing: var(--track); color: var(--ink-3); }
 
-/* Row 3: NEXT TIME Action Bar — flex-shrink: 0, strictly below the 2-column stage with crisp 1px rule */
+/* Row 3: NEXT TIME Action Bar: flex-shrink: 0, strictly below the 2-column stage with crisp 1px rule */
 .rv .rv-bottom {
   flex: 0 0 auto; display: flex; align-items: center; gap: 24px;
   padding-top: 10px; border-top: 1px solid var(--line);
@@ -220,7 +213,7 @@
 .rv .acts { flex: 0 0 auto; display: flex; gap: 12px; }
 .rv .acts .btn { min-width: 170px; min-height: 44px; }
 
-/* Row 4: PROGRESS section — flex-shrink: 0, strictly below NEXT TIME Action Bar, compact 120px SVG + crisp caption */
+/* Row 4: PROGRESS section: flex-shrink: 0, strictly below NEXT TIME Action Bar, compact 120px SVG + crisp caption */
 .rv .rv-progress { flex: 0 0 auto; width: 100%; }
 .rv .rv-progress .rprog { padding: 10px 0 0; border-top: 1px solid var(--line); }
 .rv .rv-progress .rprog .rp-title { margin: 0 0 6px; font-size: var(--t-micro); line-height: 1.2; font-weight: 700; letter-spacing: var(--track); color: var(--ink-3); }
@@ -237,6 +230,10 @@
 .rv .rv-progress .rprog .rp-side { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .rv .rv-progress .rprog .rp-sum { margin: 0 0 2px; font-size: 22px; font-weight: 600; line-height: 1.2; gap: 14px; flex-wrap: wrap; }
 .rv .rv-progress .rprog .rp-sum .k { font-size: var(--t-micro); }
+.rv .rv-progress .rprog .rp-temp-chip {
+  padding: 2px 8px; border-radius: 4px; border: 1px solid var(--amber); background: var(--amber-wash);
+  color: var(--amber); font-size: var(--t-micro); font-weight: 700; letter-spacing: var(--track);
+}
 .rv .rv-progress .rprog .rp-trend { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 2px 20px; }
 .rv .rv-progress .rprog .rp-lbl { grid-column: 1 / -1; margin: 0 0 2px; font-size: var(--t-micro); }
 .rv .rv-progress .rprog .trend { margin: 0; gap: 12px; font-size: var(--t-label); line-height: 1.3; }

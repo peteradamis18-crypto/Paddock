@@ -75,6 +75,7 @@ namespace IRDash
         public static Action<string> SpeakHook;
         public static Action<int, int, int> TestBcast;
         public static int PitVerifySleepMs = 120;
+        public static int PitCmdSpacingMs = 25;
 
         public static bool Handles(string c) { return string.Equals(c, "engineer", StringComparison.OrdinalIgnoreCase); }
 
@@ -459,40 +460,87 @@ namespace IRDash
               .Append(",\"timeOfDayS\":").Append(sc.HasTimeOfDay ? ((int)Math.Round(sc.SessionTimeOfDay)).ToString(Inv) : "null")
               .Append('}');
 
-            // Tires (wear 0..100% + middle carcass temps C)
-            sb.Append(",\"tires\":{\"wearPct\":");
-            if (sc.HasTireWear)
+            // Tires: live 60 Hz surface temps (L/M/R) & live hot pressures as primary live channels;
+            // carcass temps and tread wear only update in iRacing at the last pit stop (marked lastPitStopOnly: true).
+            bool hasSurf = Sdk.Has(f, "LFtempM") || Sdk.Has(f, "RFtempM") || Sdk.Has(f, "LRtempM") || Sdk.Has(f, "RRtempM");
+            bool hasPress = Sdk.Has(f, "LFpressure") || Sdk.Has(f, "RFpressure") || Sdk.Has(f, "LRpressure") || Sdk.Has(f, "RRpressure");
+            sb.Append(",\"tires\":{\"surfaceTempC\":");
+            if (hasSurf)
             {
-                sb.Append("{\"lf\":").Append(Math.Round(sc.LFwearM * 100.0, 1).ToString("0.0", Inv))
-                  .Append(",\"rf\":").Append(Math.Round(sc.RFwearM * 100.0, 1).ToString("0.0", Inv))
-                  .Append(",\"lr\":").Append(Math.Round(sc.LRwearM * 100.0, 1).ToString("0.0", Inv))
-                  .Append(",\"rr\":").Append(Math.Round(sc.RRwearM * 100.0, 1).ToString("0.0", Inv)).Append('}');
+                sb.Append("{\"lf\":{\"l\":").Append(f.Num("LFtempL").ToString("0.0", Inv)).Append(",\"m\":").Append(f.Num("LFtempM").ToString("0.0", Inv)).Append(",\"r\":").Append(f.Num("LFtempR").ToString("0.0", Inv))
+                  .Append("},\"rf\":{\"l\":").Append(f.Num("RFtempL").ToString("0.0", Inv)).Append(",\"m\":").Append(f.Num("RFtempM").ToString("0.0", Inv)).Append(",\"r\":").Append(f.Num("RFtempR").ToString("0.0", Inv))
+                  .Append("},\"lr\":{\"l\":").Append(f.Num("LRtempL").ToString("0.0", Inv)).Append(",\"m\":").Append(f.Num("LRtempM").ToString("0.0", Inv)).Append(",\"r\":").Append(f.Num("LRtempR").ToString("0.0", Inv))
+                  .Append("},\"rr\":{\"l\":").Append(f.Num("RRtempL").ToString("0.0", Inv)).Append(",\"m\":").Append(f.Num("RRtempM").ToString("0.0", Inv)).Append(",\"r\":").Append(f.Num("RRtempR").ToString("0.0", Inv)).Append("}}");
+            }
+            else sb.Append("null");
+            sb.Append(",\"pressurePsi\":");
+            if (hasPress)
+            {
+                const double k2p = 0.1450377;
+                sb.Append("{\"lf\":").Append((f.Num("LFpressure") * k2p).ToString("0.1", Inv))
+                  .Append(",\"rf\":").Append((f.Num("RFpressure") * k2p).ToString("0.1", Inv))
+                  .Append(",\"lr\":").Append((f.Num("LRpressure") * k2p).ToString("0.1", Inv))
+                  .Append(",\"rr\":").Append((f.Num("RRpressure") * k2p).ToString("0.1", Inv)).Append('}');
+            }
+            else sb.Append("null");
+            sb.Append(",\"pressureKpa\":");
+            if (hasPress)
+            {
+                sb.Append("{\"lf\":").Append(f.Num("LFpressure").ToString("0.1", Inv))
+                  .Append(",\"rf\":").Append(f.Num("RFpressure").ToString("0.1", Inv))
+                  .Append(",\"lr\":").Append(f.Num("LRpressure").ToString("0.1", Inv))
+                  .Append(",\"rr\":").Append(f.Num("RRpressure").ToString("0.1", Inv)).Append('}');
             }
             else sb.Append("null");
             sb.Append(",\"tempC\":");
+            if (hasSurf)
+            {
+                sb.Append("{\"lf\":").Append(f.Num("LFtempM").ToString("0.0", Inv))
+                  .Append(",\"rf\":").Append(f.Num("RFtempM").ToString("0.0", Inv))
+                  .Append(",\"lr\":").Append(f.Num("LRtempM").ToString("0.0", Inv))
+                  .Append(",\"rr\":").Append(f.Num("RRtempM").ToString("0.0", Inv)).Append('}');
+            }
+            else sb.Append("null");
+            sb.Append(",\"carcassTempC\":");
             if (sc.HasTireTemp)
             {
-                sb.Append("{\"lf\":").Append(sc.LFtempCM.ToString("0.0", Inv))
+                sb.Append("{\"lastPitStopOnly\":true,\"lf\":").Append(sc.LFtempCM.ToString("0.0", Inv))
                   .Append(",\"rf\":").Append(sc.RFtempCM.ToString("0.0", Inv))
                   .Append(",\"lr\":").Append(sc.LRtempCM.ToString("0.0", Inv))
                   .Append(",\"rr\":").Append(sc.RRtempCM.ToString("0.0", Inv)).Append('}');
             }
             else sb.Append("null");
+            sb.Append(",\"wearPct\":");
+            if (sc.HasTireWear)
+            {
+                sb.Append("{\"lastPitStopOnly\":true,\"lf\":").Append(Math.Round(sc.LFwearM * 100.0, 1).ToString("0.0", Inv))
+                  .Append(",\"rf\":").Append(Math.Round(sc.RFwearM * 100.0, 1).ToString("0.0", Inv))
+                  .Append(",\"lr\":").Append(Math.Round(sc.LRwearM * 100.0, 1).ToString("0.0", Inv))
+                  .Append(",\"rr\":").Append(Math.Round(sc.RRwearM * 100.0, 1).ToString("0.0", Inv)).Append('}');
+            }
+            else sb.Append("null");
             sb.Append('}');
 
-            // Live Pit Service state
-            int pf = sc.PitSvFlags;
-            sb.Append(",\"pitService\":{\"flags\":").Append(pf)
-              .Append(",\"fuelL\":").Append(sc.PitSvFuel.ToString("0.0", Inv))
-              .Append(",\"fuel\":").Append((pf & FlagFuel) != 0 ? "true" : "false")
-              .Append(",\"lf\":").Append((pf & FlagLF) != 0 ? "true" : "false")
-              .Append(",\"rf\":").Append((pf & FlagRF) != 0 ? "true" : "false")
-              .Append(",\"lr\":").Append((pf & FlagLR) != 0 ? "true" : "false")
-              .Append(",\"rr\":").Append((pf & FlagRR) != 0 ? "true" : "false")
-              .Append(",\"allTires\":").Append((pf & FlagAllTires) == FlagAllTires ? "true" : "false")
-              .Append(",\"ws\":").Append((pf & FlagWS) != 0 ? "true" : "false")
-              .Append(",\"fr\":").Append((pf & FlagFR) != 0 ? "true" : "false")
-              .Append('}');
+            // Live Pit Service state (null when PitSv channels are absent instead of fake all-false flags)
+            if (!sc.HasPitSv)
+            {
+                sb.Append(",\"pitService\":null");
+            }
+            else
+            {
+                int pf = sc.PitSvFlags;
+                sb.Append(",\"pitService\":{\"flags\":").Append(pf)
+                  .Append(",\"fuelL\":").Append(sc.PitSvFuel.ToString("0.0", Inv))
+                  .Append(",\"fuel\":").Append((pf & FlagFuel) != 0 ? "true" : "false")
+                  .Append(",\"lf\":").Append((pf & FlagLF) != 0 ? "true" : "false")
+                  .Append(",\"rf\":").Append((pf & FlagRF) != 0 ? "true" : "false")
+                  .Append(",\"lr\":").Append((pf & FlagLR) != 0 ? "true" : "false")
+                  .Append(",\"rr\":").Append((pf & FlagRR) != 0 ? "true" : "false")
+                  .Append(",\"allTires\":").Append((pf & FlagAllTires) == FlagAllTires ? "true" : "false")
+                  .Append(",\"ws\":").Append((pf & FlagWS) != 0 ? "true" : "false")
+                  .Append(",\"fr\":").Append((pf & FlagFR) != 0 ? "true" : "false")
+                  .Append('}');
+            }
 
             // Driving & corner-safety state
             sb.Append(",\"driving\":{\"straightSafe\":").Append(straightSafe ? "true" : "false")
@@ -530,6 +578,7 @@ namespace IRDash
                 return PitMacroResult(false, false, new List<string>(), live.PitSvFlags(), live.PitSvFuel(), "iRacing only accepts pit commands while in the car.");
 
             List<string> applied = new List<string>();
+            List<int[]> cmds = new List<int[]>();
             bool? expectLF = null, expectRF = null, expectLR = null, expectRR = null;
             bool? expectFuel = null, expectWS = null, expectFR = null;
             int? expectFuelL = null;
@@ -538,7 +587,7 @@ namespace IRDash
             bool doClear = GetBool(req, "clear", false);
             if (doClear)
             {
-                SendPitCmd(PitCmdClear, 0);
+                cmds.Add(new int[] { PitCmdClear, 0 });
                 applied.Add("clear");
                 expectLF = false; expectRF = false; expectLR = false; expectRR = false;
                 expectFuel = false; expectWS = false; expectFR = false; expectFuelL = 0;
@@ -552,13 +601,13 @@ namespace IRDash
                 {
                     if ((bool)tiresObj)
                     {
-                        SendPitCmd(PitCmdLF, 0); SendPitCmd(PitCmdRF, 0); SendPitCmd(PitCmdLR, 0); SendPitCmd(PitCmdRR, 0);
+                        cmds.Add(new int[] { PitCmdLF, 0 }); cmds.Add(new int[] { PitCmdRF, 0 }); cmds.Add(new int[] { PitCmdLR, 0 }); cmds.Add(new int[] { PitCmdRR, 0 });
                         applied.Add("tires:all");
                         expectLF = true; expectRF = true; expectLR = true; expectRR = true;
                     }
                     else
                     {
-                        SendPitCmd(PitCmdClearTires, 0);
+                        cmds.Add(new int[] { PitCmdClearTires, 0 });
                         applied.Add("tires:clear");
                         expectLF = false; expectRF = false; expectLR = false; expectRR = false;
                     }
@@ -568,37 +617,37 @@ namespace IRDash
                     string ts = ((string)tiresObj).Trim().ToLowerInvariant();
                     if (ts == "all" || ts == "four" || ts == "4")
                     {
-                        SendPitCmd(PitCmdLF, 0); SendPitCmd(PitCmdRF, 0); SendPitCmd(PitCmdLR, 0); SendPitCmd(PitCmdRR, 0);
+                        cmds.Add(new int[] { PitCmdLF, 0 }); cmds.Add(new int[] { PitCmdRF, 0 }); cmds.Add(new int[] { PitCmdLR, 0 }); cmds.Add(new int[] { PitCmdRR, 0 });
                         applied.Add("tires:all");
                         expectLF = true; expectRF = true; expectLR = true; expectRR = true;
                     }
                     else if (ts == "none" || ts == "clear" || ts == "off" || ts == "0")
                     {
-                        SendPitCmd(PitCmdClearTires, 0);
+                        cmds.Add(new int[] { PitCmdClearTires, 0 });
                         applied.Add("tires:clear");
                         expectLF = false; expectRF = false; expectLR = false; expectRR = false;
                     }
                     else if (ts == "left" || ts == "lefts")
                     {
-                        SendPitCmd(PitCmdClearTires, 0); SendPitCmd(PitCmdLF, 0); SendPitCmd(PitCmdLR, 0);
+                        cmds.Add(new int[] { PitCmdClearTires, 0 }); cmds.Add(new int[] { PitCmdLF, 0 }); cmds.Add(new int[] { PitCmdLR, 0 });
                         applied.Add("tires:left");
                         expectLF = true; expectRF = false; expectLR = true; expectRR = false;
                     }
                     else if (ts == "right" || ts == "rights")
                     {
-                        SendPitCmd(PitCmdClearTires, 0); SendPitCmd(PitCmdRF, 0); SendPitCmd(PitCmdRR, 0);
+                        cmds.Add(new int[] { PitCmdClearTires, 0 }); cmds.Add(new int[] { PitCmdRF, 0 }); cmds.Add(new int[] { PitCmdRR, 0 });
                         applied.Add("tires:right");
                         expectLF = false; expectRF = true; expectLR = false; expectRR = true;
                     }
                     else if (ts == "front" || ts == "fronts")
                     {
-                        SendPitCmd(PitCmdClearTires, 0); SendPitCmd(PitCmdLF, 0); SendPitCmd(PitCmdRF, 0);
+                        cmds.Add(new int[] { PitCmdClearTires, 0 }); cmds.Add(new int[] { PitCmdLF, 0 }); cmds.Add(new int[] { PitCmdRF, 0 });
                         applied.Add("tires:fronts");
                         expectLF = true; expectRF = true; expectLR = false; expectRR = false;
                     }
                     else if (ts == "rear" || ts == "rears")
                     {
-                        SendPitCmd(PitCmdClearTires, 0); SendPitCmd(PitCmdLR, 0); SendPitCmd(PitCmdRR, 0);
+                        cmds.Add(new int[] { PitCmdClearTires, 0 }); cmds.Add(new int[] { PitCmdLR, 0 }); cmds.Add(new int[] { PitCmdRR, 0 });
                         applied.Add("tires:rears");
                         expectLF = false; expectRF = false; expectLR = true; expectRR = true;
                     }
@@ -606,23 +655,23 @@ namespace IRDash
                 else if (tiresObj is List<object>)
                 {
                     List<object> tl = (List<object>)tiresObj;
-                    SendPitCmd(PitCmdClearTires, 0);
+                    cmds.Add(new int[] { PitCmdClearTires, 0 });
                     expectLF = false; expectRF = false; expectLR = false; expectRR = false;
                     foreach (object item in tl)
                     {
                         string k = (item == null ? "" : item.ToString()).Trim().ToLowerInvariant();
-                        if (k == "lf") { SendPitCmd(PitCmdLF, 0); applied.Add("lf"); expectLF = true; }
-                        else if (k == "rf") { SendPitCmd(PitCmdRF, 0); applied.Add("rf"); expectRF = true; }
-                        else if (k == "lr") { SendPitCmd(PitCmdLR, 0); applied.Add("lr"); expectLR = true; }
-                        else if (k == "rr") { SendPitCmd(PitCmdRR, 0); applied.Add("rr"); expectRR = true; }
+                        if (k == "lf") { cmds.Add(new int[] { PitCmdLF, 0 }); applied.Add("lf"); expectLF = true; }
+                        else if (k == "rf") { cmds.Add(new int[] { PitCmdRF, 0 }); applied.Add("rf"); expectRF = true; }
+                        else if (k == "lr") { cmds.Add(new int[] { PitCmdLR, 0 }); applied.Add("lr"); expectLR = true; }
+                        else if (k == "rr") { cmds.Add(new int[] { PitCmdRR, 0 }); applied.Add("rr"); expectRR = true; }
                     }
                 }
             }
 
-            if (GetBool(req, "lf", false)) { SendPitCmd(PitCmdLF, 0); applied.Add("lf"); expectLF = true; }
-            if (GetBool(req, "rf", false)) { SendPitCmd(PitCmdRF, 0); applied.Add("rf"); expectRF = true; }
-            if (GetBool(req, "lr", false)) { SendPitCmd(PitCmdLR, 0); applied.Add("lr"); expectLR = true; }
-            if (GetBool(req, "rr", false)) { SendPitCmd(PitCmdRR, 0); applied.Add("rr"); expectRR = true; }
+            if (GetBool(req, "lf", false)) { cmds.Add(new int[] { PitCmdLF, 0 }); applied.Add("lf"); expectLF = true; }
+            if (GetBool(req, "rf", false)) { cmds.Add(new int[] { PitCmdRF, 0 }); applied.Add("rf"); expectRF = true; }
+            if (GetBool(req, "lr", false)) { cmds.Add(new int[] { PitCmdLR, 0 }); applied.Add("lr"); expectLR = true; }
+            if (GetBool(req, "rr", false)) { cmds.Add(new int[] { PitCmdRR, 0 }); applied.Add("rr"); expectRR = true; }
 
             // 3. Fuel (explicit liters, gallons, boolean off/fill, or fuelMode="to_end" / "auto")
             object fuelModeObj;
@@ -632,7 +681,7 @@ namespace IRDash
                 string fm = ((string)fuelModeObj).Trim().ToLowerInvariant();
                 if (fm == "none" || fm == "clear" || fm == "off")
                 {
-                    SendPitCmd(PitCmdClearFuel, 0);
+                    cmds.Add(new int[] { PitCmdClearFuel, 0 });
                     applied.Add("fuel:clear");
                     expectFuel = false; expectFuelL = 0; fuelHandled = true;
                 }
@@ -640,7 +689,7 @@ namespace IRDash
                 {
                     SdkSession ss = Sdk.Session;
                     int fullL = ss != null && ss.FuelMaxL > 1 ? (int)Math.Ceiling(ss.FuelMaxL) : 0;
-                    SendPitCmd(PitCmdFuel, fullL);
+                    cmds.Add(new int[] { PitCmdFuel, fullL });
                     applied.Add(fullL > 0 ? ("fuel:" + fullL + "L") : "fuel:full");
                     expectFuel = true; if (fullL > 0) expectFuelL = fullL;
                     fuelHandled = true;
@@ -648,19 +697,27 @@ namespace IRDash
                 else if (fm == "auto" || fm == "to_end" || fm == "finish")
                 {
                     FuelView fv = Fuel.Live.View();
-                    double needL = fv != null && fv.ToEnd.HasValue ? Math.Ceiling(fv.ToEnd.Value) : 0;
-                    if (needL <= 0)
+                    // P0-4: NEVER clear fuel when burn is unmeasured! Refuse cleanly before sending any commands.
+                    if (fv == null || !fv.ToEnd.HasValue)
                     {
-                        SendPitCmd(PitCmdClearFuel, 0);
+                        int curFlags = live != null && live.Connected ? live.PitSvFlags() : 0;
+                        double curFuel = live != null && live.Connected ? live.PitSvFuel() : 0;
+                        return PitMacroResult(false, false, new List<string>(), curFlags, curFuel, "Refused: fuel burn not yet measured.", "fuel burn not yet measured");
+                    }
+                    double rawNeed = fv.ToEnd.Value;
+                    if (rawNeed <= 0)
+                    {
+                        cmds.Add(new int[] { PitCmdClearFuel, 0 });
                         applied.Add("fuel:clear");
                         expectFuel = false; expectFuelL = 0;
                     }
                     else
                     {
+                        double needL = Math.Ceiling(rawNeed);
                         SdkSession ss = Sdk.Session;
                         int addL = (int)Math.Max(1, needL);
                         if (ss != null && ss.FuelMaxL > 1 && addL > (int)Math.Ceiling(ss.FuelMaxL)) addL = (int)Math.Ceiling(ss.FuelMaxL);
-                        SendPitCmd(PitCmdFuel, addL);
+                        cmds.Add(new int[] { PitCmdFuel, addL });
                         applied.Add("fuel:" + addL + "L");
                         expectFuel = true; expectFuelL = addL;
                     }
@@ -687,7 +744,7 @@ namespace IRDash
                     else if (fuelObj is bool)
                     {
                         if (!(bool)fuelObj) liters = 0;
-                        else { SendPitCmd(PitCmdFuel, 0); applied.Add("fuel:on"); expectFuel = true; fuelHandled = true; }
+                        else { cmds.Add(new int[] { PitCmdFuel, 0 }); applied.Add("fuel:on"); expectFuel = true; fuelHandled = true; }
                     }
                 }
 
@@ -696,13 +753,13 @@ namespace IRDash
                     int addL = (int)Math.Round(liters.Value);
                     if (addL <= 0)
                     {
-                        SendPitCmd(PitCmdClearFuel, 0);
+                        cmds.Add(new int[] { PitCmdClearFuel, 0 });
                         applied.Add("fuel:clear");
                         expectFuel = false; expectFuelL = 0;
                     }
                     else
                     {
-                        SendPitCmd(PitCmdFuel, addL);
+                        cmds.Add(new int[] { PitCmdFuel, addL });
                         applied.Add("fuel:" + addL + "L");
                         expectFuel = true; expectFuelL = addL;
                     }
@@ -713,56 +770,79 @@ namespace IRDash
             object wsObj;
             if (TryGet(req, out wsObj, "ws", "windshield", "tearoff") && wsObj is bool)
             {
-                if ((bool)wsObj) { SendPitCmd(PitCmdWS, 0); applied.Add("ws:on"); expectWS = true; }
-                else { SendPitCmd(PitCmdClearWS, 0); applied.Add("ws:clear"); expectWS = false; }
+                if ((bool)wsObj) { cmds.Add(new int[] { PitCmdWS, 0 }); applied.Add("ws:on"); expectWS = true; }
+                else { cmds.Add(new int[] { PitCmdClearWS, 0 }); applied.Add("ws:clear"); expectWS = false; }
             }
 
             // 5. Fast repair (fr)
             object frObj;
             if (TryGet(req, out frObj, "fr", "fastRepair", "fast_repair") && frObj is bool)
             {
-                if ((bool)frObj) { SendPitCmd(PitCmdFR, 0); applied.Add("fr:on"); expectFR = true; }
-                else { SendPitCmd(PitCmdClearFR, 0); applied.Add("fr:clear"); expectFR = false; }
+                if ((bool)frObj) { cmds.Add(new int[] { PitCmdFR, 0 }); applied.Add("fr:on"); expectFR = true; }
+                else { cmds.Add(new int[] { PitCmdClearFR, 0 }); applied.Add("fr:clear"); expectFR = false; }
             }
 
             if (applied.Count == 0)
                 return PitMacroResult(false, false, applied, live != null ? live.PitSvFlags() : 0, live != null ? live.PitSvFuel() : 0, "No recognized pit commands in request.");
 
-            // Sleep 120 ms and read back live PitSvFlags & PitSvFuel from iRacing shared memory
+            // Dispatch multi-command broadcasts with 25 ms spacing, verify after 120 ms, and retry once if readback fails
+            DispatchPitCmds(cmds, mockMode);
             if (PitVerifySleepMs > 0) Thread.Sleep(PitVerifySleepMs);
-            Frame after = Sdk.Latest;
-            int pitFlags = after != null && after.Connected ? after.PitSvFlags() : 0;
-            double pitFuelL = after != null && after.Connected ? after.PitSvFuel() : 0;
-
-            bool verified = true;
-            if (after != null && after.Connected && Sdk.Has(after, "PitSvFlags"))
+            int pitFlags; double pitFuelL;
+            bool verified = VerifyPitReadback(expectLF, expectRF, expectLR, expectRR, expectWS, expectFR, expectFuel, expectFuelL, mockMode, out pitFlags, out pitFuelL);
+            if (!verified && !mockMode)
             {
-                if (expectLF.HasValue && (((pitFlags & FlagLF) != 0) != expectLF.Value)) verified = false;
-                if (expectRF.HasValue && (((pitFlags & FlagRF) != 0) != expectRF.Value)) verified = false;
-                if (expectLR.HasValue && (((pitFlags & FlagLR) != 0) != expectLR.Value)) verified = false;
-                if (expectRR.HasValue && (((pitFlags & FlagRR) != 0) != expectRR.Value)) verified = false;
-                if (expectWS.HasValue && (((pitFlags & FlagWS) != 0) != expectWS.Value)) verified = false;
-                if (expectFR.HasValue && (((pitFlags & FlagFR) != 0) != expectFR.Value)) verified = false;
-                if (expectFuel.HasValue)
-                {
-                    if (((pitFlags & FlagFuel) != 0) != expectFuel.Value) verified = false;
-                    else if (expectFuel.Value && expectFuelL.HasValue && expectFuelL.Value > 0)
-                    {
-                        double tank = Sdk.Session != null ? Sdk.Session.FuelMaxL : 0;
-                        bool tankClamped = tank > 1 && pitFuelL >= tank - 1.5 && expectFuelL.Value >= tank - 1.5;
-                        if (Math.Abs(pitFuelL - expectFuelL.Value) > 2.5 && !tankClamped) verified = false;
-                    }
-                }
-            }
-            else if (!mockMode)
-            {
-                verified = false;
+                Log.W("pit macro: readback mismatch, retrying once (" + string.Join(", ", applied.ToArray()) + ")");
+                DispatchPitCmds(cmds, false);
+                if (PitVerifySleepMs > 0) Thread.Sleep(PitVerifySleepMs);
+                verified = VerifyPitReadback(expectLF, expectRF, expectLR, expectRR, expectWS, expectFR, expectFuel, expectFuelL, false, out pitFlags, out pitFuelL);
             }
 
             string msg = (verified ? "Verified: " : "Sent (unverified): ") + string.Join(", ", applied.ToArray())
                        + " (pitFuel=" + pitFuelL.ToString("0.0", Inv) + "L, flags=0x" + pitFlags.ToString("X", Inv) + ")";
             Log.W("pit macro: " + msg);
             return PitMacroResult(true, verified, applied, pitFlags, pitFuelL, msg);
+        }
+
+        static void DispatchPitCmds(List<int[]> cmds, bool mockMode)
+        {
+            for (int i = 0; i < cmds.Count; i++)
+            {
+                if (i > 0 && PitCmdSpacingMs > 0 && (!mockMode || PitVerifySleepMs > 0))
+                    Thread.Sleep(PitCmdSpacingMs);
+                SendPitCmd(cmds[i][0], cmds[i][1]);
+            }
+        }
+
+        static bool VerifyPitReadback(
+            bool? expectLF, bool? expectRF, bool? expectLR, bool? expectRR,
+            bool? expectWS, bool? expectFR, bool? expectFuel, int? expectFuelL,
+            bool mockMode, out int pitFlags, out double pitFuelL)
+        {
+            Frame after = Sdk.Latest;
+            pitFlags = after != null && after.Connected ? after.PitSvFlags() : 0;
+            pitFuelL = after != null && after.Connected ? after.PitSvFuel() : 0;
+            if (after != null && after.Connected && Sdk.Has(after, "PitSvFlags"))
+            {
+                if (expectLF.HasValue && (((pitFlags & FlagLF) != 0) != expectLF.Value)) return false;
+                if (expectRF.HasValue && (((pitFlags & FlagRF) != 0) != expectRF.Value)) return false;
+                if (expectLR.HasValue && (((pitFlags & FlagLR) != 0) != expectLR.Value)) return false;
+                if (expectRR.HasValue && (((pitFlags & FlagRR) != 0) != expectRR.Value)) return false;
+                if (expectWS.HasValue && (((pitFlags & FlagWS) != 0) != expectWS.Value)) return false;
+                if (expectFR.HasValue && (((pitFlags & FlagFR) != 0) != expectFR.Value)) return false;
+                if (expectFuel.HasValue)
+                {
+                    if (((pitFlags & FlagFuel) != 0) != expectFuel.Value) return false;
+                    if (expectFuel.Value && expectFuelL.HasValue && expectFuelL.Value > 0)
+                    {
+                        double tank = Sdk.Session != null ? Sdk.Session.FuelMaxL : 0;
+                        bool tankClamped = tank > 1 && pitFuelL >= tank - 1.5 && expectFuelL.Value >= tank - 1.5;
+                        if (Math.Abs(pitFuelL - expectFuelL.Value) > 2.5 && !tankClamped) return false;
+                    }
+                }
+                return true;
+            }
+            return mockMode;
         }
 
         // Convenience HTTP body reader for 1-line wiring in irdash.cs POST /api/pit/macro
@@ -801,6 +881,11 @@ namespace IRDash
 
         static string PitMacroResult(bool ok, bool verified, List<string> applied, int pitFlags, double pitFuelL, string msg)
         {
+            return PitMacroResult(ok, verified, applied, pitFlags, pitFuelL, msg, null);
+        }
+
+        static string PitMacroResult(bool ok, bool verified, List<string> applied, int pitFlags, double pitFuelL, string msg, string reason)
+        {
             StringBuilder sb = new StringBuilder(256);
             sb.Append("{\"ok\":").Append(ok ? "true" : "false")
               .Append(",\"verified\":").Append(verified ? "true" : "false")
@@ -812,8 +897,9 @@ namespace IRDash
             }
             sb.Append("],\"pitFlags\":").Append(pitFlags)
               .Append(",\"pitFuelL\":").Append(pitFuelL.ToString("0.0", Inv))
-              .Append(",\"message\":").Append(Json_.S(msg))
-              .Append('}');
+              .Append(",\"message\":").Append(Json_.S(msg));
+            if (!string.IsNullOrEmpty(reason)) sb.Append(",\"reason\":").Append(Json_.S(reason));
+            sb.Append('}');
             return sb.ToString();
         }
 

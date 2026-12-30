@@ -1224,7 +1224,11 @@ namespace IRDash
         }
         static void HoldSignedIn() { signedMemo = 0; signedMemo = SignedIn() ? 2 : 1; }
         static int TemplateNow() { Match m = Regex.Match(YouTube(), "\"template\"\\s*:\\s*([1-5])"); return m.Success ? int.Parse(m.Groups[1].Value, Inv) : 1; }
-        static string PrivacyNow() { return Regex.IsMatch(YouTube(), "\"privacy\"\\s*:\\s*\"public\"") ? "public" : "private"; }
+        static string PrivacyNow()
+        {
+            Match m = Regex.Match(YouTube(), "\"privacy\"\\s*:\\s*\"(public|unlisted|private)\"");
+            return m.Success ? m.Groups[1].Value : "private";
+        }
 
         // what a title knows about a race. Series: no clean link from a recording to Peter's registered series yet (the schedule in
         // official.cs knows series, not which one a session was), so it stays empty and the templates leave it out. Finish/Start: from

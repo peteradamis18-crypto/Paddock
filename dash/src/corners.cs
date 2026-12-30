@@ -25,6 +25,7 @@ namespace IRDash
         public double P0, Pa, P1;           // lap fractions: start, apex, end
         public string Source = "";          // lovely | auto
         public bool ApexGiven;              // Lovely itself marks the apex (not serialised)
+        public bool PointOnly;              // Lovely gave only a single marker point (nominal +-0.012 stretch, clipped at midpoints)
     }
 
     sealed class CornerSet
@@ -490,16 +491,34 @@ namespace IRDash
                     double s = Num(t, "start", double.NaN), en = Num(t, "end", double.NaN), ap = Num(t, "apex", double.NaN), mk = Num(t, "marker", double.NaN);
                     if (double.IsNaN(ap) && !double.IsNaN(mk)) ap = mk;
                     if (double.IsNaN(s) && double.IsNaN(en) && double.IsNaN(ap)) continue;
-                    if (double.IsNaN(s) && double.IsNaN(en)) { s = ap - 0.012; en = ap + 0.012; }       // a point only: a nominal stretch round it
+                    bool pointOnly = double.IsNaN(s) && double.IsNaN(en);
+                    if (pointOnly) { s = ap - 0.012; en = ap + 0.012; }       // a point only: a nominal stretch round it
                     if (double.IsNaN(s)) s = en; if (double.IsNaN(en)) en = s;
                     double mid = en >= s ? (s + en) / 2 : ((s + en + 1) / 2) % 1;
-                    CornerTurn ct = new CornerTurn(); ct.Source = "lovely"; ct.ApexGiven = !double.IsNaN(ap);
+                    CornerTurn ct = new CornerTurn(); ct.Source = "lovely"; ct.ApexGiven = !double.IsNaN(ap); ct.PointOnly = pointOnly;
                     ct.P0 = ((s % 1) + 1) % 1; ct.P1 = ((en % 1) + 1) % 1; ct.Pa = ((double.IsNaN(ap) ? mid : ap) % 1 + 1) % 1;
                     string name = Regex.Replace(Str(t, "name").Length > 0 ? Str(t, "name") : Str(t, "naem"), "\\s+", " ").Trim();       // one file spells it "naem"
                     ct.Official = OfficialOf(name); ct.Name = ct.Official.Length > 0 ? "" : name;
                     cs.Turns.Add(ct);
                 }
             cs.Turns.Sort(delegate (CornerTurn a, CornerTurn b) { return a.Pa.CompareTo(b.Pa); });
+            // Clip overlapping Lovely point-marker windows (+-0.012) at the midpoint between adjacent apexes (e.g., Daytona Bus Stop T8-T11)
+            if (cs.Turns.Count > 1)
+            {
+                for (int i = 0; i < cs.Turns.Count; i++)
+                {
+                    CornerTurn cur = cs.Turns[i], nxt = cs.Turns[(i + 1) % cs.Turns.Count];
+                    if (!cur.PointOnly && !nxt.PointOnly) continue;
+                    double gap = nxt.Pa - cur.Pa; if (gap < 0) gap += 1.0;
+                    if (gap <= 0 || gap >= 0.25) continue;
+                    double half = gap * 0.5;
+                    double midP = (cur.Pa + half) % 1.0;
+                    double curTail = cur.P1 - cur.Pa; if (curTail < 0) curTail += 1.0;
+                    if (cur.PointOnly && curTail > half) cur.P1 = midP;
+                    double nxtHead = nxt.Pa - nxt.P0; if (nxtHead < 0) nxtHead += 1.0;
+                    if (nxt.PointOnly && nxtHead > half) nxt.P0 = midP;
+                }
+            }
             for (int i = 0; i < cs.Turns.Count; i++) cs.Turns[i].N = i + 1;
             object[] sec = d.ContainsKey("sector") ? d["sector"] as object[] : null;
             if (sec != null)

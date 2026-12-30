@@ -317,6 +317,7 @@ namespace IRDash
 
             if (string.Equals(a, "ui:hide", StringComparison.OrdinalIgnoreCase))
             {
+                if (RigState.Driving) return false;
                 SendCamState(curState | UiHidden);
                 lock (gate) lastShot = "ui:hidden";
                 return true;
@@ -334,6 +335,7 @@ namespace IRDash
 
             if (a.StartsWith("cam:", StringComparison.OrdinalIgnoreCase))
             {
+                if (RigState.Driving) return false;
                 string want = a.Substring(4).Trim();
                 CamGroup g = ResolveGroup(cams, want);
                 if (g == null) return false;
@@ -347,24 +349,38 @@ namespace IRDash
 
             if (string.Equals(a, "shoot", StringComparison.OrdinalIgnoreCase) || a.StartsWith("shoot:", StringComparison.OrdinalIgnoreCase))
             {
-                if (directing) return false;
                 // Safety: never run automated director cuts while actively driving on track
                 if (RigState.Driving) return false;
                 string raceId = a.Length > 6 ? a.Substring(6).Trim() : "";
-                int replaySess = (int)f.Num("ReplaySessionNum");
-                if (replaySess < 0) replaySess = (int)f.Num("SessionNum");
-                double curTime = f.Num("ReplaySessionTime");
-                List<StoryBeat> beats = BuildStoryboard(raceId, curTime);
-                RunSequenceAsync(carNumRaw, replaySess, curState, raceId, cams, beats);
-                return true;
+                lock (gate)
+                {
+                    if (directing) return false;
+                    directing = true;
+                    cancelReq = false;
+                    activeRaceId = raceId;
+                    activeShotIdx = 0;
+                    lastShot = "starting";
+                }
+                try
+                {
+                    int replaySess = (int)f.Num("ReplaySessionNum");
+                    if (replaySess < 0) replaySess = (int)f.Num("SessionNum");
+                    double curTime = f.Num("ReplaySessionTime");
+                    List<StoryBeat> beats = BuildStoryboard(raceId, curTime);
+                    RunSequenceAsync(carNumRaw, replaySess, curState, raceId, cams, beats);
+                    return true;
+                }
+                catch
+                {
+                    lock (gate) { directing = false; lastShot = "error"; }
+                    return false;
+                }
             }
             return false;
         }
 
         static void RunSequenceAsync(int carNumRaw, int sessionNum, int origCamState, string raceId, List<CamGroup> cams, List<StoryBeat> beats)
         {
-            cancelReq = false;
-            directing = true;
             lock (gate) { activeRaceId = raceId; activeShotIdx = 0; activeShotTotal = beats.Count; lastShot = "starting"; }
             Thread t = new Thread(delegate ()
             {

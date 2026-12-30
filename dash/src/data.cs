@@ -37,7 +37,7 @@ namespace IRDash
                 case "/api/nav":
                     q.TryGetValue("to", out v);
                     // W3-1: the four doors (home is said out loud: the shell closes any page on it) and the old names the deck keys still send
-                    if (!Nav.Set(v == "home" || v == "sessions" || v == "coach" || v == "races" || v == "review" || v == "rig" ? v : "")) { Err(out code, out type, out body, 409, "not while driving"); return true; }
+                    if (!Nav.Set(v == "home" || v == "sessions" || v == "coach" || v == "races" || v == "review" || v == "rig" || v == "garage" ? v : "")) { Err(out code, out type, out body, 409, "not while driving"); return true; }
                     body = Utf8("{\"ok\":true,\"seq\":" + Nav.Seq + "}"); return true;     // the shell knows its own echo by this seq
                 case "/api/sessions/open":
                     if (!Nav.Set("sessions")) { Err(out code, out type, out body, 409, "not while driving"); return true; }

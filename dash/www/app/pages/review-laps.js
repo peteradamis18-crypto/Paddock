@@ -146,14 +146,17 @@ const P = {
     l.dataset.page = 'review'; l.dataset.sheet = 'review-laps'; l.disabled = false;
     el.innerHTML =
       '<div class="rl" id="rl">' +
-      '<section class="rl-map" aria-label="Track map"><div class="rl-map-host"></div><div class="rl-map-lenses">' +
-      [['delta', 'ΔT'], ['pedal', 'PEDAL'], ['speed', 'SPD'], ['corner', 'GPS']].map(x =>
+      '<section class="rl-map" aria-label="Track map">' +
+      '<div class="rl-map-host"><div class="rl-map-canvas"></div><canvas class="rl-gg" hidden></canvas></div>' +
+      '<div class="rl-map-lenses">' +
+      [['delta', 'ΔT'], ['pedal', 'PEDAL'], ['speed', 'SPD'], ['corner', 'GPS'], ['gg', 'G-G']].map(x =>
         '<span role="button" tabindex="0" class="rl-lens' + (x[0] === 'delta' ? ' on' : '') + '" data-lens="' + x[0] + '">' + x[1] + '</span>').join('') +
       '</div></section>' +
       '<section class="rl-top">' +
       '<div class="rl-bar"><button type="button" class="btn rl-back">← OVERVIEW</button><span class="rl-sess-title"></span>' +
       '<span class="rl-hint">DRAG TO ZOOM · DBL-CLICK RESET</span><button type="button" class="btn ghost rl-reset" hidden>FULL LAP</button></div>' +
       '<div class="rl-pick" aria-label="Laps"></div><div class="rl-sum"><span class="rl-vs"></span><span class="rl-opt"></span></div></section>' +
+      '<section class="rl-msect" aria-label="Micro-sectors"></section>' +
       '<section class="rl-stack" aria-label="Traces"><div class="rl-chart"></div><div class="rl-readout" aria-live="off"></div><p class="rl-noref" hidden>NO REFERENCE</p></section>' +
       '<section class="rl-corners" aria-label="Corners"><div class="rl-tblbox"><table class="tbl rl-tbl"></table></div></section>' +
       '<div class="rl-msg" hidden></div>' +
@@ -171,13 +174,32 @@ const P = {
       if (!b) return;
       P.mapLens = b.dataset.lens;
       P.el.querySelectorAll('.rl-lens').forEach(x => x.classList.toggle('on', x.dataset.lens === P.mapLens));
-      if (P.M && P.M.setLens) {
+      const mapBox = P.$('.rl-map-canvas'), ggCv = P.$('.rl-gg');
+      const isGG = P.mapLens === 'gg';
+      if (mapBox) mapBox.hidden = isGG;
+      if (ggCv) ggCv.hidden = !isGG;
+      if (isGG) {
+        P.drawGG();
+      } else if (P.M && P.M.setLens) {
         if (P.mapLens === 'corner' && P.active != null && P.M.zoomCorner) P.M.zoomCorner(P.active);
         else P.M.setLens(P.mapLens);
       }
     };
     P.$('.rl-map-lenses').addEventListener('click', e => setLens(e.target.closest('.rl-lens')));
     P.$('.rl-map-lenses').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { const b = e.target.closest('.rl-lens'); if (b) { e.preventDefault(); setLens(b); } } });
+    const msBox = P.$('.rl-msect');
+    if (msBox) {
+      const zoomMs = pill => {
+        if (!pill || !P.tr) return;
+        const m0 = parseFloat(pill.dataset.m0), m1 = parseFloat(pill.dataset.m1);
+        if (!num(m0) || !num(m1) || m1 <= m0) return;
+        P.range = [m0, m1];
+        try { if (P.C && P.C.setRange) P.C.setRange(m0, m1); } catch (e) { }
+        P.cursor((m0 + m1) / 2);
+      };
+      msBox.addEventListener('click', e => zoomMs(e.target.closest('.ms-pill')));
+      msBox.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { const b = e.target.closest('.ms-pill'); if (b) { e.preventDefault(); zoomMs(b); } } });
+    }
     P.$('.rl-pick').addEventListener('click', e => {
       const rp = e.target.closest('.rl-ref-pill');
       if (rp && rp.dataset.ref) { P.pick('ref', rp.dataset.ref); return; }
@@ -255,9 +277,17 @@ const P = {
     if (!lap) { const b = P.session().best; lap = (b && laps.find(l => l.n === b.lap)) || laps.filter(l => l.counted).pop() || null; }
     // P3 (findings-pass-3 item 1): never lap 1 or an out lap when a flying lap exists: the quickest flying lap, else the last lap
     if (!lap) { const fly = laps.filter(isFlying).sort((x, y) => x.time - y.time); lap = fly[0] || laps[laps.length - 1]; }
+    const modes = refModes(P.rv, lap.n);
+    // Resolve symbolic ref ('prev', 'session') to the actual lap number
+    if (refSel === 'prev') {
+      const pm = modes.find(o => o.mode === 'PREV LAP');
+      refSel = pm ? pm.v : null;
+    } else if (refSel === 'session') {
+      const sm = modes.find(o => o.mode === 'SESSION BEST');
+      refSel = sm ? sm.v : null;
+    }
     if (refSel === String(lap.n)) refSel = null;
-    // P4 (item 8): no reference asked for (this lap is the best): the first of BEST / PREV / FIELD there is
-    const modes = refModes(P.rv, lap.n), m = modes.find(o => o.v === refSel);
+    const m = modes.find(o => o.v === refSel);
     if (refSel == null && modes[0]) refSel = modes[0].v;
     P.refMode = m ? m.mode : refSel == null ? null : (modes.find(o => o.v === refSel) || {}).mode || null;
     return { lap: lap.n, ref: refSel };
@@ -317,13 +347,15 @@ const P = {
     if (isG61) {
       const pick = g61Res && (g61Res[g61Tier] || g61Res.target || g61Res.pro);
       if (g61Res && g61Res.ok && pick && pick.trace) P.g61Ref = pick;
-      else if (g61Res && g61Res.configured === false) P.g61Note = 'CONFIGURE DASH\\G61.KEY';
+      else if (g61Res && g61Res.configured === false) P.g61Note = 'ADD G61 API TOKEN';
       else P.g61Note = (g61Res && g61Res.error ? String(g61Res.error) : 'NO G61 TRACE').toUpperCase();
     }
     try { P.tr = P.traces(readPwb(buf), s, P.g61Ref); } catch (e) { P.tr = null; P.msgStack('TRACES NOT READ'); return; }
+    P.tbl = cj || null;
     P.unit = speedUnit(P.rv, cj);
     P.rows = cornerRows(cj);
-    P.drawStack(libs); P.drawMap(libs); P.drawTable(); P.drawSum();
+    P.drawMicroSectors(); P.drawStack(libs); P.drawMap(libs); P.drawTable(); P.drawSum();
+    if (P.mapLens === 'gg') P.drawGG();
     if (!P.zoomedAtMount && num(+P.opts.corner) && P.opts.corner !== '' && P.opts.corner != null) { P.zoomedAtMount = true; P.toCorner(+P.opts.corner); }
     else P.cursor(P.cursorM);
   },
@@ -346,13 +378,14 @@ const P = {
     const h = pwb.head, a = pwb.arr, n = h.n, L = h.lengthM || h.metres || n - 1, step = L / Math.max(1, n - 1);
     const chans = h.channels || [];
     const key = rx => { const c = chans.find(c => rx.test(c.key)); return c ? c : null; };
-    const cS = key(/^speed$/i), cT = key(/^throttle$/i), cB = key(/^brake$/i), cAbs = key(/^brakeabsactive$/i), cW = key(/^steer/i), cG = key(/^gear/i);
+    const cS = key(/^speed$/i), cT = key(/^throttle$/i), cB = key(/^brake$/i), cAbs = key(/^brakeabsactive$/i), cW = key(/^steer/i), cG = key(/^gear/i), cLat = key(/^lataccel$/i), cLon = key(/^longaccel$/i);
     const has = p => !!a[p + '.t'];
     const lap = p => {
       if (!has(p)) return null;
       const o = { t: a[p + '.t'] };
       o.speed = cS ? a[p + '.' + cS.key] : null; o.thr = cT ? a[p + '.' + cT.key] : null; o.brk = cB ? a[p + '.' + cB.key] : null;
       o.abs = cAbs ? a[p + '.' + cAbs.key] : null; o.steer = cW ? a[p + '.' + cW.key] : null; o.gear = cG ? a[p + '.' + cG.key] : null;
+      o.lat = cLat ? a[p + '.' + cLat.key] : null; o.lon = cLon ? a[p + '.' + cLon.key] : null;
       return o;
     };
     const A = lap('lap');
@@ -399,7 +432,175 @@ const P = {
     ].map(r => { r.series = r.series.filter(x => x.data); return r; });
     const corners = (h.corners || []).map(c => ({ n: c.n, label: String(c.label || (c.official ? 'T' + c.official : 'T' + c.n)).toUpperCase(), name: c.name || '',
       p0: c.p0, pa: c.pa, p1: c.p1 > c.p0 ? c.p1 : 1, m0: c.p0 * L, ma: c.pa * L, m1: (c.p1 > c.p0 ? c.p1 : 1) * L }));
-    return { L, n, step, A, R, rows, corners, delta, head: h };
+    const gg = P.buildGG(A, R, n, step, sp);
+    return { L, n, step, A, R, rows, corners, delta, gg, head: h };
+  },
+
+  // Compute LatG / LonG friction-circle arrays from telemetry (LatAccel/LongAccel if present, else exact kinematics)
+  buildGG(A, R, n, step, spUnit) {
+    const toMs = spUnit === 'km/h' ? (1 / 3.6) : spUnit === 'mph' ? (1 / 2.2369363) : 1;
+    const calc = L => {
+      if (!L || !L.speed) return null;
+      const lat = new Float32Array(n), lon = new Float32Array(n);
+      const hasRaw = !!(L.lat && L.lon);
+      const G_ACC = 9.80665;
+      for (let i = 0; i < n; i++) {
+        if (hasRaw) {
+          lat[i] = Math.max(-2.6, Math.min(2.6, L.lat[i] / G_ACC));
+          lon[i] = Math.max(-2.6, Math.min(2.6, L.lon[i] / G_ACC));
+        } else {
+          const i0 = Math.max(0, i - 2), i1 = Math.min(n - 1, i + 2);
+          const v0 = L.speed[i0] * toMs, v1 = L.speed[i1] * toMs, vm = L.speed[i] * toMs;
+          const ds = Math.max(1, (i1 - i0) * step);
+          // Exact kinematic longitudinal acceleration: a = d(v^2 / 2) / ds
+          lon[i] = Math.max(-2.4, Math.min(1.6, ((v1 * v1 - v0 * v0) / (2 * ds)) / G_ACC));
+          const stRad = L.steer ? L.steer[i] : 0;
+          // Smooth lateral G estimate from steering angle * v^2 (calibrated for GT/Formula steering ratios)
+          lat[i] = Math.max(-2.4, Math.min(2.4, -(stRad * vm * vm) / 480));
+        }
+      }
+      // 5-sample smoothing to eliminate differentiation jitter
+      const sLat = new Float32Array(n), sLon = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        let a = 0, b = 0, k = 0;
+        for (let j = Math.max(0, i - 2); j <= Math.min(n - 1, i + 2); j++) { a += lat[j]; b += lon[j]; k++; }
+        sLat[i] = a / k; sLon[i] = b / k;
+      }
+      return { lat: sLat, lon: sLon };
+    };
+    return { lap: calc(A), ref: calc(R) };
+  },
+
+  drawGG() {
+    const cv = P.$('.rl-gg'), host = P.$('.rl-map-host');
+    if (!cv || !host || !P.tr || !P.tr.gg || !P.tr.gg.lap) return;
+    const w = Math.max(180, Math.floor(host.clientWidth || 278)), h = Math.max(140, Math.floor(host.clientHeight || 176));
+    const dpr = window.devicePixelRatio || 1;
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+      cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+      cv.style.width = w + 'px'; cv.style.height = h + 'px';
+    }
+    const g = cv.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const cs = getComputedStyle(document.documentElement);
+    const tok = k => cs.getPropertyValue('--' + k).trim();
+    const col = { bg: tok('panel'), line: tok('line-strong'), rule: tok('line'), ink: tok('ink'), ink3: tok('ink-3'), gold: tok('gold'), gain: tok('gain'), loss: tok('loss'), amber: tok('amber'), cyan: tok('cyan'), font: tok('font') || 'sans-serif' };
+    g.fillStyle = col.bg; g.fillRect(0, 0, w, h);
+    const cx = w / 2, cy = h / 2, maxR = Math.min(w, h) * 0.43, maxG = 2.0;
+    const px = lat => cx + (lat / maxG) * maxR;
+    const py = lon => cy - (lon / maxG) * maxR;
+
+    // 0.5g / 1.0g / 1.5g / 2.0g friction rings
+    g.strokeStyle = col.rule; g.lineWidth = 1;
+    [0.5, 1.0, 1.5, 2.0].forEach(ring => {
+      const r = (ring / maxG) * maxR;
+      g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.stroke();
+    });
+    g.beginPath(); g.moveTo(cx - maxR, cy); g.lineTo(cx + maxR, cy); g.moveTo(cx, cy - maxR); g.lineTo(cx, cy + maxR); g.stroke();
+    g.font = '700 10px ' + col.font; g.fillStyle = col.ink3; g.textAlign = 'left'; g.textBaseline = 'middle';
+    g.fillText('1G', cx + (1 / maxG) * maxR + 3, cy - 8);
+    g.fillText('2G', cx + maxR + 3, cy - 8);
+    g.textAlign = 'center'; g.fillText('THR', cx, 10); g.fillText('BRK', cx, h - 10);
+
+    // Reference friction hull (prefer server refGg [latG, lonG, mode] if present, else trace kinematic ref)
+    const srvRef = P.tbl && Array.isArray(P.tbl.refGg) && P.tbl.refGg.length ? P.tbl.refGg : null;
+    const refGG = P.tr.gg.ref;
+    if (srvRef || refGG) {
+      const bins = 36, maxRad = new Float32Array(bins);
+      if (srvRef) {
+        for (let i = 0; i < srvRef.length; i++) {
+          const pt = srvRef[i]; if (!Array.isArray(pt) || pt.length < 2) continue;
+          const lx = +pt[0], ly = +pt[1], r = Math.hypot(lx, ly);
+          if (!isFinite(r) || r < 0.05) continue;
+          const ang = Math.atan2(ly, lx);
+          const bi = ((Math.floor((ang + Math.PI) / (2 * Math.PI) * bins) % bins) + bins) % bins;
+          if (r > maxRad[bi]) maxRad[bi] = r;
+        }
+      } else {
+        for (let i = 0; i < P.tr.n; i++) {
+          const lx = refGG.lat[i], ly = refGG.lon[i], r = Math.hypot(lx, ly);
+          if (!isFinite(r) || r < 0.05) continue;
+          const ang = Math.atan2(ly, lx);
+          const bi = ((Math.floor((ang + Math.PI) / (2 * Math.PI) * bins) % bins) + bins) % bins;
+          if (r > maxRad[bi]) maxRad[bi] = r;
+        }
+      }
+      g.save();
+      g.setLineDash([4, 3]); g.strokeStyle = col.cyan; g.lineWidth = 1.6; g.globalAlpha = 0.85;
+      g.beginPath();
+      let started = false;
+      for (let b = 0; b <= bins; b++) {
+        const bi = b % bins, r = Math.min(maxG, maxRad[bi]);
+        if (r <= 0.05) continue;
+        const ang = -Math.PI + (bi + 0.5) / bins * 2 * Math.PI;
+        const x = px(Math.cos(ang) * r), y = py(Math.sin(ang) * r);
+        if (!started) { g.moveTo(x, y); started = true; } else g.lineTo(x, y);
+      }
+      if (started) g.closePath();
+      g.stroke(); g.restore();
+    }
+
+    // Lap scatter trace colored by pedal state (prefer server gg [latG, lonG, mode] when available)
+    const srvLap = P.tbl && Array.isArray(P.tbl.gg) && P.tbl.gg.length ? P.tbl.gg : null;
+    const lapGG = P.tr.gg.lap, A = P.tr.A;
+    g.globalAlpha = 0.68;
+    if (srvLap) {
+      for (let i = 0; i < srvLap.length; i++) {
+        const pt = srvLap[i]; if (!Array.isArray(pt) || pt.length < 2) continue;
+        const x = px(+pt[0]), y = py(+pt[1]), mode = pt[2] | 0;
+        g.fillStyle = (mode === 1 || mode === 4) ? col.loss : (mode === 2 || mode === 3) ? col.gain : col.amber;
+        g.fillRect(x - 1.3, y - 1.3, 2.6, 2.6);
+      }
+    } else {
+      const stepI = Math.max(1, Math.floor(P.tr.n / 420));
+      for (let i = 0; i < P.tr.n; i += stepI) {
+        const x = px(lapGG.lat[i]), y = py(lapGG.lon[i]);
+        const br = A.brk ? A.brk[i] : 0, th = A.thr ? A.thr[i] : 0;
+        g.fillStyle = br >= 0.05 ? col.loss : th >= 0.1 ? col.gain : col.amber;
+        g.fillRect(x - 1.2, y - 1.2, 2.4, 2.4);
+      }
+    }
+    g.globalAlpha = 1;
+
+    // Live cursor dot synced with trace cursor
+    let curLat = 0, curLon = 0;
+    if (srvLap && P.tr.L > 0) {
+      const si = Math.max(0, Math.min(srvLap.length - 1, Math.round((P.cursorM / P.tr.L) * (srvLap.length - 1))));
+      curLat = +srvLap[si][0] || 0; curLon = +srvLap[si][1] || 0;
+    } else {
+      const ci = Math.max(0, Math.min(P.tr.n - 1, Math.round(P.cursorM / P.tr.step)));
+      curLat = lapGG.lat[ci]; curLon = lapGG.lon[ci];
+    }
+    const curX = px(curLat), curY = py(curLon);
+    g.beginPath(); g.arc(curX, curY, 7, 0, Math.PI * 2); g.fillStyle = col.bg; g.fill();
+    g.beginPath(); g.arc(curX, curY, 4.5, 0, Math.PI * 2); g.fillStyle = col.gold; g.fill();
+    const mag = Math.hypot(curLat, curLon);
+    g.font = '700 11px ' + col.font; g.textAlign = 'right'; g.textBaseline = 'top'; g.fillStyle = col.ink;
+    g.fillText(mag.toFixed(2) + 'G', w - 8, 6);
+  },
+
+  // 24-Micro-Sector Timing Ribbon directly above the trace stack (prefers server microSectors when present)
+  drawMicroSectors() {
+    const box = P.$('.rl-msect'); if (!box || !P.tr) return;
+    const N = 24, tr = P.tr, L = tr.L || 1, segM = L / N;
+    const srv = P.tbl && Array.isArray(P.tbl.microSectors) && P.tbl.microSectors.length === N ? P.tbl.microSectors : null;
+    const pills = [];
+    for (let i = 0; i < N; i++) {
+      const m0 = i * segM, m1 = (i + 1) * segM;
+      const i0 = Math.min(tr.n - 1, Math.round(m0 / tr.step));
+      const i1 = Math.min(tr.n - 1, Math.round(m1 / tr.step));
+      let cls = 'nt', tip = 'S' + (i + 1);
+      const dd = srv && num(srv[i]) ? srv[i] : (tr.delta && i1 > i0 ? (tr.delta[i1] - tr.delta[i0]) : null);
+      if (dd != null) {
+        if (dd <= -0.025) cls = 'pu';
+        else if (dd < -0.005) cls = 'gn';
+        else if (dd > 0.035) cls = 'ls';
+        else if (dd > 0.008) cls = 'am';
+        tip += ' ' + Fmt().delta(dd) + 's';
+      }
+      pills.push('<span role="button" tabindex="0" class="ms-pill ' + cls + '" data-ms="' + i + '" data-m0="' + m0.toFixed(1) + '" data-m1="' + m1.toFixed(1) + '" title="' + esc(tip) + '"></span>');
+    }
+    box.innerHTML = '<span class="ms-lbl">24 MICRO-SECTORS</span><div class="ms-bar">' + pills.join('') + '</div>';
   },
 
   // ---------------------------------------------------------------- the cursor, zoom and the deck
@@ -416,6 +617,7 @@ const P = {
     if (!P.tr) return;
     P.cursorM = Math.max(0, Math.min(P.tr.L, m));
     try { if (P.M && P.M.cursor) P.M.cursor(P.cursorM / P.tr.L); } catch (e) { }
+    if (P.mapLens === 'gg') P.drawGG();
     const c = P.cornerAt(P.cursorM); P.mark(c ? c.n : null);
     P.deltaTone();
     P.syncZoomBtn();
@@ -586,21 +788,22 @@ const P = {
     } catch (e) { console.error(e); P.C = null; P.msgStack('TRACES NOT DRAWN'); }
   },
   drawMap(libs) {
-    const box = P.$('.rl-map-host'); if (!box || !P.tr) return;
+    const box = P.$('.rl-map-canvas'); if (!box || !P.tr) return;
     const Map = libs && libs.Map, mp = (P.rv && P.rv.map) || {};
     if (!Map || !Map.mount) { if (!box.firstChild) { const p = document.createElement('p'); p.className = 'rl-chartmsg'; p.textContent = 'NO MAP'; box.appendChild(p); } return; }
     try {
       if (!P.M) {
         box.replaceChildren();
-        const mw = Math.max(200, Math.floor(box.clientWidth || 280)), mh = Math.max(140, Math.floor(box.clientHeight || 176));
-        P.map = Map.mount(box, { key: mp.key || '', id: mp.id, size: { w: mw, h: mh } });
+        const host = P.$('.rl-map-host');
+        const mw = Math.max(200, Math.floor((host && host.clientWidth) || 280)), mh = Math.max(140, Math.floor((host && host.clientHeight) || 170));
+        P.map = Map.mount(box, { key: mp.key || '', id: mp.id, size: { w: mw, h: mh }, hideLabels: true });
         P.M = P.map && typeof P.map.cursor === 'function' ? P.map : Map;
         if (P.M.onHover) P.M.onHover(p => { if (P.tr) P.cursor(p * P.tr.L); });
         if (P.M.onCornerClick) P.M.onCornerClick(c => { if (c && c.n != null) P.toCorner(c.n); });
       }
       if (P.M.setData) P.M.setData(P.liveMapData(mp));
       if (P.M.colour) P.M.colour(P.gain());
-      if (P.M.setLens) P.M.setLens(P.mapLens || 'delta');
+      if (P.M.setLens && P.mapLens !== 'gg') P.M.setLens(P.mapLens || 'delta');
     } catch (e) { console.error(e); }
   },
   // Live 5m fixed-scale delta5m, pedal5m, speed5m derived from the active lap pair + review GPS & corners
@@ -637,11 +840,13 @@ const P = {
   drawTable() {
     const t = P.$('.rl-tbl'); if (!t) return;
     const hasRef = !!P.sel.ref, u = P.unit, du = distUnit(u), F = Fmt(), MINUS = '−';
+    const showLineOffset = P.rows.some(r => r && r.lap && num(r.lap.apexOffM));
+    const colSpan = showLineOffset ? 10 : 9;
     const dM = v => { if (!num(v)) return F.none; const r = Math.round(dist(v, u)); return (r > 0 ? '+' : r < 0 ? MINUS : '') + Math.abs(r); };
     const head = '<tr><th>CORNER</th><th class="num">Δ TIME</th><th class="num">Δ BRAKE (' + du.toUpperCase() + ')</th>' +
       '<th class="num">PEAK BRK</th><th class="num">TRAIL (MS)</th><th class="num">COAST (MS)</th>' +
       '<th class="num">V-MIN (' + esc(u.toUpperCase()) + ')</th><th class="num">Δ THR-ON (' + du.toUpperCase() + ')</th>' +
-      '<th class="num">EXIT +100M</th><th class="num">LINE OFFSET</th></tr>';
+      '<th class="num">EXIT +100M</th>' + (showLineOffset ? '<th class="num">LINE OFFSET (' + du.toUpperCase() + ')</th>' : '') + '</tr>';
     const body = P.rows.map(r => {
       const L = r.lap, R = r.ref;
       const dt = diff('time', L.time, R.time);
@@ -658,9 +863,10 @@ const P = {
       const vminTxt = num(L.minSpeed) ? (L.minSpeed.toFixed(1) + (hasRef && num(dMin.d) ? ' <span class="d ' + dMin.cls + '">(' + (dMin.d > 0 ? '+' : dMin.d < 0 ? MINUS : '') + Math.abs(dMin.d).toFixed(1) + ')</span>' : '')) : F.none;
       const exitTxt = num(L.exitSpeed) ? (L.exitSpeed.toFixed(1) + (hasRef && num(dEx.d) ? ' <span class="d ' + dEx.cls + '">(' + (dEx.d > 0 ? '+' : dEx.d < 0 ? MINUS : '') + Math.abs(dEx.d).toFixed(1) + ')</span>' : '')) : F.none;
       const offCls = num(L.apexOffM) && Math.abs(L.apexOffM) >= 1.5 ? 'loss' : num(L.apexOffM) && Math.abs(L.apexOffM) >= 0.8 ? 'amb' : '';
-      const offTxt = num(L.apexOffM) ? (Math.abs(L.apexOffM) >= 0.2 ? Math.abs(L.apexOffM).toFixed(1) + 'M ' + (L.apexOffM > 0 ? 'L' : 'R') : 'ON LINE') : F.none;
+      const offVal = num(L.apexOffM) ? Math.abs(dist(L.apexOffM, u)) : null;
+      const offTxt = num(L.apexOffM) ? (Math.abs(L.apexOffM) >= 0.2 ? offVal.toFixed(1) + ' ' + du.toUpperCase() + ' ' + (L.apexOffM > 0 ? 'L' : 'R') : 'ON LINE') : F.none;
       const cnLabel = String(r.label).toUpperCase() + (r.name && r.name.toUpperCase() !== String(r.label).toUpperCase() ? ' · ' + String(r.name).toUpperCase() : '');
-      return '<tr data-n="' + r.n + '"><td class="cn">' + esc(cnLabel) + (r.detected ? ' <span class="det">DET</span>' : '') + '</td>' +
+      return '<tr data-n="' + r.n + '"><td class="cn">' + esc(cnLabel) + '</td>' +
         '<td class="num d ' + dt.cls + '">' + (hasRef && num(dt.d) ? esc(F.delta(dt.d)) : (num(L.time) ? esc(F.time(L.time)) : F.none)) + '</td>' +
         '<td class="num d ' + dBrk.cls + '">' + (hasRef && num(dBrk.d) ? esc(dM(dBrk.d)) : F.none) + '</td>' +
         '<td class="num d ' + pkCls + '">' + pkTxt + '</td>' +
@@ -669,9 +875,9 @@ const P = {
         '<td class="num">' + vminTxt + '</td>' +
         '<td class="num d ' + dThr.cls + '">' + (hasRef && num(dThr.d) ? esc(dM(dThr.d)) : F.none) + '</td>' +
         '<td class="num">' + exitTxt + '</td>' +
-        '<td class="num d ' + offCls + '">' + esc(offTxt) + '</td></tr>';
+        (showLineOffset ? '<td class="num d ' + offCls + '">' + esc(offTxt) + '</td>' : '') + '</tr>';
     }).join('');
-    t.innerHTML = '<thead>' + head + '</thead><tbody>' + (body || '<tr><td colspan="10" class="none">NO CORNER MAP</td></tr>') + '</tbody>';
+    t.innerHTML = '<thead>' + head + '</thead><tbody>' + (body || '<tr><td colspan="' + colSpan + '" class="none">NO CORNER MAP</td></tr>') + '</tbody>';
     P.mark(P.active);
   },
   mark(n) {

@@ -33,7 +33,7 @@ namespace IRDash
         static readonly Dictionary<string, Sess> cache = new Dictionary<string, Sess>();
         static readonly Dictionary<string, CornerSet> cornerCache = new Dictionary<string, CornerSet>();
 
-        sealed class Pt { public double D, T; public float Spd, Brk, Thr, Str; }
+        sealed class Pt { public double D, T; public float Spd, Brk, Thr, Str, Lat, Lon; }
 
         sealed class Met
         {
@@ -70,7 +70,7 @@ namespace IRDash
             public int OffSamples;                    // records of the lap with PlayerTrackSurface 0
             public LapRec Truth;                      // W0-6: the lap store's record of this lap (counted, why, iRacing's time); null = not a full lap there
             public double[] Tm, Mini, SectorT, SectorAt;
-            public float[] Spd, Brk, Thr, Str;
+            public float[] Spd, Brk, Thr, Str, Lat, Lon;
             public string SectorFrom = "";
             public List<Met> Corners = new List<Met>();
             public List<double> Straights = new List<double>();
@@ -355,10 +355,11 @@ namespace IRDash
                 byte[] hh = new byte[8]; t.fs.Position = 112; t.fs.Read(hh, 0, 8); s.HeaderTicks = BitConverter.ToInt64(hh, 0);
                 if (s.LengthM < 200) throw new IOException("the file does not say how long the track is");
                 VarDef vSt = V(t, "SessionTime"), vPct = V(t, "LapDistPct"), vLap = V(t, "Lap"), vOn = V(t, "IsOnTrack"), vPit = V(t, "OnPitRoad"), vSurf = V(t, "PlayerTrackSurface"),
-                       vSpd = V(t, "Speed"), vThr = V(t, "Throttle"), vBrk = V(t, "Brake"), vStr = V(t, "SteeringWheelAngle"), vLlt = V(t, "LapLastLapTime"), vBest = V(t, "LapBestLapTime"), vSn = V(t, "SessionNum");
+                       vSpd = V(t, "Speed"), vThr = V(t, "Throttle"), vBrk = V(t, "Brake"), vStr = V(t, "SteeringWheelAngle"), vLat = V(t, "LatAccel"), vLon = V(t, "LongAccel"), vLlt = V(t, "LapLastLapTime"), vBest = V(t, "LapBestLapTime"), vSn = V(t, "SessionNum");
                 if (vSt == null || vPct == null || vLap == null || vOn == null || vSpd == null) throw new IOException("this file has no lap data");
                 int n = (int)Math.Min(t.records, 2000000L);
                 double[] st = new double[n]; float[] pct = new float[n], spd = new float[n], thr = new float[n], brk = new float[n], str = new float[n], llt = new float[n];
+                float[] lat = vLat != null ? new float[n] : null, lon = vLon != null ? new float[n] : null;
                 FileLaps truth = LapStore.ForFile(path);               // W0-6: the one lap truth (counted, iRacing's time) for this file
                 int[] lap = new int[n], sn = new int[n]; byte[] fl = new byte[n];      // sn: iRacing's SessionNum per record (-1 = the file has none): a lap is (session, lap number), the counter starts again in each session
                 int per = Math.Max(1, (4 << 20) / t.bufLen); byte[] buf = new byte[per * t.bufLen];
@@ -375,6 +376,8 @@ namespace IRDash
                         int o = k * t.bufLen;
                         st[i] = At(buf, o, vSt); pct[i] = (float)At(buf, o, vPct); lap[i] = (int)At(buf, o, vLap); sn[i] = vSn == null ? -1 : (int)At(buf, o, vSn);
                         spd[i] = (float)At(buf, o, vSpd); thr[i] = (float)At(buf, o, vThr); brk[i] = (float)At(buf, o, vBrk); str[i] = vStr == null ? 0f : (float)At(buf, o, vStr); llt[i] = (float)At(buf, o, vLlt);
+                        if (lat != null) lat[i] = (float)At(buf, o, vLat);
+                        if (lon != null) lon[i] = (float)At(buf, o, vLon);
                         int surf = vSurf == null ? 3 : (int)At(buf, o, vSurf);
                         fl[i] = (byte)((At(buf, o, vOn) != 0 ? 1 : 0) | (vPit != null && At(buf, o, vPit) != 0 ? 2 : 0) | (surf == 0 ? 4 : 0));
                     }
@@ -422,9 +425,10 @@ namespace IRDash
                         LapRec lr = lapTr.Truth;
                         // the trace is pinned to iRacing's time when it gave one that matches (a counted lap always is)
                         if (lr != null && lr.Why != "no-time" && (lr.Counted || Math.Abs(lr.Time - computed) < 0.15)) { lapTr.Official = lr.Time; lapTr.HasOfficial = true; }
-                        if (computed > 1 && computed < 900) Resample(lapTr, st, pct, spd, brk, thr, str, a, b, t0, computed);
+                        if (computed > 1 && computed < 900) Resample(lapTr, st, pct, spd, brk, thr, str, lat, lon, a, b, t0, computed);
                         else lapTr.Clean = false;
-                        if (lapTr.Clean && (lapTr.Time < 15 || lapTr.Time > 900)) { lapTr.Clean = false; lapTr.Skip = "partial"; }
+                        double minLap = s.LengthM > 0 ? Math.Max(5.0, s.LengthM / 120.0) : 8.0;
+                        if (lapTr.Clean && (lapTr.Time < minLap || lapTr.Time > 900)) { lapTr.Clean = false; lapTr.Skip = "partial"; }
                     }
                     s.Laps.Add(lapTr);
                 }
@@ -434,16 +438,20 @@ namespace IRDash
 
         // 1 m grid. Time is scaled onto the announced lap time when iRacing's figure is within 0.15 s,
         // so the pieces add up to the lap time Peter was shown.
-        static void Resample(LapTrace lap, double[] st, float[] pct, float[] spd, float[] brk, float[] thr, float[] str, int a, int b, double t0, double computed)
+        static void Resample(LapTrace lap, double[] st, float[] pct, float[] spd, float[] brk, float[] thr, float[] str, float[] lat, float[] lon, int a, int b, double t0, double computed)
         {
             double L = lap.LengthM;
+            bool hasLat = lat != null, hasLon = lon != null;
             List<Pt> pts = new List<Pt>();
             if (a > 0 && st[a] - st[a - 1] < 0.5 && pct[a - 1] > 0.5)
             {
                 Pt pre = new Pt(); pre.D = pct[a - 1] * L - L; pre.T = st[a - 1] - t0; pre.Spd = spd[a - 1]; pre.Brk = brk[a - 1]; pre.Thr = thr[a - 1]; pre.Str = str[a - 1];
+                if (hasLat) pre.Lat = lat[a - 1]; if (hasLon) pre.Lon = lon[a - 1];
                 pts.Add(pre);
             }
-            Pt z = new Pt(); z.D = 0; z.T = 0; z.Spd = spd[a]; z.Brk = brk[a]; z.Thr = thr[a]; z.Str = str[a]; pts.Add(z);
+            Pt z = new Pt(); z.D = 0; z.T = 0; z.Spd = spd[a]; z.Brk = brk[a]; z.Thr = thr[a]; z.Str = str[a];
+            if (hasLat) z.Lat = lat[a]; if (hasLon) z.Lon = lon[a];
+            pts.Add(z);
             double lastD = 0;
             for (int i = a; i < b; i++)
             {
@@ -451,9 +459,10 @@ namespace IRDash
                 if (d <= lastD + 0.05 || d > L || t < 0) continue;
                 if (pts.Count > 0 && t + 1e-6 < pts[pts.Count - 1].T) continue;
                 Pt p = new Pt(); p.D = d; p.T = t; p.Spd = spd[i]; p.Brk = brk[i]; p.Thr = thr[i]; p.Str = str[i];
+                if (hasLat) p.Lat = lat[i]; if (hasLon) p.Lon = lon[i];
                 pts.Add(p); lastD = d;
             }
-            if (pts[pts.Count - 1].D < L - 0.01) { Pt end = new Pt(); end.D = L; end.T = computed; end.Spd = spd[b - 1]; end.Brk = brk[b - 1]; end.Thr = thr[b - 1]; end.Str = str[b - 1]; pts.Add(end); }
+            if (pts[pts.Count - 1].D < L - 0.01) { Pt end = new Pt(); end.D = L; end.T = computed; end.Spd = spd[b - 1]; end.Brk = brk[b - 1]; end.Thr = thr[b - 1]; end.Str = str[b - 1]; if (hasLat) end.Lat = lat[b - 1]; if (hasLon) end.Lon = lon[b - 1]; pts.Add(end); }
             else { pts[pts.Count - 1].D = L; pts[pts.Count - 1].T = computed; }
             double dist = 0;
             for (int i = 1; i < pts.Count; i++)
@@ -471,11 +480,15 @@ namespace IRDash
             if (m < 10) m = 10;
             lap.Metres = m;
             lap.Tm = new double[m]; lap.Spd = new float[m]; lap.Brk = new float[m]; lap.Thr = new float[m]; lap.Str = new float[m];
+            if (hasLat) lap.Lat = new float[m];
+            if (hasLon) lap.Lon = new float[m];
             for (int i = 0; i < m; i++)
             {
                 double d = i < L ? i : L;
-                double tt, sp, bk, th, sr; Lerp(pts, d, out tt, out sp, out bk, out th, out sr);
+                double tt, sp, bk, th, sr, la, lo; LerpFull(pts, d, out tt, out sp, out bk, out th, out sr, out la, out lo);
                 lap.Tm[i] = tt * scale; lap.Spd[i] = (float)sp; lap.Brk[i] = (float)bk; lap.Thr[i] = (float)th; lap.Str[i] = (float)sr;
+                if (hasLat) lap.Lat[i] = (float)la;
+                if (hasLon) lap.Lon[i] = (float)lo;
             }
             lap.Tm[0] = 0;
             for (int i = 1; i < m; i++) if (lap.Tm[i] < lap.Tm[i - 1]) lap.Tm[i] = lap.Tm[i - 1];
@@ -498,19 +511,26 @@ namespace IRDash
 
         static void Lerp(List<Pt> pts, double d, out double t, out double spd, out double brk, out double thr, out double str)
         {
-            t = 0; spd = 0; brk = 0; thr = 0; str = 0;
+            double la, lo; LerpFull(pts, d, out t, out spd, out brk, out thr, out str, out la, out lo);
+        }
+
+        static void LerpFull(List<Pt> pts, double d, out double t, out double spd, out double brk, out double thr, out double str, out double lat, out double lon)
+        {
+            t = 0; spd = 0; brk = 0; thr = 0; str = 0; lat = 0; lon = 0;
             if (pts.Count == 0) return;
-            if (d <= pts[0].D) { t = pts[0].T; spd = pts[0].Spd; brk = pts[0].Brk; thr = pts[0].Thr; str = pts[0].Str; return; }
+            if (d <= pts[0].D) { t = pts[0].T; spd = pts[0].Spd; brk = pts[0].Brk; thr = pts[0].Thr; str = pts[0].Str; lat = pts[0].Lat; lon = pts[0].Lon; return; }
             int last = pts.Count - 1;
-            if (d >= pts[last].D) { t = pts[last].T; spd = pts[last].Spd; brk = pts[last].Brk; thr = pts[last].Thr; str = pts[last].Str; return; }
-            int lo = 0, hi = last;
-            while (lo + 1 < hi) { int mid = (lo + hi) >> 1; if (pts[mid].D <= d) lo = mid; else hi = mid; }
-            double span = pts[hi].D - pts[lo].D, f = span > 1e-9 ? (d - pts[lo].D) / span : 0;
-            t = pts[lo].T + (pts[hi].T - pts[lo].T) * f;
-            spd = pts[lo].Spd + (pts[hi].Spd - pts[lo].Spd) * f;
-            brk = pts[lo].Brk + (pts[hi].Brk - pts[lo].Brk) * f;
-            thr = pts[lo].Thr + (pts[hi].Thr - pts[lo].Thr) * f;
-            str = pts[lo].Str + (pts[hi].Str - pts[lo].Str) * f;
+            if (d >= pts[last].D) { t = pts[last].T; spd = pts[last].Spd; brk = pts[last].Brk; thr = pts[last].Thr; str = pts[last].Str; lat = pts[last].Lat; lon = pts[last].Lon; return; }
+            int loI = 0, hi = last;
+            while (loI + 1 < hi) { int mid = (loI + hi) >> 1; if (pts[mid].D <= d) loI = mid; else hi = mid; }
+            double span = pts[hi].D - pts[loI].D, f = span > 1e-9 ? (d - pts[loI].D) / span : 0;
+            t = pts[loI].T + (pts[hi].T - pts[loI].T) * f;
+            spd = pts[loI].Spd + (pts[hi].Spd - pts[loI].Spd) * f;
+            brk = pts[loI].Brk + (pts[hi].Brk - pts[loI].Brk) * f;
+            thr = pts[loI].Thr + (pts[hi].Thr - pts[loI].Thr) * f;
+            str = pts[loI].Str + (pts[hi].Str - pts[loI].Str) * f;
+            lat = pts[loI].Lat + (pts[hi].Lat - pts[loI].Lat) * f;
+            lon = pts[loI].Lon + (pts[hi].Lon - pts[loI].Lon) * f;
         }
 
         static double DistNorm(double d, double L)
@@ -594,7 +614,8 @@ namespace IRDash
             for (int ti = 0; ti < cs.Turns.Count; ti++)
             {
                 CornerTurn prev = ti > 0 ? cs.Turns[ti - 1] : cs.Turns[cs.Turns.Count - 1];
-                lap.Corners.Add(MeasureOne(lap, cs.Turns[ti], prev.Pa, cs.Turns.Count > 1 ? prev.P1 : -1));
+                CornerTurn next = ti + 1 < cs.Turns.Count ? cs.Turns[ti + 1] : cs.Turns[0];
+                lap.Corners.Add(MeasureOne(lap, cs.Turns[ti], prev.Pa, cs.Turns.Count > 1 ? prev.P1 : -1, cs.Turns.Count > 1 ? next.P0 : -1));
             }
             List<double[]> iv = new List<double[]>();
             foreach (Met m in lap.Corners)
@@ -612,26 +633,37 @@ namespace IRDash
             if (cursor < 1 - 1e-6) lap.Straights.Add(Span(lap, cursor * lap.LengthM, lap.LengthM));
         }
 
-        static Met MeasureOne(LapTrace lap, CornerTurn t, double prevPa) { return MeasureOne(lap, t, prevPa, -1); }
+        static Met MeasureOne(LapTrace lap, CornerTurn t, double prevPa) { return MeasureOne(lap, t, prevPa, -1, -1); }
+        static Met MeasureOne(LapTrace lap, CornerTurn t, double prevPa, double prevP1) { return MeasureOne(lap, t, prevPa, prevP1, -1); }
 
-        // prevP1 >= 0: prefer this corner's own braking. W4-1 / W4-6's raw read of 12 Nov lap 9: T7's "brake point" was T6's press 266 m
-        // before T7's apex (its own press is at 2044 m), so a card could name the wrong corner. A press that STARTS after the previous corner's
-        // apex is this corner's own and wins when there is one; when the only press in the window is one carried on from the previous corner
-        // (linked corners: T3-T4, T10a-T10b, a kink before a hairpin) it is kept, with its real start (up to 80 m back), as before.
-        // 12 Nov lap 9: T6 = 1861 m, T7 = 2044 m, T4 = 748 m (tests\review-test.ps1).
-        static Met MeasureOne(LapTrace lap, CornerTurn t, double prevPa, double prevP1)
+        // Enforce ownBrake: a brake application belongs to corner k ONLY if it starts AFTER corner k-1's apex
+        // and is separated by a brake release (Brake < 0.05) with peak >= 0.15.
+        // Exit speed is measured at Math.Min(d1 + 50 m, nextStartM - 10 m) so chicane exits never land in the next apex.
+        static Met MeasureOne(LapTrace lap, CornerTurn t, double prevPa, double prevP1, double nextP0)
         {
             double L = lap.LengthM;
             Met m = new Met();
             m.N = t.N; m.Name = t.Name ?? ""; m.Official = t.Official ?? ""; m.Label = LabelOf(t);
             m.P0 = t.P0; m.Pa = t.Pa; m.P1 = t.P1;
-            double d0 = t.P0 * L, da = DistNorm(t.Pa * L, L), d1 = t.P1 * L;
+            double d0 = DistNorm(t.P0 * L, L), da = DistNorm(t.Pa * L, L), d1 = DistNorm(t.P1 * L, L);
             m.Time = Span(lap, d0, d1);
             m.InTime = Span(lap, d0, da);
             m.OutTime = Span(lap, da, d1);
             m.Entry = ChAt(lap, lap.Spd, d0) * 3.6; m.HasEntry = true;
-            // 100 m on from the apex, but never past the line: wrapping would read this lap's own first metres (the previous pass of the corner), not this exit
-            m.Exit = ChAt(lap, lap.Spd, (da > L * 0.5 && da + 100 >= L) ? L - 0.01 : da + 100) * 3.6; m.HasExit = true;
+
+            // Exit speed distance: min(d1 + 50 m, nextStartM - 10 m), never past finish line
+            double exitOff = 50.0;
+            if (nextP0 >= 0)
+            {
+                double gapToNext = Fwd(d1, DistNorm(nextP0 * L, L), L);
+                if (gapToNext >= 0 && gapToNext < L * 0.5)
+                    exitOff = Math.Max(0.0, Math.Min(50.0, gapToNext - 10.0));
+            }
+            double exitD = d1 + exitOff;
+            if (d1 > L * 0.5 && exitD >= L) exitD = L - 0.01;
+            else exitD = DistNorm(exitD, L);
+            m.Exit = ChAt(lap, lap.Spd, exitD) * 3.6; m.HasExit = true;
+
             double best = 0, at = d0; bool any = false;
             double end = d1 >= d0 ? d1 : d1 + L;
             for (double x = d0; x <= end + 0.1; x += 1)
@@ -643,72 +675,98 @@ namespace IRDash
                 if (step >= end) break;
             }
             m.HasMin = any; m.Min = best * 3.6; m.MinM = at;
-            // The braking point is the start of the MAIN brake application in the 250 m before the apex: the one with the most
-            // pedal (area). It used to be the LAST application, so a second press just before the apex moved the "braking point"
-            // 60 m later on the best lap and the coach told him to brake EARLIER than a lap on which he braked later than the best
-            // (2026-10-18, BMW at Road America T6: best lap 2486 m, this lap 2495 m, coach said "60 m earlier"). A press already
-            // on at the start of the window counts from where it really began (up to 80 m further back).
-            // (A press that runs on from the previous corner is shared with it: the deep dive then looks for a separate press after that
-            // corner's apex, deepdive.cs ZoneStarts. Cutting the window at the previous apex broke linked corners - T4 with T3 - so a carried
-            // press is only passed over when the corner has a press of its own, see the note above MeasureOne.)
-            int cutStep = 0;
-            if (prevP1 >= 0)
-            {
-                double back = DeltaM(da, DistNorm(prevPa * L, L), L);       // metres from the previous corner's apex to this apex
-                if (back > 0 && back < 250) cutStep = 250 - (int)Math.Floor(back);
-            }
-            bool found = false, foundOwn = false; double brakeAt = 0, bestArea = 0, ownAt = 0, ownArea = 0, area = 0, curStart = 0, curPeak = 0; bool inApp = false; int startStep = 0;
-            if (ChAt(lap, lap.Brk, da - 250) > 0.10)
+
+            // ownBrake detection: must start after prevPa and be separated by a brake release (Brake < 0.05)
+            double backToPrevApex = prevP1 >= 0 ? Fwd(DistNorm(prevPa * L, L), da, L) : L;
+            int cutStep = (prevP1 >= 0 && backToPrevApex > 0 && backToPrevApex < 250) ? (250 - (int)Math.Floor(backToPrevApex)) : 0;
+
+            bool ownBrake = false;
+            double brakeAt = 0, bestArea = 0, area = 0, curStart = 0, curPeak = 0;
+            bool inApp = false;
+            int startStep = 0;
+            // Track whether brake has been released (< 0.05) after prevPa
+            bool releasedAfterPrev = (cutStep == 0);
+            if (cutStep == 0 && prevP1 >= 0 && ChAt(lap, lap.Brk, da - 250) > 0.10)
             {
                 inApp = true; curStart = DistNorm(da - 250, L); startStep = 0;
-                for (int k = 1; k <= 80; k++)
+                double maxBack = Math.Min(80.0, Math.Max(0.0, backToPrevApex - 250.0));
+                for (int k = 1; k <= (int)Math.Floor(maxBack); k++)
                 {
                     double x = DistNorm(da - 250 - k, L);
-                    if (ChAt(lap, lap.Brk, x) <= 0.10) { curStart = DistNorm(da - 250 - k + 1, L); break; }
+                    double bvk = ChAt(lap, lap.Brk, x);
+                    if (bvk <= 0.10) { curStart = DistNorm(da - 250 - k + 1, L); break; }
                     curStart = x;
                 }
+                // Verify release occurred after prevPa before this application
+                if (backToPrevApex < 330.0)
+                {
+                    double distFromPrev = Fwd(DistNorm(prevPa * L, L), curStart, L);
+                    releasedAfterPrev = false;
+                    for (int k = 0; k <= (int)Math.Floor(distFromPrev); k++)
+                    {
+                        if (ChAt(lap, lap.Brk, DistNorm(prevPa * L + k, L)) < 0.05) { releasedAfterPrev = true; break; }
+                    }
+                }
             }
+
             for (int step = 1; step <= 251; step++)
             {
                 double x = DistNorm(da - 250 + step, L);
                 double bv = step <= 250 ? ChAt(lap, lap.Brk, x) : 0;
+                if (step >= cutStep && bv < 0.05) releasedAfterPrev = true;
                 bool on = bv > 0.10;
-                if (on && !inApp) { inApp = true; curStart = x; area = 0; curPeak = 0; startStep = step; }
-                if (on) { area += bv; if (bv > curPeak) curPeak = bv; }
+                if (on && !inApp)
+                {
+                    if (step > cutStep && releasedAfterPrev)
+                    {
+                        inApp = true; curStart = x; area = 0; curPeak = 0; startStep = step;
+                    }
+                }
+                if (on && inApp) { area += bv; if (bv > curPeak) curPeak = bv; }
                 if (!on && inApp)
                 {
                     inApp = false;
-                    if (area > bestArea) { bestArea = area; brakeAt = curStart; found = true; }
-                    // its own press must be a real application (30 % pedal or more, as deepdive.cs ZoneStarts asks), not a tap on the way past:
-                    // 2026-11-14 the 10 % brush after T10a (Corvette Road Atlanta lap 7, 8 m) became T10b's braking point and the BRAKING table's row
-                    if (cutStep > 0 && startStep > cutStep && curPeak >= 0.30 && area > ownArea) { ownArea = area; ownAt = curStart; foundOwn = true; }
+                    if (curPeak >= 0.15 && area > bestArea)
+                    {
+                        bestArea = area; brakeAt = curStart; ownBrake = true;
+                    }
                 }
             }
-            if (foundOwn) brakeAt = ownAt;      // this corner's own press beats one carried on from the previous corner
-            m.HasBrake = found; if (found) { m.BrakeM = brakeAt; m.HasBrakeStart = true; m.BrakeStartM = brakeAt; }
+
+            if (ownBrake)
+            {
+                m.HasBrake = true; m.BrakeM = brakeAt; m.HasBrakeStart = true; m.BrakeStartM = brakeAt;
+            }
+            else
+            {
+                m.HasBrake = false; m.HasBrakeStart = false;
+                m.PeakBrakePct = double.NaN; m.RampToPeakMs = double.NaN; m.TrailBrakeMs = double.NaN;
+            }
+
             for (int k = 1; k <= 200; k++)
             {
                 double x = DistNorm(da + k, L);
                 if (ChAt(lap, lap.Thr, x) > 0.90) { m.HasPickup = true; m.Pickup = x; m.HasThrFull = true; m.ThrFullM = x; break; }
             }
-            // Pro Telemetry V2: Braking Phase (PeakBrakePct, RampToPeakMs, TrailBrakeMs, CoastMs, OverlapMs) + Split Throttle (ThrOn 12% onset + hesitation lifts)
-            double z0 = found ? brakeAt : d0;
+
+            // Clamp zone to [d0, d1] when !ownBrake; start at brakeAt when ownBrake
+            double z0 = ownBrake ? brakeAt : d0;
             double zSpan = Fwd(z0, d1, L);
             if (zSpan < 15 || zSpan > L * 0.45) { z0 = d0; zSpan = Fwd(z0, d1, L); }
             int zSteps = Math.Min(Math.Max(1, (int)Math.Floor(zSpan)), 1500);
-            double peakBrk = 0; int brkEndStep = -1;
-            if (found)
+            double peakBrk = 0; int peakStep = 0; int brkEndStep = -1;
+            if (ownBrake)
             {
                 for (int k = 0; k <= zSteps; k++)
                 {
                     double x = DistNorm(z0 + k, L);
                     double bv = ChAt(lap, lap.Brk, x);
-                    if (k > 0 && bv < 0.02) { brkEndStep = k; break; }
-                    if (bv > peakBrk) peakBrk = bv;
+                    if (k > 0 && bv < 0.03) { brkEndStep = k; break; }
+                    if (bv > peakBrk) { peakBrk = bv; peakStep = k; }
                 }
                 if (brkEndStep < 0) brkEndStep = zSteps;
                 m.PeakBrakePct = peakBrk * 100.0;
-                if (peakBrk > 0.10)
+                if (peakBrk >= 0.15)
                 {
                     double thr95 = peakBrk * 0.95;
                     for (int k = 0; k <= brkEndStep; k++)
@@ -721,23 +779,65 @@ namespace IRDash
                         }
                     }
                 }
+                else
+                {
+                    m.RampToPeakMs = double.NaN;
+                }
             }
+
             bool hasStr = lap.Str != null && lap.Str.Length == lap.Metres;
+            bool hasLat = lap.Lat != null && lap.Lat.Length == lap.Metres;
             double trailSec = 0, coastSec = 0, overlapSec = 0, peakStrRad = 0;
             double minToApex = Fwd(z0, da, L);
             bool droppedThr = false;
             double postPeakThr = 0; bool inLift = false; int lifts = 0;
+            bool inCoastWindow = false;
+            bool coastDone = false;
+
             for (int k = 0; k < zSteps; k++)
             {
                 double x0 = DistNorm(z0 + k, L), x1 = DistNorm(z0 + k + 1, L);
                 double dt = Span(lap, x0, x1);
                 if (dt <= 0 || dt > 1.0) continue;
                 double bv = ChAt(lap, lap.Brk, x0), tv = ChAt(lap, lap.Thr, x0);
+                double prevBv = k > 0 ? ChAt(lap, lap.Brk, DistNorm(z0 + k - 1, L)) : bv;
                 double sv = hasStr ? Math.Abs(ChAt(lap, lap.Str, x0)) : 0;
+                double latAbs = hasLat ? Math.Abs(ChAt(lap, lap.Lat, x0)) : (sv > 0.17 ? 5.0 : 0.0);
                 if (sv > peakStrRad) peakStrRad = sv;
-                if (bv > 0.02 && sv > 0.17) trailSec += dt;
-                if (bv < 0.02 && tv < 0.05) coastSec += dt;
-                if (bv > 0.02 && tv > 0.05) overlapSec += dt;
+
+                // TrailBrakeMs: post-peak brake release under lateral load, ONLY when ownBrake && peak >= 0.15
+                if (ownBrake && peakBrk >= 0.15 && k >= peakStep && k < brkEndStep)
+                {
+                    if (bv >= 0.03 && bv < 0.85 * peakBrk && (bv - prevBv) <= 0.005 && tv < 0.15 && latAbs >= 0.35 * 9.80665)
+                        trailSec += dt;
+                }
+
+                // CoastMs: strictly dead-zone between brake release (Brake < 0.03) and meaningful throttle pickup (Throttle > 0.10) inside [brakeEnd, thrOn]
+                if (!coastDone)
+                {
+                    if (ownBrake)
+                    {
+                        if (k >= brkEndStep)
+                        {
+                            if (tv > 0.10) coastDone = true;
+                            else if (bv < 0.03) coastSec += dt;
+                        }
+                    }
+                    else
+                    {
+                        if (!inCoastWindow)
+                        {
+                            if (tv <= 0.10 && bv < 0.03) { inCoastWindow = true; coastSec += dt; }
+                        }
+                        else
+                        {
+                            if (tv > 0.10) coastDone = true;
+                            else if (bv < 0.03) coastSec += dt;
+                        }
+                    }
+                }
+
+                if (bv > 0.03 && tv > 0.10) overlapSec += dt;
                 if (tv <= 0.12) droppedThr = true;
                 if (k >= minToApex * 0.70)
                 {
@@ -758,7 +858,7 @@ namespace IRDash
                     if (ChAt(lap, lap.Thr, x) > 0.12 && ChAt(lap, lap.Brk, x) < 0.05) { m.HasThrOn = true; m.ThrOnM = x; break; }
                 }
             }
-            m.TrailBrakeMs = trailSec * 1000.0;
+            m.TrailBrakeMs = (ownBrake && peakBrk >= 0.15) ? (trailSec * 1000.0) : double.NaN;
             m.CoastMs = coastSec * 1000.0;
             m.OverlapMs = overlapSec * 1000.0;
             m.PeakSteerDeg = peakStrRad * (180.0 / Math.PI);
@@ -819,6 +919,8 @@ namespace IRDash
             o.Path = ""; o.File = ""; o.Lap = 0; o.Car = like.Car; o.Track = like.Track; o.Config = like.Config;
             o.LengthM = like.LengthM; o.Metres = like.Metres; o.Clean = true; o.SectorFrom = like.SectorFrom; o.SectorAt = like.SectorAt;
             o.Tm = new double[like.Metres]; o.Spd = new float[like.Metres]; o.Brk = new float[like.Metres]; o.Thr = new float[like.Metres]; o.Str = new float[like.Metres];
+            if (like.Lat != null) o.Lat = new float[like.Metres];
+            if (like.Lon != null) o.Lon = new float[like.Metres];
             LapTrace[] srcs = new LapTrace[24];
             double[] bestT = new double[24];
             for (int s = 0; s < 24; s++)
@@ -847,6 +949,8 @@ namespace IRDash
                 o.Tm[i] = acc[s] + dt;
                 int j = i < src.Metres ? i : src.Metres - 1;
                 o.Spd[i] = src.Spd[j]; o.Brk[i] = src.Brk[j]; o.Thr[i] = src.Thr[j]; o.Str[i] = src.Str != null && j < src.Str.Length ? src.Str[j] : 0f;
+                if (o.Lat != null) o.Lat[i] = src.Lat != null && j < src.Lat.Length ? src.Lat[j] : 0f;
+                if (o.Lon != null) o.Lon[i] = src.Lon != null && j < src.Lon.Length ? src.Lon[j] : 0f;
             }
             o.Time = acc[24];
             for (int i = 1; i < o.Metres; i++) if (o.Tm[i] < o.Tm[i - 1]) o.Tm[i] = o.Tm[i - 1];
@@ -1069,8 +1173,8 @@ namespace IRDash
             sb.Append(",\"time\":").Append(F(m.Time, "0.000")).Append(",\"in\":").Append(F(m.InTime, "0.000")).Append(",\"out\":").Append(F(m.OutTime, "0.000"));
             sb.Append(",\"brakeM\":").Append(NZ(m.HasBrake, m.BrakeM, "0.0")).Append(",\"entryKmh\":").Append(F(m.Entry, "0.00")).Append(",\"minKmh\":").Append(F(m.Min, "0.00")).Append(",\"minM\":").Append(F(m.MinM, "0.0"));
             sb.Append(",\"pickupM\":").Append(NZ(m.HasPickup, m.Pickup, "0.0")).Append(",\"thrOnM\":").Append(NZ(m.HasThrOn, m.ThrOnM, "0.0")).Append(",\"thrFullM\":").Append(NZ(m.HasThrFull, m.ThrFullM, "0.0"))
-              .Append(",\"thrLifts\":").Append(m.ThrLifts).Append(",\"peakBrakePct\":").Append(F(m.PeakBrakePct, "0.0")).Append(",\"rampToPeakMs\":").Append(F(m.RampToPeakMs, "0"))
-              .Append(",\"trailBrakeMs\":").Append(F(m.TrailBrakeMs, "0")).Append(",\"coastMs\":").Append(F(m.CoastMs, "0")).Append(",\"overlapMs\":").Append(F(m.OverlapMs, "0"))
+              .Append(",\"thrLifts\":").Append(m.ThrLifts).Append(",\"peakBrakePct\":").Append(Nn(m.PeakBrakePct, "0.0")).Append(",\"rampToPeakMs\":").Append(Nn(m.RampToPeakMs, "0"))
+              .Append(",\"trailBrakeMs\":").Append(Nn(m.TrailBrakeMs, "0")).Append(",\"coastMs\":").Append(Nn(m.CoastMs, "0")).Append(",\"overlapMs\":").Append(Nn(m.OverlapMs, "0"))
               .Append(",\"exitKmh\":").Append(F(m.Exit, "0.00"));
             if (!hasRef) { sb.Append(",\"dTime\":null,\"dIn\":null,\"dOut\":null,\"dBrakeM\":null,\"dEntryKmh\":null,\"dMinKmh\":null,\"dPickupM\":null,\"dExitKmh\":null,\"cause\":").Append(Json_.S("")).Append(",\"causeCode\":\"\"}"); return; }
             sb.Append(",\"dTime\":").Append(F(d.DTime, "0.000")).Append(",\"dIn\":").Append(F(d.DIn, "0.000")).Append(",\"dOut\":").Append(F(d.DOut, "0.000"));

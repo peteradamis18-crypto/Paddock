@@ -55,10 +55,12 @@ namespace IRDash
         static int I(object o) { double v = D(o); return double.IsNaN(v) ? 0 : (int)Math.Round(v); }
         static bool Bl(object o) { if (o is bool) return (bool)o; string s = S(o); return s == "true" || s == "1"; }
 
-        // a lap good for comparing pace: a full racing lap (RfSummary.Clean's own rule)
-        static bool Clean(RfLap l, bool race)
+        // a lap good for comparing pace: a full racing lap (physics-based short-track floor)
+        static bool Clean(RfLap l, bool race) { return Clean(l, race, 0); }
+        static bool Clean(RfLap l, bool race, double lengthM)
         {
-            if (l.In || l.Out || l.Off > 0 || double.IsNaN(l.Dur) || l.Dur < 15) return false;
+            double minLap = lengthM > 0 ? Math.Max(5.0, lengthM / 120.0) : 8.0;
+            if (l.In || l.Out || l.Off > 0 || double.IsNaN(l.Dur) || l.Dur < minLap) return false;
             if (race && l.N < 2) return false;
             return true;
         }
@@ -221,7 +223,7 @@ namespace IRDash
                 }
             }
 
-            int clean = 0; foreach (RfLap l in me.Laps) if (Clean(l, d.IsRace)) clean++;
+            int clean = 0; foreach (RfLap l in me.Laps) if (Clean(l, d.IsRace, d.LengthM)) clean++;
 
             // The gap comes from the summary's tower (laps behind and seconds to the class leader, both already null when the log missed the leader's last lap).
             // It used the raw lap lists, so a leader whose final lap was never logged gave "151 s behind" for a car that finished the same lap.
@@ -310,10 +312,10 @@ namespace IRDash
                 double lap = D(G(c, "lap")); if (!double.IsNaN(lap)) carMed.Add(lap);
                 if (i == d.Me) hisMedian = lap;
             }
-            if (double.IsNaN(hisMedian)) { List<double> mine = new List<double>(); foreach (RfLap l in me.Laps) if (Clean(l, d.IsRace)) mine.Add(l.Dur); hisMedian = Median(mine); }
+            if (double.IsNaN(hisMedian)) { List<double> mine = new List<double>(); foreach (RfLap l in me.Laps) if (Clean(l, d.IsRace, d.LengthM)) mine.Add(l.Dur); hisMedian = Median(mine); }
 
             // every clean lap of the class: the raw pool behind the median and the top 5 %
-            foreach (RfCar cc in d.Cars) if (cc.Cls == focus) foreach (RfLap l in cc.Laps) if (Clean(l, d.IsRace)) allClean.Add(l.Dur);
+            foreach (RfCar cc in d.Cars) if (cc.Cls == focus) foreach (RfLap l in cc.Laps) if (Clean(l, d.IsRace, d.LengthM)) allClean.Add(l.Dur);
             allClean.Sort();
 
             // best laps from the timing tower (iRacing's own figure where the log has it)

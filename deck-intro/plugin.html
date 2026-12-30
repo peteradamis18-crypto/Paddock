@@ -547,7 +547,7 @@ const Friends = new class extends Screen {
 // A key you can put on any page (action "Rig Doctor"): its dot shows the last check (green, amber, red);
 // pressing it checks the rig again and shows the list on the top screen. The OVERLAYS screen has the same button.
 const RigDoctor = {
-  d: null, shown: '', spec: { label: ['RIG', 'DOCTOR'], glyph: 'gauge', role: 'white' },
+  d: null, shown: '', spec: { label: ['RIG', 'DOCTOR'], glyph: 'doctor', role: 'white', zone: 'sys' },
   icon(force) {
     if (!docKeys.size) return;
     const d = this.d, st = !d || !d.ranAt ? 'none' : d.bad > 0 ? 'bad' : d.warn > 0 ? 'warn' : 'ok';
@@ -601,7 +601,7 @@ const LIVE_WHAT = {
   haptics: { cockpit: 'haptics', cmd: 'haptics', cycle: ['gt', 'formula', 'oval', 'tcr'], gap: 800 },
   ignition: { cockpit: 'ignition', cmd: 'room', arg: 'ignition', gap: 1200 },
   // Wave 2 Paddock Launcher & Studio live keys
-  protests: { cockpit: 'protests', cmd: 'engineer', arg: 'incidents', nav: 'rig', gap: 1200 },
+  protests: { cockpit: 'protests', cmd: 'engineer', arg: 'incidents', nav: 'races', navTab: 'protests', gap: 1200 },
   'tv-dir': { cockpit: 'tv-dir', cmd: 'tvdir', arg: 'shoot', gap: 1200 },
   'room-race': { cockpit: 'room-race', cmd: 'room', arg: 'race', gap: 800 },
   'room-bright': { cockpit: 'room-bright', cmd: 'room', arg: 'bright', gap: 800 },
@@ -611,7 +611,7 @@ const LIVE_WHAT = {
   'pod-down': { cockpit: 'pod-down', cmd: 'room', arg: 'music_vol_down', gap: 150 },
   'pod-up': { cockpit: 'pod-up', cmd: 'room', arg: 'music_vol_up', gap: 150 },
   theme: { cockpit: 'theme', cmd: 'theme', arg: 'next', gap: 800 },
-  garage: { cockpit: 'garage', nav: 'rig', gap: 700 }
+  garage: { cockpit: 'garage', nav: 'garage', gap: 700 }
 };
 
 const HAPTICS_SHORT = { gt: 'GT', formula: 'FORM', oval: 'OVAL', tcr: 'TCR' };
@@ -778,14 +778,14 @@ const Live = {
       return Object.assign(b, { bezel: 'audioBlue', note: txt, noteColor: 'techCyan' });
     }
     if (what === 'eng-gaps') {
-      if (!sess || (c.gapAhead == null && c.gapBehind == null)) return Object.assign(b, { bezel: 'techCyan', note: 'GAPS', noteColor: 'soft' });
+      if (!sess || (c.gapAhead == null && c.gapBehind == null)) return Object.assign(b, { bezel: 'audioBlue', note: 'GAPS', noteColor: 'soft' });
       const a = c.gapAhead != null ? '-' + Number(c.gapAhead).toFixed(1) : '–';
       const bh = c.gapBehind != null ? '+' + Number(c.gapBehind).toFixed(1) : '–';
-      return Object.assign(b, { bezel: 'techCyan', count: { main: a + '/' + bh, unit: 'GAPS' } });
+      return Object.assign(b, { bezel: 'audioBlue', count: { main: a + '/' + bh, unit: 'GAPS' } });
     }
     if (what === 'rec-live') {
       if (c.recLive) return Object.assign(b, { bezel: 'red', dot: 'bad', count: { main: fmtMinSec(c.recSec), unit: 'REC' } });
-      return Object.assign(b, { bezel: 'red', note: 'IDLE', noteColor: 'muted' });
+      return Object.assign(b, { bezel: 'mediaPurple', note: 'IDLE', noteColor: 'muted' });
     }
     if (what === 'room-scene') {
       const sc = String(this.heldVal('room-scene', c.roomScene || '') || 'RACE').toUpperCase().slice(0, 8);
@@ -794,10 +794,10 @@ const Live = {
     if (what === 'haptics') {
       const hc = String(this.heldVal('haptics', c.haptics || 'gt')).toLowerCase();
       const short = HAPTICS_SHORT[hc] || hc.toUpperCase().slice(0, 4);
-      return Object.assign(b, { bezel: 'amber', count: { main: short, unit: 'SEAT' } });
+      return Object.assign(b, { bezel: 'pitOrange', count: { main: short, unit: 'SEAT' } });
     }
     if (what === 'ignition') {
-      return Object.assign(b, { bezel: 'gold', note: c.onTrack ? 'STARTER' : 'LIGHTS', noteColor: 'goldBright' });
+      return Object.assign(b, { bezel: 'pitOrange', note: c.onTrack ? 'STARTER' : 'LIGHTS', noteColor: 'soft' });
     }
     if (what === 'protests') {
       const n = c.protests || 0;
@@ -817,10 +817,10 @@ const Live = {
     if (what === 'showroom') return Object.assign(b, { bezel: 'gold' });
     if (what === 'music-play' || what === 'music-next' || what === 'pod-down' || what === 'pod-up') return Object.assign(b, { bezel: 'audioBlue' });
     if (what === 'theme') {
-      const tn = String(this.themeName || 'atelier').toLowerCase();
-      return Object.assign(b, { bezel: 'techCyan', note: THEME_SHORT[tn] || tn.toUpperCase().slice(0, 7) });
+      const tn = String(this.themeName || (c && c.theme) || 'atelier').toLowerCase();
+      return Object.assign(b, { bezel: 'gold', note: THEME_SHORT[tn] || tn.toUpperCase().slice(0, 7) });
     }
-    if (what === 'garage') return Object.assign(b, { bezel: 'pitOrange' });
+    if (what === 'garage') return Object.assign(b, { bezel: 'techCyan' });
     return b;
   },
   heldVal(k, fallback) { const h = this.held[k]; return h && Date.now() < h.until ? h.v : fallback; },
@@ -859,7 +859,10 @@ const Live = {
   },
   take(s) { if (s && typeof s === 'object') { this.s = s; this.gotAt = performance.now(); } this.paint(false); },
   async tick(sum) {
-    if (sum.cockpit && typeof sum.cockpit === 'object') this.cockpit = sum.cockpit;
+    if (sum.cockpit && typeof sum.cockpit === 'object') {
+      this.cockpit = sum.cockpit;
+      if (sum.cockpit.theme) this.themeName = String(sum.cockpit.theme);
+    }
     this.pit = sum.pit && typeof sum.pit === 'object' ? sum.pit : null;
     if (!this.keys.size) return;
     this.take(sum.sound);
@@ -916,7 +919,7 @@ const Live = {
       try { await sendCmd('/api/do?c=' + encodeURIComponent(w.cmd) + (w.arg ? '&a=' + encodeURIComponent(w.arg) : '')); askNow = true; } catch (e) { log('live ' + what + ': irdash not reachable'); }
     }
     if (w.nav) {
-      try { await sendCmd('/api/nav?to=' + encodeURIComponent(w.nav)); } catch (e) { log('live ' + what + ': nav failed'); }
+      try { await sendCmd('/api/nav?to=' + encodeURIComponent(w.nav) + (w.navTab ? '&tab=' + encodeURIComponent(w.navTab) : '')); } catch (e) { log('live ' + what + ': nav failed'); }
     }
   },
   async press(ctx) {

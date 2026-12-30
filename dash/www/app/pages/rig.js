@@ -211,12 +211,42 @@ export function acPreset(a) {
 const modeWord = m => (MODES.find(x => x[0] === m) || [0, '', '–'])[2];
 const fanWord = f => (FANS.find(x => x[0] === f) || [0, '', '–'])[2];
 
+const ROLE_LABELS = {
+  'steering-and-brake': 'STEERING & PEDALS',
+  'seat-haptics': 'SEAT HAPTICS',
+  'dash-display': 'DASHBOARD DDU',
+  'flag-matrix': 'FLAG MATRIX',
+  switchgear: 'SWITCHGEAR',
+  visuals: 'DISPLAY RIG',
+  'room-automation': 'ROOM AUTOMATION',
+  climate: 'CLIMATE CONTROL'
+};
+function cleanRole(k) {
+  const s = String(k || '').trim().toLowerCase();
+  if (ROLE_LABELS[s]) return ROLE_LABELS[s];
+  return up(s.replace(/[_-]+/g, ' ') || 'DEVICE');
+}
+function cleanEndpoint(sub) {
+  const s = String(sub || '').trim();
+  if (!s) return '';
+  if (/^https?:\/\/(127\.0\.0\.1|localhost)\b/i.test(s)) return 'LOCAL · CONNECTED';
+  if (/^https?:\/\/(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/i.test(s)) return 'LAN · ONLINE';
+  if (/^https?:\/\//i.test(s)) return 'CONNECTED';
+  return up(s);
+}
+function activeOvPreset(ov) {
+  if (!ov) return '';
+  const hit = Array.isArray(ov.presets) ? ov.presets.find(p => p && p.match) : null;
+  if (hit && hit.id) return String(hit.id).toLowerCase();
+  return ov.preset ? String(ov.preset).toLowerCase() : '';
+}
+
 // ---------------------------------------------------------------- COCKPIT V2 Page
 const R = {
   el: null, ctx: null, offs: [], st: {}, tab: 'system', stale: false,
   perf: null, lib: null, audit: null, room: null, haFlags: null, pitRadio: null,
   snd: null, ov: null, gal: null, g61: null, devices: null,
-  roomPoll: 0, roomSig: '', autoLocal: null,
+  roomPoll: 0, roomSig: '',
   answer: { fix: '', key: '', mic: '', disk: '', yt: '', room: '' },
   confirmTrash: false, confirmForget: '', inFlight: {}, fixId: '',
 
@@ -308,11 +338,11 @@ const R = {
         .then(j => {
           clearTimeout(timer);
           R.pitRadio = j && j.ok ? j : { ok: false };
-          if (R.el && R.tab === 'hardware') R.drawBody();
+          if (R.el && (R.tab === 'hardware' || R.tab === 'system')) R.drawBody();
         }, () => {
           clearTimeout(timer);
           R.pitRadio = { ok: false };
-          if (R.el && R.tab === 'hardware') R.drawBody();
+          if (R.el && (R.tab === 'hardware' || R.tab === 'system')) R.drawBody();
         });
     } catch (e) {
       clearTimeout(timer);
@@ -392,24 +422,31 @@ const R = {
     else R.drawStorage(body);
   },
 
-  // ---------------- TAB 1: SYSTEM HEALTH & /api/audit HARDWARE MATRIX ----------------
+  // ---------------- TAB 1: SYSTEM HEALTH & HARDWARE ARCHITECTURE ----------------
   drawSystem(body) {
-    const apps = rows(R.st.health), nt = night(R.st.nightly), q = quiet(R.st.quiet), lr = lastRace(R.perf);
+    const apps = rows(R.st.health).concat([{
+      id: 'pitradio',
+      name: 'Pit Radio',
+      dot: R.pitRadio && R.pitRadio.ok ? 'ok' : 'off',
+      word: R.pitRadio && R.pitRadio.ok ? (R.pitRadio.state || 'ready') : 'offline'
+    }]);
+    const nt = night(R.st.nightly), q = quiet(R.st.quiet), lr = lastRace(R.perf);
     const mf = R.audit && R.audit.manifest;
     const devList = [];
     if (mf && typeof mf === 'object') {
       if (Array.isArray(mf.devices)) {
-        mf.devices.forEach(d => devList.push({ k: d.role || d.type || d.id || 'DEVICE', v: d.name || d.model || '', sub: d.endpoint || d.status || d.notes || '' }));
+        mf.devices.forEach(d => devList.push({ k: cleanRole(d.role || d.type || d.id), v: d.name || d.model || '', sub: cleanEndpoint(d.endpoint || d.status || d.notes || '') }));
       } else {
         Object.keys(mf).forEach(k => {
           const val = mf[k];
-          if (val && typeof val === 'object' && !Array.isArray(val)) devList.push({ k: up(k), v: val.name || val.model || val.host || val.url || JSON.stringify(val).slice(0, 48), sub: val.port ? 'PORT ' + val.port : (val.status || val.notes || '') });
-          else if (typeof val === 'string' || typeof val === 'number') devList.push({ k: up(k), v: String(val), sub: '' });
+          if (val && typeof val === 'object' && !Array.isArray(val)) devList.push({ k: cleanRole(k), v: val.name || val.model || val.host || '', sub: cleanEndpoint(val.url || val.endpoint || val.status || val.notes || '') });
+          else if (typeof val === 'string' || typeof val === 'number') devList.push({ k: cleanRole(k), v: String(val), sub: '' });
         });
       }
     }
 
     const fixMap = { deck: 'streamdeck', spotter: 'crewchief', overlays: 'overlays_running', flags: 'simhub', wheel: 'wheel', sensit: 'sensit' };
+    const recN = lr.recent && lr.recent.label ? lr.recent.label.replace(/^LAST\s+/i, '') : '5';
 
     body.innerHTML =
       '<div class="rg-grid2">' +
@@ -435,14 +472,15 @@ const R = {
             ? '<div class="perf-nums">' +
                 '<div class="p-stat"><b>' + lr.avg + '</b><span>AVG FPS</span></div>' +
                 '<div class="p-stat"><b>' + (lr.low == null ? '–' : lr.low) + '</b><span>LOW FPS</span></div>' +
-                (lr.recent ? '<div class="p-stat"><b>' + lr.recent.avg + ' / ' + (lr.recent.low == null ? '–' : lr.recent.low) + '</b><span>' + esc(lr.recent.label) + ' AVG</span></div>' : '') +
+                (lr.recent ? '<div class="p-stat"><b>' + lr.recent.avg + '</b><span>' + esc(recN) + '-RACE AVG</span></div>' : '') +
+                (lr.recent && lr.recent.low != null ? '<div class="p-stat"><b>' + lr.recent.low + '</b><span>' + esc(recN) + '-RACE LOW</span></div>' : '') +
               '</div>' +
               (lr.verdict ? '<div class="perf-v"><span class="v-w ' + lr.verdict.tone + '">' + esc(lr.verdict.word) + '</span><span>' + esc(lr.verdict.detail || '') + '</span></div>' : '')
             : '<div class="rg-empty">' + (lr.kind === 'none' ? 'NO RACE PERFORMANCE LOG YET' : 'READING PERFORMANCE DATA') + '</div>') +
         '</section>' +
 
         '<section class="rg-card span2">' +
-          '<div class="rg-ch"><span>HARDWARE &amp; SUBSYSTEM AUDIT MATRIX (/api/audit)</span><button type="button" class="btn ghost sm" data-act="reload">REFRESH</button></div>' +
+          '<div class="rg-ch"><span>HARDWARE &amp; SUBSYSTEM ARCHITECTURE</span><button type="button" class="btn ghost sm" data-act="reload">REFRESH</button></div>' +
           '<div class="hw-grid">' +
             '<div class="hw-tile"><span>THEME</span><b>' + esc(up((R.audit && R.audit.theme) || (R.st.settings && R.st.settings.theme) || 'ATELIER')) + '</b></div>' +
             '<div class="hw-tile"><span>ROOM LIGHTS</span><b class="' + (R.room && R.room.configured ? 'ok' : '') + '">' + (R.room && R.room.configured ? up(R.room.scene || 'READY') : 'UNCONFIGURED') + '</b></div>' +
@@ -460,7 +498,7 @@ const R = {
     const sc = rawSc.indexOf('theme_') === 0 ? 'ignition' : rawSc;
     const hf = R.haFlags || {};
     const hfOn = hf.enabled !== false;
-    const autoOn = R.autoLocal != null ? R.autoLocal : (rm.auto !== false);
+    const autoOn = rm.auto !== false;
     const ac = R.st.ac || {}, pre = acPreset(ac);
     const theme = ((R.st.settings && R.st.settings.theme) || document.documentElement.dataset.theme || 'atelier').toLowerCase();
     const busy = R.stale || R.sessionOn();
@@ -557,7 +595,7 @@ const R = {
   // ---------------- TAB 3: HARDWARE & AUDIO (SensitHaptics, Sound Mixer, Overlays, Voice/G61) ----------------
   drawHardware(body) {
     const hapt = (R.audit && R.audit.haptics) || {}, curClass = (hapt.class || 'gt').toLowerCase();
-    const snd = R.snd || {}, ov = R.ov || {}, s = R.st.settings || {};
+    const snd = R.snd || {}, ov = R.ov || {}, ovPre = activeOvPreset(ov), s = R.st.settings || {};
     const mic = micText(s), vox = voiceText(s), sndOn = s.startupSound !== false;
 
     body.innerHTML =
@@ -578,12 +616,12 @@ const R = {
             '<div class="kv-row"><span>VOICE AI</span><b class="' + (vox.tone || '').trim() + '">' + esc(vox.word) + '</b>' +
               (pasteKeyShown(s) ? '<button type="button" class="btn sm" data-c="voicekey" data-a="paste">PASTE KEY</button>' : '') + '</div>' +
             (R.answer.key ? '<div class="kv-note bad">' + esc(R.answer.key) + '</div>' : '') +
-            '<div class="kv-row"><span>PIT RADIO SIDECAR (:8198)</span><b class="' + (R.pitRadio && R.pitRadio.ok ? 'ok' : '') + '">' +
+            '<div class="kv-row"><span>PIT RADIO VOICE ENGINE</span><b class="' + (R.pitRadio && R.pitRadio.ok ? 'ok' : '') + '">' +
               (R.pitRadio && R.pitRadio.ok
                 ? 'READY' + (R.pitRadio.sttBackend ? DOT + esc(up(R.pitRadio.sttBackend)) : '')
                 : 'OFFLINE') +
             '</b></div>' +
-            '<div class="kv-row"><span>GARAGE 61 API</span><b class="' + (R.g61 && R.g61.configured ? 'ok' : 'amber') + '">' + (R.g61 && R.g61.configured ? 'ACTIVE (' + (R.g61.cachedRefs || 0) + ' CACHED)' : 'TOKEN NEEDED (dash\\g61.key)') + '</b></div>' +
+            '<div class="kv-row"><span>GARAGE 61 API</span><b class="' + (R.g61 && R.g61.configured ? 'ok' : 'amber') + '">' + (R.g61 && R.g61.configured ? 'ACTIVE (' + (R.g61.cachedRefs || 0) + ' CACHED)' : 'NOT CONNECTED · ADD API TOKEN') + '</b></div>' +
           '</div>' +
         '</section>' +
 
@@ -609,10 +647,10 @@ const R = {
         '</section>' +
 
         '<section class="rg-card span2">' +
-          '<div class="rg-ch"><span>IN-SIM OVERLAYS &amp; DELTA BAR</span><em>PRESET: ' + esc(up(ov.preset || 'CUSTOM')) + '</em></div>' +
+          '<div class="rg-ch"><span>IN-SIM OVERLAYS &amp; DELTA BAR</span><em>PRESET: ' + esc(up(ovPre || 'CUSTOM')) + '</em></div>' +
           '<div class="btn-grid5">' +
             ['race', 'practice', 'quali', 'minimal', 'friends'].map(p =>
-              '<button type="button" class="tile-btn' + (ov.preset === p ? ' on' : '') + '" data-c="ovpreset" data-a="' + p + '"><b>' + up(p) + '</b></button>').join('') +
+              '<button type="button" class="tile-btn' + (ovPre === p ? ' on' : '') + '" data-c="ovpreset" data-a="' + p + '"><b>' + up(p) + '</b></button>').join('') +
           '</div>' +
           '<div class="ov-grid">' +
             ((ov.widgets || []).map(w =>
@@ -626,28 +664,50 @@ const R = {
 
   // ---------------- TAB 4: STORAGE, YOUTUBE & PHONES ----------------
   drawStorage(body) {
-    const dsk = disk(R.lib && R.lib.storage), busy = R.sessionOn();
-    const yt = R.lib && R.lib.youtube, pub = !!(yt && yt.privacy === 'public');
+    const stg = R.lib && R.lib.storage, dsk = disk(stg), busy = R.sessionOn();
+    const yt = R.lib && R.lib.youtube, priv = String((yt && yt.privacy) || 'unlisted').toLowerCase();
     const titles = (R.lib && R.lib.titles) || [], curIdx = (yt && yt.template) || 1, curT = titles[curIdx - 1] || '';
     const uniqueTitles = [];
     titles.forEach((t, i) => { if (t && !uniqueTitles.some(x => x.t === t)) uniqueTitles.push({ n: i + 1, t }); });
     const ph = phoneText(R.st.settings);
+    const lanIp = (R.st.settings && R.st.settings.phone && R.st.settings.phone.ip) || '192.168.7.13';
+    const pairUrl = 'http://' + lanIp + ':8199/phone/';
+
+    // Storage Allocation Bar calculation (freeGb, trashGb, totalGb or vaultGb)
+    const freeGb = stg && num(stg.freeGb) ? stg.freeGb : 0;
+    const trashGb = stg && num(stg.trashGb) ? stg.trashGb : 0;
+    const vaultGb = stg && num(stg.usedGb) ? stg.usedGb : ((R.lib && Array.isArray(R.lib.races)) ? R.lib.races.reduce((a, x) => a + (x.mb || 0), 0) / 1024 : 0);
+    const totalGb = stg && num(stg.totalGb) && stg.totalGb > 0 ? stg.totalGb : Math.max(freeGb + trashGb + vaultGb, 1);
+    const usedPct = Math.min(100, Math.max(2, Math.round((vaultGb / totalGb) * 100)));
+    const trashPct = Math.min(100 - usedPct, Math.round((trashGb / totalGb) * 100));
 
     body.innerHTML =
       '<div class="rg-grid2">' +
         '<section class="rg-card">' +
-          '<div class="rg-ch"><span>RECORDINGS &amp; DISK STORAGE</span></div>' +
+          '<div class="rg-ch"><span>RECORDINGS &amp; DISK STORAGE</span><em>' + esc(Math.round(vaultGb) + ' GB VAULT') + '</em></div>' +
           '<div class="kv-row"><span>FREE SPACE</span><b class="' + (dsk && dsk.low ? 'bad' : 'ok') + '">' + esc(dsk ? dsk.value : '–') + '</b></div>' +
+          '<div class="dsk-alloc">' +
+            '<div class="dsk-bar"><i class="seg-used" style="width:' + usedPct + '%"></i>' + (trashPct > 0 ? '<i class="seg-trash" style="width:' + trashPct + '%"></i>' : '') + '</div>' +
+            '<div class="dsk-legend">' +
+              '<span><i class="sw used"></i>VAULT ' + vaultGb.toFixed(1) + ' GB</span>' +
+              (trashGb >= 0.5 ? '<span><i class="sw trash"></i>TRASH ' + trashGb.toFixed(1) + ' GB</span>' : '') +
+              '<span><i class="sw free"></i>FREE ' + Math.round(freeGb) + ' GB</span>' +
+            '</div>' +
+          '</div>' +
           (R.answer.disk ? '<div class="kv-note">' + esc(R.answer.disk) + '</div>' : '') +
           (dsk && dsk.trashGb >= 1
             ? '<div class="rg-acts">' + (R.confirmTrash
                 ? '<button type="button" class="btn danger" data-act="emptyyes"' + (busy ? ' disabled' : '') + '>CONFIRM EMPTY ' + dsk.trashGb + ' GB</button><button type="button" class="btn ghost" data-act="emptyno">CANCEL</button>'
                 : '<button type="button" class="btn" data-act="empty"' + (busy ? ' disabled' : '') + '>EMPTY TRASH (' + dsk.trashGb + ' GB)</button>') + '</div>'
-            : '<div class="rg-empty">Trash is empty.</div>') +
+            : '<div class="rg-empty">Trash is empty · recordings archive healthy.</div>') +
         '</section>' +
 
         '<section class="rg-card">' +
           '<div class="rg-ch"><span>PAIRED PHONES &amp; COMPANION LAN</span><em>' + esc(ph.word) + '</em></div>' +
+          '<div class="pair-card">' +
+            '<div class="pair-meta"><span>QUICK PAIR PHONE COMPANION</span><b>' + esc(pairUrl) + '</b><em>Open on iPhone Safari (same Wi-Fi) → Add to Home Screen</em></div>' +
+            '<button type="button" class="btn ghost sm" data-act="copypair" data-url="' + esc(pairUrl) + '">COPY URL</button>' +
+          '</div>' +
           (R.devices && R.devices.length
             ? '<div class="ph-list">' + R.devices.map(dv =>
                 '<div class="kv-row"><div><b>' + esc(up(dv.name)) + '</b><span class="sub">PAIRED ' + esc(up(dv.since)) + DOT + esc(up(dv.seen)) + '</span></div>' +
@@ -655,14 +715,14 @@ const R = {
                     ? '<button type="button" class="btn danger sm" data-act="forgetyes" data-id="' + esc(dv.id) + '">CONFIRM FORGET</button>'
                     : '<button type="button" class="btn ghost sm" data-act="forget" data-id="' + esc(dv.id) + '">FORGET</button>') +
                 '</div>').join('') + '</div>'
-            : '<div class="rg-empty">No paired phones found.</div>') +
+            : '<div class="rg-empty">No paired phones yet · open the URL above on iPhone to pair.</div>') +
         '</section>' +
 
         '<section class="rg-card span2">' +
           '<div class="rg-ch"><span>YOUTUBE UPLOAD DEFAULTS &amp; TITLE FORMAT</span>' +
             '<div class="kv-acts">' +
-              '<button type="button" class="tile-btn sm' + (!pub ? ' on' : '') + '" data-c="ytprivacy" data-a="private"><b>PRIVATE</b></button>' +
-              '<button type="button" class="tile-btn sm' + (pub ? ' on' : '') + '" data-c="ytprivacy" data-a="public"><b>PUBLIC</b></button>' +
+              [['unlisted', 'UNLISTED'], ['private', 'PRIVATE'], ['public', 'PUBLIC']].map(p =>
+                '<button type="button" class="tile-btn sm' + (priv === p[0] ? ' on' : '') + '" data-c="ytprivacy" data-a="' + p[0] + '"><b>' + p[1] + '</b></button>').join('') +
             '</div>' +
           '</div>' +
           '<div class="yt-list">' +
@@ -701,6 +761,15 @@ const R = {
       R.ctx.data.fetch('/api/do?c=yttemplate&a=' + n).then(() => R.loadLib(), () => { });
       return;
     }
+    if (a === 'copypair') {
+      const u = b.dataset.url || '';
+      if (u && navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(u).then(() => {
+          if (R.ctx && R.ctx.banner) { R.ctx.banner('COMPANION URL COPIED'); setTimeout(() => R.ctx && R.ctx.banner(''), 3000); }
+        }, () => { });
+      }
+      return;
+    }
     if (a === 'forget') { R.confirmForget = b.dataset.id || ''; R.drawBody(); return; }
     if (a === 'forgetyes') {
       const id = b.dataset.id || ''; R.confirmForget = '';
@@ -725,9 +794,8 @@ const R = {
       R.drawBody();
     }
     if (c === 'room' && a === 'auto') {
-      const curAuto = R.autoLocal != null ? R.autoLocal : (R.room ? R.room.auto !== false : true);
-      R.autoLocal = !curAuto;
-      if (R.room) R.room.auto = R.autoLocal;
+      if (!R.room) R.room = {};
+      R.room.auto = !(R.room.auto !== false);
       R.drawBody();
     } else if (c === 'room' && a && !/^music_/.test(a)) {
       if (!R.room) R.room = {};
@@ -747,12 +815,19 @@ const R = {
     const url = '/api/do?c=' + encodeURIComponent(c) + (a ? '&a=' + encodeURIComponent(a) : '');
     Promise.resolve(R.ctx.data.fetch(url)).then(async r => {
       let j = null; try { j = JSON.parse(await r.text()); } catch (e) { }
+      if (!r || !r.ok) {
+        const say = (j && typeof j.say === 'string' && !/^(no|ok)$/i.test(j.say.trim())) ? up(j.say) : ('ACTION FAILED · ' + up(c));
+        if (R.ctx && R.ctx.banner) {
+          R.ctx.banner(say);
+          setTimeout(() => R.ctx && R.ctx.banner(''), 4000);
+        }
+      }
       if (c === 'talk' && a === 'testmic') {
         R.answer.mic = j && j.say ? up(j.say) : 'TEST COMPLETE';
         setTimeout(() => { R.answer.mic = ''; if (R.el && R.tab === 'hardware') R.drawBody(); }, 6000);
         if (R.el) R.drawBody();
       } else if (c === 'voicekey') {
-        if (r.ok && j && j.ok && j.provider) {
+        if (r && r.ok && j && j.ok && j.provider) {
           R.answer.key = '';
           R.st.settings = Object.assign({}, R.st.settings || {}, { voice: j.voice || j.provider, voiceKeyFile: true });
         } else {
@@ -768,19 +843,15 @@ const R = {
       if (/^(ov|delta)/.test(c)) setTimeout(() => R.ctx && R.ctx.data.json('/overlays', 0).then(x => { R.ov = x; if (R.el && R.tab === 'hardware') R.drawBody(); }, () => { }), 450);
       if (/^gal/.test(c)) setTimeout(() => R.ctx && R.ctx.data.json('/gallery', 0).then(x => { R.gal = x; if (R.el && R.tab === 'room') R.drawBody(); }, () => { }), 500);
       if (c === 'haflags') setTimeout(() => R.ctx && R.ctx.data.json('/api/ha/flags', 0).then(x => { R.haFlags = x; if (R.el && R.tab === 'room') R.drawBody(); }, () => { }), 300);
-      if (c === 'room' && a === 'auto') {
-        if (r && r.ok) {
-          R.autoLocal = null;
-          setTimeout(() => R.ctx && R.ctx.data.json('/api/room', 0).then(x => { R.room = x; if (R.el && R.tab === 'room') R.drawBody(); }, () => { }), 350);
-        } else {
-          R.answer.room = 'AUTO-SCENE ' + (R.autoLocal ? 'ON' : 'OFF') + ' (LOCAL PREFERENCE)';
-          setTimeout(() => { R.answer.room = ''; if (R.el && R.tab === 'room') R.drawBody(); }, 4000);
-          if (R.el && R.tab === 'room') R.drawBody();
-        }
-      } else if (c === 'room' || c === 'haptics' || c === 'theme') {
-        setTimeout(() => R.ctx && R.ctx.data.json('/api/room', 0).then(x => { R.room = x; if (R.el && R.tab === 'room') R.drawBody(); }, () => { }), 900);
+      if (c === 'haptics') {
+        setTimeout(() => R.ctx && R.ctx.data.json('/api/audit', 0).then(x => { if (x) R.audit = x; if (R.el) R.drawBody(); }, () => { }), 450);
       }
-    }, () => { });
+      if (c === 'room' || c === 'theme') {
+        setTimeout(() => R.ctx && R.ctx.data.json('/api/room', 0).then(x => { R.room = x; if (R.el && R.tab === 'room') R.drawBody(); }, () => { }), c === 'room' && a === 'auto' ? 350 : 900);
+      }
+    }, () => {
+      if (R.ctx && R.ctx.banner) { R.ctx.banner('PADDOCK NOT ANSWERING'); setTimeout(() => R.ctx && R.ctx.banner(''), 4000); }
+    });
   }
 };
 

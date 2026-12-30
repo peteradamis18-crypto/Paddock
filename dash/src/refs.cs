@@ -143,9 +143,11 @@ namespace IRDash
 
         // A lap is believable when it starts at 0, never goes back, ends at its lap time, passes half way at about half the time
         // and has no hole: the longest step between two points (0.05 % of the lap) is a second and a half at the very most.
-        public static bool Sane(double[] T, double lapTime)
+        public static bool Sane(double[] T, double lapTime) { return Sane(T, lapTime, 0); }
+        public static bool Sane(double[] T, double lapTime, double lengthM)
         {
-            if (T == null || T.Length != N + 1 || lapTime < 15 || Math.Abs(T[0]) > 1e-9 || Math.Abs(T[N] - lapTime) > 0.01) return false;
+            double minLap = lengthM > 0 ? Math.Max(5.0, lengthM / 120.0) : 8.0;
+            if (T == null || T.Length != N + 1 || lapTime < minLap || Math.Abs(T[0]) > 1e-9 || Math.Abs(T[N] - lapTime) > 0.01) return false;
             if (T[N / 2] < lapTime * 0.25 || T[N / 2] > lapTime * 0.75) return false;
             for (int i = 1; i <= N; i++) { double d = T[i] - T[i - 1]; if (d < -1e-9 || d > 1.5) return false; }
             return true;

@@ -282,7 +282,8 @@ namespace IRDash
                     {
                         Interlocked.Increment(ref idleWorkers);
                         TcpClient c;
-                        try { c = waiting.Take(); } catch { Thread.Sleep(100); continue; }
+                        try { c = waiting.Take(); }
+                        catch { Interlocked.Decrement(ref idleWorkers); Thread.Sleep(100); continue; }
                         Serve(c, true);
                     }
                 });
@@ -346,6 +347,7 @@ namespace IRDash
                 c.NoDelay = true;
                 NetworkStream s = c.GetStream();
                 s.ReadTimeout = 5000;
+                s.WriteTimeout = 5000;
                 for (int n = 0; n < 1000; n++)
                 {
                     if (n > 0 && !NextRequest(c, pooled)) break;
@@ -473,6 +475,18 @@ namespace IRDash
                         // W0-2: routes that copy or delete files wait until the session is over
                         string sg = Gate.GuardRoute(path, ParseQuery(query));
                         if (sg != null) { Send(s, 409, "application/json; charset=utf-8", Encoding.UTF8.GetBytes("{\"error\":" + Json.Str(sg) + ",\"state\":\"SESSION\"}"), "Access-Control-Allow-Origin: *\r\n"); return; }
+                    }
+                    if (method == "GET" && path == "/phone")
+                    {
+                        Send(s, 302, "text/plain", new byte[0], "Location: /phone/\r\n");
+                        return;
+                    }
+                    if (method == "GET" && path == "/favicon.ico")
+                    {
+                        string iconFile = Path.Combine(www, @"phone\icon.png");
+                        if (File.Exists(iconFile)) SendCached(s, "image/png", File.ReadAllBytes(iconFile));
+                        else SendCached(s, "image/svg+xml", Encoding.UTF8.GetBytes("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='#0e1014'/><text x='16' y='23' font-family='sans-serif' font-size='20' font-weight='bold' text-anchor='middle' fill='#d6b46c'>P</text></svg>"));
+                        return;
                     }
                     if (method == "GET" && path.StartsWith("/phone/", StringComparison.Ordinal))
                     {
@@ -641,7 +655,7 @@ namespace IRDash
                     if (method == "POST" && path == "/api/pit/macro") { Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(Engineer.HandlePitMacroHttp(s, hdr)), "Access-Control-Allow-Origin: *\r\n"); return; }   // Wave 4 verified in-process SDK pit macro
                     if (method == "GET" && path == "/api/ha/flags") { Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(HaFlags.StatusJson()), "Access-Control-Allow-Origin: *\r\n"); return; }   // Wave 4 HA telemetry flag lighting status
                     if (path.StartsWith("/api/youtube", StringComparison.Ordinal) && YouTube.TryHandlePublish(s, method, path, ParseQuery(query), hdr)) return;   // Wave 3C YouTube Pre-Flight Studio V2
-                    if (method == "GET" && path == "/api/coaching") { Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(Coaching.LatestJson()), "Access-Control-Allow-Origin: *\r\n"); return; }   // Phase 5 60 Hz .ibt trail-brake / coast / ABS / TC physics coach
+                    if (method == "GET" && path == "/api/coaching") { string cid; string cj = ParseQuery(query).TryGetValue("id", out cid) && !string.IsNullOrEmpty(cid) ? Coaching.JsonForSession(cid) : Coaching.LatestJson(); Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(cj), "Access-Control-Allow-Origin: *\r\n"); return; }   // Phase 5 60 Hz .ibt trail-brake / coast / ABS / TC physics coach
                     if (method == "GET" && path == "/api/settings") { Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(RigPage.Json()), "Access-Control-Allow-Origin: *\r\n"); return; }   // W5-1: start-up sound and the mic (rigpage.cs)
                     if (method == "GET" && path == "/ac") { Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(AcAuto.Json(ParseQuery(query).ContainsKey("live"))), "Access-Control-Allow-Origin: *\r\n"); return; }   // the AC screen (ac.cs)
                     if (method == "GET" && path == "/ailevel") { Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(AiLevel.Json()), "Access-Control-Allow-Origin: *\r\n"); return; }   // the AI LEVEL deck screen (ailevel.cs)
@@ -948,6 +962,8 @@ namespace IRDash
             StateBuilder.AddDeck("pit", 1000, StateBuilder.PitPart);
             // W5-1: the RIG page reads the AC from the push too (2 s, as the deck; 10 s in the car), and its two switches
             StateBuilder.Add("ac", 2000, 10000, delegate () { return AcAuto.Json(false); });
+            SensitSync.OnChanged = delegate () { StateBuilder.Changed("haptics"); };
+            StateBuilder.Add("haptics", 3000, 3000, SensitSync.Json);
             StateBuilder.Add("settings", 1000, 5000, RigPage.Json);
             StateBuilder.Add("deckDown", 1000, 2000, Watch.DeckDownJson);     // S2: {"down":true} while the Stream Deck app is gone or restarting
             StateBuilder.Add("bye", 1000, 1000, StateBuilder.ByeJson);     // S1/I5: "restarting" just before a planned exit (GET /api/bye)
@@ -1108,7 +1124,7 @@ namespace IRDash
 
         static void Send(NetworkStream s, int code, string type, byte[] body, string extraHeaders)
         {
-            string reason = code == 200 ? "OK" : code == 202 ? "Accepted" : code == 204 ? "No Content" : code == 404 ? "Not Found" : code == 503 ? "Service Unavailable" : "Error";
+            string reason = code == 200 ? "OK" : code == 202 ? "Accepted" : code == 204 ? "No Content" : code == 302 ? "Found" : code == 404 ? "Not Found" : code == 503 ? "Service Unavailable" : "Error";
             // W0-5: no-store unless the caller names its own Cache-Control (a versioned script or style); keep-alive when the request allows it
             string h = "HTTP/1.1 " + code + " " + reason + "\r\nContent-Type: " + type + "\r\nContent-Length: " + body.Length + "\r\n" +
                        (extraHeaders.IndexOf("Cache-Control:", StringComparison.OrdinalIgnoreCase) >= 0 ? "" : "Cache-Control: no-store\r\n") + ConnectionHeader() + extraHeaders + "\r\n";
@@ -2939,6 +2955,7 @@ namespace IRDash
             Crash.Install();      // W0-2: an exception on any thread is logged and the tray stays (log.cs)
             IniFile = Path.Combine(Dir, "irdash.ini");
             cfg = Config.Load(IniFile);
+            HomeAssistant.Init();
             DeltaBar.Configure(cfg.DeltaOn, cfg.DeltaRef, cfg.DeltaPos, cfg.DeltaScale);
             SimPriority.Mode = cfg.SimPriority;
             bool noBrowser = Array.IndexOf(args, "--no-browser") >= 0;
@@ -3062,6 +3079,28 @@ namespace IRDash
             Phone.Init(RootDir, Dir); Home.Init(RootDir, cfg.Port);   // P1: the phone app's pairing + HOME's hero picture
             Voice.LiveContext = Engineer.PromptContext;
             Engineer.SpeakHook = Voice.SpeakDirect;
+            Protest.SessionLookup = delegate (int ver) { SdkSession ss = Sdk.Session; return ss != null && ss.Ver == ver ? ss : null; };
+            Protest.SaveHook = delegate (string name, Action work) { Jobs.Save(name, work); };
+            Shorts.StoryMarkersHook = delegate (RaceInfo r)
+            {
+                List<RaceMarker> list = new List<RaceMarker>();
+                try
+                {
+                    List<Moment> ms = new List<Moment>();
+                    Pack.Story(r, Recorder.LibFind(r.Id), new CutPlan(), new Facts(), ms);
+                    foreach (Moment m in ms)
+                    {
+                        RaceMarker mk = new RaceMarker();
+                        mk.Sec = m.Sec;
+                        mk.Kind = m.Decisive ? "lead" : (m.Kind ?? "");
+                        mk.Label = m.Label ?? "";
+                        list.Add(mk);
+                    }
+                }
+                catch { }
+                return list;
+            };
+            if (!TestMode) HaFlags.Start();
             Career.ScanLater(File.Exists(Career.CacheFile) ? 120000 : 5000);
             // W0-3: one map build per track, on the Jobs queue (waits for the session to end)
             Jobs.Run("maps at start", delegate { TrackMaps.BuildAll(); }, true);
@@ -3189,7 +3228,7 @@ namespace IRDash
             try { Timings.Tick(); } catch (Exception ex) { Log.W("timings: " + ex.Message); }
             try { SimPriority.Tick(Sdk.Latest.Connected); } catch (Exception ex) { Log.W("sim priority: " + ex.Message); }
             try { Nav.Tick(Driving); } catch { }
-            try { HaFlags.Tick(); } catch { }
+            // HaFlags runs on its own dedicated 250 ms background loop (HaFlags.Start())
             // test mode: the doctor closes and hides real windows on his screens, so it does not run in a test copy
             if (!Program.TestMode) { long d0 = Stopwatch.GetTimestamp(); try { Doctor.Tick(); } catch (Exception ex) { Log.W("doctor: " + ex.Message); } CostLedger.Add(CostLedger.DoctorTick, Stopwatch.GetTimestamp() - d0); }
             if (!Program.TestMode) { try { Nightly.Tick(); } catch (Exception ex) { Log.W("nightly: " + ex.Message); } }   // W5-4: 03:00, rig free, PC left alone
@@ -3273,7 +3312,9 @@ namespace IRDash
         static void OpenDashboard(string query)
         {
             List<Process> open = DashWindows();
-            if (open.Count > 0)
+            bool anyOpen = open.Count > 0;
+            foreach (Process p in open) { try { p.Dispose(); } catch { } }
+            if (anyOpen)
             {
                 if (query == "") return;          // already up
                 CloseDashboard();                 // switching to/from demo: reopen with the new address
@@ -3381,7 +3422,7 @@ namespace IRDash
             foreach (IntPtr h in dashKnown) if (DashTitle(h)) ws.Add(h);
             if (ws.Count == 0 && !Driving)
             {
-                foreach (Process p in DashWindows()) { try { IntPtr h = p.MainWindowHandle; if (h != IntPtr.Zero) ws.Add(h); } catch { } }
+                foreach (Process p in DashWindows()) { try { IntPtr h = p.MainWindowHandle; if (h != IntPtr.Zero) ws.Add(h); } catch { } finally { try { p.Dispose(); } catch { } } }
             }
             dashKnown = ws;
             Rectangle b = PickScreen().Bounds;
@@ -3555,7 +3596,7 @@ namespace IRDash
 
         static void CloseDashboard()
         {
-            foreach (Process p in DashWindows()) { try { p.CloseMainWindow(); } catch { } }
+            foreach (Process p in DashWindows()) { try { p.CloseMainWindow(); } catch { } finally { try { p.Dispose(); } catch { } } }
         }
 
         static string StartupLink()

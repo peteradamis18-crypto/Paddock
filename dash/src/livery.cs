@@ -65,6 +65,14 @@ namespace IRDash
             return "";
         }
 
+        static bool SafeRelPath(string rel)
+        {
+            if (string.IsNullOrEmpty(rel)) return false;
+            if (Path.IsPathRooted(rel) || rel.StartsWith("\\", StringComparison.Ordinal) || rel.IndexOf(':') >= 0) return false;
+            if (rel.IndexOf("..", StringComparison.Ordinal) >= 0) return false;
+            return Regex.IsMatch(rel, @"^[A-Za-z0-9 _\\.\-]+$");
+        }
+
         public static bool Do(string c, string a)
         {
             if (!Handles(c) || string.IsNullOrEmpty(paintDir)) return false;
@@ -72,11 +80,20 @@ namespace IRDash
             if (!a.StartsWith("apply:", StringComparison.OrdinalIgnoreCase)) return false;
             string[] parts = a.Substring(6).Split('|');
             if (parts.Length != 2) return false;
-            string folder = parts[0].Trim().Replace('/', '\\'), file = Path.GetFileName(parts[1].Trim());
-            if (!Regex.IsMatch(folder, @"^[A-Za-z0-9_\\-]+$") || !file.EndsWith(".tga", StringComparison.OrdinalIgnoreCase)) return false;
+            string folder = parts[0].Trim().Replace('/', '\\').Trim('\\');
+            string fileRel = parts[1].Trim().Replace('/', '\\').Trim('\\');
+            if (!SafeRelPath(folder) || !SafeRelPath(fileRel) || !fileRel.EndsWith(".tga", StringComparison.OrdinalIgnoreCase)) return false;
+            string rootFull = Path.GetFullPath(paintDir).TrimEnd('\\') + "\\";
             string dir = Path.Combine(paintDir, folder);
-            string src = Path.Combine(dir, file);
-            if (!File.Exists(src)) return false;
+            if (!Directory.Exists(dir) && folder.IndexOf(' ') >= 0)
+            {
+                string alt = Path.Combine(paintDir, folder.Replace(' ', '\\'));
+                if (Directory.Exists(alt)) dir = alt;
+            }
+            string src = Path.GetFullPath(Path.Combine(dir, fileRel));
+            if (!src.StartsWith(rootFull, StringComparison.OrdinalIgnoreCase) || !File.Exists(src)) return false;
+            dir = Path.GetDirectoryName(src);
+            string file = Path.GetFileName(src);
             try
             {
                 string dst = Path.Combine(dir, "car_" + custId + ".tga");
@@ -123,17 +140,19 @@ namespace IRDash
                         if (Directory.Exists(ad))
                             foreach (string f in Directory.GetFiles(ad, "*.tga")) activeFiles.Add(Path.GetFileName(f));
                     }
-                    foreach (string d in dirs)
+                    List<string> allDirs = new List<string>();
+                    try { allDirs.AddRange(Directory.GetDirectories(paintDir, "*", SearchOption.AllDirectories)); } catch { }
+                    allDirs.Sort(StringComparer.OrdinalIgnoreCase);
+                    foreach (string d in allDirs)
                     {
-                        string[] tgas = Directory.GetFiles(d, "*.tga", SearchOption.AllDirectories);
+                        string[] tgas = Directory.GetFiles(d, "*.tga", SearchOption.TopDirectoryOnly);
                         if (tgas.Length == 0) continue;
                         string relDir = d.Substring(paintDir.Length).TrimStart('\\', '/');
                         StringBuilder isb = new StringBuilder("{\"path\":" + Json_.S(relDir) + ",\"files\":[");
                         for (int i = 0; i < tgas.Length; i++)
                         {
                             if (i > 0) isb.Append(',');
-                            string rf = tgas[i].Substring(d.Length).TrimStart('\\', '/');
-                            isb.Append(Json_.S(rf));
+                            isb.Append(Json_.S(Path.GetFileName(tgas[i])));
                         }
                         isb.Append("]}");
                         installedJson.Add(isb.ToString());

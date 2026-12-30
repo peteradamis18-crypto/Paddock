@@ -136,6 +136,8 @@ body { background: var(--bg); }
 .a-fbar i { flex: 1 1 0; height: 100%; border-radius: 1px; background: var(--raise); }
 .a-fbar i.ok, .a-fbar i.green { background: var(--gain); }
 .a-fbar i.save, .a-fbar i.amber { background: var(--amber); }
+.a-fbar i.orange { background: var(--chip-tow); }
+.a-fbar i.white { background: var(--ink); }
 .a-fbar i.short, .a-fbar i.red { background: var(--loss); }
 .a-fbar .f-fill { height: 100%; border-radius: 2px; background: var(--gain); }
 .a-fbar .f-fill.save { background: var(--amber); }
@@ -188,7 +190,7 @@ body { background: var(--bg); }
 
 /* ---------- C: expanded 400px Circuit Map + Live AI Race Engineer Ticker ---------- */
 .mapz { left: 24px; top: 424px; width: 912px; height: 400px; }
-.c-map { position: absolute; left: 0; top: 0; width: 912px; height: 400px; }
+.c-map { position: absolute; left: 0; top: 0; width: 912px; height: 400px; padding-bottom: 54px; box-sizing: border-box; }
 .c-eng {
   position: absolute;
   left: 12px;

@@ -1,4 +1,4 @@
-﻿# Phase 5 tests: Live AI Race Engineer (engineer.cs) & 60 Hz .ibt Physics/TC Coach (coaching.cs)
+﻿# Phase 5 tests: Live AI Race Engineer (engineer.cs) & Discipline-Aware 60 Hz Physics (coaching.cs)
 # Pure offline unit tests — safe to run even while iRacing is running.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -14,6 +14,7 @@ using IRDash;
 namespace IRDash
 {
     static class Log { public static void W(string s) { } }
+    static class DisplayUnits { public static string Current = "imperial"; }
     static class Json_
     {
         public static string S(string s)
@@ -22,14 +23,92 @@ namespace IRDash
             return "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "").Replace("\n", "\\n") + "\"";
         }
     }
+    static class TrackMaps
+    {
+        public static string TelemetryDir = "";
+        public static string YamlValue(string yaml, string key) { return ""; }
+    }
+    static class Analysis
+    {
+        public static string ReviewFile(string id) { return ""; }
+    }
+    static class Review
+    {
+        public static string Dir = "";
+    }
+    static class PitLoss
+    {
+        public static double? For(string track, string cfg) { return null; }
+    }
+    static class RaceLive
+    {
+        public static string Json(Frame f, SdkSession s, int me, double? pitLoss, out string rejoin) { rejoin = "null"; return ""; }
+    }
+    static class VoiceCore
+    {
+        public static object Parse(string s)
+        {
+            return new System.Web.Script.Serialization.JavaScriptSerializer().DeserializeObject(s);
+        }
+    }
     static class Protest { public static int ReadyCount = 2; }
     static class SensitSync { public static string Json() { return "{\"class\":\"gt\"}"; } }
-    sealed class Frame { public bool Connected; public double Num(string n) { return 0; } }
+    sealed class FrameScalars
+    {
+        public double LFwearM, RFwearM, LRwearM, RRwearM;
+        public double LFtempCM, RFtempCM, LRtempCM, RRtempCM;
+        public int PitSvFlags;
+        public double PitSvFuel;
+        public double SteeringWheelAngle, LatAccel, Brake;
+        public double TrackTempCrew, AirTemp, Precipitation;
+        public int TrackWetness;
+        public bool WeatherDeclaredWet;
+        public double SessionTimeOfDay;
+        public bool HasTireWear, HasTireTemp, HasPitSv, HasSteering, HasWeather, HasTimeOfDay;
+    }
+    sealed class Frame
+    {
+        public bool Connected;
+        public Dictionary<string, double> Vals = new Dictionary<string, double>();
+        public double Num(string n) { double v; return Vals.TryGetValue(n, out v) ? v : 0; }
+        public int PitSvFlags() { return (int)Num("PitSvFlags"); }
+        public double PitSvFuel() { return Num("PitSvFuel"); }
+        public double TrackTempCrew() { return Num("TrackTempCrew"); }
+        public bool StraightSafe() { return true; }
+        public FrameScalars ReadScalars() { return new FrameScalars(); }
+    }
     sealed class SdkDriver { public bool IsPaceCar, IsSpectator; public string ShortName = "", CarName = ""; }
-    sealed class SdkSession { public bool Official; public string Track = "", TrackName = "", Type = ""; public int IncidentLimit, PlayerIdx; public SdkDriver[] Drivers = new SdkDriver[0]; public SdkDriver Driver(int i) { return null; } }
-    static class Sdk { public static Frame Latest = new Frame(); public static SdkSession Session = null; public static double NumAt(Frame f, string n, int i) { return 0; } }
-    sealed class FuelView { public string State = "measuring"; public double? LapsOfFuel, Burn, Spare; public int? ToGo; public int Stops; }
-    sealed class FuelTracker { public FuelView View() { return new FuelView(); } }
+    sealed class SdkSessionRow { public string Type = ""; }
+    sealed class SdkSession
+    {
+        public bool Official;
+        public string Track = "", TrackName = "", Type = "", Config = "";
+        public int IncidentLimit, PlayerIdx;
+        public double FuelMaxL = 100.0;
+        public SdkDriver[] Drivers = new SdkDriver[0];
+        public SdkDriver Driver(int i) { return null; }
+        public SdkSessionRow For(int n) { return null; }
+        public int Field(int cls) { return 0; }
+    }
+    static class Sdk
+    {
+        public static Frame Latest = new Frame();
+        public static SdkSession Session = null;
+        public static bool Pretend;
+        public static bool Has(Frame f, string name) { return f != null && f.Vals.ContainsKey(name); }
+        public static double NumAt(Frame f, string n, int i) { return 0; }
+    }
+    sealed class FuelView
+    {
+        public string State = "measuring";
+        public double Level;
+        public double? LapsOfFuel, Burn, Spare, ToEnd, Margin, Save;
+        public int? ToGo;
+        public int Stops;
+        public bool Stale;
+        public string[] Window;
+    }
+    sealed class FuelTracker { public FuelView NextView = new FuelView(); public FuelView View() { return NextView; } }
     static class Fuel { public static FuelTracker Live = new FuelTracker(); }
 }
 
@@ -85,45 +164,52 @@ static class Phase5Runner
         string ej = Engineer.Json();
         Check("Engineer.Json serializes cleanly", ej.Contains("\"position\":4") && ej.Contains("\"aheadName\":\"Smith\""), ej);
 
-        // --- 2. Coaching 60 Hz physics analysis ---
-        // Scenario A: Heavy exit catches + high coasting + high ABS + low trail braking
+        // --- 1b. Engineer P0-4 safety: fuelMode=to_end refuses when ToEnd is null (NEVER clears fuel!) ---
+        Sdk.Latest.Connected = true;
+        Fuel.Live.NextView = new FuelView { ToEnd = null };
+        int bcastCalls = 0;
+        Engineer.TestBcast = delegate (int m, int p1, int p2) { bcastCalls++; };
+        string macroRes = Engineer.ExecutePitMacro("{\"fuelMode\":\"to_end\"}");
+        Check("P0-4: fuelMode=to_end refuses when burn unmeasured (0 pit broadcasts)",
+            bcastCalls == 0 && macroRes.Contains("\"ok\":false") && macroRes.Contains("not yet measured"),
+            "bcast=" + bcastCalls + " res=" + macroRes);
+
+        // --- 2. Coaching discipline-aware zero-slop 60 Hz physics ---
         int n = 600; // 10s @ 60 Hz
         double[] spd = new double[n], thr = new double[n], brk = new double[n], str = new double[n];
-        double[] absA = new double[n], onT = new double[n], tc1 = new double[n], tc2 = new double[n], bb = new double[n];
+        double[] absA = new double[n], onT = new double[n], tc1 = new double[n], tc2 = new double[n], absD = new double[n], bb = new double[n];
         for (int i = 0; i < n; i++)
         {
-            spd[i] = 40.0; onT[i] = 1.0; tc1[i] = 4.0; tc2[i] = 5.0; bb[i] = 54.5;
-            if (i < 180) { brk[i] = 0.90; absA[i] = 1.0; str[i] = 0.02; } // straight heavy ABS braking (0% trail)
-            else if (i < 320) { thr[i] = 0.0; brk[i] = 0.0; }             // 23% coasting
+            spd[i] = 40.0; onT[i] = 1.0; tc1[i] = 4.0; tc2[i] = 5.0; absD[i] = 3.0; bb[i] = 54.5;
+            if (i < 180) { brk[i] = 0.90; absA[i] = 1.0; str[i] = 0.02; }
+            else if (i < 320) { thr[i] = 0.0; brk[i] = 0.0; }
             else
             {
                 thr[i] = 0.85;
-                // Inject 2 sharp counter-steer exit catches separated by > 2s
                 if (i >= 350 && i < 360) str[i] = 0.50;
                 if (i >= 500 && i < 510) str[i] = -0.50;
             }
         }
-        PhysicsReport ra = Coaching.AnalyzeArrays(spd, thr, brk, str, absA, onT, tc1, tc2, null, bb, 60);
-        Check("Coaching detects heavy ABS", ra.Available && ra.AbsActivePct > 90 && ra.BrakeAdvice.Contains("Heavy ABS"), ra.BrakeAdvice);
-        Check("Coaching detects high coasting", ra.CoastPct > 20 && ra.CoastAdvice.Contains("Coasting"), ra.CoastAdvice);
-        Check("Coaching detects exit catches & suggests +TC1", ra.ExitCatches >= 2 && ra.TcAdvice.Contains("+1 to +2 clicks TC1"), "catches=" + ra.ExitCatches + " " + ra.TcAdvice);
-        Check("Coaching reads TC1/TC2/BrakeBias dials", ra.HasTc1 && ra.Tc1 == 4.0 && ra.HasBrakeBias && Math.Abs(ra.BrakeBias - 54.5) < 0.01, Coaching.ToJson(ra));
+        PhysicsReport ra = Coaching.AnalyzeArrays(spd, thr, brk, str, absA, onT, tc1, tc2, absD, bb, 60);
+        Check("Road GT3 detects heavy ABS & hasAbsSystem", ra.Available && ra.HasAbsSystem && ra.AbsActivePct > 90, Coaching.ToJson(ra));
+        Check("Road GT3 detects high coasting", ra.CoastPct > 20, Coaching.ToJson(ra));
+        Check("Road GT3 reads TC1/TC2/ABS/BrakeBias dials", ra.HasTc1 && ra.Tc1 == 4.0 && ra.HasAbsDial && ra.HasBrakeBias && Math.Abs(ra.BrakeBias - 54.5) < 0.01, Coaching.ToJson(ra));
 
-        // Scenario B: Clean trail-braking, low coasting, zero catches at high TC1 (8) -> suggest -1 click TC1
         for (int i = 0; i < n; i++)
         {
-            spd[i] = 45.0; onT[i] = 1.0; tc1[i] = 8.0; tc2[i] = 6.0;
+            spd[i] = 45.0; onT[i] = 1.0; tc1[i] = 0.0; tc2[i] = 0.0;
             absA[i] = 0.0; str[i] = 0.0; thr[i] = 0.0; brk[i] = 0.0;
-            if (i < 150) { brk[i] = 0.40; str[i] = 0.35; } // smooth trail braking
-            else { thr[i] = 0.98; }                        // full throttle, zero coasting, zero catches
+            if (i < 150) { brk[i] = 0.60 - 0.003 * i; str[i] = 0.35; }
+            else { thr[i] = 0.98; }
         }
         PhysicsReport rb = Coaching.AnalyzeArrays(spd, thr, brk, str, absA, onT, tc1, tc2, null, bb, 60);
-        Check("Coaching recognizes strong trail-braking", rb.TrailBrakePct > 90 && rb.BrakeAdvice.Contains("Strong trail-braking"), rb.BrakeAdvice);
-        Check("Coaching recognizes tight transitions", rb.CoastPct < 1.0 && rb.CoastAdvice.Contains("Tight pedal transitions"), rb.CoastAdvice);
-        Check("Coaching suggests -1 click TC1 when zero catches at high TC1", rb.ExitCatches == 0 && rb.TcAdvice.Contains("-1 click TC1"), rb.TcAdvice);
+        string cjb = Coaching.ToJson(rb);
+        Check("Non-ABS car hides phantom ABS (hasAbsSystem=false, absActivePct=null)", !rb.HasAbsSystem && cjb.Contains("\"hasAbsSystem\":false") && cjb.Contains("\"absActivePct\":null"), cjb);
+        Check("Zero blind -1 click TC1 slop on clean laps", !rb.TcAdvice.Contains("-1 click"), rb.TcAdvice);
 
-        string cj = Coaching.ToJson(rb);
-        Check("Coaching.ToJson serializes cleanly", cj.Contains("\"available\":true") && cj.Contains("\"tc1\":8"), cj);
+        Check("ClassifyDiscipline short oval -> oval", Coaching.ClassifyDiscipline("short oval", "Thompson") == "oval", Coaching.ClassifyDiscipline("short oval", "Thompson"));
+        Check("ClassifyDiscipline dirt oval -> dirt_oval", Coaching.ClassifyDiscipline("dirt oval", "Limaland") == "dirt_oval", Coaching.ClassifyDiscipline("dirt oval", "Limaland"));
+        Check("ClassifyDiscipline road course -> road", Coaching.ClassifyDiscipline("road course", "Daytona Road") == "road", Coaching.ClassifyDiscipline("road course", "Daytona Road"));
 
         Console.WriteLine(string.Format("Phase 5 tests: {0} passed, {1} failed", pass, fail));
         return fail == 0 ? 0 : 1;
@@ -133,7 +219,7 @@ static class Phase5Runner
 
 Set-Content -Path (Join-Path $tmp 'Harness.cs') -Value $harness -Encoding UTF8
 $exe = Join-Path $tmp 'phase5-test.exe'
-& $csc /nologo /target:exe /optimize+ "/out:$exe" `
+& $csc /nologo /target:exe /optimize+ /r:System.Web.Extensions.dll "/out:$exe" `
     (Join-Path $tmp 'Harness.cs') `
     (Join-Path $root 'dash\src\timefmt.cs') `
     (Join-Path $root 'dash\src\ibtfile.cs') `

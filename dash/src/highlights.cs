@@ -100,6 +100,7 @@ namespace IRDash
             all.AddRange(mid);
             if (best != null) all.Add(best);
             if (last != null) all.Add(last);
+            all.Sort(delegate (HlSeg a, HlSeg b) { return a.From.CompareTo(b.From); });
             return all;
         }
 

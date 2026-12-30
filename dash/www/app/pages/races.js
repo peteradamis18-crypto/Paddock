@@ -57,7 +57,13 @@ const TOAST_MS = 8000, DOT = ' · ';
 const whenLabel = ms => Fmt.whenShort ? Fmt.whenShort(ms) : Fmt.whenRel(ms).replace(',', '').toUpperCase();
 const abandoned = r => !!(Fmt.abandoned && Fmt.abandoned(r));
 const HL_MIN = 30;
-const carShort = c => { const w = String(c || '').trim().split(/\s+/).filter(Boolean); return w.length < 2 ? w.join(' ') : w.slice(1, 4).join(' '); };
+const carShort = c => {
+  const s = String(c || '').replace(/\s*\([^)]*\)/g, '').trim();
+  if (!s) return '';
+  if (/^Mercedes-AMG\s+/i.test(s)) return 'AMG ' + s.slice(13);
+  if (/^(Street Stock|BMW\s+[ZM]\d|Mini Stock|Dirt\s|Legends\s|Formula\s|Ray\s|Skip\s|Super Formula)/i.test(s)) return s;
+  return (window.Fmt && window.Fmt.carShort) ? window.Fmt.carShort(s) : s;
+};
 
 const SHARE_CLS = { shared: 'done', sharing: 'busy', queued: 'wait', offline: 'wait', failed: 'bad', signin: 'ask' };
 function shareLabel(s, word) {
@@ -80,8 +86,10 @@ function resultHtml(r, card) {
   if (!r.isRace) return '<span class="res pq"><span class="kind">' + esc(Fmt.sessionName(r.type)) + '</span><b class="laps">' + plural(r.laps || 0, 'lap') + '</b></span>';
   if (Fmt.noResult && Fmt.noResult(r)) return '<span class="res pq"><span class="kind">NO RESULT</span></span>';
   if (abandoned(r)) return '<span class="res dnf"><b class="pos">DNF</b><span class="lapn">Lap ' + Math.max(1, r.laps || 0) + '</span></span>';
-  return '<span class="res">' + Fmt.result(r).filter(p => !(card && p.k === 'sof')).map(p => p.k === 'pos' ? '<b class="pos">' + esc(p.t) + '</b>'
-    : '<span class="' + p.k + (p.cls ? ' ' + p.cls : '') + '">' + esc(p.t) + '</span>').join('') + '</span>';
+  return '<span class="res">' + Fmt.result(r)
+    .filter(p => !(card && p.k === 'sof') && p.k !== 'same' && p.k !== 'same from')
+    .map(p => p.k === 'pos' ? '<b class="pos">' + esc(p.t) + '</b>'
+      : '<span class="' + p.k + (p.cls ? ' ' + p.cls : '') + '">' + esc(p.t) + '</span>').join('') + '</span>';
 }
 
 function cleanOf(r) {
@@ -106,7 +114,7 @@ function lapHtml(r, open) {
     (r.pbNew && (same || !(r.pb > 0)) ? '<span class="pb">PB</span>' : r.pb > 0 && !same ? '<span class="pbref"><i>PB</i> ' + Fmt.lap(r.pb) + '</span>' : fieldHtml(r)) + (open ? medianHtml(r) : '');
 }
 const thumbUrl = r => THUMBS ? THUMBS + encodeURIComponent(r.id) + '.jpg' : '/api/library/thumb?id=' + encodeURIComponent(r.id) + '&w=600';
-const picHtml = r => r.thumb ? '<img class="pic" alt="" loading="lazy" src="' + esc(thumbUrl(r)) + '" onerror="this.parentNode.classList.add(\'nothumb\');this.remove()"><i class="scrim"></i>' : '';
+const picHtml = r => r.thumb ? '<img class="pic" alt="" loading="lazy" src="' + esc(thumbUrl(r)) + '" onerror="this.parentNode.classList.add(\'nothumb\');this.remove()"><i class="scrim"></i><i class="scrim-top"></i>' : '';
 
 function cardHtml(r, on, selecting) {
   const sl = r.exportMissing ? { t: 'Export missing', cls: 'ask' } : shareLabel(r.state, r.shareWord);
@@ -140,6 +148,26 @@ function defaultTitleFor(r, variant) {
 }
 
 const DEFAULT_CAMS = ['Chopper', 'TV1', 'TV2', 'TV3', 'Chase', 'Far Chase', 'Rear Chase', 'Cockpit', 'Roll Bar', 'Nose', 'Blimp', 'Gyro'];
+const CAM_ROLES = {
+  chopper: 'AERIAL CHOPPER', tv1: 'TRACKSIDE TV1', tv2: 'TRACKSIDE TV2', tv3: 'TRACKSIDE TV3',
+  chase: 'CLOSE CHASE', 'far chase': 'WIDE CHASE', 'rear chase': 'REAR BUMPER',
+  cockpit: 'COCKPIT ONBOARD', 'roll bar': 'T-CAM ROLL BAR', nose: 'FRONT SPLITTER',
+  blimp: 'STADIUM BLIMP', gyro: 'GYRO HORIZON', scenic: 'SCENIC PANORAMA',
+  pitlane: 'PIT LANE', 'pit lane': 'PIT LANE', gearbox: 'GEARBOX REAR',
+  'left front': 'SUSPENSION LF', 'right front': 'SUSPENSION RF'
+};
+const camRole = g => {
+  const k = String((g && g.name) || '').trim().toLowerCase();
+  if (CAM_ROLES[k]) return CAM_ROLES[k];
+  if (g && g.scenic) return 'SCENIC TRACKSIDE';
+  return 'BROADCAST ANGLE';
+};
+const STORYBOARD_SHOTS = [
+  ['01', 'AERIAL CHOPPER', '6S'],
+  ['02', 'TRACKSIDE TV1', '8S'],
+  ['03', 'CLOSE CHASE', '6S'],
+  ['04', 'COCKPIT ONBOARD', '8S']
+];
 
 const Races = {
   data: null, failed: false, subTab: 'vault', tab: 'races', ticks: new Set(), lastTick: '', openId: '', selecting: false, pick: false,
@@ -416,12 +444,20 @@ const Races = {
       '</div>' +
       '<div class="tv-story">' +
         '<span class="dr-lbl">Storyboard Source</span>' +
-        '<select id="tvRaceSel" class="tv-select">' + raceOpts + '</select>' +
-        '<span class="dr-lbl">Chopper &rarr; TV1 &rarr; Chase &rarr; Cockpit</span>' +
+        '<select id="tvRaceSel" class="tv-select pdk-select">' + raceOpts + '</select>' +
       '</div>' +
       '<div class="cam-grid">' +
         groups.map(g => '<button type="button" class="cam-btn' + (tv.activeGroup && tv.activeGroup.toLowerCase() === g.name.toLowerCase() ? ' on' : '') +
-          '" data-tv="cam:' + esc(g.name) + '"><span class="cn">' + esc(g.name) + '</span><span class="cm">Group #' + esc(g.num) + (g.scenic ? DOT + 'Scenic' : '') + '</span></button>').join('') +
+          '" data-tv="cam:' + esc(g.name) + '"><span class="cn">' + esc(g.name) + '</span><span class="cm">' + esc(camRole(g)) + '</span></button>').join('') +
+      '</div>' +
+      '<div class="tv-cadence">' +
+        '<span class="dr-lbl">Broadcast Cut Cadence</span>' +
+        '<div class="cadence-row">' +
+          STORYBOARD_SHOTS.map((sh, i) => {
+            const on = tv.directing && (tv.shotIdx || 1) === i + 1;
+            return '<div class="cad-step' + (on ? ' on' : '') + '"><b>' + sh[0] + '</b><span>' + sh[1] + '</span><em>' + sh[2] + '</em></div>';
+          }).join('') +
+        '</div>' +
       '</div>';
   },
 
@@ -440,7 +476,16 @@ const Races = {
     const el = $('protestPanel');
     const pk = (this.protestData && this.protestData.packets) || [];
     if (!pk.length) {
-      el.innerHTML = '<div class="sub-hdr"><div class="sub-title">Steward Protests</div><div class="sub-meta">No official race contact incidents queued</div></div>';
+      el.innerHTML =
+        '<div class="protest-empty">' +
+          '<svg class="pe-crest" viewBox="0 0 64 72" fill="none" aria-hidden="true">' +
+            '<path d="M32 4L8 14v20c0 16.2 10.2 30.8 24 34 13.8-3.2 24-17.8 24-34V14L32 4z" stroke="currentColor" stroke-width="2.5" fill="currentColor" fill-opacity="0.08"/>' +
+            '<path d="M22 36l7 7 14-16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>' +
+          '</svg>' +
+          '<h2>CLEAN DRIVING · NO CONTACT INCIDENTS QUEUED</h2>' +
+          '<p>Official 4x race contact packets with replay video and Sporting Code reports will appear here automatically.</p>' +
+          '<button type="button" class="btn gold" data-sub-jump="vault">Browse Race Vault</button>' +
+        '</div>';
       return;
     }
     const sel = pk.find(p => p.id === this.protestId) || pk[0];
@@ -484,6 +529,8 @@ const Races = {
   },
 
   async protestClick(e) {
+    const jump = e.target.closest('[data-sub-jump]');
+    if (jump) { this.setSubTab(jump.dataset.subJump); return; }
     const item = e.target.closest('[data-pid]');
     if (item) { this.protestId = item.dataset.pid; this.drawProtests(); return; }
     const actBtn = e.target.closest('[data-pact]');
@@ -633,11 +680,14 @@ const Races = {
             '</div>' +
           '</div>' +
           '<div class="dr-sec">' +
-            '<div class="dr-row"><span class="dr-lbl">YouTube Title</span><span id="ctrCnt" class="ctr-cnt ' + ctrCls + '">' + titleLen + ' / 70</span></div>' +
-            '<div class="title-row">' +
-              '<input id="pubTitle" class="dr-input" maxlength="100" value="' + esc(this.draftTitle) + '" aria-label="YouTube title">' +
-              '<button type="button" class="btn" data-act="rewrite"' + (this.rewriting ? ' disabled' : '') + '>' + (this.rewriting ? 'Rewriting' : 'AI Rewrite Hook') + '</button>' +
+            '<div class="dr-row">' +
+              '<span class="dr-lbl">YouTube Title</span>' +
+              '<div class="dr-title-meta">' +
+                '<span id="ctrCnt" class="ctr-cnt ' + ctrCls + '">' + titleLen + '/70</span>' +
+                '<button type="button" class="btn sm" data-act="rewrite"' + (this.rewriting ? ' disabled' : '') + '>' + (this.rewriting ? 'Rewriting' : 'AI Rewrite Hook') + '</button>' +
+              '</div>' +
             '</div>' +
+            '<input id="pubTitle" class="dr-input" maxlength="100" value="' + esc(this.draftTitle) + '" aria-label="YouTube title">' +
           '</div>' +
           '<div class="dr-sec">' +
             '<span class="dr-lbl">Visibility</span>' +
@@ -648,7 +698,6 @@ const Races = {
               ? '<input id="pubSchedule" type="datetime-local" class="dr-input" value="' + esc(this.draftPublishAt) + '" aria-label="Schedule publish date and time">'
               : '') +
           '</div>' +
-          '<label class="hud-toggle"><input type="checkbox" id="pubHud"' + (this.draftHud ? ' checked' : '') + '><span>Broadcast Telemetry HUD (60fps NVENC)</span></label>' +
           '<details class="chap-box">' +
             '<summary>Auto-Chapters Preview (' + chaps.length + ')</summary>' +
             '<ul class="chap-list">' + chaps.map(c => '<li class="chap-item"><b>' + esc(c.clock || mmss(c.sec)) + '</b><span>' + esc(c.label) + '</span></li>').join('') + '</ul>' +
@@ -685,6 +734,10 @@ const Races = {
   updateShortsUi() {
     const box = $('shortsBox');
     if (box && this.openId) box.innerHTML = this.shortsBoxHtml(this.openId);
+    if (root && this.openId) {
+      const shortPill = root.querySelector('.fmt-row [data-var="short"]');
+      if (shortPill) shortPill.disabled = !this.hasShortFor(this.openId);
+    }
   },
 
   publishBoxHtml() {
@@ -785,7 +838,7 @@ const Races = {
       const c = $('ctrCnt');
       if (c) {
         const len = this.draftTitle.length;
-        c.textContent = len + ' / 70';
+        c.textContent = len + '/70';
         c.className = 'ctr-cnt ' + (len > 70 ? 'over' : len > 60 ? 'warn' : '');
       }
     }
@@ -793,7 +846,6 @@ const Races = {
   },
 
   openChange(e) {
-    if (e.target && e.target.id === 'pubHud') this.draftHud = !!e.target.checked;
     if (e.target && e.target.id === 'pubSchedule') this.draftPublishAt = e.target.value;
   },
 
@@ -934,7 +986,6 @@ const Races = {
       privacy,
       publishAt,
       thumbFrameSec: this.draftThumbSec,
-      hudOverlay: !!this.draftHud,
     };
     this.publishing = true;
     this.updatePublishUi();
@@ -976,7 +1027,14 @@ const Races = {
     }
     try {
       const r = await data.fetch(url, { cache: 'no-store' }), t = await r.text();
-      let j = null; try { j = JSON.parse(t); } catch (e) { j = { say: r.status === 409 ? 'Not during a session' : t.length < 200 ? t : '' }; }
+      const cleanSay = s => (!s || /^(no|ok)$/i.test(String(s).trim())) ? '' : String(s).trim();
+      let j = null;
+      try {
+        j = JSON.parse(t);
+        if (j && typeof j.say === 'string') j.say = cleanSay(j.say);
+      } catch (e) {
+        j = { say: r.status === 409 ? 'Not during a session' : (t.length < 200 ? cleanSay(t) : '') };
+      }
       return { ok: r.ok, status: r.status, json: j || {} };
     } catch (e) { return { ok: false, status: 0, json: { say: 'Not answering' } }; }
   },
@@ -1113,6 +1171,9 @@ export default {
     root = document.createElement('div'); root.className = 'rc'; root.innerHTML = MARKUP;
     el.appendChild(root);
     Races.init();
+    if (c && c.opts && (c.opts.tab === 'protests' || c.opts.tab === 'tvdir')) {
+      Races.setSubTab(c.opts.tab);
+    }
   },
   unmount() {
     if (offKey) document.removeEventListener('keydown', offKey);

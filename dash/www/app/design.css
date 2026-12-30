@@ -1,7 +1,7 @@
 /* PADDOCK Design System V2 ("Telemetry Precision"): the ONE place that owns colours, surfaces, typography and shared primitives.
    OLED Pit-Wall Carbon palette (#060709 base, #0D0F13 panels, #151921 raised, crisp 1px rgba borders) with 4 motorsport themes
    (atelier, silverstone, chrono, monza) as semantic accent tokens. Calibrated 1m overhead type scale with strict tabular-nums.
-   All other CSS/HTML/JS files use tokens from this file only — zero raw colour literals elsewhere. */
+   All other CSS/HTML/JS files use tokens from this file only: zero raw colour literals elsewhere. */
 :root {
   --bg: #060709;
   --bg-glow: radial-gradient(110% 70% at 50% 0%, #10141C 0%, #060709 60%, #040507 100%);
@@ -14,6 +14,11 @@
   --line: rgba(255, 255, 255, .08);
   --line-strong: rgba(255, 255, 255, .16);
   --rule: rgba(255, 255, 255, .06);
+  --bevel: inset 0 1px 0 rgba(255, 255, 255, .06);
+  --scrim-car: radial-gradient(ellipse at center, transparent 58%, var(--panel) 100%);
+  --scrim-top: linear-gradient(to bottom, rgba(6, 7, 9, .72) 0%, transparent 45%);
+  --fade-bottom: linear-gradient(to bottom, transparent, var(--bg));
+  --scroll-thumb: rgba(255, 255, 255, .16);
 
   --ink: #F4F6FA;
   --muted: rgba(244, 246, 250, .62);
@@ -97,9 +102,9 @@
   --bg-glow: radial-gradient(110% 70% at 50% 0%, #0D1829 0%, #05080D 60%, #030508 100%);
   --panel: #0B1018;
   --raise: #121B28;
-  --line: rgba(56, 189, 248, .14);
-  --line-strong: rgba(56, 189, 248, .28);
-  --rule: rgba(236, 242, 250, .07);
+  --line: rgba(255, 255, 255, .08);
+  --line-strong: rgba(255, 255, 255, .16);
+  --rule: rgba(255, 255, 255, .06);
   --ink: #EEF4FC;
   --muted: rgba(238, 244, 252, .62);
   --dim: rgba(238, 244, 252, .34);
@@ -114,16 +119,16 @@
   --bg-glow: radial-gradient(110% 70% at 50% 0%, #0C1B16 0%, #050908 60%, #030605 100%);
   --panel: #0B1210;
   --raise: #121E1A;
-  --line: rgba(16, 185, 129, .14);
-  --line-strong: rgba(16, 185, 129, .28);
-  --rule: rgba(240, 246, 243, .07);
+  --line: rgba(255, 255, 255, .08);
+  --line-strong: rgba(255, 255, 255, .16);
+  --rule: rgba(255, 255, 255, .06);
   --ink: #F1F6F3;
   --muted: rgba(241, 246, 243, .62);
   --dim: rgba(241, 246, 243, .34);
-  --gold: #10B981;
+  --gold: #22C58B;
   --gold-ink: #03130D;
-  --gold-dim: rgba(16, 185, 129, .52);
-  --gold-wash: rgba(16, 185, 129, .14);
+  --gold-dim: rgba(34, 197, 139, .52);
+  --gold-wash: rgba(34, 197, 139, .14);
 }
 
 :root[data-theme="monza"] {
@@ -131,16 +136,16 @@
   --bg-glow: radial-gradient(110% 70% at 50% 0%, #1C0B0D 0%, #070506 60%, #040304 100%);
   --panel: #110C0D;
   --raise: #1B1315;
-  --line: rgba(239, 59, 57, .16);
-  --line-strong: rgba(239, 59, 57, .32);
-  --rule: rgba(248, 244, 244, .07);
+  --line: rgba(255, 255, 255, .08);
+  --line-strong: rgba(255, 255, 255, .16);
+  --rule: rgba(255, 255, 255, .06);
   --ink: #F8F5F5;
   --muted: rgba(248, 245, 245, .62);
   --dim: rgba(248, 245, 245, .34);
-  --gold: #EF3B39;
+  --gold: #D92B2B;
   --gold-ink: #FFFFFF;
-  --gold-dim: rgba(239, 59, 57, .56);
-  --gold-wash: rgba(239, 59, 57, .16);
+  --gold-dim: rgba(217, 43, 43, .54);
+  --gold-wash: rgba(217, 43, 43, .15);
 }
 
 :root[data-theme="classic"] {
@@ -154,7 +159,36 @@
   --gold-dim: rgba(201, 162, 75, .50);
 }
 
-* { box-sizing: border-box; }
+* { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) transparent; }
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--ink-3); }
+
+/* Shared OLED precision select */
+.pdk-select {
+  appearance: none;
+  -webkit-appearance: none;
+  min-height: 40px;
+  padding: 0 38px 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background-color: var(--raise);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1.5 1.5L6 6l4.5-4.5' fill='none' stroke='%23B8C1CF' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  background-size: 12px 8px;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: var(--t-label);
+  font-weight: 600;
+  letter-spacing: .04em;
+  cursor: pointer;
+  box-shadow: var(--bevel);
+  transition: border-color var(--fast) var(--ease), background-color var(--fast) var(--ease);
+}
+.pdk-select:hover, .pdk-select:focus-visible { border-color: var(--gold); outline: none; }
+.pdk-select option { background: var(--panel); color: var(--ink); }
 html, body {
   margin: 0;
   height: 100%;
