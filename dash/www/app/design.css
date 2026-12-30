@@ -5,6 +5,10 @@
 :root {
   --bg: #060709;
   --bg-glow: radial-gradient(110% 70% at 50% 0%, #10141C 0%, #060709 60%, #040507 100%);
+  --scrim-card: linear-gradient(to bottom,
+    color-mix(in srgb, var(--bg) 16%, transparent) 0%,
+    color-mix(in srgb, var(--bg) 42%, transparent) 44%,
+    color-mix(in srgb, var(--bg) 90%, transparent) 100%);
   --panel: #0D0F13;
   --raise: #151921;
   --line: rgba(255, 255, 255, .08);

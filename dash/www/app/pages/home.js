@@ -9,6 +9,25 @@ const MEM_KEY = 'paddock.home';
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const num = x => typeof x === 'number' && isFinite(x);
 
+// Repair double-encoded UTF-8 mojibake (e.g. "AutÃ³dromo" -> "Autódromo", "NÃ¼rburgring" -> "Nürburgring")
+const CP1252_REV = { 0x20AC: 0x80, 0x201A: 0x82, 0x0192: 0x83, 0x201E: 0x84, 0x2026: 0x85, 0x2020: 0x86, 0x2021: 0x87, 0x02C6: 0x88, 0x2030: 0x89, 0x0160: 0x8A, 0x2039: 0x8B, 0x0152: 0x8C, 0x017D: 0x8E, 0x2018: 0x91, 0x2019: 0x92, 0x201C: 0x93, 0x201D: 0x94, 0x2022: 0x95, 0x2013: 0x96, 0x2014: 0x97, 0x02DC: 0x98, 0x2122: 0x99, 0x0161: 0x9A, 0x203A: 0x9B, 0x0153: 0x9C, 0x017E: 0x9E, 0x0178: 0x9F };
+export function fixUtf8(s) {
+  if (s == null) return '';
+  const str = String(s);
+  if (!/[\u00C2\u00C3\u00E2\u00F0]/.test(str)) return str;
+  try {
+    const bytes = new Uint8Array(str.length);
+    for (let i = 0; i < str.length; i++) {
+      const code = str.charCodeAt(i);
+      if (code <= 0xFF) bytes[i] = code;
+      else if (CP1252_REV[code] != null) bytes[i] = CP1252_REV[code];
+      else return str;
+    }
+    const out = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    return out && out.length < str.length ? out : str;
+  } catch (e) { return str; }
+}
+
 // ---------------------------------------------------------------- pure helpers (shared with rig.js & tests)
 const HERO_S = 3600;
 export function countdown(startMs, nowMs) {
@@ -83,6 +102,7 @@ export function docLabel(it) {
   return DOC_LABEL[it.id] || String(it.id || 'CHECK').replace(/_/g, ' ').toUpperCase();
 }
 export function docFixable(it) { return !!it && (typeof it.fixable === 'boolean' ? it.fixable : DOC_FIXABLE.includes(it.id)); }
+export function isParkedNoMic(it) { return !!it && it.id === 'voice' && /no\s*mic/i.test(String(it.detail || it.short || '')); }
 export function docFault(doc) {
   const bad = ((doc && doc.items) || []).filter(i => i && i.state && i.state !== 'ok');
   if (!bad.length) return null;
@@ -149,29 +169,60 @@ const RUN_STEPS = ['setup', 'loading', 'skipping', 'joining'];
 // Resolve studio car image from /cars/manifest.json (iRacing CarPath or car screen name -> /cars/<key>.jpg)
 const CAR_KEY_HINTS = [
   [/corvette.*z06|z06.*gt3/i, 'chevyvettez06rgt3'],
-  [/mercedes.*amg.*gt3.*evo/i, 'mercedesamgevogt3'],
+  [/mercedes.*amg.*gt3.*(evo|2020)/i, 'mercedesamgevogt3'],
   [/mercedes.*amg.*gt3/i, 'mercedesamggt3'],
   [/mercedes.*amg.*gt4/i, 'mercedesamggt4'],
   [/ferrari.*296.*gt3/i, 'ferrari296gt3'],
   [/ferrari.*296.*challenge/i, 'ferrari296challenge'],
   [/ferrari.*488.*gt3/i, 'ferrari488gt3'],
+  [/ferrari.*499p/i, 'ferrari499p'],
   [/bmw.*m4.*gt3/i, 'bmwm4gt3'],
   [/bmw.*m4.*gt4/i, 'bmwm4evogt4'],
   [/bmw.*m2/i, 'bmwm2g87'],
+  [/bmw.*z4/i, 'bmwz4gt3'],
+  [/bmw.*(lmdh|hybrid.*v8)/i, 'bmwlmdh'],
   [/mustang.*gt3/i, 'fordmustanggt3'],
   [/mustang.*gt4/i, 'fordmustanggt4'],
-  [/porsche.*992.*cup|911.*gt3.*cup/i, 'porsche9922cup'],
+  [/porsche.*992.*cup|911.*cup|911.*gt3.*cup/i, 'porsche9922cup'],
   [/porsche.*992.*gt3\s*r|911.*gt3\s*r/i, 'porsche992rgt3'],
   [/porsche.*rsr/i, 'porsche991rsr'],
+  [/porsche.*718|cayman.*gt4/i, 'porsche718'],
+  [/porsche.*963/i, 'porsche963gtp'],
+  [/porsche.*mission/i, 'porschemissionr'],
   [/lamborghini.*gt3/i, 'lamborghinievogt3'],
   [/audi.*r8.*gt3/i, 'audir8lmsevo2gt3'],
+  [/audi.*rs3/i, 'audirs3lmsgen2'],
   [/mclaren.*720s/i, 'mclaren720sgt3'],
   [/mclaren.*570s/i, 'mclaren570sgt4'],
   [/acura.*nsx.*gt3/i, 'acuransxevo22gt3'],
+  [/acura.*arx/i, 'acuraarx06gtp'],
   [/aston.*vantage.*gt3/i, 'amvantageevogt3'],
   [/aston.*vantage.*gt4/i, 'amvantagegt4'],
+  [/cadillac.*v-?series/i, 'cadillacvseriesrgtp'],
   [/gr86/i, 'toyotagr86'],
-  [/mx-?5|miata/i, 'mx5_mx52016']
+  [/mx-?5|miata/i, 'globalmazdamx5cup'],
+  [/civic.*type\s*r|honda.*civic/i, 'hondacivictyper'],
+  [/elantra/i, 'hyundaielantracn7'],
+  [/clio/i, 'renaultcliocup'],
+  [/dirt.*street.*stock/i, 'dirtstreetstock'],
+  [/street.*stock/i, 'streetstock'],
+  [/dirt.*mini.*stock/i, 'dirtministock'],
+  [/mini.*stock/i, 'ministock'],
+  [/micro.*sprint/i, 'dirtmicrosprint'],
+  [/legends.*ford|34.*coupe/i, 'legendsford34coupe'],
+  [/pro[- ]?2\b|pro[- ]?2\s*(lite|truck)/i, 'pro2truck'],
+  [/pro[- ]?4\b|pro[- ]?4\s*truck/i, 'pro4truck'],
+  [/cross\s*car/i, 'crosscartn11'],
+  [/formula\s*vee/i, 'formulavee'],
+  [/ff\s*1600|ray.*1600/i, 'rayff1600'],
+  [/super\s*formula\s*lights/i, 'superformulalights'],
+  [/dallara.*dw12/i, 'dallaradw12'],
+  [/dallara.*ir[- ]?01/i, 'dallarair01'],
+  [/dallara.*ir18/i, 'dallarair18'],
+  [/dallara.*f3/i, 'dallaraf3'],
+  [/modified.*sk/i, 'modifiedsk'],
+  [/spec\s*racer\s*ford/i, 'sccaspecracerford'],
+  [/beetle/i, 'vwbeetlegrc']
 ];
 export function resolveCarImage(carName, carPath, manifestKeys) {
   const have = new Set(Array.isArray(manifestKeys) ? manifestKeys : []);
@@ -194,12 +245,39 @@ export function resolveCarImage(carName, carPath, manifestKeys) {
       for (const k of have) {
         let sc = 0;
         for (const t of tokens) if (k.indexOf(t) >= 0) sc += t.length;
-        if (sc > bestScore && sc >= 5) { bestScore = sc; best = k; }
+        if (sc > bestScore && sc >= 6) { bestScore = sc; best = k; }
       }
       if (best) return '/cars/' + best + '.jpg';
     }
   }
   return '';
+}
+
+// Clean motorsport studio silhouette SVG fallback (strictly currentColor, zero raw color literals)
+export function carFallbackSvg(carName) {
+  const s = String(carName || '').toLowerCase();
+  if (/pro[- ]?[24]|truck|off[- ]?road|f-?150|tundra|ram/.test(s)) {
+    return '<svg class="car-sil" viewBox="0 0 180 64" fill="none" aria-hidden="true">' +
+      '<path d="M18 42 L26 24 L74 20 L108 20 L124 30 L160 32 L164 42 Z" stroke="currentColor" stroke-width="2.5" fill="currentColor" fill-opacity="0.14"/>' +
+      '<circle cx="48" cy="46" r="11" stroke="currentColor" stroke-width="3"/><circle cx="136" cy="46" r="11" stroke="currentColor" stroke-width="3"/>' +
+      '<line x1="12" y1="58" x2="168" y2="58" stroke="currentColor" stroke-opacity="0.28" stroke-width="1.5"/></svg>';
+  }
+  if (/formula|dallara|indy|vee|1600|open|skip|usf|lotus\s*(49|79)/.test(s)) {
+    return '<svg class="car-sil" viewBox="0 0 180 64" fill="none" aria-hidden="true">' +
+      '<path d="M16 42 L32 34 L76 30 L104 28 L156 38 L166 42 L18 42 Z M22 24 L38 24 L36 34" stroke="currentColor" stroke-width="2.4" fill="currentColor" fill-opacity="0.14"/>' +
+      '<circle cx="46" cy="45" r="10" stroke="currentColor" stroke-width="3"/><circle cx="138" cy="45" r="9.5" stroke="currentColor" stroke-width="3"/>' +
+      '<line x1="12" y1="58" x2="168" y2="58" stroke="currentColor" stroke-opacity="0.28" stroke-width="1.5"/></svg>';
+  }
+  if (/sprint|midget|dirt|modified|cross/.test(s)) {
+    return '<svg class="car-sil" viewBox="0 0 180 64" fill="none" aria-hidden="true">' +
+      '<path d="M52 14 L120 12 L114 22 L58 22 Z M32 42 L56 26 L122 26 L148 38 L148 44 L32 44 Z" stroke="currentColor" stroke-width="2.4" fill="currentColor" fill-opacity="0.14"/>' +
+      '<circle cx="52" cy="46" r="10" stroke="currentColor" stroke-width="3"/><circle cx="130" cy="46" r="11" stroke="currentColor" stroke-width="3"/>' +
+      '<line x1="12" y1="58" x2="168" y2="58" stroke="currentColor" stroke-opacity="0.28" stroke-width="1.5"/></svg>';
+  }
+  return '<svg class="car-sil" viewBox="0 0 180 64" fill="none" aria-hidden="true">' +
+    '<path d="M16 42 L26 30 L56 24 L104 22 L134 30 L162 34 L166 42 Z M20 26 L34 26 L30 32" stroke="currentColor" stroke-width="2.4" fill="currentColor" fill-opacity="0.14"/>' +
+    '<circle cx="50" cy="45" r="9.5" stroke="currentColor" stroke-width="3"/><circle cx="134" cy="45" r="9.5" stroke="currentColor" stroke-width="3"/>' +
+    '<line x1="12" y1="58" x2="168" y2="58" stroke="currentColor" stroke-opacity="0.28" stroke-width="1.5"/></svg>';
 }
 
 function parseDesignSwatches(designStr) {
@@ -439,6 +517,39 @@ const H = {
     rows.sort((a, b) => Date.parse(a.t) - Date.parse(b.t));
     return rows.slice(0, 4);
   },
+  startingSoon(big, now) {
+    const o = H.off;
+    if (!o || !o.loaded) return [];
+    const pool = [], seenKey = {};
+    const bigId = big ? (big.id || '') : '';
+    const bigSer = big ? lc(big.series) : '';
+    const push = r => {
+      if (!r || !r.t) return;
+      const rt = Date.parse(r.t);
+      if (!isFinite(rt) || rt <= now) return;
+      if (r.ownedCar === false || r.ownedTrack === false) return;
+      if (big && ((bigId && r.id === bigId && Math.abs(rt - Date.parse(big.t)) < 120000) || (bigSer && lc(r.series) === bigSer))) return;
+      const k = lc(r.series || r.id);
+      if (!k || seenKey[k]) return;
+      seenKey[k] = 1;
+      pool.push(r);
+    };
+    const cand = [];
+    (o.deck || []).forEach(r => cand.push(r));
+    (o.days || []).forEach(d => (d.rows || []).forEach(r => cand.push(r)));
+    cand.sort((a, b) => (Date.parse(a.t) || 0) - (Date.parse(b.t) || 0));
+    cand.forEach(push);
+    return pool.slice(0, 4);
+  },
+  soonTimeText(rt, now, F) {
+    const secs = Math.floor((rt - now) / 1000);
+    if (secs > 0 && secs <= 3600) return F.left(secs).text.toUpperCase();
+    if (secs > 3600 && secs < 12 * 3600) {
+      const h = Math.floor(secs / 3600), m = Math.floor((secs % 3600) / 60);
+      return h + 'H ' + (m < 10 ? '0' : '') + m + 'M';
+    }
+    return F.whenShort(rt, now);
+  },
   upcoming() { const now = H.now(); return H.races().find(r => Date.parse(r.t) > now) || null; },
   plain() { const o = H.off; return o && o.loaded && !o.nextMine && o.next && o.next.t && Date.parse(o.next.t) > H.now() ? o.next : null; },
   sessionSeries(track) {
@@ -516,16 +627,37 @@ const H = {
         '<button type="button" class="btn ghost" data-of-prac="1"' + (busy ? ' disabled' : '') + '>PRACTICE</button>' +
       '</div></div>';
 
-    const more = rows.filter(r => r !== big).slice(0, 3);
-    if (more.length) {
-      html += '<div class="nx-more">' + more.map(r => {
-        const rt = Date.parse(r.t), past = rt <= now;
-        return '<div class="nx-sub' + (past ? ' past' : '') + '" data-t="' + rt + '">' +
-          '<span class="st">' + esc(F.whenShort(rt, now)) + '</span>' +
-          '<span class="sn">' + esc(r.tiny || F.seriesShort(r.series)) + '</span>' +
-          '<span class="sk">' + esc(F.trackShort(r.track)) + '</span>' +
-        '</div>';
-      }).join('') + '</div>';
+    const soonList = H.startingSoon(big, now);
+    if (soonList.length) {
+      html += '<div class="nx-soon">' +
+        '<div class="nx-soon-h"><span>STARTING SOON</span><em>NEXT ' + soonList.length + ' OWNED</em></div>' +
+        '<div class="nx-soon-list">' + soonList.map(r => {
+          const rt = Date.parse(r.t), cdTxt = H.soonTimeText(rt, now, F);
+          const hot = rt - now <= 1800000;
+          return '<div class="nx-soon-row">' +
+            '<button type="button" class="nx-soon-go" data-of-open="' + esc(r.id || '') + '"' + (busy ? ' disabled' : '') + '>' +
+              '<span class="nx-soon-cd' + (hot ? ' hot' : '') + '" data-cd-t="' + rt + '">' + esc(cdTxt) + '</span>' +
+              '<span class="nx-soon-info">' +
+                '<b>' + esc(fixUtf8(r.tiny || F.seriesShort(r.series))) + '</b>' +
+                '<em>' + esc(fixUtf8(F.trackShort(r.track))) + '</em>' +
+              '</span>' +
+              '<span class="nx-own">OWNED</span>' +
+            '</button>' +
+            '<button type="button" class="nx-soon-prac" data-of-prac="1" title="Practice"' + (busy ? ' disabled' : '') + '>PRAC</button>' +
+          '</div>';
+        }).join('') + '</div></div>';
+    } else {
+      const more = rows.filter(r => r !== big).slice(0, 3);
+      if (more.length) {
+        html += '<div class="nx-more">' + more.map(r => {
+          const rt = Date.parse(r.t), past = rt <= now;
+          return '<div class="nx-sub' + (past ? ' past' : '') + '" data-t="' + rt + '">' +
+            '<span class="st">' + esc(F.whenShort(rt, now)) + '</span>' +
+            '<span class="sn">' + esc(fixUtf8(r.tiny || F.seriesShort(r.series))) + '</span>' +
+            '<span class="sk">' + esc(fixUtf8(F.trackShort(r.track))) + '</span>' +
+          '</div>';
+        }).join('') + '</div>';
+      }
     }
     box.innerHTML = html;
   },
@@ -581,19 +713,20 @@ const H = {
     if (!media || !title || !sub) return;
     const F = H.ctx.Fmt, c = H.activeCombo();
     if (tag) tag.textContent = c.kind;
-    title.textContent = c.car || 'SELECT CAR';
-    sub.textContent = [F.trackShort(c.track) || c.track, c.layout].filter(Boolean).join(DOT);
+    title.textContent = fixUtf8(c.car || 'SELECT CAR');
+    sub.textContent = fixUtf8([F.trackShort(c.track) || c.track, c.layout].filter(Boolean).join(DOT));
     const imgSrc = resolveCarImage(c.car, c.carPath, H.carKeys) || (H.home && H.home.hero && H.home.hero.src) || '';
     const sig = imgSrc + '|' + c.num + '|' + c.car;
     if (media.dataset.sig !== sig) {
       media.dataset.sig = sig;
+      const fbHtml = '<div class="car-fallback">' + carFallbackSvg(c.car) + '<b>' + esc(F.carShort(c.car || 'PADDOCK')) + '</b><span>' + (c.num ? '#' + esc(c.num) : 'STUDIO') + '</span></div>';
       if (imgSrc) {
         media.innerHTML = '<img class="car-img" src="' + esc(imgSrc) + '" alt="' + esc(c.car) + '">' +
           (c.num ? '<span class="car-num">#' + esc(c.num) + '</span>' : '');
         const img = media.querySelector('img');
-        if (img) img.onerror = () => { media.innerHTML = '<div class="car-fallback"><b>' + esc(F.carShort(c.car || 'PADDOCK')) + '</b><span>' + (c.num ? '#' + esc(c.num) : 'STUDIO') + '</span></div>'; };
+        if (img) img.onerror = () => { media.innerHTML = fbHtml; };
       } else {
-        media.innerHTML = '<div class="car-fallback"><b>' + esc(F.carShort(c.car || 'PADDOCK')) + '</b><span>' + (c.num ? '#' + esc(c.num) : 'STUDIO') + '</span></div>';
+        media.innerHTML = fbHtml;
       }
     }
     H.drawLiveryPill();
@@ -753,7 +886,8 @@ const H = {
     if (doc && doc.running) { z.hidden = false; dot.className = 'dot warn'; fix.hidden = false; fix.disabled = true; fix.textContent = 'CHECKING'; line.textContent = 'RIG DOCTOR RUNNING'; return; }
 
     let say = '', tone = '', canFix = false;
-    const df = docFault(doc), ask = docAsk(doc);
+    const docFiltered = doc && Array.isArray(doc.items) ? Object.assign({}, doc, { items: doc.items.filter(i => !isParkedNoMic(i)) }) : doc;
+    const df = docFault(docFiltered), ask = docAsk(docFiltered);
     if (apps.ui && apps.ui.state !== 'ok') { say = 'IRACING UI OFF'; tone = 'bad'; }
     else if (ask) { say = ask; tone = 'bad'; }
     else {
@@ -768,6 +902,7 @@ const H = {
     }
     if (!say) { z.hidden = true; return; }
     z.hidden = false;
+    z.className = 'hm-fault' + (tone === 'warn' ? ' warn' : '');
     dot.className = 'dot ' + tone;
     line.className = 'f-line ' + tone;
     line.textContent = say;
@@ -935,6 +1070,14 @@ const H = {
       const stale = (big ? big.dataset.t : '') !== want || (cd.hero != null) !== H.shownHero;
       if (stale) H.drawNow();
       else if (cd.hero != null) { const v = box.querySelector('.nx-hero .v'); if (v && v.dataset.v !== cd.hero + cd.unit) { v.dataset.v = cd.hero + cd.unit; v.innerHTML = heroHtml(cd); } }
+      box.querySelectorAll('.nx-soon-cd[data-cd-t]').forEach(el => {
+        const rt = +el.dataset.cdT;
+        if (!rt) return;
+        if (rt <= now) { H.drawNow(); return; }
+        const txt = H.soonTimeText(rt, now, H.ctx.Fmt);
+        if (el.textContent !== txt) el.textContent = txt;
+        el.classList.toggle('hot', rt - now <= 1800000);
+      });
     }
     if (H.act && H.st.health) { const a = H.pick(); if (a && (a.label !== H.act.label || (a.off || '') !== (H.act.off || ''))) H.drawButton(); }
     if ((!H.off || !H.off.loaded) && now - H.offAsked > 10000) H.loadOfficial(true);

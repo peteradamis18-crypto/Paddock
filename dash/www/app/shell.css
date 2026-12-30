@@ -114,6 +114,11 @@
 .st-pill.st-rig.warn { border-color: var(--amber); color: var(--amber); background: var(--amber-wash); }
 .st-pill.st-rig.ok { border-color: var(--line); color: var(--ink-2); }
 
+.st-pill.st-mic { border-color: var(--line); background: var(--raise); color: var(--ink-3); }
+.st-pill.st-mic:hover, .st-pill.st-mic:focus-visible { border-color: var(--line-strong); color: var(--ink); }
+.st-pill.st-mic.warn { border-color: var(--amber); background: var(--amber-wash); color: var(--amber); }
+.st-pill.st-mic.bad { border-color: var(--loss); background: var(--loss-wash); color: var(--loss); }
+
 .st-clock {
   display: flex;
   align-items: baseline;

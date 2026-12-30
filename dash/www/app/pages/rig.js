@@ -6,7 +6,7 @@
      3. HARDWARE & AUDIO: SensitHaptics Class Sync (GT|TCR|FORMULA|OVAL), Sound Mixer, Overlays, Mic/Voice/Garage 61 status.
      4. STORAGE, YOUTUBE & PHONES: Disk & 2-step Empty Trash, YouTube Privacy & inline Titles, Paired Phones & LAN.
    Preserves all exported pure helper functions for unit tests. */
-import { rigCount, docFault, docAsk } from './home.js';
+import { rigCount, docFault, docAsk, isParkedNoMic } from './home.js';
 
 const DOT = ' · ';
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -64,9 +64,12 @@ export function ready(h, doctor) {
   if (!bad.length) {
     const m = {}; h.apps.forEach(a => { if (a && a.id) m[a.id] = a; });
     const n = rigCount(m), p = n.split('/');
-    const ask = docAsk(doctor);
+    const docFiltered = doctor && Array.isArray(doctor.items)
+      ? Object.assign({}, doctor, { items: doctor.items.filter(i => !isParkedNoMic(i)) })
+      : doctor;
+    const ask = docAsk(docFiltered);
     if (ask) return { kind: 'fault', text: ask, id: 'ask', fix: false, tone: 'bad', more: 0 };
-    const df = docFault(doctor);
+    const df = docFault(docFiltered);
     if (df) return { kind: 'fault', text: df.label, id: df.id, fix: df.fix, tone: df.tone, more: df.more };
     return { kind: 'ready', text: 'RIG READY', count: n && p[0] === p[1] ? 'APPS ' + n : '' };
   }
@@ -211,7 +214,9 @@ const fanWord = f => (FANS.find(x => x[0] === f) || [0, '', '–'])[2];
 // ---------------------------------------------------------------- COCKPIT V2 Page
 const R = {
   el: null, ctx: null, offs: [], st: {}, tab: 'system', stale: false,
-  perf: null, lib: null, audit: null, room: null, snd: null, ov: null, gal: null, g61: null, devices: null,
+  perf: null, lib: null, audit: null, room: null, haFlags: null, pitRadio: null,
+  snd: null, ov: null, gal: null, g61: null, devices: null,
+  roomPoll: 0, roomSig: '', autoLocal: null,
   answer: { fix: '', key: '', mic: '', disk: '', yt: '', room: '' },
   confirmTrash: false, confirmForget: '', inFlight: {}, fixId: '',
 
@@ -251,19 +256,75 @@ const R = {
     R.offs.push(d.onList('perf', () => R.loadPerf()));
     R.offs.push(d.onList('races', () => R.loadLib()));
     if (!R.stale) R.loadAll();
+    R.syncRoomPoll();
     R.draw();
   },
 
   unmount() {
+    clearInterval(R.roomPoll); R.roomPoll = 0;
     R.offs.forEach(f => { try { if (typeof f === 'function') f(); } catch (e) { } }); R.offs = [];
     R.el = null; R.ctx = null;
+  },
+
+  syncRoomPoll() {
+    clearInterval(R.roomPoll); R.roomPoll = 0;
+    if (!R.el || R.stale) return;
+    if (R.tab === 'room') {
+      R.pollRoom();
+      R.roomPoll = setInterval(() => { if (R.el && R.tab === 'room' && !R.stale) R.pollRoom(); }, 3000);
+    } else if (R.tab === 'hardware') {
+      R.loadPitRadio();
+    }
+  },
+
+  pollRoom() {
+    if (!R.ctx || !R.ctx.data) return;
+    const d = R.ctx.data;
+    Promise.all([
+      d.json('/api/room', 0).catch(() => R.room),
+      d.json('/api/ha/flags', 0).catch(() => R.haFlags)
+    ]).then(([rm, hf]) => {
+      if (!R.el) return;
+      if (rm) R.room = rm;
+      if (hf) R.haFlags = hf;
+      const sig = JSON.stringify([R.room, R.haFlags]);
+      if (sig !== R.roomSig) {
+        R.roomSig = sig;
+        if (R.tab === 'room') R.drawBody();
+      }
+    });
+  },
+
+  loadPitRadio() {
+    if (typeof fetch !== 'function') return;
+    let ctrl = null, timer = 0;
+    try {
+      if (typeof AbortController !== 'undefined') {
+        ctrl = new AbortController();
+        timer = setTimeout(() => { try { ctrl.abort(); } catch (e) { } }, 1500);
+      }
+      fetch('http://127.0.0.1:8198/health', ctrl ? { signal: ctrl.signal } : {})
+        .then(r => (r && r.ok ? r.json() : null))
+        .then(j => {
+          clearTimeout(timer);
+          R.pitRadio = j && j.ok ? j : { ok: false };
+          if (R.el && R.tab === 'hardware') R.drawBody();
+        }, () => {
+          clearTimeout(timer);
+          R.pitRadio = { ok: false };
+          if (R.el && R.tab === 'hardware') R.drawBody();
+        });
+    } catch (e) {
+      clearTimeout(timer);
+      R.pitRadio = { ok: false };
+    }
   },
 
   bindEvents() {
     const root = R.$('.rig'); if (!root) return;
     root.addEventListener('click', e => {
       const tab = e.target.closest('[data-tab]');
-      if (tab) { R.tab = tab.dataset.tab; R.confirmTrash = false; R.confirmForget = ''; R.draw(); return; }
+      if (tab) { R.tab = tab.dataset.tab; R.confirmTrash = false; R.confirmForget = ''; R.syncRoomPoll(); R.draw(); return; }
       const fix = e.target.closest('.fix');
       if (fix) { R.fix(fix.dataset.fixid || R.fixId); return; }
       const act = e.target.closest('[data-act]');
@@ -282,9 +343,10 @@ const R = {
 
   loadAll() {
     const d = R.ctx.data;
-    R.loadPerf(); R.loadLib();
-    d.json('/api/audit', 15000).then(j => { R.audit = j; if (j && j.room) R.room = j.room; if (R.el) R.drawBody(); }, () => { });
-    d.json('/api/room', 10000).then(j => { R.room = j; if (R.el && R.tab === 'room') R.drawBody(); }, () => { });
+    R.loadPerf(); R.loadLib(); R.loadPitRadio();
+    d.json('/api/audit', 15000).then(j => { R.audit = j; if (j && j.room && !R.room) R.room = j.room; if (R.el) R.drawBody(); }, () => { });
+    d.json('/api/room', 0).then(j => { R.room = j; if (R.el && R.tab === 'room') R.drawBody(); }, () => { });
+    d.json('/api/ha/flags', 0).then(j => { R.haFlags = j; if (R.el && R.tab === 'room') R.drawBody(); }, () => { });
     d.json('/sound', 5000).then(j => { R.snd = j; if (R.el && R.tab === 'hardware') R.drawBody(); }, () => { });
     d.json('/overlays', 5000).then(j => { R.ov = j; if (R.el && R.tab === 'hardware') R.drawBody(); }, () => { });
     d.json('/gallery', 10000).then(j => { R.gal = j; if (R.el && R.tab === 'room') R.drawBody(); }, () => { });
@@ -392,9 +454,14 @@ const R = {
       '</div>';
   },
 
-  // ---------------- TAB 2: ROOM & ATMOSPHERE (Inline HA Lights, HomePod, AC, Gallery, Themes) ----------------
+  // ---------------- TAB 2: ROOM & ATMOSPHERE (Inline HA Lights, Flag Sync, HomePod, AC, Gallery, Themes) ----------------
   drawRoom(body) {
-    const rm = R.room || {}, sc = (rm.scene || '').toLowerCase(), ac = R.st.ac || {}, pre = acPreset(ac);
+    const rm = R.room || {}, rawSc = (rm.scene || '').toLowerCase();
+    const sc = rawSc.indexOf('theme_') === 0 ? 'ignition' : rawSc;
+    const hf = R.haFlags || {};
+    const hfOn = hf.enabled !== false;
+    const autoOn = R.autoLocal != null ? R.autoLocal : (rm.auto !== false);
+    const ac = R.st.ac || {}, pre = acPreset(ac);
     const theme = ((R.st.settings && R.st.settings.theme) || document.documentElement.dataset.theme || 'atelier').toLowerCase();
     const busy = R.stale || R.sessionOn();
     const scenes = [['race', 'RACE'], ['ignition', 'IGNITION'], ['showroom', 'SHOWROOM'], ['bright', 'BRIGHT'], ['dim', 'DIM'], ['off', 'OFF']];
@@ -406,13 +473,38 @@ const R = {
     ];
     const galOn = R.gal ? (R.gal.enabled !== false && R.gal.on !== false) : true;
 
+    const totalBulbs = 7;
+    const unavail = num(rm.unavailableLights) ? rm.unavailableLights : 0;
+    const onlineBulbs = Math.max(0, totalBulbs - unavail);
+    const bulbPill = !rm.configured
+      ? '<span class="rg-pill off">NOT CONFIGURED</span>'
+      : unavail > 0
+        ? '<span class="rg-pill warn">' + unavail + ' UNAVAILABLE · ' + onlineBulbs + '/' + totalBulbs + '</span>'
+        : '<span class="rg-pill ok">' + onlineBulbs + '/' + totalBulbs + ' ONLINE</span>';
+
+    const rawFlag = (hf.flag || (hfOn ? 'idle' : 'off')).toLowerCase();
+    const flagMap = {
+      idle: ['IDLE', 'off'], off: ['OFF', 'off'], calm: ['CALM', 'ok'],
+      green: ['GREEN', 'ok'], yellow: ['YELLOW', 'warn'], checkered: ['CHECKERED', 'warn'],
+      pit_limiter: ['PIT', 'cyan'], blue: ['BLUE', 'cyan'],
+      red: ['RED', 'bad'], black: ['BLACK', 'bad'], meatball: ['MEATBALL', 'bad']
+    };
+    const [flagLbl, flagTone] = flagMap[rawFlag] || [up(rawFlag), 'off'];
+    const todChip = hf.timeOfDay ? '<span class="rg-pill cyan">TOD: ' + esc(up(hf.timeOfDay)) + '</span>' : '';
+
     body.innerHTML =
       '<div class="rg-grid2">' +
         '<section class="rg-card">' +
-          '<div class="rg-ch"><span>OFFICE LIGHTS (HOME ASSISTANT)</span><em>' + (rm.configured ? (rm.unavailableLights > 0 ? rm.unavailableLights + ' UNAVAILABLE' : 'ONLINE') : 'NOT CONFIGURED') + '</em></div>' +
+          '<div class="rg-ch"><span>OFFICE LIGHTS (HOME ASSISTANT)</span>' + bulbPill + '</div>' +
           '<div class="btn-grid3">' +
-            scenes.map(s => '<button type="button" class="tile-btn' + (sc === s[0] ? ' on' : '') + '" data-c="room" data-a="' + s[0] + '"' + (s[0] === 'showroom' && busy ? ' disabled' : '') + '><b>' + s[1] + '</b></button>').join('') +
+            scenes.map(s => '<button type="button" class="tile-btn' + (sc === s[0] ? ' on' : '') + '" data-c="room" data-a="' + s[0] + '"' + (s[0] === 'showroom' && busy ? ' disabled' : '') + '><b>' + s[1] + '</b>' + (sc === s[0] ? '<span>ACTIVE</span>' : '') + '</button>').join('') +
           '</div>' +
+          '<div class="rg-ch mt"><span>TELEMETRY FLAG SYNC</span><div class="rg-pills"><span class="rg-pill ' + flagTone + '">FLAG: ' + esc(flagLbl) + '</span>' + todChip + '</div></div>' +
+          '<div class="btn-grid2">' +
+            '<button type="button" class="tile-btn' + (hfOn ? ' on' : '') + '" data-c="haflags" data-a="toggle"><b>TELEMETRY FLAG SYNC: ' + (hfOn ? 'ON' : 'OFF') + '</b><span>DESK WALL-WASH + TOD</span></button>' +
+            '<button type="button" class="tile-btn' + (autoOn ? ' on' : '') + '" data-c="room" data-a="auto"><b>AUTO-SCENE: ' + (autoOn ? 'ON' : 'OFF') + '</b><span>AUTO RACE / IGNITION</span></button>' +
+          '</div>' +
+          (R.answer.room ? '<div class="kv-note">' + esc(R.answer.room) + '</div>' : '') +
           '<div class="rg-ch mt"><span>OFFICE HOMEPOD MUSIC</span></div>' +
           '<div class="btn-grid4">' +
             '<button type="button" class="tile-btn" data-c="room" data-a="music_toggle"><b>PLAY / PAUSE</b></button>' +
@@ -476,13 +568,21 @@ const R = {
             [['gt', 'GT / GT3'], ['tcr', 'TCR / FWD'], ['formula', 'FORMULA'], ['oval', 'OVAL']].map(c =>
               '<button type="button" class="tile-btn' + (curClass === c[0] ? ' on' : '') + '" data-c="haptics" data-a="' + c[0] + '"><b>' + up(c[0]) + '</b><span>' + c[1] + '</span></button>').join('') +
           '</div>' +
-          '<div class="rg-ch mt"><span>VOICE, MIC &amp; GARAGE 61</span></div>' +
+          '<div class="rg-ch mt"><span>VOICE, MIC &amp; GARAGE 61</span>' +
+            '<span class="rg-pill ' + (R.pitRadio && R.pitRadio.ok ? 'ok' : 'off') + '">' +
+              (R.pitRadio && R.pitRadio.ok ? 'PIT RADIO: ' + esc(up(R.pitRadio.state || 'READY')) : 'PIT RADIO: OFFLINE') +
+            '</span></div>' +
           '<div class="rg-sub-rows">' +
             '<div class="kv-row"><span>MICROPHONE</span><b>' + esc(up(mic.name)) + '</b><div class="kv-acts"><button type="button" class="btn ghost sm" data-c="mic" data-a="next">NEXT MIC</button><button type="button" class="btn ghost sm" data-c="talk" data-a="testmic">TEST MIC</button></div></div>' +
             (R.answer.mic ? '<div class="kv-note">' + esc(R.answer.mic) + '</div>' : '') +
             '<div class="kv-row"><span>VOICE AI</span><b class="' + (vox.tone || '').trim() + '">' + esc(vox.word) + '</b>' +
               (pasteKeyShown(s) ? '<button type="button" class="btn sm" data-c="voicekey" data-a="paste">PASTE KEY</button>' : '') + '</div>' +
             (R.answer.key ? '<div class="kv-note bad">' + esc(R.answer.key) + '</div>' : '') +
+            '<div class="kv-row"><span>PIT RADIO SIDECAR (:8198)</span><b class="' + (R.pitRadio && R.pitRadio.ok ? 'ok' : '') + '">' +
+              (R.pitRadio && R.pitRadio.ok
+                ? 'READY' + (R.pitRadio.sttBackend ? DOT + esc(up(R.pitRadio.sttBackend)) : '')
+                : 'OFFLINE') +
+            '</b></div>' +
             '<div class="kv-row"><span>GARAGE 61 API</span><b class="' + (R.g61 && R.g61.configured ? 'ok' : 'amber') + '">' + (R.g61 && R.g61.configured ? 'ACTIVE (' + (R.g61.cachedRefs || 0) + ' CACHED)' : 'TOKEN NEEDED (dash\\g61.key)') + '</b></div>' +
           '</div>' +
         '</section>' +
@@ -624,8 +724,20 @@ const R = {
       R.audit.haptics.class = a;
       R.drawBody();
     }
-    if (c === 'room' && a && R.room && !/^music_/.test(a)) {
+    if (c === 'room' && a === 'auto') {
+      const curAuto = R.autoLocal != null ? R.autoLocal : (R.room ? R.room.auto !== false : true);
+      R.autoLocal = !curAuto;
+      if (R.room) R.room.auto = R.autoLocal;
+      R.drawBody();
+    } else if (c === 'room' && a && !/^music_/.test(a)) {
+      if (!R.room) R.room = {};
       R.room.scene = a;
+      R.drawBody();
+    }
+    if (c === 'haflags' && a === 'toggle') {
+      if (!R.haFlags) R.haFlags = { enabled: true, flag: 'idle' };
+      R.haFlags.enabled = !R.haFlags.enabled;
+      R.haFlags.flag = R.haFlags.enabled ? 'idle' : 'off';
       R.drawBody();
     }
     if (c === 'ytprivacy' && R.lib && R.lib.youtube) {
@@ -655,7 +767,19 @@ const R = {
       if (/^snd/.test(c)) setTimeout(() => R.ctx && R.ctx.data.json('/sound', 0).then(x => { R.snd = x; if (R.el && R.tab === 'hardware') R.drawBody(); }, () => { }), 350);
       if (/^(ov|delta)/.test(c)) setTimeout(() => R.ctx && R.ctx.data.json('/overlays', 0).then(x => { R.ov = x; if (R.el && R.tab === 'hardware') R.drawBody(); }, () => { }), 450);
       if (/^gal/.test(c)) setTimeout(() => R.ctx && R.ctx.data.json('/gallery', 0).then(x => { R.gal = x; if (R.el && R.tab === 'room') R.drawBody(); }, () => { }), 500);
-      if (c === 'room' || c === 'haptics' || c === 'theme') setTimeout(() => R.ctx && R.ctx.data.json('/api/room', 0).then(x => { R.room = x; if (R.el && R.tab === 'room') R.drawBody(); }, () => { }), 900);
+      if (c === 'haflags') setTimeout(() => R.ctx && R.ctx.data.json('/api/ha/flags', 0).then(x => { R.haFlags = x; if (R.el && R.tab === 'room') R.drawBody(); }, () => { }), 300);
+      if (c === 'room' && a === 'auto') {
+        if (r && r.ok) {
+          R.autoLocal = null;
+          setTimeout(() => R.ctx && R.ctx.data.json('/api/room', 0).then(x => { R.room = x; if (R.el && R.tab === 'room') R.drawBody(); }, () => { }), 350);
+        } else {
+          R.answer.room = 'AUTO-SCENE ' + (R.autoLocal ? 'ON' : 'OFF') + ' (LOCAL PREFERENCE)';
+          setTimeout(() => { R.answer.room = ''; if (R.el && R.tab === 'room') R.drawBody(); }, 4000);
+          if (R.el && R.tab === 'room') R.drawBody();
+        }
+      } else if (c === 'room' || c === 'haptics' || c === 'theme') {
+        setTimeout(() => R.ctx && R.ctx.data.json('/api/room', 0).then(x => { R.room = x; if (R.el && R.tab === 'room') R.drawBody(); }, () => { }), 900);
+      }
     }, () => { });
   }
 };

@@ -265,7 +265,7 @@ export const ROW_MIN = 0.020;
 // W11-C: the gap chart's right-hand column, wide enough for +12.7 S at 24 px (the chart without a gap keeps 72)
 export const AXIS_W = 112;
 // W12-B: the AHEAD strip's height, and its label's width at 24 px (caps with tracking, digits tabular: about 15 px a character)
-export const STRIP_H = 28;
+export const STRIP_H = 24;
 export const stripLabelW = t => Math.ceil(String(t || '').length * 15);
 export const raceRows = race => ((race && race.corners) || []).filter(c => !(num(c.lost) && c.lost < ROW_MIN));
 // the race's pace against the field as stat pairs: [['MEDIAN','1:38.112'],['FIELD','1:37.703']] and the difference (+0.409).
@@ -350,10 +350,12 @@ const R = {
     R.el = el; R.ctx = ctx; R.offs = []; R.j = null; R.stale = false; R.sub = null; R.prog = null; R.map = null; R.mapMod = null;
     R.mapLens = 'delta'; R.refPick = (ctx.opts && ctx.opts.ref) || 'session'; R.g61 = null; R.g61Status = '';
     const o = ctx.opts || {};
-    if (!document.querySelector('link[data-page="review"]')) {
-      const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('./review.css', import.meta.url).href; l.dataset.page = 'review';
+    let l = document.querySelector('link[data-sheet="review"], link[data-page="review"]:not([data-sheet])');
+    if (!l) {
+      l = document.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('./review.css', import.meta.url).href;
       document.head.appendChild(l);
     }
+    l.dataset.page = 'review'; l.dataset.sheet = 'review'; l.disabled = false;
     // Esc closes an open clip first; arrows frame-step and Space pauses when WATCH V2 is open
     const key = e => {
       if (!R.vid) return;
@@ -575,7 +577,12 @@ const R = {
     // presses: SHOW, a card or a race corner (that corner on screen 2), WATCH, LAPS (screen 2 at the whole lap)
     box.querySelectorAll('[data-n]').forEach(b => b.addEventListener('click', e => { if (!e.target.closest('.cr-watch')) R.showMe(+b.dataset.n); }));
     box.querySelectorAll('.watch, .cr-watch').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); R.watch(b); }));
-    const lp = R.$('.acts .laps'); if (lp) lp.addEventListener('click', () => { if (!R.stale) R.ctx.go('review', { screen: 'laps', id: s.id, at: s.id, ref: R.refPick !== 'session' ? R.refPick : undefined }); });
+    const lp = R.$('.acts .laps');
+    if (lp) lp.addEventListener('click', () => {
+      if (R.stale) return;
+      const o = (R.ctx && R.ctx.opts) || {};
+      R.ctx.go('review', { screen: 'laps', id: s.id || undefined, at: s.id || o.at || undefined, ref: R.refPick !== 'session' ? R.refPick : undefined });
+    });
     document.body.classList.toggle('page-bar', !!R.$('.rv-bottom'));    // the shell's banner then sits above the plan and its buttons
     if (R.stale) box.querySelectorAll('button').forEach(b => { b.disabled = true; });   // the last answer, greyed: nothing to press until Paddock is back
     const selMk = R.$('.sel .mk'); R.mountMap(j.map, race, selMk ? selMk.textContent : null, subjN);   // R8: the subject's mark filled on the map too
@@ -688,7 +695,7 @@ const R = {
     const led = laps.length >= 3 ? ledFrom(pos, grid, ledAt) : null, ah = (ahead || []).filter(v => v.lap <= laps.length), al = led ? ledLabel(led) : ah.length ? aheadLabel(ah, laps.length) : '';
     // W15-D (finding 11a): the gap chart's end label already says LEADER, so the strip does not say it again (LED FROM L10 stays)
     const alShow = gap && led && led.every ? '' : al;
-    const W = 872, H = al && full ? 124 - STRIP_H : 124, padL = 72, padR = Math.max(gap ? AXIS_W : 72, alShow ? stripLabelW(alShow) + 8 : 0), padT = tl.length ? 24 : 16, padB = 16;
+    const W = 872, H = al && full ? 104 - STRIP_H : 104, padL = 72, padR = Math.max(gap ? AXIS_W : 72, alShow ? stripLabelW(alShow) + 8 : 0), padT = tl.length ? 20 : 12, padB = 12;
     const lo = Math.min.apply(null, pos), hi = Math.max.apply(null, pos), span = Math.max(1, hi - lo);
     const x = i => pos.length === 1 ? (padL + W - padR) / 2 : padL + i * (W - padL - padR) / (pos.length - 1);
     const y = p => padT + (p - lo) / span * (H - padT - padB);
@@ -703,7 +710,7 @@ const R = {
     let gl = '', ga = '', gp = '', pl = '', gx = '', ti = '';
     // W10-C: what the labels must not touch: the places (line and dots) and the gap line; they stay between the P column and the axis
     const obst = along(pos.map((p, i) => [x(i), y(p)]), 3).concat(pos.map((p, i) => [x(i), y(p), 9]));
-    const inner = { l: padL, r: W - padR, t: 0, b: H }, LH = 28, cw = t => t.length * 15, xl = n => x(grid ? n : n - 1);
+    const inner = { l: padL, r: W - padR, t: 0, b: H }, LH = 24, cw = t => t.length * 14, xl = n => x(grid ? n : n - 1);
     // W11-C (finding 7): one small gold tick above the place of each lap with an incident (several in a lap: one tick)
     tl.forEach(n => {
       const tx = xl(n), ty = y(laps[n - 1]);
@@ -725,7 +732,7 @@ const R = {
         }
       }
       // the two ticks: the middle and the foot of the scale (0 is the leader's line, the top, and needs no number)
-      ga = ax.labels.map((t, i) => '<span class="gl" style="top:' + ((i === 0 ? (padT + H - padB) / 2 : H - padB) - 16).toFixed(0) + 'px">' + esc(t) + '</span>').join('');
+      ga = ax.labels.map((t, i) => '<span class="gl" style="top:' + ((i === 0 ? (padT + H - padB) / 2 : H - padB) - 14).toFixed(0) + 'px">' + esc(t) + '</span>').join('');
       const pits = gap.pits.filter(n => n >= 1 && n <= laps.length), ends = [x(0), x(pos.length - 1)];
       gp = pits.map(n => '<line class="pit" data-lap="' + n + '" x1="' + xl(n).toFixed(1) + '" x2="' + xl(n).toFixed(1) + '" y1="' + (H - padB + 4) + '" y2="' + H + '"/>').join('');
       // PIT under its tick, unless START or the last LAP label is already there
@@ -761,14 +768,15 @@ const R = {
     }
     return '<div class="pos-wrap" style="height:' + H + 'px"><svg class="pos" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" aria-label="Position by lap">' + gl + gp +
       '<polyline class="ln" points="' + pts + '"/>' + ti + pos.map((p, i) => '<circle class="pt' + (grid && i === 0 ? ' grid' : '') + '" data-lap="' + (grid ? i : i + 1) + '" data-p="' + p + '" cx="' + x(i).toFixed(1) + '" cy="' + y(p).toFixed(1) + '" r="6"/>').join('') +
-      '</svg>' + ys.map(p => '<span class="yl" style="top:' + (y(p) - 16).toFixed(0) + 'px">P' + p + '</span>').join('') + ga + gx + '</div>' +
+      '</svg>' + ys.map(p => '<span class="yl" style="top:' + (y(p) - 14).toFixed(0) + 'px">P' + p + '</span>').join('') + ga + gx + '</div>' +
       '<div class="pos-x"><span style="left:' + x(0).toFixed(0) + 'px">' + (grid ? 'START' : 'LAP 1') + '</span>' +
       (pos.length > 1 ? '<span style="left:' + x(pos.length - 1).toFixed(0) + 'px">LAP ' + laps.length + '</span>' : '') + pl + '</div>' + strip;
   },
 
   showMe(n) {
     const s = R.j && R.j.session; if (!s || R.stale) return;
-    R.ctx.go('review', { screen: 'laps', corner: n, id: s.id, at: s.id, ref: R.refPick !== 'session' ? R.refPick : undefined });      // at: the session, so screen 2 opens this drive
+    const o = (R.ctx && R.ctx.opts) || {};
+    R.ctx.go('review', { screen: 'laps', corner: n, id: s.id || undefined, at: s.id || o.at || undefined, ref: R.refPick !== 'session' ? R.refPick : undefined });      // at: the session, so screen 2 opens this drive
   },
 
   // ---- the map (W4-2's lib/map.js): V2 lenses + dual-GPS corner zoom + interactive corner markers ----
@@ -781,7 +789,8 @@ const R = {
     if (!M || !M.mount) { host.innerHTML = '<p class="no-map">NO MAP</p>'; return; }
     try {
       const r = host.getBoundingClientRect();
-      let inst = M.mount(host, { key: m.key, id: m.id, size: Math.floor(Math.min(r.width, r.height)) || 580 });
+      const mapSize = r.width > 120 && r.height > 120 ? { w: Math.floor(r.width), h: Math.floor(r.height) } : { w: 820, h: 440 };
+      let inst = M.mount(host, { key: m.key, id: m.id, size: mapSize });
       if (inst && typeof inst.then === 'function') inst = await inst;
       const api = inst && typeof inst.colour === 'function' ? inst : M;
       R.map = api; R.mapMod = M;
@@ -811,21 +820,21 @@ const R = {
     try { if (a && a.unmount) a.unmount(); else if (M && M.unmount) M.unmount(); } catch (e) { console.error(e); }
   },
 
-  // ---- progress (W4-6): a band under the plan line, for this car and track (including after Races!) ----
+  // ---- progress (W4-6): always a clean dedicated band strictly below the NEXT TIME action bar (never colliding with right column) ----
   async mountProgress(j, cards, isRace) {
     const gen = R.gen;
+    if (R.prog && R.prog.unmount) { try { R.prog.unmount(); } catch (e) { } R.prog = null; }
     let P = null;
     try { const mod = await import('./review-progress.js'); P = mod.default && mod.default.mount ? mod.default : mod; } catch (e) { P = null; }
-    const under = !isRace && cards.length <= 2, right = R.$('.rv-right');
-    let band = R.$('.rv-progress');
+    const band = R.$('.rv-progress');
     if (gen !== R.gen || !band || !P || !P.mount) return;
     try {
-      if (under && right) { band.remove(); band = document.createElement('div'); band.className = 'rv-progress in-right'; right.appendChild(band); }
-      else { band.hidden = false; R.$('.rv').classList.add('has-prog'); }     // the cards close up so all three still fit above the plan
+      band.hidden = false;
+      const root = R.$('.rv'); if (root) root.classList.add('has-prog');
       const s = j.session;
       P.mount(band, R.ctx, { id: s.id, car: s.car, track: s.track, carId: s.carId || '', trackId: s.trackId || '', carName: s.car, trackName: s.track, config: s.config, corners: cards.map(c => c.corner.n) });
       R.prog = P;
-    } catch (e) { console.error(e); band.hidden = true; R.$('.rv').classList.remove('has-prog'); }
+    } catch (e) { console.error(e); band.hidden = true; const root = R.$('.rv'); if (root) root.classList.remove('has-prog'); }
   },
 
   // ---- screens 2 and 3: their own modules, by name ----

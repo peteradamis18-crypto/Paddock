@@ -108,11 +108,13 @@ namespace IRDash
             string activePath = ActiveCarPath(out carName, out design, out num);
             int folderCount = 0, tgaCount = 0;
             List<string> activeFiles = new List<string>();
+            List<string> installedJson = new List<string>();
             try
             {
                 if (!string.IsNullOrEmpty(paintDir) && Directory.Exists(paintDir))
                 {
-                    folderCount = Directory.GetDirectories(paintDir).Length;
+                    string[] dirs = Directory.GetDirectories(paintDir);
+                    folderCount = dirs.Length;
                     tgaCount = Directory.GetFiles(paintDir, "*.tga", SearchOption.AllDirectories).Length;
                     if (activePath.Length > 0)
                     {
@@ -120,6 +122,21 @@ namespace IRDash
                         if (!Directory.Exists(ad)) ad = Path.Combine(paintDir, activePath.Replace(" ", ""));
                         if (Directory.Exists(ad))
                             foreach (string f in Directory.GetFiles(ad, "*.tga")) activeFiles.Add(Path.GetFileName(f));
+                    }
+                    foreach (string d in dirs)
+                    {
+                        string[] tgas = Directory.GetFiles(d, "*.tga", SearchOption.AllDirectories);
+                        if (tgas.Length == 0) continue;
+                        string relDir = d.Substring(paintDir.Length).TrimStart('\\', '/');
+                        StringBuilder isb = new StringBuilder("{\"path\":" + Json_.S(relDir) + ",\"files\":[");
+                        for (int i = 0; i < tgas.Length; i++)
+                        {
+                            if (i > 0) isb.Append(',');
+                            string rf = tgas[i].Substring(d.Length).TrimStart('\\', '/');
+                            isb.Append(Json_.S(rf));
+                        }
+                        isb.Append("]}");
+                        installedJson.Add(isb.ToString());
                     }
                 }
             }
@@ -129,7 +146,9 @@ namespace IRDash
                 + ",\"tradingPaints\":" + (TradingPaintsInstalled() ? "true" : "false")
                 + ",\"folders\":" + folderCount.ToString(CultureInfo.InvariantCulture)
                 + ",\"tgaCount\":" + tgaCount.ToString(CultureInfo.InvariantCulture)
-                + ",\"active\":{\"path\":" + Json_.S(activePath) + ",\"car\":" + Json_.S(carName) + ",\"num\":" + Json_.S(num) + ",\"design\":" + Json_.S(design) + ",\"files\":[");
+                + ",\"installed\":[");
+            for (int i = 0; i < installedJson.Count; i++) { if (i > 0) sb.Append(','); sb.Append(installedJson[i]); }
+            sb.Append("],\"active\":{\"path\":" + Json_.S(activePath) + ",\"car\":" + Json_.S(carName) + ",\"num\":" + Json_.S(num) + ",\"design\":" + Json_.S(design) + ",\"files\":[");
             for (int i = 0; i < activeFiles.Count; i++) { if (i > 0) sb.Append(','); sb.Append(Json_.S(activeFiles[i])); }
             return sb.Append("]}}").ToString();
         }

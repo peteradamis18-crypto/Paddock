@@ -177,6 +177,8 @@ const Shell = {
     document.querySelectorAll('.door').forEach(b => b.addEventListener('click', () => this.go(b.dataset.door, { from: 'press', why: 'door' })));
     const rigBtn = $('shellRig');
     if (rigBtn) rigBtn.addEventListener('click', () => this.go('rig', { from: 'press', why: 'rig-pill' }));
+    const micBtn = $('shellMic');
+    if (micBtn) micBtn.addEventListener('click', () => this.go('rig', { from: 'press', why: 'mic-pill', tab: 'hardware' }));
     const prBtn = $('shellProtests');
     if (prBtn) prBtn.addEventListener('click', () => this.go('races', { from: 'press', why: 'protest-badge', tab: 'protests' }));
     window.addEventListener('keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented && this.cur && this.cur !== 'home' && !this.block) this.close('esc'); });
@@ -227,18 +229,21 @@ const Shell = {
   },
 };
 
-/* ---------------- Header Status Cluster: Rig Ready 7/7 pill & Official Protest Alert badge ---------------- */
+/* ---------------- Header Status Cluster: Rig Ready 7/7 pill, subtle NO MIC pill & Official Protest Alert badge ---------------- */
+const isParkedNoMic = it => !!it && it.id === 'voice' && /no\s*mic/i.test(String(it.detail || it.short || ''));
+
 const HeaderStatus = {
   protestsAt: 0,
   state(st, ch) {
     if (!ch || ch.health || ch.doctor || ch.rig) this.drawRig(st);
+    if (!ch || ch.settings || ch.doctor || ch.keymsg) this.drawMic(st);
     if (ch && ch.rig && st && st.rig && !st.rig.driving && Date.now() - this.protestsAt > 15000) this.loadProtests(true);
   },
   online(on) {
     const btn = $('shellRig'), dot = $('shellRigDot'), txt = $('shellRigTxt');
     if (!btn || !dot || !txt) return;
     if (!on) { btn.className = 'st-pill st-rig bad'; dot.className = 'st-dot bad'; txt.textContent = 'OFFLINE'; }
-    else this.drawRig(data.state);
+    else { this.drawRig(data.state); this.drawMic(data.state); }
   },
   drawRig(st) {
     const btn = $('shellRig'), dot = $('shellRigDot'), txt = $('shellRigTxt');
@@ -249,13 +254,43 @@ const HeaderStatus = {
     const seven = RIG_APPS.filter(k => by[k]);
     const okCount = seven.filter(k => by[k].state === 'ok').length;
     const doc = st && st.doctor;
-    const docItems = (doc && doc.items) || [];
-    const hasBad = seven.some(k => by[k].state !== 'ok') || docItems.some(i => i && i.state === 'bad');
-    const hasWarn = !hasBad && docItems.some(i => i && i.state === 'warn');
+    const docItems = ((doc && doc.items) || []).filter(i => i && !isParkedNoMic(i));
+    const hasBad = seven.some(k => by[k].state !== 'ok') || docItems.some(i => i.state === 'bad');
+    const hasWarn = !hasBad && docItems.some(i => i.state === 'warn');
     const tone = !seven.length ? '' : hasBad ? 'bad' : hasWarn ? 'warn' : 'ok';
     btn.className = 'st-pill st-rig' + (tone ? ' ' + tone : '');
     dot.className = 'st-dot' + (tone ? ' ' + tone : '');
     txt.textContent = seven.length ? 'RIG ' + okCount + '/' + seven.length : 'RIG';
+  },
+  drawMic(st) {
+    const btn = $('shellMic'), dot = $('shellMicDot'), txt = $('shellMicTxt');
+    if (!btn || !dot || !txt) return;
+    const bk = Banner.key;
+    const keyTxt = bk && bk.text ? String(bk.text).toUpperCase() : '';
+    const activeVoice = !!bk && /^(LISTENING|STARTING|THINKING)$/.test(keyTxt);
+    const errVoice = !!bk && bk.kind === 'no' && /MIC|VOICE/i.test(keyTxt);
+    if (activeVoice) {
+      btn.hidden = false;
+      btn.className = 'st-pill st-mic warn';
+      dot.className = 'st-dot warn';
+      txt.textContent = keyTxt;
+      return;
+    }
+    if (errVoice) {
+      btn.hidden = false;
+      btn.className = 'st-pill st-mic bad';
+      dot.className = 'st-dot bad';
+      txt.textContent = 'VOICE ERR';
+      return;
+    }
+    const sets = st && st.settings;
+    const docItems = (st && st.doctor && st.doctor.items) || [];
+    const noMic = (sets && Array.isArray(sets.mics) && sets.mics.length === 0) || docItems.some(isParkedNoMic);
+    if (!noMic) { btn.hidden = true; return; }
+    btn.hidden = false;
+    btn.className = 'st-pill st-mic';
+    dot.className = 'st-dot';
+    txt.textContent = 'NO MIC';
   },
   async loadProtests(fresh) {
     this.protestsAt = Date.now();
@@ -463,7 +498,8 @@ const Banner = {
     if (age >= show) return;
     this.key = { text: String(m.text).slice(0, 80), kind };
     clearTimeout(this.keyTimer);
-    this.keyTimer = setTimeout(() => { this.key = null; this.draw(); }, Math.max(600, show - age));
+    this.keyTimer = setTimeout(() => { this.key = null; this.draw(); HeaderStatus.drawMic(data.state); }, Math.max(600, show - age));
+    HeaderStatus.drawMic(data.state);
   },
   draw() {
     let kind = '', text = '';

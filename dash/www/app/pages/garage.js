@@ -3,7 +3,7 @@
      1. Official Schedule (/official, /watch/coverage): favorites pinned, filter pills, live countdowns, weather/simDate, star/unstar, 1-click Open Series / Practice + US TV Coverage rail.
      2. My Drive & Real-World AI Grids (/mydrive, /api/rosters, /ailevel, /cars/manifest.json): studio car cards, search, real-world AI rosters + Sync Rosters, AI skill selector, Start Session.
      3. Pro Livery Garage (/api/liveries, /api/liveries/catalog): active car studio showcase + Paint Shop swatch, Trading Paints status + Launch/Install, local .tga/_spec.tga live apply, 1-click Download Pro Liveries. */
-import { resolveCarImage, countdown, localTime, localDay } from './home.js';
+import { resolveCarImage, carFallbackSvg, fixUtf8, countdown, localTime, localDay } from './home.js';
 
 const DOT = ' · ';
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -310,13 +310,16 @@ const G = {
           const img = resolveCarImage(r.car, '', G.carKeys);
           const cdText = cd.hero != null ? cd.hero + (cd.unit ? ' ' + cd.unit : '') : (isFinite(t) ? localTime(t) : F.none);
           const cdSub = isFinite(t) ? localDay(t, now).toUpperCase() : '';
+          const trackLbl = fixUtf8(F.trackShort(r.track));
+          const layoutLbl = fixUtf8(r.layout || '');
+          const carLbl = fixUtf8(r.car ? F.carShort(r.car) : '');
           return '<div class="of-row' + (r.fav ? ' fav' : '') + (!ready ? ' dim' : '') + '">' +
             '<button type="button" class="of-star' + (r.fav ? ' on' : '') + '" data-star="' + esc(r.id) + '" title="Star series">' + (r.fav ? '★' : '☆') + '</button>' +
             '<div class="of-cd" data-cd-t="' + (isFinite(t) ? t : 0) + '"><span class="of-when' + (cd.hero != null ? ' hot' : '') + '">' + esc(cdText) + '</span><span class="of-sub">' + esc(cdSub) + '</span></div>' +
-            (img ? '<img class="of-thumb" src="' + esc(img) + '" alt="">' : '') +
+            (img ? '<img class="of-thumb" src="' + esc(img) + '" alt="">' : '<div class="of-thumb ph">' + carFallbackSvg(r.car) + '</div>') +
             '<div class="of-main">' +
-              '<b>' + esc(F.seriesShort(r.series)) + '</b>' +
-              '<span>' + esc(F.trackShort(r.track)) + (r.layout ? ' · ' + esc(r.layout) : '') + (r.car ? DOT + esc(F.carShort(r.car)) : '') + '</span>' +
+              '<b>' + esc(fixUtf8(F.seriesShort(r.series))) + '</b>' +
+              '<span>' + esc(trackLbl) + (layoutLbl ? ' · ' + esc(layoutLbl) : '') + (carLbl ? DOT + esc(carLbl) : '') + '</span>' +
               '<div class="of-tags">' +
                 (r.licName ? '<span class="of-b">' + esc(r.licName) + '</span>' : '') +
                 (r.every || r.pattern ? '<span class="of-b">' + esc(r.every || r.pattern) + '</span>' : '') +
@@ -392,11 +395,11 @@ const G = {
       '<div class="grg-split md-split">' +
         '<div class="grg-main">' +
           '<div class="md-sel-card">' +
-            (img ? '<img class="md-sel-img" src="' + esc(img) + '" alt="">' : '<div class="md-sel-img ph">GARAGE</div>') +
+            (img ? '<img class="md-sel-img" src="' + esc(img) + '" alt="">' : '<div class="md-sel-img ph">' + carFallbackSvg(ch.car) + '<span>' + esc(ch.has ? fixUtf8(ch.carShort || ch.car) : 'GARAGE') + '</span></div>') +
             '<div class="md-sel-info">' +
               '<span class="k">' + esc(d.phase ? d.phase.toUpperCase() : 'SELECTED COMBO') + '</span>' +
-              '<b>' + esc(ch.has ? ch.car : 'PICK A COMBO BELOW') + '</b>' +
-              '<span>' + esc(ch.has ? (ch.track + (ch.layout ? DOT + ch.layout : '')) : 'Use visual cards or search') + '</span>' +
+              '<b>' + esc(ch.has ? fixUtf8(ch.car) : 'PICK A COMBO BELOW') + '</b>' +
+              '<span>' + esc(ch.has ? (fixUtf8(ch.track) + (ch.layout ? DOT + fixUtf8(ch.layout) : '')) : 'Use visual cards or search') + '</span>' +
               '<div class="md-toggles">' +
                 '<button type="button" class="pill' + (ch.damage !== 'off' ? ' on' : '') + '" data-c="mddamage">DAMAGE: ' + (ch.damage === 'off' ? 'OFF' : 'ON') + '</button>' +
                 '<button type="button" class="pill' + (d.practice ? ' on' : '') + '" data-c="mdpractice">PRACTICE FIRST: ' + (d.practice ? 'ON' : 'OFF') + '</button>' +
@@ -475,21 +478,32 @@ const G = {
       return;
     }
     grid.innerHTML = list.slice(0, 24).map(r => {
-      const img = resolveCarImage(r.car, '', G.carKeys);
+      const carName = fixUtf8(r.car || ''), carShort = fixUtf8(r.carShort || r.car || 'CAR');
+      const trackShort = fixUtf8(r.trackShort || r.track || '');
+      const img = resolveCarImage(carName, '', G.carKeys);
       return '<button type="button" class="cb-card' + (r.chosen ? ' on' : '') + '" data-c="mdpick" data-a="' + esc(r.id) + '">' +
-        (img ? '<img class="cb-img" src="' + esc(img) + '" alt="">' : '<div class="cb-img ph">' + esc(r.carShort || 'CAR') + '</div>') +
+        (img ? '<img class="cb-img" src="' + esc(img) + '" alt="' + esc(carName) + '">' : '<div class="cb-img ph">' + carFallbackSvg(carName) + '<span>' + esc(carShort) + '</span></div>') +
         '<div class="cb-meta">' +
-          '<b>' + esc(r.carShort || r.car) + '</b>' +
-          '<span>' + esc(r.trackShort || r.track) + '</span>' +
+          '<b>' + esc(carShort) + '</b>' +
+          '<span>' + esc(trackShort) + '</span>' +
           '<em>' + esc([r.n ? r.n + ' drives' : '', r.ago || ''].filter(Boolean).join(DOT)) + '</em>' +
         '</div>' +
       '</button>';
     }).join('');
+    grid.querySelectorAll('img.cb-img').forEach(im => {
+      im.onerror = () => {
+        const d2 = document.createElement('div');
+        d2.className = 'cb-img ph';
+        d2.innerHTML = carFallbackSvg(im.alt) + '<span>' + esc(im.alt || 'CAR') + '</span>';
+        im.replaceWith(d2);
+      };
+    });
   },
 
   // ---------------- TAB 3: PRO LIVERY GARAGE ----------------
   drawLivery(body) {
     const lv = G.liv || {}, act = lv.active || {}, files = act.files || [];
+    const installed = lv.installed || [];
     const tp = (G.cat && G.cat.tradingPaints) || {};
     const tpInstalled = tp.installed != null ? !!tp.installed : !!lv.tradingPaints;
     const tpRunning = !!tp.running;
@@ -499,14 +513,36 @@ const G = {
     const catItems = (G.cat && (G.cat.liveries || G.cat.items || G.cat.packs)) || [];
     const safeHex = h => /^#[0-9a-f]{6}$/i.test(String(h || '').trim()) ? String(h).trim() : '';
 
+    // Build local .tga cards: active car first if loaded, otherwise all installed car folders across Peter's garage.
+    const localCards = [];
+    if (files.length && act.path) {
+      files.filter(f => !/_spec\.tga$/i.test(f) && !/^car_spec_/i.test(f)).forEach(f => {
+        const isAct = f.toLowerCase() === activeFile.toLowerCase();
+        const stem = f.replace(/\.tga$/i, '');
+        const hasSpec = files.some(x => x.toLowerCase() === (stem + '_spec.tga').toLowerCase() || (isAct && x.toLowerCase() === ('car_spec_' + custId + '.tga').toLowerCase()));
+        localCards.push({ folder: act.path, file: f, stem, isAct, hasSpec });
+      });
+    } else if (installed.length) {
+      installed.forEach(g => {
+        const fl = g.files || [];
+        fl.filter(f => !/_spec\.tga$/i.test(f) && !/^car_spec_/i.test(f)).forEach(f => {
+          const base = f.split(/[\\/]/).pop();
+          const isAct = base.toLowerCase() === activeFile.toLowerCase();
+          const stem = base.replace(/\.tga$/i, '');
+          const hasSpec = fl.some(x => x.toLowerCase().endsWith((stem + '_spec.tga').toLowerCase()) || (isAct && x.toLowerCase().endsWith(('car_spec_' + custId + '.tga').toLowerCase())));
+          localCards.push({ folder: g.path, file: f, stem, isAct, hasSpec });
+        });
+      });
+    }
+
     body.innerHTML =
       '<div class="lv-wrap">' +
         '<div class="lv-top">' +
           '<div class="lv-showcase">' +
-            (img ? '<img class="lv-img" src="' + esc(img) + '" alt="">' : '<div class="lv-img ph">' + esc(act.car || 'NO ACTIVE CAR IN SIM') + '</div>') +
+            (img ? '<img class="lv-img" src="' + esc(img) + '" alt="">' : '<div class="lv-img ph">' + carFallbackSvg(act.car) + '<span>' + esc(fixUtf8(act.car || 'NO ACTIVE CAR IN SIM')) + '</span></div>') +
             '<div class="lv-info">' +
               '<span class="k">ACTIVE CAR PAINT SHOP</span>' +
-              '<b>' + esc(act.car || 'Load a car in iRacing or browse local paints') + '</b>' +
+              '<b>' + esc(fixUtf8(act.car || 'Load a car in iRacing or browse local paints')) + '</b>' +
               '<span>' + esc([act.path ? 'paint\\' + act.path : '', act.num ? '#' + act.num : '', 'CUST ID ' + custId].filter(Boolean).join(DOT)) + '</span>' +
               (swatches.length
                 ? '<div class="lv-swatches">' + swatches.map((hx, i) => '<span class="lv-sw"><i style="background:#' + hx + '"></i>COLOR ' + (i + 1) + '</span>').join('') + '</div>'
@@ -528,19 +564,16 @@ const G = {
 
         '<div class="grg-split lv-split">' +
           '<div class="grg-main">' +
-            '<div class="rail-h"><span>LOCAL .TGA LIVERIES' + (act.path ? ' · ' + esc(act.path.toUpperCase()) : '') + '</span><em>1-CLICK LIVE SDK RELOAD</em></div>' +
-            (files.length
-              ? '<div class="lv-grid">' + files.filter(f => !/_spec\.tga$/i.test(f)).map(f => {
-                  const isAct = f.toLowerCase() === activeFile.toLowerCase();
-                  const stem = f.replace(/\.tga$/i, '');
-                  const hasSpec = files.some(x => x.toLowerCase() === (stem + '_spec.tga').toLowerCase());
-                  return '<div class="lv-card' + (isAct ? ' on' : '') + '">' +
-                    '<div class="lv-card-top"><b>' + esc(stem) + '</b>' + (isAct ? '<span class="of-b ok">ACTIVE</span>' : '') + '</div>' +
-                    '<div class="lv-card-tags"><span class="of-b">.TGA</span>' + (hasSpec ? '<span class="of-b wx">SPEC MAP</span>' : '') + '</div>' +
-                    '<button type="button" class="btn ' + (isAct ? 'ghost' : 'gold') + ' sm" data-c="livery" data-a="apply:' + esc(act.path + '|' + f) + '">' + (isAct ? 'RELOAD LIVE' : 'APPLY LIVE') + '</button>' +
-                  '</div>';
-                }).join('') + '</div>'
-              : '<div class="grg-empty">No .tga files found for the active car yet. Drop any .tga into ' + esc(lv.paintDir || 'Documents\\iRacing\\paint') + ' or install a Pro Livery on the right.</div>') +
+            '<div class="rail-h"><span>LOCAL .TGA LIVERIES' + (act.path ? ' · ' + esc(act.path.toUpperCase()) : localCards.length ? ' · ' + localCards.length + ' INSTALLED ACROSS GARAGE' : '') + '</span><em>1-CLICK LIVE SDK RELOAD</em></div>' +
+            (localCards.length
+              ? '<div class="lv-grid">' + localCards.map(c =>
+                  '<div class="lv-card' + (c.isAct ? ' on' : '') + '">' +
+                    '<div class="lv-card-top"><b>' + esc(c.isAct ? c.folder : c.stem) + '</b>' + (c.isAct ? '<span class="of-b ok">ACTIVE</span>' : '') + '</div>' +
+                    '<div class="lv-card-tags"><span class="of-b">' + esc(c.folder.toUpperCase()) + '</span><span class="of-b">.TGA</span>' + (c.hasSpec ? '<span class="of-b wx">SPEC MAP</span>' : '') + '</div>' +
+                    '<button type="button" class="btn ' + (c.isAct ? 'ghost' : 'gold') + ' sm" data-c="livery" data-a="apply:' + esc(c.folder + '|' + c.file) + '">' + (c.isAct ? 'RELOAD LIVE' : 'APPLY LIVE') + '</button>' +
+                  '</div>'
+                ).join('') + '</div>'
+              : '<div class="grg-empty">No .tga files found yet. Drop any .tga into ' + esc(lv.paintDir || 'Documents\\iRacing\\paint') + ' or click APPLY on any Pro Livery on the right.</div>') +
           '</div>' +
 
           '<aside class="grg-rail">' +

@@ -11,7 +11,7 @@
 const num = x => typeof x === 'number' && isFinite(x);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const DAY = 86400000;
-const W = 880, H = 190, PADL = 150, PADR = 36, PADT = 14, PADB = 44;   // the dots' drawing, in real pixels (no scaling)
+const W = 860, H = 120, PADL = 124, PADR = 28, PADT = 14, PADB = 28;   // compact SVG progress band (zero overlap at 1920x1024)
 
 // ---------------------------------------------------------------- pure helpers (the test imports them)
 // a date from ms or text; NaN when it is neither
@@ -137,19 +137,19 @@ function dotsSvg(sessions) {
   // two guide lines with the lap times at the left: the fastest and the slowest shown
   [lo + pad, hi - pad].forEach(v => {
     s += '<line class="grid" x1="' + PADL + '" x2="' + (W - PADR) + '" y1="' + Y(v).toFixed(1) + '" y2="' + Y(v).toFixed(1) + '"/>' +
-      '<text class="ylab" x="' + (PADL - 16) + '" y="' + (Y(v) + 8).toFixed(1) + '" text-anchor="end">' + esc(lap(v)) + '</text>';
+      '<text class="ylab" x="' + (PADL - 12) + '" y="' + (Y(v) + 5).toFixed(1) + '" text-anchor="end">' + esc(lap(v)) + '</text>';
   });
   // the dates under the axis: the first, the last and any that keep 120 px from the one before
   let lastX = -1e9;
   sessions.forEach((q, i) => {
     const x = X(q.date), edge = i === 0 || i === sessions.length - 1;
-    if (i > 0 && x - lastX < 120) return;
-    if (!edge && W - PADR - x < 120) return;
+    if (i > 0 && x - lastX < 110) return;
+    if (!edge && W - PADR - x < 110) return;
     lastX = x;
     // P3 (findings-live-2 item 16): the label form, 25 NOV
     // the last one ends at the drawing's right edge when centring it would cut it (the caps are wider)
-    const lastOne = i === sessions.length - 1 && i > 0, lx = lastOne ? Math.min(x + 44, W - 2) : x;
-    s += '<text class="xlab" x="' + lx.toFixed(1) + '" y="' + (H - 10) + '" text-anchor="' + (lastOne ? 'end' : 'middle') + '">' + esc(dayLabel(q.date).toUpperCase()) + '</text>';
+    const lastOne = i === sessions.length - 1 && i > 0, lx = lastOne ? Math.min(x + 36, W - 2) : x;
+    s += '<text class="xlab" x="' + lx.toFixed(1) + '" y="' + (H - 6) + '" text-anchor="' + (lastOne ? 'end' : 'middle') + '">' + esc(dayLabel(q.date).toUpperCase()) + '</text>';
   });
   // the average of the best five (a thin line joins its dots), then the best lap
   const a5 = sessions.filter(q => q.avg5 != null);
@@ -158,17 +158,17 @@ function dotsSvg(sessions) {
   sessions.forEach((q, i) => {
     const latest = i === sessions.length - 1;
     const tip = esc(sessionEnvLine(q));
-    if (q.avg5 != null) s += '<circle class="dot avg' + (latest ? ' latest' : '') + '" data-idx="' + i + '" data-d="' + q.date + '" cx="' + X(q.date).toFixed(1) + '" cy="' + Y(q.avg5).toFixed(1) + '" r="' + (latest ? 10 : 7) + '"><title>' + tip + '</title></circle>';
-    s += '<circle class="dot best' + (latest ? ' latest' : '') + '" data-idx="' + i + '" data-d="' + q.date + '" cx="' + X(q.date).toFixed(1) + '" cy="' + Y(q.best).toFixed(1) + '" r="' + (latest ? 12 : 8) + '"><title>' + tip + '</title></circle>';
+    if (q.avg5 != null) s += '<circle class="dot avg' + (latest ? ' latest' : '') + '" data-idx="' + i + '" data-d="' + q.date + '" cx="' + X(q.date).toFixed(1) + '" cy="' + Y(q.avg5).toFixed(1) + '" r="' + (latest ? 6.5 : 4.5) + '"><title>' + tip + '</title></circle>';
+    s += '<circle class="dot best' + (latest ? ' latest' : '') + '" data-idx="' + i + '" data-d="' + q.date + '" cx="' + X(q.date).toFixed(1) + '" cy="' + Y(q.best).toFixed(1) + '" r="' + (latest ? 8 : 5.5) + '"><title>' + tip + '</title></circle>';
   });
   return s + '</svg>';
 }
 
 // ---------------------------------------------------------------- the iRating line (a small line, the last value and the change)
 function iratingHtml(rows) {
-  const w = 200, h = 56, vs = rows.map(r => r.value), lo = Math.min.apply(null, vs), hi = Math.max.apply(null, vs), span = Math.max(hi - lo, 1);
+  const w = 164, h = 40, vs = rows.map(r => r.value), lo = Math.min.apply(null, vs), hi = Math.max.apply(null, vs), span = Math.max(hi - lo, 1);
   const t0 = rows[0].date, tt = Math.max(rows[rows.length - 1].date - t0, 1);
-  const pts = rows.map(r => [((r.date - t0) / tt * (w - 24) + 12).toFixed(1), (h - 12 - (r.value - lo) / span * (h - 24)).toFixed(1)]);
+  const pts = rows.map(r => [((r.date - t0) / tt * (w - 20) + 10).toFixed(1), (h - 10 - (r.value - lo) / span * (h - 20)).toFixed(1)]);
   const last = rows[rows.length - 1], first = rows[0], diff = Math.round(last.value - first.value);
   const est = rows.some(r => r.estimate);
   const dir = diff > 0 ? 'gain' : diff < 0 ? 'loss' : 'flat';
@@ -176,7 +176,7 @@ function iratingHtml(rows) {
     '<span class="chg ' + dir + '">' + (diff > 0 ? '+' : diff < 0 ? '−' : '') + Math.abs(diff) + '</span> <span class="k">' + rows.length + ' RACES</span></div>' +
     '<svg class="irline" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="iRating by race">' +
     '<polyline class="join ir ' + dir + '" points="' + pts.map(p => p.join(',')).join(' ') + '"/>' +
-    pts.map((p, i) => '<circle class="dot ir' + (i === pts.length - 1 ? ' latest' : '') + '" cx="' + p[0] + '" cy="' + p[1] + '" r="' + (i === pts.length - 1 ? 8 : 5) + '"/>').join('') + '</svg></div>';
+    pts.map((p, i) => '<circle class="dot ir' + (i === pts.length - 1 ? ' latest' : '') + '" cx="' + p[0] + '" cy="' + p[1] + '" r="' + (i === pts.length - 1 ? 6 : 4) + '"/>').join('') + '</svg></div>';
 }
 
 // ---------------------------------------------------------------- the section
@@ -199,15 +199,15 @@ function draw(p, opts) {
   } else {
     const first = sessions[0], last = sessions[sessions.length - 1], diff = last.best - first.best;
     h += '<div class="rp-grid"><div class="rp-dots">' + dotsSvg(sessions) +
-      '<p class="rp-key"><span class="sw best"></span>BEST LAP <span class="sw avg"></span>AVG BEST 5</p>' +
-      '<p class="rp-env">' + esc(sessionEnvLine(last)) + '</p></div>';
+      '<div class="rp-foot"><p class="rp-key"><span class="sw best"></span>BEST LAP <span class="sw avg"></span>AVG BEST 5</p>' +
+      '<p class="rp-env">' + esc(sessionEnvLine(last)) + '</p></div></div>';
     const tr = trendsFor(p, opts && opts.corners);
     // BEST 1:35.106 · −0.798 · SINCE 6 NOV (the change in thousandths, green when quicker)
     h += '<div class="rp-side">' +
       '<p class="rp-sum">' + pair('BEST', lap(last.best)) + '<span class="chg ' + (diff < -0.0005 ? 'gain' : diff > 0.0005 ? 'loss' : 'flat') + '">' +
       esc(window.Fmt.gap(diff)) + '</span> ' + pair('SINCE', dayLabel(first.date).toUpperCase()) + '</p><div class="rp-trend">';
     const row = (t, dir) => '<p class="trend ' + dir + '"><span class="cn">' + esc(t.name) + '</span> <span class="nums">' + esc(t.nums) + '</span></p>';
-    const moving = tr.filter(t => t.n >= 2).slice(0, 6);
+    const moving = tr.filter(t => t.n >= 2).slice(0, 4);
     if (moving.length) h += '<p class="rp-lbl">' + (moving[0].absolute ? 'MEDIAN CORNER TIME' : 'TIME LOST') + '</p>' + moving.map(t => row(t, t.dir)).join('');
     h += '</div>';
     const ir = iratingRows(p);
@@ -241,10 +241,12 @@ function load() {
 export function mount(el, ctx, opts) {
   unmount();
   host = el; ctxRef = ctx; optsRef = opts || {}; libSeen = undefined; libAsked = false;
-  if (!document.querySelector('link[data-page="review-progress"]')) {
-    const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('./review-progress.css', import.meta.url).href; l.dataset.page = 'review-progress';
+  let l = document.querySelector('link[data-sheet="review-progress"], link[data-page="review-progress"]');
+  if (!l) {
+    l = document.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('./review-progress.css', import.meta.url).href;
     document.head.appendChild(l);
   }
+  l.dataset.page = 'review'; l.dataset.sheet = 'review-progress'; l.disabled = false;
   host.innerHTML = '<section class="rprog" aria-label="Progress">' + head(optsRef) + '<p class="rp-empty">READING SESSIONS</p></section>';
   if (ctx.data && ctx.data.onList) offs.push(ctx.data.onList('review', () => load()));
   load();

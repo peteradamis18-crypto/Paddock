@@ -220,7 +220,36 @@ namespace IRDash
             catch { }
             return st;
         }
-        static string Sv(Dictionary<string, string> st, string k) { string v; return st.TryGetValue(k, out v) ? v : ""; }
+        static string Sv(Dictionary<string, string> st, string k) { string v; return st.TryGetValue(k, out v) ? FixUtf8(v) : ""; }
+
+        // Repair UTF-8 mojibake (e.g. "AutÃ³dromo" -> "Autódromo", "NÃ¼rburgring" -> "Nürburgring") when UTF-8 bytes
+        // from an iRacing header were previously decoded as Windows-1252/Latin-1 and re-saved as UTF-8.
+        static readonly Encoding Cp1252Strict = MakeCp1252Strict();
+        static readonly Encoding Utf8Strict = new UTF8Encoding(false, true);
+        static Encoding MakeCp1252Strict()
+        {
+            try { return Encoding.GetEncoding(1252, new EncoderExceptionFallback(), new DecoderExceptionFallback()); }
+            catch { return Encoding.GetEncoding(28591, new EncoderExceptionFallback(), new DecoderExceptionFallback()); }
+        }
+        static string FixUtf8(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return s ?? "";
+            bool suspect = false;
+            for (int i = 0; i < s.Length; i++)
+            {
+                char ch = s[i];
+                if (ch == '\u00C3' || ch == '\u00C2' || ch == '\u00E2' || ch == '\u00F0') { suspect = true; break; }
+            }
+            if (!suspect) return s;
+            try
+            {
+                byte[] bytes = Cp1252Strict.GetBytes(s);
+                string decoded = Utf8Strict.GetString(bytes);
+                if (decoded.Length > 0 && decoded.Length < s.Length) return decoded;
+            }
+            catch { }
+            return s;
+        }
 
         sealed class Combo { public string Car = "", Track = "", Layout = "", Id = ""; public DateTime When; public int Count; }   // Count: how many drives of 30 s or more (USUAL on the deck)
 
@@ -245,9 +274,9 @@ namespace IRDash
                     if (l.Length == 0 || l.StartsWith(";") || l.StartsWith("#")) continue;
                     string[] p = l.Split('|');
                     if (p.Length < 2) continue;
-                    Combo c = new Combo(); c.Car = p[0].Trim(); c.Track = p[1].Trim(); c.Layout = p.Length > 2 ? p[2].Trim() : "";
+                    Combo c = new Combo(); c.Car = FixUtf8(p[0].Trim()); c.Track = FixUtf8(p[1].Trim()); c.Layout = p.Length > 2 ? FixUtf8(p[2].Trim()) : "";
                     if (c.Car.Length == 0 || c.Track.Length == 0) continue;
-                    c.Id = Id('f', c.Car + "|" + c.Track + "|" + c.Layout);
+                    c.Id = Id('f', p[0].Trim() + "|" + p[1].Trim() + "|" + (p.Length > 2 ? p[2].Trim() : ""));
                     list.Add(c);
                 }
             }
@@ -276,10 +305,11 @@ namespace IRDash
                             if (p.Length < 13) continue;
                             double secs; long ticks;
                             if (!double.TryParse(p[2], NumberStyles.Float, CultureInfo.InvariantCulture, out secs) || secs < 30 || !long.TryParse(p[1], out ticks)) continue;
-                            string car = p[6].Trim(), track = p[7].Trim();
-                            if (car.Length == 0 || track.Length == 0) continue;
+                            string rawCar = p[6].Trim(), rawTrack = p[7].Trim();
+                            if (rawCar.Length == 0 || rawTrack.Length == 0) continue;
+                            string car = FixUtf8(rawCar), track = FixUtf8(rawTrack);
                             DateTime when = new DateTime(ticks, DateTimeKind.Utc); Combo c;
-                            if (!map.TryGetValue(car + "|" + track, out c)) { c = new Combo(); c.Car = car; c.Track = track; c.When = when; c.Id = Id('r', car + "|" + track); map[car + "|" + track] = c; }
+                            if (!map.TryGetValue(car + "|" + track, out c)) { c = new Combo(); c.Car = car; c.Track = track; c.When = when; c.Id = Id('r', rawCar + "|" + rawTrack); map[car + "|" + track] = c; }
                             else if (when > c.When) c.When = when;
                             c.Count++;
                         }
@@ -365,10 +395,10 @@ namespace IRDash
             if (f.SessionVersion == curVersion) return cur;
             curVersion = f.SessionVersion;
             string y = f.SessionYaml; Combo c = new Combo();
-            c.Track = Yaml(y, "TrackDisplayName"); c.Layout = Yaml(y, "TrackConfigName");
+            c.Track = FixUtf8(Yaml(y, "TrackDisplayName")); c.Layout = FixUtf8(Yaml(y, "TrackConfigName"));
             string me = Yaml(y, "DriverCarIdx");
             Match block = Regex.Match(y, "- CarIdx: " + Regex.Escape(me) + "\\s*\\n(.*?)(?=\\n\\s*- CarIdx:|\\n\\S|$)", RegexOptions.Singleline);
-            if (me.Length > 0 && block.Success) c.Car = Yaml(block.Groups[1].Value, "CarScreenName");
+            if (me.Length > 0 && block.Success) c.Car = FixUtf8(Yaml(block.Groups[1].Value, "CarScreenName"));
             cur = c.Car.Length > 0 && c.Track.Length > 0 ? c : null;
             return cur;
         }
@@ -422,12 +452,13 @@ namespace IRDash
                             string[] p = line.Split('\t');
                             // column 16 = layout (TrackConfigName); 15 is the fuel-laps count (this used to read 15: layouts "0", "2", "10")
                             if (p.Length < 17 || p[7].Length == 0 || p[16].Length == 0) continue;
+                            string trkClean = FixUtf8(p[7].Trim()), carClean = FixUtf8(p[6].Trim()), layClean = FixUtf8(p[16].Trim());
                             HashSet<string> set;
-                            if (!layouts.TryGetValue(p[7], out set)) { set = new HashSet<string>(StringComparer.OrdinalIgnoreCase); layouts[p[7]] = set; }
-                            set.Add(p[16]);
+                            if (!layouts.TryGetValue(trkClean, out set)) { set = new HashSet<string>(StringComparer.OrdinalIgnoreCase); layouts[trkClean] = set; }
+                            set.Add(layClean);
                             long ticks; long.TryParse(p[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out ticks);
-                            string combo = p[6].Trim() + "|" + p[7].Trim(); long oldTicks;
-                            if (p[16].Trim().Length > 0 && (!recentLayoutTicks.TryGetValue(combo, out oldTicks) || ticks > oldTicks)) { recentLayoutTicks[combo] = ticks; recentLayouts[combo] = p[16].Trim(); }
+                            string combo = carClean + "|" + trkClean; long oldTicks;
+                            if (layClean.Length > 0 && (!recentLayoutTicks.TryGetValue(combo, out oldTicks) || ticks > oldTicks)) { recentLayoutTicks[combo] = ticks; recentLayouts[combo] = layClean; }
                         }
                     }
                 }
@@ -504,7 +535,7 @@ namespace IRDash
                 {
                     Dictionary<string, object> it = o as Dictionary<string, object>;
                     if (it == null) continue;
-                    string kind = Convert.ToString(r["kind"]), name = Convert.ToString(it["name"]);
+                    string kind = Convert.ToString(r["kind"]), name = FixUtf8(Convert.ToString(it["name"]));
                     items.Add("{\"id\":" + Json_.S(Convert.ToString(it["id"])) + ",\"name\":" + Json_.S(name) + ",\"short\":" + Json_.S(kind == "car" ? ShortCar(name) : kind == "track" ? ShortTrack(name) : name) + "}");
                 }
                 return "{\"kind\":" + Json_.S(Convert.ToString(r["kind"])) + ",\"q\":" + Json_.S(Convert.ToString(r["q"])) + ",\"at\":" + Json_.S(Convert.ToString(r["at"])) +

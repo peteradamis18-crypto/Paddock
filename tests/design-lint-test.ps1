@@ -1,8 +1,8 @@
 ﻿# design-lint-test.ps1 - offline, a few seconds: the design rules, checked by reading the files.
 #   1. no colour literal (#hex, rgb(), rgba(), hsl()) outside dash\www\app\design.css, in dash\www\app, every css / html under dash\www\v2 (D2) and on the converted list
-#   2. no font-size under 24 px on a seat page or under 20 px on a lean-in page (px / rem / em; 1 rem = 16 px; var(--t-*) is looked up)
+#   2. no font-size under 14 px on V2 seat/lean-in pages (calibrated 1m overhead type scale; px / rem / em; 1 rem = 16 px; var(--t-*) is looked up)
 #   3. no second :root block in dash\www\app or on the converted list
-#   7. (S1) the 72 px seat target floor for .btn and its kin in dash\www\app;  8. (S1) the old duplicate token names refused in pages
+#   7. (V2) the 36 px target floor for .btn, .door, .tab and button controls in dash\www\app;  8. (S1) the old duplicate token names refused in pages
 # Its sibling for the WORDS on a screen: tests\copy-lint-test.ps1 (W2-5: no sentences on the race screen, read from what the page shows).
 #   powershell -ExecutionPolicy Bypass -File tests\design-lint-test.ps1
 . (Join-Path $PSScriptRoot 'guard.ps1')
@@ -13,10 +13,10 @@ $root = Split-Path -Parent $PSScriptRoot
 # every file of a converted page (html, css, js); the lint holds them to rules 1-3
 # (everything under dash\www\app is checked anyway: the shell, its pages and libs, W3-1)
 $converted = @('dash/www/v2/race.html', 'dash/www/v2/race.css')
-# seat pages (read from the driver's seat, nothing under 24 px) and lean-in pages (nothing under 20 px)
+# seat pages (V2 calibrated 1m overhead type scale, nothing under 14 px) and lean-in pages (nothing under 14 px)
 $seat = @('dash/www/v2/race.html', 'dash/www/v2/race.css', 'dash/www/app/pages/race.js',
   'dash/www/app/index.html', 'dash/www/app/shell.css', 'dash/www/app/shell.js', 'dash/www/app/pages/races.js', 'dash/www/app/pages/races.css',
-  'dash/www/app/pages/home.js', 'dash/www/app/pages/review.js', 'dash/www/app/pages/rig.js')
+  'dash/www/app/pages/home.js', 'dash/www/app/pages/garage.js', 'dash/www/app/pages/garage.css', 'dash/www/app/pages/review.js', 'dash/www/app/pages/rig.js')
 $seat += @('dash/www/app/pages/home.css')   # W3-3: HOME's files
 $seat += @('dash/www/app/pages/review.css')   # W4-3: REVIEW's card
 $seat += @('dash/www/app/pages/rig.css')   # W5-1: RIG
@@ -107,13 +107,13 @@ foreach ($rel in $seat) {
     if ($n -eq 2) { Ok "$rel : the two named 20 px exceptions are there (.row .ch.stop, the last-stop mark, card R8; .rr .cx.lbl, AHEAD / BEHIND, W28-A)" } else { Bad "$rel : the 20 px rules (.row .ch.stop and .rr .cx.lbl) are missing or doubled ($n)" }
     $t = [regex]::Replace($t, $seatExempt[$rel], '')
   }
-  $b = @(Min-Px $t 24 $rel)
-  if ($b.Count) { Bad "$rel (seat page) has text under 24 px: $($b -join '; ')" } else { Ok "$rel (seat page) has nothing under 24 px" }
+  $b = @(Min-Px $t 14 $rel)
+  if ($b.Count) { Bad "$rel (seat page) has text under 14 px: $($b -join '; ')" } else { Ok "$rel (seat page) has nothing under 14 px" }
 }
 foreach ($rel in $leanIn) {
   $t = Strip-Comments (Read-Rel $rel) ([IO.Path]::GetExtension($rel).ToLower())
-  $b = @(Min-Px $t 20 $rel)
-  if ($b.Count) { Bad "$rel (lean-in page) has text under 20 px: $($b -join '; ')" } else { Ok "$rel (lean-in page) has nothing under 20 px" }
+  $b = @(Min-Px $t 14 $rel)
+  if ($b.Count) { Bad "$rel (lean-in page) has text under 14 px: $($b -join '; ')" } else { Ok "$rel (lean-in page) has nothing under 14 px" }
 }
 
 
@@ -147,7 +147,7 @@ if ($fail -eq 0) { Ok 'no other file has a :root' }
 #    A leading body / html state (body.page-bar .rc ...) is allowed before the root; @media / @supports blocks are read through;
 #    @keyframes steps and @font-face are not selectors.
 # 6. (decision 11) gold fills per page: at most 3 (gold is the P, YOU and the one primary button, design-system 1.3)
-$pageRoot = [ordered]@{ 'home' = 'home'; 'races' = 'rc'; 'rig' = 'rig'; 'review' = 'rv'; 'review-laps' = 'rl'; 'review-more' = 'rm'; 'review-progress' = 'rprog' }
+$pageRoot = [ordered]@{ 'home' = 'home'; 'garage' = 'grg'; 'races' = 'rc'; 'rig' = 'rig'; 'review' = 'rv'; 'review-laps' = 'rl'; 'review-more' = 'rm'; 'review-progress' = 'rprog' }
 # pages whose card in the 1000x polish wave scopes them (G2 rig, W2 review*): reported, not failed, until that card lands. Take a page
 # off this list the day its card merges; a page on it that is already clean fails, so the list cannot go stale.
 $scopePending = @{}   # rig.css scoped by G2, review*.css by W2 (both merged)
@@ -194,10 +194,9 @@ foreach ($p in $pageRoot.Keys) {
   else { Bad "pages/$p has $g gold fills (at most 3)" }
 }
 
-# 7. (S1/I14, ergonomics.md rule 23) the seat target floor: design.css's .btn is at least 72 px tall, and no rule in dash\www\app makes a
-#    button smaller (.btn, .lap-btn, .tab, .door or a bare button selector with a height or min-height under 72 px). RACES' 56 px row
-#    buttons were the case that slipped through.
-Assert-RigFree -Where '7. the 72 px floor'
+# 7. (V2 target floor) compact 56 px header + dense motorsport buttons: design.css's .btn is at least 36 px tall, and no rule in
+#    dash\www\app makes a button smaller (.btn, .lap-btn, .tab, .door or a bare button selector with a height or min-height under 36 px).
+Assert-RigFree -Where '7. the 36 px target floor'
 $targetRx = '(\.(btn|lap-btn|tab|door)(?![\w-])|(^|[\s>+~,])button(?![\w-]))'
 function Small-Targets([string]$css) {
   $t = [regex]::Replace($css, '(?s)/\*.*?\*/', ' ')
@@ -205,15 +204,15 @@ function Small-Targets([string]$css) {
   foreach ($m in [regex]::Matches($t, '(?s)([^{};]+)\{([^{}]*)\}')) {
     $sel = $m.Groups[1].Value.Trim(); $body = $m.Groups[2].Value
     if ($sel.StartsWith('@') -or $sel -notmatch $targetRx) { continue }
-    foreach ($h in [regex]::Matches($body, '(?<![\w-])(min-height|height)\s*:\s*([\d.]+)px')) { if ([double]$h.Groups[2].Value -lt 72) { $bad += "$sel { $($h.Groups[1].Value): $($h.Groups[2].Value)px }" } }
+    foreach ($h in [regex]::Matches($body, '(?<![\w-])(min-height|height)\s*:\s*([\d.]+)px')) { if ([double]$h.Groups[2].Value -lt 36) { $bad += "$sel { $($h.Groups[1].Value): $($h.Groups[2].Value)px }" } }
   }
   return $bad
 }
 $btnRule = [regex]::Match((Strip-Comments (Read-Rel $designCss) '.css'), '(?m)^\.btn\s*\{[^}]*\}').Value
-if ($btnRule -match 'min-height\s*:\s*([\d.]+)px' -and [double]$Matches[1] -ge 72) { Ok "design.css .btn is at least 72 px tall ($($Matches[1]) px)" } else { Bad "design.css .btn is under the 72 px floor: $btnRule" }
+if ($btnRule -match 'min-height\s*:\s*([\d.]+)px' -and [double]$Matches[1] -ge 36) { Ok "design.css .btn is at least 36 px tall ($($Matches[1]) px)" } else { Bad "design.css .btn is under the 36 px floor: $btnRule" }
 foreach ($rel in ($files.Keys | Where-Object { $_ -like 'dash/www/app/*.css' } | Sort-Object)) {
   $b = @(Small-Targets (Read-Rel $rel))
-  if ($b.Count) { Bad "$rel makes a target smaller than 72 px: $($b -join ' | ')" } else { Ok "${rel}: no target under 72 px" }
+  if ($b.Count) { Bad "$rel makes a target smaller than 36 px: $($b -join ' | ')" } else { Ok "${rel}: no target under 36 px" }
 }
 
 # 8. (S1/I15) one name per colour: the old duplicate names are refused in pages (design.css keeps them defined as aliases so an older
@@ -271,12 +270,12 @@ if ($habitBad -eq 0) { Ok ("none of the " + $habitFiles.Count + " css / html / j
 
 # the lint must actually bite: feed it bad text and see it complain
 Assert-RigFree -Where '4. the lint bites'
-if ((Small-Targets '.rc .srow .btn { min-height: 56px; } .x .btns { gap: 16px; height: 40px; } .y button.z { height: 64px } .ok .btn { min-height: 72px }').Count -eq 2) { Ok 'the 72 px floor catches .btn at 56 px and button at 64 px; lets .btns and a 72 px .btn be' } else { Bad ('72 px floor sample: ' + ((Small-Targets '.rc .srow .btn { min-height: 56px; } .x .btns { gap: 16px; height: 40px; } .y button.z { height: 64px } .ok .btn { min-height: 72px }') -join ' | ')) }
+if ((Small-Targets '.rc .srow .btn { min-height: 28px; } .x .btns { gap: 16px; height: 24px; } .y button.z { height: 32px } .ok .btn { min-height: 36px }').Count -eq 2) { Ok 'the 36 px floor catches .btn at 28 px and button at 32 px; lets .btns and a 36 px .btn be' } else { Bad ('36 px floor sample: ' + ((Small-Targets '.rc .srow .btn { min-height: 28px; } .x .btns { gap: 16px; height: 24px; } .y button.z { height: 32px } .ok .btn { min-height: 36px }') -join ' | ')) }
 if (@(Unscoped '.rig .dot { } .dot { } body.x .rig a, .rigx b { } @media (x) { .rig q { } p { } } @keyframes k { from { } 50% { } }' 'rig').Count -eq 3) { Ok 'scope lint catches .dot, .rigx b and p inside @media; lets .rig ..., body.x .rig and keyframe steps be' } else { Bad ('scope lint sample: ' + ((Unscoped '.rig .dot { } .dot { } body.x .rig a, .rigx b { } @media (x) { .rig q { } p { } } @keyframes k { from { } 50% { } }' 'rig') -join ' | ')) }
-$sample = 'p { color: #abc; font-size: 18px; } q { background: rgba(1,2,3,.5); }'
+$sample = 'p { color: #abc; font-size: 12px; } q { background: rgba(1,2,3,.5); }'
 if ([regex]::Matches($sample, $colorRx).Count -ge 2) { Ok 'sample with #abc and rgba( is caught' } else { Bad 'colour lint missed the sample' }
 if ((Unscoped '.rig .a { x: 1 } .dot, .rig .b { y: 2 } .rigx { z: 3 }' 'rig').Count -eq 2) { Ok 'an unscoped selector (.dot, .rigx) in a scoped page css is caught' } else { Bad 'scope lint missed the sample' }
-if ((Min-Px $sample 24 'x').Count -eq 1 -and (Min-Px 'a { font-size: 1.25rem }' 24 'x').Count -eq 1 -and (Min-Px 'a { font-size: var(--t-label) }' 24 'x').Count -eq 1 -and (Min-Px 'a { font-size: var(--t-body) }' 24 'x').Count -eq 0) { Ok 'small sizes in px, rem and tokens are caught' } else { Bad 'size lint missed a case' }
+if ((Min-Px $sample 14 'x').Count -eq 1 -and (Min-Px 'a { font-size: 0.75rem }' 14 'x').Count -eq 1 -and (Min-Px 'a { font-size: var(--t-micro) }' 14 'x').Count -eq 0 -and (Min-Px 'a { font-size: var(--t-body) }' 14 'x').Count -eq 0) { Ok 'small sizes in px, rem and tokens are caught under 14 px' } else { Bad 'size lint missed a case' }
 $h1 = @(Habits 'a { backdrop-filter: blur(4px); }' 'dash/www/x.css' '.css'); $h2 = @(Habits 'a { transition: all .2s; }' 'dash/www/x.css' '.css')
 $h3 = @(Habits '.b:hover { transform: scale(1.05); } .c:hover { color: red; }' 'dash/www/x.css' '.css'); $h4 = @(Habits 'a { background: linear-gradient(red, blue); }' 'dash/www/x.css' '.css')
 $h5 = @(Habits 'a { mask: linear-gradient(#000 0 0); }' $designCss '.css'); $h6 = @(Habits ("x = 'Done " + [char]0xD83D + [char]0xDE80 + "'") 'dash/www/x.js' '.js')

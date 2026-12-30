@@ -1,95 +1,137 @@
-/* REVIEW screen 2: the laps (W4-4, docs/rework/PLAN.md 4.4; W2 polish). Colours and sizes come from design.css only; nothing under
-   24 px; the readouts are --t-read. The page area is 1920 x 992 under the shell's header: the map top-left, the lap chips beside it,
-   the trace stack across the middle with its readout column on the right, the corner table and its four definitions at the bottom.
-   Every selector starts with .rl, the screen's root (PLAN 7 decision 11). */
-.rl { position: absolute; inset: 0; padding: 16px 48px 16px; display: grid; grid-template-columns: 280px minmax(0, 1fr);
-  grid-template-rows: 204px 470px minmax(0, 1fr); gap: 12px 32px; }
+/* REVIEW screen 2: THE LAPS Pro Telemetry Workbench (W4-4). Colours and sizes come from design.css tokens only.
+   Sized cleanly for 1920x1024 under the 56px shell header:
+   Row 1 (214px): Track Map + 4-lens toggle on left; ← OVERVIEW + THIS LAP + REFERENCE + lap delta summary on right.
+   Row 2 (484px): Separated 6-lane trace stack (DELTA / SPEED / BRAKE % ABS / THROTTLE % COAST / STEERING / GEAR) + Readout.
+   Row 3 (minmax(0, 1fr)): 10-column Corner Breakdown Table with sticky header and smooth scroll.
+   Every selector starts with .rl, the screen's root. */
+.rl {
+  position: absolute;
+  inset: 0;
+  padding: 12px 36px 14px;
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  grid-template-rows: 214px 484px minmax(0, 1fr);
+  gap: 10px 28px;
+  overflow: hidden;
+}
 .rl.only-msg > section { visibility: hidden; }
 .rl.stale > section { opacity: .45; filter: grayscale(1); }
 
-/* the map: W4-2's Map draws into this box + compact lens toggles */
-.rl .rl-map { grid-column: 1; grid-row: 1; position: relative; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 4px; }
-.rl .rl-map-host { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+/* Track map + 4-lens toggles */
+.rl .rl-map { grid-column: 1; grid-row: 1; position: relative; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 6px; }
+.rl .rl-map-host {
+  flex: 1; min-height: 0; position: relative; overflow: hidden;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-sm);
+}
+.rl .rl-map-host canvas, .rl .rl-map-host svg { max-width: 100%; max-height: 100%; display: block; }
 .rl .rl-map-lenses { flex: none; display: flex; gap: 6px; justify-content: center; }
-.rl .rl-lens { padding: 2px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--ink-3); font-size: var(--t-body); font-weight: 600; cursor: pointer; }
+.rl .rl-lens {
+  flex: 1; text-align: center; padding: 3px 6px; border: 1px solid var(--line-strong); border-radius: 4px;
+  background: var(--panel); color: var(--ink-3); font-size: var(--t-micro); font-weight: 700; letter-spacing: var(--track);
+  cursor: pointer; transition: border-color var(--fast) var(--ease), color var(--fast) var(--ease);
+}
+.rl .rl-lens:hover { border-color: var(--ink); color: var(--ink); }
 .rl .rl-lens.on { border-color: var(--ink); background: var(--raise); color: var(--ink); }
-.rl .rl-refs { flex-wrap: nowrap; align-items: center; overflow-x: auto; scrollbar-width: none; }
-.rl .rl-ref-pill { flex: none; padding: 12px 16px; border: 2px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink-3); font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); cursor: pointer; white-space: nowrap; }
-.rl .rl-ref-pill:hover { border-color: var(--ink); color: var(--ink); }
-.rl .rl-ref-pill.on { border-color: var(--ink); background: var(--raise); color: var(--ink); }
-.rl .rl-ref-pill.g61.on { border-color: var(--cyan); color: var(--cyan); }
-.rl .rl-noref-lbl { color: var(--ink-3); font-size: var(--t-body); letter-spacing: var(--track); }
 
-/* the lap buttons (.lap-btn; a chip is a status, S1/I15): THIS LAP (8 at most, P4) and the one REFERENCE chip; the chosen one has an ink edge, the best lap green */
-.rl .rl-top { grid-column: 2; grid-row: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
-.rl .rl-pick .row { display: flex; align-items: center; gap: 12px; height: 80px; }
-.rl .rl-pick .lbl { flex: 0 0 160px; font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); color: var(--ink-3); }
-.rl .rl-pick .laps { flex: 1; min-width: 0; display: flex; gap: 12px; overflow: hidden; }
-.rl .lap-btn { flex: 0 0 auto; min-width: 108px; height: 72px; padding: 0 12px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center;
-  border: 2px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); font-size: var(--t-body); line-height: 1.15; }
-.rl .lap-btn .c-n { font-weight: 600; letter-spacing: var(--track); }
-.rl .lap-btn .c-t { color: var(--ink); }
-.rl .lap-btn.dim { color: var(--ink-3); border-color: transparent; background: none; }
-.rl .lap-btn.dim .c-t { color: var(--ink-3); }
-/* P4 (findings-pass-4 item 9): his best lap in --timing-green (his own best; purple is the fastest of anyone) */
+/* Top-right workbench header bar + lap & reference selectors */
+.rl .rl-top { grid-column: 2; grid-row: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 6px; overflow: hidden; }
+.rl .rl-bar { flex: none; display: flex; align-items: center; gap: 16px; min-height: 36px; }
+.rl .rl-back { min-height: 36px; padding: 0 14px; font-size: var(--t-micro); flex: none; }
+.rl .rl-sess-title {
+  flex: 1; min-width: 0; font-size: var(--t-label); font-weight: 600; letter-spacing: var(--track); color: var(--ink-2);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.rl .rl-hint { flex: none; font-size: var(--t-micro); font-weight: 600; letter-spacing: var(--track); color: var(--ink-3); white-space: nowrap; }
+.rl .rl-reset { min-height: 34px; padding: 0 12px; font-size: var(--t-micro); flex: none; border-color: var(--gold-dim); color: var(--gold); }
+.rl .rl-reset:hover { border-color: var(--gold); background: var(--gold-wash); color: var(--gold); }
+
+.rl .rl-pick { display: flex; flex-direction: column; gap: 6px; }
+.rl .rl-pick .row { display: flex; align-items: center; gap: 12px; min-height: 60px; }
+.rl .rl-pick .row.ref-row { min-height: 40px; }
+.rl .rl-pick .lbl { flex: 0 0 126px; font-size: var(--t-micro); font-weight: 700; letter-spacing: var(--track); color: var(--ink-3); }
+.rl .rl-pick .laps { flex: 1; min-width: 0; display: flex; gap: 8px; overflow: hidden; align-items: center; }
+.rl .lap-btn {
+  flex: 0 0 auto; min-width: 98px; height: 58px; padding: 0 10px;
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: center;
+  border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--panel); color: var(--ink);
+  font-size: var(--t-label); line-height: 1.15; transition: border-color var(--fast) var(--ease), background-color var(--fast) var(--ease);
+}
+.rl .lap-btn .c-n { font-size: var(--t-micro); font-weight: 700; letter-spacing: var(--track); color: var(--ink-3); }
+.rl .lap-btn .c-t { color: var(--ink); font-size: var(--t-body); font-weight: 600; }
+.rl .lap-btn.dim { color: var(--ink-3); border-color: var(--line); background: transparent; }
+.rl .lap-btn.dim .c-t { color: var(--ink-3); font-size: var(--t-micro); }
 .rl .lap-btn.best .c-t { color: var(--timing-green); }
-/* P4 (item 8): ◀ 1-4 / 17-40 ▶ at the strip's ends (the laps that do not fit; a press pages the strip) */
-.rl .lap-btn.pg { flex-direction: row; align-items: center; justify-content: center; min-width: 0; padding: 0 14px; font-weight: 600; letter-spacing: var(--track);
-  color: var(--ink-3); border-color: transparent; background: none; white-space: nowrap; }
-/* the REFERENCE chip: VS LAP 9 over its time, the mode (BEST / PREV / FIELD) beside them */
-.rl .lap-btn.ref { display: grid; grid-template-columns: auto auto; grid-template-rows: auto auto; column-gap: 20px; align-content: center; }
-.rl .lap-btn.ref .c-n { grid-column: 1; grid-row: 1; }
-.rl .lap-btn.ref .c-t { grid-column: 1; grid-row: 2; }
-.rl .lap-btn.ref .c-m { grid-column: 2; grid-row: 1 / span 2; align-self: center; font-weight: 600; letter-spacing: var(--track); color: var(--ink-3); }
-.rl .lap-btn.ref.none { color: var(--ink-3); }
-/* P3 (findings-pass-3 item 7): the chosen chip in a 3 px --ink frame (gold is the one button only) */
-.rl .lap-btn.on { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.rl .lap-btn.pg {
+  flex-direction: row; align-items: center; justify-content: center; min-width: 0; padding: 0 12px;
+  font-size: var(--t-micro); font-weight: 700; letter-spacing: var(--track); color: var(--ink-3);
+  border-color: var(--line); background: transparent; white-space: nowrap;
+}
+.rl .lap-btn.on { border-color: var(--ink); background: var(--raise); box-shadow: inset 0 0 0 1px var(--ink); }
+.rl .lap-btn.on .c-n { color: var(--ink); }
 .rl .lap-btn:hover:not(:disabled), .rl .lap-btn:focus-visible { border-color: var(--ink); }
 .rl .lap-btn:disabled { opacity: .3; cursor: default; }
 
-/* the lap against its reference and the theoretical best, as stat pairs (a caps label, then its number) */
-.rl .rl-sum { display: flex; justify-content: space-between; gap: 32px; margin-top: 4px; font-size: var(--t-body); line-height: 1.3; white-space: nowrap; }
-.rl .rl-vs, .rl .rl-opt { display: flex; align-items: baseline; gap: 24px; overflow: hidden; }
-.rl .rl-sum .sp { display: inline-flex; align-items: baseline; gap: 10px; }
-.rl .rl-sum .k { font-weight: 600; letter-spacing: var(--track); color: var(--ink-3); }
-.rl .rl-sum .v { color: var(--ink); }
-.rl .rl-sum .sp.why .v { font-weight: 600; letter-spacing: var(--track); color: var(--ink-3); }
-.rl .rl-vs b { font-weight: 600; color: var(--ink); }
-.rl .rl-vs b.gain { color: var(--gain); } .rl .rl-vs b.loss { color: var(--loss); }
+.rl .rl-refs { flex-wrap: nowrap; align-items: center; overflow-x: auto; scrollbar-width: none; }
+.rl .rl-ref-pill {
+  flex: none; padding: 7px 14px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm);
+  background: var(--panel); color: var(--ink-3); font-size: var(--t-label); font-weight: 600; letter-spacing: var(--track);
+  cursor: pointer; white-space: nowrap; transition: border-color var(--fast) var(--ease), color var(--fast) var(--ease);
+}
+.rl .rl-ref-pill:hover { border-color: var(--ink); color: var(--ink); }
+.rl .rl-ref-pill.on { border-color: var(--ink); background: var(--raise); color: var(--ink); }
+.rl .rl-ref-pill.g61.on { border-color: var(--cyan); color: var(--cyan); background: var(--cyan-wash); }
+.rl .rl-noref-lbl { color: var(--ink-3); font-size: var(--t-label); letter-spacing: var(--track); }
 
-/* the stack: W4-2's Chart draws the rows; the readout column beside it always shows both laps at the cursor */
-/* the stack keeps its fixed row (430 px): the chart's canvas is 100 % of its box and the readout copies the chart's height, so a box that
-   could grow fed itself and the stack spread over the corner table (W2: seen on SHOW from the card, a few seconds after the zoom) */
-.rl .rl-stack { grid-column: 1 / -1; grid-row: 2; position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 380px; grid-template-rows: minmax(0, 1fr);
-  min-height: 0; overflow: hidden; gap: 24px; border-top: 2px solid var(--line); padding-top: 12px; transition: opacity var(--fast) var(--ease); }
+/* Lap vs Reference delta + Optimal summary bar */
+.rl .rl-sum { display: flex; justify-content: space-between; align-items: baseline; gap: 24px; font-size: var(--t-body); line-height: 1.2; white-space: nowrap; }
+.rl .rl-vs, .rl .rl-opt { display: flex; align-items: baseline; gap: 20px; overflow: hidden; }
+.rl .rl-sum .sp { display: inline-flex; align-items: baseline; gap: 8px; }
+.rl .rl-sum .k { font-size: var(--t-micro); font-weight: 700; letter-spacing: var(--track); color: var(--ink-3); }
+.rl .rl-sum .v { color: var(--ink); font-weight: 600; }
+.rl .rl-sum .sp.why .v { font-size: var(--t-micro); font-weight: 700; letter-spacing: var(--track); color: var(--ink-3); }
+.rl .rl-vs b { font-weight: 700; color: var(--ink); }
+.rl .rl-vs b.gain { color: var(--gain); }
+.rl .rl-vs b.loss { color: var(--loss); }
+
+/* Row 2: 6-lane telemetry stack (DELTA, SPEED, BRAKE % ABS, THROTTLE % COAST, STEERING, GEAR) + Readout */
+.rl .rl-stack {
+  grid-column: 1 / -1; grid-row: 2; position: relative;
+  display: grid; grid-template-columns: minmax(0, 1fr) 380px; grid-template-rows: minmax(0, 1fr);
+  min-height: 0; overflow: hidden; gap: 20px; border-top: 1px solid var(--line); padding-top: 8px;
+  transition: opacity var(--fast) var(--ease);
+}
 .rl .rl-stack.busy { opacity: .5; }
-.rl .rl-chart { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+.rl .rl-chart { position: relative; min-width: 0; min-height: 0; overflow: hidden; cursor: crosshair; }
 .rl .rl-readout { min-width: 0; min-height: 0; overflow: hidden; font-size: var(--t-read); line-height: 1.15; }
-/* P3 (item 7): the readout's key (LAP 7 / BEST) is condensed, never cut; the short GEAR row shows its whole line */
 .rl .rl-readout .chro-k { overflow: visible; text-overflow: clip; letter-spacing: 0; }
 .rl .rl-readout .chro-row[data-key="gear"] { overflow: visible; }
 .rl .rl-noref { position: absolute; left: 50%; top: 56px; transform: translateX(-50%); margin: 0; font-size: var(--t-body); letter-spacing: var(--track); color: var(--ink-3); pointer-events: none; }
 .rl .rl-chartmsg { margin: 0; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: var(--t-body); letter-spacing: var(--track); color: var(--ink-3); }
 
-/* the corner table: one row per corner; a press zooms the stack to it; the corner under the cursor is lit */
-.rl .rl-corners { grid-column: 1 / -1; grid-row: 3; min-height: 0; display: flex; flex-direction: column; }
-.rl .rl-tblbox { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; }
-.rl .rl-tbl th { padding: 4px 12px; background: var(--bg); position: sticky; top: 0; z-index: 1; font-size: var(--t-body); }
-.rl .rl-tbl thead tr:nth-child(2) th { top: 37px; }
-.rl .rl-tbl th.grp { text-align: center; border-bottom: 0; color: var(--ink); }
-.rl .rl-tbl td { padding: 6px 12px; line-height: 1.2; }
-.rl .rl-tbl tbody tr { cursor: pointer; }
+/* Row 3: 10-column Corner Breakdown Table */
+.rl .rl-corners { grid-column: 1 / -1; grid-row: 3; min-height: 0; display: flex; flex-direction: column; border-top: 1px solid var(--line); padding-top: 6px; }
+.rl .rl-tblbox { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+.rl .rl-tbl th {
+  padding: 6px 10px; background: var(--bg); position: sticky; top: 0; z-index: 2;
+  font-size: var(--t-micro); white-space: nowrap;
+}
+.rl .rl-tbl td { padding: 6px 10px; font-size: var(--t-body); line-height: 1.2; white-space: nowrap; }
+.rl .rl-tbl tbody tr { cursor: pointer; transition: background-color var(--fast) var(--ease); }
 .rl .rl-tbl tbody tr:hover td { background: var(--panel); }
-.rl .rl-tbl tr.on td { background: var(--panel); }
+.rl .rl-tbl tr.on td { background: var(--raise); }
+.rl .rl-tbl tr.on td:first-child { box-shadow: inset 3px 0 0 var(--gold); }
 .rl .rl-tbl tr.on .cn { color: var(--ink); }
 .rl .rl-tbl .cn { font-weight: 600; white-space: nowrap; }
-.rl .rl-tbl .det { font-weight: 600; letter-spacing: var(--track); color: var(--ink-3); }
+.rl .rl-tbl .det { font-size: var(--t-micro); font-weight: 700; letter-spacing: var(--track); color: var(--ink-3); }
 .rl .rl-tbl .ref { color: var(--ink-3); }
-.rl .rl-tbl .d.gain { color: var(--gain); } .rl .rl-tbl .d.loss { color: var(--loss); } .rl .rl-tbl .d.amb { color: var(--amber); }
+.rl .rl-tbl .d.gain { color: var(--gain); }
+.rl .rl-tbl .d.loss { color: var(--loss); }
+.rl .rl-tbl .d.amb { color: var(--amber); }
 .rl .rl-tbl .none { color: var(--ink-3); letter-spacing: var(--track); }
 
-/* one label when there is nothing to draw: working, no full lap, Paddock not running */
-.rl .rl-msg { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; text-align: center; }
+/* Full-screen status messages (includes ← OVERVIEW button) */
+.rl .rl-msg { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; text-align: center; z-index: 4; }
 .rl .rl-msg .rl-say { margin: 0; font-size: var(--t-title); line-height: 1.1; letter-spacing: var(--track); color: var(--ink); }
 .rl .rl-msg .rl-sub { margin: 0; font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track); color: var(--ink-3); }
 @media (prefers-reduced-motion: reduce) { .rl .rl-stack { transition: none; } }

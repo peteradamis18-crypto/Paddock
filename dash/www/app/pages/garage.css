@@ -118,6 +118,8 @@
 .grg .of-when.hot { color: var(--gold); }
 .grg .of-sub { font-size: var(--t-micro); font-weight: 600; color: var(--ink-3); letter-spacing: .06em; }
 .grg .of-thumb { width: 88px; height: 50px; object-fit: contain; border-radius: 4px; background: var(--bg); border: 1px solid var(--rule); flex: none; }
+.grg .of-thumb.ph { display: flex; align-items: center; justify-content: center; padding: 4px; color: var(--ink-3); }
+.grg .of-thumb.ph .car-sil { width: 74px; height: 28px; }
 .grg .of-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .grg .of-main b { font-size: var(--t-body); font-weight: 700; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .grg .of-main > span { font-size: var(--t-label); color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -164,7 +166,8 @@
   background: var(--panel);
 }
 .grg .md-sel-img { width: 164px; height: 92px; object-fit: contain; border-radius: var(--radius-sm); background: var(--bg); border: 1px solid var(--line); flex: none; }
-.grg .md-sel-img.ph { display: flex; align-items: center; justify-content: center; font-size: var(--t-label); font-weight: 700; color: var(--ink-3); }
+.grg .md-sel-img.ph { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 8px; font-size: var(--t-micro); font-weight: 700; color: var(--ink-3); text-align: center; }
+.grg .md-sel-img.ph .car-sil { width: 118px; height: 42px; color: var(--gold); }
 .grg .md-sel-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .grg .md-sel-info .k { font-size: var(--t-micro); font-weight: 700; color: var(--gold); letter-spacing: .1em; }
 .grg .md-sel-info b { font-size: var(--t-read); font-weight: 700; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -211,7 +214,9 @@
 .grg .cb-card:hover { border-color: var(--line-strong); background: var(--raise); }
 .grg .cb-card.on { border-color: var(--gold); background: var(--gold-wash); }
 .grg .cb-img { width: 100%; height: 84px; object-fit: contain; border-radius: 4px; background: var(--bg); }
-.grg .cb-img.ph { display: flex; align-items: center; justify-content: center; font-size: var(--t-label); font-weight: 700; color: var(--ink-3); }
+.grg .cb-img.ph { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 6px; font-size: var(--t-micro); font-weight: 700; color: var(--ink-3); text-align: center; border: 1px solid var(--rule); }
+.grg .cb-img.ph .car-sil { width: 120px; height: 44px; color: var(--ink-3); }
+.grg .cb-img.ph span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; letter-spacing: .06em; text-transform: uppercase; }
 .grg .cb-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .grg .cb-meta b { font-size: var(--t-label); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .grg .cb-meta span { font-size: var(--t-micro); color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -270,7 +275,8 @@
   background: var(--panel);
 }
 .grg .lv-img { width: 220px; height: 112px; object-fit: contain; border-radius: var(--radius-sm); background: var(--bg); border: 1px solid var(--rule); flex: none; }
-.grg .lv-img.ph { display: flex; align-items: center; justify-content: center; font-size: var(--t-label); font-weight: 700; color: var(--ink-3); padding: 12px; text-align: center; }
+.grg .lv-img.ph { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-size: var(--t-micro); font-weight: 700; color: var(--ink-3); padding: 12px; text-align: center; }
+.grg .lv-img.ph .car-sil { width: 144px; height: 50px; color: var(--gold); }
 .grg .lv-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .grg .lv-info .k { font-size: var(--t-micro); font-weight: 700; color: var(--gold); letter-spacing: .1em; }
 .grg .lv-info b { font-size: var(--t-read); font-weight: 700; color: var(--ink); }
@@ -324,11 +330,13 @@
   min-height: 0;
   overflow-y: auto;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
   gap: 10px;
   align-content: start;
 }
 .grg .lv-card {
+  min-width: 0;
+  overflow: hidden;
   padding: 12px;
   border-radius: var(--radius);
   border: 1px solid var(--line);
@@ -340,7 +348,7 @@
 .grg .lv-card.on { border-color: var(--gain); background: var(--gain-wash); }
 .grg .lv-card-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .grg .lv-card-top b { font-size: var(--t-label); font-weight: 700; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.grg .lv-card-tags { display: flex; gap: 6px; }
+.grg .lv-card-tags { display: flex; flex-wrap: wrap; gap: 6px; }
 
 .grg .lv-dl-form { display: flex; flex-direction: column; gap: 8px; }
 .grg .lv-packs { display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }

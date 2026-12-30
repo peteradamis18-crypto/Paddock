@@ -1,11 +1,14 @@
-// Pro Livery Downloader & Trading Paints Integration (dash\src\livery_pack.cs):
+// Pro Livery TGA/Spec Generator V2, Starter Pack & Trading Paints Integration (dash\src\livery_pack.cs):
 // Self-contained static class LiveryPack:
 //   - TradingPaintsStatusJson()       : checks if Trading Paints.exe is installed/running
 //   - InstallOrLaunchTradingPaints()  : 1-click launch via explorer.exe or opens official Trading Paints installer page
-//   - CatalogJson(carPath)            : curated Pro Livery Registry (plus optional dash\liveries\catalog.json overrides)
-//   - Download(carPath, urlOrId)      : downloads direct HTTPS .tga (and optional _spec.tga) OR applies curated Pro Livery
-//                                       into Documents\iRacing\paint\<carPath>\car_<custId>.tga with strict TGA header
-//                                       validation, followed by automatic IRSDK texture reload broadcast.
+//   - CatalogJson(carPath)            : 17+ curated Pro Livery Registry (plus optional dash\liveries\catalog.json overrides)
+//   - Download(carPath, urlOrId)      : downloads direct HTTPS .tga (and optional _spec.tga) OR procedurally generates
+//                                       crisp 1024x1024 uncompressed 24-bit .tga + matching 1024x1024 _spec.tga
+//                                       (R=metallic, G=roughness, B=clearcoat), saves named paddock_<slug>.tga copy,
+//                                       copies to car_<custId>.tga + car_spec_<custId>.tga, and fires ReloadTextures().
+//   - InstallStarterPack()            : 1-click command (a=install_starter) installing signature Pro Liveries for
+//                                       Peter's 5 most-driven cars in ~1 second.
 // C# 5 only (Windows' csc).
 using System;
 using System.Collections.Generic;
@@ -26,6 +29,7 @@ namespace IRDash
         const int MaxTgaBytes = 32 * 1024 * 1024;
         const int MinTgaDim = 64;
         const int MaxTgaDim = 8192;
+        const int SynthDim = 1024;
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern uint RegisterWindowMessage(string s);
         [DllImport("user32.dll")] static extern bool SendNotifyMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
@@ -38,22 +42,59 @@ namespace IRDash
 
         sealed class ProLivery
         {
-            public string Id, CarPath, Name, Team, Series, Finish, AccentHex, BaseHex, StripeHex, TgaUrl, SpecUrl;
+            public string Id, CarPath, AltCarPaths, Aliases, Name, Team, Series, Finish, Pattern, BaseHex, AccentHex, StripeHex, TgaUrl, SpecUrl;
         }
 
+        // 17 iconic motorsport liveries covering all of Peter's driven cars (+ 1 universal Paddock edition)
         static readonly ProLivery[] BuiltinCatalog = new ProLivery[]
         {
-            new ProLivery { Id = "ferrari296-afcorse-51", CarPath = "ferrari296gt3", Name = "AF Corse #51 Factory Red", Team = "AF Corse", Series = "GTWC / WEC", Finish = "metallic", BaseHex = "#B80F16", AccentHex = "#F2C94C", StripeHex = "#FFFFFF", TgaUrl = "", SpecUrl = "" },
-            new ProLivery { Id = "ferrari296-atelier-nero", CarPath = "ferrari296gt3", Name = "Scuderia Atelier Carbon & Gold", Team = "Paddock Atelier", Series = "GT3", Finish = "matte", BaseHex = "#141519", AccentHex = "#D4AF37", StripeHex = "#9E1B1B", TgaUrl = "", SpecUrl = "" },
-            new ProLivery { Id = "porsche992-manthey-grello", CarPath = "porsche992rgt3", Name = "Manthey Grello Works", Team = "Manthey EMA", Series = "DTM / IGTC", Finish = "gloss", BaseHex = "#D7E800", AccentHex = "#00A859", StripeHex = "#111214", TgaUrl = "", SpecUrl = "" },
-            new ProLivery { Id = "porsche992-weissach-silver", CarPath = "porsche992rgt3", Name = "Weissach Motorsport Silver", Team = "Porsche Motorsport", Series = "IMSA / WEC", Finish = "metallic", BaseHex = "#C8CDD2", AccentHex = "#C8102E", StripeHex = "#181A1F", TgaUrl = "", SpecUrl = "" },
-            new ProLivery { Id = "bmwm4gt3-wrt-46", CarPath = "bmwm4gt3", Name = "BMW M Team WRT Works", Team = "Team WRT", Series = "GTWC", Finish = "metallic", BaseHex = "#F4F6F8", AccentHex = "#0066B1", StripeHex = "#E2231A", TgaUrl = "", SpecUrl = "" },
-            new ProLivery { Id = "amggt3-gruppe-m", CarPath = "mercedesamgevogt3", Name = "Mercedes-AMG Petronas Silver", Team = "AMG Customer Racing", Series = "IGTC", Finish = "metallic", BaseHex = "#B4BDC4", AccentHex = "#00D2BE", StripeHex = "#101216", TgaUrl = "", SpecUrl = "" },
-            new ProLivery { Id = "mclaren720-papaya-pro", CarPath = "mclaren720sgt3evo", Name = "McLaren Papaya Works", Team = "McLaren GT", Series = "GTWC", Finish = "gloss", BaseHex = "#FF8000", AccentHex = "#15171C", StripeHex = "#00A3E0", TgaUrl = "", SpecUrl = "" },
-            new ProLivery { Id = "porschecup-mobil1", CarPath = "porsche992cup", Name = "Supercup Works White", Team = "Porsche Supercup", Series = "PMSC", Finish = "gloss", BaseHex = "#F2F4F7", AccentHex = "#D5001C", StripeHex = "#1C222B", TgaUrl = "", SpecUrl = "" },
-            new ProLivery { Id = "sfl-prema-blue", CarPath = "superformulalights324", Name = "Championship Works Blue", Team = "Works Formula", Series = "SFL", Finish = "metallic", BaseHex = "#0B2D6B", AccentHex = "#F5C400", StripeHex = "#FFFFFF", TgaUrl = "", SpecUrl = "" },
-            new ProLivery { Id = "mx5-global-red", CarPath = "mx5 mx52016", Name = "Soul Red Works Cup", Team = "Mazda Motorsport", Series = "Global MX-5 Cup", Finish = "metallic", BaseHex = "#A50D1E", AccentHex = "#FFFFFF", StripeHex = "#14161A", TgaUrl = "", SpecUrl = "" },
-            new ProLivery { Id = "universal-paddock-gold", CarPath = "*", Name = "Paddock Black & Gold Edition", Team = "Paddock Racing", Series = "All Cars", Finish = "matte", BaseHex = "#111216", AccentHex = "#D4AF37", StripeHex = "#F4F4F6", TgaUrl = "", SpecUrl = "" }
+            // Mercedes-AMG GT3 Evo (3)
+            new ProLivery { Id = "amg-petronas", Aliases = "amggt3-gruppe-m", CarPath = "mercedesamgevogt3", Name = "AMG Petronas Silver Arrows", Team = "Mercedes-AMG Petronas", Series = "GTWC / IGTC", Finish = "metallic", Pattern = "arrows", BaseHex = "#B8C0C8", AccentHex = "#00D2BE", StripeHex = "#111418", TgaUrl = "", SpecUrl = "" },
+            new ProLivery { Id = "amg-winward-57", CarPath = "mercedesamgevogt3", Name = "Winward Racing #57 Black/Gold", Team = "Winward Racing", Series = "IMSA / DTM", Finish = "matte", Pattern = "carbon", BaseHex = "#121317", AccentHex = "#D4AF37", StripeHex = "#E8E8EC", TgaUrl = "", SpecUrl = "" },
+            new ProLivery { Id = "amg-sunenergy1", CarPath = "mercedesamgevogt3", Name = "SunEnergy1 Chrome/Blue", Team = "SunEnergy1 Racing", Series = "IGTC / Bathurst 12H", Finish = "chrome", Pattern = "chrome", BaseHex = "#CFD6DE", AccentHex = "#0077FF", StripeHex = "#FF4D00", TgaUrl = "", SpecUrl = "" },
+
+            // BMW M4 GT3 & Z4 GT3 (2)
+            new ProLivery { Id = "bmw-wrt-works", Aliases = "bmwm4gt3-wrt-46", CarPath = "bmwm4gt3", AltCarPaths = "bmwz4gt3", Name = "BMW M Team WRT Works", Team = "Team WRT", Series = "GTWC / WEC", Finish = "metallic", Pattern = "works", BaseHex = "#F4F6F9", AccentHex = "#0066B1", StripeHex = "#E2231A", TgaUrl = "", SpecUrl = "" },
+            new ProLivery { Id = "bmw-paul-miller", CarPath = "bmwz4gt3", AltCarPaths = "bmwm4gt3", Name = "Paul Miller Racing #1 Snow/Blue", Team = "Paul Miller Racing", Series = "IMSA GTD Pro", Finish = "gloss", Pattern = "works", BaseHex = "#F7F9FC", AccentHex = "#0052A5", StripeHex = "#00A9E0", TgaUrl = "", SpecUrl = "" },
+
+            // Ferrari 296 GT3 (2)
+            new ProLivery { Id = "ferrari-afcorse-51", Aliases = "ferrari296-afcorse-51", CarPath = "ferrari296gt3", Name = "AF Corse #51 Factory Red", Team = "AF Corse", Series = "GTWC / WEC", Finish = "metallic", Pattern = "works", BaseHex = "#B80F16", AccentHex = "#F5C400", StripeHex = "#FFFFFF", TgaUrl = "", SpecUrl = "" },
+            new ProLivery { Id = "ferrari-atelier-carbon", Aliases = "ferrari296-atelier-nero", CarPath = "ferrari296gt3", Name = "Scuderia Atelier Carbon & Gold", Team = "Paddock Atelier", Series = "GT3", Finish = "carbon", Pattern = "carbon", BaseHex = "#141519", AccentHex = "#D4AF37", StripeHex = "#A5121B", TgaUrl = "", SpecUrl = "" },
+
+            // Porsche 992 GT3 R & 992 Cup (3)
+            new ProLivery { Id = "manthey-grello", Aliases = "porsche992-manthey-grello", CarPath = "porsche992rgt3", AltCarPaths = "porsche992cup", Name = "Manthey Grello Works", Team = "Manthey EMA", Series = "NLS / DTM / IGTC", Finish = "gloss", Pattern = "grello", BaseHex = "#D7E800", AccentHex = "#00A859", StripeHex = "#111316", TgaUrl = "", SpecUrl = "" },
+            new ProLivery { Id = "porsche-weissach-silver", Aliases = "porsche992-weissach-silver,porschecup-mobil1", CarPath = "porsche992cup", AltCarPaths = "porsche992rgt3", Name = "Weissach Motorsport Silver", Team = "Porsche Motorsport", Series = "PMSC / IMSA", Finish = "metallic", Pattern = "martini", BaseHex = "#C8CDD3", AccentHex = "#C8102E", StripeHex = "#181B22", TgaUrl = "", SpecUrl = "" },
+            new ProLivery { Id = "porsche-ao-rexy", CarPath = "porsche992rgt3", AltCarPaths = "porsche992cup", Name = "AO Racing Rexy Green", Team = "AO Racing", Series = "IMSA GTD Pro", Finish = "gloss", Pattern = "grello", BaseHex = "#39B54A", AccentHex = "#F7F8FA", StripeHex = "#14171A", TgaUrl = "", SpecUrl = "" },
+
+            // McLaren 720S GT3 Evo (1)
+            new ProLivery { Id = "mclaren-papaya", Aliases = "mclaren720-papaya-pro", CarPath = "mclaren720sgt3evo", AltCarPaths = "mclaren720sgt3", Name = "McLaren Papaya Works", Team = "McLaren GT", Series = "GTWC / WEC", Finish = "gloss", Pattern = "grello", BaseHex = "#FF8000", AccentHex = "#14161B", StripeHex = "#00A3E0", TgaUrl = "", SpecUrl = "" },
+
+            // Toyota GR86 (2)
+            new ProLivery { Id = "gr86-gazoo", CarPath = "toyotagr86", Name = "Gazoo Racing #86 White/Red/Black", Team = "TOYOTA GAZOO Racing", Series = "GR Cup", Finish = "gloss", Pattern = "works", BaseHex = "#F5F6F8", AccentHex = "#EB0A1E", StripeHex = "#141518", TgaUrl = "", SpecUrl = "" },
+            new ProLivery { Id = "gr86-paddock-carbon", CarPath = "toyotagr86", Name = "Paddock Atelier Carbon Gold", Team = "Paddock Atelier", Series = "GR Cup", Finish = "carbon", Pattern = "carbon", BaseHex = "#15161B", AccentHex = "#D4AF37", StripeHex = "#E6E8EC", TgaUrl = "", SpecUrl = "" },
+
+            // Street Stock (2)
+            new ProLivery { Id = "streetstock-heritage", CarPath = "streetstock", Name = "Daytona Heritage #87 Midnight Gold", Team = "Paddock Heritage", Series = "Street Stock", Finish = "metallic", Pattern = "martini", BaseHex = "#0E1A2F", AccentHex = "#D4AF37", StripeHex = "#F2EFE6", TgaUrl = "", SpecUrl = "" },
+            new ProLivery { Id = "streetstock-martini", CarPath = "streetstock", Name = "Martini Classic Stripe", Team = "Classic Racing", Series = "Street Stock", Finish = "gloss", Pattern = "martini", BaseHex = "#F4F5F7", AccentHex = "#002F6C", StripeHex = "#D5001C", TgaUrl = "", SpecUrl = "" },
+
+            // Honda Civic Type R TCR (1)
+            new ProLivery { Id = "civic-castrol-jas", CarPath = "hondacivictyper", Name = "JAS Motorsport Castrol Works", Team = "JAS Motorsport", Series = "TCR World Tour", Finish = "gloss", Pattern = "works", BaseHex = "#F6F7F9", AccentHex = "#00853F", StripeHex = "#E31837", TgaUrl = "", SpecUrl = "" },
+
+            // Global Mazda MX-5 Cup (1)
+            new ProLivery { Id = "mx5-soul-red", Aliases = "mx5-global-red", CarPath = "mx5 mx52016", Name = "Mazda Motorsports Soul Red Crystal", Team = "Mazda Motorsports", Series = "Global MX-5 Cup", Finish = "metallic", Pattern = "arrows", BaseHex = "#A80D1E", AccentHex = "#F4F5F7", StripeHex = "#14161A", TgaUrl = "", SpecUrl = "" },
+
+            // Universal Paddock Edition
+            new ProLivery { Id = "universal-paddock-gold", CarPath = "*", Name = "Paddock Black & Gold Edition", Team = "Paddock Racing", Series = "All Cars", Finish = "matte", Pattern = "carbon", BaseHex = "#111216", AccentHex = "#D4AF37", StripeHex = "#F4F4F6", TgaUrl = "", SpecUrl = "" }
+        };
+
+        // Peter's 5 most-driven cars -> 1 signature Pro Livery each for 1-click Starter Pack
+        static readonly string[,] StarterPackEntries = new string[,]
+        {
+            { "mercedesamgevogt3", "amg-petronas" },
+            { "toyotagr86",        "gr86-gazoo" },
+            { "streetstock",       "streetstock-heritage" },
+            { "bmwz4gt3",          "bmw-wrt-works" },
+            { "hondacivictyper",   "civic-castrol-jas" }
         };
 
         public static bool Handles(string c) { return string.Equals(c, "liverypack", StringComparison.OrdinalIgnoreCase); }
@@ -66,6 +107,11 @@ namespace IRDash
             {
                 InstallOrLaunchTradingPaints();
                 return true;
+            }
+            if (string.Equals(arg, "install_starter", StringComparison.OrdinalIgnoreCase) || string.Equals(arg, "starter", StringComparison.OrdinalIgnoreCase))
+            {
+                string res = InstallStarterPack();
+                return res.IndexOf("\"ok\":true", StringComparison.Ordinal) >= 0;
             }
             if (arg.StartsWith("download:", StringComparison.OrdinalIgnoreCase))
             {
@@ -85,6 +131,19 @@ namespace IRDash
             string od = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), @"OneDrive\Documents\iRacing\paint");
             string docs = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), @"iRacing\paint");
             return Directory.Exists(od) ? od : docs;
+        }
+
+        static string ResolveCarPaintDir(string paintRoot, string targetCar)
+        {
+            string clean = (targetCar ?? "").Trim().Replace('/', '\\');
+            string direct = Path.Combine(paintRoot, clean);
+            if (Directory.Exists(direct)) return direct;
+            if (clean.IndexOf(' ') >= 0)
+            {
+                string nested = Path.Combine(paintRoot, clean.Replace(' ', '\\'));
+                if (Directory.Exists(nested)) return nested;
+            }
+            return direct;
         }
 
         static string CustId()
@@ -236,8 +295,10 @@ namespace IRDash
                             Dictionary<string, object> d = o as Dictionary<string, object>;
                             if (d == null) continue;
                             ProLivery p = new ProLivery();
-                            p.Id = Str(d, "id"); p.CarPath = Str(d, "carPath"); p.Name = Str(d, "name");
+                            p.Id = Str(d, "id"); p.CarPath = Str(d, "carPath"); p.AltCarPaths = Str(d, "altCarPaths");
+                            p.Aliases = Str(d, "aliases"); p.Name = Str(d, "name");
                             p.Team = Str(d, "team"); p.Series = Str(d, "series"); p.Finish = Str(d, "finish");
+                            p.Pattern = Str(d, "pattern");
                             p.BaseHex = Str(d, "baseHex"); p.AccentHex = Str(d, "accentHex"); p.StripeHex = Str(d, "stripeHex");
                             p.TgaUrl = Str(d, "tgaUrl"); p.SpecUrl = Str(d, "specUrl");
                             if (p.Id.Length > 0 && p.Name.Length > 0) all.Insert(0, p);
@@ -249,19 +310,52 @@ namespace IRDash
             return all;
         }
 
+        static bool CarMatchesLivery(ProLivery p, string target)
+        {
+            if (target.Length == 0) return true;
+            string pc = NormalizeCarPath(p.CarPath);
+            if (pc == "*" || string.Equals(pc, target, StringComparison.OrdinalIgnoreCase)) return true;
+            if (!string.IsNullOrEmpty(p.AltCarPaths))
+            {
+                string[] alts = p.AltCarPaths.Split(',');
+                for (int i = 0; i < alts.Length; i++)
+                {
+                    if (string.Equals(NormalizeCarPath(alts[i]), target, StringComparison.OrdinalIgnoreCase)) return true;
+                }
+            }
+            return false;
+        }
+
+        static ProLivery FindCatalogEntry(string idOrAlias)
+        {
+            string key = (idOrAlias ?? "").Trim();
+            if (key.Length == 0) return null;
+            List<ProLivery> all = LoadCatalog();
+            for (int i = 0; i < all.Count; i++)
+            {
+                ProLivery p = all[i];
+                if (string.Equals(p.Id, key, StringComparison.OrdinalIgnoreCase)) return p;
+                if (!string.IsNullOrEmpty(p.Aliases))
+                {
+                    string[] al = p.Aliases.Split(',');
+                    for (int j = 0; j < al.Length; j++)
+                        if (string.Equals(al[j].Trim(), key, StringComparison.OrdinalIgnoreCase)) return p;
+                }
+            }
+            return null;
+        }
+
         public static string CatalogJson(string carPath)
         {
             string target = NormalizeCarPath(string.IsNullOrEmpty(carPath) ? ActiveCarPath() : carPath);
             List<ProLivery> all = LoadCatalog();
             List<ProLivery> matched = new List<ProLivery>();
-            foreach (ProLivery p in all)
+            for (int i = 0; i < all.Count; i++)
             {
-                string pc = NormalizeCarPath(p.CarPath);
-                if (target.Length == 0 || pc == "*" || string.Equals(pc, target, StringComparison.OrdinalIgnoreCase))
-                    matched.Add(p);
+                if (CarMatchesLivery(all[i], target)) matched.Add(all[i]);
             }
 
-            StringBuilder sb = new StringBuilder(1024);
+            StringBuilder sb = new StringBuilder(2048);
             sb.Append("{\"carPath\":").Append(Json_.S(target))
               .Append(",\"custId\":").Append(Json_.S(CustId()))
               .Append(",\"paintDir\":").Append(Json_.S(PaintDir()))
@@ -270,13 +364,15 @@ namespace IRDash
             for (int i = 0; i < matched.Count; i++)
             {
                 ProLivery p = matched[i];
+                string emitCar = (target.Length > 0 && p.CarPath != "*") ? target : p.CarPath;
                 if (i > 0) sb.Append(',');
                 sb.Append("{\"id\":").Append(Json_.S(p.Id))
-                  .Append(",\"carPath\":").Append(Json_.S(p.CarPath))
+                  .Append(",\"carPath\":").Append(Json_.S(emitCar))
                   .Append(",\"name\":").Append(Json_.S(p.Name))
                   .Append(",\"team\":").Append(Json_.S(p.Team))
                   .Append(",\"series\":").Append(Json_.S(p.Series))
                   .Append(",\"finish\":").Append(Json_.S(p.Finish))
+                  .Append(",\"pattern\":").Append(Json_.S(p.Pattern ?? "works"))
                   .Append(",\"baseHex\":").Append(Json_.S(p.BaseHex))
                   .Append(",\"accentHex\":").Append(Json_.S(p.AccentHex))
                   .Append(",\"stripeHex\":").Append(Json_.S(p.StripeHex))
@@ -286,16 +382,57 @@ namespace IRDash
             return sb.Append("]}").ToString();
         }
 
-        // ---------------- Direct HTTPS .tga / _spec.tga Downloader & Installer ----------------
+        // ---------------- 1-Click Starter Pack for Peter's 5 Most-Driven Cars ----------------
+        public static string InstallStarterPack()
+        {
+            Stopwatch sw = Stopwatch.StartNew();
+            int total = StarterPackEntries.GetLength(0);
+            int installed = 0;
+            StringBuilder items = new StringBuilder(1024);
+            items.Append('[');
+
+            for (int i = 0; i < total; i++)
+            {
+                string car = StarterPackEntries[i, 0];
+                string lid = StarterPackEntries[i, 1];
+                string r = InstallInternal(car, lid, false);
+                bool ok = r.IndexOf("\"ok\":true", StringComparison.Ordinal) >= 0;
+                if (ok) installed++;
+                if (i > 0) items.Append(',');
+                items.Append(r);
+            }
+            items.Append(']');
+
+            bool reloaded = installed > 0 && ReloadTextures();
+            sw.Stop();
+            bool allOk = installed == total;
+            Log.W("liverypack: starter pack installed " + installed + "/" + total + " cars in " + sw.ElapsedMilliseconds + " ms (reload=" + reloaded + ")");
+
+            return "{\"ok\":" + (allOk ? "true" : "false")
+                 + ",\"installed\":" + installed.ToString(Inv)
+                 + ",\"total\":" + total.ToString(Inv)
+                 + ",\"custId\":" + Json_.S(CustId())
+                 + ",\"paintDir\":" + Json_.S(PaintDir())
+                 + ",\"reloaded\":" + (reloaded ? "true" : "false")
+                 + ",\"elapsedMs\":" + sw.ElapsedMilliseconds.ToString(Inv)
+                 + ",\"items\":" + items.ToString() + "}";
+        }
+
+        // ---------------- Direct HTTPS .tga / _spec.tga Downloader & Procedural Pro Livery Installer ----------------
         public static string Download(string carPath, string urlOrId)
+        {
+            return InstallInternal(carPath, urlOrId, true);
+        }
+
+        static string InstallInternal(string carPath, string urlOrId, bool fireReload)
         {
             string targetCar = NormalizeCarPath(string.IsNullOrEmpty(carPath) ? ActiveCarPath() : carPath);
             if (targetCar.Length == 0 || !Regex.IsMatch(targetCar, @"^[A-Za-z0-9_\\ -]+$") || targetCar.Contains(".."))
-                return DownloadResult(false, targetCar, "", "", 0, 0, false, "Invalid or empty carPath.");
+                return DownloadResult(false, targetCar, "", "", "", "", "", 0, 0, false, "Invalid or empty carPath.");
 
             string input = (urlOrId ?? "").Trim();
             if (input.Length == 0)
-                return DownloadResult(false, targetCar, "", "", 0, 0, false, "Missing livery URL or catalog ID.");
+                return DownloadResult(false, targetCar, "", "", "", "", "", 0, 0, false, "Missing livery URL or catalog ID.");
 
             string tgaUrl = "";
             string specUrl = "";
@@ -309,16 +446,13 @@ namespace IRDash
             }
             else if (input.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
             {
-                return DownloadResult(false, targetCar, "", "", 0, 0, false, "Only HTTPS URLs are permitted for direct livery downloads.");
+                return DownloadResult(false, targetCar, "", "", "", "", "", 0, 0, false, "Only HTTPS URLs are permitted for direct livery downloads.");
             }
             else
             {
-                foreach (ProLivery p in LoadCatalog())
-                {
-                    if (string.Equals(p.Id, input, StringComparison.OrdinalIgnoreCase)) { chosen = p; break; }
-                }
+                chosen = FindCatalogEntry(input);
                 if (chosen == null)
-                    return DownloadResult(false, targetCar, "", "", 0, 0, false, "Unknown livery ID: " + input);
+                    return DownloadResult(false, targetCar, "", "", "", "", "", 0, 0, false, "Unknown livery ID: " + input);
                 tgaUrl = chosen.TgaUrl ?? "";
                 specUrl = chosen.SpecUrl ?? "";
             }
@@ -337,19 +471,18 @@ namespace IRDash
                 }
                 else if (chosen != null)
                 {
-                    // Offline-safe curated Pro Livery Pack: synthesize valid 1024x1024 TGA paint + _spec.tga finish map
-                    tgaBytes = SynthesizeProLiveryTga(1024, 1024, chosen.BaseHex, chosen.AccentHex, chosen.StripeHex);
-                    specBytes = SynthesizeSpecTga(256, 256, chosen.Finish);
+                    // Offline-safe Pro Livery Generator V2: crisp 1024x1024 24-bit TGA + matched 1024x1024 _spec.tga
+                    SynthesizeProLiveryPair(SynthDim, SynthDim, chosen, out tgaBytes, out specBytes);
                 }
             }
             catch (Exception ex)
             {
-                return DownloadResult(false, targetCar, "", "", 0, 0, false, "Download failed: " + ex.Message);
+                return DownloadResult(false, targetCar, "", "", "", "", chosen != null ? chosen.Id : "", 0, 0, false, "Download failed: " + ex.Message);
             }
 
             int w, h; string err;
             if (!ValidateTga(tgaBytes, out w, out h, out err))
-                return DownloadResult(false, targetCar, "", "", 0, 0, false, "Invalid TGA file: " + err);
+                return DownloadResult(false, targetCar, "", "", "", "", chosen != null ? chosen.Id : "", 0, 0, false, "Invalid TGA file: " + err);
 
             if (specBytes != null)
             {
@@ -359,29 +492,49 @@ namespace IRDash
 
             try
             {
-                string folderRel = targetCar.Replace('/', '\\').Replace(' ', '\\');
-                string dir = Path.Combine(PaintDir(), folderRel);
+                string dir = ResolveCarPaintDir(PaintDir(), targetCar);
                 Directory.CreateDirectory(dir);
                 string id = CustId();
                 string dst = Path.Combine(dir, "car_" + id + ".tga");
-                WriteAtomic(dst, tgaBytes);
-
                 string specDst = "";
-                if (specBytes != null)
+                string namedDst = "";
+                string namedSpecDst = "";
+
+                // For curated Pro Liveries, save a named copy (e.g. paddock_amg_petronas.tga + _spec.tga) so it appears
+                // cleanly in LOCAL .TGA LIVERIES with a SPEC MAP badge, then copy directly to active car_<custId>.tga!
+                if (chosen != null)
                 {
-                    specDst = Path.Combine(dir, "car_spec_" + id + ".tga");
-                    WriteAtomic(specDst, specBytes);
+                    string slug = BuildLiverySlug(chosen.Id);
+                    namedDst = Path.Combine(dir, slug + ".tga");
+                    WriteAtomic(namedDst, tgaBytes);
+                    File.Copy(namedDst, dst, true);
+
+                    if (specBytes != null)
+                    {
+                        namedSpecDst = Path.Combine(dir, slug + "_spec.tga");
+                        specDst = Path.Combine(dir, "car_spec_" + id + ".tga");
+                        WriteAtomic(namedSpecDst, specBytes);
+                        File.Copy(namedSpecDst, specDst, true);
+                    }
+                }
+                else
+                {
+                    WriteAtomic(dst, tgaBytes);
+                    if (specBytes != null)
+                    {
+                        specDst = Path.Combine(dir, "car_spec_" + id + ".tga");
+                        WriteAtomic(specDst, specBytes);
+                    }
                 }
 
                 // Trigger iRacing live texture reload via IRSDK_BROADCASTMSG
-                int carIdx = ActiveCarIdx();
-                bool reloaded = ReloadTextures(carIdx);
-                Log.W("liverypack: installed " + (chosen != null ? chosen.Id : tgaUrl) + " -> " + dst + " (" + w + "x" + h + ", spec=" + (specDst.Length > 0) + ", reload=" + reloaded + ")");
-                return DownloadResult(true, targetCar, dst, specDst, w, h, reloaded, "Installed " + w + "x" + h + " livery and triggered iRacing texture reload.");
+                bool reloaded = fireReload ? ReloadTextures() : false;
+                Log.W("liverypack: installed " + (chosen != null ? chosen.Id : tgaUrl) + " -> " + dst + (namedDst.Length > 0 ? " (copy: " + Path.GetFileName(namedDst) + ")" : "") + " (" + w + "x" + h + ", spec=" + (specDst.Length > 0) + ", reload=" + reloaded + ")");
+                return DownloadResult(true, targetCar, dst, specDst, namedDst, namedSpecDst, chosen != null ? chosen.Id : "", w, h, reloaded, "Installed " + w + "x" + h + " livery + spec map and triggered iRacing texture reload.");
             }
             catch (Exception ex)
             {
-                return DownloadResult(false, targetCar, "", "", w, h, false, "Save failed: " + ex.Message);
+                return DownloadResult(false, targetCar, "", "", "", "", chosen != null ? chosen.Id : "", w, h, false, "Save failed: " + ex.Message);
             }
         }
 
@@ -417,6 +570,11 @@ namespace IRDash
         }
 
         // In-process iRacing SDK reload textures broadcast (irsdk_BroadcastReloadTextures = 7, reloadCarIdx = 1)
+        public static bool ReloadTextures()
+        {
+            return ReloadTextures(ActiveCarIdx());
+        }
+
         public static bool ReloadTextures(int carIdx)
         {
             if (TestReload != null) { TestReload(carIdx); return true; }
@@ -440,7 +598,7 @@ namespace IRDash
             try { ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072 | SecurityProtocolType.Tls; } catch { }
             HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
             req.Method = "GET";
-            req.UserAgent = "Paddock-LiveryPack/1.0";
+            req.UserAgent = "Paddock-LiveryPack/2.0";
             req.Timeout = 15000;
             req.ReadWriteTimeout = 20000;
             using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
@@ -466,70 +624,236 @@ namespace IRDash
             else File.Move(tmp, path);
         }
 
-        // Generates a clean, valid uncompressed 24-bit TGA racing livery with base + racing stripes + metallic accent bands
-        static byte[] SynthesizeProLiveryTga(int w, int h, string baseHex, string accentHex, string stripeHex)
+        static string BuildLiverySlug(string id)
         {
-            byte br, bg, bb, ar, ag, ab, sr, sg, sb;
-            ParseHex(baseHex, out br, out bg, out bb);
-            ParseHex(accentHex, out ar, out ag, out ab);
-            ParseHex(stripeHex, out sr, out sg, out sb);
-
-            byte[] data = new byte[18 + w * h * 3];
-            data[2] = 2; // uncompressed true-color RGB
-            data[12] = (byte)(w & 0xFF); data[13] = (byte)((w >> 8) & 0xFF);
-            data[14] = (byte)(h & 0xFF); data[15] = (byte)((h >> 8) & 0xFF);
-            data[16] = 24;
-
-            int p = 18;
-            for (int y = 0; y < h; y++)
-            {
-                double ny = (double)y / h;
-                for (int x = 0; x < w; x++)
-                {
-                    double nx = (double)x / w;
-                    byte r = br, g = bg, b = bb;
-                    // Diagonal motorsport sweep + twin center accent stripes
-                    double diag = nx * 0.65 + ny * 0.35;
-                    if (Math.Abs(nx - 0.5) < 0.022 || Math.Abs(nx - 0.5) > 0.030 && Math.Abs(nx - 0.5) < 0.040)
-                    {
-                        r = ar; g = ag; b = ab;
-                    }
-                    else if (diag > 0.72 && diag < 0.77)
-                    {
-                        r = sr; g = sg; b = sb;
-                    }
-                    else if (diag >= 0.77 && diag < 0.80)
-                    {
-                        r = ar; g = ag; b = ab;
-                    }
-                    data[p++] = b; data[p++] = g; data[p++] = r; // TGA is BGR
-                }
-            }
-            return data;
+            string clean = Regex.Replace((id ?? "pro").ToLowerInvariant(), @"[^a-z0-9]+", "_").Trim('_');
+            if (clean.Length == 0) clean = "pro";
+            return clean.StartsWith("paddock_", StringComparison.Ordinal) ? clean : ("paddock_" + clean);
         }
 
-        // Generates a valid 24-bit iRacing _spec.tga (R=metallic, G=roughness, B=clearcoat)
-        static byte[] SynthesizeSpecTga(int w, int h, string finish)
+        static byte ClampByte(int v)
         {
-            byte met = 20, rough = 25, clear = 220; // default gloss
-            string f = (finish ?? "gloss").Trim().ToLowerInvariant();
-            if (f == "matte") { met = 15; rough = 205; clear = 15; }
-            else if (f == "metallic") { met = 190; rough = 55; clear = 210; }
-            else if (f == "carbon") { met = 45; rough = 120; clear = 140; }
+            if (v < 0) return 0;
+            if (v > 255) return 255;
+            return (byte)v;
+        }
 
-            byte[] data = new byte[18 + w * h * 3];
-            data[2] = 2;
-            data[12] = (byte)(w & 0xFF); data[13] = (byte)((w >> 8) & 0xFF);
-            data[14] = (byte)(h & 0xFF); data[15] = (byte)((h >> 8) & 0xFF);
-            data[16] = 24;
+        // Single-pass 1024x1024 uncompressed 24-bit TGA paint + spatially matched 1024x1024 iRacing _spec.tga generator.
+        // iRacing spec-map channel mapping: R = metallic, G = roughness, B = clearcoat (stored BGR in 24-bit TGA).
+        // Combines clean motorsport base coat, distinct pattern geometry (arrows/works/grello/martini/carbon/chrome),
+        // diagonal racing stripes, and 2x2 twill carbon-fiber weave aerodynamic accents.
+        static void SynthesizeProLiveryPair(int w, int h, ProLivery liv, out byte[] colorTga, out byte[] specTga)
+        {
+            byte br, bg, bb, ar, ag, ab, sr, sg, sb;
+            ParseHex(liv.BaseHex, out br, out bg, out bb);
+            ParseHex(liv.AccentHex, out ar, out ag, out ab);
+            ParseHex(liv.StripeHex, out sr, out sg, out sb);
+
+            string finish = (liv.Finish ?? "gloss").Trim().ToLowerInvariant();
+            string pattern = (liv.Pattern ?? "works").Trim().ToLowerInvariant();
+            int patCode = 0; // 0=works, 1=arrows, 2=grello, 3=martini, 4=carbon, 5=chrome
+            if (pattern == "arrows") patCode = 1;
+            else if (pattern == "grello") patCode = 2;
+            else if (pattern == "martini") patCode = 3;
+            else if (pattern == "carbon") patCode = 4;
+            else if (pattern == "chrome") patCode = 5;
+
+            // Base coat PBR spec channels: R=metallic, G=roughness, B=clearcoat
+            byte baseMet = 24, baseRough = 20, baseClear = 235; // gloss default
+            bool baseIsCarbon = false;
+            bool baseIsMetallic = false;
+            if (finish == "matte") { baseMet = 18; baseRough = 212; baseClear = 12; }
+            else if (finish == "metallic") { baseMet = 195; baseRough = 46; baseClear = 218; baseIsMetallic = true; }
+            else if (finish == "chrome") { baseMet = 242; baseRough = 14; baseClear = 240; baseIsMetallic = true; }
+            else if (finish == "carbon") { baseMet = 52; baseRough = 108; baseClear = 155; baseIsCarbon = true; }
+            else if (finish == "satin") { baseMet = 115; baseRough = 112; baseClear = 95; baseIsMetallic = true; }
+
+            // Accent stripe PBR spec: high-contrast metallic sheen on matte/carbon cars so gold/teal accents pop!
+            byte accMet = (finish == "matte" || finish == "carbon") ? (byte)225 : (byte)150;
+            byte accRough = 26;
+            byte accClear = 232;
+
+            // Secondary stripe PBR spec: crisp factory enamel gloss
+            byte strMet = 36;
+            byte strRough = 22;
+            byte strClear = 230;
+
+            int totalBytes = 18 + w * h * 3;
+            colorTga = new byte[totalBytes];
+            specTga = new byte[totalBytes];
+            WriteTgaHeader(colorTga, w, h);
+            WriteTgaHeader(specTga, w, h);
+
+            double invW = 1.0 / w;
+            double invH = 1.0 / h;
             int p = 18;
-            for (int i = 0; i < w * h; i++)
+
+            for (int y = 0; y < h; y++)
             {
-                data[p++] = clear; // B
-                data[p++] = rough; // G
-                data[p++] = met;   // R
+                double ny = y * invH;
+                int shadeY = (int)((0.5 - ny) * 14.0); // subtle vertical studio lighting gradient
+                bool isLowerAero = ny > 0.875;
+                bool isLowerTrim = ny > 0.867 && ny <= 0.875;
+                bool isUpperAero = ny < 0.068;
+                bool isUpperTrim = ny >= 0.068 && ny < 0.075;
+                double waveY = (patCode == 5) ? (0.032 * Math.Sin(ny * 15.0)) : 0.0;
+                int ty = (y >> 1) & 3;
+
+                for (int x = 0; x < w; x++)
+                {
+                    double nx = x * invW;
+                    double cx = nx - 0.5;
+                    if (cx < 0.0) cx = -cx;
+
+                    // 2x2 twill carbon-fiber weave pattern
+                    int twill = (((x >> 1) & 3) + ty) & 3;
+                    int carbonDelta = (twill < 2 ? 9 : -8) + (((x ^ y) & 1) == 0 ? 2 : -2);
+
+                    // Zone classification: 0=base, 1=accent, 2=stripe, 3=carbon aero
+                    int zone = 0;
+
+                    if (isLowerAero || isUpperAero)
+                    {
+                        zone = 3;
+                    }
+                    else if (isLowerTrim || isUpperTrim)
+                    {
+                        zone = 1;
+                    }
+                    else if (patCode == 1)
+                    {
+                        // Silver Arrows: sweeping flank slash + Petronas pinstripe + twin center spine
+                        double diag = nx * 0.70 + ny * 0.30;
+                        double mirrorDiag = (1.0 - nx) * 0.70 + ny * 0.30;
+                        if (cx < 0.011 || (cx > 0.018 && cx < 0.026)) zone = 1;
+                        else if ((diag > 0.68 && diag < 0.75) || (mirrorDiag > 0.88 && mirrorDiag < 0.94)) zone = 2;
+                        else if ((diag >= 0.665 && diag <= 0.68) || (diag >= 0.75 && diag < 0.768)) zone = 1;
+                        else if (ny > 0.74 && diag > 0.84) zone = 3;
+                    }
+                    else if (patCode == 2)
+                    {
+                        // Grello / Rexy / Papaya: bold angular works chevrons & carbon speed shards
+                        double chev = cx * 0.82 + ny * 0.45;
+                        double diag = nx * 0.60 + ny * 0.40;
+                        if (chev > 0.50 && chev < 0.59) zone = 1;
+                        else if (chev >= 0.59 && chev < 0.615) zone = 2;
+                        else if (diag > 0.78 && diag < 0.86) zone = 3;
+                        else if (diag >= 0.765 && diag <= 0.78) zone = 1;
+                        else if (cx < 0.018 && ny < 0.52) zone = 2;
+                    }
+                    else if (patCode == 3)
+                    {
+                        // Martini / Weissach / Heritage: classic twin longitudinal racing stripes + flank band
+                        if (cx < 0.015) zone = 1;
+                        else if (cx < 0.044) zone = 2;
+                        else if (cx < 0.060) zone = 1;
+                        else if (cx > 0.066 && cx < 0.074) zone = 2;
+                        else if (ny > 0.46 && ny < 0.50) zone = 1;
+                        else if (ny >= 0.50 && ny < 0.535) zone = 2;
+                        else if (ny >= 0.535 && ny < 0.545) zone = 1;
+                    }
+                    else if (patCode == 4)
+                    {
+                        // Atelier Carbon & Gold / Winward: exposed twill carbon + gleaming metallic gold slashes
+                        double diag = nx * 0.64 + ny * 0.36;
+                        if (cx < 0.010 || (cx > 0.017 && cx < 0.024)) zone = 1;
+                        else if (diag > 0.70 && diag < 0.745) zone = 2;
+                        else if ((diag >= 0.685 && diag <= 0.70) || (diag >= 0.745 && diag < 0.765)) zone = 1;
+                        else if (ny > 0.76 && cx > 0.30) zone = 3;
+                    }
+                    else if (patCode == 5)
+                    {
+                        // SunEnergy1 Chrome/Blue: liquid chrome + dynamic flame-angle sweeps
+                        double diag = nx * 0.58 + ny * 0.42 + waveY;
+                        if (diag > 0.62 && diag < 0.73) zone = 1;
+                        else if (diag >= 0.73 && diag < 0.775) zone = 2;
+                        else if (diag >= 0.605 && diag <= 0.62) zone = 2;
+                        else if (cx < 0.016) zone = 1;
+                        else if (ny > 0.78 && diag > 0.85) zone = 3;
+                    }
+                    else
+                    {
+                        // Works (WRT / Gazoo / Castrol / AF Corse / Paul Miller): tri-color factory motorsport diagonals
+                        double diag = nx * 0.64 + ny * 0.36;
+                        if (cx < 0.013) zone = 1;
+                        else if (cx > 0.020 && cx < 0.044) zone = 2;
+                        else if (diag > 0.67 && diag < 0.735) zone = 2;
+                        else if (diag >= 0.735 && diag < 0.778) zone = 1;
+                        else if (diag >= 0.656 && diag < 0.67) zone = 1;
+                        else if (diag > 0.87) zone = 3;
+                    }
+
+                    byte r, g, b;
+                    byte sm, srgh, scl;
+
+                    if (zone == 3)
+                    {
+                        // Authentic 2x2 twill exposed carbon-fiber aero weave
+                        int cBase = 24 + carbonDelta;
+                        r = ClampByte(cBase);
+                        g = ClampByte(cBase + 1);
+                        b = ClampByte(cBase + 3);
+                        sm = 52;
+                        srgh = (byte)(twill < 2 ? 88 : 138);
+                        scl = 155;
+                    }
+                    else if (zone == 1)
+                    {
+                        r = ClampByte(ar + (shadeY >> 1));
+                        g = ClampByte(ag + (shadeY >> 1));
+                        b = ClampByte(ab + (shadeY >> 1));
+                        sm = accMet; srgh = accRough; scl = accClear;
+                    }
+                    else if (zone == 2)
+                    {
+                        r = ClampByte(sr + (shadeY >> 1));
+                        g = ClampByte(sg + (shadeY >> 1));
+                        b = ClampByte(sb + (shadeY >> 1));
+                        sm = strMet; srgh = strRough; scl = strClear;
+                    }
+                    else
+                    {
+                        int delta = shadeY;
+                        if (baseIsCarbon || patCode == 4)
+                        {
+                            delta += carbonDelta;
+                            sm = baseIsCarbon ? (byte)52 : baseMet;
+                            srgh = baseIsCarbon ? (byte)(twill < 2 ? 92 : 142) : baseRough;
+                            scl = baseIsCarbon ? (byte)155 : baseClear;
+                        }
+                        else
+                        {
+                            if (baseIsMetallic && (((x * 13 + y * 29) & 15) == 0)) delta += 4;
+                            sm = baseMet; srgh = baseRough; scl = baseClear;
+                        }
+                        r = ClampByte(br + delta);
+                        g = ClampByte(bg + delta);
+                        b = ClampByte(bb + delta);
+                    }
+
+                    // 24-bit TGA is BGR order
+                    colorTga[p] = b;
+                    colorTga[p + 1] = g;
+                    colorTga[p + 2] = r;
+
+                    // iRacing _spec.tga: R=metallic, G=roughness, B=clearcoat -> stored BGR
+                    specTga[p] = scl;
+                    specTga[p + 1] = srgh;
+                    specTga[p + 2] = sm;
+                    p += 3;
+                }
             }
-            return data;
+        }
+
+        static void WriteTgaHeader(byte[] data, int w, int h)
+        {
+            data[2] = 2; // uncompressed true-color RGB
+            data[12] = (byte)(w & 0xFF);
+            data[13] = (byte)((w >> 8) & 0xFF);
+            data[14] = (byte)(h & 0xFF);
+            data[15] = (byte)((h >> 8) & 0xFF);
+            data[16] = 24;
+            data[17] = 0x20; // top-left origin
         }
 
         static void ParseHex(string hex, out byte r, out byte g, out byte b)
@@ -557,12 +881,15 @@ namespace IRDash
             return d != null && d.TryGetValue(k, out v) && v != null ? v.ToString().Trim() : "";
         }
 
-        static string DownloadResult(bool ok, string carPath, string tgaPath, string specPath, int w, int h, bool reloaded, string msg)
+        static string DownloadResult(bool ok, string carPath, string tgaPath, string specPath, string namedPath, string namedSpecPath, string liveryId, int w, int h, bool reloaded, string msg)
         {
             return "{\"ok\":" + (ok ? "true" : "false")
                  + ",\"carPath\":" + Json_.S(carPath)
+                 + ",\"liveryId\":" + Json_.S(liveryId)
                  + ",\"tgaPath\":" + Json_.S(tgaPath)
                  + ",\"specPath\":" + Json_.S(specPath)
+                 + ",\"namedPath\":" + Json_.S(namedPath)
+                 + ",\"namedSpecPath\":" + Json_.S(namedSpecPath)
                  + ",\"width\":" + w.ToString(Inv)
                  + ",\"height\":" + h.ToString(Inv)
                  + ",\"reloaded\":" + (reloaded ? "true" : "false")

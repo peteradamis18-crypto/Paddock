@@ -66,6 +66,26 @@
 .rig .rg-ch span { font-size: var(--t-micro); font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); }
 .rig .rg-ch em { font-style: normal; font-size: var(--t-micro); font-weight: 700; color: var(--gold); letter-spacing: .08em; }
 .rig .rg-ch.mt { margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--rule); }
+.rig .rg-pills { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.rig .rg-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+  background: var(--raise);
+  color: var(--ink-3);
+  font-size: var(--t-micro);
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.rig .rg-pill.ok { border-color: var(--gain); background: var(--gain-wash); color: var(--gain); }
+.rig .rg-pill.warn { border-color: var(--amber); background: var(--amber-wash); color: var(--amber); }
+.rig .rg-pill.cyan { border-color: var(--cyan); background: var(--cyan-wash); color: var(--cyan); }
+.rig .rg-pill.bad { border-color: var(--loss); background: var(--loss-wash); color: var(--loss); }
+.rig .rg-pill.off { border-color: var(--line); background: var(--raise); color: var(--ink-3); }
 .rig .btn.sm { min-height: 36px; padding: 0 12px; font-size: var(--t-micro); }
 .rig .rg-empty { padding: 18px; border: 1px dashed var(--line); border-radius: var(--radius-sm); font-size: var(--t-label); color: var(--ink-3); }
 
@@ -113,6 +133,7 @@
 .rig .hw-tile em { font-style: normal; font-size: var(--t-micro); color: var(--ink-3); }
 
 /* Tile Buttons (Lights, Music, Themes, Haptics, Overlays) */
+.rig .btn-grid2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
 .rig .btn-grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .rig .btn-grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .rig .btn-grid5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
@@ -133,7 +154,7 @@
 }
 .rig .tile-btn.sm { min-height: 36px; padding: 0 14px; }
 .rig .tile-btn:hover { border-color: var(--line-strong); background: var(--bg); }
-.rig .tile-btn.on { border-color: var(--gold); background: var(--gold-wash); color: var(--gold); }
+.rig .tile-btn.on { border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); background: var(--gold-wash); color: var(--gold); }
 .rig .tile-btn b { font-size: var(--t-label); font-weight: 700; letter-spacing: .06em; }
 .rig .tile-btn span { font-size: var(--t-micro); color: var(--ink-3); }
 .rig .tile-btn.on span { color: var(--gold); }

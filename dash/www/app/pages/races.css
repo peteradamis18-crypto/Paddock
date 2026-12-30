@@ -43,11 +43,7 @@
 .rc .card:hover, .rc .card:focus-visible { outline-color: var(--ink); }
 .rc .card > * { position: relative; }
 .rc .card > .pic { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.rc .card > .scrim { position: absolute; inset: 0;
-  background: linear-gradient(to bottom,
-    color-mix(in srgb, var(--bg) 16%, transparent) 0%,
-    color-mix(in srgb, var(--bg) 42%, transparent) 44%,
-    color-mix(in srgb, var(--bg) 90%, transparent) 100%); }
+.rc .card > .scrim { position: absolute; inset: 0; background: var(--scrim-card); }
 
 .rc .c-top { display: flex; align-items: center; gap: 16px; min-height: 32px; font-size: var(--t-body); font-weight: 600; letter-spacing: var(--track);
   text-transform: uppercase; line-height: 1.2; white-space: nowrap; }

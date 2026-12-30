@@ -138,31 +138,46 @@ const P = {
     P.el = el; P.ctx = ctx; P.opts = Object.assign({}, (ctx && ctx.opts) || {}, opts || {}); P.live = true; P.offs = [];
     P.rv = null; P.err = false; P.tr = null; P.rows = []; P.cursorM = 0; P.range = null; P.active = null; P.deckSeq = null;
     P.sel = { lap: null, ref: null }; P.zoomedAtMount = false; P.pending = false; P.retryT = 0; P.fallbackUsed = false;
-    if (!document.querySelector('link[data-page="review-laps"]')) {
-      const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('./review-laps.css', import.meta.url).href; l.dataset.page = 'review-laps';
+    let l = document.querySelector('link[data-sheet="review-laps"], link[data-page="review-laps"]');
+    if (!l) {
+      l = document.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('./review-laps.css', import.meta.url).href;
       document.head.appendChild(l);
     }
+    l.dataset.page = 'review'; l.dataset.sheet = 'review-laps'; l.disabled = false;
     el.innerHTML =
-      '<div class="rl">' +
+      '<div class="rl" id="rl">' +
       '<section class="rl-map" aria-label="Track map"><div class="rl-map-host"></div><div class="rl-map-lenses">' +
       [['delta', 'ΔT'], ['pedal', 'PEDAL'], ['speed', 'SPD'], ['corner', 'GPS']].map(x =>
         '<span role="button" tabindex="0" class="rl-lens' + (x[0] === 'delta' ? ' on' : '') + '" data-lens="' + x[0] + '">' + x[1] + '</span>').join('') +
       '</div></section>' +
-      '<section class="rl-top"><div class="rl-pick" aria-label="Laps"></div><div class="rl-sum"><span class="rl-vs"></span><span class="rl-opt"></span></div></section>' +
+      '<section class="rl-top">' +
+      '<div class="rl-bar"><button type="button" class="btn rl-back">← OVERVIEW</button><span class="rl-sess-title"></span>' +
+      '<span class="rl-hint">DRAG TO ZOOM · DBL-CLICK RESET</span><button type="button" class="btn ghost rl-reset" hidden>FULL LAP</button></div>' +
+      '<div class="rl-pick" aria-label="Laps"></div><div class="rl-sum"><span class="rl-vs"></span><span class="rl-opt"></span></div></section>' +
       '<section class="rl-stack" aria-label="Traces"><div class="rl-chart"></div><div class="rl-readout" aria-live="off"></div><p class="rl-noref" hidden>NO REFERENCE</p></section>' +
       '<section class="rl-corners" aria-label="Corners"><div class="rl-tblbox"><table class="tbl rl-tbl"></table></div></section>' +
       '<div class="rl-msg" hidden></div>' +
       '</div>';
     P.stripFrom = null; P.refMode = null; P.mapLens = 'delta'; P.g61Ref = null; P.g61Note = '';
-    P.$('.rl-map-lenses').addEventListener('click', e => {
-      const b = e.target.closest('.rl-lens'); if (!b) return;
+    const goOverview = () => {
+      const sid = (P.session && P.session().id) || P.opts.id || undefined;
+      const at = P.opts.at || sid || undefined;
+      P.ctx.go('review', sid ? { id: sid } : at ? { at } : {});
+    };
+    P.$('.rl-back').addEventListener('click', goOverview);
+    P.$('.rl-msg').addEventListener('click', e => { if (e.target.closest('.rl-back-msg')) goOverview(); });
+    P.$('.rl-reset').addEventListener('click', () => P.wholeLap());
+    const setLens = b => {
+      if (!b) return;
       P.mapLens = b.dataset.lens;
       P.el.querySelectorAll('.rl-lens').forEach(x => x.classList.toggle('on', x.dataset.lens === P.mapLens));
       if (P.M && P.M.setLens) {
         if (P.mapLens === 'corner' && P.active != null && P.M.zoomCorner) P.M.zoomCorner(P.active);
         else P.M.setLens(P.mapLens);
       }
-    });
+    };
+    P.$('.rl-map-lenses').addEventListener('click', e => setLens(e.target.closest('.rl-lens')));
+    P.$('.rl-map-lenses').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { const b = e.target.closest('.rl-lens'); if (b) { e.preventDefault(); setLens(b); } } });
     P.$('.rl-pick').addEventListener('click', e => {
       const rp = e.target.closest('.rl-ref-pill');
       if (rp && rp.dataset.ref) { P.pick('ref', rp.dataset.ref); return; }
@@ -170,6 +185,11 @@ const P = {
       if (b.dataset.page) return P.page(b.dataset.page);
       if (b.dataset.row === 'ref') return P.cycleRef();
       if (b.dataset.lap) P.pick(b.dataset.row, b.dataset.lap);
+    });
+    P.$('.rl-pick').addEventListener('keydown', e => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const rp = e.target.closest('.rl-ref-pill');
+      if (rp && rp.dataset.ref) { e.preventDefault(); P.pick('ref', rp.dataset.ref); }
     });
     P.$('.rl-tbl').addEventListener('click', e => { const r = e.target.closest('tr[data-n]'); if (r) P.toCorner(+r.dataset.n); });
     const d = ctx.data;
@@ -190,7 +210,13 @@ const P = {
     P.el = null;
   },
 
-  id() { return P.opts.id || P.opts.at || 'last'; },
+  id() { return P.opts.id || (typeof P.opts.at === 'string' && P.opts.at && !/^\d+$/.test(P.opts.at) ? P.opts.at : '') || 'last'; },
+  reviewUrl() {
+    if (P.opts.id) return '/api/review?id=' + encodeURIComponent(P.opts.id);
+    if (typeof P.opts.at === 'string' && P.opts.at && !/^\d+$/.test(P.opts.at)) return '/api/review?id=' + encodeURIComponent(P.opts.at);
+    if (P.opts.at && +P.opts.at > 0) return '/api/review?id=last&at=' + Math.round(+P.opts.at);
+    return '/api/review?id=last';
+  },
   // W4-2's libraries, once; a missing one is null (the screen says so where it would be)
   libsLoad() {
     if (!P.libs) {
@@ -203,7 +229,7 @@ const P = {
   async load(ttl) {
     const t = ++P.token;
     let rv = null;
-    try { rv = await P.ctx.data.json('/api/review?id=' + encodeURIComponent(P.id()), ttl); }
+    try { rv = await P.ctx.data.json(P.reviewUrl(), ttl); }
     catch (e) { if (t !== P.token || !P.live) return; P.err = true; P.draw(); return; }
     if (t !== P.token || !P.live) return;
     P.err = false; P.rv = rv || {};
@@ -380,12 +406,19 @@ const P = {
   corner(n) { return P.tr ? P.tr.corners.find(c => c.n === n) || null : null; },
   cornerAt(m) { if (!P.tr) return null; const c = P.tr.corners; return c.find(x => m >= x.m0 && m <= x.m1) || null; },
   // the chart's cursor moved (its drag, its wheel, our deck): the map dot and the table follow
+  syncZoomBtn() {
+    const btn = P.$('.rl-reset'); if (!btn || !P.tr) return;
+    const rg = (P.C && P.C.range) || P.range;
+    const zoomed = !!(rg && (rg[1] - rg[0]) < P.tr.L - 2);
+    btn.hidden = !zoomed;
+  },
   follow(m) {
     if (!P.tr) return;
     P.cursorM = Math.max(0, Math.min(P.tr.L, m));
     try { if (P.M && P.M.cursor) P.M.cursor(P.cursorM / P.tr.L); } catch (e) { }
     const c = P.cornerAt(P.cursorM); P.mark(c ? c.n : null);
     P.deltaTone();
+    P.syncZoomBtn();
   },
   // P3: the delta at the cursor in gain (ahead) or loss (behind), never a colour of its own
   deltaTone() {
@@ -406,7 +439,7 @@ const P = {
       if (top < box.scrollTop) box.scrollTop = top; else if (bot > box.scrollTop + box.clientHeight) box.scrollTop = bot - box.clientHeight;
     }
   },
-  wholeLap() { if (!P.tr) return; P.range = null; try { if (P.C && P.C.zoomLap) P.C.zoomLap(); else if (P.C && P.C.setRange) P.C.setRange(0, P.tr.L); } catch (e) { } },
+  wholeLap() { if (!P.tr) return; P.range = null; try { if (P.C && P.C.zoomLap) P.C.zoomLap(); else if (P.C && P.C.setRange) P.C.setRange(0, P.tr.L); } catch (e) { } P.syncZoomBtn(); },
   zoomBy(f) {
     if (!P.tr) return;
     const L = P.tr.L, cur = P.range || [0, L], w = Math.min(L, Math.max(40, (cur[1] - cur[0]) * f));
@@ -414,6 +447,7 @@ const P = {
     let a = P.cursorM - w / 2; a = Math.max(0, Math.min(L - w, a));
     P.range = [a, a + w];
     try { if (P.C && P.C.setRange) P.C.setRange(a, a + w); } catch (e) { }
+    P.syncZoomBtn();
   },
   // the deck's REVIEW keys (the wb-* commands irdash already allows: dash/src/workbench.cs Workbench.Allowed)
   onDeck(cmd, arg) {
@@ -451,7 +485,7 @@ const P = {
   busy(on) { const s = P.$('.rl-stack'); if (s) s.classList.toggle('busy', !!on); },
   msg(text, sub) {
     const m = P.$('.rl-msg'); if (!m) return;
-    m.hidden = !text; m.innerHTML = text ? '<p class="rl-say">' + esc(text) + '</p>' + (sub ? '<p class="rl-sub">' + esc(sub) + '</p>' : '') : '';
+    m.hidden = !text; m.innerHTML = text ? '<p class="rl-say">' + esc(text) + '</p>' + (sub ? '<p class="rl-sub">' + esc(sub) + '</p>' : '') + '<button type="button" class="btn rl-back-msg">← OVERVIEW</button>' : '';
     P.$('.rl').classList.toggle('only-msg', !!text);
   },
   msgStack(text) {
@@ -470,6 +504,8 @@ const P = {
     if (!rv || rv.state === 'working') return P.msg('READING LAPS');
     if (!P.laps().length) return P.msg('NO FULL LAP', 'TRACES AFTER 1 LAP');
     P.msg(null);
+    const titleEl = P.$('.rl-sess-title'), s = P.session();
+    if (titleEl) titleEl.textContent = [s.track, s.car, s.type].filter(Boolean).join(DOT).toUpperCase();
     P.drawPick(); P.drawSum();
   },
   // the arrows at the strip's ends: the next eight laps that way (nothing is loaded until a lap is pressed)
@@ -556,7 +592,8 @@ const P = {
     try {
       if (!P.M) {
         box.replaceChildren();
-        P.map = Map.mount(box, { key: mp.key || '', id: mp.id, size: Math.min(box.clientWidth || 280, box.clientHeight || 200) || 200 });
+        const mw = Math.max(200, Math.floor(box.clientWidth || 280)), mh = Math.max(140, Math.floor(box.clientHeight || 176));
+        P.map = Map.mount(box, { key: mp.key || '', id: mp.id, size: { w: mw, h: mh } });
         P.M = P.map && typeof P.map.cursor === 'function' ? P.map : Map;
         if (P.M.onHover) P.M.onHover(p => { if (P.tr) P.cursor(p * P.tr.L); });
         if (P.M.onCornerClick) P.M.onCornerClick(c => { if (c && c.n != null) P.toCorner(c.n); });
