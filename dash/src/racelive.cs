@@ -432,6 +432,7 @@ namespace IRDash
 
             // ---- R7 N7: his last five lap times, oldest first (a new value of his last lap time is a new lap) ----
             sb.Append(",\"recent\":[");
+            double[] recentSnap;
             lock (gate)
             {
                 if (mine != null && mine.Last > 0 && Math.Abs(mine.Last - recentLast) > 0.0005)
@@ -439,7 +440,8 @@ namespace IRDash
                     recent.Add(mine.Last); recentLast = mine.Last;
                     while (recent.Count > RecentKeep) recent.RemoveAt(0);
                 }
-                for (int i = 0; i < recent.Count; i++) { if (i > 0) sb.Append(','); sb.Append(T3(recent[i])); }
+                recentSnap = recent.ToArray();
+                for (int i = 0; i < recentSnap.Length; i++) { if (i > 0) sb.Append(','); sb.Append(T3(recentSnap[i])); }
             }
             sb.Append(']');
 
@@ -471,14 +473,96 @@ namespace IRDash
             if (race && mine != null && grid <= 0 && fv != null && fv.Green) grid = s.Multiclass && fv.ParadeCPos > 0 ? fv.ParadeCPos : fv.ParadePos;
             sb.Append(",\"grid\":").Append(grid > 0 ? grid.ToString(Inv) : "null");
             sb.Append(",\"gained\":").Append(grid > 0 && posted ? (grid - (s.Multiclass ? mine.Cp : mine.P)).ToString(Inv) : "null");
+            string rejoinInfoJson = "null";
             if (race && mine != null && loss.HasValue && loss.Value > 0 && !double.IsNaN(mine.Gap))
             {
+                List<Row> myCls = byCls[mine.Cls];
                 int rj = mine.Cp;
-                foreach (Row r in byCls[mine.Cls])
+                foreach (Row r in myCls)
                     if (r.Cp > mine.Cp && r.Down == mine.Down && !double.IsNaN(r.Gap) && r.Gap - mine.Gap <= loss.Value) rj++;
                 rejoin = rj.ToString(Inv);
+
+                // Wave 7: Live F1 Pit-Rejoin Ghost (exact rejoin track position, nearest traffic, undercut pace delta)
+                List<double> classLaps = new List<double>();
+                foreach (Row r in myCls) if (!r.Pit && r.Last > 15.0 && r.Last < 600.0) classLaps.Add(r.Last);
+                double estLap = 0;
+                if (classLaps.Count >= 3) { classLaps.Sort(); estLap = classLaps[classLaps.Count / 2]; }
+                else if (mine.Best > 15.0 && mine.Best < 600.0) estLap = mine.Best;
+                else if (fr != null && fr.Best > 15.0 && fr.Best < 600.0) estLap = fr.Best;
+                else if (s.EstLap > 15.0 && s.EstLap < 600.0) estLap = s.EstLap;
+                else if (mine.D.ClassEstLap > 15.0 && mine.D.ClassEstLap < 600.0) estLap = mine.D.ClassEstLap;
+                else estLap = FallbackLap;
+                if (estLap < 15.0) estLap = 15.0; else if (estLap > 600.0) estLap = 600.0;
+
+                double basePct = mine.Pct >= 0 ? mine.Pct : 0.0;
+                double rPct = (basePct - loss.Value / estLap) % 1.0;
+                if (rPct < 0) rPct += 1.0;
+
+                Row aheadRow = null, behindRow = null;
+                double aheadGap = double.PositiveInfinity, behindGap = double.PositiveInfinity;
+                if (mine.Pct >= 0)
+                {
+                    foreach (Row r in myCls)
+                    {
+                        if (r == mine || !r.In || r.Pit || r.Pct < 0) continue;
+                        double diff = r.Pct - rPct;
+                        if (diff > 0.5) diff -= 1.0; else if (diff <= -0.5) diff += 1.0;
+                        if (diff >= 0)
+                        {
+                            double g = diff * estLap;
+                            if (g < aheadGap) { aheadGap = g; aheadRow = r; }
+                        }
+                        else
+                        {
+                            double g = (-diff) * estLap;
+                            if (g < behindGap) { behindGap = g; behindRow = r; }
+                        }
+                    }
+                }
+                double ag = aheadRow != null ? aheadGap : 999.0;
+                double bg = behindRow != null ? behindGap : 999.0;
+                string rjStatus = (ag >= 2.5 && bg >= 2.0) ? "clear" : (ag >= 1.0 && bg >= 1.0) ? "tight" : "traffic";
+
+                // Undercut / overcut pace delta: player's rolling 3-lap clean avg (or last lap) minus car directly ahead in class's last lap
+                double undercut = double.NaN;
+                int myIdxInCls = myCls.IndexOf(mine);
+                Row dirAhead = myIdxInCls > 0 ? myCls[myIdxInCls - 1] : null;
+                double myPace = -1;
+                double cleanMax = estLap * 1.15, cleanMin = estLap * 0.75;
+                double pSum = 0; int pCnt = 0;
+                for (int k = recentSnap.Length - 1; k >= 0 && pCnt < 3; k--)
+                {
+                    double lt = recentSnap[k];
+                    if (lt >= cleanMin && lt <= cleanMax) { pSum += lt; pCnt++; }
+                }
+                if (pCnt > 0) myPace = pSum / pCnt;
+                else if (mine.Last > 10.0 && mine.Last < 600.0) myPace = mine.Last;
+                if (myPace > 10.0 && dirAhead != null && dirAhead.Last > 10.0 && dirAhead.Last < 600.0)
+                {
+                    double u = myPace - dirAhead.Last;
+                    if (Math.Abs(u) < 30.0) undercut = u;
+                }
+
+                double minGap = double.NaN;
+                if (aheadRow != null && behindRow != null) minGap = Math.Min(aheadGap, behindGap);
+                else if (aheadRow != null) minGap = aheadGap;
+                else if (behindRow != null) minGap = behindGap;
+
+                StringBuilder rsb = new StringBuilder(192);
+                rsb.Append("{\"pos\":").Append(rj)
+                   .Append(",\"pct\":").Append(rPct.ToString("0.000", Inv))
+                   .Append(",\"status\":").Append(Json_.S(rjStatus))
+                   .Append(",\"minGap\":").Append(double.IsNaN(minGap) ? "null" : minGap.ToString("0.0", Inv))
+                   .Append(",\"ahead\":").Append(aheadRow == null ? "null" : Json_.S(aheadRow.D.ShortName))
+                   .Append(",\"aheadGap\":").Append(aheadRow == null ? "null" : aheadGap.ToString("0.0", Inv))
+                   .Append(",\"behind\":").Append(behindRow == null ? "null" : Json_.S(behindRow.D.ShortName))
+                   .Append(",\"behindGap\":").Append(behindRow == null ? "null" : behindGap.ToString("0.0", Inv))
+                   .Append(",\"undercut\":").Append(double.IsNaN(undercut) ? "null" : undercut.ToString("0.00", Inv))
+                   .Append('}');
+                rejoinInfoJson = rsb.ToString();
             }
             sb.Append(",\"rejoin\":").Append(rejoin);
+            sb.Append(",\"rejoinInfo\":").Append(rejoinInfoJson);
             string penFrom; string pen = Penalty(f, me, out penFrom);
             sb.Append(",\"phase\":").Append(phase == null ? "null" : Json_.S(phase)).Append(",\"pen\":").Append(pen == null ? "null" : Json_.S(pen))
               .Append(",\"penFrom\":").Append(Json_.S(penFrom));

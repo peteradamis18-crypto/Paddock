@@ -7,6 +7,7 @@ Runs cleanly on tools/python/python.exe or system Python 3.10+ with ZERO missing
 
 Endpoints:
   GET  /health | /status  -> sidecar readiness, active backends, latency telemetry (never leaks secrets)
+  GET  /test_tts          -> dry-run TTS + Pit Radio DSP benchmark (?text=...&play=false&dsp=true&voice=...&speed=...)
   POST /ptt/down          -> arm/capture mic with 300 ms warm pre-roll ring buffer
   POST /ptt/up            -> stop capture, run STT -> OpenRouter LLM + tools -> TTS + Pit Radio DSP
   POST /ptt/toggle        -> toggle PTT state
@@ -78,6 +79,11 @@ except Exception:
     pyttsx3 = None
 
 try:
+    import onnxruntime as ort  # type: ignore
+except Exception:
+    ort = None
+
+try:
     from kokoro_onnx import Kokoro  # type: ignore
 except Exception:
     Kokoro = None
@@ -104,9 +110,15 @@ except Exception:
 VOICE_DIR = Path(__file__).resolve().parent
 ROOT_DIR = VOICE_DIR.parent
 DASH_DIR = ROOT_DIR / "dash"
+MODELS_DIR = VOICE_DIR / "models"
 KOKORO_DIR = VOICE_DIR / "kokoro"
+VOICE_INI = VOICE_DIR / "voice.ini"
 WHISPER_CLI = VOICE_DIR / "whisper" / "whisper-cli.exe"
 WHISPER_MODEL = VOICE_DIR / "whisper" / "ggml-base.en.bin"
+
+DEFAULT_KOKORO_VOICE = "bm_george"
+DEFAULT_KOKORO_SPEED = 1.08
+DEFAULT_TEST_TTS_TEXT = "Box this lap, four tires and eight gallons. Clear air on rejoin."
 
 IRDASH_BASE = os.environ.get("PADDOCK_DASH_URL", "http://127.0.0.1:8199").rstrip("/")
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
@@ -172,6 +184,91 @@ def get_preferred_mic() -> str:
     except Exception:
         pass
     return ""
+
+
+def _infer_kokoro_lang(voice_name: str) -> str:
+    v = (voice_name or "").strip().lower()
+    if v.startswith(("bf_", "bm_")):
+        return "en-gb"
+    if v.startswith(("af_", "am_")):
+        return "en-us"
+    return "en-gb"
+
+
+def read_voice_config() -> Dict[str, Any]:
+    """Reads Kokoro voice settings from voice/voice.ini with env overrides."""
+    cfg: Dict[str, str] = {}
+    try:
+        if VOICE_INI.is_file():
+            for raw in VOICE_INI.read_text(encoding="utf-8", errors="replace").splitlines():
+                line = raw.strip()
+                if not line or line.startswith(";") or line.startswith("#") or line.startswith("["):
+                    continue
+                if "=" in line:
+                    k, v = line.split("=", 1)
+                    cfg[k.strip().lower()] = v.strip().strip('"').strip("'")
+    except Exception:
+        pass
+
+    voice = (
+        os.environ.get("PADDOCK_VOICE_NAME", "").strip()
+        or cfg.get("voice")
+        or cfg.get("voice_name")
+        or cfg.get("kokoro_voice")
+        or DEFAULT_KOKORO_VOICE
+    )
+    raw_speed = (
+        os.environ.get("PADDOCK_VOICE_SPEED", "").strip()
+        or cfg.get("speed")
+        or cfg.get("kokoro_speed")
+        or str(DEFAULT_KOKORO_SPEED)
+    )
+    try:
+        speed = float(raw_speed)
+    except Exception:
+        speed = DEFAULT_KOKORO_SPEED
+    speed = max(0.7, min(1.5, speed))
+
+    lang = (
+        os.environ.get("PADDOCK_VOICE_LANG", "").strip()
+        or cfg.get("lang")
+        or cfg.get("kokoro_lang")
+        or _infer_kokoro_lang(voice)
+    )
+    return {"voice": voice, "speed": speed, "lang": lang}
+
+
+def discover_kokoro_files() -> Tuple[Optional[Path], Optional[Path]]:
+    """Auto-detects voice/models/kokoro-v1.0*.onnx + voices-v1.0.bin (also checks legacy voice/kokoro/)."""
+    search_dirs = [MODELS_DIR, KOKORO_DIR]
+    voices_candidates = [d / "voices-v1.0.bin" for d in search_dirs]
+    fallback_voices = next((p for p in voices_candidates if p.is_file()), None)
+
+    for d in search_dirs:
+        if not d.is_dir():
+            continue
+        voices_path = d / "voices-v1.0.bin"
+        if not voices_path.is_file():
+            voices_path = fallback_voices
+        if voices_path is None or not voices_path.is_file():
+            continue
+
+        preferred = [
+            d / "kokoro-v1.0.int8.onnx",
+            d / "kokoro-v1.0.onnx",
+            d / "kokoro-v1.0.fp16.onnx",
+        ]
+        for m in preferred:
+            if m.is_file():
+                return m, voices_path
+
+        globs = sorted(d.glob("kokoro-v1.0*.onnx"))
+        if globs:
+            # Prefer int8 variants first for lowest CPU latency
+            globs.sort(key=lambda p: (0 if "int8" in p.name.lower() else 1, p.name.lower()))
+            return globs[0], voices_path
+
+    return None, None
 
 
 def is_bluetooth_hfp_name(name: str) -> bool:
@@ -325,12 +422,12 @@ def wav_to_pcm16(wav_bytes: bytes) -> Tuple[bytes, int]:
 
 
 def _make_squelch_chirp(sample_rate: int, opening: bool = True) -> array.array:
-    """Crisp motorsport pit-radio PTT key-up / tail squelch chirp."""
-    dur = 0.042 if opening else 0.032
-    n = max(1, int(sample_rate * dur))
+    """Pure-Python fallback 25 ms motorsport pit-radio PTT squelch click."""
+    dur = 0.025
+    n = max(1, int(round(sample_rate * dur)))
     out = array.array("h")
-    f0, f1 = (1180.0, 1680.0) if opening else (1380.0, 920.0)
-    amp = 0.14 if opening else 0.09
+    f0, f1 = (1180.0, 1680.0) if opening else (1360.0, 900.0)
+    amp = 0.12 if opening else 0.08
     for i in range(n):
         t = i / float(sample_rate)
         frac = i / float(n)
@@ -339,6 +436,50 @@ def _make_squelch_chirp(sample_rate: int, opening: bool = True) -> array.array:
         val = amp * env * math.sin(2.0 * math.pi * freq * t)
         out.append(max(-32767, min(32767, int(val * 32767.0))))
     return out
+
+
+_BANDPASS_SOS_CACHE: Dict[int, Any] = {}
+_SQUELCH_CLICK_CACHE: Dict[Tuple[int, bool], Any] = {}
+_DSP_VECTORIZED = (np is not None and butter is not None and sosfilt is not None)
+
+
+def _get_bandpass_sos(sample_rate: int) -> Any:
+    sos = _BANDPASS_SOS_CACHE.get(sample_rate)
+    if sos is None:
+        nyq = sample_rate * 0.5
+        low = min(0.95, max(0.01, 300.0 / nyq))
+        high = min(0.98, max(low + 0.05, 3400.0 / nyq))
+        sos = butter(4, [low, high], btype="bandpass", output="sos")
+        _BANDPASS_SOS_CACHE[sample_rate] = sos
+    return sos
+
+
+def _get_squelch_click_np(sample_rate: int, opening: bool = True) -> Any:
+    """Pre-computed vectorized 25 ms FIA intercom PTT squelch open/close click."""
+    key = (sample_rate, opening)
+    cached = _SQUELCH_CLICK_CACHE.get(key)
+    if cached is not None:
+        return cached
+    n = max(1, int(round(sample_rate * 0.025)))
+    t = np.arange(n, dtype=np.float32) / float(sample_rate)
+    frac = np.linspace(0.0, 1.0, n, dtype=np.float32)
+    env = np.sin(np.pi * frac).astype(np.float32)
+    if opening:
+        f0, f1, tone_amp, noise_amp, seed = 1150.0, 1650.0, 0.095, 0.055, 1337
+    else:
+        f0, f1, tone_amp, noise_amp, seed = 1350.0, 900.0, 0.065, 0.045, 7331
+    # Phase-continuous linear chirp + subtle band-limited intercom squelch burst
+    phase = 2.0 * np.pi * (f0 * t + 0.5 * (f1 - f0) * (t * t) / max(0.001, n / float(sample_rate)))
+    tone = tone_amp * env * np.sin(phase)
+    rng = np.random.default_rng(seed)
+    burst = rng.standard_normal(n).astype(np.float32)
+    burst = sosfilt(_get_bandpass_sos(sample_rate), burst).astype(np.float32, copy=False)
+    b_peak = float(np.max(np.abs(burst)))
+    if b_peak > 1e-6:
+        burst = burst * (noise_amp / b_peak) * env
+    sig = np.clip((tone + burst) * 32767.0, -32767.0, 32767.0).astype(np.int16)
+    _SQUELCH_CLICK_CACHE[key] = sig
+    return sig
 
 
 def _biquad_coeffs(filter_type: str, fc: float, fs: float, q: float = 0.7071) -> Tuple[float, float, float, float, float]:
@@ -374,29 +515,41 @@ def _apply_biquad_py(samples: List[float], coeffs: Tuple[float, float, float, fl
 
 def apply_pit_radio_dsp(pcm_bytes: bytes, sample_rate: int = SAMPLE_RATE) -> bytes:
     """
-    Applies a 300-3400 Hz pit-radio bandpass filter, gentle radio overdrive/compression,
-    and opening/closing PTT squelch chirps. Uses numpy/scipy if present, else pure-Python biquads.
+    FIA Pit-Radio Intercom DSP chain:
+      1. 300-3400 Hz 4th-order Butterworth bandpass filter
+      2. RMS-aware soft overdrive compression (tanh saturation)
+      3. Peak normalization to -1.1 dBFS (0.88 full scale)
+      4. Subtle 25 ms PTT squelch open/close clicks
+    Runs fully vectorized (<5 ms) via numpy/scipy when installed, with pure-Python fallback.
     """
     if not pcm_bytes:
         return pcm_bytes
 
-    open_chirp = _make_squelch_chirp(sample_rate, opening=True)
-    close_chirp = _make_squelch_chirp(sample_rate, opening=False)
-    gap = array.array("h", [0] * int(sample_rate * 0.015))
-
-    if np is not None and butter is not None and sosfilt is not None:
-        x = np.frombuffer(pcm_bytes, dtype=np.int16).astype(np.float32) / 32768.0
-        nyq = sample_rate * 0.5
-        low = min(0.95, max(0.01, 300.0 / nyq))
-        high = min(0.98, max(low + 0.05, 3400.0 / nyq))
-        sos = butter(3, [low, high], btype="bandpass", output="sos")
-        y = sosfilt(sos, x)
-        # Subtle pit-radio warmth + level normalization
-        y = np.tanh(y * 1.45) * 0.88
-        filt = np.clip(y * 32767.0, -32767, 32767).astype(np.int16).tobytes()
-        return open_chirp.tobytes() + gap.tobytes() + filt + gap.tobytes() + close_chirp.tobytes()
+    if _DSP_VECTORIZED:
+        x = np.frombuffer(pcm_bytes, dtype=np.int16).astype(np.float32) * (1.0 / 32768.0)
+        if x.size == 0:
+            return pcm_bytes
+        sos = _get_bandpass_sos(sample_rate)
+        y = sosfilt(sos, x).astype(np.float32, copy=False)
+        # Soft overdrive compression so pit-radio callouts cut cleanly through engine audio
+        rms = float(np.sqrt(np.mean(y * y)))
+        if rms > 1e-5:
+            drive = min(3.2, max(1.35, 0.24 / rms))
+            y = np.tanh(y * drive)
+        # Peak normalization
+        peak = float(np.max(np.abs(y)))
+        if peak > 1e-5:
+            y = y * (0.88 / peak)
+        speech_i16 = np.clip(y * 32767.0, -32767.0, 32767.0).astype(np.int16)
+        open_click = _get_squelch_click_np(sample_rate, opening=True)
+        close_click = _get_squelch_click_np(sample_rate, opening=False)
+        gap = np.zeros(max(1, int(round(sample_rate * 0.012))), dtype=np.int16)
+        return np.concatenate((open_click, gap, speech_i16, gap, close_click)).tobytes()
 
     # Pure-Python fallback (zero numpy/scipy dependency)
+    open_chirp = _make_squelch_chirp(sample_rate, opening=True)
+    close_chirp = _make_squelch_chirp(sample_rate, opening=False)
+    gap = array.array("h", [0] * max(1, int(round(sample_rate * 0.012))))
     arr = array.array("h")
     arr.frombytes(pcm_bytes)
     floats = [v / 32768.0 for v in arr]
@@ -406,8 +559,7 @@ def apply_pit_radio_dsp(pcm_bytes: bytes, sample_rate: int = SAMPLE_RATE) -> byt
     out = array.array("h", open_chirp)
     out.extend(gap)
     for v in floats:
-        # Soft clip for crisp radio intelligibility
-        c = math.tanh(v * 1.4) * 0.88
+        c = math.tanh(v * 1.45) * 0.88
         out.append(max(-32767, min(32767, int(c * 32767.0))))
     out.extend(gap)
     out.extend(close_chirp)
@@ -419,10 +571,14 @@ def is_crewchief_speaking(threshold: float = 0.02) -> bool:
     """Checks Windows WASAPI per-session peak meter so Pit Radio never talks over CrewChief."""
     if not HAS_PYCAW:
         return False
-    initialized = False
+    co_init_ok = False
     try:
-        comtypes.CoInitialize()
-        initialized = True
+        try:
+            comtypes.CoInitialize()
+            co_init_ok = True
+        except OSError:
+            # COM already initialized on this thread (e.g. RPC_E_CHANGED_MODE)
+            co_init_ok = False
         sessions = AudioUtilities.GetAllSessions()
         for sess in sessions:
             proc = getattr(sess, "Process", None)
@@ -441,7 +597,7 @@ def is_crewchief_speaking(threshold: float = 0.02) -> bool:
     except Exception:
         return False
     finally:
-        if initialized:
+        if co_init_ok:
             try:
                 comtypes.CoUninitialize()
             except Exception:
@@ -938,30 +1094,136 @@ class SttEngine:
 class TtsEngine:
     def __init__(self) -> None:
         self._kokoro = None
+        self._kokoro_voices: List[str] = []
+        self._kokoro_model_path: Optional[Path] = None
+        self._kokoro_voices_path: Optional[Path] = None
+        self._kokoro_loading: bool = False
+        self._kokoro_load_ms: float = 0.0
+        self._kokoro_error: str = ""
+        self._kokoro_ready_ev = threading.Event()
+        self._kokoro_infer_lock = threading.Lock()
         self._play_lock = threading.Lock()
-        self._load_kokoro_if_present()
+        self._start_kokoro_warmup()
 
-    def _load_kokoro_if_present(self) -> None:
-        if Kokoro is None:
+    def _start_kokoro_warmup(self) -> None:
+        if Kokoro is None or np is None:
+            self._kokoro_ready_ev.set()
             return
-        model = KOKORO_DIR / "kokoro-v1.0.onnx"
-        voices = KOKORO_DIR / "voices-v1.0.bin"
-        if model.is_file() and voices.is_file():
+        model_path, voices_path = discover_kokoro_files()
+        if model_path is None or voices_path is None:
+            self._kokoro_ready_ev.set()
+            return
+        self._kokoro_model_path = model_path
+        self._kokoro_voices_path = voices_path
+        self._kokoro_loading = True
+        th = threading.Thread(target=self._warm_load_kokoro, name="KokoroWarmLoad", daemon=True)
+        th.start()
+
+    def _resolve_voice(self, requested: str, available: List[str]) -> str:
+        if not available:
+            return requested
+        if requested in available:
+            return requested
+        for fallback in ("bm_george", "bm_daniel", "bm_lewis", "am_michael"):
+            if fallback in available:
+                return fallback
+        return available[0]
+
+    def _warm_load_kokoro(self) -> None:
+        t0 = time.perf_counter()
+        try:
+            assert self._kokoro_model_path is not None and self._kokoro_voices_path is not None
+            model_str = str(self._kokoro_model_path)
+            voices_str = str(self._kokoro_voices_path)
+
+            kokoro_inst = None
+            if ort is not None and hasattr(Kokoro, "from_session"):
+                try:
+                    so = ort.SessionOptions()
+                    so.intra_op_num_threads = min(8, max(2, (os.cpu_count() or 4) // 2))
+                    so.inter_op_num_threads = 1
+                    so.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+                    sess = ort.InferenceSession(model_str, sess_options=so, providers=["CPUExecutionProvider"])
+                    kokoro_inst = Kokoro.from_session(sess, voices_str)
+                except Exception as ex:
+                    LOG.warning("tts: ORT tuned session init fell back to default Kokoro(): %s", ex)
+                    kokoro_inst = None
+            if kokoro_inst is None:
+                kokoro_inst = Kokoro(model_str, voices_str)
+
+            avail: List[str] = []
             try:
-                self._kokoro = Kokoro(str(model), str(voices))
+                avail = list(kokoro_inst.get_voices())
             except Exception:
-                self._kokoro = None
+                avail = []
+
+            cfg = read_voice_config()
+            warm_voice = self._resolve_voice(str(cfg["voice"]), avail)
+            warm_speed = float(cfg["speed"])
+            warm_lang = str(cfg["lang"]) if warm_voice == cfg["voice"] else _infer_kokoro_lang(warm_voice)
+
+            # Silent warmup pass so ONNX Runtime arenas & espeak-ng are hot before the first radio callout
+            with self._kokoro_infer_lock:
+                _, sr = kokoro_inst.create("Copy.", voice=warm_voice, speed=warm_speed, lang=warm_lang)
+            if _DSP_VECTORIZED:
+                _get_bandpass_sos(int(sr))
+                _get_squelch_click_np(int(sr), opening=True)
+                _get_squelch_click_np(int(sr), opening=False)
+
+            self._kokoro_voices = avail
+            self._kokoro = kokoro_inst
+            self._kokoro_load_ms = round((time.perf_counter() - t0) * 1000.0, 1)
+            self._kokoro_error = ""
+            LOG.info(
+                "tts: Kokoro-82M warm-loaded in %.1f ms (model=%s voice=%s speed=%.2f)",
+                self._kokoro_load_ms,
+                self._kokoro_model_path.name,
+                warm_voice,
+                warm_speed,
+            )
+        except Exception as ex:
+            self._kokoro = None
+            self._kokoro_error = str(ex)
+            LOG.warning("tts: Kokoro warm-load failed (falling back to SAPI): %s", ex)
+        finally:
+            self._kokoro_loading = False
+            self._kokoro_ready_ev.set()
+
+    def wait_ready(self, timeout: float = 6.0) -> bool:
+        return self._kokoro_ready_ev.wait(timeout=timeout)
+
+    def info(self) -> Dict[str, Any]:
+        cfg = read_voice_config()
+        resolved_voice = self._resolve_voice(str(cfg["voice"]), self._kokoro_voices) if self._kokoro_voices else str(cfg["voice"])
+        return {
+            "kokoroReady": self._kokoro is not None,
+            "kokoroLoading": self._kokoro_loading,
+            "kokoroModel": self._kokoro_model_path.name if self._kokoro_model_path else "",
+            "kokoroVoice": resolved_voice,
+            "kokoroSpeed": float(cfg["speed"]),
+            "kokoroLoadMs": self._kokoro_load_ms,
+            "kokoroError": self._kokoro_error,
+            "dspVectorized": _DSP_VECTORIZED,
+        }
 
     def active_backend(self) -> str:
         if get_cartesia_key():
             return "cartesia-sonic-3"
         if self._kokoro is not None:
             return "kokoro-82m-onnx"
+        if self._kokoro_loading:
+            return "kokoro-82m-onnx-loading"
         if os.name == "nt":
             return "windows-sapi"
         return "pyttsx3" if pyttsx3 is not None else "none"
 
-    def synthesize(self, text: str, in_car: bool = True) -> Tuple[Optional[bytes], int, str]:
+    def synthesize(
+        self,
+        text: str,
+        in_car: bool = True,
+        voice: Optional[str] = None,
+        speed: Optional[float] = None,
+    ) -> Tuple[Optional[bytes], int, str]:
         """Returns (pcm16_bytes, sample_rate, backend_used)."""
         clean = " ".join((text or "").strip().split())
         if not clean:
@@ -988,14 +1250,25 @@ class TtsEngine:
             if code == 200 and len(raw) > 200:
                 return raw, SAMPLE_RATE, "cartesia-sonic-3"
 
-        # Tier 2: Local Kokoro-82M ONNX
+        # Tier 2: Local Kokoro-82M ONNX (briefly wait if still finishing startup warm-load)
+        if self._kokoro is None and self._kokoro_loading:
+            self._kokoro_ready_ev.wait(timeout=3.0)
         if self._kokoro is not None and np is not None:
             try:
-                samples, sr = self._kokoro.create(clean, voice="am_michael", speed=1.08, lang="en-us")
-                pcm = np.clip(samples * 32767.0, -32767, 32767).astype(np.int16).tobytes()
+                cfg = read_voice_config()
+                req_voice = (voice or "").strip() or str(cfg["voice"])
+                use_voice = self._resolve_voice(req_voice, self._kokoro_voices)
+                use_speed = float(speed) if speed is not None else float(cfg["speed"])
+                use_speed = max(0.7, min(1.5, use_speed))
+                use_lang = _infer_kokoro_lang(use_voice) if voice else (
+                    str(cfg["lang"]) if use_voice == cfg["voice"] else _infer_kokoro_lang(use_voice)
+                )
+                with self._kokoro_infer_lock:
+                    samples, sr = self._kokoro.create(clean, voice=use_voice, speed=use_speed, lang=use_lang)
+                pcm = np.clip(samples * 32767.0, -32767.0, 32767.0).astype(np.int16).tobytes()
                 return pcm, int(sr), "kokoro-82m-onnx"
-            except Exception:
-                pass
+            except Exception as ex:
+                LOG.warning("tts: Kokoro synthesis failed (falling back to SAPI): %s", ex)
 
         # Tier 3: Windows SAPI (System.Speech to WAV -> PCM so in-car Pit Radio DSP works out of the box!)
         if os.name == "nt":
@@ -1041,14 +1314,68 @@ class TtsEngine:
 
         return None, SAMPLE_RATE, "none"
 
-    def speak(self, text: str, in_car: bool = True) -> Tuple[str, float]:
+    def synthesize_benchmark(
+        self,
+        text: str = DEFAULT_TEST_TTS_TEXT,
+        in_car: bool = True,
+        play: bool = False,
+        voice: Optional[str] = None,
+        speed: Optional[float] = None,
+    ) -> Dict[str, Any]:
+        """Dry-run (play=False default) or live end-to-end TTS + Pit Radio DSP benchmark."""
+        if self._kokoro is None and self._kokoro_loading:
+            self.wait_ready(timeout=8.0)
+
+        cfg = read_voice_config()
+        req_voice = (voice or "").strip() or str(cfg["voice"])
+        resolved_voice = self._resolve_voice(req_voice, self._kokoro_voices) if self._kokoro_voices else req_voice
+        use_speed = max(0.7, min(1.5, float(speed) if speed is not None else float(cfg["speed"])))
+
+        t0 = time.perf_counter()
+        pcm, sr, backend = self.synthesize(text, in_car=in_car, voice=voice, speed=speed)
+        t_synth = time.perf_counter()
+
+        dsp_ms = 0.0
+        wav_bytes = b""
+        duration_sec = 0.0
+        if pcm:
+            if in_car:
+                t_dsp0 = time.perf_counter()
+                pcm = apply_pit_radio_dsp(pcm, sr)
+                dsp_ms = round((time.perf_counter() - t_dsp0) * 1000.0, 2)
+            wav_bytes = pcm16_to_wav(pcm, sr)
+            duration_sec = round((len(pcm) / float(SAMPLE_WIDTH)) / float(max(1, sr)), 3)
+            if play:
+                self._play_wav(wav_bytes)
+
+        synth_ms = round((t_synth - t0) * 1000.0, 2)
+        total_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+        return {
+            "ok": bool(pcm),
+            "text": text,
+            "backend": backend,
+            "voice": resolved_voice if backend == "kokoro-82m-onnx" else backend,
+            "speed": use_speed,
+            "sampleRate": sr,
+            "synthMs": synth_ms,
+            "dspMs": dsp_ms,
+            "totalMs": total_ms,
+            "wavBytes": len(wav_bytes),
+            "durationSec": duration_sec,
+            "dspApplied": bool(in_car and pcm),
+            "dspVectorized": _DSP_VECTORIZED,
+            "played": bool(play and pcm),
+        }
+
+    def speak(self, text: str, in_car: bool = True, play: bool = True) -> Tuple[str, float]:
         t0 = time.perf_counter()
         pcm, sr, backend = self.synthesize(text, in_car=in_car)
         if pcm:
             if in_car:
                 pcm = apply_pit_radio_dsp(pcm, sr)
             wav_bytes = pcm16_to_wav(pcm, sr)
-            self._play_wav(wav_bytes)
+            if play:
+                self._play_wav(wav_bytes)
         ms = round((time.perf_counter() - t0) * 1000.0, 1)
         return backend, ms
 
@@ -1635,7 +1962,7 @@ class VoiceSidecar:
             "latencyMs": lat,
         }
 
-    def proactive(self, text: str, priority: str = "normal", mode: str = "in_car") -> Dict[str, Any]:
+    def proactive(self, text: str, priority: str = "normal", mode: str = "in_car", play: bool = True) -> Dict[str, Any]:
         urgent = priority.lower() == "urgent"
         ctx = self.router.fetch_context()
         straight_safe = bool(ctx.get("straightSafe", True))
@@ -1646,34 +1973,46 @@ class VoiceSidecar:
         if self.mic.is_capturing:
             return {"ok": True, "spoken": False, "deferredReason": "driver_talking"}
 
-        tts_backend, tts_ms = self.tts.speak(text, in_car=(mode == "in_car"))
+        tts_backend, tts_ms = self.tts.speak(text, in_car=(mode == "in_car"), play=play)
         with self._lock:
             self.last_reply = text
-        return {"ok": True, "spoken": True, "ttsBackend": tts_backend, "ttsMs": tts_ms}
+        return {"ok": True, "spoken": bool(play), "played": bool(play), "ttsBackend": tts_backend, "ttsMs": tts_ms}
 
     def status(self) -> Dict[str, Any]:
+        # Query WASAPI CrewChief meter & TTS metadata outside self._lock so COM never blocks state transitions
+        cc_speaking = is_crewchief_speaking()
+        tts_backend = self.tts.active_backend()
+        tts_info = self.tts.info()
+        stt_backend = self.stt.active_backend()
         with self._lock:
             turns = len(self.router._memory) // 2
-            return {
-                "ok": True,
-                "service": "paddock-voice",
-                "port": 8198,
-                "state": self.state,
-                "mode": self.last_mode,
-                "micBackend": self.mic.backend,
-                "sttBackend": self.stt.active_backend(),
-                "ttsBackend": self.tts.active_backend(),
-                "llmConfigured": bool(get_openrouter_key()),
-                "deepgramConfigured": bool(get_deepgram_key()),
-                "cartesiaConfigured": bool(get_cartesia_key()),
-                "crewChiefMeterAvailable": HAS_PYCAW,
-                "crewChiefSpeaking": is_crewchief_speaking(),
-                "turns": turns,
-                "lastHeard": self.last_heard,
-                "lastReply": self.last_reply,
-                "latencyMs": self.last_latency,
-                "error": self.last_error,
-            }
+            state = self.state
+            last_mode = self.last_mode
+            last_heard = self.last_heard
+            last_reply = self.last_reply
+            last_latency = dict(self.last_latency)
+            last_error = self.last_error
+        return {
+            "ok": True,
+            "service": "paddock-voice",
+            "port": 8198,
+            "state": state,
+            "mode": last_mode,
+            "micBackend": self.mic.backend,
+            "sttBackend": stt_backend,
+            "ttsBackend": tts_backend,
+            **tts_info,
+            "llmConfigured": bool(get_openrouter_key()),
+            "deepgramConfigured": bool(get_deepgram_key()),
+            "cartesiaConfigured": bool(get_cartesia_key()),
+            "crewChiefMeterAvailable": HAS_PYCAW,
+            "crewChiefSpeaking": cc_speaking,
+            "turns": turns,
+            "lastHeard": last_heard,
+            "lastReply": last_reply,
+            "latencyMs": last_latency,
+            "error": last_error,
+        }
 
 
 SIDECAR: Optional[VoiceSidecar] = None
@@ -1712,9 +2051,27 @@ class SidecarHandler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         assert SIDECAR is not None
-        path = urllib.parse.urlsplit(self.path).path
+        parsed = urllib.parse.urlsplit(self.path)
+        path = parsed.path
         if path in ("/", "/health", "/status"):
             self._send_json(200, SIDECAR.status())
+            return
+        if path == "/test_tts":
+            qs = urllib.parse.parse_qs(parsed.query)
+            text = (qs.get("text", [DEFAULT_TEST_TTS_TEXT])[0] or DEFAULT_TEST_TTS_TEXT).strip()
+            play = str(qs.get("play", ["false"])[0]).strip().lower() in ("1", "true", "yes")
+            dsp_raw = qs.get("dsp", qs.get("in_car", ["true"]))[0]
+            in_car = str(dsp_raw).strip().lower() not in ("0", "false", "no")
+            voice = (qs.get("voice", [""])[0] or "").strip() or None
+            speed_raw = (qs.get("speed", [""])[0] or "").strip()
+            speed: Optional[float] = None
+            if speed_raw:
+                try:
+                    speed = float(speed_raw)
+                except Exception:
+                    speed = None
+            res = SIDECAR.tts.synthesize_benchmark(text=text, in_car=in_car, play=play, voice=voice, speed=speed)
+            self._send_json(200, res)
             return
         self._send_json(404, {"ok": False, "error": "not_found"})
 
@@ -1723,6 +2080,21 @@ class SidecarHandler(BaseHTTPRequestHandler):
         path = urllib.parse.urlsplit(self.path).path
         body = self._read_json()
 
+        if path == "/test_tts":
+            text = str(body.get("text", DEFAULT_TEST_TTS_TEXT)).strip() or DEFAULT_TEST_TTS_TEXT
+            play = bool(body.get("play", False))
+            in_car = bool(body.get("dsp", body.get("in_car", True)))
+            voice = str(body.get("voice", "")).strip() or None
+            speed_val = body.get("speed")
+            speed: Optional[float] = None
+            if speed_val is not None:
+                try:
+                    speed = float(speed_val)
+                except Exception:
+                    speed = None
+            res = SIDECAR.tts.synthesize_benchmark(text=text, in_car=in_car, play=play, voice=voice, speed=speed)
+            self._send_json(200, res)
+            return
         if path == "/ptt/down":
             self._send_json(200, SIDECAR.ptt_down())
             return
@@ -1750,6 +2122,7 @@ class SidecarHandler(BaseHTTPRequestHandler):
                     txt,
                     priority=str(body.get("priority", "normal")),
                     mode=str(body.get("mode", "in_car")),
+                    play=bool(body.get("play", True)),
                 ),
             )
             return
@@ -1771,6 +2144,7 @@ def main() -> int:
 
     if "--check" in sys.argv:
         sidecar = VoiceSidecar()
+        sidecar.tts.wait_ready(timeout=8.0)
         print(json.dumps(sidecar.status(), indent=2))
         return 0
 

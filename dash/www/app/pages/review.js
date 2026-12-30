@@ -342,13 +342,13 @@ const R = {
   el: null, ctx: null, offs: [], url: '', j: null, stale: false, gen: 0, screen: 'card',
   map: null, mapMod: null, sub: null, prog: null, vid: null, keyOff: null,
   deckSeq: null, pickN: null, wantWatch: false,     // D4: the deck's REVIEW screen (the last workbench seq seen; its subject; WATCH asked before the card was drawn)
-  mapLens: 'delta', refPick: 'session', g61: null, g61Status: '', coach: null, sessions: [],
+  mapLens: 'delta', refPick: 'session', g61: null, g61Status: '', coach: null, setupDiff: null, setupOpen: false, sessions: [],
 
   $(c) { return R.el ? R.el.querySelector(c) : null; },
 
   mount(el, ctx) {
     R.el = el; R.ctx = ctx; R.offs = []; R.j = null; R.stale = false; R.sub = null; R.prog = null; R.map = null; R.mapMod = null;
-    R.mapLens = 'delta'; R.refPick = (ctx.opts && ctx.opts.ref) || 'session'; R.g61 = null; R.g61Status = '';
+    R.mapLens = 'delta'; R.refPick = (ctx.opts && ctx.opts.ref) || 'session'; R.g61 = null; R.g61Status = ''; R.setupDiff = null; R.setupOpen = false;
     const o = ctx.opts || {};
     let l = document.querySelector('link[data-sheet="review"], link[data-page="review"]:not([data-sheet])');
     if (!l) {
@@ -405,6 +405,58 @@ const R = {
     } catch (e) {
       if (gen === R.gen && R.el) { R.coach = null; R.renderCoachCard(); }
     }
+  },
+
+  async loadSetupDiff(session) {
+    const gen = R.gen;
+    const sid = (session && (session.id || session.file)) || '';
+    const q = sid ? ('/api/setups/diff?id=' + encodeURIComponent(sid)) : '/api/setups/diff?id=last';
+    try {
+      const diff = await R.ctx.data.json(q, 15000).catch(() => null);
+      if (gen !== R.gen || !R.el) return;
+      R.setupDiff = diff && diff.available ? diff : null;
+      R.setupOpen = false;
+      R.renderSetupDiff();
+    } catch (e) {
+      if (gen === R.gen && R.el) { R.setupDiff = null; R.renderSetupDiff(); }
+    }
+  },
+
+  setupDiffHtml() {
+    const d = R.setupDiff;
+    if (!d || !d.available) return '';
+    const rawName = d.setupName || d.driverSetupName || d.name || (d.current && (d.current.DriverSetupName || d.current.name)) || 'CUSTOM';
+    const name = String(rawName).replace(/\.sto$/i, '').trim().toUpperCase();
+    const diffs = Array.isArray(d.diffs) ? d.diffs : [];
+    if (!diffs.length) {
+      const tailTxt = d.hasRef === false ? '' : (DOT + 'IDENTICAL TO PB');
+      return '<div class="rv-sdiff quiet"><span class="sd-quiet">SETUP: ' + esc(name) + tailTxt + '</span></div>';
+    }
+    const chgWord = diffs.length + (diffs.length === 1 ? ' CHANGE VS PB' : ' CHANGES VS PB');
+    const cleanVal = v => { const s = String(v == null ? '' : v).trim(); return (!s || s === '-') ? window.Fmt.none : s.toUpperCase(); };
+    const rows = diffs.map(it => {
+      const p = String(it.param || it.label || it.name || it.key || '').toUpperCase();
+      const u = it.unit ? ' ' + String(it.unit).toUpperCase() : '';
+      const tv = cleanVal(it.today != null ? it.today : it.current);
+      const pv = cleanVal(it.pb != null ? it.pb : it.ref);
+      return '<tr><td class="sd-p">' + esc(p) + '</td><td class="num sd-today">' + esc(tv + (tv !== window.Fmt.none ? u : '')) + '</td><td class="num sd-pb">' + esc(pv + (pv !== window.Fmt.none ? u : '')) + '</td></tr>';
+    }).join('');
+    return '<div class="rv-sdiff' + (R.setupOpen ? ' open' : '') + '">' +
+      '<button type="button" class="sd-toggle" aria-expanded="' + (R.setupOpen ? 'true' : 'false') + '">' +
+        '<span class="sd-lbl">SETUP: ' + esc(name) + DOT + esc(chgWord) + '</span>' +
+        '<span class="sd-chev">' + (R.setupOpen ? '▲' : '▼') + '</span>' +
+      '</button>' +
+      (R.setupOpen
+        ? '<div class="sd-panel"><table class="tbl sd-tbl"><thead><tr><th>PARAMETER</th><th class="num">TODAY</th><th class="num">PB</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
+        : '') +
+    '</div>';
+  },
+
+  renderSetupDiff() {
+    const slot = R.$('.rv-setup-slot'); if (!slot) return;
+    slot.innerHTML = R.setupDiffHtml();
+    const btn = slot.querySelector('.sd-toggle');
+    if (btn) btn.addEventListener('click', () => { R.setupOpen = !R.setupOpen; R.renderSetupDiff(); });
   },
 
   populateSessions() {
@@ -501,10 +553,10 @@ const R = {
     try { j = await R.ctx.data.json(url, 0); } catch (e) { j = null; }
     if (gen !== R.gen || !R.el) return;
     if (!j) { R.stale = true; R.draw(); return; }
-    R.stale = false; R.j = j; R.coach = null;
+    R.stale = false; R.j = j; R.coach = null; R.setupDiff = null; R.setupOpen = false;
     if (j.state === 'ready') memo[url] = j;
     R.draw();
-    if (j.state === 'ready' && j.session) R.loadSessionCoaching(j.session);
+    if (j.state === 'ready' && j.session) { R.loadSessionCoaching(j.session); R.loadSetupDiff(j.session); }
   },
 
   // ---- what shows: offline (the last answer greyed, or one label), working (one label), the card, the race story, no full lap ----
@@ -546,7 +598,7 @@ const R = {
       (res.length ? '<div class="res">' + res.map(x => '<span class="r-' + esc(x.k) + (x.cls ? ' ' + esc(x.cls) : '') + '">' + esc(x.k === 'inc' && incCost ? x.t + DOT + incCost : x.t) + '</span>').join('') + '</div>' : '') + '</header>' +
       '<div class="rv-main"><section class="rv-map" aria-label="Track map">' + lensBar + '<div class="map-host"></div>' + R.mapKey(j, noLap) + '</section>' +
       '<section class="rv-right">' + (noLap ? R.noLap() : race ? R.story(race, s.result, subjN, bestPairs(s.best, j.optimal, s.date, F, race.bestRank)) : R.cardsHtml(cards, j, subjN)) +
-      (noLap ? '' : '<div class="rv-coach-slot">' + R.coachHtml() + '</div>') + '</section></div>' +
+      (noLap ? '' : '<div class="rv-setup-slot">' + R.setupDiffHtml() + '</div><div class="rv-coach-slot">' + R.coachHtml() + '</div>') + '</section></div>' +
       (noLap ? '' :
         '<footer class="rv-bottom"><div class="plan-box">' + (plan.length ? '<p class="plan">' + plan.map((t, i) => '<span class="' + (i === 0 ? 'pl-k' : i === plan.length - 1 && /^\+?\d/.test(t) ? 'pl-v' : 'pl-t') + '">' + esc(t) + '</span>').join(' ') + '</p>' : '') +
         '<p class="ref">' + esc(refLine(s.ref, F)) + '</p></div><div class="acts">' +
@@ -574,6 +626,7 @@ const R = {
       el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fire(); } });
     });
     // presses: SHOW, a card or a race corner (that corner on screen 2), WATCH, LAPS (screen 2 at the whole lap)
+    R.renderSetupDiff();
     box.querySelectorAll('[data-n]').forEach(b => b.addEventListener('click', e => { if (!e.target.closest('.cr-watch')) R.showMe(+b.dataset.n); }));
     box.querySelectorAll('.watch, .cr-watch').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); R.watch(b); }));
     const lp = R.$('.acts .laps');

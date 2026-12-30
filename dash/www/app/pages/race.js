@@ -251,6 +251,7 @@
       R.drawA(r, v, now, fresh, caution, race, any, pit, ph);
       R.drawB(r, any, race, start);
       R.drawMap(r, race, start);
+      R.drawRejoin(r);
       R.drawEngineer(now);
       var gone = ph !== 'finished' ? R.gone(r, v, fresh) : null;
       if (ph === 'finished') R.drawFinish(r); else if (gone) R.drawGone(r, gone); else R.drawD(r, v, fresh, start, race);
@@ -403,6 +404,39 @@
       var on = !!R.engTxt && now < R.engShowUntil;
       el.hidden = !on;
       if (on) { put($('cEngTag'), R.engTag); put($('cEngTxt'), R.engTxt); }
+    },
+    drawRejoin: function (r) {
+      var el = $('cRejoin');
+      if (!el) {
+        var zc = $('zC');
+        if (!zc) return;
+        el = document.createElement('div');
+        el.id = 'cRejoin';
+        el.className = 'c-rejoin';
+        el.hidden = true;
+        zc.appendChild(el);
+      }
+      var rj = r && r.rejoinInfo && num(r.rejoinInfo.pct) ? r.rejoinInfo : null;
+      if (!rj) { el.hidden = true; return; }
+      var stRaw = String(rj.status || '').toLowerCase();
+      var gap = num(rj.gap) ? rj.gap : num(rj.clearGap) ? rj.clearGap : num(rj.minGap) ? rj.minGap : num(rj.gapAhead) ? rj.gapAhead : null;
+      var status = stRaw === 'traffic' || stRaw === 'blocked' ? 'traffic'
+        : stRaw === 'tight' || stRaw === 'close' ? 'tight'
+        : stRaw === 'clear' ? 'clear'
+        : (gap !== null && gap < 0.8 ? 'traffic' : gap !== null && gap < 2.0 ? 'tight' : 'clear');
+      var stWord = status === 'traffic' ? 'TRAFFIC' : status === 'tight' ? 'TIGHT' : 'CLEAR AIR';
+      var pos = num(rj.pos) && rj.pos > 0 ? rj.pos : num(rj.rejoinPos) && rj.rejoinPos > 0 ? rj.rejoinPos : (num(r.rejoin) && r.rejoin > 0 ? r.rejoin : null);
+      var gapTxt = gap !== null ? (' (+' + Math.abs(gap).toFixed(1) + 's)') : '';
+      var mainTxt = (pos ? 'REJOIN P' + pos : 'PIT REJOIN') + ' · ' + stWord + gapTxt;
+      var uc = num(rj.undercut) ? rj.undercut : num(rj.undercutSec) ? rj.undercutSec : num(rj.undercutDelta) ? rj.undercutDelta : null;
+      var h = '<span class="rj-pill ' + status + '"><i class="rj-dot"></i>' + esc(mainTxt) + '</span>';
+      if (uc !== null) {
+        var ucCls = uc < -0.05 ? ' gain' : uc > 0.05 ? ' loss' : '';
+        var ucSign = uc < 0 ? '−' : '+';
+        h += '<span class="rj-uc' + ucCls + '">UNDERCUT ' + ucSign + Math.abs(uc).toFixed(2) + 's</span>';
+      }
+      el.hidden = false;
+      put(el, h, 'innerHTML');
     },
     /* W28-A (findings-pass-24 item 1): the flag as a chip in its own fixed slot (200 x 64 px, right after the lap counter, so nothing moves
        for it), in the flag's colour, for as long as R.flag() names it (the shell's flag with the light box's 3 s minimum, flags.js: one
@@ -652,6 +686,13 @@
       var meR = R.meRow(r), onMap = list.some(function (x) { return x.me; }), mp = meR && (multi && num(meR.cp) && meR.cp > 0 ? meR.cp : num(meR.p) && meR.p > 0 ? meR.p : null);
       var o = { race: race !== false, start: !!start };
       if (!onMap && mp) { var mcl = R.cls(meR.cls); o.me = { pos: mp, color: mcl.color && mcl.color.charAt(0) === '#' ? mcl.color : '' }; }
+      var rj = r && r.rejoinInfo && num(r.rejoinInfo.pct) ? r.rejoinInfo : null;
+      if (rj) {
+        var rjSt = String(rj.status || 'clear').toLowerCase();
+        o.ghost = { pct: rj.pct, label: 'PIT', status: rjSt === 'traffic' || rjSt === 'blocked' ? 'traffic' : rjSt === 'tight' || rjSt === 'close' ? 'tight' : 'clear' };
+      } else {
+        o.ghost = null;
+      }
       M.cars(list, o);
     },
 

@@ -188,9 +188,52 @@ body { background: var(--bg); }
 .rr .cx.lbl { font-size: 20px; font-weight: 600; letter-spacing: var(--track); color: var(--ink-3); }
 .rr.inpit > :not(.ch) { opacity: .5; }
 
-/* ---------- C: expanded 400px Circuit Map + Live AI Race Engineer Ticker ---------- */
+/* ---------- C: expanded 400px Circuit Map + Pit-Rejoin Pill + Live AI Race Engineer Ticker ---------- */
 .mapz { left: 24px; top: 424px; width: 912px; height: 400px; }
 .c-map { position: absolute; left: 0; top: 0; width: 912px; height: 400px; padding-bottom: 54px; box-sizing: border-box; }
+.c-rejoin {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  right: 12px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  pointer-events: none;
+}
+.c-rejoin[hidden] { display: none; }
+.c-rejoin .rj-pill,
+.c-rejoin .rj-uc {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 6px;
+  background: var(--bg);
+  border: 1px solid var(--line-strong);
+  font-size: var(--t-label);
+  font-weight: 700;
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.c-rejoin .rj-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  display: inline-block;
+  flex: none;
+}
+.c-rejoin .rj-pill.clear { border-color: var(--gain); color: var(--gain); }
+.c-rejoin .rj-pill.tight { border-color: var(--amber); color: var(--amber); }
+.c-rejoin .rj-pill.traffic { border-color: var(--loss); color: var(--loss); }
+.c-rejoin .rj-uc { border-color: var(--gold-dim); color: var(--gold); }
+.c-rejoin .rj-uc.gain { border-color: var(--gain); color: var(--gain); }
+.c-rejoin .rj-uc.loss { border-color: var(--loss); color: var(--loss); }
 .c-eng {
   position: absolute;
   left: 12px;

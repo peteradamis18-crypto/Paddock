@@ -131,6 +131,7 @@ const P = {
   el: null, ctx: null, opts: {}, offs: [], live: false, token: 0,
   rv: null, err: false, sel: { lap: null, ref: null }, tr: null, rows: [], unit: 'mph',
   chart: null, map: null, C: null, M: null, cursorM: 0, range: null, active: null, deckSeq: null, libs: null,
+  recVideo: null, sv: null, svNoticeTimer: 0,
   $(s) { return P.el ? P.el.querySelector(s) : null; },
 
   mount(el, ctx, opts) {
@@ -138,6 +139,7 @@ const P = {
     P.el = el; P.ctx = ctx; P.opts = Object.assign({}, (ctx && ctx.opts) || {}, opts || {}); P.live = true; P.offs = [];
     P.rv = null; P.err = false; P.tr = null; P.rows = []; P.cursorM = 0; P.range = null; P.active = null; P.deckSeq = null;
     P.sel = { lap: null, ref: null }; P.zoomedAtMount = false; P.pending = false; P.retryT = 0; P.fallbackUsed = false;
+    P.recVideo = null; P.sv = null; P.svNoticeTimer = 0;
     let l = document.querySelector('link[data-sheet="review-laps"], link[data-page="review-laps"]');
     if (!l) {
       l = document.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('./review-laps.css', import.meta.url).href;
@@ -154,7 +156,7 @@ const P = {
       '</div></section>' +
       '<section class="rl-top">' +
       '<div class="rl-bar"><button type="button" class="btn rl-back">← OVERVIEW</button><span class="rl-sess-title"></span>' +
-      '<span class="rl-hint">DRAG TO ZOOM · DBL-CLICK RESET</span><button type="button" class="btn ghost rl-reset" hidden>FULL LAP</button></div>' +
+      '<span class="rl-hint">DRAG TO ZOOM · DBL-CLICK RESET</span><button type="button" class="btn ghost rl-split-btn">SPLIT VIDEO</button><button type="button" class="btn ghost rl-reset" hidden>FULL LAP</button></div>' +
       '<div class="rl-pick" aria-label="Laps"></div><div class="rl-sum"><span class="rl-vs"></span><span class="rl-opt"></span></div></section>' +
       '<section class="rl-msect" aria-label="Micro-sectors"></section>' +
       '<section class="rl-stack" aria-label="Traces"><div class="rl-chart"></div><div class="rl-readout" aria-live="off"></div><p class="rl-noref" hidden>NO REFERENCE</p></section>' +
@@ -170,6 +172,8 @@ const P = {
     P.$('.rl-back').addEventListener('click', goOverview);
     P.$('.rl-msg').addEventListener('click', e => { if (e.target.closest('.rl-back-msg')) goOverview(); });
     P.$('.rl-reset').addEventListener('click', () => P.wholeLap());
+    const svBtn = P.$('.rl-split-btn');
+    if (svBtn) svBtn.addEventListener('click', () => P.openSplitVideo());
     const setLens = b => {
       if (!b) return;
       P.mapLens = b.dataset.lens;
@@ -223,6 +227,8 @@ const P = {
     P.load(60000);
   },
   unmount() {
+    P.closeSplitVideo();
+    clearTimeout(P.svNoticeTimer); P.svNoticeTimer = 0;
     P.live = false; P.token++; P.pending = false; clearTimeout(P.retryT); P.retryT = 0;
     P.offs.forEach(f => { try { f(); } catch (e) { } }); P.offs = [];
     try { if (P.C && P.C.unmount) P.C.unmount(); } catch (e) { }
@@ -257,9 +263,81 @@ const P = {
     P.err = false; P.rv = rv || {};
     P.draw();
     if (P.rv.state === 'ready' && P.laps().length) {
+      P.loadRecVideo();
       const s = P.choose();
       P.sel = s; P.drawPick(); await P.loadPair();
     }
+  },
+  async loadRecVideo() {
+    const sid = (P.session() && P.session().id) || P.id();
+    if (!sid || sid === 'last') return;
+    const rt = (P.recToken = (P.recToken || 0) + 1);
+    try {
+      const rec = await P.ctx.data.json('/api/rec/for?id=' + encodeURIComponent(sid), 30000).catch(() => null);
+      if (rt !== P.recToken || !P.live) return;
+      P.recVideo = rec && rec.ok && rec.id ? rec : null;
+      P.syncSplitBtn();
+    } catch (e) {
+      if (rt === P.recToken && P.live) { P.recVideo = null; P.syncSplitBtn(); }
+    }
+  },
+  videoInfo() {
+    const rv = P.rv || {}, laps = P.laps(), s = P.sel || {};
+    const lapNo = num(s.lap) ? s.lap : null;
+    const refNo = s.ref && /^\d+$/.test(String(s.ref)) ? +s.ref : null;
+    const rec = P.recVideo;
+    let clipId = (rec && rec.id) || (rv.clip && rv.clip.id) || (rv.video && rv.video.id) || '';
+    const startMap = {};
+    if (rec && Array.isArray(rec.laps)) {
+      rec.laps.forEach(x => {
+        if (x && num(x.n) && num(x.offset)) startMap[x.n] = x.offset;
+        else if (x && num(x.n) && num(x.lapStart)) startMap[x.n] = x.lapStart;
+      });
+    }
+    if (rv.clip && rv.clip.lapStarts && typeof rv.clip.lapStarts === 'object') {
+      Object.keys(rv.clip.lapStarts).forEach(k => { const v = +rv.clip.lapStarts[k]; if (isFinite(v) && !(k in startMap)) startMap[+k] = v; });
+    }
+    if (rv.clip && Array.isArray(rv.clip.laps)) {
+      rv.clip.laps.forEach(x => {
+        const off = num(x && x.lapStart) ? x.lapStart : num(x && x.offset) ? x.offset : null;
+        if (x && num(x.n) && off != null && !(x.n in startMap)) startMap[x.n] = off;
+      });
+    }
+    laps.forEach(l => {
+      if (!l || !num(l.n)) return;
+      const c = l.clip;
+      if (c && c.id && !clipId) clipId = c.id;
+      const ls = num(l.lapStart) ? l.lapStart : (c && num(c.lapStart) ? c.lapStart : c && num(c.lapStartOffset) ? c.lapStartOffset : null);
+      if (ls != null && !(l.n in startMap)) startMap[l.n] = ls;
+    });
+    const scanClips = arr => {
+      (arr || []).forEach(c => {
+        const cl = c && c.clip;
+        if (!cl || !cl.id) return;
+        if (!clipId) clipId = cl.id;
+        const ln = num(c.lap) && c.lap > 0 ? c.lap : num(c.onLap) && c.onLap > 0 ? c.onLap : null;
+        const ls = num(cl.lapStart) ? cl.lapStart : num(cl.lapStartOffset) ? cl.lapStartOffset : null;
+        if (ln != null && ls != null && !(ln in startMap)) startMap[ln] = ls;
+      });
+    };
+    scanClips(rv.cards);
+    if (rv.race) { scanClips(rv.race.corners); if (rv.race.cleanAir) scanClips([rv.race.cleanAir]); }
+    const lapStart = lapNo != null && num(startMap[lapNo]) ? startMap[lapNo] : null;
+    const refStart = refNo != null && num(startMap[refNo]) ? startMap[refNo] : null;
+    const hasTraces = !!(P.tr && P.tr.A && P.tr.A.t && P.tr.R && P.tr.R.t);
+    let reason = '';
+    if (!clipId) reason = 'NO RECORDED VIDEO FOR THIS SESSION';
+    else if (refNo == null) reason = 'SELECT A SESSION LAP AS REFERENCE';
+    else if (lapStart == null || refStart == null) reason = 'VIDEO MISSING LAP TIMESTAMPS';
+    else if (!hasTraces) reason = 'WAITING FOR LAP TRACES';
+    return { ready: !reason, clipId, lapNo, refNo, lapStart, refStart, reason };
+  },
+  syncSplitBtn() {
+    const btn = P.$('.rl-split-btn'); if (!btn) return;
+    const info = P.videoInfo();
+    btn.classList.toggle('ready', info.ready);
+    btn.classList.toggle('dim', !info.ready);
+    btn.title = info.ready ? 'Open distance-synced split-screen corner video comparator' : info.reason;
   },
   session() { return (P.rv && P.rv.session) || {}; },
   laps() { return (P.rv && Array.isArray(P.rv.laps)) ? P.rv.laps : []; },
@@ -355,6 +433,7 @@ const P = {
     P.unit = speedUnit(P.rv, cj);
     P.rows = cornerRows(cj);
     P.drawMicroSectors(); P.drawStack(libs); P.drawMap(libs); P.drawTable(); P.drawSum();
+    P.syncSplitBtn();
     if (P.mapLens === 'gg') P.drawGG();
     if (!P.zoomedAtMount && num(+P.opts.corner) && P.opts.corner !== '' && P.opts.corner != null) { P.zoomedAtMount = true; P.toCorner(+P.opts.corner); }
     else P.cursor(P.cursorM);
@@ -885,6 +964,301 @@ const P = {
     if (!P.el) return;
     P.el.querySelectorAll('.rl-tbl tr.on').forEach(r => r.classList.remove('on'));
     if (n != null) { const r = P.$('.rl-tbl tr[data-n="' + n + '"]'); if (r) r.classList.add('on'); }
+  },
+
+  // ---------------------------------------------------------------- Distance-Synced Split-Screen Corner Video Comparator
+  showSplitNotice(text) {
+    const root = P.$('.rl'); if (!root) return;
+    let el = root.querySelector('.rl-sv-notice');
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'rl-sv-notice';
+      root.appendChild(el);
+    }
+    el.innerHTML = '<span>' + esc(text) + '</span><button type="button" class="btn ghost sv-nclose">DISMISS</button>';
+    el.querySelector('.sv-nclose').addEventListener('click', () => { clearTimeout(P.svNoticeTimer); el.remove(); });
+    clearTimeout(P.svNoticeTimer);
+    P.svNoticeTimer = setTimeout(() => { if (el.parentNode) el.remove(); }, 4200);
+  },
+
+  openSplitVideo() {
+    const info = P.videoInfo();
+    if (!info.ready) {
+      P.showSplitNotice(info.reason || 'NO RECORDED VIDEO FOR THIS SESSION');
+      return;
+    }
+    P.closeSplitVideo();
+    const root = P.$('.rl'), tr = P.tr, F = Fmt(), laps = P.laps();
+    if (!root || !tr) return;
+    const lapRec = laps.find(l => l.n === info.lapNo), refRec = laps.find(l => l.n === info.refNo);
+    const lapTimeTxt = lapRec && num(lapRec.time) ? F.lap(lapRec.time) : '';
+    const refTimeTxt = refRec && num(refRec.time) ? F.lap(refRec.time) : '';
+    const s = P.session(), du = distUnit(P.unit), uSpd = P.unit.toUpperCase();
+    const L = tr.L || 1, corners = tr.corners || [];
+    const srcPrimary = '/api/rec/session-video?id=' + encodeURIComponent(info.clipId);
+    const srcFallback = '/api/library/video?id=' + encodeURIComponent(info.clipId);
+
+    const modal = document.createElement('div');
+    modal.className = 'rl-sv';
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-label', 'Split-Screen Corner Video Comparator');
+    const cornerPills = '<button type="button" class="sv-cpill on" data-cn="all">FULL LAP</button>' +
+      corners.map(c => '<button type="button" class="sv-cpill" data-cn="' + esc(c.n) + '">' + esc(c.label) + '</button>').join('');
+
+    const telDeck = (side) =>
+      '<div class="sv-tel sv-tel-' + side + '">' +
+        '<div class="sv-stat"><span class="k">SPEED</span><b class="v sv-spd-' + side + '">0</b><em class="u">' + esc(uSpd) + '</em></div>' +
+        '<div class="sv-barbox"><div class="sv-bar-h"><span class="k">BRAKE</span><b class="sv-brk-v-' + side + '">0%</b></div><div class="sv-track"><i class="sv-fill brk sv-brk-b-' + side + '"></i></div></div>' +
+        '<div class="sv-barbox"><div class="sv-bar-h"><span class="k">THROTTLE</span><b class="sv-thr-v-' + side + '">0%</b></div><div class="sv-track"><i class="sv-fill thr sv-thr-b-' + side + '"></i></div></div>' +
+        '<div class="sv-stat"><span class="k">STEER</span><b class="v sv-str-' + side + '">0°</b></div>' +
+        '<div class="sv-stat"><span class="k">' + (side === 'ref' ? 'LAP TIME' : 'ΔT') + '</span><b class="v sv-dt-' + side + '">–</b></div>' +
+      '</div>';
+
+    modal.innerHTML =
+      '<div class="sv-head">' +
+        '<div class="sv-title-box">' +
+          '<span class="sv-title">SPLIT-SCREEN CORNER COMPARATOR</span>' +
+          '<span class="sv-sub">' + esc([s.track, s.car].filter(Boolean).join(DOT).toUpperCase()) + '</span>' +
+        '</div>' +
+        '<div class="sv-corners">' + cornerPills + '</div>' +
+        '<button type="button" class="btn sv-close">CLOSE</button>' +
+      '</div>' +
+      '<div class="sv-stage">' +
+        '<div class="sv-pane ref">' +
+          '<div class="sv-phead"><span class="sv-badge ref">REFERENCE</span><b>LAP ' + esc(info.refNo) + (refTimeTxt ? DOT + esc(refTimeTxt) : '') + '</b></div>' +
+          '<div class="sv-vwrap"><video class="sv-vid sv-vid-ref" playsinline muted preload="auto"></video><div class="sv-verr" hidden>VIDEO UNAVAILABLE</div></div>' +
+          telDeck('ref') +
+        '</div>' +
+        '<div class="sv-pane lap">' +
+          '<div class="sv-phead"><span class="sv-badge lap">YOUR LAP</span><b>LAP ' + esc(info.lapNo) + (lapTimeTxt ? DOT + esc(lapTimeTxt) : '') + '</b></div>' +
+          '<div class="sv-vwrap"><video class="sv-vid sv-vid-lap" playsinline muted preload="auto"></video><div class="sv-verr" hidden>VIDEO UNAVAILABLE</div></div>' +
+          telDeck('lap') +
+        '</div>' +
+      '</div>' +
+      '<div class="sv-ctrl">' +
+        '<button type="button" class="btn sv-play">PLAY</button>' +
+        '<div class="sv-spds">' +
+          '<button type="button" class="sv-spdb" data-spd="0.25">0.25×</button>' +
+          '<button type="button" class="sv-spdb" data-spd="0.5">0.5×</button>' +
+          '<button type="button" class="sv-spdb on" data-spd="1">1.0×</button>' +
+        '</div>' +
+        '<div class="sv-scrub">' +
+          '<span class="sv-dist-cur">0 ' + esc(du.toUpperCase()) + '</span>' +
+          '<input type="range" class="sv-slider" min="0" max="' + L.toFixed(1) + '" step="0.5" value="0" aria-label="Track distance scrubber">' +
+          '<span class="sv-dist-end">' + Math.round(dist(L, P.unit)) + ' ' + esc(du.toUpperCase()) + '</span>' +
+        '</div>' +
+      '</div>';
+
+    root.appendChild(modal);
+    const vRef = modal.querySelector('.sv-vid-ref'), vLap = modal.querySelector('.sv-vid-lap');
+    const slider = modal.querySelector('.sv-slider'), playBtn = modal.querySelector('.sv-play');
+    const curLbl = modal.querySelector('.sv-dist-cur'), endLbl = modal.querySelector('.sv-dist-end');
+
+    const wireVideo = (vid, errEl) => {
+      vid.addEventListener('error', () => {
+        if (!vid.dataset.fb) {
+          vid.dataset.fb = '1';
+          vid.src = srcFallback;
+          vid.load();
+        } else if (errEl) {
+          errEl.hidden = false;
+        }
+      });
+      vid.addEventListener('loadedmetadata', () => { if (P.sv) P.syncSplitAt(P.sv.distM, true); });
+      vid.src = srcPrimary;
+    };
+    wireVideo(vRef, modal.querySelector('.sv-pane.ref .sv-verr'));
+    wireVideo(vLap, modal.querySelector('.sv-pane.lap .sv-verr'));
+
+    const spChan = (tr.head && tr.head.channels || []).find(c => /^speed$/i.test(c.key));
+    const spUnit = String((spChan && spChan.unit) || 'm/s').toLowerCase();
+    const toDispSpd = v => {
+      if (!num(v)) return 0;
+      return spUnit === 'm/s' ? v * MS_TO[P.unit] : (spUnit === P.unit ? v : spUnit === 'km/h' ? v / 3.6 * MS_TO[P.unit] : v / 2.2369363 * MS_TO[P.unit]);
+    };
+    const stChan = (tr.head && tr.head.channels || []).find(c => /^steer/i.test(c.key));
+    const toDeg = stChan && /deg/i.test(stChan.unit || '') ? (v => v) : (v => v * 57.29578);
+
+    const onKey = e => {
+      if (!P.sv) return;
+      if (e.key === 'Escape') { e.preventDefault(); P.closeSplitVideo(); }
+      else if (e.key === ' ') { e.preventDefault(); P.toggleSplitPlay(); }
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); P.setSplitPlaying(false); P.syncSplitAt(Math.max(P.sv.dMin, P.sv.distM - 10), true); }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); P.setSplitPlaying(false); P.syncSplitAt(Math.min(P.sv.dMax, P.sv.distM + 10), true); }
+    };
+    document.addEventListener('keydown', onKey, true);
+
+    P.sv = {
+      modal, vRef, vLap, slider, playBtn, curLbl, endLbl,
+      tr, L, du: du.toUpperCase(),
+      lapStart: info.lapStart, refStart: info.refStart,
+      dMin: 0, dMax: L, distM: 0, speed: 1, playing: false,
+      raf: 0, lastTs: 0, lastSeekTs: 0, activeCorner: 'all',
+      toDispSpd, toDeg,
+      keyOff: () => document.removeEventListener('keydown', onKey, true),
+      els: {
+        spdRef: modal.querySelector('.sv-spd-ref'), spdLap: modal.querySelector('.sv-spd-lap'),
+        brkVRef: modal.querySelector('.sv-brk-v-ref'), brkVLap: modal.querySelector('.sv-brk-v-lap'),
+        brkBRef: modal.querySelector('.sv-brk-b-ref'), brkBLap: modal.querySelector('.sv-brk-b-lap'),
+        thrVRef: modal.querySelector('.sv-thr-v-ref'), thrVLap: modal.querySelector('.sv-thr-v-lap'),
+        thrBRef: modal.querySelector('.sv-thr-b-ref'), thrBLap: modal.querySelector('.sv-thr-b-lap'),
+        strRef: modal.querySelector('.sv-str-ref'), strLap: modal.querySelector('.sv-str-lap'),
+        dtRef: modal.querySelector('.sv-dt-ref'), dtLap: modal.querySelector('.sv-dt-lap'),
+      }
+    };
+
+    modal.querySelector('.sv-close').addEventListener('click', () => P.closeSplitVideo());
+    playBtn.addEventListener('click', () => P.toggleSplitPlay());
+    modal.querySelectorAll('.sv-spdb').forEach(b => b.addEventListener('click', () => {
+      if (!P.sv) return;
+      P.sv.speed = parseFloat(b.dataset.spd) || 1;
+      modal.querySelectorAll('.sv-spdb').forEach(x => x.classList.toggle('on', x === b));
+    }));
+    modal.querySelectorAll('.sv-cpill').forEach(b => b.addEventListener('click', () => {
+      P.jumpSplitCorner(b.dataset.cn);
+    }));
+    slider.addEventListener('input', () => {
+      if (!P.sv) return;
+      P.setSplitPlaying(false);
+      P.syncSplitAt(parseFloat(slider.value) || 0, true);
+    });
+
+    if (P.active != null && corners.some(c => String(c.n) === String(P.active))) {
+      P.jumpSplitCorner(String(P.active));
+    } else {
+      P.syncSplitAt(Math.max(0, Math.min(L, P.cursorM || 0)), true);
+    }
+  },
+
+  jumpSplitCorner(cn) {
+    const sv = P.sv; if (!sv) return;
+    sv.activeCorner = String(cn || 'all');
+    sv.modal.querySelectorAll('.sv-cpill').forEach(x => x.classList.toggle('on', x.dataset.cn === sv.activeCorner));
+    if (sv.activeCorner === 'all') {
+      sv.dMin = 0; sv.dMax = sv.L;
+    } else {
+      const c = (sv.tr.corners || []).find(x => String(x.n) === sv.activeCorner);
+      if (!c) return;
+      const startM = Math.max(0, c.p0 * sv.L - 50);
+      const endM = Math.min(sv.L, Math.max(c.p1 * sv.L + 50, startM + 100));
+      sv.dMin = startM; sv.dMax = endM;
+    }
+    sv.slider.min = sv.dMin.toFixed(1);
+    sv.slider.max = sv.dMax.toFixed(1);
+    sv.endLbl.textContent = Math.round(dist(sv.dMax, P.unit)) + ' ' + sv.du;
+    P.syncSplitAt(sv.dMin, true);
+  },
+
+  sampleTrace(arr, distM) {
+    const sv = P.sv; if (!sv || !arr || !arr.length) return NaN;
+    const f = Math.max(0, Math.min(sv.tr.n - 1, distM / sv.tr.step));
+    const i0 = Math.floor(f), i1 = Math.min(sv.tr.n - 1, i0 + 1);
+    return arr[i0] + (arr[i1] - arr[i0]) * (f - i0);
+  },
+
+  syncSplitAt(distM, forceSeek) {
+    const sv = P.sv; if (!sv) return;
+    const d = Math.max(sv.dMin, Math.min(sv.dMax, distM));
+    sv.distM = d;
+    sv.slider.value = d.toFixed(1);
+    sv.curLbl.textContent = Math.round(dist(d, P.unit)) + ' ' + sv.du;
+
+    const A = sv.tr.A, R = sv.tr.R, e = sv.els;
+    const tLap = P.sampleTrace(A.t, d), tRef = P.sampleTrace(R.t, d);
+    const now = performance.now();
+    if (forceSeek || now - sv.lastSeekTs >= 32) {
+      sv.lastSeekTs = now;
+      const seekTo = (vid, target) => {
+        if (!vid || !isFinite(target) || vid.readyState < 1) return;
+        const clamped = Math.max(0, isFinite(vid.duration) && vid.duration > 0 ? Math.min(vid.duration - 0.02, target) : target);
+        if (forceSeek || (!vid.seeking && Math.abs(vid.currentTime - clamped) > 0.02)) {
+          try { vid.currentTime = clamped; } catch (err) { }
+        }
+      };
+      if (isFinite(tRef)) seekTo(sv.vRef, tRef + sv.refStart);
+      if (isFinite(tLap)) seekTo(sv.vLap, tLap + sv.lapStart);
+    }
+
+    const normPct = v => !isFinite(v) ? 0 : Math.max(0, Math.min(100, v <= 1.001 ? v * 100 : v));
+    const fillSide = (Lobj, side) => {
+      const spd = sv.toDispSpd(P.sampleTrace(Lobj.speed, d));
+      const brk = normPct(P.sampleTrace(Lobj.brk, d));
+      const thr = normPct(P.sampleTrace(Lobj.thr, d));
+      const str = P.sampleTrace(Lobj.steer, d);
+      const deg = isFinite(str) ? Math.round(sv.toDeg(str)) : 0;
+      if (side === 'ref') {
+        e.spdRef.textContent = String(Math.round(spd));
+        e.brkVRef.textContent = Math.round(brk) + '%'; e.brkBRef.style.width = brk.toFixed(1) + '%';
+        e.thrVRef.textContent = Math.round(thr) + '%'; e.thrBRef.style.width = thr.toFixed(1) + '%';
+        e.strRef.textContent = (deg > 0 ? '+' : deg < 0 ? '−' : '') + Math.abs(deg) + '°';
+        e.dtRef.textContent = isFinite(tRef) ? Fmt().lap(tRef) : Fmt().none;
+      } else {
+        e.spdLap.textContent = String(Math.round(spd));
+        e.brkVLap.textContent = Math.round(brk) + '%'; e.brkBLap.style.width = brk.toFixed(1) + '%';
+        e.thrVLap.textContent = Math.round(thr) + '%'; e.thrBLap.style.width = thr.toFixed(1) + '%';
+        e.strLap.textContent = (deg > 0 ? '+' : deg < 0 ? '−' : '') + Math.abs(deg) + '°';
+        if (isFinite(tLap) && isFinite(tRef)) {
+          const dt = tLap - tRef;
+          e.dtLap.textContent = Fmt().delta(dt) + 'S';
+          e.dtLap.className = 'v sv-dt-lap' + (dt > 0.005 ? ' loss' : dt < -0.005 ? ' gain' : '');
+        } else {
+          e.dtLap.textContent = Fmt().none;
+          e.dtLap.className = 'v sv-dt-lap';
+        }
+      }
+    };
+    fillSide(R, 'ref');
+    fillSide(A, 'lap');
+  },
+
+  toggleSplitPlay() {
+    if (!P.sv) return;
+    P.setSplitPlaying(!P.sv.playing);
+  },
+
+  setSplitPlaying(on) {
+    const sv = P.sv; if (!sv) return;
+    sv.playing = !!on;
+    sv.playBtn.textContent = sv.playing ? 'PAUSE' : 'PLAY';
+    sv.playBtn.classList.toggle('on', sv.playing);
+    if (sv.raf) { cancelAnimationFrame(sv.raf); sv.raf = 0; }
+    if (!sv.playing) return;
+    if (sv.distM >= sv.dMax - 0.5) sv.distM = sv.dMin;
+    sv.lastTs = performance.now();
+    const stepFrame = now => {
+      if (!P.sv || !P.sv.playing) return;
+      const dtReal = Math.min(0.1, Math.max(0, (now - P.sv.lastTs) / 1000));
+      P.sv.lastTs = now;
+      const t0 = P.sampleTrace(P.sv.tr.A.t, P.sv.distM);
+      const t1 = P.sampleTrace(P.sv.tr.A.t, Math.min(P.sv.L, P.sv.distM + 2));
+      const dtPerM = (isFinite(t0) && isFinite(t1) && t1 > t0) ? (t1 - t0) / 2 : 0.025;
+      const speedMs = Math.max(6, Math.min(110, 1 / Math.max(0.008, dtPerM)));
+      const nextD = P.sv.distM + dtReal * P.sv.speed * speedMs;
+      if (nextD >= P.sv.dMax) {
+        if (P.sv.activeCorner !== 'all') {
+          P.syncSplitAt(P.sv.dMin, true);
+        } else {
+          P.syncSplitAt(P.sv.dMax, true);
+          P.setSplitPlaying(false);
+          return;
+        }
+      } else {
+        P.syncSplitAt(nextD, false);
+      }
+      P.sv.raf = requestAnimationFrame(stepFrame);
+    };
+    sv.raf = requestAnimationFrame(stepFrame);
+  },
+
+  closeSplitVideo() {
+    const sv = P.sv; P.sv = null;
+    if (!sv) return;
+    if (sv.raf) cancelAnimationFrame(sv.raf);
+    if (sv.keyOff) sv.keyOff();
+    [sv.vRef, sv.vLap].forEach(v => {
+      try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) { }
+    });
+    if (sv.modal && sv.modal.parentNode) sv.modal.remove();
   },
 };
 

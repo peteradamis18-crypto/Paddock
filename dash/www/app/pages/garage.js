@@ -1,8 +1,9 @@
 /* RACE & GARAGE Door (dash/www/app/pages/garage.js):
-   3 clean sub-tabs exposing all race-prep & customization engines:
+   4 clean sub-tabs exposing all race-prep & customization engines:
      1. Official Schedule (/official, /watch/coverage): favorites pinned, filter pills, live countdowns, weather/simDate, star/unstar, 1-click Open Series / Practice + US TV Coverage rail.
      2. My Drive & Real-World AI Grids (/mydrive, /api/rosters, /ailevel, /cars/manifest.json): studio car cards, search, real-world AI rosters + Sync Rosters, AI skill selector, Start Session.
-     3. Pro Livery Garage (/api/liveries, /api/liveries/catalog): active car studio showcase + Paint Shop swatch, Trading Paints status + Launch/Install, local .tga/_spec.tga live apply, 1-click Download Pro Liveries. */
+     3. Pro Livery Garage (/api/liveries, /api/liveries/catalog): active car studio showcase + Paint Shop swatch, Trading Paints status + Launch/Install, local .tga/_spec.tga live apply, 1-click Download Pro Liveries.
+     4. Setup Vault (/api/setups, /api/setups/diff?id=last): real .sto setups grouped by car, tag toggles, and latest parsed CarSetup snapshot rail. */
 import { resolveCarImage, carFallbackSvg, fixUtf8, countdown, localTime, localDay } from './home.js';
 
 const DOT = ' · ';
@@ -96,15 +97,16 @@ const G = {
   el: null, ctx: null, offs: [], tick: 0,
   tab: 'official', filter: 'mine', mdFilter: 'all', q: '',
   off: null, cov: null, md: null, rosters: null, ai: null, liv: null, cat: null, carKeys: [],
+  setups: null, setupSnap: null, svCar: 'all', svTag: 'all', svStatus: '',
   selRoster: 'Paddock_IMSA_GTD_Pro', livStatus: '', dlUrl: '', dlCar: '',
 
   $(s) { return G.el ? G.el.querySelector(s) : null; },
   busy() { return !!(G.ctx && (G.ctx.kidsOn() || (G.ctx.data.rig && G.ctx.data.rig.sessionOn))); },
 
   mount(el, ctx) {
-    G.el = el; G.ctx = ctx; G.offs = []; G.livStatus = '';
+    G.el = el; G.ctx = ctx; G.offs = []; G.livStatus = ''; G.svStatus = '';
     G.tab = (ctx.opts && ctx.opts.tab) || 'official';
-    if (!['official', 'mydrive', 'livery'].includes(G.tab)) G.tab = 'official';
+    if (!['official', 'mydrive', 'livery', 'setups'].includes(G.tab)) G.tab = 'official';
     if (!document.querySelector('link[data-page="garage"]')) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
@@ -119,6 +121,7 @@ const G = {
             '<button type="button" class="grg-tab" data-tab="official">OFFICIAL SCHEDULE</button>' +
             '<button type="button" class="grg-tab" data-tab="mydrive">MY DRIVE &amp; AI GRIDS</button>' +
             '<button type="button" class="grg-tab" data-tab="livery">PRO LIVERY GARAGE</button>' +
+            '<button type="button" class="grg-tab" data-tab="setups">SETUP VAULT</button>' +
           '</div>' +
           '<div class="grg-bar-r" id="grgBarR"></div>' +
         '</div>' +
@@ -152,6 +155,18 @@ const G = {
 
       const mfBtn = e.target.closest('[data-mdfilter]');
       if (mfBtn) { G.mdFilter = mfBtn.dataset.mdfilter; G.drawBody(); return; }
+
+      const svCar = e.target.closest('[data-sv-car]');
+      if (svCar) { G.svCar = svCar.dataset.svCar; G.drawBody(); return; }
+
+      const svTag = e.target.closest('[data-sv-tag]');
+      if (svTag) { G.svTag = svTag.dataset.svTag; G.drawBody(); return; }
+
+      const svTog = e.target.closest('[data-sv-toggle]');
+      if (svTog && !svTog.disabled) { G.toggleSetupTag(svTog.dataset.svToggle, svTog); return; }
+
+      const svRef = e.target.closest('[data-sv-refresh]');
+      if (svRef) { G.loadSetups(); return; }
 
       const star = e.target.closest('[data-star]');
       if (star) { G.toggleStar(star.dataset.star); return; }
@@ -228,6 +243,63 @@ const G = {
     d.json('/api/liveries', 0).then(j => { G.liv = j; if (G.el && G.tab === 'livery') G.drawBody(); }, () => { });
     d.json('/api/liveries/catalog', 60000).then(j => { G.cat = j; if (G.el && G.tab === 'livery') G.drawBody(); }, () => { G.cat = { items: [] }; });
     d.json('/cars/manifest.json', 300000).then(m => { G.carKeys = (m && m.keys) || []; if (G.el) G.drawBody(); }, () => { });
+    G.loadSetups();
+  },
+
+  loadSetups() {
+    if (!G.ctx) return;
+    const d = G.ctx.data;
+    d.json('/api/setups', 0).then(j => { G.setups = j; if (G.el && G.tab === 'setups') G.draw(); }, () => { G.setups = { ok: false, setups: [] }; if (G.el && G.tab === 'setups') G.draw(); });
+    d.json('/api/setups/diff?id=last', 30000).then(j => { G.setupSnap = j; if (G.el && G.tab === 'setups') G.drawBody(); }, () => { G.setupSnap = null; if (G.el && G.tab === 'setups') G.drawBody(); });
+  },
+
+  async toggleSetupTag(pair, btn) {
+    const idx = pair.lastIndexOf('|');
+    if (idx < 0) return;
+    const relPath = pair.slice(0, idx), tag = pair.slice(idx + 1).toLowerCase();
+    if (!relPath || !tag) return;
+    if (btn) btn.disabled = true;
+    const items = G.normalizedSetups();
+    const hit = items.find(x => x.relPath === relPath);
+    if (hit && hit.raw) {
+      const cur = Array.isArray(hit.raw.tags) ? hit.raw.tags.slice() : [];
+      const low = cur.map(t => String(t || '').toLowerCase());
+      const at = low.indexOf(tag);
+      if (at >= 0) cur.splice(at, 1); else cur.push(tag);
+      hit.raw.tags = cur;
+      G.drawBody();
+    }
+    const r = await G.doCmd('setup', 'tag:' + relPath + '|' + tag);
+    G.svStatus = r && r.ok ? ('UPDATED TAG · ' + tag.toUpperCase()) : 'TAG COMMAND SENT';
+    if (btn) setTimeout(() => { if (btn) btn.disabled = false; }, 500);
+    setTimeout(() => { if (G.el) G.loadSetups(); }, 450);
+  },
+
+  normalizedSetups() {
+    const raw = G.setups;
+    if (!raw) return [];
+    const list = Array.isArray(raw.setups) ? raw.setups : Array.isArray(raw.items) ? raw.items : Array.isArray(raw.files) ? raw.files : Array.isArray(raw) ? raw : [];
+    const out = [];
+    const pushOne = (s, fallbackCar) => {
+      if (!s) return;
+      const relPath = String(s.relPath || s.path || s.id || (fallbackCar && s.file ? fallbackCar + '/' + s.file : s.file || '')).replace(/\\/g, '/');
+      if (!relPath) return;
+      const parts = relPath.split('/').filter(Boolean);
+      const carKey = String(s.car || s.carFolder || s.folder || fallbackCar || (parts.length > 1 ? parts[0] : 'other'));
+      const file = String(s.file || parts[parts.length - 1] || relPath);
+      const name = String(s.name || file.replace(/\.sto$/i, ''));
+      const tagsRaw = Array.isArray(s.tags) ? s.tags : [];
+      const tags = tagsRaw.map(t => {
+        const k = String(t || '').trim().toLowerCase();
+        return k === 'fav' || k === 'star' ? 'favorite' : k;
+      }).filter(Boolean);
+      const mMs = num(s.mtimeMs) ? s.mtimeMs : num(s.modifiedMs) ? s.modifiedMs : num(s.date) ? s.date : (s.modified || s.mtime || s.updated || s.lastModified ? Date.parse(s.modified || s.mtime || s.updated || s.lastModified) : NaN);
+      const bytes = num(s.sizeBytes) ? s.sizeBytes : num(s.size) ? s.size : num(s.bytes) ? s.bytes : null;
+      out.push({ raw: s, relPath, carKey, carName: s.carName ? String(s.carName) : cleanCarLabel(carKey), file, name, tags, mMs, bytes });
+    };
+    if (list.length) list.forEach(s => pushOne(s, ''));
+    else if (Array.isArray(raw.groups)) raw.groups.forEach(gr => (gr.setups || gr.files || []).forEach(s => pushOne(s, gr.car || gr.folder || '')));
+    return out;
   },
 
   async doCmd(c, a, msg) {
@@ -312,9 +384,13 @@ const G = {
         const cnt = G.rosters ? (G.rosters.count || 0) : 0;
         r.innerHTML = '<span class="grg-meta">' + cnt + ' AI ROSTERS INSTALLED</span>' +
           '<button type="button" class="btn ghost sm" data-c="rosters" data-a="sync"' + (G.busy() ? ' disabled' : '') + '>SYNC ROSTERS</button>';
-      } else {
+      } else if (G.tab === 'livery') {
         const tgas = G.liv ? (G.liv.tgaCount || 0) : 0;
         r.innerHTML = '<span class="grg-meta">' + tgas + ' LOCAL TGA FILES</span>';
+      } else {
+        const cnt = G.normalizedSetups().length;
+        r.innerHTML = '<span class="grg-meta">' + cnt + ' .STO SETUPS</span>' +
+          '<button type="button" class="btn ghost sm" data-sv-refresh="1">REFRESH</button>';
       }
     }
     G.drawBody();
@@ -324,7 +400,8 @@ const G = {
     const body = G.$('#grgBody'); if (!body) return;
     if (G.tab === 'official') G.drawOfficial(body);
     else if (G.tab === 'mydrive') G.drawMyDrive(body);
-    else G.drawLivery(body);
+    else if (G.tab === 'livery') G.drawLivery(body);
+    else G.drawSetups(body);
   },
 
   // ---------------- TAB 1: OFFICIAL SCHEDULE + US TV COVERAGE ----------------
@@ -725,6 +802,212 @@ const G = {
             '</details>' +
           '</aside>' +
         '</div>' +
+      '</div>';
+  },
+
+  // ---------------- TAB 4: SETUP VAULT ----------------
+  formatBytes(b) {
+    if (!num(b) || b < 0) return '';
+    if (b < 1024) return Math.round(b) + ' B';
+    return (b / 1024).toFixed(1) + ' KB';
+  },
+
+  formatSetupDate(ms) {
+    if (!num(ms) || ms <= 0) return '';
+    const d = new Date(ms);
+    if (isNaN(d.getTime())) return '';
+    const mons = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+    return d.getDate() + ' ' + mons[d.getMonth()] + ' ' + d.getFullYear();
+  },
+
+  extractSetupSnapshot(snap) {
+    if (!snap || !snap.available) return null;
+    const src = snap.current || snap.setup || snap.snapshot || snap.today || snap.values || snap;
+    const flat = {};
+    const collect = (obj, prefix) => {
+      if (!obj || typeof obj !== 'object') return;
+      if (Array.isArray(obj)) {
+        obj.forEach(it => {
+          if (it && (it.param || it.key || it.label || it.name)) {
+            const k = String(it.param || it.key || it.label || it.name);
+            const v = it.today != null ? it.today : it.current != null ? it.current : it.value;
+            if (v != null && v !== '') flat[k] = String(v) + (it.unit ? ' ' + String(it.unit).toUpperCase() : '');
+          }
+        });
+        return;
+      }
+      Object.keys(obj).forEach(k => {
+        const v = obj[k];
+        if (v == null || v === '') return;
+        const full = prefix ? (prefix + '.' + k) : k;
+        if (typeof v === 'object') collect(v, full);
+        else flat[full] = String(v);
+      });
+    };
+    collect(src, '');
+    if (Array.isArray(snap.params)) collect(snap.params, '');
+    const findVal = rxList => {
+      const keys = Object.keys(flat);
+      for (const rx of rxList) {
+        const hit = keys.find(k => rx.test(k));
+        if (hit && flat[hit] !== '') return flat[hit];
+      }
+      return '';
+    };
+    const name = String(snap.setupName || snap.driverSetupName || snap.name || findVal([/driversetupname/i, /setupname/i]) || 'CUSTOM').trim();
+    const brakeBias = findVal([/brake.?bias/i, /dcbrakebias/i, /\bbb\b/i]);
+    const lf = findVal([/lf.*cold/i, /leftfront.*cold/i, /cold.*lf/i, /^lf$/i, /tires\.lf/i]);
+    const rf = findVal([/rf.*cold/i, /rightfront.*cold/i, /cold.*rf/i, /^rf$/i, /tires\.rf/i]);
+    const lr = findVal([/lr.*cold/i, /leftrear.*cold/i, /cold.*lr/i, /^lr$/i, /tires\.lr/i]);
+    const rr = findVal([/rr.*cold/i, /rightrear.*cold/i, /cold.*rr/i, /^rr$/i, /tires\.rr/i]);
+    const fArb = findVal([/front.*arb/i, /farb/i, /front.*anti.?roll/i]);
+    const rArb = findVal([/rear.*arb/i, /rarb/i, /rear.*anti.?roll/i]);
+    const arb = fArb || rArb ? [fArb ? 'F ' + fArb : '', rArb ? 'R ' + rArb : ''].filter(Boolean).join(DOT) : findVal([/\barb\b/i, /anti.?roll/i]);
+    const fWing = findVal([/front.*wing/i, /front.*aero/i, /splitter/i]);
+    const rWing = findVal([/rear.*wing/i, /rear.*aero/i, /spoiler/i]);
+    const wing = fWing || rWing ? [fWing ? 'F ' + fWing : '', rWing ? 'R ' + rWing : ''].filter(Boolean).join(DOT) : findVal([/wing/i, /aero/i]);
+    const diffs = Array.isArray(snap.diffs) ? snap.diffs : [];
+    const car = snap.car || (snap.session && snap.session.car) || '';
+    const track = snap.track || (snap.session && snap.session.track) || '';
+    return { name, car, track, brakeBias, cold: { lf, rf, lr, rr }, arb, wing, diffs };
+  },
+
+  drawSetups(body) {
+    const all = G.normalizedSetups();
+    const carMap = new Map();
+    all.forEach(s => {
+      if (!carMap.has(s.carKey)) carMap.set(s.carKey, { key: s.carKey, name: s.carName, count: 0 });
+      carMap.get(s.carKey).count++;
+    });
+    const cars = Array.from(carMap.values()).sort((a, b) => a.name.localeCompare(b.name));
+    if (G.svCar !== 'all' && !carMap.has(G.svCar)) G.svCar = 'all';
+
+    const tagFilters = [
+      ['all', 'ALL'],
+      ['quali', 'QUALI'],
+      ['race', 'RACE'],
+      ['wet', 'WET'],
+      ['favorite', 'FAVORITE']
+    ];
+
+    const filtered = all.filter(s => {
+      if (G.svCar !== 'all' && s.carKey !== G.svCar) return false;
+      if (G.svTag !== 'all' && !s.tags.includes(G.svTag)) return false;
+      return true;
+    });
+
+    const grouped = new Map();
+    filtered.forEach(s => {
+      if (!grouped.has(s.carKey)) grouped.set(s.carKey, { key: s.carKey, name: s.carName, items: [] });
+      grouped.get(s.carKey).items.push(s);
+    });
+    const groups = Array.from(grouped.values()).sort((a, b) => a.name.localeCompare(b.name));
+
+    const tagDefs = [
+      ['quali', 'QUALI'],
+      ['race', 'RACE'],
+      ['wet', 'WET'],
+      ['favorite', '★']
+    ];
+
+    let listHtml = '';
+    if (!G.setups || G.setups.ok === false) {
+      listHtml = '<div class="grg-empty">SETUP VAULT UNAVAILABLE · NO .STO INDEX RETURNED FROM PADDOCK</div>';
+    } else if (!all.length) {
+      listHtml = '<div class="grg-empty">NO .STO SETUPS FOUND IN DOCUMENTS\\IRACING\\SETUPS</div>';
+    } else if (!groups.length) {
+      listHtml = '<div class="grg-empty">NO SETUPS MATCH THIS FILTER</div>';
+    } else {
+      listHtml = '<div class="sv-groups">' + groups.map(gr => {
+        const img = resolveCarImage(gr.name, gr.key, G.carKeys);
+        const rows = gr.items.slice().sort((a, b) => (b.mMs || 0) - (a.mMs || 0)).map(s => {
+          const meta = [G.formatSetupDate(s.mMs), G.formatBytes(s.bytes)].filter(Boolean).join(DOT);
+          const chips = s.tags.map(t => '<span class="sv-chip t-' + esc(t) + '">' + esc(t === 'favorite' ? '★ FAVORITE' : t.toUpperCase()) + '</span>').join('');
+          const toggles = tagDefs.map(td => {
+            const on = s.tags.includes(td[0]);
+            return '<button type="button" class="sv-tbtn t-' + td[0] + (on ? ' on' : '') + '" data-sv-toggle="' + esc(s.relPath + '|' + td[0]) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + td[1] + '</button>';
+          }).join('');
+          return '<div class="sv-row">' +
+            '<div class="sv-info">' +
+              '<div class="sv-name-row"><b>' + esc(s.name) + '</b>' + (chips ? '<div class="sv-chips">' + chips + '</div>' : '') + '</div>' +
+              '<span class="sv-meta">' + esc(meta || s.file) + '</span>' +
+            '</div>' +
+            '<div class="sv-toggles">' + toggles + '</div>' +
+          '</div>';
+        }).join('');
+        return '<section class="sv-group">' +
+          '<div class="sv-ghead">' +
+            (img ? '<img class="sv-thumb" src="' + esc(img) + '" alt="">' : '<div class="sv-thumb ph">' + carFallbackSvg(gr.name) + '</div>') +
+            '<div class="sv-gtitle"><b>' + esc(gr.name) + '</b><span>' + gr.items.length + (gr.items.length === 1 ? ' SETUP' : ' SETUPS') + '</span></div>' +
+          '</div>' +
+          '<div class="sv-rows">' + rows + '</div>' +
+        '</section>';
+      }).join('') + '</div>';
+    }
+
+    const activeSnap = G.setups && G.setups.active && G.setups.active.connected
+      ? Object.assign({ available: true, current: G.setups.active.highlights || [] }, G.setups.active)
+      : null;
+    const snap = G.extractSetupSnapshot(activeSnap || G.setupSnap);
+    let snapHtml = '';
+    if (!snap) {
+      snapHtml = '<div class="grg-empty">NO PARSED CAR SETUP IN LATEST SESSION · RUN AN .IBT SESSION TO CAPTURE SETUP SNAPSHOT</div>';
+    } else {
+      const hasCold = snap.cold.lf || snap.cold.rf || snap.cold.lr || snap.cold.rr;
+      const diffWord = snap.diffs.length > 0
+        ? (snap.diffs.length + (snap.diffs.length === 1 ? ' CHANGE VS PB' : ' CHANGES VS PB'))
+        : 'IDENTICAL TO PB';
+      snapHtml =
+        '<div class="sv-snap-head">' +
+          '<span class="k">DRIVER SETUP NAME</span>' +
+          '<b>' + esc(snap.name) + '</b>' +
+          (snap.car || snap.track ? '<span>' + esc([snap.car, snap.track].filter(Boolean).join(DOT)) + '</span>' : '') +
+        '</div>' +
+        '<div class="sv-snap-grid">' +
+          '<div class="sv-kv"><span class="k">BRAKE BIAS</span><b>' + esc(snap.brakeBias || '–') + '</b></div>' +
+          '<div class="sv-kv"><span class="k">ARB</span><b>' + esc(snap.arb || '–') + '</b></div>' +
+          '<div class="sv-kv sv-kv-wide"><span class="k">WING / AERO</span><b>' + esc(snap.wing || '–') + '</b></div>' +
+        '</div>' +
+        '<div class="sv-tires">' +
+          '<span class="k">COLD PRESSURES</span>' +
+          (hasCold
+            ? '<div class="sv-tire-grid">' +
+                '<div class="sv-tire"><span>LF</span><b>' + esc(snap.cold.lf || '–') + '</b></div>' +
+                '<div class="sv-tire"><span>RF</span><b>' + esc(snap.cold.rf || '–') + '</b></div>' +
+                '<div class="sv-tire"><span>LR</span><b>' + esc(snap.cold.lr || '–') + '</b></div>' +
+                '<div class="sv-tire"><span>RR</span><b>' + esc(snap.cold.rr || '–') + '</b></div>' +
+              '</div>'
+            : '<div class="sv-tire-none">NO TIRE PRESSURE DATA</div>') +
+        '</div>' +
+        '<div class="sv-snap-diff ' + (snap.diffs.length ? 'changed' : 'same') + '">' +
+          '<span>' + esc(diffWord) + '</span>' +
+          (snap.diffs.length
+            ? '<div class="sv-snap-dlist">' + snap.diffs.slice(0, 5).map(d =>
+                '<div class="sv-sdrow"><span>' + esc(d.param || d.label || d.key || '') + '</span><b>' + esc(String(d.today != null ? d.today : d.current || '–')) + '</b></div>'
+              ).join('') + '</div>'
+            : '') +
+        '</div>';
+    }
+
+    body.innerHTML =
+      '<div class="grg-split sv-split">' +
+        '<div class="grg-main">' +
+          '<div class="sv-filters">' +
+            '<div class="grg-pills sv-car-pills">' +
+              '<button type="button" class="pill' + (G.svCar === 'all' ? ' on' : '') + '" data-sv-car="all">ALL CARS (' + all.length + ')</button>' +
+              cars.map(c => '<button type="button" class="pill' + (G.svCar === c.key ? ' on' : '') + '" data-sv-car="' + esc(c.key) + '">' + esc(c.name) + '</button>').join('') +
+            '</div>' +
+            '<div class="grg-pills sv-tag-pills">' +
+              tagFilters.map(t => '<button type="button" class="pill' + (G.svTag === t[0] ? ' on' : '') + '" data-sv-tag="' + t[0] + '">' + t[1] + '</button>').join('') +
+            '</div>' +
+          '</div>' +
+          (G.svStatus ? '<div class="lv-status">' + esc(G.svStatus) + '</div>' : '') +
+          listHtml +
+        '</div>' +
+        '<aside class="grg-rail sv-rail">' +
+          '<div class="rail-h"><span>LATEST CAR SETUP SNAPSHOT</span><em>.IBT PARSED</em></div>' +
+          snapHtml +
+        '</aside>' +
       '</div>';
   }
 };

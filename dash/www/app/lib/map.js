@@ -824,6 +824,53 @@ function drawBar(g, list) {
   }
 }
 
+function drawGhost(g) {
+  st.ghostDrawn = null;
+  const gh = st.ghost;
+  if (!gh || !fin(gh.pct) || !st.pts) return;
+  const col = st.col, dk = st.dk;
+  const p = ((gh.pct % 1) + 1) % 1;
+  const [x, y] = where(p);
+  const status = String(gh.status || 'clear').toLowerCase();
+  const ringCol = status === 'traffic' ? col.loss : status === 'tight' ? col.amber : col.gold;
+  const r = 16 * dk;
+
+  // Crisp hollow glowing ring directly on the circuit outline
+  g.save();
+  g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2);
+  g.lineWidth = 7 * dk; g.strokeStyle = col.bg; g.globalAlpha = 0.85; g.stroke();
+  g.shadowColor = ringCol; g.shadowBlur = 14 * dk;
+  g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2);
+  g.lineWidth = 3.5 * dk; g.strokeStyle = ringCol; g.globalAlpha = 1; g.stroke();
+  g.shadowBlur = 0;
+  g.beginPath(); g.arc(x, y, r + 4.5 * dk, 0, Math.PI * 2);
+  g.lineWidth = 1.5 * dk; g.strokeStyle = ringCol; g.globalAlpha = 0.45; g.stroke();
+  g.restore();
+
+  // Compact PIT tag placed just outside the hollow ring away from track centre
+  const tag = String(gh.label || 'PIT').toUpperCase();
+  const n = normal(p), cv = st.cen || [st.w / 2, st.h / 2];
+  const sgn = n[0] * (x - cv[0]) + n[1] * (y - cv[1]) >= 0 ? 1 : -1;
+  const fs = Math.max(14, Math.round(15 * dk));
+  g.font = '700 ' + fs + 'px ' + col.font;
+  const tw = g.measureText(tag).width;
+  const bw = tw + 12 * dk, bh = fs + 6 * dk;
+  const off = r + bh / 2 + 8 * dk;
+  const bx = clamp(x + n[0] * sgn * off, bw / 2 + 4, st.w - bw / 2 - 4);
+  const by = clamp(y + n[1] * sgn * off, bh / 2 + 4, st.h - bh / 2 - 4);
+  const rad = 4 * dk, x0 = bx - bw / 2, y0 = by - bh / 2;
+  g.beginPath();
+  g.moveTo(x0 + rad, y0); g.lineTo(x0 + bw - rad, y0); g.quadraticCurveTo(x0 + bw, y0, x0 + bw, y0 + rad);
+  g.lineTo(x0 + bw, y0 + bh - rad); g.quadraticCurveTo(x0 + bw, y0 + bh, x0 + bw - rad, y0 + bh);
+  g.lineTo(x0 + rad, y0 + bh); g.quadraticCurveTo(x0, y0 + bh, x0, y0 + bh - rad);
+  g.lineTo(x0, y0 + rad); g.quadraticCurveTo(x0, y0, x0 + rad, y0); g.closePath();
+  g.fillStyle = col.bg; g.fill();
+  g.lineWidth = 1.5 * dk; g.strokeStyle = ringCol; g.stroke();
+  g.fillStyle = ringCol; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(tag, bx, by + 0.5);
+  st.ghostDrawn = { pct: p, x, y, r, status, color: ringCol, label: tag, bx, by };
+}
+
 function draw() {
   if (!st) return;
   st.raf = 0;
@@ -849,6 +896,7 @@ function draw() {
   const col = st.col, k = sc();
   const gl = glideNow(performance.now());
   drawCars(g, gl.list);
+  drawGhost(g);
   guides(g, gl.list);
   if (gl.moving) schedule();                                                 // still gliding: the next animation frame draws again
   // the numbered marks (REVIEW's corners), big enough from the seat. Card R8 (findings-live-2 item 23): the card's look, not gold (gold is
@@ -931,7 +979,7 @@ const TrackMapView = {
       layer: document.createElement('canvas'), paint: document.createElement('canvas'), layerDirty: true, paintDirty: true, sectorList: sectorList(o.sectors),
       dir: 1, dirFrom: 'path', dirSum: 0, dirN: 0, dirLast: NaN, arrowDrawn: null, sectorDrawn: [], barDrawn: null, cen: null,
       gain: null, v2: null, lens: 'delta', zoomCornerN: null, cornerPts: [], hoverCorner: null, onCornerCb: null, onHoverCb: null,
-      markList: [], carList: [], drawnList: [], glide: new Map(), spots: {}, cur: NaN, raf: 0, timer: 0, tries: 0, status: 'loading', frames: 0, token: {}, col: {}, dk: 1 };
+      markList: [], carList: [], drawnList: [], ghost: null, ghostDrawn: null, glide: new Map(), spots: {}, cur: NaN, raf: 0, timer: 0, tries: 0, status: 'loading', frames: 0, token: {}, col: {}, dk: 1 };
     for (const k of Object.keys(TOKENS)) st.col[k] = tokOr(k);
     st.col.font = tok('font') || 'sans-serif';
     [st.w, st.h] = size();
@@ -999,7 +1047,8 @@ const TrackMapView = {
   onHover(fn) { if (st) st.onHoverCb = typeof fn === 'function' ? fn : null; },
   marks(list) { if (!st) return; st.markList = (list || []).filter(m => m && fin(m.p)); schedule(); },
   cursor(p) { if (!st || p === st.cur) return; st.cur = p; schedule(); },
-  cars(list, o) { if (!st) return; st.lapOn = !(o && o.race === false); st.start = !!(o && o.start); st.meOff = (o && o.me) || null; st.carList = (list || []).filter(c => c && fin(c.p)); trackDir(st.carList.find(c => c.me)); glideIn(st.carList); schedule(); },
+  ghost(g) { if (!st) return; st.ghost = g && fin(g.pct) ? g : null; schedule(); },
+  cars(list, o) { if (!st) return; st.lapOn = !(o && o.race === false); st.start = !!(o && o.start); st.meOff = (o && o.me) || null; if (o && 'ghost' in o) st.ghost = o.ghost && fin(o.ghost.pct) ? o.ghost : null; st.carList = (list || []).filter(c => c && fin(c.p)); trackDir(st.carList.find(c => c.me)); glideIn(st.carList); schedule(); },
   unmount() {
     if (!st) return;
     clearTimeout(st.timer); if (st.raf) cancelAnimationFrame(st.raf);
@@ -1015,6 +1064,7 @@ const TrackMapView = {
   normal(p) { return st && st.pts ? normal(p) : null; },
   get lens() { return st ? st.lens : 'delta'; },
   get drawn() { return st ? st.drawnList.map(d => Object.assign({}, d)) : []; },
+  get ghostLook() { return st && st.ghostDrawn ? Object.assign({}, st.ghostDrawn) : null; },
   get markLook() { return st && st.markDrawn ? st.markDrawn.map(d => Object.assign({}, d)) : []; },   // (tests) the marks of the last frame
   get arrow() { return st && st.arrowDrawn ? Object.assign({}, st.arrowDrawn) : null; },                       // (tests) the start-line arrow of the last frame
   get sectorLook() { return st && st.sectorDrawn ? st.sectorDrawn.map(d => Object.assign({}, d)) : []; },      // (tests) the S1 / S2 / S3 labels
