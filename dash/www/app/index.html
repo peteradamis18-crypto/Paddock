@@ -6,6 +6,7 @@
 <title>iRacing Dash</title><!-- irdash finds the top screen's window by this title (irdash.cs WindowTitle): keep it -->
 <link rel="stylesheet" href="design.css">
 <link rel="stylesheet" href="shell.css">
+<link rel="stylesheet" href="lib/showroom.css">
 </head>
 <body>
 <!-- PADDOCK V2 TOP SCREEN SHELL: compact 56px persistent header with 5 Doors (HOME, GARAGE, DEBRIEF, STUDIO, COCKPIT),
@@ -37,6 +38,7 @@
 <div id="raceHost" hidden></div><!-- the race screen (v2/race.html): full screen while he drives -->
 <div id="flagGlow" aria-hidden="true"></div>
 <div id="guestHost" hidden></div><!-- Friends mode (v2/guest.html) while a guest is on -->
+<div id="showroomHost" hidden></div><!-- Showroom Mode V2 3-act synchronized rehearsal overlay -->
 <div id="startup" hidden></div><!-- the start-up (app/pages/startup.js) plays in here -->
 
 <script src="lib/data.js"></script><!-- the one connection to irdash (plain script: the race screen's frame borrows it) -->

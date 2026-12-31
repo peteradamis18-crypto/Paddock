@@ -137,6 +137,7 @@
 .rig .btn-grid2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
 .rig .btn-grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .rig .btn-grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.rig .sr-ctl-grid { display: grid; grid-template-columns: 1.35fr 1fr 1fr 1fr; gap: 8px; }
 .rig .btn-grid5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
 .rig .ov-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
 .rig .tile-btn {

@@ -3,6 +3,7 @@
 // flag edge glow, one-line status banner, and idle/T-10 return to HOME.
 import { Flags } from './lib/flags.js';
 import { Startup as StartupMod } from './pages/startup.js';
+import { ShowroomOverlay } from './lib/showroom.js';
 
 const data = window.data;
 const QS = new URLSearchParams(location.search);
@@ -174,6 +175,7 @@ const Shell = {
 
   init() {
     Race.init();
+    ShowroomOverlay.init($('showroomHost'), data);
     document.querySelectorAll('.door').forEach(b => b.addEventListener('click', () => this.go(b.dataset.door, { from: 'press', why: 'door' })));
     const rigBtn = $('shellRig');
     if (rigBtn) rigBtn.addEventListener('click', () => this.go('rig', { from: 'press', why: 'rig-pill' }));
@@ -202,6 +204,7 @@ const Shell = {
     data.on('state', (st, ch) => {
       if (st && st.settings && st.settings.theme) document.documentElement.dataset.theme = st.settings.theme;
       Guests.state(st, ch);
+      if (!ch || ch.showroom || ch.rig) ShowroomOverlay.onState(st);
       this.follow(st, ch);
       Banner.state(st, ch);
       HeaderStatus.state(st, ch);
@@ -381,6 +384,7 @@ const Race = {
       document.body.classList.toggle('race-on', on);
       if (on) {
         Startup.stop();
+        if (ShowroomOverlay.active) ShowroomOverlay.hide();
         try { const f = $('raceFrame'); if (f && f.contentWindow && f.contentWindow.RacePage && f.contentWindow.RacePage.onShow) f.contentWindow.RacePage.onShow(); } catch (e) { }
       }
     }
@@ -577,5 +581,5 @@ const Startup = {
 window.RaceSwitch = { get on() { return Race.on; } };
 window.UI = { get flagName() { return Flags.flagName; }, get flagText() { return Flags.flagText; }, live: () => Race.fresh() };
 window.Shell = Shell; window.ShellIdle = Idle; window.ShellRace = Race; window.ShellBanner = Banner;
-window.ShellGuests = Guests; window.ShellStartup = StartupMod; window.ShellStatus = HeaderStatus; window.Flags = Flags;
+window.ShellGuests = Guests; window.ShellStartup = StartupMod; window.ShellShowroom = ShowroomOverlay; window.ShellStatus = HeaderStatus; window.Flags = Flags;
 Shell.init();

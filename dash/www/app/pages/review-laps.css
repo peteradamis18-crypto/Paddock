@@ -50,6 +50,24 @@
 .rl .rl-split-btn.ready { border-color: var(--gold); background: var(--gold-wash); color: var(--gold); }
 .rl .rl-split-btn.ready:hover { border-color: var(--ink); color: var(--ink); }
 .rl .rl-split-btn.dim { color: var(--ink-3); border-color: var(--line); }
+.rl .rl-hud-btn { min-height: 36px; padding: 0 14px; font-size: var(--t-micro); flex: none; }
+.rl .rl-hud-btn.ready { border-color: var(--gold); background: var(--gold-wash); color: var(--gold); }
+.rl .rl-hud-btn.ready:hover { border-color: var(--ink); color: var(--ink); }
+.rl .rl-hud-btn.dim { color: var(--ink-3); border-color: var(--line); }
+.rl .rl-hud-pill {
+  flex: none; display: inline-flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 12px;
+  border-radius: var(--radius-sm); border: 1px solid var(--line-strong); background: var(--panel);
+  color: var(--ink-2); font-size: var(--t-micro); font-weight: 700; letter-spacing: var(--track); white-space: nowrap;
+}
+.rl .rl-hud-pill.busy { border-color: var(--gold-dim); color: var(--gold); }
+.rl .rl-hud-pill.done { border-color: var(--gain); color: var(--gain); }
+.rl .rl-hud-pill.err { border-color: var(--loss); color: var(--loss); }
+.rl .rl-hud-pill .rl-hud-link {
+  color: var(--ink); text-decoration: none; padding: 4px 10px; border-radius: 4px;
+  border: 1px solid var(--gain); background: var(--gain-wash); font-size: var(--t-micro); font-weight: 700;
+}
+.rl .rl-hud-pill .rl-hud-link:hover { border-color: var(--ink); color: var(--ink); }
+.rl .rl-hud-pill .rl-hud-x { min-height: 36px; padding: 0 10px; font-size: var(--t-micro); border-color: var(--loss); color: var(--loss); }
 
 .rl .rl-pick { display: flex; flex-direction: column; gap: 6px; }
 .rl .rl-pick .row { display: flex; align-items: center; gap: 12px; min-height: 60px; }

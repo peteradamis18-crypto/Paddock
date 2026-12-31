@@ -386,7 +386,7 @@ namespace IRDash
                     TryCallService(tok, "media_player", "volume_set", "{\"entity_id\":\"" + OfficeMedia + "\",\"volume_level\":0.28}");
                     TryCallService(tok, "media_player", "media_play", "{\"entity_id\":\"" + OfficeMedia + "\"}");
                 }
-                if (!Program.IsDriving) Showcase.Request(false);
+                if (!Program.IsDriving) Showroom.Do("showroom", "start");
 
                 // T+1.0 s: single smooth 5 s Govee transition into full theme spotlighting (instead of 15 rapid calls)
                 Thread.Sleep(1000);

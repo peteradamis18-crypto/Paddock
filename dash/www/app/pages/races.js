@@ -175,9 +175,9 @@ const Races = {
   seenOnline: false, wasDriving: null, wasOffline: null, toastTimer: 0, undoTimer: 0, undoIds: null, signinWanted: false, sharing: false,
   // Studio V2 state
   variant: 'race', trimIn: null, trimOut: null, videoCur: 0,
-  preflight: null, shortsState: null, ytState: null, tvState: null, protestData: null, protestId: '', tvRaceId: '',
+  preflight: null, shortsState: null, hudState: null, hudLayout: '16x9', ytState: null, tvState: null, protestData: null, protestId: '', tvRaceId: '',
   draftTitle: '', draftDesc: '', draftPrivacy: 'unlisted', draftPublishAt: '', draftHud: false, draftThumbSec: -1, draftThumbUrl: '',
-  shortsTimer: 0, ytTimer: 0, tvTimer: 0, talkTimer: 0, rewriting: false, publishing: false,
+  shortsTimer: 0, hudTimer: 0, ytTimer: 0, tvTimer: 0, talkTimer: 0, rewriting: false, publishing: false,
 
   init() {
     root.querySelectorAll('#studioTabs .tab').forEach(b => b.addEventListener('click', () => this.setSubTab(b.dataset.sub)));
@@ -250,6 +250,20 @@ const Races = {
       if (j && j.busy) {
         clearTimeout(this.shortsTimer);
         this.shortsTimer = setTimeout(() => this.loadShorts(), 1400);
+      }
+    } catch (e) { }
+  },
+
+  async loadHud() {
+    if (DRY) return;
+    try {
+      const j = await data.json('/api/hud', 0);
+      if (!root) return;
+      this.hudState = j;
+      if (this.openId) this.updateHudUi();
+      if (j && j.state === 'running') {
+        clearTimeout(this.hudTimer);
+        this.hudTimer = setTimeout(() => this.loadHud(), 900);
       }
     } catch (e) { }
   },
@@ -664,6 +678,15 @@ const Races = {
             '<button type="button" class="btn" data-act="cutshort">Cut 9:16 Short</button>' +
             '<button type="button" class="btn" data-act="exportllc">Export .LLC</button>' +
           '</div>' +
+          '<div class="hud-bar">' +
+            '<span class="dr-lbl">60 FPS NVENC HUD</span>' +
+            '<div class="hud-lay-grp" role="group" aria-label="HUD layout">' +
+              '<button type="button" class="pill sm' + (this.hudLayout === '16x9' ? ' on' : '') + '" data-hudlay="16x9">16:9</button>' +
+              '<button type="button" class="pill sm' + (this.hudLayout === '9x16' ? ' on' : '') + '" data-hudlay="9x16">9:16</button>' +
+            '</div>' +
+            this.hudBtnHtml(r.id) +
+          '</div>' +
+          '<div id="hudBox">' + this.hudBoxHtml(r.id) + '</div>' +
           '<div id="shortsBox">' + this.shortsBoxHtml(r.id) + '</div>' +
           (marks.length ? '<div class="o-time"><div class="rail">' + dots + '</div><div class="marks">' + markBtns + '</div></div>' : '') +
         '</div>' +
@@ -737,6 +760,57 @@ const Races = {
     if (root && this.openId) {
       const shortPill = root.querySelector('.fmt-row [data-var="short"]');
       if (shortPill) shortPill.disabled = !this.hasShortFor(this.openId);
+    }
+  },
+
+  hudBtnHtml(id) {
+    const h = this.hudState;
+    const runningHere = h && h.state === 'running' && (!h.raceId || h.raceId === id);
+    const runningOther = h && h.state === 'running' && h.raceId && h.raceId !== id;
+    if (runningHere) {
+      const p = Math.max(1, Math.min(99, h.progressPct || 1));
+      return '<button type="button" class="btn sm hud-go busy" id="hudBurnBtn" disabled>HUD ' + p + '%</button>' +
+        '<button type="button" class="btn sm danger" data-act="hudcancel">Cancel</button>';
+    }
+    return '<button type="button" class="btn sm hud-go" id="hudBurnBtn" data-act="hudburn"' + (runningOther ? ' disabled' : '') + '>' +
+      (runningOther ? 'HUD Busy' : 'Broadcast HUD') + '</button>';
+  },
+
+  hudBoxHtml(id) {
+    const h = this.hudState;
+    if (!h) return '';
+    if (h.state === 'running' && (!h.raceId || h.raceId === id)) {
+      const p = Math.max(2, Math.min(100, h.progressPct || 2));
+      const fpsTxt = h.fps > 0 ? (DOT + Number(h.fps).toFixed(0) + ' FPS') : '';
+      const layTxt = h.layout === '9x16' ? '9:16' : '16:9';
+      return '<div class="hud-prog">' +
+        '<div class="hud-prog-top"><span>HUD ' + p + '%' + DOT + layTxt + fpsTxt + '</span><span>' + esc((h.encoder || 'NVENC').toUpperCase()) + '</span></div>' +
+        '<div class="prog-track"><div class="prog-fill" style="width:' + p + '%"></div></div></div>';
+    }
+    if (h.state === 'done' && h.raceId === id && h.outUrl) {
+      const layTxt = h.layout === '9x16' ? '9:16' : '16:9';
+      const fpsTxt = h.fps > 0 ? (DOT + Number(h.fps).toFixed(0) + ' FPS') : '';
+      return '<div class="hud-prog done">' +
+        '<div class="hud-prog-top"><span>HUD Ready' + DOT + layTxt + fpsTxt + '</span>' +
+        '<div class="hud-done-acts">' +
+          '<button type="button" class="btn sm" data-hudplay="' + esc(h.outUrl) + '" data-hudlay-play="' + esc(h.layout || '16x9') + '">Play</button>' +
+          '<a class="btn sm" href="' + esc(h.outUrl) + '" target="_blank" rel="noopener">Open</a>' +
+        '</div></div></div>';
+    }
+    if (h.state === 'error' && h.raceId === id && h.error) {
+      return '<div class="hud-prog err"><div class="hud-prog-top"><span>HUD Error</span><span>' + esc(h.error) + '</span></div></div>';
+    }
+    return '';
+  },
+
+  updateHudUi() {
+    const box = $('hudBox');
+    if (box && this.openId) box.innerHTML = this.hudBoxHtml(this.openId);
+    const bar = root && root.querySelector('.hud-bar');
+    if (bar && this.openId) {
+      const oldBtns = bar.querySelectorAll('#hudBurnBtn, [data-act="hudcancel"]');
+      oldBtns.forEach(n => n.remove());
+      bar.insertAdjacentHTML('beforeend', this.hudBtnHtml(this.openId));
     }
   },
 
@@ -826,9 +900,11 @@ const Races = {
     this.trimOut = null;
     this.videoCur = 0;
     clearTimeout(this.ytTimer);
+    clearTimeout(this.hudTimer);
     if (!id) { this.signinWanted = false; this.draw(); return; }
     this.draw();
     this.loadShorts();
+    this.loadHud();
     this.loadPreflight(id, 'race');
   },
 
@@ -883,6 +959,21 @@ const Races = {
       window.open(stuEl.dataset.studio, '_blank', 'noopener');
       return;
     }
+    const hudLayEl = e.target.closest('[data-hudlay]');
+    if (hudLayEl) {
+      this.hudLayout = hudLayEl.dataset.hudlay === '9x16' ? '9x16' : '16x9';
+      root.querySelectorAll('[data-hudlay]').forEach(p => p.classList.toggle('on', p.dataset.hudlay === this.hudLayout));
+      return;
+    }
+    const hudPlayEl = e.target.closest('[data-hudplay]');
+    if (hudPlayEl) {
+      const vid = $('studioVid');
+      const pbox = root && root.querySelector('.player-box');
+      if (pbox) pbox.classList.toggle('portrait', hudPlayEl.dataset.hudlayPlay === '9x16');
+      if (vid) { vid.src = hudPlayEl.dataset.hudplay; vid.load(); vid.play().catch(() => { }); }
+      this.toast('Playing Broadcast HUD clip');
+      return;
+    }
 
     const b = e.target.closest('[data-act]'); if (!b || b.disabled) return;
     switch (b.dataset.act) {
@@ -897,6 +988,8 @@ const Races = {
       case 'setout': return this.setTrimOut();
       case 'cutshort': return this.makeShort(r.id);
       case 'exportllc': return this.exportLlc(r.id);
+      case 'hudburn': return this.startHudBurn(r);
+      case 'hudcancel': return this.cancelHudBurn();
       case 'grabframe': return this.selectThumbFrame(r, Math.max(0, Math.round(this.videoCur || 0)));
       case 'rewrite': return this.rewriteHook(r);
       case 'publish': return this.publishStudio(r);
@@ -1116,6 +1209,29 @@ const Races = {
     this.toast(esc(a.json.say || (a.ok ? 'LosslessCut .LLC exported' : 'Export failed')), !a.ok);
   },
 
+  async startHudBurn(r) {
+    const startSec = this.trimIn != null ? String(this.trimIn) : '';
+    const durSec = (this.trimIn != null && this.trimOut != null && this.trimOut > this.trimIn + 2)
+      ? String(Math.min(120, Math.round(this.trimOut - this.trimIn))) : '';
+    const lay = this.hudLayout || '16x9';
+    const lbl = r.isRace && r.finish > 0 ? ('P' + r.finish) : '';
+    const arg = [r.id, startSec, durSec, lay, lbl].join('|');
+    const a = await this.cmd('hudburn', arg);
+    this.toast(esc(a.json.say || (a.ok ? ('Rendering ' + (lay === '9x16' ? '9:16' : '16:9') + ' Broadcast HUD') : 'HUD render busy or unavailable')), !a.ok);
+    if (a.ok) {
+      this.hudState = { state: 'running', progressPct: 2, raceId: r.id, layout: lay, fps: 0, encoder: 'h264_nvenc', error: '' };
+      this.updateHudUi();
+      clearTimeout(this.hudTimer);
+      this.hudTimer = setTimeout(() => this.loadHud(), 800);
+    }
+  },
+
+  async cancelHudBurn() {
+    await this.cmd('hudcancel');
+    this.toast('Broadcast HUD cancelled');
+    this.loadHud();
+  },
+
   copy(field, okMsg) {
     const f = $(field || 'linkField'); if (!f) return;
     const done = () => this.toast(okMsg || 'Copied');
@@ -1154,7 +1270,7 @@ const Races = {
 
 const FRESH = { data: null, failed: false, subTab: 'vault', tab: 'races', lastTick: '', openId: '', selecting: false, pick: false,
   seenOnline: false, wasDriving: null, wasOffline: null, undoIds: null, signinWanted: false, sharing: false, loadedAt: 0,
-  variant: 'race', trimIn: null, trimOut: null, videoCur: 0, preflight: null, shortsState: null, ytState: null, tvState: null,
+  variant: 'race', trimIn: null, trimOut: null, videoCur: 0, preflight: null, shortsState: null, hudState: null, hudLayout: '16x9', ytState: null, tvState: null,
   protestData: null, protestId: '', tvRaceId: '', draftTitle: '', draftDesc: '', draftPrivacy: 'unlisted', draftPublishAt: '',
   draftHud: false, draftThumbSec: -1, draftThumbUrl: '', rewriting: false, publishing: false };
 window.Races = Races;
@@ -1178,7 +1294,7 @@ export default {
   unmount() {
     if (offKey) document.removeEventListener('keydown', offKey);
     offKey = null;
-    [Races.toastTimer, Races.undoTimer, Races.talkTimer, Races.shortsTimer, Races.ytTimer, Races.tvTimer].forEach(t => clearTimeout(t));
+    [Races.toastTimer, Races.undoTimer, Races.talkTimer, Races.shortsTimer, Races.hudTimer, Races.ytTimer, Races.tvTimer].forEach(t => clearTimeout(t));
     document.body.classList.remove('page-bar');
     root = null; ctx = null;
   },

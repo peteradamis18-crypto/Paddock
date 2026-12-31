@@ -1,0 +1,808 @@
+/* PADDOCK Showroom Mode V2 Overlay (dash/www/app/lib/showroom.css):
+   Full-screen 1920x1080 3-Act Synchronized Motorsport Showcase.
+   Strictly design.css tokens only: zero raw colour literals, zero gradients, zero backdrop-filter,
+   zero hover transforms, nothing under 14px, all interactive targets >= 36px. */
+#showroomHost {
+  position: fixed;
+  inset: 0;
+  z-index: 950;
+  background: var(--bg);
+  color: var(--ink);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+#showroomHost .sr {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  overflow: hidden;
+}
+
+/* ---------------- Persistent Minimal Showroom Header ---------------- */
+#showroomHost .sr-top {
+  flex: none;
+  height: 60px;
+  padding: 0 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  z-index: 10;
+}
+
+#showroomHost .sr-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: none;
+}
+#showroomHost .sr-mark {
+  width: 8px;
+  height: 24px;
+  border-radius: 2px;
+  background: var(--gold);
+  flex: none;
+}
+#showroomHost .sr-brand-txt {
+  font-size: var(--t-body);
+  font-weight: 700;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: var(--ink);
+  white-space: nowrap;
+}
+#showroomHost .sr-act-meta {
+  font-size: var(--t-micro);
+  font-weight: 700;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--gold);
+  padding-left: 12px;
+  border-left: 1px solid var(--line-strong);
+  white-space: nowrap;
+}
+
+#showroomHost .sr-acts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#showroomHost .sr-pill {
+  position: relative;
+  min-height: 40px;
+  padding: 0 18px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--raise);
+  color: var(--ink-3);
+  font-size: var(--t-micro);
+  font-weight: 700;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  overflow: hidden;
+  transition: border-color var(--fast) var(--ease), color var(--fast) var(--ease), background-color var(--fast) var(--ease);
+}
+#showroomHost .sr-pill:hover,
+#showroomHost .sr-pill:focus-visible {
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+#showroomHost .sr-pill.on {
+  border-color: var(--gold);
+  background: var(--gold-wash);
+  color: var(--gold);
+}
+#showroomHost .sr-pill-bar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  width: 0%;
+  background: var(--gold);
+}
+
+#showroomHost .sr-ctrl {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+}
+#showroomHost .sr-lights {
+  height: 40px;
+  padding: 0 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink-2);
+  font-size: var(--t-micro);
+  font-weight: 700;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+#showroomHost .sr-lights i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--gold);
+  flex: none;
+}
+#showroomHost .sr-lights.dim i { background: var(--amber); }
+#showroomHost .sr-lights.race i { background: var(--cyan); }
+
+#showroomHost .sr-exit {
+  min-height: 40px;
+  padding: 0 18px;
+  font-size: var(--t-micro);
+}
+
+/* ---------------- Main Stage ---------------- */
+#showroomHost .sr-stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg);
+}
+#showroomHost .sr-panel {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* ---------------- ACT 1: GARAGE HERO & RIG STATUS ---------------- */
+#showroomHost .sr-a1-bg {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--bg);
+}
+#showroomHost .sr-a1-photo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 45%;
+  display: block;
+}
+#showroomHost .sr-a1-scrim-top {
+  position: absolute;
+  inset: 0;
+  background: var(--scrim-top);
+  pointer-events: none;
+}
+#showroomHost .sr-a1-scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--scrim-card);
+  pointer-events: none;
+}
+
+#showroomHost .sr-a1-content {
+  position: relative;
+  z-index: 2;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 24px;
+  padding: 36px 48px 34px;
+}
+
+#showroomHost .sr-a1-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 32px;
+}
+#showroomHost .sr-a1-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+#showroomHost .sr-a1-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+#showroomHost .sr-badge {
+  padding: 5px 12px;
+  border-radius: 4px;
+  border: 1px solid var(--gold-dim);
+  background: var(--gold-wash);
+  color: var(--gold);
+  font-size: var(--t-micro);
+  font-weight: 700;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+#showroomHost .sr-badge.sub {
+  border-color: var(--line-strong);
+  background: var(--panel);
+  color: var(--ink-2);
+}
+#showroomHost .sr-a1-title {
+  margin: 0;
+  font-size: var(--t-display);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+#showroomHost .sr-a1-sub {
+  font-size: var(--t-read);
+  font-weight: 600;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+#showroomHost .sr-a1-credit {
+  text-align: right;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: none;
+  padding: 10px 16px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+#showroomHost .sr-a1-credit b {
+  font-size: var(--t-label);
+  font-weight: 700;
+  color: var(--ink);
+  letter-spacing: .04em;
+}
+#showroomHost .sr-a1-credit span {
+  font-size: var(--t-micro);
+  color: var(--ink-3);
+}
+
+#showroomHost .sr-stats {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 14px;
+}
+#showroomHost .sr-stat {
+  padding: 16px 20px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line-strong);
+  background: var(--panel);
+  box-shadow: var(--bevel);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+#showroomHost .sr-stat span {
+  font-size: var(--t-micro);
+  font-weight: 700;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+#showroomHost .sr-stat b {
+  font-size: var(--t-title);
+  font-weight: 700;
+  line-height: 1.05;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+#showroomHost .sr-stat b.gold { color: var(--gold); }
+#showroomHost .sr-stat em {
+  font-style: normal;
+  font-size: var(--t-micro);
+  color: var(--ink-2);
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#showroomHost .sr-hw-strip {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 12px;
+}
+#showroomHost .sr-hw {
+  padding: 12px 16px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--panel);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+#showroomHost .sr-hw-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--ink-4);
+  flex: none;
+}
+#showroomHost .sr-hw-dot.ok { background: var(--gain); }
+#showroomHost .sr-hw-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+#showroomHost .sr-hw-meta b {
+  font-size: var(--t-label);
+  font-weight: 700;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#showroomHost .sr-hw-meta span {
+  font-size: var(--t-micro);
+  font-weight: 600;
+  letter-spacing: .08em;
+  color: var(--ink-3);
+  text-transform: uppercase;
+}
+
+/* ---------------- ACT 2: 1440P60 BROADCAST HIGHLIGHT REEL ---------------- */
+#showroomHost .sr-a2-media {
+  position: absolute;
+  inset: 0;
+  background: var(--bg);
+  overflow: hidden;
+}
+#showroomHost .sr-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  background: var(--bg);
+}
+#showroomHost .sr-a2-fallback {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+#showroomHost .sr-a2-bug {
+  position: absolute;
+  top: 24px;
+  right: 36px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line-strong);
+  background: var(--panel);
+  font-size: var(--t-micro);
+  font-weight: 700;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+#showroomHost .sr-a2-bug i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--loss);
+}
+
+#showroomHost .sr-lower-third {
+  position: absolute;
+  left: 44px;
+  right: 44px;
+  bottom: 36px;
+  z-index: 5;
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 20px 26px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line-strong);
+  border-left: 6px solid var(--gold);
+  background: var(--panel);
+  box-shadow: var(--bevel);
+}
+#showroomHost .sr-lt-left {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+}
+#showroomHost .sr-lt-kicker {
+  font-size: var(--t-micro);
+  font-weight: 700;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+#showroomHost .sr-lt-title {
+  font-size: var(--t-banner);
+  font-weight: 700;
+  line-height: 1.08;
+  color: var(--ink);
+  text-transform: uppercase;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#showroomHost .sr-lt-sub {
+  font-size: var(--t-body);
+  font-weight: 600;
+  color: var(--ink-2);
+  text-transform: uppercase;
+  letter-spacing: .04em;
+}
+#showroomHost .sr-lt-pills {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex: none;
+}
+#showroomHost .sr-lt-stat {
+  padding: 10px 18px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--raise);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 150px;
+}
+#showroomHost .sr-lt-stat span {
+  font-size: var(--t-micro);
+  font-weight: 700;
+  letter-spacing: .1em;
+  color: var(--ink-3);
+  text-transform: uppercase;
+}
+#showroomHost .sr-lt-stat b {
+  font-size: var(--t-read);
+  font-weight: 700;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+#showroomHost .sr-lt-stat b.gold { color: var(--gold); }
+#showroomHost .sr-lt-stat b.gain { color: var(--gain); }
+
+/* ---------------- ACT 3: LIVE PIT-WALL TELEMETRY REHEARSAL ---------------- */
+#showroomHost .sr-a3 {
+  display: grid;
+  grid-template-columns: 56fr 44fr;
+  gap: 20px;
+  padding: 22px 28px 26px;
+  height: 100%;
+  background: var(--bg);
+}
+
+#showroomHost .sr-a3-map-card {
+  position: relative;
+  border-radius: var(--radius);
+  border: 1px solid var(--line-strong);
+  background: var(--panel);
+  box-shadow: var(--bevel);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-height: 0;
+}
+#showroomHost .sr-a3-map-hdr {
+  flex: none;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--rule);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+#showroomHost .sr-a3-map-hdr b {
+  font-size: var(--t-body);
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#showroomHost .sr-a3-map-hdr span {
+  font-size: var(--t-micro);
+  font-weight: 700;
+  letter-spacing: .1em;
+  color: var(--gold);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+#showroomHost .sr-map-wrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+#showroomHost .sr-map-cv {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+#showroomHost .sr-a3-map-foot {
+  flex: none;
+  padding: 12px 20px;
+  border-top: 1px solid var(--rule);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  font-size: var(--t-micro);
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+#showroomHost .sr-legend {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+#showroomHost .sr-leg-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+#showroomHost .sr-leg-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+#showroomHost .sr-leg-dot.car { background: var(--cyan); }
+#showroomHost .sr-leg-dot.pit { background: var(--gold); }
+
+/* Right telemetry deck */
+#showroomHost .sr-a3-deck {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+}
+
+#showroomHost .sr-a3-topnums {
+  flex: none;
+  display: grid;
+  grid-template-columns: 1.25fr 0.72fr 1.15fr;
+  gap: 14px;
+}
+#showroomHost .sr-kpi {
+  padding: 16px 18px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line-strong);
+  background: var(--panel);
+  box-shadow: var(--bevel);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+}
+#showroomHost .sr-kpi span {
+  font-size: var(--t-micro);
+  font-weight: 700;
+  letter-spacing: .12em;
+  color: var(--ink-3);
+  text-transform: uppercase;
+}
+#showroomHost .sr-kpi-val {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+#showroomHost .sr-kpi-val b {
+  font-size: var(--t-display);
+  font-weight: 700;
+  line-height: .96;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+#showroomHost .sr-kpi-val b.gold { color: var(--gold); }
+#showroomHost .sr-kpi-val b.gain { color: var(--gain); }
+#showroomHost .sr-kpi-val b.loss { color: var(--loss); }
+#showroomHost .sr-kpi-val b.delta { font-size: var(--t-title); }
+#showroomHost .sr-kpi-val em {
+  font-style: normal;
+  font-size: var(--t-label);
+  font-weight: 700;
+  color: var(--ink-3);
+  text-transform: uppercase;
+}
+#showroomHost .sr-kpi-sub {
+  font-size: var(--t-micro);
+  font-weight: 700;
+  letter-spacing: .08em;
+  color: var(--ink-2);
+  text-transform: uppercase;
+}
+
+/* Live Pedal & Steering bars */
+#showroomHost .sr-bars {
+  flex: none;
+  padding: 16px 20px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: var(--panel);
+  box-shadow: var(--bevel);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+#showroomHost .sr-bar-row {
+  display: grid;
+  grid-template-columns: 112px 1fr 86px;
+  align-items: center;
+  gap: 14px;
+}
+#showroomHost .sr-bar-lbl {
+  font-size: var(--t-micro);
+  font-weight: 700;
+  letter-spacing: .1em;
+  color: var(--ink-3);
+  text-transform: uppercase;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#showroomHost .sr-abs-tag {
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: var(--loss);
+  color: var(--bg);
+  font-size: var(--t-micro);
+  font-weight: 700;
+  letter-spacing: .06em;
+}
+#showroomHost .sr-track {
+  position: relative;
+  height: 18px;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  overflow: hidden;
+}
+#showroomHost .sr-fill {
+  height: 100%;
+  width: 0%;
+  background: var(--gain);
+}
+#showroomHost .sr-fill.brk { background: var(--loss); }
+#showroomHost .sr-steer-mid {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--ink-4);
+}
+#showroomHost .sr-steer-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 0%;
+  background: var(--cyan);
+}
+#showroomHost .sr-bar-num {
+  text-align: right;
+  font-size: var(--t-body);
+  font-weight: 700;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Bottom split: Live G-G Friction Circle + Micro-Sectors & Lap Meta */
+#showroomHost .sr-a3-bot {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1fr 1.15fr;
+  gap: 14px;
+}
+#showroomHost .sr-gg-card,
+#showroomHost .sr-ms-card {
+  padding: 14px 18px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: var(--panel);
+  box-shadow: var(--bevel);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+#showroomHost .sr-subhdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--t-micro);
+  font-weight: 700;
+  letter-spacing: .1em;
+  color: var(--ink-3);
+  text-transform: uppercase;
+}
+#showroomHost .sr-subhdr b {
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+#showroomHost .sr-gg-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  position: relative;
+}
+#showroomHost .sr-gg-cv {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+#showroomHost .sr-ms-grid {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 5px;
+}
+#showroomHost .sr-ms-cell {
+  height: 24px;
+  border-radius: 3px;
+  border: 1px solid var(--line);
+  background: var(--raise);
+}
+#showroomHost .sr-ms-cell.done-gain { background: var(--gain); border-color: var(--gain); }
+#showroomHost .sr-ms-cell.done-loss { background: var(--loss); border-color: var(--loss); }
+#showroomHost .sr-ms-cell.done-flat { background: var(--ink-3); border-color: var(--ink-3); }
+#showroomHost .sr-ms-cell.cur { background: var(--gold); border-color: var(--gold); }
+
+#showroomHost .sr-ms-stats {
+  margin-top: auto;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+#showroomHost .sr-mini {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--rule);
+  background: var(--raise);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+#showroomHost .sr-mini span {
+  font-size: var(--t-micro);
+  font-weight: 700;
+  color: var(--ink-3);
+  letter-spacing: .08em;
+}
+#showroomHost .sr-mini b {
+  font-size: var(--t-body);
+  font-weight: 700;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+#showroomHost .sr-mini b.gold { color: var(--gold); }

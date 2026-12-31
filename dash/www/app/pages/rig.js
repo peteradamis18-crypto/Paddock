@@ -367,7 +367,7 @@ const R = {
   take(st, ch) {
     if (!R.el || !st) return;
     let any = false;
-    for (const k of ['health', 'doctor', 'rig', 'quiet', 'nightly', 'ac', 'settings']) if (!ch || ch[k]) { R.st[k] = st[k]; any = true; }
+    for (const k of ['health', 'doctor', 'rig', 'quiet', 'nightly', 'ac', 'settings', 'showroom']) if (!ch || ch[k]) { R.st[k] = st[k]; any = true; }
     if (any) R.draw();
   },
 
@@ -510,6 +510,12 @@ const R = {
       ['monza', 'MONZA', 'Scuderia Red']
     ];
     const galOn = R.gal ? (R.gal.enabled !== false && R.gal.on !== false) : true;
+    const sr = R.st.showroom || {};
+    const srOn = !!sr.active;
+    const srIdx = num(sr.actIndex) ? sr.actIndex : -1;
+    const srPill = srOn
+      ? '<span class="rg-pill ok">LIVE · ACT ' + (srIdx + 1) + '/3 ' + esc(up(sr.actName || '')) + '</span>'
+      : '<span class="rg-pill off">STANDBY · 3 ACTS</span>';
 
     const totalBulbs = 7;
     const unavail = num(rm.unavailableLights) ? rm.unavailableLights : 0;
@@ -535,7 +541,18 @@ const R = {
         '<section class="rg-card">' +
           '<div class="rg-ch"><span>OFFICE LIGHTS (HOME ASSISTANT)</span>' + bulbPill + '</div>' +
           '<div class="btn-grid3">' +
-            scenes.map(s => '<button type="button" class="tile-btn' + (sc === s[0] ? ' on' : '') + '" data-c="room" data-a="' + s[0] + '"' + (s[0] === 'showroom' && busy ? ' disabled' : '') + '><b>' + s[1] + '</b>' + (sc === s[0] ? '<span>ACTIVE</span>' : '') + '</button>').join('') +
+            scenes.map(s => {
+              const isSr = s[0] === 'showroom';
+              const isOn = isSr ? (srOn || sc === 'showroom') : (sc === s[0]);
+              return '<button type="button" class="tile-btn' + (isOn ? ' on' : '') + '" data-c="' + (isSr ? 'showroom' : 'room') + '" data-a="' + (isSr ? 'toggle' : s[0]) + '"' + (isSr && busy ? ' disabled' : '') + '><b>' + s[1] + '</b>' + (isOn ? '<span>ACTIVE</span>' : '') + '</button>';
+            }).join('') +
+          '</div>' +
+          '<div class="rg-ch mt"><span>SHOWROOM REHEARSAL (3-ACT)</span>' + srPill + '</div>' +
+          '<div class="sr-ctl-grid">' +
+            '<button type="button" class="tile-btn' + (srOn ? ' on' : '') + '" data-c="showroom" data-a="' + (srOn ? 'stop' : 'start') + '"' + (busy ? ' disabled' : '') + '><b>' + (srOn ? 'STOP SHOWROOM' : 'START SHOWROOM') + '</b><span>LIGHTS + VIDEO + .IBT</span></button>' +
+            '<button type="button" class="tile-btn' + (srOn && srIdx === 0 ? ' on' : '') + '" data-c="showroom" data-a="act1"' + (busy ? ' disabled' : '') + '><b>01 IGNITION</b><span>HERO + RIG</span></button>' +
+            '<button type="button" class="tile-btn' + (srOn && srIdx === 1 ? ' on' : '') + '" data-c="showroom" data-a="act2"' + (busy ? ' disabled' : '') + '><b>02 CINEMA</b><span>1440P60 REEL</span></button>' +
+            '<button type="button" class="tile-btn' + (srOn && srIdx === 2 ? ' on' : '') + '" data-c="showroom" data-a="act3"' + (busy ? ' disabled' : '') + '><b>03 PIT WALL</b><span>LIVE .IBT</span></button>' +
           '</div>' +
           '<div class="rg-ch mt"><span>TELEMETRY FLAG SYNC</span><div class="rg-pills"><span class="rg-pill ' + flagTone + '">FLAG: ' + esc(flagLbl) + '</span>' + todChip + '</div></div>' +
           '<div class="btn-grid2">' +

@@ -597,7 +597,7 @@ namespace IRDash
                         if (Library.Handles(dc)) { int lc; string lj = Library.Do(dc, da, out lc); Send(s, lc, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(lj), "Access-Control-Allow-Origin: *\r\n"); return; }
                         if (RigPage.Handles(dc)) { int rc2; string rj2 = RigPage.Do(dc, da, out rc2); Send(s, rc2, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(rj2), "Access-Control-Allow-Origin: *\r\n"); return; }      // W5-1: RIG's two switches
                         bool ok = Nav.Handles(dc ?? "") ? Nav.Do(dc, da) : Overlays.Handles(dc ?? "") ? Overlays.Do(dc, da) : MyDrive.Handles(dc) ? MyDrive.Do(dc, da)
-                            : Replay.Handles(dc) ? Replay.Do(dc, da) : Gallery.Handles(dc) ? Gallery.Do(dc, da) : GalFetch.Handles(dc) ? GalFetch.Do(dc, da) : RealWeekend.Handles(dc) ? RealWeekend.Do(dc, da) : AiRosters.Handles(dc) ? AiRosters.Do(dc, da) : TvDirector.Handles(dc) ? TvDirector.Do(dc, da) : Livery.Handles(dc) ? Livery.Do(dc, da) : LiveryPack.Handles(dc) ? LiveryPack.Do(dc, da) : Setups.Handles(dc) ? Setups.Do(dc, da) : HaFlags.Handles(dc) ? HaFlags.Do(dc, da) : Perf.Handles(dc) ? Perf.Do(dc, da) : Vault.Handles(dc) ? Vault.Do(dc, da) : Official.Handles(dc) ? Official.Do(dc, da) : Workbench.Handles(dc) ? Workbench.Do(dc, da) : Sound.Handles(dc) ? Sound.Do(dc, da) : AcAuto.Handles(dc) ? AcAuto.Do(dc, da) : HomeAssistant.Handles(dc) ? HomeAssistant.Do(dc, da) : Protest.Handles(dc) ? Protest.Do(dc, da) : Shorts.Handles(dc) ? Shorts.Do(dc, da) : SensitSync.Handles(dc) ? SensitSync.Do(dc, da) : Engineer.Handles(dc) ? Engineer.Do(dc, da) : Debrief.Handles(dc) ? Debrief.Do(dc, da) : Phone.Handles(dc) ? Phone.Do(dc, da) : AiLevel.Handles(dc) ? AiLevel.Do(dc, da) : Guest.Do(dc ?? "", da);
+                            : Replay.Handles(dc) ? Replay.Do(dc, da) : Gallery.Handles(dc) ? Gallery.Do(dc, da) : GalFetch.Handles(dc) ? GalFetch.Do(dc, da) : RealWeekend.Handles(dc) ? RealWeekend.Do(dc, da) : AiRosters.Handles(dc) ? AiRosters.Do(dc, da) : TvDirector.Handles(dc) ? TvDirector.Do(dc, da) : Livery.Handles(dc) ? Livery.Do(dc, da) : LiveryPack.Handles(dc) ? LiveryPack.Do(dc, da) : Setups.Handles(dc) ? Setups.Do(dc, da) : HudBurn.Handles(dc) ? HudBurn.Do(dc, da) : Showroom.Handles(dc) ? Showroom.Do(dc, da) : HaFlags.Handles(dc) ? HaFlags.Do(dc, da) : Perf.Handles(dc) ? Perf.Do(dc, da) : Vault.Handles(dc) ? Vault.Do(dc, da) : Official.Handles(dc) ? Official.Do(dc, da) : Workbench.Handles(dc) ? Workbench.Do(dc, da) : Sound.Handles(dc) ? Sound.Do(dc, da) : AcAuto.Handles(dc) ? AcAuto.Do(dc, da) : HomeAssistant.Handles(dc) ? HomeAssistant.Do(dc, da) : Protest.Handles(dc) ? Protest.Do(dc, da) : Shorts.Handles(dc) ? Shorts.Do(dc, da) : SensitSync.Handles(dc) ? SensitSync.Do(dc, da) : Engineer.Handles(dc) ? Engineer.Do(dc, da) : Debrief.Handles(dc) ? Debrief.Do(dc, da) : Phone.Handles(dc) ? Phone.Do(dc, da) : AiLevel.Handles(dc) ? AiLevel.Do(dc, da) : Guest.Do(dc ?? "", da);
                         if (!ok && Vault.Refused != null) { KeyMsg.Set(dc, Vault.Refused, "no"); Send(s, 409, "text/plain; charset=utf-8", Encoding.UTF8.GetBytes(Vault.Refused), "Access-Control-Allow-Origin: *\r\n"); return; }      // KEEP in a session: say why
                         Send(s, ok ? 200 : 400, "text/plain", Encoding.ASCII.GetBytes(ok ? "ok" : "no"), "Access-Control-Allow-Origin: *\r\n");
                         return;
@@ -648,9 +648,13 @@ namespace IRDash
                     if (method == "GET" && path == "/workbench/cmd") { Send(s, 200, "application/json", Encoding.UTF8.GetBytes(Workbench.Json()), "Access-Control-Allow-Origin: *\r\n"); return; }   // the deck's last wb-* command for the page (the page reads the same command through the state part "workbench")
                     if (method == "GET" && path == "/api/voice") { Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(Voice.Json()), "Access-Control-Allow-Origin: *\r\n"); return; }   // W13-V1: what TALK is doing (voice.cs)
                     if (method == "GET" && path == "/api/room") { Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(HomeAssistant.Json()), "Access-Control-Allow-Origin: *\r\n"); return; }   // Local LAN Home Assistant room automation
+                    if (method == "GET" && path == "/api/showroom") { Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(Showroom.StateJson()), "Access-Control-Allow-Origin: *\r\n"); return; }   // Wave 8 3-Act Live Telemetry Showroom Rehearsal
+                    if (method == "GET" && path == "/api/showroom/photo") { int sc; string st; byte[] sb; if (Showroom.TryServePhoto(path, ParseQuery(query), out sc, out st, out sb)) { if (sc == 200) SendCached(s, st, sb); else Send(s, sc, st, sb, "Access-Control-Allow-Origin: *\r\n"); return; } }
                     if (method == "GET" && path == "/api/protests") { Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(Protest.Json()), "Access-Control-Allow-Origin: *\r\n"); return; }   // Official race auto-incident protest packets
                     if (method == "GET" && path == "/api/protest/clip") { var pq = ParseQuery(query); string pid; pq.TryGetValue("id", out pid); string pmp4 = Protest.ClipPath(pid); if (pmp4 == null) Send(s, 404, "text/plain", Encoding.ASCII.GetBytes("not found"), "Access-Control-Allow-Origin: *\r\n"); else Vault.ServeMp4(s, pmp4, hdr); return; }
                     if (method == "GET" && path == "/api/shorts") { Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(Shorts.Json()), "Access-Control-Allow-Origin: *\r\n"); return; }   // Phase 3 Viral 9:16 Shorts & LosslessCut .llc exporter
+                    if (method == "GET" && path == "/api/hud") { Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(HudBurn.StatusJson()), "Access-Control-Allow-Origin: *\r\n"); return; }   // Wave 8 60 fps NVENC Broadcast HUD burn-in status
+                    if (method == "GET" && path == "/api/hud/video") { var hq = ParseQuery(query); string hf; hq.TryGetValue("file", out hf); HudBurn.ServeVideo(s, hf, hdr); return; }   // Wave 8 serve burned-in HUD MP4 with Range support
                     if (method == "GET" && path == "/api/audit") { Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(SensitSync.AuditJson()), "Access-Control-Allow-Origin: *\r\n"); return; }   // Unified Command & Audit endpoint across all rig & room hardware
                     if (method == "GET" && path == "/api/engineer") { Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(Engineer.Json()), "Access-Control-Allow-Origin: *\r\n"); return; }   // Phase 5 Live AI Race Engineer snapshot
                     if (method == "GET" && path == "/api/engineer/ask") { var eq = ParseQuery(query); string qv; eq.TryGetValue("q", out qv); Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(Engineer.AskJson(qv)), "Access-Control-Allow-Origin: *\r\n"); return; }   // Phase 5 instant race-engineer Q&A
@@ -942,6 +946,7 @@ namespace IRDash
             StateBuilder.Add("debriefNav", 1000, 1000, Debrief.NavJson);
             StateBuilder.Add("workbench", 1000, 1000, Workbench.Json);
             StateBuilder.Add("showcase", 1000, 2000, Showcase.Peek);
+            StateBuilder.Add("showroom", 1000, 2000, Showroom.StateJson);
             StateBuilder.Add("guest", 1500, 2000, Guest.Json);
             StateBuilder.Add("mydrive", 1500, 3000, MyDrive.Json);
             StateBuilder.Add("doctor", 1500, 5000, Doctor.Json);
@@ -3050,7 +3055,7 @@ namespace IRDash
             RigState.WatchSimState = delegate () { return Watch.SimState; };      // W47-B: a loading sim counts as a session for the guarded commands
             Jobs.Start();          // W0-3: watches the session from now on (the grace period after a session is never skipped)
             StateBuilder.SessionEnded = delegate () { Library.SimClosedMs = (long)(DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds; Review.QueueLast(); QuietPC.SessionEnded(); HomeAssistant.SessionEnded(); };      // W4-1: the newest finished session's review builds itself when the session ends; W5-2: Quiet PC hands everything back; HA restores ignition room lights
-            StateBuilder.SessionStarted = delegate () { QuietPC.SessionStarted(); HomeAssistant.SessionStarted(); }; QuietPC.Start();      // W5-2: Quiet PC on when a session starts; HA dims room to race mode
+            StateBuilder.SessionStarted = delegate () { QuietPC.SessionStarted(); HomeAssistant.SessionStarted(); Showroom.Tick(); }; QuietPC.Start();      // W5-2: Quiet PC on when a session starts; HA dims room to race mode; Showroom auto-aborts
             Thread sdk = new Thread(Sdk.Run);
             sdk.IsBackground = true;
             sdk.Start();
@@ -3064,6 +3069,8 @@ namespace IRDash
             MyDrive.Init(Path.Combine(RootDir, "mydrive"));
             Replay.Init(Path.Combine(RootDir, "replay"));
             Gallery.Init(Path.Combine(RootDir, @"paddock\gallery"));
+            try { Showroom.Init(RootDir); } catch (Exception ex) { Log.W("showroom: could not start: " + ex.Message); }
+            try { HudBurn.Init(RootDir); } catch (Exception ex) { Log.W("hudburn: could not start: " + ex.Message); }
             if (!TestMode) { try { Cars.Init(RootDir); } catch (Exception ex) { Log.W("cars: could not start: " + ex.Message); } }   // CP-1: iRacing's own car pictures
             Perf.Init(Path.Combine(RootDir, "data"));
             try { Perf.Start(); } catch (Exception ex) { Log.W("perf: could not start: " + ex.Message); }

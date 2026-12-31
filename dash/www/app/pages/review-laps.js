@@ -131,7 +131,7 @@ const P = {
   el: null, ctx: null, opts: {}, offs: [], live: false, token: 0,
   rv: null, err: false, sel: { lap: null, ref: null }, tr: null, rows: [], unit: 'mph',
   chart: null, map: null, C: null, M: null, cursorM: 0, range: null, active: null, deckSeq: null, libs: null,
-  recVideo: null, sv: null, svNoticeTimer: 0,
+  recVideo: null, sv: null, svNoticeTimer: 0, hudState: null, hudTimer: 0,
   $(s) { return P.el ? P.el.querySelector(s) : null; },
 
   mount(el, ctx, opts) {
@@ -139,7 +139,7 @@ const P = {
     P.el = el; P.ctx = ctx; P.opts = Object.assign({}, (ctx && ctx.opts) || {}, opts || {}); P.live = true; P.offs = [];
     P.rv = null; P.err = false; P.tr = null; P.rows = []; P.cursorM = 0; P.range = null; P.active = null; P.deckSeq = null;
     P.sel = { lap: null, ref: null }; P.zoomedAtMount = false; P.pending = false; P.retryT = 0; P.fallbackUsed = false;
-    P.recVideo = null; P.sv = null; P.svNoticeTimer = 0;
+    P.recVideo = null; P.sv = null; P.svNoticeTimer = 0; P.hudState = null; clearTimeout(P.hudTimer); P.hudTimer = 0;
     let l = document.querySelector('link[data-sheet="review-laps"], link[data-page="review-laps"]');
     if (!l) {
       l = document.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('./review-laps.css', import.meta.url).href;
@@ -156,7 +156,7 @@ const P = {
       '</div></section>' +
       '<section class="rl-top">' +
       '<div class="rl-bar"><button type="button" class="btn rl-back">← OVERVIEW</button><span class="rl-sess-title"></span>' +
-      '<span class="rl-hint">DRAG TO ZOOM · DBL-CLICK RESET</span><button type="button" class="btn ghost rl-split-btn">SPLIT VIDEO</button><button type="button" class="btn ghost rl-reset" hidden>FULL LAP</button></div>' +
+      '<span class="rl-hint">DRAG TO ZOOM · DBL-CLICK RESET</span><button type="button" class="btn ghost rl-split-btn">SPLIT VIDEO</button><button type="button" class="btn ghost rl-hud-btn">HUD EXPORT</button><span class="rl-hud-pill" hidden></span><button type="button" class="btn ghost rl-reset" hidden>FULL LAP</button></div>' +
       '<div class="rl-pick" aria-label="Laps"></div><div class="rl-sum"><span class="rl-vs"></span><span class="rl-opt"></span></div></section>' +
       '<section class="rl-msect" aria-label="Micro-sectors"></section>' +
       '<section class="rl-stack" aria-label="Traces"><div class="rl-chart"></div><div class="rl-readout" aria-live="off"></div><p class="rl-noref" hidden>NO REFERENCE</p></section>' +
@@ -174,6 +174,10 @@ const P = {
     P.$('.rl-reset').addEventListener('click', () => P.wholeLap());
     const svBtn = P.$('.rl-split-btn');
     if (svBtn) svBtn.addEventListener('click', () => P.openSplitVideo());
+    const hudBtn = P.$('.rl-hud-btn');
+    if (hudBtn) hudBtn.addEventListener('click', () => P.exportHudLap());
+    const hudPill = P.$('.rl-hud-pill');
+    if (hudPill) hudPill.addEventListener('click', e => { if (e.target.closest('[data-hudcancel]')) P.cancelHudLap(); });
     const setLens = b => {
       if (!b) return;
       P.mapLens = b.dataset.lens;
@@ -229,6 +233,7 @@ const P = {
   unmount() {
     P.closeSplitVideo();
     clearTimeout(P.svNoticeTimer); P.svNoticeTimer = 0;
+    clearTimeout(P.hudTimer); P.hudTimer = 0;
     P.live = false; P.token++; P.pending = false; clearTimeout(P.retryT); P.retryT = 0;
     P.offs.forEach(f => { try { f(); } catch (e) { } }); P.offs = [];
     try { if (P.C && P.C.unmount) P.C.unmount(); } catch (e) { }
@@ -333,11 +338,94 @@ const P = {
     return { ready: !reason, clipId, lapNo, refNo, lapStart, refStart, reason };
   },
   syncSplitBtn() {
-    const btn = P.$('.rl-split-btn'); if (!btn) return;
     const info = P.videoInfo();
-    btn.classList.toggle('ready', info.ready);
-    btn.classList.toggle('dim', !info.ready);
-    btn.title = info.ready ? 'Open distance-synced split-screen corner video comparator' : info.reason;
+    const btn = P.$('.rl-split-btn');
+    if (btn) {
+      btn.classList.toggle('ready', info.ready);
+      btn.classList.toggle('dim', !info.ready);
+      btn.title = info.ready ? 'Open distance-synced split-screen corner video comparator' : info.reason;
+    }
+    const hbtn = P.$('.rl-hud-btn');
+    if (hbtn) {
+      const canHud = info.ready || !!(info.clipId && info.lapNo != null && info.lapStart != null);
+      const running = !!(P.hudState && P.hudState.state === 'running');
+      hbtn.classList.toggle('ready', canHud && !running);
+      hbtn.classList.toggle('dim', !canHud && !running);
+      hbtn.disabled = running;
+      hbtn.textContent = running ? ('HUD ' + Math.max(1, Math.min(99, P.hudState.progressPct || 1)) + '%') : 'HUD EXPORT';
+      hbtn.title = canHud ? ('Burn 60 fps NVENC Broadcast HUD for Lap ' + info.lapNo) : (info.reason || 'NO RECORDED VIDEO FOR THIS LAP');
+    }
+  },
+  async exportHudLap() {
+    const info = P.videoInfo();
+    const canHud = info.ready || !!(info.clipId && info.lapNo != null && info.lapStart != null);
+    if (!canHud) {
+      P.showSplitNotice(info.reason || 'NO RECORDED VIDEO FOR THIS LAP');
+      return;
+    }
+    const targetId = P.session().id || info.clipId;
+    const arg = targetId + '|lap=' + info.lapNo + '|layout=16x9';
+    try {
+      const res = await fetch('/api/do?c=hudburn&a=' + encodeURIComponent(arg), { cache: 'no-store' });
+      if (!res.ok) {
+        P.showSplitNotice('HUD EXPORT BUSY OR UNAVAILABLE');
+        return;
+      }
+      P.hudState = { state: 'running', progressPct: 2, lap: info.lapNo, outUrl: '', error: '' };
+      P.syncSplitBtn();
+      P.drawHudPill();
+      P.pollHud();
+    } catch (e) {
+      P.showSplitNotice('HUD EXPORT REQUEST FAILED');
+    }
+  },
+  async cancelHudLap() {
+    try { await fetch('/api/do?c=hudcancel', { cache: 'no-store' }); } catch (e) { }
+    clearTimeout(P.hudTimer); P.hudTimer = 0;
+    P.hudState = null;
+    P.syncSplitBtn();
+    P.drawHudPill();
+  },
+  async pollHud() {
+    clearTimeout(P.hudTimer); P.hudTimer = 0;
+    if (!P.live) return;
+    try {
+      const j = await P.ctx.data.json('/api/hud', 0);
+      if (!P.live) return;
+      P.hudState = j || null;
+      P.syncSplitBtn();
+      P.drawHudPill();
+      if (j && j.state === 'running') {
+        P.hudTimer = setTimeout(() => P.pollHud(), 900);
+      }
+    } catch (e) { }
+  },
+  drawHudPill() {
+    const pill = P.$('.rl-hud-pill');
+    if (!pill) return;
+    const h = P.hudState;
+    if (!h || h.state === 'idle') { pill.hidden = true; pill.innerHTML = ''; pill.className = 'rl-hud-pill'; return; }
+    if (h.state === 'running') {
+      const p = Math.max(1, Math.min(99, h.progressPct || 1));
+      pill.className = 'rl-hud-pill busy';
+      pill.innerHTML = '<span>HUD ' + p + '%' + (h.fps > 0 ? DOT + Math.round(h.fps) + ' FPS' : '') + '</span>' +
+        '<button type="button" class="btn ghost rl-hud-x" data-hudcancel="1">STOP</button>';
+      pill.hidden = false;
+      return;
+    }
+    if (h.state === 'done' && h.outUrl) {
+      pill.className = 'rl-hud-pill done';
+      pill.innerHTML = '<span>HUD READY</span><a class="rl-hud-link" href="' + esc(h.outUrl) + '" target="_blank" rel="noopener">OPEN MP4</a>';
+      pill.hidden = false;
+      return;
+    }
+    if (h.state === 'error') {
+      pill.className = 'rl-hud-pill err';
+      pill.innerHTML = '<span>' + esc((h.error || 'HUD FAILED').toUpperCase()) + '</span>';
+      pill.hidden = false;
+      return;
+    }
+    pill.hidden = true;
   },
   session() { return (P.rv && P.rv.session) || {}; },
   laps() { return (P.rv && Array.isArray(P.rv.laps)) ? P.rv.laps : []; },

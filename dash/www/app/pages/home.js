@@ -347,7 +347,10 @@ const H = {
               '<div class="hm-car-media"></div>' +
               '<div class="hm-stage-top">' +
                 '<span class="hm-tag" id="hmComboKind">ACTIVE COMBO</span>' +
-                '<button type="button" class="hm-livery-pill" data-nav="garage:livery"></button>' +
+                '<div class="hm-stage-acts">' +
+                  '<button type="button" class="hm-sr-pill" data-showroom="start" title="Launch 3-Act Synchronized Showroom Rehearsal">SHOWROOM</button>' +
+                  '<button type="button" class="hm-livery-pill" data-nav="garage:livery"></button>' +
+                '</div>' +
               '</div>' +
               '<div class="hm-stage-foot">' +
                 '<div class="hm-car-title"></div>' +
@@ -427,6 +430,12 @@ const H = {
       if (prAct) {
         const val = prAct.dataset.protest;
         H.send('protest', val).then(() => { if (val.indexOf('dismiss:') === 0) setTimeout(() => H.loadProtests(true), 400); });
+        return;
+      }
+      const srBtn = e.target.closest('[data-showroom]');
+      if (srBtn) {
+        if (H.ctx.kidsOn() || H.rig().sessionOn || H.rig().driving) return;
+        H.send('showroom', srBtn.dataset.showroom || 'start');
         return;
       }
     });
@@ -1023,10 +1032,11 @@ const H = {
     b.innerHTML = '<b>' + esc(label) + '</b>' + (sub ? '<span>' + esc(sub) + '</span>' : '');
     if (f) { f.hidden = !failed; f.textContent = failed ? 'FAILED · ' + H.failStep.toUpperCase() : ''; }
 
-    const aiBtn = H.$('.hm-ai-go'), ofBtn = H.$('.hm-of-go');
+    const aiBtn = H.$('.hm-ai-go'), ofBtn = H.$('.hm-of-go'), srBtn = H.$('.hm-sr-pill');
     const dis = !!act.off || busy || !!H.rig().sessionOn;
     if (aiBtn) aiBtn.disabled = dis;
     if (ofBtn) ofBtn.disabled = dis;
+    if (srBtn) srBtn.hidden = !!(H.rig().driving || H.rig().sessionOn || H.ctx.kidsOn());
 
     clearTimeout(H.wake);
     const until = H.run ? 0 : busy ? H.busyUntil : failed ? H.failUntil : 0;

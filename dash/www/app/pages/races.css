@@ -187,10 +187,24 @@
 .rc .player-box.portrait { max-height: 450px; }
 .rc .player-box video { width: 100%; height: 100%; object-fit: contain; background: var(--bg); display: block; }
 
-/* Trim & Shorts controls */
+/* Trim, Broadcast HUD & Shorts controls */
 .rc .trim-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
 .rc .trim-read { font-size: var(--t-label); color: var(--ink-2); text-transform: uppercase; letter-spacing: var(--track); font-variant-numeric: tabular-nums; margin-right: auto; }
 .rc .trim-read b { color: var(--gold); }
+.rc .hud-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+.rc .hud-bar .dr-lbl { margin-right: auto; }
+.rc .hud-lay-grp { display: inline-flex; align-items: center; gap: 6px; }
+.rc .pill.sm { min-height: 36px; padding: 0 14px; font-size: var(--t-micro); }
+.rc .hud-go { border-color: var(--gold); background: var(--gold-wash); color: var(--gold); }
+.rc .hud-go:hover:not(:disabled) { border-color: var(--ink); color: var(--ink); }
+.rc .hud-go.busy { border-color: var(--gold-dim); color: var(--gold); }
+.rc .hud-prog { padding: 12px 16px; background: var(--raise); border: 1px solid var(--gold-dim); border-radius: var(--radius); display: flex; flex-direction: column; gap: 8px; }
+.rc .hud-prog.done { border-color: var(--gain); }
+.rc .hud-prog.err { border-color: var(--loss); }
+.rc .hud-prog-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: var(--t-label); color: var(--ink); text-transform: uppercase; letter-spacing: var(--track); }
+.rc .hud-prog.err .hud-prog-top { color: var(--loss); }
+.rc .hud-done-acts { display: inline-flex; align-items: center; gap: 8px; }
+.rc .hud-done-acts a.btn { text-decoration: none; }
 .rc .shorts-prog { padding: 12px 16px; background: var(--raise); border: 1px solid var(--gold-dim); border-radius: var(--radius); display: flex; flex-direction: column; gap: 8px; }
 .rc .shorts-prog-top { display: flex; align-items: center; justify-content: space-between; font-size: var(--t-label); color: var(--ink); text-transform: uppercase; letter-spacing: var(--track); }
 .rc .prog-track { width: 100%; height: 10px; border-radius: 5px; background: var(--bg); overflow: hidden; }
