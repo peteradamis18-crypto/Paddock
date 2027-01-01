@@ -769,6 +769,27 @@ namespace IRDash
             List<RealPhoto> fbPhotos = PickHeroPhotos(pick.Car, pick.Track);
             string fallbackUrl = fbPhotos.Count > 0 ? "/api/showroom/photo?f=" + Uri.EscapeDataString(fbPhotos[0].Key) : "";
 
+            double bestLap = pick.Best;
+            if (bestLap <= 0)
+            {
+                try
+                {
+                    Dictionary<string, object> home = ParseObj(Career.HomeJson());
+                    foreach (object po in A(G(home, "pbs")))
+                    {
+                        Dictionary<string, object> pb = O(po);
+                        if (pb == null) continue;
+                        if (string.Equals(S(G(pb, "track")), pick.Track, StringComparison.OrdinalIgnoreCase) &&
+                            string.Equals(S(G(pb, "car")), pick.Car, StringComparison.OrdinalIgnoreCase))
+                        {
+                            double bt = D(G(pb, "best"));
+                            if (!double.IsNaN(bt) && bt > 0) { bestLap = bt; break; }
+                        }
+                    }
+                }
+                catch { }
+            }
+
             StringBuilder sb = new StringBuilder(512);
             sb.Append("{\"available\":true")
               .Append(",\"clipId\":").Append(Json_.S(pick.Id))
@@ -778,8 +799,8 @@ namespace IRDash
               .Append(",\"track\":").Append(Json_.S(pick.Track))
               .Append(",\"config\":").Append(Json_.S(pick.Config))
               .Append(",\"car\":").Append(Json_.S(pick.Car))
-              .Append(",\"bestLap\":").Append(pick.Best > 0 ? pick.Best.ToString("0.000", Inv) : "null")
-              .Append(",\"bestLapFmt\":").Append(Json_.S(FmtLap(pick.Best)))
+              .Append(",\"bestLap\":").Append(bestLap > 0 ? bestLap.ToString("0.000", Inv) : "null")
+              .Append(",\"bestLapFmt\":").Append(Json_.S(FmtLap(bestLap)))
               .Append(",\"bestLapNum\":").Append(pick.BestLap.ToString(Inv))
               .Append(",\"finish\":").Append(pick.Finish.ToString(Inv))
               .Append(",\"startPos\":").Append(pick.Start.ToString(Inv))
