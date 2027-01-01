@@ -19,6 +19,7 @@ using System.Net;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
+using Microsoft.Win32;
 
 namespace IRDash
 {
@@ -26,6 +27,7 @@ namespace IRDash
     {
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
         const string TradingPaintsUrl = "https://www.tradingpaints.com/install";
+        const string TradingPaintsMsiFallback = "https://www.tradingpaints.com/downloader/tp_setup_2_1_5.msi";
         const int MaxTgaBytes = 32 * 1024 * 1024;
         const int MinTgaDim = 64;
         const int MaxTgaDim = 8192;
@@ -62,29 +64,44 @@ namespace IRDash
             new ProLivery { Id = "ferrari-atelier-carbon", Aliases = "ferrari296-atelier-nero", CarPath = "ferrari296gt3", Name = "Scuderia Atelier Carbon & Gold", Team = "Paddock Atelier", Series = "GT3", Finish = "carbon", Pattern = "carbon", BaseHex = "#141519", AccentHex = "#D4AF37", StripeHex = "#A5121B", TgaUrl = "", SpecUrl = "" },
 
             // Porsche 992 GT3 R & 992 Cup (3)
-            new ProLivery { Id = "manthey-grello", Aliases = "porsche992-manthey-grello", CarPath = "porsche992rgt3", AltCarPaths = "porsche992cup", Name = "Manthey Grello Works", Team = "Manthey EMA", Series = "NLS / DTM / IGTC", Finish = "gloss", Pattern = "grello", BaseHex = "#D7E800", AccentHex = "#00A859", StripeHex = "#111316", TgaUrl = "", SpecUrl = "" },
-            new ProLivery { Id = "porsche-weissach-silver", Aliases = "porsche992-weissach-silver,porschecup-mobil1", CarPath = "porsche992cup", AltCarPaths = "porsche992rgt3", Name = "Weissach Motorsport Silver", Team = "Porsche Motorsport", Series = "PMSC / IMSA", Finish = "metallic", Pattern = "martini", BaseHex = "#C8CDD3", AccentHex = "#C8102E", StripeHex = "#181B22", TgaUrl = "", SpecUrl = "" },
-            new ProLivery { Id = "porsche-ao-rexy", CarPath = "porsche992rgt3", AltCarPaths = "porsche992cup", Name = "AO Racing Rexy Green", Team = "AO Racing", Series = "IMSA GTD Pro", Finish = "gloss", Pattern = "grello", BaseHex = "#39B54A", AccentHex = "#F7F8FA", StripeHex = "#14171A", TgaUrl = "", SpecUrl = "" },
+            new ProLivery { Id = "manthey-grello", Aliases = "porsche992-manthey-grello", CarPath = "porsche992rgt3", AltCarPaths = "porsche992cup,porsche9922cup", Name = "Manthey Grello Works", Team = "Manthey EMA", Series = "NLS / DTM / IGTC", Finish = "gloss", Pattern = "grello", BaseHex = "#D7E800", AccentHex = "#00A859", StripeHex = "#111316", TgaUrl = "", SpecUrl = "" },
+            new ProLivery { Id = "porsche-weissach-silver", Aliases = "porsche992-weissach-silver,porschecup-mobil1", CarPath = "porsche992cup", AltCarPaths = "porsche992rgt3,porsche9922cup", Name = "Weissach Motorsport Silver", Team = "Porsche Motorsport", Series = "PMSC / IMSA", Finish = "metallic", Pattern = "martini", BaseHex = "#C8CDD3", AccentHex = "#C8102E", StripeHex = "#181B22", TgaUrl = "", SpecUrl = "" },
+            new ProLivery { Id = "porsche-ao-rexy", CarPath = "porsche992rgt3", AltCarPaths = "porsche992cup,porsche9922cup", Name = "AO Racing Rexy Green", Team = "AO Racing", Series = "IMSA GTD Pro", Finish = "gloss", Pattern = "grello", BaseHex = "#39B54A", AccentHex = "#F7F8FA", StripeHex = "#14171A", TgaUrl = "", SpecUrl = "" },
+
+            // Corvette Z06 GT3.R (1)
+            new ProLivery { Id = "corvette-pratt-miller", CarPath = "chevyvettez06rgt3", Name = "Pratt Miller Racing Yellow", Team = "Corvette Racing", Series = "IMSA GTD Pro", Finish = "gloss", Pattern = "works", BaseHex = "#FFD100", AccentHex = "#14161A", StripeHex = "#E2231A", TgaUrl = "", SpecUrl = "" },
+
+            // Modified - SK (2)
+            new ProLivery { Id = "skmod-whelen-volt", CarPath = "skmodified", Name = "Whelen Tour Volt & Violet", Team = "Short Track Works", Series = "SK Modified", Finish = "metallic", Pattern = "grello", BaseHex = "#2B1464", AccentHex = "#CCFF00", StripeHex = "#111318", TgaUrl = "", SpecUrl = "" },
+            new ProLivery { Id = "skmod-stafford-gold", CarPath = "skmodified", Name = "Stafford Midnight Gold", Team = "Heritage Oval", Series = "SK Modified", Finish = "metallic", Pattern = "martini", BaseHex = "#0F1A2E", AccentHex = "#D4AF37", StripeHex = "#F2F2F5", TgaUrl = "", SpecUrl = "" },
 
             // McLaren 720S GT3 Evo (1)
             new ProLivery { Id = "mclaren-papaya", Aliases = "mclaren720-papaya-pro", CarPath = "mclaren720sgt3evo", AltCarPaths = "mclaren720sgt3", Name = "McLaren Papaya Works", Team = "McLaren GT", Series = "GTWC / WEC", Finish = "gloss", Pattern = "grello", BaseHex = "#FF8000", AccentHex = "#14161B", StripeHex = "#00A3E0", TgaUrl = "", SpecUrl = "" },
 
             // Toyota GR86 (2)
             new ProLivery { Id = "gr86-gazoo", CarPath = "toyotagr86", Name = "Gazoo Racing #86 White/Red/Black", Team = "TOYOTA GAZOO Racing", Series = "GR Cup", Finish = "gloss", Pattern = "works", BaseHex = "#F5F6F8", AccentHex = "#EB0A1E", StripeHex = "#141518", TgaUrl = "", SpecUrl = "" },
-            new ProLivery { Id = "gr86-paddock-carbon", CarPath = "toyotagr86", Name = "Paddock Atelier Carbon Gold", Team = "Paddock Atelier", Series = "GR Cup", Finish = "carbon", Pattern = "carbon", BaseHex = "#15161B", AccentHex = "#D4AF37", StripeHex = "#E6E8EC", TgaUrl = "", SpecUrl = "" },
+            new ProLivery { Id = "gr86-paddock-carbon", CarPath = "toyotagr86", Name = "Factory Carbon Gold", Team = "Motorsport Carbon", Series = "GR Cup", Finish = "carbon", Pattern = "carbon", BaseHex = "#15161B", AccentHex = "#D4AF37", StripeHex = "#E6E8EC", TgaUrl = "", SpecUrl = "" },
 
-            // Street Stock (2)
-            new ProLivery { Id = "streetstock-heritage", CarPath = "streetstock", Name = "Daytona Heritage #87 Midnight Gold", Team = "Paddock Heritage", Series = "Street Stock", Finish = "metallic", Pattern = "martini", BaseHex = "#0E1A2F", AccentHex = "#D4AF37", StripeHex = "#F2EFE6", TgaUrl = "", SpecUrl = "" },
-            new ProLivery { Id = "streetstock-martini", CarPath = "streetstock", Name = "Martini Classic Stripe", Team = "Classic Racing", Series = "Street Stock", Finish = "gloss", Pattern = "martini", BaseHex = "#F4F5F7", AccentHex = "#002F6C", StripeHex = "#D5001C", TgaUrl = "", SpecUrl = "" },
+            // Street Stock (2, covers Panther / Casino / Dirt)
+            new ProLivery { Id = "streetstock-heritage", CarPath = "streetstock", AltCarPaths = "streetstock streetstock2,streetstock streetstock3,dirtstreetstock", Name = "Daytona Heritage Midnight Gold", Team = "Classic Oval", Series = "Street Stock", Finish = "metallic", Pattern = "martini", BaseHex = "#0E1A2F", AccentHex = "#D4AF37", StripeHex = "#F2EFE6", TgaUrl = "", SpecUrl = "" },
+            new ProLivery { Id = "streetstock-martini", CarPath = "streetstock", AltCarPaths = "streetstock streetstock2,streetstock streetstock3,dirtstreetstock", Name = "Martini Classic Stripe", Team = "Classic Racing", Series = "Street Stock", Finish = "gloss", Pattern = "martini", BaseHex = "#F4F5F7", AccentHex = "#002F6C", StripeHex = "#D5001C", TgaUrl = "", SpecUrl = "" },
 
             // Honda Civic Type R TCR (1)
             new ProLivery { Id = "civic-castrol-jas", CarPath = "hondacivictyper", Name = "JAS Motorsport Castrol Works", Team = "JAS Motorsport", Series = "TCR World Tour", Finish = "gloss", Pattern = "works", BaseHex = "#F6F7F9", AccentHex = "#00853F", StripeHex = "#E31837", TgaUrl = "", SpecUrl = "" },
 
             // Global Mazda MX-5 Cup (1)
-            new ProLivery { Id = "mx5-soul-red", Aliases = "mx5-global-red", CarPath = "mx5 mx52016", Name = "Mazda Motorsports Soul Red Crystal", Team = "Mazda Motorsports", Series = "Global MX-5 Cup", Finish = "metallic", Pattern = "arrows", BaseHex = "#A80D1E", AccentHex = "#F4F5F7", StripeHex = "#14161A", TgaUrl = "", SpecUrl = "" },
+            new ProLivery { Id = "mx5-soul-red", Aliases = "mx5-global-red", CarPath = "mx5 mx52016", AltCarPaths = "globalmazdamx5cup", Name = "Mazda Motorsports Soul Red Crystal", Team = "Mazda Motorsports", Series = "Global MX-5 Cup", Finish = "metallic", Pattern = "arrows", BaseHex = "#A80D1E", AccentHex = "#F4F5F7", StripeHex = "#14161A", TgaUrl = "", SpecUrl = "" },
 
-            // Universal Paddock Edition
-            new ProLivery { Id = "universal-paddock-gold", CarPath = "*", Name = "Paddock Black & Gold Edition", Team = "Paddock Racing", Series = "All Cars", Finish = "matte", Pattern = "carbon", BaseHex = "#111216", AccentHex = "#D4AF37", StripeHex = "#F4F4F6", TgaUrl = "", SpecUrl = "" }
+            // Ray FF1600 (1)
+            new ProLivery { Id = "ray-heritage-green", CarPath = "raygr22", AltCarPaths = "rayff1600", Name = "British Racing Green & Gold", Team = "Heritage Formula", Series = "Formula 1600", Finish = "metallic", Pattern = "martini", BaseHex = "#0B3D2E", AccentHex = "#D4AF37", StripeHex = "#F4F5F7", TgaUrl = "", SpecUrl = "" },
+
+            // 6 Universal High-Craft Motorsport Color Schemes (1-click installable on EVERY car folder)
+            new ProLivery { Id = "universal-paddock-gold", CarPath = "*", Name = "Factory Carbon Gold", Team = "Works Carbon", Series = "All Cars", Finish = "carbon", Pattern = "carbon", BaseHex = "#141519", AccentHex = "#D4AF37", StripeHex = "#F4F4F6", TgaUrl = "", SpecUrl = "" },
+            new ProLivery { Id = "universal-martini-heritage", CarPath = "*", Name = "Martini Heritage Stripes", Team = "Heritage Works", Series = "All Cars", Finish = "gloss", Pattern = "martini", BaseHex = "#F4F5F7", AccentHex = "#002F6C", StripeHex = "#D5001C", TgaUrl = "", SpecUrl = "" },
+            new ProLivery { Id = "universal-scuderia-crimson", CarPath = "*", Name = "Scuderia Crimson", Team = "Corsa Rosso", Series = "All Cars", Finish = "metallic", Pattern = "works", BaseHex = "#B80F16", AccentHex = "#F5C400", StripeHex = "#FFFFFF", TgaUrl = "", SpecUrl = "" },
+            new ProLivery { Id = "universal-gulf-racing", CarPath = "*", Name = "Gulf Racing Blue & Orange", Team = "Gulf Heritage", Series = "All Cars", Finish = "gloss", Pattern = "martini", BaseHex = "#6EC1E4", AccentHex = "#FF6A13", StripeHex = "#14171C", TgaUrl = "", SpecUrl = "" },
+            new ProLivery { Id = "universal-stealth-neon", CarPath = "*", Name = "Stealth Matte & Volt", Team = "Night Ops", Series = "All Cars", Finish = "matte", Pattern = "grello", BaseHex = "#14161A", AccentHex = "#CCFF00", StripeHex = "#2A2E35", TgaUrl = "", SpecUrl = "" },
+            new ProLivery { Id = "universal-imsa-works", CarPath = "*", Name = "IMSA Works White & Red", Team = "Factory GT", Series = "All Cars", Finish = "gloss", Pattern = "works", BaseHex = "#F5F6F8", AccentHex = "#D91E2A", StripeHex = "#161920", TgaUrl = "", SpecUrl = "" }
         };
 
         // Peter's 5 most-driven cars -> 1 signature Pro Livery each for 1-click Starter Pack
@@ -105,8 +122,8 @@ namespace IRDash
             string arg = (a ?? "").Trim();
             if (string.Equals(arg, "tp_launch", StringComparison.OrdinalIgnoreCase) || string.Equals(arg, "tradingpaints", StringComparison.OrdinalIgnoreCase))
             {
-                InstallOrLaunchTradingPaints();
-                return true;
+                string res = InstallOrLaunchTradingPaints();
+                return res.IndexOf("\"ok\":true", StringComparison.Ordinal) >= 0;
             }
             if (string.Equals(arg, "install_starter", StringComparison.OrdinalIgnoreCase) || string.Equals(arg, "starter", StringComparison.OrdinalIgnoreCase))
             {
@@ -201,11 +218,74 @@ namespace IRDash
                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), @"Trading Paints\Trading Paints.exe"),
                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"Trading Paints\Trading Paints.exe"),
                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Trading Paints\Trading Paints.exe"),
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Programs\Trading Paints\Trading Paints.exe")
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Programs\Trading Paints\Trading Paints.exe"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Trading Paints\Trading Paints.exe")
             };
             for (int i = 0; i < candidates.Length; i++)
                 if (File.Exists(candidates[i])) return candidates[i];
+
+            string[] regPaths = {
+                @"Software\Microsoft\Windows\CurrentVersion\Uninstall",
+                @"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"
+            };
+            RegistryKey[] roots = { Registry.CurrentUser, Registry.LocalMachine };
+            for (int r = 0; r < roots.Length; r++)
+            {
+                for (int p = 0; p < regPaths.Length; p++)
+                {
+                    try
+                    {
+                        using (RegistryKey baseKey = roots[r].OpenSubKey(regPaths[p]))
+                        {
+                            if (baseKey == null) continue;
+                            string[] subs = baseKey.GetSubKeyNames();
+                            for (int i = 0; i < subs.Length; i++)
+                            {
+                                try
+                                {
+                                    using (RegistryKey sk = baseKey.OpenSubKey(subs[i]))
+                                    {
+                                        if (sk == null) continue;
+                                        string dn = sk.GetValue("DisplayName") as string;
+                                        if (string.IsNullOrEmpty(dn) || dn.IndexOf("Trading Paints", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                                        string loc = sk.GetValue("InstallLocation") as string;
+                                        if (!string.IsNullOrEmpty(loc))
+                                        {
+                                            string exe = Path.Combine(loc.Trim('"'), "Trading Paints.exe");
+                                            if (File.Exists(exe)) return exe;
+                                        }
+                                    }
+                                }
+                                catch { }
+                            }
+                        }
+                    }
+                    catch { }
+                }
+            }
             return "";
+        }
+
+        static string ResolveTradingPaintsInstallerUrl()
+        {
+            try
+            {
+                try { ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072 | SecurityProtocolType.Tls; } catch { }
+                HttpWebRequest req = (HttpWebRequest)WebRequest.Create(TradingPaintsUrl);
+                req.Method = "GET";
+                req.UserAgent = "Paddock-LiveryPack/2.0";
+                req.Timeout = 6000;
+                req.ReadWriteTimeout = 6000;
+                using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                using (StreamReader sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+                {
+                    string html = sr.ReadToEnd();
+                    Match m = Regex.Match(html, @"https://[^\s""'<>]+\.(?:msi|exe)", RegexOptions.IgnoreCase);
+                    if (m.Success) return m.Value;
+                }
+            }
+            catch { }
+            return TradingPaintsMsiFallback;
         }
 
         static bool IsTradingPaintsRunning()
@@ -237,7 +317,7 @@ namespace IRDash
             return "{\"installed\":" + (installed ? "true" : "false")
                  + ",\"running\":" + (running ? "true" : "false")
                  + ",\"exePath\":" + Json_.S(exe)
-                 + ",\"downloadUrl\":" + Json_.S(TradingPaintsUrl)
+                 + ",\"downloadUrl\":" + Json_.S(TradingPaintsMsiFallback)
                  + ",\"paintDir\":" + Json_.S(PaintDir())
                  + ",\"custId\":" + Json_.S(CustId()) + "}";
         }
@@ -245,19 +325,19 @@ namespace IRDash
         public static string InstallOrLaunchTradingPaints()
         {
             if (Program.IsDriving || RigState.Driving)
-                return "{\"ok\":false,\"action\":\"blocked_driving\",\"message\":\"Finish driving before launching or installing Trading Paints.\"}";
+                return "{\"ok\":false,\"action\":\"blocked_driving\",\"message\":\"Exit car first\"}";
 
             string exe = FindTradingPaintsExe();
             if (exe.Length > 0)
             {
                 if (IsTradingPaintsRunning())
-                    return "{\"ok\":true,\"action\":\"already_running\",\"exePath\":" + Json_.S(exe) + ",\"message\":\"Trading Paints is already running.\"}";
+                    return "{\"ok\":true,\"action\":\"already_running\",\"exePath\":" + Json_.S(exe) + ",\"message\":\"Trading Paints running\"}";
                 try
                 {
                     // Launch via explorer.exe so AppData is never redirected by a packaged host
                     Process.Start("explorer.exe", "\"" + exe + "\"");
                     Log.W("liverypack: launched Trading Paints (" + exe + ")");
-                    return "{\"ok\":true,\"action\":\"launched\",\"exePath\":" + Json_.S(exe) + ",\"message\":\"Launched Trading Paints.\"}";
+                    return "{\"ok\":true,\"action\":\"launched\",\"exePath\":" + Json_.S(exe) + ",\"message\":\"Trading Paints launched\"}";
                 }
                 catch (Exception ex)
                 {
@@ -265,11 +345,34 @@ namespace IRDash
                 }
             }
 
+            // Download official Trading Paints Downloader MSI directly to %TEMP% and launch installer
+            try
+            {
+                string installerUrl = ResolveTradingPaintsInstallerUrl();
+                byte[] bytes = FetchHttps(installerUrl);
+                bool isMsi = installerUrl.EndsWith(".msi", StringComparison.OrdinalIgnoreCase);
+                bool validMsi = bytes != null && bytes.Length > 100000 && bytes[0] == 0xD0 && bytes[1] == 0xCF && bytes[2] == 0x11 && bytes[3] == 0xE0;
+                bool validExe = bytes != null && bytes.Length > 100000 && bytes[0] == (byte)'M' && bytes[1] == (byte)'Z';
+                if ((isMsi && validMsi) || (!isMsi && validExe))
+                {
+                    string fileName = isMsi ? "TradingPaintsInstaller.msi" : "TradingPaintsInstaller.exe";
+                    string installerPath = Path.Combine(Path.GetTempPath(), fileName);
+                    WriteAtomic(installerPath, bytes);
+                    Process.Start("explorer.exe", "\"" + installerPath + "\"");
+                    Log.W("liverypack: downloaded & launched Trading Paints installer (" + installerPath + ", " + bytes.Length + " bytes)");
+                    return "{\"ok\":true,\"action\":\"installer_launched\",\"installerPath\":" + Json_.S(installerPath) + ",\"downloadUrl\":" + Json_.S(installerUrl) + ",\"message\":\"Trading Paints installer opened\"}";
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.W("liverypack: direct Trading Paints download failed, falling back to browser: " + ex.Message);
+            }
+
             try
             {
                 Process.Start("explorer.exe", TradingPaintsUrl);
                 Log.W("liverypack: opened official Trading Paints download page");
-                return "{\"ok\":true,\"action\":\"opened_installer_page\",\"downloadUrl\":" + Json_.S(TradingPaintsUrl) + ",\"message\":\"Opened official Trading Paints download page.\"}";
+                return "{\"ok\":true,\"action\":\"opened_installer_page\",\"downloadUrl\":" + Json_.S(TradingPaintsUrl) + ",\"message\":\"Opened Trading Paints download page\"}";
             }
             catch (Exception ex)
             {
@@ -347,15 +450,17 @@ namespace IRDash
 
         public static string CatalogJson(string carPath)
         {
-            string target = NormalizeCarPath(string.IsNullOrEmpty(carPath) ? ActiveCarPath() : carPath);
+            string rawReq = (carPath ?? "").Trim();
+            bool wantAll = string.Equals(rawReq, "*", StringComparison.Ordinal) || string.Equals(rawReq, "all", StringComparison.OrdinalIgnoreCase);
+            string target = wantAll ? "" : NormalizeCarPath(rawReq.Length > 0 ? rawReq : ActiveCarPath());
             List<ProLivery> all = LoadCatalog();
             List<ProLivery> matched = new List<ProLivery>();
             for (int i = 0; i < all.Count; i++)
             {
-                if (CarMatchesLivery(all[i], target)) matched.Add(all[i]);
+                if (wantAll || CarMatchesLivery(all[i], target)) matched.Add(all[i]);
             }
 
-            StringBuilder sb = new StringBuilder(2048);
+            StringBuilder sb = new StringBuilder(4096);
             sb.Append("{\"carPath\":").Append(Json_.S(target))
               .Append(",\"custId\":").Append(Json_.S(CustId()))
               .Append(",\"paintDir\":").Append(Json_.S(PaintDir()))
@@ -364,10 +469,11 @@ namespace IRDash
             for (int i = 0; i < matched.Count; i++)
             {
                 ProLivery p = matched[i];
-                string emitCar = (target.Length > 0 && p.CarPath != "*") ? target : p.CarPath;
+                string emitCar = target.Length > 0 ? target : p.CarPath;
                 if (i > 0) sb.Append(',');
                 sb.Append("{\"id\":").Append(Json_.S(p.Id))
                   .Append(",\"carPath\":").Append(Json_.S(emitCar))
+                  .Append(",\"universal\":").Append(p.CarPath == "*" ? "true" : "false")
                   .Append(",\"name\":").Append(Json_.S(p.Name))
                   .Append(",\"team\":").Append(Json_.S(p.Team))
                   .Append(",\"series\":").Append(Json_.S(p.Series))
@@ -530,7 +636,7 @@ namespace IRDash
                 // Trigger iRacing live texture reload via IRSDK_BROADCASTMSG
                 bool reloaded = fireReload ? ReloadTextures() : false;
                 Log.W("liverypack: installed " + (chosen != null ? chosen.Id : tgaUrl) + " -> " + dst + (namedDst.Length > 0 ? " (copy: " + Path.GetFileName(namedDst) + ")" : "") + " (" + w + "x" + h + ", spec=" + (specDst.Length > 0) + ", reload=" + reloaded + ")");
-                return DownloadResult(true, targetCar, dst, specDst, namedDst, namedSpecDst, chosen != null ? chosen.Id : "", w, h, reloaded, "Installed " + w + "x" + h + " livery + spec map and triggered iRacing texture reload.");
+                return DownloadResult(true, targetCar, dst, specDst, namedDst, namedSpecDst, chosen != null ? chosen.Id : "", w, h, reloaded, "Scheme installed");
             }
             catch (Exception ex)
             {
@@ -585,7 +691,11 @@ namespace IRDash
                 if (bcastMsg == 0) return false;
                 int mode = carIdx >= 0 ? 1 : 0; // 1 = reload single carIdx, 0 = reload all
                 IntPtr w = new IntPtr((int)(((ushort)7) | ((uint)(ushort)mode << 16)));
-                return SendNotifyMessage(HWND_BROADCAST, bcastMsg, w, new IntPtr(Math.Max(0, carIdx)));
+                bool ok1 = SendNotifyMessage(HWND_BROADCAST, bcastMsg, w, new IntPtr(Math.Max(0, carIdx)));
+                // Also fire reload-all so showroom/garage textures refresh immediately
+                IntPtr wAll = new IntPtr((int)((ushort)7));
+                SendNotifyMessage(HWND_BROADCAST, bcastMsg, wAll, IntPtr.Zero);
+                return ok1;
             }
             catch { return false; }
         }

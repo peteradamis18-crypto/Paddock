@@ -7,6 +7,7 @@
 // C# 5 only (Windows' csc).
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -38,7 +39,10 @@ namespace IRDash
         {
             string[] paths = {
                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), @"Trading Paints\Trading Paints.exe"),
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Trading Paints\Trading Paints.exe")
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"Trading Paints\Trading Paints.exe"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Trading Paints\Trading Paints.exe"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Programs\Trading Paints\Trading Paints.exe"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Trading Paints\Trading Paints.exe")
             };
             foreach (string p in paths) if (File.Exists(p)) return true;
             return false;
@@ -73,10 +77,61 @@ namespace IRDash
             return Regex.IsMatch(rel, @"^[A-Za-z0-9 _\\.\-]+$");
         }
 
+        static void ReloadActiveTextures()
+        {
+            int carIdx = 0;
+            Frame f = Sdk.Latest;
+            if (f != null && f.Connected && !string.IsNullOrEmpty(f.SessionYaml))
+            {
+                int parsed;
+                if (int.TryParse(TrackMaps.YamlValue(f.SessionYaml, "DriverCarIdx"), NumberStyles.Integer, CultureInfo.InvariantCulture, out parsed) && parsed >= 0)
+                    carIdx = parsed;
+            }
+            uint msg = RegisterWindowMessage("IRSDK_BROADCASTMSG");
+            if (msg != 0)
+            {
+                SendNotifyMessage(HWND_BROADCAST, msg, (IntPtr)(7 | (1 << 16)), (IntPtr)carIdx);
+                SendNotifyMessage(HWND_BROADCAST, msg, (IntPtr)(7 | (0 << 16)), IntPtr.Zero);
+            }
+        }
+
         public static bool Do(string c, string a)
         {
             if (!Handles(c) || string.IsNullOrEmpty(paintDir)) return false;
             a = (a ?? "").Trim();
+            if (string.Equals(a, "reload", StringComparison.OrdinalIgnoreCase))
+            {
+                ReloadActiveTextures();
+                Log.W("livery: triggered manual texture reload");
+                return true;
+            }
+            if (string.Equals(a, "open", StringComparison.OrdinalIgnoreCase) || a.StartsWith("open:", StringComparison.OrdinalIgnoreCase))
+            {
+                string folderArg = a.Length > 5 ? a.Substring(5).Trim().Replace('/', '\\').Trim('\\') : "";
+                string targetDir = paintDir;
+                if (folderArg.Length > 0 && SafeRelPath(folderArg))
+                {
+                    string rootFull2 = Path.GetFullPath(paintDir).TrimEnd('\\') + "\\";
+                    string cand = Path.GetFullPath(Path.Combine(paintDir, folderArg));
+                    if (!Directory.Exists(cand) && folderArg.IndexOf(' ') >= 0)
+                    {
+                        string alt = Path.GetFullPath(Path.Combine(paintDir, folderArg.Replace(' ', '\\')));
+                        if (alt.StartsWith(rootFull2, StringComparison.OrdinalIgnoreCase) && Directory.Exists(alt)) cand = alt;
+                    }
+                    if (cand.StartsWith(rootFull2, StringComparison.OrdinalIgnoreCase))
+                    {
+                        try { Directory.CreateDirectory(cand); targetDir = cand; } catch { }
+                    }
+                }
+                try
+                {
+                    Directory.CreateDirectory(targetDir);
+                    Process.Start("explorer.exe", "\"" + targetDir + "\"");
+                    Log.W("livery: opened paint folder " + targetDir);
+                    return true;
+                }
+                catch (Exception ex) { Log.W("livery open: " + ex.Message); return false; }
+            }
             if (!a.StartsWith("apply:", StringComparison.OrdinalIgnoreCase)) return false;
             string[] parts = a.Substring(6).Split('|');
             if (parts.Length != 2) return false;
@@ -102,18 +157,8 @@ namespace IRDash
                 string specSrc = Path.Combine(dir, Path.GetFileNameWithoutExtension(file) + "_spec.tga");
                 if (File.Exists(specSrc))
                     File.Copy(specSrc, Path.Combine(dir, "car_spec_" + custId + ".tga"), true);
-                int carIdx = 0;
-                Frame f = Sdk.Latest;
-                if (f.Connected && !string.IsNullOrEmpty(f.SessionYaml))
-                {
-                    int parsed;
-                    if (int.TryParse(TrackMaps.YamlValue(f.SessionYaml, "DriverCarIdx"), NumberStyles.Integer, CultureInfo.InvariantCulture, out parsed) && parsed >= 0)
-                        carIdx = parsed;
-                }
-                uint msg = RegisterWindowMessage("IRSDK_BROADCASTMSG");
-                if (msg != 0)
-                    SendNotifyMessage(HWND_BROADCAST, msg, (IntPtr)(7 | (1 << 16)), (IntPtr)carIdx);
-                Log.W("livery: applied " + file + " for " + folder + " (car_" + custId + ".tga, reload carIdx=" + carIdx + ")");
+                ReloadActiveTextures();
+                Log.W("livery: applied " + file + " for " + folder + " (car_" + custId + ".tga)");
                 return true;
             }
             catch (Exception ex) { Log.W("livery apply: " + ex.Message); return false; }
@@ -126,16 +171,25 @@ namespace IRDash
             int folderCount = 0, tgaCount = 0;
             List<string> activeFiles = new List<string>();
             List<string> installedJson = new List<string>();
+            List<string> carFolders = new List<string>();
             try
             {
                 if (!string.IsNullOrEmpty(paintDir) && Directory.Exists(paintDir))
                 {
                     string[] dirs = Directory.GetDirectories(paintDir);
                     folderCount = dirs.Length;
+                    Array.Sort(dirs, StringComparer.OrdinalIgnoreCase);
+                    foreach (string d in dirs)
+                    {
+                        string name = Path.GetFileName(d);
+                        if (string.IsNullOrEmpty(name) || string.Equals(name, "cars", StringComparison.OrdinalIgnoreCase)) continue;
+                        carFolders.Add(name);
+                    }
                     tgaCount = Directory.GetFiles(paintDir, "*.tga", SearchOption.AllDirectories).Length;
                     if (activePath.Length > 0)
                     {
-                        string ad = Path.Combine(paintDir, activePath.Replace(' ', '\\'));
+                        string ad = Path.Combine(paintDir, activePath);
+                        if (!Directory.Exists(ad)) ad = Path.Combine(paintDir, activePath.Replace(' ', '\\'));
                         if (!Directory.Exists(ad)) ad = Path.Combine(paintDir, activePath.Replace(" ", ""));
                         if (Directory.Exists(ad))
                             foreach (string f in Directory.GetFiles(ad, "*.tga")) activeFiles.Add(Path.GetFileName(f));
@@ -165,7 +219,9 @@ namespace IRDash
                 + ",\"tradingPaints\":" + (TradingPaintsInstalled() ? "true" : "false")
                 + ",\"folders\":" + folderCount.ToString(CultureInfo.InvariantCulture)
                 + ",\"tgaCount\":" + tgaCount.ToString(CultureInfo.InvariantCulture)
-                + ",\"installed\":[");
+                + ",\"carFolders\":[");
+            for (int i = 0; i < carFolders.Count; i++) { if (i > 0) sb.Append(','); sb.Append(Json_.S(carFolders[i])); }
+            sb.Append("],\"installed\":[");
             for (int i = 0; i < installedJson.Count; i++) { if (i > 0) sb.Append(','); sb.Append(installedJson[i]); }
             sb.Append("],\"active\":{\"path\":" + Json_.S(activePath) + ",\"car\":" + Json_.S(carName) + ",\"num\":" + Json_.S(num) + ",\"design\":" + Json_.S(design) + ",\"files\":[");
             for (int i = 0; i < activeFiles.Count; i++) { if (i > 0) sb.Append(','); sb.Append(Json_.S(activeFiles[i])); }

@@ -269,10 +269,10 @@ const R = {
         '<header class="rg-top">' +
           '<div class="rg-ready"><i class="dot off"></i><b class="say">READING</b><span class="also"></span><span class="fixsay" hidden></span><button type="button" class="btn gold fix" hidden>FIX</button></div>' +
           '<nav class="rg-tabs" role="tablist">' +
-            '<button type="button" class="rg-tab" data-tab="system">SYSTEM &amp; HARDWARE</button>' +
-            '<button type="button" class="rg-tab" data-tab="room">ROOM &amp; ATMOSPHERE</button>' +
-            '<button type="button" class="rg-tab" data-tab="hardware">HAPTICS, AUDIO &amp; OVERLAYS</button>' +
-            '<button type="button" class="rg-tab" data-tab="storage">STORAGE, YOUTUBE &amp; PHONES</button>' +
+            '<button type="button" class="rg-tab" data-tab="system">SYSTEM</button>' +
+            '<button type="button" class="rg-tab" data-tab="room">ROOM</button>' +
+            '<button type="button" class="rg-tab" data-tab="hardware">AUDIO &amp; HAPTICS</button>' +
+            '<button type="button" class="rg-tab" data-tab="storage">STORAGE &amp; LINKS</button>' +
           '</nav>' +
         '</header>' +
         '<div class="rg-body" id="rgBody"></div>' +
@@ -480,7 +480,7 @@ const R = {
         '</section>' +
 
         '<section class="rg-card span2">' +
-          '<div class="rg-ch"><span>HARDWARE &amp; SUBSYSTEM ARCHITECTURE</span><button type="button" class="btn ghost sm" data-act="reload">REFRESH</button></div>' +
+          '<div class="rg-ch"><span>HARDWARE</span><button type="button" class="btn ghost sm" data-act="reload">REFRESH</button></div>' +
           '<div class="hw-grid">' +
             '<div class="hw-tile"><span>THEME</span><b>' + esc(up((R.audit && R.audit.theme) || (R.st.settings && R.st.settings.theme) || 'ATELIER')) + '</b></div>' +
             '<div class="hw-tile"><span>ROOM LIGHTS</span><b class="' + (R.room && R.room.configured ? 'ok' : '') + '">' + (R.room && R.room.configured ? up(R.room.scene || 'READY') : 'UNCONFIGURED') + '</b></div>' +
@@ -515,7 +515,7 @@ const R = {
     const srIdx = num(sr.actIndex) ? sr.actIndex : -1;
     const srPill = srOn
       ? '<span class="rg-pill ok">LIVE · ACT ' + (srIdx + 1) + '/3 ' + esc(up(sr.actName || '')) + '</span>'
-      : '<span class="rg-pill off">STANDBY · 3 ACTS</span>';
+      : '<span class="rg-pill off">STANDBY</span>';
 
     const totalBulbs = 7;
     const unavail = num(rm.unavailableLights) ? rm.unavailableLights : 0;
@@ -534,12 +534,12 @@ const R = {
       red: ['RED', 'bad'], black: ['BLACK', 'bad'], meatball: ['MEATBALL', 'bad']
     };
     const [flagLbl, flagTone] = flagMap[rawFlag] || [up(rawFlag), 'off'];
-    const todChip = hf.timeOfDay ? '<span class="rg-pill cyan">TOD: ' + esc(up(hf.timeOfDay)) + '</span>' : '';
+    const todChip = hf.timeOfDay ? '<span class="rg-pill cyan">' + esc(up(hf.timeOfDay)) + '</span>' : '';
 
     body.innerHTML =
       '<div class="rg-grid2">' +
         '<section class="rg-card">' +
-          '<div class="rg-ch"><span>OFFICE LIGHTS (HOME ASSISTANT)</span>' + bulbPill + '</div>' +
+          '<div class="rg-ch"><span>ROOM LIGHTS</span>' + bulbPill + '</div>' +
           '<div class="btn-grid3">' +
             scenes.map(s => {
               const isSr = s[0] === 'showroom';
@@ -547,20 +547,20 @@ const R = {
               return '<button type="button" class="tile-btn' + (isOn ? ' on' : '') + '" data-c="' + (isSr ? 'showroom' : 'room') + '" data-a="' + (isSr ? 'toggle' : s[0]) + '"' + (isSr && busy ? ' disabled' : '') + '><b>' + s[1] + '</b>' + (isOn ? '<span>ACTIVE</span>' : '') + '</button>';
             }).join('') +
           '</div>' +
-          '<div class="rg-ch mt"><span>SHOWROOM REHEARSAL (3-ACT)</span>' + srPill + '</div>' +
+          '<div class="rg-ch mt"><span>SHOWROOM</span>' + srPill + '</div>' +
           '<div class="sr-ctl-grid">' +
-            '<button type="button" class="tile-btn' + (srOn ? ' on' : '') + '" data-c="showroom" data-a="' + (srOn ? 'stop' : 'start') + '"' + (busy ? ' disabled' : '') + '><b>' + (srOn ? 'STOP SHOWROOM' : 'START SHOWROOM') + '</b><span>LIGHTS + VIDEO + .IBT</span></button>' +
-            '<button type="button" class="tile-btn' + (srOn && srIdx === 0 ? ' on' : '') + '" data-c="showroom" data-a="act1"' + (busy ? ' disabled' : '') + '><b>01 IGNITION</b><span>HERO + RIG</span></button>' +
-            '<button type="button" class="tile-btn' + (srOn && srIdx === 1 ? ' on' : '') + '" data-c="showroom" data-a="act2"' + (busy ? ' disabled' : '') + '><b>02 CINEMA</b><span>1440P60 REEL</span></button>' +
-            '<button type="button" class="tile-btn' + (srOn && srIdx === 2 ? ' on' : '') + '" data-c="showroom" data-a="act3"' + (busy ? ' disabled' : '') + '><b>03 PIT WALL</b><span>LIVE .IBT</span></button>' +
+            '<button type="button" class="tile-btn' + (srOn ? ' on' : '') + '" data-c="showroom" data-a="' + (srOn ? 'stop' : 'start') + '"' + (busy ? ' disabled' : '') + '><b>' + (srOn ? 'STOP SHOWROOM' : 'START SHOWROOM') + '</b></button>' +
+            '<button type="button" class="tile-btn' + (srOn && srIdx === 0 ? ' on' : '') + '" data-c="showroom" data-a="act1"' + (busy ? ' disabled' : '') + '><b>01 IGNITION</b><span>GARAGE</span></button>' +
+            '<button type="button" class="tile-btn' + (srOn && srIdx === 1 ? ' on' : '') + '" data-c="showroom" data-a="act2"' + (busy ? ' disabled' : '') + '><b>02 CINEMA</b><span>HIGHLIGHTS</span></button>' +
+            '<button type="button" class="tile-btn' + (srOn && srIdx === 2 ? ' on' : '') + '" data-c="showroom" data-a="act3"' + (busy ? ' disabled' : '') + '><b>03 PIT WALL</b><span>TELEMETRY</span></button>' +
           '</div>' +
-          '<div class="rg-ch mt"><span>TELEMETRY FLAG SYNC</span><div class="rg-pills"><span class="rg-pill ' + flagTone + '">FLAG: ' + esc(flagLbl) + '</span>' + todChip + '</div></div>' +
+          '<div class="rg-ch mt"><span>FLAG LIGHTING</span><div class="rg-pills"><span class="rg-pill ' + flagTone + '">FLAG: ' + esc(flagLbl) + '</span>' + todChip + '</div></div>' +
           '<div class="btn-grid2">' +
-            '<button type="button" class="tile-btn' + (hfOn ? ' on' : '') + '" data-c="haflags" data-a="toggle"><b>TELEMETRY FLAG SYNC: ' + (hfOn ? 'ON' : 'OFF') + '</b><span>DESK WALL-WASH + TOD</span></button>' +
-            '<button type="button" class="tile-btn' + (autoOn ? ' on' : '') + '" data-c="room" data-a="auto"><b>AUTO-SCENE: ' + (autoOn ? 'ON' : 'OFF') + '</b><span>AUTO RACE / IGNITION</span></button>' +
+            '<button type="button" class="tile-btn' + (hfOn ? ' on' : '') + '" data-c="haflags" data-a="toggle"><b>FLAG LIGHTING: ' + (hfOn ? 'ON' : 'OFF') + '</b><span>TRACK FLAGS</span></button>' +
+            '<button type="button" class="tile-btn' + (autoOn ? ' on' : '') + '" data-c="room" data-a="auto"><b>AUTO-SCENE: ' + (autoOn ? 'ON' : 'OFF') + '</b><span>SESSION LIGHTS</span></button>' +
           '</div>' +
           (R.answer.room ? '<div class="kv-note">' + esc(R.answer.room) + '</div>' : '') +
-          '<div class="rg-ch mt"><span>OFFICE HOMEPOD MUSIC</span></div>' +
+          '<div class="rg-ch mt"><span>ROOM AUDIO</span></div>' +
           '<div class="btn-grid4">' +
             '<button type="button" class="tile-btn" data-c="room" data-a="music_toggle"><b>PLAY / PAUSE</b></button>' +
             '<button type="button" class="tile-btn" data-c="room" data-a="music_next"><b>NEXT TRACK</b></button>' +
@@ -570,7 +570,7 @@ const R = {
         '</section>' +
 
         '<section class="rg-card">' +
-          '<div class="rg-ch"><span>MIDEA ROOM AC</span><em>' + (ac.connected ? (ac.on ? up(modeWord(ac.mode)) + DOT + 'FAN ' + up(fanWord(ac.fan)) : 'OFF') : 'NOT CONNECTED') + '</em></div>' +
+          '<div class="rg-ch"><span>CLIMATE</span><em>' + (ac.connected ? (ac.on ? up(modeWord(ac.mode)) + DOT + 'FAN ' + up(fanWord(ac.fan)) : 'OFF') : 'OFFLINE') + '</em></div>' +
           (ac.connected
             ? '<div class="ac-inline">' +
                 '<div class="ac-row">' +
@@ -587,18 +587,18 @@ const R = {
                     '<button type="button" class="tile-btn' + (pre === p[0] ? ' on' : '') + '" data-c="acpreset" data-a="' + p[0] + '"><b>' + p[1] + '</b><span>' + p[2] + '</span></button>').join('') +
                 '</div>' +
               '</div>'
-            : '<div class="rg-empty">AC bridge offline or reading state.</div>') +
+            : '<div class="rg-empty">CLIMATE OFFLINE</div>') +
         '</section>' +
 
         '<section class="rg-card">' +
-          '<div class="rg-ch"><span>LIVE THEME SWITCHER</span><em>SYNCED TO LIGHTS &amp; PHONE</em></div>' +
+          '<div class="rg-ch"><span>THEME</span><em>ALL DISPLAYS</em></div>' +
           '<div class="btn-grid4">' +
             themes.map(t => '<button type="button" class="tile-btn' + (theme === t[0] ? ' on' : '') + '" data-c="theme" data-a="' + t[0] + '"><b>' + t[1] + '</b><span>' + t[2] + '</span></button>').join('') +
           '</div>' +
         '</section>' +
 
         '<section class="rg-card">' +
-          '<div class="rg-ch"><span>SIDE-SCREEN GALLERY</span><em>' + (R.gal && num(R.gal.count) ? R.gal.count + ' PHOTOS' : 'TRIPLES SLIDESHOW') + '</em></div>' +
+          '<div class="rg-ch"><span>GALLERY</span><em>' + (R.gal && num(R.gal.count) ? R.gal.count + ' PHOTOS' : 'SIDE DISPLAYS') + '</em></div>' +
           '<div class="btn-grid4">' +
             '<button type="button" class="tile-btn' + (galOn ? ' on' : '') + '" data-c="galon"><b>GALLERY ON</b></button>' +
             '<button type="button" class="tile-btn' + (!galOn ? ' on' : '') + '" data-c="galoff"><b>GALLERY OFF</b></button>' +
@@ -618,12 +618,12 @@ const R = {
     body.innerHTML =
       '<div class="rg-grid2">' +
         '<section class="rg-card">' +
-          '<div class="rg-ch"><span>SENSITHAPTICS SEAT CLASS SYNC</span><em>' + esc(hapt.lastCar ? 'AUTO · ' + up(hapt.lastCar) : 'MTC-P EXTREME') + '</em></div>' +
+          '<div class="rg-ch"><span>SEAT HAPTICS</span><em>' + esc(hapt.lastCar ? 'AUTO · ' + up(hapt.lastCar) : 'AUTO PROFILE') + '</em></div>' +
           '<div class="btn-grid4">' +
             [['gt', 'GT / GT3'], ['tcr', 'TCR / FWD'], ['formula', 'FORMULA'], ['oval', 'OVAL']].map(c =>
               '<button type="button" class="tile-btn' + (curClass === c[0] ? ' on' : '') + '" data-c="haptics" data-a="' + c[0] + '"><b>' + up(c[0]) + '</b><span>' + c[1] + '</span></button>').join('') +
           '</div>' +
-          '<div class="rg-ch mt"><span>VOICE, MIC &amp; GARAGE 61</span>' +
+          '<div class="rg-ch mt"><span>VOICE &amp; GARAGE 61</span>' +
             '<span class="rg-pill ' + (R.pitRadio && R.pitRadio.ok ? 'ok' : 'off') + '">' +
               (R.pitRadio && R.pitRadio.ok ? 'PIT RADIO: ' + esc(up(R.pitRadio.state || 'READY')) : 'PIT RADIO: OFFLINE') +
             '</span></div>' +
@@ -633,12 +633,12 @@ const R = {
             '<div class="kv-row"><span>VOICE AI</span><b class="' + (vox.tone || '').trim() + '">' + esc(vox.word) + '</b>' +
               (pasteKeyShown(s) ? '<button type="button" class="btn sm" data-c="voicekey" data-a="paste">PASTE KEY</button>' : '') + '</div>' +
             (R.answer.key ? '<div class="kv-note bad">' + esc(R.answer.key) + '</div>' : '') +
-            '<div class="kv-row"><span>PIT RADIO VOICE ENGINE</span><b class="' + (R.pitRadio && R.pitRadio.ok ? 'ok' : '') + '">' +
+            '<div class="kv-row"><span>PIT RADIO</span><b class="' + (R.pitRadio && R.pitRadio.ok ? 'ok' : '') + '">' +
               (R.pitRadio && R.pitRadio.ok
                 ? 'READY' + (R.pitRadio.sttBackend ? DOT + esc(up(R.pitRadio.sttBackend)) : '')
                 : 'OFFLINE') +
             '</b></div>' +
-            '<div class="kv-row"><span>GARAGE 61 API</span><b class="' + (R.g61 && R.g61.configured ? 'ok' : 'amber') + '">' + (R.g61 && R.g61.configured ? 'ACTIVE (' + (R.g61.cachedRefs || 0) + ' CACHED)' : 'NOT CONNECTED · ADD API TOKEN') + '</b></div>' +
+            '<div class="kv-row"><span>GARAGE 61</span><b class="' + (R.g61 && R.g61.configured ? 'ok' : 'amber') + '">' + (R.g61 && R.g61.configured ? 'ACTIVE (' + (R.g61.cachedRefs || 0) + ' CACHED)' : 'KEY NEEDED') + '</b></div>' +
           '</div>' +
         '</section>' +
 
@@ -659,12 +659,12 @@ const R = {
                 '<button type="button" class="btn ghost sm" data-c="sndvol" data-a="' + esc(it.id) + ':+10"' + (!live ? ' disabled' : '') + '>+</button>' +
                 '<button type="button" class="btn ' + (it.mute ? 'danger' : 'ghost') + ' sm" data-c="sndmute" data-a="' + esc(it.id) + '"' + (!live ? ' disabled' : '') + '>MUTE</button>' +
               '</div>';
-            }).join('') || '<div class="rg-empty">Sound mixer initializing.</div>') +
+            }).join('') || '<div class="rg-empty">MIXER OFFLINE</div>') +
           '</div>' +
         '</section>' +
 
         '<section class="rg-card span2">' +
-          '<div class="rg-ch"><span>IN-SIM OVERLAYS &amp; DELTA BAR</span><em>PRESET: ' + esc(up(ovPre || 'CUSTOM')) + '</em></div>' +
+          '<div class="rg-ch"><span>OVERLAYS</span><em>' + esc(up(ovPre || 'CUSTOM')) + '</em></div>' +
           '<div class="btn-grid5">' +
             ['race', 'practice', 'quali', 'minimal', 'friends'].map(p =>
               '<button type="button" class="tile-btn' + (ovPre === p ? ' on' : '') + '" data-c="ovpreset" data-a="' + p + '"><b>' + up(p) + '</b></button>').join('') +
@@ -701,7 +701,7 @@ const R = {
     body.innerHTML =
       '<div class="rg-grid2">' +
         '<section class="rg-card">' +
-          '<div class="rg-ch"><span>RECORDINGS &amp; DISK STORAGE</span><em>' + esc(Math.round(vaultGb) + ' GB VAULT') + '</em></div>' +
+          '<div class="rg-ch"><span>STORAGE</span><em>' + esc(Math.round(vaultGb) + ' GB VAULT') + '</em></div>' +
           '<div class="kv-row"><span>FREE SPACE</span><b class="' + (dsk && dsk.low ? 'bad' : 'ok') + '">' + esc(dsk ? dsk.value : '–') + '</b></div>' +
           '<div class="dsk-alloc">' +
             '<div class="dsk-bar"><i class="seg-used" style="width:' + usedPct + '%"></i>' + (trashPct > 0 ? '<i class="seg-trash" style="width:' + trashPct + '%"></i>' : '') + '</div>' +
@@ -716,13 +716,13 @@ const R = {
             ? '<div class="rg-acts">' + (R.confirmTrash
                 ? '<button type="button" class="btn danger" data-act="emptyyes"' + (busy ? ' disabled' : '') + '>CONFIRM EMPTY ' + dsk.trashGb + ' GB</button><button type="button" class="btn ghost" data-act="emptyno">CANCEL</button>'
                 : '<button type="button" class="btn" data-act="empty"' + (busy ? ' disabled' : '') + '>EMPTY TRASH (' + dsk.trashGb + ' GB)</button>') + '</div>'
-            : '<div class="rg-empty">Trash is empty · recordings archive healthy.</div>') +
+            : '<div class="rg-empty">TRASH EMPTY</div>') +
         '</section>' +
 
         '<section class="rg-card">' +
-          '<div class="rg-ch"><span>PAIRED PHONES &amp; COMPANION LAN</span><em>' + esc(ph.word) + '</em></div>' +
+          '<div class="rg-ch"><span>PHONES</span><em>' + esc(ph.word) + '</em></div>' +
           '<div class="pair-card">' +
-            '<div class="pair-meta"><span>QUICK PAIR PHONE COMPANION</span><b>' + esc(pairUrl) + '</b><em>Open on iPhone Safari (same Wi-Fi) → Add to Home Screen</em></div>' +
+            '<div class="pair-meta"><span>PHONE COMPANION</span><b>' + esc(pairUrl) + '</b><em>OPEN ON IPHONE</em></div>' +
             '<button type="button" class="btn ghost sm" data-act="copypair" data-url="' + esc(pairUrl) + '">COPY URL</button>' +
           '</div>' +
           (R.devices && R.devices.length
@@ -732,11 +732,11 @@ const R = {
                     ? '<button type="button" class="btn danger sm" data-act="forgetyes" data-id="' + esc(dv.id) + '">CONFIRM FORGET</button>'
                     : '<button type="button" class="btn ghost sm" data-act="forget" data-id="' + esc(dv.id) + '">FORGET</button>') +
                 '</div>').join('') + '</div>'
-            : '<div class="rg-empty">No paired phones yet · open the URL above on iPhone to pair.</div>') +
+            : '<div class="rg-empty">NO PAIRED PHONES</div>') +
         '</section>' +
 
         '<section class="rg-card span2">' +
-          '<div class="rg-ch"><span>YOUTUBE UPLOAD DEFAULTS &amp; TITLE FORMAT</span>' +
+          '<div class="rg-ch"><span>YOUTUBE DEFAULTS</span>' +
             '<div class="kv-acts">' +
               [['unlisted', 'UNLISTED'], ['private', 'PRIVATE'], ['public', 'PUBLIC']].map(p =>
                 '<button type="button" class="tile-btn sm' + (priv === p[0] ? ' on' : '') + '" data-c="ytprivacy" data-a="' + p[0] + '"><b>' + p[1] + '</b></button>').join('') +
@@ -744,7 +744,7 @@ const R = {
           '</div>' +
           '<div class="yt-list">' +
             (uniqueTitles.map(x =>
-              '<button type="button" class="yt-pick' + (x.t === curT ? ' on' : '') + '" data-act="ytpick" data-n="' + x.n + '"><span>' + esc(x.t) + '</span>' + (x.t === curT ? '<b>ACTIVE</b>' : '') + '</button>').join('') || '<div class="rg-empty">No title templates loaded.</div>') +
+              '<button type="button" class="yt-pick' + (x.t === curT ? ' on' : '') + '" data-act="ytpick" data-n="' + x.n + '"><span>' + esc(x.t) + '</span>' + (x.t === curT ? '<b>ACTIVE</b>' : '') + '</button>').join('') || '<div class="rg-empty">NO TEMPLATES</div>') +
           '</div>' +
         '</section>' +
       '</div>';
@@ -867,7 +867,7 @@ const R = {
         setTimeout(() => R.ctx && R.ctx.data.json('/api/room', 0).then(x => { R.room = x; if (R.el && R.tab === 'room') R.drawBody(); }, () => { }), c === 'room' && a === 'auto' ? 350 : 900);
       }
     }, () => {
-      if (R.ctx && R.ctx.banner) { R.ctx.banner('PADDOCK NOT ANSWERING'); setTimeout(() => R.ctx && R.ctx.banner(''), 4000); }
+      if (R.ctx && R.ctx.banner) { R.ctx.banner('OFFLINE'); setTimeout(() => R.ctx && R.ctx.banner(''), 4000); }
     });
   }
 };

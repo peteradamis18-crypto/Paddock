@@ -12,9 +12,9 @@ const up = s => String(s == null ? '' : s).toUpperCase();
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 const ACT_META = [
-  { id: 'ignition', label: '01 IGNITION', name: 'IGNITION', title: 'GARAGE HERO & RIG STATUS' },
-  { id: 'cinema', label: '02 CINEMA', name: 'CINEMA', title: '1440P60 BROADCAST HIGHLIGHT REEL' },
-  { id: 'telemetry', label: '03 PIT WALL', name: 'PIT WALL', title: 'LIVE PIT-WALL TELEMETRY REHEARSAL' }
+  { id: 'ignition', label: '01 IGNITION', name: 'IGNITION', title: 'GARAGE' },
+  { id: 'cinema', label: '02 CINEMA', name: 'CINEMA', title: 'HIGHLIGHT REEL' },
+  { id: 'telemetry', label: '03 PIT WALL', name: 'PIT WALL', title: 'LIVE TELEMETRY' }
 ];
 
 function tok(name) {
@@ -154,7 +154,7 @@ const ShowroomOverlay = {
         '<header class="sr-top">' +
           '<div class="sr-brand">' +
             '<span class="sr-mark" aria-hidden="true"></span>' +
-            '<span class="sr-brand-txt">PADDOCK SHOWROOM</span>' +
+            '<span class="sr-brand-txt">SHOWROOM</span>' +
             '<span class="sr-act-meta" id="srActMeta">ACT 1/3 · IGNITION</span>' +
           '</div>' +
           '<nav class="sr-acts" aria-label="Showroom Acts">' +
@@ -279,14 +279,14 @@ const ShowroomOverlay = {
             '<h1 class="sr-a1-title">' + esc(driver + ' · ' + rigName) + '</h1>' +
             (carLine ? '<div class="sr-a1-sub">' + esc(carLine) + '</div>' : '') +
           '</div>' +
-          (ph.title ? '<div class="sr-a1-credit"><b>' + esc(ph.title) + '</b><span>' + esc(ph.credit || 'Real-World Motorsport Photography') + '</span></div>' : '') +
+          (ph.title ? '<div class="sr-a1-credit"><b>' + esc(ph.title) + '</b><span>' + esc(ph.credit || 'MOTORSPORT') + '</span></div>' : '') +
         '</div>' +
         '<div class="sr-stats">' +
-          '<div class="sr-stat"><span>IRATING</span><b class="gold">' + esc(st.ir > 0 ? String(st.ir) : '–') + '</b><em>' + esc(st.lic ? up(st.lic) : 'ROAD LICENSE') + '</em></div>' +
-          '<div class="sr-stat"><span>TOTAL SESSIONS</span><b>' + esc(num(st.sessions) ? st.sessions.toLocaleString() : '–') + '</b><em>' + esc(num(st.hours) ? st.hours.toFixed(1) + ' HRS ON TRACK' : 'CAREER ARCHIVE') + '</em></div>' +
-          '<div class="sr-stat"><span>LAPS DRIVEN</span><b>' + esc(num(st.laps) ? st.laps.toLocaleString() : '–') + '</b><em>' + esc(num(st.races) ? st.races + ' RACES LOGGED' : 'ALL DISCIPLINES') + '</em></div>' +
-          '<div class="sr-stat"><span>PERSONAL BESTS</span><b>' + esc(num(st.pbCount) ? String(st.pbCount) : '–') + '</b><em>' + esc(st.bestLapFmt ? st.bestLapFmt + ' · ' + up(st.bestTrack || '') : 'TRACK RECORDS') + '</em></div>' +
-          '<div class="sr-stat"><span>WINS / PODIUMS</span><b class="gold">' + esc(winsPods) + '</b><em>RECORDED RACE RESULTS</em></div>' +
+          '<div class="sr-stat"><span>IRATING</span><b class="gold">' + esc(st.ir > 0 ? String(st.ir) : '–') + '</b><em>' + esc(st.lic ? up(st.lic) : 'LICENSE') + '</em></div>' +
+          '<div class="sr-stat"><span>SESSIONS</span><b>' + esc(num(st.sessions) ? st.sessions.toLocaleString() : '–') + '</b><em>' + esc(num(st.hours) ? st.hours.toFixed(1) + 'H SEAT TIME' : 'CAREER') + '</em></div>' +
+          '<div class="sr-stat"><span>LAPS</span><b>' + esc(num(st.laps) ? st.laps.toLocaleString() : '–') + '</b><em>' + esc(num(st.races) ? st.races + ' RACES' : 'ALL CLASSES') + '</em></div>' +
+          '<div class="sr-stat"><span>RECORDS</span><b>' + esc(num(st.pbCount) ? String(st.pbCount) : '–') + '</b><em>' + esc(st.bestLapFmt ? st.bestLapFmt + ' · ' + up(st.bestTrack || '') : 'TRACK BESTS') + '</em></div>' +
+          '<div class="sr-stat"><span>WINS / PODIUMS</span><b class="gold">' + esc(winsPods) + '</b><em>CAREER</em></div>' +
         '</div>' +
         '<div class="sr-hw-strip">' +
           hw.slice(0, 6).map(x =>
@@ -306,7 +306,7 @@ const ShowroomOverlay = {
     const c = sr.cinema || {};
     const hasVid = !!(c.available && c.videoUrl);
     const title = [c.track ? up(c.track) : 'RACE BROADCAST', c.config ? up(c.config) : ''].filter(Boolean).join(' · ');
-    const sub = c.car ? up(c.car) : 'PADDOCK 1440P60 CAPTURE ARCHIVE';
+    const sub = c.car ? up(c.car) : 'RACE ARCHIVE';
     const posStr = c.finish > 0 ? ('P' + c.finish + (c.field > 0 ? ' / ' + c.field : '')) : (c.laps > 0 ? c.laps + ' LAPS' : 'HIGHLIGHT');
     const lapStr = c.bestLapFmt || fmtLap(c.bestLap);
     const typeStr = c.isRace ? 'RACE REPLAY' : (c.type ? up(c.type) + ' REPLAY' : 'ONBOARD REPLAY');
@@ -319,7 +319,7 @@ const ShowroomOverlay = {
           : (fbUrl ? '<img class="sr-a2-fallback" src="' + esc(fbUrl) + '" alt="Race Highlight">' : '')) +
         '<div class="sr-a1-scrim-top"></div>' +
       '</div>' +
-      '<div class="sr-a2-bug"><i></i><span>' + esc(hasVid ? '1440P60 CAPTURE · CINEMA DIM' : 'SHOWCASE REEL · CINEMA DIM') + '</span></div>' +
+      '<div class="sr-a2-bug"><i></i><span>' + esc(hasVid ? 'BROADCAST REEL' : 'SHOWCASE') + '</span></div>' +
       '<div class="sr-lower-third enter">' +
         '<div class="sr-lt-left">' +
           '<span class="sr-lt-kicker">ACT 02 / 03 · ' + esc(typeStr) + '</span>' +
@@ -378,15 +378,15 @@ const ShowroomOverlay = {
         '<section class="sr-a3-map-card">' +
           '<div class="sr-a3-map-hdr">' +
             '<b>' + esc(track + ' · ' + car) + '</b>' +
-            '<span>' + esc(t.bestLap > 0 ? 'LAP ' + t.bestLap + ' · ' + bestFmt : 'HISTORICAL .IBT PLAYBACK') + '</span>' +
+            '<span>' + esc(t.bestLap > 0 ? 'LAP ' + t.bestLap + ' · ' + bestFmt : 'LAP TRACE') + '</span>' +
           '</div>' +
           '<div class="sr-map-wrap"><canvas class="sr-map-cv" id="srMapCv"></canvas></div>' +
           '<div class="sr-a3-map-foot">' +
             '<div class="sr-legend">' +
-              '<span class="sr-leg-item"><i class="sr-leg-dot car"></i>LIVE TELEMETRY CAR</span>' +
-              '<span class="sr-leg-item"><i class="sr-leg-dot pit"></i>PIT REJOIN GHOST (' + esc(pitSec.toFixed(1) + 'S') + ')</span>' +
+              '<span class="sr-leg-item"><i class="sr-leg-dot car"></i>CAR</span>' +
+              '<span class="sr-leg-item"><i class="sr-leg-dot pit"></i>PIT REJOIN (' + esc(pitSec.toFixed(1) + 'S') + ')</span>' +
             '</div>' +
-            '<span id="srMapStatus">REAL .IBT TELEMETRY · 60 FPS</span>' +
+            '<span id="srMapStatus">LIVE TRACE</span>' +
           '</div>' +
         '</section>' +
 
@@ -433,7 +433,7 @@ const ShowroomOverlay = {
               '<div class="sr-gg-wrap"><canvas class="sr-gg-cv" id="srGgCv"></canvas></div>' +
             '</div>' +
             '<div class="sr-ms-card">' +
-              '<div class="sr-subhdr"><span>MICRO-SECTORS (24)</span><b id="srMsIdx">MS 01 / 24</b></div>' +
+              '<div class="sr-subhdr"><span>SECTORS</span><b id="srMsIdx">S 01 / 24</b></div>' +
               '<div class="sr-ms-grid" id="srMsGrid">' +
                 Array.from({ length: 24 }, (_, i) => '<div class="sr-ms-cell" data-ms="' + i + '"></div>').join('') +
               '</div>' +
@@ -555,7 +555,7 @@ const ShowroomOverlay = {
         if (lapT && lapT.length > 2 && lapT[lapT.length - 1] > 5) this.telemData.lapTime = lapT[lapT.length - 1];
         this.telemData.ggScatter = ggScatter;
         const stEl = this.host ? this.host.querySelector('#srMapStatus') : null;
-        if (stEl) stEl.textContent = '1M BINARY .IBT TRACE · ' + n.toLocaleString() + ' SAMPLES · 60 FPS';
+        if (stEl) stEl.textContent = 'LIVE TRACE';
       }
     } catch (e) { }
   },
@@ -708,7 +708,7 @@ const ShowroomOverlay = {
 
     // Micro-sector 24-cell sweep
     const curMs = clamp(Math.floor(lapPct * 24), 0, 23);
-    if (msIdxEl) msIdxEl.textContent = 'MS ' + (curMs + 1 < 10 ? '0' : '') + (curMs + 1) + ' / 24';
+    if (msIdxEl) msIdxEl.textContent = 'S ' + (curMs + 1 < 10 ? '0' : '') + (curMs + 1) + ' / 24';
     const cells = this.host.querySelectorAll('.sr-ms-cell');
     for (let i = 0; i < cells.length; i++) {
       let cls = 'sr-ms-cell';

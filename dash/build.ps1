@@ -37,7 +37,7 @@ $src += @("$d\src\engineer.cs", "$d\src\coaching.cs", "$d\src\galfetch.cs", "$d\
 $src += @("$d\src\ha_flags.cs", "$d\src\livery_pack.cs")   # Wave 4: HA telemetry flag sync & Pro Livery downloader
 $src += @("$d\src\setups.cs")   # Wave 7: Setup Vault & automatic .ibt CarSetup YAML diff engine
 $src += @("$d\src\hudburn.cs", "$d\src\showroom.cs")   # Wave 8: 60 fps NVENC Broadcast HUD burn-in & Synchronized 3-act Showroom Rehearsal
-$src += @("$d\src\audiosync.cs")   # Reliability: Auto-Audio Sync & Truthful 6-Gate Preflight
+$src += @("$d\src\audiosync.cs", "$d\src\topapps.cs")   # Reliability: Auto-Audio Sync, Truthful Preflight & Top-Screen App Freedom
 # W13-V1: Windows' own voice (no install). voice.cs loads it by name, so the test harnesses that compile dash\src need no reference;
 # naming it here makes the build fail loudly on a PC without it.
 $speech = Join-Path $env:WINDIR 'Microsoft.NET\assembly\GAC_MSIL\System.Speech\v4.0_4.0.0.0__31bf3856ad364e35\System.Speech.dll'

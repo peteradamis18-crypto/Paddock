@@ -119,6 +119,69 @@
 .st-pill.st-mic.warn { border-color: var(--amber); background: var(--amber-wash); color: var(--amber); }
 .st-pill.st-mic.bad { border-color: var(--loss); background: var(--loss-wash); color: var(--loss); }
 
+.apps-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.st-pill.st-apps {
+  min-height: 36px;
+  border-color: var(--line);
+  background: var(--raise);
+  color: var(--ink-2);
+}
+.st-pill.st-apps:hover, .st-pill.st-apps:focus-visible {
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+.st-pill.st-apps.open {
+  border-color: var(--gold-dim);
+  background: var(--gold-wash);
+  color: var(--gold);
+}
+.apps-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  min-width: 248px;
+  padding: 6px;
+  border-radius: var(--radius);
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 12px 32px var(--bg);
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.apps-item {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink);
+  font-size: var(--t-micro);
+  font-weight: 600;
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+  transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease);
+}
+.apps-item:hover, .apps-item:focus-visible {
+  background: var(--raise);
+  color: var(--gold);
+}
+.apps-sep {
+  height: 1px;
+  margin: 4px 8px;
+  background: var(--rule);
+}
+
 .st-clock {
   display: flex;
   align-items: baseline;

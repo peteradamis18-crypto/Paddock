@@ -520,7 +520,7 @@ const R = {
     if (c.tc2 != null) dials.push('TC2 ' + c.tc2);
     if (c.hasAbsSystem !== false && c.absDial != null) dials.push('ABS ' + c.absDial);
     if (c.brakeBias != null) dials.push('BB ' + Number(c.brakeBias).toFixed(1) + '%');
-    return '<div class="rv-coach"><div class="cg-head"><span class="lbl">' + (isOval ? 'OVAL STINT TELEMETRY' : 'SESSION TELEMETRY') + '</span>' +
+    return '<div class="rv-coach"><div class="cg-head"><span class="lbl">' + (isOval ? 'STINT DATA' : 'SESSION DATA') + '</span>' +
       (dials.length ? '<span class="cg-dials">' + dials.map(d => '<span class="cg-d">' + esc(d) + '</span>').join('') + '</span>' : '') + '</div>' +
       '<div class="cg-strip">' +
         items.map(it => '<div class="cg-cell"><span class="cg-k">' + esc(it.k) + '</span><b class="cg-v' + (it.cls ? ' ' + it.cls : '') + '">' + esc(it.v) + '</b></div>').join('') +
@@ -681,7 +681,7 @@ const R = {
     if (R.mapLens === 'speed')
       return '<div class="map-key"><span class="mk-i loss"><i></i>SLOW</span><span class="mk-i amb"><i></i>MID</span><span class="mk-i cyn"><i></i>FAST</span><span class="mk-i gain"><i></i>TOP</span></div>';
     if (R.mapLens === 'corner')
-      return '<div class="map-key"><span class="mk-i you"><i></i>YOU (SOLID)</span><span class="mk-i cyn"><i></i>REF (DASHED)</span></div>';
+      return '<div class="map-key"><span class="mk-i you"><i></i>LAP</span><span class="mk-i cyn"><i></i>REF</span></div>';
     const coloured = j.map && ((j.map.delta5m && j.map.delta5m.length) || (j.map.gain && j.map.gain.length));
     return '<div class="map-key">' + (coloured ? '<span class="mk-i gain"><i></i>GAIN</span><span class="mk-i amb"><i></i>MILD LOSS</span><span class="mk-i loss"><i></i>HEAVY LOSS</span>' : '') +
       '<span class="mk-i sf"><i></i>S/F</span></div>';
@@ -1056,7 +1056,7 @@ const R = {
       g.font = '700 22px ' + col.font; g.fillStyle = col.ink; g.textAlign = 'left';
       g.fillText(Math.round(str * 57.2958) + '°', 780, 52);
       g.font = '600 18px ' + col.font; g.fillStyle = col.cyan;
-      g.fillText(hasRef ? '--- REF GHOST' : 'LIVE TELEMETRY', 780, 84);
+      g.fillText(hasRef ? 'REF' : 'LIVE', 780, 84);
     };
     vidObj.raf = requestAnimationFrame(drawHud);
   },

@@ -348,7 +348,7 @@ const H = {
               '<div class="hm-stage-top">' +
                 '<span class="hm-tag" id="hmComboKind">ACTIVE COMBO</span>' +
                 '<div class="hm-stage-acts">' +
-                  '<button type="button" class="hm-sr-pill" data-showroom="start" title="Launch 3-Act Synchronized Showroom Rehearsal">SHOWROOM</button>' +
+                  '<button type="button" class="hm-sr-pill" data-showroom="start" title="Showroom">SHOWROOM</button>' +
                   '<button type="button" class="hm-livery-pill" data-nav="garage:livery"></button>' +
                 '</div>' +
               '</div>' +
@@ -373,8 +373,8 @@ const H = {
         '<div class="hm-col hm-right">' +
           '<section class="hm-card hm-protest" aria-label="Steward Protest Alert" hidden></section>' +
           '<section class="hm-card hm-coach" aria-label="Post-Drive and Physics Coach"></section>' +
-          '<section class="hm-card hm-recent" aria-label="Last 5 Drives">' +
-            '<div class="hm-head"><span class="hm-lbl">RECENT DRIVES</span><button type="button" class="hm-link" data-nav="review">DEBRIEF →</button></div>' +
+          '<section class="hm-card hm-recent" aria-label="Last Sessions">' +
+            '<div class="hm-head"><span class="hm-lbl">LAST SESSIONS</span><button type="button" class="hm-link" data-nav="review">DEBRIEF →</button></div>' +
             '<div class="hm-drives"></div>' +
           '</section>' +
         '</div>' +
@@ -560,12 +560,21 @@ const H = {
   },
   soonTimeText(rt, now, F) {
     const secs = Math.floor((rt - now) / 1000);
-    if (secs > 0 && secs <= 3600) return F.left(secs).text.toUpperCase();
+    if (secs > 0 && secs <= 3600) {
+      const m = Math.max(1, Math.ceil(secs / 60));
+      return m + ' MIN';
+    }
     if (secs > 3600 && secs < 12 * 3600) {
       const h = Math.floor(secs / 3600), m = Math.floor((secs % 3600) / 60);
       return h + 'H ' + (m < 10 ? '0' : '') + m + 'M';
     }
-    return F.whenShort(rt, now);
+    const dayLbl = localDay(rt, now);
+    const tm = localTime(rt);
+    if (dayLbl === 'Today') return tm;
+    if (dayLbl === 'Tomorrow') return 'TOM ' + tm;
+    const d = new Date(rt);
+    const wk = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'][d.getDay()] || '';
+    return wk ? (wk + ' ' + tm) : tm;
   },
   upcoming() { const now = H.now(); return H.races().find(r => Date.parse(r.t) > now) || null; },
   plain() { const o = H.off; return o && o.loaded && !o.nextMine && o.next && o.next.t && Date.parse(o.next.t) > H.now() ? o.next : null; },
@@ -721,7 +730,7 @@ const H = {
     if (last && last.car && last.track) {
       return { kind: 'LAST DRIVEN', car: last.car, carPath: me ? me.path : '', num: me ? me.num : '', track: last.track, layout: last.config || '' };
     }
-    return { kind: 'GARAGE READY', car: (H.home && H.home.car) || 'Select Car', carPath: me ? me.path : '', num: (H.home && H.home.num) || '', track: 'Choose a track in Garage', layout: '' };
+    return { kind: 'GARAGE READY', car: (H.home && H.home.car) || 'SELECT CAR', carPath: me ? me.path : '', num: (H.home && H.home.num) || '', track: 'SELECT TRACK', layout: '' };
   },
 
   drawHero() {
@@ -756,8 +765,8 @@ const H = {
     const swatches = parseDesignSwatches((act && act.design) || (me && me.dz) || '');
     const swHtml = swatches.map(hx => '<i class="sw-dot" style="background:#' + hx + '"></i>').join('');
     const tgas = lv ? (lv.tgaCount || 0) : 0;
-    const tp = lv && lv.tradingPaints ? 'TP ON' : 'PAINTS';
-    el.innerHTML = swHtml + '<span>' + esc(tp) + (tgas > 0 ? DOT + tgas + ' TGA' : '') + '</span>';
+    const lbl = tgas > 0 ? (tgas + ' PAINTS') : 'PAINTS';
+    el.innerHTML = swHtml + '<span>' + esc(lbl) + '</span>';
   },
 
   drawTelem(c) {
@@ -828,7 +837,7 @@ const H = {
     const who = sus ? ('#' + sus.carNum + ' ' + sus.userName) : 'Verify in replay';
     box.hidden = false;
     box.innerHTML =
-      '<div class="hm-head"><span class="hm-lbl bad">STEWARD PROTEST PACKET' + (ready.length > 1 ? 'S (' + ready.length + ')' : '') + '</span><button type="button" class="hm-link" data-nav="races:protests">STUDIO →</button></div>' +
+      '<div class="hm-head"><span class="hm-lbl bad">PROTEST PACKET' + (ready.length > 1 ? 'S (' + ready.length + ')' : '') + '</span><button type="button" class="hm-link" data-nav="races:protests">STUDIO →</button></div>' +
       '<div class="pr-who">' + esc(who) + ' <span class="pr-x">+' + (top.incidentPoints || 4) + 'x</span></div>' +
       '<div class="pr-meta">' + esc(H.ctx.Fmt.trackShort(top.track || '')) + ' · LAP ' + (top.lap || 0) + ' · ' + esc(top.sessionTimeFmt || '') + '</div>' +
       '<div class="pr-acts">' +
@@ -843,8 +852,8 @@ const H = {
     const races = ((H.lib && H.lib.races) || []).filter(r => H.counts(r));
     const latest = a || races[0] || null;
 
-    let h = '<div class="hm-head"><span class="hm-lbl">' + (a ? 'JUST FINISHED · TELEMETRY' : 'LAST DRIVE TELEMETRY') + '</span>' +
-      (latest ? '<button type="button" class="hm-link" data-at="' + (+latest.startMs || 0) + '">OPEN DEBRIEF →</button>' : '') + '</div>';
+    let h = '<div class="hm-head"><span class="hm-lbl">' + (a ? 'FINISHED' : 'LAST DRIVE') + '</span>' +
+      (latest ? '<button type="button" class="hm-link" data-at="' + (+latest.startMs || 0) + '">DEBRIEF →</button>' : '') + '</div>';
 
     if (latest) {
       const kind = latest.isRace ? F.raceKind(latest) : F.sessionName(latest.type);
@@ -893,7 +902,7 @@ const H = {
       if (c.brakeBias != null) dials.push('BB ' + c.brakeBias + '%');
       if (dials.length) h += '<div class="co-dials">' + dials.map(d => '<span>' + esc(d) + '</span>').join('') + '</div>';
     } else if (!latest) {
-      h += '<div class="co-empty">Complete a stint to unlock session-bound grip, pedal &amp; balance telemetry.</div>';
+      h += '<div class="co-empty">NO STINT DATA</div>';
     }
     if (latest) {
       h += '<button type="button" class="btn co-btn" data-at="' + (+latest.startMs || 0) + '">OPEN DEBRIEF</button>';
@@ -907,18 +916,22 @@ const H = {
     const box = H.$('.hm-drives'); if (!box) return;
     const F = H.ctx.Fmt, now = H.now();
     const mine = ((H.lib && H.lib.races) || []).filter(r => H.counts(r)).slice(0, 5);
-    if (!mine.length) { box.innerHTML = '<div class="dr-none">NO DRIVES YET</div>'; return; }
+    if (!mine.length) { box.innerHTML = '<div class="dr-none">NO SESSIONS YET</div>'; return; }
     box.innerHTML = mine.map(r => {
       const nl = (r.laps || 0) + ((r.laps || 0) === 1 ? ' LAP' : ' LAPS');
+      const trk = fixUtf8(F.trackShort(r.track || '') || 'TRACK');
+      const car = fixUtf8(r.car ? F.carShort(r.car) : '');
+      const kind = r.isRace ? F.raceKind(r).toUpperCase() : F.sessionName(r.type).toUpperCase();
       const head = r.isRace && r.finish > 0
-        ? H.resultHtml(r, ['pos', 'of', 'up', 'down', 'same', 'ir'])
+        ? H.resultHtml(r, ['pos', 'of', 'up', 'down', 'ir'])
         : r.best > 0
-          ? '<b class="pos">' + esc(F.lap(r.best)) + '</b><span class="of">' + esc(F.sessionName(r.type).toUpperCase() + DOT + nl) + '</span>'
-          : '<b class="pos">' + esc(F.sessionName(r.type).toUpperCase()) + '</b><span class="of">' + esc(nl) + '</span>';
+          ? '<b class="pos">' + esc(F.lap(r.best)) + '</b>'
+          : '<b class="pos">' + esc(kind) + '</b>';
+      const subLeft = [car, kind, nl].filter(Boolean).join(DOT);
       const wh = F.whenShort(r.startMs, now);
       return '<button type="button" class="dr-row" data-id="' + esc(r.id) + '" data-at="' + (+r.startMs || 0) + '">' +
-        '<span class="dr-res">' + head + '</span>' +
-        '<span class="dr-meta"><span>' + esc(F.trackShort(r.track)) + '</span><span>' + esc(wh !== F.none ? wh : '') + '</span></span>' +
+        '<span class="dr-top"><b class="dr-trk">' + esc(trk) + '</b><span class="dr-res">' + head + '</span></span>' +
+        '<span class="dr-meta"><span class="dr-sub">' + esc(subLeft) + '</span><span class="dr-when">' + esc(wh !== F.none ? wh : '') + '</span></span>' +
       '</button>';
     }).join('');
   },
@@ -1061,7 +1074,7 @@ const H = {
           try { const j = JSON.parse(t); if (j && typeof j.say === 'string') say = j.say; } catch (e2) { if (t && t.length < 90 && !/^(no|ok)$/i.test(t.trim())) say = t.trim(); }
         } catch (e3) { }
       }
-      const msg = (say || ('COMMAND UNAVAILABLE · ' + String(c || '').toUpperCase())).toUpperCase();
+      const msg = (say || 'UNAVAILABLE').toUpperCase();
       if (H.ctx && H.ctx.banner) {
         H.ctx.banner(msg);
         setTimeout(() => { if (H.ctx && H.ctx.banner) H.ctx.banner(''); }, 4500);
@@ -1069,7 +1082,7 @@ const H = {
       return false;
     } catch (e) {
       if (H.ctx && H.ctx.banner) {
-        H.ctx.banner('PADDOCK NOT ANSWERING');
+        H.ctx.banner('OFFLINE');
         setTimeout(() => { if (H.ctx && H.ctx.banner) H.ctx.banner(''); }, 4500);
       }
       return false;

@@ -441,23 +441,23 @@ const Races = {
       : tv.connected ? '<span class="' + chipCls('done') + '">REPLAY READY</span>'
       : '<span class="' + chipCls('wait') + '">REPLAY OFFLINE</span>';
     const groups = (tv.groups && tv.groups.length) ? tv.groups : DEFAULT_CAMS.map((name, i) => ({ num: i + 1, name, scenic: false }));
-    const raceOpts = '<option value="">Live Replay (Current Timeline)</option>' +
+    const raceOpts = '<option value="">Live Replay</option>' +
       this.races().filter(r => r.isRace).slice(0, 15).map(r => '<option value="' + esc(r.id) + '"' + (this.tvRaceId === r.id ? ' selected' : '') + '>' +
         esc(whenLabel(r.startMs) + DOT + Fmt.trackShort(r.track) + DOT + carShort(r.car)) + '</option>').join('');
     el.innerHTML =
       '<div class="sub-hdr">' +
         statusChip +
-        '<div class="sub-title">Multi-Cam TV Director</div>' +
+        '<div class="sub-title">TV Director</div>' +
         '<div class="sub-meta">' + esc(tv.status || 'Idle') + (tv.activeGroup ? DOT + 'Active: ' + esc(tv.activeGroup) : '') + '</div>' +
         '<div class="sub-actions">' +
-          '<button type="button" class="btn" data-tv="ui:' + (tv.uiHidden ? 'show' : 'hide') + '">' + (tv.uiHidden ? 'Show Replay UI' : 'Hide Replay UI') + '</button>' +
+          '<button type="button" class="btn" data-tv="ui:' + (tv.uiHidden ? 'show' : 'hide') + '">' + (tv.uiHidden ? 'Show UI' : 'Hide UI') + '</button>' +
           (tv.directing
-            ? '<button type="button" class="btn danger" data-tv="stop">Stop Shoot</button>'
-            : '<button type="button" class="btn gold" data-tv="shoot">Auto-Shoot Broadcast Cut</button>') +
+            ? '<button type="button" class="btn danger" data-tv="stop">Stop</button>'
+            : '<button type="button" class="btn gold" data-tv="shoot">Auto Direct</button>') +
         '</div>' +
       '</div>' +
       '<div class="tv-story">' +
-        '<span class="dr-lbl">Storyboard Source</span>' +
+        '<span class="dr-lbl">Source</span>' +
         '<select id="tvRaceSel" class="tv-select pdk-select">' + raceOpts + '</select>' +
       '</div>' +
       '<div class="cam-grid">' +
@@ -465,7 +465,7 @@ const Races = {
           '" data-tv="cam:' + esc(g.name) + '"><span class="cn">' + esc(g.name) + '</span><span class="cm">' + esc(camRole(g)) + '</span></button>').join('') +
       '</div>' +
       '<div class="tv-cadence">' +
-        '<span class="dr-lbl">Broadcast Cut Cadence</span>' +
+        '<span class="dr-lbl">Shot Sequence</span>' +
         '<div class="cadence-row">' +
           STORYBOARD_SHOTS.map((sh, i) => {
             const on = tv.directing && (tv.shotIdx || 1) === i + 1;
@@ -481,7 +481,7 @@ const Races = {
     let act = b.dataset.tv;
     if (act === 'shoot' && this.tvRaceId) act = 'shoot:' + this.tvRaceId;
     const r = await this.cmd('tvdir', act);
-    this.toast(r.ok ? ('TV Director: ' + esc(act)) : esc(r.json.say || 'Open an iRacing replay first'), !r.ok);
+    this.toast(r.ok ? ('Director: ' + esc(act)) : esc(r.json.say || 'Open replay first'), !r.ok);
     this.loadDirector();
   },
 
@@ -496,9 +496,9 @@ const Races = {
             '<path d="M32 4L8 14v20c0 16.2 10.2 30.8 24 34 13.8-3.2 24-17.8 24-34V14L32 4z" stroke="currentColor" stroke-width="2.5" fill="currentColor" fill-opacity="0.08"/>' +
             '<path d="M22 36l7 7 14-16" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>' +
           '</svg>' +
-          '<h2>CLEAN DRIVING · NO CONTACT INCIDENTS QUEUED</h2>' +
-          '<p>Official 4x race contact packets with replay video and Sporting Code reports will appear here automatically.</p>' +
-          '<button type="button" class="btn gold" data-sub-jump="vault">Browse Race Vault</button>' +
+          '<h2>NO INCIDENTS</h2>' +
+          '<p>NO CONTACT PACKETS</p>' +
+          '<button type="button" class="btn gold" data-sub-jump="vault">Race Vault</button>' +
         '</div>';
       return;
     }
@@ -523,7 +523,7 @@ const Races = {
           '</div>' +
           (sel.hasClip
             ? '<video class="protest-video" controls preload="metadata" src="' + esc(clipSrc) + '"></video>'
-            : '<div class="sub-meta">Incident clip pending or open folder to view incident-review.mp4</div>') +
+            : '<div class="sub-meta">NO CLIP</div>') +
           '<div class="suspect-card">' +
             '<div class="suspect-kv"><span class="k">Suspect Driver</span><span class="v">' + esc(sus ? ('#' + sus.carNum + ' ' + sus.userName) : 'Verify in Replay') + '</span></div>' +
             '<div class="suspect-kv"><span class="k">Customer ID / iR</span><span class="v">' + esc(sus ? ((sus.userId || 'N/A') + DOT + (sus.iRating || 0) + ' iR') : 'N/A') + '</span></div>' +
@@ -679,7 +679,7 @@ const Races = {
             '<button type="button" class="btn" data-act="exportllc">Export .LLC</button>' +
           '</div>' +
           '<div class="hud-bar">' +
-            '<span class="dr-lbl">60 FPS NVENC HUD</span>' +
+            '<span class="dr-lbl">BROADCAST HUD</span>' +
             '<div class="hud-lay-grp" role="group" aria-label="HUD layout">' +
               '<button type="button" class="pill sm' + (this.hudLayout === '16x9' ? ' on' : '') + '" data-hudlay="16x9">16:9</button>' +
               '<button type="button" class="pill sm' + (this.hudLayout === '9x16' ? ' on' : '') + '" data-hudlay="9x16">9:16</button>' +
@@ -693,7 +693,7 @@ const Races = {
         // RIGHT PRE-FLIGHT PUBLISH DRAWER
         '<div class="studio-drawer">' +
           '<div class="dr-sec">' +
-            '<div class="dr-row"><span class="dr-lbl">Brand Thumbnail Preview</span><span class="dr-lbl">' + (this.draftThumbSec >= 0 ? 'Frame ' + mmss(this.draftThumbSec) : 'Auto Best Moment') + '</span></div>' +
+            '<div class="dr-row"><span class="dr-lbl">Thumbnail</span><span class="dr-lbl">' + (this.draftThumbSec >= 0 ? 'Frame ' + mmss(this.draftThumbSec) : 'Auto') + '</span></div>' +
             '<div class="thumb-box">' +
               '<div class="thumb-prev"><img id="thumbPrevImg" alt="" src="' + esc(this.draftThumbUrl || thumbUrl(r)) + '" onerror="this.src=\'' + esc(thumbUrl(r)) + '\'"></div>' +
               '<div class="thumb-picks">' +
@@ -707,7 +707,7 @@ const Races = {
               '<span class="dr-lbl">YouTube Title</span>' +
               '<div class="dr-title-meta">' +
                 '<span id="ctrCnt" class="ctr-cnt ' + ctrCls + '">' + titleLen + '/70</span>' +
-                '<button type="button" class="btn sm" data-act="rewrite"' + (this.rewriting ? ' disabled' : '') + '>' + (this.rewriting ? 'Rewriting' : 'AI Rewrite Hook') + '</button>' +
+                '<button type="button" class="btn sm" data-act="rewrite"' + (this.rewriting ? ' disabled' : '') + '>' + (this.rewriting ? 'Rewriting' : 'Rewrite Title') + '</button>' +
               '</div>' +
             '</div>' +
             '<input id="pubTitle" class="dr-input" maxlength="100" value="' + esc(this.draftTitle) + '" aria-label="YouTube title">' +
@@ -722,7 +722,7 @@ const Races = {
               : '') +
           '</div>' +
           '<details class="chap-box">' +
-            '<summary>Auto-Chapters Preview (' + chaps.length + ')</summary>' +
+            '<summary>Chapters (' + chaps.length + ')</summary>' +
             '<ul class="chap-list">' + chaps.map(c => '<li class="chap-item"><b>' + esc(c.clock || mmss(c.sec)) + '</b><span>' + esc(c.label) + '</span></li>').join('') + '</ul>' +
           '</details>' +
           '<div id="pubActionBox">' + this.publishBoxHtml() + '</div>' +
@@ -1051,7 +1051,7 @@ const Races = {
         } else {
           // Clean local fallback if endpoint not wired yet
           this.draftTitle = defaultTitleFor(r, this.variant);
-          this.toast('Factual broadcast hook applied');
+          this.toast('Title updated');
         }
       }
     } catch (e) { this.toast('Rewrite unavailable', true); }
@@ -1195,7 +1195,7 @@ const Races = {
       arg = 'render:' + id + ':' + this.trimIn + ':' + this.trimOut;
     }
     const a = await this.cmd('shorts', arg);
-    this.toast(esc(a.json.say || (a.ok ? 'Rendering 9:16 Short' : 'Short busy or unavailable')), !a.ok);
+    this.toast(esc(a.json.say || (a.ok ? 'Rendering 9:16 Short' : 'Short unavailable')), !a.ok);
     if (a.ok) {
       this.shortsState = Object.assign({}, this.shortsState || {}, { busy: true, pct: 8, current: id, message: 'Queued 9:16 Short' });
       this.updateShortsUi();
@@ -1206,7 +1206,7 @@ const Races = {
 
   async exportLlc(id) {
     const a = await this.cmd('shorts', 'llc:' + id);
-    this.toast(esc(a.json.say || (a.ok ? 'LosslessCut .LLC exported' : 'Export failed')), !a.ok);
+    this.toast(esc(a.json.say || (a.ok ? 'Cut list exported' : 'Export failed')), !a.ok);
   },
 
   async startHudBurn(r) {
@@ -1217,7 +1217,7 @@ const Races = {
     const lbl = r.isRace && r.finish > 0 ? ('P' + r.finish) : '';
     const arg = [r.id, startSec, durSec, lay, lbl].join('|');
     const a = await this.cmd('hudburn', arg);
-    this.toast(esc(a.json.say || (a.ok ? ('Rendering ' + (lay === '9x16' ? '9:16' : '16:9') + ' Broadcast HUD') : 'HUD render busy or unavailable')), !a.ok);
+    this.toast(esc(a.json.say || (a.ok ? ('Rendering ' + (lay === '9x16' ? '9:16' : '16:9') + ' HUD') : 'HUD unavailable')), !a.ok);
     if (a.ok) {
       this.hudState = { state: 'running', progressPct: 2, raceId: r.id, layout: lay, fps: 0, encoder: 'h264_nvenc', error: '' };
       this.updateHudUi();

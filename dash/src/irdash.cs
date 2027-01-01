@@ -597,7 +597,7 @@ namespace IRDash
                         if (Library.Handles(dc)) { int lc; string lj = Library.Do(dc, da, out lc); Send(s, lc, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(lj), "Access-Control-Allow-Origin: *\r\n"); return; }
                         if (RigPage.Handles(dc)) { int rc2; string rj2 = RigPage.Do(dc, da, out rc2); Send(s, rc2, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(rj2), "Access-Control-Allow-Origin: *\r\n"); return; }      // W5-1: RIG's two switches
                         bool ok = Nav.Handles(dc ?? "") ? Nav.Do(dc, da) : Overlays.Handles(dc ?? "") ? Overlays.Do(dc, da) : MyDrive.Handles(dc) ? MyDrive.Do(dc, da)
-                            : Replay.Handles(dc) ? Replay.Do(dc, da) : Gallery.Handles(dc) ? Gallery.Do(dc, da) : GalFetch.Handles(dc) ? GalFetch.Do(dc, da) : RealWeekend.Handles(dc) ? RealWeekend.Do(dc, da) : AiRosters.Handles(dc) ? AiRosters.Do(dc, da) : TvDirector.Handles(dc) ? TvDirector.Do(dc, da) : Livery.Handles(dc) ? Livery.Do(dc, da) : LiveryPack.Handles(dc) ? LiveryPack.Do(dc, da) : Setups.Handles(dc) ? Setups.Do(dc, da) : HudBurn.Handles(dc) ? HudBurn.Do(dc, da) : Showroom.Handles(dc) ? Showroom.Do(dc, da) : AudioSync.Handles(dc) ? AudioSync.Do(dc, da) : HaFlags.Handles(dc) ? HaFlags.Do(dc, da) : Perf.Handles(dc) ? Perf.Do(dc, da) : Vault.Handles(dc) ? Vault.Do(dc, da) : Official.Handles(dc) ? Official.Do(dc, da) : Workbench.Handles(dc) ? Workbench.Do(dc, da) : Sound.Handles(dc) ? Sound.Do(dc, da) : AcAuto.Handles(dc) ? AcAuto.Do(dc, da) : HomeAssistant.Handles(dc) ? HomeAssistant.Do(dc, da) : Protest.Handles(dc) ? Protest.Do(dc, da) : Shorts.Handles(dc) ? Shorts.Do(dc, da) : SensitSync.Handles(dc) ? SensitSync.Do(dc, da) : Engineer.Handles(dc) ? Engineer.Do(dc, da) : Debrief.Handles(dc) ? Debrief.Do(dc, da) : Phone.Handles(dc) ? Phone.Do(dc, da) : AiLevel.Handles(dc) ? AiLevel.Do(dc, da) : Guest.Do(dc ?? "", da);
+                            : Replay.Handles(dc) ? Replay.Do(dc, da) : Gallery.Handles(dc) ? Gallery.Do(dc, da) : GalFetch.Handles(dc) ? GalFetch.Do(dc, da) : RealWeekend.Handles(dc) ? RealWeekend.Do(dc, da) : AiRosters.Handles(dc) ? AiRosters.Do(dc, da) : TvDirector.Handles(dc) ? TvDirector.Do(dc, da) : Livery.Handles(dc) ? Livery.Do(dc, da) : LiveryPack.Handles(dc) ? LiveryPack.Do(dc, da) : Setups.Handles(dc) ? Setups.Do(dc, da) : HudBurn.Handles(dc) ? HudBurn.Do(dc, da) : Showroom.Handles(dc) ? Showroom.Do(dc, da) : AudioSync.Handles(dc) ? AudioSync.Do(dc, da) : TopApps.Handles(dc) ? TopApps.Do(dc, da) : HaFlags.Handles(dc) ? HaFlags.Do(dc, da) : Perf.Handles(dc) ? Perf.Do(dc, da) : Vault.Handles(dc) ? Vault.Do(dc, da) : Official.Handles(dc) ? Official.Do(dc, da) : Workbench.Handles(dc) ? Workbench.Do(dc, da) : Sound.Handles(dc) ? Sound.Do(dc, da) : AcAuto.Handles(dc) ? AcAuto.Do(dc, da) : HomeAssistant.Handles(dc) ? HomeAssistant.Do(dc, da) : Protest.Handles(dc) ? Protest.Do(dc, da) : Shorts.Handles(dc) ? Shorts.Do(dc, da) : SensitSync.Handles(dc) ? SensitSync.Do(dc, da) : Engineer.Handles(dc) ? Engineer.Do(dc, da) : Debrief.Handles(dc) ? Debrief.Do(dc, da) : Phone.Handles(dc) ? Phone.Do(dc, da) : AiLevel.Handles(dc) ? AiLevel.Do(dc, da) : Guest.Do(dc ?? "", da);
                         if (!ok && Vault.Refused != null) { KeyMsg.Set(dc, Vault.Refused, "no"); Send(s, 409, "text/plain; charset=utf-8", Encoding.UTF8.GetBytes(Vault.Refused), "Access-Control-Allow-Origin: *\r\n"); return; }      // KEEP in a session: say why
                         Send(s, ok ? 200 : 400, "text/plain", Encoding.ASCII.GetBytes(ok ? "ok" : "no"), "Access-Control-Allow-Origin: *\r\n");
                         return;
@@ -657,6 +657,7 @@ namespace IRDash
                     if (method == "GET" && path == "/api/hud/video") { var hq = ParseQuery(query); string hf; hq.TryGetValue("file", out hf); HudBurn.ServeVideo(s, hf, hdr); return; }   // Wave 8 serve burned-in HUD MP4 with Range support
                     if (method == "GET" && path == "/api/audit") { Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(SensitSync.AuditJson()), "Access-Control-Allow-Origin: *\r\n"); return; }   // Unified Command & Audit endpoint across all rig & room hardware
                     if (method == "GET" && path == "/api/preflight") { Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(AudioSync.PreflightJson()), "Access-Control-Allow-Origin: *\r\n"); return; }   // Real 6-gate functional pre-flight health check (never lies green)
+                    if (method == "GET" && path == "/api/topscreen") { Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(TopApps.TopMonitorRectJson()), "Access-Control-Allow-Origin: *\r\n"); return; }   // Top-screen bounds for App Freedom
                     if (method == "GET" && path == "/api/engineer") { Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(Engineer.Json()), "Access-Control-Allow-Origin: *\r\n"); return; }   // Phase 5 Live AI Race Engineer snapshot
                     if (method == "GET" && path == "/api/engineer/ask") { var eq = ParseQuery(query); string qv; eq.TryGetValue("q", out qv); Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(Engineer.AskJson(qv)), "Access-Control-Allow-Origin: *\r\n"); return; }   // Phase 5 instant race-engineer Q&A
                     if (method == "GET" && path == "/api/engineer/context") { Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(Engineer.RichContextJson()), "Access-Control-Allow-Origin: *\r\n"); return; }   // Wave 4 rich telemetry context for Pit Radio
@@ -3359,8 +3360,7 @@ namespace IRDash
                 "--user-data-dir=\"" + profile + "\" --no-first-run --no-default-browser-check " +
                 "--hide-crash-restore-bubble --disable-session-crashed-bubble --disable-features=Translate " +
                 "--autoplay-policy=no-user-gesture-required " +   // W3-2: the start-up tones play with no click first
-                "--window-position=" + b.X + "," + b.Y + " --window-size=" + b.Width + "," + b.Height + " " +
-                (cfg.Kiosk ? "--kiosk " : "") + "--app=" + url;
+                "--window-position=" + b.X + "," + b.Y + " --window-size=" + b.Width + "," + b.Height + " --app=" + url;
             try
             {
                 Process.Start(exe, args);
@@ -3487,6 +3487,7 @@ namespace IRDash
                     Log.W("moved dashboard to " + b.X + "," + b.Y + " " + b.Width + "x" + b.Height);
                 }
                 OverTaskbar(h, "dashboard");
+                TopApps.EnsureDashNotTopmost();
             }
         }
 
@@ -3546,13 +3547,13 @@ namespace IRDash
             // Above the taskbar only while you are driving. Out of the car (menus, loading, launch errors) these
             // windows are normal, so EasyAntiCheat errors and other prompts can never hide behind them (2026-10-08).
             bool top = (Native.GetWindowLong(h, Native.GWL_EXSTYLE) & Native.WS_EX_TOPMOST) != 0;
-            if (Driving && !top)
+            if (Driving && !top && what != "dashboard")
             {
                 Native.SetWindowPos(h, Native.HWND_TOPMOST, 0, 0, 0, 0,
                     Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | Native.SWP_NOOWNERZORDER);
                 RaiseOverlays();     // keep irdashies overlays in front of the sim we just raised
             }
-            else if (!Driving && top)
+            else if ((!Driving || what == "dashboard") && top)
             {
                 Native.SetWindowPos(h, new IntPtr(-2), 0, 0, 0, 0,     // HWND_NOTOPMOST
                     Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | Native.SWP_NOOWNERZORDER);

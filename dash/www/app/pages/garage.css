@@ -279,7 +279,10 @@
 .grg .lv-img { width: 220px; height: 112px; object-fit: contain; border-radius: var(--radius-sm); background: var(--bg); border: 1px solid var(--rule); flex: none; }
 .grg .lv-img.ph { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-size: var(--t-micro); font-weight: 700; color: var(--ink-3); padding: 12px; text-align: center; }
 .grg .lv-img.ph .car-sil { width: 144px; height: 50px; color: var(--gold); }
-.grg .lv-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.grg .lv-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.grg .lv-info-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.grg .lv-car-sel { max-width: 300px; min-height: 36px; font-size: var(--t-micro); }
+.grg .lv-scope-pills { display: inline-flex; gap: 6px; }
 .grg .lv-info .k { font-size: var(--t-micro); font-weight: 700; color: var(--gold); letter-spacing: .1em; }
 .grg .lv-info b { font-size: var(--t-read); font-weight: 700; color: var(--ink); }
 .grg .lv-info > span { font-size: var(--t-label); color: var(--ink-2); }

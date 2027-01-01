@@ -67,6 +67,53 @@ namespace IRDash
             public double PitIn = -1;                  // W28-C: the sim time it last drove onto pit road (the pit clock)
             public bool Fly, Cut, NextCut;             // W28-C: this lap began at the line on track (a flying lap); it went off track/incident since
             public int LastInc = -1;                   // player incident counter for unified 1x+ lap validity
+            // Monotonic unwrapped lap progress: absorbs 1-5 tick S/F wrap desyncs between CarIdxLapDistPct and CarIdxLapCompleted
+            public int LastLc = int.MinValue, LcOff;
+            public double LastPct = -1, SmoothProg = double.NaN, LcOffAt, ProgT = -1;
+        }
+
+        const double WrapHoldSec = 3.0;
+
+        static double CalcProg(Car c, int lc, double pct, double t, bool tow, bool mutate)
+        {
+            if (c == null || c.LastLc == int.MinValue || c.LastPct < 0)
+            {
+                double init = lc + pct;
+                if (mutate && c != null) { c.LastLc = lc; c.LastPct = pct; c.LcOff = 0; c.LcOffAt = t; c.ProgT = t; c.SmoothProg = init; }
+                return init;
+            }
+            int off = c.LcOff;
+            double offAt = c.LcOffAt;
+            int dLc = lc - c.LastLc;
+            double dt = t - c.ProgT;
+            bool wrapFwd = c.LastPct > 0.75 && pct < 0.25;
+            bool wrapBack = c.LastPct < 0.05 && pct > 0.95;
+
+            if (tow || dt < 0 || dt > 5.0 || Math.Abs(dLc) >= 2)
+            {
+                off = 0;
+            }
+            else if (off == 0)
+            {
+                if (dLc == 0 && wrapFwd) { off = 1; offAt = t; }                        // pct wrapped forward before lc incremented
+                else if (dLc == 1 && !wrapFwd && pct > 0.75) { off = -1; offAt = t; }   // lc incremented before pct wrapped
+                else if (dLc == 0 && wrapBack && dt <= 1.5) { off = -1; offAt = t; }    // tiny backward roll/jitter across S/F
+            }
+            else if (off == 1)
+            {
+                if (dLc == 1) off = 0;                                                  // lc caught up
+                else if (dLc != 0 || pct >= 0.25 || t - offAt > WrapHoldSec) off = 0;
+            }
+            else if (off == -1)
+            {
+                if (dLc == 0 && wrapFwd) off = 0;                                       // pct wrapped to catch up
+                else if (dLc == -1) off = 0;
+                else if (dLc != 0 || pct <= 0.75 || t - offAt > WrapHoldSec) off = 0;
+            }
+
+            double prog = (lc + off) + pct;
+            if (mutate) { c.LastLc = lc; c.LastPct = pct; c.LcOff = off; c.LcOffAt = offAt; c.ProgT = t; c.SmoothProg = prog; }
+            return prog;
         }
 
         // W28-C: a race gap that has not moved for this long is held from its last timing point, not live (the page dims it)
@@ -117,7 +164,7 @@ namespace IRDash
                 }
                 if (t <= lastT) return;          // the same sim tick again
                 lastT = t;
-                bool hasSurf = Sdk.Has(f, "CarIdxTrackSurface"), race = IsRace(f, s);
+                bool hasSurf = Sdk.Has(f, "CarIdxTrackSurface"), hasLc = Sdk.Has(f, "CarIdxLapCompleted"), race = IsRace(f, s);
                 bool hasInc = Sdk.Has(f, "PlayerCarMyIncidentCount");
                 int meIdx = Sdk.Has(f, "PlayerCarIdx") ? (int)f.Num("PlayerCarIdx") : s.PlayerIdx;
                 int myInc = hasInc ? (int)f.Num("PlayerCarMyIncidentCount") : 0;
@@ -130,13 +177,18 @@ namespace IRDash
                     double pct = At(f, "CarIdxLapDistPct", i);
                     int surf = hasSurf ? (int)At(f, "CarIdxTrackSurface", i) : (pct >= 0 ? 3 : -1);
                     bool pit = At(f, "CarIdxOnPitRoad", i) != 0;
-                    if (pct < 0 || surf == -1) { c.PP = -1; c.Active = null; c.Sec = -1; c.SecOk = false; c.Tow = false; continue; }
+                    if (pct < 0 || surf == -1) { c.PP = -1; c.Active = null; c.Sec = -1; c.SecOk = false; c.Tow = false; c.LastLc = int.MinValue; c.LastPct = -1; c.SmoothProg = double.NaN; c.LcOff = 0; continue; }
                     if (pct >= 1) pct -= Math.Floor(pct);
                     c.EverIn = true;
                     { int ln = (int)At(f, "CarIdxLap", i); if (ln > 0) c.LapIn = ln; }      // R9: the lap he goes out on, if he does
                     // TOW: in the pit stall without having driven in (irdashies 2.7); over when it leaves the stall
                     if (surf == 1 && race && c.PSurf >= 0 && c.PSurf != 1 && c.PSurf != 2) c.Tow = true;
                     if (surf != 1) c.Tow = false;
+                    {
+                        double rawLcD = hasLc ? At(f, "CarIdxLapCompleted", i) : At(f, "CarIdxLap", i) - 1;
+                        int rawLc = (int)Math.Max(-1, Math.Floor(rawLcD));
+                        CalcProg(c, rawLc, pct, t, c.Tow, true);
+                    }
                     // R7 N11: a stop = onto pit road from the track in a race (not the first frame in the world: a pit-lane start), lap 1 on
                     if (race && pit && !c.PPit && c.PP >= 0) { int lp = (int)At(f, "CarIdxLap", i); if (lp >= 1) c.StopLap = lp; }
                     if (pit && !c.PPit) c.PitIn = t;                 // W28-C: the pit clock starts as the car drives onto pit road
@@ -291,8 +343,8 @@ namespace IRDash
         // ---------------- the JSON (state builder's thread) ----------------
         sealed class Row
         {
-            public int Idx, P, Cp, Cls, Down, Pos, CPos, Stop; public SdkDriver D; public string Chip;
-            public double Pct, Prog, Gap = double.NaN, Int = double.NaN, Last = -1, Best = -1; public bool In, Pit, Fast, GHeld, IHeld;
+            public int Idx, P, Cp, Cls, Down, Pos, CPos, Stop, GridP, GridCp; public SdkDriver D; public string Chip;
+            public double Pct, Prog, Gap = double.NaN, Int = double.NaN, Last = -1, Best = -1; public bool In, Pit, InPit, Fast, GHeld, IHeld;
         }
 
         static string N3(double v) { return double.IsNaN(v) || double.IsInfinity(v) ? "null" : v.ToString("0.000", Inv); }
@@ -316,7 +368,9 @@ namespace IRDash
             if (fv != null && fv.SessNum != (int)f.Num("SessionNum")) fv = null;
             bool hasLc = Sdk.Has(f, "CarIdxLapCompleted"), hasF2 = Sdk.Has(f, "CarIdxF2Time"), hasSurf = Sdk.Has(f, "CarIdxTrackSurface"), hasPct = Sdk.Has(f, "CarIdxLapDistPct");
             bool hasBest = Sdk.Has(f, "CarIdxBestLapTime");
-            SdkSessionRow srow = s.For((int)f.Num("SessionNum"));
+            int sn = (int)f.Num("SessionNum");
+            double t = f.Num("SessionTime");
+            SdkSessionRow srow = s.For(sn);
             string phase = Phase(f, s, race, srow != null ? srow.Laps : s.Laps);
             bool done = phase == "finished", start = phase == "grid" || phase == "formation";
 
@@ -324,17 +378,38 @@ namespace IRDash
             List<Row> rows = new List<Row>(); Row mine = null;
             int nd = Math.Min(64, s.Drivers.Length);
             lock (gate)
+            {
+                bool sameSess = sn == sessNum && (s.Track ?? "") == (track ?? "");
                 for (int i = 0; i < nd; i++)
                 {
                     SdkDriver d = s.Drivers[i];
                     if (d == null || d.IsPaceCar || d.IsSpectator) continue;
                     Row r = new Row(); r.Idx = i; r.D = d; r.Cls = d.ClassId;
                     r.Pct = hasPct ? At(f, "CarIdxLapDistPct", i) : -1;          // NumAt says 0 for a channel the frame lacks: that is "not known", not the line
+                    if (r.Pct >= 1) r.Pct -= Math.Floor(r.Pct);
                     int surf = hasSurf ? (int)At(f, "CarIdxTrackSurface", i) : (r.Pct >= 0 ? 3 : -1);
                     r.In = r.Pct >= 0 && surf != -1; r.Pit = At(f, "CarIdxOnPitRoad", i) != 0;
+                    r.InPit = r.In && (r.Pit || surf == 1 || surf == 2);
                     r.Pos = (int)At(f, "CarIdxPosition", i); r.CPos = (int)At(f, "CarIdxClassPosition", i);
-                    double lc = hasLc ? At(f, "CarIdxLapCompleted", i) : At(f, "CarIdxLap", i) - 1;
-                    r.Prog = Math.Max(-1, lc) + (r.Pct >= 0 ? r.Pct : 0);
+                    double rawLcD = hasLc ? At(f, "CarIdxLapCompleted", i) : At(f, "CarIdxLap", i) - 1;
+                    int rawLc = (int)Math.Max(-1, Math.Floor(rawLcD));
+                    Car c = sameSess ? cars[i] : null;
+                    if (r.In)
+                    {
+                        if (c != null && c.LastLc != int.MinValue)
+                        {
+                            if (Math.Abs(t - c.ProgT) < 1e-6 && rawLc == c.LastLc && Math.Abs(r.Pct - c.LastPct) < 1e-6) r.Prog = c.SmoothProg;
+                            else r.Prog = CalcProg(c, rawLc, r.Pct, t, c.Tow, false);
+                        }
+                        else r.Prog = rawLc + r.Pct;
+                    }
+                    else r.Prog = rawLc;
+                    if (race)
+                    {
+                        int[] gq;
+                        if (s.Grid.TryGetValue(i, out gq) && gq != null && gq.Length >= 2 && gq[0] > 0) { r.GridP = gq[0]; r.GridCp = gq[1] > 0 ? gq[1] : gq[0]; }
+                        else if (srow != null && srow.Results.TryGetValue(i, out gq) && gq != null && gq.Length >= 2 && gq[0] > 0) { r.GridP = gq[0]; r.GridCp = gq[1] + 1; }
+                    }
                     RfLive fl = fv != null && i < fv.Cars.Length ? fv.Cars[i] : null;
                     double sl = At(f, "CarIdxLastLapTime", i), sbst = At(f, "CarIdxBestLapTime", i);
                     r.Last = fl != null && fl.Last > 0 ? fl.Last : (sl > 1 ? sl : -1);
@@ -343,37 +418,67 @@ namespace IRDash
                     // lap): the order, the BEST column, GAP and INT all from that one best (card R5: P12 1:02.162 sat above P13's 59.488
                     // with INT -2.674). The field log's best only when the frame has no CarIdxBestLapTime at all.
                     if (!race && hasBest) r.Best = sbst > 1 ? sbst : -1;
-                    Car c = cars[i];
                     r.Stop = race && c != null ? c.StopLap : 0;
                     if (!r.In) r.Chip = race && c != null && c.EverIn ? "DC" : null;
                     else if (c != null && c.Tow) r.Chip = "TOW";
-                    else if (r.Pit || surf == 1 || surf == 2) r.Chip = "PIT";
+                    else if (r.InPit) r.Chip = "PIT";
                     else if (surf == 0) r.Chip = "OFF";
                     else if (fl != null && fl.Out) r.Chip = "OUT";
                     rows.Add(r);
                     if (i == me) mine = r;
                 }
+            }
 
-            // ---- order: classes, then class position (distance order while iRacing has not posted positions) ----
-            bool posted = false; foreach (Row r in rows) if (r.Pos > 0) { posted = true; break; }
+            // ---- order: classes, then class position (official grid on grid/formation; unwrapped distance order until a majority have posted positions) ----
+            bool posted = false;
+            if (!race)
+            {
+                foreach (Row r in rows) if (r.Pos > 0) { posted = true; break; }
+            }
+            else
+            {
+                int inW = 0, inWPos = 0, totPos = 0;
+                foreach (Row r in rows)
+                {
+                    if (r.Pos > 0) totPos++;
+                    if (r.In) { inW++; if (r.Pos > 0) inWPos++; }
+                }
+                posted = inW > 0 ? (inWPos * 2 > inW) : (totPos > 0 && totPos * 2 > rows.Count);
+            }
+            bool hasGrid = false;
+            if (race && start) foreach (Row r in rows) if (r.GridP > 0) { hasGrid = true; break; }
+            bool lockGrid = race && start && hasGrid;
+            bool usePosted = posted && !lockGrid;
             Comparison<Row> inClass = delegate (Row a, Row b)
             {
                 if (!race && (a.Best > 0) != (b.Best > 0)) return a.Best > 0 ? -1 : 1;      // outside a race: the cars with no lap last
-                if (race || posted)
+                if (race && start)
                 {
-                    if (posted) { int pa = a.Pos > 0 ? a.Pos : 10000, pb = b.Pos > 0 ? b.Pos : 10000; if (pa != pb) return pa.CompareTo(pb); }
+                    // During grid/formation: pit-lane starters sit behind gridded cars (never leapfrogging P1); during formation (or without a grid), non-gridded cars sit at the tail
+                    int ta = (!a.In && (phase == "formation" || !lockGrid || a.GridP <= 0)) ? 2 : a.InPit ? 1 : 0;
+                    int tb = (!b.In && (phase == "formation" || !lockGrid || b.GridP <= 0)) ? 2 : b.InPit ? 1 : 0;
+                    if (ta != tb) return ta.CompareTo(tb);
+                    if (lockGrid)
+                    {
+                        int ga = a.GridP > 0 ? a.GridP : 10000, gb = b.GridP > 0 ? b.GridP : 10000;
+                        if (ga != gb) return ga.CompareTo(gb);
+                    }
+                }
+                if (race || usePosted)
+                {
+                    if (usePosted) { int pa = a.Pos > 0 ? a.Pos : 10000, pb = b.Pos > 0 ? b.Pos : 10000; if (pa != pb) return pa.CompareTo(pb); }
                     if (race) { if (a.In != b.In) return a.In ? -1 : 1; int c0 = b.Prog.CompareTo(a.Prog); if (c0 != 0) return c0; }
                 }
                 double ba = a.Best > 0 ? a.Best : 1e9, bb = b.Best > 0 ? b.Best : 1e9;
                 int q = ba.CompareTo(bb); return q != 0 ? q : a.Idx.CompareTo(b.Idx);
             };
             List<Row> all = new List<Row>(rows); all.Sort(inClass);
-            // iRacing's position once posted; the distance (or best-lap) order numbers the rest (PLAN 1.4: never a dash once cars move)
-            for (int i = 0; i < all.Count; i++) all[i].P = all[i].Pos > 0 ? all[i].Pos : i + 1;
+            // iRacing's position once a majority have posted (and not grid-locked); otherwise the sorted order numbers the field
+            for (int i = 0; i < all.Count; i++) all[i].P = usePosted && all[i].Pos > 0 ? all[i].Pos : i + 1;
             // classes: the class whose leader is highest overall first (one class: just the one)
             List<int> order = new List<int>(); Dictionary<int, List<Row>> byCls = new Dictionary<int, List<Row>>();
             foreach (Row r in all) { List<Row> l; if (!byCls.TryGetValue(r.Cls, out l)) { l = new List<Row>(); byCls[r.Cls] = l; order.Add(r.Cls); } l.Add(r); }
-            if (!posted) order.Sort(delegate (int a, int b) { int q = byCls[b][0].D.ClassRelSpeed.CompareTo(byCls[a][0].D.ClassRelSpeed); return q != 0 ? q : byCls[a][0].P.CompareTo(byCls[b][0].P); });
+            if (!usePosted) order.Sort(delegate (int a, int b) { int q = byCls[b][0].D.ClassRelSpeed.CompareTo(byCls[a][0].D.ClassRelSpeed); return q != 0 ? q : byCls[a][0].P.CompareTo(byCls[b][0].P); });
 
             // ---- gaps ----
             foreach (int cl in order)
@@ -382,10 +487,10 @@ namespace IRDash
                 double fastest = -1; foreach (Row r in g) if (r.Best > 0 && (fastest < 0 || r.Best < fastest)) fastest = r.Best;
                 for (int i = 0; i < g.Count; i++)
                 {
-                    Row r = g[i]; r.Cp = r.CPos > 0 ? r.CPos : i + 1; r.Fast = fastest > 0 && r.Best > 0 && Math.Abs(r.Best - fastest) < 1e-9;
+                    Row r = g[i]; r.Cp = usePosted && r.CPos > 0 ? r.CPos : i + 1; r.Fast = fastest > 0 && r.Best > 0 && Math.Abs(r.Best - fastest) < 1e-9;
                     if (race)
                     {
-                        if (r != lead) r.Down = lead.Prog >= 0 && r.Prog >= 0 ? Math.Max(0, (int)Math.Floor(lead.Prog - r.Prog)) : 0;
+                        if (r != lead) r.Down = !start && lead.Prog >= 0 && r.Prog >= 0 ? Math.Max(0, (int)Math.Floor(lead.Prog - r.Prog)) : 0;
                         r.Gap = RaceGap(f, fv, hasF2, r, lead);
                     }
                     else r.Gap = r == lead ? (r.Best > 0 ? 0 : double.NaN) : (r.Best > 0 && lead.Best > 0 ? Math.Max(0, r.Best - lead.Best) : double.NaN);
@@ -428,7 +533,7 @@ namespace IRDash
             // ---- relative ----
             sb.Append(",\"rel\":");
             if (mine == null || !mine.In) sb.Append("[]");
-            else lock (gate) Relative(sb, f, s, rows, mine, race);
+            else lock (gate) Relative(sb, f, s, rows, mine, race, start);
 
             // ---- R7 N7: his last five lap times, oldest first (a new value of his last lap time is a new lap) ----
             sb.Append(",\"recent\":[");
@@ -472,7 +577,7 @@ namespace IRDash
             // W46-A: no qualifying row for him (a late joiner): the parade order the field log fixed at the green
             if (race && mine != null && grid <= 0 && fv != null && fv.Green) grid = s.Multiclass && fv.ParadeCPos > 0 ? fv.ParadeCPos : fv.ParadePos;
             sb.Append(",\"grid\":").Append(grid > 0 ? grid.ToString(Inv) : "null");
-            sb.Append(",\"gained\":").Append(grid > 0 && posted ? (grid - (s.Multiclass ? mine.Cp : mine.P)).ToString(Inv) : "null");
+            sb.Append(",\"gained\":").Append(grid > 0 && usePosted ? (grid - (s.Multiclass ? mine.Cp : mine.P)).ToString(Inv) : "null");
             string rejoinInfoJson = "null";
             if (race && mine != null && loss.HasValue && loss.Value > 0 && !double.IsNaN(mine.Gap))
             {
@@ -697,7 +802,7 @@ namespace IRDash
             return double.IsNaN(g) || g < 0 ? double.NaN : g;
         }
 
-        static void Relative(StringBuilder sb, Frame f, SdkSession s, List<Row> rows, Row mine, bool race)
+        static void Relative(StringBuilder sb, Frame f, SdkSession s, List<Row> rows, Row mine, bool race, bool start)
         {
             List<KeyValuePair<double, Row>> near = new List<KeyValuePair<double, Row>>();
             foreach (Row r in rows)
@@ -733,7 +838,14 @@ namespace IRDash
             {
                 Row r = near[k].Value;
                 int lap = 0;
-                if (race && r != mine) { double d = Math.Round(At(f, "CarIdxLap", r.Idx) + r.Pct - myLap, MidpointRounding.AwayFromZero); lap = d > 0 ? 1 : d < 0 ? -1 : 0; }
+                if (race && !start && r != mine)
+                {
+                    double diff = r.Prog >= 0 && mine.Prog >= 0 && At(f, "CarIdxLap", r.Idx) >= 1 && At(f, "CarIdxLap", mine.Idx) >= 1
+                        ? (r.Prog - mine.Prog)
+                        : (At(f, "CarIdxLap", r.Idx) + r.Pct - myLap);
+                    double d = Math.Round(diff, MidpointRounding.AwayFromZero);
+                    lap = d > 0 ? 1 : d < 0 ? -1 : 0;
+                }
                 double gap = gaps[k - from];
                 if (k > from) sb.Append(',');
                 sb.Append("{\"idx\":").Append(r.Idx).Append(",\"p\":").Append(r.P).Append(",\"num\":").Append(Json_.S(r.D.Num)).Append(",\"name\":").Append(Json_.S(r.D.ShortName))

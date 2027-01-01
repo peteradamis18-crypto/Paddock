@@ -156,7 +156,7 @@ const P = {
       '</div></section>' +
       '<section class="rl-top">' +
       '<div class="rl-bar"><button type="button" class="btn rl-back">← OVERVIEW</button><span class="rl-sess-title"></span>' +
-      '<span class="rl-hint">DRAG TO ZOOM · DBL-CLICK RESET</span><button type="button" class="btn ghost rl-split-btn">SPLIT VIDEO</button><button type="button" class="btn ghost rl-hud-btn">HUD EXPORT</button><span class="rl-hud-pill" hidden></span><button type="button" class="btn ghost rl-reset" hidden>FULL LAP</button></div>' +
+      '<span class="rl-hint">DRAG TO ZOOM</span><button type="button" class="btn ghost rl-split-btn">SPLIT VIDEO</button><button type="button" class="btn ghost rl-hud-btn">BROADCAST HUD</button><span class="rl-hud-pill" hidden></span><button type="button" class="btn ghost rl-reset" hidden>FULL LAP</button></div>' +
       '<div class="rl-pick" aria-label="Laps"></div><div class="rl-sum"><span class="rl-vs"></span><span class="rl-opt"></span></div></section>' +
       '<section class="rl-msect" aria-label="Micro-sectors"></section>' +
       '<section class="rl-stack" aria-label="Traces"><div class="rl-chart"></div><div class="rl-readout" aria-live="off"></div><p class="rl-noref" hidden>NO REFERENCE</p></section>' +
@@ -331,10 +331,10 @@ const P = {
     const refStart = refNo != null && num(startMap[refNo]) ? startMap[refNo] : null;
     const hasTraces = !!(P.tr && P.tr.A && P.tr.A.t && P.tr.R && P.tr.R.t);
     let reason = '';
-    if (!clipId) reason = 'NO RECORDED VIDEO FOR THIS SESSION';
-    else if (refNo == null) reason = 'SELECT A SESSION LAP AS REFERENCE';
-    else if (lapStart == null || refStart == null) reason = 'VIDEO MISSING LAP TIMESTAMPS';
-    else if (!hasTraces) reason = 'WAITING FOR LAP TRACES';
+    if (!clipId) reason = 'NO VIDEO';
+    else if (refNo == null) reason = 'SELECT SESSION REF';
+    else if (lapStart == null || refStart == null) reason = 'NO LAP SYNC';
+    else if (!hasTraces) reason = 'READING TRACES';
     return { ready: !reason, clipId, lapNo, refNo, lapStart, refStart, reason };
   },
   syncSplitBtn() {
@@ -343,7 +343,7 @@ const P = {
     if (btn) {
       btn.classList.toggle('ready', info.ready);
       btn.classList.toggle('dim', !info.ready);
-      btn.title = info.ready ? 'Open distance-synced split-screen corner video comparator' : info.reason;
+      btn.title = info.ready ? 'Split-screen lap video' : info.reason;
     }
     const hbtn = P.$('.rl-hud-btn');
     if (hbtn) {
@@ -352,15 +352,15 @@ const P = {
       hbtn.classList.toggle('ready', canHud && !running);
       hbtn.classList.toggle('dim', !canHud && !running);
       hbtn.disabled = running;
-      hbtn.textContent = running ? ('HUD ' + Math.max(1, Math.min(99, P.hudState.progressPct || 1)) + '%') : 'HUD EXPORT';
-      hbtn.title = canHud ? ('Burn 60 fps NVENC Broadcast HUD for Lap ' + info.lapNo) : (info.reason || 'NO RECORDED VIDEO FOR THIS LAP');
+      hbtn.textContent = running ? ('HUD ' + Math.max(1, Math.min(99, P.hudState.progressPct || 1)) + '%') : 'BROADCAST HUD';
+      hbtn.title = canHud ? ('Export broadcast HUD for Lap ' + info.lapNo) : (info.reason || 'NO LAP VIDEO');
     }
   },
   async exportHudLap() {
     const info = P.videoInfo();
     const canHud = info.ready || !!(info.clipId && info.lapNo != null && info.lapStart != null);
     if (!canHud) {
-      P.showSplitNotice(info.reason || 'NO RECORDED VIDEO FOR THIS LAP');
+      P.showSplitNotice(info.reason || 'NO LAP VIDEO');
       return;
     }
     const targetId = P.session().id || info.clipId;
@@ -368,7 +368,7 @@ const P = {
     try {
       const res = await fetch('/api/do?c=hudburn&a=' + encodeURIComponent(arg), { cache: 'no-store' });
       if (!res.ok) {
-        P.showSplitNotice('HUD EXPORT BUSY OR UNAVAILABLE');
+        P.showSplitNotice('HUD UNAVAILABLE');
         return;
       }
       P.hudState = { state: 'running', progressPct: 2, lap: info.lapNo, outUrl: '', error: '' };
@@ -376,7 +376,7 @@ const P = {
       P.drawHudPill();
       P.pollHud();
     } catch (e) {
-      P.showSplitNotice('HUD EXPORT REQUEST FAILED');
+      P.showSplitNotice('HUD FAILED');
     }
   },
   async cancelHudLap() {
@@ -513,7 +513,7 @@ const P = {
     if (isG61) {
       const pick = g61Res && (g61Res[g61Tier] || g61Res.target || g61Res.pro);
       if (g61Res && g61Res.ok && pick && pick.trace) P.g61Ref = pick;
-      else if (g61Res && g61Res.configured === false) P.g61Note = 'ADD G61 API TOKEN';
+      else if (g61Res && g61Res.configured === false) P.g61Note = 'G61 KEY NEEDED';
       else P.g61Note = (g61Res && g61Res.error ? String(g61Res.error) : 'NO G61 TRACE').toUpperCase();
     }
     try { P.tr = P.traces(readPwb(buf), s, P.g61Ref); } catch (e) { P.tr = null; P.msgStack('TRACES NOT READ'); return; }
@@ -767,7 +767,7 @@ const P = {
       }
       pills.push('<span role="button" tabindex="0" class="ms-pill ' + cls + '" data-ms="' + i + '" data-m0="' + m0.toFixed(1) + '" data-m1="' + m1.toFixed(1) + '" title="' + esc(tip) + '"></span>');
     }
-    box.innerHTML = '<span class="ms-lbl">24 MICRO-SECTORS</span><div class="ms-bar">' + pills.join('') + '</div>';
+    box.innerHTML = '<span class="ms-lbl">SECTORS</span><div class="ms-bar">' + pills.join('') + '</div>';
   },
 
   // ---------------------------------------------------------------- the cursor, zoom and the deck
@@ -1072,7 +1072,7 @@ const P = {
   openSplitVideo() {
     const info = P.videoInfo();
     if (!info.ready) {
-      P.showSplitNotice(info.reason || 'NO RECORDED VIDEO FOR THIS SESSION');
+      P.showSplitNotice(info.reason || 'NO VIDEO');
       return;
     }
     P.closeSplitVideo();
@@ -1105,7 +1105,7 @@ const P = {
     modal.innerHTML =
       '<div class="sv-head">' +
         '<div class="sv-title-box">' +
-          '<span class="sv-title">SPLIT-SCREEN CORNER COMPARATOR</span>' +
+          '<span class="sv-title">SPLIT VIDEO</span>' +
           '<span class="sv-sub">' + esc([s.track, s.car].filter(Boolean).join(DOT).toUpperCase()) + '</span>' +
         '</div>' +
         '<div class="sv-corners">' + cornerPills + '</div>' +
@@ -1118,7 +1118,7 @@ const P = {
           telDeck('ref') +
         '</div>' +
         '<div class="sv-pane lap">' +
-          '<div class="sv-phead"><span class="sv-badge lap">YOUR LAP</span><b>LAP ' + esc(info.lapNo) + (lapTimeTxt ? DOT + esc(lapTimeTxt) : '') + '</b></div>' +
+          '<div class="sv-phead"><span class="sv-badge lap">THIS LAP</span><b>LAP ' + esc(info.lapNo) + (lapTimeTxt ? DOT + esc(lapTimeTxt) : '') + '</b></div>' +
           '<div class="sv-vwrap"><video class="sv-vid sv-vid-lap" playsinline muted preload="auto"></video><div class="sv-verr" hidden>VIDEO UNAVAILABLE</div></div>' +
           telDeck('lap') +
         '</div>' +

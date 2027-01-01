@@ -176,6 +176,7 @@ const Shell = {
   init() {
     Race.init();
     ShowroomOverlay.init($('showroomHost'), data);
+    TopAppsMenu.init();
     document.querySelectorAll('.door').forEach(b => b.addEventListener('click', () => this.go(b.dataset.door, { from: 'press', why: 'door' })));
     const rigBtn = $('shellRig');
     if (rigBtn) rigBtn.addEventListener('click', () => this.go('rig', { from: 'press', why: 'rig-pill' }));
@@ -383,6 +384,7 @@ const Race = {
       this.el.hidden = !on;
       document.body.classList.toggle('race-on', on);
       if (on) {
+        TopAppsMenu.hide();
         Startup.stop();
         if (ShowroomOverlay.active) ShowroomOverlay.hide();
         try { const f = $('raceFrame'); if (f && f.contentWindow && f.contentWindow.RacePage && f.contentWindow.RacePage.onShow) f.contentWindow.RacePage.onShow(); } catch (e) { }
@@ -543,6 +545,93 @@ const Banner = {
   },
 };
 
+/* ---------------- Top-Screen Apps menu (1-click utility switcher & yield) ---------------- */
+const TOP_APP_ITEMS = [
+  { act: 'simhub', label: 'SIMHUB ON TOP' },
+  { act: 'tuner', label: 'SIMUCUBE ON TOP' },
+  { act: 'tradingpaints', label: 'TRADING PAINTS' },
+  { sep: true },
+  { act: 'rescue', label: 'PULL HIDDEN APP UP' },
+  { act: 'yield', label: 'YIELD TOP SCREEN' },
+];
+const TopAppsMenu = {
+  open: false, wrap: null, btn: null, menu: null,
+  init() {
+    const status = document.querySelector('#shellTop .shell-status');
+    if (!status || $('shellAppsWrap')) return;
+    const wrap = document.createElement('div');
+    wrap.id = 'shellAppsWrap';
+    wrap.className = 'apps-wrap';
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = 'shellApps';
+    btn.className = 'st-pill st-apps';
+    btn.setAttribute('aria-haspopup', 'menu');
+    btn.setAttribute('aria-expanded', 'false');
+    btn.title = 'Top Screen Apps';
+    btn.textContent = 'APPS';
+
+    const menu = document.createElement('div');
+    menu.id = 'shellAppsMenu';
+    menu.className = 'apps-menu';
+    menu.setAttribute('role', 'menu');
+    menu.hidden = true;
+
+    for (const item of TOP_APP_ITEMS) {
+      if (item.sep) {
+        const sep = document.createElement('div');
+        sep.className = 'apps-sep';
+        sep.setAttribute('role', 'separator');
+        menu.appendChild(sep);
+        continue;
+      }
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'apps-item';
+      b.setAttribute('role', 'menuitem');
+      b.dataset.topapp = item.act;
+      b.textContent = item.label;
+      b.addEventListener('click', () => this.run(item.act));
+      menu.appendChild(b);
+    }
+
+    wrap.appendChild(btn);
+    wrap.appendChild(menu);
+    const clk = status.querySelector('.st-clock');
+    if (clk) status.insertBefore(wrap, clk); else status.appendChild(wrap);
+    this.wrap = wrap; this.btn = btn; this.menu = menu;
+
+    btn.addEventListener('click', e => { e.stopPropagation(); this.toggle(); });
+    document.addEventListener('pointerdown', e => {
+      if (this.open && this.wrap && !this.wrap.contains(e.target)) this.hide();
+    });
+    window.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && this.open) { e.preventDefault(); this.hide(); }
+    });
+    window.addEventListener('blur', () => { if (this.open) this.hide(); });
+  },
+  toggle() { if (this.open) this.hide(); else this.show(); },
+  show() {
+    if (!this.menu || !this.btn) return;
+    this.open = true;
+    this.menu.hidden = false;
+    this.btn.setAttribute('aria-expanded', 'true');
+    this.btn.classList.add('open');
+  },
+  hide() {
+    if (!this.menu || !this.btn) return;
+    this.open = false;
+    this.menu.hidden = true;
+    this.btn.setAttribute('aria-expanded', 'false');
+    this.btn.classList.remove('open');
+  },
+  run(act) {
+    this.hide();
+    Shell.tell('/api/do?c=topapp&a=' + encodeURIComponent(act));
+  },
+};
+
 /* ---------------- Live digital clock & date in header (replaces wasted 720px center watch) ---------------- */
 const Dates = {
   lastMin: '',
@@ -581,5 +670,5 @@ const Startup = {
 window.RaceSwitch = { get on() { return Race.on; } };
 window.UI = { get flagName() { return Flags.flagName; }, get flagText() { return Flags.flagText; }, live: () => Race.fresh() };
 window.Shell = Shell; window.ShellIdle = Idle; window.ShellRace = Race; window.ShellBanner = Banner;
-window.ShellGuests = Guests; window.ShellStartup = StartupMod; window.ShellShowroom = ShowroomOverlay; window.ShellStatus = HeaderStatus; window.Flags = Flags;
+window.ShellGuests = Guests; window.ShellStartup = StartupMod; window.ShellShowroom = ShowroomOverlay; window.ShellStatus = HeaderStatus; window.ShellApps = TopAppsMenu; window.Flags = Flags;
 Shell.init();
