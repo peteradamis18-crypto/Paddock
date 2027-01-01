@@ -643,7 +643,11 @@ const R = {
         '</section>' +
 
         '<section class="rg-card">' +
-          '<div class="rg-ch"><span>SOUND MIXER</span><button type="button" class="btn ghost sm" data-c="startupsound" data-a="' + (sndOn ? 'off' : 'on') + '">START-UP SOUND: ' + (sndOn ? 'ON' : 'OFF') + '</button></div>' +
+          '<div class="rg-ch"><span>SOUND MIXER</span><div class="rg-pills">' +
+            '<button type="button" class="btn ghost sm" data-c="audiosync" data-a="sync"' + (R.sessionOn() ? ' disabled' : '') + '>SYNC AUDIO</button>' +
+            '<button type="button" class="btn ghost sm" data-c="audiosync" data-a="radiocheck">RADIO CHECK</button>' +
+            '<button type="button" class="btn ghost sm" data-c="startupsound" data-a="' + (sndOn ? 'off' : 'on') + '">START-UP: ' + (sndOn ? 'ON' : 'OFF') + '</button>' +
+          '</div></div>' +
           '<div class="btn-grid3">' +
             [['race', 'RACE'], ['cruise', 'CRUISE'], ['night', 'NIGHT']].map(p =>
               '<button type="button" class="tile-btn' + (snd.preset === p[0] ? ' on' : '') + '" data-c="sndpreset" data-a="' + p[0] + '"><b>' + p[1] + '</b></button>').join('') +

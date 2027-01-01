@@ -55,6 +55,27 @@ function parseGpsStrings(list) {
   return out.length >= 8 ? out : null;
 }
 
+function smoothClosedPts(pts, passes) {
+  if (!Array.isArray(pts) || pts.length < 16) return pts;
+  let cur = pts.map(p => [p[0], p[1]]);
+  const n = cur.length;
+  for (let pass = 0; pass < (passes || 3); pass++) {
+    const nxt = new Array(n);
+    for (let i = 0; i < n; i++) {
+      const a = cur[(i - 1 + n) % n], b = cur[i], c = cur[(i + 1) % n];
+      nxt[i] = [a[0] * 0.25 + b[0] * 0.5 + c[0] * 0.25, a[1] * 0.25 + b[1] * 0.5 + c[1] * 0.25];
+    }
+    cur = nxt;
+  }
+  return cur;
+}
+
+function fmtCircuitLen(m, unit) {
+  if (!num(m) || m <= 0) return '–';
+  if (unit !== 'km/h') return (m / 1609.344).toFixed(2) + ' MI';
+  return Math.round(m).toLocaleString() + ' M';
+}
+
 function fmtLap(sec) {
   if (!num(sec) || sec <= 0) return '–';
   const mins = Math.floor(sec / 60);
@@ -371,7 +392,7 @@ const ShowroomOverlay = {
     const bestFmt = t.bestLapFmt || fmtLap(t.bestLapTime);
     const pitSec = num(t.pitLossSec) ? t.pitLossSec : 34.0;
     const speedUnit = t.units === 'metric' ? 'KM/H' : 'MPH';
-    const lenStr = num(t.trackLenM) && t.trackLenM > 0 ? Math.round(t.trackLenM).toLocaleString() + ' M' : '–';
+    const lenStr = fmtCircuitLen(t.trackLenM, t.units === 'metric' ? 'km/h' : 'mph');
 
     pan.innerHTML =
       '<div class="sr-a3 enter">' +
@@ -439,7 +460,7 @@ const ShowroomOverlay = {
               '</div>' +
               '<div class="sr-ms-stats">' +
                 '<div class="sr-mini"><span>BEST LAP</span><b class="gold">' + esc(bestFmt) + '</b></div>' +
-                '<div class="sr-mini"><span>CIRCUIT</span><b>' + esc(lenStr) + '</b></div>' +
+                '<div class="sr-mini"><span>CIRCUIT</span><b id="srCircuitLen">' + esc(lenStr) + '</b></div>' +
                 '<div class="sr-mini"><span>PIT LOSS</span><b class="gold">' + esc(pitSec.toFixed(1) + ' S') + '</b></div>' +
                 '<div class="sr-mini"><span>REJOIN OFFSET</span><b id="srRejoinPct">–</b></div>' +
               '</div>' +
@@ -483,7 +504,7 @@ const ShowroomOverlay = {
     this.telemData = {
       key,
       hasPwb: false,
-      pts: pts || this.fallbackOvalPts(),
+      pts: smoothClosedPts(pts || this.fallbackOvalPts(), 3),
       corners: (rv && rv.map && Array.isArray(rv.map.corners)) ? rv.map.corners : [],
       delta5m: (rv && rv.map && Array.isArray(rv.map.delta5m)) ? rv.map.delta5m : null,
       speed5m: (rv && rv.map && Array.isArray(rv.map.speed5m)) ? rv.map.speed5m : null,
@@ -551,7 +572,11 @@ const ShowroomOverlay = {
       if (this.telemData && this.telemData.key === key) {
         this.telemData.hasPwb = true;
         this.telemData.pwb = { n, lapT, spd, thr, brk, abs, str, gear, lat, lon, delta, spMult, strMult };
-        if (num(h.lengthM) && h.lengthM > 100) this.telemData.lengthM = h.lengthM;
+        if (num(h.lengthM) && h.lengthM > 100) {
+          this.telemData.lengthM = h.lengthM;
+          const clEl = this.host ? this.host.querySelector('#srCircuitLen') : null;
+          if (clEl) clEl.textContent = fmtCircuitLen(h.lengthM, unit);
+        }
         if (lapT && lapT.length > 2 && lapT[lapT.length - 1] > 5) this.telemData.lapTime = lapT[lapT.length - 1];
         this.telemData.ggScatter = ggScatter;
         const stEl = this.host ? this.host.querySelector('#srMapStatus') : null;
@@ -645,8 +670,10 @@ const ShowroomOverlay = {
     // Gentle time-warp for long circuits (> 45s) so friends see multiple corners & braking zones in 16s
     const playbackRate = td.lapTime > 45 ? Math.min(2.6, td.lapTime / 28.0) : 1.0;
     const elapsedSec = ((now - this.simStartMs) / 1000.0) * playbackRate;
-    const lapPct = ((elapsedSec / Math.max(10, td.lapTime)) % 1 + 1) % 1;
-    const pitFrac = clamp(td.pitLossSec / Math.max(10, td.lapTime), 0.08, 0.92);
+    const lapSec = Math.max(5, td.lapTime);
+    const lapPct = ((elapsedSec / lapSec) % 1 + 1) % 1;
+    const pitLaps = Math.floor(td.pitLossSec / lapSec);
+    const pitFrac = (td.pitLossSec - pitLaps * lapSec) / lapSec;
     const rejoinPct = ((lapPct - pitFrac) % 1 + 1) % 1;
 
     const sample = this.sampleTelemetry(td, lapPct);
@@ -670,7 +697,12 @@ const ShowroomOverlay = {
     const rejEl = this.host.querySelector('#srRejoinPct');
 
     if (spdEl) spdEl.textContent = Math.round(sample.speed);
-    if (distEl) distEl.textContent = Math.round(lapPct * td.lengthM).toLocaleString() + ' M · ' + Math.round(lapPct * 100) + '% LAP';
+    if (distEl) {
+      const distTxt = td.unit === 'km/h'
+        ? Math.round(lapPct * td.lengthM).toLocaleString() + ' M'
+        : Math.round(lapPct * td.lengthM * 3.28084).toLocaleString() + ' FT';
+      distEl.textContent = distTxt + ' · ' + Math.round(lapPct * 100) + '% LAP';
+    }
     if (gearEl) gearEl.textContent = sample.gear <= 0 ? (sample.gear < 0 ? 'R' : 'N') : String(sample.gear);
     if (clkEl) clkEl.textContent = fmtLap(sample.tSec);
     if (deltaEl) {
@@ -704,7 +736,12 @@ const ShowroomOverlay = {
     }
     if (strVal) strVal.textContent = Math.round(sample.steer) + '°';
     if (ggVal) ggVal.textContent = sample.latG.toFixed(1) + 'G LAT · ' + sample.lonG.toFixed(1) + 'G LON';
-    if (rejEl) rejEl.textContent = Math.round(rejoinPct * 100) + '% LAP (' + Math.round(rejoinPct * td.lengthM).toLocaleString() + ' M)';
+    if (rejEl) {
+      const distStr = td.unit === 'km/h'
+        ? Math.round(rejoinPct * td.lengthM).toLocaleString() + ' M'
+        : Math.round(rejoinPct * td.lengthM * 3.28084).toLocaleString() + ' FT';
+      rejEl.textContent = (pitLaps > 0 ? '-' + pitLaps + 'L · ' : '') + Math.round(rejoinPct * 100) + '% LAP (' + distStr + ')';
+    }
 
     // Micro-sector 24-cell sweep
     const curMs = clamp(Math.floor(lapPct * 24), 0, 23);

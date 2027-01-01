@@ -496,8 +496,18 @@ namespace IRDash
                 if (e == null) continue;
                 if (count > 0) sb.Append(',');
                 bool chg = changedKeys != null && changedKeys.Contains(e.Key);
+                string dispVal = e.Value;
+                if (spec.Label.IndexOf("PSI", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                    !string.Equals(DisplayUnits.Current, "metric", StringComparison.OrdinalIgnoreCase) &&
+                    dispVal.IndexOf("kPa", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    Match pm = Regex.Match(dispVal, @"([0-9]+(?:\.[0-9]+)?)");
+                    double kpa;
+                    if (pm.Success && double.TryParse(pm.Groups[1].Value, NumberStyles.Float, Inv, out kpa) && kpa > 0)
+                        dispVal = Math.Round(kpa * 0.1450377377, 1).ToString("0.0", Inv) + " PSI";
+                }
                 sb.Append("{\"label\":").Append(Json_.S(spec.Label))
-                  .Append(",\"value\":").Append(Json_.S(e.Value))
+                  .Append(",\"value\":").Append(Json_.S(dispVal))
                   .Append(",\"key\":").Append(Json_.S(e.Key))
                   .Append(",\"changed\":").Append(chg ? "true" : "false")
                   .Append('}');

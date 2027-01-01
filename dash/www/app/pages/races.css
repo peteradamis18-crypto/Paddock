@@ -84,8 +84,8 @@
 
 .rc .c-foot { display: flex; align-items: center; gap: 16px; font-size: var(--t-body); line-height: 1.25; white-space: nowrap;
   height: 56px; margin: 0 -24px -16px; padding: 0 24px; background: color-mix(in srgb, var(--panel) 88%, transparent); }
-.rc .c-foot .where { flex: 1; min-width: 0; overflow: hidden; color: var(--ink-2); }
-.rc .c-foot .hl { color: var(--gold); font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; }
+.rc .c-foot .where { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink-2); }
+.rc .c-foot .hl { flex: none; color: var(--gold); font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; }
 .rc .c-foot .sof { flex: none; color: var(--ink-2); font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; font-variant-numeric: tabular-nums; }
 
 .rc .card > .tick { position: absolute; top: 16px; left: 24px; width: 40px; height: 40px; border-radius: 6px; border: 3px solid var(--ink);

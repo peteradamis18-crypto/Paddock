@@ -35,6 +35,12 @@ namespace IRDash
         public const double MaxLap = 900;                    // longer is a car parked on track
         // shorter is a reset or a blip. Not a const only so the recorder test can lower it (its pretend laps are 6-9 s); the test reset puts 15 back.
         public static double MinLap = 15;
+        // Track-length-aware floor so short ovals (e.g. 0.4 mi Southern National, ~14.4 s laps) are never rejected as "short".
+        public static double MinLapFor(double trackLenM)
+        {
+            if (trackLenM <= 0 || double.IsNaN(trackLenM)) return MinLap;
+            return Math.Max(5.0, Math.Min(MinLap, trackLenM / 120.0));
+        }
         // The first change of LapLastLapTime after the line is iRacing's time for that lap. Ours (line to line) can differ: lap 1 of a race is timed
         // by iRacing from the start (12 Nov: 101.580 against our 98.809). More than 5 % apart = something else happened (a reset): not its time.
         public const double TimeTolPart = 0.05;
@@ -44,10 +50,15 @@ namespace IRDash
         // before the line (<= 0 none). bestAfter: its best lap within the window after the line (-1 none). haveBest: the file has that channel.
         public static bool Judge(int lapNo, double time, bool timed, bool pit, bool incident, bool haveBest, double bestBefore, double bestAfter, out string why)
         {
+            return Judge(lapNo, time, timed, pit, incident, haveBest, bestBefore, bestAfter, MinLap, out why);
+        }
+
+        public static bool Judge(int lapNo, double time, bool timed, bool pit, bool incident, bool haveBest, double bestBefore, double bestAfter, double minLap, out string why)
+        {
             if (lapNo <= 0) { why = "lap0"; return false; }                       // the formation or out lap: never a lap
             if (pit) { why = "pit"; return false; }
             if (!timed) { why = "no-time"; return false; }
-            if (time < MinLap || time > MaxLap) { why = "short"; return false; }
+            if (time < minLap || time > MaxLap) { why = "short"; return false; }
             if (haveBest && (bestBefore <= 0 || time < bestBefore - Slack))
             {
                 // quicker than iRacing's best so far: iRacing's own verdict decides. Its best became this lap = counted, even with an incident
@@ -225,6 +236,20 @@ namespace IRDash
             f.File = Path.GetFileName(t.Path); f.Size = t.Fs.Length; f.Rules = LapRules.Version; f.StartUtc = t.StartUtc;
             f.Track = t.YamlValue("TrackDisplayName"); f.Config = t.YamlValue("TrackConfigName"); f.TrackId = t.YamlValue("TrackID");
             f.Car = CarOf(t.Yaml);
+            double trackLenM = 0;
+            try
+            {
+                string tl = t.YamlValue("TrackLength");
+                Match tm = Regex.Match(tl ?? "", @"([0-9]+(?:\.[0-9]+)?)");
+                if (tm.Success)
+                {
+                    double km;
+                    if (double.TryParse(tm.Groups[1].Value, NumberStyles.Float, Inv, out km) && km > 0)
+                        trackLenM = (tl ?? "").IndexOf("km", StringComparison.OrdinalIgnoreCase) >= 0 ? km * 1000.0 : km * 1609.344;
+                }
+            }
+            catch { }
+            double minLap = LapRules.MinLapFor(trackLenM);
             VarDef vSt = t.Var("SessionTime"), vLap = t.Var("Lap"), vPct = t.Var("LapDistPct"), vOn = t.Var("IsOnTrack"), vPit = t.Var("OnPitRoad"),
                    vSurf = t.Var("PlayerTrackSurface"), vLlt = t.Var("LapLastLapTime"), vBest = t.Var("LapBestLapTime"), vInc = t.Var("PlayerCarMyIncidentCount"), vSn = t.Var("SessionNum");
             if (vSt == null || vLap == null || vPct == null || vOn == null) return f;
@@ -286,7 +311,7 @@ namespace IRDash
                     for (int x = Math.Max(b, at); x < end; x++) if (best[x] > 1 && (ba < 0 || best[x] < ba)) ba = best[x];
                 }
                 string why;
-                l.Counted = LapRules.Judge(l.N, l.Time, timed, l.Pit, l.Incident, best != null, bb, ba, out why);
+                l.Counted = LapRules.Judge(l.N, l.Time, timed, l.Pit, l.Incident, best != null, bb, ba, minLap, out why);
                 l.Why = why;
                 // the recording stopped less than 4 s after the line (he left the car): the file cannot know iRacing's time - its own reason, not "no-time"
                 if (why == "no-time" && announced < 0 && b + win > n) l.Why = "file-end";
@@ -396,6 +421,11 @@ namespace IRDash
                         l.StartRecord = (long)Num(x, "startRecord"); l.EndRecord = (long)Num(x, "endRecord"); l.SessionNum = x.ContainsKey("session") ? (int)Num(x, "session") : -1;
                         f.Laps.Add(l);
                     }
+                // Auto-heal legacy short-oval caches where real laps (5..15 s) were discarded under the old hardcoded 15 s floor
+                int falseShort = 0;
+                for (int li = 0; li < f.Laps.Count; li++)
+                    if (f.Laps[li].Why == "short" && f.Laps[li].Time >= 5.0 && f.Laps[li].Time < LapRules.MinLap) falseShort++;
+                if (falseShort >= 2) return null;
                 return f;
             }
             catch { return null; }

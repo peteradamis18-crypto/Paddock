@@ -501,9 +501,9 @@ const G = {
         r.innerHTML = '<span class="grg-meta">' + cnt + ' AI ROSTERS</span>' +
           '<button type="button" class="btn ghost sm" data-c="rosters" data-a="sync"' + (G.busy() ? ' disabled' : '') + '>SYNC ROSTERS</button>';
       } else if (G.tab === 'livery') {
-        const tgas = G.liv ? (G.liv.tgaCount || 0) : 0;
+        const uniqPaints = (G.liv && Array.isArray(G.liv.local) ? G.liv.local.length : 0) || (G.liv ? (G.liv.tgaCount || 0) : 0);
         const targetCar = G.selectedLivCar();
-        r.innerHTML = '<span class="grg-meta">' + tgas + ' PAINTS</span>' +
+        r.innerHTML = '<span class="grg-meta">' + uniqPaints + (uniqPaints === 1 ? ' PAINT' : ' PAINTS') + '</span>' +
           '<button type="button" class="btn ghost sm" data-c="livery" data-a="reload">RELOAD PAINTS</button>' +
           '<button type="button" class="btn ghost sm" data-c="livery" data-a="' + esc(targetCar ? 'open:' + targetCar : 'open') + '">OPEN FOLDER</button>';
       } else {
@@ -900,7 +900,7 @@ const G = {
           '<div class="lv-tp">' +
             '<span class="k">TRADING PAINTS</span>' +
             '<b class="' + (tpInstalled ? 'ok' : 'warn') + '">' + (tpRunning ? 'RUNNING' : tpInstalled ? 'INSTALLED' : 'INSTALLER READY') + '</b>' +
-            '<span>' + (lv.folders || 0) + ' CARS · ' + (lv.tgaCount || 0) + ' PAINTS</span>' +
+            '<span>' + (lv.folders || 0) + ' CARS · ' + allCards.length + ' INSTALLED</span>' +
             '<div class="lv-tp-acts">' +
               '<button type="button" class="btn" data-tp-go="1">' + (tpRunning ? 'OPEN' : tpInstalled ? 'LAUNCH' : 'INSTALL TRADING PAINTS') + '</button>' +
               '<button type="button" class="btn gold" data-c="liverypack" data-a="install_starter">STARTER PACK</button>' +
@@ -1026,10 +1026,20 @@ const G = {
     };
     const name = String(snap.setupName || snap.driverSetupName || snap.name || findVal([/driversetupname/i, /setupname/i]) || 'CUSTOM').trim();
     const brakeBias = findVal([/brake.?bias/i, /dcbrakebias/i, /\bbb\b/i]);
-    const lf = findVal([/lf.*cold/i, /leftfront.*cold/i, /cold.*lf/i, /^lf$/i, /tires\.lf/i]);
-    const rf = findVal([/rf.*cold/i, /rightfront.*cold/i, /cold.*rf/i, /^rf$/i, /tires\.rf/i]);
-    const lr = findVal([/lr.*cold/i, /leftrear.*cold/i, /cold.*lr/i, /^lr$/i, /tires\.lr/i]);
-    const rr = findVal([/rr.*cold/i, /rightrear.*cold/i, /cold.*rr/i, /^rr$/i, /tires\.rr/i]);
+    const toPsi = v => {
+      if (!v) return '';
+      const s = String(v);
+      const units = (G.st && G.st.settings && G.st.settings.units) || 'imperial';
+      if (units !== 'metric' && /kpa/i.test(s)) {
+        const m = s.match(/([0-9]+(?:\.[0-9]+)?)/);
+        if (m) return (parseFloat(m[1]) * 0.1450377377).toFixed(1) + ' PSI';
+      }
+      return s;
+    };
+    const lf = toPsi(findVal([/lf.*cold/i, /leftfront.*cold/i, /cold.*lf/i, /^lf$/i, /tires\.lf/i]));
+    const rf = toPsi(findVal([/rf.*cold/i, /rightfront.*cold/i, /cold.*rf/i, /^rf$/i, /tires\.rf/i]));
+    const lr = toPsi(findVal([/lr.*cold/i, /leftrear.*cold/i, /cold.*lr/i, /^lr$/i, /tires\.lr/i]));
+    const rr = toPsi(findVal([/rr.*cold/i, /rightrear.*cold/i, /cold.*rr/i, /^rr$/i, /tires\.rr/i]));
     const fArb = findVal([/front.*arb/i, /farb/i, /front.*anti.?roll/i]);
     const rArb = findVal([/rear.*arb/i, /rarb/i, /rear.*anti.?roll/i]);
     const arb = fArb || rArb ? [fArb ? 'F ' + fArb : '', rArb ? 'R ' + rArb : ''].filter(Boolean).join(DOT) : findVal([/\barb\b/i, /anti.?roll/i]);
