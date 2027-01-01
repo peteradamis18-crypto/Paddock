@@ -81,7 +81,7 @@ namespace IRDash
             return Running(a.Proc, 0) ? "started " + a.Proc : null;
         }
 
-        // what one app is doing: State ok | off | profile (SimHub up but another flag profile saved); Why = 2-3 words for the screen
+        // what one app is doing: State ok | off | profile | error (SimHub up but USB/COM10 error or wrong flag profile); Why = 2-4 words for the screen
         public sealed class Look { public string Id, Name, State, Why, Profile; public bool Installed, Up; }
         public static Look Of(App a, double maxAge)
         {
@@ -93,7 +93,9 @@ namespace IRDash
             if (a.Id == "simhub")
             {
                 string name; string p = FlagProfileState(out name); l.Profile = p;
-                if (p == "other") { l.State = "profile"; l.Why = "wrong profile"; }
+                string errWhy;
+                if (AudioSync.SimHubHasRecentUsbErrors(out errWhy)) { l.State = "error"; l.Why = errWhy; }
+                else if (p == "other") { l.State = "profile"; l.Why = "wrong profile"; }
             }
             return l;
         }

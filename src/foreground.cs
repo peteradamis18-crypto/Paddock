@@ -10,7 +10,10 @@
 //      Windows lets the process that received the last input event take the foreground, and a registered hotkey is swallowed
 //      by Windows (no window, the sim included, ever sees the key). F24 is on no keyboard and bound to nothing on the rig.
 //   4. SwitchToThisWindow (the Alt+Tab path)
-// Repeated every 250 ms until the time is up. Nothing here types into, clicks or closes any window.
+//   5. SafeClick: if h is genuinely uncovered on screen (WindowFromPoint == h at a harmless margin pixel), send a real
+//      SendInput mouse click there and restore the cursor immediately. Windows unconditionally grants foreground activation
+//      on a real click onto h, bypassing foreground lock timeouts and menu/capture stalls that defeat SetForegroundWindow.
+// Repeated every 250 ms until the time is up. Nothing here types into, clicks a button on, or closes any window.
 using System;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -34,11 +37,23 @@ namespace IRDeck
         [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h, int id, uint mods, uint vk);
         [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr h, int id);
         [DllImport("user32.dll")] static extern bool PeekMessage(out MSG m, IntPtr h, uint min, uint max, uint remove);
+        [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
+        [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT p);
+        [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint flags);
+        [DllImport("user32.dll")] static extern bool GetCursorPos(out POINT p);
+        [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+        [DllImport("user32.dll")] static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, System.Text.StringBuilder sb, int max);
 
         [StructLayout(LayoutKind.Sequential)]
         struct MSG { public IntPtr hwnd; public uint message; public IntPtr wParam; public IntPtr lParam; public uint time; public int x, y; }
+        [StructLayout(LayoutKind.Sequential)]
+        struct RECT { public int Left, Top, Right, Bottom; }
+        [StructLayout(LayoutKind.Sequential)]
+        struct POINT { public int X, Y; }
 
-        const uint WM_HOTKEY = 0x0312, MOD_NOREPEAT = 0x4000, PM_REMOVE = 1, PM_NOREMOVE = 0;
+        const uint WM_HOTKEY = 0x0312, MOD_NOREPEAT = 0x4000, PM_REMOVE = 1, PM_NOREMOVE = 0, GA_ROOT = 2;
+        const uint MOUSEEVENTF_LEFTDOWN = 0x0002, MOUSEEVENTF_LEFTUP = 0x0004;
         public const byte HotVk = 0x87;       // VK_F24: irdeck's private hotkey
         public const byte HotVkDash = 0x85;   // VK_F22: irdash's (both may run at once; each registers its own)
         public const int RetryMs = 3000;      // how long a key keeps asking before it hands over to irdash
@@ -46,8 +61,26 @@ namespace IRDeck
 
         public static bool InFront(IntPtr h) { return h != IntPtr.Zero && GetForegroundWindow() == h; }
 
+        // Human-readable description of whatever window currently holds Windows keyboard focus (for failure logs).
+        public static string WhoIsInFront()
+        {
+            try
+            {
+                IntPtr fg = GetForegroundWindow();
+                if (fg == IntPtr.Zero) return "none";
+                uint pid; GetWindowThreadProcessId(fg, out pid);
+                string proc = "?";
+                try { using (Process p = Process.GetProcessById((int)pid)) proc = p.ProcessName; } catch { }
+                System.Text.StringBuilder sb = new System.Text.StringBuilder(128);
+                GetWindowText(fg, sb, sb.Capacity);
+                string t = sb.ToString().Trim();
+                return proc + " (pid " + pid + (t.Length > 0 ? ", \"" + t + "\"" : "") + ")";
+            }
+            catch { return "unknown"; }
+        }
+
         // The names of the steps, in order (tests\focus-test.ps1 reads this to prove every step is in the loop).
-        public static readonly string[] Steps = { "alt-tap", "attach-input", "hotkey", "switch-to" };
+        public static readonly string[] Steps = { "alt-tap", "attach-input", "hotkey", "switch-to", "safe-click" };
 
         // Bring h to the front within ms. Returns the step that won ("already", "alt-tap", ...) or "" when none did.
         public static string Bring(IntPtr h, int ms, byte hotVk)
@@ -63,10 +96,51 @@ namespace IRDeck
                 if (Hotkey(h, hotVk)) return "hotkey";
                 try { SwitchToThisWindow(h, true); Thread.Sleep(120); } catch { }
                 if (InFront(h)) return "switch-to";
+                if (SafeClick(h)) return "safe-click";
                 if (sw.ElapsedMilliseconds >= ms || !IsWindow(h)) return "";
                 Thread.Sleep(StepMs);
-                if (InFront(h)) return "switch-to";
+                if (InFront(h)) return "safe-click";
             }
+        }
+
+        // Step 5: safe kernel focus click on an uncovered harmless corner pixel of h (verified via WindowFromPoint == h).
+        static bool SafeClick(IntPtr h)
+        {
+            try
+            {
+                RECT r;
+                if (!GetWindowRect(h, out r)) return false;
+                int w = r.Right - r.Left, ht = r.Bottom - r.Top;
+                if (w < 80 || ht < 80) return false;
+                // Safe non-button edge pixels: bottom-left margin, bottom-right margin, top-left edge
+                POINT[] pts = {
+                    new POINT { X = r.Left + 8, Y = r.Bottom - 8 },
+                    new POINT { X = r.Right - 8, Y = r.Bottom - 8 },
+                    new POINT { X = r.Left + 8, Y = r.Top + 8 },
+                };
+                POINT target = new POINT { X = int.MinValue, Y = int.MinValue };
+                for (int i = 0; i < pts.Length; i++)
+                {
+                    IntPtr hit = WindowFromPoint(pts[i]);
+                    if (hit == h || (hit != IntPtr.Zero && GetAncestor(hit, GA_ROOT) == h))
+                    {
+                        target = pts[i];
+                        break;
+                    }
+                }
+                if (target.X == int.MinValue) return false;
+                POINT orig;
+                bool hadOrig = GetCursorPos(out orig);
+                SetCursorPos(target.X, target.Y);
+                Thread.Sleep(15);
+                mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, UIntPtr.Zero);
+                Thread.Sleep(20);
+                mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, UIntPtr.Zero);
+                if (hadOrig) SetCursorPos(orig.X, orig.Y);
+                Thread.Sleep(120);
+                return InFront(h);
+            }
+            catch { return false; }
         }
 
         static bool AltTap(IntPtr h)

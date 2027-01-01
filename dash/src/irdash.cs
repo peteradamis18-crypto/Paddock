@@ -597,7 +597,7 @@ namespace IRDash
                         if (Library.Handles(dc)) { int lc; string lj = Library.Do(dc, da, out lc); Send(s, lc, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(lj), "Access-Control-Allow-Origin: *\r\n"); return; }
                         if (RigPage.Handles(dc)) { int rc2; string rj2 = RigPage.Do(dc, da, out rc2); Send(s, rc2, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(rj2), "Access-Control-Allow-Origin: *\r\n"); return; }      // W5-1: RIG's two switches
                         bool ok = Nav.Handles(dc ?? "") ? Nav.Do(dc, da) : Overlays.Handles(dc ?? "") ? Overlays.Do(dc, da) : MyDrive.Handles(dc) ? MyDrive.Do(dc, da)
-                            : Replay.Handles(dc) ? Replay.Do(dc, da) : Gallery.Handles(dc) ? Gallery.Do(dc, da) : GalFetch.Handles(dc) ? GalFetch.Do(dc, da) : RealWeekend.Handles(dc) ? RealWeekend.Do(dc, da) : AiRosters.Handles(dc) ? AiRosters.Do(dc, da) : TvDirector.Handles(dc) ? TvDirector.Do(dc, da) : Livery.Handles(dc) ? Livery.Do(dc, da) : LiveryPack.Handles(dc) ? LiveryPack.Do(dc, da) : Setups.Handles(dc) ? Setups.Do(dc, da) : HudBurn.Handles(dc) ? HudBurn.Do(dc, da) : Showroom.Handles(dc) ? Showroom.Do(dc, da) : HaFlags.Handles(dc) ? HaFlags.Do(dc, da) : Perf.Handles(dc) ? Perf.Do(dc, da) : Vault.Handles(dc) ? Vault.Do(dc, da) : Official.Handles(dc) ? Official.Do(dc, da) : Workbench.Handles(dc) ? Workbench.Do(dc, da) : Sound.Handles(dc) ? Sound.Do(dc, da) : AcAuto.Handles(dc) ? AcAuto.Do(dc, da) : HomeAssistant.Handles(dc) ? HomeAssistant.Do(dc, da) : Protest.Handles(dc) ? Protest.Do(dc, da) : Shorts.Handles(dc) ? Shorts.Do(dc, da) : SensitSync.Handles(dc) ? SensitSync.Do(dc, da) : Engineer.Handles(dc) ? Engineer.Do(dc, da) : Debrief.Handles(dc) ? Debrief.Do(dc, da) : Phone.Handles(dc) ? Phone.Do(dc, da) : AiLevel.Handles(dc) ? AiLevel.Do(dc, da) : Guest.Do(dc ?? "", da);
+                            : Replay.Handles(dc) ? Replay.Do(dc, da) : Gallery.Handles(dc) ? Gallery.Do(dc, da) : GalFetch.Handles(dc) ? GalFetch.Do(dc, da) : RealWeekend.Handles(dc) ? RealWeekend.Do(dc, da) : AiRosters.Handles(dc) ? AiRosters.Do(dc, da) : TvDirector.Handles(dc) ? TvDirector.Do(dc, da) : Livery.Handles(dc) ? Livery.Do(dc, da) : LiveryPack.Handles(dc) ? LiveryPack.Do(dc, da) : Setups.Handles(dc) ? Setups.Do(dc, da) : HudBurn.Handles(dc) ? HudBurn.Do(dc, da) : Showroom.Handles(dc) ? Showroom.Do(dc, da) : AudioSync.Handles(dc) ? AudioSync.Do(dc, da) : HaFlags.Handles(dc) ? HaFlags.Do(dc, da) : Perf.Handles(dc) ? Perf.Do(dc, da) : Vault.Handles(dc) ? Vault.Do(dc, da) : Official.Handles(dc) ? Official.Do(dc, da) : Workbench.Handles(dc) ? Workbench.Do(dc, da) : Sound.Handles(dc) ? Sound.Do(dc, da) : AcAuto.Handles(dc) ? AcAuto.Do(dc, da) : HomeAssistant.Handles(dc) ? HomeAssistant.Do(dc, da) : Protest.Handles(dc) ? Protest.Do(dc, da) : Shorts.Handles(dc) ? Shorts.Do(dc, da) : SensitSync.Handles(dc) ? SensitSync.Do(dc, da) : Engineer.Handles(dc) ? Engineer.Do(dc, da) : Debrief.Handles(dc) ? Debrief.Do(dc, da) : Phone.Handles(dc) ? Phone.Do(dc, da) : AiLevel.Handles(dc) ? AiLevel.Do(dc, da) : Guest.Do(dc ?? "", da);
                         if (!ok && Vault.Refused != null) { KeyMsg.Set(dc, Vault.Refused, "no"); Send(s, 409, "text/plain; charset=utf-8", Encoding.UTF8.GetBytes(Vault.Refused), "Access-Control-Allow-Origin: *\r\n"); return; }      // KEEP in a session: say why
                         Send(s, ok ? 200 : 400, "text/plain", Encoding.ASCII.GetBytes(ok ? "ok" : "no"), "Access-Control-Allow-Origin: *\r\n");
                         return;
@@ -656,6 +656,7 @@ namespace IRDash
                     if (method == "GET" && path == "/api/hud") { Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(HudBurn.StatusJson()), "Access-Control-Allow-Origin: *\r\n"); return; }   // Wave 8 60 fps NVENC Broadcast HUD burn-in status
                     if (method == "GET" && path == "/api/hud/video") { var hq = ParseQuery(query); string hf; hq.TryGetValue("file", out hf); HudBurn.ServeVideo(s, hf, hdr); return; }   // Wave 8 serve burned-in HUD MP4 with Range support
                     if (method == "GET" && path == "/api/audit") { Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(SensitSync.AuditJson()), "Access-Control-Allow-Origin: *\r\n"); return; }   // Unified Command & Audit endpoint across all rig & room hardware
+                    if (method == "GET" && path == "/api/preflight") { Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(AudioSync.PreflightJson()), "Access-Control-Allow-Origin: *\r\n"); return; }   // Real 6-gate functional pre-flight health check (never lies green)
                     if (method == "GET" && path == "/api/engineer") { Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(Engineer.Json()), "Access-Control-Allow-Origin: *\r\n"); return; }   // Phase 5 Live AI Race Engineer snapshot
                     if (method == "GET" && path == "/api/engineer/ask") { var eq = ParseQuery(query); string qv; eq.TryGetValue("q", out qv); Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(Engineer.AskJson(qv)), "Access-Control-Allow-Origin: *\r\n"); return; }   // Phase 5 instant race-engineer Q&A
                     if (method == "GET" && path == "/api/engineer/context") { Send(s, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(Engineer.RichContextJson()), "Access-Control-Allow-Origin: *\r\n"); return; }   // Wave 4 rich telemetry context for Pit Radio
@@ -846,7 +847,7 @@ namespace IRDash
                         else { Send(s, 400, "text/plain", Encoding.ASCII.GetBytes("w=sim|ui")); return; }
                         if (fh == IntPtr.Zero) { Send(s, 409, "text/plain", Encoding.ASCII.GetBytes("no window")); return; }
                         string how = IRDeck.Fore.Bring(fh, 2000, IRDeck.Fore.HotVkDash);
-                        Log.W("api/focus " + fw + ": " + (how.Length > 0 ? "in front (" + how + ")" : "still behind another window"));
+                        Log.W("api/focus " + fw + ": " + (how.Length > 0 ? "in front (" + how + ")" : "still behind " + IRDeck.Fore.WhoIsInFront()));
                         Send(s, how.Length > 0 ? 200 : 409, "text/plain", Encoding.ASCII.GetBytes(how.Length > 0 ? "ok " + how : "behind"));
                         return;
                     }
@@ -1991,7 +1992,18 @@ namespace IRDash
             app("deck", "Stream Deck", Cached("StreamDeck") ? "ok" : "down");
             app("ui", "iRacing UI", Cached("iRacingUI") ? "ok" : "off");
             app("sim", "Sim", sdConnected ? "live" : SimState);
-            if (File.Exists(@"C:\Program Files (x86)\Britton IT Ltd\CrewChiefV4\CrewChiefV4.exe") || Cached("CrewChiefV4")) app("cc", "CrewChief", Cached("CrewChiefV4") ? "ok" : "off");
+            if (File.Exists(@"C:\Program Files (x86)\Britton IT Ltd\CrewChiefV4\CrewChiefV4.exe") || Cached("CrewChiefV4"))
+            {
+                string ccState = "off", ccWhy = "not running";
+                if (Cached("CrewChiefV4"))
+                {
+                    string cg, dg, why; bool act, match;
+                    if (AudioSync.InspectCrewChiefAudio(out cg, out dg, out act, out match, out why)) { ccState = "ok"; ccWhy = "audio verified"; }
+                    else { ccState = "error"; ccWhy = string.IsNullOrEmpty(why) ? "audio mismatch" : why; }
+                }
+                if (sb[sb.Length - 1] == '}') sb.Append(',');
+                sb.Append("{\"id\":\"cc\",\"name\":\"CrewChief\",\"state\":").Append(Json_.S(ccState)).Append(",\"why\":").Append(Json_.S(ccWhy)).Append('}');
+            }
             // always listed when installed, so overlays that failed to start show up as "off"
             if (Cached("irdashies") || Directory.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "irdashies")))
                 app("overlays", "Overlays", Cached("irdashies") ? "ok" : "off");
@@ -2876,11 +2888,13 @@ namespace IRDash
                 bool ir = Running("iRacingService64") || Running("iRacingUI");
                 add("iRacing", ir, ir ? "telemetry link armed" : "not running");
                 bool cc = Running("CrewChiefV4");
-                add("Spotter", cc, cc ? "CrewChief on the radio" : "not running");
+                string ccCg = "", ccDg = "", ccWhy = ""; bool ccAct = false, ccMatch = false;
+                bool ccAudioOk = cc && AudioSync.InspectCrewChiefAudio(out ccCg, out ccDg, out ccAct, out ccMatch, out ccWhy);
+                add("Spotter", ccAudioOk, !cc ? "not running" : (ccAudioOk ? "CrewChief on active audio" : ccWhy));
                 bool ov = Running("irdashies");
                 add("Overlays", ov, ov ? "relative · blind spot · delta" : "not running");
-                bool bk = Running("bk-connect");
-                add("Haptics", bk, bk ? "ButtKicker connected" : "not running");
+                bool sh = Running("cockpit_v2");
+                add("Haptics", sh, sh ? "SensitHaptics connected" : "not running");
                 cached = "{\"items\":[" + string.Join(",", items.ToArray()) + "]}";
                 cachedAt = DateTime.Now;
                 return cached;

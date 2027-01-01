@@ -782,7 +782,7 @@ namespace IRDeck
             Log("[forward] Windows kept another window in front for " + (ms / 1000) + " s - asking irdash");
             string dash = AskDashForward("sim");
             if (Fore.InFront(SimWindow())) { Log("[forward] iRacing in front (irdash: " + dash + ")"); return true; }
-            Log("[forward] still behind another window (irdash: " + dash + ")");
+            Log("[forward] still behind " + Fore.WhoIsInFront() + " (irdash: " + dash + ")");
             return false;
         }
 

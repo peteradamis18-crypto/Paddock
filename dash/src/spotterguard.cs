@@ -28,7 +28,7 @@ namespace IRDash
         static void Loop()
         {
             bool simWas = false, connectedWas = false;
-            int checksLeft = 0; DateTime nextCheck = DateTime.MinValue;
+            int checksLeft = 0; DateTime nextCheck = DateTime.MinValue, lastAudioCheck = DateTime.MinValue;
             while (true)
             {
                 Thread.Sleep(2000);
@@ -38,7 +38,16 @@ namespace IRDash
                     bool simUp = RigState.SimRunning, session = RigState.SessionOn;
                     if (simUp && !simWas && !session) { DateTime st = SimStart(); if (st != DateTime.MinValue) Fresh(st); }
                     simWas = simUp;
-                    if (!simUp) { connectedWas = false; checksLeft = 0; continue; }
+                    if (!simUp)
+                    {
+                        connectedWas = false; checksLeft = 0;
+                        if (!session && !Program.TestMode && (DateTime.Now - lastAudioCheck).TotalSeconds >= 30)
+                        {
+                            lastAudioCheck = DateTime.Now;
+                            CheckIdleAudioDrift();
+                        }
+                        continue;
+                    }
                     bool connected = Sdk.Latest.Connected;
                     if (!session && Count(Name) == 0) { Log.W("spotter: CrewChief was not running - starting it"); Launch(); }
                     if (Program.IsDriving) { connectedWas = connected; continue; }
@@ -52,6 +61,19 @@ namespace IRDash
                 }
                 catch (Exception ex) { Log.W("spotter: " + ex.Message); }
             }
+        }
+
+        // While Peter is out of the sim, detect if he swapped headsets / speakers while CrewChief sat idle and resync cleanly.
+        static void CheckIdleAudioDrift()
+        {
+            string cfgGuid, defGuid, reason; bool isActive, matchesDefault;
+            if (AudioSync.InspectCrewChiefAudio(out cfgGuid, out defGuid, out isActive, out matchesDefault, out reason)) return;
+            if (string.IsNullOrEmpty(defGuid) || reason == "user.config not found") return;
+            if (RigState.SimRunning || RigState.SessionOn) return;
+            Log.W("spotter: idle audio drift (" + reason + ") - resyncing CrewChief");
+            try { string d2; AudioSync.SyncIracingAudio(out d2); } catch (Exception ex) { Log.W("spotter: app.ini sync: " + ex.Message); }
+            if (Count(Name) > 0) RestartCrewChief("audio drift");
+            else { try { string d1; AudioSync.SyncCrewChiefAudio(out d1); } catch (Exception ex) { Log.W("spotter: CrewChief sync: " + ex.Message); } }
         }
 
         // when the sim program started (MinValue = could not tell); every Process is disposed
@@ -77,13 +99,32 @@ namespace IRDash
             if (cc.Length == 0) { Log.W("spotter: the sim started, CrewChief was not running - starting it"); Launch(); return; }
             bool old = false;
             foreach (Process p in cc) { try { if (p.StartTime < simStart) old = true; } catch { } }
-            if (!old) return;
-            foreach (Process p in cc) { try { p.Kill(); p.WaitForExit(4000); } catch { } }
+            if (!old) { foreach (Process p in cc) p.Dispose(); return; }
+            foreach (Process p in cc) { try { p.Kill(); p.WaitForExit(4000); } catch { } finally { p.Dispose(); } }
+            try
+            {
+                string d; AudioSync.SyncCrewChiefAudio(out d);
+                if (!RigState.SimRunning) { string d2; AudioSync.SyncIracingAudio(out d2); }
+            }
+            catch (Exception ex) { Log.W("spotter: audio sync before fresh start: " + ex.Message); }
             Log.W("spotter: the sim started - fresh CrewChief");
             Launch();
         }
 
         static void Launch() { StartCrewChief("spotter guard"); }
+
+        // Cleanly stops CrewChief (never while a session is on), syncs audio config to current default playback device, and restarts it.
+        public static bool RestartCrewChief(string who)
+        {
+            lock (launchGate)
+            {
+                if (RigState.SessionOn) { Log.W("spotter: RestartCrewChief (" + who + ") refused while session is on"); return false; }
+                Process[] cc = Proc.ByName(Name);
+                foreach (Process p in cc) { try { p.Kill(); p.WaitForExit(4000); } catch { } finally { p.Dispose(); } }
+                launchedAt = DateTime.MinValue;
+                return StartCrewChief(who);
+            }
+        }
 
         // Starts CrewChief unless it is running or was started in the last 30 s (it takes a few seconds to show up as a process).
         // true = it was started now. who: for the log.
@@ -98,6 +139,12 @@ namespace IRDash
                 Process[] cc = Proc.ByName(Name);
                 bool up = cc.Length > 0; foreach (Process p in cc) p.Dispose();
                 if (up) return false;
+                try
+                {
+                    string d; AudioSync.SyncCrewChiefAudio(out d);
+                    if (!RigState.SimRunning) { string d2; AudioSync.SyncIracingAudio(out d2); }
+                }
+                catch (Exception ex) { Log.W("spotter: audio sync before start: " + ex.Message); }
                 ProcessStartInfo psi = new ProcessStartInfo(Exe);
                 psi.UseShellExecute = true; psi.WorkingDirectory = Path.GetDirectoryName(Exe);
                 Process.Start(psi);

@@ -397,7 +397,7 @@ namespace IRDash
             "/api/room", "/api/engineer", "/api/engineer/ask", "/api/engineer/context", "/api/coaching", "/api/haptics", "/api/audit", "/api/protests", "/api/protest/clip", "/api/shorts", "/api/theme",
             "/api/ha/flags", "/api/livery/catalog", "/api/liveries/catalog", "/api/livery/tp", "/api/liveries", "/api/g61", "/api/g61/ref",
             "/api/weekend", "/api/rosters", "/api/director", "/api/galfetch",
-            "/api/setups", "/api/setups/diff", "/api/hud", "/api/hud/video", "/api/showroom", "/api/showroom/photo",
+            "/api/setups", "/api/setups/diff", "/api/hud", "/api/hud/video", "/api/showroom", "/api/showroom/photo", "/api/preflight",
             "/api/youtube", "/api/youtube/preflight", "/api/youtube/frame", "/api/youtube/video" };
         public static bool ChangesState(string method, string path)
         {
